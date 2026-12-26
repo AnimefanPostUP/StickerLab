@@ -89,6 +89,26 @@ On a single element they work as if the element were round: nearest in its middl
 **Depth in your own effects:** the **Depth** node (Input) tells how far away each pixel is: 0 near, 1 far.
 Put the Node effect on the **camera** and use Depth as the *Factor* of a Mix color to color the
 distance, or *Out of focus* to blend between the picture and a blurred copy of it.
+It works on **any element** too: *Of* chooses the whole scene, only the layers below, or the element as if
+it were round. **Depth output** (Output) goes the other way: it draws into the depth without drawing
+pixels, for example an invisible wall for the fog, or a relief on a flat sticker.
+
+**Pictures from earlier frames:** a **Grab pass** (effect or node) can give back this frame, the *last frame*
+or *all previous frames*: *Picture of*. Show it with a Grab pass set to *Get* or a Grab texture node.
+
+**Trails and paint that stays:** **Buffer read** gives what a **Buffer write** of the same name kept in the
+frame before. Read it, make it a little fainter, put the element on top (**Alpha over**) and write it
+again: the element leaves a trail, and the loop has no jump. While the finished version is being worked
+out (the purple bar), the editor shows a first pass. **Run** on these nodes: **Limited** looks back only
+**History** frames and is quick; **Whole loop** is for things that build up or fade very slowly.
+
+The **Trail** node does the same in one step. **Displace** bends a picture by another one (heat haze,
+water, shockwaves). **Element motion** and **Element info** tell an effect where the element is and how
+it moves, for example to smear it only while it is fast.
+
+**Gradient borders:** every border has a **Fill** setting: its own colors, or a gradient from its main to
+its accent color (around, down, across, diagonal or from the center; the rainbow with **Rainbow colors**).
+**Gradient flow** moves it.
 
 For the full node reference see [docs/node-system.md](../node-system.md).
 

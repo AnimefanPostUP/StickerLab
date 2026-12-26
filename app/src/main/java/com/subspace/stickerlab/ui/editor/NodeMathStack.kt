@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -103,7 +105,10 @@ internal object MathStackEdit {
         val x = MathStack.sfx(step)
         val ins = MathStack.extraKeys(n.type).map { it + x }.toSet()
         val g2 = withSteps(g, n.id, st).let { gg ->
-            gg.copy(links = gg.links.filterNot { it.to == n.id && it.input in ins }, exposed = gg.exposed.filterNot { ownKey(n, it, step) != null })
+            val out = NodeLib.itemOut(step); val last = st.singleOrNull()?.takeIf { it.isEmpty() }
+            gg.copy(links = gg.links.filterNot { (it.to == n.id && it.input in ins) || (it.from == n.id && it.out == out) }
+                // one operation left has no output of its own: the node's is the same
+                .map { if (last != null && it.from == n.id && it.out == NodeLib.itemOut("")) it.copy(out = NodeLib.def(n.type)!!.outs[0].key) else it }, exposed = gg.exposed.filterNot { ownKey(n, it, step) != null })
         }
         return m.copy(graph = g2, params = m.params.filterKeys { ownKey(n, it, step) == null })
     }
@@ -178,7 +183,8 @@ internal object MathStackEdit {
         val st = MathStack.steps(b).toMutableList().apply { add(at.coerceIn(0, size), id) }
         val g1 = withSteps(g, b.id, st).let { gg -> gg.copy(nodes = gg.nodes.map { if (it.id == b.id) it.copy(ints = ints) else it }) }
         // the old place: gone with its values and wires; the wires come back on the new place
-        val gone = delete(m.copy(graph = g1, params = params), g1, g1.node(a.id)!!, step)
+        val g2 = g1.copy(links = g1.links.map { if (it.from == a.id && it.out == NodeLib.itemOut(step)) it.copy(from = b.id, out = NodeLib.itemOut(id)) else it })
+        val gone = delete(m.copy(graph = g2, params = params), g2, g2.node(a.id)!!, step)
         val gg = gone.graph ?: return null
         return gone.copy(graph = gg.copy(links = gg.links + links))
     }
@@ -234,7 +240,8 @@ internal fun MathSteps(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<St
         return Modifier.graphicsLayer { translationY = dp * density }
     }
     val drop by rememberUpdatedState {
-        val by = to - from
+        // (a second finger came: a pan / zoom, nothing moves)
+        val by = if (CanvasFingers.most > 1) { dragStep = null; 0 } else to - from
         // let go over another Math / Vector card: moved there (converted between the two); else reordered here
         val moved = dragStep?.let { st -> dragRoot?.let { r -> across?.invoke(n.id, st, r) } } == true
         if (!moved) dragStep?.let { st -> if (by != 0) ed.setGraph(false) { g -> g.node(n.id)?.let { MathStackEdit.move(g, it, st, by) } ?: g } }
@@ -293,23 +300,26 @@ private fun StepBar(
         shift.fillMaxWidth().height(row.h.dp).padding(horizontal = 6.dp, vertical = 2.dp).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (off) 0.2f else 0.5f))
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape)
-            .padding(start = 3.dp),
+            .padding(start = 3.dp, end = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f).alpha(if (off) 0.45f else 1f), verticalAlignment = Alignment.CenterVertically) {
             // the handle: drag it to move the operation
             // (also with one operation: it can go to another Math / Vector card)
             var handle by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
-            Icon(
-                Icons.Filled.DragIndicator, "Drag to reorder, or onto another Math / Vector node to move it there", tint = dim,
-                modifier = Modifier.size(width = 13.dp, height = 20.dp).onGloballyPositioned { handle = it }.pointerInput(st) {
+            Row(
+                // (its finger: the canvas would pan with it and end the drag; the number is part of it, so there is more to hold)
+                Modifier.fillMaxHeight().widthIn(min = 20.dp).onGloballyPositioned { handle = it }.claimsCanvas().pointerInput(st) {
                     detectDragGestures(onDragStart = { start() }, onDragEnd = { end() }, onDragCancel = { end() }) { ch, d ->
                         ch.consume()
                         move(d, handle?.takeIf { it.isAttached }?.localToRoot(ch.position))
                     }
                 },
-            )
-            if (steps.size > 1) Text("${i + 1}", fontSize = 9.sp, color = dim, modifier = Modifier.width(10.dp))
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.DragIndicator, "Drag to reorder, or onto another Math / Vector node to move it there", tint = dim, modifier = Modifier.size(width = 13.dp, height = 20.dp))
+                if (steps.size > 1) Text("${i + 1}", fontSize = 9.sp, color = dim, modifier = Modifier.width(10.dp))
+            }
             val inline = row.inline?.let { k -> lay.ins.firstOrNull { it.key == k } }
             OpPicker(opProp, op, glyphs, if (inline != null) Modifier.width(52.dp) else Modifier.weight(1f), compact = inline != null) { v ->
                 ed.setParam(NodeGraph.key(n.id, "op$x"), v.toFloat(), false)

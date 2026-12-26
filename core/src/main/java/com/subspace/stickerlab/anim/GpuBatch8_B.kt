@@ -19,6 +19,21 @@ float4 b8over(float3 c, float a, float4 under) {
     if (oa <= 0.0) return float4(0.0);
     return float4((clamp(c, 0.0, 1.0) * ta + under.rgb * ua) / oa, oa);
 }
+float2 b8way(float2 p, float way) {
+    float2 q = p - A.zw;
+    if (way > 0.5) q = float2(-q.x, q.y);
+    if (way > 1.5) q = float2(p.x - A.z, A.w - p.y);
+    if (way > 2.5) q = float2(p.y - A.w, p.x - A.z);
+    if (way > 3.5) q = float2(A.w - p.y, p.x - A.z);
+    if (way > 4.5) q = float2(p.y - A.w, A.z - p.x);
+    return way < 0.5 ? p : A.zw + q;
+}
+// the transition's place for a pixel, and the picture at a place of the transition
+float2 b8to(float x, float y) { return b8way(float2(x + 0.5, y + 0.5), C.w); }
+float4 b8at(float x, float y) {
+    float2 q = b8way(float2(x, y), C.w < 3.5 ? C.w : 9.0 - C.w);
+    return smp(q.x, q.y);
+}
 float4 dim(float4 c, float k) { return float4(clamp(c.rgb * k, 0.0, 1.0), c.a); }
 """
 
@@ -36,50 +51,51 @@ float4 dim(float4 c, float k) { return float4(clamp(c.rgb * k, 0.0, 1.0), c.a); 
     float wy = py + (gnoise(px / (s * 0.45), py / (s * 0.45), 2.0) - 0.5) * s * 0.7;
     float3 big = vor(wx, wy, s, 3.0);
     float edge = big.y; float id = big.z;
-    bool crack = vor(wx, wy, max(4.0, s * 0.36), 7.0).y < 0.07;
+    bool crack = vor(wx, wy, max(4.0, s * 0.36), 7.0).y < 0.07 * C.x; float ew = 0.035 * C.x;
     float patchy = id * 0.7 + gnoise(px / (s * 1.3), py / (s * 1.3), 9.0) * 0.3;
     float l = lum(c.rgb);
     float3 o;
-    if (patchy > 0.12 + cover * 0.88 || crack || edge < 0.035) {
-        float q = (crack || edge < 0.035) ? 0.6 : 1.0;
+    if (patchy > 0.12 + cover * 0.88 || crack || edge < ew) {
+        float q = (crack || edge < ew) ? 0.6 : 1.0;
         o = mix(c.rgb, float3(0.45, 0.13, 0.07), 0.55) * q * 0.8;
     } else {
         float wr = gnoise(px / (s * 0.2), py / (s * 0.2), 11.0);
         float band = max(0.0, 1.0 - abs(fract((px + py) / (el * 1.3) - ph) - 0.5) * 4.0);
-        float tone = clamp(0.08 + 0.55 * wr + 0.35 * (id - 0.5) + 0.45 * l + band * 0.45, 0.0, 1.0);
-        float3 g0 = float3(0.431, 0.263, 0.039); float3 g1 = float3(0.91, 0.678, 0.188); float3 g2 = float3(1.0, 0.941, 0.659);
+        float tone = clamp(0.08 + 0.55 * wr + 0.35 * (id - 0.5) + 0.45 * l + band * 0.45 * C.y, 0.0, 1.0);
+        float3 g0 = leaf0.rgb; float3 g1 = leaf1.rgb; float3 g2 = leaf2.rgb;
         o = tone < 0.5 ? mix(g0, g1, tone * 2.0) : mix(g1, g2, tone * 2.0 - 1.0);
     }
-    return b8fin(c, o, 1.0);""", 0.1f, 0.22f, 8f, "cover"),
+    return b8fin(c, o, 1.0);""", 0.1f, 0.22f, 8f, "cover", listOf("leaf0" to "dark", "leaf1" to "color", "leaf2" to "light"), more = { b8LeafX() }),
 
         ModType.PORCELAIN to rec("""
     float2 q0 = b8mid(x, y); float px = q0.x; float py = q0.y;
     float m = A.x; float el = A.y; float ph = A.z; float crackle = A.w;
-    float cz = max(5.0, m * 0.4);
+    float cz = max(5.0, m * 0.4 * C.y);
     float l = lum(c.rgb);
     float rnd = 1.0 - 0.22 * min(1.0, (px * px + py * py) / (el * el * 0.3));
     float3 o = float3(0.95, 0.96, 0.98) * ((0.86 + 0.14 * l) * rnd);
     float brush = 0.7 + 0.6 * gnoise(px / (m * 0.2), py / (m * 0.2), 1.0);
     float paint = clamp((l - 0.62) / (0.2 - 0.62), 0.0, 1.0);
-    paint = paint * paint * (3.0 - 2.0 * paint) * 0.95;
+    paint = paint * paint * (3.0 - 2.0 * paint) * C.z;
     float row = floor(py / m + 0.5);
     float off = b8mod(row, 2.0) > 0.5 ? 0.5 : 0.0;
     float fx0 = (fract(px / m + off + 0.5) - 0.5) * m; float fy0 = (fract(py / m + 0.5) - 0.5) * m;
     float d = sqrt(fx0 * fx0 + fy0 * fy0);
     float a = turnsOf(fy0, fx0) * 5.0;
     float petal = m * 0.3 * (0.62 + 0.38 * abs(cos(a * PI)));
-    if (d < petal && d > petal * 0.66) paint = max(paint, 0.9);
+    if (C.x > 0.5) { if (C.x > 2.5 && min(abs(fract((px + py) / m) - 0.5), abs(fract((px - py) / m) - 0.5)) < 0.035) paint = max(paint, 0.85); }
+    else if (d < petal && d > petal * 0.66) paint = max(paint, 0.9);
     else if (d < petal * 0.66 && d > m * 0.1) paint = max(paint, 0.3);
     else if (d < m * 0.065) paint = max(paint, 0.95);
     float stem = abs(py - (floor(py / m) + 0.5) * m - sin(px / m * T) * m * 0.13);
-    if (stem < max(0.7, m * 0.028) && d > petal + m * 0.05) paint = max(paint, 0.75);
+    if (stem < max(0.7, m * 0.028) && ((C.x > 1.5 && C.x < 2.5) || (C.x < 0.5 && d > petal + m * 0.05))) paint = max(paint, 0.75);
     o = mix(o, blue.rgb, clamp(paint * brush, 0.0, 1.0));
     if (vor(px, py, cz, 5.0).y < 0.05) o = mix(o, float3(0.42, 0.36, 0.28), crackle * 0.42);
     float band = max(0.0, 1.0 - abs(fract((px * 0.8 + py * 0.4) / (el * 1.4) - ph) - 0.5) * 6.0);
     float hx = px + el * 0.17; float hy = py + el * 0.2;
     float hq = clamp((sqrt(hx * hx + hy * hy * 2.2) / (el * 0.12) - 1.0) / (0.2 - 1.0), 0.0, 1.0);
     o += band * 0.3 + hq * hq * (3.0 - 2.0 * hq) * 0.7;
-    return b8fin(c, o, 1.0);""", 0.2f, 0.22f, 12f, "crackle", listOf("blue" to "color")),
+    return b8fin(c, o, 1.0);""", 0.2f, 0.22f, 12f, "crackle", listOf("blue" to "color"), more = { b8ChinaX() }),
     )
 
     val WARPS: Map<ModType, Port> = mapOf(
@@ -88,10 +104,10 @@ float4 dim(float4 c, float k) { return float4(clamp(c.rgb * k, 0.0, 1.0), c.a); 
     float sc = A.y;
     float vy = (y - B.w) / sc;
     float wide = sc * max(0.35, 1.0 + B.y * (vy / B.x));
-    o.x = A.z + (x - A.z) / wide;
+    o.x = A.z + (x - C.x) / wide;
     o.y = A.w + vy;
     o.z = B.z;
-    o.w = -(1.0 - sc) * 0.35;
+    o.w = -(1.0 - sc) * C.y;
     return o;""") { g -> vals(g.b8DollyV()) },
     )
 
@@ -102,14 +118,14 @@ float4 dim(float4 c, float k) { return float4(clamp(c.rgb * k, 0.0, 1.0), c.a); 
     float qx = x + 0.5; float qy = y + 0.5;
     float2 l = A.xy; float r = A.z; float k = A.w; float el = C.x;
     float bx = (bnd.x + bnd.z) * 0.5; float by = (bnd.y + bnd.w) * 0.5;
-    float pore = max(2.5, el * 0.028);
+    float pore = max(2.5, el * 0.028 * C.z);
     float d = depth(qx, qy);
     float diff = depth(qx + l.x * r, qy + l.y * r) - depth(qx - l.x * r, qy - l.y * r);
     float3 vv = vor(qx - bx, qy - by, pore, 4.0);
     float grain = (vv.y < 0.12 ? -0.07 : 0.025) + (vv.z - 0.5) * 0.07 + (gnoise((qx - bx) / (el * 0.2), (qy - by) / (el * 0.2), 5.0) - 0.5) * 0.18;
-    float edge = 0.4 + 0.6 * sm(0.5, 0.92, inset(qx, qy));
+    float edge = mix(1.0, 0.4 + 0.6 * sm(0.5, 0.92, inset(qx, qy)), C.w);
     float m = edge * (1.0 - 0.3 * d) * (0.92 + 0.22 * lum(s.rgb));
-    float add = diff * 0.85 + grain;
+    float add = diff * 0.85 * C.y + grain;
     float3 o = clamp(hide.rgb * m + float3(add, add * 0.85, add * 0.7), 0.0, 1.0);
     return o4(mix(s.rgb, o, clamp(k, 0.0, 1.0)), s.a);""", """
 uniform float4 hide;
@@ -127,13 +143,13 @@ float depth(float x, float y) {
 }
 """) { g ->
             val v = g.b8SealV()
-            vals(floatArrayOf(v[0], v[1], v[2], v[3], 0f, 0f, 0f, 0f, maxOf(8f, g.bounds.width(), g.bounds.height())))
+            vals(floatArrayOf(v[0], v[1], v[2], v[3], 0f, 0f, 0f, 0f, maxOf(8f, g.bounds.width(), g.bounds.height()), g.p("depth"), g.p("pore"), g.p("edge")))
             color4("hide", g.col("color"))
         },
 
         ModType.CARD_FLIP_GRID to tr("""
     float4 s = here(p);
-    float px = x + 0.5; float py = y + 0.5;
+    float2 mq = b8to(x, y); float px = mq.x; float py = mq.y;
     float f = A.x; float cx0 = B.x; float cy0 = B.y; float bw = B.z; float bh = B.w;
     float across = max(2.0, C.x);
     float cw = max(4.0, bw / across);
@@ -142,7 +158,12 @@ float depth(float x, float y) {
     float gx = (px - cx0) / cw; float gy = (py - cy0) / ch;
     float i = floor(gx); float j = floor(gy);
     if (i < 0.0 || j < 0.0 || i >= across || j >= rows) return o4(s.rgb, s.a * f);
-    float delay = (i + j) / max(1.0, across + rows - 2.0) * 0.5 + ghash(i, j, 2.0) * 0.1;
+    float late = (i + j) / max(1.0, across + rows - 2.0);
+    float2 mid = float2(across - 1.0, rows - 1.0) * 0.5;
+    if (C.y > 0.5) late = C.w > 0.5 ? j / max(1.0, rows - 1.0) : i / (across - 1.0);
+    if (C.y > 1.5) late = length(float2(i, j) - mid) / max(0.5, length(mid));
+    if (C.y > 2.5) late = ghash(i, j, 3.0);
+    float delay = late * 0.5 + ghash(i, j, 2.0) * 0.1;
     float q = clamp((f - delay) / 0.4, 0.0, 1.0);
     float sc = abs(cos(q * PI));
     float lx = gx - i - 0.5; float ly = gy - j - 0.5;
@@ -158,11 +179,11 @@ float depth(float x, float y) {
         if (abs(dia - 0.26) < 0.05 || dia < 0.09) return o4(float3(0.97, 0.82, 0.42) * shade, 1.0);
         return o4(back.rgb * shade, 1.0);
     }
-    return pm(dim(smp(cx0 + (i + 0.5 + ux) * cw, py), 0.55 + 0.45 * sc));""", { b8CardV() }, listOf("back" to "color")),
+    return pm(dim(b8at(cx0 + (i + 0.5 + ux) * cw, py), 0.55 + 0.45 * sc));""", { b8CardV() }, listOf("back" to "color")),
 
         ModType.PAGE_TURN_BOOK to tr("""
     float4 s = here(p);
-    float px = x + 0.5; float py = y + 0.5;
+    float2 mq = b8to(x, y); float px = mq.x; float py = mq.y;
     float f = A.x; float cy = A.w; float left = B.x; float top = B.y; float bw = B.z; float bh = B.w;
     float th = f * PI; float ct = cos(th); float st = sin(th);
     float dist = bw * 2.6;
@@ -183,8 +204,8 @@ float depth(float x, float y) {
                     float shade = ct >= 0.0 ? 1.0 - 0.32 * st : 0.84 - 0.16 * st;
                     shade *= 0.8 + 0.2 * sm(0.0, 0.16, u0);
                     float3 o = page.rgb * shade;
-                    float ln = fract(v0 * 11.0);
-                    float row = floor(v0 * 11.0);
+                    float ln = fract(v0 * C.x);
+                    float row = floor(v0 * C.x);
                     if (u0 > 0.13 && u0 < 0.87 && v0 > 0.12 && v0 < 0.88 && ln > 0.36 && ln < 0.62 && !(abs(row - 4.0 * floor(row / 4.0) - 2.0) < 0.5 && u0 > 0.55)) o *= float3(0.45, 0.43, 0.42);
                     if (min(min(a, bw - a), min(yy - top, top + bh - yy)) < gut * 0.6) o *= float3(0.62, 0.58, 0.5);
                     res = b8over(o, show, res);
@@ -193,11 +214,11 @@ float depth(float x, float y) {
         }
         if (abs(dx) < gut && py > top - gut && py < top + bh + gut) res = b8over(float3(0.35, 0.18, 0.1), show, res);
     }
-    return pm(res);""", { b8Tr() }, listOf("page" to "color")),
+    return pm(res);""", { b8PageV() }, listOf("page" to "color")),
 
         ModType.BLINDS_PULL to tr("""
     float4 res = here(p);
-    float px = x + 0.5; float py = y + 0.5;
+    float2 mq = b8to(x, y); float px = mq.x; float py = mq.y;
     float f = A.x; float el = A.y; float mx = A.z; float left = B.x; float top = B.y; float bw = B.z; float bh = B.w;
     float sway = C.x * el * 0.09;
     float bottom = top + (1.0 - f) * bh;
@@ -207,7 +228,7 @@ float depth(float x, float y) {
     float fx0 = px - sway * down;
     float yb = bottom + sway * (px - mx) / bw;
     if (fx0 >= left && fx0 <= left + bw && py >= top && py < yb && f < 1.0) {
-        float sh = 0.78 + 0.34 * sin(fract((py - yb) / (el * 0.1)) * PI);
+        float sh = 0.78 + 0.34 * sin(fract((py - yb) / (el * 0.1 * C.y)) * PI);
         sh *= 0.9 + 0.1 * sin((fx0 - left) / bw * PI * 3.0);
         res = float4(clamp(cloth.rgb * (yb - py < el * 0.045 ? 0.5 : sh), 0.0, 1.0), 1.0);
     }
@@ -227,12 +248,12 @@ float depth(float x, float y) {
 
         ModType.GARAGE_DOOR to tr("""
     float4 res = here(p);
-    float px = x + 0.5; float py = y + 0.5;
+    float2 mq = b8to(x, y); float px = mq.x; float py = mq.y;
     float f = A.x; float el = A.y; float left = B.x; float top = B.y; float bw = B.z; float bh = B.w;
     float ph = bh / max(2.0, C.x);
     float bottom = top + (1.0 - f) * bh;
     float post = el * 0.07;
-    float hw = 1.0 - sm(0.86, 1.0, f);
+    float hw = C.z > 0.5 ? 1.0 - sm(0.86, 1.0, f) : 0.0;
     if (px >= left && px <= left + bw && py >= top && py < bottom && f < 1.0) {
         float q = (py - top + f * bh) / ph;
         float row = floor(q);
@@ -242,7 +263,7 @@ float depth(float x, float y) {
         if (loc < 0.07) sh = 0.38; else if (loc < 0.15) sh = 1.18;
         bool glass = false;
         if (cell > 0.12 && cell < 0.88 && loc > 0.28 && loc < 0.82) {
-            if (abs(row - 1.0) < 0.5) glass = true;
+            if (abs(row - C.y) < 0.5) glass = true;
             else if (cell < 0.17 || loc < 0.36) sh = 0.66;
             else if (cell > 0.83 || loc > 0.74) sh = 1.16;
         }
@@ -269,14 +290,14 @@ float depth(float x, float y) {
 
         ModType.ELEVATOR_DOORS to tr("""
     float4 s = here(p);
-    float px = x + 0.5; float py = y + 0.5;
+    float2 mq = b8to(x, y); float px = mq.x; float py = mq.y;
     float f = A.x; float el = A.y; float mx = A.z; float left = B.x; float top = B.y; float bw = B.z; float bh = B.w;
     float blink = C.x;
     float hlf = bw * 0.5;
     float open = f * hlf;
     float jamb = el * 0.08;
     float head = el * 0.17;
-    float hw = 1.0 - sm(0.86, 1.0, f);
+    float hw = C.y > 0.5 ? 1.0 - sm(0.86, 1.0, f) : 0.0;
     float grain = max(1.0, el * 0.012);
     float4 res = dim(s, 0.6 + 0.4 * f);
     float dx = px - mx;
@@ -304,7 +325,7 @@ float depth(float x, float y) {
     return pm(res);""", { b8LiftV() }, listOf("metal" to "color", "lamp" to "lamp")),
 
         ModType.SPIN_DOOR to tr("""
-    float px = x + 0.5; float py = y + 0.5;
+    float2 mq = b8to(x, y); float px = mq.x; float py = mq.y;
     float f = A.x; float el = A.y; float mx = A.z; float cy = A.w; float top = B.y; float bw = B.z; float bh = B.w;
     float phi = C.x; float ct = cos(phi); float st = sin(phi);
     float hlf = bw * 0.5;
@@ -318,7 +339,7 @@ float depth(float x, float y) {
         float persp = dist / max(dist * 0.3, dist + a * st);
         float yy = cy + (py - cy) / persp;
         if (abs(a) <= hlf && yy >= top && yy <= top + bh) {
-            if (ct >= 0.0) res = dim(smp(mx + a, yy), 0.45 + 0.55 * ct);
+            if (ct >= 0.0) res = dim(b8at(mx + a, yy), 0.45 + 0.55 * ct);
             else {
                 float sh = 0.45 + 0.6 * -ct;
                 float u0 = (a + hlf) / bw; float v0 = (yy - top) / bh;
@@ -353,32 +374,34 @@ float depth(float x, float y) {
     float rim = max(1.0, el * 0.03);
     float dx = px - mx; float dy = py - cy;
     float d = sqrt(dx * dx + dy * dy);
+    if (C.x > 0.5) d = max(abs(dx), abs(dy));
+    if (C.x > 1.5) d = (abs(dx) + abs(dy)) * 0.7071;
     float4 res = float4(0.0);
     if (d < hole + 0.5) res = dim(smp(mx + dx / sc, cy + dy / sc), 1.0 - 0.6 * (1.0 - f) * sm(0.55, 1.0, d / hole));
     if (d > hole && d < outer && wa > 0.0) {
         float ring = log(d / hole) * 5.0;
         float k = floor(ring);
-        float seg = turnsOf(dy, dx) * 14.0 + k * 0.5;
+        float seg = turnsOf(dy, dx) * C.y + k * 0.5;
         float fs = floor(seg);
-        float sh = (0.55 + 0.13 * min(4.0, ring)) * (0.86 + 0.28 * ghash(k, fs - 14.0 * floor(fs / 14.0), 4.0));
+        float sh = (0.55 + 0.13 * min(4.0, ring)) * (0.86 + 0.28 * ghash(k, fs - C.y * floor((fs + 0.5) / C.y), 4.0));
         if (fract(ring) < 0.1 || fract(seg) < 0.05) sh *= 0.45;
         float3 o = stone.rgb * sh;
         if (d < hole + rim) o = float3(1.0, 0.86, 0.5);
         res = b8over(o, wa * (1.0 - sm(outer - el * 0.18, outer, d)) * min(1.0, d - hole), res);
     }
-    return pm(res);""", { b8Tr() }, listOf("stone" to "color")),
+    return pm(res);""", { b8HoleV() }, listOf("stone" to "color")),
 
         ModType.WHIP_CUT_LEFT to tr("""
-    float px = x + 0.5; float py = y + 0.5;
+    float2 mq = b8to(x, y); float px = mq.x; float py = mq.y;
     float f = A.x; float el = A.y; float mx = A.z; float cy = A.w; float bh = B.w;
     if (f >= 1.0) return pm(here(p));
     float off = (1.0 - f) * (1.0 - f) * el * 1.7;
     float len = (1.0 - f) * el * (0.2 + 1.8 * C.x);
     float rush = sin(f * PI);
-    float lane = max(2.0, el * 0.045);
+    float lane = max(2.0, el * 0.045 * C.y);
     float sa = 0.0; float3 sc = float3(0.0);
     for (int k = 0; k < 16; k++) {
-        float4 c = smp(px - off + len * (float(k) / 15.0 - 0.5), py);
+        float4 c = b8at(px - off + len * (float(k) / 15.0 - 0.5), py);
         sa += c.a; sc += c.rgb * c.a;
     }
     float4 res = float4(0.0);
@@ -388,9 +411,9 @@ float depth(float x, float y) {
         float row = floor(ry / lane);
         float env = clamp(1.0 - abs(px - mx) / (el * 0.95), 0.0, 1.0);
         float n = gnoise((px - mx) / (el * 0.4) + f * 7.0 + ghash(row, 1.0, 0.0) * 20.0, row * 3.1, 5.0);
-        float a = rush * env * sm(0.5, 0.75, n) * 0.95;
+        float a = rush * env * sm(0.5, 0.75, n) * C.z;
         res = b8over(ghash(row, 2.0, 0.0) > 0.5 ? float3(1.0) : streak.rgb, a, res);
     }
-    return pm(res);""", { b8Tr(p("blur")) }, listOf("streak" to "color")),
+    return pm(res);""", { b8WhipV() }, listOf("streak" to "color")),
     )
 }

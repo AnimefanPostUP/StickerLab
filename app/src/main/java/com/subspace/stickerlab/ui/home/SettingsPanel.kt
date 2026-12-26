@@ -77,6 +77,12 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "Effect, motion and particle shape menus: pictures close together with the name written over them (off: larger cards with the name under the picture)", prefs.compactTiles, title = "Compact menus",
                 ) { v -> set { it.copy(compactTiles = v) } }
                 CompactToggle(
+                    "The names on the pictures of the add-effect menu (off: only the one being tried has its name)", prefs.fxNames, title = "Effect names",
+                ) { v -> set { it.copy(fxNames = v) } }
+                CompactToggle(
+                    "The add-effect menu shows on each effect how many variants it has, your saved ones included", prefs.fxVariantCounts, title = "Number of variants",
+                ) { v -> set { it.copy(fxVariantCounts = v) } }
+                CompactToggle(
                     "Effect and motion menus: favorites in a section of their own at the top (off: only marked with a star where they are)", prefs.favoritesFirst, title = "Favorites first",
                 ) { v -> set { it.copy(favoritesFirst = v) } }
                 CompactToggle(
@@ -88,8 +94,8 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     set { it.copy(bundleTabs = i == 0) }
                 }
                 Note(
-                    "Containers: an effect's or motion's settings sit in bundles (Look, Mix · Color, Motion · Place) behind icons " +
-                        "on their left; the picked one shows. Foldouts: every group is its own box that folds, all below each other.",
+                    "Containers: an effect's or motion's settings sit in bundles (Look, Mix · Color, Motion · Place) behind buttons " +
+                        "on top of them; the picked one shows. Foldouts: every group is its own box that folds, all below each other.",
                 )
             }
             Foldout("settings/hierarchy", "Hierarchy", Icons.Filled.ViewDay) {
@@ -248,7 +254,7 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 ) { i -> set { it.copy(previewFrameDivisor = AppSettings.PREVIEW_FRAME_DIVISORS[i]) } }
                 Note("The live previews draw only every n-th frame (of 12). Higher = drawn faster, less memory, choppier.")
                 PreviewPxSlider("Cached previews (px)", prefs.cachedPreview) { n -> set { it.copy(cachedPreviewPx = n) } }
-                Note("The previews kept on disk (on the app logo and a sample text). Changing it draws them again when needed.")
+                Note("The previews kept on disk (on a sample picture and a sample text). Changing it draws them again when needed.")
             }
             Foldout("settings/nodeeditor", "Node editor", Icons.Filled.AccountTree) {
                 CompactToggle(
@@ -274,6 +280,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                 ) { v -> set { it.copy(nodeDeleteMoves = v) } }
             }
             Foldout("settings/nodepreviews", "Node previews", Icons.Filled.Image) {
+                CompactToggle(
+                    "Selecting a node shows the lowest and highest value of each of its outputs beside it, over the element and the whole loop", prefs.nodeOutRanges, title = "Output ranges",
+                ) { v -> set { it.copy(nodeOutRanges = v) } }
                 CompactToggle(
                     "A small picture of each node's result over its card in the node editor", prefs.nodePreviews, title = "Node previews",
                 ) { v -> set { it.copy(nodePreviews = v) } }
@@ -310,9 +319,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
             }
             Foldout("settings/cachedonly", "Cached previews only", Icons.Filled.Speed) {
                 CompactToggle(
-                    "Effect menu: previews on the app logo only (nothing drawn on your sticker, faster)", prefs.cachedEffectPreviews, title = "Cached effect previews",
+                    "Effect menu: previews drawn on your sticker (off: on a sample picture, faster)", prefs.effectPreviewsOnSticker, title = "Effect previews on my sticker",
                 ) { v ->
-                    set { it.copy(cachedEffectPreviews = v) }
+                    set { it.copy(effectPreviewsOnSticker = v) }
                 }
                 CompactToggle(
                     "Motion menu: previews on the app logo only (nothing drawn on your sticker, faster)", prefs.cachedMotionPreviews, title = "Cached motion previews",

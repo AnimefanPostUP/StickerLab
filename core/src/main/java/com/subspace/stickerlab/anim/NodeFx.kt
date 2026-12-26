@@ -2,10 +2,12 @@ package com.subspace.stickerlab.anim
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import com.subspace.stickerlab.data.NodeDefaults
 import com.subspace.stickerlab.data.NodeGraph
+import com.subspace.stickerlab.data.ModBlend
 import com.subspace.stickerlab.data.VisualMod
 import java.lang.ref.WeakReference
 
@@ -16,6 +18,7 @@ import java.lang.ref.WeakReference
  */
 fun Effects.drawNodeFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     if (NodeViews.current.get()?.draw(this, m, ctx, c) == true) return Effects.Out.DRAWN
+    if (NodeRanges.current.get()?.draw(this, m, ctx) == true) return Effects.Out.DRAWN
     val g = m.graph ?: NodeDefaults.graph
     val plan = NodePlans.of(g, m)
     val env = NodeEnv(this, m, ctx)
@@ -32,14 +35,54 @@ fun Effects.drawNodeFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     env.iters = passes.toFloat()
     // (drawn apart from the others, at its own depth: [NodeCopies])
     val only = m.params[NodeCopies.PASS]?.toInt()
+    val patterns = if (only == null) repeatedPatterns(plan, env) else null
+    if (patterns != null) {
+        env.bare = true
+        // (an effect put onto the element by a mode of its own: the element is there already)
+        if (m.blend == ModBlend.REPLACE || m.blend == ModBlend.OVER) ctx.layer.draw(c, 0f, 0f, null)
+    }
     for (k in 0 until passes) {
         val i = if (plan.firstOnTop) passes - 1 - k else k
         if (only != null && i != only) continue
         env.iter = i.toFloat()
         plan.uniformPass(env.inputs(plan.ir), vals, arrayOfNulls(n))
+        val put = if ((k == 0 && patterns == null) || only != null) null else passBlend(plan.mix, patterns?.get(0)?.blend, m.blend)
+        if (put != null) c.saveLayer(null, android.graphics.Paint().apply { blendMode = put })
         if (!NodeGpu.run(this, plan, env, vals, c)) NodeCpu.run(this, plan, env, vals, c)
+        if (put != null) c.restore()
     }
     return Effects.Out.DRAWN
+}
+
+/** How a Repeat node's pass goes onto the ones before ([NodePlan.mix]; [own]: the pattern's blend mode, [out]: the effect's); null = over them. */
+private fun passBlend(mix: Int, own: ModBlend?, out: ModBlend): android.graphics.BlendMode? = when (mix) {
+    0 -> listOfNotNull(own, out).firstOrNull { it != ModBlend.REPLACE && it != ModBlend.OVER && it != ModBlend.BEHIND && it != ModBlend.MASK }?.let { Effects.blendModeOf(it) }
+    2 -> android.graphics.BlendMode.PLUS
+    3 -> android.graphics.BlendMode.SCREEN
+    4 -> android.graphics.BlendMode.LIGHTEN
+    5 -> android.graphics.BlendMode.MULTIPLY
+    else -> null
+}
+
+/**
+ * The patterns a repeated Effect stack node puts on the element's image, when that is all [plan]
+ * draws: then every copy is only them, and the image is there once below. A whole copy (image and
+ * pattern) fills the frame, and would hide the ones before whatever the pattern's blend mode and
+ * opacity. Null = the copies are drawn whole (also for patterns behind the image: it is on top of each).
+ */
+private fun repeatedPatterns(plan: NodePlan, env: NodeEnv): List<VisualMod>? {
+    if (plan.mix == 1) return null
+    val st = plan.stages.singleOrNull() as? NodeStage.Stack ?: return null
+    if (plan.ir.images[st.src] != ImgSrc.Layer) return null
+    if (plan.outImg < 0 && plan.code(plan.out).images.any { plan.ir.images[it] == ImgSrc.Layer }) return null
+    return env.stack(st.node, st.upTo).takeIf { l -> l.isNotEmpty() && l.all(::fills) && l[0].blend != ModBlend.BEHIND }
+}
+
+/** Effect [m] covers the frame, whatever it is on. */
+private fun fills(m: VisualMod): Boolean = when (m.type) {
+    com.subspace.stickerlab.data.ModType.BACKGROUND -> m.i("area") == 0
+    com.subspace.stickerlab.data.ModType.PATTERN -> m.i("area") == 2
+    else -> !m.clip && ScreenDefault.fillsFrame(m.type)
 }
 
 /**
@@ -69,7 +112,11 @@ object NodeCopies {
     const val PASS = "#pass"
 
     /** One copy: the element with only this pass, and what its depth adds to [nodeDepthShift]. */
-    class Copy(val el: com.subspace.stickerlab.data.Element, val shift: Float)
+    class Copy(
+        val el: com.subspace.stickerlab.data.Element, val shift: Float,
+        /** How strongly it is put into the frame, and with which mode (null = the element's). */
+        val alpha: Float = 1f, val blend: com.subspace.stickerlab.data.ElementBlend? = null,
+    )
 
     /** The pass [mods] are limited to, for keys of what is drawn; null = none is. */
     fun pass(mods: List<VisualMod>): Int? = mods.firstNotNullOfOrNull { it.params[PASS]?.toInt() }
@@ -77,7 +124,8 @@ object NodeCopies {
     /** [el]'s copies in the order they are drawn (the first is below the others: the farthest); null = drawn as one. */
     fun of(el: com.subspace.stickerlab.data.Element, t: Float, frame: Float): List<Copy>? {
         for (m in el.mods) {
-            if (!m.on || m.opacity <= 0f || m.type != com.subspace.stickerlab.data.ModType.NODE_FX) continue
+            if (!m.on || m.opacity <= 0f) continue
+            if (m.type != com.subspace.stickerlab.data.ModType.NODE_FX) { layers(el, m, t)?.let { return it }; continue }
             val plan = NodePlans.of(m.graph ?: NodeDefaults.graph, m)
             if (plan.repeat < 0 || plan.depth < 0) continue
             val d = runCatching { depthsOf(m, t, frame, all = true) }.getOrNull() ?: continue
@@ -92,6 +140,23 @@ object NodeCopies {
             }
         }
         return null
+    }
+
+    /** [el] and the copies effect [m] draws of it at depths of their own ([CopyDepth]), as [of]. */
+    private fun layers(el: com.subspace.stickerlab.data.Element, m: VisualMod, t: Float): List<Copy>? {
+        val d = CopyDepth.of(m, t) ?: return null
+        if (ScreenDefault.on(m, el) || (el.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES && m.space == com.subspace.stickerlab.data.ModSpace.PER_PARTICLE)) return null
+        // copies added, multiplied… onto the element: onto all that is below them
+        val blend = com.subspace.stickerlab.data.ElementBlend.entries.firstOrNull { it.name == m.blend.name }
+        fun one(k: Int): Copy {
+            val at = m.params + (PASS to k.toFloat())
+            val mod = if (k == 0) m.copy(params = at) else m.copy(params = at, blend = com.subspace.stickerlab.data.ModBlend.REPLACE, opacity = 1f)
+            return Copy(el.copy(mods = el.mods.map { if (it === m) mod else it }), if (k == 0) 0f else d[k - 1], if (k == 0) 1f else m.opacity, if (k == 0) null else blend)
+        }
+        // far to near; at the same depth the later copies are the farther ones, all behind the element
+        // (a zoom's smaller levels lie on the bigger ones, whatever their depth)
+        if (m.type == com.subspace.stickerlab.data.ModType.INFINITE_ZOOM) return (1..d.size).map { one(it) } + one(0)
+        return (d.size downTo 0).map { one(it) }.sortedByDescending { it.shift }
     }
 }
 
@@ -147,9 +212,19 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     val edge = EdgeClamp.on
     private val pics = HashMap<String, Bitmap?>()
 
+    init {
+        // the image of a Trail node is drawn: where it is ([TrailStack])
+        TrailStack.placing.get()?.let { p ->
+            val f = ctx.frame
+            if (TrailStack.drawing(m) && f.width() > 0f) (ctx.w / f.width()).let { k -> p.places[p.name] = TrailStack.Place((ctr.x - f.left) * k, (ctr.y - f.top) * k, unit * k) }
+        }
+    }
+
     /** The Repeat node's pass now and how many there are ([drawNodeFx]). */
     var iter = 0f
     var iters = 1f
+    /** The Effect stack runs on nothing instead of the element's image ([repeatedPatterns]). */
+    var bare = false
 
     /** The images made so far, kept from pass to pass (what does not differ per pass is drawn once: [NodePlan.perPass]). */
     internal var cpuTex: Array<NodeCpu.Tex?>? = null
@@ -158,13 +233,17 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     internal var gpuTexAt = 0
 
     /** The effects of Effect stack node [node] that are on (none: its image passes as it is). */
-    fun stack(node: String): List<VisualMod> = (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty().filter { it.on && it.opacity > 0f }
+    fun stack(node: String, upTo: String? = null): List<VisualMod> = all(node, upTo).filter { it.on && it.opacity > 0f }
 
-    /** [stack] with the driven values [ov] set ([vals]: the plan's values this frame). */
-    fun stack(node: String, ov: List<EffectDrives.Override>, vals: FloatArray): List<VisualMod> =
+    /** Its effects up to [upTo] (null: all), those off too. */
+    private fun all(node: String, upTo: String?): List<VisualMod> = (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty()
+        .let { l -> if (upTo == null) l else l.take(l.indexOfFirst { it.id == upTo } + 1) }
+
+    /** The effects stage [st] runs, with their driven values set ([vals]: the plan's values this frame). */
+    fun stack(st: NodeStage.Stack, vals: FloatArray): List<VisualMod> =
         // a drive can switch an effect on or bring one at opacity 0 in: those left out go after the drives
-        if (ov.isEmpty()) stack(node)
-        else EffectDrives.apply(m, node, (m.graph ?: NodeDefaults.graph).node(node)?.mods.orEmpty(), ov, vals).filter { it.opacity > 0f }
+        if (st.ov.isEmpty()) stack(st.node, st.upTo)
+        else EffectDrives.apply(m, st.node, all(st.node, st.upTo), st.ov, vals).filter { it.opacity > 0f }
 
     /**
      * Where Effect stack stage [st]'s result goes (layer pixels): zoomed around the anchor, then
@@ -178,6 +257,12 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
             setScale(z, z, ctr.x, ctr.y)
             postTranslate(x * bounds.width(), y * bounds.height())
         }
+    }
+
+    /** The context Effect stack stage [st]'s effects run in: [ctx], at its Time offset (parts of the loop, later for more). */
+    fun at(st: NodeStage.Stack, vals: FloatArray): ModContext {
+        val o = if (st.time < 0) 0f else vals[st.time]
+        return if (o == 0f || !o.isFinite()) ctx else ctx.withTime(shifted(ctx.t, o))
     }
 
     private val motions = HashMap<String, FloatArray>()
@@ -212,7 +297,15 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     /** Draws what Grab texture image [g] reads into [c] (layer pixels); nothing when there is no such grab pass. */
     fun drawGrab(c: Canvas, g: ImgSrc.Grab) {
         val l = GrabPass.current.get() ?: return
-        l.grab(g.name, ctx.seed)?.draw(c, ctx, bounds, g.fit, l.onScreen)
+        l.grab(g.name, ctx.seed, g.place > 0)?.draw(c, ctx, bounds, g.place, l.onScreen, l.readerView(ctx.seed))
+    }
+
+    /** Draws what Buffer read image [name] gives into [c] (layer pixels); nothing when nothing was written. */
+    fun drawBuffer(c: Canvas, name: String) {
+        // (a Trail node's own: by the element and effect it is on)
+        val of = if (name.startsWith(Buffers.TRAIL)) Buffers.trail(ctx.element?.id.orEmpty(), m.id, name.removePrefix(Buffers.TRAIL)) else name
+        val b = Buffers.reading.get()?.get(of) ?: return
+        c.drawBitmap(b, null, ctx.frame, Paint(Paint.FILTER_BITMAP_FLAG))
     }
 
     /** What the data nodes worked out this frame ([NodeData]). */
@@ -358,7 +451,7 @@ object NodePlans {
 
     /**
      * Whether Node effect [m] draws the same at every moment of the loop: nothing in its graph reads
-     * the time, a motion, data nodes (bones, particles), other elements' pictures or grab passes, and
+     * the time, a motion, data nodes (bones, particles), other elements' pictures, depth or grab passes, and
      * the effects of its Effect stacks are still ([stillFx]). Unsure = false.
      */
     fun still(m: VisualMod, stillFx: (VisualMod) -> Boolean): Boolean {
@@ -366,7 +459,7 @@ object NodePlans {
         val plan = runCatching { of(g, m) }.getOrNull() ?: return false
         if (plan.grabs.isNotEmpty()) return false
         if (plan.ir.inputs.any { it is InSrc.Motion || it is InSrc.Data || (it is InSrc.Builtin && it.b == NodeBuiltin.TIME) }) return false
-        if (plan.ir.images.any { it is ImgSrc.Picture || it is ImgSrc.Grab }) return false
+        if (plan.ir.images.any { it is ImgSrc.Picture || it is ImgSrc.Grab || it is ImgSrc.Buffer || (it is ImgSrc.Depth && it.of != ImgSrc.Depth.ROUND) }) return false
         return plan.stages.all { st ->
             // (a driven speed: the effect moves although its own speed is 0)
             st !is NodeStage.Stack || (st.ov.none { it.key == "speed" || it.key == EffectDrives.ON.key } && g.node(st.node)?.mods.orEmpty().all { !it.on || stillFx(it) })

@@ -86,6 +86,7 @@ import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.CropFree
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Opacity
@@ -547,7 +548,7 @@ internal fun ColumnScope.FxSettings(
         )
     }
     if (com.subspace.stickerlab.ui.common.LocalBundleTabs.current) {
-        // container layout: the settings in bundles behind category icons on their left
+        // container layout: the settings in bundles behind category buttons on top of them
         SettingBundles(
             "motab/${spec.name}",
             listOf(
@@ -751,6 +752,9 @@ fun transformHint(k: Placing.Kind): String = when (k) {
     else -> "Move: the element goes where your finger is."
 }
 
+/** The transform box (no tool on): see [TransformBox.kt][BoxMark]. */
+val TRANSFORM_BOX_ICON = Icons.Filled.CropFree
+
 /** The transform tools: name and icon. */
 val TRANSFORM_TOOLS = listOf(
     Triple(Placing.Kind.ELEMENT_FREE, "Free", Icons.Filled.Transform),
@@ -794,7 +798,7 @@ fun TransformPanel(
     } else {
         Foldout("transform", "Transform", Icons.Filled.OpenWith) {
             val active = ui.placing?.takeIf { it.id == el.id && it.kind.isElement }?.kind
-            Hint(if (active == null) "Transform on the preview: the tool bar at its top left (Free, Move, Rotate, Scale; tap the lit one again to stop)." else transformHint(active))
+            Hint(if (active == null) "Transform on the paused preview: drag the box to move it, its top handle to turn it, a corner to scale it, a side to stretch it. The tool bar at the top left has the other tools (Free, Move, Rotate, Scale; tap the lit one again for the box)." else transformHint(active))
             // two columns (X, Y | Scale X, Scale Y), then Scale and Rotation in a row of their own
             val cell: @Composable (String) -> Unit = { k ->
                 Props.transformSpecs.firstOrNull { it.key == k }?.let { spec ->

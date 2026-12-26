@@ -32,9 +32,9 @@ float wn(float x, float y, float s) {
 }
 float wn2(float x, float y, float s) { return 0.65 * wn(x, y, s) + 0.35 * wn(x * 2.07 + 5.3, y * 2.07 - 1.7, s + 11.0); }
 float3 fire15(float v) {
-    if (v < 0.33) return mix(float3(0.6, 0.05, 0.0), float3(1.0, 0.45, 0.05), v / 0.33);
-    if (v < 0.66) return mix(float3(1.0, 0.45, 0.05), float3(1.0, 0.85, 0.3), (v - 0.33) / 0.33);
-    return mix(float3(1.0, 0.85, 0.3), float3(1.0, 1.0, 0.85), (v - 0.66) / 0.34);
+    if (v < 0.33) return mix(Q[20].rgb, Q[21].rgb, v / 0.33);
+    if (v < 0.66) return mix(Q[21].rgb, Q[22].rgb, (v - 0.33) / 0.33);
+    return mix(Q[22].rgb, Q[23].rgb, (v - 0.66) / 0.34);
 }
 float vig15(float X, float Y, float e0, float e1) {
     return sm(e0, e1, length(float2((X - Q[0].x - Q[0].z * 0.5) / (Q[0].z * 0.5), (Y - Q[0].y - Q[0].w * 0.5) / (Q[0].w * 0.5))));
@@ -58,8 +58,9 @@ float vig15(float X, float Y, float e0, float e1) {
     float3 l = float3(0.0); float rd = Q[2].y;
     for (int k = 0; k < 4; k++) {
         if (float(k) >= Q[2].x) break;
-        float d = length(float2(X - Q[3 + k].x, Y - Q[3 + k].y));
-        l += Q[7 + k].rgb * (sm(rd, rd * 0.8, d) * (0.85 + 0.15 * sm(rd * 0.5, rd * 0.9, d)));
+        float2 v = abs(float2(X - Q[3 + k].x, Y - Q[3 + k].y));
+        float d = Q[11].y < 0.5 ? length(v) : (Q[11].y < 1.5 ? max(v.x, v.y) : (v.x + v.y) * 0.75);
+        l += Q[7 + k].rgb * (sm(rd, rd * min(Q[11].x, 0.99), d) * (0.85 + 0.15 * sm(rd * 0.5, rd * 0.9, d)));
     }
     c = lmul(c, float3(1.0 - Q[2].z * am) + l * 1.3 * am);
     c = lglow(c, l * 0.1 * am);""") { qFollowSpots() },
@@ -81,9 +82,12 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lglow(c, l * (fog * 0.35 * am));""") { qConcertHaze() },
 
         ModType.COLOR_CHASE to port("""
-    float s = ((X - Q[3].x) * Q[2].y + (Y - Q[3].y) * Q[2].z) / mn;
+    float dx = X - Q[3].x; float dy = Y - Q[3].y; float pat = Q[3].z; float cm = Q[3].w;
+    float s = pat < 0.5 ? (dx * Q[2].y + dy * Q[2].z) / mn : (pat < 1.5 ? length(float2(dx, dy)) / mn : atan(dy, dx + 0.0001) / T * 2.0);
     float v = 0.5 + 0.5 * cos(T * (s * Q[2].x * 0.5 - Q[2].w)); v = v * v * v;
-    float3 l = hsv2rgb(fract(s * 0.35 + Q[2].w), 0.85, 1.0);
+    float3 l = Q[4].rgb;
+    if (cm < 0.5) l = hsv2rgb(fract(s * (pat > 1.5 ? 0.5 : 0.35) + Q[2].w), 0.85, 1.0);
+    else if (cm > 1.5) l = mix(Q[4].rgb, Q[5].rgb, sm(0.3, 0.7, 0.5 + 0.5 * sin(PI * (s * Q[2].x * 0.5 - Q[2].w))));
     c = lmul(c, float3(1.0 - 0.45 * am) + l * (v * 1.1 * am));
     c = lglow(c, l * (v * 0.12 * am));""") { qColorChase() },
 
@@ -106,23 +110,32 @@ float vig15(float X, float Y, float e0, float e1) {
         ModType.LED_CURTAIN to port("""
     float cs = Q[2].x; float dr = Q[2].y; float pat = Q[2].z; float ph = Q[2].w;
     float gx = rl + (floor((X - rl) / cs) + 0.5) * cs; float gy = rt + (floor((Y - rt) / cs) + 0.5) * cs;
-    float dt = sm(dr, dr * 0.4, length(float2(X - gx, Y - gy)));
+    float2 e = abs(float2(X - gx, Y - gy));
+    float dt = sm(dr, dr * 0.4, Q[5].x < 0.5 ? length(e) : (Q[5].x < 1.5 ? max(e.x, e.y) : (e.x + e.y) * 0.75));
     float uu = (gx - rl) / rw; float vv = (gy - rt) / rh;
     float v = 0.0;
     if (pat < 0.5) v = 0.5 + 0.5 * sin(T * (uu * 1.5 + vv * 0.7 - ph));
     else if (pat < 1.5) v = 0.5 + 0.5 * cos(T * (length(float2(gx - Q[3].y, gy - Q[3].z)) / mn * 2.0 - ph));
-    else { float f = fract(uu + vv * 0.3 - ph); v = f * f * f; }
+    else if (pat < 2.5) { float f = fract(uu + vv * 0.3 - ph); v = f * f * f; }
+    else if (pat < 3.5) {
+        float column = floor((X - rl) / cs);
+        float lvl = 0.5 + 0.3 * sin(T * ph + column * 0.9) + 0.18 * sin(T * 2.0 * ph + column * 2.3);
+        v = sm(1.0 - lvl - 0.03, 1.0 - lvl + 0.03, vv);
+    } else {
+        float ax = gx - Q[3].y; float ay = gy - Q[3].z;
+        v = 0.5 + 0.5 * cos(T * (atan(ay, ax + 0.0001) / T * 3.0 + length(float2(ax, ay)) / mn * 2.0 - ph));
+    }
     float3 l = Q[3].x > 0.5 ? hsv2rgb(fract(uu * 0.3 + vv * 0.5 + Q[3].w), 0.8, 1.0) : Q[4].rgb;
     float back = 1.0 - c.a;
     c = lglow(c, l * ((dt * v + v * 0.08) * am * back));
     c = lmul(c, float3(1.0 - 0.3 * am) + l * (v * 0.45 * am));""") { qLedCurtain() },
 
         ModType.FOOTLIGHTS to port("""
-    float bot = rt + rh; float br = Q[2].z; float spc = Q[2].w;
+    float br = Q[2].z; float spc = Q[2].w;
     float sum = 0.0; float bulbs = 0.0;
     for (int k = 0; k < 12; k++) {
         if (float(k) >= Q[2].x) break;
-        float dx = X - (rl + (float(k) + 0.5) * spc); float dy = max(0.0, bot - Y); float fk = Q[4 + k].x;
+        float dx = X - (rl + (float(k) + 0.5) * spc); float dy = max(0.0, (Q[16].y - Y) * Q[16].x); float fk = Q[4 + k].x;
         float sx = dx / (spc * 0.35 + dy * 0.45);
         sum += exp(-sx * sx) * exp(-dy / (rh * 0.55)) * fk;
         bulbs += sm(br, br * 0.3, length(float2(dx, dy - br * 0.6))) * fk;
@@ -176,8 +189,9 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lglow(c, l * ((li * 0.08 + sm(hr, hr * 0.55, d)) * am));""") { qDeskLamp() },
 
         ModType.FRIDGE_LIGHT to port("""
-    float o = Q[2].y; float yy = (Y - rt) / rh;
-    float e = Q[2].x < 0.5 ? (rl + rw - X) / rw : (X - rl) / rw;
+    float o = Q[2].y; float side = Q[2].x;
+    float e = side < 0.5 ? (rl + rw - X) / rw : (side < 1.5 ? (X - rl) / rw : (side < 2.5 ? (Y - rt) / rh : (rt + rh - Y) / rh));
+    float yy = side < 1.5 ? (Y - rt) / rh : (X - rl) / rw;
     float li = o * exp(-e / (0.12 + 0.45 * o)) * sm(0.0, 0.12, yy) * sm(1.0, 0.85, yy) * Q[2].w;
     float3 l = Q[3].rgb;
     c = lmul(c, float3(1.0 - Q[2].z * am) + l * (li * 1.5 * am));
@@ -187,7 +201,9 @@ float vig15(float X, float Y, float e0, float e1) {
     float br = Q[4].x; float3 l = Q[3].rgb;
     c = float4(c.rgb + (1.0 - c.rgb) * (0.18 * am * br), c.a);
     c = lmul(c, float3(1.0) + (l * 1.12 - 1.0) * (0.6 * am));
-    float dr = (length(float2(X - Q[2].x, Y - Q[2].y)) - Q[2].z) / Q[2].w;
+    float2 v = abs(float2(X - Q[2].x, Y - Q[2].y));
+    float d = Q[4].y < 0.5 ? length(v) : (Q[4].y < 1.5 ? max(v.x, v.y) * 1.25 : (v.x + v.y) * 0.8);
+    float dr = (d - Q[2].z) / Q[2].w;
     c = lglow(c, l * (exp(-dr * dr) * Q[3].w * am * br));""") { qRingLight() },
 
         ModType.BUG_ZAPPER to port("""
@@ -213,9 +229,9 @@ float vig15(float X, float Y, float e0, float e1) {
     if (c.a > 0.0) {
         float kx = Q[2].x; float ky = Q[2].y; float rd = Q[2].z;
         float kf = clamp(0.5 + 0.5 * ((X - Q[5].x) * kx + (Y - Q[5].y) * ky) / Q[5].z, 0.0, 1.0);
-        c = lmul(c, float3(1.0) + (0.45 + Q[3].rgb * (0.85 * kf) - 1.0) * am);
-        float a1 = at(tr(x - kx * rd), tr(y - ky * rd)).a;
-        float a2 = at(tr(x - kx * rd * 0.5), tr(y - ky * rd * 0.5)).a;
+        c = lmul(c, float3(1.0) + (Q[5].w + Q[3].rgb * (0.85 * kf) - 1.0) * am);
+        float a1 = at(tr(x - Q[6].x * rd), tr(y - Q[6].y * rd)).a;
+        float a2 = at(tr(x - Q[6].x * rd * 0.5), tr(y - Q[6].y * rd * 0.5)).a;
         c = lglow(c, Q[4].rgb * (c.a * (1.0 - (a1 + a2) * 0.5) * Q[2].w * 1.2 * am));
     }""") { qStudio() },
 
@@ -234,7 +250,8 @@ float vig15(float X, float Y, float e0, float e1) {
 
         ModType.AQUARIUM_GLOW to port("""
     float sc = Q[2].y; float rip = Q[3].x;
-    float e = Q[2].x < 0.5 ? (X - rl) / rw : (rl + rw - X) / rw;
+    float side = Q[2].x;
+    float e = side < 0.5 ? (X - rl) / rw : (side < 1.5 ? (rl + rw - X) / rw : (side < 2.5 ? (Y - rt) / rh : (rt + rh - Y) / rh));
     float li = exp(-e * 2.2);
     float ca = 1.0 - min(1.0, abs(wn(X / sc + Q[2].z, Y / sc + Q[2].w, sd) - 0.5) * 8.0); ca = ca * ca * ca;
     float3 l = Q[4].rgb;
@@ -244,7 +261,7 @@ float vig15(float X, float Y, float e0, float e1) {
         // ---- sky & passing by ----
         ModType.LEAF_SHADOWS to port("""
     float sc = Q[2].x;
-    float sun = sm(0.5, 0.58, wn2(X / sc + Q[2].y, Y / sc + Q[2].z, sd));
+    float sun = sm(0.5, Q[5].x, wn2(X / sc + Q[2].y, Y / sc + Q[2].z, sd));
     float3 sh = float3(1.0) + (Q[4].rgb * 0.6 - 1.0) * am; float3 su = float3(1.0) + (Q[3].rgb * 1.25 - 1.0) * am;
     c = lmul(c, mix(sh, su, sun));
     c = lglow(c, Q[3].rgb * (sun * 0.06 * am));""") { qLeafShadows() },
@@ -252,15 +269,16 @@ float vig15(float X, float Y, float e0, float e1) {
         ModType.TREE_FLICKER to port("""
     float s = (X * Q[2].x + Y * Q[2].y) / Q[2].z + Q[2].w; float idx = floor(s); float f = s - idx; float nt = Q[3].y;
     float wid = Q[3].x * (0.6 + 0.3 * sin(T * idx * 3.0 / nt + sd) + 0.1 * sin(T * idx * 7.0 / nt + sd * 2.0));
-    float shadow = sm(wid + 0.04, wid, f);
+    float shadow = sm(wid + 0.04 + Q[3].w, wid, f);
+    if (Q[3].w > 0.0) shadow *= sm(0.0, Q[3].w, f);
     float3 su = float3(1.0) + (Q[4].rgb * 1.25 - 1.0) * am;
-    c = lmul(c, mix(su, float3(1.0 - 0.55 * am), shadow));
+    c = lmul(c, mix(su, float3(1.0 - Q[3].z * am), shadow));
     c = lglow(c, Q[4].rgb * ((1.0 - shadow) * 0.05 * am));""") { qTreeFlicker() },
 
         ModType.SUN_ON_WATER to port("""
     float sc = Q[2].x; float tx = Q[2].y; float ty = Q[2].z; float3 l = Q[3].rgb;
-    float l1 = 1.0 - min(1.0, abs(wn2(X / sc + tx, Y / sc * 1.3 + ty, sd) - 0.5) * 9.0);
-    float l2 = 1.0 - min(1.0, abs(wn(X / sc * 1.7 - tx, Y / sc * 2.1 + ty * 1.3, sd + 5.0) - 0.5) * 10.0);
+    float l1 = 1.0 - min(1.0, abs(wn2(X / sc + tx, Y / sc * 1.3 + ty, sd) - 0.5) * (9.0 / Q[3].w));
+    float l2 = 1.0 - min(1.0, abs(wn(X / sc * 1.7 - tx, Y / sc * 2.1 + ty * 1.3, sd + 5.0) - 0.5) * (10.0 / Q[3].w));
     float k = (l1 * l1 * l1 + 0.6 * l2 * l2 * l2) * (0.35 + 0.65 * sm(rt, rt + rh, Y));
     c = lmul(c, float3(1.0) + (l * 0.9 - 1.0) * (0.35 * am) + l * (k * 0.9 * am));
     c = lglow(c, l * (k * 0.08 * am));""") { qSunOnWater() },
@@ -299,7 +317,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0) + (float3(0.86, 0.95, 0.62) * s - 1.0) * am);
     float dd = length(float2(X - Q[3].x, Y - Q[3].y)) / (mn * 0.45); float fl = Q[2].w / (1.0 + dd * dd);
     c = lmul(c, float3(1.0 + fl * 1.2 * am));
-    c = lover(c, float3(0.18, 0.2, 0.22), cl * 0.75 * am);
+    c = lover(c, float3(0.18, 0.2, 0.22), cl * Q[3].z * am);
     c = lglow(c, float3(0.85, 0.9, 1.0) * (fl * (0.3 + cl) * 0.8 * am));""") { qStormLight() },
 
         // ---- flashes & alerts ----
@@ -309,11 +327,11 @@ float vig15(float X, float Y, float e0, float e1) {
     float gl = lum(gs.rgb) * gs.a;
     c = lsat(c, 1.0 - 0.7 * e2 * am);
     c = lglow(c, float3(0.95, 0.85, 1.0) * (gl * e2 * Q[3].x * 0.45 * am));
-    c = lover(c, float3(1.0), e * am);""") { qFlashbang() },
+    c = lover(c, Q[4].rgb, e * am);""") { qFlashbang() },
 
         ModType.ELECTRIC_SHOCK to port("""
-    float win = Q[2].x; float flip = Q[2].y; float ns = mn * 0.04; float3 l = Q[3].rgb;
-    float vig = vig15(X, Y, 0.3, 0.85); float edge = vig15(X, Y, 0.6, 1.05);
+    float win = Q[2].x; float flip = Q[2].y; float ns = Q[4].z; float3 l = Q[3].rgb;
+    float vig = vig15(X, Y, 0.3, 0.85); float edge = vig15(X, Y, Q[4].w, 1.05);
     float ar = 1.0 - min(1.0, abs(wn(X / ns + Q[2].z, Y / ns + Q[2].w, sd) - 0.5) * 14.0);
     c = float4(mix(c.rgb, 1.0 - c.rgb, flip * am * 0.9), c.a);
     c = lmul(c, float3(1.0) + (l * 1.3 - 1.0) * (0.6 * flip + 0.35 * win * am * (1.0 - flip)));
@@ -323,8 +341,8 @@ float vig15(float X, float Y, float e0, float e1) {
     float amp = Q[2].x; float lam = Q[2].y; float ph = Q[2].z; float3 l = Q[3].rgb;
     float ox = amp * sin(T * Y / lam + ph); float oy = amp * 0.6 * cos(T * X / (lam * 1.3) + ph);
     c = at(tr(x + ox), tr(y + oy));
-    float vig = vig15(X, Y, 0.45, 1.05);
-    c = lsat(c, 1.0 - 0.5 * am);
+    float vig = vig15(X, Y, Q[4].z, 1.05);
+    c = lsat(c, 1.0 - Q[4].w * am);
     c = lmul(c, float3(1.0) + (0.6 + l * 0.6 - 1.0) * (0.6 * am));
     c = lglow(c, l * (vig * (0.35 + 0.5 * Q[2].w) * am));""") { qPoisoned() },
 
@@ -336,7 +354,7 @@ float vig15(float X, float Y, float e0, float e1) {
     float frost = sm(reach, reach - 0.05, fv) * on;
     c = lsat(c, 1.0 - 0.5 * m);
     c = lmul(c, float3(1.0 - 0.2 * m, 1.0 - 0.08 * m, 1.0 + 0.1 * m));
-    c = lover(c, mix(float3(0.78, 0.9, 1.0), float3(1.0), cr), frost * (0.55 + 0.4 * cr));
+    c = lover(c, mix(Q[3].rgb, float3(1.0), cr), frost * (0.55 + 0.4 * cr));
     float de = (fv - reach) / 0.015;
     c = lglow(c, float3(0.7, 0.9, 1.0) * (exp(-de * de) * 0.6 * grow * on));""") { qFreezing() },
 
@@ -359,7 +377,7 @@ float vig15(float X, float Y, float e0, float e1) {
 
         ModType.WARNING_BEACON to port("""
     float dx = X - Q[2].x; float dy = Y - Q[2].y; float d = length(float2(dx, dy)); float face = Q[2].w; float dr = Q[3].y;
-    float cb = max(0.0, cos(atan(dy, dx + 1e-4) - Q[2].z)); float c2 = cb * cb; float dd = d / (mn * 1.2);
+    float turned = cos(atan(dy, dx + 1e-4) - Q[2].z); float cb = Q[3].z > 0.5 ? abs(turned) : max(0.0, turned); float c2 = cb * cb; float dd = d / (mn * 1.2);
     float li = c2 * c2 * c2 / (1.0 + dd * dd);
     float dome = sm(dr, dr * 0.6, d) * (0.5 + 0.5 * max(face, cb));
     float3 l = Q[4].rgb;
@@ -370,7 +388,11 @@ float vig15(float X, float Y, float e0, float e1) {
     float heat = Q[2].x; float amp = Q[2].y; float lam = Q[2].z; float ph = Q[2].w; float m = heat * am;
     float dx = amp * sin(T * Y / lam + ph); float dy = amp * 0.5 * sin(T * X / (lam * 1.7) + ph * 0.5);
     c = at(tr(x + dx), tr(y + dy));
-    float vig = vig15(X, Y, 0.4, 1.05);
+    float vig = vig15(X, Y, 0.4, 1.05); float fm = Q[4].w;
+    if (fm > 3.5) vig = sm(0.3, 1.05, (X - rl) / rw);
+    else if (fm > 2.5) vig = sm(0.3, 1.05, 1.0 - (X - rl) / rw);
+    else if (fm > 1.5) vig = sm(0.3, 1.05, 1.0 - (Y - rt) / rh);
+    else if (fm > 0.5) vig = sm(0.3, 1.05, (Y - rt) / rh);
     c = lmul(c, float3(1.0 + 0.15 * m, 1.0 - 0.15 * m, 1.0 - 0.3 * m));
     c = lglow(c, Q[3].rgb * (vig * heat * (0.6 + 0.4 * Q[4].z) * am));""") { qOverheat() },
     )

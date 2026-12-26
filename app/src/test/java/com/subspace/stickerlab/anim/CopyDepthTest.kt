@@ -1,0 +1,90 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.Bitmap
+import com.subspace.stickerlab.data.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+
+/** Effects that draw copies, each at a depth of its own ([CopyDepth]). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class CopyDepthTest {
+    private val n = 160
+
+    private fun el(type: ModType, vararg p: Pair<String, Float>, edit: (VisualMod) -> VisualMod = { it }) = Element(
+        id = "a", kind = ElementKind.SHAPE, transform = Transform(size = 0.3f),
+        motion = MotionSettings(hover = Fx(true, 0.8f, 1, 0.5f)),
+        mods = listOf(edit(VisualMod.create(type).let { it.copy(params = it.params + p) })),
+    )
+
+    private fun draw(e: Element, t: Float, gpu: Boolean = false, lens: Map<String, Float> = mapOf("fov" to 0.8f)): IntArray {
+        val cam = Element(id = AnimDoc.CAMERA_ID, kind = ElementKind.CAMERA, lens = mapOf("spread" to 0f) + lens)
+        val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        FrameRenderer(n, allowGpu = gpu).render({ null }, AnimDoc(version = 2, elements = listOf(e), camera = cam), t, out, cameraView = true)
+        return IntArray(n * n).also { out.getPixels(it, 0, n, 0, 0, n, n) }
+    }
+
+    /** Average difference per color channel (0..255, premultiplied). */
+    private fun off(a: IntArray, b: IntArray): Float {
+        var s = 0L
+        for (i in a.indices) {
+            val x = a[i] ushr 24; val y = b[i] ushr 24
+            s += abs(x - y)
+            for (sh in intArrayOf(0, 8, 16)) s += abs(((a[i] shr sh) and 0xFF) * x / 255 - ((b[i] shr sh) and 0xFF) * y / 255)
+        }
+        return s / (4f * a.size)
+    }
+
+    /** Drawn one layer after the other with (as good as) no depth: the same picture as all at once. */
+    private fun same(gpu: Boolean, types: Collection<ModType>): List<String> = types.flatMap { type ->
+        listOf(0.13f, 0.62f).mapNotNull { t ->
+            // (a glow lies under its own copy then, not under all of them)
+            val d = off(draw(el(type, "glow" to 0f), t, gpu), draw(el(type, "glow" to 0f, CopyDepth.KEY to 1e-5f), t, gpu))
+            if (d > 0.6f) "$type at $t: $d" else null
+        }
+    }
+
+    @Test fun `the layers together are the whole effect`() = assertEquals(emptyList<String>(), same(false, CopyDepth.types))
+
+    @Test fun `also with the GPU's ways`() = assertEquals(
+        emptyList<String>(),
+        same(true, listOf(ModType.TRAIL, ModType.AFTERIMAGE, ModType.FEEDBACK, ModType.INFINITE_ZOOM, ModType.STROBE_PHOTO, ModType.REVERSE_ECHO, ModType.ONION_SKIN, ModType.ORBIT_COPIES)),
+    )
+
+    @Test fun `a depth changes every effect's picture, only through a camera with a field of view`() {
+        val dull = CopyDepth.types.filter { type -> listOf(0.13f, 0.62f).all { off(draw(el(type), it), draw(el(type, CopyDepth.KEY to 0.4f), it)) < 0.05f } }
+        assertEquals(emptyList<ModType>(), dull)
+        val flat = mapOf("fov" to 0f)
+        assertEquals(0f, off(draw(el(ModType.CARD_FAN), 0.1f, lens = flat), draw(el(ModType.CARD_FAN, CopyDepth.KEY to 0.4f), 0.1f, lens = flat)), 0f)
+    }
+
+    @Test fun `no depth is no work, and the copies lie far to near`() {
+        for (type in CopyDepth.types) assertNull("$type", NodeCopies.of(el(type), 0.3f, n.toFloat()))
+        val c = NodeCopies.of(el(ModType.CARD_FAN, "count" to 3f, CopyDepth.KEY to 0.2f), 0f, n.toFloat())!!
+        assertEquals(listOf(3, 2, 1, 0), c.map { NodeCopies.pass(it.el.mods) })
+        assertEquals(0.6f, c[0].shift, 1e-4f)
+        // nearer than the element: over it
+        assertEquals(listOf(0, 1, 2, 3), NodeCopies.of(el(ModType.CARD_FAN, "count" to 3f, CopyDepth.KEY to -0.2f), 0f, n.toFloat())!!.map { NodeCopies.pass(it.el.mods) })
+        // a ring goes around the element
+        val ring = NodeCopies.of(el(ModType.ORBIT_COPIES, "count" to 4f, CopyDepth.KEY to 1f), 0.1f, n.toFloat())!!
+        assertTrue(ring.first().shift > 0.5f && ring.last().shift < -0.5f)
+        assertNotNull(NodeCopies.of(el(ModType.STICKER_BOMB, CopyDepth.RANDOM to 0.5f), 0f, n.toFloat()))
+    }
+
+    @Test fun `an effect's strength and blend stay with its copies`() {
+        val faint: (VisualMod) -> VisualMod = { it.copy(opacity = 0.4f) }
+        assertEquals(0f, off(draw(el(ModType.CARD_FAN, edit = faint), 0.1f), draw(el(ModType.CARD_FAN, CopyDepth.KEY to 1e-5f, edit = faint), 0.1f)), 2f)
+        val add = NodeCopies.of(el(ModType.CARD_FAN, CopyDepth.KEY to 0.2f) { it.copy(blend = ModBlend.ADD) }, 0f, n.toFloat())!!
+        assertEquals(ElementBlend.ADD, add.first().blend)
+        assertNull(add.last().blend)
+    }
+}

@@ -49,6 +49,19 @@ class TextDeco {
     var extDy = 0f
     var extColor = 0
     var clipBox = false
+    /** Color of the far end of the 3D side (alpha 0 = [extColor], shaded). */
+    var extFar = 0
+    /** The glitch's two colored copies. */
+    var splitA = 0xFFFF1E3C.toInt()
+    var splitB = 0xFF1EE6FF.toInt()
+    /** The paper behind a letter: 0 = the whole box, 1 = underline, 2 = struck through, 3 = lower half; corners rounded 0..1. */
+    var backStyle = 0
+    var backRound = 0f
+    /** Handwriting pen width (1 = as usual). */
+    var penWeight = 1f
+    /** Glint shape (0 = the four-point glint); [sparkleRainbow]: each glint its own color. */
+    var sparkleShape = 0
+    var sparkleRainbow = false
     /** (x, y, radius, alpha) of glints, in reference units. */
     val sparkles = ArrayList<FloatArray>()
     var sparkleColor = Color.WHITE
@@ -74,6 +87,14 @@ object TextFxMore {
         "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ",
     )
     private const val FLAP = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    private val FLAP_SETS = arrayOf(FLAP, "0123456789", "01", "!@#$%&*+=?<>/|{}[]~^")
+    /** Ransom papers and inks: magazines, newsprint, candy. */
+    private val PAPERS by lazy { arrayOf(RANSOM_BACKS,
+        intArrayOf(0xFFF2EEE3.toInt(), 0xFFD9D4C7.toInt(), 0xFF1C1C1C.toInt(), 0xFFFFFFFF.toInt(), 0xFFBDB8AC.toInt(), 0xFFEDE6D3.toInt(), 0xFF55524B.toInt()),
+        intArrayOf(0xFFFF8AC2.toInt(), 0xFF8AE9FF.toInt(), 0xFFB38AFF.toInt(), 0xFFFFE15A.toInt(), 0xFF7DF0A8.toInt(), 0xFFFFFFFF.toInt(), 0xFFFF9B54.toInt())) }
+    private val INKS by lazy { arrayOf(RANSOM_INKS,
+        intArrayOf(0xFF151515.toInt(), 0xFF151515.toInt(), 0xFFF2EEE3.toInt(), 0xFF151515.toInt(), 0xFF151515.toInt(), 0xFF333333.toInt(), 0xFFF2EEE3.toInt()),
+        intArrayOf(0xFFFFFFFF.toInt(), 0xFF14406B.toInt(), 0xFFFFFFFF.toInt(), 0xFF9A2D63.toInt(), 0xFF0E5A34.toInt(), 0xFFFF4F9A.toInt(), 0xFFFFFFFF.toInt())) }
     private val RANSOM_BACKS = intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFF3B0.toInt(), 0xFF111111.toInt(), 0xFFE8304A.toInt(), 0xFF2F6FE0.toInt(), 0xFFF5E6D3.toInt(), 0xFF3BB273.toInt())
     private val RANSOM_INKS = intArrayOf(0xFF111111.toInt(), 0xFFD0202E.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFE14D.toInt(), 0xFF111111.toInt(), 0xFF1A3D8F.toInt(), 0xFFFFFFFF.toInt())
 
@@ -147,20 +168,23 @@ object TextFxMore {
                     val lk = looks[g.index]
                     lk.text = set[(hash(g.index, step, 3) * set.length).toInt().coerceIn(0, set.length - 1)].toString()
                     lk.alpha *= 0.55f + 0.45f * v
+                    if (Color.alpha(m.c("color")) > 0) lk.color = m.c("color")
                 }
             }
             ModType.TEXT_GLITCH -> {
                 val step = floor(frac(tt) * speed.coerceAtLeast(1)).toInt()
                 val a = m.p("amount")
+                deco.splitA = m.c("a"); deco.splitB = m.c("b")
+                val off = m.i("seed") * 977
                 for (g in gl) {
                     val lk = looks[g.index]
-                    val r = hash(g.index, step, 11)
+                    val r = hash(g.index, step + off, 11)
                     if (r < a * 0.6f) {
-                        lk.dx += (hash(g.index, step, 12) - 0.5f) * 0.3f * h * a
-                        lk.dy += (hash(g.index, step, 13) - 0.5f) * 0.12f * h * a
-                        if (hash(g.index, step, 14) < 0.5f) lk.slice = (hash(g.index, step, 15) - 0.5f) * 0.4f * h * a
-                        lk.split = m.p("split") * 0.08f * h * (0.5f + hash(g.index, step, 16))
-                        if (hash(g.index, step, 17) < a * 0.2f) lk.color = Color.argb(Color.alpha(textColor), 255 - Color.red(textColor), 255 - Color.green(textColor), 255 - Color.blue(textColor))
+                        lk.dx += (hash(g.index, step + off, 12) - 0.5f) * 0.3f * h * a
+                        lk.dy += (hash(g.index, step + off, 13) - 0.5f) * 0.12f * h * a
+                        if (hash(g.index, step + off, 14) < 0.5f) lk.slice = (hash(g.index, step + off, 15) - 0.5f) * 0.4f * h * a
+                        lk.split = m.p("split") * 0.08f * h * (0.5f + hash(g.index, step + off, 16))
+                        if (hash(g.index, step + off, 17) < a * 0.2f) lk.color = Color.argb(Color.alpha(textColor), 255 - Color.red(textColor), 255 - Color.green(textColor), 255 - Color.blue(textColor))
                     } else lk.split = m.p("split") * 0.025f * h
                 }
             }
@@ -169,11 +193,11 @@ object TextFxMore {
                 val step = floor(tt * 48f).toInt()
                 for (g in gl) {
                     val lk = looks[g.index]
-                    val v = letterIn(m, tt, g.index.toFloat(), n, false)
+                    val v = letterIn(m, tt, rank(g.index, n, m.i("order"), 7), n, false)
                     val on = v >= 0.999f
                     var lit = if (on) 1f else 0.2f + 0.5f * (if (hash(g.index, step, 21) < v) 1f else 0f)
                     if (on && hash(g.index, step, 23) < m.p("flicker") * 0.12f) lit = 0.35f
-                    lk.color = if (lit > 0.9f) col else Gradients.lerpArgb(0xFF333333.toInt(), col, lit * 0.6f)
+                    lk.color = if (lit > 0.9f) col else Gradients.lerpArgb(m.c("off"), col, lit * 0.6f)
                     lk.glow = m.p("glow") * lit * lit
                     lk.glowColor = col
                     lk.tube = m.p("tube") > 0.5f
@@ -184,6 +208,7 @@ object TextFxMore {
                 deco.extDepth = m.p("depth") * 0.3f * h
                 deco.extDx = cos(ang).toFloat(); deco.extDy = sin(ang).toFloat()
                 deco.extColor = m.c("side")
+                deco.extFar = m.c("far")
             }
             ModType.TEXT_ARC -> {
                 val circle = m.p("circle") > 0.5f
@@ -191,7 +216,7 @@ object TextFxMore {
                 if (b != 0f || circle) {
                     val total = if (circle) TAU * (1f - 1f / max(2, n)) * sign(b) else b * PIF
                     val r = wid / abs(total)
-                    val spin = if (circle) TAU * speed * tt else 0f
+                    val spin = if (circle) TAU * speed * tt + TAU * m.p("phase") / 360f else 0f
                     for (g in gl) {
                         val gx = g.x + g.width / 2
                         val th = (gx - midX) / wid * total + spin
@@ -203,7 +228,19 @@ object TextFxMore {
                     }
                 }
             }
-            ModType.TEXT_MARQUEE -> {
+            ModType.TEXT_MARQUEE -> if (m.i("dir") == 1) {
+                // credits: the lines roll up (speed < 0: down)
+                val top = gl.minOf { it.baseline } - l.ascent
+                val tall = max(1f, gl.maxOf { it.baseline } - l.ascent + h - top)
+                val period = tall * (1f + m.p("gap")) + h * 0.2f
+                val s = frac(tt * speed) * period
+                deco.clipBox = true
+                for (g in gl) {
+                    val y0 = g.baseline - l.ascent - top
+                    val ny = ((y0 - s + h) % period + period) % period - h
+                    looks[g.index].dy += ny - y0
+                }
+            } else {
                 val period = wid * (1f + m.p("gap"))
                 val s = frac(tt * speed) * period
                 deco.clipBox = true
@@ -231,7 +268,7 @@ object TextFxMore {
                     // as many digits as the text has room for
                     val most = "9".repeat(slots).toLong()
                     val v = abs((from + (to - from) * k).roundToInt()).toLong().coerceAtMost(most).toString()
-                    val digits = v.padStart(slots, ' ')
+                    val digits = v.padStart(slots, if (m.p("zeros") > 0.5f) '0' else ' ')
                     for (q in 0 until slots) {
                         val lk = looks[gl[i + q].index]
                         if (digits[q] == ' ') lk.shown = false else lk.text = digits[q].toString()
@@ -243,8 +280,9 @@ object TextFxMore {
                 val (ph, p) = inHoldOut(frac(tt * speed.coerceAtLeast(1)), m.p("hold"), false)
                 val sung = if (ph == 0) p * n else n.toFloat()
                 for (g in gl) {
-                    val f = (sung - g.index).coerceIn(0f, 1f)
+                    val f = (sung - rank(g.index, n, m.i("order"), 7)).coerceIn(0f, 1f)
                     val lk = looks[g.index]
+                    if (f > 0f && f < 1f) lk.dy -= m.p("lift") * 0.3f * h * sin(PIF * f)
                     lk.fillColor = m.c("fill")
                     lk.fillFrac = if (m.p("smooth") > 0.5f) f else if (f > 0f) 1f else 0f
                 }
@@ -271,6 +309,9 @@ object TextFxMore {
                     when (m.i("style")) {
                         0 -> { val s = v * (1f + 0.3f * sin(PIF * v)); lk.sx *= s; lk.sy *= s }
                         1 -> lk.alpha *= v
+                        3 -> { lk.dx -= (1f - v) * 2f * h; lk.alpha *= v }
+                        4 -> { lk.rot += (1f - v) * 360f; lk.sx *= v; lk.sy *= v }
+                        5 -> { lk.dy += (1f - v) * 1.5f * h; lk.alpha *= v }
                         else -> { lk.dy -= (1f - v) * 1.5f * h; lk.alpha *= min(1f, v * 3f) }
                     }
                 }
@@ -279,7 +320,9 @@ object TextFxMore {
                 val v = letterIn(m, tt, rank(g.index, n, m.i("order"), 5), n)
                 val lk = looks[g.index]
                 if (v <= 0f) { lk.shown = false; continue }
-                val s = 1f + m.p("amount") * 6f * (1f - v) * (1f - v)
+                val far = m.i("start") == 1
+                val s = if (far) 1f - m.p("amount").coerceAtMost(0.98f) * (1f - v) else 1f + m.p("amount") * 6f * (1f - v) * (1f - v)
+                lk.rot += m.p("twist") * 360f * (1f - v)
                 lk.sx *= s; lk.sy *= s; lk.alpha *= v
             }
             ModType.TEXT_SLIDE_IN -> {
@@ -290,6 +333,7 @@ object TextFxMore {
                     val lk = looks[g.index]
                     if (v <= 0f) { lk.shown = false; continue }
                     lk.dx += cos(a).toFloat() * dist * (1f - v); lk.dy += sin(a).toFloat() * dist * (1f - v)
+                    lk.rot += m.p("twist") * 360f * (1f - v)
                     lk.alpha *= min(1f, v * 2f)
                 }
             }
@@ -298,6 +342,7 @@ object TextFxMore {
                 val lk = looks[g.index]
                 if (v <= 0f) { lk.shown = false; continue }
                 lk.blur += m.p("amount") * 0.25f * h * (1f - v)
+                lk.dy += m.p("drift") * h * (1f - v)
                 lk.alpha *= 0.2f + 0.8f * v
             }
             ModType.TEXT_MELT -> for (g in gl) {
@@ -313,7 +358,7 @@ object TextFxMore {
                         val x = g.x + g.width * (0.2f + 0.6f * hash(g.index, q, 31))
                         val len = h * 0.6f * k * m.p("drips") * (0.4f + hash(g.index, q, 33))
                         deco.drips += floatArrayOf(x + lk.dx, g.baseline + lk.dy + (stretch - 1f) * l.ascent * 0.1f - h * 0.08f, h * 0.06f, len)
-                        deco.dripColors += lk.color ?: textColor
+                        deco.dripColors += m.c("drip").let { if (Color.alpha(it) > 0) it else lk.color ?: textColor }
                     }
                 }
             }
@@ -322,14 +367,15 @@ object TextFxMore {
                 val lk = looks[g.index]
                 lk.sx *= 1f + s; lk.sy *= 1f - s
                 lk.dy += s * l.ascent * 0.5f // stays on the line
-                lk.rot += s * 10f
+                lk.rot += s * 10f * m.p("tilt")
             }
             ModType.TEXT_WRITE -> {
                 val (ph, p) = inHoldOut(frac(tt * speed.coerceAtLeast(1)), m.p("hold"), m.p("erase") > 0.5f)
                 val written = when (ph) { 0 -> p * n; 1 -> n.toFloat(); else -> (1f - p) * n }
                 val pen = m.c("pen").let { if (Color.alpha(it) == 0) textColor else it }
+                deco.penWeight = m.p("weight") * 2f
                 for (g in gl) {
-                    val f = (written - g.index).coerceIn(0f, 1f)
+                    val f = (written - rank(g.index, n, m.i("order"), 7)).coerceIn(0f, 1f)
                     val lk = looks[g.index]
                     if (f <= 0f) { lk.shown = false; continue }
                     if (f >= 1f && m.p("fill") >= 1f) continue // written: drawn as usual, with its outline
@@ -342,9 +388,15 @@ object TextFxMore {
                 val pos = frac(tt * speed)
                 val w = 0.02f + m.p("width") * 0.5f
                 val dim = m.p("dim")
+                val lights = m.i("lights").coerceAtLeast(1)
                 for (g in gl) {
-                    val x = if (n <= 1) 0f else g.index / n.toFloat()
-                    var d = abs(x - pos); d = min(d, 1f - d)
+                    val x = if (n <= 1) 0f else rank(g.index, n, m.i("order"), 7) / n.toFloat()
+                    var d = 1f
+                    for (k in 0 until lights) {
+                        var dk = abs(x - if (k == 0) pos else frac(pos + k / lights.toFloat()))
+                        dk = min(dk, 1f - dk)
+                        d = min(d, dk)
+                    }
                     val lk = looks[g.index]
                     if (d < w / 2) {
                         lk.color = m.c("color"); lk.glow = max(lk.glow, 0.5f * (1f - d / (w / 2))); lk.glowColor = m.c("color")
@@ -371,18 +423,21 @@ object TextFxMore {
                     lk.dx += acc + gw / 2
                     acc += gw
                     val s = 1f + grow[g.index]
+                    val tint = m.c("color")
+                    if (Color.alpha(tint) > 0) lk.color = Gradients.lerpArgb(lk.color ?: textColor, tint, (grow[g.index] / max(0.01f, m.p("amount") * 1.2f)).coerceIn(0f, 1f))
                     lk.sx *= s; lk.sy *= s
                     lk.dy -= (s - 1f) * l.ascent * 0.35f
                 }
             }
             ModType.TEXT_FLAP -> for (g in gl) {
-                val v = letterIn(m, tt, g.index.toFloat(), n)
+                val v = letterIn(m, tt, rank(g.index, n, m.i("order"), 7), n)
                 if (v >= 1f) continue
                 val lk = looks[g.index]
+                val set = FLAP_SETS[m.i("set").coerceIn(0, FLAP_SETS.size - 1)]
                 val flips = m.i("flips").coerceAtLeast(1)
                 val f = (1f - v) * flips
-                val own = FLAP.indexOf(g.text.uppercase().firstOrNull() ?: 'A').let { if (it < 0) 0 else it }
-                lk.text = FLAP[((own - floor(f).toInt()) % FLAP.length + FLAP.length) % FLAP.length].toString()
+                val own = set.indexOf(g.text.uppercase().firstOrNull() ?: 'A').let { if (it < 0) 0 else it }
+                lk.text = set[((own - floor(f).toInt()) % set.length + set.length) % set.length].toString()
                 lk.sy *= max(0.15f, abs(cos(PIF * frac(f))))
             }
             ModType.TEXT_RAIN -> {
@@ -392,7 +447,7 @@ object TextFxMore {
                     val start = hash(g.index, 3, 51) * (1f - dur)
                     val x = ((p - start) / dur).coerceIn(0f, 1f)
                     val lk = looks[g.index]
-                    val fall = m.p("amount") * 4f * h
+                    val fall = m.p("amount") * 4f * h * (if (m.i("from") == 1) -1f else 1f)
                     val tilt = m.p("pile") * 50f * (hash(g.index, 5, 53) - 0.5f)
                     when (ph) {
                         0 -> {
@@ -413,16 +468,24 @@ object TextFxMore {
             }
             ModType.TEXT_TRACKING -> {
                 val k = 0.5f - 0.5f * cos(TAU * speed * tt)
-                for (g in gl) looks[g.index].dx += (g.x + g.width / 2 - midX) * m.p("amount") * 0.6f * k
+                val still = when (m.i("align")) { 1 -> left; 2 -> right; else -> midX }
+                val midLine = (gl.minOf { it.baseline } + gl.maxOf { it.baseline }) / 2
+                for (g in gl) {
+                    val ex = when (m.i("align")) { 1 -> g.x; 2 -> g.x + g.width; else -> g.x + g.width / 2 }
+                    looks[g.index].dx += (ex - still) * m.p("amount") * 0.6f * k
+                    looks[g.index].dy += (g.baseline - midLine) * m.p("lines") * 0.8f * k
+                }
             }
             ModType.TEXT_RANSOM -> {
                 val step = if (speed == 0) 0 else floor(frac(tt) * speed).toInt()
                 val seed = m.i("seed") * 131 + step
                 for (g in gl) {
                     val lk = looks[g.index]
-                    val pick = (hash(g.index, seed, 61) * RANSOM_BACKS.size).toInt().coerceIn(0, RANSOM_BACKS.size - 1)
-                    if (m.p("backs") > 0.5f) { lk.back = RANSOM_BACKS[pick]; lk.color = RANSOM_INKS[pick] }
-                    else lk.color = RANSOM_INKS[(pick + 1) % RANSOM_INKS.size].let { if (it == 0xFFFFFFFF.toInt()) 0xFFD0202E.toInt() else it }
+                    val backs = PAPERS[m.i("palette").coerceIn(0, PAPERS.size - 1)]
+                    val inks = INKS[m.i("palette").coerceIn(0, INKS.size - 1)]
+                    val pick = (hash(g.index, seed, 61) * backs.size).toInt().coerceIn(0, backs.size - 1)
+                    if (m.p("backs") > 0.5f) { lk.back = backs[pick]; lk.color = inks[pick] }
+                    else lk.color = inks[(pick + 1) % inks.size].let { if (it == 0xFFFFFFFF.toInt()) 0xFFD0202E.toInt() else it }
                     lk.rot += m.p("tilt") * 30f * (hash(g.index, seed, 62) - 0.5f) * 2f
                     val s = 1f + m.p("size") * 0.6f * (hash(g.index, seed, 63) - 0.5f) * 2f
                     lk.sx *= s; lk.sy *= s
@@ -433,6 +496,8 @@ object TextFxMore {
             ModType.TEXT_SPARKLE -> {
                 val sp = speed.coerceAtLeast(1)
                 deco.sparkleColor = m.c("color")
+                deco.sparkleShape = m.i("shape")
+                deco.sparkleRainbow = m.p("rainbow") > 0.5f
                 val seed = m.i("seed")
                 for (k in 0 until m.i("count").coerceAtLeast(1)) {
                     // each glint has its own phase; a new letter every time it twinkles

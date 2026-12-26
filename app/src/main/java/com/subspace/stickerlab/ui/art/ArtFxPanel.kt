@@ -49,7 +49,7 @@ import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.VisualMod
 import com.subspace.stickerlab.ui.common.BlendButton
 import com.subspace.stickerlab.ui.common.BlendMenu
-import com.subspace.stickerlab.ui.common.ColorRow
+import com.subspace.stickerlab.ui.common.HueRow
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.CompactToggle
 import com.subspace.stickerlab.ui.common.SectionBox
@@ -78,7 +78,7 @@ class ArtFxSource(
 )
 
 /** These work on the whole scene or need an element of its own. */
-private val NOT_ON_PARTS = setOf(ModType.NODE_FX, ModType.BEND, ModType.GRAB_PASS)
+private val NOT_ON_PARTS = setOf(ModType.NODE_FX, ModType.BEND, ModType.GRAB_PASS, ModType.MASK)
 
 @Composable
 internal fun ColumnScope.ArtFxPanel(ui: ArtUi, studio: ArtStudio, ask: AskColor, onAdd: () -> Unit) {
@@ -142,8 +142,8 @@ private fun FxSettings(fx: VisualMod, set: (VisualMod, Boolean) -> Unit, studio:
     )
     if (fx.type == ModType.CURVES) CurvesEditor(fx, set, studio::commit)
     spec.colors.filter { !it.hidden }.forEach { cs ->
-        ColorRow(
-            cs.label, fx.c(cs.key), PATTERN_COLORS, onPick = { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), false) },
+        HueRow(
+            cs.label, fx.c(cs.key), { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), true) }, studio::commit,
             onCustom = { ask("${fx.title}: ${cs.label}", fx.c(cs.key)) { c, done -> now().let { m -> set(m.copy(colors = m.colors + (cs.key to c)), !done) } } },
         )
     }
@@ -173,7 +173,7 @@ internal fun ArtFxMenu(studio: ArtStudio, source: ArtFxSource, columns: Int, onC
                 MiniButton(Icons.Filled.Close, "Close", onClick = onClose)
             }
             if (query.isBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
-                FxTabIcons(kind, tab, cell = 27.dp) { tab = it }
+                FxTabIcons(kind, tab) { tab = it }
                 Box(Modifier.weight(1f)) { FxPageBar(tab, shownFxPage(tab, pages[tab]), all, { all = true }) { all = false; pages[tab] = it } }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {

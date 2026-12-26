@@ -28,6 +28,8 @@ object NodeData {
     fun value(env: NodeEnv, node: String, i: Int): Float {
         val n = (env.m.graph ?: NodeDefaults.graph).node(node) ?: return 0f
         val a = when (n.type) {
+            ElementNow.INFO -> info(env)
+            ElementNow.MOTION -> motion(env, n)
             DataNodes.BONE -> bone(env, n)
             DataNodes.PSYS -> system(env, n)
             DataNodes.PART -> particle(env, n)
@@ -39,6 +41,29 @@ object NodeData {
     private fun window(env: NodeEnv, n: GNode) = WINDOWS[NodePlans.prop(env.m, n.id, "window").coerceIn(0, WINDOWS.size - 1)]
     private fun wrap(t: Float) = ((t % 1f) + 1f) % 1f
     private fun turn(d: Float): Float { var a = d % 360f; if (a > 180f) a -= 360f; if (a < -180f) a += 360f; return a }
+
+    // ---- the element ------------------------------------------------------------------------------
+
+    /** x, y, rotation, scale, width, height, opacity, index, count. */
+    private fun info(env: NodeEnv): FloatArray = env.cache.getOrPut("e/info") {
+        val e = env.ctx.element ?: return@getOrPut ZERO
+        val a = e.at(env.ctx.t) ?: return@getOrPut ZERO
+        a + floatArrayOf(e.index.toFloat(), e.count.toFloat())
+    } as FloatArray
+
+    /** Move x / y (element units), speed, direction, spin, growth over the window. */
+    private fun motion(env: NodeEnv, n: GNode): FloatArray = env.cache.getOrPut("e/${n.id}") {
+        val e = env.ctx.element ?: return@getOrPut ZERO
+        val a = e.at(env.ctx.t) ?: return@getOrPut ZERO
+        val b = e.at(wrap(env.ctx.t - window(env, n))) ?: return@getOrPut ZERO
+        var dx = a[0] - b[0]; var dy = a[1] - b[1]
+        // (jumped to the other side of the frame: not a movement)
+        if (kotlin.math.abs(dx) > 0.5f || kotlin.math.abs(dy) > 0.5f) { dx = 0f; dy = 0f }
+        val f = env.ctx.frame.width() / env.unit
+        dx *= f; dy *= f
+        val angle = if (dx == 0f && dy == 0f) 0f else Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+        floatArrayOf(dx, dy, hypot(dx, dy), angle, turn(a[2] - b[2]), a[3] - b[3])
+    } as FloatArray
 
     // ---- bones ------------------------------------------------------------------------------------
 

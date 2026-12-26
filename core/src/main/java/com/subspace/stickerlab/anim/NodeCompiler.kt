@@ -21,6 +21,10 @@ sealed class NodeStage {
         val src: Int, override val out: Int, val node: String, val ov: List<EffectDrives.Override> = emptyList(),
         /** The node's Zoom and Offset (plan values; -1 = as it is): its result scaled around the anchor and moved. */
         val zoom: Int = -1, val ox: Int = -1, val oy: Int = -1,
+        /** Its Time offset (plan value; -1 = none): how much later in the loop all its effects run. */
+        val time: Int = -1,
+        /** Only the effects up to the one of this id run (null: all). */
+        val upTo: String? = null,
     ) : NodeStage()
     /**
      * A Shader node ([ShaderNode]): the pictures [srcs] (iChannel0..3, -1 = none) through the node's
@@ -53,6 +57,8 @@ class NodePlan(
     val repeat: Int = -1,
     /** The Repeat node draws its first pass on top (else the last one is on top). */
     val firstOnTop: Boolean = false,
+    /** How its passes go over the ones before: 0 by the blend modes set ([passBlend]), 1 over, 2 add, 3 screen, 4 lighten, 5 multiply. */
+    val mix: Int = 0,
     /** The Output's Depth shift (an IR value that is the same everywhere); -1 = none. */
     val depth: Int = -1,
     /** The image each Grab pass node stores, by node id. */
@@ -86,7 +92,7 @@ class NodePlan(
                 if (!stage[k] && when (s) {
                         is NodeStage.Field -> (0 until 4).any { v[s.v[it]] }
                         is NodeStage.Blur -> img(s.src) || v[s.rx] || v[s.ry]
-                        is NodeStage.Stack -> img(s.src) || s.ov.any { v[it.t] } || intArrayOf(s.zoom, s.ox, s.oy).any { it >= 0 && v[it] }
+                        is NodeStage.Stack -> img(s.src) || s.ov.any { o -> o.reads.any { v[it] } } || intArrayOf(s.zoom, s.ox, s.oy, s.time).any { it >= 0 && v[it] }
                         is NodeStage.Shader -> s.srcs.any(::img) || s.unis.any { u -> u.idx.any { v[it] } }
                     }
                 ) { stage[k] = true; changed = true }
@@ -383,12 +389,20 @@ object NodeCompiler {
                 return out
             }
 
-            override fun stack(img: Int): Int {
-                val ds = EffectDrives.active(node, g)
-                if (ds.isEmpty()) return stackRun(img, emptyList())
+            override fun stack(img: Int, upTo: String?): Int {
+                val used = upTo?.let { u -> node.mods.take(node.mods.indexOfFirst { it.id == u } + 1).map { it.id }.toSet() }
+                val ds = EffectDrives.active(node, g).filter { used == null || it.d.mod in used }
+                val cols = EffectDrives.activeColors(node, g).filter { used == null || it.d.mod in used }.mapNotNull { d ->
+                    val v = inp(d.d.sock)
+                    if (listOf(v.x, v.y, v.z, v.w).any { ir.vary[it] }) {
+                        err(node.id, "${d.fx.title} · ${d.spec.label} must be the same everywhere (a color that does not change per pixel; a color input with nothing linked can stand for the element's own colors: link a Color node there)")
+                        null
+                    } else EffectDrives.Override(d.d.mod, d.d.key, d.d.to, v.x, intArrayOf(v.y, v.z, v.w))
+                }
+                if (ds.isEmpty()) return stackRun(img, cols, upTo)
                 fun ov(f: EffectDrives.Found, t: Int) = EffectDrives.Override(f.d.mod, f.d.key, f.d.to, t)
                 val fac = ds.map { ir.clamp01(f(it.d.sock)) }
-                val fixed = ArrayList<EffectDrives.Override>()
+                val fixed = ArrayList<EffectDrives.Override>(cols)
                 val vary = ArrayList<Int>()
                 ds.forEachIndexed { i, d ->
                     when {
@@ -397,7 +411,7 @@ object NodeCompiler {
                         else -> { err(node.id, "At most ${EffectDrives.MAX_VARYING} values can change per pixel"); fixed += ov(d, c(0f)) }
                     }
                 }
-                if (vary.isEmpty()) return stackRun(img, fixed)
+                if (vary.isEmpty()) return stackRun(img, fixed, upTo)
                 // per pixel: the stack at a few levels of each varying value, blended between the two around it
                 var lv = prop(EffectDrives.LEVELS).coerceIn(2, 8)
                 fun runs(l: Int): Int { var r = 1; repeat(vary.size) { r *= l }; return r }
@@ -407,7 +421,7 @@ object NodeCompiler {
                 for (r in 0 until runs(lv)) {
                     var rest = r
                     val lvl = IntArray(vary.size) { val j = rest % lv; rest /= lv; j }
-                    val im = stackRun(img, fixed + vary.mapIndexed { k, i -> ov(ds[i], c(lvl[k] / (lv - 1f))) })
+                    val im = stackRun(img, fixed + vary.mapIndexed { k, i -> ov(ds[i], c(lvl[k] / (lv - 1f))) }, upTo)
                     // a level's weight: 1 at its level, down to 0 at the next ones (per varying value, multiplied)
                     var w = c(1f)
                     for (k in vary.indices) w = ir.mul(w, ir.max(c(0f), ir.sub(c(1f), ir.abs(ir.sub(pos[k], c(lvl[k].toFloat()))))))
@@ -418,9 +432,9 @@ object NodeCompiler {
                 return bake(V(ir.div(acc.x, acc.w), ir.div(acc.y, acc.w), ir.div(acc.z, acc.w), ir.clamp01(acc.w)))
             }
 
-            fun stackRun(img: Int, ov: List<EffectDrives.Override>): Int {
+            fun stackRun(img: Int, ov: List<EffectDrives.Override>, upTo: String?): Int {
                 val out = ir.image(ImgSrc.Stage(stages.size))
-                stages += NodeStage.Stack(img, out, node.id, ov, uni("zoom"), uni("offx"), uni("offy"))
+                stages += NodeStage.Stack(img, out, node.id, ov, uni("zoom"), uni("offx"), uni("offy"), uni("time"), upTo)
                 return out
             }
 
@@ -454,6 +468,22 @@ object NodeCompiler {
             return out to outImg
         }
 
+        /** A value as it is, not as a picture ([NodeRanges.Want.view]): node "n"'s first output, its output "n>output" (a color too), or what goes into "n<input"; null: it is no number or vector. */
+        fun raw(what: String): V? {
+            if ('>' in what) {
+                val n = nodes[what.substringBefore('>')] ?: return null
+                val o = outputOf(n.id, what.substringAfter('>'))
+                if (o is Out.F && o.type == ST.FLOAT) return V.all(o.v.x)
+                if (o is Out.F && o.type == ST.VECTOR) return o.v
+                // (a color, a picture's colors)
+                return if (o == null || o is Out.M) null else (nb(n) as? Impl)?.let { convert(o, ST.COLOR, it) }
+            }
+            val n = nodes[what.substringBefore('<')] ?: return null
+            if ('<' in what) return nb(n)?.inp(what.substringAfter('<'))
+            val o = NodeLib.of(n)?.outs?.firstOrNull()?.let { outputOf(n.id, it.key) } as? Out.F ?: return null
+            return o.v.takeIf { o.type == ST.FLOAT || o.type == ST.VECTOR }?.let { if (o.type == ST.FLOAT) V.all(it.x) else it }
+        }
+
         fun run(viewIds: List<String> = emptyList()): NodePlan {
             val layer = ir.image(ImgSrc.Layer)
             val (out, outImg) = try { shown(g.view?.let { nodes[it] }, layer) } catch (e: RuntimeException) {
@@ -464,10 +494,11 @@ object NodeCompiler {
             }
             // (one that fails is left out: drawn on its own then, which says what is wrong)
             val views = if ("graph" in errors) emptyMap() else viewIds.mapNotNull { id ->
+                if (id.startsWith("=")) return@mapNotNull runCatching { raw(id.substring(1))?.let { v -> id to (v to -1) } }.getOrNull()
                 nodes[id]?.let { n -> runCatching { id to shown(n, layer) }.getOrNull() }
             }.toMap()
             // a Repeat node: the whole graph drawn Count times, its Index set for each pass
-            var repeat = -1; var firstOnTop = false
+            var repeat = -1; var firstOnTop = false; var mix = 0
             val reps = g.nodes.filter { it.type == ExtraNodes.REPEAT && !it.muted }
             reps.drop(1).forEach { err(it.id, "Only one Repeat node counts") }
             reps.firstOrNull()?.let { rn ->
@@ -476,6 +507,7 @@ object NodeCompiler {
                     val cnt = b.f("count")
                     repeat = if (ir.vary[cnt]) { err(rn.id, "Count must be the same everywhere (not per pixel)"); ir.c(3f) } else cnt
                     firstOnTop = b.prop("order") == 1
+                    mix = b.prop("mix")
                 }
             }
             // the Output's Depth shift: one number per element (not per pixel), read by the camera ([nodeDepthShift])
@@ -487,7 +519,7 @@ object NodeCompiler {
             val grabStages = stages.size
             val grabs = HashMap<String, Int>()
             for (n in g.nodes) if (n.type == com.subspace.stickerlab.data.Grabs.STORE && !n.muted) runCatching { nb(n)?.img("image") }.getOrNull()?.let { grabs[n.id] = it }
-            return NodePlan(ir, stages.toList(), out, outImg, errors, repeat, firstOnTop, depth, grabs, grabStages, views)
+            return NodePlan(ir, stages.toList(), out, outImg, errors, repeat, firstOnTop, mix, depth, grabs, grabStages, views)
         }
 
         /**

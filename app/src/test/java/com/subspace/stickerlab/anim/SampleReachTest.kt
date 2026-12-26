@@ -1,0 +1,71 @@
+package com.subspace.stickerlab.anim
+
+import android.graphics.Bitmap
+import com.subspace.stickerlab.data.*
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Effects that read past the frame (lenses, zooms, shakes) get the picture below them drawn that far ([SampleReach]). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class SampleReachTest {
+    private val n = 160
+
+    private fun holes(under: VisualMod, fx: VisualMod, onCamera: Boolean, t: Float = 0f, alpha: Int = 250): Float {
+        val bg = Element(id = "p", kind = ElementKind.BACKGROUND, mods = listOf(under) + if (onCamera) emptyList() else listOf(fx))
+        val cam = Element(id = AnimDoc.CAMERA_ID, kind = ElementKind.CAMERA, mods = if (onCamera) listOf(fx) else emptyList())
+        val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        FrameRenderer(n, allowGpu = false).render({ null }, AnimDoc(version = Migration.VERSION, elements = listOf(bg), camera = cam), t, out, cameraView = true)
+        val p = IntArray(n * n); out.getPixels(p, 0, n, 0, 0, n, n)
+        return p.count { it ushr 24 < alpha }.toFloat() / p.size
+    }
+
+    private val OWN_GAPS = setOf(
+        "POLAR", "PERSPECTIVE", "TILE", "SPHERE_SPIN", "PAPER_FOLD", "SAND_BLOW", "MORPH_SHAPE", "CROWD_SEA", "DOMINO_ROW",
+        "WAVE_GRID", "STADIUM_WAVE", "SNAKE_CHAIN", "BOUNCE_HOUSE", "STEREO_PLANET", "KALEIDO_ZOOM", "WHIRLPOOL_DRAIN",
+        "CYL_ROLL", "SPHERE_SLIDE", "VENETIAN_SLIDE", "TILE_ROTATE", "SPINNING_STRIPS", "INSIDE_OUT", "BULLET_TIME",
+        "PEEKABOO_REACT", "CONFUSED_SPIN",
+    )
+
+    private val wall get() = VisualMod.create(ModType.WORD_WALLPAPER)
+
+    @Test fun peepholesSeeTheWallpaperToTheirRim() {
+        for (type in listOf(ModType.PEEPHOLE, ModType.PEEPHOLE_FISH)) for (camera in listOf(false, true)) {
+            val h = holes(wall, VisualMod.create(type), camera)
+            assertTrue("$type camera=$camera: ${(h * 100).toInt()}% empty", h < 0.01f)
+        }
+    }
+
+    @Test fun zoomsAndShakesToo() {
+        for (type in listOf(ModType.PULL_BACK_REVEAL, ModType.ROLL_REVEAL, ModType.DUTCH_HOLD, ModType.HANDHELD_RUN, ModType.WAVE))
+            for (camera in listOf(false, true)) for (t in listOf(0f, 0.3f, 0.6f)) {
+                val h = holes(wall, VisualMod.create(type), camera, t)
+                assertTrue("$type camera=$camera at $t: ${(h * 100).toInt()}% empty", h < 0.02f)
+            }
+    }
+
+    /** Every distorting effect over the wallpaper: what is left empty (transitions aside). */
+    @Test fun allDistortions() {
+        val bad = ArrayList<String>()
+        for (type in ModType.entries) {
+            val spec = ModSpecs.spec(type)
+            val warp = GenFx.kernel(type) is GenK.Warp
+            if (spec.group == ModGroup.TRANSITION || !(warp || spec.group == ModGroup.DISTORT)) continue
+            fun worst() = listOf(0f, 0.27f, 0.6f).maxOf { holes(wall, VisualMod.create(type), false, it, 16) }
+            SampleReach.enabled = false
+            val before = try { worst() } finally { SampleReach.enabled = true }
+            val after = worst()
+            if (after > 0.005f || before > 0.005f) bad += "$type ${(before * 100).toInt()}>${(after * 100).toInt()}"
+        }
+        println("ZZ empty before>after: " + bad.joinToString())
+        // the rest make their gaps themselves (slats, turned tiles, shapes, copies, hiding), or reach
+        // further than the room given at most ([SampleReach.MOST]: Time slice bullet)
+        val left = bad.filter { it.substringAfter('>').toInt() > 2 }.map { it.substringBefore(' ') }
+        assertTrue("left empty: ${left - OWN_GAPS}", OWN_GAPS.containsAll(left))
+    }
+}

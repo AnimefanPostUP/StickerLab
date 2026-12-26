@@ -2,6 +2,7 @@ package com.subspace.stickerlab.anim
 
 import android.graphics.RuntimeShader
 import com.subspace.stickerlab.data.ModType
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -69,10 +70,12 @@ uniform float a0;
 uniform float2 circle;
 uniform float seed;
 uniform float2 frameOrg;
+uniform float axis;
 """ + NOISE + """
 half4 main(float2 p) {
     float nx = (p.x - frameOrg.x) / sc + circle.x; float ny = (p.y - frameOrg.y) / sc + circle.y;
     float2 s = float2(p.x + a0 * (vnoise(nx, ny, seed) - 0.5) * 2.0, p.y + a0 * (vnoise(nx, ny, seed + 7.0) - 0.5) * 2.0);
+    if (axis > 1.5) s.x = p.x; else if (axis > 0.5) s.y = p.y;
     return content.eval(s);
 }"""
 
@@ -81,14 +84,23 @@ uniform shader content;
 uniform float dir;
 uniform float line;
 uniform float2 frameOrg;
+uniform float2 ctr;
+uniform float halfW;
+uniform float fade;
+uniform float span;
 half4 main(float2 p) {
     p -= frameOrg;
     float2 s = p;
-    if (dir < 0.5) { if (p.y > line) s.y = line; }
-    else if (dir < 1.5) { if (p.y < line) s.y = line; }
-    else if (dir < 2.5) { if (p.x < line) s.x = line; }
-    else { if (p.x > line) s.x = line; }
-    return content.eval(s + frameOrg);
+    float past = 0.0;
+    if (dir < 0.5) { if (p.y > line) { past = p.y - line; s.y = line; } }
+    else if (dir < 1.5) { if (p.y < line) { past = line - p.y; s.y = line; } }
+    else if (dir < 2.5) { if (p.x < line) { past = line - p.x; s.x = line; } }
+    else if (dir < 3.5) { if (p.x > line) { past = p.x - line; s.x = line; } }
+    else if (dir < 4.5) { float d = abs(p.x - ctr.x); if (d > halfW) { past = d - halfW; s.x = p.x < ctr.x ? ctr.x - halfW : ctr.x + halfW; } }
+    else { float d = abs(p.y - ctr.y); if (d > halfW) { past = d - halfW; s.y = p.y < ctr.y ? ctr.y - halfW : ctr.y + halfW; } }
+    half4 c = content.eval(s + frameOrg);
+    if (fade > 0.0 && past > 0.0) c *= 1.0 - min(1.0, past / span * fade * 2.0);
+    return c;
 }"""
 
     /**
@@ -103,17 +115,22 @@ half4 main(float2 p) {
                 setFloatUniform("sc", (0.1f + g.p("size") * 0.5f) * g.u)
                 setFloatUniform("a0", g.amt * 0.05f * g.u)
                 setFloatUniform("circle", 1.5f * cos(a), 1.5f * sin(a))
+                setFloatUniform("axis", g.i("axis").toFloat())
                 setFloatUniform("seed", seedF(g.seed))
                 setFloatUniform("frameOrg", g.orgX.toFloat(), g.orgY.toFloat())
             }
         }
         ModType.STRETCH_SMEAR -> {
-            val d = g.i("dir"); val k = 0.5f + 0.45f * g.amt * sin(TAU * g.sp * g.t)
+            val d = g.i("dir"); val k = g.p("position") + 0.45f * g.amt * sin(TAU * g.sp * g.t)
             val b = g.bounds
             val line = if (d <= 1) b.top + b.height() * (if (d == 1) 1f - k else k) else b.left + b.width() * (if (d == 2) 1f - k else k)
             make("stretch smear", STRETCH_SMEAR) {
-                setFloatUniform("dir", d.coerceIn(0, 3).toFloat())
+                setFloatUniform("dir", d.coerceIn(0, 5).toFloat())
                 setFloatUniform("line", line)
+                setFloatUniform("ctr", g.cx, g.cy)
+                setFloatUniform("halfW", (if (d == 4) b.width() else b.height()) * abs(k - 0.5f + 0.02f))
+                setFloatUniform("fade", g.p("fade"))
+                setFloatUniform("span", (if (d == 0 || d == 1 || d == 5) b.height() else b.width()).coerceAtLeast(1f))
                 setFloatUniform("frameOrg", g.orgX.toFloat(), g.orgY.toFloat())
             }
         }
@@ -133,6 +150,8 @@ uniform float ph;
 uniform float2 size;
 uniform float4 inner;
 uniform float4 outer;
+uniform float4 mid;
+uniform float swing;
 bool solidAt(float x, float y) {
     return content.eval(float2(x + 0.5, y + 0.5)).a > 100.0 / 255.0;
 }
@@ -141,7 +160,7 @@ bool solidAt(float x, float y) {
 float hitAt(float x, float y) {
     if (y >= size.y) return -1.0;
     if (solidAt(x, y)) return 0.0;
-    float sway = floor(sin(y * f * 2.3 + ph) * 2.0 + 0.5);
+    float sway = floor(sin(y * f * 2.3 + ph) * swing + 0.5);
     float xs = clamp(x + sway, 0.0, size.x - 1.0);
     return xs != x && solidAt(xs, y) ? 1.0 : -1.0;
 }
@@ -161,11 +180,11 @@ half4 main(float2 p) {
     float n = 0.5 + 0.5 * sin(x * f * 5.0 + 2.0 * sin(y * f * 3.0 + ph) + ph * 2.0);
     float v = clamp((1.0 - k) * (0.4 + 0.6 * n) - k * 0.3, 0.0, 1.0);
     if (v <= 0.0) return half4(0);
-    float4 col = mix(inner, outer, k);
+    float4 col = mid.a <= 0.0 ? mix(inner, outer, k) : k < 0.5 ? mix(inner, mid, k * 2.0) : mix(mid, outer, k * 2.0 - 1.0);
     return half4(col.rgb * v, v);
 }"""
 
-    fun flame(hgt: Int, f: Float, ph: Float, w: Int, h: Int, inner: Int, outer: Int): RuntimeShader? {
+    fun flame(hgt: Int, f: Float, ph: Float, w: Int, h: Int, inner: Int, outer: Int, swing: Float = 2f, mid: Int = 0): RuntimeShader? {
         if (hgt > MAX_FLAME) return null
         return make("flame outline", FLAME) {
             setFloatUniform("hgt", hgt.toFloat())
@@ -174,6 +193,8 @@ half4 main(float2 p) {
             setFloatUniform("size", w.toFloat(), h.toFloat())
             setColorUniform4("inner", inner)
             setColorUniform4("outer", outer)
+            setColorUniform4("mid", mid)
+            setFloatUniform("swing", swing)
         }
     }
 
@@ -199,6 +220,7 @@ float len(float x, float y) { return sqrt(x * x + y * y); }
 float h(float a, float b, float s) { return hsh(a, b, s); }
 float cellH(float x, float y, float s) { return hsh(floor(x), floor(y), s); }
 float dotD(float x, float y) { return len(fr(x) - 0.5, fr(y) - 0.5); }
+float ang(float x, float y) { return (x == 0.0 && y == 0.0) ? 0.5 : atan(y, x) / T + 0.5; }
 float fbm(float x, float y, float s, int oct) {
     float sum = 0.0; float amp = 0.5; float f = 1.0; float tot = 0.0;
     for (int i = 0; i < 8; i++) {
@@ -218,6 +240,26 @@ float flow(float x, float y, float p, float dx, float dy, float s, int oct) {
     return cl(0.5 + (v - 0.5) / sqrt((1.0 - q) * (1.0 - q) + q * q));
 }
 """
+
+    /** The dots and lines of [BgStyles] ([BgStyles.dotAt] and on) as they are; or [shape]: as a particle shape, [trail]: as a trail texture. */
+    private fun looks(shape: Boolean, trail: Boolean) =
+        (if (shape) ShapeField.AGSL_SHAPE + "float dotAt(float x, float y, float r) { return r + ownCell(x, y, r); }\n"
+        else "float dotAt(float x, float y, float r) { return len(x, y); }\n") + """
+float dotD(float x, float y, float r) { return dotAt(fr(x) - 0.5, fr(y) - 0.5, r); }
+float dotIn(float x, float y, float r) { return cl(0.5 + (r - dotD(x, y, r)) * 6.0); }
+""" + (if (trail) ShapeField.AGSL_TRAIL + """
+uniform float trailWide;
+float trailOn(float s, float hw, float along) { return trailAt(along, s / max(min(hw * trailWide, 0.5), 0.001)); }
+float lineS(float s, float w, float along) { return trailOn(s, w * 2.5, along); }
+float lineC(float u, float w, float along) { return trailOn(fr(u + 0.5) - 0.5, w * 2.5, along); }
+float lineG(float s, float k, float along) { return trailOn(s, 1.6 / k, along); }
+float band(float u, float along) { return trailOn(fr(u + 0.25) - 0.5, 0.3, along); }
+""" else """
+float lineS(float s, float w, float along) { return cl(0.5 + (w - abs(s)) * 12.0); }
+float lineC(float u, float w, float along) { return cl(0.5 + (w - (0.5 - abs(fr(u) - 0.5))) * 12.0); }
+float lineG(float s, float k, float along) { return exp(-abs(s) * k); }
+float band(float u, float along) { return sn(u); }
+""")
 
     /** The palettes of [BgStyles.color]: value 0..1 → straight color. */
     private const val PALETTE = """
@@ -287,8 +329,8 @@ half4 main(float2 q) {
         listOf("" to BODIES, GpuBgBasics.EXTRA to GpuBgBasics.BODIES, GpuBgMore.EXTRA to GpuBgMore.BODIES, GpuBgExtra.EXTRA to GpuBgExtra.BODIES)
     }
 
-    private fun source(extra: String, body: String) =
-        LIB + extra + "\n" + PALETTE + "float field(float x, float y, float p, float d, float z) {" + body + "\n}\n" + MAIN
+    private fun source(extra: String, body: String, shape: Boolean = false, trail: Boolean = false) =
+        LIB + looks(shape, trail) + extra + "\n" + PALETTE + "float field(float x, float y, float p, float d, float z) {" + body + "\n}\n" + MAIN
 
     /** Full shader sources by style index, made once. */
     private val sources: Map<Int, String> by lazy {
@@ -306,6 +348,15 @@ half4 main(float2 q) {
 
     fun has(style: Int) = style in sources
 
+    private val picked = java.util.concurrent.ConcurrentHashMap<Int, String>()
+
+    /** [style]'s source with its dots as a shape and / or its lines as a trail; null = not ported. */
+    fun pickedSource(style: Int, shape: Boolean, trail: Boolean): String? {
+        val name = BgStyles.get(style).name
+        val (extra, bodies) = SETS.lastOrNull { name in it.second } ?: return null
+        return picked.getOrPut(style * 4 + (if (shape) 1 else 0) + (if (trail) 2 else 0)) { source(extra, bodies.getValue(name), shape, trail) }
+    }
+
     /**
      * Style [style] as a shader in layer pixels (see [BgStyles.render] for the settings): the
      * field centered on ([cx], [cy]) with [unit] pixels per frame side; null = not ported.
@@ -313,12 +364,15 @@ half4 main(float2 q) {
     fun shader(
         style: Int, cx: Float, cy: Float, unit: Float, t: Float, speed: Int,
         scale: Float, angle: Float, detail: Float, soft: Float, seed: Int, c1: Int, c2: Int, c3: Int,
+        shape: Int? = null, trail: Int? = null, wide: Float = 1f,
     ): RuntimeShader? {
-        val src = sources[style] ?: return null
+        val src = (if (shape == null && trail == null) sources[style] else pickedSource(style, shape != null, trail != null)) ?: return null
         val st = BgStyles.get(style)
         if (st.flat) return null
         val rad = Math.toRadians(angle.toDouble())
         return GpuPorts.make("background ${st.name}", src) {
+            if (shape != null) ShapeField.setShape(this, shape)
+            if (trail != null) { ShapeField.setTrail(this, trail); setFloatUniform("trailWide", wide) }
             setFloatUniform("center", cx, cy)
             // cells across the frame's short side: 12 (small) … 1 (large), as in renderInto
             setFloatUniform("kcell", 12f * kotlin.math.exp(-2.5f * scale.coerceIn(0f, 1f)) / unit.coerceAtLeast(1f))

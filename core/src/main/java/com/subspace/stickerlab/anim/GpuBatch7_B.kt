@@ -20,15 +20,16 @@ internal object GpuBatch7_B {
     float l = lum(c.rgb);
     o = float3(0.015 + l * 0.12, 0.03 + l * 0.16, 0.07 + l * 0.24);
     o = to(o, c.rgb, 1.0 - P1);
-    float phase = f0 * 3.2 + f1 * 0.8;
+    float phase = f0 * P3 + f1 * 0.8 + P5;
     float3 iri = 0.5 + 0.5 * cos(T * (phase + float3(0.0, 0.67, 0.33)));
-    float where0 = cl((nz2(xx * 0.9 + wx, yy * 0.9 + wy, 11.0) - 0.3) * 2.6);
+    float where0 = cl((nz2(xx * 0.9 + wx, yy * 0.9 + wy, 11.0) - P4) * 2.6);
     o = to(o, iri, where0 * 0.85);
     o += cl(1.0 - abs(f1 - 0.5) * 14.0) * 0.16;
     o += specL(n, 30.0) * 0.5 + (1.0 - k) * (1.0 - k) * 0.1;""") { bkOilV() },
 
         ModType.MILK_POUR to dist("""
     float fq = P1; float show = P2;
+    float2 qr = float2(qx * cos(P3) + qy * sin(P3), qy * cos(P3) - qx * sin(P3)); qx = qr.x; qy = qr.y;
     float wr = nz2(qx * 3.0, qy * 1.6, 1.0) * 2.2;
     float wr2 = nz2(qx * 2.0, qy * 2.5, 5.0) * 2.0;
     float ph1 = T * (qx * fq * 0.9 + wr + 0.3 * wave(qy * 1.3 - kk * t));
@@ -36,10 +37,10 @@ internal object GpuBatch7_B {
     float s1 = sin(ph1); float s2 = sin(ph2);
     float h0 = s1 * 0.65 + s2 * 0.35;
     float slope = cos(ph1) * 0.65 - cos(ph2) * 0.25;
-    float light = 0.86 + slope * 0.15 + h0 * 0.05;
+    float light = 0.86 + (slope * 0.15 + h0 * 0.05) * P4;
     o = c_color.rgb * float3(light, light, light + (1.0 - light) * 0.25);
     float crease = cl((-h0 - 0.45) * 2.0);
-    o = to(o, c_color.rgb * float3(0.72, 0.64, 0.6), crease * 0.55);
+    o = to(o, c_color.rgb * float3(0.72, 0.64, 0.6), crease * 0.55 * P4);
     o += cl((h0 - 0.55) * 2.5) * cl(slope + 0.5) * 0.16;
     o *= 1.0 - show * (1.0 - c.rgb);
     o *= 0.84 + 0.22 * difL(n);
@@ -52,7 +53,15 @@ internal object GpuBatch7_B {
     float shade = 0.75 + lum(c.rgb) * show * 0.85 + wr2 * 0.35;
     o = c_color.rgb * shade;
     o *= 0.6 + 0.6 * difL(n);
-    float p1 = fract(qy * 1.25 + qx * 0.25 + wr * 0.9 - kk * t) - 0.5;
+    if (P5 > 0.0) {
+        float2 bq = fract(float2(qx, qy) * P5) - 0.5;
+        float ev = 0.5 - max(abs(bq.x), abs(bq.y));
+        float bev = cl(1.0 - ev * 6.0);
+        o *= 1.0 - 0.35 * bev - 0.4 * cl(1.0 - ev * 22.0);
+        o += bev * (abs(bq.x) > abs(bq.y) ? -bq.x : -bq.y) * gl * 0.35 * float3(1.0, 0.8, 0.65);
+    }
+    float2 qr = float2(qx * cos(P3) + qy * sin(P3), qy * cos(P3) - qx * sin(P3)) * P4;
+    float p1 = fract(qr.y * 1.25 + qr.x * 0.25 + wr * 0.9 - kk * t) - 0.5;
     float band = max(0.0, 1.0 - abs(p1) * 7.0);
     float thin = max(0.0, 1.0 - abs(p1 - 0.14) * 24.0);
     float across = cl(nz2(qx * 4.0 + wr2 * 2.0, qy * 2.0, 7.0) * 2.2 - 0.6);
@@ -62,7 +71,11 @@ internal object GpuBatch7_B {
 
         ModType.CARAMEL_DRIP to dist("""
     float cover = P1; float dr = P2; float cw = P3;
-    float xx = px - A.y; float yy = py - A.z;
+    float2 eq = float2(px - A.y, py - A.z);
+    float xx = P5 < 1.5 ? eq.x : eq.y; float yy = eq.y;
+    if (P5 > 0.5) yy = -eq.y;
+    if (P5 > 1.5) yy = eq.x;
+    if (P5 > 2.5) yy = -eq.x;
     float base = (-0.5 + cover * 0.7) * S + (nz2(xx / cw * 0.8, 0.5, 3.0) - 0.5) * S * 0.08;
     float sd = yy - base;
     float i0 = floor(xx / cw);
@@ -89,8 +102,8 @@ internal object GpuBatch7_B {
         sc = c.rgb * float3(0.9, 0.7, 0.4) * (1.0 - thick) + sc * thick;
         float dark = cl((edge - 0.65) * 3.0);
         sc *= 1.0 - dark * float3(0.35, 0.5, 0.55);
-        float shine = cl(1.0 - abs(edge - 0.45) * 5.0) * cl(nz2(xx / cw * 2.0, yy / cw * 1.2, 8.0) * 3.0 - 1.0);
-        float sp0 = specL(n, 20.0) * 0.45;
+        float shine = cl(1.0 - abs(edge - 0.45) * 5.0) * cl(nz2(xx / cw * 2.0, yy / cw * 1.2, 8.0) * 3.0 - 1.0) * P4;
+        float sp0 = specL(n, 20.0) * 0.45 * P4;
         sc += shine * float3(0.6, 0.52, 0.35) + sp0 * float3(1.0, 0.85, 0.5);
         o = to(o, sc, inside);
     }""", listOf("color")) { bkCaramelV() },
@@ -109,33 +122,33 @@ internal object GpuBatch7_B {
     o += (nz2(qx * 7.0, qy * 7.0, 2.0) - 0.5) * 0.09;
     o *= 0.66 + 0.3 * difL(n);
     float flick = kk == 0.0 ? 1.0 : 0.86 + 0.1 * wave(kk * t) + 0.06 * wave(kk * 3.0 * t + 0.4);
-    float dy = qy + 0.22;
+    float dy = qy + P5;
     float glow = cl(1.0 - sqrt(qx * qx * 1.6 + dy * dy) * 2.0) * gl * flick;
     o += c_core.rgb * glow * 0.8;
     o += glow * glow * 0.35;
     float rim = (1.0 - k) * (1.0 - k) * gl * flick * cl(0.8 - qy);
     o += c_core.rgb * rim * 0.45;
-    float col0 = floor(qx * 9.0);
+    float col0 = floor(qx * P4);
     float len = -0.42 + 0.34 * ghash(col0, 0.0, 5.0);
-    float across = 1.0 - abs(fract(qx * 9.0) - 0.5) * 2.4;
+    float across = 1.0 - abs(fract(qx * P4) - 0.5) * 2.4;
     float bead = cl((across - cl((qy - len + 0.07) * 14.0)) * 3.0) * cl((len - qy) * S * 0.5 + 1.0);
-    o = to(o, c_color.rgb * float3(1.0, 0.96, 0.9), bead * 0.45);
-    o += bead * cl(1.0 - abs(fract(qx * 9.0) - 0.33) * 9.0) * 0.22;
+    o = to(o, c_color.rgb * float3(1.0, 0.96, 0.9), bead * 0.45 * P3);
+    o += bead * cl(1.0 - abs(fract(qx * P4) - 0.33) * 9.0) * 0.22 * P3;
     o += specL(n, 14.0) * 0.16;""", listOf("color", "core")) { bkWaxV() },
 
         ModType.ICE_CRACKED to dist("""
     float cell = P1; float bub = P2;
-    float lw = max(0.8, S * 0.006);
+    float lw = max(0.8, S * 0.006 * P3);
     float bc = max(5.0, S * 0.1);
     float xx = (px - A.y) / cell; float yy = (py - A.z) / cell;
     float jx = xx + (nz2(xx * 3.0, yy * 3.0, 1.0) - 0.5) * 0.3;
     float jy = yy + (nz2(xx * 3.0, yy * 3.0, 2.0) - 0.5) * 0.3;
     float edge = bkEdge(jx, jy, 4.0) * cell;
-    float4 s = tp(px - n.x * S * 0.035, py - n.y * S * 0.035);
+    float4 s = tp(px - n.x * S * 0.035 * P4, py - n.y * S * 0.035 * P4);
     float3 tc = s.a < 0.3 ? c.rgb : s.rgb;
     o = tc * float3(0.72, 0.82, 0.82) + float3(0.1, 0.17, 0.27);
     o += (nz2(xx * 2.0, yy * 2.0, 3.0) - 0.5) * 0.14;
-    float vis = cl(nz2(xx * 1.3, yy * 1.3, 5.0) * 2.4 - 0.55);
+    float vis = cl(nz2(xx * 1.3, yy * 1.3, 5.0) * 2.4 - P5);
     float crack = cl(lw - edge + 0.5) * vis;
     o += cl(1.0 - edge / (lw * 5.0)) * vis * 0.18;
     o = to(o, float3(0.96, 0.99, 1.0), crack * 0.95);
@@ -163,7 +176,7 @@ internal object GpuBatch7_B {
     float l0 = lum(c.rgb);
     for (int j = 1; j <= 6; j++) {
         float fj = float(j);
-        float4 s = tp(px, py - dep * fj / 6.0);
+        float4 s = tp(px + dep * fj / 6.0 * sin(P3), py - dep * fj / 6.0 * cos(P3));
         sky = max(sky, (1.0 - s.a) * (1.0 - (fj - 1.0) / 6.0));
         if (j < 4) ledge = max(ledge, s.a * cl((l0 - lum(s.rgb) - 0.18) * 3.0) * (1.0 - (fj - 1.0) / 4.0));
     }
@@ -171,16 +184,17 @@ internal object GpuBatch7_B {
     float n1 = nz2(gx, gy, 1.0);
     float clump = nz2(gx * 0.22, gy * 0.22, 2.0);
     o = to(o, float3(0.82, 0.88, 0.97), 0.14);
-    float am = max(sky, ledge * 0.8) * 1.7 + (clump - 0.5) * 0.5 + (n1 - 0.5) * 0.6 - 0.32;
+    float am = max(sky, ledge * 0.8) * 1.7 + (clump - 0.5) * 0.5 + (n1 - 0.5) * 0.6 - P4;
     am = max(cl(am * 1.8), cl((nz2(gx * 0.8, gy * 0.8, 3.0) - 0.78) * 7.0) * 0.6);
     float shade = 0.93 + 0.1 * n1;
     o = to(o, shade * float3(0.97, 0.99, 1.03), am);
     float ix = floor(gx * 0.5); float iy = floor(gy * 0.5);
-    if (ghash(ix, iy, 5.0) < 0.05 && am > 0.3) o += pow(max(0.0, wave(kk * t + ghash(ix, iy, 6.0))), 6.0) * 0.6;""") { bkSnowV() },
+    if (ghash(ix, iy, 5.0) < P5 && am > 0.3) o += pow(max(0.0, wave(kk * t + ghash(ix, iy, 6.0))), 6.0) * 0.6;""") { bkSnowV() },
 
         ModType.CARDBOARD_CORRUGATED to dist("""
     float rw = P1; float torn = P2;
-    float xx = px - A.y; float yy = py - A.z;
+    float2 eq = float2(px - A.y, py - A.z);
+    float xx = eq.x * cos(P3) + eq.y * sin(P3); float yy = eq.y * cos(P3) - eq.x * sin(P3);
     float grain = nz2(xx / S * 90.0, yy / S * 30.0, 1.0) - 0.5;
     float3 kraft = c_color.rgb;
     o = kraft * (0.55 + 0.55 * lum(c.rgb));
@@ -197,7 +211,7 @@ internal object GpuBatch7_B {
     }
     float fibre = cl(1.0 - abs(cut + 1.0) / max(1.5, S * 0.016));
     o = to(o, float3(0.93, 0.82, 0.62), fibre * (0.6 + grain * 2.0));
-    float band = rw * 1.1;
+    float band = rw * 1.1 * P4;
     if (d < band) {
         float f = d / band;
         float wv = 0.5 + 0.3 * wave((xx + yy) / (rw * 1.1));
@@ -210,17 +224,21 @@ internal object GpuBatch7_B {
 
         ModType.BRICK_WALL to dist("""
     float bh = P1; float tint = P2;
-    float gap = max(1.0, bh * 0.1);
+    float gap = max(1.0, bh * 0.1 * P5);
     float bw = bh * 2.1;
-    float xx = px - A.y; float yy = py - A.z;
+    float2 eq = float2(px - A.y, py - A.z); float tca = cos(P3); float tsa = sin(P3);
+    float xx = eq.x * tca + eq.y * tsa; float yy = eq.y * tca - eq.x * tsa;
     float row = floor(yy / bh);
     float shift = mod(row, 2.0) < 0.5 ? 0.0 : 0.5;
+    if (P4 > 0.5) shift = 0.0;
+    if (P4 > 1.5) shift = mod(row, 3.0) / 3.0;
     float cx0 = floor(xx / bw + shift);
     float fx0 = (xx / bw + shift - cx0) * bw;
     float fy0 = yy - row * bh;
     float rough = (nz2(xx / bh * 6.0, yy / bh * 6.0, 1.0) - 0.5) * gap * 1.2;
     float ev = min(min(fx0, bw - fx0), min(fy0, bh - fy0)) + rough - gap * 0.6;
-    float4 s = tp(A.y + (cx0 - shift + 0.5) * bw, A.z + (row + 0.5) * bh);
+    float2 mq = float2((cx0 - shift + 0.5) * bw, (row + 0.5) * bh);
+    float4 s = tp(A.y + mq.x * tca - mq.y * tsa, A.z + mq.y * tca + mq.x * tsa);
     float3 tc = s.a < 0.4 ? c.rgb : s.rgb;
     float jit = 0.8 + 0.4 * ghash(cx0, row, 3.0);
     float pit = nz2(xx / bh * 9.0, yy / bh * 9.0, 4.0) - 0.5;
@@ -243,12 +261,15 @@ internal object GpuBatch7_B {
 
         ModType.TILE_FLOOR to dist("""
     float cell = P1; float chk = P2;
-    float gap = max(1.0, cell * 0.055);
-    float xx = (px - A.y) / cell + 0.5; float yy = (py - A.z) / cell + 0.5;
-    float ix = floor(xx); float iy = floor(yy);
+    float gap = max(1.0, cell * 0.055 * P4);
+    float2 eq = float2(px - A.y, py - A.z); float tca = cos(P3); float tsa = sin(P3);
+    float yy = (eq.y * tca - eq.x * tsa) / cell + 0.5; float iy = floor(yy);
+    float slide = (P5 > 0.5 && mod(iy, 2.0) > 0.5) ? 0.5 : 0.0;
+    float xx = (eq.x * tca + eq.y * tsa) / cell + 0.5 + slide; float ix = floor(xx);
     float fx0 = xx - ix; float fy0 = yy - iy;
     float ev = min(min(fx0, 1.0 - fx0), min(fy0, 1.0 - fy0)) * cell;
-    float4 s = tp(A.y + ix * cell, A.z + iy * cell);
+    float2 mq = float2(ix - slide, iy) * cell;
+    float4 s = tp(A.y + mq.x * tca - mq.y * tsa, A.z + mq.y * tca + mq.x * tsa);
     float3 tc = s.a < 0.4 ? c.rgb : s.rgb;
     o = to(o, tc, 0.45);
     if (mod(ix + iy, 2.0) < 0.5) o = to(o, float3(0.97, 0.96, 0.92), chk * 0.55); else o *= 1.0 - chk * 0.45;
@@ -279,11 +300,17 @@ internal object GpuBatch7_B {
     o += (l - 0.5) * img * 0.14;
     if (id > 0.9 && stone > 0.45) o += 0.2;
     float jag = (nz2(xx * 0.9, yy * 0.9, 7.0) - 0.5) * 0.016;
-    float dash = fract(qy * 2.2 - kk * t);
-    float lane = cl((0.04 - abs(qx + jag)) * S) * cl((dash - 0.1) * S * 0.45) * cl((0.65 - dash) * S * 0.45);
-    lane = max(lane, cl((0.018 - abs(abs(qx + jag) - 0.34)) * S + 0.5));
+    float rx = qx * cos(P3) + qy * sin(P3); float ry = qy * cos(P3) - qx * sin(P3);
+    float dash = fract(ry * 2.2 - kk * t);
+    float lane = cl((0.04 - abs(rx + jag)) * S) * cl((dash - 0.1) * S * 0.45) * cl((0.65 - dash) * S * 0.45);
+    if (P4 < 0.5) lane = max(lane, cl((0.018 - abs(abs(rx + jag) - 0.34)) * S + 0.5));
+    if (P4 > 1.5) lane = cl((0.016 - abs(abs(rx + jag) - 0.035)) * S + 0.5);
+    if (P4 > 2.5) {
+        float zone = fract(ry * 1.1 - kk * t);
+        lane = cl((0.27 - abs(fract(rx * 6.0) - 0.5)) * S / 6.0 + 0.5) * cl((zone - 0.2) * S * 0.9) * cl((0.7 - zone) * S * 0.9);
+    }
     if (lane > 0.0) {
-        float wear = cl(nz2(xx * 0.6, yy * 0.6, 8.0) * 2.6 - 0.35) * (0.72 + 0.28 * stone);
+        float wear = cl(nz2(xx * 0.6, yy * 0.6, 8.0) * 2.6 - 0.35 * P5) * (0.72 + 0.28 * stone);
         o = to(o, c_color.rgb, lane * wear * 0.95);
     }
     o += (difL(n) - 0.6) * 0.2;""", listOf("color"), VOR) { bkRoadV() },
@@ -292,7 +319,7 @@ internal object GpuBatch7_B {
     val PASS: Map<ModType, Port> = mapOf(
         ModType.COTTON_CANDY to flat("""
     float fl = P1;
-    float fib = max(2.0, S * 0.018);
+    float fib = max(2.0, S * 0.018 * P2);
     float xx = px - A.y; float yy = py - A.z;
     float wx = nz2(xx / (fl * 1.3), yy / (fl * 1.3), 1.0) - 0.5 + (nz2(xx / fib, yy / fib, 3.0) - 0.5) * 0.7;
     float wy = nz2(xx / (fl * 1.3), yy / (fl * 1.3), 2.0) - 0.5 + (nz2(xx / fib, yy / fib, 4.0) - 0.5) * 0.7;
@@ -308,9 +335,9 @@ internal object GpuBatch7_B {
     else {
         float3 av = sum / max(sa, 0.001);
         float l = lum(av);
-        float sw = loopN(qx * 3.0, qy * 3.0, 5.0);
+        float sw = loopN(qx * P4, qy * P4, 5.0);
         o = to(c_color.rgb, c_color2.rgb, cl((sw - 0.5) * 3.0 + 0.5 + (0.55 - l) * 0.8));
-        o = to(o, av, 0.34);
+        o = to(o, av, P3);
         float wind = nz2(qx * 4.0, qy * 4.0, 6.0) * 5.0;
         float f1 = nz2((xx * 0.8 + yy * 0.6) / (fib * 6.0) + wind, (-xx * 0.6 + yy * 0.8) / fib + wind * 2.0, 7.0);
         o += (f1 - 0.5) * 0.32;

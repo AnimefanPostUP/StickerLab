@@ -43,8 +43,8 @@ fun Effects.drawAdded(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out? {
             rollingBand(m, ctx, c)
             o
         } else null
-        ModType.PIXELATE -> if (m.i("shape") != 0 || set("gap")) pixelCells(m, ctx, c) else null
-        ModType.RGB_SPLIT -> if (m.i("mode") == 1) radialSplit(m, ctx, c) else null
+        ModType.PIXELATE -> if (m.i("shape") != 0 || set("gap") || set("turn") || m.p("wide") != 1f) pixelCells(m, ctx, c) else null
+        ModType.RGB_SPLIT -> if (m.i("colors") != 0) colorSplit(m, ctx, c) else if (m.i("mode") == 1) radialSplit(m, ctx, c) else null
         ModType.BLUR -> when (m.i("kind")) { 1 -> spinBlur(m, ctx, c); 2 -> tiltShift(m, ctx, c); else -> null }
         ModType.SPARKLES -> if (m.i("shape") != 0 || set("rainbow") || set("turn")) sparklesMore(m, ctx, c) else null
         ModType.HEARTS -> if (m.i("symbol") != 0 || set("pop")) symbolsRising(m, ctx, c) else null
@@ -100,7 +100,7 @@ private fun Effects.strobeMore(m: VisualMod, ctx: ModContext, c: Canvas): Effect
     val n = m.i("speed").coerceAtLeast(1)
     val slot = floor(ctx.t * n).toInt().mod(n)
     val on = m.p("random") <= 0.5f || hash01(slot, m.i("seed"), 91) < 0.55f
-    val f = if (!on) 0f else max(0f, cos(TAU * n * ctx.t)).let { it * it * it * it }
+    val f = if (!on) 0f else CoreMore.flash(m, n, ctx.t)
     val a = m.p("amount") * f
     val col = m.c("color")
     val cm = if (Color.alpha(col) == 0) ColorMatrices.scaleOffset(1f + a * 0.8f, a * 130f)
@@ -111,15 +111,17 @@ private fun Effects.strobeMore(m: VisualMod, ctx: ModContext, c: Canvas): Effect
 private val BAYER4 = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
 
 private fun Effects.thresholdDither(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
-    val lv = m.p("level"); val d = m.c("dark"); val l = m.c("light")
+    val lv = m.p("level"); val d = m.c("dark"); val l = m.c("light"); val mid = m.c("mid"); val half = if (Color.alpha(mid) > 0) m.p("band") / 2f else 0f
     val spread = 0.25f + m.p("soft")
-    if (this is GpuEffects) GpuPixelOps.thresholdDither(lv, spread, d, l, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
+    // (three colors: drawn on the CPU)
+    if (half == 0f && this is GpuEffects) GpuPixelOps.thresholdDither(lv, spread, d, l, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val v = src[y * w + x]
             val a = Px.a(v); if (a == 0) continue
             val o = (BAYER4[(y and 3) * 4 + (x and 3)] + 0.5f) / 16f - 0.5f
-            val col = if (Px.lum(v) + o * spread > lv) l else d
+            val b = Px.lum(v) + o * spread
+            val col = if (half == 0f) (if (b > lv) l else d) else if (b > lv + half) l else if (b > lv - half) mid else d
             dst[y * w + x] = Px.withAlpha(col, a * Color.alpha(col) / 255)
         }
     }
@@ -148,7 +150,7 @@ private fun Effects.outlineStyled(m: VisualMod, ctx: ModContext, c: Canvas): Eff
     val col = m.c("color")
     val sp = m.i("speed")
     val ctr = ctx.center
-    val period = max(4f, wd * 3f)
+    val period = max(4f, wd * 3f) * m.p("dash")
     val step = floor(ctx.t * max(1, abs(sp)) * 6f).toInt()
     if (this is GpuEffects) GpuPixelOps.outlineStyled(wd, style, col, sp, ctx.t, ctr.x, ctr.y, period, step, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
@@ -219,11 +221,16 @@ private fun Effects.pixelCells(m: VisualMod, ctx: ModContext, c: Canvas): Effect
     val cell = 2f + amt * 0.08f * ctx.unit
     val shape = m.i("shape")
     val gap = m.p("gap") * 0.45f
+    // the cells turned and widened around the middle; as they are: no change at all
+    val wide = m.p("wide"); val plain = m.p("turn") == 0f && wide == 1f
+    val turn = Math.toRadians(m.p("turn").toDouble()); val ca = if (plain) 2f else cos(turn).toFloat(); val sa = sin(turn).toFloat()
+    val mx = ctx.center.x; val my = ctx.center.y
     val sq3 = sqrt(3f)
-    if (this is GpuEffects) GpuPixelOps.pixelCells(cell, shape, gap, w, h)?.let { drawInPlace(ctx.layer, it, c); return Effects.Out.DRAWN }
+    if (this is GpuEffects) GpuPixelOps.pixelCells(cell, shape, gap, ca, sa, wide, ctx.center.x, ctx.center.y, w, h)?.let { drawInPlace(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
-            val px = x + 0.5f; val py = y + 0.5f
+            var px = x + 0.5f; var py = y + 0.5f
+            if (!plain) { val dx = px - mx; val dy = py - my; px = (dx * ca + dy * sa) / wide; py = dy * ca - dx * sa }
             var cx: Float; var cy: Float; var inside: Boolean
             when (shape) {
                 1 -> {
@@ -248,10 +255,11 @@ private fun Effects.pixelCells(m: VisualMod, ctx: ModContext, c: Canvas): Effect
                 else -> {
                     cx = (floor(px / cell) + 0.5f) * cell; cy = (floor(py / cell) + 0.5f) * cell
                     inside = if (shape == 2) sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy)) <= cell * 0.5f * (1f - gap)
-                    else max(abs(px - cx), abs(py - cy)) <= cell * 0.5f * (1f - gap)
+                    else gap == 0f || max(abs(px - cx), abs(py - cy)) <= cell * 0.5f * (1f - gap)
                 }
             }
             if (!inside) continue
+            if (!plain) { val a = cx * wide; val b = cy; cx = mx + a * ca - b * sa; cy = my + a * sa + b * ca }
             dst[y * w + x] = Px.at(src, w, h, cx.toInt(), cy.toInt(), true)
         }
     }
@@ -302,12 +310,13 @@ private fun Effects.tiltShift(m: VisualMod, ctx: ModContext, c: Canvas): Effects
     blurred(ctx.layer, r, true, true).draw(c, 0f, 0f, blurPaint)
     val ctr = anchorOr(ctx, m, ctx.center)
     val fr = ctx.frame
-    val band = fr.height() * 0.12f
+    val band = fr.height() * m.p("band")
+    val turn = Math.toRadians(m.p("bandTurn").toDouble()); val bx = -sin(turn).toFloat() * band * 2.5f; val by = cos(turn).toFloat() * band * 2.5f
     val s = tempSurface()
     ctx.layer.draw(s.canvas, 0f, 0f, null)
     paint.reset()
     paint.shader = LinearGradient(
-        0f, ctr.y - band * 2.5f, 0f, ctr.y + band * 2.5f,
+        ctr.x - bx, ctr.y - by, ctr.x + bx, ctr.y + by,
         intArrayOf(0, Color.BLACK, Color.BLACK, 0), floatArrayOf(0f, 0.35f, 0.65f, 1f), Shader.TileMode.CLAMP,
     )
     paint.blendMode = BlendMode.DST_IN
@@ -332,6 +341,11 @@ private fun symbolPath(path: Path, shape: Int, x: Float, y: Float, r: Float, rot
             path.moveTo(x, y - r); path.quadTo(x, y, x + r, y); path.quadTo(x, y, x, y + r)
             path.quadTo(x, y, x - r, y); path.quadTo(x, y, x, y - r)
         }
+        6 -> MarkShapes.path(path, MarkShapes.RING, x, y, r)
+        7 -> MarkShapes.path(path, MarkShapes.FLOWER, x, y, r)
+        8 -> MarkShapes.path(path, MarkShapes.MOON, x, y, r)
+        9 -> MarkShapes.path(path, MarkShapes.SNOWFLAKE, x, y, r)
+        10 -> MarkShapes.path(path, MarkShapes.TRIANGLE, x, y, r)
         else -> starPath(path, x, y, r)
     }
     if (rot != 0f) path.transform(Matrix().apply { setRotate(rot, x, y) })
@@ -407,6 +421,11 @@ private fun Effects.symbolsRising(m: VisualMod, ctx: ModContext, c: Canvas): Eff
                 c.drawCircle(x - s * 0.25f, y - s * 0.25f, s * 0.15f, paint)
             }
             4 -> { paint.style = Paint.Style.FILL; c.drawCircle(x, y, s * 0.6f, paint) }
+            in 5..10 -> {
+                paint.style = Paint.Style.FILL
+                val kind = intArrayOf(MarkShapes.FLOWER, MarkShapes.DIAMOND, MarkShapes.SNOWFLAKE, MarkShapes.SPARK, MarkShapes.PAW, MarkShapes.MOON)[sym - 5]
+                MarkShapes.path(path, kind, x, y, s); c.drawPath(path, paint)
+            }
             else -> { paint.style = Paint.Style.FILL; Shapes.heart(path, x, y, s); c.drawPath(path, paint) }
         }
     }

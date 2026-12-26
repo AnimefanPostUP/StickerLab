@@ -6,11 +6,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,12 +32,13 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
  * The "Settings layout" app setting: true = the settings of an effect / motion card are bundled
- * behind category icons down their left side and the picked bundle shows in a container ([SettingBundles]);
+ * behind category buttons on top of them and the picked bundle shows in a container ([SettingBundles]);
  * false = every group is its own foldout box ([SectionBox]), all below each other.
  */
 val LocalBundleTabs = compositionLocalOf { true }
@@ -53,8 +56,8 @@ class SettingBundle(val label: String, val icon: ImageVector, val parts: List<Se
 
 /**
  * The settings of a card in [bundles] (empty ones are left out). Container layout: the category
- * buttons as icons in a column on the left ([buttonsRight]: on the right), the picked bundle (remembered under [navKey]) in a box
- * beside them (held, a finger slides over the buttons and picks the one it is on), its parts with small titles when there are several. Foldout layout: every part as its own [SectionBox].
+ * buttons in a row on top ([buttonsRight]: as icons in a column on the right), the picked bundle (remembered under [navKey]) in a box
+ * under (beside) them (held, a finger slides over the buttons and picks the one it is on), its parts with small titles when there are several. Foldout layout: every part as its own [SectionBox].
  */
 @Composable
 fun SettingBundles(navKey: String, bundles: List<SettingBundle>, buttonsRight: Boolean = false, foldable: Boolean = false) {
@@ -80,10 +83,22 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>, buttonsRight: B
         }
     }
     }
+    if (!buttonsRight && shown.size > 1) Row(Modifier.fillMaxWidth().padding(top = 2.dp).clip(shape).background(c.surfaceVariant).slidePick(shown.size, i, across = true) { Folds.setIndex(navKey, it) }) {
+        shown.forEachIndexed { n, b ->
+            val on = n == i
+            Row(
+                Modifier.weight(1f).height(28.dp).clip(shape).background(if (on) c.primary else Color.Transparent)
+                    .clickable(onClickLabel = b.label) { Folds.setIndex(navKey, n) }.padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(b.icon, b.label, Modifier.size(16.dp), tint = if (on) c.onPrimary else c.onSurfaceVariant)
+                Text(b.label, Modifier.padding(start = 4.dp), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (on) c.onPrimary else c.onSurfaceVariant)
+            }
+        }
+    }
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-    if (!buttonsRight) buttons()
     Column(
-        Modifier.weight(1f).padding(start = if (shown.size > 1 && !buttonsRight) 4.dp else 0.dp, end = if (shown.size > 1 && buttonsRight) 4.dp else 0.dp)
+        Modifier.weight(1f).padding(end = if (shown.size > 1 && buttonsRight) 4.dp else 0.dp)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), shape)
             .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
@@ -112,9 +127,9 @@ private const val SLIDE_HOLD_MS = 180L
 internal fun buttonAt(y: Float, height: Int, count: Int): Int =
     (y / height.coerceAtLeast(1) * count).toInt().coerceIn(0, (count - 1).coerceAtLeast(0))
 
-/** On a column of [count] equally high buttons ([current] picked): held, then moved up and down, the finger picks the button it is at, like a slider. */
+/** On a column (or, [across], a row) of [count] equal buttons ([current] picked): held, then moved along them, the finger picks the button it is at, like a slider. */
 @Composable
-private fun Modifier.slidePick(count: Int, current: Int, onPick: (Int) -> Unit): Modifier {
+private fun Modifier.slidePick(count: Int, current: Int, across: Boolean = false, onPick: (Int) -> Unit): Modifier {
     val pick by rememberUpdatedState(onPick)
     val cur by rememberUpdatedState(current)
     val haptic = LocalHapticFeedback.current
@@ -132,11 +147,11 @@ private fun Modifier.slidePick(count: Int, current: Int, onPick: (Int) -> Unit):
             if (left != null) return@awaitEachGesture
             var at = cur
             fun to(y: Float) {
-                val n = buttonAt(y, size.height, count)
+                val n = buttonAt(y, if (across) size.width else size.height, count)
                 if (n != at) { at = n; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); pick(n) }
             }
-            to(down.position.y)
-            drag(down.id) { it.consume(); to(it.position.y) }
+            to(if (across) down.position.x else down.position.y)
+            drag(down.id) { it.consume(); to(if (across) it.position.x else it.position.y) }
         }
     }
 }

@@ -1,5 +1,10 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.Canvas
 import com.subspace.stickerlab.ui.common.LocalHoldMarks
 import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -147,21 +152,21 @@ fun PickerGroupTitle(text: String) {
     }
 }
 
-/** The jump strip's shortest button: its icon fits. */
-private val STRIP_MIN = 30.dp
-private val STRIP_ICON = 18.dp
-private val STRIP_GAP = 3.dp
+/** The jump strip's shortest piece, and the gap between two. */
+private val STRIP_MIN = 6.dp
+private val STRIP_GAP = 2.dp
 
 /**
- * How long the jump strip's buttons are for categories [heights] tall: the smallest one [min], the
- * others longer in proportion; all of them stretched when they leave room in [view] ([gap] between them).
+ * How long the jump strip's pieces are for categories [heights] tall: all in [view] together
+ * ([gap] between them), each at least [min], the rest shared in proportion.
  */
 internal fun stripLengths(heights: List<Float>, min: Float, gap: Float, view: Float): List<Float> {
-    val least = heights.minOrNull() ?: return emptyList()
-    val lens = heights.map { if (least > 0f) min * it / least else min }
-    val room = view - gap * (heights.size - 1)
-    val sum = lens.sum()
-    return if (sum in 1f..room) lens.map { it * room / sum } else lens
+    if (heights.isEmpty()) return emptyList()
+    val room = (view - gap * (heights.size - 1)).coerceAtLeast(0f)
+    val least = minOf(min, room / heights.size)
+    val rest = room - least * heights.size
+    val sum = heights.sum()
+    return heights.map { least + rest * if (sum > 0f) it / sum else 1f / heights.size }
 }
 
 /**
@@ -175,93 +180,58 @@ internal fun scrollThumb(value: Int, max: Int, view: Int, length: Float, min: Fl
 }
 
 /**
- * The jump strip: a rectangle per category in its section's color ([PickerSection]), as long as the
- * section is tall relative to the others. The category scrolled to is outlined, a line across it
- * shows how far through it the content is; the strip scrolls along with the content. An icon stays
- * in the visible part of a long button. At the edge of the screen a scrollbar of the whole content,
- * which stays where it is.
+ * The jump strip, very thin: a bar per category in its section's color ([PickerSection]), as long as
+ * the section is tall relative to the others, all of them in view. The category scrolled to is in full
+ * color with a mark across it that shows how far through it the content is; beside the bars a
+ * scrollbar of the whole content. Only an indicator: it takes no taps.
  */
 @Composable
 fun PickerStrip(nav: PickerNav) {
-    val scope = rememberCoroutineScope()
-    val strip = remember(nav) { ScrollState(0) }
-    val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val view = constraints.maxHeight.toFloat()
-        val gap = with(density) { STRIP_GAP.toPx() }
-        val icon = with(density) { STRIP_ICON.toPx() }
-        val min = with(density) { STRIP_MIN.toPx() }
-        // (not measured yet: all the same)
-        val lens by remember(nav, view, density) {
-            derivedStateOf { nav.groups.map { nav.h[it.first] }.let { hs -> stripLengths(if (null in hs) hs.map { 1f } else hs.filterNotNull(), min, gap, view) } }
+    val mark = MaterialTheme.colorScheme.onSurface
+    val thumb = MaterialTheme.colorScheme.primary
+
+    // (not measured yet: all the same)
+    fun lengths(view: Float, min: Float, gap: Float): List<Float> {
+        val hs = nav.groups.map { nav.h[it.first] }
+        return stripLengths(if (null in hs) hs.map { 1f } else hs.filterNotNull(), min, gap, view)
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val bar = 3.dp.toPx()
+        // the scrollbar of the whole content
+        scrollThumb(nav.scroll.value, nav.scroll.maxValue, nav.scroll.viewportSize, size.height, 16.dp.toPx())?.let { (y, h) ->
+            val round = CornerRadius(bar / 2)
+            drawRoundRect(thumb.copy(alpha = 0.2f), size = Size(bar, size.height), cornerRadius = round)
+            drawRoundRect(thumb, Offset(0f, y), Size(bar, h), round)
         }
-        val tops by remember(nav, view, density) { derivedStateOf { lens.runningFold(0f) { y, l -> y + l + gap } } }
-        val active by remember(nav) { derivedStateOf { nav.position().toInt().coerceAtMost(nav.groups.lastIndex) } }
-        // where on the strip the content is scrolled to (px from its top)
-        fun at(): Float {
-            val pos = nav.position()
-            val i = pos.toInt().coerceAtMost(lens.lastIndex)
-            return if (i < 0) 0f else tops[i] + lens[i] * (pos - i).coerceIn(0f, 1f)
-        }
-        // the strip follows the content, that place in its middle (raw: a finger scrolling the strip is not fought over)
-        LaunchedEffect(nav, view, density) {
-            snapshotFlow { (at() - view / 2f) to strip.maxValue }.collect { (y, max) ->
-                if (max in 1 until Int.MAX_VALUE) strip.dispatchRawDelta(y.coerceIn(0f, max.toFloat()) - strip.value)
+        // the categories, and where in the one in view
+        val left = bar + 2.dp.toPx()
+        val wide = 6.dp.toPx()
+        val gap = STRIP_GAP.toPx()
+        val pos = nav.position()
+        val active = pos.toInt().coerceAtMost(nav.groups.lastIndex)
+        var top = 0f
+        lengths(size.height, STRIP_MIN.toPx(), gap).forEachIndexed { i, len ->
+            drawRoundRect(sectionInk(i).copy(alpha = if (i == active) 1f else 0.45f), Offset(left, top), Size(wide, len), CornerRadius(2.dp.toPx()))
+            if (i == active) {
+                val h = 3.dp.toPx()
+                drawRoundRect(mark, Offset(left - 1.dp.toPx(), top + (len - h).coerceAtLeast(0f) * (pos - i).coerceIn(0f, 1f)), Size(wide + 2.dp.toPx(), h), CornerRadius(h / 2))
             }
+            top += len + gap
         }
-        val mark = MaterialTheme.colorScheme.onSurface
-        val thumb = MaterialTheme.colorScheme.primary
-        Box(Modifier.fillMaxSize().verticalScroll(strip)) {
-            // close to the edge of the screen: just the scrollbar fits between
-            Column(Modifier.fillMaxWidth().padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(STRIP_GAP)) {
-                nav.groups.forEachIndexed { i, (name, image) ->
-                    val len = lens.getOrNull(i) ?: return@forEachIndexed
-                    val on = i == active
-                    Box(
-                        Modifier.fillMaxWidth().height(with(density) { len.toDp() }).clip(RoundedCornerShape(4.dp)).background(sectionFill(i))
-                            .then(if (on) Modifier.border(2.dp, sectionInk(i), RoundedCornerShape(4.dp)) else Modifier)
-                            // the line: at the button's top when its category starts, at its end when it ends (behind the icon)
-                            .drawBehind {
-                                val pos = nav.position()
-                                if (pos.toInt().coerceAtMost(lens.lastIndex) != i) return@drawBehind
-                                // (within the outline)
-                                val h = 3.dp.toPx(); val edge = 2.dp.toPx()
-                                drawRect(mark, Offset(edge, edge + (size.height - 2 * edge - h) * (pos - i).coerceIn(0f, 1f)), Size(size.width - 2 * edge, h))
-                            }
-                            .combinedClickable(onClick = {
-                                val y = nav.y[name] ?: return@combinedClickable
-                                scope.launch { nav.scroll.animateScrollTo((y - 4f).toInt().coerceAtLeast(0)) }
-                            }),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        Icon(
-                            image, name,
-                            Modifier.offset {
-                                val top = tops.getOrElse(i) { 0f }
-                                val from = maxOf(top, strip.value.toFloat()); val to = minOf(top + len, strip.value + view)
-                                IntOffset(0, ((from + to) / 2f - top - icon / 2f).coerceIn(0f, (len - icon).coerceAtLeast(0f)).roundToInt())
-                            }.size(STRIP_ICON),
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (on) 1f else 0.75f),
-                        )
-                    }
-                }
-            }
-        }
-        // the scrollbar, in the gap at the left
-        Box(
-            Modifier.width(3.dp).fillMaxHeight().drawBehind {
-                val (y, h) = scrollThumb(nav.scroll.value, nav.scroll.maxValue, nav.scroll.viewportSize, size.height, 16.dp.toPx()) ?: return@drawBehind
-                val round = CornerRadius(size.width / 2)
-                drawRoundRect(thumb.copy(alpha = 0.2f), cornerRadius = round)
-                drawRoundRect(thumb, Offset(0f, y), Size(size.width, h), round)
-            },
-        )
     }
 }
 
+/** A switch for what an add menu's tiles show, in the list of the [ColumnsButton]. */
+class TileToggle(val label: String, val on: Boolean, val onToggle: () -> Unit)
+
 /** The items-per-row button: tap cycles [AppSettings.MIN_PICKER_COLUMNS]..[AppSettings.MAX_PICKER_COLUMNS], hold for a list of them. */
 @Composable
-fun ColumnsButton(columns: Int, onChange: (Int) -> Unit) {
+fun ColumnsButton(
+    columns: Int,
+    /** More about how the tiles look, over the numbers in the list. */
+    looks: List<TileToggle> = emptyList(),
+    onChange: (Int) -> Unit,
+) {
     val min = AppSettings.MIN_PICKER_COLUMNS
     val max = AppSettings.MAX_PICKER_COLUMNS
     val next = if (columns >= max) min else columns + 1
@@ -278,6 +248,11 @@ fun ColumnsButton(columns: Int, onChange: (Int) -> Unit) {
             Icon(Icons.Filled.GridView, "Items per row: $columns (tap for $next, hold to choose)", Modifier.size(16.dp))
         }
         DropdownMenu(menu, { menu = false }) {
+            for (t in looks) DropdownMenuItem(
+                text = { Text(t.label, fontSize = 13.sp) },
+                trailingIcon = { if (t.on) Icon(Icons.Filled.Check, "On", Modifier.size(16.dp)) },
+                onClick = t.onToggle, modifier = Modifier.height(36.dp),
+            )
             Text("Items per row", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             for (n in min..max) {
                 DropdownMenuItem(
@@ -294,6 +269,11 @@ fun ColumnsButton(columns: Int, onChange: (Int) -> Unit) {
 data class FavoriteMarks(val keys: Set<String> = emptySet(), val first: Boolean = false) {
     operator fun contains(key: String) = key in keys
 }
+
+/** What the add-effect menu's tiles show: the effects' [names], how many variants each has ([counts], with the user's [saved] ones). */
+data class FxTileLook(val names: Boolean = true, val counts: Boolean = false, val saved: List<com.subspace.stickerlab.data.SavedFx> = emptyList())
+
+val LocalFxTileLook = compositionLocalOf { FxTileLook() }
 
 val LocalFavorites = compositionLocalOf { FavoriteMarks() }
 
@@ -334,6 +314,9 @@ fun RowScope.PickerListHeader(
     searching: Boolean, columns: Int, onColumns: (Int) -> Unit,
     /** The key of the one being tried ([com.subspace.stickerlab.data.Favorites]; null = none). */
     favorite: String?, onFavorite: (String?) -> Unit, onFavoritesFirst: () -> Unit,
+    /** A button right of the favorite star. */
+    extra: (@Composable () -> Unit)? = null,
+    looks: List<TileToggle> = emptyList(),
     tabs: @Composable () -> Unit, pages: @Composable () -> Unit,
 ) {
     if (!searching) tabs()
@@ -344,7 +327,8 @@ fun RowScope.PickerListHeader(
     val marks = LocalFavorites.current
     FavoriteButton(favorite?.let { it in marks }, marks.first, { onFavorite(favorite) }, onFavoritesFirst)
     Spacer(Modifier.width(2.dp))
-    ColumnsButton(columns, onColumns)
+    extra?.let { it(); Spacer(Modifier.width(2.dp)) }
+    ColumnsButton(columns, looks, onColumns)
 }
 
 /** Grids with this many cells per row or more: tiles get a smaller label. */
@@ -376,10 +360,28 @@ fun <T> ColumnGrid(items: List<T>, columns: Int, spacing: Dp? = null, cell: @Com
 }
 
 /**
+ * The width of one of an add menu's tiles for a column of them beside its grid, in [row] wide of
+ * strip, grid and column: the same as the grid's [columns] tiles beside it.
+ */
+@Composable
+fun sideTileWidth(row: Dp, columns: Int): Dp {
+    val n = columns.coerceIn(1, 8)
+    val gap = when { LocalCompactTiles.current -> 3.dp; n >= DENSE_COLUMNS -> 3.dp; else -> 6.dp }
+    // the strip and the space after it, the section's padding, the space before the column
+    return ((row - 13.dp - 4.dp - 8.dp - 4.dp - gap * (n - 1)) / (n + 1)).coerceAtLeast(40.dp)
+}
+
+/** [content] looking as the tiles of a grid of [columns] do. */
+@Composable
+fun AsTiles(columns: Int, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalDenseTiles provides (columns >= DENSE_COLUMNS), content = content)
+
+/**
  * A tile of an add menu: a square picture and its name. Tap = [onClick]; hold = [onHold]
  * (try it). [preview]: marked as tried (orange outline, "preview" over the picture). Compact
  * ([LocalCompactTiles]): the picture fills the tile, sharper corners, the name over its bottom on a dark gradient.
- * [favorite]: a star in the picture's corner.
+ * [favorite]: a star in the picture's corner; [count]: a number in its other corner (0 = none).
+ * [named] false: no name, but while it is being tried (then over the picture, so the tile keeps its size).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -391,6 +393,8 @@ fun PickerTile(
     onClick: (() -> Unit)?,
     onHold: (() -> Unit)?,
     favorite: Boolean = false,
+    count: Int = 0,
+    named: Boolean = true,
     image: @Composable BoxScope.() -> Unit,
 ) {
     val compact = LocalCompactTiles.current
@@ -409,7 +413,7 @@ fun PickerTile(
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(if (compact) shape else RoundedCornerShape(8.dp)).background(picture), contentAlignment = Alignment.Center) {
             image()
             // (white on black, whatever the theme: it is on the picture)
-            if (compact) Text(
+            if (if (named) compact else preview) Text(
                 label, fontSize = if (dense) 8.sp else 10.sp, lineHeight = if (dense) 9.sp else 11.sp, maxLines = 2, textAlign = TextAlign.Center,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = if (dim) 0.6f else 1f),
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -420,13 +424,20 @@ fun PickerTile(
                 Modifier.align(Alignment.TopEnd).padding(2.dp).size(if (dense) 12.dp else 16.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Filled.Star, "Favorite", Modifier.size(if (dense) 9.dp else 12.dp), tint = FavoriteGold) }
+            // (small tiles have no room for it beside "preview")
+            if (count > 0 && !(dense && preview)) Text(
+                "$count", fontSize = if (dense) 8.sp else 10.sp, lineHeight = if (dense) 9.sp else 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.TopStart).padding(2.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                    .widthIn(min = if (dense) 12.dp else 16.dp).padding(horizontal = 3.dp, vertical = if (dense) 1.dp else 2.dp)
+                    .semantics { contentDescription = if (count == 1) "1 variant" else "$count variants" },
+            )
             if (preview) Text(
                 "preview", fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, color = PreviewOrange,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp)
                     .background(Color.Black.copy(alpha = 0.2f), RectangleShape).padding(horizontal = 4.dp, vertical = 1.dp),
             )
         }
-        if (!compact) Text(
+        if (!compact && named) Text(
             label, fontSize = if (dense) 8.sp else 11.sp, lineHeight = if (dense) 9.sp else 12.sp, maxLines = 2, textAlign = TextAlign.Center,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(top = 3.dp),

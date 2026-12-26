@@ -42,34 +42,42 @@ float q11bayer(float x, float y) {
     float d1 = s1.a * clamp((1.0 - lum(s1.rgb)) * (0.3 + 0.7 * w1) + ch1 * w1 * 0.6, 0.0, 1.0);
     float d2 = s2.a * clamp((1.0 - lum(s2.rgb)) * (0.3 + 0.7 * (1.0 - w2)) + ch2 * (1.0 - w2) * 0.6, 0.0, 1.0);
     float gx = floor(x / B.y); float gy = floor(y / B.y);
-    float k1 = clamp((d1 * 1.2 + (ghash(gx, gy, 11.0 + B.z) - 0.5) * B.x * 0.7 - 0.05) * 2.5, 0.0, 1.0);
-    float k2 = clamp((d2 * 1.2 + (ghash(gx, gy, 23.0 + B.z) - 0.5) * B.x * 0.7 - 0.05) * 2.5, 0.0, 1.0);
+    float n1 = (ghash(gx, gy, 11.0 + B.z) - 0.5) * B.x; float n2 = (ghash(gx, gy, 23.0 + B.z) - 0.5) * B.x;
+    if (C.x > 0.0) {
+        n1 = (cos(T * (x + y) * 0.7 / C.x) + cos(T * (x - y) * 0.7 / C.x)) * 0.35 * (0.4 + B.x);
+        n2 = (cos(T * x / C.x) + cos(T * y / C.x)) * 0.35 * (0.4 + B.x);
+    }
+    float k1 = clamp((d1 * 1.2 * B.w + n1 * 0.7 - 0.05) * 2.5, 0.0, 1.0);
+    float k2 = clamp((d2 * 1.2 * B.w + n2 * 0.7 - 0.05) * 2.5, 0.0, 1.0);
     float3 col = q11pap.rgb * (1.0 - k1 * (1.0 - q11c1.rgb)) * (1.0 - k2 * (1.0 - q11c2.rgb));
     return o4(col, al);""", "uniform float4 q11c1; uniform float4 q11c2; uniform float4 q11pap;\n") { g ->
             val off = (0.003f + g.p("offset") * 0.02f) * g.u
             val k = if (g.sp == 0) 0 else g.step(g.n)
             val a1 = TWO_PI * g.hash(k, 1); val a2 = TWO_PI * g.hash(k, 2)
             f4("A", cos(a1) * off, sin(a1) * off, cos(a2) * off, sin(a2) * off)
-            f4("B", g.p("grain"), max(1f, g.u * 0.004f), k.toFloat())
+            val gs = max(1f, g.u * 0.004f * g.p("grainSize"))
+            f4("B", g.p("grain"), gs, k.toFloat(), g.p("ink")); f4("C", if (g.i("dots") == 1) gs * 5f else 0f)
             color4("q11c1", g.col("ink1")); color4("q11c2", g.col("ink2")); color4("q11pap", g.col("paper"))
         },
         ModType.PHOTOCOPY to Port("""
     float dx = x + 0.5 - ctr.x; float dy = y + 0.5 - ctr.y;
     float4 s = smp(ctr.x + dx * A.x - dy * A.y - A.z, ctr.y + dx * A.y + dy * A.x - A.w);
     if (none(s)) return half4(0);
-    float v = clamp(0.5 + (lum(s.rgb) - 0.55) * B.x, 0.0, 1.0);
+    float v = clamp(0.5 + (lum(s.rgb) - 0.55) * B.x + C.x * 2.0, 0.0, 1.0);
     float edge = max(1.0, min(bnd.z - bnd.x, bnd.w - bnd.y) * 0.18);
     float ed = min(min(x - bnd.x, bnd.z - x), min(y - bnd.y, bnd.w - y)) / edge;
     v *= 0.7 + 0.3 * clamp(ed, 0.0, 1.0);
     float gx = floor(x / B.z); float gy = floor(y / B.z);
     if (ghash(gx, gy, 31.0 + B.w) < B.y * 0.035) v *= 0.1;
     if (ghash(gx, 0.0, 41.0 + B.w) < B.y * 0.03) v *= 0.75;
-    return o4(float3(v, v, v * 0.97), s.a);""") { g ->
+    if (C.y > 0.5) return o4(mix(q11ink.rgb, q11pap.rgb, v), s.a);
+    return o4(float3(v, v, v * 0.97), s.a);""", "uniform float4 q11ink; uniform float4 q11pap;\n") { g ->
             val k = if (g.sp == 0) 0 else g.step(g.n)
-            val ang = (g.hash(k, 1) - 0.5f) * 0.025f * (0.3f + g.amt)
+            val ang = (g.hash(k, 1) - 0.5f) * 0.025f * (0.3f + g.amt) * g.p("skew")
             val shx = (g.hash(k, 2) - 0.5f) * g.u * 0.01f * g.amt; val shy = (g.hash(k, 3) - 0.5f) * g.u * 0.01f * g.amt
             f4("A", cos(ang), sin(ang), shx, shy)
-            f4("B", 1.6f + g.amt * 6f, g.p("toner"), max(1f, g.u * 0.003f), k.toFloat())
+            f4("B", 1.6f + g.amt * 6f, g.p("toner"), max(1f, g.u * 0.003f), k.toFloat()); f4("C", g.p("bright"), b(g.i("own") == 1))
+            color4("q11ink", g.col("ink")); color4("q11pap", g.col("paper"))
         },
         ModType.RECEIPT_PRINT to Port("""
     float4 c0 = here(p);
@@ -77,11 +85,11 @@ float q11bayer(float x, float y) {
     float cs = A.x;
     float i = floor(x / cs); float j = floor(y / cs);
     float4 sc = smp((i + 0.5) * cs, (j + 0.5) * cs);
-    float l = a8(sc) < 20.0 ? 1.0 : lum(sc.rgb);
+    float l = a8(sc) < 20.0 ? 1.0 : lum(sc.rgb) + B.y;
     float nx = (x - ctr.x) / A.w;
     float shade = 1.0 - 0.08 * nx * nx;
     float3 col = mix(q11pap.rgb, float3(232.0, 228.0, 218.0) / 255.0, 1.0 - shade);
-    if (y < A.z && l < q11bayer(mod(i, 4.0), mod(j, 4.0))) {
+    if (y < A.z && l < (B.x > 1.5 ? ghash(i, j, 9.0) : (B.x > 0.5 ? (mod(j, 4.0) + 0.5) / 4.0 : q11bayer(mod(i, 4.0), mod(j, 4.0))))) {
         float head = 1.0 - A.y * 0.7 * pow(ghash(i, 0.0, 5.0), 3.0);
         col = mix(q11pap.rgb, q11ink.rgb, (1.0 - A.y * 0.45) * head);
     }
@@ -89,6 +97,7 @@ float q11bayer(float x, float y) {
             val cs = max(1, ((0.003f + g.p("size") * 0.012f) * g.u + 0.5f).toInt())
             val yp = if (g.sp == 0) 1e9f else g.bounds.top + g.cl(g.fr(g.n * g.t) * 1.35f) * g.bounds.height()
             f4("A", cs.toFloat(), g.p("fade"), yp, max(1f, g.bounds.width() / 2f))
+            f4("B", g.i("dither").toFloat(), g.p("bright"))
             color4("q11ink", g.col("ink")); color4("q11pap", g.col("paper"))
         },
         ModType.RIDGELINES to Port("""
@@ -105,15 +114,18 @@ float q11bayer(float x, float y) {
         float yb = bnd.y + (j + B.x) * sp0;
         if (yb > bnd.w + 0.5) break;
         if (y > floor(yb)) continue;
-        float yc = yb - hh * q11v(x + 0.5, yb, lw);
+        float vv = q11v(x + 0.5, yb, lw);
+        if (B.w > 0.5 && vv < 0.03) continue;
+        float yc = yb - hh * vv;
         float yn = yb - hh * q11v(x + 1.5, yb, lw);
         float hf = lw * 0.5 + abs(yn - yc) * 0.5;
         if (y < max(top, floor(yc - hf - 1.0))) continue;
         float d = abs(y + 0.5 - yc);
         float a = clamp(hf + 0.5 - d, 0.0, 1.0);
         float4 under = (y + 0.5 > yc) ? base : acc;
-        float la = a * q11lc.a;
-        acc = float4(q11lc.rgb * la, la) + under * (1.0 - la);
+        float la = a * q11lc.a; float3 lcc = q11lc.rgb;
+        if (B.z > 0.5) { float4 e = smp(x + 0.5, yb); if (a8(e) > 40.0) { lcc = e.rgb; la = a; } }
+        acc = float4(lcc * la, la) + under * (1.0 - la);
     }
     return half4(acc);""", """
 uniform float4 q11lc; uniform float4 q11pc;
@@ -127,12 +139,14 @@ float q11v(float xv, float yb, float lw) {
             val lw = max(0.6f, (0.0015f + g.p("width") * 0.006f) * g.u)
             val off = if (g.sp == 0) 0f else g.fr(g.sp * g.t)
             f4("A", nl.toFloat(), sp0, hh, lw)
-            f4("B", off, b(g.p("panel") > 0.5f))
+            f4("B", off, b(g.p("panel") > 0.5f), b(g.i("own") == 1), b(g.i("only") == 1))
             color4("q11lc", g.col("line")); color4("q11pc", g.col("panel"))
         },
         ModType.FUSE_BEADS to Port("""
     float s = A.x;
-    float i = floor(x / s); float j = floor(y / s);
+    float j = floor(y / s);
+    if (A.z > 0.5 && mod(j, 2.0) > 0.5) x = min(wh.x - 1.0, x + floor(s / 2.0));
+    float i = floor(x / s);
     float4 v = blockAvg(i * s, j * s, s);
     if (a8(v) < 128.0) return half4(0);
     if (A.y > 0.5) {
@@ -148,13 +162,14 @@ float q11v(float xv, float yb, float lw) {
     float pw = B.x; float ro = B.y; float ri = B.z;
     float d = pow(pow(abs(dx), pw) + pow(abs(dy), pw), 1.0 / pw);
     float dr = sqrt(dx * dx + dy * dy);
-    if (d > ro || dr < ri) return half4(0);
+    if (d > ro || dr < ri) return A.w > 0.5 ? o4(q11board.rgb, 1.0) : half4(0);
     float q = clamp((dr - ri) / max(ro - ri, 1e-3), 0.0, 1.0);
     float bump = sin(PI * q);
     float hl = clamp(bump * 0.3 + (-dx - dy) * 0.9 * bump, 0.0, 1.0);
     float k = 0.78 + 0.3 * bump;
     float edge = clamp((ro - d) * s + 0.5, 0.0, 1.0);
-    return o4(v.rgb * k + hl * 0.5, edge);""", "uniform float4 q11pal[24];\n") { g ->
+    if (A.w > 0.5) return o4(mix(q11board.rgb, clamp(v.rgb * k + hl * 0.5, 0.0, 1.0), edge), 1.0);
+    return o4(v.rgb * k + hl * 0.5, edge);""", "uniform float4 q11board;\nuniform float4 q11pal[24];\n") { g ->
             val s = max(3, ((0.015f + g.p("size") * 0.05f) * g.u).toInt()); val pal = g.p("palette") > 0.5f
             val pw = 2f + g.amt * 5f; val ro = 0.47f + g.amt * 0.06f; val ri = 0.18f * (1f - g.amt * 0.7f)
             val arr = FloatArray(96)
@@ -163,7 +178,7 @@ float q11v(float xv, float yb, float lw) {
                 arr[k * 4 + 2] = (BEADS[k] and 0xFF) / 255f; arr[k * 4 + 3] = 1f
             }
             setFloatUniform("q11pal", arr)
-            f4("A", s.toFloat(), b(pal)); f4("B", pw, ro, ri)
+            color4("q11board", g.col("board")); f4("A", s.toFloat(), b(pal), b(g.i("stagger") == 1), b(g.i("peg") == 1)); f4("B", pw, ro, ri)
         },
     )
 }

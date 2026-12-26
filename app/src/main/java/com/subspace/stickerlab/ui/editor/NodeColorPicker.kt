@@ -43,6 +43,8 @@ import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.ui.common.checker
+import com.subspace.stickerlab.ui.common.drawChecker
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -79,6 +81,9 @@ internal fun NodeColorPicker(n: GNode, ed: NodeEd, m: VisualMod, linked: Boolean
     val v = hsv[2]
     val alpha = color ushr 24
     fun setArgb(c: Int, live: Boolean) = ed.setColor(key, (alpha shl 24) or (c and 0xFFFFFF), live)
+    fun setAlpha(a: Float) = ed.setColor(key, ((a * 255).roundToInt().coerceIn(0, 255) shl 24) or (color and 0xFFFFFF), true)
+    val solid = Color(color).copy(alpha = 1f)
+    val fade = listOf(solid.copy(alpha = 0f), solid)
     fun setHsv(hh: Float, ss: Float, vv: Float, live: Boolean) {
         keptH = hh; keptS = ss
         setArgb(android.graphics.Color.HSVToColor(floatArrayOf(hh.coerceIn(0f, 359.99f), ss.coerceIn(0f, 1f), vv.coerceIn(0f, 1f))), live)
@@ -110,20 +115,24 @@ internal fun NodeColorPicker(n: GNode, ed: NodeEd, m: VisualMod, linked: Boolean
                     // brightness, bottom (black) to top (full)
                     val top = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s, 1f)))
                     ChannelBar("V", v, listOf(Color.Black, top), vertical = true, modifier = Modifier.width(22.dp).fillMaxHeight(), onChange = { setHsv(h, s, it, true) }, onEnd = ed.commit)
-                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(Color(color)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp)))
+                    // alpha, bottom (see-through) to top
+                    ChannelBar("A", alpha / 255f, fade, vertical = true, checker = true, modifier = Modifier.width(22.dp).fillMaxHeight(), onChange = { setAlpha(it) }, onEnd = ed.commit)
+                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).checker(color).background(Color(color)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp)))
                 }
-                1 -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                1 -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val r = (color shr 16) and 0xFF; val g = (color shr 8) and 0xFF; val b = color and 0xFF
                     fun rgb(rr: Int, gg: Int, bb: Int) = Color(android.graphics.Color.rgb(rr, gg, bb))
                     ChannelBar("R", r / 255f, listOf(rgb(0, g, b), rgb(255, g, b)), text = "$r", onChange = { setArgb(android.graphics.Color.rgb((it * 255).roundToInt(), g, b), true) }, onEnd = ed.commit)
                     ChannelBar("G", g / 255f, listOf(rgb(r, 0, b), rgb(r, 255, b)), text = "$g", onChange = { setArgb(android.graphics.Color.rgb(r, (it * 255).roundToInt(), b), true) }, onEnd = ed.commit)
                     ChannelBar("B", b / 255f, listOf(rgb(r, g, 0), rgb(r, g, 255)), text = "$b", onChange = { setArgb(android.graphics.Color.rgb(r, g, (it * 255).roundToInt()), true) }, onEnd = ed.commit)
+                    ChannelBar("A", alpha / 255f, fade, text = "${(alpha / 2.55f).roundToInt()}%", checker = true, onChange = { setAlpha(it) }, onEnd = ed.commit)
                 }
-                else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                else -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val hues = (0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f % 360f, 1f, 1f))) }
                     ChannelBar("H", h / 360f, hues, text = "${h.roundToInt()}°", onChange = { setHsv(it * 360f, s, v, true) }, onEnd = ed.commit)
                     ChannelBar("S", s, listOf(Color(v, v, v), Color(android.graphics.Color.HSVToColor(floatArrayOf(h, 1f, v)))), text = "${(s * 100).roundToInt()}%", onChange = { setHsv(h, it, v, true) }, onEnd = ed.commit)
                     ChannelBar("V", v, listOf(Color.Black, Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s, 1f)))), text = "${(v * 100).roundToInt()}%", onChange = { setHsv(h, s, it, true) }, onEnd = ed.commit)
+                    ChannelBar("A", alpha / 255f, fade, text = "${(alpha / 2.55f).roundToInt()}%", checker = true, onChange = { setAlpha(it) }, onEnd = ed.commit)
                 }
             }
         }
@@ -176,7 +185,7 @@ private fun NodeWheel(h: Float, s: Float, v: Float, modifier: Modifier, onChange
 @Composable
 private fun ChannelBar(
     label: String, value: Float, gradient: List<Color>, modifier: Modifier = Modifier.fillMaxWidth().height(22.dp),
-    text: String = "", vertical: Boolean = false, onChange: (Float) -> Unit, onEnd: () -> Unit,
+    text: String = "", vertical: Boolean = false, checker: Boolean = false, onChange: (Float) -> Unit, onEnd: () -> Unit,
 ) {
     val change by rememberUpdatedState(onChange)
     val end by rememberUpdatedState(onEnd)
@@ -198,6 +207,7 @@ private fun ChannelBar(
         contentAlignment = Alignment.CenterStart,
     ) {
         Canvas(Modifier.matchParentSize()) {
+            if (checker) drawChecker(6.dp.toPx())
             drawRect(if (vertical) Brush.verticalGradient(gradient.reversed()) else Brush.horizontalGradient(gradient))
             val x = if (vertical) (1f - value) * size.height else value * size.width
             if (vertical) {

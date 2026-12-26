@@ -15,7 +15,7 @@ object GpuRecolorsCam {
 uniform float4 D;  // shadow tint rgb, its strength
 uniform float4 E;  // highlight tint rgb, its strength
 uniform float4 F;  // frame left, top, width, height
-uniform float4 G;  // vignette, grain
+uniform float4 G;  // vignette, grain, grain size
 """
 
     private const val BODY = """
@@ -38,17 +38,18 @@ uniform float4 G;  // vignette, grain
         float q = clamp((length(d) / 1.4142135 - 0.35) / 0.65, 0.0, 1.0);
         v *= 1.0 - G.x * q * q * (3.0 - 2.0 * q);
     }
-    if (G.y > 0.0) v += (ghash(x, y, 0.0) - 0.5) * G.y * 0.18;
+    if (G.y > 0.0) v += (ghash(floor(x / G.z), floor(y / G.z), 0.0) - 0.5) * G.y * 0.18;
     return float4(mix(c.rgb, clamp(v, 0.0, 1.0), C.w), c.a);"""
 
-    private fun port(L: CamLook) = Port(BODY, DECL) { g ->
+    private fun port(look: CamLook) = Port(BODY, DECL) { g ->
+        val L = CamLooks.tuned(look, g)
         f4("A", L.bright, L.warm, L.tint, L.contrast)
         f4("B", L.curve, L.sat, L.fade, b(L.mono))
         f4("C", L.gain[0], L.gain[1], L.gain[2], g.amt)
         f4("D", ((L.shadow shr 16) and 0xFF) / 255f, ((L.shadow shr 8) and 0xFF) / 255f, (L.shadow and 0xFF) / 255f, L.shadowK)
         f4("E", ((L.high shr 16) and 0xFF) / 255f, ((L.high shr 8) and 0xFF) / 255f, (L.high and 0xFF) / 255f, L.highK)
         f4("F", g.frame.left, g.frame.top, g.frame.width().coerceAtLeast(1f), g.frame.height().coerceAtLeast(1f))
-        f4("G", CamLooks.vignette(g), CamLooks.grain(g))
+        f4("G", CamLooks.vignette(g), CamLooks.grain(g), CamLooks.grainSize(g).toFloat())
     }
 
     val RECOLORS: Map<ModType, Port> by lazy { CamLooks.LOOKS.mapValues { (_, L) -> port(L) } }

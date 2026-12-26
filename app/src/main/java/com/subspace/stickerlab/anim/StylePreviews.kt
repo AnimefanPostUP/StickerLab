@@ -4,10 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Shader
+import android.graphics.Paint
+import android.graphics.LinearGradient
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import com.subspace.stickerlab.R
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Bone
 import com.subspace.stickerlab.data.Fx
@@ -166,8 +168,8 @@ object StylePreviews {
         transform = el.transform.copy(x = 0.5f, y = 0.5f, size = size, scale = 1f, rotation = 0f, opacity = 1f),
     )
 
-    /** The sticker of the add-effect menu: [el] alone and centered. */
-    fun effectBase(el: Element) = centered(el, 0.62f)
+    /** The sticker of the add-effect menu: [el] alone and centered, 15% of the frame free on each side. */
+    fun effectBase(el: Element) = centered(el, 0.7f)
     /** The sticker of the Add motion menu: smaller than for effects (room to move). */
     fun motionBase(el: Element) = centered(el, 0.42f)
 
@@ -187,28 +189,41 @@ object StylePreviews {
         },
     )
 
-    /** The picture name of the logo stand-in. */
+    /** The picture name of the sample sticker. */
     private const val LOGO = "__stylepreview_logo"
-    @Volatile private var logoBmp: Bitmap? = null
+    @Volatile private var sampleBmp: Bitmap? = null
 
-    /** The app's logo (launcher foreground, cropped to the sticker and its trail), 256 px. */
-    private fun logo(ctx: Context): Bitmap = logoBmp ?: synchronized(this) {
-        logoBmp ?: run {
+    /**
+     * The picture the previews are drawn on: a round-cornered face filling its square, with a
+     * rim, a band, eyes and a mouth, so effects have edges, colors and details to work on.
+     */
+    private fun sample(): Bitmap = sampleBmp ?: synchronized(this) {
+        sampleBmp ?: run {
             val n = 256
             val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-            // the drawing sits in 20..92 x 19.5..91.5 of the 108 viewport
-            val s = n / 72f
-            ctx.getDrawable(R.drawable.ic_launcher_foreground)?.apply {
-                setBounds((-20 * s).toInt(), (-19.5f * s).toInt(), ((108 - 20) * s).toInt(), ((108 - 19.5f) * s).toInt())
-                draw(Canvas(b))
-            }
-            b.also { logoBmp = it }
+            val c = Canvas(b)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            val body = android.graphics.Path().apply { addRoundRect(2f, 2f, n - 2f, n - 2f, 88f, 88f, android.graphics.Path.Direction.CW) }
+            p.shader = LinearGradient(0f, 0f, n * 0.4f, n.toFloat(), 0xFFFFC23C.toInt(), 0xFFF0506E.toInt(), Shader.TileMode.CLAMP)
+            c.drawPath(body, p)
+            p.shader = null
+            c.save(); c.clipPath(body)
+            p.color = 0xFF2BB7A9.toInt()
+            c.rotate(-18f, n / 2f, n * 0.82f); c.drawRect(-n.toFloat(), n * 0.76f, n * 2f, n * 0.92f, p)
+            c.restore()
+            p.color = 0x66FFFFFF; c.drawOval(30f, 22f, 112f, 64f, p)
+            p.color = 0xFF26233A.toInt(); c.drawCircle(88f, 108f, 22f, p); c.drawCircle(168f, 108f, 22f, p)
+            p.color = 0xFFFFFFFF.toInt(); c.drawCircle(96f, 100f, 8f, p); c.drawCircle(176f, 100f, 8f, p)
+            p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = 12f
+            p.color = 0xFF26233A.toInt(); c.drawArc(90f, 112f, 166f, 172f, 25f, 130f, false, p)
+            p.strokeWidth = 8f; p.color = 0xFFFFFFFF.toInt(); c.drawRoundRect(6f, 6f, n - 6f, n - 6f, 84f, 84f, p)
+            b.also { sampleBmp = it }
         }
     }
 
     private val logoElement = Element(id = "stylepreviewlogo", name = "Logo", image = LOGO)
     private fun logoSource(ctx: Context): StickerSource {
-        val img = mapOf(LOGO to logo(ctx))
+        val img = mapOf(LOGO to sample())
         val n = px(ctx)
         return StickerCache({ img }) { el -> ceil(n * el.transform.size * 1.3f).toInt() }
     }
@@ -290,6 +305,16 @@ object StylePreviews {
         save(f, frames)
         return FrameStrip.of(frames)
     }
+
+    /**
+     * One frame of effect [mod] as the menu's previews show effects: on the sample sticker (a
+     * text effect on the sample text).
+     */
+    fun variant(ctx: Context, mod: VisualMod): Bitmap? = runCatching {
+        val el = if (mod.type.isText) sampleText else effectElement(effectBase(logoElement), mod.type)
+        val src = if (mod.type.isText) noImages else logoSource(ctx)
+        renderer(ctx).render(src, AnimDoc(version = 2, elements = listOf(el.copy(mods = listOf(mod)))), FRAMES / 3, FRAMES)
+    }.getOrNull()
 
     /** Motion [name]'s preview on the logo: from the cache, or drawn now (and kept). */
     fun fixedMotion(ctx: Context, name: String): FrameStrip? {

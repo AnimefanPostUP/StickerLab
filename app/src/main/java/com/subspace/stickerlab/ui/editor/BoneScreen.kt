@@ -238,6 +238,9 @@ fun BoneScreen(
             visible = settingsOpen,
             onClose = { settingsOpen = false },
             modifier = if (landscape) Modifier.align(Alignment.BottomEnd).width(sidePanelWidth(prefs)) else Modifier.align(Alignment.BottomCenter),
+            height = settingsHeight(prefs, landscape),
+            onHeight = { keepSettingsHeight(vm.appPrefs, landscape, it) },
+            edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
             header = { Text("Bone screen", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
         ) {
             BoneSettings(prefs, vm, ui.doc)

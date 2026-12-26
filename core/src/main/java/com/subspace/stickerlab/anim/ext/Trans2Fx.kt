@@ -18,16 +18,6 @@ import kotlin.math.sqrt
  * GPU ports: `GpuMasksExt2.kt` (keep both in step).
  */
 
-/** Reveal wipe: [make] gets the reveal (0 hidden .. 1 shown) and the soft edge width in px. */
-private fun GenReg.twipe(make: Gx.(f: Float, s: Float) -> MaskFn) = mask {
-    val f = rev.first
-    when {
-        f <= 0.001f -> MaskFn { _, _ -> 0f }
-        f >= 0.999f -> MaskFn { _, _ -> 1f }
-        else -> make(f, 0.5f + p("soft") * 0.04f * u)
-    }
-}
-
 /** 0 outside, 1 inside; [d] = signed distance in px (positive inside), [s] = soft width. */
 private fun Gx.tEdge(d: Float, s: Float) = sm(-s, s, d)
 
@@ -40,14 +30,17 @@ fun Gx.t2Far(): Float {
 /** Half the extent of the bounds along the direction (ca, sa), plus 1 px. */
 fun Gx.t2Ext(ca: Float, sa: Float) = (bounds.width() * abs(ca) + bounds.height() * abs(sa)) * 0.5f + 1f
 
+/** How far along a place is (0 first .. 1 last) that is [dn] from the middle, growing from the center, the edges or all over. */
+private fun grown(from: Int, dn: Float) = when (from) { 0 -> dn; 1 -> 1f - dn; else -> 0.5f }
+
 fun GenReg.trans2Fx() {
     val T = ModGroup.TRANSITION
 
     // 21 ---------------------------------------------------------------
     fx(
         ModType.INK_DROPS_REVEAL, "Ink drops reveal", T, "Ink blots spread and merge to show the element.",
-        reveal(n("drops", "Drops", 2, 16, 7, TrackHint.PLAIN), size("Edge wobble", 0.4f), seed(), soft()),
-        twipe { f, s ->
+        reveal(n("drops", "Drops", 2, 16, 7, TrackHint.PLAIN), size("Edge wobble", 0.4f), seed(), soft(), f("late", "One after another", 0f, 0.9f, 0.5f), wide(), wayShapes()),
+        viewWipe { f, s ->
             val nd = i("drops").coerceIn(1, 16)
             val bw = bounds.width(); val bh = bounds.height()
             val diag = sqrt(bw * bw + bh * bh) * 1.05f
@@ -56,7 +49,7 @@ fun GenReg.trans2Fx() {
             val px = FloatArray(nd); val py = FloatArray(nd); val gr = FloatArray(nd)
             for (k in 0 until nd) {
                 px[k] = bounds.left + bw * (0.1f + 0.8f * hash(k, 1)); py[k] = bounds.top + bh * (0.1f + 0.8f * hash(k, 2))
-                val dl = hash(k, 3) * 0.5f
+                val dl = hash(k, 3) * p("late")
                 gr[k] = cl((f - dl) / (1f - dl)) * diag
             }
             MaskFn { x, y ->
@@ -73,20 +66,21 @@ fun GenReg.trans2Fx() {
     // 22 ---------------------------------------------------------------
     fx(
         ModType.COFFEE_STAIN_REVEAL, "Coffee stain reveal", T, "Stain rings creep outward and fill.",
-        reveal(size("Ring width", 0.35f), f("wobble", "Wobble", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        reveal(size("Ring width", 0.35f), f("wobble", "Wobble", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft(), n("rings", "Stain rings", 1, 6, 2, TrackHint.PLAIN), wide(), wayAround()),
+        viewWipe { f, s ->
             val rw = (0.01f + p("size") * 0.05f) * u
             val wb = p("wobble") * 0.25f * rad
             val sc = 0.6f * rad
             val reach = t2Far() * 1.1f + wb + rw
-            val ro = f * reach
+            val ro = f * reach; val nr = i("rings")
             val ri = cl((f - 0.3f) / 0.7f) * reach
             MaskFn { x, y ->
                 val dx = x - cx; val dy = y - cy
                 val dw = sqrt(dx * dx + dy * dy) + (fbm(dx / sc, dy / sc, 3) - 0.5f) * 2f * wb
                 val ring = tEdge(rw - abs(dw - ro), s)
-                val inner = tEdge(rw * 0.6f - abs(dw - ro * 0.62f), s)
-                max(max(ring, inner), tEdge(ri - dw, s))
+                var best = ring; var at = 1f; var thick = 1f
+                for (k in 1 until nr) { at *= 0.62f; thick *= 0.6f; best = max(best, tEdge(rw * thick - abs(dw - ro * at), s)) }
+                max(best, tEdge(ri - dw, s))
             }
         },
         anchor = "Center",
@@ -95,15 +89,15 @@ fun GenReg.trans2Fx() {
     // 23 ---------------------------------------------------------------
     fx(
         ModType.FROST_GROWTH_REVEAL, "Frost growth reveal", T, "Ice-crystal branches spread over the glass to show the element.",
-        reveal(size("Crystal size", 0.4f), seed(), soft()),
-        twipe { f, s ->
+        reveal(size("Crystal size", 0.4f), seed(), soft(), ch("grow", "Grows from", 0, "The center", "The edges", "All over"), f("fine", "Fine crystals", 0.1f, 1f, 0.35f, TrackHint.WIDTH), wide(), goesOut()),
+        viewWipe { f, s ->
             val cs = (0.06f + p("size") * 0.25f) * u
-            val far = t2Far()
+            val far = t2Far(); val grow = i("grow"); val fine = p("fine")
             MaskFn { x, y ->
                 val dx = x - cx; val dy = y - cy
-                val dn = cl(sqrt(dx * dx + dy * dy) / far)
+                val dn = grown(grow, cl(sqrt(dx * dx + dy * dy) / far))
                 val e1 = vor(dx, dy, cs, 0)[1]
-                val e2 = vor(dx, dy, cs * 0.35f, 5)[1]
+                val e2 = vor(dx, dy, cs * fine, 5)[1]
                 val l = min(e1, e2 * 1.4f) // near a crystal line: small
                 val a = dn * 0.55f + sm(0f, 0.5f, l) * 0.4f
                 tEdge((f * 1.1f - 0.05f - a) * cs * 2f, s)
@@ -115,13 +109,13 @@ fun GenReg.trans2Fx() {
     // 24 ---------------------------------------------------------------
     fx(
         ModType.VINE_GROWTH_REVEAL, "Vine growth reveal", T, "Vines crawl outward, leaving the picture behind them.",
-        reveal(n("vines", "Vines", 3, 16, 7, TrackHint.PLAIN), f("curl", "Curl", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        reveal(n("vines", "Vines", 3, 16, 7, TrackHint.PLAIN), f("curl", "Curl", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft(), f("thick", "Vine thickness", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("wave", "Curl length", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), wayAround()),
+        viewWipe { f, s ->
             val nv = i("vines").coerceAtLeast(1)
             val far = t2Far()
-            val wv = 0.025f * u * (0.6f + f)
+            val wv = 0.025f * u * (0.6f + f) * p("thick")
             val cw = p("curl") * 0.35f
-            val wl = 0.12f * rad
+            val wl = 0.12f * rad * p("wave")
             val ff = cl((f - 0.25f) / 0.75f)
             val rf = ff * (far * 1.1f + 0.1f * rad)
             MaskFn { x, y ->
@@ -143,14 +137,14 @@ fun GenReg.trans2Fx() {
     // 25 ---------------------------------------------------------------
     fx(
         ModType.CRACK_OPEN_REVEAL, "Crack open reveal", T, "Cracks spread then the plates fall away.",
-        reveal(size("Plate size", 0.4f), seed(), soft()),
-        twipe { f, s ->
+        reveal(size("Plate size", 0.4f), seed(), soft(), ch("grow", "Grows from", 0, "The center", "The edges", "All over"), f("crack", "Crack width", 0f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), goesOut()),
+        viewWipe { f, s ->
             val cs = (0.08f + p("size") * 0.3f) * u
             val far = t2Far()
-            val cw = 0.6f + 0.012f * u
+            val cw = 0.6f + 0.012f * u * p("crack"); val grow = i("grow")
             MaskFn { x, y ->
                 val dx = x - cx; val dy = y - cy
-                val dn = cl(sqrt(dx * dx + dy * dy) / far)
+                val dn = grown(grow, cl(sqrt(dx * dx + dy * dy) / far))
                 val v = vor(dx, dy, cs, 0); val e = v[1]; val id = v[2]
                 val crack = min(sm(-0.75f, 0.75f, cw - e * cs * 0.5f), tEdge((f * 2.5f - 0.05f - dn) * rad * 0.5f, s))
                 val q = cl((f - 0.4f - id * 0.3f - dn * 0.2f) / 0.1f)
@@ -167,17 +161,17 @@ fun GenReg.trans2Fx() {
     // 26 ---------------------------------------------------------------
     fx(
         ModType.BURN_EDGE_REVEAL, "Burn edge reveal", T, "A glowing char line eats a blank paper layer away.",
-        reveal(ang("angle", "Direction", -90f), size("Raggedness", 0.5f), seed(), soft()),
-        twipe { f, s ->
+        reveal(ang("angle", "Direction", -90f), size("Raggedness", 0.5f), seed(), soft(), f("patch", "Patch size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("fine", "Fine tatters", 0f, 1f, 0.15f), goesOut()),
+        viewWipe { f, s ->
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
             val ext = t2Ext(ca, sa)
             val rg = 0.1f + p("size") * 0.35f
-            val sc = 0.25f * rad
+            val sc = 0.25f * rad * p("patch"); val fine = p("fine"); val coarse = 0.85f - (fine - 0.15f)
             MaskFn { x, y ->
                 val pn = cl(((x - cx) * ca + (y - cy) * sa) / ext * 0.5f + 0.5f)
                 val n1 = fbm(x / sc, y / sc, 2)
                 val n2 = noise(x / (sc * 0.15f), y / (sc * 0.15f), 11)
-                val key = pn * (1f - rg) + (n1 * 0.85f + n2 * 0.15f) * rg
+                val key = pn * (1f - rg) + (n1 * coarse + n2 * fine) * rg
                 tEdge((f * 1.1f - 0.05f - key) * rad * 1.5f, s)
             }
         },
@@ -186,15 +180,15 @@ fun GenReg.trans2Fx() {
     // 27 ---------------------------------------------------------------
     fx(
         ModType.WATER_FILL_REVEAL, "Water fill reveal", T, "Water rises with a wavy surface, showing the image under it.",
-        reveal(size("Wave height", 0.35f), n("waves", "Waves across", 1, 8, 3, TrackHint.PLAIN), n("slosh", "Slosh / loop", 0, 4, 1, TrackHint.PLAIN), soft()),
-        twipe { f, s ->
+        reveal(size("Wave height", 0.35f), n("waves", "Waves across", 1, 8, 3, TrackHint.PLAIN), n("slosh", "Slosh / loop", 0, 4, 1, TrackHint.PLAIN), soft(), fromBottom("Rises from"), f("chop", "Choppiness", 0f, 1f, 0.4f), goesOut()),
+        viewWipe { f, s ->
             val amp = (0.01f + p("size") * 0.08f) * u
             val wl = bounds.width() / i("waves").coerceAtLeast(1)
-            val ph = t * i("slosh")
+            val ph = t * i("slosh"); val chop = p("chop"); val swell = 0.6f - (chop - 0.4f)
             val base = bounds.bottom + amp + s - f * (bounds.height() + 2f * amp + 2f * s)
             MaskFn { x, y ->
                 val lx = (x - bounds.left) / wl
-                val wave = amp * (sin(TAU * (lx + ph)) * 0.6f + sin(TAU * (lx * 1.7f - ph * 2f) + 1.3f) * 0.4f)
+                val wave = amp * (sin(TAU * (lx + ph)) * swell + sin(TAU * (lx * 1.7f - ph * 2f) + 1.3f) * chop)
                 tEdge(y - base - wave, s)
             }
         },
@@ -203,19 +197,20 @@ fun GenReg.trans2Fx() {
     // 28 ---------------------------------------------------------------
     fx(
         ModType.SAND_POUR_REVEAL, "Sand pour reveal", T, "Sand pours down and settles to form the picture.",
-        reveal(size("Grain size", 0.3f), f("slope", "Pile slope", 0.2f, 1.5f, 0.6f, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        reveal(size("Grain size", 0.3f), f("slope", "Pile slope", 0.2f, 1.5f, 0.6f, TrackHint.PLAIN), seed(), soft(), fromBottom("Piles up from"), f("side", "Pours at (side)", -1f, 1f, 0f), f("stream", "Stream width", 0f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), goesOut()),
+        viewWipe { f, s ->
             val gs = (0.004f + p("size") * 0.02f) * u
             val sl = p("slope")
-            val hx = max(cx - bounds.left, bounds.right - cx)
+            val px = cx + p("side") * bounds.width() * 0.5f
+            val hx = max(px - bounds.left, bounds.right - px)
             val hh = f * (bounds.height() + sl * hx + 4f * gs + 2f * s) - 2f * gs - s
-            val sw = 0.03f * u * sm(0f, 0.04f, f) * (1f - sm(0.8f, 0.97f, f))
+            val sw = 0.03f * u * sm(0f, 0.04f, f) * (1f - sm(0.8f, 0.97f, f)) * p("stream")
             val tip = bounds.top + cl(f / 0.08f) * bounds.height()
             MaskFn { x, y ->
-                val surf = bounds.bottom - (hh - sl * abs(x - cx))
+                val surf = bounds.bottom - (hh - sl * abs(x - px))
                 val gr = (hash(floor(x / gs).toInt(), floor(y / gs).toInt(), 3) - 0.5f) * gs * 3f
                 val pile = tEdge(y - surf + gr, s)
-                val stream = if (sw <= 0f) 0f else min(tEdge(sw - abs(x - cx) + gr * 0.5f, s), tEdge(tip - y, s))
+                val stream = if (sw <= 0f) 0f else min(tEdge(sw - abs(x - px) + gr * 0.5f, s), tEdge(tip - y, s))
                 max(pile, stream)
             }
         },
@@ -224,13 +219,13 @@ fun GenReg.trans2Fx() {
     // 29 ---------------------------------------------------------------
     fx(
         ModType.MOLD_SPREAD_REVEAL, "Mold spread reveal", T, "Fuzzy patches spread to reveal.",
-        reveal(size("Patch size", 0.4f), f("fuzz", "Fuzz", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        reveal(size("Patch size", 0.4f), f("fuzz", "Fuzz", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft(), order("All over"), wide(), wayShapes()),
+        viewWipe { f, s ->
             val cs = (0.08f + p("size") * 0.3f) * u
             val fz = p("fuzz") * 0.35f
-            val fs = cs * 0.08f
+            val fs = cs * 0.08f; val order = i("order")
             MaskFn { x, y ->
-                val v = vor(x - cx, y - cy, cs, 0); val f1 = v[0]; val id = v[2]
+                val v = vor(x - cx, y - cy, cs, 0); val f1 = v[0]; val id = if (order == 0) v[2] else startAt(order, x, y) * 0.7f + v[2] * 0.3f
                 val r = cl((f - id * 0.55f) / 0.45f) * 1.7f
                 val fuzz = (noise(x / fs, y / fs, 4) * 0.6f + noise(x / (fs * 0.4f), y / (fs * 0.4f), 8) * 0.4f - 0.5f) * 2f * fz
                 tEdge((r * (1f + fuzz) - f1) * cs, s)
@@ -241,11 +236,11 @@ fun GenReg.trans2Fx() {
     // 30 ---------------------------------------------------------------
     fx(
         ModType.SMOKE_CLEAR_REVEAL, "Smoke clear reveal", T, "A cloud of smoke drifts off to uncover the image.",
-        reveal(size("Smoke scale", 0.5f), ang("angle", "Drift direction", 0f), seed(), soft(0.5f)),
-        twipe { f, _ ->
+        reveal(size("Smoke scale", 0.5f), ang("angle", "Drift direction", 0f), seed(), soft(0.5f), f("rise", "Rises", -2f, 3f, 1f), wide("Stretch"), goesOut()),
+        viewWipe { f, _ ->
             val sc = (0.15f + p("size") * 0.6f) * rad
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
-            val ox = ca * f * 2.5f; val oy = sa * f * 2.5f - f
+            val ox = ca * f * 2.5f; val oy = sa * f * 2.5f - f * p("rise")
             val w = 0.03f + p("soft") * 0.2f
             val thr = f * (1.2f + 2f * w) - w
             MaskFn { x, y ->
@@ -258,12 +253,12 @@ fun GenReg.trans2Fx() {
     // 31 ---------------------------------------------------------------
     fx(
         ModType.CLOUD_PART_REVEAL, "Cloud part reveal", T, "Two cloud banks open to show the element.",
-        reveal(ch("dir", "Opening", 0, "Sideways", "Up and down"), size("Puff size", 0.4f), seed(), soft()),
-        twipe { f, s ->
+        reveal(ch("dir", "Opening", 0, "Sideways", "Up and down"), size("Puff size", 0.4f), seed(), soft(), turned("Tilt"), wayAround()),
+        viewWipe { f, s ->
             val vert = i("dir") == 1
             val ps = (0.05f + p("size") * 0.2f) * u
             val amp = ps * 0.8f
-            val half = if (vert) max(cy - bounds.top, bounds.bottom - cy) else max(cx - bounds.left, bounds.right - cx)
+            val half = if (p("turn") != 0f) t2Far() else if (vert) max(cy - bounds.top, bounds.bottom - cy) else max(cx - bounds.left, bounds.right - cx)
             val gap = -amp - s + f * (half + 2f * amp + 2f * s)
             MaskFn { x, y ->
                 val ax = if (vert) y - cy else x - cx; val ay = if (vert) x - cx else y - cy
@@ -278,19 +273,19 @@ fun GenReg.trans2Fx() {
     // 32 ---------------------------------------------------------------
     fx(
         ModType.WET_PAINT_REVEAL, "Wet paint reveal", T, "Paint drips down, uncovering the element.",
-        reveal(size("Drip width", 0.3f), f("drip", "Drip length", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        reveal(size("Drip width", 0.3f), f("drip", "Drip length", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft(), fromTop("Runs from"), f("thick", "Drip thickness", 0.3f, 1.4f, 1f, TrackHint.WIDTH, "×%.2f"), goesOut()),
+        viewWipe { f, s ->
             val cw = (0.04f + p("size") * 0.15f) * u
             val bh = bounds.height()
             val dl = p("drip") * 0.4f * bh * sm(0f, 0.3f, f)
             val yb = bounds.top - s + f * (bh + 2f * s)
-            val grow = sm(0f, 0.1f, f)
+            val grow = sm(0f, 0.1f, f); val thick = p("thick")
             MaskFn { x, y ->
                 val gx = (x - bounds.left) / cw
                 val k = floor(gx).toInt()
                 val lx = (fr(gx) - 0.5f) * cw
                 val tip = yb + dl * (0.25f + 0.75f * hash(k, 1))
-                val dw = cw * (0.18f + 0.17f * hash(k, 2)) * grow
+                val dw = cw * (0.18f + 0.17f * hash(k, 2)) * grow * thick
                 val dist = if (y <= tip) abs(lx) else sqrt(lx * lx + (y - tip) * (y - tip))
                 max(tEdge(yb - y, s), tEdge(dw - dist, s))
             }
@@ -300,10 +295,10 @@ fun GenReg.trans2Fx() {
     // 33 ---------------------------------------------------------------
     fx(
         ModType.LEAF_FALL_REVEAL, "Leaf fall reveal", T, "A pile of leaves blows away.",
-        reveal(size("Leaf size", 0.35f), seed(), soft()),
-        twipe { f, s ->
+        reveal(size("Leaf size", 0.35f), seed(), soft(), fromLeft("Wind from"), f("leaf", "Leaf width", 0.25f, 1f, 0.62f, TrackHint.WIDTH), f("spin", "Tumbling", -8f, 8f, 3f), goesOut()),
+        viewWipe { f, s ->
             val cs = (0.05f + p("size") * 0.2f) * u
-            val l = bounds.left; val tp = bounds.top; val bw = bounds.width()
+            val l = bounds.left; val tp = bounds.top; val bw = bounds.width(); val lw = p("leaf"); val spin = p("spin")
             MaskFn { x, y ->
                 val gx = (x - l) / cs; val gy = (y - tp) / cs
                 val ix = floor(gx).toInt(); val iy = floor(gy).toInt()
@@ -318,11 +313,11 @@ fun GenReg.trans2Fx() {
                     val q = cl((f - key * 0.75f) / 0.25f)
                     if (q >= 1f) continue
                     val sc = 1f - q
-                    val th = hash(ax, ay, 4) * PIF + q * 3f
+                    val th = hash(ax, ay, 4) * PIF + q * spin
                     val c = cos(th); val sn = sin(th)
                     val qx = gx - (lcx + q * 0.8f); val qy = gy - (lcy - q * 0.4f)
-                    val lx = (qx * c + qy * sn) / (1.05f * sc); val ly = (-qx * sn + qy * c) / (0.62f * sc)
-                    cover = max(cover, tEdge((1f - sqrt(lx * lx + ly * ly)) * 0.62f * sc * cs, s))
+                    val lx = (qx * c + qy * sn) / (1.05f * sc); val ly = (-qx * sn + qy * c) / (lw * sc)
+                    cover = max(cover, tEdge((1f - sqrt(lx * lx + ly * ly)) * lw * sc * cs, s))
                 }
                 min(ground, 1f - cover)
             }
@@ -332,16 +327,17 @@ fun GenReg.trans2Fx() {
     // 34 ---------------------------------------------------------------
     fx(
         ModType.SNOW_MELT_REVEAL, "Snow melt reveal", T, "Snow cover melts in blotches.",
-        reveal(size("Blotch size", 0.5f), seed(), soft()),
-        twipe { f, s ->
+        reveal(size("Blotch size", 0.5f), seed(), soft(), f("edge", "Edges melt first", 0f, 5f, 1f, format = "×%.1f"), wide(), wayShapes()),
+        viewWipe { f, s ->
             val sc = (0.1f + p("size") * 0.5f) * rad
             val eb = 0.3f * rad
             val m = s / (0.6f * sc)
-            val thr = -0.15f - m + f * (1.2f + 2f * m)
+            val ed0 = p("edge")
+            val thr = -0.15f * ed0 - m + f * (1.2f + 0.15f * (ed0 - 1f) + 2f * m)
             MaskFn { x, y ->
                 val ed = min(min(x - bounds.left, bounds.right - x), min(y - bounds.top, bounds.bottom - y))
                 val edge = 1f - cl(ed / eb) // the edges melt first
-                val nv = fbm(x / sc, y / sc, 1) * 0.75f + noise(x / (sc * 0.25f), y / (sc * 0.25f), 9) * 0.25f - edge * 0.15f
+                val nv = fbm(x / sc, y / sc, 1) * 0.75f + noise(x / (sc * 0.25f), y / (sc * 0.25f), 9) * 0.25f - edge * 0.15f * ed0
                 tEdge((thr - nv) * sc * 0.6f, s)
             }
         },
@@ -350,12 +346,13 @@ fun GenReg.trans2Fx() {
     // 35 ---------------------------------------------------------------
     fx(
         ModType.BUBBLE_BURST_REVEAL, "Bubble burst reveal", T, "A layer of bubbles pops, revealing the element.",
-        reveal(size("Bubble size", 0.3f), seed(), soft()),
-        twipe { f, s ->
-            val cs = (0.04f + p("size") * 0.2f) * u
+        reveal(size("Bubble size", 0.3f), seed(), soft(), order("All over"), f("pop", "Pop time", 0.3f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), wide(), wayShapes()),
+        viewWipe { f, s ->
+            val cs = (0.04f + p("size") * 0.2f) * u; val order = i("order")
+            val pw = 0.15f * p("pop"); val late = 0.85f - 0.15f * (p("pop") - 1f)
             MaskFn { x, y ->
-                val v = vor(x - cx, y - cy, cs, 0); val f1 = v[0]; val id = v[2]
-                val q = cl((f - id * 0.85f) / 0.15f)
+                val v = vor(x - cx, y - cy, cs, 0); val f1 = v[0]; val id = if (order == 0) v[2] else startAt(order, x, y) * 0.7f + v[2] * 0.3f
+                val q = cl((f - id * late) / pw)
                 when {
                     q <= 0f -> 0f
                     q >= 0.999f -> 1f
@@ -368,16 +365,18 @@ fun GenReg.trans2Fx() {
     // 36 ---------------------------------------------------------------
     fx(
         ModType.OIL_SPILL_REVEAL, "Oil spill reveal", T, "A black slick retreats in smooth lobes.",
-        reveal(n("lobes", "Lobes", 2, 9, 5, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        reveal(n("lobes", "Lobes", 2, 9, 5, TrackHint.PLAIN), seed(), soft(), f("deep", "Lobe depth", 0f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("spin", "Turns while opening", -6f, 6f, 1.2f), wide(), wayAround()),
+        viewWipe { f, s ->
             val nl = i("lobes").coerceAtLeast(1).toFloat()
             val ph1 = hash(1, 0) * TAU; val ph2 = hash(2, 0) * TAU
-            val r0 = t2Far() * 1.6f * (1f - f)
-            val rot = f * 1.2f
+            val deep = p("deep").coerceIn(0f, 2f)
+            // deeper lobes start further out, so that nothing shows at first
+            val r0 = t2Far() * 1.6f * (1f - f) * (if (deep > 1f) 0.66f / (1f - 0.34f * deep) else 1f)
+            val rot = f * p("spin")
             MaskFn { x, y ->
                 val dx = x - cx; val dy = y - cy
                 val th = atan2(dy, dx)
-                val lob = 1f + 0.22f * sin(th * nl + ph1 + rot) + 0.12f * sin(th * (nl + 2f) - ph2 - rot * 1.7f)
+                val lob = 1f + 0.22f * deep * sin(th * nl + ph1 + rot) + 0.12f * deep * sin(th * (nl + 2f) - ph2 - rot * 1.7f)
                 tEdge(sqrt(dx * dx + dy * dy) - r0 * lob, s)
             }
         },
@@ -387,17 +386,17 @@ fun GenReg.trans2Fx() {
     // 37 ---------------------------------------------------------------
     fx(
         ModType.MOSS_CREEP_REVEAL, "Moss creep reveal", T, "Green patches spread across, showing the picture in them.",
-        reveal(ang("angle", "Direction", 0f), size("Clump size", 0.35f), seed(), soft()),
-        twipe { f, s ->
+        reveal(ang("angle", "Direction", 0f), size("Clump size", 0.35f), seed(), soft(), f("lead", "Straight front", 0f, 0.95f, 0.5f), goesOut()),
+        viewWipe { f, s ->
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
             val ext = t2Ext(ca, sa)
             val cs = (0.05f + p("size") * 0.2f) * u
-            val sc = cs * 0.5f
+            val sc = cs * 0.5f; val lead = p("lead"); val rest = (1f - lead) / 0.5f; val k1 = 0.32f * rest; val k2 = 0.18f * rest
             MaskFn { x, y ->
                 val dx = x - cx; val dy = y - cy
                 val pn = cl((dx * ca + dy * sa) / ext * 0.5f + 0.5f)
                 val f1 = vor(dx, dy, cs, 3)[0]
-                val key = pn * 0.5f + cl(f1 / 1.2f) * 0.32f + noise(x / sc, y / sc, 6) * 0.18f
+                val key = pn * lead + cl(f1 / 1.2f) * k1 + noise(x / sc, y / sc, 6) * k2
                 tEdge((f * 1.1f - 0.05f - key) * rad * 1.5f, s)
             }
         },
@@ -406,12 +405,12 @@ fun GenReg.trans2Fx() {
     // 38 ---------------------------------------------------------------
     fx(
         ModType.LAVA_FLOW_REVEAL, "Lava flow reveal", T, "A glowing flow advances and cools to the image.",
-        reveal(ang("angle", "Flow direction", 90f), size("Tongue width", 0.4f), seed(), soft()),
-        twipe { f, s ->
+        reveal(ang("angle", "Flow direction", 90f), size("Tongue width", 0.4f), seed(), soft(), f("tongue", "Tongue length", 0f, 1f, 0.35f, TrackHint.HEIGHT), goesOut()),
+        viewWipe { f, s ->
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
             val ext = t2Ext(ca, sa)
             val lw = (0.08f + p("size") * 0.35f) * u
-            val amp = ext * 0.35f
+            val amp = ext * p("tongue")
             val front = -ext - amp - s + f * (2f * ext + 2f * amp + 2f * s)
             MaskFn { x, y ->
                 val dx = x - cx; val dy = y - cy
@@ -425,15 +424,15 @@ fun GenReg.trans2Fx() {
     // 39 ---------------------------------------------------------------
     fx(
         ModType.RIPPLE_DISSOLVE, "Ripple dissolve", T, "Ripples across the surface fade the picture in.",
-        reveal(n("rings", "Ripples", 2, 16, 6, TrackHint.PLAIN)),
-        twipe { f, _ ->
+        reveal(n("rings", "Ripples", 2, 16, 6, TrackHint.PLAIN), ch("shape", "Ripple shape", 0, *SHAPE_METRICS), f("wob", "Ripple strength", 0f, 1f, 0.3f), n("run", "Waves pass by", -8, 8, 3, TrackHint.PLAIN), wide(), wayAround()),
+        viewWipe { f, _ ->
             val far = t2Far()
             val wl = far / i("rings").coerceAtLeast(1)
-            val wob = 0.3f * sin(f * PIF)
+            val wob = p("wob") * sin(f * PIF); val shape = i("shape"); val run = i("run").toFloat()
             MaskFn { x, y ->
                 val dx = x - cx; val dy = y - cy
-                val d = sqrt(dx * dx + dy * dy)
-                val v = (f * 1.6f - cl(d / far) * 0.6f) * 1.3f - 0.15f + wob * sin(d / wl * TAU - f * TAU * 3f)
+                val d = shapeLen(dx, dy, shape)
+                val v = (f * 1.6f - cl(d / far) * 0.6f) * 1.3f - 0.15f + wob * sin(d / wl * TAU - f * TAU * run)
                 sm(0f, 1f, v)
             }
         },
@@ -443,13 +442,14 @@ fun GenReg.trans2Fx() {
     // 40 ---------------------------------------------------------------
     fx(
         ModType.GRAIN_FADE, "Grain fade", T, "Film grain thickens into the image.",
-        reveal(size("Grain size", 0.2f), n("flick", "Flicker / loop", 0, 48, 24, TrackHint.PLAIN), seed()),
-        twipe { f, _ ->
+        reveal(size("Grain size", 0.2f), n("flick", "Flicker / loop", 0, 48, 24, TrackHint.PLAIN), seed(), order("All over"), wide("Grain stretch")),
+        viewWipe { f, _ ->
             val gs = max(1f, (0.003f + p("size") * 0.015f) * u)
-            val fk = step(i("flick")) * 31
+            val fk = step(i("flick")) * 31; val order = i("order")
             MaskFn { x, y ->
                 val h = hash(floor(x / gs).toInt(), floor(y / gs).toInt(), fk)
-                cl((f - h * 0.8f) / 0.2f)
+                val key = if (order == 0) h else startAt(order, x, y) * 0.75f + h * 0.25f
+                cl((f - key * 0.8f) / 0.2f)
             }
         },
     )
@@ -457,10 +457,11 @@ fun GenReg.trans2Fx() {
     // 58 ---------------------------------------------------------------
     fx(
         ModType.TETRIS_DROP, "Tetris drop", T, "Block-shaped pieces fall into place.",
-        reveal(size("Block size", 0.3f), seed(), soft()),
-        twipe { f, s ->
+        reveal(size("Block size", 0.3f), seed(), soft(), fromBottom("Piles up from"), f("row", "Row by row", 0f, 1f, 0.75f), goesOut()),
+        viewWipe { f, s ->
             val cs = (0.03f + p("size") * 0.12f) * u
             val rows2 = max(1f, ceil(bounds.height() / (2f * cs)))
+            val rowW = p("row"); val any = 1f - rowW
             val l = bounds.left; val bt = bounds.bottom
             MaskFn { x, y ->
                 val col = floor((x - l) / cs).toInt(); val row = floor((bt - y) / cs).toInt()
@@ -474,7 +475,7 @@ fun GenReg.trans2Fx() {
                     rowB == 1 -> if (lc <= 2) 0 else 1                    // L + J
                     else -> if (lc == 0) 0 else 1
                 }
-                val key = cl(rr / rows2) * 0.75f + hash(rx, rr * 2 + pi, 6) * 0.25f
+                val key = cl(rr / rows2) * rowW + hash(rx, rr * 2 + pi, 6) * any
                 val q = cl((f - key * 0.85f) / 0.15f)
                 if (q >= 0.999f) 1f else {
                     val ly = y - (bt - (rr * 2 + 2) * cs)
@@ -487,9 +488,9 @@ fun GenReg.trans2Fx() {
     // 59 ---------------------------------------------------------------
     fx(
         ModType.DOMINO_CASCADE, "Domino cascade reveal", T, "Dominoes topple to uncover the picture.",
-        reveal(size("Domino width", 0.3f), soft()),
-        twipe { f, s ->
-            val cw = (0.03f + p("size") * 0.12f) * u; val rh = cw * 2.5f
+        reveal(size("Domino width", 0.3f), soft(), fromLeft("Falls from"), f("tall", "Domino height", 1f, 6f, 2.5f, TrackHint.HEIGHT, "×%.1f"), goesOut()),
+        viewWipe { f, s ->
+            val cw = (0.03f + p("size") * 0.12f) * u; val rh = cw * p("tall")
             val ncols = max(1f, bounds.width() / cw); val nrows = max(1f, bounds.height() / rh)
             val l = bounds.left; val tp = bounds.top
             MaskFn { x, y ->
@@ -513,9 +514,9 @@ fun GenReg.trans2Fx() {
     // 60 ---------------------------------------------------------------
     fx(
         ModType.ZIPPER_OPEN, "Zipper open", T, "A zipper pulls open across the element.",
-        reveal(size("Teeth size", 0.3f), soft()),
-        twipe { f, s ->
-            val ta = (0.008f + p("size") * 0.03f) * u; val tp = ta * 2.5f; val spr = 0.5f
+        reveal(size("Teeth size", 0.3f), soft(), fromTop("Opens from"), f("open", "Opening width", 0.15f, 2f, 0.5f, TrackHint.WIDTH), goesOut()),
+        viewWipe { f, s ->
+            val ta = (0.008f + p("size") * 0.03f) * u; val tp = ta * 2.5f; val spr = p("open")
             val halfW = max(cx - bounds.left, bounds.right - cx)
             val sy = bounds.top - s / spr + f * (bounds.height() + (halfW + 2f * ta + 2f * s) / spr)
             MaskFn { x, y ->
@@ -530,10 +531,10 @@ fun GenReg.trans2Fx() {
     // 61 ---------------------------------------------------------------
     fx(
         ModType.DATA_STREAM_IN, "Data stream in", T, "Columns of characters resolve into the image.",
-        reveal(size("Character size", 0.3f), n("flick", "Changes / loop", 0, 48, 12, TrackHint.PLAIN), seed()),
-        twipe { f, _ ->
+        reveal(size("Character size", 0.3f), n("flick", "Changes / loop", 0, 48, 12, TrackHint.PLAIN), seed(), fromTop("Streams from"), f("trail", "Trail length", 0.05f, 1.5f, 0.35f, TrackHint.HEIGHT), goesOut()),
+        viewWipe { f, _ ->
             val cw = (0.02f + p("size") * 0.08f) * u; val chh = cw * 1.4f
-            val bh = bounds.height(); val trail = 0.35f * bh + chh
+            val bh = bounds.height(); val trail = p("trail") * bh + chh
             val fk = step(i("flick"))
             val l = bounds.left; val tp = bounds.top
             MaskFn { x, y ->
@@ -559,14 +560,19 @@ fun GenReg.trans2Fx() {
     // 62 ---------------------------------------------------------------
     fx(
         ModType.SCANLINE_FILL, "Scanline fill", T, "Lines fill one after another, top to bottom.",
-        reveal(size("Line height", 0.15f), soft()),
-        twipe { f, s ->
+        reveal(size("Line height", 0.15f), soft(), fromTop("Starts at"), ch("run", "Lines run", 0, "All the same way", "Back and forth", "From the middle"), goesOut()),
+        viewWipe { f, s ->
             val lh = max(1f, (0.006f + p("size") * 0.04f) * u)
             val total = f * max(1f, ceil(bounds.height() / lh))
-            val bw = bounds.width()
+            val bw = bounds.width(); val run = i("run")
             MaskFn { x, y ->
                 val fl = cl(total - floor((y - bounds.top) / lh))
-                tEdge(fl * (bw + 2f * s) - s - (x - bounds.left), s)
+                val along = when (run) {
+                    1 -> if ((floor((y - bounds.top) / lh).toInt() and 1) == 0) x - bounds.left else bounds.right - x
+                    2 -> abs(x - bounds.left - bw * 0.5f) * 2f
+                    else -> x - bounds.left
+                }
+                tEdge(fl * (bw + 2f * s) - s - along, s)
             }
         },
     )
@@ -574,14 +580,21 @@ fun GenReg.trans2Fx() {
     // 63 ---------------------------------------------------------------
     fx(
         ModType.PIXEL_RAIN_REVEAL, "Pixel rain reveal", T, "Pixels fall into position column by column.",
-        reveal(size("Pixel size", 0.25f), seed()),
-        twipe { f, _ ->
+        reveal(size("Pixel size", 0.25f), seed(), fromTop("Falls from"), ch("order", "Columns", 0, "Left to right", "Right to left", "From the middle", "Random"), goesOut()),
+        viewWipe { f, _ ->
             val cs = (0.02f + p("size") * 0.1f) * u
             val ncols = max(1f, ceil(bounds.width() / cs)); val rows = max(1f, ceil(bounds.height() / cs))
+            val order = i("order")
             val l = bounds.left; val tp = bounds.top; val bt = bounds.bottom
             MaskFn { x, y ->
                 val k = floor((x - l) / cs); val j = floor((bt - y) / cs)
-                val ck = cl(k / ncols) * 0.7f + hash(k.toInt(), 0, 3) * 0.1f
+                val rk = hash(k.toInt(), 0, 3)
+                val ck = when (order) {
+                    1 -> 1f - cl((k + 1f) / ncols)
+                    2 -> cl(abs(k + 0.5f - ncols * 0.5f) * 2f / ncols)
+                    3 -> rk
+                    else -> cl(k / ncols)
+                } * 0.7f + rk * 0.1f
                 val cnt = cl((f - ck * 0.6f) / 0.52f) * rows
                 val m = floor(cnt)
                 when {
@@ -601,20 +614,26 @@ fun GenReg.trans2Fx() {
     // 64 ---------------------------------------------------------------
     fx(
         ModType.BINARY_RESOLVE, "Binary resolve", T, "Zeros and ones settle into the picture.",
-        reveal(size("Digit size", 0.3f), n("flick", "Flips / loop", 0, 48, 12, TrackHint.PLAIN), seed()),
-        twipe { f, _ ->
+        reveal(size("Digit size", 0.3f), n("flick", "Flips / loop", 0, 48, 12, TrackHint.PLAIN), seed(), order("All over"), ch("glyph", "Characters", 0, "0 and 1", "+ and −", "Blocks")),
+        viewWipe { f, _ ->
             val cw = (0.02f + p("size") * 0.08f) * u; val chh = cw * 1.4f
-            val fk = step(i("flick")) * 17
+            val fk = step(i("flick")) * 17; val order = i("order"); val glyph = i("glyph")
             val l = bounds.left; val tp = bounds.top
             MaskFn { x, y ->
                 val ix = floor((x - l) / cw).toInt(); val iy = floor((y - tp) / chh).toInt()
-                val q = cl((f - hash(ix, iy, 1) * 0.75f) / 0.25f)
+                val q = cl((f - (if (order == 0) hash(ix, iy, 1) else startAt(order, l + (ix + 0.5f) * cw, tp + (iy + 0.5f) * chh) * 0.75f + hash(ix, iy, 1) * 0.25f) * 0.75f) / 0.25f)
                 when {
                     q <= 0f -> 0f
                     q >= 0.999f -> 1f
                     else -> {
                         val lx = (fr((x - l) / cw) - 0.5f) * cw; val ly = (fr((y - tp) / chh) - 0.5f) * chh
-                        val d = if (hash(ix, iy, 2 + fk) < 0.5f) min(cw * 0.09f - abs(lx), chh * 0.36f - abs(ly)) else {
+                        val first = hash(ix, iy, 2 + fk) < 0.5f
+                        val d = if (glyph == 1) {
+                            val bar = min(cw * 0.34f - abs(lx), cw * 0.09f - abs(ly))
+                            if (first) bar else max(bar, min(cw * 0.09f - abs(lx), cw * 0.34f - abs(ly)))
+                        } else if (glyph == 2) {
+                            min(cw * 0.42f - abs(lx), chh * 0.42f - (if (first) abs(ly) else abs(ly - chh * 0.2f) + chh * 0.2f))
+                        } else if (first) min(cw * 0.09f - abs(lx), chh * 0.36f - abs(ly)) else {
                             val ex = lx / (cw * 0.28f); val ey = ly / (chh * 0.36f)
                             (0.28f - abs(sqrt(ex * ex + ey * ey) - 0.8f)) * cw * 0.3f
                         }
@@ -628,15 +647,16 @@ fun GenReg.trans2Fx() {
     // 65 ---------------------------------------------------------------
     fx(
         ModType.BUFFERING_REVEAL, "Buffering reveal", T, "A spinner stalls, then the picture jumps in.",
-        reveal(n("dots", "Dots", 5, 12, 8, TrackHint.PLAIN), n("turns", "Spins", 1, 6, 3, TrackHint.PLAIN), soft()),
-        twipe { f, s ->
+        reveal(n("dots", "Dots", 5, 12, 8, TrackHint.PLAIN), n("turns", "Spins", 1, 6, 3, TrackHint.PLAIN), soft(), ch("spin", "Spin direction", 0, "Clockwise", "Counterclockwise"), f("ring", "Spinner size", 0.3f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("dot", "Dot size", 0.3f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f")),
+        viewWipe { f, s ->
             val nd = i("dots").coerceAtLeast(1)
-            val rr = 0.35f * rad; val dr = 0.07f * rad * sm(0f, 0.1f, f)
+            val back = i("spin") == 1
+            val rr = 0.35f * rad * p("ring"); val dr = 0.07f * rad * sm(0f, 0.1f, f) * p("dot")
             val jump = sm(0.8f, 0.86f, f)
             val k = 1f - cl(f / 0.8f)
             val rot = i("turns") * (1f - k * k) // slows down: stalls
             MaskFn { x, y ->
-                val dx = x - cx; val dy = y - cy
+                val dx = if (back) cx - x else x - cx; val dy = y - cy
                 val kk = floor(turnsOf(dy, dx) * nd - rot * nd + 0.5f)
                 val ang = (kk / nd + rot) * TAU
                 val ex = dx - rr * cos(ang); val ey = dy - rr * sin(ang)
@@ -651,8 +671,8 @@ fun GenReg.trans2Fx() {
     // 67 ---------------------------------------------------------------
     fx(
         ModType.INTERLACED_LOAD, "Interlaced GIF load", T, "Every 8th row appears first and others fill in.",
-        reveal(size("Row height", 0.15f)),
-        twipe { f, _ ->
+        reveal(size("Row height", 0.15f), fromTop("Loads from"), goesOut()),
+        viewWipe { f, _ ->
             val lh = max(1f, (0.004f + p("size") * 0.025f) * u)
             val span = bounds.height() + lh
             MaskFn { _, y ->
@@ -672,12 +692,12 @@ fun GenReg.trans2Fx() {
     // 69 ---------------------------------------------------------------
     fx(
         ModType.STATIC_RESOLVE, "Static resolve", T, "TV static clears into the element.",
-        reveal(size("Noise size", 0.15f), n("fps", "Frames / loop", 4, 48, 24, TrackHint.PLAIN), n("roll", "Rolling bands / loop", 0, 4, 1, TrackHint.PLAIN), seed()),
-        twipe { f, _ ->
+        reveal(size("Noise size", 0.15f), n("fps", "Frames / loop", 4, 48, 24, TrackHint.PLAIN), n("roll", "Rolling bands / loop", 0, 4, 1, TrackHint.PLAIN), seed(), f("band", "Band strength", 0f, 3f, 1f, format = "×%.1f"), wide("Grain stretch")),
+        viewWipe { f, _ ->
             val gs = max(1f, (0.004f + p("size") * 0.02f) * u)
             val fk = step(i("fps")) * 13 + 5
             val roll = t * i("roll")
-            val bandAmt = 0.35f * sin(f * PIF)
+            val bandAmt = 0.35f * sin(f * PIF) * p("band")
             val bh = bounds.height()
             val th0 = f * 1.3f - 0.15f
             MaskFn { x, y ->
@@ -692,11 +712,11 @@ fun GenReg.trans2Fx() {
     // 72 ---------------------------------------------------------------
     fx(
         ModType.TELEPORT_BEAM, "Teleport beam", T, "A bright beam sweeps down, materializing the element.",
-        reveal(size("Beam width", 0.3f), n("fps", "Sparkle frames / loop", 0, 48, 24, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        reveal(size("Beam width", 0.3f), n("fps", "Sparkle frames / loop", 0, 48, 24, TrackHint.PLAIN), seed(), soft(), fromTop("Sweeps from"), f("zone", "Sparkle length", 0.02f, 1f, 0.25f, TrackHint.HEIGHT), f("grain", "Sparkle size", 0.5f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), goesOut()),
+        viewWipe { f, s ->
             val bt = (0.004f + p("size") * 0.02f) * u
-            val zh = 0.25f * bounds.height()
-            val gs = max(1f, 0.008f * u)
+            val zh = p("zone") * bounds.height()
+            val gs = max(1f, 0.008f * u * p("grain"))
             val fk = step(i("fps")) * 7 + 3
             val front = bounds.top - bt - s + f * (bounds.height() + zh + 2f * bt + 2f * s)
             val bhw = max(cx - bounds.left, bounds.right - cx) * (0.3f + 0.7f * sm(0f, 0.15f, f)) + s
@@ -717,17 +737,17 @@ fun GenReg.trans2Fx() {
     // 73 ---------------------------------------------------------------
     fx(
         ModType.DEMATERIALIZE, "Dematerialize", T, "The element dissolves into sparkling particles and fades.",
-        reveal(size("Particle size", 0.2f), n("twinkle", "Twinkles / loop", 0, 8, 3, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        reveal(size("Particle size", 0.2f), n("twinkle", "Twinkles / loop", 0, 8, 3, TrackHint.PLAIN), seed(), soft(), ch("shape", "Particle shape", 0, *SHAPE_METRICS), order("In clouds"), wayShapes()),
+        viewWipe { f, s ->
             val cs = (0.015f + p("size") * 0.06f) * u
-            val tk = i("twinkle")
+            val tk = i("twinkle"); val shape = i("shape"); val order = i("order")
             val ns = 0.3f * rad
             MaskFn { x, y ->
                 val gx = (x - cx) / cs; val gy = (y - cy) / cs
                 val fx0 = floor(gx); val fy0 = floor(gy)
                 val ix = fx0.toInt(); val iy = fy0.toInt()
                 val h3 = hash(ix, iy, 3)
-                val key = noise(fx0 * cs / ns, fy0 * cs / ns, 4) * 0.5f + h3 * 0.5f
+                val key = if (order == 0) noise(fx0 * cs / ns, fy0 * cs / ns, 4) * 0.5f + h3 * 0.5f else startAt(order, cx + (fx0 + 0.5f) * cs, cy + (fy0 + 0.5f) * cs) * 0.7f + h3 * 0.3f
                 val q = cl((f - key * 0.7f) / 0.3f)
                 when {
                     q <= 0f -> 0f
@@ -736,7 +756,7 @@ fun GenReg.trans2Fx() {
                         val ex = gx - (fx0 + 0.5f + (hash(ix, iy, 1) - 0.5f) * 0.3f)
                         val ey = gy - (fy0 + 0.5f + (hash(ix, iy, 2) - 0.5f) * 0.3f)
                         val r = q * (0.95f + 0.25f * (1f - q) * sin(TAU * (tk * t + h3)))
-                        tEdge((r - sqrt(ex * ex + ey * ey)) * cs, s)
+                        tEdge((r - shapeLen(ex, ey, shape)) * cs, s)
                     }
                 }
             }
@@ -746,23 +766,28 @@ fun GenReg.trans2Fx() {
     // 77 ---------------------------------------------------------------
     fx(
         ModType.TYPEWRITER_STAMP_IN, "Typewriter stamp in", T, "Stamps hit one by one, building the image.",
-        reveal(size("Stamp size", 0.3f), seed(), soft()),
-        twipe { f, s ->
+        reveal(size("Stamp size", 0.3f), seed(), soft(), ch("order", "Order", 0, "Line by line", "Column by column", "Back and forth", "Random"), f("jit", "Crooked", 0f, 5f, 1f, format = "×%.1f"), goesOut()),
+        viewWipe { f, s ->
             val cw = (0.04f + p("size") * 0.2f) * u; val chh = cw * 1.25f
             val nc = max(1f, ceil(bounds.width() / cw)); val nr = max(1f, ceil(bounds.height() / chh))
-            val total = f * nc * nr
+            val total = f * nc * nr; val order = i("order"); val jit = p("jit")
             val l = bounds.left; val tp = bounds.top
             MaskFn { x, y ->
                 val gx = (x - l) / cw; val gy = (y - tp) / chh
                 val ix = floor(gx).coerceIn(0f, nc - 1f); val iy = floor(gy).coerceIn(0f, nr - 1f)
-                val ph = cl(total - (iy * nc + ix))
+                val ph = cl(total - when (order) {
+                    1 -> ix * nr + iy
+                    2 -> iy * nc + if ((iy.toInt() and 1) == 0) ix else nc - 1f - ix
+                    3 -> hash(ix.toInt(), iy.toInt(), 3) * (nc * nr - 1f)
+                    else -> iy * nc + ix
+                })
                 when {
                     ph <= 0f -> 0f
                     ph >= 0.34f -> 1f
                     else -> {
                         val e = sm(0f, 1f, ph * 3f)
-                        val jx = (hash(ix.toInt(), iy.toInt(), 1) - 0.5f) * 0.08f * cw
-                        val jy = (hash(ix.toInt(), iy.toInt(), 2) - 0.5f) * 0.08f * chh
+                        val jx = (hash(ix.toInt(), iy.toInt(), 1) - 0.5f) * 0.08f * cw * jit
+                        val jy = (hash(ix.toInt(), iy.toInt(), 2) - 0.5f) * 0.08f * chh * jit
                         val lx = (gx - ix - 0.5f) * cw - jx; val ly = (gy - iy - 0.5f) * chh - jy
                         tEdge(min(cw * 0.5f * (0.7f + 0.3f * e) - abs(lx), chh * 0.5f * (0.7f + 0.3f * e) - abs(ly)), s)
                     }
@@ -774,13 +799,13 @@ fun GenReg.trans2Fx() {
     // 79 ---------------------------------------------------------------
     fx(
         ModType.FLASHBANG_IN, "Flash bang in", T, "A white flash covers the frame and the element is there after it.",
-        reveal(n("rays", "Rays", 4, 24, 12, TrackHint.PLAIN), soft()),
-        twipe { f, s ->
+        reveal(n("rays", "Rays", 4, 24, 12, TrackHint.PLAIN), soft(), f("spike", "Ray length", 0f, 2f, 0.6f, TrackHint.HEIGHT), turned("Tilt"), wayAround()),
+        viewWipe { f, s ->
             val nr = i("rays").coerceAtLeast(1).toFloat()
             val k = 1f - f
             val e = 1f - k * k * k * k
             val rb = e * t2Far() * 1.25f
-            val am = 0.6f * (1f - e)
+            val am = p("spike") * (1f - e)
             MaskFn { x, y ->
                 val dx = x - cx; val dy = y - cy
                 val c = abs(cos(atan2(dy, dx) * nr * 0.5f)); val c2 = c * c; val c4 = c2 * c2
@@ -793,12 +818,12 @@ fun GenReg.trans2Fx() {
     // 80 ---------------------------------------------------------------
     fx(
         ModType.LENS_WIPE_SMEAR, "Lens wipe smear", T, "A hand wipes fog from a lens, revealing the element.",
-        reveal(n("strokes", "Strokes", 1, 8, 3, TrackHint.PLAIN), seed(), soft()),
-        twipe { f, s ->
+        reveal(n("strokes", "Strokes", 1, 8, 3, TrackHint.PLAIN), seed(), soft(), fromTop("Starts at"), f("bow", "Curved stroke", -0.5f, 0.5f, 0.15f), goesOut()),
+        viewWipe { f, s ->
             val ns = i("strokes").coerceAtLeast(1)
             val bw = bounds.width(); val bandH = bounds.height() / ns; val hb = bandH * 0.65f
             val total = f * ns
-            val wn = 0.1f * rad
+            val wn = 0.1f * rad; val bow = p("bow"); val more = max(0f, bow - 0.15f) * bw
             MaskFn { x, y ->
                 val k0 = floor((y - bounds.top) / bandH).toInt()
                 var best = 0f
@@ -812,7 +837,7 @@ fun GenReg.trans2Fx() {
                     val inBand = tEdge(hb + wav - abs(dyb), s)
                     val xx = if ((k and 1) == 0) x - bounds.left else bounds.right - x
                     val rel = dyb / hb
-                    val xe = -0.2f * bw + pk * bw * 1.4f - 0.15f * bw * rel * rel // curved like a wiping hand
+                    val xe = -0.2f * bw + pk * bw * 1.4f - bow * bw * rel * rel + pk * more // curved like a wiping hand
                     best = max(best, min(inBand, tEdge(xe - xx, s)))
                 }
                 best

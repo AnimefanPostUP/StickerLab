@@ -93,6 +93,10 @@ internal class Dz(val g: Gx, val pl: DepthPlan, private val src: IntArray, priva
     fun fr(v: Float) = v - floor(v)
     fun lerp(p: Float, q: Float, k: Float) = p + (q - p) * k
 
+    private val mx = FloatArray(3)
+    /** From the first color ([k] 0) to the second (1). */
+    fun mixed(k: Float): FloatArray { for (i in 0..2) mx[i] = c1[i] + (c2[i] - c1[i]) * k; return mx }
+
     /** Brightness of the pixel's straight color. */
     fun lum(): Float = if (al <= 0f) 0f else (0.299f * r + 0.587f * gr + 0.114f * bl) / al
 
@@ -139,9 +143,21 @@ object DepthPicture {
     /** Gray [v] (0 near .. 1 far) as a color. */
     fun gray(v: Float): Int = (v * 255f + 0.5f).toInt().coerceIn(0, 255).let { Color.rgb(it, it, it) }
 
+    /** The scene's picture for [ctx] (an element's: only if [of] asks for it); null = the element as if round. */
+    private fun scene(ctx: ModContext, of: Int): Layer? =
+        ctx.depth?.invoke() ?: if (of == ImgSrc.Depth.ROUND) null else ctx.sceneDepth?.invoke(of == ImgSrc.Depth.BELOW)
+
+    /** The scene's depth is being drawn for an element's effect: effects in it that read it get the round one, or it would never end. */
+    val drawing: ThreadLocal<Boolean> = ThreadLocal.withInitial { false }
+
+    /** A Node effect among [mods] reads the depth of more than its own element ([ImgSrc.Depth]). */
+    fun readsScene(mods: List<VisualMod>): Boolean = mods.any { m ->
+        m.on && m.type == ModType.NODE_FX && m.graph?.nodes?.any { it.type == NodeLib.DEPTH && !it.muted && NodePlans.prop(m, it.id, "of") != ImgSrc.Depth.ROUND } == true
+    }
+
     /** The depth picture for an effect in [ctx], into [c]. */
-    fun draw(ctx: ModContext, c: Canvas) {
-        val scene = ctx.depth?.invoke()
+    fun draw(ctx: ModContext, c: Canvas, of: Int = ImgSrc.Depth.ROUND) {
+        val scene = scene(ctx, of)
         if (scene != null) scene.draw(c, 0f, 0f, null) else dome(ctx, c)
     }
 
@@ -165,11 +181,11 @@ object DepthPicture {
     }
 
     /** The depth picture as pixels, for an effect run on the CPU (inside a GPU frame too). */
-    fun pixels(fx: Effects, ctx: ModContext): IntArray {
+    fun pixels(fx: Effects, ctx: ModContext, of: Int = ImgSrc.Depth.ROUND): IntArray {
         val w = ctx.w; val h = ctx.h
         // the layer first: reading makes it independent of the scene's nodes, which reading the depth empties
         val own = fx.readPixels(ctx.layer)
-        val scene = ctx.depth?.invoke()
+        val scene = scene(ctx, of)
         val bmp = if (scene is NodeLayer) GpuFx.render(w, h) { scene.draw(it, 0f, 0f, null) } ?: throw IllegalStateException("GPU: could not read the depth back")
         else Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
             if (scene != null) scene.draw(Canvas(b), 0f, 0f, null)
@@ -203,6 +219,7 @@ float4 tint(float4 s, float3 c, float k) { return float4(mix(s.rgb, c * s.a, cla
 float4 cover(float4 s, float3 c, float k) { return mix(s, float4(c, 1.0), clamp(k, 0.0, 1.0)); }
 float4 light(float4 s, float3 c, float k) { float q = clamp(k, 0.0, 1.0); return s + float4(c, 1.0) * q * (1.0 - s); }
 float4 mulc(float4 s, float k) { return float4(min(float3(s.a), s.rgb * k), s.a); }
+float defoc(float z, float focus, float side) { return side < 0.5 ? abs(z - focus) : (side < 1.5 ? z - focus : focus - z); }
 float3 hue(float q) { return clamp(abs(fract(q + float3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
 float stepz(float2 q, float e) {
     float m = zz(q);

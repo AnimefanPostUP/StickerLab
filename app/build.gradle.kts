@@ -71,6 +71,11 @@ android {
     buildFeatures {
         compose = true
     }
+    // lint of release-like builds (preview too) takes most of a rebuild's time: only when asked for,
+    // for an actual release (-PreleaseLint)
+    lint {
+        checkReleaseBuilds = providers.gradleProperty("releaseLint").isPresent
+    }
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }

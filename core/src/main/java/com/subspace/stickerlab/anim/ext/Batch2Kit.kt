@@ -8,7 +8,7 @@ import kotlin.math.min
 /*
  * What `Batch2AFx.kt` and `Batch2BFx.kt` share: each effect is one color per pixel of the layer that
  * may read the picture anywhere. Its per-frame numbers come from [b2Values], which the shader ports
- * (`GpuBatch2*.kt`) get too (as A, B and C), so both paths work with the same values.
+ * (`GpuBatch2*.kt`) get too (as A, B, C and D), so both paths work with the same values.
  */
 
 /** 3 x 5 glyphs: 0-9, A-Z (from 10), then . : - = + * # % @ (from 36). Row 0 is the top; bit 2 of a row is its left pixel. */
@@ -23,9 +23,12 @@ internal val B2_FONT: IntArray = intArrayOf(
 /** Letters and digits of [s] as [B2_FONT] indices. */
 internal fun b2Word(s: String) = IntArray(s.length) { if (s[it].isDigit()) s[it] - '0' else s[it] - 'A' + 10 }
 
-/** The per-frame numbers of a batch 2 effect: A, B, C of its shader (12 floats; A.x is mostly the element's size). */
+/**
+ * The per-frame numbers of a batch 2 effect: A, B, C, D of its shader (16 floats; A.x is mostly the
+ * element's size). C.z and C.w are the cosine and sine of the "turn" setting (see [b2]), D the extra settings.
+ */
 internal fun b2Values(g: Gx, type: ModType): FloatArray {
-    val v = FloatArray(12)
+    val v = FloatArray(16)
     val e = max(g.bounds.width(), g.bounds.height())
     val sp = g.sp
     fun has(k: String) = g.m.spec.param(k) != null
@@ -33,6 +36,10 @@ internal fun b2Values(g: Gx, type: ModType): FloatArray {
     val ph = g.fr(sp * g.t)
     fun steps(per: Int) = if (sp == 0) 0f else g.step(g.n * per).toFloat()
     fun put(vararg f: Float) { f.copyInto(v) }
+    fun more(a: Float, b: Float = 0f, c: Float = 0f, d: Float = 0f) { v[12] = a; v[13] = b; v[14] = c; v[15] = d }
+    fun ip(k: String) = g.i(k).toFloat()
+    val tn = Turn1(if (has("turn")) g.p("turn") else 0f)
+    v[10] = tn.c; v[11] = tn.s
     fun cell(floorPx: Float, frac: Float) = max(floorPx, e * frac * sk)
     when (type) {
         ModType.SPIRAL_PORTRAIT -> put(e, cell(3.2f, 0.045f), ph)
@@ -40,14 +47,14 @@ internal fun b2Values(g: Gx, type: ModType): FloatArray {
         ModType.TYPO_PORTRAIT -> put(e, cell(5.5f, 0.065f), steps(3), g.p("colored"))
         ModType.EMOJI_MOSAIC -> put(e, cell(7f, 0.11f), ph)
         ModType.COLOR_CHIPS -> put(e, cell(6f, 0.16f), ph, if (sp == 0) 0f else 1f)
-        ModType.COMIC_PANEL_SPLIT -> put(e, max(1f, e * 0.018f), ph, g.p("zoom"))
+        ModType.COMIC_PANEL_SPLIT -> put(e, max(1f, e * 0.018f) * g.p("gutter"), ph, g.p("zoom"))
         ModType.MANGA_TONE -> put(e, cell(3f, 0.032f), ph, steps(6), g.p("lines"))
-        ModType.PULP_COVER -> put(e, cell(3f, 0.032f), e * 0.014f * (1f + 0.5f * g.osc(sp)))
+        ModType.PULP_COVER -> put(e, cell(3f, 0.032f), e * 0.014f * (1f + 0.5f * g.osc(sp)) * g.p("shift"))
         ModType.NEWSPAPER_DOTS -> { put(e, cell(3.4f, 0.05f), ph); v[8] = g.p("spread") }
-        ModType.RETRO_AD -> { put(e, max(1f, e * 0.012f), e * 0.022f * (1f + 0.35f * g.osc(sp)), ph); v[8] = g.i("rays").toFloat() }
+        ModType.RETRO_AD -> { put(e, max(1f, e * 0.012f) * g.p("outline"), e * 0.022f * (1f + 0.35f * g.osc(sp)), ph); v[8] = g.i("rays").toFloat() }
         ModType.WANTED_PRINT -> { put(e, 1f + 0.08f * g.tnoise(sp * 2, 0.3f)); v[8] = g.p("tear") }
-        ModType.PASSPORT_PHOTO -> put(e, if (sp == 0) 0f else g.sm(0.2f, 0f, ph), e * 0.19f * sk * (1f + 0.12f * (if (sp == 0) 0f else g.sm(0.15f, 0f, g.fr(sp * g.t + 0.5f)))))
-        ModType.MUGSHOT_LINES -> put(e, cell(5.5f, 0.1f), g.osc(sp) * e * 0.012f, (1234 + g.i("seed") * 977 % 8765).toFloat())
+        ModType.PASSPORT_PHOTO -> put(e, if (sp == 0) 0f else g.sm(0.2f, 0f, ph), if (g.i("place") == 4) 0f else e * 0.19f * sk * (1f + 0.12f * (if (sp == 0) 0f else g.sm(0.15f, 0f, g.fr(sp * g.t + 0.5f)))))
+        ModType.MUGSHOT_LINES -> put(e, cell(5.5f, 0.1f), g.osc(sp) * e * 0.012f, (if (g.i("number") > 0) g.i("number") else 1234 + g.i("seed") * 977 % 8765).toFloat())
         ModType.SUN_PRINT -> put(e, ph, g.p("leaves"))
         ModType.XRAY_FILM -> { put(e, ph, steps(10), max(1f, e * 0.014f)); v[8] = g.p("glow") }
         ModType.BAYER_DITHER_WAVE -> put(e, cell(2f, 0.018f), ph, g.p("wave"))
@@ -72,10 +79,57 @@ internal fun b2Values(g: Gx, type: ModType): FloatArray {
         ModType.SPLIT_FLAP_IMAGE -> put(e, cell(5f, 0.1f), ph, if (sp == 0) 0f else 1f)
         ModType.SAND_MANDALA -> put(e, cell(3f, 0.085f), sp * g.t, g.i("petals").toFloat(), max(1f, e / 130f))
         ModType.SCRATCHBOARD -> put(e, cell(2.8f, 0.035f), ph, if (sp == 0) 0f else 1f)
-        ModType.BATIK_CRACKLE -> put(e, cell(6f, 0.14f), max(0.9f, e * 0.011f) * (1f + 0.35f * g.osc(sp)))
+        ModType.BATIK_CRACKLE -> put(e, cell(6f, 0.14f), max(0.9f, e * 0.011f) * (1f + 0.35f * g.osc(sp)) * g.p("cracks"))
         ModType.PAPER_QUILLING -> put(e, cell(8f, 0.15f), ph)
         ModType.MARBLED_PAPER -> put(e, cell(3f, 0.065f), ph, g.p("swirl"))
         else -> put(e)
+    }
+    // the extra settings
+    when (type) {
+        ModType.SPIRAL_PORTRAIT -> more(ip("arms"), g.p("weight"), ip("shape"))
+        ModType.HALFTONE_TRIANGLES -> more(ip("sides"), g.p("big"))
+        ModType.TYPO_PORTRAIT -> more(ip("chars"), g.p("bold"))
+        ModType.EMOJI_MOSAIC -> more(ip("only"), g.p("wiggle"), g.p("tint"))
+        ModType.COLOR_CHIPS -> more(ip("label"), g.p("shadow"), ip("way"))
+        ModType.COMIC_PANEL_SPLIT -> more(g.p("slant"), ip("rays"))
+        ModType.MANGA_TONE -> more(ip("count"), g.p("outline"), g.p("near"))
+        ModType.PULP_COVER -> more(ip("word"), ip("badge"))
+        ModType.NEWSPAPER_DOTS -> more(g.p("heavy"), ip("shape"))
+        ModType.RETRO_AD -> more(ip("count"), g.p("twist"), g.p("keep"))
+        ModType.WANTED_PRINT -> more(ip("word"), g.p("burn"))
+        ModType.PASSPORT_PHOTO -> {
+            val a = g.p("stampAngle"); val st = Turn1(a)
+            more(ip("place"), g.p("border"), if (a == 20f) 0.9396926f else st.c, if (a == 20f) 0.34202015f else st.s)
+        }
+        ModType.MUGSHOT_LINES -> more(ip("board"), g.p("marks"))
+        ModType.SUN_PRINT -> more(ip("count"), g.p("big"), g.p("swing"))
+        ModType.XRAY_FILM -> more(g.p("edges"), g.p("grain"), ip("way"), ip("negative"))
+        ModType.BAYER_DITHER_WAVE -> more(ip("tones"), g.p("length"))
+        ModType.BLUE_NOISE_STIPPLE -> more(g.p("dot"), ip("shape"), g.p("dense"))
+        ModType.ONE_BIT_SHADED -> more(ip("pattern"), ip("outline"), g.p("bright"))
+        ModType.TWO_BIT_GRAY -> more(ip("tones"), if (g.p("grid") == 0.18f) 0.82f else 1f - g.p("grid"), g.p("wave"), ip("shape"))
+        ModType.ATARI_RASTER_BARS -> more(ip("bars"), g.p("apart"), g.p("thick"), g.p("bounce"))
+        ModType.SPRITE_FLICKER -> more(g.p("band"), ip("outline"), ip("levels"))
+        ModType.TILE_MAP_STYLE -> more(ip("only"), g.p("detail"), g.p("border"))
+        ModType.MODE7_FLOOR -> more(g.p("sun"), ip("check"), g.fr(g.i("drift") * g.t), g.p("camera"))
+        ModType.ASCII_COLOR_MATRIX -> more(ip("chars"), g.p("back"), if (g.p("trail") == 0.3f) 0.7f else 1f - g.p("trail"))
+        ModType.BRAILLE_DOTS -> more(g.p("dot"), ip("flat"), g.p("wave"))
+        ModType.HEX_DUMP -> more(g.p("glow"), g.p("idle"), if (g.i("digits") == 1) 1.99f else if (g.i("digits") == 2) 9.99f else 15.99f)
+        ModType.BINARY_SKIN -> more(ip("chars"), g.p("head"), g.p("tint"))
+        ModType.PUNCH_CARD -> more(ip("shape"), g.p("beam"), g.p("corner"))
+        ModType.STITCH_CHART -> more(ip("symbols"), ip("every"), ip("way"), g.p("mark"))
+        ModType.LEGO_PLATE -> more(ip("shape"), ip("single"), g.p("seam"), g.p("big"))
+        ModType.PERLER_MELT -> more(g.p("hole"), ip("shape"), g.p("gloss"))
+        ModType.PEGBOARD -> more(g.p("tall"), g.p("wave"), ip("shape"))
+        ModType.LED_CUBE -> more(g.p("depth"), g.p("led"), g.p("glow"))
+        ModType.FLIP_DISC_BOARD -> more(ip("way"), ip("shape"), g.p("level"), ip("invert"))
+        ModType.SPLIT_FLAP_IMAGE -> more(ip("tones"), g.p("gapW"), ip("way"))
+        ModType.SAND_MANDALA -> more(g.p("offset"), g.p("hue"), g.p("grains"), g.p("big"))
+        ModType.SCRATCHBOARD -> more(ip("way"), g.p("len"), g.p("waver"), ip("border"))
+        ModType.BATIK_CRACKLE -> more(ip("dots"), g.p("blotch"))
+        ModType.PAPER_QUILLING -> more(g.p("tight"), ip("shape"), g.p("strip"))
+        ModType.MARBLED_PAPER -> more(g.p("comb"), g.p("feather"), g.p("vein"))
+        else -> {}
     }
     return v
 }
@@ -85,8 +139,15 @@ internal fun interface B2Px { fun at(x: Float, y: Float, s: Int): Int }
 
 /** The picture and the small tools the batch 2 kernels draw with (the shaders have the same, by the same names). */
 internal class B2(val g: Gx, private val src: IntArray) {
+    /** How the kernel's grid is turned ("turn" setting): kernels work in the turned grid, [tap] reads the upright picture. */
+    val tn = Turn1(if (g.m.spec.param("turn") != null) g.p("turn") else 0f)
+
     /** The picture's pixel at a point (empty outside the layer). */
-    fun tap(x: Float, y: Float): Int = g.at(src, floor(x).toInt(), floor(y).toInt())
+    fun tap(x: Float, y: Float): Int {
+        if (!tn.on) return g.at(src, floor(x).toInt(), floor(y).toInt())
+        val dx = x - g.cx; val dy = y - g.cy
+        return g.at(src, floor(g.cx + tn.bx(dx, dy)).toInt(), floor(g.cy + tn.by(dx, dy)).toInt())
+    }
 
     /** Average color of 3 x 3 points of a [cw] x [ch] cell; alpha = how much of it the shape covers. */
     fun avg(x0: Float, y0: Float, cw: Float, ch: Float): Int {
@@ -145,16 +206,18 @@ internal class B2(val g: Gx, private val src: IntArray) {
     fun least(a: Float, b: Float, c: Float, d: Float) = min(min(a, b), min(c, d))
 }
 
-/** A batch 2 effect as a pass: [make] once per frame; "Strength" mixes it with the picture as it was. */
+/** A batch 2 effect as a pass: [make] once per frame; "Strength" mixes it with the picture as it was, a "turn" setting turns the whole pattern around the center. */
 internal fun Gx.b2(make: B2.() -> B2Px): PassFn? {
     if (amt <= 0f) return null
     return PassFn { src, dst ->
-        val f = make(B2(this, src))
+        val b = B2(this, src); val tn = b.tn
+        val f = make(b)
         val k = cl(amt)
         for (y in 0 until h) for (x in 0 until w) {
             val i = y * w + x
             val s = src[i]
-            val o = f.at(x + 0.5f, y + 0.5f, s)
+            val dx = x + 0.5f - cx; val dy = y + 0.5f - cy
+            val o = if (tn.on) f.at(cx + tn.x(dx, dy), cy + tn.y(dx, dy), s) else f.at(x + 0.5f, y + 0.5f, s)
             if (k >= 1f) { dst[i] = o; continue }
             val sa = (s ushr 24) / 255f * (1f - k); val oa = (o ushr 24) / 255f * k
             val a = sa + oa

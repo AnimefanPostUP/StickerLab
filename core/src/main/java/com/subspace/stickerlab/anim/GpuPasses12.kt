@@ -73,24 +73,24 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     if (B.x < 0.5) bimg = smz(2.0 * lcx - x - 0.5, y + 0.5);
     else if (!none(a)) {
         if (B.x < 1.5) bimg = float4(1.0 - a.rgb, a.a);
-        else if (B.x < 2.5) bimg = float4(hueRot(a.rgb, 180.0), a.a);
+        else if (B.x < 2.5) bimg = float4(hueRot(a.rgb, B.w), a.a);
         else bimg = float4(mix(a.rgb, C.rgb, 0.75), a.a);
     }
     if (none(a) && none(bimg)) return half4(0);
-    float uu = fract((x - bl) / s);
-    float view = f + (x - lcx) / wh.x * 0.4;
+    float uu = fract(((B.y > 0.5 ? y - bnd.y : x - bl)) / s);
+    float view = f + (B.y > 0.5 ? (y - ctr.y) / wh.y : (x - lcx) / wh.x) * 0.4;
     float bw = sm(0.4, 0.6, view + (uu - 0.5) * 0.12);
     float4 o;
     if (none(a)) o = float4(bimg.rgb, bimg.a * bw);
     else if (none(bimg)) o = float4(a.rgb, a.a * (1.0 - bw));
     else o = mix(a, bimg, bw);
-    float sh = 0.86 + 0.14 * sin(PI * uu);
-    float spc = pow(clamp(1.0 - abs(uu - fract(view)) * 5.0, 0.0, 1.0), 6.0) * 0.25;
+    float sh = 1.0 - B.z * 0.14 * (1.0 - sin(PI * uu));
+    float spc = pow(clamp(1.0 - abs(uu - fract(view)) * 5.0, 0.0, 1.0), 6.0) * 0.25 * B.z;
     return o4(o.rgb * sh + spc, o.a);""", SMZ) { g ->
             val s = max(2f, (0.004f + g.p("size") * 0.02f) * g.u)
             val f = 0.5f + 0.5f * sin(TAU * g.sp * g.t)
             f4("A", s, f, g.cx, g.bounds.left)
-            f4("B", g.i("other").toFloat())
+            f4("B", g.i("other").toFloat(), b(g.i("dir") == 1), g.p("ridges"), g.p("hue"))
             color4("C", g.col("color"))
         },
         ModType.LENS_DIRT to Port("""
@@ -99,7 +99,8 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     float sm0 = pow(clamp((gfbm(x / sc, y / sc, 0.0) - 0.45) * 2.2, 0.0, 1.0), 2.0);
     float3 v = vor(x, y, sc * 0.15, 3.0);
     float speck = v.z < 0.25 ? clamp(1.0 - v.x * 6.0, 0.0, 1.0) : 0.0;
-    float dirt = clamp(sm0 * 0.8 + speck * 0.7, 0.0, 1.0);
+    float sct = C.x > 0.0 ? clamp(1.0 - abs(gfbm((x + y * 0.35) / (sc * 0.25), (y - x * 0.35) / (sc * 3.0), 21.0) - 0.5) * 45.0, 0.0, 1.0) * C.x : 0.0;
+    float dirt = clamp(sm0 * 0.8 + speck * A.w + sct, 0.0, 1.0);
     if (dirt * amt <= 0.002) return half4(content.eval(p));
     float cw = ceil(wh.x / cs); float ch = ceil(wh.y / cs);
     float fx0 = clamp((x + 0.5) / cs - 0.5, 0.0, cw - 1.0); float fy0 = clamp((y + 0.5) / cs - 0.5, 0.0, ch - 1.0);
@@ -111,13 +112,15 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     float a = max(s.a, k);
     return o4(s.rgb * s.a / a + B.rgb * k, a);""", CELL_L) { g ->
             val sc = max(4f, (0.05f + g.p("size") * 0.25f) * g.u)
-            f4("A", sc, g.p("threshold"), max(4, g.w / 24).toFloat())
+            f4("A", sc, g.p("threshold"), max(4, g.w / 24).toFloat(), g.p("specks")); f4("C", g.p("scratch"))
             color4("B", g.col("color"))
         },
         ModType.STEAMY_GLASS to Port("""
     float dr = A.x; float q = A.y; float xw = A.z;
     float clear = 0.0;
-    if (q >= 0.0 && x < xw) {
+    if (q >= 0.0 && A.w > 0.5) {
+        clear = sm(0.015, -0.015, cellSd(A.w, (x + 0.5 - C.z) / (B.y * 2.6), (y + 0.5 - C.x) / (B.y * 2.6), 0.32)) * C.w;
+    } else if (q >= 0.0 && x < xw) {
         float yc = C.x + sin((x - B.z) / B.w * T) * B.y * 0.25;
         clear = (1.0 - sm(B.y * 0.4, B.y * 0.55, abs(y - yc) + (gnoise(x / (u * 0.02), y / (u * 0.02), 0.0) - 0.5) * B.y * 0.2)) * B.x;
     }
@@ -135,13 +138,13 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     float fogA = max(bl.a, amt * 0.55);
     float3 frgb = mix(bl.rgb, fc.rgb, clamp(0.35 + 0.4 * amt * (1.0 - bl.a), 0.0, 1.0));
     if (clear <= 0.0) return o4(frgb, fogA);
-    return o4(mix(frgb, s.rgb, clear), mix(fogA, s.a, clear));""", "uniform float4 fc;\n$CELL_C") { g ->
+    return o4(mix(frgb, s.rgb, clear), mix(fogA, s.a, clear));""", "uniform float4 fc;\n$CELL_C" + CellShapes.AGSL) { g ->
             val r = g.scr(); val q = if (g.sp == 0) -1f else g.fr(g.n * g.t)
             val xw = r.left + g.sm(0f, 0.15f, q) * r.width() * 1.1f; val clearK = 1f - g.sm(0.3f, 0.95f, q)
             val cs = max(2, ((0.01f + g.p("blur") * 0.04f) * g.u).toInt())
-            f4("A", g.p("drops"), q, xw)
-            f4("B", clearK, r.height() * 0.22f, r.left, r.width())
-            f4("C", r.centerY(), cs.toFloat())
+            f4("A", g.p("drops"), q, xw, g.steamMark().toFloat())
+            f4("B", clearK, r.height() * 0.22f * g.p("band"), r.left, r.width())
+            f4("C", g.steamY(r), cs.toFloat(), r.centerX(), g.sm(0f, 0.1f, q) * clearK)
             color4("fc", g.col("color"))
         },
         // ---- GenFx12a / GenFx12b ----
@@ -149,9 +152,9 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     float2 d = float2(x + 0.5 - A.x, y + 0.5 - A.y);
     float k = A.w * sm(B.x * 0.8, 1.0, length(d) / A.z);
     if (k <= 0.0005) return half4(content.eval(p));
-    float4 sg = here(p);
-    float4 sr = smz(A.x + d.x * (1.0 + k), A.y + d.y * (1.0 + k));
-    float4 sb = smz(A.x + d.x * (1.0 - k), A.y + d.y * (1.0 - k));
+    float4 sr = smz(A.x + d.x * (1.0 + k * B.z), A.y + d.y * (1.0 + k * B.w));
+    float4 s2 = smz(A.x + d.x * (1.0 - k * B.z), A.y + d.y * (1.0 - k * B.w));
+    float4 sb = B.y > 0.5 ? sr : s2; float4 sg = B.y > 0.5 ? s2 : here(p);
     float a = max(sr.a, max(sg.a, sb.a));
     if (a <= 0.0) return half4(0);
     return o4(float3(sr.r * sr.a / a, sg.g * sg.a / a, sb.b * sb.a / a), a);""", SMZ) { g ->
@@ -159,7 +162,7 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
             val r = g.scr(); val rr = hypot(r.width(), r.height()) * 0.5f
             val k0 = g.amt * 0.045f * (if (g.sp == 0) 1f else 0.6f + 0.4f * g.pulse())
             f4("A", r.centerX(), r.centerY(), rr, k0)
-            f4("B", g.p("center"))
+            f4("B", g.p("center"), b(g.i("fringe") == 1), b(g.i("way") != 2), b(g.i("way") != 1))
         },
         ModType.UNDERWATER_VIEW to Port("""
     float sx = x + 0.5 + sin(y / A.z * T + A.w) * A.y + sin((x + y) / A.z * T * 0.6 - A.w) * A.y * 0.5;
@@ -170,14 +173,15 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     float3 o = mix(s.rgb, wc.rgb, clamp(A.x * (0.35 + 0.4 * depth), 0.0, 1.0));
     if (C.y > 0.5) {
         float rx = (x - B.w) / C.x + (y - B.y) / B.z * 0.35;
-        float rb = pow(max(0.0, sin(rx * 28.0 + B.x)), 4.0) * (1.0 - depth) * 0.35;
-        o += rb;
+        float rb = pow(max(0.0, sin(rx * C.z + B.x)), 4.0) * (1.0 - depth) * 0.35;
+        o += rb * rc.rgb;
     }
-    return o4(o, s.a);""", "uniform float4 wc;\n$SMZ") { g ->
+    return o4(o, s.a);""", "uniform float4 wc;\nuniform float4 rc;\n$SMZ") { g ->
             val r = g.scr(); val ph = TAU * g.n * g.t
-            f4("A", g.p("tint"), g.amt * g.u * 0.012f, g.u * 0.18f, ph)
+            f4("A", g.p("tint"), g.amt * g.u * 0.012f, g.u * 0.18f * g.p("size"), ph)
             f4("B", sin(ph) * 1.2f, r.top, r.height(), r.centerX())
-            f4("C", r.width(), b(g.p("rays") > 0.5f))
+            f4("C", r.width(), b(g.p("rays") > 0.5f), g.i("count").toFloat())
+            color4("rc", g.col("ray"))
             color4("wc", g.col("color"))
         },
         ModType.LCD_PRESS to Port("""
@@ -187,11 +191,13 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     if (core + band < 0.003) return half4(content.eval(p));
     float pull = 1.0 - core * 0.12 * A.x;
     float4 s = smz(A.y + d2.x * pull, A.z + d2.y * pull);
-    float ph = d / (B.x * 0.12); float bk = band * A.x * 0.55; float dk = core * A.x * 0.8;
-    float a = max(s.a, min(1.0, bk * 0.8 + core * A.x * 0.7));
+    float ph = d / (B.x * 0.12) * C.x; float bk = band * A.x * 0.55; float dk = core * A.x * 0.8 * C.y;
+    float a = max(s.a, min(1.0, bk * 0.8 + core * A.x * 0.7 * C.y));
     if (a <= 0.0) return half4(0);
     float3 rb = float3(0.5 + 0.5 * sin(ph), 0.5 + 0.5 * sin(ph + 2.1), 0.5 + 0.5 * sin(ph + 4.2));
-    return o4((s.rgb * s.a * (1.0 - dk) + rb * bk) / a, a);""", SMZ) { g ->
+    if (C.z > 0.5) rb = oc.rgb * rb.r;
+    return o4((s.rgb * s.a * (1.0 - dk) + rb * bk) / a, a);""", "uniform float4 oc;\n$SMZ") { g ->
+            color4("oc", g.col("color")); f4("C", g.p("rings"), g.p("dark"), b(g.i("own") == 1))
             if (g.amt <= 0f) { f4("B", 1f, 1f, 0f); return@Port }
             val r = g.scr(); val q = g.fr(g.n * g.t); val cyc = kotlin.math.floor(g.n * g.t).toInt() % g.n
             val px = if (g.p("follow") > 0.5f) g.cx else r.left + (0.25f + 0.5f * g.hash(cyc, 1)) * r.width()
@@ -205,31 +211,32 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
         ModType.PEEPHOLE to Port("""
     float2 dd = float2(x + 0.5 - A.y, y + 0.5 - A.z); float d = length(dd) / A.x;
     if (d >= 1.0) {
-        if (d < 1.07) return o4(mix(float3(107.0, 90.0, 58.0) / 255.0, dc.rgb, sm(1.0, 1.07, d)), 1.0);
+        if (d < B.x) return o4(mix(mc.rgb, dc.rgb, sm(1.0, B.x, d)), 1.0);
         return o4(dc.rgb, 1.0);
     }
     float f = d < 1e-4 ? 0.0 : pow(d, A.w - 1.0) * 1.7;
     float4 s = smz(A.y + dd.x * f, A.z + dd.y * f);
-    float dk = sm(0.65, 1.0, d) * 0.7;
+    float dk = min(1.0, sm(0.65, 1.0, d) * B.y);
     if (none(s)) return dk > 0.01 ? o4(float3(0.0), dk) : half4(0);
-    return o4(mix(s.rgb, float3(0.0), dk), s.a);""", "uniform float4 dc;\n$SMZ") { g ->
+    return o4(mix(s.rgb, float3(0.0), dk), s.a);""", "uniform float4 dc;\nuniform float4 mc;\n$SMZ") { g ->
             val r = g.scr(); val rr = min(r.width(), r.height()) * (0.3f + 0.2f * g.p("size"))
             val ox = r.centerX() + (if (g.sp == 0) 0f else g.osc(g.n) * rr * 0.03f)
             val oy = r.centerY() + (if (g.sp == 0) 0f else g.osc(g.n, 0.25f) * rr * 0.02f)
             f4("A", rr, ox, oy, 1f + g.amt * 1.5f)
+            f4("B", 1f + g.p("rimW"), g.p("dark")); color4("mc", g.col("rim"))
             color4("dc", g.col("color") or (0xFF shl 24))
         },
         // ---- GenFx14d ----
         ModType.RAIN_SOAKED to Port("""
     float4 c = here(p);
-    float4 o = none(c) ? float4(0.0) : float4(clamp(sat(c.rgb, 1.0 + 0.25 * amt) * (1.0 - 0.22 * amt), 0.0, 1.0) * c.a, c.a);
+    float4 o = none(c) ? float4(0.0) : float4(clamp(sat(c.rgb, 1.0 + 0.25 * amt) * (1.0 - B.y * amt), 0.0, 1.0) * c.a, c.a);
     float cs = A.x;
     float cx0 = floor((x + 0.5) / cs); float cy0 = floor((y + 0.5) / cs);
     for (int j = -1; j <= 1; j++) {
         for (int i = -1; i <= 1; i++) {
             float ci = cx0 + float(i); float cj = cy0 + float(j);
             if (ci < 0.0 || cj < 0.0) continue;
-            if (ghash(ci, cj, 1.0) > 0.35) continue;
+            if (ghash(ci, cj, 1.0) > B.x) continue;
             float bx = (ci + ghash(ci, cj, 2.0)) * cs; float by = (cj + ghash(ci, cj, 3.0)) * cs;
             float r = cs * 0.2 * (0.5 + ghash(ci, cj, 4.0));
             if (abs(x + 0.5 - bx) >= r || abs(y + 0.5 - by) >= r) continue;
@@ -263,10 +270,10 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
             for (k in 0 until nr) {
                 val x = (bb.left + g.hash(k, 5) * bb.width()).toInt(); val q = g.fr(g.n * g.t + g.hash(k, 6))
                 if (x !in 0 until g.w) continue
-                rd[k * 4] = x.toFloat(); rd[k * 4 + 1] = bb.top + q * bb.height(); rd[k * 4 + 2] = bb.height() * 0.35f; rd[k * 4 + 3] = 1f
+                rd[k * 4] = x.toFloat(); rd[k * 4 + 1] = bb.top + q * bb.height(); rd[k * 4 + 2] = bb.height() * g.p("trail"); rd[k * 4 + 3] = 1f
             }
             setFloatUniform("rd", rd)
-            f4("A", cs, nr.toFloat(), cs * 0.28f)
+            f4("A", cs, nr.toFloat(), cs * 0.28f); f4("B", g.p("beads"), g.p("dark"))
         },
         ModType.COLOR_BACKDROP to Port("""
     float4 c = float4(content.eval(p));
@@ -283,13 +290,13 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     return half4(half3(c.rgb + (acc / tw) * (1.0 - c.a)), 1.0);""", QUAD) { g ->
             val bb = g.bounds; val bx = bb.centerX(); val by = bb.centerY()
             val ph = TAU * g.n * g.t * (if (g.sp == 0) 0f else 1f)
-            val px = FloatArray(4); val py = FloatArray(4)
+            val sd = g.p("spread"); val px = FloatArray(4); val py = FloatArray(4)
             for (k in 0 until 4) {
-                px[k] = bx + bb.width() * 0.55f * kotlin.math.cos(ph + k * PIF / 2f + 0.3f)
-                py[k] = by + bb.height() * 0.5f * sin(ph * (if (k % 2 == 0) 1f else -1f) + k * PIF / 2f)
+                px[k] = bx + bb.width() * 0.55f * sd * kotlin.math.cos(ph + k * PIF / 2f + 0.3f)
+                py[k] = by + bb.height() * 0.5f * sd * sin(ph * (if (k % 2 == 0) 1f else -1f) + k * PIF / 2f)
             }
             f4("A", px[0], px[1], px[2], px[3]); f4("B", py[0], py[1], py[2], py[3])
-            f4("C", g.amt * 0.5f, g.p("sat"), (g.w * g.w + g.h * g.h) * 0.02f + 1f)
+            f4("C", g.amt * 0.5f, g.p("sat"), (g.w * g.w + g.h * g.h) * 0.02f * g.p("blend") + 1f)
         },
     )
 }

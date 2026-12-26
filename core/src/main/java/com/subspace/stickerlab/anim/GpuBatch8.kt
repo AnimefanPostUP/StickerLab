@@ -19,14 +19,16 @@ object GpuBatch8 {
     const val MID = """
 float2 b8mid(float x, float y) { return float2(x + 0.5 - (bnd.x + bnd.z) * 0.5, y + 0.5 - (bnd.y + bnd.w) * 0.5); }
 float4 b8fin(float4 c, float3 o, float am) { return mix(c, float4(clamp(o, 0.0, 1.0), clamp(c.a * am, 0.0, 1.0)), clamp(amt, 0.0, 1.0)); }
+float2 b8turn(float2 q, float a) { float ca = cos(a); float sa = sin(a); return float2(q.x * ca + q.y * sa, q.y * ca - q.x * sa); }
 float b8mod(float a, float n) { return a - n * floor((a + 0.5) / n); }
 """
 
-    /** A recolor: A = (cell, element size, speed phase, extra), B = (extra 2, ref size). */
-    fun rec(body: String, lo: Float, span: Float, floorPx: Float, extra: String, colors: List<Pair<String, String>> = emptyList(), decl: String = ""): Port =
+    /** A recolor: A = (cell, element size, speed phase, extra), B = (extra 2, ref size), C = [more]. */
+    fun rec(body: String, lo: Float, span: Float, floorPx: Float, extra: String, colors: List<Pair<String, String>> = emptyList(), decl: String = "", more: (Gx.() -> FloatArray)? = null): Port =
         Port(body, MID + colors.joinToString("") { "uniform float4 ${it.first};\n" } + decl) { g ->
             val v = g.b8V(lo, span, floorPx, g.p(extra))
             f4("A", v[0], v[1], v[2], v[3]); f4("B", v[4], v[6])
+            more?.invoke(g)?.let { e -> f4("C", e[0], e.getOrElse(1) { 0f }, e.getOrElse(2) { 0f }, e.getOrElse(3) { 0f }) }
             colors.forEach { color4(it.first, g.col(it.second)) }
         }
 

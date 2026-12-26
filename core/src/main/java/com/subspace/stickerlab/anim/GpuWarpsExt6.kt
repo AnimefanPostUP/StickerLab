@@ -25,7 +25,7 @@ object GpuWarpsExt6 {
     val PORTS: Map<ModType, Port> = mapOf(
         // ---- camera ----
         ModType.FALLING_CAM to port("""
-    o.xy = float2(A.x * x + A.y * y + B.x, A.z * x + A.w * y + B.y + (ghash(floor(x), floor(y), 3.0) - 0.5) * 2.0 * B.z);
+    o.xy = float2(A.x * x + A.y * y + B.x, A.z * x + A.w * y + B.y) + (ghash(floor(x), floor(y), 3.0) - 0.5) * 2.0 * B.z * C.xy;
     o.z = B.w;""") { rx1Falling() },
         ModType.PINHOLE_WIGGLE to port("""
     o.xy = float2(A.x * x + A.y * y + B.x, A.z * x + A.w * y + B.y);
@@ -33,9 +33,11 @@ object GpuWarpsExt6 {
     o.w = -C.y * smoothstep(0.2, 1.6, dot(dv, dv) * C.x);""") { rx1Pinhole() },
         ModType.STOPMOTION_JITTER to port(POSE) { rx1Stop() },
         ModType.BULLET_TIME to port("""
-    o.x = ctr.x + (x - ctr.x) / A.x;
-    float pp = max(0.3, 1.0 + A.y * (x - ctr.x));
-    o.y = ctr.y + (y - ctr.y) / pp;
+    float2 dv = float2(x, y) - ctr;
+    if (A.w > 0.5) dv = dv.yx;
+    float2 q = float2(dv.x / A.x, dv.y / max(0.3, 1.0 + A.y * dv.x));
+    if (A.w > 0.5) q = q.yx;
+    o.xy = ctr + q;
     o.w = A.z;""") { rx1Bullet() },
         ModType.VERTIGO_SPIRAL to port("""
     float dx = x - ctr.x; float dy = y - ctr.y;
@@ -51,8 +53,9 @@ object GpuWarpsExt6 {
         ModType.PAUSE_FREEZE to port("""
     if (A.x > 0.5) {
         o.xy = float2(x - A.y, y - A.z);
-        if (y > B.x) {
-            float f = clamp((y - B.x) * B.y, 0.0, 1.0);
+        float into = (y - B.x) * B.y;
+        if (into > 0.0) {
+            float f = clamp(into, 0.0, 1.0);
             float hv = ghash(floor(y / B.w), A.w, 7.0);
             o.x += B.z * f * (hv - 0.5) * 2.0;
             o.w = C.x * f * hv;
@@ -107,6 +110,7 @@ object GpuWarpsExt6 {
     float side = smoothstep(0.12, 0.35, abs(xn - 0.5));
     float band = 1.0 - smoothstep(0.0, 0.3, abs(yn - 0.42));
     float hd = (1.0 - side) * (1.0 - smoothstep(0.2, 0.5, yn));
+    if ((C.z > 0.5 && C.z < 1.5 && xn > 0.5) || (C.z > 1.5 && xn < 0.5)) side = 0.0;
     o.xy = float2(A.x * x + A.y * y + B.x, A.z * x + A.w * y + B.y + B.z * side * band - B.w * hd);""") { rx1Shrug() },
         ModType.NOD_YES_BEAT to port("""
     float k = 1.0 - clamp((y - bnd.y) * C.x, 0.0, 1.0);
@@ -142,7 +146,8 @@ object GpuWarpsExt6 {
     o.xy = float2(A.x * x + A.y * y + B.x, A.z * x + A.w * y + B.y);
     if (B.z < 0.5) { if (y > B.w) o.z = 0.0; }
     else if (B.z < 1.5) { if (x < B.w) o.z = 0.0; }
-    else { if (x > B.w) o.z = 0.0; }""") { rx1Peek() },
+    else if (B.z < 2.5) { if (x > B.w) o.z = 0.0; }
+    else { if (y < B.w) o.z = 0.0; }""") { rx1Peek() },
         ModType.CONFUSED_SPIN to port("""
     o.xy = float2(A.x * x + A.y * y + B.x + B.z * sin(T * (y * B.w + C.x)), A.z * x + A.w * y + B.y);
     o.w = C.y;""") { rx1Confused() },

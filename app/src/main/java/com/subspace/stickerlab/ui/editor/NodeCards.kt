@@ -177,9 +177,12 @@ internal class NodeLayout(
         return maxOf(MIN_W, title, leftW + outW + 10f, bank, rows, vectors, picker).coerceAtMost(240f)
     }
 
+    /** The node's own outputs, in the box at the top; the others sit at a stack's operations / effects ([NodeLib.isItemOut]). */
+    val boxOuts = outs.filter { !NodeLib.isItemOut(it.key) }
+
     /** The top section: the settings and side inputs (left) in the rows of the outputs (right, in a box). */
     val leftH = props.size * PROP + (if (extra) PROP else 0f) + side.size * ROW
-    val outsH = if (outs.isEmpty()) 0f else outs.size * ROW + 2 * BOX_PAD
+    val outsH = if (boxOuts.isEmpty()) 0f else boxOuts.size * ROW + 2 * BOX_PAD
     val topH = if (leftH == 0f && outsH == 0f) 0f else maxOf(leftH, outsH) + 2 * SEC_PAD
     val hTop = HEAD + topH
     /** A horizontal slider's row and a range slider's height. */
@@ -272,15 +275,24 @@ internal class NodeLayout(
     /** Output [key]'s extra socket (null: none): on the top or bottom edge, or the left one level with it. */
     fun bottomOutPos(key: String): Offset? {
         val side = altOut ?: return null
+        val i = boxOuts.indexOfFirst { it.key == key }.takeIf { it >= 0 } ?: return null
         if (side == NodeSides.LEFT) return outPos(key)?.let { Offset(n.x, it.y) }
-        val i = outs.indexOfFirst { it.key == key }.takeIf { it >= 0 } ?: return null
-        return edge(side, i, outs.size)
+        return edge(side, i, boxOuts.size)
     }
+
+    /** Output [key]'s socket is on the card now (an effect's is not while its bar is scrolled out of the list). */
+    fun outShown(key: String) = !stack || n.collapsed || !NodeLib.isItemOut(key) || NodeStack.sockY(n, NodeStack.barKey(NodeLib.outItem(key)), false) != null
 
     fun outPos(key: String): Offset? {
         if (pill) return if (outs.any { it.key == key }) Offset(n.x + w, n.y + h / 2) else null
         if (n.collapsed) return if (outs.any { it.key == key }) Offset(n.x + w, n.y + HEAD / 2) else null
-        val i = outs.indexOfFirst { it.key == key }.takeIf { it >= 0 } ?: return null
+        if (NodeLib.isItemOut(key) && outs.any { it.key == key }) {
+            val item = NodeLib.outItem(key)
+            // an operation's: level with its bar; an effect's: with its bar in the list (scrolled away: at the list's edge)
+            if (mstack) return mrows.firstOrNull { it.step == item && it.key == null }?.let { Offset(n.x + w, n.y + it.top + it.h / 2) }
+            return NodeStack.sockY(n, NodeStack.barKey(item), true)?.let { Offset(n.x + w, n.y + listTop + it) }
+        }
+        val i = boxOuts.indexOfFirst { it.key == key }.takeIf { it >= 0 } ?: return null
         return Offset(n.x + w, n.y + HEAD + SEC_PAD + BOX_PAD + i * ROW + ROW / 2)
     }
 
@@ -348,7 +360,7 @@ internal class NodeLayout(
         /** A range slider's height: room for its two sockets a row apart. */
         const val PAIR_H = 2 * ROW
         /** Inputs shown as one range slider (min, max) by node type. */
-        val RANGE_PAIRS = mapOf("map_range" to listOf("fmin" to "fmax", "tmin" to "tmax"))
+        val RANGE_PAIRS = mapOf("map_range" to listOf("fmin" to "fmax", "tmin" to "tmax"), com.subspace.stickerlab.anim.NodeRanges.TYPE to listOf("lo" to "hi", "tmin" to "tmax"))
         /** The narrowest a card gets. */
         const val MIN_W = 128f
         /** The Math stack: its width, an operation's bar, a compact (unlinked) input row, the add row, the list's top gap. */
@@ -366,7 +378,7 @@ internal class NodeLayout(
             val def = NodeLib.of(n) ?: return NodeLayout(n, null, emptyList(), false, emptyList(), emptyList())
             // the Math stack's settings are on its operations' bars
             val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE) && it.key == "n") }
-            val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ || def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
+            val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ || def.id == NodeLib.BUFFER_WRITE || def.id == NodeLib.BUFFER_READ || def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
             // an Effect stack: a socket for every number value; with the inputs off the left edge only the wired ones show
             val ins = def.visibleInputs { k -> prop(n.id, k) }.let { all ->
                 if (n.type == NodeLib.EFFECTS && !NodeStack.socketsInList(n)) all.filter { !NodeStack.isDriveSock(it.key) || wired?.invoke(it.key) == true } else all
@@ -632,8 +644,8 @@ internal fun SocketDot(
                 while (!dragging && !lifted) {
                     val ev = awaitPointerEvent()
                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                    // a second finger: a pan / zoom, not a wire
-                    if (ev.changes.count { it.pressed } > 1) break
+                    // a second finger anywhere on the canvas: a pan / zoom, not a wire
+                    if (CanvasFingers.most > 1) break
                     if (!ch.pressed) { lifted = true; if (tap != null) ch.consume(); break }
                     val d = ch.positionChange()
                     if (d == Offset.Zero) continue
@@ -647,6 +659,8 @@ internal fun SocketDot(
                 }
                 while (dragging) {
                     val ev = awaitPointerEvent()
+                    // (the canvas has dropped the wire already)
+                    if (CanvasFingers.most > 1) break
                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                     if (!ch.pressed) break
                     val d = ch.positionChange()
@@ -685,6 +699,8 @@ internal fun Modifier.cardAt(screen: () -> Offset, zoom: () -> Float, density: F
 /** How many fingers are on the node canvas (the canvas counts them before its cards see a move; one canvas is shown at a time). */
 internal object CanvasFingers {
     @Volatile var count = 0
+    /** The most fingers there were since the first one came down: more than one = a pan / zoom, whatever they do after. */
+    @Volatile var most = 0
     /** The finger down now landed on a control ([claimsCanvas]): the canvas does not pan with it. */
     @Volatile var claimed = false
 }
@@ -1046,6 +1062,7 @@ private fun HueStrip(c: Int, modifier: Modifier = Modifier, onChange: (Int) -> U
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (CanvasFingers.most > 1) return@awaitEachGesture
                     var moved = false
                     fun set(x: Float) {
                         val h = FloatArray(3); android.graphics.Color.colorToHSV(cur, h)
@@ -1212,12 +1229,13 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
             if (def.id == NodeLib.COLOR_RAMP) RampBar(n.id, m, Modifier.padding(horizontal = 8.dp, vertical = 5.dp).fillMaxWidth().height((NodeLayout.PROP - 10).dp).clickable { onRamp() })
             if (def.id == NodeLib.PICTURE) PictureRow(n, ed)
             if (def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ) GrabRow(n, ed)
+            if (def.id == NodeLib.BUFFER_WRITE || def.id == NodeLib.BUFFER_READ) BufferRow(n, ed)
             if (def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE) ShaderRow(n, ed)
             if (def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES) DataRefRow(n, ed)
             val exposed = ed.graph().exposed
             for (s in lay.side) InputRow(n, s, ed, m, s.key in linked, exposed)
         }
-        if (lay.outs.isNotEmpty()) {
+        if (lay.boxOuts.isNotEmpty()) {
             val shape = nodeCorners(8f)
             Column(
                 Modifier.padding(start = 4.dp, end = 6.dp).widthIn(min = 52.dp, max = 100.dp).height(lay.outsH.dp).clip(shape)
@@ -1225,7 +1243,7 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
                     .padding(vertical = NodeLayout.BOX_PAD.dp, horizontal = 8.dp),
                 horizontalAlignment = Alignment.End,
             ) {
-                for (o in lay.outs) Box(Modifier.height(NodeLayout.ROW.dp), contentAlignment = Alignment.CenterEnd) {
+                for (o in lay.boxOuts) Box(Modifier.height(NodeLayout.ROW.dp), contentAlignment = Alignment.CenterEnd) {
                     Text(def.outLabel?.invoke(o.key) { k -> ed.prop(n.id, k) } ?: o.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -1368,11 +1386,13 @@ private fun GrabRow(n: GNode, ed: NodeEd) {
     val store = n.type == com.subspace.stickerlab.data.Grabs.STORE
     // this graph as it is being edited, and the rest of the scene
     val names = remember(ed.doc, n.ref) { com.subspace.stickerlab.data.Grabs.sources(ed.doc) }
-    val found = store || names.any { it.node.ref == n.ref }
+    val masks = com.subspace.stickerlab.data.Masks
+    val layers = listOf(masks.BEHIND, masks.CHILDREN, masks.BELOW)
+    val found = store || names.any { it.node.ref == n.ref } || n.ref in layers
     val rename = LocalGrabRename.current
     Box(Modifier.fillMaxWidth().height(NodeLayout.PROP.dp).padding(horizontal = 8.dp, vertical = 3.dp)) {
         Text(
-            when { store -> n.ref.ifBlank { "Name it" }; n.ref.isEmpty() -> "Pick a grab ▾"; else -> n.ref + (if (found) "" else " (missing)") + " ▾" },
+            when { store -> n.ref.ifBlank { "Name it" }; n.ref.isEmpty() -> "Pick a grab ▾"; else -> masks.label(n.ref) + (if (found) "" else " (missing)") + " ▾" },
             fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (found && n.ref.isNotBlank()) MaterialTheme.colorScheme.onSurface else Color(0xFFE5484D),
             modifier = Modifier.fillMaxWidth().clip(nodeCorners(4f)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
@@ -1386,6 +1406,7 @@ private fun GrabRow(n: GNode, ed: NodeEd) {
                 if (to.isNotEmpty() && to != n.ref) { if (rename != null && n.ref.isNotEmpty()) rename(n.ref, to) else setRef(to) }
             }
         } else DropdownMenu(open, { open = false }) {
+            layers.forEach { l -> DropdownMenuItem(text = { Text(masks.label(l), fontSize = 13.sp) }, onClick = { setRef(l); open = false }) }
             if (names.isEmpty()) Text("No Grab pass node in the scene yet", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
             names.distinctBy { it.node.ref }.forEach { s ->
                 DropdownMenuItem(
@@ -1396,6 +1417,45 @@ private fun GrabRow(n: GNode, ed: NodeEd) {
                         }
                     },
                     onClick = { setRef(s.node.ref); open = false },
+                )
+            }
+        }
+    }
+}
+
+/** A buffer's name: a Buffer write is named by a tap, a Buffer read picks one of the scene's. */
+@Composable
+private fun BufferRow(n: GNode, ed: NodeEd) {
+    var open by remember { mutableStateOf(false) }
+    val write = n.type == NodeLib.BUFFER_WRITE
+    val names = remember(ed.doc, n.ref) { com.subspace.stickerlab.anim.Buffers.names(ed.doc) }
+    val found = write || names.any { it.first == n.ref }
+    fun setRef(to: String) = ed.setGraph(false) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(ref = to) else it }) }
+    Box(Modifier.fillMaxWidth().height(NodeLayout.PROP.dp).padding(horizontal = 8.dp, vertical = 3.dp)) {
+        Text(
+            when { write -> n.ref.ifBlank { "Name it" }; n.ref.isEmpty() -> "Pick a buffer ▾"; else -> n.ref + (if (found) "" else " (missing)") + " ▾" },
+            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (found && n.ref.isNotBlank()) MaterialTheme.colorScheme.onSurface else Color(0xFFE5484D),
+            modifier = Modifier.fillMaxWidth().clip(nodeCorners(4f)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable { open = true }.padding(horizontal = 6.dp, vertical = 3.dp),
+        )
+        if (write) {
+            if (open) RenameDialog(n.ref, "Name of the buffer", "Buffer read nodes find it by this name") { nm ->
+                open = false
+                val to = nm?.trim().orEmpty()
+                if (to.isNotEmpty()) setRef(to)
+            }
+        } else DropdownMenu(open, { open = false }) {
+            if (names.isEmpty()) Text("No Buffer write node in the scene yet", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+            names.forEach { (name, el) ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(name, fontSize = 13.sp)
+                            Text(el.name.ifBlank { el.kind.label }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    onClick = { setRef(name); open = false },
                 )
             }
         }

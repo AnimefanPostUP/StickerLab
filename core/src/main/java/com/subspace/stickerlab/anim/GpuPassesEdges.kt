@@ -43,8 +43,8 @@ uniform float2 tdl[$TENDRILS];
             if (jj < j0 - 1.5) jj += A.z;
             if (jj > j0 + 1.5) jj -= A.z;
             if (float(i) < A.z && abs(jj - j0) < 1.5 && dd <= lj) {
-                float wdt = 0.45 * (1.0 - dd / lj);
-                float off = abs(a0 + 0.35 * sin(T * (1.6 * dd / maxL - A.w) + tdl[i].y) - jj - 0.5);
+                float wdt = 0.45 * B.x * (1.0 - dd / lj);
+                float off = abs(a0 + 0.35 * B.y * sin(T * (1.6 * dd / maxL - A.w) + tdl[i].y) - jj - 0.5);
                 if (off <= wdt) k = max(k, clamp((wdt - off) * 6.0, 0.0, 1.0) * (1.0 - 0.6 * dd / lj));
             }
         }
@@ -53,7 +53,7 @@ uniform float2 tdl[$TENDRILS];
     }
     return half4(o);""", TENDRIL_DECL) { g ->
             val maxL = reach(g); val k = g.i("count")
-            f4("A", maxL, rim(g), k.toFloat(), g.fr(g.n * g.t))
+            f4("A", maxL, rim(g), k.toFloat(), g.fr(g.n * g.t)); f4("B", g.p("width"), g.p("curl"))
             color4("tdc", g.col("color"))
             // the CPU's own lengths and curls: the same tendrils
             setFloatUniform("tdl", FloatArray(2 * TENDRILS) { i ->
@@ -69,15 +69,16 @@ uniform float2 tdl[$TENDRILS];
     float4 s = here(p);
     float fl = 0.6 + 0.4 * gnoise(x / A.y + 1.5 * cos(T * A.z * t), y / A.y + 1.5 * sin(T * A.z * t), 4.0);
     if (!none(s)) {
-        float rr = A.x * (0.6 + 0.8 * (gnoise(x / A.y, y / A.y, 3.0) * 0.65 + gnoise(x / A.y * 2.1, y / A.y * 2.1, 8.0) * 0.35));
+        float un = 0.6 + 0.8 * (gnoise(x / A.y, y / A.y, 3.0) * 0.65 + gnoise(x / A.y * 2.1, y / A.y * 2.1, 8.0) * 0.35);
+        float rr = A.x * max(0.15, 1.0 + (un - 1.0) * A.w);
         float k = 1.0 - clamp(distIn(x, y) / rr, 0.0, 1.0);
-        float3 o = mix(s.rgb, float3(28.0, 18.0, 12.0) / 255.0, sm(0.0, 0.7, k));
+        float3 o = mix(s.rgb, coal.rgb, sm(0.0, 0.7, k));
         return o4(mix(o, hot.rgb, clamp(sm(0.65, 1.0, k) * amt * fl, 0.0, 1.0)), s.a);
     }
-    float dd = distOut(x, y); float r2 = A.x * 0.6;
+    float dd = distOut(x, y); float r2 = A.x * 0.6 * B.x;
     if (dd <= 0.0 || dd >= r2) return half4(0.0);
-    return o4(hot.rgb, amt * fl * 0.6 * (1.0 - dd / r2));""", "uniform float4 hot;\n") { g ->
-            f4("A", burn(g), max(3f, g.u * 0.03f), g.n.toFloat())
+    return o4(hot.rgb, amt * fl * 0.6 * (1.0 - dd / r2));""", "uniform float4 hot;\nuniform float4 coal;\n") { g ->
+            f4("A", burn(g), max(3f, g.u * 0.03f), g.n.toFloat(), g.p("uneven")); f4("B", g.p("halo")); color4("coal", g.col("coal"))
             color4("hot", g.col("hot"))
         }, outside = true, outline = true, cap = { burn(this) * 2f + 2f }),
     )
@@ -85,7 +86,7 @@ uniform float2 tdl[$TENDRILS];
     private fun burn(g: Gx) = max(2f, (0.01f + g.p("size") * 0.08f) * g.u)
 
     private fun reach(g: Gx) = max(3f, (0.05f + g.p("size") * 0.3f) * g.u)
-    private fun rim(g: Gx) = max(2f, g.u * 0.05f)
+    private fun rim(g: Gx) = max(2f, g.u * 0.05f) * g.p("rim")
     private fun bevel(g: Gx) = (0.02f + g.p("bevel") * 0.12f) * g.u
 
     // ---- neon edges -----------------------------------------------------------------------------------
@@ -94,6 +95,8 @@ uniform float2 tdl[$TENDRILS];
 // a number 0..8 in two of the colors' bytes (alpha 1: nothing is premultiplied away)
 half4 enc8(float v) { float q = floor(clamp(v / 8.0, 0.0, 1.0) * 65535.0 + 0.5); float hi = floor(q / 256.0); return half4(hi / 255.0, (q - hi * 256.0) / 255.0, 0.0, 1.0); }
 float dec8(float4 c) { float2 b = floor(c.rg * 255.0 + 0.5); return (b.x * 256.0 + b.y) / 65535.0 * 8.0; }
+uniform float4 nc1;
+uniform float4 nc2;
 float field(float x, float y) { return dec8(float4(content.eval(float2(clamp(x, 0.0, wh.x - 1.0) + 0.5 + wh.x, clamp(y, 0.0, wh.y - 1.0) + 0.5)))); }
 // Px.blur of the field along one axis (a box of radius r twice = a triangle over -2r..2r), at most 49 taps
 float line(float x, float y, float dx, float dy, float r) {
@@ -130,7 +133,9 @@ half4 main(float2 p) {
     float4 c = here(p);
     float ev = clamp(sobel(x, y) * 1.5 + line(x, y, 0.0, 1.0, A.x) * 3.0, 0.0, 1.0);
     if (ev < 0.01 && none(c)) return half4(0.0);
-    return o4(c.rgb * (1.0 - A.y) + hsv2rgb(fract((x - B.x) / u * 0.6 + (y - B.y) / u * 0.3 - A.z), 0.9, 1.0) * ev, max(c.a, ev));
+    float ph = fract((x - B.x) / u * 0.6 + (y - B.y) / u * 0.3 - A.z);
+    float3 neon = B.z > 1.5 ? mix(nc1.rgb, nc2.rgb, 0.5 + 0.5 * sin(T * ph)) : (B.z > 0.5 ? nc1.rgb : hsv2rgb(ph, 0.9, 1.0));
+    return o4(c.rgb * (1.0 - A.y) + neon * ev, max(c.a, ev));
 }"""
 
     fun sources() = mapOf("relight across" to RELIGHT_ACROSS, "relight down" to RELIGHT_DOWN, "relight" to RELIGHT_LIGHT, "neon edges" to EDGES, "neon edges across" to ACROSS, "neon edges glow" to NEON)
@@ -139,7 +144,10 @@ half4 main(float2 p) {
         rs.setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
         rs.setFloatUniform("u", g.u)
         rs.setFloatUniform("A", max(1, (g.p("width") * 0.012f * g.u).roundToInt()).toFloat(), g.p("dark"), g.fr(g.sp * g.t), 0f)
-        rs.setFloatUniform("B", g.frame.left, g.frame.top, 0f, 0f)
+        rs.setFloatUniform("B", g.frame.left, g.frame.top, g.i("look").toFloat(), 0f)
+        for ((name, key) in listOf("nc1" to "a", "nc2" to "b")) g.col(key).let { c ->
+            rs.setFloatUniform(name, ((c shr 16) and 0xFF) / 255f, ((c shr 8) and 0xFF) / 255f, (c and 0xFF) / 255f, 1f)
+        }
     }
 
     /** Neon edges of [g]'s layer, a pack whose left half is the picture; null = the shaders do not compile here. */
@@ -195,6 +203,7 @@ half4 main(float2 p) {
 
     val RELIGHT_LIGHT = RELIEF + """
 uniform float4 rlc;
+uniform float4 rlc2;
 half4 main(float2 p) {
     if (p.x >= wh.x) return half4(0.0);
     float x = floor(p.x); float y = floor(p.y);
@@ -202,11 +211,15 @@ half4 main(float2 p) {
     if (none(c)) return half4(0.0);
     float dp = B.z * 0.35;
     float3 nv = normalize(float3((height(x - 1.0, y) - height(x + 1.0, y)) * dp, (height(x, y - 1.0) - height(x, y + 1.0)) * dp, 1.0));
-    float sq = sqrt(1.0 - 0.55 * 0.55);
-    float3 l = float3(cos(A.y) * sq, sin(A.y) * sq, 0.55);
+    float sq = sqrt(1.0 - A.x * A.x);
+    float3 l = float3(cos(A.y) * sq, sin(A.y) * sq, A.x);
     float di = max(0.0, dot(nv, l)) * amt;
     float sv = pow(max(0.0, dot(nv, normalize(l + float3(0.0, 0.0, 1.0)))), 10.0 + A.w * 40.0) * A.w * amt;
-    return o4(c.rgb * (A.z + di * rlc.rgb * 1.2) + sv * rlc.rgb, c.a);
+    // the second lamp (a = there is one), across from the first
+    float3 l2 = float3(-l.xy, l.z);
+    float d2 = max(0.0, dot(nv, l2)) * amt * rlc2.a;
+    float s2 = pow(max(0.0, dot(nv, normalize(l2 + float3(0.0, 0.0, 1.0)))), 10.0 + A.w * 40.0) * A.w * amt * rlc2.a;
+    return o4(c.rgb * (A.z + (di * rlc.rgb + d2 * rlc2.rgb) * 1.2) + sv * rlc.rgb + s2 * rlc2.rgb, c.a);
 }"""
 
     /** [d]'s shader with the height read instead of worked out ([GpuPassesStyle.HEIGHT]); null = it has none. */
@@ -243,8 +256,9 @@ float hbl(float x, float y, float bv) {
         setRelief(rs, g, bevel(g), reliefReach(g))
         if (!light) return
         rs.setFloatUniform("amt", g.amt)
-        rs.setFloatUniform("A", 0f, Math.toRadians(((g.p("angle") + 360f * g.sp * g.t) % 360f).toDouble()).toFloat(), g.p("ambient"), g.p("shine"))
+        rs.setFloatUniform("A", g.p("height"), Math.toRadians(((g.p("angle") + 360f * g.sp * g.t) % 360f).toDouble()).toFloat(), g.p("ambient"), g.p("shine"))
         rs.color4("rlc", g.col("color"))
+        rs.color4("rlc2", if (g.i("two") == 1) g.col("color2") or (0xFF shl 24) else 0)
     }
 
     /** Relight of [g]'s layer, a pack whose left half is the picture; null = the shaders do not compile here. */

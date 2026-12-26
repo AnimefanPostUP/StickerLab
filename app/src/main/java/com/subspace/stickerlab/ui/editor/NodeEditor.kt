@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Commit
 import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.OpenWith
@@ -83,7 +84,7 @@ import com.subspace.stickerlab.anim.Implicit
 import com.subspace.stickerlab.anim.Sock
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.Props
-import com.subspace.stickerlab.ui.common.ColorRow
+import com.subspace.stickerlab.ui.common.HueRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -129,6 +130,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -227,9 +229,8 @@ internal fun NodeGraphSummary(m: VisualMod, elId: String, set: (VisualMod, Boole
         if (pin.color) {
             val cs = fx.spec.colors.firstOrNull { it.key == pin.param } ?: continue
             val path = Props.modColor(elId, fx.id, cs.key)
-            ColorRow(
-                label + cs.label, fx.c(cs.key), PATTERN_COLORS,
-                onPick = { v -> put(fx.copy(colors = fx.colors + (cs.key to v)), false) },
+            HueRow(
+                label + cs.label, fx.c(cs.key), { v -> put(fx.copy(colors = fx.colors + (cs.key to v)), true) }, commit,
                 onCustom = { onColor(label + cs.label, path, PATTERN_COLORS) }, propPath = path,
             )
         } else {
@@ -242,9 +243,8 @@ internal fun NodeGraphSummary(m: VisualMod, elId: String, set: (VisualMod, Boole
         when (f.sock.type) {
             ST.COLOR -> {
                 val path = Props.modColor(elId, m.id, f.key)
-                ColorRow(
-                    f.label, m.colors[f.key] ?: f.sock.defColor, PATTERN_COLORS,
-                    onPick = { v -> set(m.copy(colors = m.colors + (f.key to v)), false) },
+                HueRow(
+                    f.label, m.colors[f.key] ?: f.sock.defColor, { v -> set(m.copy(colors = m.colors + (f.key to v)), true) }, commit,
                     onCustom = {
                         if (f.key !in m.colors) set(m.copy(colors = m.colors + (f.key to f.sock.defColor)), false)
                         onColor("${m.title}: ${f.label}", path, PATTERN_COLORS)
@@ -405,6 +405,8 @@ internal fun NodeEditorPanel(
     dockResize: Modifier = Modifier,
     thumbs: com.subspace.stickerlab.ui.editor.NodeThumbView = com.subspace.stickerlab.ui.editor.NodeThumbView(),
     onThumbs: ((selected: String?) -> Unit)? = null,
+    outRanges: androidx.compose.runtime.State<Pair<String, Map<String, String>>?>? = null,
+    onOutRanges: (node: String?) -> Unit = {},
     /** Where the panel's top is (root px), as it is dragged. */
     onTop: (Float) -> Unit = {},
     /** The node shown in the side preview (the upper screen split: the scene left, the node right); null = none of this effect. */
@@ -441,7 +443,6 @@ internal fun NodeEditorPanel(
     var actionReq by remember { mutableStateOf<ActionReq?>(null) }
     val actionPanel: (String?, () -> List<NodeAction>, Boolean) -> Unit = { t, a, c -> actionReq = ActionReq(t, a, c) }
     var stroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
-    var heightFrac by remember { mutableFloatStateOf(0.58f) }
     // landscape: on the right, as tall as the screen; the grip sets its width
     val landscape = LocalLandscape.current
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -477,7 +478,14 @@ internal fun NodeEditorPanel(
     // the canvas's own switches (its ⋮ menu): app settings
     val appPrefs = com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current)
     val prefs by appPrefs.settings.collectAsState()
+    LaunchedEffect(m, selOne, elNow, prefs.nodeOutRanges) { onOutRanges(selOne.takeIf { prefs.nodeOutRanges }) }
     val grid = prefs.nodeGrid
+    val heightFrac = prefs.nodeHeight.coerceIn(0.3f, 0.92f)
+    /** The split preview switched on (with a node) or off by hand: the next time the editor opens as it was left. */
+    fun split(node: String?) { appPrefs.update { it.copy(nodeSplit = node != null) }; onSideNode(node) }
+    LaunchedEffect(elId, m.id) {
+        if (prefs.nodeSplit && sideNode == null) (graph.view?.takeIf { graph.node(it) != null } ?: graph.nodes.firstOrNull { it.type == NodeLib.OUTPUT }?.id)?.let(onSideNode)
+    }
 
     fun toScreen(w: Offset) = Offset(w.x * density * zoom + pan.x, w.y * density * zoom + pan.y)
     /** In the quarter circle at the canvas's top right, a dropped output is previewed. */
@@ -657,6 +665,8 @@ internal fun NodeEditorPanel(
                 id, def.id, x, y, group = sc, ref = when (def.id) {
                     NodeGraph.JUMP_IN -> nextJump(g)
                     com.subspace.stickerlab.data.Grabs.STORE -> com.subspace.stickerlab.data.Grabs.newName(doc, g)
+                    NodeLib.BUFFER_WRITE -> (1..99).map { "Buffer $it" }.first { nm -> com.subspace.stickerlab.anim.Buffers.names(doc).none { it.first == nm } && g.nodes.none { it.ref == nm } }
+                    NodeLib.BUFFER_READ -> (g.nodes.filter { it.type == NodeLib.BUFFER_WRITE }.map { it.ref } + com.subspace.stickerlab.anim.Buffers.names(doc).map { it.first }).distinct().singleOrNull() ?: ""
                     // the scene's only grab pass is the one meant
                     com.subspace.stickerlab.data.Grabs.READ -> com.subspace.stickerlab.data.Grabs.sources(doc).map { it.node.ref }.distinct().singleOrNull() ?: ""
                     else -> ""
@@ -922,7 +932,7 @@ internal fun NodeEditorPanel(
             })
             // beside the Preview: the node's result on the right of the upper screen, the scene left of it
             if (firstOut != null || n.type == NodeLib.OUTPUT) add(NodeAction("Side preview", Icons.Filled.VerticalSplit, Color(0xFFB69DF8), on = sideNode == id, compact = true) {
-                onSideNode(if (sideNode == id) null else id)
+                split(if (sideNode == id) null else id)
             })
             if (exposable(g, n, ed::prop).isNotEmpty()) add(NodeAction("Group input", Icons.Filled.PushPin, on = g.exposed.any { it.startsWith("$id.") }, compact = true) { exposeFor = id })
             if (n.type != NodeLib.OUTPUT) add(NodeAction(if (items.size > 1) "Pack ${items.size}" else "Pack", Icons.Filled.Inventory2, GROUP_COLOR, group = 10, compact = true) { pack(items) })
@@ -1010,7 +1020,7 @@ internal fun NodeEditorPanel(
                 val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * density
                 Row(
                     Modifier.fillMaxHeight().then(if (landscape) Modifier.sidePanelResize(com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current)) else if (dockHeight != null) dockResize else Modifier.pointerInput(Unit) {
-                        detectVerticalDragGestures { ch, dy -> ch.consume(); heightFrac = (heightFrac - dy / screenH).coerceIn(0.3f, 0.92f) }
+                        detectVerticalDragGestures { ch, dy -> ch.consume(); appPrefs.update { it.copy(nodeHeight = (it.nodeHeight - dy / screenH).coerceIn(0.3f, 0.92f)) } }
                     }).padding(start = 2.dp, end = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1057,8 +1067,8 @@ internal fun NodeEditorPanel(
                         if (sideNode != null) "Split preview on (tap: off)" else "Split preview: the scene and the selected node's result side by side",
                         if (sideNode != null) Color(0xFFB69DF8) else null,
                     ) {
-                        if (sideNode != null) onSideNode(null)
-                        else listOfNotNull(selOne, graph.view, graph.nodes.firstOrNull { it.type == NodeLib.OUTPUT }?.id).firstOrNull { graph.node(it) != null }?.let { onSideNode(it) }
+                        if (sideNode != null) split(null)
+                        else listOfNotNull(selOne, graph.view, graph.nodes.firstOrNull { it.type == NodeLib.OUTPUT }?.id).firstOrNull { graph.node(it) != null }?.let { split(it) }
                     }
                     // a wire selected: an orange dot, and the new node goes into it
                     val into = selLink?.takeIf { l -> graph.links.any { it.same(l) } }
@@ -1113,6 +1123,7 @@ internal fun NodeEditorPanel(
             val dot = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             val accent = MaterialTheme.colorScheme.primary
             val plain = MaterialTheme.colorScheme.outline
+            val edNow by rememberUpdatedState(ed)
             val drawing = mode == EdMode.SELECT || (mode == EdMode.CONNECT && connTool != ConnTool.ADJUST)
             Box(
                 Modifier.weight(1f).fillMaxWidth().clipToBounds().background(bg)
@@ -1123,10 +1134,22 @@ internal fun NodeEditorPanel(
                         val fingers = CanvasFingers
                         awaitEachGesture {
                             // a new gesture: no control has it yet (they claim it in this same pass, after the canvas)
-                            fingers.claimed = false
+                            fingers.claimed = false; fingers.most = 0
+                            // the effect as it was when the first finger came down
+                            var before: VisualMod? = null
                             while (true) {
                                 val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                 fingers.count = ev.changes.count { it.pressed }
+                                val one = fingers.most <= 1
+                                fingers.most = maxOf(fingers.most, fingers.count)
+                                if (before == null) before = edNow.mod()
+                                if (fingers.most > 1) {
+                                    // a pan / zoom after all: whatever the first finger was dragging (a slider, a wire, a color) is as it was,
+                                    if (one && fingers.claimed) { val was = before; edNow.change(true) { _, _ -> was } }
+                                    if (one) { wire = null; laneDrag = null }
+                                    // and no control takes any more of this gesture (the canvas's own pan / zoom goes by the places)
+                                    ev.changes.forEach { it.consume() }
+                                }
                                 if (fingers.count == 0) break
                             }
                         }
@@ -1321,6 +1344,7 @@ internal fun NodeEditorPanel(
                     )
                 }
                 }
+                if (prefs.nodeOutRanges && mode != EdMode.SELECT) view.nodes.firstOrNull { it.n.id == selOne }?.let { OutRangeLabels(it, outRanges, { zoom }, ::toScreen) }
                 // the preview: a circle on the start of the previewed output's wire (tap: the preview goes)
                 previewMark(graph, view)?.let { (vid, at) ->
                     PreviewMark(graph.view == vid, { toScreen(at) }, { zoom }) {
@@ -1441,6 +1465,12 @@ internal fun NodeEditorPanel(
                                 leadingIcon = { Icon(Icons.Filled.Image, null, Modifier.size(18.dp)) },
                                 trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodePreviews, null) },
                                 onClick = { appPrefs.update { it.copy(nodePreviews = !it.nodePreviews) } },
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Output ranges of the selected node", fontSize = 13.sp) },
+                                leadingIcon = { Icon(Icons.Filled.Straighten, null, Modifier.size(18.dp)) },
+                                trailingIcon = { androidx.compose.material3.Checkbox(prefs.nodeOutRanges, null) },
+                                onClick = { appPrefs.update { it.copy(nodeOutRanges = !it.nodeOutRanges) } },
                             )
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("Big sockets of the selected node", fontSize = 13.sp) },
@@ -1985,14 +2015,14 @@ internal fun recommendedNodes(t: ST, into: Boolean): List<NodeDef> {
         ST.IMAGE -> listOf("element", NodeLib.PICTURE, com.subspace.stickerlab.data.Grabs.READ, NodeLib.EFFECTS, "blur", "filter", "noise", NodeLib.COLOR_RAMP)
         ST.COLOR -> listOf("rgb", "mix_color", NodeLib.COLOR_RAMP, "combine_color", "hsv", "element", "noise")
         ST.VECTOR -> listOf("texcoord", "vector", "combine_xyz", "vector_math", "mapping", "polar", "noise")
-        ST.FLOAT -> listOf("value", "math", "time", "loop", "map_range", "noise", "random_value", NodeLib.DEPTH)
+        ST.FLOAT -> listOf("value", "math", "time", "loop", "map_range", com.subspace.stickerlab.anim.NodeRanges.TYPE, "noise", "random_value", NodeLib.DEPTH)
         ST.MATRIX -> listOf(com.subspace.stickerlab.anim.MotionNodes.TRANSFORM, com.subspace.stickerlab.anim.MotionNodes.STACK)
         ST.ANY -> listOf("value", "rgb", "vector", "math", "mix_color", "element", "noise")
     } else when (t) {
         ST.IMAGE -> listOf(NodeLib.EFFECTS, "blur", "filter", "mix_color", "alpha_over", "bright_contrast", "sample", com.subspace.stickerlab.data.Grabs.STORE)
         ST.COLOR -> listOf("mix_color", "separate_color", NodeLib.COLOR_RAMP, "hsv", "bright_contrast", "set_alpha", com.subspace.stickerlab.anim.ExtraNodes.COLOR_TO_VECTOR)
-        ST.VECTOR -> listOf("separate_xyz", "vector_math", "mapping", "vector_rotate", "mix_vector", "noise", "sample")
-        ST.FLOAT -> listOf("math", "map_range", NodeLib.COLOR_RAMP, "mix_value", com.subspace.stickerlab.anim.FloatCurve.TYPE, "clamp", "combine_xyz")
+        ST.VECTOR -> listOf("separate_xyz", "vector_math", com.subspace.stickerlab.anim.NodeRanges.VTYPE, "mapping", "vector_rotate", "mix_vector", "noise", "sample")
+        ST.FLOAT -> listOf("math", com.subspace.stickerlab.anim.NodeRanges.TYPE, "map_range", NodeLib.COLOR_RAMP, "mix_value", com.subspace.stickerlab.anim.FloatCurve.TYPE, "clamp", "combine_xyz", NodeLib.DEPTH_OUT)
         ST.MATRIX -> listOf(com.subspace.stickerlab.anim.MotionNodes.TRANSFORM, "vector_math", "mapping")
         ST.ANY -> listOf("math", "vector_math", "mix_color", NodeLib.COLOR_RAMP, "map_range", NodeLib.EFFECTS)
     }
@@ -2109,6 +2139,9 @@ internal fun NodeEditorHost(
     thumbs: androidx.compose.runtime.State<NodeThumbView>? = null,
     onThumbs: ((elId: String, modId: String, selected: String?) -> Unit)? = null,
     onThumbsGone: () -> Unit = {},
+    /** The ranges beside the selected node's outputs: whose and what, and asking for a node's. */
+    outRanges: androidx.compose.runtime.State<Pair<String, Map<String, String>>?>? = null,
+    onOutRanges: (elId: String, modId: String, node: String?) -> Unit = { _, _, _ -> },
     onPanelTop: (Float) -> Unit = {},
     /** The editor closed while previewing a node: the preview of Node effect (element, effect) is switched off. */
     onPreviewOff: (elId: String, modId: String) -> Unit = { _, _ -> },
@@ -2131,6 +2164,7 @@ internal fun NodeEditorHost(
         mod, elId, doc, { nm, live -> set(elId, modId, nm, live) }, commit, onColor, onClose = { onOpen(null) }, onSave = { onSave(elId to modId) }, modifier = modifier,
         dockHeight = dockHeight, dockResize = dockResize,
         thumbs = thumbs?.value ?: NodeThumbView(), onThumbs = onThumbs?.let { f -> { sel -> f(elId, modId, sel) } }, onTop = onPanelTop,
+        outRanges = outRanges, onOutRanges = { onOutRanges(elId, modId, it) },
         sideNode = side?.takeIf { it.first == elId && it.second == modId }?.third,
         onSideNode = { node -> onSide(node?.let { Triple(elId, modId, it) }) },
     )
@@ -2178,7 +2212,44 @@ private fun NodeThumbsLayer(nodes: List<NodeLayout>, thumbs: NodeThumbView, sele
             CheckerBackdrop()
             if (sel && live != null) androidx.compose.foundation.Image(live[tick], null, Modifier.fillMaxSize())
             else if (still != null) androidx.compose.foundation.Image(still, null, Modifier.fillMaxSize(), filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
+            // the lowest and highest value it gives over the loop
+            thumbs.ranges[id]?.let { t ->
+                val fs = with(LocalDensity.current) { (7.5f * zoom()).dp.toSp() }
+                Text(t, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.62f)), color = Color.White, fontSize = fs, lineHeight = fs * 1.25f, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
         }
+    }
+}
+
+/** Beside each output of the selected node [lay]: the lowest and highest value it gives over the element and the loop. Taps pass through. */
+@Composable
+private fun OutRangeLabels(lay: NodeLayout, ranges: androidx.compose.runtime.State<Pair<String, Map<String, String>>?>?, zoom: () -> Float, toScreen: (Offset) -> Offset) {
+    // (null: still being sampled)
+    val found = ranges?.value?.takeIf { it.first == lay.n.id }?.second
+    val density = LocalDensity.current
+    val shape = RoundedCornerShape(5.dp)
+    // folded, all outputs sit on one spot: their labels below each other, by name
+    val together = lay.outs.size > 1 && lay.outs.map { lay.outPos(it.key) }.distinct().size == 1
+    lay.outs.forEachIndexed { i, o ->
+        if (o.type == ST.MATRIX || (o.type == ST.IMAGE && NodeLib.isItemOut(o.key))) return@forEachIndexed
+        val t = if (found == null) "…" else found[o.key] ?: "no value"
+        val at = lay.outPos(o.key) ?: return@forEachIndexed
+        // (still readable zoomed out)
+        val fs = with(density) { (9f * zoom()).coerceIn(8f, 16f).dp.toSp() }
+        Text(
+            if (together) "${o.label}: $t" else t,
+            Modifier.layout { measurable, room ->
+                val p = measurable.measure(androidx.compose.ui.unit.Constraints())
+                layout(0, 0) {
+                    val s = toScreen(at)
+                    // (never past the canvas's right edge while its output is in view)
+                    val x = s.x + 9f * density.density * zoom()
+                    val most = room.maxWidth - p.width - 4f * density.density
+                    p.place((if (s.x < room.maxWidth) minOf(x, most).coerceAtLeast(0f) else x).roundToInt(), (s.y - p.height / 2f + if (together) i * p.height * 1.1f else 0f).roundToInt())
+                }
+            }.border(1.dp, typeColor(o.type), shape).background(Color.Black.copy(alpha = 0.78f), shape).padding(horizontal = 5.dp, vertical = 1.dp),
+            color = Color.White, fontSize = fs, lineHeight = fs * 1.25f, maxLines = 1, softWrap = false,
+        )
     }
 }
 

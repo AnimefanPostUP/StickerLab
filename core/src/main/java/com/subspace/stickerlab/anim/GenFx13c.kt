@@ -68,30 +68,30 @@ fun GenReg.thirteenthFxC() {
     fx(
         ModType.DASHCAM, "Dashcam", K,
         "Dashcam footage: dark corners, a blinking REC dot, the date and time, the speed and a GPS line stamped on.",
-        listOf(amount("Vignette", 0.5f), b("gps", "GPS line", true), speed("Blinks / loop", 1, 8, 2)),
+        listOf(amount("Vignette", 0.5f), b("gps", "GPS line", true), speed("Blinks / loop", 1, 8, 2), ch("unit", "Speed unit", 0, "km/h", "mph")),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val pad = mn * 0.04f; val ts = mn * 0.042f
-            val white = 0xFFF2F2F2.toInt(); val sh = 0xCC000000.toInt()
+            val white = col("color"); val sh = 0xCC000000.toInt()
             if (amt > 0f) {
                 radGrad(p, r.centerX(), r.centerY(), hypot(r.width(), r.height()) * 0.55f, intArrayOf(0, 0, withA(C13_BLACK, ink(amt * 0.8f))), floatArrayOf(0f, 0.55f, 1f))
                 c.drawRect(r, p); p.shader = null
             }
-            if (step(n * 2) % 2 == 0) { fill(p, 0xFFFF2A2A.toInt()); c.drawCircle(r.left + pad + ts * 0.4f, r.top + pad + ts * 0.5f, ts * 0.35f, p) }
+            if (step(n * 2) % 2 == 0) { fill(p, col("rec")); c.drawCircle(r.left + pad + ts * 0.4f, r.top + pad + ts * 0.5f, ts * 0.35f, p) }
             lbl(c, p, "REC", r.left + pad + ts, r.top + pad + ts * 0.5f, ts, white, shadow = sh)
             lbl(c, p, "FRONT", r.right - pad, r.top + pad + ts * 0.5f, ts * 0.85f, white, Paint.Align.RIGHT, shadow = sh)
             val secs = 17 + (t * 30f).toInt()
             lbl(c, p, "2026/05/14 08:%02d:%02d".format(42 + secs / 60, secs % 60), r.left + pad, r.bottom - pad - ts * 0.5f, ts, white, shadow = sh)
             val kmh = 52 + (8f * osc(1) + 3f * osc(3, 0.3f)).toInt()
-            lbl(c, p, "%d km/h".format(kmh), r.right - pad, r.bottom - pad - ts * 0.5f, ts, white, Paint.Align.RIGHT, shadow = sh)
+            lbl(c, p, if (i("unit") == 1) "%d mph".format((kmh * 0.621f).toInt()) else "%d km/h".format(kmh), r.right - pad, r.bottom - pad - ts * 0.5f, ts, white, Paint.Align.RIGHT, shadow = sh)
             if (p("gps") > 0.5f) lbl(c, p, "N 48.1372  E 11.5756", r.left + pad, r.bottom - pad - ts * 1.8f, ts * 0.85f, white, shadow = sh)
             true
         },
-        blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Stamp", 0xFFF2F2F2), col("rec", "REC dot", 0xFFFF2A2A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.DRONE_HUD, "Drone HUD", K,
         "A drone camera's overlay: height, distance, battery, gimbal angle, a tilting horizon line and a center reticle.",
-        listOf(b("horizon", "Horizon line", true), speed("Drifts", 0, 4, 1), lineW(), lineSoft()),
+        listOf(b("horizon", "Horizon line", true), speed("Drifts", 0, 4, 1), lineW(), lineSoft(), ch("reticle", "Reticle", 0, "Circle", "Cross", "Brackets"), f("tilt", "Horizon tilt", 0f, 30f, 4f)),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val pad = mn * 0.04f; val ts = mn * 0.04f; val hc = col("color")
             val lw = max(1f, u * 0.003f); val ox = r.centerX(); val oy = r.centerY()
@@ -108,7 +108,7 @@ fun GenReg.thirteenthFxC() {
             lbl(c, p, "GIMBAL -30°", r.right - pad, r.bottom - pad - ts * 1.6f, ts, hc, Paint.Align.RIGHT)
             lbl(c, p, "H.S 4.2 m/s", r.right - pad, r.bottom - pad - ts * 0.4f, ts, hc, Paint.Align.RIGHT)
             if (p("horizon") > 0.5f) {
-                c.save(); c.rotate(if (sp == 0) 0f else 4f * osc(n, 0.1f), ox, oy)
+                c.save(); c.rotate(if (sp == 0) 0f else p("tilt") * osc(n, 0.1f), ox, oy)
                 stroke(p, withA(hc, 200), lw); val hw = r.width() * 0.3f
                 c.drawLine(ox - hw, oy, ox - hw * 0.3f, oy, p); c.drawLine(ox + hw * 0.3f, oy, ox + hw, oy, p)
                 stroke(p, withA(hc, 120), lw * 0.8f)
@@ -119,9 +119,18 @@ fun GenReg.thirteenthFxC() {
                 c.restore()
             }
             stroke(p, hc, lw); val rr = mn * 0.035f
-            c.drawCircle(ox, oy, rr, p)
-            c.drawLine(ox - rr * 2f, oy, ox - rr * 1.3f, oy, p); c.drawLine(ox + rr * 1.3f, oy, ox + rr * 2f, oy, p)
-            c.drawLine(ox, oy + rr * 1.3f, ox, oy + rr * 2f, p)
+            when (i("reticle")) {
+                1 -> { c.drawLine(ox - rr * 1.5f, oy, ox + rr * 1.5f, oy, p); c.drawLine(ox, oy - rr * 1.5f, ox, oy + rr * 1.5f, p) }
+                2 -> for (sx in intArrayOf(-1, 1)) for (sy in intArrayOf(-1, 1)) {
+                    val x = ox + sx * rr * 1.5f; val y = oy + sy * rr * 1.5f
+                    c.drawLine(x, y, x - sx * rr * 0.6f, y, p); c.drawLine(x, y, x, y - sy * rr * 0.6f, p)
+                }
+                else -> {
+                    c.drawCircle(ox, oy, rr, p)
+                    c.drawLine(ox - rr * 2f, oy, ox - rr * 1.3f, oy, p); c.drawLine(ox + rr * 1.3f, oy, ox + rr * 2f, oy, p)
+                    c.drawLine(ox, oy + rr * 1.3f, ox, oy + rr * 2f, p)
+                }
+            }
             true
         },
         colors = listOf(col("color", "HUD", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false,
@@ -129,7 +138,7 @@ fun GenReg.thirteenthFxC() {
     fx(
         ModType.HISTOGRAM, "Histogram", K,
         "A live RGB histogram of the picture in a see-through box in a corner, like a camera's exposure display.",
-        listOf(ch("corner", "Corner", 3, "Top left", "Top right", "Bottom left", "Bottom right"), size("Box size", 0.4f), b("lum", "Brightness line", true), lineW(), lineSoft()),
+        listOf(ch("corner", "Corner", 3, "Top left", "Top right", "Bottom left", "Bottom right"), size("Box size", 0.4f), b("lum", "Brightness line", true), lineW(), lineSoft(), ch("style", "Style", 0, "Filled", "Bars"), f("back", "Box darkness", 0f, 1f, 153f / 255f, TrackHint.OPACITY)),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val bw = mn * (0.3f + 0.35f * p("size")); val bh = bw * 0.55f; val mg = mn * 0.04f
             val corner = i("corner")
@@ -149,7 +158,7 @@ fun GenReg.thirteenthFxC() {
             }
             var mxv = 1e-3f
             for (k in 0 until nb) mxv = max(mxv, max(hr[k], max(hg[k], hb[k])))
-            fill(p, 0x99000000.toInt()); c.drawRoundRect(x0, y0, x0 + bw, y0 + bh, mn * 0.015f, mn * 0.015f, p)
+            fill(p, ink(p("back")) shl 24); c.drawRoundRect(x0, y0, x0 + bw, y0 + bh, mn * 0.015f, mn * 0.015f, p)
             stroke(p, 0x33FFFFFF, max(1f, mn * 0.003f))
             for (j in 1..3) c.drawLine(x0 + bw * j / 4f, y0, x0 + bw * j / 4f, y0 + bh, p)
             val ip = bw * 0.06f; val left = x0 + ip; val wd = bw - ip * 2f; val base = y0 + bh - ip; val hgt = bh - ip * 2.2f
@@ -159,7 +168,12 @@ fun GenReg.thirteenthFxC() {
                 path.lineTo(left + wd, base); path.close(); return path
             }
             val chs = intArrayOf(0xFFFF3B3B.toInt(), 0xFF3BFF5A.toInt(), 0xFF3B7BFF.toInt())
-            for ((k, v) in listOf(hr, hg, hb).withIndex()) { fill(p, withA(chs[k], 150)); p.blendMode = BlendMode.PLUS; c.drawPath(shape(v), p) }
+            val bars = i("style") == 1
+            for ((k, v) in listOf(hr, hg, hb).withIndex()) {
+                fill(p, withA(chs[k], 150)); p.blendMode = BlendMode.PLUS
+                if (bars) for (j in 0 until nb) c.drawRect(left + j * wd / nb, base - cl(v[j] / mxv) * hgt, left + (j + 0.8f) * wd / nb, base, p)
+                else c.drawPath(shape(v), p)
+            }
             p.blendMode = null
             if (p("lum") > 0.5f) {
                 var lm = 1e-3f; for (v in hl) lm = max(lm, v)
@@ -176,13 +190,14 @@ fun GenReg.thirteenthFxC() {
     fx(
         ModType.PEEK_FINGERS, "Peeking through fingers", K,
         "Too scary to watch: two hands cover the screen and the fingers spread apart to peek, then close again.",
-        listOf(f("open", "Spread", 0f, 1f, 0.7f), b("blur", "Out of focus", true), speed("Peeks / loop", 1, 6, 2), lineW()),
+        listOf(f("open", "Spread", 0f, 1f, 0.7f), b("blur", "Out of focus", true), speed("Peeks / loop", 1, 6, 2), lineW(), ch("hands", "Hands", 0, "Both", "Left", "Right"), b("nails", "Nails", false)),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val k = p("open") * pulse(n)
             val skin = col("color"); val dark = mix(skin, 0xFF3A2218.toInt(), 0.35f)
             val hw = r.width() / 2f; val palmTop = r.top + r.height() * 0.55f; val len = r.height() * 0.62f; val fw = hw * 0.23f
             val bm = if (p("blur") > 0.5f) BlurMaskFilter(max(0.5f, mn * 0.012f), BlurMaskFilter.Blur.NORMAL) else null
-            for (side in intArrayOf(-1, 1)) {
+            val hands = when (i("hands")) { 1 -> intArrayOf(-1); 2 -> intArrayOf(1); else -> intArrayOf(-1, 1) }
+            for (side in hands) {
                 val bx = r.centerX() + side * hw * 0.5f
                 linGrad(p, bx - hw * 0.5f, 0f, bx + hw * 0.5f, 0f, intArrayOf(dark, skin, dark)); p.maskFilter = bm
                 c.drawRoundRect(bx - hw * 0.52f, palmTop - fw * 0.3f, bx + hw * 0.52f, r.bottom + mn * 0.2f, fw * 0.8f, fw * 0.8f, p)
@@ -195,27 +210,39 @@ fun GenReg.thirteenthFxC() {
                     c.drawRoundRect(fx0 - fw * 0.5f, palmTop - fl, fx0 + fw * 0.5f, palmTop + fw * 1.5f, fw * 0.5f, fw * 0.5f, p)
                     stroke(p, withA(dark, 90), fw * 0.05f); p.maskFilter = bm
                     c.drawLine(fx0 - fw * 0.3f, palmTop - fl * 0.45f, fx0 + fw * 0.3f, palmTop - fl * 0.45f, p)
+                    if (p("nails") > 0.5f) {
+                        fill(p, col("nail")); p.maskFilter = bm
+                        c.drawRoundRect(fx0 - fw * 0.3f, palmTop - fl + fw * 0.12f, fx0 + fw * 0.3f, palmTop - fl + fw * 0.8f, fw * 0.3f, fw * 0.3f, p)
+                    }
                     c.restore()
                 }
             }
             p.maskFilter = null; p.shader = null; true
         },
-        colors = listOf(col("color", "Skin", 0xFFE0A884)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Skin", 0xFFE0A884), col("nail", "Nails", 0xFFD6455D)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.CHAIN_FENCE, "Chain-link fence", K,
         "Seen through a chain-link fence close to the camera: a soft, out-of-focus diamond mesh that sways a little.",
-        listOf(size("Mesh size", 0.4f), f("blur", "Out of focus", 0f, 1f, 0.6f), speed("Sways", 0, 4, 1), lineW()),
+        listOf(size("Mesh size", 0.4f), f("blur", "Out of focus", 0f, 1f, 0.6f), speed("Sways", 0, 4, 1), lineW(), ch("pattern", "Wire mesh", 0, "Diamonds", "Squares", "Bars")),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val s = mn * (0.06f + 0.14f * p("size")); val wc = col("color")
             val dx = if (sp == 0) 0f else osc(n) * s * 0.2f; val dy = if (sp == 0) 0f else osc(n, 0.25f) * s * 0.08f
             val bm = BlurMaskFilter(max(0.5f, s * (0.02f + 0.12f * p("blur"))), BlurMaskFilter.Blur.NORMAL)
             val hgt = r.height() + s * 2f
             c.save(); c.clipRect(r); c.translate(dx, dy)
+            val pattern = i("pattern")
             for (pass in 0..1) {
                 if (pass == 0) stroke(p, wc, s * 0.12f) else stroke(p, withA(mix(wc, -1, 0.5f), 140), s * 0.04f)
                 p.maskFilter = bm
                 val o = if (pass == 0) 0f else -s * 0.03f
+                if (pattern != 0) {
+                    var vx = r.left - s
+                    while (vx < r.right + s) { c.drawLine(vx + o, r.top - s, vx + o, r.bottom + s, p); vx += s }
+                    if (pattern == 1) { var hy = r.top - s; while (hy < r.bottom + s) { c.drawLine(r.left - s, hy + o, r.right + s, hy + o, p); hy += s } }
+                    else { c.drawLine(r.left - s, r.top + s + o, r.right + s, r.top + s + o, p); c.drawLine(r.left - s, r.bottom - s + o, r.right + s, r.bottom - s + o, p) }
+                    continue
+                }
                 var x = r.left - hgt - s
                 while (x < r.right + s) {
                     c.drawLine(x + o, r.top - s + o, x + hgt + o, r.top - s + hgt + o, p)
@@ -230,14 +257,16 @@ fun GenReg.thirteenthFxC() {
     fx(
         ModType.SCORE_BUG, "Score bug", K,
         "A sports broadcast's score bug: two team names, the score, the period and a running clock, flashing when someone scores.",
-        listOf(speed("Goals / loop", 1, 6, 2), b("clock", "Game clock", true)),
+        listOf(speed("Goals / loop", 1, 6, 2), b("clock", "Game clock", true), ch("corner", "Corner", 0, "Top left", "Top right", "Bottom left", "Bottom right")),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val ts = mn * 0.045f; val pad = mn * 0.035f; val st = step(n); val q = fr(n * t)
             val names = m.text.split(' ').filter { it.isNotBlank() }
             val na = names.getOrElse(0) { "HOM" }.take(4).uppercase(); val nb = names.getOrElse(1) { "AWY" }.take(4).uppercase()
             val sa = 1 + (st + 1) / 2; val sb = st / 2; val homeScored = st % 2 == 0
-            val x0 = r.left + pad; val y0 = r.top + pad; val bh = ts * 1.6f; val tw = ts * 3.2f; val sw = ts * 1.6f; val cw = if (p("clock") > 0.5f) ts * 5f else 0f
+            val bh = ts * 1.6f; val tw = ts * 3.2f; val sw = ts * 1.6f; val cw = if (p("clock") > 0.5f) ts * 5f else 0f
             val total = tw * 2f + sw * 2f + cw
+            val corner = i("corner")
+            val x0 = if (corner % 2 == 0) r.left + pad else r.right - pad - total; val y0 = if (corner < 2) r.top + pad else r.bottom - pad - bh
             fill(p, 0xE6101418.toInt()); c.drawRoundRect(x0, y0, x0 + total, y0 + bh, bh * 0.2f, bh * 0.2f, p)
             fill(p, col("color")); c.drawRect(x0, y0, x0 + tw, y0 + bh, p)
             fill(p, col("away")); c.drawRect(x0 + tw + sw * 2f, y0, x0 + tw * 2f + sw * 2f, y0 + bh, p)
@@ -262,11 +291,12 @@ fun GenReg.thirteenthFxC() {
     fx(
         ModType.NOW_PLAYING, "Now playing", K,
         "A music player card: a little cover of the view, the song title and artist, a moving progress bar and playback buttons.",
-        listOf(b("buttons", "Buttons", true), speed("Plays / loop", 1, 4, 1)),
+        listOf(b("buttons", "Buttons", true), speed("Plays / loop", 1, 4, 1), ch("place", "Card at", 0, "Bottom", "Top", "Middle")),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val pad = mn * 0.04f; val ch0 = mn * 0.3f; val q = fr(n * t); val ac = col("color")
-            val card = RectF(r.left + pad, r.bottom - pad - ch0, r.right - pad, r.bottom - pad); val rad = mn * 0.04f
-            fill(p, 0xE01A1A1F.toInt()); c.drawRoundRect(card, rad, rad, p)
+            val cardTop = when (i("place")) { 1 -> r.top + pad; 2 -> r.centerY() - ch0 / 2f; else -> r.bottom - pad - ch0 }
+            val card = RectF(r.left + pad, cardTop, r.right - pad, if (i("place") == 0) r.bottom - pad else cardTop + ch0); val rad = mn * 0.04f
+            fill(p, col("card")); c.drawRoundRect(card, rad, rad, p)
             val ts0 = ch0 - pad * 1.2f; val thumb = RectF(card.left + pad * 0.6f, card.top + pad * 0.6f, card.left + pad * 0.6f + ts0, card.top + pad * 0.6f + ts0)
             c.save(); c.clipPath(c13round(thumb, mn * 0.015f))
             fill(p, 0xFF2C2C33.toInt()); c.drawRect(thumb, p)
@@ -292,12 +322,12 @@ fun GenReg.thirteenthFxC() {
             }
             true
         },
-        colors = listOf(col("color", "Progress", 0xFFFF7A45)), blend = ModBlend.OVER, clip = false, text = "Summer Loop",
+        colors = listOf(col("color", "Progress", 0xFFFF7A45), col("card", "Card", 0xE01A1A1F)), blend = ModBlend.OVER, clip = false, text = "Summer Loop",
     )
     fx(
         ModType.LOCK_SCREEN, "Lock screen", K,
         "A phone's lock screen over the view: a padlock, a big clock and date, notification cards and a swipe-up bar.",
-        listOf(n("count", "Notifications", 0, 3, 2, TrackHint.PLAIN), b("dim", "Darken", true), lineW(), lineSoft()),
+        listOf(n("count", "Notifications", 0, 3, 2, TrackHint.PLAIN), b("dim", "Darken", true), lineW(), lineSoft(), n("hour", "Hour", 0, 23, 7, TrackHint.PLAIN), n("minute", "Minute", 0, 59, 30, TrackHint.PLAIN)),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val ox = r.centerX(); val pad = mn * 0.05f
             if (p("dim") > 0.5f) { linGrad(p, 0f, r.top, 0f, r.bottom, intArrayOf(0x88000000.toInt(), 0x22000000, 0x66000000)); c.drawRect(r, p); p.shader = null }
@@ -305,7 +335,7 @@ fun GenReg.thirteenthFxC() {
             stroke(p, -1, max(1f, ls * 0.25f)); c.drawArc(ox - ls * 0.6f, ly - ls * 1.1f, ox + ls * 0.6f, ly + ls * 0.1f, 180f, 180f, false, p)
             c.drawLine(ox - ls * 0.6f, ly - ls * 0.5f, ox - ls * 0.6f, ly, p); c.drawLine(ox + ls * 0.6f, ly - ls * 0.5f, ox + ls * 0.6f, ly, p)
             fill(p, -1); c.drawRoundRect(ox - ls, ly - ls * 0.05f, ox + ls, ly + ls * 1.2f, ls * 0.25f, ls * 0.25f, p)
-            c13txt(c, p, "07:30", ox, r.top + mn * 0.2f, mn * 0.2f, -1, tf = Typeface.create(Typeface.DEFAULT, Typeface.BOLD), shadow = 0x55000000)
+            c13txt(c, p, "%02d:%02d".format(java.util.Locale.ROOT, i("hour"), i("minute")), ox, r.top + mn * 0.2f, mn * 0.2f, col("color"), tf = Typeface.create(Typeface.DEFAULT, Typeface.BOLD), shadow = 0x55000000)
             c13txt(c, p, "Monday, 14 May", ox, r.top + mn * 0.33f, mn * 0.045f, -1, tf = Typeface.DEFAULT, shadow = 0x55000000)
             val chh = mn * 0.13f; val gap = mn * 0.02f
             for (k in 0 until i("count")) {
@@ -332,16 +362,17 @@ fun GenReg.thirteenthFxC() {
             }
             true
         },
-        blend = ModBlend.OVER, clip = false, text = "Message",
+        colors = listOf(col("color", "Clock", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false, text = "Message",
     )
     fx(
         ModType.NOTIFICATION, "Notification banner", K,
         "A notification banner drops in from the top with an app icon, a title and a message, stays a moment, then slides away.",
-        listOf(ch("style", "Style", 0, "Light", "Dark"), speed("Banners / loop", 1, 4, 1)),
+        listOf(ch("style", "Style", 0, "Light", "Dark"), speed("Banners / loop", 1, 4, 1), ch("from", "Comes from", 0, "Top", "Bottom")),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = fr(n * t)
             val inK = sm(0f, 0.08f, q) * (1f - sm(0.7f, 0.8f, q)); if (inK <= 0.001f) return@draw false
-            val bh = mn * 0.17f; val pad = mn * 0.035f; val y0 = r.top + pad - (1f - inK) * (bh + pad * 2f); val dark = i("style") == 1
+            val bh = mn * 0.17f; val pad = mn * 0.035f; val low = i("from") == 1
+            val y0 = if (low) r.bottom - pad - bh + (1f - inK) * (bh + pad * 2f) else r.top + pad - (1f - inK) * (bh + pad * 2f); val dark = i("style") == 1
             val card = RectF(r.left + pad, y0, r.right - pad, y0 + bh); val rad = bh * 0.25f
             fill(p, 0x33000000); c.drawRoundRect(card.left, card.top + bh * 0.05f, card.right, card.bottom + bh * 0.05f, rad, rad, p)
             fill(p, if (dark) 0xF0202024.toInt() else 0xF2F5F5F7.toInt()); c.drawRoundRect(card, rad, rad, p)
@@ -361,14 +392,14 @@ fun GenReg.thirteenthFxC() {
     fx(
         ModType.PAUSE_MENU, "Pause menu", K,
         "The game is paused: the picture goes dim and soft, a PAUSED title and a menu appear, with a blinking selector moving.",
-        listOf(amount("Dim", 0.6f), f("blur", "Blur", 0f, 1f, 0.5f), speed("Selector moves", 1, 6, 3)),
+        listOf(amount("Dim", 0.6f), f("blur", "Blur", 0f, 1f, 0.5f), speed("Selector moves", 1, 6, 3), ch("side", "Menu side", 0, "Middle", "Left", "Right")),
         draw { c, p ->
-            val r = scr(); val mn = min(r.width(), r.height()); val ox = r.centerX(); val oy = r.centerY(); val ac = col("color")
+            val r = scr(); val mn = min(r.width(), r.height()); val ox = r.centerX() + when (i("side")) { 1 -> -r.width() * 0.22f; 2 -> r.width() * 0.22f; else -> 0f }; val oy = r.centerY(); val ac = col("color")
             val bl = if (p("blur") > 0f) fx.blurred(ctx.layer, max(1f, p("blur") * mn * 0.03f), true, true) else ctx.layer
             val k = 1f - amt * 0.75f
             p.reset(); p.isFilterBitmap = true; p.colorFilter = ColorMatrixColorFilter(scaleCm(k, k, k)); bl.draw(c, 0f, 0f, p); p.colorFilter = null
             fill(p, withA(C13_BLACK, ink(amt * 0.35f))); c.drawRect(r, p)
-            text(c, p, m.text.ifBlank { "PAUSED" }, ox, r.top + r.height() * 0.3f, mn * 0.13f, -1, C13_BLACK)
+            text(c, p, m.text.ifBlank { "PAUSED" }, ox, r.top + r.height() * 0.3f, mn * 0.13f, col("title"), C13_BLACK)
             val items = listOf("RESUME", "OPTIONS", "QUIT"); val sel = step(n) % 3; val ts = mn * 0.055f
             for ((j, s) in items.withIndex()) {
                 val y = oy + j * mn * 0.1f
@@ -377,21 +408,21 @@ fun GenReg.thirteenthFxC() {
             }
             true
         },
-        colors = listOf(col("color", "Selected", 0xFFFFD23F)), clip = false, text = "PAUSED",
+        colors = listOf(col("color", "Selected", 0xFFFFD23F), col("title", "Title", 0xFFFFFFFF)), clip = false, text = "PAUSED",
     )
     fx(
         ModType.VERSUS_HUD, "Fighting game HUD", K,
         "A fighting game's HUD: two health bars that drain with hits, player names, a round timer and markers, and ROUND 1 / FIGHT! at the start.",
-        listOf(b("intro", "ROUND / FIGHT intro", true), speed("Rounds / loop", 1, 4, 1), lineW(), lineSoft()),
+        listOf(b("intro", "ROUND / FIGHT intro", true), speed("Rounds / loop", 1, 4, 1), lineW(), lineSoft(), f("hits", "Damage taken", 0f, 1.8f, 1f)),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = fr(n * t); val pad = mn * 0.04f; val bh = mn * 0.045f; val tw = mn * 0.14f
             val bw = (r.width() - pad * 2f - tw) / 2f - pad * 0.5f; val hc = col("color"); val ox = r.centerX(); val y0 = r.top + pad
             val names = m.text.split(' ').filter { it.isNotBlank() }
-            val hp = floatArrayOf(1f - floor(cl((q - 0.25f) / 0.7f) * 5f) * 0.11f, 1f - floor(cl((q - 0.3f) / 0.7f) * 4f) * 0.13f)
+            val hp = floatArrayOf(1f - floor(cl((q - 0.25f) / 0.7f) * 5f) * 0.11f * p("hits"), 1f - floor(cl((q - 0.3f) / 0.7f) * 4f) * 0.13f * p("hits"))
             for (side in 0..1) {
                 val x0 = if (side == 0) r.left + pad else ox + tw / 2f + pad * 0.5f
                 fill(p, 0xCC1A1A1A.toInt()); c.drawRect(x0, y0, x0 + bw, y0 + bh, p)
-                fill(p, 0xFFD32F2F.toInt())
+                fill(p, col("lost"))
                 val h = hp[side]
                 if (side == 0) { c.drawRect(x0 + bw * (1f - h), y0, x0 + bw, y0 + bh, p) } else c.drawRect(x0, y0, x0 + bw * h, y0 + bh, p)
                 fill(p, hc)
@@ -413,12 +444,12 @@ fun GenReg.thirteenthFxC() {
             }
             true
         },
-        colors = listOf(col("color", "Health", 0xFFFFD21F)), blend = ModBlend.OVER, clip = false, text = "KAI ROXY",
+        colors = listOf(col("color", "Health", 0xFFFFD21F), col("lost", "Lost health", 0xFFD32F2F)), blend = ModBlend.OVER, clip = false, text = "KAI ROXY",
     )
     fx(
         ModType.RACING_HUD, "Racing HUD", K,
         "A racing game's HUD: speedometer with a swinging needle and gear, lap counter, lap time, position and a mini track map.",
-        listOf(b("map", "Track map", true), speed("Laps / loop", 1, 4, 1), lineW(), lineSoft()),
+        listOf(b("map", "Track map", true), speed("Laps / loop", 1, 4, 1), lineW(), lineSoft(), n("laps", "Laps in race", 2, 9, 3, TrackHint.PLAIN), ch("unit", "Speed unit", 0, "km/h", "mph")),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = fr(n * t); val pad = mn * 0.04f; val ts = mn * 0.045f
             val v = 150f + 90f * osc(n * 2, 0.1f) + 20f * osc(n * 5)
@@ -432,13 +463,13 @@ fun GenReg.thirteenthFxC() {
             val na = (135f + 270f * v / 300f) * PIF / 180f
             stroke(p, col("color"), max(1.5f, rr * 0.05f)); c.drawLine(dx, dy, dx + cos(na) * rr * 0.85f, dy + sin(na) * rr * 0.85f, p)
             fill(p, 0xFF333333.toInt()); c.drawCircle(dx, dy, rr * 0.1f, p)
-            lbl(c, p, "%3d".format(v.toInt()), dx, dy + rr * 0.45f, rr * 0.28f, -1, Paint.Align.CENTER, shadow = 0)
-            lbl(c, p, "km/h", dx, dy + rr * 0.7f, rr * 0.13f, 0xFFBBBBBB.toInt(), Paint.Align.CENTER, shadow = 0)
+            lbl(c, p, "%3d".format((if (i("unit") == 1) v * 0.621f else v).toInt()), dx, dy + rr * 0.45f, rr * 0.28f, -1, Paint.Align.CENTER, shadow = 0)
+            lbl(c, p, if (i("unit") == 1) "mph" else "km/h", dx, dy + rr * 0.7f, rr * 0.13f, 0xFFBBBBBB.toInt(), Paint.Align.CENTER, shadow = 0)
             val gear = (1 + (v / 50f).toInt()).coerceAtMost(6)
             fill(p, 0xAA000000.toInt()); c.drawRoundRect(dx - rr - ts * 2.2f, dy - ts, dx - rr - ts * 0.4f, dy + ts, ts * 0.2f, ts * 0.2f, p)
             lbl(c, p, gear.toString(), dx - rr - ts * 1.3f, dy, ts * 1.4f, 0xFFFFD23F.toInt(), Paint.Align.CENTER, shadow = 0)
-            val lap = floor(n * t).toInt() % 3 + 1
-            lbl(c, p, "LAP $lap/3", r.left + pad, r.top + pad + ts * 0.5f, ts, -1)
+            val lap = floor(n * t).toInt() % i("laps") + 1
+            lbl(c, p, "LAP $lap/${i("laps")}", r.left + pad, r.top + pad + ts * 0.5f, ts, -1)
             val ms = (q * 84000f).toInt()
             lbl(c, p, "%d:%02d.%02d".format(ms / 60000, ms / 1000 % 60, ms / 10 % 100), r.left + pad, r.top + pad + ts * 1.7f, ts * 0.8f, 0xFFDDDDDD.toInt())
             lbl(c, p, "POS", r.right - pad - ts * 2.6f, r.top + pad + ts * 0.5f, ts * 0.7f, 0xFFDDDDDD.toInt(), Paint.Align.RIGHT)
@@ -467,7 +498,7 @@ fun GenReg.thirteenthFxC() {
     fx(
         ModType.BATTLE_MENU, "Battle menu", K,
         "A retro role-playing battle: a command box with a moving cursor, the party's HP and MP bars, and a damage number popping up.",
-        listOf(b("damage", "Damage numbers", true), speed("Turns / loop", 1, 6, 2), lineW(), lineSoft()),
+        listOf(b("damage", "Damage numbers", true), speed("Turns / loop", 1, 6, 2), lineW(), lineSoft(), n("hit", "Damage number", 1, 999, 128, TrackHint.PLAIN)),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val boxH = r.height() * 0.32f; val pad = mn * 0.025f; val bc = col("color")
             val box = RectF(r.left + pad, r.bottom - pad - boxH, r.right - pad, r.bottom - pad)
@@ -496,11 +527,11 @@ fun GenReg.thirteenthFxC() {
             if (p("damage") > 0.5f) {
                 val qq = fr(n * t); val y = cy - mn * 0.1f - qq * mn * 0.15f
                 val a = 1f - sm(0.6f, 1f, qq)
-                if (a > 0.01f) text(c, p, "128", cx, y, mn * 0.09f * (1f + 0.4f * (1f - sm(0f, 0.1f, qq))), withA(-1, ink(a)), withA(0xFF8A0000.toInt(), ink(a)))
+                if (a > 0.01f) text(c, p, i("hit").toString(), cx, y, mn * 0.09f * (1f + 0.4f * (1f - sm(0f, 0.1f, qq))), withA(-1, ink(a)), withA(col("damageEdge"), ink(a)))
             }
             true
         },
-        colors = listOf(col("color", "Window", 0xFF1C2C8C)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Window", 0xFF1C2C8C), col("damageEdge", "Damage outline", 0xFF8A0000)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.HANDHELD_CONSOLE, "Handheld console", K,
@@ -525,7 +556,8 @@ fun GenReg.thirteenthFxC() {
             val press = sp > 0 && step(n * 4) % 4 == 0
             val br = side * 0.13f; val ax = r.right - side * 0.32f; val bxx = r.right - side * 0.66f
             for ((k, pos) in listOf(ax to oy - side * 0.12f, bxx to oy + side * 0.12f).withIndex()) {
-                fill(p, if (k == 0 && press) 0xFF9E2A36.toInt() else 0xFFE84855.toInt()); c.drawCircle(pos.first, pos.second, br, p)
+                val bt = col("button")
+                fill(p, if (k == 0 && press) (if (bt == 0xFFE84855.toInt()) 0xFF9E2A36.toInt() else mix(bt, C13_BLACK, 0.32f)) else bt); c.drawCircle(pos.first, pos.second, br, p)
                 lbl(c, p, if (k == 0) "A" else "B", pos.first, pos.second + br * 1.7f, br * 0.7f, 0xFF333333.toInt(), Paint.Align.CENTER, shadow = 0)
             }
             fill(p, 0xFF55555C.toInt())
@@ -534,7 +566,7 @@ fun GenReg.thirteenthFxC() {
             for (k in 0..4) { val sx = r.left + side * (0.2f + k * 0.12f); c.drawLine(sx, r.bottom - m0 - side * 0.1f, sx + side * 0.15f, r.bottom - m0 - side * 0.45f, p) }
             true
         },
-        colors = listOf(col("color", "Body", 0xFF6C5CE7)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Body", 0xFF6C5CE7), col("button", "Buttons", 0xFFE84855)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.LAPTOP, "Laptop screen", K,
@@ -548,12 +580,12 @@ fun GenReg.thirteenthFxC() {
             stroke(p, bc, max(1f, mn * 0.006f)); c.drawRect(r.left, r.top, r.right, baseTop, p)
             fill(p, 0xFF050506.toInt()); c.drawCircle(inner.centerX(), r.top + bz * 0.65f, bz * 0.22f, p)
             fill(p, 0xFF2C3A55.toInt()); c.drawCircle(inner.centerX(), r.top + bz * 0.65f, bz * 0.1f, p)
-            fill(p, 0xFF3BD16F.toInt()); c.drawCircle(inner.centerX() + bz * 0.5f, r.top + bz * 0.65f, bz * 0.06f, p)
+            fill(p, col("led")); c.drawCircle(inner.centerX() + bz * 0.5f, r.top + bz * 0.65f, bz * 0.06f, p)
             fill(p, 0xFF2A2B2F.toInt()); c.drawRect(r.left + r.width() * 0.08f, baseTop - bz * 0.4f, r.right - r.width() * 0.08f, baseTop, p)
             val deck = Path().apply { moveTo(r.left, baseTop); lineTo(r.right, baseTop); lineTo(r.right + r.width() * 0.04f, r.bottom + 2f); lineTo(r.left - r.width() * 0.04f, r.bottom + 2f); close() }
             linGrad(p, 0f, baseTop, 0f, r.bottom, intArrayOf(mix(bc, -1, 0.25f), mix(bc, C13_BLACK, 0.15f))); c.drawPath(deck, p); p.shader = null
             if (p("keys") > 0.5f) {
-                val rows = 4; val cols = 12; fill(p, 0xFF2B2C30.toInt())
+                val rows = 4; val cols = 12; fill(p, col("keycap"))
                 for (j in 0 until rows) {
                     val f0 = j / rows.toFloat(); val f1 = (j + 0.8f) / rows
                     val y0 = baseTop + kb * (0.12f + 0.62f * f0); val y1 = baseTop + kb * (0.12f + 0.62f * f1)
@@ -566,14 +598,14 @@ fun GenReg.thirteenthFxC() {
             }
             true
         },
-        colors = listOf(col("color", "Body", 0xFFB8BCC2)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Body", 0xFFB8BCC2), col("keycap", "Keys", 0xFF2B2C30), col("led", "Camera light", 0xFF3BD16F)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.GROUND_GLASS, "Ground glass", K,
         "Looking down into a twin-lens camera: a square, mirrored picture on ground glass with a grid and a bright middle, dark hood around.",
-        listOf(b("mirror", "Mirrored", true), b("grid", "Grid", true), amount("Edge falloff", 0.5f), speed("Sways", 0, 4, 1), lineW(), lineSoft()),
+        listOf(b("mirror", "Mirrored", true), b("grid", "Grid", true), amount("Edge falloff", 0.5f), speed("Sways", 0, 4, 1), lineW(), lineSoft(), n("div", "Grid divisions", 2, 8, 3, TrackHint.PLAIN), f("square", "Screen size", 0.5f, 0.98f, 0.84f, TrackHint.WIDTH)),
         draw { c, p ->
-            val r = scr(); val mn = min(r.width(), r.height()); val s = mn * 0.84f
+            val r = scr(); val mn = min(r.width(), r.height()); val s = mn * p("square"); val div = i("div")
             val ox = r.centerX() + (if (sp == 0) 0f else osc(n) * mn * 0.01f); val oy = r.centerY() + (if (sp == 0) 0f else osc(n, 0.25f) * mn * 0.006f)
             val sq = RectF(ox - s / 2f, oy - s / 2f, ox + s / 2f, oy + s / 2f)
             fill(p, col("color")); c.drawRect(r, p)
@@ -596,7 +628,7 @@ fun GenReg.thirteenthFxC() {
             for (k in 1..12) c.drawCircle(sq.centerX(), sq.centerY(), s * 0.06f * k, p)
             if (p("grid") > 0.5f) {
                 stroke(p, 0x77000000, max(1f, u * 0.002f))
-                for (j in 1..2) { c.drawLine(sq.left + s * j / 3f, sq.top, sq.left + s * j / 3f, sq.bottom, p); c.drawLine(sq.left, sq.top + s * j / 3f, sq.right, sq.top + s * j / 3f, p) }
+                for (j in 1 until div) { c.drawLine(sq.left + s * j / div, sq.top, sq.left + s * j / div, sq.bottom, p); c.drawLine(sq.left, sq.top + s * j / div, sq.right, sq.top + s * j / div, p) }
             }
             fill(p, 0x22FFFFFF)
             for (k in 0 until 40) c.drawCircle(sq.left + hash(k, 1) * s, sq.top + hash(k, 2) * s, max(0.5f, u * 0.001f), p)
@@ -609,7 +641,7 @@ fun GenReg.thirteenthFxC() {
     fx(
         ModType.COCKPIT, "Cockpit window", K,
         "Inside a spaceship cockpit: a window with struts, side panels with blinking lights, and a glowing HUD reticle and readouts.",
-        listOf(b("hud", "HUD", true), speed("Blinks / loop", 1, 12, 4), lineW(), lineSoft()),
+        listOf(b("hud", "HUD", true), speed("Blinks / loop", 1, 12, 4), lineW(), lineSoft(), n("lights", "Lights per row", 4, 24, 14, TrackHint.PLAIN), b("strut", "Middle strut", true)),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val fc = col("color"); val hc = col("hud")
             val mg = mn * 0.05f; val c0 = mn * 0.15f; val wb = r.bottom - r.height() * 0.25f
@@ -620,9 +652,9 @@ fun GenReg.thirteenthFxC() {
             }
             val frame = Path().apply { fillType = Path.FillType.EVEN_ODD; addRect(r.left - 2f, r.top - 2f, r.right + 2f, r.bottom + 2f, Path.Direction.CW); addPath(win) }
             linGrad(p, 0f, r.top, 0f, r.bottom, intArrayOf(mix(fc, -1, 0.1f), mix(fc, C13_BLACK, 0.3f))); c.drawPath(frame, p); p.shader = null
-            fill(p, fc); c.drawRect(r.centerX() - mn * 0.012f, r.top, r.centerX() + mn * 0.012f, wb, p)
-            val st = step(n); val lw = (r.width() - mg * 2f) / 14f
-            for (k in 0 until 14) for (row in 0..1) {
+            if (p("strut") > 0.5f) { fill(p, fc); c.drawRect(r.centerX() - mn * 0.012f, r.top, r.centerX() + mn * 0.012f, wb, p) }
+            val st = step(n); val lights = i("lights"); val lw = (r.width() - mg * 2f) / lights
+            for (k in 0 until lights) for (row in 0..1) {
                 val on = hash(k, row, st + 1) > 0.4f; val cc = when ((hash(k, row, 7) * 3f).toInt()) { 0 -> 0xFFFF4D4D.toInt(); 1 -> 0xFF4DFF88.toInt(); else -> 0xFFFFC24D.toInt() }
                 fill(p, if (on) cc else withA(cc, 50))
                 val x = r.left + mg + k * lw + lw * 0.2f; val y = wb + r.height() * (0.06f + row * 0.07f)
@@ -652,7 +684,7 @@ fun GenReg.thirteenthFxC() {
     fx(
         ModType.CAR_DASHBOARD, "Driver's view", K,
         "From the driver's seat: windshield pillars and the mirror, the dashboard with two gauges, and the steering wheel, bumping a little.",
-        listOf(b("wheel", "Steering wheel", true), speed("Bumps", 0, 8, 3), lineW(), lineSoft()),
+        listOf(b("wheel", "Steering wheel", true), speed("Bumps", 0, 8, 3), lineW(), lineSoft(), ch("drive", "Steering on", 0, "Left", "Right"), f("steer", "Steering", 0f, 45f, 4f)),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val dc = col("color"); val w = r.width(); val h = r.height()
             c.save(); c.translate(0f, if (sp == 0) 0f else osc(n * 2) * mn * 0.004f)
@@ -667,18 +699,19 @@ fun GenReg.thirteenthFxC() {
             val dash = Path().apply { moveTo(r.left - 2f, r.bottom + 2f); lineTo(r.left - 2f, dTop + h * 0.04f); quadTo(r.centerX(), dTop - h * 0.05f, r.right + 2f, dTop + h * 0.06f); lineTo(r.right + 2f, r.bottom + 2f); close() }
             linGrad(p, 0f, dTop, 0f, r.bottom, intArrayOf(mix(dc, -1, 0.08f), mix(dc, C13_BLACK, 0.4f))); c.drawPath(dash, p); p.shader = null
             val gR = mn * 0.07f
+            val seat = if (i("drive") == 1) 0.68f else 0.32f
             for (k in 0..1) {
-                val gx = r.left + w * 0.32f + (k - 0.5f) * gR * 2.3f; val gy = dTop + h * 0.11f
+                val gx = r.left + w * seat + (k - 0.5f) * gR * 2.3f; val gy = dTop + h * 0.11f
                 fill(p, 0xFF0A0A0C.toInt()); c.drawCircle(gx, gy, gR, p)
                 stroke(p, 0xFF6A6E75.toInt(), max(1f, gR * 0.06f)); c.drawCircle(gx, gy, gR, p)
                 stroke(p, 0xFFCCCCCC.toInt(), max(1f, gR * 0.03f))
                 for (j in 0..8) { val a = (135f + 270f * j / 8f) * PIF / 180f; c.drawLine(gx + cos(a) * gR * 0.75f, gy + sin(a) * gR * 0.75f, gx + cos(a) * gR * 0.9f, gy + sin(a) * gR * 0.9f, p) }
                 val na = (135f + 270f * (0.45f + 0.15f * osc(n.coerceAtLeast(1), k * 0.3f) + k * 0.1f)) * PIF / 180f
-                stroke(p, 0xFFFF7A1A.toInt(), max(1f, gR * 0.07f)); c.drawLine(gx, gy, gx + cos(na) * gR * 0.8f, gy + sin(na) * gR * 0.8f, p)
+                stroke(p, col("needle"), max(1f, gR * 0.07f)); c.drawLine(gx, gy, gx + cos(na) * gR * 0.8f, gy + sin(na) * gR * 0.8f, p)
             }
             if (p("wheel") > 0.5f) {
-                val wx = r.left + w * 0.32f; val wy = r.bottom + h * 0.12f; val wr = h * 0.32f
-                c.save(); c.rotate(4f * osc(1), wx, wy)
+                val wx = r.left + w * seat; val wy = r.bottom + h * 0.12f; val wr = h * 0.32f
+                c.save(); c.rotate(p("steer") * osc(1), wx, wy)
                 stroke(p, 0xFF2A2B2F.toInt(), mn * 0.05f); c.drawCircle(wx, wy, wr, p)
                 stroke(p, 0xFF2A2B2F.toInt(), mn * 0.035f); c.drawLine(wx - wr, wy, wx + wr, wy, p)
                 fill(p, 0xFF2A2B2F.toInt()); c.drawCircle(wx, wy, wr * 0.3f, p)
@@ -686,14 +719,14 @@ fun GenReg.thirteenthFxC() {
             }
             c.restore(); true
         },
-        colors = listOf(col("color", "Dashboard", 0xFF1B1C1F)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Dashboard", 0xFF1B1C1F), col("needle", "Needles", 0xFFFF7A1A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.STORYBOARD, "Storyboard panel", K,
         "The view as a sketched storyboard panel on paper: a pencil frame, scene and shot numbers, a camera arrow and notes.",
-        listOf(b("notes", "Notes", true), speed("Line boil", 0, 12, 6), lineW(), lineSoft()),
+        listOf(b("notes", "Notes", true), speed("Line boil", 0, 12, 6), lineW(), lineSoft(), n("scene", "Scene", 1, 99, 12, TrackHint.PLAIN), n("shot", "Shot", 1, 99, 4, TrackHint.PLAIN), b("arrow", "Camera arrow", true)),
         draw { c, p ->
-            val r = scr(); val mn = min(r.width(), r.height()); val paper = col("color"); val pencil = 0xFF3D3D40.toInt()
+            val r = scr(); val mn = min(r.width(), r.height()); val paper = col("color"); val pencil = col("pencil")
             val hdr = mn * 0.1f; val ftr = if (p("notes") > 0.5f) r.height() * 0.22f else mn * 0.05f; val side = mn * 0.05f
             val panel = RectF(r.left + side, r.top + hdr, r.right - side, r.bottom - ftr)
             fill(p, paper); c.drawPath(frameHole(r, panel, 0f), p)
@@ -704,15 +737,17 @@ fun GenReg.thirteenthFxC() {
             c13sketch(c, p, panel.left, panel.top - ov, panel.left, panel.bottom + ov, bk * 7 + 3, jit)
             c13sketch(c, p, panel.right, panel.top - ov, panel.right, panel.bottom + ov, bk * 7 + 4, jit)
             val hand = Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC)
-            c13txt(c, p, "SC. 12", panel.left, r.top + hdr / 2f, hdr * 0.4f, pencil, Paint.Align.LEFT, hand)
-            c13txt(c, p, "SHOT 4", panel.right, r.top + hdr / 2f, hdr * 0.4f, pencil, Paint.Align.RIGHT, hand)
+            c13txt(c, p, "SC. ${i("scene")}", panel.left, r.top + hdr / 2f, hdr * 0.4f, pencil, Paint.Align.LEFT, hand)
+            c13txt(c, p, "SHOT ${i("shot")}", panel.right, r.top + hdr / 2f, hdr * 0.4f, pencil, Paint.Align.RIGHT, hand)
             val ay = panel.bottom - panel.height() * 0.15f; val ax0 = panel.left + panel.width() * 0.2f; val ax1 = panel.right - panel.width() * 0.2f
             stroke(p, pencil, max(1f, mn * 0.005f))
+            if (p("arrow") > 0.5f) {
             val arrow = Path().apply { moveTo(ax0, ay); quadTo((ax0 + ax1) / 2f, ay - panel.height() * 0.12f, ax1, ay) }
             c.drawPath(arrow, p)
             val ah = mn * 0.03f
             c13sketch(c, p, ax1, ay, ax1 - ah, ay - ah * 0.9f, bk * 7 + 5, jit * 0.5f); c13sketch(c, p, ax1, ay, ax1 - ah * 1.2f, ay + ah * 0.3f, bk * 7 + 6, jit * 0.5f)
             c13txt(c, p, "PAN", (ax0 + ax1) / 2f, ay - panel.height() * 0.13f, mn * 0.04f, pencil, tf = hand)
+            }
             stroke(p, withA(pencil, 140), max(1f, mn * 0.003f)); p.pathEffect = DashPathEffect(floatArrayOf(mn * 0.02f, mn * 0.012f), 0f)
             val fi = panel.width() * 0.15f; c.drawRect(panel.left + fi, panel.top + fi * 0.6f, panel.right - fi, panel.bottom - fi * 0.6f, p); p.pathEffect = null
             if (p("notes") > 0.5f) {
@@ -724,12 +759,12 @@ fun GenReg.thirteenthFxC() {
             }
             true
         },
-        colors = listOf(col("color", "Paper", 0xFFF3EFE6)), blend = ModBlend.OVER, clip = false, text = "Hero looks up",
+        colors = listOf(col("color", "Paper", 0xFFF3EFE6), col("pencil", "Pencil", 0xFF3D3D40)), blend = ModBlend.OVER, clip = false, text = "Hero looks up",
     )
     fx(
         ModType.TRADING_CARD, "Trading card", K,
         "The view as a collectible card: a name banner with HP and a type gem, a stats box, and a shiny holo sheen sweeping over the border.",
-        listOf(b("stats", "Stats box", true), speed("Shines / loop", 1, 4, 1), lineW(), lineSoft()),
+        listOf(b("stats", "Stats box", true), speed("Shines / loop", 1, 4, 1), lineW(), lineSoft(), n("hp", "HP", 10, 340, 120, TrackHint.PLAIN), f("holo", "Holo sheen", 0f, 2f, 1f, TrackHint.OPACITY)),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val bw = mn * 0.05f; val top = mn * 0.13f; val bc = col("color")
             val bot = if (p("stats") > 0.5f) r.height() * 0.25f else bw
@@ -740,13 +775,16 @@ fun GenReg.thirteenthFxC() {
             val ww = r.width() * 0.5f; val d = hypot(r.width(), r.height())
             val x = lerp(r.left - ww - d * 0.3f, r.right + ww + d * 0.3f, fr(n * t))
             val holo = intArrayOf(0, 0x77FF4D4D, 0x77FFE14D, 0x774DFF88, 0x774DD2FF, 0x77B44DFF, 0)
+            val sheen = p("holo")
+            if (sheen != 1f) for (k in holo.indices) holo[k] = holo[k] and 0xFFFFFF or ((0x77 * sheen).toInt().coerceIn(0, 255) shl 24)
+            if (sheen != 1f) { holo[0] = 0; holo[holo.size - 1] = 0 }
             linGrad(p, x - ww, 0f, x + ww, 0f, holo); c.drawRect(x - ww, r.centerY() - d, x + ww, r.centerY() + d, p); p.shader = null
             c.restore()
             stroke(p, 0xFF5A4A1A.toInt(), max(1f, mn * 0.006f)); c.drawRect(art, p)
             val ink0 = 0xFF1A1A1A.toInt(); val ty = r.top + top * 0.55f
             lbl(c, p, m.text.ifBlank { "Sticker Hero" }, r.left + bw * 1.4f, ty, top * 0.4f, ink0, mono = false, shadow = 0)
             val gr = top * 0.28f; val gx = r.right - bw * 1.4f - gr
-            lbl(c, p, "HP 120", gx - gr * 1.5f, ty, top * 0.32f, 0xFFB3261E.toInt(), Paint.Align.RIGHT, mono = false, shadow = 0)
+            lbl(c, p, "HP ${i("hp")}", gx - gr * 1.5f, ty, top * 0.32f, 0xFFB3261E.toInt(), Paint.Align.RIGHT, mono = false, shadow = 0)
             radGrad(p, gx - gr * 0.3f, ty - gr * 0.3f, gr * 1.3f, intArrayOf(-1, col("gem"), mix(col("gem"), C13_BLACK, 0.4f)), floatArrayOf(0f, 0.35f, 1f)); c.drawCircle(gx, ty, gr, p); p.shader = null
             stroke(p, ink0, max(1f, gr * 0.12f)); c.drawCircle(gx, ty, gr, p)
             if (p("stats") > 0.5f) {
@@ -766,7 +804,7 @@ fun GenReg.thirteenthFxC() {
     fx(
         ModType.MAGAZINE_COVER, "Magazine cover", K,
         "The view as a magazine cover: a big masthead title, the issue line, cover lines down the sides, a NEW! badge and a barcode.",
-        listOf(b("lines", "Cover lines", true), b("barcode", "Barcode", true)),
+        listOf(b("lines", "Cover lines", true), b("barcode", "Barcode", true), n("issue", "Issue", 1, 999, 42, TrackHint.PLAIN), b("badge", "NEW! badge", true).copy(visible = { k -> k("lines") > 0.5f })),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val pad = mn * 0.04f; val tc = col("color"); val ac = col("accent"); val sh = 0x88000000.toInt()
             val title = m.text.ifBlank { "GLOSS" }
@@ -774,16 +812,18 @@ fun GenReg.thirteenthFxC() {
             p.reset(); p.typeface = serif; p.textSize = 100f; val w100 = max(1f, p.measureText(title))
             val sz = min((r.width() - pad * 2f) / w100 * 100f, mn * 0.3f)
             c13txt(c, p, title, r.centerX(), r.top + pad + sz * 0.4f, sz, tc, tf = serif, shadow = 0x55000000)
-            lbl(c, p, "MAY 2026  •  ISSUE 42", r.centerX(), r.top + pad + sz * 0.95f, mn * 0.03f, -1, Paint.Align.CENTER, mono = false, shadow = sh)
+            lbl(c, p, "MAY 2026  •  ISSUE ${i("issue")}", r.centerX(), r.top + pad + sz * 0.95f, mn * 0.03f, -1, Paint.Align.CENTER, mono = false, shadow = sh)
             if (p("lines") > 0.5f) {
                 val ts = mn * 0.05f; val y0 = r.top + r.height() * 0.45f
                 val left = listOf("10 WAYS" to ac, "TO LOOK CUTE" to -1, "THE BIG" to ac, "INTERVIEW" to -1)
                 for ((k, l) in left.withIndex()) lbl(c, p, l.first, r.left + pad, y0 + k * ts * 1.25f + (k / 2) * ts * 0.6f, if (l.second == ac) ts * 1.1f else ts * 0.75f, l.second, mono = false, shadow = sh)
                 lbl(c, p, "SUMMER", r.right - pad, y0 + ts * 0.5f, ts * 1.1f, ac, Paint.Align.RIGHT, mono = false, shadow = sh)
                 lbl(c, p, "SPECIAL", r.right - pad, y0 + ts * 1.7f, ts * 0.75f, -1, Paint.Align.RIGHT, mono = false, shadow = sh)
+                if (p("badge") > 0.5f) {
                 val bx = r.right - pad - mn * 0.08f; val by = r.top + r.height() * 0.3f; val br = mn * 0.07f
                 val star = Path(); star(star, bx, by, br, 12, 0.8f); fill(p, ac); c.drawPath(star, p)
                 c.save(); c.rotate(-15f, bx, by); lbl(c, p, "NEW!", bx, by, br * 0.55f, 0xFF111111.toInt(), Paint.Align.CENTER, mono = false, shadow = 0); c.restore()
+                }
             }
             if (p("barcode") > 0.5f) {
                 val bw = mn * 0.2f; val bh = mn * 0.11f; val x0 = r.left + pad; val y0 = r.bottom - pad - bh
@@ -799,10 +839,11 @@ fun GenReg.thirteenthFxC() {
     fx(
         ModType.MOVIE_POSTER, "Movie poster", K,
         "The view as a movie poster: a tagline at the top, a big title, COMING SOON and a block of tiny condensed credits.",
-        listOf(b("credits", "Credits block", true)),
+        listOf(b("credits", "Credits block", true), f("fade", "Bottom shade", 0f, 0.8f, 0.45f, TrackHint.HEIGHT)),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val tc = col("color"); val ac = col("accent"); val ox = r.centerX(); val pad = mn * 0.05f
-            linGrad(p, 0f, r.bottom - r.height() * 0.45f, 0f, r.bottom, intArrayOf(0, 0xE6000000.toInt())); c.drawRect(r.left, r.bottom - r.height() * 0.45f, r.right, r.bottom, p)
+            val shade = r.height() * p("fade")
+            if (shade > 0f) { linGrad(p, 0f, r.bottom - shade, 0f, r.bottom, intArrayOf(col("shade") and 0xFFFFFF, col("shade"))); c.drawRect(r.left, r.bottom - shade, r.right, r.bottom, p) }
             linGrad(p, 0f, r.top, 0f, r.top + r.height() * 0.2f, intArrayOf(0xA0000000.toInt(), 0)); c.drawRect(r.left, r.top, r.right, r.top + r.height() * 0.2f, p); p.shader = null
             val cond = Typeface.create("sans-serif-condensed", Typeface.BOLD); val condL = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
             c13txt(c, p, "THIS SUMMER, EVERYTHING STICKS.", ox, r.top + mn * 0.07f, mn * 0.035f, 0xDDFFFFFF.toInt(), tf = condL, spacing = 0.15f, maxW = r.width() - pad * 2f)
@@ -820,7 +861,7 @@ fun GenReg.thirteenthFxC() {
             }
             true
         },
-        colors = listOf(col("color", "Title", 0xFFFFFFFF), col("accent", "Accent", 0xFFFFB13D)), blend = ModBlend.OVER, clip = false, text = "THE STICKER",
+        colors = listOf(col("color", "Title", 0xFFFFFFFF), col("accent", "Accent", 0xFFFFB13D), col("shade", "Bottom shade", 0xE6000000)), blend = ModBlend.OVER, clip = false, text = "THE STICKER",
     )
     fx(
         ModType.EDIT_TIMELINE, "Editing timeline", K,
@@ -848,7 +889,7 @@ fun GenReg.thirteenthFxC() {
                 var x = tl; var j = 0
                 while (x < r.right - pad) {
                     val cw0 = (r.right - pad - tl) * (0.18f + 0.3f * hash(k, j, 1)); val x1 = min(r.right - pad, x + cw0)
-                    val cc = if (audio) 0xFF2EBD6B.toInt() else if (k % 2 == 0) 0xFF3D7BFF.toInt() else 0xFFB45CFF.toInt()
+                    val cc = if (audio) col("audio") else if (k % 2 == 0) col("video") else col("video2")
                     fill(p, cc); c.drawRoundRect(x + mn * 0.003f, y0 + rowH * 0.12f, x1 - mn * 0.003f, y0 + rowH * 0.88f, mn * 0.006f, mn * 0.006f, p)
                     if (audio) {
                         stroke(p, 0x99FFFFFF.toInt(), max(1f, mn * 0.002f)); var wx = x + mn * 0.01f; var wi = 0
@@ -862,30 +903,32 @@ fun GenReg.thirteenthFxC() {
             fill(p, pc); c.drawPath(Path().apply { moveTo(px - mn * 0.015f, top - mn * 0.035f); lineTo(px + mn * 0.015f, top - mn * 0.035f); lineTo(px, top - mn * 0.015f); close() }, p)
             true
         },
-        colors = listOf(col("color", "Playhead", 0xFFFF3B30)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Playhead", 0xFFFF3B30), col("video", "Clips", 0xFF3D7BFF), col("video2", "Other clips", 0xFFB45CFF), col("audio", "Sound", 0xFF2EBD6B)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.SPLIT_SCREEN, "Split screen", K,
         "Two-player split screen: the view twice, one above the other or side by side, player 2 a moment later, with a divider and P1 / P2 tags.",
-        listOf(ch("layout", "Layout", 0, "Top / bottom", "Side by side"), b("labels", "P1 / P2 tags", true), f("lag", "Player 2 later", 0f, 1f, 0.5f)),
+        listOf(ch("layout", "Layout", 0, "Top / bottom", "Side by side", "Four players"), b("labels", "P1 / P2 tags", true), f("lag", "Player 2 later", 0f, 1f, 0.5f), f("width", "Divider", 0f, 4f, 1f, TrackHint.WIDTH)),
         draw { c, p ->
-            val r = scr(); val mn = min(r.width(), r.height()); val vert = i("layout") == 0; val lag = p("lag"); val labels = p("labels") > 0.5f
-            val halves = if (vert) listOf(RectF(r.left, r.top, r.right, r.centerY()), RectF(r.left, r.centerY(), r.right, r.bottom))
+            val r = scr(); val mn = min(r.width(), r.height()); val vert = i("layout") == 0; val four = i("layout") == 2; val lag = p("lag"); val labels = p("labels") > 0.5f
+            val halves = if (four) List(4) { k -> RectF(if (k % 2 == 0) r.left else r.centerX(), if (k < 2) r.top else r.centerY(), if (k % 2 == 0) r.centerX() else r.right, if (k < 2) r.centerY() else r.bottom) }
+            else if (vert) listOf(RectF(r.left, r.top, r.right, r.centerY()), RectF(r.left, r.centerY(), r.right, r.bottom))
             else listOf(RectF(r.left, r.top, r.centerX(), r.bottom), RectF(r.centerX(), r.top, r.right, r.bottom))
             for ((k, hf) in halves.withIndex()) {
                 c.save(); c.clipRect(hf); c.translate(hf.centerX() - cx, hf.centerY() - cy)
                 p.reset(); p.isFilterBitmap = true; p.isAntiAlias = true
-                if (k == 0) lay(c, p) else drawAt(c, p, t + lag)
+                if (k == 0) lay(c, p) else drawAt(c, p, t + lag * (if (four) k / 3f else 1f))
                 c.restore()
             }
-            val dw = mn * 0.012f
+            val dw = mn * 0.012f * p("width")
             fill(p, col("color"))
-            if (vert) c.drawRect(r.left, r.centerY() - dw, r.right, r.centerY() + dw, p) else c.drawRect(r.centerX() - dw, r.top, r.centerX() + dw, r.bottom, p)
+            if (vert || four) c.drawRect(r.left, r.centerY() - dw, r.right, r.centerY() + dw, p)
+            if (!vert || four) c.drawRect(r.centerX() - dw, r.top, r.centerX() + dw, r.bottom, p)
             if (labels) {
                 val ts = mn * 0.045f
                 for ((k, hf) in halves.withIndex()) {
                     val tx = hf.left + mn * 0.03f; val ty = hf.top + mn * 0.03f
-                    fill(p, if (k == 0) col("p1") else col("p2")); c.drawRoundRect(tx, ty, tx + ts * 2.2f, ty + ts * 1.4f, ts * 0.3f, ts * 0.3f, p)
+                    fill(p, if (k % 2 == 0) col("p1") else col("p2")); c.drawRoundRect(tx, ty, tx + ts * 2.2f, ty + ts * 1.4f, ts * 0.3f, ts * 0.3f, p)
                     lbl(c, p, "P${k + 1}", tx + ts * 1.1f, ty + ts * 0.7f, ts, -1, Paint.Align.CENTER, shadow = 0)
                 }
             }

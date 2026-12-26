@@ -65,7 +65,9 @@ internal fun GenReg.batch11BFx() {
     fx(
         ModType.WATER_BALLOON_BURST, "Water balloon burst", K,
         "A water balloon swells, then bursts into spraying droplets.",
-        listOf(amount(def = 0.9f), cnt("Droplets", 70, 180), size("Balloon size", 0.45f), speed("Bursts / loop", 1, 4, 1), seed()),
+        listOf(amount(def = 0.9f), cnt("Droplets", 70, 180), size("Balloon size", 0.45f), speed("Bursts / loop", 1, 4, 1), seed(),
+            f("reach", "Spray", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("gravity", "Falls", -1f, 3f, 1f, TrackHint.HEIGHT), n("shreds", "Rubber shreds", 0, 16, 6, TrackHint.PLAIN),
+        ),
         draw { c, p ->
             val op = bK11Op
             if (op <= 0f) return@draw false
@@ -105,9 +107,9 @@ internal fun GenReg.batch11BFx() {
                 }
                 for (k in 0 until i("count")) {
                     val a = TAU * hash(k, 1)
-                    val d = br * 0.6f + e * (0.25f + 0.55f * hash(k, 2)) * out
+                    val d = br * 0.6f + e * (0.25f + 0.55f * hash(k, 2)) * out * p("reach")
                     val x = at.x + cos(a) * d
-                    val y = at.y + sin(a) * d * 0.75f + e * 0.55f * v * v
+                    val y = at.y + sin(a) * d * 0.75f + e * 0.55f * v * v * p("gravity")
                     val vx = cos(a) * 3f * (1f - v) * (1f - v) * (0.25f + 0.55f * hash(k, 2))
                     val vy = sin(a) * 2.2f * (1f - v) * (1f - v) * (0.25f + 0.55f * hash(k, 2)) + 1.1f * v
                     val r = max(1.3f, e * (0.008f + 0.022f * hash(k, 3) * hash(k, 3))) * (1f - 0.4f * v)
@@ -116,8 +118,9 @@ internal fun GenReg.batch11BFx() {
                     fill(p, fade(-1, life * op)); c.drawCircle(x - r * 0.3f, y - r * 0.3f, r * 0.38f, p)
                 }
                 // shreds of rubber
-                for (k in 0 until 6) {
-                    val a = TAU * (k / 6f + hash(k, 4) * 0.1f)
+                val shreds = i("shreds")
+                for (k in 0 until shreds) {
+                    val a = TAU * (k / shreds.toFloat() + hash(k, 4) * 0.1f)
                     val x = at.x + cos(a) * (br + e * 0.22f * out); val y = at.y + sin(a) * (br + e * 0.22f * out) + e * 0.8f * v * v
                     c.save(); c.translate(x, y); c.rotate(360f * (hash(k, 5) + v))
                     path.reset(); path.moveTo(-br * 0.3f, -br * 0.1f); path.quadTo(0f, -br * 0.4f, br * 0.3f, -br * 0.05f); path.quadTo(0f, br * 0.05f, -br * 0.3f, -br * 0.1f); path.close()
@@ -133,13 +136,15 @@ internal fun GenReg.batch11BFx() {
     fx(
         ModType.FEATHER_FIGHT, "Feather pillow fight", O,
         "Feathers puffing and floating in the air.",
-        listOf(amount(def = 0.95f), cnt("Puffs", 3, 8), size("Feather size", 0.45f), speed("Puffs / loop", 1, 4, 1), seed()),
+        listOf(amount(def = 0.95f), cnt("Puffs", 3, 8), size("Feather size", 0.45f), speed("Puffs / loop", 1, 4, 1), seed(),
+            n("per", "Feathers per puff", 4, 40, 18, TrackHint.PLAIN), f("reach", "Spread", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("fall", "Falls", -2f, 3f, 1f, TrackHint.HEIGHT),
+        ),
         draw { c, p ->
             val op = bK11Op
             if (op <= 0f) return@draw false
             val f = frame; val cc = col("color"); val path = Path()
             val base = max(4f, u * (0.025f + 0.05f * p("size")))
-            val puffs = i("count"); val per = 18
+            val puffs = i("count"); val per = i("per")
             bK11Tiled(c) {
                 for (k in 0 until puffs) {
                     val q = fr(sp * t + k / puffs.toFloat())
@@ -151,10 +156,10 @@ internal fun GenReg.batch11BFx() {
                     for (j in 0 until per) {
                         val h = k * 64 + j
                         val a = TAU * (j / per.toFloat() + hash(h, 4) * 0.1f)
-                        val d = u * (0.06f + 0.22f * hash(h, 5)) * out
+                        val d = u * (0.06f + 0.22f * hash(h, 5)) * out * p("reach")
                         val sway = sin(TAU * (q * 2f + hash(h, 6)))
                         val x = sx + cos(a) * d + u * 0.04f * sway * q
-                        val y = sy + sin(a) * d + u * 0.2f * q * q
+                        val y = sy + sin(a) * d + u * 0.2f * q * q * p("fall")
                         val s = base * (0.55f + 0.75f * hash(h, 7))
                         val turn = 360f * hash(h, 8) + 45f * sway + 140f * out * (hash(h, 9) - 0.5f)
                         bK11Wrap(x, y, s * 1.2f) { xx, yy ->
@@ -178,19 +183,21 @@ internal fun GenReg.batch11BFx() {
     fx(
         ModType.SOAP_FOAM, "Soap foam float", O,
         "White foam clumps rising and popping.",
-        listOf(amount(def = 0.9f), cnt("Clumps", 10, 30), size("Clump size", 0.5f), speed("Rises / loop", 1, 4, 1), seed()),
+        listOf(amount(def = 0.9f), cnt("Clumps", 10, 30), size("Clump size", 0.5f), speed("Rises / loop", 1, 4, 1), seed(),
+            n("bubbles", "Bubbles per clump", 3, 30, 16, TrackHint.PLAIN), f("rise", "Rise", -2f, 2.5f, 1f, TrackHint.HEIGHT), f("rainbow", "Rainbow shimmer", 0f, 1f, 0f, TrackHint.RAINBOW),
+        ),
         draw { c, p ->
             val op = bK11Op
             if (op <= 0f) return@draw false
             val f = frame; val cc = col("color")
             val base = max(6f, u * (0.03f + 0.07f * p("size")))
-            val bubbles = 16
+            val bubbles = i("bubbles"); val rainbow = p("rainbow")
             bK11Tiled(c) {
                 for (k in 0 until i("count")) {
                     val q = fr(sp * t + hash(k, 1))
                     val s = base * (0.6f + 0.8f * hash(k, 2))
                     val x = f.left + hash(k, 3) * f.width() + u * 0.025f * sin(TAU * (q + hash(k, 4)))
-                    val y = f.top + hash(k, 5) * f.height() + (0.5f - q) * f.height() * 0.4f
+                    val y = f.top + hash(k, 5) * f.height() + (0.5f - q) * f.height() * 0.4f * p("rise")
                     val grow = sm(0f, 0.12f, q)
                     for (j in 0 until bubbles) {
                         val h = k * 32 + j
@@ -201,8 +208,8 @@ internal fun GenReg.batch11BFx() {
                         val popAt = 0.62f + 0.33f * hash(h, 8)
                         if (q < popAt) {
                             bK11Wrap(bx, by, r * 1.5f) { xx, yy ->
-                                fill(p, fade(cc, 0.82f * op)); c.drawCircle(xx, yy, r, p)
-                                stroke(p, fade(mix(cc, 0xFF5F86B8.toInt(), 0.6f), 0.85f * op), max(1f, r * 0.09f)); c.drawCircle(xx, yy, r, p)
+                                fill(p, fade(if (rainbow > 0f) mix(cc, fromHsv(hash(h, 9) + sp * t, 0.6f, 1f), rainbow) else cc, 0.82f * op)); c.drawCircle(xx, yy, r, p)
+                                stroke(p, fade(mix(cc, col("edge"), 0.6f), 0.85f * op), max(1f, r * 0.09f)); c.drawCircle(xx, yy, r, p)
                                 stroke(p, fade(-1, op), max(1f, r * 0.16f)); c.drawArc(xx - r * 0.65f, yy - r * 0.65f, xx + r * 0.65f, yy + r * 0.65f, 195f, 75f, false, p)
                             }
                         } else if (q < popAt + 0.05f) {
@@ -220,12 +227,14 @@ internal fun GenReg.batch11BFx() {
             }
             true
         },
-        colors = listOf(col("color", "Foam", 0xFFF4FAFF)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Foam", 0xFFF4FAFF), col("edge", "Outline", 0xFF5F86B8)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.DRAGONFLIES, "Dragonfly flight", O,
         "Iridescent insects darting in loops.",
-        listOf(amount(def = 0.95f), cnt("Dragonflies", 6, 16), size("Size", 0.45f), n("darts", "Darts / loop", 2, 8, 4, TrackHint.SPEED), ang("hue", "Hue shift", 0f), seed()),
+        listOf(amount(def = 0.95f), cnt("Dragonflies", 6, 16), size("Size", 0.45f), n("darts", "Darts / loop", 2, 8, 4, TrackHint.SPEED), ang("hue", "Hue shift", 0f), seed(),
+            f("range", "Dart distance", 0.2f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("variety", "Color variety", 0f, 1f, 1f, TrackHint.HUE), f("wings", "Wing length", 0.5f, 2f, 1f, TrackHint.WIDTH, "×%.2f"),
+        ),
         draw { c, p ->
             val op = bK11Op
             if (op <= 0f) return@draw false
@@ -235,8 +244,8 @@ internal fun GenReg.batch11BFx() {
                 for (k in 0 until i("count")) {
                     val hx = f.left + (k * 0.618f + hash(0, 1)) % 1f * f.width()
                     val hy = f.top + (k * 0.367f + hash(0, 2)) % 1f * f.height()
-                    fun wx(j: Int) = hx + (hash(k, Math.floorMod(j, darts), 3) - 0.5f) * u * 0.5f
-                    fun wy(j: Int) = hy + (hash(k, Math.floorMod(j, darts), 4) - 0.5f) * u * 0.32f
+                    fun wx(j: Int) = hx + (hash(k, Math.floorMod(j, darts), 3) - 0.5f) * u * 0.5f * p("range")
+                    fun wy(j: Int) = hy + (hash(k, Math.floorMod(j, darts), 4) - 0.5f) * u * 0.32f * p("range")
                     val q = fr(t + hash(k, 5)) * darts
                     val j = q.toInt(); val g = q - j
                     // hover, then dart to the next point
@@ -249,15 +258,15 @@ internal fun GenReg.batch11BFx() {
                     while (da > PIF) da -= TAU
                     while (da < -PIF) da += TAU
                     val head = (a0 + da * sm(0.1f, 0.45f, g)) * 180f / PIF
-                    val hue = 0.48f + 0.32f * hash(k, 8) + p("hue") / 360f
+                    val hue = 0.48f + 0.32f * hash(k, 8) * p("variety") + p("hue") / 360f
                     val flap = sin(TAU * (30f * t + hash(k, 9)))
                     val sz = s * (0.75f + 0.5f * hash(k, 10))
-                    bK11Wrap(x, y, sz * 2f) { xx, yy ->
+                    bK11Wrap(x, y, sz * max(2f, 2f * p("wings"))) { xx, yy ->
                         c.save(); c.translate(xx, yy); c.rotate(head)
                         for (side in -1..1 step 2) for (w in 0..1) {
                             c.save(); c.translate(sz * (0.22f - w * 0.24f), 0f)
                             c.rotate(side * (90f + w * 22f + 16f * flap * (if (w == 0) 1f else -1f)))
-                            val len = sz * (1.15f - w * 0.12f)
+                            val len = sz * (1.15f - w * 0.12f) * p("wings")
                             fill(p, fade(fromHsv(hue + 0.12f + 0.12f * flap, 0.6f, 1f), 0.7f * op))
                             c.drawOval(0f, -sz * 0.17f, len, sz * 0.17f, p)
                             stroke(p, fade(-1, 0.85f * op), max(0.8f, sz * 0.025f)); c.drawOval(0f, -sz * 0.17f, len, sz * 0.17f, p)
@@ -282,7 +291,9 @@ internal fun GenReg.batch11BFx() {
     fx(
         ModType.MOTH_SWARM, "Moth swarm light", K,
         "Moths circling a bright point.",
-        listOf(amount(def = 0.95f), cnt("Moths", 14, 40), size("Moth size", 0.45f), f("light", "Light", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Laps / loop", 1, 5, 2), seed()),
+        listOf(amount(def = 0.95f), cnt("Moths", 14, 40), size("Moth size", 0.45f), f("light", "Light", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Laps / loop", 1, 5, 2), seed(),
+            f("reach", "Flight distance", 0.4f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), b("reverse", "Circle the other way", false),
+        ),
         draw { c, p ->
             val op = bK11Op
             if (op <= 0f) return@draw false
@@ -296,10 +307,10 @@ internal fun GenReg.batch11BFx() {
             fill(p, fade(-1, op)); c.drawCircle(at.x, at.y, max(2f, e * 0.035f), p)
             val base = max(3f, e * (0.028f + 0.05f * p("size")))
             for (k in 0 until i("count")) {
-                val dir = if (k % 3 == 0) -1f else 1f
+                val dir = if ((k % 3 == 0) != (p("reverse") > 0.5f)) -1f else 1f
                 val laps = (1 + k % 2) * sp
                 val a = TAU * (dir * laps * t + hash(k, 1))
-                val r = e * (0.08f + 0.36f * hash(k, 2)) * (1f + 0.35f * sin(TAU * ((2 + k % 3) * t + hash(k, 3))))
+                val r = e * (0.08f + 0.36f * hash(k, 2)) * p("reach") * (1f + 0.35f * sin(TAU * ((2 + k % 3) * t + hash(k, 3))))
                 val tilt = TAU * hash(k, 4)
                 val lx = cos(a) * r; val ly = sin(a) * r * (0.35f + 0.5f * hash(k, 5))
                 val x = at.x + lx * cos(tilt) - ly * sin(tilt) + e * 0.015f * sin(TAU * (11f * t + hash(k, 6)))
@@ -307,7 +318,7 @@ internal fun GenReg.batch11BFx() {
                 val flap = abs(sin(TAU * (17f * t + hash(k, 8))))
                 val s = base * (0.65f + 0.7f * hash(k, 9))
                 c.save(); c.translate(x, y); c.rotate(atan2(at.y - y, at.x - x) * 180f / PIF + 90f)
-                val wing = mix(0xFF9A8468.toInt(), 0xFFD8C6A0.toInt(), hash(k, 10))
+                val wing = mix(col("wing2"), col("wing"), hash(k, 10))
                 for (side in -1..1 step 2) {
                     c.save(); c.scale(side * (0.3f + 0.7f * flap), 1f)
                     path.reset(); path.moveTo(0f, -s * 0.3f); path.quadTo(s * 0.9f, -s * 1.3f, s * 1.45f, -s * 0.55f); path.quadTo(s * 0.9f, s * 0.05f, 0f, s * 0.15f); path.close()
@@ -325,28 +336,30 @@ internal fun GenReg.batch11BFx() {
             }
             true
         },
-        colors = listOf(col("color", "Light", 0xFFFFD877)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Light", 0xFFFFD877), col("wing", "Wings", 0xFFD8C6A0), col("wing2", "Darker wings", 0xFF9A8468)), blend = ModBlend.OVER, clip = false,
         anchor = "Light",
     )
     fx(
         ModType.BAT_COLONY, "Bat colony exit", O,
         "Dark bats streaming across the sky.",
-        listOf(amount(def = 0.95f), cnt("Bats", 44, 160), size("Bat size", 0.45f), f("height", "Stream height", 0f, 1f, 0.3f), speed("Passes / loop", 1, 4, 1), seed()),
+        listOf(amount(def = 0.95f), cnt("Bats", 44, 160), size("Bat size", 0.45f), f("height", "Stream height", 0f, 1f, 0.3f), speed("Passes / loop", 1, 4, 1), seed(),
+            ch("dir", "Direction", 0, "To the right", "To the left"), f("spread", "Stream width", 0.2f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("wave", "Wave height", 0f, 4f, 1f, TrackHint.HEIGHT),
+        ),
         draw { c, p ->
             val op = bK11Op
             if (op <= 0f) return@draw false
-            val f = frame; val cc = col("color"); val path = Path()
+            val f = frame; val cc = col("color"); val path = Path(); val left = i("dir") == 1
             val base = max(3f, u * (0.014f + 0.038f * p("size")))
             bK11Tiled(c) {
                 for (k in 0 until i("count")) {
                     val q = fr(sp * t + hash(k, 1))
-                    val x = f.left + q * f.width()
+                    val x = f.left + (if (left) 1f - q else q) * f.width()
                     val spread = hash(k, 2) - 0.5f
-                    val y = f.top + f.height() * (p("height") + 0.13f * sin(TAU * (q + 0.1f)) + spread * spread * spread * 2.2f + 0.16f * spread) +
+                    val y = f.top + f.height() * (p("height") + 0.13f * sin(TAU * (q + 0.1f)) * p("wave") + spread * spread * spread * 2.2f * p("spread") + 0.16f * spread * p("spread")) +
                         u * 0.02f * sin(TAU * ((2 + k % 3) * t + hash(k, 3)))
                     val s = base * (0.45f + 0.9f * hash(k, 4) * hash(k, 4) + 0.2f)
                     val flap = sin(TAU * ((9 + k % 4) * t + hash(k, 5)))
-                    val tilt = 14f * cos(TAU * (q + 0.1f))
+                    val tilt = 14f * cos(TAU * (q + 0.1f)) * (if (left) -1f else 1f)
                     bK11Wrap(x, y, s * 2.4f) { xx, yy ->
                         c.save(); c.translate(xx, yy); c.rotate(tilt)
                         path.reset()
@@ -377,12 +390,14 @@ internal fun GenReg.batch11BFx() {
     fx(
         ModType.MURMURATION, "Starling murmuration", O,
         "A flock shaping flowing waves.",
-        listOf(amount(def = 0.9f), cnt("Birds", 700, 1800), size("Flock thickness", 0.5f), f("wave", "Wave height", 0f, 1f, 0.5f), speed("Passes / loop", 1, 3, 1), seed()),
+        listOf(amount(def = 0.9f), cnt("Birds", 700, 1800), size("Flock thickness", 0.5f), f("wave", "Wave height", 0f, 1f, 0.5f), speed("Passes / loop", 1, 3, 1), seed(),
+            ch("dir", "Direction", 0, "To the right", "To the left"), f("height", "Height", 0f, 1f, 0.48f, TrackHint.HEIGHT), f("bird", "Bird size", 0.5f, 4f, 1f, TrackHint.WIDTH, "×%.2f"),
+        ),
         draw { c, p ->
             val op = bK11Op
             if (op <= 0f) return@draw false
             val f = frame; val cc = col("color")
-            val s = max(1.5f, u * 0.0075f)
+            val s = max(1.5f, u * 0.0075f) * p("bird"); val way = if (i("dir") == 1) -1f else 1f
             val thick = f.height() * (0.07f + 0.2f * p("size")); val amp = f.height() * (0.05f + 0.18f * p("wave"))
             val path = Path()
             bK11Tiled(c) {
@@ -393,11 +408,11 @@ internal fun GenReg.batch11BFx() {
                     val b = hash(k, 2) - 0.5f; val bb = b + hash(k, 3) - 0.5f
                     val env = 0.25f + 0.75f * (0.5f + 0.5f * sin(TAU * (x - 2f * sp * t))).pow(1.5f)
                     val twist = cos(TAU * (x + sp * t + bb * 0.25f))
-                    val yc = 0.48f * f.height() + amp * sin(TAU * (x - sp * t)) + amp * 0.5f * sin(TAU * (2f * x + sp * t + 0.3f))
+                    val yc = p("height") * f.height() + amp * sin(TAU * (x - sp * t)) + amp * 0.5f * sin(TAU * (2f * x + sp * t + 0.3f))
                     val y = yc + bb * thick * env * (0.45f + 0.55f * abs(twist)) * 2f
                     val flap = sin(TAU * (6f * t + hash(k, 4)))
                     val sz = s * (0.6f + 0.8f * hash(k, 5))
-                    bK11Wrap(f.left + x * f.width(), f.top + y, sz * 3f) { xx, yy ->
+                    bK11Wrap(f.left + x * f.width() * way, f.top + y, sz * 3f) { xx, yy ->
                         path.moveTo(xx - sz * 1.7f, yy - sz * flap)
                         path.lineTo(xx, yy + sz * 0.2f)
                         path.lineTo(xx + sz * 1.7f, yy - sz * flap)
@@ -412,7 +427,9 @@ internal fun GenReg.batch11BFx() {
     fx(
         ModType.FILM_DUST_PASS, "Film dust pass", O,
         "Little white hairs and specks flick across.",
-        listOf(amount(def = 0.85f), cnt("Specks", 30, 100), n("hairs", "Hairs", 0, 12, 4, TrackHint.PLAIN), n("flicks", "Flicks / loop", 4, 30, 16, TrackHint.SPEED), seed()),
+        listOf(amount(def = 0.85f), cnt("Specks", 30, 100), n("hairs", "Hairs", 0, 12, 4, TrackHint.PLAIN), n("flicks", "Flicks / loop", 4, 30, 16, TrackHint.SPEED), seed(),
+            f("size", "Speck size", 0.4f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("hair", "Hair length", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), n("scratches", "Scratches", 0, 8, 1, TrackHint.PLAIN),
+        ),
         draw { c, p ->
             val op = bK11Op
             if (op <= 0f) return@draw false
@@ -423,7 +440,7 @@ internal fun GenReg.batch11BFx() {
                 for (k in 0 until i("count")) {
                     val x = f.left + hash(fl, k, 1) * f.width(); val y = f.top + hash(fl, k, 2) * f.height()
                     val big = hash(fl, k, 3)
-                    val r = px1 * (0.6f + 4f * big * big * big)
+                    val r = px1 * (0.6f + 4f * big * big * big) * p("size")
                     bK11Wrap(x, y, r * 2f) { xx, yy ->
                         fill(p, fade(cc, (0.55f + 0.45f * hash(fl, k, 4)) * op))
                         c.drawOval(xx - r, yy - r * 0.7f, xx + r, yy + r * 0.7f, p)
@@ -433,7 +450,7 @@ internal fun GenReg.batch11BFx() {
                 for (k in 0 until i("hairs")) {
                     if (hash(fl, k, 5) < 0.25f) continue
                     val x = f.left + hash(fl, k, 6) * f.width(); val y = f.top + hash(fl, k, 7) * f.height()
-                    val len = u * (0.05f + 0.13f * hash(fl, k, 8))
+                    val len = u * (0.05f + 0.13f * hash(fl, k, 8)) * p("hair")
                     var a = TAU * hash(fl, k, 9)
                     var hx = 0f; var hy = 0f
                     path.reset(); path.moveTo(x, y)
@@ -451,9 +468,9 @@ internal fun GenReg.batch11BFx() {
                         c.restore()
                     }
                 }
-                // one long scratch jumping about
-                if (hash(fl, 0, 12) < 0.55f) {
-                    val x = f.left + hash(fl, 0, 13) * f.width()
+                // long scratches jumping about
+                for (k in 0 until i("scratches")) if (hash(fl, k, 12) < 0.55f) {
+                    val x = f.left + hash(fl, k, 13) * f.width()
                     stroke(p, fade(cc, 0.4f * op), px1 * 0.8f)
                     c.drawLine(x, f.top, x, f.bottom, p)
                 }
@@ -465,15 +482,18 @@ internal fun GenReg.batch11BFx() {
     fx(
         ModType.DIRTY_WINDSHIELD, "Dirty windshield", K,
         "Grime streaks that a wiper clears and refills.",
-        listOf(amount(def = 0.8f), f("grime", "Grime", 0f, 1f, 0.6f, TrackHint.OPACITY), b("blade", "Show wiper", true), speed("Wipes / loop", 1, 4, 1), seed()),
+        listOf(amount(def = 0.8f), f("grime", "Grime", 0f, 1f, 0.6f, TrackHint.OPACITY), b("blade", "Show wiper", true), speed("Wipes / loop", 1, 4, 1), seed(),
+            ch("pivot", "Wiper turns", 0, "In the middle", "At the left", "At the right"), n("spots", "Mud spots", 0, 20, 7, TrackHint.PLAIN),
+        ),
         draw { c, p ->
             val op = bK11Op
             if (op <= 0f) return@draw false
             val f = frame; val v = seen ?: f; val g = p("grime"); val cc = col("color")
             val fw = max(1f, f.width()); val fh = max(1f, f.height())
-            val pvx = f.left + fw * 0.5f; val pvy = f.bottom
+            val pivot = i("pivot")
+            val pvx = f.left + fw * (when (pivot) { 1 -> 0f; 2 -> 1f; else -> 0.5f }); val pvy = f.bottom
             val r1 = min(fh * 1.02f, fw * 0.85f); val r0 = r1 * 0.22f
-            val a0 = 196f; val span = 148f
+            val a0 = when (pivot) { 1 -> 266f; 2 -> 176f; else -> 196f }; val span = if (pivot == 0) 148f else 98f
             val q = fr(sp * t)
             val out = 0.6f
             val refill = 0.38f
@@ -486,7 +506,7 @@ internal fun GenReg.batch11BFx() {
             for (j in j0..j1) for (ix in i0..i1) {
                 val x = f.left + (ix + hash(ix, j, 1)) * cell; val y = f.top + (j + hash(ix, j, 2)) * cell
                 bK11Glow(c, p, x, y, cell * (0.45f + 0.5f * hash(ix, j, 3)), fade(cc, (0.4f + 0.55f * hash(ix, j, 4)) * g * op))
-                for (k in 0 until 7) {
+                for (k in 0 until i("spots")) {
                     fill(p, fade(mix(cc, 0xFF201408.toInt(), 0.4f), (0.4f + 0.5f * hash(ix + k * 37, j, 5)) * g * op))
                     c.drawCircle(x + (hash(ix + k * 37, j, 6) - 0.5f) * cell, y + (hash(ix + k * 37, j, 7) - 0.5f) * cell, max(1f, cell * (0.012f + 0.035f * hash(ix + k * 37, j, 8).pow(2))), p)
                 }
@@ -525,18 +545,20 @@ internal fun GenReg.batch11BFx() {
                 val dx = cos(a); val dy = sin(a)
                 // ridge of gathered muck in front of the blade
                 stroke(p, fade(cc, 0.7f * g * op), max(4f, u * 0.045f)); c.drawLine(pvx + dx * r0, pvy + dy * r0, pvx + dx * r1, pvy + dy * r1, p)
-                stroke(p, fade(0xFF15151A.toInt(), op), max(3f, u * 0.026f)); c.drawLine(pvx + dx * r0, pvy + dy * r0, pvx + dx * r1, pvy + dy * r1, p)
+                stroke(p, fade(col("wiper"), op), max(3f, u * 0.026f)); c.drawLine(pvx + dx * r0, pvy + dy * r0, pvx + dx * r1, pvy + dy * r1, p)
                 stroke(p, fade(0xFF3A3A44.toInt(), op), max(2f, u * 0.016f)); c.drawLine(pvx, pvy, pvx + dx * (r0 + r1) * 0.55f, pvy + dy * (r0 + r1) * 0.55f, p)
-                fill(p, fade(0xFF15151A.toInt(), op)); c.drawCircle(pvx, pvy, max(3f, u * 0.025f), p)
+                fill(p, fade(col("wiper"), op)); c.drawCircle(pvx, pvy, max(3f, u * 0.025f), p)
             }
             true
         },
-        colors = listOf(col("color", "Grime", 0xFF7A5A30)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Grime", 0xFF7A5A30), col("wiper", "Wiper", 0xFF15151A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.STEAM_MIRROR, "Steamed bathroom mirror", K,
         "A fogged surface with a finger-wiped streak.",
-        listOf(amount(def = 0.85f), size("Streak width", 0.5f), f("drops", "Droplets", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Wipes / loop", 1, 3, 1), seed()),
+        listOf(amount(def = 0.85f), size("Streak width", 0.5f), f("drops", "Droplets", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Wipes / loop", 1, 3, 1), seed(),
+            ch("drawing", "Finger draws", 0, "Heart", "Spiral", "Star", "Zigzag"), f("runs", "Running water", 0f, 3f, 1f, TrackHint.HEIGHT), b("finger", "Show the finger", true),
+        ),
         draw { c, p ->
             val op = bK11Op
             if (op <= 0f) return@draw false
@@ -555,11 +577,27 @@ internal fun GenReg.batch11BFx() {
             // the finger: a heart drawn in one stroke and a swipe under it, later fogging over again
             val hx = f.left + fw * 0.5f; val hy = f.top + fh * 0.4f; val hs = min(fw, fh) * 0.22f
             val path = Path()
-            path.moveTo(f.left + fw * 0.1f, f.top + fh * 0.8f)
-            path.cubicTo(f.left + fw * 0.3f, f.top + fh * 0.66f, f.left + fw * 0.55f, f.top + fh * 0.88f, hx + hs, hy + hs * 0.6f)
-            path.cubicTo(hx + hs * 1.9f, hy - hs * 0.5f, hx + hs * 0.7f, hy - hs * 1.3f, hx, hy - hs * 0.4f)
-            path.cubicTo(hx - hs * 0.7f, hy - hs * 1.3f, hx - hs * 1.9f, hy - hs * 0.5f, hx - hs, hy + hs * 0.25f)
-            path.lineTo(hx, hy + hs * 1.1f)
+            val drawing = i("drawing")
+            if (drawing == 1) {
+                for (j in 0..72) {
+                    val a = TAU * 2.75f * j / 72f; val d = hs * 1.6f * j / 72f
+                    if (j == 0) path.moveTo(hx, hy) else path.lineTo(hx + cos(a) * d, hy + sin(a) * d)
+                }
+            } else if (drawing == 2) {
+                for (j in 0..5) {
+                    val a = -PIF / 2f + TAU * 2f * j / 5f; val d = hs * 1.5f
+                    if (j == 0) path.moveTo(hx + cos(a) * d, hy + sin(a) * d) else path.lineTo(hx + cos(a) * d, hy + sin(a) * d)
+                }
+            } else if (drawing == 3) {
+                path.moveTo(f.left + fw * 0.12f, f.top + fh * 0.62f)
+                for (j in 1..6) path.lineTo(f.left + fw * (0.12f + 0.76f * j / 6f), f.top + fh * (if (j % 2 == 1) 0.3f else 0.62f))
+            } else {
+                path.moveTo(f.left + fw * 0.1f, f.top + fh * 0.8f)
+                path.cubicTo(f.left + fw * 0.3f, f.top + fh * 0.66f, f.left + fw * 0.55f, f.top + fh * 0.88f, hx + hs, hy + hs * 0.6f)
+                path.cubicTo(hx + hs * 1.9f, hy - hs * 0.5f, hx + hs * 0.7f, hy - hs * 1.3f, hx, hy - hs * 0.4f)
+                path.cubicTo(hx - hs * 0.7f, hy - hs * 1.3f, hx - hs * 1.9f, hy - hs * 0.5f, hx - hs, hy + hs * 0.25f)
+                path.lineTo(hx, hy + hs * 1.1f)
+            }
             val pm = PathMeasure(path, false)
             val drawn = sm(0f, 0.55f, q)
             val keep = 1f - sm(0.8f, 1f, q)
@@ -578,7 +616,7 @@ internal fun GenReg.batch11BFx() {
                     val d = (k + 0.5f) / 6.5f
                     if (d > drawn) continue
                     val pt = FloatArray(2); pm.getPosTan(pm.length * d, pt, null)
-                    val len = fh * (0.04f + 0.14f * hash(k, 5)) * sm(d * 0.55f, d * 0.55f + 0.4f, q)
+                    val len = fh * (0.04f + 0.14f * hash(k, 5)) * sm(d * 0.55f, d * 0.55f + 0.4f, q) * p("runs")
                     p.maskFilter = null; p.strokeWidth = max(1.5f, wd * 0.16f)
                     c.drawLine(pt[0], pt[1], pt[0], pt[1] + len, p)
                     p.style = Paint.Style.FILL; c.drawCircle(pt[0], pt[1] + len, max(1.5f, wd * 0.14f), p); p.style = Paint.Style.STROKE
@@ -596,30 +634,32 @@ internal fun GenReg.batch11BFx() {
                     fill(p, fade(-1, beads * op)); c.drawCircle(x + r * 0.2f, y + r * 0.25f, r * 0.55f, p)
                 }
             }
-            if (drawn > 0f && drawn < 1f) {
+            if (drawn > 0f && drawn < 1f && p("finger") > 0.5f) {
                 // the fingertip
                 val fr1 = wd * 0.62f
                 c.save(); c.translate(tip[0], tip[1]); c.rotate(-32f)
-                fill(p, fade(0xFFE9A988.toInt(), op)); c.drawRoundRect(-fr1, -fr1, fr1, fr1 * 6f, fr1, fr1, p)
+                fill(p, fade(col("skin"), op)); c.drawRoundRect(-fr1, -fr1, fr1, fr1 * 6f, fr1, fr1, p)
                 stroke(p, fade(0xFF9A5E48.toInt(), op), max(1f, fr1 * 0.12f)); c.drawRoundRect(-fr1, -fr1, fr1, fr1 * 6f, fr1, fr1, p)
                 fill(p, fade(0xFFF8D6C8.toInt(), op)); c.drawRoundRect(-fr1 * 0.55f, -fr1 * 0.75f, fr1 * 0.55f, fr1 * 0.5f, fr1 * 0.45f, fr1 * 0.45f, p)
                 c.restore()
             }
             true
         },
-        colors = listOf(col("color", "Fog", 0xFFD3E0E8)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Fog", 0xFFD3E0E8), col("skin", "Finger", 0xFFE9A988)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.RAIN_ON_CAMERA, "Rain on camera", K,
         "Running droplets distorting the view.",
-        listOf(amount(def = 0.9f), cnt("Drops", 26, 80), size("Drop size", 0.45f), f("lens", "Distortion", 0f, 1f, 0.6f), speed("Runs / loop", 1, 4, 1), seed()),
+        listOf(amount(def = 0.9f), cnt("Drops", 26, 80), size("Drop size", 0.45f), f("lens", "Distortion", 0f, 1f, 0.6f), speed("Runs / loop", 1, 4, 1), seed(),
+            f("spray", "Fine spray", 0f, 4f, 1f, TrackHint.PLAIN), f("run", "Run length", 0.3f, 2f, 1f, TrackHint.HEIGHT, "×%.2f"), f("wind", "Slant", -1f, 1f, 0f, TrackHint.ANGLE),
+        ),
         draw { c, p ->
             val op = bK11Op
             if (op <= 0f) return@draw false
             val f = frame; val v = seen ?: f
             val fw = max(1f, f.width()); val fh = max(1f, f.height())
             val base = max(4f, min(fw, fh) * (0.025f + 0.05f * p("size")))
-            val lens = p("lens")
+            val lens = p("lens"); val water = col("color"); val wind = p("wind")
             val path = Path(); val mx = Matrix(); val lp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             val i0 = floor((v.left - f.left) / fw).toInt().coerceAtLeast(-2); val i1 = floor((v.right - f.left - 0.5f) / fw).toInt().coerceAtMost(2)
             val j0 = floor((v.top - f.top) / fh).toInt().coerceAtLeast(-2); val j1 = floor((v.bottom - f.top - 0.5f) / fh).toInt().coerceAtMost(2)
@@ -635,7 +675,7 @@ internal fun GenReg.batch11BFx() {
                     ctx.layer.draw(c, mx, lp)
                     c.restore()
                 }
-                fill(p, fade(0xFFBFD8EC.toInt(), 0.22f * a)); c.drawPath(path, p)
+                fill(p, fade(water, 0.22f * a)); c.drawPath(path, p)
                 stroke(p, fade(0xFF14202C.toInt(), 0.65f * a), max(1f, r * 0.13f)); c.drawPath(path, p)
                 stroke(p, fade(-1, 0.85f * a), max(1f, r * 0.14f))
                 c.drawArc(x - r * 0.68f, y - ry * 0.68f, x + r * 0.68f, y + ry * 0.68f, 25f, 100f, false, p)
@@ -646,7 +686,7 @@ internal fun GenReg.batch11BFx() {
                 val ox = f.left + ti * fw; val oy = f.top + tj * fh
                 val tile = (ti + 7) * 31 + tj + 7
                 // fine spray that stays
-                for (k in 0 until total * 2) {
+                for (k in 0 until (total * 2 * p("spray")).toInt()) {
                     val x = ox + hash(tile, k, 1) * fw; val y = oy + hash(tile, k, 2) * fh
                     drop(x, y, max(1.2f, base * (0.1f + 0.2f * hash(tile, k, 3))), 1f, op, false)
                 }
@@ -663,13 +703,13 @@ internal fun GenReg.batch11BFx() {
                     val q = fr(sp * t + hash(tile, k, 8))
                     val x0 = ox + (k + hash(tile, k, 9)) / max(2, total / 5) * fw
                     val y0 = oy + hash(tile, k, 10) * fh * 0.55f
-                    val run = fh * (0.35f + 0.3f * hash(tile, k, 11))
+                    val run = fh * (0.35f + 0.3f * hash(tile, k, 11)) * p("run")
                     val a = sm(0f, 0.08f, q) * (1f - sm(0.82f, 1f, q)) * op
                     if (a <= 0.01f) continue
                     // it sticks and slips
                     val prog = q * q * 0.7f + 0.3f * q - 0.025f * sin(TAU * 4f * q)
                     val r = base * (0.85f + 0.4f * hash(tile, k, 12))
-                    fun wx(s: Float) = x0 + base * 0.45f * sin(TAU * (s * 2.3f + hash(tile, k, 13)))
+                    fun wx(s: Float) = x0 + base * 0.45f * sin(TAU * (s * 2.3f + hash(tile, k, 13))) + wind * run * s
                     var px0 = wx(0f); var py0 = y0
                     val segs = 14
                     for (s in 1..segs) {
@@ -687,12 +727,14 @@ internal fun GenReg.batch11BFx() {
             }
             true
         },
-        blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Water", 0xFFBFD8EC)), blend = ModBlend.OVER, clip = false,
     )
     fx(
         ModType.CRACKED_SCREEN, "Cracked screen overlay", K,
         "Spider cracks spreading from an impact.",
-        listOf(amount(def = 0.95f), n("rays", "Cracks", 5, 24, 13, TrackHint.PLAIN), size("Reach", 0.6f), speed("Hits / loop", 0, 3, 1), seed(), lineW()),
+        listOf(amount(def = 0.95f), n("rays", "Cracks", 5, 24, 13, TrackHint.PLAIN), size("Reach", 0.6f), speed("Hits / loop", 0, 3, 1), seed(), lineW(),
+            f("jag", "Jagged", 0f, 2.5f, 1f, TrackHint.NOISE), f("web", "Rings", 0f, 1f, 0.7f, TrackHint.PLAIN), f("shards", "Glass shards", 0f, 1f, 0.28f, TrackHint.PLAIN),
+        ),
         draw { c, p ->
             val op = bK11Op
             if (op <= 0f) return@draw false
@@ -703,7 +745,8 @@ internal fun GenReg.batch11BFx() {
             val grow = if (sp == 0) 1f else 1f - (1f - sm(0f, 0.22f, q)).pow(2)
             val a = (if (sp == 0) 1f else 1f - sm(0.86f, 1f, q)) * op
             if (grow <= 0f || a <= 0f) return@draw false
-            val rays = i("rays"); val segs = 9
+            val rays = i("rays"); val segs = 9; val jag = p("jag")
+            val gaps = 0.3f + (0.7f - p("web")); val glass = col("glass")
             val xs = Array(rays) { FloatArray(segs + 1) }; val ys = Array(rays) { FloatArray(segs + 1) }
             for (k in 0 until rays) {
                 var ang = TAU * (k + 0.7f * (hash(k, 1) - 0.5f)) / rays
@@ -712,7 +755,7 @@ internal fun GenReg.batch11BFx() {
                 var d = 0f
                 for (s in 1..segs) {
                     val nd = len * (s / segs.toFloat()).pow(1.5f)
-                    val bend = ang + (hash(k, s, 3) - 0.5f) * 0.55f
+                    val bend = ang + (hash(k, s, 3) - 0.5f) * 0.55f * jag
                     xs[k][s] = xs[k][s - 1] + cos(bend) * (nd - d); ys[k][s] = ys[k][s - 1] + sin(bend) * (nd - d)
                     d = nd
                 }
@@ -740,12 +783,12 @@ internal fun GenReg.batch11BFx() {
                 // the web: broken rings from one ray to the next, with shards catching light
                 val n2 = (k + 1) % rays
                 for (s in 1..6) {
-                    if (s >= front || hash(k, s, 7) < 0.3f) continue
+                    if (s >= front || hash(k, s, 7) < gaps) continue
                     val jit = 0.35f + 0.3f * hash(k, s, 8)
                     val mxp = lerp(xs[k][s], xs[n2][s], jit) * 0.9f + at.x * 0.1f; val myp = lerp(ys[k][s], ys[n2][s], jit) * 0.9f + at.y * 0.1f
-                    if (hash(k, s, 9) < 0.28f && s < 5) {
+                    if (hash(k, s, 9) < p("shards") && s < 5) {
                         path.reset(); path.moveTo(xs[k][s], ys[k][s]); path.lineTo(mxp, myp); path.lineTo(xs[n2][s], ys[n2][s]); path.lineTo(xs[n2][s + 1], ys[n2][s + 1]); path.close()
-                        fill(p, fade(-1, (0.1f + 0.22f * hash(k, s, 10)) * a)); c.drawPath(path, p)
+                        fill(p, fade(glass, (0.1f + 0.22f * hash(k, s, 10)) * a)); c.drawPath(path, p)
                     }
                     crack(xs[k][s], ys[k][s], mxp, myp, 0.7f); crack(mxp, myp, xs[n2][s], ys[n2][s], 0.7f)
                 }
@@ -763,7 +806,7 @@ internal fun GenReg.batch11BFx() {
             if (flash > 0f) bK11Glow(c, p, at.x, at.y, dim * 0.3f, fade(-1, flash * sm(0f, 0.01f, q) * op))
             true
         },
-        colors = listOf(col("color", "Cracks", 0xFFEAF6FF)), blend = ModBlend.OVER, clip = false,
+        colors = listOf(col("color", "Cracks", 0xFFEAF6FF), col("glass", "Shards", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false,
         anchor = "Impact",
     )
 }

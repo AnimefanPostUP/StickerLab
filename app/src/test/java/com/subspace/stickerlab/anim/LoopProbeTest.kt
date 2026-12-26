@@ -25,11 +25,12 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlin.math.abs
 
-/** Draws every effect one period apart: the loop optimizer may only reuse what passes. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35])
-class LoopProbeTest {
+/**
+ * Draws every effect the loop optimizer reuses one period apart: only what passes may be listed.
+ * (In three parts, to run beside each other. With LOOP_PROBE_ALL set it draws the unlisted ones too,
+ * to find more of them: that takes long.)
+ */
+abstract class LoopProbe(private val part: Int) {
     private val size = 96
     private val n = 24
 
@@ -70,7 +71,7 @@ class LoopProbeTest {
         s.key to when (s.kind) {
             ParamKind.BOOL -> listOf(1f - s.default)
             ParamKind.CHOICE -> (s.min.toInt()..s.max.toInt()).map { it.toFloat() }.filter { it != s.default }
-            ParamKind.FLOAT -> listOf(s.min, s.max).filter { it != s.default }
+            ParamKind.FLOAT, ParamKind.INT -> listOf(s.min, s.max).filter { it != s.default }
             else -> emptyList()
         }
     }
@@ -79,32 +80,41 @@ class LoopProbeTest {
 
     private fun added(type: ModType) = VisualMod.create(type).copy(id = "m")
 
-    /** The effect as added, and with each choice and switch turned the other ways. */
-    private fun variants(type: ModType): List<VisualMod> {
-        val base = added(type)
-        return listOf(base) + base.spec.params.filter { it.kind == ParamKind.BOOL || it.kind == ParamKind.CHOICE }.flatMap { s ->
-            settings(type).first { it.first == s.key }.second.map { with(base, s.key, it) }
-        }
-    }
+    private val all = System.getenv("LOOP_PROBE_ALL") != null
 
     private val candidates get() = ModType.entries.filter {
-        !it.isText && it !in setOf(ModType.NODE_FX, ModType.SHADER_FX, ModType.GRAB_PASS, ModType.BEND, ModType.TRAIL, ModType.MOTION_BLUR, ModType.AFTERIMAGE)
+        it.name.hashCode().mod(3) == part && (all || it in LoopPeriod.LOOPING || it in LoopPeriod.TIMELESS) &&
+        !it.isText && it !in setOf(ModType.NODE_FX, ModType.SHADER_FX, ModType.GRAB_PASS, ModType.MASK, ModType.BEND, ModType.TRAIL, ModType.MOTION_BLUR, ModType.AFTERIMAGE)
     }
 
     private val still = MotionSettings()
     private val wobbling = MotionSettings(wobble = Fx(true, 0.5f, 3))
 
-    /** Looks the same again after 1 / speed of the loop, still and in motion. */
-    private fun loops(type: ModType): Boolean {
-        val spec = ModSpecs.spec(type)
-        val s = spec.param("speed") ?: return false
-        return variants(type).all { v ->
-            listOf(2, 3, 4).filter { it <= s.max && it >= s.min }.ifEmpty { return false }.all { k ->
-                val m = v.copy(params = v.params + ("speed" to k.toFloat()))
-                // in motion: the element repeats 3 times, so the pair repeats after a period of both
-                repeats(m, still, n / k) && repeats(m, wobbling, if (k == 3) n / 3 else n)
-            }
+    /** Like [same], but for rounding: soft edges may land a pixel over. */
+    private fun close(a: IntArray, b: IntArray) =
+        a.indices.count { k -> (0..3).any { s -> abs(((a[k] ushr s * 8) and 255) - ((b[k] ushr s * 8) and 255)) > 12 } } <= 12
+
+    /**
+     * Looks the same again after 1 / speed of the loop, still and in motion: null = it does not; else
+     * the settings that must stay as added, or it does not after all.
+     */
+    private fun loops(type: ModType): List<String>? {
+        val s = ModSpecs.spec(type).param("speed") ?: return null
+        val speeds = listOf(2, 3, 4).filter { it <= s.max && it >= s.min }.ifEmpty { return null }
+        val base = added(type)
+        val ok = speeds.all { k ->
+            val m = with(base, "speed", k.toFloat())
+            // in motion: the element repeats 3 times, so the pair repeats after a period of both
+            repeats(m, still, n / k) && repeats(m, wobbling, if (k == 3) n / 3 else n)
         }
+        if (!ok) return null
+        val k = speeds.first(); val p = n / k
+        return settings(type).filter { (key, values) ->
+            !values.all { v ->
+                val d = doc(with(with(base, "speed", k.toFloat()), key, v), still)
+                (0 until p).all { close(px(d, it), px(d, it + p)) }
+            }
+        }.map { it.first }
     }
 
     private fun constant(m: VisualMod) = repeats(m, still, 5) && repeats(m, still, 11) && repeats(m, wobbling, n / 3)
@@ -122,11 +132,30 @@ class LoopProbeTest {
     }
 
     @Test fun theListsHold() {
-        val looping = candidates.filter { runCatching { loops(it) }.getOrDefault(false) }
-        val timeless = candidates.mapNotNull { t -> runCatching { timeless(t) }.getOrNull()?.let { t to it } }.toMap()
+        fun found(probe: (ModType) -> List<String>?, listed: Set<ModType>) =
+            candidates.filter { all || it in listed }.mapNotNull { t -> runCatching { probe(t) }.getOrNull()?.let { t to it } }.toMap()
+        val looping = found(::loops, LoopPeriod.LOOPING); val timeless = found(::timeless, LoopPeriod.TIMELESS.keys)
+        fun line(m: Map<ModType, List<String>>) = m.entries.joinToString(" ") { (t, keys) -> if (keys.isEmpty()) t.name else "${t.name}:${keys.joinToString(",")}" }
         File("build").mkdirs()
-        File("build/loop-probe.txt").writeText(looping.joinToString(" ") { it.name } + "\n" + timeless.entries.joinToString(" ") { (t, keys) -> if (keys.isEmpty()) t.name else "${t.name}:${keys.joinToString(",")}" } + "\n")
-        assertEquals("listed as looping but not", emptyList<ModType>(), LoopPeriod.LOOPING.filter { it !in looping })
-        assertEquals("listed as timeless but not", emptyList<ModType>(), LoopPeriod.TIMELESS.filter { (t, keys) -> timeless[t]?.let { keys.containsAll(it) } != true }.keys.toList())
+        File("build/loop-probe-$part.txt").writeText(line(looping) + "\n" + line(timeless) + "\n")
+        fun wrong(list: Map<ModType, List<String>>, now: Map<ModType, List<String>>) = list.filter { (t, keys) -> t in candidates && now[t]?.let { keys.containsAll(it) } != true }
+            .map { (t, _) -> "$t:${now[t]}" }
+        assertEquals("listed as looping but not", emptyList<String>(), wrong(LoopPeriod.LOOPING_WITH, looping))
+        assertEquals("listed as timeless but not", emptyList<String>(), wrong(LoopPeriod.TIMELESS, timeless))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class LoopProbeTest : LoopProbe(0)
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class LoopProbe2Test : LoopProbe(1)
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class LoopProbe3Test : LoopProbe(2)

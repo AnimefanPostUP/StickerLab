@@ -20,9 +20,14 @@ data class ParamSpec(
     /** Shown only when this returns true for the current values. */
     val visible: ((key: (String) -> Float) -> Boolean)? = null,
     val format: String? = null,
+    /** A choice that also takes any of the particles' shapes or trail textures (values from [ParamPick.BASE] on). */
+    val pick: ParamPick? = null,
+    /** A choice shown as one row that opens a list, instead of a button for every option. */
+    val menu: Boolean = false,
 ) {
     val span get() = (max - min).takeIf { it != 0f } ?: 1f
     fun clamp(v: Float): Float {
+        if (pick != null && ParamPick.of(v) != null) return Math.round(v).toFloat()
         val c = v.coerceIn(min, max)
         return if (kind == ParamKind.FLOAT) c else Math.round(c).toFloat()
     }
@@ -848,6 +853,8 @@ enum class ModType {
     DEPTH_HATCH, DEPTH_COLOR_POP, DEPTH_PIXELATE, DEPTH_HALFTONE, DEPTH_ANAGLYPH, DEPTH_RAINBOW, DEPTH_PAPER, DEPTH_THERMAL,
     DEPTH_HOLOGRAM, DEPTH_WIGGLE, DEPTH_DOLLY, DEPTH_TWIST, DEPTH_REVEAL, DEPTH_DISSOLVE, DEPTH_RUSH, DEPTH_SHOCKWAVE,
     DEPTH_GLITCH,
+    /** Cuts the element to another picture: a layer, a grab pass, a buffer ([Masks]). */
+    MASK,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([ModGroup.TEXT]). */
@@ -855,6 +862,10 @@ enum class ModType {
 }
 
 object ModSpecs {
+    /** The Background's "Cut to a shape": one of the particles' shapes ("cutShape"), the shape of an element ([VisualMod.cutElement]). */
+    const val CUT_PARTICLE = 6
+    const val CUT_ELEMENT = 7
+
     /**
      * Effects that cost the most to draw (blurs and glows, pixel-by-pixel filters, frame history):
      * Performance mode skips them in the editor preview unless they are open in the Effects tab.
@@ -910,7 +921,7 @@ object ModSpecs {
         ModSpec(
             ModType.TINT_PULSE, "Tint pulse", ModGroup.COLOR,
             listOf(f("amount", "Strength", 0f, 1f, 0.7f, TrackHint.SATURATION), n("speed", "Pulses", 0, 8, 2)),
-            listOf(col("color", "Tint color", 0xFFFF3B6B)),
+            listOf(col("color", "Tint color", 0xFFFF3B6B), col("color2", "Second color (alpha 0 = none)", 0x00000000)),
             blend = ModBlend.COLOR, clip = true,
             description = "Colors the element, pulsing (0 pulses = steady).",
         ),
@@ -921,6 +932,7 @@ object ModSpecs {
                 n("speed", "Passes", -4, 4, 1),
                 f("width", "Band width", 0f, 1f, 0.4f, TrackHint.WIDTH),
                 f("angle", "Angle", 0f, 180f, 45f, TrackHint.ANGLE, "%.0f°"),
+                ch("palette", "Colors", 0, "Rainbow", "Pastel", "Fire", "Ocean", "Neon", "Candy stripes"),
             ),
             blend = ModBlend.COLOR, clip = true,
             description = "Moving rainbow bands over the colors (black lines stay black).",
@@ -949,6 +961,13 @@ object ModSpecs {
                 f("detail", "Detail", 0f, 1f, 0.5f),
                 f("soft", "Softness", 0f, 1f, 0.1f, TrackHint.SOFTNESS),
                 n("seed", "Seed", 0, 99, 0, TrackHint.PLAIN),
+                b("clear", "See-through ground (no color 1)", false),
+                ch("cutout", "Cut to a shape", 0, "No", "Circle", "Rounded square", "Star", "Heart", "Hexagon", "Particle shape", "Element").copy(menu = true),
+                hidden("cutShape", 0f, 9999f, 6f, ParamKind.INT),
+                f("cutSize", "Shape size", 0.2f, 1.5f, 0.9f, TrackHint.WIDTH).copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
+                *(ShapePicks.dots { com.subspace.stickerlab.anim.BgPicks.hasDots(it("style").toInt()) } +
+                    ShapePicks.lines { com.subspace.stickerlab.anim.BgPicks.hasLines(it("style").toInt()) }).toTypedArray(),
+                f("cutTurn", "Shape turn", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°").copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
             ),
             listOf(col("c1", "Color 1", 0xFF1B1B3A), col("c2", "Color 2", 0xFFFF4D8D), col("c3", "Color 3", 0xFFFFFFFF)),
             blend = ModBlend.BEHIND, clip = true, anchorLabel = "Center",
@@ -1020,7 +1039,7 @@ object ModSpecs {
             listOf(
                 f("cell", "LED size", 0f, 1f, 0.3f, TrackHint.WIDTH),
                 f("dot", "Dot size", 0.2f, 1f, 0.75f, TrackHint.WIDTH),
-                ch("look", "LEDs", 0, "Round", "Square", "RGB triples"),
+                ch("look", "LEDs", 0, "Round", "Square", "RGB triples", "Diamond", "Hexagon", "Cross", "Ring", "Star", "Heart", "Triangle"),
                 f("glow", "Glow", 0f, 1f, 0.35f, TrackHint.SOFTNESS),
                 n("speed", "Flicker", 0, 12, 0),
             ),
@@ -1062,7 +1081,7 @@ object ModSpecs {
                 f("contrast", "Wisps", 0f, 1f, 0.4f, TrackHint.EXPOSURE),
                 ch("area", "Fits", 1, "Element", "Whole frame"),
             ),
-            listOf(col("color", "Color", 0xFFE8EEF4)),
+            listOf(col("color", "Color", 0xFFE8EEF4), col("color2", "Small clouds (alpha 0 = same)", 0x00000000)),
             blend = ModBlend.OVER, clip = false,
             description = "Drifting fog or smoke clouds that loop seamlessly. On the Camera it covers the whole picture; switch Only on the shape on to keep it on the element.",
         ),
@@ -1091,6 +1110,7 @@ object ModSpecs {
                 f("angle", "Direction", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"),
                 ch("aim", "Reflections", 0, "Through the center", "Along the direction"),
                 n("speed", "Shimmer", 0, 8, 0),
+                ch("shape", "Reflection shape", 0, "Circles", "Hexagons", "Stars"),
             ),
             listOf(col("color", "Light", 0xFFFFE2B0), col("ghost", "Reflections", 0xFF7FD8FF)),
             blend = ModBlend.ADD, anchorLabel = "Light source",
@@ -1105,14 +1125,16 @@ object ModSpecs {
                 f("radius", "Radius", 0f, 1f, 0.4f, TrackHint.WIDTH),
                 f("strength", "Strength", 0f, 2f, 1f, TrackHint.OPACITY),
                 n("speed", "Pulses", 0, 8, 0),
+                f("offset", "Offset", 0f, 1f, 0f, TrackHint.WIDTH),
+                ParamSpec("angle", "Offset direction", -180f, 180f, 90f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°", visible = { k -> k("offset") > 0f }),
             ),
-            listOf(col("color", "Glow color", 0xFFFFE14D)),
+            listOf(col("color", "Glow color", 0xFFFFE14D), col("color2", "Outer color (alpha 0 = none)", 0x00000000)),
             blend = ModBlend.BEHIND,
         ),
         ModSpec(
             ModType.OUTLINE, "Outline", ModGroup.LIGHT,
-            listOf(f("width", "Width", 0f, 1f, 0.3f, TrackHint.WIDTH), n("speed", "Color cycle", -4, 4, 0)),
-            listOf(col("color", "Outline color", 0xFFFFFFFF)),
+            listOf(f("width", "Width", 0f, 1f, 0.3f, TrackHint.WIDTH), n("speed", "Color cycle", -4, 4, 0), f("second", "Second line", 0f, 1f, 0f, TrackHint.WIDTH)),
+            listOf(col("color", "Outline color", 0xFFFFFFFF), col("color2", "Second line color", 0xFF101014)),
             blend = ModBlend.BEHIND,
             description = "A solid border around the shape (stack several for the classic sticker look).",
         ),
@@ -1123,6 +1145,8 @@ object ModSpecs {
                 f("angle", "Angle", 0f, 360f, 120f, TrackHint.ANGLE, "%.0f°"),
                 f("blur", "Blur", 0f, 1f, 0.3f, TrackHint.SOFTNESS),
                 f("strength", "Darkness", 0f, 1f, 0.5f, TrackHint.OPACITY),
+                f("size", "Shadow size", 0.5f, 1.5f, 1f, TrackHint.WIDTH),
+                n("speed", "Light turns / loop", -4, 4, 0),
             ),
             listOf(col("color", "Shadow color", 0xFF000000)),
             blend = ModBlend.BEHIND, anchorLabel = "Light source",
@@ -1136,8 +1160,10 @@ object ModSpecs {
                 f("angle", "Angle", 0f, 180f, 60f, TrackHint.ANGLE, "%.0f°"),
                 f("amount", "Brightness", 0f, 1f, 0.8f, TrackHint.EXPOSURE),
                 f("pause", "Pause", 0f, 0.9f, 0.5f),
+                n("bands", "Bands", 1, 5, 1, TrackHint.PLAIN),
+                b("reverse", "Sweep the other way", false),
             ),
-            listOf(col("color", "Shine color", 0xFFFFFFFF)),
+            listOf(col("color", "Shine color", 0xFFFFFFFF), col("color2", "Second color (alpha 0 = none)", 0x00000000)),
             blend = ModBlend.ADD, clip = true,
             description = "A glint sweeping over the element.",
         ),
@@ -1147,14 +1173,17 @@ object ModSpecs {
                 f("spacing", "Spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), f("amount", "Darkness", 0f, 1f, 0.5f, TrackHint.OPACITY), n("speed", "Scroll", -4, 4, 1),
                 ch("dir", "Lines", 0, "Horizontal", "Vertical", "Free"),
                 ParamSpec("rot", "Rotation", -180f, 180f, 0f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°", visible = { k -> Math.round(k("dir")) == 2 }),
+                f("line", "Line thickness", 0.1f, 0.9f, 0.5f, TrackHint.WIDTH),
             ),
+            listOf(col("color", "Line color", 0xFF000000)),
             blend = ModBlend.MULTIPLY, clip = true,
             description = "Old TV lines.",
             direction = DirSpec("dir", native = 0, free = 2, fixed = mapOf(1 to 90f)),
         ),
         ModSpec(
             ModType.VIGNETTE, "Spotlight", ModGroup.LIGHT,
-            listOf(f("radius", "Radius", 0f, 1f, 0.5f, TrackHint.WIDTH), f("softness", "Softness", 0f, 1f, 0.5f, TrackHint.SOFTNESS), f("amount", "Darkness", 0f, 1f, 0.8f, TrackHint.OPACITY), n("speed", "Pulses", 0, 8, 0)),
+            listOf(f("radius", "Radius", 0f, 1f, 0.5f, TrackHint.WIDTH), f("softness", "Softness", 0f, 1f, 0.5f, TrackHint.SOFTNESS), f("amount", "Darkness", 0f, 1f, 0.8f, TrackHint.OPACITY), n("speed", "Pulses", 0, 8, 0),
+                f("stretch", "Wider ↔ taller", -1f, 1f, 0f, TrackHint.WIDTH), ParamSpec("tilt", "Oval angle", -90f, 90f, 0f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°", visible = { k -> k("stretch") != 0f })),
             listOf(col("color", "Color", 0xFF000000)),
             blend = ModBlend.OVER, clip = true, anchorLabel = "Light center",
         ),
@@ -1172,7 +1201,7 @@ object ModSpecs {
         ModSpec(
             ModType.TWIRL, "Twirl", ModGroup.DISTORT,
             listOf(
-                f("angle", "Twist", -720f, 720f, 180f, TrackHint.ANGLE, "%.0f°"),
+                f("angle", "Twist", -1440f, 1440f, 180f, TrackHint.ANGLE, "%.0f°"),
                 f("radius", "Radius", 0.05f, 1.5f, 0.7f, TrackHint.WIDTH),
                 n("speed", "Swirls", -4, 4, 0),
             ),
@@ -1213,12 +1242,12 @@ object ModSpecs {
         ),
         ModSpec(
             ModType.GLITCH, "Glitch", ModGroup.DISTORT,
-            listOf(f("amount", "Strength", 0f, 1f, 0.4f, TrackHint.NOISE), n("slices", "Slices", 2, 24, 8, TrackHint.PLAIN), n("speed", "Rate", 1, 16, 6), n("seed", "Seed", 0, 99, 1, TrackHint.PLAIN)),
-            description = "Sliced, shifted rows with color noise.",
+            listOf(f("amount", "Strength", 0f, 1f, 0.4f, TrackHint.NOISE), n("slices", "Slices", 2, 24, 8, TrackHint.PLAIN), n("speed", "Rate", 1, 16, 6), n("seed", "Seed", 0, 99, 1, TrackHint.PLAIN), ch("dir", "Slices", 0, "Rows", "Columns")),
+            description = "Sliced, shifted rows or columns with color noise.",
         ),
         ModSpec(
             ModType.ZOOM_BLUR, "Zoom blur", ModGroup.DISTORT,
-            listOf(f("amount", "Strength", 0f, 1f, 0.3f, TrackHint.WIDTH), n("steps", "Steps", 2, 12, 6, TrackHint.PLAIN), n("speed", "Pulses", 0, 8, 0)),
+            listOf(f("amount", "Strength", 0f, 1f, 0.3f, TrackHint.WIDTH), n("steps", "Steps", 2, 12, 6, TrackHint.PLAIN), n("speed", "Pulses", 0, 8, 0), f("twist", "Twist", -1f, 1f, 0f, TrackHint.ANGLE)),
             blend = ModBlend.REPLACE, anchorLabel = "Zoom center",
             description = "Speed blur toward the anchor.",
         ),
@@ -1245,8 +1274,11 @@ object ModSpecs {
                 f("thickness", "Thickness", 0f, 1f, 0.3f, TrackHint.WIDTH),
                 f("inner", "Free middle", 0f, 1f, 0.45f, TrackHint.WIDTH),
                 n("speed", "Flicker", 1, 16, 6),
-            ),
-            listOf(col("color", "Line color", 0xFF000000)),
+                ParamSpec("taper", "Line shape", 0f, 2f, 0f, ParamKind.CHOICE, listOf("Wide outside", "Wide inside", "Pointed both ends"), visible = { k -> Math.round(k("mode")) == 0 }),
+                ParamSpec("reverse", "Run the other way", 0f, 1f, 0f, ParamKind.BOOL, visible = { k -> Math.round(k("mode")) != 0 }),
+                n("seed", "Seed", 0, 99, 0, TrackHint.PLAIN),
+            ) + ShapePicks.lines(),
+            listOf(col("color", "Line color", 0xFF000000), col("color2", "Every other line (alpha 0 = same)", 0x00000000)),
             blend = ModBlend.BEHIND, anchorLabel = "Focus point",
             description = "Manga speed / focus lines; a speed effect. Free = horizontal lines turned by the rotation.",
             direction = DirSpec("mode", native = 1, free = 3),
@@ -1261,8 +1293,10 @@ object ModSpecs {
                 n("speed", "Falls", 1, 6, 2),
                 f("splash", "Splashes", 0f, 1f, 0.4f),
                 ch("place", "Area", 0, "Whole frame", "On element"),
+                ch("shape", "Shape", 0, "Streaks", "Dots", "Teardrops", "Flakes"),
+                n("seed", "Seed", 0, 99, 0, TrackHint.PLAIN),
             ),
-            listOf(col("color", "Drop color", 0xCC9AC8FF)),
+            listOf(col("color", "Drop color", 0xCC9AC8FF), col("color2", "Second color (alpha 0 = none)", 0x00000000)),
             blend = ModBlend.OVER,
             description = "Falling rain, loops seamlessly.",
         ),
@@ -1274,20 +1308,24 @@ object ModSpecs {
                 f("spread", "Spread", 0f, 1f, 0.7f, TrackHint.WIDTH),
                 n("speed", "Twinkles", 1, 8, 2),
                 n("seed", "Seed", 0, 99, 3, TrackHint.PLAIN),
+                ch("layout", "Layout", 0, "Scattered", "On a ring", "Spiral", "Rising"),
+                n("orbit", "Orbits / loop", -4, 4, 0),
             ),
-            listOf(col("color", "Color", 0xFFFFF7AE)),
+            listOf(col("color", "Color", 0xFFFFF7AE), col("color2", "Second color (alpha 0 = none)", 0x00000000)),
             blend = ModBlend.OVER, anchorLabel = "Center",
         ),
         ModSpec(
             ModType.HEARTS, "Floating hearts", ModGroup.OVERLAY,
             listOf(
-                n("count", "Hearts", 1, 30, 6, TrackHint.PLAIN),
+                n("count", "Hearts", 1, 60, 6, TrackHint.PLAIN),
                 f("size", "Size", 0f, 1f, 0.4f, TrackHint.WIDTH),
                 f("spread", "Spread", 0f, 1f, 0.6f, TrackHint.WIDTH),
                 n("speed", "Rises", 1, 4, 1),
                 n("seed", "Seed", 0, 99, 5, TrackHint.PLAIN),
+                ParamSpec("angle", "Direction", -180f, 180f, -90f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°"),
+                f("sway", "Sway", 0f, 2f, 1f, TrackHint.WIDTH),
             ),
-            listOf(col("color", "Color", 0xFFFF4D8D)),
+            listOf(col("color", "Color", 0xFFFF4D8D), col("color2", "Second color (alpha 0 = none)", 0x00000000)),
             blend = ModBlend.OVER, anchorLabel = "Start point",
         ),
         ModSpec(
@@ -1296,8 +1334,12 @@ object ModSpecs {
                 n("count", "Ghosts", 1, 8, 4, TrackHint.PLAIN),
                 f("spacing", "Spacing", 0f, 1f, 0.3f, TrackHint.WIDTH),
                 f("fade", "Fade", 0f, 1f, 0.6f, TrackHint.OPACITY),
+                f("grow", "Size per ghost", -1f, 1f, 0f, TrackHint.WIDTH),
+                f("hue", "Hue drift", -180f, 180f, 0f, TrackHint.HUE, "%.0f°"),
+                f("drift", "Offset per ghost", 0f, 1f, 0f, TrackHint.WIDTH),
+                ParamSpec("angle", "Offset direction", -180f, 180f, 180f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°", visible = { k -> k("drift") > 0f }),
             ),
-            listOf(col("color", "Tint", 0x00FFFFFF)),
+            listOf(col("color", "Tint", 0x00FFFFFF), col("color2", "Oldest tint (alpha 0 = same)", 0x00000000)),
             blend = ModBlend.BEHIND,
             description = "Ghost copies where the element just was (speed effect). Tint alpha = how much it is tinted.",
         ),
@@ -1306,7 +1348,7 @@ object ModSpecs {
             listOf(
                 f("shutter", "Shutter", 0f, 1f, 0.35f, TrackHint.WIDTH),
                 n("samples", "Samples", 2, 16, 8, TrackHint.PLAIN),
-                ch("align", "Window", 0, "Trailing", "Centered"),
+                ch("align", "Window", 0, "Trailing", "Centered", "Leading"),
             ),
             blend = ModBlend.REPLACE,
             description = "Smears the element along its own motion (averages it over a short time window). " +
@@ -1346,7 +1388,7 @@ object ModSpecs {
         ModSpec(
             ModType.KALEIDOSCOPE, "Kaleidoscope", ModGroup.DISTORT,
             listOf(
-                n("segments", "Segments", 2, 24, 6, TrackHint.PLAIN),
+                n("segments", "Segments", 2, 48, 6, TrackHint.PLAIN),
                 f("angle", "Angle", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"),
                 n("speed", "Spin", -4, 4, 1),
                 f("zoom", "Zoom", 0.25f, 3f, 1f, TrackHint.WIDTH),
@@ -1384,6 +1426,7 @@ object ModSpecs {
                 f("angle", "Offset direction", -180f, 180f, 180f, TrackHint.ANGLE, "%.0f°"),
                 f("grow", "Size per copy", -1f, 1f, 0f, TrackHint.WIDTH),
                 b("additive", "Additive (light)", false),
+                ParamSpec("spin", "Turn per copy", -45f, 45f, 0f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°"),
             ),
             listOf(col("a", "Newest copy", 0xFF00F0FF), col("b", "Oldest copy", 0xFFFF2BD6)),
             blend = ModBlend.BEHIND,
@@ -1396,9 +1439,10 @@ object ModSpecs {
                 ch("place", "Place", 1, "Top", "Bottom", "Anchor"),
                 f("size", "Size", 0f, 1f, 0.45f, TrackHint.WIDTH),
                 f("outline", "Outline", 0f, 1f, 0.5f, TrackHint.WIDTH),
-                ch("anim", "Animation", 0, "None", "Shake", "Pop", "Wave", "Rainbow", "Typewriter"),
+                ch("anim", "Animation", 0, "None", "Shake", "Pop", "Wave", "Rainbow", "Typewriter", "Hopping letters", "Fade in letters"),
                 n("speed", "Speed", 1, 8, 2),
                 b("bar", "Bar behind", false),
+                ParamSpec("tilt", "Tilt", -45f, 45f, 0f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°"),
             ),
             listOf(col("color", "Text color", 0xFFFFFFFF), col("stroke", "Outline color", 0xFF000000), col("barColor", "Bar color", 0xFFE53935)),
             text = "WHEN THE",
@@ -1419,6 +1463,7 @@ object ModSpecs {
         ModSpec(
             ModType.TRIGGERED, "Triggered", ModGroup.MEME,
             listOf(f("amount", "Red", 0f, 1f, 0.6f, TrackHint.SATURATION), f("shake", "Shake", 0f, 1f, 0.6f, TrackHint.NOISE), n("speed", "Rate", 2, 24, 12)),
+            listOf(col("color", "Label bar", 0xFFD50000)),
             text = "TRIGGERED",
             description = "Red tint, jitter and the label bar.",
         ),
@@ -1430,7 +1475,8 @@ object ModSpecs {
         // ---- text ----------------------------------------------------------------------------
         ModSpec(
             ModType.TEXT_WAVE, "Letter wave", ModGroup.TEXT,
-            listOf(f("amount", "Height", 0f, 1f, 0.4f, TrackHint.HEIGHT), f("length", "Wave length", 0f, 1f, 0.4f, TrackHint.WIDTH), n("speed", "Waves", -6, 6, 1)),
+            listOf(f("amount", "Height", 0f, 1f, 0.4f, TrackHint.HEIGHT), f("length", "Wave length", 0f, 1f, 0.4f, TrackHint.WIDTH), n("speed", "Waves", -6, 6, 1),
+                ParamSpec("angle", "Push direction", -90f, 90f, 0f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°"), f("tilt", "Tilt with the wave", 0f, 1f, 0f, TrackHint.ANGLE)),
             description = "The letters ride a wave.",
         ),
         ModSpec(
@@ -1438,27 +1484,30 @@ object ModSpecs {
             listOf(
                 f("amount", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("spread", "Letter delay", 0f, 1f, 0.5f, TrackHint.WIDTH),
                 n("speed", "Rounds", 1, 8, 1), f("squash", "Squash", 0f, 1f, 0.4f, TrackHint.WIDTH),
+                f("tilt", "Tilt in the air", -1f, 1f, 0f, TrackHint.ANGLE),
             ),
             description = "Letters jump one after another.",
         ),
         ModSpec(
             ModType.TEXT_TYPE, "Typewriter", ModGroup.TEXT,
-            listOf(n("speed", "Repeats", 1, 4, 1), f("hold", "Hold full text", 0f, 0.9f, 0.3f, TrackHint.WIDTH), b("erase", "Erase again", true), b("cursor", "Cursor", true)),
+            listOf(n("speed", "Repeats", 1, 4, 1), f("hold", "Hold full text", 0f, 0.9f, 0.3f, TrackHint.WIDTH), b("erase", "Erase again", true), b("cursor", "Cursor", true),
+                f("pop", "New letters pop", 0f, 1f, 0f, TrackHint.WIDTH), n("blink", "Blinks / repeat", 1, 16, 6)),
+            listOf(col("cursorColor", "Cursor color (alpha 0 = text color)", 0x00000000)),
             description = "Letters appear one by one (and are erased again, so it loops).",
         ),
         ModSpec(
             ModType.TEXT_SHAKE, "Shaky letters", ModGroup.TEXT,
-            listOf(f("amount", "Shake", 0f, 1f, 0.3f, TrackHint.NOISE), n("speed", "Rate", 1, 24, 8), f("twist", "Twist", 0f, 1f, 0.4f, TrackHint.ANGLE)),
+            listOf(f("amount", "Shake", 0f, 1f, 0.3f, TrackHint.NOISE), n("speed", "Rate", 1, 24, 8), f("twist", "Twist", 0f, 1f, 0.4f, TrackHint.ANGLE), ch("axis", "Shakes", 0, "Every way", "Sideways", "Up and down")),
             description = "Every letter trembles on its own (scared / angry text).",
         ),
         ModSpec(
             ModType.TEXT_RAINBOW, "Rainbow letters", ModGroup.TEXT,
-            listOf(n("speed", "Color cycles", -4, 4, 1), f("spread", "Hue per letter", 0f, 1f, 0.3f, TrackHint.HUE), f("saturation", "Saturation", 0f, 1f, 0.85f, TrackHint.SATURATION)),
+            listOf(n("speed", "Color cycles", -4, 4, 1), f("spread", "Hue per letter", 0f, 1f, 0.3f, TrackHint.HUE), f("saturation", "Saturation", 0f, 1f, 0.85f, TrackHint.SATURATION), f("bright", "Brightness", 0.2f, 1f, 1f, TrackHint.EXPOSURE)),
             description = "Each letter in its own color, cycling through the rainbow (the outline stays).",
         ),
         ModSpec(
             ModType.TEXT_POP, "Letter pop", ModGroup.TEXT,
-            listOf(f("amount", "Pop", 0f, 1f, 0.5f, TrackHint.WIDTH), f("spread", "Letter delay", 0f, 1f, 0.5f, TrackHint.WIDTH), n("speed", "Rounds", 1, 8, 1)),
+            listOf(f("amount", "Pop", 0f, 1f, 0.5f, TrackHint.WIDTH), f("spread", "Letter delay", 0f, 1f, 0.5f, TrackHint.WIDTH), n("speed", "Rounds", 1, 8, 1), f("tilt", "Tilt", -1f, 1f, 0f, TrackHint.ANGLE)),
             description = "Letters grow and shrink one after another.",
         ),
         ModSpec(
@@ -1471,12 +1520,13 @@ object ModSpecs {
         ),
         ModSpec(
             ModType.TEXT_SPIN, "Spinning letters", ModGroup.TEXT,
-            listOf(n("speed", "Turns", -4, 4, 1), f("spread", "Letter delay", 0f, 1f, 0.3f, TrackHint.WIDTH), b("flip", "Flip (around the upright)", false)),
+            listOf(n("speed", "Turns", -4, 4, 1), f("spread", "Letter delay", 0f, 1f, 0.3f, TrackHint.WIDTH), b("flip", "Flip (around the upright)", false),
+                ParamSpec("axis", "Flip axis", 0f, 1f, 0f, ParamKind.CHOICE, listOf("Upright", "Level"), visible = { k -> k("flip") > 0.5f })),
             description = "Every letter spins around its own middle, one after another.",
         ),
         ModSpec(
             ModType.TEXT_SWING, "Swinging letters", ModGroup.TEXT,
-            listOf(f("amount", "Swing", 0f, 1f, 0.4f, TrackHint.ANGLE), n("speed", "Swings", 1, 8, 1), f("spread", "Letter delay", 0f, 1f, 0.4f, TrackHint.WIDTH)),
+            listOf(f("amount", "Swing", 0f, 1f, 0.4f, TrackHint.ANGLE), n("speed", "Swings", 1, 8, 1), f("spread", "Letter delay", 0f, 1f, 0.4f, TrackHint.WIDTH), ch("pivot", "Hangs from", 0, "Top", "Bottom", "Middle")),
             description = "Letters swing like signs hanging from their top.",
         ),
         ModSpec(
@@ -1484,18 +1534,20 @@ object ModSpecs {
             listOf(
                 f("amount", "Distance", 0f, 1f, 0.6f, TrackHint.WIDTH), n("speed", "Repeats", 1, 4, 1),
                 f("hold", "Hold gathered", 0f, 0.9f, 0.4f, TrackHint.WIDTH), f("twist", "Tumble", 0f, 1f, 0.5f, TrackHint.ANGLE), n("seed", "Variation", 0, 99, 0),
+                ch("from", "Come from", 0, "All around", "Above", "Below", "Left", "Right", "The middle"),
             ),
             description = "Letters fly in from all around, line up, and fly apart again.",
         ),
         ModSpec(
             ModType.TEXT_FLICKER, "Flickering letters", ModGroup.TEXT,
             listOf(f("amount", "Flicker", 0f, 1f, 0.5f, TrackHint.STROBE), n("speed", "Rate", 1, 24, 8), f("dim", "Dimmest", 0f, 1f, 0.15f, TrackHint.OPACITY), n("seed", "Variation", 0, 99, 0)),
+            listOf(col("color", "Color when it flickers (alpha 0 = only dims)", 0x00000000)),
             description = "Single letters flicker like a broken neon sign.",
         ),
         ModSpec(
             ModType.TEXT_GRADIENT, "Gradient letters", ModGroup.TEXT,
             listOf(n("speed", "Slides", -4, 4, 0), f("spread", "Across", 0f, 1f, 1f, TrackHint.WIDTH), b("mirror", "There and back", true)),
-            listOf(col("from", "From", 0xFFFF4081), col("to", "To", 0xFF40C4FF)),
+            listOf(col("from", "From", 0xFFFF4081), col("to", "To", 0xFF40C4FF), col("mid", "Middle (alpha 0 = none)", 0x00000000)),
             description = "Letters colored from one color to another (sliding along, if you like; the outline stays).",
         ),
         ModSpec(
@@ -1504,10 +1556,11 @@ object ModSpecs {
                 f("amount", "Height", 0f, 1f, 0.6f, TrackHint.HEIGHT), n("speed", "Repeats", 1, 4, 1),
                 f("spread", "Letter delay", 0f, 1f, 0.5f, TrackHint.WIDTH), f("bounce", "Bounce", 0f, 1f, 0.5f, TrackHint.HEIGHT),
                 f("hold", "Hold", 0f, 0.9f, 0.4f, TrackHint.WIDTH),
+                ch("from", "From", 0, "Above", "Below", "Left", "Right"),
             ),
             description = "Letters drop in from above and bounce, then fall away again.",
         ),
-    ).let { it + MoreModSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { AddedSpecs.extend(it) }.associateBy { it.type }
+    ).let { it + MoreModSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + Masks.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { com.subspace.stickerlab.anim.CopyDepth.extend(ShapePicks.extend(AddedSpecs.extend(it))) }.associateBy { it.type }
 
     fun spec(type: ModType): ModSpec = all.getValue(type)
     val types: List<ModType> get() = ModType.entries

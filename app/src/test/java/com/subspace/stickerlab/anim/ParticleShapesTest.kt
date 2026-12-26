@@ -19,9 +19,9 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class ParticleShapesTest {
-    @Test fun libraryHasAbout120ShapesAndEveryOneDraws() {
+    @Test fun everyShapeAndTrailDraws() {
         val n = ParticleShapes.defs.size
-        assertTrue("$n shapes", n >= 120)
+        assertTrue("$n shapes", n >= 420)
         assertEquals(ParticleShapes.FIRST + n, ParticleSpecs.SHAPES.size)
         assertEquals("names are unique", n, ParticleShapes.names.toSet().size)
         for (i in 0 until n) {
@@ -30,7 +30,10 @@ class ParticleShapesTest {
             for (y in 0 until 48) for (x in 0 until 48) if (Color.alpha(b.getPixel(x, y)) > 20) any = true
             assertTrue("${ParticleShapes.defs[i].name} draws something", any)
         }
-        assertTrue(TrailTextures.defs.size >= 24)
+        assertTrue(TrailTextures.defs.size >= 130)
+        assertEquals("trail names are unique", TrailTextures.defs.size, TrailTextures.names.toSet().size)
+        // (projects store numbers: the first ones stay what they were)
+        assertEquals("Pentagon", ParticleShapes.names[0]); assertEquals("Soft line", TrailTextures.names[0])
         for (i in TrailTextures.defs.indices) {
             val b = TrailTextures.bitmap(i)
             var any = false

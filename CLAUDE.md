@@ -6,3 +6,7 @@
 - Tests: `./gradlew testDebugUnitTest -x cargoBuild` (Android app and core only; a full run takes
   over 10 minutes). There is no GPU in it: what the GPU paths look like and how fast they are is
   checked on a phone, in Settings → Debug.
+- When to test: not for every change or preview build. After broad changes run only the tests of
+  what is affected (`--tests '*Name'`); the full run is for shipping an actual new release.
+- Lint is off in release-like builds (it was most of a preview rebuild's time). For an actual release
+  build with `-PreleaseLint`.

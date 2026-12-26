@@ -21,7 +21,10 @@ object Grabs {
         listOf(
             ParamSpec(MODE, "Mode", 0f, 1f, 0f, ParamKind.CHOICE, listOf("Set", "Get")),
             ParamSpec(BELOW, "Take", 0f, 1f, 0f, ParamKind.CHOICE, listOf("Element only", "With layers below"), visible = { k -> k(MODE) < 0.5f }),
-            ParamSpec("place", "Show", 0f, 1f, 0f, ParamKind.CHOICE, listOf("In the frame", "Fit element"), visible = { k -> k(MODE) >= 0.5f }),
+            ParamSpec(WHEN, "Picture of", 0f, 2f, 0f, ParamKind.CHOICE, WHENS, visible = { k -> k(MODE) < 0.5f }),
+            ParamSpec(APART, "Frames apart", 1f, 60f, 1f, ParamKind.INT, format = "%.0f", visible = { k -> k(MODE) < 0.5f && k(WHEN) > 0.5f }),
+            ParamSpec(FADE, "Older ones fade", 0f, 10f, 0f, ParamKind.INT, format = "%.0f", visible = { k -> k(MODE) < 0.5f && k(WHEN) > 1.5f }),
+            ParamSpec("place", "Show", 0f, 2f, 0f, ParamKind.CHOICE, PLACES, visible = { k -> k(MODE) >= 0.5f }),
         ),
         blend = ModBlend.REPLACE,
         description = "Set stores the picture up to this effect under a name; Get shows a stored picture. Shares its names with the Grab pass and Grab texture nodes.",
@@ -31,6 +34,7 @@ object Grabs {
 
     /** [m] as a Node effect with the same id: a Grab pass effect becomes the graph that does the same; others as they are. */
     fun nodes(m: VisualMod): VisualMod = when {
+        m.type == ModType.MASK -> Masks.nodes(m)
         m.type != ModType.GRAB_PASS -> m
         gets(m) -> m.copy(
             type = ModType.NODE_FX, params = mapOf(NodeGraph.key("r", "place") to m.p("place")),
@@ -40,7 +44,7 @@ object Grabs {
             ),
         )
         else -> m.copy(
-            type = ModType.NODE_FX, params = mapOf(NodeGraph.key(OWN, BELOW) to m.p(BELOW)),
+            type = ModType.NODE_FX, params = listOf(BELOW, WHEN, APART, FADE).associate { NodeGraph.key(OWN, it) to m.p(it) },
             graph = NodeGraph(listOf(GNode(OWN, STORE, ref = m.text), GNode("o", com.subspace.stickerlab.anim.NodeLib.OUTPUT))),
         )
     }
@@ -66,6 +70,26 @@ object Grabs {
     /** Grab pass [node] of [m] takes the layers below its element too. */
     fun below(m: VisualMod, node: String): Boolean = (m.params[NodeGraph.key(node, BELOW)] ?: 0f) > 0.5f
 
+    /** The setting of [STORE]: which picture is given back ([WHENS]). */
+    const val WHEN = "when"
+    /** Last frame: how many frames ago. All previous frames: every how manieth. */
+    const val APART = "apart"
+    /** All previous frames: how much older ones fade (0..10: the oldest is gone). */
+    const val FADE = "fade"
+    val WHENS get() = listOf("This frame", "Last frame", "All previous frames")
+    /** Where a stored picture is shown; the last: its box follows its element, whose own motion is not seen. */
+    val PLACES get() = listOf("In the frame", "Fit element", "Fit, held still")
+
+    /** Which earlier frames a grab pass gives back: the one [apart] frames ago, or [all] before now, every [apart]th. */
+    class Past(val all: Boolean, val apart: Int, val fade: Float)
+
+    /** What Grab pass [node] of [m] gives back instead of this frame's picture; null = this frame's. */
+    fun past(m: VisualMod, node: String): Past? {
+        fun v(k: String, def: Float) = m.params[NodeGraph.key(node, k)] ?: def
+        val w = Math.round(v(WHEN, 0f))
+        return if (w <= 0) null else Past(w == 2, Math.round(v(APART, 1f)).coerceIn(1, 60), (v(FADE, 0f) / 10f).coerceIn(0f, 1f))
+    }
+
     private fun stores(m: VisualMod): List<GNode> =
         if (m.type != ModType.NODE_FX) emptyList() else m.graph?.nodes.orEmpty().filter { it.type == STORE && it.ref.isNotEmpty() && !it.muted }
 
@@ -85,6 +109,14 @@ object Grabs {
         return of(doc.camera).firstOrNull { it.node.ref == name }
     }
 
+    /** The pictures [name] gives element [reader]: the grab pass it finds ([find]), or the whole layers it stands for ([Masks.layers]). */
+    fun finds(doc: AnimDoc, name: String, reader: String): List<Source> =
+        Masks.layers(doc, name, reader)?.map { Source(it, WHOLE, WHOLE_NODE) } ?: listOfNotNull(find(doc, name, reader))
+
+    /** In a [Source]: no effect of it, the element with all of them. */
+    val WHOLE by lazy { VisualMod(id = "\u0001whole", type = ModType.NODE_FX) }
+    private val WHOLE_NODE = GNode("w", STORE)
+
     /** The names the Node effects among [mods] read, those inside their Effect stack nodes too. */
     fun read(mods: List<VisualMod>, depth: Int = 0): Set<String> {
         var out: LinkedHashSet<String>? = null
@@ -103,7 +135,7 @@ object Grabs {
     fun needed(doc: AnimDoc, reader: String, mods: List<VisualMod>): Set<String> {
         val out = LinkedHashSet<String>()
         fun visit(id: String, ms: List<VisualMod>) {
-            for (n in read(ms)) find(doc, n, id)?.let { s -> if (out.add(s.el.id)) visit(s.el.id, s.el.mods) }
+            for (n in read(ms)) for (s in finds(doc, n, id)) if (out.add(s.el.id)) visit(s.el.id, s.el.mods)
         }
         visit(reader, mods)
         return out
@@ -121,7 +153,7 @@ object Grabs {
     /** Grab pass [old] called [new], here and in every node that reads it. */
     fun rename(doc: AnimDoc, old: String, new: String): AnimDoc {
         fun mod(m: VisualMod): VisualMod {
-            if (m.type == ModType.GRAB_PASS) return if (m.text == old) m.copy(text = new) else m
+            if (m.type == ModType.GRAB_PASS || m.type == ModType.MASK && m.i(Masks.SOURCE) == Masks.FROM_GRAB) return if (m.text == old) m.copy(text = new) else m
             val g = m.graph ?: return m
             if (m.type != ModType.NODE_FX) return m
             var hit = false

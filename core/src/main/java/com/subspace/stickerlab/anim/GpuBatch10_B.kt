@@ -23,10 +23,11 @@ internal object GpuBatch10_B {
     float k = acc.a > 1e-4 ? ta / acc.a : 0.0;
     float4 s = smp(px - off[0].x, py - off[0].y);
     float al = s.a * (1.0 - 0.12 * strength);
-    return out4(s.rgb * al + acc.rgb * k * (1.0 - al), al + ta * (1.0 - al));""", "uniform float2 off[16];\nuniform float strength;\n" + HELP) { g ->
+    return out4(s.rgb * al + acc.rgb * k * c_color.rgb * (1.0 - al), al + ta * (1.0 - al));""", "uniform float4 c_color;\nuniform float2 off[16];\nuniform float strength;\n" + HELP) { g ->
             val v = g.b10Slowmo()
             setFloatUniform("off", v.copyOf(32))
             setFloatUniform("strength", v[32])
+            color4("c_color", g.col("color"))
         },
 
         ModType.BULLET_FREEZE to port("""
@@ -37,6 +38,7 @@ internal object GpuBatch10_B {
     float2 o = float2(0.0); float light = 0.0;
     for (int j = 0; j < 5; j++) {
         float fj = float(j);
+        if (fj >= C.z) break;
         float ex = (al0 - (B.x - e * (0.11 + 0.17 * fj))) * 3.0;
         float len = max(1e-3, length(float2(ex, ac)));
         float dd = (len - e * (0.15 + 0.085 * fj)) / (wd * 1.8);
@@ -53,7 +55,7 @@ internal object GpuBatch10_B {
     float li = clamp(light * 0.6 * B.w, 0.0, 1.0);
     c = c * (1.0 - li) + c_color.rgb * li; a = a + li * (1.0 - a);
     float du = al0 - B.x;
-    float hf = e * 0.07; float rr = e * 0.038;
+    float hf = e * 0.07 * C.w; float rr = e * 0.038 * C.w;
     float taper = du > 0.0 ? rr * sqrt(max(0.0, 1.0 - du / (hf * 1.4))) : rr;
     float cov = clamp(min(taper - abs(ac), min(du + hf, hf * 1.4 - du)) + 0.5, 0.0, 1.0) * B.z;
     if (cov > 0.0) {
@@ -66,7 +68,7 @@ internal object GpuBatch10_B {
 
         ModType.REVERSE_ECHO to Port("""
     float px = x + 0.5; float py = y + 0.5;
-    float stripe = fract(py / A.z + A.w) < 0.3 ? 0.35 : 1.0;
+    float stripe = fract(py / A.z + A.w) < 0.3 ? B.x : 1.0;
     float4 o = float4(0.0);
     for (int j = 0; j < 4; j++) {
         float4 g = ghosts[j];
@@ -75,10 +77,11 @@ internal object GpuBatch10_B {
         float4 c = smp(ctr.x + d.x * g.x - d.y * g.y, ctr.y + d.x * g.y + d.y * g.x);
         float al = c.a * g.w * stripe;
         if (al <= 0.0) continue;
-        float3 col = clamp(c_color.rgb * (0.45 + 0.75 * lum(c.rgb)), 0.0, 1.0);
+        float3 col = mix(clamp(c_color.rgb * (0.45 + 0.75 * lum(c.rgb)), 0.0, 1.0), c.rgb, B.y);
         o = float4(col * al + o.rgb * (1.0 - al), al + o.a * (1.0 - al));
     }
     float4 s = here(p);
+    s.a *= B.z;
     return out4(s.rgb * s.a + o.rgb * (1.0 - s.a), s.a + o.a * (1.0 - s.a));""", "uniform float4 c_color;\nuniform float4 ghosts[4];\n" + HELP) { g ->
             val v = g.b10Echo()
             // per ghost: the inverse turn and scale (cos, sin), the shift, the opacity
@@ -88,13 +91,15 @@ internal object GpuBatch10_B {
                 u[j * 4 + 2] = v[j * 4 + 2]; u[j * 4 + 3] = v[j * 4 + 3]
             }
             setFloatUniform("ghosts", u)
-            f4("A", v[16], v[17], v[18], v[19])
+            f4("A", v[16], v[17], v[18], v[19]); f4("B", v[20], v[21], if (g.own(0)) 1f else 0f, 0f)
             color4("c_color", g.col("color"))
         },
 
         ModType.DIOPTER_BLUR to port("""
     float px = x + 0.5; float py = y + 0.5;
     float d = (px - A.x) * A.z + (py - A.y) * A.w - B.x;
+    if (C.x > 1.5) d = C.y - abs(d);
+    else if (C.x > 0.5) d = abs(d) - C.y;
     float wt = sm(-B.y, B.y, d);
     float seam = max(0.0, 1.0 - abs(d) / (B.y * 1.5));
     float rb = B.z * wt;
@@ -132,9 +137,9 @@ internal object GpuBatch10_B {
             val e = v[3]
             val seg = FloatArray(48)
             for (j in 0 until 12) {
-                val a = PIF * (0.86f + 1.28f * j / 11f)
+                val a = g.b10JawAngle(j)
                 val jit = g.hash(j, v[5].toInt())
-                val r0 = e * (0.6f + 0.06f * jit); val r1 = r0 + e * (0.1f + 0.1f * g.hash(j, 3)) * v[4]
+                val r0 = e * (0.6f + 0.06f * jit); val r1 = r0 + e * (0.1f + 0.1f * g.hash(j, 3)) * v[4] * v[8]
                 seg[j * 4] = g.cx + cos(a) * r0; seg[j * 4 + 1] = g.cy + sin(a) * r0
                 seg[j * 4 + 2] = g.cx + cos(a) * r1; seg[j * 4 + 3] = g.cy + sin(a) * r1
             }

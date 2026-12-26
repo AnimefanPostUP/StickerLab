@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.anim
 
+import kotlin.math.atan2
+import com.subspace.stickerlab.data.ParamPick
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
@@ -19,6 +21,10 @@ import kotlin.math.sqrt
 
 // ---- Halftone --------------------------------------------------------------------------------------
 
+/** The coverage of a halftone line drawn as trail [t]: [s] cells from its middle, [along] textures along it, wider the darker. */
+private fun onTrail(t: FloatArray, dark: Float, s: Float, along: Float, wide: Float) =
+    ShapeField.trailAt(t, along, s / minOf(dark.coerceAtLeast(0f) * 0.9f * wide, 0.5f).coerceAtLeast(1e-3f))
+
 fun Effects.halftone(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val cs = 3f + m.p("size") * 0.05f * ctx.unit
     val kind = m.i("kind")
@@ -26,22 +32,54 @@ fun Effects.halftone(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val ink = m.c("ink"); val paper = m.c("paper")
     val baseAng = m.p("angle") + 360f * m.i("speed") * ctx.t
     val cx = ctx.center.x; val cy = ctx.center.y
-    if (this is GpuEffects) GpuPixelOps.halftone(cs, kind, keep, ink, paper, baseAng, cx, cy, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
+    val grid = m.i("grid")
+    // kinds 3..10 are the cell shapes, 11 wavy lines, 12 concentric circles
+    val shape = if (kind in 3..10) kind - 2 else if (kind >= ParamPick.BASE) kind else CellShapes.CIRCLE
+    val offsetRows = grid == 1 && kind != 1 && kind != 2 && (kind < 11 || kind >= ParamPick.BASE)
+    // its lines as a trail texture
+    val line = if (kind == 1 || kind == 11 || kind == 12) ParamPick.of(m.p("lineLook")) else null
+    val trail = line?.let { ShapeField.trail(it) }; val wide = m.p("lineWide")
+    val gain = m.p("gain"); val flip = m.p("flip") > 0.5f
+    if (this is GpuEffects) GpuPixelOps.halftone(cs, kind, keep, ink, paper, baseAng, cx, cy, grid, gain, flip, line, wide, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         // coverage 0..1 of a screen at [ang] for darkness [dark] at the pixel
-        fun cover(x: Float, y: Float, ang: Float, darkAt: (Float, Float) -> Float): Float {
+        fun cover(x: Float, y: Float, ang: Float, darkOf: (Float, Float) -> Float): Float {
+            fun darkAt(px: Float, py: Float) = darkOf(px, py) * gain
             val r = Math.toRadians(ang.toDouble()); val co = cos(r).toFloat(); val si = sin(r).toFloat()
             val u = ((x - cx) * co + (y - cy) * si) / cs; val v = (-(x - cx) * si + (y - cy) * co) / cs
-            val cu = floor(u) + 0.5f; val cv = floor(v) + 0.5f
+            if (kind == 12) {
+                val ru = sqrt(u * u + v * v)
+                val cr = floor(ru) + 0.5f
+                val k = if (ru > 0f) cr / ru else 0f
+                val dark = darkAt(cx + (u * k * co - v * k * si) * cs, cy + (u * k * si + v * k * co) * cs)
+                if (trail != null) return onTrail(trail, dark, ru - cr, atan2(v, u) / TAU * maxOf(1f, floor(cr * 1.5f)), wide)
+                return ((dark * 0.5f - abs(ru - cr)) * cs + 0.5f).coerceIn(0f, 1f)
+            }
+            if (kind == 11) {
+                val v2 = v - 0.3f * sin(u * 1.5707964f)
+                val cu = floor(u) + 0.5f; val cv = floor(v2) + 0.5f
+                val vv = cv + 0.3f * sin(cu * 1.5707964f)
+                val dark = darkAt(cx + (cu * co - vv * si) * cs, cy + (cu * si + vv * co) * cs)
+                if (trail != null) return onTrail(trail, dark, v2 - cv, u * 0.25f, wide)
+                return ((dark * 0.5f - abs(v2 - cv)) * cs + 0.5f).coerceIn(0f, 1f)
+            }
+            var cu = floor(u) + 0.5f; var cv = floor(v) + 0.5f
+            if (offsetRows) {
+                val row = floor(v / 0.866f)
+                val off = if (row.toInt() and 1 != 0) 0.5f else 0f
+                cu = floor(u - off) + 0.5f + off; cv = (row + 0.5f) * 0.866f
+            }
             // the cell's center back in the picture
             val px = cx + (cu * co - cv * si) * cs; val py = cy + (cu * si + cv * co) * cs
             val dark = darkAt(px, py)
-            return if (kind == 1) {
+            return if (kind == 1 && trail != null) onTrail(trail, dark, v - cv, u * 0.25f, wide)
+            else if (kind == 1) {
                 val half = dark * 0.5f
                 ((half - abs(v - cv)) * cs + 0.5f).coerceIn(0f, 1f)
             } else {
                 val rad = sqrt(dark) * 0.71f
-                ((rad - sqrt((u - cu) * (u - cu) + (v - cv) * (v - cv))) * cs + 0.5f).coerceIn(0f, 1f)
+                if (shape != CellShapes.CIRCLE && rad < 0.02f) 0f
+                else (-CellShapes.sdOf(shape, u - cu, v - cv, rad) * cs + 0.5f).coerceIn(0f, 1f)
             }
         }
         for (y in 0 until h) for (x in 0 until w) {
@@ -63,7 +101,7 @@ fun Effects.halftone(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
                 val rr = 255f * (1f - cC) * (1f - cK); val gg = 255f * (1f - cM) * (1f - cK); val bb = 255f * (1f - cY) * (1f - cK)
                 dst[i] = Px.argb(al, rr.roundToInt(), gg.roundToInt(), bb.roundToInt())
             } else {
-                val k = cover(fx, fy, baseAng) { px, py -> 1f - Px.lum(Px.at(src, w, h, px.toInt(), py.toInt(), true)) }
+                val k = cover(fx, fy, baseAng) { px, py -> Px.lum(Px.at(src, w, h, px.toInt(), py.toInt(), true)).let { l -> if (flip) l else 1f - l } }
                 val inkHere = if (keep) Px.withAlpha(s, 255) else ink
                 dst[i] = Px.withAlpha(Px.lerp(paper, inkHere, k), al)
             }
@@ -89,14 +127,28 @@ private fun bayer(n: Int): FloatArray {
     return FloatArray(m.size) { (m[it] + 0.5f) / m.size }
 }
 
+/** The thresholds of the dither patterns that are not Bayer matrices (3 lines, 4 diagonal, 5 clusters, 6 grain). */
+private fun ditherThreshold(pat: Int, x: Int, y: Int): Float = when (pat) {
+    3 -> (y % 4 + 0.5f) / 4f
+    4 -> ((x + y) % 4 + 0.5f) / 4f
+    5 -> {
+        val sx = x % 6 - 2.5f; val sy = y % 6 - 2.5f
+        ((sx * sx + sy * sy + 0.1f * sx + 0.05f * sy) / 13f).coerceIn(0.02f, 0.98f)
+    }
+    // interleaved gradient noise: the same on every device
+    else -> frac(52.982918f * frac(0.06711056f * x + 0.00583715f * y))
+}
+
 fun Effects.dither(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
-    val n = when (m.i("matrix")) { 0 -> 2; 1 -> 4; else -> 8 }
+    val pat = m.i("matrix")
+    val n = when (pat) { 0 -> 2; 1 -> 4; else -> 8 }
     val tb = bayer(n)
     val levels = m.i("levels").coerceAtLeast(2)
     val two = m.p("twoColor") > 0.5f
     val dark = m.c("dark"); val light = m.c("light")
     val sc = m.p("scale").coerceAtLeast(1f)
-    if (this is GpuEffects) GpuPixelOps.dither(n, levels, two, dark, light, sc, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
+    val strength = m.p("strength"); val off = m.p("bias") * (levels - 1)
+    if (this is GpuEffects) GpuPixelOps.dither(n, pat, levels, two, dark, light, sc, strength, off, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val i = y * w + x
@@ -104,8 +156,8 @@ fun Effects.dither(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             if (al == 0) continue
             val bx = (x / sc).toInt(); val by = (y / sc).toInt()
             val v = Px.at(src, w, h, (bx * sc + sc / 2).toInt(), (by * sc + sc / 2).toInt(), true)
-            val thr = tb[(by % n) * n + (bx % n)] - 0.5f
-            fun q(x0: Float): Float = (floor(x0 * (levels - 1) + 0.5f + thr) / (levels - 1)).coerceIn(0f, 1f)
+            val thr = ((if (pat < 3) tb[(by % n) * n + (bx % n)] else ditherThreshold(pat, bx, by)) - 0.5f) * strength
+            fun q(x0: Float): Float = (floor(x0 * (levels - 1) + 0.5f + thr + off) / (levels - 1)).coerceIn(0f, 1f)
             dst[i] = if (two) Px.withAlpha(Px.lerp(dark, light, q(Px.lum(v))), al)
             else Px.argb(al, (q(Px.r(v) / 255f) * 255).roundToInt(), (q(Px.g(v) / 255f) * 255).roundToInt(), (q(Px.b(v) / 255f) * 255).roundToInt())
         }
@@ -129,15 +181,21 @@ private val PALETTES: List<IntArray> = listOf(
     ),
     intArrayOf(0xFF111111.toInt(), 0xFF555555.toInt(), 0xFFAAAAAA.toInt(), 0xFFF0F0F0.toInt()),
     intArrayOf(0xFF2B0F54.toInt(), 0xFFAB1F65.toInt(), 0xFFFF4F69.toInt(), 0xFFFF8142.toInt(), 0xFFFFDA45.toInt(), 0xFFFFF7F8.toInt()),
+    intArrayOf(0xFF000000.toInt(), 0xFFFFFFFF.toInt()),
+    intArrayOf(0xFF0B0221.toInt(), 0xFF541388.toInt(), 0xFFD90368.toInt(), 0xFFFF9F1C.toInt(), 0xFF2EC4B6.toInt(), 0xFFF1FAEE.toInt()),
+    intArrayOf(0xFF2B1A0F.toInt(), 0xFF5C3A21.toInt(), 0xFF96693F.toInt(), 0xFFCDA674.toInt(), 0xFFF5E6C8.toInt()),
+    intArrayOf(0xFF1F1208.toInt(), 0xFF6B2D0F.toInt(), 0xFFB4531B.toInt(), 0xFFE39B2D.toInt(), 0xFF7A7A2B.toInt(), 0xFFF4E2B0.toInt()),
 )
 
 fun Effects.retroPalette(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
-    val pal = PALETTES[m.i("palette").coerceIn(0, PALETTES.size - 1)]
+    val which = m.i("palette")
+    val pal = if (which >= PALETTES.size) IntArray(4) { m.c("own${it + 1}") or 0xFF000000.toInt() } else PALETTES[which.coerceIn(0, PALETTES.size - 1)]
+    val strength = m.p("strength")
     val dith = m.p("dither") > 0.5f
     val tb = bayer(4)
     val sc = m.p("scale").coerceAtLeast(1f)
     val spread = 255f / pal.size
-    if (this is GpuEffects) GpuPixelOps.retroPalette(pal, dith, sc, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
+    if (this is GpuEffects) GpuPixelOps.retroPalette(pal, dith, sc, strength, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val i = y * w + x
@@ -145,7 +203,7 @@ fun Effects.retroPalette(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
             if (al == 0) continue
             val bx = (x / sc).toInt(); val by = (y / sc).toInt()
             val v = Px.at(src, w, h, (bx * sc + sc / 2).toInt(), (by * sc + sc / 2).toInt(), true)
-            val d = if (dith) (tb[(by % 4) * 4 + (bx % 4)] - 0.5f) * spread else 0f
+            val d = if (dith) (tb[(by % 4) * 4 + (bx % 4)] - 0.5f) * spread * strength else 0f
             val r = Px.r(v) + d; val g = Px.g(v) + d; val b = Px.b(v) + d
             var best = pal[0]; var bd = Float.MAX_VALUE
             for (p in pal) {
@@ -166,11 +224,15 @@ fun Effects.emboss(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val depth = m.p("amount")
     val bevel = m.i("kind") == 1
     val bw = max(1f, m.p("size") * 0.06f * ctx.unit)
-    if (this is GpuEffects) (if (bevel) null else GpuPixelOps.emboss(lx, ly, depth, w, h))?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
+    val lit = m.c("light") or 0xFF000000.toInt(); val dim = m.c("shadow") or 0xFF000000.toInt()
+    val plain = lit == 0xFFFFFFFF.toInt() && dim == 0xFF000000.toInt()
+    val profile = m.i("profile")
+    // (light and shadow in colors: drawn on the CPU)
+    if (this is GpuEffects) (if (bevel || !plain) null else GpuPixelOps.emboss(lx, ly, depth, w, h))?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         val height = if (bevel) {
             val d = Px.distance(src, w, h, cap = bw)
-            FloatArray(d.size) { (d[it] / bw).coerceIn(0f, 1f).let { k -> sin(k * PIF / 2) } }
+            FloatArray(d.size) { (d[it] / bw).coerceIn(0f, 1f).let { k -> when (profile) { 1 -> k; 2 -> 1f - cos(k * PIF / 2); else -> sin(k * PIF / 2) } } }
         } else Px.lums(src, alphaWeighted = true)
         fun hgt(x: Int, y: Int) = height[y.coerceIn(0, h - 1) * w + x.coerceIn(0, w - 1)]
         val k = if (bevel) bw * 0.6f else 4f
@@ -181,6 +243,11 @@ fun Effects.emboss(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             val gx = (hgt(x + 1, y) - hgt(x - 1, y)) * k; val gy = (hgt(x, y + 1) - hgt(x, y - 1)) * k
             // lit where the surface faces the light (the light is at angle, pointing in)
             val shade = (-(gx * lx + gy * ly)).coerceIn(-1f, 1f) * depth
+            if (!plain) {
+                val base = if (bevel) s else Px.argb(al, 128, 128, 128)
+                dst[i] = Px.withAlpha(Px.lerp(base, if (shade > 0f) lit else dim, abs(shade)), al)
+                continue
+            }
             dst[i] = if (bevel) {
                 val f = if (shade > 0) shade * 255f else 0f
                 val dk = if (shade < 0) 1f + shade else 1f
@@ -197,12 +264,20 @@ fun Effects.sharpen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val amt = m.p("amount") * 2.5f
     if (amt <= 0f) return Effects.Out.NONE
     val r = (1 + m.p("radius") * 4).roundToInt()
-    if (this is GpuEffects) GpuPixelOps.sharpen(amt, r, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
+    val only = m.i("only"); val gray = m.p("gray") > 0.5f
+    if (this is GpuEffects) GpuPixelOps.sharpen(amt, r, only, gray, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         val ch = Array(3) { k -> FloatArray(src.size) { i -> when (k) { 0 -> Px.r(src[i]); 1 -> Px.g(src[i]); else -> Px.b(src[i]) }.toFloat() } }
         val bl = Array(3) { Px.blur(ch[it], w, h, r) }
         for (i in src.indices) {
             val al = Px.a(src[i]); if (al == 0) continue
+            if (only != 0 || gray) {
+                var dr = ch[0][i] - bl[0][i]; var dg = ch[1][i] - bl[1][i]; var db = ch[2][i] - bl[2][i]
+                if (gray) { val d = 0.299f * dr + 0.587f * dg + 0.114f * db; dr = d; dg = d; db = d }
+                if (only == 1) { dr = max(0f, dr); dg = max(0f, dg); db = max(0f, db) } else if (only == 2) { dr = min(0f, dr); dg = min(0f, dg); db = min(0f, db) }
+                dst[i] = Px.argb(al, (ch[0][i] + dr * amt).roundToInt(), (ch[1][i] + dg * amt).roundToInt(), (ch[2][i] + db * amt).roundToInt())
+                continue
+            }
             dst[i] = Px.argb(
                 al, (ch[0][i] + (ch[0][i] - bl[0][i]) * amt).roundToInt(), (ch[1][i] + (ch[1][i] - bl[1][i]) * amt).roundToInt(),
                 (ch[2][i] + (ch[2][i] - bl[2][i]) * amt).roundToInt(),
@@ -235,7 +310,8 @@ fun Effects.sketch(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val width = 1 + (m.p("width") * 4).roundToInt()
     val sp = m.i("speed")
     val step = if (sp == 0) 0 else floor(ctx.t * sp).toInt()
-    if (this is GpuEffects) GpuPixelOps.sketch(kind, amt, line, paper, width, if (sp == 0) 0 else ((hash01(step, 3, 1) - 0.5f) * 3).roundToInt(), if (sp == 0) 0 else ((hash01(step, 5, 2) - 0.5f) * 3).roundToInt(), w, h)?.let { drawShader(ctx.layer, it, c); return if (kind == 0) Effects.Out.DRAWN_NO_CLIP else Effects.Out.DRAWN }
+    val least = m.p("least").coerceIn(0f, 0.95f); val shading = m.p("shade")
+    if (this is GpuEffects) GpuPixelOps.sketch(kind, amt, line, paper, width, least, shading, if (sp == 0) 0 else ((hash01(step, 3, 1) - 0.5f) * 3).roundToInt(), if (sp == 0) 0 else ((hash01(step, 5, 2) - 0.5f) * 3).roundToInt(), w, h)?.let { drawShader(ctx.layer, it, c); return if (kind == 0) Effects.Out.DRAWN_NO_CLIP else Effects.Out.DRAWN }
     return pixelOp(ctx, c, if (kind == 0) Effects.Out.DRAWN_NO_CLIP else Effects.Out.DRAWN) { src0, dst ->
         // wiggle: a slightly moved copy each step (hand-drawn boil)
         val src = if (sp == 0) src0 else IntArray(src0.size) { i ->
@@ -245,12 +321,12 @@ fun Effects.sketch(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
         val e = edgeMap(src, w, h, width)
         for (i in src.indices) {
             val s = src0[i]; val al = Px.a(s)
-            val k = (e[i] * amt * 1.5f).coerceIn(0f, 1f)
+            val k = ((e[i] - least) / (1f - least) * amt * 1.5f).coerceIn(0f, 1f)
             dst[i] = when (kind) {
                 0 -> Px.withAlpha(line, (k * 255).roundToInt())
                 1 -> if (al == 0) 0 else {
                     // pencil: light gray shading by brightness, lines on paper
-                    val shade = 1f - (1f - Px.lum(s)) * 0.35f
+                    val shade = 1f - (1f - Px.lum(s)) * 0.35f * shading
                     Px.withAlpha(Px.lerp(Px.lerp(0xFF000000.toInt() or (paper and 0xFFFFFF), line, 1f - shade), line, k), al)
                 }
                 else -> if (al == 0) 0 else Px.withAlpha(Px.lerp(s, line, k), al)
@@ -264,7 +340,8 @@ fun Effects.toon(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val strength = m.p("edges")
     val line = m.c("line")
     val width = 1 + (m.p("width") * 3).roundToInt()
-    if (this is GpuEffects) GpuPixelOps.toon(n, strength, line, width, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
+    val shadow = m.c("shadow"); val tint = Px.a(shadow) / 255f
+    if (this is GpuEffects) GpuPixelOps.toon(n, strength, line, width, shadow, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         val e = if (strength > 0f) edgeMap(src, w, h, width) else null
         for (i in src.indices) {
@@ -275,6 +352,8 @@ fun Effects.toon(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             val q = ((floor(l * n) + 0.5f) / n).coerceIn(0f, 1f)
             val k = q / l
             var v = Px.argb(al, (Px.r(s) * k).roundToInt(), (Px.g(s) * k).roundToInt(), (Px.b(s) * k).roundToInt())
+            // the darker bands toward the shadow color
+            if (tint > 0f && q < 0.5f) v = Px.withAlpha(Px.lerp(v, Px.withAlpha(shadow, 255), (1f - 2f * q) * tint), al)
             if (e != null) v = Px.withAlpha(Px.lerp(v, line, (e[i] * strength * 1.5f).coerceIn(0f, 1f)), al)
             dst[i] = v
         }
@@ -287,7 +366,8 @@ fun Effects.oilPaint(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val r = (1 + m.p("radius") * 0.012f * ctx.unit).roundToInt().coerceIn(1, 12)
     val water = m.i("kind") == 1
     val amt = m.p("amount")
-    if (this is GpuEffects) GpuPixelOps.oilPaint(r, water, amt, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
+    val paper = m.c("paper"); val dark = m.p("pool")
+    if (this is GpuEffects) GpuPixelOps.oilPaint(r, water, amt, paper, dark, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         // summed-area tables of r, g, b and brightness²: every square's mean and spread in O(1)
         val W = w + 1
@@ -325,9 +405,9 @@ fun Effects.oilPaint(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
                 val pool = 1f - (edge[i] / 6f).coerceIn(0f, 1f)
                 val grain = (Px.noise(x * 0.35f, y * 0.35f, 11) - 0.5f) * 30f
                 val lift = 0.25f
-                rr = (rr + (255 - rr) * lift) * (1f - 0.35f * pool) + grain
-                gg = (gg + (255 - gg) * lift) * (1f - 0.35f * pool) + grain
-                bl = (bl + (255 - bl) * lift) * (1f - 0.35f * pool) + grain
+                rr = (rr + (Px.r(paper) - rr) * lift) * (1f - 0.35f * pool * dark) + grain
+                gg = (gg + (Px.g(paper) - gg) * lift) * (1f - 0.35f * pool * dark) + grain
+                bl = (bl + (Px.b(paper) - bl) * lift) * (1f - 0.35f * pool * dark) + grain
             }
             val out = Px.argb(al, rr.roundToInt(), gg.roundToInt(), bl.roundToInt())
             dst[i] = if (amt >= 1f) out else Px.lerp(s, out, amt)
@@ -343,21 +423,25 @@ fun Effects.crosshatch(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val boil = m.i("speed")
     val step = if (boil == 0) 0 else floor(ctx.t * boil).toInt()
     val ox = hash01(step, 7, 3) * sp; val oy = hash01(step, 9, 4) * sp
-    if (this is GpuEffects) GpuPixelOps.crosshatch(sp, dark, keep, line, ox, oy, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
+    val ang = Math.toRadians(m.p("angle").toDouble())
+    val ca = cos(ang).toFloat(); val sa = sin(ang).toFloat()
+    val weight = m.p("weight")
+    val layers = m.i("layers"); val from = m.p("from"); val paper = m.c("paper")
+    if (this is GpuEffects) GpuPixelOps.crosshatch(sp, dark, keep, line, ox, oy, ca, sa, weight, layers, from, paper, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val i = y * w + x
             val s = src[i]; val al = Px.a(s)
             if (al == 0) continue
-            val l = Px.lum(s)
-            val fx = x + ox; val fy = y + oy
-            fun on(v: Float) = frac(v / sp) < 0.22f
+            val l = Px.lum(s) - from
+            val fx = x * ca + y * sa + ox; val fy = y * ca - x * sa + oy
+            fun on(v: Float) = frac(v / sp) < weight
             var ink = 0f
             if (l < 0.85f && on(fx + fy)) ink = 1f
-            if (l < 0.6f && on(fx - fy + 1000f)) ink = 1f
-            if (l < 0.4f && on(fx * 1.414f)) ink = 1f
-            if (l < 0.22f && on(fy * 1.414f)) ink = 1f
-            val base = if (keep) s else 0xFFFFFFFF.toInt()
+            if (layers >= 2 && l < 0.6f && on(fx - fy + 1000f)) ink = 1f
+            if (layers >= 3 && l < 0.4f && on(fx * 1.414f)) ink = 1f
+            if (layers >= 4 && l < 0.22f && on(fy * 1.414f)) ink = 1f
+            val base = if (keep) s else paper or 0xFF000000.toInt()
             dst[i] = Px.withAlpha(Px.lerp(base, line, ink * dark), al)
         }
     }
@@ -370,9 +454,10 @@ fun Effects.stainedGlass(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     val seed = m.i("seed")
     val leadCol = m.c("leadColor")
     val sp = m.i("speed")
+    val vary = m.p("vary"); val bulge = m.p("bulge")
     // the panes are placed from the frame's corner
     val ox = ctx.frame.left.roundToInt(); val oy = ctx.frame.top.roundToInt()
-    if (this is GpuEffects) GpuPixelOps.stainedGlass(cs, lead, kind, seed, leadCol, sp, ctx.t, w, h, ox, oy)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
+    if (this is GpuEffects) GpuPixelOps.stainedGlass(cs, lead, kind, seed, leadCol, sp, ctx.t, w, h, ox, oy, vary, bulge)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (py0 in 0 until h) for (px0 in 0 until w) {
             val x = px0 - ox; val y = py0 - oy
@@ -402,6 +487,34 @@ fun Effects.stainedGlass(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
                     }
                     seam = (sqrt(bd2) - sqrt(bd)) / 2
                 }
+                3 -> {
+                    // diamonds: square tiles turned by 45 degrees
+                    val u = (x + y) * 0.7071068f; val v = (x - y) * 0.7071068f
+                    val gu = floor(u / cs); val gv = floor(v / cs)
+                    val cu = (gu + 0.5f) * cs; val cv = (gv + 0.5f) * cs
+                    sx = (cu + cv) * 0.7071068f; sy = (cu - cv) * 0.7071068f
+                    seam = min(min(u - gu * cs, (gu + 1) * cs - u), min(v - gv * cs, (gv + 1) * cs - v))
+                }
+                4 -> {
+                    val bw = cs * 1.5f; val bh = cs * 0.75f
+                    val row = floor(y / bh)
+                    val off = if (row.toInt() and 1 != 0) bw / 2 else 0f
+                    val gx = floor((x - off) / bw)
+                    sx = (gx + 0.5f) * bw + off; sy = (row + 0.5f) * bh
+                    val lx = x - off - gx * bw; val ly = y - row * bh
+                    seam = min(min(lx, bw - lx), min(ly, bh - ly))
+                }
+                5 -> {
+                    // triangles: a slanted grid, each rhombus cut in two
+                    val th = cs * 0.866f
+                    val b = y / th; val a = x / cs - b * 0.5f
+                    val ga = floor(a); val gb = floor(b)
+                    val fa = a - ga; val fb = b - gb
+                    val upper = fa + fb > 1f
+                    val mid = if (upper) 2f / 3f else 1f / 3f
+                    sx = (ga + mid + (gb + mid) * 0.5f) * cs; sy = (gb + mid) * th
+                    seam = th * if (upper) min(min(1f - fa, 1f - fb), fa + fb - 1f) else min(min(fa, fb), 1f - fa - fb)
+                }
                 else -> {
                     val gx = floor(x / cs).toInt(); val gy = floor(y / cs).toInt()
                     var bd = Float.MAX_VALUE; var bd2 = Float.MAX_VALUE; sx = 0f; sy = 0f
@@ -421,6 +534,11 @@ fun Effects.stainedGlass(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
                 val f = 0.85f + 0.3f * (0.5f + 0.5f * sin(TAU * (sp * ctx.t + hash01(sx.toInt(), sy.toInt(), 5))))
                 v = Px.argb(255, (Px.r(v) * f).roundToInt(), (Px.g(v) * f).roundToInt(), (Px.b(v) * f).roundToInt())
             }
+            if (vary > 0f || bulge > 0f) {
+                // panes of their own brightness, lit from the top left like blown glass
+                val f = (1f + vary * 1.2f * (hash01(floor(sx).toInt(), floor(sy).toInt(), 17) - 0.5f)) * (1f - bulge * 0.7f * ((x - sx) + (y - sy)) / cs)
+                v = Px.argb(255, (Px.r(v) * f).roundToInt(), (Px.g(v) * f).roundToInt(), (Px.b(v) * f).roundToInt())
+            }
             val k = ((lead - seam) + 0.5f).coerceIn(0f, 1f)
             dst[i] = Px.withAlpha(Px.lerp(v, leadCol, k), al)
         }
@@ -429,7 +547,7 @@ fun Effects.stainedGlass(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
 
 // ---- ASCII art, sticker mosaic, vision --------------------------------------------------------------------
 
-private val ASCII_SETS = listOf(" .:-=+*#%@", " ░▒▓█", "0011", " ilxkXWM")
+private val ASCII_SETS = listOf(" .:-=+*#%@", " ░▒▓█", "0011", " ilxkXWM", " ·∘○◉●", " ·+✶✦★", " ·♡♥", " ▫▪□■", " 1742305698")
 
 fun Effects.asciiArt(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val cs = (4f + m.p("size") * 0.05f * ctx.unit).coerceAtLeast(4f)
@@ -441,7 +559,9 @@ fun Effects.asciiArt(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val px = readPixels(ctx.layer)
     paint.reset(); paint.isAntiAlias = true
     paint.typeface = Typeface.MONOSPACE
-    paint.textSize = cs * 1.15f
+    val letter = m.p("letter"); val swap = m.p("swap") > 0.5f
+    paint.isFakeBoldText = m.p("bold") > 0.5f
+    paint.textSize = cs * 1.15f * letter
     paint.textAlign = Paint.Align.CENTER
     val cols = (w / cs).toInt() + 1; val rows = (h / cs).toInt() + 1
     var any = false
@@ -453,13 +573,14 @@ fun Effects.asciiArt(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
         if (back ushr 24 != 0) { paint.color = back; c.drawRect(i * cs, j * cs, (i + 1) * cs, (j + 1) * cs, paint) }
         var k = (Px.lum(v) * (set.length - 1)).roundToInt()
         if (sp > 0 && set.length > 2) k = (k + ((hash01(i, j, step) - 0.5f) * 2f).roundToInt()).coerceIn(0, set.length - 1)
+        if (swap) k = set.length - 1 - k
         // dark parts get the dense characters (light ink on the dark backdrop of a terminal)
         val ch = set[k.coerceIn(0, set.length - 1)]
         if (ch == ' ') continue
         paint.color = if (own) Px.withAlpha(v, 255) else ink
-        c.drawText(ch.toString(), cx, cy + cs * 0.4f, paint)
+        c.drawText(ch.toString(), cx, cy + cs * 0.4f * letter, paint)
     }
-    paint.typeface = null; paint.textAlign = Paint.Align.LEFT
+    paint.typeface = null; paint.textAlign = Paint.Align.LEFT; paint.isFakeBoldText = false
     return if (any) Effects.Out.DRAWN else Effects.Out.NONE
 }
 
@@ -472,10 +593,15 @@ fun Effects.selfMosaic(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val tint = m.p("amount")
     val spin = 360f * m.i("speed") * ctx.t
     val mat = Matrix()
+    val layout = m.i("layout")
+    val tilt = m.p("tilt") * 180f
     var any = false
+    var row = 0
     var y = b.top + cs / 2
     while (y < b.bottom) {
-        var x = b.left + cs / 2
+        // offset rows: every other one half a tile to the right (one tile more at the left)
+        var x = b.left + cs / 2 - (if (layout == 1 && row % 2 == 1) cs / 2 else 0f)
+        var col = 0
         while (x < b.right) {
             val v = Px.at(px, w, h, x.toInt(), y.toInt())
             if (Px.a(v) > 60) {
@@ -491,17 +617,31 @@ fun Effects.selfMosaic(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
                 mat.reset()
                 mat.postTranslate(-ctx.center.x, -ctx.center.y)
                 mat.postScale(k, k)
-                if (spin != 0f) mat.postRotate(spin)
+                // checkerboard: every other tile turns the other way
+                val own = if (layout == 2 && (row + col) % 2 == 1) -spin else spin
+                val turn = if (tilt > 0f) own + (hash01(col, row, 41) - 0.5f) * tilt else own
+                if (turn != 0f) mat.postRotate(turn)
                 mat.postTranslate(x, y)
                 ctx.layer.draw(c, mat, paint)
             }
             x += cs
+            col++
         }
         y += cs
+        row++
     }
     paint.colorFilter = null
     return if (any) Effects.Out.DRAWN_NO_CLIP else Effects.Out.NONE
 }
+
+/** The thermal camera's color scales, cold to hot (seven colors each). */
+private val HEAT_PALETTES: List<IntArray> = listOf(
+    longArrayOf(0xFF000010, 0xFF2A0A8C, 0xFF8F0FA6, 0xFFE0303A, 0xFFFF8A00, 0xFFFFE04D, 0xFFFFFFFF),
+    longArrayOf(0xFF10007A, 0xFF0060FF, 0xFF00D0D0, 0xFF20C830, 0xFFF5E800, 0xFFFF6A00, 0xFFE00000),
+    longArrayOf(0xFF000000, 0xFF2B2B2B, 0xFF555555, 0xFF808080, 0xFFAAAAAA, 0xFFD4D4D4, 0xFFFFFFFF),
+    longArrayOf(0xFFFFFFFF, 0xFFD4D4D4, 0xFFAAAAAA, 0xFF808080, 0xFF555555, 0xFF2B2B2B, 0xFF000000),
+    longArrayOf(0xFF001018, 0xFF003A6B, 0xFF00708F, 0xFF10A890, 0xFF6BD86B, 0xFFD8F060, 0xFFFFFFE0),
+).map { a -> IntArray(a.size) { a[it].toInt() } }
 
 fun Effects.vision(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val kind = m.i("kind")
@@ -509,7 +649,7 @@ fun Effects.vision(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val nz = m.p("noise")
     val sp = m.i("speed")
     val step = if (sp == 0) 0 else floor(ctx.t * sp).toInt()
-    val heat = intArrayOf(0xFF000010.toInt(), 0xFF2A0A8C.toInt(), 0xFF8F0FA6.toInt(), 0xFFE0303A.toInt(), 0xFFFF8A00.toInt(), 0xFFFFE04D.toInt(), 0xFFFFFFFF.toInt())
+    val heat = HEAT_PALETTES[m.i("palette").coerceIn(0, HEAT_PALETTES.size - 1)]
     if (this is GpuEffects) GpuPixelOps.vision(kind, amt, nz, step, heat, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         val blurL = if (kind == 2) Px.blur(Px.lums(src, true), w, h, 3) else null

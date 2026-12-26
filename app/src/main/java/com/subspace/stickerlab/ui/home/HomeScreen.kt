@@ -4,6 +4,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.filled.Search
+import com.subspace.stickerlab.ui.editor.sidePanelResize
 import com.subspace.stickerlab.ui.common.holdHint
 import android.graphics.Bitmap
 import android.content.Context
@@ -705,10 +706,15 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                     }
                 }
             }
+            // landscape: at the side, as in the editor
+            val wide = com.subspace.stickerlab.ui.editor.isLandscape(prefs.screenLayout)
             HoverPanel(
                 visible = settingsOpen,
                 onClose = { settingsOpen = false },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = if (wide) Modifier.align(Alignment.BottomEnd).width(com.subspace.stickerlab.ui.editor.sidePanelWidth(prefs)) else Modifier.align(Alignment.BottomCenter),
+                height = com.subspace.stickerlab.ui.editor.settingsHeight(prefs, wide),
+                onHeight = { com.subspace.stickerlab.ui.editor.keepSettingsHeight(appPrefs, wide, it) },
+                edge = if (wide) Modifier.sidePanelResize(appPrefs) else null,
                 header = { Text("Settings", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
                 subHeader = { SettingsTabs(settingsTab) { settingsTab = it } },
             ) {

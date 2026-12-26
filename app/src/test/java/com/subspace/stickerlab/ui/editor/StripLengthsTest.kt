@@ -7,21 +7,19 @@ import org.junit.Test
 /** The add menus' jump strip: its buttons' lengths follow their categories' heights. */
 class StripLengthsTest {
     @Test
-    fun theSmallestFitsItsIconAndTheOthersAreInProportion() {
-        assertEquals(listOf(30f, 90f, 60f), stripLengths(listOf(100f, 300f, 200f), 30f, 3f, 100f))
+    fun allFitTheViewInProportionAboveTheirSmallest() {
+        // 100 of room, 10 each at least, the other 70 shared 1 : 3 : 3
+        val l = stripLengths(listOf(100f, 300f, 300f), 10f, 2f, 104f)
+        assertEquals(20f, l[0], 0.01f)
+        assertEquals(40f, l[1], 0.01f)
+        assertEquals(100f, l.sum(), 0.01f)
     }
 
     @Test
-    fun roomLeftIsFilledInProportion() {
-        val l = stripLengths(listOf(100f, 300f), 30f, 4f, 404f)
-        assertEquals(100f, l[0], 0.01f)
-        assertEquals(300f, l[1], 0.01f)
-    }
-
-    @Test
-    fun nothingAndUnmeasured() {
-        assertTrue(stripLengths(emptyList(), 30f, 3f, 100f).isEmpty())
-        assertEquals(listOf(30f, 30f), stripLengths(listOf(0f, 0f), 30f, 3f, 10f))
+    fun nothingUnmeasuredAndTooMany() {
+        assertTrue(stripLengths(emptyList(), 6f, 2f, 100f).isEmpty())
+        assertEquals(listOf(50f, 50f), stripLengths(listOf(0f, 0f), 6f, 0f, 100f))
+        assertEquals(listOf(5f, 5f), stripLengths(listOf(1f, 9f), 6f, 0f, 10f))
     }
 
     @Test fun theScrollbarShowsWhereInTheWholeContent() {

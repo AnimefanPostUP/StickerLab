@@ -208,6 +208,26 @@ object NodeLib2 {
                 out("color") { val cc = col("color"); V(cc.x, cc.y, cc.z, if (prop("mode") == 1) ir.mul(cc.w, f("alpha")) else f("alpha")) }
             },
             NodeDef(
+                com.subspace.stickerlab.data.Masks.NODE, "Mask", NodeCat.COLOR,
+                "Shows the color only where the mask is: by the mask's shape (alpha), brightness or one of its channels. Keep: inside it or outside. Cut at a level: a clear edge there, Softness wide.",
+                listOf(cIn("color", "Color", 0xFFFFFFFF, Implicit.ELEMENT_COLOR), cIn("mask", "Mask", 0xFFFFFFFF), fIn("amount", "Strength", 1f, 0f, 1f), fIn("level", "Level", 0.5f, 0f, 1f), fIn("soft", "Softness", 0.05f, 0f, 1f)),
+                listOf(cOut("color", "Color"), fOut("value", "Mask")),
+                listOf(Prop("by", "Use its", 0, com.subspace.stickerlab.data.Masks.BY), choice("keep", "Keep", 0, "Inside", "Outside"), toggle("hard", "Cut at a level", false)),
+                shown = { p -> setOf("color", "mask", "amount") + if (p("hard") == 1) setOf("level", "soft") else emptySet() },
+            ) {
+                val value by lazy {
+                    val k = col("mask")
+                    val a = ir.clamp01(k.w)
+                    var x = when (prop("by")) { 0 -> a; 1 -> ir.mul(ir.lum(k), a); 2 -> ir.mul(k.x, a); 3 -> ir.mul(k.y, a); else -> ir.mul(k.z, a) }
+                    if (prop("hard") == 1) x = ir.add(ir.div(ir.sub(x, f("level")), ir.max(f("soft"), c(0.01f))), c(0.5f))
+                    x = ir.clamp01(x)
+                    if (prop("keep") == 1) x = ir.sub(c(1f), x)
+                    ir.mix(c(1f), x, ir.clamp01(f("amount")))
+                }
+                out("color") { val cc = col("color"); V(cc.x, cc.y, cc.z, ir.mul(cc.w, value)) }
+                outF("value") { value }
+            },
+            NodeDef(
                 "hsv", "Hue / saturation / value", NodeCat.COLOR, "Turns the hue (0.5 = as is), scales saturation and value.",
                 listOf(fIn("hue", "Hue", 0.5f, 0f, 1f), fIn("sat", "Saturation", 1f, 0f, 2f), fIn("val", "Value", 1f, 0f, 2f), fIn("fac", "Factor", 1f, 0f, 1f), cIn("color", "Color", implicit = Implicit.ELEMENT_COLOR)),
                 listOf(cOut("color", "Color")),
@@ -335,6 +355,41 @@ object NodeLib2 {
                     val r = ir.add(tmin, ir.mul(t, ir.sub(tmax, tmin)))
                     if (prop("clamp") == 1) ir.clamp(r, ir.min(tmin, tmax), ir.max(tmin, tmax)) else r
                 }
+            },
+            NodeDef(
+                NodeRanges.TYPE, "Normalize", NodeCat.CONVERTER,
+                "Makes any value fill 0 to 1 (or To min to To max): after every change its lowest and highest value over the whole loop are sampled and used as its range. " +
+                    "Turn Sample off to keep the range as it is, or to set it yourself.",
+                listOf(fIn("value", "Value", 0.5f), fIn(NodeRanges.LO, "Sampled min", 0f), fIn(NodeRanges.HI, "Sampled max", 1f), fIn("tmin", "To min", 0f), fIn("tmax", "To max", 1f)),
+                listOf(fOut("result", "Result"), fOut("min", "Min"), fOut("max", "Max")),
+                listOf(
+                    toggle(NodeRanges.AUTO, "Sample", true), choice(NodeRanges.WHERE, "Over", 0, "Element", "Everywhere"),
+                    choice(NodeRanges.AROUND, "Range", 0, "Min to max", "Around 0"), count(NodeRanges.TRIM, "Leave out extremes %", 0, 0, 20), toggle("clamp", "Clamp", true),
+                ),
+            ) {
+                outF("result") { normalize(f("value"), f(NodeRanges.LO), f(NodeRanges.HI), f("tmin"), f("tmax"), prop("clamp") == 1) }
+                outF("min") { f(NodeRanges.LO) }
+                outF("max") { f(NodeRanges.HI) }
+            },
+            NodeDef(
+                NodeRanges.VTYPE, "Normalize range (vector)", NodeCat.VECTOR,
+                "Makes the x, y and z of any vector fill 0 to 1 (or To min to To max): after every change their lowest and highest values over the whole loop are sampled and used as the range. " +
+                    "For a vector of length 1 use Vector math, Normalize.",
+                listOf(vIn("vector", "Vector"), vIn(NodeRanges.LO, "Sampled min"), vIn(NodeRanges.HI, "Sampled max", 1f, 1f, 1f), fIn("tmin", "To min", 0f), fIn("tmax", "To max", 1f)),
+                listOf(vOut("vector", "Vector"), vOut("min", "Min"), vOut("max", "Max")),
+                listOf(
+                    toggle(NodeRanges.AUTO, "Sample", true), choice(NodeRanges.WHERE, "Over", 0, "Element", "Everywhere"),
+                    choice(NodeRanges.AROUND, "Range", 0, "Min to max", "Around 0"), choice(NodeRanges.SAME, "Axes", 0, "Each its own", "All the same"),
+                    count(NodeRanges.TRIM, "Leave out extremes %", 0, 0, 20), toggle("clamp", "Clamp", true),
+                ),
+            ) {
+                out("vector") {
+                    val x = v("vector"); val lo = v(NodeRanges.LO); val hi = v(NodeRanges.HI)
+                    fun n(a: Int, l: Int, h: Int) = normalize(a, l, h, f("tmin"), f("tmax"), prop("clamp") == 1)
+                    ir.vec(n(x.x, lo.x, hi.x), n(x.y, lo.y, hi.y), n(x.z, lo.z, hi.z))
+                }
+                out("min") { v(NodeRanges.LO) }
+                out("max") { v(NodeRanges.HI) }
             },
             NodeDef(
                 "clamp", "Clamp", NodeCat.CONVERTER, "Keeps a value between Min and Max.",
@@ -494,10 +549,11 @@ object NodeLib2 {
                 }
             },
             NodeDef(
-                NodeLib.EFFECTS, "Effect stack", NodeCat.SPECIAL, "Runs effects on an image, in order, as an element's effects run on it (Glow, Outline, Pixelate…). Each has its own settings; with none the image passes as it is.",
+                NodeLib.EFFECTS, "Effect stack", NodeCat.SPECIAL, "Runs effects on an image, in order, as an element's effects run on it (Glow, Outline, Pixelate…). Each has its own settings; with none the image passes as it is. With a Repeat node it is drawn several times: link the Repeat's Index or Fraction (through a Math node) to Zoom, Offset or Time offset and each copy has its own size, place or time.",
                 listOf(
                     iIn(), fIn("zoom", "Zoom", 1f, 0.05f, 10f, uniform = true),
                     fIn("offx", "Offset X", 0f, -5f, 5f, uniform = true), fIn("offy", "Offset Y", 0f, -5f, 5f, uniform = true),
+                    fIn("time", "Time offset", 0f, -1f, 1f, 0.01f, uniform = true),
                 ),
                 listOf(iOut()),
             ) {
@@ -508,6 +564,42 @@ object NodeLib2 {
                 listOf(cIn("color", "Color", implicit = Implicit.ELEMENT_COLOR)), listOf(iOut()),
             ) {
                 outImg("image") { bake(col("color")) }
+            },
+            NodeDef(
+                NodeLib.DISPLACE, "Displace", NodeCat.FILTER,
+                "Pushes the image around by another one (Map; Strength in element units). Color: red moves it right, green down, 50% gray not at all. " +
+                    "Slope: along the map's brightness slopes, for glass, water and shockwaves (Detail: how wide a slope is looked at).",
+                listOf(
+                    iIn(), iIn("map", "Map"), fIn("x", "Strength X", 0.1f, -2f, 2f, 0.005f), fIn("y", "Strength Y", 0.1f, -2f, 2f, 0.005f),
+                    fIn("detail", "Detail", 0.02f, 0.002f, 0.3f, 0.002f, uniform = true),
+                ),
+                listOf(iOut(), cOut("color", "Color"), fOut("alpha", "Alpha")),
+                listOf(choice("kind", "Map as", 0, "Color", "Slope")),
+            ) {
+                val pushed by lazy {
+                    val map = img("map")
+                    fun at(dx: Int, dy: Int): V { val (x, y) = layerToImg(map, ir.add(px, dx), ir.add(py, dy)); return sample(map, x, y) }
+                    val ox: Int
+                    val oy: Int
+                    if (prop("kind") == 1) {
+                        val d = ir.max(ir.mul(uni("detail"), unit), c(1f))
+                        fun height(dx: Int, dy: Int): Int { val s = at(dx, dy); return ir.mul(ir.add(ir.add(ir.mul(s.x, c(0.299f)), ir.mul(s.y, c(0.587f))), ir.mul(s.z, c(0.114f))), s.w) }
+                        val zero = c(0f); val back = ir.sub(zero, d)
+                        ox = ir.sub(height(d, zero), height(back, zero))
+                        oy = ir.sub(height(zero, d), height(zero, back))
+                    } else {
+                        val s = at(c(0f), c(0f))
+                        ox = ir.mul(ir.sub(ir.mul(s.x, c(2f)), c(1f)), s.w)
+                        oy = ir.mul(ir.sub(ir.mul(s.y, c(2f)), c(1f)), s.w)
+                    }
+                    // the color comes from the other side, so that the image moves along the offset
+                    val im = img("image")
+                    val (x, y) = layerToImg(im, ir.sub(px, ir.mul(ir.mul(ox, f("x")), unit)), ir.sub(py, ir.mul(ir.mul(oy, f("y")), unit)))
+                    sample(im, x, y)
+                }
+                outImg("image") { bake(pushed) }
+                out("color") { pushed }
+                outF("alpha") { pushed.w }
             },
             NodeDef(
                 "filter", "Filter", NodeCat.FILTER, "3 × 3 filters: edges (Sobel, Laplace), sharpen, emboss, soften. Distance: how far apart the taps are.",
@@ -606,4 +698,10 @@ object NodeLib2 {
             NodeDef(NodeLib.REROUTE, "Joint", NodeCat.LAYOUT, "A dot a wire runs through, to tidy or branch it (Reroute, Junction).", listOf(Sock("in", "", ST.ANY)), listOf(Sock("out", "", ST.ANY))) {},
         )
     }
+}
+
+/** [v] from [lo]..[hi] to [tmin]..[tmax] (a range of nothing: [tmin]). */
+private fun NB.normalize(v: Int, lo: Int, hi: Int, tmin: Int, tmax: Int, clamp: Boolean): Int {
+    val t = ir.div(ir.sub(v, lo), ir.sub(hi, lo)).let { if (clamp) ir.clamp01(it) else it }
+    return ir.add(tmin, ir.mul(t, ir.sub(tmax, tmin)))
 }

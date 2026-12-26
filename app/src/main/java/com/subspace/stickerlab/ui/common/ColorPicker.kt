@@ -1,6 +1,8 @@
 package com.subspace.stickerlab.ui.common
 
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -103,8 +106,14 @@ class ColorRequest(
     val path: String? = null,
     /** Its siblings as they are now, for a color without a path (an effect only being tried; changes are live, no undo step). */
     val siblings: (() -> List<ColorSibling>)? = null,
+    /** Can be see-through (false: always opaque, e.g. the preview's background). */
+    val alpha: Boolean = true,
     val apply: (argb: Int, final: Boolean) -> Unit,
-)
+) {
+    /** The alpha chosen so far: a color picked from the image keeps it. */
+    internal var alphaNow = original ushr 24
+    internal fun sampled(c: Int): Int = (c and 0xFFFFFF) or ((if (!alpha || alphaNow == 0) 255 else alphaNow) shl 24)
+}
 
 /**
  * Another color of the same thing (an effect's other colors, fill / outline, color 1 / 2…):
@@ -139,6 +148,8 @@ fun ColorPickerPanel(
     var sat by remember(request, current) { mutableStateOf(init[1]) }
     var v by remember(request, current) { mutableStateOf(init[2]) }
     var color by remember(request, current) { mutableIntStateOf(current) }
+    // a color that was "none" (fully see-through) shows as soon as one is picked, unless its alpha was set here
+    var alphaSet by remember(request) { mutableStateOf(false) }
     // wheel / sliders and the slider channels are remembered across projects
     val app = AppPrefs.get(LocalContext.current)
     val prefs by app.settings.collectAsState()
@@ -148,20 +159,24 @@ fun ColorPickerPanel(
     val scope = rememberCoroutineScope()
     val closeDistance = with(LocalDensity.current) { 80.dp.toPx() }
 
-    fun setHsv(nh: Float, ns: Float, nv: Float) {
-        h = nh; sat = ns; v = nv
-        color = android.graphics.Color.HSVToColor(floatArrayOf(nh, ns, nv))
+    fun give(rgb: Int, alpha: Int) {
+        color = (rgb and 0xFFFFFF) or (alpha shl 24); request.alphaNow = alpha
         request.apply(color, false)
     }
-    fun setArgb(c: Int) {
+    fun alphaKept() = (color ushr 24).let { if (!request.alpha || (it == 0 && !alphaSet)) 255 else it }
+    fun setHsv(nh: Float, ns: Float, nv: Float) {
+        h = nh; sat = ns; v = nv
+        give(android.graphics.Color.HSVToColor(floatArrayOf(nh, ns, nv)), alphaKept())
+    }
+    fun setArgb(c: Int, alpha: Int = alphaKept()) {
         val f = FloatArray(3)
         android.graphics.Color.colorToHSV(c, f)
         // keep the hue when the new color is gray (its hue is undefined)
         h = if (f[1] < 1e-3f || f[2] < 1e-3f) h else f[0]
         sat = f[1]; v = f[2]
-        color = c or 0xFF000000.toInt()
-        request.apply(color, false)
+        give(c, if (request.alpha) alpha else 255)
     }
+    fun setAlpha(a: Int) { alphaSet = true; give(color, a.coerceIn(0, 255)) }
     fun cancel() { request.apply(request.original, true); onDismiss() }
     fun confirm() { request.apply(color, true); onDismiss() }
 
@@ -190,7 +205,7 @@ fun ColorPickerPanel(
                         val fill = androidx.compose.ui.graphics.Color(sb.color)
                         val ink = if (fill.luminance() > 0.5f) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
                         Box(
-                            Modifier.size(32.dp).clip(CircleShape).background(fill)
+                            Modifier.size(32.dp).clip(CircleShape).checker(sb.color).background(fill)
                                 .border(
                                     if (sb.selected) 3.dp else 1.dp,
                                     if (sb.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape,
@@ -222,10 +237,12 @@ fun ColorPickerPanel(
                     title, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Medium,
                     maxLines = 2, lineHeight = 15.sp, overflow = TextOverflow.Ellipsis,
                 )
-                ValueButton("#%06X".format(color and 0xFFFFFF), KeyboardType.Ascii, width = 78) { t ->
-                    parseHex(t)?.let { setArgb(it) }
+                val solid = !request.alpha || color ushr 24 == 255
+                ValueButton(if (solid) "#%06X".format(color and 0xFFFFFF) else "#%08X".format(color), KeyboardType.Ascii, width = if (solid) 78 else 90) { t ->
+                    // (eight digits: alpha first)
+                    parseHex(t)?.let { if (t.trim().removePrefix("#").length == 8) { alphaSet = true; setArgb(it, it ushr 24) } else setArgb(it) }
                 }
-                NewOld(color, request.original) { setArgb(request.original) }
+                NewOld(color, request.original) { setArgb(request.original, request.original ushr 24) }
                 val other = if (view == PickerView.WHEEL) PickerView.SLIDERS else PickerView.WHEEL
                 Box(
                     Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)
@@ -274,14 +291,43 @@ fun ColorPickerPanel(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         val hueColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, 1f)))
+                        val hues = (0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f % 360f, 1f, 1f))) }
+                        ChannelRow("Hue", h, 360f, hues, suffix = "°") { setHsv(it.coerceAtMost(359.9f), sat, v) }
                         ChannelRow("Bright", v * 100f, 100f, listOf(Color.Black, hueColor), suffix = "%") { setHsv(h, sat, it / 100f) }
+                        if (request.alpha) AlphaRow(color, ::setAlpha)
                     }
                 }
-                PickerView.SLIDERS -> ChannelSliders(channels, color, h, sat, v, ::setArgb, ::setHsv)
+                PickerView.SLIDERS -> Column {
+                    ChannelSliders(channels, color, h, sat, v, { setArgb(it) }, ::setHsv)
+                    if (request.alpha) AlphaRow(color, ::setAlpha)
+                }
             }
         }
     }
 }
+
+/** How see-through the color is (0 % = not there at all). */
+@Composable
+private fun AlphaRow(color: Int, onChange: (Int) -> Unit) {
+    val full = Color(color or 0xFF000000.toInt())
+    ChannelRow("Alpha", (color ushr 24) / 2.55f, 100f, listOf(full.copy(alpha = 0f), full), suffix = "%", checker = true) { onChange((it * 2.55f).roundToInt()) }
+}
+
+/** The checkerboard that shows through a see-through color. */
+internal fun DrawScope.drawChecker(cell: Float) {
+    drawRect(Color(0xFF55555F))
+    var y = 0; while (y * cell < size.height) {
+        var x = y % 2
+        while (x * cell < size.width) {
+            val at = Offset(x * cell, y * cell)
+            drawRect(Color(0xFFB8B8C0), at, androidx.compose.ui.geometry.Size(min(cell, size.width - at.x), min(cell, size.height - at.y))); x += 2
+        }
+        y++
+    }
+}
+
+/** A checkerboard behind the swatch of [argb], only when it is see-through. */
+internal fun Modifier.checker(argb: Int): Modifier = if (argb ushr 24 == 255) this else drawBehind { drawChecker(6.dp.toPx()) }
 
 /** Three channel sliders (with value buttons) for the chosen color model. */
 @Composable
@@ -331,12 +377,13 @@ private fun ChannelSliders(
 
 /** Label · gradient slider · value button (tap to type). Values 0..[max]. */
 @Composable
-private fun ChannelRow(label: String, value: Float, max: Float, gradient: List<Color>, suffix: String = "", onChange: (Float) -> Unit) {
+private fun ChannelRow(label: String, value: Float, max: Float, gradient: List<Color>, suffix: String = "", checker: Boolean = false, onChange: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(40.dp), fontSize = 11.sp)
         FillSlider(
             value.coerceIn(0f, max), 0f..max, onChange, {},
             SliderTrack(dim = false) { s, _, _, _ ->
+                if (checker) drawChecker(7.dp.toPx())
                 drawRect(Brush.horizontalGradient(gradient, 0f, s.width), size = s)
             },
             Modifier.weight(1f).height(32.dp),
@@ -403,8 +450,8 @@ private fun ValueButton(text: String, type: KeyboardType, width: Int, onCommit: 
 @Composable
 private fun NewOld(color: Int, original: Int, onOriginal: () -> Unit) {
     Row(Modifier.size(width = 52.dp, height = 30.dp).clip(RoundedCornerShape(15.dp)).border(1.dp, Color.Gray, RoundedCornerShape(15.dp))) {
-        Box(Modifier.weight(1f).height(30.dp).background(Color(original)).clickable(onClick = onOriginal))
-        Box(Modifier.weight(1f).height(30.dp).background(Color(color)))
+        Box(Modifier.weight(1f).height(30.dp).checker(original).background(Color(original)).clickable(onClick = onOriginal))
+        Box(Modifier.weight(1f).height(30.dp).checker(color).background(Color(color)))
     }
 }
 
@@ -449,10 +496,10 @@ private fun parseHex(t: String): Int? {
     val full = when (h.length) {
         3 -> h.map { "$it$it" }.joinToString("")
         6 -> h
-        8 -> h.substring(2)
+        8 -> h
         else -> return null
     }
-    return full.toLongOrNull(16)?.let { (0xFF000000 or it).toInt() }
+    return full.toLongOrNull(16)?.let { (if (full.length == 8) it else 0xFF000000 or it).toInt() }
 }
 
 /** r,g,b 0..255 -> h (deg), s, l (0..1). */
@@ -541,5 +588,44 @@ fun ColorRow(
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Filled.Colorize, "Pick $label from the image", Modifier.size(18.dp)) }
         }
+    }
+}
+
+/** [argb] turned to hue [h]: how saturated, bright and see-through it is stays (so gray, white and black stay as they are). */
+internal fun withHue(argb: Int, h: Float): Int {
+    val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(argb, it) }
+    hsv[0] = h.coerceIn(0f, 359.9f)
+    return android.graphics.Color.HSVToColor(argb ushr 24, hsv)
+}
+
+/** The rainbow a hue slider runs through (0 to 360 degrees). */
+private val HUE_TRACK = SliderTrack(dim = false) { s, _, _, _ ->
+    drawRect(Brush.horizontalGradient((0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f % 360f, 0.9f, 1f))) }, endX = s.width))
+}
+
+/**
+ * A color in the effect and node menus: a hue slider, and the color itself as a swatch that opens the
+ * color picker ([onCustom]: the wheel, the preset colors). [onChange] fires while the slider moves,
+ * [onCommit] once when it is let go. [propPath]: a tap on the hue opens the copy / paste / link popup.
+ */
+@Composable
+fun HueRow(label: String, selected: Int, onChange: (Int) -> Unit, onCommit: () -> Unit, onCustom: () -> Unit, propPath: String? = null) {
+    val hsv = remember(selected) { FloatArray(3).also { android.graphics.Color.colorToHSV(selected, it) } }
+    // the color the hue is turned on: the one before the slider was moved, so rounding never adds up
+    // into another saturation or brightness; and the hue it was moved to (red is at both ends)
+    val moved = remember { object { var from = selected; var made = selected; var hue = hsv[0] } }
+    if (selected != moved.made) { moved.from = selected; moved.made = selected; moved.hue = hsv[0] }
+    val h = moved.hue
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            CompactSlider(
+                label, h, 0f..360f, h, { v -> moved.hue = v; moved.made = withHue(moved.from, v); onChange(moved.made) }, onCommit, format = "%.0f°",
+                icon = Icons.Filled.Palette, track = HUE_TRACK, propPath = propPath,
+            )
+        }
+        Box(
+            Modifier.padding(start = 6.dp, end = 2.dp).size(26.dp).clip(CircleShape).checker(selected).background(Color(selected))
+                .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape).clickable(onClickLabel = "Choose $label", onClick = onCustom),
+        )
     }
 }

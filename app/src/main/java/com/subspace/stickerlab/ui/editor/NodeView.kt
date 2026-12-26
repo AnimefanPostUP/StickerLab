@@ -174,7 +174,7 @@ internal class ScopeView(val g: NodeGraph, val scope: String?, layoutOf: (GNode)
 
     /** Every output here a wire can start from or be dropped on, with where it is. */
     fun outputs(): List<Pair<Offset, Src>> = buildList {
-        for (l in nodes) for (s in l.outs) {
+        for (l in nodes) for (s in l.outs) if (l.outShown(s.key)) {
             l.outPos(s.key)?.let { add(it to Src.Real(l.n.id, s.key)) }
             l.bottomOutPos(s.key)?.let { add(it to Src.Real(l.n.id, s.key, alt = true)) }
         }
@@ -673,6 +673,9 @@ internal fun pasteNodes(m: VisualMod, g0: NodeGraph, c: NodeClipboard.Nodes, sco
         val name = nextJump(used); jumps[n.ref] = name
         used = used.copy(nodes = used.nodes + GNode("_", NodeGraph.JUMP_IN, ref = name))
     }
+    // the sockets and values of a stack's effects are named by effect id: old id → new id
+    val fxIds = HashMap<String, String>()
+    fun named(k: String) = k.split('~').let { p -> if (p.size < 2) k else p.mapIndexed { i, s -> if (i == 1) fxIds[s] ?: s else s }.joinToString("~") }
     val nodes = c.nodes.map { n ->
         val top = n.group !in copied
         n.copy(
@@ -680,10 +683,11 @@ internal fun pasteNodes(m: VisualMod, g0: NodeGraph, c: NodeClipboard.Nodes, sco
             x = if (top) n.x + d.x else n.x, y = if (top) n.y + d.y else n.y,
             ref = if (n.type == NodeGraph.JUMP_IN || n.type == NodeGraph.JUMP_OUT) jumps[n.ref] ?: n.ref else n.ref,
             // a stack's effects get new ids (their values' paths are by effect id)
-            mods = n.mods.map(NodeStack::fresh),
+            mods = n.mods.map { fx -> NodeStack.fresh(fx).also { fxIds[fx.id] = it.id } },
+            drive = n.drive.map { d -> fxIds[d.substringBefore('~')]?.let { it + "~" + d.substringAfter('~') } ?: d },
         )
     }
-    fun ref(r: GRef) = GRef(nodeMap[r.node] ?: r.node, r.key)
+    fun ref(r: GRef) = GRef(nodeMap[r.node] ?: r.node, named(r.key))
     val groups = c.groups.map { gr ->
         val top = gr.parent !in copied
         gr.copy(
@@ -692,8 +696,8 @@ internal fun pasteNodes(m: VisualMod, g0: NodeGraph, c: NodeClipboard.Nodes, sco
             ins = gr.ins.map { p -> p.copy(targets = p.targets.map(::ref)) }, outs = gr.outs.map { p -> p.copy(targets = p.targets.map(::ref)) },
         )
     }
-    val links = c.links.map { l -> l.copy(from = nodeMap.getValue(l.from), to = nodeMap.getValue(l.to)) }
-    fun key(k: String): String { val id = k.substringBefore('.'); return (nodeMap[id] ?: id) + "." + k.substringAfter('.') }
+    val links = c.links.map { l -> l.copy(from = nodeMap.getValue(l.from), to = nodeMap.getValue(l.to), out = named(l.out), input = named(l.input)) }
+    fun key(k: String): String { val id = k.substringBefore('.'); return (nodeMap[id] ?: id) + "." + named(k.substringAfter('.')) }
     val ng = g.copy(nodes = g.nodes + nodes, links = g.links + links, groups = g.groups + groups).tidyGroups()
     val pasted = nodes.filter { it.group == scope }.map { it.id } + groups.filter { it.parent == scope }.map { it.id }
     return m.copy(graph = ng, params = m.params + c.params.mapKeys { key(it.key) }, colors = m.colors + c.colors.mapKeys { key(it.key) }) to pasted.toSet()

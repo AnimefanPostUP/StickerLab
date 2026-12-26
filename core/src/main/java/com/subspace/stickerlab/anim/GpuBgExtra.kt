@@ -109,7 +109,7 @@ float ex_capsD(float x, float y, float a, float l) {
     return fr(len(x, y) * (0.6 + 0.4 * k) - p);""",
         "Kaleido dots" to """
     float r = len(x, y); float w = ex_wedge(atan(y, x), 8.0);
-    return ex_inside(dotD(r * cos(w) * 2.0 - 2.0 * p, r * sin(w) * 2.0), 0.2 + 0.15 * d);""",
+    return dotIn(r * cos(w) * 2.0 - 2.0 * p, r * sin(w) * 2.0, 0.2 + 0.15 * d);""",
         "Mirror tiles" to """
     float fx = abs(fr(x * 0.5) - 0.5); float fy = abs(fr(y * 0.5) - 0.5);
     return sn((fx + fy) * (2.0 + 3.0 * d) - p);""",
@@ -118,15 +118,15 @@ float ex_capsD(float x, float y, float a, float l) {
     return sn(len(x, y) * 2.0 - 2.0 * p + 0.3 * cos(n * atan(y, x)));""",
         "Flower of life" to """
     float w = 0.03 + 0.03 * d;
-    float v = ex_line(abs(len(x, y) - 1.0), w);
+    float v = lineS(len(x, y) - 1.0, w, ang(x, y) * 6.0);
     for (int k = 0; k < 6; k++) {
         float a = T * (float(k) / 6.0 + p);
-        v = max(v, ex_line(abs(len(x - cos(a), y - sin(a)) - 1.0), w));
+        v = max(v, lineS(len(x - cos(a), y - sin(a)) - 1.0, w, ang(x - cos(a), y - sin(a)) * 6.0));
     }
     return v;""",
         "Dharma wheel" to """
     float r = len(x, y); float n = 8.0 + 2.0 * floor(d * 4.0);
-    return max(ex_line(abs(sin(n * (atan(y, x) - T * p) / 2.0)) * r, 0.06), ex_line(ex_di(r * 1.2), 0.05));""",
+    return max(ex_line(abs(sin(n * (atan(y, x) - T * p) / 2.0)) * r, 0.06), lineC(r * 1.2, 0.05, ang(x, y) * 16.0));""",
         "Snowflake kaleido" to """
     float r = len(x, y); float w = ex_wedge(atan(y, x), 12.0);
     float lx = r * cos(w); float ly = r * sin(w);
@@ -139,7 +139,7 @@ float ex_capsD(float x, float y, float a, float l) {
     float v = 0.0;
     for (int k = 0; k <= 2; k++) {
         float fk = float(k); float sg = k == 1 ? -1.0 : 1.0;
-        v = max(v, ex_line(abs(r - (0.6 + fk * 0.55) * (1.0 + 0.3 * cos(n * a + T * p * sg))), 0.03));
+        v = max(v, lineS(r - (0.6 + fk * 0.55) * (1.0 + 0.3 * cos(n * a + T * p * sg)), 0.03, a / T * 12.0));
     }
     return v;""",
         "Prism wedges" to """
@@ -154,11 +154,11 @@ float ex_capsD(float x, float y, float a, float l) {
     return ex_par(r * cos(w) * 2.0 - 2.0 * p, r * sin(w) * 2.0);""",
         "Ornament rings" to """
     float n = 8.0 + floor(d * 8.0);
-    return ex_line(ex_di(len(x, y) * 1.5 - p), 0.12) * (0.6 + 0.4 * cos(n * atan(y, x)));""",
+    return lineC(len(x, y) * 1.5 - p, 0.12, ang(x, y) * 12.0) * (0.6 + 0.4 * cos(n * atan(y, x)));""",
         "Mandala dot rings" to """
     float rr = len(x, y) * 1.5; float k = floor(rr); float m = 6.0 * (k + 1.0);
     float u = fr(ex_ang(x, y) * m + (ex_md(k, 2.0) < 0.5 ? p : -p)) - 0.5;
-    return ex_inside(len(u * T * max(rr, 0.3) / m, fr(rr) - 0.5), 0.2 + 0.15 * d);""",
+    return ex_inside(dotAt(u * T * max(rr, 0.3) / m, fr(rr) - 0.5, 0.2 + 0.15 * d), 0.2 + 0.15 * d);""",
         "Pinwheel spin" to """
     float n = 4.0 + floor(d * 8.0);
     return sn(ex_ang(x, y) * n + len(x, y) * 0.3 - p);""",
@@ -202,7 +202,7 @@ float ex_capsD(float x, float y, float a, float l) {
         "Incense curls" to """
     float c = floor(x * 0.5); float lx = fr(x * 0.5) - 0.5;
     float sway = (0.1 + 0.2 * d) * sin(T * (y * 0.3 + p + h(c, 0.0, z))) * ss(2.0, -2.0, y);
-    return ex_line(abs(lx - sway), 0.015 + 0.02 * ss(2.0, -2.0, y)) * ss(-4.0, -1.0, y);""",
+    return lineS(lx - sway, 0.015 + 0.02 * ss(2.0, -2.0, y), y) * ss(-4.0, -1.0, y);""",
         "Satin sheen" to """
     float s = sn((x + y) * 0.4 + (0.2 + 0.3 * d) * sin(T * ((x - y) * 0.2 + p)));
     return s * s * s;""",
@@ -216,7 +216,7 @@ float ex_capsD(float x, float y, float a, float l) {
     float bx = x * 3.0; float by = y * 3.0 + 6.0 * p;
     float ix = floor(bx); float iy = floor(by); float hh = ex_rowH(ix, iy, z, 6.0);
     if (hh > 0.3 + 0.5 * d) return 0.0;
-    return ex_inside(len(fr(bx) - 0.5 + 0.15 * sin(T * (by / 3.0 + hh)), fr(by) - 0.5), 0.08 + 0.1 * hh);""",
+    return ex_inside(dotAt(fr(bx) - 0.5 + 0.15 * sin(T * (by / 3.0 + hh)), fr(by) - 0.5, 0.08 + 0.1 * hh), 0.08 + 0.1 * hh);""",
         "Honey flow" to """
     return sn(y * 0.5 - p + 0.3 * (1.0 + d) * fbm(x * 0.8, y * 0.2, z, 3));""",
         "Liquid chrome" to """
@@ -245,7 +245,7 @@ float ex_capsD(float x, float y, float a, float l) {
     float rx = x * cs + y * sg; float ry = -x * sg + y * cs;
     float ix = floor(rx * 0.7); float iy = floor(ry * 0.7);
     float lx = fr(rx * 0.7) - 0.5 - (h(ix, iy, z) - 0.5) * 0.3; float ly = fr(ry * 0.7) - 0.5 - (h(ix, iy, z + 1.0) - 0.5) * 0.3;
-    float pep = ex_inside(len(lx, ly), 0.22 + 0.1 * d);
+    float pep = ex_inside(dotAt(lx, ly, 0.22 + 0.1 * d), 0.22 + 0.1 * d);
     return pep * (0.55 + 0.45 * ss(0.6, 0.7, vnoise(rx * 6.0, ry * 6.0, z)));""",
         "Kiwi slices" to """
     float lx = (fr(x * 0.5) - 0.5) * 2.0; float ly = (fr(y * 0.5) - 0.5) * 2.0;
@@ -273,21 +273,21 @@ float ex_capsD(float x, float y, float a, float l) {
     float ix = floor(bx); float iy = floor(by);
     float hh = ex_rowH(ix, iy, z, 3.0);
     float lx = fr(bx) - 0.5 + (hh - 0.5) * 0.4 + 0.05 * sin(T * (p + hh)); float ly = fr(by) - 0.5;
-    return ex_inside(len(lx, ly), 0.15 + 0.12 * d);""",
+    return ex_inside(dotAt(lx, ly, 0.15 + 0.12 * d), 0.15 + 0.12 * d);""",
         "Toast crumb" to """
     float3 o = ex_vor(x * 2.0, y * 2.0, p, z, 0.05);
     return 0.4 + 0.5 * ss(0.02, 0.1 + 0.1 * d, o.y) + 0.1 * o.z;""",
         "Strawberry seeds" to """
     float row = floor(y * 2.0);
     float sx = x * 2.0 + 0.5 * ex_md(row, 2.0);
-    return ex_inside(len(fr(sx) - 0.5, (fr(y * 2.0) - 0.5) * 0.7), (0.06 + 0.05 * d) * (0.8 + 0.2 * sn(p + h(floor(sx), row, z))));""",
+    return ex_inside(dotAt(fr(sx) - 0.5, (fr(y * 2.0) - 0.5) * 0.7, (0.06 + 0.05 * d) * (0.8 + 0.2 * sn(p + h(floor(sx), row, z)))), (0.06 + 0.05 * d) * (0.8 + 0.2 * sn(p + h(floor(sx), row, z))));""",
         "Choc chip dough" to """
     float3 o = ex_vor(x * 1.2, y * 1.2, p, z, 0.05);
     if (o.z < 0.25 + 0.2 * d && o.x < 0.3) return 0.05;
     return 0.55 + 0.4 * fbm(x * 3.0, y * 3.0, z + 4.0, 3);""",
         "Gummy rings" to """
     float ix = floor(x); float iy = floor(y);
-    float ring = ex_line(abs(dotD(x, y) - 0.25), 0.07 + 0.05 * d);
+    float ring = ex_line(abs(dotD(x, y, 0.25) - 0.25), 0.07 + 0.05 * d);
     return ring > 0.5 ? fr(h(ix, iy, z) + p + 0.001) : 0.0;""",
         "Frosting drips" to """
     float bx = x * 2.0; float c = floor(bx); float lx = fr(bx) - 0.5;
@@ -308,10 +308,10 @@ float ex_capsD(float x, float y, float a, float l) {
     float sc = abs(fr(x * 1.5) - 0.5);
     return fr(y * 0.7 - p + (0.2 + 0.3 * d) * sqrt(max(0.0, 0.25 - sc * sc)));""",
         "Noodles" to """
-    return ex_line(ex_di(y * 2.0 + 0.3 * sin(T * (x * 0.6 + p)) + 0.4 * fbm(x * 0.5, y * 0.2, z, 2)), 0.12 + 0.08 * d);""",
+    return lineC(y * 2.0 + 0.3 * sin(T * (x * 0.6 + p)) + 0.4 * fbm(x * 0.5, y * 0.2, z, 2), 0.12 + 0.08 * d, x * 2.0);""",
         "Candy buttons" to """
     float ix = floor(x * 1.5); float iy = floor(y * 1.5);
-    float on = ex_inside(dotD(x * 1.5, y * 1.5), (0.25 + 0.1 * d) * (0.85 + 0.15 * sn(p + h(ix, iy, z))));
+    float on = dotIn(x * 1.5, y * 1.5, (0.25 + 0.1 * d) * (0.85 + 0.15 * sn(p + h(ix, iy, z))));
     return on * (ex_md(ix + iy, 2.0) < 0.5 ? 0.5 : 1.0);""",
         "Pie slices" to """
     float n = 6.0 + floor(d * 6.0); float r = len(x, y);
@@ -328,7 +328,7 @@ float ex_capsD(float x, float y, float a, float l) {
     float rr = len(x, y) * 1.5; float k = floor(rr); float m = 8.0 + 4.0 * k;
     float u = ex_ang(x, y) * m + p * m * (ex_md(k, 2.0) < 0.5 ? 1.0 : -1.0);
     float hh = h(ex_md(floor(u), m), k, z);
-    return ex_inside(len((fr(u) - 0.5) * T * max(rr, 0.5) / m, fr(rr) - 0.3 - 0.4 * hh), 0.05 + 0.06 * d);""",
+    return ex_inside(dotAt((fr(u) - 0.5) * T * max(rr, 0.5) / m, fr(rr) - 0.3 - 0.4 * hh, 0.05 + 0.06 * d), 0.05 + 0.06 * d);""",
         "Sun rays" to """
     float r = len(x, y);
     return exp(-r * 0.8) + 0.5 * sn(ex_ang(x, y) * (8.0 + floor(d * 8.0)) + p) * exp(-r * 0.3);""",
@@ -356,10 +356,10 @@ float ex_capsD(float x, float y, float a, float l) {
     float u = x + y * 0.4;
     float bx = u * 2.0; float by = y * 1.5 - 4.0 * p;
     float ix = floor(bx); float iy = floor(by);
-    return ex_inside(len(fr(bx) - 0.2 - 0.6 * ex_rowH(ix, iy, z, 4.0), fr(by) - 0.5), 0.06 + 0.06 * d);""",
+    return ex_inside(dotAt(fr(bx) - 0.2 - 0.6 * ex_rowH(ix, iy, z, 4.0), fr(by) - 0.5, 0.06 + 0.06 * d), 0.06 + 0.06 * d);""",
         "Wind gusts" to """
     float row = floor(y * 1.5);
-    return ex_line(ex_di(y * 1.5 + 0.2 * sin(T * x * 0.3)), 0.03) * ss(0.45 - 0.3 * d, 0.6, sn(x * 0.3 - 2.0 * p + h(row, 3.0, z)));""",
+    return lineC(y * 1.5 + 0.2 * sin(T * x * 0.3), 0.03, x - 2.0 * p) * ss(0.45 - 0.3 * d, 0.6, sn(x * 0.3 - 2.0 * p + h(row, 3.0, z)));""",
         "Tornado" to """
     float wdt = 0.3 + max(y + 3.0, 0.0) * (0.2 + 0.15 * d);
     return ss(1.0, 0.7, abs(x) / wdt) * (0.5 + 0.5 * sn(y * 1.5 + x / wdt * 0.5 - 3.0 * p));""",
@@ -368,13 +368,13 @@ float ex_capsD(float x, float y, float a, float l) {
         "Drizzle ripples" to """
     float ix = floor(x); float iy = floor(y); float hh = h(ix, iy, z);
     float u = fr(p + hh);
-    return ex_line(abs(len(fr(x) - 0.5, fr(y) - 0.5) - u * 0.45), 0.02 + 0.02 * d) * (1.0 - u);""",
+    return ex_line(abs(dotAt(fr(x) - 0.5, fr(y) - 0.5, u * 0.45) - u * 0.45), 0.02 + 0.02 * d) * (1.0 - u);""",
         "Snow squall" to """
     float u = x * 0.8 + y * 0.6; float v = -x * 0.6 + y * 0.8;
     float bx = u * 2.0 + 5.0 * p; float by = v * 2.0;
     float ix = floor(bx); float iy = floor(by);
     float hh = h(ex_md(ix, 5.0), iy, z);
-    return exp(-len((fr(bx) - hh) * 0.5, fr(by) - 0.5) * (30.0 - 15.0 * d));""",
+    return exp(-dotAt((fr(bx) - hh) * 0.5, fr(by) - 0.5, 0.1) * (30.0 - 15.0 * d));""",
         "Cartoon clouds" to """
     float bx = x * 0.5 - p; float by = y * 0.6;
     float lx = (fr(bx) - 0.5) * 2.0; float ly = (fr(by) - 0.5) * 1.7;
@@ -414,7 +414,7 @@ float ex_capsD(float x, float y, float a, float l) {
     return ex_tri(h(floor(u) * 2.0 + up, floor(v), z) + p);""",
         "Crystal lattice" to """
     float2 o = ex_hexXY(x, y);
-    return max(ex_line(0.5 - ex_hexM(x, y), 0.02 + 0.02 * d) * 0.6, ex_inside(len(o.x, o.y), 0.08) * sn(len(x, y) * 0.3 - p));""",
+    return max(ex_line(0.5 - ex_hexM(x, y), 0.02 + 0.02 * d) * 0.6, ex_inside(dotAt(o.x, o.y, 0.08), 0.08) * sn(len(x, y) * 0.3 - p));""",
         "Quartz shards" to """
     float3 o = ex_vor(x * 0.6, y * 1.6, p, z, 0.1);
     return 1.0 - ex_line(o.y, 0.03 + 0.03 * d) * 0.8 - 0.2 * o.z;""",
@@ -453,15 +453,15 @@ float ex_capsD(float x, float y, float a, float l) {
 
         // ---- comic & manga ----
         "Ben-Day dots" to """
-    return ex_inside(dotD((x + y) * 1.4, (x - y) * 1.4), (0.2 + 0.2 * d) * (0.85 + 0.15 * sn(p)));""",
+    return dotIn((x + y) * 1.4, (x - y) * 1.4, (0.2 + 0.2 * d) * (0.85 + 0.15 * sn(p)));""",
         "Halftone ripple" to """
-    return ex_inside(dotD(x * 2.0, y * 2.0), 0.05 + (0.2 + 0.2 * d) * sn(len(x, y) * 0.3 - p));""",
+    return dotIn(x * 2.0, y * 2.0, 0.05 + (0.2 + 0.2 * d) * sn(len(x, y) * 0.3 - p));""",
         "Focus lines" to """
     float an = ex_ang(x, y);
     float idx = floor(an * 120.0);
     float k = h(idx, ex_frameOf(p, 6.0), z);
     float start = 1.0 + k * (1.5 + 1.5 * d);
-    return ss(start, start + 0.6, len(x, y)) * ex_line(abs(fr(an * 120.0) - 0.5), 0.25 + 0.2 * k);""",
+    return ss(start, start + 0.6, len(x, y)) * lineS(fr(an * 120.0) - 0.5, 0.25 + 0.2 * k, len(x, y));""",
         "Action lines" to """
     float row = floor(y * 6.0); float hh = h(row, 2.0, z);
     float ly = fr(y * 6.0) - 0.5;
@@ -469,7 +469,7 @@ float ex_capsD(float x, float y, float a, float l) {
         "Impact star" to """
     return fr(len(x, y) * 0.5 / (1.0 + (0.2 + 0.3 * d) * ex_tri(ex_ang(x, y) * 16.0)) - p);""",
         "Screentone lines" to """
-    return ex_line(ex_di((x + y) * 3.0), (0.05 + 0.3 * d) * sn(y * 0.2 - p) + 0.02);""",
+    return lineC((x + y) * 3.0, (0.05 + 0.3 * d) * sn(y * 0.2 - p) + 0.02, (x - y) * 3.0);""",
         "Shoujo sparkles" to """
     float ix = floor(x); float iy = floor(y); float hh = h(ix, iy, z);
     float lx = fr(x) - 0.2 - 0.6 * hh; float ly = fr(y) - 0.2 - 0.6 * h(ix, iy, z + 1.0);
@@ -489,11 +489,11 @@ float ex_capsD(float x, float y, float a, float l) {
     return ex_tri(h(ix, iy, z) + p) * 0.75;""",
         "Crosshatch shade" to """
     float shade = flow(x * 0.3, y * 0.3, p, 1.0, 0.0, z, 3);
-    float a = ex_line(ex_di((x + y) * 4.0), 0.05 + 0.15 * d) * ss(0.4, 0.5, shade);
-    float b = ex_line(ex_di((x - y) * 4.0), 0.05 + 0.15 * d) * ss(0.55, 0.65, shade);
+    float a = lineC((x + y) * 4.0, 0.05 + 0.15 * d, (x - y) * 4.0) * ss(0.4, 0.5, shade);
+    float b = lineC((x - y) * 4.0, 0.05 + 0.15 * d, (x + y) * 4.0) * ss(0.55, 0.65, shade);
     return max(a, b);""",
         "Shock zigzags" to """
-    return ex_line(ex_di(x * 1.5 + (0.2 + 0.3 * d) * ex_tri(y * 2.0 - 2.0 * p)), 0.06);""",
+    return lineC(x * 1.5 + (0.2 + 0.3 * d) * ex_tri(y * 2.0 - 2.0 * p), 0.06, y);""",
         "Pow bursts" to """
     float ix = floor(x * 0.7); float iy = floor(y * 0.7); float hh = h(ix, iy, z);
     float lx = fr(x * 0.7) - 0.5; float ly = fr(y * 0.7) - 0.5;
@@ -502,38 +502,38 @@ float ex_capsD(float x, float y, float a, float l) {
         "Gloom lines" to """
     float c = floor(x * 4.0);
     float l0 = 1.0 + h(c, 0.0, z) * (2.0 + 2.0 * d) * (0.8 + 0.2 * sn(p + h(c, 1.0, z)));
-    return ex_line(abs(fr(x * 4.0) - 0.5), 0.12) * ss(l0, l0 - 0.6, y + 3.0);""",
+    return lineS(fr(x * 4.0) - 0.5, 0.12, y * 2.0) * ss(l0, l0 - 0.6, y + 3.0);""",
         "Dramatic spotlight" to """
     float r = len(x, y);
     return exp(-r * (0.5 + 0.5 * d)) + 0.3 * ss(0.6, 0.8, h(ex_md(floor(ex_ang(x, y) * 90.0 + 90.0 * p), 90.0), 0.0, z)) * ss(1.0, 3.0, r);""",
         "Two-size dots" to """
-    return max(ex_inside(dotD(x * 1.2, y * 1.2 - p), 0.3), ex_inside(dotD(x * 1.2 + 0.5, y * 1.2 + 0.5 + p), 0.1 + 0.1 * d));""",
+    return max(dotIn(x * 1.2, y * 1.2 - p, 0.3), dotIn(x * 1.2 + 0.5, y * 1.2 + 0.5 + p, 0.1 + 0.1 * d));""",
         "Manga rain" to """
     float u = x * 0.3 + y;
-    return ex_line(ex_di(x * 3.0 - y), 0.04) * ss(0.6 - 0.4 * d, 0.9, sn(u * 0.5 - 2.0 * p + h(floor(x * 3.0 - y), 0.0, z)));""",
+    return lineC(x * 3.0 - y, 0.04, y * 1.5) * ss(0.6 - 0.4 * d, 0.9, sn(u * 0.5 - 2.0 * p + h(floor(x * 3.0 - y), 0.0, z)));""",
         "Inked waves" to """
-    return ex_line(ex_di(y * 1.2 + 0.35 * sin(T * (x * 0.5 + p)) + 0.15 * sin(T * (x * 1.5 - p))), 0.05 + 0.05 * d);""",
+    return lineC(y * 1.2 + 0.35 * sin(T * (x * 0.5 + p)) + 0.15 * sin(T * (x * 1.5 - p)), 0.05 + 0.05 * d, x);""",
         "Halftone vignette" to """
-    return ex_inside(dotD(x * 2.0, y * 2.0), 0.45 * ss(1.0 - 0.8 * d, 4.0, len(x, y)) * (0.9 + 0.1 * sn(p)));""",
+    return dotIn(x * 2.0, y * 2.0, 0.45 * ss(1.0 - 0.8 * d, 4.0, len(x, y)) * (0.9 + 0.1 * sn(p)));""",
         "Rush lines" to """
     float k = h(ex_md(floor(ex_ang(x, y) * 90.0 + 90.0 * p), 90.0), 0.0, z);
     return ss(0.5 + 0.4 * d, 0.6 + 0.4 * d, k) * ss(0.8, 1.5, len(x, y));""",
         "Pop art split" to """
     float side = sn((x - y) * 0.15 - p);
-    if (side > 0.5) return ex_inside(dotD(x * 2.0, y * 2.0), 0.2 + 0.15 * d);
-    return ex_line(ex_di((x + y) * 2.0), 0.12 + 0.1 * d);""",
+    if (side > 0.5) return dotIn(x * 2.0, y * 2.0, 0.2 + 0.15 * d);
+    return lineC((x + y) * 2.0, 0.12 + 0.1 * d, (x - y) * 2.0);""",
 
         // ---- sci-fi & HUD ----
         "Phased array" to """
     float a = T * p;
-    return ex_inside(dotD(x * 2.0, y * 2.0), 0.12 + 0.1 * d) * (0.2 + 0.8 * exp(-abs(fr((x * cos(a) + y * sin(a)) * 0.3 - 2.0 * p) - 0.5) * 10.0));""",
+    return dotIn(x * 2.0, y * 2.0, 0.12 + 0.1 * d) * (0.2 + 0.8 * exp(-abs(fr((x * cos(a) + y * sin(a)) * 0.3 - 2.0 * p) - 0.5) * 10.0));""",
         "Hex shield" to """
     return exp(-(0.5 - ex_hexM(x, y)) * (30.0 - 15.0 * d)) * (0.4 + 0.6 * sn(len(x, y) * 0.3 - p));""",
         "Circuit pulses" to """
     float ix = floor(x * 1.5); float iy = floor(y * 1.5);
     float lx = fr(x * 1.5) - 0.5; float ly = fr(y * 1.5) - 0.5;
-    float tr = h(ix, iy, z) < 0.5 ? ex_line(abs(ly), 0.04 + 0.03 * d) : ex_line(abs(lx), 0.04 + 0.03 * d);
-    float pad = ex_inside(len(lx, ly), 0.12) * (h(ix, iy, z + 1.0) < 0.4 ? 1.0 : 0.0);
+    float tr = h(ix, iy, z) < 0.5 ? lineS(ly, 0.04 + 0.03 * d, lx) : lineS(lx, 0.04 + 0.03 * d, ly);
+    float pad = ex_inside(dotAt(lx, ly, 0.12), 0.12) * (h(ix, iy, z + 1.0) < 0.4 ? 1.0 : 0.0);
     float s = sn((x + y) * 0.3 - p); s = s * s;
     return max(tr, pad) * (0.4 + 0.6 * s * s);""",
         "Holo globe" to """
@@ -542,7 +542,7 @@ float ex_capsD(float x, float y, float a, float l) {
     float zz = sqrt(rad * rad - r * r);
     float lon = atan(x, zz) / T * (12.0 + floor(d * 12.0)) + 12.0 * p;
     float lat = asin(clamp(y / rad, -1.0, 1.0)) / T * 12.0;
-    return max(ex_line(ex_di(lon), 0.04), ex_line(ex_di(lat), 0.04)) * (0.4 + 0.6 * zz / rad) + ex_line(abs(r - rad), 0.03);""",
+    return max(lineC(lon, 0.04, lat), lineC(lat, 0.04, lon)) * (0.4 + 0.6 * zz / rad) + ex_line(abs(r - rad), 0.03);""",
         "Stargate ring" to """
     float r = len(x, y);
     float band = ss(0.3, 0.25, abs(r - 1.8));
@@ -556,7 +556,7 @@ float ex_capsD(float x, float y, float a, float l) {
     for (int k = 1; k <= 3; k++) {
         float fk = float(k);
         float dash = ss(0.4, 0.6, sn(an * (4.0 * fk) + (k == 2 ? p : -p) * fk));
-        v = max(v, ex_line(abs(r - fk * (0.7 + 0.3 * d)), 0.03) * dash);
+        v = max(v, lineS(r - fk * (0.7 + 0.3 * d), 0.03, ang(x, y) * 8.0) * dash);
     }
     return max(v, ex_line(min(abs(x), abs(y)), 0.015) * ss(3.5, 0.5, r) * 0.6);""",
         "Station windows" to """
@@ -568,7 +568,7 @@ float ex_capsD(float x, float y, float a, float l) {
         "Laser floor" to """
     if (y < 0.05) return exp(y * 1.5) * 0.3;
     float dep = 1.0 / y;
-    return ex_line(min(ex_di(x * dep * 0.5), ex_di(dep * (0.5 + 0.5 * d) + p)), 0.04) * ss(0.0, 0.8, y);""",
+    return max(lineC(x * dep * 0.5, 0.04, dep * (0.5 + 0.5 * d) + p), lineC(dep * (0.5 + 0.5 * d) + p, 0.04, x * dep * 0.5)) * ss(0.0, 0.8, y);""",
         "Tesla arcs" to """
     float row = floor(y * 0.8); float ly = fr(y * 0.8) - 0.5;
     float f = ex_frameOf(p, 12.0);
@@ -582,7 +582,7 @@ float ex_capsD(float x, float y, float a, float l) {
     float s = sn(y * 1.5 + 2.0 * p);
     return ss(1.0, 0.85, abs(x) / wdt) * (0.4 + 0.6 * s * s * s);""",
         "Wire terrain" to """
-    return max(ex_line(ex_di(y * 1.5 + (0.2 + 0.3 * d) * sin(T * (x * 0.3 + p)) * sin(T * y * 0.2)), 0.03), ex_line(ex_di(x * 1.5), 0.02) * 0.6);""",
+    return max(lineC(y * 1.5 + (0.2 + 0.3 * d) * sin(T * (x * 0.3 + p)) * sin(T * y * 0.2), 0.03, x * 1.5), lineC(x * 1.5, 0.02, y * 1.5) * 0.6);""",
         "Light pillars" to """
     float c = floor(x * 0.8); float hh = h(c, 0.0, z);
     return exp(-abs(fr(x * 0.8) - 0.5) * (12.0 - 6.0 * d)) * sn(p * (1.0 + floor(hh * 3.0)) + hh) * (0.6 + 0.4 * sn(y * 0.3 - p));""",
@@ -604,7 +604,7 @@ float ex_capsD(float x, float y, float a, float l) {
     return exp(-r * 0.7) + 0.3 * sn(ex_ang(x, y) * (6.0 + floor(d * 6.0)) + r - 2.0 * p) * exp(-r * 0.5);""",
         "Signal waves" to """
     float row = floor(y * 0.5);
-    return ex_line(abs(fr(y * 0.5) - 0.5 - (0.15 + 0.15 * d) * sin(T * (x * 0.4 + row * 0.3 - p))), 0.02);""",
+    return lineS(fr(y * 0.5) - 0.5 - (0.15 + 0.15 * d) * sin(T * (x * 0.4 + row * 0.3 - p)), 0.02, x);""",
 
         // ---- soft & pastel ----
         "Hex bokeh" to """
@@ -627,9 +627,9 @@ float ex_capsD(float x, float y, float a, float l) {
     float f = flow(x * 0.4, y * 0.4, p, 1.0, 0.0, z, 4);
     return f * 0.8 + 0.2 * ss(0.48, 0.5 + 0.1 * d, f);""",
         "Soft polka" to """
-    return ex_inside(dotD(x + p, y), 0.2 + 0.15 * d);""",
+    return dotIn(x + p, y, 0.2 + 0.15 * d);""",
         "Pastel plaid" to """
-    return (sn(x * 0.5 - p) + sn(y * 0.5)) * 0.4 + ex_line(min(ex_di(x * 2.0), ex_di(y * 2.0)), 0.02 + 0.03 * d) * 0.2;""",
+    return (sn(x * 0.5 - p) + sn(y * 0.5)) * 0.4 + max(lineC(x * 2.0, 0.02 + 0.03 * d, y * 2.0), lineC(y * 2.0, 0.02 + 0.03 * d, x * 2.0)) * 0.2;""",
         "Ombre drift" to """
     return sn(y * (0.1 + 0.15 * d) - p);""",
         "Dreamy swirl" to """
@@ -644,7 +644,7 @@ float ex_capsD(float x, float y, float a, float l) {
         "Bubble float" to """
     float bx = x; float by = y + 2.0 * p;
     float ix = floor(bx); float iy = floor(by); float hh = ex_rowH(ix, iy, z, 2.0);
-    float r = len(fr(bx) - 0.5 + 0.1 * sin(T * (by * 0.5 + hh)), fr(by) - 0.5);
+    float r = dotAt(fr(bx) - 0.5 + 0.1 * sin(T * (by * 0.5 + hh)), fr(by) - 0.5, (0.15 + 0.2 * hh) * (0.7 + 0.5 * d));
     return ex_line(abs(r - (0.15 + 0.2 * hh) * (0.7 + 0.5 * d)), 0.02) + 0.3 * ex_inside(r, 0.05);""",
         "Marshmallow tiles" to """
     float ix = floor(x); float iy = floor(y);
@@ -656,7 +656,7 @@ float ex_capsD(float x, float y, float a, float l) {
     return sn(y * 0.5 - (0.4 + 0.6 * d) * sqrt(max(0.0, 0.25 - sc * sc)) - p);""",
         "Pastel argyle" to """
     float u = (x + y) * 0.7; float v = (x - y) * 0.7 - 2.0 * p;
-    return ex_par(u, v) * 0.5 + ex_line(min(ex_di((x + y) * 0.7), ex_di((x - y) * 0.7)), 0.02 + 0.03 * d) * 0.5;""",
+    return ex_par(u, v) * 0.5 + max(lineC((x + y) * 0.7, 0.02 + 0.03 * d, (x - y) * 0.7), lineC((x - y) * 0.7, 0.02 + 0.03 * d, (x + y) * 0.7)) * 0.5;""",
         "Falling petals" to """
     float bx = x * 1.2; float by = y * 1.2 - 3.0 * p;
     float ix = floor(bx); float iy = floor(by); float hh = ex_rowH(ix, iy, z, 3.0);
@@ -690,7 +690,7 @@ float ex_capsD(float x, float y, float a, float l) {
         "Moiré dots" to """
     float a = (0.05 + 0.1 * d) * sin(T * p);
     float u = x * cos(a) - y * sin(a); float v = x * sin(a) + y * cos(a);
-    float m1 = ex_inside(dotD(x * 2.0, y * 2.0), 0.25); float m2 = ex_inside(dotD(u * 2.0, v * 2.0), 0.25);
+    float m1 = dotIn(x * 2.0, y * 2.0, 0.25); float m2 = dotIn(u * 2.0, v * 2.0, 0.25);
     return abs(m1 - m2);""",
         "Datamosh smear" to """
     float q = 2.0 + 4.0 * d;
@@ -777,7 +777,7 @@ float ex_capsD(float x, float y, float a, float l) {
     return c < 0.25 + 0.2 * d ? 0.4 + 0.6 * ex_tri(c * 4.0 + p) : 0.5;""",
         "Pop targets" to """
     float ix = floor(x * 0.6); float iy = floor(y * 0.6);
-    return fr(dotD(x * 0.6, y * 0.6) * (2.0 + 3.0 * d) + h(ix, iy, z) - p);""",
+    return fr(dotD(x * 0.6, y * 0.6, 0.2) * (2.0 + 3.0 * d) + h(ix, iy, z) - p);""",
         "Turning split" to """
     return sn((x * cos(T * p) + y * sin(T * p)) * (0.15 + 0.3 * d));""",
         "Concentric hexagons" to """
@@ -814,8 +814,8 @@ float ex_capsD(float x, float y, float a, float l) {
         "Polar checker" to """
     return ex_par(ex_ang(x, y) * (8.0 + 4.0 * floor(d * 3.0)) + 2.0 * p, len(x, y) * 1.2 - 2.0 * p);""",
         "Dots & stripes" to """
-    if (ex_md(floor(y), 2.0) < 0.5) return ex_inside(dotD(x + p, y), 0.25 + 0.1 * d);
-    return ex_line(ex_di(x * 2.0 - 2.0 * p), 0.12 + 0.1 * d);""",
+    if (ex_md(floor(y), 2.0) < 0.5) return dotIn(x + p, y, 0.25 + 0.1 * d);
+    return lineC(x * 2.0 - 2.0 * p, 0.12 + 0.1 * d, y);""",
         "Venn circles" to """
     float c = 0.0;
     for (int k = 0; k <= 2; k++) {

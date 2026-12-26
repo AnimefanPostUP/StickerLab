@@ -80,6 +80,20 @@ data class AppSettings(
     val screenLayout: ScreenLayout = ScreenLayout.AUTO,
     /** Landscape layout: the width of the panels on the right (see [sidePanelWidth]). */
     val sidePanelWidthDp: Int = 400,
+    /** The settings panel's height as dragged, upright and in the landscape layout (0 = not dragged yet: its usual height). */
+    val settingsHeightDp: Int = 0,
+    val settingsSideHeightDp: Int = 0,
+    /** The add menus' test settings: their share of the preview's room, under it and beside it. */
+    val testShareUnder: Float = 0.5f,
+    val testShareSide: Float = 0.5f,
+    /** The add menus' test settings: shown, and beside the preview instead of under it. */
+    val testSplit: Boolean = false,
+    val testSide: Boolean = false,
+    /** The node editor's split preview: shown, and the node under the scene instead of beside it. */
+    val nodeSplit: Boolean = false,
+    val nodeStacked: Boolean = false,
+    /** The node editor's height as dragged (its share of the screen). */
+    val nodeHeight: Float = 0.58f,
     val background: PreviewBackground = PreviewBackground.CHECKER_LIGHT,
     val customBackgroundArgb: Int = 0xFF7E57C2.toInt(),
     val colorPickerView: Int = 0,
@@ -105,6 +119,8 @@ data class AppSettings(
     val previewToolsSide: Boolean = true,
     /** The preview's transform tools (top left) and its buttons (top right) are shown; each corner has a button for it. */
     val previewToolsShown: Boolean = true,
+    /** The selected element's box with its turn and scale handles on the paused preview, while no transform tool is on. */
+    val transformBox: Boolean = true,
     val previewButtonsShown: Boolean = true,
     /** The small hierarchy reaches up past the bottom menu to the top, see-through and faded (over the preview). */
     val hierarchyTall: Boolean = false,
@@ -167,7 +183,7 @@ data class AppSettings(
     /** Power save: the editor renders the loop's frames ahead only while it plays; paused, only the frame shown. */
     val powerSave: Boolean = false,
     /** Add-effect menu: every effect shows its cached preview (on the logo), none is drawn on the sticker. */
-    val cachedEffectPreviews: Boolean = false,
+    val effectPreviewsOnSticker: Boolean = false,
     /** Add-motion menu: every motion shows its cached preview (on the logo), none is drawn on the sticker. */
     val cachedMotionPreviews: Boolean = false,
     /**
@@ -201,6 +217,10 @@ data class AppSettings(
     val compactSliders: Boolean = true,
     /** Add menus: tiles close together, each only its picture with the name written over it (off: the name under it, in a rounded card). */
     val compactTiles: Boolean = true,
+    /** The add-effect menu's tiles have the effect's name. */
+    val fxNames: Boolean = true,
+    /** The add-effect menu's tiles have the number of the effect's variants. */
+    val fxVariantCounts: Boolean = false,
     /**
      * Effect and motion cards: their settings bundled behind one row of category buttons, the
      * picked bundle in a container (false = every group a foldout box, all below each other).
@@ -210,6 +230,8 @@ data class AppSettings(
     val hideFxDescriptions: Boolean = true,
     /** Node editor: a small picture of each node's result over its card ([com.subspace.stickerlab.anim.NodeThumbs]). */
     val nodePreviews: Boolean = true,
+    /** Node editor: the lowest and highest value of each output beside its socket, on the selected node ([com.subspace.stickerlab.anim.NodeRanges.outputs]). */
+    val nodeOutRanges: Boolean = true,
     /** Node editor: edge (px) of the nodes' pictures (a still of the editor's paused frame). */
     val nodePreviewPx: Int = DEFAULT_NODE_PX,
     /** The blend menu shows a small picture of the effect in every mode (its switch in the menu). */
@@ -284,8 +306,14 @@ data class AppSettings(
         const val MIN_PANEL_HEIGHT = 160
         /** The bottom panel goes up to this part of the screen's height. */
         const val MAX_PANEL_FRACTION = 0.8f
+        /** [testShareUnder] / [testShareSide] stay between these: neither the picture nor the settings vanish. */
+        const val MIN_TEST_SHARE = 0.2f
+        const val MAX_TEST_SHARE = 0.8f
         /** The bottom panel's greatest height (dp) on a screen [screenHeightDp] high: [MAX_PANEL_FRACTION] of it. */
         fun maxPanelHeight(screenHeightDp: Int): Int = maxOf(MIN_PANEL_HEIGHT, (screenHeightDp * MAX_PANEL_FRACTION).toInt())
+        /** The settings panel's dragged height on a screen [screenHeightDp] high; null = not dragged yet. */
+        fun settingsHeight(heightDp: Int, screenHeightDp: Int): Int? =
+            if (heightDp <= 0) null else heightDp.coerceAtLeast(MIN_PANEL_HEIGHT).coerceAtMost(screenHeightDp)
         const val MIN_SIDE_PANEL_WIDTH = 300
         /** The side panel goes up to this part of the screen's width. */
         const val MAX_SIDE_PANEL_FRACTION = 0.7f

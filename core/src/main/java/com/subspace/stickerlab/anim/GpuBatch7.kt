@@ -70,7 +70,7 @@ float bkEdge(float x, float y, float s) {
 
     private const val HEAD = """
     float S = A.x; float bv = A.w; float kk = B.z;
-    float P1 = B.w; float P2 = C.x; float P3 = C.y;
+    float P1 = B.w; float P2 = C.x; float P3 = C.y; float P4 = C.z; float P5 = C.w;
     float px = x + 0.5; float py = y + 0.5;
     float qx = (px - A.y) / S; float qy = (py - A.z) / S;
     float4 c = here(p);

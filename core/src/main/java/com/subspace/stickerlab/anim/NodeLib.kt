@@ -97,8 +97,8 @@ abstract class NB(val ir: Ir, val node: GNode) {
     abstract fun bake(c: V): Int
     /** [img] blurred by [rx] / [ry] px (uniform values). */
     abstract fun blur(img: Int, rx: Int, ry: Int): Int
-    /** [img] through this node's effect stack ([com.subspace.stickerlab.data.GNode.mods]), run when the frame is drawn; its driven values ([EffectDrives]) set from its inputs. */
-    abstract fun stack(img: Int): Int
+    /** [img] through this node's effect stack ([com.subspace.stickerlab.data.GNode.mods]), run when the frame is drawn; its driven values ([EffectDrives]) set from its inputs. [upTo]: only up to the effect of this id. */
+    abstract fun stack(img: Int, upTo: String? = null): Int
     /** The pictures [srcs] (-1 = none) through shader [def] with [unis] as its uniforms (a Shader node). */
     abstract fun shader(srcs: IntArray, def: com.subspace.stickerlab.data.ShaderDef, unis: List<ShUni>): Int
     /** The Code node (through reroutes) whose output is linked into input [key], if any ([CodeFn]). */
@@ -207,6 +207,8 @@ object NodeDsl {
     fun mOut(key: String = "matrix", label: String = "Matrix") = Sock(key, label, ST.MATRIX)
     fun choice(key: String, label: String, def: Int, vararg options: String) = Prop(key, label, def, options.toList())
     fun count(key: String, label: String, def: Int, min: Int, max: Int) = Prop(key, label, def, min = min, max = max)
+    /** How far back a buffer goes ([Buffers.history]). */
+    fun history() = arrayOf(choice(Buffers.RUN, "Run", Buffers.LIMITED, "Limited", "Whole loop"), count(Buffers.HISTORY, "History", Buffers.HISTORY_DEF, 1, 60))
     fun toggle(key: String, label: String, def: Boolean) = Prop(key, label, if (def) 1 else 0, toggle = true, min = 0, max = 1)
 }
 
@@ -228,7 +230,23 @@ object NodeLib {
         else -> def(n.type)
     }
 
+    /**
+     * The outputs a stack's own items have: an operation's value ([MathStack]) or the picture after
+     * an effect ([EffectDrives]), by the item's id. Their sockets sit at the item, not among the node's.
+     */
+    fun itemOut(id: String) = "at~$id"
+    fun isItemOut(key: String) = key.startsWith("at~")
+    fun outItem(key: String) = key.removePrefix("at~")
+
     const val OUTPUT = "output"
+    /** Draws into the depth picture ([DepthOut]). */
+    const val DEPTH_OUT = "depth_out"
+    /** Keep a picture for the next frame, and give it back there ([Buffers]). */
+    const val BUFFER_WRITE = "buffer_write"
+    const val BUFFER_READ = "buffer_read"
+    /** A buffer and what is done with it in one node. */
+    const val TRAIL = "trail"
+    const val DISPLACE = "displace"
     const val REROUTE = "reroute"
     /** The Preview node: what is linked into it is shown alone (made by tapping an output's socket). */
     const val VIEWER = "viewer"
@@ -267,32 +285,118 @@ object NodeLib1 {
             },
             NodeDef(
                 NodeLib.DEPTH, "Depth", NodeCat.INPUT,
-                "How far away what is at this pixel is: 0 = near, 1 = far. On the camera: each layer's distance (Layers › Depth); on an element: as if it were round. " +
+                "How far away what is at this pixel is: 0 = near, 1 = far. Of: the scene (each layer's distance, see Layers › Depth), only the layers below this element, or the element as if it were round. On the camera always the scene. " +
                     "Near at / Far at: the distances that give 0 and 1 (swapped: near is 1). Out of focus: 0 at the focus distance, up to 1 away from it. Image: the depth as a gray picture, to blur or to sample.",
                 listOf(fIn("near", "Near at", 0f, 0f, 1f), fIn("far", "Far at", 1f, 0f, 1f), fIn("focus", "Focus", 0.5f, 0f, 1f), fIn("range", "Sharp range", 0.05f, 0f, 1f)),
                 listOf(fOut("depth", "Depth"), fOut("blur", "Out of focus"), iOut()),
+                listOf(choice("of", "Of", ImgSrc.Depth.SCENE, "Scene", "Layers below", "Element, as if round")),
             ) {
-                val im = ir.image(ImgSrc.Depth)
+                val im = ir.image(ImgSrc.Depth(prop("of")))
                 outF("depth") { ir.clamp01(ir.div(ir.sub(here(im).x, f("near")), ir.sub(f("far"), f("near")))) }
                 outF("blur") { ir.clamp01(ir.mul(ir.sub(ir.abs(ir.sub(here(im).x, f("focus"))), f("range")), c(4f))) }
                 outImg("image") { im }
             },
             NodeDef(
+                NodeLib.DEPTH_OUT, "Depth output", NodeCat.OUTPUT,
+                "Draws into the scene's depth picture, which the camera's depth effects and Depth nodes read; no pixels are drawn. Depth: 0 = near, 1 = far. " +
+                    "Mask: where it is drawn (not linked: the element's shape), so it also works where the Output is transparent. Added to the layer's: 0.5 = the layer's own distance, less = nearer (a relief). It needs no link to the Output.",
+                listOf(fIn("depth", "Depth", 0.5f, 0f, 1f), fIn("mask", "Mask", 1f, 0f, 1f)), listOf(iOut()),
+                listOf(choice("add", "Depth is", 0, "As given", "Added to the layer's")),
+            ) {
+                outImg("image") {
+                    val d = ir.clamp01(f("depth"))
+                    val m = ir.clamp01(f("mask"))
+                    bake(rgba(d, d, d, if (linked("mask")) m else ir.mul(m, here(layerImg()).w)))
+                }
+            },
+            NodeDef(
+                ElementNow.MOTION, "Element motion", NodeCat.INPUT,
+                "How the element moved over the Window. Move: by how much (element units), Speed: how far, Direction: which way in degrees (0 = right, 90 = down), Spin: degrees turned, Growth: change of scale.",
+                emptyList(), listOf(vOut("move", "Move"), fOut("speed", "Speed"), fOut("angle", "Direction"), fOut("spin", "Spin"), fOut("growth", "Growth")),
+                listOf(choice("window", "Window", 1, "1/48 loop", "1/24 loop", "1/12 loop", "1/6 loop")),
+            ) {
+                fun d(i: Int) = ir.input(InSrc.Data(node.id, i))
+                out("move") { ir.vec(d(0), d(1)) }
+                outF("speed") { d(2) }
+                outF("angle") { d(3) }
+                outF("spin") { d(4) }
+                outF("growth") { d(5) }
+            },
+            NodeDef(
+                NodeLib.TRAIL, "Trail", NodeCat.SPECIAL,
+                "Leaves the image behind: what it showed the frame before, moved, grown, turned, blurred and faded, with the image on top. Keep: how much stays each frame. " +
+                    "Move: per frame, in element units. Run: Limited fades it out within the History frames (quick to work out), Whole loop keeps all of it (slow; for Keep near 1). Plug Element motion in to shape it by how the element moves.",
+                listOf(
+                    iIn(), fIn("keep", "Keep", 0.8f, 0f, 0.99f), vIn("move", "Move"), fIn("grow", "Grow", 0f, -0.5f, 0.5f, 0.005f),
+                    fIn("turn", "Turn", 0f, -180f, 180f, 0.5f), fIn("blur", "Blur", 0f, 0f, 0.3f, 0.002f, uniform = true),
+                ),
+                listOf(iOut(), cOut("color", "Color"), fOut("alpha", "Alpha")),
+                listOf(choice("mix", "Mix", 0, "Image on top", "Add (glow)"), *history()),
+            ) {
+                val mixed by lazy {
+                    var before = ir.image(ImgSrc.Buffer(Buffers.TRAIL + node.id))
+                    val r = ir.mul(uni("blur"), unit)
+                    if (linked("blur") || f("blur") != c(0f)) before = blur(before, r, r)
+                    // where this pixel's color was the frame before
+                    val move = v("move")
+                    val x = ir.sub(ir.sub(px, b(NodeBuiltin.CX)), ir.mul(move.x, unit))
+                    val y = ir.sub(ir.sub(py, b(NodeBuiltin.CY)), ir.mul(move.y, unit))
+                    val (rx, ry) = rot(x, y, deg(ir.sub(c(0f), f("turn"))))
+                    val z = ir.max(ir.add(c(1f), f("grow")), c(0.05f))
+                    val (ix, iy) = layerToImg(before, ir.add(b(NodeBuiltin.CX), ir.div(rx, z)), ir.add(b(NodeBuiltin.CY), ir.div(ry, z)))
+                    val old = sample(before, ix, iy)
+                    val new = here(img("image"))
+                    var keep = ir.clamp01(f("keep"))
+                    if (prop(Buffers.RUN) == Buffers.LIMITED) keep = ir.min(keep, c(Buffers.keepCap(prop(Buffers.HISTORY))))
+                    val oa = ir.mul(old.w, keep)
+                    val add = prop("mix") == 1
+                    val ba = if (add) oa else ir.mul(oa, ir.sub(c(1f), new.w))
+                    val a = ir.add(new.w, ba)
+                    fun ch(n: Int, o: Int) = ir.div(ir.add(ir.mul(n, new.w), ir.mul(o, ba)), ir.max(a, c(1e-4f)))
+                    V(ch(new.x, old.x), ch(new.y, old.y), ch(new.z, old.z), ir.clamp01(a))
+                }
+                outImg("image") { bake(mixed) }
+                out("color") { mixed }
+                outF("alpha") { mixed.w }
+            },
+            NodeDef(
+                NodeLib.BUFFER_WRITE, "Buffer write", NodeCat.SPECIAL,
+                "Keeps the image it gets, under a name, for the next frame: a Buffer read node of this name gives it there. Read it, change it (fade, move, blur) and write it again for trails and spreading paint. Run: before the first frame, Limited runs only the last History frames (quick), Whole loop all of them, so the loop starts where it ends (for what builds up or fades slowly). The image also passes through; it need not reach the Output.",
+                listOf(iIn()), listOf(iOut()), history().toList(),
+            ) {
+                outImg("image") { img("image") }
+            },
+            NodeDef(
+                NodeLib.BUFFER_READ, "Buffer read", NodeCat.SPECIAL,
+                "What the Buffer write node of this name kept in the frame before, where it was in the frame. Fade it (by less than all of it) before writing it again, or it only piles up and the loop shows a jump.",
+                emptyList(), listOf(iOut(), cOut("color", "Color"), fOut("alpha", "Alpha")),
+            ) {
+                if (node.ref.isEmpty()) error("Pick a buffer")
+                val im = ir.image(ImgSrc.Buffer(node.ref))
+                outImg("image") { im }
+                out("color") { here(im) }
+                outF("alpha") { here(im).w }
+            },
+            NodeDef(
                 com.subspace.stickerlab.data.Grabs.STORE, "Grab pass", NodeCat.SPECIAL,
-                "Stores the image it gets under a name, for Grab texture nodes anywhere in the scene: other effects, other elements, the camera. The image also passes through; it need not reach the Output, and the element may be hidden. Take: the image alone, or on top of everything drawn below its element (the whole frame; it still passes through alone).",
+                "Stores the image it gets under a name, for Grab texture nodes anywhere in the scene: other effects, other elements, the camera. The image also passes through; it need not reach the Output, and the element may be hidden. Take: the image alone, or on top of everything drawn below its element (the whole frame; it still passes through alone). " +
+                    "Picture of: this frame, the last frame (Frames apart: how many frames ago), or all previous frames of the loop on top of each other (every how manieth; Older ones fade: 10 = the oldest is gone). Read by the same element before it is stored, the last frame echoes itself.",
                 listOf(iIn()), listOf(iOut()),
-                listOf(choice(com.subspace.stickerlab.data.Grabs.BELOW, "Take", 0, "Element only", "With layers below")),
+                listOf(choice(com.subspace.stickerlab.data.Grabs.BELOW, "Take", 0, "Element only", "With layers below"),
+                    Prop(com.subspace.stickerlab.data.Grabs.WHEN, "Picture of", 0, com.subspace.stickerlab.data.Grabs.WHENS),
+                    count(com.subspace.stickerlab.data.Grabs.APART, "Frames apart", 1, 1, 60),
+                    count(com.subspace.stickerlab.data.Grabs.FADE, "Older ones fade", 0, 0, 10)),
             ) {
                 outImg("image") { img("image") }
             },
             NodeDef(
                 com.subspace.stickerlab.data.Grabs.READ, "Grab texture", NodeCat.SPECIAL,
-                "The image a Grab pass of this name stored, as a texture. Place: where it is in the frame, or fitted to this element's box.",
+                "The image a Grab pass of this name stored, as a texture. Place: where it is in the frame, or fitted to this element's box (from where the source is at rest, so its motion is seen; held still: without its own motion).",
                 emptyList(), listOf(iOut(), cOut("color", "Color"), fOut("alpha", "Alpha")),
-                listOf(choice("place", "Place", 0, "In the frame", "Fit element")),
+                listOf(Prop("place", "Place", 0, com.subspace.stickerlab.data.Grabs.PLACES)),
             ) {
                 if (node.ref.isEmpty()) error("Pick a grab pass")
-                val im = ir.image(ImgSrc.Grab(node.ref, prop("place") == 1))
+                val im = ir.image(ImgSrc.Grab(node.ref, prop("place")))
                 outImg("image") { im }
                 out("color") { here(im) }
                 outF("alpha") { here(im).w }
@@ -347,9 +451,24 @@ object NodeLib1 {
                 out("color") { col("color") }
             },
             NodeDef(
-                "info", "Element info", NodeCat.INPUT, "Random: a number 0..1 that differs per element and particle. Aspect: width / height of the element. Center: the anchor in UV.",
-                emptyList(), listOf(fOut("random", "Random"), fOut("aspect", "Aspect"), vOut("center", "Center")),
+                "info", "Element info", NodeCat.INPUT,
+                "Random: a number 0..1 that differs per element and particle. Aspect: width / height of the element. Center: the anchor in UV. " +
+                    "As it is now: Position (of its anchor) and Size as shares of the frame, Rotation in degrees, Scale of its motion (1 = as placed), Opacity. " +
+                    "Index / Count: its place among the scene's elements (0 = the lowest) and how many there are. These are 0 on the camera.",
+                emptyList(), listOf(
+                    fOut("random", "Random"), fOut("aspect", "Aspect"), vOut("center", "Center"),
+                    vOut("position", "Position"), fOut("rotation", "Rotation"), fOut("scale", "Scale"), vOut("size", "Size"),
+                    fOut("opacity", "Opacity"), fOut("index", "Index"), fOut("count", "Count"),
+                ),
             ) {
+                fun d(i: Int) = ir.input(InSrc.Data(node.id, i))
+                out("position") { ir.vec(d(0), d(1)) }
+                outF("rotation") { d(2) }
+                outF("scale") { d(3) }
+                out("size") { ir.vec(d(4), d(5)) }
+                outF("opacity") { d(6) }
+                outF("index") { d(7) }
+                outF("count") { d(8) }
                 outF("random") { ir.hash(seed, c(7.31f), c(1.7f)) }
                 outF("aspect") { ir.div(b(NodeBuiltin.BW), b(NodeBuiltin.BH)) }
                 out("center") {

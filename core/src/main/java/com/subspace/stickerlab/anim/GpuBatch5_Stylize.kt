@@ -12,8 +12,13 @@ import kotlin.math.sin
 
 /** What the batch 5 stylize shaders share (the same helpers as in `ext/Batch5AFx.kt`). */
 internal const val H5 = """
+uniform float4 D;
+uniform float4 E;
 float el5() { return max(8.0, max(bnd.z - bnd.x, bnd.w - bnd.y)); }
 float cl(float v) { return clamp(v, 0.0, 1.0); }
+// into the grid turned by the "turn" setting, and back
+float2 tn5(float2 q) { return float2(q.x * E.x + q.y * E.y, q.y * E.x - q.x * E.y); }
+float2 bk5(float2 q) { return float2(q.x * E.x - q.y * E.y, q.x * E.y + q.y * E.x); }
 half4 mx(float4 s, float4 c) {
     float4 m = mix(float4(s.rgb * s.a, s.a), float4(clamp(c.rgb, 0.0, 1.0) * c.a, c.a), clamp(amt, 0.0, 1.0));
     return half4(m);
@@ -57,8 +62,12 @@ float box5(float qx, float qy, float round) {
 }
 """
 
-/** A batch 5 pass port with the shared helpers. */
-internal fun port5(body: String, decl: String = "", set: android.graphics.RuntimeShader.(Gx) -> Unit) = Port(body, H5 + decl, set)
+/** A batch 5 pass port with the shared helpers and the extra settings ([d5]) in D and E. */
+internal fun port5(body: String, decl: String = "", set: android.graphics.RuntimeShader.(Gx) -> Unit) = Port(body, H5 + decl) { g ->
+    val v = g.d5()
+    f4("D", v[0], v[1], v[2], v[3]); f4("E", v[4], v[5])
+    set(g)
+}
 
 private fun Gx.kBeat() = if (sp == 0) 0 else step(n * 4)
 
@@ -71,15 +80,15 @@ object GpuBatch5_Stylize {
     float d = inside ? distIn(x, y) : distOut(x, y);
     float gap = A.x; float el = el5();
     float k = floor(d / gap);
-    float4 o = inside ? ov(s, float3(0.12, 0.06, 0.05), 0.82 * s.a) : s;
+    float4 o = inside ? ov(s, float3(0.12, 0.06, 0.05), D.z * s.a) : s;
     if (inside || k < A.y) {
         float dk = (k + 0.5) * gap;
         float dx = x + 0.5 - ctr.x; float dy = y + 0.5 - ctr.y;
         float ln = max(6.0, floor(T * max(gap, inside ? el * 0.4 - dk : el * 0.4 + dk) / gap + 0.5));
         float an = turnsOf(dy, dx) * ln - sp * t * (mod(k, 2.0) < 0.5 ? 1.0 : -1.0);
         float da = (fract(an) - 0.5) * T * sqrt(dx * dx + dy * dy) / ln;
-        float dd = sqrt(da * da + (d - dk) * (d - dk));
-        float rr = gap * (inside ? 0.43 : 0.4 * (1.0 - 0.45 * k / A.y));
+        float dd = D.y > 1.5 ? max(abs(da) * 0.95, abs(d - dk) * 2.2) : (D.y > 0.5 ? max(abs(da), abs(d - dk)) * 1.1 : sqrt(da * da + (d - dk) * (d - dk)));
+        float rr = gap * (inside ? 0.43 : 0.4 * (1.0 - D.w * k / A.y)) * D.x;
         float cov = cl(rr - dd + 0.5);
         if (inside) o = ov(o, mix(s.rgb, float3(1.0), 0.12), cov * s.a);
         else { float4 dc = mod(k, 2.0) < 0.5 ? c1 : c2; o = ov(o, dc.rgb, cov * dc.a); }
@@ -111,12 +120,15 @@ object GpuBatch5_Stylize {
     } else {
         float dx = abs(px - B.x);
         float edge = py < C.x ? B.y - length(float2(px - B.x, py - C.x)) : min(B.y - dx, B.w - py);
+        if (D.z > 2.5) edge = 0.0;
+        else if (D.z > 1.5) { float hv = (B.w - B.z) * 0.5; edge = (1.0 - length(float2(dx / B.y, (py - B.z - hv) / hv))) * min(B.y, hv); }
+        else if (D.z > 0.5) edge = min(B.y - dx, min(py - B.z, B.w - py));
         if (edge > 0.0) {
-            if (edge < max(2.5, tile * 1.5))
+            if (edge < max(2.5, tile * 1.5) * D.x)
                 o = ghash(ix, iy, 4.0) > 0.7 ? float4(float3(0.95, 0.76, 0.3) * grout, 1.0) : float4(float3(0.5, 0.09, 0.07) * grout, 1.0);
             else {
                 float ph = fract((ix + iy * 0.6) / 17.0 + ghash(ix, iy, 2.0) * 0.12 - sp * t);
-                float gl = cl(1.0 - abs(ph - 0.5) * 6.0);
+                float gl = cl(1.0 - abs(ph - 0.5) * 6.0) * D.y;
                 float v = (0.72 + 0.34 * ghash(ix, iy, 1.0)) * grout;
                 o = float4(float3(0.84, 0.64, 0.2) * v + gl * float3(0.35, 0.33, 0.26), 1.0);
             }
@@ -129,7 +141,7 @@ float qid(float4 v) {
 }
 """) { g ->
             val hw = g.bounds.width() * 0.66f; val top = g.bounds.top - g.bounds.height() * 0.16f
-            f4("A", g.cell5(3f, 0.015f, 0.035f), max(1f, g.el5 * 0.012f))
+            f4("A", g.cell5(3f, 0.015f, 0.035f), max(1f, g.el5 * 0.012f) * g.p("outline"))
             f4("B", g.bounds.centerX(), hw, top, g.bounds.bottom + g.bounds.height() * 0.1f)
             f4("C", top + hw)
         },
@@ -137,11 +149,11 @@ float qid(float4 v) {
     float4 s = here(p);
     if (none(s)) return half4(0);
     float tl = A.x; float el = el5();
-    float px = x + 0.5 - ctr.x; float py = y + 0.5 - ctr.y;
+    float2 tq = tn5(float2(x + 0.5, y + 0.5) - ctr); float px = tq.x; float py = tq.y;
     float lx = fract(px / tl); float ly = fract(py / tl);
     float v = cl((1.0 - lum(s.rgb)) * 1.8 - 0.25);
-    v = floor(v * 3.0 + 0.5) / 3.0;
-    float3 c = mix(float3(0.95, 0.95, 0.93), inkc.rgb, v);
+    v = floor(v * D.y + 0.5) / D.y;
+    float3 c = mix(white.rgb, inkc.rgb, v);
     float ax = min(lx, 1.0 - lx); float ay = min(ly, 1.0 - ly);
     float d = sqrt(ax * ax + ay * ay);
     float an = atan(ay, ax);
@@ -151,15 +163,18 @@ float qid(float4 v) {
     m = max(m, cl((d - 0.14) * tl + 0.5) * cl((petal - d) * tl + 0.5));
     m = max(m, cl((0.022 - abs(d - 0.42)) * tl + 0.5));
     m = max(m, cl((0.02 - abs(dm - 0.13)) * tl + 0.5));
+    if (D.x > 2.5) m = 0.0;
+    else if (D.x > 1.5) m = max(cl((0.03 - abs(d - 0.5)) * tl + 0.5), max(cl((0.02 - abs(d - 0.36)) * tl + 0.5), cl((0.12 - d) * tl + 0.5)));
+    else if (D.x > 0.5) m = max(cl((0.025 - abs(ax + ay - 0.3)) * tl + 0.5), cl((0.1 - dm) * tl + 0.5));
     c = mix(c, v > 0.55 ? float3(0.96, 0.96, 0.92) : inkc.rgb, m * (v > 0.8 ? 0.4 : 0.8));
     float gv = fract((px + py) / (el * 1.4) - sp * t) - 0.5;
     float glaze = cl(1.0 - abs(gv) * 7.0) * 0.35;
     float bev = min(lx, ly) < 0.07 ? 0.16 : (max(lx, ly) > 0.93 ? -0.14 : 0.0);
     float3 o = c + glaze + bev;
-    if (min(ax, ay) * tl < max(0.6, tl * 0.02)) o = float3(0.62, 0.6, 0.55);
-    return mx(s, float4(o, s.a));""", "uniform float4 inkc;\n") { g ->
+    if (min(ax, ay) * tl < max(0.6, tl * 0.02) * D.z) o = float3(0.62, 0.6, 0.55);
+    return mx(s, float4(o, s.a));""", "uniform float4 inkc;\nuniform float4 white;\n") { g ->
             f4("A", g.cell5(9f, 0.14f, 0.16f))
-            color4("inkc", g.col("ink"))
+            color4("inkc", g.col("ink")); color4("white", g.col("white"))
         },
         ModType.STENCIL_LAYERS_POP to port5("""
     float4 s = here(p);
@@ -170,8 +185,8 @@ float qid(float4 v) {
         float sx = x + 0.5 - off.x; float sy = y + 0.5 - off.y;
         float4 v = smp5(sx, sy);
         if (a8(v) < 128.0) continue;
-        if (k == 1 && (lum(v.rgb) > 0.66 || fract((sx + sy - ctr.x - ctr.y) / B.z) < 0.07)) continue;
-        if (k == 2 && (lum(v.rgb) > 0.38 || fract((sx - sy - ctr.x + ctr.y) / B.z) < 0.07)) continue;
+        if (k == 1 && (lum(v.rgb) > 0.66 + D.y || fract((sx + sy - ctr.x - ctr.y) / B.z) < D.x)) continue;
+        if (k == 2 && (lum(v.rgb) > 0.38 + D.y || fract((sx - sy - ctr.x + ctr.y) / B.z) < D.x)) continue;
         o = k == 0 ? c0 : (k == 1 ? c1 : c2);
         break;
     }
@@ -187,7 +202,7 @@ float qid(float4 v) {
     float dx = px - A.x; float dy = py - A.y; float rr = A.z;
     float d = sqrt(dx * dx + dy * dy);
     float ux = dx / max(d, 1e-3); float uy = dy / max(d, 1e-3);
-    float edge = rr * (1.0 + 0.16 * (gnoise(ux * 2.6 + 7.0, uy * 2.6 + 7.0, 3.0) - 0.5) + 0.04 * gnoise(ux * 7.0 + 9.0, uy * 7.0 + 9.0, 5.0));
+    float edge = rr * (1.0 + 0.16 * D.x * (gnoise(ux * 2.6 + 7.0, uy * 2.6 + 7.0, 3.0) - 0.5) + 0.04 * D.x * gnoise(ux * 7.0 + 9.0, uy * 7.0 + 9.0, 5.0));
     float cov = cl(edge - d + 0.5);
     float4 o = float4(0.0);
     if (cov > 0.0) {
@@ -201,7 +216,7 @@ float qid(float4 v) {
         float hx = B.y * 0.54; float hy = B.z * 0.54; float hz = 0.92;
         float sh = max(0.0, (nx * hx + ny * hy + hz) / (l * sqrt(hx * hx + hy * hy + hz * hz)));
         sh = pow(sh, 16.0);
-        o = float4(wax.rgb * (0.32 + 0.95 * df) + sh * 0.45, cov);
+        o = float4(wax.rgb * (0.32 + 0.95 * df) + sh * D.y, cov);
     }
     return mx(s, o);""", """
 uniform float4 wax;
@@ -215,7 +230,7 @@ float hg(float x, float y) {
     float rim = cl(1.0 - (q - 0.87) * (q - 0.87) / 0.0121);
     float e = A.w;
     float pic = (vv(x, y) + vv(x - e, y) + vv(x + e, y) + vv(x, y - e) + vv(x, y + e)) * 0.2;
-    return max(sqrt(rim) * 0.9, q < 0.78 ? pic * 0.8 : 0.0);
+    return max(sqrt(rim) * D.z, q < 0.78 ? pic * 0.8 : 0.0);
 }
 """) { g ->
             val la = -2.3f + 0.8f * sin(TAU * g.sp * g.t)
@@ -233,23 +248,24 @@ float hg(float x, float y) {
     bool edge = rid(smp5(px - e, py)) != r || rid(smp5(px + e, py)) != r || rid(smp5(px, py - e)) != r || rid(smp5(px, py + e)) != r;
     float qx = (px - ctr.x) / cs; float qy = (py - ctr.y) / cs;
     float kind = floor(ghash(r, 3.0, 1.0) * 6.0);
+    if (D.x > 0.5) kind = D.x - 1.0;
     float ink = 0.0;
     if (edge) ink = 1.0;
-    else if (kind == 0.0) ink = cl((0.2 - abs(fract(qx + qy) - 0.5)) * cs * 0.7 + 0.5);
-    else if (kind == 1.0) ink = cl((0.11 - min(abs(fract(qx) - 0.5), abs(fract(qy) - 0.5))) * cs + 0.5);
+    else if (kind == 0.0) ink = cl((0.2 + D.y - abs(fract(qx + qy) - 0.5)) * cs * 0.7 + 0.5);
+    else if (kind == 1.0) ink = cl((0.11 + D.y - min(abs(fract(qx) - 0.5), abs(fract(qy) - 0.5))) * cs + 0.5);
     else if (kind == 2.0) {
         float a = fract(qx / 1.8) - 0.5; float bq = fract(qy / 1.8) - 0.5;
-        ink = cl((0.22 - abs(fract(sqrt(a * a + bq * bq) * 4.5) - 0.5)) * cs * 0.4 + 0.5);
+        ink = cl((0.22 + D.y - abs(fract(sqrt(a * a + bq * bq) * 4.5) - 0.5)) * cs * 0.4 + 0.5);
     } else if (kind == 3.0) {
         float row = floor(qy);
         float a = fract(qx + row * 0.5) - 0.5; float bq = fract(qy) - 0.5;
-        ink = cl((0.3 - sqrt(a * a + bq * bq)) * cs + 0.5);
-    } else if (kind == 4.0) ink = cl((0.19 - abs(fract(qy + 0.35 * sin(qx * PI)) - 0.5)) * cs + 0.5);
+        ink = cl((0.3 + D.y - sqrt(a * a + bq * bq)) * cs + 0.5);
+    } else if (kind == 4.0) ink = cl((0.19 + D.y - abs(fract(qy + 0.35 * sin(qx * PI)) - 0.5)) * cs + 0.5);
     else {
         float row = floor(qy);
         float a = fract((qx + row * 0.75) / 1.5) - 0.5; float bq = fract(qy);
         float d = sqrt(a * a * 2.25 + (1.0 - bq) * (1.0 - bq));
-        ink = cl((0.2 - abs(fract(d * 2.4) - 0.5)) * cs * 0.6 + 0.5);
+        ink = cl((0.2 + D.y - abs(fract(d * 2.4) - 0.5)) * cs * 0.6 + 0.5);
     }
     float tone = lum(s.rgb) < 0.3 ? 0.25 : 0.0;
     float v = mix(0.96 - tone, 0.06, ink);
@@ -259,7 +275,7 @@ float rid(float4 v) {
     return floor(v.r * 2.0 + 0.5) * 9.0 + floor(v.g * 2.0 + 0.5) * 3.0 + floor(v.b * 2.0 + 0.5);
 }
 """) { g ->
-            f4("A", g.cell5(4f, 0.03f, 0.06f), max(0.9f, g.el5 * 0.009f), if (g.sp == 0) 0f else g.kBeat().toFloat())
+            f4("A", g.cell5(4f, 0.03f, 0.06f), max(0.9f, g.el5 * 0.009f) * g.p("outline"), if (g.sp == 0) 0f else g.kBeat().toFloat())
         },
         ModType.FLIPBOOK_PENCIL to port5("""
     float4 s0 = here(p);
@@ -272,17 +288,17 @@ float rid(float4 v) {
         float px = ctr.x + dx * pose.x + dy * pose.y + (gnoise(x / gs, y / gs, 30.0 + pose.z) - 0.5) * wob * 2.0;
         float py = ctr.y - dx * pose.y + dy * pose.x + (gnoise(x / gs, y / gs, 70.0 + pose.z) - 0.5) * wob * 2.0;
         float e = abs(pv(px + r, py) - pv(px - r, py)) + abs(pv(px, py + r) - pv(px, py - r));
-        float ln = cl(e * 2.4);
+        float ln = cl(e * 2.4 * D.z);
         if (j == 0) {
             float4 s = smp5(px, py);
             if (s.a > 0.0) {
-                float hatch = fract((px - py) / hs) < 0.3 ? cl(0.75 - lum(s.rgb)) : 0.0;
+                float hatch = fract((px - py) / hs) < D.y ? cl(0.75 - lum(s.rgb)) : 0.0;
                 float tone = 1.0 - (1.0 - lum(s.rgb)) * 0.18;
                 o = ov(o, pap.rgb * tone, s.a);
                 o = ov(o, float3(0.2, 0.2, 0.24), hatch * s.a);
             }
             o = ov(o, float3(0.13, 0.13, 0.17), ln);
-        } else o = ov(o, float3(j == 1 ? 0.25 : 0.3, 0.45, j == 1 ? 0.85 : 0.75), ln * (j == 1 ? 0.75 : 0.5));
+        } else o = ov(o, float3(j == 1 ? 0.25 : 0.3, 0.45, j == 1 ? 0.85 : 0.75), ln * (j == 1 ? 0.75 : 0.5) * D.x);
     }
     return mx(s0, o);""", """
 uniform float4 pap;
@@ -307,23 +323,24 @@ float pv(float x, float y) { float4 s = smp5(x, y); return lum(s.rgb) * s.a + 1.
     float wob = gnoise(px / (gs * 5.0), py / (gs * 2.0), 4.0) * 5.0;
     float grain = sin(((py - ctr.y) / gs + wob + m * 2.7) * 2.4) * 0.07 + (gnoise(px / (gs * 9.0), py / (gs * 0.5), 9.0) - 0.5) * 0.14;
     float3 c = mix(lo.rgb, hi.rgb, m / (lv - 1.0));
-    float v = 1.0 + grain;
-    if (lvl(px + lx, py + ly) > m || lvl(px + lx * 2.0, py + ly * 2.0) > m + 1.0) v *= 0.52;
+    float v = 1.0 + grain * D.x;
+    if (lvl(px + lx, py + ly) > m || lvl(px + lx * 2.0, py + ly * 2.0) > m + 1.0) v *= D.y;
     bool burnt = lvl(px - e, py) < m || lvl(px + e, py) < m || lvl(px, py - e) < m || lvl(px, py + e) < m;
-    if (burnt) c = float3(0.22, 0.1, 0.04);
+    if (burnt) c = burn.rgb;
     else if (lvl(px - lx * 0.6, py - ly * 0.6) > m) v *= 0.8;
     return mx(s, float4(c * v, s.a));""", """
 uniform float4 lo;
 uniform float4 hi;
+uniform float4 burn;
 float lvl(float x, float y) {
     float4 s = smp5(x, y);
     return a8(s) < 128.0 ? -1.0 : clamp(floor(lum(s.rgb) * A.x), 0.0, A.x - 1.0);
 }
 """) { g ->
             val off = max(1.2f, g.el5 * (0.008f + 0.03f * g.p("size"))); val la = -2.2f + 0.9f * sin(TAU * g.sp * g.t)
-            f4("A", g.i("levels").toFloat(), cos(la) * off, sin(la) * off, max(0.9f, g.el5 * 0.008f))
+            f4("A", g.i("levels").toFloat(), cos(la) * off, sin(la) * off, max(0.9f, g.el5 * 0.008f) * g.p("burnW"))
             f4("B", max(2f, g.el5 * 0.022f))
-            color4("lo", g.col("low")); color4("hi", g.col("high"))
+            color4("lo", g.col("low")); color4("hi", g.col("high")); color4("burn", g.col("burn"))
         },
         ModType.STICKY_NOTE_WALL to port5("""
     float4 s = here(p);
@@ -338,11 +355,11 @@ float lvl(float x, float y) {
         float4 av = av5(ctr.x + (ax + 0.5) * c, ctr.y + (ay + 0.5) * c, c * 0.3);
         if (a8(av) < 70.0) continue;
         float f = max(0.0, sin(T * (sp * t + ghash(ax, ay, 3.0)))) * fl;
-        float an = (ghash(ax, ay, 4.0) - 0.5) * 0.3;
+        float an = (ghash(ax, ay, 4.0) - 0.5) * 0.3 * D.y;
         float ca = cos(an); float sa = sin(an);
         float dx = px - mxc; float dy = py - myc;
         float lu = (dx * ca + dy * sa) / c; float lw2 = (-dx * sa + dy * ca) / c;
-        float hf = 0.53;
+        float hf = D.z;
         float vr = cl((lw2 + hf) / (2.0 * hf));
         float hb = hf - 0.2 * f;
         float hwd = hf * (1.0 + 0.14 * f * vr * vr);
@@ -351,7 +368,7 @@ float lvl(float x, float y) {
         float shadow = cl((hf - abs(su)) * c * 0.4 + 0.5) * cl((hf - abs(sw)) * c * 0.4 + 0.5);
         o = ov(o, float3(0.0), shadow * 0.32);
         if (inside > 0.0) {
-            float3 n0 = sat(av.rgb, 1.25);
+            float3 n0 = mix(sat(av.rgb, 1.25), hsv2rgb(floor(ghash(ax, ay, 5.0) * 5.0) / 5.0 + 0.14, 0.5, 1.0), D.x);
             float v = lw2 < -0.36 ? 0.9 : 1.0;
             v += f * cl((vr - 0.5) * 2.0) * 0.3 - (vr - 0.5) * 0.1;
             o = ov(o, (n0 * 0.88 + float3(0.12, 0.11, 0.07)) * v, inside);
@@ -363,14 +380,17 @@ float lvl(float x, float y) {
         ModType.DOMINO_PORTRAIT to port5("""
     float4 s = here(p);
     float c = A.x; bool ivory = A.y > 0.5;
-    float px = x + 0.5 - ctr.x; float py = y + 0.5 - ctr.y;
+    bool flat5 = D.y > 0.5;
+    float px = flat5 ? y + 0.5 - ctr.y : x + 0.5 - ctr.x; float py = flat5 ? x + 0.5 - ctr.x : y + 0.5 - ctr.y;
     float ix = floor(px / c);
     float off = mod(ix, 2.0) < 0.5 ? 0.0 : c;
     float iy = floor((py + off) / (2.0 * c));
     float mxc = (ix + 0.5) * c; float myc = (iy * 2.0 + 1.0) * c - off;
     bool top = py < myc;
-    float4 av = av5(ctr.x + mxc, ctr.y + myc + (top ? -c * 0.5 : c * 0.5), c * 0.3);
-    float4 whole = av5(ctr.x + mxc, ctr.y + myc, c * 0.5);
+    float2 ha = float2(mxc, myc + (top ? -c * 0.5 : c * 0.5)); float2 hw = float2(mxc, myc);
+    if (flat5) { ha = ha.yx; hw = hw.yx; }
+    float4 av = av5(ctr.x + ha.x, ctr.y + ha.y, c * 0.3);
+    float4 whole = av5(ctr.x + hw.x, ctr.y + hw.y, c * 0.5);
     float4 o = float4(0.0);
     if (a8(whole) >= 80.0) {
         float ph = fract(sp * t - ix * 0.07) - 0.5;
@@ -390,8 +410,8 @@ float lvl(float x, float y) {
             float v = base + (lu + lv * 0.5 < -0.4 ? 0.08 : 0.0) + tip * 0.25;
             float bar = cl((0.07 - abs(lv)) * c * 0.5 + 0.5) * cl((0.7 - abs(lu)) * c * 0.5 + 0.5);
             v = mix(v, ivory ? 0.45 : 0.6, bar);
-            v = mix(v, dotv, pips(pn, lu, top ? lv + 0.95 : lv - 0.95, 0.27, c * 0.5));
-            o = float4(mix(gap, float3(v, v, v * 0.95), cov), 1.0);
+            v = mix(v, dotv, pips(pn, lu, top ? lv + 0.95 : lv - 0.95, 0.27 * D.z, c * 0.5));
+            o = float4(mix(gap, v * mix(float3(1.0, 1.0, 0.95), whole.rgb, D.x), cov), 1.0);
         }
     }
     return mx(s, o);""") { g ->

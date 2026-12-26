@@ -91,7 +91,7 @@ import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.VisualMod
-import com.subspace.stickerlab.ui.common.ColorRow
+import com.subspace.stickerlab.ui.common.HueRow
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.Folds
 import com.subspace.stickerlab.ui.common.Tracks
@@ -118,7 +118,7 @@ internal object NodeStack {
     private val measured = mutableStateMapOf<String, Float>()
 
     /** Effect types a stack does not take: no graph inside a graph's stack, no bones. */
-    val NOT_IN_STACK = setOf(ModType.NODE_FX, ModType.BEND, ModType.GRAB_PASS)
+    val NOT_IN_STACK = setOf(ModType.NODE_FX, ModType.BEND, ModType.GRAB_PASS, ModType.MASK)
 
     fun foldKey(fx: VisualMod) = "nodefx/${fx.id}"
 
@@ -308,7 +308,7 @@ internal fun EffectStackCard(
             val g = ed.graph()
             val sockPick = LocalSockPick.current
             for (o in lay.outs) {
-                val p = lay.outPos(o.key) ?: continue
+                val p = lay.outPos(o.key)?.takeIf { lay.outShown(o.key) } ?: continue
                 val shown = g.view.let { gv -> gv != null && g.node(gv)?.type == NodeLib.VIEWER && g.linkInto(gv, "in")?.let { it.from == n.id && it.out == o.key } == true }
                 SocketDot(p.x - n.x + pad, p.y - n.y, o.type, shown, n.id to o.key, { onWireStart(o.key, false) }, onWireMove, onWireEnd,
                     onTap = { if (selected || picked) onOutTap(o.key) else select(); sockPick?.pick?.invoke(SockRef(n.id, o.key, false)) })
@@ -372,7 +372,7 @@ private fun StackModCard(
             .padding(horizontal = 4.dp),
     ) {
         // folded: its driven values' sockets sit at this bar
-        Row(Modifier.fillMaxWidth().height(34.dp).then(rowSpot(rows, NodeStack.barKey(fx.id))), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(34.dp).then(rowSpot(rows, NodeStack.barKey(fx.id))).padding(end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             StackDragHandle(StackDrag.FX, n.id, fx.id) { to -> ed.setGraph(false) { g -> g.movedEffect(n.id, fx.id, to) } }
             Icon(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Fold" else "Unfold",
@@ -448,7 +448,7 @@ private fun StackModCard(
                             val g2 = g.withNodeMods(n.id, g.node(n.id)?.mods.orEmpty().filter { it.id != fx.id })
                             g2.copy(
                                 nodes = g2.nodes.map { if (it.id == n.id) it.copy(drive = it.drive.filter { d -> EffectDrives.parse(d)?.mod != fx.id }) else it },
-                                links = g2.links.filter { !(it.to == n.id && it.input.startsWith("d~${fx.id}~")) },
+                                links = g2.links.filter { !(it.to == n.id && it.input.startsWith("d~${fx.id}~")) && !(it.from == n.id && it.out == NodeLib.itemOut(fx.id)) },
                             )
                         }
                     }
@@ -549,13 +549,15 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
     val colors = buildList {
         by[FxSection.COLOR].orEmpty().forEach { add(param(it)) }
         spec.colors.filter { !it.hidden }.forEach { cs ->
-            add(StackCell(null, true) {
+            val sock = EffectDrives.Drive(fx.id, EffectDrives.colorKey(cs.key)).sock
+            val linked = g.linkInto(n.id, sock) != null
+            add(StackCell(sock, true) {
                 val path = Props.modColor(el, fx.id, cs.key)
-                ColorRow(
-                    cs.label, fx.c(cs.key), PATTERN_COLORS,
-                    onPick = { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), false) },
+                // (a wire gives the color: its own is not used)
+                Box(Modifier.alpha(if (linked) 0.5f else 1f)) { HueRow(
+                    cs.label, fx.c(cs.key), { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), true) }, ed.commit,
                     onCustom = { ed.onColor("${fx.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path,
-                )
+                ) }
             })
         }
     }
@@ -651,6 +653,9 @@ private fun StackFxContent(fx: VisualMod, el: String, set: (VisualMod, Boolean) 
         GradientEditor(fx, el, set, ed.commit, ed.onColor)
     }
     if (fx.type == ModType.CURVES) CurvesEditor(fx, set, ed.commit)
+    if (fx.type == ModType.BACKGROUND && tools != null) CutShapeRow(
+        fx, el, tools.vm.ui.collectAsState().value.doc, { set(it, true) }, ed.commit,
+    )
 }
 
 /** A stack node's title bar actions: paste (null: nothing to paste) and a green + to add one [what]. */

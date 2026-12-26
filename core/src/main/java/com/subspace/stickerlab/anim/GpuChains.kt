@@ -163,15 +163,19 @@ half4 main(float2 p) {
     float al = max(s.a, g.a * amt * 0.35);
     if (al * 255.0 < 1.0) return half4(0.0);
     float v = 1.0;
-    float2 m = mod(float2(x, y), 4.0); float2 lo = mod(m, 2.0); float2 hi = floor(m / 2.0);
+    float2 m = mod(floor(float2(x, y) / B.x), 4.0); float2 lo = mod(m, 2.0); float2 hi = floor(m / 2.0);
     float bay = (4.0 * mod(2.0 * lo.x + 3.0 * lo.y, 4.0) + mod(2.0 * hi.x + 3.0 * hi.y, 4.0) + 0.5) / 16.0;
     if (!none(s)) v = floor(lum(s.rgb) * A.x + bay) / A.x;
     if (!none(g)) v = mix(v, lum(g.rgb), amt * 0.3);
     if (A.z > 0.5) v = 1.0 - v;
-    return o4(A.y > 0.5 ? c1.rgb : mx(c1.rgb, c2.rgb, v), al);""")
+    return o4(A.y > 1.5 ? c2.rgb : (A.y > 0.5 ? c1.rgb : mx(c1.rgb, c2.rgb, v)), al);""")
 
     private val INTERLACE = last("""
-    if (mod(floor(y / A.x), 2.0) < 0.5) { float4 s = float4(content.eval(p)); return half4(float4(s.rgb * 0.92, s.a)); }
+    if (mod(floor((A.z > 0.5 ? x : y) / A.x), 2.0) < 0.5) { float4 s = float4(content.eval(p)); return half4(float4(min(s.rgb * A.w, float3(s.a)), s.a)); }
+    if (A.z > 0.5) {
+        float ys = y + 0.5 - A.y;
+        return ys < 0.0 || ys >= wh.y ? half4(0.0) : content.eval(float2(x + 0.5 + wh.x, clamp(ys, 0.5, wh.y - 0.5)));
+    }
     float xs = x + 0.5 - A.y;
     if (xs < 0.0 || xs >= wh.x) return half4(0.0);
     return content.eval(float2(clamp(xs, 0.5, wh.x - 0.5) + wh.x, y + 0.5));""")
@@ -185,13 +189,13 @@ half4 main(float2 p) {
     float4 s = smp(min(q.x, wh.x - 0.5), q.y);
     if (none(s)) return half4(0.0);
     float l = 0.0;
-    if (A.w > 0.5) l = clamp((gx + gy) * A.y * 1.4, 0.0, 1.0) * 0.35 * A.x - clamp(-(gx + gy) * A.y * 1.4, 0.0, 1.0) * 0.2 * A.x;
+    if (A.w > 0.5) l = (clamp((gx * B.x + gy * B.y) * A.y * 1.4, 0.0, 1.0) * 0.35 * A.x - clamp(-(gx * B.x + gy * B.y) * A.y * 1.4, 0.0, 1.0) * 0.2 * A.x) * B.z;
     return o4(s.rgb + l, s.a);""")
 
     /** The way the strokes run, from the blurred brightness. */
     private val FLOW_WAY = inRegion("""
     float gx = fld(x + 1.0, y) - fld(x - 1.0, y); float gy = fld(x, y + 1.0) - fld(x, y - 1.0);
-    float2 v = float2(-gy * 40.0 + B.x * 0.02, gx * 40.0 + B.y * 0.02);
+    float2 v = float2(-gy * 40.0 * B.w + B.x * 0.02, gx * 40.0 * B.w + B.y * 0.02);
     return dfEnc(floor(v / max(length(v), 1e-6) * 2000.0 + 0.5));""")
 
     private val FLOW_LINES = last("""
@@ -207,17 +211,18 @@ half4 main(float2 p) {
         }
     }
     float v = 0.5 + (sum / max(wsum, 1e-6) - 0.5) * A.w;
+    if (C.x > 0.5) return o4(mix(s.rgb, c1.rgb, clamp(v, 0.0, 1.0)), s.a);
     return o4(s.rgb * (0.6 + 0.6 * clamp(v, 0.0, 1.0)), s.a);""")
 
     private val TRACE = sobelOf("edA", "v.a") + sobelOf("edL", "v.a * lum(v.rgb)") + "float trace(float x, float y) { return sm(0.25, 0.7, edA(x, y) + edL(x, y) * 0.6); }\n"
     private val SCOPE_TRACE = inRegion("    return enc(trace(x, y));", TRACE)
     private val OSCILLOSCOPE = last("""
     float tr0 = trace(x, y);
-    float de = sp == 0.0 ? 1.0 : 0.2 + 0.8 * exp(-fract(A.x - turnsOf(y - ctr.y, x - ctr.x)) * 4.0);
+    float de = sp == 0.0 ? 1.0 : 0.2 + 0.8 * exp(-fract(A.x - (A.w > 1.5 ? (y - bnd.y) / max(1.0, bnd.w - bnd.y) : (A.w > 0.5 ? (x - bnd.x) / max(1.0, bnd.z - bnd.x) : turnsOf(y - ctr.y, x - ctr.x)))) * B.x);
     float v = (tr0 + fld(x, y) * 1.8) * de * amt;
     float4 o = float4(0.0);
     if (v > 0.003) { float a = min(v, 1.0); o = float4(mx(c1.rgb, float3(1.0), tr0 * de - 0.45) * a, a); }
-    if (A.y > 0.5 && x >= bnd.x - A.z && x <= bnd.z + A.z && y >= bnd.y - A.z && y <= bnd.w + A.z) o += float4(6.0 / 255.0, 20.0 / 255.0, 10.0 / 255.0, 1.0) * (1.0 - o.a);
+    if (A.y > 0.5 && x >= bnd.x - A.z && x <= bnd.z + A.z && y >= bnd.y - A.z && y <= bnd.w + A.z) o += float4(c2.rgb * c2.a, c2.a) * (1.0 - o.a);
     return half4(o);""", TRACE)
 
     // ---- averages of the whole picture ------------------------------------------------------------------
@@ -234,7 +239,8 @@ half4 main(float2 p) {
         if (xx >= 0.0 && xx < wh.x && yy >= 0.0 && yy < wh.y && level(xx, yy) > l) shade += 1.0;
     }
     float3 c = float4(content.eval(float2(wh.x * 2.0 + $TILE.5, l + 0.5))).rgb;
-    return o4(c * (1.0 - shade / 3.0 * 0.4) * (0.97 + 0.06 * ghash(x, y, 2.0)), here(p).a);""", LEVEL)
+    if (B.x > 0.5) c = mix(c1.rgb, c2.rgb, l / max(1.0, A.x - 1.0));
+    return o4(c * (1.0 - shade / 3.0 * B.y) * (0.97 + 0.06 * ghash(x, y, 2.0)), here(p).a);""", LEVEL)
 
     private val GOO_GATHER = gather(2, 1, "shape(c)")
     /** The blobs' ways out (x, y), how far each is out now and its size: the CPU's own. */
@@ -296,6 +302,7 @@ half4 main(float2 p) {
     float3 o = s.rgb;
     if (s.a * 255.0 < 100.5) {
         o = float4(content.eval(float2(wh.x * 2.0 + 37.5, bk + 0.5))).rgb;
+        if (B.x > 0.5) o = c1.rgb;
         if (A.z > 0.5) o += 0.3 * clamp(1.0 - abs(v - 0.62) * 8.0, 0.0, 1.0);
     }
     return o4(o, max(s.a, a));""", BLOB)
@@ -350,13 +357,13 @@ float away(float x, float y, float k) {
 float edgeAbove(float x, float y) { float d = fld(x, y) * $FAR; return d > A.w ? -1.0 : floor(y - d + 0.5); }
 float4 pile(float4 o, float x, float y, float e, float th) {
     if (e < 1.0) return o;
-    float top = e - th; float bot = e + th * 0.45; float y0 = max(0.0, floor(top));
+    float top = e - th; float bot = e + th * B.x; float y0 = max(0.0, floor(top));
     if (y < y0 || y > floor(bot) || (y > e && !shape(at(x, y)))) return o;
     float a = y == y0 ? clamp(1.0 - (top - y0), 0.0, 1.0) : 1.0;
     float3 c = mx(c1.rgb, c2.rgb, sm(0.55, 1.0, (y - top) / (bot - top)));
     if (sp != 0.0) {
         float g = ghash(x, y, 9.0);
-        if (g > 0.985) c = mx(c, float3(1.0), sin(T * (abs(sp) * t + g * 37.0)) * 1.5);
+        if (g > B.y) c = mx(c, float3(1.0), sin(T * (abs(sp) * t + g * 37.0)) * 1.5);
     }
     return float4(c * a, a) + o * (1.0 - a);
 }
@@ -377,16 +384,16 @@ float4 pile(float4 o, float x, float y, float e, float th) {
     // a thread waves into the rows (columns) beside the one it hangs from
     for (int j = -14; j <= 14; j++) {
         float w = float(j);
-        if (abs(w) > A.w || y - w < 0.0 || y - w >= wh.y || ghash(y - w, 1.0, 0.0) > A.y) continue;
+        if (B.x > 1.5 || abs(w) > A.w || y - w < 0.0 || y - w >= wh.y || ghash(y - w, 1.0, 0.0) > A.y) continue;
         float2 d = dfDec(reg(x, y - w, 1.0));
         o = thread(o, d.x, w, x + d.x, y - w, y - w, 10.0);
         o = thread(o, d.y, w, x - d.y, y - w, y - w, 20.0);
     }
     for (int j = -14; j <= 14; j++) {
         float w = float(j);
-        if (abs(w) > A.w || x - w < 0.0 || x - w >= wh.x || ghash(x - w, 2.0, 0.0) > A.y) continue;
+        if ((B.x > 0.5 && B.x < 1.5) || abs(w) > A.w || x - w < 0.0 || x - w >= wh.x || ghash(x - w, 2.0, 0.0) > A.y) continue;
         float2 d = dfDec(reg(x - w, y, 2.0));
-        o = thread(o, d.x, w, x - w, y + d.x, x - w, 30.0);
+        if (B.x < 2.5) o = thread(o, d.x, w, x - w, y + d.x, x - w, 30.0);
         o = thread(o, d.y, w, x - w, y - d.y, x - w, 40.0);
     }
     return half4(o);""", """
@@ -398,7 +405,7 @@ float4 thread(float4 o, float d, float w, float sx, float sy, float key, float s
     float wv = sp == 0.0 ? 0.0 : A.z * q * q * sin(T * (abs(sp) * t + ghash(key, 5.0, side)));
     if (tr(wv + 0.5) != w) return o;
     float a = 1.0 - q * 0.6;
-    return float4(clamp(atc(sx, sy).rgb * (0.9 - 0.2 * q), 0.0, 1.0) * a, a) + o * (1.0 - a);
+    return float4(clamp((B.y > 0.5 ? c1.rgb : atc(sx, sy).rgb) * (0.9 - 0.2 * q), 0.0, 1.0) * a, a) + o * (1.0 - a);
 }
 """)
 
@@ -407,7 +414,7 @@ float4 thread(float4 o, float d, float w, float sx, float sy, float key, float s
 half4 main(float2 p) {
     float4 s = here(p);
     if (s.a * 255.0 < 127.5) return half4(0.0);
-    float l = lum(s.rgb);
+    float l = C.x > 0.5 ? 1.0 - lum(s.rgb) : lum(s.rgb);
     if (l < A.x) return half4(1.0, 0.0, 0.0, 1.0);
     return A.y > 0.5 && l < A.x + 0.25 ? half4(0.0, 1.0, 0.0, 1.0) : half4(0.0);
 }"""
@@ -435,7 +442,7 @@ half4 main(float2 p) {
     return enc((dec(reg(x, y, k)) + Q.y * o) / (1.0 + Q.y));""", until = 3)
     private val ANAMORPHIC = last("""
     float v = (streak(x, max(0.0, y - 1.0)) + 2.0 * streak(x, y) + streak(x, min(wh.y - 1.0, y + 1.0))) * 0.25;
-    float st = (1.0 - exp(-v * 0.08)) * A.y;
+    float st = (1.0 - exp(-v * B.x)) * A.y;
     float4 s = float4(content.eval(p));
     if (st <= 0.002) return half4(s);
     float a = max(s.a, min(1.0, st));
@@ -463,9 +470,10 @@ half4 main(float2 p) {
         float k = (v - A.z) / max(0.02, 1.0 - A.z);
         float tw = sp == 0.0 ? 1.0 : 0.75 + 0.25 * sin(T * (abs(sp) * t + ghash(c.x, c.y, 1.0)));
         d /= A.y * (0.6 + 0.6 * k) * tw * ${ROOM};
+        d = float2(d.x * B.x + d.y * B.y, d.y * B.x - d.x * B.y);
         if (max(abs(d.x), abs(d.y)) >= 0.98) continue;
         float a = clamp(amt * 0.45 * k * tw, 0.0, 1.0) * float(content.eval(float2(wh.x * 2.0, 0.0) + (d * 0.5 + 0.5) * $STAMP.0).a);
-        o = float4(mix(cc.rgb, float3(1.0), 0.3) * a, a) + o * (1.0 - a);
+        o = float4(mix(cc.rgb, float3(1.0), B.z) * a, a) + o * (1.0 - a);
     }
     if (o.a <= 0.002) return half4(s);
     float a = max(s.a, o.a);
@@ -482,6 +490,8 @@ half4 main(float2 p) {
                     0 -> g.heart(path, m, m, r * 0.7f)
                     1 -> g.star(path, m, m, r, 5, 0.45f)
                     2 -> for (i in 0..5) { val a = TAU * i / 6f + TAU / 12f; val px = m + cos(a) * r; val py = m + sin(a) * r; if (i == 0) path.moveTo(px, py) else path.lineTo(px, py) }
+                    4 -> { path.moveTo(m, m - r); path.lineTo(m + r * 0.72f, m); path.lineTo(m, m + r); path.lineTo(m - r * 0.72f, m) }
+                    5 -> { path.addCircle(m, m, r, Path.Direction.CW); path.addCircle(m, m, r * 0.6f, Path.Direction.CCW) }
                     else -> path.addCircle(m, m, r, Path.Direction.CW)
                 }
                 path.close()
@@ -501,11 +511,11 @@ half4 main(float2 p) {
     if (solid(i, j)) return half4(s);
     float ring = 0.0;
     for (int dj = -2; dj <= 2; dj++) for (int di = -2; di <= 2; di++) {
-        float r = max(abs(float(di)), abs(float(dj)));
-        if (r > 0.5 && (r < 1.5 || A.z > 0.5) && (ring < 0.5 || r < ring) && solid(i + float(di), j + float(dj))) ring = r;
+        float r = B.x > 0.5 ? abs(float(di)) + abs(float(dj)) : max(abs(float(di)), abs(float(dj)));
+        if (r > 0.5 && r < 2.5 && (r < 1.5 || A.z > 0.5) && (ring < 0.5 || r < ring) && solid(i + float(di), j + float(dj))) ring = r;
     }
     if (ring < 0.5) return half4(s);
-    float4 c = ring > 1.5 || (A.w > 0.5 && mod(i + j + A.y, 2.0) < 0.5) ? c2 : c1;
+    float4 c = ring > 1.5 || (A.w > 0.5 && mod((B.y < 0.5 ? i + j : (B.y < 1.5 ? 0.0 : j)) + A.y, 2.0) < 0.5) ? c2 : c1;
     return half4(s + float4(c.rgb, 1.0) * c.a * (1.0 - s.a));""", """
 bool solid(float i, float j) { return i >= 0.0 && j >= 0.0 && i * A.x < wh.x && j * A.x < wh.y && a8(reg(i, j, 1.0)) > 100.0; }
 """)
@@ -555,21 +565,23 @@ float4 cell(int l, float2 c) {
         if (!even) continue;
         float fl = float(l);
         float br = sp == 0.0 ? 1.0 : 0.92 + 0.08 * sin(T * (sp * t + ghash(fc.x, fc.y, fl)));
-        float2 m = g0 + (c + 0.5) * s + (float2(ghash(fc.x, fc.y, fl + 7.0), ghash(fc.x, fc.y, fl + 9.0)) - 0.5) * s * 0.12;
+        float2 m = g0 + (c + 0.5) * s + (float2(ghash(fc.x, fc.y, fl + 7.0), ghash(fc.x, fc.y, fl + 9.0)) - 0.5) * s * A.w;
         float r = s * 0.5 * (1.0 - A.y * 0.6) * br;
         float2 d = float2(x, y) + 0.5 - m;
-        if (length(d) >= r + 0.5) return half4(0.0);
-        return o4(g.rgb * (1.05 - 0.15 * ((d.x + d.y) / max(1.0, r) + 1.0) * 0.5), clamp(r + 0.5 - length(d), 0.0, 1.0));
+        float dl = shapeLen(d.x, d.y, B.x) * (B.x > 1.5 && B.x < 2.5 ? 1.4142 : 1.0);
+        if (dl >= r + 0.5) return half4(0.0);
+        return o4(g.rgb * (1.05 - 0.15 * ((d.x + d.y) / max(1.0, r) + 1.0) * 0.5), clamp(r + 0.5 - dl, 0.0, 1.0) * (A.z > 0.0 ? clamp(dl - r * A.z + 0.5, 0.0, 1.0) : 1.0));
     }
-    return half4(0.0);""", PACK + "float4 quarter(int l, float2 c) { return l == 0 ? cell(1, c) : (l == 1 ? cell(2, c) : cell(3, c)); }\n")
+    return half4(0.0);""", SHAPE_LEN_AGSL + PACK + "float4 quarter(int l, float2 c) { return l == 0 ? cell(1, c) : (l == 1 ? cell(2, c) : cell(3, c)); }\n")
 
     /** Region 1: how far above the next top edge is ([SNOW_EDGES]). */
     private val DOWNPOUR = last("""
     float4 c = here(p);
     float4 o = float4(c.rgb * (1.0 - 0.18 * amt) * c.a, c.a);
-    if (mod(x, A.x) < 0.5) for (int d = 0; d < 2; d++) {
-        if (ghash(x, float(d), 1.0) > amt) continue;
-        float y0 = fract(B.y + ghash(x, float(d), 2.0)) * (wh.y + A.y) - A.y;
+    float xr = x - floor(y * B.w);
+    if (mod(xr, A.x) < 0.5) for (int d = 0; d < 2; d++) {
+        if (ghash(xr, float(d), 1.0) > amt) continue;
+        float y0 = fract(B.y + ghash(xr, float(d), 2.0)) * (wh.y + A.y) - A.y;
         float k = y - floor(y0);
         if (k >= 0.0 && k < floor(A.y)) { float a = 0.45 * k / A.y; o = float4(c1.rgb * a, a) + o * (1.0 - a); }
     }
@@ -608,7 +620,9 @@ float4 cell(int l, float2 c) {
     float clean = clamp(lines(x, y, 2.0) * 3.0 - 0.4, 0.0, 1.0) * B.x;
     float a = none(s) ? floor(max(rough * 0.7, clean) * 255.0) / 255.0 : s.a;
     if (a <= 0.0) return half4(0.0);
-    return o4(mix(mix(bg.rgb, c1.rgb, rough * 0.7), c2.rgb, clean), a);""", """
+    float3 pap = bg.rgb;
+    if (B.y > 0.0 && (fract((x - frameOrg.x) / B.z) * B.z < 1.0 || fract((y - frameOrg.y) / B.z) * B.z < 1.0)) pap = mix(pap, c1.rgb, B.y * 0.6);
+    return o4(mix(mix(pap, c1.rgb, rough * 0.7), c2.rgb, clean), a);""", """
 uniform float4 bg;
 float lines(float x, float y, float k) {
     x = clamp(x, 0.0, wh.x - 1.0); y = clamp(y, 0.0, wh.y - 1.0);
@@ -723,7 +737,9 @@ float lines(float x, float y, float k) {
             val q = if (g.sp == 0) 0.5f else g.fr(g.n * g.t)
             val ghost = g.sp != 0 && g.amt > 0f
             val r = Run(st, g) {
-                f4("A", (g.i("levels") - 1).coerceAtLeast(1).toFloat(), b(g.sp != 0 && q < 0.05f), b(g.sp != 0 && q >= 0.05f && q < 0.1f), b(ghost))
+                val on = g.sp != 0 && g.i("flash") != 2
+                f4("A", (g.i("levels") - 1).coerceAtLeast(1).toFloat(), if (on && q < 0.05f) 1f + b(g.i("flash") == 1) else 0f, b(on && q >= 0.05f && q < 0.1f), b(ghost))
+                f4("B", g.i("dots").toFloat())
                 color4("c1", g.col("ink")); color4("c2", g.col("paper"))
             }
             r.start(2) { c -> if (ghost) r.inside(c, 1) { beside(g, c, kotlin.math.floor(g.n * g.t) / g.n) } }
@@ -733,7 +749,7 @@ float lines(float x, float y, float k) {
         ModType.INTERLACE -> {
             var moved = false
             val r = Run(st, g) {
-                f4("A", max(1, ((0.002f + g.p("lines") * 0.012f) * g.u).toInt()).toFloat(), g.amt * 0.012f * g.u + if (moved) 0f else g.amt * 0.01f * g.u)
+                f4("A", max(1, ((0.002f + g.p("lines") * 0.012f) * g.u).toInt()).toFloat(), g.amt * 0.012f * g.u + (if (moved) 0f else g.amt * 0.01f * g.u), b(g.i("dir") == 1), g.p("shade"))
             }
             r.start(2) { c -> r.inside(c, 1) { moved = beside(g, c, g.t - (0.005f + g.p("lag") * 0.06f)) } }
             r.pass(INTERLACE); r.sheet
@@ -742,7 +758,7 @@ float lines(float x, float y, float k) {
         ModType.INFLATE -> {
             val k = g.amt * g.pulse(g.sp); if (k <= 0.001f) throw Nothing()
             val rb = max(2f, (0.03f + g.p("round") * 0.1f) * g.u)
-            val r = Run(st, g) { f4("A", k, rb, k * rb * rb * 1.2f, b(g.p("shine") > 0.5f)) }
+            val r = Run(st, g) { f4("A", k, rb, k * rb * rb * 1.2f, b(g.p("shine") > 0.5f)); val lv = g.inflateLight(); f4("B", lv[0], lv[1], g.p("gloss")) }
             r.start(2); r.blur(BLUR_ALPHA, max(1, (rb * 0.5f).toInt())); r.pass(INFLATE); r.sheet
         }
 
@@ -750,21 +766,21 @@ float lines(float x, float y, float k) {
             val len = (0.015f + g.p("length") * 0.08f) * g.u; val a = Math.toRadians(g.p("angle").toDouble()).toFloat()
             val r = Run(st, g) {
                 f4("A", len, len / 10f, max(1f, (0.002f + g.p("size") * 0.008f) * g.u), 1f + g.amt * 4f)
-                f4("B", cos(a), sin(a), g.sp * g.t)
+                f4("B", cos(a), sin(a), g.sp * g.t, g.p("follow")); f4("C", b(g.i("own") == 1)); color4("c1", g.col("color"))
             }
             r.start(2); r.blur(BLUR_TONE, max(1, (g.u * 0.01f).toInt())); r.pass(FLOW_WAY); r.pass(FLOW_LINES); r.sheet
         }
 
         ModType.OSCILLOSCOPE -> {
             val gr = max(1, ((0.004f + g.p("width") * 0.02f) * g.u).toInt())
-            val r = Run(st, g) { f4("A", g.fr(g.n * g.t), b(g.p("screen") > 0.5f), gr * 3f); color4("c1", g.col("color")) }
+            val r = Run(st, g) { f4("A", g.fr(g.n * g.t), b(g.p("screen") > 0.5f), gr * 3f, g.i("beam").toFloat()); f4("B", g.p("decay")); color4("c1", g.col("color")); color4("c2", g.col("back")) }
             r.start(2); r.pass(SCOPE_TRACE); r.blur(BLUR, gr); r.pass(OSCILLOSCOPE); r.sheet
         }
 
         ModType.PAPER_LAYERS -> if (g.h < TILE * 8) null else {
             val a = Math.toRadians((g.p("angle") + (if (g.sp == 0) 0f else 25f * g.osc(g.sp))).toDouble()).toFloat()
             val dp = (0.003f + g.p("depth") * 0.012f) * g.u
-            val r = Run(st, g) { f4("A", g.i("layers").toFloat(), -cos(a) * dp, -sin(a) * dp) }
+            val r = Run(st, g) { f4("A", g.i("layers").toFloat(), -cos(a) * dp, -sin(a) * dp); f4("B", b(g.i("own") == 1), g.p("shade")); color4("c1", g.col("low")); color4("c2", g.col("high")) }
             r.start(2, strip = true); r.blur(BLUR_LUM, max(1, (g.u * 0.005f).toInt()))
             r.pass(PAPER_GATHER); r.pass(PAPER_AVERAGE); r.pass(PAPER_LAYERS); r.sheet
         }
@@ -773,11 +789,11 @@ float lines(float x, float y, float k) {
             val nb = g.i("count"); val size = g.rad * (0.05f + g.p("size") * 0.12f); val reach = g.p("reach") * g.rad * 0.7f
             val blobs = FloatArray(BLOBS * 4)
             for (k in 0 until nb) {
-                val a = TAU * (k + g.hash(k, 1) * 0.7f) / nb + TAU / 4f; val q = sin(TAU / 2f * g.fr(g.n * g.t + g.hash(k, 2)))
+                val a = g.gooWay(k, nb); val q = sin(TAU / 2f * g.fr(g.n * g.t + g.hash(k, 2)))
                 blobs[k * 4] = cos(a); blobs[k * 4 + 1] = sin(a); blobs[k * 4 + 2] = reach * q; blobs[k * 4 + 3] = size * (1f - 0.3f * q)
             }
             var goo = false
-            val r = Run(st, g) { f4("A", nb.toFloat(), size, b(g.p("gloss") > 0.5f)); if (goo) setFloatUniform("gd", blobs) }
+            val r = Run(st, g) { f4("A", nb.toFloat(), size, b(g.p("gloss") > 0.5f)); f4("B", b(g.i("own") == 1)); color4("c1", g.col("color")); if (goo) setFloatUniform("gd", blobs) }
             r.start(2, strip = true); r.blur(BLUR_ALPHA, max(1, (g.u * 0.012f).toInt())); r.pass(GOO_GATHER)
             goo = true; r.pass(GOO_REACH); r.pass(GOO_COLOR); r.pass(GOOEY); r.sheet
         }
@@ -795,18 +811,19 @@ float lines(float x, float y, float k) {
         }
 
         ModType.SNOW_PILE -> {
-            val depth = max(2f, (0.015f + g.p("size") * 0.08f) * g.u); val reach = depth * (1f + g.p("lumps") * 0.7f) * 1.45f + 2f
+            val depth = max(2f, (0.015f + g.p("size") * 0.08f) * g.u); val reach = depth * (1f + g.p("lumps") * 0.7f) * (1f + g.p("hang")) + 2f
             val snow = g.col("snow")
             val r = Run(st, g) {
                 f4("A", depth, g.p("lumps"), max(4f, g.u * 0.05f), reach)
-                color4("c1", snow); color4("c2", g.mix(snow, 0xFF7FA6D9.toInt(), 0.35f))
+                f4("B", g.p("hang"), 1f - g.p("glints"))
+                color4("c1", snow); color4("c2", g.mix(snow, g.col("shade"), 0.35f))
             }
             r.start(2); r.climb(SNOW_EDGES, reach); r.pass(SNOW_PILE); r.sheet
         }
 
         ModType.FRAYED_EDGES -> {
-            val len = max(2f, (0.01f + g.p("length") * 0.08f) * g.u); val amp = max(1f, g.u * 0.006f)
-            val r = Run(st, g) { f4("A", len, 0.15f + 0.6f * g.p("dense"), amp, if (g.sp == 0) 0.5f else amp + 1f) }
+            val len = max(2f, (0.01f + g.p("length") * 0.08f) * g.u); val amp = max(1f, g.u * 0.006f) * g.p("wave")
+            val r = Run(st, g) { f4("A", len, 0.15f + 0.6f * g.p("dense"), amp, if (g.sp == 0) 0.5f else amp + 1f); f4("B", g.i("sides").toFloat(), b(g.i("own") == 1)); color4("c1", g.col("color")) }
             if (amp > 13f) null else {
                 r.start(3); r.pass(FRAY_START)
                 var s = 1f; var seen = 0f
@@ -819,7 +836,7 @@ float lines(float x, float y, float k) {
             val sr = (0.004f + g.p("spray") * 0.03f) * g.u; val dr = g.p("drips"); val long = (0.05f + dr * 0.25f) * g.u
             val grow = if (g.sp == 0) 1f else 0.25f + 0.75f * (0.5f - 0.5f * cos(TAU * g.n * g.t))
             val r = Run(st, g) {
-                f4("A", g.p("level"), b(g.p("two") > 0.5f), sr, dr); f4("B", max(2, (g.u * 0.012f).toInt()).toFloat(), long, grow)
+                f4("A", g.p("level"), b(g.p("two") > 0.5f), sr, dr); f4("B", max(2, (g.u * 0.012f * g.p("dripW")).toInt()).toFloat(), long, grow); f4("C", b(g.i("invert") == 1))
                 color4("c1", g.col("paint")); color4("c2", g.col("paint2"))
             }
             r.start(1); r.pass(STENCIL_INK)
@@ -831,14 +848,14 @@ float lines(float x, float y, float k) {
             }
         }
 
-        ModType.ANAMORPHIC -> {
+        ModType.ANAMORPHIC -> if (g.i("dir") != 0) null else {
             if (g.amt <= 0f) throw Nothing()
             val len = max(2f, (0.03f + g.p("length") * 0.5f) * g.w); val dec = exp(-1f / len)
             // values summed up by the doubling steps below, weighing (1 - dec^count) / (1 - dec) together
             val steps = ArrayList<Int>(); var count = 1
             while (count < min(g.w.toFloat(), len * 7f)) { steps += count; count *= 2 }
             val r = Run(st, g) {
-                f4("A", g.p("threshold"), g.amt * (if (g.sp == 0) 1f else 0.5f + 0.5f * g.pulse()), (1f - exp(-count / len)) / (1f - dec))
+                f4("A", g.p("threshold"), g.amt * (if (g.sp == 0) 1f else 0.5f + 0.5f * g.pulse()), (1f - exp(-count / len)) / (1f - dec)); f4("B", g.p("gain"))
                 color4("c1", g.col("color"))
             }
             r.start(3); r.pass(STREAK_START)
@@ -849,13 +866,13 @@ float lines(float x, float y, float k) {
         ModType.SHAPED_BOKEH -> if (g.h < STAMP) null else {
             if (g.amt <= 0f) throw Nothing()
             val cell = max(4, (g.u * 0.04f).toInt()); val size = (0.015f + g.p("size") * 0.05f) * g.u
-            val r = Run(st, g) { f4("A", cell.toFloat(), size, g.p("threshold")) }
+            val r = Run(st, g) { f4("A", cell.toFloat(), size, g.p("threshold")); val ta = g.p("angle") * PIF / 180f; f4("B", cos(ta), sin(ta), g.p("white")) }
             r.w = g.w * 2 + STAMP
             r.sheet = st.sheet(r.w, g.h) { c -> r.put(c, g.ctx.layer, 0); c.drawBitmap(stamp(g, g.i("shape")), g.w * 2f, 0f, null) }
             r.pass(CELLS); r.pass(SHAPED_BOKEH); r.sheet
         }
 
-        ModType.NEON_TUBE -> {
+        ModType.NEON_TUBE -> if (g.i("look") != 0) null else {
             val tw = 1.5f + g.p("width") * 0.02f * g.u; val gp = 2f + g.p("glow") * 0.05f * g.u; val st0 = g.step(max(1, g.n * 4))
             val on = if (g.sp == 0) 1f else if (g.hash(st0, 1) < 0.18f) 0.15f else 0.85f + 0.15f * g.hash(st0, 2)
             val r = Run(st, g) { f4("A", tw, gp, g.p("dark"), on); color4("c1", g.col("color")) }
@@ -868,7 +885,7 @@ float lines(float x, float y, float k) {
 
         ModType.PIXEL_OUTLINE -> {
             val r = Run(st, g) {
-                f4("A", max(2, ((0.006f + g.p("size") * 0.025f) * g.u + 0.5f).toInt()).toFloat(), (if (g.sp == 0) 0 else g.step(g.n * 2)).toFloat(), b(g.i("double") == 1), b(g.sp != 0))
+                f4("A", max(2, ((0.006f + g.p("size") * 0.025f) * g.u + 0.5f).toInt()).toFloat(), (if (g.sp == 0) 0 else g.step(g.n * 2)).toFloat(), b(g.i("double") == 1), b(g.sp != 0)); f4("B", b(g.i("corners") != 1), g.i("pattern").toFloat())
                 color4("c1", g.col("a")); color4("c2", g.col("b"))
             }
             r.start(2); r.pass(CELLS); r.pass(PIXEL_OUTLINE); r.sheet
@@ -883,15 +900,15 @@ float lines(float x, float y, float k) {
             val at = FloatArray(4); var y = 0f
             for (l in 0 until lv) { at[l] = y; y += ceil((g.h - y0) / sizes[l]) }
             // (a grid that begins far outside does not fit beside the layer)
-            val r = Run(st, g) { f4("A", lv.toFloat(), g.p("gap")); setFloatUniform("sz", sizes); setFloatUniform("og", at); setFloatUniform("g0", x0.toFloat(), y0.toFloat()) }
+            val r = Run(st, g) { f4("A", lv.toFloat(), g.p("gap"), g.p("hollow"), g.p("jitter")); f4("B", g.i("shape").toFloat()); setFloatUniform("sz", sizes); setFloatUniform("og", at); setFloatUniform("g0", x0.toFloat(), y0.toFloat()) }
             if (y > g.h || (g.w - x0) / sizes[lv - 1] > g.w) null else { r.start(2); r.pass(PACK_CELLS); r.pass(CIRCLE_PACK); r.sheet }
         }
 
         ModType.DOWNPOUR -> {
-            val sr = max(2f, g.u * 0.025f); val reach = sr * 2.5f + 6f
+            val sr = max(2f, g.u * 0.025f * g.p("splash")); val reach = sr * 2.5f + 6f
             val rain = Run(st, g) {
-                f4("A", max(2, (g.u * 0.012f).toInt()).toFloat(), max(4f, g.u * 0.06f), max(3f, g.u * 0.03f), sr)
-                f4("B", g.p("dense"), g.fr(g.n * g.t * 3f), reach)
+                f4("A", max(2, (g.u * 0.012f).toInt()).toFloat(), max(4f, g.u * 0.06f * g.p("length")), max(3f, g.u * 0.03f), sr)
+                f4("B", g.p("dense"), g.fr(g.n * g.t * 3f), reach, g.p("slant"))
                 color4("c1", g.col("color"))
             }
             rain.start(2); rain.climb(SNOW_EDGES, reach); rain.pass(DOWNPOUR); rain.sheet
@@ -900,8 +917,8 @@ float lines(float x, float y, float k) {
         ModType.SKETCH_LAYERS -> {
             var end = false
             val r = Run(st, g) {
-                f4("A", max(2f, g.u * 0.05f), g.p("rough"), g.sp.toFloat(), g.p("construct"))
-                f4("B", if (g.sp == 0) 1f else g.sm(0.2f, 0.7f, g.pulse(g.sp)))
+                f4("A", max(2f, g.u * 0.05f * g.p("wave")), g.p("rough"), g.sp.toFloat(), g.p("construct"))
+                f4("B", if (g.sp == 0) 1f else g.sm(0.2f, 0.7f, g.pulse(g.sp)), g.p("grid"), max(6f, g.u * 0.06f))
                 color4("c1", g.col("rough")); color4("c2", g.col("clean"))
                 if (end) color4("bg", g.col("paper"))
             }
@@ -934,7 +951,8 @@ float lines(float x, float y, float k) {
                 1 -> g.heart(path, cx, cy + r * 0.15f, r * 0.85f)
                 2 -> g.star(path, cx, cy, r * 1.1f, 5, 0.5f)
                 3 -> path.addRect(RectF(cx - r * 0.85f, cy - r * 0.85f, cx + r * 0.85f, cy + r * 0.85f), Path.Direction.CW)
-                else -> { path.moveTo(cx, cy - r * 1.15f); path.lineTo(cx + r * 0.9f, cy); path.lineTo(cx, cy + r * 1.15f); path.lineTo(cx - r * 0.9f, cy); path.close() }
+                4 -> { path.moveTo(cx, cy - r * 1.15f); path.lineTo(cx + r * 0.9f, cy); path.lineTo(cx, cy + r * 1.15f); path.lineTo(cx - r * 0.9f, cy); path.close() }
+                else -> morphExtra(path, g.i("shape"), cx, cy, r)
             }
         }
     }

@@ -103,8 +103,19 @@ object NodeCpu {
         return res
     }
 
-    /** The pixels [from] until [until] of [fields], on this thread. */
-    private fun part(ir: Ir, code: StageCode, al: Alloc, vals: FloatArray, tex: Array<Tex?>, w: Int, edge: Boolean, res: List<IntArray>, from: Int, until: Int) {
+    /** Takes a field's values as they are: field [j]'s x, y, z, w for [n] pixels from pixel [start] on. */
+    fun interface Sink { fun take(j: Int, o: Array<FloatArray>, start: Int, n: Int) }
+
+    /** The values (not colors) of [fields], a field of [plan] each, over the picture ([NodeRanges]). */
+    fun scan(fx: Effects, plan: NodePlan, env: NodeEnv, vals: FloatArray, fields: List<V>, sink: Sink) {
+        val tex = arrayOfNulls<Tex>(plan.ir.images.size)
+        stages(fx, plan, env, vals, tex, plan.stagesFor(fields, emptyList()))
+        val code = plan.code(fields)
+        part(plan.ir, code, alloc(plan.ir, code), vals, tex, fx.w, env.edge, emptyList(), 0, fx.w * fx.h, sink)
+    }
+
+    /** The pixels [from] until [until] of [fields], on this thread; [sink]: takes the values, no colors are made. */
+    private fun part(ir: Ir, code: StageCode, al: Alloc, vals: FloatArray, tex: Array<Tex?>, w: Int, edge: Boolean, res: List<IntArray>, from: Int, until: Int, sink: Sink? = null) {
         val regs = Array(al.count) { FloatArray(TILE) }
         val bc = HashMap<Int, FloatArray>()
         fun uni(id: Int) = bc.getOrPut(id) { FloatArray(TILE).also { it.fill(vals[id]) } }
@@ -136,7 +147,8 @@ object NodeCpu {
                 val out = outArr[i]
                 run(o, id, ir, a, out, cnt, start, w, tex, edge, tmp)
             }
-            for ((j, o) in outs.withIndex()) {
+            if (sink != null) for ((j, o) in outs.withIndex()) sink.take(j, o, start, cnt)
+            else for ((j, o) in outs.withIndex()) {
                 val px = res[j]
                 val r = o[0]; val g = o[1]; val b = o[2]; val aa = o[3]
                 for (k in 0 until cnt) {
@@ -297,7 +309,11 @@ object NodeCpu {
                         ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b -> if (GrabPass.current.get()?.gpu != true) env.drawGrab(Canvas(b), s) }
                     Tex(IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }, w, h, true)
                 }
-                ImgSrc.Depth -> Tex(DepthPicture.pixels(fx, env.ctx), w, h, true)
+                is ImgSrc.Buffer -> {
+                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { env.drawBuffer(Canvas(it), s.name) }
+                    Tex(IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }, w, h, true)
+                }
+                is ImgSrc.Depth -> Tex(DepthPicture.pixels(fx, env.ctx, s.of), w, h, true)
                 is ImgSrc.Stage -> null
             }
             tex[i] = t
@@ -307,7 +323,7 @@ object NodeCpu {
         for (st in run) if (tex[st.out] == null || !NodePlans.reusePasses || plan.perPass[(plan.ir.images[st.out] as ImgSrc.Stage).n]) when (st) {
             is NodeStage.Field -> tex[st.out] = Tex(field(plan.ir, plan.code(st.v), vals, tex, w, h, env.edge), w, h, true)
             is NodeStage.Blur -> tex[st.out] = blur(fx, env, texOf(st.src), plan.ir.images[st.src], vals[st.rx], vals[st.ry])
-            is NodeStage.Stack -> tex[st.out] = placed(env, st, vals, stack(fx, env, texOf(st.src), plan.ir.images[st.src], env.stack(st.node, st.ov, vals)))
+            is NodeStage.Stack -> tex[st.out] = placed(env, st, vals, stack(fx, env, if (env.bare) null else texOf(st.src), plan.ir.images[st.src], env.stack(st, vals), env.at(st, vals)))
             // a shader runs on the GPU only: here its first picture passes
             is NodeStage.Shader -> tex[st.out] = texOf(st.srcs[0])
         }
@@ -347,14 +363,14 @@ object NodeCpu {
     }
 
     /** [src] through an Effect stack node's effects [mods] (a copy: the CPU renderer changes its layer in place). */
-    private fun stack(fx: Effects, env: NodeEnv, src: Tex?, kind: ImgSrc, mods: List<com.subspace.stickerlab.data.VisualMod>): Tex? {
+    private fun stack(fx: Effects, env: NodeEnv, src: Tex?, kind: ImgSrc, mods: List<com.subspace.stickerlab.data.VisualMod>, ctx: ModContext): Tex? {
         val t = src?.let { if (kind.layerLike) it else layerOf(env, it) }
         if (mods.isEmpty()) return t
         val w = fx.w; val h = fx.h
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         // nothing coming in: the stack runs on a clear layer (effects that draw on their own still show)
         if (t != null) bmp.setPixels(t.px, 0, w, 0, 0, w, h)
-        val out = fx.applyNested(mods, env.ctx.withLayer(BitmapLayer(bmp))) ?: return t
+        val out = fx.applyNested(mods, ctx.withLayer(BitmapLayer(bmp))) ?: return t
         return Tex(fx.readPixels(out), w, h, true)
     }
 

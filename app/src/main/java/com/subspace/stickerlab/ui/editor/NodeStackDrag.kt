@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.subspace.stickerlab.anim.EffectDrives
+import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.ui.common.Folds
 
@@ -106,13 +107,15 @@ internal fun StackDragHandle(kind: String, node: String, item: String, onDrop: (
 internal fun NodeGraph.movedEffect(from: String, fxId: String, to: String): NodeGraph {
     val fx = node(from)?.mods?.firstOrNull { it.id == fxId } ?: return this
     if (node(to) == null) return this
+    val moved = NodeStack.fresh(fx)
     val g = withNodeMods(from, node(from)?.mods.orEmpty().filter { it.id != fxId }).let { g2 ->
         g2.copy(
             nodes = g2.nodes.map { if (it.id == from) it.copy(drive = it.drive.filter { d -> EffectDrives.parse(d)?.mod != fxId }) else it },
-            links = g2.links.filter { !(it.to == from && it.input.startsWith("d~${fxId}~")) },
+            links = g2.links.filter { !(it.to == from && it.input.startsWith("d~${fxId}~")) }
+                // the wires from the picture after it go along
+                .map { if (it.from == from && it.out == NodeLib.itemOut(fxId)) it.copy(from = to, out = NodeLib.itemOut(moved.id)) else it },
         )
     }
-    val moved = NodeStack.fresh(fx)
     Folds.set(NodeStack.foldKey(moved), Folds.isOpen(NodeStack.foldKey(fx), default = false))
     return g.withNodeMods(to, g.node(to)?.mods.orEmpty() + moved)
 }

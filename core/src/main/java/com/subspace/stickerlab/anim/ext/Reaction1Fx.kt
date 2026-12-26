@@ -56,6 +56,7 @@ private fun rx1PoseFn(v: FloatArray): WarpFn {
     return WarpFn { x, y, o -> o[0] = m.x(x, y); o[1] = m.y(x, y); o[3] = l }
 }
 
+private fun rx1Rad(deg: Float) = Math.toRadians(deg.toDouble()).toFloat()
 fun Gx.rx1Bw() = bounds.width().coerceAtLeast(1f)
 fun Gx.rx1Bh() = bounds.height().coerceAtLeast(1f)
 /** The reactions' default pivot: the bottom middle of the element (or the anchor). */
@@ -73,17 +74,20 @@ fun Gx.rx1Falling(): FloatArray {
     val v = FloatArray(12)
     val q = fr(n * t + 0.05f); val f = cl((q - 0.1f) / 0.9f); val e = f * f
     val s = 1f - 0.3f * amt * e
-    rx1Pose(v, cx, cy, s, s, TAU * p("spin") * e, 0f, amt * 0.25f * rad * e * sin(PIF * 3f * f), -amt * 1.4f * rad * e)
-    v[6] = amt * 0.12f * u * e
+    val an = rx1Rad(p("angle")); val ca = cos(an); val sa = sin(an)
+    val wx = amt * 0.25f * rad * e * sin(PIF * 3f * f); val wy = -amt * 1.4f * rad * e
+    rx1Pose(v, cx, cy, s, s, TAU * p("spin") * e, 0f, wx * ca - wy * sa, wx * sa + wy * ca)
+    v[6] = amt * 0.12f * u * e * p("smear"); v[8] = -sa; v[9] = ca
     v[7] = sm(0f, 0.04f, q) * (1f - sm(0.85f, 1f, q))
     return v
 }
 
 fun Gx.rx1Pinhole(): FloatArray {
     val v = FloatArray(12); val s0 = hash(7, 1)
-    rx1Pose(v, cx, cy, 1f, 1f, amt * 0.025f * tnoise(n, s0 + 0.37f), 0f, amt * 0.03f * u * tnoise(n, s0), amt * 0.03f * u * tnoise(n, s0 + 0.61f))
+    val z = 1f + 0.8f * p("zoom")
+    rx1Pose(v, cx, cy, z, z, amt * 0.025f * tnoise(n, s0 + 0.37f), 0f, amt * 0.03f * u * tnoise(n, s0), amt * 0.03f * u * tnoise(n, s0 + 0.61f))
     v[6] = cx + rad * 0.3f * (hash(4, 1) * 2f - 1f); v[7] = cy + rad * 0.3f * (hash(4, 2) * 2f - 1f)
-    val r = rad * 1.05f
+    val r = rad * 1.05f * p("size")
     v[8] = 1f / (r * r); v[9] = p("vignette") * 0.9f
     return v
 }
@@ -91,8 +95,8 @@ fun Gx.rx1Pinhole(): FloatArray {
 fun Gx.rx1Stop(): FloatArray {
     val v = FloatArray(12); val k = step(sp.coerceAtLeast(2))
     val s = 1f + (hash(k, 4) - 0.5f) * amt * 0.05f
-    rx1Pose(v, cx, cy, s, s, (hash(k, 3) - 0.5f) * 2f * amt * 0.05f, 0f, (hash(k, 1) - 0.5f) * 2f * amt * 0.025f * u, (hash(k, 2) - 0.5f) * 2f * amt * 0.025f * u)
-    v[6] = (hash(k, 5) - 0.5f) * amt * 0.1f
+    rx1Pose(v, cx, cy, s, s, (hash(k, 3) - 0.5f) * 2f * amt * 0.05f * p("turn"), 0f, (hash(k, 1) - 0.5f) * 2f * amt * 0.025f * u, (hash(k, 2) - 0.5f) * 2f * amt * 0.025f * u)
+    v[6] = (hash(k, 5) - 0.5f) * amt * 0.1f * p("flicker")
     return v
 }
 
@@ -103,21 +107,25 @@ fun Gx.rx1Bullet(): FloatArray {
     val ph = q - 0.85f * sin(TAU * q) / TAU
     val th = TAU * ph * (if (sp < 0) -1f else 1f)
     val c = cos(th); val s = sin(th)
-    v[0] = rx1Nz(c, 0.06f); v[1] = amt * 0.35f * s / rad; v[2] = -0.3f * amt * (1f - abs(c))
+    v[0] = rx1Nz(c, 0.06f); v[1] = amt * 0.35f * s / rad; v[2] = -0.3f * amt * (1f - abs(c)) * p("shade")
+    v[3] = if (i("axis") == 1) 1f else 0f
     return v
 }
 
 fun Gx.rx1Vertigo(): FloatArray {
     val v = FloatArray(12); val k = pulse(n)
-    v[0] = 1f + amt * 0.8f * k; v[1] = (if (sp < 0) -1f else 1f) * amt * 2.2f * k
-    v[2] = 1f / (rad * rad); v[3] = 0.15f * amt * k
+    v[0] = 1f + amt * 0.8f * k; if (i("way") == 1) v[0] = 1f / v[0]
+    val reach = p("reach")
+    v[1] = (if (sp < 0) -1f else 1f) * amt * 2.2f * k
+    v[2] = 1f / (rad * rad) / (reach * reach); v[3] = 0.15f * amt * k
     return v
 }
 
 fun Gx.rx1Breath(): FloatArray {
     val v = FloatArray(12); val q = fr(n * t)
     val f = sm(0f, 0.3f, q) - sm(0.5f, 0.8f, q)
-    v[0] = 1f + amt * 0.07f * f; v[1] = amt * 0.05f * f; v[2] = 1f / (rad * rad); v[3] = amt * 0.03f * f
+    val dir = if (i("way") == 1) -1f else 1f
+    v[0] = 1f + amt * 0.07f * f * dir; v[1] = amt * 0.05f * f * dir * p("bend"); v[2] = 1f / (rad * rad); v[3] = amt * 0.03f * f
     return v
 }
 
@@ -125,8 +133,10 @@ fun Gx.rx1Pause(): FloatArray {
     val v = FloatArray(12); val q = fr(n * t); val k = step(64)
     v[0] = if (q < p("hold")) 1f else 0f
     v[1] = (hash(k, 2) - 0.5f) * amt * 0.012f * u; v[2] = (hash(k, 1) - 0.5f) * amt * 0.03f * u; v[3] = k.toFloat()
-    val bh = rx1Bh(); val band = bh * 0.14f
-    v[4] = bounds.bottom - band; v[5] = 1f / band; v[6] = amt * 0.12f * u; v[7] = max(1f, 0.012f * u)
+    val bh = rx1Bh(); val band = bh * p("band")
+    // (from the top the band's slope is negative: it grows upward)
+    if (i("edge") == 1) { v[4] = bounds.top + band; v[5] = -1f / band } else { v[4] = bounds.bottom - band; v[5] = 1f / band }
+    v[6] = amt * 0.12f * u; v[7] = max(1f, 0.012f * u)
     v[8] = 0.3f * amt
     return v
 }
@@ -135,7 +145,7 @@ fun Gx.rx1Rewind(): FloatArray {
     val v = FloatArray(12); val k = step(8 * n)
     v[0] = (hash(k, 1) - 0.5f) * 2f * amt * 0.05f * u; v[1] = (hash(k, 2) - 0.5f) * amt * 0.02f * u
     v[2] = k.toFloat(); v[3] = i("lines").coerceIn(1, 4).toFloat()
-    v[4] = fr(2 * n * t); v[5] = 0.035f; v[6] = amt * 0.18f * u; v[7] = max(1f, 0.012f * u)
+    v[4] = fr((if (i("way") == 1) -2 else 2) * n * t); v[5] = 0.035f * p("band"); v[6] = amt * 0.18f * u; v[7] = max(1f, 0.012f * u)
     v[8] = amt * 0.015f * u; v[9] = max(1f, 0.25f * u); v[10] = fr(3 * n * t); v[11] = 0.4f * amt
     return v
 }
@@ -144,8 +154,9 @@ fun Gx.rx1Forward(): FloatArray {
     val v = FloatArray(12); val k = step(12 * n)
     v[0] = hash(k, 1) * amt * 0.04f * u; v[1] = (hash(k, 2) - 0.5f) * amt * 0.03f * u
     v[2] = k.toFloat(); v[3] = if (i("arrow") == 1 && step(8) % 2 == 0) 1f else 0f
-    val s = 0.12f * min(rx1Bw(), rx1Bh())
-    v[4] = bounds.left + rx1Bw() * 0.78f; v[5] = bounds.top + rx1Bh() * 0.2f; v[6] = s; v[7] = 0.7f
+    val s = 0.12f * min(rx1Bw(), rx1Bh()) * p("size"); val at = i("place")
+    v[4] = bounds.left + rx1Bw() * (if (at == 4) 0.5f else if (at % 2 == 0) 0.78f else 0.22f)
+    v[5] = bounds.top + rx1Bh() * (if (at == 4) 0.5f else if (at < 2) 0.2f else 0.8f); v[6] = s; v[7] = 0.7f
     v[8] = fr(2 * n * t); v[9] = amt * 0.15f * u; v[10] = max(1f, 0.012f * u); v[11] = 0.04f
     return v
 }
@@ -153,8 +164,8 @@ fun Gx.rx1Forward(): FloatArray {
 fun Gx.rx1JumpCut(): FloatArray {
     val v = FloatArray(12); val k = step(2 * n); val j = k / 2
     if (k % 2 == 1) {
-        val s = 1f + 0.3f * amt * (0.6f + 0.4f * hash(j, 3))
-        rx1Pose(v, cx, cy, s, s, 0f, 0f, (hash(j, 1) * 2f - 1f) * amt * 0.12f * rad, (hash(j, 2) * 2f - 1f) * amt * 0.1f * rad)
+        val z = 1f + 0.3f * amt * (0.6f + 0.4f * hash(j, 3)); val s = if (i("way") == 1) 1f / z else z
+        rx1Pose(v, cx, cy, s, s, rx1Rad(p("tilt")) * (if (j % 2 == 0) 1f else -1f), 0f, (hash(j, 1) * 2f - 1f) * amt * 0.12f * rad, (hash(j, 2) * 2f - 1f) * amt * 0.1f * rad)
     } else rx1Pose(v, cx, cy, 1f, 1f)
     return v
 }
@@ -162,8 +173,8 @@ fun Gx.rx1JumpCut(): FloatArray {
 fun Gx.rx1MatchSpin(): FloatArray {
     val v = FloatArray(12); val q = fr(n * t); val hd = p("hold").coerceIn(0f, 0.9f)
     val e = if (q < hd) 0f else rx1Smoother((q - hd) / (1f - hd))
-    val bump = sin(PIF * e); val s = 1f + amt * 0.6f * bump
-    rx1Pose(v, cx, cy, s, s, (if (sp < 0) -1f else 1f) * TAU * e)
+    val bump = sin(PIF * e); val z = 1f + amt * 0.6f * bump; val s = if (i("way") == 1) 1f / z else z
+    rx1Pose(v, cx, cy, s, s, (if (sp < 0) -1f else 1f) * TAU * e * i("turns").coerceAtLeast(1))
     v[6] = 0.25f * amt * bump * bump * bump * bump
     return v
 }
@@ -171,15 +182,15 @@ fun Gx.rx1MatchSpin(): FloatArray {
 fun Gx.rx1Selfie(): FloatArray {
     val v = FloatArray(12); val a = TAU * n * t
     val s = 1f + 0.35f * p("zoom")
-    rx1Pose(v, cx, cy, s, s, amt * 0.06f * sin(a + PIF * 0.5f), 0f, cos(a) * amt * 0.07f * rad, sin(a) * amt * 0.07f * rad + amt * 0.015f * rad * sin(3f * a))
+    rx1Pose(v, cx, cy, s, s, amt * 0.06f * sin(a + PIF * 0.5f) * p("roll"), 0f, cos(a) * amt * 0.07f * rad, sin(a) * amt * 0.07f * rad + amt * 0.015f * rad * sin(3f * a) * p("bob"))
     return v
 }
 
 fun Gx.rx1Bodycam(): FloatArray {
     val v = FloatArray(12); val st = i("steps").coerceAtLeast(0)
     var bump = 0f; var side = 1f
-    if (st > 0) { val kk = fr(st * t); bump = exp(-kk * 10f) * (1f - kk); side = if (step(st) % 2 == 0) 1f else -1f }
-    rx1Pose(v, cx, cy, 1f, 1f, amt * 0.015f * bump * side, 0f, 0f, amt * 0.03f * rad * sin(TAU * n * t) + amt * 0.04f * rad * bump)
+    if (st > 0) { val kk = fr(st * t); bump = exp(-kk * 10f) * (1f - kk) * p("kick"); side = if (step(st) % 2 == 0) 1f else -1f }
+    rx1Pose(v, cx, cy, 1f, 1f, amt * 0.015f * bump * side, 0f, p("sway") * 0.15f * rad * sin(TAU * n * t), amt * 0.03f * rad * sin(TAU * n * t) + amt * 0.04f * rad * bump)
     val lens = p("lens")
     v[6] = lens * 0.35f; v[7] = 1f / (rad * rad); v[8] = 0.2f * lens
     return v
@@ -191,8 +202,8 @@ fun Gx.rx1Cringe(): FloatArray {
     val jit = (hash(step(14 * n), 1) - 0.5f) * 2f
     val ds = if (i("dir") == 0) -1f else 1f
     val ft = rx1Foot()
-    rx1Pose(v, ft.x, ft.y, 1f - 0.1f * amt * e, 1f - 0.14f * amt * e, 0f, ds * 0.18f * amt * e, ds * amt * 0.06f * rad * e + jit * amt * 0.02f * rad * e)
-    v[6] = amt * e * 0.012f * u; v[7] = 1f / max(1f, 0.07f * u); v[8] = fr(6 * n * t)
+    rx1Pose(v, ft.x, ft.y, 1f - 0.1f * amt * e, 1f - 0.14f * amt * e, 0f, ds * 0.18f * amt * e, ds * amt * 0.06f * rad * e + jit * amt * 0.02f * rad * e * p("shake"))
+    v[6] = amt * e * 0.012f * u * p("shiver"); v[7] = 1f / max(1f, 0.07f * u); v[8] = fr(6 * n * t)
     return v
 }
 
@@ -202,8 +213,8 @@ fun Gx.rx1Shrug(): FloatArray {
     val b = sin(PIF * cl((q - 0.55f) / 0.2f))
     val ft = rx1Foot(); val bh = rx1Bh()
     rx1Pose(v, ft.x, ft.y, 1f + 0.04f * amt * b, 1f - 0.06f * amt * b)
-    v[6] = amt * 0.12f * bh * e; v[7] = amt * 0.03f * bh * e
-    v[8] = 1f / rx1Bw(); v[9] = 1f / bh
+    v[6] = amt * 0.12f * bh * e; v[7] = amt * 0.03f * bh * e * p("head")
+    v[8] = 1f / rx1Bw(); v[9] = 1f / bh; v[10] = i("side").toFloat()
     return v
 }
 
@@ -211,8 +222,8 @@ fun Gx.rx1Nod(): FloatArray {
     val v = FloatArray(12); val k = fr(sp.coerceAtLeast(1) * t)
     val b = if (k < 0.2f) sm(0f, 0.2f, k) else 1f - sm(0.2f, 0.7f, k)
     val ft = rx1Foot(); val bh = rx1Bh()
-    rx1Pose(v, ft.x, ft.y, 1f, 1f - 0.1f * amt * b, 0f, 0f, 0f, amt * 0.025f * rad * b)
-    v[6] = amt * 0.06f * bh * b; v[7] = 0.12f * amt * b; v[8] = 1f / bh
+    rx1Pose(v, ft.x, ft.y, 1f, 1f - 0.1f * amt * b, rx1Rad(p("tilt")) * b, 0f, 0f, amt * 0.025f * rad * b)
+    v[6] = amt * 0.06f * bh * b; v[7] = 0.12f * amt * b * p("shade"); v[8] = 1f / bh
     return v
 }
 
@@ -222,7 +233,7 @@ fun Gx.rx1ShakeNo(): FloatArray {
     val e = easeOutBack(cl(fr(hn * t) / 0.35f))
     val pos = from - 2f * from * e
     val ft = rx1Foot()
-    rx1Pose(v, ft.x, ft.y, 1f - 0.06f * amt * abs(pos), 1f, pos * amt * 0.05f, 0f, pos * amt * 0.07f * rad)
+    rx1Pose(v, ft.x, ft.y, 1f - 0.06f * amt * abs(pos) * p("turn"), 1f, pos * amt * 0.05f * p("tilt"), 0f, pos * amt * 0.07f * rad)
     return v
 }
 
@@ -232,10 +243,10 @@ fun Gx.rx1Bow(): FloatArray {
     val ft = rx1Foot(); val st = i("style")
     if (st == 0) {
         rx1Pose(v, ft.x, ft.y, 1f, 1f - 0.35f * amt * e)
-        v[6] = 0.12f * amt * e; v[7] = 0.18f * amt * e
+        v[6] = 0.12f * amt * e * p("persp"); v[7] = 0.18f * amt * e * p("shade")
     } else {
         rx1Pose(v, ft.x, ft.y, 1f, 1f - 0.08f * amt * e, (if (st == 1) -1f else 1f) * 0.7f * amt * e)
-        v[6] = 0f; v[7] = 0.08f * amt * e
+        v[6] = 0f; v[7] = 0.08f * amt * e * p("shade")
     }
     v[8] = 1f / rx1Bh(); v[9] = ft.x
     return v
@@ -246,7 +257,7 @@ fun Gx.rx1Dab(): FloatArray {
     val e = easeOutBack(cl((q - 0.15f) / 0.06f)) * (1f - sm(0.65f, 0.85f, q))
     val ds = if (i("dir") == 0) -1f else 1f
     val ft = rx1Foot()
-    rx1Pose(v, ft.x, ft.y, 1f, 1f + 0.05f * amt * e, ds * 0.4f * amt * e, 0f, ds * amt * 0.08f * rad * e)
+    rx1Pose(v, ft.x, ft.y, 1f, 1f + 0.05f * amt * e, ds * 0.4f * amt * e, 0f, ds * amt * 0.08f * rad * e * p("slide") + p("tremble") * 0.05f * rad * e * sin(TAU * 13 * n * t))
     v[6] = if (q >= 0.15f) 0.8f * p("flash") * exp(-(q - 0.15f) * 14f) else 0f
     return v
 }
@@ -262,8 +273,15 @@ fun Gx.rx1Jump(): FloatArray {
         sx = 1f + 0.28f * amt * s; sy = 1f - 0.38f * amt * s
     }
     val ft = rx1Foot()
-    rx1Pose(v, ft.x, ft.y, sx, sy, 0f, 0f, 0f, -hgt * amt * 0.6f * rad)
-    v[6] = if (i("stars") == 1) air else 0f; v[7] = max(2f, 0.3f * rad)
+    val flips = i("flips"); var rot = 0f; var ox = 0f; var oy = 0f
+    if (flips != 0 && k < 0.65f) {
+        // around its middle, not its feet
+        rot = TAU * flips * sm(0.05f, 0.95f, k / 0.65f)
+        val hf = rx1Bh() * 0.5f
+        ox = -sin(rot) * hf; oy = cos(rot) * hf - hf
+    }
+    rx1Pose(v, ft.x, ft.y, sx, sy, rot, 0f, ox, -hgt * amt * 0.6f * rad + oy)
+    v[6] = if (i("stars") == 1) air else 0f; v[7] = max(2f, 0.3f * rad * p("size"))
     return v
 }
 
@@ -271,8 +289,8 @@ fun Gx.rx1Slump(): FloatArray {
     val v = FloatArray(12); val q = fr(n * t)
     val e = sm(0f, 0.5f, q) * (1f - sm(0.8f, 0.97f, q))
     val ft = rx1Foot()
-    rx1Pose(v, ft.x, ft.y, 1f, 1f - 0.3f * amt * e, 0f, 0.12f * amt * e, 0f, amt * 0.18f * rad * e)
-    v[6] = 0.18f * amt * e; v[7] = -0.12f * amt * e; v[8] = 1f / rx1Bh(); v[9] = ft.x
+    rx1Pose(v, ft.x, ft.y, 1f, 1f - 0.3f * amt * e, 0f, 0.12f * amt * e * (if (i("dir") == 1) -1f else 1f), 0f, amt * 0.18f * rad * e)
+    v[6] = 0.18f * amt * e * p("bulge"); v[7] = -0.12f * amt * e; v[8] = 1f / rx1Bh(); v[9] = ft.x
     return v
 }
 
@@ -280,12 +298,15 @@ fun Gx.rx1Peek(): FloatArray {
     val v = FloatArray(12); val q = fr(n * t)
     val pop = cl((q - 0.3f) / 0.12f)
     val out = lerp(sm(0f, 1f, pop), easeOutBack(pop), amt)
-    val vis = if (q < 0.3f) 0.3f * rx1Bump(q, 0.17f, 0.08f) else out * (1f - sm(0.78f, 0.92f, q))
+    val vis = if (q < 0.3f) p("tease") * rx1Bump(q, 0.17f, 0.08f) else out * (1f - sm(0.78f, 0.92f, q))
     val side = i("side"); val ft = rx1Foot()
     val stretch = 1f + 0.12f * amt * sin(PIF * cl((q - 0.3f) / 0.2f))
     if (side == 0) {
         rx1Pose(v, ft.x, ft.y, 1f, stretch, 0f, 0f, 0f, (1f - vis) * rx1Bh() * 1.02f)
         v[7] = bounds.bottom
+    } else if (side == 3) {
+        rx1Pose(v, ft.x, bounds.top, 1f, stretch, 0f, 0f, 0f, -(1f - vis) * rx1Bh() * 1.02f)
+        v[7] = bounds.top
     } else {
         val ds = if (side == 1) -1f else 1f
         rx1Pose(v, ft.x, ft.y, stretch, 1f, 0f, 0f, ds * (1f - vis) * rx1Bw() * 1.02f, 0f)
@@ -298,15 +319,15 @@ fun Gx.rx1Peek(): FloatArray {
 fun Gx.rx1Confused(): FloatArray {
     val v = FloatArray(12)
     val ph = TAU * n * t + 0.4f * amt * sin(TAU * 3 * n * t)
-    rx1Pose(v, cx, cy, cos(ph), 1f, amt * 0.15f * sin(TAU * 2 * n * t))
-    v[6] = amt * 0.01f * u; v[7] = 1f / max(1f, 0.2f * u); v[8] = fr(2 * n * t); v[9] = -0.2f * (1f - abs(cos(ph)))
+    rx1Pose(v, cx, cy, cos(ph), 1f, amt * 0.15f * sin(TAU * 2 * n * t) * p("tilt"))
+    v[6] = amt * 0.01f * u * p("swim"); v[7] = 1f / max(1f, 0.2f * u); v[8] = fr(2 * n * t); v[9] = -0.2f * (1f - abs(cos(ph)))
     return v
 }
 
 fun Gx.rx1Chill(): FloatArray {
     val v = FloatArray(12); val a = TAU * n * t
     val ft = rx1Foot()
-    rx1Pose(v, ft.x, ft.y, 1f, 1f, amt * 0.04f * sin(a - 0.15f * TAU), amt * 0.18f * sin(a), amt * 0.03f * rad * sin(a), -amt * 0.02f * rad * (0.5f - 0.5f * cos(2f * a)))
+    rx1Pose(v, ft.x, ft.y, 1f, 1f, amt * 0.04f * sin(a - 0.15f * TAU), amt * 0.18f * sin(a) * p("lean"), amt * 0.03f * rad * sin(a), -amt * 0.02f * rad * (0.5f - 0.5f * cos(2f * a)) * p("bob"))
     return v
 }
 
@@ -316,8 +337,8 @@ fun Gx.rx1Gulp(): FloatArray {
     val bh = rx1Bh(); val ft = rx1Foot()
     val lift = sin(PIF * cl(q / 0.2f))
     rx1Pose(v, ft.x, ft.y, 1f, 1f + 0.03f * amt * lift, 0f, 0f, 0f, -amt * 0.02f * rad * lift)
-    v[6] = amt * 0.3f * env; v[7] = bounds.top + bh * (0.2f + 0.75f * sm(0f, 1f, k))
-    v[8] = 1f / (bh * (0.06f + 0.15f * p("size"))); v[9] = bounds.centerX(); v[10] = 0.1f * amt * env
+    v[6] = amt * 0.3f * env; val at = 0.2f + 0.75f * sm(0f, 1f, k); v[7] = bounds.top + bh * (if (i("way") == 1) 1.15f - at else at)
+    v[8] = 1f / (bh * (0.06f + 0.15f * p("size"))); v[9] = bounds.centerX(); v[10] = 0.1f * amt * env * p("shine")
     return v
 }
 
@@ -326,16 +347,19 @@ fun Gx.rx1Gulp(): FloatArray {
 fun GenReg.reaction1Fx() {
     val K = ModGroup.CAMERA
     val R = ModGroup.REACTION
+    /** How much of something an effect has (×1 = as made). */
+    fun of(key: String, label: String, max: Float = 4f, min: Float = 0f) = f(key, label, min, max, 1f, TrackHint.PLAIN, "×%.2f")
 
     // ---- camera ----
     fx(
         ModType.FALLING_CAM, "Falling cam", K, "The camera drops: the view tumbles away faster and faster, smearing as it goes, then starts over.",
-        listOf(amount(def = 0.6f), speed("Falls / loop", 1, 4, 1), f("spin", "Tumble (turns)", 0f, 2f, 0.5f)),
+        listOf(amount(def = 0.6f), speed("Falls / loop", 1, 4, 1), f("spin", "Tumble (turns)", 0f, 2f, 0.5f), ang("angle", "Direction", 0f), of("smear", "Smear")),
         warp {
-            val v = rx1Falling(); val m = Rx1M(v); val bl = v[6]; val al = v[7]
+            val v = rx1Falling(); val m = Rx1M(v); val bl = v[6]; val al = v[7]; val bx = v[8]; val by = v[9]
             WarpFn { x, y, o ->
-                o[0] = m.x(x, y)
-                o[1] = m.y(x, y) + (hash(floor(x).toInt(), floor(y).toInt(), 3) - 0.5f) * 2f * bl
+                val b = (hash(floor(x).toInt(), floor(y).toInt(), 3) - 0.5f) * 2f * bl
+                o[0] = m.x(x, y) + b * bx
+                o[1] = m.y(x, y) + b * by
                 o[2] = al
             }
         },
@@ -343,7 +367,7 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         ModType.PINHOLE_WIGGLE, "Pinhole wiggle", K, "A small, off-center camera shake seen through a dark pinhole vignette.",
-        listOf(amount(def = 0.5f), speed("Wiggles", 1, 8, 3), f("vignette", "Vignette", 0f, 1f, 0.6f), seed()),
+        listOf(amount(def = 0.5f), speed("Wiggles", 1, 8, 3), f("vignette", "Vignette", 0f, 1f, 0.6f), of("size", "Hole size", 3f, 0.3f), f("zoom", "Zoom in", 0f, 1f, 0f), seed()),
         warp {
             val v = rx1Pinhole(); val m = Rx1M(v); val vx = v[6]; val vy = v[7]; val ir = v[8]; val vg = v[9]
             WarpFn { x, y, o ->
@@ -356,16 +380,22 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         ModType.STOPMOTION_JITTER, "Stop-motion jitter", K, "The frame moves in choppy steps, each pose a little off in place, turn, size and exposure.",
-        listOf(amount(def = 0.5f), n("speed", "Poses / loop", 2, 24, 12), seed()),
+        listOf(amount(def = 0.5f), n("speed", "Poses / loop", 2, 24, 12), of("turn", "Turn", 8f), of("flicker", "Exposure flicker", 8f), seed()),
         warp { rx1PoseFn(rx1Stop()) },
         anchor = "Center", clip = false,
     )
     fx(
         ModType.BULLET_TIME, "Time slice bullet", K, "The camera whips around the frozen element: slow, then a fast orbit, then slow again.",
-        listOf(amount("Perspective", 0.6f), speed("Orbits (±)", -4, 4, 1)),
+        listOf(amount("Perspective", 0.6f), speed("Orbits (±)", -4, 4, 1), ch("axis", "Goes around", 0, "Side to side", "Over and under"), of("shade", "Shade")),
         warp {
             if (sp == 0) return@warp null
             val v = rx1Bullet(); val sx = v[0]; val pk = v[1]; val l = v[2]
+            if (v[3] > 0.5f) return@warp WarpFn { x, y, o ->
+                o[1] = cy + (y - cy) / sx
+                val pp = max(0.3f, 1f + pk * (y - cy))
+                o[0] = cx + (x - cx) / pp
+                o[3] = l
+            }
             WarpFn { x, y, o ->
                 o[0] = cx + (x - cx) / sx
                 val pp = max(0.3f, 1f + pk * (x - cx))
@@ -377,7 +407,7 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         ModType.VERTIGO_SPIRAL, "Vertigo spiral", K, "Zooms in while the middle twists into a spiral, then unwinds back out.",
-        listOf(amount(def = 0.6f), speed("Spirals (±)", -4, 4, 1)),
+        listOf(amount(def = 0.6f), speed("Spirals (±)", -4, 4, 1), ch("way", "Zoom goes", 0, "In", "Out"), of("reach", "Spiral size", 3f, 0.2f)),
         warp {
             if (sp == 0) return@warp null
             val v = rx1Vertigo(); val z = v[0]; val tw = v[1]; val ir = v[2]; val dk = v[3]
@@ -395,7 +425,7 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         ModType.LENS_BREATHING, "Lens breathing", K, "As the focus is pulled the picture grows a little and bends at the edges, holds, and settles back.",
-        listOf(amount(def = 0.5f), speed("Focus pulls", 1, 4, 1)),
+        listOf(amount(def = 0.5f), speed("Focus pulls", 1, 4, 1), ch("way", "Picture", 0, "Grows", "Shrinks"), of("bend", "Edge bend", 6f)),
         warp {
             val v = rx1Breath(); val s = v[0]; val br = v[1]; val ir = v[2]; val l = v[3]
             WarpFn { x, y, o ->
@@ -408,15 +438,17 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         ModType.PAUSE_FREEZE, "Record pause freeze", K, "Like a paused tape: the picture holds and shakes, a torn band runs along the bottom, then it plays on.",
-        listOf(amount(def = 0.6f), speed("Pauses", 1, 4, 1), f("hold", "Pause length", 0.1f, 0.9f, 0.45f, TrackHint.WIDTH), seed()),
+        listOf(amount(def = 0.6f), speed("Pauses", 1, 4, 1), f("hold", "Pause length", 0.1f, 0.9f, 0.45f, TrackHint.WIDTH),
+            ch("edge", "Torn band", 0, "Bottom", "Top"), f("band", "Band height", 0.05f, 1f, 0.14f, TrackHint.WIDTH), seed()),
         warp {
             val v = rx1Pause(); val pz = v[0] > 0.5f; val jx = v[1]; val jy = v[2]; val k = v[3].toInt()
             val y0 = v[4]; val ib = v[5]; val sh = v[6]; val rh = v[7]; val la = v[8]
             WarpFn { x, y, o ->
                 if (!pz) return@WarpFn
                 o[0] = x - jx; o[1] = y - jy
-                if (y > y0) {
-                    val f = cl((y - y0) * ib)
+                val into = (y - y0) * ib
+                if (into > 0f) {
+                    val f = cl(into)
                     val hv = hash(floor(y / rh).toInt(), k, 7)
                     o[0] += sh * f * (hv - 0.5f) * 2f
                     o[3] = la * f * hv
@@ -427,7 +459,8 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         ModType.REWIND_SCRUB, "Rewind scrub", K, "Running back on tape: the picture jerks and wobbles while tracking lines crawl up through it.",
-        listOf(amount(def = 0.6f), speed("Rewinds", 1, 4, 1), n("lines", "Tracking lines", 1, 4, 2, TrackHint.PLAIN), seed()),
+        listOf(amount(def = 0.6f), speed("Rewinds", 1, 4, 1), n("lines", "Tracking lines", 1, 4, 2, TrackHint.PLAIN),
+            of("band", "Line height", 6f, 0.3f), ch("way", "Lines crawl", 0, "Up", "Down"), seed()),
         warp {
             val v = rx1Rewind(); val k = v[2].toInt(); val nl = v[3].toInt()
             val bh = max(bounds.bottom - bounds.top, 1f); val top = bounds.top
@@ -449,7 +482,9 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         ModType.FASTFORWARD_SKIM, "Fast forward skim", K, "Skipping ahead: the picture jumps forward in hops, a tracking band runs down and a ▶▶ blinks on it.",
-        listOf(amount(def = 0.6f), speed("Skims", 1, 4, 2), b("arrow", "Arrow", true), seed()),
+        listOf(amount(def = 0.6f), speed("Skims", 1, 4, 2), b("arrow", "Arrow", true),
+            ch("place", "Arrow at", 0, "Top right", "Top left", "Bottom right", "Bottom left", "Middle").copy(visible = { k -> k("arrow") > 0.5f }),
+            of("size", "Arrow size", 5f, 0.3f).copy(visible = { k -> k("arrow") > 0.5f }), seed()),
         warp {
             val v = rx1Forward(); val k = v[2].toInt(); val arrow = v[3] > 0.5f
             val bh = max(bounds.bottom - bounds.top, 1f); val yc = bounds.top + bh * v[8]
@@ -471,25 +506,26 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         ModType.JUMP_CUT_PAIR, "Jump cut pair", K, "Cuts back and forth between two framings: the normal one and a closer one a little off to the side.",
-        listOf(amount(def = 0.5f), speed("Cut pairs", 1, 6, 2), seed()),
+        listOf(amount(def = 0.5f), speed("Cut pairs", 1, 6, 2), ch("way", "Cuts to", 0, "Closer", "Wider"), f("tilt", "Tilt", 0f, 45f, 0f, TrackHint.ANGLE, "%.0f°"), seed()),
         warp { rx1PoseFn(rx1JumpCut()) },
         anchor = "Center", clip = false,
     )
     fx(
         ModType.MATCH_CUT_SPIN, "Match cut spin", K, "Holds, then spins a full turn with a zoom bump and lands exactly where it started.",
-        listOf(amount("Zoom", 0.5f), speed("Spins (±)", -4, 4, 1), hold(0.4f)),
+        listOf(amount("Zoom", 0.5f), speed("Spins (±)", -4, 4, 1), hold(0.4f), n("turns", "Turns per spin", 1, 4, 1), ch("way", "Zoom goes", 0, "In", "Out")),
         warp { if (sp == 0) null else rx1PoseFn(rx1MatchSpin()) },
         anchor = "Turn center", clip = false,
     )
     fx(
         ModType.SELFIE_STICK_SWAY, "Selfie stick sway", K, "A close-up held at arm's length, circling and bobbing a little.",
-        listOf(amount(def = 0.5f), speed("Circles", 1, 6, 1), f("zoom", "Close-up", 0f, 1f, 0.5f)),
+        listOf(amount(def = 0.5f), speed("Circles", 1, 6, 1), f("zoom", "Close-up", 0f, 1f, 0.5f), of("roll", "Roll", 6f), of("bob", "Bob", 8f)),
         warp { rx1PoseFn(rx1Selfie()) },
         anchor = "Center", clip = false,
     )
     fx(
         ModType.BODYCAM_PULSE, "Body cam pulse", K, "A chest camera: a breathing bob, a bump on every step and a wide, bent lens.",
-        listOf(amount(def = 0.5f), speed("Breaths", 1, 4, 1), n("steps", "Bumps / loop", 0, 16, 6), f("lens", "Wide lens", 0f, 1f, 0.5f)),
+        listOf(amount(def = 0.5f), speed("Breaths", 1, 4, 1), n("steps", "Bumps / loop", 0, 16, 6), f("lens", "Wide lens", 0f, 1f, 0.5f),
+            of("kick", "Bump size", 5f).copy(visible = { k -> k("steps") > 0f }), f("sway", "Side sway", 0f, 1f, 0f)),
         warp {
             val v = rx1Bodycam(); val m = Rx1M(v); val kb = v[6]; val ir = v[7]; val dk = v[8]
             WarpFn { x, y, o ->
@@ -507,7 +543,7 @@ fun GenReg.reaction1Fx() {
     // ---- reactions ----
     fx(
         ModType.CRINGE_WINCE, "Cringe wince", R, "Recoils away in little jerks, shrinking and leaning back, its outline shivering.",
-        listOf(amount(def = 0.6f), speed("Winces", 1, 4, 1), ch("dir", "Recoil", 0, "Left", "Right")),
+        listOf(amount(def = 0.6f), speed("Winces", 1, 4, 1), ch("dir", "Recoil", 0, "Left", "Right"), of("shake", "Jerks", 5f), of("shiver", "Shiver", 5f)),
         warp {
             val v = rx1Cringe(); val m = Rx1M(v); val sa = v[6]; val il = v[7]; val ph = v[8]
             WarpFn { x, y, o ->
@@ -518,23 +554,24 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         ModType.SHRUG_BOUNCE, "Shrug bounce", R, "The shoulders lift up around the head, hold, and drop with a little bounce.",
-        listOf(amount(def = 0.6f), speed("Shrugs", 1, 4, 1)),
+        listOf(amount(def = 0.6f), speed("Shrugs", 1, 4, 1), ch("side", "Shoulders", 0, "Both", "Left", "Right"), of("head", "Head sinks", 5f)),
         warp {
             val v = rx1Shrug(); val m = Rx1M(v); val lift = v[6]; val sink = v[7]; val ibw = v[8]; val ibh = v[9]
-            val l = bounds.left; val tp = bounds.top
+            val l = bounds.left; val tp = bounds.top; val one = v[10].toInt()
             WarpFn { x, y, o ->
                 val xn = (x - l) * ibw; val yn = (y - tp) * ibh
                 val side = sm(0.12f, 0.35f, abs(xn - 0.5f))
                 val band = 1f - sm(0f, 0.3f, abs(yn - 0.42f))
                 val hd = (1f - side) * (1f - sm(0.2f, 0.5f, yn))
-                o[0] = m.x(x, y); o[1] = m.y(x, y) + lift * side * band - sink * hd
+                val up = if (one == 1 && xn > 0.5f || one == 2 && xn < 0.5f) 0f else side
+                o[0] = m.x(x, y); o[1] = m.y(x, y) + lift * up * band - sink * hd
             }
         },
         anchor = "Pivot", clip = false,
     )
     fx(
         ModType.NOD_YES_BEAT, "Nod yes beat", R, "A quick nod down on every beat, the top dipping and shading as it tips.",
-        listOf(amount(def = 0.6f), speed("Nods", 1, 8, 4)),
+        listOf(amount(def = 0.6f), speed("Nods", 1, 8, 4), f("tilt", "Tilt", -30f, 30f, 0f, TrackHint.ANGLE, "%.0f°"), of("shade", "Shade", 5f)),
         warp {
             val v = rx1Nod(); val m = Rx1M(v); val dr = v[6]; val dk = v[7]; val ibh = v[8]; val tp = bounds.top
             WarpFn { x, y, o ->
@@ -547,13 +584,14 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         ModType.SHAKE_NO, "Shake no", R, "Shakes its head side to side, snapping to a stop at each side.",
-        listOf(amount(def = 0.6f), speed("Shakes", 1, 6, 2)),
+        listOf(amount(def = 0.6f), speed("Shakes", 1, 6, 2), of("turn", "Turns away", 8f), of("tilt", "Tilt", 6f)),
         warp { rx1PoseFn(rx1ShakeNo()) },
         anchor = "Pivot", clip = false,
     )
     fx(
         ModType.BOW_DOWN, "Bow down", R, "Bends forward in a bow (toward you or to a side), holds it and straightens up.",
-        listOf(amount(def = 0.6f), speed("Bows", 1, 4, 1), ch("style", "Bow", 0, "Toward you", "Lean left", "Lean right")),
+        listOf(amount(def = 0.6f), speed("Bows", 1, 4, 1), ch("style", "Bow", 0, "Toward you", "Lean left", "Lean right"),
+            of("persp", "Perspective", 5f).copy(visible = { k -> Math.round(k("style")) == 0 }), of("shade", "Shade", 5f)),
         warp {
             val v = rx1Bow(); val m = Rx1M(v); val wd = v[6]; val dk = v[7]; val ibh = v[8]; val px = v[9]; val tp = bounds.top
             WarpFn { x, y, o ->
@@ -567,13 +605,15 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         ModType.DAB_SNAP, "Dab pose snap", R, "Snaps into a sudden lean with a flash, holds the pose, and comes back.",
-        listOf(amount(def = 0.6f), speed("Dabs", 1, 4, 1), ch("dir", "Lean", 0, "Left", "Right"), f("flash", "Flash", 0f, 1f, 0.6f)),
+        listOf(amount(def = 0.6f), speed("Dabs", 1, 4, 1), ch("dir", "Lean", 0, "Left", "Right"), f("flash", "Flash", 0f, 1f, 0.6f),
+            of("slide", "Slide", 6f), f("tremble", "Tremble", 0f, 1f, 0f)),
         warp { rx1PoseFn(rx1Dab()) },
         anchor = "Pivot", clip = false,
     )
     fx(
         ModType.JUMP_JOY, "Jump for joy", R, "Hops up stretching, sparkles twinkling on it in the air, and lands in a big squash.",
-        listOf(amount(def = 0.6f), speed("Hops", 1, 6, 2), b("stars", "Sparkles", true), seed()),
+        listOf(amount(def = 0.6f), speed("Hops", 1, 6, 2), b("stars", "Sparkles", true), of("size", "Sparkle size", 3f, 0.3f).copy(visible = { k -> k("stars") > 0.5f }),
+            n("flips", "Flips in the air", -3, 3, 0, TrackHint.PLAIN), seed()),
         warp {
             val v = rx1Jump(); val m = Rx1M(v); val st = v[6]; val cell = v[7]
             WarpFn { x, y, o ->
@@ -595,7 +635,7 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         ModType.COLLAPSE_SLUMP, "Collapse slump", R, "Sags, leans and slides down in a heap, its middle bulging, then pulls itself back up.",
-        listOf(amount(def = 0.6f), speed("Slumps", 1, 4, 1)),
+        listOf(amount(def = 0.6f), speed("Slumps", 1, 4, 1), ch("dir", "Leans", 0, "Right", "Left"), of("bulge", "Bulge", 5f)),
         warp {
             val v = rx1Slump(); val m = Rx1M(v); val bg = v[6]; val l = v[7]; val ibh = v[8]; val px = v[9]; val tp = bounds.top
             WarpFn { x, y, o ->
@@ -608,19 +648,19 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         ModType.PEEKABOO_REACT, "Peek-a-boo", R, "Hides behind the edge of its box, peeks once, pops out with a bounce and ducks away again.",
-        listOf(amount("Pop", 0.6f), speed("Peeks", 1, 4, 1), ch("side", "Hide behind", 0, "Bottom", "Left", "Right")),
+        listOf(amount("Pop", 0.6f), speed("Peeks", 1, 4, 1), ch("side", "Hide behind", 0, "Bottom", "Left", "Right", "Top"), f("tease", "First peek", 0f, 1f, 0.3f)),
         warp {
             val v = rx1Peek(); val m = Rx1M(v); val side = v[6].toInt(); val cut = v[7]
             WarpFn { x, y, o ->
                 o[0] = m.x(x, y); o[1] = m.y(x, y)
-                if (if (side == 0) y > cut else if (side == 1) x < cut else x > cut) o[2] = 0f
+                if (if (side == 0) y > cut else if (side == 1) x < cut else if (side == 3) y < cut else x > cut) o[2] = 0f
             }
         },
         anchor = "Pivot", clip = false,
     )
     fx(
         ModType.CONFUSED_SPIN, "Spin of confusion", R, "Turns all the way around, hesitating and wobbling, its head tilting and swimming.",
-        listOf(amount(def = 0.6f), speed("Turns", 1, 4, 1)),
+        listOf(amount(def = 0.6f), speed("Turns", 1, 4, 1), of("tilt", "Head tilt", 5f), of("swim", "Swimming", 6f)),
         warp {
             val v = rx1Confused(); val m = Rx1M(v); val wa = v[6]; val il = v[7]; val ph = v[8]; val l = v[9]
             WarpFn { x, y, o ->
@@ -631,13 +671,13 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         ModType.CHILL_SWAY, "Chill sway", R, "A relaxed lean from side to side with a soft bob, like vibing to music.",
-        listOf(amount(def = 0.5f), speed("Sways", 1, 4, 1)),
+        listOf(amount(def = 0.5f), speed("Sways", 1, 4, 1), of("lean", "Lean", 4f), of("bob", "Bob", 10f)),
         warp { rx1PoseFn(rx1Chill()) },
         anchor = "Pivot", clip = false,
     )
     fx(
         ModType.GULP_BEAT, "Gulp beat", R, "A nervous gulp: it lifts a little, then a swallow bulge travels down through it.",
-        listOf(amount(def = 0.6f), speed("Gulps", 1, 4, 2), size("Bulge size", 0.4f)),
+        listOf(amount(def = 0.6f), speed("Gulps", 1, 4, 2), size("Bulge size", 0.4f), ch("way", "Travels", 0, "Down", "Up"), of("shine", "Shine", 5f)),
         warp {
             val v = rx1Gulp(); val m = Rx1M(v); val amp = v[6]; val yb = v[7]; val iw = v[8]; val px = v[9]; val la = v[10]
             WarpFn { x, y, o ->

@@ -114,7 +114,7 @@ fun ArtStudioScreen(studio: ArtStudio, title: String, prefs: ArtScreenPrefs, fx:
     LaunchedEffect(sizeHeld) { if (sizeHeld) sizeShown = true else { delay(700); sizeShown = false } }
     val ask: AskColor = { name, now, set ->
         colorNow = now
-        color = ColorRequest(name, now, PATTERN_COLORS.map { it.toArgb() }) { c, final -> colorNow = c; set(c, final) }
+        color = ColorRequest(name, now, PATTERN_COLORS.map { it.toArgb() }, alpha = false) { c, final -> colorNow = c; set(c, final) }
     }
     BackHandler { when { color != null -> { color?.let { it.apply(it.original, true) }; color = null }; adding -> adding = false; else -> onDone() } }
 

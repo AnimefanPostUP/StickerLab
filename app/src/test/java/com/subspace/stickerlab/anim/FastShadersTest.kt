@@ -252,8 +252,22 @@ class FastShadersTest {
         }
     }
 
+    @Test fun oilPaint() = bothPictures {
+        for (kind in 0..1) for (radius in listOf(0f, 0.4f, 1f)) {
+            val m = VisualMod.create(ModType.OIL_PAINT).let { it.copy(params = it.params + mapOf("kind" to kind.toFloat(), "radius" to radius)) }
+            val old = bitmap { c -> ModRenderer(s, s).oilPaint(m, context(m, 0f), c) }
+            val r = (1 + radius * 0.012f * s).roundToInt()
+            val sh = GpuPixelOps.oilPaint(r, kind == 1, m.p("amount"), m.c("paper"), m.p("pool"), s, s)
+            assertTrue("oil paint does not compile", sh != null)
+            // (watercolor's grain is another one)
+            check("oil paint $kind $radius", old, through(sh!!, picture, "content"), if (kind == 1) 24 else 8, 1.5f, changes = -1f)
+        }
+        val wide = GpuPixelOps.oilPaint(12, true, 1f, -1, 1f, s, s)
+        assertTrue("the widest brush", wide != null)
+    }
+
     @Test fun everyShaderCompiles() {
-        val bad = GpuPasses.sources().mapNotNull { (n, src) -> runCatching { RuntimeShader(src) }.exceptionOrNull()?.let { "$n: ${it.message}" } }
+        val bad = (GpuPasses.sources() + GpuPixelOps.sources() + GpuWarps.sources() + GpuRecolors.sources() + GpuBgStyles.sources()).mapNotNull { (n, src) -> runCatching { RuntimeShader(src) }.exceptionOrNull()?.let { "$n: ${it.message}" } }
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
 

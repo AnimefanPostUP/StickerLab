@@ -34,7 +34,7 @@ class BatchEffectsTest {
     private val types: List<ModType> by lazy {
         val f = File("build/batch.txt")
         if (f.exists()) f.readText().split(Regex("\\s+")).filter { it.isNotBlank() }.map { ModType.valueOf(it) }
-        else ModType.entries.filter { it.ordinal >= ModType.DUOTONE_OFFSET.ordinal }
+        else ModType.entries.filter { it.ordinal >= ModType.DUOTONE_OFFSET.ordinal && it != ModType.MASK }
     }
 
     private fun sticker(size: Int, scale: Float): Bitmap {

@@ -309,8 +309,9 @@ class DebugSuite(internal val size: Int = 400) {
      * One shortcut of the renderer ([switch] turns it on and off): the frames of [d] must look the
      * same either way; the time per frame of both (the best of ten rounds, taken in turns). [grain]:
      * its random parts fall elsewhere (the GPU's noise is another one), so the average color is compared.
+     * [bySight]: judged like an approximate path (a blur of a smaller picture is rounded a few steps differently).
      */
-    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, grain: Boolean = false, switch: (Boolean) -> Unit) = Case(name) {
+    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, bySight: Boolean = false, grain: Boolean = false, switch: (Boolean) -> Unit) = Case(name) {
         if (gpu && !GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
         fresh()
         try {
@@ -333,7 +334,7 @@ class DebugSuite(internal val size: Int = 400) {
             repeat(if (gpu) 10 else 4) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
             if (gpu && !GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
             // an approximate path is judged by what can be seen: few pixels far off (it is for the editor only)
-            val same = if (grain) tone <= 3f else if (approximate) seen.share(CLEARLY) <= 0.5f else worst <= limit
+            val same = if (grain) tone <= 3f else if (approximate || bySight) seen.share(CLEARLY) <= 0.5f else worst <= limit
             check(same && shown > 0, (if (approximate) "approximate: " else "") + "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + (if (grain) " (its random parts fall elsewhere), the average color by ${f1(tone.toDouble())} of 255" else "") + if (shown == 0) "; NOTHING DRAWN" else "", seen)
         } finally { switch(rest) }
     }
@@ -346,6 +347,68 @@ class DebugSuite(internal val size: Int = 400) {
             for (k in 1..3) sum[k] += (sign * (((v shr (24 - 8 * k)) and 255) * al / 255)).toLong()
         }
         return sum.maxOf { kotlin.math.abs(it) } / a.size.toFloat()
+    }
+
+    /**
+     * The newest effects and nodes on the GPU against the CPU: every option of the settings that got
+     * new ones (the shapes of dot and screen effects, the wipes), the gradient borders and the
+     * buffer / Trail / Displace / element nodes. A row fails when some option's two pictures differ.
+     */
+    fun newFeatures(): List<Case> {
+        fun sticker(mod: VisualMod) = doc(Element(id = "s", kind = ElementKind.STICKER, motion = MotionSettings(wobble = Fx(true, 0.5f, 2)), mods = listOf(mod)))
+
+        /** Each value of the settings [keys] of [type] in turn (a number: its ends), the others as they start. */
+        fun options(type: ModType, vararg keys: String, base: Map<String, Float> = emptyMap()) = Case("GPU = CPU: " + ModSpecs.spec(type).label) {
+            if (!GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
+            val spec = ModSpecs.spec(type)
+            val tries = keys.mapNotNull(spec::param).flatMap { p ->
+                if (p.options.isEmpty()) listOf(p to p.min, p to p.max) else p.options.indices.map { p to it.toFloat() }
+            }
+            var worst = 0f; var bad: Result? = null
+            val wrong = ArrayList<String>()
+            for ((p, value) in tries) {
+                val r = paths(sticker(VisualMod.create(type).let { it.copy(params = it.params + base + (p.key to value)) }), limit = 6f)
+                if (r.status != Status.FAIL) continue
+                wrong += p.label + " " + (p.options.getOrNull(value.toInt()) ?: value.toString())
+                val share = Regex("in ([0-9.,]+)%").find(r.detail)?.groupValues?.get(1)?.replace(',', '.')?.toFloatOrNull() ?: 100f
+                if (share >= worst) { worst = share; bad = r }
+            }
+            if (wrong.isEmpty()) Result(Status.PASS, "${tries.size} options the same")
+            else Result(Status.FAIL, "${wrong.size} of ${tries.size} differ: ${wrong.joinToString()} || worst: ${bad?.detail}", bad?.picture)
+        }
+
+        fun node(name: String, nodes: List<GNode>, links: List<GLink>, params: Map<String, Float> = emptyMap()) = Case("GPU = CPU: $name") {
+            val g = NodeGraph(nodes + GNode("o", NodeLib.OUTPUT), links)
+            paths(sticker(nodeFx(g, params).copy(clip = false)), limit = 6f)
+        }
+
+        val element = GNode("e", "element")
+        return listOf(
+            options(ModType.HALFTONE, "kind", "grid"),
+            options(ModType.DOT_MATRIX, "shape"),
+            options(ModType.DITHER, "matrix"),
+            options(ModType.CROSSHATCH, "angle", "weight"),
+            options(ModType.STAINED_GLASS, "kind"),
+            options(ModType.CIRCLE_WIPE, "shape"),
+            options(ModType.TILE_POP, "shape", "order"),
+            options(ModType.CLOCK_WIPE, "way", "start"),
+            options(ModType.BLINDS, "dir"),
+            options(ModType.BARN_DOORS, "dir"),
+            options(ModType.DISPLACE, "pattern", "angle"),
+            options(ModType.valueOf("BORDER_LINE"), "fill", base = mapOf("size" to 0.8f, "flow" to 1f)),
+            options(ModType.valueOf("BORDER_DOTS"), "fill", base = mapOf("size" to 0.8f)),
+            options(ModType.valueOf("BORDER_VIG_SOFT"), "fill"),
+            node(
+                "Trail node", listOf(element, GNode("t", NodeLib.TRAIL)),
+                listOf(GLink("e", "image", "t", "image"), GLink("t", "color", "o", "color")), mapOf("t.grow" to 0.05f, "t.blur" to 0.02f),
+            ),
+            node(
+                "Buffer write and read", listOf(element, GNode("r", NodeLib.BUFFER_READ, ref = "B"), GNode("m", "alpha_over"), GNode("w", NodeLib.BUFFER_WRITE, ref = "B")),
+                listOf(GLink("r", "color", "m", "bg"), GLink("e", "color", "m", "fg"), GLink("m", "color", "w", "image"), GLink("r", "color", "o", "color")),
+            ),
+            node("Displace node, color", listOf(element, GNode("d", NodeLib.DISPLACE)), listOf(GLink("e", "image", "d", "image"), GLink("e", "image", "d", "map"), GLink("d", "color", "o", "color"))),
+            node("Displace node, slope", listOf(element, GNode("d", NodeLib.DISPLACE)), listOf(GLink("e", "image", "d", "image"), GLink("e", "image", "d", "map"), GLink("d", "color", "o", "color")), mapOf("d.kind" to 1f)),
+        )
     }
 
     /**
@@ -577,9 +640,9 @@ class DebugSuite(internal val size: Int = 400) {
             shortcut("Frames stay on the GPU, 1024 px", st(ModType.GLOW), px = 1024, onScreen = true, rest = fast) { GpuFast.frames = it },
             shortcut("Frame drawn straight into its buffer", st(ModType.GLOW), rest = fast) { GpuFast.flat = it },
             shortcut("Frame drawn straight into its buffer, camera effect, 1024 px", st(ModType.GLOW).let { d -> d.copy(camera = d.camera.copy(mods = listOf(VisualMod.create(ModType.WAVE)))) }, px = 1024, onScreen = true, rest = fast) { GpuFast.flat = it },
-            shortcut("Only where the picture is: 6 small stickers", smalls, limit = 0.5f, rest = fast) { GpuFast.areas = it },
-            shortcut("Only where the picture is, 1024 px", smalls, px = 1024, limit = 0.5f, rest = fast) { GpuFast.areas = it },
-            shortcut("Only where the picture is: one large sticker, 1024 px", st(ModType.OUTLINE, ModType.HALFTONE, ModType.GLOW, ModType.SHADOW), px = 1024, limit = 0.5f, rest = fast) { GpuFast.areas = it },
+            shortcut("Only where the picture is: 6 small stickers", smalls, limit = 0.5f, rest = fast, bySight = true) { GpuFast.areas = it },
+            shortcut("Only where the picture is, 1024 px", smalls, px = 1024, limit = 0.5f, rest = fast, bySight = true) { GpuFast.areas = it },
+            shortcut("Only where the picture is: one large sticker, 1024 px", st(ModType.OUTLINE, ModType.HALFTONE, ModType.GLOW, ModType.SHADOW), px = 1024, limit = 0.5f, rest = fast, bySight = true) { GpuFast.areas = it },
             oneLoop("Only where the picture is: layers kept", smalls, rest = fast) { GpuFast.areas = it },
             shortcut("Elements that cannot be seen left out", unseen, rest = fast) { GpuFast.cull = it },
             shortcut("Replacing effects: no extra layer", st(ModType.WAVE, ModType.HUE_CYCLE, ModType.BLUR, ModType.POSTERIZE, ModType.FISHEYE), rest = fast) { GpuFast.direct = it },

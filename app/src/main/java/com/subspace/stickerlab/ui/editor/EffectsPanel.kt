@@ -1,5 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.ArrowDropDown
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
@@ -199,7 +202,7 @@ import com.subspace.stickerlab.data.ModSpecs
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.VisualMod
-import com.subspace.stickerlab.ui.common.ColorRow
+import com.subspace.stickerlab.ui.common.HueRow
 import com.subspace.stickerlab.ui.common.CompactToggle
 import com.subspace.stickerlab.ui.common.LocalPropHost
 import com.subspace.stickerlab.ui.common.dropSlot
@@ -353,7 +356,7 @@ fun EffectsPanel(
                 ModCard(
                     m, i, shown.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace,
                     onMenu = { host?.open(Props.mod(el.id, m.id)) }, onTiming = { onTiming("fx:${m.id}") }, dragHandle = handle,
-                    sceneBlend = if (m.id == sceneMixId) el.blend else null,
+                    sceneBlend = if (m.id == sceneMixId) sceneBlendOf(el, m) else null,
                     onAddBelow = onAdd,
                 )
             }
@@ -523,14 +526,20 @@ private fun ModCard(
         var blendMenu by remember { mutableStateOf(false) }
         val bs = if (sceneBlend != null) null else ModBlend.choices(m.type)
         val sbs = com.subspace.stickerlab.data.ElementBlend.entries
-        val pickScene = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { it.copy(blend = b) } }
+        val pickScene = { b: com.subspace.stickerlab.data.ElementBlend -> vm.editSel { withSceneBlend(it, m.id, b) } }
         Box {
             com.subspace.stickerlab.ui.common.BlendButton(
                 label = if (sceneBlend != null) "Scene: " + sceneBlend.label else m.blend.label,
                 color = if (sceneBlend != null) SCENE_BLEND_ORANGE else MaterialTheme.colorScheme.primary,
                 clickLabel = if (sceneBlend != null) "Blend modes of the Panel over the scene" else "Blend modes",
             ) { blendMenu = !blendMenu }
-            if (sceneBlend != null) com.subspace.stickerlab.ui.common.BlendMenu(blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene") { i -> pickScene(sbs[i]) }
+            if (sceneBlend != null) {
+                val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.Scene(elId, m.id)) else null
+                com.subspace.stickerlab.ui.common.BlendMenu(
+                    blendMenu, { blendMenu = false }, sbs.map { it.label }, sbs.indexOf(sceneBlend), "Blend over the scene",
+                    previews = pv?.previews, showPreviews = pv?.show == true, onShowPreviews = pv?.setShow,
+                ) { i -> pickScene(sbs[i]) }
+            }
             else {
                 val pv = if (blendMenu) blendPreviewUi(true, BlendTarget.Fx(elId, m.id, bs!!)) else null
                 com.subspace.stickerlab.ui.common.BlendMenu(
@@ -630,7 +639,7 @@ private fun ModCard(
                     }
                     // a Node effect: its editor, also while the card is folded
                     if (m.type == ModType.NODE_FX && bar.shows(com.subspace.stickerlab.data.FxBarItem.NODES)) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes", tint = CODE_ORANGE) { openNodes(elId, m.id) } }
-                    BarButton(Icons.Filled.MoreHoriz, "Copy / paste / link / delete", onClick = onMenu)
+                    BarButton(Icons.Filled.MoreHoriz, "Variant / copy / paste / link / delete", onClick = onMenu)
                 }
             }
         }
@@ -643,7 +652,7 @@ private fun ModCard(
             else "On an element it works as if the element were round. For the whole scene and its layers, add it to the camera.",
         )
         // the settings in boxes by what they change (open / closed remembered per effect type)
-        val shownParams = spec.params.filter { p -> m.type != ModType.GRAB_PASS && p.visible?.invoke { k -> m.p(k) } != false }
+        val shownParams = spec.params.filter { p -> m.type != ModType.GRAB_PASS && m.type != ModType.MASK && p.visible?.invoke { k -> m.p(k) } != false }
         // a border's "Cut off outside": with the mixing options (how it is combined with the frame)
         val cutParam = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) shownParams.firstOrNull { it.key == "cut" } else null
         val bySection = shownParams.filter { it !== cutParam }.groupBy { fxSection(it.key, it.label) }
@@ -672,7 +681,10 @@ private fun ModCard(
                 if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link the text") { host.open(textPath) }
             }
         }
-        val lookPart = if (look.isEmpty()) null else SettingPart(boxKey("look"), if (hasColors || hasPlace || hasMotion) "Look" else "Settings", look.size) { params(look) }
+        val lookPart = if (look.isEmpty()) null else SettingPart(boxKey("look"), if (hasColors || hasPlace || hasMotion) "Look" else "Settings", look.size) {
+            params(look)
+            if (m.type == ModType.BACKGROUND) CutShapeRow(m, elId, ui.doc, { set(it, true) }, vm::commit)
+        }
         val gradientPart = if (m.type != ModType.GRADIENT) null else SettingPart(boxKey("gradient"), "Gradient") {
             GradientVariableRow(m, elId, vm)
             GradientEditor(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
@@ -683,6 +695,9 @@ private fun ModCard(
         val grabPart = if (m.type != ModType.GRAB_PASS) null else SettingPart(boxKey("grab"), "Grab pass") {
             GrabSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         }
+        val maskPart = if (m.type != ModType.MASK) null else SettingPart(boxKey("mask"), "Mask") {
+            MaskSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
+        }
         val nodesPart = if (m.type != ModType.NODE_FX) null else SettingPart(boxKey("nodes"), "Nodes") {
             NodeGraphSummary(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
         }
@@ -690,9 +705,8 @@ private fun ModCard(
             params(colorParams)
             colorRows.forEach { cs ->
                 val path = Props.modColor(elId, m.id, cs.key)
-                ColorRow(
-                    cs.label, m.c(cs.key), PATTERN_COLORS,
-                    onPick = { v -> set(m.copy(colors = m.colors + (cs.key to v)), false) },
+                HueRow(
+                    cs.label, m.c(cs.key), { v -> set(m.copy(colors = m.colors + (cs.key to v)), true) }, vm::commit,
                     onCustom = { onColor("${m.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path,
                 )
             }
@@ -762,11 +776,11 @@ private fun ModCard(
                 com.subspace.stickerlab.ui.common.ChoiceBar(ModSpace.entries.toList(), { it == m.space }, { it.label }) { sp -> set(m.copy(space = sp), false) }
             }
         }
-        // the boxes in bundles behind category icons on their left (or all as foldouts: app setting)
+        // the boxes in bundles behind category buttons on top of them (or all as foldouts: app setting)
         SettingBundles(
             "fxtab/${m.type.name}",
             listOf(
-                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, nodesPart, textPart, lookPart, gradientPart, curvesPart)),
+                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, lookPart, gradientPart, curvesPart)),
                 SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(mixPart, colorsPart)),
                 SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(motionPart, placePart)),
             ),
@@ -917,6 +931,7 @@ fun ColorAdjustSection(ui: EditorUi, vm: EditorViewModel) {
 fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c) {
     FxCat.COLOR_SHIFT -> Icons.Filled.Gradient
     FxCat.COLOR -> Icons.Filled.Palette
+    FxCat.SPECIAL -> Icons.Filled.AccountTree
     FxCat.FILTER -> Icons.Filled.FilterVintage
     FxCat.CAM_FILTER -> Icons.Filled.CameraAlt
     FxCat.RETRO -> Icons.Filled.Tv
@@ -1007,6 +1022,7 @@ fun pageIcon(p: FxPage): ImageVector = when (p) {
     FxPage.FX_GLITCH -> Icons.Filled.BrokenImage
     FxPage.FX_MOMENTS -> Icons.Filled.SwapHoriz
     FxPage.FX_DEPTH -> Icons.Filled.Layers
+    FxPage.FX_SPECIAL -> Icons.Filled.AccountTree
     FxPage.DC_WEAR -> Icons.Filled.Face
     FxPage.DC_AROUND -> Icons.Filled.AutoAwesome
     FxPage.DC_SIGNS -> Icons.Filled.ChatBubble
@@ -1157,11 +1173,16 @@ fun AddEffectGrid(
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
     val bs = com.subspace.stickerlab.anim.BgStyles
     val marks = LocalFavorites.current
+    val look = LocalFxTileLook.current
+    // types that are a variant of another entry are found in that one's variants (a favorite stays listed)
+    fun listed() = menuCats(kind).map { (c, l) ->
+        c to l.filter { it.type !in com.subspace.stickerlab.data.FxVariants.merged || com.subspace.stickerlab.data.Favorites.fx(it.type) in marks }
+    }.filter { it.second.isNotEmpty() }
     @Composable
     fun bgTiles(indices: List<Int>) = ColumnGrid(indices, columns) { i ->
         val st = bs.styles[i]
         PickerTile(
-            st.name, favorite = com.subspace.stickerlab.data.Favorites.bg(i) in marks, preview = i == triedBg, dim = false, picture = Color(st.colors[0]),
+            st.name, favorite = com.subspace.stickerlab.data.Favorites.bg(i) in marks, named = look.names || bgPreviews[i] == null, preview = i == triedBg, dim = false, picture = Color(st.colors[0]),
             onClick = { if (onTryBg == null || i == triedBg) onPickBg?.invoke(i) else onTryBg(i) },
             onHold = null,
         ) {
@@ -1194,8 +1215,8 @@ fun AddEffectGrid(
         // a match's category with its page, so it can be found again without searching
         fun found(c: FxCat) = if (FxPage.of(c.tab).size > 1) "${c.page.label} › ${c.label}" else c.label
         val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text", FxTab.DECALS to "Decals", FxTab.SCREEN to "Screen space", FxTab.BORDERS to "Borders")
-        val fxHits = menuCats(kind).filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
-            .map { (c, l) -> c to l.filter { hit(it.label, c.label, c.page.label, tabNames[c.tab].orEmpty()) } }.filter { it.second.isNotEmpty() }
+        val fxHits = listed().filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
+            .map { (c, l) -> c to l.filter { hit(it.label, c.label, c.page.label, tabNames[c.tab].orEmpty(), *com.subspace.stickerlab.data.FxVariants.namesOf(it.type).toTypedArray()) } }.filter { it.second.isNotEmpty() }
         val bgHits = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
             .filter { it.second.isNotEmpty() }
         val favFx = liftFx(fxHits)
@@ -1225,11 +1246,11 @@ fun AddEffectGrid(
         val pg = shownFxPage(FxTab.BACKGROUNDS, page)
         // (the tab's favorites, whichever page is picked)
         val every = FxPage.of(FxTab.BACKGROUNDS).flatMap { BgPages.of(it) }
-        val favFx = liftFx(menuCats(kind).filter { it.first.tab == FxTab.BACKGROUNDS })
+        val favFx = liftFx(listed().filter { it.first.tab == FxTab.BACKGROUNDS })
         val favBg = liftBg(every.flatMap { ci -> bs.styles.indices.filter { bs.styles[it].cat == ci } })
         val at = if (favFx.isEmpty() && favBg.isEmpty()) 0 else 1
         val variations = com.subspace.stickerlab.data.Favorites.without((if (allPages) every else BgPages.of(pg)).map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci } }, favBg)
-        val own = com.subspace.stickerlab.data.Favorites.without(menuCats(kind).filter { if (allPages) it.first.tab == FxTab.BACKGROUNDS else it.first.page == pg }, favFx)
+        val own = com.subspace.stickerlab.data.Favorites.without(listed().filter { if (allPages) it.first.tab == FxTab.BACKGROUNDS else it.first.page == pg }, favFx)
         if (nav != null) androidx.compose.runtime.SideEffect {
             nav.groups = favoriteGroup.take(at) + variations.map { (i, _) -> bs.CATEGORIES[i] to bgCategoryIcon(i) } + own.map { (c, _) -> c.label to catIcon(c) }
         }
@@ -1252,10 +1273,10 @@ fun AddEffectGrid(
     val pg = shownFxPage(shownTab, page)
     val inPages = if (allPages) {
         val order = FxPage.of(shownTab)
-        menuCats(kind).filter { it.first.page in order }.sortedBy { order.indexOf(it.first.page) }
-    } else menuCats(kind).filter { it.first.page == pg }
+        listed().filter { it.first.page in order }.sortedBy { order.indexOf(it.first.page) }
+    } else listed().filter { it.first.page == pg }
     // (the tab's favorites, whichever page is picked)
-    val favs = liftFx(menuCats(kind).filter { it.first.tab == shownTab })
+    val favs = liftFx(listed().filter { it.first.tab == shownTab })
     val at = if (favs.isEmpty()) 0 else 1
     val groups = com.subspace.stickerlab.data.Favorites.without(inPages, favs)
     if (nav != null) androidx.compose.runtime.SideEffect { nav.groups = favoriteGroup.take(at) + groups.map { (c, _) -> c.label to catIcon(c) } }
@@ -1292,9 +1313,9 @@ fun defaultFxTab(kind: ElementKind?) = if (kind == ElementKind.BACKGROUND) FX_TA
 /** [tab] as shown for [kind] (the Text tab falls back to Effects where texts have no effects). */
 fun shownFxTab(tab: Int, kind: ElementKind?) = if (tab == FX_TAB_TEXT && !textAllowed(kind)) FX_TAB_EFFECTS else tab
 
-/** The add-effect menu's tabs as icon buttons ([cell] wide each): Effects, Decals, Backgrounds, Text (where allowed). */
+/** The add-effect menu's main categories as a dropdown: Effects, Decals, Backgrounds, Text (where allowed). */
 @Composable
-fun FxTabIcons(kind: ElementKind?, tab: Int, cell: androidx.compose.ui.unit.Dp = 36.dp, onTab: (Int) -> Unit) {
+fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
     val tabs = listOfNotNull(
         Triple(FX_TAB_EFFECTS, Icons.Filled.AutoAwesome, "Effects"),
         Triple(FX_TAB_DECALS, Icons.Filled.EmojiEmotions, "Decals"),
@@ -1303,7 +1324,7 @@ fun FxTabIcons(kind: ElementKind?, tab: Int, cell: androidx.compose.ui.unit.Dp =
         Triple(FX_TAB_BORDERS, Icons.Filled.BorderOuter, "Borders"),
         if (textAllowed(kind)) Triple(FX_TAB_TEXT, Icons.Filled.TextFields, "Text effects") else null,
     )
-    MenuTabIcons(tabs, shownFxTab(tab, kind), cell, onTab)
+    MenuTabIcons(tabs, shownFxTab(tab, kind), onTab)
 }
 
 /** The pastel colors of an add menu's main categories, in their order. */
@@ -1316,25 +1337,35 @@ private val TAB_PASTELS = listOf(
     Color(0xFFF6ECA0), // butter
 )
 
-/** A menu's tabs as a pill of icon buttons ([tabs]: index, icon, label), each in its own pastel color; [shown] is filled with it. */
+/**
+ * A menu's main categories ([tabs]: index, icon, label) as a dropdown: the button is the icon of the
+ * one [shown] in its pastel color, a tap lists them all by name.
+ */
 @Composable
-fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, cell: androidx.compose.ui.unit.Dp = 36.dp, onTab: (Int) -> Unit) {
-    Row(
-        Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // pastel icons vanish on a light pill: a deeper shade of them there
-        val light = MaterialTheme.colorScheme.surfaceVariant.luminance() > 0.5f
-        tabs.forEachIndexed { n, (i, icon, label) ->
-            val on = i == shown
-            val pastel = TAB_PASTELS[n % TAB_PASTELS.size]
-            Box(
-                Modifier.size(width = cell, height = 30.dp).clip(RoundedCornerShape(15.dp))
-                    .background(if (on) pastel else Color.Transparent)
-                    .clickable { onTab(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, label, Modifier.size(18.dp), tint = if (on) lerp(pastel, Color.Black, 0.75f) else if (light) lerp(pastel, Color.Black, 0.5f) else pastel)
+fun MenuTabIcons(tabs: List<Triple<Int, ImageVector, String>>, shown: Int, onTab: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val at = tabs.indexOfFirst { it.first == shown }.coerceAtLeast(0)
+    val pastel = TAB_PASTELS[at % TAB_PASTELS.size]
+    val ink = lerp(pastel, Color.Black, 0.75f)
+    // pastel icons vanish on a light menu: a deeper shade of them there
+    val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    Box {
+        Row(
+            Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(pastel).clickable { open = true }.padding(start = 9.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(tabs[at].second, "Category: ${tabs[at].third}", Modifier.size(18.dp), tint = ink)
+            Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp), tint = ink)
+        }
+        DropdownMenu(open, { open = false }) {
+            tabs.forEachIndexed { n, (i, icon, label) ->
+                val c = TAB_PASTELS[n % TAB_PASTELS.size]
+                DropdownMenuItem(
+                    leadingIcon = { Icon(icon, null, Modifier.size(18.dp), tint = if (light) lerp(c, Color.Black, 0.5f) else c) },
+                    text = { Text(label, fontSize = 13.sp, fontWeight = if (i == shown) FontWeight.Bold else FontWeight.Normal) },
+                    onClick = { open = false; onTab(i) },
+                    modifier = Modifier.height(40.dp),
+                )
             }
         }
     }
@@ -1427,8 +1458,12 @@ private fun EffectTiles(
     previews: Map<ModType, com.subspace.stickerlab.anim.FrameStrip>, tick: Int,
     tried: ModType?, onTry: ((ModType) -> Unit)?, onPick: (ModType) -> Unit,
 ) = ColumnGrid(specs, columns) { s ->
+    val look = LocalFxTileLook.current
     PickerTile(
-        s.label, favorite = com.subspace.stickerlab.data.Favorites.fx(s.type) in LocalFavorites.current, preview = s.type == tried, dim = false, picture = Color.Transparent,
+        s.label, count = if (look.counts) remember(s.type, look.saved) { com.subspace.stickerlab.data.FxVariants.count(s.type, look.saved) } else 0,
+        // (without a picture the name is all there is to go by)
+        named = look.names || previews[s.type] == null,
+        favorite = com.subspace.stickerlab.data.Favorites.fx(s.type) in LocalFavorites.current, preview = s.type == tried, dim = false, picture = Color.Transparent,
         // tap = try it (tap it again = keep it); holding does nothing
         onClick = { if (onTry == null || s.type == tried) onPick(s.type) else onTry(s.type) },
         onHold = null,
@@ -1480,7 +1515,7 @@ private fun bgCategoryIcon(i: Int): androidx.compose.ui.graphics.vector.ImageVec
 }
 
 /** A light checkerboard so transparent previews read as transparent. */
-private val CheckerBrush = androidx.compose.ui.graphics.Brush.linearGradient(
+internal val CheckerBrush = androidx.compose.ui.graphics.Brush.linearGradient(
     listOf(androidx.compose.ui.graphics.Color(0xFF3A3A44), androidx.compose.ui.graphics.Color(0xFF2A2A32)),
 )
 

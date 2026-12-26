@@ -39,6 +39,7 @@ fun Effects.holoFoil(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
     paint.shader = null
     val sp = m.p("sparkle")
+    val shape = m.i("glint")
     if (sp > 0f) {
         val path = Path()
         val rng = Rng(77 + ctx.seed)
@@ -49,7 +50,13 @@ fun Effects.holoFoil(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             val v = sin(PIF * frac(ctx.t * max(1, kotlin.math.abs(m.i("speed"))) * 2 + ph)).let { it * it * it }
             if (v < 0.05f) continue
             paint.alpha = (255 * v * sp).roundToInt()
-            starPath(path, x, y, 0.012f * u * (0.5f + v))
+            val r = 0.012f * u * (0.5f + v)
+            when (shape) {
+                1 -> { path.reset(); path.addCircle(x, y, r * 0.55f, Path.Direction.CW) }
+                2 -> { path.reset(); path.moveTo(x, y - r); path.lineTo(x + r * 0.6f, y); path.lineTo(x, y + r); path.lineTo(x - r * 0.6f, y); path.close() }
+                3 -> { path.reset(); path.moveTo(x, y + r * 0.8f); path.cubicTo(x - r * 1.3f, y - r * 0.1f, x - r * 0.5f, y - r, x, y - r * 0.3f); path.cubicTo(x + r * 0.5f, y - r, x + r * 1.3f, y - r * 0.1f, x, y + r * 0.8f); path.close() }
+                else -> starPath(path, x, y, r)
+            }
             c.drawPath(path, paint)
         }
     }
@@ -63,7 +70,11 @@ fun Effects.glitter(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val col = m.c("color")
     val amt = m.p("amount")
     val seed = m.i("seed")
-    if (this is GpuEffects) GpuPixelOps.glitter(g, density, sp, ctx.t, col, amt, seed, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
+    val mixed = m.p("variety")
+    val round = m.i("grains") == 1
+    // above the usual 0.4 the grains also get purer colors
+    val purity = if (mixed <= 0.4f) 0.35f else 0.35f + (mixed - 0.4f) / 0.6f * 0.65f
+    if (this is GpuEffects && mixed == 0.4f && !round) GpuPixelOps.glitter(g, density, sp, ctx.t, col, amt, seed, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
             val i = y * w + x
@@ -71,14 +82,26 @@ fun Effects.glitter(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             if (al == 0) continue
             val gx = (x / g).toInt(); val gy = (y / g).toInt()
             if (hash01(gx, gy, seed) > density) continue
+            if (round && g > 1.5f) {
+                val dx = x + 0.5f - (gx + 0.5f) * g; val dy = y + 0.5f - (gy + 0.5f) * g
+                if (dx * dx + dy * dy > g * g * 0.25f) continue
+            }
             val ph = hash01(gx, gy, seed + 17)
             val tw = if (sp == 0) ph else (0.5f + 0.5f * cos(TAU * (sp * ctx.t + ph))).let { it * it * it * it }
             // each grain a slightly different hue
-            val hueCol = Px.lerp(col, Color.HSVToColor(floatArrayOf(ph * 360f, 0.35f, 1f)), 0.4f)
+            val hueCol = Px.lerp(col, Color.HSVToColor(floatArrayOf(ph * 360f, purity, 1f)), mixed)
             dst[i] = Px.withAlpha(hueCol, (al * tw * amt).roundToInt())
         }
     }
 }
+
+/** The six reflection colors of each chrome finish. */
+private val CHROME_FINISHES: List<IntArray> = listOf(
+    longArrayOf(0xFF1C2230, 0xFF5A6A88, 0xFFE8F0FF, 0xFF303030, 0xFF8A7058, 0xFFF4E8D8),
+    longArrayOf(0xFF2A1A00, 0xFF9A6A10, 0xFFFFF0B0, 0xFF4A3000, 0xFFC89020, 0xFFFFE080),
+    longArrayOf(0xFF101010, 0xFF404248, 0xFFFFFFFF, 0xFF18181C, 0xFF6A6C72, 0xFFD8DAE0),
+    longArrayOf(0xFF3A0CA3, 0xFF00B4D8, 0xFFCAFFBF, 0xFFFF006E, 0xFFFFBE0B, 0xFFE0C3FC),
+).map { a -> IntArray(a.size) { a[it].toInt() } }
 
 fun Effects.chrome(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val bands = m.i("bands").coerceAtLeast(1)
@@ -86,7 +109,7 @@ fun Effects.chrome(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val tint = m.c("tint")
     val amt = m.p("amount")
     // sky above, dark horizon, warm ground: a classic chrome reflection
-    val lut = intArrayOf(0xFF1C2230.toInt(), 0xFF5A6A88.toInt(), 0xFFE8F0FF.toInt(), 0xFF303030.toInt(), 0xFF8A7058.toInt(), 0xFFF4E8D8.toInt())
+    val lut = CHROME_FINISHES[m.i("finish").coerceIn(0, CHROME_FINISHES.size - 1)]
     if (this is GpuEffects) GpuPixelOps.chrome(bands, shift, tint, amt, lut, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         val d = Px.distance(src, w, h, cap = 12f)
@@ -109,7 +132,8 @@ fun Effects.glass(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val clear = m.p("clear")
     val tint = m.c("tint")
     val sp = m.i("speed")
-    val bw = max(2f, 0.05f * ctx.unit)
+    val bw = max(2f, 0.05f * ctx.unit) * m.p("bevel")
+    val wave = 0.15f * ctx.unit * m.p("ripple")
     return pixelOp(ctx, c) { src, dst ->
         val d = Px.distance(src, w, h, cap = bw)
         fun hgt(x: Int, y: Int): Float {
@@ -121,7 +145,7 @@ fun Effects.glass(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             val al = Px.a(src[i])
             if (al == 0) continue
             var gx = hgt(x + 1, y) - hgt(x - 1, y); var gy = hgt(x, y + 1) - hgt(x, y - 1)
-            if (sp > 0) { gx += 0.15f * sin(TAU * (y / (0.15f * ctx.unit) + sp * ctx.t)); gy += 0.15f * cos(TAU * (x / (0.15f * ctx.unit) + sp * ctx.t)) }
+            if (sp > 0) { gx += 0.15f * sin(TAU * (y / wave + sp * ctx.t)); gy += 0.15f * cos(TAU * (x / wave + sp * ctx.t)) }
             val jx = if (frost > 0f) (hash01(x, y, 3) - 0.5f) * 2f * frost else 0f
             val jy = if (frost > 0f) (hash01(x, y, 5) - 0.5f) * 2f * frost else 0f
             val v = Px.sample(src, w, h, x + 0.5f - gx * refr + jx, y + 0.5f - gy * refr + jy)
@@ -153,13 +177,17 @@ fun Effects.innerGlow(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val sp = m.i("speed")
     val amt = m.p("amount") * (if (sp == 0) 1f else 0.55f + 0.45f * cos(TAU * sp * ctx.t))
     val L = lightDir(m, ctx, m.p("angle"))
+    val inner = m.c("color2")
+    val blend = m.p("gradient") > 0.5f
     return pixelOp(ctx, c) { src, dst ->
         if (!shadow) {
             val d = Px.distance(src, w, h, cap = r)
             for (i in src.indices) {
                 val al = Px.a(src[i]); if (al == 0) continue
                 val k = (1f - d[i] / r).coerceIn(0f, 1f)
-                dst[i] = Px.withAlpha(col, (al * k * k * amt * Color.alpha(col) / 255f).roundToInt())
+                // from the second color deep inside to the first at the edge
+                val cc = if (blend) Px.lerp(inner, col, k) else col
+                dst[i] = Px.withAlpha(cc, (al * k * k * amt * Color.alpha(col) / 255f).roundToInt())
             }
         } else {
             // the outside, moved along the light, blurred: shadow falling in from the lit edge
@@ -183,6 +211,8 @@ fun Effects.rimLight(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val col = m.c("color")
     val L = lightDir(m, ctx, m.p("angle") + 360f * m.i("speed") * ctx.t)
     val amt = m.p("amount")
+    val back = m.p("back")
+    val col2 = m.c("color2")
     return pixelOp(ctx, c) { src, dst ->
         val d = Px.distance(src, w, h, cap = width * 3)
         val sm = Px.blur(d, w, h, 1)
@@ -193,9 +223,12 @@ fun Effects.rimLight(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
             val nx = sm[i - 1] - sm[i + 1]; val ny = sm[i - w] - sm[i + w]
             val nl = hypot(nx, ny)
             if (nl < 1e-4f) continue
-            val facing = (-(nx * L.x + ny * L.y) / nl).coerceIn(0f, 1f)
-            val k = facing * (1f - d[i] / width).coerceIn(0f, 1f)
-            dst[i] = Px.withAlpha(col, (al * k * amt).roundToInt())
+            val lit = -(nx * L.x + ny * L.y) / nl
+            val facing = lit.coerceIn(0f, 1f)
+            val rim = (1f - d[i] / width).coerceIn(0f, 1f)
+            // the sides turned away from the light get the second one
+            val behind = if (back > 0f) (-lit).coerceIn(0f, 1f) * back else 0f
+            dst[i] = if (behind > 0f) Px.withAlpha(col2, (al * behind * rim * amt).roundToInt()) else Px.withAlpha(col, (al * facing * rim * amt).roundToInt())
         }
     }
 }
@@ -208,20 +241,34 @@ fun Effects.extrude(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val n = depth.roundToInt().coerceIn(2, 80)
     val side = m.c("color")
     val shade = m.p("shade")
+    val far = m.c("end")
+    val farA = Color.alpha(far) / 255f
+    val twist = m.p("twist") * 30f
+    val taper = m.p("taper")
     val mat = Matrix()
     for (i in n downTo 1) {
         val k = i / n.toFloat()
         val dk = 1f - shade * 0.7f * k
-        val sa = Color.alpha(side) / 255f
+        var sa = Color.alpha(side) / 255f
+        var sideC = side
+        if (farA > 0f) {
+            // the side goes over into the back color (which may be all the color there is)
+            val q = k * farA
+            sideC = if (sa <= 0f) far else Px.lerp(side, far, q)
+            sa = if (sa <= 0f) q else sa + (1f - sa) * q
+        }
         val cm = ColorMatrix(floatArrayOf(
-            dk * (1 - sa), 0f, 0f, 0f, Color.red(side) * sa * dk,
-            0f, dk * (1 - sa), 0f, 0f, Color.green(side) * sa * dk,
-            0f, 0f, dk * (1 - sa), 0f, Color.blue(side) * sa * dk,
+            dk * (1 - sa), 0f, 0f, 0f, Color.red(sideC) * sa * dk,
+            0f, dk * (1 - sa), 0f, 0f, Color.green(sideC) * sa * dk,
+            0f, 0f, dk * (1 - sa), 0f, Color.blue(sideC) * sa * dk,
             0f, 0f, 0f, 1f, 0f,
         ))
         paint.reset(); paint.isFilterBitmap = true
         paint.colorFilter = ColorMatrixColorFilter(cm)
-        mat.setTranslate(dx * depth * k, dy * depth * k)
+        mat.reset()
+        if (taper > 0f) { val s = 1f - taper * 0.6f * k; mat.postScale(s, s, ctx.center.x, ctx.center.y) }
+        if (twist != 0f) mat.postRotate(twist * k, ctx.center.x, ctx.center.y)
+        mat.postTranslate(dx * depth * k, dy * depth * k)
         ctx.layer.draw(c, mat, paint)
     }
     paint.colorFilter = null
@@ -237,11 +284,14 @@ fun Effects.longShadow(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val col = m.c("color")
     val n = (len / 1.5f).roundToInt().coerceIn(2, 160)
     val fade = m.p("fade") > 0.5f
+    val far = m.c("end")
+    val farA = Color.alpha(far) / 255f
     for (i in n downTo 1) {
         val k = i / n.toFloat()
         val a = m.p("amount") * (if (fade) 1f - k else 1f)
         // each step on its own: the sum would darken where steps overlap, so steps are drawn opaque…
-        drawTinted(c, mask, dx * len * k, dy * len * k, col, (255 * a.coerceIn(0f, 1f)).roundToInt())
+        val cc = if (farA > 0f) Px.lerp(col, Px.withAlpha(far, Color.alpha(col)), k * farA) else col
+        drawTinted(c, mask, dx * len * k, dy * len * k, cc, (255 * a.coerceIn(0f, 1f)).roundToInt())
     }
     return Effects.Out.DRAWN_NO_CLIP
 }
@@ -258,7 +308,12 @@ fun Effects.paperSticker(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     val lift = m.p("lift")
     if (lift > 0f) {
         val sm = alphaMask(ctx.layer, (0.01f + 0.03f * lift) * u + border)
-        drawTinted(c, sm, 0f, (0.008f + 0.02f * lift) * u * (1f + 0.3f * flutter), 0xFF000000.toInt(), (120 * lift).roundToInt())
+        val off = (0.008f + 0.02f * lift) * u * (1f + 0.3f * flutter)
+        val from = m.p("shadowAngle")
+        val sa = Math.toRadians(from.toDouble())
+        val sdx = if (from == 90f) 0f else off * cos(sa).toFloat()
+        val sdy = if (from == 90f) off else off * sin(sa).toFloat()
+        drawTinted(c, sm, sdx, sdy, m.c("shadow"), (120 * lift).roundToInt())
     }
     if (border >= 0.5f) {
         val al = alphaMask(ctx.layer, 0f)
@@ -329,7 +384,8 @@ fun Effects.peelCorner(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val nx = -ox * 0.7071f; val ny = -oy * 0.7071f
     val flap = Path(tri).apply { transform(refl) }
     paint.reset(); paint.isAntiAlias = true
-    paint.shader = LinearGradient(mid.x, mid.y, mid.x + nx * d * 1.4f, mid.y + ny * d * 1.4f, 0x55000000, 0x00000000, Shader.TileMode.CLAMP)
+    val dark = (0x55 * m.p("shade")).roundToInt().coerceIn(0, 255) shl 24
+    paint.shader = LinearGradient(mid.x, mid.y, mid.x + nx * d * 1.4f, mid.y + ny * d * 1.4f, dark, 0x00000000, Shader.TileMode.CLAMP)
     c.save(); c.clipPath(flap)
     paint.blendMode = BlendMode.SRC_ATOP
     c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)

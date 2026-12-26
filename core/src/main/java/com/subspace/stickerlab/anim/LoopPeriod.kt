@@ -18,10 +18,15 @@ import kotlin.math.abs
  */
 object LoopPeriod {
     private val byName = ModType.entries.associateBy { it.name }
-    private val looping: Set<ModType> = LOOPING_NAMES.split(Regex("\\s+")).mapNotNullTo(HashSet()) { byName[it] }
 
-    private fun timelessNow(m: VisualMod): Boolean {
-        val keys = TIMELESS[m.type] ?: return false
+    /** "NAME:key,key …" as effects and the settings that must stay as added. */
+    private fun listed(names: String): Map<ModType, List<String>> = names.split(Regex("\\s+")).mapNotNull { entry ->
+        val type = byName[entry.substringBefore(':')] ?: return@mapNotNull null
+        type to entry.substringAfter(':', "").split(',').filter { it.isNotEmpty() }
+    }.toMap()
+
+    private fun holds(m: VisualMod, list: Map<ModType, List<String>>): Boolean {
+        val keys = list[m.type] ?: return false
         return keys.all { k -> m.spec.param(k)?.let { m.p(k) == it.default } ?: true }
     }
 
@@ -38,17 +43,18 @@ object LoopPeriod {
      * The two lists are what [LoopProbeTest] finds when it draws every effect one period apart;
      * the test fails when one of them no longer holds. An effect in neither list is never reused.
      */
-    /** Effects with a "speed" that look the same again after 1 / speed of the loop. */
-    val LOOPING: Set<ModType> get() = looping
+    /**
+     * Effects with a "speed" that look the same again after 1 / speed of the loop, and the settings
+     * that must stay as added for that.
+     */
+    val LOOPING_WITH: Map<ModType, List<String>> = listed(LOOPING_NAMES)
+    val LOOPING: Set<ModType> get() = LOOPING_WITH.keys
 
     /**
      * Effects that do not change over time (those with a "speed": at speed 0), and the settings that
      * must stay as added for that (a rainbow or a flicker moves without a speed).
      */
-    val TIMELESS: Map<ModType, List<String>> = TIMELESS_NAMES.split(Regex("\\s+")).mapNotNull { entry ->
-        val type = byName[entry.substringBefore(':')] ?: return@mapNotNull null
-        type to entry.substringAfter(':', "").split(',').filter { it.isNotEmpty() }
-    }.toMap()
+    val TIMELESS: Map<ModType, List<String>> = listed(TIMELESS_NAMES)
 
 
     private class Cached(val doc: AnimDoc, val size: Int, val src: StickerSource, val generation: Int, val info: Info)
@@ -155,12 +161,21 @@ object LoopPeriod {
         val out = ArrayList<(Int) -> Boolean>()
         for (m in el.mods) {
             if (!m.on || m.opacity <= 0f) continue
-            if (m.anchor.mode != AnchorMode.DEFAULT || !m.timing.isLinear) return null
+            if (m.anchor.mode != AnchorMode.DEFAULT || !m.timing.isLinear || m.cutElement != null) return null
             if (m.type == ModType.NODE_FX) { out += nodeCheck(m, n, size) ?: return null; continue }
+            // a flowing gradient fill moves on its own
+            val flow = if (BorderFill.on(m)) abs(m.i("flow")) else 0
+            if (flow != 0) out += { p -> (flow.toLong() * p) % n == 0L }
             val speed = if (m.spec.param("speed") != null) abs(m.i("speed")) else 0
-            if (speed == 0) { if (timelessNow(m)) continue else return null }
-            if (m.type !in LOOPING) return null
+            if (speed == 0) { if (holds(m, TIMELESS)) continue else return null }
+            if (!holds(m, LOOPING_WITH)) return null
             out += { p -> (speed.toLong() * p) % n == 0L }
+            if (m.type == ModType.SPARKLES) {
+                // their orbit and their color cycle run over the whole loop
+                val orbit = abs(m.i("orbit"))
+                if (orbit != 0) out += { p -> (orbit.toLong() * p) % n == 0L }
+                if (m.p("rainbow") > 0.5f) out += { p -> p % n == 0 }
+            }
         }
         return out
     }
@@ -174,7 +189,7 @@ object LoopPeriod {
         val plan = NodePlans.of(g, m)
         val ir = plan.ir
         if (plan.grabs.isNotEmpty() || plan.stages.any { it is NodeStage.Stack }) return null
-        if (ir.inputs.any { it is InSrc.Data } || ir.images.any { it is ImgSrc.Grab }) return null
+        if (ir.inputs.any { it is InSrc.Data } || ir.images.any { it is ImgSrc.Grab || it is ImgSrc.Buffer || (it is ImgSrc.Depth && it.of != ImgSrc.Depth.ROUND) }) return null
         val s = size.toFloat()
         fun inputs(t: Float, iter: Float, iters: Float) = FloatArray(ir.inputs.size) { i ->
             when (val src = ir.inputs[i]) {

@@ -54,7 +54,7 @@ class LineSettingsTest {
         for (t in withLines) {
             val base = VisualMod.create(t)
             var w = false; var s = false
-            for (time in floatArrayOf(0.13f, 0.41f, 0.77f)) {
+            for (time in floatArrayOf(0.13f, 0.41f, 0.77f, 0.02f)) {
                 val a = render(base, src, time)
                 if (!w) w = changed(a, render(base.copy(params = base.params + ("lineW" to 3.5f)), src, time)) > 0
                 if (!s && base.spec.param("lineSoft") != null) s = changed(a, render(base.copy(params = base.params + ("lineSoft" to 1f)), src, time)) > 0

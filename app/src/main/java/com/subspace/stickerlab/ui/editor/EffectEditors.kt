@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.checker
+import com.subspace.stickerlab.ui.common.drawChecker
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -169,7 +171,7 @@ fun GradientStopsEditor(
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (s != null) {
                 Box(
-                    Modifier.size(30.dp).clip(CircleShape).background(Color(s.color)).border(2.dp, accent, CircleShape)
+                    Modifier.size(30.dp).clip(CircleShape).checker(s.color).background(Color(s.color)).border(2.dp, accent, CircleShape)
                         .clickable { onColor(title(sel), colorPath(sel), PATTERN_COLORS) },
                 )
                 Text("Stop ${sel + 1} · ${Math.round(s.pos * 100)} %", fontSize = 12.sp)
@@ -186,13 +188,26 @@ fun GradientStopsEditor(
             MiniButton(Icons.Filled.SwapHoriz, "Reverse") { onStops(stops.map { it.copy(pos = 1f - it.pos) }, false) }
             MiniButton(Icons.Filled.ViewWeek, "Space evenly") { onStops(Gradients.even(stops.sortedBy { it.pos }.map { it.color }), false) }
         }
-        // quick colors for the selected stop
+        // how see-through the selected stop is
+        if (s != null) {
+            val full = Color(s.color).copy(alpha = 1f)
+            com.subspace.stickerlab.ui.common.CompactSlider(
+                "Alpha", (s.color ushr 24) / 2.55f, 0f..100f, 100f,
+                { v -> onStops(cur.mapIndexed { i, st -> if (i == sel) st.copy(color = (st.color and 0xFFFFFF) or (Math.round(v * 2.55f).coerceIn(0, 255) shl 24)) else st }, true) },
+                commit, format = "%.0f %%",
+                track = com.subspace.stickerlab.ui.common.SliderTrack(dim = false) { sz, _, _, _ ->
+                    drawChecker(7.dp.toPx())
+                    drawRect(Brush.horizontalGradient(listOf(full.copy(alpha = 0f), full), 0f, sz.width), size = sz)
+                },
+            )
+        }
+        // quick colors for the selected stop (its alpha stays)
         if (s != null) {
             Row(Modifier.padding(start = 4.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 PATTERN_COLORS.forEach { c ->
                     Box(
                         Modifier.size(22.dp).clip(CircleShape).background(c).border(1.dp, outline, CircleShape).clickable {
-                            val argb = c.toArgb()
+                            val argb = (c.toArgb() and 0xFFFFFF) or (s.color and 0xFF000000.toInt())
                             onStops(cur.mapIndexed { i, st -> if (i == sel) st.copy(color = argb) else st }, false)
                         },
                     )

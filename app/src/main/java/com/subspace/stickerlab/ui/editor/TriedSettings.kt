@@ -1,5 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.MotionSpecs
 import com.subspace.stickerlab.data.VisualMod
-import com.subspace.stickerlab.ui.common.ColorRow
+import com.subspace.stickerlab.ui.common.HueRow
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.Tracks
 
@@ -46,7 +49,10 @@ import com.subspace.stickerlab.ui.common.Tracks
 internal fun TriedSettings(
     ui: EditorUi, vm: EditorViewModel, trying: Pair<String, String>?, modifier: Modifier = Modifier,
     /** Beside the preview (one column) instead of under it (two columns); [onLayout] switches. */
-    side: Boolean = false, onLayout: () -> Unit = {},
+    side: Boolean = false,
+    /** The drag on its edge toward the preview (the left one beside it, else the top with the title): its size. */
+    grip: Modifier = Modifier,
+    onLayout: () -> Unit = {},
     /** Opens the color picker for one of its colors (live only, as the sliders: keeping it makes the undo step). */
     onColor: (com.subspace.stickerlab.ui.common.ColorRequest) -> Unit = {},
 ) {
@@ -56,7 +62,11 @@ internal fun TriedSettings(
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f),
         shadowElevation = 6.dp,
     ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp)) {
+        val pill = MaterialTheme.colorScheme.outline
+        // (a Surface makes its parts as large as itself: the grip in a box of its own)
+        Box(Modifier.fillMaxSize()) {
+        if (side) Box(grip.fillMaxHeight().width(18.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(4.dp, 36.dp).background(pill, RoundedCornerShape(2.dp))) }
+        Column(Modifier.fillMaxSize().padding(start = if (side) 18.dp else 10.dp, end = 10.dp, top = if (side) 6.dp else 0.dp, bottom = 6.dp)) {
             val (elId, what) = trying ?: (null to "")
             val el = elId?.let { ui.doc.element(it) }
             val mod = if (el != null && what.startsWith("fx:")) el.mods.firstOrNull { it.id == what.removePrefix("fx:") } else null
@@ -69,22 +79,28 @@ internal fun TriedSettings(
                 motion != null -> motionTitle(motion)
                 else -> "Test"
             }
+            Column(if (side) Modifier else grip) {
+            if (!side) Box(Modifier.fillMaxWidth().height(14.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(36.dp, 4.dp).background(pill, RoundedCornerShape(2.dp))) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Tune, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(6.dp))
                 Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (!side && (mod != null || motion != null || stackFx != null)) Text("✓ keeps it with these settings", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                if (el != null && mod != null) VariantMenuButton(vm, mod) { v -> vm.applyVariant(el.id, mod.id, v) }
                 SplitLayoutButton(!side, onLayout, MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             }
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                 when {
                     el == null || what.isEmpty() -> Hint("Tap an effect or a motion below to try it: its settings show here to test it out on the preview.")
-                    mod != null -> TriedEffectSettings(
+                    mod != null -> {
+                    TriedEffectSettings(
                         mod, if (side) 1 else 2, onColor,
                         now = { vm.ui.value.doc.element(el.id)?.mod(mod.id) },
                         // (from the picker: on it as it is then, only while it is there)
                         setColor = { key, c -> vm.update { d -> d.updateElement(el.id) { e -> e.updateMod(mod.id) { it.copy(colors = it.colors + (key to c)) } } } },
                     ) { nm -> vm.update { d -> d.updateElement(el.id) { e -> e.updateMod(mod.id) { nm } } } }
+                    }
                     stackFx != null -> TriedEffectSettings(
                         stackFx, if (side) 1 else 2, onColor,
                         now = { vm.triedStackFx()?.takeIf { it.id == stackFx.id } },
@@ -99,6 +115,7 @@ internal fun TriedSettings(
                     else -> Hint("Tap an effect or a motion below to try it.")
                 }
             }
+        }
         }
     }
 }
@@ -118,10 +135,10 @@ private fun TriedEffectSettings(
     val items = shown.map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> { ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v))) }, {}, null) } } +
         listOf<@Composable () -> Unit>({ CompactSlider("Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v)) }, {}, icon = Icons.Filled.Opacity, track = Tracks.Overlay) })
     InColumns(columns, items)
-    // the colors' swatches need the width: one per row
+    // the colors' sliders need the width: one per row
     spec.colors.filter { !it.hidden }.forEach { cs ->
-        ColorRow(
-            cs.label, m.c(cs.key), PATTERN_COLORS, onPick = { v -> setColor(cs.key, v) },
+        HueRow(
+            cs.label, m.c(cs.key), { v -> setColor(cs.key, v) }, {},
             onCustom = { onColor(triedColor(m, cs.key, now, onColor, setColor)) },
         )
     }

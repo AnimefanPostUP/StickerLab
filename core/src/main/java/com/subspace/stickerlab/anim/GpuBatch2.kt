@@ -8,8 +8,8 @@ import com.subspace.stickerlab.data.ModType
 
 /**
  * The GPU ports of `ext/Batch2AFx.kt` and `ext/Batch2BFx.kt` (the CPU kernels are the reference). All
- * are passes made of one `look(X, Y, s)` function, as the CPU's [B2Px]; `A`, `B`, `C` are [b2Values]
- * and `c1`, `c2` the effect's colors. The helpers below are [B2]'s, by the same names.
+ * are passes made of one `look(X, Y, s)` function, as the CPU's [B2Px]; `A`, `B`, `C`, `D` are [b2Values]
+ * and `c1`, `c2`, `c3` the effect's colors. The helpers below are [B2]'s, by the same names.
  */
 object GpuBatch2 {
     val RECOLORS: Map<ModType, Port> = emptyMap()
@@ -21,8 +21,14 @@ object GpuBatch2 {
     private const val H = """
 uniform float4 c1;
 uniform float4 c2;
+uniform float4 c3;
+uniform float4 D;
 uniform float font[45];
-float4 tap(float x, float y) { return at(floor(x), floor(y)); }
+float4 tap(float x, float y) {
+    if (C.w == 0.0 && C.z > 0.0) return at(floor(x), floor(y));
+    float2 q = float2(x, y) - ctr;
+    return at(floor(ctr.x + q.x * C.z - q.y * C.w), floor(ctr.y + q.x * C.w + q.y * C.z));
+}
 float4 avg(float x0, float y0, float cw, float ch) {
     float sa = 0.0; float3 sc = float3(0.0);
     for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) {
@@ -58,7 +64,9 @@ float glyph(float gl, float x, float y, float x0, float y0, float w, float h) {
 
     private const val MAIN = """
     float4 s = here(p);
-    float4 o = look(x + 0.5, y + 0.5, s);
+    float2 q = float2(x + 0.5, y + 0.5);
+    if (C.w != 0.0 || C.z < 0.0) { float2 d = q - ctr; q = ctr + float2(d.x * C.z + d.y * C.w, d.y * C.z - d.x * C.w); }
+    float4 o = look(q.x, q.y, s);
     float k = clamp(amt, 0.0, 1.0);
     float oa = clamp(o.a, 0.0, 1.0);
     return half4(mix(float4(s.rgb * s.a, s.a), float4(clamp(o.rgb, 0.0, 1.0) * oa, oa), k));"""
@@ -73,6 +81,8 @@ float glyph(float gl, float x, float y, float x0, float y0, float w, float h) {
         f4("C", v[8], v[9], v[10], v[11])
         color4("c1", if (g.m.spec.colors.any { it.key == "color" }) g.col("color") else 0)
         color4("c2", if (g.m.spec.colors.any { it.key == "color2" }) g.col("color2") else 0)
+        color4("c3", if (g.m.spec.colors.any { it.key == "color3" }) g.col("color3") else 0)
+        f4("D", v[12], v[13], v[14], v[15])
         setFloatUniform("font", FONT)
     }
 }

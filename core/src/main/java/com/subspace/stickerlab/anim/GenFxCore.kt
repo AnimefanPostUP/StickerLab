@@ -67,7 +67,8 @@ class NativePass(val id: Int, val ints: IntArray, val floats: FloatArray, privat
 
 sealed class GenK {
     class Recolor(val make: Gx.() -> PixFn?) : GenK()
-    class Warp(val make: Gx.() -> WarpFn?) : GenK()
+    /** [turn]: how far the whole warp is turned (degrees); null = no turning and shading by the engine ([warpT]). */
+    class Warp(val make: Gx.() -> WarpFn?, val turn: (Gx.() -> Float)? = null) : GenK()
     class Mask(val make: Gx.() -> MaskFn?) : GenK()
     class Field(val res: Int, val make: Gx.() -> FieldFn?) : GenK()
     class Pass(val make: Gx.() -> PassFn?) : GenK()
@@ -88,12 +89,19 @@ class Gx(
 
     /** Borders: the "Cut off outside" shape [endBlend] masks with, and the layer it closes. */
     var cutMask: android.graphics.Path? = null
+    /** Borders: the cut the border drawn last made, for the one who draws the element apart ([gradientBorder]). */
+    var cutDone: android.graphics.Path? = null
     var cutLayer = -1
 
     fun giveBack() {
         for (a in lent) when (a) { is IntArray -> ScratchPool.give(a); is FloatArray -> ScratchPool.give(a) }
         lent.clear()
     }
+
+    /** The one layer of copies to draw ([CopyDepth]; 0 = what is not a copy); null = everything. */
+    val only: Int? = m.params[NodeCopies.PASS]?.toInt()
+    /** False for the copies of layer [k] while another layer is drawn. */
+    fun own(k: Int) = only == null || only == k
 
     val w = fx.w
     val h = fx.h
@@ -140,7 +148,9 @@ class Gx(
     // ---- time ---------------------------------------------------------------------------------------
 
     /** How far a transition is shown (0..1) and whether it is coming in. */
-    val rev: Pair<Float, Boolean> by lazy { revealOf(t, sp, m.p("hold")) }
+    val rev: Pair<Float, Boolean> by lazy { revAs ?: revealOf(t, sp, m.p("hold")) }
+    /** Stands in for [rev] when set before it is first read (a wipe run inside out, [wipeView]). */
+    var revAs: Pair<Float, Boolean>? = null
 
     /** 0..1 and back [k] times per loop (1 when [k] is 0: steady). */
     fun pulse(k: Int = sp) = if (k == 0) 1f else 0.5f - 0.5f * cos(TAU * k * t)
@@ -336,11 +346,14 @@ class Gx(
     }
 
     fun at(src: IntArray, x: Int, y: Int) = if (x in 0 until w && y in 0 until h) src[y * w + x] else 0
-    fun sample(src: IntArray, x: Float, y: Float) = Px.sample(src, w, h, x, y)
+    /** Told where each [sample] reads, while [SampleReach] asks. */
+    var noted: ((Float, Float) -> Unit)? = null
+    fun sample(src: IntArray, x: Float, y: Float): Int { noted?.invoke(x, y); return Px.sample(src, w, h, x, y) }
 
     // ---- drawing ----------------------------------------------------------------------------------
 
     fun star(path: Path, x: Float, y: Float, r: Float, points: Int = 5, inner: Float = 0.45f, turn: Float = 0f) {
+        if (OwnShape.instead("star", path, x, y, r, turn)) return
         path.reset()
         for (k in 0 until points * 2) {
             val a = -PIF / 2f + turn + PIF * k / points
@@ -352,6 +365,7 @@ class Gx(
     }
 
     fun heart(path: Path, x: Float, y: Float, s: Float) {
+        if (OwnShape.instead("heart", path, x, y, s)) return
         path.reset()
         path.moveTo(x, y + s * 0.9f)
         path.cubicTo(x - s * 1.4f, y - s * 0.1f, x - s * 0.6f, y - s * 1.1f, x, y - s * 0.35f)
@@ -559,7 +573,8 @@ fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
         }
         is GenK.Draw -> {
             val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            if (k.f(g, c, p)) Effects.Out.DRAWN else Effects.Out.NONE
+            val drawn = if (BorderFill.on(m)) gradientBorder(g, k, c, p) else k.f(g, c, p)
+            if (drawn) Effects.Out.DRAWN else Effects.Out.NONE
         }
     }
 }

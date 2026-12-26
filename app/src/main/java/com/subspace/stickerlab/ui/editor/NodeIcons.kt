@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.AccountTree
@@ -67,6 +68,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Stairs
+import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tonality
 import androidx.compose.material.icons.filled.TrackChanges
@@ -107,7 +109,13 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     // input
     "element" -> look(Icons.Filled.Image, 0xFFE0524D)
     NodeLib.PICTURE -> look(Icons.Filled.Collections, 0xFFD9466F)
+    NodeLib.DEPTH_OUT -> look(Icons.Filled.Layers, 0xFF2F5F96)
     NodeLib.DEPTH -> look(Icons.Filled.Layers, 0xFF4A7FC0)
+    NodeLib.TRAIL -> look(Icons.Filled.BlurOn, 0xFF8A5CC2)
+    NodeLib.DISPLACE -> look(Icons.Filled.Waves, 0xFF3D8AC2)
+    com.subspace.stickerlab.anim.ElementNow.MOTION -> look(Icons.Filled.Animation, 0xFFC2703D)
+    NodeLib.BUFFER_WRITE -> look(Icons.Filled.Camera, 0xFF8A5CC2)
+    NodeLib.BUFFER_READ -> look(Icons.Filled.Output, 0xFF8A5CC2)
     com.subspace.stickerlab.data.Grabs.STORE -> look(Icons.Filled.Camera, 0xFF2E9E6B)
     com.subspace.stickerlab.data.Grabs.READ -> look(Icons.Filled.Output, 0xFF2E9E6B)
     "texcoord" -> look(Icons.Filled.GridOn, 0xFF7B6BE0)
@@ -155,6 +163,8 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     "blackbody" -> look(Icons.Filled.LocalFireDepartment, 0xFFE0703A)
     com.subspace.stickerlab.anim.MotionNodes.STACK -> look(Icons.Filled.Animation, 0xFFC0509E)
     com.subspace.stickerlab.anim.MotionNodes.TRANSFORM -> look(Icons.Filled.OpenWith, 0xFFC0509E)
+    com.subspace.stickerlab.anim.NodeRanges.TYPE, com.subspace.stickerlab.anim.NodeRanges.VTYPE -> look(Icons.Filled.Straighten, 0xFF3FA37A)
+    com.subspace.stickerlab.data.Masks.NODE -> look(Icons.Filled.ContentCut, 0xFF2E9E6B)
     "map_range" -> look(Icons.Filled.SwapHoriz, 0xFF4A90C8)
     com.subspace.stickerlab.anim.FloatCurve.TYPE -> look(Icons.Filled.ShowChart, 0xFF4A90C8)
     "clamp" -> look(Icons.Filled.Compress, 0xFF3E9CB0)
