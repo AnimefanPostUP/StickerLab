@@ -214,10 +214,9 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
     val labelColor = sk.tint?.let { lerp(MaterialTheme.colorScheme.onSurface, it, 0.55f) } ?: MaterialTheme.colorScheme.onSurface
     // compact: they stand on the track's picture, so with a halo in the surface color
     val textStyle = if (compact) TightText.copy(shadow = androidx.compose.ui.graphics.Shadow(dimColor, Offset.Zero, 4f)) else TightText
-    // the value (and a dot: shown in the Effects tab)
+    // the value
     @Composable
     fun valueText() = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (shown) Box(Modifier.size(5.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(primary))
         if (linked) Icon(Icons.Filled.Link, "Linked", Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         else {
         // whole numbers: one down / one up beside the value
@@ -284,6 +283,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
             }
         }
         .border(1.dp, border, shape)
+        .pinMark(shown)
         .then(
             if (linked) Modifier else Modifier.claimsCanvas().doubleTapReset { ed.setParam(key, def, false) }.pointerInput(key, step, horizontal) {
                 // one finger moves it almost straight away (half the slop, so a tap's wobble moves nothing; the canvas does not get the move)

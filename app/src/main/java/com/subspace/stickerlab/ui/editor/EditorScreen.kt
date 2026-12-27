@@ -766,15 +766,24 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     val toolsShown = prefs.previewToolsShown
                     val buttonsShown = prefs.previewButtonsShown
                     if (side) {
-                        if (toolsShown) Box(Modifier.align(Alignment.TopStart).padding(2.dp)) { TransformToolBar(ui, vm, prefs, vertical = true) }
-                        if (buttonsShown) Column(Modifier.align(Alignment.TopEnd).padding(2.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.End) { previewButtons() }
-                    } else Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // (behind them only a fade out of the preview's edge, all the way down)
+                        if (toolsShown) {
+                            Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(EDGE_FADE).edgeFade(ButtonEdge.LEFT))
+                            CompositionLocalProvider(LocalButtonEdge provides ButtonEdge.LEFT) { TransformToolBar(ui, vm, prefs, Modifier.align(Alignment.TopStart).padding(vertical = 2.dp), vertical = true) }
+                        }
+                        if (buttonsShown) {
+                            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(EDGE_FADE).edgeFade(ButtonEdge.RIGHT))
+                            CompositionLocalProvider(LocalButtonEdge provides ButtonEdge.RIGHT) {
+                                Column(Modifier.align(Alignment.TopEnd).padding(vertical = 2.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.End) { previewButtons() }
+                            }
+                        }
+                    } else CompositionLocalProvider(LocalButtonEdge provides ButtonEdge.TOP) { Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().then(if (toolsShown || buttonsShown) Modifier.edgeFade(ButtonEdge.TOP) else Modifier).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (toolsShown) TransformToolBar(ui, vm, prefs)
                         // (scrolls sideways where the preview is too narrow for all of them)
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                             if (buttonsShown) Row(Modifier.horizontalScroll(rememberScrollState())) { previewButtons() }
                         }
-                    }
+                    } }
                     if (prefs.showPerf) LiveScope { perfState.value?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = if (side) 34.dp else 6.dp, top = if (side) 7.dp else 48.dp)) } }
                     pickedName?.let { n ->
                         Surface(
@@ -1837,6 +1846,9 @@ private fun Timeline(
     }
 }
 
+/** How far the fade behind the buttons at the preview's sides reaches. */
+private val EDGE_FADE = 44.dp
+
 /** The timeline's height in the layout, and with the room above it that takes the finger too (dp). */
 private const val TIMELINE_H = 14
 private const val TIMELINE_TOUCH = 34
@@ -1849,39 +1861,26 @@ private const val TIMELINE_TOUCH = 34
 private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, prefs: AppSettings, modifier: Modifier = Modifier, vertical: Boolean = false) {
     val el = transformed(ui)
     val active = transformTool(ui)
-    val fill = previewButtonBrush(false)
     val tools: @Composable () -> Unit = {
         (listOf(Triple(null, "Box", TRANSFORM_BOX_ICON)) + TRANSFORM_TOOLS).forEach { (k, label, icon) ->
             val on = if (k == null) active == null && prefs.transformBox else k == active
-            // the finger's area (outer) is larger than what shows (inner)
             Box(
-                Modifier.size(width = if (vertical) 30.dp else 40.dp, height = if (vertical) 36.dp else 44.dp)
+                Modifier.size(width = if (vertical) 30.dp else 40.dp, height = if (vertical) 36.dp else 44.dp).buttonFade(on)
                     .clickable(enabled = el != null, onClickLabel = if (on) "Stop $label" else label) {
                         if (k == null) toggleTransformBox(ui, vm) else pickTransformTool(ui, vm, if (on) null else k)
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    Modifier.size(width = if (vertical) 16.dp else 36.dp, height = 28.dp).clip(RoundedCornerShape(14.dp))
-                        .background(if (on) previewButtonBrush(true) else SolidColor(Color.Transparent)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        icon, "$label tool", Modifier.size(if (vertical) 14.dp else 18.dp),
-                        tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
+                Icon(
+                    icon, "$label tool", Modifier.size(if (vertical) 16.dp else 19.dp),
+                    tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
             }
         }
     }
-    // one bar behind the tools, only as large as they look
-    val shape = modifier.alpha(if (el == null) 0.4f else 1f).drawBehind {
-        val w = if (vertical) 19.dp.toPx() else size.width - 4.dp.toPx()
-        val h = if (vertical) size.height - 6.dp.toPx() else 32.dp.toPx()
-        drawRoundRect(fill, Offset((size.width - w) / 2, (size.height - h) / 2), Size(w, h), CornerRadius(minOf(w, h) / 2))
-    }
-    if (vertical) Column(shape.width(30.dp), horizontalAlignment = Alignment.CenterHorizontally) { tools() }
-    else Row(shape.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) { tools() }
+    val look = modifier.alpha(if (el == null) 0.4f else 1f)
+    if (vertical) Column(look.width(30.dp), horizontalAlignment = Alignment.CenterHorizontally) { tools() }
+    else Row(look.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) { tools() }
 }
 
 /**

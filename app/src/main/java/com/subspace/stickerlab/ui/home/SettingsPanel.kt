@@ -267,6 +267,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "A wire held over a node for a moment shows that node's sockets as a row of big ones at the top, to drop it on", prefs.nodeHoldFields, title = "Big sockets of a node held over",
                 ) { v -> set { it.copy(nodeHoldFields = v) } }
                 CompactToggle(
+                    "While a wire is held, the name of the field it would connect to at the top left of the node editor", prefs.nodeWireName, title = "Name the field a wire goes to",
+                ) { v -> set { it.copy(nodeWireName = v) } }
+                CompactToggle(
                     "One finger never moves the view (the node canvas and the unlocked preview), only two do", prefs.twoFingerPan, title = "Pan with two fingers only",
                 ) { v -> set { it.copy(twoFingerPan = v) } }
                 CompactToggle(

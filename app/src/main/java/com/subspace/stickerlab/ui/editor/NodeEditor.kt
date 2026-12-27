@@ -71,6 +71,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -367,6 +368,12 @@ private enum class ConnTool(val label: String) {
 
 /** A wire being dragged: from [src] (to the finger) or, reversed, to [dst] (from the finger); [anchor] = the socket it started at. */
 private data class WireDrag(val src: Src?, val dst: Dst?, val anchor: Offset, val end: Offset, val type: ST, val fresh: Boolean = true)
+
+/** What a held wire would connect to if it were let go now: from [src] to [dst], one of them the wire's own end; [at] = the socket it goes to. */
+private class WireTarget(val src: Src, val dst: Dst, val at: Offset?)
+
+/** Marks the field a held wire would go to. */
+internal val WIRE_OVER = Color(0xFF22C55E)
 
 /** The colors of the actions, by what they do ([NodeAction]; the effects' popup uses them too): links / adding, copies, deletes. */
 internal val ACT_LINK = Color(0xFF3F9A5A)
@@ -805,6 +812,47 @@ internal fun NodeEditorPanel(
         ed.setGraph(true) { g0 -> colorToVector(spaceNewLinks(v, g0, connect(g0, sc, src, dst)), src, dst, inAt) }
     }
 
+    /** The input / output socket near the end of wire [w] (as where it goes, let go there). */
+    fun hitIn(v: ScopeView, w: WireDrag) = v.inputs().minByOrNull { (it.first - w.end).getDistance() }?.takeIf { (it.first - w.end).getDistance() <= 26f / zoom }
+    fun hitOut(v: ScopeView, w: WireDrag) = v.outputs().minByOrNull { (it.first - w.end).getDistance() }?.takeIf { (it.first - w.end).getDistance() <= 26f / zoom }
+
+    /** What wire [w] would be linked to, let go now ([drop]); null: nothing (also when the link would close a loop). */
+    fun targetOf(v: ScopeView, w: WireDrag): WireTarget? {
+        val finger = fingerOf(w)
+        val t = if (spots.over(finger)) {
+            val f = spots.at(finger)?.takeIf { fieldFits(w, it) } ?: return null
+            WireTarget(w.src ?: f.src ?: return null, w.dst ?: f.dst ?: return null, socketAt(v, f.item, f.key, f.input))
+        } else if (w.src != null) {
+            if (w.src is Src.Real && inPreviewZone(toScreen(w.end))) return null
+            hitIn(v, w)?.let { WireTarget(w.src, it.second, it.first) }
+        } else if (w.dst != null) hitOut(v, w)?.let { WireTarget(it.second, w.dst, it.first) }
+        else null
+        return t?.takeIf { connect(v.g, sc, it.src, it.dst) != v.g }
+    }
+
+    /** The end of wire [w] that is named at the top left: the field it would go to ([t]), else where it comes from: name, card, type. */
+    fun wireName(v: ScopeView, w: WireDrag, t: WireTarget?): Triple<String, String, ST> {
+        val input = (w.src != null) == (t != null)
+        fun card(id: String) = v.g.node(id)?.let { n -> n.title(NodeLib.of(n)?.label ?: "") } ?: v.g.group(id)?.name ?: ""
+        fun port(p: PortSock?, card: String) = Triple(p?.label?.ifBlank { p.sock.key } ?: "New port", card, p?.sock?.type ?: w.type)
+        return if (input) when (val d = t?.dst ?: w.dst) {
+            is Dst.Real -> {
+                val s = v.node(d.node)?.ins?.firstOrNull { it.key == d.input } ?: v.g.node(d.node)?.let { NodeLib.of(it)?.input(d.input) }
+                Triple(s?.label?.ifBlank { null } ?: d.input, card(d.node), s?.type ?: w.type)
+            }
+            is Dst.Group -> port(v.group(d.group)?.ins?.firstOrNull { it.port.key == d.port }, card(d.group))
+            is Dst.ScopeOut -> port(v.outCard?.ports?.firstOrNull { it.port.key == d.port }, "Group output")
+            else -> port(null, "Group output")
+        } else when (val o = t?.src ?: w.src) {
+            is Src.Real -> {
+                val s = v.node(o.node)?.outs?.firstOrNull { it.key == o.out } ?: v.g.node(o.node)?.let { NodeLib.of(it)?.output(o.out) }
+                Triple(s?.label?.ifBlank { null } ?: "Out", card(o.node), NodeCompiler.outType(v.g, o.node, o.out))
+            }
+            is Src.ScopeIn -> port(v.inCard?.ports?.firstOrNull { it.port.key == o.port }, "Group input")
+            else -> port(null, "Group input")
+        }
+    }
+
     /** Ends a wire: linked to the socket under its end, the add menu (let go in the top left corner: a new node beside its socket), else nothing. */
     fun drop(w: WireDrag) {
         // on a panel of big sockets: only its fields take the wire, not what is behind it
@@ -814,19 +862,18 @@ internal fun NodeEditorPanel(
             commit(); return
         }
         val v = viewNow()
-        val reach = 26f / zoom
         // an output's wire let go in the preview corner (top right): previewed
         if (w.src is Src.Real && inPreviewZone(toScreen(w.end))) {
             viewOutput(w.src.node, w.src.out, w.anchor)
             commit(); return
         }
         if (w.src != null) {
-            val hit = v.inputs().minByOrNull { (it.first - w.end).getDistance() }?.takeIf { (it.first - w.end).getDistance() <= reach }
+            val hit = hitIn(v, w)
             if (hit != null) ed.setGraph(true) { g0 -> colorToVector(spaceNewLinks(v, g0, connect(g0, sc, w.src, hit.second)), w.src, hit.second, hit.first) }
             // a wire newly drawn out of an output let go in the add corner: the add menu, the new node right of the output; elsewhere just let go
             else if (w.src is Src.Real && w.fresh && inAddZone(toScreen(w.end))) addReq = AddReq(w.anchor + Offset(70f, 0f), w.src.node to w.src.out)
         } else if (w.dst != null) {
-            val hit = v.outputs().minByOrNull { (it.first - w.end).getDistance() }?.takeIf { (it.first - w.end).getDistance() <= reach }
+            val hit = hitOut(v, w)
             if (hit != null) ed.setGraph(true) { g0 -> colorToVector(spaceNewLinks(v, g0, connect(g0, sc, hit.second, w.dst)), hit.second, w.dst, socketAt(v, (w.dst as? Dst.Real)?.node ?: "", (w.dst as? Dst.Real)?.input ?: "", true) ?: w.end) }
             // an input's wire let go in the add corner: the add menu, the new node left of the input, its output linked into it
             else if (w.dst is Dst.Real && w.fresh && inAddZone(toScreen(w.end))) addReq = AddReq(w.anchor - Offset(40f, 0f), into = w.dst.node to w.dst.input)
@@ -1301,10 +1348,13 @@ internal fun NodeEditorPanel(
                         if (r == null) false else { ed.change(false) { _, _ -> r }; selection = setOf(target.n.id); true }
                     }
                 }
+                // the field a held wire would go to: marked, and named at the top left
+                val target = wire?.let { targetOf(view, it) }
+                val overKey = (target?.dst as? Dst.Real)?.takeIf { wire?.src != null }
                 CompositionLocalProvider(LocalSockPick provides sockPick, LocalStepDrop provides stepDrop, LocalWireLook provides graph.lineStyle) {
                 for (lay in view.nodes) key(lay.n.id) {
                     val n = lay.n
-                    NodeCard(
+                    CompositionLocalProvider(LocalWireOver provides overKey?.takeIf { it.node == n.id }?.input) { NodeCard(
                         lay, ed, m, { toScreen(Offset(n.x, n.y)) }, { zoom }, n.id in selection && mode != EdMode.SELECT, errors[n.id],
                         linked = graph.links.filter { it.to == n.id }.map { it.input }.toSet(),
                         onSelect = { tapItem(n.id) },
@@ -1317,7 +1367,7 @@ internal fun NodeEditorPanel(
                         onOutTap = { k -> tapOutput(n.id, k) },
                         picked = mode == EdMode.SELECT && n.id in selection,
                         actions = { actionsFor(n.id) },
-                    )
+                    ) }
                 }
                 for (gl in view.groups) key(gl.gr.id) {
                     val gr = gl.gr
@@ -1409,6 +1459,21 @@ internal fun NodeEditorPanel(
                         drawWire(wireCorners(a, b, null, style, aSide, bSide, graph.wireSlope), style, c, c, density * zoom, ::toScreen, null)
                     }
                 }
+                target?.at?.let { at ->
+                    val field = overKey?.let { d -> view.node(d.node)?.fieldRect(d.input) }
+                    Canvas(Modifier.fillMaxSize()) {
+                        val k = density * zoom
+                        field?.let { r ->
+                            val a = toScreen(r.topLeft); val sz = androidx.compose.ui.geometry.Size(r.width * k, r.height * k)
+                            val round = androidx.compose.ui.geometry.CornerRadius(5f * k)
+                            drawRoundRect(WIRE_OVER.copy(alpha = 0.22f), a, sz, round)
+                            drawRoundRect(WIRE_OVER, a, sz, round, androidx.compose.ui.graphics.drawscope.Stroke(2f * density))
+                        }
+                        val p = toScreen(at)
+                        drawCircle(WIRE_OVER.copy(alpha = 0.35f), 14f * density, p)
+                        drawCircle(WIRE_OVER, 9f * density, p, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5f * density))
+                    }
+                }
                 // where a wire can be let go, one under the other at the right: a new node on it (one newly drawn), an output's preview
                 wire?.let { w ->
                     val add = w.fresh && (w.src is Src.Real || w.dst is Dst.Real)
@@ -1475,18 +1540,27 @@ internal fun NodeEditorPanel(
                     heldCard = under
                 }
                 LaunchedEffect(wireHeld) { if (!wireHeld) heldCard = null }
+                var topH by remember { mutableStateOf(0) }
                 wire?.let { w ->
                     val id = heldCard ?: return@let
                     val fields = sockFields(view, id).filter { it.input == (w.src != null) }
                     if (fields.isEmpty()) return@let
                     // between the corners (preview, add node), which stay free
-                    SockPanel(SockSpots.TOP, spots, Modifier.align(Alignment.TopCenter).padding(top = 6.dp, start = 66.dp, end = 66.dp).fillMaxWidth()) {
+                    SockPanel(SockSpots.TOP, spots, Modifier.align(Alignment.TopCenter).padding(top = 6.dp, start = 66.dp, end = 66.dp).fillMaxWidth().onSizeChanged { topH = it.height }) {
                         Text(
                             cardTitle(id) + if (w.src != null) " · inputs" else " · outputs", fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp),
                         )
                         key(id) { SockRow(SockSpots.TOP, fields, spots, sockDrag, true, Alignment.Center, Modifier.fillMaxWidth()) }
                     }
+                }
+                // what the held wire would go to (nothing near: what it comes from), at the top left under the modes and the big sockets
+                if (prefs.nodeWireName) wire?.let { w ->
+                    val (name, card, type) = wireName(view, w, target)
+                    WireName(
+                        name, card, type, target != null,
+                        Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = maxOf(48f, if (heldCard != null) topH / density + 12f else 0f).dp),
+                    )
                 }
                 rampFor?.let { id ->
                     if (graph.node(id) == null) { rampFor = null; return@let }
@@ -1854,6 +1928,23 @@ private fun WireActions(graph: NodeGraph, ed: NodeEd, onAutoSpace: () -> Unit, s
     }
 }
 
+/** The name of a held wire's end: the field it would go to ([over]), else the one it comes from; its [card] and [type] under it. */
+@Composable
+private fun WireName(name: String, card: String, type: ST, over: Boolean, modifier: Modifier) {
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        modifier.widthIn(max = 220.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f))
+            .border(if (over) 2.dp else 1.dp, if (over) WIRE_OVER else MaterialTheme.colorScheme.outlineVariant, shape).padding(horizontal = 10.dp, vertical = 5.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.size(9.dp).clip(CircleShape).background(typeColor(type)))
+            Text((if (over) "→ " else "From ") + name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        val kind = when (type) { ST.FLOAT -> "number"; ST.ANY -> "any"; else -> type.name.lowercase() }
+        Text("$card · $kind", fontSize = 10.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 /** A switch of the canvas's "…" menu: its short [name], what it does ([help]), whether it is on and what a tap makes of the settings. */
 private class CanvasSwitch(
     val name: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val help: String,
@@ -1867,6 +1958,7 @@ private val CANVAS_SWITCHES by lazy {
         CanvasSwitches("Show", Color(0xFFB69DF8), listOf(
             CanvasSwitch("Previews", Icons.Filled.Image, "Pictures of their results over the nodes", { it.nodePreviews }) { it.copy(nodePreviews = !it.nodePreviews) },
             CanvasSwitch("Ranges", Icons.Filled.Straighten, "The output ranges of the selected node", { it.nodeOutRanges }) { it.copy(nodeOutRanges = !it.nodeOutRanges) },
+            CanvasSwitch("Field name", Icons.Filled.Cable, "While a wire is held, the field it would go to by name, at the top left", { it.nodeWireName }) { it.copy(nodeWireName = !it.nodeWireName) },
             CanvasSwitch("Sockets", Icons.Filled.ViewAgenda, "Big sockets at the sides for the selected node", { it.nodeDock }) { it.copy(nodeDock = !it.nodeDock) },
         )),
         CanvasSwitches("Touch", Color(0xFF64B5F6), listOf(

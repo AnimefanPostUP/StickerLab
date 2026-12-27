@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -621,37 +622,54 @@ private fun DrawScope.checker(r: Rect, a: Color, b: Color) {
     }
 }
 
-/**
- * Round tonal icon button with a tap and a long-press action (as in StickerCreator); [onLongClick]
- * null = holding is a tap (no hold mark).
- */
+/** The preview's edge the buttons lie along ([edgeFade] behind them all); null: on their own, each with a soft glow behind it. */
+enum class ButtonEdge { LEFT, RIGHT, TOP }
+
+val LocalButtonEdge = androidx.compose.runtime.staticCompositionLocalOf<ButtonEdge?> { null }
+
+/** What lies behind the buttons along the preview's [edge]: nothing but the surface color, fading out into the picture. */
+@Composable
+fun Modifier.edgeFade(edge: ButtonEdge): Modifier {
+    val c = MaterialTheme.colorScheme.surface
+    return drawBehind { drawRect(fadeFrom(edge, size, c, 0.85f)) }
+}
+
+private fun fadeFrom(edge: ButtonEdge, size: Size, c: Color, a: Float): Brush {
+    val stops = arrayOf(0f to c.copy(alpha = a), 0.45f to c.copy(alpha = a * 0.6f), 1f to c.copy(alpha = 0f))
+    return when (edge) {
+        ButtonEdge.LEFT -> Brush.horizontalGradient(*stops, startX = 0f, endX = size.width)
+        ButtonEdge.RIGHT -> Brush.horizontalGradient(*stops, startX = size.width, endX = 0f)
+        ButtonEdge.TOP -> Brush.verticalGradient(*stops, startY = 0f, endY = size.height)
+    }
+}
+
+/** Behind one button over the preview: a soft round glow in the accent while it is on, and without an [LocalButtonEdge] one in the surface color. */
+@Composable
+fun Modifier.buttonFade(on: Boolean): Modifier {
+    val edge = LocalButtonEdge.current
+    val accent = MaterialTheme.colorScheme.primary
+    val back = MaterialTheme.colorScheme.surface
+    return drawBehind {
+        val r = 22.dp.toPx()
+        fun glow(c: Color, a: Float) = drawCircle(Brush.radialGradient(0f to c.copy(alpha = a), 0.55f to c.copy(alpha = a * 0.7f), 1f to c.copy(alpha = 0f), center = center, radius = r), r)
+        if (edge == null) glow(back, 0.8f)
+        if (on) glow(accent, 0.35f)
+    }
+}
+
+/** An icon over the preview with a tap and a long-press action; [onLongClick] null = holding is a tap (no hold mark). */
 @Composable
 fun HoldIconButton(icon: ImageVector, label: String, checked: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, narrow: Boolean = false) {
     val haptic = LocalHapticFeedback.current
-    val fg = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
-    // the finger's area (outer) is larger than the button that shows (inner)
     Box(
-        Modifier.holdHint(onLongClick != null).size(width = if (narrow) 28.dp else 44.dp, height = 44.dp)
+        Modifier.holdHint(onLongClick != null).size(width = if (narrow) 28.dp else 44.dp, height = 44.dp).buttonFade(checked)
             .combinedClickable(
                 onClickLabel = label,
                 onClick = onClick,
                 onLongClick = onLongClick?.let { l -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); l() } },
             ),
         contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(width = if (narrow) 18.dp else 34.dp, height = 34.dp)
-                .clip(if (narrow) RoundedCornerShape(9.dp) else CircleShape).background(previewButtonBrush(checked)),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, label, Modifier.size(if (narrow) 15.dp else 19.dp), tint = fg) }
-    }
-}
-
-/** The fill of the buttons over the preview: see-through, fading downwards. */
-@Composable
-fun previewButtonBrush(on: Boolean): Brush {
-    val c = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
-    return Brush.verticalGradient(listOf(c.copy(alpha = if (on) 0.95f else 0.75f), c.copy(alpha = if (on) 0.6f else 0.25f)))
+    ) { Icon(icon, label, Modifier.size(if (narrow) 16.dp else 20.dp), tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
 }
 
 /** 3 × 3 grid of preview backgrounds, and the custom color below it. */

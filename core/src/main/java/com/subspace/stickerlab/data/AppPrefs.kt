@@ -260,6 +260,8 @@ data class AppSettings(
     val nodeDock: Boolean = false,
     /** Node editor: a wire held over a node shows that node's sockets as big fields at the canvas's top. */
     val nodeHoldFields: Boolean = true,
+    /** Node editor: while a wire is held, the name of the field it would go to at the canvas's top left. */
+    val nodeWireName: Boolean = true,
     /** Node editor: a node put into a wire moves the nodes before it left when there is no room for it. */
     val nodeInsertMoves: Boolean = true,
     /** Node editor: deleting a node between others moves the nodes before it right, closing the gap. */
