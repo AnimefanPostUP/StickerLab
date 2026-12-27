@@ -19,6 +19,10 @@ class MaskSettingsTest : RealEditor() {
         assertEquals("side by side", look.top, mix.top, 1f)
         assertTrue("on top of the settings", find("Mask from").boundsInRoot.top > look.bottom - 1f)
         find("My star")
+        System.getenv("SHEET_DIR")?.let { dir ->
+            val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(b)); java.io.File(dir, "fx-bar.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
         // where from: one row, not a button for each
         find("Layer behind"); assertTrue(nodes().none { text(it) == "Grab pass" })
     }

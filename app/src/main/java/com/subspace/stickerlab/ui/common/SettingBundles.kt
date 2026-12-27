@@ -72,6 +72,9 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>, buttonsRight: B
     val parts = shown[i].parts
     val shape = RoundedCornerShape(8.dp)
     val c = MaterialTheme.colorScheme
+    // the bar on top and the box under it are one piece: rounded above and below, straight where they meet
+    val joined = !buttonsRight && shown.size > 1
+    val top = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
     val buttons: @Composable () -> Unit = {
         if (shown.size > 1) Column(Modifier.clip(shape).background(c.surfaceVariant).slidePick(shown.size, i) { Folds.setIndex(navKey, it) }) {
         shown.forEachIndexed { n, b ->
@@ -83,23 +86,23 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>, buttonsRight: B
         }
     }
     }
-    if (!buttonsRight && shown.size > 1) Row(Modifier.fillMaxWidth().padding(top = 2.dp).clip(shape).background(c.surfaceVariant).slidePick(shown.size, i, across = true) { Folds.setIndex(navKey, it) }) {
+    if (joined) Row(Modifier.fillMaxWidth().padding(top = 2.dp).clip(top).background(c.surfaceVariant).slidePick(shown.size, i, across = true) { Folds.setIndex(navKey, it) }) {
         shown.forEachIndexed { n, b ->
             val on = n == i
             Row(
-                Modifier.weight(1f).height(28.dp).clip(shape).background(if (on) c.primary else Color.Transparent)
+                Modifier.weight(1f).height(22.dp).clip(top).background(if (on) c.primary else Color.Transparent)
                     .clickable(onClickLabel = b.label) { Folds.setIndex(navKey, n) }.padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(b.icon, b.label, Modifier.size(16.dp), tint = if (on) c.onPrimary else c.onSurfaceVariant)
-                Text(b.label, Modifier.padding(start = 4.dp), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (on) c.onPrimary else c.onSurfaceVariant)
+                Icon(b.icon, b.label, Modifier.size(14.dp), tint = if (on) c.onPrimary else c.onSurfaceVariant)
+                Text(b.label, Modifier.padding(start = 4.dp), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (on) c.onPrimary else c.onSurfaceVariant)
             }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top = if (joined) 0.dp else 2.dp, bottom = 2.dp)) {
     Column(
         Modifier.weight(1f).padding(end = if (shown.size > 1 && buttonsRight) 4.dp else 0.dp)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), shape)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), if (joined) RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp) else shape)
             .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
         parts.forEachIndexed { n, p ->
