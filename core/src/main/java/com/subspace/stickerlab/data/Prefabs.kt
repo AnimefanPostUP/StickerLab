@@ -388,19 +388,18 @@ class PrefabRepository private constructor(context: Context) {
     private val _prefabs = MutableStateFlow(Prefabs.BUILT_IN + loadUser())
     val prefabs: StateFlow<List<Prefab>> = _prefabs.asStateFlow()
 
-    private fun loadUser(): List<Prefab> = runCatching {
+    private fun loadUser(): List<Prefab> = SafeFile.read(file) { LabStore.json.decodeFromString(serializer, it) } ?: runCatching {
         when {
-            file.exists() -> LabStore.json.decodeFromString(serializer, file.readText())
             legacy.exists() -> LabStore.json.decodeFromString(ListSerializer(Preset.serializer()), legacy.readText())
                 .mapNotNull { Prefabs.fromLook(it.name, it.doc) }
-                .also { runCatching { SafeFile.write(file, LabStore.json.encodeToString(serializer, it)) } }
+                .also { runCatching { SafeFile.store(file, LabStore.json.encodeToString(serializer, it)) } }
             else -> emptyList()
         }
     }.getOrDefault(emptyList())
 
     private fun store(user: List<Prefab>) {
         _prefabs.value = Prefabs.BUILT_IN + user
-        runCatching { SafeFile.write(file, LabStore.json.encodeToString(serializer, user)) }
+        runCatching { SafeFile.store(file, LabStore.json.encodeToString(serializer, user)) }
     }
 
     private fun user() = _prefabs.value.filter { !it.builtIn }

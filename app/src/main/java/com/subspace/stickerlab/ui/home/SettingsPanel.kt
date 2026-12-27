@@ -23,7 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.History
 import com.subspace.stickerlab.data.AppPrefs
+import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.data.AppSettings
 import com.subspace.stickerlab.data.ScreenLayout
 import com.subspace.stickerlab.ui.common.CompactSlider
@@ -312,6 +315,14 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
             Foldout("settings/backup", "Presets & backup", Icons.Filled.Backup) {
                 PresetTransferSetting()
             }
+            Foldout("settings/saves", "Project saves", Icons.Filled.History) {
+                CompactSlider(
+                    "Saves per project", prefs.projectVersions.toFloat(), LabStore.MIN_VERSIONS.toFloat()..LabStore.MAX_VERSIONS.toFloat(), LabStore.DEFAULT_VERSIONS.toFloat(),
+                    { v -> v.roundToInt().let { n -> if (n != prefs.projectVersions) set { it.copy(projectVersions = n) } } }, {}, "%.0f", whole = true,
+                )
+                Note("Earlier states of a project to go back to, made while you edit and spread from minutes back to days back, and as many of your own on top. Find them by holding a project > Saves, or at the top of the editor's settings.")
+            }
+            Foldout("settings/trash", "Trash", Icons.Filled.Delete) { TrashSetting() }
         }
         else -> {
             Foldout("settings/precalc", "Preview cache", Icons.Filled.Cached) {

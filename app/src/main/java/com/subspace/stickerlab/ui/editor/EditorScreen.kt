@@ -2,6 +2,7 @@ package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.zIndex
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.ui.layout.layout
@@ -227,6 +228,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     val ctx = LocalContext.current
     LaunchedEffect(projectId) { vm.load(projectId) }
     val broken by vm.broken.collectAsStateWithLifecycle()
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { vm.saveAway() }
+    var savesOpen by remember { mutableStateOf(false) }
+    val gone by vm.deleted.collectAsStateWithLifecycle()
+    if (savesOpen) vm.projectDir?.let { d ->
+        com.subspace.stickerlab.ui.home.SavesDialog(d, onKeep = vm::keepSave, onBack = vm::goBackTo, onCopied = onOpenOther, deleted = gone.filter { x -> x.elements.any { vm.ui.value.doc.element(it.id) == null } }, onPutBack = vm::putBack) { savesOpen = false }
+    }
     broken?.let { BrokenProjectDialog(it.version, onCopy = { vm.openRepaired(onOpenOther) }, onClose = onBack) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     // changing every playback tick: read only where shown (see [LiveScope]), so a tick does not rebuild the whole editor
@@ -1432,6 +1439,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 header = { Text("Settings", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
                 subHeader = { com.subspace.stickerlab.ui.home.SettingsTabs(settingsTab) { settingsTab = it } },
             ) {
+                if (ui.loaded) androidx.compose.material3.FilledTonalButton(onClick = { settingsOpen = false; savesOpen = true }, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
+                    Icon(Icons.Filled.History, null, Modifier.size(18.dp))
+                    Text("Saves & deleted elements…", Modifier.padding(start = 8.dp))
+                }
                 SettingsContent(settingsTab, prefs, vm.appPrefs)
             }
             HoverPanel(

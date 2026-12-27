@@ -118,7 +118,7 @@ object FxVariants {
 class FxPresetStore(private val file: File) {
     private val json = Json { ignoreUnknownKeys = true }
     private val _saved = MutableStateFlow(
-        runCatching { json.decodeFromString(ListSerializer(SavedFx.serializer()), file.readText()) }.getOrDefault(emptyList()),
+        SafeFile.read(file) { json.decodeFromString(ListSerializer(SavedFx.serializer()), it) } ?: emptyList(),
     )
     val saved: StateFlow<List<SavedFx>> = _saved
 
@@ -127,6 +127,6 @@ class FxPresetStore(private val file: File) {
 
     private fun set(list: List<SavedFx>) {
         _saved.value = list
-        runCatching { SafeFile.write(file, json.encodeToString(ListSerializer(SavedFx.serializer()), list)) }
+        runCatching { SafeFile.store(file, json.encodeToString(ListSerializer(SavedFx.serializer()), list)) }
     }
 }

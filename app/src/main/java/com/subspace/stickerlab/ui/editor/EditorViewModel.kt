@@ -39,6 +39,7 @@ import com.subspace.stickerlab.data.RigAnim
 import com.subspace.stickerlab.data.Rig
 import com.subspace.stickerlab.data.Ids
 import com.subspace.stickerlab.data.LabClipboard
+import com.subspace.stickerlab.data.EditHistory
 import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.data.LinkKind
 import com.subspace.stickerlab.data.Links
@@ -749,21 +750,28 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         dir = d
         projectId = id
         viewModelScope.launch {
+            var steps: Pair<List<AnimDoc>, Int> = emptyList<AnimDoc>() to -1
+            var gone = emptyList<com.subspace.stickerlab.data.Deleted>()
             val r = withContext(Dispatchers.IO) {
                 runCatching {
                     val doc = LabStore.open(d)
+                    // the undo steps from before the project was closed
+                    steps = EditHistory.load(d, doc); gone = EditHistory.deleted(d)
                     val names = (LabStore.images(d) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
                     val imgs = names.mapNotNull { n -> runCatching { n to LabStore.loadImage(d, n) }.getOrNull() }.toMap()
                     cameraKept = LabStore.cameraView(d)
+                    runCatching { LabStore.purgeRemoved(d) }
                     Triple(imgs, doc, LabStore.meta(d))
                 }
             }
             r.onSuccess { (imgs, doc, meta) ->
                 savedDoc = doc
+                deleted.value = gone; savedDeleted = gone
                 setImages(imgs)
-                history.clear(); history += doc; historyPos = 0
+                history.clear(); history += steps.first; historyPos = steps.second
                 val sel = doc.elements.lastOrNull { it.kind == ElementKind.STICKER }?.id
                 _ui.update { it.copy(loaded = true, doc = doc, title = meta.title, selectedId = sel, cameraView = cameraKept) }
+                publishHistory()
                 updateSourceImage()
                 startLoop()
                 watchRanges()
@@ -805,6 +813,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Live change (while dragging): no undo step yet. Links are applied after every change. */
     fun update(f: (AnimDoc) -> AnimDoc) {
+        saveWithin()
         _ui.update { it.copy(doc = com.subspace.stickerlab.data.FrameFit.apply(Links.apply(com.subspace.stickerlab.data.LinkedElements.adopt(it.doc, com.subspace.stickerlab.data.Variables.sync(it.doc, f(it.doc)))))) }
     }
 
@@ -812,6 +821,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun commit() {
         val doc = _ui.value.doc
         if (historyPos >= 0 && history[historyPos] == doc) return
+        history.getOrNull(historyPos)?.let { was -> EditHistory.gone(was, doc)?.let { deleted.value = (listOf(it) + deleted.value).take(EditHistory.MOST_DELETED) } }
         while (history.size > historyPos + 1) history.removeAt(history.lastIndex)
         history += doc
         if (history.size > MAX_HISTORY) history.removeAt(0)
@@ -843,6 +853,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (historyPos <= 0) return
         historyPos--
         _ui.update { it.copy(doc = history[historyPos]) }
+        bringImages(history[historyPos])
         publishHistory(); scheduleSave(); updateSourceImage()
     }
 
@@ -850,6 +861,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (historyPos >= history.lastIndex) return
         historyPos++
         _ui.update { it.copy(doc = history[historyPos]) }
+        bringImages(history[historyPos])
         publishHistory(); scheduleSave(); updateSourceImage()
     }
 
@@ -951,6 +963,67 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The document as it is in the project's file; null = not known. */
     @Volatile private var savedDoc: AnimDoc? = null
+    private val savedLock = Any()
+
+    private var withinJob: Job? = null
+
+    /** While the user edits without a pause ([scheduleSave] waits for one), saved every few seconds all the same. */
+    private fun saveWithin() {
+        if (withinJob?.isActive == true || savedDoc == null) return
+        withinJob = viewModelScope.launch {
+            delay(SAVE_WITHIN_MS)
+            // (something only tried in a menu is not in the project yet)
+            if (_trying.value == null) withContext(Dispatchers.IO) { saveNow() }
+        }
+    }
+
+    /** The app goes to the background, where the system may end it any time: saved at once. */
+    fun saveAway() {
+        if (savedDoc == null || _trying.value != null) return
+        val steps = history.toList(); val pos = historyPos
+        viewModelScope.launch(Dispatchers.IO) { saveNow(); dir?.let { EditHistory.save(it, steps, pos) } }
+    }
+
+    /** Pictures [doc] shows that were taken out of the project (undo, an earlier version) are there again. */
+    private fun bringImages(doc: AnimDoc) {
+        val d = dir ?: return
+        val gone = usedImages(doc).filter { it.isNotEmpty() && it !in images }
+        if (gone.isEmpty()) return
+        viewModelScope.launch {
+            val got = withContext(Dispatchers.IO) { gone.mapNotNull { n -> runCatching { n to LabStore.loadImage(d, n) }.getOrNull() }.toMap() }
+            if (got.isEmpty()) return@launch
+            withContext(renderThread) { setImages(images + got) }
+            updateSourceImage()
+        }
+    }
+
+    /** What was deleted from the project lately, the last first ([putBack]). */
+    val deleted = MutableStateFlow<List<com.subspace.stickerlab.data.Deleted>>(emptyList())
+    @Volatile private var savedDeleted: List<com.subspace.stickerlab.data.Deleted> = emptyList()
+
+    /** Puts the elements of [x] back into the scene. */
+    fun putBack(x: com.subspace.stickerlab.data.Deleted) {
+        edit { EditHistory.putBack(it, x) }
+        deleted.value = deleted.value.filter { it !== x }
+        bringImages(_ui.value.doc)
+        select(x.elements.first().id)
+        scheduleSave()
+    }
+
+    /** The project's folder once it is open, for its list of saves. */
+    val projectDir: java.io.File? get() = dir?.takeIf { _ui.value.loaded }
+
+    /** The project as it is now is kept as a save of the user's own. */
+    suspend fun keepSave() = withContext(Dispatchers.IO) { dir?.let { saveNow(); LabStore.keepNow(it) } }
+
+    /** The project is as in save [v] again: one step that undo takes back; how it was until now is a save too. */
+    suspend fun goBackTo(v: java.io.File) {
+        val d = dir ?: return
+        val doc = withContext(Dispatchers.IO) { LabStore.readVersion(v).also { saveNow(); LabStore.keepCurrent(d) } }
+        _ui.update { it.copy(doc = doc) }
+        commit()
+        bringImages(doc); updateSourceImage()
+    }
 
     private fun scheduleSave() {
         saveJob?.cancel()
@@ -964,9 +1037,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      * Writes the document; [closing] = the editor closes: also the home screen's thumbnail and
      * animated preview (not at every save while editing: they would take CPU from the preview).
      */
-    private fun saveNow(closing: Boolean = false) {
+    private fun saveNow(closing: Boolean = false): Unit = synchronized(savedLock) {
         val d = dir ?: return
         val doc = _ui.value.doc
+        val gone = deleted.value
+        if (gone !== savedDeleted) runCatching { EditHistory.saveDeleted(d, gone) }.onSuccess { savedDeleted = gone }
         // (nothing changed since: the file is left alone)
         if (doc !== savedDoc && doc != savedDoc) {
             runCatching { LabStore.saveDoc(d, doc) }.onSuccess { savedDoc = doc }
@@ -1143,7 +1218,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val drop = names.filter { it !in used }.toSet()
         if (drop.isEmpty()) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { drop.forEach { runCatching { java.io.File(d, it).delete() } } }
+            withContext(Dispatchers.IO) { drop.forEach { runCatching { LabStore.removeImage(d, it) } } }
             withContext(renderThread) { setImages(images - drop) }
             showMessage(if (drop.size == 1) "Picture removed" else "${drop.size} pictures removed")
         }
@@ -5475,7 +5550,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         saveJob?.cancel()
         if (historyPos >= 0) {
             // last changes: written even though the screen is gone
-            kotlinx.coroutines.runBlocking(NonCancellable + Dispatchers.IO) { saveNow(closing = true) }
+            kotlinx.coroutines.runBlocking(NonCancellable + Dispatchers.IO) {
+                saveNow(closing = true)
+                dir?.let { d -> EditHistory.save(d, history, historyPos) }
+            }
         }
         com.subspace.stickerlab.anim.PreviewGifs.pause(false)
     }
@@ -5486,6 +5564,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val EDITOR_MIN_SIZE = 128
         const val EDITOR_MAX_SIZE = 2048
         const val THUMB = 128
+        private const val SAVE_WITHIN_MS = 3_000L
         /** Edge of the hierarchy rows' previews. */
         const val LAYER_PREVIEW = 96
         const val THUMB_FRAMES = 12

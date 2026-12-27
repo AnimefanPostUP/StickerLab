@@ -19,9 +19,7 @@ class ShaderLibrary private constructor(context: Context) {
     private val _entries = MutableStateFlow(load())
     val entries: StateFlow<List<ShaderDef>> = _entries.asStateFlow()
 
-    private fun load(): List<ShaderDef> = runCatching {
-        if (file.exists()) json.decodeFromString(ser, file.readText()) else emptyList()
-    }.getOrDefault(emptyList())
+    private fun load(): List<ShaderDef> = SafeFile.read(file) { json.decodeFromString(ser, it) } ?: emptyList()
 
     /** Adds [def], or replaces the one with its id. */
     @Synchronized
@@ -33,7 +31,7 @@ class ShaderLibrary private constructor(context: Context) {
     private fun change(f: (List<ShaderDef>) -> List<ShaderDef>) {
         _entries.update(f)
         runCatching {
-            SafeFile.write(file, json.encodeToString(ser, _entries.value))
+            SafeFile.store(file, json.encodeToString(ser, _entries.value))
         }
     }
 

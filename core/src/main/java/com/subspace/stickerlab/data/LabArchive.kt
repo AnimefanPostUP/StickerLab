@@ -172,6 +172,7 @@ object LabArchive {
         // fonts the text elements use that are not built in, each once
         // (a damaged project is stored as it is, not left out)
         val doc = runCatching { LabStore.loadDoc(d) }.getOrDefault(AnimDoc.NEW)
+        val docText = File(d, LabStore.DOC).takeIf { it.exists() }?.readText().orEmpty()
         val fonts = LinkedHashMap<String, String>()
         val files = LinkedHashMap<String, File>()
         (doc.elements + doc.camera).map { it.text.fontFile }.filter { it.isNotEmpty() }.distinct().forEach { ref ->
@@ -187,7 +188,9 @@ object LabArchive {
         zip.putNextEntry(ZipEntry(MANIFEST))
         zip.write(LabStore.json.encodeToString(ArchiveManifest(fonts = fonts, folderColor = folderColor)).toByteArray())
         zip.closeEntry()
-        d.walkTopDown().onEnter { it.name != LabStore.VERSIONS || !File(d, LabStore.DOC).exists() }.filter { it.isFile && !it.name.endsWith(".tmp") }.forEach { f ->
+        d.walkTopDown().onEnter { it.name != LabStore.VERSIONS || !File(d, LabStore.DOC).exists() }.filter {
+            it.isFile && !it.name.endsWith(".tmp") && !it.name.endsWith(".bak") && it.name != EditHistory.UNDO && it.name != EditHistory.DELETED && (it.parentFile?.name != LabStore.REMOVED || "\"${it.name}\"" in docText)
+        }.forEach { f ->
             val e = ZipEntry(f.relativeTo(d).invariantSeparatorsPath).apply { time = f.lastModified() }
             zip.putNextEntry(e)
             f.inputStream().use { it.copyTo(zip) }

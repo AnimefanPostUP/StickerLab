@@ -32,6 +32,27 @@ object SafeFile {
 
     fun write(f: File, text: String) = write(f) { it.write(text.encodeToByteArray()) }
 
+    /**
+     * What [parse] makes of [f]; null = there is nothing (yet). A file that cannot be read is never
+     * taken for an empty one, which the next [store] would write over it: it is set aside
+     * (name.broken-…) and the content before the last [store] is read instead.
+     */
+    fun <T> read(f: File, parse: (String) -> T): T? {
+        if (f.exists()) try { return parse(f.readText()) } catch (e: Exception) {
+            android.util.Log.w("SafeFile", "${f.name} cannot be read, set aside", e)
+            runCatching { java.nio.file.Files.move(f.toPath(), File(f.parentFile, f.name + ".broken-" + System.currentTimeMillis()).toPath()) }
+        }
+        return before(f).takeIf { it.exists() }?.let { b -> runCatching { parse(b.readText()) }.getOrNull() }
+    }
+
+    /** [write], and what [f] held until now stays for [read]. */
+    fun store(f: File, text: String) {
+        if (f.exists()) runCatching { java.nio.file.Files.copy(f.toPath(), before(f).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+        write(f, text)
+    }
+
+    private fun before(f: File) = File(f.parentFile, f.name + ".bak")
+
     /** The rename itself on the storage, where the system allows it. */
     private fun syncFolder(d: File?) {
         runCatching {

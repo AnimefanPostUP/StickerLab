@@ -65,7 +65,8 @@ class ProjectSafetyTest {
 
     @Test fun fewVersionsAndNoLitter() {
         for (i in 0 until 30) save("v$i", 300 - i * 5)
-        assertEquals(10, LabStore.versions(d).size)
+        assertEquals(LabStore.DEFAULT_VERSIONS, LabStore.versions(d).size)
+        assertEquals("the oldest stays", "v0", name(LabStore.readVersion(LabStore.versions(d).last())))
         // saves close together make one version, not one each
         val n = LabStore.versions(d).first().name
         LabStore.saveDoc(d, named("x")); LabStore.saveDoc(d, named("y")); LabStore.saveDoc(d, named("z"))
@@ -77,5 +78,100 @@ class ProjectSafetyTest {
         save("one", 0)
         runCatching { SafeFile.write(doc) { it.write(1); throw java.io.IOException("full") } }
         assertEquals("one", name(LabStore.loadDoc(d)))
+    }
+
+    @Test fun goingBackLosesNothing() {
+        val app = RuntimeEnvironment.getApplication()
+        save("one", 20); save("two", 10); save("three", 0)
+        val one = LabStore.versions(d).last()
+        LabStore.goBack(d, one)
+        assertEquals("one", name(LabStore.open(d)))
+        assertEquals(listOf("one", "three", "two"), LabStore.versions(d).map { name(LabStore.readVersion(it)) }.sorted())
+        LabStore.goBack(d, LabStore.versions(d).first { name(LabStore.readVersion(it)) == "three" })
+        assertEquals("three", name(LabStore.open(d)))
+        val copy = LabStore.dir(app, LabStore.versionCopy(app, "p", one))
+        assertEquals("one", name(LabStore.open(copy))); assertEquals("three", name(LabStore.open(d)))
+        copy.deleteRecursively()
+    }
+
+    /** Days of saves, one every 10 minutes for an hour a day: what is kept reaches from the last ones to the first day. */
+    @Test fun aFewVersionsReachFar() {
+        val day = 86_400_000L; val start = 1_700_000_000_000L
+        var kept = emptyList<Long>(); var now = start
+        for (n in 0 until 14) for (k in 0 until 6) {
+            now = start + n * day + k * 600_000L
+            val all = listOf(now) + kept
+            kept = all.filterIndexed { i, _ -> i !in LabStore.spare(all, 6, now) }
+        }
+        assertEquals(6, kept.size)
+        assertEquals(now, kept.first()); assertEquals(start, kept.last())
+        assertTrue("$kept", kept.count { now - it < day / 2 } >= 2 && kept.count { now - it >= day } >= 3)
+    }
+
+    @Test fun ownSavesAreKeptApart() {
+        save("mine", 0); LabStore.keepNow(d)
+        for (i in 0 until 30) save("v$i", 300 - i * 5)
+        val own = LabStore.versions(d).single(LabStore::isOwn)
+        assertEquals("mine", name(LabStore.readVersion(own)))
+    }
+
+    @Test fun deletedProjectsGoToTheTrash() {
+        val app = RuntimeEnvironment.getApplication()
+        save("one", 0)
+        LabStore.delete(app, "p")
+        assertTrue(LabStore.list(app).none { it.name == "p" })
+        LabStore.purgeTrash(app)
+        assertEquals("p", LabStore.restore(app, LabStore.trashed(app).single()))
+        assertEquals("one", name(LabStore.open(d)))
+        LabStore.delete(app, "p")
+        LabStore.purgeTrash(app, System.currentTimeMillis() + 31 * 86_400_000L)
+        assertEquals(0, LabStore.trashed(app).size)
+    }
+
+    @Test fun removedPicturesStayForWhatShowsThem() {
+        val late = System.currentTimeMillis() + 31 * 86_400_000L
+        for (n in listOf("sticker_2.png", "sticker_3.png")) File(d, n).outputStream().use { android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        LabStore.saveDoc(d, AnimDoc(version = 2, elements = listOf(Element(id = "a", name = "x", kind = ElementKind.STICKER, image = "sticker_2.png"))))
+        LabStore.removeImage(d, "sticker_2.png"); LabStore.removeImage(d, "sticker_3.png")
+        assertEquals(emptyList<String>(), LabStore.images(d))
+        LabStore.loadImage(d, "sticker_2.png")
+        LabStore.purgeRemoved(d); assertEquals(2, File(d, LabStore.REMOVED).list()!!.size)
+        LabStore.purgeRemoved(d, late); assertEquals(listOf("sticker_2.png"), File(d, LabStore.REMOVED).list()!!.toList())
+    }
+
+    @Test fun aListThatCannotBeReadIsSetAside() {
+        val f = File(d, "list.json")
+        fun parse(t: String): String = if (t.startsWith("[")) t else throw IllegalArgumentException("no list")
+        assertNull(SafeFile.read(f, ::parse))
+        SafeFile.store(f, "[1]"); SafeFile.store(f, "[1,2]")
+        assertEquals("[1,2]", SafeFile.read(f, ::parse))
+        f.writeText("{cut")
+        assertEquals("the one before", "[1]", SafeFile.read(f, ::parse))
+        SafeFile.store(f, "[3]")
+        assertEquals("{cut", d.listFiles()!!.single { ".broken-" in it.name }.readText())
+        assertEquals("[3]", SafeFile.read(f, ::parse))
+    }
+
+    @Test fun undoStepsAndDeletedElementsAreKept() {
+        fun el(id: String, parent: String? = null) = Element(id = id, name = id, kind = ElementKind.SHAPE, parentId = parent)
+        val a = Migration.upgrade(AnimDoc(version = 2, elements = listOf(el("a"), el("b"), el("c", "b"))))
+        val b = a.copy(elements = a.elements.filter { it.id != "b" && it.id != "c" })
+        LabStore.saveDoc(d, b)
+        EditHistory.save(d, listOf(a, b), 1)
+        assertEquals(listOf(a, b) to 1, EditHistory.load(d, LabStore.open(d)))
+        // changed since: the steps lead there
+        val c = b.copy(elements = b.elements.map { it.copy(name = "new") })
+        assertEquals(listOf(a, b, c) to 2, EditHistory.load(d, c))
+        val many = (0..200).map { i -> a.copy(elements = a.elements.map { it.copy(name = "$i") }) }
+        EditHistory.save(d, many, 100)
+        val (steps, pos) = EditHistory.load(d, many[100])
+        assertEquals(EditHistory.MOST_STEPS, steps.size); assertEquals(many[100], steps[pos]); assertEquals(many[99], steps[pos - 1])
+        File(d, EditHistory.UNDO).writeText("broken"); assertEquals(listOf(c) to 0, EditHistory.load(d, c))
+
+        val x = EditHistory.gone(a, b)!!
+        assertNull(EditHistory.gone(b, c))
+        EditHistory.saveDeleted(d, listOf(x)); assertEquals(listOf(x), EditHistory.deleted(d))
+        assertEquals(a, EditHistory.putBack(b, x))
+        assertEquals(a, EditHistory.putBack(a, x))
     }
 }

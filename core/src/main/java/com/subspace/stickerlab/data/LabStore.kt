@@ -34,7 +34,19 @@ object LabStore {
     const val THUMB = "thumb.png"
     /** Earlier versions of the document ([versions]). */
     const val VERSIONS = "versions"
-    private const val MAX_VERSIONS = 10
+    const val DEFAULT_VERSIONS = 6
+    const val MIN_VERSIONS = 3
+    const val MAX_VERSIONS = 50
+    /** How many versions a project keeps, and as many of the user's own ([keepNow]) (Settings). */
+    @Volatile var keepVersions = DEFAULT_VERSIONS
+    /** At the end of the name of a version the user kept. */
+    private const val OWN = "k"
+    /** Pictures taken out of the project: still there for undo and the versions that show them ([purgeRemoved]). */
+    const val REMOVED = "removed"
+    /** Deleted projects ([trashed]). */
+    private const val TRASH = ".trash"
+    const val TRASH_DAYS = 30
+    private const val DAY_MS = 86_400_000L
     private const val VERSION_EVERY_MS = 3 * 60_000L
     /** There while the editor's camera view is on ([cameraView]). */
     const val CAMERA_VIEW = "camera.view"
@@ -55,7 +67,7 @@ object LabStore {
      * sticker.png, and the project then went missing from the home screen.
      */
     fun list(ctx: Context): List<File> =
-        root(ctx).listFiles { f -> f.isDirectory && (File(f, DOC).exists() || File(f, STICKER).exists() || File(f, VERSIONS).exists()) }?.toList().orEmpty()
+        root(ctx).listFiles { f -> f.isDirectory && !f.name.startsWith(".") && (File(f, DOC).exists() || File(f, STICKER).exists() || File(f, VERSIONS).exists()) }?.toList().orEmpty()
 
     /** New project from an image (PNG with transparency, typically from StickerCreator). */
     fun create(ctx: Context, uri: Uri, doc: AnimDoc, folder: String? = null): String {
@@ -89,13 +101,60 @@ object LabStore {
         val nid = "lab_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().take(4)
         val d = dir(ctx, nid)
         src.copyRecursively(d)
+        File(d, EditHistory.UNDO).delete()
         val m = meta(d)
         val now = System.currentTimeMillis()
         saveMeta(d, m.copy(title = if (m.title.isEmpty()) "Copy" else m.title + " (copy)", createdAt = now, changedAt = now))
         return nid
     }
 
-    fun delete(ctx: Context, id: String) { dir(ctx, id).deleteRecursively() }
+    /** Moves project [id] to the trash, where it stays for [TRASH_DAYS] days. */
+    fun delete(ctx: Context, id: String) {
+        val d = dir(ctx, id)
+        if (!d.exists()) return
+        val to = File(File(root(ctx), TRASH).apply { mkdirs() }, "${System.currentTimeMillis()}_$id")
+        check(d.renameTo(to)) { "Could not move the project to the trash" }
+    }
+
+    /** A deleted project: its folder in the trash and when it was deleted. */
+    class Trashed(val dir: File, val at: Long, val title: String)
+
+    /** The deleted projects, the last one first. */
+    fun trashed(ctx: Context): List<Trashed> = File(root(ctx), TRASH).listFiles { f -> f.isDirectory }.orEmpty()
+        .mapNotNull { f -> f.name.substringBefore('_').toLongOrNull()?.let { Trashed(f, it, meta(f).title) } }.sortedByDescending { it.at }
+
+    /** Puts [t] back among the projects; returns its id. */
+    fun restore(ctx: Context, t: Trashed): String {
+        var id = t.dir.name.substringAfter('_')
+        if (dir(ctx, id).exists()) id = "lab_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().take(4)
+        check(t.dir.renameTo(dir(ctx, id))) { "Could not put the project back" }
+        listChanged.value++
+        return id
+    }
+
+    /** Deletes for good what has been in the trash for longer than [TRASH_DAYS] days. */
+    fun purgeTrash(ctx: Context, now: Long = System.currentTimeMillis()) =
+        File(root(ctx), TRASH).listFiles().orEmpty().forEach { f -> f.name.substringBefore('_').toLongOrNull()?.let { if (now - it > TRASH_DAYS * DAY_MS) f.deleteRecursively() } }
+
+    /** Goes up when projects came back from somewhere else than the home screen itself. */
+    val listChanged = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** Takes picture [name] out of project [d]; it stays in [REMOVED] for what still shows it. */
+    fun removeImage(d: File, name: String) {
+        val f = File(d, name)
+        if (!f.exists()) return
+        val to = File(File(d, REMOVED).apply { mkdirs() }, name)
+        java.nio.file.Files.move(f.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        to.setLastModified(System.currentTimeMillis())
+    }
+
+    /** Deletes for good the removed pictures that are older than [TRASH_DAYS] days and that no version shows. */
+    fun purgeRemoved(d: File, now: Long = System.currentTimeMillis()) {
+        val old = File(d, REMOVED).listFiles().orEmpty().filter { now - it.lastModified() > TRASH_DAYS * DAY_MS }
+        if (old.isEmpty()) return
+        val texts = (versions(d) + File(d, DOC) + File(d, EditHistory.DELETED)).filter { it.exists() }.map { it.readText() } + EditHistory.undoText(d)
+        old.filter { f -> texts.none { "\"${f.name}\"" in it } }.forEach { it.delete() }
+    }
 
     /** The project's document, upgraded to the scene format (version 1 projects: one sticker element). */
     fun loadDoc(d: File): AnimDoc = open(d)
@@ -137,18 +196,25 @@ object LabStore {
      * that can be read, or without one a new scene with its pictures. [id] itself stays untouched.
      */
     fun repairedCopy(ctx: Context, id: String): String {
+        val doc = versions(dir(ctx, id)).firstOrNull { unreadable(it) == null }?.let(::read) ?: Migration.upgrade(AnimDoc.NEW)
+        return copyWith(ctx, id, doc, "repaired")
+    }
+
+    /** A new project: [id] as in its version [v]. */
+    fun versionCopy(ctx: Context, id: String, v: File): String = copyWith(ctx, id, read(v), "earlier")
+
+    private fun copyWith(ctx: Context, id: String, doc: AnimDoc, what: String): String {
         val src = dir(ctx, id)
-        val doc = versions(src).firstOrNull { unreadable(it) == null }?.let(::read) ?: Migration.upgrade(AnimDoc.NEW)
         val nid = "lab_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().take(4)
         // (made under a hidden name: it is in the list only once it is whole)
         val tmp = File(root(ctx), ".repair_$nid").apply { deleteRecursively() }
         try {
             src.copyRecursively(tmp)
-            File(tmp, DOC).delete()
-            // (they may show the broken state)
-            File(tmp, PREVIEW_GIF).delete()
+            File(tmp, DOC).delete(); File(tmp, EditHistory.UNDO).delete()
+            // (they show the project as it was last)
+            File(tmp, PREVIEW_GIF).delete(); File(tmp, THUMB).delete()
             val m = meta(src); val now = System.currentTimeMillis()
-            saveMeta(tmp, m.copy(title = (m.title.ifEmpty { "Project" }) + " (repaired)", createdAt = now, changedAt = now))
+            saveMeta(tmp, m.copy(title = (m.title.ifEmpty { "Project" }) + " ($what)", createdAt = now, changedAt = now))
             saveDoc(tmp, doc)
             check(tmp.renameTo(dir(ctx, nid))) { "Could not store the copy" }
         } finally { tmp.deleteRecursively() }
@@ -162,7 +228,10 @@ object LabStore {
         File(d, VERSIONS).listFiles { f -> f.name.endsWith(".json") }?.sortedByDescending(::versionTime).orEmpty()
 
     /** When a version was the document (its name: copying a project gives its files new dates). */
-    private fun versionTime(f: File): Long = f.name.removeSuffix(".json").toLongOrNull() ?: 0L
+    fun versionTime(f: File): Long = f.name.removeSuffix(".json").removeSuffix(OWN).toLongOrNull() ?: 0L
+
+    /** The user kept this version ([keepNow]). */
+    fun isOwn(f: File) = f.name.endsWith("$OWN.json")
 
     /** One writes documents at a time (the editor closing while a save still runs). */
     private val writing = Any()
@@ -181,7 +250,7 @@ object LabStore {
             ?.map { it.name }?.sorted().orEmpty()
 
     fun loadImage(d: File, name: String): Bitmap =
-        requireNotNull(BitmapFactory.decodeFile(File(d, name).path, BitmapFactory.Options().apply {
+        requireNotNull(BitmapFactory.decodeFile((File(d, name).takeIf { it.exists() } ?: File(File(d, REMOVED), name)).path, BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         })) { "Picture $name missing" }
 
@@ -198,7 +267,8 @@ object LabStore {
         val bmp = gif?.bitmap ?: if (whole) decodeWhole(ctx, uri) else decode(ctx, uri)
         val title = displayName(ctx, uri)?.substringBeforeLast('.').orEmpty()
         var n = 2
-        while (File(d, "sticker_$n.png").exists()) n++
+        // (the name of a removed one still means that one: undo, versions)
+        while (File(d, "sticker_$n.png").exists() || File(File(d, REMOVED), "sticker_$n.png").exists()) n++
         val name = "sticker_$n.png"
         SafeFile.write(File(d, name)) { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return Imported(name, title, gif?.sheet, gif?.seconds ?: 0f)
@@ -275,19 +345,69 @@ object LabStore {
     /** The document about to be written over is kept as a version, one every [VERSION_EVERY_MS]. */
     private fun keepVersion(d: File, f: File) {
         if (!f.exists() || f.length() == 0L) return
-        val have = versions(d)
+        val have = versions(d).filterNot(::isOwn)
         val at = f.lastModified()
         if (have.isNotEmpty() && at - versionTime(have[0]) in 0 until VERSION_EVERY_MS) return
-        val v = File(File(d, VERSIONS).apply { mkdirs() }, "$at.json")
-        SafeFile.write(v) { out -> f.inputStream().use { it.copyTo(out) } }
-        versions(d).drop(MAX_VERSIONS).forEach { it.delete() }
+        if (have.any { it.length() == f.length() && it.readText() == f.readText() }) return
+        store(d, f, "$at.json")
     }
 
-    fun meta(d: File): LabMeta = runCatching {
-        json.decodeFromString<LabMeta>(File(d, META).readText())
-    }.getOrDefault(LabMeta(createdAt = d.lastModified(), changedAt = d.lastModified()))
+    private fun store(d: File, f: File, name: String) {
+        SafeFile.write(File(File(d, VERSIONS).apply { mkdirs() }, name)) { out -> f.inputStream().use { it.copyTo(out) } }
+        thin(d)
+    }
 
-    fun saveMeta(d: File, m: LabMeta) = SafeFile.write(File(d, META), json.encodeToString(m))
+    /** Lets go of the versions there are too many of. */
+    private fun thin(d: File) {
+        val (own, auto) = versions(d).partition(::isOwn)
+        own.drop(keepVersions).forEach { it.delete() }
+        spare(auto.map(::versionTime), keepVersions, System.currentTimeMillis()).forEach { auto[it].delete() }
+    }
+
+    /**
+     * Which of the versions from [times] (the newest first) go so that [most] are left: the newest and
+     * the oldest stay, and between them those that are far apart for their age. So a few versions reach
+     * from minutes back to days back, instead of all being from the last minutes.
+     */
+    fun spare(times: List<Long>, most: Int, now: Long): List<Int> {
+        val left = times.indices.toMutableList()
+        while (left.size > most.coerceAtLeast(1)) {
+            val old = left.size - 1
+            val k = if (left.size <= 2 || now - times[left[old]] > TRASH_DAYS * DAY_MS) old else (1 until old).minBy { i ->
+                (times[left[i - 1]] - times[left[i + 1]]).toDouble() / (now - times[left[i + 1]] + VERSION_EVERY_MS).coerceAtLeast(1L)
+            }
+            left.removeAt(k)
+        }
+        return times.indices - left.toSet()
+    }
+
+    /** Keeps project [d]'s document as it is now as a version of the user's own. */
+    fun keepNow(d: File) = synchronized(writing) {
+        val f = File(d, DOC)
+        if (!isGood(f)) throw Broken(d, null, "not kept")
+        store(d, f, "${System.currentTimeMillis()}$OWN.json")
+    }
+
+    /** The document of version [v]. */
+    fun readVersion(v: File): AnimDoc = read(v)
+
+    /** Project [d] is as in version [v] again; how it was until now is kept as a version. */
+    fun goBack(d: File, v: File) = synchronized(writing) {
+        val doc = read(v)
+        keepCurrent(d)
+        saveDoc(d, doc)
+    }
+
+    /** The document as it is now is kept as a version, however new the last one is. */
+    fun keepCurrent(d: File) = synchronized(writing) {
+        val f = File(d, DOC)
+        if (!isGood(f)) throw Broken(d, null, "not written over")
+        if (versions(d).none { it.readText() == f.readText() }) store(d, f, "${System.currentTimeMillis()}.json")
+    }
+
+    fun meta(d: File): LabMeta = SafeFile.read(File(d, META)) { json.decodeFromString<LabMeta>(it) } ?: LabMeta(createdAt = d.lastModified(), changedAt = d.lastModified())
+
+    fun saveMeta(d: File, m: LabMeta) = SafeFile.store(File(d, META), json.encodeToString(m))
 
     fun rename(ctx: Context, id: String, title: String) {
         val d = dir(ctx, id)

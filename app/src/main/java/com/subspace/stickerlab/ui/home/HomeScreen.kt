@@ -232,6 +232,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     var selecting by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
     fun endSelect() { selecting = false; selection = emptySet() }
+    var savesOf by remember { mutableStateOf<LabItem?>(null) }
     var confirmDeleteMany by remember { mutableStateOf<List<LabItem>?>(null) }
     val drag = remember { DragState() }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -243,6 +244,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     BackHandler(enabled = !settingsOpen && !faqOpen && selecting) { endSelect() }
 
     LifecycleResumeEffect(Unit) { reload++; onPauseOrDispose { } }
+    LaunchedEffect(Unit) { LabStore.listChanged.drop(1).collectLatest { reload++ } }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { LabStore.purgeTrash(ctx) } } }
     // new animated previews: shown once a few are done (not one reload per project)
     LaunchedEffect(Unit) {
         com.subspace.stickerlab.anim.PreviewGifs.changed.drop(1).collectLatest { kotlinx.coroutines.delay(400); reload++ }
@@ -659,6 +662,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                                     menuFor = null
                                     scope.launch { withContext(Dispatchers.IO) { LabStore.duplicate(ctx, p.id) }; reload++ }
                                 }
+                                MenuItem(Icons.Filled.History, "Saves…") { menuFor = null; savesOf = p }
                                 HorizontalDivider()
                                 MenuItem(Icons.Filled.Share, "Share project file") { menuFor = null; shareArchive(p) }
                                 MenuItem(Icons.Filled.Archive, "Save project file…") {
@@ -874,6 +878,13 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
             dismissButton = { TextButton(onClick = { confirmDeleteFolder = null }) { Text("Cancel") } },
         )
     }
+    savesOf?.let { p ->
+        SavesDialog(
+            LabStore.dir(ctx, p.id), onKeep = { withContext(Dispatchers.IO) { LabStore.keepNow(LabStore.dir(ctx, p.id)) } },
+            onBack = { v -> withContext(Dispatchers.IO) { LabStore.goBack(LabStore.dir(ctx, p.id), v) }; reload++ },
+            onCopied = { reload++ },
+        ) { savesOf = null }
+    }
     confirmDeleteMany?.let { list ->
         var typed by remember { mutableStateOf("") }
         AlertDialog(
@@ -881,7 +892,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
             title = { Text("Delete ${list.size} animations?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("These projects are removed for good. Saved GIFs in the gallery stay.")
+                    Text("These projects go to the trash (Settings) for ${LabStore.TRASH_DAYS} days. Saved GIFs in the gallery stay.")
                     Text("Type $MASS_DELETE_PHRASE to confirm:", fontWeight = FontWeight.Medium)
                     OutlinedTextField(
                         typed, { typed = it }, singleLine = true, placeholder = { Text(MASS_DELETE_PHRASE) },
@@ -894,7 +905,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                     onClick = {
                         confirmDeleteMany = null
                         scope.launch {
-                            withContext(Dispatchers.IO) { list.forEach { LabStore.delete(ctx, it.id) } }
+                            withContext(Dispatchers.IO) { list.forEach { runCatching { LabStore.delete(ctx, it.id) } } }
                             endSelect()
                             reload++
                         }
@@ -909,14 +920,14 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete this animation?") },
-            text = { Text("Saved GIFs in the gallery stay.") },
+            text = { Text("It goes to the trash (Settings) for ${LabStore.TRASH_DAYS} days. Saved GIFs in the gallery stay.") },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
                     scope.launch {
-                        withContext(Dispatchers.IO) { LabStore.delete(ctx, p.id) }
+                        val r = withContext(Dispatchers.IO) { runCatching { LabStore.delete(ctx, p.id) } }
                         selection = selection - p.id
-                        Toast.makeText(ctx, "Deleted", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, r.fold({ "Moved to the trash" }, { "Could not delete: ${it.message}" }), Toast.LENGTH_SHORT).show()
                         reload++
                     }
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }

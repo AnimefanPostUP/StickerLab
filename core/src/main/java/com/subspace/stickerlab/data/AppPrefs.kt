@@ -188,6 +188,8 @@ data class AppSettings(
     @SerialName("gpuApproximate") val fastApproximate: Boolean = true,
     /** Power save: the editor renders the loop's frames ahead only while it plays; paused, only the frame shown. */
     val powerSave: Boolean = false,
+    /** Earlier versions each project keeps ([LabStore.keepVersions]). */
+    val projectVersions: Int = LabStore.DEFAULT_VERSIONS,
     /** Add-effect menu: every effect shows its cached preview (on the logo), none is drawn on the sticker. */
     val effectPreviewsOnSticker: Boolean = false,
     /** Add-motion menu: every motion shows its cached preview (on the logo), none is drawn on the sticker. */
@@ -343,16 +345,23 @@ class AppPrefs private constructor(context: Context) {
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
-    private fun load(): AppSettings = runCatching {
-        if (file.exists()) json.decodeFromString<AppSettings>(file.readText()) else AppSettings()
-    }.getOrDefault(AppSettings())
+    init { keep() }
+
+    private fun keep() { LabStore.keepVersions = _settings.value.projectVersions.coerceIn(LabStore.MIN_VERSIONS, LabStore.MAX_VERSIONS) }
+
+    private fun load(): AppSettings = SafeFile.read(file) { json.decodeFromString<AppSettings>(it) } ?: AppSettings()
+
+    private val waiting = java.util.concurrent.atomic.AtomicBoolean()
 
     @Synchronized
     fun update(change: (AppSettings) -> AppSettings) {
         _settings.update(change)
-        runCatching {
-            SafeFile.write(file, json.encodeToString(_settings.value))
-        }
+        keep()
+        // stored in the background, once for many changes in a row: making sure of it takes a moment, a dragged panel would stutter
+        if (waiting.compareAndSet(false, true)) writer.schedule({
+            waiting.set(false)
+            runCatching { SafeFile.store(file, json.encodeToString(_settings.value)) }
+        }, 200, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
     /** Puts [s] in place of all settings (a restored backup). */
@@ -360,6 +369,7 @@ class AppPrefs private constructor(context: Context) {
 
     companion object {
         @Volatile private var instance: AppPrefs? = null
+        private val writer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "settings").apply { isDaemon = true } }
 
         fun get(context: Context): AppPrefs =
             instance ?: synchronized(this) { instance ?: AppPrefs(context.applicationContext).also { instance = it } }
