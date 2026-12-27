@@ -32,6 +32,8 @@ class ParticleTabsTest : RealEditor() {
         inMenu { click("Add") }; assertEquals(1, com.subspace.stickerlab.data.particleBlendIndex(vm.ui.value.doc.element(id)!!))
         inMenu { idle(60); shot("ptabs-blendmenu.png"); click("Add") }; shot("ptabs-blend.png")
         click("Emission"); find("Emitter"); find("Direction"); shot("ptabs-emission.png")
+        // (no name between the bars: the icon and the group's button only)
+        assertEquals(2, nodes().count { text(it) == "Emission" && !it.boundsInRoot.isEmpty })
         // the emitter by pictures, its size by the handles on the preview
         fun el() = vm.ui.value.doc.element(id)!!
         click("Emitter"); click("Point"); inMenu { idle(60); shot("ptabs-emittermenu.png"); click("Area"); click("Area") }; idle(10); shot("ptabs-emitter.png")

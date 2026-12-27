@@ -933,8 +933,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 if (i in 1..own.size) particlePage = i - 1
                                 elementPage = if (i == 0) ELEMENT_TRANSFORM else if (i > own.size) ELEMENT_ANCHOR else ELEMENT_OWN
                             }
-                            // the icons' names stand under the bar
-                            own.getOrNull(at - 1)?.let { Text(it.label, Modifier.padding(start = 2.dp, bottom = 2.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = it.color); ParticleGroupBar(it) }
+                            // under the icons: the part's groups, or its name when it has none
+                            own.getOrNull(at - 1)?.let { if (it.groups.size > 1) Spacer(Modifier.height(4.dp)) else Text(it.label, Modifier.padding(start = 2.dp, bottom = 2.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = it.color); ParticleGroupBar(it) }
                         } else {
                             val names = elementViews(el)
                             SubTabs(names, elementPage.coerceAtMost(names.lastIndex)) { elementPage = it }
