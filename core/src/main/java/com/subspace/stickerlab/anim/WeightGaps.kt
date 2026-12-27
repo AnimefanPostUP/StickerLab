@@ -104,6 +104,26 @@ class PictureMask(val n: Int, private val alpha: ByteArray, cut: Float) {
         return d
     }
 
+    /**
+     * How deep every point lies in the area of [lines], through the picture (local units of [m]): below 0 outside it, 0 at its
+     * edge; at most [FAR], which is also where no way leads to the edge. Kept for the next time.
+     */
+    internal fun depth(m: WeightMap, lines: List<com.subspace.stickerlab.data.AreaLine>): FloatArray {
+        val key = listOf(m.x0, m.y0, m.x1, m.y1, lines)
+        synchronized(depths) { depths[key]?.let { return it } }
+        val sx = (m.x1 - m.x0) / n; val sy = (m.y1 - m.y0) / n
+        val loops = lines.map { it.points to it.add }
+        val within = BooleanArray(n * n) { on[it] && com.subspace.stickerlab.data.StiffPart.holds(loops, m.x0 + (it % n + 0.5f) * sx, m.y0 + (it / n + 0.5f) * sy) }
+        // the points on either side of the edge, where the picture goes on across it
+        val edge = (0 until n * n).filter { p -> on[p] && (0 until 4).any { k -> at(p % n + DX[k], p / n + DY[k]) && within[(p / n + DY[k]) * n + p % n + DX[k]] != within[p] } }
+        val d = ways(m, edge)
+        for (p in d.indices) d[p] = min(FAR, d[p] + 0.5f * min(sx, sy)).let { if (within[p]) it else -it }
+        return d.also { synchronized(depths) { depths[key] = it } }
+    }
+    private val depths = object : LinkedHashMap<List<Any>, FloatArray>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any>, FloatArray>?) = size > 24
+    }
+
     /** The points of the picture under the line from ([ax], [ay]) to ([bx], [by]); when it is all beside it, the nearest one. */
     internal fun under(m: WeightMap, ax: Float, ay: Float, bx: Float, by: Float): List<Int> {
         val sx = (m.x1 - m.x0) / n; val sy = (m.y1 - m.y0) / n
@@ -122,6 +142,11 @@ class PictureMask(val n: Int, private val alpha: ByteArray, cut: Float) {
     }
 
     companion object {
+        internal const val FAR = 10f
+
+        /** A picture without any gaps. */
+        internal val SOLID by lazy { PictureMask(128, ByteArray(128 * 128) { -1 }, 0.5f) }
+
         private val DX = intArrayOf(1, -1, 0, 0, 1, 1, -1, -1)
         private val DY = intArrayOf(0, 0, 1, -1, 1, -1, 1, -1)
 
@@ -202,6 +227,54 @@ object WeightGaps {
             for (c in 0 until ch) f[base + c] = f[base + c] * keep[c][p] / sum
         }
         fill(m, f, ch, mask)
+    }
+
+    /**
+     * The areas marked stiff: each hangs on the bone that carries most of it, going over into what is around it as wide as its
+     * blend says, half of it on either side of its edge and never across a gap. Where two meet they go over into each
+     * other; where they overlap the later one counts. [mask] null = the picture has no gaps.
+     */
+    fun areas(m: WeightMap, f: FloatArray, ch: Int, parts: List<com.subspace.stickerlab.data.StiffPart>, mask: PictureMask?) {
+        val pic = mask ?: PictureMask.SOLID
+        val res = m.res; val n = pic.n
+        val has = pic.cells(res)
+        val w = m.x1 - m.x0; val h = m.y1 - m.y0
+        val left = FloatArray(res * res) { 1f }
+        val add = FloatArray(f.size)
+        var any = false
+        for (part in parts.asReversed()) {
+            val points = pic.depth(m, part.lines)
+            val depth = FloatArray(res * res)
+            var deepest = 0f
+            val sum = FloatArray(ch)
+            for (p in 0 until res * res) {
+                if (!has[p]) continue
+                val cx = p % res; val cy = p / res
+                var d = 0f; var c = 0
+                for (y in cy * n / res..max(cy * n / res, (cy + 1) * n / res - 1)) for (x in cx * n / res..max(cx * n / res, (cx + 1) * n / res - 1)) if (pic.at(x, y)) { d += points[y * n + x]; c++ }
+                depth[p] = if (c == 0) -PictureMask.FAR else d / c
+                if (depth[p] <= 0f) continue
+                deepest = max(deepest, depth[p])
+                for (j in 0 until ch) sum[j] += f[p * ch + j]
+            }
+            // (nothing of the picture in it)
+            if (deepest <= 0f) continue
+            val to = sum.indices.maxByOrNull { sum[it] } ?: continue
+            any = true
+            val out = max(0.75f * max(w, h) / res, part.blend.coerceIn(0f, 1f) * 0.12f * (w + h))
+            // a small area keeps a stiff middle
+            val inn = min(out, deepest * 0.8f)
+            for (p in 0 until res * res) {
+                if (!has[p]) continue
+                val t = (0.5f + 0.5f * depth[p] / (if (depth[p] > 0f) inn else out)).coerceIn(0f, 1f)
+                val k = min(left[p], t * t * (3f - 2f * t) * part.amount.coerceIn(0f, 1f))
+                left[p] -= k
+                add[p * ch + to] += k
+            }
+        }
+        if (!any) return
+        for (p in 0 until res * res) if (has[p]) for (j in 0 until ch) f[p * ch + j] = f[p * ch + j] * left[p] + add[p * ch + j]
+        if (mask != null) fill(m, f, ch, mask)
     }
 
     /**

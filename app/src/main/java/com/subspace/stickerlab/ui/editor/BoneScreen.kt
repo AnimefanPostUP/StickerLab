@@ -615,9 +615,12 @@ private fun sliderSet(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewMode
                 RailSlider("Stretch", rig.anim.stretches(tree, t)[i], com.subspace.stickerlab.anim.BoneDrag.MIN_STRETCH..com.subspace.stickerlab.anim.BoneDrag.MAX_STRETCH, Color(0xFF00C853), { v -> vm.animSetHere(b.id, stretch = v) }, vm::commit, ::pct),
             )
         }
-        RigMode.PARTS -> listOf(RailSlider(
-            "Stiff", rig.parts.firstOrNull { it.id == tool.selectedPart }?.amount ?: tool.lassoAmount, 0f..1f, channelColor(BrushChannel.STIFFNESS), vm::rigPartAmount, vm::commit, ::pct,
-        ))
+        RigMode.PARTS -> rig.parts.firstOrNull { it.id == tool.selectedPart }.let { at -> listOf(
+            RailSlider(
+                "Stiff", at?.amount ?: tool.lassoAmount, 0f..1f, channelColor(BrushChannel.STIFFNESS), vm::rigPartAmount, vm::commit, ::pct,
+            ),
+            RailSlider("Blend", at?.blend ?: tool.areaBlend, 0f..1f, accent, vm::rigPartBlend, vm::commit, ::pct),
+        ) }
         else -> emptyList()
     }
 }

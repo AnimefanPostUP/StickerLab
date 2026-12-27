@@ -60,10 +60,11 @@ data class AreaLine(val loop: List<Float>, val add: Boolean = true) {
 
 /**
  * An area of the picture that is less soft: inside its [lines] (one after the other) the bone that carries most of it carries
- * [amount] (0..1) more of it, at 1 all: it moves as one piece. [slot] = its number, which its name and color come from.
+ * [amount] (0..1) more of it, at 1 all: it moves as one piece. [blend] (0..1) = how wide it goes over into what is around it,
+ * other areas too. [slot] = its number, which its name and color come from.
  */
 @Serializable
-data class StiffPart(val id: String, val lines: List<AreaLine>, val amount: Float = 1f, val slot: Int = 0) {
+data class StiffPart(val id: String, val lines: List<AreaLine>, val amount: Float = 1f, val slot: Int = 0, val blend: Float = BLEND) {
     /** ([x], [y]) lies in it. */
     fun holds(x: Float, y: Float): Boolean = holds(lines.map { it.points to it.add }, x, y)
 
@@ -71,6 +72,8 @@ data class StiffPart(val id: String, val lines: List<AreaLine>, val amount: Floa
     val color: Int get() = android.graphics.Color.HSVToColor(floatArrayOf((50f + slot * 137.5f) % 360f, if (slot % 2 == 0) 0.85f else 0.55f, 1f))
 
     companion object {
+        const val BLEND = 0.3f
+
         fun holds(lines: List<Pair<List<Pair<Float, Float>>, Boolean>>, x: Float, y: Float): Boolean {
             var got = false
             for ((line, add) in lines) if (got != add && inside(line, x, y)) got = add

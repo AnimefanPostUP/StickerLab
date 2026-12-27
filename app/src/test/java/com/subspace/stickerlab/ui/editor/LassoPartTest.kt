@@ -59,6 +59,7 @@ class LassoPartTest : RealEditor() {
         vm.rigDeletePart(rigNow().parts[1].id)
         vm.setRigTool { it.copy(selectedPart = first, areaDraw = AreaDraw.NEW) }
         vm.rigPartAmount(0.6f); vm.commit()
+        vm.rigPartBlend(0.8f); vm.commit(); assertEquals(0.8f, rigNow().parts[0].blend, 0f)
         assertEquals(0.6f, rigNow().parts[0].amount, 0f)
         // two fingers (zoom): nothing marked
         vm.rigGesture(RigEvent.DOWN, 0.2f, 0.2f); loop.forEach { vm.rigGesture(RigEvent.MOVE, it.first, it.second) }; vm.rigGesture(RigEvent.CANCEL, 0.3f, 0.3f)

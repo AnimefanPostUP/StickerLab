@@ -237,6 +237,8 @@ data class RigTool(
     /** Weight mode, lasso: what it does to the part, and how much of it (0..1). */
     val lassoOp: com.subspace.stickerlab.anim.LassoOp = com.subspace.stickerlab.anim.LassoOp.PIECE,
     val lassoAmount: Float = 1f,
+    /** Lasso mode: how wide new areas go over into what is around them. */
+    val areaBlend: Float = com.subspace.stickerlab.data.StiffPart.BLEND,
     /** Bones mode: what each bone carries is colored in. */
     val showPull: Boolean = false,
     /** Lasso mode: the stiff part being edited. */
@@ -2518,7 +2520,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     tool.areaDraw == AreaDraw.NEW || at == null -> {
                         // the lowest number free: names and colors stay when others go
                         val slot = generateSequence(0) { it + 1 }.first { n -> rig.parts.none { it.slot == n } }
-                        val part = com.subspace.stickerlab.data.StiffPart(Ids.new("sp"), listOf(drawn), tool.lassoAmount, slot)
+                        val part = com.subspace.stickerlab.data.StiffPart(Ids.new("sp"), listOf(drawn), tool.lassoAmount, slot, tool.areaBlend)
                         editRig { it.copy(parts = it.parts + part) }
                         setRigTool { it.copy(selectedPart = part.id) }
                     }
@@ -2540,6 +2542,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val id = _ui.value.rigTool?.selectedPart
         setRigTool { it.copy(lassoAmount = v) }
         if (id != null) editRig(live = true) { r -> r.copy(parts = r.parts.map { if (it.id == id) it.copy(amount = v) else it }) }
+    }
+
+    /** Lasso mode: how wide the picked area goes over into others (as [rigPartAmount]). */
+    fun rigPartBlend(v: Float) {
+        val id = _ui.value.rigTool?.selectedPart
+        setRigTool { it.copy(areaBlend = v) }
+        if (id != null) editRig(live = true) { r -> r.copy(parts = r.parts.map { if (it.id == id) it.copy(blend = v) else it }) }
     }
 
     /** Lasso mode: area [id] is soft again. */

@@ -86,4 +86,34 @@ class WeightGapsTest {
         for (y in listOf(0f, 0.05f, 0.075f, 0.1f)) assertEquals("$y", 1f, f.at(-0.1f, y, l), 1e-3f)
         assertEquals(auto.at(-0.1f, 0.15f, l), f.at(-0.1f, 0.15f, l), 0f)
     }
+
+    @Test fun areasBlendIntoEachOther() {
+        val res = Weights.RES
+        val m = com.subspace.stickerlab.data.WeightMap(res, -0.5f, -0.5f, 0.5f, 0.5f, listOf("", "a", "b"), "")
+        fun box(x0: Float, x1: Float) = listOf(com.subspace.stickerlab.data.AreaLine(listOf(x0, -0.5f, x1, -0.5f, x1, 0.5f, x0, 0.5f)))
+        // the body carries a little everywhere, a the left, b the right
+        fun base() = FloatArray(res * res * 3) { i -> val left = i / 3 % res < res / 2; when (i % 3) { 0 -> 0.4f; 1 -> if (left) 0.6f else 0f; else -> if (left) 0f else 0.6f } }
+        fun row(blend: Float, mask: PictureMask? = null): List<FloatArray> {
+            val f = base()
+            WeightGaps.areas(m, f, 3, listOf(com.subspace.stickerlab.data.StiffPart("1", box(-0.4f, 0f), blend = blend), com.subspace.stickerlab.data.StiffPart("2", box(0f, 0.4f), blend = blend)), mask)
+            for (p in 0 until res * res) assertEquals(1f, f[p * 3] + f[p * 3 + 1] + f[p * 3 + 2], 1e-3f)
+            return (0 until res).map { x -> val p = (res / 2 * res + x) * 3; f.copyOfRange(p, p + 3) }
+        }
+        var last = 1f
+        for (blend in listOf(0f, 0.3f, 0.6f, 1f)) {
+            val r = row(blend)
+            val step = (res / 2 - 14 until res / 2 + 14).maxOf { kotlin.math.abs(r[it + 1][1] - r[it][1]) }
+            println("blend $blend: steepest step $step")
+            assertTrue("$blend: $step", step < last); last = step
+            // where they meet: half and half, not back to the body
+            assertTrue("$blend", r[res / 2][0] < 0.12f)
+            // still stiff in the middle
+            assertTrue("$blend", r[(res * 0.3f).toInt()][1] > 0.9f)
+        }
+        // a gap between them: nothing goes across, however wide
+        val n = 128
+        val cut = PictureMask(n, ByteArray(n * n) { if (it % n in 62..65) 0 else -1 }, 0.25f)
+        val r = row(1f, cut)
+        assertEquals(1f, r[res / 2 - 3][1], 0.01f); assertEquals(1f, r[res / 2 + 3][2], 0.01f)
+    }
 }
