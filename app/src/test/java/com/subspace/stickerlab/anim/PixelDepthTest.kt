@@ -54,6 +54,14 @@ class PixelDepthTest {
         assertTrue("${of(slope(mapOf("o.layers" to 24f)))!!.size}", of(slope(mapOf("o.layers" to 24f)))!!.size > c.size)
     }
 
+    @Test fun aFrameFullOfSlicesCutsFewer() {
+        val all = of(slope(mapOf("o.layers" to 32f)))!!.size
+        assertEquals(all, DepthSlices.atMost(DepthSlices.MOST_IN_FRAME) { of(slope(mapOf("o.layers" to 32f))) }!!.size)
+        val few = DepthSlices.atMost(-40) { of(slope(mapOf("o.layers" to 32f))) }!!.size
+        assertTrue("$few of $all", few in 2..4 && all > 16)
+        assertEquals("only there", all, of(slope(mapOf("o.layers" to 32f)))!!.size)
+    }
+
     @Test fun aRepeatNodesDepthsAreNotTakenForPixels() {
         val rep = listOf(GNode("p", "repeat"))
         val c = of(fx(rep, listOf(GLink("p", "index", "o", "depth")), mapOf("p.count" to 5f)))!!

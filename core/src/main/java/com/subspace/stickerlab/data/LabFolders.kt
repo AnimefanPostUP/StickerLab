@@ -52,9 +52,7 @@ object LabFolders {
 
     private fun save(ctx: Context, list: List<FolderInfo>) {
         val f = File(LabStore.root(ctx), FOLDERS)
-        val tmp = File(f.parentFile, "$FOLDERS.tmp")
-        tmp.writeText(json.encodeToString(list.distinctBy { it.name }.sortedBy { it.name.lowercase() }))
-        replace(tmp, f)
+        SafeFile.write(f, json.encodeToString(list.distinctBy { it.name }.sortedBy { it.name.lowercase() }))
     }
 
     /** Changes folder [name] (added first if it is only known from a project). */

@@ -223,9 +223,11 @@ private enum class EditorTab(
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = viewModel()) {
+fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) -> Unit = {}, vm: EditorViewModel = viewModel()) {
     val ctx = LocalContext.current
     LaunchedEffect(projectId) { vm.load(projectId) }
+    val broken by vm.broken.collectAsStateWithLifecycle()
+    broken?.let { BrokenProjectDialog(it.version, onCopy = { vm.openRepaired(onOpenOther) }, onClose = onBack) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     // changing every playback tick: read only where shown (see [LiveScope]), so a tick does not rebuild the whole editor
     val frameState = vm.frame.collectAsStateWithLifecycle()
@@ -1985,4 +1987,24 @@ internal fun AddMenuGrip(title: String, appPrefs: com.subspace.stickerlab.data.A
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp),
         )
     }
+}
+
+/** The project cannot be read: a copy of what is left of it ([version] = when that is from; null = only its pictures) or nothing. */
+@Composable
+private fun BrokenProjectDialog(version: Long?, onCopy: () -> Unit, onClose: () -> Unit) {
+    var busy by remember { mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("This project is broken") },
+        text = {
+            Text(
+                "Its file cannot be read. The project is left exactly as it is, so it can still be looked at or fixed.\n\n" +
+                    if (version != null) "A copy can be opened from its last good version, " +
+                        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(version)) + "."
+                    else "There is no earlier version of it: a copy would be a new scene with its pictures.",
+            )
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { busy = true; onCopy() }, enabled = !busy) { Text("Open a copy") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("Close") } },
+    )
 }

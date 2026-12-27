@@ -134,7 +134,7 @@ private fun AppNav(shared: Uri?, onSharedTaken: () -> Unit) {
             HomeScreen(onOpen = { id -> nav.navigate("editor/$id") }, onImport = import, importing = importing)
         }
         composable("editor/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
-            EditorScreen(projectId = entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
+            EditorScreen(projectId = entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() }, onOpenOther = { id -> nav.navigate("editor/$id") { popUpTo("home") } })
         }
     }
 }

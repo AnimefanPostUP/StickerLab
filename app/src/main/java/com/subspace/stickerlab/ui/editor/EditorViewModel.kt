@@ -751,7 +751,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    val doc = LabStore.loadDoc(d)
+                    val doc = LabStore.open(d)
                     val names = (LabStore.images(d) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
                     val imgs = names.mapNotNull { n -> runCatching { n to LabStore.loadImage(d, n) }.getOrNull() }.toMap()
                     cameraKept = LabStore.cameraView(d)
@@ -759,6 +759,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             r.onSuccess { (imgs, doc, meta) ->
+                savedDoc = doc
                 setImages(imgs)
                 history.clear(); history += doc; historyPos = 0
                 val sel = doc.elements.lastOrNull { it.kind == ElementKind.STICKER }?.id
@@ -766,7 +767,24 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 updateSourceImage()
                 startLoop()
                 watchRanges()
-            }.onFailure { e -> _ui.update { it.copy(message = "Could not open: ${e.message}") } }
+            }.onFailure { e ->
+                // nothing is ever saved into a project that did not open
+                dir = null
+                if (e is LabStore.Broken) broken.value = e else _ui.update { it.copy(message = "Could not open: ${e.message}") }
+            }
+        }
+    }
+
+    /** Set: the project is broken and is not opened; a copy can be ([openRepaired]). */
+    val broken = MutableStateFlow<LabStore.Broken?>(null)
+
+    /** Makes a copy of the broken project from what is left of it and gives it to [open]. */
+    fun openRepaired(open: (String) -> Unit) {
+        val b = broken.value ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { runCatching { LabStore.repairedCopy(ctx, b.dir.name) } }
+                .onSuccess { id -> broken.value = null; open(id) }
+                .onFailure { e -> showMessage("Could not make a copy: ${e.message}") }
         }
     }
 
@@ -931,6 +949,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** The document as it is in the project's file; null = not known. */
+    @Volatile private var savedDoc: AnimDoc? = null
+
     private fun scheduleSave() {
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
@@ -946,7 +967,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun saveNow(closing: Boolean = false) {
         val d = dir ?: return
         val doc = _ui.value.doc
-        runCatching { LabStore.saveDoc(d, doc) }
+        // (nothing changed since: the file is left alone)
+        if (doc !== savedDoc && doc != savedDoc) {
+            runCatching { LabStore.saveDoc(d, doc) }.onSuccess { savedDoc = doc }
+                .onFailure { e -> showMessage("Could not save: ${e.message}") }
+        }
         if (!closing) return
         // thumbnail for the home screen (own renderer: not on the preview thread)
         runCatching {
@@ -4328,6 +4353,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         // another worker draws the frame this one repeats
                         if (fc.period < n && !fc.claimed.compareAndSet(i % fc.period, 0, 1)) continue
                         yieldToLive()
+                        // (paused, no frame for the screen looks after the memory meanwhile)
+                        com.subspace.stickerlab.anim.LayerCache.updateBudget(ctx)
                         val t0 = System.nanoTime()
                         // one thread per renderer at a time, whatever happens to the jobs
                         try {

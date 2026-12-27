@@ -23,6 +23,19 @@ object DepthSlices {
     /** The most slices of a picture, and of all passes of a Repeat node together. */
     const val MAX = 32
     private const val MAX_ALL = 64
+    /** About how many layers a frame may have before elements are cut into fewer slices ([atMost]). */
+    const val MOST_IN_FRAME = 96
+    /** The fewest slices an element gets then. */
+    private const val LEAST = 4
+
+    private val room = ThreadLocal<Int?>()
+
+    /** [block] cuts an element into [n] slices at most (a few always). */
+    fun <T> atMost(n: Int, block: () -> T): T {
+        val before = room.get()
+        room.set(n.coerceAtLeast(LEAST))
+        try { return block() } finally { room.set(before) }
+    }
     /** The widest range that is cut (the Depth shift's own, -2..2), and slices thinner than this are not worth it. */
     private const val WIDEST = 4f
     private const val THINNEST = 0.01f
@@ -132,7 +145,7 @@ object DepthSlices {
         val sl = plan.sliced ?: return null
         class S(val pass: Int, val shift: Float, val params: Map<String, Float>)
         val r = ranges(m, plan, sl.depth, t)
-        val each = minOf(sl.layers, MAX_ALL / r.size).coerceAtLeast(1)
+        val each = minOf(sl.layers, minOf(MAX_ALL, room.get() ?: MAX_ALL) / r.size).coerceAtLeast(1)
         val all = ArrayList<S>()
         r.forEachIndexed { k, range ->
             val lo = range.start; val hi = range.endInclusive

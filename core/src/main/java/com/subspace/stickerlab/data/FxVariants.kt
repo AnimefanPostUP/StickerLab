@@ -127,6 +127,6 @@ class FxPresetStore(private val file: File) {
 
     private fun set(list: List<SavedFx>) {
         _saved.value = list
-        runCatching { file.writeText(json.encodeToString(ListSerializer(SavedFx.serializer()), list)) }
+        runCatching { SafeFile.write(file, json.encodeToString(ListSerializer(SavedFx.serializer()), list)) }
     }
 }

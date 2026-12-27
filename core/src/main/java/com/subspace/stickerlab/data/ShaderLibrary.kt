@@ -33,9 +33,7 @@ class ShaderLibrary private constructor(context: Context) {
     private fun change(f: (List<ShaderDef>) -> List<ShaderDef>) {
         _entries.update(f)
         runCatching {
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(json.encodeToString(ser, _entries.value))
-            tmp.renameTo(file)
+            SafeFile.write(file, json.encodeToString(ser, _entries.value))
         }
     }
 

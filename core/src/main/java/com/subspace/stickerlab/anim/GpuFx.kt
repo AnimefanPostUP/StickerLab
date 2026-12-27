@@ -307,6 +307,17 @@ object GpuFx {
     }
     @Volatile private var framesBroken = false
 
+    /**
+     * [node] drawn now as a picture that stays on the GPU, in turn with the frames ([gate]): a part of
+     * a frame too big to be drawn in one go. Null = not here. Throws when the GPU failed.
+     */
+    fun piece(node: RenderNode, w: Int, h: Int): Pair<HardwareBuffer, Bitmap>? {
+        if (!available || android.os.Build.VERSION.SDK_INT < 34) return null
+        drawn.get()!![0]++
+        gate.acquire(isLive())
+        try { return keepOwn(node, w, h) } finally { gate.release() }
+    }
+
     /** [keep]: takes the buffer drawn into (else it is used again for the next frame). */
     @androidx.annotation.RequiresApi(34)
     private fun renderOwn(w: Int, h: Int, effect: RenderEffect?, keep: ((HardwareBuffer) -> Unit)? = null, draw: (Canvas) -> Unit): Bitmap {

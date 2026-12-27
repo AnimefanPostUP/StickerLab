@@ -170,7 +170,8 @@ object LabArchive {
     fun write(ctx: Context, d: File, out: OutputStream) {
         require(File(d, LabStore.DOC).exists() || File(d, LabStore.STICKER).exists()) { "The project is missing" }
         // fonts the text elements use that are not built in, each once
-        val doc = LabStore.loadDoc(d)
+        // (a damaged project is stored as it is, not left out)
+        val doc = runCatching { LabStore.loadDoc(d) }.getOrDefault(AnimDoc.NEW)
         val fonts = LinkedHashMap<String, String>()
         val files = LinkedHashMap<String, File>()
         (doc.elements + doc.camera).map { it.text.fontFile }.filter { it.isNotEmpty() }.distinct().forEach { ref ->
@@ -186,7 +187,7 @@ object LabArchive {
         zip.putNextEntry(ZipEntry(MANIFEST))
         zip.write(LabStore.json.encodeToString(ArchiveManifest(fonts = fonts, folderColor = folderColor)).toByteArray())
         zip.closeEntry()
-        d.walkTopDown().filter { it.isFile && !it.name.endsWith(".tmp") }.forEach { f ->
+        d.walkTopDown().onEnter { it.name != LabStore.VERSIONS || !File(d, LabStore.DOC).exists() }.filter { it.isFile && !it.name.endsWith(".tmp") }.forEach { f ->
             val e = ZipEntry(f.relativeTo(d).invariantSeparatorsPath).apply { time = f.lastModified() }
             zip.putNextEntry(e)
             f.inputStream().use { it.copyTo(zip) }

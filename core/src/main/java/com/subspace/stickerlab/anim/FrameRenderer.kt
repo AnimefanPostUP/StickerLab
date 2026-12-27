@@ -1414,6 +1414,20 @@ class FrameRenderer(
 
     private val depthMove = Paint(Paint.FILTER_BITMAP_FLAG)
 
+    /**
+     * [elementDepth] for [el]; an element drawn in copies ([NodeCopies]) reads the same picture in each:
+     * it is the whole scene, drawn once for all of them (as a picture: nodes are empty once drawn).
+     */
+    private fun depthOnce(ev: SceneEval, el: Element, below: Boolean, gpu: Boolean, edge: Int, o: Float, onScreen: Boolean = false): Layer? {
+        if (!gpu || NodeCopies.mark(el.mods).isEmpty() || DepthPicture.drawing.get() == true) return elementDepth(ev, el.id, below, gpu, edge, o, onScreen)
+        val key = "${el.id}|${ev.t.toRawBits()}|$below|$edge|$o|$onScreen|${(GrabPass.current.get() as? GrabScope)?.let { "${it.filmed}${it.time.toRawBits()}" }}"
+        nodes.depths[key]?.let { return it }
+        val l = elementDepth(ev, el.id, below, true, edge, o, onScreen) as? NodeLayer ?: return null
+        val pic = GpuFx.piece(l.node, l.w, l.h) ?: return l
+        nodes.hold(pic.second, pic.first)
+        return BitmapLayer(pic.second).also { nodes.depths[key] = it }
+    }
+
     /** Draws stored pictures ([GrabPass]) while an effect of this renderer runs: one for each depth of grabs reading grabs. */
     private val grabbers = ArrayList<FrameRenderer>()
 
@@ -1841,17 +1855,17 @@ class FrameRenderer(
     private fun drawScene(oc0: Canvas, src: StickerSource, doc0: AnimDoc, t: Float, cameraView: Boolean, gpu: Boolean, until: String? = null, target: Bitmap? = null): SceneEval {
         val grabs = GrabPass.current.get() as? GrabScope
         val cuts = if (until != null || (!gpu && target == null)) emptySet() else grabs?.cuts ?: emptySet()
-        var piece: Surface? = if (gpu && cuts.isNotEmpty()) nodes.surface(size, size) else null
-        var oc = piece?.canvas ?: oc0
+        val before = nodes.pending
+        var piece: Surface? = null
+        var oc = oc0
         val ev = FramePerf.time("evaluate scene") { evalAt(doc0, src, t) }
         // values driven by curves: as they are at this moment
         val doc = ev.doc
         val bd = doc.backdrop
         val solo = doc0.solo
         val behind = solo == null && bd.on && bd.place == PatternPlace.BEHIND
-        if (behind) Patterns.draw(oc, bd, size, t, patternPaint)
         // the camera's depth effects: a picture of how far away everything is, drawn along
-        val deep: Surface? = if (!wantDepth) null else if (gpu) nodes.surface(size, size) else BitmapSurface(Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888))
+        var deep: Surface? = if (!wantDepth) null else if (gpu) nodes.surface(size, size) else BitmapSurface(Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888))
         wantDepth = false
         // (a mask draws the scene up to its element while that one is drawn)
         val outer = depthInto
@@ -1880,7 +1894,8 @@ class FrameRenderer(
             // inside a Fake time container: drawn at its own time
             val tl = ev.localTime(el)
             // the copies of a Repeat node or of an effect ([CopyDepth]) at different depths: each an element of its own for the camera
-            val copies = if (cameraView && ev.cameraFov > 0f) NodeCopies.of(el, t, size.toFloat()) else null
+            // (fewer slices when there are many of them already: each is a layer of its own)
+            val copies = if (cameraView && ev.cameraFov > 0f) DepthSlices.atMost(DepthSlices.MOST_IN_FRAME - items.size) { NodeCopies.of(el, t, size.toFloat()) } else null
             // nothing of it to see (kept when asked for: the frame debugger, grab passes that take what is below it)
             if (GpuFast.cull && debugTimes == null && debugUpTo == null && el.id !in cuts &&
                 (if (copies == null) unseen(ev, st, view, (doc.opacityOf(el) * st.fade * 255).toInt()) else (doc.opacityOf(el) * st.fade * 255).toInt() <= 0)) continue
@@ -1898,8 +1913,19 @@ class FrameRenderer(
             if (copies != null && copies.any { it.among } && el.id !in cuts) among += Triple(el, items.size - copies.size, copies.map { it.shift })
         }
         if (among.isNotEmpty()) spread(ev, items, among)
+        // on the GPU a scene of many layers is drawn in pieces ([NodePool.PIECE_BYTES])
+        // (what makes them many and big: copies, and the camera, for which they get room around the frame)
+        val inPieces = gpu && sheet == null && items.size >= MIN_PIECES && (ev.cameraFov > 0f || items.any { it.view != null } || items.size >= MANY)
+        if (gpu && (cuts.isNotEmpty() || inPieces)) piece = nodes.surface(size, size).also { oc = it.canvas }
+        if (behind) Patterns.draw(oc, bd, size, t, patternPaint)
         var i = 0
         while (i < items.size) {
+            if (inPieces && i > 0 && nodes.pending - before > NodePool.PIECE_BYTES) {
+                val (scene, depth) = drawnSoFar(piece!!, deep)
+                piece = scene; oc = scene.canvas
+                deep = depth
+                nodes.pending = before
+            }
             // a run of settled elements goes into one kept layer: inside it each is put onto the
             // ones below it in the run, so only plain (normal blend) elements may join, unless the
             // run is at the very bottom (then nothing else is below them anyway)
@@ -1940,6 +1966,35 @@ class FrameRenderer(
         // what comes after (the camera's effects) is not one element's
         debugEl = null
         return ev
+    }
+
+    /**
+     * GPU: what the scene [piece] (and its depth picture [deep]) shows so far drawn now, so that the
+     * layers it is made of are freed: new surfaces with that picture on them. Both at once, side by
+     * side: they draw the same nodes, which are empty after they were drawn.
+     */
+    private fun drawnSoFar(piece: Surface, deep: Surface?): Pair<Surface, Surface?> {
+        val parts = listOfNotNull(piece.finish(), deep?.finish())
+        val both = nodes.surface(size * parts.size, size)
+        parts.forEachIndexed { k, l ->
+            both.canvas.save()
+            both.canvas.translate((k * size).toFloat(), 0f)
+            both.canvas.clipRect(0, 0, size, size)
+            l.draw(both.canvas, 0f, 0f, null)
+            both.canvas.restore()
+        }
+        val whole = both.finish() as NodeLayer
+        val pic = FramePerf.time("scene piece") { GpuFx.piece(whole.node, size * parts.size, size) }
+        pic?.let { nodes.hold(it.second, it.first) }
+        val out = List(parts.size) { k ->
+            nodes.surface(size, size).also { sf ->
+                val c = sf.canvas
+                // (before Android 14 it cannot be drawn on its own: all in one go, as it was)
+                if (pic == null) parts[k].draw(c, 0f, 0f, null)
+                else c.drawBitmap(pic.second, android.graphics.Rect(k * size, 0, (k + 1) * size, size), android.graphics.Rect(0, 0, size, size), null)
+            }
+        }
+        return out[0] to out.getOrNull(1)
     }
 
     /**
@@ -2130,7 +2185,7 @@ class FrameRenderer(
         ctx.element = elementNow(ev, el)
         ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, q.toFloat()) }
         ctx.otherBox = { id -> shapeBox(ev, id, el.id, q.toFloat()) }
-        ctx.sceneDepth = { below -> elementDepth(ev, el.id, below, gpu, edge, q.toFloat(), onScreen = true) }
+        ctx.sceneDepth = { below -> depthOnce(ev, el, below, gpu, edge, q.toFloat(), onScreen = true) }
         val grabs = GrabPass.current.get() as? GrabScope
         val before = grabs?.onScreen
         grabs?.onScreen = true
@@ -2517,6 +2572,7 @@ class FrameRenderer(
             ?: nodes.surface(edge, edge).let { sf -> layer.draw(sf.canvas, 0f, 0f, null); (sf.finish() as NodeLayer).node }
         // [crop]: only the part with anything in it, so more layers fit in the memory
         val part = if (crop && GpuFast.areas) Areas.crop(layer.area, edge, edge) else null
+        if (!LayerCache.fits((part?.let { it.width().toLong() * it.height() } ?: (edge.toLong() * edge)) * 4)) return null
         val kept = try { GpuFx.keep(node, edge, edge, part) } catch (e: Throwable) { LayerCache.failed(e); null } ?: return null
         val cost = System.nanoTime() - t0
         sig?.let { LayerCache.noteCost(it, cost) }
@@ -2692,7 +2748,7 @@ class FrameRenderer(
         )
         ctx.element = elementNow(ev, el)
         ctx.need = screenNeed / inner.toFloat()
-        ctx.sceneDepth = { below -> elementDepth(ev, el.id, below, gpu, edge, o) }
+        ctx.sceneDepth = { below -> depthOnce(ev, el, below, gpu, edge, o) }
         ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, o) }
         ctx.otherBox = { id -> shapeBox(ev, id, el.id, o) }
         // the element after only its first [at] effects, when that is kept: as the start of its
@@ -3083,6 +3139,9 @@ class FrameRenderer(
 
         /** Fewest settled elements in a row put together into one kept layer. */
         private const val MIN_BUNDLE = 2
+        /** Scenes of fewer layers are recorded in one go. */
+        private const val MIN_PIECES = 4
+        private const val MANY = 12
 
         /** Moments of the scene kept per renderer ([evalAt]). */
         private const val MAX_EVALS = 256

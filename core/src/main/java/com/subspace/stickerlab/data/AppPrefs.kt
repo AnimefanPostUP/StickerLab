@@ -351,9 +351,7 @@ class AppPrefs private constructor(context: Context) {
     fun update(change: (AppSettings) -> AppSettings) {
         _settings.update(change)
         runCatching {
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(json.encodeToString(_settings.value))
-            tmp.renameTo(file)
+            SafeFile.write(file, json.encodeToString(_settings.value))
         }
     }
 

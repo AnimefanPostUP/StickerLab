@@ -383,7 +383,14 @@ class DebugSuite(internal val size: Int = 400) {
         }
 
         val element = GNode("e", "element")
+        // many slices, each with room for the camera: drawn in pieces ([com.subspace.stickerlab.anim.NodePool.PIECE_BYTES])
+        val slices = nodeFx(NodeGraph(listOf(element, GNode("g", "gradient"), GNode("o", NodeLib.OUTPUT)), listOf(GLink("e", "color", "o", "color"), GLink("g", "fac", "o", "depth"))), mapOf("o.layers" to 32f)).copy(clip = false)
+        val deep = AnimDoc(
+            version = 2, camera = Element(id = AnimDoc.CAMERA_ID, kind = ElementKind.CAMERA, lens = mapOf("fov" to 0.8f, "panX" to 0.12f, "spread" to 0.3f)),
+            elements = List(3) { k -> Element(id = "d$k", kind = ElementKind.STICKER, motion = MotionSettings(wobble = Fx(true, 0.5f, 2)), mods = listOf(slices.copy(id = "sl$k"))) },
+        )
         return listOf(
+            Case("GPU = CPU: Depth per pixel, 3 elements in slices") { paths(deep, limit = 6f) },
             options(ModType.HALFTONE, "kind", "grid"),
             options(ModType.DOT_MATRIX, "shape"),
             options(ModType.DITHER, "matrix"),

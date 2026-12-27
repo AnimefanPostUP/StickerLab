@@ -78,9 +78,7 @@ class LabClipboard private constructor(context: Context) {
     private fun store(m: Map<ClipKind, List<ClipEntry>>) {
         _slots.value = m
         runCatching {
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(LabStore.json.encodeToString(serializer, m.values.flatten()))
-            tmp.renameTo(file)
+            SafeFile.write(file, LabStore.json.encodeToString(serializer, m.values.flatten()))
         }
     }
 
