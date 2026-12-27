@@ -205,7 +205,7 @@ fun BoneScreen(
                             if (ev == RigEvent.UP && overTrash) vm.rigDropOnTrash() else vm.rigGesture(ev, nx, ny)
                         },
                         onFrameRect = { frameRoot = it },
-                        showRig = prefs.boneShowBones,
+                        showRig = bonesShown(prefs, tool.mode),
                         unlocked = true, view = editView, onView = { editView = it },
                         onTap = {}, onPick = { _, _ -> },
                         shift = physShift,
@@ -273,7 +273,8 @@ private fun BoxScope.EditViewButtons(tool: RigTool, prefs: AppSettings, vm: Edit
             tool.locked,
             onClick = { vm.setRigLocked(!tool.locked) },
         )
-        HoldIconButton(
+        // (while placing bones they always show)
+        if (tool.mode != RigMode.BONES) HoldIconButton(
             if (prefs.boneShowBones) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
             if (prefs.boneShowBones) "Hide the bones" else "Show the bones", prefs.boneShowBones,
             onClick = { vm.appPrefs.update { it.copy(boneShowBones = !it.boneShowBones) } },
@@ -405,7 +406,7 @@ private fun ColumnScope.BoneSettings(prefs: AppSettings, vm: EditorViewModel, do
     CompactToggle("Split screen (animated on top, in landscape on the left)", prefs.boneSplit) { v -> vm.appPrefs.update { it.copy(boneSplit = v) } }
     CompactToggle("Show the scene around it", prefs.boneShowScene) { v -> vm.appPrefs.update { it.copy(boneShowScene = v) } }
     CompactToggle("Hide its children", prefs.boneHideChildren) { v -> vm.appPrefs.update { it.copy(boneHideChildren = v) } }
-    CompactToggle("Show the bones", prefs.boneShowBones) { v -> vm.appPrefs.update { it.copy(boneShowBones = v) } }
+    CompactToggle("Show the bones (in Bones mode they always show)", prefs.boneShowBones) { v -> vm.appPrefs.update { it.copy(boneShowBones = v) } }
     Text("Tools", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
     SegmentedBar(listOf("Left side", "Right side"), if (prefs.boneToolsRight) 1 else 0, Modifier.fillMaxWidth()) { i ->
         vm.appPrefs.update { it.copy(boneToolsRight = i == 1) }

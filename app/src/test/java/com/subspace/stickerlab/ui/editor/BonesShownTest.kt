@@ -31,8 +31,24 @@ class BonesShownTest : RealEditor() {
             val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
             root.draw(android.graphics.Canvas(b)); java.io.File(dir, "bones-$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         }
+        /** Pixels of the upper half (the preview) in the orange of bones. */
+        fun orange(): Int {
+            val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(b))
+            var n = 0
+            for (y in 0 until root.height * 2 / 5) for (x in 0 until root.width) b.getPixel(x, y).let { p -> if ((p shr 16 and 255) > 220 && (p shr 8 and 255) in 100..170 && (p and 255) < 60) n++ }
+            return n
+        }
         vm.setCameraView(false); shot("editor")
         val plain = vm.overlay.value.rig!!.bones[0]
+        // hidden with the eye button: the Bones tab shows them all the same
+        prefs.update { it.copy(overlayOff = true, boneShowBones = false, overlayHidden = setOf("BONES")) }; idle(20)
+        shot("hidden")
+        assertTrue(!bonesShown(prefs.settings.value, false) && bonesShown(prefs.settings.value, true))
+        assertTrue(bonesShown(prefs.settings.value, RigMode.BONES) && !bonesShown(prefs.settings.value, RigMode.WEIGHT))
+        val without = orange()
+        click("Bones"); find("Angle Limit"); shot("tab")
+        assertTrue("$without -> ${orange()}", orange() > without + 100)
         // through the camera: there too, where it shows them
         vm.setCameraView(true); shot("camera")
         val seen = vm.overlay.value.rig!!.bones[0]

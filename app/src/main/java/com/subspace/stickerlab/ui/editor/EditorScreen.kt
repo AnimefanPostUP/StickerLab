@@ -603,7 +603,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             // Layers › Debug: the frame debugger's picture (drawn up to the picked element / effect)
                             frame = (if (tab == EditorTab.LAYERS && layersMode == 3) frameDebugState.value?.image else null) ?: frameState.value, source = source, eyedrop = eyedrop != null,
                             background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
-                            overlay = shownOverlay(overlayState.value, prefs, ui.placing != null), placing = ui.placing != null && ui.rigTool == null && ui.placing?.kind != Placing.Kind.ELEMENT_FREE,
+                            overlay = shownOverlay(overlayState.value, prefs, ui.placing != null, bones = tab == EditorTab.BONES), placing = ui.placing != null && ui.rigTool == null && ui.placing?.kind != Placing.Kind.ELEMENT_FREE,
                             freeTransform = ui.rigTool == null && ui.placing?.kind == Placing.Kind.ELEMENT_FREE,
                             // the default way to transform: while paused and nothing else uses the touch
                             boxOn = prefs.transformBox && !playing && ui.placing == null && ui.rigTool == null && eyedrop == null && tab != EditorTab.BONES,
@@ -617,7 +617,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 if (ev == RigEvent.UP && overTrash) vm.rigDropOnTrash() else vm.rigGesture(ev, nx, ny)
                             },
                             onFrameRect = { frameRoot = it },
-                            showRig = !prefs.overlayOff && com.subspace.stickerlab.data.OverlayPart.BONES.name !in prefs.overlayHidden,
+                            showRig = bonesShown(prefs, tab == EditorTab.BONES),
                             unlocked = viewUnlocked || ui.rigTool != null, view = previewView, onView = { previewView = it },
                             modifier = when {
                                 planesOn && prefs.depthPlanesSide -> Modifier.padding(end = nodeHalfW)

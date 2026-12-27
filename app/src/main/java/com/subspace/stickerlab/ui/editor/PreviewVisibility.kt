@@ -26,8 +26,8 @@ import com.subspace.stickerlab.data.OverlayPart
  * The helper drawings as the settings show them: all off with [AppSettings.overlayOff], else
  * without the parts hidden one by one. While placing a point ([placing]) its marks stay.
  */
-fun shownOverlay(o: Overlay, prefs: AppSettings, placing: Boolean): Overlay {
-    if (prefs.overlayOff && !placing) return Overlay()
+fun shownOverlay(o: Overlay, prefs: AppSettings, placing: Boolean, bones: Boolean = false): Overlay {
+    if (prefs.overlayOff && !placing) return Overlay(rig = o.rig.takeIf { bones })
     val hidden = if (prefs.overlayOff) OverlayPart.entries.map { it.name }.toSet() else prefs.overlayHidden
     if (hidden.isEmpty()) return o
     fun off(p: OverlayPart) = p.name in hidden
@@ -44,6 +44,13 @@ fun shownOverlay(o: Overlay, prefs: AppSettings, placing: Boolean): Overlay {
         handleLines = if (off(OverlayPart.PATH)) emptyList() else o.handleLines,
     )
 }
+
+/** Whether the editor's preview draws the bones: always in the Bones tab ([bonesTab]), else unless the eye button hides them. */
+internal fun bonesShown(prefs: AppSettings, bonesTab: Boolean): Boolean =
+    bonesTab || !prefs.overlayOff && OverlayPart.BONES.name !in prefs.overlayHidden
+
+/** Whether the bone screen draws the bones: always while they are placed ([RigMode.BONES]), else as its eye button says. */
+internal fun bonesShown(prefs: AppSettings, mode: RigMode): Boolean = mode == RigMode.BONES || prefs.boneShowBones
 
 /** The eye button's menu: which helper drawings show, and every element shown / hidden. */
 @Composable
