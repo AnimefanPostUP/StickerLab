@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.BubbleChart
 import androidx.compose.material.icons.filled.Adjust
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Exposure
 import androidx.compose.material.icons.filled.Rule
@@ -204,7 +205,7 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     "vector" -> look(Icons.Filled.OpenWith, 0xFF7B6BE0)
     "random_value" -> look(Icons.Filled.Casino, 0xFFB0413E)
     "repeat" -> look(Icons.Filled.Repeat, 0xFFB0413E)
-    "color_to_vector" -> look(Icons.Filled.Palette, 0xFF7B6BE0)
+    "swizzle", "color_to_vector" -> look(Icons.Filled.Shuffle, 0xFF7B6BE0)
     "switch" -> look(Icons.Filled.ToggleOn, 0xFF3E7CB0)
     "compare" -> look(Icons.Filled.Balance, 0xFF3E7CB0)
     "boolean_math" -> look(Icons.Filled.Rule, 0xFF3E7CB0)

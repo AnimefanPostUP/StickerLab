@@ -6,11 +6,28 @@ package com.subspace.stickerlab.anim
  * operations, so they run the same on the CPU and the GPU.
  */
 object ExtraNodes {
-    /** The Color to vector node: put between a color output and a vector input when they are wired. */
+    /** The Swizzle node: a vector of any values of a color or vector. */
+    const val SWIZZLE = "swizzle"
+    /** The node Swizzle took the place of (x and y only): still there for graphs that have it. */
     const val COLOR_TO_VECTOR = "color_to_vector"
     /** The Repeat node: the whole graph drawn Count times ([com.subspace.stickerlab.anim.drawNodeFx]). */
     const val REPEAT = "repeat"
     private val CHANNELS = arrayOf("Red", "Green", "Blue", "Alpha", "Hue", "Saturation", "Value", "Luminance", "Zero", "One")
+
+    private val PARTS = arrayOf("X / Red", "Y / Green", "Z / Blue", "W / Alpha", "Hue", "Saturation", "Value", "Luminance", "Zero", "One")
+
+    /** Value [i] of [CHANNELS] / [PARTS] of [col]. */
+    private fun NB.channel(i: Int, col: V, hsv: Lazy<V>, centered: Boolean): Int {
+        val v = when (i) {
+            1 -> col.y; 2 -> col.z; 3 -> col.w
+            4 -> hsv.value.x; 5 -> hsv.value.y; 6 -> hsv.value.z
+            7 -> ir.lum(col)
+            8 -> return c(0f)
+            9 -> return c(1f)
+            else -> col.x
+        }
+        return if (centered) ir.sub(ir.mul(v, c(2f)), c(1f)) else v
+    }
 
     val defs: List<NodeDef> = with(NodeDsl) {
         listOf(
@@ -42,23 +59,29 @@ object ExtraNodes {
                 listOf(cIn("color", "Color", implicit = Implicit.ELEMENT_COLOR)),
                 listOf(vOut("vector", "Vector")),
                 listOf(choice("x", "X", 0, *CHANNELS), choice("y", "Y", 1, *CHANNELS), toggle("centered", "Centered", false)),
+                old = true,
             ) {
                 val col by lazy { col("color") }
-                val hsv by lazy { rgb2hsv(col) }
-                fun ch(i: Int): Int {
-                    val v = when (i) {
-                        1 -> col.y; 2 -> col.z; 3 -> col.w
-                        4 -> hsv.x; 5 -> hsv.y; 6 -> hsv.z
-                        7 -> ir.lum(col)
-                        8 -> return c(0f)
-                        9 -> return c(1f)
-                        else -> col.x
-                    }
-                    return if (prop("centered") == 1) ir.sub(ir.mul(v, c(2f)), c(1f)) else v
-                }
-                out("vector") { ir.vec(ch(prop("x")), ch(prop("y"))) }
+                val hsv = lazy { rgb2hsv(col) }
+                out("vector") { ir.vec(channel(prop("x"), col, hsv, prop("centered") == 1), channel(prop("y"), col, hsv, prop("centered") == 1)) }
             },
-            NodeDef("vector", "Vector", NodeCat.INPUT, "A vector (x, y, z).", listOf(vIn("vector", "Vector")), listOf(vOut("vector", "Vector"))) {
+            NodeDef(
+                SWIZZLE, "Swizzle", NodeCat.CONVERTER,
+                "A vector made of the values of a color or vector in any order: pick what goes into X, Y, Z and W, also one value several times, the hue, saturation, value or brightness, 0 or 1. Values: Auto gives 2, or as many as the vector going in has (a color: 4). Centered: 0..1 becomes -1..1.",
+                listOf(cIn("in", "In", implicit = Implicit.ELEMENT_COLOR)),
+                listOf(vOut("vector", "Vector")),
+                listOf(choice("size", "Values", 0, "Auto", "Vec 2", "Vec 3", "Vec 4")) +
+                    listOf("X", "Y", "Z", "W").mapIndexed { i, s -> choice(s.lowercase(), s, i, *PARTS) } + toggle("centered", "Centered", false),
+            ) {
+                val col by lazy { col("in") }
+                val hsv = lazy { rgb2hsv(col) }
+                fun ch(key: String) = channel(prop(key), col, hsv, prop("centered") == 1)
+                out("vector") {
+                    val n = swizzleWidth()
+                    V(ch("x"), ch("y"), if (n > 2) ch("z") else c(0f), if (n > 3) ch("w") else c(1f))
+                }
+            },
+            NodeDef("vector", "Vector", NodeCat.INPUT, "A vector of 2, 3 or 4 values (card menu › Numbers and vectors › Values).", listOf(vIn("vector", "Vector", w = 1f)), listOf(vOut("vector", "Vector"))) {
                 out("vector") { v("vector") }
             },
             NodeDef(

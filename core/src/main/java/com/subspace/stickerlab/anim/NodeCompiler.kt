@@ -241,6 +241,7 @@ object NodeCompiler {
         val built = HashMap<String, NB>()
         val bakes = HashMap<String, Int>()
         val loops = loopLinks(g)
+        val widths = NodeWidths(g, propOf)
         val nodes = g.nodes.associateBy { it.id }
 
         fun err(node: String, msg: String) { if (node !in errors) errors[node] = msg }
@@ -283,16 +284,18 @@ object NodeCompiler {
             if (out.type == ST.MATRIX) return b.def.ins.firstOrNull { it.type == ST.MATRIX }?.let { Out.M(b.mat(it.key)) }
             if (out.type == ST.IMAGE) return b.def.ins.firstOrNull { it.type == ST.IMAGE }?.let { Out.I(b.img(it.key)) }
             val s = b.def.ins.firstOrNull { it.type == out.type && !it.hidden } ?: b.def.ins.firstOrNull { it.type != ST.IMAGE && !it.hidden } ?: return null
-            return Out.F(out.type, convert(Out.F(s.type, b.inp(s.key)), out.type, b))
+            return Out.F(out.type, convert(Out.F(s.type, b.inp(s.key)), out.type, b, s.type == ST.VECTOR && b.width(s.key) == 4))
         }
 
-        fun toColor(type: ST, v: V): V = when (type) {
+        /** [four]: a vector's W is its alpha. */
+        fun toColor(type: ST, v: V, four: Boolean = false): V = when (type) {
             ST.FLOAT -> V(v.x, v.x, v.x, ir.c(1f))
-            ST.VECTOR -> V(v.x, v.y, v.z, ir.c(1f))
+            ST.VECTOR -> V(v.x, v.y, v.z, if (four) v.w else ir.c(1f))
             else -> v
         }
 
-        fun convert(o: Out, to: ST, at: NB): V {
+        /** [four]: into a vector of 4 values, or from one into a color: the fourth goes along (else it is 1). */
+        fun convert(o: Out, to: ST, at: NB, four: Boolean = false): V {
             val (type, v) = when (o) {
                 is Out.I -> ST.COLOR to at.here(o.img)
                 is Out.F -> o.type to o.v
@@ -306,10 +309,10 @@ object NodeCompiler {
                     else -> V.all(v.x)
                 }
                 ST.VECTOR -> when (type) {
-                    ST.FLOAT -> V(v.x, v.x, v.x, ir.c(1f))
-                    else -> V(v.x, v.y, v.z, ir.c(1f))
+                    ST.FLOAT -> V(v.x, v.x, v.x, if (four) v.x else ir.c(1f))
+                    else -> V(v.x, v.y, v.z, if (four) v.w else ir.c(1f))
                 }
-                ST.COLOR -> toColor(type, v)
+                ST.COLOR -> toColor(type, v, four)
                 else -> v
             }
         }
@@ -321,12 +324,24 @@ object NodeCompiler {
 
             override fun linked(key: String) = link(node.id, key) != null
 
+            override fun width(key: String) = widths.input(node, key)
+
+            override fun swizzleWidth() = widths.swizzle(node.id)
+
             override fun inp(key: String): V = memo.getOrPut(key) {
                 val s = def.input(key) ?: return@getOrPut V.all(c(0f))
                 val l = link(node.id, key)
                 if (l != null) {
                     val o = outputOf(l.from, l.out)
-                    if (o != null) return@getOrPut convert(o, s.type, this)
+                    if (o != null) return@getOrPut convert(
+                        o, s.type, this,
+                        when {
+                            s.type == ST.COLOR -> widths.four(node.id, key)
+                            // (a vector of fewer values than the input has no W: 1)
+                            s.type == ST.VECTOR && width(key) == 4 -> o !is Out.F || o.type != ST.VECTOR || widths.output(l.from, l.out) == 4
+                            else -> false
+                        },
+                    )
                 }
                 own(s)
             }
@@ -340,8 +355,11 @@ object NodeCompiler {
                         Implicit.UV -> uv()
                         Implicit.OBJECT -> obj()
                         // set as one number (the card's settings): x, y and z all take it
-                        else -> if (node.ints[NodeGraph.SINGLE + s.key] == true) ir.input(InSrc.Param("$k.x", s.def[0])).let { v -> ir.vec(v, v, v) }
-                        else ir.vec(ir.input(InSrc.Param("$k.x", s.def[0])), ir.input(InSrc.Param("$k.y", s.def[1])), ir.input(InSrc.Param("$k.z", s.def[2])))
+                        else -> if (node.ints[NodeGraph.SINGLE + s.key] == true) ir.input(InSrc.Param("$k.x", s.def[0])).let { v -> V(v, v, v, if (width(s.key) == 4) v else c(1f)) }
+                        else V(
+                            ir.input(InSrc.Param("$k.x", s.def[0])), ir.input(InSrc.Param("$k.y", s.def[1])), ir.input(InSrc.Param("$k.z", s.def[2])),
+                            if (width(s.key) == 4) ir.input(InSrc.Param("$k.w", s.def.getOrElse(3) { 0f })) else c(1f),
+                        )
                     }
                     ST.COLOR -> if (s.implicit == Implicit.ELEMENT_COLOR) here(layerImg()) else
                         V(ir.input(InSrc.ColorCh(k, 0, s.defColor)), ir.input(InSrc.ColorCh(k, 1, s.defColor)), ir.input(InSrc.ColorCh(k, 2, s.defColor)), ir.input(InSrc.ColorCh(k, 3, s.defColor)))
@@ -362,7 +380,7 @@ object NodeCompiler {
                 return when (val o = outputOf(l.from, l.out)) {
                     is Out.M -> layerImg()
                     is Out.I -> o.img
-                    is Out.F -> bakes.getOrPut("${l.from}.${l.out}") { bake(toColor(o.type, o.v)) }
+                    is Out.F -> bakes.getOrPut("${l.from}.${l.out}") { bake(toColor(o.type, o.v, widths.output(l.from, l.out) == 4)) }
                     null -> layerImg()
                 }
             }

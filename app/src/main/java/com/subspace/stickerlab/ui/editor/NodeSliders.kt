@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import com.subspace.stickerlab.anim.NodeWidths
 import com.subspace.stickerlab.anim.ST
 import com.subspace.stickerlab.anim.Implicit
 import androidx.compose.ui.draw.scale
@@ -557,8 +558,26 @@ internal fun toggleSingle(ed: NodeEd, n: GNode, s: Sock) {
     val key = NodeGraph.key(n.id, s.key)
     ed.change(false) { m, g ->
         val x = m.params["$key.x"] ?: s.def[0]
-        val params = if (one) m.params else m.params + ("$key.y" to x) + ("$key.z" to x)
+        val params = if (one) m.params else m.params + VEC_PARTS.drop(1).take(maxOf(2, NodeWidths.set(n, s.key) - 1)).map { "$key.$it" to x }
         m.copy(graph = g.copy(nodes = g.nodes.map { nn -> if (nn.id == n.id) nn.copy(ints = nn.ints + (NodeGraph.SINGLE + s.key to one)) else nn }), params = params)
+    }
+}
+
+/** The names of a vector's values, as in their keys. */
+internal val VEC_PARTS = listOf("x", "y", "z", "w")
+
+/** Vector input [s] of [n] set to [count] values (2, 3 or 4): those it no longer has go back to their defaults. */
+internal fun setVec(ed: NodeEd, n: GNode, s: Sock, count: Int) {
+    val key = NodeGraph.key(n.id, s.key)
+    val gone = VEC_PARTS.drop(count).map { "$key.$it" }.toSet()
+    ed.change(false) { m, g ->
+        m.copy(
+            graph = g.copy(
+                nodes = g.nodes.map { nn -> if (nn.id == n.id) nn.copy(ints = nn.ints - (NodeGraph.VEC3 + s.key) - (NodeGraph.VEC4 + s.key) + (if (count == 4) mapOf(NodeGraph.VEC4 + s.key to true) else if (count == 3) mapOf(NodeGraph.VEC3 + s.key to true) else emptyMap())) else nn },
+                exposed = g.exposed.filterNot { it in gone },
+            ),
+            params = m.params - gone,
+        )
     }
 }
 
@@ -574,7 +593,7 @@ internal fun toggleInt(ed: NodeEd, n: GNode, socks: List<Sock>, keys: List<Strin
     }
 }
 
-/** The settings panel's list of number inputs of node [id]: a switch each, whole numbers or fractions ("#" marks whole numbers on the card). */
+/** The settings panel's list of number inputs of node [id]: a switch each, whole numbers or fractions ("#" marks whole numbers on the card); vectors: how many values they have, and one number for all of them. */
 @Composable
 internal fun IntTogglesPanel(ed: NodeEd, id: String, socks: List<Sock>) {
     val n = ed.graph().node(id) ?: return
@@ -582,13 +601,19 @@ internal fun IntTogglesPanel(ed: NodeEd, id: String, socks: List<Sock>) {
         Text("WHOLE NUMBERS", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ButtonRows(socks) { s, m ->
             val key = NodeGraph.key(n.id, s.key)
-            val keys = if (s.type == ST.VECTOR) listOf("$key.x", "$key.y", "$key.z") else listOf(key)
+            val keys = if (s.type == ST.VECTOR) VEC_PARTS.map { "$key.$it" } else listOf(key)
             ToggleButton(s.label, isInt(n, s), m) { toggleInt(ed, n, listOf(s), keys) }
         }
         // vectors: set as one number (a float, or whole with the switch above) instead of x and y
         val vecs = socks.filter { it.type == ST.VECTOR && it.implicit == Implicit.NONE }
         if (vecs.isNotEmpty()) {
-            Text("ONE VALUE (X = Y = Z)", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            Text("VALUES", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            // (4 only where the node does something with a fourth value)
+            for (s in vecs) Row(Modifier.fillMaxWidth().height(28.dp).padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(s.label, Modifier.weight(1f), fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                for (c in if (n.type in NodeWidths.WIDE) 2..4 else 2..3) ToggleButton("Vec $c", NodeWidths.set(n, s.key) == c, Modifier.weight(1f)) { setVec(ed, n, s, c) }
+            }
+            Text("ONE NUMBER FOR ALL", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
             ButtonRows(vecs) { s, m -> ToggleButton(s.label, isSingle(n, s), m) { toggleSingle(ed, n, s) } }
         }
     }

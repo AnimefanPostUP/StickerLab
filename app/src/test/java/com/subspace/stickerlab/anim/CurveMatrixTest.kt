@@ -42,6 +42,66 @@ class CurveMatrixTest {
         links = emptyList()
     }
 
+    private fun part(nodes: List<GNode>, node: String, l: List<GLink>, p: Map<String, Float>, lane: Int, out: String = "vector"): Float {
+        links = l
+        return try { eval(nodes, node, out, p, lane = lane) } finally { links = emptyList() }
+    }
+
+    /** The parts of vector output [out] of [node], read by a Separate XYZ. */
+    private fun parts(nodes: List<GNode>, node: String, l: List<GLink> = emptyList(), p: Map<String, Float> = emptyMap(), out: String = "vector"): List<Float> =
+        listOf("x", "y", "z", "w").map { part(nodes + GNode("sep", "separate_xyz"), "sep", l + GLink(node, out, "sep", "vector"), p, 0, it) }
+
+    private fun near(want: List<Float>, got: List<Float>) = want.indices.forEach { assertEquals("$want / $got", want[it], got[it], 1e-5f) }
+
+    private val rgba = GNode("cc", "combine_color")
+    private val color = mapOf("cc.r" to 0.2f, "cc.g" to 0.6f, "cc.b" to 0.9f, "cc.a" to 0.5f)
+
+    @Test fun swizzleTakesAsManyValuesAsGoIn() {
+        val sw = GNode("sw", ExtraNodes.SWIZZLE)
+        val vec = GNode("v", "vector"); val v = mapOf("v.vector.x" to 2f, "v.vector.y" to 3f, "v.vector.z" to 4f, "v.vector.w" to 5f)
+        val l = listOf(GLink("v", "vector", "sw", "in"))
+        // 2 values unless more go in; a color has 4
+        near(listOf(2f, 3f, 0f, 1f), parts(listOf(vec, sw), "sw", l, v))
+        near(listOf(2f, 3f, 4f, 1f), parts(listOf(vec.copy(ints = mapOf("v3:vector" to true)), sw), "sw", l, v))
+        near(listOf(2f, 3f, 4f, 5f), parts(listOf(vec.copy(ints = mapOf("v4:vector" to true)), sw), "sw", l, v))
+        near(listOf(0.2f, 0.6f, 0.9f, 0.5f), parts(listOf(rgba, sw), "sw", listOf(GLink("cc", "color", "sw", "in")), color))
+        // any order, set to 3
+        near(listOf(4f, 2f, 1f, 1f), parts(listOf(vec.copy(ints = mapOf("v4:vector" to true)), sw), "sw", l, v + mapOf("sw.size" to 2f, "sw.x" to 2f, "sw.y" to 0f, "sw.z" to 9f)))
+        // through a joint, and round in a loop: no crash
+        val j = GNode("j", NodeLib.REROUTE)
+        near(listOf(0.2f, 0.6f, 0.9f, 0.5f), parts(listOf(rgba, j, sw), "sw", listOf(GLink("cc", "color", "j", "in"), GLink("j", "out", "sw", "in")), color))
+        parts(listOf(sw, GNode("m", MathStack.VTYPE)), "sw", listOf(GLink("sw", "vector", "m", "a"), GLink("m", "vector", "sw", "in")))
+    }
+
+    @Test fun colorsGoStraightIntoVectors() {
+        val m = GNode("m", MathStack.VTYPE); val l = listOf(GLink("cc", "color", "m", "a"))
+        val p = color + mapOf("m.op" to 2f, "m.b.x" to 2f, "m.b.y" to 2f, "m.b.z" to 2f, "m.b.w" to 2f)
+        // red, green, blue; the alpha only when the input is set to 4 values, and changed only by a value with a W
+        near(listOf(0.4f, 1.2f, 1.8f, 1f), parts(listOf(rgba, m), "m", l, p))
+        near(listOf(0.4f, 1.2f, 1.8f, 0.5f), parts(listOf(rgba, m.copy(ints = mapOf("v4:a" to true))), "m", l, p))
+        near(listOf(0.4f, 1.2f, 1.8f, 1f), parts(listOf(rgba, m.copy(ints = mapOf("v4:a" to true, "v4:b" to true))), "m", l, p))
+    }
+
+    @Test fun fourValuesInVectorMath() {
+        val m = GNode("m", MathStack.VTYPE, ints = mapOf("v4:a" to true, "v4:b" to true))
+        val p = listOf("x", "y", "z", "w").flatMapIndexed { i, k -> listOf("m.a.$k" to i + 1f, "m.b.$k" to 2f) }.toMap()
+        fun op(i: Int, n: GNode = m) = parts(listOf(n), "m", p = p + ("m.op" to i.toFloat()))
+        near(listOf(3f, 4f, 5f, 6f), op(0))
+        near(List(4) { 20f }, op(8)); near(List(4) { kotlin.math.sqrt(30f) }, op(10))
+        near(listOf(1f, 2f, 3f, 4f).map { it / kotlin.math.sqrt(30f) }, op(12))
+        // without: as ever, W is 1
+        near(listOf(3f, 4f, 5f, 1f), op(0, GNode("m", MathStack.VTYPE))); near(List(3) { 12f } + 1f, op(8, GNode("m", MathStack.VTYPE)))
+        // as one operation of a stack
+        near(listOf(3f, 4f, 5f, 6f), op(0, m.copy(steps = listOf(""))))
+    }
+
+    @Test fun fourValuesAsAColorKeepTheirAlpha() {
+        val v = GNode("v", "combine_xyz"); val c = GNode("c", "separate_color"); val l = listOf(GLink("v", "vector", "c", "color"))
+        val p = mapOf("v.x" to 0.3f, "v.w" to 0.4f)
+        assertEquals(1f, part(listOf(v, c), "c", l, p, 0, "a"), 1e-5f)
+        assertEquals(0.4f, part(listOf(v, c), "c", l, p + ("v.size" to 2f), 0, "a"), 1e-5f)
+    }
+
     @Test fun curveFollowsItsPoints() {
         val n = GNode("c", FloatCurve.TYPE)
         // linear through (0,0) (1,1): the value as it is

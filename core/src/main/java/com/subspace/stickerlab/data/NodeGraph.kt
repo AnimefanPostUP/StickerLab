@@ -228,6 +228,9 @@ data class NodeGraph(
         val WIRE_NAMES = listOf("Rounded", "Curved", "Straight")
         /** In [GNode.ints]: this prefix + a vector input's key = the input is set as one number (x = y = z). */
         const val SINGLE = "one:"
+        /** In [GNode.ints]: these prefixes + a vector input's key = it has 3 or 4 values; neither: 2 ([com.subspace.stickerlab.anim.NodeWidths]). */
+        const val VEC3 = "v3:"
+        const val VEC4 = "v4:"
 
         /** Node types the graph itself knows (wireless links: a Jump Out gives what its Jump In of the same [GNode.ref] gets). */
         const val JUMP_IN = "jump_in"

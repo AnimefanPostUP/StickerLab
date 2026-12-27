@@ -152,6 +152,8 @@ internal class NodeLayout(
     val hsliders = numbers.take(loose)
     /** Vectors to type in (x and y): full rows under the sliders. */
     val wide = ins.filter { it.type == ST.VECTOR && it.implicit == Implicit.NONE }
+    /** The most fields a vector's row on the card has (unlinked, not set as one number). */
+    private val fields = ins.filter { it.type == ST.VECTOR && it.implicit == Implicit.NONE && !isSingle(n, it) }.maxOfOrNull { com.subspace.stickerlab.anim.NodeWidths.set(n, it.key) } ?: 2
     /** The other inputs (images, colors, implicit vectors…): beside the outputs, under the settings. */
     val side = if (masked) emptyList()
         else if (mstack) ins.filter { it.key == "a" }
@@ -162,13 +164,14 @@ internal class NodeLayout(
     val w = when (n.type) {
         NodeLib.REROUTE -> DOT; NodeGraph.JUMP_IN, NodeGraph.JUMP_OUT -> JUMP_W; NodeLib.VIEWER -> 112f; NodeLib.EFFECTS -> NodeStack.W
         MathStack.TYPE -> if (mstack) MATH_W else fitWidth()
-        MathStack.VTYPE -> if (mstack) VMATH_W else fitWidth()
+        MathStack.VTYPE -> if (mstack) (if (fields > 3) VMATH4_W else VMATH_W) else fitWidth()
         com.subspace.stickerlab.anim.MotionNodes.STACK -> NodeMotion.W
         else -> fitWidth()
     }
 
     /** As narrow as what the card holds lets it be: its title, settings beside its outputs, slider columns, vectors. */
     private fun fitWidth(): Float {
+        val most = if (fields > 3) FIELDS4_W else 240f
         val title = 64f + n.title(def?.label ?: n.type).length * 6.4f
         val outW = if (outs.isEmpty()) 0f else 26f + (outs.maxOfOrNull { it.label.length } ?: 0) * 6.2f
         val leftW = when {
@@ -181,9 +184,9 @@ internal class NodeLayout(
         val rows = if (hsliders.isEmpty() && pairs.isEmpty()) 0f else if (!compact) 136f
             // the name and value beside each other in the bar (a whole number: its − and + too)
             else maxOf(140f, hsliders.maxOfOrNull { 80f + it.label.length * 5.4f + (if (isInt(n, it)) 38f else 0f) } ?: 0f)
-        val vectors = if (wide.isEmpty()) 0f else 176f
+        val vectors = if (wide.isEmpty()) 0f else when (fields) { 4 -> FIELDS4_W; 3 -> 216f; else -> 176f }
         val picker = if (hasNodePicker(n)) 184f else if (hasCurve(n)) 224f else 0f
-        return maxOf(if (masked) 176f else MIN_W, title, leftW + outW + 10f, bank, rows, vectors, picker).coerceAtMost(240f)
+        return maxOf(if (masked) 176f else MIN_W, title, leftW + outW + 10f, bank, rows, vectors, picker).coerceAtMost(most)
     }
 
     /** The settings in their rows: all toggles together as buttons, where the first of them was. */
@@ -425,6 +428,9 @@ internal class NodeLayout(
         /** The Math stack: its width, an operation's bar, a compact (unlinked) input row, the add row, the list's top gap. */
         const val MATH_W = 212f
         const val VMATH_W = 248f
+        /** With vectors of 4 fields: a Vector math card's width, another card's. */
+        const val VMATH4_W = 284f
+        const val FIELDS4_W = 268f
         const val STEP_H = 28f
         const val CROW = 21f
         const val ADD_H = 30f
@@ -432,11 +438,14 @@ internal class NodeLayout(
 
         fun of(n: GNode, prop: (String, String) -> Int): NodeLayout = of(n, prop, null)
 
-        /** [wired]: input key has a wire in (null: none has). */
-        fun of(n: GNode, prop: (String, String) -> Int, wired: ((String) -> Boolean)?): NodeLayout {
+        fun of(n: GNode, prop: (String, String) -> Int, wired: ((String) -> Boolean)?): NodeLayout = of(n, prop, wired, 2)
+
+        /** [wired]: input key has a wire in (null: none has); [swizzle]: how many values a Swizzle node shows. */
+        fun of(n: GNode, prop: (String, String) -> Int, wired: ((String) -> Boolean)?, swizzle: Int): NodeLayout {
             val def = NodeLib.of(n) ?: return NodeLayout(n, null, emptyList(), false, emptyList(), emptyList())
             // the Math stack's settings are on its operations' bars
             val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE || def.id == com.subspace.stickerlab.anim.EffectNodes.RGB_CURVES) && (it.key == "n" || it.key.endsWith("_n") || it.key.endsWith("types") || it.key.endsWith("falls") || it.key.endsWith("falls2"))) }
+                .filter { def.id != com.subspace.stickerlab.anim.ExtraNodes.SWIZZLE || VEC_PARTS.indexOf(it.key) < swizzle }
                 // (how the element is cut into layers: only with a Depth shift linked)
                 .filter { def.id != NodeLib.OUTPUT || it.key == "blend" || wired?.invoke("depth") == true }
             val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ || def.id == NodeLib.BUFFER_WRITE || def.id == NodeLib.BUFFER_READ || def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
@@ -1103,10 +1112,12 @@ internal fun InputRow(n: GNode, s0: Sock, ed: NodeEd, m: VisualMod, linked: Bool
                     NumField(intLabel(s.label, isInt(n, s)), m.params["$key.x"] ?: s.def[0], s.def[0], stepOf(n, s), -1e4f, 1e4f, "$key.x", ed, m, Modifier.weight(1f), Tracks.Plain, SliderKind.TRANSFORM)
                 } else {
                     Text(s.label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(44.dp))
-                    // x and y are whole numbers or fractions together (the card's settings panel)
+                    // its values are whole numbers or fractions together (the card's settings panel)
                     val int = isInt(n, s); val st = stepOf(n, s)
-                    NumField(intLabel("x", int), m.params["$key.x"] ?: s.def[0], s.def[0], st, -1e4f, 1e4f, "$key.x", ed, m, Modifier.weight(1f), Tracks.Plain, SliderKind.TRANSFORM)
-                    NumField(intLabel("y", int), m.params["$key.y"] ?: s.def[1], s.def[1], st, -1e4f, 1e4f, "$key.y", ed, m, Modifier.weight(1f), Tracks.Plain, SliderKind.TRANSFORM)
+                    VEC_PARTS.take(com.subspace.stickerlab.anim.NodeWidths.set(n, s.key)).forEachIndexed { i, p ->
+                        val d = s.def.getOrElse(i) { 0f }
+                        NumField(intLabel(p, int), m.params["$key.$p"] ?: d, d, st, -1e4f, 1e4f, "$key.$p", ed, m, Modifier.weight(1f), Tracks.Plain, SliderKind.TRANSFORM)
+                    }
                 }
             }
             s.type == ST.COLOR -> if (s.implicit == Implicit.ELEMENT_COLOR) Text("${s.label} · element", fontSize = 11.sp, color = dim, maxLines = 1) else {

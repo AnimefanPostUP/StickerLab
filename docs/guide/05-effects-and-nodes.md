@@ -108,6 +108,11 @@ It works on **any element** too: *Of* chooses the whole scene, only the layers b
 it were round. **Depth output** (Output) goes the other way: it draws into the depth without drawing
 pixels, for example an invisible wall for the fog, or a relief on a flat sticker.
 
+**Vectors** have 2 values (X, Y) unless you change it: card menu › *Numbers and vectors* › **Vec 2**, **Vec 3** or **Vec 4** (4 on
+the nodes that work with a fourth value: Vector, Vector math, Mix vector, Separate XYZ). A color can go straight into a
+vector: red, green and blue become X, Y and Z, and the alpha becomes W where the input is set to Vec 4. To pick or
+reorder the values, put a **Swizzle** node in between.
+
 **Depth shift** on the Output moves the element nearer or further. If the value differs from pixel to pixel, the element is cut
 into layers for the camera, so a flat sticker gets real depth.
 

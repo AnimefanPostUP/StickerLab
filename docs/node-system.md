@@ -84,7 +84,7 @@ Where definitions live:
 | `NodeLib.kt` | `NodeLib` registry (`def(type)`, `of(node)`, `all`), `NB`, `NodeDsl` (`fIn`, `vOut`, `choice`…), input, texture nodes |
 | `NodeLib2.kt` | color, converter (Math, Vector math, Map range, Separate/Combine…), vector, filter nodes; `MATH_*`/`VMATH*` operation tables |
 | `EffectDrives.kt` | Effect stack driven values: the per-node definition with their sockets, `Override`s, `apply` (see §4) |
-| `ExtraNodes.kt` | Vector, Random value, Switch, Compare, Boolean math, Exposure, Blackbody, Color to vector, Repeat |
+| `ExtraNodes.kt` | Vector, Random value, Switch, Compare, Boolean math, Exposure, Blackbody, Swizzle (and Color to vector, which it replaced: `NodeDef.old`, kept for graphs that have it), Repeat |
 | `MotionNodes.kt` | Motion stack (`motion_stack`: vector → vector + matrix), Transform matrix |
 | `FloatCurve.kt` | Float curve (up to 8 points in hidden inputs `px0..7`/`py0..7`; linear or monotone cubic) |
 | `MathStack.kt` | Math / Vector math as stacks of steps (`GNode.steps`) |
@@ -135,8 +135,12 @@ setting's value (an LRU of 128), and compiles on a miss.
 - Reroute and Jump in pass through; Jump out finds its Jump in by `ref`. A muted node passes its
   first input of the output's type. Loops are found up front (`loopLinks`) and left out.
 - `convert(out, toType)` does the implicit conversions: Float↔Vector/Color, Color→Float
-  (luminance), Color↔Vector (rgb↔xyz), Matrix→Vector (its move), Image→field (an implicit sample
+  (luminance), Color↔Vector (rgb↔xyz, alpha↔w for vectors of 4 values), Matrix→Vector (its move), Image→field (an implicit sample
   at this pixel), field→Image (an implicit bake stage).
+- **How many values a vector has** (`NodeWidths`) follows from the wires and the card's setting (`GNode.ints`, prefixes
+  `v3:` / `v4:`; none = 2). A `V` always has four lanes, but W counts only at width 4; below that it is 1. Only the nodes
+  in `NodeWidths.WIDE`, Combine XYZ and Swizzle carry a W. A width set to 2 only hides Z: a stored or default Z still counts.
+  The editor asks `NodeWidths` for the Swizzle node's rows.
 - The Output's **Depth shift** (`depth` socket, uniform) is compiled into `NodePlan.depth` (an IR value that is the
   same everywhere; -1 = none or per pixel). `nodeDepthShift` (NodeFx.kt) evaluates it without drawing (time, settings,
   motions only) for the element and its parents; `SceneEval.cameraViewFor` adds it to the element's depth, so it moves the
@@ -325,8 +329,8 @@ Every edit goes through `NodeEd` (`NodeEditor.kt`): `change(live, f)`, `setGraph
 
 - **Wires**: drag from a socket. A drop near an input links it (`connect`), and a fresh wire on
   the top-left corner opens the add menu linked to it, the usual nodes for its type on top
-  (`recommendedNodes`, a Joint first). Color → Vector inserts a **Color to vector** node
-  (`colorToVector` in `drop`). A selected wire puts an orange dot on Add, and the picked node is
+  (`recommendedNodes`, a Joint first). A color goes straight into a vector
+  (`convert`), without a node in between. A selected wire puts an orange dot on Add, and the picked node is
   inset into it.
 - **Sockets**: tap an output of the selected node to preview it. Dragging an output into the
   top-right corner (shown only while dragging) previews it too. Tap an input to pick it for copy/paste.

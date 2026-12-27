@@ -65,6 +65,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import com.subspace.stickerlab.data.VisualMod
 
 
+/** What a vector input has in [GNode.ints] besides whole numbers. */
+private val VEC_SETS = listOf(NodeGraph.SINGLE, NodeGraph.VEC3, NodeGraph.VEC4)
+
 /** Edits to a Math node's operations ([GNode.steps]), with their values and wires. */
 internal object MathStackEdit {
     /** [g] with [id]'s operations [steps] (a lone first one stored as none). */
@@ -93,7 +96,7 @@ internal object MathStackEdit {
         // its settings and values (a vector's parts too: key.x …)
         for ((k, v) in m.params) ownKey(n, k, step)?.let { (base, part) -> params[NodeGraph.key(n.id, base + to + part)] = v }
         val ints = n.ints.toMutableMap()
-        for (k in MathStack.extraKeys(n.type)) n.ints[k + from]?.let { ints[k + to] = it }
+        for (k in MathStack.extraKeys(n.type)) for (p in VEC_SETS + "") n.ints[p + k + from]?.let { ints[p + k + to] = it }
         val g2 = withSteps(g, n.id, st).let { gg -> gg.copy(nodes = gg.nodes.map { if (it.id == n.id) it.copy(ints = ints) else it }) }
         return m.copy(graph = g2, params = params)
     }
@@ -121,7 +124,7 @@ internal object MathStackEdit {
         val x = MathStack.sfx(step)
         for (base in MathStack.stepKeys(n.type)) {
             if (rest == base + x) return base to ""
-            if (rest.startsWith("$base$x.") && rest.substringAfter("$base$x.") in setOf("x", "y", "z")) return base to "." + rest.substringAfter("$base$x.")
+            if (rest.startsWith("$base$x.") && rest.substringAfter("$base$x.") in VEC_PARTS) return base to "." + rest.substringAfter("$base$x.")
         }
         return null
     }
@@ -174,7 +177,7 @@ internal object MathStackEdit {
         for (k in MathStack.extraKeys(a.type)) {
             if (k !in toKeys) continue
             a.ints[k + x]?.let { ints[k + to] = it }
-            if (a.type == b.type) a.ints[NodeGraph.SINGLE + k + x]?.let { ints[NodeGraph.SINGLE + k + to] = it }
+            if (a.type == b.type) for (p in VEC_SETS) a.ints[p + k + x]?.let { ints[p + k + to] = it }
         }
         // a vector stack's operation without own values: one number, as a new one
         if (toVec && a.type != MathStack.VTYPE) for (k in listOf("b", "c")) ints[NodeGraph.SINGLE + k + to] = true

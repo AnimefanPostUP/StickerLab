@@ -19,7 +19,7 @@ node system works inside: [node-system.md](../node-system.md).
 | **Value** | A number. |
 | **RGB** | A color. |
 | **Element info** | Facts about the element: position, size, rotation, scale, opacity, its number in the scene, and a random number of its own. |
-| **Vector** | A vector (x, y, z). |
+| **Vector** | A vector of 2, 3 or 4 values. |
 | **Random value** | A random number between Min and Max: the same all over, new for each Seed (and each element). |
 | **Bone data** | A bone of this element's rig (Edit bones) as it is now, following the element's Bones effect. |
 | **Particle system** | A particle system of the scene (pick it on the card). |
@@ -118,10 +118,10 @@ node system works inside: [node-system.md](../node-system.md).
 | **Mix vector** | Between vectors A and B by Factor. |
 | **Separate color** | A color's channels (RGB or HSV) and alpha. |
 | **Combine color** | A color from its channels (RGB or HSV) and alpha. |
-| **Separate XYZ** | A vector's parts. |
-| **Combine XYZ** | A vector from its parts. |
+| **Separate XYZ** | A vector's parts; W for vectors of 4 values and colors (their alpha). |
+| **Combine XYZ** | A vector of 2, 3 or 4 values from its parts. |
 | **Float curve** | A value through a curve you draw on the card (tap: add a point, drag: move, double tap: remove). |
-| **Color to vector** | A vector from a color's channels: pick one for X and one for Y (Centered: 0..1 becomes -1..1). |
+| **Swizzle** | A vector made of the values of a color or vector in any order; also its hue, saturation, value or brightness, 0 or 1. Shows 2 values, or as many as go in. |
 | **Switch** | B where Switch is on (over 0.5), else A. |
 | **Compare** | 1 where A and B compare so, else 0 (Equal: within Epsilon). |
 | **Boolean math** | Logic on values read as on (over 0.5) or off: 1 or 0. |

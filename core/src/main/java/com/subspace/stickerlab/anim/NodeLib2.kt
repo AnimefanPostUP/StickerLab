@@ -176,6 +176,33 @@ object NodeLib2 {
         }.let { (v, l) -> V(v.x, v.y, v.z, c(1f)) to l }
     }
 
+    /** Operations done value by value: W as X, Y and Z. */
+    private val VMATH_EACH = setOf(0, 1, 2, 3, 4, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24)
+
+    /**
+     * [vmath] with vectors of 4 values ([a4], [b4], [c4]: which have a W). Value by value, dot,
+     * distance, length and normalize count W too when every vector they read has one; else, and for
+     * what only makes sense in space (cross, rotate …), W stays as it came in.
+     */
+    fun NB.vmath4(which: Int, a: V, b: V, cv: V, s: Int, ang: Int, a4: Boolean, b4: Boolean, c4: Boolean): Pair<V, Int> {
+        val reads = MathStack.extra(MathStack.VTYPE, which)
+        val rb = "b" in reads; val rc = "c" in reads
+        val plain = vmath(which, a, b, cv, s, ang)
+        if (!a4 && !(rb && b4) && !(rc && c4)) return plain
+        fun len4(v: V) = ir.sqrt(ir.add(dot(v, v), ir.mul(v.w, v.w)))
+        fun same(d: Int) = V.all(d) to d
+        val all = a4 && (!rb || b4) && (!rc || c4)
+        if (all) when (which) {
+            8 -> return same(ir.add(dot(a, b), ir.mul(a.w, b.w)))
+            9 -> return same(len4(vsub(a, b).let { V(it.x, it.y, it.z, ir.sub(a.w, b.w)) }))
+            10 -> return same(len4(a))
+            12 -> { val l = len4(a); return V(ir.div(a.x, l), ir.div(a.y, l), ir.div(a.z, l), ir.div(a.w, l)).let { it to len4(it) } }
+            in VMATH_EACH -> return V(plain.first.x, plain.first.y, plain.first.z, vmath(which, V.all(a.w), V.all(b.w), V.all(cv.w), s, ang).first.x).let { it to len4(it) }
+        }
+        val w = if (a4) a.w else if (rb && b4) b.w else cv.w
+        return plain.first.let { V(it.x, it.y, it.z, w) } to plain.second
+    }
+
     /** Taps (offsets in layer px, weight) of the 3 × 3 filters. */
     private val KERNELS = listOf(
         floatArrayOf(), // sobel: special
@@ -370,7 +397,7 @@ object NodeLib2 {
                 listOf(choice("op", "Operation", 0, *VMATH.toTypedArray())),
                 shown = { p -> setOf("a") + MathStack.extra(MathStack.VTYPE, p("op")) },
             ) {
-                val r by lazy { vmath(prop("op"), v("a"), v("b"), v("c"), f("scale"), f("angle")) }
+                val r by lazy { vmath4(prop("op"), v("a"), v("b"), v("c"), f("scale"), f("angle"), width("a") == 4, width("b") == 4, width("c") == 4) }
                 out("vector") { r.first }
                 outF("value") { r.second }
             },
@@ -452,7 +479,10 @@ object NodeLib2 {
                 listOf(fIn("fac", "Factor", 0.5f, 0f, 1f), vIn("a", "A"), vIn("b", "B")),
                 listOf(vOut("result", "Result")),
             ) {
-                out("result") { val fac = ir.clamp01(f("fac")); val a = v("a"); val bb = v("b"); ir.vec(ir.mix(a.x, bb.x, fac), ir.mix(a.y, bb.y, fac), ir.mix(a.z, bb.z, fac)) }
+                out("result") { val fac = ir.clamp01(f("fac")); val a = v("a"); val bb = v("b"); 
+                    val a4 = width("a") == 4; val b4 = width("b") == 4
+                    V(ir.mix(a.x, bb.x, fac), ir.mix(a.y, bb.y, fac), ir.mix(a.z, bb.z, fac), if (a4 && b4) ir.mix(a.w, bb.w, fac) else if (a4) a.w else if (b4) bb.w else c(1f))
+                }
             },
             NodeDef(
                 "separate_color", "Separate color", NodeCat.CONVERTER, "A color's channels (RGB or HSV) and alpha.",
@@ -473,16 +503,18 @@ object NodeLib2 {
                 out("color") { if (prop("mode") == 1) hsv2rgb(f("r"), f("g"), f("b"), f("a")) else rgba(f("r"), f("g"), f("b"), f("a")) }
             },
             NodeDef(
-                "separate_xyz", "Separate XYZ", NodeCat.CONVERTER, "A vector's parts.",
-                listOf(vIn("vector", "Vector")), listOf(fOut("x", "X"), fOut("y", "Y"), fOut("z", "Z")),
+                "separate_xyz", "Separate XYZ", NodeCat.CONVERTER, "A vector's parts (W: of a vector with 4 values or a color, else 1).",
+                listOf(vIn("vector", "Vector", w = 1f)), listOf(fOut("x", "X"), fOut("y", "Y"), fOut("z", "Z"), fOut("w", "W")),
             ) {
-                outF("x") { v("vector").x }; outF("y") { v("vector").y }; outF("z") { v("vector").z }
+                outF("x") { v("vector").x }; outF("y") { v("vector").y }; outF("z") { v("vector").z }; outF("w") { v("vector").w }
             },
             NodeDef(
                 "combine_xyz", "Combine XYZ", NodeCat.CONVERTER, "A vector from its parts.",
-                listOf(fIn("x", "X"), fIn("y", "Y"), fIn("z", "Z")), listOf(vOut("vector", "Vector")),
+                listOf(fIn("x", "X"), fIn("y", "Y"), fIn("z", "Z"), fIn("w", "W", 1f)), listOf(vOut("vector", "Vector")),
+                listOf(choice("size", "Values", 1, "Vec 2", "Vec 3", "Vec 4")),
+                shown = { p -> setOf("x", "y", "z", "w").take(p("size") + 2).toSet() },
             ) {
-                out("vector") { ir.vec(f("x"), f("y"), f("z")) }
+                out("vector") { V(f("x"), f("y"), if (prop("size") > 0) f("z") else c(0f), if (prop("size") == 2) f("w") else c(1f)) }
             },
 
             // ---- vector ---------------------------------------------------------------------------

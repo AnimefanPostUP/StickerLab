@@ -296,7 +296,7 @@ internal fun exposable(g: NodeGraph, n: GNode, prop: (String, String) -> Int): L
         val k = NodeGraph.key(n.id, s.key)
         when {
             s.type == ST.FLOAT -> listOf(k to (s to -1))
-            s.type == ST.VECTOR && s.implicit == Implicit.NONE -> listOf("$k.x" to (s to 0), "$k.y" to (s to 1))
+            s.type == ST.VECTOR && s.implicit == Implicit.NONE -> VEC_PARTS.take(com.subspace.stickerlab.anim.NodeWidths.set(n, s.key)).mapIndexed { i, p -> "$k.$p" to (s to i) }
             s.type == ST.COLOR && s.implicit != Implicit.ELEMENT_COLOR -> listOf(k to (s to -1))
             else -> emptyList()
         }
@@ -312,6 +312,8 @@ internal fun exposedFields(g: NodeGraph): List<ExposedField> {
         val (sk, part) = when {
             rest.endsWith(".x") -> rest.dropLast(2) to 0
             rest.endsWith(".y") -> rest.dropLast(2) to 1
+            rest.endsWith(".z") -> rest.dropLast(2) to 2
+            rest.endsWith(".w") -> rest.dropLast(2) to 3
             else -> rest to -1
         }
         val s = def.input(sk) ?: return@mapNotNull null
@@ -319,7 +321,7 @@ internal fun exposedFields(g: NodeGraph): List<ExposedField> {
         Triple(key, n, s to part)
     }
     // the input's name; the node's in front where two have the same
-    fun base(t: Triple<String, GNode, Pair<Sock, Int>>) = t.third.first.label + when (t.third.second) { 0 -> " X"; 1 -> " Y"; else -> "" }
+    fun base(t: Triple<String, GNode, Pair<Sock, Int>>) = t.third.first.label + when (t.third.second) { 0 -> " X"; 1 -> " Y"; 2 -> " Z"; 3 -> " W"; else -> "" }
     val counts = raw.groupingBy { base(it) }.eachCount()
     return raw.map { t ->
         val b = base(t)
@@ -535,7 +537,10 @@ internal fun NodeEditorPanel(
             wire = w.copy(end = w.end - v / (density * zoom))
         }
     }
-    fun layoutOf(n: GNode): NodeLayout = NodeLayout.of(n, ed::prop) { k -> ed.graph().linkInto(n.id, k) != null }
+    fun layoutOf(n: GNode): NodeLayout = NodeLayout.of(
+        n, ed::prop, { k -> ed.graph().linkInto(n.id, k) != null },
+        if (n.type == com.subspace.stickerlab.anim.ExtraNodes.SWIZZLE) com.subspace.stickerlab.anim.NodeWidths(ed.graph(), ed::prop).swizzle(n.id) else 2,
+    )
     /** Where card [id] goes when moved by [d]: with the grid on, snapped so its first socket sits on a grid line. */
     fun snapped(id: String, d: Offset): Offset {
         if (!grid) return d
@@ -775,23 +780,6 @@ internal fun NodeEditorPanel(
         }
     }
 
-    /**
-     * A color output just wired into a vector input: a Color to vector node put in between (its
-     * channels picked on it), left of the input at [inAt].
-     */
-    fun colorToVector(g: NodeGraph, src: Src, dst: Dst, inAt: Offset): NodeGraph {
-        if (src !is Src.Real || dst !is Dst.Real) return g
-        val to = g.node(dst.node) ?: return g
-        if (NodeCompiler.outType(g, src.node, src.out) != ST.COLOR) return g
-        if (NodeLib.of(to)?.input(dst.input)?.type != ST.VECTOR) return g
-        val l = g.links.firstOrNull { it.from == src.node && it.out == src.out && it.to == dst.node && it.input == dst.input } ?: return g
-        val def = NodeLib.def(com.subspace.stickerlab.anim.ExtraNodes.COLOR_TO_VECTOR) ?: return g
-        val id = g.newId()
-        val w = NodeLayout.of(GNode(id, def.id, 0f, 0f), ed::prop).w
-        val ng = g.copy(nodes = g.nodes + GNode(id, def.id, 0f, 0f, group = sc))
-        return insetNode(ng, l, id, Offset(inAt.x - w - 40f, inAt.y - NodeLayout.HEAD - NodeLayout.ROW / 2))
-    }
-
     /** The card wire [w] comes from (its fields do not take it). */
     fun ownCard(w: WireDrag): String? = when {
         w.src is Src.Real -> ed.graph().shownAs(w.src.node, sc)
@@ -807,9 +795,7 @@ internal fun NodeEditorPanel(
         val v = viewNow()
         val src = w.src ?: f.src ?: return
         val dst = w.dst ?: f.dst ?: return
-        val to = dst as? Dst.Real
-        val inAt = to?.let { socketAt(v, it.node, if (it.alt) ALT + it.input else it.input, true) } ?: w.end
-        ed.setGraph(true) { g0 -> colorToVector(spaceNewLinks(v, g0, connect(g0, sc, src, dst)), src, dst, inAt) }
+        ed.setGraph(true) { g0 -> spaceNewLinks(v, g0, connect(g0, sc, src, dst)) }
     }
 
     /** The input / output socket near the end of wire [w] (as where it goes, let go there). */
@@ -869,12 +855,12 @@ internal fun NodeEditorPanel(
         }
         if (w.src != null) {
             val hit = hitIn(v, w)
-            if (hit != null) ed.setGraph(true) { g0 -> colorToVector(spaceNewLinks(v, g0, connect(g0, sc, w.src, hit.second)), w.src, hit.second, hit.first) }
+            if (hit != null) ed.setGraph(true) { g0 -> spaceNewLinks(v, g0, connect(g0, sc, w.src, hit.second)) }
             // a wire newly drawn out of an output let go in the add corner: the add menu, the new node right of the output; elsewhere just let go
             else if (w.src is Src.Real && w.fresh && inAddZone(toScreen(w.end))) addReq = AddReq(w.anchor + Offset(70f, 0f), w.src.node to w.src.out)
         } else if (w.dst != null) {
             val hit = hitOut(v, w)
-            if (hit != null) ed.setGraph(true) { g0 -> colorToVector(spaceNewLinks(v, g0, connect(g0, sc, hit.second, w.dst)), hit.second, w.dst, socketAt(v, (w.dst as? Dst.Real)?.node ?: "", (w.dst as? Dst.Real)?.input ?: "", true) ?: w.end) }
+            if (hit != null) ed.setGraph(true) { g0 -> spaceNewLinks(v, g0, connect(g0, sc, hit.second, w.dst)) }
             // an input's wire let go in the add corner: the add menu, the new node left of the input, its output linked into it
             else if (w.dst is Dst.Real && w.fresh && inAddZone(toScreen(w.end))) addReq = AddReq(w.anchor - Offset(40f, 0f), into = w.dst.node to w.dst.input)
         }
@@ -991,7 +977,7 @@ internal fun NodeEditorPanel(
             if (n.type != NodeLib.OUTPUT) add(NodeAction("Rename", Icons.Filled.Edit, on = n.name.isNotBlank(), inTitle = true) { nameNodeFor = id })
             // number inputs: whole numbers or fractions, one switch each
             val numSocks = d?.visibleInputs { k -> ed.prop(id, k) }.orEmpty().filter { (it.type == ST.FLOAT || (it.type == ST.VECTOR && it.implicit == Implicit.NONE)) && !it.hidden }
-            if (numSocks.isNotEmpty()) add(NodeAction("Whole numbers", Icons.Filled.Numbers, custom = { IntTogglesPanel(ed, id, numSocks) }) {})
+            if (numSocks.isNotEmpty()) add(NodeAction("Numbers and vectors", Icons.Filled.Numbers, custom = { IntTogglesPanel(ed, id, numSocks) }) {})
             // what the card's edges hold
             if (n.type != NodeLib.REROUTE && n.type != NodeGraph.JUMP_IN && n.type != NodeGraph.JUMP_OUT) add(NodeAction("Sockets", Icons.Filled.SwapVert, custom = {
                 val cur = ed.graph().node(id)?.let { NodeSides.of(it) } ?: NodeSides.of(n)
@@ -1684,7 +1670,7 @@ private fun ExposeDialog(n: GNode, graph: NodeGraph, ed: NodeEd, onDismiss: () -
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.size(10.dp).clip(CircleShape).background(typeColor(sock.type)))
-                        Text(sock.label + when (part) { 0 -> " X"; 1 -> " Y"; else -> "" }, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                        Text(sock.label + when (part) { 0 -> " X"; 1 -> " Y"; 2 -> " Z"; 3 -> " W"; else -> "" }, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
                         androidx.compose.material3.Switch(on, { v -> ed.setGraph(false) { it.withExposed(key, v) } }, Modifier.scale(0.75f))
                     }
                 }
@@ -2113,14 +2099,14 @@ internal fun recommendedNodes(t: ST, into: Boolean): List<NodeDef> {
     val ids = if (into) when (t) {
         ST.IMAGE -> listOf("element", NodeLib.PICTURE, com.subspace.stickerlab.data.Grabs.READ, NodeLib.EFFECTS, "blur", "filter", "noise", NodeLib.COLOR_RAMP, "glare", "motion_blur")
         ST.COLOR -> listOf("rgb", "mix_color", NodeLib.COLOR_RAMP, "combine_color", "hsv", "element", "noise")
-        ST.VECTOR -> listOf("texcoord", "vector", "combine_xyz", "vector_math", "mapping", "polar", "noise")
+        ST.VECTOR -> listOf("texcoord", "vector", "combine_xyz", com.subspace.stickerlab.anim.ExtraNodes.SWIZZLE, "vector_math", "mapping", "polar", "noise")
         ST.FLOAT -> listOf("value", "math", "time", "loop", "map_range", com.subspace.stickerlab.anim.NodeRanges.TYPE, "noise", "random_value", NodeLib.DEPTH)
         ST.MATRIX -> listOf(com.subspace.stickerlab.anim.MotionNodes.TRANSFORM, com.subspace.stickerlab.anim.MotionNodes.STACK)
         ST.ANY -> listOf("value", "rgb", "vector", "math", "mix_color", "element", "noise")
     } else when (t) {
         ST.IMAGE -> listOf(NodeLib.EFFECTS, "blur", "glare", "motion_blur", "relief", "filter", "mix_color", "alpha_over", "bright_contrast", "sample", com.subspace.stickerlab.data.Grabs.STORE)
-        ST.COLOR -> listOf("mix_color", "color_key", "rgb_curves", "separate_color", NodeLib.COLOR_RAMP, "hsv", "bright_contrast", "set_alpha", com.subspace.stickerlab.anim.ExtraNodes.COLOR_TO_VECTOR)
-        ST.VECTOR -> listOf("separate_xyz", "vector_math", com.subspace.stickerlab.anim.NodeRanges.VTYPE, "mapping", "vector_rotate", "mix_vector", "noise", "sample")
+        ST.COLOR -> listOf("mix_color", "color_key", "rgb_curves", "separate_color", NodeLib.COLOR_RAMP, "hsv", "bright_contrast", "set_alpha", com.subspace.stickerlab.anim.ExtraNodes.SWIZZLE)
+        ST.VECTOR -> listOf("separate_xyz", com.subspace.stickerlab.anim.ExtraNodes.SWIZZLE, "vector_math", com.subspace.stickerlab.anim.NodeRanges.VTYPE, "mapping", "vector_rotate", "mix_vector", "noise", "sample")
         ST.FLOAT -> listOf("math", com.subspace.stickerlab.anim.NodeRanges.TYPE, "map_range", NodeLib.COLOR_RAMP, "mix_value", com.subspace.stickerlab.anim.FloatCurve.TYPE, "clamp", "combine_xyz", NodeLib.DEPTH_OUT)
         ST.MATRIX -> listOf(com.subspace.stickerlab.anim.MotionNodes.TRANSFORM, "vector_math", "mapping")
         ST.ANY -> listOf("math", "vector_math", "mix_color", NodeLib.COLOR_RAMP, "map_range", NodeLib.EFFECTS)
