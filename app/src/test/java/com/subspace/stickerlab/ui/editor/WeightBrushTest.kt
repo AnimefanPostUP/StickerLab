@@ -28,6 +28,22 @@ class WeightBrushTest : RealEditor() {
         vm.setWeightsOn(id, true); vm.startRig(id); vm.setRigTool { it.copy(mode = RigMode.WEIGHT, weightBone = "2") }; idle(30)
         find("Stop at alpha")
         fun map() = vm.ui.value.doc.element(id)!!.rig.weights!!
+        // a second finger (panning): what was drawn so far is taken back, in every mode
+        val old = vm.ui.value.doc; val start = vm.ui.value.rigTool!!
+        for ((mode, lasso) in listOf(RigMode.WEIGHT to false, RigMode.WEIGHT to true, RigMode.BRUSH to false, RigMode.CUT to false, RigMode.BONES to false, RigMode.PARTS to true)) {
+            val tool = start.copy(mode = mode, lasso = lasso); vm.setRigTool { tool }; idle(5)
+            vm.rigGesture(RigEvent.DOWN, 0.35f, 0.7f)
+            for (i in 1..20) vm.rigGesture(RigEvent.MOVE, 0.35f + i * 0.015f, 0.7f)
+            // (through the joint in the middle, and over the bones)
+            vm.rigGesture(RigEvent.MOVE, 0.5f, 0.3f); vm.rigGesture(RigEvent.CANCEL, 0.5f, 0.3f); idle(5)
+            assertEquals("$mode $lasso", old, vm.ui.value.doc); assertEquals("$mode $lasso", tool, vm.ui.value.rigTool)
+        }
+        vm.setRigTool { start }
+        // …a joint put back where it was, and by two real fingers
+        vm.setRigTool { it.copy(mode = RigMode.BONES) }; idle(5)
+        vm.rigGesture(RigEvent.DOWN, 0.5f, 0.5f); vm.rigGesture(RigEvent.MOVE, 0.6f, 0.6f); assertNotEquals(old, vm.ui.value.doc)
+        vm.rigGesture(RigEvent.CANCEL, 0.6f, 0.6f); assertEquals(old, vm.ui.value.doc)
+        vm.setRigTool { start }; idle(20)
         val before = map(); val shown = vm.overlay.value.rig!!.weights!!.image
         vm.rigGesture(RigEvent.DOWN, 0.35f, 0.7f)
         for (i in 1..20) vm.rigGesture(RigEvent.MOVE, 0.35f + i * 0.015f, 0.7f)

@@ -54,6 +54,12 @@ fun PreviewCacheSetting() {
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             )
         }
+        val prefs = com.subspace.stickerlab.data.AppPrefs.get(ctx)
+        val settings by prefs.settings.collectAsState()
+        com.subspace.stickerlab.ui.common.CompactToggle(
+            "An app update does not draw them all again; only new ones are drawn. Some may show an older look: Clear draws them new.",
+            settings.keepPreviews, title = "Keep after app updates",
+        ) { on -> prefs.update { it.copy(keepPreviews = on) } }
         Text(
             "The add menus' previews: backgrounds and text effects, and every other effect and motion on the app logo " +
                 "(shown at once, until the ones on your sticker are drawn). " +

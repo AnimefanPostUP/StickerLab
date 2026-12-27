@@ -121,6 +121,8 @@ data class AppSettings(
     val previewToolsShown: Boolean = true,
     /** The selected element's box with its turn and scale handles on the paused preview, while no transform tool is on. */
     val transformBox: Boolean = true,
+    /** The menus' previews drawn by an older version of the app are kept (else a new version draws them all again). */
+    val keepPreviews: Boolean = true,
     val previewButtonsShown: Boolean = true,
     /** The small hierarchy reaches up past the bottom menu to the top, see-through and faded (over the preview). */
     val hierarchyTall: Boolean = false,

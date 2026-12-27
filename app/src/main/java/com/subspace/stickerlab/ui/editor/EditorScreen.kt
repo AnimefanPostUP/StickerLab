@@ -626,7 +626,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             onRig = { ev, nx, ny ->
                                 val root = androidx.compose.ui.geometry.Offset(frameRoot.left + nx * frameRoot.width, frameRoot.top + ny * frameRoot.height)
                                 val overTrash = vm.rigDragging && trashRoot.contains(root)
-                                trashHot = overTrash && ev != RigEvent.UP
+                                trashHot = overTrash && ev != RigEvent.UP && ev != RigEvent.CANCEL
                                 if (ev == RigEvent.UP && overTrash) vm.rigDropOnTrash() else vm.rigGesture(ev, nx, ny)
                             },
                             onFrameRect = { frameRoot = it },

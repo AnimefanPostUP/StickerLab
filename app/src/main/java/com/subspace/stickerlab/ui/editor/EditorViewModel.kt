@@ -284,7 +284,7 @@ data class RigTool(
     fun tapPart(id: String?) = if (!multi) copy(selectedPart = id) else if (id == null) this else copy(pickedParts = if (id in pickedParts) pickedParts - id else pickedParts + id)
 }
 
-/** [CANCEL]: a second finger came (pinch to zoom): the stroke ends, a tap does nothing. */
+/** [CANCEL]: a second finger came (to zoom or pan): what the stroke did is taken back, a tap does nothing. */
 enum class RigEvent { DOWN, MOVE, UP, CANCEL }
 
 /** The rig drawn over the preview (frame 0..1). */
@@ -2855,12 +2855,26 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A touch on the preview while the rig tool is open ([nx], [ny] = frame 0..1). */
+    /** What the touch going on found when it came down. */
+    private class RigBefore(val elId: String, val rig: Rig, val tool: RigTool, val bone: String?, val marks: RigMarks?)
+    private var rigBefore: RigBefore? = null
+
+    /** The touch going on was the first finger of a pan or pinch: everything as it was before it, no undo step. */
+    private fun rigTakeBack() {
+        val held = wasHeld()
+        rigMoved = true; rigLinkFrom = null; rigPendingTap = false; rigLoop = emptyList(); rigLast = null; rigFinger = null
+        rigDragJoint = null; rigDragFrom = null; animGrab = null; weightWork = null; weightPaint = null
+        val was = rigBefore ?: return
+        rigBefore = null
+        if (_ui.value.doc.element(was.elId)?.rig != was.rig) update { d -> d.updateElement(was.elId) { it.copy(rig = was.rig) } }
+        // (a hold already did what it does)
+        if (!held) _ui.update { it.copy(rigTool = was.tool, selectedBone = was.bone) }
+        _overlay.value = _overlay.value.copy(rig = was.marks)
+    }
+
     fun rigGesture(ev: RigEvent, nx: Float, ny: Float) {
-        if (ev == RigEvent.CANCEL) {
-            rigMoved = true; rigLinkFrom = null; rigPendingTap = false; rigLoop = emptyList()
-            rigGesture(RigEvent.UP, nx, ny)
-            return
-        }
+        if (ev == RigEvent.CANCEL) return rigTakeBack()
+        if (ev == RigEvent.DOWN) rigBefore = _ui.value.let { u -> u.rigTool?.let { t -> u.doc.element(t.elementId)?.let { RigBefore(it.id, it.rig, t, u.selectedBone, _overlay.value.rig) } } }
         val tool = _ui.value.rigTool ?: return
         val (pts, rig) = rigWorld() ?: return
         val p = nx to ny
