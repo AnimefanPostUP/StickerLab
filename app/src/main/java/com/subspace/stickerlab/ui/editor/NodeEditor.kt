@@ -127,6 +127,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -489,10 +490,10 @@ internal fun NodeEditorPanel(
     }
 
     fun toScreen(w: Offset) = Offset(w.x * density * zoom + pan.x, w.y * density * zoom + pan.y)
-    /** In the quarter circle at the canvas's top right, a dropped output is previewed. */
-    fun inPreviewZone(s: Offset) = (s - Offset(size.width.toFloat(), 0f)).getDistance() <= PREVIEW_ZONE_HOT * density
-    /** In the quarter circle at the canvas's top left, a wire newly drawn is let go into a new node (the add menu). */
-    fun inAddZone(s: Offset) = s.getDistance() <= PREVIEW_ZONE_HOT * density
+    /** In the half circle at the canvas's right edge, under the add corner, a dropped output is previewed. */
+    fun inPreviewZone(s: Offset) = (s - Offset(size.width.toFloat(), PREVIEW_ZONE_Y * density)).getDistance() <= DROP_ZONE_HOT * PREVIEW_ZONE_SCALE * density
+    /** In the quarter circle at the canvas's top right, a wire newly drawn is let go into a new node (the add menu). */
+    fun inAddZone(s: Offset) = (s - Offset(size.width.toFloat(), 0f)).getDistance() <= DROP_ZONE_HOT * density
     fun toWorld(s: Offset) = Offset((s.x - pan.x) / (density * zoom), (s.y - pan.y) / (density * zoom))
     // the big sockets ([SockDock], the card a wire is held over): where they are, the finger holding the wire (root px)
     val spots = remember { SockSpots() }
@@ -1408,35 +1409,14 @@ internal fun NodeEditorPanel(
                         drawWire(wireCorners(a, b, null, style, aSide, bSide, graph.wireSlope), style, c, c, density * zoom, ::toScreen, null)
                     }
                 }
-                // the preview corner: an output's wire dropped in it is previewed
-                // only while an output's wire is drawn
-                if (wire?.src is Src.Real) {
-                    val dragging = true
-                    val over = dragging && wire?.let { inPreviewZone(toScreen(it.end)) } == true
-                    val rad by androidx.compose.animation.core.animateDpAsState(if (over) 72.dp else if (dragging) 60.dp else PREVIEW_ZONE.dp, label = "zone")
-                    val col = if (over) YELLOW else if (dragging) YELLOW.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-                    Box(Modifier.align(Alignment.TopEnd).size(rad)) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            val r = this.size.width
-                            drawCircle(col.copy(alpha = if (over) 0.30f else 0.14f), r, Offset(r, 0f))
-                            drawCircle(col, r, Offset(r, 0f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f * density))
-                        }
-                        Icon(Icons.Filled.Visibility, "Drop an output here to preview it", Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(if (over) 20.dp else 16.dp), tint = col)
-                    }
-                }
-                // the add corner (top left): a wire newly drawn let go in it opens the add menu for a new node on it
-                wire?.takeIf { w -> w.fresh && (w.src is Src.Real || w.dst is Dst.Real) }?.let { w ->
-                    val over = inAddZone(toScreen(w.end))
-                    val rad by androidx.compose.animation.core.animateDpAsState(if (over) 72.dp else 60.dp, label = "addZone")
-                    val col = if (over) GREEN else GREEN.copy(alpha = 0.7f)
-                    Box(Modifier.align(Alignment.TopStart).size(rad)) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            val r = this.size.width
-                            drawCircle(col.copy(alpha = if (over) 0.30f else 0.14f), r, Offset(0f, 0f))
-                            drawCircle(col, r, Offset(0f, 0f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f * density))
-                        }
-                        Icon(Icons.Filled.Add, "Drop the wire here to add a node on it", Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp).size(if (over) 20.dp else 16.dp), tint = col)
-                    }
+                // where a wire can be let go, one under the other at the right: a new node on it (one newly drawn), an output's preview
+                wire?.let { w ->
+                    val add = w.fresh && (w.src is Src.Real || w.dst is Dst.Real)
+                    if (add) DropZone(Icons.Filled.Add, "Drop the wire here to add a node on it", GREEN, DROP_ZONE, 0f, inAddZone(toScreen(w.end)), Modifier.align(Alignment.TopEnd))
+                    if (w.src is Src.Real) DropZone(
+                        Icons.Filled.Visibility, "Drop an output here to preview it", YELLOW, DROP_ZONE * PREVIEW_ZONE_SCALE, PREVIEW_ZONE_Y,
+                        inPreviewZone(toScreen(w.end)), Modifier.align(Alignment.TopEnd),
+                    )
                 }
                 // what is edited, small at the top center (under the big sockets: they are drawn after it):
                 // the selected node's (or group's) name; none: the group shown, else the element's
@@ -1448,12 +1428,12 @@ internal fun NodeEditorPanel(
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp, start = 100.dp, end = 100.dp),
                 )
                 // floating: the modes (top left), fit (top right)
-                // (hidden while a new wire is held: the add corner is there)
-                if (wire?.fresh != true) Row(Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FloatButton(Icons.Filled.SelectAll, "Selection mode (Box / Lasso)", accent, mode == EdMode.SELECT) { mode = if (mode == EdMode.SELECT) EdMode.NORMAL else EdMode.SELECT; selLink = null }
                     FloatButton(Icons.Filled.Cable, "Connection mode (Adjust / Cut / Junction / Jumper)", YELLOW, mode == EdMode.CONNECT) { mode = if (mode == EdMode.CONNECT) EdMode.NORMAL else EdMode.CONNECT }
                 }
-                Row(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // (hidden while a new wire is held: the add corner is there)
+                if (wire?.fresh != true) Row(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FloatButton(Icons.Filled.FitScreen, "Fit all", MaterialTheme.colorScheme.onSurface, false) { fit() }
                     // the canvas's switches: the grid, the nodes' pictures
                     Box {
@@ -1722,6 +1702,29 @@ private fun PanZone(modifier: Modifier, onPan: (Offset) -> Unit) {
             },
     ) {
         Icon(Icons.Filled.OpenWith, "Move the view with one finger", Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = 22.dp).size(28.dp), tint = col.copy(alpha = if (held) 1f else 0.6f))
+    }
+}
+
+/** A bubble at the canvas's right edge to let a wire go in: a circle [radius] (dp) big around [y] (dp) on the edge; [over] = the wire is over it. */
+@Composable
+private fun DropZone(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: Color, radius: Float, y: Float, over: Boolean, modifier: Modifier) {
+    val rad by androidx.compose.animation.core.animateFloatAsState(if (over) radius * 1.13f else radius, label = "zone")
+    val col = if (over) color else color.copy(alpha = 0.7f)
+    Box(modifier.size((radius * 1.13f).dp, (y + radius * 1.13f).dp)) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = rad * density
+            val at = Offset(this.size.width, y * density)
+            clipRect {
+                drawCircle(col.copy(alpha = if (over) 0.30f else 0.14f), r, at)
+                drawCircle(col, r, at, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f * density))
+            }
+        }
+        val s = if (over) 24f else 20f
+        // (in the middle of what is seen of the circle)
+        Icon(
+            icon, label,
+            Modifier.align(Alignment.TopEnd).padding(top = (if (y == 0f) radius * 0.42f - s / 2 else y - s / 2).dp, end = (radius * 0.42f - s / 2).dp).size(s.dp), tint = col,
+        )
     }
 }
 
@@ -2287,8 +2290,12 @@ private fun CheckerBackdrop() {
 }
 
 /** The preview corner's radius in dp, at rest; a wire counts in it a little wider. */
-private const val PREVIEW_ZONE = 44
-private const val PREVIEW_ZONE_HOT = 64f
+private const val DROP_ZONE = 60f
+/** A wire let go this near is in the zone. */
+private const val DROP_ZONE_HOT = 64f
+/** The preview's zone against the add corner's, and the middle of it below the canvas's top (dp). */
+private const val PREVIEW_ZONE_SCALE = 0.8f
+private const val PREVIEW_ZONE_Y = 120f
 
 /** The wire slants to pick from (degrees off upright; 0 = off). */
 private val SLOPES = listOf(20f, 30f, 45f, 0f, 10f)
