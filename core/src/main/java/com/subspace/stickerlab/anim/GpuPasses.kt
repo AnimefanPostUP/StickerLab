@@ -118,6 +118,8 @@ float blurLum(float x, float y, float r, float wtd) {
             GpuPassesEdges.OUTLINED[type]?.let { return drawDist(fx, type, it, g, c) }
             EXTRA_DIST[type]?.let { d -> drawRelief(fx, type, d, g, c)?.let { return it } }
         }
+        // (too wide a smoothing for the taps of one pass)
+        else EXTRA_DIST[type]?.takeIf { it.soft != null }?.let { d -> drawRelief(fx, type, d, g, c)?.let { return it } }
         if (GpuFast.tendrils) GpuPassesEdges.DIST[type]?.let { return drawDist(fx, type, it, g, c) }
         (GpuPassesDist.PORTS[type] ?: EXTRA_DIST[type])?.let { return drawDist(fx, type, it, g, c) }
         val port = GpuPassesPorts.PORTS[type] ?: GpuFireSmear.PORTS[type] ?: EXTRA[type] ?: return null
@@ -141,7 +143,7 @@ float blurLum(float x, float y, float r, float wtd) {
             common(g, d.port)
             setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
         } ?: return null
-        val pack = GpuPassesEdges.relief(fx, g, cap) ?: return null
+        val pack = GpuPassesEdges.relief(fx, g, cap, d.soft?.invoke(g) ?: 0.15f) ?: return null
         GpuDistance.pass(fx, pack, sh).draw(c, 0f, 0f, null)
         return Effects.Out.DRAWN
     }

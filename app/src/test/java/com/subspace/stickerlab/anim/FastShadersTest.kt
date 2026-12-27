@@ -238,12 +238,12 @@ class FastShadersTest {
 
     /** The materials on a surface blurred in passes of its own: nearer to the CPU than worked out at each pixel. */
     @Test fun materials() = bothPictures {
-        for (type in listOf(ModType.GOLD, ModType.PLASTIC, ModType.HARD_CANDY, ModType.PUFFY)) {
+        for (type in listOf(ModType.GOLD, ModType.PLASTIC, ModType.HARD_CANDY, ModType.PUFFY, ModType.INFLATE_BEVEL)) {
             val g = gx(type, emptyMap(), 0.3f)
-            val ports = GpuPassesStyle.PORTS + GpuPassesExt3.PORTS; val d = ports.getValue(type); val cap = d.cap(g)
+            val ports = GpuPassesStyle.PORTS + GpuPassesExt3.PORTS + GpuBatch3.DIST; val d = ports.getValue(type); val cap = d.cap(g)
             var b = pack(false, cap, steps8 = true)
             for (src in listOf(GpuPassesEdges.RELIGHT_ACROSS, GpuPassesEdges.RELIGHT_DOWN)) {
-                b = through(RuntimeShader(EdgeClamp.wide(src)).apply { GpuPassesEdges.setRelief(this, g, GpuPassesEdges.bevelOf(cap), cap) }, b, "content")
+                b = through(RuntimeShader(EdgeClamp.wide(src)).apply { GpuPassesEdges.setRelief(this, g, GpuPassesEdges.bevelOf(cap), cap, d.soft?.invoke(g) ?: 0.15f) }, b, "content")
             }
             val new = cut(through(RuntimeShader(GpuPassesEdges.onRelief(d)!!).apply { common(g, d.port); setFloatUniform("wh", s.toFloat(), s.toFloat()) }, b, "content"))
             val old = onCpu(g)
