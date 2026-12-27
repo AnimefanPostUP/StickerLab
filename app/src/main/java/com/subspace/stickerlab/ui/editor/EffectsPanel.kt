@@ -1198,15 +1198,25 @@ fun AddEffectGrid(
     if (q.isNotEmpty()) {
         // searching: the matches of all tabs, by name or by their group's / category's name
         LaunchedEffect(Unit) { onBackgrounds() }
-        fun hit(vararg names: String) = names.any { q in it.lowercase() }
         // a match's category with its page, so it can be found again without searching
         fun found(c: FxCat) = if (FxPage.of(c.tab).size > 1) "${c.page.label} › ${c.label}" else c.label
         val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text", FxTab.DECALS to "Decals", FxTab.SCREEN to "Screen space", FxTab.BORDERS to "Borders")
-        val fxHits = listed().filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
-            .map { (c, l) -> c to l.filter { hit(it.label, c.label, c.page.label, tabNames[c.tab].orEmpty(), *com.subspace.stickerlab.data.FxVariants.namesOf(it.type).toTypedArray()) } }.filter { it.second.isNotEmpty() }
-        val bgHits = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
-            .filter { it.second.isNotEmpty() }
-        val overHits = overGroups().map { (t, l) -> t to l.filter { hit(t, bs.styles[com.subspace.stickerlab.data.ScreenStyles.style(it)].name, "screen space") } }.filter { it.second.isNotEmpty() }
+        val all = listed()
+        // (thousands of descriptions: once per text typed, not for every picture of the previews)
+        val (fxHits, told) = remember(q, all) {
+            val find = com.subspace.stickerlab.data.SearchWords(q)
+            com.subspace.stickerlab.data.SearchWords.sort(all.filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }) { c, s ->
+                find.rank(
+                    listOf(s.label, c.label, c.page.label, tabNames[c.tab].orEmpty()) + com.subspace.stickerlab.data.FxVariants.namesOf(s.type),
+                    com.subspace.stickerlab.data.FxVariants.about(s.type),
+                )
+            }.let { (named, more) -> named to more.take(TOLD_MOST) }
+        }
+        val (bgHits, overHits) = remember(q) {
+            val find = com.subspace.stickerlab.data.SearchWords(q)
+            com.subspace.stickerlab.data.SearchWords.sort(bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci } }) { ci, i -> find.rank(listOf(bs.styles[i].name, bs.CATEGORIES[ci])) }.first to
+                com.subspace.stickerlab.data.SearchWords.sort(overGroups()) { t, i -> find.rank(listOf(bs.styles[com.subspace.stickerlab.data.ScreenStyles.style(i)].name, t, "screen space")) }.first
+        }
         val favFx = liftFx(fxHits)
         val favBg = liftBg(bgHits.flatMap { it.second })
         val fx = com.subspace.stickerlab.data.Favorites.without(fxHits, favFx)
@@ -1214,7 +1224,7 @@ fun AddEffectGrid(
         val at = if (favFx.isEmpty() && favBg.isEmpty()) 0 else 1
         if (nav != null) androidx.compose.runtime.SideEffect {
             nav.groups = favoriteGroup.take(at) + fx.map { (c, _) -> found(c) to catIcon(c) } + bgs.map { (ci, _) -> bs.CATEGORIES[ci] to bgCategoryIcon(ci) } +
-                overHits.mapIndexed { i, (t, _) -> t to overIcon(i) }
+                overHits.mapIndexed { i, (t, _) -> t to overIcon(i) } + (if (told.isEmpty()) emptyList() else listOf(TOLD_TITLE to Icons.Filled.Search))
         }
         favoriteSection(favFx, favBg)
         fx.forEachIndexed { i, (c, specs) ->
@@ -1224,7 +1234,8 @@ fun AddEffectGrid(
             PickerSection(at + fx.size + i, bs.CATEGORIES[ci], nav) { bgTiles(list) }
         }
         overHits.forEachIndexed { i, (t, list) -> PickerSection(at + fx.size + bgs.size + i, "Screen space › $t", nav) { bgTiles(list) } }
-        if (fxHits.isEmpty() && bgHits.isEmpty() && overHits.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
+        if (told.isNotEmpty()) PickerSection(at + fx.size + bgs.size + overHits.size, TOLD_TITLE, nav) { EffectTiles(told, columns, previews, tick, tried, onTry, onPick) }
+        if (fxHits.isEmpty() && bgHits.isEmpty() && overHits.isEmpty() && told.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
         return
     }
     // tabs (icons in the title row): the normal effects, the backgrounds and the effects only a text has
@@ -1446,6 +1457,10 @@ internal fun FxBlendButton(blend: ModBlend?, tried: (List<ModBlend>) -> BlendTar
 }
 
 /** Effect types as tiles of the add menu, with their live previews (frame [tick]). */
+/** Searching: the effects only whose description fits, under all others; and how many of them at most. */
+private const val TOLD_TITLE = "By description"
+private const val TOLD_MOST = 90
+
 @Composable
 private fun EffectTiles(
     specs: List<com.subspace.stickerlab.data.ModSpec>, columns: Int,

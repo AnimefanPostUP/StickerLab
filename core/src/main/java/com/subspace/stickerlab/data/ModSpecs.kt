@@ -918,10 +918,12 @@ object ModSpecs {
         ModSpec(
             ModType.STROBE, "Strobe", ModGroup.COLOR,
             listOf(f("amount", "Flash", 0f, 1f, 0.6f, TrackHint.STROBE), n("speed", "Flashes", 1, 16, 4)),
+            description = "Flashes brighter and darker like a strobe light in a club.",
         ),
         ModSpec(
             ModType.INVERT_FLASH, "Invert flash", ModGroup.COLOR,
             listOf(f("amount", "Strength", 0f, 1f, 1f, TrackHint.INVERT), n("speed", "Flashes", 1, 8, 2)),
+            description = "Flips to the negative and back: every color to its opposite, in hard flashes.",
         ),
         ModSpec(
             ModType.TINT_PULSE, "Tint pulse", ModGroup.COLOR,
@@ -1136,6 +1138,7 @@ object ModSpecs {
             ),
             listOf(col("color", "Glow color", 0xFFFFE14D), col("color2", "Outer color (alpha 0 = none)", 0x00000000)),
             blend = ModBlend.BEHIND,
+            description = "A soft light around the shape in a color of your choice, steady or pulsing, or shifted to one side.",
         ),
         ModSpec(
             ModType.OUTLINE, "Outline", ModGroup.LIGHT,
@@ -1192,6 +1195,7 @@ object ModSpecs {
                 f("stretch", "Wider ↔ taller", -1f, 1f, 0f, TrackHint.WIDTH), ParamSpec("tilt", "Oval angle", -90f, 90f, 0f, ParamKind.FLOAT, track = TrackHint.ANGLE, format = "%.0f°", visible = { k -> k("stretch") != 0f })),
             listOf(col("color", "Color", 0xFF000000)),
             blend = ModBlend.OVER, clip = true, anchorLabel = "Light center",
+            description = "Darkens everything but a round spot, like a spotlight on a stage or a vignette.",
         ),
         // ---- distort -----------------------------------------------------------------------
         ModSpec(
@@ -1228,6 +1232,7 @@ object ModSpecs {
         ModSpec(
             ModType.PIXELATE, "Pixelate", ModGroup.DISTORT,
             listOf(f("amount", "Block size", 0f, 1f, 0.3f, TrackHint.WIDTH), n("speed", "Pulses", 0, 8, 0)),
+            description = "Turns the picture into coarse square blocks like an old 8-bit game or a censored spot; can pulse.",
         ),
         ModSpec(
             ModType.WAVE, "Wave", ModGroup.DISTORT,
@@ -1319,6 +1324,7 @@ object ModSpecs {
             ),
             listOf(col("color", "Color", 0xFFFFF7AE), col("color2", "Second color (alpha 0 = none)", 0x00000000)),
             blend = ModBlend.OVER, anchorLabel = "Center",
+            description = "Little four-pointed stars that twinkle on and off: scattered, on a ring, in a spiral or rising.",
         ),
         ModSpec(
             ModType.HEARTS, "Floating hearts", ModGroup.OVERLAY,
@@ -1333,6 +1339,7 @@ object ModSpecs {
             ),
             listOf(col("color", "Color", 0xFFFF4D8D), col("color2", "Second color (alpha 0 = none)", 0x00000000)),
             blend = ModBlend.OVER, anchorLabel = "Start point",
+            description = "Small hearts that rise and sway: love, likes and kisses.",
         ),
         ModSpec(
             ModType.TRAIL, "Motion trail", ModGroup.OVERLAY,

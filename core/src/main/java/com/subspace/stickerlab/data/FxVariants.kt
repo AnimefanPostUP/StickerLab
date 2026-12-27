@@ -59,6 +59,10 @@ object FxVariants {
     /** The names a search finds the entry [t] by. */
     fun namesOf(t: ModType): List<String> = familyOf(t)?.takeIf { it.head == t }?.variants?.flatMap { listOf(it.name, ModSpecs.spec(it.type).label) }.orEmpty()
 
+    /** What [t]'s description says, with those of its variants (they are found through it). */
+    fun about(t: ModType): String = familyOf(t)?.takeIf { it.head == t }
+        ?.let { f -> (listOf(t) + f.variants.map { it.type }).distinct().joinToString(" ") { ModSpecs.spec(it).description } } ?: ModSpecs.spec(t).description
+
     /** What the strip offers for an effect of type [t]: the plain one, its family's and the user's own. */
     fun of(t: ModType, saved: List<SavedFx>): List<FxVariant> {
         val f = familyOf(t)

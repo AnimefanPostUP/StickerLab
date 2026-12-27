@@ -653,10 +653,9 @@ fun AddMotionGrid(
         cats.filter { if (allPages) it.tab == tab else it.page == pg }.map { c -> Triple(c.label, motionCatIcon(c.label), c.names) }
     } else {
         // a match's category with its page, so it can be found again without searching
-        cats.map { c ->
-            val hitCat = q in c.label.lowercase() || q in c.page.label.lowercase()
-            Triple("${c.page.label} › ${c.label}", motionCatIcon(c.label), c.names.filter { n -> hitCat || q in motionLabel(n).lowercase() || q in n.lowercase() })
-        }.filter { it.third.isNotEmpty() }
+        val find = remember(q) { com.subspace.stickerlab.data.SearchWords(q) }
+        com.subspace.stickerlab.data.SearchWords.sort(cats.map { it to it.names }) { c, n -> find.rank(listOf(motionLabel(n), n, c.label, c.page.label)) }.first
+            .map { (c, l) -> Triple("${c.page.label} › ${c.label}", motionCatIcon(c.label), l) }
     }
     // "Favorites first": the tab's favorites (searching: the matches') in a section over the others
     val favs = if (!marks.first) emptyList() else (if (q.isEmpty()) cats.filter { it.tab == tab }.flatMap { it.names } else found.flatMap { it.third })
