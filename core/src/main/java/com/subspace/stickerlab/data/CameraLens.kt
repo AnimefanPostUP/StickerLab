@@ -35,6 +35,14 @@ object LensSpecs {
 
     fun parallax(lens: Map<String, Float>) = (lens[PARALLAX] ?: 0f) > 0.5f
 
+    /** Lens key: 1 = the parallax the other way round: the further away, the more it moves with the camera. */
+    const val INVERT = "parallaxInvert"
+
+    fun inverted(lens: Map<String, Float>) = parallax(lens) && (lens[INVERT] ?: 0f) > 0.5f
+
+    /** [depthScale] as [lens] has it: turned round for the inverted parallax ([INVERT]). */
+    fun scaleFor(lens: Map<String, Float>, fov: Float, depth: Float, focus: Float): Float = depthScale(if (inverted(lens)) -fov else fov, depth, focus)
+
     /** True when the lens changes nothing (no zoom, stretch, framing, roll or depth). */
     fun isDefault(lens: Map<String, Float>) = PARAMS.all { p -> p.key in DEPTH_ONLY || (lens[p.key] ?: p.default) == p.default }
 

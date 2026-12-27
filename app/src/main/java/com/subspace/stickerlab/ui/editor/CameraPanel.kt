@@ -102,6 +102,11 @@ fun DepthModeControls(doc: AnimDoc, vm: EditorViewModel) {
     // all in one row (beside a small hierarchy it is scrolled sideways)
     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
         pair(parallax, listOf("Depth", "Parallax")) { i -> edit { it.copy(lens = if (i == 0) it.lens - LensSpecs.PARALLAX else it.lens + (LensSpecs.PARALLAX to 1f)) } }
+        if (parallax) SegmentedCells(1, { LensSpecs.inverted(cam.lens) }, Modifier.padding(start = 6.dp), equal = false, height = 30.dp, onClick = {
+            edit { it.copy(lens = if (LensSpecs.inverted(it.lens)) it.lens - LensSpecs.INVERT else it.lens + (LensSpecs.INVERT to 1f)) }
+        }) { _, on ->
+            Text("Invert", fontSize = 11.sp, maxLines = 1, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Text("Zero at", fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp))
         Box {
             pair(chosen != null, listOf("Fixed", (chosen?.let { it.name.ifBlank { it.kind.label } } ?: "Element") + " ▾")) { i -> if (i == 0) edit { it.copy(zeroAt = null) } else open = true }
@@ -114,6 +119,7 @@ fun DepthModeControls(doc: AnimDoc, vm: EditorViewModel) {
         com.subspace.stickerlab.ui.common.InfoButton(
             "Depth: far elements look smaller and move less with the camera.\n\n" +
                 "Parallax: every element keeps its size; only how far it moves with the camera depends on its depth.\n\n" +
+                "Invert: the further away an element is, the more it moves; near ones move less.\n\n" +
                 "Zero: the depth that keeps its size and moves exactly with the camera, as a fixed value or taken from an element.",
         )
     }

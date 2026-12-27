@@ -545,8 +545,10 @@ class SceneEval(
         val cam = doc.camera
         val mv = sceneMove
         val depth = depthOf(el, order) + (mv?.depth ?: 0f) + shift
-        var k = com.subspace.stickerlab.data.LensSpecs.depthScale(fov, depth, zeroDepth)
+        var k = com.subspace.stickerlab.data.LensSpecs.scaleFor(cam.lens, fov, depth, zeroDepth)
         if (com.subspace.stickerlab.data.LensSpecs.parallax(cam.lens)) {
+            // (inverted, a panel at the back moves the most: no further than its layer has room for)
+            if (el.kind == ElementKind.BACKGROUND && com.subspace.stickerlab.data.LensSpecs.inverted(cam.lens)) k = min(k, FrameRenderer.PANEL_MAX_FOLLOW)
             // where the camera moved the middle of the picture, followed by the share [k]
             if (k == 1f) return base
             if (base == null) return swung(Matrix(), k).takeUnless { it.isIdentity }
@@ -3156,6 +3158,8 @@ class FrameRenderer(
 
         /** The smallest a far panel is filmed (its depth scale): it must still fill the frame. */
         const val PANEL_MIN_SCALE = 0.25f
+        /** How many times the camera's movement a panel follows at most in the inverted parallax. */
+        const val PANEL_MAX_FOLLOW = 2.5f
         /** Room (in frames, each side) a panel's layer may get on the CPU: enough for [PANEL_MIN_SCALE] and a camera move. */
         const val PANEL_ROOM = 2f
 
