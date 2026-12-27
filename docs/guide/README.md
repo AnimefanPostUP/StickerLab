@@ -5,8 +5,8 @@ text and particles in a small scene, give them motion and effects, and export a 
 always repeats seamlessly.
 
 This guide shows where things are, step by step, with screenshots from a phone.
-Individual effects and motions are not listed one by one: the app has a searchable picker for
-them, and each one has a short help text inside the app.
+The pictures are from an older version: where they differ, the text is right. What the app can do is in the
+[feature list](08-feature-list.md).
 
 ![Editor overview](img/overview-editor.png)
 
@@ -21,6 +21,10 @@ them, and each one has a short help text inside the app.
 | 5 | [Effects & nodes](05-effects-and-nodes.md) | The effect stack, blend modes, the node editor |
 | 6 | [Reuse: prefabs, anchors, inputs](06-reuse.md) | Copy, paste and link, prefabs, anchors, variables |
 | 7 | [Export](07-export.md) | Output settings, saving and sharing GIF / WebP / video |
+| 8 | [Feature list](08-feature-list.md) | Everything the app can do, by area |
+| 9 | [Effects, motions and particles](09-effect-list.md) | The categories with numbers and examples |
+| 10 | [Node list](10-node-list.md) | All nodes and what they do |
+| | [Render pipeline](../render-pipeline.md) | For developers: how a frame is drawn |
 
 ## Overview sheets
 
@@ -57,7 +61,7 @@ One picture per area, with arrows to each control and the menus it opens.
   so one value drives others.
 - **Prefabs.** Save effect bundles, whole scenes, groups and particle systems, and reuse them
   in other projects. The thumbnails show your own sticker.
-- **Undo / redo** for every change; projects save themselves.
+- **Undo / redo** for every change; projects save themselves, keep earlier saves and have a trash.
 - **Export** to GIF, animated WebP or MP4, up to 120 fps and 1200 frames (WebP / video).
 
 ## Tip: tap vs. hold

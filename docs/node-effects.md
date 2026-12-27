@@ -41,7 +41,9 @@ Coordinates are 2D, y down (screen); z is 0. **UV**: 0..1 over the element's box
 centred on the effect's anchor, 1 = the element's size. **Frame**: 0..1 over the frame. Sizes are
 in element units, so a graph looks the same at preview, editor and export size.
 
-### 1.2 The list (52 nodes)
+### 1.2 The list (52 nodes, the first version)
+
+The app has 114 by now: see the [node list](guide/10-node-list.md).
 
 | Category | Node | Inputs → outputs | Blender counterpart |
 |---|---|---|---|
@@ -322,7 +324,7 @@ renderer's own blur. Textures are 8-bit, as on the GPU.
 
 ### 3.6 Caching
 
-Plans are cached by graph structure plus settings (an LRU of 24); shaders by source text. A frame
+Plans are cached by graph structure plus settings (an LRU of 128); shaders by source text. A frame
 costs: the uniform pass (microseconds), one `setFloatUniform` per stage, and the GPU's work.
 
 ### 3.7 Effect stack stages

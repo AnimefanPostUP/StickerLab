@@ -16,6 +16,25 @@ The other foldouts depend on the kind of element: the picture of a sticker, the 
 the settings of a particle system (count, life, emitter, speed, gravity, colors…), the anchor it
 turns around.
 
+## Particles
+
+*+ New › Particle…* opens a menu with ready-made systems as pictures; the same menu opens from the **Browse** button of a
+system and then replaces its settings. In the **Element** tab the icon bar on top has the
+parts of its settings:
+
+| Part | What is in it |
+|---|---|
+| **General** | blending, cutting at the frame |
+| **Emission** | how many, where they are born (handles on the preview), direction and spread, distance or speed + lifetime |
+| **Visual** | shapes, color over life, fading, size |
+| **Movement** | gravity, drag, noise (can be shown on the preview), force fields, spin |
+| **Trail** | texture, color, opacity and blending of the trail |
+
+- **Several particles in one system:** add more in *Visual › Shape*. Each has a **Share** in % and is made of one or more
+  shapes that can be moved, turned and blended.
+- **The die** beside a value makes it random per particle. Set the range and which values come more often.
+- **Animated particles:** the shape menu also has spritesheets (fire, smoke, sparks, magic…).
+
 ## Animated stickers: spritesheets and GIFs
 
 A sticker can play a **spritesheet**: one picture split into a grid of frames. Open the
@@ -27,6 +46,8 @@ A sticker can play a **spritesheet**: one picture split into a grid of frames. O
   columns × rows when the last row is not full).
 - **Plays per loop** fits the animation to the loop a whole number of times, so it always loops
   cleanly. **Frames per second** plays it at a fixed speed instead.
+- **Fit the frame count** lets the loop have a few frames more, so every picture is shown equally long. Your own count and
+  the length stay; the added frames are shown in brackets, for example *30 (+2)*.
 - **Offset** starts it at another frame; **Ping-pong** plays it forward, then back.
 
 Particles use it too: set a particle system's shape to **Sticker** and pick a sticker that has a
@@ -95,6 +116,17 @@ Bones make parts of a sticker swing and react to motion (ears, antennas, tails, 
      **Brush** (paint stiffness, springiness, stretch, limits), **Tune**, **Weight** (paint
      which bone moves which part), **Animate** (keyframes, see below),
    - **✓** at the top right finishes.
+
+**Parts that are less soft (Lasso).** Pick **Lasso** in the side rail and draw around a part, for example a head. Each area has a
+color in the list and its own floppiness, stiffness, springiness, angle limit and **Blend** (how softly it goes over into the
+rest). **New**, **Add** and **Remove** say what the next line does.
+
+**Gaps.** With **Cut at gaps** a bone only moves what it reaches through the picture, not a part across a see-through gap.
+
+**Several at once.** Hold a bone or area, or tap the checklist button at the top. The sliders then set all picked ones.
+
+**Weight brush.** *Brush falloff* chooses how the brush fades to its rim; *Alpha* stops it at transparent places.
+A second finger moves the view and takes back the stroke it began with.
 
 **Animate bones (keyframes).** In the bone screen pick **Animate** (or tap **Animate bones** in the Bones tab).
 The split view makes room for a timeline under the rig view and the rig shows its animated pose at the playhead.

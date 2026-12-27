@@ -31,7 +31,8 @@ Tip: the panel with these buttons folds away. Tap the handle under it or drag it
 - **New folder** (folder icon with +).
 - **Columns** (grid icon): each tap switches between 2, 3 and 4 columns.
 - **Hold a project** for its menu: *Open, Select, Rename, Move to folder, Duplicate,
-  Share project file, Save project file…, Delete*.
+  Saves…, Share project file, Save project file…, Delete*.
+- **Search** finds a project by its name.
 - **Hold and drag** a project onto a folder to move it there.
 - **Hold a folder** to rename it, give it an icon and color, or remove it.
 
@@ -47,6 +48,15 @@ Tap the **⇅ arrows** at the top right:
 - **Export GIFs…**: export the animations of several projects at once.
 
 A single project can also be shared from its hold menu (*Share project file*).
+
+## Step 4: go back, or get something back
+
+- **Saves.** Hold a project › *Saves…* (in the editor: ⚙ › *Saves & deleted elements…*). The app keeps earlier states of every project,
+  spread from minutes to days back: 6 by default, up to 50 (*Settings › Backup › Project saves*). **Keep how it is now**
+  adds one of your own. **Go back** returns to a save, **As a copy** opens it as a new project.
+- **Deleted elements** are listed in the same window for 30 days: **Put back**. Undo works too, even after closing the project.
+- **Deleted projects** stay in the trash for 30 days: *Settings › Backup › Trash*.
+- **A project that is broken** is not changed: the app offers to open a repaired copy.
 
 ## Settings and help
 

@@ -1,0 +1,112 @@
+# 8 · Feature list
+
+[← Export](07-export.md) · [Guide](README.md) · Next: [Effects, motions and particles →](09-effect-list.md)
+
+Everything the app can do, by area. State: version 0.16.0 (preview).
+
+## In numbers
+
+| | |
+|---|---|
+| Effects | about 2,400: some 1,200 tiles in the menu, the others as variants of those |
+| Background styles | 638 |
+| Motions | 228 |
+| Ready-made particle systems | 91 |
+| Particle shapes / trail textures / animated spritesheets | 444 / 137 / 77 |
+| Nodes | 114 |
+| Element kinds | 12 |
+
+## Projects
+
+- Import from the gallery, files, StickerCreator or another app's *Share*; a GIF becomes a spritesheet
+- Folders with icon and color, sorting, search, selecting several
+- Project files to share or move (`.stickerlab.zip`), export of many projects at once
+- Saves itself; a file is written whole or not at all
+- **Earlier saves:** 6 per project by default (3 to 50), and as many of your own; go back to one or open it as a copy
+- **Trash:** deleted projects and elements can be put back for 30 days
+- Undo and redo for every change, also after closing the project
+- A project that cannot be read is not written over: a copy is opened instead
+- Backup of presets and settings, with projects if wanted
+
+## Scene
+
+- Stickers, text (18 fonts), shapes, particle systems, Panels (backgrounds), folders, Empties
+- **FX Bundle:** effects and motion for its parent, its content or everything below
+- **Fake motion**, **Fake time**, **Force field**
+- Nesting with position, rotation, scale and opacity taken over; linked copies
+- 12 blend modes between elements
+- Shape Builder: vector parts, painted pixel layers, masks and effects in a screen of its own
+
+## Camera and depth
+
+- Camera with motion and effects of its own, zoom, stretch, framing and roll
+- Depth (size and movement) or Parallax (movement only), which can be inverted
+- Zero depth as a fixed value or taken from an element
+- Plane view: the layers from the side, to drag them nearer or further
+- 41 depth effects, 9 depth motions, Depth nodes
+
+## Placing and motion
+
+- Box with handles on the preview (move, turn, scale, stretch) and tools for free, move, rotate and scale
+- Several motions per element, added up or overwriting, each with its own speed curve, pivot and target
+- Drawn paths, recorded movement, motions that follow or react to another element
+
+## Bones
+
+- Joints and bones with floppiness, stiffness, springiness, stretch and angle limit
+- **Lasso areas:** parts with settings of their own and a soft blend to their neighbors
+- Bones stop at transparent gaps (*Cut at gaps*)
+- Painted weights: add, set, blur, smear; brush falloff curve; stops at transparency; brush or lasso
+- Several bones or areas picked at once
+- Keyframes with recording and blending; force fields; elements can hang on a bone
+
+## Effects
+
+- Any number per element: order, blend mode, opacity, on / off
+- Tabs: Effects, Decals, Backgrounds, Screen space, Borders, Text
+- Variants of an effect, and your own saved ones
+- **Where:** everywhere, edge, middle, one side, bright or dark parts, one color, around a point
+- **When:** always, once, bursts, double beat, random moments, 8 steps
+- **Gradient** in place of an effect's colors
+- **Mask:** by a layer, children, everything below, a grab pass, a buffer, a shape, a trail or another effect; cuts the
+  layer, one effect or all after it
+- Direction settings as arrows, with a free direction
+- Search over names, variants and descriptions, words in any order; favorites
+
+## Nodes
+
+- 114 nodes: textures, color, math, vectors, filters, element, bone and particle data ([list](10-node-list.md))
+- Effect stack, Motion stack and Repeat inside a graph
+- Buffers and Trail for pictures kept between frames; grab passes across the scene
+- Depth in and out, also per pixel
+- GLSL, HLSL and Shadertoy shaders, single code functions
+- Groups, jumps, junctions, pinned fields, node previews, value ranges, a split preview
+- Saved as prefabs
+
+## Particles
+
+- Up to 16 different particles per system, each with its share in % and made of several blended shapes
+- Emitters by picture, set with handles on the preview; direction and spread on circles
+- Distance, or speed and lifetime; gravity, drag, noise (with an overlay), spin, force fields
+- Random values per particle with a distribution curve
+- Color over life; trails with texture, color, opacity and blending of their own
+
+## Reuse
+
+- Copy, paste and link numbers, colors, texts, anchors, motions, effects, particles and curves
+- Inputs and variables, value curves, random values over the loop
+- Prefabs: FX Bundles, scenes, groups, particles, backgrounds, node effects
+
+## Export
+
+- GIF, animated WebP, MP4 and a single PNG frame; saving to the gallery or sharing
+- Up to 128 frames, unlocked up to 1200 frames and 120 fps (WebP and video)
+- Frame count fitted to spritesheets, shown as *30 (+2)*; the length stays
+- Transparency with edge color and alpha clip, 16 to 256 colors, dither, WebP quality
+- Video with several loops
+
+## Editor
+
+- Portrait and landscape, panels of adjustable size
+- Preview through the camera, solo, helper drawings, preview backgrounds
+- Performance mode, power save, RAM saver, performance overlay, frame debugger

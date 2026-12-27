@@ -97,16 +97,13 @@ seamlessly (checked by tests).
 
 ## How it works
 
-- `anim/FrameRenderer.kt`: one software Canvas per frame (preview = export). Motion = a matrix
-  per frame; color effects = a ColorMatrix plus gradient blends (BlendMode.COLOR etc.) masked
-  back to the sticker with a DECAL bitmap shader.
+- **[docs/render-pipeline.md](docs/render-pipeline.md)**: how a frame is drawn, cached and exported.
+- `anim/FrameRenderer.kt`: draws every frame, on the GPU (render nodes and AGSL shaders) or on the CPU (the reference and
+  the fallback); preview = export.
 - `anim/StickerPrep.kt`: downscaling in halving steps, color key and the key mask.
 - `gif/`: own GIF89a encoder: per-frame palette (exact if ≤ 256 colors, else median cut on a
   15-bit histogram), optional Floyd–Steinberg, LZW; on/off transparency with matte-blended edges.
-- Preview: frames rendered on demand on one background thread, cached until the document changes.
+- Preview: the frame on screen first, then the rest of the loop ahead of playback on several threads, kept until the
+  document changes.
 
-## Status / next steps
-
-- Not yet tested on a device (rendering and GIF output are verified on the JVM).
-- The scene / anchors / particles / links update has not been compiled yet.
-- Ideas: animated WebP / MP4 export, WhatsApp animated sticker packs, a "keyframe" timeline.
+What the app can do: [feature list](docs/guide/08-feature-list.md).

@@ -1,6 +1,6 @@
 # 7 · Export
 
-[← Reuse](06-reuse.md) · [Guide](README.md)
+[← Reuse](06-reuse.md) · [Guide](README.md) · Next: [Feature list →](08-feature-list.md)
 
 ## Step 1: check the Output tab
 
@@ -14,6 +14,7 @@ The header sums it up, for example *512 × 512 px export · 400 px editor · 73 
 - **Timing**: number of **frames**, **frame rate** and the resulting **length**. The lock next
   to the frame rate unlocks up to **120 fps** and **1200 frames**. Rates above what GIF can
   do are for WebP and video; a GIF uses the nearest rate it supports.
+  **Fit frames to spritesheets** and **Frames in steps of** round the count to a better fitting one without changing the length.
 - **Background**: transparent or a color. For transparent GIFs, *Edge color* is the color the
   soft edges are blended with (pick your chat background). *Alpha clip* sets where see-through
   starts.
@@ -32,9 +33,12 @@ Video has no transparency. A GIF without it cuts at 50 %.
 3. **Save** puts the file in your gallery (Pictures/StickerLab for GIF and WebP, Movies/StickerLab for video);
    **Share** sends it straight to another app.
 
-To save a single still frame instead, use the **camera icon** in the top bar.
+**Save frame** in the same window saves the frame on screen as a PNG. For video you choose how many **loops** it plays.
+
+**Video on Android 14 and newer** is drawn straight into the encoder, without using the app's Java memory for the frames. If
+that does not work on a phone, the app switches to the older way by itself.
 
 To export many projects at once, use *Export GIFs…* on the home screen
 (see [Getting started](01-getting-started.md#step-3-back-up-and-move-projects)).
 
-[← Back to the guide](README.md)
+Next: [Feature list →](08-feature-list.md)

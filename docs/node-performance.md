@@ -1,4 +1,6 @@
-# Node effect render pipeline: where time can be saved
+# Rendering speed: measurements and speedups
+
+How a frame is drawn, step by step: [render-pipeline.md](render-pipeline.md).
 
 Benchmark: **Settings → Debug → Node effect benchmarks** (debug and preview apps), part of the full
 run too. Run it on the phone, then **Keep as baseline**: later runs show the kept numbers under each

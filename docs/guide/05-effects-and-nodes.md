@@ -51,6 +51,19 @@ Every effect that draws lines (most decals, scenes, overlays, memes and the dood
 ends its *Look* settings with **Line thickness** (0.2× to 4×, 1× = as before) and **Line softness**
 (0 = crisp, up to a blurred glow). Both are plain sliders, so they can be animated or driven like any other.
 
+**Variants.** Many effects are families: the variant button on the effect shows its variants as pictures, and
+**Save as a variant** adds your own settings to them.
+
+**Where and When.** Under *Motion · Place*, every effect can be limited to a place (edge, middle, one side, bright or dark
+parts, one color, around a point) and to moments of the loop (once, bursts, double beat, random, 8 steps). Effects that draw
+something of their own can also take a **Gradient** in place of their colors
+(*Mix · Color*).
+
+**Directions** are arrows; the last choice is a free angle.
+
+**Mask.** The *Mask* effect (page *Special*) cuts what is drawn. *Mask source*: a layer, the children, everything below, a grab
+pass, a buffer, a particle shape, a trail or another effect. *Mask target*: the whole layer, one effect, or all after it.
+
 Blend modes are grouped: *Normal* (Replace, Over, Behind), *Darken*, *Lighten*, *Contrast*,
 *Difference* and *Color parts* (Color, Hue, Luminosity).
 
@@ -80,8 +93,10 @@ On a single element they work as if the element were round: nearest in its middl
    (Input, Texture, Color, Math, Vector, Filter, Output, Layout). The **?** on each explains it.
 3. Drag from an output dot (right side of a node) to an input dot (left side) to connect.
    Tap a wire to select it; **+** then inserts a node into that wire.
-4. Whatever reaches the **Output** node is the effect's result.
-5. Use the eye to preview any node's output, **…** for node actions (including saving as a
+4. While you drag a wire, the field it would go to is lit and named at the top left. Let go in the corner at the top right to
+   add a node there, or on the smaller eye under it to preview the output. Pinned fields have a purple frame.
+5. Whatever reaches the **Output** node is the effect's result.
+6. Use the eye to preview any node's output, **…** for node actions (including saving as a
    prefab), and ✕ to close.
 
 <img src="screens/nodes-add.jpg" width="320">
@@ -92,6 +107,9 @@ distance, or *Out of focus* to blend between the picture and a blurred copy of i
 It works on **any element** too: *Of* chooses the whole scene, only the layers below, or the element as if
 it were round. **Depth output** (Output) goes the other way: it draws into the depth without drawing
 pixels, for example an invisible wall for the fog, or a relief on a flat sticker.
+
+**Depth shift** on the Output moves the element nearer or further. If the value differs from pixel to pixel, the element is cut
+into layers for the camera, so a flat sticker gets real depth.
 
 **Pictures from earlier frames:** a **Grab pass** (effect or node) can give back this frame, the *last frame*
 or *all previous frames*: *Picture of*. Show it with a Grab pass set to *Get* or a Grab texture node.
@@ -110,6 +128,6 @@ it moves, for example to smear it only while it is fast.
 its accent color (around, down, across, diagonal or from the center; the rainbow with **Rainbow colors**).
 **Gradient flow** moves it.
 
-For the full node reference see [docs/node-system.md](../node-system.md).
+All nodes: [node list](10-node-list.md). How the system works inside: [node-system.md](../node-system.md).
 
 Next: [Reuse →](06-reuse.md)

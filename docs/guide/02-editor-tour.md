@@ -8,8 +8,8 @@ Tap a project on the home screen to open it in the editor.
 
 ## The three areas
 
-1. **Top bar**: back to the home screen, undo / redo, snapshot, export, settings.
-2. **Preview**: the animation, playing. It draws exactly what the export will contain.
+1. **Top bar**: back to the home screen, undo / redo, export, settings.
+2. **Preview**: the animation. Projects open paused. It draws exactly what the export will contain.
    Below it are **play / pause**, the **frame bar** (drag it to any frame) and the frame counter.
 3. **Panel**: the tabs at the bottom. The selected element is edited here.
 
@@ -19,11 +19,15 @@ Tap a project on the home screen to open it in the editor.
 |---|---|
 | ← | Back to the home screen. The project saves itself after every change. |
 | ↶ ↷ | Undo / redo. Every change is one step. |
-| 📷 | Save the current frame as a picture. |
-| 💾 | Save the animation as GIF, WebP or video (see [Export](07-export.md)). |
+| 💾 | Save or share the animation as GIF, WebP or video, or the current frame as a picture (see [Export](07-export.md)). |
 | ⚙ | Settings (the same as on the home screen). |
 
 ## Buttons on the preview
+
+They are faint on purpose, so they do not burn into the screen.
+
+**On the element itself:** while paused, the selected element has a box. Drag inside it to move, the round handle to turn,
+a corner to scale evenly, a side to stretch.
 
 **Left: transform tools.** *Free, Move, Rotate, Scale.* Tap one, then drag on the preview to
 change the selected element. Tap the lit tool again to stop.
@@ -56,6 +60,11 @@ background set in the Output tab.
 | **FX** | The effect stack. [Page 5](05-effects-and-nodes.md) |
 | **Resources** | Media, anchors, inputs and prefabs. [Page 6](06-reuse.md) |
 | **Output** | Size, frames, frame rate, colors. [Page 7](07-export.md) |
+
+**Landscape:** the preview is on the left, the panels on the right with the tabs at the screen's edge. Drag the thin line
+between them for the width.
+
+**Search** in the add menus finds words in any order, also in variants and descriptions.
 
 On most tabs a **small hierarchy** sits at the left edge of the panel: tap an entry to edit
 that element without going back to Layers. The green **+** under it adds a new element.

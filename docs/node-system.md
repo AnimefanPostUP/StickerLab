@@ -124,7 +124,7 @@ Special node types: `OUTPUT`, `VIEWER` (Preview), `REROUTE`, `JUMP_IN`/`JUMP_OUT
 
 `NodePlans.of(g, m)` (`NodeFx.kt`) strips everything that does not change the program (positions,
 groups, lanes, sides, `mods`, `motion`, view-only flags). It keys the cache on that shape plus every
-setting's value (an LRU of 24), and compiles on a miss.
+setting's value (an LRU of 128), and compiles on a miss.
 
 `NodeCompiler.Build`:
 
