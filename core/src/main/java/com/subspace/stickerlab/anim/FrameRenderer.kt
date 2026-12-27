@@ -798,7 +798,7 @@ class SceneEval(
         val el = st.el
         val m = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND }
         val tree = if (m == null) emptyList() else el.rig.tree()
-        val skin = el.rig.painted?.takeIf { tree.isNotEmpty() }?.let { Weights.skin(it, tree, s) }
+        val skin = RigSkin.of(st, tree, s)
         // the bone screen's live physics, instead of the solved swing
         base.livePose?.takeIf { it.elementId == elementId && m != null && it.angles.size == tree.size }?.let { lp ->
             return RigNow(tree, Jiggle.pose(tree, lp.angles, s, lp.stretch), m!!.p("smooth"), skin).also { rigNows[elementId] = it }
@@ -2845,7 +2845,7 @@ class FrameRenderer(
         val tree = el.rig.tree()
         if (tree.isEmpty()) return null
         val s = size.toFloat()
-        val skin = el.rig.painted?.let { Weights.skin(it, tree, s) }
+        val skin = RigSkin.of(st0, tree, s)
         // the bone screen's live physics, instead of the solved swing
         ev.base.livePose?.takeIf { tt == ev.t && it.elementId == el.id && it.angles.size == tree.size }?.let { lp ->
             return RigPose(tree, st.world, Jiggle.pose(tree, lp.angles, s, lp.stretch), s, skin)

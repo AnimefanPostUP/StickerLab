@@ -1,0 +1,54 @@
+package com.subspace.stickerlab.ui.editor
+
+import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.Bone
+import com.subspace.stickerlab.data.Joint
+import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.VisualMod
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Bone screen › Lasso: a line around a part marks it stiff, without painted weights. */
+@RunWith(RobolectricTestRunner::class)
+class LassoPartTest : RealEditor() {
+    @Test fun drawPickSetRemove() {
+        open()
+        var c = root.findViewById<android.view.View>(android.R.id.content).context
+        while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
+        val vm = androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java]
+        val id = vm.ui.value.doc.elements.first { it.isSticker }.id
+        val rig = Rig(listOf(Joint("a", 0f, 0.2f), Joint("b", 0f, 0f), Joint("c", 0f, -0.2f)), listOf(Bone("1", "a", "b"), Bone("2", "b", "c")))
+        vm.edit { d: AnimDoc -> d.updateElement(id) { it.copy(rig = rig, mods = listOf(VisualMod.create(ModType.BEND))) } }
+        vm.startRig(id); idle(20)
+        click("Lasso"); idle(20)
+        assertEquals(RigMode.PARTS, vm.ui.value.rigTool!!.mode)
+        fun rigNow() = vm.ui.value.doc.element(id)!!.rig
+        val loop = (0..40).map { i -> val a = i / 40f * 6.28f; 0.5f + 0.15f * kotlin.math.cos(a) to 0.4f + 0.12f * kotlin.math.sin(a) }
+        vm.rigGesture(RigEvent.DOWN, loop[0].first, loop[0].second)
+        loop.drop(1).forEach { vm.rigGesture(RigEvent.MOVE, it.first, it.second) }
+        vm.rigGesture(RigEvent.UP, loop[0].first, loop[0].second); idle(30)
+        assertEquals(1, rigNow().parts.size)
+        assertEquals(rigNow().parts[0].id, vm.ui.value.rigTool!!.selectedPart)
+        find("Remove"); find("Cut at gaps")
+        System.getenv("SHEET_DIR")?.let { dir ->
+            val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(b)); java.io.File(dir, "lasso-parts.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        vm.rigPartAmount(0.6f); vm.commit()
+        assertEquals(0.6f, rigNow().parts[0].amount, 0f)
+        // two fingers (zoom): nothing marked
+        vm.rigGesture(RigEvent.DOWN, 0.2f, 0.2f); loop.forEach { vm.rigGesture(RigEvent.MOVE, it.first, it.second) }; vm.rigGesture(RigEvent.CANCEL, 0.3f, 0.3f)
+        assertEquals(1, rigNow().parts.size)
+        // a tap beside it lets go, on it picks it
+        fun tap(x: Float, y: Float) { vm.rigGesture(RigEvent.DOWN, x, y); vm.rigGesture(RigEvent.UP, x, y) }
+        tap(0.05f, 0.95f); assertNull(vm.ui.value.rigTool!!.selectedPart)
+        tap(0.5f, 0.4f); assertEquals(rigNow().parts[0].id, vm.ui.value.rigTool!!.selectedPart)
+        vm.rigDeletePart(); assertTrue(rigNow().parts.isEmpty())
+        vm.setBoneGaps(id, false); assertEquals(0f, vm.ui.value.doc.element(id)!!.mods[0].p("gaps"), 0f)
+    }
+}

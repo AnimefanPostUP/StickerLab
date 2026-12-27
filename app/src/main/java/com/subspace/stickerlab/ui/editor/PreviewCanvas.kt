@@ -505,6 +505,18 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
         drawLine(Color(0xFF69F0AE), p, q, 2.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
         drawCircle(Color(0xFF69F0AE), 9.dp.toPx(), p, style = Stroke(2.dp.toPx()))
     }
+    for ((loop, on) in rig.parts) {
+        if (loop.size < 3) continue
+        val path = Path().apply { loop.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }; close() }
+        drawPath(path, Color.Black.copy(alpha = 0.5f), style = Stroke((if (on) 5f else 3.5f).dp.toPx()))
+        drawPath(path, if (on) accent else Color.White, style = Stroke((if (on) 3f else 1.5f).dp.toPx()))
+    }
+    if (rig.lasso.size > 1) {
+        val path = Path().apply { rig.lasso.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }; close() }
+        drawPath(path, accent.copy(alpha = 0.22f))
+        drawPath(path, Color.Black.copy(alpha = 0.5f), style = Stroke(3.5.dp.toPx()))
+        drawPath(path, Color.White, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
+    }
     rig.finger?.let { (x, y) ->
         val p = pt(x, y)
         val r = rig.radius * (pt(1f, 0f).x - pt(0f, 0f).x)

@@ -64,4 +64,13 @@ class RigBrushTest {
         assertTrue(set.stretch > 0f && set.stretch <= 1f)
         assertEquals(0f, brushBone(bone, BrushChannel.STRETCH, tool.copy(more = false), 1f, 0.5f).stretch, 0f)
     }
+
+    @Test
+    fun aLassoSetsABoneAtOnce() {
+        val set = tool.copy(op = BrushOp.SET, target = 0.9f, strength = 1f)
+        assertEquals(0.9f, lassoBone(bone, BrushChannel.STIFFNESS, set, 0.5f).stiffness, 1e-5f)
+        assertEquals(0.7f, lassoBone(bone, BrushChannel.STIFFNESS, set.copy(strength = 0.5f), 0.5f).stiffness, 1e-5f)
+        assertEquals(0.75f, lassoBone(bone, BrushChannel.STIFFNESS, tool.copy(strength = 0.5f), 0.5f).stiffness, 1e-5f)
+        assertEquals(0f, lassoBone(bone, BrushChannel.STIFFNESS, tool.copy(strength = 1f, more = false), 0.5f).stiffness, 1e-5f)
+    }
 }

@@ -52,6 +52,15 @@ data class WeightMap(
     val data: String,
 )
 
+/**
+ * A part of the picture that is less soft: inside [loop] (x, y, x, y… in local frame units, like the joints) the bone that
+ * carries most of it carries [amount] (0..1) more of it, at 1 all: it moves as one piece.
+ */
+@Serializable
+data class StiffPart(val id: String, val loop: List<Float>, val amount: Float = 1f) {
+    val points: List<Pair<Float, Float>> get() = loop.chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }
+}
+
 /** Joints and bones that make an element floppy (Bones). */
 @Serializable
 data class Rig(
@@ -63,6 +72,8 @@ data class Rig(
     val weightsOn: Boolean = false,
     /** The bones' keyframes (Bone screen › Animate). */
     val anim: RigAnim = RigAnim(),
+    /** Parts of the picture marked stiff with the lasso. */
+    val parts: List<StiffPart> = emptyList(),
 ) {
     fun joint(id: String?) = joints.firstOrNull { it.id == id }
     fun bone(id: String?) = bones.firstOrNull { it.id == id }

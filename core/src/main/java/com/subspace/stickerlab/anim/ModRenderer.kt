@@ -250,6 +250,8 @@ abstract class Effects(val w: Int, val h: Int) {
     companion object {
         /** Bend / Jiggle: mesh cells per side. */
         const val MESH = 28
+        /** With painted weights: fine enough for a narrow gap between two parts to keep them apart. */
+        const val MESH_FINE = 56
 
         /** Effect stacks inside effects ([applyNested]) go this many levels deep (a Node effect in an Effect stack node in a Node effect…). */
         const val MAX_NEST = 3
@@ -2170,7 +2172,7 @@ abstract class Effects(val w: Int, val h: Int) {
         val x0 = floor(r.left).toInt(); val y0 = floor(r.top).toInt()
         val x1 = min(w, kotlin.math.ceil(r.right).toInt()); val y1 = min(h, kotlin.math.ceil(r.bottom).toInt())
         if (x1 - x0 < 2 || y1 - y0 < 2) return Out.NONE
-        val g = MESH
+        val g = if (pose.skin != null) MESH_FINE else MESH
         val verts = FloatArray((g + 1) * (g + 1) * 2)
         val inv = Matrix().also { if (!pose.world.invert(it)) return Out.NONE }
         val nb = pose.tree.size + 1

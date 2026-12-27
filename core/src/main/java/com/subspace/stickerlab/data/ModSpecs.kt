@@ -1367,6 +1367,11 @@ object ModSpecs {
                 f("stiffness", "Stiffness", -0.5f, 0.5f, 0f, TrackHint.PLAIN, "%+.2f"),
                 f("spring", "Springiness", -0.5f, 0.5f, 0f, TrackHint.PLAIN, "%+.2f"),
                 f("smooth", "Smooth skin", 0f, 1f, 0.5f, TrackHint.SOFTNESS),
+                b("gaps", "Cut at gaps (bones let go of parts across a transparent gap)", true),
+                ParamSpec(
+                    "gapAt", "Gap where less opaque than", 0.02f, 0.95f, 0.25f, ParamKind.FLOAT, track = TrackHint.PLAIN,
+                    visible = { k -> k("gaps") > 0.5f },
+                ),
                 b("limits", "Angle limits (bones keep their order)", false),
                 ParamSpec(
                     "limit", "Limit", 5f, 100f, 50f, ParamKind.FLOAT, track = TrackHint.PLAIN, format = "%.0f %%",

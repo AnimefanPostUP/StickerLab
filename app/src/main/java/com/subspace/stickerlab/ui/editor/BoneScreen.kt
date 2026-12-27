@@ -2,6 +2,8 @@ package com.subspace.stickerlab.ui.editor
 
 import com.subspace.stickerlab.ui.common.holdHint
 import com.subspace.stickerlab.data.squishNow
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.graphics.luminance
@@ -309,10 +311,16 @@ private fun ModeHint(tool: RigTool, rig: Rig, modifier: Modifier) {
     val text = when (tool.mode) {
         RigMode.BONES -> "Tap empty room for a joint (joined to the selected one). Touch a joint and drag to nudge it (slower than the finger); onto − to delete it."
         RigMode.CUT -> if (tool.connect) "Drag from joint to joint (or tap one, then the other) for a new bone." else "Swipe across bones to cut them."
-        RigMode.BRUSH -> "Paint over the bones."
+        RigMode.BRUSH -> if (tool.lasso) "Draw a line around bones to change them all at once." else "Paint over the bones."
         RigMode.WIRE -> if (tool.selectedBone == null) "Tap a bone to edit it." else "Set the bone's values on the side."
         RigMode.WEIGHT -> if (!rig.weightsOn) "Painted weights are off: switch them on at the side."
+        else if (tool.lasso) when (tool.lassoOp) {
+            com.subspace.stickerlab.anim.LassoOp.PIECE -> "Draw around a part to make it stiff: it moves as one piece with the bone that carries most of it."
+            com.subspace.stickerlab.anim.LassoOp.BONE -> "Tap a bone to pick it, then draw around the part it should carry."
+            com.subspace.stickerlab.anim.LassoOp.SOFT -> "Draw around a part to make it soft again."
+        }
         else "Tap a bone to pick it, then paint where it carries the picture."
+        RigMode.PARTS -> if (tool.selectedPart == null) "Draw around a part that should be less soft. The colors show which bone carries what." else "Set how stiff this part is, or draw around another one."
         RigMode.ANIMATE -> if (!tool.record) "Tap a bone to pick it. Press record, then grab a bone and move it: it gets a keyframe at the playhead."
         else "Recording: grab a bone and move it (${tool.moveTool.label}). Every bone that moves gets a keyframe at the playhead."
     }
@@ -425,7 +433,7 @@ private fun BoneRail(
     val rig = el.rig
     val modes: @Composable () -> Unit = {
         // building the rig (Bones, Wire) | setting it up (Brush, Tune, Weight)
-        listOf(listOf(RigMode.BONES, RigMode.CUT), listOf(RigMode.BRUSH, RigMode.WIRE, RigMode.WEIGHT), listOf(RigMode.ANIMATE)).forEachIndexed { gi, group ->
+        listOf(listOf(RigMode.BONES, RigMode.CUT), listOf(RigMode.BRUSH, RigMode.WIRE, RigMode.PARTS, RigMode.WEIGHT), listOf(RigMode.ANIMATE)).forEachIndexed { gi, group ->
             if (gi > 0) HorizontalDivider(Modifier.padding(vertical = 2.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxItemsInEachRow = 2) {
                 group.forEach { m ->
@@ -434,6 +442,7 @@ private fun BoneRail(
                             RigMode.BONES -> Icons.Filled.AccountTree; RigMode.CUT -> Icons.Filled.Cable
                             RigMode.BRUSH -> Icons.Filled.Brush; RigMode.WIRE -> Icons.Filled.Tune
                             RigMode.WEIGHT -> Icons.Filled.Gradient; RigMode.ANIMATE -> Icons.Filled.Animation
+                            RigMode.PARTS -> Icons.Filled.Gesture
                         },
                         m.label, tool.mode == m,
                     ) { onTool { it.copy(mode = m) } }
@@ -449,12 +458,18 @@ private fun BoneRail(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             when (tool.mode) {
-                RigMode.BONES -> BonesTools(tool, trashHot, vm, onJointDrag, onJointDrop, onJointTap, onTrashRect)
+                RigMode.BONES -> {
+                    BonesTools(tool, trashHot, vm, onJointDrag, onJointDrop, onJointTap, onTrashRect)
+                    RailChoice("Show pull", Icons.Filled.Gradient, tool.showPull) { onTool { it.copy(showPull = !it.showPull) } }
+                    GapsChoice(el, vm)
+                }
+                RigMode.PARTS -> PartTools(tool, el, vm)
                 RigMode.CUT -> {
                     RailChoice("Cut", Icons.Filled.ContentCut, !tool.connect, onPress = true) { onTool { it.copy(connect = false) } }
                     RailChoice("Connect", Icons.Filled.Link, tool.connect, onPress = true) { onTool { it.copy(connect = true) } }
                 }
                 RigMode.BRUSH -> {
+                    BrushOrLasso(tool, vm)
                     val channels = BrushChannel.entries.filter { it != BrushChannel.LIMIT || limit != null }
                     val painted = tool.brushChannels(limit != null)
                     // tap = paint only this value; hold = paint it too (or not any more)
@@ -547,7 +562,7 @@ private fun sliderSet(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewMode
     // Set: the value painted, named and colored as what it is
     fun brush(target: Boolean, targetLo: Float, name: String, color: Color, extra: List<RailSlider> = emptyList()) = listOfNotNull(
         RailSlider("Str", tool.strength, 0.05f..1f, accent, { v -> onTool { it.copy(strength = v) } }, {}, ::pct),
-        RailSlider(
+        if (tool.lasso) null else RailSlider(
             "Size", tool.radius, 0.02f..0.25f, Color(0xFF26A69A),
             { v -> onSizePreview(true); onTool { it.copy(radius = v) } }, { onSizePreview(false) },
         ) { v -> "%.0f".format(v * 100) },
@@ -567,7 +582,9 @@ private fun sliderSet(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewMode
         }
         RigMode.WEIGHT -> if (rig.weightsOn) {
             val bone = tool.weightBone ?: rig.bones.firstOrNull()?.id ?: ""
-            brush(tool.weightOp == WeightOp.SET, 0f, "Weight", Color(rig.colorOf(bone)))
+            val cut = if (!tool.visibleOnly) emptyList() else listOf(RailSlider("Cut at", tool.cutAt, 0.02f..0.95f, Color(0xFFAB47BC), { v -> onTool { it.copy(cutAt = v) } }, {}, ::pct))
+            if (tool.lasso) listOf(RailSlider("Amount", tool.lassoAmount, 0.05f..1f, accent, { v -> onTool { it.copy(lassoAmount = v) } }, {}, ::pct)) + cut
+            else brush(tool.weightOp == WeightOp.SET, 0f, "Weight", Color(rig.colorOf(bone)), cut)
         } else emptyList()
         RigMode.WIRE -> {
             val b = rig.bone(tool.selectedBone) ?: return emptyList()
@@ -591,6 +608,9 @@ private fun sliderSet(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewMode
                 RailSlider("Stretch", rig.anim.stretches(tree, t)[i], com.subspace.stickerlab.anim.BoneDrag.MIN_STRETCH..com.subspace.stickerlab.anim.BoneDrag.MAX_STRETCH, Color(0xFF00C853), { v -> vm.animSetHere(b.id, stretch = v) }, vm::commit, ::pct),
             )
         }
+        RigMode.PARTS -> listOf(RailSlider(
+            "Stiff", rig.parts.firstOrNull { it.id == tool.selectedPart }?.amount ?: tool.lassoAmount, 0f..1f, channelColor(BrushChannel.STIFFNESS), vm::rigPartAmount, vm::commit, ::pct,
+        ))
         else -> emptyList()
     }
 }
@@ -759,6 +779,28 @@ private fun BonesTools(
     RailChoice("Unlink", Icons.Filled.LinkOff, false) { vm.rigUnlinkJoint() }
 }
 
+/** The bones let go of what they only reach across a transparent gap (automatic weights). */
+@Composable
+private fun GapsChoice(el: Element, vm: EditorViewModel) {
+    val bend = el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.ModType.BEND } ?: return
+    if (el.rig.weightsOn) return
+    val on = bend.p("gaps") > 0.5f
+    RailChoice("Cut at gaps", Icons.Filled.ContentCut, on) { vm.setBoneGaps(el.id, !on) }
+}
+
+/** Lasso mode: the parts marked stiff; the picked one's amount is the slider below. */
+@Composable
+private fun PartTools(tool: RigTool, el: Element, vm: EditorViewModel) {
+    val n = el.rig.parts.size
+    val at = el.rig.parts.indexOfFirst { it.id == tool.selectedPart }
+    Text(
+        if (n == 0) "No stiff parts yet" else if (at >= 0) "Part ${at + 1} of $n" else "$n stiff part" + if (n == 1) "" else "s",
+        fontSize = 10.sp, lineHeight = 12.sp, textAlign = TextAlign.Center,
+    )
+    if (at >= 0) RailChoice("Remove", Icons.Filled.Delete, false, color = MINUS_RED) { vm.rigDeletePart() }
+    GapsChoice(el, vm)
+}
+
 /** Tune mode: the picked bone (its sliders are below), cut it, its own limit. */
 @Composable
 private fun WireTools(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewModel) {
@@ -794,6 +836,11 @@ private fun AnimateTools(tool: RigTool, rig: Rig, vm: EditorViewModel) {
     Text(b?.let { rig.nameOf(it) } ?: "Tap a bone", fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center)
 }
 
+/** Paint with the finger, or draw a line around what is meant. */
+@Composable
+private fun BrushOrLasso(tool: RigTool, vm: EditorViewModel) =
+    OpRow(listOf("Brush", "Lasso"), if (tool.lasso) 1 else 0) { i -> vm.setRigTool { it.copy(lasso = i == 1) } }
+
 /** Weight mode: on / off, the brush (Add / Set / Blur / Smear, + / −) and the bone painted. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -826,10 +873,15 @@ private fun WeightTools(tool: RigTool, el: Element, vm: EditorViewModel) {
             RailChoice("Weigh new", null, true, color = Color(0xFFFFA000)) { vm.weighNewBones(el.id) }
         }
     }
-    OpRow(WeightOp.entries.map { it.label }, tool.weightOp.ordinal) { i -> vm.setRigTool { it.copy(weightOp = WeightOp.entries[i]) } }
-    if (tool.weightOp == WeightOp.ADD) PlusMinus(tool.more, PLUS_GREEN) { v -> vm.setRigTool { it.copy(more = v) } }
+    BrushOrLasso(tool, vm)
+    if (tool.lasso) com.subspace.stickerlab.anim.LassoOp.entries.forEach { o ->
+        RailChoice(o.label, null, tool.lassoOp == o) { vm.setRigTool { it.copy(lassoOp = o) } }
+    }
+    else OpRow(WeightOp.entries.map { it.label }, tool.weightOp.ordinal) { i -> vm.setRigTool { it.copy(weightOp = WeightOp.entries[i]) } }
+    if (!tool.lasso && tool.weightOp == WeightOp.ADD) PlusMinus(tool.more, PLUS_GREEN) { v -> vm.setRigTool { it.copy(more = v) } }
     RailChoice("Bone colors", null, tool.boneColors) { vm.setRigTool { it.copy(boneColors = !it.boneColors) } }
     RailChoice("Visible only", null, tool.visibleOnly) { vm.setRigTool { it.copy(visibleOnly = !it.visibleOnly) } }
+    RailChoice("Cut at gaps", Icons.Filled.ContentCut, false) { vm.cutWeightsAtGaps() }
     // the bone painted: the body first, then every bone in its color
     val picked = tool.weightBone ?: rig.bones.firstOrNull()?.id
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
