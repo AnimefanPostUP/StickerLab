@@ -1230,15 +1230,28 @@ private fun BundleSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
 }
 
 /** The parts of a particle system's settings, each an icon in the bar on top of the Element tab. */
-enum class ParticlePage(val label: String, val icon: ImageVector, val color: Color) {
-    GENERAL("General", Icons.Filled.Tune, Color(0xFF5C7CFA)), EMISSION("Emission", Icons.Filled.Grain, Color(0xFFF57C00)),
-    MOVEMENT("Movement", Icons.Filled.Air, Color(0xFF00A3B4)), VISUAL("Visual", Icons.Filled.Palette, Color(0xFFE0407B)),
-    TRAIL("Trail", Icons.Filled.Timeline, Color(0xFF43A047)),
+enum class ParticlePage(val label: String, val icon: ImageVector, val color: Color, /** Its groups of settings, one shown at a time. */ val groups: List<String> = emptyList()) {
+    GENERAL("General", Icons.Filled.Tune, Color(0xFF5C7CFA)), EMISSION("Emission", Icons.Filled.Grain, Color(0xFFF57C00), listOf("Emission", "Emitter", "Direction")),
+    MOVEMENT("Movement", Icons.Filled.Air, Color(0xFF00A3B4), listOf("Forces", "Behavior", "Fields", "Spin")),
+    VISUAL("Visual", Icons.Filled.Palette, Color(0xFFE0407B), listOf("Shape", "Color", "Fade", "Size")),
+    TRAIL("Trail", Icons.Filled.Timeline, Color(0xFF43A047));
+
+    private val key = "ps/nav/" + name.lowercase()
+    /** The group shown (kept like the foldouts). */
+    var group: Int
+        get() = com.subspace.stickerlab.ui.common.Folds.openIndex(key).coerceIn(0, (groups.size - 1).coerceAtLeast(0))
+        set(i) = com.subspace.stickerlab.ui.common.Folds.setIndex(key, i)
+}
+
+/** The bar of a part's groups, under the bar of the parts: both stay while the settings scroll. */
+@Composable
+internal fun ParticleGroupBar(page: ParticlePage) {
+    com.subspace.stickerlab.ui.common.Folds.Init()
+    if (page.groups.size > 1) com.subspace.stickerlab.ui.common.SegmentedBar(page.groups, page.group, Modifier.fillMaxWidth().padding(bottom = 2.dp)) { page.group = it }
 }
 
 /**
- * The particle settings in groups. Each part ([ParticlePage]) has a bar of its groups on top; the group picked there shows
- * below. The random values ("…Var") are randomizers now (range + distribution, [RandomizerControl]).
+ * The particle settings in groups: of each part ([ParticlePage]) the group picked in its bar ([ParticleGroupBar]) shows. The random values ("…Var") are randomizers now (range + distribution, [RandomizerControl]).
  */
 private val EMISSION = listOf("count", "cycles", "life", "seed")
 private val EMITTER = listOf("emitter", "emitW", "emitH")
@@ -1288,15 +1301,11 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
     @Composable
     fun random(key: String) = ParticleSpecs.randomizer(key)?.let { RandomizerControl(el, it, vm) }
 
-    /** A part of the settings with a bar of its [groups] (label → content); the picked one shows. */
+    /** The picked one of the part's [groups] (by their names in [ParticlePage.groups]). */
     @Composable
-    fun menu(key: String, groups: List<Pair<String, @Composable ColumnScope.() -> Unit>>) {
-        val navKey = "ps/nav/$key"
-        val i = com.subspace.stickerlab.ui.common.Folds.openIndex(navKey).coerceIn(0, groups.size - 1)
-        if (groups.size > 1) com.subspace.stickerlab.ui.common.SegmentedBar(
-            groups.map { it.first }, i, Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
-        ) { com.subspace.stickerlab.ui.common.Folds.setIndex(navKey, it) }
-        com.subspace.stickerlab.ui.common.PackedColumn(Modifier.fillMaxWidth()) { groups[i].second(this) }
+    fun menu(groups: Map<String, @Composable ColumnScope.() -> Unit>) {
+        val shown = page.groups.getOrNull(page.group)?.let { groups[it] } ?: groups.values.first()
+        com.subspace.stickerlab.ui.common.PackedColumn(Modifier.fillMaxWidth()) { shown(this) }
     }
     /** What the space [key] means; in "Anchor" space the anchor to measure from. */
     @Composable
@@ -1324,16 +1333,14 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
     val colorMode = el.particle("colorMode").roundToInt()
     when (page) {
     ParticlePage.EMISSION -> menu(
-        "emission",
-        listOf(
+        mapOf(
             "Emission" to { params(EMISSION) },
             "Emitter" to { params(EMITTER) },
             "Direction" to { params(DIRECTION); random("distR"); spaceInfo("dirSpace", "Direction") },
         ),
     )
     ParticlePage.MOVEMENT -> menu(
-        "movement",
-        listOf(
+        mapOf(
             "Forces" to { params(FORCES); spaceInfo("gravitySpace", "Gravity direction") },
             "Behavior" to { params(BEHAVIOR) },
             "Fields" to { SceneFieldList(el, doc, vm) { params(listOf("fieldPull")) }; ForceFieldSection(el, vm, "pull on the particles as they fly") },
@@ -1341,8 +1348,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
         ),
     )
     ParticlePage.VISUAL -> menu(
-        "visual",
-        listOf(
+        mapOf(
             "Shape" to {
             // the shape is picked in the browser only (no list of buttons here)
             val anim = el.particle("anim").roundToInt()
@@ -1400,8 +1406,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
         ),
     )
     ParticlePage.TRAIL -> menu(
-        "trail",
-        listOf(
+        mapOf(
             "Trail" to {
                 params(listOf("trail"))
                 if (el.particle("trail") > 0.5f) {

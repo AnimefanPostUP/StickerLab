@@ -914,7 +914,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 // are drawn again above it, faded out toward the top: a picture only (drawn, never
                 // laid out there), so taps on it reach the preview below
                 val ghostOn = tab == EditorTab.LAYERS && layersMode == 0 && prefs.hierarchyTall && !landscape
-                val panelScroll = key(tab, if (tab == EditorTab.ELEMENT) elementPage to particlePage else 0) { rememberScrollState() }
+                val panelScroll = key(tab, if (tab == EditorTab.ELEMENT) Triple(elementPage, particlePage, ParticlePage.entries.getOrNull(particlePage)?.group) else 0) { rememberScrollState() }
                 val listLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
                 var ghostRoom by remember { mutableFloatStateOf(0f) }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -930,7 +930,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 elementPage = if (i == 0) ELEMENT_TRANSFORM else if (i > own.size) ELEMENT_ANCHOR else ELEMENT_OWN
                             }
                             // the icons' names stand under the bar
-                            own.getOrNull(at - 1)?.let { Text(it.label, Modifier.padding(start = 2.dp, bottom = 2.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = it.color) }
+                            own.getOrNull(at - 1)?.let { Text(it.label, Modifier.padding(start = 2.dp, bottom = 2.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = it.color); ParticleGroupBar(it) }
                         } else {
                             val names = elementViews(el)
                             SubTabs(names, elementPage.coerceAtMost(names.lastIndex)) { elementPage = it }

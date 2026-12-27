@@ -34,6 +34,10 @@ class ParticleTabsTest : RealEditor() {
         click("Emission"); find("Emitter"); find("Direction"); shot("ptabs-emission.png")
         assertTrue("one part at a time", nodes().none { text(it).startsWith("Browse") || text(it) == "Forces" })
         click("Movement"); find("Forces"); find("Behavior")
+        // its groups stay on top too, and each starts at its top
+        val groups = top("Behavior")
+        drag(500f, 860f, 0f, -300f); assertEquals(groups, top("Behavior"), 0.5f); shot("ptabs-groups.png")
+        click("Behavior"); find("Stretch"); assertTrue(top("Behavior") == groups && find("Stretch").boundsInRoot.top > groups)
         click("Trail"); find("Switch the trail on")
         click("Visual"); find("Shape:")
         shot("ptabs-visual.png")
