@@ -35,11 +35,15 @@ class ParticleKindsUiTest : RealEditor() {
         assertEquals(2, ParticleStack.ofKind(el(), second).size); assertEquals(1, ParticleStack.ofKind(el(), "").size)
         vm.editSel { ParticleStack.setShare(it, second, 25f) }; idle(10)
         find("= 20%"); find("8 of 40"); find("80%"); shot("pkinds-two.png")
-        click("Duplicate this particle"); idle(10)
+        click("Copy this particle"); idle(10)
         assertEquals(3, ParticleStack.kinds(el()).size); shot("pkinds-three.png")
         click("Delete this particle"); idle(10)
         assertEquals(listOf("", second), ParticleStack.kinds(el()))
         // the first one is picked now
-        find("= 80%"); click("Fade"); idle(5); click("Motion"); idle(5); shot("nav-motion.png")
+        find("= 80%"); vm.editSel { it.copy(particles = it.particles + ("noise" to 0.6f) + ("noiseFreq" to 0.3f) + ("speed" to 0.9f)) }
+        click("Movement"); idle(5); click("Show on the preview"); idle(20)
+        assertEquals(true, prefs.settings.value.noiseOverlay); find("White, dashed")
+        repeat(60) { if (vm.overlay.value.noise.isEmpty()) idle(5) }
+        assertEquals(false, vm.overlay.value.noise.isEmpty()); shot("noise-overlay.png")
     }
 }

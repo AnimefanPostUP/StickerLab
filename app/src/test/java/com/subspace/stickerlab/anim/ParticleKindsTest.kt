@@ -71,4 +71,16 @@ class ParticleKindsTest {
         val (r, b) = colors(left); assertTrue("$r $b", r == 0 && b > 500)
         assertEquals(left, ParticleStack.removeKind(left, ""))
     }
+
+    @Test fun theNoiseIsShown() {
+        fun tracks(el: Element) = AnimDoc(version = Migration.VERSION, elements = listOf(el)).let { d -> FrameRenderer.eval(d, 0.3f, 256, StickerSource { null }) }.let { ev -> NoiseView.of(ev, "p", { ev }) }
+        assertTrue(tracks(one).isEmpty())
+        val noisy = one.copy(particles = one.particles + ("noise" to 0.5f) + ("speed" to 0.5f))
+        val l = tracks(noisy); assertTrue("${l.size}", l.size in 10..24)
+        fun far(a: List<android.graphics.PointF>, b: List<android.graphics.PointF>) = a.zip(b).maxOf { (p, q) -> kotlin.math.hypot(p.x - q.x, p.y - q.y) }
+        for (n in l) { assertTrue(far(n.calm, n.real) > 2f); assertEquals(0f, far(n.calm.take(1), n.real.take(1)), 1e-3f) }
+        // the noisy place now is where the particle is drawn
+        val drawn = ParticleSystem(256f).simulate(noisy, 0.3f).map { it.x + 128f to it.y + 128f }
+        for (n in l) assertTrue(drawn.any { (x, y) -> kotlin.math.hypot(x - n.realNow.x, y - n.realNow.y) < 0.5f })
+    }
 }

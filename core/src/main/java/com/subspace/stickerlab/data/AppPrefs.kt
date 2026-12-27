@@ -159,6 +159,10 @@ data class AppSettings(
     val boneJointSpeed: Float = 0.25f,
     /** Pictures per row in the add-effect / add-motion menus and the prefabs ([MIN_PICKER_COLUMNS]..[MAX_PICKER_COLUMNS]). */
     val pickerColumns: Int = 4,
+    /** Particles per row in the list of a system's different particles. */
+    val particleColumns: Int = 8,
+    /** Editor preview: what the noise does to the selected system's particles is drawn over them. */
+    val noiseOverlay: Boolean = false,
     /** Edge (px) of the live previews in the add-effect / add-motion menus (drawn on the selected sticker). */
     val livePreviewPx: Int = DEFAULT_PREVIEW_PX,
     /** Edge (px) of the cached menu previews (on the app logo / sample text; backgrounds a bit smaller). */

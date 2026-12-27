@@ -114,6 +114,8 @@ class ParticleSystem(private val frame: Float) {
         gradient: List<com.subspace.stickerlab.data.Gradients.Stop>? = null,
         /** More fields than the system's own, for a particle born at a loop time ([SceneFields]). */
         more: ((Float) -> List<com.subspace.stickerlab.data.ForceField>)? = null,
+        /** Told of every particle there is: its number, its age (0..1), its birth in the loop, and where it is at an age (true = without the noise). */
+        trace: ((Int, Float, Float, (Float, Boolean) -> PointF) -> Unit)? = null,
     ): List<P> {
         val s = frame
         val n = v(el, "count").roundToInt().coerceIn(0, 1000)
@@ -222,11 +224,12 @@ class ParticleSystem(private val frame: Float) {
             }
             val d = dist * distR(r(5)) * (if (bySpeed) life / cycles * ParticleSpecs.slowed(dk / 5f) else 1f)
             val bo = FloatArray(2)
+            var calm = false
             fun base(aa: Float, o: FloatArray) {
                 val tr = travel(aa)
                 var x = ex + cos(dir) * d * tr + pgx * aa * aa
                 var y = ey + sin(dir) * d * tr + pgy * aa * aa
-                if (noise > 0f) {
+                if (noise > 0f && !calm) {
                     x += noise * sin(TAU * (noiseF * aa + r(6))) * aa.coerceAtMost(0.3f) / 0.3f
                     y += noise * cos(TAU * (noiseF * 0.8f * aa + r(7))) * aa.coerceAtMost(0.3f) / 0.3f
                 }
@@ -249,6 +252,7 @@ class ParticleSystem(private val frame: Float) {
                 }
                 return PointF(bo[0] + dx, bo[1] + dy)
             }
+            trace?.invoke(i, a, born) { aa, still -> calm = still; pos(aa).also { calm = false } }
             val p = pos(a)
             val q = pos((a + 0.02f).coerceAtMost(1.02f))
             val vx = q.x - p.x; val vy = q.y - p.y

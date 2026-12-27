@@ -1385,7 +1385,15 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                     if (ParticleSpecs.randomField(el, "gravityDir") != null) DistributionCurve(el, "gravityDir", vm)
                     params("gravitySpace"); spaceInfo("gravitySpace", "Gravity direction")
                 }
-                box("noise", "Noise", Icons.Filled.Waves) { params("noise", "noiseFreq") }
+                box("noise", "Noise", Icons.Filled.Waves) {
+                    params("noise", "noiseFreq")
+                    val shown = vm.appPrefs.settings.collectAsState().value.noiseOverlay
+                    CompactToggle("Show on the preview", shown, Icons.Filled.Visibility) { on -> vm.appPrefs.update { it.copy(noiseOverlay = on) } }
+                    if (shown) Hint(
+                        if (el.particle("noise") == 0f && ParticleSpecs.randomField(el, "noise") == null) "The noise is at 0: nothing to show yet."
+                        else "White, dashed: the way particles fly without the noise. Purple: with it. The line between the dots: how far it pushes them off right now.",
+                    )
+                }
             },
             "Behavior" to {
                 box("along", "Along the motion", Icons.Filled.Air) { params("alignToMotion", "stretch") }

@@ -232,10 +232,12 @@ fun ColumnsButton(
     columns: Int,
     /** More about how the tiles look, over the numbers in the list. */
     looks: List<TileToggle> = emptyList(),
+    /** The numbers to choose from. */
+    range: IntRange = AppSettings.MIN_PICKER_COLUMNS..AppSettings.MAX_PICKER_COLUMNS,
     onChange: (Int) -> Unit,
 ) {
-    val min = AppSettings.MIN_PICKER_COLUMNS
-    val max = AppSettings.MAX_PICKER_COLUMNS
+    val min = range.first
+    val max = range.last
     val next = if (columns >= max) min else columns + 1
     var menu by remember { mutableStateOf(false) }
     Box {
@@ -330,7 +332,7 @@ fun RowScope.PickerListHeader(
     FavoriteButton(favorite?.let { it in marks }, marks.first, { onFavorite(favorite) }, onFavoritesFirst)
     Spacer(Modifier.width(2.dp))
     extra?.let { it(); Spacer(Modifier.width(2.dp)) }
-    ColumnsButton(columns, looks, onColumns)
+    ColumnsButton(columns, looks, onChange = onColumns)
 }
 
 /** Grids with this many cells per row or more: tiles get a smaller label. */

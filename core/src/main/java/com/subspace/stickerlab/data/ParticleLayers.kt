@@ -108,12 +108,26 @@ object ParticleStack {
         val made = ofKind(el, kind).map { l ->
             val id = newId()
             el.particleColors[colorKey(l.id)]?.let { colors[colorKey(id)] = it }
-            // (the system's own shape is in its settings; a sticker's picture there is only one)
-            val own = l.id.isEmpty()
-            val shape = if (own) el.particle("shape").toInt().let { if (it == ParticleSpecs.SHAPE_STICKER) 0 else it } else l.shape
-            l.copy(id = id, kind = to, shape = shape, anim = if (own) el.particle("anim").toInt() else l.anim)
+            named(el, l, id).copy(kind = to)
         }
         return setShare(set(el, of(el) + made).copy(particleColors = el.particleColors + colors), to, share(el, kind))
+    }
+
+    /** Shape [l] of [el] as one with a name of its own. */
+    private fun named(el: Element, l: ParticleLayer, id: String): ParticleLayer {
+        // (the system's own shape is in its settings; a sticker's picture there is only one)
+        val own = l.id.isEmpty()
+        val shape = if (own) el.particle("shape").toInt().let { if (it == ParticleSpecs.SHAPE_STICKER) 0 else it } else l.shape
+        return l.copy(id = id, shape = shape, anim = if (own) el.particle("anim").toInt() else l.anim)
+    }
+
+    /** Shape [id] once more as [to], right in front of it and a bit beside it. */
+    fun copy(el: Element, id: String, to: String): Element {
+        val l = of(el).firstOrNull { it.id == id } ?: return el
+        if (ofKind(el, l.kind).size >= MOST) return el
+        val made = named(el, l, to).let { it.copy(x = (it.x + 0.25f).coerceAtMost(1.5f)) }
+        val color = el.particleColors[colorKey(id)]
+        return set(if (color == null) el else el.copy(particleColors = el.particleColors + (colorKey(to) to color)), of(el).flatMap { if (it.id == id) listOf(it, made) else listOf(it) })
     }
 
     /** Without particle [kind]; when that is the one with the system's own shape, the next one becomes it. The last one stays. */

@@ -34,7 +34,7 @@ class ParticleShapeListTest : RealEditor() {
         val star = com.subspace.stickerlab.data.ParticleSpecs.SHAPES.indexOf("Star 4")
         assertEquals(star, ParticleStack.of(el())[1].shape); assertEquals(3f, el().particle("shape"), 0f)
         vm.closeShapeMenu(); idle(30)
-        find("2 shapes make up this particle"); shot("pshape-list.png")
+        find("2 shapes"); shot("pshape-list.png")
         // its blend
         click("Normal"); idle(5); inMenu { click("Cut out"); idle(5); shot("pshape-blend.png") }
         assertEquals("Cut out", ParticleStack.BLENDS[ParticleStack.of(el())[1].blend].first)
@@ -48,7 +48,10 @@ class ParticleShapeListTest : RealEditor() {
         drag(at.center.x, at.center.y, 40f, 0f); idle(10)
         assertTrue("${ParticleStack.of(el())}", ParticleStack.of(el()).any { it.x > 0.1f })
         // the system's own one taken out: the star is all there is
-        click("Delete Heart"); idle(10)
+        val id0 = ParticleStack.of(el()).last().id
+        click("Copy this shape"); idle(10); assertEquals(3, ParticleStack.of(el()).size); shot("pshape-three.png")
+        click("Delete this shape"); idle(10); assertEquals(2, ParticleStack.of(el()).size); assertEquals(id0, ParticleStack.of(el()).last().id)
+        click("Heart"); idle(5); click("Delete this shape"); idle(10)
         assertEquals(star.toFloat(), el().particle("shape"), 0f); assertTrue(ParticleStack.of(el()).size == 1)
     }
 }

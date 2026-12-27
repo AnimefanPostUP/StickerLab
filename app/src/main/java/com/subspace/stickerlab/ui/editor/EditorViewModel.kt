@@ -146,7 +146,12 @@ data class Overlay(
     val handleLines: List<Pair<Pair<Float, Float>, Pair<Float, Float>>> = emptyList(),
     /** The selected element's force fields: their reach and the way they blow (polylines). */
     val fieldLines: List<List<Pair<Float, Float>>> = emptyList(),
+    /** What the noise does to the selected system's particles (frame 0..1). */
+    val noise: List<NoiseMark> = emptyList(),
 )
+
+/** One particle's way without the noise ([calm]) and with it ([real]), and where it is now on both. */
+class NoiseMark(val calm: List<Pair<Float, Float>>, val real: List<Pair<Float, Float>>, val calmNow: Pair<Float, Float>, val realNow: Pair<Float, Float>)
 
 /** An Empty on the preview: origin ([x], [y]) and the ends of its local X / Y axes. */
 /** Rig tool: what a drag on the preview does. */
@@ -4074,7 +4079,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 com.subspace.stickerlab.anim.LayerHistory.focus = u.selectedId
                 perfMeter.seen(doc)
                 val showAnchors = u.showAnchors || u.placing?.kind?.showsAnchors == true
-                val rigKey = listOf(u.rigTool, rigFinger, rigLinkFrom to rigPendingTap, u.selectedBone, appPrefs.settings.value.boneShowBones, appPrefs.settings.value.boneAllNames)
+                val rigKey = listOf(u.rigTool, rigFinger, rigLinkFrom to rigPendingTap, u.selectedBone, appPrefs.settings.value.boneShowBones, appPrefs.settings.value.boneAllNames, appPrefs.settings.value.noiseOverlay)
                 val phys = physEpoch
                 if (doc !== shownView && doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || rigKey != shownRig || u.cameraView != shownCam || phys != shownPhys ||
                     // the finished buffers are there for the frame that showed a first look
@@ -4479,6 +4484,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             pathLine = o.pathLine.map(sel),
             handleLines = o.handleLines.map { (a, b) -> sel(a) to sel(b) },
             fieldLines = o.fieldLines.map { it.map(sel) },
+            noise = o.noise.map { n -> NoiseMark(n.calm.map(sel), n.real.map(sel), sel(n.calmNow), sel(n.realNow)) },
             // the bones as the camera shows them (the rig tool itself works without it)
             rig = o.rig?.let { r ->
                 r.copy(
@@ -4718,6 +4724,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val c = at(0f, 0f)
             EmitterMark.of(el, c, at(1f, 0f).let { it.first - c.first to it.second - c.second }, at(0f, 1f).let { it.first - c.first to it.second - c.second })
         }
+        val noise = sel?.takeIf { it.kind == ElementKind.PARTICLES && it.visible && appPrefs.settings.value.noiseOverlay }?.let { el ->
+            fun f(p: android.graphics.PointF) = p.x / s to p.y / s
+            com.subspace.stickerlab.anim.NoiseView.of(ev, el.id, { tb -> FrameRenderer.eval(doc, tb, size, previewCache) }).map { n -> NoiseMark(n.calm.map(::f), n.real.map(::f), f(n.calmNow), f(n.realNow)) }
+        }.orEmpty()
         val ownMarks = pathMarks + handleMarks + listOfNotNull(pivotMark) + fieldMarks
         val box = transformed(u)?.let { el ->
             val w = ev.state(el.id)?.world ?: return@let null
@@ -4726,7 +4736,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val c4 = corners.takeIf { it.size == 4 } ?: listOf(-k to -k, k to -k, k to k, -k to k).map { (x, y) -> MatrixMath.map(w, x, y).let { it.x / s to it.y / s } }
             BoxMark(c4, pivotMark?.let { it.x to it.y } ?: center ?: MatrixMath.map(w, 0f, 0f).let { it.x / s to it.y / s })
         }
-        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, box = box, emitter = emitter, pivots = ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines, fieldLines = fieldRings)
+        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, box = box, emitter = emitter, noise = noise, pivots = ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines, fieldLines = fieldRings)
         val marks = doc.anchors.mapNotNull { a ->
             ev.anchorWorld(a.id)?.let { AnchorMark(a.id, a.name, it.x / s, it.y / s, a.colorArgb, a.id == u.selectedAnchorId) }
         }
@@ -4738,7 +4748,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ev.refWorld(el, ref)?.let { AnchorMark(path, Props.label(doc, path).substringAfter("› ").substringBeforeLast(" › Anchor"), it.x / s, it.y / s, 0xFF00B0FF.toInt(), u.placing?.id == path) }
             }
         }.orEmpty()
-        return Overlay(marks, corners, center, box, pivots = pivots + ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines, fieldLines = fieldRings, emitter = emitter)
+        return Overlay(marks, corners, center, box, pivots = pivots + ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines, fieldLines = fieldRings, emitter = emitter, noise = noise)
     }
 
     // ---- preset thumbnails ----------------------------------------------------------------

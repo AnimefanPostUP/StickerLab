@@ -351,6 +351,9 @@ fun PreviewCanvas(
     }
 }
 
+/** The noise overlay's ways. */
+private val NOISE = Color(0xFFB37CFF)
+
 /** Selection outline, named anchors and the selected element's own effect points over the frame [r]. */
 private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: TextMeasurer, placing: Boolean) {
     fun pt(x: Float, y: Float) = Offset(r.left + x * r.width, r.top + y * r.height)
@@ -378,6 +381,19 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
         val dash = if (l.size > 10) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())) else null
         drawPath(path, Color.Black.copy(alpha = 0.35f), style = Stroke(3.dp.toPx(), pathEffect = dash))
         drawPath(path, Color(0xFF26C6DA), style = Stroke(1.5.dp.toPx(), pathEffect = dash))
+    }
+    if (o.noise.isNotEmpty()) {
+        fun way(l: List<Pair<Float, Float>>) = Path().apply { l.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
+        val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+        val shade = Color.Black.copy(alpha = 0.35f)
+        for (n in o.noise) way(n.calm).let { drawPath(it, shade, style = Stroke(2.dp.toPx(), pathEffect = dash)); drawPath(it, Color.White.copy(alpha = 0.75f), style = Stroke(1.dp.toPx(), pathEffect = dash)) }
+        for (n in o.noise) way(n.real).let { drawPath(it, shade, style = Stroke(2.6.dp.toPx())); drawPath(it, NOISE, style = Stroke(1.4.dp.toPx())) }
+        for (n in o.noise) {
+            val a = pt(n.calmNow.first, n.calmNow.second); val b = pt(n.realNow.first, n.realNow.second)
+            drawLine(shade, a, b, 3.6.dp.toPx()); drawLine(Color.White, a, b, 1.8.dp.toPx())
+            drawCircle(shade, 3.2.dp.toPx(), a); drawCircle(Color.White, 2.2.dp.toPx(), a)
+            drawCircle(shade, 4.4.dp.toPx(), b); drawCircle(NOISE, 3.4.dp.toPx(), b)
+        }
     }
     o.empties.forEach { e ->
         val p = pt(e.x, e.y)
