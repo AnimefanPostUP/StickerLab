@@ -434,6 +434,9 @@ class SceneEval(
         return (layer + own) * (mv?.open ?: 1f) + wave + moves
     }
 
+    /** The depth of [el] at its place in the drawing order. */
+    fun placeDepth(el: Element): Float = depthOf(el, filmedOrder[el.id])
+
     /**
      * How far away [el] is for the depth effects ([DepthPicture]): 0 = near, 0.5 = the camera's zero depth,
      * 1 = far; with or without a field of view. Backgrounds count as further back than their place, so
@@ -1869,6 +1872,8 @@ class FrameRenderer(
         // through the camera: every element at its depth; backgrounds at the very back, drawn
         // with room around the frame so they still fill it as the camera moves
         val items = ArrayList<DrawItem>(drawn.size)
+        // the copies that go in among the other elements by their depth: whose, from which item on, how far away each
+        val among = ArrayList<Triple<Element, Int, List<Float>>>()
         for (st in drawn) {
             val el = st.el
             val view = widened(if (cameraView) ev.filmedView(el.id) else null)
@@ -1890,7 +1895,9 @@ class FrameRenderer(
                 settled = settled,
                 depth = if (deep == null) 0f else ev.depthShade(el, copies?.let { it[k].shift } ?: 0f),
             )
+            if (copies != null && copies.any { it.among } && el.id !in cuts) among += Triple(el, items.size - copies.size, copies.map { it.shift })
         }
+        if (among.isNotEmpty()) spread(ev, items, among)
         var i = 0
         while (i < items.size) {
             // a run of settled elements goes into one kept layer: inside it each is put onto the
@@ -1933,6 +1940,37 @@ class FrameRenderer(
         // what comes after (the camera's effects) is not one element's
         debugEl = null
         return ev
+    }
+
+    /**
+     * The copies [among] says put among the other [items] by their depth: those in front of the element
+     * go up past the elements that are further away than them, those behind it down past the nearer
+     * ones, as elements do that pass each other ([SceneEval.layered]); backgrounds stay at the back.
+     */
+    private fun spread(ev: SceneEval, items: MutableList<DrawItem>, among: List<Triple<Element, Int, List<Float>>>) {
+        val depths = HashMap<String, Float>()
+        fun at(it: DrawItem) = depths.getOrPut(it.st.el.id) { ev.placeDepth(it.st.el) }
+        // (by object: moving some changes where the others are)
+        for ((own, list) in among.map { (el, from, shifts) -> el to shifts.indices.map { items[from + it] to shifts[it] } }) {
+            val d = ev.placeDepth(own)
+            fun move(it: DrawItem, z: Float, up: Boolean) {
+                val i0 = items.indexOfFirst { o -> o === it }
+                var i = i0
+                fun passes(o: DrawItem) = o.st.el.id != own.id && o.st.el.kind != ElementKind.BACKGROUND && (if (up) at(o) > z + 1e-4f else at(o) < z - 1e-4f)
+                // the furthest place all the way to which it only passes such elements
+                var to = i0
+                while (true) {
+                    i += if (up) 1 else -1
+                    val o = items.getOrNull(i) ?: break
+                    if (o.st.el.id == own.id) continue
+                    if (!passes(o)) break
+                    to = i
+                }
+                if (to != i0) { items.removeAt(i0); items.add(to, it) }
+            }
+            for ((it, shift) in list.asReversed()) if (shift < 0f) move(it, d + shift, true)
+            for ((it, shift) in list) if (shift > 0f) move(it, d + shift, false)
+        }
     }
 
     /**
@@ -2371,7 +2409,7 @@ class FrameRenderer(
         // (the pictures a Background is cut to)
         val cut = EffectReach.deep(mods).mapNotNull { it.cutElement }.flatMap { CutShapes.elements(ev.doc, it, st.el.id) }
             .joinToString("") { "|c" + ElementKeys.serial(ev.state(it.id)?.sticker) }
-        return "$size|$fixedPad${GpuFast.keyMark}${NodeCopies.pass(mods)?.let { "|n$it" } ?: ""}|$time|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}$cut" + grabKeys(ev, st.el, mods, grabbedBy)
+        return "$size|$fixedPad${GpuFast.keyMark}${NodeCopies.mark(mods)}|$time|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}$cut" + grabKeys(ev, st.el, mods, grabbedBy)
     }
 
     /**

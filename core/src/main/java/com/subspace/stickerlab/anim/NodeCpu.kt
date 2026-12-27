@@ -114,6 +114,17 @@ object NodeCpu {
         part(plan.ir, code, alloc(plan.ir, code), vals, tex, fx.w, env.edge, emptyList(), 0, fx.w * fx.h, sink)
     }
 
+    /**
+     * The value [v] of [plan] at [n] × [n] points, [vals] being those of a picture [n] px wide, with [pic]
+     * standing in for every image (nothing is drawn): what it can come to ([DepthSlices]).
+     */
+    fun probe(plan: NodePlan, v: Int, vals: FloatArray, n: Int, pic: Tex): FloatArray {
+        val res = FloatArray(n * n)
+        val code = plan.code(V.all(v))
+        part(plan.ir, code, alloc(plan.ir, code), vals, Array(plan.ir.images.size) { pic }, n, false, emptyList(), 0, n * n) { _, o, start, c -> o[0].copyInto(res, start, 0, c) }
+        return res
+    }
+
     /** The pixels [from] until [until] of [fields], on this thread; [sink]: takes the values, no colors are made. */
     private fun part(ir: Ir, code: StageCode, al: Alloc, vals: FloatArray, tex: Array<Tex?>, w: Int, edge: Boolean, res: List<IntArray>, from: Int, until: Int, sink: Sink? = null) {
         val regs = Array(al.count) { FloatArray(TILE) }
@@ -268,9 +279,9 @@ object NodeCpu {
     fun run(fx: Effects, plan: NodePlan, env: NodeEnv, vals: FloatArray, c: Canvas) {
         val w = fx.w; val h = fx.h
         val tex = env.cpuTex ?: arrayOfNulls<Tex>(plan.ir.images.size).also { env.cpuTex = it }
-        stages(fx, plan, env, vals, tex, plan.run(env.copies.isNotEmpty()))
-        val px = if (plan.outImg >= 0) tex[plan.outImg]?.let { t -> if (t.layerLike) t.px else layerOf(env, t).px } else
-            field(plan.ir, plan.code(plan.out), vals, tex, w, h, env.edge)
+        stages(fx, plan, env, vals, tex, plan.run(env.copies.isNotEmpty(), env.sliced != null))
+        val px = if (plan.outImg >= 0 && env.sliced == null) tex[plan.outImg]?.let { t -> if (t.layerLike) t.px else layerOf(env, t).px } else
+            field(plan.ir, plan.code(env.sliced ?: plan.out), vals, tex, w, h, env.edge)
         if (px != null) c.drawBitmap(Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888), 0f, 0f, null)
         for ((node, i) in env.copies) tex[i]?.let { t ->
             env.copied(node, BitmapLayer(Bitmap.createBitmap((if (t.layerLike) t else layerOf(env, t)).px, w, h, Bitmap.Config.ARGB_8888)))

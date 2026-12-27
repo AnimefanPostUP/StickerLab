@@ -713,11 +713,13 @@ object NodeLib2 {
 
             // ---- output / layout ------------------------------------------------------------------
             NodeDef(
-                NodeLib.OUTPUT, "Output", NodeCat.OUTPUT, "The effect's result: the color (with its alpha) drawn where the element is; Alpha, if linked, replaces the alpha. Depth shift moves the whole element nearer (−) or further (+) in the camera's field of view, added to its own depth (one value for the element, not per pixel; needs the camera's depth turned on). With a Repeat node each copy can have its own: link its Index or Fraction here for parallax layers.",
-                listOf(cIn("color", "Color", implicit = Implicit.ELEMENT_COLOR), fIn("alpha", "Alpha", 1f, 0f, 1f), fIn("depth", "Depth shift", 0f, -2f, 2f, uniform = true)),
+                NodeLib.OUTPUT, "Output", NodeCat.OUTPUT, "The effect's result: the color (with its alpha) drawn where the element is; Alpha, if linked, replaces the alpha. Depth shift moves the whole element nearer (−) or further (+) in the camera's field of view, added to its own depth (needs the camera's depth turned on). With a Repeat node each copy can have its own: link its Index or Fraction here for parallax layers. Linked to something that differs across the picture (a gradient, a noise, a brightness), the element is cut into Layers by it, each at its own depth: more look smoother and take longer. Fill gaps lets what is nearer also fill what comes into view behind it; Between others puts the layers in front of and behind other elements by their depth.",
+                listOf(cIn("color", "Color", implicit = Implicit.ELEMENT_COLOR), fIn("alpha", "Alpha", 1f, 0f, 1f), fIn("depth", "Depth shift", 0f, -2f, 2f)),
                 emptyList(),
                 // the effect's own blend mode ([VisualMod.blend], the chip in the Effects tab): the card reads and writes that, not a node value
-                listOf(choice("blend", "Blend", 1, *com.subspace.stickerlab.data.ModBlend.entries.filter { it.general }.map { it.label }.toTypedArray())),
+                listOf(choice("blend", "Blend", 1, *com.subspace.stickerlab.data.ModBlend.entries.filter { it.general }.map { it.label }.toTypedArray()),
+                    // (only for a Depth shift that differs per pixel: [DepthSlices])
+                    count("layers", "Layers", 16, 2, DepthSlices.MAX), toggle("fill", "Fill gaps", true), toggle("among", "Between others", false)),
             ) {},
             NodeDef(
                 NodeLib.VIEWER, "Preview", NodeCat.OUTPUT,
