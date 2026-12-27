@@ -1865,7 +1865,7 @@ private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, prefs: AppSettin
         (listOf(Triple(null, "Box", TRANSFORM_BOX_ICON)) + TRANSFORM_TOOLS).forEach { (k, label, icon) ->
             val on = if (k == null) active == null && prefs.transformBox else k == active
             Box(
-                Modifier.size(width = if (vertical) 30.dp else 40.dp, height = if (vertical) 36.dp else 44.dp).buttonFade(on)
+                Modifier.size(width = if (vertical) 30.dp else 40.dp, height = if (vertical) 36.dp else 44.dp).buttonFade(on).alpha(edgeButtonAlpha(on))
                     .clickable(enabled = el != null, onClickLabel = if (on) "Stop $label" else label) {
                         if (k == null) toggleTransformBox(ui, vm) else pickTransformTool(ui, vm, if (on) null else k)
                     },

@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -625,6 +626,10 @@ private fun DrawScope.checker(r: Rect, a: Color, b: Color) {
 /** The preview's edge the buttons lie along ([edgeFade] behind them all); null: on their own, each with a soft glow behind it. */
 enum class ButtonEdge { LEFT, RIGHT, TOP }
 
+/** How strongly the buttons along the preview's edge show: faint, as they stay on screen all the time (burn-in). */
+@Composable
+fun edgeButtonAlpha(on: Boolean): Float = if (LocalButtonEdge.current == null) 1f else if (on) 0.6f else 0.4f
+
 val LocalButtonEdge = androidx.compose.runtime.staticCompositionLocalOf<ButtonEdge?> { null }
 
 /** What lies behind the buttons along the preview's [edge]: nothing but the surface color, fading out into the picture. */
@@ -653,7 +658,7 @@ fun Modifier.buttonFade(on: Boolean): Modifier {
         val r = 22.dp.toPx()
         fun glow(c: Color, a: Float) = drawCircle(Brush.radialGradient(0f to c.copy(alpha = a), 0.55f to c.copy(alpha = a * 0.7f), 1f to c.copy(alpha = 0f), center = center, radius = r), r)
         if (edge == null) glow(back, 0.8f)
-        if (on) glow(accent, 0.35f)
+        if (on) glow(accent, if (edge == null) 0.35f else 0.15f)
     }
 }
 
@@ -662,7 +667,7 @@ fun Modifier.buttonFade(on: Boolean): Modifier {
 fun HoldIconButton(icon: ImageVector, label: String, checked: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, narrow: Boolean = false) {
     val haptic = LocalHapticFeedback.current
     Box(
-        Modifier.holdHint(onLongClick != null).size(width = if (narrow) 28.dp else 44.dp, height = 44.dp).buttonFade(checked)
+        Modifier.size(width = if (narrow) 28.dp else 44.dp, height = 44.dp).buttonFade(checked).alpha(edgeButtonAlpha(checked)).holdHint(onLongClick != null)
             .combinedClickable(
                 onClickLabel = label,
                 onClick = onClick,
