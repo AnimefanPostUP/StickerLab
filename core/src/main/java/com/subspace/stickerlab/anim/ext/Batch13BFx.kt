@@ -347,17 +347,22 @@ internal fun GenReg.batch13BFx() {
             val s1 = BKSpot(c1); val s2 = BKSpot(c2); val dark = BKSpot(0xFF0A0418.toInt())
             val drift = fr(sp * t)
             val blobs = 14
-            for (k in 0 until blobs) {
-                val s = fr(k / blobs.toFloat() + drift / blobs * 2f)
-                val off = (hash(k, 1) - 0.5f) * wide * 0.8f + sin(TAU * s) * wide * 0.25f
+            // (always drawn along the band, so they lie over each other the same way all through the loop)
+            val passed = floor(drift * 2f).toInt()
+            // (and on past both corners: none comes or goes in sight)
+            for (j in -5 until blobs + 5) {
+                val k = Math.floorMod(j - passed, blobs)
+                val s = (j + drift * 2f - passed) / blobs
+                // (by the place, not the blob: at the loop's end each one is where another was at its start)
+                val off = sin(TAU * (3 * s + 0.37f * (k % 2))) * wide * 0.3f + sin(TAU * s) * wide * 0.25f
                 val x = f.left + s * fw + nx * off; val y = f.bottom - s * fh + ny * off
                 val r = wide * (0.7f + 0.3f * sin(TAU * (2 * s + 0.2f)))
                 (if (k % 2 == 0) s1 else s2).draw(c, p, x, y, r, r, 0.55f * a * haze)
             }
-            for (k in 0 until blobs) {
-                val s = fr((k + 0.5f) / blobs + drift / blobs)
+            for (k in -3 until blobs + 3) {
+                val s = (k + 0.5f + drift) / blobs
                 val off = sin(TAU * (3 * s)) * wide * 0.2f
-                val r = wide * (0.18f + 0.16f * hash(k, 2))
+                val r = wide * (0.26f + 0.08f * sin(TAU * (5 * s + 0.3f)))
                 dark.draw(c, p, f.left + s * fw + nx * off, f.bottom - s * fh + ny * off, r, r, 0.3f * a * clouds)
             }
             val path = Path()

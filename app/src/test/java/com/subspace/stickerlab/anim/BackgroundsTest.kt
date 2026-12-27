@@ -64,6 +64,10 @@ class BackgroundsTest {
             }
             if (off > a.size / 50) jumps += "$name ($off px)"
         }
+        // (small specks: too few pixels for the check above)
+        val dust = BgStyles.indexOf("Dust")
+        val pixels0 = pixels(dust, 0f); val pixels1 = pixels(dust, 1f)
+        assertTrue("Dust jumps", pixels0.indices.none { k -> val x = pixels0[k]; val y = pixels1[k]; (0..24 step 8).any { kotlin.math.abs(((x ushr it) and 255) - ((y ushr it) and 255)) > 8 } })
         assertTrue("flat: $flat", flat.isEmpty())
         assertTrue("not looping: $jumps", jumps.isEmpty())
     }

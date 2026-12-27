@@ -313,7 +313,8 @@ fun GenReg.spotlightFx() {
                 val s = hash(k, 1); val across = (hash(k, 2) - 0.5f) * 1.8f
                 val drift = fr(hash(k, 3) + n * t); val bx = lerp(ox, tx, s); val by = lerp(r.top, ty, s); val wd = lerp(w * 0.5f, w, s)
                 val x = bx + across * wd + sin(TAU * drift) * w * 0.12f; val y = by + (drift - 0.5f) * w * 0.3f
-                val tw = 0.3f + 0.7f * abs(osc(n * 3, hash(k, 4)))
+                // (faded where it jumps back to drift again)
+                val tw = (0.3f + 0.7f * abs(osc(n * 3, hash(k, 4)))) * min(1f, 5f * min(drift, 1f - drift))
                 fill(p, withA19(dc, amt * tw * 0.9f)); ltAdd(p); c.drawCircle(x, y, max(0.7f, u * (0.0015f + 0.002f * hash(k, 5)) * p("dust")), p)
             }
             true
