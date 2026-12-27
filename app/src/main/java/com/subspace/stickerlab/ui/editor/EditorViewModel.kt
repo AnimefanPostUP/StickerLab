@@ -2407,8 +2407,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         showMessage(if (n == 1) "1 new bone weighted" else "$n new bones weighted")
     }
 
-    /** The weights being painted (a stroke works on floats; the map holds bytes): shares and channels. */
-    private var weightWork: Pair<FloatArray, List<String>>? = null
+    /** The stroke of the weight brush going on, and its colors. */
+    @Volatile private var weightWork: com.subspace.stickerlab.anim.WeightStroke? = null
+    private var weightPaint: com.subspace.stickerlab.anim.WeightPicture? = null
 
     /** Weight mode: one touch event (frame 0..1) of a stroke. */
     private fun weightGesture(ev: RigEvent, nx: Float, ny: Float, tool: RigTool, pts: Map<String, Pair<Float, Float>>, rig: Rig) {
@@ -2421,10 +2422,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         when (ev) {
             RigEvent.DOWN -> {
                 rigMoved = false; rigLast = p; rigFinger = p; rigLoop = if (tool.lasso) listOf(p) else emptyList()
-                val (f, ch) = com.subspace.stickerlab.anim.Weights.withAllBones(
-                    com.subspace.stickerlab.anim.Weights.decode(map).copyOf(), map.res, map.channels, rig,
-                )
-                weightWork = f to ch
+                weightWork = null; weightPaint = null
                 return
             }
             RigEvent.MOVE -> {
@@ -2456,39 +2454,35 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             weightWork = null
             return
         }
-        val work = weightWork ?: return
-        val (f, channels) = work
-        val bone = tool.weightBone ?: rig.bones.firstOrNull()?.id ?: return
-        val c = channels.indexOf(bone).takeIf { it >= 0 } ?: return
-        val last = rigLast ?: p
-        val mask = if (tool.visibleOnly) pictureMask(map, tool) else null
-        val (lx, ly) = rigLocal(p.first, p.second) ?: return
-        val (ox, oy) = rigLocal(last.first, last.second) ?: (lx to ly)
+        val st = currentEval(previewDoc(_ui.value)).state(tool.elementId) ?: return
+        val work = weightWork ?: com.subspace.stickerlab.anim.WeightStroke(map, rig, if (tool.visibleOnly) pictureMask(map, tool) else null).also { weightWork = it }
+        val c = work.channels.indexOf(tool.weightBone ?: rig.bones.firstOrNull()?.id ?: return).takeIf { it >= 0 } ?: return
+        val (x, y) = rigLocal(p.first, p.second) ?: return
         // the brush radius in the element's own units (it may be scaled)
-        val r = rigLocal(p.first + tool.radius, p.second)?.let { (ax, ay) -> kotlin.math.hypot(ax - lx, ay - ly) } ?: tool.radius
-        // dabs along the stroke, a third of the radius apart
-        val dist = kotlin.math.hypot(lx - ox, ly - oy)
-        val steps = if (ev == RigEvent.MOVE) max(1, (dist / (r / 3f)).toInt()) else 1
-        for (k in 1..steps) {
-            val t = k / steps.toFloat()
-            val x = ox + (lx - ox) * t; val y = oy + (ly - oy) * t
-            // the part under the brush, not the one across a gap; beside the picture nothing
-            val only = if (mask == null) null else mask.reach(map, x, y, r) ?: continue
-            com.subspace.stickerlab.anim.Weights.dab(
-                map, f, channels, rig, c, tool.weightOp, x, y, r, tool.strength,
-                tool.more, tool.target, (lx - ox) / steps, (ly - oy) / steps, only,
-            )
-        }
-        rigLast = p
-        // while dragging, the shares are painted at every move but shown about 8 times a second
-        // (each update redraws the bent element and the overlay); the end of the stroke always shows
+        val r = rigLocal(p.first + tool.radius, p.second)?.let { (ax, ay) -> kotlin.math.hypot(ax - x, ay - y) } ?: tool.radius
+        val brush = com.subspace.stickerlab.anim.WeightStroke.Brush(c, tool.weightOp, r, tool.strength, tool.more, tool.target)
+        // it starts where the finger came down
+        rigLast?.let { rigLocal(it.first, it.second) }?.let { (ax, ay) -> work.to(ax, ay, brush); rigLast = null }
+        if (ev == RigEvent.MOVE) work.to(x, y, brush) else work.end(brush)
+        // the colors follow the finger at once…
         val now = android.os.SystemClock.uptimeMillis()
-        if (ev == RigEvent.MOVE && now - weightShown < WEIGHT_SHOW_MS) return
+        if (ev == RigEvent.MOVE) {
+            showWeights(el = _ui.value.doc.element(tool.elementId) ?: return, st, work)
+            // …the bent element (and the project) about 8 times a second; the end of the stroke always
+            if (now - weightShown < WEIGHT_SHOW_MS) return
+        }
         weightShown = now
-        if (mask != null) com.subspace.stickerlab.anim.WeightGaps.fill(map, f, channels.size, mask)
-        val m2 = map.copy(channels = channels).let { com.subspace.stickerlab.anim.Weights.with(it, f, channels) }
+        val m2 = work.painted()
+        if (ev != RigEvent.MOVE) { weightWork = null; weightPaint = null }
         editRig(live = ev == RigEvent.MOVE) { it.copy(weights = m2) }
-        if (ev != RigEvent.MOVE) { weightWork = null; commit() }
+        if (ev != RigEvent.MOVE) commit()
+    }
+
+    /** Puts the weights as painted so far on the preview, without waiting for the bent element. */
+    private fun showWeights(el: Element, st: com.subspace.stickerlab.anim.ElementState, work: com.subspace.stickerlab.anim.WeightStroke) {
+        val o = _overlay.value
+        val r = o.rig ?: return
+        _overlay.value = o.copy(rig = r.copy(weights = weightGhost(el, st, work.map), finger = rigFinger))
     }
 
     /** Lasso mode: a line drawn around a part marks it stiff; a tap picks a marked one. */
@@ -2557,11 +2551,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         edit { d -> d.updateElement(elId) { e -> e.copy(mods = e.mods.map { if (it.type == ModType.BEND) it.copy(params = it.params + ("gaps" to if (on) 1f else 0f)) else it }) } }
 
     /** A lasso ([loop], frame 0..1) around a part of the picture: its weights as [RigTool.lassoOp] says. */
-    private fun lassoWeights(map: com.subspace.stickerlab.data.WeightMap, rig: Rig, tool: RigTool, loop: List<Pair<Float, Float>>) {
+    private fun lassoWeights(old: com.subspace.stickerlab.data.WeightMap, rig: Rig, tool: RigTool, loop: List<Pair<Float, Float>>) {
         if (loop.size < 3) return
         val line = loop.map { rigLocal(it.first, it.second) ?: return }
         val w = com.subspace.stickerlab.anim.Weights
-        val (f, channels) = w.withAllBones(w.decode(map).copyOf(), map.res, map.channels, rig)
+        // (on the brush's finer grid)
+        val fine = com.subspace.stickerlab.anim.WeightStroke(old, rig, null)
+        val map = fine.map; val f = fine.f; val channels = fine.channels
         val bone = tool.weightBone ?: rig.bones.firstOrNull()?.id ?: return
         val c = channels.indexOf(bone).takeIf { it >= 0 } ?: return
         val soft = if (tool.lassoOp != com.subspace.stickerlab.anim.LassoOp.SOFT) null else {
@@ -2606,6 +2602,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
     private var pictureMaskCache: Triple<ByteArray, Float, com.subspace.stickerlab.anim.PictureMask?>? = null
 
+    private var weightPaintLast: android.graphics.Bitmap? = null
+
     /** When a weight stroke was last shown (uptime ms), for [WEIGHT_SHOW_MS]. */
     private var weightShown = 0L
 
@@ -2633,15 +2631,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return out
     }
 
-    /** [r], [g], [b] at full saturation and brightness (grays, like the body's, stay as they are); 0xRRGGBB. */
-    private fun strong(r: Int, g: Int, b: Int): Int {
-        val hsv = FloatArray(3)
-        android.graphics.Color.RGBToHSV(r, g, b, hsv)
-        if (hsv[1] < 0.12f) return (r shl 16) or (g shl 8) or b
-        hsv[1] = 1f; hsv[2] = 1f
-        return android.graphics.Color.HSVToColor(hsv) and 0xFFFFFF
-    }
-
     private fun weightGhost(el: Element, st: com.subspace.stickerlab.anim.ElementState?, map: com.subspace.stickerlab.data.WeightMap?, painting: Boolean = true): RigGhost? {
         if (map == null) return null
         if (st == null) return null
@@ -2652,36 +2641,24 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val heatBone = tool?.weightBone ?: el.rig.bones.firstOrNull()?.id ?: ""
         // what counts as picture is what is colored
         val least = if (painting && tool?.visibleOnly == true) pictureMask(map, tool)?.least ?: 8 else 8
-        val key = (if (boneColors) true else heatBone) to least
-        val img = weightImg?.takeIf { it.first === map && it.second === pic && weightImgKey == key }?.third ?: run {
-            val n = WEIGHT_IMG
-            // strong colors per cell (the body's gray stays gray), blended between cells below
-            val cols = if (boneColors) com.subspace.stickerlab.anim.Weights.colors(map, el.rig).let { c ->
-                IntArray(c.size) { i -> strong((c[i] shr 16) and 255, (c[i] shr 8) and 255, c[i] and 255) }
-            } else com.subspace.stickerlab.anim.Weights.heat(map, map.channels.indexOf(heatBone))
-            val res = map.res
-            val mask = weightMask(map, st, pic, s)
-            val out = IntArray(n * n)
-            for (y in 0 until n) for (x in 0 until n) {
-                val a = mask?.let { it[y * n + x].toInt() and 255 } ?: 255
-                if (a < least) continue
-                // the cell's color, blended with its neighbors (smooth over the coarser grid)
-                val gx = ((x + 0.5f) * res / n - 0.5f).coerceIn(0f, res - 1f)
-                val gy = ((y + 0.5f) * res / n - 0.5f).coerceIn(0f, res - 1f)
-                val ix = gx.toInt().coerceAtMost(max(0, res - 2)); val iy = gy.toInt().coerceAtMost(max(0, res - 2))
-                val fx = gx - ix; val fy = gy - iy
-                fun ch(sh: Int): Int {
-                    fun v(cx: Int, cy: Int) = (cols[min(cy, res - 1) * res + min(cx, res - 1)] shr sh) and 255
-                    val top = v(ix, iy) * (1 - fx) + v(ix + 1, iy) * fx
-                    val bot = v(ix, iy + 1) * (1 - fx) + v(ix + 1, iy + 1) * fx
-                    return (top * (1 - fy) + bot * fy).roundToInt().coerceIn(0, 255)
-                }
-                // the preview lays them over at half opacity
-                out[y * n + x] = a.shl(24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
-            }
-            val bmp = android.graphics.Bitmap.createBitmap(out, n, n, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
-            weightImg = Triple(map, pic, bmp); weightImgKey = key
-            bmp
+        fun picture(res: Int, channels: List<String>) = com.subspace.stickerlab.anim.WeightPicture(
+            res, channels, el.rig, if (boneColors) null else channels.indexOf(heatBone), weightMask(map, st, pic, s), least, WEIGHT_IMG,
+        )
+        val stroke = weightWork?.takeIf { painting }
+        val img = if (stroke != null) synchronized(stroke) {
+            // while painting: only the cells changed since the last one
+            val paint = weightPaint
+            val d = stroke.changed()
+            when {
+                paint == null -> { picture(stroke.map.res, stroke.channels).also { weightPaint = it }.draw(stroke.f) }
+                d == null -> weightPaintLast
+                else -> paint.draw(stroke.f, d[0], d[1], d[2], d[3])
+            }?.also { weightPaintLast = it }?.asImageBitmap() ?: return null
+        } else {
+            val key = listOf(if (boneColors) true else heatBone, least, el.rig.bones.map { it.id })
+            weightImg?.takeIf { it.first === map && it.second === pic && weightImgKey == key }?.third
+                ?: picture(map.res, map.channels).draw(com.subspace.stickerlab.anim.Weights.decode(map)).asImageBitmap()
+                    .also { weightImg = Triple(map, pic, it); weightImgKey = key }
         }
         val m = android.graphics.Matrix().apply {
             setScale((map.x1 - map.x0) * s / WEIGHT_IMG, (map.y1 - map.y0) * s / WEIGHT_IMG)
@@ -5352,7 +5329,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         /** The split view keeps its frames up to this many (longer loops are drawn as they play). */
         const val MAX_TEST_FRAMES = 120
         /** Side of the painted weights picture (Weight mode). */
-        const val WEIGHT_IMG = 160
+        const val WEIGHT_IMG = 256
         /** A weight stroke is shown at most every this many ms while dragging. */
         const val WEIGHT_SHOW_MS = 125L
         /** A frame drawn for longer than this shows the spinner (ms). */

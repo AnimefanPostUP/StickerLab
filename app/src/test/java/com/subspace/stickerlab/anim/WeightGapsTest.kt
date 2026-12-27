@@ -32,19 +32,22 @@ class WeightGapsTest {
     private fun sums(f: FloatArray) { for (p in 0 until map.res * map.res) assertEquals(1f, (0 until ch).sumOf { f[p * ch + it].toDouble() }.toFloat(), 0.03f) }
 
     @Test fun theBrushStaysOnItsLeg() {
-        val only = mask.reach(map, -0.04f, 0.1f, 0.1f)!!
+        val only = mask.held(map.res, mask.reach(map, -0.04f, 0.1f, 0.1f)!!)
         assertTrue(only[cell(-0.05f, 0.1f)]); assertFalse(only[cell(0.04f, 0.1f)])
         // far beside the picture: nothing
         assertNull(mask.reach(map, 0.28f, 0.28f, 0.05f))
         val f = Weights.decode(map).copyOf(); val was = f.at(0.04f, 0.1f, l)
-        for (op in WeightOp.entries) repeat(20) { Weights.dab(map, f, map.channels, rig, l, op, -0.04f, 0.1f, 0.1f, 1f, true, 1f, 0.02f, 0f, only) }
-        assertTrue(f.at(-0.05f, 0.1f, l) > 0.9f)
+        for (op in WeightOp.entries) {
+            repeat(20) { Weights.dab(map, f, map.channels, rig, l, op, -0.04f, 0.1f, 0.1f, 1f, true, 1f, 0.02f, 0f, only) }
+            // (Smear then brings in some of what lies further out on the same leg)
+            if (op != WeightOp.SMEAR) assertTrue("$op ${f.at(-0.05f, 0.1f, l)}", f.at(-0.05f, 0.1f, l) > 0.9f)
+        }
         assertEquals(was, f.at(0.04f, 0.1f, l), 0f)
         sums(f)
     }
 
-    /** With the faint shadow counted as picture, the gap is bridged: that is what "Cut at" is for. */
-    @Test fun aLowerCutBridgesIt() = assertTrue(PictureMask(n, alpha, 0.05f).reach(map, -0.04f, 0.1f, 0.1f)!![cell(0.04f, 0.1f)])
+    /** With the faint shadow counted as picture, the gap is bridged: that is what "Alpha" is for. */
+    @Test fun aLowerCutBridgesIt() = assertTrue(PictureMask(n, alpha, 0.05f).let { m -> m.held(map.res, m.reach(map, -0.04f, 0.1f, 0.1f)!!) }[cell(0.04f, 0.1f)])
 
     @Test fun cutAtGapsLetsGoOfTheOtherLeg() {
         val f = Weights.decode(map).copyOf(); val before = f.at(0.03f, 0.15f, l)

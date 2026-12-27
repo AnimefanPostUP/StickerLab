@@ -589,7 +589,7 @@ private fun sliderSet(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewMode
         }
         RigMode.WEIGHT -> if (rig.weightsOn) {
             val bone = tool.weightBone ?: rig.bones.firstOrNull()?.id ?: ""
-            val cut = if (!tool.visibleOnly) emptyList() else listOf(RailSlider("Cut at", tool.cutAt, 0.02f..0.95f, Color(0xFFAB47BC), { v -> onTool { it.copy(cutAt = v) } }, {}, ::pct))
+            val cut = if (!tool.visibleOnly) emptyList() else listOf(RailSlider("Alpha", tool.cutAt, 0.02f..0.95f, Color(0xFFAB47BC), { v -> onTool { it.copy(cutAt = v) } }, {}, ::pct))
             if (tool.lasso) listOf(RailSlider("Amount", tool.lassoAmount, 0.05f..1f, accent, { v -> onTool { it.copy(lassoAmount = v) } }, {}, ::pct)) + cut
             else brush(tool.weightOp == WeightOp.SET, 0f, "Weight", Color(rig.colorOf(bone)), cut)
         } else emptyList()
@@ -940,7 +940,7 @@ private fun WeightTools(tool: RigTool, el: Element, vm: EditorViewModel) {
     else OpRow(WeightOp.entries.map { it.label }, tool.weightOp.ordinal) { i -> vm.setRigTool { it.copy(weightOp = WeightOp.entries[i]) } }
     if (!tool.lasso && tool.weightOp == WeightOp.ADD) PlusMinus(tool.more, PLUS_GREEN) { v -> vm.setRigTool { it.copy(more = v) } }
     RailChoice("Bone colors", null, tool.boneColors) { vm.setRigTool { it.copy(boneColors = !it.boneColors) } }
-    RailChoice("Visible only", null, tool.visibleOnly) { vm.setRigTool { it.copy(visibleOnly = !it.visibleOnly) } }
+    RailChoice("Stop at alpha", null, tool.visibleOnly) { vm.setRigTool { it.copy(visibleOnly = !it.visibleOnly) } }
     RailChoice("Cut at gaps", Icons.Filled.ContentCut, false) { vm.cutWeightsAtGaps() }
     // the bone painted: the body first, then every bone in its color
     val picked = tool.weightBone ?: rig.bones.firstOrNull()?.id

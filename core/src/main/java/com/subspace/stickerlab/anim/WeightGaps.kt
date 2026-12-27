@@ -43,16 +43,18 @@ class PictureMask(val n: Int, private val alpha: ByteArray, cut: Float) {
     }
 
     /**
-     * The cells of [m] a brush at ([px], [py]) (local units), [r] in radius, reaches without leaving the picture: the part
-     * under it, not one across a gap. Null = there is no picture under it.
+     * The points of the picture a brush at ([px], [py]) (local units), [r] in radius, reaches without leaving the picture: the
+     * part under it, not one across a gap. [from] = what it reached just before: it goes on from there only, so a finger moved
+     * over a gap does not take the brush to the other side. Null = nothing there to paint.
      */
-    fun reach(m: WeightMap, px: Float, py: Float, r: Float): BooleanArray? {
+    fun reach(m: WeightMap, px: Float, py: Float, r: Float, from: BooleanArray? = null): BooleanArray? {
         val sx = (m.x1 - m.x0) / n; val sy = (m.y1 - m.y0) / n
         fun d2(x: Int, y: Int): Float { val a = m.x0 + (x + 0.5f) * sx - px; val b = m.y0 + (y + 0.5f) * sy - py; return a * a + b * b }
         val xa = ((px - r - m.x0) / sx).toInt().coerceIn(0, n - 1); val xb = ((px + r - m.x0) / sx).toInt().coerceIn(0, n - 1)
         val ya = ((py - r - m.y0) / sy).toInt().coerceIn(0, n - 1); val yb = ((py + r - m.y0) / sy).toInt().coerceIn(0, n - 1)
-        var seed = -1; var best = r * r * 0.25f
-        for (y in ya..yb) for (x in xa..xb) if (on[y * n + x]) d2(x, y).let { if (it <= best) { best = it; seed = y * n + x } }
+        var seed = -1; var best = if (from == null) r * r * 0.25f else r * r
+        val start = from ?: on
+        for (y in ya..yb) for (x in xa..xb) if (start[y * n + x]) d2(x, y).let { if (it <= best) { best = it; seed = y * n + x } }
         if (seed < 0) return null
         val got = BooleanArray(n * n)
         val todo = ArrayDeque<Int>()
@@ -67,7 +69,16 @@ class PictureMask(val n: Int, private val alpha: ByteArray, cut: Float) {
                 got[q] = true; todo += q
             }
         }
-        return cellsOf(m.res, got)
+        return got
+    }
+
+    /** The cells of a [res]² grid whose picture is mostly at the points [got] (one that also touches the other side of a gap goes to the side with more of it). */
+    fun held(res: Int, got: BooleanArray): BooleanArray {
+        if (res > n) return cellsOf(res, got)
+        val mine = IntArray(res * res)
+        for (y in 0 until n) for (x in 0 until n) { val p = y * n + x; if (on[p]) mine[y * res / n * res + x * res / n] += if (got[p]) 1 else -1 }
+        val any = cellsOf(res, got)
+        return BooleanArray(res * res) { any[it] && mine[it] >= 0 }
     }
 
     /** The [ways] from the line between two joints, kept for the next time (dragging a joint changes only the bones at it). */

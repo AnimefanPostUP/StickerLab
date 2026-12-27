@@ -1,0 +1,81 @@
+package com.subspace.stickerlab.anim
+
+import com.subspace.stickerlab.data.Bone
+import com.subspace.stickerlab.data.Joint
+import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.WeightMap
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+
+/** The weight brush: the same at any speed, never across a transparent gap, and quick. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class WeightStrokeTest {
+    private val rig = Rig(
+        joints = listOf(Joint("a", -0.15f, -0.2f), Joint("b", -0.15f, 0.3f), Joint("c", 0.15f, -0.2f), Joint("d", 0.15f, 0.3f)),
+        bones = listOf(Bone("L", "a", "b"), Bone("R", "c", "d")),
+    )
+    private val map = Weights.fromAuto(rig, -0.4f, -0.4f, 0.4f, 0.4f, 0.5f)
+    private val n = 256
+    /** Two legs, 3 of 256 points apart, joined at the top. */
+    private val mask = PictureMask(n, ByteArray(n * n) { if (it % n in 127..129 && it / n > 40) 0 else -1 }, 0.25f)
+    private fun brush(op: WeightOp = WeightOp.ADD, c: Int = 1, r: Float = 0.08f) = WeightStroke.Brush(c, op, r, 0.6f, true, 1f)
+    private fun WeightStroke.at(x: Float, y: Float, c: Int): Float {
+        val cx = ((x + 0.4f) / 0.8f * map.res).toInt(); val cy = ((y + 0.4f) / 0.8f * map.res).toInt()
+        return f[(cy * map.res + cx) * channels.size + c]
+    }
+    private fun line(st: WeightStroke, b: WeightStroke.Brush, steps: Int, x0: Float, y0: Float, x1: Float, y1: Float) {
+        for (i in 0..steps) st.to(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps, b)
+        st.end(b)
+    }
+
+    @Test fun theSameHoweverFast() {
+        for (op in WeightOp.entries) {
+            val slow = WeightStroke(map, rig, null); val fast = WeightStroke(map, rig, null)
+            line(slow, brush(op), 300, 0.1f, -0.15f, 0.1f, 0.25f); line(fast, brush(op), 5, 0.1f, -0.15f, 0.1f, 0.25f)
+            val most = slow.f.indices.maxOf { abs(slow.f[it] - fast.f[it]) }
+            assertTrue("$op: $most", most < 0.06f)
+            val was = Weights.resized(Weights.decode(map), 64, 3, 128)
+            val did = was.indices.maxOf { abs(slow.f[it] - was[it]) }
+            println("$op: changed $did, differs $most")
+            // (automatic weights are smooth already: little to blur)
+            assertTrue("$op does something: $did", did > if (op == WeightOp.BLUR) 0.002f else 0.02f)
+        }
+    }
+
+    @Test fun itStaysOnItsSideOfTheGap() {
+        val before = WeightStroke(map, rig, mask)
+        val rest = before.at(-0.015f, 0.1f, 2)
+        for (op in WeightOp.entries) {
+            val st = WeightStroke(map, rig, mask)
+            // R painted onto the left leg, the finger wandering far over to the right one and back
+            for (i in 0..200) st.to(-0.05f + 0.15f * kotlin.math.sin(i / 200f * 3.14f), 0f + i / 200f * 0.25f, brush(op, 2))
+            st.end(brush(op, 2))
+            for (y in listOf(0.02f, 0.1f, 0.2f)) for (x in listOf(0.012f, 0.03f, 0.1f)) assertEquals("$op $x $y", before.at(x, y, 2), st.at(x, y, 2), 0f)
+        }
+        val st = WeightStroke(map, rig, mask)
+        line(st, brush(WeightOp.ADD, 2), 20, -0.02f, 0f, -0.02f, 0.2f)
+        val edge = st.at(-0.015f, 0.1f, 2)
+        println("at the edge: $rest -> $edge")
+        assertTrue("painted up to the edge: $rest -> $edge", 1f - edge < (1f - rest) * 0.6f)
+    }
+
+    @Test fun colorsOfWhatChangedOnly() {
+        val st = WeightStroke(map, rig, null)
+        val pic = WeightPicture(st.map.res, st.channels, rig, null, null, 8, n)
+        pic.draw(st.f); st.changed()
+        val t0 = System.nanoTime(); var ms = 0L
+        for (i in 0..40) { st.to(-0.2f + i * 0.01f, 0.1f, brush()); st.changed()?.let { d -> pic.draw(st.f, d[0], d[1], d[2], d[3]) } }
+        ms = (System.nanoTime() - t0) / 1_000_000
+        println("40 moves painted and colored: $ms ms")
+        assertTrue("$ms", ms < 1500)
+        st.end(brush()); val d = st.changed()
+        val part = if (d != null) pic.draw(st.f, d[0], d[1], d[2], d[3]) else pic.draw(st.f, 0, 0, 0, 0)
+        assertTrue("as drawn whole", part.sameAs(WeightPicture(st.map.res, st.channels, rig, null, null, 8, n).draw(st.f)))
+    }
+}

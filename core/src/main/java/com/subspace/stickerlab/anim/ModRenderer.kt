@@ -251,7 +251,7 @@ abstract class Effects(val w: Int, val h: Int) {
         /** Bend / Jiggle: mesh cells per side. */
         const val MESH = 28
         /** With painted weights: fine enough for a narrow gap between two parts to keep them apart. */
-        const val MESH_FINE = 56
+        const val MESH_FINE = 80
 
         /** Effect stacks inside effects ([applyNested]) go this many levels deep (a Node effect in an Effect stack node in a Node effect…). */
         const val MAX_NEST = 3
