@@ -174,8 +174,8 @@ fun GenReg.lightFx() {
             val on = if (r0 < drop * 0.3f) 0.1f else if (r0 < drop * 0.6f) 0.55f else 1f
             val mask = fx.alphaMask(ctx.layer, 1f + p("size") * 0.05f * u)
             val other = col("color2")
-            val g = if (A(other) > 0 && hash(st, 2) < 0.5f) other else col("color"); var a = amt * on
-            while (a > 0f) { fx.drawTinted(c, mask, 0f, 0f, g, (min(1f, a) * 255).toInt()); a -= 1f }
+            val g = if (A(other) > 0 && hash(st, 2) < 0.5f) other else col("color")
+            fx.drawTintedTimes(c, mask, g, amt * on) { (it * 255).toInt() }
             val k = 0.45f + 0.65f * on
             p.reset(); p.isFilterBitmap = true
             p.colorFilter = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(k, 0f, 0f, 0f, 0f, 0f, k, 0f, 0f, 0f, 0f, 0f, k, 0f, 0f, 0f, 0f, 0f, 1f, 0f)))

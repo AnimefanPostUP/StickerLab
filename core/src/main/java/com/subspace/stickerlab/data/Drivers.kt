@@ -10,6 +10,8 @@ enum class DriveMode(val label: String) {
     MULTIPLY("Multiply"),
     /** The curve is the value: bottom = the slider's minimum, top = its maximum. */
     INPUT("Input"),
+    /** A random value between [ValueDriver.lo] and [ValueDriver.hi], a new one [ValueDriver.values] times per loop. */
+    RANDOM("Random"),
 }
 
 /** How the joints of a value curve are joined. */
@@ -48,7 +50,26 @@ data class ValueDriver(
     val offset: Float = 0f,
     /** A global CURVE [InputVariable] used instead of [points] / [shape] / [repeats] (null = its own curve). */
     val variable: String? = null,
+    /** [DriveMode.RANDOM]: the range (in the value's own numbers), how many values per loop, and which ones. */
+    val lo: Float = 0f,
+    val hi: Float = 1f,
+    val values: Int = 8,
+    val seed: Int = 1,
 ) {
+    /** The random value (between [lo] and [hi]) at loop time [t]; the last one of the loop runs into the first. */
+    fun random(t: Float): Float = lo + (hi - lo) * eval(randomPoints(), shape, frac(t - offset))
+
+    private fun randomPoints(): List<CurvePoint> {
+        val n = values.coerceIn(2, 64)
+        return List(n) { i ->
+            var h = i * 374761393 + seed * 668265263
+            h = (h xor (h ushr 13)) * 1274126177
+            h = h xor (h ushr 16)
+            CurvePoint(i / n.toFloat(), (h and 0xFFFFFF) / 16777215f)
+        }
+    }
+
+
     /** The curve (0..1) at loop time [t]. */
     fun curve(t: Float): Float = eval(points, shape, frac((t - offset) * repeats.coerceAtLeast(1)), loop)
 
@@ -161,6 +182,7 @@ object Drivers {
             val c = dr.resolved(doc).curve(t)
             val v = when (dr.mode) {
                 DriveMode.MULTIPLY -> base * c * dr.gain
+                DriveMode.RANDOM -> dr.random(t)
                 DriveMode.INPUT -> if (spec != null) spec.min + c * (spec.max - spec.min) else c
             }
             d = Props.setNumber(d, dr.path, v)

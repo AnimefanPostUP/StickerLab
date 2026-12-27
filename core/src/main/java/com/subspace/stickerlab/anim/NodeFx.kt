@@ -22,6 +22,7 @@ fun Effects.drawNodeFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val g = m.graph ?: NodeDefaults.graph
     val plan = NodePlans.of(g, m)
     val env = NodeEnv(this, m, ctx)
+    env.sliced = plan.sliced?.out?.takeIf { DepthSlices.TO in m.params }
     val n = plan.ir.size
     val vals = FloatArray(n)
     plan.uniformPass(env.inputs(plan.ir), vals, arrayOfNulls(n))
@@ -104,8 +105,9 @@ fun nodeDepthShift(doc: com.subspace.stickerlab.data.AnimDoc, el: com.subspace.s
 /**
  * The copies a Repeat node draws at depths of their own: when the Output's Depth shift differs
  * between its passes, [FrameRenderer] draws the element once per pass, each with only that pass
- * ([PASS]) and seen by the camera at that pass's depth. They stay together at the element's place in
- * the drawing order, the nearer ones over the farther ones.
+ * ([PASS]) and seen by the camera at that pass's depth. When it differs from pixel to pixel, once per
+ * slice of it ([DepthSlices]; with a Repeat node: per slice of each pass). They stay together at the element's place in
+ * the drawing order, the nearer ones over the farther ones (slices can go in among the other elements: [Copy.among]).
  */
 object NodeCopies {
     /** A value of the drawn effect only (never saved): the one pass to draw. */
@@ -116,10 +118,24 @@ object NodeCopies {
         val el: com.subspace.stickerlab.data.Element, val shift: Float,
         /** How strongly it is put into the frame, and with which mode (null = the element's). */
         val alpha: Float = 1f, val blend: com.subspace.stickerlab.data.ElementBlend? = null,
+        /** It is put among the other elements by its depth instead of staying at the element's place. */
+        val among: Boolean = false,
     )
+
+    /** [m] is limited to one copy or slice: the effect the element is drawn several times for. */
+    fun marked(m: VisualMod) = PASS in m.params || DepthSlices.TO in m.params
 
     /** The pass [mods] are limited to, for keys of what is drawn; null = none is. */
     fun pass(mods: List<VisualMod>): Int? = mods.firstNotNullOfOrNull { it.params[PASS]?.toInt() }
+
+    /** What makes [mods] draw one copy only, for keys of what is drawn; empty = nothing does. */
+    fun mark(mods: List<VisualMod>): String {
+        val m = mods.firstOrNull { PASS in it.params || DepthSlices.TO in it.params } ?: return ""
+        return "|n${m.params[PASS]?.toInt() ?: ""}" + DepthSlices.mark(m)
+    }
+
+    /** [params] without what limits an effect to one copy. */
+    fun whole(params: Map<String, Float>): Map<String, Float> = params - PASS - DepthSlices.KEYS
 
     /** [el]'s copies in the order they are drawn (the first is below the others: the farthest); null = drawn as one. */
     fun of(el: com.subspace.stickerlab.data.Element, t: Float, frame: Float): List<Copy>? {
@@ -127,6 +143,7 @@ object NodeCopies {
             if (!m.on || m.opacity <= 0f) continue
             if (m.type != com.subspace.stickerlab.data.ModType.NODE_FX) { layers(el, m, t)?.let { return it }; continue }
             val plan = NodePlans.of(m.graph ?: NodeDefaults.graph, m)
+            if (plan.sliced != null) { runCatching { DepthSlices.of(el, m, plan, t) }.getOrNull()?.let { return it }; continue }
             if (plan.repeat < 0 || plan.depth < 0) continue
             val d = runCatching { depthsOf(m, t, frame, all = true) }.getOrNull() ?: continue
             if (d.size < 2 || d.all { it == d[0] }) continue
@@ -225,6 +242,8 @@ class NodeEnv(val fx: Effects, val m: VisualMod, val ctx: ModContext) {
     var iters = 1f
     /** The Effect stack runs on nothing instead of the element's image ([repeatedPatterns]). */
     var bare = false
+    /** The result to draw instead of the plan's: only one slice of it ([NodePlan.Sliced]). */
+    var sliced: V? = null
 
     /** The images made so far, kept from pass to pass (what does not differ per pass is drawn once: [NodePlan.perPass]). */
     internal var cpuTex: Array<NodeCpu.Tex?>? = null

@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -356,6 +357,28 @@ internal class NodeLayout(
         return null
     }
 
+    /**
+     * The field of input [key] (canvas dp), to mark it under a held wire. Null: none level with its
+     * socket (a folded card, sockets off the left edge, an effect's setting in a stack's list).
+     */
+    fun fieldRect(key: String): Rect? {
+        if (pill || n.collapsed || n.type == NodeLib.REROUTE || inSide != NodeSides.LEFT || (stack && NodeStack.isDriveSock(key))) return null
+        fun box(x: Float, y: Float, w: Float, h: Float) = Rect(n.x + x, n.y + y, n.x + x + w, n.y + y + h)
+        sliders.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { val c = column(it); return box(c.x, c.y, COL_W, CELL) }
+        val y = (inPos(key) ?: return null).y - n.y
+        // beside the outputs' box
+        if (side.any { it.key == key }) {
+            val outW = if (boxOuts.isEmpty()) 0f else 22f + boxOuts.maxOf { it.label.length } * 6.2f
+            return box(4f, y - ROW / 2 + 1f, w - 8f - outW, ROW - 2f)
+        }
+        val h = when {
+            hsliders.any { it.key == key } -> if (compact) BAR_ROW - 2f else HTRACK + 4f
+            pairs.any { it.first.key == key || it.second.key == key } -> pairRow / 2
+            else -> maskRows.firstOrNull { it.kind == 'i' && it.key == key }?.h ?: mrows.firstOrNull { it.key == key || it.inline == key }?.h ?: (ROW - 2f)
+        }
+        return box(4f, y - h / 2, w - 8f, h)
+    }
+
     companion object {
         const val HEAD = 28f
         const val ROW = 24f
@@ -414,6 +437,8 @@ internal class NodeLayout(
             val def = NodeLib.of(n) ?: return NodeLayout(n, null, emptyList(), false, emptyList(), emptyList())
             // the Math stack's settings are on its operations' bars
             val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE || def.id == com.subspace.stickerlab.anim.EffectNodes.RGB_CURVES) && (it.key == "n" || it.key.endsWith("_n") || it.key.endsWith("types") || it.key.endsWith("falls") || it.key.endsWith("falls2"))) }
+                // (how the element is cut into layers: only with a Depth shift linked)
+                .filter { def.id != NodeLib.OUTPUT || it.key == "blend" || wired?.invoke("depth") == true }
             val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ || def.id == NodeLib.BUFFER_WRITE || def.id == NodeLib.BUFFER_READ || def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
             // an Effect stack: a socket for every number value; with the inputs off the left edge only the wired ones show
             val ins = def.visibleInputs { k -> prop(n.id, k) }.let { all ->
@@ -1039,19 +1064,31 @@ internal fun fmt(v: Float, step: Float): String = when {
     else -> "%.3f".format(v)
 }
 
+/** The purple of what is pinned: a value of a node that also shows in the Effects tab ([NodeGraph.exposed]). */
+internal val PIN_PURPLE = Color(0xFFA21CF0)
+
+/** A purple frame (and a breath of it over the field) around a pinned value. */
+internal fun Modifier.pinMark(on: Boolean, corner: Float = 4f): Modifier = if (!on) this else drawWithContent {
+    drawContent()
+    val w = 2.dp.toPx(); val r = androidx.compose.ui.geometry.CornerRadius(corner.dp.toPx())
+    drawRoundRect(PIN_PURPLE.copy(alpha = 0.10f), cornerRadius = r)
+    drawRoundRect(
+        PIN_PURPLE, Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(size.width - w, size.height - w), r,
+        androidx.compose.ui.graphics.drawscope.Stroke(w),
+    )
+}
+
 /** An input's row: its name and, unlinked, its own value. */
 @Composable
 internal fun InputRow(n: GNode, s0: Sock, ed: NodeEd, m: VisualMod, linked: Boolean, exposed: List<String>, label: String? = null, height: Float = NodeLayout.ROW) {
     val s = if (label == null) s0 else Sock(s0.key, label, s0.type, s0.def, s0.defColor, s0.min, s0.max, s0.step, s0.implicit, s0.uniformOnly, s0.hidden)
     val key = NodeGraph.key(n.id, s.key)
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
-    val shown = !linked && exposed.any { it == key || it == "$key.x" || it == "$key.y" }
-    val pin = MaterialTheme.colorScheme.primary
     Row(
         Modifier.fillMaxWidth().height(height.dp)
-            // a dot: this value also shows in the Effects tab
-            .drawBehind { if (shown) drawCircle(pin, 2.5.dp.toPx(), Offset(5.5.dp.toPx(), size.height / 2)) }
-            .padding(start = 10.dp, end = 6.dp),
+            .padding(start = 10.dp, end = 6.dp)
+            // (numbers carry the mark themselves: x and y can be pinned one by one)
+            .pinMark(!linked && s.type == ST.COLOR && key in exposed),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         when {
@@ -1217,6 +1254,7 @@ internal fun NumField(
                 }
             }
             .border(1.dp, border, shape)
+            .pinMark(m.graph?.exposed?.contains(key) == true)
             .claimsCanvas()
             .doubleTapReset { ed.setParam(key, def, false) }
             .pointerInput(key, step, min, max, lo, hi) {

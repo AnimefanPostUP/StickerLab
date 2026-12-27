@@ -296,13 +296,13 @@ internal fun LayerPlanesPane(ui: EditorUi, vm: EditorViewModel, stacked: Boolean
         ) {
             val s = PlaneStage(size.width, size.height, range, angle, MARGIN * density)
             val parallax = LensSpecs.parallax(cam.lens)
-            val scale: ((Float) -> String)? = if (fov <= 0f) null else { d -> (if (parallax) "moves " else "size ") + "%.0f %%".format(LensSpecs.depthScale(fov, d, zero) * 100f) }
+            val scale: ((Float) -> String)? = if (fov <= 0f) null else { d -> (if (parallax) "moves " else "size ") + "%.0f %%".format(LensSpecs.scaleFor(cam.lens, fov, d, zero) * 100f) }
             drawIntoCanvas { PlanesView.draw(it.nativeCanvas, s, planes, selected, zero, movable, scale, density) }
         }
         Surface(Modifier.align(Alignment.TopStart).padding(4.dp), shape = RoundedCornerShape(10.dp), color = Color(0xCC202024)) {
             Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Icon(Icons.Filled.Layers, null, Modifier.size(14.dp), tint = Color(0xFFB69DF8))
-                Text(if (LensSpecs.parallax(cam.lens)) "Parallax" else "Depth", fontSize = 11.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 100.dp))
+                Text(if (LensSpecs.inverted(cam.lens)) "Parallax, inverted" else if (LensSpecs.parallax(cam.lens)) "Parallax" else "Depth", fontSize = 11.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 100.dp))
                 if (abs(angle - PlanesView.ANGLE) > 0.5f) Text(
                     "%.0f° ↺".format(angle), fontSize = 11.sp, color = Color(0xFFB69DF8), maxLines = 1,
                     modifier = Modifier.clickable { angle = PlanesView.ANGLE }.padding(horizontal = 6.dp, vertical = 8.dp),

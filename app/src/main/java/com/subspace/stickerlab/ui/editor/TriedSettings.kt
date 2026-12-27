@@ -135,6 +135,10 @@ private fun TriedEffectSettings(
     val items = shown.map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> { ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v))) }, {}, null) } } +
         listOf<@Composable () -> Unit>({ CompactSlider("Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v)) }, {}, icon = Icons.Filled.Opacity, track = Tracks.Overlay) })
     InColumns(columns, items)
+    for (gradient in listOf(false, true)) {
+        val rows = sharedRows(m, gradient, set, {}, { null }) { cs -> HueRow(cs.label, m.c(cs.key), { v -> setColor(cs.key, v) }, {}, onCustom = { onColor(triedColor(m, cs.key, now, onColor, setColor)) }) }
+        InColumns(columns, rows.map { it.body })
+    }
     // the colors' sliders need the width: one per row
     spec.colors.filter { !it.hidden }.forEach { cs ->
         HueRow(

@@ -28,7 +28,6 @@ private const val NP_WOOD = 110
 private const val NP_MARBLE = 111
 private const val NP_FELT = 112
 private const val NP_LEATHER = 113
-private const val NP_PUFFY = 114
 private const val NP_WET_GLOSS = 115
 private const val NP_SOAP_BUBBLE = 116
 private const val NP_CROSS_STITCH = 117
@@ -933,12 +932,12 @@ fun GenReg.materialFx() {
     )
     fx(
         ModType.PUFFY, "Puffy", M, "Inflated like a balloon: deeply rounded and shiny (Turns: the light goes around).",
-        listOf(f("bevel", "Puff", 0f, 1f, 0.6f, TrackHint.WIDTH), light(), amount(def = 1f), speed("Turns", -4, 4, 0), f("shine", "Highlight", 0f, 1f, 0.5f), f("gloss", "Highlight sharpness", 0.1f, 4f, 1f, TrackHint.SOFTNESS, "×%.2f")),
+        listOf(f("bevel", "Puff", 0f, 1f, 0.6f, TrackHint.WIDTH), light(), amount(def = 1f), speed("Turns", -4, 4, 0), f("shine", "Highlight", 0f, 1f, 0.5f), f("gloss", "Highlight sharpness", 0.1f, 4f, 1f, TrackHint.SOFTNESS, "×%.2f"), f("smooth", "Smoothness", 0f, 1f, 0.5f, TrackHint.SOFTNESS)),
         pass {
             val bv = 3f + p("bevel") * 0.4f * rad; val ld = lightDeg()
             val shine = 1.7f * p("shine"); val power = 25f * p("gloss")
-            nativeIf(p("shine") == 0.5f && p("gloss") == 1f, NP_PUFFY, intArrayOf(), floatArrayOf(bv, ld, amt)) { src, dst ->
-                val hg = heightOf(src, bv)
+            PassFn { src, dst ->
+                val hg = heightOf(src, bv, soft = puffSoft())
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val c = src[i]
                     if (A(c) == 0) continue

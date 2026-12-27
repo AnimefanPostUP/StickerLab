@@ -7,6 +7,7 @@ import com.subspace.stickerlab.ui.common.SettingPart
 import com.subspace.stickerlab.ui.common.SettingBundles
 import com.subspace.stickerlab.ui.common.SettingBundle
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import com.subspace.stickerlab.data.AnchorMode
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import com.subspace.stickerlab.ui.common.CompactToggle
@@ -514,7 +515,9 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
         }
     }
     fun param(p: com.subspace.stickerlab.data.ParamSpec) = cell(p) {
-        ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key))
+        Box(Modifier.pinMark(StackPin.key(fx.id, p.key, color = false) in g.exposed, 10f)) {
+            ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key))
+        }
     }
     fun switch(p: com.subspace.stickerlab.data.ParamSpec, on: Boolean, change: (Boolean) -> VisualMod) =
         cell(p) { CompactToggle(p.label, on) { v -> set(change(v), false) } }
@@ -554,7 +557,7 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
             add(StackCell(sock, true) {
                 val path = Props.modColor(el, fx.id, cs.key)
                 // (a wire gives the color: its own is not used)
-                Box(Modifier.alpha(if (linked) 0.5f else 1f)) { HueRow(
+                Box(Modifier.alpha(if (linked) 0.5f else 1f).pinMark(StackPin.key(fx.id, cs.key, color = true) in g.exposed, 10f)) { HueRow(
                     cs.label, fx.c(cs.key), { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), true) }, ed.commit,
                     onCustom = { ed.onColor("${fx.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path,
                 ) }
@@ -572,20 +575,34 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
         by[FxSection.PLACE].orEmpty().forEach { add(param(it)) }
         if (spec.anchorLabel != null && tools != null) add(StackCell(null, true) { StackAnchor(fx, el, set, ed, tools) })
     }
+    fun shared(gradient: Boolean) = sharedRows(fx, gradient, { set(it, true) }, ed.commit, { Props.modParam(el, fx.id, it) }) { cs ->
+        val path = Props.modColor(el, fx.id, cs.key)
+        HueRow(cs.label, fx.c(cs.key), { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), true) }, ed.commit, onCustom = { ed.onColor("${fx.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path)
+    }.map { StackCell(null, it.wide, it.body) }
     // behind the category buttons of the Effects tab, its boxes in them
     fun part(key: String, title: String, cells: List<StackCell>) =
         if (cells.isEmpty()) null else SettingPart("fxbox/${fx.type.name}/$key", title) { StackGrid(key, cells, rows, inList) }
     SettingBundles(
         "nodetab/${fx.type.name}",
         listOf(
-            SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(part("look", "Look", look))),
-            SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(part("mix", "Mixing", mix), part("colors", "Colors", colors))),
-            SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(part("motion", "Motion", motion), part("place", "Placement", place))),
+            SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(part("look", "Look", look), part("link", "Other element", listOfNotNull(com.subspace.stickerlab.data.ExtraSpecs.link(fx)?.let { label -> StackCell(null, true) { LinkedElementRow(label, fx, el, ed.doc) { set(it, false) } } })))),
+            SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(part("mix", "Mixing", mix), part("colors", "Colors", colors), part("owngradient", "Gradient colors", shared(true)))),
+            SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(part("motion", "Motion", motion), part("place", "Placement", place), part("where", "Where and when", shared(false)))),
         ),
         // the left edge is the sockets': nothing between them and their settings
         buttonsRight = true,
         foldable = true,
     )
+}
+
+/** The Effect stack's setting (its socket) a held wire would go to: marked in the list. */
+internal val LocalWireOver = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
+private fun Modifier.wireMark(on: Boolean) = if (!on) this else drawWithContent {
+    drawContent()
+    val r = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx())
+    drawRoundRect(WIRE_OVER.copy(alpha = 0.22f), cornerRadius = r)
+    drawRoundRect(WIRE_OVER, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))
 }
 
 /** [cells] two to a row (where sliders are packed), each with its wire to its socket. */
@@ -594,6 +611,7 @@ private fun StackGrid(group: String, cells: List<StackCell>, rows: StackRows, in
     val pack = com.subspace.stickerlab.ui.common.LocalPackSliders.current
     Column(Modifier.fillMaxWidth()) {
         var i = 0
+        val over = LocalWireOver.current
         while (i < cells.size) {
             val a = cells[i]
             val b = cells.getOrNull(i + 1)?.takeIf { pack && !a.full && !it.full }
@@ -602,8 +620,8 @@ private fun StackGrid(group: String, cells: List<StackCell>, rows: StackRows, in
             androidx.compose.runtime.key(a.sock ?: "$group$at") {
                 val spot = if (inList && a.sock != null) rowSpot(rows, a.sock).then(wire(rows, false)) else Modifier
                 Row(Modifier.fillMaxWidth().then(spot), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.weight(1f)) { a.body() }
-                    if (b != null) Box(Modifier.weight(1f)) { b.body() } else if (pack && !a.full) Spacer(Modifier.weight(1f))
+                    Box(Modifier.weight(1f).wireMark(over != null && a.sock == over)) { a.body() }
+                    if (b != null) Box(Modifier.weight(1f).wireMark(over != null && b.sock == over)) { b.body() } else if (pack && !a.full) Spacer(Modifier.weight(1f))
                 }
             }
             val second = b?.sock

@@ -296,9 +296,10 @@ internal fun SnippetLibrary(hlsl: Boolean, asFunction: Boolean, insert: (String)
                     }
                 }
             } else Spacer(Modifier.height(6.dp))
+            val find = com.subspace.stickerlab.data.SearchWords(query)
             val shown: List<Pair<SnipGroup, Snip>> =
                 if (query.isBlank()) g.items.map { g to it }
-                else groups.flatMap { gr -> gr.items.filter { it.label.contains(query, true) || it.info.contains(query, true) || it.text.contains(query, true) }.map { gr to it } }
+                else groups.flatMap { gr -> gr.items.filter { find.rank(listOf(it.label), it.info) > 0 || it.text.contains(query, true) }.map { gr to it } }
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 250.dp).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp).padding(bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

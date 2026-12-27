@@ -383,7 +383,14 @@ class DebugSuite(internal val size: Int = 400) {
         }
 
         val element = GNode("e", "element")
+        // many slices, each with room for the camera: drawn in pieces ([com.subspace.stickerlab.anim.NodePool.PIECE_BYTES])
+        val slices = nodeFx(NodeGraph(listOf(element, GNode("g", "gradient"), GNode("o", NodeLib.OUTPUT)), listOf(GLink("e", "color", "o", "color"), GLink("g", "fac", "o", "depth"))), mapOf("o.layers" to 32f)).copy(clip = false)
+        val deep = AnimDoc(
+            version = 2, camera = Element(id = AnimDoc.CAMERA_ID, kind = ElementKind.CAMERA, lens = mapOf("fov" to 0.8f, "panX" to 0.12f, "spread" to 0.3f)),
+            elements = List(3) { k -> Element(id = "d$k", kind = ElementKind.STICKER, motion = MotionSettings(wobble = Fx(true, 0.5f, 2)), mods = listOf(slices.copy(id = "sl$k"))) },
+        )
         return listOf(
+            Case("GPU = CPU: Depth per pixel, 3 elements in slices") { paths(deep, limit = 6f) },
             options(ModType.HALFTONE, "kind", "grid"),
             options(ModType.DOT_MATRIX, "shape"),
             options(ModType.DITHER, "matrix"),
@@ -633,6 +640,19 @@ class DebugSuite(internal val size: Int = 400) {
         // small pictures with effects, each on a layer as big as the frame
         val smallFx = listOf(ModType.OUTLINE, ModType.HALFTONE, ModType.HUE_CYCLE, ModType.GLOW, ModType.SHADOW).map { VisualMod.create(it) }
         val smalls = doc(*Array(6) { k -> shape("p$k", 0.2f + 0.3f * (k % 3), smallFx, y = 0.3f + 0.4f * (k / 3), sz = 0.2f, motion = move) })
+        // still effects past the common ones, then one that moves
+        val stillAny = doc(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(ModType.DUOTONE, ModType.CMYK_HALFTONE, ModType.EMBOSS, ModType.GOLD, ModType.WAVE).map { t ->
+            VisualMod.create(t).let { m -> if (t == ModType.WAVE || m.spec.param("speed") == null) m else m.copy(params = m.params + ("speed" to 0f)) }
+        }))
+        val ringed = doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(
+            VisualMod.create(ModType.OUTLINE).let { it.copy(params = it.params + ("width" to 0.6f)) }, VisualMod.create(ModType.GLOW).let { it.copy(params = it.params + ("strength" to it.spec.param("strength")!!.max)) },
+        )))
+        // a few effects, then a depth that differs from pixel to pixel, seen by a moving camera
+        val slices = nodeFx(NodeGraph(listOf(GNode("e", "element"), GNode("g", "gradient"), GNode("o", NodeLib.OUTPUT)), listOf(GLink("e", "color", "o", "color"), GLink("g", "fac", "o", "depth"))), mapOf("o.layers" to 16f)).copy(clip = false)
+        val sliced = AnimDoc(
+            version = 2, camera = Element(id = AnimDoc.CAMERA_ID, kind = ElementKind.CAMERA, lens = mapOf("fov" to 0.8f, "panX" to 0.12f, "spread" to 0.3f)),
+            elements = listOf(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(ModType.OUTLINE, ModType.GLOW, ModType.HUE_CYCLE, ModType.WAVE).map { VisualMod.create(it) } + slices)),
+        )
         val unseen = doc(shape("a", 0.5f), *Array(4) { k -> shape("f$k", 0.3f, smallFx).let { it.copy(transform = it.transform.copy(opacity = 0f)) } }, *Array(2) { k -> shape("o$k", 1.6f, listOf(VisualMod.create(ModType.HUE_CYCLE))) })
         return listOf(
             shortcut("Colors in one shader: 5 effects", colors, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
@@ -642,6 +662,14 @@ class DebugSuite(internal val size: Int = 400) {
             oneLoop("Still effects drawn once", stillStart, rest = fast) { GpuFast.still = it },
             oneLoop("Still effects drawn once, 1024 px", stillStart, px = 1024, rest = fast) { GpuFast.still = it },
             oneLoop("Node effect over kept pictures", stillNode, rest = fast) { GpuFast.still = it },
+            // (with the common ones drawn once in both)
+            within("Still effects of every kind drawn once", fast, near) { oneLoop("", stillAny, rest = fast) { GpuFast.still = true; GpuFast.timeless = it } },
+            within("Still effects of every kind drawn once, 1024 px", fast, near) { oneLoop("", stillAny, px = 1024, rest = fast) { GpuFast.still = true; GpuFast.timeless = it } },
+            shortcut("Outline and strong glow in one pass", ringed, rest = fast, bySight = true) { GpuFast.rings = it },
+            shortcut("Outline and strong glow in one pass, 1024 px", ringed, px = 1024, rest = fast, bySight = true) { GpuFast.rings = it },
+            shortcut("Depth slices: effects before them drawn once", sliced, rest = fast, bySight = true) { GpuFast.starts = it },
+            shortcut("Depth slices: effects before them drawn once, 1024 px", sliced, px = 1024, rest = fast, bySight = true) { GpuFast.starts = it },
+            video(512, fast), video(1024, fast),
             shortcut("Frames stay on the GPU", st(ModType.GLOW), onScreen = true, rest = fast) { GpuFast.frames = it },
             shortcut("Frames stay on the GPU, 1024 px", st(ModType.GLOW), px = 1024, onScreen = true, rest = fast) { GpuFast.frames = it },
             shortcut("Frame drawn straight into its buffer", st(ModType.GLOW), rest = fast) { GpuFast.flat = it },
@@ -691,6 +719,46 @@ class DebugSuite(internal val size: Int = 400) {
                 } finally { GpuFast.set(fast, near) }
             },
         )
+    }
+
+    /** A row whose switches are more than one, all back to the settings ([fast], [near]) after it. */
+    private fun within(name: String, fast: Boolean, near: Boolean, row: () -> Case) = Case(name) { try { row().run() } finally { GpuFast.set(fast, near) } }
+
+    /** A video of [px]² written both ways ([com.subspace.stickerlab.anim.GpuVideo]): how long, how much Java heap at most, and whether it looks the same. */
+    private fun video(px: Int, rest: Boolean) = Case("Video frames straight to the encoder, $px px") {
+        if (!GpuFx.available || android.os.Build.VERSION.SDK_INT < 34) return@Case Result(Status.SKIP, "needs the GPU and Android 14")
+        val n = 24
+        val d = doc(shape("a", 0.4f, listOf(VisualMod.create(ModType.GLOW), VisualMod.create(ModType.HUE_CYCLE)), sz = 0.6f), shape("b", 0.7f, listOf(VisualMod.create(ModType.WAVE)), y = 0.6f))
+            .let { it.copy(output = it.output.copy(size = px, frames = n)) }
+        val gpuVideo = com.subspace.stickerlab.anim.GpuVideo
+        fun used() = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
+        /** ms, MB of Java heap at the most above what was there, and frames to look at. */
+        fun run(on: Boolean): Triple<Double, Double, List<IntArray>> {
+            GpuFast.encoder = on; fresh()
+            val f = java.io.File.createTempFile("video", ".mp4")
+            try {
+                System.gc(); Thread.sleep(50)
+                val before = used(); var most = before; var going = true
+                val watch = Thread { while (going) { most = maxOf(most, used()); Thread.sleep(3) } }.also { it.start() }
+                val t0 = System.nanoTime()
+                try { kotlinx.coroutines.runBlocking { com.subspace.stickerlab.anim.VideoExport.write(emptyMap(), d, f, 1) {} } } finally { going = false; watch.join() }
+                val ms = (System.nanoTime() - t0) / 1e6
+                val r = android.media.MediaMetadataRetriever()
+                val shots = try { r.setDataSource(f.absolutePath); listOf(0, n / 2, n - 1).mapNotNull { i -> r.getFrameAtIndex(i)?.let { b -> gpuVideo.colors(b).also { b.recycle() } } } } finally { r.release() }
+                return Triple(ms, (most - before) / 1048576.0, shots)
+            } finally { f.delete() }
+        }
+        try {
+            gpuVideo.rearm()
+            run(true) // (the shaders, and the look at the first video)
+            gpuVideo.broken?.let { return@Case Result(Status.FAIL, "it does not work here, videos go through the CPU as before: $it") }
+            val cpu = ArrayList<Triple<Double, Double, List<IntArray>>>(); val gpu = ArrayList<Triple<Double, Double, List<IntArray>>>()
+            repeat(3) { cpu += run(false); gpu += run(true) }
+            gpuVideo.broken?.let { return@Case Result(Status.FAIL, "it stopped working, videos go through the CPU as before: $it") }
+            val off = cpu[0].third.zip(gpu[0].third).maxOfOrNull { (a, b) -> gpuVideo.apart(a, b) } ?: 255f
+            val whole = gpu[0].third.size == 3
+            check(whole && off <= gpuVideo.CLOSE, "without ${f1(cpu.minOf { it.first })}, with ${f1(gpu.minOf { it.first })} ms for $n frames; Java heap at most +${f1(cpu.minOf { it.second })} and +${f1(gpu.minOf { it.second })} MB; colors apart by ${"%.1f".format(off)} of 255" + if (whole) "" else "; FRAMES MISSING")
+        } finally { GpuFast.encoder = rest; fresh() }
     }
 
     /** Effects that share their name with another one. */

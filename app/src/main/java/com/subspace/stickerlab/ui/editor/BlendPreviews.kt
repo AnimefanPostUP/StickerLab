@@ -68,7 +68,7 @@ internal fun blendPreviewUi(open: Boolean, target: BlendTarget): BlendPreviewUi?
     val ui by vm.ui.collectAsState()
     // the paused frame: playing does not draw them again
     val frame by vm.blendFrame.collectAsState()
-    if (open && show) LaunchedEffect(target, ui.doc, prefs.blendPx, frame) { vm.requestBlendPreviews(target) }
+    if (open && show) LaunchedEffect(target, ui.doc, ui.solo, ui.cameraView, prefs.blendPx, frame) { vm.requestBlendPreviews(target) }
     val p by vm.blendPreviews.collectAsState()
     val map = p?.takeIf { it.first == target }?.second
     return BlendPreviewUi(map, show) { v -> vm.appPrefs.update { it.copy(blendPreviews = v) } }

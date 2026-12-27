@@ -242,12 +242,12 @@ internal fun GenReg.batch3BFx() {
     fx(
         ModType.INFLATE_BEVEL, "Inflate bevel", L,
         "The edges puff up round and are lit like a soft glossy pillow (Puffs: how often it swells per loop).",
-        listOf(amount(def = 0.95f), size("Puff width", 0.55f), ang("angle", "Light from", -125f), speed("Puffs / loop", 0, 4, 1), f("gloss", "Shine", 0f, 1f, 0.55f), n("tight", "Shine sharpness", 3, 60, 18, TrackHint.PLAIN)),
+        listOf(amount(def = 0.95f), size("Puff width", 0.55f), ang("angle", "Light from", -125f), speed("Puffs / loop", 0, 4, 1), f("gloss", "Shine", 0f, 1f, 0.55f), n("tight", "Shine sharpness", 3, 60, 18, TrackHint.PLAIN), f("smooth", "Smoothness", 0f, 1f, 0.5f, TrackHint.SOFTNESS)),
         pass {
             if (amt <= 0f) return@pass null
             val v = inflateV(); val gloss = p("gloss"); val tight = p("tight"); val lc = col("color")
             PassFn { src, dst ->
-                val hg = heightOf(src, v[0])
+                val hg = heightOf(src, v[0], soft = puffSoft())
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x
                     val s = src[i]

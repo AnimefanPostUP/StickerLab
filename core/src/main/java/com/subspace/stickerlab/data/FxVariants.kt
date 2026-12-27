@@ -40,8 +40,11 @@ data class SavedFx(val id: String, val name: String, val mod: VisualMod)
 object FxVariants {
     /** Every family; each list is in its own file under data/variants. */
     val families: List<FxFamily> by lazy {
-        borderVariants + outlineVariants + colorVariants + styleVariants + distortVariants +
+        val own = borderVariants + outlineVariants + colorVariants + styleVariants + distortVariants +
             lightVariants + particleVariants + screenVariants + decalVariants + transitionVariants + textVariants + gagVariants
+        val later = extendedVariants.groupBy { v -> own.firstOrNull { f -> f.head == v.type || f.variants.any { it.type == v.type } }?.head ?: v.type }
+        own.map { f -> later[f.head]?.let { FxFamily(f.head, f.variants + it) } ?: f } +
+            later.filterKeys { h -> own.none { it.head == h } }.map { (h, l) -> FxFamily(h, l) }
     }
     private val byType: Map<ModType, FxFamily> by lazy {
         HashMap<ModType, FxFamily>().apply {
@@ -55,6 +58,10 @@ object FxVariants {
 
     /** The names a search finds the entry [t] by. */
     fun namesOf(t: ModType): List<String> = familyOf(t)?.takeIf { it.head == t }?.variants?.flatMap { listOf(it.name, ModSpecs.spec(it.type).label) }.orEmpty()
+
+    /** What [t]'s description says, with those of its variants (they are found through it). */
+    fun about(t: ModType): String = familyOf(t)?.takeIf { it.head == t }
+        ?.let { f -> (listOf(t) + f.variants.map { it.type }).distinct().joinToString(" ") { ModSpecs.spec(it).description } } ?: ModSpecs.spec(t).description
 
     /** What the strip offers for an effect of type [t]: the plain one, its family's and the user's own. */
     fun of(t: ModType, saved: List<SavedFx>): List<FxVariant> {
@@ -111,7 +118,7 @@ object FxVariants {
 class FxPresetStore(private val file: File) {
     private val json = Json { ignoreUnknownKeys = true }
     private val _saved = MutableStateFlow(
-        runCatching { json.decodeFromString(ListSerializer(SavedFx.serializer()), file.readText()) }.getOrDefault(emptyList()),
+        SafeFile.read(file) { json.decodeFromString(ListSerializer(SavedFx.serializer()), it) } ?: emptyList(),
     )
     val saved: StateFlow<List<SavedFx>> = _saved
 
@@ -120,6 +127,6 @@ class FxPresetStore(private val file: File) {
 
     private fun set(list: List<SavedFx>) {
         _saved.value = list
-        runCatching { file.writeText(json.encodeToString(ListSerializer(SavedFx.serializer()), list)) }
+        runCatching { SafeFile.store(file, json.encodeToString(ListSerializer(SavedFx.serializer()), list)) }
     }
 }

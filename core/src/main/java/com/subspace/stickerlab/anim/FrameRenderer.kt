@@ -41,22 +41,22 @@ object RigSolver {
     private val busy = ThreadLocal<Boolean>()
     val solving: Boolean get() = busy.get() == true
 
-    fun solve(ev: SceneEval, el: Element, m: com.subspace.stickerlab.data.VisualMod): JiggleSol? {
+    fun solve(ev: SceneEval, el: Element, m: com.subspace.stickerlab.data.VisualMod, plan: RigPlan): JiggleSol? {
         if (busy.get() == true) return null
         val amount = m.p("amount"); val stiff = m.p("stiffness"); val spring = m.p("spring")
         val limit = if (m.p("limits") > 0.5f) m.p("limit") / 100f else -1f
         val keyedPhysics = el.rig.anim.takeIf { it.active && it.physics }
-        val key = "${el.id}/${ev.size}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}"
+        val key = "${el.id}/${ev.size}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}/${plan.key}"
         synchronized(this) { cacheOf(ev.base)[key]?.let { return it } }
-        val tree = el.rig.tree()
+        val tree = plan.tree
         busy.set(true)
         val sol = try {
             val worlds = List(Jiggle.N) { k ->
                 val tt = k / Jiggle.N.toFloat()
                 (if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev)).state(el.id)?.felt ?: Matrix()
             }
-            Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit), el.forceFields,
-                keyedPhysics?.let { Jiggle.posedSamples(tree, it, ev.s) })
+            Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, plan.limits(limit), el.forceFields,
+                keyedPhysics?.let { plan.posed(it, ev.s) }, plan.amounts, plan.like)
         } finally {
             busy.set(false)
         }
@@ -434,6 +434,9 @@ class SceneEval(
         return (layer + own) * (mv?.open ?: 1f) + wave + moves
     }
 
+    /** The depth of [el] at its place in the drawing order. */
+    fun placeDepth(el: Element): Float = depthOf(el, filmedOrder[el.id])
+
     /**
      * How far away [el] is for the depth effects ([DepthPicture]): 0 = near, 0.5 = the camera's zero depth,
      * 1 = far; with or without a field of view. Backgrounds count as further back than their place, so
@@ -542,8 +545,10 @@ class SceneEval(
         val cam = doc.camera
         val mv = sceneMove
         val depth = depthOf(el, order) + (mv?.depth ?: 0f) + shift
-        var k = com.subspace.stickerlab.data.LensSpecs.depthScale(fov, depth, zeroDepth)
+        var k = com.subspace.stickerlab.data.LensSpecs.scaleFor(cam.lens, fov, depth, zeroDepth)
         if (com.subspace.stickerlab.data.LensSpecs.parallax(cam.lens)) {
+            // (inverted, a panel at the back moves the most: no further than its layer has room for)
+            if (el.kind == ElementKind.BACKGROUND && com.subspace.stickerlab.data.LensSpecs.inverted(cam.lens)) k = min(k, FrameRenderer.PANEL_MAX_FOLLOW)
             // where the camera moved the middle of the picture, followed by the share [k]
             if (k == 1f) return base
             if (base == null) return swung(Matrix(), k).takeUnless { it.isIdentity }
@@ -797,18 +802,18 @@ class SceneEval(
         val st = state(elementId) ?: return null
         val el = st.el
         val m = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND }
-        val tree = if (m == null) emptyList() else el.rig.tree()
-        val skin = el.rig.painted?.takeIf { tree.isNotEmpty() }?.let { Weights.skin(it, tree, s) }
+        val plan = if (m == null) RigPlan(emptyList(), null) else RigSkin.plan(st, s)
+        val tree = plan.tree; val skin = plan.skin
         // the bone screen's live physics, instead of the solved swing
         base.livePose?.takeIf { it.elementId == elementId && m != null && it.angles.size == tree.size }?.let { lp ->
             return RigNow(tree, Jiggle.pose(tree, lp.angles, s, lp.stretch), m!!.p("smooth"), skin).also { rigNows[elementId] = it }
         }
-        val sol = if (m == null || tree.isEmpty()) null else RigSolver.solve(this, el, m)
+        val sol = if (m == null || tree.isEmpty()) null else RigSolver.solve(this, el, m, plan)
         // (not kept while the rig is being solved: that answer is only "rigid for now")
         if (sol == null) { if (RigSolver.solving) return null; rigNows[elementId] = NO_RIG; return null }
         val keyed = el.rig.anim.takeIf { it.active }
-        val ang = Jiggle.at(sol.angles, t).let { a -> if (keyed == null) a else Jiggle.sum(a, keyed.angles(tree, t)) }
-        val str = Jiggle.at(sol.stretch, t).let { a -> if (keyed == null) a else Jiggle.sum(a, keyed.stretches(tree, t)) }
+        val ang = Jiggle.at(sol.angles, t).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.angles(keyed, t)) }
+        val str = Jiggle.at(sol.stretch, t).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.stretches(keyed, t)) }
         return RigNow(tree, Jiggle.pose(tree, ang, s, str), m!!.p("smooth"), skin).also { rigNows[elementId] = it }
     }
 
@@ -1021,6 +1026,20 @@ class FrameRenderer(
         return Buffers.during(this, src, up, t, cameraView) { renderNew(src, up, t, cameraView) }
     }
 
+    /**
+     * The finished frame at loop time [t] left on the GPU as a hardware bitmap when it can be (else a
+     * software one): for whoever draws it on ([GpuVideo]). To be recycled by them.
+     */
+    fun picture(src: StickerSource, doc0: AnimDoc, t: Float): Bitmap {
+        val doc = Migration.upgrade(doc0)
+        return Buffers.during(this, src, doc, t, true) {
+            NodePictures.around({ id -> doc.element(id)?.let { el -> runCatching { src.get(el)?.sticker }.getOrNull() } }) {
+                (if (gpu) gpuFrame(src, doc, t, cameraFx = true, cameraView = true, show = true) else null)
+                    ?: Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { renderCpu(src, doc, com.subspace.stickerlab.data.FakeTime.global(doc, t), it, cameraFx = true, cameraView = true) }
+            }
+        }
+    }
+
     private fun renderNew(src: StickerSource, doc: AnimDoc, t: Float, cameraView: Boolean): Bitmap {
         // on the GPU the frame read back is handed out as it is (no second copy)
         if (gpu) gpuFrame(src, doc, t, cameraView, cameraView, show = onScreen && GpuFast.frames)?.let { return it }
@@ -1048,33 +1067,62 @@ class FrameRenderer(
      * recorded together, drawn on the GPU in one pass and read back once (see [BlendSheet]).
      * However small the frames. Null = not done (no GPU): render them one by one.
      */
-    fun renderSheet(src: StickerSource, docs: List<AnimDoc>, index: Int, frames: Int, columns: Int, gap: Int, shared: BlendSheet): Bitmap? {
+    fun renderSheet(
+        src: StickerSource, docs: List<AnimDoc>, index: Int, frames: Int, columns: Int, gap: Int, shared: BlendSheet,
+        cameraView: Boolean = true, alive: () -> Boolean = { true },
+    ): Bitmap? {
         if (!allowGpu || !GpuFx.available || docs.isEmpty()) return null
         val t = index / frames.coerceAtLeast(1).toFloat()
         val all = docs.map { Migration.upgrade(it) }
         val step = size + gap
         val cols = columns.coerceIn(1, all.size)
         val rows = (all.size + cols - 1) / cols
-        return NodePictures.around({ id -> all[0].element(id)?.let { el -> runCatching { src.get(el)?.sticker }.getOrNull() } }) {
-            ShaderPool.frame {
-                sheet = shared
-                try {
-                    val cells = all.map { d -> recordFrame(src, d, com.subspace.stickerlab.data.FakeTime.global(d, t), cameraFx = true, cameraView = true) }
-                    GpuFx.render(cols * step - gap, rows * step - gap) { c ->
-                        cells.forEachIndexed { k, cell -> cell.draw(c, (k % cols * step).toFloat(), (k / cols * step).toFloat(), null) }
-                    }
-                } catch (e: Throwable) {
-                    // only the sheet failed: the preview keeps its GPU
-                    android.util.Log.w("StickerLabPerf", "sheet not drawn", e)
-                    null
-                } finally {
-                    sheet = null
-                    gpuEffects.values.forEach { it.sheet = null }
-                    if (ownsNodes) nodes.reset()
+        fun cell(d: AnimDoc) = recordFrame(src, d, com.subspace.stickerlab.data.FakeTime.global(d, t), cameraFx = cameraView, cameraView = cameraView)
+        fun <T> frame(block: () -> T): T = NodePictures.around({ id -> all[0].element(id)?.let { el -> runCatching { src.get(el)?.sticker }.getOrNull() } }) {
+            ShaderPool.frame { try { block() } finally { if (ownsNodes) nodes.reset() } }
+        }
+        val whole = if (!sheetsTogether) null else frame {
+            sheet = shared
+            try {
+                val at = GpuFx.drawn.get()!![0]
+                val cells = ArrayList<NodeLayer>()
+                for (d in all) {
+                    cells += cell(d)
+                    // an effect read a picture back: that left the nodes it was made of empty ([GpuFx.drawn]), also
+                    // those the other cells draw, which came out blank or without a layer
+                    if (GpuFx.drawn.get()!![0] != at) { sheetsTogether = false; break }
                 }
+                if (!sheetsTogether) null else GpuFx.render(cols * step - gap, rows * step - gap) { c ->
+                    cells.forEachIndexed { k, one -> one.draw(c, (k % cols * step).toFloat(), (k / cols * step).toFloat(), null) }
+                }
+            } catch (e: Throwable) {
+                // only the sheet failed: the preview keeps its GPU
+                android.util.Log.w("StickerLabPerf", "sheet not drawn", e)
+                null
+            } finally {
+                sheet = null
+                gpuEffects.values.forEach { it.sheet = null }
             }
         }
+        if (whole != null) { sheetsTogether = true; return whole }
+        // each cell a frame of its own, as the preview draws it
+        val out = Bitmap.createBitmap(cols * step - gap, rows * step - gap, Bitmap.Config.ARGB_8888)
+        val oc = Canvas(out)
+        all.forEachIndexed { k, d ->
+            if (!alive()) return null
+            val one = try { frame { cell(d).let { l -> GpuFx.render(size, size) { c -> l.draw(c, 0f, 0f, null) } } } } catch (e: Throwable) {
+                android.util.Log.w("StickerLabPerf", "sheet cell not drawn", e)
+                null
+            } ?: return null
+            oc.drawBitmap(one, (k % cols * step).toFloat(), (k / cols * step).toFloat(), null)
+        }
+        return out
     }
+
+    /** The scene's effects leave the cells of a sheet whole when drawn together ([renderSheet]); tried again by a new sheet ([newSheet]). */
+    private var sheetsTogether = true
+    /** The next [renderSheet] is of another scene. */
+    fun newSheet() { sheetsTogether = true }
 
     /** One picture for every sticker (tests, single-sticker previews). */
     fun render(p: PreparedSticker, doc: AnimDoc, index: Int, frames: Int = doc.output.frames): Bitmap =
@@ -1381,6 +1429,20 @@ class FrameRenderer(
     }
 
     private val depthMove = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /**
+     * [elementDepth] for [el]; an element drawn in copies ([NodeCopies]) reads the same picture in each:
+     * it is the whole scene, drawn once for all of them (as a picture: nodes are empty once drawn).
+     */
+    private fun depthOnce(ev: SceneEval, el: Element, below: Boolean, gpu: Boolean, edge: Int, o: Float, onScreen: Boolean = false): Layer? {
+        if (!gpu || NodeCopies.mark(el.mods).isEmpty() || DepthPicture.drawing.get() == true) return elementDepth(ev, el.id, below, gpu, edge, o, onScreen)
+        val key = "${el.id}|${ev.t.toRawBits()}|$below|$edge|$o|$onScreen|${(GrabPass.current.get() as? GrabScope)?.let { "${it.filmed}${it.time.toRawBits()}" }}"
+        nodes.depths[key]?.let { return it }
+        val l = elementDepth(ev, el.id, below, true, edge, o, onScreen) as? NodeLayer ?: return null
+        val pic = GpuFx.piece(l.node, l.w, l.h) ?: return l
+        nodes.hold(pic.second, pic.first)
+        return BitmapLayer(pic.second).also { nodes.depths[key] = it }
+    }
 
     /** Draws stored pictures ([GrabPass]) while an effect of this renderer runs: one for each depth of grabs reading grabs. */
     private val grabbers = ArrayList<FrameRenderer>()
@@ -1809,17 +1871,18 @@ class FrameRenderer(
     private fun drawScene(oc0: Canvas, src: StickerSource, doc0: AnimDoc, t: Float, cameraView: Boolean, gpu: Boolean, until: String? = null, target: Bitmap? = null): SceneEval {
         val grabs = GrabPass.current.get() as? GrabScope
         val cuts = if (until != null || (!gpu && target == null)) emptySet() else grabs?.cuts ?: emptySet()
-        var piece: Surface? = if (gpu && cuts.isNotEmpty()) nodes.surface(size, size) else null
-        var oc = piece?.canvas ?: oc0
+        val before = nodes.pending
+        nodes.starts.scenes++
+        var piece: Surface? = null
+        var oc = oc0
         val ev = FramePerf.time("evaluate scene") { evalAt(doc0, src, t) }
         // values driven by curves: as they are at this moment
         val doc = ev.doc
         val bd = doc.backdrop
         val solo = doc0.solo
         val behind = solo == null && bd.on && bd.place == PatternPlace.BEHIND
-        if (behind) Patterns.draw(oc, bd, size, t, patternPaint)
         // the camera's depth effects: a picture of how far away everything is, drawn along
-        val deep: Surface? = if (!wantDepth) null else if (gpu) nodes.surface(size, size) else BitmapSurface(Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888))
+        var deep: Surface? = if (!wantDepth) null else if (gpu) nodes.surface(size, size) else BitmapSurface(Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888))
         wantDepth = false
         // (a mask draws the scene up to its element while that one is drawn)
         val outer = depthInto
@@ -1840,13 +1903,16 @@ class FrameRenderer(
         // through the camera: every element at its depth; backgrounds at the very back, drawn
         // with room around the frame so they still fill it as the camera moves
         val items = ArrayList<DrawItem>(drawn.size)
+        // the copies that go in among the other elements by their depth: whose, from which item on, how far away each
+        val among = ArrayList<Triple<Element, Int, List<Float>>>()
         for (st in drawn) {
             val el = st.el
             val view = widened(if (cameraView) ev.filmedView(el.id) else null)
             // inside a Fake time container: drawn at its own time
             val tl = ev.localTime(el)
             // the copies of a Repeat node or of an effect ([CopyDepth]) at different depths: each an element of its own for the camera
-            val copies = if (cameraView && ev.cameraFov > 0f) NodeCopies.of(el, t, size.toFloat()) else null
+            // (fewer slices when there are many of them already: each is a layer of its own)
+            val copies = if (cameraView && ev.cameraFov > 0f) DepthSlices.atMost(DepthSlices.MOST_IN_FRAME - items.size) { NodeCopies.of(el, t, size.toFloat()) } else null
             // nothing of it to see (kept when asked for: the frame debugger, grab passes that take what is below it)
             if (GpuFast.cull && debugTimes == null && debugUpTo == null && el.id !in cuts &&
                 (if (copies == null) unseen(ev, st, view, (doc.opacityOf(el) * st.fade * 255).toInt()) else (doc.opacityOf(el) * st.fade * 255).toInt() <= 0)) continue
@@ -1861,9 +1927,23 @@ class FrameRenderer(
                 settled = settled,
                 depth = if (deep == null) 0f else ev.depthShade(el, copies?.let { it[k].shift } ?: 0f),
             )
+            if (copies != null && copies.any { it.among } && el.id !in cuts) among += Triple(el, items.size - copies.size, copies.map { it.shift })
         }
+        if (among.isNotEmpty()) spread(ev, items, among)
+        // on the GPU a scene of many layers is drawn in pieces ([NodePool.PIECE_BYTES])
+        // (what makes them many and big: copies, and the camera, for which they get room around the frame)
+        val inPieces = gpu && sheet == null && items.size >= MIN_PIECES && (ev.cameraFov > 0f || items.any { it.view != null } || items.size >= MANY)
+        if (gpu && (cuts.isNotEmpty() || inPieces)) piece = nodes.surface(size, size).also { oc = it.canvas }
+        if (behind) Patterns.draw(oc, bd, size, t, patternPaint)
         var i = 0
         while (i < items.size) {
+            if (inPieces && i > 0 && nodes.pending - before > NodePool.PIECE_BYTES) {
+                val (scene, depth) = drawnSoFar(piece!!, deep)
+                piece = scene; oc = scene.canvas
+                deep = depth
+                // (everything recorded is drawn: what no later slice needs goes, the rest still counts)
+                nodes.pending = before + nodes.starts.only(items.subList(i, items.size).mapTo(HashSet()) { it.st.el.id })
+            }
             // a run of settled elements goes into one kept layer: inside it each is put onto the
             // ones below it in the run, so only plain (normal blend) elements may join, unless the
             // run is at the very bottom (then nothing else is below them anyway)
@@ -1903,7 +1983,68 @@ class FrameRenderer(
         piece?.finish()?.draw(oc0, 0f, 0f, null)
         // what comes after (the camera's effects) is not one element's
         debugEl = null
+        nodes.starts.scenes--
         return ev
+    }
+
+    /**
+     * GPU: what the scene [piece] (and its depth picture [deep]) shows so far drawn now, so that the
+     * layers it is made of are freed: new surfaces with that picture on them. Both at once, side by
+     * side: they draw the same nodes, which are empty after they were drawn.
+     */
+    private fun drawnSoFar(piece: Surface, deep: Surface?): Pair<Surface, Surface?> {
+        val parts = listOfNotNull(piece.finish(), deep?.finish())
+        val both = nodes.surface(size * parts.size, size)
+        parts.forEachIndexed { k, l ->
+            both.canvas.save()
+            both.canvas.translate((k * size).toFloat(), 0f)
+            both.canvas.clipRect(0, 0, size, size)
+            l.draw(both.canvas, 0f, 0f, null)
+            both.canvas.restore()
+        }
+        val whole = both.finish() as NodeLayer
+        val pic = FramePerf.time("scene piece") { GpuFx.piece(whole.node, size * parts.size, size) }
+        pic?.let { nodes.hold(it.second, it.first) }
+        val out = List(parts.size) { k ->
+            nodes.surface(size, size).also { sf ->
+                val c = sf.canvas
+                // (before Android 14 it cannot be drawn on its own: all in one go, as it was)
+                if (pic == null) parts[k].draw(c, 0f, 0f, null)
+                else c.drawBitmap(pic.second, android.graphics.Rect(k * size, 0, (k + 1) * size, size), android.graphics.Rect(0, 0, size, size), null)
+            }
+        }
+        return out[0] to out.getOrNull(1)
+    }
+
+    /**
+     * The copies [among] says put among the other [items] by their depth: those in front of the element
+     * go up past the elements that are further away than them, those behind it down past the nearer
+     * ones, as elements do that pass each other ([SceneEval.layered]); backgrounds stay at the back.
+     */
+    private fun spread(ev: SceneEval, items: MutableList<DrawItem>, among: List<Triple<Element, Int, List<Float>>>) {
+        val depths = HashMap<String, Float>()
+        fun at(it: DrawItem) = depths.getOrPut(it.st.el.id) { ev.placeDepth(it.st.el) }
+        // (by object: moving some changes where the others are)
+        for ((own, list) in among.map { (el, from, shifts) -> el to shifts.indices.map { items[from + it] to shifts[it] } }) {
+            val d = ev.placeDepth(own)
+            fun move(it: DrawItem, z: Float, up: Boolean) {
+                val i0 = items.indexOfFirst { o -> o === it }
+                var i = i0
+                fun passes(o: DrawItem) = o.st.el.id != own.id && o.st.el.kind != ElementKind.BACKGROUND && (if (up) at(o) > z + 1e-4f else at(o) < z - 1e-4f)
+                // the furthest place all the way to which it only passes such elements
+                var to = i0
+                while (true) {
+                    i += if (up) 1 else -1
+                    val o = items.getOrNull(i) ?: break
+                    if (o.st.el.id == own.id) continue
+                    if (!passes(o)) break
+                    to = i
+                }
+                if (to != i0) { items.removeAt(i0); items.add(to, it) }
+            }
+            for ((it, shift) in list.asReversed()) if (shift < 0f) move(it, d + shift, true)
+            for ((it, shift) in list) if (shift > 0f) move(it, d + shift, false)
+        }
     }
 
     /**
@@ -2062,7 +2203,8 @@ class FrameRenderer(
         ctx.need = over / f
         ctx.element = elementNow(ev, el)
         ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, q.toFloat()) }
-        ctx.sceneDepth = { below -> elementDepth(ev, el.id, below, gpu, edge, q.toFloat(), onScreen = true) }
+        ctx.otherBox = { id -> shapeBox(ev, id, el.id, q.toFloat()) }
+        ctx.sceneDepth = { below -> depthOnce(ev, el, below, gpu, edge, q.toFloat(), onScreen = true) }
         val grabs = GrabPass.current.get() as? GrabScope
         val before = grabs?.onScreen
         grabs?.onScreen = true
@@ -2341,7 +2483,7 @@ class FrameRenderer(
         // (the pictures a Background is cut to)
         val cut = EffectReach.deep(mods).mapNotNull { it.cutElement }.flatMap { CutShapes.elements(ev.doc, it, st.el.id) }
             .joinToString("") { "|c" + ElementKeys.serial(ev.state(it.id)?.sticker) }
-        return "$size|$fixedPad${GpuFast.keyMark}${NodeCopies.pass(mods)?.let { "|n$it" } ?: ""}|$time|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}$cut" + grabKeys(ev, st.el, mods, grabbedBy)
+        return "$size|$fixedPad${GpuFast.keyMark}${NodeCopies.mark(mods)}|$time|${ElementKeys.serial(st.sticker)}|${ElementKeys.serial(sprite)}$cut" + grabKeys(ev, st.el, mods, grabbedBy)
     }
 
     /**
@@ -2449,6 +2591,7 @@ class FrameRenderer(
             ?: nodes.surface(edge, edge).let { sf -> layer.draw(sf.canvas, 0f, 0f, null); (sf.finish() as NodeLayer).node }
         // [crop]: only the part with anything in it, so more layers fit in the memory
         val part = if (crop && GpuFast.areas) Areas.crop(layer.area, edge, edge) else null
+        if (!LayerCache.fits((part?.let { it.width().toLong() * it.height() } ?: (edge.toLong() * edge)) * 4)) return null
         val kept = try { GpuFx.keep(node, edge, edge, part) } catch (e: Throwable) { LayerCache.failed(e); null } ?: return null
         val cost = System.nanoTime() - t0
         sig?.let { LayerCache.noteCost(it, cost) }
@@ -2624,8 +2767,14 @@ class FrameRenderer(
         )
         ctx.element = elementNow(ev, el)
         ctx.need = screenNeed / inner.toFloat()
-        ctx.sceneDepth = { below -> elementDepth(ev, el.id, below, gpu, edge, o) }
+        ctx.sceneDepth = { below -> depthOnce(ev, el, below, gpu, edge, o) }
         ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, o) }
+        ctx.otherBox = { id -> shapeBox(ev, id, el.id, o) }
+        // what the camera sees of the layer, for the key of effects that look at it
+        fun seen(mods: List<com.subspace.stickerlab.data.VisualMod>): String =
+            ctx.view?.takeIf { EffectReach.deep(mods).any(EffectNeeds::view) }?.let { v ->
+                "|v" + floatArrayOf(v.left, v.top, v.right, v.bottom).joinToString(",") { it.toRawBits().toString() }
+            } ?: ""
         // the element after only its first [at] effects, when that is kept: as the start of its
         // stack, or as its finished layer from before the others were added
         fun kept(at: Int): Layer? {
@@ -2637,9 +2786,10 @@ class FrameRenderer(
             else keys.keyWithout(el.id, later.mapTo(HashSet()) { it.id })
             val start = keys.prefixKey(el.id, prefix)
             val end = keyEnd(ev, st)
+            val sees = seen(prefix)
             for (time in timeParts(ev, st, prefix)) {
                 val tail = keyTail(ev, st, prefix, time = time)
-                LayerCache.find("prefix|$start|$tail|$pad|$globalSpaceOnly", nodes.pins)?.let { return it.layer }
+                LayerCache.find("prefix|$start|$tail|$pad|$globalSpaceOnly$sees", nodes.pins)?.let { return it.layer }
                 val e = finished?.let { LayerCache.find("$it|$tail$end", nodes.pins) } ?: continue
                 if (e.pad == o) return e.layer
                 // kept with more room than needed now: its middle (with less, what is out there is missing)
@@ -2664,7 +2814,7 @@ class FrameRenderer(
                 }
             }
             if (!LayerCache.available) return EdgeClamp.around(edge, edge, isBg) { effects().apply(prefix, ctx) }
-            val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly"
+            val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly${seen(prefix)}"
             return LayerCache.get(key, nodes.pins)?.layer ?: run {
                 val t0 = System.nanoTime()
                 val had = longestKept(at)
@@ -2695,23 +2845,35 @@ class FrameRenderer(
             if (split == active.size) return pre to o
             return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(split, active.size), ctx.withLayer(pre)) } to o
         }
-        longestKept(active.size)?.let { (pre, k) ->
-            if (k == active.size) return pre to o
-            return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(k, active.size), ctx.withLayer(pre)) } to o
-        }
-        // the start of the stack looks the same all loop long and the element stays where it is:
-        // drawn once for all frames (this place was asked for in the frame before too)
-        if (gpu && keepLayers && !chainTry && sheet == null && GpuFast.still && !LayerCache.ramSaver && LayerCache.available && !LayerHistory.active(el.id)) {
-            val k = active.indexOfFirst { !stillFx(it) }
-            if (k >= 1 && still(el, active.subList(0, k))) {
-                val place = timePart(ev, st, active.subList(0, k))
-                if (places.put(el.id, place) == place) {
-                    val pre = prefixLayer(k)
-                    return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(k, active.size), ctx.withLayer(pre)) } to o
+        // the element after its first [n] effects, from as much of that as is kept
+        fun upTo(n: Int): Layer {
+            longestKept(n)?.let { (pre, k) ->
+                if (k == n) return pre
+                return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(k, n), ctx.withLayer(pre)) }
+            }
+            // the start of the stack looks the same all loop long and the element stays where it is:
+            // drawn once for all frames (this place was asked for in the frame before too)
+            if (gpu && keepLayers && !chainTry && sheet == null && GpuFast.still && !LayerCache.ramSaver && LayerCache.available && !LayerHistory.active(el.id)) {
+                val k = active.indexOfFirst { !stillFx(it) }.let { if (it < 0 || it > n) n else it }
+                if (k >= 1 && k < active.size && still(el, active.subList(0, k)) && (sampled == 0 || seen(active.subList(0, k)).isEmpty())) {
+                    val place = timePart(ev, st, active.subList(0, k)) + seen(active.subList(0, k))
+                    if (places.put(el.id, place) == place) {
+                        val pre = prefixLayer(k)
+                        return if (k == n) pre else EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(k, n), ctx.withLayer(pre)) }
+                    }
                 }
             }
+            return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(0, n), ctx) }
         }
-        return ShaderChain.around(chainTry) { EdgeClamp.around(edge, edge, isBg && !chainTry) { effects().apply(active, ctx) } } to o
+        // drawn once per slice or copy: what comes before the effect that makes them is the same picture in all
+        val at = if (GpuFast.starts && gpu && !chainTry && sheet == null && debugTimes == null && !isBg && sampled == 0) active.indexOfFirst(NodeCopies::marked) else -1
+        if (at >= 1 && active.subList(0, at).any { it.opacity > 0f }) {
+            val prefix = active.subList(0, at)
+            val pre = nodes.starts.of(el.id, "${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$globalSpaceOnly${seen(prefix)}", edge, pad) { upTo(at) }
+            return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(at, active.size), ctx.withLayer(pre)) } to o
+        }
+        if (!chainTry) return upTo(active.size) to o
+        return ShaderChain.around(true) { effects().apply(active, ctx) } to o
     }
 
     /** Where each element with a still start was in the last frame this drew ([timePart]). */
@@ -2774,7 +2936,7 @@ class FrameRenderer(
                 // a felt drift: where it was then, the short way round the loop
                 drift(ev, el.id, tk)?.let { p -> Matrix(m).apply { postTranslate(p.x, p.y) } } ?: m
             }
-        }, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient), sheet, ev.doc.output.seconds, fieldsOf(ev, st))
+        }, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient), sheet, ev.doc.output.seconds, fieldsOf(ev, st), com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.trailGradient))
         c.restoreToCount(n)
     }
 
@@ -2811,29 +2973,29 @@ class FrameRenderer(
         // another moment: where the element is then, the same solved swing
         val st = if (tt == ev.t) st0 else evalAt(ev.base, ev.source, tt, ev).state(st0.el.id) ?: return null
         val el = st.el
-        val tree = el.rig.tree()
-        if (tree.isEmpty()) return null
         val s = size.toFloat()
-        val skin = el.rig.painted?.let { Weights.skin(it, tree, s) }
+        val plan = RigSkin.plan(st0, s)
+        val tree = plan.tree; val skin = plan.skin
+        if (tree.isEmpty()) return null
         // the bone screen's live physics, instead of the solved swing
         ev.base.livePose?.takeIf { tt == ev.t && it.elementId == el.id && it.angles.size == tree.size }?.let { lp ->
             return RigPose(tree, st.world, Jiggle.pose(tree, lp.angles, s, lp.stretch), s, skin)
         }
         if (jiggleDoc !== ev.base) { jiggleDoc = ev.base; jiggleCache.clear() }
         val keyedPhysics = el.rig.anim.takeIf { it.active && it.physics }
-        val key = "${el.id}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}"
+        val key = "${el.id}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}/${plan.key}"
         val sol = jiggleCache.getOrPut(key) { SharedWork.solution(ev.base, ev.source, size, key) {
             val worlds = List(Jiggle.N) { k ->
                 if (k == 0 && ev.t == 0f) st.felt
                 else evalAt(ev.base, ev.source, k / Jiggle.N.toFloat(), ev).state(el.id)?.felt ?: st.felt
             }
-            Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit), el.forceFields,
-                keyedPhysics?.let { Jiggle.posedSamples(tree, it, s) })
+            Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, plan.limits(limit), el.forceFields,
+                keyedPhysics?.let { plan.posed(it, s) }, plan.amounts, plan.like)
         } }
         // the keyframes of the bones (Bone screen › Animate) on top of the solved swing
         val keyed = el.rig.anim.takeIf { it.active }
-        val ang = Jiggle.at(sol.angles, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, keyed.angles(tree, tt)) }
-        val str = Jiggle.at(sol.stretch, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, keyed.stretches(tree, tt)) }
+        val ang = Jiggle.at(sol.angles, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.angles(keyed, tt)) }
+        val str = Jiggle.at(sol.stretch, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.stretches(keyed, tt)) }
         return RigPose(tree, st.world, Jiggle.pose(tree, ang, s, str), s, skin)
     }
 
@@ -2940,6 +3102,13 @@ class FrameRenderer(
     }
 
     /** The element without effects at loop time [tt] (for the motion trail). */
+    /** The box around what [drawShapeOf] draws; null = nothing. */
+    private fun shapeBox(ev: SceneEval, id: String, reader: String, o: Float): RectF? {
+        val boxes = CutShapes.elements(ev.doc, id, reader).mapNotNull { e -> ev.state(e.id)?.let { ev.bounds(it) } }
+        if (boxes.isEmpty()) return null
+        return RectF(boxes.minOf { it.left } + o, boxes.minOf { it.top } + o, boxes.maxOf { it.right } + o, boxes.maxOf { it.bottom } + o)
+    }
+
     /** The pictures [CutShapes.elements] of [id] at the time of [ev], without their effects, in a layer with [o] room; false = there are none. */
     private fun drawShapeOf(ev: SceneEval, id: String, reader: String, c: Canvas, o: Float): Boolean {
         val els = CutShapes.elements(ev.doc, id, reader)
@@ -3007,6 +3176,9 @@ class FrameRenderer(
 
         /** Fewest settled elements in a row put together into one kept layer. */
         private const val MIN_BUNDLE = 2
+        /** Scenes of fewer layers are recorded in one go. */
+        private const val MIN_PIECES = 4
+        private const val MANY = 12
 
         /** Moments of the scene kept per renderer ([evalAt]). */
         private const val MAX_EVALS = 256
@@ -3021,6 +3193,8 @@ class FrameRenderer(
 
         /** The smallest a far panel is filmed (its depth scale): it must still fill the frame. */
         const val PANEL_MIN_SCALE = 0.25f
+        /** How many times the camera's movement a panel follows at most in the inverted parallax. */
+        const val PANEL_MAX_FOLLOW = 2.5f
         /** Room (in frames, each side) a panel's layer may get on the CPU: enough for [PANEL_MIN_SCALE] and a camera move. */
         const val PANEL_ROOM = 2f
 
@@ -3064,10 +3238,13 @@ class FrameRenderer(
         /** Effect [m] looks the same at every moment of the loop ([STILL]; a Node effect: when nothing in its graph moves). */
         private fun stillFx(m: com.subspace.stickerlab.data.VisualMod): Boolean {
             if (m.anchor.mode != AnchorMode.DEFAULT || m.cutElement != null) return false
+            if (com.subspace.stickerlab.data.SharedFx.used(m) || com.subspace.stickerlab.data.ExtraSpecs.used(m)) return false
             if (m.type == com.subspace.stickerlab.data.ModType.NODE_FX) return NodePlans.still(m, ::stillFx)
             // a rainbow or flickering glow moves without a speed
             if (m.type == com.subspace.stickerlab.data.ModType.GLOW && (m.p("rainbow") > 0f || m.p("flicker") > 0f)) return false
-            return m.type in STILL && (m.spec.param("speed") == null || m.i("speed") == 0)
+            if (m.type in STILL) return m.spec.param("speed") == null || m.i("speed") == 0
+            // (one that looks at how the element moves can differ with it in the same place)
+            return GpuFast.timeless && !EffectNeeds.motion(m) && !DepthPicture.readsScene(listOf(m)) && LoopPeriod.timeless(m)
         }
 
         /** How many frames draw grab passes for their readers after a copy was lost ([recordFrame]). */

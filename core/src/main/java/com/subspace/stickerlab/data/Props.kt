@@ -321,7 +321,7 @@ object Props {
             "gc" -> if (twoColors(el.pattern.pattern)) listOf(bgColor(id, "a") to "Color 1", bgColor(id, "b") to "Color 2") else emptyList()
             "txc" -> listOf(textColor(id, "fill") to "Fill", textColor(id, "outline") to "Outline")
             "shc" -> ShapeSpecs.colors.map { shapeColor(id, it.key) to it.label }
-            "pc" -> ParticleSpecs.colors.map { particleColor(id, it.key) to it.label }
+            "pc" -> (ParticleSpecs.colors + ParticleSpecs.trailColors).map { particleColor(id, it.key) to it.label }
             "xc" -> {
                 val m = el.mod(p.getOrNull(3).orEmpty()) ?: return emptyList()
                 val spec = m.spec ?: return emptyList()

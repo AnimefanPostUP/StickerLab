@@ -104,7 +104,7 @@ private fun ParticlePresetGrid(previews: Map<String, FrameStrip>, columns: Int, 
     val q = query.trim().lowercase()
     val cats = ParticlePresets.categories
     val found = when {
-        q.isNotEmpty() -> cats.map { (c, l) -> c to l.filter { q in c.lowercase() || q in it.lowercase() } }.filter { it.second.isNotEmpty() }
+        q.isNotEmpty() -> remember(q) { MenuIndex.particles.find(q).let { rank -> com.subspace.stickerlab.data.SearchWords.sort(cats) { c, n -> rank(c to n) }.first } }
         page != null -> listOf(cats[page])
         else -> cats
     }

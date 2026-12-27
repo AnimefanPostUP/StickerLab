@@ -52,6 +52,64 @@ data class WeightMap(
     val data: String,
 )
 
+/** A closed line (x, y, x, y… in local frame units, like the joints) that adds to an area or ([add] false) cuts from it. */
+@Serializable
+data class AreaLine(val loop: List<Float>, val add: Boolean = true) {
+    val points: List<Pair<Float, Float>> get() = loop.chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }
+}
+
+/**
+ * An area of the picture that is less soft: inside its [lines] (one after the other) the bone that carries most of it carries
+ * [amount] (0..1) more of it, at 1 all: it moves as one piece. [blend] (0..1) = how wide it goes over into what is around it,
+ * other areas too. [slot] = its number, which its name and color come from.
+ *
+ * The rest is on top of the effect's settings for all bones, in this area only: [floppy] scales the swing, [stiff] and [spring]
+ * shift stiffness and springiness, [turn] = the share of the angle limit it may turn, [smooth] = its Smooth skin (null = the
+ * effect's). The bones inside the area take them over; an area without a bone of its own swings on its own, on the joint of
+ * the bone that carries it.
+ */
+@Serializable
+data class StiffPart(val id: String, val lines: List<AreaLine>, val amount: Float = 1f, val slot: Int = 0, val blend: Float = BLEND,
+    val floppy: Float = 1f, val stiff: Float = 0f, val spring: Float = 0f, val turn: Float = 1f, val smooth: Float? = null,
+) {
+    /** It moves other than the rest does. */
+    val moves: Boolean get() = floppy != 1f || stiff != 0f || spring != 0f || turn != 1f
+
+    /** As it is, but moving like the rest again. */
+    fun still(): StiffPart = copy(floppy = 1f, stiff = 0f, spring = 0f, turn = 1f)
+
+    /** Most of the bone from [a] to [b] lies in it. */
+    fun holds(a: Joint, b: Joint): Boolean = (0..8).count { i -> holds(a.x + (b.x - a.x) * i / 8f, a.y + (b.y - a.y) * i / 8f) } >= 5
+
+    /** ([x], [y]) lies in it. */
+    fun holds(x: Float, y: Float): Boolean = holds(lines.map { it.points to it.add }, x, y)
+
+    /** Its outline (ARGB): far from the ones before it on the color wheel. */
+    val color: Int get() = android.graphics.Color.HSVToColor(floatArrayOf((50f + slot * 137.5f) % 360f, if (slot % 2 == 0) 0.85f else 0.55f, 1f))
+
+    companion object {
+        const val BLEND = 0.3f
+
+        fun holds(lines: List<Pair<List<Pair<Float, Float>>, Boolean>>, x: Float, y: Float): Boolean {
+            var got = false
+            for ((line, add) in lines) if (got != add && inside(line, x, y)) got = add
+            return got
+        }
+
+        /** ([x], [y]) lies inside the closed line [loop]. */
+        fun inside(loop: List<Pair<Float, Float>>, x: Float, y: Float): Boolean {
+            var got = false
+            var j = loop.size - 1
+            for (i in loop.indices) {
+                val (ax, ay) = loop[i]; val (bx, by) = loop[j]
+                if ((ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) got = !got
+                j = i
+            }
+            return got
+        }
+    }
+}
+
 /** Joints and bones that make an element floppy (Bones). */
 @Serializable
 data class Rig(
@@ -63,6 +121,8 @@ data class Rig(
     val weightsOn: Boolean = false,
     /** The bones' keyframes (Bone screen › Animate). */
     val anim: RigAnim = RigAnim(),
+    /** Parts of the picture marked stiff with the lasso. */
+    val parts: List<StiffPart> = emptyList(),
 ) {
     fun joint(id: String?) = joints.firstOrNull { it.id == id }
     fun bone(id: String?) = bones.firstOrNull { it.id == id }

@@ -36,6 +36,9 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -50,11 +53,17 @@ class TypingRequest(
     val onChange: (String) -> Unit,
     /** Typing ended (Done, back, keyboard closed): e.g. one undo step. */
     val onDone: () -> Unit,
+    /** The [HoverPanel] the field is in ([LocalTypingPanel]): it moves up over the keyboard. */
+    val panel: Any? = null,
 )
 
 /** Which field is typed into right now (null = none); one per screen. */
 class TypingHost {
     var request by mutableStateOf<TypingRequest?>(null)
+        internal set
+
+    /** How much of the screen's bottom the bar and the keyboard cover (pixels). */
+    var covered by androidx.compose.runtime.mutableIntStateOf(0)
         internal set
 
     /** Bumped when the field is tapped again while its bar is open: the bar takes the typing back. */
@@ -66,6 +75,9 @@ class TypingHost {
         r.onDone()
     }
 }
+
+/** The [HoverPanel] around a field. */
+internal val LocalTypingPanel = staticCompositionLocalOf<Any?> { null }
 
 /** The screen's [TypingHost] (null = fields are typed into in place, as usual). */
 val LocalTypingHost = staticCompositionLocalOf<TypingHost?> { null }
@@ -85,6 +97,7 @@ fun Modifier.typeAboveKeyboard(
     onDone: () -> Unit = {},
 ): Modifier = composed {
     val host = LocalTypingHost.current ?: return@composed Modifier
+    val panel = LocalTypingPanel.current
     // the newest callbacks (the field's panel recomposes behind the keyboard while typing)
     val change by rememberUpdatedState(onValueChange)
     val done by rememberUpdatedState(onDone)
@@ -95,7 +108,7 @@ fun Modifier.typeAboveKeyboard(
     Modifier.onFocusChanged { f ->
         if (!f.isFocused) return@onFocusChanged
         if (host.request != null && host.request === mine) { host.refocus++; return@onFocusChanged }
-        val r = TypingRequest(label, current, singleLine, keyboardOptions, { change(it) }, { done() })
+        val r = TypingRequest(label, current, singleLine, keyboardOptions, { change(it) }, { done() }, panel)
         host.close()
         mine = r
         host.request = r
@@ -127,8 +140,9 @@ fun TypingBar(host: TypingHost, modifier: Modifier = Modifier) {
         else if (seenIme) { kotlinx.coroutines.delay(300); finish() }
     }
     BackHandler { finish() }
+    DisposableEffect(host) { onDispose { host.covered = 0 } }
     Surface(
-        modifier = modifier.fillMaxWidth().imePadding(),
+        modifier = modifier.fillMaxWidth().imePadding().onGloballyPositioned { c -> host.covered = (c.findRootCoordinates().size.height - c.positionInRoot().y).toInt() },
         shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         shadowElevation = 10.dp,

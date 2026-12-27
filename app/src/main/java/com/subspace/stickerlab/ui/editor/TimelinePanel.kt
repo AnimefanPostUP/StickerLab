@@ -105,12 +105,6 @@ private data class BoneAnimTrack(
     val keys get() = anim.track(boneId)?.keys.orEmpty()
 }
 
-private fun motionLabel(which: String) = when (which) {
-    "path" -> "Linear Path"
-    "recorded" -> "Recorded"
-    else -> MotionSpecs.spec(which)?.label ?: which
-}
-
 /** [path]'s label without its element's name in front. */
 private fun valueLabel(doc: AnimDoc, el: Element?, path: String): String {
     val l = Props.label(doc, path)

@@ -23,7 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.History
 import com.subspace.stickerlab.data.AppPrefs
+import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.data.AppSettings
 import com.subspace.stickerlab.data.ScreenLayout
 import com.subspace.stickerlab.ui.common.CompactSlider
@@ -41,7 +44,7 @@ val SETTINGS_TABS = listOf("Visual", "Interaction", "Performance", "Caching", "B
 @Composable
 fun SettingsTabs(tab: Int, onTab: (Int) -> Unit) {
     val debug = showsDebugTab(androidx.compose.ui.platform.LocalContext.current)
-    SegmentedBar(if (debug) SETTINGS_TABS + "Debug" else SETTINGS_TABS, tab, Modifier.fillMaxWidth().padding(bottom = 6.dp), onTab)
+    com.subspace.stickerlab.ui.common.NavTabs(if (debug) SETTINGS_TABS + "Debug" else SETTINGS_TABS, tab, Modifier.padding(bottom = 6.dp), height = 32.dp, onSelect = onTab)
 }
 
 /** The settings of tab [tab] ([SETTINGS_TABS]), each group a foldout. */
@@ -166,7 +169,7 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "Motion blur with fewer copies, and per-pixel values in Effect stack nodes with fewer steps, in the editor's preview: faster, a bit coarser (exports draw everything)", prefs.draftPreview, title = "Draft preview",
                 ) { v -> set { it.copy(draftPreview = v) } }
                 CompactToggle(
-                    "Finished frames stay on the graphics chip, fewer copies between effects. Looks exactly the same; Debug > Speedups compares", prefs.fastGpu, title = "Fast GPU paths",
+                    "Finished frames stay on the graphics chip (video exports too, straight into the encoder), and what does not change is drawn once. Looks exactly the same; Debug > Speedups compares", prefs.fastGpu, title = "Fast GPU paths",
                 ) { v -> set { it.copy(fastGpu = v) } }
                 CompactToggle(
                     "Glare, Bones, material looks, large Node effects and some 20 others (Neon edges, Gooey, Inflate…) take shorter ways that can differ faintly (mostly on edges and glows), in the editor and in exports", prefs.fastApproximate, title = "Fast approximate effects",
@@ -264,6 +267,9 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "A wire held over a node for a moment shows that node's sockets as a row of big ones at the top, to drop it on", prefs.nodeHoldFields, title = "Big sockets of a node held over",
                 ) { v -> set { it.copy(nodeHoldFields = v) } }
                 CompactToggle(
+                    "While a wire is held, the name of the field it would connect to at the top left of the node editor", prefs.nodeWireName, title = "Name the field a wire goes to",
+                ) { v -> set { it.copy(nodeWireName = v) } }
+                CompactToggle(
                     "One finger never moves the view (the node canvas and the unlocked preview), only two do", prefs.twoFingerPan, title = "Pan with two fingers only",
                 ) { v -> set { it.copy(twoFingerPan = v) } }
                 CompactToggle(
@@ -312,6 +318,14 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
             Foldout("settings/backup", "Presets & backup", Icons.Filled.Backup) {
                 PresetTransferSetting()
             }
+            Foldout("settings/saves", "Project saves", Icons.Filled.History) {
+                CompactSlider(
+                    "Saves per project", prefs.projectVersions.toFloat(), LabStore.MIN_VERSIONS.toFloat()..LabStore.MAX_VERSIONS.toFloat(), LabStore.DEFAULT_VERSIONS.toFloat(),
+                    { v -> v.roundToInt().let { n -> if (n != prefs.projectVersions) set { it.copy(projectVersions = n) } } }, {}, "%.0f", whole = true,
+                )
+                Note("Earlier states of a project to go back to, made while you edit and spread from minutes back to days back, and as many of your own on top. Find them by holding a project > Saves, or at the top of the editor's settings.")
+            }
+            Foldout("settings/trash", "Trash", Icons.Filled.Delete) { TrashSetting() }
         }
         else -> {
             Foldout("settings/precalc", "Preview cache", Icons.Filled.Cached) {

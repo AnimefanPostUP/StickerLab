@@ -305,8 +305,12 @@ object TextFx {
         var cursorStyle = 0
         var cursorColor = 0
         val h = l.glyphH
-        for (m in mods) {
-            if (!m.on || m.opacity <= 0f) continue
+        for (m0 in mods) {
+            if (!m0.on || m0.opacity <= 0f) continue
+            // a free direction: one of its own, and the way each letter is moved by it turned from there
+            val free = com.subspace.stickerlab.data.FreeDirection.parts(m0)
+            val m = free?.first ?: m0
+            val was = if (free != null) FloatArray(n * 2) { i -> if (i % 2 == 0) looks[i / 2].dx else looks[i / 2].dy } else null
             val speed = m.i("speed")
             val tt = if (!m.timing.isLinear || m.offset != 0f) m.timing.warp(shifted(t, m.offset), kotlin.math.abs(speed).coerceAtLeast(1)) else t
             when (m.type) {
@@ -519,6 +523,13 @@ object TextFx {
                     }
                 }
                 else -> TextFxMore.apply(m, tt, l, looks, deco)
+            }
+            if (free != null && was != null) {
+                val a = Math.toRadians(free.second.toDouble()); val ca = kotlin.math.cos(a).toFloat(); val sa = kotlin.math.sin(a).toFloat()
+                for (i in 0 until n) {
+                    val dx = looks[i].dx - was[i * 2]; val dy = looks[i].dy - was[i * 2 + 1]
+                    looks[i].dx = was[i * 2] + dx * ca - dy * sa; looks[i].dy = was[i * 2 + 1] + dx * sa + dy * ca
+                }
             }
         }
         c.save()

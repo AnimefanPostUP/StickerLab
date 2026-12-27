@@ -38,7 +38,7 @@ object NodeGpu {
         val tex = env.gpuTex?.takeIf { env.gpuTexAt == drawn } ?: arrayOfNulls<Layer>(plan.ir.images.size).also { env.gpuTex = it }
         env.gpuTexAt = drawn
         plan.ir.images.forEachIndexed { i, s -> if (s == ImgSrc.Layer) tex[i] = env.ctx.layer }
-        for (st in plan.run(env.copies.isNotEmpty())) if (tex[st.out] == null || !NodePlans.reusePasses || plan.perPass[(plan.ir.images[st.out] as ImgSrc.Stage).n]) when (st) {
+        for (st in plan.run(env.copies.isNotEmpty(), env.sliced != null)) if (tex[st.out] == null || !NodePlans.reusePasses || plan.perPass[(plan.ir.images[st.out] as ImgSrc.Stage).n]) when (st) {
             is NodeStage.Field -> tex[st.out] = field(g, plan, plan.code(st.v), env, vals, tex)
             is NodeStage.Blur -> {
                 var l = layerOf(g, plan, st.src, env, tex)
@@ -59,7 +59,7 @@ object NodeGpu {
                 } ?: done
             }
         }
-        val res = if (plan.outImg >= 0) layerOf(g, plan, plan.outImg, env, tex) else field(g, plan, plan.code(plan.out), env, vals, tex)
+        val res = if (plan.outImg >= 0 && env.sliced == null) layerOf(g, plan, plan.outImg, env, tex) else field(g, plan, plan.code(env.sliced ?: plan.out), env, vals, tex)
         res.draw(c, 0f, 0f, null)
         if (GpuFx.drawn.get()!![0] != drawn) env.gpuTex = null
         for ((node, i) in env.copies) env.copied(node, layerOf(g, plan, i, env, tex))

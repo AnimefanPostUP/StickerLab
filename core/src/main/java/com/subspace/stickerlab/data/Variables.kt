@@ -85,7 +85,7 @@ object Variables {
         doc.inputs.filter { it.variable == id && Props.exists(doc, it.path) }.map { it.path } +
             doc.drivers.filter { it.variable == id && Props.exists(doc, it.path) }.map { it.path } +
             allElements(doc).flatMap { el -> deep(el.mods).filter { it.gradientVar == id }.map { Props.mod(el.id, it.id) } } +
-            allElements(doc).filter { it.particleGradient == id }.map { Props.particlesAll(it.id) }
+            allElements(doc).filter { it.particleGradient == id || it.trailGradient == id }.map { Props.particlesAll(it.id) }
 
     /** Every element with the camera (it has effects too). */
     private fun allElements(doc: AnimDoc) = doc.elements + doc.camera
@@ -179,10 +179,13 @@ object Variables {
         var d0 = doc
         for (el in allElements(doc)) {
             val bound = deep(el.mods).filter { it.gradientVar == id }
-            if (bound.isEmpty() && el.particleGradient != id) continue
+            if (bound.isEmpty() && el.particleGradient != id && el.trailGradient != id) continue
             d0 = d0.updateElement(el.id) { e ->
                 bound.fold(e) { acc, m -> acc.updateMod(m.id) { it.copy(gradientVar = null) } }
-                    .copy(particleGradient = if (e.particleGradient == id) "" else e.particleGradient)
+                    .copy(
+                        particleGradient = if (e.particleGradient == id) "" else e.particleGradient,
+                        trailGradient = if (e.trailGradient == id) "" else e.trailGradient,
+                    )
             }
         }
         val doc = d0

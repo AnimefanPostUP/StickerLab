@@ -54,4 +54,14 @@ class CameraParallaxTest {
             assertEquals(panned.second.toFloat(), zeroed.second.toFloat(), 1f)
         }
     }
+
+    @Test fun invertedTheFarMovesMore() {
+        val lens = mapOf("panX" to 0.05f, "fov" to 0.8f)
+        val plain = box(emptyMap()); val panned = box(lens - "fov")
+        val inverted = box(lens + mapOf("parallax" to 1f, "parallaxInvert" to 1f))
+        assertTrue("moves more than the camera: $plain $panned $inverted", inverted.first < panned.first - 4)
+        assertEquals(plain.second.toFloat(), inverted.second.toFloat(), 1f)
+        // it belongs to the parallax: nothing in depth mode
+        assertEquals(box(lens), box(lens + ("parallaxInvert" to 1f)))
+    }
 }

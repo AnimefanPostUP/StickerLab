@@ -4,6 +4,7 @@ import com.subspace.stickerlab.data.Rig
 import com.subspace.stickerlab.data.TreeBone
 import com.subspace.stickerlab.data.WeightMap
 import java.util.Base64
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -19,10 +20,34 @@ object Weights {
     /** Grid cells per side of a new map. */
     const val RES = 64
 
+    /** Of one painted on: edges stay sharp, and narrow gaps lie between cells. */
+    const val PAINT_RES = 128
+
     /** Frame size in pixels the automatic weights are taken at (the blend is the same at any size). */
     private const val AUTO_PX = 512f
 
-    private val decoded = java.util.WeakHashMap<String, FloatArray>()
+    // (the last few only: the undo steps keep every map's text, not its shares)
+    private val decoded = object : LinkedHashMap<String, FloatArray>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?) = size > 8
+    }
+
+    /** The shares [f] ([ch] per cell) of a [from]² grid on a [to]² one, blended between the cells. */
+    fun resized(f: FloatArray, from: Int, ch: Int, to: Int): FloatArray {
+        val out = FloatArray(to * to * ch)
+        for (y in 0 until to) for (x in 0 until to) {
+            val gx = ((x + 0.5f) * from / to - 0.5f).coerceIn(0f, from - 1f); val gy = ((y + 0.5f) * from / to - 0.5f).coerceIn(0f, from - 1f)
+            sample(f, from, ch, gx, gy, out, (y * to + x) * ch)
+        }
+        return out
+    }
+
+    /** The shares at ([gx], [gy]) cells into a [res]² grid, blended between the cells, put at [at] of [out]. */
+    private fun sample(f: FloatArray, res: Int, ch: Int, gx: Float, gy: Float, out: FloatArray, at: Int) {
+        val ix = gx.toInt().coerceIn(0, maxOf(0, res - 2)); val iy = gy.toInt().coerceIn(0, maxOf(0, res - 2))
+        val fx = gx - ix; val fy = gy - iy
+        val a = (iy * res + ix) * ch; val b = if (res > 1) a + ch else a; val c = if (res > 1) a + res * ch else a; val d = c + (b - a)
+        for (j in 0 until ch) out[at + j] = (f[a + j] * (1 - fx) + f[b + j] * fx) * (1 - fy) + (f[c + j] * (1 - fx) + f[d + j] * fx) * fy
+    }
 
     /** The shares of [m] (cell by cell, [WeightMap.channels] per cell), 0..1. Cached per map. */
     fun decode(m: WeightMap): FloatArray {
@@ -46,8 +71,10 @@ object Weights {
     }
 
     /** Skin weights of [tree] from map [m] (local pixels; [s] = frame size in pixels). */
-    fun skin(m: WeightMap, tree: List<TreeBone>, s: Float): Skin {
-        val f = decode(m)
+    fun skin(m: WeightMap, tree: List<TreeBone>, s: Float): Skin = skin(m, decode(m), m, tree, s)
+
+    /** As above with the shares [f] over [m]'s grid; [of] = what tells them from others. */
+    internal fun skin(m: WeightMap, f: FloatArray, of: Any, tree: List<TreeBone>, s: Float): Skin {
         val ch = m.channels.size
         val res = m.res
         val body = tree.size
@@ -59,14 +86,16 @@ object Weights {
         val sx = res / (m.x1 - m.x0).coerceAtLeast(1e-4f)
         val sy = res / (m.y1 - m.y0).coerceAtLeast(1e-4f)
         return object : Skin {
-            override val key = m to s
+            override val key = of to s
             override fun weights(x: Float, y: Float, out: FloatArray) {
                 out.fill(0f)
                 val gx = ((x / s - m.x0) * sx - 0.5f).coerceIn(0f, res - 1f)
                 val gy = ((y / s - m.y0) * sy - 0.5f).coerceIn(0f, res - 1f)
                 val ix = gx.toInt().coerceAtMost(maxOf(0, res - 2)); val iy = gy.toInt().coerceAtMost(maxOf(0, res - 2))
                 val fx = gx - ix; val fy = gy - iy
-                for ((cx, cy, w) in arrayOf(Triple(ix, iy, (1 - fx) * (1 - fy)), Triple(ix + 1, iy, fx * (1 - fy)), Triple(ix, iy + 1, (1 - fx) * fy), Triple(ix + 1, iy + 1, fx * fy))) {
+                for (k in 0 until 4) {
+                    val cx = ix + (k and 1); val cy = iy + (k shr 1)
+                    val w = (if (k and 1 == 0) 1 - fx else fx) * (if (k shr 1 == 0) 1 - fy else fy)
                     if (w <= 0f || cx >= res || cy >= res) continue
                     val base = (cy * res + cx) * ch
                     for (c in 0 until ch) out[idx[c]] += f[base + c] * w
@@ -84,8 +113,13 @@ object Weights {
      * weights changes nothing until something is painted.
      */
     fun fromAuto(rig: Rig, x0: Float, y0: Float, x1: Float, y1: Float, smooth: Float, res: Int = RES): WeightMap {
-        val tree = rig.tree()
         val channels = listOf("") + rig.bones.map { it.id }
+        return WeightMap(res, x0, y0, x1, y1, channels, encode(auto(rig, channels, x0, y0, x1, y1, smooth, res)))
+    }
+
+    /** The shares of the automatic blend ([fromAuto]); [channels] = the body, then every bone. */
+    internal fun auto(rig: Rig, channels: List<String>, x0: Float, y0: Float, x1: Float, y1: Float, smooth: Float, res: Int): FloatArray {
+        val tree = rig.tree()
         val ch = channels.size
         val f = FloatArray(res * res * ch)
         val wt = FloatArray(tree.size + 1)
@@ -100,7 +134,7 @@ object Weights {
             Jiggle.weights(tree, x * AUTO_PX, y * AUTO_PX, AUTO_PX, smooth, wt)
             for (i in wt.indices) f[base + chOf[i]] += wt[i]
         }
-        return WeightMap(res, x0, y0, x1, y1, channels, encode(f))
+        return f
     }
 
     /** Bones of [rig] that [m] gives no weight anywhere (added after the weights were made): their ids. */
@@ -164,54 +198,73 @@ object Weights {
     fun dab(
         m: WeightMap, f: FloatArray, channels: List<String>, rig: Rig, c: Int, op: WeightOp,
         px: Float, py: Float, r: Float, strength: Float, more: Boolean, target: Float, dx: Float, dy: Float,
-        visible: ((Float, Float) -> Boolean)? = null,
+        /** Only these cells are painted and read (the part under the brush, [PictureMask.reach]); null = all. */
+        only: BooleanArray? = null,
+        /** How much of a dab's work this one does: fewer, the closer they lie (1 = dabs a third of the radius apart). */
+        part: Float = 1f,
+        /** As large as [f], to keep what was there before in (Blur / Smear). */
+        scratch: FloatArray? = null,
+        /** How strong it is from the rim (first) to the center (last); null = smooth. */
+        falloff: FloatArray? = null,
     ) {
         val res = m.res
         val ch = channels.size
-        val before = if (op == WeightOp.BLUR || op == WeightOp.SMEAR) f.copyOf() else f
         val cw = (m.x1 - m.x0) / res; val chh = (m.y1 - m.y0) / res
         val x0 = ((px - r - m.x0) / cw).toInt().coerceIn(0, res - 1); val x1 = ((px + r - m.x0) / cw).toInt().coerceIn(0, res - 1)
         val y0 = ((py - r - m.y0) / chh).toInt().coerceIn(0, res - 1); val y1 = ((py + r - m.y0) / chh).toInt().coerceIn(0, res - 1)
         val tmp = FloatArray(ch)
+        // a blur as wide on a finer grid
+        val near = maxOf(1, res / RES)
+        val reads = op == WeightOp.BLUR || op == WeightOp.SMEAR
+        val before = if (!reads) f else (scratch ?: FloatArray(f.size)).also { b ->
+            // (the rows read: the brush's, and what blur and smear look at beside it)
+            val room = near + kotlin.math.ceil(kotlin.math.abs(dy / chh)).toInt() + 1
+            val a = (y0 - room).coerceAtLeast(0) * res * ch; val z = ((y1 + room).coerceAtMost(res - 1) + 1) * res * ch
+            f.copyInto(b, a, a, z)
+        }
+        fun rate(a: Float) = if (part == 1f) a else 1f - (1f - a.coerceIn(0f, 1f)).pow(part)
         // the stroke in cells (smear pulls the shares along it)
         val sdx = dx / cw; val sdy = dy / chh
         for (cy in y0..y1) for (cx in x0..x1) {
             val x = m.x0 + (cx + 0.5f) * cw; val y = m.y0 + (cy + 0.5f) * chh
             val d = sqrt((x - px) * (x - px) + (y - py) * (y - py))
             if (d > r) continue
-            // only where the picture is visible (not over its gaps)
-            if (visible != null && !visible(x, y)) continue
-            val fall = (1f - d / r).let { it * it * (3 - 2 * it) }
+            if (only != null && !only[cy * res + cx]) continue
+            val fall = (1f - d / r).let { t -> if (falloff == null) t * t * (3 - 2 * t) else (t * (falloff.size - 1)).let { p -> val i = p.toInt().coerceIn(0, falloff.size - 2); falloff[i] + (falloff[i + 1] - falloff[i]) * (p - i) } }
             val k = (strength * fall).coerceIn(0f, 1f)
             if (k <= 0f) continue
             val base = (cy * res + cx) * ch
             when (op) {
                 WeightOp.ADD -> {
                     val v = f[base + c]
-                    val nv = if (more) v + (1f - v) * k * 0.35f else v - v * k * 0.35f - 0.02f * k
+                    val nv = if (more) v + (1f - v) * rate(k * 0.35f) else v - v * rate(k * 0.35f) - 0.02f * k * part
                     setShare(f, base, ch, c, nv) { nearestOther(rig, channels, c, x, y) }
                 }
                 WeightOp.SET -> {
                     val v = f[base + c]
-                    setShare(f, base, ch, c, v + (target - v) * (k * 0.5f).coerceAtMost(1f)) { nearestOther(rig, channels, c, x, y) }
+                    setShare(f, base, ch, c, v + (target - v) * rate(k * 0.5f)) { nearestOther(rig, channels, c, x, y) }
                 }
                 WeightOp.BLUR -> {
                     tmp.fill(0f)
                     var n = 0
-                    for (oy in -1..1) for (ox in -1..1) {
+                    for (oy in -near..near) for (ox in -near..near) {
                         val qx = cx + ox; val qy = cy + oy
-                        if (qx !in 0 until res || qy !in 0 until res) continue
+                        if (qx !in 0 until res || qy !in 0 until res || only?.get(qy * res + qx) == false) continue
                         val qb = (qy * res + qx) * ch
                         for (j in 0 until ch) tmp[j] += before[qb + j]
                         n++
                     }
-                    mixInto(f, base, ch, tmp, 1f / n, k * 0.6f)
+                    mixInto(f, base, ch, tmp, 1f / n, rate(k * 0.6f))
                 }
                 WeightOp.SMEAR -> {
+                    val gx = (cx - sdx).coerceIn(0f, res - 1f); val gy = (cy - sdy).coerceIn(0f, res - 1f)
                     val qx = (cx - sdx).roundToInt().coerceIn(0, res - 1); val qy = (cy - sdy).roundToInt().coerceIn(0, res - 1)
-                    val qb = (qy * res + qx) * ch
-                    for (j in 0 until ch) tmp[j] = before[qb + j]
-                    mixInto(f, base, ch, tmp, 1f, k * 0.8f)
+                    if (only?.get(qy * res + qx) == false) continue
+                    // between cells: short steps smear too (at an edge from the one cell: nothing from across it)
+                    val ix = gx.toInt().coerceIn(0, maxOf(0, res - 2)); val iy = gy.toInt().coerceIn(0, maxOf(0, res - 2))
+                    val inside = only == null || (0..3).all { o -> only[(iy + (o shr 1)) * res + ix + (o and 1)] }
+                    if (inside) sample(before, res, ch, gx, gy, tmp, 0) else before.copyInto(tmp, 0, (qy * res + qx) * ch, (qy * res + qx + 1) * ch)
+                    mixInto(f, base, ch, tmp, 1f, k)
                 }
             }
         }
@@ -262,39 +315,11 @@ object Weights {
         return if (best == c) channels.indexOf("").takeIf { it >= 0 && it != c } ?: -1 else best
     }
 
-    /** Heat color of every cell for channel [c]: gray = none (< 0.00001), else blue (little) to red (high). */
-    fun heat(m: WeightMap, c: Int): IntArray {
-        val f = decode(m)
-        val ch = m.channels.size
-        return IntArray(m.res * m.res) { cell ->
-            val w = if (c in 0 until ch) f[cell * ch + c] else 0f
-            if (w < 0.00001f) 0xFF808080.toInt()
-            else android.graphics.Color.HSVToColor(floatArrayOf(240f * (1f - w.coerceIn(0f, 1f)), 1f, 1f))
-        }
-    }
-
-    /** The color of every cell: the bones' colors mixed by their shares (ARGB, alpha = 255). */
-    fun colors(m: WeightMap, rig: Rig): IntArray {
-        val f = decode(m)
-        val ch = m.channels.size
-        val cols = m.channels.map { rig.colorOf(it) }
-        // mixed in linear light (blends stay bright instead of going muddy)
-        fun lin(v: Int) = (v / 255f).let { it * it }
-        val lr = FloatArray(ch) { lin((cols[it] shr 16) and 255) }
-        val lg = FloatArray(ch) { lin((cols[it] shr 8) and 255) }
-        val lb = FloatArray(ch) { lin(cols[it] and 255) }
-        return IntArray(m.res * m.res) { cell ->
-            var r = 0f; var g = 0f; var b = 0f; var sum = 0f
-            val base = cell * ch
-            for (j in 0 until ch) {
-                // a bone that is gone counts as the body
-                val w = f[base + j]
-                if (w <= 0f) continue
-                r += lr[j] * w; g += lg[j] * w; b += lb[j] * w; sum += w
-            }
-            if (sum > 0f) { r /= sum; g /= sum; b /= sum }
-            fun out(v: Float) = (sqrt(v.coerceIn(0f, 1f)) * 255f).roundToInt()
-            (0xFF shl 24) or (out(r) shl 16) or (out(g) shl 8) or out(b)
-        }
+    /** The distance of ([x], [y]) to the line from ([ax], [ay]) to ([bx], [by]). */
+    internal fun segment(x: Float, y: Float, ax: Float, ay: Float, bx: Float, by: Float): Float {
+        val vx = bx - ax; val vy = by - ay
+        val t = (((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy).coerceAtLeast(1e-12f)).coerceIn(0f, 1f)
+        val dx = x - ax - vx * t; val dy = y - ay - vy * t
+        return sqrt(dx * dx + dy * dy)
     }
 }

@@ -15,8 +15,9 @@ object GpuPassesDist {
     /**
      * A port that needs distances: outside the shape or inside it, reaching [cap] px (as the CPU's cap).
      * With [outline] both, from one search: `distOut` and `distIn` ([GpuDistance.OUTLINE]).
+     * [soft]: a material whose surface is smoothed by this share of its bevel ([Gx.heightOf]): always in passes of its own.
      */
-    class DistPort(val port: Port, val outside: Boolean, val outline: Boolean = false, val cap: Gx.() -> Float)
+    class DistPort(val port: Port, val outside: Boolean, val outline: Boolean = false, val soft: (Gx.() -> Float)? = null, val cap: Gx.() -> Float)
 
     /** Premultiplied [s] over the straight color [c] faded by [k]. */
     private const val OVER = """

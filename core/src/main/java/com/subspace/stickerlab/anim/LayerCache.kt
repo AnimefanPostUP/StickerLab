@@ -93,6 +93,24 @@ object LayerCache {
     /** Most recently used last. Guarded by `this`. */
     private val map = LinkedHashMap<String, Entry>(64, 0.75f, true)
     private var used = 0L
+    /** What the frames being drawn hold ([pins]), let go of ([drop]) or not: it stays in memory until they are drawn. */
+    private var pinned = 0L
+
+    /** A frame's pin on [e] taken or given back. */
+    private fun pin(e: Entry, by: Int) {
+        val before = e.pins
+        e.pins += by
+        if (before == 0 && e.pins > 0) pinned += e.bytes else if (before > 0 && e.pins == 0) pinned -= e.bytes
+    }
+
+    /**
+     * There is room for another [bytes] next to what the frames being drawn hold. A frame of many
+     * copies (a depth cut into slices) asks for more than the budget in one go, and nothing of it can
+     * be freed before it is drawn: the rest of it is drawn without keeping it.
+     */
+    @Synchronized
+    fun fits(bytes: Long): Boolean = pinned + bytes <= cap
+
     @Volatile var budget = 256L shl 20
         private set
     /** Off when keeping layers failed (no [android.graphics.HardwareBufferRenderer] before Android 14, or an error). */
@@ -130,7 +148,7 @@ object LayerCache {
         val e = map[key]
         if (e == null) { misses++; allMisses++; return null }
         hits++; allHits++
-        e.pins++
+        pin(e, 1)
         pins += e
         return e
     }
@@ -168,7 +186,7 @@ object LayerCache {
         map.remove(e.key)?.let { drop(it) }
         map[e.key] = e
         used += e.bytes
-        e.pins++
+        pin(e, 1)
         pins += e
         trimTo(cap)
         trimCount()
@@ -201,7 +219,7 @@ object LayerCache {
     @Synchronized
     fun release(pins: MutableList<Entry>) {
         for (e in pins) {
-            e.pins--
+            pin(e, -1)
             if (e.dropped && e.pins == 0) free(e)
         }
         pins.clear()
@@ -297,7 +315,8 @@ object LayerCache {
         val mi = ActivityManager.MemoryInfo()
         am.getMemoryInfo(mi)
         val held = synchronized(this) { used }
-        val headroom = mi.availMem - mi.threshold + held
+        // (the layers a frame draws and does not keep need room too)
+        val headroom = mi.availMem - mi.threshold + held - NodePool.PIECE_BYTES
         val b = (headroom / 4 * 3).coerceIn(MIN_BYTES, limit.coerceAtLeast(MIN_BYTES))
         val (h, m) = synchronized(this) { (hits to misses).also { hits = 0; misses = 0 } }
         if (b != budget || h + m > 0) {

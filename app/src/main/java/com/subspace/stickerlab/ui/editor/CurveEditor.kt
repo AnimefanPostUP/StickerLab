@@ -376,7 +376,7 @@ private fun PathMiniMap(path: com.subspace.stickerlab.data.PathMotion, progress:
     }
 }
 
-private fun DrawScope.drawCurve(curve: TimeCurve, u: Float, accent: Color, grid: Color, inset: Float = 0f, markers: List<Pair<String, Float>> = emptyList()) {
+internal fun DrawScope.drawCurve(curve: TimeCurve, u: Float, accent: Color, grid: Color, inset: Float = 0f, markers: List<Pair<String, Float>> = emptyList()) {
     val m = GraphMap(size.width, size.height, inset)
     fun pt(x: Float, y: Float) = m.at(x, y)
     m.drawFrame(this, grid, rows = 4)

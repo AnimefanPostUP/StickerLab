@@ -265,7 +265,7 @@ float pedge(float x, float y) {
     float k = 0.4 + 0.75 * sdiff(nv, A.y); float s = sspec(nv, A.y, A.w) * A.z;
     return o4(mx(c.rgb, c.rgb * k + s, amt), c.a);""", HELP) { g ->
             f4("A", 3f + g.p("bevel") * 0.4f * g.rad, lightDeg(g), 1.7f * g.p("shine"), 25f * g.p("gloss"))
-        }, outside = false) { capOf(3f + p("bevel") * 0.4f * rad) },
+        }, outside = false, soft = { puffSoft() }) { capOf(3f + p("bevel") * 0.4f * rad) },
 
         ModType.WET_GLOSS to DistPort(Port("""
     float4 c = here(p);

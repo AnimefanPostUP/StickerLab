@@ -30,7 +30,7 @@ object NodeReach {
         val g = m.graph ?: NodeDefaults.graph
         val plan = NodePlans.of(g, m)
         // (all passes, also when only one is drawn)
-        val key = listOf(System.identityHashCode(plan), m.params - NodeCopies.PASS, m.colors, s, half, g.nodes.mapNotNull { it.motion }, g.nodes.map { it.mods })
+        val key = listOf(System.identityHashCode(plan), NodeCopies.whole(m.params), m.colors, s, half, g.nodes.mapNotNull { it.motion }, g.nodes.map { it.mods })
         synchronized(cache) { cache[key] }?.let { return it }
         val r = runCatching { compute(plan, m, s, half) }.getOrDefault(0f).coerceIn(0f, 2f * s)
         synchronized(cache) { cache[key] = r }
@@ -159,7 +159,7 @@ object NodeReach {
     }
 
     /** The per-frame inputs on the stand-in frame ([NodeEnv.inputs] with made-up geometry). */
-    private fun inputs(ir: Ir, m: VisualMod, t: Float, iter: Float, iters: Float, s: Float, box: FloatArray): FloatArray {
+    internal fun inputs(ir: Ir, m: VisualMod, t: Float, iter: Float, iters: Float, s: Float, box: FloatArray): FloatArray {
         val g = m.graph ?: NodeDefaults.graph
         val bw = box[2] - box[0]; val bh = box[3] - box[1]
         val motions = HashMap<String, FloatArray>()

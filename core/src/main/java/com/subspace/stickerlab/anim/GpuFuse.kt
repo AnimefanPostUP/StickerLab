@@ -39,7 +39,7 @@ object GpuFuse {
     fun colors(t: ModType) = t in COLORS
 
     /** [m] may be part of a run (whether it really can is seen when it is asked for its [Part]). */
-    fun may(m: VisualMod): Boolean = m.blend in BLENDS && m.spec.direction == null &&
+    fun may(m: VisualMod): Boolean = m.blend in BLENDS && !com.subspace.stickerlab.data.SharedFx.used(m) && !com.subspace.stickerlab.data.ExtraSpecs.used(m) && m.spec.direction == null &&
         // (a strobe in a color draws that over the picture)
         (m.type != ModType.STROBE || (m.p("random") == 0f && android.graphics.Color.alpha(m.c("color")) == 0)) &&
         // (these two look at one color channel, or at all three together, in a pass of their own)

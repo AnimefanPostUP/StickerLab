@@ -85,6 +85,12 @@ object VideoExport {
      * Returns the loop's length in µs (where the next copy starts).
      */
     private suspend fun encode(images: Map<String, Bitmap>, doc0: AnimDoc, file: File, progress: (Int, Int) -> Unit): Long {
+        if (GpuVideo.usable && android.os.Build.VERSION.SDK_INT >= 34) {
+            try { return encodeOnGpu(images, doc0, file, progress) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
+                coroutineContext.ensureActive()
+                GpuVideo.fail(e)
+            }
+        }
         val doc = Migration.upgrade(doc0)
         val o = doc.output
         val size = edge(o.size)
@@ -92,18 +98,10 @@ object VideoExport {
         val frameUs = Math.round(1_000_000.0 / o.fps)
         val prepared = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
 
-        // the bitrate grows with the picture; within what the encoder takes
-        val want = max(1_500_000L, (size.toLong() * size * fps * 0.35).toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val bitrate = caps?.bitrateRange?.let { want.coerceIn(it.lower, it.upper) } ?: want
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size, size).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-            setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-            setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-        }
+        val format = format(size, fps).apply { setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible) }
         file.parentFile?.mkdirs()
         file.delete()
-        val codec = encoder?.let { runCatching { MediaCodec.createByCodecName(it.name) }.getOrNull() } ?: MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        val codec = codec()
         val muxer = MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         var track = -1
         var muxing = false
@@ -185,6 +183,82 @@ object VideoExport {
             if (muxing) runCatching { muxer.stop() }
             muxer.release()
         }
+    }
+
+    private fun codec() = encoder?.let { runCatching { MediaCodec.createByCodecName(it.name) }.getOrNull() } ?: MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+
+    private fun format(size: Int, fps: Int): MediaFormat {
+        // the bitrate grows with the picture; within what the encoder takes
+        val want = max(1_500_000L, (size.toLong() * size * fps * 0.35).toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val bitrate = caps?.bitrateRange?.let { want.coerceIn(it.lower, it.upper) } ?: want
+        return MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size, size).apply {
+            setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+            setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+        }
+    }
+
+    /** [encode] with the frames drawn into the encoder's own buffers ([GpuVideo]). Throws when any of it does not work here. */
+    @androidx.annotation.RequiresApi(34)
+    private suspend fun encodeOnGpu(images: Map<String, Bitmap>, doc0: AnimDoc, file: File, progress: (Int, Int) -> Unit): Long {
+        val doc = Migration.upgrade(doc0)
+        val o = doc.output
+        val size = edge(o.size)
+        val frameUs = Math.round(1_000_000.0 / o.fps)
+        val prepared = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
+        val fps = o.fps.roundToInt().coerceIn(1, com.subspace.stickerlab.data.OutputSettings.MAX_FREE_FPS)
+        val back = o.matteArgb or (0xFF shl 24)
+        file.parentFile?.mkdirs()
+        file.delete()
+        val codec = codec()
+        var muxer: MediaMuxer? = null
+        var drain: GpuVideo.Drain? = null
+        var input: android.view.Surface? = null
+        var feed: GpuVideo.Feed? = null
+        var first: IntArray? = null
+        try {
+            codec.configure(with(GpuVideo) { format(size, fps).forPictures() }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            input = codec.createInputSurface()
+            val mux = MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also { muxer = it }
+            codec.start()
+            val out = GpuVideo.Drain(codec, mux).also { drain = it }
+            val into = GpuVideo.Feed(input, size, back).also { feed = it }
+            progress(0, 0)
+            ParallelFrames.frames(
+                o.frames, ParallelFrames.workers(size, export = true),
+                worker = { FrameRenderer(size, keepLayers = true, exact = true) },
+                frame = { r, f -> r.picture(prepared, doc, f / o.frames.toFloat()) },
+                use = { f, pic ->
+                    try {
+                        coroutineContext.ensureActive()
+                        out.check()
+                        if (f == 0) first = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).let { b ->
+                            val c = Canvas(b); c.drawColor(back)
+                            val soft = if (pic.config == Bitmap.Config.HARDWARE) pic.copy(Bitmap.Config.ARGB_8888, false) else pic
+                            c.drawBitmap(soft, 0f, 0f, null)
+                            if (soft !== pic) soft.recycle()
+                            GpuVideo.colors(b).also { b.recycle() }
+                        }
+                        into.put(pic, f * frameUs)
+                    } finally { pic.recycle() }
+                    progress(f + 1, out.written)
+                },
+            )
+            codec.signalEndOfInputStream()
+            out.finish()
+            check(out.written == o.frames) { "${out.written} of ${o.frames} frames came out" }
+            progress(o.frames, o.frames)
+        } finally {
+            drain?.stop()
+            feed?.close()
+            runCatching { codec.stop() }
+            codec.release()
+            input?.release()
+            if (drain?.muxing == true) runCatching { muxer?.stop() }
+            runCatching { muxer?.release() }
+        }
+        GpuVideo.check(file, size, first!!)
+        return o.frames * frameUs
     }
 
     /**

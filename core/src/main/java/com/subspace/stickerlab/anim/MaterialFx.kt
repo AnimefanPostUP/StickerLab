@@ -101,6 +101,10 @@ private val CHROME_FINISHES: List<IntArray> = listOf(
     longArrayOf(0xFF2A1A00, 0xFF9A6A10, 0xFFFFF0B0, 0xFF4A3000, 0xFFC89020, 0xFFFFE080),
     longArrayOf(0xFF101010, 0xFF404248, 0xFFFFFFFF, 0xFF18181C, 0xFF6A6C72, 0xFFD8DAE0),
     longArrayOf(0xFF3A0CA3, 0xFF00B4D8, 0xFFCAFFBF, 0xFFFF006E, 0xFFFFBE0B, 0xFFE0C3FC),
+    longArrayOf(0xFF2B0F06, 0xFF8A3E1C, 0xFFFFD2B0, 0xFF4A1C0C, 0xFFC0673A, 0xFFFFB58A),
+    longArrayOf(0xFF3A1820, 0xFFB06A72, 0xFFFFF0EC, 0xFF5E2A34, 0xFFD99A96, 0xFFFFDAD2),
+    longArrayOf(0xFF1B0B3A, 0xFF7A2C8F, 0xFFFFD27A, 0xFF2A0F3C, 0xFFE8506A, 0xFFFFB04A),
+    longArrayOf(0xFF061428, 0xFF1E4E86, 0xFFE2F3FF, 0xFF0A1C34, 0xFF3F7FB8, 0xFFB4DCF8),
 ).map { a -> IntArray(a.size) { a[it].toInt() } }
 
 fun Effects.chrome(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
@@ -109,7 +113,11 @@ fun Effects.chrome(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val tint = m.c("tint")
     val amt = m.p("amount")
     // sky above, dark horizon, warm ground: a classic chrome reflection
-    val lut = CHROME_FINISHES[m.i("finish").coerceIn(0, CHROME_FINISHES.size - 1)]
+    val lut = if (m.i("finish") >= CHROME_FINISHES.size) {
+        // from the first color to the second and back, over a dark horizon
+        val a = m.c("own1") or 0xFF000000.toInt(); val b = m.c("own2") or 0xFF000000.toInt()
+        intArrayOf(a, Px.lerp(a, b, 0.5f), b, Px.lerp(a, 0xFF000000.toInt(), 0.6f), Px.lerp(a, b, 0.6f), Px.lerp(b, -1, 0.3f))
+    } else CHROME_FINISHES[m.i("finish").coerceIn(0, CHROME_FINISHES.size - 1)]
     if (this is GpuEffects) GpuPixelOps.chrome(bands, shift, tint, amt, lut, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         val d = Px.distance(src, w, h, cap = 12f)
@@ -317,16 +325,7 @@ fun Effects.paperSticker(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     }
     if (border >= 0.5f) {
         val al = alphaMask(ctx.layer, 0f)
-        val rings = if (border > 6f) 3 else if (border > 2.5f) 2 else 1
-        for (ring in 1..rings) {
-            val rr = border * ring / rings
-            val steps = (8 + rr * 2).toInt().coerceIn(8, 32)
-            for (k in 0 until steps) {
-                val a = TAU * k / steps
-                drawTinted(c, al, rr * cos(a), rr * sin(a), col, Color.alpha(col))
-            }
-        }
-        drawTinted(c, al, 0f, 0f, col, Color.alpha(col))
+        drawTintedRings(c, al, col, border, middle = true)
     }
     ctx.layer.draw(c, 0f, 0f, null)
     // paper grain over everything drawn so far (kept inside its shape)

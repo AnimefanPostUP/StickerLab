@@ -43,12 +43,21 @@ object GpuFast {
     @Volatile var areas = false
     /** Elements with nothing to see in the frame (faded out, or outside it) are not drawn ([FrameRenderer]). On the CPU too. */
     @Volatile var cull = false
+    /** The copies an outline or a strong glow is made of are put together by one shader ([TintedCopies]). */
+    @Volatile var rings = false
+    /** Any effect known not to change over time ([LoopPeriod.timeless]) counts for [still], not only the common ones. */
+    @Volatile var timeless = false
+    /** The effects before the one that cuts an element into depth slices or copies are drawn once for all of them ([FrameRenderer]). */
+    @Volatile var starts = false
+    /** Exported video frames go from the graphics chip straight to the encoder ([GpuVideo], Android 14+). */
+    @Volatile var encoder = false
     /** Shadow tendrils are drawn on the GPU. Always on, like most effects'; off only to compare (Settings → Debug). */
     @Volatile var tendrils = true
 
     fun set(same: Boolean, approximately: Boolean) {
         on = same; approximate = approximately
         frames = same; reads = same; direct = same; still = same; flat = same; areas = same; cull = same
+        rings = same; timeless = same; starts = same; encoder = same
         textures = approximately; mesh = approximately; light = approximately; passes = approximately
         fuse = approximately; share = approximately
     }

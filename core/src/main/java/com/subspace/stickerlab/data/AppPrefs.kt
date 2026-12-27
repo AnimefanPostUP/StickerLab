@@ -121,6 +121,8 @@ data class AppSettings(
     val previewToolsShown: Boolean = true,
     /** The selected element's box with its turn and scale handles on the paused preview, while no transform tool is on. */
     val transformBox: Boolean = true,
+    /** The menus' previews drawn by an older version of the app are kept (else a new version draws them all again). */
+    val keepPreviews: Boolean = true,
     val previewButtonsShown: Boolean = true,
     /** The small hierarchy reaches up past the bottom menu to the top, see-through and faded (over the preview). */
     val hierarchyTall: Boolean = false,
@@ -157,6 +159,10 @@ data class AppSettings(
     val boneJointSpeed: Float = 0.25f,
     /** Pictures per row in the add-effect / add-motion menus and the prefabs ([MIN_PICKER_COLUMNS]..[MAX_PICKER_COLUMNS]). */
     val pickerColumns: Int = 4,
+    /** Particles per row in the list of a system's different particles. */
+    val particleColumns: Int = 8,
+    /** Editor preview: what the noise does to the selected system's particles is drawn over them. */
+    val noiseOverlay: Boolean = false,
     /** Edge (px) of the live previews in the add-effect / add-motion menus (drawn on the selected sticker). */
     val livePreviewPx: Int = DEFAULT_PREVIEW_PX,
     /** Edge (px) of the cached menu previews (on the app logo / sample text; backgrounds a bit smaller). */
@@ -182,6 +188,8 @@ data class AppSettings(
     @SerialName("gpuApproximate") val fastApproximate: Boolean = true,
     /** Power save: the editor renders the loop's frames ahead only while it plays; paused, only the frame shown. */
     val powerSave: Boolean = false,
+    /** Earlier versions each project keeps ([LabStore.keepVersions]). */
+    val projectVersions: Int = LabStore.DEFAULT_VERSIONS,
     /** Add-effect menu: every effect shows its cached preview (on the logo), none is drawn on the sticker. */
     val effectPreviewsOnSticker: Boolean = false,
     /** Add-motion menu: every motion shows its cached preview (on the logo), none is drawn on the sticker. */
@@ -252,6 +260,8 @@ data class AppSettings(
     val nodeDock: Boolean = false,
     /** Node editor: a wire held over a node shows that node's sockets as big fields at the canvas's top. */
     val nodeHoldFields: Boolean = true,
+    /** Node editor: while a wire is held, the name of the field it would go to at the canvas's top left. */
+    val nodeWireName: Boolean = true,
     /** Node editor: a node put into a wire moves the nodes before it left when there is no room for it. */
     val nodeInsertMoves: Boolean = true,
     /** Node editor: deleting a node between others moves the nodes before it right, closing the gap. */
@@ -337,18 +347,23 @@ class AppPrefs private constructor(context: Context) {
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
-    private fun load(): AppSettings = runCatching {
-        if (file.exists()) json.decodeFromString<AppSettings>(file.readText()) else AppSettings()
-    }.getOrDefault(AppSettings())
+    init { keep() }
+
+    private fun keep() { LabStore.keepVersions = _settings.value.projectVersions.coerceIn(LabStore.MIN_VERSIONS, LabStore.MAX_VERSIONS) }
+
+    private fun load(): AppSettings = SafeFile.read(file) { json.decodeFromString<AppSettings>(it) } ?: AppSettings()
+
+    private val waiting = java.util.concurrent.atomic.AtomicBoolean()
 
     @Synchronized
     fun update(change: (AppSettings) -> AppSettings) {
         _settings.update(change)
-        runCatching {
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(json.encodeToString(_settings.value))
-            tmp.renameTo(file)
-        }
+        keep()
+        // stored in the background, once for many changes in a row: making sure of it takes a moment, a dragged panel would stutter
+        if (waiting.compareAndSet(false, true)) writer.schedule({
+            waiting.set(false)
+            runCatching { SafeFile.store(file, json.encodeToString(_settings.value)) }
+        }, 200, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
     /** Puts [s] in place of all settings (a restored backup). */
@@ -356,6 +371,7 @@ class AppPrefs private constructor(context: Context) {
 
     companion object {
         @Volatile private var instance: AppPrefs? = null
+        private val writer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "settings").apply { isDaemon = true } }
 
         fun get(context: Context): AppPrefs =
             instance ?: synchronized(this) { instance ?: AppPrefs(context.applicationContext).also { instance = it } }

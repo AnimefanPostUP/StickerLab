@@ -139,6 +139,14 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         chained = null
     }
 
+    override fun resultAsPicture() {
+        val sh = chained ?: return
+        chained = null
+        ShaderLayer(sh).draw(result!!.canvas, 0f, 0f, null)
+    }
+
+    override fun drewFar() { drewIn = null }
+
     /** A chained result put onto [layer] as [endResult] would; null = it has to be drawn as a picture. */
     private fun endChained(res: Shader, layer: Layer, clip: Boolean, blend: ModBlend, opacity: Float): Layer? {
         val base = (layer as? ShaderLayer) ?: return null
@@ -269,6 +277,16 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         mask.layer.draw(c, mask.x + dx, mask.y + dy, paint)
         c.restoreToCount(n)
         paint.colorFilter = null
+    }
+
+    override fun drawTintedAll(c: Canvas, mask: Mask, xy: FloatArray, color: Int, alphas: IntArray) {
+        // (while the edge is repeated the shader would read it past the layer too, a copy ends there)
+        if (!GpuFast.rings || alphas.size < 2 || alphas.size > TintedCopies.MOST || EdgeClamp.on || mask.x != 0f || mask.y != 0f) return super.drawTintedAll(c, mask, xy, color, alphas)
+        val rs = GpuPorts.make("tinted copies", TintedCopies.of(alphas.size)) { TintedCopies.set(this, xy, color, alphas) }
+            ?: return super.drawTintedAll(c, mask, xy, color, alphas)
+        val l = shaded(mask.layer, rs)
+        if (GpuFast.areas) (l as? NodeLayer)?.area = Areas.grown(mask.layer.area, xy.maxOf { kotlin.math.abs(it) } + 1f)
+        l.draw(c, 0f, 0f, null)
     }
 
     /** The layer drawn on the GPU on its own and read back (CPU pixel effects; like [drawMesh]). */

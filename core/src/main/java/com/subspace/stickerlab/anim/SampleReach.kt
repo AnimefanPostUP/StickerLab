@@ -153,10 +153,10 @@ object SampleReach {
             // wedges turned around the middle: what is as far from it as the result's corner is
             ModType.KALEIDOSCOPE -> {
                 val c = fx.anchorOr(ctx, m, ctx.center)
-                val corner = kotlin.math.hypot(max(c.x - lo, hi - c.x), max(c.y - lo, hi - c.y)) / m.p("zoom").coerceAtLeast(0.05f) + max(abs(m.p("shift")), abs(m.p("shiftY"))) * ctx.radius
+                val corner = kotlin.math.hypot(max(c.x - lo, hi - c.x), max(c.y - lo, hi - c.y)) / (m.p("zoom").coerceAtLeast(0.05f) * (1f - 0.4f * m.p("breathe"))) + (max(abs(m.p("shift")), abs(m.p("shiftY"))) + 0.35f * m.p("wander")) * ctx.radius
                 note(c.x - corner, c.y); note(c.x + corner, c.y); note(c.x, c.y - corner); note(c.x, c.y + corner)
             }
-            ModType.WAVE -> far = margin * N + m.p("amount") * 0.06f * N
+            ModType.WAVE -> far = margin * N + m.p("amount") * 0.06f * N * (1f + 0.6f * m.p("second"))
             ModType.RGB_SPLIT -> far = margin * N + m.p("amount") * 0.04f * N * 1.2f
             else -> {
                 val g = Gx(fx, m, ctx)

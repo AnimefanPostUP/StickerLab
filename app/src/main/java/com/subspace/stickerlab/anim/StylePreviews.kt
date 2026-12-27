@@ -44,8 +44,8 @@ import kotlin.math.ceil
  * variation and text effect (on a sample text; the same in every project), and every other
  * effect and motion on the app's logo as a stand-in sticker (shown in the add menus until the
  * previews on the selected sticker are drawn). Settings can draw them all ahead
- * ([precalculate]) and clear them ([clear]). A new app version starts a fresh cache (the
- * drawing may have changed).
+ * ([precalculate]) and clear them ([clear]). A new app version takes over what the last one drew
+ * (Settings: [com.subspace.stickerlab.data.AppSettings.keepPreviews]), or starts a fresh cache (the drawing may have changed).
  */
 object StylePreviews {
     const val THUMB = 128
@@ -76,9 +76,15 @@ object StylePreviews {
             val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
             "${pi.longVersionCode}-${pi.lastUpdateTime}"
         }.getOrDefault("0")
-        val root = root(ctx)
+        return folderFor(root(ctx), stamp, com.subspace.stickerlab.data.AppPrefs.get(ctx).settings.value.keepPreviews).also { dirCache = it }
+    }
+
+    /** Version [stamp]'s folder in [root], the only one there after this; [keep]: with what the version before it drew. */
+    internal fun folderFor(root: File, stamp: String, keep: Boolean): File {
+        val mine = File(root, stamp)
+        if (keep && !mine.exists()) root.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.lastModified() }?.renameTo(mine)
         root.listFiles()?.filter { it.name != stamp }?.forEach { it.deleteRecursively() }
-        return File(root, stamp).also { it.mkdirs(); dirCache = it }
+        return mine.also { it.mkdirs() }
     }
 
     /** The edge of the cached previews (Settings › Caching); backgrounds are drawn at [bgPx]. */

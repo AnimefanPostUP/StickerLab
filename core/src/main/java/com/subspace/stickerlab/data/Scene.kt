@@ -320,10 +320,14 @@ data class Element(
     val particleColors: Map<String, Int> = emptyMap(),
     /** PARTICLES: a sticker element whose picture is used as the particle (empty = the shape). */
     val particleSprite: String = "",
+    /** PARTICLES: the shapes a particle is put together from ([ParticleStack]); empty = just the system's own. */
+    val particleLayers: List<ParticleLayer> = emptyList(),
     /** PARTICLES: the anchor that direction / gravity in "Anchor" space point away from / toward (empty = the emitter's center). */
     val particleAnchor: String = "",
     /** PARTICLES: the GRADIENT [InputVariable] of the gradient color modes (empty = none: color 1 → 2). */
     val particleGradient: String = "",
+    /** PARTICLES: the same for the trails' own gradient. */
+    val trailGradient: String = "",
     /**
      * PARTICLES: the distribution curve of each randomizer ([ParticleSpecs.RANDOMIZERS] key → points,
      * x = a uniform random 0..1, y = where in the range it lands); missing = even.

@@ -23,16 +23,16 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Pop-in scale for one cycle position [u]: overshoots in, holds, shrinks away at the end. */
-private fun popScale(u: Float): Float = when {
+internal fun popScale(u: Float): Float = when {
     u < 0.15f -> { val x = u / 0.15f; x * (1f + 0.35f * sin(PIF * x)) }
     u < 0.85f -> 1f
     else -> 1f - (u - 0.85f) / 0.15f
 }
 
-private fun Effects.outlinedText(c: Canvas, s: String, x: Float, y: Float, size: Float, fill: Int, edge: Int, bold: Boolean = true) {
+internal fun Effects.outlinedText(c: Canvas, s: String, x: Float, y: Float, size: Float, fill: Int, edge: Int, bold: Boolean = true, face: Typeface? = null) {
     paint.reset(); paint.isAntiAlias = true
     paint.textSize = size; paint.textAlign = Paint.Align.CENTER
-    paint.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    paint.typeface = face ?: if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
     paint.style = Paint.Style.STROKE; paint.strokeWidth = size * 0.16f; paint.strokeJoin = Paint.Join.ROUND
     paint.color = edge
     c.drawText(s, x, y, paint)
@@ -124,7 +124,7 @@ fun Effects.emotionMark(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-private val SYMBOLS = arrayOf("!", "?", "…", "Zzz", "♪", "!?", "♥", "★", "!!!", "??", "\$", "♫", "✓", "✗")
+internal val SYMBOLS = arrayOf("!", "?", "…", "Zzz", "♪", "!?", "♥", "★", "!!!", "??", "\$", "♫", "✓", "✗")
 
 fun Effects.symbolPop(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     val p = topAnchor(ctx, m)

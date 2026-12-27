@@ -283,15 +283,21 @@ class Gx(
 
     // ---- shapes from the alpha ------------------------------------------------------------------------
 
+    /**
+     * How far (in bevels) an inflated surface is smoothed: the distance to an uneven outline has a fold
+     * running in from every bump of it, and a ridge down the middle of every arm.
+     */
+    fun puffSoft(): Float = 0.05f + 0.6f * p("smooth")
+
     /** A height 0..1 per pixel that rises over [bevel] px from the shape's edge (round = a dome profile). */
-    fun heightOf(src: IntArray, bevel: Float, round: Boolean = true): FloatArray {
+    fun heightOf(src: IntArray, bevel: Float, round: Boolean = true, soft: Float = 0.15f): FloatArray {
         val d = Px.distance(src, w, h, cap = bevel * 1.5f + 2f)
         val b = bevel.coerceAtLeast(1f)
         for (i in d.indices) {
             val k = cl(d[i] / b)
             d[i] = if (round) sqrt(1f - (1f - k) * (1f - k)) else k
         }
-        return Px.blur(d, w, h, max(1, (b * 0.15f).roundToInt()))
+        return Px.blur(d, w, h, max(1, (b * soft).roundToInt()))
     }
 
     private val nrm = FloatArray(3)

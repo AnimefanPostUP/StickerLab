@@ -1,5 +1,10 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -58,18 +63,14 @@ fun RandomizerControl(el: Element, rz: ParticleSpecs.Randomizer, vm: EditorViewM
     val lo = minOf(lo0, hi0).coerceIn(rz.min, rz.max)
     val hi = maxOf(lo0, hi0).coerceIn(rz.min, rz.max)
     val pts = el.particleDist[rz.key]?.takeIf { it.size >= 2 }
-    val preset = ParticleSpecs.DISTRIBUTIONS.firstOrNull { (_, p) -> p == (pts ?: ParticleSpecs.DISTRIBUTIONS[0].second) }?.first
-    val customKey = "ps/dist/${rz.key}"
-    val custom = preset == null || com.subspace.stickerlab.ui.common.Folds.isOpen(customKey, false)
-    fun setPts(p: List<CurvePoint>?, live: Boolean) = vm.editSel(live) {
-        it.copy(particleDist = if (p == null) it.particleDist - rz.key else it.particleDist + (rz.key to p))
-    }
     Column(
         Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)).padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Casino, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+            // a setting that is random: the die makes it one value again
+            if (rz.key in ParticleSpecs.RANDOM_FIELDS) RandomButton(true, rz.label) { vm.editSel { ParticleSpecs.setRandom(it, rz.key, false) } }
+            else Icon(Icons.Filled.Casino, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
             Text(" Random: " + rz.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1)
             // the ends: tapped, the property popup (link, make an input, curve…)
             val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
@@ -88,45 +89,168 @@ fun RandomizerControl(el: Element, rz: ParticleSpecs.Randomizer, vm: EditorViewM
             Text(" – ", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
             end(if (loFirst) rz.hiKey else rz.loKey, hi)
         }
-        RangeSlider(
-            value = lo..hi,
-            onValueChange = { r -> vm.editSel(live = true) { it.copy(particles = it.particles + (rz.loKey to r.start) + (rz.hiKey to r.endInclusive)) } },
-            onValueChangeFinished = vm::commit,
-            valueRange = rz.min..rz.max,
-            modifier = Modifier.fillMaxWidth().height(30.dp),
-        )
-        // where the particles land: 40 even steps through the curve, as ticks over the range
-        val tick = MaterialTheme.colorScheme.primary
-        val track = MaterialTheme.colorScheme.outlineVariant
-        Canvas(Modifier.fillMaxWidth().height(10.dp).padding(horizontal = 10.dp)) {
-            val f = pts?.let { p -> Curves.spline(p.map { Curves.Pt(it.x, it.y) }) }
-            val span = (rz.max - rz.min).takeIf { it > 0f } ?: 1f
-            drawLine(track, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1f)
-            for (i in 0 until 40) {
-                val u = (i + 0.5f) / 40f
-                val v = lo + (hi - lo) * (f?.invoke(u) ?: u)
-                val x = (v - rz.min) / span * size.width
-                drawLine(tick.copy(alpha = 0.7f), Offset(x, 0f), Offset(x, size.height), 2f)
-            }
-        }
-        Text("Distribution", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp, top = 2.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            ParticleSpecs.DISTRIBUTIONS.forEachIndexed { i, (name, p) ->
-                FilterChip(
-                    preset == name && !custom, {
-                        com.subspace.stickerlab.ui.common.Folds.set(customKey, false)
-                        setPts(if (i == 0) null else p, false)
-                    },
-                    label = { Text(name, fontSize = 10.sp) }, modifier = Modifier.height(26.dp),
+        fun setRange(a: Float, b: Float) = vm.editSel(live = true) { it.copy(particles = it.particles + (rz.loKey to a) + (rz.hiKey to b)) }
+        val angle = rz.format.endsWith("°") && rz.key != "hueR"
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (angle) AngleDial(
+                rz.label, Modifier.size(104.dp), null, from = lo, to = hi, shares = remember(pts) { spreadOver(pts) }, onDone = vm::commit,
+                onRange = { a, b -> setRange(a.coerceIn(rz.min, rz.max), b.coerceIn(rz.min, rz.max)) },
+            )
+            Column(Modifier.weight(1f)) {
+                RangeSlider(
+                    value = lo..hi, onValueChange = { r -> setRange(r.start, r.endInclusive) }, onValueChangeFinished = vm::commit,
+                    valueRange = rz.min..rz.max, modifier = Modifier.fillMaxWidth().height(30.dp),
                 )
+                // where the particles land: 40 even steps through the curve, as ticks over the range
+                val tick = MaterialTheme.colorScheme.primary
+                val track = MaterialTheme.colorScheme.outlineVariant
+                Canvas(Modifier.fillMaxWidth().height(10.dp).padding(horizontal = 10.dp)) {
+                    val f = pts?.let { p -> Curves.spline(p.map { Curves.Pt(it.x, it.y) }) }
+                    val span = (rz.max - rz.min).takeIf { it > 0f } ?: 1f
+                    drawLine(track, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1f)
+                    for (i in 0 until 40) {
+                        val u = (i + 0.5f) / 40f
+                        val v = lo + (hi - lo) * (f?.invoke(u) ?: u)
+                        val x = (v - rz.min) / span * size.width
+                        drawLine(tick.copy(alpha = 0.7f), Offset(x, 0f), Offset(x, size.height), 2f)
+                    }
+                }
+                DistributionButton(el, rz.key, vm, Modifier.padding(top = 4.dp))
             }
-            FilterChip(custom, { com.subspace.stickerlab.ui.common.Folds.set(customKey, !custom || preset == null) }, label = { Text("Curve…", fontSize = 10.sp) }, modifier = Modifier.height(26.dp))
         }
-        if (custom) {
-            DistributionGraph(pts ?: ParticleSpecs.DISTRIBUTIONS[0].second, { p, live -> setPts(p, live) }, vm::commit)
-            Hint("Across: a random number (even); up: where in the range it lands. Flat parts = many particles there, steep parts = few. Tap to add a point, drag to move, double-tap to remove.")
+        DistributionCurve(el, rz.key, vm)
+    }
+}
+
+/** The die beside a setting: every particle gets a random value of its own ([on]) or all the same. */
+@Composable
+internal fun RandomButton(on: Boolean, label: String, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) c.primary else c.primary.copy(alpha = 0.1f)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Filled.Casino, if (on) "One $label for all" else "Random $label", Modifier.size(17.dp), tint = if (on) c.onPrimary else c.primary) }
+}
+
+private fun distKey(key: String) = "ps/dist/$key"
+private const val OWN_CURVE = "Own curve"
+
+/** Which ready-made distribution [key] of [el] has; past the last one = a curve of its own. */
+private fun distAt(el: Element, key: String): Int {
+    val pts = el.particleDist[key]?.takeIf { it.size >= 2 } ?: ParticleSpecs.DISTRIBUTIONS[0].second
+    return ParticleSpecs.DISTRIBUTIONS.indexOfFirst { it.second == pts }.let { if (it < 0) ParticleSpecs.DISTRIBUTIONS.size else it }
+}
+
+/** How the random values [key] spread over their range: the curve as a small picture; a tap opens the menu of them. */
+@Composable
+internal fun DistributionButton(el: Element, key: String, vm: EditorViewModel, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.primary
+    var open by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val at = distAt(el, key)
+    val names = ParticleSpecs.DISTRIBUTIONS.map { it.first } + OWN_CURVE
+    val drawn = com.subspace.stickerlab.ui.common.Folds.isOpen(distKey(key), false)
+    Box(modifier) {
+        Row(
+            Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = 0.12f)).clickable(onClickLabel = "Distribution") { open = true }.padding(horizontal = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Canvas(Modifier.size(width = 34.dp, height = 22.dp)) { distribution(el.particleDist[key] ?: ParticleSpecs.DISTRIBUTIONS[0].second, color) }
+            Text(names[if (drawn) names.lastIndex else at], Modifier.weight(1f).padding(horizontal = 5.dp), fontSize = 11.sp, maxLines = 1, color = color)
+            Icon(Icons.Filled.ArrowDropDown, "Distribution", Modifier.size(18.dp), tint = color)
+        }
+        com.subspace.stickerlab.ui.common.PictureMenu(
+            open, { open = false }, names, if (drawn) names.lastIndex else at, "Distribution", columns = 3,
+            note = "Which values of the range come more often: steep parts of the curve = few, flat parts = many.",
+            draw = { i ->
+                val p = ParticleSpecs.DISTRIBUTIONS.getOrNull(i)?.second ?: el.particleDist[key] ?: ParticleSpecs.DISTRIBUTIONS[0].second
+                distribution(p, Color(0xFFB39DFF))
+            },
+        ) { i ->
+            com.subspace.stickerlab.ui.common.Folds.set(distKey(key), i == names.lastIndex)
+            if (i < names.lastIndex) vm.editSel { it.copy(particleDist = if (i == 0) it.particleDist - key else it.particleDist + (key to ParticleSpecs.DISTRIBUTIONS[i].second)) }
         }
     }
+}
+
+/** The curve of [p], and at the side how many values come out where. */
+private fun DrawScope.distribution(p: List<CurvePoint>, color: Color) {
+    val pad = 3.dp.toPx(); val w = size.width - 2 * pad; val h = size.height - 2 * pad
+    val shares = spreadOver(p, 12)
+    shares.forEachIndexed { i, v -> drawRect(color.copy(alpha = 0.3f), Offset(pad, pad + h * (11 - i) / 12f), androidx.compose.ui.geometry.Size(w * 0.45f * v, h / 12f - 0.5f)) }
+    val f = Curves.spline(p.map { Curves.Pt(it.x, it.y) })
+    val line = Path().apply { for (i in 0..30) { val x = i / 30f; val y = 1f - f(x).coerceIn(0f, 1f); if (i == 0) moveTo(pad, pad + y * h) else lineTo(pad + x * w, pad + y * h) } }
+    drawPath(line, color, style = Stroke(1.8.dp.toPx()))
+}
+
+/** The curve to draw by hand, while [DistributionButton] says it is one of its own. */
+@Composable
+internal fun DistributionCurve(el: Element, key: String, vm: EditorViewModel) {
+    if (!com.subspace.stickerlab.ui.common.Folds.isOpen(distKey(key), false) && distAt(el, key) < ParticleSpecs.DISTRIBUTIONS.size) return
+    DistributionGraph(el.particleDist[key]?.takeIf { it.size >= 2 } ?: ParticleSpecs.DISTRIBUTIONS[0].second, { p, live -> vm.editSel(live) { it.copy(particleDist = it.particleDist + (key to p)) } }, vm::commit)
+    Hint("Across: a random number (even); up: where in the range it lands. Flat parts = many particles there, steep parts = few. Tap to add a point, drag to move, double-tap to remove.")
+}
+
+/** The name and value over a dial (tap: the property popup of [path]). */
+@Composable
+private fun DialTitle(label: String, value: String, path: String) {
+    val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
+    val marks = (if (host?.linked(path) == true) "⛓" else "") + (if (host?.input(path) == true) "✎" else "") + (if (host?.driven(path) == true) "∿" else "")
+    Row(Modifier.clip(RoundedCornerShape(5.dp)).then(if (host != null) Modifier.clickable { host.open(path) } else Modifier).padding(horizontal = 4.dp, vertical = 1.dp)) {
+        Text("$label ", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(value + marks, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+    }
+}
+
+/** Angle setting [key] of the particles on a circle: one for all, or (the die) a range with its distribution. */
+@Composable
+internal fun ParticleAngle(el: Element, key: String, vm: EditorViewModel, modifier: Modifier = Modifier) {
+    val spec = ParticleSpecs.param(key) ?: return
+    val rz = ParticleSpecs.randomField(el, key)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        val path = com.subspace.stickerlab.data.Props.particle(el.id, key)
+        val dial = Modifier.fillMaxWidth().height(128.dp)
+        if (rz == null) {
+            DialTitle(spec.label, "%.0f°".format(el.particle(key)), path)
+            AngleDial(spec.label, dial, el.particle(key), { v -> vm.editSel(live = true) { it.copy(particles = it.particles + (key to wrapAngle(v, spec.min, spec.max))) } }, onDone = vm::commit)
+        } else {
+            val (a, b) = rz.range(el).let { (x, y) -> minOf(x, y) to maxOf(x, y) }
+            DialTitle(spec.label, "%.0f° – %.0f°".format(a, b), com.subspace.stickerlab.data.Props.particle(el.id, rz.loKey))
+            AngleDial(
+                spec.label, dial, null, from = a, to = b, shares = remember(el.particleDist[key]) { spreadOver(el.particleDist[key]) }, onDone = vm::commit,
+                onRange = { x, y -> vm.editSel(live = true) { it.copy(particles = it.particles + (rz.loKey to x) + (rz.hiKey to y)) } },
+            )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            RandomButton(rz != null, spec.label) { vm.editSel { ParticleSpecs.setRandom(it, key, rz == null) } }
+            if (rz != null) DistributionButton(el, key, vm, Modifier.weight(1f))
+            else Text("One for all", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Where the particles fly and how far they fan out, each on its circle; both with a distribution. */
+@Composable
+internal fun DirectionDials(el: Element, vm: EditorViewModel) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ParticleAngle(el, "direction", vm, Modifier.weight(1f))
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            val spread = el.particle("spread")
+            val mid = ParticleSpecs.randomField(el, "direction")?.range(el)?.let { (a, b) -> (a + b) / 2f } ?: el.particle("direction")
+            DialTitle("Spread", "%.0f°".format(spread), com.subspace.stickerlab.data.Props.particle(el.id, "spread"))
+            AngleDial(
+                "Spread", Modifier.fillMaxWidth().height(128.dp), mid, from = mid - spread / 2f, to = mid + spread / 2f, together = false,
+                shares = remember(el.particleDist["spread"]) { spreadOver(el.particleDist["spread"]) }, onDone = vm::commit,
+                // (both ends move, mirrored: the one dragged says how wide)
+                onRange = { a, b ->
+                    val half = if (b - mid == spread / 2f) mid - a else b - mid
+                    vm.editSel(live = true) { it.copy(particles = it.particles + ("spread" to (2f * half).roundToInt().toFloat().coerceIn(0f, 360f))) }
+                },
+            )
+            DistributionButton(el, "spread", vm)
+        }
+    }
+    DistributionCurve(el, "spread", vm)
+    if (ParticleSpecs.randomField(el, "direction") != null) DistributionCurve(el, "direction", vm)
 }
 
 /**

@@ -35,7 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -149,10 +151,14 @@ fun PreviewCanvas(
     /** The transform box ([Overlay.box]) is shown and its drags go to [onBox] (since the drag began, final). */
     boxOn: Boolean = false,
     onBox: (BoxDrag, Boolean) -> Unit = { _, _ -> },
+    /** The emitter of the selected particle system ([Overlay.emitter]) shows with these handles; their drags go to [onEmitter] (settings, final). */
+    emitter: EmitterEdit = EmitterEdit.NONE,
+    onEmitter: (Map<String, Float>, Boolean) -> Unit = { _, _ -> },
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val marks by rememberUpdatedState(overlay)
     val boxOut by rememberUpdatedState(onBox)
+    val emitterOut by rememberUpdatedState(onEmitter)
     val boxHeld = remember { booleanArrayOf(false) }
     val boneTapNow by rememberUpdatedState(boneTap)
     val boneTapOut by rememberUpdatedState(onBoneTap)
@@ -190,6 +196,12 @@ fun PreviewCanvas(
                 transformBoxGestures(
                     { marks.box?.let { BoxOnScreen(it, fr(), Size(size.width.toFloat(), size.height.toFloat()), this) } }, fr, { boxHeld[0] = it },
                 ) { g, final -> boxOut(g, final) }
+            }
+            .pointerInput(emitter) {
+                if (emitter == EmitterEdit.NONE) return@pointerInput
+                emitterGestures(
+                    { marks.emitter?.let { EmitterOnScreen(it, emitter, frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx()), this) } }, { boxHeld[0] = it },
+                ) { v, final -> emitterOut(v, final) }
             }
             .pointerInput(freeTransform) {
                 if (!freeTransform) return@pointerInput
@@ -337,8 +349,12 @@ fun PreviewCanvas(
         val box = overlay.box?.takeIf { boxOn && !eyedrop }
         if (!eyedrop) drawOverlay((if (showRig) overlay else overlay.copy(rig = null)).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing)
         if (box != null) drawTransformBox(BoxOnScreen(box, r, size, density), accent)
+        if (emitter != EmitterEdit.NONE && !eyedrop) overlay.emitter?.let { drawEmitter(EmitterOnScreen(it, emitter, r, density)) }
     }
 }
+
+/** The noise overlay's ways. */
+private val NOISE = Color(0xFFB37CFF)
 
 /** Selection outline, named anchors and the selected element's own effect points over the frame [r]. */
 private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: TextMeasurer, placing: Boolean) {
@@ -367,6 +383,19 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
         val dash = if (l.size > 10) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())) else null
         drawPath(path, Color.Black.copy(alpha = 0.35f), style = Stroke(3.dp.toPx(), pathEffect = dash))
         drawPath(path, Color(0xFF26C6DA), style = Stroke(1.5.dp.toPx(), pathEffect = dash))
+    }
+    if (o.noise.isNotEmpty()) {
+        fun way(l: List<Pair<Float, Float>>) = Path().apply { l.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
+        val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+        val shade = Color.Black.copy(alpha = 0.35f)
+        for (n in o.noise) way(n.calm).let { drawPath(it, shade, style = Stroke(2.dp.toPx(), pathEffect = dash)); drawPath(it, Color.White.copy(alpha = 0.75f), style = Stroke(1.dp.toPx(), pathEffect = dash)) }
+        for (n in o.noise) way(n.real).let { drawPath(it, shade, style = Stroke(2.6.dp.toPx())); drawPath(it, NOISE, style = Stroke(1.4.dp.toPx())) }
+        for (n in o.noise) {
+            val a = pt(n.calmNow.first, n.calmNow.second); val b = pt(n.realNow.first, n.realNow.second)
+            drawLine(shade, a, b, 3.6.dp.toPx()); drawLine(Color.White, a, b, 1.8.dp.toPx())
+            drawCircle(shade, 3.2.dp.toPx(), a); drawCircle(Color.White, 2.2.dp.toPx(), a)
+            drawCircle(shade, 4.4.dp.toPx(), b); drawCircle(NOISE, 3.4.dp.toPx(), b)
+        }
     }
     o.empties.forEach { e ->
         val p = pt(e.x, e.y)
@@ -409,19 +438,35 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
 }
 
 /**
- * The rig: bones from thin and dotted (floppy) to thick (stiff), wavy the springier they are;
- * joints as rings (the selected one filled). Faint while the rig tool is closed.
+ * The rig. Bones mode: bones from thin and dotted (floppy) to thick (stiff), wavy the springier they are. Everywhere else
+ * triangles from root to tip, outlined so they show on any color; Brush and Tune draw the line on top (it shows what is
+ * edited there). Joints as rings (the selected one filled). A bit see-through while the rig tool is closed.
  */
 private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accent: Color, measurer: TextMeasurer) {
-    val a = if (rig.editing) 1f else 0.45f
+    val a = if (rig.editing) 1f else 0.8f
+    val triangles = !rig.editing || rig.mode != RigMode.BONES
+    val lines = !triangles || rig.mode == RigMode.BRUSH || rig.mode == RigMode.WIRE
     val boneColor = Color(0xFFFFB300)
     val stretchGreen = Color(0xFF00E676)
     val squishRed = Color(0xFFFF1744)
     for (b in rig.bones) {
         val p = pt(b.x1, b.y1); val q = pt(b.x2, b.y2)
         val w = (1f + 4.5f * b.stiffness).dp.toPx()
+        if (triangles) {
+            val long = (q - p).getDistance()
+            if (long < 1f) continue
+            val half = (long * 0.13f).coerceIn(4.dp.toPx(), 11.dp.toPx())
+            val side = Offset(-(q.y - p.y) / long * half, (q.x - p.x) / long * half)
+            val tri = Path().apply { moveTo(p.x + side.x, p.y + side.y); lineTo(q.x, q.y); lineTo(p.x - side.x, p.y - side.y); close() }
+            fun edge(c: Color, dp: Float) = drawPath(tri, c, style = Stroke(dp.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            if (b.selected && b.strong) edge(PICKED, 12f) else if (b.selected) edge(accent.copy(alpha = 0.7f * a), 10f)
+            edge(Color.Black.copy(alpha = 0.7f * a), 5f)
+            drawPath(tri, (b.color?.let { Color(it) } ?: boneColor).copy(alpha = (if (lines) 0.35f else 0.9f) * a))
+            edge(Color.White.copy(alpha = a), 1.8f)
+            if (!lines) continue
+        }
         // Wire mode: the bone being edited, haloed
-        if (b.selected) drawLine(accent.copy(alpha = 0.55f), p, q, w + 9.dp.toPx(), cap = StrokeCap.Round)
+        if (b.selected && !triangles) drawLine(if (b.strong) PICKED else accent.copy(alpha = 0.55f), p, q, w + 9.dp.toPx(), cap = StrokeCap.Round)
         val dash = if (b.stiffness < 0.35f) PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), (2f + 6f * (0.35f - b.stiffness) * 3f).dp.toPx())) else null
         val path = Path()
         val len = (q - p).getDistance()
@@ -505,6 +550,25 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
         drawLine(Color(0xFF69F0AE), p, q, 2.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
         drawCircle(Color(0xFF69F0AE), 9.dp.toPx(), p, style = Stroke(2.dp.toPx()))
     }
+    fun closed(line: List<Pair<Float, Float>>) = Path().apply { line.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }; close() }
+    for (area in rig.parts) {
+        // its lines put together: one outline around what is left
+        var path = Path()
+        for ((line, add) in area.lines) if (line.size > 2) path = Path.combine(
+            if (add) androidx.compose.ui.graphics.PathOperation.Union else androidx.compose.ui.graphics.PathOperation.Difference, path, closed(line),
+        )
+        val col = Color(area.color)
+        if (area.selected) drawPath(path, col.copy(alpha = if (area.strong) 0.4f else 0.18f))
+        if (area.selected && area.strong) drawPath(path, PICKED, style = Stroke(9.dp.toPx()))
+        drawPath(path, Color.Black.copy(alpha = 0.55f), style = Stroke((if (area.selected) 5.5f else 4f).dp.toPx()))
+        drawPath(path, col, style = Stroke((if (area.selected) 3.5f else 2f).dp.toPx()))
+    }
+    if (rig.lasso.size > 1) {
+        val path = closed(rig.lasso)
+        drawPath(path, (rig.lassoColor?.let { Color(it) } ?: accent).copy(alpha = 0.25f))
+        drawPath(path, Color.Black.copy(alpha = 0.5f), style = Stroke(3.5.dp.toPx()))
+        drawPath(path, Color.White, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
+    }
     rig.finger?.let { (x, y) ->
         val p = pt(x, y)
         val r = rig.radius * (pt(1f, 0f).x - pt(0f, 0f).x)
@@ -513,6 +577,9 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
         drawCircle(c, r, p, style = Stroke(1.5.dp.toPx()))
     }
 }
+
+/** Around what is picked while several bones or areas are. */
+private val PICKED = Color(0xFF40C4FF)
 
 /** How far the rig tool may zoom out (to edit joints outside the frame). */
 const val RIG_MIN_ZOOM = 0.3f
@@ -556,37 +623,58 @@ private fun DrawScope.checker(r: Rect, a: Color, b: Color) {
     }
 }
 
-/**
- * Round tonal icon button with a tap and a long-press action (as in StickerCreator); [onLongClick]
- * null = holding is a tap (no hold mark).
- */
+/** The preview's edge the buttons lie along ([edgeFade] behind them all); null: on their own, each with a soft glow behind it. */
+enum class ButtonEdge { LEFT, RIGHT, TOP }
+
+/** How strongly the buttons along the preview's edge show: faint, as they stay on screen all the time (burn-in). */
+@Composable
+fun edgeButtonAlpha(on: Boolean): Float = if (LocalButtonEdge.current == null) 1f else if (on) 0.6f else 0.4f
+
+val LocalButtonEdge = androidx.compose.runtime.staticCompositionLocalOf<ButtonEdge?> { null }
+
+/** What lies behind the buttons along the preview's [edge]: nothing but the surface color, fading out into the picture. */
+@Composable
+fun Modifier.edgeFade(edge: ButtonEdge): Modifier {
+    val c = MaterialTheme.colorScheme.surface
+    return drawBehind { drawRect(fadeFrom(edge, size, c, 0.85f)) }
+}
+
+private fun fadeFrom(edge: ButtonEdge, size: Size, c: Color, a: Float): Brush {
+    val stops = arrayOf(0f to c.copy(alpha = a), 0.45f to c.copy(alpha = a * 0.6f), 1f to c.copy(alpha = 0f))
+    return when (edge) {
+        ButtonEdge.LEFT -> Brush.horizontalGradient(*stops, startX = 0f, endX = size.width)
+        ButtonEdge.RIGHT -> Brush.horizontalGradient(*stops, startX = size.width, endX = 0f)
+        ButtonEdge.TOP -> Brush.verticalGradient(*stops, startY = 0f, endY = size.height)
+    }
+}
+
+/** Behind one button over the preview: a soft round glow in the accent while it is on, and without an [LocalButtonEdge] one in the surface color. */
+@Composable
+fun Modifier.buttonFade(on: Boolean): Modifier {
+    val edge = LocalButtonEdge.current
+    val accent = MaterialTheme.colorScheme.primary
+    val back = MaterialTheme.colorScheme.surface
+    return drawBehind {
+        val r = 22.dp.toPx()
+        fun glow(c: Color, a: Float) = drawCircle(Brush.radialGradient(0f to c.copy(alpha = a), 0.55f to c.copy(alpha = a * 0.7f), 1f to c.copy(alpha = 0f), center = center, radius = r), r)
+        if (edge == null) glow(back, 0.8f)
+        if (on) glow(accent, if (edge == null) 0.35f else 0.15f)
+    }
+}
+
+/** An icon over the preview with a tap and a long-press action; [onLongClick] null = holding is a tap (no hold mark). */
 @Composable
 fun HoldIconButton(icon: ImageVector, label: String, checked: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, narrow: Boolean = false) {
     val haptic = LocalHapticFeedback.current
-    val fg = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
-    // the finger's area (outer) is larger than the button that shows (inner)
     Box(
-        Modifier.holdHint(onLongClick != null).size(width = if (narrow) 28.dp else 44.dp, height = 44.dp)
+        Modifier.size(width = if (narrow) 28.dp else 44.dp, height = 44.dp).buttonFade(checked).alpha(edgeButtonAlpha(checked)).holdHint(onLongClick != null)
             .combinedClickable(
                 onClickLabel = label,
                 onClick = onClick,
                 onLongClick = onLongClick?.let { l -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); l() } },
             ),
         contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(width = if (narrow) 18.dp else 34.dp, height = 34.dp)
-                .clip(if (narrow) RoundedCornerShape(9.dp) else CircleShape).background(previewButtonBrush(checked)),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, label, Modifier.size(if (narrow) 15.dp else 19.dp), tint = fg) }
-    }
-}
-
-/** The fill of the buttons over the preview: see-through, fading downwards. */
-@Composable
-fun previewButtonBrush(on: Boolean): Brush {
-    val c = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
-    return Brush.verticalGradient(listOf(c.copy(alpha = if (on) 0.95f else 0.75f), c.copy(alpha = if (on) 0.6f else 0.25f)))
+    ) { Icon(icon, label, Modifier.size(if (narrow) 16.dp else 20.dp), tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
 }
 
 /** 3 × 3 grid of preview backgrounds, and the custom color below it. */

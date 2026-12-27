@@ -216,6 +216,21 @@ class NodePool {
     /** Nodes still recording (a frame that failed half way). */
     private val open = ArrayList<Boolean>()
     private var used = 0
+    /** Bytes of the textures the nodes recorded and not drawn yet will need, all of them at once. */
+    var pending = 0L
+    /** The scene's depth pictures drawn for the effects of an element that is drawn many times in this frame. */
+    val depths = HashMap<String, Layer>()
+
+    companion object {
+        /**
+         * The most graphics memory the layers of one drawing take before the scene so far is drawn and
+         * put aside as a picture ([FrameRenderer]). Android keeps every layer of a drawing until the
+         * whole of it is done: with an element in 32 slices, each with room for the camera (up to
+         * 64 MB) and some effects, that was several GB, and the phone froze.
+         */
+        const val PIECE_BYTES = 384L shl 20
+    }
+
     /** Kept layers ([LayerCache]) the frame being recorded draws: freed only after it is drawn. */
     val pins = ArrayList<LayerCache.Entry>()
 
@@ -224,6 +239,7 @@ class NodePool {
         val i = used++
         if (i == nodes.size) { nodes += RenderNode("fx$i"); open += false }
         val node = nodes[i]
+        pending += w.toLong() * h * 4
         node.setPosition(0, 0, w, h)
         node.setRenderEffect(null)
         node.setAlpha(1f)
@@ -252,6 +268,9 @@ class NodePool {
             nodes[i].discardDisplayList()
         }
         used = 0
+        pending = 0L
+        depths.clear()
+        starts.clear()
         if (pins.isNotEmpty()) LayerCache.release(pins)
         for ((bitmap, buffer, done) in held) { runCatching { bitmap.recycle() }; runCatching { done(buffer) } }
         held.clear()
@@ -259,6 +278,9 @@ class NodePool {
         pictures.clear()
         searches.clear()
     }
+
+    /** What the slices or copies of an element have in common, for the frame being recorded. */
+    val starts = SharedStarts(this)
 
     /** GPU pictures the frame being recorded draws ([GpuEffects.drawMesh]): freed after it is drawn ([reset]). */
     private val held = ArrayList<Triple<android.graphics.Bitmap, android.hardware.HardwareBuffer, (android.hardware.HardwareBuffer) -> Unit>>()

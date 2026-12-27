@@ -123,7 +123,7 @@ float hueDist(float a, float b) { float d = mod(abs(a - b), 1.0); return min(d, 
      * compile here are logged (tag GpuPorts). Each registry adds its sources here.
      */
     fun selfCheck() {
-        val all = GpuWarps.sources() + GpuRecolors.sources() + GpuPasses.sources() + GpuBgStyles.sources() + GpuPixelOps.sources()
+        val all = GpuWarps.sources() + GpuRecolors.sources() + GpuPasses.sources() + GpuBgStyles.sources() + GpuPixelOps.sources() + GpuExtraKernels.sources()
         val bad = all.filter { (name, src) ->
             try { RuntimeShader(src); false }
             catch (e: RuntimeException) { android.util.Log.w("GpuPorts", "$name does not compile: ${e.message}"); true }

@@ -52,10 +52,18 @@ abstract class RealEditor {
         }
         error("no \"$t\" in " + nodes().filter { text(it).isNotEmpty() }.map { text(it) + " " + it.boundsInRoot })
     }
-    protected fun click(t: String) {
-        var n: SemanticsNode? = find(t)
+    protected fun click(t: String, nth: Int = 0) {
+        var n: SemanticsNode? = find(t, nth)
         while (n != null && n.config.getOrNull(SemanticsActions.OnClick) == null) n = n.parent
         n!!.config[SemanticsActions.OnClick].action!!(); idle()
+    }
+    /** [f] in the open menu (a window of its own). */
+    protected fun <T> inMenu(f: () -> T): T {
+        val main = root
+        val g = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null)!!
+        @Suppress("UNCHECKED_CAST")
+        val views = g.javaClass.getDeclaredField("mViews").apply { isAccessible = true }.get(g) as List<View>
+        try { root = views.last(); return f() } finally { root = main }
     }
     protected fun drag(x: Float, y: Float, dx: Float, dy: Float) {
         val t = SystemClock.uptimeMillis()

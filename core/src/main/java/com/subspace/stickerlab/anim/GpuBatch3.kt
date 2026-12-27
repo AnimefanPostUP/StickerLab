@@ -247,31 +247,18 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
         ModType.INFLATE_BEVEL to DistPort(Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
-    float st = max(1.0, A.x * 0.12);
-    float gx = 0.0; float gy = 0.0;
-    for (int i = -2; i <= 2; i++) {
-        float o = float(i) * st * 0.6;
-        gx += hgt(x - st, y + o) - hgt(x + st, y + o);
-        gy += hgt(x + o, y - st) - hgt(x + o, y + st);
-    }
-    float2 n = float2(gx, gy) / (5.0 * 2.0 * st) * A.y;
-    float3 nv = normalize(float3(n, 1.0));
+    float3 nv = nrmAt(x, y, A.x, A.y);
     float a = radians(A.z); float elev = 0.7; float fl = sqrt(1.0 - elev * elev);
     float3 l = float3(cos(a) * fl, sin(a) * fl, elev);
     float diff = max(0.0, dot(nv, l));
     float3 hv = normalize(l + float3(0.0, 0.0, 1.0));
     float spec = pow(max(0.0, dot(nv, hv)), B.x) * B.y;
     float3 lit = clamp(s.rgb * (0.42 + 0.8 * diff) + spec * cc.rgb, 0.0, 1.0);
-    return o4(mix(s.rgb, lit, A.w), s.a);""", COL + """
-float hgt(float x, float y) {
-    float k = clamp(dist(x, y) / A.x, 0.0, 1.0);
-    return sqrt(1.0 - (1.0 - k) * (1.0 - k));
-}
-""") { g ->
+    return o4(mix(s.rgb, lit, A.w), s.a);""", GpuPassesStyle.HELP + COL) { g ->
             val v = g.inflateV()
             f4("A", v[0], v[1], v[2], v[3]); f4("B", g.p("tight"), g.p("gloss"))
             color4("cc", g.col("color"))
-        }, outside = false) { inflateV()[0] * 1.5f + 2f },
+        }, outside = false, soft = { puffSoft() }) { inflateV()[0] * 1.5f + 2f },
         ModType.BIOLUME_WAKE to DistPort(Port("""
     if (float(content.eval(p).a) >= 0.5) return half4(0);
     float dd = dist(x, y);

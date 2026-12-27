@@ -59,8 +59,10 @@ class NodePlan(
     val firstOnTop: Boolean = false,
     /** How its passes go over the ones before: 0 by the blend modes set ([passBlend]), 1 over, 2 add, 3 screen, 4 lighten, 5 multiply. */
     val mix: Int = 0,
-    /** The Output's Depth shift (an IR value that is the same everywhere); -1 = none. */
+    /** The Output's Depth shift when it is the same for every pixel (it may differ per pass of a Repeat node); -1 = none. */
     val depth: Int = -1,
+    /** The Output's Depth shift when it differs from pixel to pixel: the camera sees the element in slices ([DepthSlices]). */
+    val sliced: Sliced? = null,
     /** The image each Grab pass node stores, by node id. */
     val grabs: Map<String, Int> = emptyMap(),
     /** The first of the stages only grab passes need (not the result): run only when one of them is read. */
@@ -68,6 +70,14 @@ class NodePlan(
     /** Other nodes' results as the preview shows them, by node id: a field, or (≥ 0) an image as it is ([NodeViews]). */
     val views: Map<String, Pair<V, Int>> = emptyMap(),
 ) {
+    /**
+     * [depth] = the Depth shift of each pixel; [out] = the result with only the pixels of the slice the
+     * effect's values name ([DepthSlices]); [stages] = the first of the stages only they need; how many
+     * [layers] at most, whether the nearer pixels also [fill] what lies behind them, and whether the
+     * slices go in [among] the other elements by their depth.
+     */
+    class Sliced(val depth: Int, val out: V, val stages: Int, val layers: Int, val fill: Boolean, val among: Boolean)
+
     /**
      * The stages whose result differs between the passes of a Repeat node (they read its index,
      * themselves or through what they read); the others are drawn once for all passes. Data nodes
@@ -120,8 +130,11 @@ class NodePlan(
         return stages.filterIndexed { i, _ -> need[i] }
     }
 
-    /** The stages to run ([withGrabs]: those only grab passes need, too). */
-    fun run(withGrabs: Boolean): List<NodeStage> = if (withGrabs || grabStages >= stages.size) stages else stages.subList(0, grabStages)
+    /** The stages to run ([withGrabs]: those only grab passes need, too; [slice]: those of the slices' depth). */
+    fun run(withGrabs: Boolean, slice: Boolean = false): List<NodeStage> {
+        val n = if (withGrabs) stages.size else minOf(stages.size, if (sliced == null || slice) grabStages else sliced.stages)
+        return if (n == stages.size) stages else stages.subList(0, n)
+    }
 
     private val codes = HashMap<V, StageCode>()
 
@@ -510,16 +523,29 @@ object NodeCompiler {
                     mix = b.prop("mix")
                 }
             }
-            // the Output's Depth shift: one number per element (not per pixel), read by the camera ([nodeDepthShift])
+            // the Output's Depth shift, read by the camera ([nodeDepthShift]): one number for the element (or for
+            // each pass of a Repeat node: its Index is the same for every pixel, however it differs between
+            // passes), or one per pixel. Which of them follows from what the value is made of, never from its numbers.
             var depth = -1
+            var sliced: NodePlan.Sliced? = null
+            val beforeDepth = stages.size
             g.nodes.firstOrNull { it.type == NodeLib.OUTPUT }?.let { on ->
-                runCatching { val d = (nb(on) as Impl).f("depth"); if (!ir.vary[d]) depth = d }
+                runCatching {
+                    val b = nb(on) as Impl
+                    val d = b.f("depth")
+                    val viewed = g.view?.let { nodes[it] }
+                    if (!ir.vary[d]) depth = d
+                    // (another node previewed: it is shown whole)
+                    else if ("graph" !in errors && (viewed == null || viewed.type == NodeLib.OUTPUT)) {
+                        sliced = NodePlan.Sliced(d, DepthSlices.cut(ir, out, d), beforeDepth, b.prop("layers"), b.prop("fill") == 1, b.prop("among") == 1)
+                    }
+                }
             }
             // the grab passes, so what they store can be copied while the effect is drawn
             val grabStages = stages.size
             val grabs = HashMap<String, Int>()
             for (n in g.nodes) if (n.type == com.subspace.stickerlab.data.Grabs.STORE && !n.muted) runCatching { nb(n)?.img("image") }.getOrNull()?.let { grabs[n.id] = it }
-            return NodePlan(ir, stages.toList(), out, outImg, errors, repeat, firstOnTop, mix, depth, grabs, grabStages, views)
+            return NodePlan(ir, stages.toList(), out, outImg, errors, repeat, firstOnTop, mix, depth, sliced, grabs, grabStages, views)
         }
 
         /**

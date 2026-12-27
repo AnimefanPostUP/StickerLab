@@ -5,6 +5,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.filled.ArrowDropDown
+import com.subspace.stickerlab.ui.common.navTab
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
@@ -310,65 +311,15 @@ fun EffectsPanel(
     val sceneMixId = if (el.kind != ElementKind.BACKGROUND || el.pattern.on) null else
         el.mods.firstOrNull { it.on && !it.type.isText && !com.subspace.stickerlab.anim.ScreenDefault.on(it, el) }
             ?.takeIf { it.type != ModType.BEND && it.blend != ModBlend.MASK }?.id
-    val shownNow by androidx.compose.runtime.rememberUpdatedState(shown)
-    // dragging an effect by its handle: which one, how far it is from its place (px), the cards' heights
-    var dragId by remember { mutableStateOf<String?>(null) }
-    var dragY by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    val heights = remember { androidx.compose.runtime.snapshots.SnapshotStateMap<String, Int>() }
-    // setting: the handle has to be held a moment first, so a swipe over it scrolls the list instead
-    val holdToDrag = vm.appPrefs.settings.collectAsState().value.holdToDrag
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // dragging an effect by its handle (down the list = earlier in the stack)
+    val cards = remember { CardDrag() }
     shown.forEachIndexed { i, m ->
         androidx.compose.runtime.key(m.id) {
-            val dragging = dragId == m.id
-            // where the handle is on the screen: the finger's place for a drop on the small hierarchy
-            var handleAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-            // the finger where the drag began (root) and how far it went since (the card moves under it, so not from its position)
-            var dragFrom by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
-            var dragGone by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-            val handle = Modifier.onGloballyPositioned { handleAt = it.positionInRoot() }.pointerInput(m.id, holdToDrag) {
-                detectHandleDrag(
-                    holdMs = if (holdToDrag) HANDLE_HOLD_MS else 0L,
-                    onDragStart = {
-                        dragId = m.id; dragY = 0f; dragFrom = null; dragGone = androidx.compose.ui.geometry.Offset.Zero
-                        if (holdToDrag) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                        FxDragDrop.start(el.id, m.id) { id -> vm.ui.value.doc.element(id)?.let { vm.canTakeMod(it, m) } == true }
-                    },
-                    onDragEnd = {
-                        dragId = null; dragY = 0f
-                        val to = FxDragDrop.end()
-                        if (to != null) vm.moveModToElement(el.id, m.id, to) else vm.commit()
-                    },
-                    onDragCancel = { dragId = null; dragY = 0f; FxDragDrop.end(); vm.commit() },
-                ) { change, amount ->
-                    change.consume()
-                    val before = FxDragDrop.hover
-                    val from0 = dragFrom ?: (handleAt + change.position - amount).also { dragFrom = it }
-                    dragGone += amount
-                    FxDragDrop.pos = from0 + dragGone
-                    val now = FxDragDrop.hover
-                    if (now != null && now != before) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                    dragY += amount.y
-                    // over the small hierarchy: dropping onto an element, not reordering here
-                    if (FxDragDrop.overRows) return@detectHandleDrag
-                    // past half of the neighbour: they swap (down the list = earlier in the stack)
-                    val list = shownNow
-                    val idx = list.indexOfFirst { it.id == m.id }
-                    if (dragY > 0f && idx in 0 until list.lastIndex) {
-                        val h = heights[list[idx + 1].id] ?: 0
-                        if (h > 0 && dragY > h / 2f) { vm.moveMod(m.id, up = true, live = true); dragY -= h }
-                    } else if (dragY < 0f && idx > 0) {
-                        val h = heights[list[idx - 1].id] ?: 0
-                        if (h > 0 && -dragY > h / 2f) { vm.moveMod(m.id, up = false, live = true); dragY += h }
-                    }
-                }
-            }
-            Box(
-                Modifier.onGloballyPositioned { heights[m.id] = it.size.height }
-                    // (its place in the list stays marked under it)
-                    .then(if (dragging) Modifier.zIndex(1f).dropSlot(CARD_SHAPE, CARD_GAP).graphicsLayer { translationY = dragY; scaleX = 1.02f; scaleY = 1.02f } else Modifier)
-                    .grabbed(dragging, CARD_SHAPE, vertical = CARD_GAP),
-            ) {
+            DragCard(
+                cards, m.id, el.id, shown.map { it.id }, vm, canTake = { vm.canTakeMod(it, m) },
+                onSwap = { down -> vm.moveMod(m.id, up = down, live = true) },
+                onDrop = { to -> if (to != null) vm.moveModToElement(el.id, m.id, to) else vm.commit() },
+            ) { handle ->
                 ModCard(
                     m, i, shown.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace,
                     onMenu = { host?.open(Props.mod(el.id, m.id)) }, onTiming = { onTiming("fx:${m.id}") }, dragHandle = handle,
@@ -415,13 +366,13 @@ private val ADD_GREEN = Color(0xFF3DBB6A)
 private val SCENE_BLEND_ORANGE = Color(0xFFFFB74D)
 
 /** How long an effect's drag handle has to be held before it drags (with the Hold to drag setting). */
-private const val HANDLE_HOLD_MS = 150L
+internal const val HANDLE_HOLD_MS = 150L
 
 /**
  * A drag that starts once the finger was held still for [holdMs] (0 = right away, like
  * detectDragGestures). Moving past the touch slop before then leaves the gesture to the scrolling list.
  */
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectHandleDrag(
+internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectHandleDrag(
     holdMs: Long,
     onDragStart: () -> Unit,
     onDragEnd: () -> Unit,
@@ -494,8 +445,8 @@ private val BAR_ROW = 30.dp
 private val CARD_FOOT = 4.dp
 
 /** An effect card's corners, and the room over and under it. */
-private val CARD_SHAPE = RoundedCornerShape(12.dp)
-private val CARD_GAP = 3.dp
+internal val CARD_SHAPE = RoundedCornerShape(12.dp)
+internal val CARD_GAP = 3.dp
 
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -722,6 +673,9 @@ private fun ModCard(
         val maskPart = if (m.type != ModType.MASK) null else SettingPart(boxKey("mask"), "Mask") {
             MaskSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         }
+        val linkPart = com.subspace.stickerlab.data.ExtraSpecs.link(m)?.let { label ->
+            SettingPart(boxKey("link"), "Other element") { LinkedElementRow(label, m, elId, ui.doc) { set(it, false) } }
+        }
         val nodesPart = if (m.type != ModType.NODE_FX) null else SettingPart(boxKey("nodes"), "Nodes") {
             NodeGraphSummary(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
         }
@@ -758,6 +712,14 @@ private fun ModCard(
                 TimeOffsetRow(m.offset, { v -> set(m.copy(offset = v), true) }, vm::commit, Props.modParam(elId, m.id, "@offset"))
             }
         }
+        // what every effect has: where and when it applies, a gradient in place of its colors
+        fun shared(gradient: Boolean) = sharedRows(m, gradient, { set(it, true) }, vm::commit, { Props.modParam(elId, m.id, it) }) { cs ->
+            val path = Props.modColor(elId, m.id, cs.key)
+            HueRow(cs.label, m.c(cs.key), { v -> set(m.copy(colors = m.colors + (cs.key to v)), true) }, vm::commit, onCustom = { onColor("${m.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path)
+        }
+        val gradRows = shared(true); val whereRows = shared(false)
+        val ownGradientPart = if (gradRows.isEmpty()) null else SettingPart(boxKey("owngradient"), "Gradient colors", gradRows.size) { gradRows.forEach { it.body() } }
+        val wherePart = if (whereRows.isEmpty()) null else SettingPart(boxKey("where"), "Where and when", whereRows.size) { whereRows.forEach { it.body() } }
         // how it is combined with the picture
         // (the blend mode, the opacity and the switch: on the effect's bar; here when hidden there)
         val mixPart = SettingPart(boxKey("mix"), "Mixing", (if (particles) 2 else 1) + (if (cutParam != null) 1 else 0)) {
@@ -804,9 +766,9 @@ private fun ModCard(
         SettingBundles(
             "fxtab/${m.type.name}",
             listOf(
-                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, lookPart, gradientPart, curvesPart)),
-                SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(mixPart, colorsPart)),
-                SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(motionPart, placePart)),
+                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, lookPart, linkPart, gradientPart, curvesPart)),
+                SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(mixPart, colorsPart, ownGradientPart)),
+                SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(motionPart, placePart, wherePart)),
             ),
         )
         if (m.type == com.subspace.stickerlab.data.ModType.BEND) {
@@ -1120,7 +1082,7 @@ fun MenuPageBar(shorts: List<String>, shown: Int, all: Boolean, onAll: () -> Uni
             horizontalArrangement = Arrangement.spacedBy(PAGE_CHIP_SPACING),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            chips.forEachIndexed { i, c -> PageChip(c, if (fits) Modifier.weight(widths[i].value) else Modifier) }
+            chips.forEachIndexed { i, c -> PageChip(c, i == 0, if (fits) Modifier.weight(widths[i].value) else Modifier) }
         }
     }
     }
@@ -1129,23 +1091,18 @@ fun MenuPageBar(shorts: List<String>, shown: Int, all: Boolean, onAll: () -> Uni
 private class Chip(val label: String, val on: Boolean, val onClick: () -> Unit)
 
 private val PAGE_CHIP_TEXT = 10.5.sp
-private val PAGE_CHIP_PAD = 5.dp
-private val PAGE_CHIP_SPACING = 3.dp
+private val PAGE_CHIP_PAD = 6.dp
+private val PAGE_CHIP_SPACING = 0.dp
 
 @Composable
-private fun PageChip(c: Chip, modifier: Modifier) {
+private fun PageChip(c: Chip, first: Boolean, modifier: Modifier) {
     Box(
-        // (the corners of the sections under them)
-        modifier.height(28.dp).clip(RoundedCornerShape(4.dp))
-            .then(
-                if (c.on) Modifier.background(MaterialTheme.colorScheme.primary)
-                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp)),
-            )
+        modifier.height(28.dp).navTab(c.on, first, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.primary)
             .clickable(onClick = c.onClick)
             .padding(horizontal = PAGE_CHIP_PAD),
         contentAlignment = Alignment.Center,
     ) {
-        val ink = if (c.on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+        val ink = if (c.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         Text(c.label, fontSize = PAGE_CHIP_TEXT, maxLines = 1, softWrap = false, color = ink, fontWeight = if (c.on) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
@@ -1200,9 +1157,14 @@ fun AddEffectGrid(
     val marks = LocalFavorites.current
     val look = LocalFxTileLook.current
     // types that are a variant of another entry are found in that one's variants (a favorite stays listed)
-    fun listed() = menuCats(kind).map { (c, l) ->
-        c to l.filter { it.type !in com.subspace.stickerlab.data.FxVariants.merged || com.subspace.stickerlab.data.Favorites.fx(it.type) in marks }
-    }.filter { it.second.isNotEmpty() }
+    val everyFx = remember(kind, marks) {
+        menuCats(kind).map { (c, l) ->
+            c to l.filter { it.type !in com.subspace.stickerlab.data.FxVariants.merged || com.subspace.stickerlab.data.Favorites.fx(it.type) in marks }
+        }.filter { it.second.isNotEmpty() }
+    }
+    fun listed() = everyFx
+    // ready for the search before the first letter
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { MenuIndex.warmFx() } }
     @Composable
     fun bgTiles(indices: List<Int>) = ColumnGrid(indices, columns) { entry ->
         val i = com.subspace.stickerlab.data.ScreenStyles.style(entry)
@@ -1237,15 +1199,20 @@ fun AddEffectGrid(
     if (q.isNotEmpty()) {
         // searching: the matches of all tabs, by name or by their group's / category's name
         LaunchedEffect(Unit) { onBackgrounds() }
-        fun hit(vararg names: String) = names.any { q in it.lowercase() }
         // a match's category with its page, so it can be found again without searching
         fun found(c: FxCat) = if (FxPage.of(c.tab).size > 1) "${c.page.label} › ${c.label}" else c.label
-        val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text", FxTab.DECALS to "Decals", FxTab.SCREEN to "Screen space", FxTab.BORDERS to "Borders")
-        val fxHits = listed().filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }
-            .map { (c, l) -> c to l.filter { hit(it.label, c.label, c.page.label, tabNames[c.tab].orEmpty(), *com.subspace.stickerlab.data.FxVariants.namesOf(it.type).toTypedArray()) } }.filter { it.second.isNotEmpty() }
-        val bgHits = bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci && hit(bs.styles[it].name, bs.CATEGORIES[ci]) } }
-            .filter { it.second.isNotEmpty() }
-        val overHits = overGroups().map { (t, l) -> t to l.filter { hit(t, bs.styles[com.subspace.stickerlab.data.ScreenStyles.style(it)].name, "screen space") } }.filter { it.second.isNotEmpty() }
+        val all = listed()
+        // once per text typed, not for every picture of the previews
+        val (fxHits, told) = remember(q, all) {
+            val rank = MenuIndex.effects.find(q)
+            com.subspace.stickerlab.data.SearchWords.sort(all.filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }) { c, s -> rank(c to s) }
+                .let { (named, more) -> named to more.take(TOLD_MOST) }
+        }
+        val (bgHits, overHits) = remember(q) {
+            val rank = MenuIndex.backgrounds.find(q); val rankOver = MenuIndex.over.find(q)
+            com.subspace.stickerlab.data.SearchWords.sort(bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci } }) { _, i -> rank(i) }.first to
+                com.subspace.stickerlab.data.SearchWords.sort(overGroups()) { t, i -> rankOver(t to i) }.first
+        }
         val favFx = liftFx(fxHits)
         val favBg = liftBg(bgHits.flatMap { it.second })
         val fx = com.subspace.stickerlab.data.Favorites.without(fxHits, favFx)
@@ -1253,7 +1220,7 @@ fun AddEffectGrid(
         val at = if (favFx.isEmpty() && favBg.isEmpty()) 0 else 1
         if (nav != null) androidx.compose.runtime.SideEffect {
             nav.groups = favoriteGroup.take(at) + fx.map { (c, _) -> found(c) to catIcon(c) } + bgs.map { (ci, _) -> bs.CATEGORIES[ci] to bgCategoryIcon(ci) } +
-                overHits.mapIndexed { i, (t, _) -> t to overIcon(i) }
+                overHits.mapIndexed { i, (t, _) -> t to overIcon(i) } + (if (told.isEmpty()) emptyList() else listOf(TOLD_TITLE to Icons.Filled.Search))
         }
         favoriteSection(favFx, favBg)
         fx.forEachIndexed { i, (c, specs) ->
@@ -1263,7 +1230,8 @@ fun AddEffectGrid(
             PickerSection(at + fx.size + i, bs.CATEGORIES[ci], nav) { bgTiles(list) }
         }
         overHits.forEachIndexed { i, (t, list) -> PickerSection(at + fx.size + bgs.size + i, "Screen space › $t", nav) { bgTiles(list) } }
-        if (fxHits.isEmpty() && bgHits.isEmpty() && overHits.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
+        if (told.isNotEmpty()) PickerSection(at + fx.size + bgs.size + overHits.size, TOLD_TITLE, nav) { EffectTiles(told, columns, previews, tick, tried, onTry, onPick) }
+        if (fxHits.isEmpty() && bgHits.isEmpty() && overHits.isEmpty() && told.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
         return
     }
     // tabs (icons in the title row): the normal effects, the backgrounds and the effects only a text has
@@ -1334,7 +1302,7 @@ const val FX_TAB_BORDERS = FxTab.BORDERS
  * The add menu's categories with their effects: without Bones (added from the Motion tab) and the
  * Background effect (its variations are tiles of their own).
  */
-private fun menuCats(kind: ElementKind?): List<Pair<FxCat, List<com.subspace.stickerlab.data.ModSpec>>> =
+internal fun menuCats(kind: ElementKind?): List<Pair<FxCat, List<com.subspace.stickerlab.data.ModSpec>>> =
     FxCategories.byCat.map { (c, l) -> c to l.filter { it.type != ModType.BEND && it.type != ModType.BACKGROUND } }.filter { it.second.isNotEmpty() }
 
 /** The Text tab only where text effects work: a Text (or an FX Bundle, which may hold texts). */
@@ -1484,6 +1452,10 @@ internal fun FxBlendButton(blend: ModBlend?, tried: (List<ModBlend>) -> BlendTar
     }
 }
 
+/** Searching: the effects only whose description fits, under all others; and how many of them at most. */
+private const val TOLD_TITLE = "By description"
+private const val TOLD_MOST = 90
+
 /** Effect types as tiles of the add menu, with their live previews (frame [tick]). */
 @Composable
 private fun EffectTiles(
@@ -1513,7 +1485,7 @@ private fun EffectTiles(
 }
 
 /** The Screen space tab's background styles ([com.subspace.stickerlab.data.ScreenStyles]) as menu entries. */
-private fun overGroups() = com.subspace.stickerlab.data.ScreenStyles.GROUPS.map { (t, l) -> t to l.map { it + com.subspace.stickerlab.data.ScreenStyles.OVER } }
+internal fun overGroups() = com.subspace.stickerlab.data.ScreenStyles.GROUPS.map { (t, l) -> t to l.map { it + com.subspace.stickerlab.data.ScreenStyles.OVER } }
 private fun overIcon(i: Int) = listOf(Icons.Filled.Thunderstorm, Icons.Filled.WbSunny, Icons.Filled.BrokenImage, Icons.Filled.Celebration)[i % 4]
 
 /** The jump strip's icon of a background category ([com.subspace.stickerlab.anim.BgStyles.CATEGORIES]). */

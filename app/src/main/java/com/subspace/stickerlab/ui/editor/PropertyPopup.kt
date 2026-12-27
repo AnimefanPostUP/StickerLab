@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Inventory2
@@ -153,12 +154,27 @@ fun PropertyPopupContent(
             Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Copy", fontSize = 12.sp)
         }
         if (drivable) FilterChip(
-            driver != null, {
-                vm.setDriver(path, driver == null)
-                if (driver == null) com.subspace.stickerlab.ui.common.Folds.set("pp/curve", true)
+            driver != null && driver.mode != com.subspace.stickerlab.data.DriveMode.RANDOM, {
+                val add = driver == null || driver.mode == com.subspace.stickerlab.data.DriveMode.RANDOM
+                vm.setDriver(path, add)
+                if (add) com.subspace.stickerlab.ui.common.Folds.set("pp/curve", true)
             },
             label = { Text("∿ Curve", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
         )
+        // random: over the loop, or (a particle setting that can be) for every particle its own
+        val pk = path.split('/').let { p -> p.getOrNull(3)?.takeIf { p.size == 4 && p[2] == "p" && it in com.subspace.stickerlab.data.ParticleSpecs.RANDOM_FIELDS } }
+        val pel = pk?.let { doc.element(Props.elementOf(path)) }
+        if (drivable) {
+            val on = if (pel != null) com.subspace.stickerlab.data.ParticleSpecs.randomField(pel, pk!!) != null else driver?.mode == com.subspace.stickerlab.data.DriveMode.RANDOM
+            FilterChip(
+                on, {
+                    if (pel != null) vm.edit { d -> d.updateElement(pel.id) { com.subspace.stickerlab.data.ParticleSpecs.setRandom(it, pk!!, !on) } }
+                    else { vm.setRandom(path, !on); if (!on) com.subspace.stickerlab.ui.common.Folds.set("pp/curve", true) }
+                },
+                label = { Text(if (pel != null) "Random per particle" else "Random", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+                leadingIcon = { Icon(Icons.Filled.Casino, null, Modifier.size(16.dp)) },
+            )
+        }
         if (canInput) FilterChip(
             field != null, {
                 vm.toggleInput(path)
@@ -272,7 +288,7 @@ fun PropertyPopupContent(
         }
     }
     // a curve over time
-    if (driver != null) Foldout("pp/curve", "Curve over time ∿" + if (driver.on) "" else " (off)", Icons.Filled.Timeline) {
+    if (driver != null) Foldout("pp/curve", (if (driver.mode == com.subspace.stickerlab.data.DriveMode.RANDOM) "Random over time" else "Curve over time ∿") + if (driver.on) "" else " (off)", Icons.Filled.Timeline) {
         DriverSection(path, doc, vm)
     }
     // links

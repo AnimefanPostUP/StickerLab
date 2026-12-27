@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.widthIn
@@ -230,10 +232,12 @@ fun ColumnsButton(
     columns: Int,
     /** More about how the tiles look, over the numbers in the list. */
     looks: List<TileToggle> = emptyList(),
+    /** The numbers to choose from. */
+    range: IntRange = AppSettings.MIN_PICKER_COLUMNS..AppSettings.MAX_PICKER_COLUMNS,
     onChange: (Int) -> Unit,
 ) {
-    val min = AppSettings.MIN_PICKER_COLUMNS
-    val max = AppSettings.MAX_PICKER_COLUMNS
+    val min = range.first
+    val max = range.last
     val next = if (columns >= max) min else columns + 1
     var menu by remember { mutableStateOf(false) }
     Box {
@@ -328,7 +332,7 @@ fun RowScope.PickerListHeader(
     FavoriteButton(favorite?.let { it in marks }, marks.first, { onFavorite(favorite) }, onFavoritesFirst)
     Spacer(Modifier.width(2.dp))
     extra?.let { it(); Spacer(Modifier.width(2.dp)) }
-    ColumnsButton(columns, looks, onColumns)
+    ColumnsButton(columns, looks, onChange = onColumns)
 }
 
 /** Grids with this many cells per row or more: tiles get a smaller label. */
@@ -338,7 +342,11 @@ private val LocalDenseTiles = compositionLocalOf { false }
 /** The "Compact menus" app setting: the add menus' tiles are only their picture, the name written over it, closer together. */
 val LocalCompactTiles = compositionLocalOf { false }
 
-/** [items] in rows of [columns], all cells the same width, [spacing] apart (null: as the add menus' tiles are). */
+/**
+ * [items] in rows of [columns], all cells the same width, [spacing] apart (null: as the add menus' tiles are). Only the rows
+ * on the screen and a little beyond are made ([ROOM_ABOVE], [ROOM_BELOW]): the menus list thousands. A row not made yet counts
+ * as tall as those seen so far.
+ */
 @Composable
 fun <T> ColumnGrid(items: List<T>, columns: Int, spacing: Dp? = null, cell: @Composable (T) -> Unit) {
     val n = columns.coerceIn(1, 8)
@@ -347,15 +355,61 @@ fun <T> ColumnGrid(items: List<T>, columns: Int, spacing: Dp? = null, cell: @Com
         n >= DENSE_COLUMNS -> (spacing ?: 6.dp) * 0.5f
         else -> spacing ?: 6.dp
     }
+    val rows = (items.size + n - 1) / n
+    val seen = remember(n) { RowHeights() }
+    // (none before the first layout says where the grid is)
+    var shown by remember { mutableStateOf(IntRange.EMPTY) }
     CompositionLocalProvider(LocalDenseTiles provides (n >= DENSE_COLUMNS)) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
-            items.chunked(n).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    row.forEach { Box(Modifier.weight(1f)) { cell(it) } }
-                    repeat(n - row.size) { Spacer(Modifier.weight(1f)) }
+        androidx.compose.ui.layout.Layout(
+            content = {
+                for (r in shown.first.coerceAtLeast(0)..minOf(shown.last, rows - 1)) androidx.compose.runtime.key(r) {
+                    Row(Modifier.layoutId(r).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        for (i in r * n until r * n + n) if (i < items.size) Box(Modifier.weight(1f)) { cell(items[i]) } else Spacer(Modifier.weight(1f))
+                    }
                 }
-            }
+            },
+            modifier = Modifier.fillMaxWidth().onGloballyPositioned { c ->
+                var root: androidx.compose.ui.layout.LayoutCoordinates = c
+                while (true) root = root.parentLayoutCoordinates ?: break
+                val top = -c.positionInRoot().y; val h = root.size.height
+                val now = seen.within(rows, top - h * ROOM_ABOVE, top + h * ROOM_BELOW)
+                if (now != shown) shown = now
+            },
+        ) { ms, c ->
+            val g = gap.roundToPx()
+            val placed = ms.map { it.layoutId as Int to it.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)) }
+            seen.gap = g
+            // (nothing seen yet: a square and a line of text)
+            seen.guess = (c.maxWidth - g * (n - 1)) / n + 20.dp.roundToPx()
+            placed.forEach { (r, p) -> seen.of[r] = p.height }
+            layout(c.maxWidth, seen.top(rows).let { if (rows > 0) it - g else 0 }) { placed.forEach { (r, p) -> p.place(0, seen.top(r)) } }
         }
+    }
+}
+
+/** How far beyond the screen rows are made (shares of its height). The menus are on its lower part: there is room above anyway. */
+private const val ROOM_ABOVE = 0.1f
+private const val ROOM_BELOW = 1.25f
+
+/** The heights of a [ColumnGrid]'s rows, as far as they were made. */
+private class RowHeights {
+    val of = HashMap<Int, Int>()
+    var guess = 0
+    var gap = 0
+    private fun usual() = if (of.isEmpty()) guess else of.values.sum() / of.size
+    /** Where row [r] starts. */
+    fun top(r: Int): Int { val u = usual(); var y = 0; for (i in 0 until r) y += (of[i] ?: u) + gap; return y }
+    /** The rows of [rows] that lie at [from]..[to]. */
+    fun within(rows: Int, from: Float, to: Float): IntRange {
+        val u = usual()
+        var y = 0; var a = -1; var b = -1
+        for (i in 0 until rows) {
+            val h = of[i] ?: u
+            if (y + h >= from && y <= to) { if (a < 0) a = i; b = i }
+            y += h + gap
+            if (y > to) break
+        }
+        return if (a < 0) IntRange.EMPTY else a..b
     }
 }
 

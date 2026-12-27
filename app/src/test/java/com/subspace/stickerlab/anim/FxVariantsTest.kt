@@ -44,6 +44,7 @@ class FxVariantsTest {
                 for ((k, value) in v.params) {
                     val p = spec.param(k)
                     if (p == null) wrong += "${f.head}/${v.name}: no setting $k in ${v.type}"
+                    else if (p.pick != null && ParamPick.of(value) != null) continue // one of the particles' shapes
                     else if (value < p.min - 1e-4f || value > p.max + 1e-4f) wrong += "${f.head}/${v.name}: $k = $value outside ${p.min}..${p.max}"
                 }
                 for (k in v.colors.keys) if (spec.color(k) == null) wrong += "${f.head}/${v.name}: no color $k in ${v.type}"

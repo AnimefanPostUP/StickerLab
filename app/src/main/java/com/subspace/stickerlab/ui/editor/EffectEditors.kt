@@ -257,12 +257,9 @@ fun CurvesEditor(m: VisualMod, set: (VisualMod, Boolean) -> Unit, commit: () -> 
     val grid = MaterialTheme.colorScheme.outlineVariant
     val accent = MaterialTheme.colorScheme.primary
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Curves.CHANNEL_LABELS.forEachIndexed { i, l ->
-                val changed = !Curves.isIdentity(Curves.points(m, Curves.CHANNELS[i]))
-                FilterChip(i == chIndex, { chIndex = i }, label = { Text(l + if (changed) " •" else "", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-            }
-        }
+        com.subspace.stickerlab.ui.common.NavTabs(
+            Curves.CHANNEL_LABELS.mapIndexed { i, l -> l + if (!Curves.isIdentity(Curves.points(m, Curves.CHANNELS[i]))) " •" else "" }, chIndex, Modifier.padding(bottom = 4.dp),
+        ) { chIndex = it }
         fun nearest(st: List<Curves.Pt>, o: Offset, w: Float, h: Float, reach: Float): Int =
             st.indices.minByOrNull { val dx = st[it].x * w - o.x; val dy = (1 - st[it].y) * h - o.y; dx * dx + dy * dy }
                 ?.takeIf { val dx = st[it].x * w - o.x; val dy = (1 - st[it].y) * h - o.y; dx * dx + dy * dy < reach * reach } ?: -1

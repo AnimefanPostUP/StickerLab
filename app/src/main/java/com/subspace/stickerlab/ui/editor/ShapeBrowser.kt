@@ -71,6 +71,7 @@ internal fun ShapeBrowserPanel(
     browser: ShapeBrowser, columns: Int, onColumns: (Int) -> Unit, modifier: Modifier = Modifier,
     /** As the other menus at the bottom: as tall as the panel under it, sized by the handle at its top. */
     height: Dp? = null, onHeight: ((Dp) -> Unit)? = null, edge: Modifier? = null,
+    appPrefs: com.subspace.stickerlab.data.AppPrefs? = null,
 ) {
     val ask = browser.ask
     // (its content stays while it slides away)
@@ -82,7 +83,8 @@ internal fun ShapeBrowserPanel(
         height = height, onHeight = onHeight, edge = edge,
         subHeader = { LookCategories(page) }, onSwipe = { page.next(it) }, pageAt = page.at, scroll = page.scroll,
         header = {
-            Text(last?.title.orEmpty(), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (appPrefs != null) AddMenuGrip(last?.title.orEmpty(), appPrefs, Modifier.weight(1f))
+            else Text(last?.title.orEmpty(), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             ColumnsButton(columns, onChange = onColumns)
         },
     ) {

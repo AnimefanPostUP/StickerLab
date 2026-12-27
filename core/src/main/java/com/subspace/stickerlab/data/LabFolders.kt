@@ -44,17 +44,14 @@ object LabFolders {
 
     /** All folders with their look. */
     fun infos(ctx: Context): List<FolderInfo> {
-        val text = runCatching { File(LabStore.root(ctx), FOLDERS).readText() }.getOrNull() ?: return emptyList()
-        return runCatching { json.decodeFromString<List<FolderInfo>>(text) }.getOrDefault(emptyList())
+        return SafeFile.read(File(LabStore.root(ctx), FOLDERS)) { json.decodeFromString<List<FolderInfo>>(it) } ?: emptyList()
     }
 
     fun names(ctx: Context): List<String> = infos(ctx).map { it.name }
 
     private fun save(ctx: Context, list: List<FolderInfo>) {
         val f = File(LabStore.root(ctx), FOLDERS)
-        val tmp = File(f.parentFile, "$FOLDERS.tmp")
-        tmp.writeText(json.encodeToString(list.distinctBy { it.name }.sortedBy { it.name.lowercase() }))
-        replace(tmp, f)
+        SafeFile.store(f, json.encodeToString(list.distinctBy { it.name }.sortedBy { it.name.lowercase() }))
     }
 
     /** Changes folder [name] (added first if it is only known from a project). */

@@ -106,14 +106,14 @@ fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
     val limitOn = m.p("limits") > 0.5f
     val parts = listOf(
         BonePart("Bones", m.on) { on -> set(m.copy(on = on), false) },
-        BonePart("Limit", limitOn) { on -> set(m.copy(params = m.params + ("limits" to if (on) 1f else 0f)), false) },
+        BonePart("Angle Limit", limitOn) { on -> set(m.copy(params = m.params + ("limits" to if (on) 1f else 0f)), false) },
         BonePart("Weight", rig.weightsOn) { on -> vm.setWeightsOn(el.id, on) },
     )
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         parts.forEach { part ->
             FilterChip(
                 part.on, { part.set(!part.on) },
-                label = { Text(part.label + if (part.on) " on" else " off", fontSize = 12.sp, maxLines = 1) },
+                label = { Text(part.label, fontSize = 12.sp, maxLines = 1) },
                 leadingIcon = if (part.on) ({ Icon(Icons.Filled.Check, null, Modifier.size(16.dp)) }) else null,
                 modifier = Modifier.weight(1f).height(34.dp),
             )
@@ -131,7 +131,7 @@ fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
     if (m.on) Foldout("bones/fields", "Force fields" + if (el.forceFields.isEmpty()) "" else " (${el.forceFields.size})", Icons.Filled.Air, defaultOpen = false) {
         ForceFieldSection(el, vm, "pull on the floppy bones: each leans toward or away from them")
     }
-    if (limitOn) Foldout("bones/limit", "Limit", Icons.Filled.Straighten) {
+    if (limitOn) Foldout("bones/limit", "Angle Limit", Icons.Filled.Straighten) {
         params { it == "limit" }
     }
     if (rig.weightsOn) Foldout("bones/weight", "Weight", Icons.Filled.Brush) {

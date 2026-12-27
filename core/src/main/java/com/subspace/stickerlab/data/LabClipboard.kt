@@ -57,6 +57,7 @@ data class ClipEntry(
     /** PARTICLES */
     val particles: Map<String, Float> = emptyMap(),
     val particleColors: Map<String, Int> = emptyMap(),
+    val particleLayers: List<ParticleLayer> = emptyList(),
     /** LINK: the link with its settings (target is replaced when pasted). */
     val link: PropLink? = null,
     val time: Long = System.currentTimeMillis(),
@@ -70,16 +71,12 @@ class LabClipboard private constructor(context: Context) {
     /** Newest first, per kind. */
     val slots: StateFlow<Map<ClipKind, List<ClipEntry>>> = _slots.asStateFlow()
 
-    private fun load(): Map<ClipKind, List<ClipEntry>> = runCatching {
-        if (file.exists()) LabStore.json.decodeFromString(serializer, file.readText()).groupBy { it.kind } else emptyMap()
-    }.getOrDefault(emptyMap())
+    private fun load(): Map<ClipKind, List<ClipEntry>> = SafeFile.read(file) { t -> LabStore.json.decodeFromString(serializer, t).groupBy { it.kind } } ?: emptyMap()
 
     private fun store(m: Map<ClipKind, List<ClipEntry>>) {
         _slots.value = m
         runCatching {
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(LabStore.json.encodeToString(serializer, m.values.flatten()))
-            tmp.renameTo(file)
+            SafeFile.store(file, LabStore.json.encodeToString(serializer, m.values.flatten()))
         }
     }
 

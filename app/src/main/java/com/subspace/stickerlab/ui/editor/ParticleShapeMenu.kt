@@ -15,20 +15,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Timeline
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,7 +42,6 @@ import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.anim.AnimSheets
 import com.subspace.stickerlab.anim.ParticleDrawer
 import androidx.compose.foundation.Canvas
-import androidx.compose.material.icons.filled.Movie
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.subspace.stickerlab.anim.ParticleShapes
@@ -55,6 +49,7 @@ import com.subspace.stickerlab.anim.TrailTextures
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.ui.common.HoverPanel
+import com.subspace.stickerlab.ui.common.navTab
 import kotlin.math.roundToInt
 
 /** The values the particle shape menu changes: kept on opening so ✕ can put them back. */
@@ -69,52 +64,60 @@ private val MENU_KEYS = listOf("shape", "trail", "trailTex", "anim", "sheetMode"
 fun ParticleShapePanel(
     vm: EditorViewModel, el: Element?, open: Boolean, tab: Int, onTab: (Int) -> Unit,
     columns: Int, onColumns: (Int) -> Unit, modifier: Modifier = Modifier,
+    /** As the other menus at the bottom: as tall as the panel under it, sized by the handle at its top. */
+    height: androidx.compose.ui.unit.Dp? = null, onHeight: ((androidx.compose.ui.unit.Dp) -> Unit)? = null, edge: Modifier? = null,
 ) {
     // what was there when the menu opened
     var orig by remember { mutableStateOf<Pair<String, Map<String, Float?>>?>(null) }
-    if (open && el != null && orig?.first != el.id) orig = el.id to MENU_KEYS.associateWith { el.particles[it] }
+    var origLayers by remember { mutableStateOf(el?.particleLayers.orEmpty()) }
+    // one of several shapes of the particle: picked for that one
+    val layer = el?.particleLayers?.firstOrNull { it.id.isNotEmpty() && it.id == vm.shapeLayer }
+    val wasLayer = origLayers.firstOrNull { it.id == layer?.id }
+    fun setLayer(f: (com.subspace.stickerlab.data.ParticleLayer) -> com.subspace.stickerlab.data.ParticleLayer) {
+        layer?.let { l -> vm.editSel(live = true) { com.subspace.stickerlab.data.ParticleStack.update(it, l.id, f) } }
+    }
+    if (open && el != null && orig?.first != el.id) { orig = el.id to MENU_KEYS.associateWith { el.particles[it] }; origLayers = el.particleLayers }
     if (!open && orig != null) orig = null
     fun finish(keep: Boolean) {
         val o = orig
         if (!keep && o != null && o.first == el?.id) {
-            vm.editSel(live = true) { e -> e.copy(particles = e.particles.filterKeys { it !in MENU_KEYS } + o.second.mapNotNull { (k, v) -> v?.let { k to it } }) }
+            vm.editSel(live = true) { e -> e.copy(particles = e.particles.filterKeys { it !in MENU_KEYS } + o.second.mapNotNull { (k, v) -> v?.let { k to it } }, particleLayers = origLayers) }
         } else vm.commit()
         vm.closeShapeMenu()
     }
     val pick = when (tab) { 0 -> ParamPick.SHAPE; 1 -> ParamPick.TRAIL; else -> ParamPick.SHEET }
-    val page = rememberLookPage(pick, open to el?.id, el?.particle(when (tab) { 0 -> "shape"; 1 -> "trailTex"; else -> "anim" })?.roundToInt()?.let { if (tab == 2) it - 1 else it })
+    val page = rememberLookPage(pick, open to el?.id, (if (layer != null && tab != 1) (if (tab == 0) layer.shape else layer.anim) else el?.particle(when (tab) { 0 -> "shape"; 1 -> "trailTex"; else -> "anim" })?.roundToInt())?.let { if (tab == 2) it - 1 else it })
     HoverPanel(
         visible = open && el != null, scroll = page.scroll,
-        subHeader = { LookCategories(page) }, onSwipe = { page.next(it) }, pageAt = page.at,
+        subHeader = {
+            androidx.compose.foundation.layout.Column {
+                com.subspace.stickerlab.ui.common.NavTabs(listOf("Shapes", "Trails", "Sheets"), tab, height = 32.dp, onSelect = onTab)
+                LookCategories(page)
+            }
+        }, onSwipe = { page.next(it) }, pageAt = page.at,
         onClose = { finish(true) },
         onCancel = { finish(false) },
-        modifier = modifier,
+        modifier = modifier, height = height, onHeight = onHeight, edge = edge,
         header = {
-            Text("Particle look", fontSize = 16.sp, maxLines = 1, modifier = Modifier.weight(1f))
-            FilterChip(tab == 0, { onTab(0) }, label = { Text("Shapes", fontSize = 11.sp) }, leadingIcon = { Icon(Icons.Filled.AutoAwesome, null, Modifier.size(14.dp)) })
-            Spacer(Modifier.width(4.dp))
-            FilterChip(tab == 1, { onTab(1) }, label = { Text("Trails", fontSize = 11.sp) }, leadingIcon = { Icon(Icons.Filled.Timeline, null, Modifier.size(14.dp)) })
-            Spacer(Modifier.width(4.dp))
-            FilterChip(tab == 2, { onTab(2) }, label = { Text("Sheets", fontSize = 11.sp) }, leadingIcon = { Icon(Icons.Filled.Movie, null, Modifier.size(14.dp)) })
-            Spacer(Modifier.width(6.dp))
+            AddMenuGrip("Particle look", vm.appPrefs, Modifier.weight(1f))
             ColumnsButton(columns, onChange = onColumns)
         },
     ) {
         if (el == null) return@HoverPanel
         if (tab == 0) {
-            val anim = el.particle("anim").roundToInt()
+            val anim = layer?.anim ?: el.particle("anim").roundToInt()
             // (a spritesheet stands in for the shape: then no shape is the current one)
-            val cur = if (anim > 0) -1 else el.particle("shape").roundToInt()
-            val was = if ((orig?.second?.get("anim") ?: 0f) > 0.5f) null else orig?.second?.get("shape")?.roundToInt()
-            ParticleShapeGrid(page, cur, was, columns, sticker = true) { id ->
-                if (id == cur) finish(true) else vm.editSel(live = true) { it.copy(particles = it.particles - "anim" + ("shape" to id.toFloat())) }
+            val cur = if (anim > 0) -1 else layer?.shape ?: el.particle("shape").roundToInt()
+            val was = if (layer != null) wasLayer?.takeIf { it.anim == 0 }?.shape else if ((orig?.second?.get("anim") ?: 0f) > 0.5f) null else orig?.second?.get("shape")?.roundToInt()
+            ParticleShapeGrid(page, cur, was, columns, sticker = layer == null) { id ->
+                if (id == cur) finish(true) else if (layer != null) setLayer { it.copy(shape = id, anim = 0) } else vm.editSel(live = true) { it.copy(particles = it.particles - "anim" + ("shape" to id.toFloat())) }
             }
             Hint("Tap a shape to try it on the particles (orange); tap it again or ✓ to keep it, ✕ to go back to the one you had.")
         } else if (tab == 2) {
-            val cur = el.particle("anim").roundToInt() - 1
-            val was = (orig?.second?.get("anim")?.roundToInt() ?: 0) - 1
+            val cur = (layer?.anim ?: el.particle("anim").roundToInt()) - 1
+            val was = (if (layer != null) wasLayer?.anim ?: 0 else orig?.second?.get("anim")?.roundToInt() ?: 0) - 1
             AnimSheetGrid(page, cur, was, columns) { id ->
-                if (id == cur) finish(true) else vm.editSel(live = true) {
+                if (id == cur) finish(true) else if (layer != null) setLayer { it.copy(anim = id + 1) } else vm.editSel(live = true) {
                     // each particle plays it from its own start, unless the frames were set otherwise
                     val mode = it.particles["sheetMode"] ?: com.subspace.stickerlab.anim.SpriteSheets.MODE_LOOP.toFloat()
                     it.copy(particles = it.particles + ("anim" to (id + 1).toFloat()) + ("sheetMode" to mode))
@@ -190,13 +193,13 @@ internal fun LookCategories(page: LookPage, modifier: Modifier = Modifier) {
                 )
             }
         }
-        LazyRow(state = row, modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        LazyRow(state = row, modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
             items(page.names.size + 1) { k ->
                 val i = k - 1; val on = i == page.at
                 Text(
                     if (i < 0) "All" else page.names[i], fontSize = 12.sp, maxLines = 1,
-                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                    color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                    modifier = Modifier.navTab(on, k == 0, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.primary)
                         .clickable { page.show(i) }.padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }

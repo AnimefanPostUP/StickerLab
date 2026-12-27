@@ -230,11 +230,11 @@ float hbl(float x, float y, float bv) {
 }
 """)
 
-    /** The height passes of a bevel [bv] px wide ([Gx.heightOf]) over distances reaching [cap] px. */
-    fun setRelief(rs: RuntimeShader, g: Gx, bv: Float, cap: Float) {
+    /** The height passes of a bevel [bv] px wide ([Gx.heightOf]) over distances reaching [cap] px, smoothed by [soft] of it. */
+    fun setRelief(rs: RuntimeShader, g: Gx, bv: Float, cap: Float, soft: Float = 0.15f) {
         val b = max(1f, bv)
         rs.setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
-        rs.setFloatUniform("B", b, max(1, (b * 0.15f).roundToInt()).toFloat(), bv, 0f)
+        rs.setFloatUniform("B", b, max(1, (b * soft).roundToInt()).toFloat(), bv, 0f)
         rs.setFloatUniform("dfCap", cap)
     }
 
@@ -242,9 +242,9 @@ float hbl(float x, float y, float bv) {
     fun bevelOf(cap: Float) = (cap - 2f) / 1.5f
 
     /** [g]'s layer beside its height for a bevel reaching [cap] px; null = the shaders do not compile here. */
-    internal fun relief(fx: GpuEffects, g: Gx, cap: Float): NodeLayer? {
+    internal fun relief(fx: GpuEffects, g: Gx, cap: Float, soft: Float = 0.15f): NodeLayer? {
         val shaders = listOf("relight across" to RELIGHT_ACROSS, "relight down" to RELIGHT_DOWN)
-            .map { (name, src) -> GpuPorts.make(name, EdgeClamp.wide(src)) { setRelief(this, g, bevelOf(cap), cap) } ?: return null }
+            .map { (name, src) -> GpuPorts.make(name, EdgeClamp.wide(src)) { setRelief(this, g, bevelOf(cap), cap, soft) } ?: return null }
         val pack = GpuDistance.pack(fx, g.ctx.layer, false, cap, steps8 = true) ?: return null
         return shaders.fold(pack) { l, sh -> GpuDistance.pass(fx, l, sh) }
     }

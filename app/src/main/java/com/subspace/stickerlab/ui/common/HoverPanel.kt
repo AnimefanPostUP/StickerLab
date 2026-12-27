@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -148,12 +152,28 @@ fun HoverPanel(
             if (to != tall) onHeight(with(density) { to.toDp() })
         }
     }
+    // a field in it is typed into: it stands on the typing bar over the keyboard, no taller than the room left there
+    val me = remember { Any() }
+    val typing = LocalTypingHost.current
+    // what is below its place on the screen (pixels)
+    val below = remember { mutableIntStateOf(0) }
+    val top = androidx.compose.foundation.layout.WindowInsets.statusBars
+    val lifted = Modifier.onGloballyPositioned { c -> below.intValue = (c.findRootCoordinates().size.height - c.positionInRoot().y - c.size.height).toInt().coerceAtLeast(0) }
+        .layout { m, c ->
+            val up = if (typing?.request?.panel === me) (typing.covered - below.intValue).coerceAtLeast(0) else 0
+            if (up == 0 || !c.hasBoundedHeight) m.measure(c).let { p -> layout(p.width, p.height) { p.place(0, 0) } }
+            else {
+                val p = m.measure(c.copy(minHeight = 0, maxHeight = (c.maxHeight - up - top.getTop(this)).coerceAtLeast(0)))
+                layout(p.width, p.height + up) { p.place(0, 0) }
+            }
+        }
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically { it },
         exit = slideOutVertically { it },
-        modifier = modifier,
+        modifier = modifier.then(lifted),
     ) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalTypingPanel provides me) {
         Surface(
             shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -225,6 +245,7 @@ fun HoverPanel(
             }.then(edge)) {
                 Box(Modifier.padding(top = 18.dp).width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.7f)))
             }
+        }
         }
     }
 }

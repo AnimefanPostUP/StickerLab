@@ -128,7 +128,13 @@ object ParallelFrames {
         use: suspend (Int, T) -> Unit,
         /** The frames repeat after this many ([LoopPeriod]): only those are drawn, then used again. */
         period: Int = n,
-    ) = coroutineScope {
+    ) {
+        class Worker { val r = FrameRenderer(size, keepLayers = true, exact = true); val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888); val st = state() }
+        frames(n, workers, { Worker() }, { w, i -> draw(w.r, i, w.out); finish(w.st, w.out) }, use, period)
+    }
+
+    /** As [run]: [worker] makes what each worker draws with, [frame] draws frame i with it. */
+    suspend fun <W, T> frames(n: Int, workers: Int, worker: () -> W, frame: (W, Int) -> T, use: suspend (Int, T) -> Unit, period: Int = n) = coroutineScope {
         val drawn = period.coerceIn(1, maxOf(n, 1))
         val again = if (drawn < n) ArrayList<T>(drawn) else null
         // let go of each slot once its frame is written (else every frame of the export stays in memory)
@@ -141,15 +147,13 @@ object ParallelFrames {
         val threads = workerThreads(count)
         val jobs = List(count) {
             launch(threads) {
-                val r = FrameRenderer(size, keepLayers = true, exact = true)
-                val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                val st = state()
+                val w = worker()
                 while (true) {
                     ahead.acquire()
                     val i = next.getAndIncrement()
                     if (i >= drawn) { ahead.release(); break }
                     coroutineContext.ensureActive()
-                    val res = gate.run { runCatching { draw(r, i, out); finish(st, out) } }
+                    val res = gate.run { runCatching { frame(w, i) } }
                     val d = results[i] ?: break
                     res.fold({ d.complete(it) }, { d.completeExceptionally(it) })
                 }
