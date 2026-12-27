@@ -941,9 +941,11 @@ private fun PivotSection(el: Element, ui: EditorUi, vm: EditorViewModel, onPlace
 /** Sticker tab: name, size, opacity and what the element is made of (picture, particles, bundle). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener, onPlace: (Placing) -> Unit, onImport: MediaImporter = {}, onShapeBuilder: (String) -> Unit = {}) {
+fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener, onPlace: (Placing) -> Unit, onImport: MediaImporter = {}, onShapeBuilder: (String) -> Unit = {}, particles: ParticlePage = ParticlePage.GENERAL) {
     val el = ui.selected ?: return NoElement()
     val doc = ui.doc
+    if (el.kind == ElementKind.PARTICLES && particles != ParticlePage.GENERAL) return ParticlesSection(el, doc, vm, imageThumbs, onColor, particles)
+    if (el.kind == ElementKind.PARTICLES) ParticlesHeader(el, vm)
     Foldout("element", el.kind.label, Icons.Filled.Tune) {
         Props.transformSpecs.filter { it.key !in TRANSFORM_KEYS }.forEach { spec ->
             if (spec.key == "size" && !el.kind.pictured) return@forEach
@@ -1014,8 +1016,7 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
         }
     }
     if (el.kind == ElementKind.PARTICLES) {
-        SectionDivider()
-        ParticlesSection(el, doc, vm, imageThumbs, onColor)
+        ParticlesSection(el, doc, vm, imageThumbs, onColor, particles)
     }
     if (el.kind == ElementKind.FX_BUNDLE) {
         SectionDivider()
@@ -1229,10 +1230,15 @@ private fun BundleSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
     Hint("Hide the bundle (Layers) to switch it off. Duplicate it or save it as a prefab to reuse it.")
 }
 
+/** The parts of a particle system's settings, each an icon in the bar on top of the Element tab. */
+enum class ParticlePage(val label: String, val icon: ImageVector) {
+    GENERAL("General", Icons.Filled.Tune), EMISSION("Emission", Icons.Filled.Grain), MOVEMENT("Movement", Icons.Filled.Air),
+    VISUAL("Visual", Icons.Filled.Palette), TRAIL("Trail", Icons.Filled.Timeline),
+}
+
 /**
- * The particle settings in groups. The menu: four foldouts (Emission, Movement, Visual, Other),
- * each with a bar of its groups on top; the group picked there shows below. The random values
- * ("…Var") are randomizers now (range + distribution, [RandomizerControl]).
+ * The particle settings in groups. Each part ([ParticlePage]) has a bar of its groups on top; the group picked there shows
+ * below. The random values ("…Var") are randomizers now (range + distribution, [RandomizerControl]).
  */
 private val EMISSION = listOf("count", "cycles", "life", "seed")
 private val EMITTER = listOf("emitter", "emitW", "emitH")
@@ -1246,16 +1252,20 @@ private val COLOR = listOf("colorMode")
 private val RENDERING = listOf("softness", "blend", "clipToFrame")
 private val TRAIL = listOf("trailLen", "trailWidth", "trailTaper", "trailFade", "trailSteps", "trailColor")
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener) {
+private fun ParticlesHeader(el: Element, vm: EditorViewModel) {
     PanelTitle("Particle system", Icons.Filled.Grain, Props.particlesAll(el.id))
     // the menu new systems are added from; here it changes this one
     androidx.compose.material3.FilledTonalButton(onClick = { vm.openParticleMenuFor(el) }, modifier = Modifier.fillMaxWidth()) {
         Icon(Icons.Filled.Bookmarks, null, Modifier.size(16.dp))
         Text("Browse ${com.subspace.stickerlab.data.ParticlePresets.names.size} ready-made systems…", fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(6.dp))
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener, page: ParticlePage) {
     @Composable
     fun params(keys: List<String>) {
         keys.forEach { k ->
@@ -1278,17 +1288,16 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
     @Composable
     fun random(key: String) = ParticleSpecs.randomizer(key)?.let { RandomizerControl(el, it, vm) }
 
-    /** A foldout of the menu with a bar of its [groups] (label → content); the picked one shows. */
+    /** A part of the settings with a bar of its [groups] (label → content); the picked one shows. */
     @Composable
-    fun menu(key: String, title: String, icon: ImageVector, groups: List<Pair<String, @Composable ColumnScope.() -> Unit>>, defaultOpen: Boolean = true) =
-        Foldout("ps/f/$key", title, icon, defaultOpen) {
-            val navKey = "ps/nav/$key"
-            val i = com.subspace.stickerlab.ui.common.Folds.openIndex(navKey).coerceIn(0, groups.size - 1)
-            com.subspace.stickerlab.ui.common.SegmentedBar(
-                groups.map { it.first }, i, Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
-            ) { com.subspace.stickerlab.ui.common.Folds.setIndex(navKey, it) }
-            groups[i].second(this)
-        }
+    fun menu(key: String, groups: List<Pair<String, @Composable ColumnScope.() -> Unit>>) {
+        val navKey = "ps/nav/$key"
+        val i = com.subspace.stickerlab.ui.common.Folds.openIndex(navKey).coerceIn(0, groups.size - 1)
+        if (groups.size > 1) com.subspace.stickerlab.ui.common.SegmentedBar(
+            groups.map { it.first }, i, Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
+        ) { com.subspace.stickerlab.ui.common.Folds.setIndex(navKey, it) }
+        com.subspace.stickerlab.ui.common.PackedColumn(Modifier.fillMaxWidth()) { groups[i].second(this) }
+    }
     /** What the space [key] means; in "Anchor" space the anchor to measure from. */
     @Composable
     fun spaceInfo(key: String, what: String) {
@@ -1312,18 +1321,18 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             else -> Hint("Local: $what turns with the system.")
         }
     }
-    // the menu: a foldout per part, its groups in a bar
     val colorMode = el.particle("colorMode").roundToInt()
-    menu(
-        "emission", "Emission · ${el.particle("count").roundToInt()} particles", Icons.Filled.Timer,
+    when (page) {
+    ParticlePage.EMISSION -> menu(
+        "emission",
         listOf(
             "Emission" to { params(EMISSION) },
             "Emitter" to { params(EMITTER) },
             "Direction" to { params(DIRECTION); random("distR"); spaceInfo("dirSpace", "Direction") },
         ),
     )
-    menu(
-        "movement", "Movement", Icons.Filled.Air,
+    ParticlePage.MOVEMENT -> menu(
+        "movement",
         listOf(
             "Forces" to { params(FORCES); spaceInfo("gravitySpace", "Gravity direction") },
             "Behavior" to { params(BEHAVIOR) },
@@ -1331,8 +1340,8 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             "Spin" to { params(SPIN); random("spinR"); random("angleR") },
         ),
     )
-    menu(
-        "visual", "Visual", Icons.Filled.Palette,
+    ParticlePage.VISUAL -> menu(
+        "visual",
         listOf(
             "Shape" to {
             // the shape is picked in the browser only (no list of buttons here)
@@ -1390,8 +1399,8 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             "Size" to { params(SIZE); random("sizeR") },
         ),
     )
-    menu(
-        "trail", "Trail" + if (el.particle("trail") > 0.5f) " · on" else "", Icons.Filled.Timeline,
+    ParticlePage.TRAIL -> menu(
+        "trail",
         listOf(
             "Trail" to {
                 params(listOf("trail"))
@@ -1404,30 +1413,17 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                 } else Hint("Switch the trail on to give every particle a ribbon behind it.")
             },
         ),
-        defaultOpen = false,
     )
-    menu(
-        "other", "Other", Icons.Filled.Layers,
-        listOf(
-            "Rendering" to {
-                params(RENDERING)
-                // the whole system over the scene (the same as Element › Blend mode)
-                Text(
-                    "Blending of the whole system over the scene: ${el.blend.label}", fontSize = 12.sp,
-                    modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp),
-                )
-                BlendTiles(el.blend) { b -> vm.editSel { it.copy(blend = b) } }
-            },
-            "Looping" to {
-                Hint(
-                    "Loops exactly: every particle is born once per cycle at its own phase, and a system runs a whole number of " +
-                        "cycles (Repeats) per loop; random values only change with the cycle, so the last frame meets the first. " +
-                        "Effects of a particle system work on the whole frame (Global), relative to the system, or on every particle (Effects tab).",
-                )
-            },
-        ),
-        defaultOpen = false,
-    )
+    // (the blending of the whole system over the scene: the Element box above)
+    ParticlePage.GENERAL -> Foldout("ps/f/other", "Rendering", Icons.Filled.Layers) {
+        params(RENDERING)
+        Hint(
+            "Loops exactly: every particle is born once per cycle at its own phase, and a system runs a whole number of " +
+                "cycles (Repeats) per loop; random values only change with the cycle, so the last frame meets the first. " +
+                "Effects of a particle system work on the whole frame (Global), relative to the system, or on every particle (Effects tab).",
+        )
+    }
+    }
 }
 
 /** The gradient of a particle system's gradient color modes: a Gradient variable (Inputs tab), edited here too. */

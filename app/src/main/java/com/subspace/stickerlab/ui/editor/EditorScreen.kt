@@ -252,6 +252,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var layersMode by rememberSaveable { mutableIntStateOf(0) }
     /** Element tab's view ([ELEMENT_TRANSFORM]…). */
     var elementPage by rememberSaveable { mutableIntStateOf(ELEMENT_TRANSFORM) }
+    // a particle system's own settings: the part of them shown
+    var particlePage by rememberSaveable { mutableIntStateOf(0) }
     // the Depth view previews through the camera (depth only shows there); leaving it, the view is as it was left
     val depthView = tab == EditorTab.LAYERS && layersMode == 1
     var wasDepthView by remember { mutableStateOf(false) }
@@ -903,12 +905,33 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 // are drawn again above it, faded out toward the top: a picture only (drawn, never
                 // laid out there), so taps on it reach the preview below
                 val ghostOn = tab == EditorTab.LAYERS && layersMode == 0 && prefs.hierarchyTall && !landscape
-                val panelScroll = key(tab) { rememberScrollState() }
+                val panelScroll = key(tab, if (tab == EditorTab.ELEMENT) elementPage to particlePage else 0) { rememberScrollState() }
                 val listLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
                 var ghostRoom by remember { mutableFloatStateOf(0f) }
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                // the Element tab's views stay on top while the settings scroll
+                if (tab == EditorTab.ELEMENT) ui.selected?.takeIf { it.kind != ElementKind.CAMERA }?.let { el ->
+                    Column(Modifier.padding(horizontal = 12.dp).padding(top = 6.dp)) {
+                        if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
+                        if (el.kind == ElementKind.PARTICLES) {
+                            val own = ParticlePage.entries
+                            IconTabs(
+                                listOf("Transform" to Icons.Filled.OpenWith) + own.map { it.label to it.icon } + ("Anchor" to Icons.Filled.MyLocation),
+                                when (elementPage) { ELEMENT_TRANSFORM -> 0; ELEMENT_OWN -> 1 + particlePage; else -> own.size + 1 },
+                            ) { i ->
+                                if (i in 1..own.size) particlePage = i - 1
+                                elementPage = if (i == 0) ELEMENT_TRANSFORM else if (i > own.size) ELEMENT_ANCHOR else ELEMENT_OWN
+                            }
+                        } else {
+                            val names = elementViews(el)
+                            SubTabs(names, elementPage.coerceAtMost(names.lastIndex)) { elementPage = it }
+                        }
+                        if (landscape) androidx.compose.material3.HorizontalDivider()
+                    }
+                }
                 com.subspace.stickerlab.ui.common.PackedColumn(
                     // fixed height: switching tabs never resizes the preview; longer tabs scroll
-                    Modifier.weight(1f).fillMaxHeight()
+                    Modifier.weight(1f).fillMaxWidth()
                         .then(
                             if (!ghostOn) Modifier
                             else Modifier
@@ -993,18 +1016,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                                 CameraLensPanel(ui, vm)
                             } else {
                                 val el = ui.selected
-                                // a panel and a folder have no anchor of their own
-                                val anchor = el != null && !el.kind.folderLike && el.kind != ElementKind.BACKGROUND
-                                val names = listOfNotNull("Transform", el?.kind?.label ?: "Element", "Anchor".takeIf { anchor })
-                                val page = elementPage.coerceAtMost(names.lastIndex)
-                                if (el != null) {
-                                    if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
-                                    SubTabs(names, page) { elementPage = it }
-                                    if (landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 4.dp))
-                                }
+                                val page = if (el == null) elementPage else elementPage.coerceAtMost(elementViews(el).lastIndex)
                                 TransformPanel(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }, page = page) {
                                     if (el != null) EditingHeader(el, doc, vm)
-                                    ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia, onShapeBuilder = { shapeBuilder = it })
+                                    ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia, onShapeBuilder = { shapeBuilder = it }, particles = ParticlePage.entries[particlePage])
                                 }
                             }
                             EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true }, onBones = { tab = EditorTab.BONES })
@@ -1050,6 +1065,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         }
                         com.subspace.stickerlab.ui.common.Folds.scope = null
                     } }
+                }
                 }
                 }
             }
@@ -1690,6 +1706,33 @@ private fun EditingHeader(sel: com.subspace.stickerlab.data.Element, doc: AnimDo
 /** The tiny line left of a tab, rising from the bottom edge. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabDivider(color: Color) =
     drawLine(color, Offset(0f, size.height), Offset(0f, size.height * 0.4f), 1.dp.toPx())
+
+/** The Element tab's views of [el]: a panel and a folder have no anchor of their own. */
+private fun elementViews(el: com.subspace.stickerlab.data.Element) =
+    listOfNotNull("Transform", el.kind.label, "Anchor".takeIf { !el.kind.folderLike && el.kind != ElementKind.BACKGROUND })
+
+/** Many views as a row of icons in the style of [SubTabs]; the picked one with its name. */
+@Composable
+private fun IconTabs(tabs: List<Pair<String, androidx.compose.ui.graphics.vector.ImageVector>>, selected: Int, onSelect: (Int) -> Unit) {
+    val line = MaterialTheme.colorScheme.outlineVariant
+    val mark = MaterialTheme.colorScheme.primary
+    Row(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
+        tabs.forEachIndexed { i, (name, icon) ->
+            val on = i == selected
+            Row(
+                Modifier.weight(if (on) 2.6f else 1f).height(32.dp)
+                    .drawBehind {
+                        if (i > 0) tabDivider(line)
+                        if (on) drawRect(mark, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx()))
+                    }.clickable { onSelect(i) },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, if (on) null else name, Modifier.size(18.dp), tint = if (on) mark else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (on) Text(name, Modifier.padding(start = 4.dp), fontSize = 11.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold, color = mark)
+            }
+        }
+    }
+}
 
 /** A panel's views (Layers: Hierarchy, Depth…) as a row of tabs in the style of the main ones. */
 @OptIn(ExperimentalMaterial3Api::class)

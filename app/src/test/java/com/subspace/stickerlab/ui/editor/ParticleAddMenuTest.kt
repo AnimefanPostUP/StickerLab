@@ -69,7 +69,7 @@ class ParticleAddMenuTest : RealEditor() {
         for (i in 0 until 60) { if (vm.ui.value.doc.element("p") != null) break; idle(20) }
         vm.select("p"); idle(20)
         val before = vm.ui.value.doc
-        click("Element"); click("Particles"); click("Browse")
+        click("Element"); click("General"); click("Browse")
         find("Ready-made particles")
         click("Weather"); click("Rain"); find("preview")
         assertEquals(rain, now().particles); assertEquals("Mine", now().name); assertEquals(listOf(mine), now().forceFields)
