@@ -46,6 +46,8 @@ class ShapeBrowserTest : RealEditor() {
         click("Dashes & dots")
         assertTrue(shown("Dashes") && !shown("Soft line"))
         click("Lines")
-        find("All", 1).config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!(); idle(); assertTrue(shown("Dashes") && shown("Soft line"))
+        find("All", 1).config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!(); idle()
+        // all of them, each under its name (tiles far below the screen are made when scrolled to)
+        assertTrue(shown("Soft line") && nodes().count { text(it).equals("Dashes & dots", ignoreCase = true) } >= 2)
     }
 }

@@ -78,4 +78,21 @@ class WeightStrokeTest {
         val part = if (d != null) pic.draw(st.f, d[0], d[1], d[2], d[3]) else pic.draw(st.f, 0, 0, 0, 0)
         assertTrue("as drawn whole", part.sameAs(WeightPicture(st.map.res, st.channels, rig, null, null, 8, n).draw(st.f)))
     }
+
+    @Test fun theFalloffShapesIt() {
+        fun set(curve: com.subspace.stickerlab.data.TimeCurve?): WeightStroke {
+            val st = WeightStroke(map, rig, null)
+            val b = if (curve == null) brush() else WeightStroke.Brush(1, WeightOp.ADD, 0.12f, 0.6f, true, 1f, curve)
+            line(st, b, 40, 0.15f, -0.15f, 0.15f, 0.25f); return st
+        }
+        val was = WeightStroke(map, rig, null)
+        fun gain(st: WeightStroke, x: Float) = st.at(x, 0.05f, 1) - was.at(x, 0.05f, 1)
+        val hard = set(BrushFalloff.PRESETS.first { it.first == "Hard" }.second); val smooth = set(BrushFalloff.SMOOTH); val pointed = set(BrushFalloff.PRESETS.first { it.first == "Pointed" }.second)
+        // near the rim: hard paints as in the middle, smooth little, pointed next to nothing
+        assertTrue("${gain(hard, 0.24f)} ${gain(smooth, 0.24f)} ${gain(pointed, 0.24f)}", gain(hard, 0.24f) > gain(smooth, 0.24f) * 2 && gain(smooth, 0.24f) > gain(pointed, 0.24f))
+        assertEquals(0f, gain(hard, 0.29f), 0f)
+        // Smooth is what it was before there was a choice
+        val lut = FloatArray(65) { BrushFalloff.SMOOTH.eval(it / 64f) }
+        for (i in 0..64) { val t = i / 64f; assertEquals(t * t * (3 - 2 * t), lut[i], 1e-5f) }
+    }
 }

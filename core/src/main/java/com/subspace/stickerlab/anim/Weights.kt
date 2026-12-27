@@ -204,6 +204,8 @@ object Weights {
         part: Float = 1f,
         /** As large as [f], to keep what was there before in (Blur / Smear). */
         scratch: FloatArray? = null,
+        /** How strong it is from the rim (first) to the center (last); null = smooth. */
+        falloff: FloatArray? = null,
     ) {
         val res = m.res
         val ch = channels.size
@@ -228,7 +230,7 @@ object Weights {
             val d = sqrt((x - px) * (x - px) + (y - py) * (y - py))
             if (d > r) continue
             if (only != null && !only[cy * res + cx]) continue
-            val fall = (1f - d / r).let { it * it * (3 - 2 * it) }
+            val fall = (1f - d / r).let { t -> if (falloff == null) t * t * (3 - 2 * t) else (t * (falloff.size - 1)).let { p -> val i = p.toInt().coerceIn(0, falloff.size - 2); falloff[i] + (falloff[i + 1] - falloff[i]) * (p - i) } }
             val k = (strength * fall).coerceIn(0f, 1f)
             if (k <= 0f) continue
             val base = (cy * res + cx) * ch

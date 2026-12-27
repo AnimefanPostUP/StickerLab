@@ -47,4 +47,20 @@ class SearchWordsTest {
             assertTrue(q, all.size / 4 > by.filterKeys { it > 0 }.values.sumOf { it.size } && by.keys.any { it > 0 })
         }
     }
+
+    /** The index finds the same as looking at every name and description, in a fraction of the time. */
+    @Test fun theIndexFindsTheSame() {
+        val all = ModType.entries.map { ModSpecs.spec(it) }
+        val names = { s: ModSpec -> listOf(s.label, s.group.name) + FxVariants.namesOf(s.type) }; val about = { s: ModSpec -> FxVariants.about(s.type) }
+        val t0 = System.nanoTime(); val index = SearchIndex(all, names, about); val made = (System.nanoTime() - t0) / 1e6
+        var plain = 0L; var quick = 0L
+        for (round in 0..2) for (q in listOf("s", "sha", "shake", "shaking", "fire", "eon", "rain neon", "old movie", "3d", "R&B", "  ", "x-ray", "Flammen", "a of the")) {
+            val a = System.nanoTime(); val w = SearchWords(q); val want = all.map { w.rank(names(it), about(it)) }
+            val b = System.nanoTime(); val f = index.find(q); val got = all.map(f)
+            val c = System.nanoTime(); if (round > 0) { plain += b - a; quick += c - b }
+            assertEquals(q, want, got)
+        }
+        println("index: made in $made ms, per search ${plain / 28e6} ms -> ${quick / 28e6} ms")
+        assertTrue("$plain $quick", quick * 3 < plain)
+    }
 }

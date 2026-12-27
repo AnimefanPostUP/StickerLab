@@ -230,6 +230,9 @@ data class RigTool(
     val weightBone: String? = null,
     /** Weight mode: paint only the part of the picture under the brush (not over or across transparent gaps). */
     val visibleOnly: Boolean = true,
+    /** Weight mode: how strong the brush is from its rim (0) to its center (1), and whether that is being edited. */
+    val falloff: com.subspace.stickerlab.data.TimeCurve = com.subspace.stickerlab.anim.BrushFalloff.SMOOTH,
+    val falloffOpen: Boolean = false,
     /** Weight mode: how opaque a spot has to be to count as picture (share of the most opaque one). */
     val cutAt: Float = 0.25f,
     /** Brush / Weight: a line drawn around parts instead of a brush. */
@@ -2460,7 +2463,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val (x, y) = rigLocal(p.first, p.second) ?: return
         // the brush radius in the element's own units (it may be scaled)
         val r = rigLocal(p.first + tool.radius, p.second)?.let { (ax, ay) -> kotlin.math.hypot(ax - x, ay - y) } ?: tool.radius
-        val brush = com.subspace.stickerlab.anim.WeightStroke.Brush(c, tool.weightOp, r, tool.strength, tool.more, tool.target)
+        val brush = com.subspace.stickerlab.anim.WeightStroke.Brush(c, tool.weightOp, r, tool.strength, tool.more, tool.target, tool.falloff)
         // it starts where the finger came down
         rigLast?.let { rigLocal(it.first, it.second) }?.let { (ax, ay) -> work.to(ax, ay, brush); rigLast = null }
         if (ev == RigEvent.MOVE) work.to(x, y, brush) else work.end(brush)

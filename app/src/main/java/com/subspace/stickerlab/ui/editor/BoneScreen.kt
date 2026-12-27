@@ -249,6 +249,14 @@ fun BoneScreen(
         ) {
             BoneSettings(prefs, vm, ui.doc)
         }
+        HoverPanel(
+            visible = tool.falloffOpen && tool.mode == RigMode.WEIGHT && !tool.lasso,
+            onClose = { vm.setRigTool { it.copy(falloffOpen = false) } },
+            modifier = if (landscape) Modifier.align(Alignment.BottomEnd).width(sidePanelWidth(prefs)) else Modifier.align(Alignment.BottomCenter),
+            header = { Text("Brush falloff", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
+        ) {
+            FalloffEditor(tool.falloff) { c -> vm.setRigTool { it.copy(falloff = c) } }
+        }
     }
 }
 
@@ -938,9 +946,19 @@ private fun WeightTools(tool: RigTool, el: Element, vm: EditorViewModel) {
         RailChoice(o.label, null, tool.lassoOp == o) { vm.setRigTool { it.copy(lassoOp = o) } }
     }
     else OpRow(WeightOp.entries.map { it.label }, tool.weightOp.ordinal) { i -> vm.setRigTool { it.copy(weightOp = WeightOp.entries[i]) } }
+    if (!tool.lasso) Row(
+        Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(16.dp))
+            .background(if (tool.falloffOpen) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant)
+            .clickable { vm.setRigTool { it.copy(falloffOpen = !it.falloffOpen) } },
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val ink = if (tool.falloffOpen) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurfaceVariant
+        FalloffIcon(tool.falloff, Modifier.size(26.dp, 14.dp), ink)
+        Text("Falloff", Modifier.padding(start = 5.dp), fontSize = 10.sp, maxLines = 1, color = ink)
+    }
     if (!tool.lasso && tool.weightOp == WeightOp.ADD) PlusMinus(tool.more, PLUS_GREEN) { v -> vm.setRigTool { it.copy(more = v) } }
-    RailChoice("Bone colors", null, tool.boneColors) { vm.setRigTool { it.copy(boneColors = !it.boneColors) } }
     RailChoice("Stop at alpha", null, tool.visibleOnly) { vm.setRigTool { it.copy(visibleOnly = !it.visibleOnly) } }
+    RailChoice("Bone colors", null, tool.boneColors) { vm.setRigTool { it.copy(boneColors = !it.boneColors) } }
     RailChoice("Cut at gaps", Icons.Filled.ContentCut, false) { vm.cutWeightsAtGaps() }
     // the bone painted: the body first, then every bone in its color
     val picked = tool.weightBone ?: rig.bones.firstOrNull()?.id

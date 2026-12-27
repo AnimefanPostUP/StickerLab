@@ -1,10 +1,26 @@
 package com.subspace.stickerlab.anim
 
+import com.subspace.stickerlab.data.CurvePoint
+import com.subspace.stickerlab.data.CurveShapes
 import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.TimeCurve
 import com.subspace.stickerlab.data.WeightMap
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+
+/** Ready-made falloffs of a brush, from its rim (0) to its center (1). */
+object BrushFalloff {
+    val SMOOTH = TimeCurve(falloff = 4)
+    val PRESETS: List<Pair<String, TimeCurve>> = listOf(
+        "Smooth" to SMOOTH,
+        "Linear" to TimeCurve(falloff = CurveShapes.LINEAR),
+        "Round" to TimeCurve(falloff = 6),
+        "Pointed" to TimeCurve(falloff = 2),
+        "Flat" to TimeCurve(listOf(CurvePoint(0.35f, 1f)), falloff = 4),
+        "Hard" to TimeCurve(listOf(CurvePoint(0.04f, 1f)), falloff = CurveShapes.LINEAR),
+    )
+}
 
 /**
  * A stroke of the weight brush over [start]: the finger's way made round, with dabs evenly spaced along it, so it paints the
@@ -39,7 +55,13 @@ class WeightStroke(start: WeightMap, private val rig: Rig, private val mask: Pic
     private var began = false
 
     /** What a dab does ([Weights.dab]). */
-    class Brush(val channel: Int, val op: WeightOp, val radius: Float, val strength: Float, val more: Boolean, val target: Float)
+    class Brush(
+        val channel: Int, val op: WeightOp, val radius: Float, val strength: Float, val more: Boolean, val target: Float,
+        /** From the rim (0) to the center (1): how strong it is there. */
+        curve: TimeCurve = BrushFalloff.SMOOTH,
+    ) {
+        internal val falloff: FloatArray? = if (curve == BrushFalloff.SMOOTH) null else FloatArray(65) { curve.eval(it / 64f) }
+    }
 
     /** The finger is at ([x], [y]) (local units) now. */
     fun to(x: Float, y: Float, b: Brush) {
@@ -79,7 +101,7 @@ class WeightStroke(start: WeightMap, private val rig: Rig, private val mask: Pic
         val res = map.res
         val cw = (map.x1 - map.x0) / res; val ch = (map.y1 - map.y0) / res
         val s = scratch ?: FloatArray(f.size).also { scratch = it }
-        Weights.dab(map, f, channels, rig, b.channel, b.op, x, y, b.radius, b.strength, b.more, b.target, dx, dy, only, SPACING * 3f, s)
+        Weights.dab(map, f, channels, rig, b.channel, b.op, x, y, b.radius, b.strength, b.more, b.target, dx, dy, only, SPACING * 3f, s, b.falloff)
         fun cx(v: Float) = ((v - map.x0) / cw).toInt().coerceIn(0, res - 1)
         fun cy(v: Float) = ((v - map.y0) / ch).toInt().coerceIn(0, res - 1)
         val l = cx(x - b.radius); val t = cy(y - b.radius); val r = cx(x + b.radius); val o = cy(y + b.radius)

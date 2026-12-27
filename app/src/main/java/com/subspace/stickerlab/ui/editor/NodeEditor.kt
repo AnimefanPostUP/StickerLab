@@ -1962,8 +1962,8 @@ internal fun AddNodePanel(
         val nodes = NodeLib.all.filter { it.id != NodeLib.OUTPUT }
         // searching: those called so first, then those only described so
         val list = if (query.isBlank()) nodes.filter { it.cat == cat } else remember(query) {
-            val find = com.subspace.stickerlab.data.SearchWords(query)
-            nodes.map { it to find.rank(listOf(it.label, catChip(it.cat).second), it.desc) }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
+            val rank = MenuIndex.nodes.find(query)
+            nodes.map { it to rank(it) }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
         }
         if (list.isEmpty()) Text("No node matches.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
         val usual = usualOn && query.isBlank()

@@ -5,7 +5,7 @@ package com.subspace.stickerlab.data
  * same ([ALIKE]). A hit by name ranks above one by description only.
  */
 class SearchWords(text: String) {
-    private val words = split(text)
+    internal val words = split(text)
     /** Per word: what means the same. */
     private val alike: List<Set<String>> = words.map { w -> ALIKE_OF[w] ?: ALIKE_OF[single(w)] ?: emptySet() }
 
@@ -30,7 +30,7 @@ class SearchWords(text: String) {
         return worst
     }
 
-    private fun means(word: String, i: Int) = alike[i].let { a -> a.isNotEmpty() && (word in a || single(word) in a) }
+    internal fun means(word: String, i: Int, one: String = single(word)) = alike[i].let { a -> a.isNotEmpty() && (word in a || one in a) }
 
     companion object {
         const val NONE = 0
@@ -43,7 +43,7 @@ class SearchWords(text: String) {
         const val BY_NAME = 4
         const val BY_OWN = 5
 
-        private fun split(s: String): List<String> {
+        internal fun split(s: String): List<String> {
             val low = s.lowercase(); val out = ArrayList<String>()
             var from = -1
             for (i in 0..low.length) {
@@ -53,7 +53,7 @@ class SearchWords(text: String) {
         }
 
         /** Without the endings of plurals and verbs, roughly: "flames" as "flame", "shaking" as "shak(e)". */
-        private fun single(w: String): String = when {
+        internal fun single(w: String): String = when {
             w.length > 4 && w.endsWith("ies") -> w.dropLast(3) + "y"
             w.length > 5 && w.endsWith("ing") -> w.dropLast(3).let { s -> if (s in ALIKE_OF) s else if (s + "e" in ALIKE_OF) s + "e" else if (s.length > 2 && s[s.length - 1] == s[s.length - 2]) s.dropLast(1) else s }
             w.length > 4 && w.endsWith("es") && w.dropLast(2) in ALIKE_OF -> w.dropLast(2)

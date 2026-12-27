@@ -1161,9 +1161,14 @@ fun AddEffectGrid(
     val marks = LocalFavorites.current
     val look = LocalFxTileLook.current
     // types that are a variant of another entry are found in that one's variants (a favorite stays listed)
-    fun listed() = menuCats(kind).map { (c, l) ->
-        c to l.filter { it.type !in com.subspace.stickerlab.data.FxVariants.merged || com.subspace.stickerlab.data.Favorites.fx(it.type) in marks }
-    }.filter { it.second.isNotEmpty() }
+    val everyFx = remember(kind, marks) {
+        menuCats(kind).map { (c, l) ->
+            c to l.filter { it.type !in com.subspace.stickerlab.data.FxVariants.merged || com.subspace.stickerlab.data.Favorites.fx(it.type) in marks }
+        }.filter { it.second.isNotEmpty() }
+    }
+    fun listed() = everyFx
+    // ready for the search before the first letter
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { MenuIndex.warmFx() } }
     @Composable
     fun bgTiles(indices: List<Int>) = ColumnGrid(indices, columns) { entry ->
         val i = com.subspace.stickerlab.data.ScreenStyles.style(entry)
@@ -1200,22 +1205,17 @@ fun AddEffectGrid(
         LaunchedEffect(Unit) { onBackgrounds() }
         // a match's category with its page, so it can be found again without searching
         fun found(c: FxCat) = if (FxPage.of(c.tab).size > 1) "${c.page.label} › ${c.label}" else c.label
-        val tabNames = mapOf(FxTab.EFFECTS to "Effects", FxTab.BACKGROUNDS to "Backgrounds", FxTab.TEXT to "Text", FxTab.DECALS to "Decals", FxTab.SCREEN to "Screen space", FxTab.BORDERS to "Borders")
         val all = listed()
-        // (thousands of descriptions: once per text typed, not for every picture of the previews)
+        // once per text typed, not for every picture of the previews
         val (fxHits, told) = remember(q, all) {
-            val find = com.subspace.stickerlab.data.SearchWords(q)
-            com.subspace.stickerlab.data.SearchWords.sort(all.filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }) { c, s ->
-                find.rank(
-                    listOf(s.label, c.label, c.page.label, tabNames[c.tab].orEmpty()) + com.subspace.stickerlab.data.FxVariants.namesOf(s.type),
-                    com.subspace.stickerlab.data.FxVariants.about(s.type),
-                )
-            }.let { (named, more) -> named to more.take(TOLD_MOST) }
+            val rank = MenuIndex.effects.find(q)
+            com.subspace.stickerlab.data.SearchWords.sort(all.filter { (c, _) -> c.tab != FxTab.TEXT || textAllowed(kind) }) { c, s -> rank(c to s) }
+                .let { (named, more) -> named to more.take(TOLD_MOST) }
         }
         val (bgHits, overHits) = remember(q) {
-            val find = com.subspace.stickerlab.data.SearchWords(q)
-            com.subspace.stickerlab.data.SearchWords.sort(bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci } }) { ci, i -> find.rank(listOf(bs.styles[i].name, bs.CATEGORIES[ci])) }.first to
-                com.subspace.stickerlab.data.SearchWords.sort(overGroups()) { t, i -> find.rank(listOf(bs.styles[com.subspace.stickerlab.data.ScreenStyles.style(i)].name, t, "screen space")) }.first
+            val rank = MenuIndex.backgrounds.find(q); val rankOver = MenuIndex.over.find(q)
+            com.subspace.stickerlab.data.SearchWords.sort(bs.ORDER.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci } }) { _, i -> rank(i) }.first to
+                com.subspace.stickerlab.data.SearchWords.sort(overGroups()) { t, i -> rankOver(t to i) }.first
         }
         val favFx = liftFx(fxHits)
         val favBg = liftBg(bgHits.flatMap { it.second })
@@ -1306,7 +1306,7 @@ const val FX_TAB_BORDERS = FxTab.BORDERS
  * The add menu's categories with their effects: without Bones (added from the Motion tab) and the
  * Background effect (its variations are tiles of their own).
  */
-private fun menuCats(kind: ElementKind?): List<Pair<FxCat, List<com.subspace.stickerlab.data.ModSpec>>> =
+internal fun menuCats(kind: ElementKind?): List<Pair<FxCat, List<com.subspace.stickerlab.data.ModSpec>>> =
     FxCategories.byCat.map { (c, l) -> c to l.filter { it.type != ModType.BEND && it.type != ModType.BACKGROUND } }.filter { it.second.isNotEmpty() }
 
 /** The Text tab only where text effects work: a Text (or an FX Bundle, which may hold texts). */
@@ -1456,11 +1456,11 @@ internal fun FxBlendButton(blend: ModBlend?, tried: (List<ModBlend>) -> BlendTar
     }
 }
 
-/** Effect types as tiles of the add menu, with their live previews (frame [tick]). */
 /** Searching: the effects only whose description fits, under all others; and how many of them at most. */
 private const val TOLD_TITLE = "By description"
 private const val TOLD_MOST = 90
 
+/** Effect types as tiles of the add menu, with their live previews (frame [tick]). */
 @Composable
 private fun EffectTiles(
     specs: List<com.subspace.stickerlab.data.ModSpec>, columns: Int,
@@ -1489,7 +1489,7 @@ private fun EffectTiles(
 }
 
 /** The Screen space tab's background styles ([com.subspace.stickerlab.data.ScreenStyles]) as menu entries. */
-private fun overGroups() = com.subspace.stickerlab.data.ScreenStyles.GROUPS.map { (t, l) -> t to l.map { it + com.subspace.stickerlab.data.ScreenStyles.OVER } }
+internal fun overGroups() = com.subspace.stickerlab.data.ScreenStyles.GROUPS.map { (t, l) -> t to l.map { it + com.subspace.stickerlab.data.ScreenStyles.OVER } }
 private fun overIcon(i: Int) = listOf(Icons.Filled.Thunderstorm, Icons.Filled.WbSunny, Icons.Filled.BrokenImage, Icons.Filled.Celebration)[i % 4]
 
 /** The jump strip's icon of a background category ([com.subspace.stickerlab.anim.BgStyles.CATEGORIES]). */

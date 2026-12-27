@@ -386,7 +386,7 @@ private fun PartsRow(label: String, parts: com.subspace.stickerlab.data.MotionPa
 /** A motion's name as the menus show it (for the add menus' Test split). */
 internal fun motionTitle(name: String) = motionLabel(name)
 
-private fun motionLabel(name: String) = when (name) {
+internal fun motionLabel(name: String) = when (name) {
     "bones" -> "Bones"
     "path" -> "Linear Path"
     "recorded" -> "Recorded"
@@ -653,8 +653,8 @@ fun AddMotionGrid(
         cats.filter { if (allPages) it.tab == tab else it.page == pg }.map { c -> Triple(c.label, motionCatIcon(c.label), c.names) }
     } else {
         // a match's category with its page, so it can be found again without searching
-        val find = remember(q) { com.subspace.stickerlab.data.SearchWords(q) }
-        com.subspace.stickerlab.data.SearchWords.sort(cats.map { it to it.names }) { c, n -> find.rank(listOf(motionLabel(n), n, c.label, c.page.label)) }.first
+        val rank = remember(q) { MenuIndex.motions.find(q) }
+        com.subspace.stickerlab.data.SearchWords.sort(cats.map { it to it.names }) { c, n -> rank(MenuIndex.motionKey(c, n)) }.first
             .map { (c, l) -> Triple("${c.page.label} › ${c.label}", motionCatIcon(c.label), l) }
     }
     // "Favorites first": the tab's favorites (searching: the matches') in a section over the others

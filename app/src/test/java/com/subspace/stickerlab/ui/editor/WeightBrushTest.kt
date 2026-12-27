@@ -40,6 +40,16 @@ class WeightBrushTest : RealEditor() {
         }
         vm.undo(); idle(10)
         assertEquals(before, map())
+        // the falloff: a ready-made one, then a joint of one's own
+        click("Falloff"); find("Rim"); click("Flat"); idle(10)
+        assertEquals(com.subspace.stickerlab.anim.BrushFalloff.PRESETS.first { it.first == "Flat" }.second, vm.ui.value.rigTool!!.falloff)
+        click("Smooth"); idle(10)
+        find("Falloff graph").boundsInRoot.let { r -> drag(r.left + r.width * 0.35f, r.top + r.height * 0.3f, 0f, 0f) }
+        assertEquals(3, vm.ui.value.rigTool!!.falloff.points.size)
+        System.getenv("SHEET_DIR")?.let { dir ->
+            val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(b)); java.io.File(dir, "falloff.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
         // a lasso on it, on the finer grid too
         vm.setRigTool { it.copy(lasso = true) }
         val loop = (0..40).map { i -> val a = i / 40f * 6.28f; 0.5f + 0.15f * kotlin.math.cos(a) to 0.65f + 0.1f * kotlin.math.sin(a) }
