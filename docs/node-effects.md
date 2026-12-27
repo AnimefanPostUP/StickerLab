@@ -390,7 +390,12 @@ element, or the camera's effects (`data/Grabs.kt`, `anim/GrabPass.kt`).
   and the loop has no seam. An effect that reads its own last frame echoes up to 8 frames (with the
   layers below, or on the camera: 3). All previous frames: at most 120 pictures (24 of whole scenes),
   spread over a longer loop; this costs one drawing of the element (or scene) each.
-- **Take** on the Grab pass: *Element only*, or *With layers below*: its image (with the element's
+- **From** on the Grab pass: *Its image* (what is linked in), or the picture as it was before the Node effect the
+  node is in: *Element before* (the element with the effects above this one) or *All drawn before* (the layers below
+  with the element over them, the element's opacity and blend mode left out). The node's own image output gives it too,
+  so no Grab texture is needed in the same graph. The layers are read as `Grabs.BEFORE` (`GrabScope.sceneBefore`): the
+  scene as it was drawn up to the element, copied or drawn again as for *With layers below*. On the camera both are its picture.
+- **Take** on the Grab pass (not with *All drawn before*): *Element only*, or *With layers below*: its image (with the element's
   blend mode and opacity) over everything drawn below the element, as one picture of the whole frame
   (so *Fit element* fits the frame). An element below it that reads it is left out of its own copy.
   The scene is copied at that point while it is drawn (`drawScene`: `cuts`), or drawn again up to the

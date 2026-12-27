@@ -64,11 +64,27 @@ object Grabs {
     /** The Grab pass [node] of Node effect [mod] on [el]. */
     class Source(val el: Element, val mod: VisualMod, val node: GNode)
 
+    /** The setting of [STORE]: what it takes ([FROMS]): the image linked into it, or the picture as it was before its Node effect. */
+    const val FROM = "from"
+    const val FROM_INPUT = 0
+    const val FROM_ELEMENT = 1
+    const val FROM_ALL = 2
+    val FROMS get() = listOf("Its image", "Element before", "All drawn before")
+
+    /** What Grab pass [node] of [m] takes: [FROM_INPUT], [FROM_ELEMENT] or [FROM_ALL]. */
+    fun from(m: VisualMod, node: String): Int = Math.round(m.params[NodeGraph.key(node, FROM)] ?: 0f)
+
+    /**
+     * Read like a grab pass by a node that takes [FROM_ALL]: the scene as it was drawn before the
+     * reading element (nothing for the camera, whose picture has it all). Never saved.
+     */
+    const val BEFORE = "\u0001before"
+
     /** The setting of [STORE]: 0 = its image alone, 1 = over all that is drawn below its element. */
     const val BELOW = "below"
 
     /** Grab pass [node] of [m] takes the layers below its element too. */
-    fun below(m: VisualMod, node: String): Boolean = (m.params[NodeGraph.key(node, BELOW)] ?: 0f) > 0.5f
+    fun below(m: VisualMod, node: String): Boolean = (m.params[NodeGraph.key(node, BELOW)] ?: 0f) > 0.5f && from(m, node) != FROM_ALL
 
     /** The setting of [STORE]: which picture is given back ([WHENS]). */
     const val WHEN = "when"
@@ -124,6 +140,7 @@ object Grabs {
             val m = nodes(m0)
             if (!m.on || m.type != ModType.NODE_FX) continue
             for (n in m.graph?.nodes.orEmpty()) {
+                if (n.type == STORE && !n.muted && from(m, n.id) == FROM_ALL) out = (out ?: LinkedHashSet()).also { it += BEFORE }
                 if (n.type == READ && n.ref.isNotEmpty()) out = (out ?: LinkedHashSet()).also { it += n.ref }
                 if (n.mods.isNotEmpty() && depth < 4) read(n.mods, depth + 1).takeIf { it.isNotEmpty() }?.let { r -> out = (out ?: LinkedHashSet()).also { it += r } }
             }

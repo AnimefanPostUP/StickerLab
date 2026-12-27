@@ -110,6 +110,40 @@ class GrabPassTest {
         assertTrue(alpha(b, 72) > 200)
     }
 
+    /** A Grab pass that takes the picture as it was before its effect ([from]), given out by the node itself, a green color linked into it. */
+    private fun before(from: Int, shown: Boolean = true) = fx(
+        NodeGraph(
+            listOf(GNode("c", "rgb"), GNode("s", Grabs.STORE, ref = "G"), GNode("o", NodeLib.OUTPUT)),
+            listOf(GLink("c", "color", "s", "image")) + if (shown) listOf(GLink("s", "image", "o", "color")) else emptyList(),
+        ), mapOf("s.from" to from.toFloat()),
+    ).copy(colors = mapOf("c.color" to Color.GREEN))
+
+    @Test fun thePictureBeforeTheEffect() {
+        val under = shape("u", 0.75f, emptyList())
+        val over = shape("t", 0.5f, emptyList()).let { it.copy(transform = it.transform.copy(y = 0.15f, size = 0.2f)) }
+        val plain = render(doc(shape("a", 0.25f, emptyList())))
+        // the element alone, whatever is linked in
+        assertTrue(plain.sameAs(render(doc(shape("a", 0.25f, listOf(before(Grabs.FROM_ELEMENT)))))))
+        assertEquals(Color.GREEN, render(doc(shape("a", 0.25f, listOf(before(Grabs.FROM_INPUT))))).getPixel(24, 48))
+        // the layers below with the element over them, not those above: given out and stored, the element shown or hidden
+        val el = before(Grabs.FROM_ALL).copy(clip = false)
+        val solo = doc(under, shape("a", 0.25f, listOf(el)), over)
+        assertEquals(setOf(Grabs.BEFORE), Grabs.read(listOf(el)))
+        val all = render(solo)
+        assertEquals("under itself nothing changes", render(doc(under, shape("a", 0.25f, emptyList()), over)).getPixel(72, 48), all.getPixel(72, 48))
+        for (visible in listOf(true, false)) for (shown in listOf(true, false)) {
+            val b = render(doc(under, shape("a", 0.25f, listOf(before(Grabs.FROM_ALL, shown)), visible), over, camera = listOf(read("G"))))
+            assertTrue("$visible $shown element", alpha(b, 24) > 200)
+            assertTrue("$visible $shown below", alpha(b, 72) > 200)
+            assertEquals("$visible $shown above", 0, alpha(b, 48, 14))
+        }
+        // on the camera: its picture has it all, once
+        assertTrue(render(doc(under, shape("a", 0.25f, emptyList()))).sameAs(render(doc(under, shape("a", 0.25f, emptyList()), camera = listOf(before(Grabs.FROM_ALL))))))
+        // one below that reads the one above it: no endless loop
+        val loop = render(doc(shape("r", 0.5f, listOf(read("G"))), shape("a", 0.25f, listOf(before(Grabs.FROM_ALL)), visible = false)))
+        assertTrue(alpha(loop, 24) > 200)
+    }
+
     private fun effect(name: String, get: Boolean) =
         VisualMod.create(ModType.GRAB_PASS).copy(text = name, params = if (get) mapOf("mode" to 1f) else emptyMap())
 

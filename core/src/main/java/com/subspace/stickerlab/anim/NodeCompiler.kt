@@ -562,7 +562,7 @@ object NodeCompiler {
             // the grab passes, so what they store can be copied while the effect is drawn
             val grabStages = stages.size
             val grabs = HashMap<String, Int>()
-            for (n in g.nodes) if (n.type == com.subspace.stickerlab.data.Grabs.STORE && !n.muted) runCatching { nb(n)?.img("image") }.getOrNull()?.let { grabs[n.id] = it }
+            for (n in g.nodes) if (n.type == com.subspace.stickerlab.data.Grabs.STORE && !n.muted) (runCatching { outputOf(n.id, "image") }.getOrNull() as? Out.I)?.let { grabs[n.id] = it.img }
             return NodePlan(ir, stages.toList(), out, outImg, errors, repeat, firstOnTop, mix, depth, sliced, grabs, grabStages, views)
         }
 

@@ -40,7 +40,7 @@ node system works inside: [node-system.md](../node-system.md).
 | **Trail** | Leaves the image behind: what it showed the frame before, moved, grown, turned, blurred and faded, with the image on top. |
 | **Buffer write** | Keeps the image it gets, under a name, for the next frame: a Buffer read node of this name gives it there. |
 | **Buffer read** | What the Buffer write node of this name kept in the frame before, where it was in the frame. |
-| **Grab pass** | Stores the image it gets under a name, for Grab texture nodes anywhere in the scene: other effects, other elements, the camera. |
+| **Grab pass** | Stores the image it gets under a name, for Grab texture nodes anywhere in the scene: other effects, other elements, the camera. *From* can also take the picture as it was before this Node effect: the element alone or everything drawn before. |
 | **Grab texture** | The image a Grab pass of this name stored, as a texture. |
 | **Effect stack** | Runs effects on an image, in order, as an element's effects run on it (Glow, Outline, Pixelate…). |
 | **Motion stack** | Motions (as in the Motion tab) run on a vector each frame; also gives them as a matrix for Transform matrix nodes. |

@@ -183,7 +183,8 @@ object Masks {
         val before = order.subList(0, at).filter { it.kind.draws && !(it.id != reader && doc.isInside(it.id, reader)) }
         return when {
             name == BEHIND -> listOfNotNull(before.lastOrNull())
-            name == BELOW -> before.filter { doc.shown(it) }
+            name == Grabs.BEFORE && reader == doc.camera.id -> emptyList()
+            name == BELOW || name == Grabs.BEFORE -> before.filter { doc.shown(it) }
             name == CHILDREN -> order.filter { it.id != reader && it.kind.draws && doc.isInside(it.id, reader) }
             name.startsWith(PICKED) -> name.removePrefix(PICKED).let { id -> order.filter { it.id != reader && it.kind.draws && (it.id == id || doc.isInside(it.id, id)) } }
             else -> emptyList()

@@ -388,14 +388,29 @@ object NodeLib1 {
             NodeDef(
                 com.subspace.stickerlab.data.Grabs.STORE, "Grab pass", NodeCat.SPECIAL,
                 "Stores the image it gets under a name, for Grab texture nodes anywhere in the scene: other effects, other elements, the camera. The image also passes through; it need not reach the Output, and the element may be hidden. Take: the image alone, or on top of everything drawn below its element (the whole frame; it still passes through alone). " +
-                    "Picture of: this frame, the last frame (Frames apart: how many frames ago), or all previous frames of the loop on top of each other (every how manieth; Older ones fade: 10 = the oldest is gone). Read by the same element before it is stored, the last frame echoes itself.",
+                    "From: the image linked into it, or the picture as it was before this Node effect: the element alone, or everything drawn before (the layers below with the element over them), which it also gives out as its image. Picture of: this frame, the last frame (Frames apart: how many frames ago), or all previous frames of the loop on top of each other (every how manieth; Older ones fade: 10 = the oldest is gone). Read by the same element before it is stored, the last frame echoes itself.",
                 listOf(iIn()), listOf(iOut()),
-                listOf(choice(com.subspace.stickerlab.data.Grabs.BELOW, "Take", 0, "Element only", "With layers below"),
+                listOf(Prop(com.subspace.stickerlab.data.Grabs.FROM, "From", 0, com.subspace.stickerlab.data.Grabs.FROMS),
+                    choice(com.subspace.stickerlab.data.Grabs.BELOW, "Take", 0, "Element only", "With layers below"),
                     Prop(com.subspace.stickerlab.data.Grabs.WHEN, "Picture of", 0, com.subspace.stickerlab.data.Grabs.WHENS),
                     count(com.subspace.stickerlab.data.Grabs.APART, "Frames apart", 1, 1, 60),
                     count(com.subspace.stickerlab.data.Grabs.FADE, "Older ones fade", 0, 0, 10)),
+                shown = { p -> if (p(com.subspace.stickerlab.data.Grabs.FROM) == com.subspace.stickerlab.data.Grabs.FROM_INPUT) setOf("image") else emptySet() },
             ) {
-                outImg("image") { img("image") }
+                outImg("image") {
+                    when (prop(com.subspace.stickerlab.data.Grabs.FROM)) {
+                        com.subspace.stickerlab.data.Grabs.FROM_ELEMENT -> layerImg()
+                        com.subspace.stickerlab.data.Grabs.FROM_ALL -> {
+                            val bg = here(ir.image(ImgSrc.Grab(com.subspace.stickerlab.data.Grabs.BEFORE, 0)))
+                            val fg = here(layerImg())
+                            val ba = ir.mul(bg.w, ir.sub(c(1f), fg.w))
+                            val a = ir.add(fg.w, ba)
+                            fun ch(x: Int, y: Int) = ir.div(ir.add(ir.mul(x, fg.w), ir.mul(y, ba)), a)
+                            bake(V(ch(fg.x, bg.x), ch(fg.y, bg.y), ch(fg.z, bg.z), a))
+                        }
+                        else -> img("image")
+                    }
+                }
             },
             NodeDef(
                 com.subspace.stickerlab.data.Grabs.READ, "Grab texture", NodeCat.SPECIAL,

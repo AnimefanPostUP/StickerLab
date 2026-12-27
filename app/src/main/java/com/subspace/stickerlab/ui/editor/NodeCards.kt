@@ -446,6 +446,8 @@ internal class NodeLayout(
             // the Math stack's settings are on its operations' bars
             val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE || def.id == com.subspace.stickerlab.anim.EffectNodes.RGB_CURVES) && (it.key == "n" || it.key.endsWith("_n") || it.key.endsWith("types") || it.key.endsWith("falls") || it.key.endsWith("falls2"))) }
                 .filter { def.id != com.subspace.stickerlab.anim.ExtraNodes.SWIZZLE || VEC_PARTS.indexOf(it.key) < swizzle }
+                // (with all drawn before it, the layers below are in the picture already)
+                .filter { def.id != com.subspace.stickerlab.data.Grabs.STORE || it.key != com.subspace.stickerlab.data.Grabs.BELOW || prop(n.id, com.subspace.stickerlab.data.Grabs.FROM) != com.subspace.stickerlab.data.Grabs.FROM_ALL }
                 // (how the element is cut into layers: only with a Depth shift linked)
                 .filter { def.id != NodeLib.OUTPUT || it.key == "blend" || wired?.invoke("depth") == true }
             val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ || def.id == NodeLib.BUFFER_WRITE || def.id == NodeLib.BUFFER_READ || def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES

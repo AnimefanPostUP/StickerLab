@@ -1501,6 +1501,7 @@ class FrameRenderer(
             if (readNames.isEmpty()) emptySet()
             else com.subspace.stickerlab.data.Grabs.sources(ev.doc)
                 .filter { it.node.ref in readNames && com.subspace.stickerlab.data.Grabs.below(it.mod, it.node.id) && com.subspace.stickerlab.data.Grabs.past(it.mod, it.node.id) == null }.mapTo(HashSet()) { it.el.id }
+                .also { s -> if (com.subspace.stickerlab.data.Grabs.BEFORE in readNames) ev.doc.elements.filterTo(ArrayList()) { com.subspace.stickerlab.data.Grabs.BEFORE in com.subspace.stickerlab.data.Grabs.read(it.mods) }.mapTo(s) { it.id } }
         }
 
         /** The elements before which [drawScene] hands over what is drawn so far ([takeBelow]). */
@@ -1508,12 +1509,39 @@ class FrameRenderer(
 
         fun takeBelow(id: String, layer: Layer) { belowOf[id] = layer to GpuFx.drawn.get()!![0] }
 
+        /** What is drawn below element [id], as the camera shows it: taken while the scene is drawn ([takeBelow]), else drawn by [r]. */
+        private fun belowNow(r: () -> FrameRenderer, id: String): Layer {
+            val taken = belowOf[id]?.takeIf { (_, at) -> !gpu || GpuFx.drawn.get()!![0] == at }
+            if (gpu && taken != null && sharedAt < 0) sharedAt = taken.second
+            return taken?.first ?: r().drawBelow(ev, id, cameraView, gpu)
+        }
+
+        /** The scene as it was before element [id] ([com.subspace.stickerlab.data.Grabs.BEFORE]). */
+        private fun sceneBefore(id: String): Grabbed? {
+            if (id.isEmpty() || id == ev.doc.camera.id) return null
+            val key = "$id/before"
+            if (got.containsKey(key)) return got[key]
+            val busy = GrabPass.busy.get()!!
+            // (an element below that reads this one's picture: without it)
+            val mark = "$key@${ev.t}"
+            if (mark in busy || depthNow(busy) >= GrabPass.MAX_DEPTH) return null
+            val screen = onScreen
+            val at = busy.size
+            busy += mark
+            try {
+                onScreen = false
+                val f = size.toFloat()
+                return Grabbed(belowNow({ grabber(at) }, id), 0f, RectF(0f, 0f, f, f)).also { if (!gpu) got[key] = it }
+            } finally {
+                onScreen = screen
+                busy.removeAt(busy.size - 1)
+            }
+        }
+
         /** [g] (element [s]'s picture) over what is drawn below the element: a picture of the frame, as the camera shows it. */
         private fun withBelow(r: FrameRenderer, s: com.subspace.stickerlab.data.Grabs.Source, g: Grabbed): Grabbed {
             val f = size.toFloat()
-            val taken = belowOf[s.el.id]?.takeIf { (_, at) -> !gpu || GpuFx.drawn.get()!![0] == at }
-            if (gpu && taken != null && sharedAt < 0) sharedAt = taken.second
-            val below = taken?.first ?: r.drawBelow(ev, s.el.id, cameraView, gpu)
+            val below = belowNow({ r }, s.el.id)
             val sf: Surface = if (gpu) nodes.surface(size, size) else BitmapSurface(Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888))
             below.draw(sf.canvas, 0f, 0f, null)
             val p = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -1574,6 +1602,7 @@ class FrameRenderer(
         override fun has(name: String, seed: Int): Boolean = com.subspace.stickerlab.data.Grabs.finds(ev.doc, name, readers[seed] ?: "").isNotEmpty()
 
         override fun grab(name: String, seed: Int, fit: Boolean): Grabbed? {
+            if (name == com.subspace.stickerlab.data.Grabs.BEFORE) return sceneBefore(readers[seed] ?: "")
             if (com.subspace.stickerlab.data.Masks.isLayers(name)) return grabLayers(name, readers[seed] ?: "", fit)
             val s = com.subspace.stickerlab.data.Grabs.find(ev.doc, name, readers[seed] ?: "") ?: return null
             val past = com.subspace.stickerlab.data.Grabs.past(s.mod, s.node.id)
@@ -1848,7 +1877,8 @@ class FrameRenderer(
             append("|seen ").append(scope?.filmed == true)
             matrix(scope?.viewOf(el.id))
             if (deep) { append("|depth"); scene() }
-            for (n in names) for (s in com.subspace.stickerlab.data.Grabs.finds(ev.doc, n, el.id).ifEmpty { listOf(null) }) {
+            if (com.subspace.stickerlab.data.Grabs.BEFORE in names) { append("|before"); scene() }
+            for (n in names) if (n != com.subspace.stickerlab.data.Grabs.BEFORE) for (s in com.subspace.stickerlab.data.Grabs.finds(ev.doc, n, el.id).ifEmpty { listOf(null) }) {
                 append("|grab ").append(n).append('=')
                 val st = s?.let { ev.state(it.el.id) }
                 if (s == null || st == null) { append('-'); continue }
