@@ -496,7 +496,7 @@ private fun BoneRail(
             }
         }
         // the mode's sliders, upright: two per row, rows added as needed (see [railRows])
-        val sliders = sliderSet(tool, rig, limit, vm, onSizePreview)
+        val sliders = sliderSet(tool, rig, limit, vm, onSizePreview, el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.ModType.BEND }?.p("smooth") ?: 0.5f)
         if (sliders.isNotEmpty()) {
             val rows = railRows(sliders.size)
             val cols = rows.maxOf { it.size }.coerceAtLeast(2)
@@ -563,7 +563,7 @@ private fun pct(v: Float) = "%.0f%%".format(v * 100)
 
 /** The sliders of the mode: brush strength / size / target, or the picked bone's values. */
 @Composable
-private fun sliderSet(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewModel, onSizePreview: (Boolean) -> Unit): List<RailSlider> {
+private fun sliderSet(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewModel, onSizePreview: (Boolean) -> Unit, bendSmooth: Float): List<RailSlider> {
     val onTool: ((RigTool) -> RigTool) -> Unit = vm::setRigTool
     val accent = MaterialTheme.colorScheme.primary
     // Set: the value painted, named and colored as what it is
@@ -615,12 +615,22 @@ private fun sliderSet(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewMode
                 RailSlider("Stretch", rig.anim.stretches(tree, t)[i], com.subspace.stickerlab.anim.BoneDrag.MIN_STRETCH..com.subspace.stickerlab.anim.BoneDrag.MAX_STRETCH, Color(0xFF00C853), { v -> vm.animSetHere(b.id, stretch = v) }, vm::commit, ::pct),
             )
         }
-        RigMode.PARTS -> rig.parts.firstOrNull { it.id == tool.selectedPart }.let { at -> listOf(
-            RailSlider(
-                "Stiff", at?.amount ?: tool.lassoAmount, 0f..1f, channelColor(BrushChannel.STIFFNESS), vm::rigPartAmount, vm::commit, ::pct,
-            ),
-            RailSlider("Blend", at?.blend ?: tool.areaBlend, 0f..1f, accent, vm::rigPartBlend, vm::commit, ::pct),
-        ) }
+        RigMode.PARTS -> (rig.parts.firstOrNull { it.id == tool.selectedPart } ?: tool.nextPart).let { at ->
+            fun slider(label: String, v: Float, range: ClosedFloatingPointRange<Float>, color: Color, text: (Float) -> String, set: (com.subspace.stickerlab.data.StiffPart, Float) -> com.subspace.stickerlab.data.StiffPart) =
+                RailSlider(label, v, range, color, { n -> vm.rigPart { p -> set(p, n) } }, vm::commit, text)
+            val shift = { v: Float -> "%+.2f".format(v) }
+            if (tool.areaMotion) listOf(
+                slider("Floppy", at.floppy, 0f..2f, accent, { "%.2f".format(it) }) { p, v -> p.copy(floppy = v) },
+                slider("Stiff", at.stiff, -0.5f..0.5f, channelColor(BrushChannel.STIFFNESS), shift) { p, v -> p.copy(stiff = v) },
+                slider("Spring", at.spring, -0.5f..0.5f, channelColor(BrushChannel.SPRING), shift) { p, v -> p.copy(spring = v) },
+                slider("Limit", at.turn, 0.05f..1f, channelColor(BrushChannel.LIMIT), ::pct) { p, v -> p.copy(turn = v) },
+            ) else listOfNotNull(
+                slider("Rigid", at.amount, 0f..1f, channelColor(BrushChannel.STIFFNESS), ::pct) { p, v -> p.copy(amount = v) },
+                slider("Blend", at.blend, 0f..1f, accent, ::pct) { p, v -> p.copy(blend = v) },
+                // (painted weights have no Smooth skin)
+                if (rig.weightsOn) null else slider("Smooth", at.smooth ?: bendSmooth, 0f..1f, channelColor(BrushChannel.STRETCH), ::pct) { p, v -> p.copy(smooth = v) },
+            )
+        }
         else -> emptyList()
     }
 }
@@ -819,6 +829,19 @@ private fun PartTools(tool: RigTool, el: Element, vm: EditorViewModel) {
             }
         }
     }
+    // which sliders are below: the area's shape and hold, or how it moves
+    val at = el.rig.parts.firstOrNull { it.id == tool.selectedPart }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        listOf("Area" to false, "Motion" to true).forEach { (label, motion) ->
+            val on = tool.areaMotion == motion
+            Box(
+                Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape(8.dp)).background(if (on) scheme.primary else scheme.surfaceVariant)
+                    .clickable { vm.setRigTool { it.copy(areaMotion = motion) } },
+                contentAlignment = Alignment.Center,
+            ) { Text(label, fontSize = 9.sp, maxLines = 1, color = if (on) scheme.onPrimary else scheme.onSurfaceVariant) }
+        }
+    }
+    if (tool.areaMotion && (at ?: tool.nextPart).moves) RailChoice("Reset", null, false) { vm.rigPart(live = false) { it.still() } }
     GapsChoice(el, vm)
     Text(if (el.rig.parts.isEmpty()) "No areas yet" else "Areas", fontSize = 9.sp, color = scheme.onSurfaceVariant)
     el.rig.parts.forEach { p ->

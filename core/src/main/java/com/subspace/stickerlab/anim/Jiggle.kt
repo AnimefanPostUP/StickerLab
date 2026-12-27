@@ -73,9 +73,11 @@ object Jiggle {
      * Force fields ([fields], the element's own) pull on the tip of each bone: a steady push over the loop (the element's
      * space; it turns with the element), bending the bones toward / away from them; on top of the motion's.
      */
-    fun solveFull(tree: List<TreeBone>, worlds: List<Matrix>, s: Float, amount: Float, stiff: Float, spring: Float, limits: List<Pair<Float, Float>>? = null, fields: List<ForceField> = emptyList(),
+    fun solveFull(tree: List<TreeBone>, worlds: List<Matrix>, s: Float, amount: Float, stiff: Float, spring: Float, limits: List<Pair<Float, Float>?>? = null, fields: List<ForceField> = emptyList(),
         /** The bones' animated pose per sample ([posedSamples]): the physics then swings around it, as if it were the rest pose. */
         posed: List<Array<Matrix>>? = null,
+        /** Per bone: its own share of [amount], and the bone it stands for ([RigPlan]). */
+        amounts: FloatArray? = null, like: IntArray? = null,
     ): JiggleSol {
         val n = worlds.size
         val pts = FloatArray(4)
@@ -83,6 +85,7 @@ object Jiggle {
         val stretch = Array(tree.size) { FloatArray(n) }
         val angles = Array(tree.size) { i ->
             val tb = tree[i]
+            val amt = amount * (amounts?.getOrNull(i) ?: 1f)
             val fx = tb.from.x * s; val fy = tb.from.y * s
             val dx = (tb.to.x - tb.from.x) * s; val dy = (tb.to.y - tb.from.y) * s
             val len = hypot(dx, dy).coerceAtLeast(1f)
@@ -112,7 +115,7 @@ object Jiggle {
             // force fields on the bone's tip (rest pose, the element's space): one force over the loop
             var fieldX = 0f; var fieldY = 0f
             if (fields.isNotEmpty()) {
-                ForceFields.total(fields, tb.to.x * s, tb.to.y * s, s, i, fv)
+                ForceFields.total(fields, tb.to.x * s, tb.to.y * s, s, like?.getOrNull(i) ?: i, fv)
                 fieldX = fv[0] * FIELD_K; fieldY = fv[1] * FIELD_K
             }
             // drive: the root's acceleration across the bone, and the bone's angular acceleration
@@ -150,13 +153,13 @@ object Jiggle {
                     vv
                 }
                 val e = steadyState(v, w0, zeta)
-                for (k in 0 until n) stretch[i][k] = stretchOf(e[k] * amount, tb.bone.stretch, tb.bone.squishNow)
+                for (k in 0 until n) stretch[i][k] = stretchOf(e[k] * amt, tb.bone.stretch, tb.bone.squishNow)
             }
             val lim = limits?.getOrNull(i)
-            if (lim != null) FloatArray(n) { k -> soft(Math.toDegrees(out[k] * amount).toFloat(), lim.first, lim.second) }
+            if (lim != null) FloatArray(n) { k -> soft(Math.toDegrees(out[k] * amt).toFloat(), lim.first, lim.second) }
             else {
                 val maxRad = Math.toRadians(80.0)
-                FloatArray(n) { k -> Math.toDegrees((out[k] * amount).coerceIn(-maxRad, maxRad)).toFloat() }
+                FloatArray(n) { k -> Math.toDegrees((out[k] * amt).coerceIn(-maxRad, maxRad)).toFloat() }
             }
         }
         return JiggleSol(angles, stretch)
@@ -294,7 +297,10 @@ object Jiggle {
      * root is accelerated, stepped in real time instead of solved over the loop. Same springs as
      * [solveFull]; time in loops.
      */
-    class Live(val tree: List<TreeBone>, private val s: Float, private val fields: List<ForceField> = emptyList()) {
+    class Live(
+        val tree: List<TreeBone>, private val s: Float, private val fields: List<ForceField> = emptyList(),
+        private val amounts: FloatArray? = null, private val like: IntArray? = null,
+    ) {
         /** Each bone's force from the fields, in the frame (set by [setWorld]). */
         private val ffx = DoubleArray(tree.size)
         private val ffy = DoubleArray(tree.size)
@@ -321,7 +327,7 @@ object Jiggle {
                 len[i] = hypot((p[2] - p[0]).toDouble(), (p[3] - p[1]).toDouble()).coerceAtLeast(1.0)
                 if (fields.isNotEmpty()) {
                     val fv = FloatArray(2)
-                    ForceFields.total(fields, tb.to.x * s, tb.to.y * s, s, i, fv)
+                    ForceFields.total(fields, tb.to.x * s, tb.to.y * s, s, like?.getOrNull(i) ?: i, fv)
                     fv[0] *= FIELD_K; fv[1] *= FIELD_K
                     world.mapVectors(fv)
                     ffx[i] = fv[0].toDouble(); ffy[i] = fv[1].toDouble()
@@ -366,14 +372,14 @@ object Jiggle {
         }
 
         /** The turns now (degrees, scaled by [amount], within [limits] if given). */
-        fun angles(amount: Float, limits: List<Pair<Float, Float>>?): FloatArray = FloatArray(tree.size) { i ->
-            val deg = Math.toDegrees(th[i] * amount).toFloat()
+        fun angles(amount: Float, limits: List<Pair<Float, Float>?>?): FloatArray = FloatArray(tree.size) { i ->
+            val deg = Math.toDegrees(th[i] * amount * (amounts?.getOrNull(i) ?: 1f)).toFloat()
             val lim = limits?.getOrNull(i)
             if (lim != null) soft(deg, lim.first, lim.second) else deg.coerceIn(-80f, 80f)
         }
 
         /** The stretches now (share of each bone's length). */
-        fun stretches(amount: Float): FloatArray = FloatArray(tree.size) { i -> stretchOf(st[i] * amount, tree[i].bone.stretch, tree[i].bone.squishNow) }
+        fun stretches(amount: Float): FloatArray = FloatArray(tree.size) { i -> stretchOf(st[i] * amount * (amounts?.getOrNull(i) ?: 1f), tree[i].bone.stretch, tree[i].bone.squishNow) }
     }
 
     /**

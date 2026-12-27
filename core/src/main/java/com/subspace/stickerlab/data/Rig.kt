@@ -62,9 +62,25 @@ data class AreaLine(val loop: List<Float>, val add: Boolean = true) {
  * An area of the picture that is less soft: inside its [lines] (one after the other) the bone that carries most of it carries
  * [amount] (0..1) more of it, at 1 all: it moves as one piece. [blend] (0..1) = how wide it goes over into what is around it,
  * other areas too. [slot] = its number, which its name and color come from.
+ *
+ * The rest is on top of the effect's settings for all bones, in this area only: [floppy] scales the swing, [stiff] and [spring]
+ * shift stiffness and springiness, [turn] = the share of the angle limit it may turn, [smooth] = its Smooth skin (null = the
+ * effect's). The bones inside the area take them over; an area without a bone of its own swings on its own, on the joint of
+ * the bone that carries it.
  */
 @Serializable
-data class StiffPart(val id: String, val lines: List<AreaLine>, val amount: Float = 1f, val slot: Int = 0, val blend: Float = BLEND) {
+data class StiffPart(val id: String, val lines: List<AreaLine>, val amount: Float = 1f, val slot: Int = 0, val blend: Float = BLEND,
+    val floppy: Float = 1f, val stiff: Float = 0f, val spring: Float = 0f, val turn: Float = 1f, val smooth: Float? = null,
+) {
+    /** It moves other than the rest does. */
+    val moves: Boolean get() = floppy != 1f || stiff != 0f || spring != 0f || turn != 1f
+
+    /** As it is, but moving like the rest again. */
+    fun still(): StiffPart = copy(floppy = 1f, stiff = 0f, spring = 0f, turn = 1f)
+
+    /** Most of the bone from [a] to [b] lies in it. */
+    fun holds(a: Joint, b: Joint): Boolean = (0..8).count { i -> holds(a.x + (b.x - a.x) * i / 8f, a.y + (b.y - a.y) * i / 8f) } >= 5
+
     /** ([x], [y]) lies in it. */
     fun holds(x: Float, y: Float): Boolean = holds(lines.map { it.points to it.add }, x, y)
 

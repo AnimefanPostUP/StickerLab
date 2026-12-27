@@ -58,8 +58,15 @@ class LassoPartTest : RealEditor() {
         vm.setRigTool { it.copy(areaDraw = AreaDraw.REMOVE) }; draw(0.3f, 0.65f, 0.1f); assertEquals(listOf(0, 2), rigNow().parts.map { it.slot })
         vm.rigDeletePart(rigNow().parts[1].id)
         vm.setRigTool { it.copy(selectedPart = first, areaDraw = AreaDraw.NEW) }
-        vm.rigPartAmount(0.6f); vm.commit()
-        vm.rigPartBlend(0.8f); vm.commit(); assertEquals(0.8f, rigNow().parts[0].blend, 0f)
+        vm.rigPart { it.copy(amount = 0.6f) }; vm.commit()
+        click("Motion"); find("Floppy"); find("Limit")
+        System.getenv("SHEET_DIR")?.let { dir ->
+            val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(b)); java.io.File(dir, "lasso-motion.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        vm.rigPart { it.copy(floppy = 0.3f) }; vm.commit(); idle(20); assertEquals(0.3f, rigNow().parts[0].floppy, 0f)
+        click("Reset"); assertEquals(false, rigNow().parts[0].moves)
+        vm.rigPart { it.copy(blend = 0.8f) }; vm.commit(); assertEquals(0.8f, rigNow().parts[0].blend, 0f)
         assertEquals(0.6f, rigNow().parts[0].amount, 0f)
         // two fingers (zoom): nothing marked
         vm.rigGesture(RigEvent.DOWN, 0.2f, 0.2f); loop.forEach { vm.rigGesture(RigEvent.MOVE, it.first, it.second) }; vm.rigGesture(RigEvent.CANCEL, 0.3f, 0.3f)

@@ -232,16 +232,21 @@ object WeightGaps {
     /**
      * The areas marked stiff: each hangs on the bone that carries most of it, going over into what is around it as wide as its
      * blend says, half of it on either side of its edge and never across a gap. Where two meet they go over into each
-     * other; where they overlap the later one counts. [mask] null = the picture has no gaps.
+     * other; where they overlap the later one counts. [mask] null = the picture has no gaps. [softer] = the shares inside an
+     * area before that, when it has a Smooth of its own; [own] = the channel of an area that swings on its own: it takes over
+     * what the area's bone carries there. Which bone that is (its channel), per area.
      */
-    fun areas(m: WeightMap, f: FloatArray, ch: Int, parts: List<com.subspace.stickerlab.data.StiffPart>, mask: PictureMask?) {
+    fun areas(m: WeightMap, f: FloatArray, ch: Int, parts: List<com.subspace.stickerlab.data.StiffPart>, mask: PictureMask?,
+        softer: (com.subspace.stickerlab.data.StiffPart) -> FloatArray? = { null }, own: Map<String, Int> = emptyMap(),
+    ): Map<String, Int> {
         val pic = mask ?: PictureMask.SOLID
         val res = m.res; val n = pic.n
         val has = pic.cells(res)
         val w = m.x1 - m.x0; val h = m.y1 - m.y0
         val left = FloatArray(res * res) { 1f }
         val add = FloatArray(f.size)
-        var any = false
+        val main = HashMap<String, Int>()
+        val swings = ArrayList<Triple<Int, Int, FloatArray>>()
         for (part in parts.asReversed()) {
             val points = pic.depth(m, part.lines)
             val depth = FloatArray(res * res)
@@ -255,26 +260,33 @@ object WeightGaps {
                 depth[p] = if (c == 0) -PictureMask.FAR else d / c
                 if (depth[p] <= 0f) continue
                 deepest = max(deepest, depth[p])
-                for (j in 0 until ch) sum[j] += f[p * ch + j]
             }
             // (nothing of the picture in it)
             if (deepest <= 0f) continue
-            val to = sum.indices.maxByOrNull { sum[it] } ?: continue
-            any = true
             val out = max(0.75f * max(w, h) / res, part.blend.coerceIn(0f, 1f) * 0.12f * (w + h))
             // a small area keeps a stiff middle
             val inn = min(out, deepest * 0.8f)
+            val cover = FloatArray(res * res) { p ->
+                if (!has[p]) 0f else (0.5f + 0.5f * depth[p] / (if (depth[p] > 0f) inn else out)).coerceIn(0f, 1f).let { t -> t * t * (3f - 2f * t) }
+            }
+            softer(part)?.let { g -> for (p in 0 until res * res) if (cover[p] > 0f) for (j in 0 until ch) { val i = p * ch + j; f[i] += (g[i] - f[i]) * cover[p] } }
+            for (p in 0 until res * res) if (depth[p] > 0f && has[p]) for (j in 0 until ch) sum[j] += f[p * ch + j]
+            val to = sum.indices.maxByOrNull { sum[it] } ?: continue
+            main[part.id] = to
+            // (channel 0: the body, which never swings)
+            own[part.id]?.let { if (to != 0) swings += Triple(to, it, cover) }
             for (p in 0 until res * res) {
                 if (!has[p]) continue
-                val t = (0.5f + 0.5f * depth[p] / (if (depth[p] > 0f) inn else out)).coerceIn(0f, 1f)
-                val k = min(left[p], t * t * (3f - 2f * t) * part.amount.coerceIn(0f, 1f))
+                val k = min(left[p], cover[p] * part.amount.coerceIn(0f, 1f))
                 left[p] -= k
                 add[p * ch + to] += k
             }
         }
-        if (!any) return
+        if (main.isEmpty()) return main
         for (p in 0 until res * res) if (has[p]) for (j in 0 until ch) f[p * ch + j] = f[p * ch + j] * left[p] + add[p * ch + j]
+        for ((from, to, cover) in swings) for (p in 0 until res * res) { val v = f[p * ch + from] * cover[p]; f[p * ch + from] -= v; f[p * ch + to] += v }
         if (mask != null) fill(m, f, ch, mask)
+        return main
     }
 
     /**

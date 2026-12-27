@@ -41,22 +41,22 @@ object RigSolver {
     private val busy = ThreadLocal<Boolean>()
     val solving: Boolean get() = busy.get() == true
 
-    fun solve(ev: SceneEval, el: Element, m: com.subspace.stickerlab.data.VisualMod): JiggleSol? {
+    fun solve(ev: SceneEval, el: Element, m: com.subspace.stickerlab.data.VisualMod, plan: RigPlan): JiggleSol? {
         if (busy.get() == true) return null
         val amount = m.p("amount"); val stiff = m.p("stiffness"); val spring = m.p("spring")
         val limit = if (m.p("limits") > 0.5f) m.p("limit") / 100f else -1f
         val keyedPhysics = el.rig.anim.takeIf { it.active && it.physics }
-        val key = "${el.id}/${ev.size}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}"
+        val key = "${el.id}/${ev.size}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}/${plan.key}"
         synchronized(this) { cacheOf(ev.base)[key]?.let { return it } }
-        val tree = el.rig.tree()
+        val tree = plan.tree
         busy.set(true)
         val sol = try {
             val worlds = List(Jiggle.N) { k ->
                 val tt = k / Jiggle.N.toFloat()
                 (if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev)).state(el.id)?.felt ?: Matrix()
             }
-            Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit), el.forceFields,
-                keyedPhysics?.let { Jiggle.posedSamples(tree, it, ev.s) })
+            Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, plan.limits(limit), el.forceFields,
+                keyedPhysics?.let { plan.posed(it, ev.s) }, plan.amounts, plan.like)
         } finally {
             busy.set(false)
         }
@@ -797,18 +797,18 @@ class SceneEval(
         val st = state(elementId) ?: return null
         val el = st.el
         val m = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND }
-        val tree = if (m == null) emptyList() else el.rig.tree()
-        val skin = RigSkin.of(st, tree, s)
+        val plan = if (m == null) RigPlan(emptyList(), null) else RigSkin.plan(st, s)
+        val tree = plan.tree; val skin = plan.skin
         // the bone screen's live physics, instead of the solved swing
         base.livePose?.takeIf { it.elementId == elementId && m != null && it.angles.size == tree.size }?.let { lp ->
             return RigNow(tree, Jiggle.pose(tree, lp.angles, s, lp.stretch), m!!.p("smooth"), skin).also { rigNows[elementId] = it }
         }
-        val sol = if (m == null || tree.isEmpty()) null else RigSolver.solve(this, el, m)
+        val sol = if (m == null || tree.isEmpty()) null else RigSolver.solve(this, el, m, plan)
         // (not kept while the rig is being solved: that answer is only "rigid for now")
         if (sol == null) { if (RigSolver.solving) return null; rigNows[elementId] = NO_RIG; return null }
         val keyed = el.rig.anim.takeIf { it.active }
-        val ang = Jiggle.at(sol.angles, t).let { a -> if (keyed == null) a else Jiggle.sum(a, keyed.angles(tree, t)) }
-        val str = Jiggle.at(sol.stretch, t).let { a -> if (keyed == null) a else Jiggle.sum(a, keyed.stretches(tree, t)) }
+        val ang = Jiggle.at(sol.angles, t).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.angles(keyed, t)) }
+        val str = Jiggle.at(sol.stretch, t).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.stretches(keyed, t)) }
         return RigNow(tree, Jiggle.pose(tree, ang, s, str), m!!.p("smooth"), skin).also { rigNows[elementId] = it }
     }
 
@@ -2842,29 +2842,29 @@ class FrameRenderer(
         // another moment: where the element is then, the same solved swing
         val st = if (tt == ev.t) st0 else evalAt(ev.base, ev.source, tt, ev).state(st0.el.id) ?: return null
         val el = st.el
-        val tree = el.rig.tree()
-        if (tree.isEmpty()) return null
         val s = size.toFloat()
-        val skin = RigSkin.of(st0, tree, s)
+        val plan = RigSkin.plan(st0, s)
+        val tree = plan.tree; val skin = plan.skin
+        if (tree.isEmpty()) return null
         // the bone screen's live physics, instead of the solved swing
         ev.base.livePose?.takeIf { tt == ev.t && it.elementId == el.id && it.angles.size == tree.size }?.let { lp ->
             return RigPose(tree, st.world, Jiggle.pose(tree, lp.angles, s, lp.stretch), s, skin)
         }
         if (jiggleDoc !== ev.base) { jiggleDoc = ev.base; jiggleCache.clear() }
         val keyedPhysics = el.rig.anim.takeIf { it.active && it.physics }
-        val key = "${el.id}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}"
+        val key = "${el.id}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}/${plan.key}"
         val sol = jiggleCache.getOrPut(key) { SharedWork.solution(ev.base, ev.source, size, key) {
             val worlds = List(Jiggle.N) { k ->
                 if (k == 0 && ev.t == 0f) st.felt
                 else evalAt(ev.base, ev.source, k / Jiggle.N.toFloat(), ev).state(el.id)?.felt ?: st.felt
             }
-            Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, if (limit < 0f) null else Jiggle.limits(tree, limit), el.forceFields,
-                keyedPhysics?.let { Jiggle.posedSamples(tree, it, s) })
+            Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, plan.limits(limit), el.forceFields,
+                keyedPhysics?.let { plan.posed(it, s) }, plan.amounts, plan.like)
         } }
         // the keyframes of the bones (Bone screen › Animate) on top of the solved swing
         val keyed = el.rig.anim.takeIf { it.active }
-        val ang = Jiggle.at(sol.angles, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, keyed.angles(tree, tt)) }
-        val str = Jiggle.at(sol.stretch, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, keyed.stretches(tree, tt)) }
+        val ang = Jiggle.at(sol.angles, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.angles(keyed, tt)) }
+        val str = Jiggle.at(sol.stretch, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.stretches(keyed, tt)) }
         return RigPose(tree, st.world, Jiggle.pose(tree, ang, s, str), s, skin)
     }
 

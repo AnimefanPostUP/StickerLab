@@ -237,8 +237,9 @@ data class RigTool(
     /** Weight mode, lasso: what it does to the part, and how much of it (0..1). */
     val lassoOp: com.subspace.stickerlab.anim.LassoOp = com.subspace.stickerlab.anim.LassoOp.PIECE,
     val lassoAmount: Float = 1f,
-    /** Lasso mode: how wide new areas go over into what is around them. */
-    val areaBlend: Float = com.subspace.stickerlab.data.StiffPart.BLEND,
+    /** Lasso mode: what the next area is set to, and which of an area's sliders show (how it moves, else its shape). */
+    val nextPart: com.subspace.stickerlab.data.StiffPart = com.subspace.stickerlab.data.StiffPart("", emptyList()),
+    val areaMotion: Boolean = false,
     /** Bones mode: what each bone carries is colored in. */
     val showPull: Boolean = false,
     /** Lasso mode: the stiff part being edited. */
@@ -2248,12 +2249,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val el = doc.element(tool.elementId) ?: return
         val m = el.mods.firstOrNull { it.on && it.type == ModType.BEND }
         if (m == null) { showMessage("Switch the Bones effect on to try the physics"); return }
-        val tree = el.rig.tree()
-        if (tree.isEmpty()) { showMessage("Add some bones first"); return }
-        val world = currentEval(doc).state(el.id)?.world ?: return
+        if (el.rig.tree().isEmpty()) { showMessage("Add some bones first"); return }
+        val state = currentEval(doc).state(el.id) ?: return
+        val world = state.world
         val size = previewSize(doc).toFloat()
-        val live = com.subspace.stickerlab.anim.Jiggle.Live(tree, size, el.forceFields).apply { setWorld(world) }
-        val limits = rigLimit(el)?.let { com.subspace.stickerlab.anim.Jiggle.limits(tree, it) }
+        val plan = com.subspace.stickerlab.anim.RigSkin.plan(state, size)
+        val live = com.subspace.stickerlab.anim.Jiggle.Live(plan.tree, size, el.forceFields, plan.amounts, plan.like).apply { setWorld(world) }
+        val limits = plan.limits(rigLimit(el) ?: -1f)
         val st = appPrefs.settings.value
         // the springs count in loops: one loop of the test animation in seconds
         val loopSec = (doc.output.seconds.toDouble() * st.boneFrames / st.boneSpeed.coerceAtLeast(0.05f)).coerceIn(0.2, 30.0)
@@ -2520,7 +2522,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     tool.areaDraw == AreaDraw.NEW || at == null -> {
                         // the lowest number free: names and colors stay when others go
                         val slot = generateSequence(0) { it + 1 }.first { n -> rig.parts.none { it.slot == n } }
-                        val part = com.subspace.stickerlab.data.StiffPart(Ids.new("sp"), listOf(drawn), tool.lassoAmount, slot, tool.areaBlend)
+                        val part = tool.nextPart.copy(id = Ids.new("sp"), lines = listOf(drawn), slot = slot)
                         editRig { it.copy(parts = it.parts + part) }
                         setRigTool { it.copy(selectedPart = part.id) }
                     }
@@ -2537,18 +2539,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Lasso mode: how stiff the picked part is ([commit] when the slider is let go); none picked: the next ones. */
-    fun rigPartAmount(v: Float) {
+    /** Lasso mode: changes the picked area ([live] = a slider being dragged, [commit] when let go); none picked: the ones drawn next. */
+    fun rigPart(live: Boolean = true, f: (com.subspace.stickerlab.data.StiffPart) -> com.subspace.stickerlab.data.StiffPart) {
         val id = _ui.value.rigTool?.selectedPart
-        setRigTool { it.copy(lassoAmount = v) }
-        if (id != null) editRig(live = true) { r -> r.copy(parts = r.parts.map { if (it.id == id) it.copy(amount = v) else it }) }
-    }
-
-    /** Lasso mode: how wide the picked area goes over into others (as [rigPartAmount]). */
-    fun rigPartBlend(v: Float) {
-        val id = _ui.value.rigTool?.selectedPart
-        setRigTool { it.copy(areaBlend = v) }
-        if (id != null) editRig(live = true) { r -> r.copy(parts = r.parts.map { if (it.id == id) it.copy(blend = v) else it }) }
+        if (id == null) setRigTool { it.copy(nextPart = f(it.nextPart)) }
+        else editRig(live = live) { r -> r.copy(parts = r.parts.map { if (it.id == id) f(it) else it }) }
     }
 
     /** Lasso mode: area [id] is soft again. */

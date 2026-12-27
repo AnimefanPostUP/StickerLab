@@ -4,11 +4,42 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.StiffPart
 import com.subspace.stickerlab.data.TreeBone
 import com.subspace.stickerlab.data.WeightMap
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+/**
+ * An element's bones as they swing: [tree], with one bone more for every area that swings on its own ([StiffPart]), and how
+ * they carry the picture ([skin]). [like] = the bone of [base] each stands for, [by] = the area that says how it moves.
+ */
+class RigPlan(val tree: List<TreeBone>, val skin: Skin?, private val base: List<TreeBone> = tree, val like: IntArray? = null, private val by: List<StiffPart?> = emptyList()) {
+    /** Each bone's share of the floppiness; null = all of it. */
+    val amounts: FloatArray? = if (like == null) null else FloatArray(tree.size) { by[it]?.floppy ?: 1f }
+
+    /** What tells its swing from others' of the same rig. */
+    val key: String = if (like == null) "" else tree.indices.joinToString(",") { i -> by[i]?.let { "${like[i]}:${it.floppy}:${it.stiff}:${it.spring}:${it.turn}" } ?: "" }
+
+    /** The angle limits with the effect's at [limit] (below 0 = off). */
+    fun limits(limit: Float): List<Pair<Float, Float>?>? {
+        val all = if (limit < 0f) null else Jiggle.limits(base, limit)
+        if (like == null || by.all { it == null || it.turn >= 1f }) return if (like == null) all else all?.let { l -> like.map { l[it] } }
+        // (limits off: an area's own is a share of the whole room)
+        val room = all ?: Jiggle.limits(base, 1f)
+        return tree.indices.map { i -> val t = by[i]?.turn ?: 1f; if (t < 1f) room[like[i]].let { (a, b) -> a * t to b * t } else all?.get(like[i]) }
+    }
+
+    /** Values of the rig's own bones (keyframes), for all of these. */
+    fun spread(v: FloatArray): FloatArray = if (like == null || v.size != base.size) v else FloatArray(tree.size) { v[like[it]] }
+
+    /** The rig's own bones' keyframed values at loop time [t]. */
+    fun angles(a: com.subspace.stickerlab.data.RigAnim, t: Float): FloatArray = spread(a.angles(base, t))
+    fun stretches(a: com.subspace.stickerlab.data.RigAnim, t: Float): FloatArray = spread(a.stretches(base, t))
+    fun posed(a: com.subspace.stickerlab.data.RigAnim, s: Float): List<Array<Matrix>> =
+        Jiggle.posedSamples(base, a, s).let { l -> if (like == null) l else l.map { p -> Array(tree.size) { p[like[it]] } } }
+}
 
 /**
  * How much each bone carries every spot of an element: the automatic blend by distance, cut where the picture is
@@ -20,7 +51,11 @@ object RigSkin {
     private const val MASK = 128
 
     /** The shares ([f]) of [channels] over a box, as a [WeightMap] has them. */
-    class Shares(val box: FloatArray, val channels: List<String>, val f: FloatArray) {
+    class Shares(
+        val box: FloatArray, val channels: List<String>, val f: FloatArray,
+        /** Per stiff part the bone it hangs on ("" = the body). */
+        val main: Map<String, String> = emptyMap(),
+    ) {
         /** The same as painted weights. */
         val map: WeightMap by lazy { Weights.with(WeightMap(Weights.RES, box[0], box[1], box[2], box[3], channels, ""), f) }
     }
@@ -32,22 +67,41 @@ object RigSkin {
     private class Pic(val box: FloatArray, val alpha: ByteArray, val whole: Boolean) { val masks = HashMap<Float, PictureMask>() }
     private val pics = java.util.WeakHashMap<Bitmap, LinkedHashMap<List<Int>, Pic>>()
 
-    /** [st]'s weights for its Bones at [s] pixels per frame; null = the plain blend by distance, worked out where it is needed. */
-    fun of(st: ElementState, tree: List<TreeBone>, s: Float): Skin? {
-        if (tree.isEmpty()) return null
+    /** The channel and bone of a part that swings on its own. */
+    private fun ownId(p: StiffPart) = "area:" + p.id
+
+    /** How [st]'s Bones swing and carry it at [s] pixels per frame. */
+    fun plan(st: ElementState, s: Float): RigPlan {
         val rig = st.el.rig
+        val tree = rig.tree()
+        if (tree.isEmpty()) return RigPlan(tree, null)
+        val moving = rig.parts.filter { it.moves }
+        // the last area that holds a bone says how it moves; an area that holds none swings on its own
+        val within = tree.map { tb -> moving.lastOrNull { it.holds(tb.from, tb.to) } }
+        val own = moving.filter { p -> tree.none { p.holds(it.from, it.to) } }
         val painted = rig.painted
-        if (painted != null && rig.parts.isEmpty()) return Weights.skin(painted, tree, s)
-        val sh = shares(st, s) ?: return null
-        val m = WeightMap(Weights.RES.takeIf { painted == null } ?: painted!!.res, sh.box[0], sh.box[1], sh.box[2], sh.box[3], sh.channels, "")
-        return Weights.skin(m, sh.f, sh, tree, s)
+        val sh = if (painted != null && rig.parts.isEmpty()) null else shares(st, s, own = own)
+        val all = ArrayList<TreeBone>(); val like = ArrayList<Int>(); val by = ArrayList<StiffPart?>()
+        fun add(i: Int, p: StiffPart?, id: String) {
+            val b = tree[i].bone
+            all += if (p == null) tree[i] else tree[i].copy(bone = b.copy(id = id, stiffness = b.stiffness + p.stiff, spring = b.spring + p.spring))
+            like += i; by += p
+        }
+        tree.indices.forEach { add(it, within[it], tree[it].bone.id) }
+        for (p in own) { val on = sh?.main?.get(p.id) ?: continue; tree.indexOfFirst { it.bone.id == on }.let { if (it >= 0) add(it, p, ownId(p)) } }
+        val skin = when {
+            sh != null -> Weights.skin(WeightMap(painted?.res ?: Weights.RES, sh.box[0], sh.box[1], sh.box[2], sh.box[3], sh.channels, ""), sh.f, sh, all, s)
+            painted != null -> Weights.skin(painted, tree, s)
+            else -> null
+        }
+        return if (moving.isEmpty()) RigPlan(tree, skin) else RigPlan(all, skin, tree, like.toIntArray(), by)
     }
 
     /**
-     * The shares behind [of]. [always] = also when they are the plain blend (to show them); [parts] false = without the
-     * stiff parts. Null = no rig, or the plain blend.
+     * The shares behind [plan]. [always] = also when they are the plain blend (to show them); [parts] false = without the
+     * stiff parts; [own] = the parts that swing on their own, each a channel [ownId] more. Null = no rig, or the plain blend.
      */
-    fun shares(st: ElementState, s: Float, always: Boolean = false, parts: Boolean = true): Shares? {
+    fun shares(st: ElementState, s: Float, always: Boolean = false, parts: Boolean = true, own: List<StiffPart> = emptyList()): Shares? {
         val rig = st.el.rig
         if (rig.bones.isEmpty()) return null
         val stiff = if (parts) rig.parts else emptyList()
@@ -62,18 +116,28 @@ object RigSkin {
             pic != null -> pic.box
             else -> around(rig, st.hw / s, st.hh / s)
         }
-        val key = listOf(rig.joints, rig.bones.map { Triple(it.id, it.a, it.b) }, painted, smooth, stiff.map { Triple(it.lines, it.amount, it.blend) }, pic, if (pic == null) 0f else at, box.map { (it * 5000f).roundToInt() })
+        val key = listOf(rig.joints, rig.bones.map { Triple(it.id, it.a, it.b) }, painted, smooth, stiff.map { listOf(it.id, it.lines, it.amount, it.blend, it.smooth) }, own.map { it.id }, pic, if (pic == null) 0f else at, box.map { (it * 5000f).roundToInt() })
         synchronized(this) {
             kept[key]?.let { return it }
             val res = painted?.res ?: Weights.RES
             val channels: List<String>; val f: FloatArray
-            if (painted != null) Weights.withAllBones(Weights.decode(painted).copyOf(), res, painted.channels, rig).let { f = it.first; channels = it.second }
-            else { channels = listOf("") + rig.bones.map { it.id }; f = Weights.auto(rig, channels, box[0], box[1], box[2], box[3], smooth, res) }
+            val more = own.map { ownId(it) }
+            if (painted != null) Weights.withAllBones(Weights.decode(painted).copyOf(), res, painted.channels, rig).let { (g, c) ->
+                channels = c + more
+                f = if (more.isEmpty()) g else FloatArray(res * res * channels.size) { i -> val k = i % channels.size; if (k < c.size) g[i / channels.size * c.size + k] else 0f }
+            }
+            else { channels = listOf("") + rig.bones.map { it.id } + more; f = Weights.auto(rig, channels, box[0], box[1], box[2], box[3], smooth, res) }
             val map = WeightMap(res, box[0], box[1], box[2], box[3], channels, "")
             val mask = pic?.let { p -> p.masks.getOrPut(at) { PictureMask(MASK, p.alpha, at) } }?.takeIf { !it.empty }
             if (mask != null) WeightGaps.cut(map, f, channels, rig, mask)
-            WeightGaps.areas(map, f, channels.size, stiff, mask)
-            return Shares(box, channels, f).also { kept[key] = it }
+            val main = WeightGaps.areas(
+                map, f, channels.size, stiff, mask, own = own.associate { it.id to channels.indexOf(ownId(it)) },
+                softer = { p ->
+                    p.smooth?.takeIf { painted == null && it != smooth }?.let { Weights.auto(rig, channels, box[0], box[1], box[2], box[3], it, res) }
+                        ?.also { g -> if (mask != null) WeightGaps.cut(map, g, channels, rig, mask) }
+                },
+            )
+            return Shares(box, channels, f, main.mapValues { channels[it.value] }).also { kept[key] = it }
         }
     }
 

@@ -105,4 +105,24 @@ class BoneGapsTest {
         println("a joint dragged: ${ms / 5} ms")
         assertTrue("$ms", ms / 5 < 400)
     }
+
+    @Test fun areasMoveInTheirOwnWay() {
+        fun part(x0: Float, y0: Float, x1: Float, y1: Float) = StiffPart("p", listOf(com.subspace.stickerlab.data.AreaLine(listOf(x0, y0, x1, y0, x1, y1, x0, y1))), blend = 0f)
+        fun eval(p: StiffPart) = SceneEval(doc(true, listOf(p)).copy(livePose = null).let { d -> d.copy(elements = d.elements.map { it.copy(motion = MotionSettings().added("bounce").added("wiggle")) }) }, 0.3f, s, StickerSource { prep })
+        fun moved(p: StiffPart, x: Float, y: Float) = eval(p).onBone("e", x * s, y * s)!!.let { kotlin.math.hypot(it.x - x * s, it.y - y * s) }
+        // a patch on the red leg, beside its bone: it stays where the leg swings, the leg goes on as before
+        val patch = part(-0.35f, 0.05f, -0.14f, 0.2f)
+        val before = moved(patch, -0.22f, 0.12f); val leg = moved(patch, -0.08f, 0.2f)
+        assertTrue("$before", before > 1f)
+        assertEquals(0f, moved(patch.copy(floppy = 0f), -0.22f, 0.12f), 0.05f)
+        assertEquals(leg, moved(patch.copy(floppy = 0f), -0.08f, 0.2f), 0.01f)
+        assertTrue(moved(patch.copy(turn = 0.05f), -0.22f, 0.12f) < before)
+        assertTrue(kotlin.math.abs(moved(patch.copy(stiff = 0.4f), -0.22f, 0.12f) - before) > 0.2f)
+        assertEquals(1, RigSkin.plan(eval(patch.copy(floppy = 0f)).state("e")!!, s.toFloat()).tree.size - 2)
+        // an area around the whole leg: its bone takes the settings over, no bone more; the other leg swings on
+        val whole = part(-0.5f, -0.12f, 0f, 0.5f)
+        assertEquals(2, RigSkin.plan(eval(whole.copy(floppy = 0f)).state("e")!!, s.toFloat()).tree.size)
+        assertEquals(0f, moved(whole.copy(floppy = 0f), -0.08f, 0.2f), 0.05f)
+        assertEquals(moved(whole, 0.08f, 0.2f), moved(whole.copy(floppy = 0f), 0.08f, 0.2f), 0.01f)
+    }
 }
