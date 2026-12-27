@@ -52,13 +52,43 @@ data class WeightMap(
     val data: String,
 )
 
+/** A closed line (x, y, x, y… in local frame units, like the joints) that adds to an area or ([add] false) cuts from it. */
+@Serializable
+data class AreaLine(val loop: List<Float>, val add: Boolean = true) {
+    val points: List<Pair<Float, Float>> get() = loop.chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }
+}
+
 /**
- * A part of the picture that is less soft: inside [loop] (x, y, x, y… in local frame units, like the joints) the bone that
- * carries most of it carries [amount] (0..1) more of it, at 1 all: it moves as one piece.
+ * An area of the picture that is less soft: inside its [lines] (one after the other) the bone that carries most of it carries
+ * [amount] (0..1) more of it, at 1 all: it moves as one piece. [slot] = its number, which its name and color come from.
  */
 @Serializable
-data class StiffPart(val id: String, val loop: List<Float>, val amount: Float = 1f) {
-    val points: List<Pair<Float, Float>> get() = loop.chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }
+data class StiffPart(val id: String, val lines: List<AreaLine>, val amount: Float = 1f, val slot: Int = 0) {
+    /** ([x], [y]) lies in it. */
+    fun holds(x: Float, y: Float): Boolean = holds(lines.map { it.points to it.add }, x, y)
+
+    /** Its outline (ARGB): far from the ones before it on the color wheel. */
+    val color: Int get() = android.graphics.Color.HSVToColor(floatArrayOf((50f + slot * 137.5f) % 360f, if (slot % 2 == 0) 0.85f else 0.55f, 1f))
+
+    companion object {
+        fun holds(lines: List<Pair<List<Pair<Float, Float>>, Boolean>>, x: Float, y: Float): Boolean {
+            var got = false
+            for ((line, add) in lines) if (got != add && inside(line, x, y)) got = add
+            return got
+        }
+
+        /** ([x], [y]) lies inside the closed line [loop]. */
+        fun inside(loop: List<Pair<Float, Float>>, x: Float, y: Float): Boolean {
+            var got = false
+            var j = loop.size - 1
+            for (i in loop.indices) {
+                val (ax, ay) = loop[i]; val (bx, by) = loop[j]
+                if ((ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) got = !got
+                j = i
+            }
+            return got
+        }
+    }
 }
 
 /** Joints and bones that make an element floppy (Bones). */

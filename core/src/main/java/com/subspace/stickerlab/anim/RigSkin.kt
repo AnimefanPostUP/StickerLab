@@ -62,7 +62,7 @@ object RigSkin {
             pic != null -> pic.box
             else -> around(rig, st.hw / s, st.hh / s)
         }
-        val key = listOf(rig.joints, rig.bones.map { Triple(it.id, it.a, it.b) }, painted, smooth, stiff, pic, if (pic == null) 0f else at, box.map { (it * 5000f).roundToInt() })
+        val key = listOf(rig.joints, rig.bones.map { Triple(it.id, it.a, it.b) }, painted, smooth, stiff.map { it.lines to it.amount }, pic, if (pic == null) 0f else at, box.map { (it * 5000f).roundToInt() })
         synchronized(this) {
             kept[key]?.let { return it }
             val res = painted?.res ?: Weights.RES
@@ -72,7 +72,7 @@ object RigSkin {
             val map = WeightMap(res, box[0], box[1], box[2], box[3], channels, "")
             val mask = pic?.let { p -> p.masks.getOrPut(at) { PictureMask(MASK, p.alpha, at) } }?.takeIf { !it.empty }
             if (mask != null) WeightGaps.cut(map, f, channels, rig, mask)
-            for (p in stiff) WeightGaps.lasso(map, f, channels.size, p.points, LassoOp.PIECE, 0, p.amount, null, mask)
+            for (p in stiff) WeightGaps.lasso(map, f, channels.size, p.lines.map { it.points to it.add }, LassoOp.PIECE, 0, p.amount, null, mask)
             return Shares(box, channels, f).also { kept[key] = it }
         }
     }

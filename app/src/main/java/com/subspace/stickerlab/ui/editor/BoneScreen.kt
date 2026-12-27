@@ -2,6 +2,8 @@ package com.subspace.stickerlab.ui.editor
 
 import com.subspace.stickerlab.ui.common.holdHint
 import com.subspace.stickerlab.data.squishNow
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Tune
@@ -320,7 +322,12 @@ private fun ModeHint(tool: RigTool, rig: Rig, modifier: Modifier) {
             com.subspace.stickerlab.anim.LassoOp.SOFT -> "Draw around a part to make it soft again."
         }
         else "Tap a bone to pick it, then paint where it carries the picture."
-        RigMode.PARTS -> if (tool.selectedPart == null) "Draw around a part that should be less soft. The colors show which bone carries what." else "Set how stiff this part is, or draw around another one."
+        RigMode.PARTS -> when {
+            tool.areaDraw == AreaDraw.NEW || (tool.areaDraw == AreaDraw.ADD && tool.selectedPart == null) -> "Draw around a part that should be less soft. Tap an area to pick it."
+            tool.selectedPart == null -> "Tap an area to pick it, then draw around what to take away."
+            tool.areaDraw == AreaDraw.ADD -> "Draw around what else belongs to the picked area."
+            else -> "Draw around what to take away from the picked area."
+        }
         RigMode.ANIMATE -> if (!tool.record) "Tap a bone to pick it. Press record, then grab a bone and move it: it gets a keyframe at the playhead."
         else "Recording: grab a bone and move it (${tool.moveTool.label}). Every bone that moves gets a keyframe at the playhead."
     }
@@ -788,17 +795,44 @@ private fun GapsChoice(el: Element, vm: EditorViewModel) {
     RailChoice("Cut at gaps", Icons.Filled.ContentCut, on) { vm.setBoneGaps(el.id, !on) }
 }
 
-/** Lasso mode: the parts marked stiff; the picked one's amount is the slider below. */
+/** Lasso mode: what a line does (new area / add / remove), then the areas in their colors; the picked one's stiffness is the slider below. */
 @Composable
 private fun PartTools(tool: RigTool, el: Element, vm: EditorViewModel) {
-    val n = el.rig.parts.size
-    val at = el.rig.parts.indexOfFirst { it.id == tool.selectedPart }
-    Text(
-        if (n == 0) "No stiff parts yet" else if (at >= 0) "Part ${at + 1} of $n" else "$n stiff part" + if (n == 1) "" else "s",
-        fontSize = 10.sp, lineHeight = 12.sp, textAlign = TextAlign.Center,
-    )
-    if (at >= 0) RailChoice("Remove", Icons.Filled.Delete, false, color = MINUS_RED) { vm.rigDeletePart() }
+    val scheme = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(scheme.surfaceVariant)) {
+        AreaDraw.entries.forEach { d ->
+            val on = tool.areaDraw == d
+            val fg = if (on) scheme.onSecondary else scheme.onSurfaceVariant
+            Column(
+                Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp)).background(if (on) scheme.secondary else Color.Transparent)
+                    .clickable { vm.setRigTool { it.copy(areaDraw = d) } },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    when (d) { AreaDraw.NEW -> Icons.Filled.Gesture; AreaDraw.ADD -> Icons.Filled.Add; AreaDraw.REMOVE -> Icons.Filled.Remove },
+                    null, Modifier.size(16.dp), tint = fg,
+                )
+                Text(d.label, fontSize = 7.sp, lineHeight = 9.sp, maxLines = 1, color = fg)
+            }
+        }
+    }
     GapsChoice(el, vm)
+    Text(if (el.rig.parts.isEmpty()) "No areas yet" else "Areas", fontSize = 9.sp, color = scheme.onSurfaceVariant)
+    el.rig.parts.forEach { p ->
+        val on = p.id == tool.selectedPart
+        val color = Color(p.color)
+        Row(
+            Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(8.dp)).background(if (on) color.copy(alpha = 0.3f) else Color.Transparent)
+                .border(if (on) 2.5.dp else 1.5.dp, color, RoundedCornerShape(8.dp))
+                .clickable { vm.setRigTool { it.copy(selectedPart = if (on) null else p.id) } }.padding(start = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Area ${p.slot + 1}", Modifier.weight(1f), fontSize = 10.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+            Box(Modifier.fillMaxHeight().width(26.dp).clickable { vm.rigDeletePart(p.id) }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Delete, "Delete area ${p.slot + 1}", Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
+            }
+        }
+    }
 }
 
 /** Tune mode: the picked bone (its sliders are below), cut it, its own limit. */

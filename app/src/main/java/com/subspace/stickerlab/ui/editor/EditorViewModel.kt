@@ -194,6 +194,12 @@ fun RigTool.toggleChannel(c: BrushChannel, limits: Boolean): RigTool {
 /** How the brush changes a value: up / down by its strength, or toward a target value. */
 enum class BrushOp(val label: String) { RELATIVE("Add"), SET("Set") }
 
+/** Lasso mode, what a line drawn does: a new area, more of the picked one, or less of it. */
+enum class AreaDraw(val label: String) { NEW("New"), ADD("Add"), REMOVE("Remove") }
+
+/** An area marked with the lasso as it is drawn over the preview (frame 0..1): its lines (adding or cutting) and color. */
+class AreaMark(val lines: List<Pair<List<Pair<Float, Float>>, Boolean>>, val color: Int, val selected: Boolean)
+
 /** The rig tool on the preview (Bend / Jiggle): editing [elementId]'s joints and bones. */
 data class RigTool(
     val elementId: String,
@@ -235,6 +241,7 @@ data class RigTool(
     val showPull: Boolean = false,
     /** Lasso mode: the stiff part being edited. */
     val selectedPart: String? = null,
+    val areaDraw: AreaDraw = AreaDraw.NEW,
     /** Weight mode: every bone in its own color (else the painted bone as a heat map, blue little, red high). */
     val boneColors: Boolean = true,
     /** Animate mode: recording. Bones can be grabbed; every bone the drag changes gets a keyframe at the playhead. */
@@ -264,8 +271,9 @@ data class RigMarks(
     val link: Pair<Pair<Float, Float>, Pair<Float, Float>>? = null,
     /** The rig element's own picture, drawn faint where it is outside the frame (so its whole rig can be edited). */
     val ghost: RigGhost? = null,
-    /** The parts marked stiff, and whether each is the one being edited (Lasso mode). */
-    val parts: List<Pair<List<Pair<Float, Float>>, Boolean>> = emptyList(),
+    /** The areas marked stiff (Lasso mode), and the color of the lasso being drawn (ARGB; null = the theme's). */
+    val parts: List<AreaMark> = emptyList(),
+    val lassoColor: Int? = null,
     /** The lasso being drawn. */
     val lasso: List<Pair<Float, Float>> = emptyList(),
     /** Weight mode: the painted weights as a colored picture over the element. */
@@ -2493,7 +2501,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val loop = rigLoop; rigLoop = emptyList(); rigFinger = null
                 if (!rigMoved) {
                     val (x, y) = rigLocal(p.first, p.second) ?: return
-                    val hit = rig.parts.lastOrNull { com.subspace.stickerlab.anim.WeightGaps.inside(it.points, x, y) }?.id
+                    val hit = rig.parts.lastOrNull { it.holds(x, y) }?.id
                     setRigTool { it.copy(selectedPart = hit) }
                     return
                 }
@@ -2502,9 +2510,27 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 // at most 64 points: as fine as the weights are
                 val step = max(1, ceil(loop.size / 64f).toInt())
                 val line = loop.filterIndexed { i, _ -> i % step == 0 }.map { rigLocal(it.first, it.second) ?: return }
-                val part = com.subspace.stickerlab.data.StiffPart(Ids.new("sp"), line.flatMap { listOf(it.first, it.second) }, tool.lassoAmount)
-                editRig { it.copy(parts = it.parts + part) }
-                setRigTool { it.copy(selectedPart = part.id) }
+                val drawn = com.subspace.stickerlab.data.AreaLine(line.flatMap { listOf(it.first, it.second) }, tool.areaDraw != AreaDraw.REMOVE)
+                val at = rig.parts.firstOrNull { it.id == tool.selectedPart }
+                when {
+                    tool.areaDraw == AreaDraw.REMOVE && at == null -> showMessage("Pick an area first")
+                    // (nothing picked to add to: a new one)
+                    tool.areaDraw == AreaDraw.NEW || at == null -> {
+                        // the lowest number free: names and colors stay when others go
+                        val slot = generateSequence(0) { it + 1 }.first { n -> rig.parts.none { it.slot == n } }
+                        val part = com.subspace.stickerlab.data.StiffPart(Ids.new("sp"), listOf(drawn), tool.lassoAmount, slot)
+                        editRig { it.copy(parts = it.parts + part) }
+                        setRigTool { it.copy(selectedPart = part.id) }
+                    }
+                    else -> {
+                        val next = at.copy(lines = at.lines + drawn)
+                        // cut away whole: it is gone (looked at in a grid over what is left)
+                        val pts = next.lines.filter { it.add }.flatMap { it.points }
+                        val x0 = pts.minOf { it.first }; val x1 = pts.maxOf { it.first }; val y0 = pts.minOf { it.second }; val y1 = pts.maxOf { it.second }
+                        if ((0 until 48 * 48).none { k -> next.holds(x0 + (x1 - x0) * (k % 48 + 0.5f) / 48, y0 + (y1 - y0) * (k / 48 + 0.5f) / 48) }) rigDeletePart(at.id)
+                        else editRig { r -> r.copy(parts = r.parts.map { if (it.id == at.id) next else it }) }
+                    }
+                }
             }
         }
     }
@@ -2516,11 +2542,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (id != null) editRig(live = true) { r -> r.copy(parts = r.parts.map { if (it.id == id) it.copy(amount = v) else it }) }
     }
 
-    /** Lasso mode: the picked part is soft again. */
-    fun rigDeletePart() {
-        val id = _ui.value.rigTool?.selectedPart ?: return
+    /** Lasso mode: area [id] is soft again. */
+    fun rigDeletePart(id: String) {
         editRig { r -> r.copy(parts = r.parts.filter { it.id != id }) }
-        setRigTool { it.copy(selectedPart = null) }
+        setRigTool { if (it.selectedPart == id) it.copy(selectedPart = null) else it }
     }
 
     /** Whether the bones let go of parts across a transparent gap (the Bones effect's "Cut at gaps"). */
@@ -2543,7 +2568,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             FloatArray(f.size) { i -> at[i % channels.size].let { a -> if (a < 0) 0f else af[i / channels.size * ac + a] } }
         }
         val mask = if (tool.visibleOnly) pictureMask(map, tool) else null
-        if (!com.subspace.stickerlab.anim.WeightGaps.lasso(map, f, channels.size, line, tool.lassoOp, c, tool.lassoAmount, soft, mask)) { showMessage("No picture inside the lasso"); return }
+        if (!com.subspace.stickerlab.anim.WeightGaps.lasso(map, f, channels.size, listOf(line to true), tool.lassoOp, c, tool.lassoAmount, soft, mask)) { showMessage("No picture inside the lasso"); return }
         editRig { it.copy(weights = w.with(map, f, channels)) }
     }
 
@@ -2879,7 +2904,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         val inside = rig.bones.filter { b ->
                             val a = pts[b.a] ?: return@filter false
                             val c = pts[b.b] ?: return@filter false
-                            (0..8).count { i -> com.subspace.stickerlab.anim.WeightGaps.inside(loop, a.first + (c.first - a.first) * i / 8f, a.second + (c.second - a.second) * i / 8f) } >= 5
+                            (0..8).count { i -> com.subspace.stickerlab.data.StiffPart.inside(loop, a.first + (c.first - a.first) * i / 8f, a.second + (c.second - a.second) * i / 8f) } >= 5
                         }.map { it.id }.toSet()
                         if (inside.isEmpty()) return showMessage("No bones inside the lasso")
                         val limits = rigLimit(_ui.value.doc.element(tool.elementId))
@@ -4407,6 +4432,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             },
             editing = tool != null,
             lasso = rigLoop,
+            lassoColor = if (tool?.mode != RigMode.PARTS) null else when {
+                tool.areaDraw == AreaDraw.REMOVE -> 0xFFFF5252.toInt()
+                tool.areaDraw == AreaDraw.ADD -> el.rig.parts.firstOrNull { it.id == tool.selectedPart }?.color
+                else -> null
+            },
             finger = rigFinger?.takeIf { tool?.lasso != true && (tool?.mode == RigMode.BRUSH || weightMode) || (tool?.mode == RigMode.CUT && !tool.connect) },
             radius = if (tool?.mode == RigMode.BRUSH || weightMode) tool!!.radius else HIT * 0.6f,
             mode = tool?.mode ?: RigMode.BONES,
@@ -4424,7 +4454,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 else -> null
             },
             parts = if (tool?.mode != RigMode.PARTS) emptyList() else ev.state(el.id)?.world?.let { w ->
-                el.rig.parts.map { p -> p.points.map { (x, y) -> MatrixMath.map(w, x * size, y * size).let { it.x / size to it.y / size } } to (p.id == tool.selectedPart) }
+                el.rig.parts.map { p -> 
+                    AreaMark(p.lines.map { l -> l.points.map { (x, y) -> MatrixMath.map(w, x * size, y * size).let { it.x / size to it.y / size } } to l.add }, p.color, p.id == tool.selectedPart)
+                }
             }.orEmpty(),
         )
     }

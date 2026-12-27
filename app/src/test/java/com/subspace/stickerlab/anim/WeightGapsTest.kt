@@ -64,17 +64,26 @@ class WeightGapsTest {
 
     @Test fun aLassoMakesOneStiffPiece() {
         val f = Weights.decode(map).copyOf(); val auto = f.copyOf()
-        assertTrue(WeightGaps.lasso(map, f, ch, loop, LassoOp.PIECE, r, 1f, null, mask))
+        assertTrue(WeightGaps.lasso(map, f, ch, listOf(loop to true), LassoOp.PIECE, r, 1f, null, mask))
         for (x in listOf(-0.18f, -0.1f, -0.05f)) for (y in listOf(0.04f, 0.1f, 0.18f)) assertEquals("$x $y", 1f, f.at(x, y, l), 1e-3f)
         assertEquals(auto.at(0.05f, 0.1f, r), f.at(0.05f, 0.1f, r), 0f)
         assertEquals(auto.at(-0.1f, -0.15f, l), f.at(-0.1f, -0.15f, l), 0f)
         sums(f)
         // the bone picked instead, and back to soft
-        WeightGaps.lasso(map, f, ch, loop, LassoOp.BONE, r, 1f, null, mask)
+        WeightGaps.lasso(map, f, ch, listOf(loop to true), LassoOp.BONE, r, 1f, null, mask)
         assertEquals(1f, f.at(-0.1f, 0.1f, r), 1e-3f)
-        WeightGaps.lasso(map, f, ch, loop, LassoOp.SOFT, r, 1f, auto, mask)
+        WeightGaps.lasso(map, f, ch, listOf(loop to true), LassoOp.SOFT, r, 1f, auto, mask)
         assertEquals(auto.at(-0.1f, 0.1f, l), f.at(-0.1f, 0.1f, l), 1e-3f)
         // nothing inside
-        assertFalse(WeightGaps.lasso(map, f, ch, listOf(0.25f to 0.25f, 0.29f to 0.25f, 0.27f to 0.29f), LassoOp.PIECE, r, 1f, null, mask))
+        assertFalse(WeightGaps.lasso(map, f, ch, listOf(listOf(0.25f to 0.25f, 0.29f to 0.25f, 0.27f to 0.29f) to true), LassoOp.PIECE, r, 1f, null, mask))
+    }
+
+    @Test fun areasAddAndCut() {
+        fun box(x0: Float, y0: Float, x1: Float, y1: Float) = listOf(x0 to y0, x1 to y0, x1 to y1, x0 to y1)
+        val f = Weights.decode(map).copyOf(); val auto = f.copyOf()
+        // two overlapping boxes over the left leg: no soft seam where they overlap; a hole cut out of them
+        WeightGaps.lasso(map, f, ch, listOf(box(-0.25f, -0.05f, 0f, 0.1f) to true, box(-0.25f, 0.05f, 0f, 0.25f) to true, box(-0.15f, 0.12f, -0.05f, 0.18f) to false), LassoOp.PIECE, l, 1f, null, null)
+        for (y in listOf(0f, 0.05f, 0.075f, 0.1f)) assertEquals("$y", 1f, f.at(-0.1f, y, l), 1e-3f)
+        assertEquals(auto.at(-0.1f, 0.15f, l), f.at(-0.1f, 0.15f, l), 0f)
     }
 }

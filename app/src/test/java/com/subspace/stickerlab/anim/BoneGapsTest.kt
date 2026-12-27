@@ -79,7 +79,7 @@ class BoneGapsTest {
     @Test fun aStiffPartHangsOnOneBone() {
         assertNull("off and nothing marked: the plain blend", shares(doc(false)))
         // the lower half of the red leg
-        val part = StiffPart("p", listOf(-0.5f, 0.05f, 0f, 0.05f, 0f, 0.5f, -0.5f, 0.5f))
+        val part = StiffPart("p", listOf(com.subspace.stickerlab.data.AreaLine(listOf(-0.5f, 0.05f, 0f, 0.05f, 0f, 0.5f, -0.5f, 0.5f))))
         for (gaps in listOf(true, false)) {
             val sh = shares(doc(gaps, listOf(part)))!!
             val res = Weights.RES; val ch = sh.channels.size; val l = sh.channels.indexOf("L")

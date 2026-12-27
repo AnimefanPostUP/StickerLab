@@ -505,15 +505,21 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
         drawLine(Color(0xFF69F0AE), p, q, 2.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
         drawCircle(Color(0xFF69F0AE), 9.dp.toPx(), p, style = Stroke(2.dp.toPx()))
     }
-    for ((loop, on) in rig.parts) {
-        if (loop.size < 3) continue
-        val path = Path().apply { loop.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }; close() }
-        drawPath(path, Color.Black.copy(alpha = 0.5f), style = Stroke((if (on) 5f else 3.5f).dp.toPx()))
-        drawPath(path, if (on) accent else Color.White, style = Stroke((if (on) 3f else 1.5f).dp.toPx()))
+    fun closed(line: List<Pair<Float, Float>>) = Path().apply { line.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }; close() }
+    for (area in rig.parts) {
+        // its lines put together: one outline around what is left
+        var path = Path()
+        for ((line, add) in area.lines) if (line.size > 2) path = Path.combine(
+            if (add) androidx.compose.ui.graphics.PathOperation.Union else androidx.compose.ui.graphics.PathOperation.Difference, path, closed(line),
+        )
+        val col = Color(area.color)
+        if (area.selected) drawPath(path, col.copy(alpha = 0.18f))
+        drawPath(path, Color.Black.copy(alpha = 0.55f), style = Stroke((if (area.selected) 5.5f else 4f).dp.toPx()))
+        drawPath(path, col, style = Stroke((if (area.selected) 3.5f else 2f).dp.toPx()))
     }
     if (rig.lasso.size > 1) {
-        val path = Path().apply { rig.lasso.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }; close() }
-        drawPath(path, accent.copy(alpha = 0.22f))
+        val path = closed(rig.lasso)
+        drawPath(path, (rig.lassoColor?.let { Color(it) } ?: accent).copy(alpha = 0.25f))
         drawPath(path, Color.Black.copy(alpha = 0.5f), style = Stroke(3.5.dp.toPx()))
         drawPath(path, Color.White, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
     }

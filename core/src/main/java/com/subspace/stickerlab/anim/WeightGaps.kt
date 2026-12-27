@@ -204,40 +204,28 @@ object WeightGaps {
         fill(m, f, ch, mask)
     }
 
-    /** ([x], [y]) lies inside the closed line [loop]. */
-    fun inside(loop: List<Pair<Float, Float>>, x: Float, y: Float): Boolean {
-        var got = false
-        var j = loop.size - 1
-        for (i in loop.indices) {
-            val (ax, ay) = loop[i]; val (bx, by) = loop[j]
-            if ((ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) got = !got
-            j = i
-        }
-        return got
-    }
-
     /**
-     * The part of the picture inside [loop] (local units): [op] by [amount] (0..1), fading out over a cell and a half at the
-     * line. [c] = the channel picked ([LassoOp.BONE]); [soft] = the automatic shares in the same channels ([LassoOp.SOFT]).
+     * The part of the picture inside [area] (closed lines in local units, each adding or cutting): [op] by [amount] (0..1),
+     * fading out over a cell and a half at its edge. [c] = the channel picked ([LassoOp.BONE]); [soft] = the automatic shares in the same channels ([LassoOp.SOFT]).
      * [mask] null = everything inside counts. False = there is nothing inside.
      */
-    fun lasso(m: WeightMap, f: FloatArray, ch: Int, loop: List<Pair<Float, Float>>, op: LassoOp, c: Int, amount: Float, soft: FloatArray?, mask: PictureMask?): Boolean {
-        if (loop.size < 3) return false
+    fun lasso(m: WeightMap, f: FloatArray, ch: Int, area: List<Pair<List<Pair<Float, Float>>, Boolean>>, op: LassoOp, c: Int, amount: Float, soft: FloatArray?, mask: PictureMask?): Boolean {
         val res = m.res
         val has = mask?.cells(res)
         val cw = (m.x1 - m.x0) / res; val chh = (m.y1 - m.y0) / res
         val fade = 1.5f * max(cw, chh)
+        val within = BooleanArray(res * res) { p -> com.subspace.stickerlab.data.StiffPart.holds(area, m.x0 + (p % res + 0.5f) * cw, m.y0 + (p / res + 0.5f) * chh) }
         val by = FloatArray(res * res)
         var any = false
         for (p in by.indices) {
-            if (has != null && !has[p]) continue
-            val x = m.x0 + (p % res + 0.5f) * cw; val y = m.y0 + (p / res + 0.5f) * chh
-            if (!inside(loop, x, y)) continue
-            var d = Float.MAX_VALUE
-            for (i in loop.indices) { val a = loop[i]; val b = loop[(i + 1) % loop.size]; d = min(d, Weights.segment(x, y, a.first, a.second, b.first, b.second)) }
+            if (!within[p] || (has != null && !has[p])) continue
+            // how far the area goes on around the cell, as far as it matters
+            var d = fade
+            for (oy in -2..2) for (ox in -2..2) {
+                val x = p % res + ox; val y = p / res + oy
+                if (x in 0 until res && y in 0 until res && !within[y * res + x]) d = min(d, hypot(ox * cw, oy * chh) - 0.5f * min(cw, chh))
+            }
             by[p] = amount.coerceIn(0f, 1f) * (0.35f + 0.65f * min(1f, d / fade))
-            // (well inside: all of it)
-            if (d >= fade) by[p] = amount.coerceIn(0f, 1f)
             any = true
         }
         if (!any) return false
