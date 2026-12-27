@@ -3144,6 +3144,36 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         (to.kind.draws || to.kind == ElementKind.FX_BUNDLE || to.kind == ElementKind.CAMERA) &&
             (!m.type.isText || to.kind == ElementKind.TEXT) && (m.type != ModType.BEND || to.kind.pictured)
 
+    /** [d] with the value paths in its links, inputs, curves, ranges and time keys that match [re] replaced. */
+    private fun repathed(d: AnimDoc, re: Regex, with: (MatchResult) -> String): AnimDoc {
+        val js = LabStore.json
+        val part = AnimDoc(links = d.links, inputs = d.inputs, drivers = d.drivers, ranges = d.ranges, freeSlides = d.freeSlides, markers = d.markers)
+        val text = js.encodeToString(AnimDoc.serializer(), part)
+        val fixed = re.replace(text, with)
+        if (fixed == text) return d
+        val p = js.decodeFromString(AnimDoc.serializer(), fixed)
+        return d.copy(links = p.links, inputs = p.inputs, drivers = p.drivers, ranges = p.ranges, freeSlides = p.freeSlides, markers = p.markers)
+    }
+
+    /** [to] can take over motion [name]: it moves at all, the motion does something on it, and it has none of that kind yet. */
+    fun canTakeMotion(to: Element, name: String): Boolean =
+        to.kind != ElementKind.FOLDER && to.kind != ElementKind.FAKE_TIME && name !in to.motion.components() &&
+            name !in com.subspace.stickerlab.data.MoreMotionSpecs.useless(to.id == AnimDoc.CAMERA_ID)
+
+    /** Moves motion [name] of element [from] to the end of [to]'s (dropped on its row in the small hierarchy), with its settings and what points at them. */
+    fun moveMotionToElement(from: String, name: String, to: String) {
+        val d0 = _ui.value.doc
+        val src = d0.element(from) ?: return
+        val dst = d0.element(to) ?: return
+        if (from == to || !canTakeMotion(dst, name)) return
+        edit { d ->
+            val moved = d.updateElement(from) { e -> e.copy(motion = e.motion.removed(name)) }
+                .updateElement(to) { e -> e.copy(motion = e.motion.taking(name, src.motion)) }
+            repathed(moved, Regex("\"e/" + Regex.escape(from) + "/m/" + Regex.escape(name) + "(?=[\"/])")) { "\"e/$to/m/$name" }
+        }
+        showMessage("${motionTitle(name)} moved to ${dst.name.ifBlank { dst.kind.label }}")
+    }
+
     /**
      * Moves effect [modId] of element [from] onto the top of element [to]'s stack (dropped on its
      * row in the small hierarchy). What points at the effect's values (links, input fields,
@@ -3160,15 +3190,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val moved = d.updateElement(from) { e -> e.copy(mods = e.mods.filter { it.id != modId }) }
                 .updateElement(to) { e -> e.copy(mods = e.mods + m) }
             // the paths of the effect's values: e/<from>/x|xc|xt/<mod>… → e/<to>/…
-            val re = Regex("\"e/" + Regex.escape(from) + "/(x|xc|xt)/" + Regex.escape(modId) + "(?=[\"/])")
-            val js = LabStore.json
-            val part = AnimDoc(links = moved.links, inputs = moved.inputs, drivers = moved.drivers, ranges = moved.ranges, freeSlides = moved.freeSlides, markers = moved.markers)
-            val text = js.encodeToString(AnimDoc.serializer(), part)
-            val fixed = re.replace(text) { r -> "\"e/$to/${r.groupValues[1]}/$modId" }
-            if (fixed == text) moved else {
-                val p = js.decodeFromString(AnimDoc.serializer(), fixed)
-                moved.copy(links = p.links, inputs = p.inputs, drivers = p.drivers, ranges = p.ranges, freeSlides = p.freeSlides, markers = p.markers)
-            }
+            repathed(moved, Regex("\"e/" + Regex.escape(from) + "/(x|xc|xt)/" + Regex.escape(modId) + "(?=[\"/])")) { r -> "\"e/$to/${r.groupValues[1]}/$modId" }
         }
         showMessage("${com.subspace.stickerlab.data.ModSpecs.spec(m.type).label} moved to ${dst.name.ifBlank { dst.kind.label }}")
     }
@@ -3973,7 +3995,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         shownDoc = doc; shownIndex = i; shownSel = u.selectedId; shownAnchors = showAnchors; shownAnchor = u.selectedAnchorId; shownRig = rigKey
                     }
                     // through the camera: the edit marks are put where the camera shows what they mark
-                    fun overlay() = if (u.cameraView) evalFor(doc, i).let { ev -> filmed(overlayBase(doc, i, u, showAnchors, ev), doc, u, ev) } else overlayAt(doc, i, u, showAnchors)
+                    fun overlay() = if (u.cameraView) evalFor(doc, i).let { ev -> filmed(overlayBase(doc, i, u, showAnchors, ev).copy(rig = rigMarks(doc, i, u)), doc, u, ev) } else overlayAt(doc, i, u, showAnchors)
                     // stepped rendering: while playing, a frame not drawn yet shows the one before it
                     // (drawn first, every second one) instead of waiting; the workers fill the gaps
                     val ready = cachedFrame(doc, i, u.cameraView)
@@ -4353,8 +4375,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             pathLine = o.pathLine.map(sel),
             handleLines = o.handleLines.map { (a, b) -> sel(a) to sel(b) },
             fieldLines = o.fieldLines.map { it.map(sel) },
-            // the rig tool works without the camera
-            rig = null,
+            // the bones as the camera shows them (the rig tool itself works without it)
+            rig = o.rig?.let { r ->
+                r.copy(
+                    joints = r.joints.map { j -> sel(j.x to j.y).let { (x, y) -> j.copy(x = x, y = y) } },
+                    bones = r.bones.map { b ->
+                        val (ax, ay) = sel(b.x1 to b.y1); val (bx, by) = sel(b.x2 to b.y2)
+                        // a limit's wedge turns and grows with its bone
+                        fun dir(x: Float, y: Float) = Math.toDegrees(kotlin.math.atan2(y.toDouble(), x.toDouble())).toFloat()
+                        val was = kotlin.math.hypot(b.x2 - b.x1, b.y2 - b.y1).coerceAtLeast(1e-6f)
+                        val arc = b.arc?.let { it.copy(cx = ax, cy = ay, r = it.r * kotlin.math.hypot(bx - ax, by - ay) / was, start = it.start + dir(bx - ax, by - ay) - dir(b.x2 - b.x1, b.y2 - b.y1)) }
+                        b.copy(x1 = ax, y1 = ay, x2 = bx, y2 = by, arc = arc)
+                    },
+                )
+            },
         )
     }
 
@@ -5138,7 +5172,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeMotion(name: String) = editSel { it.copy(motion = it.motion.removed(name)) }
 
-    fun moveMotion(name: String, up: Boolean) = editSel { it.copy(motion = it.motion.moved(name, up)) }
+    fun moveMotion(name: String, up: Boolean, live: Boolean = false) = editSel(live) { it.copy(motion = it.motion.moved(name, up)) }
 
     /** [name] all the way to the start ([up]) or the end of the motions. */
     fun moveMotionToEnd(name: String, up: Boolean) = editSel { it.copy(motion = it.motion.movedToEnd(name, up)) }

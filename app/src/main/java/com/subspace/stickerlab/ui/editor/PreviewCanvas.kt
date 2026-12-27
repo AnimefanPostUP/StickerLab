@@ -409,19 +409,35 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
 }
 
 /**
- * The rig: bones from thin and dotted (floppy) to thick (stiff), wavy the springier they are;
- * joints as rings (the selected one filled). Faint while the rig tool is closed.
+ * The rig. Bones mode: bones from thin and dotted (floppy) to thick (stiff), wavy the springier they are. Everywhere else
+ * triangles from root to tip, outlined so they show on any color; Brush and Tune draw the line on top (it shows what is
+ * edited there). Joints as rings (the selected one filled). A bit see-through while the rig tool is closed.
  */
 private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accent: Color, measurer: TextMeasurer) {
-    val a = if (rig.editing) 1f else 0.45f
+    val a = if (rig.editing) 1f else 0.8f
+    val triangles = !rig.editing || rig.mode != RigMode.BONES
+    val lines = !triangles || rig.mode == RigMode.BRUSH || rig.mode == RigMode.WIRE
     val boneColor = Color(0xFFFFB300)
     val stretchGreen = Color(0xFF00E676)
     val squishRed = Color(0xFFFF1744)
     for (b in rig.bones) {
         val p = pt(b.x1, b.y1); val q = pt(b.x2, b.y2)
         val w = (1f + 4.5f * b.stiffness).dp.toPx()
+        if (triangles) {
+            val long = (q - p).getDistance()
+            if (long < 1f) continue
+            val half = (long * 0.13f).coerceIn(4.dp.toPx(), 11.dp.toPx())
+            val side = Offset(-(q.y - p.y) / long * half, (q.x - p.x) / long * half)
+            val tri = Path().apply { moveTo(p.x + side.x, p.y + side.y); lineTo(q.x, q.y); lineTo(p.x - side.x, p.y - side.y); close() }
+            fun edge(c: Color, dp: Float) = drawPath(tri, c, style = Stroke(dp.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            if (b.selected) edge(accent.copy(alpha = 0.7f * a), 10f)
+            edge(Color.Black.copy(alpha = 0.7f * a), 5f)
+            drawPath(tri, (b.color?.let { Color(it) } ?: boneColor).copy(alpha = (if (lines) 0.35f else 0.9f) * a))
+            edge(Color.White.copy(alpha = a), 1.8f)
+            if (!lines) continue
+        }
         // Wire mode: the bone being edited, haloed
-        if (b.selected) drawLine(accent.copy(alpha = 0.55f), p, q, w + 9.dp.toPx(), cap = StrokeCap.Round)
+        if (b.selected && !triangles) drawLine(accent.copy(alpha = 0.55f), p, q, w + 9.dp.toPx(), cap = StrokeCap.Round)
         val dash = if (b.stiffness < 0.35f) PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), (2f + 6f * (0.35f - b.stiffness) * 3f).dp.toPx())) else null
         val path = Path()
         val len = (q - p).getDistance()

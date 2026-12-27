@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -337,7 +338,18 @@ fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, o
             androidx.compose.material3.TextButton(onClick = { vm.startRig(el.id) }) { Text("Edit bones", fontSize = 12.sp) }
         }
     }
-    comps.forEachIndexed { i, name -> MotionCard(name, i, comps.size, el, doc, vm, ui.placing, onPlace, onTiming) }
+    val cards = remember(el.id) { CardDrag() }
+    comps.forEachIndexed { i, name ->
+        androidx.compose.runtime.key(name) {
+            DragCard(
+                cards, name, el.id, comps, vm, canTake = { vm.canTakeMotion(it, name) },
+                onSwap = { down -> vm.moveMotion(name, up = !down, live = true) },
+                onDrop = { to -> if (to != null) vm.moveMotionToElement(el.id, name, to) else vm.commit() },
+            ) { handle ->
+                MotionCard(name, i, comps.size, el, doc, vm, ui.placing, onPlace, onTiming, handle)
+            }
+        }
+    }
     if (comps.isNotEmpty()) Hint(
         "Applied from the top down. Additive = on top of the motions above; Overwrite = replaces them. Every motion " +
             "repeats a whole number of times per loop, so the GIF loops seamlessly.",
@@ -385,7 +397,7 @@ private fun motionLabel(name: String) = when (name) {
 @Composable
 private fun MotionCard(
     name: String, index: Int, count: Int, el: Element, doc: AnimDoc, vm: EditorViewModel,
-    placing: Placing?, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit,
+    placing: Placing?, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit, dragHandle: Modifier = Modifier,
 ) {
     val m = el.motion
     val on = when (name) { "path" -> m.path.on; "recorded" -> m.recorded.on; else -> m.fx(name).on }
@@ -402,6 +414,10 @@ private fun MotionCard(
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
         Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Filled.DragIndicator, "Drag to reorder",
+                dragHandle.size(width = 24.dp, height = 38.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            )
             Icon(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
                 Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { toggle() },

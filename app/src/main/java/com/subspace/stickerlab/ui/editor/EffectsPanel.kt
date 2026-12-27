@@ -310,65 +310,15 @@ fun EffectsPanel(
     val sceneMixId = if (el.kind != ElementKind.BACKGROUND || el.pattern.on) null else
         el.mods.firstOrNull { it.on && !it.type.isText && !com.subspace.stickerlab.anim.ScreenDefault.on(it, el) }
             ?.takeIf { it.type != ModType.BEND && it.blend != ModBlend.MASK }?.id
-    val shownNow by androidx.compose.runtime.rememberUpdatedState(shown)
-    // dragging an effect by its handle: which one, how far it is from its place (px), the cards' heights
-    var dragId by remember { mutableStateOf<String?>(null) }
-    var dragY by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    val heights = remember { androidx.compose.runtime.snapshots.SnapshotStateMap<String, Int>() }
-    // setting: the handle has to be held a moment first, so a swipe over it scrolls the list instead
-    val holdToDrag = vm.appPrefs.settings.collectAsState().value.holdToDrag
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // dragging an effect by its handle (down the list = earlier in the stack)
+    val cards = remember { CardDrag() }
     shown.forEachIndexed { i, m ->
         androidx.compose.runtime.key(m.id) {
-            val dragging = dragId == m.id
-            // where the handle is on the screen: the finger's place for a drop on the small hierarchy
-            var handleAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-            // the finger where the drag began (root) and how far it went since (the card moves under it, so not from its position)
-            var dragFrom by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
-            var dragGone by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-            val handle = Modifier.onGloballyPositioned { handleAt = it.positionInRoot() }.pointerInput(m.id, holdToDrag) {
-                detectHandleDrag(
-                    holdMs = if (holdToDrag) HANDLE_HOLD_MS else 0L,
-                    onDragStart = {
-                        dragId = m.id; dragY = 0f; dragFrom = null; dragGone = androidx.compose.ui.geometry.Offset.Zero
-                        if (holdToDrag) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                        FxDragDrop.start(el.id, m.id) { id -> vm.ui.value.doc.element(id)?.let { vm.canTakeMod(it, m) } == true }
-                    },
-                    onDragEnd = {
-                        dragId = null; dragY = 0f
-                        val to = FxDragDrop.end()
-                        if (to != null) vm.moveModToElement(el.id, m.id, to) else vm.commit()
-                    },
-                    onDragCancel = { dragId = null; dragY = 0f; FxDragDrop.end(); vm.commit() },
-                ) { change, amount ->
-                    change.consume()
-                    val before = FxDragDrop.hover
-                    val from0 = dragFrom ?: (handleAt + change.position - amount).also { dragFrom = it }
-                    dragGone += amount
-                    FxDragDrop.pos = from0 + dragGone
-                    val now = FxDragDrop.hover
-                    if (now != null && now != before) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                    dragY += amount.y
-                    // over the small hierarchy: dropping onto an element, not reordering here
-                    if (FxDragDrop.overRows) return@detectHandleDrag
-                    // past half of the neighbour: they swap (down the list = earlier in the stack)
-                    val list = shownNow
-                    val idx = list.indexOfFirst { it.id == m.id }
-                    if (dragY > 0f && idx in 0 until list.lastIndex) {
-                        val h = heights[list[idx + 1].id] ?: 0
-                        if (h > 0 && dragY > h / 2f) { vm.moveMod(m.id, up = true, live = true); dragY -= h }
-                    } else if (dragY < 0f && idx > 0) {
-                        val h = heights[list[idx - 1].id] ?: 0
-                        if (h > 0 && -dragY > h / 2f) { vm.moveMod(m.id, up = false, live = true); dragY += h }
-                    }
-                }
-            }
-            Box(
-                Modifier.onGloballyPositioned { heights[m.id] = it.size.height }
-                    // (its place in the list stays marked under it)
-                    .then(if (dragging) Modifier.zIndex(1f).dropSlot(CARD_SHAPE, CARD_GAP).graphicsLayer { translationY = dragY; scaleX = 1.02f; scaleY = 1.02f } else Modifier)
-                    .grabbed(dragging, CARD_SHAPE, vertical = CARD_GAP),
-            ) {
+            DragCard(
+                cards, m.id, el.id, shown.map { it.id }, vm, canTake = { vm.canTakeMod(it, m) },
+                onSwap = { down -> vm.moveMod(m.id, up = down, live = true) },
+                onDrop = { to -> if (to != null) vm.moveModToElement(el.id, m.id, to) else vm.commit() },
+            ) { handle ->
                 ModCard(
                     m, i, shown.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace,
                     onMenu = { host?.open(Props.mod(el.id, m.id)) }, onTiming = { onTiming("fx:${m.id}") }, dragHandle = handle,
@@ -415,13 +365,13 @@ private val ADD_GREEN = Color(0xFF3DBB6A)
 private val SCENE_BLEND_ORANGE = Color(0xFFFFB74D)
 
 /** How long an effect's drag handle has to be held before it drags (with the Hold to drag setting). */
-private const val HANDLE_HOLD_MS = 150L
+internal const val HANDLE_HOLD_MS = 150L
 
 /**
  * A drag that starts once the finger was held still for [holdMs] (0 = right away, like
  * detectDragGestures). Moving past the touch slop before then leaves the gesture to the scrolling list.
  */
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectHandleDrag(
+internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectHandleDrag(
     holdMs: Long,
     onDragStart: () -> Unit,
     onDragEnd: () -> Unit,
@@ -494,8 +444,8 @@ private val BAR_ROW = 30.dp
 private val CARD_FOOT = 4.dp
 
 /** An effect card's corners, and the room over and under it. */
-private val CARD_SHAPE = RoundedCornerShape(12.dp)
-private val CARD_GAP = 3.dp
+internal val CARD_SHAPE = RoundedCornerShape(12.dp)
+internal val CARD_GAP = 3.dp
 
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable

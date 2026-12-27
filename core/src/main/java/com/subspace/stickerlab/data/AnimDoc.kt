@@ -246,6 +246,13 @@ data class MotionSettings(
     /** Removes the component [name] (switched off). */
     fun removed(name: String): MotionSettings = switched(name, false).copy(order = components().filter { it != name }, blends = blends - name)
 
+    /** With motion [name] as [other] has it, last in the order. */
+    fun taking(name: String, other: MotionSettings): MotionSettings = when (name) {
+        "path" -> copy(path = other.path)
+        "recorded" -> copy(recorded = other.recorded)
+        else -> withFx(name, other.fx(name))
+    }.copy(order = components().filter { it != name } + name, blends = other.blends[name]?.let { blends + (name to it) } ?: (blends - name))
+
     /** Moves component [name] one step ([up] = earlier). */
     fun moved(name: String, up: Boolean): MotionSettings {
         val list = components().toMutableList()
