@@ -1411,12 +1411,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 ParticleShapePanel(
                     vm, ui.selected?.takeIf { it.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES }, shapeTab != null, shapeTab ?: 0,
                     onTab = { vm.shapeMenuTab(it) }, columns = prefs.pickerColumns, onColumns = columnsSetter,
-                    modifier = panelPlace,
+                    modifier = panelPlace, height = addMenuHeight, onHeight = dockOnHeight, edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
                 )
             }
             ShapeBrowserPanel(
                 shapeBrowser, prefs.pickerColumns, columnsSetter, panelPlace, height = addMenuHeight, onHeight = dockOnHeight,
-                edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
+                edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null, appPrefs = vm.appPrefs,
             )
             androidx.activity.compose.BackHandler(enabled = shapeBrowser.ask != null) { shapeBrowser.finish(false) }
             // over the node editor (opened from the top bar while it is open)

@@ -68,6 +68,31 @@ class ParticleColors(el: Element, gradient: List<com.subspace.stickerlab.data.Gr
     }
 }
 
+/** The colors of [el]'s trails in trail color mode [mode] ([ParticleSpecs.TRAIL_COLORS]); [gradient] = the stops of their own gradient (null = trail color 1 → 2). */
+class TrailColors(el: Element, gradient: List<com.subspace.stickerlab.data.Gradients.Stop>?, private val mode: Int = el.particle("trailColor").roundToInt()) {
+    private val b = el.particleColor("b")
+    private val ta = el.particleColor("ta")
+    private val tb = el.particleColor("tb")
+    private val grad = gradient?.sortedBy { it.pos }
+    private fun own(at: Float) = if (grad != null) com.subspace.stickerlab.data.Gradients.colorAt(grad, at) else Patterns.lerpColor(ta, tb, at)
+
+    /** At [f] of the trail (0 = at the particle, 1 = its end), for a particle in color [particle] at [age] of its life with random number [u]. */
+    fun at(f: Float, particle: Int, age: Float, u: Float): Int = when (mode) {
+        1 -> b
+        // (the particle's own alpha all along)
+        2 -> (Patterns.lerpColor(particle, b, f) and 0x00FFFFFF) or (particle and 0xFF000000.toInt())
+        3 -> ta
+        4 -> Patterns.lerpColor(ta, tb, f)
+        5 -> own(f)
+        6 -> Patterns.lerpColor(ta, tb, age)
+        7 -> own(age)
+        8 -> Patterns.lerpColor(ta, tb, u)
+        9 -> Color.HSVToColor(floatArrayOf((f * 300f + u * 40f) % 360f, 0.8f, 1f))
+        10 -> Color.HSVToColor(floatArrayOf((age * 360f + u * 40f) % 360f, 0.8f, 1f))
+        else -> particle
+    }
+}
+
 /**
  * Particle systems that loop: particle i is born at phase φᵢ and lives for [life] of a cycle; a
  * system runs a whole number of cycles per loop ("Repeats"), and every random value of a
@@ -300,6 +325,8 @@ class ParticleDrawer(private val frame: Float) {
         seconds: Float = 1f,
         /** The hierarchy's force fields, by where the system was at a particle's birth ([SceneFields.of]). */
         fields: ((Matrix) -> List<com.subspace.stickerlab.data.ForceField>)? = null,
+        /** The stops of the trails' own gradient variable. */
+        trailGradient: List<com.subspace.stickerlab.data.Gradients.Stop>? = null,
     ) {
         // a built-in animation stands in for the shape and the sprite, with its own colors
         val anim = el.particle("anim").roundToInt().coerceIn(0, AnimSheets.defs.size)
@@ -320,7 +347,7 @@ class ParticleDrawer(private val frame: Float) {
         val ps = sim.simulate(el, t, rotAt, anchor, gradient, more)
         if (ps.isEmpty()) return
         if (el.particle("trail") > 0.5f) {
-            drawTrails(c, el, ps, t, rotAt, anchor, gradient, system, if (behind0) systemAt else null, com.subspace.stickerlab.data.PARTICLE_BLENDS[com.subspace.stickerlab.data.particleBlendIndex(el)].second, more)
+            drawTrails(c, el, ps, t, rotAt, anchor, gradient, system, if (behind0) systemAt else null, com.subspace.stickerlab.data.PARTICLE_BLENDS[com.subspace.stickerlab.data.trailBlendIndex(el)].second, more, TrailColors(el, trailGradient))
             paint.reset()
         }
         val shape = if (anim > 0) ParticleSpecs.SHAPE_STICKER else el.particle("shape").roundToInt()
@@ -402,12 +429,13 @@ class ParticleDrawer(private val frame: Float) {
     private fun drawTrails(
         c: Canvas, el: Element, ps: List<ParticleSystem.P>, t: Float, rotAt: (Float) -> Float, anchor: PointF?,
         gradient: List<com.subspace.stickerlab.data.Gradients.Stop>?, system: Matrix, systemAt: ((Float) -> Matrix)?, blend: BlendMode?,
-        more: ((Float) -> List<com.subspace.stickerlab.data.ForceField>)?,
+        more: ((Float) -> List<com.subspace.stickerlab.data.ForceField>)?, colors: TrailColors,
     ) {
         val len = el.particle("trailLen"); val steps = el.particle("trailSteps").roundToInt().coerceIn(3, 40)
         val widthK = el.particle("trailWidth"); val taper = el.particle("trailTaper"); val fade = el.particle("trailFade")
-        val colorMode = el.particle("trailColor").roundToInt()
-        val colB = el.particleColor("b")
+        // Color 2 was always as solid as the particle
+        val asParticle = el.particle("trailColor").roundToInt() < ParticleSpecs.TRAIL_OWN
+        val opacity = el.particle("trailOpacity")
         val n = ps.size
         val cycles = el.particle("cycles").roundToInt().coerceAtLeast(1)
         // history in system space: point 0 = now
@@ -451,7 +479,7 @@ class ParticleDrawer(private val frame: Float) {
             // the points in the frame
             val fx = FloatArray(m); val fy = FloatArray(m)
             for (i in 0 until m) { pt[0] = hx[k][i]; pt[1] = hy[k][i]; sys.mapPoints(pt); fx[i] = pt[0]; fy[i] = pt[1] }
-            val base = Color.alpha(p.color) * p.alpha
+            val u = hash01(p.seed, 92, 5)
             val first = nv
             for (i in 0 until m) {
                 val a = fx[maxOf(i - 1, 0)] - fx[minOf(i + 1, m - 1)]; val b = fy[maxOf(i - 1, 0)] - fy[minOf(i + 1, m - 1)]
@@ -459,21 +487,13 @@ class ParticleDrawer(private val frame: Float) {
                 val f = i / (m - 1f)
                 val hw = r * (1f - taper * f)
                 val nx = -b / l * hw; val ny = a / l * hw
-                val al = (base * (1f - fade * f)).roundToInt().coerceIn(0, 255)
-                val rgb = when (colorMode) {
-                    1 -> colB
-                    2 -> Color.rgb(
-                        (Color.red(p.color) + (Color.red(colB) - Color.red(p.color)) * f).roundToInt(),
-                        (Color.green(p.color) + (Color.green(colB) - Color.green(p.color)) * f).roundToInt(),
-                        (Color.blue(p.color) + (Color.blue(colB) - Color.blue(p.color)) * f).roundToInt(),
-                    )
-                    else -> p.color
-                }
+                val rgb = colors.at(f, p.color, p.age, u)
+                val al = (Color.alpha(if (asParticle) p.color else rgb) * p.alpha * opacity * (1f - fade * f)).roundToInt().coerceIn(0, 255)
                 val col = (rgb and 0x00FFFFFF) or (al shl 24)
-                val u = f * (tw - 1f) + 0.5f
+                val tu = f * (tw - 1f) + 0.5f
                 val v0 = (first + i * 2) * 2
                 tv[v0] = fx[i] + nx; tv[v0 + 1] = fy[i] + ny; tv[v0 + 2] = fx[i] - nx; tv[v0 + 3] = fy[i] - ny
-                tt[v0] = u; tt[v0 + 1] = 0.5f; tt[v0 + 2] = u; tt[v0 + 3] = th - 0.5f
+                tt[v0] = tu; tt[v0 + 1] = 0.5f; tt[v0 + 2] = tu; tt[v0 + 3] = th - 0.5f
                 tc[first + i * 2] = col; tc[first + i * 2 + 1] = col
             }
             nv += m * 2

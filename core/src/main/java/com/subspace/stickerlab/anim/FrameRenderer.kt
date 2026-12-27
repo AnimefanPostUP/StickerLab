@@ -2843,7 +2843,7 @@ class FrameRenderer(
                 // a felt drift: where it was then, the short way round the loop
                 drift(ev, el.id, tk)?.let { p -> Matrix(m).apply { postTranslate(p.x, p.y) } } ?: m
             }
-        }, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient), sheet, ev.doc.output.seconds, fieldsOf(ev, st))
+        }, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient), sheet, ev.doc.output.seconds, fieldsOf(ev, st), com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.trailGradient))
         c.restoreToCount(n)
     }
 

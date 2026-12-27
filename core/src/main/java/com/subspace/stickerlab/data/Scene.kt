@@ -326,6 +326,8 @@ data class Element(
     val particleAnchor: String = "",
     /** PARTICLES: the GRADIENT [InputVariable] of the gradient color modes (empty = none: color 1 → 2). */
     val particleGradient: String = "",
+    /** PARTICLES: the same for the trails' own gradient. */
+    val trailGradient: String = "",
     /**
      * PARTICLES: the distribution curve of each randomizer ([ParticleSpecs.RANDOMIZERS] key → points,
      * x = a uniform random 0..1, y = where in the range it lands); missing = even.

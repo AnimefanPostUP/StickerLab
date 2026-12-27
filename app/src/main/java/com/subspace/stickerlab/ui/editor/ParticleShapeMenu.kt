@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -66,6 +64,8 @@ private val MENU_KEYS = listOf("shape", "trail", "trailTex", "anim", "sheetMode"
 fun ParticleShapePanel(
     vm: EditorViewModel, el: Element?, open: Boolean, tab: Int, onTab: (Int) -> Unit,
     columns: Int, onColumns: (Int) -> Unit, modifier: Modifier = Modifier,
+    /** As the other menus at the bottom: as tall as the panel under it, sized by the handle at its top. */
+    height: androidx.compose.ui.unit.Dp? = null, onHeight: ((androidx.compose.ui.unit.Dp) -> Unit)? = null, edge: Modifier? = null,
 ) {
     // what was there when the menu opened
     var orig by remember { mutableStateOf<Pair<String, Map<String, Float?>>?>(null) }
@@ -89,16 +89,17 @@ fun ParticleShapePanel(
     val page = rememberLookPage(pick, open to el?.id, (if (layer != null && tab != 1) (if (tab == 0) layer.shape else layer.anim) else el?.particle(when (tab) { 0 -> "shape"; 1 -> "trailTex"; else -> "anim" })?.roundToInt())?.let { if (tab == 2) it - 1 else it })
     HoverPanel(
         visible = open && el != null, scroll = page.scroll,
-        subHeader = { LookCategories(page) }, onSwipe = { page.next(it) }, pageAt = page.at,
+        subHeader = {
+            androidx.compose.foundation.layout.Column {
+                com.subspace.stickerlab.ui.common.NavTabs(listOf("Shapes", "Trails", "Sheets"), tab, height = 32.dp, onSelect = onTab)
+                LookCategories(page)
+            }
+        }, onSwipe = { page.next(it) }, pageAt = page.at,
         onClose = { finish(true) },
         onCancel = { finish(false) },
-        modifier = modifier,
+        modifier = modifier, height = height, onHeight = onHeight, edge = edge,
         header = {
-            Text("Particle look", fontSize = 16.sp, maxLines = 1, modifier = Modifier.weight(1f))
-            com.subspace.stickerlab.ui.common.NavTabs(
-                listOf("Shapes", "Trails", "Sheets"), tab, Modifier.weight(2.6f), height = 32.dp, onSelect = onTab,
-            )
-            Spacer(Modifier.width(6.dp))
+            AddMenuGrip("Particle look", vm.appPrefs, Modifier.weight(1f))
             ColumnsButton(columns, onChange = onColumns)
         },
     ) {

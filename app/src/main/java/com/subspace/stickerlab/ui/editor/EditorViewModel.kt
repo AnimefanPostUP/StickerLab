@@ -1266,6 +1266,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         edit { d -> d.updateElement(elId) { it.copy(particleGradient = id.orEmpty()) } }
     }
 
+    /** The same for the own gradient of its trails. */
+    fun setTrailGradient(elId: String, varId: String?, create: Boolean = false) {
+        val id = if (varId == null && create) addVariable(com.subspace.stickerlab.data.VarType.GRADIENT) else varId
+        edit { d -> d.updateElement(elId) { it.copy(trailGradient = id.orEmpty()) } }
+    }
+
     /** A new global curve named [name] from the value curve of [path] (which then uses it). */
     fun driverToVariable(path: String, name: String) {
         val d0 = _ui.value.doc

@@ -1271,6 +1271,8 @@ private fun ParticleParam(k: String, el: Element, doc: AnimDoc, vm: EditorViewMo
             vm.editSel { it.copy(particles = it.particles + ("blend" to i.toFloat()) + ("additive" to if (i == 1) 1f else 0f)) }
         }
         k == "colorMode" -> ParticleColorPicker(el, doc, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
+        k == "trailBlend" -> TrailBlendPicker(el, doc, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
+        k == "trailColor" -> TrailColorPicker(el, doc, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
         k == "emitter" -> EmitterPicker(el, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
         rz != null -> RandomizerControl(el, rz, vm)
         else -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1443,7 +1445,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             "Color" to {
                 box("colors", "Color", Icons.Filled.Palette) {
                     params("colorMode")
-                    if (colorMode == ParticleSpecs.COLOR_GRADIENT_LIFE || colorMode == ParticleSpecs.COLOR_GRADIENT_RANDOM) ParticleGradientPicker(el, doc, vm, onColor)
+                    if (colorMode == ParticleSpecs.COLOR_GRADIENT_LIFE || colorMode == ParticleSpecs.COLOR_GRADIENT_RANDOM) ParticleGradientPicker(doc, vm, onColor, el.particleGradient) { id, new -> vm.setParticleGradient(el.id, id, new) }
                     ParticleSpecs.colors.forEach { cs ->
                         val path = Props.particleColor(el.id, cs.key)
                         com.subspace.stickerlab.ui.common.HueRow(
@@ -1472,14 +1474,33 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             "Trail" to {
                 params("trail")
                 if (el.particle("trail") > 0.5f) {
-                    box("trailTex", "Texture and color", Icons.Filled.Texture) {
+                    box("trailTex", "Texture", Icons.Filled.Texture) {
                         androidx.compose.material3.FilledTonalButton(onClick = { vm.openShapeMenu(1) }, modifier = Modifier.fillMaxWidth()) {
                             Text("Texture: ${com.subspace.stickerlab.anim.TrailTextures.names.getOrElse(el.particle("trailTex").roundToInt()) { "?" }} — browse ${com.subspace.stickerlab.anim.TrailTextures.names.size} textures…", fontSize = 12.sp, maxLines = 1)
                         }
-                        params("trailColor", "trailFade")
+                    }
+                    box("trailColor", "Color and blending", Icons.Filled.Palette) {
+                        params("trailColor")
+                        val mode = el.particle("trailColor").roundToInt()
+                        if (mode == 5 || mode == 7) ParticleGradientPicker(doc, vm, onColor, el.trailGradient) { id, new -> vm.setTrailGradient(el.id, id, new) }
+                        // (a gradient picked: its stops are all there is)
+                        val own = when (mode) {
+                            3 -> 1
+                            4, 6, 8 -> 2
+                            5, 7 -> if (doc.variables.any { it.id == el.trailGradient }) 0 else 2
+                            else -> 0
+                        }
+                        ParticleSpecs.trailColors.take(own).forEach { cs ->
+                            val path = Props.particleColor(el.id, cs.key)
+                            com.subspace.stickerlab.ui.common.HueRow(
+                                cs.label, el.particleColor(cs.key), { v -> vm.editSel(live = true) { it.copy(particleColors = it.particleColors + (cs.key to v)) } }, vm::commit,
+                                onCustom = { onColor(cs.label, path, PATTERN_COLORS) }, propPath = path,
+                            )
+                        }
+                        params("trailBlend", "trailOpacity", "trailFade")
                     }
                     box("trailShape", "Length and width", Icons.Filled.Timeline) { params("trailLen", "trailWidth", "trailTaper", "trailSteps") }
-                    Hint("A ribbon behind every particle, following where it has been over the last part of the loop. The texture is tinted by the particle's color; the particles' blending applies.")
+                    Hint("A ribbon behind every particle, following where it has been over the last part of the loop. It is drawn under the particles.")
                 } else Hint("Switch the trail on to give every particle a ribbon behind it.")
             },
         ),
@@ -1500,21 +1521,21 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
 /** The gradient of a particle system's gradient color modes: a Gradient variable (Inputs tab), edited here too. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ParticleGradientPicker(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor: ColorOpener) {
+private fun ParticleGradientPicker(doc: AnimDoc, vm: EditorViewModel, onColor: ColorOpener, picked: String, onPick: (id: String?, create: Boolean) -> Unit) {
     val vars = doc.variables.filter { it.type == com.subspace.stickerlab.data.VarType.GRADIENT }
-    val cur = vars.firstOrNull { it.id == el.particleGradient }
+    val cur = vars.firstOrNull { it.id == picked }
     Text("Gradient (global)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         vars.forEach { v ->
             FilterChip(
-                cur?.id == v.id, { vm.setParticleGradient(el.id, v.id) },
+                cur?.id == v.id, { onPick(v.id, false) },
                 label = { Text("🌐 " + v.name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
                 leadingIcon = { GradientSwatch(v.gradient, Modifier.size(width = 18.dp, height = 10.dp)) },
             )
         }
-        FilterChip(false, { vm.setParticleGradient(el.id, null, create = true) }, label = { Text("+ New gradient", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        FilterChip(false, { onPick(null, true) }, label = { Text("+ New gradient", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
     }
-    if (cur == null) Hint("Pick or make a Gradient variable; until then Color 1 → 2 is used.")
+    if (cur == null) Hint("Pick or make a Gradient variable; until then color 1 → 2 is used.")
     else GradientStopsEditor(
         cur.id, cur.gradient,
         { st, live -> vm.updateVariable(cur.id, live) { it.copy(stops = com.subspace.stickerlab.data.InputVariable.stopsOf(st)) } }, vm::commit,

@@ -20,7 +20,7 @@ object NoiseView {
      * Up to [most] of the particles system [id] shows in [ev]. [at]: the scene at another loop time, for a system that
      * leaves its particles behind (they fly from where it was at their birth).
      */
-    fun of(ev: SceneEval, id: String, at: (Float) -> SceneEval, most: Int = 24): List<NoiseTrack> {
+    fun of(ev: SceneEval, id: String, at: (Float) -> SceneEval, most: Int = 12): List<NoiseTrack> {
         val el = ev.doc.element(id)?.takeIf { it.kind == ElementKind.PARTICLES } ?: return emptyList()
         if (el.particle("noise") == 0f && ParticleSpecs.randomField(el, "noise") == null) return emptyList()
         val st = ev.state(id) ?: return emptyList()

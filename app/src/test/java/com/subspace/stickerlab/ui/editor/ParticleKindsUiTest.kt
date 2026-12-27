@@ -45,5 +45,7 @@ class ParticleKindsUiTest : RealEditor() {
         assertEquals(true, prefs.settings.value.noiseOverlay); find("White, dashed")
         repeat(60) { if (vm.overlay.value.noise.isEmpty()) idle(5) }
         assertEquals(false, vm.overlay.value.noise.isEmpty()); shot("noise-overlay.png")
+        vm.editSel { it.copy(particles = it.particles + ("trail" to 1f) + ("trailColor" to 6f) + ("trailLen" to 0.3f)) }
+        click("Trail"); idle(10); find("Trail color 1"); shot("trail-color.png")
     }
 }

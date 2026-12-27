@@ -225,3 +225,60 @@ internal fun ParticleColorPicker(el: Element, doc: AnimDoc, label: String, path:
         )
     }
 }
+
+/** How trails are colored: per way, four trails below each other from the particle (left) to the trail's end, of younger (top) to older (bottom) particles. */
+@Composable
+internal fun TrailColorPicker(el: Element, doc: AnimDoc, label: String, path: String, onPick: (Int) -> Unit) {
+    val modes = ParticleSpecs.TRAIL_COLORS
+    val cur = el.particle("trailColor").roundToInt().coerceIn(modes.indices)
+    val rows = remember(el.particles, el.particleColors, el.particleDist, el.particleGradient, el.trailGradient, doc.inputs) {
+        val heads = ParticleColors(el, Variables.gradient(doc, el.particleGradient))
+        val grad = Variables.gradient(doc, el.trailGradient)
+        modes.indices.map { m ->
+            val c = com.subspace.stickerlab.anim.TrailColors(el, grad, m)
+            SAMPLES.mapIndexed { k, (u, h) -> ((k + 0.5f) / SAMPLES.size).let { age -> heads.at(age, u, h).let { p -> Color(p) to List(9) { Color(c.at(it / 8f, p, age, u)) } } } }
+        }
+    }
+    var open by remember { mutableStateOf(false) }
+    val draw: DrawScope.(Int) -> Unit = { m ->
+        val pad = size.height * 0.1f; val high = (size.height - 2 * pad) / SAMPLES.size
+        rows[m].forEachIndexed { k, (head, colors) ->
+            val y = pad + (k + 0.5f) * high; val r = high * 0.4f; val x = pad + r; val end = size.width - pad
+            val ribbon = androidx.compose.ui.graphics.Path().apply { moveTo(x, y - r * 0.8f); lineTo(end, y - r * 0.12f); lineTo(end, y + r * 0.12f); lineTo(x, y + r * 0.8f); close() }
+            drawPath(ribbon, Brush.horizontalGradient(colors, x, end))
+            drawCircle(head, r, Offset(x, y))
+        }
+    }
+    MenuRow(label, path, modes[cur], { open = !open }, { draw(cur) }) {
+        com.subspace.stickerlab.ui.common.PictureMenu(
+            open, { open = false }, modes, cur, "Color of the trails", note = "Each line is a particle with its trail: young ones on top, old ones at the bottom.", draw = draw, onPick = onPick,
+        )
+    }
+}
+
+/** How the trails blend over each other and what is behind them, by pictures of three crossing ones; first: as the particles do. */
+@Composable
+internal fun TrailBlendPicker(el: Element, doc: AnimDoc, label: String, path: String, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val names = listOf("As the particles") + PARTICLE_BLENDS.map { it.first.substringBefore(" (") }
+    val cur = el.particle("trailBlend").roundToInt().coerceIn(names.indices)
+    val heads = remember(el.particles, el.particleColors, el.particleGradient, doc.inputs) { blendColors(el, doc) }
+    val colors = remember(heads, el.trailGradient) {
+        val c = com.subspace.stickerlab.anim.TrailColors(el, Variables.gradient(doc, el.trailGradient))
+        heads.mapIndexed { k, h -> List(7) { Color(c.at(it / 6f, h.toArgb(), (k + 0.5f) / 3f, SAMPLES[k].first)).copy(alpha = 1f) } }
+    }
+    fun mode(i: Int) = composeBlend(PARTICLE_BLENDS[if (i == 0) particleBlendIndex(el) else i - 1].second)
+    val draw: DrawScope.(Int) -> Unit = { i ->
+        drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint())
+        val c = Offset(size.width / 2, size.height / 2); val l = size.minDimension * 0.46f; val wide = size.minDimension * 0.2f
+        colors.forEachIndexed { k, cs ->
+            val a = Math.toRadians(20.0 + 60.0 * k); val v = Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()) * l
+            drawLine(Brush.linearGradient(cs, c - v, c + v), c - v, c + v, wide, blendMode = mode(i))
+        }
+        drawContext.canvas.restore()
+    }
+    MenuRow(label, path, names[cur], { open = !open }, { draw(cur) }) {
+        val previews = if (!open) null else remember(colors) { names.indices.associateWith { i -> painter { draw(i) } } }
+        com.subspace.stickerlab.ui.common.BlendMenu(open, { open = false }, names, cur, label, previews = previews, showPreviews = true, onPick = onPick)
+    }
+}

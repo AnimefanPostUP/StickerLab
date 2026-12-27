@@ -109,6 +109,9 @@ val PARTICLE_BLENDS: List<Pair<String, android.graphics.BlendMode?>> = listOf(
     "Difference" to android.graphics.BlendMode.DIFFERENCE,
 )
 
+/** Which of [PARTICLE_BLENDS] the trails of [el] are drawn with: their own, else the particles'. */
+fun trailBlendIndex(el: Element): Int = (Math.round(el.particle("trailBlend")) - 1).takeIf { it in PARTICLE_BLENDS.indices } ?: particleBlendIndex(el)
+
 /** The particles' blend as chosen: the "blend" value, or Add when only the old "additive" switch is on. */
 fun particleBlendIndex(el: Element): Int {
     val i = Math.round(el.particle("blend")).coerceIn(0, PARTICLE_BLENDS.size - 1)
@@ -1594,6 +1597,12 @@ object ParticleSpecs {
     ) + com.subspace.stickerlab.anim.ParticleShapes.names
     const val SHAPE_STICKER = 11
     val EMITTERS = listOf("Point", "Line", "Circle", "Area", "Ring", "Whole frame")
+    /** How a trail is colored: by its particle's colors, or (from [TRAIL_OWN] on) by its own ([trailColors], [Element.trailGradient]). */
+    val TRAIL_COLORS = listOf(
+        "Particle's", "Color 2", "Particle → Color 2",
+        "Own color", "Own 1 → 2 along it", "Own gradient along it", "Own 1 → 2 over life", "Own gradient over life", "Own random 1 – 2", "Rainbow along it", "Rainbow over life",
+    )
+    const val TRAIL_OWN = 3
     val COLOR_MODES = listOf("Color 1", "1 → 2 over life", "Random 1 – 2", "Rainbow", "Rainbow over life", "Gradient over life", "Random from gradient")
     const val COLOR_GRADIENT_LIFE = 5
     const val COLOR_GRADIENT_RANDOM = 6
@@ -1739,7 +1748,9 @@ object ParticleSpecs {
         f("trailTaper", "Taper toward the end", 0f, 1f, 1f, TrackHint.PLAIN),
         f("trailFade", "Fade toward the end", 0f, 1f, 0.7f, TrackHint.OPACITY),
         n("trailSteps", "Trail smoothness", 4, 40, 14, TrackHint.PLAIN),
-        ch("trailColor", "Trail color", 0, "Particle's", "Color 2", "Particle → Color 2"),
+        ch("trailColor", "Trail color", 0, *TRAIL_COLORS.toTypedArray()),
+        ch("trailBlend", "Trail blending", 0, "As the particles", *PARTICLE_BLENDS.map { it.first }.toTypedArray()),
+        f("trailOpacity", "Trail opacity", 0f, 1f, 1f, TrackHint.OPACITY),
         ch("falloff", "Falloff curve", 0, "Linear", "Smooth", "Sharp", "Soft"),
         f("opacity", "Opacity", 0f, 1f, 1f, TrackHint.OPACITY),
         f("spin", "Spin", -4f, 4f, 0f, TrackHint.SPEED, "%.1f"),
@@ -1757,10 +1768,15 @@ object ParticleSpecs {
         col("a", "Color 1", 0xFFFFD43B),
         col("b", "Color 2", 0xFFFF4D8D),
     )
+    /** The trails' own colors. */
+    val trailColors: List<ColorSpec> = listOf(
+        col("ta", "Trail color 1", 0xFF40C4FF),
+        col("tb", "Trail color 2", 0xFF7C4DFF),
+    )
 
     /** A setting by its key; also a randomizer's ends ("<key>Lo" / "<key>Hi"), so they can be linked and made inputs. */
     fun param(key: String) = params.firstOrNull { it.key == key } ?: randomEnd(key)
-    fun color(key: String) = colors.firstOrNull { it.key == key }
+    fun color(key: String) = colors.firstOrNull { it.key == key } ?: trailColors.firstOrNull { it.key == key }
     private fun randomEnd(key: String): ParamSpec? {
         val lo = key.endsWith("Lo"); if (!lo && !key.endsWith("Hi")) return null
         val rz = randomizer(key.dropLast(2)) ?: return null
