@@ -90,6 +90,9 @@ import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Deselect
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Settings
 import com.subspace.stickerlab.ui.home.SettingsContent
@@ -473,6 +476,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
     var settingsTab by rememberSaveable { mutableIntStateOf(0) }
     BackHandler(enabled = settingsOpen) { settingsOpen = false }
     BackHandler(enabled = ui.rigTool != null) { vm.stopRig() }
+    BackHandler(enabled = ui.rigTool?.let { it.multi && it.picks } == true) { vm.setRigTool { it.discardPicks() } }
     // the Bones tab only while the selected element has Bones
     val hasBones = ui.selected?.mods?.any { it.type == com.subspace.stickerlab.data.ModType.BEND } == true
     val tabs = EditorTab.entries.filter { it != EditorTab.BONES || hasBones }
@@ -564,9 +568,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
             actions = {
                 if (ui.rigTool != null) {
                     val rigEl = doc.element(ui.rigTool?.elementId)
+                    // several bones / areas at once: on, then in its place a button that lets them all go
+                    val several = ui.rigTool?.takeIf { it.multi && it.picks }
+                    if (several != null) Box(button, contentAlignment = Alignment.Center) {
+                        FilledTonalIconButton(onClick = { vm.setRigTool { it.discardPicks() } }, Modifier.size(38.dp)) { Icon(Icons.Filled.Deselect, "Discard the selection") }
+                    } else if (ui.rigTool?.picks == true) IconButton(modifier = button, onClick = { vm.setRigTool { it.startMulti() } }) { Icon(Icons.Filled.Checklist, "Select several") }
                     Text(
-                        "Bones: " + (rigEl?.name?.ifBlank { rigEl.kind.label } ?: ""), fontSize = 13.sp,
-                        maxLines = 1, modifier = Modifier.widthIn(max = 120.dp),
+                        several?.let { "${(if (it.mode == RigMode.PARTS) it.parts else it.bones).size} selected" } ?: ("Bones: " + (rigEl?.name?.ifBlank { rigEl.kind.label } ?: "")), fontSize = 13.sp,
+                        maxLines = 1, modifier = Modifier.widthIn(max = 120.dp).padding(start = if (several != null) 6.dp else 0.dp),
                     )
                     IconButton(modifier = button, onClick = vm::stopRig) { Icon(Icons.Filled.Check, "Done") }
                     return@CenterAlignedTopAppBar
@@ -915,13 +924,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                         if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
                         if (el.kind == ElementKind.PARTICLES) {
                             val own = ParticlePage.entries
-                            IconTabs(
-                                listOf("Transform" to Icons.Filled.OpenWith) + own.map { it.label to it.icon } + ("Anchor" to Icons.Filled.MyLocation),
-                                when (elementPage) { ELEMENT_TRANSFORM -> 0; ELEMENT_OWN -> 1 + particlePage; else -> own.size + 1 },
-                            ) { i ->
+                            val at = when (elementPage) { ELEMENT_TRANSFORM -> 0; ELEMENT_OWN -> 1 + particlePage; else -> own.size + 1 }
+                            ParticleTabs(own, at) { i ->
                                 if (i in 1..own.size) particlePage = i - 1
                                 elementPage = if (i == 0) ELEMENT_TRANSFORM else if (i > own.size) ELEMENT_ANCHOR else ELEMENT_OWN
                             }
+                            // the icons' names stand under the bar
+                            own.getOrNull(at - 1)?.let { Text(it.label, Modifier.padding(start = 2.dp, bottom = 2.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = it.color) }
                         } else {
                             val names = elementViews(el)
                             SubTabs(names, elementPage.coerceAtMost(names.lastIndex)) { elementPage = it }
@@ -1711,24 +1720,29 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabDivider(color: C
 private fun elementViews(el: com.subspace.stickerlab.data.Element) =
     listOfNotNull("Transform", el.kind.label, "Anchor".takeIf { !el.kind.folderLike && el.kind != ElementKind.BACKGROUND })
 
-/** Many views as a row of icons in the style of [SubTabs]; the picked one with its name. */
+/** A particle system's views: Transform and Anchor by name, its own parts ([own]) as icons in their colors between them. */
 @Composable
-private fun IconTabs(tabs: List<Pair<String, androidx.compose.ui.graphics.vector.ImageVector>>, selected: Int, onSelect: (Int) -> Unit) {
+private fun ParticleTabs(own: List<ParticlePage>, selected: Int, onSelect: (Int) -> Unit) {
     val line = MaterialTheme.colorScheme.outlineVariant
-    val mark = MaterialTheme.colorScheme.primary
+    val accent = MaterialTheme.colorScheme.primary
     Row(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
-        tabs.forEachIndexed { i, (name, icon) ->
+        for (i in 0..own.size + 1) {
             val on = i == selected
-            Row(
-                Modifier.weight(if (on) 2.6f else 1f).height(32.dp)
+            val page = own.getOrNull(i - 1)
+            val color = page?.color ?: accent
+            Box(
+                Modifier.weight(if (page == null) 1.7f else 1f).height(32.dp)
                     .drawBehind {
                         if (i > 0) tabDivider(line)
-                        if (on) drawRect(mark, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx()))
+                        if (on) { drawRect(color.copy(alpha = 0.14f)); drawRect(color, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }
                     }.clickable { onSelect(i) },
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, if (on) null else name, Modifier.size(18.dp), tint = if (on) mark else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (on) Text(name, Modifier.padding(start = 4.dp), fontSize = 11.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold, color = mark)
+                if (page != null) Icon(page.icon, page.label, Modifier.size(20.dp), tint = color)
+                else Text(
+                    if (i == 0) "Transform" else "Anchor", fontSize = 11.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (on) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

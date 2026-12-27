@@ -1230,9 +1230,10 @@ private fun BundleSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
 }
 
 /** The parts of a particle system's settings, each an icon in the bar on top of the Element tab. */
-enum class ParticlePage(val label: String, val icon: ImageVector) {
-    GENERAL("General", Icons.Filled.Tune), EMISSION("Emission", Icons.Filled.Grain), MOVEMENT("Movement", Icons.Filled.Air),
-    VISUAL("Visual", Icons.Filled.Palette), TRAIL("Trail", Icons.Filled.Timeline),
+enum class ParticlePage(val label: String, val icon: ImageVector, val color: Color) {
+    GENERAL("General", Icons.Filled.Tune, Color(0xFF5C7CFA)), EMISSION("Emission", Icons.Filled.Grain, Color(0xFFF57C00)),
+    MOVEMENT("Movement", Icons.Filled.Air, Color(0xFF00A3B4)), VISUAL("Visual", Icons.Filled.Palette, Color(0xFFE0407B)),
+    TRAIL("Trail", Icons.Filled.Timeline, Color(0xFF43A047)),
 }
 
 /**
@@ -1276,9 +1277,9 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             val path = Props.particle(el.id, k)
             if (k == "blend") {
                 // the old "additive" switch shows as Add; picking a blend replaces it
-                ParamControl(spec, com.subspace.stickerlab.data.particleBlendIndex(el).toFloat(), { v ->
-                    vm.editSel(live = true) { it.copy(particles = it.particles + ("blend" to v) + ("additive" to if (Math.round(v) == 1) 1f else 0f)) }
-                }, vm::commit, path)
+                ParticleBlendPicker(el, doc, spec.label, path, imageThumbs) { i ->
+                    vm.editSel { it.copy(particles = it.particles + ("blend" to i.toFloat()) + ("additive" to if (i == 1) 1f else 0f)) }
+                }
                 return@forEach
             }
             ParamControl(spec, el.particle(k), { v -> vm.editSel(live = true) { it.copy(particles = it.particles + (k to v)) } }, vm::commit, path)

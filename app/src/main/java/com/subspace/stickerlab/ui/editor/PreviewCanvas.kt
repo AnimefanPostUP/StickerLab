@@ -430,14 +430,14 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
             val side = Offset(-(q.y - p.y) / long * half, (q.x - p.x) / long * half)
             val tri = Path().apply { moveTo(p.x + side.x, p.y + side.y); lineTo(q.x, q.y); lineTo(p.x - side.x, p.y - side.y); close() }
             fun edge(c: Color, dp: Float) = drawPath(tri, c, style = Stroke(dp.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
-            if (b.selected) edge(accent.copy(alpha = 0.7f * a), 10f)
+            if (b.selected && b.strong) edge(PICKED, 12f) else if (b.selected) edge(accent.copy(alpha = 0.7f * a), 10f)
             edge(Color.Black.copy(alpha = 0.7f * a), 5f)
             drawPath(tri, (b.color?.let { Color(it) } ?: boneColor).copy(alpha = (if (lines) 0.35f else 0.9f) * a))
             edge(Color.White.copy(alpha = a), 1.8f)
             if (!lines) continue
         }
         // Wire mode: the bone being edited, haloed
-        if (b.selected && !triangles) drawLine(accent.copy(alpha = 0.55f), p, q, w + 9.dp.toPx(), cap = StrokeCap.Round)
+        if (b.selected && !triangles) drawLine(if (b.strong) PICKED else accent.copy(alpha = 0.55f), p, q, w + 9.dp.toPx(), cap = StrokeCap.Round)
         val dash = if (b.stiffness < 0.35f) PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), (2f + 6f * (0.35f - b.stiffness) * 3f).dp.toPx())) else null
         val path = Path()
         val len = (q - p).getDistance()
@@ -529,7 +529,8 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
             if (add) androidx.compose.ui.graphics.PathOperation.Union else androidx.compose.ui.graphics.PathOperation.Difference, path, closed(line),
         )
         val col = Color(area.color)
-        if (area.selected) drawPath(path, col.copy(alpha = 0.18f))
+        if (area.selected) drawPath(path, col.copy(alpha = if (area.strong) 0.4f else 0.18f))
+        if (area.selected && area.strong) drawPath(path, PICKED, style = Stroke(9.dp.toPx()))
         drawPath(path, Color.Black.copy(alpha = 0.55f), style = Stroke((if (area.selected) 5.5f else 4f).dp.toPx()))
         drawPath(path, col, style = Stroke((if (area.selected) 3.5f else 2f).dp.toPx()))
     }
@@ -547,6 +548,9 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
         drawCircle(c, r, p, style = Stroke(1.5.dp.toPx()))
     }
 }
+
+/** Around what is picked while several bones or areas are. */
+private val PICKED = Color(0xFF40C4FF)
 
 /** How far the rig tool may zoom out (to edit joints outside the frame). */
 const val RIG_MIN_ZOOM = 0.3f

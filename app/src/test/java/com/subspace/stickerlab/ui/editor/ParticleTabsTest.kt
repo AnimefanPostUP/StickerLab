@@ -25,6 +25,12 @@ class ParticleTabsTest : RealEditor() {
         vm.select(id); prefs.update { it.copy(panelHeightDp = 560) }; idle(20)
         find("Element").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
         click("General"); find("Browse"); find("Rendering"); shot("ptabs-general.png")
+        // the name stands under the bar of icons; how particles blend is picked by pictures
+        assertTrue(find("General", 1).boundsInRoot.top >= find("General").boundsInRoot.bottom)
+        vm.editSel { it.copy(particles = it.particles + ("shape" to com.subspace.stickerlab.data.ParticleSpecs.SHAPES.indexOf("Heart").coerceAtLeast(1).toFloat())) }; idle(20)
+        click("Screen"); assertEquals(2, com.subspace.stickerlab.data.particleBlendIndex(vm.ui.value.doc.element(id)!!))
+        click("Add (light)"); assertEquals(1, com.subspace.stickerlab.data.particleBlendIndex(vm.ui.value.doc.element(id)!!))
+        shot("ptabs-blend.png")
         click("Emission"); find("Emitter"); find("Direction"); shot("ptabs-emission.png")
         assertTrue("one part at a time", nodes().none { text(it).startsWith("Browse") || text(it) == "Forces" })
         click("Movement"); find("Forces"); find("Behavior")

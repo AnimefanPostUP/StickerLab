@@ -198,7 +198,7 @@ enum class BrushOp(val label: String) { RELATIVE("Add"), SET("Set") }
 enum class AreaDraw(val label: String) { NEW("New"), ADD("Add"), REMOVE("Remove") }
 
 /** An area marked with the lasso as it is drawn over the preview (frame 0..1): its lines (adding or cutting) and color. */
-class AreaMark(val lines: List<Pair<List<Pair<Float, Float>>, Boolean>>, val color: Int, val selected: Boolean)
+class AreaMark(val lines: List<Pair<List<Pair<Float, Float>>, Boolean>>, val color: Int, val selected: Boolean, val strong: Boolean = false)
 
 /** The rig tool on the preview (Bend / Jiggle): editing [elementId]'s joints and bones. */
 data class RigTool(
@@ -256,7 +256,31 @@ data class RigTool(
     val moveTool: com.subspace.stickerlab.anim.BoneMove = com.subspace.stickerlab.anim.BoneMove.LOCKED,
     /** Animate mode: the keyframe being edited (of [selectedBone]). */
     val selectedKey: String? = null,
-)
+    /** Several bones / areas are picked at once: a tap adds one or lets it go ([bones], [parts]). */
+    val multi: Boolean = false,
+    val pickedBones: Set<String> = emptySet(),
+    val pickedParts: Set<String> = emptySet(),
+) {
+    /** Bones and areas can be picked here, one or several. */
+    val picks: Boolean get() = mode == RigMode.BONES || mode == RigMode.WIRE || mode == RigMode.PARTS
+    /** A tap picks bones to set their values: Tune, and Bones mode while several are picked (else it places joints). */
+    val picksBones: Boolean get() = mode == RigMode.WIRE || mode == RigMode.BONES && multi
+    /** The bones being edited, and the one whose values show (the last picked). */
+    val bones: Set<String> get() = if (multi) pickedBones else setOfNotNull(selectedBone)
+    val bone: String? get() = if (multi) pickedBones.lastOrNull() else selectedBone
+    /** The areas being edited, and the one whose values show. */
+    val parts: Set<String> get() = if (multi) pickedParts else setOfNotNull(selectedPart)
+    val part: String? get() = if (multi) pickedParts.lastOrNull() else selectedPart
+
+    /** Several at once from now on, starting with what is picked (in Bones mode nothing was). */
+    fun startMulti() = if (multi) this else copy(
+        multi = true, pickedBones = if (mode == RigMode.BONES) emptySet() else setOfNotNull(selectedBone), pickedParts = setOfNotNull(selectedPart),
+    )
+    /** Everything let go, one at a time again. */
+    fun discardPicks() = copy(multi = false, pickedBones = emptySet(), pickedParts = emptySet(), selectedBone = null, selectedPart = null)
+    fun tapBone(id: String?) = if (!multi) copy(selectedBone = id) else if (id == null) this else copy(pickedBones = if (id in pickedBones) pickedBones - id else pickedBones + id)
+    fun tapPart(id: String?) = if (!multi) copy(selectedPart = id) else if (id == null) this else copy(pickedParts = if (id in pickedParts) pickedParts - id else pickedParts + id)
+}
 
 /** [CANCEL]: a second finger came (pinch to zoom): the stroke ends, a tap does nothing. */
 enum class RigEvent { DOWN, MOVE, UP, CANCEL }
@@ -297,6 +321,8 @@ data class BoneMark(
     val squish: Float = 0f,
     /** Weight mode: drawn in its weight color (ARGB); null = the usual yellow to green. */
     val color: Int? = null,
+    /** Several are being picked: the picked ones stand out from the others. */
+    val strong: Boolean = false,
     /** Its name, shown next to it (selected and "show name" on). */
     val label: String? = null,
     /** The bone's id (to pick it on the preview). */
@@ -320,6 +346,9 @@ data class AnchorMark(val id: String, val name: String, val x: Float, val y: Flo
 
 /** Rig tool: joint hit radius, brush radius (frame units) and brush strength per touch event. */
 const val HIT = 0.05f
+
+/** How long a finger rests on a bone or an area until several can be picked. */
+private const val HOLD_MS = 450L
 const val BRUSH_RADIUS = 0.07f
 const val BRUSH_STEP = 0.12f
 
@@ -2046,6 +2075,28 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var rigLast: Pair<Float, Float>? = null
     /** Bones mode: the finger moved since it went down (else it was a tap). */
     private var rigMoved = false
+    /** A finger resting on a bone or an area: several are picked from then on. */
+    private var holdJob: Job? = null
+    private var rigHeld = false
+    private fun watchHold(pick: (RigTool) -> RigTool) {
+        rigHeld = false
+        holdJob = viewModelScope.launch {
+            delay(HOLD_MS)
+            if (rigMoved) return@launch
+            rigHeld = true; rigLoop = emptyList(); rigFinger = null
+            setRigTool { pick(it.startMulti()) }
+        }
+    }
+    /** The finger is up: was it a hold (done already)? */
+    private fun wasHeld(): Boolean { holdJob?.cancel(); holdJob = null; return rigHeld.also { rigHeld = false } }
+
+    /** The bone at [p] (frame 0..1) of [rig], its joints at [pts]. */
+    private fun boneAt(p: Pair<Float, Float>, pts: Map<String, Pair<Float, Float>>, rig: Rig): String? = rig.bones.mapNotNull { b ->
+        val a = pts[b.a] ?: return@mapNotNull null
+        val c = pts[b.b] ?: return@mapNotNull null
+        b.id to segDist2(p, a, c)
+    }.minByOrNull { it.second }?.takeIf { it.second < HIT * HIT }?.first
+
     /** Connect: the joint the drag started on. */
     @Volatile private var rigLinkFrom: String? = null
     /** The ghost picture: made once per picture (a copy, the cache may let the original go). */
@@ -2063,6 +2114,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun stopRig() {
         commit(); rigFinger = null; rigLoop = emptyList(); rigDragJoint = null; rigLinkFrom = null
         ghostOf = null; ghostImage = null
+        holdJob?.cancel(); holdJob = null; rigHeld = false
         physJob?.cancel(); physJob = null; physTarget = null; _physShift.value = 0f to 0f
         animGrab = null
         testJob?.cancel(); testJob = null; _testFrame.value = null
@@ -2491,8 +2543,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Lasso mode: a line drawn around a part marks it stiff; a tap picks a marked one. */
     private fun partGesture(ev: RigEvent, p: Pair<Float, Float>, tool: RigTool, rig: Rig) {
         when (ev) {
-            RigEvent.DOWN -> { rigMoved = false; rigLast = p; rigFinger = p; rigLoop = listOf(p) }
+            RigEvent.DOWN -> {
+                rigMoved = false; rigLast = p; rigFinger = p; rigLoop = listOf(p)
+                holdJob?.cancel()
+                val hit = if (tool.multi) null else rigLocal(p.first, p.second)?.let { (x, y) -> rig.parts.lastOrNull { it.holds(x, y) }?.id }
+                if (hit != null) watchHold { it.copy(pickedParts = it.pickedParts + hit) }
+            }
             RigEvent.MOVE -> {
+                if (rigHeld) return
                 rigFinger = p
                 if (rigLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) rigMoved = true
                 // (points close together add nothing)
@@ -2500,10 +2558,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
             RigEvent.UP, RigEvent.CANCEL -> {
                 val loop = rigLoop; rigLoop = emptyList(); rigFinger = null
+                if (wasHeld()) return
                 if (!rigMoved) {
                     val (x, y) = rigLocal(p.first, p.second) ?: return
                     val hit = rig.parts.lastOrNull { it.holds(x, y) }?.id
-                    setRigTool { it.copy(selectedPart = hit) }
+                    setRigTool { it.tapPart(hit) }
                     return
                 }
                 if (loop.size < 3) return
@@ -2512,42 +2571,51 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val step = max(1, ceil(loop.size / 64f).toInt())
                 val line = loop.filterIndexed { i, _ -> i % step == 0 }.map { rigLocal(it.first, it.second) ?: return }
                 val drawn = com.subspace.stickerlab.data.AreaLine(line.flatMap { listOf(it.first, it.second) }, tool.areaDraw != AreaDraw.REMOVE)
-                val at = rig.parts.firstOrNull { it.id == tool.selectedPart }
+                val picked = rig.parts.filter { it.id in tool.parts }
                 when {
-                    tool.areaDraw == AreaDraw.REMOVE && at == null -> showMessage("Pick an area first")
+                    tool.areaDraw == AreaDraw.REMOVE && picked.isEmpty() -> showMessage("Pick an area first")
                     // (nothing picked to add to: a new one)
-                    tool.areaDraw == AreaDraw.NEW || at == null -> {
+                    tool.areaDraw == AreaDraw.NEW || picked.isEmpty() -> {
                         // the lowest number free: names and colors stay when others go
                         val slot = generateSequence(0) { it + 1 }.first { n -> rig.parts.none { it.slot == n } }
                         val part = tool.nextPart.copy(id = Ids.new("sp"), lines = listOf(drawn), slot = slot)
                         editRig { it.copy(parts = it.parts + part) }
-                        setRigTool { it.copy(selectedPart = part.id) }
+                        setRigTool { it.tapPart(part.id) }
                     }
                     else -> {
-                        val next = at.copy(lines = at.lines + drawn)
                         // cut away whole: it is gone (looked at in a grid over what is left)
-                        val pts = next.lines.filter { it.add }.flatMap { it.points }
-                        val x0 = pts.minOf { it.first }; val x1 = pts.maxOf { it.first }; val y0 = pts.minOf { it.second }; val y1 = pts.maxOf { it.second }
-                        if ((0 until 48 * 48).none { k -> next.holds(x0 + (x1 - x0) * (k % 48 + 0.5f) / 48, y0 + (y1 - y0) * (k / 48 + 0.5f) / 48) }) rigDeletePart(at.id)
-                        else editRig { r -> r.copy(parts = r.parts.map { if (it.id == at.id) next else it }) }
+                        fun empty(next: com.subspace.stickerlab.data.StiffPart): Boolean {
+                            val pts = next.lines.filter { it.add }.flatMap { it.points }
+                            val x0 = pts.minOf { it.first }; val x1 = pts.maxOf { it.first }; val y0 = pts.minOf { it.second }; val y1 = pts.maxOf { it.second }
+                            return (0 until 48 * 48).none { k -> next.holds(x0 + (x1 - x0) * (k % 48 + 0.5f) / 48, y0 + (y1 - y0) * (k / 48 + 0.5f) / 48) }
+                        }
+                        val next = picked.map { it.copy(lines = it.lines + drawn) }.associateBy { it.id }
+                        val gone = next.values.filter { empty(it) }.map { it.id }.toSet()
+                        editRig { r -> r.copy(parts = r.parts.filter { it.id !in gone }.map { next[it.id] ?: it }) }
+                        dropParts(gone)
                     }
                 }
             }
         }
     }
 
-    /** Lasso mode: changes the picked area ([live] = a slider being dragged, [commit] when let go); none picked: the ones drawn next. */
+    /** Lasso mode: changes the picked areas ([live] = a slider being dragged, [commit] when let go); none picked: the ones drawn next. */
     fun rigPart(live: Boolean = true, f: (com.subspace.stickerlab.data.StiffPart) -> com.subspace.stickerlab.data.StiffPart) {
-        val id = _ui.value.rigTool?.selectedPart
-        if (id == null) setRigTool { it.copy(nextPart = f(it.nextPart)) }
-        else editRig(live = live) { r -> r.copy(parts = r.parts.map { if (it.id == id) f(it) else it }) }
+        val ids = _ui.value.rigTool?.parts.orEmpty()
+        if (ids.isEmpty()) setRigTool { it.copy(nextPart = f(it.nextPart)) }
+        else editRig(live = live) { r -> r.copy(parts = r.parts.map { if (it.id in ids) f(it) else it }) }
     }
 
     /** Lasso mode: area [id] is soft again. */
-    fun rigDeletePart(id: String) {
-        editRig { r -> r.copy(parts = r.parts.filter { it.id != id }) }
-        setRigTool { if (it.selectedPart == id) it.copy(selectedPart = null) else it }
+    fun rigDeletePart(id: String) = rigDeleteParts(setOf(id))
+
+    /** Lasso mode: areas [ids] go, in one step. */
+    fun rigDeleteParts(ids: Set<String>) {
+        editRig { r -> r.copy(parts = r.parts.filter { it.id !in ids }) }
+        dropParts(ids)
     }
+
+    private fun dropParts(ids: Set<String>) = setRigTool { it.copy(selectedPart = it.selectedPart.takeIf { p -> p !in ids }, pickedParts = it.pickedParts - ids) }
 
     /** Whether the bones let go of parts across a transparent gap (the Bones effect's "Cut at gaps"). */
     fun setBoneGaps(elId: String, on: Boolean) =
@@ -2673,17 +2741,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
 
-    /** Wire mode: changes the selected bone ([live] while a slider is dragged; commit at the end). */
+    /** Changes the picked bones ([live] while a slider is dragged; commit at the end). */
     fun rigEditBone(live: Boolean = true, f: (Bone) -> Bone) {
-        val id = _ui.value.rigTool?.selectedBone ?: return
-        editRig(live) { r -> r.copy(bones = r.bones.map { if (it.id == id) f(it) else it }) }
+        val ids = _ui.value.rigTool?.bones?.ifEmpty { null } ?: return
+        editRig(live) { r -> r.copy(bones = r.bones.map { if (it.id in ids) f(it) else it }) }
     }
 
-    /** Deletes the selected bone (Wire mode). */
+    /** Deletes the picked bones. */
     fun rigDeleteBone() {
-        val id = _ui.value.rigTool?.selectedBone ?: return
-        editRig { r -> r.copy(bones = r.bones.filter { it.id != id }) }
-        setRigTool { it.copy(selectedBone = null) }
+        val ids = _ui.value.rigTool?.bones?.ifEmpty { null } ?: return
+        editRig { r -> r.copy(bones = r.bones.filter { it.id !in ids }) }
+        setRigTool { it.copy(selectedBone = null, pickedBones = emptySet()) }
     }
 
     /** Removes every bone of the selected joint (the joint stays). */
@@ -2816,14 +2884,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             RigMode.WEIGHT -> { weightGesture(ev, nx, ny, tool, pts, rig); return }
             RigMode.ANIMATE -> { animGesture(ev, nx, ny, tool, pts, rig); return }
             RigMode.PARTS -> { partGesture(ev, p, tool, rig); return }
-            RigMode.WIRE -> {
-                if (ev != RigEvent.UP) return
-                val hit = rig.bones.mapNotNull { b ->
-                    val a = pts[b.a] ?: return@mapNotNull null
-                    val c = pts[b.b] ?: return@mapNotNull null
-                    b.id to segDist2(p, a, c)
-                }.minByOrNull { it.second }?.takeIf { it.second < HIT * HIT }?.first
-                setRigTool { it.copy(selectedBone = hit) }
+            RigMode.WIRE, RigMode.BONES -> if (tool.picksBones) {
+                when (ev) {
+                    RigEvent.DOWN -> {
+                        rigMoved = false; rigLast = p; holdJob?.cancel()
+                        if (!tool.multi) boneAt(p, pts, rig)?.let { id -> watchHold { it.copy(pickedBones = it.pickedBones + id) } }
+                    }
+                    RigEvent.MOVE -> if (rigLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) rigMoved = true
+                    // (several: a pinch or a slip changes nothing)
+                    else -> if (!wasHeld() && !(tool.multi && rigMoved)) setRigTool { it.tapBone(boneAt(p, pts, rig)) }
+                }
                 return
             }
             else -> {}
@@ -2838,6 +2908,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     rigDragJoint = hit
                     rigDragUnpose = hit?.let { id -> currentEval(previewDoc(_ui.value)).rigNow(tool.elementId)?.carrying(id)?.let { MatrixMath.inverse(it) } }
                     if (hit != null) setRigTool { it.copy(selectedJoint = hit) }
+                    // resting on a bone (not on a joint): bones are picked from then on
+                    holdJob?.cancel(); rigHeld = false
+                    if (hit == null) boneAt(p, pts, rig)?.let { id -> watchHold { it.copy(pickedBones = it.pickedBones + id) } }
                     // the joint moves by a share of the finger's way (fine placing), from where it is
                     rigDragFrom = hit?.let { id ->
                         val j = _ui.value.doc.element(tool.elementId)?.rig?.joint(id)
@@ -2857,6 +2930,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     editRig(live = true) { r -> r.copy(joints = r.joints.map { if (it.id == id) it.copy(x = x, y = y) else it }) }
                 }
                 RigEvent.UP, RigEvent.CANCEL -> {
+                    if (wasHeld()) return
                     if (rigDragJoint != null) commit()
                     // a tap on empty room: a new joint there (joined to the selected one)
                     else if (!rigMoved && jointAt() == null) rigAddJointAt(nx, ny)
@@ -4440,7 +4514,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val c = joints[jb] ?: return@mapNotNull null
                 BoneMark(
                     a.first, a.second, c.first, c.second, b.stiffness, b.spring, arcs[b.id],
-                    selected = b.id == picked && (tool == null || tool.mode == RigMode.WIRE || weightMode || animMode),
+                    selected = if (tool?.picksBones == true) b.id in tool.bones else b.id == picked && (tool == null || weightMode || animMode),
+                    strong = tool?.picksBones == true && tool.multi,
                     stretch = b.stretch,
                     squish = b.squishNow,
                     color = if (weightMode || animMode || tool?.mode == RigMode.PARTS || tool?.showPull == true) el.rig.colorOf(b.id) else null,
@@ -4452,7 +4527,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             lasso = rigLoop,
             lassoColor = if (tool?.mode != RigMode.PARTS) null else when {
                 tool.areaDraw == AreaDraw.REMOVE -> 0xFFFF5252.toInt()
-                tool.areaDraw == AreaDraw.ADD -> el.rig.parts.firstOrNull { it.id == tool.selectedPart }?.color
+                tool.areaDraw == AreaDraw.ADD -> el.rig.parts.firstOrNull { it.id == tool.part }?.color
                 else -> null
             },
             finger = rigFinger?.takeIf { tool?.lasso != true && (tool?.mode == RigMode.BRUSH || weightMode) || (tool?.mode == RigMode.CUT && !tool.connect) },
@@ -4473,7 +4548,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             },
             parts = if (tool?.mode != RigMode.PARTS) emptyList() else ev.state(el.id)?.world?.let { w ->
                 el.rig.parts.map { p -> 
-                    AreaMark(p.lines.map { l -> l.points.map { (x, y) -> MatrixMath.map(w, x * size, y * size).let { it.x / size to it.y / size } } to l.add }, p.color, p.id == tool.selectedPart)
+                    AreaMark(p.lines.map { l -> l.points.map { (x, y) -> MatrixMath.map(w, x * size, y * size).let { it.x / size to it.y / size } } to l.add }, p.color, p.id in tool.parts, tool.multi)
                 }
             }.orEmpty(),
         )
