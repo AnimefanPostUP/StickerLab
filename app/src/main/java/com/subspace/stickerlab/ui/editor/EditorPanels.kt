@@ -977,7 +977,8 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
                 )
             }
         }
-        if (el.kind.draws) {
+        // (a particle system's: with its colors, on the Visual page)
+        if (el.kind.draws && el.kind != ElementKind.PARTICLES) {
             Foldout("blend", "Blend mode: ${el.blend.label}", Icons.Filled.Layers, defaultOpen = false) {
                 BlendTiles(el.blend) { b -> vm.editSel { it.copy(blend = b) } }
             }
@@ -1458,6 +1459,10 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                     if (colorMode == 2 || colorMode == ParticleSpecs.COLOR_GRADIENT_RANDOM) random("mixR")
                     random("hueR")
                 }
+                box("blend", "Blending of the particles", Icons.Filled.Layers) { params("blend", "softness") }
+                box("systemBlend", "Blending of the system: ${el.blend.label}", Icons.Filled.Layers) {
+                    BlendTiles(el.blend) { b -> vm.editSel { it.copy(blend = b) } }
+                }
             },
             "Fade" to {
                 box("opacity", "Opacity", Icons.Filled.Opacity) { params("opacity") }
@@ -1505,9 +1510,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             },
         ),
     )
-    // (the blending of the whole system over the scene: the Element box above)
     ParticlePage.GENERAL -> {
-        box("blend", "Blending", Icons.Filled.Layers) { params("blend", "softness") }
         box("frame", "Frame", Icons.Filled.CropFree) { params("clipToFrame") }
         Hint(
             "Loops exactly: every particle is born once per cycle at its own phase, and a system runs a whole number of " +

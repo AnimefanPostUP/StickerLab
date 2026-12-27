@@ -30,6 +30,7 @@ parts of its settings:
 | **Movement** | gravity, drag, noise (can be shown on the preview), force fields, spin |
 | **Trail** | texture, color, opacity and blending of the trail |
 
+- **Blending:** *Visual › Color* has both: how the particles blend over each other, and how the whole system blends over the scene.
 - **Several particles in one system:** add more in *Visual › Shape*. Each has a **Share** in % and is made of one or more
   shapes that can be moved, turned and blended.
 - **The die** beside a value makes it random per particle. Set the range and which values come more often.
