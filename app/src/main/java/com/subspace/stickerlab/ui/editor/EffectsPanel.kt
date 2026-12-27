@@ -5,6 +5,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.filled.ArrowDropDown
+import com.subspace.stickerlab.ui.common.navTab
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
@@ -1081,7 +1082,7 @@ fun MenuPageBar(shorts: List<String>, shown: Int, all: Boolean, onAll: () -> Uni
             horizontalArrangement = Arrangement.spacedBy(PAGE_CHIP_SPACING),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            chips.forEachIndexed { i, c -> PageChip(c, if (fits) Modifier.weight(widths[i].value) else Modifier) }
+            chips.forEachIndexed { i, c -> PageChip(c, i == 0, if (fits) Modifier.weight(widths[i].value) else Modifier) }
         }
     }
     }
@@ -1090,23 +1091,18 @@ fun MenuPageBar(shorts: List<String>, shown: Int, all: Boolean, onAll: () -> Uni
 private class Chip(val label: String, val on: Boolean, val onClick: () -> Unit)
 
 private val PAGE_CHIP_TEXT = 10.5.sp
-private val PAGE_CHIP_PAD = 5.dp
-private val PAGE_CHIP_SPACING = 3.dp
+private val PAGE_CHIP_PAD = 6.dp
+private val PAGE_CHIP_SPACING = 0.dp
 
 @Composable
-private fun PageChip(c: Chip, modifier: Modifier) {
+private fun PageChip(c: Chip, first: Boolean, modifier: Modifier) {
     Box(
-        // (the corners of the sections under them)
-        modifier.height(28.dp).clip(RoundedCornerShape(4.dp))
-            .then(
-                if (c.on) Modifier.background(MaterialTheme.colorScheme.primary)
-                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp)),
-            )
+        modifier.height(28.dp).navTab(c.on, first, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.primary)
             .clickable(onClick = c.onClick)
             .padding(horizontal = PAGE_CHIP_PAD),
         contentAlignment = Alignment.Center,
     ) {
-        val ink = if (c.on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+        val ink = if (c.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         Text(c.label, fontSize = PAGE_CHIP_TEXT, maxLines = 1, softWrap = false, color = ink, fontWeight = if (c.on) FontWeight.SemiBold else FontWeight.Normal)
     }
 }

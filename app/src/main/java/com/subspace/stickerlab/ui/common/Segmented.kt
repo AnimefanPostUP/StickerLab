@@ -17,6 +17,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +96,34 @@ fun <T> ChoiceBar(items: List<T>, selected: (T) -> Boolean, label: (T) -> String
         items.chunked(perRow).forEach { row ->
             val labels = row.map(label)
             Segments(labels, { selected(row[it]) }, Modifier.fillMaxWidth().height(30.dp).let { m -> if (row.size < perRow && items.size > perRow) Modifier.fillMaxWidth(row.size / perRow.toFloat()) else m }, equal = true) { onSelect(row[it]) }
+        }
+    }
+}
+
+/**
+ * One tab of a bar that only picks what is shown (it sets nothing; a value is a [SegmentedBar]): a tiny line on its left
+ * unless it is the [first], and a line in color [mark] under the picked one ([on]).
+ */
+fun Modifier.navTab(on: Boolean, first: Boolean, line: Color, mark: Color): Modifier = drawBehind {
+    if (!first) drawLine(line, Offset(0f, size.height), Offset(0f, size.height * 0.4f), 1.dp.toPx())
+    if (on) drawRect(mark, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx()))
+}
+
+/** What is shown of several views, as a row of tabs of the same width ([navTab]); [icons]: one in front of each name. */
+@Composable
+fun NavTabs(names: List<String>, selected: Int, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 28.dp, icons: List<ImageVector>? = null, onSelect: (Int) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth()) {
+        names.forEachIndexed { i, name ->
+            val on = i == selected
+            val ink = if (on) c.primary else c.onSurfaceVariant
+            Row(
+                Modifier.weight(1f).height(height).navTab(on, i == 0, c.outlineVariant, c.primary).clickable { onSelect(i) }.padding(horizontal = 3.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                icons?.getOrNull(i)?.let { Icon(it, null, Modifier.padding(end = 4.dp).size(14.dp), tint = ink) }
+                Text(name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = ink)
+            }
         }
     }
 }

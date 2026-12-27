@@ -3,9 +3,7 @@ package com.subspace.stickerlab.ui.editor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +46,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.subspace.stickerlab.anim.AnimSheets
 import com.subspace.stickerlab.anim.ParticleColors
 import com.subspace.stickerlab.anim.ParticleDrawer
 import com.subspace.stickerlab.data.AnimDoc
@@ -92,7 +88,8 @@ internal fun blendColors(el: Element, doc: AnimDoc): List<Color> {
 /** One system's particle as the menus show it: its shapes put together, in a color. */
 internal class ParticlePictures(private val el: Element, private val sprite: android.graphics.Bitmap?) {
     private val drawer = ParticleDrawer(1f)
-    fun of(color: Color, px: Int = 48, el: Element = this.el): ImageBitmap = drawer.picture(el, color.toArgb(), px, sprite).asImageBitmap()
+    /** [kind]: which of its different particles. */
+    fun of(color: Color, px: Int = 48, el: Element = this.el, kind: String = ""): ImageBitmap = drawer.picture(el, color.toArgb(), px, sprite, kind).asImageBitmap()
 }
 
 @Composable
@@ -152,7 +149,7 @@ internal fun ParticleBlendPicker(el: Element, doc: AnimDoc, label: String, path:
     var open by remember { mutableStateOf(false) }
     val cur = particleBlendIndex(el)
     val made = particlePictures(el, doc, imageThumbs)
-    val pics = remember(made, el.particleGradient, doc.inputs) { blendColors(el, doc).map { made.of(it) } }
+    val pics = remember(made, el.particleGradient, doc.inputs) { com.subspace.stickerlab.data.ParticleStack.kinds(el).let { k -> blendColors(el, doc).mapIndexed { i, c -> made.of(c, kind = k[i % k.size]) } } }
     val names = PARTICLE_BLENDS.map { it.first.substringBefore(" (") }
     MenuRow(label, path, names[cur], { open = !open }, { overlapping(pics, composeBlend(PARTICLE_BLENDS[cur].second)) }) {
         val previews = if (!open) null else remember(pics) {
@@ -227,38 +224,4 @@ internal fun ParticleColorPicker(el: Element, doc: AnimDoc, label: String, path:
             open, { open = false }, modes, cur, "Color of the particles", note = "Each line is a particle: birth on the left, end on the right.", draw = lines, onPick = onPick,
         )
     }
-}
-
-/** What is picked for the particles' look: its picture ([picture] null = none), its name and what a tap opens. */
-@Composable
-internal fun LookCard(title: String, about: String, picture: ImageBitmap?, dim: Boolean = false, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp)).background(scheme.secondaryContainer).clickable(onClick = onClick).padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Canvas(Modifier.size(56.dp).clip(RoundedCornerShape(9.dp)).background(BEHIND)) {
-            if (picture != null) fitPicture(picture, alpha = if (dim) 0.35f else 1f)
-            else drawLine(Color.White.copy(alpha = 0.35f), Offset(size.width * 0.35f, size.height / 2), Offset(size.width * 0.65f, size.height / 2), 2.dp.toPx())
-        }
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = scheme.onSecondaryContainer)
-            Text(about, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = scheme.onSecondaryContainer.copy(alpha = 0.75f))
-        }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = scheme.onSecondaryContainer)
-    }
-}
-
-/** The cards of a system's shape and its ready-made animation, as picked. */
-@Composable
-internal fun ParticleLookCards(el: Element, doc: AnimDoc, imageThumbs: Map<String, ImageBitmap>, onOpen: (Int) -> Unit) {
-    val anim = el.particle("anim").roundToInt().coerceIn(0, AnimSheets.defs.size)
-    val made = particlePictures(el, doc, imageThumbs)
-    val color = remember(made) { blendColors(el, doc).first() }
-    val still = remember(made) { made.of(color, el = el.copy(particles = el.particles + ("anim" to 0f))) }
-    LookCard(
-        "Shape: ${ParticleSpecs.SHAPES.getOrElse(el.particle("shape").roundToInt()) { "?" }}",
-        if (anim > 0) "Not used: the spritesheet stands in for it" else "Browse ${ParticleSpecs.SHAPES.size} shapes & textures", still, dim = anim > 0,
-    ) { onOpen(0) }
-    LookCard("Spritesheet: ${AnimSheets.defs.getOrNull(anim - 1)?.name ?: "none"}", "Browse ${AnimSheets.defs.size} animations", if (anim > 0) remember(made) { made.of(color) } else null) { onOpen(2) }
 }

@@ -1255,7 +1255,7 @@ enum class ParticlePage(val label: String, val icon: ImageVector, val color: Col
 @Composable
 internal fun ParticleGroupBar(page: ParticlePage) {
     com.subspace.stickerlab.ui.common.Folds.Init()
-    if (page.groups.size > 1) com.subspace.stickerlab.ui.common.SegmentedBar(page.groups, page.group, Modifier.fillMaxWidth().padding(bottom = 2.dp)) { page.group = it }
+    if (page.groups.size > 1) com.subspace.stickerlab.ui.common.NavTabs(page.groups, page.group, Modifier.padding(bottom = 4.dp)) { page.group = it }
 }
 
 /** One setting of the particles: a slider, or a choice by pictures; one that can be random has the die, or its range. */
@@ -1403,10 +1403,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             "Shape" to {
             // the shape is picked in the browser only (no list of buttons here)
             val anim = el.particle("anim").roundToInt()
-            if (el.particleLayers.isEmpty()) {
-                ParticleLookCards(el, doc, imageThumbs, vm::openShapeMenu)
-                AddShapeButton(vm, 1)
-            } else ParticleShapeList(el, doc, vm, imageThumbs, onColor)
+            ParticleShapeList(el, doc, vm, imageThumbs, onColor)
             if (anim > 0 || el.particleLayers.any { it.anim > 0 }) {
                 val sm = ParticleSpecs.param("sheetMode")!!
                 ParamControl(sm, el.particle("sheetMode"), { v -> vm.editSel { it.copy(particles = it.particles + ("sheetMode" to v)) } }, {}, Props.particle(el.id, "sheetMode"))

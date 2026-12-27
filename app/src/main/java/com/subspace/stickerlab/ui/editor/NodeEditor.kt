@@ -84,6 +84,7 @@ import com.subspace.stickerlab.anim.Implicit
 import com.subspace.stickerlab.anim.Sock
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.Props
+import com.subspace.stickerlab.ui.common.navTab
 import com.subspace.stickerlab.ui.common.HueRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -2004,13 +2005,12 @@ private const val ART_ALPHA = 0.3f
 /** One tab of the add menu. */
 @Composable
 private fun TabChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, light: Color, on: Boolean, onClick: () -> Unit) = Row(
-    Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-        .border(if (on) 2.dp else 1.dp, if (on) light else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+    Modifier.navTab(on, true, Color.Transparent, light)
         .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Icon(icon, null, Modifier.size(16.dp), tint = light)
-    Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = light, modifier = Modifier.padding(start = 4.dp))
+    Text(label, fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = light.copy(alpha = if (on) 1f else 0.75f), modifier = Modifier.padding(start = 4.dp))
 }
 
 /** The nodes usually put on a wire of type [t] (out of an output, or into an input when [into]): a joint first, then only what fits. */

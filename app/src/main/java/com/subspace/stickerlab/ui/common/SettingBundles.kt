@@ -25,8 +25,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -74,28 +74,27 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>, buttonsRight: B
     val c = MaterialTheme.colorScheme
     // the bar on top and the box under it are one piece: rounded above and below, straight where they meet
     val joined = !buttonsRight && shown.size > 1
-    val top = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
     val buttons: @Composable () -> Unit = {
-        if (shown.size > 1) Column(Modifier.clip(shape).background(c.surfaceVariant).slidePick(shown.size, i) { Folds.setIndex(navKey, it) }) {
+        if (shown.size > 1) Column(Modifier.slidePick(shown.size, i) { Folds.setIndex(navKey, it) }) {
         shown.forEachIndexed { n, b ->
             Box(
-                Modifier.size(width = 30.dp, height = 28.dp).clip(shape).background(if (n == i) c.primary else Color.Transparent)
+                Modifier.size(width = 30.dp, height = 28.dp).drawBehind { if (n == i) drawRect(c.primary, size = Size(2.dp.toPx(), size.height)) }
                     .clickable(onClickLabel = b.label) { Folds.setIndex(navKey, n) },
                 contentAlignment = Alignment.Center,
-            ) { Icon(b.icon, b.label, Modifier.size(18.dp), tint = if (n == i) c.onPrimary else c.onSurfaceVariant) }
+            ) { Icon(b.icon, b.label, Modifier.size(18.dp), tint = if (n == i) c.primary else c.onSurfaceVariant) }
         }
     }
     }
-    if (joined) Row(Modifier.fillMaxWidth().padding(top = 2.dp).clip(top).background(c.surfaceVariant).slidePick(shown.size, i, across = true) { Folds.setIndex(navKey, it) }) {
+    if (joined) Row(Modifier.fillMaxWidth().padding(top = 2.dp).slidePick(shown.size, i, across = true) { Folds.setIndex(navKey, it) }) {
         shown.forEachIndexed { n, b ->
             val on = n == i
             Row(
-                Modifier.weight(1f).height(22.dp).clip(top).background(if (on) c.primary else Color.Transparent)
+                Modifier.weight(1f).height(22.dp).navTab(on, n == 0, c.outlineVariant, c.primary)
                     .clickable(onClickLabel = b.label) { Folds.setIndex(navKey, n) }.padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(b.icon, b.label, Modifier.size(14.dp), tint = if (on) c.onPrimary else c.onSurfaceVariant)
-                Text(b.label, Modifier.padding(start = 4.dp), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (on) c.onPrimary else c.onSurfaceVariant)
+                Icon(b.icon, b.label, Modifier.size(14.dp), tint = if (on) c.primary else c.onSurfaceVariant)
+                Text(b.label, Modifier.padding(start = 4.dp), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) c.primary else c.onSurfaceVariant)
             }
         }
     }

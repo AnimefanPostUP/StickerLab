@@ -41,7 +41,7 @@ val SETTINGS_TABS = listOf("Visual", "Interaction", "Performance", "Caching", "B
 @Composable
 fun SettingsTabs(tab: Int, onTab: (Int) -> Unit) {
     val debug = showsDebugTab(androidx.compose.ui.platform.LocalContext.current)
-    SegmentedBar(if (debug) SETTINGS_TABS + "Debug" else SETTINGS_TABS, tab, Modifier.fillMaxWidth().padding(bottom = 6.dp), onTab)
+    com.subspace.stickerlab.ui.common.NavTabs(if (debug) SETTINGS_TABS + "Debug" else SETTINGS_TABS, tab, Modifier.padding(bottom = 6.dp), height = 32.dp, onSelect = onTab)
 }
 
 /** The settings of tab [tab] ([SETTINGS_TABS]), each group a foldout. */

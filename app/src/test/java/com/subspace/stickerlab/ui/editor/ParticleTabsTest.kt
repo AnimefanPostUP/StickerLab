@@ -70,8 +70,8 @@ class ParticleTabsTest : RealEditor() {
         drag(500f, 860f, 0f, -300f); assertEquals(groups, top("Behavior"), 0.5f); shot("ptabs-groups.png")
         click("Behavior"); find("Stretch"); assertTrue(top("Behavior") == groups && find("Stretch").boundsInRoot.top > groups)
         click("Trail"); find("Switch the trail on")
-        click("Visual"); find("Shape:")
-        find("Shape: Heart"); find("Spritesheet: none")
+        click("Visual"); find("Add a particle")
+        find("Add a particle"); find("Heart")
         shot("ptabs-visual.png")
         click("Color"); val modes = com.subspace.stickerlab.data.ParticleSpecs.COLOR_MODES
         click(modes[1]); inMenu { find("Each line is a particle"); click(modes[4]) }; assertEquals(4f, vm.ui.value.doc.element(id)!!.particle("colorMode"), 0f); inMenu { idle(60); shot("ptabs-colormenu.png"); click(modes[4]) }; shot("ptabs-color.png")

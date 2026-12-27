@@ -1823,6 +1823,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The shape of a particle the menu picks for ([com.subspace.stickerlab.data.ParticleLayer.id]; empty = the system's own). */
     var shapeLayer = ""
         private set
+    /** Which of a system's different particles its Shape settings show: the system, and the particle ([com.subspace.stickerlab.data.ParticleStack.kinds]). */
+    private val shownKind = androidx.compose.runtime.mutableStateOf("" to "")
+    var particleKind: Pair<String, String>
+        get() = shownKind.value
+        set(v) { shownKind.value = v }
     fun openShapeMenu(tab: Int, layer: String = "") { shapeLayer = layer; _shapeMenu.value = tab }
     /** Another tab of the open menu, for the same shape. */
     fun shapeMenuTab(tab: Int) { _shapeMenu.value = tab }

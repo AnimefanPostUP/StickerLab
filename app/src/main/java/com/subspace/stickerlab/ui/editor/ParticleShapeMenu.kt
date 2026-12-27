@@ -25,10 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Timeline
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,7 +44,6 @@ import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.anim.AnimSheets
 import com.subspace.stickerlab.anim.ParticleDrawer
 import androidx.compose.foundation.Canvas
-import androidx.compose.material.icons.filled.Movie
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.subspace.stickerlab.anim.ParticleShapes
@@ -55,6 +51,7 @@ import com.subspace.stickerlab.anim.TrailTextures
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.ui.common.HoverPanel
+import com.subspace.stickerlab.ui.common.navTab
 import kotlin.math.roundToInt
 
 /** The values the particle shape menu changes: kept on opening so ✕ can put them back. */
@@ -98,11 +95,9 @@ fun ParticleShapePanel(
         modifier = modifier,
         header = {
             Text("Particle look", fontSize = 16.sp, maxLines = 1, modifier = Modifier.weight(1f))
-            FilterChip(tab == 0, { onTab(0) }, label = { Text("Shapes", fontSize = 11.sp) }, leadingIcon = { Icon(Icons.Filled.AutoAwesome, null, Modifier.size(14.dp)) })
-            Spacer(Modifier.width(4.dp))
-            FilterChip(tab == 1, { onTab(1) }, label = { Text("Trails", fontSize = 11.sp) }, leadingIcon = { Icon(Icons.Filled.Timeline, null, Modifier.size(14.dp)) })
-            Spacer(Modifier.width(4.dp))
-            FilterChip(tab == 2, { onTab(2) }, label = { Text("Sheets", fontSize = 11.sp) }, leadingIcon = { Icon(Icons.Filled.Movie, null, Modifier.size(14.dp)) })
+            com.subspace.stickerlab.ui.common.NavTabs(
+                listOf("Shapes", "Trails", "Sheets"), tab, Modifier.weight(2.6f), height = 32.dp, onSelect = onTab,
+            )
             Spacer(Modifier.width(6.dp))
             ColumnsButton(columns, onChange = onColumns)
         },
@@ -197,13 +192,13 @@ internal fun LookCategories(page: LookPage, modifier: Modifier = Modifier) {
                 )
             }
         }
-        LazyRow(state = row, modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        LazyRow(state = row, modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
             items(page.names.size + 1) { k ->
                 val i = k - 1; val on = i == page.at
                 Text(
                     if (i < 0) "All" else page.names[i], fontSize = 12.sp, maxLines = 1,
-                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                    color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                    modifier = Modifier.navTab(on, k == 0, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.primary)
                         .clickable { page.show(i) }.padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }

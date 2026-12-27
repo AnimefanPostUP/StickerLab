@@ -35,9 +35,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
@@ -538,18 +535,9 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                                 Text(open, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             }
                         } else {
-                            SingleChoiceSegmentedButtonRow(Modifier.weight(1f).padding(end = 4.dp)) {
-                                SegmentedButton(
-                                    selected = !viewAll, onClick = { setViewAll(false) },
-                                    shape = SegmentedButtonDefaults.itemShape(0, 2),
-                                    icon = { SegmentedButtonDefaults.Icon(!viewAll) { Icon(Icons.Filled.Folder, null, Modifier.size(18.dp)) } },
-                                ) { Text("Folders", maxLines = 1) }
-                                SegmentedButton(
-                                    selected = viewAll, onClick = { setViewAll(true) },
-                                    shape = SegmentedButtonDefaults.itemShape(1, 2),
-                                    icon = { SegmentedButtonDefaults.Icon(viewAll) { Icon(Icons.Filled.Apps, null, Modifier.size(18.dp)) } },
-                                ) { Text("All", maxLines = 1) }
-                            }
+                            com.subspace.stickerlab.ui.common.NavTabs(
+                                listOf("Folders", "All"), if (viewAll) 1 else 0, Modifier.weight(1f).padding(end = 4.dp), height = 38.dp, icons = listOf(Icons.Filled.Folder, Icons.Filled.Apps),
+                            ) { setViewAll(it == 1) }
                         }
                         Box {
                             IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort: ${sort.label}") }

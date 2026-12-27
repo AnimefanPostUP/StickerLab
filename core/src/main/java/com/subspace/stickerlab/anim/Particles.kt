@@ -307,7 +307,8 @@ class ParticleDrawer(private val frame: Float) {
         } else if (sprite != null && sheet != null && sheet.active) sheet else null
         sheetMode = el.particle("sheetMode").roundToInt()
         sheetT = t; sheetSeconds = seconds
-        stack = if (com.subspace.stickerlab.data.ParticleStack.stacked(el)) stackOf(el, sprite) else null
+        stacks = if (com.subspace.stickerlab.data.ParticleStack.stacked(el)) com.subspace.stickerlab.data.ParticleStack.kinds(el).map { stackOf(el, sprite, it) } else emptyList()
+        shares = if (stacks.size > 1) com.subspace.stickerlab.data.ParticleStack.shares(el) else emptyList()
         val behind0 = systemAt != null && el.particle("leaveBehind") > 0.5f
         val rot0 = MatrixMath.rotation(system)
         val rotAt = { tb: Float -> if (behind0) MatrixMath.rotation(systemAt!!(tb)) else rot0 }
@@ -328,8 +329,8 @@ class ParticleDrawer(private val frame: Float) {
         val sysScale0 = MatrixMath.scale(system)
         val sysRot0 = MatrixMath.rotation(system)
         // no per-particle motion or effects: every particle in one draw call ([drawBatch])
-        stack?.let { st -> stackPx = pxFor(ps.maxOf { it.size } * sysScale0 * st.biggest) }
-        if (batching && perMods.isEmpty() && !perMotion && stack == null) {
+        if (stacks.isNotEmpty()) stackPx = pxFor(ps.maxOf { it.size } * sysScale0 * stacks.maxOf { it.biggest })
+        if (batching && perMods.isEmpty() && !perMotion && stacks.isEmpty()) {
             drawBatch(c, ps, shape, softness, blend, sprite, wrap, if (behind) systemAt else null, system)
             paint.reset()
             return
@@ -358,7 +359,7 @@ class ParticleDrawer(private val frame: Float) {
                 c.restore()
             } else {
                 // render the particle on its own, apply its effects, then place it
-                val box = (ceil(r * maxOf(2.6f, (stack?.half ?: 0f) * 2f + 0.2f) / 16f) * 16).toInt().coerceIn(16, 512)
+                val box = (ceil(r * maxOf(2.6f, (stackFor(p)?.half ?: 0f) * 2f + 0.2f) / 16f) * 16).toInt().coerceIn(16, 512)
                 val (bmp, mr) = spriteRenderers.getOrPut(box) { Bitmap.createBitmap(box, box, Bitmap.Config.ARGB_8888) to ModRenderer(box, box) }
                 bmp.eraseColor(0)
                 val sc = Canvas(bmp)
@@ -487,7 +488,7 @@ class ParticleDrawer(private val frame: Float) {
         paint.color = p.color
         paint.alpha = (Color.alpha(p.color) * p.alpha).roundToInt().coerceIn(0, 255)
         if (p.stretch != 1f) c.scale(p.stretch, 1f / sqrt(p.stretch))
-        stack?.let { drawStack(c, it, r, p, blend); return }
+        stackFor(p)?.let { drawStack(c, it, r, p, blend); return }
         if (shape == ParticleSpecs.SHAPE_STICKER && sprite != null) {
             // tint only through the alpha (keep the sticker's colors)
             paint.color = Color.WHITE
@@ -538,7 +539,7 @@ class ParticleDrawer(private val frame: Float) {
     }
 
     /** Several shapes that make up a particle: what their pictures depend on besides its color and frame. */
-    private class Stack(val key: Any, val el: Element, val layers: List<com.subspace.stickerlab.data.ParticleLayer>, val sprite: Bitmap?) {
+    private class Stack(val key: Any, val el: Element, val layers: List<com.subspace.stickerlab.data.ParticleLayer>, val sprite: Bitmap?, val kind: String) {
         /** Half the box they need, in radii of the particle. */
         var half = 1f
         /** The size of the largest one (they are drawn sharp enough for it). */
@@ -548,25 +549,28 @@ class ParticleDrawer(private val frame: Float) {
         var bytes = 0L
     }
 
-    private var stack: Stack? = null
+    /** The system's particles when they are put together, one per [com.subspace.stickerlab.data.ParticleStack.kinds], and what part of all each is. */
+    private var stacks: List<Stack> = emptyList()
+    private var shares: List<Float> = emptyList()
+    private fun stackFor(p: ParticleSystem.P): Stack? = if (stacks.size < 2) stacks.firstOrNull() else stacks[com.subspace.stickerlab.data.ParticleStack.kindAt(shares, p.index)]
     private var stackPx = 32
-    private val stacks = LinkedHashMap<Any, Stack>(8, 0.75f, true)
+    private val keptStacks = LinkedHashMap<Any, Stack>(8, 0.75f, true)
 
-    private fun stackOf(el: Element, sprite: Bitmap?): Stack {
-        val layers = com.subspace.stickerlab.data.ParticleStack.of(el).filter { it.on && it.opacity > 0f && it.size > 0f }
+    private fun stackOf(el: Element, sprite: Bitmap?, kind: String): Stack {
+        val layers = com.subspace.stickerlab.data.ParticleStack.ofKind(el, kind).filter { it.on && it.opacity > 0f && it.size > 0f }
         val shape = el.particle("shape").roundToInt(); val anim = el.particle("anim").roundToInt()
         val own = layers.filter { it.ownColor }.map { el.particleColor(com.subspace.stickerlab.data.ParticleStack.colorKey(it.id)) }
-        val key = listOf(layers, shape, anim, el.particle("softness"), sprite, own)
-        stacks[key]?.let { return it }
-        val s = Stack(key, el, layers, sprite)
+        val key = listOf(kind, layers, shape, anim, el.particle("softness"), sprite, own)
+        keptStacks[key]?.let { return it }
+        val s = Stack(key, el, layers, sprite, kind)
         s.half = layers.maxOfOrNull { l ->
             val sh = if (l.id.isEmpty()) shape else l.shape
             val (ex, ey) = if (l.anim > 0 || (l.id.isEmpty() && anim > 0) || sh == ParticleSpecs.SHAPE_STICKER) 1f to 1f else extents(sh)
             (if (l.turn == 0f) max(ex, ey) else sqrt(ex * ex + ey * ey)) * l.size + max(abs(l.x), abs(l.y))
         } ?: 0.1f
         // (while a slider moves, every step is another one: only the last few are kept)
-        while (stacks.size >= 6) stacks.remove(stacks.keys.first())
-        stacks[key] = s
+        while (keptStacks.size >= 6 + com.subspace.stickerlab.data.ParticleStack.MOST_KINDS) keptStacks.remove(keptStacks.keys.first())
+        keptStacks[key] = s
         return s
     }
 
@@ -621,7 +625,7 @@ class ParticleDrawer(private val frame: Float) {
         paint.reset()
         s.made[key] = bmp; s.bytes += bmp.byteCount
         val old = s.made.entries.iterator()
-        while (s.bytes > STACK_BYTES && s.made.size > 1 && old.hasNext()) { s.bytes -= old.next().value.byteCount; old.remove() }
+        while (s.bytes > STACK_BYTES / stacks.size.coerceAtLeast(1) && s.made.size > 1 && old.hasNext()) { s.bytes -= old.next().value.byteCount; old.remove() }
         return bmp
     }
 
@@ -633,16 +637,16 @@ class ParticleDrawer(private val frame: Float) {
         if (blend != null) paint.blendMode = blend
         paint.alpha = (Color.alpha(p.color) * p.alpha).roundToInt().coerceIn(0, 255)
         val k = r / stackPx
-        val flat = if (s.el.particle("shape").roundToInt() == 9 && s.el.particle("anim") < 0.5f) confettiWidth(p.rotation) else 1f
+        val flat = if (if (s.kind.isEmpty()) s.el.particle("shape").roundToInt() == 9 && s.el.particle("anim") < 0.5f else s.layers.all { it.shape == 9 && it.anim == 0 }) confettiWidth(p.rotation) else 1f
         c.save(); c.scale(k * flat, k)
         c.drawBitmap(bmp, -bmp.width / 2f, -bmp.height / 2f, paint)
         c.restore()
     }
 
-    /** What one particle of [el] in color [rgb] looks like, for the menus: its shapes over each other, [px] per radius. [sprite]: its sticker's picture. */
-    fun picture(el: Element, rgb: Int, px: Int, sprite: Bitmap?): Bitmap {
+    /** What one particle of [el] in color [rgb] looks like, for the menus: its shapes over each other, [px] per radius. [sprite]: its sticker's picture; [kind]: which of its different particles. */
+    fun picture(el: Element, rgb: Int, px: Int, sprite: Bitmap?, kind: String = ""): Bitmap {
         sheet = null; sheetSeconds = 1f
-        return picture(stackOf(el, sprite), rgb, px) { AnimSheets.SHEET.count / 3 }
+        return picture(stackOf(el, sprite, kind), rgb, px) { AnimSheets.SHEET.count / 3 }
     }
 
     /** A shape drawn once in white ([cell]): its picture and its half size in particle radii (with the edge room). */

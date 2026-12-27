@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -44,6 +46,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,23 +68,28 @@ import com.subspace.stickerlab.ui.common.Tracks
 import kotlin.math.roundToInt
 
 /**
- * The shapes a particle is put together from: the finished particle as a picture on which the picked shape is dragged into
- * place, and the list of them (the top one is in front), each with its blend mode, dragged by the grip into another order.
+ * The different particles of a system, four in a row, each with its part of all of them; under them the picked one:
+ * a large picture on which its picked shape is dragged into place, how many of all particles it is, and the shapes it is put
+ * together from (the top one is in front), each with its blend mode, dragged by the grip into another order.
  */
 @Composable
 internal fun ParticleShapeList(el: Element, doc: AnimDoc, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener) {
     val scheme = MaterialTheme.colorScheme
-    val layers = ParticleStack.of(el)
-    var picked by remember(el.id) { mutableStateOf<String?>(null) }
-    val sel = layers.firstOrNull { it.id == picked } ?: layers.last()
+    val kinds = ParticleStack.kinds(el)
+    val kind = vm.particleKind.takeIf { it.first == el.id && it.second in kinds }?.second ?: kinds.first()
     val made = particlePictures(el, doc, imageThumbs)
     val color = remember(made) { blendColors(el, doc).first() }
+    KindGrid(el, vm, kinds, kind, made, color)
+    val layers = ParticleStack.ofKind(el, kind)
+    var picked by remember(el.id, kind) { mutableStateOf<String?>(null) }
+    val sel = layers.firstOrNull { it.id == picked } ?: layers.last()
     val now by rememberUpdatedState(sel)
+    val nowKind by rememberUpdatedState(kind)
     // the finished particle: 1.6 radii to each side
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        val whole = remember(made) { made.of(color, 96) }
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val whole = remember(made, kind) { made.of(color, 128, kind = kind) }
         Canvas(
-            Modifier.size(116.dp).clip(RoundedCornerShape(10.dp)).background(BEHIND).pointerInput(el.id) {
+            Modifier.size(172.dp).clip(RoundedCornerShape(12.dp)).background(BEHIND).semantics { contentDescription = "Picked particle" }.pointerInput(el.id) {
                 var at = Offset.Zero
                 detectDragGestures(onDragStart = { at = Offset(now.x, now.y) }, onDragEnd = { vm.commit() }, onDragCancel = { vm.commit() }) { c, d ->
                     c.consume()
@@ -91,14 +100,39 @@ internal fun ParticleShapeList(el: Element, doc: AnimDoc, vm: EditorViewModel, i
             },
         ) {
             val r = size.width / (2 * VIEW)
-            val k = r / 96f
-            fitPicture(whole, share = whole.width * k / size.width)
+            val k = r / 128f
+            fitPicture(whole, share = maxOf(whole.width, whole.height) * k / size.width)
             // where the picked one is
-            drawCircle(Color.White.copy(alpha = 0.55f), r * sel.size, Offset(size.width / 2 + sel.x * r, size.height / 2 + sel.y * r), style = Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
+            if (layers.size > 1) drawCircle(Color.White.copy(alpha = 0.55f), r * sel.size, Offset(size.width / 2 + sel.x * r, size.height / 2 + sel.y * r), style = Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("${layers.size} shapes make up a particle. Drag on the picture to place the picked one.", fontSize = 11.sp, lineHeight = 13.sp, color = scheme.onSurfaceVariant)
-            AddShapeButton(vm, layers.size) { picked = it }
+            Text(
+                if (layers.size == 1) "One shape. Add more to put the particle together." else "${layers.size} shapes make up this particle. Drag on the picture to place the picked one.",
+                fontSize = 11.sp, lineHeight = 13.sp, color = scheme.onSurfaceVariant,
+            )
+            AddShapeButton(vm, layers.size, kind) { picked = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (kinds.size < ParticleStack.MOST_KINDS) Small(Icons.Filled.ContentCopy, "Duplicate this particle") {
+                    val to = Ids.new("pk")
+                    vm.editSel { ParticleStack.copyKind(it, kind, to) { Ids.new("ly") } }
+                    vm.particleKind = el.id to to
+                }
+                if (kinds.size > 1) Small(Icons.Filled.Delete, "Delete this particle") { vm.editSel { ParticleStack.removeKind(it, kind) }; vm.particleKind = el.id to "" }
+            }
+        }
+    }
+    if (kinds.size > 1) {
+        val at = kinds.indexOf(kind)
+        val part = ParticleStack.shares(el)[at]
+        val counts = remember(el.particles, el.particleLayers) { ParticleStack.counts(el) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
+                CompactSlider("Share", ParticleStack.share(el, kind), 0f..100f, 100f, { v -> vm.editSel(live = true) { ParticleStack.setShare(it, kind, v) } }, vm::commit, "%.0f%%", track = Tracks.Width)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("= ${percent(part)}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary, maxLines = 1)
+                Text("${counts[at]} of ${counts.sum()}", fontSize = 10.sp, color = scheme.onSurfaceVariant, maxLines = 1)
+            }
         }
     }
     val heights = remember { HashMap<String, Int>() }
@@ -125,7 +159,7 @@ internal fun ParticleShapeList(el: Element, doc: AnimDoc, vm: EditorViewModel, i
                                 val other = order.getOrNull(if (up) at + 1 else at - 1) ?: return@detectHandleDrag
                                 val h = heights[other] ?: return@detectHandleDrag
                                 if (kotlin.math.abs(off) > h / 2f) {
-                                    vm.editSel(live = true) { ParticleStack.move(it, at, if (up) at + 1 else at - 1) }
+                                    vm.editSel(live = true) { ParticleStack.move(it, at, if (up) at + 1 else at - 1, nowKind) }
                                     off += if (up) h else -h
                                 }
                             }
@@ -134,7 +168,7 @@ internal fun ParticleShapeList(el: Element, doc: AnimDoc, vm: EditorViewModel, i
                     ) { Icon(Icons.Filled.DragIndicator, "Drag ${name(el, l)}", Modifier.size(20.dp), tint = scheme.onSurfaceVariant) }
                     val pic = remember(made, l) {
                         // alone and upright in the middle, in its own color
-                        val only = l.copy(on = true, x = 0f, y = 0f, size = 1f, opacity = 1f, blend = 0)
+                        val only = l.copy(on = true, x = 0f, y = 0f, size = 1f, opacity = 1f, blend = 0, kind = "")
                         made.of(color, 32, el.copy(particleLayers = if (l.id.isEmpty()) listOf(only) else listOf(ParticleLayer(on = false), only)))
                     }
                     Canvas(Modifier.size(38.dp).clip(RoundedCornerShape(7.dp)).background(BEHIND).clickable(onClickLabel = "Change this shape") { picked = l.id; vm.openShapeMenu(if (anim(el, l) > 0) 2 else 0, l.id) }) {
@@ -150,7 +184,7 @@ internal fun ParticleShapeList(el: Element, doc: AnimDoc, vm: EditorViewModel, i
                         com.subspace.stickerlab.ui.common.BlendButton(ParticleStack.BLENDS.getOrElse(l.blend) { ParticleStack.BLENDS[0] }.first, scheme.primary, "Blend of ${name(el, l)}") { open = !open }
                         val previews = if (!open) null else remember(made, l) {
                             ParticleStack.BLENDS.indices.associateWith { i ->
-                                val p = made.of(color, 32, ParticleStack.update(el, l.id) { it.copy(blend = i, on = true) })
+                                val p = made.of(color, 32, ParticleStack.update(el, l.id) { it.copy(blend = i, on = true) }, kind)
                                 painter { fitPicture(p) }
                             }
                         }
@@ -158,10 +192,10 @@ internal fun ParticleShapeList(el: Element, doc: AnimDoc, vm: EditorViewModel, i
                             open, { open = false }, ParticleStack.BLENDS.map { it.first }, l.blend, "Blend over the shapes under it", previews = previews, showPreviews = true,
                         ) { i -> vm.editSel { ParticleStack.update(it, l.id) { x -> x.copy(blend = i) } } }
                     }
-                    Small(if (l.on) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (l.on) "Hide ${name(el, l)}" else "Show ${name(el, l)}") {
+                    if (layers.size > 1) Small(if (l.on) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (l.on) "Hide ${name(el, l)}" else "Show ${name(el, l)}") {
                         vm.editSel { ParticleStack.update(it, l.id) { x -> x.copy(on = !x.on) } }
                     }
-                    Small(Icons.Filled.Delete, "Delete ${name(el, l)}") { vm.editSel { ParticleStack.remove(it, l.id) } }
+                    if (layers.size > 1) Small(Icons.Filled.Delete, "Delete ${name(el, l)}") { vm.editSel { ParticleStack.remove(it, l.id) } }
                 }
                 if (on && dragged == null) {
                     @Composable
@@ -191,6 +225,47 @@ internal fun ParticleShapeList(el: Element, doc: AnimDoc, vm: EditorViewModel, i
     }
 }
 
+/** A part of all as percent: whole numbers, small ones finer. */
+private fun percent(v: Float) = if (v > 0f && v < 0.0995f) "%.1f%%".format(v * 100) else "%.0f%%".format(v * 100)
+
+/** The particles of a system as pictures, four in a row, with their part of all; the last one adds another. */
+@Composable
+private fun KindGrid(el: Element, vm: EditorViewModel, kinds: List<String>, kind: String, made: ParticlePictures, color: Color) {
+    val scheme = MaterialTheme.colorScheme
+    val green = Color(0xFF3DBB6A)
+    val shares = ParticleStack.shares(el)
+    val cells: List<String?> = if (kinds.size < ParticleStack.MOST_KINDS) kinds + null else kinds
+    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (row in cells.withIndex().chunked(4)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((i, k) in row) key(k ?: "+") {
+                if (k == null) Box(
+                    Modifier.weight(1f).height(88.dp).clip(RoundedCornerShape(10.dp)).background(green.copy(alpha = 0.14f)).clickable(onClickLabel = "Add a particle") {
+                        val to = Ids.new("pk"); val id = Ids.new("ly")
+                        // (not the shape there already)
+                        val shape = if (el.particle("shape").roundToInt() == 2) 0 else 2
+                        vm.editSel { ParticleStack.addKind(it, ParticleLayer(id = id, shape = shape, kind = to)) }
+                        vm.particleKind = el.id to to; vm.openShapeMenu(0, id)
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Filled.Add, "Add a particle", Modifier.size(28.dp), tint = green) }
+                else Box(
+                    Modifier.weight(1f).height(88.dp).clip(RoundedCornerShape(10.dp)).background(BEHIND)
+                        .border(if (k == kind) 2.dp else 1.dp, if (k == kind) scheme.primary else scheme.outlineVariant, RoundedCornerShape(10.dp))
+                        .clickable(onClickLabel = "Particle ${i + 1}") { vm.particleKind = el.id to k },
+                ) {
+                    val pic = remember(made, k) { made.of(color, 48, kind = k) }
+                    Canvas(Modifier.fillMaxSize().padding(8.dp).semantics { contentDescription = "Particle ${i + 1}" }) { fitPicture(pic, alpha = if (shares[i] > 0f) 1f else 0.35f) }
+                    if (kinds.size > 1) Text(
+                        percent(shares[i]), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                }
+            }
+            repeat(4 - row.size) { Box(Modifier.weight(1f)) }
+        }
+    }
+}
+
 /** Half the width of the finished particle's picture, in its radii. */
 private const val VIEW = 1.6f
 
@@ -202,7 +277,7 @@ private fun name(el: Element, l: ParticleLayer): String = anim(el, l).let { a ->
 
 /** Puts another shape in front, a bit smaller so that the one behind still shows, and opens the shape menu for it. */
 @Composable
-internal fun AddShapeButton(vm: EditorViewModel, count: Int, onAdded: (String) -> Unit = {}) {
+internal fun AddShapeButton(vm: EditorViewModel, count: Int, kind: String, onAdded: (String) -> Unit = {}) {
     val green = Color(0xFF3DBB6A)
     if (count < ParticleStack.MOST) Row(
         Modifier.clip(RoundedCornerShape(9.dp)).background(green.copy(alpha = 0.16f)).clickable {
@@ -211,7 +286,7 @@ internal fun AddShapeButton(vm: EditorViewModel, count: Int, onAdded: (String) -
             vm.editSel { e ->
                 val hsv = FloatArray(3); android.graphics.Color.colorToHSV(e.particleColor("a"), hsv)
                 val other = android.graphics.Color.HSVToColor(floatArrayOf((hsv[0] + 180f) % 360f, maxOf(hsv[1], 0.6f), maxOf(hsv[2], 0.9f)))
-                ParticleStack.add(e.copy(particleColors = e.particleColors + (ParticleStack.colorKey(id) to other)), ParticleLayer(id = id, size = 0.6f, ownColor = true))
+                ParticleStack.add(e.copy(particleColors = e.particleColors + (ParticleStack.colorKey(id) to other)), ParticleLayer(id = id, size = 0.6f, ownColor = true, kind = kind))
             }
             onAdded(id); vm.openShapeMenu(0, id)
         }.padding(horizontal = 10.dp, vertical = 7.dp),

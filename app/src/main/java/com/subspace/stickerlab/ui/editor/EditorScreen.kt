@@ -1756,27 +1756,7 @@ private fun ParticleTabs(own: List<ParticlePage>, selected: Int, onSelect: (Int)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SubTabs(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    val line = MaterialTheme.colorScheme.outlineVariant
-    val mark = MaterialTheme.colorScheme.primary
-    PrimaryTabRow(selectedTabIndex = selected, modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp), containerColor = Color.Transparent, divider = {}, indicator = {}) {
-        names.forEachIndexed { i, name ->
-            Box(
-                Modifier.height(28.dp).fillMaxWidth()
-                    .drawBehind {
-                        if (i > 0) tabDivider(line)
-                        // the picked one: a thin line under it
-                        if (i == selected) drawRect(mark, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx()))
-                    }.clickable { onSelect(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    name, fontSize = 12.sp, maxLines = 1,
-                    fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (i == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
+    com.subspace.stickerlab.ui.common.NavTabs(names, selected, Modifier.padding(bottom = 5.dp), onSelect = onSelect)
 }
 
 /**
