@@ -131,6 +131,8 @@ data class Overlay(
     val selectionCenter: Pair<Float, Float>? = null,
     /** The selected element's transform box (null = nothing selected that can be moved). */
     val box: BoxMark? = null,
+    /** The selected particle system's emitter. */
+    val emitter: EmitterMark? = null,
     /** Effect anchors of the selected element (own points). */
     val pivots: List<AnchorMark> = emptyList(),
     /** Empties (invisible placeholders): their origin and axes. */
@@ -1818,7 +1820,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The particle shape / trail texture menu: null = closed, else its tab (0 shapes, 1 trail textures). */
     private val _shapeMenu = MutableStateFlow<Int?>(null)
     val shapeMenu: StateFlow<Int?> = _shapeMenu.asStateFlow()
-    fun openShapeMenu(tab: Int) { _shapeMenu.value = tab }
+    /** The shape of a particle the menu picks for ([com.subspace.stickerlab.data.ParticleLayer.id]; empty = the system's own). */
+    var shapeLayer = ""
+        private set
+    fun openShapeMenu(tab: Int, layer: String = "") { shapeLayer = layer; _shapeMenu.value = tab }
+    /** Another tab of the open menu, for the same shape. */
+    fun shapeMenuTab(tab: Int) { _shapeMenu.value = tab }
     fun closeShapeMenu() { _shapeMenu.value = null }
 
     // ---- the menu of new particle systems ---------------------------------------------------
@@ -2032,7 +2039,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         com.subspace.stickerlab.anim.CpuTry.target = null
         if (what.startsWith("pr:")) {
             particleTry = null
-            particleInto?.let { was -> update { d -> d.updateElement(elId) { it.copy(particles = was.particles, particleColors = was.particleColors, forceFields = was.forceFields) } } }
+            particleInto?.let { was -> update { d -> d.updateElement(elId) { it.copy(particles = was.particles, particleColors = was.particleColors, particleLayers = was.particleLayers, forceFields = was.forceFields) } } }
             return
         }
         if (what.startsWith("px:")) {
@@ -3782,7 +3789,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 else ClipEntry(ClipKind.MOTION, label(path), path, projectId, motion = el.motion, motionSpace = el.motionSpace)
             }
             Props.Type.PARTICLES -> d.element(Props.elementOf(path))?.let {
-                ClipEntry(ClipKind.PARTICLES, label(path), path, projectId, particles = it.particles, particleColors = it.particleColors)
+                ClipEntry(ClipKind.PARTICLES, label(path), path, projectId, particles = it.particles, particleColors = it.particleColors, particleLayers = it.particleLayers)
             }
             Props.Type.OTHER -> null
         }
@@ -3852,7 +3859,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
             ClipKind.PARTICLES -> {
                 val elId = Props.elementOf(path) ?: return
-                edit { it.updateElement(elId) { el -> el.copy(particles = e.particles, particleColors = e.particleColors) } }
+                edit { it.updateElement(elId) { el -> el.copy(particles = e.particles, particleColors = e.particleColors, particleLayers = e.particleLayers) } }
             }
             ClipKind.LINK -> pasteLink(e, path)
             ClipKind.CURVE -> {}
@@ -3937,6 +3944,30 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setDriver(path: String, on: Boolean) = edit { d ->
         val rest = d.drivers.filter { it.path != path }
         d.copy(drivers = if (on) rest + com.subspace.stickerlab.data.ValueDriver(path = path) else rest)
+    }
+
+    /** The number at [path] random over the loop (around what it is now), or as set again. */
+    fun setRandom(path: String, on: Boolean) = edit { d ->
+        val rest = d.drivers.filter { it.path != path }
+        if (!on) return@edit d.copy(drivers = rest)
+        val v = Props.number(d, path) ?: 0f
+        val spec = Props.spec(d, path)
+        val by = if (spec != null) (spec.max - spec.min) * 0.15f else maxOf(0.1f, kotlin.math.abs(v) * 0.25f)
+        val lo = (v - by).coerceAtLeast(minOf(v, spec?.min ?: -Float.MAX_VALUE)); val hi = (v + by).coerceAtMost(maxOf(v, spec?.max ?: Float.MAX_VALUE))
+        d.copy(drivers = rest + com.subspace.stickerlab.data.ValueDriver(path = path, mode = com.subspace.stickerlab.data.DriveMode.RANDOM, lo = lo, hi = hi))
+    }
+
+    /** The handles of the emitter on the preview: [values] of the particle settings as dragged. */
+    fun emitterDrag(values: Map<String, Float>, final: Boolean) {
+        if (values.isNotEmpty()) editSel(live = true) { el ->
+            // a random direction: its whole range turns with the arrow
+            val rz = values["direction"]?.let { com.subspace.stickerlab.data.ParticleSpecs.randomField(el, "direction") }
+            if (rz == null) return@editSel el.copy(particles = el.particles + values)
+            val (lo, hi) = rz.range(el)
+            val by = values.getValue("direction") - (lo + hi) / 2f
+            el.copy(particles = el.particles + values.filterKeys { it != "direction" } + (rz.loKey to lo + by) + (rz.hiKey to hi + by))
+        }
+        if (final) commit()
     }
 
     /** Copies the curve over time of [path] (Layers › Timeline). */
@@ -4414,6 +4445,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             anchors = o.anchors.map { a -> a.by(mapper(ev.filmedView(doc.anchor(a.id)?.elementId))) },
             selection = o.selection.map(sel),
             selectionCenter = o.selectionCenter?.let(sel),
+            emitter = o.emitter?.let { e ->
+                // (a small step each way: through the camera a long one would not be straight)
+                val c = sel(e.center); fun way(v: Pair<Float, Float>) = sel(e.center.first + v.first * 0.05f to e.center.second + v.second * 0.05f).let { (it.first - c.first) * 20f to (it.second - c.second) * 20f }
+                e.copy(center = c, ax = way(e.ax), ay = way(e.ay))
+            },
             box = o.box?.let { b -> BoxMark(b.corners.map(sel), sel(b.center)) },
             pivots = o.pivots.map { it.by(sel) },
             empties = o.empties.map { e ->
@@ -4657,6 +4693,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val l = 0.16f
             listOf(ring, listOf(at(a, 0f), at(a, l), at(a + 0.25, l * 0.75f), at(a, l), at(a - 0.25, l * 0.75f)))
         }.orEmpty()
+        val emitter = sel?.takeIf { it.kind == ElementKind.PARTICLES }?.let { el ->
+            val w = ev.state(el.id)?.world ?: return@let null
+            fun at(x: Float, y: Float) = MatrixMath.map(w, x * s, y * s).let { it.x / s to it.y / s }
+            val c = at(0f, 0f)
+            EmitterMark.of(el, c, at(1f, 0f).let { it.first - c.first to it.second - c.second }, at(0f, 1f).let { it.first - c.first to it.second - c.second })
+        }
         val ownMarks = pathMarks + handleMarks + listOfNotNull(pivotMark) + fieldMarks
         val box = transformed(u)?.let { el ->
             val w = ev.state(el.id)?.world ?: return@let null
@@ -4665,7 +4707,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val c4 = corners.takeIf { it.size == 4 } ?: listOf(-k to -k, k to -k, k to k, -k to k).map { (x, y) -> MatrixMath.map(w, x, y).let { it.x / s to it.y / s } }
             BoxMark(c4, pivotMark?.let { it.x to it.y } ?: center ?: MatrixMath.map(w, 0f, 0f).let { it.x / s to it.y / s })
         }
-        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, box = box, pivots = ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines, fieldLines = fieldRings)
+        if (!showAnchors) return Overlay(selection = corners, selectionCenter = center, box = box, emitter = emitter, pivots = ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines, fieldLines = fieldRings)
         val marks = doc.anchors.mapNotNull { a ->
             ev.anchorWorld(a.id)?.let { AnchorMark(a.id, a.name, it.x / s, it.y / s, a.colorArgb, a.id == u.selectedAnchorId) }
         }
@@ -4677,7 +4719,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ev.refWorld(el, ref)?.let { AnchorMark(path, Props.label(doc, path).substringAfter("› ").substringBeforeLast(" › Anchor"), it.x / s, it.y / s, 0xFF00B0FF.toInt(), u.placing?.id == path) }
             }
         }.orEmpty()
-        return Overlay(marks, corners, center, box, pivots + ownMarks, empties, parentLine, pathLine = pathLine, handleLines = handleLines, fieldLines = fieldRings)
+        return Overlay(marks, corners, center, box, pivots = pivots + ownMarks, empties = empties, parentLine = parentLine, pathLine = pathLine, handleLines = handleLines, fieldLines = fieldRings, emitter = emitter)
     }
 
     // ---- preset thumbnails ----------------------------------------------------------------

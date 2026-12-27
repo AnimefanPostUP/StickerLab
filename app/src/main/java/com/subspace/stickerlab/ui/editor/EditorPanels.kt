@@ -1,5 +1,13 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.Loop
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Cached
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Gradient
+import androidx.compose.material.icons.filled.Texture
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -1232,8 +1240,8 @@ private fun BundleSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
 /** The parts of a particle system's settings, each an icon in the bar on top of the Element tab. */
 enum class ParticlePage(val label: String, val icon: ImageVector, val color: Color, /** Its groups of settings, one shown at a time. */ val groups: List<String> = emptyList()) {
     GENERAL("General", Icons.Filled.Tune, Color(0xFF5C7CFA)), EMISSION("Emission", Icons.Filled.Grain, Color(0xFFF57C00), listOf("Emission", "Emitter", "Direction")),
-    MOVEMENT("Movement", Icons.Filled.Air, Color(0xFF00A3B4), listOf("Forces", "Behavior", "Fields", "Spin")),
     VISUAL("Visual", Icons.Filled.Palette, Color(0xFFE0407B), listOf("Shape", "Color", "Fade", "Size")),
+    MOVEMENT("Movement", Icons.Filled.Air, Color(0xFF00A3B4), listOf("Forces", "Behavior", "Fields", "Spin")),
     TRAIL("Trail", Icons.Filled.Timeline, Color(0xFF43A047));
 
     private val key = "ps/nav/" + name.lowercase()
@@ -1250,21 +1258,33 @@ internal fun ParticleGroupBar(page: ParticlePage) {
     if (page.groups.size > 1) com.subspace.stickerlab.ui.common.SegmentedBar(page.groups, page.group, Modifier.fillMaxWidth().padding(bottom = 2.dp)) { page.group = it }
 }
 
+/** One setting of the particles: a slider, or a choice by pictures; one that can be random has the die, or its range. */
+@Composable
+private fun ParticleParam(k: String, el: Element, doc: AnimDoc, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>) {
+    // (what the speed setting is goes by the mode)
+    val spec = ParticleSpecs.param(k)?.let { if (k == "speed" && el.particle("flyMode") < 0.5f) it.copy(label = "Distance", track = com.subspace.stickerlab.data.TrackHint.WIDTH) else it } ?: return
+    val path = Props.particle(el.id, k)
+    val rz = ParticleSpecs.randomField(el, k)
+    when {
+        // the old "additive" switch shows as Add; picking a blend replaces it
+        k == "blend" -> ParticleBlendPicker(el, doc, spec.label, path, imageThumbs) { i ->
+            vm.editSel { it.copy(particles = it.particles + ("blend" to i.toFloat()) + ("additive" to if (i == 1) 1f else 0f)) }
+        }
+        k == "colorMode" -> ParticleColorPicker(el, doc, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
+        k == "emitter" -> EmitterPicker(el, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
+        rz != null -> RandomizerControl(el, rz, vm)
+        else -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                ParamControl(spec, el.particle(k), { v -> vm.editSel(live = true) { it.copy(particles = it.particles + (k to v)) } }, vm::commit, path)
+            }
+            if (k in ParticleSpecs.RANDOM_FIELDS) { Spacer(Modifier.width(4.dp)); RandomButton(false, spec.label) { vm.editSel { ParticleSpecs.setRandom(it, k, true) } } }
+        }
+    }
+}
+
 /**
  * The particle settings in groups: of each part ([ParticlePage]) the group picked in its bar ([ParticleGroupBar]) shows. The random values ("…Var") are randomizers now (range + distribution, [RandomizerControl]).
  */
-private val EMISSION = listOf("count", "cycles", "life", "seed")
-private val EMITTER = listOf("emitter", "emitW", "emitH")
-private val DIRECTION = listOf("dirSpace", "direction", "spread", "speed", "drag")
-private val FORCES = listOf("gravitySpace", "gravity", "gravityDir", "noise", "noiseFreq")
-private val BEHAVIOR = listOf("alignToMotion", "leaveBehind", "stretch")
-private val SIZE = listOf("size", "sizeStart", "sizeEnd")
-private val FADE = listOf("opacity", "fadeIn", "fadeOut", "falloff")
-private val SPIN = listOf("spin")
-private val COLOR = listOf("colorMode")
-private val RENDERING = listOf("softness", "blend", "clipToFrame")
-private val TRAIL = listOf("trailLen", "trailWidth", "trailTaper", "trailFade", "trailSteps", "trailColor")
-
 @Composable
 private fun ParticlesHeader(el: Element, vm: EditorViewModel) {
     PanelTitle("Particle system", Icons.Filled.Grain, Props.particlesAll(el.id))
@@ -1280,30 +1300,17 @@ private fun ParticlesHeader(el: Element, vm: EditorViewModel) {
 @Composable
 private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener, page: ParticlePage) {
     @Composable
-    fun params(keys: List<String>) {
-        keys.forEach { k ->
-            val spec = ParticleSpecs.param(k) ?: return@forEach
-            if (k == "emitW" || k == "emitH") {
-                val em = el.particle("emitter").roundToInt()
-                if (em == 0 || em == 5 || (k == "emitH" && em == 1)) return@forEach
-            }
-            val path = Props.particle(el.id, k)
-            if (k == "blend") {
-                // the old "additive" switch shows as Add; picking a blend replaces it
-                ParticleBlendPicker(el, doc, spec.label, path, imageThumbs) { i ->
-                    vm.editSel { it.copy(particles = it.particles + ("blend" to i.toFloat()) + ("additive" to if (i == 1) 1f else 0f)) }
-                }
-                return@forEach
-            }
-            if (k == "colorMode") {
-                ParticleColorPicker(el, doc, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
-                return@forEach
-            }
-            ParamControl(spec, el.particle(k), { v -> vm.editSel(live = true) { it.copy(particles = it.particles + (k to v)) } }, vm::commit, path)
-        }
+    fun params(vararg keys: String) {
+        val em = el.particle("emitter").roundToInt()
+        // (each its own group, and no leaving the loop early: a setting that turned random broke the composition)
+        for (k in keys) if (!((k == "emitW" || k == "emitH") && (em == 0 || em == 5 || (k == "emitH" && em == 1)))) androidx.compose.runtime.key(k) { ParticleParam(k, el, doc, vm, imageThumbs) }
     }
     @Composable
     fun random(key: String) = ParticleSpecs.randomizer(key)?.let { RandomizerControl(el, it, vm) }
+
+    /** Settings that belong together, in a box with a title that folds. */
+    @Composable
+    fun box(key: String, title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) = Foldout("ps/f/$key", title, icon, content = content)
 
     /** The picked one of the part's [groups] (by their names in [ParticlePage.groups]). */
     @Composable
@@ -1338,17 +1345,57 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
     when (page) {
     ParticlePage.EMISSION -> menu(
         mapOf(
-            "Emission" to { params(EMISSION) },
-            "Emitter" to { params(EMITTER) },
-            "Direction" to { params(DIRECTION); random("distR"); spaceInfo("dirSpace", "Direction") },
+            "Emission" to {
+                box("amount", "Amount", Icons.Filled.Grain) { params("count") }
+                box("loop", "Loop", Icons.Filled.Loop) { params("cycles", "seed") }
+            },
+            "Emitter" to { box("emitter", "Where they are born", Icons.Filled.CropFree) {
+                params("emitter", "emitW", "emitH")
+                if (el.particle("emitter").roundToInt() in 1..4) Hint("On the preview: drag the handles to make it larger or smaller (while paused).")
+            } },
+            "Direction" to {
+                box("direction", "Direction and spread", Icons.Filled.Explore) {
+                    DirectionDials(el, vm)
+                    params("dirSpace"); spaceInfo("dirSpace", "Direction")
+                    if (el.particle("dirSpace").roundToInt() != ParticleSpecs.SPACE_ANCHOR) Hint("On the preview: the arrow sets the direction and how far they fly, the two dots the spread (while paused).")
+                }
+                val bySpeed = el.particle("flyMode") > 0.5f
+                box("speed", if (bySpeed) "Speed and lifetime" else "Distance", if (bySpeed) Icons.Filled.Speed else Icons.Filled.Straighten) {
+                    com.subspace.stickerlab.ui.common.SegmentedBar(listOf("Distance", "Speed + lifetime"), if (bySpeed) 1 else 0) { i ->
+                        if (i != (if (bySpeed) 1 else 0)) vm.editSel { ParticleSpecs.flyBy(it, i) }
+                    }
+                    params("speed")
+                    // (by distance they live the whole cycle; a shorter life they already have can still be changed)
+                    if (bySpeed || el.particle("life") < 0.999f || ParticleSpecs.randomField(el, "life") != null) params("life")
+                    params("drag")
+                    ParticleSpecs.randomizer("distR")?.let { rz ->
+                        RandomizerControl(el, if (bySpeed) rz else ParticleSpecs.Randomizer(rz.key, "Distance (× distance)", rz.min, rz.max, rz.lo, rz.hi, rz.format, rz.legacy), vm)
+                    }
+                    Hint(if (bySpeed) "Speed 1 = one frame's width in a loop: the longer they live, the farther they get; drag takes from it." else "How far they get in their life, whatever drag and repeats are.")
+                }
+            },
         ),
     )
     ParticlePage.MOVEMENT -> menu(
         mapOf(
-            "Forces" to { params(FORCES); spaceInfo("gravitySpace", "Gravity direction") },
-            "Behavior" to { params(BEHAVIOR) },
-            "Fields" to { SceneFieldList(el, doc, vm) { params(listOf("fieldPull")) }; ForceFieldSection(el, vm, "pull on the particles as they fly") },
-            "Spin" to { params(SPIN); random("spinR"); random("angleR") },
+            "Forces" to {
+                box("gravity", "Gravity", Icons.Filled.Download) {
+                    params("gravity")
+                    Row(verticalAlignment = Alignment.CenterVertically) { ParticleAngle(el, "gravityDir", vm, Modifier.weight(1f)); Spacer(Modifier.weight(1f)) }
+                    if (ParticleSpecs.randomField(el, "gravityDir") != null) DistributionCurve(el, "gravityDir", vm)
+                    params("gravitySpace"); spaceInfo("gravitySpace", "Gravity direction")
+                }
+                box("noise", "Noise", Icons.Filled.Waves) { params("noise", "noiseFreq") }
+            },
+            "Behavior" to {
+                box("along", "Along the motion", Icons.Filled.Air) { params("alignToMotion", "stretch") }
+                box("behind", "When the system moves", Icons.Filled.OpenWith) { params("leaveBehind") }
+            },
+            "Fields" to { SceneFieldList(el, doc, vm) { params("fieldPull") }; ForceFieldSection(el, vm, "pull on the particles as they fly") },
+            "Spin" to {
+                box("spin", "Spin", Icons.Filled.Cached) { params("spin", "spinDrag"); random("spinR") }
+                box("angle", "Angle at birth", Icons.Filled.Explore) { random("angleR") }
+            },
         ),
     )
     ParticlePage.VISUAL -> menu(
@@ -1356,8 +1403,11 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             "Shape" to {
             // the shape is picked in the browser only (no list of buttons here)
             val anim = el.particle("anim").roundToInt()
-            ParticleLookCards(el, doc, imageThumbs, vm::openShapeMenu)
-            if (anim > 0) {
+            if (el.particleLayers.isEmpty()) {
+                ParticleLookCards(el, doc, imageThumbs, vm::openShapeMenu)
+                AddShapeButton(vm, 1)
+            } else ParticleShapeList(el, doc, vm, imageThumbs, onColor)
+            if (anim > 0 || el.particleLayers.any { it.anim > 0 }) {
                 val sm = ParticleSpecs.param("sheetMode")!!
                 ParamControl(sm, el.particle("sheetMode"), { v -> vm.editSel { it.copy(particles = it.particles + ("sheetMode" to v)) } }, {}, Props.particle(el.id, "sheetMode"))
             }
@@ -1386,40 +1436,53 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             }
             },
             "Color" to {
-                params(COLOR)
-                if (colorMode == ParticleSpecs.COLOR_GRADIENT_LIFE || colorMode == ParticleSpecs.COLOR_GRADIENT_RANDOM) ParticleGradientPicker(el, doc, vm, onColor)
-                ParticleSpecs.colors.forEach { cs ->
-                    val path = Props.particleColor(el.id, cs.key)
-                    ColorRow(
-                        cs.label, el.particleColor(cs.key), PATTERN_COLORS,
-                        onPick = { v -> vm.editSel { it.copy(particleColors = it.particleColors + (cs.key to v)) } },
-                        onCustom = { onColor(cs.label, path, PATTERN_COLORS) }, propPath = path,
-                    )
+                box("colors", "Color", Icons.Filled.Palette) {
+                    params("colorMode")
+                    if (colorMode == ParticleSpecs.COLOR_GRADIENT_LIFE || colorMode == ParticleSpecs.COLOR_GRADIENT_RANDOM) ParticleGradientPicker(el, doc, vm, onColor)
+                    ParticleSpecs.colors.forEach { cs ->
+                        val path = Props.particleColor(el.id, cs.key)
+                        com.subspace.stickerlab.ui.common.HueRow(
+                            cs.label, el.particleColor(cs.key), { v -> vm.editSel(live = true) { it.copy(particleColors = it.particleColors + (cs.key to v)) } }, vm::commit,
+                            onCustom = { onColor(cs.label, path, PATTERN_COLORS) }, propPath = path,
+                        )
+                    }
                 }
-                if (colorMode == 2 || colorMode == ParticleSpecs.COLOR_GRADIENT_RANDOM) random("mixR")
-                random("hueR")
+                box("colorR", "Random color", Icons.Filled.Casino) {
+                    if (colorMode == 2 || colorMode == ParticleSpecs.COLOR_GRADIENT_RANDOM) random("mixR")
+                    random("hueR")
+                }
             },
-            "Fade" to { params(FADE) },
-            "Size" to { params(SIZE); random("sizeR") },
+            "Fade" to {
+                box("opacity", "Opacity", Icons.Filled.Opacity) { params("opacity") }
+                box("fade", "Fade in and out", Icons.Filled.Gradient) { params("fadeIn", "fadeOut", "falloff") }
+            },
+            "Size" to {
+                box("size", "Size", Icons.Filled.PhotoSizeSelectLarge) { params("size"); random("sizeR") }
+                box("sizeLife", "Over its life", Icons.Filled.Timeline) { params("sizeStart", "sizeEnd") }
+            },
         ),
     )
     ParticlePage.TRAIL -> menu(
         mapOf(
             "Trail" to {
-                params(listOf("trail"))
+                params("trail")
                 if (el.particle("trail") > 0.5f) {
-                    androidx.compose.material3.FilledTonalButton(onClick = { vm.openShapeMenu(1) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Texture: ${com.subspace.stickerlab.anim.TrailTextures.names.getOrElse(el.particle("trailTex").roundToInt()) { "?" }} — browse ${com.subspace.stickerlab.anim.TrailTextures.names.size} textures…", fontSize = 12.sp, maxLines = 1)
+                    box("trailTex", "Texture and color", Icons.Filled.Texture) {
+                        androidx.compose.material3.FilledTonalButton(onClick = { vm.openShapeMenu(1) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Texture: ${com.subspace.stickerlab.anim.TrailTextures.names.getOrElse(el.particle("trailTex").roundToInt()) { "?" }} — browse ${com.subspace.stickerlab.anim.TrailTextures.names.size} textures…", fontSize = 12.sp, maxLines = 1)
+                        }
+                        params("trailColor", "trailFade")
                     }
-                    params(TRAIL)
+                    box("trailShape", "Length and width", Icons.Filled.Timeline) { params("trailLen", "trailWidth", "trailTaper", "trailSteps") }
                     Hint("A ribbon behind every particle, following where it has been over the last part of the loop. The texture is tinted by the particle's color; the particles' blending applies.")
                 } else Hint("Switch the trail on to give every particle a ribbon behind it.")
             },
         ),
     )
     // (the blending of the whole system over the scene: the Element box above)
-    ParticlePage.GENERAL -> Foldout("ps/f/other", "Rendering", Icons.Filled.Layers) {
-        params(RENDERING)
+    ParticlePage.GENERAL -> {
+        box("blend", "Blending", Icons.Filled.Layers) { params("blend", "softness") }
+        box("frame", "Frame", Icons.Filled.CropFree) { params("clipToFrame") }
         Hint(
             "Loops exactly: every particle is born once per cycle at its own phase, and a system runs a whole number of " +
                 "cycles (Repeats) per loop; random values only change with the cycle, so the last frame meets the first. " +

@@ -31,10 +31,13 @@ import kotlin.math.sqrt
 /** Randomizer [rz] of [el]: a value in its range for an even random number, through its distribution curve. */
 internal fun randomOf(el: Element, rz: ParticleSpecs.Randomizer): (Float) -> Float {
     val (lo, hi) = rz.range(el)
-    val curve = el.particleDist[rz.key]?.takeIf { it.size >= 2 }
-        ?.let { pts -> com.subspace.stickerlab.data.Curves.spline(pts.map { com.subspace.stickerlab.data.Curves.Pt(it.x, it.y) }) }
+    val curve = distOf(el, rz.key)
     return { u -> lo + (hi - lo) * (curve?.invoke(u) ?: u) }
 }
+
+/** How the random values [key] of [el] spread over their range (0..1 → 0..1); null = evenly. */
+private fun distOf(el: Element, key: String): ((Float) -> Float)? = el.particleDist[key]?.takeIf { it.size >= 2 }
+    ?.let { pts -> com.subspace.stickerlab.data.Curves.spline(pts.map { com.subspace.stickerlab.data.Curves.Pt(it.x, it.y) }) }
 
 /** The colors of [el]'s particles in color mode [mode]; [gradient] = its gradient variable's stops (null = color 1 → 2). */
 class ParticleColors(el: Element, gradient: List<com.subspace.stickerlab.data.Gradients.Stop>?, private val mode: Int = el.particle("colorMode").roundToInt()) {
@@ -94,6 +97,8 @@ class ParticleSystem(private val frame: Float) {
         val seed: Int,
         /** Loop time (0..1) the particle was born at. */
         val born: Float = 0f,
+        /** Its life as a share of a cycle. */
+        val life: Float = 1f,
     )
 
     private fun v(el: Element, k: String) = el.particle(k)
@@ -127,6 +132,9 @@ class ParticleSystem(private val frame: Float) {
         val gSpace = v(el, "gravitySpace").roundToInt()
         val ax = anchor?.x ?: 0f; val ay = anchor?.y ?: 0f
         val drag = v(el, "drag")
+        // the speed is one over time: how far it gets grows with the life, and drag takes from it
+        val bySpeed = v(el, "flyMode") > 0.5f
+        val spinDrag = v(el, "spinDrag"); val spinDragF = ParticleSpecs.randomField(el, "spinDrag")?.let { randomOf(el, it) }
         val noise = v(el, "noise") * s * 0.12f
         val noiseF = 1f + v(el, "noiseFreq") * 6f
         val align = v(el, "alignToMotion") > 0.5f
@@ -141,10 +149,14 @@ class ParticleSystem(private val frame: Float) {
         val sizeR = rnd.getValue("sizeR"); val distR = rnd.getValue("distR"); val spinR = rnd.getValue("spinR")
         val angleR = rnd.getValue("angleR")
         val colors = ParticleColors(el, gradient)
+        // settings that are random for every particle: their functions (null = one value for all)
+        fun rf(k: String) = ParticleSpecs.randomField(el, k)?.let { randomOf(el, it) }
+        val lifeF = rf("life"); val dirF = rf("direction"); val gravF = rf("gravity"); val gDirF = rf("gravityDir"); val dragF = rf("drag")
+        val noiseR = rf("noise"); val noiseFreqF = rf("noiseFreq"); val stretchF = rf("stretch"); val s0F = rf("sizeStart"); val s1F = rf("sizeEnd")
+        val fadeInF = rf("fadeIn"); val fadeOutF = rf("fadeOut"); val opacityF = rf("opacity")
+        val spreadDist = distOf(el, "spread")
         val out = ArrayList<P>(n)
         val own = el.forceFields.filter { it.on && it.strength != 0f }
-        val dk = drag * 5f
-        fun travel(a: Float) = if (dk < 0.01f) a else (1f - exp(-dk * a)) / (1f - exp(-dk))
         fun shape(x: Float): Float = when (falloff) {
             1 -> x * x * (3f - 2f * x)
             2 -> x * x * x
@@ -156,9 +168,25 @@ class ParticleSystem(private val frame: Float) {
             val u = cycles * t + phase
             val k = floor(u).toInt().mod(cycles)
             val age = frac(u)
+            fun r(j: Int) = hash01(i * 7 + seed * 131, k, j)
+            @Suppress("NAME_SHADOWING") val life = lifeF?.invoke(r(20))?.coerceIn(0.02f, 1f) ?: life
             if (age > life) continue
             val a = age / life
-            fun r(j: Int) = hash01(i * 7 + seed * 131, k, j)
+            @Suppress("NAME_SHADOWING") val dirDeg = dirF?.invoke(r(21)) ?: dirDeg
+            @Suppress("NAME_SHADOWING") val gravity = gravF?.let { it(r(22)) * s * 0.8f } ?: gravity
+            @Suppress("NAME_SHADOWING") val gDir = gDirF?.let { Math.toRadians(it(r(23)).toDouble()) } ?: gDir
+            @Suppress("NAME_SHADOWING") val gx = if (gravF == null && gDirF == null) gx else gravity * cos(gDir).toFloat()
+            @Suppress("NAME_SHADOWING") val gy = if (gravF == null && gDirF == null) gy else gravity * sin(gDir).toFloat()
+            val dk = (dragF?.invoke(r(24)) ?: drag) * 5f
+            fun travel(a: Float) = if (dk < 0.01f) a else (1f - exp(-dk * a)) / (1f - exp(-dk))
+            @Suppress("NAME_SHADOWING") val noise = noiseR?.let { it(r(25)) * s * 0.12f } ?: noise
+            @Suppress("NAME_SHADOWING") val noiseF = noiseFreqF?.let { 1f + it(r(26)) * 6f } ?: noiseF
+            @Suppress("NAME_SHADOWING") val stretchK = stretchF?.invoke(r(27)) ?: stretchK
+            @Suppress("NAME_SHADOWING") val s0 = s0F?.invoke(r(28)) ?: s0
+            @Suppress("NAME_SHADOWING") val s1 = s1F?.invoke(r(29)) ?: s1
+            @Suppress("NAME_SHADOWING") val fadeIn = fadeInF?.invoke(r(30)) ?: fadeIn
+            @Suppress("NAME_SHADOWING") val fadeOut = fadeOutF?.invoke(r(31)) ?: fadeOut
+            @Suppress("NAME_SHADOWING") val opacity = opacityF?.invoke(r(32)) ?: opacity
             // birth position on the emitter
             var ex = 0f; var ey = 0f
             when (emitter) {
@@ -178,7 +206,7 @@ class ParticleSystem(private val frame: Float) {
             // from the anchor to the birth point ("away"); a particle born on it: a random way
             val dax = ex - ax; val day = ey - ay
             val away = if (dax * dax + day * day > 1e-4f) atan2(day, dax) else r(13) * TAU
-            var dir = Math.toRadians((dirDeg + (r(4) - 0.5f) * spread).toDouble()).toFloat()
+            var dir = Math.toRadians((dirDeg + ((spreadDist?.invoke(r(4)) ?: r(4)) - 0.5f) * spread).toDouble()).toFloat()
             when (dirSpace) {
                 ParticleSpecs.SPACE_GLOBAL -> dir += back
                 // 0° of the anchor's angles = down = toward it: -90° (up) = straight away
@@ -192,7 +220,7 @@ class ParticleSystem(private val frame: Float) {
                     pgx = gravity * cos(ga); pgy = gravity * sin(ga)
                 }
             }
-            val d = dist * distR(r(5))
+            val d = dist * distR(r(5)) * (if (bySpeed) life / cycles * ParticleSpecs.slowed(dk / 5f) else 1f)
             val bo = FloatArray(2)
             fun base(aa: Float, o: FloatArray) {
                 val tr = travel(aa)
@@ -225,7 +253,7 @@ class ParticleSystem(private val frame: Float) {
             val q = pos((a + 0.02f).coerceAtMost(1.02f))
             val vx = q.x - p.x; val vy = q.y - p.y
             val speedNow = sqrt(vx * vx + vy * vy) / (0.02f * s).coerceAtLeast(1e-3f)
-            var rot = angleR(r(8)) + spin * spinR(r(9)) * 360f * age * cycles
+            var rot = angleR(r(8)) + spin * spinR(r(9)) * 360f * cycles * life * ParticleSpecs.slowed(spinDragF?.invoke(r(33)) ?: spinDrag, a)
             if (align) rot = Math.toDegrees(atan2(vy, vx).toDouble()).toFloat()
             val sz = size * sizeR(r(10)) * (s0 + (s1 - s0) * a)
             var al = opacity
@@ -234,7 +262,7 @@ class ParticleSystem(private val frame: Float) {
             val col = colors.at(a, r(11), r(12))
             val st = if (stretchK > 0f) 1f + stretchK * 3f * speedNow.coerceAtMost(3f) else 1f
             if (sz <= 0.05f || al <= 0.003f) continue
-            out += P(i, p.x, p.y, sz, rot, al, col, st, a, phase, i * 7 + seed * 131 + k, born = born)
+            out += P(i, p.x, p.y, sz, rot, al, col, st, a, phase, i * 7 + seed * 131 + k, born = born, life = life)
         }
         return out
     }
@@ -279,6 +307,7 @@ class ParticleDrawer(private val frame: Float) {
         } else if (sprite != null && sheet != null && sheet.active) sheet else null
         sheetMode = el.particle("sheetMode").roundToInt()
         sheetT = t; sheetSeconds = seconds
+        stack = if (com.subspace.stickerlab.data.ParticleStack.stacked(el)) stackOf(el, sprite) else null
         val behind0 = systemAt != null && el.particle("leaveBehind") > 0.5f
         val rot0 = MatrixMath.rotation(system)
         val rotAt = { tb: Float -> if (behind0) MatrixMath.rotation(systemAt!!(tb)) else rot0 }
@@ -299,7 +328,8 @@ class ParticleDrawer(private val frame: Float) {
         val sysScale0 = MatrixMath.scale(system)
         val sysRot0 = MatrixMath.rotation(system)
         // no per-particle motion or effects: every particle in one draw call ([drawBatch])
-        if (batching && perMods.isEmpty() && !perMotion) {
+        stack?.let { st -> stackPx = pxFor(ps.maxOf { it.size } * sysScale0 * st.biggest) }
+        if (batching && perMods.isEmpty() && !perMotion && stack == null) {
             drawBatch(c, ps, shape, softness, blend, sprite, wrap, if (behind) systemAt else null, system)
             paint.reset()
             return
@@ -328,7 +358,7 @@ class ParticleDrawer(private val frame: Float) {
                 c.restore()
             } else {
                 // render the particle on its own, apply its effects, then place it
-                val box = (ceil(r * 2.6f / 16f) * 16).toInt().coerceIn(16, 512)
+                val box = (ceil(r * maxOf(2.6f, (stack?.half ?: 0f) * 2f + 0.2f) / 16f) * 16).toInt().coerceIn(16, 512)
                 val (bmp, mr) = spriteRenderers.getOrPut(box) { Bitmap.createBitmap(box, box, Bitmap.Config.ARGB_8888) to ModRenderer(box, box) }
                 bmp.eraseColor(0)
                 val sc = Canvas(bmp)
@@ -374,7 +404,7 @@ class ParticleDrawer(private val frame: Float) {
         val colorMode = el.particle("trailColor").roundToInt()
         val colB = el.particleColor("b")
         val n = ps.size
-        val cycles = el.particle("cycles").roundToInt().coerceAtLeast(1); val life = el.particle("life").coerceIn(0.02f, 1f)
+        val cycles = el.particle("cycles").roundToInt().coerceAtLeast(1)
         // history in system space: point 0 = now
         val hx = Array(n) { FloatArray(steps + 1) }; val hy = Array(n) { FloatArray(steps + 1) }
         val cnt = IntArray(n) { 1 }
@@ -382,13 +412,12 @@ class ParticleDrawer(private val frame: Float) {
         for ((k, p) in ps.withIndex()) { slot[p.index] = k; hx[k][0] = p.x; hy[k][0] = p.y }
         for (j in 1..steps) {
             val tj = frac(t - len * j / steps)
-            // a particle younger than this (share of its life) was not born yet then
-            val since = len * j / steps * cycles / life
             for (q in sim.simulate(el, tj, rotAt, anchor, gradient, more)) {
                 val k = slot[q.index] ?: continue
                 if (cnt[k] != j) continue
                 // (one repeat per loop: its life before looks like the same one, by its birth time)
-                if (since > ps[k].age + 1e-4f) continue
+                // (a particle younger than this share of its life was not born yet then)
+                if (len * j / steps * cycles / ps[k].life > ps[k].age + 1e-4f) continue
                 val d = abs(q.born - ps[k].born).let { if (it > 0.5f) 1f - it else it }
                 if (d > 2e-3f) continue
                 hx[k][j] = q.x; hy[k][j] = q.y; cnt[k] = j + 1
@@ -458,6 +487,7 @@ class ParticleDrawer(private val frame: Float) {
         paint.color = p.color
         paint.alpha = (Color.alpha(p.color) * p.alpha).roundToInt().coerceIn(0, 255)
         if (p.stretch != 1f) c.scale(p.stretch, 1f / sqrt(p.stretch))
+        stack?.let { drawStack(c, it, r, p, blend); return }
         if (shape == ParticleSpecs.SHAPE_STICKER && sprite != null) {
             // tint only through the alpha (keep the sticker's colors)
             paint.color = Color.WHITE
@@ -505,6 +535,114 @@ class ParticleDrawer(private val frame: Float) {
     private fun frameOf(p: ParticleSystem.P): Int {
         val sh = sheet ?: return 0
         return SpriteSheets.particleFrame(sh, sheetMode, sheetT, sheetSeconds, p.age, hash01(p.seed, 91, 5))
+    }
+
+    /** Several shapes that make up a particle: what their pictures depend on besides its color and frame. */
+    private class Stack(val key: Any, val el: Element, val layers: List<com.subspace.stickerlab.data.ParticleLayer>, val sprite: Bitmap?) {
+        /** Half the box they need, in radii of the particle. */
+        var half = 1f
+        /** The size of the largest one (they are drawn sharp enough for it). */
+        val biggest = layers.maxOfOrNull { it.size }?.coerceIn(0.1f, 2f) ?: 1f
+        /** The pictures by color, sharpness and frames: most particles share one with others or with the last frame. */
+        val made = LinkedHashMap<List<Int>, Bitmap>(64, 0.75f, true)
+        var bytes = 0L
+    }
+
+    private var stack: Stack? = null
+    private var stackPx = 32
+    private val stacks = LinkedHashMap<Any, Stack>(8, 0.75f, true)
+
+    private fun stackOf(el: Element, sprite: Bitmap?): Stack {
+        val layers = com.subspace.stickerlab.data.ParticleStack.of(el).filter { it.on && it.opacity > 0f && it.size > 0f }
+        val shape = el.particle("shape").roundToInt(); val anim = el.particle("anim").roundToInt()
+        val own = layers.filter { it.ownColor }.map { el.particleColor(com.subspace.stickerlab.data.ParticleStack.colorKey(it.id)) }
+        val key = listOf(layers, shape, anim, el.particle("softness"), sprite, own)
+        stacks[key]?.let { return it }
+        val s = Stack(key, el, layers, sprite)
+        s.half = layers.maxOfOrNull { l ->
+            val sh = if (l.id.isEmpty()) shape else l.shape
+            val (ex, ey) = if (l.anim > 0 || (l.id.isEmpty() && anim > 0) || sh == ParticleSpecs.SHAPE_STICKER) 1f to 1f else extents(sh)
+            (if (l.turn == 0f) max(ex, ey) else sqrt(ex * ex + ey * ey)) * l.size + max(abs(l.x), abs(l.y))
+        } ?: 0.1f
+        // (while a slider moves, every step is another one: only the last few are kept)
+        while (stacks.size >= 6) stacks.remove(stacks.keys.first())
+        stacks[key] = s
+        return s
+    }
+
+    /** The radius (px) a particle's shapes are drawn at to be sharp at radius [r]. */
+    private fun pxFor(r: Float) = when { r <= 16f -> 16; r <= 32f -> 32; r <= 64f -> 64; r <= 128f -> 128; else -> 192 }
+
+    /** The shapes of [s] over each other for a particle of color [rgb] at radius [px], each with its own blend mode. */
+    private fun picture(s: Stack, rgb: Int, px: Int, frame: (com.subspace.stickerlab.data.SpriteSheet) -> Int): Bitmap {
+        val el = s.el
+        val baseAnim = el.particle("anim").roundToInt().coerceIn(0, AnimSheets.defs.size)
+        val lib = AnimSheets.SHEET.copy(plays = sheetSeconds.roundToInt().coerceAtLeast(1))
+        fun animOf(l: com.subspace.stickerlab.data.ParticleLayer) = if (l.id.isEmpty()) baseAnim else l.anim.coerceIn(0, AnimSheets.defs.size)
+        // (the color in steps of 8: not to be seen, and many particles share a picture)
+        fun step(v: Int) = (v and 0xF8) or (v shr 5)
+        val col = Color.rgb(step(Color.red(rgb)), step(Color.green(rgb)), step(Color.blue(rgb)))
+        val sheets = s.layers.map { l -> if (animOf(l) > 0) frame(lib) else if (l.id.isEmpty()) sheet?.let(frame) ?: 0 else 0 }
+        val key = sheets + listOf(col, px)
+        s.made[key]?.let { return it }
+        val side = (ceil(s.half * px) * 2 + 4).toInt().coerceIn(4, 1600)
+        val bmp = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val over = Paint()
+        s.layers.forEachIndexed { i, l ->
+            over.alpha = (l.opacity.coerceIn(0f, 1f) * 255).roundToInt()
+            over.blendMode = com.subspace.stickerlab.data.ParticleStack.BLENDS.getOrNull(l.blend)?.second ?: BlendMode.SRC_OVER
+            // (a layer of its own: the blend counts for the whole shape, soft parts and holes too)
+            c.saveLayer(0f, 0f, side.toFloat(), side.toFloat(), over)
+            c.translate(side / 2f + l.x * px, side / 2f + l.y * px)
+            c.rotate(l.turn)
+            val r = px * l.size
+            val anim = animOf(l)
+            val shape = if (l.id.isEmpty()) el.particle("shape").roundToInt() else l.shape
+            val pic = if (anim > 0) AnimSheets.bitmap(anim - 1) else if (l.id.isEmpty() && shape == ParticleSpecs.SHAPE_STICKER) s.sprite else null
+            if (pic != null) {
+                val sh = if (anim > 0) lib else sheet
+                val cr = if (sh != null) SpriteSheets.cell(sh, pic.width, pic.height, sheets[i]) else android.graphics.Rect(0, 0, pic.width, pic.height)
+                val k = r / max(cr.width(), cr.height())
+                paint.reset(); paint.isAntiAlias = true; paint.isFilterBitmap = true
+                c.drawBitmap(pic, cr, RectF(-cr.width() * k, -cr.height() * k, cr.width() * k, cr.height() * k), paint)
+            } else {
+                val own = if (l.ownColor) el.particleColor(com.subspace.stickerlab.data.ParticleStack.colorKey(l.id)) else col
+                val softness = el.particle("softness")
+                paint.reset(); paint.isFilterBitmap = true
+                val cl = cell(shape, softness)
+                paint.reset(); paint.isAntiAlias = true; paint.isFilterBitmap = true
+                paint.colorFilter = android.graphics.PorterDuffColorFilter(own, android.graphics.PorterDuff.Mode.SRC_IN)
+                c.scale(r / CELL_R, r / CELL_R)
+                c.drawBitmap(cl.bmp, -cl.bmp.width / 2f, -cl.bmp.height / 2f, paint)
+            }
+            c.restore()
+        }
+        paint.reset()
+        s.made[key] = bmp; s.bytes += bmp.byteCount
+        val old = s.made.entries.iterator()
+        while (s.bytes > STACK_BYTES && s.made.size > 1 && old.hasNext()) { s.bytes -= old.next().value.byteCount; old.remove() }
+        return bmp
+    }
+
+    /** Particle [p] of radius [r] at the origin, put together from the shapes of [s]. */
+    private fun drawStack(c: Canvas, s: Stack, r: Float, p: ParticleSystem.P, blend: BlendMode?) {
+        if (s.layers.isEmpty()) return
+        val bmp = picture(s, p.color, stackPx) { sh -> SpriteSheets.particleFrame(sh, sheetMode, sheetT, sheetSeconds, p.age, hash01(p.seed, 91, 5)) }
+        paint.reset(); paint.isAntiAlias = true; paint.isFilterBitmap = true
+        if (blend != null) paint.blendMode = blend
+        paint.alpha = (Color.alpha(p.color) * p.alpha).roundToInt().coerceIn(0, 255)
+        val k = r / stackPx
+        val flat = if (s.el.particle("shape").roundToInt() == 9 && s.el.particle("anim") < 0.5f) confettiWidth(p.rotation) else 1f
+        c.save(); c.scale(k * flat, k)
+        c.drawBitmap(bmp, -bmp.width / 2f, -bmp.height / 2f, paint)
+        c.restore()
+    }
+
+    /** What one particle of [el] in color [rgb] looks like, for the menus: its shapes over each other, [px] per radius. [sprite]: its sticker's picture. */
+    fun picture(el: Element, rgb: Int, px: Int, sprite: Bitmap?): Bitmap {
+        sheet = null; sheetSeconds = 1f
+        return picture(stackOf(el, sprite), rgb, px) { AnimSheets.SHEET.count / 3 }
     }
 
     /** A shape drawn once in white ([cell]): its picture and its half size in particle radii (with the edge room). */
@@ -634,6 +772,8 @@ class ParticleDrawer(private val frame: Float) {
     companion object {
         /** Radius the shapes' pictures are drawn at ([cell]); larger particles are drawn from it scaled up. */
         private const val CELL_R = 64f
+        /** The most a particle's put-together pictures may take ([picture]). */
+        private const val STACK_BYTES = 24L * 1024 * 1024
         /** Soft dots: pictures for this many softness steps. */
         private const val SOFT_STEPS = 16
         /** Batched drawing on (off = one draw per particle, for comparing in tests). */

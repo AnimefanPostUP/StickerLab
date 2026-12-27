@@ -149,10 +149,14 @@ fun PreviewCanvas(
     /** The transform box ([Overlay.box]) is shown and its drags go to [onBox] (since the drag began, final). */
     boxOn: Boolean = false,
     onBox: (BoxDrag, Boolean) -> Unit = { _, _ -> },
+    /** The emitter of the selected particle system ([Overlay.emitter]) shows with these handles; their drags go to [onEmitter] (settings, final). */
+    emitter: EmitterEdit = EmitterEdit.NONE,
+    onEmitter: (Map<String, Float>, Boolean) -> Unit = { _, _ -> },
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val marks by rememberUpdatedState(overlay)
     val boxOut by rememberUpdatedState(onBox)
+    val emitterOut by rememberUpdatedState(onEmitter)
     val boxHeld = remember { booleanArrayOf(false) }
     val boneTapNow by rememberUpdatedState(boneTap)
     val boneTapOut by rememberUpdatedState(onBoneTap)
@@ -190,6 +194,12 @@ fun PreviewCanvas(
                 transformBoxGestures(
                     { marks.box?.let { BoxOnScreen(it, fr(), Size(size.width.toFloat(), size.height.toFloat()), this) } }, fr, { boxHeld[0] = it },
                 ) { g, final -> boxOut(g, final) }
+            }
+            .pointerInput(emitter) {
+                if (emitter == EmitterEdit.NONE) return@pointerInput
+                emitterGestures(
+                    { marks.emitter?.let { EmitterOnScreen(it, emitter, frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx()), this) } }, { boxHeld[0] = it },
+                ) { v, final -> emitterOut(v, final) }
             }
             .pointerInput(freeTransform) {
                 if (!freeTransform) return@pointerInput
@@ -337,6 +347,7 @@ fun PreviewCanvas(
         val box = overlay.box?.takeIf { boxOn && !eyedrop }
         if (!eyedrop) drawOverlay((if (showRig) overlay else overlay.copy(rig = null)).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing)
         if (box != null) drawTransformBox(BoxOnScreen(box, r, size, density), accent)
+        if (emitter != EmitterEdit.NONE && !eyedrop) overlay.emitter?.let { drawEmitter(EmitterOnScreen(it, emitter, r, density)) }
     }
 }
 

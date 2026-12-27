@@ -57,6 +57,7 @@ data class ClipEntry(
     /** PARTICLES */
     val particles: Map<String, Float> = emptyMap(),
     val particleColors: Map<String, Int> = emptyMap(),
+    val particleLayers: List<ParticleLayer> = emptyList(),
     /** LINK: the link with its settings (target is replaced when pasted). */
     val link: PropLink? = null,
     val time: Long = System.currentTimeMillis(),

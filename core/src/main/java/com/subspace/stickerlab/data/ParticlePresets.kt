@@ -37,7 +37,7 @@ object ParticlePresets {
     fun onto(el: Element, from: Element): Element {
         val given = MorePresets.fields.values.map { it.copy(id = "") }
         return el.copy(
-            particles = from.particles, particleColors = from.particleColors.ifEmpty { el.particleColors },
+            particles = from.particles, particleColors = from.particleColors.ifEmpty { el.particleColors }, particleLayers = from.particleLayers,
             forceFields = el.forceFields.filter { it.copy(id = "") !in given } + from.forceFields,
         )
     }

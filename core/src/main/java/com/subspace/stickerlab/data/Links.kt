@@ -64,7 +64,7 @@ object Links {
         LinkKind.PARTICLES -> {
             val s = d.element(Props.elementOf(l.source)); val te = Props.elementOf(l.target)
             if (s == null || te == null) d
-            else d.updateElement(te) { it.copy(particles = s.particles, particleColors = s.particleColors, particleSprite = s.particleSprite) }
+            else d.updateElement(te) { it.copy(particles = s.particles, particleColors = s.particleColors, particleSprite = s.particleSprite, particleLayers = s.particleLayers) }
         }
     }
 

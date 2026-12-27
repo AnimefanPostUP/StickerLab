@@ -608,6 +608,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 // (the Test split pads the preview's bottom: the picture moves into the upper half; its bounds stay the whole box)
                 Box(Modifier.fillMaxSize().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }.padding(bottom = splitPad, end = sidePad)) {
                     LiveScope {
+                        // a particle system's Emitter / Direction settings: their handles on the preview instead of the transform box
+                        val emitterEdit = if (playing || ui.placing != null || ui.rigTool != null || eyedrop != null || tab != EditorTab.ELEMENT || elementPage != ELEMENT_OWN ||
+                            ui.selected?.kind != com.subspace.stickerlab.data.ElementKind.PARTICLES || particlePage != ParticlePage.EMISSION.ordinal) EmitterEdit.NONE
+                        else when (ParticlePage.EMISSION.group) { 1 -> EmitterEdit.SIZE; 2 -> EmitterEdit.DIRECTION; else -> EmitterEdit.NONE }
                         PreviewCanvas(
                             // Layers › Debug: the frame debugger's picture (drawn up to the picked element / effect)
                             frame = (if (tab == EditorTab.LAYERS && layersMode == 3) frameDebugState.value?.image else null) ?: frameState.value, source = source, eyedrop = eyedrop != null,
@@ -615,8 +619,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                             overlay = shownOverlay(overlayState.value, prefs, ui.placing != null, bones = tab == EditorTab.BONES), placing = ui.placing != null && ui.rigTool == null && ui.placing?.kind != Placing.Kind.ELEMENT_FREE,
                             freeTransform = ui.rigTool == null && ui.placing?.kind == Placing.Kind.ELEMENT_FREE,
                             // the default way to transform: while paused and nothing else uses the touch
-                            boxOn = prefs.transformBox && !playing && ui.placing == null && ui.rigTool == null && eyedrop == null && tab != EditorTab.BONES,
-                            onBox = vm::boxTransform,
+                            boxOn = prefs.transformBox && emitterEdit == EmitterEdit.NONE && !playing && ui.placing == null && ui.rigTool == null && eyedrop == null && tab != EditorTab.BONES,
+                            onBox = vm::boxTransform, emitter = emitterEdit, onEmitter = vm::emitterDrag,
                             onFree = { dx, dy, z, r, final -> vm.freeTransform(dx, dy, z, r, final) },
                             rigActive = ui.rigTool != null,
                             onRig = { ev, nx, ny ->
@@ -1406,7 +1410,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, vm: EditorViewModel = vi
                 val shapeTab by vm.shapeMenu.collectAsStateWithLifecycle()
                 ParticleShapePanel(
                     vm, ui.selected?.takeIf { it.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES }, shapeTab != null, shapeTab ?: 0,
-                    onTab = { vm.openShapeMenu(it) }, columns = prefs.pickerColumns, onColumns = columnsSetter,
+                    onTab = { vm.shapeMenuTab(it) }, columns = prefs.pickerColumns, onColumns = columnsSetter,
                     modifier = panelPlace,
                 )
             }

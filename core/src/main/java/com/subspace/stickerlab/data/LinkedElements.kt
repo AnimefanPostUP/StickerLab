@@ -101,7 +101,7 @@ object LinkedElements {
             k == "x" -> d.updateElement(own.id) { it.copy(mods = own.mods) }
             k == "m" -> d.updateElement(own.id) { it.copy(motion = own.motion, motionSpace = own.motionSpace) }
             k == "p" -> d.updateElement(own.id) {
-                it.copy(particles = own.particles, particleColors = own.particleColors, particleSprite = own.particleSprite, particleDist = own.particleDist)
+                it.copy(particles = own.particles, particleColors = own.particleColors, particleSprite = own.particleSprite, particleLayers = own.particleLayers, particleDist = own.particleDist)
             }
             p[0] == "x" && p.size == 2 -> {
                 val m = own.mod(p[1]) ?: return d

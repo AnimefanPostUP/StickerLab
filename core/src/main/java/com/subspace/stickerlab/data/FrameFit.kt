@@ -24,7 +24,7 @@ object FrameFit {
         val out = LinkedHashSet<Int>()
         // (particles on the loop's time, not those that go by each one's life)
         for (e in doc.elements) if (e.visible && e.kind == ElementKind.PARTICLES && e.particle("sheetMode").roundToInt() !in 1..2) {
-            if (e.particle("anim").roundToInt() > 0) steps(AnimSheets.SHEET.copy(plays = seconds.roundToInt().coerceAtLeast(1)))?.let { out += it }
+            if (e.particle("anim").roundToInt() > 0 || e.particleLayers.any { it.on && it.anim > 0 }) steps(AnimSheets.SHEET.copy(plays = seconds.roundToInt().coerceAtLeast(1)))?.let { out += it }
             else e.particleSprite?.let { sprites += it }
         }
         for (e in doc.elements) if (e.visible || e.id in sprites) steps(e.sheet)?.let { out += it }

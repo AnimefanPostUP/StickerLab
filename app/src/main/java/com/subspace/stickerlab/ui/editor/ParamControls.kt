@@ -129,7 +129,7 @@ fun ParamControl(
                     icon = icon, track = track ?: trackOf(spec.track), propPath = path,
                 )
             }
-            MiniButton(Icons.Filled.RotateRight, "Rotation panel") { host.rotate(path) }
+            MiniDial(value, "Rotation panel") { host.rotate(path) }
         }
         return
     }

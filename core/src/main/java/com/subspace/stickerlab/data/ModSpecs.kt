@@ -1622,14 +1622,52 @@ object ParticleSpecs {
 
     val RANDOMIZERS: List<Randomizer> = listOf(
         Randomizer("sizeR", "Size (× size)", 0f, 2f, 0.6f, 1f, "×%.2f") { el -> old(el, "sizeVar")?.let { (1f - it) to 1f } },
-        Randomizer("distR", "Distance (× distance)", 0f, 2f, 0.7f, 1f, "×%.2f") { el -> old(el, "speedVar")?.let { (1f - it) to 1f } },
+        Randomizer("distR", "Speed (× speed)", 0f, 2f, 0.7f, 1f, "×%.2f") { el -> old(el, "speedVar")?.let { (1f - it) to 1f } },
         Randomizer("spinR", "Spin speed (× spin)", -2f, 2f, 0.5f, 1.5f, "×%.2f") { el -> old(el, "spinVar")?.let { (1f - it) to (1f + it) } },
         Randomizer("angleR", "Start angle", -180f, 360f, 0f, 360f, "%.0f°"),
         Randomizer("hueR", "Hue shift", -180f, 180f, 0f, 0f, "%+.0f°") { el -> old(el, "hueVar")?.let { (-it * 180f) to (it * 180f) } },
         Randomizer("mixR", "Color pick (1 → 2 / along the gradient)", 0f, 1f, 0f, 1f, "%.2f"),
     )
 
-    fun randomizer(key: String) = RANDOMIZERS.firstOrNull { it.key == key }
+    fun randomizer(key: String) = RANDOMIZERS.firstOrNull { it.key == key } ?: fieldRandomizer(key)
+
+    /** Settings that can be another random value for every particle, instead of one for all ([randomField]). */
+    val RANDOM_FIELDS = listOf("life", "direction", "gravity", "gravityDir", "drag", "noise", "noiseFreq", "stretch", "sizeStart", "sizeEnd", "fadeIn", "fadeOut", "opacity", "spinDrag")
+    private val fieldRandomizers = HashMap<String, Randomizer>()
+    private fun fieldRandomizer(key: String): Randomizer? {
+        if (key !in RANDOM_FIELDS) return null
+        val s = params.first { it.key == key }
+        return synchronized(fieldRandomizers) { fieldRandomizers.getOrPut(key) { Randomizer(key, s.label, s.min, s.max, s.default, s.default, s.format ?: "%.2f") } }
+    }
+
+    /** The random range setting [key] of [el] has (keys "<key>Lo" / "<key>Hi" set); null = one value for all particles. */
+    fun randomField(el: Element, key: String): Randomizer? =
+        fieldRandomizer(key)?.takeIf { it.loKey in el.particles || it.hiKey in el.particles }
+
+    /** The way flown in a life by one that starts at speed 1 and is slowed by [drag] (0..1): 1 without. */
+    fun slowed(drag: Float, a: Float = 1f): Float { val k = drag * 5f; return if (k < 0.01f) a else (1f - kotlin.math.exp(-k * a)) / k }
+
+    /** How far (in frames) the particles of [el] get for a "speed" of 1; for random ones, those in the middle of the range. */
+    fun farPerSpeed(el: Element): Float {
+        if (el.particle("flyMode") < 0.5f) return 1f
+        fun mid(k: String) = randomField(el, k)?.range(el)?.let { (a, b) -> (a + b) / 2f } ?: el.particle(k)
+        return (mid("life").coerceIn(0.02f, 1f) / el.particle("cycles").coerceAtLeast(1f) * slowed(mid("drag"))).coerceAtLeast(0.005f)
+    }
+
+    /** [el] set by distance (0) or by speed and lifetime (1), its particles getting as far as before (as the speed's range allows). */
+    fun flyBy(el: Element, mode: Int): Element {
+        val far = el.particle("speed") * farPerSpeed(el)
+        val now = el.copy(particles = el.particles + ("flyMode" to mode.toFloat()))
+        return now.copy(particles = now.particles + ("speed" to (far / farPerSpeed(now)).coerceIn(0f, param("speed")!!.max)))
+    }
+
+    /** Setting [key] of [el] random for every particle (around the value it has) or one value again. */
+    fun setRandom(el: Element, key: String, on: Boolean): Element {
+        val rz = fieldRandomizer(key) ?: return el
+        if (!on) return el.copy(particles = el.particles - rz.loKey - rz.hiKey, particleDist = el.particleDist - key)
+        val v = el.particle(key); val by = (rz.max - rz.min) * 0.15f
+        return el.copy(particles = el.particles + (rz.loKey to (v - by).coerceAtLeast(rz.min)) + (rz.hiKey to (v + by).coerceAtMost(rz.max)))
+    }
 
     /** Ready-made distribution curves (x = uniform random, y = place in the range). */
     val DISTRIBUTIONS: List<Pair<String, List<CurvePoint>>> = listOf(
@@ -1653,7 +1691,7 @@ object ParticleSpecs {
     val params: List<ParamSpec> = listOf(
         n("count", "Count", 1, 300, 40, TrackHint.PLAIN),
         n("cycles", "Repeats / loop", 1, 8, 1),
-        f("life", "Life", 0.05f, 1f, 1f, TrackHint.WIDTH),
+        f("life", "Lifetime", 0.05f, 1f, 1f, TrackHint.WIDTH),
         n("seed", "Seed", 0, 999, 7, TrackHint.PLAIN),
         ch("shape", "Shape", 0, *SHAPES.toTypedArray()),
         // a spritesheet sticker as the sprite: which of its frames each particle shows
@@ -1671,12 +1709,14 @@ object ParticleSpecs {
         f("direction", "Direction", -180f, 180f, -90f, TrackHint.ANGLE, "%.0f°"),
         f("spread", "Spread", 0f, 360f, 40f, TrackHint.ANGLE, "%.0f°"),
         ch("dirSpace", "Direction space", 0, *SPACES.toTypedArray()),
-        f("speed", "Distance", 0f, 1.5f, 0.45f, TrackHint.SPEED),
-        f("speedVar", "Distance random", 0f, 1f, 0.3f, TrackHint.NOISE),
+        f("speed", "Speed", 0f, 1.5f, 0.45f, TrackHint.SPEED),
+        // what "speed" is: how far a particle gets in its life, however long that is, or how fast it flies (then a longer life gets it farther)
+        ch("flyMode", "Set by", 0, "Distance", "Speed + lifetime"),
+        f("speedVar", "Speed random", 0f, 1f, 0.3f, TrackHint.NOISE),
         f("gravity", "Gravity", -1f, 1f, 0f, TrackHint.HEIGHT),
         f("gravityDir", "Gravity direction", -180f, 180f, 90f, TrackHint.ANGLE, "%.0f°"),
         ch("gravitySpace", "Gravity space", 0, *SPACES.toTypedArray()),
-        f("drag", "Slow down", 0f, 1f, 0f),
+        f("drag", "Drag", 0f, 1f, 0f),
         f("noise", "Noise", 0f, 1f, 0.1f, TrackHint.NOISE),
         f("noiseFreq", "Noise detail", 0f, 1f, 0.3f, TrackHint.NOISE),
         // how much the force fields standing in the hierarchy move this system (its own ones always do)
@@ -1703,6 +1743,7 @@ object ParticleSpecs {
         ch("falloff", "Falloff curve", 0, "Linear", "Smooth", "Sharp", "Soft"),
         f("opacity", "Opacity", 0f, 1f, 1f, TrackHint.OPACITY),
         f("spin", "Spin", -4f, 4f, 0f, TrackHint.SPEED, "%.1f"),
+        f("spinDrag", "Angular drag", 0f, 1f, 0f),
         f("spinVar", "Spin random", 0f, 1f, 0.5f, TrackHint.NOISE),
         ch("colorMode", "Color", 1, *COLOR_MODES.toTypedArray()),
         f("hueVar", "Hue random", 0f, 1f, 0f, TrackHint.HUE),

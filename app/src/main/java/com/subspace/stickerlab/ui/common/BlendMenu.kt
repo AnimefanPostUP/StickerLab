@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FilterCenterFocus
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -149,7 +150,7 @@ val BLEND_GROUPS: List<Pair<String, Color>> = listOf(
 /** The kind ([BLEND_GROUPS] index) of the blend mode called [label]. */
 fun blendGroup(label: String): Int = when (label.lowercase()) {
     "normal", "mix", "replace" -> 0
-    "over", "behind", "mask" -> 1
+    "over", "behind", "mask", "cut out", "inside" -> 1
     "add", "subtract", "multiply", "divide", "difference", "exclusion", "linear dodge", "linear burn" -> 2
     "darken", "lighten", "screen", "color dodge", "color burn", "overlay", "soft light", "hard light",
     "linear light", "vivid light", "pin light" -> 3
@@ -164,7 +165,8 @@ fun blendIcon(label: String): androidx.compose.ui.graphics.vector.ImageVector = 
         "mix" -> Blender
         "over" -> FlipToFront
         "behind" -> FlipToBack
-        "mask" -> ContentCut
+        "mask", "cut out" -> ContentCut
+        "inside" -> FilterCenterFocus
         "add", "linear dodge" -> Add
         "subtract", "linear burn" -> Remove
         "multiply" -> Close
@@ -303,6 +305,54 @@ fun BlendMenu(
                     if (i < 0) chip(first!!, Icons.Filled.AutoAwesome, current < 0, MaterialTheme.colorScheme.primary, previews?.get(-1), wait = false) { onPick(-1) }
                     else chip(labels[i], blendIcon(labels[i]), i == current, BLEND_GROUPS[blendGroup(labels[i])].second, previews?.get(i)) { onPick(i) }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * A choice made by wide pictures, working like [BlendMenu]: [labels] in [columns], ◀ ▶ step through them, picking keeps it
+ * open, a tap outside or on the one already chosen closes it. [draw] = the picture of a choice.
+ */
+@Composable
+fun PictureMenu(
+    open: Boolean, onDismiss: () -> Unit, labels: List<String>, current: Int, title: String, columns: Int = 2, note: String? = null,
+    draw: androidx.compose.ui.graphics.drawscope.DrawScope.(Int) -> Unit, onPick: (Int) -> Unit,
+) {
+    val width = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 12.dp).coerceIn(300.dp, 460.dp)
+    LowMenu(open, onDismiss, width) {
+        Column(Modifier.padding(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp).weight(1f), maxLines = 1)
+                for ((by, icon, says) in listOf(
+                    Triple(-1, androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous"),
+                    Triple(1, androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next"),
+                )) androidx.compose.material3.IconButton(onClick = { onPick((current + by + labels.size) % labels.size) }, modifier = Modifier.size(32.dp)) {
+                    androidx.compose.material3.Icon(icon, says, Modifier.size(20.dp))
+                }
+            }
+            val tint = MaterialTheme.colorScheme.primary
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                labels.indices.chunked(columns).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        for (i in row) {
+                            val on = i == current
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(7.dp)).background(if (on) tint else MaterialTheme.colorScheme.surfaceContainerHighest)
+                                    .clickable { if (on) onDismiss() else onPick(i) }.padding(3.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF2A2A2E))) { draw(i) }
+                                Text(
+                                    labels[i], Modifier.padding(top = 2.dp), fontSize = 10.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) Color.White else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                if (note != null) Text(note, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
