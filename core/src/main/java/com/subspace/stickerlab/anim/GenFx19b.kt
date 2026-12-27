@@ -311,19 +311,33 @@ fun GenReg.laserFx() {
     fx(
         ModType.LASER_RAIN, "Laser rain", L,
         "Short laser streaks rain down across the scene in bright colors.",
-        listOf(bright(), cnt("Streaks", 6, 80, 30), width(0.2f), rainbow(true), f("angle", "Slant", -1f, 1f, 0.2f, TrackHint.ANGLE), speed("Falls / loop", 1, 6, 2), seed(), f("length", "Streak length", 0f, 1f, 0.5f, TrackHint.WIDTH)),
+        listOf(bright(), cnt("Streaks", 6, 80, 30), width(0.2f), rainbow(true), ang("turn", "Angle", 0f), f("angle", "Slant", -1f, 1f, 0.2f, TrackHint.ANGLE), speed("Falls / loop", 1, 6, 2), seed(), f("length", "Streak length", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
-            val r = frame; val v = wide(); val nk = i("count"); val len = r.height() * 0.12f * (2f * p("length")); val sl = p("angle") * 0.5f
+            val turn = p("turn"); val f = frame; val len = f.height() * 0.12f * (2f * p("length")); val sl = p("angle") * 0.5f
+            var r = f; var v = wide(); var nk = i("count")
+            val saved = c.save()
+            if (turn != 0f) {
+                // turned about the frame's middle: a shower as big as the frame is at any angle, as dense as the upright one
+                val mx = f.centerX(); val my = f.centerY()
+                fun square(half: Float) = RectF(mx - half, my - half, mx + half, my + half)
+                val all = square(hypot(max(mx - v.left, v.right - mx), max(my - v.top, v.bottom - my)))
+                r = square(hypot(f.width(), f.height()) / 2f)
+                v = all
+                nk = ceil(nk * r.width() * r.height() / (f.width() * f.height())).toInt()
+                c.rotate(turn, mx, my)
+            }
             val fall = r.height() + len * 2f
             // it rains all around: the frame's shower repeats where more is seen, each time with other streaks
-            val lean = if (r.contains(v)) 0 else 1
+            val lean = if (turn == 0f && r.contains(v)) 0 else 1
             val across = repeats(v.left, v.right, r.left, r.right, r.width())
             for (gx in across.first - lean..across.last + lean) for (gy in repeats(v.top, v.bottom, r.top, r.bottom, fall)) for (k in 0 until nk) {
                 val g = gx * 31 + gy
                 val q = fr(hash(k, 1, g) + n * t); val x0 = r.left + r.width() * hash(k, 2, g) - sl * r.height() * 0.5f
                 val y = r.top - len + fall * q; val x = x0 + sl * (y - r.top) + gx * r.width(); val yy = y + gy * fall
+                if (turn != 0f && (x < v.left - len || x > v.right + len)) continue
                 ltLaser(c, p, x, yy, x - sl * len, yy - len, ltHue(rb(), col("color"), hash(k, 3, g)), amt, bw(), add = true)
             }
+            c.restoreToCount(saved)
             true
         },
         colors = listOf(col("color", "Laser", 0xFF3AD7FF)), blend = ModBlend.ADD, clip = false,
