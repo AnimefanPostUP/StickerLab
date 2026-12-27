@@ -40,7 +40,11 @@ class ParticleTabsTest : RealEditor() {
         click("Behavior"); find("Stretch"); assertTrue(top("Behavior") == groups && find("Stretch").boundsInRoot.top > groups)
         click("Trail"); find("Switch the trail on")
         click("Visual"); find("Shape:")
+        find("Shape: Heart"); find("Spritesheet: none")
         shot("ptabs-visual.png")
+        click("Color"); find("Each line is a particle"); val modes = com.subspace.stickerlab.data.ParticleSpecs.COLOR_MODES
+        click(modes[4]); assertEquals(4f, vm.ui.value.doc.element(id)!!.particle("colorMode"), 0f); shot("ptabs-color.png")
+        click("Shape")
         // the settings scroll, the bar stays
         click("General"); idle(10)
         val bar = top("General"); val browse = find("Browse").boundsInRoot

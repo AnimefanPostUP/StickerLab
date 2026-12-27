@@ -28,6 +28,43 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/** Randomizer [rz] of [el]: a value in its range for an even random number, through its distribution curve. */
+internal fun randomOf(el: Element, rz: ParticleSpecs.Randomizer): (Float) -> Float {
+    val (lo, hi) = rz.range(el)
+    val curve = el.particleDist[rz.key]?.takeIf { it.size >= 2 }
+        ?.let { pts -> com.subspace.stickerlab.data.Curves.spline(pts.map { com.subspace.stickerlab.data.Curves.Pt(it.x, it.y) }) }
+    return { u -> lo + (hi - lo) * (curve?.invoke(u) ?: u) }
+}
+
+/** The colors of [el]'s particles in color mode [mode]; [gradient] = its gradient variable's stops (null = color 1 → 2). */
+class ParticleColors(el: Element, gradient: List<com.subspace.stickerlab.data.Gradients.Stop>?, private val mode: Int = el.particle("colorMode").roundToInt()) {
+    private val ca = el.particleColor("a")
+    private val cb = el.particleColor("b")
+    private val grad = gradient?.sortedBy { it.pos }
+    private val mixR = randomOf(el, ParticleSpecs.randomizer("mixR")!!)
+    private val hueR = randomOf(el, ParticleSpecs.randomizer("hueR")!!)
+    private val hueOn = ParticleSpecs.randomizer("hueR")!!.range(el).let { (l, h) -> l != 0f || h != 0f }
+
+    /** At [a] of its life (0..1); [u] and [h] = the particle's random numbers for its color and its hue shift. */
+    fun at(a: Float, u: Float, h: Float): Int {
+        val col = when (mode) {
+            1 -> Patterns.lerpColor(ca, cb, a)
+            2 -> Patterns.lerpColor(ca, cb, mixR(u).coerceIn(0f, 1f))
+            ParticleSpecs.COLOR_GRADIENT_LIFE -> if (grad != null) com.subspace.stickerlab.data.Gradients.colorAt(grad, a) else Patterns.lerpColor(ca, cb, a)
+            ParticleSpecs.COLOR_GRADIENT_RANDOM -> mixR(u).coerceIn(0f, 1f).let { m ->
+                if (grad != null) com.subspace.stickerlab.data.Gradients.colorAt(grad, m) else Patterns.lerpColor(ca, cb, m)
+            }
+            3 -> Color.HSVToColor(floatArrayOf(u * 360f, 0.8f, 1f))
+            4 -> Color.HSVToColor(floatArrayOf((a * 360f + u * 40f) % 360f, 0.8f, 1f))
+            else -> ca
+        }
+        if (!hueOn) return col
+        val hsv = FloatArray(3); Color.colorToHSV(col, hsv)
+        hsv[0] = ((hsv[0] + hueR(h)) % 360f + 360f) % 360f
+        return Color.HSVToColor(Color.alpha(col), hsv)
+    }
+}
+
 /**
  * Particle systems that loop: particle i is born at phase φᵢ and lives for [life] of a cycle; a
  * system runs a whole number of cycles per loop ("Repeats"), and every random value of a
@@ -100,19 +137,10 @@ class ParticleSystem(private val frame: Float) {
         val falloff = v(el, "falloff").roundToInt()
         val opacity = v(el, "opacity")
         val spin = v(el, "spin")
-        val colorMode = v(el, "colorMode").roundToInt()
-        // the randomizers: a value in each one's range, through its distribution curve
-        val rnd = ParticleSpecs.RANDOMIZERS.associate { rz ->
-            val (lo, hi) = rz.range(el)
-            val curve = el.particleDist[rz.key]?.takeIf { it.size >= 2 }
-                ?.let { pts -> com.subspace.stickerlab.data.Curves.spline(pts.map { com.subspace.stickerlab.data.Curves.Pt(it.x, it.y) }) }
-            rz.key to { u: Float -> lo + (hi - lo) * (curve?.invoke(u) ?: u) }
-        }
+        val rnd = ParticleSpecs.RANDOMIZERS.associate { it.key to randomOf(el, it) }
         val sizeR = rnd.getValue("sizeR"); val distR = rnd.getValue("distR"); val spinR = rnd.getValue("spinR")
-        val angleR = rnd.getValue("angleR"); val hueR = rnd.getValue("hueR"); val mixR = rnd.getValue("mixR")
-        val hueOn = ParticleSpecs.randomizer("hueR")!!.range(el).let { (l, h) -> l != 0f || h != 0f }
-        val grad = gradient?.sortedBy { it.pos }
-        val ca = el.particleColor("a"); val cb = el.particleColor("b")
+        val angleR = rnd.getValue("angleR")
+        val colors = ParticleColors(el, gradient)
         val out = ArrayList<P>(n)
         val own = el.forceFields.filter { it.on && it.strength != 0f }
         val dk = drag * 5f
@@ -203,22 +231,7 @@ class ParticleSystem(private val frame: Float) {
             var al = opacity
             if (fadeIn > 0f) al *= shape((a / fadeIn).coerceIn(0f, 1f))
             if (fadeOut > 0f) al *= shape(((1f - a) / fadeOut).coerceIn(0f, 1f))
-            var col = when (colorMode) {
-                1 -> Patterns.lerpColor(ca, cb, a)
-                2 -> Patterns.lerpColor(ca, cb, mixR(r(11)).coerceIn(0f, 1f))
-                ParticleSpecs.COLOR_GRADIENT_LIFE -> if (grad != null) com.subspace.stickerlab.data.Gradients.colorAt(grad, a) else Patterns.lerpColor(ca, cb, a)
-                ParticleSpecs.COLOR_GRADIENT_RANDOM -> mixR(r(11)).coerceIn(0f, 1f).let { u ->
-                    if (grad != null) com.subspace.stickerlab.data.Gradients.colorAt(grad, u) else Patterns.lerpColor(ca, cb, u)
-                }
-                3 -> Color.HSVToColor(floatArrayOf(r(11) * 360f, 0.8f, 1f))
-                4 -> Color.HSVToColor(floatArrayOf((a * 360f + r(11) * 40f) % 360f, 0.8f, 1f))
-                else -> ca
-            }
-            if (hueOn) {
-                val hsv = FloatArray(3); Color.colorToHSV(col, hsv)
-                hsv[0] = ((hsv[0] + hueR(r(12))) % 360f + 360f) % 360f
-                col = Color.HSVToColor(Color.alpha(col), hsv)
-            }
+            val col = colors.at(a, r(11), r(12))
             val st = if (stretchK > 0f) 1f + stretchK * 3f * speedNow.coerceAtMost(3f) else 1f
             if (sz <= 0.05f || al <= 0.003f) continue
             out += P(i, p.x, p.y, sz, rot, al, col, st, a, phase, i * 7 + seed * 131 + k, born = born)

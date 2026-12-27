@@ -1295,6 +1295,10 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                 }
                 return@forEach
             }
+            if (k == "colorMode") {
+                ParticleColorPicker(el, doc, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
+                return@forEach
+            }
             ParamControl(spec, el.particle(k), { v -> vm.editSel(live = true) { it.copy(particles = it.particles + (k to v)) } }, vm::commit, path)
         }
     }
@@ -1352,13 +1356,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             "Shape" to {
             // the shape is picked in the browser only (no list of buttons here)
             val anim = el.particle("anim").roundToInt()
-            androidx.compose.material3.FilledTonalButton(onClick = { vm.openShapeMenu(0) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Shape: ${if (anim > 0) "(spritesheet)" else ParticleSpecs.SHAPES.getOrElse(el.particle("shape").roundToInt()) { "?" }} — browse ${ParticleSpecs.SHAPES.size} shapes & textures…", fontSize = 12.sp, maxLines = 1)
-            }
-            val sheets = com.subspace.stickerlab.anim.AnimSheets.defs
-            androidx.compose.material3.FilledTonalButton(onClick = { vm.openShapeMenu(2) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Spritesheet: ${sheets.getOrNull(anim - 1)?.name ?: "none"} — browse ${sheets.size} animations…", fontSize = 12.sp, maxLines = 1)
-            }
+            ParticleLookCards(el, doc, imageThumbs, vm::openShapeMenu)
             if (anim > 0) {
                 val sm = ParticleSpecs.param("sheetMode")!!
                 ParamControl(sm, el.particle("sheetMode"), { v -> vm.editSel { it.copy(particles = it.particles + ("sheetMode" to v)) } }, {}, Props.particle(el.id, "sheetMode"))
