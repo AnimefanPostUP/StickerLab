@@ -325,16 +325,7 @@ fun Effects.paperSticker(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     }
     if (border >= 0.5f) {
         val al = alphaMask(ctx.layer, 0f)
-        val rings = if (border > 6f) 3 else if (border > 2.5f) 2 else 1
-        for (ring in 1..rings) {
-            val rr = border * ring / rings
-            val steps = (8 + rr * 2).toInt().coerceIn(8, 32)
-            for (k in 0 until steps) {
-                val a = TAU * k / steps
-                drawTinted(c, al, rr * cos(a), rr * sin(a), col, Color.alpha(col))
-            }
-        }
-        drawTinted(c, al, 0f, 0f, col, Color.alpha(col))
+        drawTintedRings(c, al, col, border, middle = true)
     }
     ctx.layer.draw(c, 0f, 0f, null)
     // paper grain over everything drawn so far (kept inside its shape)

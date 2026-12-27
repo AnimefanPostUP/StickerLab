@@ -167,6 +167,34 @@ class OnePassTest {
     }
 
     /** A streak blurred past the frame's sides (as a GPU layer keeps it) comes back into the corners when it is turned. */
+    /** An outline's rings and a strong glow: the copies one by one, and by one shader. */
+    @Test fun tintedCopiesAreTheSame() {
+        val mask = bitmap { c -> c.drawBitmap(picture(), 0f, 0f, Paint().apply { colorFilter = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN) }) }
+        fun one(what: String, xy: List<Pair<Float, Float>>, color: Int, alphas: IntArray) {
+            val old = bitmap { c ->
+                for ((k, d) in xy.withIndex()) {
+                    // (as the GPU does it: the copy on a layer, that in the color onto the picture)
+                    c.saveLayer(null, Paint().apply { alpha = alphas[k]; colorFilter = PorterDuffColorFilter(color or (0xFF shl 24), PorterDuff.Mode.SRC_IN) })
+                    c.drawBitmap(mask, d.first, d.second, Paint(Paint.FILTER_BITMAP_FLAG))
+                    c.restore()
+                }
+            }
+            val sh = RuntimeShader(TintedCopies.of(alphas.size)).apply { TintedCopies.set(this, xy.flatMap { listOf(it.first, it.second) }.toFloatArray(), color, alphas) }
+            sh.setInputShader("content", BitmapShader(mask, Shader.TileMode.DECAL, Shader.TileMode.DECAL).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR })
+            val new = bitmap { c -> c.drawPaint(Paint().apply { shader = sh }) }
+            println("$what: % off by more than 1, 2, 4, 8: ${listOf(1, 2, 4, 8).map { differ(old, new, it) }}, ${differ(old, mask, 1)} % against the plain mask")
+            // (up to 96 times rounded, not in the same places)
+            assertTrue(what, differ(old, new, 4) == 0f)
+        }
+        // (on whole 16ths of a pixel: the software canvas puts pictures nowhere else)
+        fun at(v: Float) = (v * 16).roundToInt() / 16f
+        fun rings(r: Float) = (1..3).flatMap { q -> List(32) { k -> val a = 6.2831855f * k / 32; at(r * q / 3 * kotlin.math.cos(a)) to at(r * q / 3 * sin(a)) } }
+        one("outline", rings(9.3f), 0xFFE04020.toInt(), IntArray(96) { 255 })
+        one("clear outline", rings(9.3f), 0xFFE04020.toInt(), IntArray(96) { 40 })
+        one("thin outline", rings(2f).take(12), Color.WHITE, IntArray(12) { 200 })
+        one("glow", List(3) { 0f to 0f }, 0xFF40C0FF.toInt(), intArrayOf(255, 255, 90))
+    }
+
     @Test fun lightPastTheSidesIsKept() {
         val far = 80
         val wide = bitmap(s + 2 * far) { c -> c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, s + 2f * far, 0f, intArrayOf(0, 0x60FFB040, 0x6040B0FF, 0), null, Shader.TileMode.CLAMP) }) }

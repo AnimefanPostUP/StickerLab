@@ -267,7 +267,7 @@ class FastShadersTest {
     }
 
     @Test fun everyShaderCompiles() {
-        val bad = (GpuPasses.sources() + GpuPixelOps.sources() + GpuWarps.sources() + GpuRecolors.sources() + GpuBgStyles.sources()).mapNotNull { (n, src) -> runCatching { RuntimeShader(src) }.exceptionOrNull()?.let { "$n: ${it.message}" } }
+        val bad = (TintedCopies.sources() + GpuPasses.sources() + GpuPixelOps.sources() + GpuWarps.sources() + GpuRecolors.sources() + GpuBgStyles.sources()).mapNotNull { (n, src) -> runCatching { RuntimeShader(src) }.exceptionOrNull()?.let { "$n: ${it.message}" } }
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
 

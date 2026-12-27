@@ -270,6 +270,7 @@ class NodePool {
         used = 0
         pending = 0L
         depths.clear()
+        starts.clear()
         if (pins.isNotEmpty()) LayerCache.release(pins)
         for ((bitmap, buffer, done) in held) { runCatching { bitmap.recycle() }; runCatching { done(buffer) } }
         held.clear()
@@ -277,6 +278,9 @@ class NodePool {
         pictures.clear()
         searches.clear()
     }
+
+    /** What the slices or copies of an element have in common, for the frame being recorded. */
+    val starts = SharedStarts(this)
 
     /** GPU pictures the frame being recorded draws ([GpuEffects.drawMesh]): freed after it is drawn ([reset]). */
     private val held = ArrayList<Triple<android.graphics.Bitmap, android.hardware.HardwareBuffer, (android.hardware.HardwareBuffer) -> Unit>>()

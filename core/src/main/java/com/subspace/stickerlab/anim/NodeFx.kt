@@ -122,6 +122,9 @@ object NodeCopies {
         val among: Boolean = false,
     )
 
+    /** [m] is limited to one copy or slice: the effect the element is drawn several times for. */
+    fun marked(m: VisualMod) = PASS in m.params || DepthSlices.TO in m.params
+
     /** The pass [mods] are limited to, for keys of what is drawn; null = none is. */
     fun pass(mods: List<VisualMod>): Int? = mods.firstNotNullOfOrNull { it.params[PASS]?.toInt() }
 

@@ -118,6 +118,21 @@ keeps them for the next. Settings -> Debug: "Add an effect ..." and "Try three e
   worked out for a smaller region may round differently, by about one level.
 - `GpuFast.still`: the start of a stack that looks the same all loop long, on an element that stays in
   place, is drawn once; Node stages read kept pictures in place instead of copying them to the atlas.
+- `GpuFast.timeless`: any effect found not to change over time (`LoopPeriod.TIMELESS`, about 960) counts for
+  that, with the settings it was found with; before it was some 26 common ones. Not those that look at how
+  the element moves (`EffectNeeds.MOTION`); one that looks at what the camera sees (`EffectNeeds.VIEW`) is kept per
+  view. `EffectNeedsTest` draws every effect to find both lists.
+- `GpuFast.starts`: an element in depth slices, or in copies at depths of their own, is drawn once per slice. The
+  effects before the Node effect that cuts it draw the same picture in all of them: drawn once per frame
+  (`SharedStarts`), one picture per element at most, let go after its last slice, counted when the scene is
+  drawn in pieces. Slices, their number and limits stay as they were.
+- `GpuFast.rings`: an outline (up to 96 copies of the shape) and a glow stronger than 1 are put together by one
+  shader (`TintedCopies`), rounded where the copies were.
+- `GpuFast.encoder`: video frames are drawn into the encoder's own buffers (`GpuVideo`, Android 14+) instead of
+  read back, converted and copied into it. They wait as hardware bitmaps: graphics memory, neither Java nor native
+  heap. The first video of a size is read again and compared with its first frame; if it looks wrong or anything
+  fails, videos go through the CPU as before until the app starts again.
+- These four are not measured on a phone yet: rows in Debug > Speedups (the video one also gives the Java heap).
 - `FrameReuse`: after an edit, frames in which the changed elements are not seen before or after are
   kept, when nothing else depends on them.
 - An effect or motion held in an add menu: only the next 10 frames are drawn ahead until it is kept.

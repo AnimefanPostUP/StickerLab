@@ -279,6 +279,16 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         paint.colorFilter = null
     }
 
+    override fun drawTintedAll(c: Canvas, mask: Mask, xy: FloatArray, color: Int, alphas: IntArray) {
+        // (while the edge is repeated the shader would read it past the layer too, a copy ends there)
+        if (!GpuFast.rings || alphas.size < 2 || alphas.size > TintedCopies.MOST || EdgeClamp.on || mask.x != 0f || mask.y != 0f) return super.drawTintedAll(c, mask, xy, color, alphas)
+        val rs = GpuPorts.make("tinted copies", TintedCopies.of(alphas.size)) { TintedCopies.set(this, xy, color, alphas) }
+            ?: return super.drawTintedAll(c, mask, xy, color, alphas)
+        val l = shaded(mask.layer, rs)
+        if (GpuFast.areas) (l as? NodeLayer)?.area = Areas.grown(mask.layer.area, xy.maxOf { kotlin.math.abs(it) } + 1f)
+        l.draw(c, 0f, 0f, null)
+    }
+
     /** The layer drawn on the GPU on its own and read back (CPU pixel effects; like [drawMesh]). */
     override fun readBitmap(layer: Layer): Bitmap? {
         if (GpuFast.reads) {

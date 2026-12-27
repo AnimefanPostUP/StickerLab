@@ -1026,6 +1026,20 @@ class FrameRenderer(
         return Buffers.during(this, src, up, t, cameraView) { renderNew(src, up, t, cameraView) }
     }
 
+    /**
+     * The finished frame at loop time [t] left on the GPU as a hardware bitmap when it can be (else a
+     * software one): for whoever draws it on ([GpuVideo]). To be recycled by them.
+     */
+    fun picture(src: StickerSource, doc0: AnimDoc, t: Float): Bitmap {
+        val doc = Migration.upgrade(doc0)
+        return Buffers.during(this, src, doc, t, true) {
+            NodePictures.around({ id -> doc.element(id)?.let { el -> runCatching { src.get(el)?.sticker }.getOrNull() } }) {
+                (if (gpu) gpuFrame(src, doc, t, cameraFx = true, cameraView = true, show = true) else null)
+                    ?: Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { renderCpu(src, doc, com.subspace.stickerlab.data.FakeTime.global(doc, t), it, cameraFx = true, cameraView = true) }
+            }
+        }
+    }
+
     private fun renderNew(src: StickerSource, doc: AnimDoc, t: Float, cameraView: Boolean): Bitmap {
         // on the GPU the frame read back is handed out as it is (no second copy)
         if (gpu) gpuFrame(src, doc, t, cameraView, cameraView, show = onScreen && GpuFast.frames)?.let { return it }
@@ -1858,6 +1872,7 @@ class FrameRenderer(
         val grabs = GrabPass.current.get() as? GrabScope
         val cuts = if (until != null || (!gpu && target == null)) emptySet() else grabs?.cuts ?: emptySet()
         val before = nodes.pending
+        nodes.starts.scenes++
         var piece: Surface? = null
         var oc = oc0
         val ev = FramePerf.time("evaluate scene") { evalAt(doc0, src, t) }
@@ -1926,7 +1941,8 @@ class FrameRenderer(
                 val (scene, depth) = drawnSoFar(piece!!, deep)
                 piece = scene; oc = scene.canvas
                 deep = depth
-                nodes.pending = before
+                // (everything recorded is drawn: what no later slice needs goes, the rest still counts)
+                nodes.pending = before + nodes.starts.only(items.subList(i, items.size).mapTo(HashSet()) { it.st.el.id })
             }
             // a run of settled elements goes into one kept layer: inside it each is put onto the
             // ones below it in the run, so only plain (normal blend) elements may join, unless the
@@ -1967,6 +1983,7 @@ class FrameRenderer(
         piece?.finish()?.draw(oc0, 0f, 0f, null)
         // what comes after (the camera's effects) is not one element's
         debugEl = null
+        nodes.starts.scenes--
         return ev
     }
 
@@ -2753,6 +2770,11 @@ class FrameRenderer(
         ctx.sceneDepth = { below -> depthOnce(ev, el, below, gpu, edge, o) }
         ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, o) }
         ctx.otherBox = { id -> shapeBox(ev, id, el.id, o) }
+        // what the camera sees of the layer, for the key of effects that look at it
+        fun seen(mods: List<com.subspace.stickerlab.data.VisualMod>): String =
+            ctx.view?.takeIf { EffectReach.deep(mods).any(EffectNeeds::view) }?.let { v ->
+                "|v" + floatArrayOf(v.left, v.top, v.right, v.bottom).joinToString(",") { it.toRawBits().toString() }
+            } ?: ""
         // the element after only its first [at] effects, when that is kept: as the start of its
         // stack, or as its finished layer from before the others were added
         fun kept(at: Int): Layer? {
@@ -2764,9 +2786,10 @@ class FrameRenderer(
             else keys.keyWithout(el.id, later.mapTo(HashSet()) { it.id })
             val start = keys.prefixKey(el.id, prefix)
             val end = keyEnd(ev, st)
+            val sees = seen(prefix)
             for (time in timeParts(ev, st, prefix)) {
                 val tail = keyTail(ev, st, prefix, time = time)
-                LayerCache.find("prefix|$start|$tail|$pad|$globalSpaceOnly", nodes.pins)?.let { return it.layer }
+                LayerCache.find("prefix|$start|$tail|$pad|$globalSpaceOnly$sees", nodes.pins)?.let { return it.layer }
                 val e = finished?.let { LayerCache.find("$it|$tail$end", nodes.pins) } ?: continue
                 if (e.pad == o) return e.layer
                 // kept with more room than needed now: its middle (with less, what is out there is missing)
@@ -2791,7 +2814,7 @@ class FrameRenderer(
                 }
             }
             if (!LayerCache.available) return EdgeClamp.around(edge, edge, isBg) { effects().apply(prefix, ctx) }
-            val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly"
+            val key = "prefix|${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$pad|$globalSpaceOnly${seen(prefix)}"
             return LayerCache.get(key, nodes.pins)?.layer ?: run {
                 val t0 = System.nanoTime()
                 val had = longestKept(at)
@@ -2822,23 +2845,35 @@ class FrameRenderer(
             if (split == active.size) return pre to o
             return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(split, active.size), ctx.withLayer(pre)) } to o
         }
-        longestKept(active.size)?.let { (pre, k) ->
-            if (k == active.size) return pre to o
-            return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(k, active.size), ctx.withLayer(pre)) } to o
-        }
-        // the start of the stack looks the same all loop long and the element stays where it is:
-        // drawn once for all frames (this place was asked for in the frame before too)
-        if (gpu && keepLayers && !chainTry && sheet == null && GpuFast.still && !LayerCache.ramSaver && LayerCache.available && !LayerHistory.active(el.id)) {
-            val k = active.indexOfFirst { !stillFx(it) }
-            if (k >= 1 && still(el, active.subList(0, k))) {
-                val place = timePart(ev, st, active.subList(0, k))
-                if (places.put(el.id, place) == place) {
-                    val pre = prefixLayer(k)
-                    return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(k, active.size), ctx.withLayer(pre)) } to o
+        // the element after its first [n] effects, from as much of that as is kept
+        fun upTo(n: Int): Layer {
+            longestKept(n)?.let { (pre, k) ->
+                if (k == n) return pre
+                return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(k, n), ctx.withLayer(pre)) }
+            }
+            // the start of the stack looks the same all loop long and the element stays where it is:
+            // drawn once for all frames (this place was asked for in the frame before too)
+            if (gpu && keepLayers && !chainTry && sheet == null && GpuFast.still && !LayerCache.ramSaver && LayerCache.available && !LayerHistory.active(el.id)) {
+                val k = active.indexOfFirst { !stillFx(it) }.let { if (it < 0 || it > n) n else it }
+                if (k >= 1 && k < active.size && still(el, active.subList(0, k)) && (sampled == 0 || seen(active.subList(0, k)).isEmpty())) {
+                    val place = timePart(ev, st, active.subList(0, k)) + seen(active.subList(0, k))
+                    if (places.put(el.id, place) == place) {
+                        val pre = prefixLayer(k)
+                        return if (k == n) pre else EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(k, n), ctx.withLayer(pre)) }
+                    }
                 }
             }
+            return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(0, n), ctx) }
         }
-        return ShaderChain.around(chainTry) { EdgeClamp.around(edge, edge, isBg && !chainTry) { effects().apply(active, ctx) } } to o
+        // drawn once per slice or copy: what comes before the effect that makes them is the same picture in all
+        val at = if (GpuFast.starts && gpu && !chainTry && sheet == null && debugTimes == null && !isBg && sampled == 0) active.indexOfFirst(NodeCopies::marked) else -1
+        if (at >= 1 && active.subList(0, at).any { it.opacity > 0f }) {
+            val prefix = active.subList(0, at)
+            val pre = nodes.starts.of(el.id, "${keysOf(ev.doc).prefixKey(el.id, prefix)}|${keyTail(ev, st, prefix)}|$globalSpaceOnly${seen(prefix)}", edge, pad) { upTo(at) }
+            return EdgeClamp.around(edge, edge, isBg) { effects().apply(active.subList(at, active.size), ctx.withLayer(pre)) } to o
+        }
+        if (!chainTry) return upTo(active.size) to o
+        return ShaderChain.around(true) { effects().apply(active, ctx) } to o
     }
 
     /** Where each element with a still start was in the last frame this drew ([timePart]). */
@@ -3207,7 +3242,9 @@ class FrameRenderer(
             if (m.type == com.subspace.stickerlab.data.ModType.NODE_FX) return NodePlans.still(m, ::stillFx)
             // a rainbow or flickering glow moves without a speed
             if (m.type == com.subspace.stickerlab.data.ModType.GLOW && (m.p("rainbow") > 0f || m.p("flicker") > 0f)) return false
-            return m.type in STILL && (m.spec.param("speed") == null || m.i("speed") == 0)
+            if (m.type in STILL) return m.spec.param("speed") == null || m.i("speed") == 0
+            // (one that looks at how the element moves can differ with it in the same place)
+            return GpuFast.timeless && !EffectNeeds.motion(m) && !DepthPicture.readsScene(listOf(m)) && LoopPeriod.timeless(m)
         }
 
         /** How many frames draw grab passes for their readers after a copy was lost ([recordFrame]). */

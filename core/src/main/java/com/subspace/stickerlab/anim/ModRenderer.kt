@@ -327,6 +327,11 @@ abstract class Effects(val w: Int, val h: Int) {
     /** [mask] filled with [color] at alpha [a], moved by [dx] / [dy]. */
     abstract fun drawTinted(c: Canvas, mask: Mask, dx: Float, dy: Float, color: Int, a: Int)
 
+    /** [drawTinted] for each of [alphas], [xy] = where (dx, dy of each), one over the other ([TintedCopies]). */
+    open fun drawTintedAll(c: Canvas, mask: Mask, xy: FloatArray, color: Int, alphas: IntArray) {
+        for (k in alphas.indices) drawTinted(c, mask, xy[2 * k], xy[2 * k + 1], color, alphas[k])
+    }
+
     /** [src] in square blocks of [block] pixels (pixelate). */
     abstract fun blocks(src: Layer, c: Canvas, block: Float)
 
@@ -922,11 +927,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 val al = alphaMask(ctx.layer, r)
                 val strength = m.p("strength") * (if (m.i("speed") == 0) 1f else 0.55f + 0.45f * cos(TAU * m.i("speed") * t))
                 val col = m.c("color")
-                var s = strength
-                while (s > 0f) {
-                    drawTinted(c, al, 0f, 0f, col, alphaOf(col, min(1f, s)))
-                    s -= 1f
-                }
+                drawTintedTimes(c, al, col, strength) { alphaOf(col, it) }
                 drewOnly(c, ctx, al.layer, 0f)
                 Out.DRAWN_NO_CLIP
             }
@@ -935,15 +936,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 if (wd < 0.3f) return Out.NONE
                 val al = alphaMask(ctx.layer, 0f)
                 val col = hueShift(m.c("color"), 360f * m.i("speed") * t)
-                val rings = if (wd > 6f) 3 else if (wd > 2.5f) 2 else 1
-                for (ring in 1..rings) {
-                    val rr = wd * ring / rings
-                    val steps = (8 + rr * 2).toInt().coerceIn(8, 32)
-                    for (k in 0 until steps) {
-                        val ang = TAU * k / steps
-                        drawTinted(c, al, rr * cos(ang), rr * sin(ang), col, Color.alpha(col))
-                    }
-                }
+                drawTintedRings(c, al, col, wd)
                 drewOnly(c, ctx, al.layer, wd)
                 Out.DRAWN_NO_CLIP
             }

@@ -135,11 +135,7 @@ private fun Effects.glowMore(m: VisualMod, ctx: ModContext, c: Canvas): Effects.
     if (m.p("flicker") > 0f) strength *= 1f - m.p("flicker") * 0.6f * (0.5f + 0.5f * jitter(t, 7, 1.9f))
     var col = m.c("color")
     if (m.p("rainbow") > 0.5f) col = Color.HSVToColor(Color.alpha(col), floatArrayOf(360f * frac(t * max(1, abs(m.i("speed")))), 0.85f, 1f))
-    var s = strength
-    while (s > 0f) {
-        drawTinted(c, al, 0f, 0f, col, alphaOf(col, min(1f, s)))
-        s -= 1f
-    }
+    drawTintedTimes(c, al, col, strength) { alphaOf(col, it) }
     return Effects.Out.DRAWN_NO_CLIP
 }
 

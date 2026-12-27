@@ -40,6 +40,27 @@ class StillLayersTest {
         }
     }
 
+    /** Every effect found not to change ([LoopPeriod.TIMELESS]) counts when switched on, with the settings that was found with. */
+    @Test
+    fun allUnchangingEffectsAreStill() {
+        val was = GpuFast.timeless
+        try {
+            val plain = VisualMod("d", ModType.DUOTONE).let { it.copy(params = it.spec.params.associate { p -> p.key to p.default } + ("speed" to 0f)) }
+            GpuFast.timeless = false
+            assertFalse(FrameRenderer.still(sticker, listOf(plain)))
+            GpuFast.timeless = true
+            assertTrue(FrameRenderer.still(sticker, listOf(plain, glow(0f))))
+            assertFalse(FrameRenderer.still(sticker, listOf(plain, VisualMod("w", ModType.WAVE, params = mapOf("speed" to 1f)))))
+            assertFalse(FrameRenderer.still(sticker, listOf(plain.copy(anchor = AnchorRef(AnchorMode.NAMED, "an_1")))))
+            // they look at where the element was
+            for (t in EffectNeeds.MOTION) assertFalse(t.name, FrameRenderer.still(sticker, listOf(VisualMod.create(t))))
+            // only with a setting as it was
+            val (type, keys) = LoopPeriod.TIMELESS.entries.first { (t, k) -> k.isNotEmpty() && t !in EffectNeeds.MOTION && VisualMod.create(t).spec.param("speed") == null && FrameRenderer.still(sticker, listOf(VisualMod.create(t))) }
+            val m = VisualMod.create(type); val p = m.spec.param(keys[0])!!
+            assertFalse(type.name, FrameRenderer.still(sticker, listOf(m.copy(params = m.params + (p.key to if (p.default == p.max) p.min else p.max)))))
+        } finally { GpuFast.timeless = was }
+    }
+
     @Test
     fun effectFollowingAnAnchorChangesOverTime() {
         val shadow = VisualMod("s", ModType.SHADOW, anchor = AnchorRef(AnchorMode.NAMED, "an_1"))

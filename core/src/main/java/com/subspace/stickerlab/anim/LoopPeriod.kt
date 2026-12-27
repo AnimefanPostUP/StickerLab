@@ -30,6 +30,15 @@ object LoopPeriod {
         return keys.all { k -> m.spec.param(k)?.let { m.p(k) == it.default } ?: true }
     }
 
+    /**
+     * Effect [m] draws the same at every moment of the loop with the element in the same place, as far
+     * as is known: one of [TIMELESS], and nothing of it that the list was not made with. (A Node effect: [NodePlans.still].)
+     */
+    fun timeless(m: VisualMod): Boolean =
+        !com.subspace.stickerlab.data.SharedFx.used(m) && !com.subspace.stickerlab.data.ExtraSpecs.used(m) &&
+            m.anchor.mode == AnchorMode.DEFAULT && m.timing.isLinear && m.cutElement == null &&
+            (!BorderFill.on(m) || m.i("flow") == 0) && (m.spec.param("speed") == null || m.i("speed") == 0) && holds(m, TIMELESS)
+
     /** Off: every frame is drawn (to compare). */
     @Volatile var enabled = true
 
