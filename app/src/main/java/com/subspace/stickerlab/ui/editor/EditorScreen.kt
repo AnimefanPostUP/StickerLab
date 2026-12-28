@@ -1,13 +1,13 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.home.SettingsHeader
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.zIndex
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -38,10 +38,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -51,7 +47,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,7 +61,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Input
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -75,18 +69,13 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.OpenWith
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerticalSplit
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Colorize
-import androidx.compose.material.icons.filled.FormatColorReset
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -97,7 +86,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Settings
 import com.subspace.stickerlab.ui.home.SettingsContent
-import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
@@ -113,7 +101,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.Edit
@@ -155,7 +142,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -198,10 +184,6 @@ private enum class EditorTab(
 ) {
     LAYERS("Layers", AppIcons.Hierarchy),
     ELEMENT("Element", Icons.Filled.Tune),
-    MOTION(
-        "Motion", Icons.Filled.Animation, { it.selected?.motion?.on ?: true },
-        { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(motion = e.motion.copy(on = v)) } },
-    ),
     /** Only for an element with Bones: the bone system's settings and its bones. */
     BONES(
         "Bones", Icons.Filled.Accessibility,
@@ -211,6 +193,10 @@ private enum class EditorTab(
                 e.copy(mods = e.mods.map { if (it.type == com.subspace.stickerlab.data.ModType.BEND) it.copy(on = v) else it })
             }
         },
+    ),
+    MOTION(
+        "Motion", Icons.Filled.Animation, { it.selected?.motion?.on ?: true },
+        { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(motion = e.motion.copy(on = v)) } },
     ),
     EFFECTS(
         // the master switch: each effect keeps its own on / off ([com.subspace.stickerlab.data.FxSwitch])
@@ -312,12 +298,19 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     LaunchedEffect(openEffects) { vm.setOpenEffects(openEffects) }
     /** The Texture whose drawing is open in the Texture Editor. */
     var textureEditor by rememberSaveable { mutableStateOf<String?>(null) }
-    var viewUnlocked by rememberSaveable { mutableStateOf(false) }
+    // (the lock for all projects, the view's place for each)
+    val viewUnlocked = prefs.viewUnlocked
+    val setViewUnlocked = { on: Boolean -> vm.appPrefs.update { it.copy(viewUnlocked = on) } }
     // name of an element picked in the small hierarchy, shown for a moment over the preview
     var pickedName by remember { mutableStateOf<String?>(null) }
     var pickedTick by remember { mutableStateOf(0) }
     LaunchedEffect(pickedTick) { if (pickedName != null) { kotlinx.coroutines.delay(3000); pickedName = null } }
-    var previewView by remember { mutableStateOf(PreviewView()) }
+    val viewStore = remember { ViewStore(ctx) }
+    var previewView by remember(projectId) { mutableStateOf(viewStore.of(projectId)) }
+    LaunchedEffect(previewView) { kotlinx.coroutines.delay(300); viewStore.keep(projectId, previewView) }
+    // (closed right after moving it)
+    val viewNow by rememberUpdatedState(previewView)
+    androidx.compose.runtime.DisposableEffect(projectId) { onDispose { viewStore.keep(projectId, viewNow) } }
     val addGallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.addImage(uri) }
     val addFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.addImage(uri) }
     // Media: import a picture, then hand it on (a global value, an image's picture)
@@ -356,7 +349,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     var videoLoops by remember(ui.doc.output.frames, ui.doc.output.fps) { mutableStateOf(com.subspace.stickerlab.anim.VideoExport.autoLoops(ui.doc)) }
     var savePresetDialog by remember { mutableStateOf(false) }
     var deletePreset by remember { mutableStateOf<Prefab?>(null) }
-    var backgroundOpen by remember { mutableStateOf(false) }
     val doc = ui.doc
 
     // color picker (hovering panel) and the eyedropper (tap the image)
@@ -496,7 +488,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     BackHandler(enabled = curveFor != null) { curveFor = null }
     BackHandler(enabled = rotatePath != null) { vm.commit(); rotatePath = null }
     BackHandler(enabled = nodeEdit != null) { nodeEdit = null }
-    BackHandler(enabled = eyedrop != null || colorReq != null || backgroundOpen || propPath != null || addEffectOpen || addMotionOpen || ui.placing != null) {
+    BackHandler(enabled = eyedrop != null || colorReq != null || propPath != null || addEffectOpen || addMotionOpen || ui.placing != null) {
         when {
             eyedrop != null && colorReq == null -> eyedrop = null
             colorReq != null -> cancelColor()
@@ -504,7 +496,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             addEffectOpen -> { addEffectOpen = false; fxStack = null }
             addMotionOpen -> if (moStack != null) closeMotions(true) else addMotionOpen = false
             ui.placing != null -> vm.startPlacing(null)
-            else -> backgroundOpen = false
         }
     }
     val propHost = remember(doc) {
@@ -567,9 +558,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         }) { Icon(if (shown) Icons.Filled.UnfoldLess else Icons.Filled.UnfoldMore, if (shown) "Hide the preview's buttons" else "Show the preview's buttons") }
                     }
                     if (folded) FoldedPreviewTools(
-                        ui, vm, prefs, button, viewUnlocked, onUnlock = { viewUnlocked = it; if (!it) previewView = PreviewView() },
-                        onFit = if (viewUnlocked && !previewView.isDefault) ({ previewView = PreviewView() }) else null,
-                        onBackground = { backgroundOpen = true },
+                        ui, vm, prefs, button, viewUnlocked, onUnlock = setViewUnlocked,
+                        onFit = if (!previewView.isDefault) ({ previewView = PreviewView() }) else null,
                     )
                     IconButton(modifier = button, onClick = vm::undo, enabled = ui.canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, "Undo") }
                     IconButton(modifier = button, onClick = vm::redo, enabled = ui.canRedo) { Icon(Icons.AutoMirrored.Filled.Redo, "Redo") }
@@ -707,7 +697,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     val side = prefs.previewToolsSide
                     // ViewButtons, top right of the preview
                     val previewViewButtons: @Composable () -> Unit = {
-                        if (viewUnlocked && !previewView.isDefault) {
+                        if (!previewView.isDefault) {
                             ViewButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() }, narrow = side)
                         }
                         ViewButton(
@@ -717,9 +707,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         )
                         ViewButton(
                             if (viewUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
-                            if (viewUnlocked) "View unlocked: pinch to zoom, drag to pan (tap to lock and fit)" else "Unlock the view (zoom and pan)",
+                            if (viewUnlocked) "View unlocked: pinch to zoom, drag to pan (tap to lock it there, hold to fit)" else "Unlock the view (zoom and pan)",
                             !viewUnlocked,
-                            onClick = { viewUnlocked = !viewUnlocked; if (!viewUnlocked) previewView = PreviewView() },
+                            onClick = { setViewUnlocked(!viewUnlocked) },
                             onLongClick = { previewView = PreviewView() }, narrow = side,
                         )
                         // which helper drawings and elements show, one by one or all
@@ -763,10 +753,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                 item("Exact distortions", prefs.exactPreview) { it.copy(exactPreview = !it.exactPreview) }
                             }
                         }
-                        ViewButton(
-                            AppIcons.Checker, "Preview background (hold for options)", backgroundOpen,
-                            onClick = { backgroundOpen = !backgroundOpen }, onLongClick = { backgroundOpen = true }, narrow = side,
-                        )
                     }
                     // the buttons in the top corners: the transform tools (left) and the preview's buttons (right)
                     val toolsShown = prefs.previewToolsShown
@@ -1067,7 +1053,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                     ui, vm, slots[ClipKind.EFFECT].orEmpty(),
                                     onAdd = { addEffectOpen = true }, onColor = openPathColor, onPlace = vm::startPlacing,
                                     onTiming = { curveFor = it },
-                                    onPopup = { id -> ui.selected?.let { effectPopup = it.id to id } },
+                                    // (again on the same one: closed)
+                                    onPopup = { id -> ui.selected?.let { e -> effectPopup = (e.id to id).takeIf { it != effectPopup } } },
                                 )
                             }
                             EditorTab.RESOURCES -> {
@@ -1107,30 +1094,15 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 }
                 }
             }
-            // an effect's compact settings: under the panels that open from it (colors, a value's menu, curves)
+            // the small variant of an effect's property panel (its bar's …): under the panels that open from it
             effectPopup?.takeIf { ui.rigTool == null }?.let { (elId, modId) ->
-                CompositionLocalProvider(LocalPropHost provides propHost, LocalBlendPreviews provides vm) { ProvideNodeEditor({ nodeEdit = it }) {
-                    EffectPropertyPopup(
-                        elId, modId, ui, vm, landscape, onColor = openPathColor, onPlace = vm::startPlacing,
-                        onTiming = { curveFor = it }, onAdd = { addEffectOpen = true }, onClose = { effectPopup = null },
-                    )
-                } }
+                EffectPropertyPopup(
+                    elId, modId, ui, vm, slots, landscape,
+                    onOpenPanel = { propPath = Props.mod(elId, modId); effectPopup = null }, onClose = { effectPopup = null },
+                )
             }
             // where the panels hover: over the bottom, in landscape over the panels on the right
             val panelPlace = if (landscape) Modifier.align(Alignment.BottomEnd).width(sidePanelWidth(prefs)) else Modifier.align(Alignment.BottomCenter)
-            HoverPanel(
-                visible = backgroundOpen,
-                onClose = { backgroundOpen = false },
-                modifier = panelPlace,
-                header = { Text("Preview background", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
-            ) {
-                BackgroundGrid(
-                    prefs.background, Color(prefs.customBackgroundArgb), Color(doc.output.matteArgb),
-                    onSelect = { b -> vm.appPrefs.update { it.copy(background = b) } },
-                    onEditCustom = { openColor(customBgRequest()) },
-                )
-                Hint("Only for viewing: the GIF itself is transparent or uses the Output background.")
-            }
             HoverPanel(
                 visible = rotatePath != null,
                 onClose = { vm.commit(); rotatePath = null },
@@ -1461,14 +1433,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 height = if (landscape) settingsHeight(prefs, true) else dockHeight,
                 onHeight = dockOnHeight ?: { keepSettingsHeight(vm.appPrefs, true, it) },
                 edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
-                header = { Text("Settings", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
+                header = { SettingsHeader(settingsTab) },
                 subHeader = { com.subspace.stickerlab.ui.home.SettingsTabs(settingsTab) { settingsTab = it } },
             ) {
                 if (ui.loaded) androidx.compose.material3.FilledTonalButton(onClick = { settingsOpen = false; savesOpen = true }, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
                     Icon(Icons.Filled.History, null, Modifier.size(18.dp))
                     Text("Saves & deleted elements…", Modifier.padding(start = 8.dp))
                 }
-                SettingsContent(settingsTab, prefs, vm.appPrefs)
+                SettingsContent(settingsTab, prefs, vm.appPrefs, matte = doc.output.matteArgb, onBackgroundColor = { openColor(customBgRequest()) })
             }
             HoverPanel(
                 visible = propPath != null,

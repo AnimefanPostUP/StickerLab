@@ -1,5 +1,12 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,7 +19,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -95,6 +101,7 @@ fun BoneTimeline(tool: RigTool, el: Element, doc: AnimDoc, vm: EditorViewModel, 
     Column(modifier.fillMaxWidth().background(c.surfaceContainerLow).padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             TlButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", false) { vm.setPlaying(!playing) }
+            FrameButtons(vm, doc.markers.isNotEmpty())
             TlButton(Icons.Filled.SkipPrevious, "Previous keyframe of the bone", false, enabled = picked != null) { vm.stepBoneKey(-1) }
             TlButton(Icons.Filled.SkipNext, "Next keyframe of the bone", false, enabled = picked != null) { vm.stepBoneKey(1) }
             TlButton(
@@ -228,6 +235,38 @@ private fun DrawScope.diamond(k: BoneKey, cy: Float, col: Color, picked: Boolean
     drawPath(path, Color.Black.copy(alpha = 0.6f), style = Stroke(3.dp.toPx()))
     drawPath(path, if (picked) Color.White else col)
     if (picked) drawPath(path, col, style = Stroke(1.5.dp.toPx()))
+}
+
+/**
+ * Goes through the loop's frames: one back or on, and a jump back or on (how far: the last button; from marker to marker too).
+ * [playing] set: the play button between them.
+ */
+@Composable
+internal fun FrameButtons(vm: EditorViewModel, markers: Boolean, playing: Boolean? = null) {
+    val prefs by vm.appPrefs.settings.collectAsState()
+    val by = prefs.timelineJump
+    val far = if (by == 0) "marker" else "$by frames"
+    val jump = { dir: Int -> if (by == 0) vm.jumpMarker(dir) else vm.stepFrame(dir * by) }
+    TlButton(Icons.Filled.KeyboardDoubleArrowLeft, "Jump back: $far", false, enabled = by > 0 || markers) { jump(-1) }
+    TlButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "One frame back", false) { vm.stepFrame(-1) }
+    if (playing != null) TlButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause the timeline" else "Play the timeline", false) { vm.setPlaying(!playing) }
+    TlButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "One frame on", false) { vm.stepFrame(1) }
+    TlButton(Icons.Filled.KeyboardDoubleArrowRight, "Jump on: $far", false, enabled = by > 0 || markers) { jump(1) }
+    Box {
+        var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        Box(
+            Modifier.height(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable(onClickLabel = "How far the jump buttons go") { open = true }.padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(if (by == 0) "⚑ ▾" else "$by ▾", fontSize = 12.sp) }
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            for (n in listOf(2, 5, 10, 25, 0)) androidx.compose.material3.DropdownMenuItem(
+                text = { Text(if (n == 0) "Marker to marker" else "$n frames", fontSize = 13.sp) },
+                trailingIcon = { if (n == by) Icon(Icons.Filled.Check, "Chosen", Modifier.size(16.dp)) },
+                onClick = { open = false; vm.appPrefs.update { it.copy(timelineJump = n) } },
+            )
+        }
+    }
 }
 
 @Composable

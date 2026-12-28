@@ -83,6 +83,9 @@ Open **Layers › Timeline**. Fold out an element to see its curves over one loo
 curves of its motions, animated effects and value curves. Tap a curve to edit it. Curves can be
 copied, pasted and linked so several share one global curve.
 
+The buttons above it go **one frame** back or on and **jump** further; how far (2, 5, 10, 25 frames or from marker to marker) is
+picked beside them. The bones' timeline has them too.
+
 ## Debug view
 
 **Layers › Debug** draws the frame step by step up to the selected element and shows roughly

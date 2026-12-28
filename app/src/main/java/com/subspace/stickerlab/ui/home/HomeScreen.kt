@@ -59,11 +59,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -135,9 +132,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -147,14 +142,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.subspace.stickerlab.data.AppPrefs
-import com.subspace.stickerlab.data.AppSettings
 import com.subspace.stickerlab.data.LabMeta
 import com.subspace.stickerlab.data.LabStore
-import com.subspace.stickerlab.ui.common.CompactSlider
-import com.subspace.stickerlab.ui.common.CompactToggle
-import com.subspace.stickerlab.ui.common.HoldHintSetting
 import com.subspace.stickerlab.ui.common.HoverPanel
-import com.subspace.stickerlab.ui.common.Tracks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -741,7 +731,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                 height = com.subspace.stickerlab.ui.editor.settingsHeight(prefs, wide),
                 onHeight = { com.subspace.stickerlab.ui.editor.keepSettingsHeight(appPrefs, wide, it) },
                 edge = if (wide) Modifier.sidePanelResize(appPrefs) else null,
-                header = { Text("Settings", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
+                header = { SettingsHeader(settingsTab) },
                 subHeader = { SettingsTabs(settingsTab) { settingsTab = it } },
             ) {
                 SettingsContent(settingsTab, prefs, appPrefs)

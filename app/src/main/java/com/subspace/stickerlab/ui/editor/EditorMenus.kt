@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.Edit
+import com.subspace.stickerlab.ui.common.EditorButton
 import androidx.compose.material.icons.filled.Loop
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Explore
@@ -345,7 +347,7 @@ fun MotionMenu(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, on
                 "Bones: ${el.rig.bones.size} bones" + if (b.on) "" else " (off)", Modifier.weight(1f), fontSize = 13.sp,
                 fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
-            androidx.compose.material3.TextButton(onClick = { vm.startRig(el.id) }) { Text("Edit bones", fontSize = 12.sp) }
+            EditorButton("Edit bones", Icons.Filled.Edit) { vm.startRig(el.id) }
         }
     }
     val cards = remember(el.id) { CardDrag() }

@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.EditorButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,10 +71,7 @@ internal val LocalTextureEditor = compositionLocalOf<((String) -> Unit)?> { null
 @Composable
 internal fun TextureMenu(el: Element, vm: EditorViewModel, onOpen: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilledTonalButton(onOpen, Modifier.height(36.dp)) {
-            Icon(Icons.Filled.Brush, null, Modifier.size(18.dp))
-            Text("  Texture Editor", fontSize = 13.sp)
-        }
+        EditorButton("Texture Editor", Icons.Filled.Brush, onClick = onOpen)
         if (el.shape.isNotEmpty()) TextButton({ vm.editSel(f = ArtElements::plain) }) { Text("Back to the shape", fontSize = 12.sp) }
     }
     Hint(
@@ -86,9 +83,6 @@ internal fun TextureMenu(el: Element, vm: EditorViewModel, onOpen: () -> Unit) {
 /** Under a Shape's settings: makes it a Texture and opens the Texture Editor on it. */
 @Composable
 internal fun ToTextureButton(el: Element, vm: EditorViewModel, onOpen: () -> Unit) {
-    TextButton({ vm.editSel(f = ArtElements::withDrawing); onOpen() }, Modifier.height(36.dp)) {
-        Icon(Icons.Filled.Brush, null, Modifier.size(18.dp))
-        Text("  Turn into a Texture", fontSize = 13.sp)
-    }
+    EditorButton("Turn into a Texture", Icons.Filled.Brush) { vm.editSel(f = ArtElements::withDrawing); onOpen() }
     Hint("As a Texture it can be drawn on and built out of several parts in the Texture Editor.")
 }

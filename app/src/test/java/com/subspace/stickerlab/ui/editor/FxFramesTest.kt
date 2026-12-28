@@ -11,7 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** An effect's frames preview: the effect with its settings, as tiles over the loop. */
+/** The preview in an effect's header: the effect with its settings, a few frames of the loop. */
 @RunWith(RobolectricTestRunner::class)
 class FxFramesTest : RealEditor() {
     private val hue = VisualMod.create(ModType.RAINBOW); private val glow = VisualMod.create(ModType.GLOW)
@@ -30,18 +30,22 @@ class FxFramesTest : RealEditor() {
         assertNull(fxFramesDoc(doc, el, "gone", true))
     }
 
-    @Test fun nineTilesUnderTheBar() {
+    @Test fun aPreviewInTheHeaderThatPlays() {
         open(doc)
-        fun tiles() = nodes().count { text(it).matches(Regex("Frame \\d+")) }
-        assertEquals(0, tiles())
-        click("Frames preview: the effect over the loop")
-        find("Frame 1"); repeat(60) { if (tiles() < 9) idle(5) }
-        assertEquals(9, tiles())
-        System.getenv("SHEET_DIR")?.let { dir ->
-            root.draw(android.graphics.Canvas(sheet)); java.io.File(dir, "frames.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        val small = find("Preview of ${hue.title}").boundsInRoot
+        assertTrue("$small", small.width in 40f..48f && small.height in 40f..48f)
+        // drawn, and other frames as time goes on
+        fun picture(): Int {
+            root.draw(android.graphics.Canvas(sheet))
+            var h = 0; for (y in 0 until 40 step 2) for (x in 0 until 40 step 2) h = h * 31 + sheet.getPixel(small.left.toInt() + 2 + x, small.top.toInt() + 2 + y)
+            return h
         }
-        prefs.update { it.copy(fxFrames = 4) }; idle(20); find("Frame 1"); repeat(60) { if (tiles() != 4) idle(5) }
-        assertEquals(4, tiles())
-        click("Hide the frames preview"); assertEquals(0, tiles())
+        val seen = HashSet<Int>(); repeat(60) { seen += picture(); idle(4) }
+        assertTrue("${seen.size}", seen.size > 1)
+        System.getenv("SHEET_DIR")?.let { dir -> java.io.File(dir, "fxheader.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        click("Preview of ${hue.title}"); inMenu { find("${hue.title}, bigger"); find("Frames"); click("Only this effect") }
+        assertEquals(false, prefs.settings.value.fxFramesAlone)
+        prefs.update { it.toggled(com.subspace.stickerlab.data.FxBarItem.FRAMES) }; idle(20)
+        assertEquals(0, nodes().count { text(it).startsWith("Preview of ") })
     }
 }

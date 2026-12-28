@@ -67,8 +67,8 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - Any number per element: order, blend mode, opacity, on / off
 - Tabs: Effects, Decals, Backgrounds, Screen space, Borders, Text
 - Variants of an effect, and your own saved ones
-- Compact settings: an effect's settings squeezed into a small window that can be moved
-- Frames preview: an effect with its settings as tiles over the loop, 1 to 36 frames
+- Effects and nodes: copy, paste, link, variants in a small window that can be moved
+- Animated preview of every effect in its header, 1 to 36 frames of the loop
 - **Where:** everywhere, edge, middle, one side, bright or dark parts, one color, around a point
 - **When:** always, once, bursts, double beat, random moments, 8 steps
 - **Gradient** in place of an effect's colors
@@ -113,5 +113,6 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 ## Editor
 
 - Portrait and landscape, panels of adjustable size
-- Preview through the camera, solo, helper drawings, preview backgrounds
-- Performance mode, power save, RAM saver, performance overlay, frame debugger
+- Preview through the camera, focus on the selected element, helper drawings, preview backgrounds, zoom and lock kept per project
+- Timeline with step and jump buttons (frames or markers)
+- Playback of every 2nd or 4th frame while editing, performance mode, power save, RAM saver, performance overlay, frame debugger

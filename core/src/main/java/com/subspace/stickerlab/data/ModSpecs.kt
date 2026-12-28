@@ -3,7 +3,7 @@ package com.subspace.stickerlab.data
 import kotlinx.serialization.Serializable
 
 /** How a slider's track looks (mapped to the UI's slider tracks). */
-enum class TrackHint { PLAIN, SPEED, ANGLE, HUE, WIDTH, HEIGHT, NOISE, RAINBOW, STROBE, INVERT, SATURATION, EXPOSURE, CONTRAST, SOFTNESS, OPACITY }
+enum class TrackHint { PLAIN, SPEED, ANGLE, HUE, WIDTH, HEIGHT, NOISE, RAINBOW, STROBE, INVERT, SATURATION, EXPOSURE, CONTRAST, SOFTNESS, OPACITY, VIEW_ANGLE, LAYERS, DEPTH }
 
 enum class ParamKind { FLOAT, INT, CHOICE, BOOL }
 

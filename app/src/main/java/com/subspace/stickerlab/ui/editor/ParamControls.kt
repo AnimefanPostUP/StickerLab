@@ -91,6 +91,9 @@ fun trackOf(h: TrackHint): SliderTrack = when (h) {
     TrackHint.CONTRAST -> Tracks.Contrast
     TrackHint.SOFTNESS -> Tracks.Softness
     TrackHint.OPACITY -> Tracks.Overlay
+    TrackHint.VIEW_ANGLE -> LabTracks.ViewAngle
+    TrackHint.LAYERS -> LabTracks.Layers
+    TrackHint.DEPTH -> LabTracks.Depth
 }
 
 private fun fmt(spec: ParamSpec) = spec.format ?: when (spec.kind) {
@@ -116,6 +119,8 @@ fun ParamControl(
     ownRange: Boolean = true,
     /** The slider's track instead of the spec's ([trackOf]). */
     track: SliderTrack? = null,
+    /** The slider's color, as of what it belongs to. */
+    tint: androidx.compose.ui.graphics.Color? = null,
 ) {
     val host = LocalPropHost.current
     val icon = icon ?: paramIcon(spec0.key, spec0.label)
@@ -138,7 +143,7 @@ fun ParamControl(
         ParamKind.FLOAT, ParamKind.INT -> CompactSlider(
             spec.label, value, spec.min..spec.max, spec.default,
             { v -> onChange(spec.clamp(v)) }, onCommit, fmt(spec),
-            icon = icon, track = track ?: trackOf(spec.track), propPath = path, whole = spec.kind == ParamKind.INT,
+            icon = icon, track = track ?: trackOf(spec.track), propPath = path, whole = spec.kind == ParamKind.INT, tint = tint,
         )
         ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f) { v -> onChange(if (v) 1f else 0f); onCommit() }
         ParamKind.CHOICE -> if (Directions.signs(spec).isNotEmpty()) {

@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.home
 
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -47,9 +49,35 @@ fun SettingsTabs(tab: Int, onTab: (Int) -> Unit) {
     com.subspace.stickerlab.ui.common.SubNavbar(if (debug) SETTINGS_TABS + "Debug" else SETTINGS_TABS, tab, Modifier.padding(bottom = 6.dp), height = 32.dp, onSelect = onTab)
 }
 
+/** The foldouts of each tab, for the button that folds them all. */
+private val SETTINGS_FOLDS = listOf(
+    listOf("layout", "background", "hierarchy", "holdhints"), listOf("sliders", "touch"),
+    listOf("rendering", "ram", "previewres", "nodeeditor", "nodepreviews"), listOf("precalc", "cachedonly"), listOf("backup", "saves", "trash"),
+    listOf("projectbench", "debugchoose", "debugrun"),
+).map { l -> l.map { "settings/$it" } }
+
+/** The settings' top bar: its title, and the button that folds or unfolds all groups of [tab]. */
+@Composable
+fun androidx.compose.foundation.layout.RowScope.SettingsHeader(tab: Int) {
+    Text("Settings", Modifier.weight(1f), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+    val folds = com.subspace.stickerlab.ui.common.Folds
+    folds.Init()
+    val keys = SETTINGS_FOLDS.getOrElse(tab) { emptyList() }
+    val open = keys.any { folds.isOpen(it, default = it != "settings/debugchoose") }
+    com.subspace.stickerlab.ui.editor.MiniButton(
+        if (open) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown, if (open) "Fold all settings" else "Unfold all settings",
+    ) { com.subspace.stickerlab.ui.common.setFolds(keys, !open) }
+}
+
 /** The settings of tab [tab] ([SETTINGS_TABS]), each group a foldout. */
 @Composable
-fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs) {
+fun ColumnScope.SettingsContent(
+    tab: Int, prefs: AppSettings, appPrefs: AppPrefs,
+    /** The project's edge color, shown by the background that is it. */
+    matte: Int = prefs.defaultOutput.matteArgb,
+    /** Picks the preview background's own color (null: not here). */
+    onBackgroundColor: (() -> Unit)? = null,
+) {
     fun set(f: (AppSettings) -> AppSettings) = appPrefs.update(f)
     when (tab) {
         0 -> {
@@ -89,7 +117,7 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "Effect and motion menus: favorites in a section of their own at the top (off: only marked with a star where they are)", prefs.favoritesFirst, title = "Favorites first",
                 ) { v -> set { it.copy(favoritesFirst = v) } }
                 CompactToggle(
-                    "The preview's buttons (lock, eye, background …) go in a column down the right side and the transform tools down the left, instead of a row along the top",
+                    "The preview's buttons (lock, eye …) go in a column down the right side and the transform tools down the left, instead of a row along the top",
                     prefs.previewToolsSide, title = "Tools on the sides",
                 ) { v -> set { it.copy(previewToolsSide = v) } }
                 Text("Effect & motion settings", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
@@ -100,6 +128,13 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "Containers: an effect's or motion's settings sit in bundles (Look, Mix · Color, Motion · Place) behind buttons " +
                         "on top of them; the picked one shows. Foldouts: every group is its own box that folds, all below each other.",
                 )
+            }
+            Foldout("settings/background", "Preview background", Icons.Filled.GridView) {
+                com.subspace.stickerlab.ui.editor.BackgroundGrid(
+                    prefs.background, androidx.compose.ui.graphics.Color(prefs.customBackgroundArgb), androidx.compose.ui.graphics.Color(matte),
+                    onSelect = { b -> set { it.copy(background = b) } }, onEditCustom = onBackgroundColor,
+                )
+                Note("Behind the picture in the editor, only for viewing: the export is transparent or has the background set in the Output tab.")
             }
             Foldout("settings/hierarchy", "Hierarchy", Icons.Filled.ViewDay) {
                 CompactToggle(
@@ -151,6 +186,11 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
         }
         2 -> {
             Foldout("settings/rendering", "Rendering", Icons.Filled.Bolt) {
+                Text("Playback frames (editor only)", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+                SegmentedBar(
+                    AppSettings.PLAY_DIVISORS.map { d -> if (d == 1) "All" else "÷$d" }, AppSettings.PLAY_DIVISORS.indexOf(prefs.playEvery).coerceAtLeast(0), Modifier.fillMaxWidth(),
+                ) { i -> set { it.copy(playEvery = AppSettings.PLAY_DIVISORS[i]) } }
+                Note("÷2 and ÷4: the editor plays and draws ahead only every 2nd or 4th frame, at the same speed. Less to draw and less memory while working; exports have every frame.")
                 CompactToggle(
                     "Preview and exports drawn on the graphics chip (off = CPU, slower)", prefs.gpuEffects, title = "GPU rendering",
                 ) { v ->

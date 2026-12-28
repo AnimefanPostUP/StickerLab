@@ -391,7 +391,7 @@ object NodeLib2 {
                 outF("value") { math(prop("op"), f("a"), f("b"), f("c")).let { if (prop("clamp") == 1) ir.clamp01(it) else it } }
             },
             NodeDef(
-                "vector_math", "Vector math", NodeCat.CONVERTER, "A math operation on vectors.",
+                "vector_math", "Vector math", NodeCat.VECTOR, "A math operation on vectors.",
                 listOf(vIn("a", "Vector"), vIn("b", "Vector"), vIn("c", "Vector"), fIn("scale", "Scale", 1f), fIn("angle", "Angle °", 0f)),
                 listOf(vOut("vector", "Vector"), fOut("value", "Value")),
                 listOf(choice("op", "Operation", 0, *VMATH.toTypedArray())),
@@ -475,7 +475,7 @@ object NodeLib2 {
                 outF("result") { ir.mix(f("a"), f("b"), if (prop("clamp") == 1) ir.clamp01(f("fac")) else f("fac")) }
             },
             NodeDef(
-                "mix_vector", "Mix vector", NodeCat.CONVERTER, "Between vectors A and B by Factor.",
+                "mix_vector", "Mix vector", NodeCat.VECTOR, "Between vectors A and B by Factor.",
                 listOf(fIn("fac", "Factor", 0.5f, 0f, 1f), vIn("a", "A"), vIn("b", "B")),
                 listOf(vOut("result", "Result")),
             ) {
@@ -485,7 +485,7 @@ object NodeLib2 {
                 }
             },
             NodeDef(
-                "separate_color", "Separate color", NodeCat.CONVERTER, "A color's channels (RGB or HSV) and alpha.",
+                "separate_color", "Separate color", NodeCat.COLOR, "A color's channels (RGB or HSV) and alpha.",
                 listOf(cIn("color", "Color", implicit = Implicit.ELEMENT_COLOR)),
                 listOf(fOut("r", "Red"), fOut("g", "Green"), fOut("b", "Blue"), fOut("a", "Alpha")),
                 listOf(choice("mode", "Mode", 0, "RGB", "HSV")),
@@ -495,7 +495,7 @@ object NodeLib2 {
                 outF("r") { cc.x }; outF("g") { cc.y }; outF("b") { cc.z }; outF("a") { cc.w }
             },
             NodeDef(
-                "combine_color", "Combine color", NodeCat.CONVERTER, "A color from its channels (RGB or HSV) and alpha.",
+                "combine_color", "Combine color", NodeCat.COLOR, "A color from its channels (RGB or HSV) and alpha.",
                 listOf(fIn("r", "Red", 0f, 0f, 1f), fIn("g", "Green", 0f, 0f, 1f), fIn("b", "Blue", 0f, 0f, 1f), fIn("a", "Alpha", 1f, 0f, 1f)),
                 listOf(cOut("color", "Color")),
                 listOf(choice("mode", "Mode", 0, "RGB", "HSV")),
@@ -503,13 +503,13 @@ object NodeLib2 {
                 out("color") { if (prop("mode") == 1) hsv2rgb(f("r"), f("g"), f("b"), f("a")) else rgba(f("r"), f("g"), f("b"), f("a")) }
             },
             NodeDef(
-                "separate_xyz", "Separate XYZ", NodeCat.CONVERTER, "A vector's parts (W: of a vector with 4 values or a color, else 1).",
+                "separate_xyz", "Separate XYZ", NodeCat.VECTOR, "A vector's parts (W: of a vector with 4 values or a color, else 1).",
                 listOf(vIn("vector", "Vector", w = 1f)), listOf(fOut("x", "X"), fOut("y", "Y"), fOut("z", "Z"), fOut("w", "W")),
             ) {
                 outF("x") { v("vector").x }; outF("y") { v("vector").y }; outF("z") { v("vector").z }; outF("w") { v("vector").w }
             },
             NodeDef(
-                "combine_xyz", "Combine XYZ", NodeCat.CONVERTER, "A vector from its parts.",
+                "combine_xyz", "Combine XYZ", NodeCat.VECTOR, "A vector from its parts.",
                 listOf(fIn("x", "X"), fIn("y", "Y"), fIn("z", "Z"), fIn("w", "W", 1f)), listOf(vOut("vector", "Vector")),
                 listOf(choice("size", "Values", 1, "Vec 2", "Vec 3", "Vec 4")),
                 shown = { p -> setOf("x", "y", "z", "w").take(p("size") + 2).toSet() },

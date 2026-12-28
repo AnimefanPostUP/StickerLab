@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,7 +67,6 @@ import com.subspace.stickerlab.data.ClipEntry
 import com.subspace.stickerlab.data.ClipKind
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
-import com.subspace.stickerlab.data.MotionSpecs
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.TimeCurve
 import com.subspace.stickerlab.data.ValueDriver
@@ -162,6 +163,10 @@ fun TimelineMenu(
     val doc = ui.doc
     val frames = doc.output.frames.coerceAtLeast(1)
     val c = MaterialTheme.colorScheme
+    val playing by vm.playing.collectAsState()
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        FrameButtons(vm, doc.markers.isNotEmpty(), playing)
+    }
     Ruler(index, frames, vm, doc.markers)
     KeysRow(doc, index, frames, vm)
     val rows = remember(doc) { tree(doc, bones = false) }

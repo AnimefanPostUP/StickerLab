@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.AppSettings
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
-import com.subspace.stickerlab.ui.common.AppIcons
 import com.subspace.stickerlab.ui.common.HalfRoundMenuButton
 
 /** The selected element, when the transform tools work on it. */
@@ -70,7 +69,7 @@ internal fun toggleTransformBox(ui: EditorUi, vm: EditorViewModel) {
 @Composable
 internal fun FoldedPreviewTools(
     ui: EditorUi, vm: EditorViewModel, prefs: AppSettings, button: Modifier,
-    unlocked: Boolean, onUnlock: (Boolean) -> Unit, onFit: (() -> Unit)?, onBackground: () -> Unit,
+    unlocked: Boolean, onUnlock: (Boolean) -> Unit, onFit: (() -> Unit)?,
 ) {
     val el = transformed(ui)
     val active = transformTool(ui)
@@ -108,7 +107,6 @@ internal fun FoldedPreviewTools(
             if (onFit != null) item("Fit the frame again", Icons.Filled.CenterFocusStrong, false) { onFit() }
             item("Show and hide…", Icons.Filled.Visibility, false) { parts = true }
             item("Performance mode", Icons.Filled.Bolt, prefs.performanceMode) { vm.appPrefs.update { it.copy(performanceMode = !it.performanceMode) } }
-            item("Preview background…", AppIcons.Checker, false) { onBackground() }
         }
         VisibilityMenu(parts, { parts = false }, ui, vm, prefs)
     }

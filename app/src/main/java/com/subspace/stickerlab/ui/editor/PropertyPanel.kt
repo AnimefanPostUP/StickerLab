@@ -1,9 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.LinearScale
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.SwapVert
@@ -120,7 +119,7 @@ private fun currentText(doc: AnimDoc, path: String): String = when (Props.type(p
 /**
  * The property panel (a HoverPanel) of the value, effect, motion… at [path]. By what it is of, it is called
  * [VarPropertyPanel], [EffectPropertyPanel], [MotionPropertyPanel], [ParticlePropertyPanel] or [AnchorPropertyPanel]; they share
- * [PropertyPanelContent]. (An effect's small floating window is the [EffectPropertyPopup].)
+ * [PropertyPanelContent]. (Its small floating variant for an effect is the [EffectPropertyPopup], for a node the [NodePropertyPopup].)
  */
 @Composable
 fun PropertyPanel(path: String, ui: EditorUi, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>, onClose: () -> Unit) = when (Props.type(path)) {
@@ -317,28 +316,7 @@ private fun PropertyPanelContent(
     if (slot != null) Foldout("pp/clipboard", "Clipboard: ${slot.label}" + if (entries.isEmpty()) " (empty)" else " (${entries.size})", Icons.Filled.ContentPaste) {
         if (entries.isEmpty()) Hint("Empty: copy a ${slot.label.lowercase().trimEnd('s')} first (tap a value, then Copy).")
         entries.forEach { e ->
-            // one effect's menu: a copy of another kind of effect (or of several) does not fit it: grayed out, only added as new
-            val here = if (type == Props.Type.EFFECT && path.split('/').size == 4) doc.element(Props.elementOf(path))?.mod(path.substringAfterLast('/'))?.type else null
-            val fits = here == null || e.mods?.singleOrNull()?.type == here
-            val canLink = fits && e.sourcePath.isNotEmpty() && e.sourcePath != path && Props.exists(doc, e.sourcePath) &&
-                Links.compatible(e.sourcePath, path)
-            Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).alpha(if (fits) 1f else 0.38f)) {
-                    Text(e.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(preview(e), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (type == Props.Type.EFFECT) {
-                    MiniButton(Icons.Filled.LibraryAdd, "Add as new effect", tint = ACT_COPY) { vm.pasteEffectsAsNew(e, Props.elementOf(path) ?: return@MiniButton) }
-                }
-                val pasteLabel = when {
-                    type != Props.Type.EFFECT -> "Paste"
-                    path.split('/').size == 3 -> "Replace all effects"
-                    else -> "Overwrite this effect"
-                }
-                val fxTint = { c: Color -> if (type == Props.Type.EFFECT) c else Color.Unspecified }
-                MiniButton(Icons.Filled.ContentPaste, pasteLabel, enabled = fits, tint = fxTint(ACT_COPY)) { vm.paste(e, path) }
-                MiniButton(Icons.Filled.Link, "Link to it (live)", enabled = canLink, tint = fxTint(ACT_LINK)) { vm.linkFrom(e, path) }
-            }
+            ClipboardRow(e, path, doc, vm)
         }
     }
     // a curve over time
@@ -412,6 +390,34 @@ private fun PropertyPanelContent(
     }
 }
 
+/** One entry of the clipboard that fits the value, effect… at [path]: pasted there, added as new (effects) or linked to. */
+@Composable
+internal fun ClipboardRow(e: ClipEntry, path: String, doc: AnimDoc, vm: EditorViewModel) {
+    val type = Props.type(path)
+    // one effect's menu: a copy of another kind of effect (or of several) does not fit it: grayed out, only added as new
+    val here = if (type == Props.Type.EFFECT && path.split('/').size == 4) doc.element(Props.elementOf(path))?.mod(path.substringAfterLast('/'))?.type else null
+    val fits = here == null || e.mods?.singleOrNull()?.type == here
+    val canLink = fits && e.sourcePath.isNotEmpty() && e.sourcePath != path && Props.exists(doc, e.sourcePath) &&
+        Links.compatible(e.sourcePath, path)
+    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).alpha(if (fits) 1f else 0.38f)) {
+            Text(e.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(preview(e), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (type == Props.Type.EFFECT) {
+            MiniButton(Icons.Filled.LibraryAdd, "Add as new effect", tint = ACT_COPY) { vm.pasteEffectsAsNew(e, Props.elementOf(path) ?: return@MiniButton) }
+        }
+        val pasteLabel = when {
+            type != Props.Type.EFFECT -> "Paste"
+            path.split('/').size == 3 -> "Replace all effects"
+            else -> "Overwrite this effect"
+        }
+        val fxTint = { c: Color -> if (type == Props.Type.EFFECT) c else Color.Unspecified }
+        MiniButton(Icons.Filled.ContentPaste, pasteLabel, enabled = fits, tint = fxTint(ACT_COPY)) { vm.paste(e, path) }
+        MiniButton(Icons.Filled.Link, "Link to it (live)", enabled = canLink, tint = fxTint(ACT_LINK)) { vm.linkFrom(e, path) }
+    }
+}
+
 /** The icon and color [i] has on an effect's bar (no color of its own: unspecified). */
 @Composable
 private fun barLook(i: com.subspace.stickerlab.data.FxBarItem): Pair<ImageVector, Color> = when (i) {
@@ -426,8 +432,7 @@ private fun barLook(i: com.subspace.stickerlab.data.FxBarItem): Pair<ImageVector
     com.subspace.stickerlab.data.FxBarItem.ARROWS -> Icons.Filled.SwapVert to Color.Unspecified
     com.subspace.stickerlab.data.FxBarItem.CAMERA_STATIC -> Icons.Filled.Videocam to Color.Unspecified
     com.subspace.stickerlab.data.FxBarItem.NODES -> Icons.Filled.AccountTree to CODE_ORANGE
-    com.subspace.stickerlab.data.FxBarItem.FRAMES -> Icons.Filled.Apps to Color.Unspecified
-    com.subspace.stickerlab.data.FxBarItem.COMPACT -> Icons.Filled.PictureInPictureAlt to Color.Unspecified
+    com.subspace.stickerlab.data.FxBarItem.FRAMES -> Icons.Filled.Movie to Color.Unspecified
 }
 
 /** The same for a motion's bar. */
@@ -461,7 +466,7 @@ private fun BarItems(fx: Boolean, vm: EditorViewModel) {
             else com.subspace.stickerlab.data.MotionBarItem.entries.forEach { i -> chip(i.label, barLook(i), prefs.shows(i)) { vm.appPrefs.update { it.toggled(i) } } }
         }
         Hint(
-            if (fx) "For all effects. Colors: the effect's colors as stripes. Camera static: the camera does not move the effect. A hidden blend mode, opacity, on / off or frames preview moves into the effect's Mixing settings."
+            if (fx) "For all effects. Colors: the effect's colors as stripes. Camera static: the camera does not move the effect. A hidden blend mode, opacity or on / off moves into the effect's Mixing settings."
             else "For all motions. Amount: the motion's main setting as a small slider.",
         )
     }

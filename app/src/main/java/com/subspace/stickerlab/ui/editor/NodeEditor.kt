@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.AccountTree
+import com.subspace.stickerlab.ui.common.EditorButton
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,7 +58,6 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,13 +68,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -100,7 +98,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FitScreen
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -130,7 +127,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -143,7 +139,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.subspace.stickerlab.anim.NodeCompiler
 import com.subspace.stickerlab.anim.NodeDef
 import com.subspace.stickerlab.anim.NodeCat
@@ -216,9 +211,7 @@ internal fun NodeMenu(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> U
     val errors = remember(g, m.params) { runCatching { NodePlans.of(g, m).errors }.getOrElse { emptyMap() } }
     val open = LocalNodeEditor.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        FilledTonalButton(onClick = { open?.invoke(elId, m.id) }, enabled = open != null, modifier = Modifier.height(34.dp)) {
-            Text("Edit nodes", fontSize = 12.sp)
-        }
+        EditorButton("Edit nodes", Icons.Filled.AccountTree, enabled = open != null) { open?.invoke(elId, m.id) }
         Column(Modifier.weight(1f)) {
             Text("${g.nodes.size} nodes · ${g.links.size} links", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (errors.isNotEmpty()) Text("${errors.size} to fix: ${errors.values.first()}", fontSize = 11.sp, color = MaterialTheme.colorScheme.error, maxLines = 1)
@@ -453,6 +446,9 @@ internal fun NodeEditor(
     /** The actions hover panel (a card's "…" or the toolbar's): over the node editor, as the Effects' menus. */
     var actionReq by remember { mutableStateOf<ActionReq?>(null) }
     val actionPanel: (String?, () -> List<NodeAction>, Boolean) -> Unit = { t, a, c -> actionReq = ActionReq(t, a, c) }
+    /** The small variant of a card's panel. */
+    var popupReq by remember { mutableStateOf<ActionReq?>(null) }
+    val nodePopup: (String?, () -> List<NodeAction>) -> Unit = { t, a -> popupReq = ActionReq(t, a) }
     var stroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
     // landscape: on the right, as tall as the screen; the grip sets its width
     val landscape = LocalLandscape.current
@@ -489,6 +485,7 @@ internal fun NodeEditor(
     // the canvas's own switches (its ⋮ menu): app settings
     val appPrefs = com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current)
     val prefs by appPrefs.settings.collectAsState()
+    androidx.compose.runtime.SideEffect { NodePics.on = prefs.nodePreviews }
     LaunchedEffect(m, selOne, elNow, prefs.nodeOutRanges) { onOutRanges(selOne.takeIf { prefs.nodeOutRanges }) }
     val grid = prefs.nodeGrid
     val heightFrac = prefs.nodeHeight.coerceIn(0.3f, 0.92f)
@@ -561,7 +558,7 @@ internal fun NodeEditor(
     fun shift(id: String): Offset = moving?.takeIf { id in it.first }?.second?.let { snapped(id, it) } ?: Offset.Zero
     // what is shown: made again only when the graph, its settings or a card's measured size change or cards move
     // (derived: it follows the states the layouts read), not when the view does
-    val viewState = remember(ed, graph, m.params, sc, grid, com.subspace.stickerlab.ui.common.SliderLook.compact) {
+    val viewState = remember(ed, graph, m.params, sc, grid, com.subspace.stickerlab.ui.common.SliderLook.compact, NodePics.on) {
         // the cards that stay put while others move keep their layout (the stacks' sizes are measured: always read)
         val kept = java.util.IdentityHashMap<GNode, NodeLayout>()
         val here = graph.nodes.associateBy { it.id }
@@ -1034,7 +1031,7 @@ internal fun NodeEditor(
         }
     }
 
-    CompositionLocalProvider(LocalActionPanel provides actionPanel) {
+    CompositionLocalProvider(LocalActionPanel provides actionPanel, LocalNodePopup provides nodePopup) {
     Surface(
         modifier.fillMaxWidth().then(if (dockHeight != null) Modifier.height(dockHeight) else Modifier.fillMaxHeight(if (landscape) 1f else heightFrac))
             .onGloballyPositioned { onTop(it.boundsInRoot().top) },
@@ -1337,7 +1334,7 @@ internal fun NodeEditor(
                 // the field a held wire would go to: marked, and named at the top left
                 val target = wire?.let { targetOf(view, it) }
                 val overKey = (target?.dst as? Dst.Real)?.takeIf { wire?.src != null }
-                CompositionLocalProvider(LocalSockPick provides sockPick, LocalStepDrop provides stepDrop, LocalWireLook provides graph.lineStyle) {
+                CompositionLocalProvider(LocalSockPick provides sockPick, LocalStepDrop provides stepDrop, LocalWireLook provides graph.lineStyle, LocalNodeStills provides thumbs.stills) {
                 for (lay in view.nodes) key(lay.n.id) {
                     val n = lay.n
                     CompositionLocalProvider(LocalWireOver provides overKey?.takeIf { it.node == n.id }?.input) { NodeCard(
@@ -1551,6 +1548,13 @@ internal fun NodeEditor(
                 rampFor?.let { id ->
                     if (graph.node(id) == null) { rampFor = null; return@let }
                     RampEditor(id, ed, m, onDone = { rampFor = null }, modifier = Modifier.align(Alignment.BottomCenter))
+                }
+                popupReq?.let { r ->
+                    androidx.activity.compose.BackHandler { popupReq = null }
+                    NodePropertyPopup(
+                        r.title ?: "Node", r.actions(), landscape,
+                        onOpenPanel = { actionReq = r; popupReq = null }, onClose = { popupReq = null },
+                    )
                 }
             }
         }
@@ -2049,13 +2053,13 @@ internal fun AddNodePanel(
         }
         if (list.isEmpty()) Text("No node matches.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
         val usual = usualOn && query.isBlank()
-        // sub-headings where a category has them (in their order of first use)
+        // the category's nodes under their sub-headings
         val sections: List<Pair<String?, List<NodeDef>>> = when {
             usual -> recommendedNodes(fromType!!, intoInput).let { first ->
                 val rest = NodeLib.all.filter { it.id != NodeLib.OUTPUT && it !in first && fitOf(it, fromType) == NodeFit.FIT }
                 listOf(null to first, "More that fit" to rest).filter { it.second.isNotEmpty() }
             }
-            query.isBlank() -> list.groupBy { nodeSubgroup(it.id) }.toList()
+            query.isBlank() -> nodeSections(cat)
             else -> listOf(null to list)
         }
         Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2079,9 +2083,9 @@ internal fun AddNodePanel(
 }
 
 private const val RECOMMENDED = "Recommended"
-private const val SWATCH_ALPHA = 0.2f
+private const val SWATCH_ALPHA = 0.5f
 private const val ADD_COLUMNS = 4
-private const val ART_ALPHA = 0.3f
+private const val ART_ALPHA = 0.7f
 
 /** One tab of the add menu. */
 @Composable
@@ -2153,7 +2157,7 @@ internal fun nodeFit(d: NodeDef, t: ST): NodeFit {
  * it, gray when it can not take it.
  */
 @Composable
-private fun AddNodeBox(d: NodeDef, showCat: Boolean, fit: NodeFit? = null, onClick: () -> Unit) {
+internal fun AddNodeBox(d: NodeDef, showCat: Boolean, fit: NodeFit? = null, onClick: () -> Unit) {
     val cat = Color(d.cat.color)
     val shape = RoundedCornerShape(10.dp)
     val base = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -2167,7 +2171,8 @@ private fun AddNodeBox(d: NodeDef, showCat: Boolean, fit: NodeFit? = null, onCli
         if (value == null && com.subspace.stickerlab.anim.NodeSwatches.has(d))
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.subspace.stickerlab.anim.NodeSwatches.of(d) }?.asImageBitmap()
     }
-    val ink = lerp(cat, MaterialTheme.colorScheme.onSurface, 0.3f).copy(alpha = ART_ALPHA)
+    // (in the color of its icon)
+    val ink = lerp(nodeLook(d).color, MaterialTheme.colorScheme.onSurface, 0.2f).copy(alpha = ART_ALPHA)
     Box(Modifier.fillMaxWidth().height(52.dp)) {
         Box(
             Modifier.fillMaxSize().clip(shape)
@@ -2183,6 +2188,8 @@ private fun AddNodeBox(d: NodeDef, showCat: Boolean, fit: NodeFit? = null, onCli
                             dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), alpha = SWATCH_ALPHA,
                         )
                     } else if (!com.subspace.stickerlab.anim.NodeSwatches.has(d)) nodeArt(d.id, ink)
+                    // fainter where the name is
+                    drawRect(Brush.linearGradient(0f to base.copy(alpha = 0.8f), 0.55f to base.copy(alpha = 0f), start = Offset(0f, size.height), end = Offset(size.width * 0.8f, size.height * 0.2f)))
                 }
                 .border(if (fit == null || fit == NodeFit.NONE) 1.dp else 1.5.dp, outline, shape)
                 .clickable(onClick = onClick),
@@ -2277,6 +2284,8 @@ private fun NodeThumbsLayer(nodes: List<NodeLayout>, thumbs: NodeThumbView, sele
     val frame = MaterialTheme.colorScheme.outlineVariant
     val accent = MaterialTheme.colorScheme.primary
     for (lay in nodes) {
+        // (the cards with their picture inside)
+        if (lay.pic) continue
         val id = lay.n.id
         val sel = id == selected
         val still = thumbs.stills[id]
@@ -2354,7 +2363,7 @@ private fun PreviewMark(on: Boolean, at: () -> Offset, zoom: () -> Float, onTap:
 
 /** A dark checkerboard behind a picture's transparent parts. */
 @Composable
-private fun CheckerBackdrop() {
+internal fun CheckerBackdrop() {
     Canvas(Modifier.fillMaxSize()) {
         val c = 6f * density
         val light = Color(0xFF3A3A3A)

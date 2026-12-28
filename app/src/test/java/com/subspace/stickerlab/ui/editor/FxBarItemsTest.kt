@@ -16,11 +16,11 @@ class FxBarItemsTest : RealEditor() {
     @Test fun theBarsButtonsAreChosenByTheirIcons() {
         open(Migration.upgrade(AnimDoc.NEW).let { d -> d.updateElement(d.elements.first().id) { it.copy(mods = listOf(VisualMod.create(ModType.GLOW))) } })
         click("Image: all effects"); idle(30)
-        click("Shown on the effect bars"); find("✓ Frames preview")
+        click("Shown on the effect bars"); find("✓ Animated preview")
         System.getenv("SHEET_DIR")?.let { dir ->
             root.draw(android.graphics.Canvas(sheet)); java.io.File(dir, "bar.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         }
-        click("✓ Frames preview"); assertEquals(false, prefs.settings.value.shows(com.subspace.stickerlab.data.FxBarItem.FRAMES))
-        click("Frames preview"); assertTrue(prefs.settings.value.shows(com.subspace.stickerlab.data.FxBarItem.FRAMES))
+        click("✓ Animated preview"); assertEquals(false, prefs.settings.value.shows(com.subspace.stickerlab.data.FxBarItem.FRAMES))
+        click("Animated preview"); assertTrue(prefs.settings.value.shows(com.subspace.stickerlab.data.FxBarItem.FRAMES))
     }
 }

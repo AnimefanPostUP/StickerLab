@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.holdHint
@@ -13,7 +15,6 @@ import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.VideocamOff
-import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.material.icons.filled.DragIndicator
@@ -22,7 +23,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -110,7 +110,6 @@ import com.subspace.stickerlab.data.ClipEntry
 import com.subspace.stickerlab.data.ClipKind
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
-import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.data.Props
 
 /** One row of the hierarchy: an element at its depth; or ([bone] set) a bone of [el]'s rig. */
@@ -417,6 +416,7 @@ private fun LayerRow(
                 shape,
             )
             .clickable { vm.select(el.id) }
+            .outOfFocus(vm.soloShown(ui)?.contains(el.id) == false)
             .padding(horizontal = 4.dp)
             .alpha(if (el.visible) 1f else 0.5f),
         verticalAlignment = Alignment.CenterVertically,
@@ -585,6 +585,7 @@ private fun CameraRow(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Mo
             if (cam.visible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (cam.visible) "Camera on" else "Camera off",
             Modifier.size(30.dp).clip(CircleShape).clickable { vm.edit { it.updateElement(cam.id) { e -> e.copy(visible = !e.visible) } } }.padding(6.dp),
         )
+        FocusButton(ui, vm, 30.dp, 6.dp)
     }
 }
 
@@ -723,6 +724,7 @@ fun MiniHierarchy(
             fontWeight = if (camSel) FontWeight.SemiBold else FontWeight.Normal,
         )
         if (ui.cameraView) Text("View", fontSize = 8.sp, color = MaterialTheme.colorScheme.primary)
+        FocusButton(ui, vm, 22.dp, 4.dp)
     }
     androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
     androidx.compose.foundation.lazy.LazyColumn(
@@ -794,6 +796,7 @@ fun MiniHierarchy(
                             { vm.edit { it.updateElement(el.id) { e -> e.copy(collapsed = !e.collapsed) } } }
                         },
                     )
+                    .outOfFocus(vm.soloShown(ui)?.contains(el.id) == false)
                     .padding(start = (2 + r.depth * 7).dp, end = 2.dp)
                     .alpha(if (doc.shown(el)) 1f else 0.45f),
                 verticalAlignment = Alignment.CenterVertically,
@@ -817,5 +820,31 @@ fun MiniHierarchy(
         }
         DuplicatePill(ui, vm, Modifier.weight(1f).height(28.dp))
     }
+    }
+}
+
+/** Focus: the selected element shown alone in the preview, or the whole scene again (as the preview's own button). */
+@Composable
+private fun FocusButton(ui: EditorUi, vm: EditorViewModel, size: androidx.compose.ui.unit.Dp, pad: androidx.compose.ui.unit.Dp) = Icon(
+    Icons.Filled.CenterFocusWeak, if (ui.solo) "Focus on: only the selected element shows" else "Focus: show only the selected element",
+    Modifier.size(size).clip(CircleShape).background(if (ui.solo) FOCUS_YELLOW.copy(alpha = 0.3f) else androidx.compose.ui.graphics.Color.Transparent)
+        .clickable { vm.setSolo(!ui.solo) }.padding(pad),
+    tint = if (ui.solo) FOCUS_YELLOW else MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
+private val FOCUS_YELLOW = androidx.compose.ui.graphics.Color(0xFFFFC107)
+
+/** Yellow stripes over the row of an element that is hidden because another one is in focus ([hidden]). */
+private fun Modifier.outOfFocus(hidden: Boolean): Modifier = if (!hidden) this else drawWithContent {
+    drawContent()
+    val yellow = FOCUS_YELLOW.copy(alpha = 0.3f)
+    drawRect(yellow.copy(alpha = 0.08f))
+    val w = 6.dp.toPx(); val h = size.height
+    clipRect {
+        var x = -h
+        while (x < size.width) {
+            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(x, h); lineTo(x + w, h); lineTo(x + w + h, 0f); lineTo(x + h, 0f); close() }, yellow)
+            x += 2 * w
+        }
     }
 }

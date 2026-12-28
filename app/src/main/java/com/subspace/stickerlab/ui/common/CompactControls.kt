@@ -422,9 +422,14 @@ fun CompactSlider(
     free: Boolean = false,
     /** Whole numbers only: the track's curve is drawn in steps ([SliderTrack.whole]). */
     whole: Boolean = false,
+    /** The color of its bar and picture, as of what the value belongs to; null = its [kind]'s. */
+    tint: Color? = null,
 ) {
     val track = remember(track, whole, range) { if (whole) track.whole(range) else track }
     val sk = kind ?: remember(label, format) { sliderKindOf(label, format) }
+    val hue = tint ?: sk.tint
+    val mix = if (tint != null) 1f else sk.mix
+    val wash = if (tint != null) 0.12f else sk.bg
     val image = icon ?: remember(label) { com.subspace.stickerlab.ui.editor.paramIcon("", label) }
     val doubleTap = LocalDoubleTapReset.current
     val host = LocalPropHost.current
@@ -449,7 +454,7 @@ fun CompactSlider(
     val squeezed = LocalSqueezed.current
     if (SliderLook.compact || squeezed) {
         val c = MaterialTheme.colorScheme
-        val accent = sk.tint?.let { androidx.compose.ui.graphics.lerp(c.primary, it, sk.mix) } ?: c.primary
+        val accent = hue?.let { androidx.compose.ui.graphics.lerp(c.primary, it, mix) } ?: c.primary
         val span = range.endInclusive - range.start
         val t = if (span > 0f) ((value - range.start) / span).coerceIn(0f, 1f) else 0f
         val zeroT = if (range.start < 0f && range.endInclusive > 0f) -range.start / span else 0f
@@ -458,13 +463,13 @@ fun CompactSlider(
         Row(
             Modifier.packable().fillMaxWidth().padding(vertical = if (squeezed) 0.dp else 1.dp).height(if (squeezed) 26.dp else 28.dp).clip(shape)
                 .background(c.surfaceVariant.copy(alpha = 0.45f))
-                .then(if (sk.tint != null) Modifier.background(sk.tint.copy(alpha = sk.bg)) else Modifier)
+                .then(if (hue != null) Modifier.background(hue.copy(alpha = wash)) else Modifier)
                 .drawBehind {
                     drawSliderBar(track, t, zeroT, accent, c.surface, c.outline, handle = enabled)
                     // off: faded
                     if (!enabled) drawRect(c.surface.copy(alpha = 0.6f))
                 }
-                .border(1.dp, sk.tint?.let { androidx.compose.ui.graphics.lerp(c.outlineVariant, it, 0.35f) } ?: c.outlineVariant.copy(alpha = 0.6f), shape)
+                .border(1.dp, hue?.let { androidx.compose.ui.graphics.lerp(c.outlineVariant, it, 0.35f) } ?: c.outlineVariant.copy(alpha = 0.6f), shape)
                 .pointerInput(doubleTap) { if (doubleTap) detectTapGestures(onDoubleTap = { resetNow() }) }
                 .slideBy(value, range, { v -> if (!enabled) onToggle?.invoke(true); onChange(v) }, onCommit, slides, limited = !free),
             verticalAlignment = Alignment.CenterVertically,
@@ -507,10 +512,10 @@ fun CompactSlider(
     androidx.compose.foundation.layout.Column(
         Modifier.packable().fillMaxWidth().padding(vertical = 2.dp).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-            .then(if (sk.tint != null) Modifier.background(sk.tint.copy(alpha = sk.bg)) else Modifier)
+            .then(if (hue != null) Modifier.background(hue.copy(alpha = wash)) else Modifier)
             .border(
                 1.dp,
-                sk.tint?.let { androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.outlineVariant, it, 0.35f) }
+                hue?.let { androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.outlineVariant, it, 0.35f) }
                     ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                 shape,
             ),
@@ -574,7 +579,7 @@ fun CompactSlider(
                 onCommit, track, Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 3.dp, bottom = 1.dp).height(28.dp).alpha(dim),
                 onDoubleTap = if (doubleTap) reset else null,
                 trackDp = 14f, relative = true, free = slides, limited = !free,
-                fillColor = sk.tint?.let { androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, it, sk.mix) },
+                fillColor = hue?.let { androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, it, mix) },
             )
         }
     }

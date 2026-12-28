@@ -110,6 +110,7 @@ Bones make parts of a sticker swing and react to motion (ears, antennas, tails, 
 1. Add them as a motion: **Motion › + Add motion › Bones**. A **Bones** tab appears.
 2. In the **Bones** tab set the global feel: **floppiness**, **stiffness**, **springiness**,
    **smooth** skin, angle limits, painted weights on / off. The bone list is below.
+   Two opacity sliders set how strongly the bones (and those not selected) are drawn over the preview.
 3. Tap **Edit bones** for the **Bone Editor**:
    - the top half shows the element with a test motion and live physics,
    - the bottom half is where you edit,

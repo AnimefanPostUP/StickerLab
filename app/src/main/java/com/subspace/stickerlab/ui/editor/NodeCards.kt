@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -7,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,12 +27,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,13 +55,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.subspace.stickerlab.anim.Implicit
 import com.subspace.stickerlab.anim.NodeDef
 import com.subspace.stickerlab.anim.MathStack
@@ -126,6 +122,9 @@ internal class NodeLayout(
     /** The Motion stack: its motions listed under its sockets ([MotionList]). */
     val mostack = n.type == com.subspace.stickerlab.anim.MotionNodes.STACK
 
+    /** Its picture is inside the card, under its settings, not over it: the nodes that bring a picture in, and the grab pass. */
+    val pic = NodePics.on && n.type in PICS
+
     /** The Mask node: its rows in two sections, mask source and mask target ([maskRows]). */
     val masked = n.type == com.subspace.stickerlab.data.Masks.NODE && def != null
 
@@ -179,7 +178,7 @@ internal class NodeLayout(
             props.isNotEmpty() -> 96f
             side.isNotEmpty() -> 34f + (side.maxOfOrNull { it.label.length } ?: 0) * 6f + (if (side.any { it.type == ST.COLOR }) 84f else 0f)
             else -> 0f
-        }
+        }.let { if (pic) maxOf(it, PIC + 12f) else it }
         val bank = if (sliders.isEmpty()) 0f else 2 * BANK_PAD + COL_W * sliders.size.coerceAtMost(COLS)
         val rows = if (hsliders.isEmpty() && pairs.isEmpty()) 0f else if (!compact) 136f
             // the name and value beside each other in the bar (a whole number: its − and + too)
@@ -200,7 +199,7 @@ internal class NodeLayout(
     val boxOuts = outs.filter { !NodeLib.isItemOut(it.key) }
 
     /** The top section: the settings and side inputs (left) in the rows of the outputs (right, in a box). */
-    val leftH = (if (masked) 0 else propRows.size) * PROP + (if (extra) PROP else 0f) + side.size * ROW
+    val leftH = (if (masked) 0 else propRows.size) * PROP + (if (extra) PROP else 0f) + side.size * ROW + (if (pic) PIC + 4f else 0f)
     val outsH = if (boxOuts.isEmpty()) 0f else boxOuts.size * ROW + 2 * BOX_PAD
     val topH = if (leftH == 0f && outsH == 0f) 0f else maxOf(leftH, outsH) + 2 * SEC_PAD
     val hTop = HEAD + topH
@@ -389,6 +388,9 @@ internal class NodeLayout(
         /** A section's title bar (the Mask node). */
         const val SEC_HEAD = 20f
         const val FOOT = 6f
+        /** The nodes with their picture inside the card ([pic]), and its edge. */
+        val PICS = setOf(NodeLib.PICTURE, "element", com.subspace.stickerlab.data.Grabs.STORE, com.subspace.stickerlab.data.Grabs.READ)
+        const val PIC = 48f
         /** A junction dot's size. */
         const val DOT = 18f
         /** A Jump's height and width. */
@@ -501,15 +503,27 @@ internal class NodeAction(
  */
 internal val LocalActionPanel = androidx.compose.runtime.compositionLocalOf<((title: String?, actions: () -> List<NodeAction>, clipboard: Boolean) -> Unit)?> { null }
 
-/** A card's "…" button: its [actions] in the editor's hover panel ([LocalActionPanel]), else a menu. */
+/** Opens the small variant of that panel ([NodePropertyPopup]) of a card: its title and actions. */
+internal val LocalNodePopup = androidx.compose.runtime.compositionLocalOf<((title: String?, actions: () -> List<NodeAction>) -> Unit)?> { null }
+
+/** The nodes' pictures ([NodeThumbView.stills]) for the cards that show theirs inside ([NodeLayout.pic]). */
+internal val LocalNodeStills = androidx.compose.runtime.compositionLocalOf<Map<String, androidx.compose.ui.graphics.ImageBitmap>> { emptyMap() }
+
+/** Whether the nodes have pictures (Settings › Node previews): the cards with one inside make room for it. */
+internal object NodePics { var on by mutableStateOf(true) }
+
+/** A card's "…" button: a tap opens its [actions] in the small window ([LocalNodePopup]), held in the hover panel ([LocalActionPanel]); else a menu. */
 @Composable
 internal fun CardMenu(actions: () -> List<NodeAction>, tint: Color = Color.White, size: Int = 20, title: String? = null) {
     var open by remember { mutableStateOf(false) }
     val panel = LocalActionPanel.current
+    val popup = LocalNodePopup.current
     Box {
         androidx.compose.material3.Icon(
-            Icons.Filled.MoreHoriz, "Node options",
-            Modifier.size(size.dp).clip(CircleShape).clickable { if (panel != null) panel(title, actions, false) else open = true }.padding(2.dp), tint = tint.copy(alpha = 0.9f),
+            Icons.Filled.MoreHoriz, if (popup != null) "Node options (hold: the whole panel)" else "Node options",
+            Modifier.size(size.dp).clip(CircleShape).combinedClickable(
+                onLongClick = if (popup != null && panel != null) ({ panel(title, actions, false) }) else null,
+            ) { if (popup != null) popup(title, actions) else if (panel != null) panel(title, actions, false) else open = true }.padding(2.dp), tint = tint.copy(alpha = 0.9f),
         )
         if (open) ActionsMenu(actions(), onDismiss = { open = false }, columns = 2)
     }
@@ -1336,6 +1350,14 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
             if (def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES) DataRefRow(n, ed)
             val exposed = ed.graph().exposed
             for (s in lay.side) InputRow(n, s, ed, m, s.key in linked, exposed)
+            if (lay.pic) Box(
+                Modifier.padding(start = 8.dp, top = 2.dp).size(NodeLayout.PIC.dp).clip(nodeCorners(5f)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, nodeCorners(5f)),
+            ) {
+                CheckerBackdrop()
+                LocalNodeStills.current[n.id]?.let {
+                    androidx.compose.foundation.Image(it, "Picture of ${n.title(def.label)}", Modifier.fillMaxSize(), filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
+                }
+            }
         }
         if (lay.boxOuts.isNotEmpty()) {
             val shape = nodeCorners(8f)

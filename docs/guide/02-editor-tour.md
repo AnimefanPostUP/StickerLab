@@ -39,14 +39,13 @@ change the selected element. Tap the lit tool again to stop.
 | Button | Tap | Hold |
 |---|---|---|
 | Solo (frame) | Show only the selected element | |
-| Lock | Unlock the view to zoom and pan the preview | |
+| Lock | Unlock the view to zoom and pan the preview; locked, it stays where it is (also after closing the app) | Fit the frame again |
 | Eye | Tiles to show and hide the helpers (bones, anchors, paths, selection frame…) and the elements, one by one or with *Toggle all* | |
 | Bolt | Performance mode: heavy effects are skipped in the preview (never in the export) | Performance mode, performance overlay, layer pre-merging, exact distortions |
-| Checker | Preview background (checker, chat colors, green, custom…) | |
 
-<img src="screens/editor-eye-menu.jpg" width="230"> <img src="screens/editor-perf-menu.jpg" width="230"> <img src="screens/editor-background.jpg" width="230">
+<img src="screens/editor-eye-menu.jpg" width="230"> <img src="screens/editor-perf-menu.jpg" width="230">
 
-The preview background is only for viewing. The exported GIF stays transparent, or uses the
+The preview background (checker, chat colors, green, custom…) is in **Settings › Visual › Preview background** and only for viewing. The exported GIF stays transparent, or uses the
 background set in the Output tab.
 
 ## The tabs (main navbar)
@@ -55,8 +54,8 @@ background set in the Output tab.
 |---|---|
 | **Layers** | The scene: add, nest and order elements; depth; timeline; frame debugger. [Page 3](03-scene-and-layers.md) |
 | **Element** | Position, size, rotation, opacity and the element's own settings (text, shape, particles…). [Page 4](04-placing-and-motion.md) |
-| **Motion** | The motion stack of the selected element. [Page 4](04-placing-and-motion.md) |
 | **Bones** | Only shown when the element has bones: floppy physics. [Page 4](04-placing-and-motion.md) |
+| **Motion** | The motion stack of the selected element. [Page 4](04-placing-and-motion.md) |
 | **FX** | The effect stack. [Page 5](05-effects-and-nodes.md) |
 | **Resources** | Media, anchors, globals and prefabs. [Page 6](06-reuse.md) |
 | **Output** | Size, frames, frame rate, colors. [Page 7](07-export.md) |
@@ -67,6 +66,10 @@ between them for the width.
 **Search** in the add menus finds words in any order, also in variants and descriptions.
 
 On most tabs a **small hierarchy** sits at the left edge of the panel: tap an entry to edit
-that element without going back to Layers. The green **+** under it adds a new element.
+that element without going back to Layers. The **focus** button beside the camera (here and in Layers) shows only the
+selected element in the preview; the rows of the hidden ones get yellow stripes. The green **+** under it adds a new element.
+
+**Settings › Performance › Playback frames** makes the editor play and draw only every 2nd (÷2) or 4th (÷4) frame, at the
+same speed. Exports always have every frame. The arrows at the top of the settings fold or unfold all groups.
 
 Next: [Scene & layers →](03-scene-and-layers.md)

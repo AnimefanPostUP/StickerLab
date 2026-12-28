@@ -29,7 +29,7 @@ class WireZonesTest : RealEditor() {
         click("Edit nodes"); idle(30)
         val fit = find("Fit all").boundsInRoot
         val right = root.width.toFloat(); val top = fit.top - 18f
-        val out = find("Image").boundsInRoot.let { androidx.compose.ui.geometry.Offset(it.right + 16f, it.center.y) }
+        val out = nodes().filter { text(it) == "Image" && it.boundsInRoot.top > fit.bottom }.minBy { it.boundsInRoot.left }.boundsInRoot.let { androidx.compose.ui.geometry.Offset(it.right + 16f, it.center.y) }
         fun wireTo(x: Float, y: Float, name: String) {
             t0 = SystemClock.uptimeMillis()
             send(MotionEvent.ACTION_DOWN, out.x, out.y); idle(20)

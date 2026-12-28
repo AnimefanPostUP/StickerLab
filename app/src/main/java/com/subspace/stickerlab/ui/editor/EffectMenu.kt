@@ -1,10 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.foundation.layout.heightIn
+import com.subspace.stickerlab.ui.common.EditorButton
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
@@ -12,9 +9,7 @@ import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.filled.ArrowDropDown
 import com.subspace.stickerlab.ui.common.navTab
 import com.subspace.stickerlab.ui.common.CompactSlider
-import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
-import com.subspace.stickerlab.ui.common.holdHint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -37,8 +32,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
@@ -82,11 +75,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Favorite
@@ -116,7 +104,6 @@ import androidx.compose.material.icons.filled.Texture
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -134,7 +121,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.BorderStyle
 import androidx.compose.material.icons.filled.BorderOuter
@@ -161,7 +147,6 @@ import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -176,7 +161,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -199,20 +183,16 @@ import com.subspace.stickerlab.data.FxCategories
 import com.subspace.stickerlab.data.FxTab
 import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
 import com.subspace.stickerlab.ui.common.SettingBundle
 import com.subspace.stickerlab.ui.common.SettingBundles
 import com.subspace.stickerlab.ui.common.SettingPart
 import com.subspace.stickerlab.data.ModSpace
-import com.subspace.stickerlab.data.ModSpecs
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.VisualMod
 import com.subspace.stickerlab.ui.common.HueRow
 import com.subspace.stickerlab.ui.common.CompactToggle
 import com.subspace.stickerlab.ui.common.LocalPropHost
-import com.subspace.stickerlab.ui.common.dropSlot
-import com.subspace.stickerlab.ui.common.SectionBox
 
 /**
  * The visual effects of the selected element: a stack of modifiers (any kind, several of a
@@ -230,7 +210,7 @@ fun EffectMenu(
     onPlace: (Placing) -> Unit,
     /** Opens the speed curve builder for an effect ("fx:<id>"). */
     onTiming: (String) -> Unit = {},
-    /** Opens an effect's settings in the compact popup ([EffectPropertyPopup]). */
+    /** Opens (or closes) the small variant of an effect's property panel ([EffectPropertyPopup]). */
     onPopup: (String) -> Unit = {},
 ) {
     val el = ui.selected ?: return NoElement()
@@ -342,50 +322,6 @@ fun EffectMenu(
 private fun sceneMixId(el: com.subspace.stickerlab.data.Element): String? = if (el.kind != ElementKind.BACKGROUND || el.pattern.on) null else
     el.mods.firstOrNull { it.on && !it.type.isText && !com.subspace.stickerlab.anim.ScreenDefault.on(it, el) }
         ?.takeIf { it.type != ModType.BEND && it.blend != ModBlend.MASK }?.id
-
-/**
- * The settings of effect [modId] of the selected element [elId] in a small window over the editor: the same card as in the list,
- * squeezed together ([com.subspace.stickerlab.ui.common.LocalSqueezed]). Its grip moves it; what is around it stays usable.
- */
-@Composable
-internal fun EffectPropertyPopup(
-    elId: String, modId: String, ui: EditorUi, vm: EditorViewModel, landscape: Boolean, onColor: ColorOpener, onPlace: (Placing) -> Unit,
-    onTiming: (String) -> Unit, onAdd: () -> Unit, onClose: () -> Unit,
-) {
-    val el = ui.selected?.takeIf { it.id == elId }
-    val m = el?.mod(modId)
-    if (el == null || m == null) { androidx.compose.runtime.LaunchedEffect(Unit) { onClose() }; return }
-    val host = LocalPropHost.current
-    var at by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
-        val room = constraints
-        var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-        // from its place at the bottom: up as far as the top, sideways as far as the edges
-        fun inside(o: androidx.compose.ui.geometry.Offset): androidx.compose.ui.geometry.Offset {
-            val free = (room.maxWidth - size.width).coerceAtLeast(0).toFloat()
-            val left = if (landscape) -free else -free / 2f
-            return androidx.compose.ui.geometry.Offset(o.x.coerceIn(left, left + free), o.y.coerceIn(-(room.maxHeight - size.height).coerceAtLeast(0).toFloat(), 0f))
-        }
-        val move = Modifier.pointerInput(room, landscape) { detectDragGestures { c, d -> c.consume(); at = inside(at + d) } }
-        val shown = el.mods.filter { it.type != ModType.BEND }.asReversed()
-        androidx.compose.material3.Surface(
-            shape = CARD_SHAPE, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 12.dp,
-            modifier = Modifier.align(if (landscape) Alignment.BottomEnd else Alignment.BottomCenter)
-                .offset { inside(at).let { androidx.compose.ui.unit.IntOffset(Math.round(it.x), Math.round(it.y)) } }
-                .widthIn(max = 420.dp).heightIn(max = maxHeight * (if (landscape) 0.9f else 0.5f)).onSizeChanged { size = it },
-        ) {
-            androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalSqueezed provides true) {
-                androidx.compose.runtime.key(modId) {
-                    ModCard(
-                        m, shown.indexOfFirst { it.id == modId }, shown.size, elId, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace,
-                        onMenu = { host?.open(Props.mod(elId, modId)) }, onTiming = { onTiming("fx:$modId") }, dragHandle = move,
-                        sceneBlend = if (modId == sceneMixId(el)) sceneBlendOf(el, m) else null, onAddBelow = onAdd, popup = onClose,
-                    )
-                }
-            }
-        }
-    }
-}
 
 /** Orange: effects made of nodes or shader code. */
 internal val CODE_ORANGE = Color(0xFFF08A24)
@@ -523,15 +459,13 @@ private fun ModCard(
     sceneBlend: com.subspace.stickerlab.data.ElementBlend? = null,
     /** The + on the card: opens the add menu; the new effect goes right under this one. */
     onAddBelow: () -> Unit = {},
-    /** Opens these settings in the compact popup. */
+    /** Opens the small variant of its property panel ([EffectPropertyPopup]); [onMenu] opens the panel itself. */
     onPopup: () -> Unit = {},
-    /** Set = this is that popup ([EffectPropertyPopup]): always open, with an ✕ that calls this. */
-    popup: (() -> Unit)? = null,
 ) {
     // per element and effect, so it stays put when switching tabs / elements or moving effects
     com.subspace.stickerlab.ui.common.Folds.Init()
     val foldKey = "fx/$elId/${m.id}"
-    val open = popup != null || com.subspace.stickerlab.ui.common.Folds.isOpen(foldKey, default = false)
+    val open = com.subspace.stickerlab.ui.common.Folds.isOpen(foldKey, default = false)
     val toggle = { com.subspace.stickerlab.ui.common.Folds.set(foldKey, !open) }
     // every box an effect can have (open / closed per effect type): holding a box's title or the
     // effect's title folds / unfolds all of them
@@ -545,9 +479,6 @@ private fun ModCard(
         if (!open) { com.subspace.stickerlab.ui.common.Folds.set(foldKey, true); com.subspace.stickerlab.ui.common.setFolds(boxKeys, true) }
         else com.subspace.stickerlab.ui.common.setFolds(boxKeys, !anyOpen)
     }
-    // the effect over the loop as tiles, under its bar
-    val framesOpen = com.subspace.stickerlab.ui.common.Folds.isOpen("$foldKey/frames", default = false)
-    val showFrames = { on: Boolean -> com.subspace.stickerlab.ui.common.Folds.set("$foldKey/frames", on) }
     val spec = m.spec
     val set: (VisualMod, Boolean) -> Unit = { nm, live -> vm.editSel(live) { it.updateMod(m.id) { nm } } }
     val linked = Links.into(ui.doc, Props.mod(elId, m.id)) != null
@@ -583,7 +514,7 @@ private fun ModCard(
         }
     }
     Column(
-        Modifier.fillMaxWidth().padding(vertical = if (popup != null) 0.dp else CARD_GAP).clip(shape)
+        Modifier.fillMaxWidth().padding(vertical = CARD_GAP).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (m.on) 0.55f else 0.25f))
             .border(1.dp, if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -593,16 +524,17 @@ private fun ModCard(
             // the grip, and under it the arrow that opens the settings
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
-                    Icons.Filled.DragIndicator, if (popup != null) "Drag to move the window" else "Drag to reorder",
+                    Icons.Filled.DragIndicator, "Drag to reorder",
                     dragHandle.size(width = 26.dp, height = 28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 )
-                if (popup != null) MiniButton(Icons.Filled.Close, "Close the compact settings", onClick = popup)
-                else Box(
+                Box(
                     Modifier.size(width = 26.dp, height = 28.dp).clip(RoundedCornerShape(6.dp))
                         .combinedClickable(onLongClickLabel = "Fold / unfold all settings", onLongClick = toggleAll) { toggle() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (open) "Close the settings" else "Open the settings", Modifier.size(20.dp)) }
             }
+            // the effect with its settings as they are, playing
+            if (bar.shows(com.subspace.stickerlab.data.FxBarItem.FRAMES)) FxHeaderPreview(ui.doc, elId, m.id, m.title, bar, vm, Modifier.padding(start = 2.dp, end = 3.dp))
             Column(Modifier.weight(1f).padding(start = 2.dp)) {
                 // the name, how it is mixed in (blend mode, opacity) and the on / off switch
                 Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -638,7 +570,7 @@ private fun ModCard(
                     // the new one goes under this one: folded, right into the gap the + points at; open, the gap is far down
                     val addBelow = { vm.insertBelow = m.id; onAddBelow() }
                     if (!bar.shows(com.subspace.stickerlab.data.FxBarItem.ADD)) Unit
-                    else if (open || framesOpen) BarButton(com.subspace.stickerlab.ui.common.AppIcons.AddUnder, "Add an effect under this one", onClick = addBelow)
+                    else if (open) BarButton(com.subspace.stickerlab.ui.common.AppIcons.AddUnder, "Add an effect under this one", onClick = addBelow)
                     else GapAddButton("Add an effect under this one", addBelow)
                     // the effect clipboard (the ⋯ menu has all of its entries): copy, the last one pasted, a live link to it
                     val copied = vm.clipboard.slots.collectAsState().value[com.subspace.stickerlab.data.ClipKind.EFFECT]?.firstOrNull()
@@ -677,24 +609,15 @@ private fun ModCard(
                     }
                     // a Node effect: its editor, also while the card is folded
                     if (m.type == ModType.NODE_FX && bar.shows(com.subspace.stickerlab.data.FxBarItem.NODES)) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes", tint = CODE_ORANGE) { openNodes(elId, m.id) } }
-                    if (bar.shows(com.subspace.stickerlab.data.FxBarItem.FRAMES)) BarButton(
-                        Icons.Filled.Apps, if (framesOpen) "Hide the frames preview" else "Frames preview: the effect over the loop",
-                        tint = if (framesOpen) MaterialTheme.colorScheme.primary else Color.Unspecified,
-                    ) { showFrames(!framesOpen) }
-                    // (the card folds: one of them shows the settings)
-                    if (popup == null && bar.shows(com.subspace.stickerlab.data.FxBarItem.COMPACT)) BarButton(Icons.Filled.PictureInPictureAlt, "Compact settings in a small window") {
-                        com.subspace.stickerlab.ui.common.Folds.set(foldKey, false); onPopup()
-                    }
-                    BarButton(Icons.Filled.MoreHoriz, "Variant / copy / paste / link / delete", onClick = onMenu)
+                    // a tap: the small window; held: the whole property panel
+                    BarButton(Icons.Filled.MoreHoriz, "Variant / copy / paste / link / delete (hold: the whole panel)", onLongClick = onMenu, onClick = onPopup)
                 }
             }
         }
-        // (in the popup the bar stays while these scroll)
-        Column(if (popup != null) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier) {
-        if (framesOpen) FxFrames(ui.doc, elId, m.id, bar, vm)
+        Column {
         if (!open) return@Column
         androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalFoldGroup provides boxKeys) {
-        val hideDescription = popup != null || vm.appPrefs.settings.collectAsState().value.hideFxDescriptions
+        val hideDescription = vm.appPrefs.settings.collectAsState().value.hideFxDescriptions
         if (spec.description.isNotEmpty() && !hideDescription) Hint(spec.description)
         if (m.type in com.subspace.stickerlab.anim.DepthFx.TYPES && !hideDescription) Hint(
             if (elId == com.subspace.stickerlab.data.AnimDoc.CAMERA_ID) "Goes by how far away each layer is (Layers › Depth): their spacing and own depths; the field of view can stay off."
@@ -807,7 +730,6 @@ private fun ModCard(
                 "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
                 track = com.subspace.stickerlab.ui.common.Tracks.Overlay, propPath = Props.modParam(elId, m.id, "@opacity"),
             )
-            if (!bar.shows(com.subspace.stickerlab.data.FxBarItem.FRAMES)) CompactToggle("Frames preview", framesOpen, onChange = showFrames)
             var mixInfo by remember { mutableStateOf(false) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.weight(1f)) { CompactToggle("Shape only", m.clip) { v -> set(m.copy(clip = v), false) } }
@@ -849,9 +771,7 @@ private fun ModCard(
         if (m.type == com.subspace.stickerlab.data.ModType.BEND) {
             val rig = ui.doc.element(elId)?.rig
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilledTonalButton(onClick = { vm.startRig(elId) }, modifier = Modifier.height(32.dp)) {
-                    Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Edit bones", fontSize = 12.sp)
-                }
+                EditorButton("Edit bones", Icons.Filled.Edit) { vm.startRig(elId) }
                 Text(
                     if (rig == null || rig.joints.isEmpty()) "No joints yet" else "${rig.joints.size} joints · ${rig.bones.size} bones",
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,

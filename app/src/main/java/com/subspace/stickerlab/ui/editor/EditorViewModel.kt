@@ -684,6 +684,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     imagesVersion++
                 }
                 stepped = s.steppedRendering
+                val every = s.playEvery.coerceAtLeast(1)
+                if (every != playEvery) {
+                    playEvery = every
+                    // the frames now wanted that are missing
+                    withContext(Dispatchers.Main) { frameCache?.let(::renderAhead) }
+                }
                 val wc = s.workerCount.coerceAtLeast(0)
                 if (wc != com.subspace.stickerlab.anim.ParallelFrames.custom) {
                     com.subspace.stickerlab.anim.ParallelFrames.custom = wc
@@ -711,6 +717,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var ahead: Job? = null
     /** Stepped rendering (Settings): the ahead workers draw every second frame first. */
     @Volatile private var stepped = false
+    /** Playback shows every n-th frame of the loop only, and only those are drawn ahead (Settings › Playback frames). */
+    @Volatile private var playEvery = 1
+    /** The frame played after [i]: the next one shown, the first again at the end of the loop of [n]. */
+    private fun nextPlayed(i: Int, n: Int): Int { val e = playEvery; return (i - i % e + e).let { if (it >= n) 0 else it } }
     /** One renderer per render-ahead worker (renderers are not shared between threads). */
     @Volatile private var aheadRendererSize = 0
     @Volatile private var aheadRendererList = emptyList<FrameRenderer>()
@@ -2384,7 +2394,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val base = when {
             tool != null -> rigStill(u.doc, tool.elementId, tool.locked && tool.mode != RigMode.ANIMATE, st.boneShowScene, st.boneHideChildren)
             nodeSolo(u.doc, u.nodeFocus) != null -> nodeSolo(u.doc, u.nodeFocus)!!
-            u.solo && sel != null -> u.doc.copy(solo = setOf(sel) + descendants(u.doc, sel))
+            u.solo && sel != null -> u.doc.copy(solo = soloShown(u))
             else -> u.doc
         }
         val full = if (st.performanceMode) com.subspace.stickerlab.data.DraftPreview.withoutHeavy(base, u.openEffects) else base
@@ -4233,6 +4243,25 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _index.value = i.coerceIn(0, _ui.value.doc.output.frames - 1)
     }
 
+    /** [d] frames on (back when negative), round the loop; playback stops. */
+    fun stepFrame(d: Int) = seek((_index.value + d).mod(_ui.value.doc.output.frames.coerceAtLeast(1)))
+
+    /** To the next ([dir] = 1) or previous (-1) marker, round the loop. */
+    fun jumpMarker(dir: Int) {
+        val d = _ui.value.doc
+        val frames = d.output.frames.coerceAtLeast(1)
+        val at = d.markers.map { Math.round(it.time * frames - 0.5f).coerceIn(0, frames - 1) }.distinct().sorted()
+        if (at.isEmpty()) return
+        val i = _index.value
+        seek(if (dir > 0) at.firstOrNull { it > i } ?: at.first() else at.lastOrNull { it < i } ?: at.last())
+    }
+
+    /** What stays visible while the selected element shows alone ([setSolo]); null: everything does. */
+    fun soloShown(u: EditorUi): Set<String>? {
+        val sel = u.selected?.id?.takeIf { u.solo && it != AnimDoc.CAMERA_ID } ?: return null
+        return descendants(u.doc, sel) + sel
+    }
+
     /** Ticks at the GIF's frame rate; renders the frame due (cached while the document is unchanged). */
     private fun startLoop() {
         loop?.cancel()
@@ -4257,7 +4286,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val frames = doc.output.frames.coerceAtLeast(1)
                 if (_index.value >= frames) _index.value = 0
                 if (_playing.value && shownIndex >= 0 && shownDoc != null) {
-                    _index.value = (_index.value + 1) % frames
+                    _index.value = nextPlayed(_index.value, frames)
                 }
                 val i = _index.value
                 // the selected element is the one being edited: kept apart, its effect stack split (LayerHistory.focus)
@@ -4288,7 +4317,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     // stepped rendering: while playing, a frame not drawn yet shows the one before it
                     // (drawn first, every second one) instead of waiting; the workers fill the gaps
                     val ready = cachedFrame(doc, i, u.cameraView)
-                        ?: if (stepped && _playing.value && frames > 1) cachedFrame(doc, (i - 1 + frames) % frames, u.cameraView) else null
+                        ?: if (stepped && _playing.value && frames > 1) cachedFrame(doc, if (i == 0) (frames - 1).let { it - it % playEvery } else (i - playEvery).coerceAtLeast(0), u.cameraView) else null
                     if (ready != null) {
                         draftShown = -1
                         // rendered already (ahead of playback): shown right away, even while a frame is still being drawn
@@ -4315,7 +4344,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 publishCachedFrames()
                 // the spinner only for waits that can be seen
                 _rendering.value = drawing?.isActive == true && System.nanoTime() - drawingSince > SPINNER_DELAY_MS * 1_000_000
-                val frameMs = if (_playing.value) Math.round(doc.output.frameMs).toLong() else 30L
+                // (a frame that stands for several stays as long as they would)
+                val frameMs = if (_playing.value) Math.round(doc.output.frameMs * (nextPlayed(i, frames).let { if (it == 0) frames else it } - i)).toLong() else 30L
                 val spent = (System.nanoTime() - start) / 1_000_000
                 delay(max(4L, frameMs - spent))
             }
@@ -4395,10 +4425,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val fc = frameCache
         val n = fc?.frames?.length() ?: 0
         val old = _cachedFrames.value
+        // (a frame playback skips counts as the one shown in its place)
+        fun has(j: Int) = fc!!.frames.get(j) != null || fc.frames.get(j - j % playEvery) != null
         var same = old.size == n
-        if (same) for (j in 0 until n) if (old[j] != (fc!!.frames.get(j) != null)) { same = false; break }
+        if (same) for (j in 0 until n) if (old[j] != has(j)) { same = false; break }
         if (!same) {
-            val now = BooleanArray(n) { fc!!.frames.get(it) != null }
+            val now = BooleanArray(n) { has(it) }
             _cachedFrames.value = now
             if (perfLog && n > 0 && lastEditAt != 0L && now.all { it } && !old.all { it }) android.util.Log.d(
                 "StickerLabPerf", "all %d frames cached %.0f ms after the last edit".format(n, (System.nanoTime() - lastEditAt) / 1e6),
@@ -4488,6 +4520,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             if (_trying.value != null) fillWindow(fc, TRY_AHEAD.coerceAtMost(n - 1)) { _trying.value != null }
             if (frameCache !== fc) return@launch
             val from = _index.value
+            // from the frame after the playhead on, round the loop: those playback shows; stepped: every
+            // second of them first (playback can run, choppy), then those in between
+            val every = playEvery
+            val order = (1..n).map { (from + it) % n }.filter { it % every == 0 }.let { l ->
+                if (stepped) l.filterIndexed { k, _ -> k % 2 == 0 } + l.filterIndexed { k, _ -> k % 2 == 1 } else l
+            }
             val next = AtomicInteger(0)
             val workers = aheadRenderers(previewSize(fc.doc))
             watchBuffers(workers, fc)
@@ -4497,12 +4535,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         awaitAhead()
                         if (frameCache !== fc) break
                         val k = next.getAndIncrement()
-                        if (k >= n) break
-                        // from the frame after the playhead on, round the loop; stepped: every
-                        // second frame first (playback can run, choppy), then those in between
-                        val half = (n + 1) / 2
-                        val step = if (stepped) (if (k < half) 2 * k else 2 * (k - half) + 1) else k
-                        val i = (from + 1 + step) % n
+                        if (k >= order.size) break
+                        val i = order[k]
                         if (fc.frames.get(i) != null) continue
                         // another worker draws the frame this one repeats
                         if (fc.period < n && !fc.claimed.compareAndSet(i % fc.period, 0, 1)) continue
@@ -4618,7 +4652,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 var i = -1
                 for (k in 1..window) {
                     val j = (at + k) % n
-                    if (fc.frames.get(j) == null && fc.claimed.compareAndSet(j, 0, 1)) { i = j; break }
+                    if (j % playEvery == 0 && fc.frames.get(j) == null && fc.claimed.compareAndSet(j, 0, 1)) { i = j; break }
                 }
                 if (i < 0) {
                     withTimeoutOrNull(250) { _index.first { it != at } }
@@ -5247,13 +5281,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private var fxFramesRenderer: FrameRenderer? = null
 
-    /** Draws the frames [at] of [doc] (an effect's frames preview, [fxFramesDoc]) small, handing each to [done] (null: it could not be drawn). */
+    /** Draws the frames [at] of [doc] (the preview in an effect's header, [fxFramesDoc]) small, handing each to [done] (null: it could not be drawn). */
     internal suspend fun drawFxFrames(doc: AnimDoc, elId: String, at: List<Int>, done: (Int, ImageBitmap?) -> Unit) {
         // (a slider being dragged: once it rests)
         delay(120)
         if (_ui.value.exporting) return
         withContext(thumbThread) {
-            val px = if (at.size <= 9) 192 else if (at.size <= 25) 128 else 96
+            // (every effect of the list has them)
+            val px = if (at.size <= 16) 128 else 96
             val r = fxFramesRenderer?.takeIf { it.size == px } ?: FrameRenderer(px).also { fxFramesRenderer = it }
             val src = ImageCache({ previews }) { el -> ceil(px * el.transform.size * el.transform.maxScale.coerceIn(1f, 2.5f) * 1.3f).toInt() }
             val frames = doc.output.frames.coerceAtLeast(1)

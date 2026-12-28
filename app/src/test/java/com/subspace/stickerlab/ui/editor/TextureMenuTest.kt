@@ -23,11 +23,11 @@ class TextureMenuTest : RealEditor() {
         while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
         val vm = androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java]
         fun kind() = vm.ui.value.doc.element("s")!!.kind
-        click("Element"); idle(10); shot("shape-menu.png")
-        click("  Turn into a Texture"); idle(20)
+        click("Element"); idle(10); click("Shape"); idle(10); drag(500f, 800f, 0f, -500f); find("Turn into"); shot("shape-menu.png")
+        click("Turn into a Texture"); idle(20)
         assertEquals(ElementKind.TEXTURE, kind())
         find("Back to the scene"); shot("texture-editor.png"); click("Done"); idle(20)
-        find("  Texture Editor"); shot("texture-menu.png")
+        find("Texture Editor"); shot("texture-menu.png")
         click("Back to the shape"); assertEquals(ElementKind.SHAPE, kind())
         // the globals' tab
         click("Resources"); click("Globals"); find("Global values"); shot("globals.png")

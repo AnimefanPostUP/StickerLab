@@ -11,12 +11,13 @@
 - Lint is off in release-like builds (it was most of a preview rebuild's time). For an actual release
   build with `-PreleaseLint`.
 - Names we use, in the UI, in code and when talking about the app (`ui/editor/` unless said):
-  - **{name}Editor** opens a screen of its own: `BoneEditor`, `TextureEditor` (`ui/art/`), `NodeEditor`.
+  - **{name}Editor** opens a screen of its own: `BoneEditor`, `TextureEditor` (`ui/art/`), `NodeEditor`. What opens one is an
+    `EditorButton` (`ui/common/`): sharp corners, double outline.
   - **{name}Menu** is a part inside the EditorScreen's bottom panel: `BoneMenu`, `ElementMenu`, `ShapeMenu`, `TextureMenu`,
     `MotionMenu`, `EffectMenu`, `HierarchyMenu`, `GlobalMenu`, `MediaMenu`…
   - **{name}PropertyPanel** (`PropertyPanel.kt`) is the HoverPanel of what was tapped: `VarPropertyPanel` (a value),
-    `EffectPropertyPanel`, `MotionPropertyPanel`… **EffectPropertyPopup** is the small floating window with an effect's settings.
-  - **MainNavbar** is the bar with Layers, Element, Motion, Bones, FX, Resources, Output; a **SubNavbar** (`ui/common/Segmented.kt`)
+    `EffectPropertyPanel`, `MotionPropertyPanel`… **{name}PropertyPopup** (`PropertyPopup.kt`: `EffectPropertyPopup`, `NodePropertyPopup`) is its small floating variant; a tap on … opens it, holding … the panel.
+  - **MainNavbar** is the bar with Layers, Element, Bones, Motion, FX, Resources, Output; a **SubNavbar** (`ui/common/Segmented.kt`)
     is the one inside a tab (Transform…, the particles' parts, Hierarchy / Depth…).
   - **{name}Header** is the top bar of a screen, window or element, with "xxx Top Bar" in a comment there: EditorHeader, HomeHeader,
     `ElementHeader`, NodeEditorHeader, `TextureEditorHeader`.

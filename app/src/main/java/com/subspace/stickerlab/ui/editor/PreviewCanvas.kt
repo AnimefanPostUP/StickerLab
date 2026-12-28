@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
@@ -107,6 +106,21 @@ data class PreviewView(val zoom: Float = 1f, val pan: Offset = Offset.Zero) {
     }
 }
 
+/** Where each project's preview was zoomed and moved to, kept while the app is closed. */
+internal class ViewStore(context: android.content.Context) {
+    private val store = context.applicationContext.getSharedPreferences("preview_views", android.content.Context.MODE_PRIVATE)
+
+    fun of(project: String): PreviewView {
+        val v = store.getString(project, null)?.split(' ')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 3 && it.all(Float::isFinite) } ?: return PreviewView()
+        return PreviewView(v[0].coerceIn(1f, 8f), Offset(v[1], v[2]))
+    }
+
+    fun keep(project: String, v: PreviewView) {
+        if (v == of(project)) return
+        store.edit().apply { if (v.isDefault) remove(project) else putString(project, "${v.zoom} ${v.pan.x} ${v.pan.y}") }.apply()
+    }
+}
+
 /**
  * The animation preview: the current [frame] on the preview background, inside a dashed
  * outline of the GIF's bounds. While picking a color ([eyedrop]) the imported image is shown
@@ -171,7 +185,7 @@ fun PreviewCanvas(
     fun frameRect(w: Float, h: Float, margin: Float): Rect {
         val shown = h - coverNow
         // locked, part of it covered: the frame fitted into what is still seen (at least a quarter of the height)
-        if (!unlockedNow && coverNow > 0f && shown >= h * 0.25f) return fitFrame(w, shown, margin)
+        if (!unlockedNow && viewNow.isDefault && coverNow > 0f && shown >= h * 0.25f) return fitFrame(w, shown, margin)
         return viewNow.apply(fitFrame(w, h, margin), w, h)
     }
     val rig by rememberUpdatedState(onRig)
@@ -348,7 +362,7 @@ fun PreviewCanvas(
         )
         val box = overlay.box?.takeIf { boxOn && !eyedrop }
         // (bones hidden: cuts being drawn still show)
-        if (!eyedrop) drawOverlay((if (showRig) overlay else overlay.copy(rig = overlay.rig?.takeIf { it.cutting }?.copy(joints = emptyList(), bones = emptyList(), weights = null))).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing)
+        if (!eyedrop) drawOverlay((if (showRig) overlay else overlay.copy(rig = overlay.rig?.takeIf { it.cutting }?.copy(joints = emptyList(), bones = emptyList(), weights = null))).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing, prefs.boneOpacity, prefs.boneOthersOpacity)
         if (box != null) drawTransformBox(BoxOnScreen(box, r, size, density), accent)
         if (emitter != EmitterEdit.NONE && !eyedrop) overlay.emitter?.let { drawEmitter(EmitterOnScreen(it, emitter, r, density)) }
     }
@@ -358,7 +372,7 @@ fun PreviewCanvas(
 private val NOISE = Color(0xFFB37CFF)
 
 /** Selection outline, named anchors and the selected element's own effect points over the frame [r]. */
-private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: TextMeasurer, placing: Boolean) {
+private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: TextMeasurer, placing: Boolean, bones: Float, otherBones: Float) {
     fun pt(x: Float, y: Float) = Offset(r.left + x * r.width, r.top + y * r.height)
     if (o.selection.size == 4) {
         val path = Path()
@@ -435,7 +449,7 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
     }
     o.pivots.forEach { mark(it, diamond = true) }
     o.anchors.forEach { mark(it, diamond = false) }
-    o.rig?.let { drawRig(it, ::pt, accent, measurer) }
+    o.rig?.let { drawRig(it, ::pt, accent, measurer, bones, otherBones) }
 }
 
 /**
@@ -443,14 +457,20 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
  * triangles from root to tip, outlined so they show on any color; Brush and Tune draw the line on top (it shows what is
  * edited there). Joints as rings (the selected one filled). A bit see-through while the rig tool is closed.
  */
-private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accent: Color, measurer: TextMeasurer) {
-    val a = if (rig.editing) 1f else 0.8f
+private fun DrawScope.drawRig(
+    rig: RigMarks, pt: (Float, Float) -> Offset, accent: Color, measurer: TextMeasurer,
+    /** How strongly the bones show, and (while one is picked) the others ([com.subspace.stickerlab.data.AppSettings.boneOpacity]). */
+    opacity: Float, others: Float,
+) {
+    val full = (if (rig.editing) 1f else 0.8f) * opacity
+    val faint = full * if (rig.bones.any { it.selected }) others else 1f
     val triangles = !rig.editing || rig.mode != RigMode.BONES
     val lines = !triangles || rig.mode == RigMode.BRUSH || rig.mode == RigMode.WIRE
     val boneColor = Color(0xFFFFB300)
     val stretchGreen = Color(0xFF00E676)
     val squishRed = Color(0xFFFF1744)
     for (b in rig.bones) {
+        val a = if (b.selected) full else faint
         val p = pt(b.x1, b.y1); val q = pt(b.x2, b.y2)
         if (b.plain) {
             // it only joins others: a thin line
@@ -474,7 +494,7 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
             if (!lines) continue
         }
         // Wire mode: the bone being edited, haloed
-        if (b.selected && !triangles) drawLine(if (b.strong) PICKED else accent.copy(alpha = 0.55f), p, q, w + 9.dp.toPx(), cap = StrokeCap.Round)
+        if (b.selected && !triangles) drawLine(if (b.strong) PICKED else accent.copy(alpha = 0.55f * a), p, q, w + 9.dp.toPx(), cap = StrokeCap.Round)
         val dash = if (b.stiffness < 0.35f) PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), (2f + 6f * (0.35f - b.stiffness) * 3f).dp.toPx())) else null
         val path = Path()
         val len = (q - p).getDistance()
@@ -538,6 +558,7 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
         val arc = b.arc?.takeIf { !b.plain || limitMode } ?: continue
         val c = pt(arc.cx, arc.cy)
         val r = arc.r * (pt(1f, 0f).x - pt(0f, 0f).x)
+        val a = if (b.selected) full else faint
         if (r < 2f) continue
         val col = if (arc.own) Color(0xFF26C6DA) else Color(0xFF80DEEA)
         val tl = Offset(c.x - r, c.y - r); val sz = androidx.compose.ui.geometry.Size(2 * r, 2 * r)
@@ -547,6 +568,7 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
     for (j in rig.joints) {
         val p = pt(j.x, j.y)
         val r = (if (j.selected) 7 else 5.5f).toFloat().dp.toPx()
+        val a = if (j.selected) full else faint
         drawCircle(Color.Black.copy(alpha = 0.5f * a), r + 1.5.dp.toPx(), p)
         drawCircle(if (j.selected) accent.copy(alpha = a) else Color.White.copy(alpha = a), r, p)
         drawCircle(boneColor.copy(alpha = a), r, p, style = Stroke(2.dp.toPx()))
@@ -705,7 +727,8 @@ fun BackgroundGrid(
     custom: Color,
     matte: Color,
     onSelect: (PreviewBackground) -> Unit,
-    onEditCustom: () -> Unit,
+    /** Null: no color can be picked here. */
+    onEditCustom: (() -> Unit)?,
 ) {
     Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         PreviewBackground.entries.chunked(3).forEach { row ->
@@ -723,7 +746,7 @@ fun BackgroundGrid(
                 }
             }
         }
-        TextButton(onClick = onEditCustom) {
+        if (onEditCustom != null) TextButton(onClick = onEditCustom) {
             Box(Modifier.size(18.dp).background(custom, RoundedCornerShape(4.dp)).border(1.dp, Color.Gray, RoundedCornerShape(4.dp)))
             Icon(Icons.Filled.Edit, null, Modifier.padding(start = 6.dp).size(16.dp))
             Text(" Custom color", fontSize = 12.sp)

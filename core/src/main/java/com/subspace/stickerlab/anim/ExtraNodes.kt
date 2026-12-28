@@ -66,7 +66,7 @@ object ExtraNodes {
                 out("vector") { ir.vec(channel(prop("x"), col, hsv, prop("centered") == 1), channel(prop("y"), col, hsv, prop("centered") == 1)) }
             },
             NodeDef(
-                SWIZZLE, "Swizzle", NodeCat.CONVERTER,
+                SWIZZLE, "Swizzle", NodeCat.VECTOR,
                 "A vector made of the values of a color or vector in any order: pick what goes into X, Y, Z and W, also one value several times, the hue, saturation, value or brightness, 0 or 1. Values: Auto gives 2, or as many as the vector going in has (a color: 4). Centered: 0..1 becomes -1..1.",
                 listOf(cIn("in", "In", implicit = Implicit.ELEMENT_COLOR)),
                 listOf(vOut("vector", "Vector")),

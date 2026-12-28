@@ -54,8 +54,7 @@ enum class FxBarItem(val label: String, val on: Boolean = true) {
     ARROWS("Arrows"),
     CAMERA_STATIC("Camera static", false),
     NODES("Edit nodes"),
-    FRAMES("Frames preview"),
-    COMPACT("Compact settings"),
+    FRAMES("Animated preview"),
 }
 
 /** What a motion's bar can show besides its name and menu ([on]: shown unless switched off, [AppSettings.motionBar]). */
@@ -188,6 +187,15 @@ data class AppSettings(
     @SerialName("gpuPaths") val fastGpu: Boolean = true,
     /** Faster, slightly different effects, in the editor and in exports ([com.subspace.stickerlab.anim.GpuFast.approximate]). */
     @SerialName("gpuApproximate") val fastApproximate: Boolean = true,
+    /** The editor plays (and draws ahead) only every n-th frame, one of [PLAY_DIVISORS]. Exports have them all. */
+    val playEvery: Int = 1,
+    /** The preview's view can be zoomed and moved (the lock button; where it is, is kept per project). */
+    val viewUnlocked: Boolean = false,
+    /** Timeline: how many frames its jump buttons go; 0 = from marker to marker. */
+    val timelineJump: Int = 5,
+    /** Preview: how strongly the bones are drawn, and those that are not picked while one is. */
+    val boneOpacity: Float = 1f,
+    val boneOthersOpacity: Float = 1f,
     /** Power save: the editor renders the loop's frames ahead only while it plays; paused, only the frame shown. */
     val powerSave: Boolean = false,
     /** Earlier versions each project keeps ([LabStore.keepVersions]). */
@@ -278,7 +286,7 @@ data class AppSettings(
     val fxBar: Map<String, Boolean> = emptyMap(),
     /** The same for the motions' bars ([MotionBarItem] by name). */
     val motionBar: Map<String, Boolean> = emptyMap(),
-    /** An effect's frames preview: how many frames of the loop it shows. */
+    /** The animated preview in an effect's header: how many frames of the loop it plays. */
     val fxFrames: Int = DEFAULT_FX_FRAMES,
     /** It draws only that effect on the element (off: all of the element's effects). */
     val fxFramesAlone: Boolean = true,
@@ -321,6 +329,8 @@ data class AppSettings(
         const val MAX_NODE_SELECTED_PX = 384
         const val DEFAULT_NODE_SELECTED_PX = 192
         /** Divisors of the menu previews' 12 frames (12, 6, 4, 3, 2 frames drawn). */
+        /** Playback in the editor: every frame, every 2nd or every 4th ([playEvery]). */
+        val PLAY_DIVISORS = listOf(1, 2, 4)
         val PREVIEW_FRAME_DIVISORS = listOf(1, 2, 3, 4, 6)
         const val MIN_PANEL_HEIGHT = 160
         /** The bottom panel goes up to this part of the screen's height. */

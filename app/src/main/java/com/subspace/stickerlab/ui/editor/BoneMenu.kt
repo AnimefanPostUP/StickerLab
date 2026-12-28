@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.EditorButton
 import com.subspace.stickerlab.data.squishNow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,29 +75,20 @@ fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
         return
     }
     val rig = el.rig
+    val keyed = rig.anim.tracks.count { it.keys.isNotEmpty() }
     val set: (com.subspace.stickerlab.data.VisualMod, Boolean) -> Unit = { nm, live -> vm.editSel(live) { it.updateMod(m.id) { nm } } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(Icons.Filled.Accessibility, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
         Text(
-            if (rig.joints.isEmpty()) "No joints yet" else "${rig.joints.size} joints · ${rig.bones.size} bones",
+            if (rig.joints.isEmpty()) "No joints yet" else "${rig.joints.size} joints · ${rig.bones.size} bones" + (if (keyed > 0) " · $keyed animated" else "") + if (keyed > 0 && rig.anim.loop) ", loops" else "",
             fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f),
         )
-        FilledTonalButton(onClick = { vm.startRig(el.id) }, modifier = Modifier.height(32.dp)) {
-            Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Edit bones", fontSize = 12.sp)
-        }
         MiniButton(Icons.Filled.Delete, "Remove the bones effect (the rig is kept)") { vm.removeBones(el.id) }
     }
-    if (rig.bones.isNotEmpty()) {
-        val keyed = rig.anim.tracks.count { it.keys.isNotEmpty() }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                if (keyed == 0) "No keyframes yet" else "$keyed ${if (keyed == 1) "bone" else "bones"} animated" + if (rig.anim.loop) " · loops" else "",
-                fontSize = 12.sp, modifier = Modifier.weight(1f),
-            )
-            FilledTonalButton(onClick = { vm.openBoneAnim(el.id, ui.selectedBone) }, modifier = Modifier.height(32.dp)) {
-                Icon(Icons.Filled.Animation, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Animate bones", fontSize = 12.sp)
-            }
-        }
+    // the two editors
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        EditorButton("Edit bones", Icons.Filled.Edit, Modifier.weight(1f)) { vm.startRig(el.id) }
+        if (rig.bones.isNotEmpty()) EditorButton("Animate bones", Icons.Filled.Animation, Modifier.weight(1f)) { vm.openBoneAnim(el.id, ui.selectedBone) }
     }
     Spacer(Modifier.height(6.dp))
     if (m.on && rig.bones.isNotEmpty() && !el.motion.anyOn) {
@@ -164,6 +156,19 @@ private fun LabeledMiniButton(
     }
 }
 
+/** How strongly the bones are drawn over the picture, and those not picked while one is. */
+@Composable
+internal fun BoneOpacity(prefs: com.subspace.stickerlab.data.AppSettings, vm: EditorViewModel) {
+    com.subspace.stickerlab.ui.common.CompactSlider(
+        "Bones opacity", prefs.boneOpacity, 0.1f..1f, 1f, { v -> vm.appPrefs.update { it.copy(boneOpacity = v) } }, {},
+        format = "%.2f", track = com.subspace.stickerlab.ui.common.Tracks.Overlay,
+    )
+    com.subspace.stickerlab.ui.common.CompactSlider(
+        "Opacity of those not picked", prefs.boneOthersOpacity, 0.1f..1f, 1f, { v -> vm.appPrefs.update { it.copy(boneOthersOpacity = v) } }, {},
+        format = "%.2f", track = com.subspace.stickerlab.ui.common.Tracks.Overlay,
+    )
+}
+
 /** A switch of the Bones tab's row: the feature is [on]; [set] switches it. Its foldout shows while on. */
 private class BonePart(val label: String, val on: Boolean, val set: (Boolean) -> Unit)
 
@@ -181,6 +186,8 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
         return
     }
     CompactToggle("Show all names on the bones", prefs.boneAllNames) { v -> vm.appPrefs.update { it.copy(boneAllNames = v) } }
+    // how strongly they are drawn over the picture (only to look at)
+    BoneOpacity(prefs, vm)
     var renaming by remember { mutableStateOf<String?>(null) }
     val sources = remember(rig) { rig.sourceBones() }
     // compact: the bones in three columns (dot + name); the selected one's values and buttons in one row below

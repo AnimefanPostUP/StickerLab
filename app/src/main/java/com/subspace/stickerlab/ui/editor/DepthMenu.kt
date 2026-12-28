@@ -93,6 +93,8 @@ fun DepthMenu(ui: EditorUi, vm: EditorViewModel) {
         ParamControl(
             LensSpecs.DEPTH.copy(label = "Depth: " + sel.name.ifBlank { sel.kind.label }),
             Props.number(doc, path) ?: 0f, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path,
+            // in the color its line has below
+            tint = tree(doc, bones = false).indexOfFirst { it.el.id == sel.id }.takeIf { it >= 0 }?.let(::rowColor),
         )
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

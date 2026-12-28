@@ -39,12 +39,11 @@ On each effect card:
   chip is outlined in orange and reads *Scene: Normal ▾*: it sets how the whole Panel blends
   over the elements below it (the same as Element › Blend mode).
 - **↑ ↓**: move it in the stack (hold: all the way to the top / bottom).
-- **⋮**: copy, duplicate, pack, delete, link (see below).
-- **Frames preview** (grid icon): the effect with its current settings as tiles over the loop, 9 (3 × 3) at first.
-  *Frames shown* sets 1 to 36; a tap on a tile goes to that frame. *Only this effect* draws it without the element's other effects.
-- **Compact settings** (small window icon): all of the effect's settings in a small window, squeezed together with two sliders or switches
-  side by side. Drag its grip to move it; the preview and everything around it stay usable. ✕ or back closes it.
-- Which buttons the cards show is set in the **⋮** of the whole list › *Shown on the effect bars*, by their icons and colors.
+- **Animated preview** (left in the header): the effect with its current settings, playing 9 frames of the loop. A tap shows it bigger,
+  with the number of frames (1 to 36) and *Only this effect* (off: with the element's other effects).
+- **…**: a small window with copy, paste, duplicate, link, pack, favorite, delete, the variant and the clipboard. Drag its bar to move it; the
+  button at its top right opens the whole panel. **Holding …** opens the whole panel directly.
+- What the cards show is set in the **…** of the whole list › *Shown on the effect bars*, by their icons and colors.
 - **Switch**: turn it off without deleting it.
 - **Tabs** inside the card (**Look**, **Mix · Color**, **Motion · Place**): groups of settings,
   one shown at a time. *Mix* holds the opacity, *Shape only* (keep the effect inside the
@@ -72,7 +71,7 @@ pass, a buffer, a particle shape, a trail or another effect. *Mask target*: the 
 Blend modes are grouped: *Normal* (Replace, Over, Behind), *Darken*, *Lighten*, *Contrast*,
 *Difference* and *Color parts* (Color, Hue, Luminosity).
 
-The **⋮ menu** of an effect copies it, duplicates it, packs it into an FX Bundle, deletes it, or
+The **… panel** of an effect copies it, duplicates it, packs it into an FX Bundle, deletes it, or
 links it. Its clipboard lists recently copied effects: paste one as new, paste over, or link.
 
 Above the stack: **copy all effects**, **paste effects as new**, and **add a node system**.
@@ -101,7 +100,8 @@ On a single element they work as if the element were round: nearest in its middl
 4. While you drag a wire, the field it would go to is lit and named at the top left. Let go in the corner at the top right to
    add a node there, or on the smaller eye under it to preview the output. Values marked as **Input** (tap the value; then they are settings of the effect too) have a purple frame.
 5. Whatever reaches the **Output** node is the effect's result.
-6. Use the eye to preview any node's output, **…** for node actions (including saving as a
+6. Use the eye to preview any node's output, **…** for a small window with copy, paste, rename and delete (hold it, or tap the button
+   at its top right, for all node actions (including saving as a
    prefab), and ✕ to close.
 
 <img src="screens/nodes-add.jpg" width="320">
