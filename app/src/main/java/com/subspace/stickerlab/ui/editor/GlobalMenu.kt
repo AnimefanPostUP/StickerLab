@@ -105,7 +105,7 @@ fun GlobalMenu(
 
     // ---- global variables ----
     Foldout("inputs/vars", "Variables" + if (doc.variables.isEmpty()) "" else " (${doc.variables.size})", Icons.Filled.Public) {
-        doc.variables.forEachIndexed { i, v -> VariableRow(v, i, doc.variables.size, doc, vm, t, onColor) }
+        doc.variables.forEachIndexed { i, v -> VariableCard(v, i, doc.variables.size, doc, vm, t, onColor) }
         if (doc.variables.isEmpty()) Hint("No variables yet: add one below.")
     }
     Foldout("inputs/addvar", "Add a variable", Icons.Filled.Add, defaultOpen = false) {
@@ -125,123 +125,6 @@ fun GlobalMenu(
                 "A Curve variable can drive many value curves (∿) at once; a Gradient variable colors many Gradient effects and particle systems.",
         )
         Hint("🌐 marks global values in the other tabs. One driven by a link follows its source.")
-    }
-}
-
-/** A global variable: name, value editor (range for numbers, the curve for curves) and what uses it. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun VariableRow(v: GlobalVariable, index: Int, count: Int, doc: AnimDoc, vm: EditorViewModel, t: Float, onColor: ColorOpener) {
-    var renaming by remember(v.id) { mutableStateOf(false) }
-    // each variable folds on its own (kept, like the sections)
-    com.subspace.stickerlab.ui.common.Folds.Init()
-    val foldKey = "inputs/var/${v.id}"
-    val open = com.subspace.stickerlab.ui.common.Folds.isOpen(foldKey, true)
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)).padding(horizontal = 6.dp, vertical = 4.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (renaming) {
-                var text by remember(v.id) { mutableStateOf(v.name) }
-                val rename: (String) -> Unit = { text = it; vm.updateVariable(v.id, live = true) { x -> x.copy(name = it) } }
-                OutlinedTextField(
-                    text, rename, singleLine = true,
-                    label = { Text("Name") }, textStyle = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) vm.commit() }
-                        .typeAboveKeyboard("Variable name", text, rename, onDone = vm::commit),
-                )
-            } else {
-                Icon(
-                    if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
-                    Modifier.size(20.dp).clickable { com.subspace.stickerlab.ui.common.Folds.set(foldKey, !open) },
-                )
-                Column(Modifier.weight(1f).clickable { com.subspace.stickerlab.ui.common.Folds.set(foldKey, !open) }) {
-                    Text("🌐 " + v.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(v.type.label + if (open) "" else " · " + when (v.type) {
-                        VarType.TEXT -> v.text.take(24)
-                        VarType.INT -> Math.round(v.value).toString()
-                        VarType.FLOAT -> "%.2f".format(v.value)
-                        VarType.CURVE -> v.shape.label
-                        VarType.GRADIENT -> "${v.stops.size} stops"
-                    }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                }
-            }
-            MiniButton(Icons.Filled.Edit, "Rename") { if (renaming) vm.commit(); renaming = !renaming }
-            MiniButton(Icons.Filled.ArrowUpward, "Up", enabled = index > 0) { vm.moveVariable(v.id, -1) }
-            MiniButton(Icons.Filled.ArrowDownward, "Down", enabled = index < count - 1) { vm.moveVariable(v.id, 1) }
-            MiniButton(Icons.Filled.Delete, "Delete the variable (bound values keep their value)", tint = DANGER) { vm.deleteVariable(v.id) }
-        }
-        if (!open) return@Column
-        when (v.type) {
-            VarType.TEXT -> {
-                var value by remember(v.id) { mutableStateOf(v.text) }
-                androidx.compose.runtime.LaunchedEffect(v.text) { if (value != v.text) value = v.text }
-                val type: (String) -> Unit = { value = it; vm.updateVariable(v.id, live = true) { x -> x.copy(text = it) } }
-                OutlinedTextField(
-                    value, type,
-                    textStyle = MaterialTheme.typography.bodyMedium, maxLines = 6,
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) vm.commit() }
-                        .typeAboveKeyboard(v.name.ifBlank { "Text" }, value, type, singleLine = false, onDone = vm::commit),
-                )
-            }
-            VarType.INT, VarType.FLOAT -> {
-                val int = v.type == VarType.INT
-                val lo = minOf(v.min, v.max); val hi = maxOf(v.min, v.max).let { if (it == lo) lo + 1f else it }
-                CompactSlider(
-                    "Value", if (v.free) v.value else v.value.coerceIn(lo, hi), lo..hi, lo,
-                    { x -> vm.updateVariable(v.id, live = true) { it.copy(value = if (int) Math.round(x).toFloat() else x) } },
-                    vm::commit, if (int) "%.0f" else if (v.free && kotlin.math.abs(v.value) < 0.1f) "%.4f" else "%.2f", free = v.free, whole = int,
-                )
-                // fine adjusting: a wheel that moves the value a tenth as far as the slider would
-                val fineKey = "inputs/var/${v.id}/fine"
-                val fine = com.subspace.stickerlab.ui.common.Folds.isOpen(fineKey, false)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
-                        fine, { com.subspace.stickerlab.ui.common.Folds.set(fineKey, !fine) },
-                        label = { Text("Fine", fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
-                    )
-                    if (fine) com.subspace.stickerlab.ui.common.FineWheel(
-                        v.value, hi - lo,
-                        { x -> vm.updateVariable(v.id, live = true) { it.copy(value = if (int) Math.round(x).toFloat() else x) } },
-                        vm::commit, Modifier.weight(1f), range = lo..hi,
-                    ) else Text("Drag a wheel for 1/10 of the slider's step", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FreeSlideChip(v.free) { vm.updateVariable(v.id) { it.copy(free = !it.free) } }
-                    Text("A drag changes it by a share of what it is: small numbers a little, big ones a lot, past the range too", fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                RangeRow(v.min, v.max, int) { mn, mx -> vm.updateVariable(v.id) { it.copy(min = mn, max = mx) } }
-            }
-            VarType.CURVE -> {
-                CompactSlider(
-                    "Repeats", v.repeats.toFloat(), 1f..8f, 1f,
-                    { x -> vm.updateVariable(v.id, live = true) { it.copy(repeats = Math.round(x)) } }, vm::commit, "%.0f× / loop", whole = true,
-                )
-                ValueCurveGraph(
-                    v.points, v.shape, v.repeats, t, "1", "0",
-                    onShape = { sh -> vm.updateVariable(v.id) { it.copy(shape = sh) } },
-                    loop = v.loop, onLoop = { l -> vm.updateVariable(v.id) { it.copy(loop = l) } },
-                ) { pts, live -> vm.updateVariable(v.id, live) { it.copy(points = pts) } }
-                com.subspace.stickerlab.ui.common.ChoiceBar(ValueDriver.PRESETS, { v.points == it.second }, { it.first }) { (_, pts) -> vm.updateVariable(v.id) { it.copy(points = pts) } }
-            }
-            VarType.GRADIENT -> {
-                GradientStopsEditor(
-                    v.id, v.gradient, { st, live -> vm.updateVariable(v.id, live) { it.copy(stops = GlobalVariable.stopsOf(st)) } }, vm::commit,
-                    colorPath = { i -> com.subspace.stickerlab.data.Props.varStopColor(v.id, i) },
-                    title = { i -> "${v.name}: stop ${i + 1}" }, onColor = onColor,
-                )
-            }
-        }
-        val uses = Variables.usages(doc, v.id)
-        Text(
-            if (uses.isEmpty()) {
-                if (v.type == VarType.CURVE) "Not used yet: open a value's curve (∿) and pick it under Curve."
-                else if (v.type == VarType.GRADIENT) "Not used yet: pick it in a Gradient effect (Gradient › Global) or a particle system's Color (gradient modes)."
-                else "Not used yet: tap a value › Global › pick \"${v.name}\"."
-            } else "Used by: " + uses.joinToString(", ") { Props.label(doc, it) },
-            fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp, top = 2.dp),
-        )
     }
 }
 

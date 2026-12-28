@@ -36,6 +36,10 @@ The switches show anchors on the preview and list them in the hierarchy under th
 - **Variables** are one value for many. Bind any number or text to one (tap the value › Global ›
   pick the variable) and all of them follow it. A *Curve* variable can drive many value curves at
   once; a *Gradient* variable colors many gradient effects and particle systems.
+  A number stands between the two ends of its range; tap any of the fields to type. Its options, held for an explanation:
+  **Fine** (a wheel a tenth as fast), **Free** (a drag changes it by a share of what it is, past the range too), **Snap** (only multiples of
+  a step, also for the values that follow it) and **Range** (drag the *Min* and *Max* fields sideways, or halve, double and center the range).
+  **…** has renaming, moving, deleting and what uses it.
 
 ## Prefabs
 

@@ -105,4 +105,17 @@ class VariablesTest {
         assertNull(gone.drivers[0].variable)
         assertEquals(0.35f, Props.number(Drivers.apply(gone, 0.25f), sizeA)!!, 1e-4f)
     }
+
+    @Test fun snappedVariablesGoInSteps() {
+        val v = GlobalVariable(id = "vs", name = "Size", type = VarType.FLOAT, value = 0.33f, min = 0f, max = 1f, snap = true, step = 0.1f)
+        assertEquals(0.3f, v.number, 0f); assertEquals(0.3f, v.fit(0.3f), 0f); assertEquals(1.4f, v.fit(1.42f), 0f)
+        // inside its range where a step is in it
+        assertEquals(0.75f, v.copy(max = 0.9f, step = 0.25f).fit(0.9f), 0f); assertEquals(0.25f, v.copy(min = 0.1f, step = 0.25f).fit(0.1f), 0f)
+        val n = v.copy(type = VarType.INT, max = 100f, step = 5f)
+        assertEquals(35f, n.fit(33.4f), 0f); assertEquals(33f, n.copy(snap = false).fit(33.4f), 0f)
+        // a bound value slid in its own tab goes in steps too, and so do the others
+        val d = doc().let { x -> x.copy(variables = x.variables.map { if (it.id == "vs") it.copy(snap = true, step = 0.25f) else it }) }
+        val e = Variables.sync(d, Props.setNumber(d, sizeA, 1.1f))
+        assertEquals(1f, Props.number(e, sizeA)!!, 0f); assertEquals(1f, Props.number(e, sizeB)!!, 0f)
+    }
 }
