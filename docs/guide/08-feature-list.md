@@ -106,6 +106,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - Frame count fitted to spritesheets, shown as *30 (+2)*; the length stays
 - Transparency with edge color and alpha clip, 16 to 256 colors, dither, WebP quality
 - Video with several loops
+- Many projects at once as GIF, WebP or MP4, with doubled frame rate if wanted (all, or only those below a set rate)
 
 ## Editor
 

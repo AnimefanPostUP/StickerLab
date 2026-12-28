@@ -45,7 +45,7 @@ Tap the **⇅ arrows** at the top right:
 - **Import project files…**: open project files you saved or received.
 - **Export project files…**: save projects as files (to back them up or move them to another
   device, including the Windows version).
-- **Export GIFs…**: export the animations of several projects at once.
+- **Export animations…**: export several projects at once as GIF, WebP or MP4.
 
 A single project can also be shared from its hold menu (*Share project file*).
 

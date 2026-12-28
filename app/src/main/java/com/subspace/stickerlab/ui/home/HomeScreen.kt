@@ -301,7 +301,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
         }
     }
 
-    // ---- project files in / out, GIFs out in bulk ----
+    // ---- project files in / out, animations out in bulk ----
     var ioMenu by remember { mutableStateOf(false) }
     var selExportMenu by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf<String?>(null) } // a project file being read / written
@@ -386,14 +386,17 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
         }
         batchKind = kind
     }
-    fun startBatch(kind: BatchKind, chosen: BatchScope, oneFile: Boolean) {
+    fun startBatch(kind: BatchKind, chosen: BatchScope, oneFile: Boolean, options: BatchOptions) {
         val tree = exportTree ?: return
         batchKind = null
-        batch = BatchProgress(kind, chosen.entries.size, location = treeLabel ?: "the chosen folder")
+        if (kind == BatchKind.ANIMATIONS) options.save(ctx)
+        batch = BatchProgress(
+            kind, chosen.entries.size, location = treeLabel ?: "the chosen folder", noun = if (kind == BatchKind.ANIMATIONS) options.noun else kind.noun,
+        )
         batchJob = scope.launch {
             val failed = runCatching {
                 withContext(Dispatchers.Default) {
-                    runBatch(ctx, kind, chosen.entries, tree, oneFile) { d, c, part, f ->
+                    runBatch(ctx, kind, chosen.entries, tree, oneFile, options) { d, c, part, f ->
                         batch = batch?.copy(done = d, current = c, part = part, failures = f)
                     }
                 }
@@ -438,7 +441,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             }
                             DropdownMenu(expanded = selExportMenu, onDismissRequest = { selExportMenu = false }) {
                                 MenuItem(Icons.Filled.Archive, "Export project files…") { selExportMenu = false; openBatch(BatchKind.PROJECTS) }
-                                MenuItem(Icons.Filled.Gif, "Export GIFs…") { selExportMenu = false; openBatch(BatchKind.GIFS) }
+                                MenuItem(Icons.Filled.Gif, "Export animations…") { selExportMenu = false; openBatch(BatchKind.ANIMATIONS) }
                             }
                         }
                         IconButton(onClick = { moving = chosen }, enabled = chosen.isNotEmpty()) {
@@ -477,7 +480,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             Text("New", fontSize = 13.sp)
                         }
                     }
-                    // project files in / out, GIFs out in bulk
+                    // project files in / out, animations out in bulk
                     Box {
                         IconButton(onClick = { ioMenu = true }) { Icon(Icons.Filled.ImportExport, "Import / export") }
                         DropdownMenu(expanded = ioMenu, onDismissRequest = { ioMenu = false }) {
@@ -487,7 +490,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             }
                             MenuItem(Icons.Filled.Archive, "Export project files…") { ioMenu = false; openBatch(BatchKind.PROJECTS) }
                             HorizontalDivider()
-                            MenuItem(Icons.Filled.Gif, "Export GIFs…") { ioMenu = false; openBatch(BatchKind.GIFS) }
+                            MenuItem(Icons.Filled.Gif, "Export animations…") { ioMenu = false; openBatch(BatchKind.ANIMATIONS) }
                         }
                     }
                     IconButton(onClick = { settingsOpen = !settingsOpen; faqOpen = false }) { Icon(Icons.Filled.Settings, "Settings") }
@@ -781,7 +784,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
             kind, scopes, batchInitial, treeLabel,
             onPickTree = { treePicker.launch(exportTree) },
             onCancel = { batchKind = null },
-            onStart = { sc, one -> startBatch(kind, sc, one) },
+            saved = remember { BatchOptions.saved(ctx) },
+            onStart = { sc, one, o -> startBatch(kind, sc, one, o) },
         )
     }
     batch?.let { b ->

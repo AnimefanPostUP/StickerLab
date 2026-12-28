@@ -503,6 +503,21 @@ data class OutputSettings(
     fun frameCsAt(i: Int): Int =
         if (fitAdd == 0) delayCs else (Math.round((i + 1) * actualCs / frames.toFloat()) - Math.round(i * actualCs / frames.toFloat())).coerceAtLeast(MIN_DELAY_CS)
 
+    /**
+     * Twice the frames in the same time, for an export: as many as the format takes, up to [MAX_FREE_FPS] a second or what a
+     * GIF's delays allow ([gif]). The length stays ([fitAdd]). The same settings when there is no room for more.
+     */
+    fun doubled(gif: Boolean): OutputSettings {
+        // (a GIF plays at its own delays, whatever the unlocked rate)
+        val o = if (gif && fpsUnlocked && fitAdd == 0) copy(fpsUnlocked = false) else this
+        val most = if (gif) o.actualCs / MIN_DELAY_CS else (MAX_FREE_FPS * o.seconds + 0.01f).toInt()
+        val n = minOf(o.frames * 2, most)
+        return if (n <= o.frames) this else o.copy(frames = n, fitAdd = n - o.ownFrames)
+    }
+
+    /** Frames a second in an export: a GIF's follow its delays ([gif]). */
+    fun exportFps(gif: Boolean): Float = if (gif && fpsUnlocked && fitAdd == 0) 100f / delayCs else fps
+
     /** [l] locked (the length as it is now, when it is the length). */
     fun locked(l: TimingLock) = copy(lock = l, lengthCs = if (l == TimingLock.LENGTH) actualCs else 0)
 
