@@ -13,7 +13,6 @@ import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -107,8 +106,7 @@ internal fun FoldedPreviewTools(
             item("Selected element alone", Icons.Filled.CenterFocusWeak, ui.solo) { vm.setSolo(!ui.solo) }
             item("Zoom and pan the view", Icons.Filled.LockOpen, unlocked) { onUnlock(!unlocked) }
             if (onFit != null) item("Fit the frame again", Icons.Filled.CenterFocusStrong, false) { onFit() }
-            item("Helper drawings", Icons.Filled.Visibility, !prefs.overlayOff) { vm.appPrefs.update { it.copy(overlayOff = !it.overlayOff) } }
-            item("Choose what shows…", Icons.Filled.Tune, false) { parts = true }
+            item("Show and hide…", Icons.Filled.Visibility, false) { parts = true }
             item("Performance mode", Icons.Filled.Bolt, prefs.performanceMode) { vm.appPrefs.update { it.copy(performanceMode = !it.performanceMode) } }
             item("Preview background…", AppIcons.Checker, false) { onBackground() }
         }

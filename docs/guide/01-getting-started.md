@@ -34,6 +34,7 @@ Tip: the panel with *Gallery* and *Files* folds away: tap the handle under it or
   Saves…, Share project file, Save project file…, Delete*.
 - **Search** finds a project by its name.
 - **Hold and drag** a project onto a folder to move it there.
+- The number on a folder's tab is how many projects it holds.
 - **Hold a folder** to rename it, give it an icon and color, or remove it.
 
 ## Step 3: back up and move projects

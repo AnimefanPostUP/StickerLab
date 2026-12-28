@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -62,10 +61,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -177,11 +179,11 @@ internal fun FolderGlyph(look: FolderLook?, size: Dp, tint: Color) = FolderGlyph
 
 /**
  * The folder symbol in [tint], square, filling [modifier]'s size; the folder's picture covers
- * the whole folder, cut to its shape (see-through parts show the folder color). [inside] is laid
- * out over the folder's body (e.g. the project count).
+ * the whole folder, cut to its shape (see-through parts show the folder color), and fades into the
+ * folder color towards the top. [count] is written on the folder's tab (null = nothing).
  */
 @Composable
-internal fun FolderGlyph(look: FolderLook?, tint: Color, modifier: Modifier, inside: @Composable BoxScope.() -> Unit = {}) {
+internal fun FolderGlyph(look: FolderLook?, tint: Color, modifier: Modifier, count: Int? = null) {
     BoxWithConstraints(modifier.aspectRatio(1f)) {
         // Icons.Filled.Folder (24 units): the folder spans x 2..22, y 4..20; its body y 6..20
         val u = minOf(maxWidth, maxHeight) / 24f
@@ -191,14 +193,24 @@ internal fun FolderGlyph(look: FolderLook?, tint: Color, modifier: Modifier, ins
                 it.asImageBitmap(), null, contentScale = ContentScale.Crop,
                 modifier = Modifier.offset(x = u * FolderShape.LEFT, y = u * FolderShape.TOP)
                     .size(width = u * FolderShape.WIDTH, height = u * FolderShape.HEIGHT)
-                    .clip(FolderShape),
+                    .clip(FolderShape)
+                    // the tab stays in the folder color
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(Brush.verticalGradient(0f to tint, 0.14f to tint.copy(alpha = tint.alpha * 0.85f), 0.5f to tint.copy(alpha = 0f)))
+                    },
             )
         }
-        Box(
-            Modifier.offset(x = u * 3.2f, y = u * 8f).size(width = u * 17.6f, height = u * 10.8f),
-            contentAlignment = Alignment.Center,
-            content = inside,
-        )
+        if (count != null) {
+            // the tab: x 2..10, y 4..6; sized with the folder, not with the system's font size
+            Box(Modifier.offset(x = u * 2f, y = u * 3.75f).size(width = u * 8f, height = u * 3.6f), contentAlignment = Alignment.Center) {
+                val size = with(LocalDensity.current) { (u * 2.7f).toSp() }
+                Text(
+                    "$count", fontSize = size, lineHeight = size, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    color = if (tint.luminance() > 0.35f) Color.Black.copy(alpha = 0.75f) else Color.White,
+                )
+            }
+        }
     }
 }
 
@@ -237,14 +249,7 @@ internal fun FolderEntry(
                 c != null -> c
                 else -> MaterialTheme.colorScheme.secondaryContainer
             }
-            FolderGlyph(look, folderColor, Modifier.fillMaxSize()) {
-                if (look?.icon == null && columns <= 4) {
-                    Text(
-                        "$count", fontSize = if (columns == 3) 15.sp else 12.sp, fontWeight = FontWeight.Medium,
-                        color = if (c != null && !hovered) Color.Black.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
-            }
+            FolderGlyph(look, folderColor, Modifier.fillMaxSize(), count)
             Text(
                 name, fontSize = if (columns >= 5) 9.sp else 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium,

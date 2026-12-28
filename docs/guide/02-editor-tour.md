@@ -40,7 +40,7 @@ change the selected element. Tap the lit tool again to stop.
 |---|---|---|
 | Solo (frame) | Show only the selected element | |
 | Lock | Unlock the view to zoom and pan the preview | |
-| Eye | Helper drawings on / off | Choose which helpers show (bones, anchors, paths, selection frame…) and hide single elements in the preview |
+| Eye | Tiles to show and hide the helpers (bones, anchors, paths, selection frame…) and the elements, one by one or with *Toggle all* | |
 | Bolt | Performance mode: heavy effects are skipped in the preview (never in the export) | Performance mode, performance overlay, layer pre-merging, exact distortions |
 | Checker | Preview background (checker, chat colors, green, custom…) | |
 

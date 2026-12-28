@@ -719,13 +719,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                             onClick = { viewUnlocked = !viewUnlocked; if (!viewUnlocked) previewView = PreviewView() },
                             onLongClick = { previewView = PreviewView() }, narrow = side,
                         )
-                        // tap: all helper drawings on / off; hold: choose the parts and show / hide elements
+                        // which helper drawings and elements show, one by one or all
                         Box {
-                            val shown = !prefs.overlayOff
+                            val shown = com.subspace.stickerlab.data.OverlayPart.entries.any { overlayOn(prefs, it) }
                             HoldIconButton(
                                 if (shown) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                                if (shown) "Hide the helper drawings (hold for more)" else "Show the helper drawings (hold for more)", shown,
-                                onClick = { vm.appPrefs.update { it.copy(overlayOff = !it.overlayOff) } }, onLongClick = { eyeMenu = true }, narrow = side,
+                                "Show and hide helper drawings and elements", shown,
+                                onClick = { eyeMenu = true }, narrow = side,
                             )
                             VisibilityMenu(eyeMenu, { eyeMenu = false }, ui, vm, prefs)
                         }
