@@ -70,7 +70,7 @@ private fun usersOf(doc: AnimDoc, id: String): List<String> = doc.elements.flatM
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AnchorsPanel(ui: EditorUi, vm: EditorViewModel, anchorSlot: List<ClipEntry>, onPlace: (Placing?) -> Unit) {
+fun AnchorMenu(ui: EditorUi, vm: EditorViewModel, anchorSlot: List<ClipEntry>, onPlace: (Placing?) -> Unit) {
     val doc = ui.doc
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         FilledTonalButton(onClick = { vm.addAnchor("", scene = false) }, enabled = ui.selected != null, modifier = Modifier.height(34.dp)) {

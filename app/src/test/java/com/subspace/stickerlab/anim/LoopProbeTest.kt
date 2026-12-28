@@ -34,21 +34,21 @@ abstract class LoopProbe(private val part: Int) {
     private val size = 96
     private val n = 24
 
-    private val source: StickerSource by lazy {
+    private val source: ImageSource by lazy {
         val b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.color = Color.rgb(230, 90, 60); c.drawCircle(48f, 48f, 38f, p)
         p.color = Color.rgb(60, 180, 90); c.drawRect(22f, 40f, 74f, 60f, p)
         p.color = Color.rgb(50, 90, 220); c.drawCircle(48f, 30f, 13f, p)
-        val prep = StickerPrep.prepare(b, 80, KeySettings())
-        StickerSource { prep }
+        val prep = ImagePrep.prepare(b, 80, KeySettings())
+        ImageSource { prep }
     }
 
     private fun doc(m: VisualMod, motion: MotionSettings) = Migration.upgrade(
         AnimDoc(
             version = Migration.VERSION, output = OutputSettings(frames = n),
-            elements = listOf(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(m), motion = motion)),
+            elements = listOf(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(m), motion = motion)),
         ),
     )
 

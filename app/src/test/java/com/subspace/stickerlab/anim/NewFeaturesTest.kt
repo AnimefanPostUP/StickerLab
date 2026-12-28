@@ -35,13 +35,13 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class NewFeaturesTest {
     /** Left half red, right half blue. */
-    private fun halves(): PreparedSticker {
+    private fun halves(): PreparedImage {
         val b = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         c.drawColor(Color.RED)
         c.clipRect(50, 0, 100, 100)
         c.drawColor(Color.BLUE)
-        return PreparedSticker(b, null)
+        return PreparedImage(b, null)
     }
 
     private fun frame(el: Element): Bitmap =

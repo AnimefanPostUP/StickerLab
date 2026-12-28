@@ -48,7 +48,7 @@ class GrabPassTest {
     private fun doc(vararg els: Element, camera: List<VisualMod> = emptyList()) =
         AnimDoc(version = Migration.VERSION, elements = els.toList()).let { d -> d.copy(camera = d.camera.copy(mods = camera)) }
 
-    private fun render(d: AnimDoc): Bitmap = FrameRenderer(96, allowGpu = false).render(StickerSource { null }, d, 0, 12)
+    private fun render(d: AnimDoc): Bitmap = FrameRenderer(96, allowGpu = false).render(ImageSource { null }, d, 0, 12)
 
     private fun alpha(b: Bitmap, x: Int, y: Int = 48) = Color.alpha(b.getPixel(x, y))
 

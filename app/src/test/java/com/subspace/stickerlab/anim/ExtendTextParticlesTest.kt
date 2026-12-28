@@ -28,7 +28,7 @@ class ExtendTextParticlesTest {
         return AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = frames), elements = listOf(el))
     }
 
-    private fun shot(m: VisualMod, i: Int) = FrameRenderer(112, allowGpu = false).render(StickerSource { null }, doc(m), i, frames)
+    private fun shot(m: VisualMod, i: Int) = FrameRenderer(112, allowGpu = false).render(ImageSource { null }, doc(m), i, frames)
 
     private fun mod(type: ModType, params: Map<String, Float>, colors: Map<String, Int>) =
         VisualMod.create(type).let { it.copy(params = it.params + params, colors = it.colors + colors) }

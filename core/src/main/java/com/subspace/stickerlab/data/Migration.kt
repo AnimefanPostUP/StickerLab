@@ -1,19 +1,27 @@
 package com.subspace.stickerlab.data
 
-/** Upgrades version 1 documents (one sticker, fixed color effects) to the scene format. */
+/** Upgrades version 1 documents (one image, fixed color effects) to the scene format. */
 object Migration {
     const val VERSION = 2
     const val FIRST_ELEMENT = "sticker1"
 
     fun upgrade(doc: AnimDoc, image: String = LabStore.STICKER): AnimDoc {
-        if (doc.version >= VERSION) return patternsToEffects(backdropToElement(keysToEffects(doc)))
-        return patternsToEffects(backdropToElement(keysToEffects(upgradeV1(doc, image))))
+        if (doc.version >= VERSION) return drawingsToTextures(patternsToEffects(backdropToElement(keysToEffects(doc))))
+        return drawingsToTextures(patternsToEffects(backdropToElement(keysToEffects(upgradeV1(doc, image)))))
     }
+
+    /** Shapes with a drawing of their own (before the drawing was a kind of its own) become Textures. */
+    fun drawingsToTextures(doc: AnimDoc): AnimDoc =
+        if (doc.elements.none(::isOldTexture)) doc else doc.copy(elements = doc.elements.map(::drawingToTexture))
+
+    fun drawingToTexture(e: Element): Element = if (isOldTexture(e)) e.copy(kind = ElementKind.TEXTURE) else e
+
+    private fun isOldTexture(e: Element) = e.kind == ElementKind.SHAPE && e.art != null
 
     /**
      * Background elements with a pattern of their own (before backgrounds were effects): it
      * becomes their first effect, a Background effect of the matching basic variation (same id
-     * every time, as this also runs on every frame drawn). Links and input fields of its values move along.
+     * every time, as this also runs on every frame drawn). Links and global values of its values move along.
      */
     fun patternsToEffects(doc: AnimDoc): AnimDoc {
         if (doc.elements.none { it.kind == ElementKind.BACKGROUND && it.pattern.on }) return doc
@@ -33,7 +41,7 @@ object Migration {
         return doc.copy(
             elements = elements,
             links = doc.links.map { it.copy(source = mv(it.source), target = mv(it.target)) },
-            inputs = doc.inputs.map { it.copy(path = mv(it.path)) },
+            globals = doc.globals.map { it.copy(path = mv(it.path)) },
         )
     }
 
@@ -57,7 +65,7 @@ object Migration {
 
     /**
      * The old scene backdrop (behind everything) becomes a Background element at the bottom; links
-     * and input fields of its values move along.
+     * and global values of its values move along.
      */
     fun backdropToElement(doc: AnimDoc): AnimDoc {
         val bd = doc.backdrop
@@ -73,7 +81,7 @@ object Migration {
             elements = listOf(el) + doc.elements,
             backdrop = BackdropSettings(),
             links = doc.links.map { it.copy(source = mv(it.source), target = mv(it.target)) },
-            inputs = doc.inputs.map { it.copy(path = mv(it.path)) },
+            globals = doc.globals.map { it.copy(path = mv(it.path)) },
         )
     }
 
@@ -106,8 +114,8 @@ object Migration {
         }
         val el = Element(
             id = FIRST_ELEMENT,
-            name = "Sticker",
-            kind = ElementKind.STICKER,
+            name = "Image",
+            kind = ElementKind.IMAGE,
             image = image,
             transform = Transform(size = doc.output.stickerScale),
             motion = doc.motion,

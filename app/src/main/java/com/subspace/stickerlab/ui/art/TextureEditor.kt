@@ -72,7 +72,7 @@ import com.subspace.stickerlab.art.ArtDoc
 import com.subspace.stickerlab.ui.common.ColorPickerPanel
 import com.subspace.stickerlab.ui.common.ColorRequest
 import com.subspace.stickerlab.ui.common.PackedColumn
-import com.subspace.stickerlab.ui.editor.HoldIconButton
+import com.subspace.stickerlab.ui.editor.ViewButton
 import com.subspace.stickerlab.ui.editor.LocalLandscape
 import com.subspace.stickerlab.ui.editor.PATTERN_COLORS
 import kotlinx.coroutines.Dispatchers
@@ -94,12 +94,12 @@ private enum class ArtTab(val label: String, val icon: ImageVector) {
 class ArtScreenPrefs(val toolsRight: Boolean, val onToolsRight: (Boolean) -> Unit, val panelHeight: Dp, val sideWidth: Dp, val effectColumns: Int)
 
 /**
- * The Shape Builder: the drawing with its tools beside it, and under it (landscape: next to it) the
- * tiny hierarchy and the panels. Laid out like the editor and the bone screen. It covers the whole
+ * The Texture Editor: the drawing with its tools beside it, and under it (landscape: next to it) the
+ * tiny hierarchy and the panels. Laid out like the editor and the Bone Editor. It covers the whole
  * screen; [onDone] = leave (the caller saves).
  */
 @Composable
-fun ArtStudioScreen(studio: ArtStudio, title: String, prefs: ArtScreenPrefs, fx: ArtFxSource, onDone: () -> Unit) {
+fun TextureEditor(studio: ArtStudio, title: String, prefs: ArtScreenPrefs, fx: ArtFxSource, onDone: () -> Unit) {
     val ui by studio.ui.collectAsStateWithLifecycle()
     val frame by studio.frame.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(ArtTab.LAYERS) }
@@ -143,8 +143,8 @@ fun ArtStudioScreen(studio: ArtStudio, title: String, prefs: ArtScreenPrefs, fx:
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 ArtCanvas(ui, frame, studio, backing, view, { view = it }, sizeShown)
                 Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (!view.isDefault) HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the canvas again", false, onClick = { view = ArtCanvasView() })
-                    if (!landscape) HoldIconButton(if (folded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (folded) "Show the panels" else "Hide the panels", folded, onClick = { folded = !folded })
+                    if (!view.isDefault) ViewButton(Icons.Filled.CenterFocusStrong, "Fit the canvas again", false, onClick = { view = ArtCanvasView() })
+                    if (!landscape) ViewButton(if (folded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (folded) "Show the panels" else "Hide the panels", folded, onClick = { folded = !folded })
                 }
                 Column(Modifier.align(Alignment.TopStart).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (ui.onMask) Note("Painting the mask: brush shows, eraser hides") { studio.paintMask(false) }
@@ -187,7 +187,7 @@ fun ArtStudioScreen(studio: ArtStudio, title: String, prefs: ArtScreenPrefs, fx:
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
             Column(Modifier.fillMaxSize()) {
-                TopRow(ui, studio, title, landscape, onDone)
+                TextureEditorHeader(ui, studio, title, landscape, onDone)
                 if (landscape) Row(Modifier.weight(1f)) {
                     canvas(Modifier.weight(1f).fillMaxHeight())
                     panels(Modifier.width(prefs.sideWidth).fillMaxHeight())
@@ -203,8 +203,9 @@ fun ArtStudioScreen(studio: ArtStudio, title: String, prefs: ArtScreenPrefs, fx:
     }
 }
 
+/** Texture Editor Top Bar */
 @Composable
-private fun TopRow(ui: ArtUi, studio: ArtStudio, title: String, landscape: Boolean, onDone: () -> Unit) =
+private fun TextureEditorHeader(ui: ArtUi, studio: ArtStudio, title: String, landscape: Boolean, onDone: () -> Unit) =
     Row(Modifier.fillMaxWidth().height(if (landscape) 44.dp else 52.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to the scene (keeps the drawing)") }
         Text(title, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f))

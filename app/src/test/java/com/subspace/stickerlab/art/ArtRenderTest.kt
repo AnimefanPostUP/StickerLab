@@ -137,7 +137,7 @@ class ArtRenderTest {
     private fun scene(el: Element) = AnimDoc(version = Migration.VERSION, elements = listOf(el))
     private fun frame(el: Element, t: Float = 0f, size: Int = 160): Bitmap {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        FrameRenderer(size, allowGpu = false).render(com.subspace.stickerlab.anim.StickerSource { null }, scene(el), t, out)
+        FrameRenderer(size, allowGpu = false).render(com.subspace.stickerlab.anim.ImageSource { null }, scene(el), t, out)
         return out
     }
 
@@ -177,10 +177,10 @@ class ArtRenderTest {
         assertFalse(ArtPictures.changes(still))
         val sway = doc(rect(50f, 50f, 40f, 40f, red).copy(depth = 1f), p = ArtParallax(sway = ArtSway.SIDE, amount = 0.3f))
         assertTrue(ArtPictures.changes(sway))
-        val a = ArtPictures.get(sway, 100, 0f) { null }!!.sticker; val b = ArtPictures.get(sway, 100, 0.25f) { null }!!.sticker
+        val a = ArtPictures.get(sway, 100, 0f) { null }!!.bitmap; val b = ArtPictures.get(sway, 100, 0.25f) { null }!!.bitmap
         assertTrue(worst(a, b) > 100)
         // the loop closes
-        assertEquals(0, worst(a, ArtPictures.get(sway, 100, 1f) { null }!!.sticker).coerceAtMost(1) / 2)
+        assertEquals(0, worst(a, ArtPictures.get(sway, 100, 1f) { null }!!.bitmap).coerceAtMost(1) / 2)
         val el = Element(id = "s", kind = ElementKind.SHAPE, art = sway)
         assertTrue("the scene moves with it", worst(frame(el, 0f), frame(el, 0.25f)) > 100)
         assertEquals("the scene stands still", 0, worst(frame(el.copy(art = still), 0f), frame(el.copy(art = still), 0.25f)))

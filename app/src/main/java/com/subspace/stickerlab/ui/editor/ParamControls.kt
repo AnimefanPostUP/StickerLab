@@ -101,7 +101,7 @@ private fun fmt(spec: ParamSpec) = spec.format ?: when (spec.kind) {
 /**
  * One value of an effect / particle system, edited the way its spec says: a slider (numbers),
  * chips (choices) or a switch. [path] = its property path (copy / paste / link popup).
- * [ownRange] = the slider runs over the value's own range when one is set (property popup ›
+ * [ownRange] = the slider runs over the value's own range when one is set (property panel ›
  * Range); off where the caller sets the range itself.
  */
 @OptIn(ExperimentalLayoutApi::class)

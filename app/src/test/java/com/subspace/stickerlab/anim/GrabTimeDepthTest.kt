@@ -45,7 +45,7 @@ class GrabTimeDepthTest {
         AnimDoc(version = Migration.VERSION, elements = els.toList(), output = OutputSettings(frames = frames))
             .let { d -> d.copy(camera = d.camera.copy(mods = camera, lens = if (fov > 0f) mapOf("fov" to fov) else emptyMap())) }
 
-    private fun shot(d: AnimDoc, i: Int): Bitmap = FrameRenderer(n, allowGpu = false).render(StickerSource { null }, d, i, frames)
+    private fun shot(d: AnimDoc, i: Int): Bitmap = FrameRenderer(n, allowGpu = false).render(ImageSource { null }, d, i, frames)
     private fun move(name: String) = MotionSettings().added(name)
 
     private fun box(b: Bitmap): List<Int> {

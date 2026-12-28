@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import java.util.UUID
 
 /*
- * The data of a drawing made in the Shape Builder. It is kept inside its scene element
+ * The data of a drawing made in the Texture Editor. It is kept inside its scene element
  * ([com.subspace.stickerlab.data.Element.art]) and knows nothing of the scene; of the rest of the
  * app it only uses the effects ([ArtNode.fx]), as plain values.
  *

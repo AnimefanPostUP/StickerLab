@@ -42,8 +42,8 @@ import kotlin.math.ceil
 /**
  * The menu previews kept in the app's cache folder (one PNG strip per preview): every background
  * variation and text effect (on a sample text; the same in every project), and every other
- * effect and motion on the app's logo as a stand-in sticker (shown in the add menus until the
- * previews on the selected sticker are drawn). Settings can draw them all ahead
+ * effect and motion on the app's logo as a stand-in image (shown in the add menus until the
+ * previews on the selected image are drawn). Settings can draw them all ahead
  * ([precalculate]) and clear them ([clear]). A new app version takes over what the last one drew
  * (Settings: [com.subspace.stickerlab.data.AppSettings.keepPreviews]), or starts a fresh cache (the drawing may have changed).
  */
@@ -141,7 +141,7 @@ object StylePreviews {
         text = TextSettings(text = "Hey!"),
         transform = Transform(x = 0.5f, y = 0.5f, size = 0.8f),
     )
-    private val noImages = StickerCache({ emptyMap() }) { 1 }
+    private val noImages = ImageCache({ emptyMap() }) { 1 }
 
     private fun renderText(r: FrameRenderer, type: ModType): List<Bitmap> {
         val doc = AnimDoc(version = 2, elements = listOf(sampleText.copy(mods = listOf(VisualMod.create(type)))))
@@ -176,9 +176,9 @@ object StylePreviews {
         transform = el.transform.copy(x = 0.5f, y = 0.5f, size = size, scale = 1f, rotation = 0f, opacity = 1f),
     )
 
-    /** The sticker of the add-effect menu: [el] alone and centered, 15% of the frame free on each side. */
+    /** The image of the add-effect menu: [el] alone and centered, 15% of the frame free on each side. */
     fun effectBase(el: Element) = centered(el, 0.7f)
-    /** The sticker of the Add motion menu: smaller than for effects (room to move). */
+    /** The image of the Add motion menu: smaller than for effects (room to move). */
     fun motionBase(el: Element) = centered(el, 0.42f)
 
     /** [base] with effect [type] (not a text effect). */
@@ -197,7 +197,7 @@ object StylePreviews {
         },
     )
 
-    /** The picture name of the sample sticker. */
+    /** The picture name of the sample image. */
     private const val LOGO = "__stylepreview_logo"
     @Volatile private var sampleBmp: Bitmap? = null
 
@@ -230,20 +230,20 @@ object StylePreviews {
     }
 
     private val logoElement = Element(id = "stylepreviewlogo", name = "Logo", image = LOGO)
-    private fun logoSource(ctx: Context): StickerSource {
+    private fun logoSource(ctx: Context): ImageSource {
         val img = mapOf(LOGO to sample())
         val n = px(ctx)
-        return StickerCache({ img }) { el -> ceil(n * el.transform.size * 1.3f).toInt() }
+        return ImageCache({ img }) { el -> ceil(n * el.transform.size * 1.3f).toInt() }
     }
 
-    private fun renderEl(r: FrameRenderer, src: StickerSource, el: Element): List<Bitmap> = renderDoc(r, src, AnimDoc(version = 2, elements = listOf(el)))
+    private fun renderEl(r: FrameRenderer, src: ImageSource, el: Element): List<Bitmap> = renderDoc(r, src, AnimDoc(version = 2, elements = listOf(el)))
 
     /** Motion [name] on [base] (one in depth as the camera shows it). */
-    private fun renderMotion(r: FrameRenderer, src: StickerSource, base: Element, name: String): List<Bitmap> = motionElement(base, name).let { el ->
+    private fun renderMotion(r: FrameRenderer, src: ImageSource, base: Element, name: String): List<Bitmap> = motionElement(base, name).let { el ->
         DepthMotions.preview(name, el, base)?.let { renderDoc(r, src, it) } ?: renderEl(r, src, el)
     }
 
-    private fun renderDoc(r: FrameRenderer, src: StickerSource, doc: AnimDoc): List<Bitmap> {
+    private fun renderDoc(r: FrameRenderer, src: ImageSource, doc: AnimDoc): List<Bitmap> {
         return List(FRAMES) { i -> r.render(src, doc, i, FRAMES) }
     }
 
@@ -294,17 +294,17 @@ object StylePreviews {
     }
 
     /**
-     * Effects whose menu preview does not depend on the selected sticker: text effects (drawn on a
+     * Effects whose menu preview does not depend on the selected image: text effects (drawn on a
      * sample text) and the backgrounds / patterns (they fill the frame). Their cached preview is
-     * shown as it is, never drawn again on the sticker.
+     * shown as it is, never drawn again on the image.
      */
-    fun stickerFree(t: ModType) = t.isText || ModSpecs.spec(t).group == ModGroup.BACKGROUND
+    fun needsNoImage(t: ModType) = t.isText || ModSpecs.spec(t).group == ModGroup.BACKGROUND
 
     /** The cached previews of the effects: text effects on the sample text, the others on the logo. */
     fun cachedEffects(ctx: Context): Map<ModType, FrameStrip> =
         ModType.entries.mapNotNull { t -> load(if (t.isText) textFile(ctx, t) else fxFile(ctx, t), FRAMES)?.let { t to it } }.toMap()
 
-    /** A [stickerFree] effect's preview: from the cache, or drawn now (and kept). */
+    /** A [needsNoImage] effect's preview: from the cache, or drawn now (and kept). */
     fun fixedEffect(ctx: Context, type: ModType): FrameStrip? {
         if (type.isText) return text(ctx, type)
         val f = fxFile(ctx, type)
@@ -315,7 +315,7 @@ object StylePreviews {
     }
 
     /**
-     * One frame of effect [mod] as the menu's previews show effects: on the sample sticker (a
+     * One frame of effect [mod] as the menu's previews show effects: on the sample image (a
      * text effect on the sample text); a background alone, with nothing in front of it.
      */
     fun variant(ctx: Context, mod: VisualMod): Bitmap? = runCatching {

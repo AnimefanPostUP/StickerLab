@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
  * The graph of a Node effect ([ModType.NODE_FX], see docs/node-effects.md): nodes and the links
  * between their sockets. Only the structure lives here; every value of a node (its unlinked
  * inputs and its settings) is kept in the effect's own values ([VisualMod.params] /
- * [VisualMod.colors]) under "<node id>.<key>" ([key]), so links, drivers, input fields
+ * [VisualMod.colors]) under "<node id>.<key>" ([key]), so links, drivers, global values
  * and copy / paste work on them like on any other effect setting.
  */
 @Serializable

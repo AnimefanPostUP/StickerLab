@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
 import com.subspace.stickerlab.anim.FrameRenderer
-import com.subspace.stickerlab.anim.StickerSource
+import com.subspace.stickerlab.anim.ImageSource
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementBlend
@@ -21,7 +21,7 @@ class SceneBlendPreviewTest : RealEditor() {
         VisualMod.create(ModType.BACKGROUND).copy(id = "m$id", blend = blend, params = mapOf("speed" to 0f), colors = mapOf("c1" to color, "c2" to color, "c3" to color)),
     ))
     private val yellow = 0xFFFFFF00.toInt(); private val cyan = 0xFF00FFFF.toInt()
-    private fun mid(d: AnimDoc) = FrameRenderer(40, allowGpu = false).render(StickerSource { null }, d, 0).getPixel(20, 20)
+    private fun mid(d: AnimDoc) = FrameRenderer(40, allowGpu = false).render(ImageSource { null }, d, 0).getPixel(20, 20)
 
     @Test fun everyModeLooksAsItWillBe() {
         for (own in listOf(ModBlend.BEHIND, ModBlend.MULTIPLY)) {

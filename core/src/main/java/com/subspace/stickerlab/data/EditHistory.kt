@@ -13,7 +13,7 @@ data class Deleted(
     val elements: List<Element>,
     val places: List<Int> = emptyList(),
     val links: List<PropLink> = emptyList(),
-    val inputs: List<InputField> = emptyList(),
+    @kotlinx.serialization.SerialName("inputs") val globals: List<GlobalField> = emptyList(),
 )
 
 /** The undo steps of a project, kept with it while it is closed, and the elements deleted from it. */
@@ -64,7 +64,7 @@ object EditHistory {
         val ids = now.elements.mapTo(HashSet()) { it.id }
         val lost = was.elements.withIndex().filter { it.value.id !in ids }
         if (lost.isEmpty()) return null
-        return Deleted(System.currentTimeMillis(), lost.map { it.value }, lost.map { it.index }, was.links.filter { it !in now.links }, was.inputs.filter { it !in now.inputs })
+        return Deleted(System.currentTimeMillis(), lost.map { it.value }, lost.map { it.index }, was.links.filter { it !in now.links }, was.globals.filter { it !in now.globals })
     }
 
     /** [doc] with what [x] holds; an element whose parent is gone is on its own. */
@@ -76,7 +76,7 @@ object EditHistory {
             doc.copy(
                 elements = list.map { if (it.parentId != null && it.parentId !in ids) it.copy(parentId = null, parentBone = null) else it },
                 links = doc.links + x.links.filter { l -> doc.links.none { it.id == l.id } },
-                inputs = doc.inputs + x.inputs.filter { l -> doc.inputs.none { it.id == l.id } },
+                globals = doc.globals + x.globals.filter { l -> doc.globals.none { it.id == l.id } },
             ),
         )
     }

@@ -52,7 +52,7 @@ object NodeThumbs {
     /**
      * The scene node [node]'s picture is drawn from: element [elId] alone (a picture centered and
      * still, as in the hierarchy's previews), its effects up to Node effect [modId], which shows
-     * that node's result (the Output node: the whole effect). Other stickers, texts and shapes stay in, hidden, for
+     * that node's result (the Output node: the whole effect). Other images, texts and shapes stay in, hidden, for
      * Picture nodes. On the camera: the whole scene. Null when the element, the effect or the node is gone.
      */
     fun doc(doc: AnimDoc, elId: String, modId: String, node: String): AnimDoc? {

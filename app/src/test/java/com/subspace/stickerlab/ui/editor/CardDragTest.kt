@@ -17,7 +17,7 @@ class CardDragTest : RealEditor() {
         while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
         val vm = androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java]
         vm.appPrefs.update { it.copy(holdToDrag = false) }
-        val id = vm.ui.value.doc.elements.first { it.isSticker }.id
+        val id = vm.ui.value.doc.elements.first { it.isImage }.id
         vm.edit { d: AnimDoc -> d.updateElement(id) { it.copy(motion = com.subspace.stickerlab.data.MotionSettings().added("wiggle").added("bounce").added("spin"), mods = listOf(VisualMod.create(ModType.GRADIENT_MAP), VisualMod.create(ModType.BLUR))) } }
         vm.select(id); idle(20)
         fun el() = vm.ui.value.doc.element(id)!!

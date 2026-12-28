@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class ShapeBrowserTest : RealEditor() {
     @Test fun picks() {
-        open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(VisualMod.create(ModType.SHOOTING_STARS))))))
+        open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(VisualMod.create(ModType.SHOOTING_STARS))))))
         prefs.update { it.copy(panelHeightDp = 560, hideFxDescriptions = true) }; idle()
         settings()
         if (nodes().none { text(it).startsWith("Particle shapes") }) click("Look")

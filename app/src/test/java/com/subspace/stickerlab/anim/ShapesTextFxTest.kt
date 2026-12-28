@@ -30,7 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class ShapesTextFxTest {
     private val size = 160
-    private val blank = PreparedSticker(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), null)
+    private val blank = PreparedImage(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), null)
 
     private fun shape(kind: Int, mods: List<VisualMod> = emptyList()) = Element(
         id = "s", name = "Shape", kind = ElementKind.SHAPE, shape = mapOf("shape" to kind.toFloat()),

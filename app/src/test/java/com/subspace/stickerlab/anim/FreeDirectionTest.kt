@@ -22,7 +22,7 @@ abstract class FreeDirectionChecks {
         val doc = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 120), elements = listOf(
             Element(id = "a", kind = ElementKind.TEXT, text = TextSettings(text = "Ag", colorArgb = Color.rgb(60, 130, 240), outlineArgb = Color.rgb(250, 200, 60)), transform = Transform(x = 0.5f, y = 0.5f, size = 0.6f), mods = listOf(m)),
         ))
-        val b = FrameRenderer(n, allowGpu = false).render(StickerSource { null }, doc, i, 120)
+        val b = FrameRenderer(n, allowGpu = false).render(ImageSource { null }, doc, i, 120)
         return IntArray(n * n).also { b.getPixels(it, 0, n, 0, 0, n, n) }
     }
     private fun differing(a: IntArray, b: IntArray) = a.indices.count { k -> var d = 0; for (s in intArrayOf(0, 8, 16, 24)) d = maxOf(d, abs((a[k] ushr s and 255) - (b[k] ushr s and 255))); d > 24 }

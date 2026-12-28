@@ -99,7 +99,7 @@ On a single element they work as if the element were round: nearest in its middl
 3. Drag from an output dot (right side of a node) to an input dot (left side) to connect.
    Tap a wire to select it; **+** then inserts a node into that wire.
 4. While you drag a wire, the field it would go to is lit and named at the top left. Let go in the corner at the top right to
-   add a node there, or on the smaller eye under it to preview the output. Pinned fields have a purple frame.
+   add a node there, or on the smaller eye under it to preview the output. Values marked as **Input** (tap the value; then they are settings of the effect too) have a purple frame.
 5. Whatever reaches the **Output** node is the effect's result.
 6. Use the eye to preview any node's output, **…** for node actions (including saving as a
    prefab), and ✕ to close.

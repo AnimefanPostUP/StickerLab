@@ -20,7 +20,7 @@ class ParticleOptionsTest {
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 8), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.4f), mods = listOf(m)),
         ))
-        return FrameRenderer(n, allowGpu = false).render(StickerSource { null }, d, i, 8)
+        return FrameRenderer(n, allowGpu = false).render(ImageSource { null }, d, i, 8)
     }
 
     private fun differ(a: VisualMod, b: VisualMod) = (1..7 step 2).any { !shot(a, it).sameAs(shot(b, it)) }

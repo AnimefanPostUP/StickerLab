@@ -14,7 +14,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** What an upright slider of the bone screen does: the line or shape running up its track, at every height as that value makes it. */
+/** What an upright slider of the Bone Editor does: the line or shape running up its track, at every height as that value makes it. */
 enum class SliderPic {
     /** A brush's strength (faint to solid) and size (a wedge). */
     STRENGTH, SIZE,

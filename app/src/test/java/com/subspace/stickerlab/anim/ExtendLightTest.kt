@@ -19,7 +19,7 @@ class ExtendLightTest {
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 8), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.45f), mods = listOf(m)),
         ))
-        return FrameRenderer(128, allowGpu = false).render(StickerSource { null }, d, frame, 8)
+        return FrameRenderer(128, allowGpu = false).render(ImageSource { null }, d, frame, 8)
     }
 
     private val problems = ArrayList<String>()

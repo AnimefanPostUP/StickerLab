@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The open drawing of the Shape Builder: its document, tools, undo and the picture on screen. It
+ * The open drawing of the Texture Editor: its document, tools, undo and the picture on screen. It
  * knows nothing of the scene: [open] hands it a drawing, [save] hands the drawing back.
  *
  * Everything that touches pixels or the undo steps runs on one worker ([work]), in the order it was

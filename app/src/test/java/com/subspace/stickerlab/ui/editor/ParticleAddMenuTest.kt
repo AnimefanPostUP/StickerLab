@@ -26,7 +26,7 @@ class ParticleAddMenuTest : RealEditor() {
         for ((k, s) in strips.withIndex()) assertTrue(ParticlePresets.names[k], drawn(s.image) > 200)
         System.getenv("SHEET_DIR")?.let { sheet(java.io.File(it), strips.map { s -> s.image }) }
 
-        open(AnimDoc(elements = listOf(Element(id = "s", name = "Pic", kind = ElementKind.STICKER))))
+        open(AnimDoc(elements = listOf(Element(id = "s", name = "Pic", kind = ElementKind.IMAGE))))
         prefs.update { it.copy(panelHeightDp = 560) }; idle()
         fun shown(t: String) = nodes().any { text(it) == t }
         fun menu() { click("Add an element"); inPopup("Particle…") }

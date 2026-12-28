@@ -19,7 +19,7 @@ import kotlin.math.sin
 
 /**
  * The pictures of Shape elements: the shape drawn into a bitmap whose long edge is [edge]
- * pixels, then used like a sticker's picture. Kept per look and size, shared by every renderer.
+ * pixels, then used like an image's picture. Kept per look and size, shared by every renderer.
  */
 object ShapePictures {
     private const val MAX = 48
@@ -28,17 +28,17 @@ object ShapePictures {
 
     private data class Key(val values: List<Float>, val fill: Int, val stroke: Int, val edge: Int)
 
-    private val cache = object : LinkedHashMap<Key, PreparedSticker>(MAX, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, PreparedSticker>?) = size > MAX
+    private val cache = object : LinkedHashMap<Key, PreparedImage>(MAX, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, PreparedImage>?) = size > MAX
     }
 
-    fun get(el: Element, edge: Int): PreparedSticker? {
+    fun get(el: Element, edge: Int): PreparedImage? {
         val e = edge.coerceIn(16, 4096)
         val values = ShapeSpecs.params.map { el.shapeValue(it.key) }
         val k = Key(values, el.shapeColor("fill"), el.shapeColor("stroke"), e)
         synchronized(cache) { cache[k]?.let { return it } }
         val b = render(el, e) ?: return null
-        val p = PreparedSticker(b, null, e)
+        val p = PreparedImage(b, null, e)
         synchronized(cache) { cache[k] = p }
         return p
     }

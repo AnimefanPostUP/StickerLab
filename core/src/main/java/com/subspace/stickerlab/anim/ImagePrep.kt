@@ -7,38 +7,38 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * The sticker ready for drawing: [sticker] with the color key applied, and [keyMask] (alpha =
+ * A picture ready for drawing: [bitmap] with the color key applied, and [keyMask] (alpha =
  * what the key removed) for patterns shown in the keyed-out area. Both have the same size.
  */
-class PreparedSticker private constructor(
+class PreparedImage private constructor(
     private val made: Lazy<Bitmap>, val width: Int, val height: Int, val keyMask: Bitmap?,
     /** Text pictures: the long edge they were drawn for ([TextPictures.layout]). */ val edge: Int,
     /** A frame cut out of a spritesheet ([SpriteSheets.frame]): the whole prepared sheet (particles pick their own cells). */
-    val sheetOf: PreparedSticker?,
+    val sheetOf: PreparedImage?,
     /** The sheet's grid and timing when this is one of its frames. */
     val sheet: com.subspace.stickerlab.data.SpriteSheet?,
 ) {
     constructor(
-        sticker: Bitmap, keyMask: Bitmap?, edge: Int = 0, sheetOf: PreparedSticker? = null,
+        bitmap: Bitmap, keyMask: Bitmap?, edge: Int = 0, sheetOf: PreparedImage? = null,
         sheet: com.subspace.stickerlab.data.SpriteSheet? = null,
-    ) : this(lazyOf(sticker), sticker.width, sticker.height, keyMask, edge, sheetOf, sheet)
+    ) : this(lazyOf(bitmap), bitmap.width, bitmap.height, keyMask, edge, sheetOf, sheet)
 
     /** A picture of a known size that is only drawn ([make]) when it is first used ([com.subspace.stickerlab.art.ArtPictures]). */
     constructor(width: Int, height: Int, edge: Int, make: () -> Bitmap) : this(lazy(make), width, height, null, edge, null, null)
 
-    val sticker: Bitmap get() = made.value
-    /** [sticker] exists already. */
+    val bitmap: Bitmap get() = made.value
+    /** [bitmap] exists already. */
     val drawn: Boolean get() = made.isInitialized()
 }
 
-object StickerPrep {
+object ImagePrep {
     /**
      * Scales [src] so its long edge is at most [edge] (in halving steps: no aliasing on large
      * downscales) and applies the color [key].
      */
-    fun prepare(src: Bitmap, edge: Int, key: KeySettings): PreparedSticker {
+    fun prepare(src: Bitmap, edge: Int, key: KeySettings): PreparedImage {
         val scaled = scaleTo(src, edge)
-        if (!key.on) return PreparedSticker(scaled, null)
+        if (!key.on) return PreparedImage(scaled, null)
         return applyKey(scaled, key)
     }
 
@@ -63,7 +63,7 @@ object StickerPrep {
         }
     }
 
-    private fun applyKey(src: Bitmap, key: KeySettings): PreparedSticker {
+    private fun applyKey(src: Bitmap, key: KeySettings): PreparedImage {
         val w = src.width; val h = src.height; val n = w * h
         val px = IntArray(n)
         src.getPixels(px, 0, w, 0, 0, w, h)
@@ -122,7 +122,7 @@ object StickerPrep {
             if (na <= 0) continue
             var cr = (c shr 16) and 0xFF; var cg = (c shr 8) and 0xFF; var cb = c and 0xFF
             if (!key.invert && r < 1f) {
-                // soft edge = mix of sticker and key color: take the key color back out (no halo)
+                // soft edge = mix of bitmap and key color: take the key color back out (no halo)
                 val f = 1f / (1f - r)
                 cr = ((cr - r * kr) * f).roundToInt().coerceIn(0, 255)
                 cg = ((cg - r * kg) * f).roundToInt().coerceIn(0, 255)
@@ -130,11 +130,11 @@ object StickerPrep {
             }
             out[i] = (na shl 24) or (cr shl 16) or (cg shl 8) or cb
         }
-        val sticker = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        sticker.setPixels(out, 0, w, 0, 0, w, h)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(out, 0, w, 0, 0, w, h)
         val keyMask = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         keyMask.setPixels(mask, 0, w, 0, 0, w, h)
-        return PreparedSticker(sticker, keyMask)
+        return PreparedImage(bitmap, keyMask)
     }
 
     /** Color of [src] at normalized ([nx], [ny]), or null outside / fully transparent. */
@@ -147,21 +147,21 @@ object StickerPrep {
 }
 
 /**
- * Prepared pictures of a scene's stickers ([images] by file name), cached per picture, key and
+ * Prepared pictures of a scene's images ([images] by file name), cached per picture, key and
  * size. [edgeFor] = the long edge an element needs (pixels).
  */
-class StickerCache(
+class ImageCache(
     private val images: () -> Map<String, Bitmap>,
     private val edgeFor: (com.subspace.stickerlab.data.Element) -> Int,
-) : StickerSource {
+) : ImageSource {
     private data class K(val image: String, val key: KeySettings, val edge: Int)
     /**
-     * Least recently used first: dragging a size or key slider makes new pictures of one sticker;
-     * only old ones are let go, the other stickers keep theirs (and so their kept layers, whose
+     * Least recently used first: dragging a size or key slider makes new pictures of one bitmap;
+     * only old ones are let go, the other images keep theirs (and so their kept layers, whose
      * keys name the picture, see [ElementKeys.serial]).
      */
-    private val cache = object : LinkedHashMap<K, PreparedSticker>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, PreparedSticker>?) = size > MAX_ENTRIES
+    private val cache = object : LinkedHashMap<K, PreparedImage>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, PreparedImage>?) = size > MAX_ENTRIES
     }
 
     /** Counts [clear]s: pictures handed out before may be out of date. */
@@ -169,7 +169,7 @@ class StickerCache(
         private set
 
     @Synchronized
-    override fun get(el: com.subspace.stickerlab.data.Element): PreparedSticker? {
+    override fun get(el: com.subspace.stickerlab.data.Element): PreparedImage? {
         val src = images()[el.image] ?: return null
         // sizes in steps, so dragging the size slider does not re-key every frame
         // a spritesheet: each frame needs the edge, so the sheet that many cells more
@@ -179,7 +179,7 @@ class StickerCache(
         val key = el.effectiveKey
         val k = K(el.image, key, edge)
         cache[k]?.let { return it }
-        return StickerPrep.prepare(src, edge, key).also { cache[k] = it }
+        return ImagePrep.prepare(src, edge, key).also { cache[k] = it }
     }
 
     @Synchronized

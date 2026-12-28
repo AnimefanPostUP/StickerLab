@@ -103,7 +103,7 @@ class RenderCheckTest {
         val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLUE; textSize = 14f }
         for ((row, preset) in presets.withIndex()) {
             val doc = AnimDoc(output = OutputSettings(size = size, frames = cols)).withLook(preset.doc)
-            val prep = StickerPrep.prepare(src, size, doc.elements.first().key)
+            val prep = ImagePrep.prepare(src, size, doc.elements.first().key)
             for (i in 0 until cols) {
                 val f = r.render(prep, doc, i, cols)
                 sc.drawBitmap(f, (i * size).toFloat(), (row * size).toFloat(), null)
@@ -116,15 +116,15 @@ class RenderCheckTest {
     @Test
     fun keyRemovesOnlyTheOuterBorder() {
         val src = sticker()
-        val p = StickerPrep.prepare(src, 300, com.subspace.stickerlab.data.KeySettings(on = true, contiguous = true))
+        val p = ImagePrep.prepare(src, 300, com.subspace.stickerlab.data.KeySettings(on = true, contiguous = true))
         // border pixel (white, outside the outline): removed
-        assertTrue((p.sticker.getPixel(150, 28) ushr 24) < 30)
+        assertTrue((p.bitmap.getPixel(150, 28) ushr 24) < 30)
         assertTrue((p.keyMask!!.getPixel(150, 28) ushr 24) > 200)
         // eye (white, enclosed by the outline): kept
-        assertEquals(255, p.sticker.getPixel(105, 100) ushr 24)
+        assertEquals(255, p.bitmap.getPixel(105, 100) ushr 24)
         // body: kept
-        assertEquals(255, p.sticker.getPixel(80, 160) ushr 24)
-        save(p.sticker, "keyed.png")
+        assertEquals(255, p.bitmap.getPixel(80, 160) ushr 24)
+        save(p.bitmap, "keyed.png")
     }
 
     @Test
@@ -134,7 +134,7 @@ class RenderCheckTest {
         val r = FrameRenderer(96)
         for (preset in BUILT_IN_PRESETS) {
             val doc = AnimDoc().withLook(preset.doc)
-            val prep = StickerPrep.prepare(src, 120, doc.elements.first().key)
+            val prep = ImagePrep.prepare(src, 120, doc.elements.first().key)
             val a = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
             val b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
             r.render(prep, doc, 0f, a)
@@ -185,7 +185,7 @@ class RenderCheckTest {
         }
         val spark = Element(
             id = "px_sprite", name = "Sticker confetti", kind = ElementKind.PARTICLES, particleSprite = st.id,
-            particles = mapOf("shape" to ParticleSpecs.SHAPE_STICKER.toFloat(), "count" to 12f),
+            particles = mapOf("shape" to ParticleSpecs.SHAPE_IMAGE.toFloat(), "count" to 12f),
             motionSpace = ModSpace.PER_PARTICLE,
             motion = MotionSettings(wobble = Fx(true, 0.5f, 2)),
             mods = listOf(VisualMod.create(ModType.HUE_CYCLE).copy(space = ModSpace.PER_PARTICLE)),
@@ -210,7 +210,7 @@ class RenderCheckTest {
         val src = sticker()
         val r = FrameRenderer(96)
         val doc = bigScene()
-        val prep = StickerPrep.prepare(src, 120, KeySettings())
+        val prep = ImagePrep.prepare(src, 120, KeySettings())
         val a = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
         val b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
         r.render(prep, doc, 0f, a)
@@ -288,8 +288,8 @@ class RenderCheckTest {
     @Test
     fun childrenMoveWithTheirParentUnlessOnlyItself() {
         val hop = MotionSettings(hover = Fx(true, 1f, 1))
-        val st = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", motion = hop, transform = Transform(x = 0.3f, y = 0.4f))
-        val onSticker = Element(id = "c", kind = ElementKind.STICKER, image = "sticker.png", parentId = "s", transform = Transform(x = 0.6f, y = 0.5f))
+        val st = Element(id = "s", kind = ElementKind.IMAGE, image = "sticker.png", motion = hop, transform = Transform(x = 0.3f, y = 0.4f))
+        val onSticker = Element(id = "c", kind = ElementKind.IMAGE, image = "sticker.png", parentId = "s", transform = Transform(x = 0.6f, y = 0.5f))
         val alone = st.copy(id = "a", motion = hop.copy(target = MotionTarget.SELF))
         val onAlone = onSticker.copy(id = "d", parentId = "a")
         val roller = st.copy(id = "r", motion = MotionSettings(roll = Fx(true, 0f, 1)))
@@ -310,7 +310,7 @@ class RenderCheckTest {
 
     @Test
     fun childrenFollowTheParentsTransformLikeUnity() {
-        val st = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", transform = Transform(rotation = 90f))
+        val st = Element(id = "s", kind = ElementKind.IMAGE, image = "sticker.png", transform = Transform(rotation = 90f))
         val c = Element(id = "c", kind = ElementKind.PARTICLES, parentId = "s", transform = Transform(x = 0.6f, y = 0.5f))
         val noRot = c.copy(id = "n", transform = c.transform.copy(followRotate = false))
         val ev = SceneEval(AnimDoc(version = 2, elements = listOf(st, c, noRot)), 0f, 100, { null })
@@ -323,9 +323,9 @@ class RenderCheckTest {
     @Test
     fun motionTargetPicksWhoMoves() {
         val hop = MotionSettings(hover = Fx(true, 1f, 1))
-        val withKids = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", motion = hop.copy(target = MotionTarget.WITH_CHILDREN))
+        val withKids = Element(id = "s", kind = ElementKind.IMAGE, image = "sticker.png", motion = hop.copy(target = MotionTarget.WITH_CHILDREN))
         val kid = Element(id = "k", kind = ElementKind.PARTICLES, parentId = "s")
-        val driver = Element(id = "d", kind = ElementKind.STICKER, image = "sticker.png", motion = hop.copy(target = MotionTarget.OTHER, targetId = "o"))
+        val driver = Element(id = "d", kind = ElementKind.IMAGE, image = "sticker.png", motion = hop.copy(target = MotionTarget.OTHER, targetId = "o"))
         val other = Element(id = "o", kind = ElementKind.PARTICLES, transform = Transform(x = 0.2f))
         val doc = AnimDoc(version = 2, elements = listOf(withKids, kid, driver, other))
         val a = SceneEval(doc, 0.25f, 100, { null }); val b = SceneEval(doc, 0.75f, 100, { null })
@@ -441,14 +441,14 @@ class RenderCheckTest {
 
     @Test
     fun bendJigglesWithMotionAndLoops() {
-        val prep = StickerPrep.prepare(sticker(), 120, KeySettings())
+        val prep = ImagePrep.prepare(sticker(), 120, KeySettings())
         val rig = Rig(
             listOf(Joint("a", 0f, 0.05f), Joint("b", 0f, -0.1f), Joint("c", 0f, -0.25f)),
             listOf(Bone("1", "a", "b", stiffness = 0.2f, spring = 0.8f), Bone("2", "b", "c", stiffness = 0.2f, spring = 0.8f)),
         )
         val bend = VisualMod.create(ModType.BEND)
         val moving = Element(
-            id = "s", kind = ElementKind.STICKER, image = "sticker.png", transform = Transform(size = 0.6f),
+            id = "s", kind = ElementKind.IMAGE, image = "sticker.png", transform = Transform(size = 0.6f),
             motion = MotionSettings(bounce = Fx(true, 0.6f, 2, 0f)), rig = rig, mods = listOf(bend),
         )
         val r = FrameRenderer(96)
@@ -483,8 +483,8 @@ class RenderCheckTest {
 
     @Test
     fun bundlesReachTheirTargets() {
-        val st = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png")
-        val other = Element(id = "o", kind = ElementKind.STICKER, image = "sticker.png")
+        val st = Element(id = "s", kind = ElementKind.IMAGE, image = "sticker.png")
+        val other = Element(id = "o", kind = ElementKind.IMAGE, image = "sticker.png")
         val hue = VisualMod.create(ModType.HUE_CYCLE)
         val onParent = Element(id = "b", kind = ElementKind.FX_BUNDLE, parentId = "s", mods = listOf(hue), motion = MotionSettings(spin = Fx(true, 0.5f, 1)))
         val below = Element(id = "c", kind = ElementKind.FX_BUNDLE, mods = listOf(VisualMod.create(ModType.GLOW)), bundle = BundleSettings(target = BundleTarget.BELOW))
@@ -500,10 +500,10 @@ class RenderCheckTest {
 
     @Test
     fun trailStaysBehindARollingSticker() {
-        val prep = StickerPrep.prepare(sticker(), 40, KeySettings())
+        val prep = ImagePrep.prepare(sticker(), 40, KeySettings())
         val trail = VisualMod.create(ModType.TRAIL).let { it.copy(params = it.params + ("spacing" to 1f)) }
         val el = Element(
-            id = "s", kind = ElementKind.STICKER, image = "sticker.png", transform = Transform(size = 0.2f),
+            id = "s", kind = ElementKind.IMAGE, image = "sticker.png", transform = Transform(size = 0.2f),
             motion = MotionSettings(roll = Fx(true, 0f, 1)), mods = listOf(trail),
         )
         val doc = AnimDoc(version = 2, elements = listOf(el))
@@ -518,7 +518,7 @@ class RenderCheckTest {
 
     @Test
     fun everyPrefabWorksAndLoops() {
-        val prep = StickerPrep.prepare(sticker(), 120, KeySettings())
+        val prep = ImagePrep.prepare(sticker(), 120, KeySettings())
         val base = Migration.upgrade(AnimDoc.NEW)
         val sel = base.elements.first()
         val r = FrameRenderer(64)
@@ -547,26 +547,26 @@ class RenderCheckTest {
 
     @Test
     fun colorKeyIsAnEffectAndOldKeysMoveIntoIt() {
-        val old = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", key = KeySettings(on = true, tolerance = 0.3f, contiguous = true))
+        val old = Element(id = "s", kind = ElementKind.IMAGE, image = "sticker.png", key = KeySettings(on = true, tolerance = 0.3f, contiguous = true))
         val up = Migration.upgrade(AnimDoc(version = 2, elements = listOf(old)))
         val el = up.elements.single()
         assertEquals(ModType.COLOR_KEY, el.mods.first().type)
         assertTrue(!el.key.on)
         assertEquals(old.key, el.effectiveKey)
         // the effect keys the picture like the old setting did
-        val cache = StickerCache({ mapOf("sticker.png" to sticker()) }) { 300 }
+        val cache = ImageCache({ mapOf("sticker.png" to sticker()) }) { 300 }
         val p = cache.get(el)!!
-        assertTrue((p.sticker.getPixel(150, 28) ushr 24) < 30)
-        assertEquals(255, p.sticker.getPixel(105, 100) ushr 24)
+        assertTrue((p.bitmap.getPixel(150, 28) ushr 24) < 30)
+        assertEquals(255, p.bitmap.getPixel(105, 100) ushr 24)
         // switched off: nothing keyed
         val off = el.copy(mods = el.mods.map { it.copy(on = false) })
-        assertEquals(255, cache.get(off)!!.sticker.getPixel(150, 28) ushr 24)
+        assertEquals(255, cache.get(off)!!.bitmap.getPixel(150, 28) ushr 24)
     }
 
     @Test
     fun colorAdjustmentsAndBlendModeChangeTheRender() {
-        val prep = StickerPrep.prepare(sticker(), 120, KeySettings())
-        val el = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", transform = Transform(size = 0.8f))
+        val prep = ImagePrep.prepare(sticker(), 120, KeySettings())
+        val el = Element(id = "s", kind = ElementKind.IMAGE, image = "sticker.png", transform = Transform(size = 0.8f))
         val r = FrameRenderer(64)
         fun frame(e: Element, bd: Boolean = false) = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also {
             r.render({ prep }, AnimDoc(version = 2, elements = listOf(e), backdrop = BackdropSettings(on = bd, pattern = com.subspace.stickerlab.data.Pattern.SOLID, colorA = 0xFF3366CC.toInt())), 0f, it)
@@ -585,12 +585,12 @@ class RenderCheckTest {
 
     @Test
     fun picturesLinkAndInputsArePruned() {
-        val a = Element(id = "a", kind = ElementKind.STICKER, image = "one.png")
-        val b = Element(id = "b", kind = ElementKind.STICKER, image = "two.png")
+        val a = Element(id = "a", kind = ElementKind.IMAGE, image = "one.png")
+        val b = Element(id = "b", kind = ElementKind.IMAGE, image = "two.png")
         val link = PropLink(kind = com.subspace.stickerlab.data.LinkKind.IMAGE, source = Props.image("a"), target = Props.image("b"))
         val doc = AnimDoc(
             version = 2, elements = listOf(a, b), links = listOf(link),
-            inputs = listOf(com.subspace.stickerlab.data.InputField(path = Props.image("a")), com.subspace.stickerlab.data.InputField(path = Props.adjust("b", "hue"))),
+            globals = listOf(com.subspace.stickerlab.data.GlobalField(path = Props.image("a")), com.subspace.stickerlab.data.GlobalField(path = Props.adjust("b", "hue"))),
         )
         assertEquals(Props.Type.IMAGE, Props.type(Props.image("a")))
         assertEquals("one.png", Links.apply(doc).element("b")!!.image)
@@ -599,7 +599,7 @@ class RenderCheckTest {
         assertEquals("three.png", changed.element("b")!!.image)
         // deleting an element drops its input fields and links
         val pruned = Links.prune(doc.copy(elements = listOf(b)))
-        assertEquals(listOf(Props.adjust("b", "hue")), pruned.inputs.map { it.path })
+        assertEquals(listOf(Props.adjust("b", "hue")), pruned.globals.map { it.path })
         assertTrue(pruned.links.isEmpty())
     }
 
@@ -617,7 +617,7 @@ class RenderCheckTest {
         assertEquals(bd.colorA, Props.color(up, Props.modColor(bg.id, fx.id, "c1")))
         // it renders like the old backdrop did, and its effects apply
         val r = FrameRenderer(32)
-        val prep = StickerPrep.prepare(sticker(), 64, KeySettings())
+        val prep = ImagePrep.prepare(sticker(), 64, KeySettings())
         fun frame(d: AnimDoc) = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).also { r.render({ prep }, d, 0f, it) }
         assertEquals(0xFF3366CC.toInt(), frame(up).getPixel(2, 2))
         val inverted = up.updateElement(bg.id) { it.copy(adjust = com.subspace.stickerlab.data.ColorAdjust(brightness = 0.8f)) }
@@ -690,8 +690,8 @@ class RenderCheckTest {
         val r = FrameRenderer(96)
         // a solid red square in the middle of the frame
         val sq = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
-        val prep = StickerPrep.prepare(sq, 200, KeySettings())
-        val el = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", transform = Transform(size = 0.4f))
+        val prep = ImagePrep.prepare(sq, 200, KeySettings())
+        val el = Element(id = "s", kind = ElementKind.IMAGE, image = "sticker.png", transform = Transform(size = 0.4f))
         fun frame(e: Element) = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { r.render({ prep }, AnimDoc(version = 2, elements = listOf(e)), 0f, it) }
         fun blur(dir: Int) = el.copy(mods = listOf(VisualMod.create(ModType.BLUR).let { it.copy(params = mapOf("radius" to 0.6f, "direction" to dir.toFloat())) }))
         val sharp = frame(el); val soft = frame(blur(0))
@@ -732,10 +732,10 @@ class RenderCheckTest {
         listOf(ModType.TRAIL, ModType.MOTION_BLUR, ModType.AFTERIMAGE, ModType.BEND, ModType.ADJUST).forEach {
             assertTrue("$it", !com.subspace.stickerlab.data.ModSpecs.spec(it).timed)
         }
-        val prep = StickerPrep.prepare(sticker(), 120, KeySettings())
+        val prep = ImagePrep.prepare(sticker(), 120, KeySettings())
         val strobe = VisualMod.create(ModType.STROBE).copy(params = mapOf("amount" to 1f, "speed" to 1f))
         val curve = com.subspace.stickerlab.data.TimeCurve(listOf(com.subspace.stickerlab.data.CurvePoint(0.25f, 0.6f)))
-        val el = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", transform = Transform(size = 0.8f), mods = listOf(strobe))
+        val el = Element(id = "s", kind = ElementKind.IMAGE, image = "sticker.png", transform = Transform(size = 0.8f), mods = listOf(strobe))
         val curved = el.copy(mods = listOf(strobe.copy(timing = curve)))
         val r = FrameRenderer(64)
         fun frame(e: Element, t: Float) = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also { r.render({ prep }, AnimDoc(version = 2, elements = listOf(e)), t, it) }
@@ -749,8 +749,8 @@ class RenderCheckTest {
     fun directionalEffectsTurnFreely() {
         val r = FrameRenderer(96)
         val sq = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
-        val prep = StickerPrep.prepare(sq, 200, KeySettings())
-        val el = Element(id = "s", kind = ElementKind.STICKER, image = "sticker.png", transform = Transform(size = 0.4f))
+        val prep = ImagePrep.prepare(sq, 200, KeySettings())
+        val el = Element(id = "s", kind = ElementKind.IMAGE, image = "sticker.png", transform = Transform(size = 0.4f))
         fun frame(e: Element) = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { r.render({ prep }, AnimDoc(version = 2, elements = listOf(e)), 0f, it) }
         fun blur(dir: Int, rot: Float = 0f) = el.copy(mods = listOf(VisualMod.create(ModType.BLUR).let { it.copy(params = mapOf("radius" to 0.6f, "direction" to dir.toFloat(), "rot" to rot)) }))
         val h = frame(blur(1)); val v = frame(blur(2))
@@ -777,9 +777,9 @@ class RenderCheckTest {
         val b = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888)
         val cv = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.color = Color.rgb(255, 140, 40); cv.drawCircle(150f, 150f, 150f, p)
-        val prep = StickerPrep.prepare(b, 300, KeySettings())
+        val prep = ImagePrep.prepare(b, 300, KeySettings())
         val after = VisualMod.create(ModType.AFTERIMAGE).let { it.copy(params = it.params + ("glow" to 1f)) }
-        val el = Element(id = "s", kind = ElementKind.STICKER, image = "x", transform = Transform(size = 0.4f),
+        val el = Element(id = "s", kind = ElementKind.IMAGE, image = "x", transform = Transform(size = 0.4f),
             motion = MotionSettings().copy(hover = Fx(true, 0.8f, 1, 0.5f), wobble = Fx(true, 0.5f, 2)), mods = listOf(after))
         val r = FrameRenderer(200)
         fun frame(e: Element) = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).also { r.render({ prep }, AnimDoc(version = 2, elements = listOf(e)), 0.35f, it) }
@@ -832,7 +832,7 @@ class RenderCheckTest {
         val cv = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.color = Color.WHITE; cv.drawCircle(150f, 150f, 150f, p)
         p.color = Color.rgb(255, 140, 40); cv.drawCircle(150f, 150f, 130f, p)
-        val prep = StickerPrep.prepare(b, 300, KeySettings())
+        val prep = ImagePrep.prepare(b, 300, KeySettings())
         val motion = MotionSettings().copy(hover = Fx(true, 1f, 1, 0.9f), wobble = Fx(true, 0.8f, 1))
         val sz = 180
         // reference: so much room around the frame that nothing can be cut
@@ -845,7 +845,7 @@ class RenderCheckTest {
             VisualMod.create(ModType.MOTION_BLUR).let { it.copy(params = it.params + mapOf("shutter" to 1f)) },
         )) {
             // near the corner, moving in and out of the frame
-            val el = Element(id = "s", kind = ElementKind.STICKER, image = "x", transform = Transform(x = 0.8f, y = 0.3f, size = 0.5f), motion = motion, mods = listOf(mod))
+            val el = Element(id = "s", kind = ElementKind.IMAGE, image = "x", transform = Transform(x = 0.8f, y = 0.3f, size = 0.5f), motion = motion, mods = listOf(mod))
             val doc = AnimDoc(version = 2, elements = listOf(el))
             var cutWithout = 0.0
             for (k in 0 until 5) {
@@ -898,10 +898,10 @@ class RenderCheckTest {
 
     @Test
     fun childrenTakeOnlyTheChosenPartsOfTheParentsMotion() {
-        val prep = StickerPrep.prepare(sticker(), 100, KeySettings())
+        val prep = ImagePrep.prepare(sticker(), 100, KeySettings())
         val spinMove = MotionSettings(spin = Fx(true, 0f, 1), hover = Fx(true, 1f, 1))
-        val parent = Element(id = "p", kind = ElementKind.STICKER, image = "x", motion = spinMove)
-        val kid = Element(id = "k", kind = ElementKind.STICKER, image = "x", parentId = "p", transform = Transform(x = 0.5f, y = 0.5f))
+        val parent = Element(id = "p", kind = ElementKind.IMAGE, image = "x", motion = spinMove)
+        val kid = Element(id = "k", kind = ElementKind.IMAGE, image = "x", parentId = "p", transform = Transform(x = 0.5f, y = 0.5f))
         fun kidAt(p: Element, k: Element, t: Float): android.graphics.Matrix {
             val doc = Migration.upgrade(AnimDoc(version = 2, elements = listOf(p, k)))
             return SceneEval(doc, t, 100, { prep }).state("k")!!.world
@@ -923,7 +923,7 @@ class RenderCheckTest {
 
     @Test
     fun particlesCanBeLeftBehindByAMovingSystem() {
-        val prep = StickerPrep.prepare(sticker(), 100, KeySettings())
+        val prep = ImagePrep.prepare(sticker(), 100, KeySettings())
         val dash = MotionSettings(hover = Fx(true, 1f, 1, 1f))
         val values = mapOf("count" to 40f, "life" to 1f, "speed" to 0f, "noise" to 0f, "emitter" to 0f, "size" to 0.04f, "fadeIn" to 0f, "fadeOut" to 0f)
         val sys = Element(id = "s", kind = ElementKind.PARTICLES, motion = dash, particles = values)
@@ -940,7 +940,7 @@ class RenderCheckTest {
 
     @Test
     fun gravityPullsInItsDirection() {
-        val prep = StickerPrep.prepare(sticker(), 100, KeySettings())
+        val prep = ImagePrep.prepare(sticker(), 100, KeySettings())
         val values = mapOf("count" to 40f, "life" to 1f, "speed" to 0f, "noise" to 0f, "emitter" to 0f, "size" to 0.04f,
             "fadeIn" to 0f, "fadeOut" to 0f, "gravity" to 0.5f)
         val r = FrameRenderer(100)
@@ -962,7 +962,7 @@ class RenderCheckTest {
 
     @Test
     fun cameraMovesTheSceneAndItsEffectsColorEverything() {
-        val prep = StickerPrep.prepare(sticker(), 100, KeySettings())
+        val prep = ImagePrep.prepare(sticker(), 100, KeySettings())
         val bg = Element(id = "bg", kind = ElementKind.BACKGROUND,
             pattern = BackdropSettings(on = true, pattern = com.subspace.stickerlab.data.Pattern.SOLID, colorA = 0xFF3366CC.toInt()))
         val st = Element(id = "a", transform = com.subspace.stickerlab.data.Transform(size = 0.3f))

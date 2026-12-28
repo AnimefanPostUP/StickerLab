@@ -4,7 +4,7 @@ import com.subspace.stickerlab.data.TreeBone
 import kotlin.math.atan2
 import kotlin.math.hypot
 
-/** How dragging a bone's tip moves the bones (Bone screen › Animate). */
+/** How dragging a bone's tip moves the bones (Bone Editor › Animate). */
 enum class BoneMove(val label: String) {
     /** The bone keeps its length and turns about its root: the tip stays on a circle. */
     LOCKED("Locked"),

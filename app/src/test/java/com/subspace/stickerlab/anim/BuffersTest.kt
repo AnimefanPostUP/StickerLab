@@ -43,7 +43,7 @@ class BuffersTest {
             transform = Transform(x = 0.5f, y = 0.5f, size = 0.2f), mods = mods, motion = MotionSettings().added("orbit"))),
     ).let { d -> d.copy(camera = d.camera.copy(mods = camera)) }
 
-    private fun shot(d: AnimDoc, i: Int, r: FrameRenderer = FrameRenderer(n, allowGpu = false)): Bitmap = r.render(StickerSource { null }, d, i, frames)
+    private fun shot(d: AnimDoc, i: Int, r: FrameRenderer = FrameRenderer(n, allowGpu = false)): Bitmap = r.render(ImageSource { null }, d, i, frames)
     private fun covered(b: Bitmap): Int { var c = 0; for (y in 0 until n) for (x in 0 until n) if (Color.alpha(b.getPixel(x, y)) > 40) c++; return c }
     private fun differ(a: Bitmap, b: Bitmap): Int {
         var c = 0

@@ -1592,10 +1592,10 @@ object ModSpecs {
 /** Settings of a particle system (values by key in [Element.particles]). */
 object ParticleSpecs {
     val SHAPES = listOf(
-        "Circle", "Square", "Star", "Heart", "Drop", "Streak", "Sparkle", "Ring", "Triangle", "Confetti", "Snowflake", "Sticker",
+        "Circle", "Square", "Star", "Heart", "Drop", "Streak", "Sparkle", "Ring", "Triangle", "Confetti", "Snowflake", "Image",
         "Smoke puff", "Flame", "Rock", "Shard", "Ember",
     ) + com.subspace.stickerlab.anim.ParticleShapes.names
-    const val SHAPE_STICKER = 11
+    const val SHAPE_IMAGE = 11
     val EMITTERS = listOf("Point", "Line", "Circle", "Area", "Ring", "Whole frame")
     /** How a trail is colored: by its particle's colors, or (from [TRAIL_OWN] on) by its own ([trailColors], [Element.trailGradient]). */
     val TRAIL_COLORS = listOf(
@@ -1703,10 +1703,10 @@ object ParticleSpecs {
         f("life", "Lifetime", 0.05f, 1f, 1f, TrackHint.WIDTH),
         n("seed", "Seed", 0, 999, 7, TrackHint.PLAIN),
         ch("shape", "Shape", 0, *SHAPES.toTypedArray()),
-        // a spritesheet sticker as the sprite: which of its frames each particle shows
+        // a spritesheet image as the sprite: which of its frames each particle shows
         ParamSpec(
             "sheetMode", "Sheet frames", 0f, (com.subspace.stickerlab.anim.SpriteSheets.PARTICLE_MODES.size - 1).toFloat(), 0f, ParamKind.CHOICE,
-            com.subspace.stickerlab.anim.SpriteSheets.PARTICLE_MODES, visible = { k -> Math.round(k("shape")) == SHAPE_STICKER || Math.round(k("anim")) > 0 },
+            com.subspace.stickerlab.anim.SpriteSheets.PARTICLE_MODES, visible = { k -> Math.round(k("shape")) == SHAPE_IMAGE || Math.round(k("anim")) > 0 },
         ),
         // a built-in animated spritesheet ([com.subspace.stickerlab.anim.AnimSheets]) in place of the shape; 0 = none
         ch("anim", "Spritesheet", 0, *(listOf("None") + com.subspace.stickerlab.anim.AnimSheets.defs.map { it.name }).toTypedArray()),

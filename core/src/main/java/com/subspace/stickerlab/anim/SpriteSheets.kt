@@ -8,15 +8,15 @@ import kotlin.math.floor
 import kotlin.math.max
 
 /**
- * Spritesheets ([SpriteSheet]): a sticker picture holding a grid of animation frames. The frame
- * shown at a loop time is cut out where the sticker is prepared ([SceneEval.state]), so effects,
+ * Spritesheets ([SpriteSheet]): a picture holding a grid of animation frames. The frame
+ * shown at a loop time is cut out where the image is prepared ([SceneEval.state]), so effects,
  * motions, previews and exports all see one frame like a still picture. Particles that use such a
- * sticker as their sprite take the whole sheet ([PreparedSticker.sheetOf]) and pick a cell each
+ * image as their sprite take the whole sheet ([PreparedImage.sheetOf]) and pick a cell each
  * ([particleFrame]).
  */
 object SpriteSheets {
     /** How particles pick their frame of a sprite's sheet (the particle value "sheetMode"). */
-    val PARTICLE_MODES = listOf("Sticker's timing", "Over its life", "Random frame", "Loop (own start)")
+    val PARTICLE_MODES = listOf("Image's timing", "Over its life", "Random frame", "Loop (own start)")
     const val MODE_STICKER = 0
     const val MODE_LIFE = 1
     const val MODE_RANDOM = 2
@@ -58,24 +58,24 @@ object SpriteSheets {
     }
 
     /** Cut frames by prepared sheet: kept as long as the prepared sheet is (its cache lets it go). */
-    private class Cuts(val sheet: SpriteSheet, val frames: Array<PreparedSticker?>)
-    private val cuts = WeakHashMap<PreparedSticker, Cuts>()
+    private class Cuts(val sheet: SpriteSheet, val frames: Array<PreparedImage?>)
+    private val cuts = WeakHashMap<PreparedImage, Cuts>()
 
     /** [p] (a whole prepared sheet) as frame [i] of [s]: cut once, kept. */
     @Synchronized
-    fun frame(p: PreparedSticker, s: SpriteSheet, i: Int): PreparedSticker {
+    fun frame(p: PreparedImage, s: SpriteSheet, i: Int): PreparedImage {
         val grid = s.copy(on = true, frames = 0, plays = 1, fps = 0f, pingPong = false, offset = 0f)
         val c = cuts[p]?.takeIf { it.sheet == grid } ?: Cuts(grid, arrayOfNulls(grid.cells)).also { cuts[p] = it }
         val k = i.coerceIn(0, c.frames.size - 1)
         c.frames[k]?.let { return it }
-        val r = cell(s, p.sticker.width, p.sticker.height, k)
-        val img = cut(p.sticker, r)
+        val r = cell(s, p.bitmap.width, p.bitmap.height, k)
+        val img = cut(p.bitmap, r)
         val mask = p.keyMask?.let { m ->
             // the key mask is the sheet's size (or scaled with it)
-            val sx = m.width.toFloat() / p.sticker.width; val sy = m.height.toFloat() / p.sticker.height
+            val sx = m.width.toFloat() / p.bitmap.width; val sy = m.height.toFloat() / p.bitmap.height
             cut(m, Rect((r.left * sx).toInt(), (r.top * sy).toInt(), max((r.left * sx).toInt() + 1, (r.right * sx).toInt()), max((r.top * sy).toInt() + 1, (r.bottom * sy).toInt())))
         }
-        return PreparedSticker(img, mask, p.edge, sheetOf = p, sheet = s).also { c.frames[k] = it }
+        return PreparedImage(img, mask, p.edge, sheetOf = p, sheet = s).also { c.frames[k] = it }
     }
 
     private fun cut(b: Bitmap, r: Rect): Bitmap {
@@ -83,7 +83,7 @@ object SpriteSheets {
         val w = r.width().coerceIn(1, b.width - x); val h = r.height().coerceIn(1, b.height - y)
         val f = Bitmap.createBitmap(b, x, y, w, h)
         val long = max(w, h)
-        return if (long > MAX_CUT) StickerPrep.scaleTo(f, MAX_CUT) else f
+        return if (long > MAX_CUT) ImagePrep.scaleTo(f, MAX_CUT) else f
     }
 
     /**

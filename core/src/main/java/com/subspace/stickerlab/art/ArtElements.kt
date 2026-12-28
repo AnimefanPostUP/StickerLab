@@ -3,12 +3,14 @@ package com.subspace.stickerlab.art
 import android.graphics.RectF
 import com.subspace.stickerlab.anim.ShapePictures
 import com.subspace.stickerlab.data.Element
+import com.subspace.stickerlab.data.ElementKind
+import com.subspace.stickerlab.data.Migration
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
-/** How a drawing sits in its scene element: a plain Shape becomes one, and changes of the canvas do not move what is seen. */
+/** How a drawing sits in its scene element: a Shape becomes a Texture, and changes of the canvas do not move what is seen. */
 object ArtElements {
     /** Room around a converted shape, as a share of its size: to draw beside it. */
     private const val ROOM = 0.3f
@@ -16,9 +18,9 @@ object ArtElements {
     /** The old outline is built at ±100, [ArtShapes.fromLegacy] at ±500. */
     private const val UNITS = 5f
 
-    /** The Shape element [el] with a drawing that shows the same shape (as it is when it has one). */
+    /** [el] as a Texture with a drawing that shows the same shape (as it is when it has one). */
     fun withDrawing(el: Element): Element {
-        if (el.art != null) return el
+        if (el.art != null) return Migration.drawingToTexture(el)
         val turn = el.shapeValue("rotate")
         // the old picture: cut to its (turned) outline, with its line and a little air
         val line = el.shapeValue("stroke").coerceIn(0f, 1f) * 25f
@@ -40,14 +42,14 @@ object ArtElements {
         )
         val side = ceil(long * (1f + ROOM)).toInt().coerceIn(ArtDoc.MIN_SIZE, ArtDoc.MAX_SIZE)
         val doc = ArtDoc(pic.centerX() * UNITS - side / 2f, pic.centerY() * UNITS - side / 2f, side, side, listOf(node))
-        return el.copy(art = doc, transform = el.transform.copy(size = el.transform.size * side / long))
+        return el.copy(kind = ElementKind.TEXTURE, art = doc, transform = el.transform.copy(size = el.transform.size * side / long))
     }
 
-    /** [el] without its drawing: the plain shape it was made from, as large as it would be in the drawing. */
+    /** [el] as a Shape again, without its drawing: the shape it was made from, as large as it would be in the drawing. */
     fun plain(el: Element): Element {
         val unit = withDrawing(el.copy(art = null, transform = el.transform.copy(size = 1f)))
         val back = put(el, unit.art ?: return el)
-        return back.copy(art = null, transform = back.transform.copy(size = back.transform.size / unit.transform.size))
+        return back.copy(kind = ElementKind.SHAPE, art = null, transform = back.transform.copy(size = back.transform.size / unit.transform.size))
     }
 
     /** [el] with the drawing [new]: a cropped or enlarged canvas moves and sizes the element so the parts stay where they were in the scene. */

@@ -111,7 +111,7 @@ object NodeRanges {
     internal val current = ThreadLocal<Sampler?>()
 
     /** Renders Node effect [modId] of [elId] small, [TIMES] moments of the loop, and gives what [wants] were in it. */
-    fun sample(src: StickerSource, doc: AnimDoc, elId: String, modId: String, wants: List<Want>, alive: () -> Unit = {}): Map<Want, Range> {
+    fun sample(src: ImageSource, doc: AnimDoc, elId: String, modId: String, wants: List<Want>, alive: () -> Unit = {}): Map<Want, Range> {
         if (wants.isEmpty()) return emptyMap()
         val d = NodeThumbs.doc(doc, elId, modId, wants[0].node) ?: return emptyMap()
         val s = Sampler(modId, wants)
@@ -132,7 +132,7 @@ object NodeRanges {
      * The Sampled min / max of [modId]'s Normalize nodes as they should be now: only those that
      * differ from what the effect has, by value key. One that feeds another is settled first.
      */
-    fun normalized(src: StickerSource, doc: AnimDoc, elId: String, modId: String, alive: () -> Unit = {}): Map<String, Float> {
+    fun normalized(src: ImageSource, doc: AnimDoc, elId: String, modId: String, alive: () -> Unit = {}): Map<String, Float> {
         val m0 = doc.element(elId)?.mods?.firstOrNull { it.id == modId } ?: return emptyMap()
         val nodes = auto(m0)
         val wants = nodes.associateWith { n ->
@@ -171,7 +171,7 @@ object NodeRanges {
     }
 
     /** The ranges of every output of node [node], as text by output ([textOf]); those without values (motions) are left out. */
-    fun outputs(src: StickerSource, doc: AnimDoc, elId: String, modId: String, node: String, alive: () -> Unit = {}): Map<String, String> {
+    fun outputs(src: ImageSource, doc: AnimDoc, elId: String, modId: String, node: String, alive: () -> Unit = {}): Map<String, String> {
         val m = doc.element(elId)?.mods?.firstOrNull { it.id == modId } ?: return emptyMap()
         val outs = (m.graph ?: NodeDefaults.graph).node(node)?.let { NodeLib.of(it) }?.outs.orEmpty()
             // (the picture after each effect of a stack: no numbers one works with, and each would run the stack again)

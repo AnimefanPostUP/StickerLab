@@ -58,7 +58,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.text.input.KeyboardType
 import com.subspace.stickerlab.data.AnimDoc
-import com.subspace.stickerlab.data.InputVariable
+import com.subspace.stickerlab.data.GlobalVariable
 import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.data.ValueDriver
 import com.subspace.stickerlab.data.VarType
@@ -66,21 +66,21 @@ import com.subspace.stickerlab.data.Variables
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.CompactToggle
 import com.subspace.stickerlab.ui.common.SectionDivider
-import com.subspace.stickerlab.data.InputField
+import com.subspace.stickerlab.data.GlobalField
 import com.subspace.stickerlab.data.LinkKind
 import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.Props
 
 /**
- * Inputs tab: global input variables (Text, Int, Float, Curve: one value that drives every value
- * bound to it, "global drivers") and the values marked as input fields, in one place, so a scene is
- * reused by changing only these. Mark a value by tapping its number / color / text › "Input field"
- * (and pick or create a variable there); a sticker's picture in Element › Sticker › Picture.
+ * Globals tab: variables (Text, Int, Float, Curve: one value that drives every value
+ * bound to it, "global drivers") and the values marked as global, in one place, so a scene is
+ * reused by changing only these. Mark a value by tapping its number / color / text › "Global"
+ * (and pick or create a variable there); an image's picture in Element › Image › Picture.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun InputsPanel(
+fun GlobalMenu(
     ui: EditorUi,
     vm: EditorViewModel,
     imageThumbs: Map<String, ImageBitmap>,
@@ -91,16 +91,16 @@ fun InputsPanel(
     val index by vm.index.collectAsState()
     val t = index / doc.output.frames.coerceAtLeast(1).toFloat()
 
-    // ---- input fields ----
-    val fields = doc.inputs.filter { Props.exists(doc, it.path) }
-    Foldout("inputs/fields", "Input fields" + if (fields.isEmpty()) "" else " (${fields.size})", Icons.Filled.Edit) {
+    // ---- global values ----
+    val fields = doc.globals.filter { Props.exists(doc, it.path) }
+    Foldout("inputs/fields", "Global values" + if (fields.isEmpty()) "" else " (${fields.size})", Icons.Filled.Public) {
         if (fields.isEmpty()) {
             Hint(
-                "No input fields yet. Tap the value of any slider, color or text (e.g. a caption) and switch on \"Input field\"; " +
-                    "for a sticker's picture use Element › Sticker › Picture › Input field. They are then all edited here.",
+                "No global values yet. Tap the value of any slider, color or text (e.g. a caption) and switch on \"Global\"; " +
+                    "for an image's picture use Element › Image › Picture › Global. They are then all edited here.",
             )
         }
-        fields.forEachIndexed { i, f -> InputRow(f, i, fields.size, ui, vm, imageThumbs, onColor, onImport) }
+        fields.forEachIndexed { i, f -> GlobalRow(f, i, fields.size, ui, vm, imageThumbs, onColor, onImport) }
     }
 
     // ---- global variables ----
@@ -118,20 +118,20 @@ fun InputsPanel(
             }
         }
     }
-    Foldout("inputs/help", "How inputs and variables work", Icons.Filled.Info, defaultOpen = false) {
+    Foldout("inputs/help", "How globals and variables work", Icons.Filled.Info, defaultOpen = false) {
         Hint(
-            "Input fields: values you change often, collected here (tap a value › Input field). Variables are global inputs: " +
-                "bind any number or text to one (tap the value › Input field › pick the variable) and all of them follow it. " +
+            "Global values: the ones you change often, collected here (tap a value › Global). A variable is one value for many: " +
+                "bind any number or text to one (tap the value › Global › pick the variable) and all of them follow it. " +
                 "A Curve variable can drive many value curves (∿) at once; a Gradient variable colors many Gradient effects and particle systems.",
         )
-        Hint("✎ marks input fields in the other tabs, 🌐 a value that follows a variable. A field driven by a link follows its source.")
+        Hint("🌐 marks global values in the other tabs. One driven by a link follows its source.")
     }
 }
 
 /** A global variable: name, value editor (range for numbers, the curve for curves) and what uses it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, vm: EditorViewModel, t: Float, onColor: ColorOpener) {
+private fun VariableRow(v: GlobalVariable, index: Int, count: Int, doc: AnimDoc, vm: EditorViewModel, t: Float, onColor: ColorOpener) {
     var renaming by remember(v.id) { mutableStateOf(false) }
     // each variable folds on its own (kept, like the sections)
     com.subspace.stickerlab.ui.common.Folds.Init()
@@ -227,7 +227,7 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
             }
             VarType.GRADIENT -> {
                 GradientStopsEditor(
-                    v.id, v.gradient, { st, live -> vm.updateVariable(v.id, live) { it.copy(stops = InputVariable.stopsOf(st)) } }, vm::commit,
+                    v.id, v.gradient, { st, live -> vm.updateVariable(v.id, live) { it.copy(stops = GlobalVariable.stopsOf(st)) } }, vm::commit,
                     colorPath = { i -> com.subspace.stickerlab.data.Props.varStopColor(v.id, i) },
                     title = { i -> "${v.name}: stop ${i + 1}" }, onColor = onColor,
                 )
@@ -238,7 +238,7 @@ private fun VariableRow(v: InputVariable, index: Int, count: Int, doc: AnimDoc, 
             if (uses.isEmpty()) {
                 if (v.type == VarType.CURVE) "Not used yet: open a value's curve (∿) and pick it under Curve."
                 else if (v.type == VarType.GRADIENT) "Not used yet: pick it in a Gradient effect (Gradient › Global) or a particle system's Color (gradient modes)."
-                else "Not used yet: tap a value › Input field › pick \"${v.name}\"."
+                else "Not used yet: tap a value › Global › pick \"${v.name}\"."
             } else "Used by: " + uses.joinToString(", ") { Props.label(doc, it) },
             fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp, top = 2.dp),
         )
@@ -276,34 +276,34 @@ fun NumberBox(label: String, value: Float, int: Boolean, modifier: Modifier = Mo
 }
 
 /**
- * Property popup: for an input field (switched on by the popup's Input toggle) numbers and texts
+ * Property panel: for a global value (switched on by the panel's Global chip) numbers and texts
  * pick the global variable the value follows: its own value, an existing variable of its type,
  * or a new named one.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun InputBindingSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
-    val field = doc.inputs.firstOrNull { it.path == path } ?: return
-    Hint("Edited in Resources › Inputs, with the scene's other input fields.")
+fun GlobalBindingSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
+    val field = doc.globals.firstOrNull { it.path == path } ?: return
+    Hint("Edited in Resources › Globals, with the scene's other global values.")
     val type = Variables.typeFor(doc, path) ?: return
     val bound = Variables.of(doc, field.variable)
     var naming by remember(path) { mutableStateOf(false) }
-    Text("Input variable (${type.label})", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+    Text("Variable (${type.label})", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        FilterChip(bound == null, { vm.bindInput(path, null) }, label = { Text("Own value", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        FilterChip(bound == null, { vm.bindGlobal(path, null) }, label = { Text("Own value", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
         doc.variables.filter { it.type == type }.forEach { v ->
-            FilterChip(bound?.id == v.id, { vm.bindInput(path, v.id) }, label = { Text("🌐 " + v.name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+            FilterChip(bound?.id == v.id, { vm.bindGlobal(path, v.id) }, label = { Text("🌐 " + v.name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
         }
         FilterChip(naming, { naming = !naming }, label = { Text("+ New variable", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
     }
     if (naming) NameAndCreate(Variables.freeName(doc, type), "Create") { name -> vm.bindNewVariable(path, name); naming = false }
-    if (bound != null) Hint("Follows \"${bound.name}\": changing it here or in Resources › Inputs changes every value bound to it.")
+    if (bound != null) Hint("Follows \"${bound.name}\": changing it here or in Resources › Globals changes every value bound to it.")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InputRow(
-    f: InputField,
+private fun GlobalRow(
+    f: GlobalField,
     index: Int,
     count: Int,
     ui: EditorUi,
@@ -324,12 +324,12 @@ private fun InputRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (renaming) {
                 var text by remember(f.id) { mutableStateOf(f.label.ifBlank { title }) }
-                val rename: (String) -> Unit = { text = it; vm.renameInput(f.id, it) }
+                val rename: (String) -> Unit = { text = it; vm.renameGlobal(f.id, it) }
                 OutlinedTextField(
                     text, rename, singleLine = true,
                     label = { Text("Name") }, textStyle = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) vm.commit() }
-                        .typeAboveKeyboard("Input field name", text, rename, onDone = vm::commit),
+                        .typeAboveKeyboard("Name of the global value", text, rename, onDone = vm::commit),
                 )
             } else {
                 Column(Modifier.weight(1f).clickable { renaming = true }) {
@@ -339,9 +339,9 @@ private fun InputRow(
                 }
             }
             MiniButton(Icons.Filled.Edit, "Rename") { if (renaming) vm.commit(); renaming = !renaming }
-            MiniButton(Icons.Filled.ArrowUpward, "Up", enabled = index > 0) { vm.moveInput(f.id, -1) }
-            MiniButton(Icons.Filled.ArrowDownward, "Down", enabled = index < count - 1) { vm.moveInput(f.id, 1) }
-            MiniButton(Icons.Filled.Close, "No longer an input field", tint = DANGER) { vm.toggleInput(path) }
+            MiniButton(Icons.Filled.ArrowUpward, "Up", enabled = index > 0) { vm.moveGlobal(f.id, -1) }
+            MiniButton(Icons.Filled.ArrowDownward, "Down", enabled = index < count - 1) { vm.moveGlobal(f.id, 1) }
+            MiniButton(Icons.Filled.Close, "No longer global", tint = DANGER) { vm.toggleGlobal(path) }
         }
         val link = Links.into(doc, path)
         if (link != null) Hint("Linked: follows " + Props.label(doc, link.source) + ".")
@@ -359,10 +359,10 @@ private fun InputRow(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         FilterChip(open, { open = !open }, label = { Text("Slider range", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
                         FreeSlideChip(path in doc.freeSlides) { vm.toggleFreeSlide(path) }
-                        if (custom) TextButton(onClick = { vm.setInputRange(f.id, null, null) }) { Text("Usual range", fontSize = 11.sp) }
+                        if (custom) TextButton(onClick = { vm.setGlobalRange(f.id, null, null) }) { Text("Usual range", fontSize = 11.sp) }
                     }
                     if (open) {
-                        RangeRow(lo, hi, spec0.kind == ParamKind.INT) { mn, mx -> vm.setInputRange(f.id, mn, mx) }
+                        RangeRow(lo, hi, spec0.kind == ParamKind.INT) { mn, mx -> vm.setGlobalRange(f.id, mn, mx) }
                         Hint("Usual range: " + (spec0.format ?: "%.2f").format(spec0.min) + " … " + (spec0.format ?: "%.2f").format(spec0.max) + ". The slider here runs over your range instead.")
                     }
                 } else if (bound != null) {

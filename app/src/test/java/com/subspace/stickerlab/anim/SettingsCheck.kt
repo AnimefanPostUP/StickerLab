@@ -58,7 +58,7 @@ object SettingsCheck {
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = frames), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = size), mods = listOf(m)),
         ))
-        val b = FrameRenderer(SIZE, allowGpu = false).render(StickerSource { null }, d, frame, frames)
+        val b = FrameRenderer(SIZE, allowGpu = false).render(ImageSource { null }, d, frame, frames)
         return IntArray(SIZE * SIZE).also { b.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
     }
 }

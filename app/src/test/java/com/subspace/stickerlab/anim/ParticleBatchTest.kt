@@ -32,7 +32,7 @@ class ParticleBatchTest {
 
     private fun render(d: AnimDoc, batched: Boolean): Bitmap {
         ParticleDrawer.batching = batched
-        return FrameRenderer(128, allowGpu = false).render(StickerSource { null }, d, 7, 30, false)
+        return FrameRenderer(128, allowGpu = false).render(ImageSource { null }, d, 7, 30, false)
     }
 
     @Test

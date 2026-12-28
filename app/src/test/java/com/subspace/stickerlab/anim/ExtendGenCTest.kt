@@ -20,7 +20,7 @@ class ExtendGenCTest {
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = frames), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.4f), mods = listOf(m)),
         ))
-        val b = FrameRenderer(96, allowGpu = false).render(StickerSource { null }, d, f, frames)
+        val b = FrameRenderer(96, allowGpu = false).render(ImageSource { null }, d, f, frames)
         return IntArray(96 * 96).also { b.getPixels(it, 0, 96, 0, 0, 96, 96) }
     }
 

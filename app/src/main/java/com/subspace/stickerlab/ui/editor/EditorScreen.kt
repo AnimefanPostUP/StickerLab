@@ -217,7 +217,7 @@ private enum class EditorTab(
         "FX", Icons.Filled.AutoAwesome, { u -> u.selected?.fxOn ?: true },
         { d, id, v -> if (id == null) d else d.updateElement(id) { e -> e.copy(fxOn = v) } },
     ),
-    /** Media, Anchors, Inputs (input fields and variables) and Prefabs, as sub tabs. */
+    /** Media, Anchors, Globals (values marked as global, and variables) and Prefabs, as sub tabs. */
     RESOURCES("Resources", Icons.Filled.PhotoLibrary),
     OUTPUT("Output", Icons.Filled.Gif),
 }
@@ -287,7 +287,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     /** The add-effect menu was opened from an Effect stack node: it adds there. */
     var fxStack by remember { mutableStateOf<StackTarget?>(null) }
     var addMotionOpen by remember { mutableStateOf(false) }
-    // set: the add-motion menu adds to a Motion stack node (not the sticker)
+    // set: the add-motion menu adds to a Motion stack node (not the image)
     var moStack by remember { mutableStateOf<MotionStackReq?>(null) }
     // the motion being tried in that stack
     var moTried by remember { mutableStateOf<String?>(null) }
@@ -310,17 +310,17 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
         el.mods.filter { com.subspace.stickerlab.ui.common.Folds.isOpen("fx/${el.id}/${it.id}", false) }.map { it.id }.toSet()
     }.orEmpty() else emptySet()
     LaunchedEffect(openEffects) { vm.setOpenEffects(openEffects) }
-    /** The Shape element whose drawing is open in the Shape Builder. */
-    var shapeBuilder by rememberSaveable { mutableStateOf<String?>(null) }
+    /** The Texture whose drawing is open in the Texture Editor. */
+    var textureEditor by rememberSaveable { mutableStateOf<String?>(null) }
     var viewUnlocked by rememberSaveable { mutableStateOf(false) }
     // name of an element picked in the small hierarchy, shown for a moment over the preview
     var pickedName by remember { mutableStateOf<String?>(null) }
     var pickedTick by remember { mutableStateOf(0) }
     LaunchedEffect(pickedTick) { if (pickedName != null) { kotlinx.coroutines.delay(3000); pickedName = null } }
     var previewView by remember { mutableStateOf(PreviewView()) }
-    val addGallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.addSticker(uri) }
-    val addFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.addSticker(uri) }
-    // Media: import a picture, then hand it on (an input field, a sticker's picture)
+    val addGallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.addImage(uri) }
+    val addFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.addImage(uri) }
+    // Media: import a picture, then hand it on (a global value, an image's picture)
     var mediaThen by remember { mutableStateOf<((String) -> Unit)?>(null) }
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.importMedia(uri, mediaThen)
@@ -359,7 +359,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     var backgroundOpen by remember { mutableStateOf(false) }
     val doc = ui.doc
 
-    // color picker (hovering panel) and the eyedropper (tap the sticker)
+    // color picker (hovering panel) and the eyedropper (tap the image)
     var colorReq by remember { mutableStateOf<ColorRequest?>(null) }
     var colorCur by remember { mutableIntStateOf(0) }
     var eyedrop by remember { mutableStateOf<ColorRequest?>(null) }
@@ -491,8 +491,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     val tabs = EditorTab.entries.filter { it != EditorTab.BONES || hasBones }
     LaunchedEffect(hasBones) { if (!hasBones && tab == EditorTab.BONES) tab = EditorTab.MOTION }
     // the effect whose settings are in the compact popup: its element and it
-    var fxPopup by remember { mutableStateOf<Pair<String, String>?>(null) }
-    BackHandler(enabled = fxPopup != null) { fxPopup = null }
+    var effectPopup by remember { mutableStateOf<Pair<String, String>?>(null) }
+    BackHandler(enabled = effectPopup != null) { effectPopup = null }
     BackHandler(enabled = curveFor != null) { curveFor = null }
     BackHandler(enabled = rotatePath != null) { vm.commit(); rotatePath = null }
     BackHandler(enabled = nodeEdit != null) { nodeEdit = null }
@@ -511,7 +511,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
         object : PropHost {
             override fun linked(path: String) = Links.into(doc, path) != null
             override fun open(path: String) { propPath = path }
-            override fun input(path: String) = doc.inputs.any { it.path == path }
+            override fun input(path: String) = doc.globals.any { it.path == path }
             override fun driven(path: String) = doc.drivers.any { it.path == path && it.on }
             override fun rotate(path: String) { rotatePath = path }
             override fun range(path: String) = doc.ranges.lastOrNull { it.path == path }?.let { minOf(it.min, it.max)..maxOf(it.max, it.min + 1e-3f) }
@@ -524,6 +524,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     // the particles' shapes and trails, for effects (their shape and trail settings open it)
     val shapeBrowser = remember { ShapeBrowser() }
     androidx.compose.runtime.CompositionLocalProvider(
+        LocalTextureEditor provides { id: String -> textureEditor = id },
         com.subspace.stickerlab.ui.common.LocalTypingHost provides typing,
         LocalShapeBrowser provides shapeBrowser,
         LocalFxTileLook provides FxTileLook(prefs.fxNames, prefs.fxVariantCounts, vm.savedFx.collectAsStateWithLifecycle().value),
@@ -536,9 +537,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     ) {
     // clear of the camera cutout as well: at the side in landscape
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-    // upright (and on the bone screen) across the screen; landscape: only over the preview, so the panel beside it is as tall as the screen
+    // upright (and on the Bone Editor) across the screen; landscape: only over the preview, so the panel beside it is as tall as the screen
     val barOverPreview = landscape && ui.rigTool == null
-    val topBar: @Composable (Boolean) -> Unit = { overPreview ->
+    // EditorHeader: Editor Top Bar
+    val editorHeader: @Composable (Boolean) -> Unit = { overPreview ->
         // over a narrow preview the (at most six) buttons are narrower, so all of them fit
         // the preview's buttons folded away: the Move tool and a menu of the others are here instead
         val folded = ui.rigTool == null && !prefs.previewToolsShown && !prefs.previewButtonsShown
@@ -574,7 +576,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 }
             },
             navigationIcon = {
-                if (ui.rigTool != null) IconButton(modifier = button, onClick = vm::stopRig) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close the bone screen") }
+                if (ui.rigTool != null) IconButton(modifier = button, onClick = vm::stopRig) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close the Bone Editor") }
                 else IconButton(modifier = button, onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             },
             actions = {
@@ -603,11 +605,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     }
     Scaffold(
         contentWindowInsets = insets,
-        topBar = { if (!barOverPreview) topBar(false) },
+        topBar = { if (!barOverPreview) editorHeader(false) },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).onGloballyPositioned { screenBounds = it.boundsInRoot() }) {
             if (ui.rigTool != null) LiveScope {
-                BoneScreen(
+                BoneEditor(
                     ui, vm, prefs, frameState.value, overlayState.value, renderingState.value,
                     background = prefs.background, custom = Color(prefs.customBackgroundArgb), matte = Color(doc.output.matteArgb),
                 )
@@ -616,7 +618,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 panelHeight = prefs.panelHeightDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp)).dp,
                 panelWidth = sidePanelWidth(prefs), modifier = Modifier.fillMaxSize(),
             ) {
-                Box { if (barOverPreview) topBar(true) }
+                Box { if (barOverPreview) editorHeader(true) }
                 // (the Test split pads the preview's bottom: the picture moves into the upper half; its bounds stay the whole box)
                 Box(Modifier.fillMaxSize().onGloballyPositioned { previewRoot = it.positionInRoot(); previewBounds = it.boundsInRoot() }.padding(bottom = splitPad, end = sidePad)) {
                     LiveScope {
@@ -703,16 +705,17 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         }
                     }
                     val side = prefs.previewToolsSide
-                    val previewButtons: @Composable () -> Unit = {
+                    // ViewButtons, top right of the preview
+                    val previewViewButtons: @Composable () -> Unit = {
                         if (viewUnlocked && !previewView.isDefault) {
-                            HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() }, narrow = side)
+                            ViewButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() }, narrow = side)
                         }
-                        HoldIconButton(
+                        ViewButton(
                             Icons.Filled.CenterFocusWeak,
                             if (ui.solo) "Showing the selected element alone (tap for the whole scene)" else "Show the selected element alone",
                             ui.solo, onClick = { vm.setSolo(!ui.solo) }, narrow = side,
                         )
-                        HoldIconButton(
+                        ViewButton(
                             if (viewUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
                             if (viewUnlocked) "View unlocked: pinch to zoom, drag to pan (tap to lock and fit)" else "Unlock the view (zoom and pan)",
                             !viewUnlocked,
@@ -722,7 +725,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         // which helper drawings and elements show, one by one or all
                         Box {
                             val shown = com.subspace.stickerlab.data.OverlayPart.entries.any { overlayOn(prefs, it) }
-                            HoldIconButton(
+                            ViewButton(
                                 if (shown) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
                                 "Show and hide helper drawings and elements", shown,
                                 onClick = { eyeMenu = true }, narrow = side,
@@ -733,7 +736,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         // hold: the other preview speed switches
                         Box {
                             var perfMenu by remember { mutableStateOf(false) }
-                            HoldIconButton(
+                            ViewButton(
                                 Icons.Filled.Bolt,
                                 if (prefs.performanceMode) "Performance mode on: heavy effects skipped in the preview (hold for more)" else "Performance mode: skip heavy effects in the preview (hold for more)",
                                 prefs.performanceMode,
@@ -760,7 +763,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                 item("Exact distortions", prefs.exactPreview) { it.copy(exactPreview = !it.exactPreview) }
                             }
                         }
-                        HoldIconButton(
+                        ViewButton(
                             AppIcons.Checker, "Preview background (hold for options)", backgroundOpen,
                             onClick = { backgroundOpen = !backgroundOpen }, onLongClick = { backgroundOpen = true }, narrow = side,
                         )
@@ -772,19 +775,19 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         // (behind them only a fade out of the preview's edge, all the way down)
                         if (toolsShown) {
                             Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(EDGE_FADE).edgeFade(ButtonEdge.LEFT))
-                            CompositionLocalProvider(LocalButtonEdge provides ButtonEdge.LEFT) { TransformToolBar(ui, vm, prefs, Modifier.align(Alignment.TopStart).padding(vertical = 2.dp), vertical = true) }
+                            CompositionLocalProvider(LocalButtonEdge provides ButtonEdge.LEFT) { TransformViewButtons(ui, vm, prefs, Modifier.align(Alignment.TopStart).padding(vertical = 2.dp), vertical = true) }
                         }
                         if (buttonsShown) {
                             Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(EDGE_FADE).edgeFade(ButtonEdge.RIGHT))
                             CompositionLocalProvider(LocalButtonEdge provides ButtonEdge.RIGHT) {
-                                Column(Modifier.align(Alignment.TopEnd).padding(vertical = 2.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.End) { previewButtons() }
+                                Column(Modifier.align(Alignment.TopEnd).padding(vertical = 2.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.End) { previewViewButtons() }
                             }
                         }
                     } else CompositionLocalProvider(LocalButtonEdge provides ButtonEdge.TOP) { Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().then(if (toolsShown || buttonsShown) Modifier.edgeFade(ButtonEdge.TOP) else Modifier).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (toolsShown) TransformToolBar(ui, vm, prefs)
+                        if (toolsShown) TransformViewButtons(ui, vm, prefs)
                         // (scrolls sideways where the preview is too narrow for all of them)
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                            if (buttonsShown) Row(Modifier.horizontalScroll(rememberScrollState())) { previewButtons() }
+                            if (buttonsShown) Row(Modifier.horizontalScroll(rememberScrollState())) { previewViewButtons() }
                         }
                     } }
                     if (prefs.showPerf) LiveScope { perfState.value?.let { PerfOverlay(it, Modifier.align(Alignment.TopStart).padding(start = if (side) 34.dp else 6.dp, top = if (side) 7.dp else 48.dp)) } }
@@ -833,7 +836,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         ) {
                             Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Filled.Colorize, null, Modifier.size(18.dp))
-                                Text("  Tap the sticker to pick a color", fontSize = 13.sp)
+                                Text("  Tap the picture to pick a color", fontSize = 13.sp)
                                 TextButton(onClick = { eyedrop = null }) { Text("Cancel") }
                             }
                         }
@@ -856,8 +859,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                             .padding(horizontal = 6.dp),
                     )
                 }
-                // icon tabs; tapping the open tab again switches its group off / on
-                val tabCell: @Composable (EditorTab, Modifier) -> Unit = { t, size ->
+                // MainNavbar: Layers, Element, Motion, Bones, FX, Resources, Output. Icon tabs; tapping the open tab again switches its group off / on
+                val mainNavbarTab: @Composable (EditorTab, Modifier) -> Unit = { t, size ->
                     val selected = tab == t
                     val groupOn = t.isOn?.invoke(ui) ?: true
                     // a group that is off is shown faded (only when it has something to switch)
@@ -897,7 +900,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 if (landscape) {
                     // a column at the screen's right edge
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        tabs.forEach { t -> tabCell(t, Modifier.weight(1f, fill = false).height(56.dp).fillMaxWidth()) }
+                        tabs.forEach { t -> mainNavbarTab(t, Modifier.weight(1f, fill = false).height(56.dp).fillMaxWidth()) }
                     }
                 } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     // the grip: drag up / down for the bottom panel's height (as the node editor's)
@@ -914,7 +917,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     ) {
                         val line = MaterialTheme.colorScheme.outlineVariant
                         // a tiny line between the tabs
-                        tabs.forEach { t -> tabCell(t, Modifier.height(TAB_ROW_H.dp).fillMaxWidth().drawBehind { if (t != tabs.first()) tabDivider(line) }) }
+                        tabs.forEach { t -> mainNavbarTab(t, Modifier.height(TAB_ROW_H.dp).fillMaxWidth().drawBehind { if (t != tabs.first()) tabDivider(line) }) }
                     }
                 }
                 Row(Modifier.fillMaxSize()) {
@@ -950,7 +953,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         if (el.kind == ElementKind.PARTICLES) {
                             val own = ParticlePage.entries
                             val at = when (elementPage) { ELEMENT_TRANSFORM -> 0; ELEMENT_OWN -> 1 + particlePage; else -> own.size + 1 }
-                            ParticleTabs(own, at) { i ->
+                            ParticleSubNavbar(own, at) { i ->
                                 if (i in 1..own.size) particlePage = i - 1
                                 elementPage = if (i == 0) ELEMENT_TRANSFORM else if (i > own.size) ELEMENT_ANCHOR else ELEMENT_OWN
                             }
@@ -958,7 +961,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                             own.getOrNull(at - 1)?.let { if (it.groups.size > 1) Spacer(Modifier.height(4.dp)) else Text(it.label, Modifier.padding(start = 2.dp, bottom = 2.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = it.color); ParticleGroupBar(it) }
                         } else {
                             val names = elementViews(el)
-                            SubTabs(names, elementPage.coerceAtMost(names.lastIndex)) { elementPage = it }
+                            EditorSubNavbar(names, elementPage.coerceAtMost(names.lastIndex)) { elementPage = it }
                         }
                         if (landscape) androidx.compose.material3.HorizontalDivider()
                     }
@@ -1005,20 +1008,20 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         // camera has no views: on top); the others only without the small hierarchy beside them
                         val camera = ui.selected?.kind == ElementKind.CAMERA
                         if ((tab == EditorTab.ELEMENT && camera) || (!prefs.miniHierarchy && tab in listOf(EditorTab.MOTION, EditorTab.BONES, EditorTab.EFFECTS))) {
-                            ui.selected?.let { sel -> EditingHeader(sel, doc, vm, countFx = tab == EditorTab.EFFECTS) }
+                            ui.selected?.let { sel -> ElementHeader(sel, doc, vm, countFx = tab == EditorTab.EFFECTS) }
                         }
                         com.subspace.stickerlab.ui.common.Folds.scope = tab.name
                         when (tab) {
                             EditorTab.LAYERS -> {
                                 // the view switcher: under a tiny line, in landscape with the line under it
                                 if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
-                                SubTabs(listOf("Hierarchy", "Depth", "Timeline", "Debug"), layersMode) { layersMode = it }
+                                EditorSubNavbar(listOf("Hierarchy", "Depth", "Timeline", "Debug"), layersMode) { layersMode = it }
                                 if (landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 4.dp))
                                 when (layersMode) {
-                                    1 -> DepthPanel(ui, vm)
-                                    3 -> FrameDebugPanel(ui, vm, indexState)
-                                    2 -> TimelinePanel(ui, vm, indexState, slots, onTiming = { curveFor = it })
-                                    else -> LayersPanel(
+                                    1 -> DepthMenu(ui, vm)
+                                    3 -> FrameDebugMenu(ui, vm, indexState)
+                                    2 -> TimelineMenu(ui, vm, indexState, slots, onTiming = { curveFor = it })
+                                    else -> HierarchyMenu(
                                         ui, vm, imageThumbs, slots,
                                         onAddFromGallery = { addGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                         onAddFromFiles = { addFiles.launch(arrayOf("image/*")) },
@@ -1047,33 +1050,33 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                         "camera, so the scene moves the other way in the picture; its effects (FX tab) work on the " +
                                         "finished picture. The camera button on its row in Layers previews through it; the eye switches it off.",
                                 )
-                                CameraLensPanel(ui, vm)
+                                CameraMenu(ui, vm)
                             } else {
                                 val el = ui.selected
                                 val page = if (el == null) elementPage else elementPage.coerceAtMost(elementViews(el).lastIndex)
-                                TransformPanel(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }, page = page) {
-                                    if (el != null) EditingHeader(el, doc, vm)
-                                    ElementPanel(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia, onShapeBuilder = { shapeBuilder = it }, particles = ParticlePage.entries[particlePage])
+                                TransformMenu(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }, page = page) {
+                                    if (el != null) ElementHeader(el, doc, vm)
+                                    ElementMenu(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia, onTextureEditor = { textureEditor = it }, particles = ParticlePage.entries[particlePage])
                                 }
                             }
-                            EditorTab.MOTION -> MotionPanel(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true }, onBones = { tab = EditorTab.BONES })
-                            EditorTab.BONES -> BonesPanel(ui, vm)
+                            EditorTab.MOTION -> MotionMenu(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true }, onBones = { tab = EditorTab.BONES })
+                            EditorTab.BONES -> BoneMenu(ui, vm)
                             EditorTab.EFFECTS -> {
                                 ColorAdjustSection(ui, vm)
-                                EffectsPanel(
+                                EffectMenu(
                                     ui, vm, slots[ClipKind.EFFECT].orEmpty(),
                                     onAdd = { addEffectOpen = true }, onColor = openPathColor, onPlace = vm::startPlacing,
                                     onTiming = { curveFor = it },
-                                    onPopup = { id -> ui.selected?.let { fxPopup = it.id to id } },
+                                    onPopup = { id -> ui.selected?.let { effectPopup = it.id to id } },
                                 )
                             }
                             EditorTab.RESOURCES -> {
-                                SubTabs(listOf("Media", "Anchors", "Inputs", "Prefabs"), resourceTab) { resourceTab = it }
+                                EditorSubNavbar(listOf("Media", "Anchors", "Globals", "Prefabs"), resourceTab) { resourceTab = it }
                                 when (resourceTab) {
-                                    0 -> MediaPanel(ui, vm, imageThumbs, importMedia)
-                                    1 -> AnchorsPanel(ui, vm, slots[ClipKind.ANCHOR].orEmpty(), onPlace = vm::startPlacing)
-                                    2 -> InputsPanel(ui, vm, imageThumbs, openPathColor, importMedia)
-                                    else -> PrefabsPanel(
+                                    0 -> MediaMenu(ui, vm, imageThumbs, importMedia)
+                                    1 -> AnchorMenu(ui, vm, slots[ClipKind.ANCHOR].orEmpty(), onPlace = vm::startPlacing)
+                                    2 -> GlobalMenu(ui, vm, imageThumbs, openPathColor, importMedia)
+                                    else -> PrefabMenu(
                                         prefabs, thumbs, ui.selected?.name,
                                         onNeedThumbs = { if (ui.loaded) vm.requestThumbs(it) },
                                         onApply = vm::applyPrefab,
@@ -1090,7 +1093,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                     )
                                 }
                             }
-                            EditorTab.OUTPUT -> OutputPanel(
+                            EditorTab.OUTPUT -> OutputMenu(
                                 doc, vm, onMatte = { openColor(matteRequest()) },
                                 onMakeDefault = {
                                     vm.appPrefs.update { it.copy(defaultOutput = doc.output) }
@@ -1105,11 +1108,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 }
             }
             // an effect's compact settings: under the panels that open from it (colors, a value's menu, curves)
-            fxPopup?.takeIf { ui.rigTool == null }?.let { (elId, modId) ->
+            effectPopup?.takeIf { ui.rigTool == null }?.let { (elId, modId) ->
                 CompositionLocalProvider(LocalPropHost provides propHost, LocalBlendPreviews provides vm) { ProvideNodeEditor({ nodeEdit = it }) {
-                    FxPopup(
+                    EffectPropertyPopup(
                         elId, modId, ui, vm, landscape, onColor = openPathColor, onPlace = vm::startPlacing,
-                        onTiming = { curveFor = it }, onAdd = { addEffectOpen = true }, onClose = { fxPopup = null },
+                        onTiming = { curveFor = it }, onAdd = { addEffectOpen = true }, onClose = { effectPopup = null },
                     )
                 } }
             }
@@ -1209,7 +1212,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             LaunchedEffect(addEffectOpen || addMotionOpen) {
                 if (!addEffectOpen && !addMotionOpen) { kotlinx.coroutines.delay(20_000); vm.releaseMenuThumbs() }
             }
-            // the node editor's values open the property popup, as the Effects tab's do
+            // the node editor's values open the property panel, as the Effects tab's do
             androidx.compose.runtime.CompositionLocalProvider(LocalGrabRename provides { a, b -> vm.edit { d -> com.subspace.stickerlab.data.Grabs.rename(d, a, b) } }, LocalTriedStackFx provides trying?.second?.takeIf { it.startsWith("st:") }?.substringAfterLast('/'), LocalTriedStackMotion provides (if (addMotionOpen) moTried else null), LocalStackFxMenu provides { t -> vm.discardTry(); fxStack = t; addEffectOpen = true }, LocalStackMotionMenu provides { r -> vm.discardTry(); moStack = r; moTried = null; addMotionOpen = true }, LocalStackFxTools provides StackFxTools(vm) { indexState.value / doc.output.frames.coerceAtLeast(1).toFloat() }, LocalPropHost provides propHost, LocalBlendPreviews provides vm) { NodeEditorHost(
                 doc, ui.selected?.id, onSave = { saveNodes = it },
                 set = { _, mod, nm, live -> vm.editSel(live) { it.updateMod(mod) { nm } } },
@@ -1478,14 +1481,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     )
                 },
             ) {
-                propPath?.let { p -> PropertyPopupContent(p, ui, vm, slots, onClose = { propPath = null }) }
+                propPath?.let { p -> PropertyPanel(p, ui, vm, slots, onClose = { propPath = null }) }
             }
             colorReq?.let { r ->
                 ColorPickerPanel(
                     r, colorCur,
                     onDismiss = { colorReq = null; eyedrop = null },
                     modifier = panelPlace,
-                    // any color can be picked from the sticker (e.g. a Color key's key color)
+                    // any color can be picked from the image (e.g. a Color key's key color)
                     eyedropper = eyedrop === r,
                     onEyedropper = { on -> eyedrop = if (on) r else null },
                     siblings = siblingsOf(r),
@@ -1507,13 +1510,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
         }
     }
     // over everything, so the editor under it stays as it is
-    shapeBuilder?.let { ShapeBuilder(it, ui, vm, prefs) { shapeBuilder = null } }
+    textureEditor?.let { TextureEditorHost(it, ui, vm, prefs) { textureEditor = null } }
     }
 
     if (saveDialog) {
         val o = doc.output
         val opaque = !o.transparent || (doc.backdrop.on && doc.backdrop.place == PatternPlace.BEHIND && doc.backdrop.opacity >= 1f)
-        val stickers = doc.elements.count { it.isSticker }; val systems = doc.elements.count { it.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES }
+        val images = doc.elements.count { it.isImage }; val systems = doc.elements.count { it.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES }
         AlertDialog(
             onDismissRequest = { saveDialog = false },
             title = { Text(when (exportFormat) { ExportFormat.VIDEO -> "Save video (MP4)"; ExportFormat.WEBP -> "Save animated WebP"; ExportFormat.GIF -> "Save GIF" }) },
@@ -1552,7 +1555,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         )
                     }
                     Text(
-                        "$stickers sticker(s)" + (if (systems > 0) " · $systems particle system(s)" else ""),
+                        "$images image(s)" + (if (systems > 0) " · $systems particle system(s)" else ""),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
@@ -1691,7 +1694,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         } + ": the element with everything inside it.",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Text("Stickers become placeholders: your sticker fills them when the prefab is used.", style = MaterialTheme.typography.bodySmall)
+                    Text("Images become placeholders: your image fills them when the prefab is used.", style = MaterialTheme.typography.bodySmall)
                     com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, label = { Text("Name") })
                 }
             },
@@ -1718,9 +1721,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
 @Composable
 private fun LiveScope(content: @Composable () -> Unit) = content()
 
-/** The element being edited, by name, with its rename button. [countFx]: how many effects are on, of all. */
+/** ElementHeader, the Element Top Bar: the element being edited, by name, with its rename button. [countFx]: how many effects are on, of all. */
 @Composable
-private fun EditingHeader(sel: com.subspace.stickerlab.data.Element, doc: AnimDoc, vm: EditorViewModel, countFx: Boolean = false) {
+private fun ElementHeader(sel: com.subspace.stickerlab.data.Element, doc: AnimDoc, vm: EditorViewModel, countFx: Boolean = false) {
     // (Bones not counted: they have their own tab)
     val fx = if (countFx) sel.mods.filter { it.type != com.subspace.stickerlab.data.ModType.BEND } else null
     var renaming by remember(sel.id) { mutableStateOf(false) }
@@ -1761,7 +1764,7 @@ private fun elementViews(el: com.subspace.stickerlab.data.Element) =
 
 /** A particle system's views: Transform and Anchor by name, its own parts ([own]) as icons in their colors between them. */
 @Composable
-private fun ParticleTabs(own: List<ParticlePage>, selected: Int, onSelect: (Int) -> Unit) {
+private fun ParticleSubNavbar(own: List<ParticlePage>, selected: Int, onSelect: (Int) -> Unit) {
     val line = MaterialTheme.colorScheme.outlineVariant
     val accent = MaterialTheme.colorScheme.primary
     Row(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
@@ -1787,11 +1790,11 @@ private fun ParticleTabs(own: List<ParticlePage>, selected: Int, onSelect: (Int)
     }
 }
 
-/** A panel's views (Layers: Hierarchy, Depth…) as a row of tabs in the style of the main ones. */
+/** The SubNavbar of a tab (Layers: Hierarchy, Depth…; Element: Transform…): its views as a row of tabs in the style of the main ones. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SubTabs(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    com.subspace.stickerlab.ui.common.NavTabs(names, selected, Modifier.padding(bottom = 5.dp), onSelect = onSelect)
+private fun EditorSubNavbar(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    com.subspace.stickerlab.ui.common.SubNavbar(names, selected, Modifier.padding(bottom = 5.dp), onSelect = onSelect)
 }
 
 /**
@@ -1867,11 +1870,11 @@ private const val TIMELINE_H = 14
 private const val TIMELINE_TOUCH = 34
 
 /**
- * The transform tools over the preview as one bar (Box, Free, Move, Rotate, Scale): tap one to use it on
+ * The ViewButtons on the left of the preview: the transform tools as one bar (Box, Free, Move, Rotate, Scale): tap one to use it on
  * the selected element, tap it again to go back to the box (the default; tapped itself: on / off).
  */
 @Composable
-private fun TransformToolBar(ui: EditorUi, vm: EditorViewModel, prefs: AppSettings, modifier: Modifier = Modifier, vertical: Boolean = false) {
+private fun TransformViewButtons(ui: EditorUi, vm: EditorViewModel, prefs: AppSettings, modifier: Modifier = Modifier, vertical: Boolean = false) {
     val el = transformed(ui)
     val active = transformTool(ui)
     val tools: @Composable () -> Unit = {

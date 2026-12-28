@@ -118,14 +118,14 @@ object Buffers {
     val draftDrawn: Boolean get() = drew.get() == true
 
     /** [block] draws the frame at [t] of [doc] with its buffers as they are then. */
-    fun <T> during(renderer: FrameRenderer, src: StickerSource, doc: AnimDoc, t: Float, cameraView: Boolean, block: () -> T): T {
+    fun <T> during(renderer: FrameRenderer, src: ImageSource, doc: AnimDoc, t: Float, cameraView: Boolean, block: () -> T): T {
         // (inside another frame: that one's)
         if (reading.get() != null) return block()
         drew.set(false)
         if (!used(doc)) return block()
         val n = doc.output.frames.coerceAtLeast(1)
         val i = Math.floorMod(Math.round(t * n), n)
-        val store = synchronized(stores) { stores.getOrPut(Key(picture(doc), renderer.size, cameraView, (src as? StickerCache)?.generation ?: 0)) { Store(n) } }
+        val store = synchronized(stores) { stores.getOrPut(Key(picture(doc), renderer.size, cameraView, (src as? ImageCache)?.generation ?: 0)) { Store(n) } }
         val read = store.read.get(i) ?: if (renderer.draftBuffers) null else finished(store, i, renderer, src, doc, cameraView)
         val now = read ?: store.draft[Math.floorMod(i - 1, n)].orEmpty()
         drew.set(read == null)
@@ -138,7 +138,7 @@ object Buffers {
     }
 
     /** What frame [i] reads: waits for who runs the passes, or runs them. */
-    private fun finished(store: Store, i: Int, renderer: FrameRenderer, src: StickerSource, doc: AnimDoc, cameraView: Boolean): Map<String, Bitmap> {
+    private fun finished(store: Store, i: Int, renderer: FrameRenderer, src: ImageSource, doc: AnimDoc, cameraView: Boolean): Map<String, Bitmap> {
         val lock = store as Object
         synchronized(store) {
             while (true) {
@@ -160,7 +160,7 @@ object Buffers {
     }
 
     /** The passes: the frames before the first one ([history]), then round the loop; [publish] gets what each frame reads. */
-    private fun run(renderer: FrameRenderer, src: StickerSource, doc: AnimDoc, n: Int, cameraView: Boolean, publish: (Int, Map<String, Bitmap>) -> Unit) {
+    private fun run(renderer: FrameRenderer, src: ImageSource, doc: AnimDoc, n: Int, cameraView: Boolean, publish: (Int, Map<String, Bitmap>) -> Unit) {
         val r = renderer.forBuffers()
         val watch = renderer.buffersWatch
         val before = history(doc, n)

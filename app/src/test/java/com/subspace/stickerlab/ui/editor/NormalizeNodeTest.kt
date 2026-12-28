@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.FrameRenderer
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.anim.NodeRanges
 import com.subspace.stickerlab.anim.NodeRanges.Want
-import com.subspace.stickerlab.anim.StickerSource
+import com.subspace.stickerlab.anim.ImageSource
 import com.subspace.stickerlab.data.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 /** Normalize nodes get the sampled range of what goes into them ([NodeRanges]). */
 @RunWith(RobolectricTestRunner::class)
 class NormalizeNodeTest : RealEditor() {
-    private val none = StickerSource { null }
+    private val none = ImageSource { null }
     private fun doc(nodes: List<GNode>, links: List<GLink>, p: Map<String, Float>) = AnimDoc(elements = listOf(Element(id = "bg", kind = ElementKind.BACKGROUND, mods = listOf(
         VisualMod.create(ModType.BACKGROUND).copy(id = "b", params = mapOf("speed" to 0f)),
         VisualMod.create(ModType.NODE_FX).copy(id = "m", graph = NodeGraph(nodes, links), params = p, colors = emptyMap()),

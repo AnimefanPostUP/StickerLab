@@ -52,7 +52,7 @@ class BorderCutTest {
                 version = com.subspace.stickerlab.data.Migration.VERSION,
                 elements = listOf(com.subspace.stickerlab.data.Element(id = "bg", kind = com.subspace.stickerlab.data.ElementKind.BACKGROUND, mods = listOf(solid, border))),
             )
-            val b = FrameRenderer(96, allowGpu = false).render(StickerSource { null }, doc, 0, 12, false)
+            val b = FrameRenderer(96, allowGpu = false).render(ImageSource { null }, doc, 0, 12, false)
             if (Color.alpha(b.getPixel(1, 1)) != 0) fails += "$type corner alpha ${Color.alpha(b.getPixel(1, 1))}"
             if (Color.alpha(b.getPixel(1, 48)) != 0) fails += "$type edge alpha ${Color.alpha(b.getPixel(1, 48))}"
             if (Color.alpha(b.getPixel(48, 48)) < 250) fails += "$type middle alpha ${Color.alpha(b.getPixel(48, 48))}"
@@ -77,7 +77,7 @@ class BorderCutTest {
                     com.subspace.stickerlab.data.Element(id = "s", mods = listOf(border) + above),
                 ),
             )
-            return FrameRenderer(96, allowGpu = false).render(StickerSource { null }, doc, 0, 12, false)
+            return FrameRenderer(96, allowGpu = false).render(ImageSource { null }, doc, 0, 12, false)
         }
         val b = render(ModBlend.MASK)
         assertEquals("corner", 0, Color.alpha(b.getPixel(1, 1)))
@@ -106,7 +106,7 @@ class BorderCutTest {
                 version = com.subspace.stickerlab.data.Migration.VERSION,
                 elements = listOf(com.subspace.stickerlab.data.Element(id = "bg", kind = com.subspace.stickerlab.data.ElementKind.BACKGROUND, mods = mods.toList())),
             )
-            val b = FrameRenderer(96, allowGpu = false).render(StickerSource { null }, doc, 0, 12, false)
+            val b = FrameRenderer(96, allowGpu = false).render(ImageSource { null }, doc, 0, 12, false)
             assertTrue(Color.alpha(b.getPixel(48, 48)) >= 250)
             return b.getPixel(48, 1)
         }

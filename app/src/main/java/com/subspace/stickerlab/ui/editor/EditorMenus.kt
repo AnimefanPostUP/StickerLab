@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.NorthEast
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Timer
@@ -292,7 +294,7 @@ private fun fxSet(fx: Fx, which: String, v: Float) = when (which) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit = {}, onAdd: () -> Unit = {}, onBones: () -> Unit = {}) {
+fun MotionMenu(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit = {}, onAdd: () -> Unit = {}, onBones: () -> Unit = {}) {
     val el = ui.selected ?: return NoElement()
     if (el.kind == ElementKind.FOLDER) { Hint("Folders don't move. Drag the elements into an Empty (Layers) to animate them together."); return }
     if (el.kind == ElementKind.FAKE_TIME) { Hint("A Fake time container doesn't move: it turns the time of its content (Element tab › Fake time). Drag elements into an Empty to animate them together."); return }
@@ -307,7 +309,7 @@ fun MotionPanel(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, o
         // what this tab's motion does, behind "?"
         com.subspace.stickerlab.ui.common.InfoButton(
             when (el.kind) {
-                ElementKind.FX_BUNDLE -> "This motion is added to what the bundle reaches (see Sticker tab)."
+                ElementKind.FX_BUNDLE -> "This motion is added to what the bundle reaches (see Element › FX Bundle)."
                 ElementKind.FAKE_MOTION -> "Felt, not shown: everything inside stays in place, but Jiggle, floppy bones, motion blur, " +
                     "trails and particles react as if this motion moved it."
                 ElementKind.CAMERA -> "Camera motion moves the camera, not the elements: the export (and the preview in Camera view, Layers) " +
@@ -628,7 +630,7 @@ fun MotionTabIcons(tab: Int, onTab: (Int) -> Unit) = MenuTabIcons(
 )
 
 /**
- * The motions to add (of menu tab [tab]), each with a live preview on the selected sticker (one of
+ * The motions to add (of menu tab [tab]), each with a live preview on the selected image (one of
  * each kind), [columns] per row. Tap = add; hold = try it on the element ([onTry], marked [tried]);
  * tap the tried one = keep it.
  */
@@ -741,7 +743,7 @@ private fun motionCatIcon(label: String): ImageVector = when (label) {
     else -> Icons.Filled.MoreHoriz
 }
 
-// ---- Transform and Sticker tabs -------------------------------------------------------------
+// ---- Transform and Image tabs -------------------------------------------------------------
 
 /** A titled section that opens and closes by tapping its title. */
 @Composable
@@ -792,7 +794,7 @@ val TRANSFORM_TOOLS = listOf(
 
 /** Transform tab ([onHooked]: the element was hooked onto an anchor, its motion is the next to set): where the element sits (X / Y, scale, rotation), edited by sliders or on the preview. */
 @Composable
-fun TransformPanel(
+fun TransformMenu(
     ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Unit, onHooked: () -> Unit = {},
     /** The Element tab's view shown: [ELEMENT_TRANSFORM], [ELEMENT_OWN] ([middle]) or [ELEMENT_ANCHOR]. */
     page: Int = ELEMENT_TRANSFORM,
@@ -860,7 +862,7 @@ fun TransformPanel(
     }
 }
 
-/** The Element tab's views ([TransformPanel]). */
+/** The Element tab's views ([TransformMenu]). */
 const val ELEMENT_TRANSFORM = 0
 const val ELEMENT_OWN = 1
 const val ELEMENT_ANCHOR = 2
@@ -945,14 +947,14 @@ private fun PivotSection(el: Element, ui: EditorUi, vm: EditorViewModel, onPlace
     CompactSlider("Anchor Y", pv.y, -0.75f..0.75f, 0f, { v -> vm.setPivot(el.id, true, pv.x, v, live = true) }, vm::commit, "%+.2f")
 }
 
-/** Sticker tab: name, size, opacity and what the element is made of (picture, particles, bundle). */
+/** Image tab: name, size, opacity and what the element is made of (picture, particles, bundle). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener, onPlace: (Placing) -> Unit, onImport: MediaImporter = {}, onShapeBuilder: (String) -> Unit = {}, particles: ParticlePage = ParticlePage.GENERAL) {
+fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener, onPlace: (Placing) -> Unit, onImport: MediaImporter = {}, onTextureEditor: (String) -> Unit = {}, particles: ParticlePage = ParticlePage.GENERAL) {
     val el = ui.selected ?: return NoElement()
     val doc = ui.doc
     if (el.kind == ElementKind.PARTICLES && particles != ParticlePage.GENERAL) return ParticlesSection(el, doc, vm, imageThumbs, onColor, particles)
-    if (el.kind == ElementKind.PARTICLES) ParticlesHeader(el, vm)
+    if (el.kind == ElementKind.PARTICLES) ParticleHeader(el, vm)
     Foldout("element", el.kind.label, Icons.Filled.Tune) {
         Props.transformSpecs.filter { it.key !in TRANSFORM_KEYS }.forEach { spec ->
             if (spec.key == "size" && !el.kind.pictured) return@forEach
@@ -983,20 +985,20 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
                 BlendTiles(el.blend) { b -> vm.editSel { it.copy(blend = b) } }
             }
         }
-        if (el.placeholder) Hint("Placeholder from a prefab: pick a picture below (or add a sticker in Layers).")
-        if (el.kind == ElementKind.STICKER) {
+        if (el.placeholder) Hint("Placeholder from a prefab: pick a picture below (or add an image in Layers).")
+        if (el.kind == ElementKind.IMAGE) {
             SectionDivider()
             val imgPath = Props.image(el.id)
-            val isInput = doc.inputs.any { it.path == imgPath }
+            val isInput = doc.globals.any { it.path == imgPath }
             val linkFrom = doc.links.lastOrNull { it.enabled && it.kind == com.subspace.stickerlab.data.LinkKind.IMAGE && it.target == imgPath }
                 ?.let { doc.element(Props.elementOf(it.source)) }
-            val setImage: (String) -> Unit = { n -> vm.setStickerImage(el.id, n) }
+            val setImage: (String) -> Unit = { n -> vm.setElementImage(el.id, n) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Picture" + if (isInput) " ✎" else "", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp).weight(1f))
-                FilterChip(isInput, { vm.toggleInput(imgPath) }, label = { Text("Input field", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+                Text("Picture" + if (isInput) " 🌐" else "", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp).weight(1f))
+                FilterChip(isInput, { vm.toggleGlobal(imgPath) }, label = { Text("Global", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
             }
             PicturePicker(el.image, imageThumbs, enabled = linkFrom == null, onPick = setImage, onImport = { onImport(setImage) })
-            val others = doc.elements.filter { it.isSticker && it.id != el.id }
+            val others = doc.elements.filter { it.isImage && it.id != el.id }
             if (others.isNotEmpty()) {
                 Text("Same picture as", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1012,16 +1014,19 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
             }
         }
     }
-    if (el.kind == ElementKind.STICKER) SheetSection(el, vm)
+    if (el.kind == ElementKind.IMAGE) SheetSection(el, vm)
     if (el.kind == ElementKind.TEXT) {
-        Foldout("text", "Text", Icons.Filled.TextFields) { TextSection(el, doc, vm, onColor) }
+        Foldout("text", "Text", Icons.Filled.TextFields) { TextMenu(el, doc, vm, onColor) }
     }
     if (el.kind == ElementKind.SHAPE) {
-        val name = if (el.art != null) "own drawing" else com.subspace.stickerlab.data.ShapeSpecs.SHAPES.getOrElse(Math.round(el.shapeValue("shape"))) { "" }
+        val name = com.subspace.stickerlab.data.ShapeSpecs.SHAPES.getOrElse(Math.round(el.shapeValue("shape"))) { "" }
         Foldout("shape", "Shape: $name", Icons.Filled.Category) {
-            ShapeBuilderButton(el, vm) { onShapeBuilder(el.id) }
-            if (el.art == null) ShapeSection(el, doc, vm, onColor)
+            ShapeMenu(el, doc, vm, onColor)
+            ToTextureButton(el, vm) { onTextureEditor(el.id) }
         }
+    }
+    if (el.kind == ElementKind.TEXTURE) {
+        Foldout("texture", "Texture", Icons.Filled.Brush) { TextureMenu(el, vm) { onTextureEditor(el.id) } }
     }
     if (el.kind == ElementKind.PARTICLES) {
         ParticlesSection(el, doc, vm, imageThumbs, onColor, particles)
@@ -1031,7 +1036,7 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
         BundleSection(el, doc, vm)
     }
     if (el.kind == ElementKind.BACKGROUND) {
-        Foldout("background", "Panel", Icons.Filled.Wallpaper) { BackgroundPanel(el, vm, onColor) }
+        Foldout("background", "Panel", Icons.Filled.Wallpaper) { BackgroundMenu(el, vm, onColor) }
     }
     if (el.kind == ElementKind.FAKE_MOTION) {
         val fk = el.fake
@@ -1054,7 +1059,7 @@ fun ElementPanel(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Ima
 /** A Text element: its text, font, alignment, colors, outline and spacing. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TextSection(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor: ColorOpener) {
+private fun TextMenu(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor: ColorOpener) {
     val t = el.text
     fun set(live: Boolean = false, f: (com.subspace.stickerlab.data.TextSettings) -> com.subspace.stickerlab.data.TextSettings) =
         vm.editSel(live) { it.copy(text = f(it.text)) }
@@ -1067,11 +1072,11 @@ private fun TextSection(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor:
         val type: (String) -> Unit = { value = it; set(live = true) { s -> s.copy(text = it) } }
         OutlinedTextField(
             value, type,
-            label = { Text("Text (new line = ↵)" + if (host?.input(textPath) == true) " ✎" else "") },
+            label = { Text("Text (new line = ↵)" + if (host?.input(textPath) == true) " 🌐" else "") },
             modifier = Modifier.weight(1f).typeAboveKeyboard("Text of ${el.name.ifBlank { "the element" }}", value, type, singleLine = false, onDone = vm::commit),
             textStyle = MaterialTheme.typography.bodyMedium, maxLines = 6,
         )
-        if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / input field") { host.open(textPath) }
+        if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / global value") { host.open(textPath) }
     }
     FontPicker(t) { font, file -> set { it.copy(font = font, fontFile = file) } }
     if (t.text.contains('\n')) {
@@ -1086,13 +1091,13 @@ private fun TextSection(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor:
         val path = Props.textNumber(el.id, spec.key)
         ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
     }
-    Hint("Size sets the long edge of the text in the frame. Effects, motion and anchors work as on a sticker.")
+    Hint("Size sets the long edge of the text in the frame. Effects, motion and anchors work as on an image.")
 }
 
 /** Settings of a Shape: which shape (tiles drawing each), its values and colors. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ShapeSection(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor: ColorOpener) {
+private fun ShapeMenu(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor: ColorOpener) {
     val S = com.subspace.stickerlab.data.ShapeSpecs
     val kind = Math.round(el.shapeValue("shape"))
     val accent = MaterialTheme.colorScheme.primary
@@ -1134,7 +1139,7 @@ private fun ShapeSection(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor
             onCustom = { onColor("Shape ${cs.label.lowercase()}", path, PATTERN_COLORS) }, propPath = path,
         )
     }
-    Hint("Size sets the long edge of the shape in the frame. Effects (gradient, glow, outline…), motion and anchors work as on a sticker.")
+    Hint("Size sets the long edge of the shape in the frame. Effects (gradient, glow, outline…), motion and anchors work as on an image.")
 }
 
 /** A font shown in itself (Compose font family of the typeface the renderer uses). */
@@ -1256,7 +1261,7 @@ enum class ParticlePage(val label: String, val icon: ImageVector, val color: Col
 @Composable
 internal fun ParticleGroupBar(page: ParticlePage) {
     com.subspace.stickerlab.ui.common.Folds.Init()
-    if (page.groups.size > 1) com.subspace.stickerlab.ui.common.NavTabs(page.groups, page.group, Modifier.padding(bottom = 4.dp)) { page.group = it }
+    if (page.groups.size > 1) com.subspace.stickerlab.ui.common.SubNavbar(page.groups, page.group, Modifier.padding(bottom = 4.dp)) { page.group = it }
 }
 
 /** One setting of the particles: a slider, or a choice by pictures; one that can be random has the die, or its range. */
@@ -1289,7 +1294,7 @@ private fun ParticleParam(k: String, el: Element, doc: AnimDoc, vm: EditorViewMo
  * The particle settings in groups: of each part ([ParticlePage]) the group picked in its bar ([ParticleGroupBar]) shows. The random values ("…Var") are randomizers now (range + distribution, [RandomizerControl]).
  */
 @Composable
-private fun ParticlesHeader(el: Element, vm: EditorViewModel) {
+private fun ParticleHeader(el: Element, vm: EditorViewModel) {
     PanelTitle("Particle system", Icons.Filled.Grain, Props.particlesAll(el.id))
     // the menu new systems are added from; here it changes this one
     androidx.compose.material3.FilledTonalButton(onClick = { vm.openParticleMenuFor(el) }, modifier = Modifier.fillMaxWidth()) {
@@ -1419,11 +1424,11 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                 val sm = ParticleSpecs.param("sheetMode")!!
                 ParamControl(sm, el.particle("sheetMode"), { v -> vm.editSel { it.copy(particles = it.particles + ("sheetMode" to v)) } }, {}, Props.particle(el.id, "sheetMode"))
             }
-            if (anim == 0 && el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_STICKER) {
-                val stickers = doc.elements.filter { it.kind == ElementKind.STICKER }
-                if (stickers.isEmpty()) Hint("Add a sticker to the scene to use it as the particle.")
+            if (anim == 0 && el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_IMAGE) {
+                val images = doc.elements.filter { it.kind == ElementKind.IMAGE }
+                if (images.isEmpty()) Hint("Add an image to the scene to use it as the particle.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    stickers.forEach { s ->
+                    images.forEach { s ->
                         val sel = el.particleSprite == s.id
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(56.dp).clickable { vm.editSel { it.copy(particleSprite = s.id) } }) {
                             val img = imageThumbs[s.image]
@@ -1440,7 +1445,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                     ParamControl(sm, el.particle("sheetMode"), { v -> vm.editSel { it.copy(particles = it.particles + ("sheetMode" to v)) } }, {}, Props.particle(el.id, "sheetMode"))
                     Hint("\"${spr.name}\" is a spritesheet (${spr.sheet.count} frames): each particle shows one frame, picked as set here.")
                 }
-                Hint("Hide the sticker itself (eye in Layers) if only the particles should show it.")
+                Hint("Hide the image itself (eye in Layers) if only the particles should show it.")
             }
             },
             "Color" to {
@@ -1541,7 +1546,7 @@ private fun ParticleGradientPicker(doc: AnimDoc, vm: EditorViewModel, onColor: C
     if (cur == null) Hint("Pick or make a Gradient variable; until then color 1 → 2 is used.")
     else GradientStopsEditor(
         cur.id, cur.gradient,
-        { st, live -> vm.updateVariable(cur.id, live) { it.copy(stops = com.subspace.stickerlab.data.InputVariable.stopsOf(st)) } }, vm::commit,
+        { st, live -> vm.updateVariable(cur.id, live) { it.copy(stops = com.subspace.stickerlab.data.GlobalVariable.stopsOf(st)) } }, vm::commit,
         colorPath = { i -> Props.varStopColor(cur.id, i) }, title = { i -> "${cur.name}: stop ${i + 1}" }, onColor = onColor,
     )
 }
@@ -1553,7 +1558,7 @@ private fun ParticleGradientPicker(doc: AnimDoc, vm: EditorViewModel, onColor: C
  * Effects › + › Backgrounds; an old document's own pattern was turned into one.
  */
 @Composable
-fun BackgroundPanel(el: Element, vm: EditorViewModel, onColor: ColorOpener) {
+fun BackgroundMenu(el: Element, vm: EditorViewModel, onColor: ColorOpener) {
     val bg = el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.ModType.BACKGROUND }
     Text(
         if (bg != null) "Look: ${bg.title}" else if (el.mods.isEmpty()) "Empty: add its look in Effects › + › Backgrounds" else "No Background effect",
@@ -1570,7 +1575,7 @@ fun BackgroundPanel(el: Element, vm: EditorViewModel, onColor: ColorOpener) {
 // ---- Output ---------------------------------------------------------------------------------
 
 @Composable
-fun OutputPanel(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDefault: () -> Unit) {
+fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDefault: () -> Unit) {
     val o = doc.output
     val set: (OutputSettings.() -> OutputSettings) -> Unit = { f -> vm.update { it.copy(output = it.output.f()) } }
     val commit = vm::commit

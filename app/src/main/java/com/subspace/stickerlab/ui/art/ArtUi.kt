@@ -55,7 +55,7 @@ enum class ArtSelectKind(val label: String) { RECT("Box"), ELLIPSE("Oval"), LASS
 /** What the bucket and the wand look at to find the borders of an area. */
 enum class ArtLookAt(val label: String) { ALL("Picture"), LAYER("Layer") }
 
-/** Everything the Shape Builder's screen shows, apart from the picture. */
+/** Everything the Texture Editor's screen shows, apart from the picture. */
 data class ArtUi(
     val doc: ArtDoc = ArtDoc(),
     val selected: String? = null,

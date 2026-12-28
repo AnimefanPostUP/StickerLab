@@ -67,7 +67,7 @@ object OwnShape {
 
     /** The outline of particle shape [id] at radius 1 around 0,0 (holes run the other way round). */
     fun outline(id: Int): Path = outlines.getOrPut(id) {
-        val i = if (id in ParticleSpecs.SHAPES.indices && id != ParticleSpecs.SHAPE_STICKER) id else 0
+        val i = if (id in ParticleSpecs.SHAPES.indices && id != ParticleSpecs.SHAPE_IMAGE) id else 0
         val was = now.get()
         // (the particles' own heart is drawn with the functions this replaces)
         now.set(null)

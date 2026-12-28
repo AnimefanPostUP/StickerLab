@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 class StackGradientVarTest {
     @Test fun aStackedGradientFollowsItsGlobal() {
         val stops = listOf(Gradients.Stop(0f, -65536), Gradients.Stop(1f, -16776961))
-        val v = InputVariable(name = "G", type = VarType.GRADIENT, stops = InputVariable.stopsOf(stops))
+        val v = GlobalVariable(name = "G", type = VarType.GRADIENT, stops = GlobalVariable.stopsOf(stops))
         val fx = VisualMod.create(ModType.GRADIENT).copy(gradientVar = v.id)
         val node = VisualMod.create(ModType.NODE_FX).copy(graph = NodeGraph(nodes = listOf(GNode("s", "effects", mods = listOf(fx))), links = emptyList()))
         val el = Element(id = "a", kind = ElementKind.SHAPE, mods = listOf(node))

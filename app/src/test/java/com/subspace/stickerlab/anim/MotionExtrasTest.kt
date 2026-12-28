@@ -130,7 +130,7 @@ class MotionExtrasTest {
     }
 
     private val size = 160
-    private val blank = PreparedSticker(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), null)
+    private val blank = PreparedImage(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), null)
 
     private fun frame(mods: List<VisualMod>, t: Float = 0f): Bitmap {
         val el = Element(

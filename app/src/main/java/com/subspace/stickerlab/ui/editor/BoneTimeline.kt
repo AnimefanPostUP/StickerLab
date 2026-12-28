@@ -67,7 +67,7 @@ private val TL_ROW = 24.dp
 val RECORD_RED = Color(0xFFE53935)
 
 /**
- * The timeline of the bone screen's Animate mode, under the rig view: transport (play, key to key,
+ * The timeline of the Bone Editor's Animate mode, under the rig view: transport (play, key to key,
  * record, key here, delete, rest pose, loop), one row per animated bone (and the one picked) with
  * its keyframes as diamonds, and the blending of the picked key on its left and right side.
  *

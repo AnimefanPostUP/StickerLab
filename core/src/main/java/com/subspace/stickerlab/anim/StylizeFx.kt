@@ -545,7 +545,7 @@ fun Effects.stainedGlass(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     }
 }
 
-// ---- ASCII art, sticker mosaic, vision --------------------------------------------------------------------
+// ---- ASCII art, image mosaic, vision --------------------------------------------------------------------
 
 private val ASCII_SETS = listOf(" .:-=+*#%@", " ░▒▓█", "0011", " ilxkXWM", " ·∘○◉●", " ·+✶✦★", " ·♡♥", " ▫▪□■", " 1742305698")
 

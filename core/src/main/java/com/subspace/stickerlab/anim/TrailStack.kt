@@ -23,7 +23,7 @@ import com.subspace.stickerlab.data.VisualMod
  * the scene hands pictures around ([of] = null: [Buffers] runs the nodes instead).
  */
 internal class TrailStack private constructor(
-    private val r: FrameRenderer, private val src: StickerSource, private val doc: AnimDoc, private val n: Int, private val cameraView: Boolean,
+    private val r: FrameRenderer, private val src: ImageSource, private val doc: AnimDoc, private val n: Int, private val cameraView: Boolean,
     private val trails: List<Trail>, private val kept: Images,
 ) {
     private class Trail(val name: String, val node: String, val frames: List<VisualMod>)
@@ -110,7 +110,7 @@ internal class TrailStack private constructor(
 
         fun clear() = synchronized(images) { images.clear() }
 
-        fun of(r: FrameRenderer, src: StickerSource, doc: AnimDoc, n: Int, cameraView: Boolean): TrailStack? {
+        fun of(r: FrameRenderer, src: ImageSource, doc: AnimDoc, n: Int, cameraView: Boolean): TrailStack? {
             val all = doc.elements + doc.camera
             val used = all.flatMap { it.mods }
             // pictures handed from one effect to another: a frame's images may hold trails themselves
@@ -131,7 +131,7 @@ internal class TrailStack private constructor(
             }
             fun bare(el: Element) = el.copy(mods = el.mods.map { m -> trail(m)?.let { t -> m.copy(params = m.params.filterKeys { !it.startsWith(t.id + ".") }) } ?: m })
             val key = Buffers.picture(doc).let { it.copy(elements = it.elements.map(::bare), camera = bare(it.camera)) }
-            val kept = synchronized(images) { images.getOrPut(Key(key, r.size, cameraView, (src as? StickerCache)?.generation ?: 0)) { Images(n) } }
+            val kept = synchronized(images) { images.getOrPut(Key(key, r.size, cameraView, (src as? ImageCache)?.generation ?: 0)) { Images(n) } }
             return TrailStack(r, src, doc, n, cameraView, trails, kept)
         }
     }

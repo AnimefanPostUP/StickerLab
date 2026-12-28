@@ -10,8 +10,8 @@ The **Resources** tab collects what a project uses and what you can reuse.
 
 <img src="screens/resources-media.jpg" width="300">
 
-The pictures used in the project, with their size and which sticker uses each. **Import picture**
-adds one. Tap a picture to select the sticker that shows it. Only unused pictures can be removed.
+The pictures used in the project, with their size and which image uses each. **Import picture**
+adds one. Tap a picture to select the image that shows it. Only unused pictures can be removed.
 
 ## Anchors
 
@@ -27,16 +27,15 @@ Anchors are named points that motion and effects can turn around or start from.
 
 The switches show anchors on the preview and list them in the hierarchy under their element.
 
-## Inputs and variables
+## Globals and variables
 
 <img src="screens/inputs.jpg" width="300">
 
-- **Input fields** collect the values you change often in one place: tap any value, then
-  **Input** in its popup. Input fields are marked ✎ in the other tabs.
-- **Variables** are global inputs. Bind any number or text to one (tap the value › Input field ›
+- **Global values** collect what you change often in one place: tap any value, then **Global** in
+  its property panel. They are marked 🌐 in the other tabs.
+- **Variables** are one value for many. Bind any number or text to one (tap the value › Global ›
   pick the variable) and all of them follow it. A *Curve* variable can drive many value curves at
-  once; a *Gradient* variable colors many gradient effects and particle systems. Values that
-  follow a variable are marked 🌐.
+  once; a *Gradient* variable colors many gradient effects and particle systems.
 
 ## Prefabs
 
@@ -48,14 +47,14 @@ sticker**. The icon row switches between:
 | Kind | What happens when you pick one |
 |---|---|
 | **FX Bundles** | Effects and motion, added to the selected element (or the whole scene) |
-| **Scenes** | Replaces the scene; your stickers fill its placeholders |
+| **Scenes** | Replaces the scene; your images fill its placeholders |
 | **Groups & Empties** | Elements with their content, added at the selection |
 | **Particles** | A particle system, added at the selection |
 | **Backgrounds** | Restyles the selected background, or adds one at the bottom |
 | **Node effects** | A node graph, added to the selected element |
 
-**+ Save** stores the selected element with its content, or the whole scene. Stickers in it
-become placeholders, so the prefab works with any sticker.
+**+ Save** stores the selected element with its content, or the whole scene. Images in it
+become placeholders, so the prefab works with any image.
 
 ## Copy, paste and link anywhere
 

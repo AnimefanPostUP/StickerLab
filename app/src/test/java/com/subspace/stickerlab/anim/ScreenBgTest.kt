@@ -32,8 +32,8 @@ class ScreenBgTest {
             assertTrue(name, FxVariants.isAt(m, FxVariants.of(m, emptyList()).first()))
             val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 8), elements = listOf(Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.6f), mods = listOf(m))))
             val x = (k % cols * n).toFloat(); val y = (k / cols * (n + 14)).toFloat()
-            val with = FrameRenderer(n, allowGpu = false).render(StickerSource { null }, d, 3, 8)
-            val without = FrameRenderer(n, allowGpu = false).render(StickerSource { null }, d.updateElement("a") { it.copy(mods = emptyList()) }, 3, 8)
+            val with = FrameRenderer(n, allowGpu = false).render(ImageSource { null }, d, 3, 8)
+            val without = FrameRenderer(n, allowGpu = false).render(ImageSource { null }, d.updateElement("a") { it.copy(mods = emptyList()) }, 3, 8)
             // the star (its middle part) is still to be seen
             fun far(a: Int, b: Int) = (0..2).maxOf { q -> kotlin.math.abs(((a ushr (8 * q)) and 255) - ((b ushr (8 * q)) and 255)) }
             val seen = (44 until 84).sumOf { py -> (44 until 84).count { px -> far(with.getPixel(px, py), without.getPixel(px, py)) < 190 } }

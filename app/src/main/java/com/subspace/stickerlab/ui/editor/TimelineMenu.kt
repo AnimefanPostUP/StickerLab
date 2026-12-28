@@ -151,7 +151,7 @@ private val ACTIONS_W = 60.dp
  * curve (⋮).
  */
 @Composable
-fun TimelinePanel(
+fun TimelineMenu(
     ui: EditorUi,
     vm: EditorViewModel,
     index: State<Int>,
@@ -182,8 +182,8 @@ fun TimelinePanel(
         if (open) scene.forEach { t -> TrackRow(null, t, c.tertiary, ui, vm, index, frames, slots, onTiming) }
     }
     Hint(
-        "Fold an element out for its curves (bone keyframes too: tap one to open it in the bone screen). Tap a curve to edit it; ⧉ copies it, ⋮ pastes, links (value curves share " +
-            "one global curve) or uses it for all. Value curves are added from a value's popup (tap its label › ∿ Curve).",
+        "Fold an element out for its curves (bone keyframes too: tap one to open it in the Bone Editor). Tap a curve to edit it; ⧉ copies it, ⋮ pastes, links (value curves share " +
+            "one global curve) or uses it for all. Value curves are added from a value's property panel (tap its label › ∿ Curve).",
     )
 }
 

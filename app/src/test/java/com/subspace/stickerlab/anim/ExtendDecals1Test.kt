@@ -40,7 +40,7 @@ CHOKER EAR_FLOWER
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.4f), mods = listOf(m)),
         ))
         LayerCache.clear(); LayerHistory.clear()
-        val out: Bitmap = FrameRenderer(size, allowGpu = false).render(StickerSource { null }, d, i, n)
+        val out: Bitmap = FrameRenderer(size, allowGpu = false).render(ImageSource { null }, d, i, n)
         return IntArray(size * size).also { out.getPixels(it, 0, size, 0, 0, size, size) }
     }
 

@@ -46,7 +46,7 @@ One picture per area, with arrows to each control and the menus it opens.
 - **Seamless loops.** Every motion, effect and particle system repeats a whole number of
   times per loop, so the end always joins the start.
 - **What you see is what you export.** The preview draws the same frames as the export.
-- **A real scene.** Stickers, text, shapes, particle systems, backgrounds, folders and
+- **A real scene.** Images, text, shapes, textures, particle systems, backgrounds, folders and
   invisible *Empties* in a hierarchy. Children move, turn, scale and fade with their parent.
 - **Camera.** The export is a camera view: give the camera its own motion and effects, or add
   fake depth (near things move more than far ones).

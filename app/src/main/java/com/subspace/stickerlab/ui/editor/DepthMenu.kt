@@ -64,7 +64,7 @@ private val GUTTER = 128.dp
  * depth. Above: field of view, the spacing between layers and the focus depth.
  */
 @Composable
-fun DepthPanel(ui: EditorUi, vm: EditorViewModel) {
+fun DepthMenu(ui: EditorUi, vm: EditorViewModel) {
     val doc = ui.doc
     val cam = doc.camera
     val fov = if (cam.visible) cam.lensValue("fov") else 0f

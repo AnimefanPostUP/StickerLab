@@ -66,7 +66,7 @@ class RenderBenchTest {
     }
 
     private fun st(id: String, mo: MotionSettings, mods: List<VisualMod> = emptyList(), parent: String? = null, tr: Transform = Transform()) =
-        Element(id = id, name = id, kind = ElementKind.STICKER, image = "s", parentId = parent, motion = mo, mods = mods, transform = tr)
+        Element(id = id, name = id, kind = ElementKind.IMAGE, image = "s", parentId = parent, motion = mo, mods = mods, transform = tr)
 
     private fun doc(vararg els: Element) = AnimDoc(version = 2, output = OutputSettings(frames = frames), elements = els.toList())
 
@@ -91,7 +91,7 @@ class RenderBenchTest {
     )
 
     /** ms per frame over one loop; [fresh] = a different (equal) document every frame. */
-    private fun time(r: FrameRenderer, src: StickerSource, d: AnimDoc, fresh: Boolean): Double {
+    private fun time(r: FrameRenderer, src: ImageSource, d: AnimDoc, fresh: Boolean): Double {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         var cur = d
         val t0 = System.nanoTime()
@@ -104,7 +104,7 @@ class RenderBenchTest {
     }
 
     /** ms per frame for the scene evaluation alone (no drawing). */
-    private fun evalTime(src: StickerSource, d: AnimDoc): Double {
+    private fun evalTime(src: ImageSource, d: AnimDoc): Double {
         val n = 400
         val t0 = System.nanoTime()
         for (i in 0 until n) {
@@ -116,8 +116,8 @@ class RenderBenchTest {
 
     @Test
     fun bench() {
-        val prep = StickerPrep.prepare(sticker(), 360, KeySettings())
-        val src = StickerSource { prep }
+        val prep = ImagePrep.prepare(sticker(), 360, KeySettings())
+        val src = ImageSource { prep }
         val r = FrameRenderer(size)
         val lines = ArrayList<String>()
         lines += String.format("%-22s %10s %10s %10s", "scene", "cycle ms", "drag ms", "eval ms")
@@ -171,7 +171,7 @@ class RenderBenchTest {
     /** Raw pixels of a few frames of every scene (build/bench-frames), to compare renderer versions byte for byte. */
     @Test
     fun dumpFrames() {
-        val prep = StickerPrep.prepare(sticker(), 360, KeySettings())
+        val prep = ImagePrep.prepare(sticker(), 360, KeySettings())
         val r = FrameRenderer(size)
         val dir = File("build/bench-frames").apply { mkdirs() }
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)

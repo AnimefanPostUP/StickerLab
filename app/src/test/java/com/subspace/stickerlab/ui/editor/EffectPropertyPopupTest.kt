@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 
 /** An effect's settings in the compact popup: all of them, squeezed together, in a window that can be moved. */
 @RunWith(RobolectricTestRunner::class)
-class FxPopupTest : RealEditor() {
+class EffectPropertyPopupTest : RealEditor() {
     private fun count(t: String) = nodes().count { text(it).startsWith(t) && !it.boundsInRoot.isEmpty }
     private val glow = VisualMod.create(ModType.GLOW)
 

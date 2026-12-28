@@ -365,21 +365,21 @@ fun sliderKindOf(label: String, format: String = ""): SliderKind {
 val LocalDoubleTapReset = compositionLocalOf { false }
 
 /**
- * Property popup host: values with a property path open the copy / paste / link popup when
+ * Property panel host: values with a property path open the copy / paste / link popup when
  * their value is tapped, and show a link mark while another value drives them.
  */
 interface PropHost {
     fun linked(path: String): Boolean
     fun open(path: String)
-    /** True when [path] is an input field (Inputs tab): marked with ✎. */
+    /** True when [path] is a global value (Globals tab): marked with 🌐. */
     fun input(path: String): Boolean = false
     /** True when [path] is driven over time by a curve: marked with ∿. */
     fun driven(path: String): Boolean = false
     /** Opens the rotation panel (dial, snapping, steps) for the angle at [path]. */
     fun rotate(path: String) {}
-    /** The slider's own range for [path] (property popup › Range); null = the value's usual range. */
+    /** The slider's own range for [path] (property panel › Range); null = the value's usual range. */
     fun range(path: String): ClosedFloatingPointRange<Float>? = null
-    /** The slider of [path] slides freely (property popup › Free slide): marked with ⇢. */
+    /** The slider of [path] slides freely (property panel › Free slide): marked with ⇢. */
     fun free(path: String): Boolean = false
 }
 
@@ -418,7 +418,7 @@ fun CompactSlider(
     onMark: (() -> Unit)? = null,
     /** Tint category; null = guessed from [label] and [format] ([sliderKindOf]). */
     kind: SliderKind? = null,
-    /** Slides freely ([slideBy]), past [range] too; else as the property popup says for [propPath] (then within it). */
+    /** Slides freely ([slideBy]), past [range] too; else as the property panel says for [propPath] (then within it). */
     free: Boolean = false,
     /** Whole numbers only: the track's curve is drawn in steps ([SliderTrack.whole]). */
     whole: Boolean = false,
@@ -438,7 +438,7 @@ fun CompactSlider(
     var typing by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
     val changed = value != default
-    // the value: tap = the property popup, hold = type a number
+    // the value: tap = the property panel, hold = type a number
     val onValue = { if (propPath != null && host != null) host.open(propPath) else typing = true }
     val valueColor = when {
         value < range.start - 1e-4f || value > range.endInclusive + 1e-4f -> MaterialTheme.colorScheme.error
@@ -479,7 +479,7 @@ fun CompactSlider(
                 Icon(image, null, Modifier.size(14.dp), tint = if (marked || (onToggle != null && enabled)) c.primary else c.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.45f))
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    label + (if (isDriven) " ∿" else "") + (if (isInput) " ✎" else "") + if (slides) " ⇢" else "", fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1,
+                    label + (if (isDriven) " ∿" else "") + (if (isInput) " 🌐" else "") + if (slides) " ⇢" else "", fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
                     color = if (marked) c.primary else c.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
                     textDecoration = if (enabled) null else TextDecoration.LineThrough, modifier = Modifier.weight(1f, fill = false), style = halo,
@@ -534,7 +534,7 @@ fun CompactSlider(
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(
-                    label + (if (isDriven) " ∿" else "") + (if (isInput) " ✎" else "") + if (slides) " ⇢" else "", fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1,
+                    label + (if (isDriven) " ∿" else "") + (if (isInput) " 🌐" else "") + if (slides) " ⇢" else "", fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1,
                     color = if (marked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
                     textDecoration = if (enabled) null else TextDecoration.LineThrough,
                     modifier = Modifier.weight(1f, fill = false),
@@ -586,7 +586,7 @@ fun CompactSlider(
 
 /**
  * A small slider beside a title: [icon] (null = none: the bar starts at the edge) and a bar as high as a blend mode's button ([THIN_BUTTON]) with
- * the value in it, in a row as big as [modifier] makes it, all of it dragged like [CompactSlider]. A tap opens the property popup of [propPath] (none: types a number), a double
+ * the value in it, in a row as big as [modifier] makes it, all of it dragged like [CompactSlider]. A tap opens the property panel of [propPath] (none: types a number), a double
  * tap resets it (with that setting on).
  */
 @Composable
@@ -656,7 +656,7 @@ fun NumberEntryDialog(label: String, value: Float, recommended: ClosedFloatingPo
                     ),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }),
                 )
-                // any number goes; outside the usual range it only warns (as the property popup does)
+                // any number goes; outside the usual range it only warns (as the property panel does)
                 if (recommended != null) {
                     val typed = text.text.replace(',', '.').toFloatOrNull()
                     val out = typed != null && (typed < recommended.start || typed > recommended.endInclusive)

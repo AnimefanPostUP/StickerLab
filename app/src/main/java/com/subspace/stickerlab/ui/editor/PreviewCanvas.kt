@@ -109,7 +109,7 @@ data class PreviewView(val zoom: Float = 1f, val pan: Offset = Offset.Zero) {
 
 /**
  * The animation preview: the current [frame] on the preview background, inside a dashed
- * outline of the GIF's bounds. While picking a color ([eyedrop]) the imported sticker is shown
+ * outline of the GIF's bounds. While picking a color ([eyedrop]) the imported image is shown
  * instead and a tap reports the normalized position on it ([onPick]); otherwise a tap toggles play.
  */
 @Composable
@@ -141,7 +141,7 @@ fun PreviewCanvas(
     /** Free transform: drags and pinches go to [onFree] (move in frame 0..1, zoom factor, degrees, final). */
     freeTransform: Boolean = false,
     onFree: (Float, Float, Float, Float, Boolean) -> Unit = { _, _, _, _, _ -> },
-    /** The picture and its marks drawn moved by this much (frame units): the bone screen's physics drag. */
+    /** The picture and its marks drawn moved by this much (frame units): the Bone Editor's physics drag. */
     shift: Pair<Float, Float> = 0f to 0f,
     /** Px of the canvas's bottom covered by a panel over it (the node editor): a locked view fits the frame above it. */
     coverBottom: Float = 0f,
@@ -685,7 +685,7 @@ fun Modifier.buttonFade(on: Boolean): Modifier {
 
 /** An icon over the preview with a tap and a long-press action; [onLongClick] null = holding is a tap (no hold mark). */
 @Composable
-fun HoldIconButton(icon: ImageVector, label: String, checked: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, narrow: Boolean = false) {
+fun ViewButton(icon: ImageVector, label: String, checked: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, narrow: Boolean = false) {
     val haptic = LocalHapticFeedback.current
     Box(
         Modifier.size(width = if (narrow) 28.dp else 44.dp, height = 44.dp).buttonFade(checked).alpha(edgeButtonAlpha(checked)).holdHint(onLongClick != null)

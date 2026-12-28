@@ -3,6 +3,7 @@ package com.subspace.stickerlab.ui.editor
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import com.subspace.stickerlab.ui.common.grabbed
 import com.subspace.stickerlab.ui.common.holdHint
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.CloseFullscreen
@@ -162,10 +163,11 @@ internal fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
     ElementKind.FOLDER -> if (open) Icons.Filled.FolderOpen else Icons.Filled.Folder
     ElementKind.FX_BUNDLE -> Icons.Filled.AutoAwesome
     ElementKind.BACKGROUND -> Icons.Filled.Wallpaper
-    ElementKind.STICKER -> Icons.Filled.Image
+    ElementKind.IMAGE -> Icons.Filled.Image
     ElementKind.CAMERA -> Icons.Filled.Videocam
     ElementKind.TEXT -> Icons.Filled.TextFields
     ElementKind.SHAPE -> Icons.Filled.Category
+    ElementKind.TEXTURE -> Icons.Filled.Brush
     ElementKind.FAKE_MOTION -> Icons.Filled.Vibration
     ElementKind.FAKE_TIME -> Icons.Filled.HourglassEmpty
     ElementKind.FORCE_FIELD -> Icons.Filled.Cyclone
@@ -187,14 +189,14 @@ private data class RowDrag(val id: String, val startY: Float, val y: Float)
 private data class DropTarget(val id: String, val zone: DropZone)
 
 /**
- * Layers: every sticker, particle system and group of the scene as a tree (stickers stand
+ * Layers: every image, particle system and group of the scene as a tree (images stand
  * out with their picture). Tap = select (the other tabs edit it); drag the handle (or long-press
  * the row and drag) = move
  * (onto the upper / lower edge of a row = next to it, onto its middle = into it); eye = show /
  * hide; arrows = one step in the drawing order; ⋮ = rename, duplicate, delete, copy / paste.
  */
 @Composable
-fun LayersPanel(
+fun HierarchyMenu(
     ui: EditorUi,
     vm: EditorViewModel,
     imageThumbs: Map<String, ImageBitmap>,
@@ -358,13 +360,13 @@ private fun LayerRow(
     val el = r.el
     val doc = ui.doc
     val selected = ui.selected?.id == el.id
-    val sticker = el.kind.pictured
+    val pictured = el.kind.pictured
     val container = !el.kind.draws
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
     val bg = when {
-        sticker -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (selected) 0.95f else 0.55f)
+        pictured -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (selected) 0.95f else 0.55f)
         selected -> MaterialTheme.colorScheme.secondaryContainer
         container -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f)
         else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
@@ -450,7 +452,7 @@ private fun LayerRow(
                 .then(if (container) Modifier.clickable { fold() } else Modifier),
             contentAlignment = Alignment.Center,
         ) {
-            val img = preview ?: if (sticker) imageThumbs[el.image] else null
+            val img = preview ?: if (pictured) imageThumbs[el.image] else null
             if (img != null) Image(img, el.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             else Icon(kindIcon(el.kind, open = !el.collapsed), null, Modifier.size(20.dp), tint = kindTint)
         }
@@ -462,8 +464,8 @@ private fun LayerRow(
                 Spacer(Modifier.width(4.dp))
                 Text(
                     el.name.ifBlank { el.kind.label }, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (sticker) FontWeight.Bold else FontWeight.Normal,
-                    color = if (sticker) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (pictured) FontWeight.Bold else FontWeight.Normal,
+                    color = if (pictured) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                 )
             }
             val info = buildList {
@@ -484,7 +486,7 @@ private fun LayerRow(
             vm.edit { it.updateElement(el.id) { e -> e.copy(visible = !e.visible) } }
         }
         if (el.kind.pictured) {
-            // Bone system: grayed out until the element has one; tap adds it and opens the bone screen
+            // Bone system: grayed out until the element has one; tap adds it and opens the Bone Editor
             val hasBones = el.mods.any { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND }
             MiniButton(
                 Icons.Filled.Accessibility, if (hasBones) "Edit bones" else "Add bone system",
@@ -587,19 +589,21 @@ private fun CameraRow(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Mo
 }
 
 /**
- * The menu of new elements (Layers › New, the small hierarchy's +): stickers, text, shapes,
+ * The menu of new elements (Layers › New, the small hierarchy's +): images, text, shapes,
  * particles (then the menu of the ready-made ones, [ParticleAddPanel]), backgrounds, folders, empties and FX bundles.
  */
 @Composable
 fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel, onAddFromGallery: () -> Unit, onAddFromFiles: () -> Unit) {
-    var addSticker by remember { mutableStateOf(false) }
+    val openTexture = LocalTextureEditor.current
+    var addImage by remember { mutableStateOf(false) }
     fun e(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
         com.subspace.stickerlab.ui.common.CategoryEntry(label, icon, onClick)
     val cats = listOf(
         Triple("Content", androidx.compose.ui.graphics.Color(0xFF3F9BD6), listOf(
-            e("Sticker…", Icons.Filled.PhotoLibrary) { addSticker = true },
+            e("Image…", Icons.Filled.PhotoLibrary) { addImage = true },
             e("Text", Icons.Filled.TextFields) { vm.addText() },
             e("Shape", Icons.Filled.Category) { vm.addShape() },
+            e("Texture", Icons.Filled.Brush) { val id = vm.addTexture(); openTexture?.invoke(id) },
             e("Particle…", Icons.Filled.Grain) { vm.openParticleMenu() },
         )),
         Triple("Structure", androidx.compose.ui.graphics.Color(0xFF8E8E93), listOf(
@@ -619,10 +623,10 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
             com.subspace.stickerlab.data.ForceFields.KINDS.mapIndexed { k, name -> e(name, fieldIcon(k)) { vm.addFieldElement(k) } }),
     )
     com.subspace.stickerlab.ui.common.CategoryMenu(expanded, onDismiss, cats)
-    // the source of a Sticker
-    DropdownMenu(addSticker, { addSticker = false }) {
-        DropdownMenuItem(text = { Text("Gallery", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) }, onClick = { addSticker = false; onAddFromGallery() })
-        DropdownMenuItem(text = { Text("Files", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.FileOpen, null) }, onClick = { addSticker = false; onAddFromFiles() })
+    // the source of an Image
+    DropdownMenu(addImage, { addImage = false }) {
+        DropdownMenuItem(text = { Text("Gallery", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) }, onClick = { addImage = false; onAddFromGallery() })
+        DropdownMenuItem(text = { Text("Files", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.FileOpen, null) }, onClick = { addImage = false; onAddFromFiles() })
     }
 }
 

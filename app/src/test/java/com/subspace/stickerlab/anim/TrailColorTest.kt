@@ -26,11 +26,11 @@ class TrailColorTest {
     )
 
     private fun count(doc: AnimDoc, f: (Int, Int, Int) -> Boolean): Int {
-        val b = FrameRenderer(256, allowGpu = false).render(StickerSource { null }, doc, 9, 30, false)
+        val b = FrameRenderer(256, allowGpu = false).render(ImageSource { null }, doc, 9, 30, false)
         val px = IntArray(256 * 256).also { b.getPixels(it, 0, 256, 0, 0, 256, 256) }
         return px.count { Color.alpha(it) > 200 && f(Color.red(it), Color.green(it), Color.blue(it)) }
     }
-    private fun doc(el: Element, vararg v: InputVariable) = AnimDoc(version = Migration.VERSION, elements = listOf(el), variables = v.toList())
+    private fun doc(el: Element, vararg v: GlobalVariable) = AnimDoc(version = Migration.VERSION, elements = listOf(el), variables = v.toList())
     private val green = { r: Int, g: Int, b: Int -> g > 200 && r < 60 && b < 60 }
     private val blue = { r: Int, g: Int, b: Int -> b > 200 && r < 60 && g < 60 }
 
@@ -50,7 +50,7 @@ class TrailColorTest {
         assertEquals(add, trailBlendIndex(el)); assertEquals(0, particleBlendIndex(el))
         // two crossing trails, half as solid: added they get brighter where they cross than one over the other
         val half = arrayOf("trailOpacity" to 0.5f, "count" to 40f, "trailWidth" to 2f)
-        fun bright(e: Element) = FrameRenderer(256, allowGpu = false).render(StickerSource { null }, doc(e), 9, 30, false).let { b -> IntArray(256 * 256).also { b.getPixels(it, 0, 256, 0, 0, 256, 256) }.sumOf { Color.alpha(it).toLong() } }
+        fun bright(e: Element) = FrameRenderer(256, allowGpu = false).render(ImageSource { null }, doc(e), 9, 30, false).let { b -> IntArray(256 * 256).also { b.getPixels(it, 0, 256, 0, 0, 256, 256) }.sumOf { Color.alpha(it).toLong() } }
         assertTrue(bright(system(3, "trailBlend" to add + 1f, *half)) > bright(system(3, *half)) * 1.02)
     }
 
@@ -66,7 +66,7 @@ class TrailColorTest {
         val c = TrailColors(system(7), stops)
         assertEquals(Color.YELLOW, c.at(0.7f, Color.RED, 0f, 0.5f)); assertEquals(Color.CYAN, c.at(0.7f, Color.RED, 1f, 0.5f))
         // its variable taken out: back to the two colors
-        val v = InputVariable(name = "g", type = VarType.GRADIENT, stops = InputVariable.stopsOf(stops))
+        val v = GlobalVariable(name = "g", type = VarType.GRADIENT, stops = GlobalVariable.stopsOf(stops))
         val d = doc(system(5).copy(trailGradient = v.id), v)
         assertTrue(Variables.usages(d, v.id).isNotEmpty())
         assertEquals("", Variables.remove(d, v.id).elements.single().trailGradient)

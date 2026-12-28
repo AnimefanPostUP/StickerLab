@@ -24,7 +24,7 @@ class MaskFxTest {
         transform = Transform(x = x, y = 0.5f, size = 0.3f), mods = mods, visible = visible,
     )
     private fun doc(vararg e: Element) = AnimDoc(version = Migration.VERSION, elements = e.toList())
-    private fun draw(d: AnimDoc): Bitmap = FrameRenderer(96, allowGpu = false).render(StickerSource { null }, d, 0, 12)
+    private fun draw(d: AnimDoc): Bitmap = FrameRenderer(96, allowGpu = false).render(ImageSource { null }, d, 0, 12)
     private fun Bitmap.a(x: Int) = Color.alpha(getPixel(x, 48))
     private fun Bitmap.isRed(x: Int) = getPixel(x, 48) == Color.RED
 

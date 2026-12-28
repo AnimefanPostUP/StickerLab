@@ -39,7 +39,7 @@ class RigCutsTest {
         p.color = Color.RED; c.drawRect(20f, 50f, 100f, 190f, p)
         p.color = Color.BLUE; c.drawRect(100f, 50f, 180f, 190f, p)
     }
-    private val prep = StickerPrep.prepare(pic, 200, com.subspace.stickerlab.data.KeySettings())
+    private val prep = ImagePrep.prepare(pic, 200, com.subspace.stickerlab.data.KeySettings())
     private val rig = Rig(
         joints = listOf(Joint("a", -0.08f, -0.1f), Joint("b", -0.08f, 0.25f), Joint("c", 0.08f, -0.1f), Joint("d", 0.08f, 0.25f)),
         bones = listOf(Bone("L", "a", "b"), Bone("R", "c", "d")),
@@ -47,11 +47,11 @@ class RigCutsTest {
     /** Between the colors, from the bar to below the picture, a little wavy. */
     private val cut = CutLine("c", (0..20).flatMap { i -> listOf(0.0015f * kotlin.math.sin(i * 0.9f), -0.22f + 0.75f * i / 20) })
     private fun doc(cuts: List<CutLine>, turn: Float = 30f, gaps: Boolean = true, spin: Float = 0f) = AnimDoc(
-        elements = listOf(Element(id = "e", kind = ElementKind.STICKER, image = "i", rig = rig.copy(cuts = cuts), motion = MotionSettings(), transform = com.subspace.stickerlab.data.Transform(rotation = spin),
+        elements = listOf(Element(id = "e", kind = ElementKind.IMAGE, image = "i", rig = rig.copy(cuts = cuts), motion = MotionSettings(), transform = com.subspace.stickerlab.data.Transform(rotation = spin),
             mods = listOf(VisualMod.create(ModType.BEND).let { it.copy(params = it.params + ("gaps" to if (gaps) 1f else 0f)) }))),
         livePose = LivePose("e", floatArrayOf(turn, 0f), floatArrayOf(0f, 0f)),
     )
-    private fun draw(d: AnimDoc, name: String) = FrameRenderer(s, allowGpu = false).render(StickerSource { prep }, d, 0).also { b ->
+    private fun draw(d: AnimDoc, name: String) = FrameRenderer(s, allowGpu = false).render(ImageSource { prep }, d, 0).also { b ->
         System.getenv("SHEET_DIR")?.let { dir -> java.io.File(dir, "cut-$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
     private fun blue(p: Int) = Color.blue(p) > 180 && Color.red(p) < 80 && Color.alpha(p) > 180

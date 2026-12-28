@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
-    /** A sticker or project file shared into / opened with the app, waiting to be opened. */
+    /** An image or project file shared into / opened with the app, waiting to be opened. */
     private val shared = mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {

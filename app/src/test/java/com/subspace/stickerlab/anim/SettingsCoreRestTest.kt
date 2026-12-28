@@ -207,7 +207,7 @@ class SettingsCoreRestTest {
     private fun run(table: String, of: (VisualMod) -> Element) {
         val bad = ArrayList<String>()
         fun shot(m: VisualMod, i: Int): Bitmap =
-            FrameRenderer(112, allowGpu = false).render(StickerSource { null }, AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = N), elements = listOf(of(m))), i, N)
+            FrameRenderer(112, allowGpu = false).render(ImageSource { null }, AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = N), elements = listOf(of(m))), i, N)
         fun words(s: String) = s.split(' ').filter { it.isNotEmpty() }
         for (line in table.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
             val name = line.substringBefore(' ')

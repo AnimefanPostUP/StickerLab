@@ -27,7 +27,7 @@ import kotlin.math.abs
 @Config(sdk = [35])
 class FakeMotionTest {
     private val size = 200
-    private val blank = PreparedSticker(android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888), null)
+    private val blank = PreparedImage(android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888), null)
 
     /** A floppy star inside a container of [kind] that bounces (or not: [moving]). */
     private fun doc(kind: ElementKind, moving: Boolean): AnimDoc {

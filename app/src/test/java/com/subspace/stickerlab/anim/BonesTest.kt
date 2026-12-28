@@ -155,7 +155,7 @@ class BonesTest {
 
     @Test
     fun anElementOnABoneSwingsWithIt() {
-        val src = StickerSource { null }
+        val src = ImageSource { null }
         val d = scene()
         val tree = d.element("p")!!.rig.tree()
         // a live pose: the second bone turned 90°: the child at its tip goes around its root
@@ -175,7 +175,7 @@ class BonesTest {
     fun soloDrawsOnlyTheChosenElements() {
         val d = scene()
         val r = FrameRenderer(96, allowGpu = false)
-        val src = StickerSource { null }
+        val src = ImageSource { null }
         fun alphaAt(doc: AnimDoc, x: Int, y: Int) = (r.render(src, doc, 0, 1, false).getPixel(x, y) ushr 24)
         // "o" sits at 0.1 / 0.1: drawn in the scene, gone when the star is shown alone
         assertTrue(alphaAt(d, 10, 10) > 0)

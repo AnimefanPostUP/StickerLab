@@ -463,13 +463,13 @@ object LayerHistory {
  * What an element's finished layer depends on, as text (equal text = equal layer at the same loop
  * time and size): the element (with the FX Bundles that reach it), elements whose motion goes to
  * it, and every element and anchor it refers to (its parents, named anchors, the particle sprite…),
- * with what those depend on, plus its sticker pictures. How the layer is put into the frame
+ * with what those depend on, plus its pictures. How the layer is put into the frame
  * (opacity, blend mode, the camera) is not part of it. Built once per document.
  *
  * Only the element itself and the FX Bundles whose effects it gets count with their whole look.
  * The others only lend it where they are (a parent, an anchor's element, a motion source, the
  * sprite's picture): they count without their effects ([placementOf]), so a change to the look
- * of the sticker that particles follow leaves the particles' kept layers in place.
+ * of the image that particles follow leaves the particles' kept layers in place.
  */
 class ElementKeys(private val doc: AnimDoc) {
     private val bundles = Bundles(doc)

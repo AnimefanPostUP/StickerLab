@@ -65,7 +65,7 @@ private fun upToFor(doc: AnimDoc, el: Element?, order: List<Element>): String? {
  * through the drawing order to watch the frame build up.
  */
 @Composable
-fun FrameDebugPanel(ui: EditorUi, vm: EditorViewModel, index: State<Int>) {
+fun FrameDebugMenu(ui: EditorUi, vm: EditorViewModel, index: State<Int>) {
     val doc = ui.doc
     val c = MaterialTheme.colorScheme
     val order = remember(doc) { drawnOrder(doc) }

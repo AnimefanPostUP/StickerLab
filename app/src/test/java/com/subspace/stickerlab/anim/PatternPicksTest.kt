@@ -60,11 +60,11 @@ class PatternPicksTest {
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
 
-    private val sticker = PreparedSticker(Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { for (y in 0..63) for (x in 0..63) setPixel(x, y, android.graphics.Color.rgb(x * 4, y * 4, 128)) }, null)
+    private val sticker = PreparedImage(Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { for (y in 0..63) for (x in 0..63) setPixel(x, y, android.graphics.Color.rgb(x * 4, y * 4, 128)) }, null)
     private val r by lazy { FrameRenderer(180, allowGpu = false) }
     private fun draw(type: ModType, vararg p: Pair<String, Float>): IntArray {
         val m = VisualMod.create(type).let { it.copy(id = "m", params = it.params + p) }
-        val b = r.render(sticker, AnimDoc(elements = listOf(Element(id = "e", kind = ElementKind.STICKER, mods = listOf(m)))), 3, 12)
+        val b = r.render(sticker, AnimDoc(elements = listOf(Element(id = "e", kind = ElementKind.IMAGE, mods = listOf(m)))), 3, 12)
         return IntArray(180 * 180).also { b.getPixels(it, 0, 180, 0, 0, 180, 180) }
     }
 

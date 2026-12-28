@@ -26,7 +26,7 @@ class PuffSmoothTest {
         Canvas(b).drawPath(p, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD8A030.toInt() })
     }
 
-    private val prep by lazy { PreparedSticker(blob(), null) }
+    private val prep by lazy { PreparedImage(blob(), null) }
 
     private fun draw(type: ModType, smooth: Float): Bitmap {
         val m = VisualMod.create(type).let { it.copy(params = it.params + ("smooth" to smooth)) }

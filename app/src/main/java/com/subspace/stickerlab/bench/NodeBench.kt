@@ -24,7 +24,7 @@ import com.subspace.stickerlab.data.VisualMod
 import kotlin.math.roundToInt
 
 /*
- * Settings → Debug → Node effects: the same sticker under graphs of different shapes (to time what a
+ * Settings → Debug → Node effects: the same image under graphs of different shapes (to time what a
  * node, a stage, a pass or a pixel costs) and the pipeline's own work beside the drawing (compile,
  * look-up, per-frame values). The names are the keys of a kept baseline: keep them when changing a row.
  */
@@ -97,7 +97,7 @@ private val shaderGraph = graph(
 private val move = MotionSettings(wobble = Fx(true, 0.5f, 2), spin = Fx(true, 0.3f, 1))
 
 private fun stickerDoc(suite: DebugSuite, vararg mods: VisualMod) =
-    suite.doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = mods.toList()))
+    suite.doc(Element(id = "s", kind = ElementKind.IMAGE, motion = move, mods = mods.toList()))
 
 private fun median(v: DoubleArray): Double = v.sorted().let { if (it.size % 2 == 1) it[it.size / 2] else (it[it.size / 2 - 1] + it[it.size / 2]) / 2 }
 
@@ -132,7 +132,7 @@ private fun DebugSuite.drawing(name: String, size: Int = this.size, make: () -> 
     val d = make()
     fun times(r: com.subspace.stickerlab.anim.FrameRenderer, n: Int) = median(DoubleArray(n) { i ->
         val t0 = System.nanoTime()
-        r.render(sticker, d, i, frames)
+        r.render(image, d, i, frames)
         (System.nanoTime() - t0) / 1e6
     })
     var gpu: Double? = null
@@ -140,7 +140,7 @@ private fun DebugSuite.drawing(name: String, size: Int = this.size, make: () -> 
     if (GpuFx.available) {
         fresh()
         val r = renderer(true, size = size)
-        r.render(sticker, d, 0, frames) // shaders are prepared on the first frame
+        r.render(image, d, 0, frames) // shaders are prepared on the first frame
         gpu = times(r, frames)
         fresh()
         val kept = renderer(true, keep = true, size = size)
@@ -149,7 +149,7 @@ private fun DebugSuite.drawing(name: String, size: Int = this.size, make: () -> 
     }
     fresh()
     val cpuR = renderer(false, size = size)
-    cpuR.render(sticker, d, 0, frames)
+    cpuR.render(image, d, 0, frames)
     val cpu = times(cpuR, 3)
     fun f(v: Double?) = v?.let { "%.1f".format(it) } ?: "–"
     DebugSuite.Result(DebugSuite.Status.INFO, "GPU ${f(gpu)} · editor ${f(editor)} · CPU ${f(cpu)} ms/frame · ${shape(d)}")

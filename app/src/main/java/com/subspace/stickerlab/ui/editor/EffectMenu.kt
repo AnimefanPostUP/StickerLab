@@ -221,7 +221,7 @@ import com.subspace.stickerlab.ui.common.SectionBox
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EffectsPanel(
+fun EffectMenu(
     ui: EditorUi,
     vm: EditorViewModel,
     effectSlot: List<ClipEntry>,
@@ -230,7 +230,7 @@ fun EffectsPanel(
     onPlace: (Placing) -> Unit,
     /** Opens the speed curve builder for an effect ("fx:<id>"). */
     onTiming: (String) -> Unit = {},
-    /** Opens an effect's settings in the compact popup ([FxPopup]). */
+    /** Opens an effect's settings in the compact popup ([EffectPropertyPopup]). */
     onPopup: (String) -> Unit = {},
 ) {
     val el = ui.selected ?: return NoElement()
@@ -348,7 +348,7 @@ private fun sceneMixId(el: com.subspace.stickerlab.data.Element): String? = if (
  * squeezed together ([com.subspace.stickerlab.ui.common.LocalSqueezed]). Its grip moves it; what is around it stays usable.
  */
 @Composable
-internal fun FxPopup(
+internal fun EffectPropertyPopup(
     elId: String, modId: String, ui: EditorUi, vm: EditorViewModel, landscape: Boolean, onColor: ColorOpener, onPlace: (Placing) -> Unit,
     onTiming: (String) -> Unit, onAdd: () -> Unit, onClose: () -> Unit,
 ) {
@@ -525,7 +525,7 @@ private fun ModCard(
     onAddBelow: () -> Unit = {},
     /** Opens these settings in the compact popup. */
     onPopup: () -> Unit = {},
-    /** Set = this is that popup ([FxPopup]): always open, with an ✕ that calls this. */
+    /** Set = this is that popup ([EffectPropertyPopup]): always open, with an ✕ that calls this. */
     popup: (() -> Unit)? = null,
 ) {
     // per element and effect, so it stays put when switching tabs / elements or moving effects
@@ -751,7 +751,7 @@ private fun ModCard(
             SettingPart(boxKey("link"), "Other element") { LinkedElementRow(label, m, elId, ui.doc) { set(it, false) } }
         }
         val nodesPart = if (m.type != ModType.NODE_FX) null else SettingPart(boxKey("nodes"), "Nodes") {
-            NodeGraphSummary(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
+            NodeMenu(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
         }
         val colorsPart = if (!hasColors) null else SettingPart(boxKey("colors"), "Colors", colorParams.size + colorRows.size) {
             params(colorParams)
@@ -869,11 +869,11 @@ private fun ModCard(
 
 /** Effect [m] of [el] sits on the screen: the camera does not move it. */
 internal fun isCameraStatic(m: VisualMod, el: com.subspace.stickerlab.data.Element?): Boolean =
-    if (el != null) com.subspace.stickerlab.anim.ScreenDefault.on(m, el) else com.subspace.stickerlab.anim.ScreenDefault.on(m, ElementKind.STICKER)
+    if (el != null) com.subspace.stickerlab.anim.ScreenDefault.on(m, el) else com.subspace.stickerlab.anim.ScreenDefault.on(m, ElementKind.IMAGE)
 
 /** [m] with that set to [on] (nothing stored where it is so by default). */
 internal fun withCameraStatic(m: VisualMod, el: com.subspace.stickerlab.data.Element?, on: Boolean): VisualMod {
-    val def = if (el != null) com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, el) else com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, ElementKind.STICKER)
+    val def = if (el != null) com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, el) else com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, ElementKind.IMAGE)
     return m.copy(screen = if (on == def) null else on)
 }
 
@@ -1202,7 +1202,7 @@ fun <P> swipePage(pages: List<P>, shown: P, all: Boolean, dir: Int): Pair<Boolea
  */
 @Composable
 fun AddEffectGrid(
-    /** Live preview loops per effect type (rendered on the selected sticker); missing = still rendering. */
+    /** Live preview loops per effect type (rendered on the selected image); missing = still rendering. */
     previews: Map<ModType, com.subspace.stickerlab.anim.FrameStrip> = emptyMap(),
     /** The element the effect is for (text effects only for a Text; the camera gets no text effects). */
     kind: ElementKind? = null,
@@ -1632,5 +1632,5 @@ internal fun GradientVariableRow(m: com.subspace.stickerlab.data.VisualMod, elId
             vm.modGradientToVariable(elId, m.id, name); naming = false
         }
     }
-    if (global != null) Hint("Global gradient \"${global.name}\": editing the stops here changes everything that uses it (also in Resources › Inputs).")
+    if (global != null) Hint("Global gradient \"${global.name}\": editing the stops here changes everything that uses it (also in Resources › Globals).")
 }

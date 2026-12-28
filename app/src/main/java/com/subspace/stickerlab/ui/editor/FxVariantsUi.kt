@@ -147,7 +147,7 @@ private fun SaveVariantDialog(vm: EditorViewModel, m: VisualMod, onDone: () -> U
         name?.trim()?.takeIf { it.isNotEmpty() }?.let { vm.saveVariant(it, m) }
     }
 
-/** An effect's ⋯ menu ([PropertyPopupContent]): its variant (a list to pick another) and a button saving it as one. */
+/** An effect's ⋯ menu ([PropertyPanelContent]): its variant (a list to pick another) and a button saving it as one. */
 @Composable
 internal fun VariantRow(vm: EditorViewModel, m: VisualMod, onPick: (FxVariant) -> Unit) {
     val saved by vm.savedFx.collectAsState()

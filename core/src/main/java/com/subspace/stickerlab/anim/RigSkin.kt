@@ -162,8 +162,8 @@ object RigSkin {
 
     /** Where [st]'s picture lies and how opaque it is there; null = nothing to go by (no picture, or a new one every frame). */
     private fun picture(st: ElementState, s: Float): Pic? {
-        val prep = st.sticker?.takeIf { it.sheetOf == null } ?: return null
-        val pic = prep.sticker.takeIf { !it.isRecycled && it.config != Bitmap.Config.HARDWARE } ?: return null
+        val prep = st.picture?.takeIf { it.sheetOf == null } ?: return null
+        val pic = prep.bitmap.takeIf { !it.isRecycled && it.config != Bitmap.Config.HARDWARE } ?: return null
         val v = toPicture(st, s) ?: return null
         // (the same placement at every moment and size, but for the last digits)
         val key = v.take(6).mapIndexed { i, x -> (x / pic.width * (if (i % 3 == 2) 2000f else 1000f)).roundToInt() }

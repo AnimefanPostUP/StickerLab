@@ -130,7 +130,7 @@ data class Rig(
     val weights: WeightMap? = null,
     /** The picture follows the painted [weights] instead of the automatic blend by distance. */
     val weightsOn: Boolean = false,
-    /** The bones' keyframes (Bone screen › Animate). */
+    /** The bones' keyframes (Bone Editor › Animate). */
     val anim: RigAnim = RigAnim(),
     /** Parts of the picture marked stiff with the lasso. */
     val parts: List<StiffPart> = emptyList(),

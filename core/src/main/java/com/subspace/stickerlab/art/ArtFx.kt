@@ -2,13 +2,13 @@ package com.subspace.stickerlab.art
 
 import android.graphics.Bitmap
 import com.subspace.stickerlab.anim.FrameRenderer
-import com.subspace.stickerlab.anim.PreparedSticker
+import com.subspace.stickerlab.anim.PreparedImage
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.Transform
 import com.subspace.stickerlab.data.VisualMod
 
-/** Draws a part's effects. The Shape Builder only knows this; [ArtFx] is the app's. */
+/** Draws a part's effects. The Texture Editor only knows this; [ArtFx] is the app's. */
 interface ArtFxRunner {
     /** [mods] look the same at every moment of the loop. */
     fun still(mods: List<VisualMod>): Boolean
@@ -21,8 +21,8 @@ interface ArtFxRunner {
 }
 
 /**
- * The one place where the Shape Builder meets the app's effects: the part is put as the only
- * sticker into a little scene of its own, so every effect works on it as on a sticker. Drawn on the
+ * The one place where the Texture Editor meets the app's effects: the part is put as the only
+ * image into a little scene of its own, so every effect works on it as on an image. Drawn on the
  * CPU: it runs while the frame around it is being recorded for the GPU.
  */
 object ArtFx : ArtFxRunner {
@@ -41,7 +41,7 @@ object ArtFx : ArtFxRunner {
         val r = borrow(n)
         val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         // an effect that fails must not take the drawing with it
-        val ok = runCatching { r.render(PreparedSticker(pic, null), AnimDoc(version = com.subspace.stickerlab.data.Migration.VERSION, elements = listOf(el)), t, out) }.isSuccess
+        val ok = runCatching { r.render(PreparedImage(pic, null), AnimDoc(version = com.subspace.stickerlab.data.Migration.VERSION, elements = listOf(el)), t, out) }.isSuccess
         if (ok) giveBack(r) else return null
         return if (n == w && n == h) out else Bitmap.createBitmap(out, 0, 0, w, h)
     }

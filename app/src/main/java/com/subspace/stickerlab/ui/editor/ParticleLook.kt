@@ -94,7 +94,7 @@ internal class ParticlePictures(private val el: Element, private val sprite: and
 
 @Composable
 internal fun particlePictures(el: Element, doc: AnimDoc, imageThumbs: Map<String, ImageBitmap>): ParticlePictures {
-    val thumb = if (el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_STICKER) doc.element(el.particleSprite)?.let { imageThumbs[it.image] } else null
+    val thumb = if (el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_IMAGE) doc.element(el.particleSprite)?.let { imageThumbs[it.image] } else null
     return remember(el.particles, el.particleColors, el.particleLayers, thumb) {
         ParticlePictures(el, thumb?.asAndroidBitmap()?.let { if (it.config == android.graphics.Bitmap.Config.HARDWARE) it.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else it })
     }
@@ -118,7 +118,7 @@ private fun DrawScope.overlapping(pics: List<ImageBitmap>, mode: BlendMode) {
     drawContext.canvas.restore()
 }
 
-/** A choice as a row: its name (tap: its property popup), and what is picked with its picture, which opens the menu ([menu]) of them. */
+/** A choice as a row: its name (tap: its property panel), and what is picked with its picture, which opens the menu ([menu]) of them. */
 @Composable
 private fun MenuRow(label: String, path: String, picked: String, onOpen: () -> Unit, draw: DrawScope.() -> Unit, menu: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
@@ -149,7 +149,7 @@ internal fun ParticleBlendPicker(el: Element, doc: AnimDoc, label: String, path:
     var open by remember { mutableStateOf(false) }
     val cur = particleBlendIndex(el)
     val made = particlePictures(el, doc, imageThumbs)
-    val pics = remember(made, el.particleGradient, doc.inputs) { com.subspace.stickerlab.data.ParticleStack.kinds(el).let { k -> blendColors(el, doc).mapIndexed { i, c -> made.of(c, kind = k[i % k.size]) } } }
+    val pics = remember(made, el.particleGradient, doc.globals) { com.subspace.stickerlab.data.ParticleStack.kinds(el).let { k -> blendColors(el, doc).mapIndexed { i, c -> made.of(c, kind = k[i % k.size]) } } }
     val names = PARTICLE_BLENDS.map { it.first.substringBefore(" (") }
     MenuRow(label, path, names[cur], { open = !open }, { overlapping(pics, composeBlend(PARTICLE_BLENDS[cur].second)) }) {
         val previews = if (!open) null else remember(pics) {
@@ -204,7 +204,7 @@ private val SAMPLES = listOf(0.1f to 0.65f, 0.62f to 0.15f, 0.36f to 0.9f, 0.88f
 internal fun ParticleColorPicker(el: Element, doc: AnimDoc, label: String, path: String, onPick: (Int) -> Unit) {
     val cur = el.particle("colorMode").roundToInt()
     val modes = ParticleSpecs.COLOR_MODES
-    val rows = remember(el.particles, el.particleColors, el.particleDist, el.particleGradient, doc.inputs) {
+    val rows = remember(el.particles, el.particleColors, el.particleDist, el.particleGradient, doc.globals) {
         val grad = Variables.gradient(doc, el.particleGradient)
         modes.indices.map { m -> ParticleColors(el, grad, m).let { c -> SAMPLES.map { (u, h) -> List(13) { Color(c.at(it / 12f, u, h)) } } } }
     }
@@ -231,7 +231,7 @@ internal fun ParticleColorPicker(el: Element, doc: AnimDoc, label: String, path:
 internal fun TrailColorPicker(el: Element, doc: AnimDoc, label: String, path: String, onPick: (Int) -> Unit) {
     val modes = ParticleSpecs.TRAIL_COLORS
     val cur = el.particle("trailColor").roundToInt().coerceIn(modes.indices)
-    val rows = remember(el.particles, el.particleColors, el.particleDist, el.particleGradient, el.trailGradient, doc.inputs) {
+    val rows = remember(el.particles, el.particleColors, el.particleDist, el.particleGradient, el.trailGradient, doc.globals) {
         val heads = ParticleColors(el, Variables.gradient(doc, el.particleGradient))
         val grad = Variables.gradient(doc, el.trailGradient)
         modes.indices.map { m ->
@@ -262,7 +262,7 @@ internal fun TrailBlendPicker(el: Element, doc: AnimDoc, label: String, path: St
     var open by remember { mutableStateOf(false) }
     val names = listOf("As the particles") + PARTICLE_BLENDS.map { it.first.substringBefore(" (") }
     val cur = el.particle("trailBlend").roundToInt().coerceIn(names.indices)
-    val heads = remember(el.particles, el.particleColors, el.particleGradient, doc.inputs) { blendColors(el, doc) }
+    val heads = remember(el.particles, el.particleColors, el.particleGradient, doc.globals) { blendColors(el, doc) }
     val colors = remember(heads, el.trailGradient) {
         val c = com.subspace.stickerlab.anim.TrailColors(el, Variables.gradient(doc, el.trailGradient))
         heads.mapIndexed { k, h -> List(7) { Color(c.at(it / 6f, h.toArgb(), (k + 0.5f) / 3f, SAMPLES[k].first)).copy(alpha = 1f) } }

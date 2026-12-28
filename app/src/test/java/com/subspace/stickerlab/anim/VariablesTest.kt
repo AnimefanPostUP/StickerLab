@@ -7,8 +7,8 @@ import com.subspace.stickerlab.data.DriveMode
 import com.subspace.stickerlab.data.Drivers
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
-import com.subspace.stickerlab.data.InputField
-import com.subspace.stickerlab.data.InputVariable
+import com.subspace.stickerlab.data.GlobalField
+import com.subspace.stickerlab.data.GlobalVariable
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.ValueDriver
 import com.subspace.stickerlab.data.VarType
@@ -30,16 +30,16 @@ class VariablesTest {
     private val sizeB = Props.transform("b", "size")
 
     private fun doc(): AnimDoc {
-        val size = InputVariable(id = "vs", name = "Size", type = VarType.FLOAT, value = 0.7f, min = 0f, max = 2f)
-        val text = InputVariable(id = "vt", name = "Caption", type = VarType.TEXT, text = "Hello")
+        val size = GlobalVariable(id = "vs", name = "Size", type = VarType.FLOAT, value = 0.7f, min = 0f, max = 2f)
+        val text = GlobalVariable(id = "vt", name = "Caption", type = VarType.TEXT, text = "Hello")
         return AnimDoc(
             elements = listOf(a, b),
             variables = listOf(size, text),
-            inputs = listOf(
-                InputField(id = "i1", path = sizeA, variable = "vs"),
-                InputField(id = "i2", path = sizeB, variable = "vs"),
-                InputField(id = "i3", path = Props.textOf("a"), variable = "vt"),
-                InputField(id = "i4", path = Props.textOf("b"), variable = "vt"),
+            globals = listOf(
+                GlobalField(id = "i1", path = sizeA, variable = "vs"),
+                GlobalField(id = "i2", path = sizeB, variable = "vs"),
+                GlobalField(id = "i3", path = Props.textOf("a"), variable = "vt"),
+                GlobalField(id = "i4", path = Props.textOf("b"), variable = "vt"),
             ),
         )
     }
@@ -69,9 +69,9 @@ class VariablesTest {
         val after = Variables.sync(before, edited)
         assertEquals(0.2f, Props.number(after, sizeA)!!, 1e-6f)
         // a value just bound to the variable takes the variable's value (not the other way round)
-        val loose = after.copy(inputs = after.inputs.map { if (it.id == "i2") it.copy(variable = null) else it })
+        val loose = after.copy(globals = after.globals.map { if (it.id == "i2") it.copy(variable = null) else it })
         val loose2 = Props.setNumber(loose, sizeB, 1.9f)
-        val rebound = Variables.sync(loose2, loose2.copy(inputs = loose2.inputs.map { if (it.id == "i2") it.copy(variable = "vs") else it }))
+        val rebound = Variables.sync(loose2, loose2.copy(globals = loose2.globals.map { if (it.id == "i2") it.copy(variable = "vs") else it }))
         assertEquals(0.2f, Props.number(rebound, sizeB)!!, 1e-6f)
     }
 
@@ -86,7 +86,7 @@ class VariablesTest {
     @Test
     fun valueCurvesShareAGlobalCurve() {
         val ramp = listOf(CurvePoint(0f, 0f), CurvePoint(0.5f, 1f))
-        val curve = InputVariable(id = "vc", name = "Pulse", type = VarType.CURVE, points = ramp, shape = CurveShape.LINEAR)
+        val curve = GlobalVariable(id = "vc", name = "Pulse", type = VarType.CURVE, points = ramp, shape = CurveShape.LINEAR)
         val d = Variables.apply(doc()).copy(
             variables = doc().variables + curve,
             drivers = listOf(

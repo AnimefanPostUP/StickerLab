@@ -44,7 +44,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
-class ArtStudioTest {
+class TextureEditorTest {
     private val square = ArtNode(
         id = "sq", name = "Square", kind = ArtKind.SHAPE, shape = ArtShape(ArtShapeKind.RECT, 100f, 100f, mapOf("corner" to 0f)),
         style = ArtStyle(fill = ArtPaint(color = Color.RED)), place = ArtPlace(100f, 100f),
@@ -276,7 +276,7 @@ class ArtStudioTest {
         a.setContent {
             MaterialTheme(darkColorScheme()) {
                 androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.editor.LocalLandscape provides landscape) {
-                    ArtStudioScreen(
+                    TextureEditor(
                         s, "Star", ArtScreenPrefs(right, { right = it }, 330.dp, 380.dp, 4),
                         ArtFxSource(emptyMap(), emptyMap(), {}, {}, { VisualMod.create(ModType.OUTLINE) }), {},
                     )

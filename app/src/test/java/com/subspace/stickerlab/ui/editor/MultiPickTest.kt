@@ -23,7 +23,7 @@ class MultiPickTest : RealEditor() {
         var c = root.findViewById<android.view.View>(android.R.id.content).context
         while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
         val vm = androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java]
-        val id = vm.ui.value.doc.elements.first { it.isSticker }.id
+        val id = vm.ui.value.doc.elements.first { it.isImage }.id
         fun square(x: Float, y: Float, slot: Int) = StiffPart("p$slot", listOf(AreaLine(listOf(x, y, x + 0.12f, y, x + 0.12f, y + 0.12f, x, y + 0.12f), true)), slot = slot)
         val rig = Rig(
             listOf(Joint("a", 0f, 0.25f), Joint("b", 0f, 0f), Joint("c", -0.2f, -0.2f), Joint("d", 0.2f, -0.2f)),

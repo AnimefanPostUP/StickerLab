@@ -68,11 +68,11 @@ fun prefabIcon(k: PrefabKind): ImageVector = when (k) {
 /**
  * The prefab library, split by kind: FX Bundles, Scenes, Groups & Empties, Particles. Tap = use
  * (where it goes depends on the kind and the selection), hold your own = delete. Thumbnails are
- * animated with your selected sticker in the placeholders.
+ * animated with your selected image in the placeholders.
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun PrefabsPanel(
+fun PrefabMenu(
     prefabs: List<Prefab>,
     thumbs: Map<String, com.subspace.stickerlab.anim.FrameStrip>,
     selectedName: String?,

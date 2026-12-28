@@ -77,7 +77,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.automirrored.filled.Input
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.drawBehind
@@ -211,7 +211,7 @@ internal class NodeEd(
  * values exposed from the graph ([NodeGraph.exposed]) as the effect's own settings.
  */
 @Composable
-internal fun NodeGraphSummary(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> Unit, commit: () -> Unit, onColor: ColorOpener) {
+internal fun NodeMenu(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> Unit, commit: () -> Unit, onColor: ColorOpener) {
     val g = m.graph ?: NodeDefaults.graph
     val errors = remember(g, m.params) { runCatching { NodePlans.of(g, m).errors }.getOrElse { emptyMap() } }
     val open = LocalNodeEditor.current
@@ -224,8 +224,8 @@ internal fun NodeGraphSummary(m: VisualMod, elId: String, set: (VisualMod, Boole
             if (errors.isNotEmpty()) Text("${errors.size} to fix: ${errors.values.first()}", fontSize = 11.sp, color = MaterialTheme.colorScheme.error, maxLines = 1)
         }
     }
-    // pinned settings of the stacked effects
-    for (pin in g.exposed.mapNotNull { StackPin.parse(it) }) {
+    // settings of the stacked effects
+    for (pin in g.exposed.mapNotNull { StackInput.parse(it) }) {
         val fx = m.inner(pin.fx) ?: continue
         val label = "${fx.title}: "
         fun put(nm: VisualMod, live: Boolean) = set(m.updateInner(fx.id) { nm }, live)
@@ -266,8 +266,8 @@ internal fun NodeGraphSummary(m: VisualMod, elId: String, set: (VisualMod, Boole
             }
         }
     }
-    if (fields.isEmpty() && g.exposed.none { StackPin.parse(it) != null } && g.nodes.size > 1) Text(
-        "Values of the nodes can show here: tap a value, then Pin.", fontSize = 11.sp,
+    if (fields.isEmpty() && g.exposed.none { StackInput.parse(it) != null } && g.nodes.size > 1) Text(
+        "Values of the nodes can show here: tap a value, then Input.", fontSize = 11.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
     )
 }
@@ -277,15 +277,15 @@ internal class ExposedField(val key: String, val node: GNode, val sock: Sock, va
     val def get() = sock.def.getOrElse(part.coerceAtLeast(0)) { 0f }
 }
 
-/** A pinned setting of an effect in an Effect stack, among [NodeGraph.exposed]. */
-internal object StackPin {
+/** A setting of an effect marked as Input in an Effect stack, among [NodeGraph.exposed]. */
+internal object StackInput {
     fun key(fx: String, param: String, color: Boolean) = "${if (color) "fxc" else "fx"}~$fx~$param"
 
-    class Pin(val fx: String, val param: String, val color: Boolean)
+    class Ref(val fx: String, val param: String, val color: Boolean)
 
-    fun parse(key: String): Pin? {
+    fun parse(key: String): Ref? {
         val p = key.split('~')
-        return if (p.size == 3 && (p[0] == "fx" || p[0] == "fxc")) Pin(p[1], p[2], p[0] == "fxc") else null
+        return if (p.size == 3 && (p[0] == "fx" || p[0] == "fxc")) Ref(p[1], p[2], p[0] == "fxc") else null
     }
 }
 
@@ -345,7 +345,7 @@ internal fun nodeExposable(doc: AnimDoc, path: String): Triple<String, String, S
         // a setting of an effect inside one of its Effect stacks
         val fx = fxm.inner(p[3]) ?: return@firstNotNullOfOrNull null
         val known = if (p[2] == "x") fx.spec.param(p[4]) != null else fx.spec.colors.any { it.key == p[4] }
-        if (known) Triple(p[1], fxm.id, StackPin.key(p[3], p[4], color = p[2] == "xc")) else null
+        if (known) Triple(p[1], fxm.id, StackInput.key(p[3], p[4], color = p[2] == "xc")) else null
     }
     val g = m.graph ?: NodeDefaults.graph
     val key = p[4]
@@ -401,7 +401,7 @@ private val YELLOW = Color(0xFFFACC15)
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun NodeEditorPanel(
+internal fun NodeEditor(
     m: VisualMod,
     elId: String,
     doc: AnimDoc,
@@ -969,7 +969,7 @@ internal fun NodeEditorPanel(
             if (firstOut != null || n.type == NodeLib.OUTPUT) add(NodeAction("Side preview", Icons.Filled.VerticalSplit, Color(0xFFB69DF8), on = sideNode == id, compact = true) {
                 split(if (sideNode == id) null else id)
             })
-            if (exposable(g, n, ed::prop).isNotEmpty()) add(NodeAction("Group input", Icons.Filled.PushPin, on = g.exposed.any { it.startsWith("$id.") }, compact = true) { exposeFor = id })
+            if (exposable(g, n, ed::prop).isNotEmpty()) add(NodeAction("Inputs", Icons.AutoMirrored.Filled.Input, on = g.exposed.any { it.startsWith("$id.") }, compact = true) { exposeFor = id })
             if (n.type != NodeLib.OUTPUT) add(NodeAction(if (items.size > 1) "Pack ${items.size}" else "Pack", Icons.Filled.Inventory2, GROUP_COLOR, group = 10, compact = true) { pack(items) })
             if (canInset(n)) add(NodeAction("Inset into a wire", Icons.Filled.Login, YELLOW, on = insetFor == id, group = 10, compact = true) { insetFor = id; selection = setOf(id) })
             if (n.type != NodeLib.OUTPUT) add(NodeAction("Delete", Icons.Filled.Delete, RED, group = 11, compact = true) { deleteAsking(items) })
@@ -1043,7 +1043,7 @@ internal fun NodeEditorPanel(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column {
-            // ---- toolbar: by mode ----
+            // ---- NodeEditorHeader: Node Editor Top Bar, by mode ----
             val tint = when (mode) { EdMode.SELECT -> MaterialTheme.colorScheme.primary; EdMode.CONNECT -> YELLOW; EdMode.NORMAL -> null }
             Row(
                 Modifier.fillMaxWidth().height(44.dp)
@@ -1478,18 +1478,18 @@ internal fun NodeEditorPanel(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp, start = 100.dp, end = 100.dp),
                 )
-                // floating: the modes (top left), fit (top right)
+                // ViewButtons: the modes (top left), fit and view options (top right)
                 Row(Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FloatButton(Icons.Filled.SelectAll, "Selection mode (Box / Lasso)", accent, mode == EdMode.SELECT) { mode = if (mode == EdMode.SELECT) EdMode.NORMAL else EdMode.SELECT; selLink = null }
-                    FloatButton(Icons.Filled.Cable, "Connection mode (Adjust / Cut / Junction / Jumper)", YELLOW, mode == EdMode.CONNECT) { mode = if (mode == EdMode.CONNECT) EdMode.NORMAL else EdMode.CONNECT }
+                    NodeViewButton(Icons.Filled.SelectAll, "Selection mode (Box / Lasso)", accent, mode == EdMode.SELECT) { mode = if (mode == EdMode.SELECT) EdMode.NORMAL else EdMode.SELECT; selLink = null }
+                    NodeViewButton(Icons.Filled.Cable, "Connection mode (Adjust / Cut / Junction / Jumper)", YELLOW, mode == EdMode.CONNECT) { mode = if (mode == EdMode.CONNECT) EdMode.NORMAL else EdMode.CONNECT }
                 }
                 // (hidden while a new wire is held: the add corner is there)
                 if (wire?.fresh != true) Row(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FloatButton(Icons.Filled.FitScreen, "Fit all", MaterialTheme.colorScheme.onSurface, false) { fit() }
+                    NodeViewButton(Icons.Filled.FitScreen, "Fit all", MaterialTheme.colorScheme.onSurface, false) { fit() }
                     // the canvas's switches: the grid, the nodes' pictures
                     Box {
                         var menu by remember { mutableStateOf(false) }
-                        FloatButton(Icons.Filled.MoreVert, "View options", MaterialTheme.colorScheme.onSurface, grid || menu) { menu = true }
+                        NodeViewButton(Icons.Filled.MoreVert, "View options", MaterialTheme.colorScheme.onSurface, grid || menu) { menu = true }
                         CanvasMenu(menu, prefs, { change -> appPrefs.update(change) }) { menu = false }
                     }
                 }
@@ -1654,7 +1654,7 @@ private fun ExposeDialog(n: GNode, graph: NodeGraph, ed: NodeEd, onDismiss: () -
     val list = exposable(graph, n, ed::prop)
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Show in the Effects tab", fontSize = 16.sp) },
+        title = { Text("Inputs of the effect", fontSize = 16.sp) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
@@ -1788,9 +1788,9 @@ private fun DropZone(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
     }
 }
 
-/** A round button floating over the canvas; [on] = its mode is on (filled). */
+/** ViewButton of the node canvas: a round button floating over it; [on] = its mode is on (filled). */
 @Composable
-private fun FloatButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: Color, on: Boolean, onClick: () -> Unit) {
+private fun NodeViewButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: Color, on: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(32.dp).shadow(4.dp, CircleShape).clip(CircleShape)
             .background(if (on) color else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f))
@@ -2244,7 +2244,7 @@ internal fun NodeEditorHost(
             if (modNow.graph?.view != null) onPreviewOff(elId, modId)
         }
     }
-    NodeEditorPanel(
+    NodeEditor(
         mod, elId, doc, { nm, live -> set(elId, modId, nm, live) }, commit, onColor, onClose = { onOpen(null) }, onSave = { onSave(elId to modId) }, modifier = modifier,
         dockHeight = dockHeight, dockResize = dockResize,
         thumbs = thumbs?.value ?: NodeThumbView(), onThumbs = onThumbs?.let { f -> { sel -> f(elId, modId, sel) } }, onTop = onPanelTop,

@@ -35,7 +35,7 @@ class ParticleStackTest {
     private val dot = ParticleLayer(id = "dot", shape = 0, size = 0.5f, ownColor = true)
 
     private fun draw(el: Element): Bitmap =
-        FrameRenderer(128, allowGpu = false).render(StickerSource { null }, AnimDoc(version = com.subspace.stickerlab.data.Migration.VERSION, elements = listOf(el)), 7, 30, false)
+        FrameRenderer(128, allowGpu = false).render(ImageSource { null }, AnimDoc(version = com.subspace.stickerlab.data.Migration.VERSION, elements = listOf(el)), 7, 30, false)
 
     private fun near(what: String, want: Int, got: Int) {
         for (sh in intArrayOf(0, 8, 16, 24)) assertTrue("$what: want ${Integer.toHexString(want)} got ${Integer.toHexString(got)}", kotlin.math.abs((want ushr sh and 255) - (got ushr sh and 255)) <= 12)

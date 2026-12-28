@@ -30,7 +30,7 @@ class Bundles(private val doc: AnimDoc) {
 
     private fun passes(b: Element, e: Element) = e.kind.draws && when (b.bundle.only) {
         BundleFilter.ALL -> true
-        BundleFilter.STICKERS -> e.kind == ElementKind.STICKER
+        BundleFilter.IMAGES -> e.kind == ElementKind.IMAGE
         BundleFilter.PARTICLES -> e.kind == ElementKind.PARTICLES
     }
 

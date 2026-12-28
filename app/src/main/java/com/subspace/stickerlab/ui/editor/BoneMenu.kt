@@ -63,7 +63,7 @@ import com.subspace.stickerlab.data.Props
  * while selected, if set to).
  */
 @Composable
-fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
+fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
     val el = ui.selected ?: return NoElement()
     val m = el.mods.firstOrNull { it.type == ModType.BEND }
     if (m == null) {
@@ -100,7 +100,7 @@ fun ColumnScope.BonesPanel(ui: EditorUi, vm: EditorViewModel) {
     }
     Spacer(Modifier.height(6.dp))
     if (m.on && rig.bones.isNotEmpty() && !el.motion.anyOn) {
-        Hint("Bones react to motion: give the element (or its parent) some motion to see them swing, or try it in the bone screen's split view.")
+        Hint("Bones react to motion: give the element (or its parent) some motion to see them swing, or try it in the Bone Editor's split view.")
     }
     // one switch per feature: on = it works, and its settings appear below
     val limitOn = m.p("limits") > 0.5f

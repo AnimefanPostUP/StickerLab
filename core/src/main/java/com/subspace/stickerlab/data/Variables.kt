@@ -15,19 +15,19 @@ enum class VarType(val label: String) {
     GRADIENT("Gradient"),
 }
 
-/** A stop of a GRADIENT [InputVariable]: [color] (ARGB) at [pos] (0..1). */
+/** A stop of a GRADIENT [GlobalVariable]: [color] (ARGB) at [pos] (0..1). */
 @Serializable
 data class GradientStop(val pos: Float, val color: Int)
 
 /**
  * A global input variable (Inputs tab): one named value that drives every value bound to it (a
- * caption on several texts, one size for many stickers, one curve for many value curves…).
+ * caption on several texts, one size for many images, one curve for many value curves…).
  * INT / FLOAT: [value] in [min]..[max] (the slider's range); TEXT: [text]; CURVE: [points] joined
  * by [shape], [repeats] times per loop (like [ValueDriver]'s own curve); GRADIENT: color [stops]
  * (Gradient effects bound by [VisualMod.gradientVar], particles by [Element.particleGradient]).
  */
 @Serializable
-data class InputVariable(
+data class GlobalVariable(
     val id: String = Ids.new("var"),
     val name: String,
     val type: VarType,
@@ -75,14 +75,14 @@ object Variables {
         else -> null
     }
 
-    fun of(doc: AnimDoc, id: String?): InputVariable? = if (id == null) null else doc.variables.firstOrNull { it.id == id }
+    fun of(doc: AnimDoc, id: String?): GlobalVariable? = if (id == null) null else doc.variables.firstOrNull { it.id == id }
 
-    /** The variable the value at [path] is bound to (through its input field). */
-    fun boundTo(doc: AnimDoc, path: String): InputVariable? = of(doc, doc.inputs.firstOrNull { it.path == path }?.variable)
+    /** The variable the value at [path] is bound to (through its global value). */
+    fun boundTo(doc: AnimDoc, path: String): GlobalVariable? = of(doc, doc.globals.firstOrNull { it.path == path }?.variable)
 
     /** What uses variable [id]: bound values, value curves, Gradient effects and particle systems (property paths). */
     fun usages(doc: AnimDoc, id: String): List<String> =
-        doc.inputs.filter { it.variable == id && Props.exists(doc, it.path) }.map { it.path } +
+        doc.globals.filter { it.variable == id && Props.exists(doc, it.path) }.map { it.path } +
             doc.drivers.filter { it.variable == id && Props.exists(doc, it.path) }.map { it.path } +
             allElements(doc).flatMap { el -> deep(el.mods).filter { it.gradientVar == id }.map { Props.mod(el.id, it.id) } } +
             allElements(doc).filter { it.particleGradient == id || it.trailGradient == id }.map { Props.particlesAll(it.id) }
@@ -120,7 +120,7 @@ object Variables {
     fun apply(doc: AnimDoc): AnimDoc {
         if (doc.variables.isEmpty()) return doc
         var d = applyGradients(doc)
-        for (f in doc.inputs) {
+        for (f in doc.globals) {
             val v = of(doc, f.variable) ?: continue
             if (!Props.exists(d, f.path) || typeFor(d, f.path) != v.type) continue
             when (v.type) {
@@ -140,11 +140,11 @@ object Variables {
     fun sync(before: AnimDoc, after: AnimDoc): AnimDoc {
         if (after.variables.isEmpty()) return after
         var d = after
-        for (f in after.inputs) {
+        for (f in after.globals) {
             val id = f.variable ?: continue
             val v = of(d, id) ?: continue
             if (of(before, id) != v) continue
-            if (before.inputs.none { it.id == f.id && it.variable == id }) continue
+            if (before.globals.none { it.id == f.id && it.variable == id }) continue
             if (!Props.exists(before, f.path) || !Props.exists(after, f.path)) continue
             val nv = when (v.type) {
                 VarType.TEXT -> {
@@ -168,7 +168,7 @@ object Variables {
             if (old.gradientVar != id) continue
             val now = Gradients.stops(m)
             if (now == Gradients.stops(old) || now == v.gradient) continue
-            d = d.copy(variables = d.variables.map { if (it.id == id) v.copy(stops = InputVariable.stopsOf(now)) else it })
+            d = d.copy(variables = d.variables.map { if (it.id == id) v.copy(stops = GlobalVariable.stopsOf(now)) else it })
         }
         return apply(d)
     }
@@ -191,7 +191,7 @@ object Variables {
         val doc = d0
         return doc.copy(
             variables = doc.variables.filter { it.id != id },
-            inputs = doc.inputs.map { if (it.variable == id) it.copy(variable = null) else it },
+            globals = doc.globals.map { if (it.variable == id) it.copy(variable = null) else it },
             drivers = doc.drivers.map {
                 if (it.variable == id) it.copy(variable = null, points = v.points, shape = v.shape, repeats = v.repeats, loop = v.loop) else it
             },

@@ -137,27 +137,27 @@ data class AppSettings(
     val fxArrows: Boolean = true,
     /** Hierarchy rows: the rename button (rename stays in ⋮). */
     val layerRename: Boolean = true,
-    /** Bone screen: its tools on the right side (else the left). */
+    /** Bone Editor: its tools on the right side (else the left). */
     val boneToolsRight: Boolean = true,
-    /** Bone screen: split view (the element animated on top, the rig below). */
+    /** Bone Editor: split view (the element animated on top, the rig below). */
     val boneSplit: Boolean = false,
     /** Layers › Depth: the layers as planes seen from the side, in the split upper screen; [depthPlanesSide]: beside the preview, not under it. */
     val depthPlanes: Boolean = true,
     val depthPlanesSide: Boolean = false,
-    /** Bone screen: the rest of the scene shown around the element. */
+    /** Bone Editor: the rest of the scene shown around the element. */
     val boneShowScene: Boolean = false,
-    /** Bone screen: the element's children hidden. */
+    /** Bone Editor: the element's children hidden. */
     val boneHideChildren: Boolean = false,
-    /** Bone screen: the bones drawn over the picture. */
+    /** Bone Editor: the bones drawn over the picture. */
     val boneShowBones: Boolean = true,
-    /** Bone screen: playback speed and frame count of the test animation (multipliers). */
+    /** Bone Editor: playback speed and frame count of the test animation (multipliers). */
     val boneSpeed: Float = 1f,
     val boneFrames: Float = 1f,
-    /** Bone screen: the test animation ("own" = the element's own motion, else a motion name). */
+    /** Bone Editor: the test animation ("own" = the element's own motion, else a motion name). */
     val boneTestMotion: String = "own",
     /** Bones tab: the names of all bones shown on the preview (not only the selected one's). */
     val boneAllNames: Boolean = false,
-    /** Bone screen: a dragged joint moves by this share of the finger's way (fine placing). */
+    /** Bone Editor: a dragged joint moves by this share of the finger's way (fine placing). */
     val boneJointSpeed: Float = 0.25f,
     /** Pictures per row in the add-effect / add-motion menus and the prefabs ([MIN_PICKER_COLUMNS]..[MAX_PICKER_COLUMNS]). */
     val pickerColumns: Int = 4,
@@ -165,7 +165,7 @@ data class AppSettings(
     val particleColumns: Int = 8,
     /** Editor preview: what the noise does to the selected system's particles is drawn over them. */
     val noiseOverlay: Boolean = false,
-    /** Edge (px) of the live previews in the add-effect / add-motion menus (drawn on the selected sticker). */
+    /** Edge (px) of the live previews in the add-effect / add-motion menus (drawn on the selected image). */
     val livePreviewPx: Int = DEFAULT_PREVIEW_PX,
     /** Edge (px) of the cached menu previews (on the app logo / sample text; backgrounds a bit smaller). */
     val cachedPreviewPx: Int = DEFAULT_PREVIEW_PX,
@@ -192,9 +192,9 @@ data class AppSettings(
     val powerSave: Boolean = false,
     /** Earlier versions each project keeps ([LabStore.keepVersions]). */
     val projectVersions: Int = LabStore.DEFAULT_VERSIONS,
-    /** Add-effect menu: every effect shows its cached preview (on the logo), none is drawn on the sticker. */
-    val effectPreviewsOnSticker: Boolean = false,
-    /** Add-motion menu: every motion shows its cached preview (on the logo), none is drawn on the sticker. */
+    /** Add-effect menu: every effect shows its cached preview (on the logo), none is drawn on the image. */
+    @kotlinx.serialization.SerialName("effectPreviewsOnSticker") val effectPreviewsOnImage: Boolean = false,
+    /** Add-motion menu: every motion shows its cached preview (on the logo), none is drawn on the image. */
     val cachedMotionPreviews: Boolean = false,
     /**
      * Experimental: how many frames the editor's ahead workers and the exports draw at once

@@ -20,7 +20,7 @@ import org.robolectric.annotation.GraphicsMode
 class FrameReuseTest {
     private val n = 8
     private val size = 96
-    private val src = DebugSuite(size).sticker
+    private val src = DebugSuite(size).image
     private fun shape(id: String, x: Float = 0.5f, parent: String? = null) =
         Element(id = id, kind = ElementKind.SHAPE, parentId = parent, transform = Element(id = "x").transform.copy(size = 0.3f, x = x))
     private val base = AnimDoc(elements = listOf(shape("a", 0.3f), shape("b", 0.7f)), output = OutputSettings(frames = n))

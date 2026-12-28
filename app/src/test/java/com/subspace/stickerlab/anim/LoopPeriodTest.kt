@@ -31,14 +31,14 @@ import kotlin.math.abs
 class LoopPeriodTest {
     private val size = 96
 
-    private val source: StickerSource by lazy {
+    private val source: ImageSource by lazy {
         val b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.color = Color.rgb(230, 90, 60); c.drawCircle(48f, 48f, 38f, p)
         p.color = Color.rgb(50, 90, 220); c.drawRect(30f, 20f, 50f, 44f, p)
-        val prep = StickerPrep.prepare(b, 60, KeySettings())
-        StickerSource { prep }
+        val prep = ImagePrep.prepare(b, 60, KeySettings())
+        ImageSource { prep }
     }
 
     private val three = MotionSettings(wobble = Fx(true, 0.5f, 3))
@@ -48,7 +48,7 @@ class LoopPeriodTest {
     )
 
     private fun el(id: String = "s", motion: MotionSettings = three, vararg mods: VisualMod) =
-        Element(id = id, kind = ElementKind.STICKER, motion = motion, mods = mods.toList())
+        Element(id = id, kind = ElementKind.IMAGE, motion = motion, mods = mods.toList())
 
     private fun period(d: AnimDoc) = LoopPeriod.of(d, size, source)
 

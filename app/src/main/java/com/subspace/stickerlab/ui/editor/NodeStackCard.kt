@@ -103,7 +103,7 @@ import kotlin.math.roundToInt
  * settings) with the node's image sockets on its side. Its effects are [GNode.mods], edited through
  * [com.subspace.stickerlab.data.NodeGraph.withNodeMods]; their values have the usual property paths
  * ([Props.modParam] with the inner effect's id, found by [com.subspace.stickerlab.data.Element.mod]),
- * so links, animation and the property popup work on them as on any effect.
+ * so links, animation and the property panel work on them as on any effect.
  */
 /** Opens the editor's add-effect menu for an Effect stack node (provided by the editor screen). */
 /** The id of the stack effect being tried from the add-effect menu (marked like the menu's tried effect). */
@@ -515,7 +515,7 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
         }
     }
     fun param(p: com.subspace.stickerlab.data.ParamSpec) = cell(p) {
-        Box(Modifier.pinMark(StackPin.key(fx.id, p.key, color = false) in g.exposed, 10f)) {
+        Box(Modifier.inputMark(StackInput.key(fx.id, p.key, color = false) in g.exposed, 10f)) {
             ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key))
         }
     }
@@ -557,7 +557,7 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
             add(StackCell(sock, true) {
                 val path = Props.modColor(el, fx.id, cs.key)
                 // (a wire gives the color: its own is not used)
-                Box(Modifier.alpha(if (linked) 0.5f else 1f).pinMark(StackPin.key(fx.id, cs.key, color = true) in g.exposed, 10f)) { HueRow(
+                Box(Modifier.alpha(if (linked) 0.5f else 1f).inputMark(StackInput.key(fx.id, cs.key, color = true) in g.exposed, 10f)) { HueRow(
                     cs.label, fx.c(cs.key), { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), true) }, ed.commit,
                     onCustom = { ed.onColor("${fx.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path,
                 ) }

@@ -122,7 +122,7 @@ class BoneAnimTest {
     fun keyframesMoveAnElementOnTheBoneAndLoopSeamlessly() {
         val anim = RigAnim().withKey("2", 0.5f, 90f, 0f)
         val d = scene(chain.copy(anim = anim))
-        val src = StickerSource { null }
+        val src = ImageSource { null }
         fun center(t: Float) = SceneEval(d, t, 200, src).center("c")!!
         val rest = center(0f)
         val bent = center(0.5f)

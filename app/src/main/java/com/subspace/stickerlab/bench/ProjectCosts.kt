@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import com.subspace.stickerlab.anim.FrameRenderer
 import com.subspace.stickerlab.anim.GpuFx
 import com.subspace.stickerlab.anim.LoopPeriod
-import com.subspace.stickerlab.anim.StickerCache
+import com.subspace.stickerlab.anim.ImageCache
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.LabStore
@@ -19,7 +19,7 @@ import kotlin.math.ceil
  * optimizer's reused frames are the drawn ones. Projects are named in the results by their titles.
  */
 
-private class Project(val doc: AnimDoc, val src: StickerCache, val size: Int)
+private class Project(val doc: AnimDoc, val src: ImageCache, val size: Int)
 
 private fun load(dir: File): Project {
     val doc = LabStore.loadDoc(dir)
@@ -27,7 +27,7 @@ private fun load(dir: File): Project {
     val images = names.mapNotNull { n -> runCatching { n to LabStore.loadImage(dir, n) }.getOrNull() }.toMap()
     val size = doc.editorSize.coerceIn(128, 2048)
     // the editor's picture sizes
-    val src = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+    val src = ImageCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
     return Project(doc, src, size)
 }
 

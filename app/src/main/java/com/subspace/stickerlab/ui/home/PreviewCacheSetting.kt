@@ -62,7 +62,7 @@ fun PreviewCacheSetting() {
         ) { on -> prefs.update { it.copy(keepPreviews = on) } }
         Text(
             "The add menus' previews: backgrounds and text effects, and every other effect and motion on the app logo " +
-                "(shown at once, until the ones on your sticker are drawn). " +
+                "(shown at once, until the ones on your image are drawn). " +
                 "Precalculate draws them all now; Clear frees the space (they are drawn again when needed).",
             fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

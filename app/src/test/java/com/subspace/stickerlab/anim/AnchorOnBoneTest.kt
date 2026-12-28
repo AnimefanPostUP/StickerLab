@@ -27,7 +27,7 @@ import kotlin.math.abs
 @Config(sdk = [35])
 class AnchorOnBoneTest {
     private val size = 200
-    private val blank = PreparedSticker(android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888), null)
+    private val blank = PreparedImage(android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888), null)
 
     private fun doc(onBone: Boolean, bend: Boolean): AnimDoc {
         val rig = Rig(

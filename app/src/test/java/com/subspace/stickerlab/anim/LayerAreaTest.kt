@@ -149,7 +149,7 @@ class LayerAreaTest {
 
     /** Frames without the elements that cannot be seen are the frames with them. */
     @Test fun leftOutElementsWereNotSeen() {
-        val src = StickerSource { null }
+        val src = ImageSource { null }
         fun shape(id: String, x: Float, mods: List<VisualMod> = emptyList(), op: Float = 1f, blend: ElementBlend = ElementBlend.NORMAL) = Element(
             id = id, kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = x, y = 0.5f, size = 0.3f, opacity = op), mods = mods, blend = blend,
         )

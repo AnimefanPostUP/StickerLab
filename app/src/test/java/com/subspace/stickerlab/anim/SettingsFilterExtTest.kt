@@ -218,7 +218,7 @@ class SettingsFilterExtTest {
             ),
         ))
         listOf(0, 1, 4, 7).map { f ->
-            val b = FrameRenderer(112, allowGpu = false).render(StickerSource { null }, d, f, 12)
+            val b = FrameRenderer(112, allowGpu = false).render(ImageSource { null }, d, f, 12)
             IntArray(112 * 112).also { b.getPixels(it, 0, 112, 0, 0, 112, 112) }
         }
     }

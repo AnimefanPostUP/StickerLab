@@ -27,7 +27,7 @@ class ExtendBorders1Test {
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.6f), mods = listOf(m)),
         ))
         LayerCache.clear()
-        val b: Bitmap = FrameRenderer(size, allowGpu = false).render(StickerSource { null }, d, i, frames)
+        val b: Bitmap = FrameRenderer(size, allowGpu = false).render(ImageSource { null }, d, i, frames)
         return IntArray(size * size).also { b.getPixels(it, 0, size, 0, 0, size, size) }
     }
 
@@ -168,7 +168,7 @@ class ExtendBorders1Test {
             val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = frames), elements = listOf(
                 Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), mods = listOf(m)),
             ))
-            return LoopPeriod.of(d, size, StickerSource { null }).scene
+            return LoopPeriod.of(d, size, ImageSource { null }).scene
         }
         assertTrue("still ${period(0f)}", period(0f) == 1)
         assertTrue("flow 1: ${period(1f)}", period(1f) == frames)

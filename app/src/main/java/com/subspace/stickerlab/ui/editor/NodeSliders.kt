@@ -161,7 +161,7 @@ internal fun Modifier.doubleTapReset(onReset: (Offset) -> Unit): Modifier {
 /**
  * One number as a slider: vertical (its value on top, the track with its icon and a scale, its
  * name under it) or [horizontal] (a row: icon, name and value over the track). Drag along the
- * track, double tap it to reset; the value: tap for the property popup (as on the Effects sliders), double tap to reset,
+ * track, double tap it to reset; the value: tap for the property panel (as on the Effects sliders), double tap to reset,
  * hold to type a number. A linked input shows the link instead of its value.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -187,7 +187,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
     // a range to fill: the input's own, else one around the default (kept while dragging)
     val bounded = s.max - s.min <= 1000f && s.max > s.min
     var held by remember { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
-    // a range set in the property popup (Range) comes first
+    // a range set in the property panel (Range) comes first
     val own = host?.range(path)
     val range = when {
         own != null && own.endInclusive > own.start -> own
@@ -226,7 +226,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
             fmt(value, step) + if (linkedHere) "∿" else "", fontSize = if (compact) 10.sp else 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = textStyle,
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
             color = when { bounded && (value < s.min || value > s.max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
-            // only the value takes taps: tap: the property popup, double tap: reset, hold: type a number
+            // only the value takes taps: tap: the property panel, double tap: reset, hold: type a number
             // (the track drags, and resets with a double tap; compact: over the bar's whole height)
             modifier = Modifier.then(if (compact) Modifier.fillMaxHeight() else Modifier).combinedClickable(
                 onDoubleClick = { ed.setParam(key, def, false) },
@@ -284,7 +284,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
             }
         }
         .border(1.dp, border, shape)
-        .pinMark(shown)
+        .inputMark(shown)
         .then(
             if (linked) Modifier else Modifier.claimsCanvas().doubleTapReset { ed.setParam(key, def, false) }.pointerInput(key, step, horizontal) {
                 // one finger moves it almost straight away (half the slop, so a tap's wobble moves nothing; the canvas does not get the move)
@@ -389,7 +389,7 @@ internal fun RangeRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<St
 
 /**
  * Min [a] and max [b] on one track: drag near a handle to move it, double tap near it to reset it. Each value on its own: tap for
- * the property popup, double tap to reset, hold to type a number. A linked one shows its link and
+ * the property panel, double tap to reset, hold to type a number. A linked one shows its link and
  * has no handle.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -405,7 +405,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
     // the range shown: the inputs' own, else one around both values (kept while dragging)
     var held by remember { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
     val lo0 = minOf(a.min, b.min); val hi0 = maxOf(a.max, b.max)
-    // ranges set in the property popup (Range) for either value: both together
+    // ranges set in the property panel (Range) for either value: both together
     val owns = listOfNotNull(host?.range(Props.modParam(ed.elId, m.id, ka)), host?.range(Props.modParam(ed.elId, m.id, kb))).filter { it.endInclusive > it.start }
     val range = when {
         owns.isNotEmpty() -> owns.minOf { it.start }..owns.maxOf { it.endInclusive }

@@ -46,7 +46,7 @@ class BonesPeekTest {
     @Test
     fun peekingBonesKeepThePictureOutsideTheFrame() {
         val r = FrameRenderer(128, allowGpu = false)
-        val src = StickerSource { null }
+        val src = ImageSource { null }
         fun coverage(d: AnimDoc, i: Int): Long {
             val b = r.render(src, d, i, 30, false)
             var a = 0L

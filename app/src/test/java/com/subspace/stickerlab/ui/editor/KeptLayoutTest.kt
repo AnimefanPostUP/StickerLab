@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class KeptLayoutTest : RealEditor() {
     @Test fun nodeSplit() {
-        open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(VisualMod.create(ModType.NODE_FX))))))
+        open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(VisualMod.create(ModType.NODE_FX))))))
         prefs.update { it.copy(panelHeightDp = 400) }; idle()
         settings()
         click("Edit nodes"); click("Split preview: ")

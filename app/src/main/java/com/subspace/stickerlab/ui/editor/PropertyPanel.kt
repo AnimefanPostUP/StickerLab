@@ -13,7 +13,8 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.automirrored.filled.Input
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -117,13 +118,52 @@ private fun currentText(doc: AnimDoc, path: String): String = when (Props.type(p
 }
 
 /**
- * The property popup: copy the value at [path] into its clipboard slot, paste from the slot
+ * The property panel (a HoverPanel) of the value, effect, motion… at [path]. By what it is of, it is called
+ * [VarPropertyPanel], [EffectPropertyPanel], [MotionPropertyPanel], [ParticlePropertyPanel] or [AnchorPropertyPanel]; they share
+ * [PropertyPanelContent]. (An effect's small floating window is the [EffectPropertyPopup].)
+ */
+@Composable
+fun PropertyPanel(path: String, ui: EditorUi, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>, onClose: () -> Unit) = when (Props.type(path)) {
+    Props.Type.EFFECT -> EffectPropertyPanel(path, ui, vm, slots, onClose)
+    Props.Type.MOTION -> MotionPropertyPanel(path, ui, vm, slots, onClose)
+    Props.Type.PARTICLES -> ParticlePropertyPanel(path, ui, vm, slots, onClose)
+    Props.Type.ANCHOR -> AnchorPropertyPanel(path, ui, vm, slots, onClose)
+    else -> VarPropertyPanel(path, ui, vm, slots, onClose)
+}
+
+/** Of one value (a number, color, text or picture): tap the value. */
+@Composable
+private fun VarPropertyPanel(path: String, ui: EditorUi, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>, onClose: () -> Unit) =
+    PropertyPanelContent(path, ui, vm, slots, onClose)
+
+/** Of one effect, or of an element's whole list of them: the ⋮ on its bar. */
+@Composable
+private fun EffectPropertyPanel(path: String, ui: EditorUi, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>, onClose: () -> Unit) =
+    PropertyPanelContent(path, ui, vm, slots, onClose)
+
+/** Of one motion, or of all of an element's. */
+@Composable
+private fun MotionPropertyPanel(path: String, ui: EditorUi, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>, onClose: () -> Unit) =
+    PropertyPanelContent(path, ui, vm, slots, onClose)
+
+/** Of a particle system's settings. */
+@Composable
+private fun ParticlePropertyPanel(path: String, ui: EditorUi, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>, onClose: () -> Unit) =
+    PropertyPanelContent(path, ui, vm, slots, onClose)
+
+/** Of an anchor. */
+@Composable
+private fun AnchorPropertyPanel(path: String, ui: EditorUi, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>, onClose: () -> Unit) =
+    PropertyPanelContent(path, ui, vm, slots, onClose)
+
+/**
+ * What every property panel holds: copy the value at [path] into its clipboard slot, paste from the slot
  * (overwrite or, for effects, add as new), link it to a copied value (live, with curve,
  * factor and offset at the target), edit / copy / remove its link, and see what it drives.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PropertyPopupContent(
+private fun PropertyPanelContent(
     path: String,
     ui: EditorUi,
     vm: EditorViewModel,
@@ -146,11 +186,11 @@ fun PropertyPopupContent(
     }
     // a number typed in: any value, also past the slider's range
     if (type == Props.Type.NUMBER) Props.number(doc, path)?.let { now -> ValueRow(path, now, Props.spec(doc, path), vm) }
-    // copy, and the switches of what else this value has: a curve over time, an input field, its own slider range
+    // copy, and the switches of what else this value has: a curve over time, a global value, its own slider range
     val drivable = Drivers.drivable(doc, path)
     val driver = Drivers.of(doc, path)
     val canInput = type in Props.INPUT_TYPES
-    val field = doc.inputs.firstOrNull { it.path == path }
+    val field = doc.globals.firstOrNull { it.path == path }
     val spec = Props.spec(doc, path)
     val ranged = type == Props.Type.NUMBER && spec != null && (spec.kind == ParamKind.FLOAT || spec.kind == ParamKind.INT)
     val range = doc.ranges.lastOrNull { it.path == path }
@@ -190,18 +230,19 @@ fun PropertyPopupContent(
         }
         if (canInput) FilterChip(
             field != null, {
-                vm.toggleInput(path)
+                vm.toggleGlobal(path)
                 if (field == null) com.subspace.stickerlab.ui.common.Folds.set("pp/input", true)
             },
-            label = { Text("✎ Input", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+            label = { Text("Global", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+            leadingIcon = { Icon(Icons.Filled.Public, "Global: also in Resources › Globals", Modifier.size(16.dp)) },
         )
         // a value of a Node effect's node: also one of the effect's own settings (the Effects tab, under Edit nodes)
         nodeExposable(doc, path)?.let { (elId, modId, key) ->
             val on = doc.element(elId)?.mod(modId)?.graph?.exposed?.contains(key) == true
             FilterChip(
                 on, { vm.toggleNodeExposed(elId, modId, key) },
-                label = { Text("Pin", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-                leadingIcon = { Icon(Icons.Filled.PushPin, "Pin: also in the Effects tab", Modifier.size(16.dp)) },
+                label = { Text("Input", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.Input, "Input: a setting of the effect, also in the Effects tab", Modifier.size(16.dp)) },
             )
         }
         if (ranged) FilterChip(
@@ -255,9 +296,9 @@ fun PropertyPopupContent(
     // which buttons and sliders the bars show: the effects' and the motions' each their own
     // (the effects': only in the ⋮ of the whole list, not in each effect's menu)
     if (type == Props.Type.EFFECT && path.split('/').size == 3 || type == Props.Type.MOTION) BarItems(type == Props.Type.EFFECT, vm)
-    // the input field: which variable it follows
-    if (field != null) Foldout("pp/input", "Input field ✎", Icons.Filled.Edit) {
-        InputBindingSection(path, doc, vm)
+    // the global value: which variable it follows
+    if (field != null) Foldout("pp/input", "Global", Icons.Filled.Public) {
+        GlobalBindingSection(path, doc, vm)
     }
     // the slider's own range (wherever this value is shown as a slider)
     if (range != null && spec != null) Foldout("pp/range", "Slider range ↔", Icons.Filled.SwapHoriz) {

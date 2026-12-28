@@ -20,7 +20,7 @@ class BonesShownTest : RealEditor() {
         var c = root.findViewById<android.view.View>(android.R.id.content).context
         while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
         val vm = androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java]
-        val id = vm.ui.value.doc.elements.first { it.isSticker }.id
+        val id = vm.ui.value.doc.elements.first { it.isImage }.id
         val rig = Rig(listOf(Joint("a", 0f, 0.2f), Joint("b", 0f, 0f), Joint("c", 0.1f, -0.2f)), listOf(Bone("1", "a", "b"), Bone("2", "b", "c")))
         vm.edit { d: AnimDoc -> d.updateElement(id) { it.copy(rig = rig, mods = listOf(VisualMod.create(ModType.BEND))) }.let { it.copy(camera = it.camera.copy(lens = mapOf("zoom" to 1.4f))) } }
         vm.select(id); idle(20)

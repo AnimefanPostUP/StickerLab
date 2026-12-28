@@ -2,7 +2,7 @@ package com.subspace.stickerlab.data
 
 /**
  * The color stops of a Gradient effect, kept in its values like every other effect setting (so
- * links, curves, copy / paste and input fields work on them): "n" stops used, stop i at position
+ * links, curves, copy / paste and global values work on them): "n" stops used, stop i at position
  * "s<i>" (0..1) with color "c<i>".
  */
 object Gradients {

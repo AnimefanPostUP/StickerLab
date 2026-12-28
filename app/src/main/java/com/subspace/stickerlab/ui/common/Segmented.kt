@@ -111,7 +111,7 @@ fun Modifier.navTab(on: Boolean, first: Boolean, line: Color, mark: Color): Modi
 
 /** What is shown of several views, as a row of tabs of the same width ([navTab]); [icons]: one in front of each name. */
 @Composable
-fun NavTabs(names: List<String>, selected: Int, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 28.dp, icons: List<ImageVector>? = null, onSelect: (Int) -> Unit) {
+fun SubNavbar(names: List<String>, selected: Int, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 28.dp, icons: List<ImageVector>? = null, onSelect: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
     Row(modifier.fillMaxWidth()) {
         names.forEachIndexed { i, name ->

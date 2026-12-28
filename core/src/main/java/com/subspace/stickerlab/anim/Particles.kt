@@ -297,7 +297,7 @@ class ParticleSystem(private val frame: Float) {
     }
 }
 
-/** Draws particle systems (shapes or a sticker as the sprite), with per-particle motion and effects. */
+/** Draws particle systems (shapes or an image as the sprite), with per-particle motion and effects. */
 class ParticleDrawer(private val frame: Float) {
     private val sim = ParticleSystem(frame)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -333,7 +333,7 @@ class ParticleDrawer(private val frame: Float) {
         @Suppress("NAME_SHADOWING")
         val sprite = if (anim > 0) AnimSheets.bitmap(anim - 1) else sprite
         this.sheet = if (anim > 0) {
-            // (on the sticker's timing: once through each second or so)
+            // (on the image's timing: once through each second or so)
             AnimSheets.SHEET.copy(plays = seconds.roundToInt().coerceAtLeast(1))
         } else if (sprite != null && sheet != null && sheet.active) sheet else null
         sheetMode = el.particle("sheetMode").roundToInt()
@@ -350,7 +350,7 @@ class ParticleDrawer(private val frame: Float) {
             drawTrails(c, el, ps, t, rotAt, anchor, gradient, system, if (behind0) systemAt else null, com.subspace.stickerlab.data.PARTICLE_BLENDS[com.subspace.stickerlab.data.trailBlendIndex(el)].second, more, TrailColors(el, trailGradient))
             paint.reset()
         }
-        val shape = if (anim > 0) ParticleSpecs.SHAPE_STICKER else el.particle("shape").roundToInt()
+        val shape = if (anim > 0) ParticleSpecs.SHAPE_IMAGE else el.particle("shape").roundToInt()
         val softness = el.particle("softness")
         val blend = com.subspace.stickerlab.data.PARTICLE_BLENDS[com.subspace.stickerlab.data.particleBlendIndex(el)].second
         val wrap = el.particle("clipToFrame") > 0.5f
@@ -513,8 +513,8 @@ class ParticleDrawer(private val frame: Float) {
         paint.alpha = (Color.alpha(p.color) * p.alpha).roundToInt().coerceIn(0, 255)
         if (p.stretch != 1f) c.scale(p.stretch, 1f / sqrt(p.stretch))
         stackFor(p)?.let { drawStack(c, it, r, p, blend); return }
-        if (shape == ParticleSpecs.SHAPE_STICKER && sprite != null) {
-            // tint only through the alpha (keep the sticker's colors)
+        if (shape == ParticleSpecs.SHAPE_IMAGE && sprite != null) {
+            // tint only through the alpha (keep the image's colors)
             paint.color = Color.WHITE
             paint.alpha = (255 * p.alpha).roundToInt().coerceIn(0, 255)
             val sh = sheet
@@ -589,7 +589,7 @@ class ParticleDrawer(private val frame: Float) {
         val s = Stack(key, el, layers, sprite, kind)
         s.half = layers.maxOfOrNull { l ->
             val sh = if (l.id.isEmpty()) shape else l.shape
-            val (ex, ey) = if (l.anim > 0 || (l.id.isEmpty() && anim > 0) || sh == ParticleSpecs.SHAPE_STICKER) 1f to 1f else extents(sh)
+            val (ex, ey) = if (l.anim > 0 || (l.id.isEmpty() && anim > 0) || sh == ParticleSpecs.SHAPE_IMAGE) 1f to 1f else extents(sh)
             (if (l.turn == 0f) max(ex, ey) else sqrt(ex * ex + ey * ey)) * l.size + max(abs(l.x), abs(l.y))
         } ?: 0.1f
         // (while a slider moves, every step is another one: only the last few are kept)
@@ -627,7 +627,7 @@ class ParticleDrawer(private val frame: Float) {
             val r = px * l.size
             val anim = animOf(l)
             val shape = if (l.id.isEmpty()) el.particle("shape").roundToInt() else l.shape
-            val pic = if (anim > 0) AnimSheets.bitmap(anim - 1) else if (l.id.isEmpty() && shape == ParticleSpecs.SHAPE_STICKER) s.sprite else null
+            val pic = if (anim > 0) AnimSheets.bitmap(anim - 1) else if (l.id.isEmpty() && shape == ParticleSpecs.SHAPE_IMAGE) s.sprite else null
             if (pic != null) {
                 val sh = if (anim > 0) lib else sheet
                 val cr = if (sh != null) SpriteSheets.cell(sh, pic.width, pic.height, sheets[i]) else android.graphics.Rect(0, 0, pic.width, pic.height)
@@ -667,7 +667,7 @@ class ParticleDrawer(private val frame: Float) {
         c.restore()
     }
 
-    /** What one particle of [el] in color [rgb] looks like, for the menus: its shapes over each other, [px] per radius. [sprite]: its sticker's picture; [kind]: which of its different particles. */
+    /** What one particle of [el] in color [rgb] looks like, for the menus: its shapes over each other, [px] per radius. [sprite]: its image's picture; [kind]: which of its different particles. */
     fun picture(el: Element, rgb: Int, px: Int, sprite: Bitmap?, kind: String = ""): Bitmap {
         sheet = null; sheetSeconds = 1f
         return picture(stackOf(el, sprite, kind), rgb, px) { AnimSheets.SHEET.count / 3 }
@@ -736,7 +736,7 @@ class ParticleDrawer(private val frame: Float) {
         c: Canvas, ps: List<ParticleSystem.P>, shape: Int, softness: Float, blend: BlendMode?, sprite: Bitmap?,
         wrap: Boolean, systemAt: ((Float) -> Matrix)?, system: Matrix,
     ) {
-        val useSprite = shape == ParticleSpecs.SHAPE_STICKER && sprite != null && !sprite.isRecycled
+        val useSprite = shape == ParticleSpecs.SHAPE_IMAGE && sprite != null && !sprite.isRecycled
         val cell = if (useSprite) null else cell(shape, softness)
         val tex = if (useSprite) sprite!! else cell!!.bmp
         val n = ps.size

@@ -211,7 +211,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     var settingsOpen by remember { mutableStateOf(false) }
     var settingsTab by rememberSaveable { mutableIntStateOf(0) }
     var faqOpen by remember { mutableStateOf(false) }
-    // the hover panel with the stickers saved in StickerCreator
+    // the hover panel with the images saved in StickerCreator
     var creatorOpen by remember { mutableStateOf(false) }
     // folders: the one shown (null = top level), all that exist and their looks
     var folders by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -443,6 +443,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     }
     Scaffold(
         topBar = {
+            // HomeHeader: Home Top Bar (while picking projects: the selection's)
             if (selecting) {
                 val chosen = items.filter { it.id in selection }
                 TopAppBar(
@@ -499,7 +500,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             Text("New", fontSize = 13.sp)
                         }
                     }
-                    // the stickers saved in StickerCreator, in a hover panel
+                    // the images saved in StickerCreator, in a hover panel
                     androidx.compose.material3.FilledTonalIconButton(
                         onClick = { creatorOpen = !creatorOpen; settingsOpen = false; faqOpen = false }, modifier = Modifier.padding(start = 6.dp).size(36.dp),
                     ) { Icon(Icons.Filled.EmojiEmotions, "Stickers from StickerCreator", Modifier.size(20.dp)) }
@@ -562,7 +563,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                                 Text(open, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             }
                         } else {
-                            com.subspace.stickerlab.ui.common.NavTabs(
+                            com.subspace.stickerlab.ui.common.SubNavbar(
                                 listOf("Folders", "All"), if (viewAll) 1 else 0, Modifier.weight(1f).padding(end = 4.dp), height = 38.dp, icons = listOf(Icons.Filled.Folder, Icons.Filled.Apps),
                             ) { setViewAll(it == 1) }
                         }
@@ -619,7 +620,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                                 Icon(Icons.Filled.Movie, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.outline)
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "Pick a sticker (New or the smiley above) to make a GIF: bounce it, spin it, squeeze it, give it a rainbow.\n" +
+                                    "Pick an image (New or the smiley above) to make a GIF: bounce it, spin it, squeeze it, give it a rainbow.\n" +
                                         "Tip: in StickerCreator, \"Share\" a sticker and choose Sticker Lab.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -713,7 +714,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 "This folder is empty. Drag animations onto the folder (long-press, then move) or use " +
-                                    "Move to folder; stickers imported while it is open go in here.",
+                                    "Move to folder; images imported while it is open go in here.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 24.dp, horizontal = 8.dp),

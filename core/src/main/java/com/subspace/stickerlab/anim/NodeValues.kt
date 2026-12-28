@@ -11,7 +11,7 @@ import com.subspace.stickerlab.data.VisualMod
 /**
  * The values of a Node effect's nodes as ordinary effect values ("<node id>.<key>", a vector's
  * parts "<key>.x" / ".y" / ".z" / ".w"): their defaults, names, ranges and slider looks, so property
- * paths of them (input fields, links, curves, the property popup) work as for any other effect
+ * paths of them (global values, links, curves, the property panel) work as for any other effect
  * setting.
  */
 object NodeValues {

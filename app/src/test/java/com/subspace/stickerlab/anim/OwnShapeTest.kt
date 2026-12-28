@@ -18,11 +18,11 @@ import org.robolectric.annotation.GraphicsMode
 class OwnShapeTest {
     private val px = 180
     // (with a bright spot: some effects only draw on those)
-    private val sticker = PreparedSticker(Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3060C0.toInt()); for (x in 24..32) for (y in 24..32) setPixel(x, y, -1) }, null)
+    private val sticker = PreparedImage(Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3060C0.toInt()); for (x in 24..32) for (y in 24..32) setPixel(x, y, -1) }, null)
     private val r by lazy { FrameRenderer(px, allowGpu = false) }
 
     private fun draw(m: VisualMod, i: Int): IntArray {
-        val el = if (m.type.isText) Element(id = "e", kind = ElementKind.TEXT, text = TextSettings(text = "AB"), mods = listOf(m)) else Element(id = "e", kind = ElementKind.STICKER, transform = Transform(size = 0.5f), mods = listOf(m))
+        val el = if (m.type.isText) Element(id = "e", kind = ElementKind.TEXT, text = TextSettings(text = "AB"), mods = listOf(m)) else Element(id = "e", kind = ElementKind.IMAGE, transform = Transform(size = 0.5f), mods = listOf(m))
         val b = r.render(sticker, AnimDoc(elements = listOf(el)), i, 12)
         return IntArray(px * px).also { b.getPixels(it, 0, px, 0, 0, px, px) }
     }
@@ -34,7 +34,7 @@ class OwnShapeTest {
         val bad = ArrayList<String>()
         val p = android.graphics.Paint(1).apply { color = -1 }
         for (id in ParticleSpecs.SHAPES.indices) {
-            if (id == ParticleSpecs.SHAPE_STICKER) continue
+            if (id == ParticleSpecs.SHAPE_IMAGE) continue
             fun pic(d: (Canvas) -> Unit) = Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888).also { val c = Canvas(it); c.translate(120f, 120f); d(c) }.let { b -> IntArray(57600).also { b.getPixels(it, 0, 240, 0, 0, 240, 240) } }
             val a = pic { ParticleDrawer(1f).body(it, id, 56f) }; val o = pic { it.drawPath(OwnShape.outline(id).let { q -> android.graphics.Path(q).apply { transform(android.graphics.Matrix().apply { setScale(56f, 56f) }) } }, p) }
             val inO = o.count { (it ushr 24) > 128 }; val top = a.maxOf { it ushr 24 }

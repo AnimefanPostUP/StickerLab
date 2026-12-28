@@ -13,7 +13,7 @@ Tap a project on the home screen to open it in the editor.
    Below it are **play / pause**, the **frame bar** (drag it to any frame) and the frame counter.
 3. **Panel**: the tabs at the bottom. The selected element is edited here.
 
-## Top bar
+## Header (top bar)
 
 | Button | Tap |
 |---|---|
@@ -22,7 +22,7 @@ Tap a project on the home screen to open it in the editor.
 | 💾 | Save or share the animation as GIF, WebP or video, or the current frame as a picture (see [Export](07-export.md)). |
 | ⚙ | Settings (the same as on the home screen). |
 
-## Buttons on the preview
+## View buttons (on the preview)
 
 They are faint on purpose, so they do not burn into the screen.
 
@@ -32,7 +32,7 @@ a corner to scale evenly, a side to stretch.
 **Left: transform tools.** *Free, Move, Rotate, Scale.* Tap one, then drag on the preview to
 change the selected element. Tap the lit tool again to stop.
 
-**Right: view buttons.** Several of them have the purple mark: hold them for a menu.
+**Right: what the preview shows.** Several of them have the purple mark: hold them for a menu.
 
 <img src="img/purple-hat.png" width="450">
 
@@ -49,7 +49,7 @@ change the selected element. Tap the lit tool again to stop.
 The preview background is only for viewing. The exported GIF stays transparent, or uses the
 background set in the Output tab.
 
-## The tabs
+## The tabs (main navbar)
 
 | Tab | What it is for |
 |---|---|
@@ -58,7 +58,7 @@ background set in the Output tab.
 | **Motion** | The motion stack of the selected element. [Page 4](04-placing-and-motion.md) |
 | **Bones** | Only shown when the element has bones: floppy physics. [Page 4](04-placing-and-motion.md) |
 | **FX** | The effect stack. [Page 5](05-effects-and-nodes.md) |
-| **Resources** | Media, anchors, inputs and prefabs. [Page 6](06-reuse.md) |
+| **Resources** | Media, anchors, globals and prefabs. [Page 6](06-reuse.md) |
 | **Output** | Size, frames, frame rate, colors. [Page 7](07-export.md) |
 
 **Landscape:** the preview is on the left, the panels on the right with the tabs at the screen's edge. Drag the thin line

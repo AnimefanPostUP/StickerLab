@@ -148,7 +148,7 @@ class BackgroundsTest {
             )
             val r = FrameRenderer(96, allowGpu = false)
             for (f in listOf(0, 3, 7)) {
-                val b = r.render(StickerSource { null }, doc, f, 12, false)
+                val b = r.render(ImageSource { null }, doc, f, 12, false)
                 for (k in 0 until 96 step 5) for ((x, y) in listOf(k to 0, k to 95, 0 to k, 95 to k)) {
                     assertTrue("$type frame $f at $x,$y", (b.getPixel(x, y) ushr 24) > 240)
                 }
@@ -168,7 +168,7 @@ class BackgroundsTest {
                 ),
             ),
         )
-        val b = FrameRenderer(96, allowGpu = false).render(StickerSource { null }, doc, 0, 12, false)
+        val b = FrameRenderer(96, allowGpu = false).render(ImageSource { null }, doc, 0, 12, false)
         // the corners (far from the small star) are covered
         for ((x, y) in listOf(2 to 2, 93 to 2, 2 to 93, 93 to 93)) assertTrue("corner $x,$y", (b.getPixel(x, y) ushr 24) > 200)
     }

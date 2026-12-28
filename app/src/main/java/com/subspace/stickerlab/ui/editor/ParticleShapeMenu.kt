@@ -91,7 +91,7 @@ fun ParticleShapePanel(
         visible = open && el != null, scroll = page.scroll,
         subHeader = {
             androidx.compose.foundation.layout.Column {
-                com.subspace.stickerlab.ui.common.NavTabs(listOf("Shapes", "Trails", "Sheets"), tab, height = 32.dp, onSelect = onTab)
+                com.subspace.stickerlab.ui.common.SubNavbar(listOf("Shapes", "Trails", "Sheets"), tab, height = 32.dp, onSelect = onTab)
                 LookCategories(page)
             }
         }, onSwipe = { page.next(it) }, pageAt = page.at,
@@ -109,7 +109,7 @@ fun ParticleShapePanel(
             // (a spritesheet stands in for the shape: then no shape is the current one)
             val cur = if (anim > 0) -1 else layer?.shape ?: el.particle("shape").roundToInt()
             val was = if (layer != null) wasLayer?.takeIf { it.anim == 0 }?.shape else if ((orig?.second?.get("anim") ?: 0f) > 0.5f) null else orig?.second?.get("shape")?.roundToInt()
-            ParticleShapeGrid(page, cur, was, columns, sticker = layer == null) { id ->
+            ParticleShapeGrid(page, cur, was, columns, image = layer == null) { id ->
                 if (id == cur) finish(true) else if (layer != null) setLayer { it.copy(shape = id, anim = 0) } else vm.editSel(live = true) { it.copy(particles = it.particles - "anim" + ("shape" to id.toFloat())) }
             }
             Hint("Tap a shape to try it on the particles (orange); tap it again or ✓ to keep it, ✕ to go back to the one you had.")
@@ -137,11 +137,11 @@ fun ParticleShapePanel(
     }
 }
 
-/** The categories of the particles' shapes ([sticker]: with the one that shows a sticker) or trails, with their numbers. */
-internal fun lookGroups(pick: ParamPick, sticker: Boolean = true): List<Pair<String, List<Int>>> =
+/** The categories of the particles' shapes ([image]: with the one that shows an image) or trails, with their numbers. */
+internal fun lookGroups(pick: ParamPick, image: Boolean = true): List<Pair<String, List<Int>>> =
     if (pick == ParamPick.TRAIL) TrailTextures.categories
     else if (pick == ParamPick.SHEET) com.subspace.stickerlab.anim.AnimSheets.categories
-    else listOf("Basic" to (0 until ParticleShapes.FIRST).filter { sticker || it != ParticleSpecs.SHAPE_STICKER }) + ParticleShapes.categories
+    else listOf("Basic" to (0 until ParticleShapes.FIRST).filter { image || it != ParticleSpecs.SHAPE_IMAGE }) + ParticleShapes.categories
 
 /** Which category a shape or trail browser shows. */
 internal class LookPage(val pick: ParamPick, start: Int) {
@@ -259,16 +259,16 @@ internal fun AnimSheetGrid(page: LookPage, cur: Int, was: Int, columns: Int, onP
     }
 }
 
-/** The particle shapes of [page]'s category: [cur] is marked, as tried when it is not [was]. [sticker]: also the one that shows a sticker. */
+/** The particle shapes of [page]'s category: [cur] is marked, as tried when it is not [was]. [image]: also the one that shows an image. */
 @Composable
-internal fun ParticleShapeGrid(page: LookPage, cur: Int, was: Int?, columns: Int, sticker: Boolean, onPick: (Int) -> Unit) {
-    val groups = remember(sticker) { lookGroups(ParamPick.SHAPE, sticker) }
+internal fun ParticleShapeGrid(page: LookPage, cur: Int, was: Int?, columns: Int, image: Boolean, onPick: (Int) -> Unit) {
+    val groups = remember(image) { lookGroups(ParamPick.SHAPE, image) }
     LookGrid(page, groups, columns) { id ->
         PickerTile(
             ParticleSpecs.SHAPES.getOrElse(id) { "?" } + if (id == cur && id == was) " ✓" else "", preview = id == cur && id != was, dim = false, picture = Color(0xFF2E2E38),
             onClick = { onPick(id) }, onHold = null,
         ) {
-            if (id == ParticleSpecs.SHAPE_STICKER) Icon(Icons.Filled.Image, null, Modifier.size(26.dp), tint = Color.White.copy(alpha = 0.8f))
+            if (id == ParticleSpecs.SHAPE_IMAGE) Icon(Icons.Filled.Image, null, Modifier.size(26.dp), tint = Color.White.copy(alpha = 0.8f))
             else Image(shapeImage(id), null, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit)
         }
     }

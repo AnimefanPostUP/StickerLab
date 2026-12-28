@@ -176,10 +176,10 @@ fun GradientStopsEditor(
                         .clickable { onColor(title(sel), colorPath(sel), PATTERN_COLORS) },
                 )
                 Text("Stop ${sel + 1} · ${Math.round(s.pos * 100)} %", fontSize = 12.sp)
-                // copy / paste / link / input field for the stop's color and place
+                // copy / paste / link / global value for the stop's color and place
                 com.subspace.stickerlab.ui.common.LocalPropHost.current?.let { host ->
-                    MiniButton(Icons.Filled.Palette, "Stop color: copy, link or input field") { host.open(colorPath(sel)) }
-                    if (placePath != null) MiniButton(Icons.Filled.MoreVert, "Stop place: copy, link or input field") { host.open(placePath(sel)) }
+                    MiniButton(Icons.Filled.Palette, "Stop color: copy, link or global") { host.open(colorPath(sel)) }
+                    if (placePath != null) MiniButton(Icons.Filled.MoreVert, "Stop place: copy, link or global") { host.open(placePath(sel)) }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -257,7 +257,7 @@ fun CurvesEditor(m: VisualMod, set: (VisualMod, Boolean) -> Unit, commit: () -> 
     val grid = MaterialTheme.colorScheme.outlineVariant
     val accent = MaterialTheme.colorScheme.primary
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        com.subspace.stickerlab.ui.common.NavTabs(
+        com.subspace.stickerlab.ui.common.SubNavbar(
             Curves.CHANNEL_LABELS.mapIndexed { i, l -> l + if (!Curves.isIdentity(Curves.points(m, Curves.CHANNELS[i]))) " •" else "" }, chIndex, Modifier.padding(bottom = 4.dp),
         ) { chIndex = it }
         fun nearest(st: List<Curves.Pt>, o: Offset, w: Float, h: Float, reach: Float): Int =

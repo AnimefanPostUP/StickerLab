@@ -24,7 +24,7 @@ abstract class ExtraFxChecks {
             motion = MotionSettings(orbit = Fx(on = true, amount = 0.2f, speed = 1, extra = 1f)), mods = listOfNotNull(m),
         ),
     ))
-    private fun shot(m: VisualMod?, i: Int): Bitmap = FrameRenderer(n, allowGpu = false).render(StickerSource { null }, doc(m), i, frames)
+    private fun shot(m: VisualMod?, i: Int): Bitmap = FrameRenderer(n, allowGpu = false).render(ImageSource { null }, doc(m), i, frames)
     private fun differing(a: Bitmap, b: Bitmap, tol: Int = 24): Int {
         val p = IntArray(n * n); val q = IntArray(n * n); a.getPixels(p, 0, n, 0, 0, n, n); b.getPixels(q, 0, n, 0, 0, n, n)
         return p.indices.count { k -> var d = 0; for (s in intArrayOf(0, 8, 16, 24)) d = maxOf(d, abs((p[k] ushr s and 255) - (q[k] ushr s and 255))); d > tol }
@@ -135,7 +135,7 @@ class ExtraFxTopTest : ExtraFxChecks() {
                 Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.7f, y = 0.7f, size = 0.3f), mods = listOf(m)),
                 Element(id = "b", kind = ElementKind.TEXT, text = TextSettings(text = "B", colorArgb = Color.RED), transform = Transform(x = 0.2f, y = 0.2f, size = 0.25f)),
             ))
-            return FrameRenderer(n, allowGpu = false).render(StickerSource { null }, d, i, 8)
+            return FrameRenderer(n, allowGpu = false).render(ImageSource { null }, d, i, 8)
         }
         val sheet = Bitmap.createBitmap(n * 4, n * 3, Bitmap.Config.ARGB_8888); val sc = Canvas(sheet); sc.drawColor(Color.GRAY)
         for ((r, m) in listOf(

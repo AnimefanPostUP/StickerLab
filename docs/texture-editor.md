@@ -1,8 +1,8 @@
-# Shape Builder
+# Texture Editor
 
-Drawing inside a Shape element: parametric primitives, vector paths and pixel layers in their own
-hierarchy, with masks, effects on single parts and depth. Opened from **Element › Shape › Shape
-Builder**; it has its own full screen, its own undo and its own data. The scene gets a finished
+The drawing of a **Texture** element: parametric primitives, vector paths and pixel layers in their own
+hierarchy, with masks, effects on single parts and depth. Opened from **Element › Texture › Texture
+Editor**, from **+ New › Texture**, or from a Shape with **Turn into a Texture**; it has its own full screen, its own undo and its own data. The scene gets a finished
 picture.
 
 ## Using it
@@ -20,8 +20,8 @@ picture.
 - **Effects** on a part or a group. **Depth** per part; the view, its own movement (seamless in the
   loop) and the scene's camera shift the parts against each other.
 
-The first time, the plain Shape becomes the first part and looks the same in the scene. Changing the
-canvas never moves the parts in the scene. *Back to a plain shape* drops the drawing.
+A Shape turned into a Texture becomes the first part and looks the same in the scene. Changing the
+canvas never moves the parts in the scene. *Back to the shape* drops the drawing.
 
 ## How it is drawn
 
@@ -49,12 +49,12 @@ on the GPU: many animated effects on large drawings cost frame rate in the previ
 | `core/…/art/ArtElements.kt` | plain Shape element ↔ drawing; a changed canvas keeps the element's look | `Element` |
 | `app/…/ui/art/ArtStudio.kt` | the open drawing: state (`ArtUi.kt`), undo, the one worker thread | core `art` |
 | `app/…/ui/art/ArtStudioParts.kt`, `…Paint.kt`, `…Vector.kt` | what it does: whole parts / pixels and areas / moving, shapes, paths | studio |
-| `app/…/ui/art/ArtStudioScreen.kt` | the screen; `ArtCanvas`, `ArtRail`, `ArtLayersPanel`, `ArtToolPanel`, `ArtPartPanel` (Part, Style), `ArtScenePanels` (Depth, Canvas) | studio, shared controls |
+| `app/…/ui/art/TextureEditor.kt` | the screen; `ArtCanvas`, `ArtRail`, `ArtLayersPanel`, `ArtToolPanel`, `ArtPartPanel` (Part, Style), `ArtScenePanels` (Depth, Canvas) | studio, shared controls |
 | `app/…/ui/art/ArtFxPanel.kt` | the Effects tab and menu, the only panel that knows the effects | effect menu |
-| `app/…/ui/editor/ShapeBuilder.kt` | **where the editor meets it**: the button, opening, saving as one undo step | both |
+| `app/…/ui/editor/TextureMenu.kt` | **where the editor meets it**: the button, opening, saving as one undo step | both |
 
 The rest of the app touches the package in few places: `Element.art`, `SceneEval.state` (asks
-`ArtPictures`), the layer key, `LoopPeriod`, and `ShapeBuilder.kt`.
+`ArtPictures`), the layer key, `LoopPeriod`, and `TextureMenu.kt`.
 
 Tests: `art/ArtRenderTest`, `ArtPaintTest`, `ArtGeometryTest`, and `ui/art/ArtStudioTest`, which also
 draws the screens to `app/build/render-check/art-*.png`.

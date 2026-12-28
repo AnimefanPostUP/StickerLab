@@ -141,7 +141,7 @@ data class RecordedMotion(
     val active get() = on && xy.size >= 4
 }
 
-/** Movement of the sticker. [on] switches the whole group (tap the open Motion tab). */
+/** Movement of the image. [on] switches the whole group (tap the open Motion tab). */
 @Serializable
 data class MotionSettings(
     val on: Boolean = true,
@@ -299,7 +299,7 @@ data class MotionSettings(
         else -> if (MoreMotionSpecs.defaultOf(name) != null) copy(more = more + (name to f)) else this
     }
 
-    /** True when any effect moves the sticker. */
+    /** True when any effect moves the image. */
     val anyOn: Boolean get() = on && (FX_NAMES.any { fx(it).on } || path.active || recorded.active)
 
     companion object {
@@ -368,7 +368,7 @@ enum class Pattern(val label: String) {
 @Serializable
 enum class PatternPlace(val label: String) {
     BEHIND("Behind"),
-    INSIDE("Inside sticker"),
+    INSIDE("Inside the image"),
     KEYED("Keyed area"),
 }
 
@@ -381,7 +381,7 @@ enum class PatternBlend(val label: String) {
     OVERLAY("Overlay"),
 }
 
-/** An animated pattern behind the sticker, inside it, or in the keyed-out area (mask). */
+/** An animated pattern behind the image, inside it, or in the keyed-out area (mask). */
 @Serializable
 data class BackdropSettings(
     val on: Boolean = false,
@@ -403,7 +403,7 @@ data class BackdropSettings(
 data class OutputSettings(
     /** Square output edge in pixels. */
     val size: Int = 512,
-    /** Sticker size relative to the frame (leaves room for the motion). */
+    /** Image size relative to the frame (leaves room for the motion). */
     val stickerScale: Float = 0.72f,
     /** Frame delay in 1/100 s (GIF unit): 5 = 20 fps. */
     val delayCs: Int = 5,
@@ -608,15 +608,15 @@ data class OutputSettings(
 enum class TimingLock { FRAMES, RATE, LENGTH }
 
 /**
- * The animation: a scene of [elements] (stickers, particle systems, groups) with named
+ * The animation: a scene of [elements] (images, particle systems, groups) with named
  * [anchors], property [links], the scene [backdrop] (behind everything) and the [output].
  *
- * Version 1 documents (one sticker; [motion], [color], [key] and an inside / keyed [backdrop]
+ * Version 1 documents (one image; [motion], [color], [key] and an inside / keyed [backdrop]
  * at the top level) are upgraded by [Migration.upgrade]; those fields stay only to read old
  * projects and the built-in presets.
  */
 /**
- * A rig's pose set from outside (the bone screen's live physics): per tree bone of
+ * A rig's pose set from outside (the Bone Editor's live physics): per tree bone of
  * [elementId]'s rig its turn (degrees) and its stretch (0 = its length). Compared by identity.
  */
 class LivePose(val elementId: String, val angles: FloatArray, val stretch: FloatArray)
@@ -665,14 +665,14 @@ data class AnimDoc(
     val elements: List<Element> = emptyList(),
     val anchors: List<Anchor> = emptyList(),
     val links: List<PropLink> = emptyList(),
-    /** Values marked as input fields (the Inputs tab), in their order. */
-    val inputs: List<InputField> = emptyList(),
+    /** Values marked as global values (the Inputs tab), in their order. */
+    @kotlinx.serialization.SerialName("inputs") val globals: List<GlobalField> = emptyList(),
     /** The fixed Camera: its motion moves the whole scene, its effects work on the finished picture. */
     val camera: Element = Element(id = CAMERA_ID, name = "Camera", kind = ElementKind.CAMERA),
     /** Values driven over the loop by a curve (property paths, see [Drivers]). */
     val drivers: List<ValueDriver> = emptyList(),
     /** Global input variables (Inputs tab): values bound to one follow it ([Variables]). */
-    val variables: List<InputVariable> = emptyList(),
+    val variables: List<GlobalVariable> = emptyList(),
     /** Sliders with their own range instead of the value's usual one (by property path). */
     val ranges: List<FieldRange> = emptyList(),
     /** Values (property paths) whose sliders slide freely: a drag changes them by a share of what they were at its start. */
@@ -681,7 +681,7 @@ data class AnimDoc(
     @kotlinx.serialization.SerialName("keyframes") val markers: List<TimeMarker> = emptyList(),
     /**
      * Preview only (never saved): only these elements are drawn (the others still place their
-     * children); null = all. See the editor's "show alone" and the bone screen.
+     * children); null = all. See the editor's "show alone" and the Bone Editor.
      */
     @kotlinx.serialization.Transient val solo: Set<String>? = null,
     /** Preview only (never saved): a rig's pose from the live physics, instead of the solved one. */
@@ -802,10 +802,10 @@ data class AnimDoc(
         return out
     }
 
-    /** The look of this document (what a preset carries): motion, key and effects of its first sticker, and the backdrop. */
+    /** The look of this document (what a preset carries): motion, key and effects of its first image, and the backdrop. */
     fun look(): AnimDoc {
         val up = Migration.upgrade(this)
-        val first = up.elements.firstOrNull { it.kind == ElementKind.STICKER } ?: up.elements.firstOrNull()
+        val first = up.elements.firstOrNull { it.kind == ElementKind.IMAGE } ?: up.elements.firstOrNull()
         return AnimDoc(
             version = 2,
             backdrop = up.backgroundPattern(),
@@ -814,17 +814,17 @@ data class AnimDoc(
     }
 
     /**
-     * Applies the look of [preset] to the sticker [targetId] (null = every sticker): motion and
+     * Applies the look of [preset] to the image [targetId] (null = every image): motion and
      * effects; the key only if the preset uses one; and the scene backdrop.
      */
     fun withLook(preset: AnimDoc, targetId: String? = null): AnimDoc {
         val up = Migration.upgrade(this)
-        val look = Migration.upgrade(preset).elements.firstOrNull { it.kind == ElementKind.STICKER } ?: return up
+        val look = Migration.upgrade(preset).elements.firstOrNull { it.kind == ElementKind.IMAGE } ?: return up
         val pb = Migration.upgrade(preset).backgroundPattern()
         return Migration.upgrade(up.copy(
             backdrop = pb,
             elements = up.elements.map { e ->
-                if (e.kind != ElementKind.STICKER || (targetId != null && e.id != targetId)) e
+                if (e.kind != ElementKind.IMAGE || (targetId != null && e.id != targetId)) e
                 else e.copy(
                     motion = look.motion,
                     key = if (look.key.on) look.key else e.key,
@@ -842,7 +842,7 @@ data class AnimDoc(
         /** Id of the fixed [camera]. */
         const val CAMERA_ID = "camera"
 
-        /** A new project: the sticker as it is, no motion yet (added in the Motion tab). */
+        /** A new project: the image as it is, no motion yet (added in the Motion tab). */
         val NEW = AnimDoc()
     }
 }

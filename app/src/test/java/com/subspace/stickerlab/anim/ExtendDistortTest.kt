@@ -20,7 +20,7 @@ class ExtendDistortTest {
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 16), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.55f), mods = listOf(m)),
         ))
-        return FrameRenderer(96, allowGpu = false).render(StickerSource { null }, d, i, 16)
+        return FrameRenderer(96, allowGpu = false).render(ImageSource { null }, d, i, 16)
     }
 
     private val failures = ArrayList<String>()

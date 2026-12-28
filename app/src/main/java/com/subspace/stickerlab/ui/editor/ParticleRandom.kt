@@ -72,12 +72,12 @@ fun RandomizerControl(el: Element, rz: ParticleSpecs.Randomizer, vm: EditorViewM
             if (rz.key in ParticleSpecs.RANDOM_FIELDS) RandomButton(true, rz.label) { vm.editSel { ParticleSpecs.setRandom(it, rz.key, false) } }
             else Icon(Icons.Filled.Casino, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
             Text(" Random: " + rz.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1)
-            // the ends: tapped, the property popup (link, make an input, curve…)
+            // the ends: tapped, the property panel (link, make an input, curve…)
             val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
             @Composable
             fun end(key: String, v: Float) {
                 val path = com.subspace.stickerlab.data.Props.particle(el.id, key)
-                val marks = (if (host?.linked(path) == true) "⛓" else "") + (if (host?.input(path) == true) "✎" else "") + (if (host?.driven(path) == true) "∿" else "")
+                val marks = (if (host?.linked(path) == true) "⛓" else "") + (if (host?.input(path) == true) "🌐" else "") + (if (host?.driven(path) == true) "∿" else "")
                 Text(
                     rz.format.format(v) + marks, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary,
                     textDecoration = if (host != null) androidx.compose.ui.text.style.TextDecoration.Underline else null,
@@ -190,11 +190,11 @@ internal fun DistributionCurve(el: Element, key: String, vm: EditorViewModel) {
     Hint("Across: a random number (even); up: where in the range it lands. Flat parts = many particles there, steep parts = few. Tap to add a point, drag to move, double-tap to remove.")
 }
 
-/** The name and value over a dial (tap: the property popup of [path]). */
+/** The name and value over a dial (tap: the property panel of [path]). */
 @Composable
 private fun DialTitle(label: String, value: String, path: String) {
     val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
-    val marks = (if (host?.linked(path) == true) "⛓" else "") + (if (host?.input(path) == true) "✎" else "") + (if (host?.driven(path) == true) "∿" else "")
+    val marks = (if (host?.linked(path) == true) "⛓" else "") + (if (host?.input(path) == true) "🌐" else "") + (if (host?.driven(path) == true) "∿" else "")
     Row(Modifier.clip(RoundedCornerShape(5.dp)).then(if (host != null) Modifier.clickable { host.open(path) } else Modifier).padding(horizontal = 4.dp, vertical = 1.dp)) {
         Text("$label ", fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Text(value + marks, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)

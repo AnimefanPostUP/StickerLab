@@ -21,7 +21,7 @@ class DistortSettingsTest {
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 16), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.6f), mods = listOf(m)),
         ))
-        return FrameRenderer(n, allowGpu = false).render(StickerSource { null }, d, i, 16)
+        return FrameRenderer(n, allowGpu = false).render(ImageSource { null }, d, i, 16)
     }
 
     /** Every value of [key] looks unlike every other in at least one frame. */

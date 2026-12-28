@@ -48,23 +48,23 @@ import com.subspace.stickerlab.data.Element
 /** Opens the picture picker; the picked picture is imported into Media, then passed on (null = only import). */
 typealias MediaImporter = (then: ((String) -> Unit)?) -> Unit
 
-/** Pictures the scene shows: stickers' pictures (particle sprites are stickers too). */
-fun usedImages(doc: AnimDoc): Set<String> = doc.elements.filter { it.isSticker && it.image.isNotEmpty() }.map { it.image }.toSet()
+/** Pictures the scene shows: images' pictures (particle sprites are images too). */
+fun usedImages(doc: AnimDoc): Set<String> = doc.elements.filter { it.isImage && it.image.isNotEmpty() }.map { it.image }.toSet()
 
 /**
- * Media tab: every picture imported into the project, which stickers show it, and the unused
- * ones marked (they can be removed). New pictures can be imported here and added as stickers.
+ * Media tab: every picture imported into the project, which images show it, and the unused
+ * ones marked (they can be removed). New pictures can be imported here and added as images.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MediaPanel(
+fun MediaMenu(
     ui: EditorUi,
     vm: EditorViewModel,
     imageThumbs: Map<String, ImageBitmap>,
     onImport: MediaImporter,
 ) {
     val doc = ui.doc
-    val users: Map<String, List<Element>> = doc.elements.filter { it.isSticker && it.image.isNotEmpty() }.groupBy { it.image }
+    val users: Map<String, List<Element>> = doc.elements.filter { it.isImage && it.image.isNotEmpty() }.groupBy { it.image }
     val unused = imageThumbs.keys.filter { it !in users }
     var confirm by remember { mutableStateOf<List<String>?>(null) }
 
@@ -111,16 +111,16 @@ fun MediaPanel(
                 }
                 vm.imageSize(name)?.let { (w, h) -> Text("$w × $h px", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Text(
-                    if (isUnused) "Not shown by any sticker" else "Used by " + by.joinToString { it.name.ifBlank { it.kind.label } },
+                    if (isUnused) "Not shown by any image" else "Used by " + by.joinToString { it.name.ifBlank { it.kind.label } },
                     fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     color = if (isUnused) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            MiniButton(Icons.Filled.LibraryAdd, "Add as sticker") { vm.addStickerFromMedia(name) }
+            MiniButton(Icons.Filled.LibraryAdd, "Add as image") { vm.addImageFromMedia(name) }
             if (isUnused) MiniButton(Icons.Filled.Delete, "Remove", tint = MaterialTheme.colorScheme.error) { confirm = listOf(name) }
         }
     }
-    Hint("Tap a picture to select the sticker that shows it. Only unused pictures can be removed; pick another picture for a sticker in Element › Sticker.")
+    Hint("Tap a picture to select the image that shows it. Only unused pictures can be removed; pick another picture for an image in Element › Image.")
 
     confirm?.let { names ->
         AlertDialog(

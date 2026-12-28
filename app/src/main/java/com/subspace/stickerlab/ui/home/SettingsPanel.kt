@@ -44,7 +44,7 @@ val SETTINGS_TABS = listOf("Visual", "Interaction", "Performance", "Caching", "B
 @Composable
 fun SettingsTabs(tab: Int, onTab: (Int) -> Unit) {
     val debug = showsDebugTab(androidx.compose.ui.platform.LocalContext.current)
-    com.subspace.stickerlab.ui.common.NavTabs(if (debug) SETTINGS_TABS + "Debug" else SETTINGS_TABS, tab, Modifier.padding(bottom = 6.dp), height = 32.dp, onSelect = onTab)
+    com.subspace.stickerlab.ui.common.SubNavbar(if (debug) SETTINGS_TABS + "Debug" else SETTINGS_TABS, tab, Modifier.padding(bottom = 6.dp), height = 32.dp, onSelect = onTab)
 }
 
 /** The settings of tab [tab] ([SETTINGS_TABS]), each group a foldout. */
@@ -175,7 +175,7 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "Glare, Bones, material looks, large Node effects and some 20 others (Neon edges, Gooey, Inflate…) take shorter ways that can differ faintly (mostly on edges and glows), in the editor and in exports", prefs.fastApproximate, title = "Fast approximate effects",
                 ) { v -> set { it.copy(fastApproximate = v) } }
                 CompactToggle(
-                    "Stickers under warps drawn in the preview as exports draw them: sharper, no cut edges (slower; exports always do)", prefs.exactPreview, title = "Exact distortions",
+                    "Images under warps drawn in the preview as exports draw them: sharper, no cut edges (slower; exports always do)", prefs.exactPreview, title = "Exact distortions",
                 ) { v -> set { it.copy(exactPreview = v) } }
                 CompactToggle(
                     "While you edit an element, the elements below and above it are kept merged into one picture each, so a change redraws only it (Normal blend only; uses some GPU memory)", prefs.combineAround, title = "Layer Pre Merging",
@@ -249,7 +249,7 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
             }
             Foldout("settings/previewres", "Menu preview resolution", Icons.Filled.Image) {
                 PreviewPxSlider("Effect previews (px)", prefs.livePreview) { n -> set { it.copy(livePreviewPx = n) } }
-                Note("The live previews in the add-effect and add-motion menus, drawn on your sticker. Lower = drawn faster, less memory.")
+                Note("The live previews in the add-effect and add-motion menus, drawn on your image. Lower = drawn faster, less memory.")
                 Text("Preview frames", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
                 SegmentedBar(
                     AppSettings.PREVIEW_FRAME_DIVISORS.map { d -> if (d == 1) "All" else "÷$d" },
@@ -333,12 +333,12 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
             }
             Foldout("settings/cachedonly", "Cached previews only", Icons.Filled.Speed) {
                 CompactToggle(
-                    "Effect menu: previews drawn on your sticker (off: on a sample picture, faster)", prefs.effectPreviewsOnSticker, title = "Effect previews on my sticker",
+                    "Effect menu: previews drawn on your image (off: on a sample picture, faster)", prefs.effectPreviewsOnImage, title = "Effect previews on my image",
                 ) { v ->
-                    set { it.copy(effectPreviewsOnSticker = v) }
+                    set { it.copy(effectPreviewsOnImage = v) }
                 }
                 CompactToggle(
-                    "Motion menu: previews on the app logo only (nothing drawn on your sticker, faster)", prefs.cachedMotionPreviews, title = "Cached motion previews",
+                    "Motion menu: previews on the app logo only (nothing drawn on your image, faster)", prefs.cachedMotionPreviews, title = "Cached motion previews",
                 ) { v ->
                     set { it.copy(cachedMotionPreviews = v) }
                 }

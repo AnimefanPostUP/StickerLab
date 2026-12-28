@@ -56,7 +56,7 @@ fun shownOverlay(o: Overlay, prefs: AppSettings, placing: Boolean, bones: Boolea
 internal fun bonesShown(prefs: AppSettings, bonesTab: Boolean): Boolean =
     bonesTab || !prefs.overlayOff && OverlayPart.BONES.name !in prefs.overlayHidden
 
-/** Whether the bone screen draws the bones: always while they are placed ([RigMode.BONES]), else as its eye button says. */
+/** Whether the Bone Editor draws the bones: always while they are placed ([RigMode.BONES]), else as its eye button says. */
 internal fun bonesShown(prefs: AppSettings, mode: RigMode): Boolean = mode == RigMode.BONES || prefs.boneShowBones
 
 /** The helper drawings as [part]'s tile switches them; with all of them off, a tile switches on its part alone. */

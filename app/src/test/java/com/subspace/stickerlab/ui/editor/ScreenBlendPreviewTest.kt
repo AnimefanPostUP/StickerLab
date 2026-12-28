@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
 import com.subspace.stickerlab.anim.FrameRenderer
-import com.subspace.stickerlab.anim.StickerSource
+import com.subspace.stickerlab.anim.ImageSource
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementBlend

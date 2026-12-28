@@ -299,7 +299,7 @@ object Jiggle {
     }
 
     /**
-     * Live physics (the bone screen's drag handle): every bone a damped spring driven by how its
+     * Live physics (the Bone Editor's drag handle): every bone a damped spring driven by how its
      * root is accelerated, stepped in real time instead of solved over the loop. Same springs as
      * [solveFull]; time in loops.
      */

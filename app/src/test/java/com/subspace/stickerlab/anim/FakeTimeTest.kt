@@ -59,7 +59,7 @@ class FakeTimeTest {
 
     @Test
     fun contentIsWhereItIsAtItsOwnTime() {
-        val src = StickerSource { null }
+        val src = ImageSource { null }
         val inside = SceneEval(doc(slow), 0.5f, 128, src).state("m")!!.world
         val plainThen = SceneEval(doc(null), slow.warp(0.5f), 128, src).state("m")!!.world
         val plainNow = SceneEval(doc(null), 0.5f, 128, src).state("m")!!.world

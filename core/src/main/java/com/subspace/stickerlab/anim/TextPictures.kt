@@ -134,7 +134,7 @@ object Fonts {
 
 /**
  * The pictures of Text elements: the text drawn into a bitmap whose long edge is [edge] pixels,
- * then used like a sticker's picture (placed by the transform, effects on top). Kept per text,
+ * then used like an image's picture (placed by the transform, effects on top). Kept per text,
  * look and size (a few dozen), shared by every renderer. With text effects ([TextFx]) the letters
  * are drawn one by one into the frame instead, along the same [layout].
  */
@@ -145,20 +145,20 @@ object TextPictures {
 
     private data class Key(val t: TextSettings, val edge: Int)
 
-    private val cache = object : LinkedHashMap<Key, PreparedSticker>(MAX, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, PreparedSticker>?) = size > MAX
+    private val cache = object : LinkedHashMap<Key, PreparedImage>(MAX, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, PreparedImage>?) = size > MAX
     }
     private val layouts = object : LinkedHashMap<Key, TextLayout>(MAX, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, TextLayout>?) = size > MAX
     }
 
     /** The picture of [t] with a long edge of [edge] pixels; null = nothing to show (no text). */
-    fun get(t: TextSettings, edge: Int): PreparedSticker? {
+    fun get(t: TextSettings, edge: Int): PreparedImage? {
         if (t.text.isBlank()) return null
         val e = edge.coerceIn(16, 4096)
         val k = Key(t, e)
         synchronized(cache) { cache[k]?.let { return it } }
-        val p = PreparedSticker(render(t, e), null, e)
+        val p = PreparedImage(render(t, e), null, e)
         synchronized(cache) { cache[k] = p }
         return p
     }

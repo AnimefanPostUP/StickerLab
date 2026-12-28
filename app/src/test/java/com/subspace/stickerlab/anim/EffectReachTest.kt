@@ -53,7 +53,7 @@ class EffectReachTest {
     fun blurAtTheFrameEdgeSpreadsThePictureOutsideIn() {
         val n = 128
         val r = FrameRenderer(n, allowGpu = false)
-        val src = StickerSource { null }
+        val src = ImageSource { null }
         val plain = r.render(src, doc(blur = false), 0, 30, false)
         val blurred = r.render(src, doc(blur = true), 0, 30, false)
         val y = n / 2

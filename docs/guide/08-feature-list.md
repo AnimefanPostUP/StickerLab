@@ -30,12 +30,12 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 
 ## Scene
 
-- Stickers, text (18 fonts), shapes, particle systems, Panels (backgrounds), folders, Empties
+- Images, text (18 fonts), shapes, textures, particle systems, Panels (backgrounds), folders, Empties
 - **FX Bundle:** effects and motion for its parent, its content or everything below
 - **Fake motion**, **Fake time**, **Force field**
 - Nesting with position, rotation, scale and opacity taken over; linked copies
 - 12 blend modes between elements
-- Shape Builder: vector parts, painted pixel layers, masks and effects in a screen of its own
+- Texture Editor: vector parts, painted pixel layers, masks and effects in a screen of its own
 
 ## Camera and depth
 
@@ -84,7 +84,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - Buffers and Trail for pictures kept between frames; grab passes across the scene
 - Depth in and out, also per pixel
 - GLSL, HLSL and Shadertoy shaders, single code functions
-- Groups, jumps, junctions, pinned fields, node previews, value ranges, a split preview
+- Groups, jumps, junctions, fields as inputs of the effect, node previews, value ranges, a split preview
 - Saved as prefabs
 
 ## Particles

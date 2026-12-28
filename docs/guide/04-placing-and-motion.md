@@ -12,7 +12,7 @@
 2. Open the **Element** tab. Fold out **Transform** for X / Y, scale, rotation.
 3. Or use the **transform tools** on the preview (top left: Free, Move, Rotate, Scale) and drag.
 
-The other foldouts depend on the kind of element: the picture of a sticker, the font of a text,
+The other foldouts depend on the kind of element: the picture of an image, the font of a text,
 the settings of a particle system (count, life, emitter, speed, gravity, colors…), the anchor it
 turns around.
 
@@ -38,7 +38,7 @@ parts of its settings:
 
 ## Animated stickers: spritesheets and GIFs
 
-A sticker can play a **spritesheet**: one picture split into a grid of frames. Open the
+An image can play a **spritesheet**: one picture split into a grid of frames. Open the
 **Element** tab and fold out **Spritesheet**:
 
 - **Import GIF or spritesheet** picks a GIF, PNG or WebP. A GIF's frames are packed into a sheet
@@ -51,8 +51,8 @@ A sticker can play a **spritesheet**: one picture split into a grid of frames. O
   the length stay; the added frames are shown in brackets, for example *30 (+2)*.
 - **Offset** starts it at another frame; **Ping-pong** plays it forward, then back.
 
-Particles use it too: set a particle system's shape to **Sticker** and pick a sticker that has a
-spritesheet. **Sheet frames** then chooses how each particle plays it: with the sticker's timing, once
+Particles use it too: set a particle system's shape to **Image** and pick an image that has a
+spritesheet. **Sheet frames** then chooses how each particle plays it: with the image's timing, once
 over its life, a random still frame, or looping from its own start.
 
 ## The value popup: copy, paste, link
@@ -110,7 +110,7 @@ Bones make parts of a sticker swing and react to motion (ears, antennas, tails, 
 1. Add them as a motion: **Motion › + Add motion › Bones**. A **Bones** tab appears.
 2. In the **Bones** tab set the global feel: **floppiness**, **stiffness**, **springiness**,
    **smooth** skin, angle limits, painted weights on / off. The bone list is below.
-3. Tap **Edit bones** for the bone screen:
+3. Tap **Edit bones** for the **Bone Editor**:
    - the top half shows the element with a test motion and live physics,
    - the bottom half is where you edit,
    - the side rail has the modes: **Bones** (green + / red − joints), **Wire** (one bone),
@@ -139,7 +139,7 @@ thin line. With painted weights its share goes to the other bones; switched off 
 **Weight brush.** *Brush falloff* chooses how the brush fades to its rim; *Alpha* stops it at transparent places.
 A second finger moves the view and takes back the stroke it began with.
 
-**Animate bones (keyframes).** In the bone screen pick **Animate** (or tap **Animate bones** in the Bones tab).
+**Animate bones (keyframes).** In the Bone Editor pick **Animate** (or tap **Animate bones** in the Bones tab).
 The split view makes room for a timeline under the rig view and the rig shows its animated pose at the playhead.
 - Tap a bone to pick it. Press **● Record**, then grab a bone and move it: every bone that moves gets a keyframe at the
   playhead (a red frame shows that recording is on; bones can only be grabbed while recording). The first keyframe of a

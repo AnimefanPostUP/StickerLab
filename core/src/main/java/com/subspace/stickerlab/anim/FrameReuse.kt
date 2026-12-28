@@ -22,10 +22,10 @@ object FrameReuse {
     @Volatile var enabled = true
 
     /** Per frame: true = it looks the same in [a0] and [b0]; null = none does. */
-    fun same(a0: AnimDoc, b0: AnimDoc, size: Int, src: StickerSource): BooleanArray? =
+    fun same(a0: AnimDoc, b0: AnimDoc, size: Int, src: ImageSource): BooleanArray? =
         if (!enabled) null else runCatching { compute(Migration.upgrade(a0), Migration.upgrade(b0), size, src) }.getOrNull()
 
-    private fun compute(a: AnimDoc, b: AnimDoc, size: Int, src: StickerSource): BooleanArray? {
+    private fun compute(a: AnimDoc, b: AnimDoc, size: Int, src: ImageSource): BooleanArray? {
         val n = a.output.frames
         if (n != b.output.frames || n < 1) return null
         // moments mixed with others, live values, whole pictures read by others
@@ -69,7 +69,7 @@ object FrameReuse {
     /** [d] without the elements [ids] and their curves, and without what is only for the editor. */
     private fun without(d: AnimDoc, ids: Set<String>) = d.copy(
         elements = d.elements.filter { it.id !in ids }, drivers = d.drivers.filter { Props.elementOf(it.path) !in ids },
-        output = OutputSettings(frames = d.output.frames), ranges = emptyList(), freeSlides = emptyList(), markers = emptyList(), inputs = emptyList(),
+        output = OutputSettings(frames = d.output.frames), ranges = emptyList(), freeSlides = emptyList(), markers = emptyList(), globals = emptyList(),
     )
 
     /** Drawn onto what is below it and nothing more: no container, nothing cut out of the frame or drawn after the camera. */

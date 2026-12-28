@@ -66,13 +66,13 @@ object LoopPeriod {
     val TIMELESS: Map<ModType, List<String>> = listed(TIMELESS_NAMES)
 
 
-    private class Cached(val doc: AnimDoc, val size: Int, val src: StickerSource, val generation: Int, val info: Info)
+    private class Cached(val doc: AnimDoc, val size: Int, val src: ImageSource, val generation: Int, val info: Info)
 
     private val cache = ArrayDeque<Cached>()
 
     /** [of], remembered for the last few documents (asked for every layer of every frame). */
-    fun cached(doc: AnimDoc, size: Int, src: StickerSource): Info {
-        val gen = (src as? StickerCache)?.generation ?: 0
+    fun cached(doc: AnimDoc, size: Int, src: ImageSource): Info {
+        val gen = (src as? ImageCache)?.generation ?: 0
         synchronized(cache) {
             cache.firstOrNull { it.doc === doc && it.size == size && it.src === src && it.generation == gen }?.let { return it.info }
         }
@@ -84,14 +84,14 @@ object LoopPeriod {
         return info
     }
 
-    fun of(doc: AnimDoc, size: Int, src: StickerSource): Info {
+    fun of(doc: AnimDoc, size: Int, src: ImageSource): Info {
         val n = doc.output.frames
         val none = Info(n, n, emptyMap())
         if (!enabled || n < 2) return none
         return runCatching { compute(doc, n, size, src) }.getOrDefault(none)
     }
 
-    private fun compute(doc: AnimDoc, n: Int, size: Int, src: StickerSource): Info {
+    private fun compute(doc: AnimDoc, n: Int, size: Int, src: ImageSource): Info {
         val none = Info(n, n, emptyMap())
         if (doc.livePose != null || doc.links.isNotEmpty()) return none
         if (doc.elements.any { it.kind == ElementKind.FAKE_TIME || it.kind == ElementKind.FAKE_MOTION }) return none
@@ -160,7 +160,7 @@ object LoopPeriod {
 
     /** What must hold for period p besides the element's place; null = it never repeats. */
     private fun drawnChecks(el: Element, n: Int, size: Int): List<(Int) -> Boolean>? {
-        if (el.kind != ElementKind.STICKER && el.kind != ElementKind.TEXT && el.kind != ElementKind.SHAPE) return null
+        if (!el.kind.pictured) return null
         if (el.parentBone != null || el.sheet.active || el.art?.let { com.subspace.stickerlab.art.ArtPictures.changes(it) } == true || FrameRenderer.textMods(el).isNotEmpty()) return null
         if (el.motion.on && "bones" in el.motion.components() && el.motion.isOn("bones")) return null
         return modChecks(el, n, size)

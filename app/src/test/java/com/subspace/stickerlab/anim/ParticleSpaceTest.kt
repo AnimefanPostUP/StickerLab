@@ -85,8 +85,8 @@ class ParticleSpaceTest {
             joints = listOf(Joint("a", 0f, 0f), Joint("b", 0f, 0.2f), Joint("c", 0f, 0.4f), Joint("d", 0f, 0.6f)),
             bones = listOf(Bone("b1", "a", "b"), Bone("b2", "b", "c", inHierarchy = true), Bone("b3", "c", "d")),
         )
-        val owner = Element(id = "o", kind = ElementKind.STICKER, rig = rig)
-        val hat = Element(id = "h", kind = ElementKind.STICKER, parentId = "o", parentBone = "b3")
+        val owner = Element(id = "o", kind = ElementKind.IMAGE, rig = rig)
+        val hat = Element(id = "h", kind = ElementKind.IMAGE, parentId = "o", parentBone = "b3")
         val doc = AnimDoc(version = 2, elements = listOf(owner, hat))
         assertEquals(listOf("b2", "b3"), hierarchyBones(doc, owner).map { it.id })
     }

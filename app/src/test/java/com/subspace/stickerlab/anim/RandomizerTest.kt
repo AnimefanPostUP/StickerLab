@@ -5,7 +5,7 @@ import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.GradientStop
 import com.subspace.stickerlab.data.Gradients
-import com.subspace.stickerlab.data.InputVariable
+import com.subspace.stickerlab.data.GlobalVariable
 import com.subspace.stickerlab.data.ModType
 import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.data.VarType
@@ -73,9 +73,9 @@ class RandomizerTest {
 
     @Test
     fun gradientVariableDrivesBoundEffectsBothWays() {
-        val v = InputVariable(id = "g", name = "G", type = VarType.GRADIENT, stops = listOf(GradientStop(0f, 0xFF000000.toInt()), GradientStop(1f, -1)))
+        val v = GlobalVariable(id = "g", name = "G", type = VarType.GRADIENT, stops = listOf(GradientStop(0f, 0xFF000000.toInt()), GradientStop(1f, -1)))
         val m = VisualMod.create(ModType.GRADIENT).copy(id = "m", gradientVar = "g")
-        val doc = AnimDoc(version = 2, elements = listOf(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(m))), variables = listOf(v))
+        val doc = AnimDoc(version = 2, elements = listOf(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(m))), variables = listOf(v))
         val applied = Variables.apply(doc)
         assertEquals(v.gradient, Gradients.stops(applied.element("s")!!.mod("m")!!))
         // the effect's stops edited directly: the variable follows

@@ -1075,11 +1075,11 @@ internal fun fmt(v: Float, step: Float): String = when {
     else -> "%.3f".format(v)
 }
 
-/** The purple of what is pinned: a value of a node that also shows in the Effects tab ([NodeGraph.exposed]). */
+/** The purple of an Input: a value of a node that also shows in the Effects tab ([NodeGraph.exposed]). */
 internal val PIN_PURPLE = Color(0xFFA21CF0)
 
-/** A purple frame (and a breath of it over the field) around a pinned value. */
-internal fun Modifier.pinMark(on: Boolean, corner: Float = 4f): Modifier = if (!on) this else drawWithContent {
+/** A purple frame (and a breath of it over the field) around an Input value. */
+internal fun Modifier.inputMark(on: Boolean, corner: Float = 4f): Modifier = if (!on) this else drawWithContent {
     drawContent()
     val w = 2.dp.toPx(); val r = androidx.compose.ui.geometry.CornerRadius(corner.dp.toPx())
     drawRoundRect(PIN_PURPLE.copy(alpha = 0.10f), cornerRadius = r)
@@ -1098,8 +1098,8 @@ internal fun InputRow(n: GNode, s0: Sock, ed: NodeEd, m: VisualMod, linked: Bool
     Row(
         Modifier.fillMaxWidth().height(height.dp)
             .padding(start = 10.dp, end = 6.dp)
-            // (numbers carry the mark themselves: x and y can be pinned one by one)
-            .pinMark(!linked && s.type == ST.COLOR && key in exposed),
+            // (numbers carry the mark themselves: x and y can be Inputs one by one)
+            .inputMark(!linked && s.type == ST.COLOR && key in exposed),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         when {
@@ -1185,7 +1185,7 @@ private fun HueStrip(c: Int, modifier: Modifier = Modifier, onChange: (Int) -> U
     )
 }
 
-/** A color to pick (tap) or to animate, link and show in the Effects tab ([onLongClick]: the property popup). */
+/** A color to pick (tap) or to animate, link and show in the Effects tab ([onLongClick]: the property panel). */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Swatch(c: Int, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
@@ -1200,7 +1200,7 @@ private fun Swatch(c: Int, onLongClick: (() -> Unit)? = null, onClick: () -> Uni
  * A number drawn as the Effects tab's sliders are: the track shows what it drives ([track], e.g. a
  * hue gradient for a hue) and is tinted by its kind ([SliderKind]); a bounded value fills from
  * its neutral point to the value. Drag sideways to scrub (finer when zoomed in). The value on the
- * right: tap for the property popup (animate, link, input field, show in the Effects tab), as on
+ * right: tap for the property panel (animate, link, global, input of the effect), as on
  * the Effects sliders; double tap it or the track to reset to [def]; hold to type a number. Its value is effect
  * value [key].
  */
@@ -1227,7 +1227,7 @@ internal fun NumField(
     val outline = MaterialTheme.colorScheme.outline
     val border = sk.tint?.let { lerp(MaterialTheme.colorScheme.outlineVariant, it, 0.35f) } ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     // whole numbers without a range of their own: drawn over −32 … 32 ([intRange])
-    // a range set in the property popup (Range) comes first
+    // a range set in the property panel (Range) comes first
     val own = host?.range(path)?.takeIf { it.endInclusive > it.start }
     val shownRange = own ?: if (max - min <= 1000f && max > min) min..max else if (step >= 1f) intRange(min, max, value) else null
     val bounded = shownRange != null
@@ -1267,7 +1267,7 @@ internal fun NumField(
                 }
             }
             .border(1.dp, border, shape)
-            .pinMark(m.graph?.exposed?.contains(key) == true)
+            .inputMark(m.graph?.exposed?.contains(key) == true)
             .claimsCanvas()
             .doubleTapReset { ed.setParam(key, def, false) }
             .pointerInput(key, step, min, max, lo, hi) {
@@ -1299,7 +1299,7 @@ internal fun NumField(
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 color = when { max - min <= 1000f && (value < min || value > max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
                 textDecoration = TextDecoration.Underline,
-                // only the value takes taps (the field drags, and resets with a double tap): tap: the property popup, double tap: reset, hold: type a number
+                // only the value takes taps (the field drags, and resets with a double tap): tap: the property panel, double tap: reset, hold: type a number
                 modifier = Modifier.onSizeChanged { valueW = it.width }.padding(start = 4.dp).combinedClickable(
                     onDoubleClick = { ed.setParam(key, def, false) },
                     onLongClick = { typing = true },
@@ -1485,7 +1485,7 @@ private fun PropRow(n: GNode, p: Prop, ed: NodeEd) {
     }
 }
 
-/** The Picture node's element: the pictures of the scene (stickers, texts, shapes) but this element. */
+/** The Picture node's element: the pictures of the scene (images, texts, shapes) but this element. */
 /**
  * The Shader node's row: the shader's name (or why it does not work); a tap opens the code editor
  * ([ShaderImportDialog], also for pasting HLSL). Its settings are the sockets below.
@@ -1530,7 +1530,7 @@ private fun PictureRow(n: GNode, ed: NodeEd) {
                 .clickable { open = true }.padding(horizontal = 6.dp, vertical = 3.dp),
         )
         DropdownMenu(open, { open = false }) {
-            if (els.isEmpty()) Text("No other stickers, texts or shapes in the scene", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+            if (els.isEmpty()) Text("No other images, texts or shapes in the scene", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
             els.forEach { el ->
                 DropdownMenuItem(
                     text = { Text(el.name.ifBlank { el.kind.label }, fontSize = 13.sp) },
@@ -1704,7 +1704,7 @@ private fun RampBar(id: String, m: VisualMod, modifier: Modifier) {
 @Composable
 internal fun RampEditor(id: String, ed: NodeEd, m: VisualMod, onDone: () -> Unit, modifier: Modifier = Modifier) {
     val st = rampStops(m, id).map { Gradients.Stop(it.first.coerceIn(0f, 1f), it.second) }
-    // the picker and the property popup work on stored values: the stops are written out first
+    // the picker and the property panel work on stored values: the stops are written out first
     fun stored() {
         val mm = ed.mod()
         val n = NodePlansProp.ramp(mm, id)

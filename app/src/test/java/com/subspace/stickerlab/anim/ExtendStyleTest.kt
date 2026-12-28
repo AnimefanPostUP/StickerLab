@@ -23,7 +23,7 @@ class ExtendStyleTest {
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 8), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.6f), mods = listOf(m)),
         ))
-        return FrameRenderer(n, allowGpu = false).render(StickerSource { null }, d, frame, 8)
+        return FrameRenderer(n, allowGpu = false).render(ImageSource { null }, d, frame, 8)
     }
 
     /** Pixels that differ by more than rounding. */

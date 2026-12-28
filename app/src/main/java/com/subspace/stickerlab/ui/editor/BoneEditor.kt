@@ -112,14 +112,14 @@ private val PLUS_YELLOW = Color(0xFFF9A825)
 private val MINUS_RED = Color(0xFFC62828)
 
 /**
- * The bone screen: the rig element on its own (the scene optional), still. The tools sit in a
+ * The Bone Editor: the rig element on its own (the scene optional), still. The tools sit in a
  * narrow rail on one side (modes on top, then the mode's tools, then its sliders, upright);
  * lock, bones and settings at the top right; with the rig unlocked a handle at the bottom
  * right drags the element and lets its bones swing (live physics, back when let go). The
  * split view plays the element with a test motion above the rig (own zoom and pan each).
  */
 @Composable
-fun BoneScreen(
+fun BoneEditor(
     ui: EditorUi,
     vm: EditorViewModel,
     prefs: AppSettings,
@@ -214,7 +214,7 @@ fun BoneScreen(
                         onTap = {}, onPick = { _, _ -> },
                         shift = physShift,
                     )
-                    EditViewButtons(tool, prefs, vm, editView, onFit = { editView = PreviewView(zoom = 0.8f) }, onSettings = { settingsOpen = !settingsOpen })
+                    BoneViewButtons(tool, prefs, vm, editView, onFit = { editView = PreviewView(zoom = 0.8f) }, onSettings = { settingsOpen = !settingsOpen })
                     if (rendering) {
                         androidx.compose.material3.CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(10.dp).size(18.dp), strokeWidth = 2.dp)
                     }
@@ -249,7 +249,7 @@ fun BoneScreen(
             height = settingsHeight(prefs, landscape),
             onHeight = { keepSettingsHeight(vm.appPrefs, landscape, it) },
             edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
-            header = { Text("Bone screen", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
+            header = { Text("Bone Editor", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
         ) {
             BoneSettings(prefs, vm, ui.doc)
         }
@@ -266,24 +266,24 @@ fun BoneScreen(
 
 /** Top right of the rig view: lock (rest pose / simulated), bones on / off, fit, settings. */
 @Composable
-private fun BoxScope.EditViewButtons(tool: RigTool, prefs: AppSettings, vm: EditorViewModel, view: PreviewView, onFit: () -> Unit, onSettings: () -> Unit) {
+private fun BoxScope.BoneViewButtons(tool: RigTool, prefs: AppSettings, vm: EditorViewModel, view: PreviewView, onFit: () -> Unit, onSettings: () -> Unit) {
     Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (view != PreviewView(zoom = 0.8f)) {
-            HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = onFit)
+            ViewButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = onFit)
         }
-        if (tool.mode != RigMode.ANIMATE) HoldIconButton(
+        if (tool.mode != RigMode.ANIMATE) ViewButton(
             if (tool.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
             if (tool.locked) "Locked: rest pose (tap for the simulated pose)" else "Simulated pose: drag the handle (tap to lock in the rest pose)",
             tool.locked,
             onClick = { vm.setRigLocked(!tool.locked) },
         )
         // (while placing bones they always show)
-        if (tool.mode != RigMode.BONES) HoldIconButton(
+        if (tool.mode != RigMode.BONES) ViewButton(
             if (prefs.boneShowBones) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
             if (prefs.boneShowBones) "Hide the bones" else "Show the bones", prefs.boneShowBones,
             onClick = { vm.appPrefs.update { it.copy(boneShowBones = !it.boneShowBones) } },
         )
-        HoldIconButton(Icons.Filled.Menu, "Bone screen settings", false, onClick = onSettings)
+        ViewButton(Icons.Filled.Menu, "Bone Editor settings", false, onClick = onSettings)
     }
 }
 
@@ -391,8 +391,8 @@ private fun TestView(
             }
         }
         Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (!view.isDefault) HoldIconButton(Icons.Filled.CenterFocusStrong, "Fit", false, onClick = { onView(PreviewView()) })
-            HoldIconButton(
+            if (!view.isDefault) ViewButton(Icons.Filled.CenterFocusStrong, "Fit", false, onClick = { onView(PreviewView()) })
+            ViewButton(
                 if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", false,
                 onClick = { vm.setTestPlaying(!playing) },
             )
@@ -406,7 +406,7 @@ private fun TestView(
     }
 }
 
-/** The settings hover panel of the bone screen. */
+/** The settings hover panel of the Bone Editor. */
 @Composable
 private fun ColumnScope.BoneSettings(prefs: AppSettings, vm: EditorViewModel, doc: com.subspace.stickerlab.data.AnimDoc) {
     CompactToggle("Split screen (animated on top, in landscape on the left)", prefs.boneSplit) { v -> vm.appPrefs.update { it.copy(boneSplit = v) } }

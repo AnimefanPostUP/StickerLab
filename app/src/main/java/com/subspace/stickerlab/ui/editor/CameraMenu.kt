@@ -35,7 +35,7 @@ import com.subspace.stickerlab.data.Props
 
 /** The Camera's Element tab: its lens (zoom, stretch, framing, roll and the fake field of view). */
 @Composable
-fun CameraLensPanel(ui: EditorUi, vm: EditorViewModel) {
+fun CameraMenu(ui: EditorUi, vm: EditorViewModel) {
     val cam = ui.doc.camera
     val doc = ui.doc
     val changed = !LensSpecs.isDefault(cam.lens)

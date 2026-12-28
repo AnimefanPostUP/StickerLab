@@ -40,7 +40,7 @@ class PinnedFieldTest : RealEditor() {
         val none = shot("pin0.png")
         val el = vm.ui.value.selected!!.id
         val keys = (g.nodes.filter { it.type != NodeLib.OUTPUT }.mapNotNull { n -> exposable(g, n) { _, _ -> 0 }.takeIf { n.id != "q3" }?.lastOrNull()?.first } + g.nodes.filter { it.id == "q2" }.flatMap { n -> exposable(g, n) { _, _ -> 0 }.map { it.first }.filter { "tint" in it } } +
-            StackPin.key("in", fx.spec.params.first().key, color = false)).distinct()
+            StackInput.key("in", fx.spec.params.first().key, color = false)).distinct()
         var before = none
         for (k in keys) {
             vm.toggleNodeExposed(el, "nx", k); idle(20)

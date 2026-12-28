@@ -27,7 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class CutShapeTest {
     private val s = 120
-    private val src = StickerSource { null }
+    private val src = ImageSource { null }
 
     private fun bg(cut: Int, element: String? = null, shape: Int = 2, size: Float = 0.9f, turn: Float = 0f, blend: ModBlend = ModBlend.BEHIND, color: Int = Color.RED) =
         VisualMod.create(ModType.BACKGROUND).copy(id = "m",
@@ -53,7 +53,7 @@ class CutShapeTest {
         val whole = s * s
         assertEquals(whole, filled(draw(back(bg(0)))))
         for (k in ParticleSpecs.SHAPES.indices) {
-            if (k == ParticleSpecs.SHAPE_STICKER) continue
+            if (k == ParticleSpecs.SHAPE_IMAGE) continue
             val b = draw(back(bg(ModSpecs.CUT_PARTICLE, shape = k)))
             val visible = (0 until s).sumOf { y -> (0 until s).count { x -> Color.alpha(b.getPixel(x, y)) > 10 } }
             assertTrue("${ParticleSpecs.SHAPES[k]}: $visible of $whole", visible in 30 until whole)

@@ -140,7 +140,7 @@ class SettingsCameraExtTest {
     )
     private fun with(type: ModType, vararg p: Pair<String, Float>) = VisualMod.create(type).let { it.copy(params = it.params + p) }
     private fun frames(e: Element) = (0 until 12).map {
-        FrameRenderer(size, allowGpu = false).render(StickerSource { null }, AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 12), elements = listOf(e)), it, 12).px()
+        FrameRenderer(size, allowGpu = false).render(ImageSource { null }, AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 12), elements = listOf(e)), it, 12).px()
     }
     private fun differ(a: List<IntArray>, b: List<IntArray>) = a.indices.any { !a[it].contentEquals(b[it]) }
 
@@ -165,7 +165,7 @@ class SettingsCameraExtTest {
     @Test fun rattle() {
         fun at(m: VisualMod): IntArray {
             val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            FrameRenderer(size, allowGpu = false).render(StickerSource { null }, AnimDoc(version = Migration.VERSION, elements = listOf(star(m))), 0.76f, out)
+            FrameRenderer(size, allowGpu = false).render(ImageSource { null }, AnimDoc(version = Migration.VERSION, elements = listOf(star(m))), 0.76f, out)
             return out.px()
         }
         assertTrue(!at(with(ModType.COASTER_DIP)).contentEquals(at(with(ModType.COASTER_DIP, "rattle" to 5f))))

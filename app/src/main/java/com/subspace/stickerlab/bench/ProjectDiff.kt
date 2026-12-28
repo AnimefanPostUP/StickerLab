@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import com.subspace.stickerlab.anim.Drawing
 import com.subspace.stickerlab.anim.FrameRenderer
 import com.subspace.stickerlab.anim.GpuFx
-import com.subspace.stickerlab.anim.StickerCache
+import com.subspace.stickerlab.anim.ImageCache
 import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.data.ModType
 import java.io.File
@@ -34,7 +34,7 @@ private fun compare(dir: File, name: String, px: Int, found: MutableList<Found>,
     val doc = LabStore.loadDoc(dir)
     val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
     val images = names.mapNotNull { n -> runCatching { n to LabStore.loadImage(dir, n) }.getOrNull() }.toMap()
-    val src = StickerCache({ images }) { el -> ceil(px * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+    val src = ImageCache({ images }) { el -> ceil(px * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
     val n = doc.output.frames.coerceAtLeast(1)
     val count = minOf(n, FRAMES)
     val was = Drawing.now()
