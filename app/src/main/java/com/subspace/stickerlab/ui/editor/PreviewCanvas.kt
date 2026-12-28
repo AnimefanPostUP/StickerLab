@@ -463,6 +463,8 @@ private fun DrawScope.drawBones(
     opacity: Float, others: Float,
 ) {
     val full = (if (boneSystem.editing) 1f else 0.8f) * opacity
+    // (what marks the picked ones takes half of it only: it shows on faint bones too)
+    val mark = (if (boneSystem.editing) 1f else 0.8f) * (1f + opacity) / 2f
     val faint = full * if (boneSystem.bones.any { it.selected }) others else 1f
     val triangles = !boneSystem.editing || boneSystem.mode != BoneMode.BONES
     val lines = !triangles || boneSystem.mode == BoneMode.BRUSH || boneSystem.mode == BoneMode.WIRE
@@ -474,7 +476,7 @@ private fun DrawScope.drawBones(
         val p = pt(b.x1, b.y1); val q = pt(b.x2, b.y2)
         if (b.plain) {
             // it only joins others: a thin line
-            if (b.selected) drawLine(if (b.strong) PICKED else accent.copy(alpha = 0.7f * a), p, q, 9.dp.toPx(), cap = StrokeCap.Round)
+            if (b.selected) drawLine(if (b.strong) PICKED.copy(alpha = mark) else accent.copy(alpha = 0.7f * mark), p, q, 9.dp.toPx(), cap = StrokeCap.Round)
             drawLine(Color.Black.copy(alpha = 0.55f * a), p, q, 3.5.dp.toPx(), cap = StrokeCap.Round)
             drawLine(Color(0xFFCFD8DC).copy(alpha = a), p, q, 1.5.dp.toPx(), cap = StrokeCap.Round)
             continue
@@ -487,14 +489,14 @@ private fun DrawScope.drawBones(
             val side = Offset(-(q.y - p.y) / long * half, (q.x - p.x) / long * half)
             val tri = Path().apply { moveTo(p.x + side.x, p.y + side.y); lineTo(q.x, q.y); lineTo(p.x - side.x, p.y - side.y); close() }
             fun edge(c: Color, dp: Float) = drawPath(tri, c, style = Stroke(dp.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
-            if (b.selected && b.strong) edge(PICKED, 12f) else if (b.selected) edge(accent.copy(alpha = 0.7f * a), 10f)
+            if (b.selected && b.strong) edge(PICKED.copy(alpha = mark), 12f) else if (b.selected) edge(accent.copy(alpha = 0.7f * mark), 10f)
             edge(Color.Black.copy(alpha = 0.7f * a), 5f)
             drawPath(tri, (b.color?.let { Color(it) } ?: boneColor).copy(alpha = (if (lines) 0.35f else 0.9f) * a))
             edge(Color.White.copy(alpha = a), 1.8f)
             if (!lines) continue
         }
         // Wire mode: the bone being edited, haloed
-        if (b.selected && !triangles) drawLine(if (b.strong) PICKED else accent.copy(alpha = 0.55f * a), p, q, w + 9.dp.toPx(), cap = StrokeCap.Round)
+        if (b.selected && !triangles) drawLine(if (b.strong) PICKED.copy(alpha = mark) else accent.copy(alpha = 0.55f * mark), p, q, w + 9.dp.toPx(), cap = StrokeCap.Round)
         val dash = if (b.stiffness < 0.35f) PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), (2f + 6f * (0.35f - b.stiffness) * 3f).dp.toPx())) else null
         val path = Path()
         val len = (q - p).getDistance()
@@ -568,7 +570,7 @@ private fun DrawScope.drawBones(
     for (j in boneSystem.joints) {
         val p = pt(j.x, j.y)
         val r = (if (j.selected) 7 else 5.5f).toFloat().dp.toPx()
-        val a = if (j.selected) full else faint
+        val a = if (j.selected) mark else faint
         drawCircle(Color.Black.copy(alpha = 0.5f * a), r + 1.5.dp.toPx(), p)
         drawCircle(if (j.selected) accent.copy(alpha = a) else Color.White.copy(alpha = a), r, p)
         drawCircle(boneColor.copy(alpha = a), r, p, style = Stroke(2.dp.toPx()))
