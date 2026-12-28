@@ -32,6 +32,23 @@ object BoneSolver {
     /** Solutions of the last few documents (by identity: each edit makes a new one). */
     private val docs = ArrayDeque<Pair<AnimDoc, HashMap<String, JiggleSol>>>()
 
+    /** The last documents without what the bones do not depend on ([moves]), and the last one asked for. */
+    private val bare = ArrayDeque<AnimDoc>()
+    private var lastOf: Pair<java.lang.ref.WeakReference<AnimDoc>, AnimDoc>? = null
+
+    /**
+     * [d] as far as its bones' swing goes: without the effects but the Bones. The same object for documents that only differ
+     * in other effects, so what was solved for one is there for the next.
+     */
+    fun moves(d: AnimDoc): AnimDoc = synchronized(bare) {
+        lastOf?.let { (of, b) -> if (of.get() === d) return b }
+        val b = d.copy(elements = d.elements.map { e -> if (e.mods.all { it.type == com.subspace.stickerlab.data.EffectType.BEND }) e else e.copy(mods = e.mods.filter { it.type == com.subspace.stickerlab.data.EffectType.BEND }) })
+        val same = bare.firstOrNull { it == b }?.also { bare.remove(it) } ?: b
+        bare.addFirst(same); if (bare.size > 6) bare.removeLast()
+        lastOf = java.lang.ref.WeakReference(d) to same
+        same
+    }
+
     private fun cacheOf(d: AnimDoc): HashMap<String, JiggleSol> {
         docs.firstOrNull { it.first === d }?.let { return it.second }
         if (docs.size >= 4) docs.removeLast()
@@ -46,8 +63,9 @@ object BoneSolver {
         val amount = m.p("amount"); val stiff = m.p("stiffness"); val spring = m.p("spring")
         val limit = if (m.p("limits") > 0.5f) m.p("limit") / 100f else -1f
         val keyedPhysics = el.boneSystem.anim.takeIf { it.active && it.physics }
-        val key = "${el.id}/${ev.size}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}/${plan.key}"
-        synchronized(this) { cacheOf(ev.base)[key]?.let { return it } }
+        val key = "${el.id}/${ev.size}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}/${plan.key}/${(ev.source as? ImageCache)?.generation}"
+        val moves = moves(ev.base)
+        synchronized(this) { cacheOf(moves)[key]?.let { return it } }
         val tree = plan.tree
         busy.set(true)
         var rough = false
@@ -63,7 +81,7 @@ object BoneSolver {
         } finally {
             busy.set(false)
         }
-        if (!rough) synchronized(this) { cacheOf(ev.base)[key] = sol }
+        if (!rough) synchronized(this) { cacheOf(moves)[key] = sol }
         return sol
     }
 
@@ -3007,6 +3025,7 @@ class FrameRenderer(
     /** Bend / Jiggle solutions of the current document: (element, settings) → bend angles over the loop. */
     private var jiggleDoc: AnimDoc? = null
     private val jiggleCache = HashMap<String, JiggleSol>()
+    private var jigglePictures = 0
 
     /** [st]'s bone system at the scene's time, its bones turned by the solved floppiness. */
     private fun boneSystemPose(ev: SceneEval, st0: ElementState, amount: Float, stiff: Float, spring: Float, limit: Float, tt: Float = ev.t): BonePose? {
@@ -3021,10 +3040,11 @@ class FrameRenderer(
         ev.base.livePose?.takeIf { tt == ev.t && it.elementId == el.id && it.angles.size == tree.size }?.let { lp ->
             return BonePose(tree, st.world, Jiggle.pose(tree, lp.angles, s, lp.stretch), s, skin, lp.grid)
         }
-        if (jiggleDoc !== ev.base) { jiggleDoc = ev.base; jiggleCache.clear() }
+        val moves = BoneSolver.moves(ev.base); val pictures = (ev.source as? ImageCache)?.generation ?: 0
+        if (jiggleDoc !== moves || jigglePictures != pictures) { jiggleDoc = moves; jigglePictures = pictures; jiggleCache.clear() }
         val keyedPhysics = el.boneSystem.anim.takeIf { it.active && it.physics }
         val key = "${el.id}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}/${plan.key}"
-        val sol = jiggleCache.getOrPut(key) { SharedWork.solution(ev.base, ev.source, size, key) {
+        val sol = jiggleCache.getOrPut(key) { SharedWork.solution(moves, ev.source, size, key) {
             val worlds = List(Jiggle.N) { k ->
                 if (k == 0 && ev.t == 0f) st.felt
                 else evalAt(ev.base, ev.source, k / Jiggle.N.toFloat(), ev).state(el.id)?.felt ?: st.felt

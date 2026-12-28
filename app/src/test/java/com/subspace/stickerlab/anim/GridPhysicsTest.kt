@@ -192,6 +192,37 @@ class GridPhysicsTest {
         assertTrue(at(d, true).grid!!.d.contentEquals(new.d))
     }
 
+    /** One net does for the picture at every size it is drawn at, and changing other effects does not work it out again. */
+    @Test fun oneNetForAllSizes() {
+        val art = prep.bitmap
+        fun at(d: AnimDoc, size: Int): GridNow {
+            val src = ImageCache({ mapOf("i" to art) }) { kotlin.math.ceil(size * 0.7f * 1.3f).toInt() }
+            return SceneEval(d, 0.3f, size, src).boneNow("e")!!.grid!!
+        }
+        val d = doc(chain, grid + ("gridHold" to 0.35f))
+        val first = at(d, 384); val was = GridPhysics.runs
+        for (size in listOf(96, 128, 200, 256)) assertTrue("$size", at(d, size).d.contentEquals(first.d))
+        val other = d.copy(elements = d.elements.map { it.copy(mods = it.mods + Effect.create(EffectType.HUE_CYCLE)) })
+        assertTrue(BoneSolver.moves(other) === BoneSolver.moves(d))
+        assertTrue(at(other, 384).d.contentEquals(first.d))
+        assertEquals(was, GridPhysics.runs)
+        // what the bones do depend on works out a new one
+        at(d.copy(elements = d.elements.map { it.copy(motion = MotionSettings().added("shake")) }), 384)
+        assertEquals(was + 1, GridPhysics.runs)
+        at(doc(chain, grid + ("gridHold" to 0.4f)), 384)
+        assertEquals(was + 2, GridPhysics.runs)
+    }
+
+    /** A picture's edge may lie a spot off at another size; a hole in it is another picture. */
+    @Test fun aHoleIsAnotherPicture() {
+        val n = 128
+        fun mask(r: Int, hole: Int) = PictureMask(n, ByteArray(n * n) { i -> val x = i % n - 64; val y = i / n - 64; if (x * x + y * y < r * r && x * x + y * y >= hole * hole) -1 else 0 }, 0.5f)
+        assertTrue(mask(50, 0).near(mask(51, 0)))
+        assertTrue(!mask(50, 0).near(mask(50, 5)) && !mask(50, 5).near(mask(50, 0)))
+        assertTrue(!mask(50, 0).near(mask(56, 0)))
+        assertEquals(mask(50, 0), mask(50, 0))
+    }
+
     /** With GRID_DUMP set: a net, what drives it and what comes of it, for running the shader against. */
     @Test fun dump() {
         val dir = System.getenv("GRID_DUMP") ?: return

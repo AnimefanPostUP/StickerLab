@@ -32,6 +32,22 @@ class PictureMask(
     private val on = BooleanArray(n * n) { (alpha[it].toInt() and 255) >= least }
     val empty: Boolean = on.none { it }
 
+    /** The same spots count as picture: a picture drawn anew that looks the same is the same. */
+    override fun equals(other: Any?) = this === other || other is PictureMask && walls === other.walls && n == other.n && on.contentEquals(other.on)
+    override fun hashCode() = on.contentHashCode()
+
+    /** As [equals], but for spots along the picture's edges: it was drawn at another size. */
+    fun near(o: PictureMask): Boolean {
+        if (this === o) return true
+        if (walls !== o.walls || n != o.n) return false
+        fun around(p: Int, m: PictureMask, v: Boolean): Boolean {
+            val x = p % n; val y = p / n
+            for (b in max(0, y - EDGE)..min(n - 1, y + EDGE)) for (a in max(0, x - EDGE)..min(n - 1, x + EDGE)) if (m.on[b * n + a] == v) return true
+            return false
+        }
+        return on.indices.all { on[it] == o.on[it] || around(it, this, o.on[it]) && around(it, o, on[it]) }
+    }
+
     private val shut: ByteArray? = walls?.shut(n)
     /** A cut lies between point [p] and its neighbor [k]. */
     private fun shut(p: Int, k: Int) = shut != null && shut[p].toInt() shr k and 1 != 0
@@ -170,6 +186,9 @@ class PictureMask(
     }
 
     companion object {
+        /** How many spots a picture's edge may lie apart at two sizes ([near]). */
+        private const val EDGE = 2
+
         internal const val FAR = 10f
 
         /** A picture without any gaps. */

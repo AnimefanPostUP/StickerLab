@@ -133,6 +133,8 @@ class GridNow(val model: GridModel, val d: FloatArray) {
 
 /** The net over the loop: [GridNow.d] at every one of the [Jiggle.N] samples. */
 class GridSway(val model: GridModel, private val d: Array<FloatArray>) {
+    /** How many numbers it keeps. */
+    val size: Long get() = d.size.toLong() * d[0].size
     fun at(t: Float): GridNow {
         val p = frac(t) * d.size; val k = p.toInt() % d.size; val f = p - p.toInt()
         val a = d[k]; val b = d[(k + 1) % d.size]
@@ -377,14 +379,55 @@ object GridPhysics {
     private fun <K, V> lru(most: Int) = object : LinkedHashMap<K, V>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?) = size > most
     }
-    private val models = lru<Any, GridModel>(12)
-    private val solved = lru<Any, Slot>(16)
-    private class Slot { @Volatile var made: Pair<GridSway, Array<FloatArray>>? = null }
+    /** A setting, size or picture that changes over the loop makes nets of its own: many small ones fit, up to [ROOM] numbers. */
+    private const val KEPT = 400
+    private const val ROOM = 5_000_000L
+    private val models = lru<Made, GridModel>(KEPT)
+    private val solved = lru<Key, Slot>(KEPT)
+    /** How many nets were worked out so far. */
+    @Volatile var runs = 0
+        private set
+
+    /** Lets go of the nets not used for the longest while there are too many. */
+    private fun trim() {
+        synchronized(solved) {
+            var room = solved.entries.sumOf { it.value.size + it.key.v.size }
+            val i = solved.entries.iterator()
+            while (room > ROOM && i.hasNext()) { val e = i.next(); if (e.value.size > 0) { room -= e.value.size + e.key.v.size; i.remove() } }
+        }
+        synchronized(models) {
+            var room = models.values.sumOf { it.pts.size.toLong() }
+            val i = models.entries.iterator()
+            while (room > ROOM / 4 && models.size > 1) { room -= i.next().value.pts.size; i.remove() }
+        }
+    }
+
+    private class Slot {
+        @Volatile var made: Pair<GridSway, Array<FloatArray>>? = null
+        val size: Long get() = made?.first?.size ?: 0L
+    }
     private class Key(val model: GridModel, val v: IntArray) {
         private val hash = System.identityHashCode(model) * 31 + v.contentHashCode()
         override fun hashCode() = hash
         override fun equals(other: Any?) = other is Key && other.model === model && other.v.contentEquals(v)
+        /** The same but for how the last digits were rounded (another picture size). */
+        fun near(o: Key): Boolean = o.model === model && o.v.size == v.size && v.indices.all { abs(v[it] - o.v[it]) <= 1 }
     }
+
+    /** What a net is made of: [of] the settings and bones, the half size and the picture. */
+    private class Made(val of: List<Any?>, val hw: Float, val hh: Float, val pic: PictureMask?) {
+        private val ofHash = of.hashCode()
+        private val w = (hw * 1000).roundToInt(); private val h = (hh * 1000).roundToInt()
+        private val hash = ((ofHash * 31 + w) * 31 + h) * 31 + pic.hashCode()
+        override fun hashCode() = hash
+        override fun equals(other: Any?) = other is Made && other.hash == hash && other.w == w && other.h == h && other.pic == pic && other.of == of
+        /** The same picture at another size: a pixel more or less at its edges. */
+        fun near(o: Made): Boolean = o.ofHash == ofHash && abs(hw - o.hw) <= hw * 0.006f && abs(hh - o.hh) <= hh * 0.006f &&
+            (if (pic == null || o.pic == null) pic === o.pic else pic.near(o.pic)) && o.of == of
+    }
+
+    /** The view, the thumbnails and the previews draw one picture at many sizes: one net does for all. (Within [models].) */
+    private fun made(key: Made): GridModel? = models[key] ?: models.keys.firstOrNull { it.near(key) }?.let { models[it] }
 
     /** The net of [st] with the Bones settings [m]; null = it needs none, or has no size. */
     fun model(st: ElementState, m: Effect, plan: BonePlan, s: Float): GridModel? = modelOf(st, m, plan, s, onlyMade = false)
@@ -397,8 +440,8 @@ object GridPhysics {
         if (hw < 1e-3f || hh < 1e-3f) return null
         val gaps = m.p("gaps") > 0.5f
         val pic = BoneSkin.where(st, s, m.p("gapAt"))
-        val key = listOf(sys, m.params, el.forceFields, (hw * 1000).roundToInt(), (hh * 1000).roundToInt(), pic?.second, plan.key)
-        synchronized(models) { models[key]?.let { return it } }
+        val key = Made(listOf(sys, m.params, el.forceFields, plan.key), hw, hh, pic?.second)
+        synchronized(models) { made(key)?.let { return it } }
         if (onlyMade) return null
 
         val res = if (still) 24 else intArrayOf(15, 24, 36)[m.i("gridRes").coerceIn(0, 2)]
@@ -513,7 +556,7 @@ object GridPhysics {
             bones[o + 8] = if (still || plan.of(i) in keyed) 0f else m.p("gridPull")
         }
         return GridModel(nx, ny, x0, y0, cell, cell, pts, bones, steps, still, solid, BooleanArray(n) { skin[it] > 0f }, sys.cuts)
-            .also { synchronized(models) { models[key] = it } }
+            .let { new -> synchronized(models) { made(key) ?: new.also { models[key] = it } } }
     }
 
     /** Steps per loop that a spring pulling with [pull] and damped by [damp] (that of the ties: a point's own always holds) can be worked out in: it blows up where pull / steps² + 2 damp / steps gets to 4. */
@@ -577,9 +620,12 @@ object GridPhysics {
         val drive = drive(model, worlds, s, amount, angles, stretch)
         val key = Key(model, IntArray(drive.size) { (drive[it] * if (it % (6 + nb * 3) < 6) 50f else 2000f).roundToInt() })
         // (nets do not wait for each other, only for the same one being worked out already)
-        val slot = synchronized(solved) { if (rough != null) solved[key] else solved.getOrPut(key) { Slot() } }
+        val slot = synchronized(solved) {
+            solved[key] ?: solved.keys.firstOrNull { it.near(key) }?.let { solved[it] } ?: if (rough != null) null else Slot().also { solved[key] = it }
+        }
         if (rough != null && slot?.made == null) { rough(); return lately(sol, st.el.id, limits) }
         val net = slot!!.made ?: synchronized(slot) { slot.made ?: (if (atRest(model, drive)) resting(model) else settle(model, drive)).also { slot.made = it } }
+            .also { if (rough == null) trim() }
         synchronized(latest) { latest[st.el.id] = net }
         return with(sol, net, limits)
     }
@@ -611,6 +657,7 @@ object GridPhysics {
     /** Works the net out; the kept loops run into each other, so the end meets the start. */
     private fun settle(m: GridModel, drive: FloatArray): Pair<GridSway, Array<FloatArray>> {
         val t0 = System.nanoTime()
+        runs++
         val fast = if (gpu) GridGpu.record(m, drive) else null
         val raw = fast ?: GridRun.record(m, drive)
         last = "%s, %d points, %d × %d steps, %.0f ms".format(java.util.Locale.US, if (fast != null) "graphics chip" else "processor", m.n, GridRun.loops, m.steps, (System.nanoTime() - t0) / 1e6)
