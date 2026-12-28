@@ -333,7 +333,7 @@ fun EffectsPanel(
 }
 
 /** Orange: effects made of nodes or shader code. */
-private val CODE_ORANGE = Color(0xFFF08A24)
+internal val CODE_ORANGE = Color(0xFFF08A24)
 
 /** A bracket in [color] along the bottom: what it spans belongs together. */
 internal fun Modifier.bracket(color: Color): Modifier = drawBehind {

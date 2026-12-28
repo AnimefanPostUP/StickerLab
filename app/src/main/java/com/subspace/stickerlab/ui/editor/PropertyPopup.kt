@@ -1,5 +1,17 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.LinearScale
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.ToggleOn
+import androidx.compose.material.icons.filled.Opacity
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -358,6 +370,33 @@ fun PropertyPopupContent(
     }
 }
 
+/** The icon and color [i] has on an effect's bar (no color of its own: unspecified). */
+@Composable
+private fun barLook(i: com.subspace.stickerlab.data.FxBarItem): Pair<ImageVector, Color> = when (i) {
+    com.subspace.stickerlab.data.FxBarItem.COLOR -> Icons.Filled.Palette to Color.Unspecified
+    com.subspace.stickerlab.data.FxBarItem.BLEND -> Icons.Filled.Layers to MaterialTheme.colorScheme.primary
+    com.subspace.stickerlab.data.FxBarItem.OPACITY -> Icons.Filled.Opacity to Color.Unspecified
+    com.subspace.stickerlab.data.FxBarItem.SWITCH -> Icons.Filled.ToggleOn to MaterialTheme.colorScheme.primary
+    com.subspace.stickerlab.data.FxBarItem.ADD -> com.subspace.stickerlab.ui.common.AppIcons.AddUnder to MaterialTheme.colorScheme.primary
+    com.subspace.stickerlab.data.FxBarItem.COPY -> Icons.Filled.ContentCopy to ACT_COPY
+    com.subspace.stickerlab.data.FxBarItem.PASTE -> Icons.Filled.ContentPaste to ACT_COPY
+    com.subspace.stickerlab.data.FxBarItem.LINK -> Icons.Filled.Link to ACT_LINK
+    com.subspace.stickerlab.data.FxBarItem.ARROWS -> Icons.Filled.SwapVert to Color.Unspecified
+    com.subspace.stickerlab.data.FxBarItem.CAMERA_STATIC -> Icons.Filled.Videocam to Color.Unspecified
+    com.subspace.stickerlab.data.FxBarItem.NODES -> Icons.Filled.AccountTree to CODE_ORANGE
+    com.subspace.stickerlab.data.FxBarItem.FRAMES -> Icons.Filled.Apps to Color.Unspecified
+}
+
+/** The same for a motion's bar. */
+@Composable
+private fun barLook(i: com.subspace.stickerlab.data.MotionBarItem): Pair<ImageVector, Color> = when (i) {
+    com.subspace.stickerlab.data.MotionBarItem.AMOUNT -> Icons.Filled.LinearScale to Color.Unspecified
+    com.subspace.stickerlab.data.MotionBarItem.BLEND -> Icons.Filled.Layers to MaterialTheme.colorScheme.primary
+    com.subspace.stickerlab.data.MotionBarItem.ARROWS -> Icons.Filled.SwapVert to Color.Unspecified
+    com.subspace.stickerlab.data.MotionBarItem.SWITCH -> Icons.Filled.Visibility to Color.Unspecified
+    com.subspace.stickerlab.data.MotionBarItem.DELETE -> Icons.Filled.Delete to Color.Unspecified
+}
+
 /** Chips for what every effect's ([fx]) or motion's bar shows; the name and the menu always stay. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -366,13 +405,20 @@ private fun BarItems(fx: Boolean, vm: EditorViewModel) {
     Foldout(if (fx) "pp/fxbar" else "pp/mobar", if (fx) "Shown on the effect bars" else "Shown on the motion bars", Icons.Filled.Tune, defaultOpen = false) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             @Composable
-            fun chip(label: String, on: Boolean, toggle: () -> Unit) =
-                FilterChip(on, toggle, label = { Text((if (on) "✓ " else "") + label, fontSize = 12.sp) }, modifier = Modifier.height(34.dp))
-            if (fx) com.subspace.stickerlab.data.FxBarItem.entries.forEach { i -> chip(i.label, prefs.shows(i)) { vm.appPrefs.update { it.toggled(i) } } }
-            else com.subspace.stickerlab.data.MotionBarItem.entries.forEach { i -> chip(i.label, prefs.shows(i)) { vm.appPrefs.update { it.toggled(i) } } }
+            fun chip(label: String, look: Pair<ImageVector, Color>, on: Boolean, toggle: () -> Unit) {
+                val ink = look.second.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant }
+                FilterChip(
+                    on, toggle, label = { Text((if (on) "✓ " else "") + label, fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+                    leadingIcon = { Icon(look.first, null, Modifier.size(16.dp), tint = ink.copy(alpha = if (on) 1f else 0.6f)) },
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = ink.copy(alpha = 0.2f), selectedLabelColor = MaterialTheme.colorScheme.onSurface),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, ink.copy(alpha = if (on) 0.8f else 0.3f)),
+                )
+            }
+            if (fx) com.subspace.stickerlab.data.FxBarItem.entries.forEach { i -> chip(i.label, barLook(i), prefs.shows(i)) { vm.appPrefs.update { it.toggled(i) } } }
+            else com.subspace.stickerlab.data.MotionBarItem.entries.forEach { i -> chip(i.label, barLook(i), prefs.shows(i)) { vm.appPrefs.update { it.toggled(i) } } }
         }
         Hint(
-            if (fx) "For all effects. Colors: the effect's colors as stripes. Camera static: the camera does not move the effect. A hidden blend mode, opacity or on / off moves into the effect's Mixing settings."
+            if (fx) "For all effects. Colors: the effect's colors as stripes. Camera static: the camera does not move the effect. A hidden blend mode, opacity, on / off or frames preview moves into the effect's Mixing settings."
             else "For all motions. Amount: the motion's main setting as a small slider.",
         )
     }
