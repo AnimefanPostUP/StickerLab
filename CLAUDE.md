@@ -10,3 +10,7 @@
   what is affected (`--tests '*Name'`); the full run is for shipping an actual new release.
 - Lint is off in release-like builds (it was most of a preview rebuild's time). For an actual release
   build with `-PreleaseLint`.
+- Names we use: a **HoverPanel** is a panel that slides in over the bottom of the screen
+  (`ui/common/HoverPanel.kt`). The ones to pick effects, motions, particles and shapes from
+  (`addEffectOpen` / `addMotionOpen` in `EditorScreen.kt`, `ParticleAddPanel`, `ParticleShapePanel`,
+  `ShapeBrowserPanel`) are called a **Selector HoverPanel**.

@@ -101,7 +101,6 @@ data class AppSettings(
     /** Output settings new projects start with. */
     val defaultOutput: OutputSettings = OutputSettings(),
     val columns: Int = 3,
-    val newOpen: Boolean = true,
     /** Frames drawn on the GPU (preview and exports; off = always the CPU). */
     val gpuEffects: Boolean = true,
     /** An effect tried from the add menu is drawn on the CPU over the GPU layers ([com.subspace.stickerlab.anim.CpuTry]). */

@@ -6,12 +6,12 @@
 
 ## Step 1: bring a sticker in
 
-There are three ways to start a project. Each import becomes its own project.
+Tap **New** at the top of the home screen: a panel slides in. There are three ways to start a project. Each import becomes its own project.
 
 <img src="screens/home.jpg" width="300">
 
 1. **From StickerCreator.** Tap **Allow** once. The stickers you saved in StickerCreator
-   (Pictures/StickerCreator) then show up at the top of the home screen. Tap one to start.
+   (Pictures/StickerCreator) then show up in the panel. Tap one to start.
    You can also share a sticker from StickerCreator with *Share › Animate in Sticker Lab*.
 2. **Gallery** takes any picture from the photo picker.
 3. **Files** opens the file browser. Use it for PNG or WebP files with a transparent
@@ -19,7 +19,7 @@ There are three ways to start a project. Each import becomes its own project.
    64 frames), so the sticker plays the GIF's frames in the loop. See
    [Spritesheets](04-placing-and-motion.md#animated-stickers-spritesheets-and-gifs).
 
-Tip: the panel with these buttons folds away. Tap the handle under it or drag it up.
+Swipe the panel down or tap ✕ to close it.
 
 ## Step 2: find and organise your projects
 
