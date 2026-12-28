@@ -15,6 +15,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,8 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
@@ -65,7 +65,7 @@ object CreatorStickers {
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
 
     /** Newest first; [limit] entries with small thumbnails. */
-    fun list(ctx: Context, limit: Int = 60): List<CreatorSticker> {
+    fun list(ctx: Context, limit: Int = 120): List<CreatorSticker> {
         val out = ArrayList<CreatorSticker>()
         val projection = arrayOf(MediaStore.Images.Media._ID)
         val sel = "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?"
@@ -87,11 +87,11 @@ object CreatorStickers {
 }
 
 /**
- * The stickers StickerCreator saved, newest first, in one scrolling row; tap one to animate it.
+ * The stickers StickerCreator saved, newest first, in rows over the whole width; tap one to animate it.
  * Asks for photo access first.
  */
 @Composable
-fun CreatorStickerStrip(onPick: (Uri) -> Unit) {
+fun CreatorStickerGrid(onPick: (Uri) -> Unit) {
     val ctx = LocalContext.current
     var access by remember { mutableStateOf(CreatorStickers.hasAccess(ctx)) }
     var reload by remember { mutableIntStateOf(0) }
@@ -137,10 +137,12 @@ fun CreatorStickerStrip(onPick: (Uri) -> Unit) {
             )
             IconButton(onClick = { reload++ }) { Icon(Icons.Filled.Refresh, "Look again") }
         }
-        else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(list, key = { it.uri.toString() }) { s ->
+        else -> BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = (maxWidth / 92.dp).toInt().coerceAtLeast(3)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { list.chunked(columns).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { s ->
                 Column(
-                    Modifier.size(84.dp).clip(RoundedCornerShape(12.dp))
+                    Modifier.weight(1f).aspectRatio(1f).clip(TILE_SHAPE)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .clickable { onPick(s.uri) }.padding(4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -148,6 +150,8 @@ fun CreatorStickerStrip(onPick: (Uri) -> Unit) {
                     s.thumb?.let { Image(it.asImageBitmap(), "Sticker", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
                 }
             }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            } } }
         }
     }
 }

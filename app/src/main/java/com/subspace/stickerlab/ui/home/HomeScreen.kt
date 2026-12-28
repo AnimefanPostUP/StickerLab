@@ -3,7 +3,6 @@ package com.subspace.stickerlab.ui.home
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import com.subspace.stickerlab.ui.editor.sidePanelResize
 import com.subspace.stickerlab.ui.common.holdHint
@@ -53,11 +52,25 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -65,6 +78,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,14 +87,19 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Settings
@@ -115,20 +135,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.subspace.stickerlab.data.AppPrefs
+import com.subspace.stickerlab.data.AppSettings
 import com.subspace.stickerlab.data.LabMeta
 import com.subspace.stickerlab.data.LabStore
+import com.subspace.stickerlab.ui.common.CompactSlider
+import com.subspace.stickerlab.ui.common.CompactToggle
+import com.subspace.stickerlab.ui.common.HoldHintSetting
 import com.subspace.stickerlab.ui.common.HoverPanel
+import com.subspace.stickerlab.ui.common.Tracks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /** The order of the projects on the home screen (kept between visits). */
 private enum class ProjectSort(val label: String, val icon: ImageVector, val comparator: Comparator<LabItem>) {
@@ -181,9 +211,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     var settingsOpen by remember { mutableStateOf(false) }
     var settingsTab by rememberSaveable { mutableIntStateOf(0) }
     var faqOpen by remember { mutableStateOf(false) }
-    // the "New" hover panel: where stickers come in
-    var newOpen by remember { mutableStateOf(false) }
-    fun openNew(on: Boolean) { newOpen = on; settingsOpen = false; faqOpen = false }
+    // the hover panel with the stickers saved in StickerCreator
+    var creatorOpen by remember { mutableStateOf(false) }
     // folders: the one shown (null = top level), all that exist and their looks
     var folders by remember { mutableStateOf<List<String>>(emptyList()) }
     var folderLooks by remember { mutableStateOf<Map<String, FolderLook>>(emptyMap()) }
@@ -212,10 +241,10 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
     LaunchedEffect(folder, viewAll) { endSelect() }
     fun toggle(p: LabItem) { selection = if (p.id in selection) selection - p.id else selection + p.id }
-    BackHandler(enabled = settingsOpen || faqOpen || newOpen) { openNew(false) }
-    BackHandler(enabled = !settingsOpen && !faqOpen && !newOpen && folder != null) { folder = null }
-    BackHandler(enabled = !settingsOpen && !faqOpen && !newOpen && searching) { query = "" }
-    BackHandler(enabled = !settingsOpen && !faqOpen && !newOpen && selecting) { endSelect() }
+    BackHandler(enabled = settingsOpen || faqOpen || creatorOpen) { settingsOpen = false; faqOpen = false; creatorOpen = false }
+    BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && folder != null) { folder = null }
+    BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && searching) { query = "" }
+    BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && selecting) { endSelect() }
 
     LifecycleResumeEffect(Unit) { reload++; onPauseOrDispose { } }
     LaunchedEffect(Unit) { LabStore.listChanged.drop(1).collectLatest { reload++ } }
@@ -262,8 +291,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     }
     // new projects go into the open folder
     val importTo = if (viewAll) null else folder
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) { newOpen = false; onImport(uri, importTo) } }
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { newOpen = false; onImport(uri, importTo) } }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) onImport(uri, importTo) }
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onImport(uri, importTo) }
     // a picture for a folder's icon
     val iconPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val f = iconFor
@@ -380,6 +409,10 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
         }
     }
 
+    val newOpen = prefs.newOpen
+    val barColor by animateColorAsState(
+        if (newOpen) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface, label = "bar",
+    )
     val sorted = remember(items, sort) { items.sortedWith(sort.comparator) }
     // a search looks through every project, whatever folder is open
     val shown = when {
@@ -426,6 +459,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                     },
                 )
             } else TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor, scrolledContainerColor = barColor),
                 title = {
                     val debuggable = LocalContext.current.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -437,15 +471,22 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                     }
                 },
                 actions = {
-                    FilledTonalButton(
-                        onClick = { openNew(!newOpen) },
-                        contentPadding = PaddingValues(start = 8.dp, end = 12.dp),
-                        modifier = Modifier.height(36.dp),
-                    ) {
-                        Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("New", fontSize = 13.sp)
+                    // the folded "new" panel: its button lives here, so the list gets the room
+                    AnimatedVisibility(visible = !newOpen, enter = fadeIn(), exit = fadeOut()) {
+                        FilledTonalButton(
+                            onClick = { appPrefs.update { it.copy(newOpen = true) } },
+                            contentPadding = PaddingValues(start = 8.dp, end = 12.dp),
+                            modifier = Modifier.height(36.dp),
+                        ) {
+                            Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("New", fontSize = 13.sp)
+                        }
                     }
+                    // the stickers saved in StickerCreator, in a hover panel
+                    androidx.compose.material3.FilledTonalIconButton(
+                        onClick = { creatorOpen = !creatorOpen; settingsOpen = false; faqOpen = false }, modifier = Modifier.padding(start = 6.dp).size(36.dp),
+                    ) { Icon(Icons.Filled.EmojiEmotions, "Stickers from StickerCreator", Modifier.size(20.dp)) }
                     // project files in / out, animations out in bulk
                     Box {
                         IconButton(onClick = { ioMenu = true }) { Icon(Icons.Filled.ImportExport, "Import / export") }
@@ -459,14 +500,29 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             MenuItem(Icons.Filled.Gif, "Export animations…") { ioMenu = false; openBatch(BatchKind.ANIMATIONS) }
                         }
                     }
-                    IconButton(onClick = { settingsOpen = !settingsOpen; faqOpen = false; newOpen = false }) { Icon(Icons.Filled.Settings, "Settings") }
-                    IconButton(onClick = { faqOpen = !faqOpen; settingsOpen = false; newOpen = false }) { Icon(Icons.AutoMirrored.Filled.HelpOutline, "Help / FAQ") }
+                    IconButton(onClick = { settingsOpen = !settingsOpen; faqOpen = false; creatorOpen = false }) { Icon(Icons.Filled.Settings, "Settings") }
+                    IconButton(onClick = { faqOpen = !faqOpen; settingsOpen = false; creatorOpen = false }) { Icon(Icons.AutoMirrored.Filled.HelpOutline, "Help / FAQ") }
                 },
             )
         },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).onGloballyPositioned { rootOrigin = it.positionInWindow() }) {
             Column(Modifier.fillMaxSize()) {
+                TopDropPanel(open = newOpen, onOpenChange = { v -> appPrefs.update { it.copy(newOpen = v) } }) {
+                    Text("Import", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 2.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ModeButton(Icons.Filled.PhotoLibrary, "Gallery", "Any picture", Modifier.weight(1f)) {
+                            gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                        ModeButton(Icons.Filled.FileOpen, "Files", "PNG / WebP", Modifier.weight(1f)) {
+                            files.launch(arrayOf("image/*"))
+                        }
+                    }
+                    if (importTo != null) Text(
+                        "New animations go into the folder “$importTo”.",
+                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp),
+                    )
+                }
                 val columns = prefs.columns.coerceIn(2, 4)
                 if (items.isNotEmpty() || folders.isNotEmpty()) {
                     Row(
@@ -547,7 +603,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                                 Icon(Icons.Filled.Movie, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.outline)
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "Tap New and pick a sticker to make a GIF: bounce it, spin it, squeeze it, give it a rainbow.\n" +
+                                    "Pick a sticker (New or the smiley above) to make a GIF: bounce it, spin it, squeeze it, give it a rainbow.\n" +
                                         "Tip: in StickerCreator, \"Share\" a sticker and choose Sticker Lab.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -653,29 +709,13 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
             // landscape: at the side, as in the editor
             val wide = com.subspace.stickerlab.ui.editor.isLandscape(prefs.screenLayout)
             HoverPanel(
-                visible = newOpen,
-                onClose = { newOpen = false },
+                visible = creatorOpen,
+                onClose = { creatorOpen = false },
                 modifier = if (wide) Modifier.align(Alignment.BottomEnd).width(com.subspace.stickerlab.ui.editor.sidePanelWidth(prefs)) else Modifier.align(Alignment.BottomCenter),
                 maxContentHeight = 430.dp,
-                header = { Text("New animation", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
+                header = { Text("From StickerCreator", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
             ) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("From StickerCreator", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 2.dp))
-                    CreatorStickerStrip(onPick = { newOpen = false; onImport(it, importTo) })
-                    Text("Import", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 2.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ModeButton(Icons.Filled.PhotoLibrary, "Gallery", "Any picture", Modifier.weight(1f)) {
-                            gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }
-                        ModeButton(Icons.Filled.FileOpen, "Files", "PNG / WebP", Modifier.weight(1f)) {
-                            files.launch(arrayOf("image/*"))
-                        }
-                    }
-                    if (importTo != null) Text(
-                        "New animations go into the folder “$importTo”.",
-                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp),
-                    )
-                }
+                CreatorStickerGrid(onPick = { creatorOpen = false; onImport(it, importTo) })
             }
             HoverPanel(
                 visible = settingsOpen,
@@ -915,6 +955,9 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     }
 }
 
+/** The corners of the home screen's pictures: nearly square. */
+internal val TILE_SHAPE = RoundedCornerShape(4.dp)
+
 @Composable
 private fun ProjectTile(
     p: LabItem,
@@ -932,9 +975,9 @@ private fun ProjectTile(
 ) {
     val primary = MaterialTheme.colorScheme.primary
     Box(
-        Modifier.alpha(if (dragged) 0.35f else 1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+        Modifier.alpha(if (dragged) 0.35f else 1f).aspectRatio(1f).clip(TILE_SHAPE)
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
-            .then(if (selected) Modifier.border(3.dp, primary, RoundedCornerShape(12.dp)) else Modifier)
+            .then(if (selected) Modifier.border(3.dp, primary, TILE_SHAPE) else Modifier)
             .clickable(onClick = onOpen)
             .then(gesture)
             .holdHint(holdMark, inset = 4.dp),
@@ -947,7 +990,7 @@ private fun ProjectTile(
                 label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = Color.White,
                 modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
-                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
             )
         }
         if (selecting) SelectMark(selected, Modifier.align(Alignment.TopEnd).padding(4.dp))
@@ -975,5 +1018,49 @@ private fun MenuItem(icon: ImageVector, text: String, color: Color = Color.Unspe
         leadingIcon = { Icon(icon, null, tint = if (color == Color.Unspecified) LocalContentColor.current else color) },
         onClick = onClick,
     )
+}
+
+/** Panel hanging from the top bar (as in StickerCreator): drag it up or tap the handle to fold it. */
+@Composable
+private fun TopDropPanel(open: Boolean, onOpenChange: (Boolean) -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val drag = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val threshold = with(LocalDensity.current) { 60.dp.toPx() }
+    LaunchedEffect(open) { drag.snapTo(0f) }
+    AnimatedVisibility(
+        visible = open,
+        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth()
+                .offset { IntOffset(0, drag.value.roundToInt()) }
+                .draggable(
+                    rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtMost(0f)) } },
+                    Orientation.Vertical,
+                    onDragStopped = { if (drag.value < -threshold) onOpenChange(false) else drag.animateTo(0f) },
+                ),
+        ) {
+            Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = content,
+                )
+                Box(
+                    Modifier.fillMaxWidth().clickable { onOpenChange(false) }.padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.KeyboardArrowUp, "Fold up", tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
+                        Box(Modifier.width(36.dp).height(4.dp).background(MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)))
+                    }
+                }
+            }
+        }
+    }
 }
 
