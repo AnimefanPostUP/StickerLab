@@ -26,6 +26,8 @@ object GridGpu {
     private var program = 0
     private val thread by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "grid physics").apply { isDaemon = true } } }
 
+    // (one at a time: its turn on the thread does not count as its own time)
+    @Synchronized
     fun record(m: GridModel, drive: FloatArray): FloatArray? {
         if (!available) return null
         return try {
@@ -82,19 +84,31 @@ object GridGpu {
             fill(0, m.pts); fill(1, n = room(m)); fill(2, m.bones, drive); fill(3, n = size)
             GLES31.glUseProgram(program)
             fun set(name: String, v: Int) = GLES31.glUniform1i(GLES31.glGetUniformLocation(program, name), v)
-            set("nx", m.nx); set("ny", m.ny); set("nb", m.nb); set("steps", m.steps); set("warm", GridRun.WARM * m.steps); set("per", m.steps / Jiggle.N)
-            val all = (GridRun.WARM + 2) * m.steps
-            for (g in 0 until all step AT_ONCE) {
-                set("first", g); set("count", minOf(AT_ONCE, all - g))
-                GLES31.glDispatchCompute(1, 1, 1)
-                GLES31.glMemoryBarrier(GLES31.GL_SHADER_STORAGE_BARRIER_BIT)
-                GLES31.glFlush()
-            }
-            GLES31.glMemoryBarrier(GLES31.GL_BUFFER_UPDATE_BARRIER_BIT)
+            set("nx", m.nx); set("ny", m.ny); set("nb", m.nb); set("steps", m.steps); set("per", m.steps / Jiggle.N)
             GLES31.glBindBuffer(GLES31.GL_SHADER_STORAGE_BUFFER, ids[3])
-            val got = GLES31.glMapBufferRange(GLES31.GL_SHADER_STORAGE_BUFFER, 0, size * 4, GLES31.GL_MAP_READ_BIT) as? ByteBuffer ?: error("nothing to read")
-            val out = FloatArray(size).also { got.order(ByteOrder.nativeOrder()).asFloatBuffer().get(it) }
-            GLES31.glUnmapBuffer(GLES31.GL_SHADER_STORAGE_BUFFER)
+            val half = size / 2; val tail = GridRun.TAIL * GridRun.row(m)
+            /** [n] numbers of the kept ones from [at] on. */
+            fun read(at: Int, n: Int): FloatArray {
+                val got = GLES31.glMapBufferRange(GLES31.GL_SHADER_STORAGE_BUFFER, at * 4, n * 4, GLES31.GL_MAP_READ_BIT) as? ByteBuffer ?: error("nothing to read")
+                return FloatArray(n).also { got.order(ByteOrder.nativeOrder()).asFloatBuffer().get(it); GLES31.glUnmapBuffer(GLES31.GL_SHADER_STORAGE_BUFFER) }
+            }
+            // the loops go into the two halves by turns, until two in a row end the same
+            var loop = 0; var before = FloatArray(0); var same = false
+            while (true) {
+                for (g in 0 until m.steps step AT_ONCE) {
+                    set("first", loop * m.steps + g); set("count", minOf(AT_ONCE, m.steps - g))
+                    GLES31.glDispatchCompute(1, 1, 1)
+                    GLES31.glMemoryBarrier(GLES31.GL_SHADER_STORAGE_BARRIER_BIT)
+                    GLES31.glFlush()
+                }
+                GLES31.glMemoryBarrier(GLES31.GL_BUFFER_UPDATE_BARRIER_BIT)
+                if (loop == GridRun.LOOPS - 1) break
+                val end = read((loop % 2 + 1) * half - tail, tail)
+                if (loop > 0 && GridRun.settled(m, before, end)) { same = true; break }
+                before = end; loop++
+            }
+            GridRun.loops = loop + 1
+            val out = if (same) read(loop % 2 * half, half).let { it + it } else read(0, size).let { if (loop % 2 == 1) it else it.copyOfRange(half, size) + it.copyOfRange(0, half) }
             GLES31.glGetError().let { check(it == GLES31.GL_NO_ERROR) { "error $it" } }
             return out
         } finally {
@@ -110,7 +124,7 @@ layout(std430, binding = 0) readonly buffer Points { float a[]; };
 layout(std430, binding = 1) coherent buffer State { float s[]; };
 layout(std430, binding = 2) readonly buffer Bones { float b[]; };
 layout(std430, binding = 3) writeonly buffer Kept { float o[]; };
-uniform int nx; uniform int ny; uniform int nb; uniform int steps; uniform int warm; uniform int per; uniform int first; uniform int count;
+uniform int nx; uniform int ny; uniform int nb; uniform int steps; uniform int per; uniform int first; uniform int count;
 const int DX[16] = int[16](${GridModel.DX.joinToString()});
 const int DY[16] = int[16](${GridModel.DY.joinToString()});
 int n; int before; int pose; int turn; int sums;
@@ -152,7 +166,7 @@ void main() {
     for (int z = 0; z < count; z++) {
         int g = first + z; int at = nb * ${GridModel.BONE} + (g % steps) * (6 + nb * 3);
         int from = (g % 2) * n * 6; int to = n * 6 - from;
-        int k0 = g - warm; bool keep = k0 >= 0 && k0 % per == 0; int row = (k0 / per) * (n * 2 + nb);
+        int k0 = g % (steps * 2); bool keep = k0 % per == 0; int row = (k0 / per) * (n * 2 + nb);
         if (me == 0) {
             bones(at);
             if (keep) for (int i = 0; i < nb; i++) o[row + n * 2 + i] = s[turn + i];
@@ -191,7 +205,7 @@ void main() {
             }
             float len = sqrt(r.x * r.x + r.y * r.y);
             c = len > 1e-9 ? r / len : vec2(1.0, 0.0);
-            v += e * dt; x += v * dt;
+            v += e * (dt / (1.0 + a[q + 3] * dt * 0.5)); x += v * dt;
             vec2 off = x - t; float far = sqrt(off.x * off.x + off.y * off.y);
             if (far > float(${GridModel.MOST})) { x = t + off * (float(${GridModel.MOST}) / far); v = vec2(0.0); }
             s[w] = x.x; s[w + 1] = x.y; s[w + 2] = v.x; s[w + 3] = v.y; s[w + 4] = c.x; s[w + 5] = c.y;

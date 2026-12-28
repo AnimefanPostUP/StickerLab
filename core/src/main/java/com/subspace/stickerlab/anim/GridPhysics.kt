@@ -149,9 +149,10 @@ class GridSway(val model: GridModel, private val d: Array<FloatArray>) {
  */
 class GridRun(val m: GridModel) {
     private val n = m.n; private val nb = m.nb
-    private var x = FloatArray(n * 2); private var v = FloatArray(n * 2); private var c = FloatArray(n * 2)
-    private var x2 = FloatArray(n * 2); private var v2 = FloatArray(n * 2); private var c2 = FloatArray(n * 2)
-    private val before = FloatArray(n * 2)
+    // place, speed, turn of every point, and what pulls and turns it in this step
+    private val x = FloatArray(n * 2); private val v = FloatArray(n * 2); private val c = FloatArray(n * 2)
+    private val fo = FloatArray(n * 2); private val ro = FloatArray(n * 2)
+    private val to = FloatArray(n * 2); private val before = FloatArray(n * 2)
     /** Now: how far each point is from where the bones put it; how far each bone is turned by the net (radians). */
     val d = FloatArray(n * 2)
     val turn = FloatArray(nb)
@@ -162,11 +163,50 @@ class GridRun(val m: GridModel) {
     private var fresh = true
     private val dt = 1f / m.steps
 
+    /** The ties, each once: its two points, what it is worth to either, and the way from the first to the second at rest. */
+    private val ends: IntArray
+    private val tie: FloatArray
+    /** Who carries point i, from [from] i to i + 1: the bone, its share, the way from its root at rest. */
+    private val from = IntArray(n + 1)
+    private val by: IntArray
+    private val share: FloatArray
+
+    init {
+        val a = m.pts
+        val e = IntArray(n * 16); val w = FloatArray(n * 32); var l = 0
+        for (i in 0 until n) for (k in ONCE.indices) {
+            val cx = i % m.nx + GridModel.DX[ONCE[k]]; val cy = i / m.nx + GridModel.DY[ONCE[k]]
+            if (cx !in 0 until m.nx || cy !in 0 until m.ny) continue
+            val j = cy * m.nx + cx
+            val u = a[i * GridModel.POINT + GridModel.LINKS + ONCE[k]]; val z = a[j * GridModel.POINT + GridModel.LINKS + BACK[k]]
+            if (u <= 0f && z <= 0f) continue
+            e[l * 2] = i * 2; e[l * 2 + 1] = j * 2
+            w[l * 4] = max(u, 0f); w[l * 4 + 1] = max(z, 0f)
+            w[l * 4 + 2] = a[j * GridModel.POINT] - a[i * GridModel.POINT]; w[l * 4 + 3] = a[j * GridModel.POINT + 1] - a[i * GridModel.POINT + 1]
+            l++
+        }
+        ends = e.copyOf(l * 2); tie = w.copyOf(l * 4)
+        val b = IntArray(n * 4); val h = FloatArray(n * 12); var at = 0
+        for (i in 0 until n) {
+            from[i] = at
+            val o = i * GridModel.POINT
+            for (k in 0 until 4) {
+                val q = a[o + 7 + k * 2]
+                if (q <= 0f) continue
+                val g = a[o + 6 + k * 2].toInt()
+                b[at] = g; h[at * 3] = q; h[at * 3 + 1] = a[o] - m.bones[g * GridModel.BONE + 1]; h[at * 3 + 2] = a[o + 1] - m.bones[g * GridModel.BONE + 2]
+                at++
+            }
+        }
+        from[n] = at
+        by = b.copyOf(at); share = h.copyOf(at * 3)
+    }
+
     val moving: Boolean get() = d.any { abs(it) > 1e-3f } || v.any { abs(it) > 2e-2f }
 
     /** One step under [drive] from [at] on: the inertia (x, y, 1 → x; x, y, 1 → y), then per bone the cos and sin of its turn and its stretch. */
     fun step(drive: FloatArray, at: Int) {
-        val b = m.bones
+        val b = m.bones; val pose = pose
         for (i in 0 until nb) {
             val o = i * GridModel.BONE; val p = b[o].toInt(); val q = at + 6 + i * 3
             val f = turn[i]; val f2 = f * f
@@ -187,63 +227,63 @@ class GridRun(val m: GridModel) {
             pose[g + 4] = si * sxx + co * sxy; pose[g + 5] = si * sxy + co * syy
             pose[g + 6] = rx; pose[g + 7] = ry
         }
-        pull.fill(0f)
-        val a = m.pts; val nx = m.nx; val ny = m.ny
-        if (fresh) for (i in 0 until n) {
-            val o = i * GridModel.POINT
-            val px = a[o]; val py = a[o + 1]
-            var tx = px; var ty = py
-            for (k in 0 until 4) {
-                val w = a[o + 7 + k * 2]
-                if (w <= 0f) continue
-                val j = a[o + 6 + k * 2].toInt(); val g = j * 8; val h = j * GridModel.BONE
-                val ax = px - b[h + 1]; val ay = py - b[h + 2]
-                tx += w * (pose[g + 6] + pose[g + 2] * ax + pose[g + 3] * ay - px); ty += w * (pose[g + 7] + pose[g + 4] * ax + pose[g + 5] * ay - py)
-            }
-            x[i * 2] = tx; x[i * 2 + 1] = ty; c[i * 2] = 1f; before[i * 2] = tx; before[i * 2 + 1] = ty
-        }
+        val a = m.pts
+        val x = x; val v = v; val c = c; val to = to; val fo = fo; val ro = ro; val d = d; val before = before; val by = by; val share = share; val from = from
+        // where the bones carry each point, and what draws it there
+        val i0 = drive[at]; val i1 = drive[at + 1]; val i2 = drive[at + 2]; val i3 = drive[at + 3]; val i4 = drive[at + 4]; val i5 = drive[at + 5]
+        val per = m.steps.toFloat()
+        var next = from[0]
         for (i in 0 until n) {
-            val o = i * GridModel.POINT
+            val o = i * GridModel.POINT; val p = i * 2
             val px = a[o]; val py = a[o + 1]
             var tx = px; var ty = py
-            for (k in 0 until 4) {
-                val w = a[o + 7 + k * 2]
-                if (w <= 0f) continue
-                val j = a[o + 6 + k * 2].toInt(); val g = j * 8; val h = j * GridModel.BONE
-                val ax = px - b[h + 1]; val ay = py - b[h + 2]
+            var k = next; next = from[i + 1]
+            while (k < next) {
+                val g = by[k] * 8; val w = share[k * 3]; val ax = share[k * 3 + 1]; val ay = share[k * 3 + 2]
                 tx += w * (pose[g + 6] + pose[g + 2] * ax + pose[g + 3] * ay - px); ty += w * (pose[g + 7] + pose[g + 4] * ax + pose[g + 5] * ay - py)
+                k++
             }
-            val qx = x[i * 2]; val qy = x[i * 2 + 1]; val vx = v[i * 2]; val vy = v[i * 2 + 1]; val ci = c[i * 2]; val si = c[i * 2 + 1]
-            val ox = qx - tx; val oy = qy - ty
-            d[i * 2] = ox; d[i * 2 + 1] = oy
+            if (fresh) { x[p] = tx; x[p + 1] = ty; c[p] = 1f; before[p] = tx; before[p + 1] = ty }
+            val ox = x[p] - tx; val oy = x[p + 1] - ty
+            d[p] = ox; d[p + 1] = oy; to[p] = tx; to[p + 1] = ty
             val h2 = a[o + 2]; val cc = a[o + 3]
-            var fx = a[o + 4] - (drive[at] * px + drive[at + 1] * py + drive[at + 2]) - h2 * ox - cc * (vx - (tx - before[i * 2]) / dt)
-            var fy = a[o + 5] - (drive[at + 3] * px + drive[at + 4] * py + drive[at + 5]) - h2 * oy - cc * (vy - (ty - before[i * 2 + 1]) / dt)
-            before[i * 2] = tx; before[i * 2 + 1] = ty
-            var ra = 0f; var rb = 0f
-            val cx = i % nx; val cy = i / nx
-            for (k in 0 until 16) {
-                val w = a[o + GridModel.LINKS + k]
-                if (w <= 0f) continue
-                val j = (cy + GridModel.DY[k]) * nx + cx + GridModel.DX[k]
-                val lx = a[j * GridModel.POINT] - px; val ly = a[j * GridModel.POINT + 1] - py
-                val ex = x[j * 2] - qx; val ey = x[j * 2 + 1] - qy
-                val co = (ci + c[j * 2]) * 0.5f; val sn = (si + c[j * 2 + 1]) * 0.5f
-                fx += w * (ex - (co * lx - sn * ly) + GridModel.TIE_DAMP * (v[j * 2] - vx))
-                fy += w * (ey - (sn * lx + co * ly) + GridModel.TIE_DAMP * (v[j * 2 + 1] - vy))
-                ra += w * (lx * ex + ly * ey); rb += w * (lx * ey - ly * ex)
-            }
+            fo[p] = a[o + 4] - (i0 * px + i1 * py + i2) - h2 * ox - cc * (v[p] - (tx - before[p]) * per)
+            fo[p + 1] = a[o + 5] - (i3 * px + i4 * py + i5) - h2 * oy - cc * (v[p + 1] - (ty - before[p + 1]) * per)
+            before[p] = tx; before[p + 1] = ty
+            ro[p] = 0f; ro[p + 1] = 0f
+        }
+        // the ties: what one does to its first point it does to the other the other way round
+        val ends = ends; val tie = tie
+        var l = 0; var q = 0
+        while (l < ends.size) {
+            val i = ends[l]; val j = ends[l + 1]
+            val wi = tie[q]; val wj = tie[q + 1]; val lx = tie[q + 2]; val ly = tie[q + 3]
+            val ex = x[j] - x[i]; val ey = x[j + 1] - x[i + 1]
+            val co = (c[i] + c[j]) * 0.5f; val sn = (c[i + 1] + c[j + 1]) * 0.5f
+            val fx = ex - (co * lx - sn * ly) + GridModel.TIE_DAMP * (v[j] - v[i])
+            val fy = ey - (sn * lx + co * ly) + GridModel.TIE_DAMP * (v[j + 1] - v[i + 1])
+            val ra = lx * ex + ly * ey; val rb = lx * ey - ly * ex
+            fo[i] += wi * fx; fo[i + 1] += wi * fy; ro[i] += wi * ra; ro[i + 1] += wi * rb
+            fo[j] -= wj * fx; fo[j + 1] -= wj * fy; ro[j] += wj * ra; ro[j + 1] += wj * rb
+            l += 2; q += 4
+        }
+        pull.fill(0f)
+        for (i in 0 until n) {
+            val p = i * 2
+            val ra = ro[p]; val rb = ro[p + 1]
             val r = sqrt(ra * ra + rb * rb)
-            if (r > 1e-9f) { c2[i * 2] = ra / r; c2[i * 2 + 1] = rb / r } else { c2[i * 2] = 1f; c2[i * 2 + 1] = 0f }
-            var wx = vx + fx * dt; var wy = vy + fy * dt
-            var zx = qx + wx * dt; var zy = qy + wy * dt
+            if (r > 1e-9f) { c[p] = ra / r; c[p + 1] = rb / r } else { c[p] = 1f; c[p + 1] = 0f }
+            val tx = to[p]; val ty = to[p + 1]
+            // (the damping taken half way through the step: as close with far fewer of them)
+            val go = dt / (1f + a[i * GridModel.POINT + 3] * dt * 0.5f)
+            var wx = v[p] + fo[p] * go; var wy = v[p + 1] + fo[p + 1] * go
+            var zx = x[p] + wx * dt; var zy = x[p + 1] + wy * dt
             val far = sqrt((zx - tx) * (zx - tx) + (zy - ty) * (zy - ty))
             if (far > GridModel.MOST) { val k = GridModel.MOST / far; zx = tx + (zx - tx) * k; zy = ty + (zy - ty) * k; wx = 0f; wy = 0f }
-            x2[i * 2] = zx; x2[i * 2 + 1] = zy; v2[i * 2] = wx; v2[i * 2 + 1] = wy
-            for (k in 0 until 4) {
-                val w = a[o + 7 + k * 2] * h2
-                if (w <= 0f) continue
-                val g = a[o + 6 + k * 2].toInt() * 3
+            x[p] = zx; x[p + 1] = zy; v[p] = wx; v[p + 1] = wy
+            val h2 = a[i * GridModel.POINT + 2]; val ox = d[p]; val oy = d[p + 1]
+            for (k in from[i] until from[i + 1]) {
+                val w = share[k * 3] * h2; val g = by[k] * 3
                 pull[g] += w * ox; pull[g + 1] += w * oy; pull[g + 2] += w * (tx * oy - ty * ox)
             }
         }
@@ -257,30 +297,52 @@ class GridRun(val m: GridModel) {
             turn[i] += spin[i] * dt
             if (abs(turn[i]) > 1f) { turn[i] = turn[i].coerceIn(-1f, 1f); spin[i] = 0f }
         }
-        x = x2.also { x2 = x }; v = v2.also { v2 = v }; c = c2.also { c2 = c }
         fresh = false
     }
 
     companion object {
-        /** Loops run before the ones kept: long enough for what the start did to die down. */
-        const val WARM = 3
+        /** The neighbors that see every tie once, and the same tie seen from its other end. */
+        private val ONCE = intArrayOf(0, 2, 4, 5, 8, 10, 12, 13)
+        private val BACK = intArrayOf(1, 3, 7, 6, 9, 11, 15, 14)
+
+        /** Loops at most: long enough for what the start did to die down. */
+        const val LOOPS = 5
+        /** Two loops that end this close to each other (frame units, radians) are the same one: the net has settled. */
+        private const val SAME = 2.5e-4f
+        /** The last moments of a loop compared for that: more than one, so they moved alike too. */
+        const val TAIL = 6
+
+        /** How many the last net took. */
+        @Volatile var loops = 0
 
         /** Numbers per kept moment: every point's x and y, every bone's turn. */
         fun row(m: GridModel) = m.n * 2 + m.nb
 
-        /** Two loops under [drive] (one loop of steps) after [WARM], [Jiggle.N] moments each. */
+        /** The ends of the loops [a] and [b] (whole ones, or only their [TAIL]) are the same. */
+        fun settled(m: GridModel, a: FloatArray, b: FloatArray): Boolean {
+            val k = TAIL * row(m)
+            for (i in 1..k) if (!(abs(a[a.size - i] - b[b.size - i]) <= SAME)) return false
+            return true
+        }
+
+        /** Two loops under [drive] (one loop of steps), [Jiggle.N] moments each: the last ones run, once the net has settled into it. */
         fun record(m: GridModel, drive: FloatArray): FloatArray {
+            loops = 0
             val run = GridRun(m); val one = 6 + m.nb * 3; val per = m.steps / Jiggle.N; val row = row(m)
-            val out = FloatArray(2 * Jiggle.N * row)
+            var last = FloatArray(Jiggle.N * row); var now = FloatArray(Jiggle.N * row)
             val was = FloatArray(m.nb)
-            for (g in 0 until (WARM + 2) * m.steps) {
-                val k = g - WARM * m.steps
-                val keep = k >= 0 && k % per == 0
-                if (keep) run.turn.copyInto(was)
-                run.step(drive, g % m.steps * one)
-                if (keep) { run.d.copyInto(out, k / per * row); was.copyInto(out, k / per * row + m.n * 2) }
+            for (loop in 0 until LOOPS) {
+                now = last.also { last = now }; loops++
+                for (g in 0 until m.steps) {
+                    val keep = g % per == 0
+                    if (keep) run.turn.copyInto(was)
+                    run.step(drive, g * one)
+                    if (keep) { run.d.copyInto(now, g / per * row); was.copyInto(now, g / per * row + m.n * 2) }
+                }
+                // (the one before may still have had to get there)
+                if (loop > 0 && settled(m, last, now)) return now + now
             }
-            return out
+            return last + now
         }
     }
 }
@@ -316,7 +378,8 @@ object GridPhysics {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?) = size > most
     }
     private val models = lru<Any, GridModel>(12)
-    private val solved = lru<Any, Pair<GridSway, Array<FloatArray>>>(16)
+    private val solved = lru<Any, Slot>(16)
+    private class Slot { @Volatile var made: Pair<GridSway, Array<FloatArray>>? = null }
     private class Key(val model: GridModel, val v: IntArray) {
         private val hash = System.identityHashCode(model) * 31 + v.contentHashCode()
         override fun hashCode() = hash
@@ -324,7 +387,9 @@ object GridPhysics {
     }
 
     /** The net of [st] with the Bones settings [m]; null = it needs none, or has no size. */
-    fun model(st: ElementState, m: Effect, plan: BonePlan, s: Float): GridModel? {
+    fun model(st: ElementState, m: Effect, plan: BonePlan, s: Float): GridModel? = modelOf(st, m, plan, s, onlyMade = false)
+
+    private fun modelOf(st: ElementState, m: Effect, plan: BonePlan, s: Float, onlyMade: Boolean): GridModel? {
         val el = st.el; val sys = el.boneSystem
         if (!needed(el, m) || plan.tree.isEmpty()) return null
         val still = !on(m)
@@ -334,6 +399,7 @@ object GridPhysics {
         val pic = BoneSkin.where(st, s, m.p("gapAt"))
         val key = listOf(sys, m.params, el.forceFields, (hw * 1000).roundToInt(), (hh * 1000).roundToInt(), pic?.second, plan.key)
         synchronized(models) { models[key]?.let { return it } }
+        if (onlyMade) return null
 
         val res = if (still) 24 else intArrayOf(15, 24, 36)[m.i("gridRes").coerceIn(0, 2)]
         val cell = 2f * max(hw, hh) * 1.02f / (res - 1)
@@ -380,7 +446,8 @@ object GridPhysics {
         val inertia = FloatArray(nb)
         // (a tie across a finer grid stands for less: as strong for the same picture, as far as the steps carry)
         val fine = (res / 24f) * (res / 24f)
-        val steps = if (res > 30) 768 else 480
+        val most = if (res > 30) 768 else 480
+        var need = 0f
         for (i in 0 until n) {
             val o = i * GridModel.POINT
             val px = gx(i); val py = gy(i)
@@ -390,9 +457,9 @@ object GridPhysics {
             for (b in 0 until nb) { stiff += wt[b] * plan.tree[b].bone.stiffness; spring += wt[b] * plan.tree[b].bone.spring }
             // the four that carry it most, with all of the bones' share
             val all = 1f - wt[nb]
-            val most = (0 until nb).filter { wt[it] > 0f }.sortedByDescending { wt[it] }.take(4)
-            val sum = most.sumOf { wt[it].toDouble() }.toFloat()
-            most.forEachIndexed { k, b ->
+            val carry = (0 until nb).filter { wt[it] > 0f }.sortedByDescending { wt[it] }.take(4)
+            val sum = carry.sumOf { wt[it].toDouble() }.toFloat()
+            carry.forEachIndexed { k, b ->
                 val w = wt[b] / sum * all
                 pts[o + 6 + k * 2] = b.toFloat(); pts[o + 7 + k * 2] = w
                 if (solid[i]) { var on = b; while (on >= 0) { val r = plan.tree[on].from; inertia[on] += w * ((px - r.x) * (px - r.x) + (py - r.y) * (py - r.y)); on = plan.tree[on].parent } }
@@ -427,7 +494,13 @@ object GridPhysics {
                 if (hold <= 0f || lines.isNotEmpty() && crossed(lines, px, py, gx(j), gy(j))) continue
                 pts[o + GridModel.LINKS + k] = hold * hold * (if (k < 8) GridModel.NEAR else GridModel.FAR) * (if (still) 1f else fine)
             }
+            var ties = 0f
+            for (k in 0 until 16) ties += 2f * pts[o + GridModel.LINKS + k]
+            // (a bone the net turns gives some of the pull back)
+            need = max(need, calm(pts[o + 2] * (1f + m.p("gridPull")) + ties, GridModel.TIE_DAMP * ties))
         }
+        // as many steps as this net needs to stay calm, not those of the firmest one there is
+        val steps = (ceil(need / Jiggle.N).toInt() * Jiggle.N).coerceIn(4 * Jiggle.N, most)
         val keyed = sys.anim.takeIf { it.active }?.tracks?.filter { it.keys.isNotEmpty() }?.map { it.boneId }.orEmpty().toSet()
         val bones = FloatArray(nb * GridModel.BONE)
         plan.tree.forEachIndexed { i, tb ->
@@ -442,6 +515,9 @@ object GridPhysics {
         return GridModel(nx, ny, x0, y0, cell, cell, pts, bones, steps, still, solid, BooleanArray(n) { skin[it] > 0f }, sys.cuts)
             .also { synchronized(models) { models[key] = it } }
     }
+
+    /** Steps per loop that a spring pulling with [pull] and damped by [damp] (that of the ties: a point's own always holds) can be worked out in: it blows up where pull / steps² + 2 damp / steps gets to 4. */
+    private fun calm(pull: Float, damp: Float): Float = (damp + sqrt(damp * damp + 2.2f * pull)) / 2.2f
 
     /** Smoothly between the samples [v] of a loop, at [k] + [f]. */
     private fun curve(v: FloatArray, k: Int, f: Float): Float {
@@ -483,10 +559,14 @@ object GridPhysics {
     /**
      * [sol], the bones' own swing, with the net on top: how the net sways, and the bones turned by it. [m] = the Bones settings
      * without what changes over the loop. [worlds] = where the element is at each of the [Jiggle.N] samples.
+     * [rough] = nobody waits: a net not worked out yet sways as the element's last one did, and [rough] is told.
      */
-    fun extend(sol: JiggleSol, st: ElementState, m: Effect?, amount: Float, plan: BonePlan, limits: List<Pair<Float, Float>?>?, worlds: List<Matrix>, s: Float): JiggleSol {
+    fun extend(sol: JiggleSol, st: ElementState, m: Effect?, amount: Float, plan: BonePlan, limits: List<Pair<Float, Float>?>?, worlds: List<Matrix>, s: Float, rough: (() -> Unit)? = null): JiggleSol {
         if (m == null) return sol
-        val model = model(st, m, plan, s) ?: return sol
+        val made = modelOf(st, m, plan, s, onlyMade = rough != null)
+        if (made == null && (rough == null || !needed(st.el, m) || plan.tree.isEmpty())) return sol
+        if (made == null) { rough!!(); return lately(sol, st.el.id, limits) }
+        val model: GridModel = made
         val n = Jiggle.N; val nb = model.nb
         val keyed = st.el.boneSystem.anim.takeIf { it.active }
         val angles = Array(nb) { sol.angles[it].copyOf() }; val stretch = Array(nb) { sol.stretch[it].copyOf() }
@@ -496,20 +576,44 @@ object GridPhysics {
         }
         val drive = drive(model, worlds, s, amount, angles, stretch)
         val key = Key(model, IntArray(drive.size) { (drive[it] * if (it % (6 + nb * 3) < 6) 50f else 2000f).roundToInt() })
-        val (sway, turns) = synchronized(solved) { solved.getOrPut(key) { settle(model, drive) } }
-        val out = Array(nb) { b -> FloatArray(n) { k ->
+        // (nets do not wait for each other, only for the same one being worked out already)
+        val slot = synchronized(solved) { if (rough != null) solved[key] else solved.getOrPut(key) { Slot() } }
+        if (rough != null && slot?.made == null) { rough(); return lately(sol, st.el.id, limits) }
+        val net = slot!!.made ?: synchronized(slot) { slot.made ?: (if (atRest(model, drive)) resting(model) else settle(model, drive)).also { slot.made = it } }
+        synchronized(latest) { latest[st.el.id] = net }
+        return with(sol, net, limits)
+    }
+
+    /** The net each element had last. */
+    private val latest = lru<String, Pair<GridSway, Array<FloatArray>>>(16)
+
+    private fun lately(sol: JiggleSol, id: String, limits: List<Pair<Float, Float>?>?): JiggleSol =
+        synchronized(latest) { latest[id] }?.takeIf { it.second.size == sol.angles.size }?.let { with(sol, it, limits) } ?: sol
+
+    private fun with(sol: JiggleSol, net: Pair<GridSway, Array<FloatArray>>, limits: List<Pair<Float, Float>?>?): JiggleSol {
+        val (sway, turns) = net
+        val out = Array(turns.size) { b -> FloatArray(Jiggle.N) { k ->
             val a = sol.angles[b][k] + turns[b][k]
             limits?.getOrNull(b)?.let { (neg, pos) -> a.coerceIn(-max(neg, 0f), max(pos, 0f)) } ?: a
         } }
         return JiggleSol(out, sol.stretch, sway)
     }
 
+    /** Nothing ever moves [m] or pulls on it: it stays as it is. */
+    private fun atRest(m: GridModel, drive: FloatArray): Boolean {
+        for (i in 0 until m.n) if (m.pts[i * GridModel.POINT + 4] != 0f || m.pts[i * GridModel.POINT + 5] != 0f) return false
+        val one = 6 + m.nb * 3
+        return drive.indices.all { val k = it % one; abs(drive[it] - if (k >= 6 && k % 3 == 0) 1f else 0f) < 1e-6f }
+    }
+
+    private fun resting(m: GridModel) = FloatArray(m.n * 2).let { d -> GridSway(m, Array(Jiggle.N) { d }) } to Array(m.nb) { FloatArray(Jiggle.N) }
+
     /** Works the net out; the kept loops run into each other, so the end meets the start. */
     private fun settle(m: GridModel, drive: FloatArray): Pair<GridSway, Array<FloatArray>> {
         val t0 = System.nanoTime()
         val fast = if (gpu) GridGpu.record(m, drive) else null
         val raw = fast ?: GridRun.record(m, drive)
-        last = "%s, %d points, %.0f ms".format(java.util.Locale.US, if (fast != null) "graphics chip" else "processor", m.n, (System.nanoTime() - t0) / 1e6)
+        last = "%s, %d points, %d × %d steps, %.0f ms".format(java.util.Locale.US, if (fast != null) "graphics chip" else "processor", m.n, GridRun.loops, m.steps, (System.nanoTime() - t0) / 1e6)
         val n = Jiggle.N; val row = GridRun.row(m)
         fun v(k: Int, i: Int): Float {
             val f = k / n.toFloat(); val w = f * f * (3 - 2 * f)

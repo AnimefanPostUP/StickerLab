@@ -3030,7 +3030,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun boneWorld(): Pair<Map<String, Pair<Float, Float>>, BoneSystem>? {
         val d = previewDoc(_ui.value)
         val el = d.element(_ui.value.boneTool?.elementId) ?: return null
-        val ev = currentEval(d)
+        val ev = currentEval(d).also { it.quick = true }
         val size = previewSize(d).toFloat()
         val w = ev.state(el.id)?.world ?: return null
         // where they are drawn: swung by the Bend / Jiggle as at this frame
@@ -3158,7 +3158,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val near = pts.minByOrNull { (_, q) -> dist2(q, p) }
                     val hit = near?.takeIf { dist2(it.value, p) < HIT * HIT }?.key
                     dragJoint = hit
-                    boneDragUnpose = hit?.let { id -> currentEval(previewDoc(_ui.value)).boneNow(tool.elementId)?.carrying(id)?.let { MatrixMath.inverse(it) } }
+                    boneDragUnpose = hit?.let { id -> currentEval(previewDoc(_ui.value)).also { it.quick = true }.boneNow(tool.elementId)?.carrying(id)?.let { MatrixMath.inverse(it) } }
                     if (hit != null) setBoneTool { it.copy(selectedJoint = hit) }
                     // resting on a bone (not on a joint): bones are picked from then on
                     holdJob?.cancel(); boneHeld = false

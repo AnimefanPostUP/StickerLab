@@ -163,6 +163,35 @@ class GridPhysicsTest {
         assertTrue("${live.now().d.maxOf { abs(it) }}", !live.moving)
     }
 
+    /** As many steps as a net needs come to the same as many more would, whatever it is set to. */
+    @Test fun fewStepsComeToTheSame() {
+        for (res in listOf(0, 2)) for (hold in listOf(0f, 1f)) for (squish in listOf(0f, 1f)) for (bounce in listOf(0f, 1f)) for (stiff in listOf(-1f, 1f)) {
+            // (as loose and bouncy as it gets: it hardly comes to rest, and every number of steps ends elsewhere)
+            if (squish == 1f && bounce == 1f && stiff < 0f) continue
+            val set = mapOf("gridRes" to res.toFloat(), "gridHold" to hold, "gridSquish" to squish, "gridBounce" to bounce, "gridSkin" to hold, "gridPull" to 1f, "stiffness" to stiff)
+            val ev = SceneEval(doc(chain, grid + set), 0f, s, source); val st = ev.state("e")!!
+            val m = GridPhysics.model(st, st.el.mods[0], BoneSkin.plan(st, s.toFloat()), s.toFloat())!!
+            fun with(steps: Int) = GridModel(m.nx, m.ny, m.x0, m.y0, m.cw, m.ch, m.pts, m.bones, steps, m.still, m.solid, m.skin, m.cuts)
+            val worlds = List(Jiggle.N) { SceneEval(ev.base, it / 48f, s, source).state("e")!!.felt }; val rest = Array(m.nb) { FloatArray(Jiggle.N) }
+            fun of(g: GridModel) = GridRun.record(g, GridPhysics.drive(g, worlds, s.toFloat(), 1f, rest, rest))
+            val a = of(m); val b = of(with(1536)); val row = GridRun.row(m)
+            // (on the picture: the points beside it only fill the gaps)
+            val off = a.indices.maxOf { val k = it % row; if (k >= m.n * 2 || m.solid[k / 2]) abs(a[it] - b[it]) else 0f }
+            assertTrue("$set, ${m.steps} steps: $off", off < 0.0125f)
+        }
+    }
+
+    /** The finger does not wait for a new net: it gets the last one, and nothing keeps that as the new one's. */
+    @Test fun theFingerDoesNotWait() {
+        fun at(d: AnimDoc, quick: Boolean) = SceneEval(d, 0.3f, s, source).also { it.quick = quick }.boneNow("e")!!
+        val old = at(doc(chain, grid), false).grid!!
+        val d = doc(chain, grid + ("gridHold" to 0.9f))
+        assertTrue(at(d, true).grid!!.d.contentEquals(old.d))
+        val new = at(d, false).grid!!
+        assertTrue(!new.d.contentEquals(old.d))
+        assertTrue(at(d, true).grid!!.d.contentEquals(new.d))
+    }
+
     /** With GRID_DUMP set: a net, what drives it and what comes of it, for running the shader against. */
     @Test fun dump() {
         val dir = System.getenv("GRID_DUMP") ?: return
@@ -176,6 +205,6 @@ class GridPhysicsTest {
         fun put(n: String, f: FloatArray) = java.io.File(dir, n).writeBytes(java.nio.ByteBuffer.allocate(f.size * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).also { b -> f.forEach(b::putFloat) }.array())
         put("pts", m.pts); put("bones", m.bones); put("drive", drive); put("out", out)
         java.io.File(dir, "shader.glsl").writeText(GridGpu.SHADER)
-        java.io.File(dir, "size").writeText("${m.nx} ${m.ny} ${m.nb} ${m.steps} ${GridRun.WARM} ${GridGpu.room(m)} ${(System.nanoTime() - t) / 1000000}")
+        java.io.File(dir, "size").writeText("${m.nx} ${m.ny} ${m.nb} ${m.steps} ${GridRun.LOOPS} ${GridGpu.room(m)} ${(System.nanoTime() - t) / 1000000}")
     }
 }

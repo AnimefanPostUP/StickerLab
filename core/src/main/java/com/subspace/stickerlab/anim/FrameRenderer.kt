@@ -50,6 +50,7 @@ object BoneSolver {
         synchronized(this) { cacheOf(ev.base)[key]?.let { return it } }
         val tree = plan.tree
         busy.set(true)
+        var rough = false
         val sol = try {
             val worlds = List(Jiggle.N) { k ->
                 val tt = k / Jiggle.N.toFloat()
@@ -58,11 +59,11 @@ object BoneSolver {
             val lim = plan.limits(limit)
             Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, lim, el.forceFields,
                 keyedPhysics?.let { plan.posed(it, ev.s) }, plan.amounts, plan.like)
-                .let { sol -> ev.state(el.id)?.let { GridPhysics.extend(sol, it, ev.base.bones(el.id) ?: m, amount, plan, lim, worlds, ev.s) } ?: sol }
+                .let { sol -> ev.state(el.id)?.let { GridPhysics.extend(sol, it, ev.base.bones(el.id) ?: m, amount, plan, lim, worlds, ev.s, if (ev.quick) ({ rough = true }) else null) } ?: sol }
         } finally {
             busy.set(false)
         }
-        synchronized(this) { cacheOf(ev.base)[key] = sol }
+        if (!rough) synchronized(this) { cacheOf(ev.base)[key] = sol }
         return sol
     }
 
@@ -824,6 +825,9 @@ class SceneEval(
     }
 
     private val boneNows = HashMap<String, BoneNow>()
+
+    /** For the finger, on the main thread: does not wait for a Grid physics net that is not worked out yet ([GridPhysics.extend]). */
+    var quick = false
 
     /** The other way ([onBone] undone): where to put an anchor on a bone so it shows at local point ([x], [y]) now. */
     fun offBone(elementId: String, x: Float, y: Float): PointF {
