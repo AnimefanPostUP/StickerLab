@@ -724,18 +724,18 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
             ) {
                 CreatorStickerGrid(onPick = { creatorOpen = false; onImport(it, importTo) })
             }
-            HoverPanel(
+            val settingsEdge = if (wide) Modifier.sidePanelResize(appPrefs) else null
+            Box(if (wide) Modifier.align(Alignment.BottomEnd).width(com.subspace.stickerlab.ui.editor.sidePanelWidth(prefs)) else Modifier.align(Alignment.BottomCenter)) { com.subspace.stickerlab.ui.common.DeviceSize { HoverPanel(
                 visible = settingsOpen,
                 onClose = { settingsOpen = false },
-                modifier = if (wide) Modifier.align(Alignment.BottomEnd).width(com.subspace.stickerlab.ui.editor.sidePanelWidth(prefs)) else Modifier.align(Alignment.BottomCenter),
                 height = com.subspace.stickerlab.ui.editor.settingsHeight(prefs, wide),
                 onHeight = { com.subspace.stickerlab.ui.editor.keepSettingsHeight(appPrefs, wide, it) },
-                edge = if (wide) Modifier.sidePanelResize(appPrefs) else null,
+                edge = settingsEdge,
                 header = { SettingsHeader(settingsTab) },
                 subHeader = { SettingsTabs(settingsTab) { settingsTab = it } },
             ) {
                 SettingsContent(settingsTab, prefs, appPrefs)
-            }
+            } } }
             HoverPanel(
                 visible = faqOpen,
                 onClose = { faqOpen = false },

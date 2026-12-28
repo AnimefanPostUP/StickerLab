@@ -31,6 +31,7 @@ import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.data.ScreenLayout
 import com.subspace.stickerlab.ui.common.LocalDoubleTapReset
 import com.subspace.stickerlab.ui.common.LocalHoldHint
+import com.subspace.stickerlab.ui.common.UiScale
 import com.subspace.stickerlab.ui.editor.EditorScreen
 import com.subspace.stickerlab.ui.home.HomeScreen
 import com.subspace.stickerlab.ui.theme.StickerTheme
@@ -45,6 +46,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        UiScale.given(resources.configuration)
+        scaleUi()
         com.subspace.stickerlab.anim.Fonts.init(this)
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 && savedInstanceState == null)
             Thread({ com.subspace.stickerlab.anim.GpuGen.selfCheck() }, "gpu self check").start()
@@ -60,6 +63,7 @@ class MainActivity : ComponentActivity() {
                         ScreenLayout.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                     }
                 }
+                LaunchedEffect(prefs.uiScale, prefs.fontScale) { scaleUi() }
                 androidx.compose.runtime.SideEffect { com.subspace.stickerlab.ui.common.SliderLook.compact = prefs.compactSliders }
                 // here and not in the editor alone: exports from the home screen draw the same way
                 androidx.compose.runtime.LaunchedEffect(prefs.fastGpu, prefs.fastApproximate) {
@@ -71,6 +75,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun scaleUi() = AppPrefs.get(this).settings.value.let { UiScale.apply(this, it.uiScale, it.fontScale) }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // (turned or resized: the system set its own sizes again)
+        UiScale.given(newConfig)
+        scaleUi()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        scaleUi()
     }
 
     override fun onNewIntent(intent: Intent) {

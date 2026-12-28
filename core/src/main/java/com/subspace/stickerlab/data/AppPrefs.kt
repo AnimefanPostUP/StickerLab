@@ -77,6 +77,9 @@ data class AppSettings(
     @kotlinx.serialization.SerialName("holdMark")
     val holdHint: HoldHint = HoldHint.HAT,
     val panelHeightDp: Int = 236,
+    /** How large everything in the app is, and its texts besides, on top of the device's own sizes (not the settings themselves). */
+    val uiScale: Float = 1f,
+    val fontScale: Float = 1f,
     /** Portrait or landscape ([ScreenLayout]). */
     val screenLayout: ScreenLayout = ScreenLayout.AUTO,
     /** Landscape layout: the width of the panels on the right (see [sidePanelWidth]). */

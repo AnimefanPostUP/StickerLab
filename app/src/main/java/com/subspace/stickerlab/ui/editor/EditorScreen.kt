@@ -1322,8 +1322,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 height = addMenuHeight, onHeight = dockOnHeight,
                 edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
                 header = {
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) { val room = maxWidth; Row(verticalAlignment = Alignment.CenterVertically) {
                     // the main categories (dragged up / down the row sizes the panel, as the motion menu's title); one picked ends the search in all
-                    FxTabRow(fxKind, fxTab, lit = fxQuery.isBlank(), Modifier.panelResize(vm.appPrefs, ADD_MENU_MIN - TAB_ROW_H)) { fxTab = it; fxQuery = ""; fxSearch = false }
+                    FxTabRow(fxKind, fxTab, lit = fxQuery.isBlank(), most = room - FX_BAR_REST, Modifier.panelResize(vm.appPrefs, ADD_MENU_MIN - TAB_ROW_H)) { fxTab = it; fxQuery = ""; fxSearch = false }
                     // with an effect being tried: its previews in every mode, as in the effects' own blend menus
                     androidx.compose.runtime.CompositionLocalProvider(LocalBlendPreviews provides vm) {
                         FxBlendButton(
@@ -1337,6 +1338,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     val searching = fxSearch || fxQuery.isNotEmpty()
                     MenuSearchButton(searching) { fxSearch = !searching; fxQuery = "" }
                     TestSplitButton(testSplit, setTestSplit)
+                    } }
                 },
                 scroll = fxNav.scroll,
                 side = { PickerStrip(fxNav) },
@@ -1455,13 +1457,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             )
             androidx.activity.compose.BackHandler(enabled = shapeBrowser.ask != null) { shapeBrowser.finish(false) }
             // over the node editor (opened from the top bar while it is open)
-            HoverPanel(
+            val settingsEdge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null
+            Box(panelPlace) { com.subspace.stickerlab.ui.common.DeviceSize { dp -> HoverPanel(
                 visible = settingsOpen,
                 onClose = { settingsOpen = false },
-                modifier = panelPlace,
-                height = if (landscape) settingsHeight(prefs, true) else dockHeight,
-                onHeight = dockOnHeight ?: { keepSettingsHeight(vm.appPrefs, true, it) },
-                edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
+                height = if (landscape) settingsHeight(prefs, true) else dockHeight?.times(dp),
+                onHeight = dockOnHeight?.let { on -> { h -> on(h / dp) } } ?: { keepSettingsHeight(vm.appPrefs, true, it) },
+                edge = settingsEdge,
                 header = { SettingsHeader(settingsTab) },
                 subHeader = { com.subspace.stickerlab.ui.home.SettingsTabs(settingsTab) { settingsTab = it } },
             ) {
@@ -1470,7 +1472,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     Text("Saves & deleted elements…", Modifier.padding(start = 8.dp))
                 }
                 SettingsContent(settingsTab, prefs, vm.appPrefs, matte = doc.output.matteArgb, onBackgroundColor = { openColor(customBgRequest()) })
-            }
+            } } }
             HoverPanel(
                 visible = propPath != null,
                 onClose = { propPath = null },
@@ -1995,6 +1997,9 @@ private fun Modifier.panelResize(appPrefs: com.subspace.stickerlab.data.AppPrefs
         if (to != appPrefs.settings.value.panelHeightDp) appPrefs.update { it.copy(panelHeightDp = to) }
     }
 }
+
+/** What the add-effect menu's top bar needs beside its categories: the blend button at its least, search and Test. */
+private val FX_BAR_REST = 134.dp
 
 /**
  * The add-effect / add-motion menu's title as a grip (as the node editor's): it covers the bottom

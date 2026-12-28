@@ -1315,19 +1315,21 @@ fun shownFxTab(tab: Int, kind: ElementKind?) = if (tab == FX_TAB_TEXT && !textAl
 @Composable
 fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) = MenuTabIcons(fxTabs(kind), shownFxTab(tab, kind), onTab)
 
-/** The same as a row of icons, all in sight, for the menu's top bar; [lit] false: none is shown (searching all of them). */
+/** The same as a row of icons, all in sight, for the menu's top bar; [lit] false: none is shown (searching all of them); no wider than [most]. */
 @Composable
-internal fun FxTabRow(kind: ElementKind?, tab: Int, lit: Boolean, modifier: Modifier = Modifier, onTab: (Int) -> Unit) {
+internal fun FxTabRow(kind: ElementKind?, tab: Int, lit: Boolean, most: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, onTab: (Int) -> Unit) {
+    val tabs = fxTabs(kind)
+    val wide = (most / tabs.size).coerceIn(17.dp, 30.dp)
     val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     Row(modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-        fxTabs(kind).forEachIndexed { n, (i, icon, label) ->
+        tabs.forEachIndexed { n, (i, icon, label) ->
             val c = TAB_PASTELS[n % TAB_PASTELS.size]
             val on = lit && i == shownFxTab(tab, kind)
             Box(
-                Modifier.size(30.dp, 34.dp).clip(RoundedCornerShape(8.dp)).then(if (on) Modifier.background(c) else Modifier)
+                Modifier.size(wide, 34.dp).clip(RoundedCornerShape(8.dp)).then(if (on) Modifier.background(c) else Modifier)
                     .clickable(onClickLabel = label) { onTab(i) },
                 contentAlignment = Alignment.Center,
-            ) { Icon(icon, "Category: $label", Modifier.size(19.dp), tint = if (on) lerp(c, Color.Black, 0.75f) else if (light) lerp(c, Color.Black, 0.5f) else c) }
+            ) { Icon(icon, "Category: $label", Modifier.size(minOf(19.dp, wide - 1.dp)), tint = if (on) lerp(c, Color.Black, 0.75f) else if (light) lerp(c, Color.Black, 0.5f) else c) }
         }
     }
 }

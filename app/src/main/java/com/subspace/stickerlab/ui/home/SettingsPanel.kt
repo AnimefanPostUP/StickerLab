@@ -21,6 +21,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -36,6 +38,7 @@ import com.subspace.stickerlab.ui.common.CompactToggle
 import com.subspace.stickerlab.ui.common.HoldHintSetting
 import com.subspace.stickerlab.ui.common.SegmentedBar
 import com.subspace.stickerlab.ui.common.Tracks
+import com.subspace.stickerlab.ui.common.UiScale
 import com.subspace.stickerlab.ui.editor.Foldout
 import kotlin.math.roundToInt
 
@@ -87,12 +90,23 @@ fun ColumnScope.SettingsContent(
                     set { it.copy(screenLayout = ScreenLayout.entries[i]) }
                 }
                 Note("Landscape: the editor's preview is on the left, its tabs and panels on the right. Auto: turns with the device.")
+                // (set when the finger lets go: the screen around them is laid out anew)
+                var uiSize by remember(prefs.uiScale) { mutableStateOf(prefs.uiScale) }
+                CompactSlider(
+                    "UI element size", uiSize, UiScale.MIN_UI..UiScale.MAX_UI, 1f, { uiSize = it }, { set { it.copy(uiScale = uiSize) } }, "%.2f×", track = Tracks.Width,
+                )
+                var fontSize by remember(prefs.fontScale) { mutableStateOf(prefs.fontScale) }
+                CompactSlider(
+                    "Font size", fontSize, UiScale.MIN_FONT..UiScale.MAX_FONT, 1f, { fontSize = it }, { set { it.copy(fontScale = fontSize) } }, "%.2f×", track = Tracks.Width,
+                )
+                Note("How large everything and its texts are, in the whole app but these settings.")
                 CompactSlider(
                     "Panel height", prefs.panelHeightDp.toFloat(),
                     AppSettings.MIN_PANEL_HEIGHT.toFloat()..AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp).toFloat(), AppSettings().panelHeightDp.toFloat(),
                     { v -> set { it.copy(panelHeightDp = v.roundToInt()) } }, {}, "%.0f", track = Tracks.Width,
                 )
-                val windowWidth = com.subspace.stickerlab.ui.editor.windowWidthDp()
+                // (in the dp of the screen, not of these settings)
+                val windowWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
                 if (com.subspace.stickerlab.ui.editor.isLandscape(prefs.screenLayout) && AppSettings.maxSidePanelWidth(windowWidth) > AppSettings.MIN_SIDE_PANEL_WIDTH) CompactSlider(
                     "Panel width (landscape)", AppSettings.sidePanelWidth(prefs.sidePanelWidthDp, windowWidth).toFloat(),
                     AppSettings.MIN_SIDE_PANEL_WIDTH.toFloat()..AppSettings.maxSidePanelWidth(windowWidth).toFloat(), AppSettings().sidePanelWidthDp.toFloat(),

@@ -63,7 +63,7 @@ A single project can also be shared from its hold menu (*Share project file*).
 
 <img src="screens/settings.jpg" width="260"> <img src="screens/help.jpg" width="260">
 
-- **⚙ Settings** has five tabs: *Visual* (panel height, layout of settings, hierarchy options,
+- **⚙ Settings** has five tabs: *Visual* (UI element size and font size, which leave the settings themselves as they are, panel height, layout of settings, hierarchy options,
   hold hints), *Interaction*, *Performance*, *Caching* and *Backup*. The same settings open from
   the gear in the editor.
 - **? Help** answers common questions (folders, backups, how layers work, kinds of motion…).
