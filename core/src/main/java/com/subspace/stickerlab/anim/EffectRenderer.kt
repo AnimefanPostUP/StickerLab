@@ -2165,7 +2165,7 @@ abstract class Effects(val w: Int, val h: Int) {
         val x0 = floor(r.left).toInt(); val y0 = floor(r.top).toInt()
         val x1 = min(w, kotlin.math.ceil(r.right).toInt()); val y1 = min(h, kotlin.math.ceil(r.bottom).toInt())
         if (x1 - x0 < 2 || y1 - y0 < 2) return Out.NONE
-        val g = if (pose.skin != null) MESH_FINE else MESH
+        val g = if (pose.skin != null || pose.grid != null) MESH_FINE else MESH
         val inv = Matrix().also { if (!pose.world.invert(it)) return Out.NONE }
         val nb = pose.tree.size + 1
         val wt = FloatArray(nb)
@@ -2181,12 +2181,16 @@ abstract class Effects(val w: Int, val h: Int) {
         val torn = pose.skin?.takeIf { it.cuts.isNotEmpty() }?.let { sk ->
             MeshWeights.of(pose, -1f, floatArrayOf(*area, *iv)) { listOf(TornMesh.of(sk.cuts, pose.s, g, x0, y0, x1, y1, wv, iv, sk, nb - 1)) }[0]
         }
+        // Grid physics: what the net adds, on its own side of a cut
+        val net = pose.grid
+        val places = if (net != null && torn != null) GridNow.places(net.model, torn, nb + 2, pose.s) else null
+        fun shift(i: Int, x: Float, y: Float) = if (places != null) net!!.shift(places, i, pose.s, q) else net!!.shift(x, y, pose.s, q)
         val corners = torn?.let { it.from.size / 2 } ?: ((g + 1) * (g + 1))
         val verts = FloatArray(corners * 2)
         fun affine(v: FloatArray) = v[6] == 0f && v[7] == 0f && v[8] == 1f
         if (affine(iv) && affine(wv) && bv.all { affine(it) }) {
             // the points and their weights: the same in every frame while the element stays where it is
-            val at = torn?.at ?: MeshWeights.of(pose, smooth, floatArrayOf(*area, *iv)) { FloatArray((g + 1) * (g + 1) * (nb + 2)).also { all ->
+            val at = torn?.at ?: MeshWeights.of(pose, smooth, floatArrayOf(*area, *iv, g.toFloat())) { FloatArray((g + 1) * (g + 1) * (nb + 2)).also { all ->
                 var i = 0
                 for (yy in 0..g) for (xx in 0..g) {
                     val gx = x0 + (x1 - x0) * xx / g.toFloat(); val gy = y0 + (y1 - y0) * yy / g.toFloat()
@@ -2197,7 +2201,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 }
             } }
             var k = 0; var o = 0
-            repeat(corners) {
+            repeat(corners) { n ->
                 val px = at[o]; val py = at[o + 1]
                 var dx = 0f; var dy = 0f
                 for (b in bv.indices) {
@@ -2208,6 +2212,7 @@ abstract class Effects(val w: Int, val h: Int) {
                     dy += (v[3] * px + v[4] * py + v[5] - py) * wb
                 }
                 o += nb + 2
+                if (net != null) { shift(n, px, py); dx += q[0]; dy += q[1] }
                 val qx = px + dx; val qy = py + dy
                 verts[k++] = wv[0] * qx + wv[1] * qy + wv[2]; verts[k++] = wv[3] * qx + wv[4] * qy + wv[5]
             }
@@ -2229,6 +2234,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 pose.bones[b].mapPoints(q)
                 dx += (q[0] - p[0]) * wt[b]; dy += (q[1] - p[1]) * wt[b]
             }
+            if (net != null) { shift(n, p[0], p[1]); dx += q[0]; dy += q[1] }
             p[0] += dx; p[1] += dy
             pose.world.mapPoints(p)
             verts[i++] = p[0]; verts[i++] = p[1]

@@ -211,6 +211,26 @@ class DebugSuite(internal val size: Int = 400) {
             "${looks.size} different looks of ${modes.size} modes" + if (wrong.isEmpty()) ", stack = element" else ", stack differs: ${wrong.joinToString()}"
     }
 
+    /** One net worked out both ways: how far they are apart, and how long each takes. */
+    private fun gridPhysics(): Result {
+        val sys = BoneSystem(listOf(Joint("a", 0f, 0.14f), Joint("b", 0f, 0f), Joint("c", 0f, -0.14f)), listOf(Bone("1", "a", "b"), Bone("2", "b", "c")))
+        val bones = Effect.create(EffectType.BEND).let { it.copy(params = it.params + ("physics" to 1f)) }
+        val d = doc(shape("a", 0.5f, listOf(bones), sz = 0.6f, motion = MotionSettings().added("bounce")).copy(boneSystem = sys))
+        val px = size.toFloat()
+        fun state(t: Float) = com.subspace.stickerlab.anim.SceneEval(d, t, px.toInt(), image).state("a")!!
+        val st = state(0f)
+        val net = com.subspace.stickerlab.anim.GridPhysics.model(st, st.el.mods.first { it.type == EffectType.BEND }, com.subspace.stickerlab.anim.BoneSkin.plan(st, px), px) ?: return Result(Status.FAIL, "no net")
+        val n = com.subspace.stickerlab.anim.Jiggle.N; val rest = Array(net.nb) { FloatArray(n) }
+        val drive = com.subspace.stickerlab.anim.GridPhysics.drive(net, List(n) { state(it / n.toFloat()).felt }, px, 1f, rest, rest)
+        val t0 = System.nanoTime(); val slow = com.subspace.stickerlab.anim.GridRun.record(net, drive); val t1 = System.nanoTime()
+        com.subspace.stickerlab.anim.GridGpu.record(net, drive)
+        val t2 = System.nanoTime(); val fast = com.subspace.stickerlab.anim.GridGpu.record(net, drive); val t3 = System.nanoTime()
+        val cpu = "processor %.0f ms".format((t1 - t0) / 1e6)
+        if (fast == null) return Result(if (GpuFx.available) Status.FAIL else Status.SKIP, "not on the graphics chip: ${com.subspace.stickerlab.anim.GridGpu.why ?: "off"}; $cpu")
+        val off = slow.indices.maxOf { kotlin.math.abs(slow[it] - fast[it]) }
+        return Result(if (off < 0.003f) Status.PASS else Status.FAIL, "${net.n} points: graphics chip %.0f ms, $cpu, apart %.5f of the frame".format((t3 - t2) / 1e6, off))
+    }
+
     // ---- the test rows ---------------------------------------------------------------------
 
     fun tests(): List<Case> {
@@ -221,6 +241,7 @@ class DebugSuite(internal val size: Int = 400) {
                 else if (!GpuFx.available) Result(Status.SKIP, "not available: ${GpuFx.failReason ?: "no GPU"}")
                 else Result(Status.PASS, "kept layers: ${LayerCache.available}")
             },
+            Case("Grid physics: graphics chip = processor") { gridPhysics() },
             Case("Plain scene: GPU = CPU") { paths(doc(shape("a", a), shape("b", 0.75f))) },
             Case("Sticker with blur and glow: GPU = CPU") {
                 paths(doc(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(Effect.create(EffectType.BLUR), Effect.create(EffectType.GLOW)))), limit = 8f)

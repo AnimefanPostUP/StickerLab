@@ -624,9 +624,9 @@ enum class TimingLock { FRAMES, RATE, LENGTH }
  */
 /**
  * A bone system's pose set from outside (the Bone Editor's live physics): per tree bone of
- * [elementId]'s bone system its turn (degrees) and its stretch (0 = its length). Compared by identity.
+ * [elementId]'s bone system its turn (degrees) and its stretch (0 = its length), and the net over it ([grid]). Compared by identity.
  */
-class LivePose(val elementId: String, val angles: FloatArray, val stretch: FloatArray)
+class LivePose(val elementId: String, val angles: FloatArray, val stretch: FloatArray, val grid: com.subspace.stickerlab.anim.GridNow? = null)
 
 /**
  * A marker: a named moment of the loop ([time] 0..1) marking an important time range while animating.

@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Gesture
+import androidx.compose.material.icons.filled.Grid4x4
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.graphics.luminance
@@ -343,6 +344,7 @@ private fun ModeHint(tool: BoneTool, boneSystem: BoneSystem, modifier: Modifier)
             else -> "Draw around what to take away from the picked area."
         }
         BoneMode.SPLIT -> "Draw a line to cut the picture there: bones do not reach across it and its sides come apart. Tap a cut to pick it."
+        BoneMode.GRID -> "The picture as a net the bones hold. It bounces with the motion and pulls on bones without keyframes. Unlock and drag the handle to try it."
         BoneMode.ANIMATE -> if (!tool.record) "Tap a bone to pick it. Press record, then grab a bone and move it: it gets a keyframe at the playhead."
         else "Recording: grab a bone and move it (${tool.moveTool.label}). Every bone that moves gets a keyframe at the playhead."
     }
@@ -455,7 +457,7 @@ private fun BoneRail(
     val boneSystem = el.boneSystem
     val modes: @Composable () -> Unit = {
         // building the bone system (Bones, Wire) | setting it up and moving it (two a row: an odd one out costs the tools a row)
-        listOf(listOf(BoneMode.BONES, BoneMode.CUT), listOf(BoneMode.BRUSH, BoneMode.WIRE, BoneMode.PARTS, BoneMode.SPLIT, BoneMode.WEIGHT, BoneMode.ANIMATE)).forEachIndexed { gi, group ->
+        listOf(listOf(BoneMode.BONES, BoneMode.CUT), listOf(BoneMode.BRUSH, BoneMode.WIRE, BoneMode.PARTS, BoneMode.SPLIT, BoneMode.WEIGHT, BoneMode.ANIMATE, BoneMode.GRID)).forEachIndexed { gi, group ->
             if (gi > 0) HorizontalDivider(Modifier.padding(vertical = 2.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxItemsInEachRow = 2) {
                 group.forEach { m ->
@@ -465,6 +467,7 @@ private fun BoneRail(
                             BoneMode.BRUSH -> Icons.Filled.Brush; BoneMode.WIRE -> Icons.Filled.Tune
                             BoneMode.WEIGHT -> Icons.Filled.Gradient; BoneMode.ANIMATE -> Icons.Filled.Animation
                             BoneMode.PARTS -> Icons.Filled.Gesture; BoneMode.SPLIT -> Icons.Filled.ContentCut
+                            BoneMode.GRID -> Icons.Filled.Grid4x4
                         },
                         m.label, tool.mode == m,
                     ) { onTool { it.copy(mode = m) } }
@@ -487,6 +490,7 @@ private fun BoneRail(
                 }
                 BoneMode.PARTS -> PartTools(tool, el, vm)
                 BoneMode.SPLIT -> CutTools(tool, el, vm)
+                BoneMode.GRID -> GridTools(el, vm)
                 BoneMode.CUT -> {
                     RailChoice("Cut", Icons.Filled.ContentCut, !tool.connect, onPress = true) { onTool { it.copy(connect = false) } }
                     RailChoice("Connect", Icons.Filled.Link, tool.connect, onPress = true) { onTool { it.copy(connect = true) } }
@@ -512,7 +516,7 @@ private fun BoneRail(
             }
         }
         // the mode's sliders, upright: two per row, rows added as needed (see [railRows])
-        val sliders = sliderSet(tool, boneSystem, limit, vm, onSizePreview, el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.EffectType.BEND }?.p("smooth") ?: 0.5f)
+        val sliders = sliderSet(tool, boneSystem, limit, vm, onSizePreview, el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.EffectType.BEND })
         if (sliders.isNotEmpty()) {
             val rows = railRows(sliders.size)
             val cols = rows.maxOf { it.size }.coerceAtLeast(2)
@@ -581,7 +585,9 @@ private fun pct(v: Float) = "%.0f%%".format(v * 100)
 
 /** The sliders of the mode: brush strength / size / target, or the picked bone's values. */
 @Composable
-private fun sliderSet(tool: BoneTool, boneSystem: BoneSystem, limit: Float?, vm: EditorViewModel, onSizePreview: (Boolean) -> Unit, bendSmooth: Float): List<RailSlider> {
+private fun sliderSet(tool: BoneTool, boneSystem: BoneSystem, limit: Float?, vm: EditorViewModel, onSizePreview: (Boolean) -> Unit, bend: com.subspace.stickerlab.data.Effect?): List<RailSlider> {
+    val bendSmooth = bend?.p("smooth") ?: 0.5f
+    val grid = com.subspace.stickerlab.anim.GridPhysics.on(bend)
     val onTool: ((BoneTool) -> BoneTool) -> Unit = vm::setBoneTool
     val accent = MaterialTheme.colorScheme.primary
     // Set: the value painted, named and colored as what it is
@@ -645,21 +651,37 @@ private fun sliderSet(tool: BoneTool, boneSystem: BoneSystem, limit: Float?, vm:
             fun slider(label: String, pic: SliderPic, get: (com.subspace.stickerlab.data.StiffPart) -> Float, range: ClosedFloatingPointRange<Float>, color: Color, text: (Float) -> String, set: (com.subspace.stickerlab.data.StiffPart, Float) -> com.subspace.stickerlab.data.StiffPart) =
                 RailSlider(label, get(at), range, color, { n -> vm.bonePart { p -> set(p, n) } }, vm::commit, text, pic, rest.map(get))
             val shift = { v: Float -> "%+.2f".format(v) }
-            if (tool.areaMotion) listOf(
+            if (tool.areaMotion) listOfNotNull(
                 slider("Floppy", SliderPic.FLOPPY, { it.floppy }, 0f..2f, accent, { "%.2f".format(it) }) { p, v -> p.copy(floppy = v) },
                 slider("Stiff", SliderPic.STIFF, { it.stiff }, -0.5f..0.5f, channelColor(BrushChannel.STIFFNESS), shift) { p, v -> p.copy(stiff = v) },
                 slider("Spring", SliderPic.SPRING, { it.spring }, -0.5f..0.5f, channelColor(BrushChannel.SPRING), shift) { p, v -> p.copy(spring = v) },
                 slider("Limit", SliderPic.LIMIT, { it.turn }, 0.05f..1f, channelColor(BrushChannel.LIMIT), ::pct) { p, v -> p.copy(turn = v) },
+                if (grid) slider("Hold", SliderPic.NET, { it.hold }, -0.5f..0.5f, NET_BLUE, shift) { p, v -> p.copy(hold = v) } else null,
             ) else listOfNotNull(
                 slider("Rigid", SliderPic.RIGID, { it.amount }, 0f..1f, channelColor(BrushChannel.STIFFNESS), ::pct) { p, v -> p.copy(amount = v) },
                 slider("Blend", SliderPic.BLEND, { it.blend }, 0f..1f, accent, ::pct) { p, v -> p.copy(blend = v) },
+                slider("Skin", SliderPic.SKIN, { it.skin }, 0f..1f, SKIN_PINK, ::pct) { p, v -> p.copy(skin = v) },
                 // (painted weights have no Smooth skin)
                 if (boneSystem.weightsOn) null else slider("Smooth", SliderPic.SMOOTH, { it.smooth ?: bendSmooth }, 0f..1f, channelColor(BrushChannel.STRETCH), ::pct) { p, v -> p.copy(smooth = v) },
+            )
+        }
+        BoneMode.GRID -> if (bend == null || !grid) emptyList() else {
+            fun slider(label: String, key: String, pic: SliderPic, color: Color) =
+                RailSlider(label, bend.p(key), 0f..1f, color, { v -> vm.setGrid(tool.elementId, key, v, live = true) }, vm::commit, ::pct, pic)
+            listOf(
+                slider("Hold", "gridHold", SliderPic.NET, NET_BLUE),
+                slider("Skin", "gridSkin", SliderPic.SKIN, SKIN_PINK),
+                slider("Squish", "gridSquish", SliderPic.SQUISH, channelColor(BrushChannel.SQUISH)),
+                slider("Bounce", "gridBounce", SliderPic.SPRING, channelColor(BrushChannel.SPRING)),
+                slider("Pull", "gridPull", SliderPic.FLOPPY, accent),
             )
         }
         else -> emptyList()
     }
 }
+
+private val NET_BLUE = Color(0xFF29B6F6)
+private val SKIN_PINK = Color(0xFFFF80AB)
 
 /** Short name of a bone value, for the upright sliders. */
 private fun channelShort(c: BrushChannel) = when (c) {
@@ -879,7 +901,7 @@ private fun PartTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
             ) { Text(label, fontSize = 9.sp, maxLines = 1, color = if (on) scheme.onPrimary else scheme.onSurfaceVariant) }
         }
     }
-    if (tool.areaMotion && (at ?: tool.nextPart).moves) RailChoice("Reset", null, false) { vm.bonePart(live = false) { it.still() } }
+    if (tool.areaMotion && (at ?: tool.nextPart).let { it.moves || it.hold != 0f }) RailChoice("Reset", null, false) { vm.bonePart(live = false) { it.still() } }
     GapsChoice(el, vm)
     if (tool.multi && el.boneSystem.parts.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         val all = tool.parts.size == el.boneSystem.parts.size
@@ -908,6 +930,18 @@ private fun PartTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
             }
         }
     }
+}
+
+/** Grid mode: the net on or off, how fine it is; what it does is on the sliders below. */
+@Composable
+private fun GridTools(el: Element, vm: EditorViewModel) {
+    val bend = el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.EffectType.BEND } ?: return
+    val on = com.subspace.stickerlab.anim.GridPhysics.on(bend)
+    RailChoice(if (on) "Grid on" else "Grid off", Icons.Filled.Grid4x4, on, says = "Grid physics") { vm.setGrid(el.id, "physics", if (on) 0f else 1f) }
+    if (!on) return
+    Text("Points", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    listOf("Coarse", "Medium", "Fine").forEachIndexed { i, label -> RailChoice(label, null, bend.i("gridRes") == i) { vm.setGrid(el.id, "gridRes", i.toFloat()) } }
+    GapsChoice(el, vm)
 }
 
 /** Cuts mode: how the next one is drawn, then the cuts in the picture. */

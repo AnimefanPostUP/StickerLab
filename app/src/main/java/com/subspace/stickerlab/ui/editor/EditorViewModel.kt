@@ -173,6 +173,8 @@ enum class BoneMode(val label: String) {
     PARTS("Lasso"),
     /** Draw cuts into the picture: they act like a transparent gap ([com.subspace.stickerlab.data.CutLine]). */
     SPLIT("Cuts"),
+    /** Grid physics: the picture as a net of points the bones hold ([com.subspace.stickerlab.anim.GridPhysics]). */
+    GRID("Grid"),
 }
 
 /** What the bone brush paints; [LIMIT] only while the effect's angle limits are on. */
@@ -298,6 +300,9 @@ data class BoneTool(
 /** [CANCEL]: a second finger came (to zoom or pan): what the stroke did is taken back, a tap does nothing. */
 enum class BoneEvent { DOWN, MOVE, UP, CANCEL }
 
+/** A net drawn over the preview: its [lines] (from x, y to x, y, frame 0..1), how firmly each holds (0..1), and those of an outer skin. */
+class NetMark(val lines: FloatArray, val hold: FloatArray, val skin: BooleanArray)
+
 /** The bone system drawn over the preview (frame 0..1). */
 data class BoneMarks(
     val joints: List<JointMark>,
@@ -316,6 +321,8 @@ data class BoneMarks(
     val ghost: BoneGhost? = null,
     /** The areas marked stiff (Lasso mode), and the color of the lasso being drawn (ARGB; null = the theme's). */
     val parts: List<AreaMark> = emptyList(),
+    /** Grid physics: the net over the picture. */
+    val net: NetMark? = null,
     val lassoColor: Int? = null,
     /** The lasso being drawn. */
     val lasso: List<Pair<Float, Float>> = emptyList(),
@@ -2475,6 +2482,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val plan = com.subspace.stickerlab.anim.BoneSkin.plan(state, size)
         val live = com.subspace.stickerlab.anim.Jiggle.Live(plan.tree, size, el.forceFields, plan.amounts, plan.like).apply { setWorld(world) }
         val limits = plan.limits(boneLimit(el) ?: -1f)
+        val net = com.subspace.stickerlab.anim.GridPhysics.model(state, m, plan, size)?.let { com.subspace.stickerlab.anim.GridPhysics.Live(it, world, size) }
         val st = appPrefs.settings.value
         // the springs count in loops: one loop of the test animation in seconds
         val loopSec = (doc.output.seconds.toDouble() * st.boneFrames / st.boneSpeed.coerceAtLeast(0.05f)).coerceIn(0.2, 30.0)
@@ -2498,9 +2506,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     vx += ax * dt; vy += ay * dt
                     px += vx * dt; py += vy * dt
                     live.step(dt / loopSec, ax * loopSec * loopSec, ay * loopSec * loopSec, m.p("stiffness"), m.p("spring"))
+                    net?.step(dt / loopSec, ax * loopSec * loopSec, ay * loopSec * loopSec, m.p("amount"), live.angles(m.p("amount"), limits), live.stretches(m.p("amount")))
                     _physShift.value = (px / size).toFloat() to (py / size).toFloat()
                     if (drawingJob?.isActive != true) {
-                        val pose = com.subspace.stickerlab.data.LivePose(el.id, live.angles(m.p("amount"), limits), live.stretches(m.p("amount")))
+                        val turns = live.angles(m.p("amount"), limits); val long = live.stretches(m.p("amount"))
+                        val pose = com.subspace.stickerlab.data.LivePose(el.id, net?.turned(turns) ?: turns, long, net?.now())
                         val uNow = _ui.value
                         val d2 = previewDoc(uNow).copy(livePose = pose)
                         drawingJob = launch {
@@ -2512,7 +2522,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     val still = kotlin.math.abs(px) < 0.3 && kotlin.math.abs(py) < 0.3 && kotlin.math.abs(vx) < 4 && kotlin.math.abs(vy) < 4
-                    if (tgt == null && still && !live.moving) break
+                    if (tgt == null && still && !live.moving && net?.moving != true) break
                     delay(16)
                 }
             } finally {
@@ -2830,6 +2840,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether the bones let go of parts across a transparent gap (the Bones effect's "Cut at gaps"). */
     fun setBoneGaps(elId: String, on: Boolean) =
         edit { d -> d.updateElement(elId) { e -> e.copy(mods = e.mods.map { if (it.type == EffectType.BEND) it.copy(params = it.params + ("gaps" to if (on) 1f else 0f)) else it }) } }
+
+    /** Grid physics: [key] of the Bones settings of [elId] at [v]; [live] = while a slider is dragged. */
+    fun setGrid(elId: String, key: String, v: Float, live: Boolean = false) {
+        val f: (AnimDoc) -> AnimDoc = { d -> d.updateElement(elId) { e -> e.copy(mods = e.mods.map { if (it.type == EffectType.BEND) it.copy(params = it.params + (key to v)) else it }) } }
+        if (live) update(f) else edit(f)
+    }
 
     /** A lasso ([loop], frame 0..1) around a part of the picture: its weights as [BoneTool.lassoOp] says. */
     private fun lassoWeights(old: com.subspace.stickerlab.data.WeightMap, boneSystem: BoneSystem, tool: BoneTool, loop: List<Pair<Float, Float>>) {
@@ -4843,12 +4859,34 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 tool?.mode == BoneMode.PARTS || tool?.mode == BoneMode.SPLIT || tool?.showPull == true -> ev.state(el.id)?.let { st -> weightGhost(el, st, com.subspace.stickerlab.anim.BoneSkin.shares(st, size.toFloat(), always = true)?.map, painting = false) }
                 else -> null
             },
+            net = if (tool?.mode == BoneMode.GRID || tool?.mode == BoneMode.PARTS) ev.state(el.id)?.let { net(ev, it, size.toFloat(), u) } else null,
             parts = if (tool?.mode != BoneMode.PARTS) emptyList() else ev.state(el.id)?.world?.let { w ->
                 el.boneSystem.parts.map { p -> 
                     AreaMark(p.lines.map { l -> l.points.map { (x, y) -> MatrixMath.map(w, x * size, y * size).let { it.x / size to it.y / size } } to l.add }, p.color, p.id in tool.parts, tool.multi)
                 }
             }.orEmpty(),
         )
+    }
+
+    /** The net of [st]'s Grid physics where it is now; null = it has none. */
+    private fun net(ev: SceneEval, st: com.subspace.stickerlab.anim.ElementState, s: Float, u: EditorUi): NetMark? {
+        // (locked, the bones are off in the picture: the settings are the project's)
+        val m = u.doc.element(st.el.id)?.mods?.firstOrNull { it.type == EffectType.BEND } ?: return null
+        val g = com.subspace.stickerlab.anim.GridPhysics.model(st, m, com.subspace.stickerlab.anim.BoneSkin.plan(st, s), s) ?: return null
+        val at = FloatArray(g.n * 2) { i -> if (i % 2 == 0) (g.x0 + i / 2 % g.nx * g.cw) * s else (g.y0 + i / 2 / g.nx * g.ch) * s }
+        for (i in 0 until g.n) if (g.solid[i]) ev.onBone(st.el.id, at[i * 2], at[i * 2 + 1])?.let { at[i * 2] = it.x; at[i * 2 + 1] = it.y }
+        st.world.mapPoints(at)
+        val lines = ArrayList<Float>(); val hold = ArrayList<Float>(); val skin = ArrayList<Boolean>()
+        // (to the right and down: every tie once)
+        for (i in 0 until g.n) for (k in intArrayOf(0, 2)) {
+            val x = i % g.nx + com.subspace.stickerlab.anim.GridModel.DX[k]; val y = i / g.nx + com.subspace.stickerlab.anim.GridModel.DY[k]
+            if (x >= g.nx || y >= g.ny) continue
+            val j = y * g.nx + x; val h = g.tie(i, k)
+            if (!g.solid[i] || !g.solid[j] || h <= 0f) continue
+            lines += at[i * 2] / s; lines += at[i * 2 + 1] / s; lines += at[j * 2] / s; lines += at[j * 2 + 1] / s
+            hold += h.coerceAtMost(1f); skin += g.skin[i] && g.skin[j]
+        }
+        return NetMark(lines.toFloatArray(), hold.toFloatArray(), skin.toBooleanArray())
     }
 
     /** The element with the bones's picture and where it is in the frame, for drawing it outside the frame. */

@@ -23,6 +23,8 @@ class BonePose(
     val s: Float,
     /** How much each bone carries a point (null = the automatic blend by distance). */
     val skin: Skin? = null,
+    /** Grid physics: what the net adds to the bones. */
+    val grid: GridNow? = null,
 )
 
 /** Skin weights of a local point (pixels): per tree bone, the body (does not move) last. */
@@ -39,7 +41,11 @@ fun interface Skin {
 }
 
 /** Bend angles (degrees) and stretches (share of the length) of every tree bone at the [Jiggle.N] samples. */
-class JiggleSol(val angles: Array<FloatArray>, val stretch: Array<FloatArray>)
+class JiggleSol(
+    val angles: Array<FloatArray>, val stretch: Array<FloatArray>,
+    /** Grid physics: how the net sways over the loop (the angles have what it does to the bones). */
+    val grid: GridSway? = null,
+)
 
 /**
  * Floppiness: every bone is a damped spring (angle) driven by how its root joint is accelerated

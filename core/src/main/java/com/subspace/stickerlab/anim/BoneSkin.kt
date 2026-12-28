@@ -34,6 +34,9 @@ class BonePlan(val tree: List<TreeBone>, val skin: Skin?, private val base: List
     /** Values of the bone system's own bones (keyframes), for all of these. */
     fun spread(v: FloatArray): FloatArray = if (like == null || v.size != base.size) v else FloatArray(tree.size) { v[like[it]] }
 
+    /** The bone (of the bone system's own) that number [i] stands for. */
+    fun of(i: Int): String = (if (like == null) tree[i] else base[like[i]]).bone.id
+
     /** The bone system's own bones' keyframed values at loop time [t]. */
     fun angles(a: com.subspace.stickerlab.data.BoneAnim, t: Float): FloatArray = spread(a.angles(base, t))
     fun stretches(a: com.subspace.stickerlab.data.BoneAnim, t: Float): FloatArray = spread(a.stretches(base, t))
@@ -143,6 +146,12 @@ object BoneSkin {
             )
             return Shares(box, channels, f, main.mapValues { channels[it.value] }).also { kept[key] = it }
         }
+    }
+
+    /** Where [st]'s picture is: the box (local frame units) and what of it counts as picture, from [at] on; null = all over, or not known. */
+    fun where(st: ElementState, s: Float, at: Float): Pair<FloatArray, PictureMask>? {
+        val pic = picture(st, s)?.takeIf { !it.whole } ?: return null
+        return synchronized(this) { pic.masks.getOrPut(at) { PictureMask(MASK, pic.alpha, at) } }.takeIf { !it.empty }?.let { pic.box to it }
     }
 
     /** The element's half size [hw], [hh] and its joints, with some room. */

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Grid4x4
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.LabelOff
 import androidx.compose.material3.FilledTonalButton
@@ -96,8 +97,10 @@ fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
     }
     // one switch per feature: on = it works, and its settings appear below
     val limitOn = m.p("limits") > 0.5f
+    val gridOn = com.subspace.stickerlab.anim.GridPhysics.on(m)
     val parts = listOf(
         BonePart("Bones", m.on) { on -> set(m.copy(on = on), false) },
+        BonePart("Grid", gridOn) { on -> set(m.copy(params = m.params + ("physics" to if (on) 1f else 0f)), false) },
         BonePart("Angle Limit", limitOn) { on -> set(m.copy(params = m.params + ("limits" to if (on) 1f else 0f)), false) },
         BonePart("Weight", boneSystem.weightsOn) { on -> vm.setWeightsOn(el.id, on) },
     )
@@ -117,7 +120,12 @@ fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
     }
     // the shifts of all bones, the skin (while the bones work)
     if (m.on) Foldout("bones/global", "Global adjustments", Icons.Filled.Tune) {
-        params { it != "limits" && it != "limit" }
+        params { it != "limits" && it != "limit" && it != "physics" && !it.startsWith("grid") }
+    }
+    // the picture as a net held by the bones
+    if (m.on && gridOn) Foldout("bones/grid", "Grid physics", Icons.Filled.Grid4x4) {
+        params { it.startsWith("grid") }
+        Hint("The picture swings, bounces and squishes as a net the bones hold. What pulls on it turns bones without keyframes; animated ones only move it.")
     }
     // force fields: what the floppy bones lean into (they only work while the bones do)
     if (m.on) Foldout("bones/fields", "Force fields" + if (el.forceFields.isEmpty()) "" else " (${el.forceFields.size})", Icons.Filled.Air, defaultOpen = false) {

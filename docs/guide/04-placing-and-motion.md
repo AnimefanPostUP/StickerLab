@@ -118,12 +118,25 @@ Bones make parts of a sticker swing and react to motion (ears, antennas, tails, 
    - the bottom half is where you edit,
    - the side rail has the modes: **Bones** (green + / red − joints), **Wire** (one bone),
      **Brush** (paint stiffness, springiness, stretch, limits), **Tune**, **Lasso**, **Cuts**, **Weight** (paint
-     which bone moves which part), **Animate** (keyframes, see below),
+     which bone moves which part), **Animate** (keyframes, see below), **Grid** (Grid physics),
    - **✓** at the top right finishes.
 
 **Parts that are less soft (Lasso).** Pick **Lasso** in the side rail and draw around a part, for example a head. Each area has a
 color in the list and its own floppiness, stiffness, springiness, angle limit and **Blend** (how softly it goes over into the
 rest). **New**, **Add** and **Remove** say what the next line does.
+
+**Outer skin.** An area's **Skin** slider says how strongly its outline holds together: what bends it no longer dents it, the outline
+stays round and the inside follows.
+
+**Grid physics.** Pick **Grid** in the side rail (or the **Grid** switch of the Bones tab). The picture becomes a net of points that
+the bones hold: it bounces, squishes and holds together like skin. The net is drawn over the picture, the firmer the stronger.
+- **Hold** – how firmly the points hold together; an area can have more or less of it (**Motion › Hold**), and its **Rigid** counts too.
+- **Skin** – the same for the picture's outline only.
+- **Squish** – how far it gets behind its bones. **Bounce** – how long it goes on swinging.
+- **Pull** – how much the net turns the bones. Bones with keyframes are never turned by it; they only move the net.
+- **Coarse / Medium / Fine** – how many points; more take longer to work out.
+
+Unlock the bones and drag the physics handle to feel it. Cuts part the net.
 
 **Gaps.** With **Cut at gaps** a bone only moves what it reaches through the picture, not a part across a see-through gap.
 

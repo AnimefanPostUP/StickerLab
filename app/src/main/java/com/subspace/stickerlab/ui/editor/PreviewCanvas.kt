@@ -573,6 +573,16 @@ private fun DrawScope.drawBones(
         drawCircle(if (j.selected) accent.copy(alpha = a) else Color.White.copy(alpha = a), r, p)
         drawCircle(boneColor.copy(alpha = a), r, p, style = Stroke(2.dp.toPx()))
     }
+    // Grid physics: the net, the firmer the stronger; an outer skin in its own color
+    boneSystem.net?.let { net ->
+        val k = if (boneSystem.mode == BoneMode.GRID) 1f else 0.6f
+        for (i in net.hold.indices) {
+            val p = pt(net.lines[i * 4], net.lines[i * 4 + 1]); val q = pt(net.lines[i * 4 + 2], net.lines[i * 4 + 3])
+            val h = net.hold[i]; val wide = (0.8f + 1.2f * h).dp.toPx()
+            drawLine(Color.Black.copy(alpha = 0.3f * k), p, q, wide + 1.dp.toPx())
+            drawLine((if (net.skin[i]) Color(0xFFFF80AB) else Color(0xFF81D4FA)).copy(alpha = (0.45f + 0.5f * h) * k), p, q, wide)
+        }
+    }
     // Connect: the new bone being pulled from a joint
     boneSystem.link?.let { (a, b) ->
         val p = pt(a.first, a.second); val q = pt(b.first, b.second)

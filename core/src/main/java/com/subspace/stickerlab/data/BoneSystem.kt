@@ -73,12 +73,16 @@ data class AreaLine(val loop: List<Float>, val add: Boolean = true) {
 @Serializable
 data class StiffPart(val id: String, val lines: List<AreaLine>, val amount: Float = 1f, val slot: Int = 0, val blend: Float = BLEND,
     val floppy: Float = 1f, val stiff: Float = 0f, val spring: Float = 0f, val turn: Float = 1f, val smooth: Float? = null,
+    /** How strongly its outline holds together (0..1), so what bends it does not dent it. */
+    val skin: Float = 0f,
+    /** Grid physics: added to how firmly its points hold together. */
+    val hold: Float = 0f,
 ) {
     /** It moves other than the rest does. */
     val moves: Boolean get() = floppy != 1f || stiff != 0f || spring != 0f || turn != 1f
 
     /** As it is, but moving like the rest again. */
-    fun still(): StiffPart = copy(floppy = 1f, stiff = 0f, spring = 0f, turn = 1f)
+    fun still(): StiffPart = copy(floppy = 1f, stiff = 0f, spring = 0f, turn = 1f, hold = 0f)
 
     /** Most of the bone from [a] to [b] lies in it. */
     fun holds(a: Joint, b: Joint): Boolean = (0..8).count { i -> holds(a.x + (b.x - a.x) * i / 8f, a.y + (b.y - a.y) * i / 8f) } >= 5

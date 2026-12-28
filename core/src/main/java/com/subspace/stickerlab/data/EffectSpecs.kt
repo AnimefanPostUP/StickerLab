@@ -118,6 +118,10 @@ fun particleBlendIndex(el: Element): Int {
     return if (i == 0 && el.particle("additive") > 0.5f) 1 else i
 }
 
+/** A value of the Bones' Grid physics (0..1). */
+private fun grid(key: String, label: String, def: Float) =
+    ParamSpec(key, label, 0f, 1f, def, ParamKind.FLOAT, track = TrackHint.PLAIN, visible = { k -> k("physics") > 0.5f })
+
 private fun ch(key: String, label: String, def: Int, vararg options: String) =
     ParamSpec(key, label, 0f, (options.size - 1).toFloat(), def.toFloat(), ParamKind.CHOICE, options.toList())
 
@@ -1386,6 +1390,16 @@ object EffectSpecs {
                 ParamSpec(
                     "limit", "Limit", 5f, 100f, 50f, ParamKind.FLOAT, track = TrackHint.PLAIN, format = "%.0f %%",
                     visible = { k -> k("limits") > 0.5f },
+                ),
+                ch("physics", "Physics", 0, "Bones", "Grid"),
+                grid("gridHold", "Hold together", 0.4f),
+                grid("gridSquish", "Squishiness", 0.5f),
+                grid("gridBounce", "Bounciness", 0.6f),
+                grid("gridSkin", "Outer skin", 0.4f),
+                grid("gridPull", "Moves the bones", 0.5f),
+                ParamSpec(
+                    "gridRes", "Grid", 0f, 2f, 1f, ParamKind.CHOICE, options = listOf("Coarse", "Medium", "Fine"),
+                    visible = { k -> k("physics") > 0.5f },
                 ),
             ),
             blend = ModBlend.REPLACE,

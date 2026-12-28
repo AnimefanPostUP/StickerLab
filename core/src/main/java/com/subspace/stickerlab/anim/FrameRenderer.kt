@@ -55,8 +55,10 @@ object BoneSolver {
                 val tt = k / Jiggle.N.toFloat()
                 (if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev)).state(el.id)?.felt ?: Matrix()
             }
-            Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, plan.limits(limit), el.forceFields,
+            val lim = plan.limits(limit)
+            Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, lim, el.forceFields,
                 keyedPhysics?.let { plan.posed(it, ev.s) }, plan.amounts, plan.like)
+                .let { sol -> ev.state(el.id)?.let { GridPhysics.extend(sol, it, ev.base.bones(el.id) ?: m, amount, plan, lim, worlds, ev.s) } ?: sol }
         } finally {
             busy.set(false)
         }
@@ -80,7 +82,7 @@ object BoneSolver {
 }
 
 /** A bone system at one moment: its bones as a tree, each one's turn (local pixels), and the effect's Smooth. */
-class BoneNow(val tree: List<com.subspace.stickerlab.data.TreeBone>, val bones: Array<Matrix>, val smooth: Float, val skin: Skin? = null) {
+class BoneNow(val tree: List<com.subspace.stickerlab.data.TreeBone>, val bones: Array<Matrix>, val smooth: Float, val skin: Skin? = null, val grid: GridNow? = null) {
     /** Skin weights of local point ([x], [y], pixels; [s] = frame size): painted, else by distance. */
     fun weights(x: Float, y: Float, s: Float, out: FloatArray) {
         if (skin != null) skin.weights(x, y, out) else Jiggle.weights(tree, x, y, s, smooth, out)
@@ -95,6 +97,9 @@ class BoneNow(val tree: List<com.subspace.stickerlab.data.TreeBone>, val bones: 
     /** The turn that carries joint [id] (null = a root joint, it does not move). */
     fun carrying(id: String): Matrix? = tree.indexOfFirst { it.to.id == id }.takeIf { it >= 0 }?.let { bones[it] }
 }
+
+/** The Bones settings of [id] as they are set (without what changes over the loop). */
+private fun AnimDoc.bones(id: String) = element(id)?.mods?.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.EffectType.BEND }
 
 private val NO_RIG = BoneNow(emptyList(), emptyArray(), 0f)
 
@@ -793,6 +798,7 @@ class SceneEval(
             val q = MatrixMath.map(pose.bones[b], x, y)
             dx += (q.x - x) * wt[b]; dy += (q.y - y) * wt[b]
         }
+        pose.grid?.let { g -> FloatArray(2).let { g.shift(x, y, s, it); dx += it[0]; dy += it[1] } }
         return PointF(x + dx, y + dy)
     }
 
@@ -806,7 +812,7 @@ class SceneEval(
         val tree = plan.tree; val skin = plan.skin
         // the Bone Editor's live physics, instead of the solved swing
         base.livePose?.takeIf { it.elementId == elementId && m != null && it.angles.size == tree.size }?.let { lp ->
-            return BoneNow(tree, Jiggle.pose(tree, lp.angles, s, lp.stretch), m!!.p("smooth"), skin).also { boneNows[elementId] = it }
+            return BoneNow(tree, Jiggle.pose(tree, lp.angles, s, lp.stretch), m!!.p("smooth"), skin, lp.grid).also { boneNows[elementId] = it }
         }
         val sol = if (m == null || tree.isEmpty()) null else BoneSolver.solve(this, el, m, plan)
         // (not kept while the bone system is being solved: that answer is only "rigid for now")
@@ -814,7 +820,7 @@ class SceneEval(
         val keyed = el.boneSystem.anim.takeIf { it.active }
         val ang = Jiggle.at(sol.angles, t).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.angles(keyed, t)) }
         val str = Jiggle.at(sol.stretch, t).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.stretches(keyed, t)) }
-        return BoneNow(tree, Jiggle.pose(tree, ang, s, str), m!!.p("smooth"), skin).also { boneNows[elementId] = it }
+        return BoneNow(tree, Jiggle.pose(tree, ang, s, str), m!!.p("smooth"), skin, sol.grid?.at(t)).also { boneNows[elementId] = it }
     }
 
     private val boneNows = HashMap<String, BoneNow>()
@@ -2781,11 +2787,11 @@ class FrameRenderer(
             seed = el.id.hashCode(),
             pivot = if (el.pivot.on) pt(MatrixMath.map(st.world, el.pivot.x * s, el.pivot.y * s)) else null,
             boneSystem = if (el.boneSystem.bones.isEmpty()) null else { amount, stiff, spring, limit ->
-                boneSystemPose(ev, st, amount, stiff, spring, limit)?.let { BonePose(it.tree, mx(it.world), it.bones, it.s, it.skin) }
+                boneSystemPose(ev, st, amount, stiff, spring, limit)?.let { BonePose(it.tree, mx(it.world), it.bones, it.s, it.skin, it.grid) }
             },
             particles = { id, tt -> particleView(ev, id, tt, o) },
             boneSystemAt = if (el.boneSystem.bones.isEmpty()) null else { tt, amount, stiff, spring, limit ->
-                boneSystemPose(ev, st, amount, stiff, spring, limit, tt)?.let { BonePose(it.tree, mx(it.world), it.bones, it.s, it.skin) }
+                boneSystemPose(ev, st, amount, stiff, spring, limit, tt)?.let { BonePose(it.tree, mx(it.world), it.bones, it.s, it.skin, it.grid) }
             },
             boneSettings = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.EffectType.BEND }
                 ?.let { floatArrayOf(it.p("amount"), it.p("stiffness"), it.p("spring"), if (it.p("limits") > 0.5f) it.p("limit") / 100f else -1f) }
@@ -3009,7 +3015,7 @@ class FrameRenderer(
         if (tree.isEmpty()) return null
         // the Bone Editor's live physics, instead of the solved swing
         ev.base.livePose?.takeIf { tt == ev.t && it.elementId == el.id && it.angles.size == tree.size }?.let { lp ->
-            return BonePose(tree, st.world, Jiggle.pose(tree, lp.angles, s, lp.stretch), s, skin)
+            return BonePose(tree, st.world, Jiggle.pose(tree, lp.angles, s, lp.stretch), s, skin, lp.grid)
         }
         if (jiggleDoc !== ev.base) { jiggleDoc = ev.base; jiggleCache.clear() }
         val keyedPhysics = el.boneSystem.anim.takeIf { it.active && it.physics }
@@ -3019,14 +3025,16 @@ class FrameRenderer(
                 if (k == 0 && ev.t == 0f) st.felt
                 else evalAt(ev.base, ev.source, k / Jiggle.N.toFloat(), ev).state(el.id)?.felt ?: st.felt
             }
-            Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, plan.limits(limit), el.forceFields,
+            val lim = plan.limits(limit)
+            Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, lim, el.forceFields,
                 keyedPhysics?.let { plan.posed(it, s) }, plan.amounts, plan.like)
+                .let { GridPhysics.extend(it, st0, ev.base.bones(el.id), amount, plan, lim, worlds, s) }
         } }
         // the keyframes of the bones (Bone Editor › Animate) on top of the solved swing
         val keyed = el.boneSystem.anim.takeIf { it.active }
         val ang = Jiggle.at(sol.angles, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.angles(keyed, tt)) }
         val str = Jiggle.at(sol.stretch, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.stretches(keyed, tt)) }
-        return BonePose(tree, st.world, Jiggle.pose(tree, ang, s, str), s, skin)
+        return BonePose(tree, st.world, Jiggle.pose(tree, ang, s, str), s, skin, sol.grid?.at(tt))
     }
 
     private val particleQuery by lazy { ParticleSystem(size.toFloat()) }

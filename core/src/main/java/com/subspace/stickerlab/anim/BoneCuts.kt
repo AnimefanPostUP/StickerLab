@@ -72,6 +72,8 @@ class TornMesh(
     val from: FloatArray,
     /** Per corner: its place in the element (local pixels), then its weights (every bone, the body last). */
     val at: FloatArray,
+    /** Per corner: the place in the element it is seen from (beside it, on its side of the cut); not a number = from anywhere. */
+    val look: FloatArray,
     /** Three corners per triangle, in drawing order. */
     val idx: ShortArray,
 ) {
@@ -176,15 +178,17 @@ class TornMesh(
             val near = BooleanArray(nn)
             for (k in chords.keys) { val i = k / 2 % g; val j = k / 2 / g; for (y in max(0, j - reach)..min(g, j + 1 + reach)) near.fill(true, y * n + max(0, i - reach), y * n + min(g, i + 1 + reach) + 1) }
 
-            val from = Floats(nn * 2 + 1024); val at = Floats(nn * (nb + 3) + 8192)
+            val from = Floats(nn * 2 + 1024); val look = Floats(nn * 2 + 1024); val at = Floats(nn * (nb + 3) + 8192)
             val wt = FloatArray(nb + 1)
             /** The corner ([u], [v]), carried as what is seen from ([su], [sv]) there. */
-            fun corner(u: Double, v: Double, su: Double, sv: Double, open: Boolean = true): Int {
+            fun corner(u: Double, v: Double, su: Double, sv: Double, open: Boolean = true, alone: Boolean = false): Int {
                 val lx = x0 + u * cw; val ly = y0 + v * ch
                 val (px, py) = map(inv, lx, ly)
                 if (open) skin.weights(px.toFloat(), py.toFloat(), wt) { x, y -> toGrid(x.toDouble(), y.toDouble()).let { (a, b) -> !hidden(su, sv, a, b) } }
                 else skin.weights(px.toFloat(), py.toFloat(), wt)
                 from.add(lx.toFloat()); from.add(ly.toFloat())
+                val (qx, qy) = map(inv, x0 + su * cw, y0 + sv * ch)
+                look.add(if (alone) Float.NaN else qx.toFloat()); look.add(qy.toFloat())
                 at.add(px.toFloat()); at.add(py.toFloat()); for (w in wt) at.add(w)
                 return from.size / 2 - 1
             }
@@ -197,7 +201,7 @@ class TornMesh(
             val sides = HashMap<Pair<V, Int>, Int>()
             fun place(p: V, before: V, after: V, mu: Double, mv: Double): Int {
                 if (p.grid >= 0) return p.grid
-                if (p.end) return sides.getOrPut(p to 0) { corner(p.u, p.v, p.u, p.v, open = false) }
+                if (p.end) return sides.getOrPut(p to 0) { corner(p.u, p.v, p.u, p.v, open = false, alone = true) }
                 fun along(o: V): Double? = when {
                     p.edge < 0 -> null
                     o.edge == p.edge -> o.t
@@ -229,7 +233,7 @@ class TornMesh(
                 }
                 if (from.size / 2 > MOST) return null
             }
-            return TornMesh(from.all(), at.all(), idx.toShortArray())
+            return TornMesh(from.all(), at.all(), look.all(), idx.toShortArray())
         }
 
         /** How far from a corner toward its piece it is looked from. */
