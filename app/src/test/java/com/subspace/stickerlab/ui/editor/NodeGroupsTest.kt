@@ -207,9 +207,13 @@ class NodeGroupsTest {
         fun look(p: Offset, q: Offset, vararg cards: androidx.compose.ui.geometry.Rect) = diagonal(p, q, r, le, cards.toList(), emptyList())
         val o = Offset.Zero
         assertEquals(NodeGraph.WIRE_STRAIGHT to listOf(o, Offset(120f, 100f)), look(o, Offset(120f, 100f)))
-        assertEquals("too steep", NodeGraph.WIRE_CURVED, look(o, Offset(60f, 200f)).first)
+        assertEquals("too steep", NodeGraph.WIRE_CURVED, look(o, Offset(40f, 200f)).first)
         assertEquals("too far", NodeGraph.WIRE_CURVED, look(o, Offset(500f, 40f)).first)
         assertEquals("backward", NodeGraph.WIRE_CURVED, look(o, Offset(-200f, 40f)).first)
+        // a rounded one goes the same short way, level for a tenth at each end
+        val sh = directCorners(o, Offset(80f, 60f), r, le)
+        assertEquals(listOf(o, Offset(10f, 0f), Offset(70f, 60f), Offset(80f, 60f)), sh)
+        assertTrue(reaches(o, Offset(60f, 200f), r, le, emptyList()) && !reaches(o, Offset(-80f, 60f), r, le, emptyList()))
         val card = androidx.compose.ui.geometry.Rect(100f, -40f, 200f, 60f)
         val (how, round) = look(o, Offset(300f, 0f), card)
         assertEquals(NodeGraph.WIRE_CURVED, how)
@@ -252,6 +256,7 @@ class NodeGroupsTest {
         val g0 = NodeGraph(
             listOf(GNode("a", r, 0f, 0f), GNode("b", r, 0f, 40f), GNode("c", r, 300f, 100f), GNode("d", r, 300f, 140f), GNode("e", r, 300f, 180f), GNode("o", NodeLib.OUTPUT, 600f, 0f)),
             listOf(GLink("a", "out", "c", "in")),
+            wireSlope = 0f, // (upright wires: close sloped ones go the short way, without a lane)
         )
         val m = Effect.create(EffectType.NODE_FX).copy(graph = g0, params = emptyMap(), colors = emptyMap())
         val v = view(m)
@@ -264,6 +269,9 @@ class NodeGroupsTest {
         assertNull(g1.links.first { it.from == "a" }.lane)
         val g2 = spaceNewLinks(v, g1, g1.withLink(GLink("a", "out", "e", "in")))
         assertNull(g2.links.first { it.to == "e" }.lane)
+        // sloped: the short way, no lane
+        val s0 = g0.copy(wireSlope = 20f)
+        assertNull(spaceNewLinks(view(m.copy(graph = s0)), s0, s0.withLink(GLink("b", "out", "d", "in"))).links.first { it.from == "b" }.lane)
     }
 
     /** Inset: the wire runs through the node (moved onto it); the old wire is gone. */

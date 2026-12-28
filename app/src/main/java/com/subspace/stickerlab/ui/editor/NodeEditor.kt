@@ -1396,9 +1396,9 @@ internal fun NodeEditor(
                 // a handle on every wire (the normal mode and the Adjust tool): on its upright part
                 // drag = its lane; tap = the wire picked (the Delete button removes it). Curved wires: at their middle, tap only.
                 if (mode == EdMode.NORMAL || (mode == EdMode.CONNECT && connTool == ConnTool.ADJUST)) {
-                    for ((l, _, c, _, _, look) in routes) {
-                        val lane = if (look == NodeGraph.WIRE_CURVED || view.vert(l) != (NodeSides.RIGHT to NodeSides.LEFT)) null else laneHandle(c)
-                        val h = lane ?: polyMiddle(wirePolyline(c, look))
+                    for ((l, e, c, _, _, look, direct) in routes) {
+                        val lane = if (direct || look == NodeGraph.WIRE_CURVED || view.vert(l) != (NodeSides.RIGHT to NodeSides.LEFT)) null else laneHandle(c)
+                        val h = lane ?: if (direct) (e.first + e.second) / 2f else polyMiddle(wirePolyline(c, look))
                         val on = selLink?.same(l) == true
                         // inset: the circles are targets, so they are bigger
                         val small = mode == EdMode.NORMAL && !on && insetFor == null

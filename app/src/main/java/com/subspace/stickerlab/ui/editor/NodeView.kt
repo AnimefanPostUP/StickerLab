@@ -206,12 +206,22 @@ internal class ScopeView(val g: NodeGraph, val scope: String?, layoutOf: (GNode)
     /** How link [l] (running [e]) is drawn here: the style and its corners. A diagonal one: straight or curved, as [between] finds. */
     fun route(l: GLink, e: Pair<Offset, Offset>, lane: Float? = l.lane): Pair<Int, List<Offset>> {
         val (aSide, bSide) = vert(l)
-        return between(e.first, e.second, g.styleOf(l), aSide, bSide, lane, setOf(g.shownAs(l.from, scope) ?: SCOPE_IN, g.shownAs(l.to, scope) ?: SCOPE_OUT))
+        return between(e.first, e.second, g.styleOf(l), aSide, bSide, lane, ownCards(l))
     }
+
+    /** The cards link [l] hangs on here. */
+    private fun ownCards(l: GLink) = setOf(g.shownAs(l.from, scope) ?: SCOPE_IN, g.shownAs(l.to, scope) ?: SCOPE_OUT)
+
+    /** Whether link [l], a rounded wire, takes the short way ([directCorners]) whatever its lane. */
+    fun direct(l: GLink, e: Pair<Offset, Offset>): Boolean = vert(l).let { (aSide, bSide) -> direct(e.first, e.second, g.styleOf(l), aSide, bSide, ownCards(l)) }
+
+    private fun direct(a: Offset, b: Offset, style: Int, aSide: Int, bSide: Int, own: Set<String>) =
+        style == NodeGraph.WIRE_ROUNDED && g.wireSlope > 0f && reaches(a, b, aSide, bSide, cards.filterKeys { it !in own }.values)
 
     /** A wire from [a] to [b] in [style]; [own]: the cards it hangs on (they are not in its way). */
     fun between(a: Offset, b: Offset, style: Int, aSide: Int, bSide: Int, lane: Float? = null, own: Set<String> = emptySet()): Pair<Int, List<Offset>> =
         if (style == NodeGraph.WIRE_DIAGONAL) diagonal(a, b, aSide, bSide, cards.filterKeys { it !in own }.values, cards.filterKeys { it in own }.values)
+        else if (direct(a, b, style, aSide, bSide, own)) style to directCorners(a, b, aSide, bSide)
         else style to wireCorners(a, b, lane, style, aSide, bSide, g.wireSlope)
 
     /** Link [l] as a polyline, for hit tests. */
@@ -221,8 +231,8 @@ internal class ScopeView(val g: NodeGraph, val scope: String?, layoutOf: (GNode)
     fun realNodes(items: Set<String>): Set<String> = g.nodes.filter { n -> n.id in items || items.any { g.group(it) != null && g.inGroup(n.id, it) } }.map { it.id }.toSet()
 }
 
-/** A wire shown: link [l], where it starts and ends, its [corners] ([wireCorners]), the [style] it is drawn in ([ScopeView.route]) and its ends' types ([to]: what comes in, for an input of any type). */
-internal data class WireRoute(val l: GLink, val ends: Pair<Offset, Offset>, val corners: List<Offset>, val from: ST, val to: ST, val style: Int)
+/** A wire shown: link [l], where it starts and ends, its [corners] ([wireCorners]), the [style] it is drawn in ([ScopeView.route]), whether it takes the short way ([directCorners]: it has no lane) and its ends' types ([to]: what comes in, for an input of any type). */
+internal data class WireRoute(val l: GLink, val ends: Pair<Offset, Offset>, val corners: List<Offset>, val from: ST, val to: ST, val style: Int, val direct: Boolean = false)
 
 /** The wires of [v] with where they run; [lane]: a wire whose lane is being dragged, and where to. */
 internal class Wires(v: ScopeView, lane: Pair<GLink, Float>?) {
@@ -230,7 +240,7 @@ internal class Wires(v: ScopeView, lane: Pair<GLink, Float>?) {
         val from = NodeCompiler.outType(v.g, l.from, l.out)
         val to = v.g.node(l.to)?.let { NodeLib.of(it)?.input(l.input)?.type }?.takeIf { it != ST.ANY } ?: from
         val (style, corners) = v.route(l, e, lane?.takeIf { it.first.same(l) }?.second ?: l.lane)
-        WireRoute(l, e, corners, from, to, style)
+        WireRoute(l, e, corners, from, to, style, v.direct(l, e))
     }
     /** The upright parts the other wires hop over. */
     val uprights: Uprights = uprightsOf(routes.filter { it.style != NodeGraph.WIRE_CURVED }.map { it.corners })
@@ -300,20 +310,32 @@ internal fun wireCorners(a: Offset, b: Offset, lane: Float?, style: Int, aSide: 
     }
 }
 
-/** A diagonal wire is straight up to this length (canvas dp) and this many degrees off its sockets' way out; else curved. */
+/** A wire goes the short way up to this length (canvas dp) and this many degrees off its sockets' way out. */
 internal const val DIAGONAL_MAX = 340f
-internal const val DIAGONAL_ANGLE = 60f
+internal const val DIAGONAL_ANGLE = 75f
+
+/** Whether a wire can go the short way from [a] to [b]: close, not too steep, and no card of [others] in its way. */
+internal fun reaches(a: Offset, b: Offset, aSide: Int, bSide: Int, others: Collection<Rect>): Boolean {
+    val d = b - a; val len = d.getDistance()
+    if (len < WIRE_NEAR) return true
+    if (len > DIAGONAL_MAX) return false
+    val na = normal(aSide); val nb = normal(bSide)
+    val steep = kotlin.math.cos(Math.toRadians(DIAGONAL_ANGLE.toDouble())).toFloat() * len
+    return d.x * na.x + d.y * na.y >= steep && -(d.x * nb.x + d.y * nb.y) >= steep && others.none { cuts(it.deflate(2f), a, b) }
+}
+
+/** The short way of a rounded wire: a tenth of the way straight out of each socket, one line in between. */
+internal fun directCorners(a: Offset, b: Offset, aSide: Int, bSide: Int): List<Offset> {
+    val stub = (b - a).getDistance() * 0.1f
+    return listOf(a, a + normal(aSide) * stub, b + normal(bSide) * stub, b)
+}
 
 /**
  * A diagonal wire ([NodeGraph.WIRE_DIAGONAL]): straight when it is short, not too steep and no card of [others] is in its way;
  * else a curve, bent as little as gets it past them and the cards it hangs on ([own]) (none does: the plain curve). Its style and corners.
  */
 internal fun diagonal(a: Offset, b: Offset, aSide: Int, bSide: Int, others: Collection<Rect>, own: Collection<Rect>): Pair<Int, List<Offset>> {
-    val d = b - a; val len = d.getDistance()
-    val na = normal(aSide); val nb = normal(bSide)
-    val steep = kotlin.math.cos(Math.toRadians(DIAGONAL_ANGLE.toDouble())).toFloat() * len
-    val flat = d.x * na.x + d.y * na.y >= steep && -(d.x * nb.x + d.y * nb.y) >= steep
-    if (len < WIRE_NEAR || len <= DIAGONAL_MAX && flat && others.none { cuts(it.deflate(2f), a, b) }) return NodeGraph.WIRE_STRAIGHT to listOf(a, b)
+    if (reaches(a, b, aSide, bSide, others)) return NodeGraph.WIRE_STRAIGHT to listOf(a, b)
     val plain = wireCorners(a, b, null, NodeGraph.WIRE_CURVED, aSide, bSide)
     val (c1, c2) = curveHandles(plain)
     val across = if (upright(aSide) && upright(bSide)) Offset(1f, 0f) else Offset(0f, 1f)
@@ -574,7 +596,7 @@ internal fun spaceNewLinks(v: ScopeView, old: NodeGraph, g: NodeGraph, gap: Floa
     class Up(val l: GLink, val x: Float, val y0: Float, val y1: Float)
     val placed = old.links.mapNotNull { l ->
         val (a, b) = v.ends(l) ?: return@mapNotNull null
-        if (g.styleOf(l) != NodeGraph.WIRE_ROUNDED) return@mapNotNull null
+        if (g.styleOf(l) != NodeGraph.WIRE_ROUNDED || v.direct(l, a to b)) return@mapNotNull null
         val c = wireCorners(a, b, l.lane, g.styleOf(l), v.vert(l).first, v.vert(l).second, g.wireSlope)
         if (c.size == 4) Up(l, (c[1].x + c[2].x) / 2f, min(a.y, b.y), max(a.y, b.y)) else null
     }.toMutableList()
@@ -582,7 +604,7 @@ internal fun spaceNewLinks(v: ScopeView, old: NodeGraph, g: NodeGraph, gap: Floa
     val links = g.links.map { l ->
         if (l.lane != null || g.styleOf(l) != NodeGraph.WIRE_ROUNDED || old.links.any { it.same(l) }) return@map l
         val (a, b) = v.ends(l) ?: return@map l
-        if (b.x - a.x < 24f || abs(a.y - b.y) < 0.5f) return@map l
+        if (b.x - a.x < 24f || abs(a.y - b.y) < 0.5f || v.direct(l, a to b)) return@map l
         val y0 = min(a.y, b.y); val y1 = max(a.y, b.y)
         val shared = placed.firstOrNull { it.l.from == l.from && it.l.out == l.out }?.x
         fun free(x: Float) = placed.none { u -> (u.l.from != l.from || u.l.out != l.out) && abs(u.x - x) < gap && u.y0 < y1 + 4f && y0 < u.y1 + 4f }

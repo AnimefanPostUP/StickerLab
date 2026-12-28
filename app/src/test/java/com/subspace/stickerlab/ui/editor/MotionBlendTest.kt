@@ -27,5 +27,14 @@ class MotionBlendTest : RealEditor() {
         click("Additive: on top"); idle(10); find("Overwrite: replaces"); assertEquals(MotionBlend.OVERWRITE, blend())
         click("1."); idle(20); shot("motion-blend.png")
         click("Overwrite (replaces"); idle(10); find("Additive (on top"); assertEquals(MotionBlend.ADD, blend())
+
+        // the add menu's switches: what a new motion may change
+        click("Add motion"); idle(20); shot("motion-parts.png"); click("Position on"); find("Position off"); idle(10)
+        vm.tryMotion("wobble"); idle(5)
+        fun fx() = vm.ui.value.doc.element(id)!!.motion.fx("wobble").let { listOf(it.wMove, it.wRotate, it.wScale) }
+        assertEquals(listOf(0f, 1f, 1f), fx())
+        click("Position off"); click("Scale on"); idle(5); assertEquals(listOf(1f, 1f, 0f), fx()); shot("motion-parts-off.png")
+        vm.discardTry(); vm.addMotion("spin")
+        assertEquals(0f, vm.ui.value.doc.element(id)!!.motion.fx("spin").wScale)
     }
 }

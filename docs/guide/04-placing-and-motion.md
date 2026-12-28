@@ -80,6 +80,7 @@ Numbers, colors, texts, anchors, motions and particle systems each have their ow
 3. Tap **+ Add motion**. Every motion plays as a live preview on your sticker. Browse the groups
    (Bounce, Swing, Jump, Path, Fly, Mood, Dance, Depth…), search, or use ★ favourites.
    **Tap** a motion to add it; **hold** it to only try it first (tap the tried one to keep it).
+   The blue, orange and green icons at the top switch off what new motions may change: position, rotation or scale.
 4. Add more motions: they are applied **from the top down**. Each one is **Additive** (a plus: on top
    of the ones above) or **Overwrite** (struck-out layers: replaces them). Tap that icon to switch, or use the switch in
    the motion's settings.

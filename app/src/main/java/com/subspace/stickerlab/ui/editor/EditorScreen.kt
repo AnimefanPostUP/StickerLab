@@ -1203,6 +1203,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
                 header = {
                     AddMenuGrip(if (moStack != null) "Add motion → Motions node" else "Add motion to ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
+                    MotionPartToggles(vm.newMotionParts.collectAsStateWithLifecycle().value) { p ->
+                        vm.setNewMotionParts(p); moTried?.let { moStack?.onParts?.invoke(it, p) }
+                    }
                     val searching = moSearch || moQuery.isNotEmpty()
                     MenuSearchButton(searching) { moSearch = !searching; moQuery = "" }
                     if (moStack == null) TestSplitButton(testSplit, setTestSplit)
@@ -1252,14 +1255,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         hidden = if (stackReq != null) com.subspace.stickerlab.data.MoreMotionSpecs.SCENE_NAMES else com.subspace.stickerlab.data.MoreMotionSpecs.useless(ui.selected?.id == AnimDoc.CAMERA_ID),
                         onTry = if (stackReq == null) vm::tryMotion else { nm ->
                             if (nm in NodeMotion.NOT_IN_STACK) vm.showMessage("Motions that follow a target, paths and bones can't go in a Motions node.")
-                            else if (nm !in stackReq.added && nm != moTried) { stackReq.onTry(moTried, nm); moTried = nm }
+                            else if (nm !in stackReq.added && nm != moTried) { stackReq.onTry(moTried, nm, vm.newMotionParts.value); moTried = nm }
                         },
                     ) { n ->
                         when {
                             stackReq != null -> when {
                                 n in NodeMotion.NOT_IN_STACK -> { vm.showMessage("Motions that follow a target, paths and bones can't go in a Motions node."); return@AddMotionGrid }
                                 n in stackReq.added -> return@AddMotionGrid
-                                else -> { if (n != moTried) { stackReq.onTry(moTried, n); moTried = n }; closeMotions(true); return@AddMotionGrid }
+                                else -> { if (n != moTried) { stackReq.onTry(moTried, n, vm.newMotionParts.value); moTried = n }; closeMotions(true); return@AddMotionGrid }
                             }
                             n == tried -> vm.keepTry()
                             n == "bones" -> { vm.discardTry(); vm.addBones() }

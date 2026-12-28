@@ -2140,6 +2140,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return if (p.size == 3) StackTarget(elId, p[0], p[1]) to p[2] else null
     }
 
+    /** What motions added (or tried) from the add-motion menu may change: position, rotation, scale. */
+    val newMotionParts = MutableStateFlow(com.subspace.stickerlab.data.MotionParts())
+
+    /** Sets [newMotionParts]; the motion being tried on the element takes it at once. */
+    fun setNewMotionParts(p: com.subspace.stickerlab.data.MotionParts) {
+        newMotionParts.value = p
+        val (elId, what) = _trying.value ?: return
+        if (what.startsWith("mo:")) update { d -> d.updateElement(elId) { it.copy(motion = it.motion.withParts(what.removePrefix("mo:"), p)) } }
+    }
+
     /** Holding a motion in the add menu: added for a look (the previous one tried goes). */
     fun tryMotion(name: String) {
         if (name == "bones") return
@@ -2151,7 +2161,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             update { d -> com.subspace.stickerlab.anim.DepthMotions.shownBy(d, name) }
             lookThroughCamera(true)
         }
-        update { d -> d.updateElement(el.id) { it.copy(motion = it.motion.added(name)) } }
+        update { d -> d.updateElement(el.id) { it.copy(motion = it.motion.added(name).withParts(name, newMotionParts.value)) } }
         _playing.value = true
         _trying.value = el.id to "mo:$name"
     }
@@ -5532,10 +5542,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (needsDepth(el, name)) {
             // (one undo step with the camera's field of view it needs)
             val off = _ui.value.doc.camera.let { !it.visible || it.lensValue("fov") <= 0f }
-            edit { d -> com.subspace.stickerlab.anim.DepthMotions.shownBy(d, name).updateElement(el.id) { it.copy(motion = it.motion.added(name)) } }
+            edit { d -> com.subspace.stickerlab.anim.DepthMotions.shownBy(d, name).updateElement(el.id) { it.copy(motion = it.motion.added(name).withParts(name, newMotionParts.value)) } }
             setCameraView(true)
             if (off) tellDepthOn()
-        } else editSel { it.copy(motion = it.motion.added(name)) }
+        } else editSel { it.copy(motion = it.motion.added(name).withParts(name, newMotionParts.value)) }
         com.subspace.stickerlab.ui.common.Folds.set("mo/${el.id}/$name", true)
     }
 

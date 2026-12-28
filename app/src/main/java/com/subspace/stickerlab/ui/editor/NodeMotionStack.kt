@@ -142,7 +142,8 @@ internal fun motionStackActions(lay: NodeLayout, ed: NodeEd): MotionStackActions
         if (stackMenu != null) stackMenu(MotionStackReq(
             comps.toSet(),
             // one edit: the one tried before out, this one in (two would start from the same graph)
-            onTry = { prev, name -> edit(true) { mo -> (prev?.let { mo.removed(it) } ?: mo).added(name) } },
+            onTry = { prev, name, parts -> edit(true) { mo -> (prev?.let { mo.removed(it) } ?: mo).added(name).withParts(name, parts) } },
+            onParts = { name, parts -> edit(true) { it.withParts(name, parts) } },
             onUntry = { name -> edit(true) { it.removed(name) } },
             onKeep = { name -> Folds.set(NodeMotion.foldKey(n, name), true); ed.commit() },
         )) else adding = true
@@ -240,7 +241,9 @@ private fun MotionItem(n: GNode, mo: MotionSettings, name: String, i: Int, count
  */
 internal class MotionStackReq(
     val added: Set<String>,
-    val onTry: (prev: String?, name: String) -> Unit,
+    val onTry: (prev: String?, name: String, parts: com.subspace.stickerlab.data.MotionParts) -> Unit,
+    /** The one tried moves, turns and scales as the menu's switches say. */
+    val onParts: (name: String, parts: com.subspace.stickerlab.data.MotionParts) -> Unit,
     val onUntry: (String) -> Unit,
     val onKeep: (String) -> Unit,
 )

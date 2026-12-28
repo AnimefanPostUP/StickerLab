@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.Edit
@@ -416,7 +417,27 @@ internal fun MotionBlendIcon(over: Boolean, size: androidx.compose.ui.unit.Dp, o
     tint = if (over) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
 )
 
-/** The same in a motion's settings, with its name. */
+/** The add-motion menu's switches for what a new motion may change: position, rotation, scale (off: grey and crossed out). */
+@Composable
+internal fun MotionPartToggles(parts: com.subspace.stickerlab.data.MotionParts, onChange: (com.subspace.stickerlab.data.MotionParts) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    @Composable
+    fun part(name: String, icon: ImageVector, color: androidx.compose.ui.graphics.Color, on: Boolean, set: (Boolean) -> Unit) = Icon(
+        icon, if (on) "$name on: new motions change it" else "$name off: new motions leave it alone",
+        Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = if (on) 0.2f else 0f))
+            .border(1.dp, if (on) color.copy(alpha = 0.8f) else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+            .clickable { set(!on) }.padding(6.dp)
+            .drawWithContent {
+                drawContent()
+                if (!on) drawLine(color, androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.5.dp.toPx())
+            },
+        tint = if (on) color else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+    )
+    part("Position", Icons.Filled.OpenWith, androidx.compose.ui.graphics.Color(0xFF2F7DE1), parts.move) { onChange(parts.copy(move = it)) }
+    part("Rotation", Icons.Filled.Rotate90DegreesCw, androidx.compose.ui.graphics.Color(0xFFE08A1E), parts.rotate) { onChange(parts.copy(rotate = it)) }
+    part("Scale", Icons.Filled.PhotoSizeSelectLarge, androidx.compose.ui.graphics.Color(0xFF2FA35B), parts.scale) { onChange(parts.copy(scale = it)) }
+}
+
+/** A motion's Additive / Overwrite in its settings, with its name. */
 @Composable
 internal fun MotionBlendToggle(over: Boolean, onChange: (Boolean) -> Unit) =
     CompactToggle(if (over) "Overwrite (replaces the motions above)" else "Additive (on top of the motions above)", over, if (over) Icons.Filled.LayersClear else Icons.Filled.Add, onChange = onChange)

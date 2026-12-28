@@ -243,6 +243,13 @@ data class MotionSettings(
     /** Adds [name] as the last component (switched on). */
     fun added(name: String): MotionSettings = switched(name, true).copy(order = components().filter { it != name } + name)
 
+    /** Motion [name] moving, turning and scaling as [p] says: a part switched off gets weight 0, one switched on counts again (paths have no parts). */
+    fun withParts(name: String, p: MotionParts): MotionSettings {
+        if (name == "path" || name == "recorded") return this
+        fun w(on: Boolean, was: Float) = if (!on) 0f else if (was == 0f) 1f else was
+        return fx(name).let { withFx(name, it.copy(wMove = w(p.move, it.wMove), wRotate = w(p.rotate, it.wRotate), wScale = w(p.scale, it.wScale))) }
+    }
+
     /** Removes the component [name] (switched off). */
     fun removed(name: String): MotionSettings = switched(name, false).copy(order = components().filter { it != name }, blends = blends - name)
 
