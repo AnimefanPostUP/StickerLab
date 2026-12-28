@@ -38,10 +38,15 @@ object PreviewGifs {
     private const val TAG = "StickerLab"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+    /** A pending or running job and the time of the document it draws. */
+    private class Making(val job: Job, val docTime: Long)
     /** Pending or running jobs by project folder (guarded by `this`). */
-    private val jobs = HashMap<String, Job>()
-    /** Projects whose preview failed, with the document time it failed for: not tried again until it changes (guarded by `this`). */
-    private val failed = HashMap<String, Long>()
+    private val jobs = HashMap<String, Making>()
+    /** Projects whose preview failed: the time of the document it failed for and how often. Not tried more than [TRIES] times until it changes (guarded by `this`). */
+    private val failed = HashMap<String, Pair<Long, Int>>()
+    private const val TRIES = 3
+    /** How many previews were written, by project folder (guarded by `this`): see [stamp]. */
+    private val written = HashMap<String, Int>()
 
     private val _paused = MutableStateFlow(false)
 
@@ -49,7 +54,13 @@ object PreviewGifs {
      * While the editor is open no preview is made (it would compete with the editor's own
      * rendering for the CPU at every save); waiting ones go on once it closes.
      */
-    fun pause(on: Boolean) { _paused.value = on }
+    fun pause(on: Boolean) { editing = on; _paused.value = editing && !shown }
+
+    /** The home screen is in front: its previews are made, also with an editor open somewhere behind it (another window of the app). */
+    fun show(on: Boolean) { shown = on; _paused.value = editing && !shown }
+
+    @Volatile private var editing = false
+    @Volatile private var shown = false
 
     /** Waits while [pause]d. */
     private suspend fun whilePaused() { if (_paused.value) _paused.first { !it } }
@@ -58,11 +69,21 @@ object PreviewGifs {
     /** Counts previews written (the home screen shows the new ones). */
     val changed: StateFlow<Int> = _changed.asStateFlow()
 
-    /** True when [d] has no preview, or one older than its document. */
+    /** When [d] last changed: its document, or a picture of it. */
+    private fun docTime(d: File): Long = maxOf(File(d, LabStore.DOC).lastModified(), LabStore.images(d).maxOfOrNull { File(d, it).lastModified() } ?: 0L)
+
+    /**
+     * True when [d] has no preview, or not one of its document as it is now: a preview has the time of the state it was
+     * drawn from (one finished after a later save would else look new).
+     */
     fun stale(d: File): Boolean {
         val gif = File(d, LabStore.PREVIEW_GIF)
-        return !gif.exists() || gif.lastModified() < File(d, LabStore.DOC).lastModified()
+        return !gif.exists() || gif.lastModified() != docTime(d)
     }
+
+    /** Another number for every preview written for [d]; 0 = it has none. */
+    @Synchronized
+    fun stamp(d: File): Long = File(d, LabStore.PREVIEW_GIF).lastModified().let { if (it == 0L) 0L else it * 31 + (written[d.absolutePath] ?: 0) }
 
     /**
      * Writes [d]'s preview of [doc] with its pictures [images] after [wait] ms; a newer call for the
@@ -71,36 +92,45 @@ object PreviewGifs {
     @Synchronized
     fun schedule(d: File, doc: AnimDoc? = null, images: Map<String, Bitmap>? = null, wait: Long = 1_500L) {
         val key = d.absolutePath
-        jobs.remove(key)?.cancel()
+        jobs.remove(key)?.job?.cancel()
+        val asked = docTime(d)
         val job = scope.launch {
             delay(wait)
             whilePaused()
-            val docTime = File(d, LabStore.DOC).lastModified()
-            val ok = runCatching {
-                val dc = doc ?: LabStore.loadDoc(d)
-                val imgs = images ?: (LabStore.images(d) + dc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
+            var time = asked
+            suspend fun attempt(given: AnimDoc?, pictures: Map<String, Bitmap>?): Boolean = runCatching {
+                // (before it is read: saved again meanwhile, this preview is out of date)
+                if (given == null) time = docTime(d)
+                val dc = given ?: LabStore.loadDoc(d)
+                val imgs = pictures ?: (LabStore.images(d) + dc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
                     .mapNotNull { n -> runCatching { n to LabStore.loadImage(d, n) }.getOrNull() }.toMap()
-                write(dc, imgs, File(d, LabStore.PREVIEW_GIF))
+                write(dc, imgs, File(d, LabStore.PREVIEW_GIF), time)
             }.onFailure { e -> if (e is kotlinx.coroutines.CancellationException) throw e else Log.w(TAG, "preview GIF of ${d.name} failed", e) }.isSuccess
-            synchronized(this@PreviewGifs) { if (ok) failed.remove(key) else failed[key] = docTime }
+            // (what the editor handed over does not draw: from the files)
+            val ok = attempt(doc, images) || (doc != null && attempt(null, null))
+            synchronized(this@PreviewGifs) {
+                if (ok) { failed.remove(key); written[key] = (written[key] ?: 0) + 1 }
+                else failed[key] = time to 1 + (failed[key]?.takeIf { it.first == time }?.second ?: 0)
+            }
             if (ok) _changed.value++
         }
-        jobs[key] = job
-        job.invokeOnCompletion { synchronized(this) { if (jobs[key] === job) jobs.remove(key) } }
+        jobs[key] = Making(job, asked)
+        job.invokeOnCompletion { synchronized(this) { if (jobs[key]?.job === job) jobs.remove(key) } }
     }
 
-    /** Previews of the projects in [dirs] that are missing or out of date. */
+    /** Previews of the projects in [dirs] that are missing or out of date, the last changed one first. */
     fun ensure(dirs: List<File>) {
-        for (d in dirs) {
-            if (!stale(d)) continue
+        for (d in dirs.filter(::stale).sortedByDescending(::docTime)) {
             val key = d.absolutePath
-            val skip = synchronized(this) { key in jobs || failed[key] == File(d, LabStore.DOC).lastModified() }
+            val time = docTime(d)
+            // (one being made of an earlier state is made anew)
+            val skip = synchronized(this) { jobs[key]?.docTime == time || failed[key].let { it != null && it.first == time && it.second >= TRIES } }
             if (!skip) schedule(d, wait = 0L)
         }
     }
 
-    /** Renders the loop of [doc0] at [EDGE]² and writes it to [file] (through a temporary file: never half written). */
-    suspend fun write(doc0: AnimDoc, images: Map<String, Bitmap>, file: File) {
+    /** Renders the loop of [doc0] at [EDGE]² and writes it to [file] (through a temporary file: never half written), with the time [docTime] ([stale]). */
+    suspend fun write(doc0: AnimDoc, images: Map<String, Bitmap>, file: File, docTime: Long = 0L) {
         val doc = Migration.upgrade(doc0)
         val o = doc.output
         val n = o.frames.coerceAtLeast(1)
@@ -124,6 +154,8 @@ object PreviewGifs {
                 }
                 gif.finish()
             }
+            coroutineContext.ensureActive()
+            if (docTime > 0L) tmp.setLastModified(docTime)
             if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
         } finally {
             tmp.delete()

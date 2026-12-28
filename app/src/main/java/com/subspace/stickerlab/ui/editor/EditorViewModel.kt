@@ -1058,7 +1058,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { LabStore.saveDoc(d, doc) }.onSuccess { savedDoc = doc }
                 .onFailure { e -> showMessage("Could not save: ${e.message}") }
         }
-        if (!closing) return
+        // (opened and closed again without a change: its previews are still right)
+        if (!closing || !com.subspace.stickerlab.anim.PreviewGifs.stale(d) && java.io.File(d, LabStore.THUMB).exists()) return
         // thumbnail for the home screen (own renderer: not on the preview thread)
         runCatching {
             val r = FrameRenderer(THUMB)

@@ -246,19 +246,35 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && searching) { query = "" }
     BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && selecting) { endSelect() }
 
-    LifecycleResumeEffect(Unit) { reload++; onPauseOrDispose { } }
+    LifecycleResumeEffect(Unit) {
+        com.subspace.stickerlab.anim.PreviewGifs.show(true)
+        reload++
+        onPauseOrDispose { com.subspace.stickerlab.anim.PreviewGifs.show(false) }
+    }
     LaunchedEffect(Unit) { LabStore.listChanged.drop(1).collectLatest { reload++ } }
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { LabStore.purgeTrash(ctx) } } }
-    // new animated previews: shown once a few are done (not one reload per project)
+    // new animated previews: only what is new of them is read again, however many come one after another
+    val listed by androidx.compose.runtime.rememberUpdatedState(items)
     LaunchedEffect(Unit) {
-        com.subspace.stickerlab.anim.PreviewGifs.changed.drop(1).collectLatest { kotlinx.coroutines.delay(400); reload++ }
+        com.subspace.stickerlab.anim.PreviewGifs.changed.collect {
+            val fresh = withContext(Dispatchers.IO) {
+                listed.mapNotNull { p ->
+                    val d = LabStore.dir(ctx, p.id)
+                    val stamp = com.subspace.stickerlab.anim.PreviewGifs.stamp(d)
+                    if (stamp == 0L || stamp == p.gifStamp) null else p.id to LabItem(p.id, p.meta, LabStore.loadThumb(d, 320), java.io.File(d, LabStore.PREVIEW_GIF), stamp)
+                }.toMap()
+            }
+            if (fresh.isNotEmpty()) items = items.map { p -> fresh[p.id]?.let { LabItem(p.id, p.meta, it.thumb, it.gif, it.gifStamp) } ?: p }
+            kotlinx.coroutines.delay(300)
+        }
     }
     LaunchedEffect(reload) {
         val (list, all, looks) = withContext(Dispatchers.IO) {
             val dirs = LabStore.list(ctx)
             val list = dirs.map { d ->
+                val stamp = com.subspace.stickerlab.anim.PreviewGifs.stamp(d)
                 val gif = java.io.File(d, LabStore.PREVIEW_GIF).takeIf { it.exists() }
-                LabItem(d.name, LabStore.meta(d), LabStore.loadThumb(d, 320), gif, gif?.lastModified() ?: 0L)
+                LabItem(d.name, LabStore.meta(d), LabStore.loadThumb(d, 320), gif, stamp)
             }.sortedByDescending { it.meta.changedAt }
             // animated previews that are missing or older than their project: drawn in the background
             com.subspace.stickerlab.anim.PreviewGifs.ensure(dirs)

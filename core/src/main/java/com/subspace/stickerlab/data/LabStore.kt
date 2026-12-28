@@ -417,7 +417,7 @@ object LabStore {
     fun loadSticker(d: File): Bitmap = loadImage(d, STICKER)
 
     fun saveThumb(d: File, bmp: Bitmap) {
-        runCatching { File(d, THUMB).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        runCatching { SafeFile.write(File(d, THUMB)) { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
 
     fun loadThumb(d: File, edge: Int): Bitmap? {
