@@ -67,6 +67,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - Any number per element: order, blend mode, opacity, on / off
 - Tabs: Effects, Decals, Backgrounds, Screen space, Borders, Text
 - Variants of an effect, and your own saved ones
+- Frames preview: an effect with its settings as tiles over the loop, 1 to 36 frames
 - **Where:** everywhere, edge, middle, one side, bright or dark parts, one color, around a point
 - **When:** always, once, bursts, double beat, random moments, 8 steps
 - **Gradient** in place of an effect's colors

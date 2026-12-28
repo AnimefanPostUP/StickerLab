@@ -54,6 +54,7 @@ enum class FxBarItem(val label: String, val on: Boolean = true) {
     ARROWS("Arrows"),
     CAMERA_STATIC("Camera static", false),
     NODES("Edit nodes"),
+    FRAMES("Frames preview"),
 }
 
 /** What a motion's bar can show besides its name and menu ([on]: shown unless switched off, [AppSettings.motionBar]). */
@@ -275,6 +276,10 @@ data class AppSettings(
     val fxBar: Map<String, Boolean> = emptyMap(),
     /** The same for the motions' bars ([MotionBarItem] by name). */
     val motionBar: Map<String, Boolean> = emptyMap(),
+    /** An effect's frames preview: how many frames of the loop it shows. */
+    val fxFrames: Int = DEFAULT_FX_FRAMES,
+    /** It draws only that effect on the element (off: all of the element's effects). */
+    val fxFramesAlone: Boolean = true,
 ) {
     fun shows(i: FxBarItem): Boolean = fxBar[i.name] ?: if (i == FxBarItem.ARROWS) fxArrows else i.on
     fun shows(i: MotionBarItem): Boolean = motionBar[i.name] ?: if (i == MotionBarItem.ARROWS) fxArrows else i.on
@@ -291,9 +296,12 @@ data class AppSettings(
     val previewDivisor: Int get() = previewFrameDivisor.takeIf { it in PREVIEW_FRAME_DIVISORS } ?: 1
     val nodePx: Int get() = nodePreviewPx.coerceIn(MIN_NODE_PX, MAX_NODE_PX)
     val blendPx: Int get() = blendPreviewPx.coerceIn(MIN_BLEND_PX, MAX_BLEND_PX)
+    val fxFrameCount: Int get() = fxFrames.coerceIn(1, MAX_FX_FRAMES)
     val nodeSelPx: Int get() = nodeSelectedPx.coerceIn(MIN_NODE_SELECTED_PX, MAX_NODE_SELECTED_PX)
 
     companion object {
+        const val DEFAULT_FX_FRAMES = 9
+        const val MAX_FX_FRAMES = 36
         const val MIN_PICKER_COLUMNS = 3
         const val MAX_PICKER_COLUMNS = 8
         const val MIN_PREVIEW_PX = 64

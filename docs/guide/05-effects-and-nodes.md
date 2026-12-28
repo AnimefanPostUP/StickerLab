@@ -40,6 +40,8 @@ On each effect card:
   over the elements below it (the same as Element › Blend mode).
 - **↑ ↓**: move it in the stack (hold: all the way to the top / bottom).
 - **⋮**: copy, duplicate, pack, delete, link (see below).
+- **Frames preview** (grid icon): the effect with its current settings as tiles over the loop, 9 (3 × 3) at first.
+  *Frames shown* sets 1 to 36; a tap on a tile goes to that frame. *Only this effect* draws it without the element's other effects.
 - **Switch**: turn it off without deleting it.
 - **Tabs** inside the card (**Look**, **Mix · Color**, **Motion · Place**): groups of settings,
   one shown at a time. *Mix* holds the opacity, *Shape only* (keep the effect inside the

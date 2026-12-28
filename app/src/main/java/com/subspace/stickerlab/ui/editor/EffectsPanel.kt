@@ -486,6 +486,9 @@ private fun ModCard(
         if (!open) { com.subspace.stickerlab.ui.common.Folds.set(foldKey, true); com.subspace.stickerlab.ui.common.setFolds(boxKeys, true) }
         else com.subspace.stickerlab.ui.common.setFolds(boxKeys, !anyOpen)
     }
+    // the effect over the loop as tiles, under its bar
+    val framesOpen = com.subspace.stickerlab.ui.common.Folds.isOpen("$foldKey/frames", default = false)
+    val showFrames = { on: Boolean -> com.subspace.stickerlab.ui.common.Folds.set("$foldKey/frames", on) }
     val spec = m.spec
     val set: (VisualMod, Boolean) -> Unit = { nm, live -> vm.editSel(live) { it.updateMod(m.id) { nm } } }
     val linked = Links.into(ui.doc, Props.mod(elId, m.id)) != null
@@ -575,7 +578,7 @@ private fun ModCard(
                     // the new one goes under this one: folded, right into the gap the + points at; open, the gap is far down
                     val addBelow = { vm.insertBelow = m.id; onAddBelow() }
                     if (!bar.shows(com.subspace.stickerlab.data.FxBarItem.ADD)) Unit
-                    else if (open) BarButton(com.subspace.stickerlab.ui.common.AppIcons.AddUnder, "Add an effect under this one", onClick = addBelow)
+                    else if (open || framesOpen) BarButton(com.subspace.stickerlab.ui.common.AppIcons.AddUnder, "Add an effect under this one", onClick = addBelow)
                     else GapAddButton("Add an effect under this one", addBelow)
                     // the effect clipboard (the ⋯ menu has all of its entries): copy, the last one pasted, a live link to it
                     val copied = vm.clipboard.slots.collectAsState().value[com.subspace.stickerlab.data.ClipKind.EFFECT]?.firstOrNull()
@@ -614,10 +617,15 @@ private fun ModCard(
                     }
                     // a Node effect: its editor, also while the card is folded
                     if (m.type == ModType.NODE_FX && bar.shows(com.subspace.stickerlab.data.FxBarItem.NODES)) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes", tint = CODE_ORANGE) { openNodes(elId, m.id) } }
+                    if (bar.shows(com.subspace.stickerlab.data.FxBarItem.FRAMES)) BarButton(
+                        Icons.Filled.Apps, if (framesOpen) "Hide the frames preview" else "Frames preview: the effect over the loop",
+                        tint = if (framesOpen) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                    ) { showFrames(!framesOpen) }
                     BarButton(Icons.Filled.MoreHoriz, "Variant / copy / paste / link / delete", onClick = onMenu)
                 }
             }
         }
+        if (framesOpen) FxFrames(ui.doc, elId, m.id, bar, vm)
         if (!open) return@Column
         androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalFoldGroup provides boxKeys) {
         val hideDescription = vm.appPrefs.settings.collectAsState().value.hideFxDescriptions
@@ -733,6 +741,7 @@ private fun ModCard(
                 "Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v), true) }, vm::commit,
                 track = com.subspace.stickerlab.ui.common.Tracks.Overlay, propPath = Props.modParam(elId, m.id, "@opacity"),
             )
+            if (!bar.shows(com.subspace.stickerlab.data.FxBarItem.FRAMES)) CompactToggle("Frames preview", framesOpen, onChange = showFrames)
             var mixInfo by remember { mutableStateOf(false) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.weight(1f)) { CompactToggle("Shape only", m.clip) { v -> set(m.copy(clip = v), false) } }

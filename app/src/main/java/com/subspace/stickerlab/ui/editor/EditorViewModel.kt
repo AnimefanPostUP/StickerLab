@@ -5235,6 +5235,27 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         setSidePreview(null)
     }
 
+    private var fxFramesRenderer: FrameRenderer? = null
+
+    /** Draws the frames [at] of [doc] (an effect's frames preview, [fxFramesDoc]) small, handing each to [done] (null: it could not be drawn). */
+    internal suspend fun drawFxFrames(doc: AnimDoc, elId: String, at: List<Int>, done: (Int, ImageBitmap?) -> Unit) {
+        // (a slider being dragged: once it rests)
+        delay(120)
+        if (_ui.value.exporting) return
+        withContext(thumbThread) {
+            val px = if (at.size <= 9) 192 else if (at.size <= 25) 128 else 96
+            val r = fxFramesRenderer?.takeIf { it.size == px } ?: FrameRenderer(px).also { fxFramesRenderer = it }
+            val src = StickerCache({ previews }) { el -> ceil(px * el.transform.size * el.transform.maxScale.coerceIn(1f, 2.5f) * 1.3f).toInt() }
+            val frames = doc.output.frames.coerceAtLeast(1)
+            for (i in at) {
+                ensureActive()
+                val p = runCatching { r.render(src, doc, i, frames, elId == AnimDoc.CAMERA_ID).asImageBitmap() }.getOrNull()
+                ensureActive()
+                done(i, p)
+            }
+        }
+    }
+
     // ---- blend menu previews (the effect in every blend mode) --------------------------------
 
     private val _blendPreviews = MutableStateFlow<Pair<BlendTarget, Map<Int, Painter>>?>(null)
