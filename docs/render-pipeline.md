@@ -184,3 +184,5 @@ the encoder) are checked in software tests but **not yet measured on a phone**.
 - Anything an effect looks at must be part of the layer's key, else an old layer is shown.
 - Do not read back in the middle of a frame if there is another way.
 - A new fast path gets a switch in `GpuFast` and a row in `DebugSuite`.
+- *Settings › Debug › Find delays* draws 64 px frames: what they take is overhead, not pixels. Look there for stops in the
+  middle of a frame, steps repeated too often and what is worked out again after an edit.

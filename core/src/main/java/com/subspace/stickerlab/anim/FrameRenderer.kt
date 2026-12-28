@@ -949,7 +949,7 @@ class FrameRenderer(
     private var sheet: BlendSheet? = null
 
     /** True when this frame is drawn on the GPU. */
-    private val gpu: Boolean get() = allowGpu && size >= MIN_GPU && GpuFx.available
+    private val gpu: Boolean get() = allowGpu && size >= minGpu && GpuFx.available
 
     /**
      * Room around the frame for elements with copies (afterimage, trail, motion blur): the copies
@@ -3249,6 +3249,8 @@ class FrameRenderer(
 
         /** Smaller frames (thumbnails) are drawn on the CPU: the GPU round trip costs more than it saves there. */
         const val MIN_GPU = 200
+        /** [MIN_GPU], or less while a benchmark looks at what a frame takes besides its pixels. */
+        @Volatile var minGpu = MIN_GPU
 
         /** Largest layer edge on the GPU (room around the frame is cut to fit). */
         const val MAX_GPU_LAYER = 4096

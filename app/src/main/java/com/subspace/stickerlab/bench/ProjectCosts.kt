@@ -19,16 +19,17 @@ import kotlin.math.ceil
  * optimizer's reused frames are the drawn ones. Projects are named in the results by their titles.
  */
 
-private class Project(val doc: AnimDoc, val src: ImageCache, val size: Int)
+internal class CostProject(val doc: AnimDoc, val src: ImageCache, val size: Int)
 
-private fun load(dir: File): Project {
+/** The project in [dir] as its editor draws it, or at [px]. */
+internal fun loadForCosts(dir: File, px: Int? = null): CostProject {
     val doc = LabStore.loadDoc(dir)
     val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
     val images = names.mapNotNull { n -> runCatching { n to LabStore.loadImage(dir, n) }.getOrNull() }.toMap()
-    val size = doc.editorSize.coerceIn(128, 2048)
+    val size = px ?: doc.editorSize.coerceIn(128, 2048)
     // the editor's picture sizes
     val src = ImageCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
-    return Project(doc, src, size)
+    return CostProject(doc, src, size)
 }
 
 private fun ms(v: Double) = "%.1f".format(v)
@@ -51,7 +52,7 @@ private fun spread(times: List<Pair<Int, Double>>): String {
 /** Up to [count] frame numbers spread over a loop of [n]. */
 private fun sample(n: Int, count: Int) = if (n <= count) (0 until n).toList() else (0 until count).map { it * n / count }
 
-private fun DebugSuite.speed(p: Project): DebugSuite.Result {
+private fun DebugSuite.speed(p: CostProject): DebugSuite.Result {
     val gpu = GpuFx.available
     val n = p.doc.output.frames
     val at = sample(n, if (gpu) 120 else 4)
@@ -108,7 +109,7 @@ private fun parts(d: AnimDoc): List<Part> {
     return out
 }
 
-private fun DebugSuite.costs(p: Project): DebugSuite.Result {
+internal fun DebugSuite.costs(p: CostProject): DebugSuite.Result {
     val gpu = GpuFx.available
     val n = p.doc.output.frames
     val at = sample(n, if (gpu) 8 else 2)
@@ -161,7 +162,7 @@ private fun differ(a: IntArray, b: IntArray): Float {
 }
 
 /** What the loop optimizer reuses, against the same frames drawn with nothing kept. */
-private fun DebugSuite.reuse(p: Project): DebugSuite.Result {
+private fun DebugSuite.reuse(p: CostProject): DebugSuite.Result {
     val n = p.doc.output.frames
     val info = LoopPeriod.of(p.doc, p.size, p.src)
     if (info.scene >= n && info.element.isEmpty()) return DebugSuite.Result(DebugSuite.Status.SKIP, "nothing in it repeats within the loop")
@@ -187,8 +188,8 @@ fun DebugSuite.projectBenchmarks(context: Context): List<DebugSuite.Case> {
     val dirs = LabStore.list(context).sortedByDescending { runCatching { LabStore.meta(it).changedAt }.getOrDefault(0L) }
     if (dirs.isEmpty()) return listOf(DebugSuite.Case("Project costs") { DebugSuite.Result(DebugSuite.Status.SKIP, "there are none") })
     // only the last one stays in memory
-    var loaded: Pair<File, Project>? = null
-    fun project(d: File) = loaded?.takeIf { it.first == d }?.second ?: load(d).also { loaded = d to it }
+    var loaded: Pair<File, CostProject>? = null
+    fun project(d: File) = loaded?.takeIf { it.first == d }?.second ?: loadForCosts(d).also { loaded = d to it }
     val seen = HashMap<String, Int>()
     return dirs.flatMap { d ->
         val title = runCatching { LabStore.meta(d).title }.getOrDefault("").ifBlank { "Untitled" }
