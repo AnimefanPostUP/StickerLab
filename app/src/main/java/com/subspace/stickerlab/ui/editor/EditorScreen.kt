@@ -1198,10 +1198,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 side = sidePreview?.let { Triple(it.elId, it.modId, it.node) },
                 onSide = { t -> vm.setSidePreview(t?.let { EditorViewModel.SidePreview(it.first, it.second, it.third) }) },
             ) }
-            // the settings of what is tried in the add menu itself, right of its list; [menuCols] tiles are as large as without them
+            // the settings of what is tried in the add menu itself, right of its list; [menuCols]: fewer tiles in a row, so they stay large enough
             val testMenuShare = prefs.testShareMenu.coerceIn(0.3f, 0.7f)
             val testInMenu = testSplit && prefs.testInMenu
-            val menuCols = if (testInMenu) (prefs.pickerColumns * (1f - testMenuShare)).roundToInt().coerceAtLeast(AppSettings.MIN_PICKER_COLUMNS) else prefs.pickerColumns
+            val menuCols = if (testInMenu) (prefs.pickerColumns * (1f - testMenuShare)).roundToInt().coerceAtLeast(2) else prefs.pickerColumns
             val nextTestPlace = { vm.appPrefs.update { if (it.testInMenu) it.copy(testInMenu = false, testSide = false) else if (it.testSide) it.copy(testInMenu = true) else it.copy(testSide = true) } }
             val menuSettings: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { row ->
                 val wide by androidx.compose.runtime.rememberUpdatedState(with(density) { row.toPx() }.coerceAtLeast(1f))
@@ -1304,7 +1304,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 val tried = if (t.second.startsWith("fx:")) ui.doc.element(t.first)?.mods?.firstOrNull { it.id == t.second.removePrefix("fx:") } else vm.triedStackFx()
                 tried?.let { m ->
                     { row ->
-                        VariantStrip(vm, t.first, m, sideTileWidth(row, prefs.pickerColumns), prefs.pickerColumns) { v ->
+                        VariantStrip(vm, t.first, m, sideTileWidth(row, prefs.pickerColumns + if (testInMenu) 1 else 0), prefs.pickerColumns) { v ->
                             if (t.second.startsWith("st:")) vm.setTriedStackFx(com.subspace.stickerlab.data.FxVariants.apply(m, v)) else vm.applyVariant(t.first, m.id, v)
                         }
                     }
@@ -1385,7 +1385,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 androidx.compose.runtime.CompositionLocalProvider(
                     LocalHoldMarks provides rememberHoldMarks(shownFxTab(fxTab, fxKind), fxQuery.isNotBlank(), fxQuery, fxKind),
                 ) { AddEffectGrid(
-                    fxPreviews, ui.selected?.kind, menuCols, fxNav, tried,
+                    fxPreviews, ui.selected?.kind, if (testInMenu && variantStrip != null) (menuCols - 1).coerceAtLeast(2) else menuCols, fxNav, tried,
                     onTry = { t -> fxStack?.let { vm.tryStackEffect(it, t) } ?: vm.tryEffect(t) },
                     bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = { i -> fxStack?.let { vm.tryStackBackground(it, i) } ?: vm.tryBackground(i) },
                     onPickBg = { i ->

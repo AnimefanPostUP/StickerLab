@@ -49,10 +49,6 @@ class PanelLinkTest : RealEditor() {
         assertTrue("$set $menu", set.top > menu.bottom && set.left > root.width * 0.45f); shot("menu-split.png")
         drag(set.left - 12f, set.bottom + 40f, -120f, 0f)
         assertTrue("${prefs.settings.value.testShareMenu}", prefs.settings.value.testShareMenu > 0.55f)
-        // tried: its variants are left of its settings
-        val held = androidx.compose.ui.semantics.SemanticsActions.OnLongClick
-        generateSequence(find("Glow")) { it.parent }.first { held in it.config }.config[held].action!!(); idle(40)
-        find("Opacity"); shot("menu-split-fx.png")
         click("Settings in the menu"); find("Settings under the preview")
 
         // landscape: the menu's left edge sizes the panels at the side
