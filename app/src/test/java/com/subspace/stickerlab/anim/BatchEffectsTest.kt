@@ -9,8 +9,8 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.RuntimeShader
 import android.graphics.Shader
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,10 +31,10 @@ import kotlin.math.abs
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class BatchEffectsTest {
-    private val types: List<ModType> by lazy {
+    private val types: List<EffectType> by lazy {
         val f = File("build/batch.txt")
-        if (f.exists()) f.readText().split(Regex("\\s+")).filter { it.isNotBlank() }.map { ModType.valueOf(it) }
-        else ModType.entries.filter { it.ordinal >= ModType.DUOTONE_OFFSET.ordinal && it != ModType.MASK }
+        if (f.exists()) f.readText().split(Regex("\\s+")).filter { it.isNotBlank() }.map { EffectType.valueOf(it) }
+        else EffectType.entries.filter { it.ordinal >= EffectType.DUOTONE_OFFSET.ordinal && it != EffectType.MASK }
     }
 
     private fun sticker(size: Int, scale: Float): Bitmap {
@@ -50,18 +50,18 @@ class BatchEffectsTest {
         return b
     }
 
-    private fun render(type: ModType, src: Bitmap, t: Float, bounds: RectF, frame: RectF? = null): Bitmap {
+    private fun render(type: EffectType, src: Bitmap, t: Float, bounds: RectF, frame: RectF? = null): Bitmap {
         val size = src.width
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val fr = frame ?: RectF(0f, 0f, size.toFloat(), size.toFloat())
-        val ctx = ModContext(
+        val ctx = EffectContext(
             size, size, t, fr.width(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)),
             PointF(bounds.centerX(), bounds.centerY()), bounds.width() / 2f, bounds,
             drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
             frame = fr, view = if (frame != null) RectF(0f, 0f, size.toFloat(), size.toFloat()) else null,
         )
         ShadowLog.clear()
-        ModRenderer(size, size).apply(listOf(VisualMod.create(type)), ctx).draw(Canvas(out), 0f, 0f, null)
+        EffectRenderer(size, size).apply(listOf(Effect.create(type)), ctx).draw(Canvas(out), 0f, 0f, null)
         ShadowLog.getLogs().firstOrNull { it.msg.startsWith("effect ") && it.msg.endsWith(" failed") }?.let { throw AssertionError(it.msg, it.throwable) }
         return out
     }

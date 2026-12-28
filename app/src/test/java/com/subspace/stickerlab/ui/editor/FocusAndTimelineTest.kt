@@ -23,13 +23,13 @@ class FocusAndTimelineTest : RealEditor() {
         while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
         val vm = androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java]
         vm.select("Two"); idle(10)
-        // in the small hierarchy, beside the camera
-        assertEquals(null, vm.soloShown(vm.ui.value))
+        // in the mini hierarchy, beside the camera
+        assertEquals(null, vm.focusShown(vm.ui.value))
         val cam = find("Camera view off").boundsInRoot; val f = find("Focus: show only").boundsInRoot
         near(cam.center.y, f.center.y, 4f); assertTrue(f.left > cam.right)
-        click("Focus: show only"); assertEquals(setOf("Two"), vm.soloShown(vm.ui.value)); shot("focus-mini.png")
+        click("Focus: show only"); assertEquals(setOf("Two"), vm.focusShown(vm.ui.value)); shot("focus-mini.png")
         find("Layers").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }; idle(10); find("Focus on"); shot("focus.png")
-        click("Focus on"); assertEquals(false, vm.ui.value.solo)
+        click("Focus on"); assertEquals(false, vm.ui.value.focusMode)
         // the timeline: one frame, a jump, round the loop
         click("Timeline"); val n = vm.ui.value.doc.output.frames
         click("One frame on"); assertEquals(1, vm.index.value); click("One frame back"); click("One frame back"); assertEquals(n - 1, vm.index.value)

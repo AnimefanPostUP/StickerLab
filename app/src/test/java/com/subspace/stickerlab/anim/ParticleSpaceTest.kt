@@ -9,7 +9,7 @@ import com.subspace.stickerlab.data.Joint
 import com.subspace.stickerlab.data.MotionCategories
 import com.subspace.stickerlab.data.MotionTab
 import com.subspace.stickerlab.data.ParticleSpecs
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.ui.editor.hierarchyBones
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -81,11 +81,11 @@ class ParticleSpaceTest {
 
     @Test
     fun bonesInTheHierarchyOnlyWhenOnOrInUse() {
-        val rig = Rig(
+        val boneSystem = BoneSystem(
             joints = listOf(Joint("a", 0f, 0f), Joint("b", 0f, 0.2f), Joint("c", 0f, 0.4f), Joint("d", 0f, 0.6f)),
             bones = listOf(Bone("b1", "a", "b"), Bone("b2", "b", "c", inHierarchy = true), Bone("b3", "c", "d")),
         )
-        val owner = Element(id = "o", kind = ElementKind.IMAGE, rig = rig)
+        val owner = Element(id = "o", kind = ElementKind.IMAGE, boneSystem = boneSystem)
         val hat = Element(id = "h", kind = ElementKind.IMAGE, parentId = "o", parentBone = "b3")
         val doc = AnimDoc(version = 2, elements = listOf(owner, hat))
         assertEquals(listOf("b2", "b3"), hierarchyBones(doc, owner).map { it.id })

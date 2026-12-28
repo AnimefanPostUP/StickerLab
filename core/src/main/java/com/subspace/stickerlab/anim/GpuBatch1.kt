@@ -5,15 +5,15 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The GPU ports of `ext/Batch1AFx.kt` and `ext/Batch1BFx.kt` (the CPU kernels are the reference). */
 object GpuBatch1 {
-    val RECOLORS: Map<ModType, Port> by lazy { GpuBatch1_A.RECOLORS + GpuBatch1_B.RECOLORS }
-    val MASKS: Map<ModType, Port> = emptyMap()
-    val WARPS: Map<ModType, Port> = emptyMap()
-    val PASS: Map<ModType, Port> by lazy { GpuBatch1_A.PASS + GpuBatch1_B.PASS }
-    val DIST: Map<ModType, DistPort> = emptyMap()
+    val RECOLORS: Map<EffectType, Port> by lazy { GpuBatch1_A.RECOLORS + GpuBatch1_B.RECOLORS }
+    val MASKS: Map<EffectType, Port> = emptyMap()
+    val WARPS: Map<EffectType, Port> = emptyMap()
+    val PASS: Map<EffectType, Port> by lazy { GpuBatch1_A.PASS + GpuBatch1_B.PASS }
+    val DIST: Map<EffectType, DistPort> = emptyMap()
 
     /** Puts a kernel's per-frame values into A, B and C (and D: a port of [portMore]). */
     internal fun RuntimeShader.pk(v: FloatArray) {

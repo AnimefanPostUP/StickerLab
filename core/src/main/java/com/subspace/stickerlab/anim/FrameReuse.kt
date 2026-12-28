@@ -7,8 +7,8 @@ import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Grabs
 import com.subspace.stickerlab.data.Migration
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.OutputSettings
 import com.subspace.stickerlab.data.Props
 
@@ -84,12 +84,12 @@ object FrameReuse {
         if (!plain(st.el)) return false
         if ((ev.doc.opacityOf(el) * 255).toInt() == 0) return true
         if (!el.kind.pictured) return false
-        if (st.wrapX != 0f || FrameRenderer.textMods(st.el).isNotEmpty() || st.el.rig.bones.isNotEmpty()) return false
+        if (st.wrapX != 0f || FrameRenderer.textMods(st.el).isNotEmpty() || st.el.boneSystem.bones.isNotEmpty()) return false
         val mods = st.el.mods.filter { it.on && it.opacity > 0f }
         // (its copies may be at other depths)
-        if (mods.any { it.type == ModType.NODE_FX }) return false
+        if (mods.any { it.type == EffectType.NODE_FX }) return false
         // only effects known to stay near the picture
-        if (!mods.all { it.type in NEAR || (it.clip && it.spec.clip && (it.spec.group == ModGroup.COLOR || it.spec.group == ModGroup.FILTER)) }) return false
+        if (!mods.all { it.type in NEAR || (it.clip && it.spec.clip && (it.spec.group == EffectGroup.COLOR || it.spec.group == EffectGroup.FILTER)) }) return false
         val s = ev.s
         val r = RectF(ev.bounds(st))
         val room = EffectReach.of(mods, s, maxOf(r.width(), r.height()) / 2) + 0.01f * s + 2f
@@ -98,5 +98,5 @@ object FrameReuse {
         return r.right <= 0f || r.bottom <= 0f || r.left >= s || r.top >= s
     }
 
-    private val NEAR = setOf(ModType.GLOW, ModType.OUTLINE, ModType.SHADOW, ModType.BLUR)
+    private val NEAR = setOf(EffectType.GLOW, EffectType.OUTLINE, EffectType.SHADOW, EffectType.BLUR)
 }

@@ -9,9 +9,9 @@ import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Migration
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -96,7 +96,7 @@ class ArtRenderTest {
     }
 
     @Test fun keptPicturesLookTheSameAsDrawnAnew() {
-        val fx = VisualMod(id = "f", type = ModType.OUTLINE)
+        val fx = Effect(id = "f", type = EffectType.OUTLINE)
         val a = rect(30f, 40f, 40f, 40f, red, "a"); val b = rect(60f, 60f, 40f, 40f, blue, "b").copy(blend = ArtBlend.SCREEN, opacity = 0.7f)
         val c = rect(50f, 30f, 20f, 20f, Color.GREEN, "c").copy(fx = listOf(fx))
         val d = ArtNode(id = "d", kind = ArtKind.PIXELS, pixels = pixels(0x80FFFFFF.toInt(), 30, 30, 5f, 60f))
@@ -112,7 +112,7 @@ class ArtRenderTest {
     }
 
     @Test fun effectsWorkOnOnePartOnly() {
-        val fx = VisualMod(id = "f", type = ModType.OUTLINE)
+        val fx = Effect(id = "f", type = EffectType.OUTLINE)
         val a = rect(30f, 50f, 20f, 20f, red); val b = rect(70f, 50f, 20f, 20f, blue)
         val without = draw(doc(a, b)); val with = draw(doc(a.copy(fx = listOf(fx)), b))
         assertTrue("something around the first part", (15..45).any { x -> without.getPixel(x, 50) != with.getPixel(x, 50) } )
@@ -187,7 +187,7 @@ class ArtRenderTest {
     }
 
     @Test fun drawingsAreSavedWithTheirElement() {
-        val d = doc(rect(50f, 50f, 40f, 40f, red).copy(mask = ArtMask(pixels(-1, 10, 10)), fx = listOf(VisualMod(id = "f", type = ModType.OUTLINE))), ArtNode(kind = ArtKind.PIXELS, pixels = pixels(blue, 20, 20)))
+        val d = doc(rect(50f, 50f, 40f, 40f, red).copy(mask = ArtMask(pixels(-1, 10, 10)), fx = listOf(Effect(id = "f", type = EffectType.OUTLINE))), ArtNode(kind = ArtKind.PIXELS, pixels = pixels(blue, 20, 20)))
         val el = Element(id = "s", kind = ElementKind.SHAPE, art = d)
         val json = Json { ignoreUnknownKeys = true }
         val back = json.decodeFromString<AnimDoc>(json.encodeToString(scene(el)))

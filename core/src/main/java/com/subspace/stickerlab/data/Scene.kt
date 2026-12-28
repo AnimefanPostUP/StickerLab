@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -250,7 +251,7 @@ enum class ElementBlend(val label: String) {
     LUMINOSITY("Luminosity"),
 }
 
-/** The element's basic color adjustments (FX tab › Color), applied before its effects. */
+/** The element's basic color adjustments (Effects tab › Color), applied before its effects. */
 @Serializable
 data class ColorAdjust(
     val brightness: Float = 0f,
@@ -304,7 +305,7 @@ data class Element(
     val transform: Transform = Transform(),
     val motion: MotionSettings = MotionSettings(),
     /** PARTICLES: GLOBAL / SYSTEM = the motion moves the whole system, PER_PARTICLE = every particle on its own. */
-    val motionSpace: ModSpace = ModSpace.SYSTEM,
+    val motionSpace: EffectSpace = EffectSpace.SYSTEM,
     /** Legacy (before the Color key effect): read through [effectiveKey] only. */
     val key: KeySettings = KeySettings(),
     /** Basic color adjustments, applied before [mods]. */
@@ -312,9 +313,9 @@ data class Element(
     /** How the finished element is drawn over what is below it. */
     val blend: ElementBlend = ElementBlend.NORMAL,
     /** Visual effects, applied in this order. */
-    val mods: List<VisualMod> = emptyList(),
+    val mods: List<Effect> = emptyList(),
     /**
-     * Master switch of [mods] (the FX tab's on / off): off = none of them is drawn, while each keeps
+     * Master switch of [mods] (the Effects tab's on / off): off = none of them is drawn, while each keeps
      * its own on / off for when it is switched on again ([FxSwitch]). The Bones have their own switch.
      */
     val fxOn: Boolean = true,
@@ -350,8 +351,8 @@ data class Element(
     /** Legacy (before [zOffset]): drawn behind the parent. Read through [z] only. */
     val behindParent: Boolean = false,
     /** Joints and bones for the Bones (floppiness) effect. */
-    val rig: Rig = Rig(),
-    /** Hangs on this bone of its parent's rig: turns, moves and stretches with it as it swings (null = on the parent itself). */
+    @SerialName("rig") val boneSystem: BoneSystem = BoneSystem(),
+    /** Hangs on this bone of its parent's bone system: turns, moves and stretches with it as it swings (null = on the parent itself). */
     val parentBone: String? = null,
     /** Its own anchor (pivot), the default point of its effects. */
     val pivot: ElementPivot = ElementPivot(),
@@ -425,7 +426,7 @@ data class Element(
      */
     val effectiveKey: KeySettings
         get() {
-            val m = mods.firstOrNull { it.on && it.type == ModType.COLOR_KEY } ?: return if (key.on) key else NO_KEY
+            val m = mods.firstOrNull { it.on && it.type == EffectType.COLOR_KEY } ?: return if (key.on) key else NO_KEY
             return KeySettings(
                 on = true, colorArgb = m.c("color"), tolerance = m.p("tolerance"), softness = m.p("softness"),
                 contiguous = m.p("contiguous") >= 0.5f, invert = m.p("invert") >= 0.5f,
@@ -433,14 +434,14 @@ data class Element(
         }
 
     /** [adjust] as an Adjust effect for the renderer (null = nothing to adjust). */
-    fun adjustMod(): VisualMod? = if (adjust.isDefault) null else VisualMod(
-        id = "adjust", type = ModType.ADJUST,
+    fun adjustMod(): Effect? = if (adjust.isDefault) null else Effect(
+        id = "adjust", type = EffectType.ADJUST,
         params = mapOf("brightness" to adjust.brightness, "contrast" to adjust.contrast, "saturation" to adjust.saturation, "hue" to adjust.hue),
     )
 
-    /** The effect [id]: one of [mods], or one inside a Node effect's Effect stack node ([VisualMod.inner]). */
-    fun mod(id: String): VisualMod? = mods.firstOrNull { it.id == id } ?: mods.firstNotNullOfOrNull { it.inner(id) }
-    fun updateMod(id: String, f: (VisualMod) -> VisualMod) =
+    /** The effect [id]: one of [mods], or one inside a Node effect's Effects node ([Effect.inner]). */
+    fun mod(id: String): Effect? = mods.firstOrNull { it.id == id } ?: mods.firstNotNullOfOrNull { it.inner(id) }
+    fun updateMod(id: String, f: (Effect) -> Effect) =
         if (mods.any { it.id == id }) copy(mods = mods.map { if (it.id == id) f(it) else it })
         else copy(mods = mods.map { it.updateInner(id, f) })
     fun particle(key: String): Float = particles[key] ?: ParticleSpecs.param(key)?.default ?: 0f
@@ -465,11 +466,11 @@ data class Anchor(
     val colorArgb: Int = 0xFFFF4081.toInt(),
     /**
      * Sticks to the picture: carried through its element's effects like the pixel under it (bent
-     * by the rig's Bend / Jiggle, bulged, twirled, rippled, waved). The name stays for saved projects.
+     * by the bone system's Bend / Jiggle, bulged, twirled, rippled, waved). The name stays for saved projects.
      */
     val onBone: Boolean = false,
     /**
-     * Rides on the closest bone of its element's rig: turns with that one bone, fully, as the
+     * Rides on the closest bone of its element's bone system: turns with that one bone, fully, as the
      * Bend / Jiggle swings it (the picture blends the bones near a point: this does not).
      */
     val catchBone: Boolean = false,
@@ -527,14 +528,14 @@ enum class ModBlend(val label: String) {
 
     companion object {
         /** The modes offered for an effect of [type] (borders also get [MASK]). */
-        fun choices(type: ModType): List<ModBlend> =
+        fun choices(type: EffectType): List<ModBlend> =
             if (BorderSets.isBorder(type)) entries else entries.filter { it.general }
     }
 }
 
 /** Particle systems: where an effect works. */
 @Serializable
-enum class ModSpace(val label: String) {
+enum class EffectSpace(val label: String) {
     /** On the whole frame (anchors in frame coordinates). */
     GLOBAL("Global"),
     /** On the whole system (anchors relative to the emitter). */
@@ -545,56 +546,56 @@ enum class ModSpace(val label: String) {
 
 /** One visual effect of an element (a modifier: several of a kind, any order). */
 @Serializable
-data class VisualMod(
+data class Effect(
     val id: String,
-    val type: ModType,
+    val type: EffectType,
     val on: Boolean = true,
-    val blend: ModBlend = ModSpecs.spec(type).blend,
+    val blend: ModBlend = EffectSpecs.spec(type).blend,
     val opacity: Float = 1f,
     /** Keep the result inside the element's shape. */
-    val clip: Boolean = ModSpecs.spec(type).clip,
+    val clip: Boolean = EffectSpecs.spec(type).clip,
     val params: Map<String, Float> = emptyMap(),
     val colors: Map<String, Int> = emptyMap(),
-    val text: String = ModSpecs.spec(type).text ?: "",
+    val text: String = EffectSpecs.spec(type).text ?: "",
     val anchor: AnchorRef = AnchorRef(),
-    val space: ModSpace = ModSpace.SYSTEM,
+    val space: EffectSpace = EffectSpace.SYSTEM,
     /** Shown in the list instead of the type name. */
     val label: String = "",
-    /** Speed curve of the animation (effects that repeat "speed" times per loop, see [ModSpec.timed]). */
+    /** Speed curve of the animation (effects that repeat "speed" times per loop, see [EffectSpec.timed]). */
     val timing: TimeCurve = TimeCurve(),
     /** Timed effects: shifted later in the loop by this share of it (0..1). */
     val offset: Float = 0f,
     /** Gradient effect: a global GRADIENT [GlobalVariable] whose stops it uses (null = its own stops). */
     val gradientVar: String? = null,
-    /** Background effect cut to an element's shape ([ModSpecs.CUT_ELEMENT]): that element (a group: all in it); null = none picked. */
+    /** Background effect cut to an element's shape ([EffectSpecs.CUT_ELEMENT]): that element (a group: all in it); null = none picked. */
     val cutElement: String? = null,
     /** On the screen: drawn after the camera, not moved or zoomed by it ([ScreenSpace]); null = as its type is by default. */
     val screen: Boolean? = null,
     /** Its things (stars, rocks, balloons) repeat over all the camera sees ([com.subspace.stickerlab.anim.SceneReach.hasElements]). */
     val repeat: Boolean = false,
-    /** Node effect ([ModType.NODE_FX]): its graph (null = [NodeDefaults.graph]); its values are in [params] / [colors]. */
+    /** Node effect ([EffectType.NODE_FX]): its graph (null = [NodeDefaults.graph]); its values are in [params] / [colors]. */
     val graph: NodeGraph? = null,
-    /** Imported shader effect ([ModType.SHADER_FX]): the Shadertoy-style GLSL it runs and which constants it exposes; its settings are in [params] / [colors]. */
+    /** Imported shader effect ([EffectType.SHADER_FX]): the Shadertoy-style GLSL it runs and which constants it exposes; its settings are in [params] / [colors]. */
     val shader: ShaderDef? = null,
 ) {
-    val spec get() = if (shader != null) com.subspace.stickerlab.anim.ShaderImport.compiled(shader).spec else ModSpecs.spec(type)
+    val spec get() = if (shader != null) com.subspace.stickerlab.anim.ShaderImport.compiled(shader).spec else EffectSpecs.spec(type)
     fun p(key: String): Float = params[key] ?: spec.param(key)?.default ?: nodeDefault(key) ?: 0f
     fun i(key: String): Int = Math.round(p(key))
-    fun c(key: String): Int = colors[key] ?: spec.color(key)?.default ?: (if (type == ModType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.defaultColor(this, key) else null) ?: -1
+    fun c(key: String): Int = colors[key] ?: spec.color(key)?.default ?: (if (type == EffectType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.defaultColor(this, key) else null) ?: -1
 
     /** A Node effect's node value ([com.subspace.stickerlab.anim.NodeValues]): its socket's own default. */
-    private fun nodeDefault(key: String): Float? = if (type == ModType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.default(this, key) else null
+    private fun nodeDefault(key: String): Float? = if (type == EffectType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.default(this, key) else null
     val title get() = label.ifBlank { spec.label }
 
-    /** Node effect: the effect [id] inside one of its Effect stack nodes (at any depth). */
-    fun inner(id: String): VisualMod? {
+    /** Node effect: the effect [id] inside one of its Effects nodes (at any depth). */
+    fun inner(id: String): Effect? {
         val g = graph ?: return null
         for (n in g.nodes) for (fx in n.mods) { if (fx.id == id) return fx; fx.inner(id)?.let { return it } }
         return null
     }
 
-    /** With the effect [id] inside one of its Effect stack nodes changed by [f] (this when it has none). */
-    fun updateInner(id: String, f: (VisualMod) -> VisualMod): VisualMod {
+    /** With the effect [id] inside one of its Effects nodes changed by [f] (this when it has none). */
+    fun updateInner(id: String, f: (Effect) -> Effect): Effect {
         val g = graph ?: return this
         if (g.nodes.none { n -> n.mods.any { it.id == id || it.inner(id) != null } }) return this
         return copy(graph = g.copy(nodes = g.nodes.map { n ->
@@ -603,7 +604,7 @@ data class VisualMod(
     }
 
     companion object {
-        fun create(type: ModType) = VisualMod(id = Ids.new("fx"), type = type).let { if (type == ModType.NODE_FX) NodeDefaults.apply(it) else it }
+        fun create(type: EffectType) = Effect(id = Ids.new("fx"), type = type).let { if (type == EffectType.NODE_FX) NodeDefaults.apply(it) else it }
     }
 }
 

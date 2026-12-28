@@ -20,7 +20,7 @@ class LaserRainTest {
     private val n = 160
 
     private fun shot(turn: Float, t: Float): Bitmap {
-        val m = VisualMod.create(ModType.LASER_RAIN).let { it.copy(id = "m", params = it.params + ("turn" to turn) + ("count" to 60f) + ("angle" to 0f)) }
+        val m = Effect.create(EffectType.LASER_RAIN).let { it.copy(id = "m", params = it.params + ("turn" to turn) + ("count" to 60f) + ("angle" to 0f)) }
         val d = AnimDoc(version = Migration.VERSION, elements = listOf(Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.2f), mods = listOf(m))))
         LayerCache.clear(); LayerHistory.clear()
         return Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888).also { FrameRenderer(n, allowGpu = false).render({ null }, d, t, it, cameraView = true) }

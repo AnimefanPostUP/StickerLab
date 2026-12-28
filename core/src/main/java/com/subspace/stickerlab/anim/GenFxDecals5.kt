@@ -7,7 +7,7 @@ import android.graphics.PathMeasure
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -28,7 +28,7 @@ fun GenReg.decalFx5() {
 
 private fun GenReg.gameDecals5() {
     decal(
-        ModType.PIXEL_HEARTS, "Pixel hearts", "Retro pixel-art life hearts over the head, losing one and blinking.",
+        EffectType.PIXEL_HEARTS, "Pixel hearts", "Retro pixel-art life hearts over the head, losing one and blinking.",
         listOf(size("Heart size", 0.4f), n("count", "Lives", 1, 6, 3, TrackHint.PLAIN), speed("Hits / loop", 0, 4, 1), times("gap", "Spacing")), "Head top",
         listOf(col("color", "Hearts", 0xFFFF2B3B), col("empty", "Lost hearts", 0xFF3A3A44)),
     ) { c, p ->
@@ -47,7 +47,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.PROGRESS_RING, "Progress ring", "A circular progress ring filling up with a percentage.",
+        EffectType.PROGRESS_RING, "Progress ring", "A circular progress ring filling up with a percentage.",
         listOf(size("Ring size", 0.4f), speed("Fills / loop", 1, 4, 1), ch("turn", "Fills", 0, "Clockwise", "Counterclockwise"), ang("start", "Starts at", -90f), b("label", "Percentage", true), lineW(), lineSoft()), "Ring center", listOf(col("color", "Ring", 0xFF2ECC71)),
     ) { c, p ->
         val an = anchorAt(0.88f, 0.12f); val r = rad * (0.1f + p("size") * 0.2f); val q = cl(fr(sp * t) / 0.85f)
@@ -58,7 +58,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.LOADING_BAR, "Loading bar", "A striped loading bar filling up under a LOADING label.",
+        EffectType.LOADING_BAR, "Loading bar", "A striped loading bar filling up under a LOADING label.",
         listOf(size("Bar size", 0.5f), speed("Loads / loop", 1, 4, 1), ch("style", "Style", 0, "Stripes", "Blocks", "Plain"), lineW(), lineSoft()), "Bar center",
         listOf(col("color", "Bar", 0xFF2E7DFF)), text = "LOADING…",
     ) { c, p ->
@@ -79,7 +79,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.CHECKPOINT_FLAG, "Checkpoint flag", "A checkered flag on a pole, waving.",
+        EffectType.CHECKPOINT_FLAG, "Checkpoint flag", "A checkered flag on a pole, waving.",
         listOf(size("Flag size", 0.4f), speed("Waves", 1, 8, 2), n("cols", "Columns", 2, 12, 6, TrackHint.PLAIN), n("rows", "Rows", 1, 8, 4, TrackHint.PLAIN), times("amp", "Wave height"), ch("side", "Flies to", 0, "Right", "Left"), lineW(), lineSoft()), "Pole base", listOf(col("color", "Checks", 0xFF141414), col("other", "Other checks", 0xFFFFFFFF)),
     ) { c, p ->
         val an = anchorAt(0.9f, 1f); val s = rad * (0.25f + p("size") * 0.45f); val top = an.y - s * 1.6f
@@ -97,7 +97,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.POWER_ORB, "Power-up orb", "A glowing power-up orb with a plus sign, floating above the head.",
+        EffectType.POWER_ORB, "Power-up orb", "A glowing power-up orb with a plus sign, floating above the head.",
         listOf(size("Orb size", 0.4f), speed("Bobs", 0, 4, 1), ch("symbol", "Symbol", 0, "Plus", "Star", "Heart", "None")), "Head top", listOf(col("color", "Orb", 0xFF3DDC5A)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0f); val r = rad * (0.07f + p("size") * 0.14f); val y = hd.y - r * 2.2f + dcWob(r * 0.3f); val cc = col("color")
@@ -114,7 +114,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.TREASURE_CHEST, "Treasure chest", "A treasure chest beside the element, its lid popping open with a golden glow.",
+        EffectType.TREASURE_CHEST, "Treasure chest", "A treasure chest beside the element, its lid popping open with a golden glow.",
         listOf(size("Chest size", 0.4f), speed("Opens / loop", 0, 4, 1), lineW(), lineSoft()), "Chest base",
         listOf(col("color", "Wood", 0xFF8B5A2B), col("gold", "Gold", 0xFFFFC21A), col("glow", "Glow", 0xFFFFC21A)),
     ) { c, p ->
@@ -139,7 +139,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.GAME_OVER, "Game over", "\"GAME OVER\" over the element on a dark band, blinking.",
+        EffectType.GAME_OVER, "Game over", "\"GAME OVER\" over the element on a dark band, blinking.",
         listOf(size("Text size", 0.5f), speed("Blinks", 0, 8, 2), times("band", "Band height")), "Center",
         listOf(col("color", "Text", 0xFFFF2B3B), col("back", "Band", 0xAA000000), col("edge", "Outline", 0xFF3A0008)), text = "GAME OVER",
     ) { c, p ->
@@ -149,7 +149,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.PAUSE_ICON, "Pause icon", "A see-through pause button over the element.",
+        EffectType.PAUSE_ICON, "Pause icon", "A see-through pause button over the element.",
         listOf(size("Icon size", 0.4f), speed("Pulses", 0, 4, 0)), "Center", listOf(col("color", "Icon", 0xFFFFFFFF), col("disc", "Disc", 0x66000000)),
     ) { c, p ->
         val ce = anchorAt(0.5f, 0.5f); val r = rad * (0.15f + p("size") * 0.3f) * (if (sp == 0) 1f else 0.95f + 0.05f * pulse())
@@ -158,7 +158,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.PLAY_ICON, "Play icon", "A see-through play button over the element, pulsing.",
+        EffectType.PLAY_ICON, "Play icon", "A see-through play button over the element, pulsing.",
         listOf(size("Icon size", 0.4f), speed("Pulses", 0, 4, 1), lineW(), lineSoft()), "Center", listOf(col("color", "Icon", 0xFFFFFFFF), col("disc", "Disc", 0x66000000)),
     ) { c, p ->
         val ce = anchorAt(0.5f, 0.5f); val r = rad * (0.15f + p("size") * 0.3f) * (if (sp == 0) 1f else 0.95f + 0.08f * pulse())
@@ -168,7 +168,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.EQUALIZER_BARS, "Equalizer", "Music equalizer bars bouncing to the beat.",
+        EffectType.EQUALIZER_BARS, "Equalizer", "Music equalizer bars bouncing to the beat.",
         listOf(size("Size", 0.4f), n("count", "Bars", 3, 16, 7, TrackHint.PLAIN), speed("Beats", 1, 16, 4), seed(), n("segments", "Segments", 2, 16, 6, TrackHint.PLAIN), ch("grow", "Grows", 0, "Up", "Down", "Both ways"), times("tall", "Height")), "Bars base",
         listOf(col("a", "Low", 0xFF3DDC5A), col("b", "High", 0xFFFF3B30)),
     ) { c, p ->
@@ -186,7 +186,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.WIFI_BARS, "Wi-Fi signal", "A Wi-Fi icon whose arcs light up one after another.",
+        EffectType.WIFI_BARS, "Wi-Fi signal", "A Wi-Fi icon whose arcs light up one after another.",
         listOf(size("Icon size", 0.4f), speed("Scans", 0, 8, 2), ch("kind", "Icon", 0, "Wi-Fi arcs", "Signal bars"), lineW(), lineSoft()), "Icon center", listOf(col("color", "Signal", 0xFF2E7DFF), col("off", "Unlit", 0x553A3A44)), lean = 0.88f to 0.1f,
     ) { c, p ->
         val an = anchorAt(0.88f, 0.1f); val s = rad * (0.1f + p("size") * 0.2f); val q = if (sp == 0) 1f else fr(sp * t)
@@ -204,7 +204,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.TYPING_CURSOR, "Typing text", "Your text typed out letter by letter with a blinking cursor.",
+        EffectType.TYPING_CURSOR, "Typing text", "Your text typed out letter by letter with a blinking cursor.",
         listOf(size("Text size", 0.4f), speed("Types / loop", 1, 4, 1), ch("cursor", "Cursor", 0, "Line", "Block", "Underline", "None"), n("blinks", "Blinks per text", 0, 16, 8), b("back", "Deletes it again", false)), "Text center",
         listOf(col("color", "Text", 0xFF3DDC5A), col("box", "Box", 0xCC101014)), text = "hello world", lean = 0.5f to 1.08f,
     ) { c, p ->
@@ -228,7 +228,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.COUNTDOWN, "Countdown", "3… 2… 1… GO! counting down in a circle.",
+        EffectType.COUNTDOWN, "Countdown", "3… 2… 1… GO! counting down in a circle.",
         listOf(size("Size", 0.4f), n("count", "Start at", 1, 9, 3, TrackHint.PLAIN), speed("Countdowns / loop", 1, 4, 1), lineW(), lineSoft()), "Center",
         listOf(col("color", "Circle", 0xFFFF7A1A), col("go", "Go circle", 0xFF2ECC71)), text = "GO!",
     ) { c, p ->
@@ -242,7 +242,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.ROBOT_CHECK, "Not a robot", "An \"I'm not a robot\" checkbox getting ticked.",
+        EffectType.ROBOT_CHECK, "Not a robot", "An \"I'm not a robot\" checkbox getting ticked.",
         listOf(size("Box size", 0.4f), speed("Checks / loop", 0, 4, 1), b("spin", "Loading circle first", false), lineW(), lineSoft()), "Box center",
         listOf(col("color", "Check", 0xFF2ECC71), col("box", "Box", 0xFFF9F9F9), col("ink", "Text", 0xFF333333)), text = "I'm not a robot", lean = 0.5f to 1.08f,
     ) { c, p ->
@@ -262,7 +262,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.DOWNLOAD_ICON, "Download", "A download arrow bouncing into a tray.",
+        EffectType.DOWNLOAD_ICON, "Download", "A download arrow bouncing into a tray.",
         listOf(size("Icon size", 0.4f), speed("Bounces", 0, 8, 2), ch("way", "Arrow", 0, "Down (download)", "Up (upload)"), lineW(), lineSoft()), "Icon center", listOf(col("color", "Icon", 0xFF2E7DFF), col("back", "Backing", 0xEEFFFFFF)), lean = 0.88f to 0.15f,
     ) { c, p ->
         val an = anchorAt(0.88f, 0.15f); val s = rad * (0.1f + p("size") * 0.2f); val dy = if (sp == 0) 0f else s * 0.2f * abs(sin(PIF * sp * t))
@@ -277,7 +277,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.LIKE_COUNTER, "Like counter", "A heart button and a like count going up, the heart popping each time.",
+        EffectType.LIKE_COUNTER, "Like counter", "A heart button and a like count going up, the heart popping each time.",
         listOf(size("Size", 0.4f), n("count", "Likes", 1, 99, 12, TrackHint.PLAIN), speed("Counts / loop", 1, 4, 1), n("from", "Counts from", 0, 98, 0, TrackHint.PLAIN), ch("icon", "Icon", 0, "Heart", "Star", "Diamond")), "Counter center",
         listOf(col("color", "Heart", 0xFFFF2D55), col("ink", "Number", 0xFF1A1A1A), col("back", "Backing", 0xEEFFFFFF)), lean = 0.85f to 1.05f,
     ) { c, p ->
@@ -289,7 +289,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.SUBSCRIBE_BUTTON, "Subscribe button", "A red subscribe button that gets clicked and turns gray.",
+        EffectType.SUBSCRIBE_BUTTON, "Subscribe button", "A red subscribe button that gets clicked and turns gray.",
         listOf(size("Button size", 0.4f), speed("Clicks / loop", 1, 4, 1), f("round", "Round corners", 0f, 0.9f, 0.3f, TrackHint.WIDTH), b("hand", "Mouse pointer", false)), "Button center",
         listOf(col("color", "Button", 0xFFE62117), col("ink", "Text", 0xFFFFFFFF), col("done", "Clicked button", 0xFFDADADA)), text = "SUBSCRIBE", lean = 0.5f to 1.08f,
     ) { c, p ->
@@ -309,7 +309,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.FORCE_FIELD, "Force field", "A hexagon shield bubble around the element, rippling when hit.",
+        EffectType.FORCE_FIELD, "Force field", "A hexagon shield bubble around the element, rippling when hit.",
         listOf(size("Field size", 0.5f), speed("Hits / loop", 0, 4, 1), times("cell", "Hexagon size"), n("waves", "Ripples", 1, 4, 1, TrackHint.PLAIN), lineW(), lineSoft()), "Center", listOf(col("color", "Field", 0xFF4FC3FF)),
     ) { c, p ->
         val ce = anchorAt(0.5f, 0.5f); val r = rad * (0.85f + p("size") * 0.4f); val cc = col("color")
@@ -329,7 +329,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.KEY_PICKUP, "Golden key", "A golden key floating and spinning, ready to be picked up.",
+        EffectType.KEY_PICKUP, "Golden key", "A golden key floating and spinning, ready to be picked up.",
         listOf(size("Key size", 0.4f), speed("Spins", 0, 4, 1), ch("head", "Handle", 0, "Ring", "Heart", "Clover"), ang("angle", "Angle", -45f), lineW(), lineSoft()), "Key center", listOf(col("color", "Key", 0xFFFFC21A), col("glint", "Glint", 0xFFFFFFFF)),
     ) { c, p ->
         val an = anchorAt(0.88f, 0.25f); val s = rad * (0.1f + p("size") * 0.2f); val y = an.y + dcWob(s * 0.15f)
@@ -350,7 +350,7 @@ private fun GenReg.gameDecals5() {
         true
     }
     decal(
-        ModType.STAR_COLLECT, "Star collect", "A star shooting up out of the element into the corner with a +1.",
+        EffectType.STAR_COLLECT, "Star collect", "A star shooting up out of the element into the corner with a +1.",
         listOf(size("Star size", 0.4f), speed("Stars / loop", 1, 4, 1), ch("corner", "Flies to", 0, "Top right", "Top left", "Bottom right", "Bottom left")), "Where it starts", listOf(col("color", "Star", 0xFFFFD21A)),
     ) { c, p ->
         val src = anchorAt(0.5f, 0.4f); val corner = i("corner"); val tgx = if (corner % 2 == 1) frame.left + frame.width() * 0.1f else frame.right - frame.width() * 0.1f
@@ -367,7 +367,7 @@ private fun GenReg.gameDecals5() {
 
 private fun GenReg.doodleDecals5() {
     decal(
-        ModType.DOODLE_HEARTS, "Doodle hearts", "Hand-drawn heart outlines scribbled around the element.",
+        EffectType.DOODLE_HEARTS, "Doodle hearts", "Hand-drawn heart outlines scribbled around the element.",
         listOf(n("count", "Hearts", 2, 12, 5, TrackHint.PLAIN), size("Size", 0.4f), b("boil", "Hand-drawn wiggle", true), seed(), times("spread", "Distance", 2f), lineW(), lineSoft()), "Center",
         listOf(col("color", "Ink", 0xFFFF3D6E)),
     ) { c, p ->
@@ -380,7 +380,7 @@ private fun GenReg.doodleDecals5() {
         true
     }
     decal(
-        ModType.SQUIGGLES, "Squiggles", "Playful squiggly doodle lines around the element.",
+        EffectType.SQUIGGLES, "Squiggles", "Playful squiggly doodle lines around the element.",
         listOf(n("count", "Squiggles", 2, 12, 6, TrackHint.PLAIN), b("boil", "Hand-drawn wiggle", true), seed(), times("item", "Length"), n("waves", "Zigzags", 2, 8, 4, TrackHint.PLAIN), times("spread", "Distance", 2f), lineW(), lineSoft()), "Center",
         listOf(col("color", "Ink", 0xFF7B4DFF)),
     ) { c, p ->
@@ -395,7 +395,7 @@ private fun GenReg.doodleDecals5() {
         true
     }
     decal(
-        ModType.DOODLE_SPIRAL, "Doodle spiral", "A hand-drawn spiral beside the head, turning.",
+        EffectType.DOODLE_SPIRAL, "Doodle spiral", "A hand-drawn spiral beside the head, turning.",
         listOf(size("Spiral size", 0.4f), speed("Turns", -4, 4, 1), f("coils", "Coils", 1f, 6f, 3f, TrackHint.PLAIN), ch("wind", "Winding", 0, "One way", "Mirrored"), lineW(), lineSoft()), "Spiral center", listOf(col("color", "Ink", 0xFF1A1A1A)),
     ) { c, p ->
         val an = anchorAt(0.9f, 0.15f); val r = rad * (0.08f + p("size") * 0.15f); val path = Path()
@@ -405,7 +405,7 @@ private fun GenReg.doodleDecals5() {
         true
     }
     decal(
-        ModType.DOODLE_FLOWERS, "Doodle flowers", "Simple hand-drawn flowers scribbled around the element.",
+        EffectType.DOODLE_FLOWERS, "Doodle flowers", "Simple hand-drawn flowers scribbled around the element.",
         listOf(n("count", "Flowers", 2, 10, 5, TrackHint.PLAIN), n("petals", "Petals", 3, 10, 6, TrackHint.PLAIN), size("Size", 0.4f), b("boil", "Hand-drawn wiggle", true), seed(), times("spread", "Distance", 2f), lineW(), lineSoft()), "Center",
         listOf(col("color", "Ink", 0xFF2E9E5B)),
     ) { c, p ->
@@ -420,7 +420,7 @@ private fun GenReg.doodleDecals5() {
         true
     }
     decal(
-        ModType.DOODLE_SUN, "Doodle sun", "A hand-drawn smiling sun in the corner with turning rays.",
+        EffectType.DOODLE_SUN, "Doodle sun", "A hand-drawn smiling sun in the corner with turning rays.",
         listOf(size("Sun size", 0.4f), speed("Turns", -4, 4, 1), b("face", "Face", true), times("tail", "Ray length"), lineW(), lineSoft()), "Sun center", listOf(col("color", "Ink", 0xFFFFB300)),
     ) { c, p ->
         val an = anchorAt(0.1f, 0.1f); val r = rad * (0.08f + p("size") * 0.15f); val cc = col("color")
@@ -433,7 +433,7 @@ private fun GenReg.doodleDecals5() {
         true
     }
     decal(
-        ModType.DOODLE_BOLT, "Doodle bolts", "Hand-drawn lightning bolts on both sides of the element: shocked!",
+        EffectType.DOODLE_BOLT, "Doodle bolts", "Hand-drawn lightning bolts on both sides of the element: shocked!",
         listOf(size("Bolt size", 0.4f), b("boil", "Hand-drawn wiggle", true), speed("Flashes", 0, 8, 2), times("dist", "Distance", 2f), ang("tilt", "Lean", 0f)), "Center",
         listOf(col("color", "Ink", 0xFFFFC400)),
     ) { c, p ->
@@ -448,7 +448,7 @@ private fun GenReg.doodleDecals5() {
         true
     }
     decal(
-        ModType.HIGHLIGHTER, "Highlighter", "A see-through marker swipe drawn across the element.",
+        EffectType.HIGHLIGHTER, "Highlighter", "A see-through marker swipe drawn across the element.",
         listOf(f("height", "Where", 0f, 1f, 0.5f, TrackHint.HEIGHT), size("Thickness", 0.4f), speed("Swipes / loop", 0, 4, 1), ang("angle", "Angle", 0f)), null,
         listOf(col("color", "Marker", 0xFFFFF15A)),
     ) { c, p ->
@@ -459,7 +459,7 @@ private fun GenReg.doodleDecals5() {
         true
     }
     decal(
-        ModType.CROSS_OUT, "Crossed out", "Scribbled lines striking through the element.",
+        EffectType.CROSS_OUT, "Crossed out", "Scribbled lines striking through the element.",
         listOf(n("count", "Lines", 1, 4, 2, TrackHint.PLAIN), speed("Strikes / loop", 0, 4, 1), ang("angle", "Angle", 0f), lineW(), lineSoft()), null, listOf(col("color", "Ink", 0xFFE0242B)),
     ) { c, p ->
         val nl = i("count"); val q = if (sp == 0) 1f else fr(sp * t)
@@ -474,7 +474,7 @@ private fun GenReg.doodleDecals5() {
         true
     }
     decal(
-        ModType.EXCLAIM_MARKS, "Exclamation marks", "Doodled !! marks popping out beside the head.",
+        EffectType.EXCLAIM_MARKS, "Exclamation marks", "Doodled !! marks popping out beside the head.",
         listOf(size("Size", 0.4f), speed("Pops / loop", 0, 6, 2), n("count", "Marks", 1, 5, 2, TrackHint.PLAIN), ch("mark", "Mark", 0, "!", "?"), lineW(), lineSoft()), "Head top", listOf(col("color", "Ink", 0xFFE0242B)),
     ) { c, p ->
         val hd = anchorAt(0.85f, 0.05f); val s = rad * (0.08f + p("size") * 0.15f); val q = if (sp == 0) 0.5f else fr(sp * t); val sc = dcPop(q, 0.2f)
@@ -492,7 +492,7 @@ private fun GenReg.doodleDecals5() {
         true
     }
     decal(
-        ModType.CUT_LINE, "Cut here", "A dashed cut-out line around the element with scissors snipping along it.",
+        EffectType.CUT_LINE, "Cut here", "A dashed cut-out line around the element with scissors snipping along it.",
         listOf(size("Line size", 0.3f), speed("Laps", -4, 4, 1), ch("shape", "Shape", 0, "Oval", "Rectangle"), times("dash", "Dash length"), lineW(), lineSoft()), "Center", listOf(col("color", "Line", 0xFF1A1A1A)),
     ) { c, p ->
         val ce = anchorAt(0.5f, 0.5f); val rx = bounds.width() * (0.52f + p("size") * 0.2f); val ry = bounds.height() * (0.52f + p("size") * 0.2f)
@@ -508,7 +508,7 @@ private fun GenReg.doodleDecals5() {
         true
     }
     decal(
-        ModType.TALLY_MARKS, "Tally marks", "Chalky tally marks counting up, five at a time.",
+        EffectType.TALLY_MARKS, "Tally marks", "Chalky tally marks counting up, five at a time.",
         listOf(size("Size", 0.4f), n("count", "Count to", 1, 20, 7, TrackHint.PLAIN), speed("Counts / loop", 1, 4, 1), f("lean", "Slant", -0.4f, 0.4f, 0.03f, TrackHint.ANGLE), f("gap", "Space between", 0.6f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), lineW(), lineSoft()), "Marks start",
         listOf(col("color", "Ink", 0xFF1A1A1A), col("cross", "Every fifth (see-through = same)", 0x00E0242B)), lean = 0.05f to 1.08f,
     ) { c, p ->
@@ -523,7 +523,7 @@ private fun GenReg.doodleDecals5() {
         true
     }
     decal(
-        ModType.PAINT_SPLAT, "Paint splat", "A splat of paint with drops, splashed onto the element.",
+        EffectType.PAINT_SPLAT, "Paint splat", "A splat of paint with drops, splashed onto the element.",
         listOf(size("Splat size", 0.4f), speed("Splats / loop", 0, 4, 1), seed(), n("points", "Spikes", 4, 20, 9, TrackHint.PLAIN), n("drops", "Drops", 0, 24, 6, TrackHint.PLAIN), times("fling", "Drop distance", 2f)), "Splat center", listOf(col("color", "Paint", 0xFF22B8CF)),
     ) { c, p ->
         val an = anchorAt(0.7f, 0.6f); val s = rad * (0.15f + p("size") * 0.3f); val q = if (sp == 0) 0.5f else fr(sp * t)
@@ -541,7 +541,7 @@ private fun GenReg.doodleDecals5() {
         true
     }
     decal(
-        ModType.X_MARKS_SPOT, "X marks the spot", "A dashed treasure-map trail ending in a red X under the element.",
+        EffectType.X_MARKS_SPOT, "X marks the spot", "A dashed treasure-map trail ending in a red X under the element.",
         listOf(size("Trail length", 0.5f), speed("Draws / loop", 0, 4, 1), ch("mark", "Mark", 0, "X", "Flag", "Star", "Ring"), times("big", "Mark size", 4f), b("mirror", "Comes from the right", false), lineW(), lineSoft()), "The spot",
         listOf(col("color", "Trail", 0xFF5A3A1A), col("x", "X", 0xFFE0242B)),
     ) { c, p ->
@@ -560,7 +560,7 @@ private fun GenReg.doodleDecals5() {
         true
     }
     decal(
-        ModType.DOODLE_CLOUD, "Doodle cloud", "A hand-drawn cloud outline floating above the head.",
+        EffectType.DOODLE_CLOUD, "Doodle cloud", "A hand-drawn cloud outline floating above the head.",
         listOf(size("Cloud size", 0.4f), b("boil", "Hand-drawn wiggle", true), speed("Drifts", 0, 4, 1), ch("under", "Below it", 0, "Nothing", "Rain", "Snow", "Lightning"), lineW(), lineSoft()), "Cloud center",
         listOf(col("color", "Ink", 0xFF5A6B8C), col("fill", "Inside", 0xCCFFFFFF), col("drops", "Rain, snow and lightning", 0xFF3D8BFF)), lean = 0.3f to -0.1f,
     ) { c, p ->
@@ -582,7 +582,7 @@ private fun GenReg.doodleDecals5() {
         true
     }
     decal(
-        ModType.CORNER_BRACKETS, "Corner brackets", "Hand-drawn corner brackets framing the element.",
+        EffectType.CORNER_BRACKETS, "Corner brackets", "Hand-drawn corner brackets framing the element.",
         listOf(size("Distance", 0.3f), b("boil", "Hand-drawn wiggle", true), speed("Pulses", 0, 8, 0), times("arm", "Arm length"), ch("style", "Style", 0, "Corners", "Corners & dots"), lineW(), lineSoft()), "Center",
         listOf(col("color", "Ink", 0xFF1A1A1A)),
     ) { c, p ->
@@ -603,7 +603,7 @@ private fun GenReg.doodleDecals5() {
 
 private fun GenReg.critterDecals5() {
     decal(
-        ModType.TINY_BIRD, "Tiny bird", "A little round bird perched on the head, hopping and chirping.",
+        EffectType.TINY_BIRD, "Tiny bird", "A little round bird perched on the head, hopping and chirping.",
         listOf(size("Bird size", 0.4f), speed("Hops", 0, 8, 2), ch("face", "Faces", 0, "Right", "Left"), b("note", "Chirp note", true), lineW(), lineSoft()), "Head top", listOf(col("color", "Bird", 0xFF5AB4F0)),
     ) { c, p ->
         val hd = anchorAt(0.6f, 0.02f); val s = rad * (0.06f + p("size") * 0.12f); val q = if (sp == 0) 0f else fr(sp * t)
@@ -620,7 +620,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.LANDING_BUTTERFLY, "Landing butterfly", "A butterfly fluttering around and landing on the head.",
+        EffectType.LANDING_BUTTERFLY, "Landing butterfly", "A butterfly fluttering around and landing on the head.",
         listOf(size("Butterfly size", 0.4f), speed("Landings / loop", 1, 4, 1), times("range", "Flight range", 2f), times("flap", "Wing length")), "Where it lands",
         listOf(col("color", "Wings", 0xFFFF8A3D)),
     ) { c, p ->
@@ -637,7 +637,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.SNAIL, "Snail", "A little snail crawling slowly along the bottom of the element.",
+        EffectType.SNAIL, "Snail", "A little snail crawling slowly along the bottom of the element.",
         listOf(size("Snail size", 0.4f), speed("Crawls / loop", -4, 4, 1), ch("shell", "Shell", 0, "Spiral", "Stripes", "Dots", "Plain"), f("trail", "Slime trail", 0f, 1f, 0f, TrackHint.OPACITY), lineW(), lineSoft()), null,
         listOf(col("color", "Shell", 0xFFD9822B), col("body", "Body", 0xFFB8C96A), col("slime", "Slime", 0xFFBFE8D0)),
     ) { c, p ->
@@ -663,7 +663,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.LADYBUG, "Ladybug", "A ladybug crawling around the edge of the element.",
+        EffectType.LADYBUG, "Ladybug", "A ladybug crawling around the edge of the element.",
         listOf(size("Bug size", 0.4f), speed("Laps", -4, 4, 1), n("spots", "Spots a side", 0, 3, 2, TrackHint.PLAIN), times("dist", "Path size", 2f), lineW(), lineSoft()), "Center", listOf(col("color", "Shell", 0xFFE0242B)),
     ) { c, p ->
         val ce = anchorAt(0.5f, 0.5f); val s = rad * (0.04f + p("size") * 0.07f); val a = TAU * sp * t
@@ -679,7 +679,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.HONEYBEES, "Honeybees", "Fuzzy bees buzzing around with dotted flight trails.",
+        EffectType.HONEYBEES, "Honeybees", "Fuzzy bees buzzing around with dotted flight trails.",
         listOf(n("count", "Bees", 1, 6, 2, TrackHint.PLAIN), size("Bee size", 0.4f), speed("Laps", 1, 4, 1), seed(), n("trail", "Trail dots", 0, 20, 6, TrackHint.PLAIN), times("range", "Flight range", 2f), lineW(), lineSoft()), "Center",
         listOf(col("color", "Bees", 0xFFFFC21A)),
     ) { c, p ->
@@ -696,7 +696,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.SPIDER_DROP, "Dangling spider", "A little spider dangling down on its thread, bobbing.",
+        EffectType.SPIDER_DROP, "Dangling spider", "A little spider dangling down on its thread, bobbing.",
         listOf(size("Spider size", 0.4f), f("depth", "Drop", 0f, 1f, 0.35f, TrackHint.HEIGHT), speed("Bobs", 0, 6, 2), lineW(), lineSoft()), "Thread top",
         listOf(col("color", "Spider", 0xFF1A1A1A), col("thread", "Thread", 0xAAFFFFFF)),
     ) { c, p ->
@@ -711,7 +711,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.GOLDFISH, "Goldfish", "A goldfish swimming in circles around the element, wagging its tail.",
+        EffectType.GOLDFISH, "Goldfish", "A goldfish swimming in circles around the element, wagging its tail.",
         listOf(size("Fish size", 0.4f), speed("Laps", -4, 4, 1), n("count", "Fish", 1, 6, 1, TrackHint.PLAIN), times("range", "Circle size", 2f)), "Center", listOf(col("color", "Fish", 0xFFFF8A1A)),
     ) { c, p ->
         val ce = anchorAt(0.5f, 0.5f); val s = rad * (0.06f + p("size") * 0.1f); val cc = col("color"); val nf = i("count"); val range = p("range")
@@ -728,7 +728,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.FROG_PEEK, "Peeking frog", "A frog peeking over the bottom edge, blinking.",
+        EffectType.FROG_PEEK, "Peeking frog", "A frog peeking over the bottom edge, blinking.",
         listOf(size("Frog size", 0.4f), speed("Blinks", 0, 4, 1), ch("mouth", "Mouth", 0, "Smile", "Tongue out", "Open"), b("crown", "Little crown", false), lineW(), lineSoft()), "Peek spot", listOf(col("color", "Frog", 0xFF5BC236), col("iris", "Eyes", 0xFFFFFFFF)), lean = 0.25f to 1f,
     ) { c, p ->
         val an = anchorAt(0.25f, 1f); val s = rad * (0.1f + p("size") * 0.18f); val cc = col("color")
@@ -748,7 +748,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.CAT_PAWS, "Cat paws", "Two cat paws hanging over the bottom edge, kneading.",
+        EffectType.CAT_PAWS, "Cat paws", "Two cat paws hanging over the bottom edge, kneading.",
         listOf(size("Paw size", 0.4f), gapParam(0.4f, "Paw distance"), speed("Kneads", 0, 8, 2), ch("beans", "Toe beans", 0, "Pad", "Pad & toes", "None"), lineW(), lineSoft()), "Edge",
         listOf(col("color", "Fur", 0xFFF2F0EC), col("bean", "Toe beans", 0xFFFF9EB5)),
     ) { c, p ->
@@ -764,7 +764,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.DUCKLINGS, "Ducklings", "A little row of ducklings waddling across the bottom.",
+        EffectType.DUCKLINGS, "Ducklings", "A little row of ducklings waddling across the bottom.",
         listOf(n("count", "Ducklings", 1, 6, 3, TrackHint.PLAIN), size("Size", 0.4f), speed("Crossings / loop", -4, 4, 1), times("gap", "Spacing", 2f)), null,
         listOf(col("color", "Ducklings", 0xFFFFD93D)),
     ) { c, p ->
@@ -784,7 +784,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.MUSHROOMS, "Mushrooms", "Little red-capped mushrooms popping up at the bottom.",
+        EffectType.MUSHROOMS, "Mushrooms", "Little red-capped mushrooms popping up at the bottom.",
         listOf(n("count", "Mushrooms", 1, 6, 3, TrackHint.PLAIN), size("Size", 0.4f), speed("Pops / loop", 0, 4, 1), seed(), n("dots", "Cap dots", 0, 3, 3, TrackHint.PLAIN), times("tall", "Stem height", 2f)), null,
         listOf(col("color", "Caps", 0xFFE0242B), col("stem", "Stems", 0xFFF4EBD8), col("spot", "Dots", 0xFFFFFFFF)),
     ) { c, p ->
@@ -801,7 +801,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.GRASS_TUFT, "Grass", "A tuft of grass blades along the bottom, swaying in the breeze.",
+        EffectType.GRASS_TUFT, "Grass", "A tuft of grass blades along the bottom, swaying in the breeze.",
         listOf(n("count", "Blades", 6, 40, 18, TrackHint.PLAIN), size("Height", 0.4f), speed("Sways", 0, 6, 1), seed(), times("thick", "Blade width"), f("lean", "Wind lean", -1f, 1f, 0f, TrackHint.WIDTH), ch("edge", "Grows from", 0, "Bottom", "Top")), null,
         listOf(col("color", "Grass", 0xFF4CAF50)),
     ) { c, p ->
@@ -817,7 +817,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.SUNFLOWER, "Sunflower", "A tall sunflower beside the element, swaying.",
+        EffectType.SUNFLOWER, "Sunflower", "A tall sunflower beside the element, swaying.",
         listOf(size("Flower size", 0.4f), speed("Sways", 0, 6, 1), n("petals", "Petals", 6, 28, 14, TrackHint.PLAIN), times("tall", "Stem height", 2f), lineW(), lineSoft()), "Stem base",
         listOf(col("color", "Petals", 0xFFFFC21A), col("mid", "Middle", 0xFF6B3E1A)),
     ) { c, p ->
@@ -831,7 +831,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.VINES, "Climbing vines", "Leafy vines growing up both sides of the element.",
+        EffectType.VINES, "Climbing vines", "Leafy vines growing up both sides of the element.",
         listOf(size("Leaf size", 0.4f), speed("Grows / loop", 0, 4, 1), ch("sides", "Sides", 0, "Both", "Left", "Right"), times("curl", "Wiggle"), lineW(), lineSoft()), null, listOf(col("color", "Vines", 0xFF3E9B4F)),
     ) { c, p ->
         val q = if (sp == 0) 1f else cl(fr(sp * t) / 0.6f) * (1f - sm(0.92f, 1f, fr(sp * t))); val ls = u * (0.012f + p("size") * 0.02f); val cc = col("color")
@@ -851,7 +851,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.CLOUD_SEAT, "Cloud seat", "A fluffy cloud under the element, as if it's floating on it.",
+        EffectType.CLOUD_SEAT, "Cloud seat", "A fluffy cloud under the element, as if it's floating on it.",
         listOf(size("Cloud size", 0.5f), speed("Bobs", 0, 4, 1), b("shadow", "Shade", true)), "Feet", listOf(col("color", "Cloud", 0xFFFFFFFF)),
     ) { c, p ->
         val ft = anchorAt(0.5f, 0.95f); val s = bounds.width() * (0.6f + p("size") * 0.5f); val y = ft.y + dcWob(s * 0.02f)
@@ -860,7 +860,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.MOON_STARS, "Moon & stars", "A sleepy crescent moon and twinkling stars above the head.",
+        EffectType.MOON_STARS, "Moon & stars", "A sleepy crescent moon and twinkling stars above the head.",
         listOf(size("Size", 0.4f), speed("Twinkles", 0, 8, 2), n("count", "Stars", 0, 8, 4, TrackHint.PLAIN), n("points", "Star points", 4, 8, 4, TrackHint.PLAIN)), "Head top",
         listOf(col("color", "Moon", 0xFFFFE89A), col("stars", "Stars", 0xFFFFFFFF)),
     ) { c, p ->
@@ -876,7 +876,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.PAW_PRINTS, "Paw print trail", "A trail of paw prints appearing one by one across the bottom.",
+        EffectType.PAW_PRINTS, "Paw print trail", "A trail of paw prints appearing one by one across the bottom.",
         listOf(size("Print size", 0.4f), n("count", "Prints", 3, 12, 6, TrackHint.PLAIN), speed("Trails / loop", 1, 4, 1), ch("dir", "Walks", 0, "Right", "Left"), times("stride", "Stride width", 2f)), null,
         listOf(col("color", "Prints", 0xFF6B3E26)),
     ) { c, p ->
@@ -892,7 +892,7 @@ private fun GenReg.critterDecals5() {
         true
     }
     decal(
-        ModType.SUN_BUDDY, "Sun buddy", "A little smiling sun with turning rays, floating beside the element.",
+        EffectType.SUN_BUDDY, "Sun buddy", "A little smiling sun with turning rays, floating beside the element.",
         listOf(size("Sun size", 0.4f), speed("Turns", -4, 4, 1), n("points", "Rays", 5, 24, 12, TrackHint.PLAIN), times("tail", "Ray length", 2f), lineW(), lineSoft()), "Sun center",
         listOf(col("color", "Sun", 0xFFFFC21A)),
     ) { c, p ->

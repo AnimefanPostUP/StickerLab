@@ -11,8 +11,8 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -67,10 +67,10 @@ private val bKTags = arrayOf(
 )
 
 internal fun GenReg.batch13AFx() {
-    val O = ModGroup.OVERLAY
+    val O = EffectGroup.OVERLAY
     val R = ModBlend.REPLACE
     fx(
-        ModType.BLOCK_STACK_FALL, "Falling blocks stack", O,
+        EffectType.BLOCK_STACK_FALL, "Falling blocks stack", O,
         "Colored tetromino shapes falling into rows.",
         listOf(size("Stack width", 0.5f), speed("Games / loop", 1, 4, 1), seed(),
             ch("cells", "Cells", 0, "Blocks", "Round", "Flat"), n("high", "Falls from (rows)", 2, 24, 9, TrackHint.PLAIN), b("smooth", "Smooth falling", false), f("board", "Board", 0f, 1f, 0f, TrackHint.OPACITY),
@@ -129,7 +129,7 @@ internal fun GenReg.batch13AFx() {
         blend = R, clip = false,
     )
     fx(
-        ModType.PONG_RALLY, "Pong ball rally", O,
+        EffectType.PONG_RALLY, "Pong ball rally", O,
         "Two paddles and a bouncing square ball.",
         listOf(speed("Rallies / loop", 1, 6, 2), size("Paddle size", 0.4f), amount("Net", 0.5f),
             ch("way", "Played", 0, "Side to side", "Up and down"), ch("ball", "Ball", 0, "Square", "Round", "Star", "Heart"), n("trail", "Ball trail", 0, 9, 5, TrackHint.PLAIN),
@@ -185,7 +185,7 @@ internal fun GenReg.batch13AFx() {
         colors = listOf(col("color", "Color", 0xFFF4FFF4)), blend = R, clip = false,
     )
     fx(
-        ModType.SNAKE_GRID, "Snake trail grid", O,
+        EffectType.SNAKE_GRID, "Snake trail grid", O,
         "A growing snake of squares crawling around the edge.",
         listOf(size("Square size", 0.4f), speed("Laps / loop", 1, 4, 1), amount("Length", 0.6f),
             ch("cells", "Cells", 0, "Squares", "Round"), b("reverse", "Other way round", false), f("board", "Board", 0f, 1f, 0f, TrackHint.OPACITY),
@@ -251,7 +251,7 @@ internal fun GenReg.batch13AFx() {
         colors = listOf(col("color", "Snake", 0xFF5CF26A), col("food", "Snack", 0xFFFF3B52), col("back", "Board", 0xFF12301C)), blend = R, clip = false,
     )
     fx(
-        ModType.PLATFORM_COINS, "Platformer coins row", O,
+        EffectType.PLATFORM_COINS, "Platformer coins row", O,
         "Spinning coins hovering in a row.",
         listOf(n("count", "Coins", 2, 9, 5), size("Coin size", 0.5f), speed("Spins / loop", 1, 6, 2),
             ch("row", "Placed in", 0, "A row", "An arch", "Steps", "Zigzag"), ch("mark", "On the coin", 0, "Bar", "Star", "Heart", "Nothing"), f("hover", "Hovering", 0f, 5f, 1f, TrackHint.HEIGHT, "×%.2f"),
@@ -296,7 +296,7 @@ internal fun GenReg.batch13AFx() {
         colors = listOf(col("color", "Coin", 0xFFFFC61A)), blend = R, clip = false,
     )
     fx(
-        ModType.HEARTS_ROW, "Health hearts row", O,
+        EffectType.HEARTS_ROW, "Health hearts row", O,
         "Row of hearts that empty and refill.",
         listOf(n("count", "Hearts", 3, 10, 5), size("Heart size", 0.5f), speed("Refills / loop", 1, 4, 1),
             ch("icon", "Picture", 0, "Hearts", "Shields", "Stars", "Drops"), ch("where", "Where", 0, "Above", "Below"), b("shake", "Shakes when low", true),
@@ -336,7 +336,7 @@ internal fun GenReg.batch13AFx() {
         colors = listOf(col("color", "Heart", 0xFFF2263F), col("empty", "Empty", 0xFF4B3A45)), blend = R, clip = false,
     )
     fx(
-        ModType.XP_ORBS, "Xp orbs", O,
+        EffectType.XP_ORBS, "Xp orbs", O,
         "Green orbs flying into the element.",
         listOf(n("count", "Orbs", 4, 60, 22), size("Orb size", 0.45f), speed("Flights / loop", 1, 5, 2), seed(),
             ch("way", "Orbs fly", 0, "In", "Out"), n("trail", "Trail", 0, 10, 3, TrackHint.PLAIN), f("curl", "Curl", -3f, 3f, 1f, TrackHint.ANGLE),
@@ -373,7 +373,7 @@ internal fun GenReg.batch13AFx() {
         colors = listOf(col("color", "Orb", 0xFF6CFF2E), col("core", "Orb middle", 0xFFFFFFFF)), blend = R, clip = false, anchor = "Absorb point",
     )
     fx(
-        ModType.LOOT_BEAM, "Loot beam", O,
+        EffectType.LOOT_BEAM, "Loot beam", O,
         "A colored light pillar over the element with sparkles.",
         listOf(amount(), size("Beam width", 0.45f), speed("Pulses / loop", 1, 5, 2), seed(),
             f("tall", "Beam height", 0.4f, 2f, 1f, TrackHint.HEIGHT, "×%.2f"), n("sparks", "Sparkles", 0, 60, 18, TrackHint.PLAIN), b("down", "Sparkles fall", false), b("ring", "Light on the ground", true),
@@ -423,7 +423,7 @@ internal fun GenReg.batch13AFx() {
         colors = listOf(col("color", "Rarity color", 0xFFFF9A1F)), blend = R, clip = false,
     )
     fx(
-        ModType.MINIMAP_CORNER, "Minimap corner", O,
+        EffectType.MINIMAP_CORNER, "Minimap corner", O,
         "A small radar map with blips in a corner.",
         listOf(ch("corner", "Corner", 1, "Top left", "Top right", "Bottom left", "Bottom right"), size("Map size", 0.5f), speed("Moves / loop", 1, 4, 1), seed(),
             ch("shape", "Shape", 0, "Round", "Square"), f("heading", "Travels toward", 0f, 360f, 0f, TrackHint.ANGLE, "%.0f°"), n("blips", "Blips", 0, 14, 5, TrackHint.PLAIN),
@@ -479,7 +479,7 @@ internal fun GenReg.batch13AFx() {
         colors = listOf(col("land", "Ground", 0xFF2F6B45), col("enemy", "Blips", 0xFFFF3B3B), col("rim", "Rim", 0xFFE8E0C8)), blend = R, clip = false,
     )
     fx(
-        ModType.RADAR_SWEEP_SCREEN, "Radar sweep screen", O,
+        EffectType.RADAR_SWEEP_SCREEN, "Radar sweep screen", O,
         "A rotating green sweep with fading echoes.",
         listOf(amount(), speed("Turns / loop", 1, 5, 2), size("Radar size", 0.8f), seed(),
             n("echoes", "Echoes", 0, 30, 9, TrackHint.PLAIN), n("rings", "Rings", 1, 8, 3, TrackHint.PLAIN), f("sweep", "Sweep length", 0.05f, 1f, 0.4f), b("reverse", "Turn the other way", false),
@@ -528,7 +528,7 @@ internal fun GenReg.batch13AFx() {
         colors = listOf(col("color", "Radar color", 0xFF35FF6A)), blend = R, clip = false,
     )
     fx(
-        ModType.QUEST_BANNER, "Quest complete banner", O,
+        EffectType.QUEST_BANNER, "Quest complete banner", O,
         "A banner swooping in with sparkles.",
         listOf(size("Banner size", 0.5f), f("height", "Height", 0f, 1f, 0.16f), speed("Times / loop", 1, 3, 1), seed(),
             ch("says", "Says", 0, "QUEST COMPLETE", "LEVEL UP!", "VICTORY!", "NEW RECORD!", "GAME OVER"), ch("from", "Comes from", 0, "The left", "The right", "Above"), n("sparks", "Sparkles", 0, 50, 16, TrackHint.PLAIN),
@@ -593,7 +593,7 @@ internal fun GenReg.batch13AFx() {
         colors = listOf(col("color", "Banner", 0xFFB02A48), col("trim", "Trim", 0xFFFFD24A), col("ink", "Text", 0xFFFFFFFF)), blend = R, clip = false,
     )
     fx(
-        ModType.CAPTURE_CORNERS, "Capture frame corners", O,
+        EffectType.CAPTURE_CORNERS, "Capture frame corners", O,
         "Corner brackets snapping around the element.",
         listOf(speed("Captures / loop", 1, 4, 2), size("Bracket length", 0.4f), amount("Flash", 0.6f), lineW(),
             ch("shape", "Brackets", 0, "Corners", "Rounded corners", "Whole frame"), f("turn", "Turns in by", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"), f("start", "Starts away", 0f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), b("marks", "Marks when captured", true),
@@ -649,7 +649,7 @@ internal fun GenReg.batch13AFx() {
         colors = listOf(col("color", "Searching", 0xFFFFFFFF), col("locked", "Captured", 0xFFFFD21F)), blend = R, clip = false,
     )
     fx(
-        ModType.FACE_SCAN_MESH, "Face scan mesh", O,
+        EffectType.FACE_SCAN_MESH, "Face scan mesh", O,
         "A triangle mesh with dots that traces the element.",
         listOf(n("cells", "Triangles across", 3, 16, 7), amount(), speed("Scans / loop", 1, 5, 2), seed(), lineW(),
             ch("scan", "Scans", 0, "Down and up", "Only down", "From side to side"), f("dots", "Dots", 0f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("band", "Scan band", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("uneven", "Unevenness", 0f, 1.8f, 1f, TrackHint.NOISE),
@@ -708,7 +708,7 @@ internal fun GenReg.batch13AFx() {
         colors = listOf(col("color", "Mesh", 0xFF4FF3FF)), blend = R, clip = false,
     )
     fx(
-        ModType.DATA_TAGS, "Data tags float", O,
+        EffectType.DATA_TAGS, "Data tags float", O,
         "Small labels with lines pointing at spots.",
         listOf(n("count", "Tags", 1, 6, 4), size("Label size", 0.5f), speed("Updates / loop", 1, 5, 2), seed(),
             ch("words", "Words", 0, "Mixed", "Game stats", "Feelings"), f("reach", "Line length", 0.5f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), ch("box", "Labels", 0, "Box", "Rounded", "Only text"),

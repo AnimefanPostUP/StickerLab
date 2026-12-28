@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.PI
 import kotlin.math.abs
@@ -33,10 +33,10 @@ internal fun Gx.bkDropV() = bkV(0.1f, max(7f, (0.1f + p("size") * 0.16f) * elem)
 private fun Gx.bkRad(key: String) = Math.toRadians(p(key).toDouble()).toFloat()
 
 internal fun GenReg.batch7AFx() {
-    val M = ModGroup.MATERIAL
+    val M = EffectGroup.MATERIAL
 
     fx(
-        ModType.SPIDER_SILK, "Spider silk", M,
+        EffectType.SPIDER_SILK, "Spider silk", M,
         "Fine glistening threads with tiny dew drops.",
         listOf(amount(def = 1f), f("density", "Threads", 0f, 1f, 0.35f, TrackHint.NOISE), f("dew", "Dew drops", 0f, 1f, 0.45f), f("curve", "Sag", 0f, 3f, 1f, format = "×%.2f"),
             ang("turn", "Thread angle", 0f), f("tint", "Silk tint", 0f, 1f, 0f), speed("Glints / loop", 0, 4, 1), seed()),
@@ -90,7 +90,7 @@ internal fun GenReg.batch7AFx() {
     )
 
     fx(
-        ModType.MATTE_RUBBER, "Matte rubber", M,
+        EffectType.MATTE_RUBBER, "Matte rubber", M,
         "Soft dark rubber with no gloss and slight squishy edges.",
         listOf(amount(def = 1f), f("dark", "Darkness", 0f, 1f, 0.75f), f("squish", "Squish", 0f, 1f, 0.5f, TrackHint.WIDTH), f("keep", "Picture colors", 0f, 1f, 0.35f, TrackHint.SATURATION), f("tint", "Rubber color", 0f, 1f, 0f), f("grain", "Grain", 0f, 4f, 1f, format = "×%.2f"), speed("Squeezes / loop", 0, 4, 1)),
         pass {
@@ -115,7 +115,7 @@ internal fun GenReg.batch7AFx() {
     )
 
     fx(
-        ModType.SILICONE_SOFT, "Silicone soft", M,
+        EffectType.SILICONE_SOFT, "Silicone soft", M,
         "Smooth translucent flexible surface.",
         listOf(amount(def = 1f), f("clear", "Translucency", 0f, 1f, 0.5f), f("flex", "Flex", 0f, 1f, 0.5f, TrackHint.WIDTH), f("tint", "Tint", 0f, 1.6f, 1f, format = "×%.2f"), f("gloss", "Gloss", 0f, 3f, 1f, format = "×%.2f"), speed("Flexes / loop", 0, 4, 1)),
         pass {
@@ -150,7 +150,7 @@ internal fun GenReg.batch7AFx() {
     )
 
     fx(
-        ModType.VINYL_RECORD, "Vinyl record", M,
+        EffectType.VINYL_RECORD, "Vinyl record", M,
         "Black grooved disc with rotating reflections.",
         listOf(amount(def = 1f), f("size", "Label size", 0f, 1f, 0.4f, TrackHint.WIDTH), f("groove", "Groove spacing", 0.7f, 4f, 1f, format = "×%.2f"), f("shine", "Shine", 0f, 3f, 1f, format = "×%.2f"), b("own", "Colored vinyl", false), speed("Turns / loop", 0, 4, 1)),
         pass {
@@ -189,7 +189,7 @@ internal fun GenReg.batch7AFx() {
     )
 
     fx(
-        ModType.LEGO_PLASTIC, "Lego plastic", M,
+        EffectType.LEGO_PLASTIC, "Lego plastic", M,
         "Shiny hard ABS with crisp small highlights.",
         listOf(amount(def = 1f), n("steps", "Color steps", 2, 8, 3, TrackHint.PLAIN), f("gloss", "Gloss", 0f, 1f, 0.8f), n("studs", "Studs across", 0, 10, 0, TrackHint.PLAIN), ang(label = "Glint angle", def = 0f), speed("Glints / loop", 0, 4, 1)),
         pass {
@@ -225,7 +225,7 @@ internal fun GenReg.batch7AFx() {
     )
 
     fx(
-        ModType.FROSTED_ACRYLIC, "Frosted acrylic", M,
+        EffectType.FROSTED_ACRYLIC, "Frosted acrylic", M,
         "Translucent colored plastic with a blur inside.",
         listOf(amount(def = 1f), f("blur", "Blur", 0f, 1f, 0.55f, TrackHint.SOFTNESS), f("tint", "Tint", 0f, 1f, 0.55f), f("edge", "Bright edge", 0f, 1f, 0.85f), ang(label = "Sheen angle", def = 0f), speed("Sheens / loop", 0, 4, 1)),
         pass {
@@ -257,7 +257,7 @@ internal fun GenReg.batch7AFx() {
     )
 
     fx(
-        ModType.STAINED_LEAD, "Stained glass lead", M,
+        EffectType.STAINED_LEAD, "Stained glass lead", M,
         "Colored glass panes separated by dark lead lines.",
         listOf(amount(def = 1f), size("Pane size", 0.35f), f("width", "Lead width", 0f, 1f, 0.5f, TrackHint.WIDTH), f("jewel", "Glass colors", 0f, 1f, 0.32f, TrackHint.SATURATION), f("wavy", "Wavy glass", 0f, 2.5f, 1f, format = "×%.2f"), speed("Shimmers / loop", 0, 4, 1), seed()),
         pass {
@@ -295,7 +295,7 @@ internal fun GenReg.batch7AFx() {
     )
 
     fx(
-        ModType.LAVA_GLASS, "Lava glass", M,
+        EffectType.LAVA_GLASS, "Lava glass", M,
         "Glass with slow glowing swirls inside.",
         listOf(amount(def = 1f), size("Swirl size", 0.5f), f("vein", "Vein width", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("pool", "Glow pools", 0f, 1f, 0.5f), speed("Churns / loop", 0, 4, 1), seed()),
         pass {
@@ -323,7 +323,7 @@ internal fun GenReg.batch7AFx() {
     )
 
     fx(
-        ModType.BLOWN_GLASS, "Blown glass", M,
+        EffectType.BLOWN_GLASS, "Blown glass", M,
         "Thin curved glass with swirled color and bright rim.",
         listOf(amount(def = 1f), f("twist", "Twist", 0f, 1f, 0.55f, TrackHint.ANGLE), n("bands", "Swirl bands", 1, 8, 3, TrackHint.PLAIN), f("thread", "White threads", 0f, 1f, 0.55f), f("body", "Thickness", 0f, 1f, 0.36f), speed("Turns / loop", 0, 4, 1)),
         pass {
@@ -354,7 +354,7 @@ internal fun GenReg.batch7AFx() {
     )
 
     fx(
-        ModType.SEA_GLASS, "Sea glass", M,
+        EffectType.SEA_GLASS, "Sea glass", M,
         "Frosted, softly colored tumbled glass.",
         listOf(amount(def = 1f), f("frost", "Frost", 0f, 1f, 0.6f, TrackHint.NOISE), f("keep", "Picture colors", 0f, 1f, 0.18f, TrackHint.SATURATION), f("caustic", "Water light", 0f, 4f, 1f, format = "×%.2f"), speed("Ripples / loop", 0, 4, 1), seed()),
         pass {
@@ -384,7 +384,7 @@ internal fun GenReg.batch7AFx() {
     )
 
     fx(
-        ModType.JELLY_CUBE, "Jelly cube", M,
+        EffectType.JELLY_CUBE, "Jelly cube", M,
         "Wobbling translucent gel with inner glow.",
         listOf(amount(def = 1f), size("Cube size", 0.4f), f("wobble", "Wobble", 0f, 1f, 0.6f, TrackHint.WIDTH), f("depth", "Depth", 0f, 0.8f, 0.34f), f("round", "Round corners", 0.05f, 1f, 0.28f), f("glow", "Glow", 0f, 3f, 1f, format = "×%.2f"), speed("Wobbles / loop", 0, 4, 2)),
         pass {
@@ -445,7 +445,7 @@ internal fun GenReg.batch7AFx() {
     )
 
     fx(
-        ModType.GELATIN_WOBBLE, "Gelatin wobble", M,
+        EffectType.GELATIN_WOBBLE, "Gelatin wobble", M,
         "Gel surface that jiggles with a bright top.",
         listOf(amount(def = 0.8f), f("gloss", "Shine", 0f, 1f, 0.7f), f("waves", "Ripples", 0f, 5f, 1.3f, format = "%.1f"), f("squash", "Squash", 0f, 3f, 1f, format = "×%.2f"), speed("Jiggles / loop", 0, 6, 2)),
         warp {
@@ -480,7 +480,7 @@ internal fun GenReg.batch7AFx() {
     )
 
     fx(
-        ModType.WATER_DROPLET_SKIN, "Water droplet skin", M,
+        EffectType.WATER_DROPLET_SKIN, "Water droplet skin", M,
         "Beads of water refracting the image beneath.",
         listOf(amount(def = 1f), size("Drop size", 0.75f), f("density", "Density", 0f, 1f, 0.65f, TrackHint.NOISE), f("refract", "Refraction", 0f, 1.6f, 1f, format = "×%.2f"), f("trickle", "Trickle", 0f, 3f, 1f, format = "×%.2f"), f("shadow", "Shadow", 0f, 1f, 0.3f), speed("Trickles / loop", 0, 3, 1), seed()),
         pass {

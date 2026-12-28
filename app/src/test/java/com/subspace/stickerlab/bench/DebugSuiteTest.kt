@@ -48,7 +48,7 @@ class DebugSuiteTest {
         val doc = com.subspace.stickerlab.data.Migration.upgrade(com.subspace.stickerlab.data.AnimDoc()).let { d ->
             d.copy(
                 editorSize = 128, output = d.output.copy(frames = 30, size = 160),
-                elements = d.elements.map { it.copy(motion = wobble, mods = listOf(com.subspace.stickerlab.data.VisualMod.create(com.subspace.stickerlab.data.ModType.BLUR))) },
+                elements = d.elements.map { it.copy(motion = wobble, mods = listOf(com.subspace.stickerlab.data.Effect.create(com.subspace.stickerlab.data.EffectType.BLUR))) },
             )
         }
         com.subspace.stickerlab.data.LabStore.create(context, sticker, doc, "Mine")

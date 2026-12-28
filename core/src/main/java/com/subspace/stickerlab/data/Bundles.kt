@@ -69,7 +69,7 @@ class Bundles(private val doc: AnimDoc) {
     }
 
     /** [el]'s effects with the bundles' effects in their place. */
-    fun modsOf(el: Element): List<VisualMod> {
+    fun modsOf(el: Element): List<Effect> {
         val bs = effects[el.id] ?: return el.mods
         val first = bs.filter { it.bundle.effectsFirst }.flatMap { it.mods }
         val after = bs.filter { !it.bundle.effectsFirst }.flatMap { it.mods }

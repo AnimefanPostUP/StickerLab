@@ -5,15 +5,15 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The GPU ports of `ext/Batch8AFx.kt` and `ext/Batch8BFx.kt` (the CPU kernels are the reference). */
 object GpuBatch8 {
-    val RECOLORS: Map<ModType, Port> by lazy { GpuBatch8_A.RECOLORS + GpuBatch8_B.RECOLORS }
-    val MASKS: Map<ModType, Port> = emptyMap()
-    val WARPS: Map<ModType, Port> by lazy { GpuBatch8_B.WARPS }
-    val PASS: Map<ModType, Port> by lazy { GpuBatch8_A.PASS + GpuBatch8_B.PASS }
-    val DIST: Map<ModType, DistPort> = emptyMap()
+    val RECOLORS: Map<EffectType, Port> by lazy { GpuBatch8_A.RECOLORS + GpuBatch8_B.RECOLORS }
+    val MASKS: Map<EffectType, Port> = emptyMap()
+    val WARPS: Map<EffectType, Port> by lazy { GpuBatch8_B.WARPS }
+    val PASS: Map<EffectType, Port> by lazy { GpuBatch8_A.PASS + GpuBatch8_B.PASS }
+    val DIST: Map<EffectType, DistPort> = emptyMap()
 
     /** Shared by the recolors: position from the element's middle and the strength mix (as b8Fin). */
     const val MID = """

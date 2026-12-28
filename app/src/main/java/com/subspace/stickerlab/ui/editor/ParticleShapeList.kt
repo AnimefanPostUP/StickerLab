@@ -91,7 +91,7 @@ internal fun ParticleShapeList(el: Element, doc: AnimDoc, vm: EditorViewModel, i
     val nowKind by rememberUpdatedState(kind)
     // the finished particle: 1.6 radii to each side
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-    // (narrow, beside the small hierarchy: the settings keep the larger half)
+    // (narrow, beside the mini hierarchy: the settings keep the larger half)
     val side = minOf(172.dp, maxWidth * 0.45f)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val whole = remember(made, kind) { made.of(color, 128, kind = kind) }

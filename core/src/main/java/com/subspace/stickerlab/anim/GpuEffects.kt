@@ -14,7 +14,7 @@ import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -31,7 +31,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         /** Bones / Jiggle meshes from a picture kept on the GPU (Android 14+), else read back. */
         @Volatile var meshOnGpu = true
 
-        private val logged: MutableSet<com.subspace.stickerlab.data.ModType> = java.util.Collections.synchronizedSet(HashSet())
+        private val logged: MutableSet<com.subspace.stickerlab.data.EffectType> = java.util.Collections.synchronizedSet(HashSet())
     }
 
     private var result: Surface? = null
@@ -45,7 +45,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
 
     override fun begins(layer: Layer, cut: Boolean, tiled: Boolean) { cutTo = if (cut && !tiled && GpuFast.areas) layer.area else null; this.tiled = tiled }
 
-    override fun drewOnly(c: Canvas, ctx: ModContext, mask: Layer, reach: Float) {
+    override fun drewOnly(c: Canvas, ctx: EffectContext, mask: Layer, reach: Float) {
         if (GpuFast.areas && c === result?.canvas) drewIn = Areas.grown(mask.area, reach + 1f)
     }
 
@@ -76,7 +76,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     fun drawInPlace(src: Layer, shader: RuntimeShader, c: Canvas) = inPlace(c) { drawShader(src, shader, c) }
 
     /** A failing effect on the GPU (e.g. a shader the driver will not compile) is logged once per type. */
-    override fun onError(m: VisualMod, e: Throwable) {
+    override fun onError(m: Effect, e: Throwable) {
         if (logged.add(m.type)) android.util.Log.w("GpuEffects", "effect ${m.type} failed on the GPU", e)
     }
 
@@ -224,7 +224,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
 
     private val rotPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
 
-    override fun rotated(m: VisualMod, ctx: ModContext, c: Canvas, deg: Float): Out {
+    override fun rotated(m: Effect, ctx: EffectContext, c: Canvas, deg: Float): Out {
         val cx = ctx.center.x; val cy = ctx.center.y
         val back = surface()
         back.canvas.rotate(-deg, cx, cy)
@@ -379,7 +379,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     /** Layer [to] has the outline of [from], as far as [n] effects that keep it leave it ([GpuDistance.keepsOutline]). */
     private fun sameOutline(from: Layer, to: Layer, n: Int) { if (GpuFast.share) nodes.searches.same(from, to, n) }
 
-    override fun put(m: VisualMod, clip: Boolean, from: Layer, to: Layer) { if (GpuFast.share && GpuDistance.keepsOutline(m, clip)) sameOutline(from, to, 1) }
+    override fun put(m: Effect, clip: Boolean, from: Layer, to: Layer) { if (GpuFast.share && GpuDistance.keepsOutline(m, clip)) sameOutline(from, to, 1) }
 
     // ---- color effects in one shader ([GpuFuse]) ---------------------------------------------------
 
@@ -393,7 +393,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
 
     private val nowhere by lazy { Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)) }
 
-    override fun together(mods: List<VisualMod>, i: Int, ctx: ModContext): Pair<Layer, Int>? {
+    override fun together(mods: List<Effect>, i: Int, ctx: EffectContext): Pair<Layer, Int>? {
         // (what a camera sees of a background: some are repeated across it, see drawInView)
         if (!GpuFast.fuse || ctx.view != null || (ShaderChain.active && ctx.layer is ShaderLayer) || !GpuFuse.may(mods[i])) return null
         val (steps, end) = steps(mods, i, ctx)
@@ -410,7 +410,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     }
 
     /** The color effects of [mods] from [i] on that can go into one shader, and the index after them. */
-    fun steps(mods: List<VisualMod>, i: Int, ctx: ModContext): Pair<List<GpuFuse.Step>, Int> {
+    fun steps(mods: List<Effect>, i: Int, ctx: EffectContext): Pair<List<GpuFuse.Step>, Int> {
         val out = ArrayList<GpuFuse.Step>()
         var end = i
         // (a second one is needed for it to be worth asking the first)
@@ -430,7 +430,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         return out to end
     }
 
-    override fun filtered(c: Canvas, ctx: ModContext, cm: ColorMatrix): Out = if (collecting) gives(GpuFuse.matrix(cm)) else {
+    override fun filtered(c: Canvas, ctx: EffectContext, cm: ColorMatrix): Out = if (collecting) gives(GpuFuse.matrix(cm)) else {
         // (one that leaves alpha alone leaves clear pixels clear; else the whole layer may be filled)
         val a = cm.array
         val clear = GpuFast.areas && a[15] == 0f && a[16] == 0f && a[17] == 0f && a[19] == 0f
@@ -442,19 +442,19 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         Out.DRAWN
     }
 
-    override fun posterize(ctx: ModContext, c: Canvas, n: Int): Out {
+    override fun posterize(ctx: EffectContext, c: Canvas, n: Int): Out {
         if (collecting) return gives(GpuFuse.levels(n))
         drawLinked(ctx.layer, GpuShaders.blocks(w, h, 0f, n), c, onIt = true)
         return Out.DRAWN
     }
 
-    override fun lutMap(ctx: ModContext, c: Canvas, lut: IntArray): Out {
+    override fun lutMap(ctx: EffectContext, c: Canvas, lut: IntArray): Out {
         if (collecting) return gives(GpuShaders.lutPart(lut, 1f, 0, 1f))
         drawLinked(ctx.layer, GpuShaders.lut(lut, 1f, 0, 1f), c, onIt = true)
         return Out.DRAWN
     }
 
-    override fun curvesMap(ctx: ModContext, c: Canvas, tables: Array<IntArray>): Out {
+    override fun curvesMap(ctx: EffectContext, c: Canvas, tables: Array<IntArray>): Out {
         if (collecting) return gives(GpuShaders.curvesPart(tables))
         drawLinked(ctx.layer, GpuShaders.curves(tables), c, onIt = true)
         return Out.DRAWN
@@ -462,23 +462,23 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
 
     override fun tempSurface(): Surface = surface()
 
-    override fun remap(ctx: ModContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float): Out {
+    override fun remap(ctx: EffectContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float): Out {
         drawLinked(ctx.layer, GpuShaders.warp(kind, cx, cy, radius, a, b, cc), c)
         return Out.DRAWN_NO_CLIP
     }
 
-    override fun scatter(ctx: ModContext, c: Canvas, radius: Float, seed: Int, strands: Boolean): Out {
+    override fun scatter(ctx: EffectContext, c: Canvas, radius: Float, seed: Int, strands: Boolean): Out {
         drawLinked(ctx.layer, GpuShaders.scatter(radius, seed, strands), c)
         return Out.DRAWN_NO_CLIP
     }
 
-    override fun rgbSplit(ctx: ModContext, c: Canvas, dx: Int, dy: Int): Out {
+    override fun rgbSplit(ctx: EffectContext, c: Canvas, dx: Int, dy: Int): Out {
         if (dx == 0 && dy == 0) return Out.NONE
         shaded(ctx.layer, GpuShaders.rgbSplit(w, h, dx.toFloat(), dy.toFloat())).draw(c, 0f, 0f, null)
         return Out.DRAWN_NO_CLIP
     }
 
-    override fun deepFry(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    override fun deepFry(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val a = m.p("amount")
         val n = m.i("speed")
         val step = if (n == 0) 0 else floor(ctx.t * n).toInt().mod(n)
@@ -487,7 +487,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         return Out.DRAWN
     }
 
-    override fun vaporwave(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    override fun vaporwave(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val lines = m.p("lines")
         val period = max(2, (h / 90f).roundToInt() * 2) * m.i("spacing").coerceAtLeast(1)
         val sh = GpuShaders.lut(vaporLut(m.i("speed") * ctx.t, m.i("palette")), m.p("amount"), if (lines > 0f) period else 0, 1f - lines * 0.6f)
@@ -495,13 +495,13 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         return Out.DRAWN
     }
 
-    override fun jpeg(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    override fun jpeg(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val block = 1.5f + m.p("amount") * 0.035f * ctx.unit
         drawInPlace(ctx.layer, GpuShaders.blocks(w, h, block, m.i("levels").coerceAtLeast(2)), c)
         return Out.DRAWN
     }
 
-    override fun wave(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    override fun wave(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val amp = m.p("amount") * 0.06f * ctx.unit
         if (amp < 0.2f) return Out.NONE
         val len = (0.08f + m.p("length") * 0.9f) * ctx.unit

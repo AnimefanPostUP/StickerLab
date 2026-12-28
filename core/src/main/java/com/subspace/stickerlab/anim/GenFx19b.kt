@@ -4,8 +4,8 @@ import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -44,7 +44,7 @@ private fun repeats(from: Float, to: Float, lo: Float, hi: Float, period: Float)
  * add), and the effect adds onto the scene (blend ADD) unless noted. Motion makes whole turns per loop.
  */
 fun GenReg.laserFx() {
-    val L = ModGroup.LIGHT
+    val L = EffectGroup.LIGHT
     fun bright(def: Float = 0.85f) = amount("Brightness", def)
     fun width(def: Float = 0.3f) = f("width", "Beam width", 0f, 1f, def, TrackHint.WIDTH)
     fun rainbow(def: Boolean = false) = b("rainbow", "Rainbow", def)
@@ -55,7 +55,7 @@ fun GenReg.laserFx() {
     fun Gx.rb() = p("rainbow") > 0.5f
 
     fx(
-        ModType.LASER_FAN, "Laser fan", L,
+        EffectType.LASER_FAN, "Laser fan", L,
         "A flat fan of laser beams spreads from below the scene and waves open and shut.",
         listOf(bright(), cnt("Beams", 4, 40, 16), width(), rainbow(true), speed("Waves / loop", 1, 8, 2), ch("from", "From", 0, "Below", "Above")),
         draw { c, p ->
@@ -70,7 +70,7 @@ fun GenReg.laserFx() {
         colors = listOf(green()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_TUNNEL, "Laser tunnel", L,
+        EffectType.LASER_TUNNEL, "Laser tunnel", L,
         "Laser lines rush toward you down a tunnel: frames of light grow out of the middle and fly past.",
         listOf(bright(), cnt("Frames", 3, 12, 6), width(), rainbow(true), ch("shape", "Shape", 0, "Square", "Circle", "Triangle", "Hexagon", "Star"), speed("Rushes / loop", 1, 8, 2), f("angle", "Turn", -1f, 1f, 0f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -114,7 +114,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("color", "Laser", 0xFF3AD7FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_SHEET, "Laser sheet", L,
+        EffectType.LASER_SHEET, "Laser sheet", L,
         "A flat sheet of laser light from the side scans up and down through the scene, a bright line where it cuts.",
         listOf(bright(), width(), ch("from", "From", 0, "Left", "Right"), speed("Scans / loop", 1, 6, 1), f("spread", "Sheet thickness", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -130,7 +130,7 @@ fun GenReg.laserFx() {
         colors = listOf(green()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_CONE, "Laser cone", L,
+        EffectType.LASER_CONE, "Laser cone", L,
         "Beams from a point above the element make a hollow cone of light around it that slowly turns.",
         listOf(bright(), cnt("Beams", 6, 40, 18), width(0.2f), rainbow(true), speed("Turns / loop", -4, 4, 1), size("Cone width", 0.5f)),
         draw { c, p ->
@@ -144,7 +144,7 @@ fun GenReg.laserFx() {
         colors = listOf(green()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_WAVES, "Laser waves", L,
+        EffectType.LASER_WAVES, "Laser waves", L,
         "Wavy laser lines ripple sideways across the scene, their waves rising and falling.",
         listOf(bright(), cnt("Lines", 1, 10, 4), width(), rainbow(true), f("height", "Wave height", 0f, 1f, 0.4f, TrackHint.HEIGHT), speed("Waves / loop", -6, 6, 2), f("waves", "Waves across", 0.5f, 6f, 2f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -164,7 +164,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("color", "Laser", 0xFFFF3AD0)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_SPIRAL, "Laser spiral", L,
+        EffectType.LASER_SPIRAL, "Laser spiral", L,
         "Curved laser arms spiral out from behind the element and spin like a pinwheel.",
         listOf(bright(), cnt("Arms", 2, 12, 5), width(), rainbow(true), f("twist", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Turns / loop", -4, 4, 1), f("hole", "Hole size", 0f, 1f, 0.3f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -185,7 +185,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("color", "Laser", 0xFF3A7BFF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_STARBURST, "Laser starburst", L,
+        EffectType.LASER_STARBURST, "Laser starburst", L,
         "Laser beams shoot out from behind the element in every direction, turning and flickering.",
         listOf(bright(), cnt("Beams", 4, 48, 16), width(0.2f), rainbow(true), speed("Turns / loop", -4, 4, 1), f("hole", "Hole size", 0f, 1f, 0.4f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -199,7 +199,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("color", "Laser", 0xFFFF4AA0)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_CROSSFIRE, "Laser crossfire", L,
+        EffectType.LASER_CROSSFIRE, "Laser crossfire", L,
         "Beams from both sides of the scene cross in X shapes and sweep up and down, red against green.",
         listOf(bright(), cnt("Beams / side", 1, 8, 3), width(), speed("Sweeps / loop", 1, 6, 1), f("sweep", "Sweep", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -216,7 +216,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("a", "Left", 0xFFFF2A3A), col("b", "Right", 0xFF2BFF5C)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_HEIST, "Heist lasers", L,
+        EffectType.LASER_HEIST, "Heist lasers", L,
         "Red security beams criss-cross the scene and slowly move, glinting in the dusty air. Don't touch them!",
         listOf(bright(), cnt("Beams", 2, 12, 6), width(0.2f), n("dust", "Dust", 0, 80, 30, TrackHint.PLAIN), speed("Moves / loop", 1, 4, 1), seed(), f("move", "Beam travel", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -241,7 +241,7 @@ fun GenReg.laserFx() {
         colors = listOf(red()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_SCISSORS, "Laser scissors", L,
+        EffectType.LASER_SCISSORS, "Laser scissors", L,
         "Two long beams from the bottom corners cross over the element and open and close like scissors.",
         listOf(bright(), width(0.4f), rainbow(false), speed("Snips / loop", 1, 8, 2), ch("from", "From", 0, "The bottom", "The top")),
         draw { c, p ->
@@ -258,7 +258,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("color", "Laser", 0xFF00E5FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_BODY_SCAN, "Laser body scan", L,
+        EffectType.LASER_BODY_SCAN, "Laser body scan", L,
         "A laser line scans down over the element and leaves a glowing grid on it that fades away.",
         listOf(bright(), size("Grid size", 0.3f), width(0.2f), speed("Scans / loop", 1, 4, 1), lineW(), lineSoft(), ch("dir", "Scans", 0, "Down", "Up")),
         draw { c, p ->
@@ -278,7 +278,7 @@ fun GenReg.laserFx() {
         colors = listOf(green()), blend = ModBlend.ADD, clip = true,
     )
     fx(
-        ModType.LASER_SIGHT, "Laser sight", L,
+        EffectType.LASER_SIGHT, "Laser sight", L,
         "A red laser sight beam from off the edge puts a jittery dot right on the element.",
         listOf(bright(), width(0.15f), ch("from", "From", 0, "Top left", "Top right", "Left", "Right"), speed("Jitter", 1, 8, 3), size("Dot size", 0.5f)),
         draw { c, p ->
@@ -291,7 +291,7 @@ fun GenReg.laserFx() {
         colors = listOf(red()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_SIGHTS, "Many laser sights", L,
+        EffectType.LASER_SIGHTS, "Many laser sights", L,
         "Laser dots from all around wander over the element, then all lock onto the same spot.",
         listOf(bright(), cnt("Sights", 2, 12, 5), width(0.15f), speed("Locks / loop", 1, 4, 1), seed(), size("Dot size", 0.5f)),
         draw { c, p ->
@@ -309,7 +309,7 @@ fun GenReg.laserFx() {
         colors = listOf(red()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_RAIN, "Laser rain", L,
+        EffectType.LASER_RAIN, "Laser rain", L,
         "Short laser streaks rain down across the scene in bright colors.",
         listOf(bright(), cnt("Streaks", 6, 80, 30), width(0.2f), rainbow(true), ang("turn", "Angle", 0f), f("angle", "Slant", -1f, 1f, 0.2f, TrackHint.ANGLE), speed("Falls / loop", 1, 6, 2), seed(), f("length", "Streak length", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -343,7 +343,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("color", "Laser", 0xFF3AD7FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_RINGS, "Laser rings", L,
+        EffectType.LASER_RINGS, "Laser rings", L,
         "Rings of laser light spread out over the floor from the element's feet and fade.",
         listOf(bright(), cnt("Rings", 1, 8, 4), width(0.3f), rainbow(true), speed("Waves / loop", 1, 6, 1), f("tilt", "Tilt", 0.05f, 1f, 0.28f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -358,7 +358,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("color", "Laser", 0xFF3AFFD0)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_CAGE, "Laser cage", L,
+        EffectType.LASER_CAGE, "Laser cage", L,
         "Upright laser bars stand in a ring around the element like a cage of light, slowly turning.",
         listOf(bright(), cnt("Bars", 4, 24, 12), width(0.25f), rainbow(false), speed("Turns / loop", -4, 4, 1), size("Cage width", 0.5f)),
         draw { c, p ->
@@ -376,7 +376,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("color", "Laser", 0xFF00E5FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_PYRAMID, "Laser pyramid", L,
+        EffectType.LASER_PYRAMID, "Laser pyramid", L,
         "A pyramid drawn in laser lines turns around the element, its tip high above.",
         listOf(bright(), size("Size", 0.5f), width(0.3f), rainbow(false), speed("Turns / loop", -4, 4, 1), n("sides", "Sides", 3, 8, 4, TrackHint.PLAIN)),
         draw { c, p ->
@@ -393,7 +393,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("color", "Laser", 0xFFFFC23A)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_HARP, "Laser harp", L,
+        EffectType.LASER_HARP, "Laser harp", L,
         "Upright beams fan up from the floor like the strings of a harp; each flashes when it's plucked.",
         listOf(bright(), cnt("Strings", 4, 16, 8), width(0.3f), rainbow(true), speed("Plucks / loop", 1, 8, 2), seed(), f("wobble", "String wobble", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -411,7 +411,7 @@ fun GenReg.laserFx() {
         colors = listOf(green()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_BOUNCE, "Laser bounce", L,
+        EffectType.LASER_BOUNCE, "Laser bounce", L,
         "A beam zigzags across the scene between invisible mirrors, sparking where it bounces.",
         listOf(bright(), cnt("Bounces", 1, 12, 5), width(0.35f), rainbow(false), speed("Shifts / loop", 1, 6, 1), f("margin", "Edge margin", 0f, 0.45f, 0.08f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -432,7 +432,7 @@ fun GenReg.laserFx() {
         colors = listOf(red()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_FIGURE, "Laser figure", L,
+        EffectType.LASER_FIGURE, "Laser figure", L,
         "A laser projector draws a looping figure in the air, its shape slowly rolling like an oscilloscope.",
         listOf(bright(), size("Size", 0.6f), width(0.3f), ch("shape", "Figure", 1, "Circle", "Figure eight", "Knot", "Flower", "Heart", "Star"), rainbow(false), speed("Rolls / loop", 1, 4, 1), f("angle", "Turn", -1f, 1f, 0f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -465,7 +465,7 @@ fun GenReg.laserFx() {
         colors = listOf(green()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_HALO, "Laser halo", L,
+        EffectType.LASER_HALO, "Laser halo", L,
         "Two rings of laser dashes circle the element, spinning in opposite directions.",
         listOf(bright(), size("Ring size", 0.4f), cnt("Dashes", 3, 24, 10), width(0.3f), rainbow(false), speed("Turns / loop", -4, 4, 1), f("tilt", "Tilt", 0f, 1f, 0f, TrackHint.ANGLE), f("dash", "Dash length", 0.1f, 1f, 0.55f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -484,7 +484,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("a", "Inner", 0xFF00E5FF), col("b", "Outer", 0xFFFF3AD0)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_BLAST, "Laser blast", L,
+        EffectType.LASER_BLAST, "Laser blast", L,
         "The element charges up a glowing ball of energy and fires a huge laser blast, then cools down.",
         listOf(bright(), width(0.6f), ch("dir", "Fires", 1, "Left", "Right", "Up", "Down"), speed("Blasts / loop", 1, 4, 1)),
         draw { c, p ->
@@ -506,7 +506,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("color", "Blast", 0xFF3AD7FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_CUTTER, "Laser cutter", L,
+        EffectType.LASER_CUTTER, "Laser cutter", L,
         "A cutting laser from above burns a bright line across the element, throwing sparks.",
         listOf(bright(), width(0.3f), n("sparks", "Sparks", 0, 40, 16, TrackHint.PLAIN), speed("Cuts / loop", 1, 4, 1), seed(), lineW(), lineSoft(), f("height", "Cut height", 0f, 1f, 0.45f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -527,7 +527,7 @@ fun GenReg.laserFx() {
         colors = listOf(red()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_FLOOR, "Laser floor", L,
+        EffectType.LASER_FLOOR, "Laser floor", L,
         "A perspective grid of laser lines stretches to the horizon and rolls toward you.",
         listOf(bright(), cnt("Lines", 4, 20, 10), width(0.2f), f("horizon", "Horizon", 0f, 1f, 0.55f, TrackHint.HEIGHT), speed("Rolls / loop", 1, 8, 2), ch("place", "Grid", 0, "Floor", "Floor and ceiling")),
         draw { c, p ->
@@ -560,7 +560,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("color", "Laser", 0xFFFF3AD0)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_STARS, "Laser stars", L,
+        EffectType.LASER_STARS, "Laser stars", L,
         "A laser star projector fills the scene with tiny bright dots that slowly turn and twinkle.",
         listOf(bright(), cnt("Dots", 20, 300, 120), rainbow(false), speed("Turns / loop", -3, 3, 1), seed(), size("Dot size", 0.5f)),
         draw { c, p ->
@@ -577,7 +577,7 @@ fun GenReg.laserFx() {
         colors = listOf(green(), col("b", "Second", 0xFFFF2A3A)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_LIQUID_SKY, "Liquid sky", L,
+        EffectType.LASER_LIQUID_SKY, "Liquid sky", L,
         "A rippling ceiling of laser light hangs over the scene in the haze, like a sheet of water seen from below.",
         listOf(bright(0.7f), cnt("Layers", 4, 24, 12), width(0.2f), f("height", "Ceiling height", 0f, 1f, 0.35f, TrackHint.HEIGHT), speed("Ripples / loop", 1, 6, 1), f("waves", "Waves across", 0.5f, 8f, 3f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -605,7 +605,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("color", "Laser", 0xFF2A8BFF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_STROBE, "Strobe beams", L,
+        EffectType.LASER_STROBE, "Strobe beams", L,
         "Laser beams flash on at random angles for a split second each, to the beat.",
         listOf(bright(), cnt("Beams / flash", 1, 12, 4), width(0.3f), rainbow(true), speed("Flashes / loop", 2, 32, 12), seed(), ch("from", "From", 0, "Below", "Above")),
         draw { c, p ->
@@ -623,7 +623,7 @@ fun GenReg.laserFx() {
         colors = listOf(green()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_WEB, "Laser web", L,
+        EffectType.LASER_WEB, "Laser web", L,
         "Points of light float around the element, joined by laser lines into a shifting web.",
         listOf(bright(), cnt("Points", 4, 16, 9), width(0.15f), rainbow(false), speed("Drifts / loop", 1, 4, 1), seed(), size("Web size", 0.5f)),
         draw { c, p ->
@@ -642,7 +642,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("color", "Laser", 0xFF00E5FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_CROWN, "Laser crown", L,
+        EffectType.LASER_CROWN, "Laser crown", L,
         "Beams shoot straight up from the top of the element like a crown, fanning and pulsing.",
         listOf(bright(), cnt("Beams", 3, 15, 7), width(0.35f), rainbow(true), speed("Pulses / loop", 1, 8, 2), f("fan", "Fan", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -658,7 +658,7 @@ fun GenReg.laserFx() {
         colors = listOf(col("color", "Laser", 0xFFFFC23A)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_TRACER, "Laser tracer", L,
+        EffectType.LASER_TRACER, "Laser tracer", L,
         "A bright laser point races around the element, drawing a glowing trail that fades behind it.",
         listOf(bright(), size("Path size", 0.4f), width(0.4f), rainbow(false), ch("shape", "Path", 0, "Circle", "Square", "Infinity", "Heart", "Triangle"), speed("Laps / loop", -4, 4, 1), f("trail", "Trail length", 0.05f, 1f, 0.35f, TrackHint.WIDTH)),
         draw { c, p ->

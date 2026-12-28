@@ -494,18 +494,18 @@ class ElementKeys(private val doc: AnimDoc) {
      * part while a later effect is edited. Like [key], but the element's own effects are left out
      * except [prefix], so a change to a later one keeps the key.
      */
-    fun prefixKey(id: String, prefix: List<com.subspace.stickerlab.data.VisualMod>): String {
+    fun prefixKey(id: String, prefix: List<com.subspace.stickerlab.data.Effect>): String {
         prefixes[id]?.let { (of, key) -> if (of == prefix) return key }
         return newPrefixKey(id, prefix).also { prefixes[id] = prefix.toList() to it }
     }
 
     /** The [prefixKey] made last for each element. */
-    private val prefixes = java.util.concurrent.ConcurrentHashMap<String, Pair<List<com.subspace.stickerlab.data.VisualMod>, String>>()
+    private val prefixes = java.util.concurrent.ConcurrentHashMap<String, Pair<List<com.subspace.stickerlab.data.Effect>, String>>()
 
-    private fun newPrefixKey(id: String, prefix: List<com.subspace.stickerlab.data.VisualMod>): String {
+    private fun newPrefixKey(id: String, prefix: List<com.subspace.stickerlab.data.Effect>): String {
         val el = doc.element(id) ?: return key(id)
         val bare = textOf(el.copy(mods = emptyList(), adjust = com.subspace.stickerlab.data.ColorAdjust()), cache = false)
-        val pre = prefix.joinToString("\n") { json.encodeToString(com.subspace.stickerlab.data.VisualMod.serializer(), it) }
+        val pre = prefix.joinToString("\n") { json.encodeToString(com.subspace.stickerlab.data.Effect.serializer(), it) }
         return digest(id, build(id, Text(bare.text, bare.refs + literals(pre))) + "\nprefix\n" + hash(pre))
     }
 
@@ -663,9 +663,9 @@ class ElementKeys(private val doc: AnimDoc) {
          * ([SceneEval.stick]): the only effects of another element a layer can depend on.
          */
         private val MOVING = setOf(
-            com.subspace.stickerlab.data.ModType.BEND, com.subspace.stickerlab.data.ModType.FISHEYE,
-            com.subspace.stickerlab.data.ModType.TWIRL, com.subspace.stickerlab.data.ModType.RIPPLE,
-            com.subspace.stickerlab.data.ModType.WAVE,
+            com.subspace.stickerlab.data.EffectType.BEND, com.subspace.stickerlab.data.EffectType.FISHEYE,
+            com.subspace.stickerlab.data.EffectType.TWIRL, com.subspace.stickerlab.data.EffectType.RIPPLE,
+            com.subspace.stickerlab.data.EffectType.WAVE,
         )
 
         /**

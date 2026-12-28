@@ -1,7 +1,7 @@
 # Effect ideas 09 — Effects worth extending
 
 Effects that are used for many things but have few settings. Not new effects: more settings, kinds and variants for these.
-"Has" was read from the specs in `data/*ModSpecs.kt`. Every new setting starts at a value that looks as today, and new
+"Has" was read from the specs in `data/*EffectSpecs.kt`. Every new setting starts at a value that looks as today, and new
 choice options go at the end, so saved projects keep their look.
 
 Size: **S** = settings on the drawing that is there, **M** = new drawing code and shader, **L** = a rebuild.
@@ -9,7 +9,7 @@ Size: **S** = settings on the drawing that is there, **M** = new drawing code an
 ## What is built
 
 All 30 effects have new settings (`data/ExtraSpecs.kt`, drawn in `anim/ExtraFx*.kt`) and variants
-(`data/variants/ExtendedVariants.kt`). Blocks A, B and D are on every effect but the text effects, Mask, Grab pass and
+(`data/variants/ExtendedVariants.kt`). Blocks A, B and D are on every effect but the text effects, Mask, Grab write and
 Color key (`data/SharedFx.kt`; A only where an effect adds something of its own). E is a setting of the single effects.
 The "Has" lines below overlooked settings of `data/AddedSpecs.kt`; what was there already was not added twice.
 

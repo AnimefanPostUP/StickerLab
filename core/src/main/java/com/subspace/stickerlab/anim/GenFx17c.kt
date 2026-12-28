@@ -3,8 +3,8 @@ package com.subspace.stickerlab.anim
 import android.graphics.Path
 import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -18,12 +18,12 @@ import kotlin.math.sin
  */
 
 fun GenReg.seventeenthFxC() {
-    val O = ModGroup.OVERLAY
+    val O = EffectGroup.OVERLAY
     fun sp1(label: String = "Scrolls / loop") = speed(label, -4, 4, 1)
     fun hz(def: Float) = f("horizon", "Horizon", 0f, 1f, def, TrackHint.HEIGHT)
 
     fx(
-        ModType.ROLLING_HILLS, "Rolling hills", O,
+        EffectType.ROLLING_HILLS, "Rolling hills", O,
         "Green hills roll past behind the element in layers, the far ones pale and slow, with little trees on the near hill.",
         listOf(hz(0.55f), sp1(), seed(), f("trees", "Trees", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -40,7 +40,7 @@ fun GenReg.seventeenthFxC() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.MOUNTAIN_RANGE, "Mountain range", O,
+        EffectType.MOUNTAIN_RANGE, "Mountain range", O,
         "Jagged snow-capped mountains in hazy layers slide past behind the element, the nearest ones dark with forest.",
         listOf(hz(0.6f), f("height", "Peak height", 0f, 1f, 0.5f, TrackHint.HEIGHT), sp1(), seed(), f("snow", "Snow", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -58,7 +58,7 @@ fun GenReg.seventeenthFxC() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.PINE_FOREST, "Pine forest", O,
+        EffectType.PINE_FOREST, "Pine forest", O,
         "Rows of pine trees rush past behind the element, darker and faster the closer they are, mist between them.",
         listOf(hz(0.7f), n("count", "Trees / row", 3, 20, 9, TrackHint.PLAIN), sp1(), seed(), ch("kind", "Trees", 0, "Pines", "Round trees"), f("size", "Tree height", 0.3f, 2f, 1f, TrackHint.HEIGHT, "×%.1f"), f("mist", "Mist", 0f, 1f, 0.2f, TrackHint.OPACITY), f("wind", "Wind", 0f, 1f, 0f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -79,7 +79,7 @@ fun GenReg.seventeenthFxC() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.DESERT_DUNES, "Desert dunes", O,
+        EffectType.DESERT_DUNES, "Desert dunes", O,
         "Golden dunes drift by under a hot sky, cacti standing on the near dune and the air shimmering.",
         listOf(hz(0.55f), sp1(), seed(), f("cacti", "Cacti", 0f, 1f, 0.6f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -104,7 +104,7 @@ fun GenReg.seventeenthFxC() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.OCEAN_WAVES, "Open sea", O,
+        EffectType.OCEAN_WAVES, "Open sea", O,
         "The open sea to the horizon: rows of waves roll toward you, bigger up close, white crests catching the light.",
         listOf(hz(0.4f), n("rows", "Wave rows", 3, 12, 7, TrackHint.PLAIN), speed("Waves / loop", 1, 6, 1), lineW(), lineSoft(), f("height", "Wave height", 0f, 4f, 1f, TrackHint.HEIGHT, "×%.1f"), f("length", "Wave length", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.1f")),
         draw { c, p ->
@@ -128,7 +128,7 @@ fun GenReg.seventeenthFxC() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.BEACH_SHORE, "Beach", O,
+        EffectType.BEACH_SHORE, "Beach", O,
         "A sunny beach: the sea washes up the sand in foamy waves and slides back, palm trees swaying at the side.",
         listOf(speed("Waves / loop", 1, 4, 2), lineW(), lineSoft(), f("horizon", "Horizon", 0f, 1f, 0.42f, TrackHint.HEIGHT), n("palms", "Palms", 0, 2, 2, TrackHint.PLAIN)),
         draw { c, p ->
@@ -155,7 +155,7 @@ fun GenReg.seventeenthFxC() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.MEADOW, "Flower meadow", O,
+        EffectType.MEADOW, "Flower meadow", O,
         "A meadow full of grass blades and flowers sways in the breeze as it drifts past, butterflies fluttering over it.",
         listOf(n("count", "Flowers", 5, 80, 30, TrackHint.PLAIN), sp1(), seed(), lineW(), lineSoft()),
         draw { c, p ->
@@ -179,7 +179,7 @@ fun GenReg.seventeenthFxC() {
         colors = listOf(col("sky", "Sky top", 0xFF9AD3F5), col("sky2", "Sky low", 0xFFF0F9FF), col("grass", "Grass", 0xFF7BC25A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SNOWY_PEAKS, "Snowy peaks", O,
+        EffectType.SNOWY_PEAKS, "Snowy peaks", O,
         "A winter landscape of white peaks and snowy pines slides past while snowflakes drift down over everything.",
         listOf(n("count", "Snowflakes", 0, 150, 60, TrackHint.PLAIN), sp1(), seed(), f("horizon", "Horizon", 0f, 1f, 0.55f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -197,7 +197,7 @@ fun GenReg.seventeenthFxC() {
         colors = listOf(col("sky", "Sky top", 0xFF9EB8D6), col("sky2", "Sky low", 0xFFE9F0F7)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.VOLCANO, "Volcano", O,
+        EffectType.VOLCANO, "Volcano", O,
         "A volcano behind the element puffs dark smoke and spits glowing lava that runs down its sides.",
         listOf(f("erupt", "Eruption", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Puffs / loop", 1, 6, 2), lineW(), lineSoft()),
         draw { c, p ->
@@ -219,7 +219,7 @@ fun GenReg.seventeenthFxC() {
         colors = listOf(col("sky", "Sky top", 0xFF3A2A3A), col("sky2", "Sky low", 0xFFE07A4A), col("lava", "Lava", 0xFFFF6A1A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.WATERFALL, "Waterfall", O,
+        EffectType.WATERFALL, "Waterfall", O,
         "A tall waterfall pours over a green cliff behind the element, its water streaming down into a misty pool.",
         listOf(f("width", "Fall width", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Flows / loop", 1, 8, 3), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -237,7 +237,7 @@ fun GenReg.seventeenthFxC() {
         colors = listOf(col("sky", "Sky top", 0xFF8CC8EE), col("sky2", "Sky low", 0xFFE0F2FA), col("water", "Falls", 0xFF9FD8F2), col("pool", "Pool", 0xFF5AA8D8)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.RIVER_FLOW, "River from above", O,
+        EffectType.RIVER_FLOW, "River from above", O,
         "Looking down on a winding river: the water flows between grassy banks with stones and trees going by.",
         listOf(f("width", "River width", 0f, 1f, 0.4f, TrackHint.WIDTH), sp1("Bends / loop")),
         draw { c, p ->
@@ -260,7 +260,7 @@ fun GenReg.seventeenthFxC() {
         colors = listOf(col("grass", "Grass", 0xFF6DB352), col("water", "Water", 0xFF3E8CC6)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.FARM_FIELDS, "Farmland", O,
+        EffectType.FARM_FIELDS, "Farmland", O,
         "Striped fields, a red barn and a turning windmill roll past under a big sky.",
         listOf(hz(0.5f), sp1(), seed(), lineW(), lineSoft()),
         draw { c, p ->
@@ -287,7 +287,7 @@ fun GenReg.seventeenthFxC() {
         colors = listOf(col("sky", "Sky top", 0xFF8CC8F0), col("sky2", "Sky low", 0xFFEFF8FD), col("barn", "Barn", 0xFFB5332E)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.ISLAND, "Desert island", O,
+        EffectType.ISLAND, "Desert island", O,
         "A tiny palm island bobs on a calm sea, the sun glittering on the water around it.",
         listOf(speed("Bobs / loop", 1, 4, 1), lineW(), lineSoft(), f("x", "Across", 0f, 1f, 0.72f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -307,7 +307,7 @@ fun GenReg.seventeenthFxC() {
         colors = listOf(col("sky", "Sky top", 0xFF55B4EC), col("sky2", "Sky low", 0xFFCDEBFA), col("water", "Sea", 0xFF2A8CC4)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.CANYON, "Red canyon", O,
+        EffectType.CANYON, "Red canyon", O,
         "Layered red-rock mesas and canyon walls slide past in the warm afternoon light.",
         listOf(hz(0.55f), sp1(), seed(), lineW(), lineSoft(), ch("kind", "Rocks", 0, "Flat mesas", "Pointed peaks", "Round domes"), f("tall", "Rock height", 0.2f, 3f, 1f, TrackHint.HEIGHT, "×%.1f")),
         draw { c, p ->
@@ -337,7 +337,7 @@ fun GenReg.seventeenthFxC() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.JUNGLE, "Jungle", O,
+        EffectType.JUNGLE, "Jungle", O,
         "Dense jungle: big leaves and hanging vines sway around the frame while the green depths drift behind.",
         listOf(n("count", "Leaves", 4, 30, 14, TrackHint.PLAIN), speed("Sways / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
@@ -359,7 +359,7 @@ fun GenReg.seventeenthFxC() {
         colors = listOf(col("sky", "Green top", 0xFF1E5A3A), col("sky2", "Green low", 0xFF6DB35A), col("leaf", "Leaves", 0xFF2F8A3E)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.AUTUMN_PARK, "Autumn park", O,
+        EffectType.AUTUMN_PARK, "Autumn park", O,
         "An autumn park with orange trees drifts by while leaves tumble down and pile on the path.",
         listOf(n("count", "Falling leaves", 0, 60, 25, TrackHint.PLAIN), sp1(), seed()),
         draw { c, p ->
@@ -376,7 +376,7 @@ fun GenReg.seventeenthFxC() {
         colors = listOf(col("sky", "Sky top", 0xFFA9CBE6), col("sky2", "Sky low", 0xFFF6E7D2), col("path", "Path", 0xFFB9A07A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.NIGHT_LAKE, "Moonlit lake", O,
+        EffectType.NIGHT_LAKE, "Moonlit lake", O,
         "A still lake at night: the moon and its glittering path on the water, dark hills and fireflies along the shore.",
         listOf(hz(0.55f), speed("Ripples / loop", 1, 4, 1), f("x", "Moon across", 0f, 1f, 0.6f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -395,7 +395,7 @@ fun GenReg.seventeenthFxC() {
         colors = listOf(col("sky", "Sky top", 0xFF0B1230), col("sky2", "Sky low", 0xFF2C3A6A), col("water", "Water", 0xFF131E42)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.ICEBERGS, "Icebergs", O,
+        EffectType.ICEBERGS, "Icebergs", O,
         "Icebergs float slowly past in an icy blue sea, bobbing, their underwater parts showing faintly.",
         listOf(n("count", "Icebergs", 1, 6, 3, TrackHint.PLAIN), speed("Drifts / loop", -2, 2, 1), seed()),
         draw { c, p ->
@@ -413,7 +413,7 @@ fun GenReg.seventeenthFxC() {
         colors = listOf(col("sky", "Sky top", 0xFFB7D3EA), col("sky2", "Sky low", 0xFFEFF6FB), col("water", "Sea", 0xFF2D6F9C)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SAVANNA, "Savanna", O,
+        EffectType.SAVANNA, "Savanna", O,
         "Flat-topped acacia trees stand in golden grass under a huge setting sun, sliding slowly past.",
         listOf(hz(0.7f), sp1(), seed(), lineW(), lineSoft()),
         draw { c, p ->
@@ -433,7 +433,7 @@ fun GenReg.seventeenthFxC() {
         colors = listOf(col("sky", "Sky top", 0xFFF2A65A), col("sky2", "Sky low", 0xFFFFE6A8), col("grass", "Grass", 0xFFC9A04A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.WIND_FARM, "Wind farm", O,
+        EffectType.WIND_FARM, "Wind farm", O,
         "White wind turbines spin on green hills behind the element, smaller ones far back on the ridge.",
         listOf(n("count", "Turbines", 1, 8, 4, TrackHint.PLAIN), speed("Turns / loop", 1, 8, 2), lineW(), lineSoft()),
         draw { c, p ->
@@ -451,7 +451,7 @@ fun GenReg.seventeenthFxC() {
         colors = listOf(col("sky", "Sky top", 0xFF8EC9F2), col("sky2", "Sky low", 0xFFE9F6FD), col("hill", "Far hill", 0xFF8CC46A), col("hill2", "Near hill", 0xFF6DAE4E)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.TRAIN_WINDOW, "Train window", O,
+        EffectType.TRAIN_WINDOW, "Train window", O,
         "Countryside rushes past a train window: telegraph poles zip by, their wires dipping, fields and hills behind.",
         listOf(speed("Poles / loop", 1, 8, 3), lineW(), lineSoft()),
         draw { c, p ->
@@ -469,7 +469,7 @@ fun GenReg.seventeenthFxC() {
         colors = listOf(col("sky", "Sky top", 0xFF8CC4EC), col("sky2", "Sky low", 0xFFE6F3FB), col("hill", "Far fields", 0xFF9CC57A), col("hill2", "Near fields", 0xFF7FB25A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.CLOUD_SEA, "Above the clouds", O,
+        EffectType.CLOUD_SEA, "Above the clouds", O,
         "High above a sea of soft clouds in the golden sun, the cloud tops rolling past in layers below.",
         listOf(hz(0.55f), sp1(), seed()),
         draw { c, p ->

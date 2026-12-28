@@ -99,7 +99,7 @@ fun DepthModeControls(doc: AnimDoc, vm: EditorViewModel) {
             color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    // all in one row (beside a small hierarchy it is scrolled sideways)
+    // all in one row (beside a mini hierarchy it is scrolled sideways)
     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
         pair(parallax, listOf("Depth", "Parallax")) { i -> edit { it.copy(lens = if (i == 0) it.lens - LensSpecs.PARALLAX else it.lens + (LensSpecs.PARALLAX to 1f)) } }
         if (parallax) SegmentedCells(1, { LensSpecs.inverted(cam.lens) }, Modifier.padding(start = 6.dp), equal = false, height = 30.dp, onClick = {

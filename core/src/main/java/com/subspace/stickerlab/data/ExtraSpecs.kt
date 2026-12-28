@@ -1,6 +1,6 @@
 package com.subspace.stickerlab.data
 
-import com.subspace.stickerlab.data.ModType.*
+import com.subspace.stickerlab.data.EffectType.*
 
 private typealias On = (key: (String) -> Float) -> Boolean
 
@@ -28,7 +28,7 @@ object ExtraSpecs {
 
     private val FONTS = arrayOf("Its own") + TextFont.entries.map { it.label }
 
-    private val params: Map<ModType, List<ParamSpec>> = mapOf(
+    private val params: Map<EffectType, List<ParamSpec>> = mapOf(
         // ---- edges and light
         OUTLINE to listOf(
             ch("place", "Line lies", "Outside", "On the edge", "Inside"), f("space", "Gap to the shape", 0f, 1f, 0f, TrackHint.WIDTH),
@@ -152,7 +152,7 @@ object ExtraSpecs {
     )
 
     /** New options of choices that were there. */
-    private val more: Map<ModType, Pair<String, List<String>>> = mapOf(
+    private val more: Map<EffectType, Pair<String, List<String>>> = mapOf(
         LIGHTNING to ("path" to listOf("Crackling along the edge", "From the point to another place")),
         TILE to ("layout" to listOf("Honeycomb", "Ring", "Spiral", "Sunflower")),
         SCREEN_SHAKE to ("axis" to listOf("My own angle")),
@@ -166,7 +166,7 @@ object ExtraSpecs {
         CHROME to ("finish" to listOf("Copper", "Rose gold", "Sunset", "Blue steel", "My two colors")),
     )
 
-    private val colors: Map<ModType, List<ColorSpec>> = mapOf(
+    private val colors: Map<EffectType, List<ColorSpec>> = mapOf(
         SHADOW to listOf(col("last", "Last shadow's color (see-through = same)", 0x00FF80C0)),
         TILE to emptyList(),
         FEEDBACK to listOf(col("to", "Copies turn to (see-through = none)", 0x00FF6A3D)),
@@ -187,22 +187,22 @@ object ExtraSpecs {
         CHROME to listOf(col("own1", "My color 1", 0xFF123C69), col("own2", "My color 2", 0xFFEAF6FF)),
     )
 
-    private val byKey: Map<ModType, Map<String, ParamSpec>> = params.mapValues { (_, l) -> l.associateBy { it.key } }
+    private val byKey: Map<EffectType, Map<String, ParamSpec>> = params.mapValues { (_, l) -> l.associateBy { it.key } }
     /** First new option of the choices in [more] (filled as the specs are put together). */
-    private val first = java.util.EnumMap<ModType, Int>(ModType::class.java)
+    private val first = java.util.EnumMap<EffectType, Int>(EffectType::class.java)
 
-    /** What another element ([VisualMod.cutElement]) is for the effects that can use one. */
-    private val links: Map<ModType, String> = mapOf(
+    /** What another element ([Effect.cutElement]) is for the effects that can use one. */
+    private val links: Map<EffectType, String> = mapOf(
         LIGHTNING to "Strikes over to", TILE to "Every other tile is", WEATHER to "What falls is",
     )
 
     /** The label of the pick of another element for [m]; null = it has no use for one now. */
-    fun link(m: VisualMod): String? = links[m.type]?.takeIf { m.type != LIGHTNING || m.i("path") == 5 }
+    fun link(m: Effect): String? = links[m.type]?.takeIf { m.type != LIGHTNING || m.i("path") == 5 }
 
-    val types: Set<ModType> get() = params.keys
+    val types: Set<EffectType> get() = params.keys
 
     /** Whether [m] has one of them set, or picked a new option. */
-    fun used(m: VisualMod): Boolean {
+    fun used(m: Effect): Boolean {
         if (m.cutElement != null && m.type in links) return true
         if (m.params.isEmpty()) return false
         if (set(m) || FreeDirection.on(m)) return true
@@ -211,18 +211,18 @@ object ExtraSpecs {
     }
 
     /** Whether one of the new settings is away from its default (a new option of an old choice aside). */
-    fun set(m: VisualMod): Boolean {
+    fun set(m: Effect): Boolean {
         val own = byKey[m.type] ?: return false
         return m.params.any { (k, v) -> own[k]?.let { it.default != v } == true }
     }
 
     /** [m] with none of them set (nor any of [SharedFx]): the effect as it was before ([keep] = keys left as they are). */
-    fun plain(m: VisualMod, vararg keep: String): VisualMod {
+    fun plain(m: Effect, vararg keep: String): Effect {
         val own = byKey[m.type] ?: return m
         return m.copy(cutElement = if (m.type in links) null else m.cutElement, params = m.params.filterKeys { (it !in own && !it.startsWith("@")) || it in keep })
     }
 
-    fun extend(s: ModSpec): ModSpec {
+    fun extend(s: EffectSpec): EffectSpec {
         val p = params[s.type]
         val add = more[s.type]
         if (p == null && add == null) return s

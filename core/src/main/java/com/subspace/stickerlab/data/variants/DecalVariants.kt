@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.data.variants
 
 import com.subspace.stickerlab.data.FxFamily
-import com.subspace.stickerlab.data.ModType.*
+import com.subspace.stickerlab.data.EffectType.*
 import com.subspace.stickerlab.data.family
 import com.subspace.stickerlab.data.v
 

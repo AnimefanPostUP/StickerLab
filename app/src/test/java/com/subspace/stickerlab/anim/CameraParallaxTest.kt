@@ -5,9 +5,9 @@ import android.graphics.Color
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,7 +26,7 @@ class CameraParallaxTest {
     /** A far shape filmed by a panned camera: the box of what is drawn (left, width). */
     private fun box(lens: Map<String, Float>, zeroAt: String? = null): Pair<Int, Int> {
         val cam = Element(id = AnimDoc.CAMERA_ID, kind = ElementKind.CAMERA, lens = mapOf("spread" to 0f) + lens, zeroAt = zeroAt)
-        val e = Element(id = "a", kind = ElementKind.BACKGROUND, mods = listOf(VisualMod.create(ModType.BACKGROUND)), transform = Transform(depth = 0f))
+        val e = Element(id = "a", kind = ElementKind.BACKGROUND, mods = listOf(Effect.create(EffectType.BACKGROUND)), transform = Transform(depth = 0f))
         val shape = Element(id = "b", kind = ElementKind.SHAPE, transform = Transform(depth = 1f))
         val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         val doc = AnimDoc(version = 2, elements = listOf(shape), camera = cam)

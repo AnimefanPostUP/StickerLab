@@ -106,13 +106,13 @@ class ShaderLayer(val shader: Shader?) : Layer {
  * after the camera, never moved, zoomed or cut by it) or in the scene. A Background fills the
  * frame, so its effects go on the screen unless they are procedural (computed at any place: its
  * pattern, warps, masks), which zoom with the scene and have no edge. Other elements: the
- * Screen space types and effects that fill the frame anyway ([fillsFrame]: snow, confetti…). [VisualMod.screen] set on the effect overrides both.
+ * Screen space types and effects that fill the frame anyway ([fillsFrame]: snow, confetti…). [Effect.screen] set on the effect overrides both.
  */
 object ScreenDefault {
     /** Effects computed for any place of the scene: they follow the camera without an edge. */
-    fun procedural(t: com.subspace.stickerlab.data.ModType): Boolean {
-        val g = com.subspace.stickerlab.data.ModSpecs.spec(t).group
-        if (g == com.subspace.stickerlab.data.ModGroup.BACKGROUND || g == com.subspace.stickerlab.data.ModGroup.DISTORT) return true
+    fun procedural(t: com.subspace.stickerlab.data.EffectType): Boolean {
+        val g = com.subspace.stickerlab.data.EffectSpecs.spec(t).group
+        if (g == com.subspace.stickerlab.data.EffectGroup.BACKGROUND || g == com.subspace.stickerlab.data.EffectGroup.DISTORT) return true
         val k = GenFx.kernel(t)
         return k is GenK.Warp || k is GenK.Mask
     }
@@ -121,18 +121,18 @@ object ScreenDefault {
      * Effects that fill the frame whatever they are on (the Backgrounds tab's weather, particles
      * and frame overlays: snow, confetti…), not the patterns themselves.
      */
-    fun fillsFrame(t: com.subspace.stickerlab.data.ModType): Boolean {
+    fun fillsFrame(t: com.subspace.stickerlab.data.EffectType): Boolean {
         if (procedural(t)) return false
         return com.subspace.stickerlab.data.FxCategories.of(t).tab == com.subspace.stickerlab.data.FxTab.BACKGROUNDS
     }
 
     /** [m] on an element of [kind] is drawn on the screen by default. */
-    fun byDefault(m: com.subspace.stickerlab.data.VisualMod, kind: com.subspace.stickerlab.data.ElementKind): Boolean =
+    fun byDefault(m: com.subspace.stickerlab.data.Effect, kind: com.subspace.stickerlab.data.ElementKind): Boolean =
         com.subspace.stickerlab.data.ScreenSpace.has(m.type) || fillsFrame(m.type) ||
             (kind == com.subspace.stickerlab.data.ElementKind.BACKGROUND && !procedural(m.type))
 
     /** [m] on an element of [kind] is drawn on the screen (as set on it, else [byDefault]). */
-    fun on(m: com.subspace.stickerlab.data.VisualMod, kind: com.subspace.stickerlab.data.ElementKind): Boolean = m.screen ?: byDefault(m, kind)
+    fun on(m: com.subspace.stickerlab.data.Effect, kind: com.subspace.stickerlab.data.ElementKind): Boolean = m.screen ?: byDefault(m, kind)
 
     /**
      * [byDefault] for [m] on [el]. Effects run in their list order, and screen effects run after
@@ -142,7 +142,7 @@ object ScreenDefault {
      * One that is on the screen because of another below it has that one below [m] too, so only
      * the effects' own placement ([on] for the kind) needs checking here.
      */
-    fun byDefault(m: com.subspace.stickerlab.data.VisualMod, el: com.subspace.stickerlab.data.Element): Boolean {
+    fun byDefault(m: com.subspace.stickerlab.data.Effect, el: com.subspace.stickerlab.data.Element): Boolean {
         if (byDefault(m, el.kind)) return true
         val i = el.mods.indexOfFirst { it.id == m.id }
         if (i < 0) return false
@@ -150,5 +150,5 @@ object ScreenDefault {
     }
 
     /** [m] on [el] is drawn on the screen (as set on it, else [byDefault] for [el]). */
-    fun on(m: com.subspace.stickerlab.data.VisualMod, el: com.subspace.stickerlab.data.Element): Boolean = m.screen ?: byDefault(m, el)
+    fun on(m: com.subspace.stickerlab.data.Effect, el: com.subspace.stickerlab.data.Element): Boolean = m.screen ?: byDefault(m, el)
 }

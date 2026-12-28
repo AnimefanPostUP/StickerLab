@@ -10,11 +10,11 @@ import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.Grabs
 import com.subspace.stickerlab.data.Migration
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.ShapeSpecs
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,13 +23,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Grab pass and Grab texture nodes through the whole frame renderer (CPU). */
+/** Grab write and Grab read nodes through the whole frame renderer (CPU). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class GrabPassTest {
     private fun fx(g: NodeGraph, params: Map<String, Float> = emptyMap()) =
-        VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params, colors = emptyMap(), blend = ModBlend.REPLACE)
+        Effect.create(EffectType.NODE_FX).copy(graph = g, params = params, colors = emptyMap(), blend = ModBlend.REPLACE)
 
     /** Stores the element; the element itself still draws as it is. */
     private fun store(name: String) = fx(NodeGraph(listOf(GNode("s", Grabs.STORE, ref = name), GNode("o", NodeLib.OUTPUT))))
@@ -40,12 +40,12 @@ class GrabPassTest {
         if (fit) mapOf("r.place" to 1f) else emptyMap(),
     )
 
-    private fun shape(id: String, x: Float, mods: List<VisualMod>, visible: Boolean = true) = Element(
+    private fun shape(id: String, x: Float, mods: List<Effect>, visible: Boolean = true) = Element(
         id = id, kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
         transform = Transform(x = x, y = 0.5f, size = 0.3f), mods = mods, visible = visible,
     )
 
-    private fun doc(vararg els: Element, camera: List<VisualMod> = emptyList()) =
+    private fun doc(vararg els: Element, camera: List<Effect> = emptyList()) =
         AnimDoc(version = Migration.VERSION, elements = els.toList()).let { d -> d.copy(camera = d.camera.copy(mods = camera)) }
 
     private fun render(d: AnimDoc): Bitmap = FrameRenderer(96, allowGpu = false).render(ImageSource { null }, d, 0, 12)
@@ -73,7 +73,7 @@ class GrabPassTest {
         for (y in 0 until 96) for (x in 0 until 96) assertTrue("$x,$y", kotlin.math.abs(alpha(shown, x, y) - alpha(apart, x, y)) <= 2)
     }
 
-    /** A grab pass whose image does not reach the Output is copied too; unread, its stages do not run. */
+    /** A grab write whose image does not reach the Output is copied too; unread, its stages do not run. */
     @Test fun aSideBranchIsStored() {
         val g = NodeGraph(
             listOf(GNode("c", "rgb"), GNode("s", Grabs.STORE, ref = "G"), GNode("o", NodeLib.OUTPUT)),
@@ -92,7 +92,7 @@ class GrabPassTest {
     @Test fun theLayersBelowAreTakenToo() {
         val under = shape("u", 0.75f, emptyList())
         val over = shape("t", 0.5f, emptyList()).let { it.copy(transform = it.transform.copy(y = 0.15f, size = 0.2f)) }
-        fun shot(m: VisualMod, visible: Boolean = true) = render(doc(under, shape("a", 0.25f, listOf(m), visible), over, camera = listOf(read("G"))))
+        fun shot(m: Effect, visible: Boolean = true) = render(doc(under, shape("a", 0.25f, listOf(m), visible), over, camera = listOf(read("G"))))
         val alone = shot(store("G"))
         assertTrue(alpha(alone, 24) > 200); assertEquals(0, alpha(alone, 72))
         // copied as the scene is drawn, and drawn apart for a hidden one
@@ -110,7 +110,7 @@ class GrabPassTest {
         assertTrue(alpha(b, 72) > 200)
     }
 
-    /** A Grab pass that takes the picture as it was before its effect ([from]), given out by the node itself, a green color linked into it. */
+    /** A Grab write that takes the picture as it was before its effect ([from]), given out by the node itself, a green color linked into it. */
     private fun before(from: Int, shown: Boolean = true) = fx(
         NodeGraph(
             listOf(GNode("c", "rgb"), GNode("s", Grabs.STORE, ref = "G"), GNode("o", NodeLib.OUTPUT)),
@@ -145,7 +145,7 @@ class GrabPassTest {
     }
 
     private fun effect(name: String, get: Boolean) =
-        VisualMod.create(ModType.GRAB_PASS).copy(text = name, params = if (get) mapOf("mode" to 1f) else emptyMap())
+        Effect.create(EffectType.GRAB_PASS).copy(text = name, params = if (get) mapOf("mode" to 1f) else emptyMap())
 
     /** The effect and the nodes find each other's pictures, and Set leaves the element as it is. */
     @Test fun theEffectSharesNamesWithTheNodes() {

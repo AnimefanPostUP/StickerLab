@@ -87,7 +87,7 @@ abstract class RealEditor {
         val id = LabStore.create(a, pic, doc, "Test")
         a.setContent { EditorScreen(id, {}) }
         idle(60); root = a.window.decorView
-        find("FX").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
+        find("Effects").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
     }
 
     /** Unfolds the effect's settings (they stay unfolded from one test to the next). */

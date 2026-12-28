@@ -88,10 +88,10 @@ import com.subspace.stickerlab.anim.EffectDrives
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.Props
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import com.subspace.stickerlab.ui.common.HueRow
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.Folds
@@ -99,13 +99,13 @@ import com.subspace.stickerlab.ui.common.Tracks
 import kotlin.math.roundToInt
 
 /**
- * The Effect stack node ([NodeLib.EFFECTS]): drawn like the Effects tab's list (cards with their
+ * The Effects node ([NodeLib.EFFECTS]): drawn like the Effects tab's list (cards with their
  * settings) with the node's image sockets on its side. Its effects are [GNode.mods], edited through
  * [com.subspace.stickerlab.data.NodeGraph.withNodeMods]; their values have the usual property paths
  * ([Props.modParam] with the inner effect's id, found by [com.subspace.stickerlab.data.Element.mod]),
  * so links, animation and the property panel work on them as on any effect.
  */
-/** Opens the editor's add-effect menu for an Effect stack node (provided by the editor screen). */
+/** Opens the editor's add-effect menu for an Effects node (provided by the editor screen). */
 /** The id of the stack effect being tried from the add-effect menu (marked like the menu's tried effect). */
 internal val LocalTriedStackFx = androidx.compose.runtime.compositionLocalOf<String?> { null }
 internal val LocalStackFxMenu =androidx.compose.runtime.compositionLocalOf<((StackTarget) -> Unit)?> { null }
@@ -119,9 +119,9 @@ internal object NodeStack {
     private val measured = mutableStateMapOf<String, Float>()
 
     /** Effect types a stack does not take: no graph inside a graph's stack, no bones. */
-    val NOT_IN_STACK = setOf(ModType.NODE_FX, ModType.BEND, ModType.GRAB_PASS, ModType.MASK)
+    val NOT_IN_STACK = setOf(EffectType.NODE_FX, EffectType.BEND, EffectType.GRAB_PASS, EffectType.MASK)
 
-    fun foldKey(fx: VisualMod) = "nodefx/${fx.id}"
+    fun foldKey(fx: Effect) = "nodefx/${fx.id}"
 
     /** The height of [n]'s list under its sockets: measured, else estimated. */
     fun listHeight(n: GNode): Float = measured[n.id] ?: estimate(n).coerceAtMost(MAX_H + 8f)
@@ -171,10 +171,10 @@ internal object NodeStack {
     }.toFloat()
 
     /** A new effect of [type] for a stack (opened). */
-    fun create(type: ModType): VisualMod = VisualMod.create(type).also { Folds.set(foldKey(it), true) }
+    fun create(type: EffectType): Effect = Effect.create(type).also { Folds.set(foldKey(it), true) }
 
     /** [fx] with new ids (its own and any inside it), for duplicates and pasted nodes. */
-    fun fresh(fx: VisualMod): VisualMod = fx.copy(
+    fun fresh(fx: Effect): Effect = fx.copy(
         id = com.subspace.stickerlab.data.Ids.new("fx"),
         graph = fx.graph?.let { g -> g.copy(nodes = g.nodes.map { n -> n.copy(mods = n.mods.map(::fresh)) }) },
     )
@@ -230,7 +230,7 @@ internal fun EffectStackCard(
     val shape = nodeCorners(8f)
     val mods = n.mods
     // edits the node's effects (the list, applied first to last)
-    val edit: (Boolean, (List<VisualMod>) -> List<VisualMod>) -> Unit = { live, f ->
+    val edit: (Boolean, (List<Effect>) -> List<Effect>) -> Unit = { live, f ->
         ed.setGraph(live) { g -> g.withNodeMods(n.id, f(g.node(n.id)?.mods ?: emptyList())) }
     }
     var adding by remember { mutableStateOf(false) }
@@ -280,7 +280,7 @@ internal fun EffectStackCard(
                         if (n.collapsed) "▸" else "▾", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.clickable { ed.setGraph(false) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(collapsed = !it.collapsed) else it }) } }.padding(horizontal = 4.dp),
                     )
-                    CardMenu(actions, title = "Effect stack")
+                    CardMenu(actions, title = "Effects")
                 }
             }
             if (!n.collapsed) {
@@ -299,7 +299,7 @@ internal fun EffectStackCard(
                     )
                     val count = mods.size
                     for ((shownAt, fx) in mods.asReversed().withIndex()) androidx.compose.runtime.key(fx.id) {
-                        StackModCard(n, fx, shownAt, count, ed, edit, rows, inList)
+                        StackEffectCard(n, fx, shownAt, count, ed, edit, rows, inList)
                     }
                 }
                 Spacer(Modifier.height(NodeLayout.FOOT.dp))
@@ -339,7 +339,7 @@ internal fun EffectStackCard(
     )
     if (adding) StackEffectPicker(ed, onDismiss = { adding = false }, onShader = { def ->
         adding = false
-        edit(false) { it + NodeStack.create(ModType.SHADER_FX).copy(shader = def, label = def.name) }
+        edit(false) { it + NodeStack.create(EffectType.SHADER_FX).copy(shader = def, label = def.name) }
     }) { t ->
         adding = false
         edit(false) { it + NodeStack.create(t) }
@@ -349,14 +349,14 @@ internal fun EffectStackCard(
 /** One effect of a stack: its bar (fold, name, on / off, menu) and, open, its settings. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun StackModCard(
-    n: GNode, fx: VisualMod, shownAt: Int, count: Int, ed: NodeEd, edit: (Boolean, (List<VisualMod>) -> List<VisualMod>) -> Unit,
+private fun StackEffectCard(
+    n: GNode, fx: Effect, shownAt: Int, count: Int, ed: NodeEd, edit: (Boolean, (List<Effect>) -> List<Effect>) -> Unit,
     /** Where its rows are ([NodeStack.rowY]); [inList]: driven values' sockets and factors sit in this card. */
     rows: StackRows, inList: Boolean,
 ) {
     val key = NodeStack.foldKey(fx)
     val open = Folds.isOpen(key, default = false)
-    val set: (VisualMod, Boolean) -> Unit = { nm, live -> edit(live) { l -> l.map { if (it.id == fx.id) nm else it } } }
+    val set: (Effect, Boolean) -> Unit = { nm, live -> edit(live) { l -> l.map { if (it.id == fx.id) nm else it } } }
     // the list is applied first to last; shown reversed (the top is on top)
     val at = count - 1 - shownAt
     fun moveTo(to: Int) = edit(false) { l ->
@@ -479,7 +479,7 @@ private class StackCell(val sock: String?, val full: Boolean, val body: @Composa
  * second one's in the gap under the row, with a wire through the gap to it.
  */
 @Composable
-private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> Unit, ed: NodeEd, tools: StackFxTools?, rows: StackRows, inList: Boolean) {
+private fun StackSettings(n: GNode, fx: Effect, set: (Effect, Boolean) -> Unit, ed: NodeEd, tools: StackFxTools?, rows: StackRows, inList: Boolean) {
     val spec = fx.spec
     val el = ed.elId
     val g = ed.graph()
@@ -519,7 +519,7 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
             ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key))
         }
     }
-    fun switch(p: com.subspace.stickerlab.data.ParamSpec, on: Boolean, change: (Boolean) -> VisualMod) =
+    fun switch(p: com.subspace.stickerlab.data.ParamSpec, on: Boolean, change: (Boolean) -> Effect) =
         cell(p) { CompactToggle(p.label, on) { v -> set(change(v), false) } }
 
     val shown = spec.params.filter { p -> p.visible?.invoke { k -> fx.p(k) } != false }
@@ -527,7 +527,7 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
     val by = shown.filter { it !== cut }.groupBy { fxSection(it.key, it.label) }
 
     val look = buildList {
-        if (spec.text != null || fx.type == ModType.GRADIENT || fx.type == ModType.CURVES) add(StackCell(null, true) { StackFxContent(fx, el, set, ed, tools) })
+        if (spec.text != null || fx.type == EffectType.GRADIENT || fx.type == EffectType.CURVES) add(StackCell(null, true) { StackFxContent(fx, el, set, ed, tools) })
         by[FxSection.LOOK].orEmpty().forEach { add(param(it)) }
     }
     val mix = buildList {
@@ -595,7 +595,7 @@ private fun StackSettings(n: GNode, fx: VisualMod, set: (VisualMod, Boolean) -> 
     )
 }
 
-/** The Effect stack's setting (its socket) a held wire would go to: marked in the list. */
+/** The Effects node's setting (its socket) a held wire would go to: marked in the list. */
 internal val LocalWireOver = androidx.compose.runtime.compositionLocalOf<String?> { null }
 
 private fun Modifier.wireMark(on: Boolean) = if (!on) this else drawWithContent {
@@ -658,7 +658,7 @@ internal val LocalStackFxTools = androidx.compose.runtime.compositionLocalOf<Sta
 
 /** A stacked effect's text, gradient stops or curves (the parts of its Effects tab card that are no numbers). */
 @Composable
-private fun StackFxContent(fx: VisualMod, el: String, set: (VisualMod, Boolean) -> Unit, ed: NodeEd, tools: StackFxTools?) {
+private fun StackFxContent(fx: Effect, el: String, set: (Effect, Boolean) -> Unit, ed: NodeEd, tools: StackFxTools?) {
     if (fx.spec.text != null) {
         OutlinedTextField(
             fx.text, { set(fx.copy(text = it), true) }, label = { Text("Text (new line = ↵)") },
@@ -666,12 +666,12 @@ private fun StackFxContent(fx: VisualMod, el: String, set: (VisualMod, Boolean) 
             modifier = Modifier.fillMaxWidth().typeAboveKeyboard("Text of the effect", fx.text, { set(fx.copy(text = it), true) }, singleLine = false, onDone = ed.commit),
         )
     }
-    if (fx.type == ModType.GRADIENT) {
+    if (fx.type == EffectType.GRADIENT) {
         if (tools != null) GradientVariableRow(fx, el, tools.vm)
         GradientEditor(fx, el, set, ed.commit, ed.onColor)
     }
-    if (fx.type == ModType.CURVES) CurvesEditor(fx, set, ed.commit)
-    if (fx.type == ModType.BACKGROUND && tools != null) CutShapeRow(fx, { set(it, true) }, ed.commit)
+    if (fx.type == EffectType.CURVES) CurvesEditor(fx, set, ed.commit)
+    if (fx.type == EffectType.BACKGROUND && tools != null) CutShapeRow(fx, { set(it, true) }, ed.commit)
 }
 
 /** A stack node's title bar actions: paste (null: nothing to paste) and a green + to add one [what]. */
@@ -688,7 +688,7 @@ internal fun StackBarButtons(what: String, onPaste: (() -> Unit)?, onAdd: () -> 
 
 /** A stacked effect's own point, as on the Effects tab. */
 @Composable
-private fun StackAnchor(fx: VisualMod, el: String, set: (VisualMod, Boolean) -> Unit, ed: NodeEd, tools: StackFxTools) {
+private fun StackAnchor(fx: Effect, el: String, set: (Effect, Boolean) -> Unit, ed: NodeEd, tools: StackFxTools) {
     val spec = fx.spec
     val path = Props.modAnchor(el, fx.id)
     AnchorRow(
@@ -704,7 +704,7 @@ private fun StackAnchor(fx: VisualMod, el: String, set: (VisualMod, Boolean) -> 
 
 /** A stacked effect's speed curve, opened in a dialog (the editor's curve panel would sit behind the node editor). */
 @Composable
-private fun StackTiming(fx: VisualMod, set: (VisualMod, Boolean) -> Unit, ed: NodeEd, tools: StackFxTools?) {
+private fun StackTiming(fx: Effect, set: (Effect, Boolean) -> Unit, ed: NodeEd, tools: StackFxTools?) {
     var curve by remember(fx.id) { mutableStateOf(false) }
     TimingRow(fx.timing) { curve = tools != null }
     if (curve && tools != null) Dialog({ curve = false }) {
@@ -726,7 +726,7 @@ private fun StackTiming(fx: VisualMod, set: (VisualMod, Boolean) -> Unit, ed: No
 
 /** The effect menu (tabs, search, tiles) to add an effect to a stack. */
 @Composable
-private fun StackEffectPicker(ed: NodeEd, onDismiss: () -> Unit, onShader: (com.subspace.stickerlab.data.ShaderDef) -> Unit, onPick: (ModType) -> Unit) {
+private fun StackEffectPicker(ed: NodeEd, onDismiss: () -> Unit, onShader: (com.subspace.stickerlab.data.ShaderDef) -> Unit, onPick: (EffectType) -> Unit) {
     var importing by remember { mutableStateOf(false) }
     if (importing) { ShaderImportDialog(onAdd = onShader, onDismiss = { importing = false }); return }
     val kind = ed.doc.element(ed.elId)?.kind
@@ -743,7 +743,7 @@ private fun StackEffectPicker(ed: NodeEd, onDismiss: () -> Unit, onShader: (com.
                 }
                 MenuSearchField(query, { query = it }, "Search effects", Modifier.fillMaxWidth().padding(vertical = 6.dp))
                 if (refused) Text(
-                    "Node effects, Grab pass effects and Bones can't go in an Effect stack.", fontSize = 11.sp, color = Color(0xFFE5484D), modifier = Modifier.padding(bottom = 4.dp),
+                    "Node effects, Grab write effects and Bones can't go in an Effects node.", fontSize = 11.sp, color = Color(0xFFE5484D), modifier = Modifier.padding(bottom = 4.dp),
                 )
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     AddEffectGrid(kind = kind, tab = shownFxTab(tab, kind), query = query) { t ->

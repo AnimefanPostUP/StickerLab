@@ -1,8 +1,8 @@
 package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -168,9 +168,9 @@ internal fun Gx.floorV(): FloatArray {
 }
 
 internal fun GenReg.batch3AFx() {
-    val L = ModGroup.LIGHT
+    val L = EffectGroup.LIGHT
     fx(
-        ModType.STACKED_SHADOWS, "Stacked shadows", L,
+        EffectType.STACKED_SHADOWS, "Stacked shadows", L,
         "Several offset flat shadows in fading colors (Fans: how often they spread out and back per loop).",
         listOf(amount(def = 0.95f), f("distance", "Spacing", 0f, 1f, 0.5f, TrackHint.WIDTH), n("count", "Copies", 2, 6, 4, TrackHint.PLAIN), ang("angle", "Direction", 40f), speed("Fans / loop", 0, 4, 1), f("bend", "Turn per copy", -45f, 45f, 0f, TrackHint.ANGLE, "%.0f°"), f("fade", "Fade per copy", 0f, 0.5f, 0.1f)),
         pass {
@@ -198,7 +198,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.CUTOUT_SHADOW, "Cutout shadow", L,
+        EffectType.CUTOUT_SHADOW, "Cutout shadow", L,
         "A paper card behind the element catches its shadow; whatever misses the card is cut away.",
         listOf(amount(def = 0.7f), f("distance", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), f("size", "Card size", 0f, 1f, 0.35f, TrackHint.WIDTH), ang("angle", "Shadow direction", 40f), speed("Swings / loop", 0, 4, 1), scaleBy("corner", "Corner roundness", 0f, 5f), ang("tilt", "Card tilt", 0f), scaleBy("soft", "Shadow softness", 0f, 6f), f("swing", "Swing angle", 0f, 180f, 30f, TrackHint.ANGLE, "%.0f°").shownWhen { it("speed") > 0f }),
         pass {
@@ -222,7 +222,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.CONTACT_SHADOW, "Contact shadow", L,
+        EffectType.CONTACT_SHADOW, "Contact shadow", L,
         "A tight dark smudge right under the bottom edge, grounding the element.",
         listOf(amount(def = 0.85f), f("size", "Spread", 0f, 1f, 0.4f, TrackHint.WIDTH), f("thick", "Thickness", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Breaths / loop", 0, 4, 1), f("gap", "Gap below", -0.3f, 0.5f, 0f), scaleBy("wide", "Width", 0.3f, 2f)),
         pass {
@@ -256,7 +256,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.FLOATING_SHADOW, "Floating shadow", L,
+        EffectType.FLOATING_SHADOW, "Floating shadow", L,
         "The element bobs up and down over a soft floor shadow that shrinks as it rises.",
         listOf(amount(def = 0.8f), f("lift", "Lift", 0f, 1f, 0.55f, TrackHint.WIDTH), speed("Bobs / loop", 0, 6, 1), f("gap", "Floor distance", 0f, 0.8f, 0f), scaleBy("flat", "Shadow height", 0.3f, 3f), f("sway", "Sideways sway", 0f, 1f, 0f, TrackHint.WIDTH).shownWhen { it("speed") > 0f }),
         pass {
@@ -278,7 +278,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.COLOR_SHADOW, "Color shadow", L,
+        EffectType.COLOR_SHADOW, "Color shadow", L,
         "A soft shadow made of the image's own colors instead of black.",
         listOf(amount(def = 0.95f), f("distance", "Distance", 0f, 1f, 0.55f, TrackHint.WIDTH), f("size", "Softness", 0f, 1f, 0.4f, TrackHint.SOFTNESS), f("vivid", "Vivid", 0f, 1f, 0.6f, TrackHint.SATURATION), ang("angle", "Direction", 55f), speed("Swings / loop", 0, 4, 1), f("bright", "Brightness", 0f, 1.5f, 0.88f, TrackHint.EXPOSURE), f("tint", "Tint", 0f, 1f, 0f), f("swing", "Swing angle", 0f, 180f, 35f, TrackHint.ANGLE, "%.0f°").shownWhen { it("speed") > 0f }),
         pass {
@@ -306,7 +306,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.PIXEL_SHADOW, "Hard pixel shadow", L,
+        EffectType.PIXEL_SHADOW, "Hard pixel shadow", L,
         "A crisp stair-step shadow of flat square blocks (Steps: how often it grows and shrinks).",
         listOf(amount(def = 1f), f("distance", "Length", 0f, 1f, 0.45f, TrackHint.WIDTH), f("size", "Block size", 0f, 1f, 0.4f, TrackHint.WIDTH), ch("corner", "Falls to", 0, "Down right", "Down left", "Up right", "Up left", "Down", "Up", "Right", "Left"), speed("Steps / loop", 0, 4, 1), f("fade", "Fade out", 0f, 1f, 0f), f("mix", "Fade to second color", 0f, 1f, 0f)),
         pass {
@@ -331,7 +331,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.DASHED_SHADOW, "Dashed shadow", L,
+        EffectType.DASHED_SHADOW, "Dashed shadow", L,
         "A shadow drawn like a technical drawing: a marching dashed outline filled with short strokes.",
         listOf(amount(def = 1f), f("distance", "Distance", 0f, 1f, 0.45f, TrackHint.WIDTH), f("size", "Dash length", 0f, 1f, 0.4f, TrackHint.WIDTH), ang("angle", "Direction", 40f), speed("March / loop", -6, 6, 2), ch("fill", "Inside", 0, "Strokes", "Empty", "Solid", "Dots"), scaleBy("thick", "Line thickness", 0.5f, 4f), f("dash", "Drawn part of a dash", 0.1f, 1f, 0.62f)),
         pass {
@@ -364,7 +364,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.HATCHED_SHADOW, "Hatched shadow", L,
+        EffectType.HATCHED_SHADOW, "Hatched shadow", L,
         "Sliding diagonal hatch lines fill the shadow area.",
         listOf(amount(def = 1f), f("distance", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), f("size", "Line spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), b("cross", "Cross hatch", false), ang("angle", "Direction", 45f), speed("Slide / loop", -6, 6, 1), f("turn", "Line angle", -90f, 90f, 0f, TrackHint.ANGLE, "%.0f°"), scaleBy("thick", "Line thickness", 0.3f, 2.2f), f("base", "Fill between", 0f, 1f, 0.12f)),
         pass {
@@ -387,7 +387,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.FAKE_AO, "Ambient occlusion fake", L,
+        EffectType.FAKE_AO, "Ambient occlusion fake", L,
         "Darkens creases, color seams and the tight rim of the shape for a rounded, grounded look.",
         listOf(amount(def = 0.85f), f("size", "Radius", 0f, 1f, 0.45f, TrackHint.WIDTH), f("creases", "Creases", 0f, 1f, 0.6f), speed("Breaths / loop", 0, 4, 1), scaleBy("rim", "Edge shade", 0f, 2.5f), f("side", "Shade one side", 0f, 1f, 0f), ang("angle", "Shaded side", 60f).shownWhen { it("side") > 0f }),
         pass {
@@ -415,7 +415,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.LIGHT_WRAP, "Light wrap", L,
+        EffectType.LIGHT_WRAP, "Light wrap", L,
         "Colored background light bleeds around the edge and onto the element (Turns: the light circles it).",
         listOf(amount(def = 0.9f), f("size", "Wrap width", 0f, 1f, 0.5f, TrackHint.WIDTH), ang("angle", "Light from", -40f), speed("Turns / loop", -3, 3, 1), f("around", "All around", 0f, 1f, 0.25f), f("spill", "Spill outside", 0f, 1f, 0.8f), scaleBy("onto", "Light on the element", 0f, 2f)),
         pass {
@@ -444,7 +444,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.SOFT_PENUMBRA, "Soft penumbra", L,
+        EffectType.SOFT_PENUMBRA, "Soft penumbra", L,
         "A cast shadow that is sharp near the element and blurs more the farther it reaches.",
         listOf(amount(def = 0.85f), f("distance", "Length", 0f, 1f, 0.55f, TrackHint.WIDTH), f("soft", "Light size", 0f, 1f, 0.6f, TrackHint.SOFTNESS), ang("angle", "Shadow direction", 35f), speed("Sways / loop", 0, 4, 1), f("fade", "Fade with distance", 0f, 1f, 0.7f), f("swing", "Sway angle", 0f, 180f, 10f, TrackHint.ANGLE, "%.0f°").shownWhen { it("speed") > 0f }),
         pass {
@@ -474,7 +474,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.CAST_WALL, "Cast silhouette wall", L,
+        EffectType.CAST_WALL, "Cast silhouette wall", L,
         "A lamp throws a large dark silhouette onto a lit patch of wall behind the element.",
         listOf(amount(def = 0.8f), size("Shadow size", 0.45f), f("shift", "Side", 0f, 1f, 0.8f, TrackHint.PLAIN), speed("Sways / loop", 0, 4, 1), f("rise", "Height", -1f, 1f, 0f), f("soft", "Shadow blur", 0f, 1f, 0f, TrackHint.SOFTNESS), scaleBy("glow", "Lit patch size", 0.3f, 2.5f)),
         pass {
@@ -497,7 +497,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.FLOOR_REFLECT_BLUR, "Reflection floor blur", L,
+        EffectType.FLOOR_REFLECT_BLUR, "Reflection floor blur", L,
         "A mirrored copy below that ripples, fades and blurs the farther it gets from the floor line.",
         listOf(amount(def = 0.75f), size("Reflection length", 0.6f), f("ripple", "Ripple", 0f, 1f, 0.25f), speed("Ripples / loop", 0, 4, 1), f("gap", "Gap to the floor", 0f, 1f, 0f), scaleBy("blur", "Blur", 0f, 3f), f("tint", "Floor tint", 0f, 1f, 0f)),
         pass {
@@ -529,7 +529,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.BEAMS_DUST, "Window beams dust", L,
+        EffectType.BEAMS_DUST, "Window beams dust", L,
         "Three slanted shafts from a window pane, with bright specks floating in them.",
         listOf(amount(def = 0.8f), size("Beam width", 0.45f), ang("angle", "Beam angle", 55f), speed("Drift / loop", 0, 3, 1), seed(), n("count", "Beams", 1, 7, 3, TrackHint.PLAIN), f("dust", "Dust", 0f, 1f, 0.45f), scaleBy("length", "Beam length", 0.3f, 2f)),
         field(300) {
@@ -568,7 +568,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.WATER_SHAFTS, "Underwater shafts", L,
+        EffectType.WATER_SHAFTS, "Underwater shafts", L,
         "Wavering shafts of blue-green light falling from the surface above.",
         listOf(amount(def = 0.8f), size("Depth", 0.55f), speed("Waves / loop", 0, 4, 1), seed(), f("tilt", "Slant", -60f, 60f, 0f, TrackHint.ANGLE, "%.0f°"), scaleBy("fine", "Shaft count", 0.4f, 2.5f)),
         field(240) {
@@ -597,7 +597,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.CANOPY_LIGHT, "Forest canopy light", L,
+        EffectType.CANOPY_LIGHT, "Forest canopy light", L,
         "Sunlight broken by leaves: slow shafts and round dapples swaying over everything.",
         listOf(amount(def = 0.8f), size("Leaf gaps", 0.4f), ang("angle", "Sun angle", 65f), speed("Breezes / loop", 0, 3, 1), seed(), f("dapples", "Dapples", 0f, 1f, 0.85f), f("shafts", "Shafts", 0f, 1f, 0.5f), f("shade", "Leaf shade", 0f, 1f, 0.2f)),
         field(240) {
@@ -626,7 +626,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.CATHEDRAL_SHAFT, "Cathedral shaft", L,
+        EffectType.CATHEDRAL_SHAFT, "Cathedral shaft", L,
         "One broad dusty beam from a stained-glass window high up to the side.",
         listOf(amount(def = 0.85f), size("Beam width", 0.45f), speed("Dust drifts / loop", 0, 3, 1), seed(), ch("side", "Window", 0, "Left", "Right"), scaleBy("window", "Window size", 0.4f, 2.5f), f("dust", "Dust", 0f, 1f, 0.22f)),
         field(320) {
@@ -673,7 +673,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.SEARCH_FOG, "Searchlight fog", L,
+        EffectType.SEARCH_FOG, "Searchlight fog", L,
         "A searchlight below sweeps its cone through a drifting layer of haze.",
         listOf(amount(def = 0.85f), size("Cone width", 0.4f), f("fog", "Haze", 0f, 1f, 0.6f), speed("Sweeps / loop", 0, 3, 1), seed(), ch("from", "Lamp", 0, "Bottom left", "Bottom right", "Top left", "Top right"), f("aim", "Aim", -90f, 90f, 0f, TrackHint.ANGLE, "%.0f°"), scaleBy("sweep", "Sweep width", 0f, 3f).shownWhen { it("speed") > 0f }),
         field(220) {
@@ -708,7 +708,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.LAMP_CONE, "Lamp cone", L,
+        EffectType.LAMP_CONE, "Lamp cone", L,
         "A hanging lamp sways and pours a cone of warm light and a pool below.",
         listOf(amount(def = 0.85f), size("Cone width", 0.5f), f("sway", "Sway", 0f, 1f, 0.45f), speed("Swings / loop", 0, 4, 1), ch("lamp", "Lamp shade", 0, "Dome", "Cone", "Trumpet"), scaleBy("cord", "Cord length", 0.3f, 1.6f), f("side", "Side", -1f, 1f, 0f)),
         field(320) {
@@ -751,7 +751,7 @@ internal fun GenReg.batch3AFx() {
     )
 
     fx(
-        ModType.SUN_PILLAR, "Sun pillar", L,
+        EffectType.SUN_PILLAR, "Sun pillar", L,
         "A tall shimmering column of light rising above a bright point low behind the element.",
         listOf(amount(def = 0.9f), size("Width", 0.45f), speed("Shimmers / loop", 0, 6, 2), seed(), scaleBy("height", "Height", 0.2f, 2f), b("both", "Up and down", false), scaleBy("flare", "Side flare", 0f, 3f)),
         field(240) {

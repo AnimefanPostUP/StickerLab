@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -65,7 +65,7 @@ internal fun Gx.b8NeonV(): FloatArray = floatArrayOf(
 internal fun Gx.b8SealV(): FloatArray {
     val a = Math.toRadians((p("light") + 45f * sin(TAU * sp * t)).toDouble())
     val r = max(2f, (0.012f + 0.03f * p("size")) * b8El())
-    val ring = min(bounds.width(), bounds.height()) * (if (m.type == ModType.EMBOSSED_SEAL) p("ring") else 0.39f)
+    val ring = min(bounds.width(), bounds.height()) * (if (m.type == EffectType.EMBOSSED_SEAL) p("ring") else 0.39f)
     return floatArrayOf(cos(a).toFloat(), sin(a).toFloat(), r, amt, ring, max(1.5f, b8El() * 0.022f))
 }
 
@@ -79,12 +79,12 @@ private fun Gx.b8Ring(src: IntArray, x: Float, y: Float, r: Float): Float {
 }
 
 internal fun GenReg.batch8AFx() {
-    val M = ModGroup.MATERIAL
+    val M = EffectGroup.MATERIAL
     fun params(speedLabel: String, sp: Int = 1, sizeDef: Float = 0.4f) =
         listOf(amount(def = 1f), size("Size", sizeDef), speed(speedLabel, -4, 4, sp), seed())
 
     fx(
-        ModType.CHAIN_LINK_WEAVE, "Chain link weave", M,
+        EffectType.CHAIN_LINK_WEAVE, "Chain link weave", M,
         "Diamond wire mesh with highlights on each link (Glints: how often a shine sweeps over it).",
         params("Glints / loop") + f("open", "See through", 0f, 1f, 0.45f, TrackHint.PLAIN) + f("wire", "Wire thickness", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f") + f("tint", "Wire color", 0f, 1f, 0f) + turnSpec(),
         recolor {
@@ -117,7 +117,7 @@ internal fun GenReg.batch8AFx() {
     )
 
     fx(
-        ModType.CHAINMAIL, "Chainmail", M,
+        EffectType.CHAINMAIL, "Chainmail", M,
         "Small interlocked metal rings (Glints: how often a shine sweeps over them).",
         params("Glints / loop", sizeDef = 0.55f) + f("tint", "Color of the picture", 0f, 1f, 0.45f, TrackHint.SATURATION) + f("ring", "Ring thickness", 0.5f, 2.2f, 1f, TrackHint.WIDTH, "×%.2f") + f("behind", "Picture behind", 0f, 2.9f, 1f, format = "×%.2f") + turnSpec(),
         recolor {
@@ -158,7 +158,7 @@ internal fun GenReg.batch8AFx() {
     )
 
     fx(
-        ModType.CARBON_FIBER, "Carbon fiber", M,
+        EffectType.CARBON_FIBER, "Carbon fiber", M,
         "Black woven twill with a shifting glossy sheen (Sheen: how often the gloss sweeps across).",
         params("Sheen / loop") + f("show", "Show picture", 0f, 1f, 0.5f, TrackHint.PLAIN) + ch("weave", "Weave", 0, "Twill", "Plain") + f("tint", "Fiber color", 0f, 1f, 0f) + turnSpec(),
         recolor {
@@ -182,7 +182,7 @@ internal fun GenReg.batch8AFx() {
     )
 
     fx(
-        ModType.SILICON_WAFER, "Circuit silicon", M,
+        EffectType.SILICON_WAFER, "Circuit silicon", M,
         "Rainbow-reflective chip surface with tiny geometry (Colors: how often the rainbow runs across).",
         params("Colors / loop") + f("rainbow", "Rainbow", 0f, 1f, 0.65f, TrackHint.HUE) + n("parts", "Parts per chip", 2, 10, 5, TrackHint.PLAIN) + f("scribe", "Cut width", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f") + turnSpec(),
         recolor {
@@ -212,7 +212,7 @@ internal fun GenReg.batch8AFx() {
     )
 
     fx(
-        ModType.NEON_ACRYLIC, "Neon acrylic sign", M,
+        EffectType.NEON_ACRYLIC, "Neon acrylic sign", M,
         "Edge-lit transparent plastic with a glowing outline (Flicker: pulses per loop).",
         listOf(amount(def = 1f), size("Glow width", 0.4f), f("halo", "Glow outside", 0f, 1.3f, 1f, format = "×%.2f"), f("body", "Plate opacity", 0f, 1f, 0.5f), speed("Flicker", 0, 6, 2)),
         pass {
@@ -249,7 +249,7 @@ internal fun GenReg.batch8AFx() {
     )
 
     fx(
-        ModType.LED_STRIP_WRAP, "LED strip wrap", M,
+        EffectType.LED_STRIP_WRAP, "LED strip wrap", M,
         "Rows of tiny lit LEDs on a dark base (Chase: how often the light wave runs).",
         params("Chase / loop", 2) + f("glow", "Glow", 0f, 1f, 0.6f, TrackHint.PLAIN) + f("led", "LED size", 0.4f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f") + ch("shape", "LED shape", 0, "Square", "Round") + ch("wave", "Light runs", 0, "Diagonally", "Along the rows", "Across the rows", "All at once") + turnSpec(),
         recolor {
@@ -278,7 +278,7 @@ internal fun GenReg.batch8AFx() {
     )
 
     fx(
-        ModType.PAPER_BAG, "Paper bag", M,
+        EffectType.PAPER_BAG, "Paper bag", M,
         "Crinkled kraft paper with soft folds (Rustle: how often the creases catch the light).",
         params("Rustle / loop") + f("print", "Print strength", 0f, 1f, 0.8f, TrackHint.PLAIN) + f("crinkle", "Crinkles", 0f, 2.5f, 1f, format = "×%.2f") + f("folds", "Big folds", 0f, 2.5f, 1f, format = "×%.2f") + turnSpec(),
         recolor {
@@ -307,7 +307,7 @@ internal fun GenReg.batch8AFx() {
     )
 
     fx(
-        ModType.TISSUE_PAPER, "Tissue paper", M,
+        EffectType.TISSUE_PAPER, "Tissue paper", M,
         "Thin translucent layers with crumpled lines (Flutter: how often the layers drift).",
         params("Flutter / loop") + f("thin", "Thinness", 0f, 1f, 0.5f, TrackHint.PLAIN) + f("cover", "Layer coverage", 0f, 1f, 0.5f) + f("crumple", "Crumple lines", 0f, 3f, 1f, format = "×%.2f"),
         recolor {
@@ -338,7 +338,7 @@ internal fun GenReg.batch8AFx() {
     )
 
     fx(
-        ModType.ORIGAMI_FOIL, "Origami foil", M,
+        EffectType.ORIGAMI_FOIL, "Origami foil", M,
         "Folded shiny paper with sharp creases (Turns: how often the light goes around).",
         params("Light turns") + f("shine", "Shine", 0f, 1f, 0.6f, TrackHint.PLAIN) + ch("fold", "Folds", 0, "Crossed squares", "Triangles", "Pleats") + f("crease", "Crease width", 0.4f, 4f, 1f, TrackHint.WIDTH, "×%.2f") + turnSpec(),
         recolor {
@@ -368,7 +368,7 @@ internal fun GenReg.batch8AFx() {
     )
 
     fx(
-        ModType.WALLPAPER_PEEL, "Wallpaper peeling", M,
+        EffectType.WALLPAPER_PEEL, "Wallpaper peeling", M,
         "Faded printed paper curling from the walls (Curl: how often the loose ends move).",
         params("Curl / loop") + f("peel", "Peeled", 0f, 1f, 0.4f, TrackHint.PLAIN) + f("loose", "Loose strips", 0f, 1f, 0.75f) + ch("pattern", "Print", 0, "Flowers", "Stripes", "Dots", "Plain") + f("motif", "Print size", 0.4f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"),
         recolor {
@@ -420,7 +420,7 @@ internal fun GenReg.batch8AFx() {
     )
 
     fx(
-        ModType.GRAFFITI_WALL, "Graffiti wall", M,
+        EffectType.GRAFFITI_WALL, "Graffiti wall", M,
         "Rough concrete with layered spray tags (Drips: how often the paint runs).",
         params("Drips / loop") + f("paint", "Paint", 0f, 1f, 0.55f, TrackHint.SATURATION) + n("tags", "Tags", 0, 3, 3, TrackHint.PLAIN) + f("can", "Line width", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f") + f("drip", "Drip length", 0f, 2.5f, 1f, format = "×%.2f") + f("swing", "Tag height", 0f, 2.5f, 1f, format = "×%.2f"),
         recolor {
@@ -477,7 +477,7 @@ internal fun GenReg.batch8AFx() {
     )
 
     fx(
-        ModType.CHALK_PAVEMENT, "Chalk pavement", M,
+        EffectType.CHALK_PAVEMENT, "Chalk pavement", M,
         "Bright chalk lines on gray concrete (Boil: how often the strokes are redrawn).",
         params("Boil / loop", 2, 0.6f) + f("bright", "Chalk", 0f, 1f, 0.8f, TrackHint.PLAIN) + f("fill", "Stroke width", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f") + ang("turn", "Stroke angle", 0f) + f("gray", "Pavement tone", 0f, 1f, 0.43f) + f("slab", "Slab size", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"),
         recolor {
@@ -508,7 +508,7 @@ internal fun GenReg.batch8AFx() {
     )
 
     fx(
-        ModType.EMBOSSED_SEAL, "Embossed seal", M,
+        EffectType.EMBOSSED_SEAL, "Embossed seal", M,
         "Paper stamped with raised shapes and no ink (Light: how often the light rocks).",
         listOf(amount(def = 1f), size("Relief width", 0.5f), ang("light", "Light from", -135f), f("ring", "Ring size", 0.1f, 0.55f, 0.39f, TrackHint.WIDTH), n("beads", "Beads", 0, 72, 36, TrackHint.PLAIN), f("depth", "Relief", 0f, 3f, 1f, format = "×%.2f"), speed("Light / loop", 0, 4, 1), seed()),
         pass {

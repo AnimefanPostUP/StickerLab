@@ -1,4 +1,4 @@
-# Effect ideas 06 — Camera, Reactions and Meme (ModGroup.CAMERA, ModGroup.REACTION, ModGroup.MEME)
+# Effect ideas 06 — Camera, Reactions and Meme (EffectGroup.CAMERA, EffectGroup.REACTION, EffectGroup.MEME)
 
 70 camera effects, 70 reaction effects and 60 meme effects. Format: **Title** · `ENUM_NAME` · kernel kind — what it does.
 

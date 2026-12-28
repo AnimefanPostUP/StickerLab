@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.floor
@@ -52,10 +52,10 @@ internal fun Gx.filmStock(): FloatArray {
 
 /** Color effects, set 3: tone curves, spot colors, split toning and moods (docs/effect-ideas/01-color.md). */
 fun GenReg.color3Fx() {
-    val C = ModGroup.COLOR
+    val C = EffectGroup.COLOR
 
     fx(
-        ModType.VIBRANCE_BOOST, "Vibrance boost", C, "Raises saturation more for dull colors than for already strong ones.",
+        EffectType.VIBRANCE_BOOST, "Vibrance boost", C, "Raises saturation more for dull colors than for already strong ones.",
         listOf(amount("Strength", 0.8f), f("protect", "Protect skin", 0f, 1f, 0.3f),
             f("near", "Protected hue", -180f, 180f, 0f, TrackHint.HUE, "%+.0f°"), speed("Pulses / loop", 0, 6, 0)) + across(),
         recolor {
@@ -70,7 +70,7 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.SAT_WAVE_V, "Saturation wave", C, "A band of full saturation travels down while the rest stays muted.",
+        EffectType.SAT_WAVE_V, "Saturation wave", C, "A band of full saturation travels down while the rest stays muted.",
         listOf(amount("Muted", 0.8f), f("band", "Band width", 0.05f, 1f, 0.3f, TrackHint.WIDTH), speed("Passes / loop", 1, 6, 1),
             ch("dir", "Travels", 0, "Down", "Up", "Right", "Left", "Outward", "Inward"), n("count", "Bands", 1, 6, 1, TrackHint.PLAIN), b("invert", "Muted bands instead", false)),
         recolor {
@@ -92,13 +92,13 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.GRAY_BREATH, "Gray breath", C, "Slowly drains all color to gray and refills it.",
+        EffectType.GRAY_BREATH, "Gray breath", C, "Slowly drains all color to gray and refills it.",
         listOf(amount("Strength", 1f), speed("Breaths / loop", 1, 6, 1)) + grayRest() + across(),
         recolor { val k = amt; val ac = Across(this); val gray = GrayRest(this); PixFn { c, x, y -> gray.at(c, k * ac.pulse(x, y)) } },
         colors = listOf(grayColor()),
     )
     fx(
-        ModType.VALUE_QUANTIZE, "Value quantize", C, "Brightness collapses to a few steps but hues stay.",
+        EffectType.VALUE_QUANTIZE, "Value quantize", C, "Brightness collapses to a few steps but hues stay.",
         listOf(amount("Strength", 1f), n("levels", "Steps", 2, 12, 5, TrackHint.PLAIN),
             n("hues", "Hue steps (1 = all hues)", 1, 12, 1, TrackHint.PLAIN), n("sats", "Saturation steps (1 = as it is)", 1, 8, 1, TrackHint.PLAIN)),
         recolor {
@@ -113,7 +113,7 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.SHADOW_LIFT_PULSE, "Shadow lift pulse", C, "Dark areas rise toward gray on a pulse, flattening contrast.",
+        EffectType.SHADOW_LIFT_PULSE, "Shadow lift pulse", C, "Dark areas rise toward gray on a pulse, flattening contrast.",
         listOf(amount("Strength", 0.7f), speed("Pulses / loop", 1, 6, 1),
             f("reach", "Shadow reach", 0.2f, 1.5f, 0.6f, TrackHint.EXPOSURE)) + across(),
         recolor {
@@ -127,7 +127,7 @@ fun GenReg.color3Fx() {
         colors = listOf(col("to", "Shadows rise to", 0xFF808080)),
     )
     fx(
-        ModType.HIGHLIGHT_CRUSH, "Highlight crush", C, "Bright areas flatten toward a ceiling value on a pulse.",
+        EffectType.HIGHLIGHT_CRUSH, "Highlight crush", C, "Bright areas flatten toward a ceiling value on a pulse.",
         listOf(amount("Strength", 0.7f), speed("Pulses / loop", 1, 6, 1), b("keep", "Keep the hues", false)) + across(),
         recolor {
             val k = 0.5f * amt; val keep = i("keep") != 0; val ac = Across(this)
@@ -141,7 +141,7 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.MIDTONE_SQUEEZE, "Midtone squeeze", C, "Midtones are compressed so only darks and lights remain.",
+        EffectType.MIDTONE_SQUEEZE, "Midtone squeeze", C, "Midtones are compressed so only darks and lights remain.",
         listOf(amount("Strength", 0.8f), speed("Pulses / loop", 0, 6, 0),
             f("bias", "Dark or light", -0.3f, 0.3f, 0f, TrackHint.EXPOSURE), f("hard", "Harder", 0f, 1f, 0f, TrackHint.CONTRAST)) + across(),
         recolor {
@@ -154,7 +154,7 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.CONTRAST_BREATH, "Contrast breathing", C, "Contrast rises and falls smoothly around mid gray.",
+        EffectType.CONTRAST_BREATH, "Contrast breathing", C, "Contrast rises and falls smoothly around mid gray.",
         listOf(amount("Strength", 0.6f), speed("Breaths / loop", 1, 6, 1), f("pivot", "Turning point", 0f, 1f, 0.5f, TrackHint.EXPOSURE)) + across(),
         recolor {
             val k = amt * 1.5f; val pv = p("pivot"); val ac = Across(this)
@@ -165,7 +165,7 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.GAMMA_WOBBLE, "Gamma wobble", C, "Gamma oscillates, making the image sway between murky and washed-out.",
+        EffectType.GAMMA_WOBBLE, "Gamma wobble", C, "Gamma oscillates, making the image sway between murky and washed-out.",
         listOf(amount("Strength", 0.6f), speed("Wobbles / loop", 1, 6, 1),
             f("apart", "Red, green, blue one after another", 0f, 1f, 0f, TrackHint.RAINBOW)) + across(),
         recolor {
@@ -177,7 +177,7 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.EXPOSURE_STEPS, "Exposure steps", C, "Brightness climbs in discrete stops, then resets.",
+        EffectType.EXPOSURE_STEPS, "Exposure steps", C, "Brightness climbs in discrete stops, then resets.",
         listOf(f("stops", "Total stops", 0f, 3f, 1.5f, TrackHint.EXPOSURE), n("steps", "Steps", 2, 8, 4, TrackHint.PLAIN),
             ch("order", "Order", 0, "Climbs, then resets", "Climbs and falls", "Falls, then resets"), n("times", "Times / loop", 1, 6, 1)) + partsInTurn(),
         recolor {
@@ -186,7 +186,7 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.BLACK_POINT_SLIDE, "Black point slide", C, "The black level sweeps up and down, revealing or hiding shadow detail.",
+        EffectType.BLACK_POINT_SLIDE, "Black point slide", C, "The black level sweeps up and down, revealing or hiding shadow detail.",
         listOf(amount("Strength", 0.6f), speed("Sweeps / loop", 1, 6, 1)) + across(),
         recolor {
             val k = amt * 0.5f; val ac = Across(this)
@@ -200,7 +200,7 @@ fun GenReg.color3Fx() {
         colors = listOf(col("ink", "Color of the blacks", 0xFF000000)),
     )
     fx(
-        ModType.WHITE_POINT_SLIDE, "White point slide", C, "The white level sweeps down and up, burning highlights out.",
+        EffectType.WHITE_POINT_SLIDE, "White point slide", C, "The white level sweeps down and up, burning highlights out.",
         listOf(amount("Strength", 0.6f), speed("Sweeps / loop", 1, 6, 1)) + across(),
         recolor {
             val k = amt * 0.6f; val ac = Across(this)
@@ -212,7 +212,7 @@ fun GenReg.color3Fx() {
         },
         colors = listOf(col("hot", "Burns out to", 0xFFFFFFFF)),
     )
-    fun GenReg.isolate(type: ModType, label: String, desc: String, hue: Float) = fx(
+    fun GenReg.isolate(type: EffectType, label: String, desc: String, hue: Float) = fx(
         type, label, C, desc,
         listOf(amount("Gray", 1f, TrackHint.SATURATION), f("tolerance", "Range", 0.01f, 0.15f, 0.06f, TrackHint.WIDTH), soft(0.3f), speed("Blinks / loop", 0, 6, 0),
             b("invert", "Gray that color instead", false)) + grayRest(),
@@ -228,10 +228,10 @@ fun GenReg.color3Fx() {
         },
         colors = listOf(grayColor()),
     )
-    isolate(ModType.ISOLATE_BLUE, "Isolate blue", "Everything goes gray except blues.", 0.6f)
-    isolate(ModType.ISOLATE_YELLOW, "Isolate yellow", "Everything goes gray except yellows.", 0.15f)
+    isolate(EffectType.ISOLATE_BLUE, "Isolate blue", "Everything goes gray except blues.", 0.6f)
+    isolate(EffectType.ISOLATE_YELLOW, "Isolate yellow", "Everything goes gray except yellows.", 0.15f)
     fx(
-        ModType.SPOT_COLOR_CYCLE, "Spot color cycle", C, "The one preserved hue moves around the wheel over time.",
+        EffectType.SPOT_COLOR_CYCLE, "Spot color cycle", C, "The one preserved hue moves around the wheel over time.",
         listOf(amount("Gray", 1f, TrackHint.SATURATION), f("hue", "Start hue", 0f, 360f, 0f, TrackHint.HUE, "%.0f°"), f("tolerance", "Range", 0.01f, 0.2f, 0.07f, TrackHint.WIDTH), speed("Turns / loop", -4, 4, 1),
             n("hues", "Hues kept, evenly apart", 1, 4, 1, TrackHint.PLAIN), b("invert", "Gray them instead", false)) + grayRest(),
         recolor {
@@ -247,7 +247,7 @@ fun GenReg.color3Fx() {
         colors = listOf(grayColor()),
     )
     fx(
-        ModType.DARK_ONLY_TINT, "Dark only tint", C, "Only the shadows receive a tint color.",
+        EffectType.DARK_ONLY_TINT, "Dark only tint", C, "Only the shadows receive a tint color.",
         listOf(amount("Strength", 0.7f), soft(0.4f), speed("Pulses / loop", 0, 6, 0),
             f("reach", "Shadow reach", 0.4f, 2f, 1f, TrackHint.EXPOSURE, "×%.1f")) + slope("Fades to a second tint"),
         recolor {
@@ -259,7 +259,7 @@ fun GenReg.color3Fx() {
         colors = listOf(col("tint", "Shadow tint", 0xFF2A5BD7), col("tint2", "Second tint", 0xFF9A2AD7)),
     )
     fx(
-        ModType.LIGHT_ONLY_TINT, "Light only tint", C, "Only the highlights receive a tint color.",
+        EffectType.LIGHT_ONLY_TINT, "Light only tint", C, "Only the highlights receive a tint color.",
         listOf(amount("Strength", 0.7f), soft(0.4f), speed("Pulses / loop", 0, 6, 0),
             f("reach", "Highlight reach", 0.4f, 2f, 1f, TrackHint.EXPOSURE, "×%.1f")) + slope("Fades to a second tint"),
         recolor {
@@ -271,7 +271,7 @@ fun GenReg.color3Fx() {
         colors = listOf(col("tint", "Highlight tint", 0xFFFFB347), col("tint2", "Second tint", 0xFFFF5FA8)),
     )
     fx(
-        ModType.MOOD_SWING, "Mood swing", C, "Slides between a cold blue mood and a warm amber mood.",
+        EffectType.MOOD_SWING, "Mood swing", C, "Slides between a cold blue mood and a warm amber mood.",
         listOf(amount("Strength", 0.7f), speed("Swings / loop", 1, 6, 1), f("hold", "Rests in each mood", 0f, 0.9f, 0f, TrackHint.WIDTH)) + across(),
         recolor {
             val cc = col("cold"); val wc = col("warm"); val k = amt * 0.7f; val hold = p("hold") * 0.5f; val ac = Across(this)
@@ -285,7 +285,7 @@ fun GenReg.color3Fx() {
         colors = listOf(col("cold", "Cold mood", 0xFF5B8DEF), col("warm", "Warm mood", 0xFFFFB347)),
     )
     fx(
-        ModType.FEVER_DREAM, "Fever dream", C, "Slow magenta and orange shifts with uneven rhythm.",
+        EffectType.FEVER_DREAM, "Fever dream", C, "Slow magenta and orange shifts with uneven rhythm.",
         listOf(amount("Strength", 0.7f), speed("Drift / loop", 1, 6, 1), seed(),
             f("patches", "Drifts apart in patches", 0f, 1f, 0f, TrackHint.NOISE), size("Patch size", 0.4f).copy(visible = { it("patches") > 0f })),
         recolor {
@@ -300,7 +300,7 @@ fun GenReg.color3Fx() {
         colors = listOf(col("a", "Magenta", 0xFFE0309A), col("b", "Orange", 0xFFFF8A2E)),
     )
     fx(
-        ModType.NAUSEA_TINT, "Nausea tint", C, "A sickly green-yellow cast creeps in and recedes.",
+        EffectType.NAUSEA_TINT, "Nausea tint", C, "A sickly green-yellow cast creeps in and recedes.",
         listOf(amount("Strength", 0.7f), speed("Waves / loop", 1, 6, 1), f("pale", "Drains the colors", 0f, 1f, 0.3f, TrackHint.SATURATION)) + across(),
         recolor {
             val a = amt; val pale = p("pale"); val ac = Across(this); val tint = col("tint")
@@ -313,7 +313,7 @@ fun GenReg.color3Fx() {
         colors = listOf(col("tint", "Cast", 0xFFA6C02A)),
     )
     fx(
-        ModType.COLD_OPEN, "Cold open", C, "Blue-teal shadows and a slight orange highlight, as in a film opening.",
+        EffectType.COLD_OPEN, "Cold open", C, "Blue-teal shadows and a slight orange highlight, as in a film opening.",
         listOf(amount("Strength", 0.8f), speed("Pulses / loop", 0, 6, 0),
             f("balance", "More highlights", -0.4f, 0.4f, 0f, TrackHint.EXPOSURE), f("lights", "Highlight strength", 0f, 3f, 1f, TrackHint.PLAIN, "×%.1f"), f("sat", "Saturation", 0f, 2f, 1f, TrackHint.SATURATION)),
         recolor {
@@ -330,7 +330,7 @@ fun GenReg.color3Fx() {
         colors = listOf(col("shadow", "Shadows", 0xFF0E4A5A), col("high", "Highlights", 0xFFFFB070)),
     )
     fx(
-        ModType.WARM_MEMORY, "Warm memory", C, "Soft amber cast with lifted blacks, like a remembered scene.",
+        EffectType.WARM_MEMORY, "Warm memory", C, "Soft amber cast with lifted blacks, like a remembered scene.",
         listOf(amount("Strength", 0.8f), f("lift", "Lifted blacks", 0f, 1f, 0.5f), speed("Fades / loop", 0, 4, 0),
             f("pale", "Faded colors", 0f, 1f, 0f, TrackHint.SATURATION), f("edges", "Dark edges", 0f, 1f, 0f, TrackHint.EXPOSURE)),
         recolor {
@@ -350,7 +350,7 @@ fun GenReg.color3Fx() {
         colors = listOf(col("amber", "Amber", 0xFFFFB86B)),
     )
     fx(
-        ModType.NEON_NOIR, "Neon noir", C, "Deep blacks with magenta and cyan only in the highlights.",
+        EffectType.NEON_NOIR, "Neon noir", C, "Deep blacks with magenta and cyan only in the highlights.",
         listOf(amount("Strength", 0.8f), f("crush", "Black depth", 0f, 1f, 0.6f), speed("Flickers / loop", 0, 8, 0),
             ch("by", "Which neon where", 0, "Warm and cool parts", "Left and right", "Top and bottom", "Middle and edge"), f("cut", "Highlights from", 0.1f, 0.9f, 0.55f, TrackHint.EXPOSURE)),
         recolor {
@@ -372,7 +372,7 @@ fun GenReg.color3Fx() {
         colors = listOf(col("a", "Warm highlights", 0xFFFF2E9A), col("b", "Cool highlights", 0xFF2EF2FF)),
     )
     fx(
-        ModType.DUSK_DIM, "Dusk dim", C, "Slow dimming toward violet, as the day ends.",
+        EffectType.DUSK_DIM, "Dusk dim", C, "Slow dimming toward violet, as the day ends.",
         listOf(amount("Strength", 0.8f), speed("Dusks / loop", 1, 4, 1), f("dark", "Darkness", 0.1f, 1f, 0.6f, TrackHint.EXPOSURE), f("hold", "Night lasts", 0f, 0.9f, 0f, TrackHint.WIDTH)) + across(),
         recolor {
             val a = amt; val vi = col("violet"); val dark = p("dark"); val hold = p("hold"); val ac = Across(this)
@@ -387,7 +387,7 @@ fun GenReg.color3Fx() {
         colors = listOf(col("violet", "Dusk", 0xFF5B3FA8)),
     )
     fx(
-        ModType.DAWN_BRIGHTEN, "Dawn brighten", C, "Slow rise from dark blue to warm light.",
+        EffectType.DAWN_BRIGHTEN, "Dawn brighten", C, "Slow rise from dark blue to warm light.",
         listOf(amount("Strength", 0.8f), speed("Dawns / loop", 1, 4, 1),
             f("night", "Night darkness", 0f, 1.3f, 1f, TrackHint.EXPOSURE, "×%.2f"), f("warm", "Morning warmth", 0f, 4f, 1f, TrackHint.PLAIN, "×%.1f")) + across(),
         recolor {
@@ -402,7 +402,7 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.ECLIPSE_TINT, "Eclipse tint", C, "Brightness falls with a copper rim tone, then recovers.",
+        EffectType.ECLIPSE_TINT, "Eclipse tint", C, "Brightness falls with a copper rim tone, then recovers.",
         listOf(amount("Strength", 0.8f), speed("Eclipses / loop", 1, 4, 1),
             ch("kind", "Eclipse", 0, "Dims all of it", "The moon crosses"), f("rim", "Rim farther out", -0.4f, 0.4f, 0f, TrackHint.WIDTH), ch("shape", "Shape", 0, *SHAPE_METRICS)),
         recolor {
@@ -427,7 +427,7 @@ fun GenReg.color3Fx() {
         colors = listOf(col("copper", "Copper", 0xFFB86A32)), anchor = "Center",
     )
     fx(
-        ModType.FLASHBULB_FADE, "Flashbulb fade", C, "A hard white flash that decays into a pale afterimage tint.",
+        EffectType.FLASHBULB_FADE, "Flashbulb fade", C, "A hard white flash that decays into a pale afterimage tint.",
         listOf(amount("Strength", 0.9f), speed("Flashes / loop", 1, 6, 1),
             f("decay", "Fades faster", 0.2f, 3f, 1f, TrackHint.SPEED, "×%.1f"), f("after", "Afterimage", 0f, 1f, 0.15f, TrackHint.OPACITY)),
         recolor {
@@ -440,7 +440,7 @@ fun GenReg.color3Fx() {
         colors = listOf(col("tint", "Afterimage", 0xFFFFE8F0), col("flash", "Flash", 0xFFFFFFFF)),
     )
     fx(
-        ModType.LUMA_ONLY_PULSE, "Luma only pulse", C, "Brightness pulses while color information stays untouched.",
+        EffectType.LUMA_ONLY_PULSE, "Luma only pulse", C, "Brightness pulses while color information stays untouched.",
         listOf(amount("Strength", 0.7f), speed("Pulses / loop", 1, 8, 2), b("scale", "Dims and lights (keeps the contrast)", false)) + across(),
         recolor {
             val k = amt * 0.4f; val scale = i("scale") != 0; val ac = Across(this)
@@ -451,7 +451,7 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.ALT_FRAME_INVERT, "Alternate frame invert", C, "Colors invert every other beat in a hard stutter.",
+        EffectType.ALT_FRAME_INVERT, "Alternate frame invert", C, "Colors invert every other beat in a hard stutter.",
         listOf(amount("Strength", 1f), speed("Beats / loop", 1, 12, 4),
             ch("kind", "Inverts", 0, "Everything", "Light and dark", "Only the hues"), f("share", "Share of the beat", 0.1f, 0.9f, 0.5f, TrackHint.WIDTH)) + partsInTurn(),
         recolor {
@@ -466,7 +466,7 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.PALETTE_FADE_LOCK, "Palette fade lock", C, "Colors lock onto a small palette progressively through the loop.",
+        EffectType.PALETTE_FADE_LOCK, "Palette fade lock", C, "Colors lock onto a small palette progressively through the loop.",
         listOf(amount("Strength", 1f), n("levels", "Final steps", 2, 8, 3, TrackHint.PLAIN), speed("Locks / loop", 1, 4, 1),
             ch("motion", "Motion", 0, "Locks, then lets go at once", "Locks and lets go", "Stays locked"), ch("by", "Steps of", 0, "Each channel", "Brightness")),
         recolor {
@@ -480,7 +480,7 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.GEL_FILTERS, "Gel filters", C, "Stage-style colored gels laid over the image in soft regions.",
+        EffectType.GEL_FILTERS, "Gel filters", C, "Stage-style colored gels laid over the image in soft regions.",
         listOf(amount("Strength", 0.8f), f("size", "Gel size", 0.1f, 1f, 0.4f, TrackHint.WIDTH), speed("Drifts / loop", 0, 4, 1), seed(),
             ch("layout", "Gels lie", 0, "In patches", "In stripes", "In rings"), ang(def = 45f).copy(visible = { it("layout").toInt() == 1 }), f("edge", "Hard edges", 0f, 1f, 0f, TrackHint.SOFTNESS)),
         recolor {
@@ -500,7 +500,7 @@ fun GenReg.color3Fx() {
         colors = listOf(col("a", "Gel 1", 0xFFFF3A6A), col("b", "Gel 2", 0xFF3AA0FF), col("c", "Gel 3", 0xFFFFD23A)),
     )
     fx(
-        ModType.COLOR_QUAKE, "Color quake", C, "Colors shake by hue jitter in short bursts.",
+        EffectType.COLOR_QUAKE, "Color quake", C, "Colors shake by hue jitter in short bursts.",
         listOf(amount("Strength", 0.7f), size("Block size", 0.3f), speed("Bursts / loop", 1, 8, 3), seed(),
             f("share", "Burst length", 0.05f, 1f, 0.35f, TrackHint.WIDTH), ch("shape", "Shakes in", 0, "Blocks", "Rows", "Columns"), f("flash", "Brightness shakes too", 0f, 1f, 0f, TrackHint.EXPOSURE)),
         recolor {
@@ -514,7 +514,7 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.COLOR_TEMP_DIAL, "Color temperature dial", C, "A visible dial-like sweep from 2000 K to 9000 K and back.",
+        EffectType.COLOR_TEMP_DIAL, "Color temperature dial", C, "A visible dial-like sweep from 2000 K to 9000 K and back.",
         listOf(amount("Strength", 0.8f), speed("Sweeps / loop", 1, 4, 1),
             f("bias", "Cooler or warmer", -1f, 1f, 0f), f("tint", "Magenta or green", -1f, 1f, 0f)) + across(),
         recolor {
@@ -526,7 +526,7 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.RAINBOW_POSTERIZE, "Rainbow posterize", C, "Posterize steps each get their own spectral color.",
+        EffectType.RAINBOW_POSTERIZE, "Rainbow posterize", C, "Posterize steps each get their own spectral color.",
         listOf(amount("Strength", 0.85f), n("levels", "Steps", 3, 12, 6, TrackHint.PLAIN), speed("Turns / loop", -4, 4, 1),
             f("sat", "Saturation", 0f, 1f, 0.8f, TrackHint.SATURATION)) + hueRange() + slope("Steps slant"),
         recolor {
@@ -538,7 +538,7 @@ fun GenReg.color3Fx() {
         },
     )
     fx(
-        ModType.FILM_STOCK_SWAP, "Film stock swap", C, "Cuts between the color biases of several imagined film stocks.",
+        EffectType.FILM_STOCK_SWAP, "Film stock swap", C, "Cuts between the color biases of several imagined film stocks.",
         listOf(amount("Strength", 0.8f), speed("Cuts / loop", 1, 8, 4),
             f("fade", "Cross-fades", 0f, 1f, 0f, TrackHint.SOFTNESS), f("grain", "Grain", 0f, 1f, 0f, TrackHint.NOISE)),
         recolor {

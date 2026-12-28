@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -46,8 +46,8 @@ float4 cblur(float x, float y, float cs) {
 
     private fun rgbf(c: Int) = floatArrayOf(((c shr 16) and 0xFF) / 255f, ((c shr 8) and 0xFF) / 255f, (c and 0xFF) / 255f)
 
-    val PORTS: Map<ModType, Port> = mapOf(
-        ModType.WATERLINE to Port("""
+    val PORTS: Map<EffectType, Port> = mapOf(
+        EffectType.WATERLINE to Port("""
     float4 s0 = here(p); float4 o;
     float yl = A.z + sin(x / B.x * T + A.y) * A.w + sin(x / B.x * T * 2.3 - A.y * 2.0) * A.w * 0.3;
     float dl = y - yl;
@@ -80,7 +80,7 @@ float4 cblur(float x, float y, float cs) {
             color4("WC", wc); val c3 = rgbf(wc)
             f4("RM", c3[0] * 0.6f, c3[1] * 0.6f, c3[2] * 0.6f, 1f)
         },
-        ModType.FLY_EYE to Port("""
+        EffectType.FLY_EYE to Port("""
     float cs = A.x; float rowH = A.y;
     float jr = floor(y / rowH + 0.5);
     float best = 1e9; float bx = 0.0; float by = 0.0;
@@ -106,7 +106,7 @@ float4 cblur(float x, float y, float cs) {
             f4("A", cs, if (sq) cs else cs * 0.866f, r.width() / cs * 0.8f / g.p("zoom"), sh)
             f4("B", r.centerX(), r.centerY(), g.amt, b(g.p("amber") > 0.5f))
         },
-        ModType.ZEBRA_STRIPES to Port("""
+        EffectType.ZEBRA_STRIPES to Port("""
     float4 s = here(p);
     if (none(s) || lum(s.rgb) < A.x) return fin(s);
     float ph = fract((x * B.x + y * B.y) / A.y - A.z);
@@ -116,7 +116,7 @@ float4 cblur(float x, float y, float cs) {
             f4("B", if (deg == 45f) 1f else cos(rd) * 1.4142135f, if (deg == 45f) 1f else sin(rd) * 1.4142135f)
             color4("ZC", g.col("color"))
         },
-        ModType.SPLIT_PRISM to Port("""
+        EffectType.SPLIT_PRISM to Port("""
     float dx = x + 0.5 - A.y; float dy = y + 0.5 - A.z; float d = sqrt(dx * dx + dy * dy);
     bool ring = B.z > 0.5;
     float4 s;
@@ -135,7 +135,7 @@ float4 cblur(float x, float y, float cs) {
             f4("A", rad, r.centerX() + (g.p("x") - 0.5f) * r.width(), r.centerY() + (g.p("y") - 0.5f) * r.height(), off)
             f4("B", rad * 1.45f, max(2f, g.u * 0.008f), b(g.p("ring") > 0.5f))
         },
-        ModType.HIGH_ISO to Port("""
+        EffectType.HIGH_ISO to Port("""
     float4 s = here(p);
     if (none(s)) return fin(s);
     float gs = A.z; float fk = A.w;
@@ -148,7 +148,7 @@ float4 cblur(float x, float y, float cs) {
             f4("A", g.p("banding"), g.amt, max(1, ((0.002f + g.p("size") * 0.01f) * g.u).toInt()).toFloat(), g.step(g.n).toFloat())
             f4("B", g.p("color"), g.p("bright"), b(g.i("bands") == 1))
         },
-        ModType.FILMED_SCREEN to Port("""
+        EffectType.FILMED_SCREEN to Port("""
     float v = (y - A.z) / C.z;
     float4 s = smp(A.y + (x + 0.5 - A.y) * (1.0 + A.x * v * 2.0), A.z + (y + 0.5 - A.z) * (1.0 + A.x * 0.3));
     if (s.a <= 0.0) return half4(0);
@@ -164,7 +164,7 @@ float4 cblur(float x, float y, float cs) {
             f4("B", r.height() * 0.12f, r.top + g.fr(g.n * g.t) * r.height() * 1.3f - r.height() * 0.15f, f1, f1 * 0.93f)
             f4("C", TAU_F * g.t, g.amt, r.height(), b(g.p("band") > 0.5f))
         },
-        ModType.TEARY_EYES to Port("""
+        EffectType.TEARY_EYES to Port("""
     if (B.z > 0.0 && (y < A.x + B.z * A.z * 0.5 || y > A.y - B.z * A.z * 0.5)) return half4(half3(LC.rgb), 1.0);
     float yl = A.w + sin(x / (C.x * 0.12) * T + B.w) * B.x + sin(x / (C.x * 0.05) * T - B.w) * B.x * 0.4;
     float dl = y - yl;
@@ -182,7 +182,7 @@ float4 cblur(float x, float y, float cs) {
             f4("C", u, g.amt)
             color4("LC", g.col("lid")); color4("WC", g.col("color"))
         },
-        ModType.MIGRAINE_AURA to Port("""
+        EffectType.MIGRAINE_AURA to Port("""
     float4 s = here(p);
     float dx = x + 0.5 - A.z; float dy = y + 0.5 - A.w; float d = sqrt(dx * dx + dy * dy);
     float a = fract(turnsOf(dy, dx) - 0.3);
@@ -208,7 +208,7 @@ float4 cblur(float x, float y, float cs) {
             f4("B", g.i("zigs").toFloat(), g.u * (0.012f + 0.03f * q), max(1.2f, g.u * 0.005f), g.p("wash"))
             f4("C", g.amt)
         },
-        ModType.VR_VIEW to Port("""
+        EffectType.VR_VIEW to Port("""
     bool left = x < A.x; float lcx = left ? A.y : A.z;
     float nx = (x + 0.5 - lcx) / B.x; float ny = (y + 0.5 - A.w) / B.x;
     float ax = abs(nx); float ay = abs(ny); float d = C.w > 0.5 ? length(float2(nx, ny)) : pow(ax * ax * ax + ay * ay * ay, 1.0 / 3.0);
@@ -228,7 +228,7 @@ float4 cblur(float x, float y, float cs) {
             f4("B", rad, g.amt * 0.6f, g.p("fringe") * 0.04f, min(r.width(), r.height()) * 0.5f / g.p("zoom"))
             f4("C", r.centerX() + sway, g.u, g.p("apart"), b(g.i("shape") == 1))
         },
-        ModType.CRYSTAL_BALL to Port("""
+        EffectType.CRYSTAL_BALL to Port("""
     float dx = x + 0.5 - A.y; float dy = y + 0.5 - A.z; float d = sqrt(dx * dx + dy * dy) / A.x;
     if (d >= 1.0) {
         float4 s = cblur(x, y, B.y);
@@ -247,7 +247,7 @@ float4 cblur(float x, float y, float cs) {
             f4("A", rad, r.centerX() + (g.p("x") - 0.5f) * r.width(), r.centerY() + (g.p("y") - 0.5f) * r.height(), if (g.p("dim") > 0.5f) 0.3f else 0f)
             f4("B", sw, cs.toFloat())
         },
-        ModType.FLY_SCREEN to Port("""
+        EffectType.FLY_SCREEN to Port("""
     float per = A.x; float wt = A.y;
     float mx = x * B.x + y * B.y; float my = y * B.x - x * B.y;
     float fx0 = fract((mx + 0.5 + sin(my / per * 0.7) * per * 0.06) / per); float fy0 = fract((my + 0.5) / per);
@@ -273,7 +273,7 @@ float4 cblur(float x, float y, float cs) {
             setFloatUniform("spk", arr)
             f4("A", per, max(0.6f, per * 0.18f * g.p("thick")), g.amt, ns.toFloat())
         },
-        ModType.SPLIT_DIOPTER to Port("""
+        EffectType.SPLIT_DIOPTER to Port("""
     float k = sm(-A.z, A.z, ((x - B.x) * A.x + (y - B.y) * A.y) * A.w);
     float4 s = here(p);
     if (k <= 0.0) return fin(s);
@@ -288,7 +288,7 @@ float4 cblur(float x, float y, float cs) {
             f4("A", cos(a), sin(a), max(1f, g.p("seam") * g.u * 0.12f), if (g.p("swap") > 0.5f) -1f else 1f)
             f4("B", ox, r.centerY(), cs.toFloat())
         },
-        ModType.POLARIZER to Port("""
+        EffectType.POLARIZER to Port("""
     float4 s = here(p);
     if (none(s)) return fin(s);
     float sd = ((x - B.x) * A.x + (y - B.y) * A.y) / A.z; float band = exp(-sd * sd);
@@ -299,7 +299,7 @@ float4 cblur(float x, float y, float cs) {
             f4("A", cos(th), sin(th), (0.15f + 0.5f * g.p("size")) * min(r.width(), r.height()), g.amt)
             f4("B", r.centerX() + g.p("x") * r.width(), r.centerY() + g.p("y") * r.height())
         },
-        ModType.SCREEN_GLARE to Port("""
+        EffectType.SCREEN_GLARE to Port("""
     float4 o = here(p);
     if (o.a > 0.0) { float l = lum(o.rgb); o = float4(mix(o.rgb, float3(0.55 + l * 0.45, 0.55 + l * 0.45, 0.58 + l * 0.45), B.w), o.a); }
     float lx = x + 0.5 - A.z; float ly = y + 0.5 - A.w;
@@ -315,7 +315,7 @@ float4 cblur(float x, float y, float cs) {
             f4("A", ww, ww * 1.1f, wx, wy)
             f4("B", g.p("glare"), max(2f, ww * 0.06f), max(1.5f, ww * 0.035f), g.amt * 0.6f)
         },
-        ModType.SMUDGED_SCREEN to Port("""
+        EffectType.SMUDGED_SCREEN to Port("""
     float4 s = here(p);
     float dirt = 0.0;
     for (int k = 0; k < 8; k++) {

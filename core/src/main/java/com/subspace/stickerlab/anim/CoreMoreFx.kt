@@ -10,8 +10,8 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.cos
@@ -23,11 +23,11 @@ import kotlin.math.sin
 /** What the later settings of the first effects come down to; every default is the effect as it was. */
 object CoreMore {
     /** Hue cycle: degrees around the color wheel at [t]. */
-    fun hue(m: VisualMod, t: Float): Float =
+    fun hue(m: Effect, t: Float): Float =
         (if (m.i("way") == 1) m.p("range") * sin(TAU * m.i("speed") * t) else 360f * m.i("speed") * t) + m.p("offset")
 
     /** Strobe: how much of the flash is on (0..1), [n] flashes per loop. */
-    fun flash(m: VisualMod, n: Int, t: Float): Float {
+    fun flash(m: Effect, n: Int, t: Float): Float {
         val x = max(0f, cos(TAU * n * t)); val len = m.p("length")
         return when {
             m.i("flash") == 1 -> if (cos(TAU * n * t) > cos(PIF * 0.5f * len)) 1f else 0f
@@ -37,7 +37,7 @@ object CoreMore {
     }
 
     /** Fisheye: how far it bulges at [t]. */
-    fun bulge(m: VisualMod, t: Float): Float {
+    fun bulge(m: Effect, t: Float): Float {
         val sp = m.i("speed")
         if (sp == 0) return m.p("amount")
         val p = 0.5f - 0.5f * cos(TAU * sp * t)
@@ -45,7 +45,7 @@ object CoreMore {
     }
 
     /** Twirl: degrees at [t]. */
-    fun twist(m: VisualMod, t: Float): Float {
+    fun twist(m: Effect, t: Float): Float {
         val sp = m.i("speed")
         return if (sp == 0) m.p("angle") else m.p("angle") * sin(TAU * sp * t) + m.p("base")
     }
@@ -140,13 +140,13 @@ fun Effects.recolored(layer: Layer, cm: ColorMatrix): Layer {
  * Later settings that are the effect as it was on a recolored picture, or with something drawn over
  * it: they hold for every kind of it and on the GPU too. Null = none of them is set.
  */
-fun Effects.drawCoreMore(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out? {
+fun Effects.drawCoreMore(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out? {
     fun with(vararg kv: Pair<String, Float>) = m.copy(params = m.params + kv)
     return when (m.type) {
-        ModType.THRESHOLD -> if (m.i("by") != 0) drawEffect(with("by" to 0f), ctx.withLayer(recolored(ctx.layer, CoreMore.channel(m.i("by")))), c) else null
-        ModType.TOON, ModType.OIL_PAINT, ModType.LOW_RES -> when {
+        EffectType.THRESHOLD -> if (m.i("by") != 0) drawEffect(with("by" to 0f), ctx.withLayer(recolored(ctx.layer, CoreMore.channel(m.i("by")))), c) else null
+        EffectType.TOON, EffectType.OIL_PAINT, EffectType.LOW_RES -> when {
             m.p("sat") != 1f -> drawEffect(with("sat" to 1f), ctx.withLayer(recolored(ctx.layer, ColorMatrices.saturation(m.p("sat")))), c)
-            m.type == ModType.LOW_RES && m.p("lace") > 0f -> {
+            m.type == EffectType.LOW_RES && m.p("lace") > 0f -> {
                 val o = drawEffect(with("lace" to 0f), ctx, c)
                 val row = max(1f, ctx.frame.height() / m.i("lines").coerceAtLeast(8))
                 darkLines(c, row * 2f, 0.5f, m.p("lace") * 0.75f, false)
@@ -154,7 +154,7 @@ fun Effects.drawCoreMore(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out?
             }
             else -> null
         }
-        ModType.JPEG -> {
+        EffectType.JPEG -> {
             val grid = m.p("grid"); val dirt = m.p("dirt")
             if (grid <= 0f && dirt <= 0f) return null
             val o = drawEffect(with("grid" to 0f, "dirt" to 0f), ctx, c)
@@ -191,7 +191,7 @@ private fun Effects.darkLines(c: Canvas, period: Float, share: Float, a: Float, 
 }
 
 /** Posterize by brightness: every pixel keeps its hue and gets one of [n] brightnesses (drawn on the CPU). */
-fun Effects.posterizeLight(ctx: ModContext, c: Canvas, n: Int, bias: Float): Effects.Out {
+fun Effects.posterizeLight(ctx: EffectContext, c: Canvas, n: Int, bias: Float): Effects.Out {
     val tb = CoreMore.steps(n, bias)
     return pixelOp(ctx, c) { src, dst ->
         for (i in src.indices) {
@@ -209,7 +209,7 @@ fun Effects.posterizeLight(ctx: ModContext, c: Canvas, n: Int, bias: Float): Eff
 /** How each channel moves for the split's other color pairs (red, green, blue). */
 private val SPLITS = listOf(floatArrayOf(1f, 0f, -1f), floatArrayOf(1f, -1f, -1f), floatArrayOf(-1f, 1f, -1f), floatArrayOf(-1f, -1f, 1f))
 
-fun Effects.colorSplit(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.colorSplit(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     var d = m.p("amount") * 0.04f * ctx.unit
     if (m.i("speed") > 0) d *= 0.6f + 0.6f * abs(jitter(ctx.t, m.i("speed"), 1.7f))
     if (d < 0.2f) return Effects.Out.NONE

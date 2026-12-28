@@ -56,7 +56,7 @@ import com.subspace.stickerlab.data.ClipKind
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Favorites
 import com.subspace.stickerlab.data.Links
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.Props
 
 /**
@@ -140,7 +140,7 @@ internal fun EffectPropertyPopup(
             }
             act(NodeAction("Delete", Icons.Filled.Delete, DANGER) { vm.deleteMod(modId); onClose() })
         }
-        if (m.type != ModType.NODE_FX) VariantRow(vm, m) { v -> vm.applyVariant(elId, modId, v) }
+        if (m.type != EffectType.NODE_FX) VariantRow(vm, m) { v -> vm.applyVariant(elId, modId, v) }
         if (into != null) Text(
             "Follows " + Props.label(doc, into.source), fontSize = 11.sp, color = MaterialTheme.colorScheme.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )

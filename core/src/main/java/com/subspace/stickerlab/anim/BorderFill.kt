@@ -10,11 +10,11 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.SweepGradient
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.TrackHint
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -29,9 +29,9 @@ object BorderFill {
     /** Borders that are the picture itself redone (blurred, drained, bloomed): there is nothing of their own to fill. */
     private val PICTURE = setOf("BORDER_VIG_DREAMY", "BORDER_VIG_EDGE_BLUR", "BORDER_VIG_SEPIA", "BORDER_VIG_DESAT", "BORDER_GLO_BLOOM")
 
-    private fun fills(t: ModType) = t.name.startsWith("BORDER_") && t.name !in PICTURE
+    private fun fills(t: EffectType) = t.name.startsWith("BORDER_") && t.name !in PICTURE
 
-    fun on(m: VisualMod) = fills(m.type) && m.p("fill") >= 0.5f
+    fun on(m: Effect) = fills(m.type) && m.p("fill") >= 0.5f
 
     fun addTo(defs: MutableList<GenDef>) {
         val extra = listOf(

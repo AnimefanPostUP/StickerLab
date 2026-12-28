@@ -5,7 +5,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
@@ -28,10 +28,10 @@ object GpuRecolorsGen {
     private fun fb(x: String, y: String, s: Int) =
         "(gnoise($x, $y, ${s}.0) * 0.57 + gnoise(($x) * 2.03, ($y) * 2.03, ${s + 7}.0) * 0.29 + gnoise(($x) * 4.1, ($y) * 4.1, ${s + 13}.0) * 0.14)"
 
-    val RECOLORS: Map<ModType, Port> get() = BASE + MORE
+    val RECOLORS: Map<EffectType, Port> get() = BASE + MORE
 
-    private val BASE: Map<ModType, Port> = mapOf(
-        ModType.GLOW_IN_DARK to rc("""
+    private val BASE: Map<EffectType, Port> = mapOf(
+        EffectType.GLOW_IN_DARK to rc("""
     float g = A.x * (0.25 + 0.75 * pow(A.z > 1.5 ? 1.0 : (A.z > 0.5 ? clamp(1.0 - lum(c.rgb), 0.0, 1.0) : lum(c.rgb)), 1.3));
     return float4(
         c.r * (1.0 - A.y) * 0.95 + glc.r * g,
@@ -43,7 +43,7 @@ object GpuRecolorsGen {
             f4("A", glow * g.amt * 1.5f, g.p("dark") * (1f - light), g.i("glows").toFloat())
             color4("glc", g.col("color"))
         },
-        ModType.MOIRE to rc("""
+        EffectType.MOIRE to rc("""
     float dx = x + 0.5 - ctr.x; float dy = y + 0.5 - ctr.y;
     float ex = dx - B.x * 2.0 * A.z; float ey = dy - B.x * 2.0 * A.w;
     float v1 = 0.5 + 0.5 * cos(T * (B.y > 0.5 ? length(float2(dx, dy)) : dx * A.x + dy * A.y) / B.x);
@@ -55,7 +55,7 @@ object GpuRecolorsGen {
             f4("A", cos(a1), sin(a1), cos(a2), sin(a2)); f4("B", per, g.i("pattern").toFloat())
             color4("ink", g.col("color"))
         },
-        ModType.ANTIQUE_PHOTO to rc("""
+        EffectType.ANTIQUE_PHOTO to rc("""
     float d = length(float2(x, y) - ctr) / B.y;
     float vig = 1.0 - amt * 0.65 * sm(0.45, 1.2, d) * A.w;
     float fl = A.y;
@@ -74,7 +74,7 @@ object GpuRecolorsGen {
             val fl = if (g.sp == 0) 1f else 1f + 0.06f * g.tnoise(g.sp, 0.3f)
             f4("A", b(g.i("style") == 1), fl, max(1f, g.u * 0.004f), g.p("vignette")); val tn = antiqueTone(g.i("tone")); f4("C", tn[0], tn[1], tn[2]); f4("B", 0f, g.rad * 1.4f)
         },
-        ModType.SEQUIN_FLIP to rc("""
+        EffectType.SEQUIN_FLIP to rc("""
     float s = A.x; float rs = A.y;
     float j = floor(y / rs); float xo = mod(j, 2.0) > 0.5 ? s * 0.5 : 0.0;
     float i = floor((x - xo) / s);
@@ -98,7 +98,7 @@ object GpuRecolorsGen {
             f4("A", s, s * 0.87f, cos(a), sin(a)); f4("B", g.rad * 2f, b(g.sp != 0), g.sp * g.t, g.i("shape").toFloat())
             color4("other", g.col("color"))
         },
-        ModType.RADAR_REVEAL to rc("""
+        EffectType.RADAR_REVEAL to rc("""
     float a = fract(turnsOf(y - ctr.y, x - ctr.x) + 0.25);
     if (A.z > 1.5) a = fract(a * A.z);
     if (a > A.x) return float4(0.0);
@@ -107,8 +107,8 @@ object GpuRecolorsGen {
         },
     )
 
-    val MORE: Map<ModType, Port> = mapOf(
-        ModType.GUILLOCHE to rc("""
+    val MORE: Map<EffectType, Port> = mapOf(
+        EffectType.GUILLOCHE to rc("""
     float dx = x + 0.5 - ctr.x; float dy = y + 0.5 - ctr.y;
     float r = shapeLen(dx, dy, B.y); float a = turnsOf(dy, dx); float k = B.x * clamp(r / rad, 0.0, 1.0);
     float v1 = 0.5 + 0.5 * cos(T * (r / A.x + k * sin(T * (a * A.y + A.z))));
@@ -122,7 +122,7 @@ object GpuRecolorsGen {
             f4("B", g.p("wave"), g.i("shape").toFloat())
             color4("ink0", g.col("ink")); color4("pap0", g.col("paper"))
         },
-        ModType.TURING_PATTERN to rc("""
+        EffectType.TURING_PATTERN to rc("""
     float sc = A.x;
     if (B.y != 1.0) { float x0 = x; x = (x0 * C.x + y * C.y) * B.y; y = (y * C.x - x0 * C.y) / B.y; }
     float wx = x / sc + B.z * ${fb("x / (A.x * 4.0) + A.z", "y / (A.x * 4.0) + A.w", 0)};
@@ -138,7 +138,7 @@ object GpuRecolorsGen {
             val ta = g.p("angle") * PIF / 180f
             f4("B", b(g.p("own") > 0.5f), 2f.pow(g.p("stretch")), g.p("bend"), b(g.i("base") == 1)); f4("C", cos(ta), sin(ta)); color4("gc", g.col("ground")); color4("pc", g.col("color"))
         },
-        ModType.CRAQUELURE to rc("""
+        EffectType.CRAQUELURE to rc("""
     float sc = A.x;
     float jx = x + (gnoise(x / sc, y / sc, 4.0) - 0.5) * sc * 0.6; float jy = y + (gnoise(x / sc, y / sc, 8.0) - 0.5) * sc * 0.6;
     float3 v1 = vor(jx, jy, sc, 0.0); float e1 = 1.0 - sm(0.0, 0.05 * A.y, v1.y);
@@ -149,7 +149,7 @@ object GpuRecolorsGen {
     return mixRgb(float4(clamp(base * k, 0.0, 1.0), c.a), cc.rgb, crack * (0.4 + 0.6 * amt));""", "uniform float4 cc;\nuniform float4 vn;\n") { g ->
             f4("A", max(3f, (0.02f + g.p("size") * 0.1f) * g.u), g.p("width"), g.p("fine")); color4("vn", g.col("varnish")); color4("cc", g.col("color"))
         },
-        ModType.LIQUID_FILL to rc("""
+        EffectType.LIQUID_FILL to rc("""
     float sy = A.x + A.y * sin(T * ((x - B.x) / (A.w * 0.6) + 2.0 * t)) + A.z * (x - B.y) / A.w;
     if (y + 0.5 < sy) return B.w > 0.5 ? float4(c.r * 0.8, c.g * 0.8, c.b * 0.85, c.a) : c;
     float depth = clamp((y - sy) / max(1.0, B.z), 0.0, 1.0);
@@ -177,7 +177,7 @@ object GpuRecolorsGen {
             f4("A", ys, amp, tilt, bw); f4("B", bn.left, bn.centerX(), bh, b(g.p("empty") > 0.5f)); f4("C", max(1f, g.u * 0.006f), b(g.p("two") > 0.5f))
             color4("lc", g.col("color")); color4("dc", g.col("deep"))
         },
-        ModType.PETRIFY to rc("""
+        EffectType.PETRIFY to rc("""
     float sc = A.z; float edge = A.y; float front = A.x;
     float yy = (A.w < 0.5 ? y : (A.w < 1.5 ? bnd.y + bnd.w - y : (A.w < 2.5 ? bnd.x + bnd.z - x : x))) + (gnoise(x / (sc * 3.0), y / (sc * 3.0), 5.0) - 0.5) * edge * 2.0;
     float k = sm(front - edge * 0.5, front + edge * 0.5, yy);
@@ -195,7 +195,7 @@ object GpuRecolorsGen {
             f4("B", g.p("cracks"))
             color4("stone", g.col("color"))
         },
-        ModType.PLASMA_SKIN to rc("""
+        EffectType.PLASMA_SKIN to rc("""
     float fx = (x - A.z) / A.x; float fy = (y - A.w) / A.x;
     float v = sin(fx + A.y) + sin(fy * 0.8 - A.y) + sin((fx + fy) * 0.6 + A.y) + sin(length(float2(x, y) - ctr) / A.x - A.y);
     float k = clamp(0.5 + 0.125 * v, 0.0, 1.0);
@@ -206,7 +206,7 @@ object GpuRecolorsGen {
             f4("B", g.p("lines"), g.p("bright")); color4("fl", g.col("core"))
             color4("ca", g.col("a")); color4("cb", g.col("b"))
         },
-        ModType.MOSS to rc("""
+        EffectType.MOSS to rc("""
     float v = ${fb("x / A.x", "y / A.x", 3)};
     if (B.x > 0.5) v += (clamp((y - bnd.y) / max(1.0, bnd.w - bnd.y), 0.0, 1.0) - 0.5) * (B.x > 1.5 ? -0.7 : 0.7);
     float k = sm(A.y - A.z, A.y + A.z, v);
@@ -220,7 +220,7 @@ object GpuRecolorsGen {
             f4("B", g.i("grow").toFloat())
             color4("g1", g.col("a")); color4("g2", g.col("b"))
         },
-        ModType.DENIM to rc("""
+        EffectType.DENIM to rc("""
     float tw = 0.5 + 0.5 * sin(T * (B.x < 0.5 || (B.x > 1.5 && mod(floor(x / (A.x * 8.0)), 2.0) < 0.5) ? x - y : x + y) / A.x);
     float fleck = ghash(floor(x / 2.0), y, 3.0) > B.y ? 0.35 : 0.0;
     float worn = A.y * sm(0.45, 0.8, ${fb("x / A.z", "y / (A.z * 0.6)", 9)});
@@ -231,7 +231,7 @@ object GpuRecolorsGen {
             f4("B", g.i("weave").toFloat(), 1f - g.p("flecks")); color4("thr", g.col("thread"))
             color4("indigo", g.col("color"))
         },
-        ModType.CARDBOARD to rc("""
+        EffectType.CARDBOARD to rc("""
     float ridge = 0.5 + 0.5 * sin(T * (A.w > 0.5 ? x : y) / A.x);
     float fib = gnoise(x / (A.z * 6.0), y / A.z, 3.0) * 0.6 + ghash(x, y, 4.0) * 0.4;
     float3 base = sh14(kraft.rgb, 0.86 + 0.12 * B.x * ridge + 0.12 * B.y * (fib - 0.5));
@@ -240,7 +240,7 @@ object GpuRecolorsGen {
             f4("A", max(3f, (0.01f + g.p("size") * 0.04f) * g.u), g.p("print"), max(2f, g.u * 0.01f), b(g.i("dir") == 1)); f4("B", g.p("ridges"), g.p("fibers"))
             color4("kraft", g.col("color"))
         },
-        ModType.GRANITE to rc("""
+        EffectType.GRANITE to rc("""
     float gx = floor(x / (A.x * A.w)); float gy = floor(y / A.x);
     float hv = ghash(gx, gy, 3.0);
     float3 grain;
@@ -254,7 +254,7 @@ object GpuRecolorsGen {
             color4("fd", g.col("dark")); color4("fw", g.col("light")); color4("ft", g.col("third"))
             color4("base", g.col("color"))
         },
-        ModType.CONCRETE to rc("""
+        EffectType.CONCRETE to rc("""
     float gi = floor(x / A.x); float gj = floor(y / A.x);
     float hole = 0.0;
     if (ghash(gi, gj, 5.0) > B.x) {
@@ -272,7 +272,7 @@ object GpuRecolorsGen {
             f4("B", 1f - g.p("holes"), g.i("seams").toFloat(), max(4f, g.p("seamSize") * g.u), max(0.7f, g.u * 0.004f))
             color4("base", g.col("color"))
         },
-        ModType.TREE_BARK to rc("""
+        EffectType.TREE_BARK to rc("""
     float x0 = x; x = x0 * B.x + y * B.y; y = y * B.x - x0 * B.y;
     float v = gnoise(x / A.x, y / (A.x * 7.0 * A.z), 3.0) * 0.75 + gnoise(x / (A.x * 0.4), y / (A.x * 3.0 * A.z), 4.0) * 0.25;
     float groove = 1.0 - clamp(abs(v - 0.5) * 7.0, 0.0, 1.0);
@@ -283,7 +283,7 @@ object GpuRecolorsGen {
             val ta = g.p("angle") * PIF / 180f; f4("B", cos(ta), sin(ta)); color4("crk", g.col("crack"))
             color4("bark", g.col("color"))
         },
-        ModType.SCALES to rc("""
+        EffectType.SCALES to rc("""
     float px = x + 0.5; float py = B.x > 0.5 ? -(y + 0.5) : y + 0.5;
     float j0 = floor(py / A.x); float best = -1.0;
     for (int jj = 0; jj < 3; jj++) {
@@ -305,7 +305,7 @@ object GpuRecolorsGen {
             f4("A", s, g.p("irid"), s * 0.78f, if (g.sp == 0) 0f else g.n * g.t)
             f4("B", b(g.i("lay") == 1), g.p("depth"), b(g.i("own") == 1)); color4("C", g.col("color"))
         },
-        ModType.PALETTE_GLITCH to rc("""
+        EffectType.PALETTE_GLITCH to rc("""
     float idx = min(A.x - 1.0, floor(lum(c.rgb) * A.x));
     float3 tgt = pal[0].rgb;
     for (int i = 0; i < 8; i++) { if (float(i) == idx) tgt = pal[i].rgb; }
@@ -318,7 +318,7 @@ object GpuRecolorsGen {
             }
             setFloatUniform("pal", pal); f4("A", lv.toFloat())
         },
-        ModType.BASKET_WEAVE to rc("""
+        EffectType.BASKET_WEAVE to rc("""
     float x0 = x; x = x0 * B.x + y * B.y; y = y * B.x - x0 * B.y;
     float i0 = floor(x / A.x); float j0 = floor(y / A.x);
     float lx = x / A.x - i0; float ly = y / A.x - j0;

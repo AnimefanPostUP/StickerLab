@@ -9,10 +9,10 @@ import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.Grabs
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModSpace
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectSpace
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /**
  * Trail nodes put together from a stack of the plain images they get, one per frame: each step
@@ -26,7 +26,7 @@ internal class TrailStack private constructor(
     private val r: FrameRenderer, private val src: ImageSource, private val doc: AnimDoc, private val n: Int, private val cameraView: Boolean,
     private val trails: List<Trail>, private val kept: Images,
 ) {
-    private class Trail(val name: String, val node: String, val frames: List<VisualMod>)
+    private class Trail(val name: String, val node: String, val frames: List<Effect>)
 
     /** Where the element is in the frame, and its unit (px): what a Trail turns, grows and moves by. */
     class Place(val x: Float, val y: Float, val unit: Float)
@@ -80,10 +80,10 @@ internal class TrailStack private constructor(
         private const val PLAIN = "\u0001plain:"
 
         /** Is [m] drawn for the image a Trail gets? */
-        fun drawing(m: VisualMod) = m.graph?.view?.startsWith(PLAIN) == true
+        fun drawing(m: Effect) = m.graph?.view?.startsWith(PLAIN) == true
 
-        private fun nodes(m: VisualMod) = if (m.on && m.type == ModType.NODE_FX) m.graph?.nodes.orEmpty().filter { !it.muted } else emptyList()
-        private fun trail(m: VisualMod) = nodes(m).firstOrNull { it.type == NodeLib.TRAIL }
+        private fun nodes(m: Effect) = if (m.on && m.type == EffectType.NODE_FX) m.graph?.nodes.orEmpty().filter { !it.muted } else emptyList()
+        private fun trail(m: Effect) = nodes(m).firstOrNull { it.type == NodeLib.TRAIL }
 
         /** The effects of [el] up to its Trail node, showing what goes into it. */
         private fun plain(el: Element): List<Buffers.Write> {
@@ -93,7 +93,7 @@ internal class TrailStack private constructor(
             val m = mods[i]; val g = m.graph!!; val t = trail(m)!!
             val at = PLAIN + t.id
             val only = m.copy(
-                opacity = 1f, clip = false, blend = ModBlend.REPLACE, space = if (m.space == ModSpace.PER_PARTICLE) ModSpace.SYSTEM else m.space,
+                opacity = 1f, clip = false, blend = ModBlend.REPLACE, space = if (m.space == EffectSpace.PER_PARTICLE) EffectSpace.SYSTEM else m.space,
                 graph = g.copy(
                     nodes = g.nodes + GNode(at, NodeLib.BUFFER_WRITE), view = at,
                     links = g.links + g.links.filter { it.to == t.id && it.input == "image" }.map { it.copy(to = at) },
@@ -115,7 +115,7 @@ internal class TrailStack private constructor(
             val used = all.flatMap { it.mods }
             // pictures handed from one effect to another: a frame's images may hold trails themselves
             val hands = setOf(NodeLib.BUFFER_READ, NodeLib.BUFFER_WRITE, Grabs.STORE, Grabs.READ)
-            if (used.any { m -> m.on && (m.type == ModType.GRAB_PASS || m.type == ModType.MASK) || nodes(m).any { it.type in hands } }) return null
+            if (used.any { m -> m.on && (m.type == EffectType.GRAB_PASS || m.type == EffectType.MASK) || nodes(m).any { it.type in hands } }) return null
             if (all.any { el -> el.mods.sumOf { m -> nodes(m).count { it.type == NodeLib.TRAIL } } > 1 }) return null
             val on = all.filter { el -> el.mods.any { trail(it) != null } }
             if (on.isEmpty() || on.size > 1 && doc.camera in on) return null

@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.anim.GpuBatch2.port
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The shaders of `ext/Batch2BFx.kt` (see [GpuBatch2]). */
 internal object GpuBatch2b {
@@ -31,7 +31,7 @@ float brickAt(float i, float j) {
 """
 
     val PORTS = mapOf(
-        port(ModType.SPRITE_FLICKER, """
+        port(EffectType.SPRITE_FLICKER, """
     float cell = A.y; float flip = A.z; float ph = A.w;
     float i = floor((X - ctr.x) / cell); float j = floor((Y - ctr.y) / cell);
     float mx = ctr.x + (i + 0.5) * cell; float my = ctr.y + (j + 0.5) * cell;
@@ -48,7 +48,7 @@ float brickAt(float i, float j) {
     }
     return o;"""),
 
-        port(ModType.TILE_MAP_STYLE, """
+        port(EffectType.TILE_MAP_STYLE, """
     float cell = A.y; float ph = A.z;
     float i = floor((X - ctr.x) / cell); float j = floor((Y - ctr.y) / cell);
     float4 pic = avg(ctr.x + i * cell, ctr.y + j * cell, cell, cell);
@@ -86,7 +86,7 @@ float brickAt(float i, float j) {
     if (px < 0.5 || py < 0.5) k *= 1.0 - D.z;
     return solid(c * k);"""),
 
-        port(ModType.MODE7_FLOOR, """
+        port(EffectType.MODE7_FLOOR, """
     float e = A.x; float ph = A.y; float scale = A.z;
     float hy = bnd.y + (bnd.w - bnd.y) * C.x;
     float bw = max(2.0, bnd.z - bnd.x); float bh = max(2.0, bnd.w - bnd.y);
@@ -106,7 +106,7 @@ float brickAt(float i, float j) {
     o = mix(o, pic.rgb, pic.a);
     return solid(mix(o, warm, 1.0 - sm(0.0, e * 0.22, dy)));"""),
 
-        port(ModType.ASCII_COLOR_MATRIX, """
+        port(EffectType.ASCII_COLOR_MATRIX, """
     float cw = A.y; float ch = cw * 1.45; float ph = A.z;
     float i = floor((X - ctr.x) / cw); float j = floor((Y - ctr.y) / ch);
     float x0 = ctr.x + i * cw; float y0 = ctr.y + j * ch;
@@ -122,7 +122,7 @@ float brickAt(float i, float j) {
     float3 o = mul3(sat(pic.rgb, 1.5), 1.05 + 0.35 * head);
     return solid(mix(o, float3(0.8, 1.0, 0.85), head * head * 0.6));"""),
 
-        port(ModType.BRAILLE_DOTS, """
+        port(EffectType.BRAILLE_DOTS, """
     float cw = A.y; float ch = cw * 2.0; float ph = A.z;
     float hf = cw * 0.5;
     float i = floor((X - ctr.x) / hf); float j = floor((Y - ctr.y) / hf);
@@ -141,7 +141,7 @@ float brickAt(float i, float j) {
     float3 c = lit ? (A.w > 0.5 ? mix(sat(pic.rgb, 1.3), float3(1.0), 0.15) : c1.rgb) : mix(c2.rgb, float3(1.0), 0.25);
     return over(float4(c, cover), o);"""),
 
-        port(ModType.HEX_DUMP, """
+        port(EffectType.HEX_DUMP, """
     float e = A.x; float cw = A.y; float ch = cw * 1.6; float shift = A.z;
     float l = bnd.x - cw * 5.5; float tp = bnd.y - e * 0.08; float r = bnd.z + e * 0.08; float bt = bnd.w + e * 0.08;
     if (least4(X - l, r - X, Y - tp, bt - Y) < 0.0) return float4(0.0);
@@ -160,7 +160,7 @@ float brickAt(float i, float j) {
     if (addr) return float4(0.55, 0.6, 0.68, 1.0);
     return solid(pic.a > 0.5 ? mix(sat(pic.rgb, 1.4), float3(1.0), 0.3) : c1.rgb * D.y);"""),
 
-        port(ModType.BINARY_SKIN, """
+        port(EffectType.BINARY_SKIN, """
     if (none(s)) return float4(0.0);
     float cw = A.y; float ch = cw * 1.3; float move = A.z;
     float i = floor((X - ctr.x) / cw);
@@ -181,7 +181,7 @@ float brickAt(float i, float j) {
     o = row > 6.5 ? mix(o, float3(1.0), D.y) : mul3(o, 0.65 + row * 0.06);
     return float4(o, s.a);"""),
 
-        port(ModType.PUNCH_CARD, """
+        port(EffectType.PUNCH_CARD, """
     float e = A.x; float cw = A.y; float ch = cw * 1.6; float ph = A.z;
     float l = bnd.x - e * 0.13; float tp = bnd.y - e * 0.11; float r = bnd.z + e * 0.13; float bt = bnd.w + e * 0.11;
     float over = max(0.0, cw * (D.y - 1.0));
@@ -206,7 +206,7 @@ float brickAt(float i, float j) {
     }
     return solid(o);"""),
 
-        port(ModType.STITCH_CHART, """
+        port(EffectType.STITCH_CHART, """
     float e = A.x; float cell = A.y; float ph = A.z;
     float l = bnd.x - e * 0.08; float tp = bnd.y - e * 0.08; float r = bnd.z + e * 0.08; float bt = bnd.w + e * 0.08;
     float hl = D.z > 0.5 ? l + ph * (r - l) : tp + ph * (bt - tp);
@@ -235,7 +235,7 @@ float brickAt(float i, float j) {
     if (A.w > 0.5 && abs((D.z > 0.5 ? ctr.x + (i + 0.5) * cell : ctr.y + (j + 0.5) * cell) - hl) < cell * 0.5) o = mix(o, c2.rgb, D.w);
     return solid(o);"""),
 
-        port(ModType.LEGO_PLATE, """
+        port(EffectType.LEGO_PLATE, """
     float e = A.x; float cell = A.y;
     float lx0 = cos(A.z); float ly0 = sin(A.z);
     float gl = floor((bnd.x - e * 0.08 - ctr.x) / cell) * cell + ctr.x; float gt = floor((bnd.y - e * 0.08 - ctr.y) / cell) * cell + ctr.y;
@@ -265,7 +265,7 @@ float brickAt(float i, float j) {
     }
     return solid(o);""", BRICKS),
 
-        port(ModType.PERLER_MELT, """
+        port(EffectType.PERLER_MELT, """
     float cell = A.y; float melt = A.z;
     float i = floor((X - ctr.x) / cell); float j = floor((Y - ctr.y) / cell);
     float d1 = 1e6; float d2 = 1e6; float3 best = float3(0.0); float hole = 1e6;
@@ -287,7 +287,7 @@ float brickAt(float i, float j) {
     if (d2 < rr) k *= 0.82 + 0.18 * sm(0.0, cell * 0.22, d2 - d1);
     return float4(mul3(sat(best, 1.15), k), cover * (1.0 - inHole));"""),
 
-        port(ModType.PEGBOARD, """
+        port(EffectType.PEGBOARD, """
     float e = A.x; float cell = A.y; float ph = A.z;
     float l = bnd.x - e * 0.1; float tp = bnd.y - e * 0.1; float r = bnd.z + e * 0.1; float bt = bnd.w + e * 0.1;
     if (least4(X - l, r - X, Y - tp, bt - Y) < 0.0) return float4(0.0);
@@ -314,7 +314,7 @@ float brickAt(float i, float j) {
     }
     return solid(o);"""),
 
-        port(ModType.LED_CUBE, """
+        port(EffectType.LED_CUBE, """
     float e = A.x; float cell = A.y; float s1 = A.z; float k1 = A.w;
     float hw = (bnd.z - bnd.x) * 0.5 + e * 0.1; float hh = (bnd.w - bnd.y) * 0.5 + e * 0.1;
     float bx = (bnd.x + bnd.z) * 0.5; float by = (bnd.y + bnd.w) * 0.5;
@@ -342,7 +342,7 @@ float brickAt(float i, float j) {
     }
     return o;"""),
 
-        port(ModType.FLIP_DISC_BOARD, """
+        port(EffectType.FLIP_DISC_BOARD, """
     float e = A.x; float cell = A.y; float ph = A.z;
     float l = bnd.x - e * 0.08; float tp = bnd.y - e * 0.08; float r = bnd.z + e * 0.08; float bt = bnd.w + e * 0.08;
     if (least4(X - l, r - X, Y - tp, bt - Y) < 0.0) return float4(0.0);
@@ -365,7 +365,7 @@ float brickAt(float i, float j) {
     float3 face = lit ? mul3(c1.rgb, shade) : float3(0.16, 0.16, 0.18) * shade;
     return solid(mix(float3(0.07, 0.07, 0.08), face, cov(d)));"""),
 
-        port(ModType.SPLIT_FLAP_IMAGE, """
+        port(EffectType.SPLIT_FLAP_IMAGE, """
     float e = A.x; float cw = A.y; float ch = cw * 1.35; float ph = A.z;
     float l = bnd.x - e * 0.07; float tp = bnd.y - e * 0.07; float r = bnd.z + e * 0.07; float bt = bnd.w + e * 0.07;
     if (least4(X - l, r - X, Y - tp, bt - Y) < 0.0) return float4(0.0);
@@ -396,7 +396,7 @@ float brickAt(float i, float j) {
     if (abs(ly - 0.5) < 0.09 && (lx < 0.12 || lx > 0.88)) return float4(0.55, 0.55, 0.58, 1.0);
     return solid(tc * k);"""),
 
-        port(ModType.SAND_MANDALA, """
+        port(EffectType.SAND_MANDALA, """
     float e = A.x; float ring = A.y; float move = A.z; float petals = A.w; float grain = B.x;
     float big = e * D.w;
     float gx = floor((X - ctr.x) / grain); float gy = floor((Y - ctr.y) / grain);
@@ -417,7 +417,7 @@ float brickAt(float i, float j) {
     if (fk < 0.1) o = float3(0.97, 0.93, 0.8);
     return solid(o * (1.0 + (0.42 * ghash(gx, gy, 3.0) - 0.22) * D.z));"""),
 
-        port(ModType.SCRATCHBOARD, """
+        port(EffectType.SCRATCHBOARD, """
     if (none(s)) return float4(0.0);
     float e = A.x; float gap = A.y; float ph = A.z;
     float dx = X - ctr.x; float dy = Y - ctr.y + e * 0.12;
@@ -440,7 +440,7 @@ float brickAt(float i, float j) {
     if (D.w > 0.5 && (tap(X - d0, Y - d0).a < 0.5 || tap(X + d0, Y + d0).a < 0.5)) k = max(k, fract(q * 2.0) < 0.6 ? 1.0 : 0.0);
     return float4(mix(c1.rgb, c2.rgb, k), s.a);"""),
 
-        port(ModType.BATIK_CRACKLE, """
+        port(EffectType.BATIK_CRACKLE, """
     if (none(s)) return float4(0.0);
     float e = A.x; float cell = A.y; float crack = A.z;
     float dx = X - ctr.x; float dy = Y - ctr.y;
@@ -460,7 +460,7 @@ float brickAt(float i, float j) {
     }
     return float4(o, s.a);"""),
 
-        port(ModType.PAPER_QUILLING, """
+        port(EffectType.PAPER_QUILLING, """
     float cell = A.y; float ph = A.z;
     float rowH = cell * 0.87;
     float j0 = floor((Y - ctr.y) / rowH);
@@ -491,7 +491,7 @@ float brickAt(float i, float j) {
     float3 c = wide > 0.0 ? mix(bs, mul3(light, edge), wide) : bs;
     return over(float4(c, cov(bd - rr) * max(none(s) ? 0.0 : 1.0, wide)), o);"""),
 
-        port(ModType.MARBLED_PAPER, """
+        port(EffectType.MARBLED_PAPER, """
     if (none(s)) return float4(0.0);
     float e = A.x; float band = A.y; float ph = A.z; float swirl = A.w;
     float dx = X - ctr.x; float dy = Y - ctr.y;

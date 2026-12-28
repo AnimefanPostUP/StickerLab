@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -15,9 +15,9 @@ import kotlin.math.sqrt
 object GpuWarpsGen {
     private const val TAUF = 6.2831855f
 
-    val PORTS: Map<ModType, Port> = mapOf(
+    val PORTS: Map<EffectType, Port> = mapOf(
         // A = (bubbles, base radius, n), amt = bulge
-        ModType.BOILING to Port("""
+        EffectType.BOILING to Port("""
     if (amt <= 0.0) return o;
     for (int k = 0; k < 40; k++) {
         float fk = float(k);
@@ -43,7 +43,7 @@ object GpuWarpsGen {
             f4("B", g.p("rise") * 0.4f * g.bounds.height(), if (g.i("way") == 1) -1f else 1f)
         },
         // A = (shift, strip width, strips, height), B = (bottom, left, on)
-        ModType.SHREDDER to Port("""
+        EffectType.SHREDDER to Port("""
     if (B.z < 0.5) return o;
     o.y = y - A.x;
     if (y > B.x) {
@@ -61,7 +61,7 @@ object GpuWarpsGen {
             f4("C", 0.15f * g.p("curl"), if (g.p("cut") == 0.12f) 0.88f else 1f - g.p("cut"))
         },
         // A = (tiles across, tile size, rows, order), B = (left, top, shown, max dist), on when B.z < 0.999
-        ModType.FLIP_TILES to Port("""
+        EffectType.FLIP_TILES to Port("""
     if (B.z >= 0.999) return o;
     float ti = floor((x - B.x) / A.y); float tj = floor((y - B.y) / A.y);
     float dl;
@@ -83,7 +83,7 @@ object GpuWarpsGen {
             f4("B", g.bounds.left, g.bounds.top, f, maxd)
         },
         // A = (dir x, dir y, half, width), B = (smear, pos, env)
-        ModType.SMUDGE to Port("""
+        EffectType.SMUDGE to Port("""
     if (B.z <= 0.0) return o;
     float dx = x - (bnd.x + bnd.z) * 0.5; float dy = y - (bnd.y + bnd.w) * 0.5;
     float s = dx * A.x + dy * A.y; float pp = -dx * A.y + dy * A.x;
@@ -102,7 +102,7 @@ object GpuWarpsGen {
             f4("C", g.p("wavy") * 0.12f * g.u)
         },
         // A = (dir x, dir y, half, drag), B = (streaks, blade, row scale)
-        ModType.SQUEEGEE to Port("""
+        EffectType.SQUEEGEE to Port("""
     float dx = x - (bnd.x + bnd.z) * 0.5; float dy = y - (bnd.y + bnd.w) * 0.5;
     float pp = -dx * A.y + dy * A.x;
     float s = dx * A.x + dy * A.y - B.w * pp * pp;
@@ -120,7 +120,7 @@ object GpuWarpsGen {
             f4("B", g.p("streaks"), blade, max(2f, g.u * 0.01f * g.p("grain")), g.p("bend") / half)
         },
         // A = (run length, density, streak width, n)
-        ModType.RAIN_WASH to Port("""
+        EffectType.RAIN_WASH to Port("""
     float col = floor(((B.x > 0.5 ? y : x) + B.z * sin((B.x > 0.5 ? x : y) * T / (u * 0.25))) / A.z);
     if (ghash(col, 1.0, 0.0) > A.y) return o;
     float k = ghash(col, 2.0, 0.0);
@@ -130,7 +130,7 @@ object GpuWarpsGen {
             f4("B", b(g.i("dir") > 1), if (g.i("dir") % 2 == 1) -1f else 1f, g.p("wavy") * g.u * 0.03f)
         },
         // A = (radius, step)
-        ModType.SCATTER_BLUR to Port("""
+        EffectType.SCATTER_BLUR to Port("""
     float xi = floor(floor(x) / A.z); float yi = floor(floor(y) / A.z);
     o.x = x + (ghash(xi, yi, A.y * 2.0) - 0.5) * 2.0 * A.x * B.x;
     o.y = y + (ghash(xi, yi, A.y * 2.0 + 1.0) - 0.5) * 2.0 * A.x * B.y;""") { g ->
@@ -138,7 +138,7 @@ object GpuWarpsGen {
             f4("B", b(g.i("way") != 2), b(g.i("way") != 1))
         },
         // A = (line y, band height, offset, row height), B = (step)
-        ModType.SCAN_GLITCH to Port("""
+        EffectType.SCAN_GLITCH to Port("""
     float s = B.y < 0.5 ? y : (B.y < 1.5 ? B.z - y : (B.y < 2.5 ? x : B.z - x));
     float d = s - A.x;
     if (d < -A.y || d > A.y * 5.0 * B.w) return o;
@@ -151,7 +151,7 @@ object GpuWarpsGen {
             f4("C", g.p("line"))
         },
         // A = (band height, density, step, mirror x)
-        ModType.MIRROR_GLITCH to Port("""
+        EffectType.MIRROR_GLITCH to Port("""
     float b = floor((B.y > 0.5 ? x : y) / A.x);
     if (ghash(b, A.z, 5.0) > A.y) return o;
     if (ghash(b, A.z, 6.0) < B.x) o.x = B.y > 0.5 ? 2.0 * (b + 0.5) * A.x - x : 2.0 * A.w - x;
@@ -160,7 +160,7 @@ object GpuWarpsGen {
             f4("B", when (g.i("flip")) { 1 -> 2f; 2 -> -1f; else -> 0.6f }, g.i("dir").toFloat())
         },
         // A = (cx, cy, big, twist), B = (ring period, n)
-        ModType.HYPNOTIZED to Port("""
+        EffectType.HYPNOTIZED to Port("""
     float dx = x - A.x; float dy = y - A.y; float d = length(float2(dx, dy));
     float c = 1.0 - clamp(d / A.z, 0.0, 1.0);
     float a = A.w * c * c;
@@ -172,7 +172,7 @@ object GpuWarpsGen {
             f4("B", max(4f, (0.04f + g.p("size") * 0.15f) * big), g.n.toFloat(), g.p("glow"))
         },
         // A = (drip width, melted, height, top), B = (on)
-        ModType.MELT_AWAY to Port("""
+        EffectType.MELT_AWAY to Port("""
     if (B.x < 0.5) return o;
     float i0 = floor(x / A.x); float fx0 = fract(x / A.x);
     float d0 = ghash(i0, 5.0, 0.0); float d1 = ghash(i0 + 1.0, 5.0, 0.0);
@@ -186,7 +186,7 @@ object GpuWarpsGen {
             f4("B", b(f < 0.999f), b(g.i("dir") == 1), g.bounds.bottom)
         },
         // A = (strip height, top, shown, step), B = (on, melted)
-        ModType.GLITCH_IN to Port("""
+        EffectType.GLITCH_IN to Port("""
     if (B.x < 0.5) return o;
     bool down = B.z > 0.5;
     float b = floor(((down ? x : y) - A.y) / A.x);

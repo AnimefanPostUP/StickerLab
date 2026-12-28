@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -31,8 +31,8 @@ float q11bayer(float x, float y) {
         0x1F4FB5, 0x0F2A63, 0x8E4DBF, 0xF58FC0, 0xE8457E, 0x8A5A33, 0xC99665, 0xF2C9A0, 0x57D5C2, 0xB9E25A, 0x5C3A1E, 0xF0A3A3,
     )
 
-    val PORTS: Map<ModType, Port> = mapOf(
-        ModType.RISOGRAPH to Port("""
+    val PORTS: Map<EffectType, Port> = mapOf(
+        EffectType.RISOGRAPH to Port("""
     float4 s1 = smp(x + 0.5 - A.x, y + 0.5 - A.y); float4 s2 = smp(x + 0.5 - A.z, y + 0.5 - A.w);
     float al = max(s1.a, s2.a);
     if (al < 0.5 / 255.0) return half4(0);
@@ -59,7 +59,7 @@ float q11bayer(float x, float y) {
             f4("B", g.p("grain"), gs, k.toFloat(), g.p("ink")); f4("C", if (g.i("dots") == 1) gs * 5f else 0f)
             color4("q11c1", g.col("ink1")); color4("q11c2", g.col("ink2")); color4("q11pap", g.col("paper"))
         },
-        ModType.PHOTOCOPY to Port("""
+        EffectType.PHOTOCOPY to Port("""
     float dx = x + 0.5 - ctr.x; float dy = y + 0.5 - ctr.y;
     float4 s = smp(ctr.x + dx * A.x - dy * A.y - A.z, ctr.y + dx * A.y + dy * A.x - A.w);
     if (none(s)) return half4(0);
@@ -79,7 +79,7 @@ float q11bayer(float x, float y) {
             f4("B", 1.6f + g.amt * 6f, g.p("toner"), max(1f, g.u * 0.003f), k.toFloat()); f4("C", g.p("bright"), b(g.i("own") == 1))
             color4("q11ink", g.col("ink")); color4("q11pap", g.col("paper"))
         },
-        ModType.RECEIPT_PRINT to Port("""
+        EffectType.RECEIPT_PRINT to Port("""
     float4 c0 = here(p);
     if (none(c0)) return half4(0);
     float cs = A.x;
@@ -100,7 +100,7 @@ float q11bayer(float x, float y) {
             f4("B", g.i("dither").toFloat(), g.p("bright"))
             color4("q11ink", g.col("ink")); color4("q11pap", g.col("paper"))
         },
-        ModType.RIDGELINES to Port("""
+        EffectType.RIDGELINES to Port("""
     float nl = A.x; float sp0 = A.y; float hh = A.z; float lw = A.w;
     float x0 = max(0.0, tr(bnd.x)); float x1 = min(wh.x, tr(bnd.z) + 1.0);
     float top = max(0.0, tr(bnd.y - hh)); float bot = min(wh.y, tr(bnd.w) + 1.0);
@@ -142,7 +142,7 @@ float q11v(float xv, float yb, float lw) {
             f4("B", off, b(g.p("panel") > 0.5f), b(g.i("own") == 1), b(g.i("only") == 1))
             color4("q11lc", g.col("line")); color4("q11pc", g.col("panel"))
         },
-        ModType.FUSE_BEADS to Port("""
+        EffectType.FUSE_BEADS to Port("""
     float s = A.x;
     float j = floor(y / s);
     if (A.z > 0.5 && mod(j, 2.0) > 0.5) x = min(wh.x - 1.0, x + floor(s / 2.0));

@@ -7,8 +7,8 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.AnchorMode
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -41,10 +41,10 @@ private val B12_ALIENS = arrayOf(
 )
 
 internal fun GenReg.batch12BFx() {
-    val O = ModGroup.OVERLAY
+    val O = EffectGroup.OVERLAY
 
     fx(
-        ModType.STREETLIGHT_MOTHS, "Streetlight moths", O,
+        EffectType.STREETLIGHT_MOTHS, "Streetlight moths", O,
         "A street lamp throwing a cone of light with moths looping around the bulb.",
         listOf(f("pos", "Lamp position", 0f, 1f, 0.5f), n("count", "Moths", 1, 30, 9, TrackHint.PLAIN), amount("Light", 0.6f), speed("Loops / loop", 1, 6, 2), seed(),
             f("height", "Lamp height", 0.08f, 0.7f, 0.14f, TrackHint.HEIGHT), f("cone", "Cone width", 0.2f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("reach", "Flight distance", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"),
@@ -92,7 +92,7 @@ internal fun GenReg.batch12BFx() {
         clip = false,
     )
     fx(
-        ModType.COBWEB_CORNERS, "Cobweb corners", O,
+        EffectType.COBWEB_CORNERS, "Cobweb corners", O,
         "Cobwebs in the corners of the screen, with a little spider swaying on its thread.",
         listOf(size("Web size", 0.5f), ch("corners", "Corners", 0, "Top two", "All four", "Bottom two", "Left two", "Right two"), speed("Swings / loop", 0, 4, 1), b("spider", "Spider", true), lineW(), lineSoft(), seed(),
             n("rings", "Rings", 1, 10, 5, TrackHint.PLAIN), n("spokes", "Spokes", 3, 12, 6, TrackHint.PLAIN),
@@ -155,7 +155,7 @@ internal fun GenReg.batch12BFx() {
         clip = false,
     )
     fx(
-        ModType.IVY_FRAME, "Ivy frame growth", O,
+        EffectType.IVY_FRAME, "Ivy frame growth", O,
         "Ivy creeping up the sides and over the top of the screen, leaves popping open, then starting again (Growths 0: fully grown).",
         listOf(size("Leaf size", 0.45f), speed("Growths / loop", 0, 3, 1), seed(),
             ch("where", "Grows", 0, "On both sides", "On the left", "On the right"), f("gap", "Leaf spacing", 0.5f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("vine", "Vine thickness", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), b("flowers", "Blossoms", false),
@@ -219,7 +219,7 @@ internal fun GenReg.batch12BFx() {
         clip = false,
     )
     fx(
-        ModType.ROPE_TASSELS, "Rope swing tassels", O,
+        EffectType.ROPE_TASSELS, "Rope swing tassels", O,
         "Silky tassels hanging from a twisted cord along the top, swinging like pendulums.",
         listOf(n("count", "Tassels", 2, 14, 6, TrackHint.PLAIN), f("length", "Cord length", 0f, 1f, 0.45f), f("swing", "Swing", 0f, 1f, 0.5f), speed("Swings / loop", 0, 4, 1), seed(),
             ch("wave", "Swinging", 0, "One after another", "All together", "Each on its own"), f("size", "Tassel size", 0.4f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("pos", "Height", 0f, 0.8f, 0.045f, TrackHint.HEIGHT),
@@ -264,7 +264,7 @@ internal fun GenReg.batch12BFx() {
         clip = false,
     )
     fx(
-        ModType.CURTAIN_SIDES, "Curtain sway sides", O,
+        EffectType.CURTAIN_SIDES, "Curtain sway sides", O,
         "Velvet drapes framing both sides of the screen under a scalloped top, the folds gently moving.",
         listOf(f("width", "Width", 0f, 1f, 0.45f), speed("Sways / loop", 0, 4, 1), b("tie", "Tied back", true), b("valance", "Top drape", true),
             ch("sides", "Drapes", 0, "Both", "Left", "Right"), n("folds", "Folds", 2, 8, 3, TrackHint.PLAIN), f("sway", "Sway", 0f, 3f, 1f),
@@ -346,7 +346,7 @@ internal fun GenReg.batch12BFx() {
         clip = false,
     )
     fx(
-        ModType.STAGE_SMOKE_FLOOR, "Stage smoke floor", O,
+        EffectType.STAGE_SMOKE_FLOOR, "Stage smoke floor", O,
         "Low, heavy stage fog rolling and curling along the bottom of the screen.",
         listOf(amount("Density", 0.7f), f("height", "Height", 0f, 1f, 0.4f), speed("Drifts / loop", -4, 4, 1), seed(),
             ch("edge", "Where", 0, "Along the bottom", "Along the top"), f("size", "Cloud size", 0.4f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), n("count", "Clouds", 6, 80, 34, TrackHint.PLAIN),
@@ -391,7 +391,7 @@ internal fun GenReg.batch12BFx() {
         clip = false,
     )
     fx(
-        ModType.CREDITS_BAR, "Rolling credits bar", O,
+        EffectType.CREDITS_BAR, "Rolling credits bar", O,
         "A slim dark panel down one side with tiny made-up credits scrolling upward.",
         listOf(ch("side", "Side", 1, "Left", "Right", "Middle"), f("width", "Width", 0f, 1f, 0.45f), f("dim", "Panel darkness", 0f, 1f, 0.75f), speed("Rolls / loop", 1, 4, 1),
             ch("dir", "Rolls", 0, "Up", "Down"), f("size", "Text size", 0.5f, 1.5f, 1f, TrackHint.WIDTH, "×%.2f"),
@@ -426,7 +426,7 @@ internal fun GenReg.batch12BFx() {
         clip = false,
     )
     fx(
-        ModType.BARCODE_SCAN, "Barcode scan pass", O,
+        EffectType.BARCODE_SCAN, "Barcode scan pass", O,
         "A barcode label stuck on the screen with a red laser line sweeping back and forth across it.",
         listOf(size("Label size", 0.5f), f("pos", "Height", 0f, 1f, 0.95f), speed("Scans / loop", 1, 6, 2), seed(),
             f("posX", "Left ↔ right", 0f, 1f, 0.5f), f("tilt", "Tilt", -45f, 45f, 0f, TrackHint.ANGLE, "%.0f°"),
@@ -472,7 +472,7 @@ internal fun GenReg.batch12BFx() {
         clip = false,
     )
     fx(
-        ModType.PRICE_LABELS, "Price gun labels", O,
+        EffectType.PRICE_LABELS, "Price gun labels", O,
         "Price-gun stickers slapped onto the element one after another, then peeling away to start over.",
         listOf(n("count", "Labels", 1, 16, 6, TrackHint.PLAIN), size("Label size", 0.45f), speed("Rounds / loop", 1, 4, 1), seed(),
             ch("says", "Says", 0, "Prices and deals", "Only prices", "SALE", "NEW", "-50%"), f("spread", "Spread", 0f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("tilt", "Random tilt", 0f, 4f, 1f, TrackHint.ANGLE),
@@ -526,7 +526,7 @@ internal fun GenReg.batch12BFx() {
         clip = false,
     )
     fx(
-        ModType.CHECKOUT_BEEP, "Checkout beep", O,
+        EffectType.CHECKOUT_BEEP, "Checkout beep", O,
         "A scanner beam runs down the element, then it flashes with a ring and a \"BEEP!\".",
         listOf(speed("Beeps / loop", 1, 4, 1), amount("Flash", 0.6f), b("word", "Show \"beep\"", true), lineW(), lineSoft(),
             ch("beam", "Beam moves", 0, "Down", "Up", "Sideways"), n("rings", "Rings", 0, 4, 2, TrackHint.PLAIN), b("marks", "Corner marks", true),
@@ -588,7 +588,7 @@ internal fun GenReg.batch12BFx() {
         clip = false,
     )
     fx(
-        ModType.INVADERS_ROW, "Pixel invaders row", O,
+        EffectType.INVADERS_ROW, "Pixel invaders row", O,
         "Rows of blocky pixel aliens marching in steps across the top of the screen.",
         listOf(n("count", "Per row", 3, 14, 6, TrackHint.PLAIN), n("rows", "Rows", 1, 3, 2, TrackHint.PLAIN), size("Alien size", 0.6f), speed("Marches / loop", -4, 4, 1),
             ch("kind", "Aliens", 0, "All three", "Only the first", "Only the second", "Only the third"), f("pos", "Height", 0f, 0.9f, 0.035f, TrackHint.HEIGHT), b("same", "All march the same way", false),
@@ -628,7 +628,7 @@ internal fun GenReg.batch12BFx() {
         clip = false,
     )
     fx(
-        ModType.PAC_CHASE, "Pac chase dots", O,
+        EffectType.PAC_CHASE, "Pac chase dots", O,
         "A hungry round critter chomps its way along a line of dots at the bottom; the dots grow back behind it.",
         listOf(size("Size", 0.45f), n("count", "Dots", 6, 30, 12, TrackHint.PLAIN), speed("Trips / loop", -4, 4, 1), f("pos", "Height", 0f, 1f, 0.95f),
             ch("food", "Dots", 0, "Dots", "Squares", "Stars", "Hearts"), f("mouth", "Mouth", 0f, 2f, 1f), b("spikes", "Spikes", true), b("chaser", "Chased by a ghost", false),

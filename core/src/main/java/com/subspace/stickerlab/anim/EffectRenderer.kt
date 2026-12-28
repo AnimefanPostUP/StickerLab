@@ -27,10 +27,10 @@ import com.subspace.stickerlab.data.AnchorMode
 import com.subspace.stickerlab.data.AnchorRef
 import com.subspace.stickerlab.data.BackdropSettings
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.Pattern
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -49,7 +49,7 @@ import kotlin.math.sqrt
  * reference length effect sizes are relative to (the frame edge; a particle's size for
  * per-particle effects). [center] / [radius] / [bounds] describe where the element is.
  */
-class ModContext(
+class EffectContext(
     val w: Int,
     val h: Int,
     val t: Float,
@@ -69,8 +69,8 @@ class ModContext(
     val seed: Int = 0,
     /** The element's own anchor in layer pixels: the default point of effects (null = each effect's own). */
     val pivot: PointF? = null,
-    /** Bend / Jiggle: the rig's pose now for (floppiness, stiffness shift, springiness shift, angle limit 0..1 or < 0 = off); null = no rig. */
-    val rig: ((amount: Float, stiff: Float, spring: Float, limit: Float) -> RigPose?)? = null,
+    /** Bend / Jiggle: the bone system's pose now for (floppiness, stiffness shift, springiness shift, angle limit 0..1 or < 0 = off); null = no bone system. */
+    val boneSystem: ((amount: Float, stiff: Float, spring: Float, limit: Float) -> BonePose?)? = null,
     /**
      * Where the element's pixels now are at loop time tt (layer → layer, its motion between now
      * and then); null = not one rigid motion (particles). Lets motion blur move the finished layer,
@@ -86,10 +86,10 @@ class ModContext(
     val view: RectF? = null,
     /** Node effects: the particle system element [id] at loop time [tt] (layer pixels); null = none. */
     val particles: ((id: String, tt: Float) -> ParticleView?)? = null,
-    /** Node effects: the rig's pose at loop time [tt] (as [rig] gives it for now); null = no rig. */
-    val rigAt: ((tt: Float, amount: Float, stiff: Float, spring: Float, limit: Float) -> RigPose?)? = null,
+    /** Node effects: the bone system's pose at loop time [tt] (as [boneSystem] gives it for now); null = no bone system. */
+    val boneSystemAt: ((tt: Float, amount: Float, stiff: Float, spring: Float, limit: Float) -> BonePose?)? = null,
     /** The element's Bones effect (floppiness, stiffness shift, springiness shift, limit 0..1 or < 0 = off); the Bone data node follows it. */
-    val rigSettings: FloatArray = floatArrayOf(1f, 0f, 0f, -1f),
+    val boneSettings: FloatArray = floatArrayOf(1f, 0f, 0f, -1f),
 ) {
     /** The depth picture of what the layer shows (gray, 0 near .. 1 far; see [DepthPicture]), as big as the layer: the camera's effects; null = none. */
     var depth: (() -> Layer?)? = null
@@ -109,55 +109,55 @@ class ModContext(
     /** How far past the frame (shares of it) the result of the effects has to reach for what comes after them ([SampleReach]). */
     var need = 0f
 
-    private fun deep(from: ModContext): ModContext { depth = from.depth; sceneDepth = from.sceneDepth; need = from.need; element = from.element; drawOther = from.drawOther; otherBox = from.otherBox; return this }
+    private fun deep(from: EffectContext): EffectContext { depth = from.depth; sceneDepth = from.sceneDepth; need = from.need; element = from.element; drawOther = from.drawOther; otherBox = from.otherBox; return this }
 
     /** The same context for effects whose result has to reach [margin] past the frame: they see at least that much, as far as the layer goes. */
-    fun seeing(margin: Float): ModContext {
+    fun seeing(margin: Float): EffectContext {
         if (margin <= 0f) return this
         val f = frame
         val r = RectF(f).apply { inset(-margin * f.width(), -margin * f.height()) }
         view?.let(r::union)
         if (!r.intersect(0f, 0f, w.toFloat(), h.toFloat()) || f.contains(r)) return this
-        return ModContext(w, h, t, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, r, particles, rigAt, rigSettings).deep(this)
+        return EffectContext(w, h, t, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, boneSystem, moveTo, frame, r, particles, boneSystemAt, boneSettings).deep(this)
     }
 
     /** The same context at loop time [tt] (an effect's speed curve). */
-    fun withTime(tt: Float) = ModContext(w, h, tt, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view, particles, rigAt, rigSettings).deep(this)
+    fun withTime(tt: Float) = EffectContext(w, h, tt, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, boneSystem, moveTo, frame, view, particles, boneSystemAt, boneSettings).deep(this)
 
     /**
      * The same context in coordinates where the frame starts at 0,0 (the room around it is at
      * negative places), for kernels that are asked place by place: their patterns then stay put
      * whatever the room. Only places are moved, not the layer.
      */
-    fun atFrame(): ModContext {
+    fun atFrame(): EffectContext {
         val dx = frame.left; val dy = frame.top
         fun pt(p: PointF) = PointF(p.x - dx, p.y - dy)
         fun rect(r: RectF) = RectF(r.left - dx, r.top - dy, r.right - dx, r.bottom - dy)
-        return ModContext(
+        return EffectContext(
             w, h, t, unit, layer, pt(center), radius, rect(bounds), keyMask, keyMatrix?.let { Matrix(it).apply { postTranslate(-dx, -dy) } },
-            { ref -> anchor(ref)?.let(::pt) }, drawBase, seed, pivot?.let(::pt), rig, moveTo, rect(frame), view?.let(::rect), particles, rigAt, rigSettings,
+            { ref -> anchor(ref)?.let(::pt) }, drawBase, seed, pivot?.let(::pt), boneSystem, moveTo, rect(frame), view?.let(::rect), particles, boneSystemAt, boneSettings,
         ).deep(this)
     }
 
     /** The same context working on another [l]ayer (an effect turned to a free direction). */
-    fun withLayer(l: Layer) = ModContext(w, h, t, unit, l, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view, particles, rigAt, rigSettings).deep(this)
+    fun withLayer(l: Layer) = EffectContext(w, h, t, unit, l, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, boneSystem, moveTo, frame, view, particles, boneSystemAt, boneSettings).deep(this)
 
     /** The same context with the layer moved by [go] (layer → layer, [by] times as large): [l] is the picture there. */
-    fun moved(go: Matrix, by: Float, l: Layer, box: RectF, area: RectF): ModContext {
+    fun moved(go: Matrix, by: Float, l: Layer, box: RectF, area: RectF): EffectContext {
         val back = Matrix().also { go.invert(it) }
         fun pt(p: PointF): PointF { val f = floatArrayOf(p.x, p.y); go.mapPoints(f); return PointF(f[0], f[1]) }
-        return ModContext(
+        return EffectContext(
             w, h, t, unit * by, l, pt(center), radius * by, box, keyMask, keyMatrix?.let { Matrix(it).apply { postConcat(go) } }, { ref -> anchor(ref)?.let(::pt) },
-            drawBase?.let { d -> { tt, c, p -> c.save(); c.concat(go); d(tt, c, p); c.restore() } }, seed, pivot?.let(::pt), rig,
-            moveTo?.let { f -> { tt -> f(tt)?.let { Matrix(back).apply { postConcat(it); postConcat(go) } } } }, area, null, particles, rigAt, rigSettings,
+            drawBase?.let { d -> { tt, c, p -> c.save(); c.concat(go); d(tt, c, p); c.restore() } }, seed, pivot?.let(::pt), boneSystem,
+            moveTo?.let { f -> { tt -> f(tt)?.let { Matrix(back).apply { postConcat(it); postConcat(go) } } } }, area, null, particles, boneSystemAt, boneSettings,
         ).deep(this)
     }
 
     /** The same context with [b] as the element's box (a warp turned around its point, [warpT]). */
-    fun withBounds(b: RectF) = ModContext(w, h, t, unit, layer, center, radius, b, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, frame, view, particles, rigAt, rigSettings).deep(this)
+    fun withBounds(b: RectF) = EffectContext(w, h, t, unit, layer, center, radius, b, keyMask, keyMatrix, anchor, drawBase, seed, pivot, boneSystem, moveTo, frame, view, particles, boneSystemAt, boneSettings).deep(this)
 
     /** The same context with [f] as its frame (a lens effect placed in what the camera sees). */
-    fun withFrame(f: RectF) = ModContext(w, h, t, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, rig, moveTo, f, view, particles, rigAt, rigSettings).deep(this)
+    fun withFrame(f: RectF) = EffectContext(w, h, t, unit, layer, center, radius, bounds, keyMask, keyMatrix, anchor, drawBase, seed, pivot, boneSystem, moveTo, f, view, particles, boneSystemAt, boneSettings).deep(this)
 }
 
 /** One particle of a system in a frame, placed in the layer (pixels; [size] = its radius, [rotation] in degrees, [age] 0..1 of its life, [born] = loop time). */
@@ -242,7 +242,7 @@ fun hash01(a: Int, b: Int = 0, c: Int = 0): Float {
  * Applies visual effects (modifiers) to a layer, one after the other: each effect draws its
  * result into a surface of its own, which is optionally clipped to the layer's shape and then
  * combined with the layer by its blend mode and opacity. The effects themselves are drawing code
- * shared by both backends; what works on single pixels is done by the backend: [ModRenderer]
+ * shared by both backends; what works on single pixels is done by the backend: [EffectRenderer]
  * (software bitmaps, CPU) or [GpuEffects] (render nodes and shaders, GPU). One instance per
  * layer size and thread.
  */
@@ -253,11 +253,11 @@ abstract class Effects(val w: Int, val h: Int) {
         /** With painted weights: fine enough for a narrow gap between two parts to keep them apart. */
         const val MESH_FINE = 80
 
-        /** Effect stacks inside effects ([applyNested]) go this many levels deep (a Node effect in an Effect stack node in a Node effect…). */
+        /** Effects nodes inside effects ([applyNested]) go this many levels deep (a Node effect in an Effects node in a Node effect…). */
         const val MAX_NEST = 3
 
         /** The frame debugger's per-effect times: told each effect applied on this thread and its time (ns), when set. */
-        val debugFx = ThreadLocal<((VisualMod, Long) -> Unit)?>()
+        val debugFx = ThreadLocal<((Effect, Long) -> Unit)?>()
 
         fun blendModeOf(blend: ModBlend): BlendMode = when (blend) {
             ModBlend.OVER -> BlendMode.SRC_OVER
@@ -295,7 +295,7 @@ abstract class Effects(val w: Int, val h: Int) {
     protected open fun begins(layer: Layer, cut: Boolean, tiled: Boolean) {}
 
     /** All the effect drew into [c] is [mask], moved by [reach] pixels at most. */
-    protected open fun drewOnly(c: Canvas, ctx: ModContext, mask: Layer, reach: Float) {}
+    protected open fun drewOnly(c: Canvas, ctx: EffectContext, mask: Layer, reach: Float) {}
 
     /** The effect drew more than a drawing inside it said with [drewOnly]. */
     open fun drewFar() {}
@@ -313,7 +313,7 @@ abstract class Effects(val w: Int, val h: Int) {
     abstract fun scratchSurface(): Surface
 
     /** [m] in its native direction, turned by [deg] about the element (see [draw]). */
-    abstract fun rotated(m: VisualMod, ctx: ModContext, c: Canvas, deg: Float): Out
+    abstract fun rotated(m: Effect, ctx: EffectContext, c: Canvas, deg: Float): Out
 
     /** The part of [layer] with anything in it (null = empty); copies draw only that. */
     abstract fun contentRect(layer: Layer): Rect?
@@ -336,13 +336,13 @@ abstract class Effects(val w: Int, val h: Int) {
     abstract fun blocks(src: Layer, c: Canvas, block: Float)
 
     /** Posterize: [n] levels per channel. */
-    abstract fun posterize(ctx: ModContext, c: Canvas, n: Int): Out
+    abstract fun posterize(ctx: EffectContext, c: Canvas, n: Int): Out
 
     /** Every pixel's color replaced by [lut] at its luminance (gradient map); alpha kept. */
-    abstract fun lutMap(ctx: ModContext, c: Canvas, lut: IntArray): Out
+    abstract fun lutMap(ctx: EffectContext, c: Canvas, lut: IntArray): Out
 
     /** Curves: every channel through its table ([0] red, [1] green, [2] blue; 256 values 0..255); alpha kept. */
-    abstract fun curvesMap(ctx: ModContext, c: Canvas, tables: Array<IntArray>): Out
+    abstract fun curvesMap(ctx: EffectContext, c: Canvas, tables: Array<IntArray>): Out
 
     /** A new cleared surface of the layer's size (several at once: glare streaks). */
     abstract fun tempSurface(): Surface
@@ -352,19 +352,19 @@ abstract class Effects(val w: Int, val h: Int) {
      * ([Warp.BULGE], [a] = exponent), a twist ([Warp.TWIRL], [a] = degrees in the middle) or rings
      * ([Warp.RIPPLE], [a] = strength px, [b] = wave length px, [cc] = phase); outside unchanged.
      */
-    abstract fun remap(ctx: ModContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float): Out
+    abstract fun remap(ctx: EffectContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float): Out
 
     /**
      * Fuzz: every pixel taken from a random place up to [radius] px away ([seed] = which);
      * [strands] = in directions that line up locally (hair) instead of every pixel its own.
      */
-    abstract fun scatter(ctx: ModContext, c: Canvas, radius: Float, seed: Int, strands: Boolean): Out
+    abstract fun scatter(ctx: EffectContext, c: Canvas, radius: Float, seed: Int, strands: Boolean): Out
 
-    abstract fun rgbSplit(ctx: ModContext, c: Canvas, dx: Int, dy: Int): Out
-    abstract fun deepFry(m: VisualMod, ctx: ModContext, c: Canvas): Out
-    abstract fun vaporwave(m: VisualMod, ctx: ModContext, c: Canvas): Out
-    abstract fun jpeg(m: VisualMod, ctx: ModContext, c: Canvas): Out
-    abstract fun wave(m: VisualMod, ctx: ModContext, c: Canvas): Out
+    abstract fun rgbSplit(ctx: EffectContext, c: Canvas, dx: Int, dy: Int): Out
+    abstract fun deepFry(m: Effect, ctx: EffectContext, c: Canvas): Out
+    abstract fun vaporwave(m: Effect, ctx: EffectContext, c: Canvas): Out
+    abstract fun jpeg(m: Effect, ctx: EffectContext, c: Canvas): Out
+    abstract fun wave(m: Effect, ctx: EffectContext, c: Canvas): Out
 
     /** The part [x0]..[x1] × [y0]..[y1] of [layer] drawn on a [g] × [g] mesh through [verts] (Bend). */
     abstract fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray, torn: TornMesh? = null)
@@ -379,7 +379,7 @@ abstract class Effects(val w: Int, val h: Int) {
     open fun readBitmap(layer: Layer): Bitmap? = null
 
     /** An effect failed (it is left out of the frame): logged once per effect type. */
-    protected open fun onError(m: VisualMod, e: Throwable) {
+    protected open fun onError(m: Effect, e: Throwable) {
         if (failedTypes.add(m.type)) runCatching { android.util.Log.w("StickerLab", "effect ${m.type} failed", e) }
     }
 
@@ -399,11 +399,11 @@ abstract class Effects(val w: Int, val h: Int) {
     private val child: Effects? by lazy { if (depth + 1 >= MAX_NEST) null else makeChild()?.also { it.depth = depth + 1 } }
 
     /**
-     * [mods] applied to [ctx]'s layer by a renderer one level deeper (an Effect stack node of a
+     * [mods] applied to [ctx]'s layer by a renderer one level deeper (an Effects node of a
      * Node effect): the finished layer, or null when they cannot run here (too deep, no renderer).
      * On the CPU the layer is changed in place: pass a copy.
      */
-    fun applyNested(mods: List<VisualMod>, ctx: ModContext): Layer? = child?.apply(mods, ctx)
+    fun applyNested(mods: List<Effect>, ctx: EffectContext): Layer? = child?.apply(mods, ctx)
 
     /** The sheet being drawn (one effect in many blend modes); null = a frame as usual. */
     var sheet: BlendSheet? = null
@@ -427,18 +427,18 @@ abstract class Effects(val w: Int, val h: Int) {
     protected open fun copies(layer: Layer, copies: List<CopyAt>, plus: Boolean): Layer? = null
 
     /** The effects of [mods] from [i] on drawn as one: the layer after them and the index of the next one; null = not here. */
-    protected open fun together(mods: List<VisualMod>, i: Int, ctx: ModContext): Pair<Layer, Int>? = null
+    protected open fun together(mods: List<Effect>, i: Int, ctx: EffectContext): Pair<Layer, Int>? = null
 
     /** Effect [m] turned layer [from] into [to]. */
-    protected open fun put(m: VisualMod, clip: Boolean, from: Layer, to: Layer) {}
+    protected open fun put(m: Effect, clip: Boolean, from: Layer, to: Layer) {}
 
     /** [ctx] at the time effect [m] is at: its speed curve and time offset. */
-    protected fun ownTime(m: VisualMod, ctx: ModContext): ModContext = if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) {
+    protected fun ownTime(m: Effect, ctx: EffectContext): EffectContext = if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) {
         ctx.withTime(m.timing.warp(shifted(ctx.t, m.offset), kotlin.math.abs(m.i("speed")).coerceAtLeast(1)))
     } else ctx
 
     /** Applies [mods] to [ctx]'s layer, in order; returns the finished layer. */
-    fun apply(mods0: List<VisualMod>, ctx: ModContext): Layer {
+    fun apply(mods0: List<Effect>, ctx: EffectContext): Layer {
         val mods = OwnShape.ready(mods0)
         var cur = ctx
         var next0 = 0
@@ -469,7 +469,7 @@ abstract class Effects(val w: Int, val h: Int) {
             val t0 = System.nanoTime()
             val o = runCatching { OwnShape.during(m) { drawInView(m, mc, rc) } }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
                 // (one layer of copies that draws nothing now: not the element instead, [CopyDepth])
-                .let { if (it == Out.NONE && m.type != ModType.NODE_FX && (m.params[NodeCopies.PASS] ?: 0f) > 0f) Out.DRAWN_NO_CLIP else it }
+                .let { if (it == Out.NONE && m.type != EffectType.NODE_FX && (m.params[NodeCopies.PASS] ?: 0f) > 0f) Out.DRAWN_NO_CLIP else it }
             if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); debugFx.get()?.invoke(m, System.nanoTime() - t0); continue }
             if (shared && com.subspace.stickerlab.data.SharedFx.gradient(m) != 0) { resultAsPicture(); SharedDraw.recolor(this, m, mc, rc) }
             // a border draws the element itself (cut to its edge) and applies its blend to the border alone
@@ -483,7 +483,7 @@ abstract class Effects(val w: Int, val h: Int) {
             debugFx.get()?.invoke(m, System.nanoTime() - t0)
             // an effect that cannot join the chain: the element is drawn again as a picture, whatever
             // comes after it ([FrameRenderer]); those effects need not be recorded for nothing (not in an
-            // Effect stack node's effects: a grab pass may keep their result)
+            // Effects node's effects: a grab write may keep their result)
             if (ShaderChain.stopEarly && depth == 0 && ShaderChain.active && cur.layer is ShaderLayer && next !is ShaderLayer) return next
             if (next !== cur.layer) { put(m, clip, cur.layer, next); cur = cur.withLayer(next) }
         }
@@ -491,13 +491,13 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     /**
-     * [m] drawn for what the camera sees ([ModContext.view]) (lens effects are screen space,
+     * [m] drawn for what the camera sees ([EffectContext.view]) (lens effects are screen space,
      * [com.subspace.stickerlab.data.ScreenSpace], drawn after the camera): an overlay
      * that adds to the layer (not Replace) repeated in frame-sized tiles across the view, so it
      * covers all of it (its things already wrap around the frame); scenes with a ground, a sky or
      * one subject grow their own way ([SceneReach]); anything else as it is.
      */
-    private fun drawInView(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun drawInView(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val v = ctx.view ?: return draw(m, ctx, c)
         // turned, it is drawn across all of it at once
         if (com.subspace.stickerlab.data.FreeDirection.on(m)) return draw(m, ctx, c)
@@ -512,7 +512,7 @@ abstract class Effects(val w: Int, val h: Int) {
         SceneReach.of(m.type)?.let { return drawScene(m, ctx, c, v, it) }
         // these draw across all the camera sees themselves (tiles would cross, overlap or show their edges)
         if (SceneReach.drawsWholeView(m.type)) return draw(m, ctx, c)
-        if (m.spec.group != ModGroup.OVERLAY || m.spec.blend == ModBlend.REPLACE) return draw(m, ctx, c)
+        if (m.spec.group != EffectGroup.OVERLAY || m.spec.blend == ModBlend.REPLACE) return draw(m, ctx, c)
         // borders frame the frame once (they also draw the element: repeating them would repeat it)
         if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) return draw(m, ctx, c)
         val f = ctx.frame
@@ -532,7 +532,7 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     /** A scene grown to what the camera sees ([v]) as its [reach] says. */
-    private fun drawScene(m: VisualMod, ctx: ModContext, c: Canvas, v: RectF, reach: SceneReach): Out {
+    private fun drawScene(m: Effect, ctx: EffectContext, c: Canvas, v: RectF, reach: SceneReach): Out {
         val f = ctx.frame
         val fw = f.width().coerceAtLeast(1f); val fh = f.height().coerceAtLeast(1f)
         // one subject: not cut to the frame (a big planet is there whole); its sky helper goes on by itself
@@ -591,7 +591,7 @@ abstract class Effects(val w: Int, val h: Int) {
 
     // ---- helpers ---------------------------------------------------------------------------------
 
-    open fun filtered(c: Canvas, ctx: ModContext, cm: ColorMatrix): Out {
+    open fun filtered(c: Canvas, ctx: EffectContext, cm: ColorMatrix): Out {
         paint.reset(); paint.isFilterBitmap = true
         paint.colorFilter = ColorMatrixColorFilter(cm)
         ctx.layer.draw(c, 0f, 0f, paint)
@@ -601,7 +601,7 @@ abstract class Effects(val w: Int, val h: Int) {
 
     fun pulse(speed: Int, t: Float): Float = if (speed == 0) 1f else 0.5f - 0.5f * cos(TAU * speed * t)
 
-    fun anchorOr(ctx: ModContext, m: VisualMod, def: PointF): PointF =
+    fun anchorOr(ctx: EffectContext, m: Effect, def: PointF): PointF =
         if (m.anchor.mode == AnchorMode.DEFAULT) ctx.pivot ?: def else ctx.anchor(m.anchor) ?: def
 
     private fun shiftShader(p: Paint, dx: Float, dy: Float) {
@@ -654,11 +654,11 @@ abstract class Effects(val w: Int, val h: Int) {
     // ---- the effects -------------------------------------------------------------------------------
 
     /** An effect, turned when its direction is free (or a direction made by turning). */
-    fun draw(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    fun draw(m: Effect, ctx: EffectContext, c: Canvas): Out {
         com.subspace.stickerlab.data.FreeDirection.parts(m)?.let { (own, deg) -> return drawFree(own, deg, ctx, c) }
         val d = m.spec.direction ?: return drawEffect(m, ctx, c)
         // seen by a camera, speed lines turn themselves: a turned picture would end at the layer's edges
-        if (m.type == ModType.SPEED_LINES && ctx.view != null) return drawEffect(m, ctx, c)
+        if (m.type == EffectType.SPEED_LINES && ctx.view != null) return drawEffect(m, ctx, c)
         val i = m.i(d.key)
         val deg = if (i == d.free) m.p("rot") else d.fixed[i] ?: return drawEffect(m, ctx, c)
         return rotated(m.copy(params = m.params + (d.key to d.native.toFloat())), ctx, c, deg)
@@ -668,10 +668,10 @@ abstract class Effects(val w: Int, val h: Int) {
      * The added settings that are built from the effect drawn without them (a second glow or
      * outline, an offset, a scale), so they hold for every style and on the GPU too; null = none set.
      */
-    private fun drawWrapped(m: VisualMod, ctx: ModContext, c: Canvas): Out? {
+    private fun drawWrapped(m: Effect, ctx: EffectContext, c: Canvas): Out? {
         val u = ctx.unit
         when (m.type) {
-            ModType.GLOW -> {
+            EffectType.GLOW -> {
                 val offset = m.p("offset") * 0.1f * u
                 val outer = m.c("color2")
                 if (offset == 0f && Color.alpha(outer) == 0) return null
@@ -686,7 +686,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 drewOnly(c, ctx, ctx.layer, offset + 2f * (1f + (if (Color.alpha(outer) > 0) wide else m.p("radius")) * 0.08f * u))
                 return Out.DRAWN_NO_CLIP
             }
-            ModType.OUTLINE -> {
+            EffectType.OUTLINE -> {
                 val second = m.p("second")
                 if (second <= 0f) return null
                 val plain = m.copy(params = m.params + ("second" to 0f))
@@ -699,7 +699,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 drewOnly(c, ctx, ctx.layer, (m.p("width") + second) * 0.04f * u * 1.5f)
                 return Out.DRAWN_NO_CLIP
             }
-            ModType.SHADOW -> {
+            EffectType.SHADOW -> {
                 val size = m.p("size")
                 val turns = m.i("speed")
                 // the drop shadow turns by itself (it may follow an anchor); the ground one through its angle
@@ -714,11 +714,11 @@ abstract class Effects(val w: Int, val h: Int) {
                 if (!ground) drewOnly(c, ctx, ctx.layer, (m.p("distance") * 0.1f * u + 2f * m.p("blur") * 0.05f * u) * max(1f, size) + max(0f, size - 1f) * max(ctx.bounds.width(), ctx.bounds.height()))
                 return out
             }
-            ModType.SPARKLES -> {
+            EffectType.SPARKLES -> {
                 if (m.i("layout") == 0 && m.i("orbit") == 0 && Color.alpha(m.c("color2")) == 0) return null
                 return placedSparkles(m, ctx, c)
             }
-            ModType.HEARTS -> {
+            EffectType.HEARTS -> {
                 if (m.p("angle") == -90f && m.p("sway") == 1f && Color.alpha(m.c("color2")) == 0) return null
                 return driftingSymbols(m, ctx, c)
             }
@@ -727,7 +727,7 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     /** Sparkles in a layout of their own, orbiting, or in two colors (all of the plain ones' settings hold). */
-    private fun placedSparkles(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun placedSparkles(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val ctr = anchorOr(ctx, m, ctx.center)
         val rng = Rng(m.i("seed") * 1013 + ctx.seed)
         val col = m.c("color")
@@ -794,7 +794,7 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     /** Floating hearts (or other symbols) drifting any way, swaying more or less, in two colors. */
-    private fun driftingSymbols(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun driftingSymbols(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val start = anchorOr(ctx, m, PointF(ctx.center.x, ctx.center.y))
         val rng = Rng(m.i("seed") * 211 + ctx.seed)
         val col = m.c("color")
@@ -863,7 +863,7 @@ abstract class Effects(val w: Int, val h: Int) {
         else -> RAINBOW
     }
 
-    fun drawEffect(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    fun drawEffect(m: Effect, ctx: EffectContext, c: Canvas): Out {
         drawExtra(m, ctx, c)?.let { return it }
         drawCoreMore(m, ctx, c)?.let { return it }
         drawWrapped(m, ctx, c)?.let { return it }
@@ -871,21 +871,21 @@ abstract class Effects(val w: Int, val h: Int) {
         val t = ctx.t
         val u = ctx.unit
         return when (m.type) {
-            ModType.ADJUST -> {
+            EffectType.ADJUST -> {
                 val cm = ColorMatrix()
                 if (m.p("saturation") != 0f) cm.postConcat(ColorMatrices.saturation(1f + m.p("saturation")))
                 if (m.p("contrast") != 0f || m.p("brightness") != 0f) cm.postConcat(ColorMatrices.contrastBrightness(m.p("contrast"), m.p("brightness")))
                 if (m.p("hue") != 0f) cm.postConcat(ColorMatrices.hueRotation(m.p("hue")))
                 filtered(c, ctx, cm)
             }
-            ModType.COLOR_KEY -> Out.NONE // applied to the picture (Element.effectiveKey)
-            ModType.HUE_CYCLE -> filtered(c, ctx, ColorMatrices.lerp(ColorMatrix(), ColorMatrices.hueRotation(CoreMore.hue(m, t)), m.p("amount")))
-            ModType.STROBE -> {
+            EffectType.COLOR_KEY -> Out.NONE // applied to the picture (Element.effectiveKey)
+            EffectType.HUE_CYCLE -> filtered(c, ctx, ColorMatrices.lerp(ColorMatrix(), ColorMatrices.hueRotation(CoreMore.hue(m, t)), m.p("amount")))
+            EffectType.STROBE -> {
                 val f = CoreMore.flash(m, m.i("speed"), t)
                 val a = m.p("amount") * f
                 filtered(c, ctx, ColorMatrices.scaleOffset(1f + a * 0.8f, a * 130f))
             }
-            ModType.INVERT_FLASH -> {
+            EffectType.INVERT_FLASH -> {
                 val v = 0.5f - 0.5f * cos(TAU * m.i("speed") * t)
                 // a hard flip: a crossfade would pass through flat gray (50 % invert)
                 val share = m.p("share")
@@ -895,7 +895,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 if (m.i("kind") == 1) inverse.postConcat(ColorMatrices.hueRotation(180f))
                 filtered(c, ctx, ColorMatrices.lerp(ColorMatrix(), inverse, m.p("amount") * e))
             }
-            ModType.TINT_PULSE -> {
+            EffectType.TINT_PULSE -> {
                 var col = m.c("color")
                 var a = m.p("amount") * pulse(m.i("speed"), t)
                 val other = m.c("color2")
@@ -904,7 +904,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 c.drawColor(Color.argb(alphaOf(col, a), Color.red(col), Color.green(col), Color.blue(col)))
                 Out.DRAWN
             }
-            ModType.RAINBOW -> {
+            EffectType.RAINBOW -> {
                 val period = u * (0.15f + m.p("width") * 1.2f)
                 paint.reset(); paint.isAntiAlias = true
                 paint.shader = Patterns.stripes(rainbowColors(m.i("palette")), null, period, m.p("angle"), m.i("speed") * t * period, u, ctx.frame.left, ctx.frame.top)
@@ -913,16 +913,16 @@ abstract class Effects(val w: Int, val h: Int) {
                 paint.shader = null
                 Out.DRAWN
             }
-            ModType.PATTERN -> pattern(m, ctx, c)
-            ModType.BACKGROUND -> backgroundFx(m, ctx, c)
-            ModType.POSTERIZE -> {
+            EffectType.PATTERN -> pattern(m, ctx, c)
+            EffectType.BACKGROUND -> backgroundFx(m, ctx, c)
+            EffectType.POSTERIZE -> {
                 val n = m.i("levels").coerceAtLeast(2); val bias = m.p("bias")
                 if (m.i("by") == 1) posterizeLight(ctx, c, n, bias)
                 else if (bias == 0f) posterize(ctx, c, n)
                 else { val tb = CoreMore.steps(n, bias); curvesMap(ctx, c, arrayOf(tb, tb, tb)) }
             }
-            ModType.GRADIENT_MAP -> gradientMap(m, ctx, c)
-            ModType.GLOW -> {
+            EffectType.GRADIENT_MAP -> gradientMap(m, ctx, c)
+            EffectType.GLOW -> {
                 val r = 1f + m.p("radius") * 0.08f * u
                 val al = alphaMask(ctx.layer, r)
                 val strength = m.p("strength") * (if (m.i("speed") == 0) 1f else 0.55f + 0.45f * cos(TAU * m.i("speed") * t))
@@ -931,7 +931,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 drewOnly(c, ctx, al.layer, 0f)
                 Out.DRAWN_NO_CLIP
             }
-            ModType.OUTLINE -> {
+            EffectType.OUTLINE -> {
                 val wd = m.p("width") * 0.04f * u
                 if (wd < 0.3f) return Out.NONE
                 val al = alphaMask(ctx.layer, 0f)
@@ -940,7 +940,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 drewOnly(c, ctx, al.layer, wd)
                 Out.DRAWN_NO_CLIP
             }
-            ModType.SHADOW -> {
+            EffectType.SHADOW -> {
                 val dist = m.p("distance") * 0.1f * u
                 var ang = Math.toRadians(m.p("angle").toDouble()).toFloat()
                 if (m.anchor.mode != AnchorMode.DEFAULT) {
@@ -953,8 +953,8 @@ abstract class Effects(val w: Int, val h: Int) {
                 drewOnly(c, ctx, al.layer, dist)
                 Out.DRAWN_NO_CLIP
             }
-            ModType.SHINE -> shine(m, ctx, c)
-            ModType.SCANLINES -> {
+            EffectType.SHINE -> shine(m, ctx, c)
+            EffectType.SCANLINES -> {
                 val period = ((2f + m.p("spacing") * 14f) * u / 400f).coerceAtLeast(1.5f)
                 val ink = m.c("color")
                 val dark = Color.argb(alphaOf(ink, m.p("amount")), Color.red(ink), Color.green(ink), Color.blue(ink))
@@ -971,7 +971,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 paint.shader = null
                 Out.DRAWN
             }
-            ModType.VIGNETTE -> {
+            EffectType.VIGNETTE -> {
                 val ctr = anchorOr(ctx, m, ctx.center)
                 val r = max(4f, (0.1f + m.p("radius") * 0.9f) * ctx.radius * 1.6f * (if (m.i("speed") == 0) 1f else 0.85f + 0.15f * cos(TAU * m.i("speed") * t)))
                 val soft = m.p("softness").coerceIn(0.02f, 1f)
@@ -990,22 +990,22 @@ abstract class Effects(val w: Int, val h: Int) {
                 paint.shader = null
                 Out.DRAWN
             }
-            ModType.PIXELATE -> {
+            EffectType.PIXELATE -> {
                 val amt = m.p("amount") * pulse(m.i("speed"), t)
                 val block = 1f + amt * 0.08f * u
                 if (block < 1.5f) return Out.NONE
                 blocks(ctx.layer, c, block)
                 Out.DRAWN
             }
-            ModType.WAVE -> wave(m, ctx, c)
-            ModType.RGB_SPLIT -> {
+            EffectType.WAVE -> wave(m, ctx, c)
+            EffectType.RGB_SPLIT -> {
                 var d = m.p("amount") * 0.04f * u
                 if (m.i("speed") > 0) d *= 0.6f + 0.6f * abs(jitter(t, m.i("speed"), 1.7f))
                 val ang = Math.toRadians(m.p("angle").toDouble())
                 rgbSplit(ctx, c, (d * cos(ang)).roundToInt(), (d * sin(ang)).roundToInt())
             }
-            ModType.GLITCH -> glitch(m, ctx, c)
-            ModType.BLUR -> {
+            EffectType.GLITCH -> glitch(m, ctx, c)
+            EffectType.BLUR -> {
                 val pulse = if (m.i("speed") == 0) 1f else 0.5f - 0.5f * cos(TAU * m.i("speed") * t)
                 val r = m.p("radius") * 0.06f * u * pulse
                 val dir = m.i("direction")
@@ -1014,7 +1014,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 drewOnly(c, ctx, soft, 0f)
                 Out.DRAWN_NO_CLIP
             }
-            ModType.ZOOM_BLUR -> {
+            EffectType.ZOOM_BLUR -> {
                 val ctr = anchorOr(ctx, m, ctx.center)
                 val amt = m.p("amount") * pulse(m.i("speed"), t) * 0.25f
                 val n = m.i("steps").coerceIn(2, 16)
@@ -1031,32 +1031,32 @@ abstract class Effects(val w: Int, val h: Int) {
                 ctx.layer.draw(c, 0f, 0f, paint)
                 Out.DRAWN_NO_CLIP
             }
-            ModType.SPEED_LINES -> speedLines(m, ctx, c)
-            ModType.RAIN -> rain(m, ctx, c)
-            ModType.SPARKLES -> sparkles(m, ctx, c)
-            ModType.HEARTS -> hearts(m, ctx, c)
-            ModType.TRAIL -> trail(m, ctx, c)
-            ModType.MOTION_BLUR -> motionBlur(m, ctx, c)
-            ModType.AFTERIMAGE -> afterimage(m, ctx, c)
-            ModType.BEND -> bend(m, ctx, c)
-            ModType.MIRROR -> mirror(m, ctx, c)
-            ModType.INFINITE_ZOOM -> infiniteZoom(m, ctx, c)
-            ModType.KALEIDOSCOPE -> kaleidoscope(m, ctx, c)
-            ModType.CAPTION -> { Captions.draw(c, m, ctx, w, h, m.text, paint); Out.DRAWN_NO_CLIP }
-            ModType.DEEP_FRY -> deepFry(m, ctx, c)
-            ModType.VAPORWAVE -> vaporwave(m, ctx, c)
-            ModType.TRIGGERED -> triggered(m, ctx, c)
-            ModType.JPEG -> jpeg(m, ctx, c)
-            ModType.GRADIENT -> gradient(m, ctx, c)
-            ModType.CURVES -> {
+            EffectType.SPEED_LINES -> speedLines(m, ctx, c)
+            EffectType.RAIN -> rain(m, ctx, c)
+            EffectType.SPARKLES -> sparkles(m, ctx, c)
+            EffectType.HEARTS -> hearts(m, ctx, c)
+            EffectType.TRAIL -> trail(m, ctx, c)
+            EffectType.MOTION_BLUR -> motionBlur(m, ctx, c)
+            EffectType.AFTERIMAGE -> afterimage(m, ctx, c)
+            EffectType.BEND -> bend(m, ctx, c)
+            EffectType.MIRROR -> mirror(m, ctx, c)
+            EffectType.INFINITE_ZOOM -> infiniteZoom(m, ctx, c)
+            EffectType.KALEIDOSCOPE -> kaleidoscope(m, ctx, c)
+            EffectType.CAPTION -> { Captions.draw(c, m, ctx, w, h, m.text, paint); Out.DRAWN_NO_CLIP }
+            EffectType.DEEP_FRY -> deepFry(m, ctx, c)
+            EffectType.VAPORWAVE -> vaporwave(m, ctx, c)
+            EffectType.TRIGGERED -> triggered(m, ctx, c)
+            EffectType.JPEG -> jpeg(m, ctx, c)
+            EffectType.GRADIENT -> gradient(m, ctx, c)
+            EffectType.CURVES -> {
                 val tables = Curves.tables(m)
                 if (tables.withIndex().all { (_, tb) -> tb.withIndex().all { (i, v) -> v == i } }) Out.NONE else curvesMap(ctx, c, tables)
             }
-            ModType.NOISE -> noise(m, ctx, c)
-            ModType.GLARE -> glare(m, ctx, c)
-            ModType.LENS_FLARE -> lensFlare(m, ctx, c)
-            ModType.PHOTO_FILTER -> photoFilter(m, ctx, c)
-            ModType.THRESHOLD -> {
+            EffectType.NOISE -> noise(m, ctx, c)
+            EffectType.GLARE -> glare(m, ctx, c)
+            EffectType.LENS_FLARE -> lensFlare(m, ctx, c)
+            EffectType.PHOTO_FILTER -> photoFilter(m, ctx, c)
+            EffectType.THRESHOLD -> {
                 val lv = m.p("level"); val soft = m.p("soft").coerceAtLeast(0.002f) * 0.5f
                 val d = m.c("dark"); val l = m.c("light")
                 val mid = m.c("mid")
@@ -1066,32 +1066,32 @@ abstract class Effects(val w: Int, val h: Int) {
                     IntArray(256) { i -> Gradients.lerpArgb(Gradients.lerpArgb(d, mid, edge(i, lv - half)), l, edge(i, lv + half)) }
                 })
             }
-            ModType.LED -> led(m, ctx, c)
-            ModType.SCREEN -> screen(m, ctx, c)
-            ModType.FUZZ -> fuzz(m, ctx, c)
-            ModType.FOG -> fog(m, ctx, c)
-            ModType.FISHEYE -> {
+            EffectType.LED -> led(m, ctx, c)
+            EffectType.SCREEN -> screen(m, ctx, c)
+            EffectType.FUZZ -> fuzz(m, ctx, c)
+            EffectType.FOG -> fog(m, ctx, c)
+            EffectType.FISHEYE -> {
                 val ctr = anchorOr(ctx, m, ctx.center)
                 val k = CoreMore.bulge(m, t)
                 if (abs(k) < 0.01f) return Out.NONE
                 val e = if (k >= 0f) 1f + 1.5f * k else 1f / (1f + 1.5f * -k)
                 remap(ctx, c, Warp.BULGE, ctr.x, ctr.y, max(2f, m.p("radius") * ctx.radius), e, 0f, 0f)
             }
-            ModType.TWIRL -> {
+            EffectType.TWIRL -> {
                 val ctr = anchorOr(ctx, m, ctx.center)
                 val deg = CoreMore.twist(m, t)
                 if (abs(deg) < 0.5f) return Out.NONE
                 remap(ctx, c, Warp.TWIRL, ctr.x, ctr.y, max(2f, m.p("radius") * ctx.radius), deg, 0f, 0f)
             }
-            ModType.RIPPLE -> {
+            EffectType.RIPPLE -> {
                 val ctr = anchorOr(ctx, m, ctx.center)
                 val amp = m.p("amount") * 0.03f * u
                 if (amp < 0.2f) return Out.NONE
                 remap(ctx, c, Warp.RIPPLE, ctr.x, ctr.y, max(2f, m.p("radius") * ctx.radius), amp, max(2f, m.p("length") * u), m.i("speed") * t + m.p("phase"))
             }
             // text effects move the letters themselves (TextFx), not the picture
-            ModType.TEXT_WAVE, ModType.TEXT_JUMP, ModType.TEXT_TYPE, ModType.TEXT_SHAKE, ModType.TEXT_RAINBOW, ModType.TEXT_POP,
-            ModType.TEXT_FADE, ModType.TEXT_SPIN, ModType.TEXT_SWING, ModType.TEXT_SCATTER, ModType.TEXT_FLICKER, ModType.TEXT_GRADIENT, ModType.TEXT_DROP -> Out.NONE
+            EffectType.TEXT_WAVE, EffectType.TEXT_JUMP, EffectType.TEXT_TYPE, EffectType.TEXT_SHAKE, EffectType.TEXT_RAINBOW, EffectType.TEXT_POP,
+            EffectType.TEXT_FADE, EffectType.TEXT_SPIN, EffectType.TEXT_SWING, EffectType.TEXT_SCATTER, EffectType.TEXT_FLICKER, EffectType.TEXT_GRADIENT, EffectType.TEXT_DROP -> Out.NONE
             // the effects added later (MoreEffects.kt and the files next to it)
             else -> drawMore(m, ctx, c)
         }
@@ -1099,7 +1099,7 @@ abstract class Effects(val w: Int, val h: Int) {
 
     // ---- gradient, filters, light ------------------------------------------------------------------
 
-    private fun gradient(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun gradient(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val sorted = Gradients.sorted(m)
         if (sorted.size < 2) return Out.NONE
         val rect = if (m.i("area") == 1) ctx.frame else ctx.bounds
@@ -1135,7 +1135,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN
     }
 
-    private fun noise(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun noise(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val amt = m.p("amount")
         if (amt <= 0f) return Out.NONE
         val seed = m.i("seed") + ctx.seed * 31
@@ -1160,7 +1160,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN
     }
 
-    private fun glare(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun glare(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val sp = m.i("speed")
         val s = m.p("strength") * (if (sp == 0) 1f else 0.55f + 0.45f * cos(TAU * sp * ctx.t))
         if (s <= 0f) return Out.NONE
@@ -1224,7 +1224,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN_NO_CLIP
     }
 
-    private fun lensFlare(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun lensFlare(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val b = ctx.bounds
         val light = anchorOr(ctx, m, PointF(b.left + b.width() * 0.25f, b.top + b.height() * 0.2f))
         val center = PointF(ctx.frame.centerX(), ctx.frame.centerY())
@@ -1307,7 +1307,7 @@ abstract class Effects(val w: Int, val h: Int) {
             setLocalMatrix(Matrix().apply { setScale(cw / tile.width, ch / tile.height) })
         }
 
-    private fun led(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun led(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val block = max(3f, (2f + m.p("cell") * 0.06f * ctx.unit))
         val (cw, ch) = cellOf(block)
         val sp = m.i("speed")
@@ -1336,7 +1336,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN
     }
 
-    private fun screen(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun screen(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val kind = m.i("kind")
         val amt = m.p("amount")
         val sp = m.i("speed")
@@ -1405,7 +1405,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN
     }
 
-    private fun fuzz(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun fuzz(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val amt = m.p("amount")
         if (amt <= 0f) return Out.NONE
         val sp = m.i("speed")
@@ -1439,7 +1439,7 @@ abstract class Effects(val w: Int, val h: Int) {
 
     private data class FogLayer(val size: Float, val drift: Int, val strength: Float, val turn: Float)
 
-    private fun fog(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun fog(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val dens = m.p("amount")
         if (dens <= 0f) return Out.NONE
         val rect = if (m.i("area") == 0) ctx.bounds else ctx.frame
@@ -1483,7 +1483,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN
     }
 
-    private fun photoFilter(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun photoFilter(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val amt = m.p("amount").coerceIn(0f, 1f)
         if (amt <= 0f) return Out.NONE
         val look = m.i("look")
@@ -1502,7 +1502,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return filtered(c, ctx, ColorMatrices.lerp(ColorMatrix(), if (after == null) FilterLooks.matrix(look) else ColorMatrix(FilterLooks.matrix(look)).apply { postConcat(after) }, amt))
     }
 
-    private fun pattern(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun pattern(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val pat = Pattern.entries.getOrElse(m.i("pattern")) { Pattern.RAINBOW }
         val bd = BackdropSettings(
             on = true, pattern = pat, colorA = m.c("a"), colorB = m.c("b"),
@@ -1534,7 +1534,7 @@ abstract class Effects(val w: Int, val h: Int) {
         }
     }
 
-    private fun gradientMap(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun gradientMap(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val d = m.c("dark"); val mid = m.c("mid"); val l = m.c("light")
         val repeats = m.i("repeats").coerceAtLeast(1); val at = m.p("midAt").coerceIn(0.02f, 0.98f)
         val lut = IntArray(256) { i ->
@@ -1546,7 +1546,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return lutMap(ctx, c, lut)
     }
 
-    private fun shine(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun shine(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val n = m.i("speed").coerceAtLeast(1)
         val f = frac(ctx.t * n)
         val active = 1f - m.p("pause").coerceIn(0f, 0.95f)
@@ -1592,7 +1592,7 @@ abstract class Effects(val w: Int, val h: Int) {
      * the next, all growing by one level per round. A copy fades in as the smallest and out as it
      * grows past the full size, so after a round the picture is the same again (seamless loop).
      */
-    private fun infiniteZoom(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun infiniteZoom(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val ctr = anchorOr(ctx, m, ctx.center)
         val z = m.p("zoom").coerceAtLeast(1.05f)
         val n = m.i("copies").coerceAtLeast(1)
@@ -1632,7 +1632,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN_NO_CLIP
     }
 
-    private fun mirror(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun mirror(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val ctr = anchorOr(ctx, m, ctx.center)
         val side = m.i("side")
         val big = 2f * (w + h)
@@ -1669,7 +1669,7 @@ abstract class Effects(val w: Int, val h: Int) {
      * other copy mirrored so neighbors meet seamlessly. The picture turns "speed" whole turns per
      * loop under the wedges and is scaled by "zoom".
      */
-    private fun kaleidoscope(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun kaleidoscope(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val ctr = anchorOr(ctx, m, ctx.center)
         val n = m.i("segments").coerceIn(2, 48)
         val wedge = 360f / n
@@ -1701,7 +1701,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN_NO_CLIP
     }
 
-    private fun glitch(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun glitch(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val n = m.i("speed").coerceAtLeast(1)
         val step = floor(ctx.t * n).toInt().mod(n)
         val seed = m.i("seed") * 7919 + step * 31 + ctx.seed
@@ -1760,11 +1760,11 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     /**
-     * Seen by a camera ([ModContext.view]) the lines are still one set, sized by the frame: focus
+     * Seen by a camera ([EffectContext.view]) the lines are still one set, sized by the frame: focus
      * lines go on (widening as they do) to what it sees furthest off; straight lines come again
      * after each pass along, and further lines of the same density fill what is beside the frame.
      */
-    private fun speedLines(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun speedLines(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val n = m.i("speed").coerceAtLeast(1)
         val step = floor(ctx.t * n).toInt().mod(n)
         val seed = 9173 + step * 101 + ctx.seed + m.i("seed") * 7717
@@ -1877,7 +1877,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN_NO_CLIP
     }
 
-    private fun rain(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun rain(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val count = m.i("count")
         val n = m.i("speed").coerceAtLeast(1)
         val area = if (m.i("place") == 1) RectF(ctx.bounds) else RectF(0f, 0f, w.toFloat(), h.toFloat())
@@ -1946,7 +1946,7 @@ abstract class Effects(val w: Int, val h: Int) {
         path.close()
     }
 
-    private fun sparkles(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun sparkles(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val ctr = anchorOr(ctx, m, ctx.center)
         val rng = Rng(m.i("seed") * 1013 + ctx.seed)
         val col = m.c("color")
@@ -1970,7 +1970,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN_NO_CLIP
     }
 
-    private fun hearts(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun hearts(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val start = anchorOr(ctx, m, PointF(ctx.center.x, ctx.center.y))
         val rng = Rng(m.i("seed") * 211 + ctx.seed)
         val col = m.c("color")
@@ -1992,15 +1992,15 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     /** Whether copy [k] of [m] is drawn now: all are, or only one ([CopyDepth]). */
-    private fun own(m: VisualMod, k: Int) = m.params[NodeCopies.PASS]?.let { it.toInt() == k } ?: true
+    private fun own(m: Effect, k: Int) = m.params[NodeCopies.PASS]?.let { it.toInt() == k } ?: true
 
     /** The copies [of] gives for [list] put together at once ([copies]); null = not here, or one of them is not the moved layer. */
-    private fun moved(ctx: ModContext, list: List<Int>, plus: Boolean, of: (Int) -> CopyAt?): Layer? {
+    private fun moved(ctx: EffectContext, list: List<Int>, plus: Boolean, of: (Int) -> CopyAt?): Layer? {
         if (this !is GpuEffects || !GpuFast.copies || ctx.moveTo == null || list.isEmpty()) return null
         return copies(ctx.layer, list.map { of(it) ?: return null }, plus)
     }
 
-    private fun trail(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun trail(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val base = ctx.drawBase ?: return Out.NONE
         val n = m.i("count")
         val dt = 0.01f + m.p("spacing") * 0.06f
@@ -2053,7 +2053,7 @@ abstract class Effects(val w: Int, val h: Int) {
      * Motion blur: the element (without effects) averaged over [samples] moments in a short window
      * before (or around) now. Loop safe: the window wraps around the loop like the motion does.
      */
-    private fun motionBlur(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun motionBlur(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val base = ctx.drawBase ?: return Out.NONE
         val n = m.i("samples").coerceIn(2, 32)
         val win = m.p("shutter") * 0.08f
@@ -2084,7 +2084,7 @@ abstract class Effects(val w: Int, val h: Int) {
      * Frozen copies are snapshots taken [rate] times per loop (held, like stuttering ghosts);
      * smooth copies follow the motion. Both loop: snapshot times repeat with the loop.
      */
-    private fun afterimage(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun afterimage(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val base = ctx.drawBase ?: return Out.NONE
         val n = m.i("count").coerceIn(1, 32)
         val rate = m.i("rate").coerceAtLeast(1)
@@ -2152,11 +2152,11 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     /**
-     * Bones: the layer warped by the rig's bones (a mesh over the element, every point
+     * Bones: the layer warped by the bone system's bones (a mesh over the element, every point
      * moved by its bones' turns, blended by distance; see [Jiggle.weights]).
      */
-    private fun bend(m: VisualMod, ctx: ModContext, c: Canvas): Out {
-        val pose = ctx.rig?.invoke(m.p("amount"), m.p("stiffness"), m.p("spring"), if (m.p("limits") > 0.5f) m.p("limit") / 100f else -1f) ?: return Out.NONE
+    private fun bend(m: Effect, ctx: EffectContext, c: Canvas): Out {
+        val pose = ctx.boneSystem?.invoke(m.p("amount"), m.p("stiffness"), m.p("spring"), if (m.p("limits") > 0.5f) m.p("limit") / 100f else -1f) ?: return Out.NONE
         if (pose.tree.isEmpty()) return Out.NONE
         // the element's box, with room for what bends out of it
         val r = RectF(ctx.bounds)
@@ -2242,7 +2242,7 @@ abstract class Effects(val w: Int, val h: Int) {
         return Color.argb(l(Color.alpha(a), Color.alpha(b)), l(Color.red(a), Color.red(b)), l(Color.green(a), Color.green(b)), l(Color.blue(a), Color.blue(b)))
     }
 
-    private fun triggered(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    private fun triggered(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val n = m.i("speed").coerceAtLeast(1)
         val amp = m.p("shake") * 0.04f * ctx.unit
         val jx = amp * jitter(ctx.t, n, 0.3f); val jy = amp * jitter(ctx.t, n, 2.1f)
@@ -2271,7 +2271,7 @@ abstract class Effects(val w: Int, val h: Int) {
  * effect draws into [result], pixel effects work on int arrays. The reference renderer (unit tests
  * check it frame by frame) and the fallback when there is no GPU.
  */
-class ModRenderer(w: Int, h: Int) : Effects(w, h) {
+class EffectRenderer(w: Int, h: Int) : Effects(w, h) {
     private val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     private val scratch by lazy { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }
     private val px by lazy { IntArray(w * h) }
@@ -2280,7 +2280,7 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
 
     private val Layer.bitmap: Bitmap get() = (this as BitmapLayer).bitmap
 
-    override fun makeChild(): Effects = ModRenderer(w, h)
+    override fun makeChild(): Effects = EffectRenderer(w, h)
 
     override fun beginResult(): Canvas {
         val c = Canvas(result)
@@ -2341,7 +2341,7 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
      * The layer is turned back by [deg], the effect drawn (into [result], like every effect), and
      * its result turned forward again. Content beyond the frame's corners while turned is lost.
      */
-    override fun rotated(m: VisualMod, ctx: ModContext, c: Canvas, deg: Float): Out {
+    override fun rotated(m: Effect, ctx: EffectContext, c: Canvas, deg: Float): Out {
         val cx = ctx.center.x; val cy = ctx.center.y
         val lc = Canvas(rotLayer)
         lc.drawColor(0, PorterDuff.Mode.CLEAR)
@@ -2458,7 +2458,7 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
     }
 
     /** Per pixel (unpremultiplied ARGB) from the layer into the result. */
-    private inline fun pixels(ctx: ModContext, c: Canvas, f: (a: Int, r: Int, g: Int, b: Int) -> Int): Out {
+    private inline fun pixels(ctx: EffectContext, c: Canvas, f: (a: Int, r: Int, g: Int, b: Int) -> Int): Out {
         ctx.layer.bitmap.getPixels(px, 0, w, 0, 0, w, h)
         for (i in px.indices) {
             val v = px[i]; val a = v ushr 24
@@ -2489,22 +2489,22 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
         c.drawBitmap(small, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), paint)
     }
 
-    override fun posterize(ctx: ModContext, c: Canvas, n: Int): Out =
+    override fun posterize(ctx: EffectContext, c: Canvas, n: Int): Out =
         pixels(ctx, c) { a, r, g, b -> argb(a, post(r, n), post(g, n), post(b, n)) }
 
-    override fun lutMap(ctx: ModContext, c: Canvas, lut: IntArray): Out = pixels(ctx, c) { a, r, g, b ->
+    override fun lutMap(ctx: EffectContext, c: Canvas, lut: IntArray): Out = pixels(ctx, c) { a, r, g, b ->
         val v = lut[(lum(r, g, b) * 255).roundToInt().coerceIn(0, 255)]
         (a shl 24) or (v and 0xFFFFFF)
     }
 
-    override fun curvesMap(ctx: ModContext, c: Canvas, tables: Array<IntArray>): Out {
+    override fun curvesMap(ctx: EffectContext, c: Canvas, tables: Array<IntArray>): Out {
         val tr = tables[0]; val tg = tables[1]; val tb = tables[2]
         return pixels(ctx, c) { a, r, g, b -> argb(a, tr[r], tg[g], tb[b]) }
     }
 
     override fun tempSurface(): Surface = BitmapSurface(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
 
-    override fun remap(ctx: ModContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float): Out {
+    override fun remap(ctx: EffectContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float): Out {
         ctx.layer.bitmap.getPixels(px, 0, w, 0, 0, w, h)
         val out = FloatArray(2)
         for (y in 0 until h) for (x in 0 until w) {
@@ -2517,7 +2517,7 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
         return Out.DRAWN_NO_CLIP
     }
 
-    override fun scatter(ctx: ModContext, c: Canvas, radius: Float, seed: Int, strands: Boolean): Out {
+    override fun scatter(ctx: EffectContext, c: Canvas, radius: Float, seed: Int, strands: Boolean): Out {
         ctx.layer.bitmap.getPixels(px, 0, w, 0, 0, w, h)
         val out = FloatArray(2)
         for (y in 0 until h) for (x in 0 until w) {
@@ -2529,7 +2529,7 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
         return Out.DRAWN_NO_CLIP
     }
 
-    override fun rgbSplit(ctx: ModContext, c: Canvas, dx: Int, dy: Int): Out {
+    override fun rgbSplit(ctx: EffectContext, c: Canvas, dx: Int, dy: Int): Out {
         if (dx == 0 && dy == 0) return Out.NONE
         ctx.layer.bitmap.getPixels(px, 0, w, 0, 0, w, h)
         fun at(x: Int, y: Int): Int = if (x < 0 || y < 0 || x >= w || y >= h) 0 else px[y * w + x]
@@ -2548,7 +2548,7 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
         return Out.DRAWN_NO_CLIP
     }
 
-    override fun deepFry(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    override fun deepFry(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val a = m.p("amount")
         filtered(c, ctx, deepFryMatrix(a, m.p("warm")))
         val n = m.i("speed")
@@ -2571,7 +2571,7 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
         return Out.DRAWN
     }
 
-    override fun vaporwave(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    override fun vaporwave(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val lut = vaporLut(m.i("speed") * ctx.t, m.i("palette"))
         val amt = m.p("amount")
         val lines = m.p("lines")
@@ -2594,7 +2594,7 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
         return Out.DRAWN
     }
 
-    override fun jpeg(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    override fun jpeg(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val block = 1.5f + m.p("amount") * 0.035f * ctx.unit
         blocks(ctx.layer, c, block)
         val n = m.i("levels").coerceAtLeast(2)
@@ -2608,7 +2608,7 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
         return Out.DRAWN
     }
 
-    override fun wave(m: VisualMod, ctx: ModContext, c: Canvas): Out {
+    override fun wave(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val amp = m.p("amount") * 0.06f * ctx.unit
         if (amp < 0.2f) return Out.NONE
         val len = (0.08f + m.p("length") * 0.9f) * ctx.unit
@@ -2717,7 +2717,7 @@ object Captions {
         }
     }
 
-    fun draw(c: Canvas, m: VisualMod, ctx: ModContext, w: Int, h: Int, text: String, paint: Paint) {
+    fun draw(c: Canvas, m: Effect, ctx: EffectContext, w: Int, h: Int, text: String, paint: Paint) {
         if (text.isBlank()) return
         val size = (0.05f + m.p("size") * 0.16f) * ctx.unit
         val margin = size * 0.75f
@@ -2763,4 +2763,4 @@ object Captions {
 }
 
 /** Effect types that failed this session (each logged once). */
-private val failedTypes: MutableSet<com.subspace.stickerlab.data.ModType> = java.util.Collections.synchronizedSet(HashSet())
+private val failedTypes: MutableSet<com.subspace.stickerlab.data.EffectType> = java.util.Collections.synchronizedSet(HashSet())

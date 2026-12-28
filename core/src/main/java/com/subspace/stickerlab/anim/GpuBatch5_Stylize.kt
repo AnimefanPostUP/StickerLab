@@ -5,7 +5,7 @@ import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -73,8 +73,8 @@ private fun Gx.kBeat() = if (sp == 0) 0 else step(n * 4)
 
 /** Batch 5: ports of the first ten stylize passes. */
 object GpuBatch5_Stylize {
-    val DIST: Map<ModType, DistPort> = mapOf(
-        ModType.DOT_TRAILS to DistPort(port5("""
+    val DIST: Map<EffectType, DistPort> = mapOf(
+        EffectType.DOT_TRAILS to DistPort(port5("""
     float4 s = here(p);
     bool inside = a8(s) >= 128.0;
     float d = inside ? distIn(x, y) : distOut(x, y);
@@ -99,8 +99,8 @@ object GpuBatch5_Stylize {
         }, outside = true, outline = true) { max(el5, dotGap5() * (i("rings") + 1)) },
     )
 
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.BYZANTINE_ICON to port5("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.BYZANTINE_ICON to port5("""
     float4 s = here(p);
     float tile = A.x;
     float px = x + 0.5; float py = y + 0.5;
@@ -145,7 +145,7 @@ float qid(float4 v) {
             f4("B", g.bounds.centerX(), hw, top, g.bounds.bottom + g.bounds.height() * 0.1f)
             f4("C", top + hw)
         },
-        ModType.AZULEJO_TILES to port5("""
+        EffectType.AZULEJO_TILES to port5("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float tl = A.x; float el = el5();
@@ -176,7 +176,7 @@ float qid(float4 v) {
             f4("A", g.cell5(9f, 0.14f, 0.16f))
             color4("inkc", g.col("ink")); color4("white", g.col("white"))
         },
-        ModType.STENCIL_LAYERS_POP to port5("""
+        EffectType.STENCIL_LAYERS_POP to port5("""
     float4 s = here(p);
     float4 o = float4(0.0);
     for (int n = 0; n < 3; n++) {
@@ -196,7 +196,7 @@ float qid(float4 v) {
             f4("B", d.first, d.second, max(5f, g.el5 * 0.17f))
             color4("c0", g.col("base")); color4("c1", g.col("mid")); color4("c2", g.col("dark"))
         },
-        ModType.WAX_RELIEF to port5("""
+        EffectType.WAX_RELIEF to port5("""
     float4 s = here(p);
     float px = x + 0.5; float py = y + 0.5;
     float dx = px - A.x; float dy = py - A.y; float rr = A.z;
@@ -238,7 +238,7 @@ float hg(float x, float y) {
             f4("B", 1f + 3.5f * g.p("depth"), cos(la) * 0.714f, sin(la) * 0.714f)
             color4("wax", g.col("wax"))
         },
-        ModType.ZENTANGLE_FILL to port5("""
+        EffectType.ZENTANGLE_FILL to port5("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float cs = A.x; float e = A.y; float k = A.z;
@@ -277,7 +277,7 @@ float rid(float4 v) {
 """) { g ->
             f4("A", g.cell5(4f, 0.03f, 0.06f), max(0.9f, g.el5 * 0.009f) * g.p("outline"), if (g.sp == 0) 0f else g.kBeat().toFloat())
         },
-        ModType.FLIPBOOK_PENCIL to port5("""
+        EffectType.FLIPBOOK_PENCIL to port5("""
     float4 s0 = here(p);
     float wob = A.x; float r = A.y; float gs = A.z; float hs = A.w;
     float4 o = float4(0.0);
@@ -314,7 +314,7 @@ float pv(float x, float y) { float4 s = smp5(x, y); return lum(s.rgb) * s.a + 1.
             pose(0, "B"); pose(1, "C"); pose(2, "pose2")
             color4("pap", g.col("paper"))
         },
-        ModType.LASER_CUT_LAYERS to port5("""
+        EffectType.LASER_CUT_LAYERS to port5("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float lv = A.x; float lx = A.y; float ly = A.z; float e = A.w; float gs = B.x;
@@ -342,7 +342,7 @@ float lvl(float x, float y) {
             f4("B", max(2f, g.el5 * 0.022f))
             color4("lo", g.col("low")); color4("hi", g.col("high")); color4("burn", g.col("burn"))
         },
-        ModType.STICKY_NOTE_WALL to port5("""
+        EffectType.STICKY_NOTE_WALL to port5("""
     float4 s = here(p);
     float c = A.x; float fl = A.y;
     float4 o = float4(0.0);
@@ -377,7 +377,7 @@ float lvl(float x, float y) {
     return mx(s, o);""") { g ->
             f4("A", g.cell5(6f, 0.08f, 0.1f), g.p("flutter"))
         },
-        ModType.DOMINO_PORTRAIT to port5("""
+        EffectType.DOMINO_PORTRAIT to port5("""
     float4 s = here(p);
     float c = A.x; bool ivory = A.y > 0.5;
     bool flat5 = D.y > 0.5;

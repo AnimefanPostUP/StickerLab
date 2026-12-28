@@ -35,7 +35,7 @@ AnimDoc (project) + loop time t
 |---|---|---|
 | Used for | preview and exports on a phone | unit tests, small frames, when the GPU is off or failed |
 | A layer is | a `RenderNode` (`NodeLayer`): recorded, not drawn yet | a software bitmap (`BitmapLayer`) |
-| Effects | `GpuEffects`: AGSL shaders and the platform's blur | `ModRenderer`: Kotlin on pixel arrays, the reference |
+| Effects | `GpuEffects`: AGSL shaders and the platform's blur | `EffectRenderer`: Kotlin on pixel arrays, the reference |
 | Drawn | the whole frame in one pass at the end | at once, step by step |
 
 - The GPU is used from 200 px up (`MIN_GPU`), if *Settings › Performance › GPU rendering* is on.
@@ -77,7 +77,7 @@ Results are remembered per moment (up to 256), because trails and motion blur as
    (what an effect spreads) and `SampleReach` (what it reads from elsewhere) work out how much; the layer gets that
    much room on each side, up to 4096 px in all on the GPU.
 2. **Picture.** The sticker, text, shape or particles drawn with the element's matrix. A Panel starts empty.
-3. **Effect stack**, first card first. Each effect: input layer → result → clipped to the element or to its *Where*
+3. **Effects node**, first card first. Each effect: input layer → result → clipped to the element or to its *Where*
    → timed by its *When* → blended onto the layer with its blend mode and opacity.
 4. The finished layer goes on to composing. **Screen space** effects are kept for after the camera.
 
@@ -94,7 +94,7 @@ Shorter ways through the stack:
 | `SharedStarts` | What the slices or copies of an element have in common is drawn once per frame |
 
 A **Node effect** is one card of the stack. Its graph is compiled to a plan of stages: everything that only needs the
-pixel itself becomes one shader; a blur, a picture read elsewhere or an Effect stack node starts a new stage.
+pixel itself becomes one shader; a blur, a picture read elsewhere or an Effects node starts a new stage.
 Changing a value does not compile anything, only changing the wiring does. See [node-system.md](node-system.md).
 
 ## 6. Compose and camera
@@ -105,7 +105,7 @@ Changing a value does not compile anything, only changing the wiring does. See [
   camera's view, so they show what is outside the frame instead of an empty edge (`CameraMoves`).
 - **Depth picture:** if a camera effect or Depth node asks for it, a second picture is drawn along with each element
   filled with its distance (near dark, far white). *Depth output* nodes draw into it.
-- **Grab passes** hand on an element's picture. If it was drawn already, its render node is used again; otherwise it is
+- **Grab writes** hand on an element's picture. If it was drawn already, its render node is used again; otherwise it is
   drawn when it is read. If something was read back in between, the frame is recorded once more without that shortcut.
 - The camera's effects run last, on the finished picture.
 

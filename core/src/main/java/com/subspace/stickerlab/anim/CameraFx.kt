@@ -9,14 +9,14 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-fun Effects.cameraMove(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.cameraMove(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val sp = m.i("speed").coerceAtLeast(1)
     val back = m.p("pingPong") > 0.5f
     val p0 = if (back) 0.5f - 0.5f * cos(TAU * sp * ctx.t) else sin(TAU * sp * ctx.t)
@@ -45,7 +45,7 @@ fun Effects.cameraMove(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.focusPull(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.focusPull(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val (v, _) = revealOf(ctx.t, m.i("speed"), m.p("hold"))
     val blurK = if (m.p("startSharp") > 0.5f) v else 1f - v
     val r = m.p("amount") * 0.05f * ctx.unit * blurK
@@ -58,7 +58,7 @@ fun Effects.focusPull(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.screenShake(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.screenShake(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val n = m.i("speed").coerceAtLeast(1)
     val t = ctx.t
     val bursts = m.p("bursts")
@@ -90,7 +90,7 @@ fun Effects.screenShake(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.filmDamage(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.filmDamage(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val sp = m.i("speed").coerceAtLeast(1)
     val step = floor(ctx.t * sp).toInt().mod(sp)
     val seed = m.i("seed")
@@ -136,7 +136,7 @@ fun Effects.filmDamage(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN
 }
 
-fun Effects.vhs(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.vhs(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val bleed = (m.p("bleed") * 0.012f * ctx.unit).roundToInt()
     val noise = m.p("noise")
     val track = m.p("tracking")
@@ -180,7 +180,7 @@ fun Effects.vhs(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.lightLeak(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.lightLeak(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val fr = ctx.frame
     val sp = m.i("speed").coerceAtLeast(1)
     val seed = m.i("seed")
@@ -202,7 +202,7 @@ fun Effects.lightLeak(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.kenBurns(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.kenBurns(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     // in and back out once per loop, slow at the ends
     val p = 0.5f - 0.5f * cos(TAU * ctx.t)
     val fr = ctx.frame

@@ -16,13 +16,13 @@ class PanelLinkTest : RealEditor() {
         drag(9f, tabs + 20f, 0f, -120f)
         near(tabs - 104f, top("Layers"))
         click("Add an effect")
-        val gap = top("Fx →") - top("Play")
+        val gap = top("Effects →") - top("Play")
         // by its title, then by its handle: the panel under it (and so the timeline) goes along
         for ((dx, up) in listOf(0f to -26f, 100f to 100f)) {
-            val was = top("Play"); val m = find("Fx →").boundsInRoot
+            val was = top("Play"); val m = find("Effects →").boundsInRoot
             if (dx == 0f) drag(m.center.x, m.center.y, 0f, 80f) else drag(root.width / 2f, m.top - 26f, 0f, -up)
             near(was + if (dx == 0f) 64f else -84f, top("Play"))
-            near(gap, top("Fx →") - top("Play"), 1.5f)
+            near(gap, top("Effects →") - top("Play"), 1.5f)
         }
         click("Settings")
         near(gap + 60f, top("Visual") - top("Play"), 40f)
@@ -39,8 +39,8 @@ class PanelLinkTest : RealEditor() {
 
         // landscape: the menu's left edge sizes the panels at the side
         prefs.update { it.copy(screenLayout = com.subspace.stickerlab.data.ScreenLayout.LANDSCAPE) }; idle()
-        val l = find("Fx →").boundsInRoot.left
+        val l = find("Effects →").boundsInRoot.left
         drag(root.width - AppSettings.sidePanelWidth(prefs.settings.value.sidePanelWidthDp, root.width) + 4f, 200f, -80f, 0f)
-        near(l - 64f, find("Fx →").boundsInRoot.left)
+        near(l - 64f, find("Effects →").boundsInRoot.left)
     }
 }

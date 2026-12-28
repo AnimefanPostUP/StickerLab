@@ -1,6 +1,6 @@
 package com.subspace.stickerlab.data
 
-import com.subspace.stickerlab.data.ModType.*
+import com.subspace.stickerlab.data.EffectType.*
 import java.util.EnumMap
 import kotlin.math.abs
 
@@ -13,8 +13,8 @@ import kotlin.math.abs
 object FreeDirection {
     const val ANGLE = "freeAngle"
 
-    private val of: Map<ModType, String> = buildMap {
-        fun all(key: String, vararg t: ModType) = t.forEach { put(it, key) }
+    private val of: Map<EffectType, String> = buildMap {
+        fun all(key: String, vararg t: EffectType) = t.forEach { put(it, key) }
         // things that fly, fall or blow across the frame
         all("dir", CONFETTI, GLITTER_RAIN, PAPER_PLANES, CODE_RAIN, SANDSTORM, DANDELION_SEEDS, BIRDS_FLYING, FISH_SCHOOL, EMBER_STORM, FLYING_DEBRIS, PAPER_STORM, ASTEROID_BELT, COMET_FLYBY, METEOR_SHOWER, EXHAUST_PUFFS, BAT_COLONY, MURMURATION)
         all("way", FOG_ROLLING, AUTUMN_DRIFT, POLLEN_HAZE, DIGITAL_RAIN_HEAVY, STINK_LINES, BACKLIT_SMOKE, SUN_GLADE, GLYPH_HALO, ZODIACAL_LIGHT, MELTED_EDGE, DRIP_LIGHT)
@@ -40,12 +40,12 @@ object FreeDirection {
         // letters
         all("from", TEXT_DROP, TEXT_SCATTER, TEXT_ROLL_IN, TEXT_ELASTIC_IN, TEXT_BOUNCE_IN)
     }
-    val types: Set<ModType> get() = of.keys
+    val types: Set<EffectType> get() = of.keys
 
     private class Dir(val key: String, val free: Int, val signs: List<DirSign>)
-    private val dirs = EnumMap<ModType, Dir>(ModType::class.java)
+    private val dirs = EnumMap<EffectType, Dir>(EffectType::class.java)
 
-    fun extend(s: ModSpec): ModSpec {
+    fun extend(s: EffectSpec): EffectSpec {
         val key = of[s.type] ?: return s
         val p = s.params.first { it.key == key }
         val signs = Directions.signs(p)
@@ -57,14 +57,14 @@ object FreeDirection {
     }
 
     /** Whether [m] goes a free way. Cheap: asked for every effect of every frame. */
-    fun on(m: VisualMod): Boolean {
+    fun on(m: Effect): Boolean {
         if (m.params.isEmpty()) return false
         val d = dirs[m.type] ?: return false
         return Math.round(m.params[d.key] ?: return false) == d.free
     }
 
     /** [m] in one of its own directions, and how far that is to be turned (degrees, clockwise); null = its direction is not free. */
-    fun parts(m: VisualMod): Pair<VisualMod, Float>? {
+    fun parts(m: Effect): Pair<Effect, Float>? {
         if (!on(m)) return null
         val d = dirs.getValue(m.type)
         // clockwise from up, like the arrows

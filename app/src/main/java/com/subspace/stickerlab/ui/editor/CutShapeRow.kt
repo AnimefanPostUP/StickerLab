@@ -24,10 +24,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.anim.TrailTextures
-import com.subspace.stickerlab.data.ModSpecs
+import com.subspace.stickerlab.data.EffectSpecs
 import com.subspace.stickerlab.data.ParamPick
 import com.subspace.stickerlab.data.ParticleSpecs
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /**
  * A Background's "Cut to a shape": a button that switches between particle shapes and trails, what it is cut to
@@ -35,20 +35,20 @@ import com.subspace.stickerlab.data.VisualMod
  * are named and stay until changed.
  */
 @Composable
-internal fun CutShapeRow(m: VisualMod, set: (VisualMod) -> Unit, commit: () -> Unit) {
+internal fun CutShapeRow(m: Effect, set: (Effect) -> Unit, commit: () -> Unit) {
     val kind = m.i("cutout")
-    var wantsTrail by remember(m.id) { mutableStateOf(kind == ModSpecs.CUT_TRAIL) }
-    val trail = if (kind == ModSpecs.CUT_PARTICLE) false else if (kind == ModSpecs.CUT_TRAIL) true else wantsTrail
-    val mine = if (trail) ModSpecs.CUT_TRAIL else ModSpecs.CUT_PARTICLE
+    var wantsTrail by remember(m.id) { mutableStateOf(kind == EffectSpecs.CUT_TRAIL) }
+    val trail = if (kind == EffectSpecs.CUT_PARTICLE) false else if (kind == EffectSpecs.CUT_TRAIL) true else wantsTrail
+    val mine = if (trail) EffectSpecs.CUT_TRAIL else EffectSpecs.CUT_PARTICLE
     val key = if (trail) "cutTrail" else "cutShape"
     val now by rememberUpdatedState(m)
     // what ✕ in the browser goes back to
     val was = remember { arrayOf(m) }
-    fun cut(to: VisualMod, cutout: Int, id: Int? = null) =
+    fun cut(to: Effect, cutout: Int, id: Int? = null) =
         to.copy(params = to.params + ("cutout" to cutout.toFloat()) + if (id == null) emptyMap() else mapOf(key to id.toFloat()))
     val name = when {
         kind == mine -> (if (trail) TrailTextures.names else ParticleSpecs.SHAPES).getOrElse(m.i(key)) { "?" }
-        kind == 0 || kind == ModSpecs.CUT_PARTICLE || kind == ModSpecs.CUT_TRAIL -> "Not cut"
+        kind == 0 || kind == EffectSpecs.CUT_PARTICLE || kind == EffectSpecs.CUT_TRAIL -> "Not cut"
         else -> m.spec.param("cutout")?.options?.getOrNull(kind) ?: "?"
     }
     PickRow(
@@ -62,7 +62,7 @@ internal fun CutShapeRow(m: VisualMod, set: (VisualMod) -> Unit, commit: () -> U
             OutlinedButton(
                 {
                     wantsTrail = !trail
-                    if (kind == ModSpecs.CUT_PARTICLE || kind == ModSpecs.CUT_TRAIL) { set(cut(m, if (!trail) ModSpecs.CUT_TRAIL else ModSpecs.CUT_PARTICLE)); commit() }
+                    if (kind == EffectSpecs.CUT_PARTICLE || kind == EffectSpecs.CUT_TRAIL) { set(cut(m, if (!trail) EffectSpecs.CUT_TRAIL else EffectSpecs.CUT_PARTICLE)); commit() }
                 },
                 Modifier.semantics { contentDescription = "Particle shapes or trails" }, contentPadding = PaddingValues(horizontal = 12.dp),
             ) { Text(if (trail) "Trail ⇄" else "Particle ⇄", fontSize = 13.sp, maxLines = 1) }

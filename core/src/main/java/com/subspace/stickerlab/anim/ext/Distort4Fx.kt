@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.asin
@@ -70,12 +70,12 @@ fun d4Brush(g: Gx): FloatArray {
 
 /** Distort effects, set 4: shape crops (light & shape) and field / projection warps. */
 fun GenReg.distort4Fx() {
-    val L = ModGroup.LIGHT
-    val D = ModGroup.DISTORT
+    val L = EffectGroup.LIGHT
+    val D = EffectGroup.DISTORT
 
     // ---- shape crops ----
     fx(
-        ModType.SQUIRCLE_CROP, "Rounded square crop", L, "A rounded-square mask whose corner radius changes.",
+        EffectType.SQUIRCLE_CROP, "Rounded square crop", L, "A rounded-square mask whose corner radius changes.",
         listOf(size("Size", 0.6f), f("corner", "Corner", 0f, 1f, 0.3f), speed("Morphs", 0, 6, 1), soft(),
             f("ratio", "Width", 0.3f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), ang("angle", "Turn", 0f), d4Invert()),
         mask {
@@ -92,7 +92,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center",
     )
     fx(
-        ModType.HEX_CROP, "Hex crop", L, "A hexagon-shaped frame that slowly rotates.",
+        EffectType.HEX_CROP, "Hex crop", L, "A hexagon-shaped frame that slowly rotates.",
         listOf(size("Size", 0.6f), speed("Turns", 0, 6, 1), soft(),
             n("sides", "Sides", 3, 12, 6, TrackHint.PLAIN), ang("angle", "Turn", 0f), d4Invert()),
         mask {
@@ -112,7 +112,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center",
     )
     fx(
-        ModType.BURST_CROP, "Comic burst crop", L, "A spiky speech-burst silhouette around the element.",
+        EffectType.BURST_CROP, "Comic burst crop", L, "A spiky speech-burst silhouette around the element.",
         listOf(size("Size", 0.6f), n("spikes", "Spikes", 6, 24, 12, TrackHint.PLAIN), speed("Boils", 0, 6, 1), soft(),
             f("inner", "Inner size", 0.2f, 1f, 0.7f, TrackHint.WIDTH), f("rough", "Uneven spikes", 0f, 1f, 0.35f), d4Invert()),
         mask {
@@ -133,7 +133,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center",
     )
     fx(
-        ModType.TICKET_CROP, "Ticket crop", L, "Notches cut out at the sides like a ticket.",
+        EffectType.TICKET_CROP, "Ticket crop", L, "Notches cut out at the sides like a ticket.",
         listOf(size("Size", 0.9f), f("notch", "Notch size", 0f, 1f, 0.4f), n("notches", "Notches / side", 1, 4, 1, TrackHint.PLAIN), soft(0.1f),
             ch("at", "Notches", 0, "Left and right", "Top and bottom", "All around"), f("corner", "Corner rounding", 0f, 1f, 0.12f), d4Invert()),
         mask {
@@ -163,7 +163,7 @@ fun GenReg.distort4Fx() {
         },
     )
     fx(
-        ModType.BLOB_MORPH_CROP, "Blob morph crop", L, "A smooth blob outline that morphs through shapes.",
+        EffectType.BLOB_MORPH_CROP, "Blob morph crop", L, "A smooth blob outline that morphs through shapes.",
         listOf(size("Size", 0.6f), amount("Wobble", 0.5f), speed("Morphs", 0, 6, 1), soft(),
             n("spin", "Turns / morph", -3, 3, 0), f("small", "Small bumps", 0f, 1f, 0.2f), d4Invert()),
         mask {
@@ -181,7 +181,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center",
     )
     fx(
-        ModType.APERTURE_CROP, "Lens aperture crop", L, "A polygonal aperture opening and closing.",
+        EffectType.APERTURE_CROP, "Lens aperture crop", L, "A polygonal aperture opening and closing.",
         listOf(size("Size", 0.6f), n("blades", "Blades", 5, 10, 6, TrackHint.PLAIN), speed("Opens", 0, 6, 1), soft(),
             f("closed", "Smallest opening", 0.02f, 1f, 0.3f, TrackHint.WIDTH), f("twist", "Blades turn", -3f, 3f, 0.8f, TrackHint.ANGLE), ang("angle", "Turn", 0f), d4Invert()),
         mask {
@@ -201,7 +201,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center",
     )
     fx(
-        ModType.KEYHOLE_SHADOW, "Keyhole shadow", L, "A keyhole of light on a black frame.",
+        EffectType.KEYHOLE_SHADOW, "Keyhole shadow", L, "A keyhole of light on a black frame.",
         listOf(size("Size", 0.8f), f("outside", "Outside", 0f, 1f, 0f), speed("Drifts", 0, 4, 0), soft(0.3f),
             ang("angle", "Turn", 0f), f("slot", "Slot width", 0.3f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("path", "Drift size", 0f, 3f, 1f, TrackHint.PLAIN, "×%.2f").copy(visible = { k -> k("speed") > 0f })),
         mask {
@@ -223,7 +223,7 @@ fun GenReg.distort4Fx() {
 
     // ---- warps ----
     fx(
-        ModType.BARBER_TWIST, "Barber pole twist", D, "Diagonal stripes slide while the image stays curved.",
+        EffectType.BARBER_TWIST, "Barber pole twist", D, "Diagonal stripes slide while the image stays curved.",
         listOf(amount(def = 0.6f), n("stripes", "Stripes", 2, 12, 5, TrackHint.PLAIN), speed("Slides", 0, 6, 1),
             f("slope", "Stripe slant", -3f, 3f, 1f, TrackHint.ANGLE), warpTurn("Pole angle"), warpShade()),
         warpT {
@@ -243,7 +243,7 @@ fun GenReg.distort4Fx() {
         clip = false,
     )
     fx(
-        ModType.GRAVITY_WELL, "Gravity well", D, "Pixels sink toward a moving mass.",
+        EffectType.GRAVITY_WELL, "Gravity well", D, "Pixels sink toward a moving mass.",
         listOf(amount(def = 0.6f), size("Well size", 0.4f), speed("Orbits", 0, 6, 1),
             roam(1), f("path", "Path size", 0f, 2.5f, 1f, TrackHint.PLAIN, "×%.2f"), warpShade()),
         warpT {
@@ -261,7 +261,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.REPEL_FIELD, "Repel field", D, "A moving point pushes pixels away.",
+        EffectType.REPEL_FIELD, "Repel field", D, "A moving point pushes pixels away.",
         listOf(amount(def = 0.6f), size("Field size", 0.4f), speed("Loops", 0, 6, 1),
             roam(0), f("path", "Path size", 0f, 2.5f, 1f, TrackHint.PLAIN, "×%.2f"), warpShape("Field shape"), warpShade()),
         warpT {
@@ -280,7 +280,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.TUG_OF_WAR, "Tug of war", D, "Opposite sides pull in opposite directions.",
+        EffectType.TUG_OF_WAR, "Tug of war", D, "Opposite sides pull in opposite directions.",
         listOf(amount(def = 0.6f), ch("axis", "Axis", 0, "Horizontal", "Vertical"), speed("Tugs", 0, 6, 1),
             ch("timing", "Sides pull", 0, "One a bit later", "Together", "In turn"), f("thin", "Thinner in the middle", 0f, 3f, 1f, TrackHint.WIDTH, "×%.2f")),
         warp {
@@ -300,7 +300,7 @@ fun GenReg.distort4Fx() {
         clip = false,
     )
     fx(
-        ModType.CINCH_WAIST, "Cinch waist", D, "A band pinches in the middle, bulging above and below.",
+        EffectType.CINCH_WAIST, "Cinch waist", D, "A band pinches in the middle, bulging above and below.",
         listOf(amount(def = 0.6f), size("Band height", 0.3f), speed("Cinches", 0, 6, 1),
             warpTurn("Angle"), b("flip", "Bulge instead", false), warpShade()),
         warpT {
@@ -316,7 +316,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.VERTIGO_WARP, "Vertigo zoom warp", D, "Center stretches while edges compress, dolly-zoom style.",
+        EffectType.VERTIGO_WARP, "Vertigo zoom warp", D, "Center stretches while edges compress, dolly-zoom style.",
         listOf(amount(def = 0.6f), speed("Zooms", 1, 6, 1), f("reach", "Reach", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), warpShape(), warpShade()),
         warpT {
             val shape = i("shape"); val r0 = rad * 1.3f * p("reach"); val k = (amt * 0.8f * sin(TAU * sp * t)).coerceIn(-0.6f, 0.9f)
@@ -332,7 +332,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.BREATHING_GRID, "Breathing grid warp", D, "A warped grid that inflates and deflates smoothly.",
+        EffectType.BREATHING_GRID, "Breathing grid warp", D, "A warped grid that inflates and deflates smoothly.",
         listOf(amount(def = 0.6f), size("Cell size", 0.5f), speed("Breaths", 0, 6, 1), b("alt", "Alternate cells", false),
             warpTurn("Angle"), warpShade()),
         warpT {
@@ -352,7 +352,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.INSIDE_OUT, "Inside out", D, "The image inverts through its center point.",
+        EffectType.INSIDE_OUT, "Inside out", D, "The image inverts through its center point.",
         listOf(amount(def = 0.8f), size("Radius", 0.5f), speed("Flips", 0, 6, 1), warpShape(), ang("twist", "Twist", 0f), warpShade()),
         warpT {
             val r0 = ((0.3f + 0.7f * p("size")) * rad).coerceAtLeast(2f); val e = amt * pulse(); val shape = i("shape")
@@ -373,7 +373,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.POLAR_SLIDE, "Polar slide", D, "Polar coordinates scroll, giving a spiral-like shift.",
+        EffectType.POLAR_SLIDE, "Polar slide", D, "Polar coordinates scroll, giving a spiral-like shift.",
         listOf(amount(def = 0.5f), size("Ring width", 0.3f), speed("Slides", 0, 6, 1),
             warpShape("Ring shape"), ch("dir", "Rings move", 0, "Outward", "Inward"), warpShade()),
         warpT {
@@ -389,7 +389,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.TINY_PLANET_SPIN, "Tiny planet spin", D, "A tiny-planet projection that rotates.",
+        EffectType.TINY_PLANET_SPIN, "Tiny planet spin", D, "A tiny-planet projection that rotates.",
         listOf(amount("Projection", 1f), size("Planet size", 0.5f), speed("Spins", 0, 6, 1),
             b("inv", "Tunnel", false), ang("angle", "Turn", 0f), n("repeat", "Repeats around", 1, 6, 1, TrackHint.PLAIN), b("mirror", "Mirrored seam", false)),
         warp {
@@ -407,7 +407,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.SQUARE_CIRCLE_WARP, "Square to circle warp", D, "Morphs the frame from square to disc and back.",
+        EffectType.SQUARE_CIRCLE_WARP, "Square to circle warp", D, "Morphs the frame from square to disc and back.",
         listOf(amount(def = 1f), speed("Morphs", 0, 6, 1), ch("to", "Becomes", 0, "Disc", "Diamond"), f("hold", "Stays there", 0f, 0.9f, 0f)),
         warp {
             val hw = (bounds.width() * 0.5f).coerceAtLeast(1f); val hh = (bounds.height() * 0.5f).coerceAtLeast(1f)
@@ -425,7 +425,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.LIQUIFY_BRUSH, "Pixel liquify brush", D, "An invisible brush drags regions along a looping path.",
+        EffectType.LIQUIFY_BRUSH, "Pixel liquify brush", D, "An invisible brush drags regions along a looping path.",
         listOf(amount(def = 0.6f), size("Brush size", 0.4f), speed("Loops", 1, 6, 1),
             ch("route", "Path", 0, "Figure eight", "Circle", "Upright eight"), f("path", "Path size", 0.2f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("tail", "Trail", 0f, 1f, 0.6f)),
         warp {
@@ -440,7 +440,7 @@ fun GenReg.distort4Fx() {
         clip = false,
     )
     fx(
-        ModType.MARIONETTE_WARP, "Marionette strings", D, "Several anchor points pulled up and down independently.",
+        EffectType.MARIONETTE_WARP, "Marionette strings", D, "Several anchor points pulled up and down independently.",
         listOf(amount(def = 0.6f), n("strings", "Strings", 2, 6, 4, TrackHint.PLAIN), speed("Pulls", 0, 6, 1), seed(),
             f("height", "Strings held at", 0f, 0.9f, 0.3f, TrackHint.HEIGHT), warpTurn("Direction")),
         warpT {
@@ -466,7 +466,7 @@ fun GenReg.distort4Fx() {
         clip = false,
     )
     fx(
-        ModType.SOFT_BODY_WOBBLE, "Soft body wobble", D, "A wobble that lags behind a bouncing center.",
+        EffectType.SOFT_BODY_WOBBLE, "Soft body wobble", D, "A wobble that lags behind a bouncing center.",
         listOf(amount(def = 0.6f), f("lag", "Lag", 0f, 1f, 0.5f), speed("Bounces", 1, 6, 1),
             f("squash", "Squash", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), warpTurn("Direction")),
         warpT {
@@ -483,7 +483,7 @@ fun GenReg.distort4Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.GUMMY_CORNERS, "Gummy stretch corners", D, "Corners stretch out like pulled gum, then snap back.",
+        EffectType.GUMMY_CORNERS, "Gummy stretch corners", D, "Corners stretch out like pulled gum, then snap back.",
         listOf(amount(def = 0.6f), size("Gum size", 0.4f), speed("Pulls", 1, 6, 1), ch("order", "Corners", 1, "Together", "In turn"),
             ch("corners", "Which corners", 0, "All", "Top", "Bottom", "Left", "Right", "Two opposite"), f("snap", "Lets go at", 0.2f, 0.9f, 0.7f)),
         warp {
@@ -506,7 +506,7 @@ fun GenReg.distort4Fx() {
         clip = false,
     )
     fx(
-        ModType.SCANLINE_SHEAR_BURST, "Scanline shear burst", D, "Brief bursts of horizontal shear on random line groups.",
+        EffectType.SCANLINE_SHEAR_BURST, "Scanline shear burst", D, "Brief bursts of horizontal shear on random line groups.",
         listOf(amount(def = 0.6f), size("Line group", 0.3f), speed("Bursts", 1, 8, 2), seed(),
             f("lines", "Lines hit", 0.05f, 1f, 0.4f), f("skew", "Slant", 0f, 4f, 1f, TrackHint.PLAIN, "×%.2f"), warpTurn("Angle")),
         warpT {

@@ -11,7 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** An Effect stack drawn several times by a Repeat node, each copy with its own size, place and time. */
+/** An Effects node drawn several times by a Repeat node, each copy with its own size, place and time. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
@@ -19,13 +19,13 @@ class StackRepeatTest {
     private val n = 200
 
     private fun row(gpu: Boolean, wires: List<String>, params: Map<String, Float>, t: Float = 0f): IntArray {
-        val hue = VisualMod.create(ModType.HUE_CYCLE).copy(id = "h")
+        val hue = Effect.create(EffectType.HUE_CYCLE).copy(id = "h")
         val g = NodeGraph(
             nodes = listOf(GNode("r", ExtraNodes.REPEAT), GNode("s", NodeLib.EFFECTS, mods = listOf(hue)), GNode("o", NodeLib.OUTPUT)),
             links = listOf(GLink("s", "image", "o", "color")) + wires.map { GLink("r", "fraction", "s", it) },
         )
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params, blend = ModBlend.REPLACE)
-        val tint = VisualMod.create(ModType.GRADIENT_MAP).let { it.copy(colors = it.spec.colors.associate { c -> c.key to 0xFFE02020.toInt() }) }
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g, params = params, blend = ModBlend.REPLACE)
+        val tint = Effect.create(EffectType.GRADIENT_MAP).let { it.copy(colors = it.spec.colors.associate { c -> c.key to 0xFFE02020.toInt() }) }
         val e = Element(id = "a", kind = ElementKind.SHAPE, transform = Transform(x = 0.3f, size = 0.3f), mods = listOf(tint, m))
         val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         FrameRenderer(n, allowGpu = gpu).render({ null }, AnimDoc(version = 2, elements = listOf(e)), t, out, cameraView = true)
@@ -70,12 +70,12 @@ class StackRepeatTest {
     private fun flowers(gpu: Boolean, count: Int, clear: Boolean = false, mix: Int = 0, blend: ModBlend = ModBlend.OVER, opacity: Float = 1f): IntArray {
         val style = BgStyles.styles.indexOfFirst { it.name == "Flower of life" }
         val st = BgStyles.styles[style]
-        val bg = VisualMod.create(ModType.BACKGROUND).let { it.copy(id = "b", blend = blend, opacity = opacity, params = it.params + mapOf("style" to style.toFloat(), "speed" to 0f, "clear" to if (clear) 1f else 0f), colors = mapOf("c1" to st.colors[0], "c2" to st.colors[1], "c3" to st.colors[2])) }
+        val bg = Effect.create(EffectType.BACKGROUND).let { it.copy(id = "b", blend = blend, opacity = opacity, params = it.params + mapOf("style" to style.toFloat(), "speed" to 0f, "clear" to if (clear) 1f else 0f), colors = mapOf("c1" to st.colors[0], "c2" to st.colors[1], "c3" to st.colors[2])) }
         val g = NodeGraph(
             nodes = listOf(GNode("r", ExtraNodes.REPEAT), GNode("s", NodeLib.EFFECTS, mods = listOf(bg)), GNode("o", NodeLib.OUTPUT)),
             links = listOfNotNull(GLink("s", "image", "o", "color"), GLink("r", "fraction", "s", "zoom").takeIf { count > 1 }),
         )
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, params = mapOf("r.count" to count.toFloat(), "r.mix" to mix.toFloat()), blend = ModBlend.REPLACE, clip = false)
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g, params = mapOf("r.count" to count.toFloat(), "r.mix" to mix.toFloat()), blend = ModBlend.REPLACE, clip = false)
         // the element fills most of the frame itself
         val e = Element(id = "a", kind = ElementKind.SHAPE, transform = Transform(size = 0.95f), mods = listOf(m))
         val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)

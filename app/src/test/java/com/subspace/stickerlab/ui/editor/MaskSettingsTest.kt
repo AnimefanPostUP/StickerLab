@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 class MaskSettingsTest : RealEditor() {
     @Test fun buttonsOnTopAndTheLayerItUses() {
         val star = Element(id = "s", name = "My star", kind = ElementKind.SHAPE)
-        val bg = Element(id = "r", kind = ElementKind.BACKGROUND, mods = listOf(VisualMod.create(ModType.MASK).copy(id = "k")))
+        val bg = Element(id = "r", kind = ElementKind.BACKGROUND, mods = listOf(Effect.create(EffectType.MASK).copy(id = "k")))
         open(AnimDoc(elements = listOf(star, bg)))
         settings()
         val look = find("Look").boundsInRoot; val mix = find("Mix · Color").boundsInRoot
@@ -24,6 +24,6 @@ class MaskSettingsTest : RealEditor() {
             root.draw(android.graphics.Canvas(b)); java.io.File(dir, "fx-bar.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         }
         // where from: one row, not a button for each
-        find("Layer behind"); assertTrue(nodes().none { text(it) == "Grab pass" })
+        find("Layer behind"); assertTrue(nodes().none { text(it) == "Grab write" })
     }
 }

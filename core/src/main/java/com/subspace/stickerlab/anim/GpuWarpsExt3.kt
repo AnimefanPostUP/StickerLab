@@ -2,7 +2,7 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -23,8 +23,8 @@ object GpuWarpsExt3 {
     private fun lump(xs: String, ys: String) =
         "(gnoise(($xs) + B.x, ($ys) + B.y, 121.0) + 0.4 * gnoise(($xs) * 2.3 + 3.1, ($ys) * 2.3 + 7.7, 122.0))"
 
-    val PORTS: Map<ModType, Port> = mapOf(
-        ModType.RUBBER_SHEET to Port("""
+    val PORTS: Map<EffectType, Port> = mapOf(
+        EffectType.RUBBER_SHEET to Port("""
     float qx = x - ctr.x - A.x; float qy = y - ctr.y - A.y;
     float wg = exp(-(qx * qx + qy * qy) * A.z);
     qx = x - A.x * wg - ctr.x; qy = y - A.y * wg - ctr.y;
@@ -36,7 +36,7 @@ object GpuWarpsExt3 {
             val sg = ((0.15f + g.p("size") * 0.9f) * g.rad).coerceAtLeast(2f)
             f4("A", cos(ar) * dist, sin(ar) * dist, 1f / (sg * sg), e)
         },
-        ModType.PIN_PUCKER to Port("""
+        EffectType.PIN_PUCKER to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
     if (r > 0.01 && r < A.y) {
         float th = atan(dy, dx); float f = 1.0 - r / A.y; float wg = f * f;
@@ -50,14 +50,14 @@ object GpuWarpsExt3 {
             f4("A", g.amt * 0.7f * g.pulse(g.sp), ((0.3f + g.p("size") * 1.2f) * g.rad).coerceAtLeast(2f), g.i("creases").coerceAtLeast(1).toFloat(), rad(g.p("angle")))
             f4("B", g.p("swirl") * PIF * g.pulse(g.sp))
         },
-        ModType.BOWTIE_PINCH to Port("""
+        EffectType.BOWTIE_PINCH to Port("""
     float dy = (y - ctr.y) / A.y; float gy = exp(-dy * dy);
     o.x = ctr.x + (x - ctr.x) * (1.0 + A.x * gy);
     o.y = y - (y - ctr.y) * 0.15 * A.x * gy;
     o.w = -0.1 * A.x * gy;""") { g ->
             f4("A", g.amt * 0.9f * g.pulse(g.sp) * (if (g.i("flip") == 1) -0.7f else 1f), ((0.1f + g.p("size") * 0.9f) * g.rad).coerceAtLeast(2f))
         },
-        ModType.EGG_BULGE to Port("""
+        EffectType.EGG_BULGE to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float side = clamp(0.5 + (dx * A.x + dy * A.y) / A.z, 0.0, 1.0); side *= side;
     float wg = side * exp(-1.5 * (dx * dx + dy * dy) / (A.z * A.z));
@@ -68,7 +68,7 @@ object GpuWarpsExt3 {
             f4("A", egg[0], egg[1], ((0.6f + g.p("size") * 0.8f) * g.rad).coerceAtLeast(2f), g.amt * 0.8f * egg[2])
             f4("B", egg[2])
         },
-        ModType.VENETIAN_SLIDE to Port("""
+        EffectType.VENETIAN_SLIDE to Port("""
     float si = floor((y - bnd.y) / A.x);
     float sc = bnd.y + (si + 0.5) * A.x;
     float ly = (y - sc) / A.y;
@@ -78,7 +78,7 @@ object GpuWarpsExt3 {
     o.w = -0.3 * (1.0 - A.y) + 0.3 * (1.0 - A.y) * ly / A.x;""") { g ->
             f4("A", bh(g) / g.i("slats").coerceAtLeast(1), cos(g.amt * 1.1f * g.pulse(g.sp)), g.amt * 0.12f * g.u * g.p("slide") * sin(TAU * g.sp * g.t))
         },
-        ModType.COLUMN_DROP to Port("""
+        EffectType.COLUMN_DROP to Port("""
     float si = floor((x - bnd.x) / A.x * A.y);
     float hi = ghash(si, 11.0, 0.0); float mid = (si + 0.5) / A.y;
     float late = B.x < 0.5 ? ghash(si, 12.0, 0.0) : (B.x < 1.5 ? clamp(mid, 0.0, 1.0) : (B.x < 2.5 ? clamp(abs(mid * 2.0 - 1.0), 0.0, 1.0) : mod(si, 2.0)));
@@ -89,7 +89,7 @@ object GpuWarpsExt3 {
             f4("A", bw(g), g.i("strips").coerceAtLeast(1).toFloat(), g.fr(g.sp * g.t), g.amt * 0.5f * g.bounds.height())
             f4("B", g.i("order").toFloat())
         },
-        ModType.STAIRCASE_SHIFT to Port("""
+        EffectType.STAIRCASE_SHIFT to Port("""
     float rc = floor((y - ctr.y) / A.x + 0.5);
     float q = mod(rc, 4.0);
     if (A.z > 1.5) rc = abs(rc); else if (A.z > 0.5) rc = 2.0 * (q < 1.5 ? q : 2.0 - q);
@@ -97,7 +97,7 @@ object GpuWarpsExt3 {
             val rh = ((0.03f + g.p("size") * 0.25f) * g.u).coerceAtLeast(2f)
             f4("A", rh, g.amt * 0.5f * rh * sin(TAU * g.sp * g.t), g.i("steps").toFloat())
         },
-        ModType.SHATTER_DRIFT to Port("""
+        EffectType.SHATTER_DRIFT to Port("""
     float3 v = vor(x + 0.55 * y, y * 1.2, A.x, 3.0);
     float id = v.z; float edge = v.y;
     float an = B.y > 0.5 ? B.x + (id - 0.5) * 0.8 : id * T * 5.0; float mg = 0.4 + 0.6 * fract(id * 7.3);
@@ -110,7 +110,7 @@ object GpuWarpsExt3 {
             f4("A", ((0.12f + g.p("size") * 0.6f) * g.rad).coerceAtLeast(4f), g.amt * 0.12f * g.rad * pl, g.amt * 0.15f * pl, pl)
             f4("B", d3Way(g.i("way")), if (g.i("way") != 0) 1f else 0f, 0.06f * g.p("gap"))
         },
-        ModType.VORONOI_SLIDE to Port("""
+        EffectType.VORONOI_SLIDE to Port("""
     float3 v = vor(x, y, A.x, 5.0); float id = v.z;
     float an = A.z < 0.5 ? id * T * 3.0 : (A.z < 1.5 ? 0.0 : PI / 2.0);
     float m = sin(T * (sp * t + fract(id * 17.1)));
@@ -118,7 +118,7 @@ object GpuWarpsExt3 {
     o.w = 0.06 * amt * m * cos(an) - A.w * (1.0 - smoothstep(0.02, 0.08, v.y));""") { g ->
             f4("A", ((0.15f + g.p("size") * 0.8f) * g.rad).coerceAtLeast(4f), g.amt * 0.15f * g.rad, g.i("way").toFloat(), g.p("border") * 0.6f)
         },
-        ModType.TILE_ROTATE to Port("""
+        EffectType.TILE_ROTATE to Port("""
     float ix = floor((x - bnd.x) / A.x); float iy = floor((y - bnd.y) / A.x);
     float tcx = bnd.x + (ix + 0.5) * A.x; float tcy = bnd.y + (iy + 0.5) * A.x;
     float late = ix + iy;
@@ -132,7 +132,7 @@ object GpuWarpsExt3 {
             val ts = ((0.1f + g.p("size") * 0.6f) * g.rad).coerceAtLeast(4f)
             f4("A", ts, g.amt * PIF * 0.5f, ts * 0.5f + 0.5f - g.p("gap") * 0.5f * ts, g.i("order").toFloat())
         },
-        ModType.BRICK_OFFSET to Port("""
+        EffectType.BRICK_OFFSET to Port("""
     float ry = y - bnd.y; float r = floor(ry / A.x);
     float off = mod(r, 2.0) > 0.5 ? A.z : -A.z * B.y;
     o.x = x - off;
@@ -145,7 +145,7 @@ object GpuWarpsExt3 {
             f4("A", bh, bwd, g.amt * 0.5f * bwd * e, bh * 0.08f + 0.5f)
             f4("B", e, if (g.i("way") == 1) 1f else 0f)
         },
-        ModType.PIXEL_DRIFT_UP to Port("""
+        EffectType.PIXEL_DRIFT_UP to Port("""
     float ix = floor(x / A.x); float iy = floor(y / A.x);
     float hh = ghash(ix, iy, 21.0);
     if (hh < A.z) {
@@ -157,7 +157,7 @@ object GpuWarpsExt3 {
             val cs = ((0.008f + g.p("size") * 0.05f) * g.u).coerceAtLeast(1f)
             f4("A", cs, g.amt * 0.25f * g.rad, 0.04f + 0.2f * g.amt, cs * 0.5f * g.p("sway"))
         },
-        ModType.EDGE_CRAWL to Port("""
+        EffectType.EDGE_CRAWL to Port("""
     float ex = (x - A.x) / A.z; float ey = (y - A.y) / A.w;
     float wg = smoothstep(B.x, 0.95, B.w > 0.5 ? max(abs(ex), abs(ey)) : length(float2(ex, ey)));
     if (wg > 0.0) {
@@ -169,7 +169,7 @@ object GpuWarpsExt3 {
             f4("B", 0.9f - 0.6f * g.p("size"), (0.05f * g.u * g.p("grain")).coerceAtLeast(1f), g.amt * 0.06f * g.u, if (g.i("band") == 1) 1f else 0f)
             f4("C", 1.5f * cos(TAU * g.sp * g.t), 1.5f * sin(TAU * g.sp * g.t))
         },
-        ModType.NOISE_SCRUB to Port("""
+        EffectType.NOISE_SCRUB to Port("""
     float al = (x * A.y + y * A.z) / (A.x * B.y) + A.w; float ac = (-x * A.z + y * A.y) / A.x;
     float n1 = gnoise(al, ac, 41.0) - 0.5; float n2 = gnoise(al + 5.1, ac + 2.7, 42.0) - 0.5;
     o.x = x + B.x * (n1 * A.y - n2 * A.z * 0.5);
@@ -179,12 +179,12 @@ object GpuWarpsExt3 {
             f4("A", ((0.004f + g.p("size") * 0.03f) * g.u).coerceAtLeast(0.8f), cos(ar), sin(ar), g.p("swing") * sin(TAU * g.sp * g.t))
             f4("B", g.amt * 0.05f * g.u, g.p("streak"))
         },
-        ModType.HAND_TREMOR to Port("""
+        EffectType.HAND_TREMOR to Port("""
     o.xy = turn(x - ctr.x, y - ctr.y, -A.z) - A.xy;""") { g ->
             val tr = d3Tremor(g)
             f4("A", tr[0], tr[1], tr[2])
         },
-        ModType.BOIL_RADIAL to Port("""
+        EffectType.BOIL_RADIAL to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
     if (r > 0.01) {
         float nv = gnoise(x / A.x, y / A.x, 61.0 + A.z) - 0.5;
@@ -197,7 +197,7 @@ object GpuWarpsExt3 {
                 (g.step(g.i("boils").coerceAtLeast(1)) * 7).toFloat(), g.rad * g.p("still"))
             f4("B", g.i("way").toFloat())
         },
-        ModType.CRINKLE_WARP to Port("""
+        EffectType.CRINKLE_WARP to Port("""
     float xx = x / A.x / A.w; float yy = y / A.x;
     float r1 = 1.0 - abs(2.0 * gnoise(xx, yy, 71.0) - 1.0);
     float r2 = 1.0 - abs(2.0 * gnoise(xx * 2.1 + 3.3, yy * 2.1 + 1.7, 72.0) - 1.0);
@@ -209,7 +209,7 @@ object GpuWarpsExt3 {
             val k = 0.35f + 0.65f * g.pulse(g.sp)
             f4("A", ((0.06f + g.p("size") * 0.4f) * g.rad).coerceAtLeast(2f), g.amt * 0.12f * g.rad * k, k, g.p("long"))
         },
-        ModType.SMOKE_WARP to Port("""
+        EffectType.SMOKE_WARP to Port("""
     float xx = x / A.x; float yy = y / A.x;
     float gx = (${psi("xx + 0.35", "yy")} - ${psi("xx - 0.35", "yy")}) / 0.7;
     float gy = (${psi("xx", "yy + 0.35")} - ${psi("xx", "yy - 0.35")}) / 0.7;
@@ -220,7 +220,7 @@ object GpuWarpsExt3 {
                 flow * cos(TAU * g.sp * g.t), flow * sin(TAU * g.sp * g.t))
             f4("B", g.p("fine"))
         },
-        ModType.OIL_SWIRL_WARP to Port("""
+        EffectType.OIL_SWIRL_WARP to Port("""
     float xx = x / A.x; float yy = y / A.x;
     float n1 = gnoise(xx + B.x, yy + B.y, 91.0) - 0.5; float n2 = gnoise(xx + 5.2 + B.x, yy + 1.3 + B.y, 92.0) - 0.5;
     float x2 = xx + A.z * n1; float y2 = yy + A.z * n2;
@@ -231,7 +231,7 @@ object GpuWarpsExt3 {
             f4("A", ((0.2f + g.p("size") * 0.9f) * g.rad).coerceAtLeast(2f), g.amt * 0.12f * g.rad, g.p("fold"))
             f4("B", fl * cos(an), fl * sin(an), fl * cos(1f - an), fl * sin(1f - an))
         },
-        ModType.UNDERWATER_WOBBLE to Port("""
+        EffectType.UNDERWATER_WOBBLE to Port("""
     float k2 = A.x * 1.13; float k3 = A.x * 0.87;
     float p1 = A.x * x + A.y; float p2 = k2 * (-0.5 * x + 0.866 * y) - A.y; float p3 = k3 * (-0.5 * x - 0.866 * y) + 2.0 * A.y;
     float c1 = cos(p1); float c2 = cos(p2); float c3 = cos(p3);
@@ -244,7 +244,7 @@ object GpuWarpsExt3 {
             val lam = ((0.3f + g.p("size") * 1.2f) * g.rad).coerceAtLeast(4f)
             f4("A", TAU / lam, TAU * g.sp * g.t, g.amt * 0.035f * g.rad, g.i("axis").toFloat())
         },
-        ModType.FOGGY_GLASS_WARP to Port("""
+        EffectType.FOGGY_GLASS_WARP to Port("""
     float f1 = gnoise(x / A.x, y / A.x, 101.0) - 0.5; float f2 = gnoise(x / A.x + 3.7, y / A.x + 8.1, 102.0) - 0.5;
     float xx = x / A.y + B.x; float yy = y / A.y + B.y;
     float w1 = gnoise(xx, yy, 103.0) - 0.5; float w2 = gnoise(xx + 5.5, yy + 2.2, 104.0) - 0.5;
@@ -254,13 +254,13 @@ object GpuWarpsExt3 {
             f4("A", sc, sc * 6f, g.amt * 0.02f * g.u, g.amt * 0.015f * g.u * g.p("wave"))
             f4("B", 1.2f * cos(TAU * g.sp * g.t), 1.2f * sin(TAU * g.sp * g.t), g.p("milk"))
         },
-        ModType.REEDED_SLIDE to Port("""
+        EffectType.REEDED_SLIDE to Port("""
     float uu = fract((x - bnd.x) / A.x + A.y) * 2.0 - 1.0;
     o.x = x - amt * 0.7 * A.x * (A.z > 0.5 ? uu : sin(PI * 0.5 * uu));
     o.w = amt * (0.06 - 0.16 * uu * uu + 0.05 * uu);""") { g ->
             f4("A", ((0.04f + g.p("size") * 0.3f) * g.u).coerceAtLeast(3f), g.fr(g.sp * g.t), g.i("profile").toFloat())
         },
-        ModType.PEBBLED_GLASS to Port("""
+        EffectType.PEBBLED_GLASS to Port("""
     float gx = (x + A.z) / A.x; float gy = (y + A.w) / A.x;
     float ix = floor(gx); float iy = floor(gy);
     float best = 9.0; float vx = 0.0; float vy = 0.0; float br = 1.0;
@@ -281,7 +281,7 @@ object GpuWarpsExt3 {
             f4("A", cs, g.amt * 0.7f, 0.35f * cs * cos(TAU * g.sp * g.t), 0.35f * cs * sin(TAU * g.sp * g.t))
             f4("B", g.p("fill"))
         },
-        ModType.CATHEDRAL_WARP to Port("""
+        EffectType.CATHEDRAL_WARP to Port("""
     float xx = x / A.x; float yy = y / A.x;
     float gx = (${lump("xx + 0.3", "yy")} - ${lump("xx - 0.3", "yy")}) / 0.6;
     float gy = (${lump("xx", "yy + 0.3")} - ${lump("xx", "yy - 0.3")}) / 0.6;
@@ -292,7 +292,7 @@ object GpuWarpsExt3 {
             f4("A", sc, g.amt * 0.1f * g.rad, (sc * 0.08f).coerceAtLeast(1f), g.amt * 0.012f * g.rad * g.p("grain"))
             f4("B", 0.8f * cos(TAU * g.sp * g.t), 0.8f * sin(TAU * g.sp * g.t))
         },
-        ModType.SPINNING_STRIPS to Port("""
+        EffectType.SPINNING_STRIPS to Port("""
     float si = floor((x - bnd.x) / A.y);
     float sc = bnd.x + (si + 0.5) * A.y;
     float late = B.x < 0.5 ? si / A.x : (B.x < 1.5 ? abs(2.0 * si + 1.0 - A.x) / A.x : mod(si, 2.0));

@@ -8,11 +8,11 @@ import com.subspace.stickerlab.data.Gradients
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.Uri
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TextAlign
 import com.subspace.stickerlab.data.TextFont
 import com.subspace.stickerlab.data.TextSettings
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import java.io.File
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -257,7 +257,7 @@ object TextPictures {
 }
 
 /**
- * Text effects ([ModType.isText]): the letters of a Text element drawn one by one, each moved,
+ * Text effects ([EffectType.isText]): the letters of a Text element drawn one by one, each moved,
  * turned, scaled, colored or hidden by the effects together, in the picture's pixels (the caller
  * places them in the frame). Several text effects add up (a wave and rainbow letters, …).
  */
@@ -296,7 +296,7 @@ object TextFx {
     }
 
     /** Draws [l]'s letters at loop time [t] with the text effects [mods] into [c] (picture pixels). */
-    fun draw(c: Canvas, l: TextPictures.TextLayout, mods: List<VisualMod>, t: Float) {
+    fun draw(c: Canvas, l: TextPictures.TextLayout, mods: List<Effect>, t: Float) {
         val n = l.glyphs.size
         if (n == 0) return
         val looks = Array(n) { TextLook() }
@@ -314,7 +314,7 @@ object TextFx {
             val speed = m.i("speed")
             val tt = if (!m.timing.isLinear || m.offset != 0f) m.timing.warp(shifted(t, m.offset), kotlin.math.abs(speed).coerceAtLeast(1)) else t
             when (m.type) {
-                ModType.TEXT_WAVE -> {
+                EffectType.TEXT_WAVE -> {
                     val perWave = 2f + m.p("length") * 14f
                     val a = Math.toRadians(m.p("angle").toDouble())
                     val ax = kotlin.math.sin(a).toFloat(); val ay = kotlin.math.cos(a).toFloat()
@@ -326,7 +326,7 @@ object TextFx {
                         looks[g.index].rot -= m.p("tilt") * 25f * kotlin.math.cos(ph)
                     }
                 }
-                ModType.TEXT_JUMP, ModType.TEXT_POP -> {
+                EffectType.TEXT_JUMP, EffectType.TEXT_POP -> {
                     val u = frac(tt * speed.coerceAtLeast(1))
                     val dur = 0.15f + 0.5f * (1f - m.p("spread"))
                     for (g in l.glyphs) {
@@ -335,7 +335,7 @@ object TextFx {
                         if (x !in 0f..1f) continue
                         val k = sin(PIF * x)
                         val lk = looks[g.index]
-                        if (m.type == ModType.TEXT_JUMP) {
+                        if (m.type == EffectType.TEXT_JUMP) {
                             lk.dy -= m.p("amount") * 0.6f * h * k
                             val sq = m.p("squash") * 0.25f * k
                             lk.rot += m.p("tilt") * 30f * k
@@ -347,7 +347,7 @@ object TextFx {
                         }
                     }
                 }
-                ModType.TEXT_TYPE -> {
+                EffectType.TEXT_TYPE -> {
                     val u = frac(tt * speed.coerceAtLeast(1))
                     val hold = m.p("hold").coerceIn(0f, 0.9f)
                     val erase = m.p("erase") > 0.5f
@@ -375,7 +375,7 @@ object TextFx {
                         if (busy || frac(u * m.i("blink")) < 0.5f) cursorAfter = shownCount - 1
                     }
                 }
-                ModType.TEXT_SHAKE -> {
+                EffectType.TEXT_SHAKE -> {
                     val amp = m.p("amount") * 0.12f * h
                     val nn = speed.coerceAtLeast(1)
                     for (g in l.glyphs) {
@@ -386,7 +386,7 @@ object TextFx {
                         lk.rot += m.p("twist") * 18f * jitter(tt, nn, sd + 6.7f)
                     }
                 }
-                ModType.TEXT_RAINBOW -> {
+                EffectType.TEXT_RAINBOW -> {
                     val sat = m.p("saturation")
                     for (g in l.glyphs) {
                         val hue = ((speed * tt + g.index * m.p("spread") * 0.25f) * 360f).let { ((it % 360f) + 360f) % 360f }
@@ -394,7 +394,7 @@ object TextFx {
                         looks[g.index].color = Color.HSVToColor(a, floatArrayOf(hue, sat, m.p("bright")))
                     }
                 }
-                ModType.TEXT_FADE -> {
+                EffectType.TEXT_FADE -> {
                     val (phase, p) = inHoldOut(frac(tt * speed.coerceAtLeast(1)), m.p("hold"), m.p("out") > 0.5f)
                     val dur = 0.15f + 0.85f * (1f - m.p("spread"))
                     for (g in l.glyphs) {
@@ -408,7 +408,7 @@ object TextFx {
                         if (m.p("soft") > 0f) lk.blur = kotlin.math.max(lk.blur, m.p("soft") * 0.15f * h * (1f - on))
                     }
                 }
-                ModType.TEXT_SPIN -> if (speed != 0) {
+                EffectType.TEXT_SPIN -> if (speed != 0) {
                     val u = frac(tt * kotlin.math.abs(speed))
                     val dur = 0.3f + 0.7f * (1f - m.p("spread"))
                     val flip = m.p("flip") > 0.5f
@@ -419,7 +419,7 @@ object TextFx {
                         else kotlin.math.cos(Math.toRadians(deg.toDouble())).toFloat().let { if (m.i("axis") == 1) lk.sy *= it else lk.sx *= it }
                     }
                 }
-                ModType.TEXT_SWING -> {
+                EffectType.TEXT_SWING -> {
                     // turned about the top of the letter: about its middle, then moved
                     val r = l.ascent * when (m.i("pivot")) { 1 -> -0.35f; 2 -> 0f; else -> 0.6f }
                     for (g in l.glyphs) {
@@ -431,7 +431,7 @@ object TextFx {
                         lk.dy += (r * (kotlin.math.cos(th) - 1)).toFloat()
                     }
                 }
-                ModType.TEXT_SCATTER -> {
+                EffectType.TEXT_SCATTER -> {
                     val (phase, p) = inHoldOut(frac(tt * speed.coerceAtLeast(1)), m.p("hold"), true)
                     // how far out: 1 = scattered, 0 = in line
                     val away = when (phase) { 0 -> 1f - smooth(p); 1 -> 0f; else -> smooth(p) }
@@ -465,7 +465,7 @@ object TextFx {
                         }
                     }
                 }
-                ModType.TEXT_FLICKER -> {
+                EffectType.TEXT_FLICKER -> {
                     val steps = speed.coerceAtLeast(1) * 4
                     val step = (frac(tt) * steps).toInt() % steps
                     val seed = m.i("seed")
@@ -477,7 +477,7 @@ object TextFx {
                         }
                     }
                 }
-                ModType.TEXT_GRADIENT -> {
+                EffectType.TEXT_GRADIENT -> {
                     val from = m.c("from"); val to = m.c("to")
                     val mirror = m.p("mirror") > 0.5f
                     for (g in l.glyphs) {
@@ -497,7 +497,7 @@ object TextFx {
                         looks[g.index].color = Color.argb(a, Color.red(c0), Color.green(c0), Color.blue(c0))
                     }
                 }
-                ModType.TEXT_DROP -> {
+                EffectType.TEXT_DROP -> {
                     val (phase, p) = inHoldOut(frac(tt * speed.coerceAtLeast(1)), m.p("hold"), true)
                     val dur = 0.35f + 0.65f * (1f - m.p("spread"))
                     val height = m.p("amount") * 3f * h

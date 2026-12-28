@@ -6,10 +6,10 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModSpecs
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectSpecs
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,27 +37,27 @@ class MoreEffectsTest {
         return b
     }
 
-    private val newTypes = ModType.entries.filter { it.ordinal >= ModType.HALFTONE.ordinal }
+    private val newTypes = EffectType.entries.filter { it.ordinal >= EffectType.HALFTONE.ordinal }
 
     @Test
     fun everyNewEffectDraws() {
         val src = sticker()
-        val mr = ModRenderer(size, size)
+        val mr = EffectRenderer(size, size)
         val cols = 8
         val sheet = Bitmap.createBitmap(cols * size, ((newTypes.size + cols - 1) / cols) * size, Bitmap.Config.ARGB_8888)
         val sc = Canvas(sheet)
         val failures = mutableListOf<String>()
         for ((k, type) in newTypes.withIndex()) {
-            val m = VisualMod.create(type)
+            val m = Effect.create(type)
             for (t in floatArrayOf(0f, 0.13f, 0.37f, 0.5f, 0.71f, 0.99f)) {
                 val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                val ctx = ModContext(
+                val ctx = EffectContext(
                     size, size, t, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 50f, RectF(30f, 40f, 130f, 130f),
                     drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
                 )
                 try {
                     mr.drawMore(m, ctx, Canvas(Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)))
-                    ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+                    EffectRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
                     val px = IntArray(size * size); out.getPixels(px, 0, size, 0, 0, size, size)
                     for (v in px) { val a = v ushr 24; if (a > 255 || a < 0) failures += "$type alpha" }
                 } catch (e: Throwable) {
@@ -81,14 +81,14 @@ class MoreEffectsTest {
     fun addedOptionsChangeTheirEffect() {
         val src = sticker()
         val cases = listOf(
-            ModType.ADJUST to mapOf("exposure" to 1f), ModType.ADJUST to mapOf("temperature" to 1f), ModType.ADJUST to mapOf("vibrance" to 1f, "gamma" to 0.5f),
-            ModType.THRESHOLD to mapOf("dither" to 1f),
-            ModType.GLOW to mapOf("rainbow" to 1f), ModType.OUTLINE to mapOf("style" to 1f), ModType.OUTLINE to mapOf("style" to 2f),
-            ModType.OUTLINE to mapOf("style" to 3f), ModType.SHADOW to mapOf("style" to 1f), ModType.SCANLINES to mapOf("band" to 1f),
-            ModType.PIXELATE to mapOf("shape" to 1f), ModType.PIXELATE to mapOf("shape" to 2f, "gap" to 0.5f), ModType.PIXELATE to mapOf("shape" to 3f),
-            ModType.RGB_SPLIT to mapOf("mode" to 1f), ModType.BLUR to mapOf("kind" to 1f), ModType.BLUR to mapOf("kind" to 2f),
-            ModType.SPARKLES to mapOf("shape" to 2f, "rainbow" to 1f), ModType.HEARTS to mapOf("symbol" to 2f, "pop" to 1f),
-            ModType.JPEG to mapOf("worse" to 1f), ModType.PHOTO_FILTER to mapOf("look" to 13f),
+            EffectType.ADJUST to mapOf("exposure" to 1f), EffectType.ADJUST to mapOf("temperature" to 1f), EffectType.ADJUST to mapOf("vibrance" to 1f, "gamma" to 0.5f),
+            EffectType.THRESHOLD to mapOf("dither" to 1f),
+            EffectType.GLOW to mapOf("rainbow" to 1f), EffectType.OUTLINE to mapOf("style" to 1f), EffectType.OUTLINE to mapOf("style" to 2f),
+            EffectType.OUTLINE to mapOf("style" to 3f), EffectType.SHADOW to mapOf("style" to 1f), EffectType.SCANLINES to mapOf("band" to 1f),
+            EffectType.PIXELATE to mapOf("shape" to 1f), EffectType.PIXELATE to mapOf("shape" to 2f, "gap" to 0.5f), EffectType.PIXELATE to mapOf("shape" to 3f),
+            EffectType.RGB_SPLIT to mapOf("mode" to 1f), EffectType.BLUR to mapOf("kind" to 1f), EffectType.BLUR to mapOf("kind" to 2f),
+            EffectType.SPARKLES to mapOf("shape" to 2f, "rainbow" to 1f), EffectType.HEARTS to mapOf("symbol" to 2f, "pop" to 1f),
+            EffectType.JPEG to mapOf("worse" to 1f), EffectType.PHOTO_FILTER to mapOf("look" to 13f),
         )
         val sheet = Bitmap.createBitmap(cases.size * size, 2 * size, Bitmap.Config.ARGB_8888)
         val sc = Canvas(sheet)
@@ -96,14 +96,14 @@ class MoreEffectsTest {
         val same = mutableListOf<String>()
         for ((k, case) in cases.withIndex()) {
             val (type, extra) = case
-            fun render(m: VisualMod): IntArray {
-                val ctx = ModContext(size, size, 0.37f, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 50f, RectF(30f, 40f, 130f, 130f))
+            fun render(m: Effect): IntArray {
+                val ctx = EffectContext(size, size, 0.37f, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 50f, RectF(30f, 40f, 130f, 130f))
                 val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+                EffectRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
                 val px = IntArray(size * size); out.getPixels(px, 0, size, 0, 0, size, size)
                 return px
             }
-            val base = VisualMod.create(type)
+            val base = Effect.create(type)
             val withOpt = base.copy(params = base.params + extra)
             val a = render(base); val b = render(withOpt)
             if (a.contentEquals(b)) same += "$type $extra"
@@ -118,32 +118,32 @@ class MoreEffectsTest {
     @Test
     fun eleventhSetSheet() {
         val src = sticker()
-        val types = ModType.entries.filter { it.ordinal >= ModType.RISOGRAPH.ordinal && it.ordinal < ModType.LASER_SHOW.ordinal }
+        val types = EffectType.entries.filter { it.ordinal >= EffectType.RISOGRAPH.ordinal && it.ordinal < EffectType.LASER_SHOW.ordinal }
         val cols = 5; val cw = size * 2
         val sheet = Bitmap.createBitmap(cols * cw, ((types.size + cols - 1) / cols) * (size + 14), Bitmap.Config.ARGB_8888)
         val sc = Canvas(sheet); sc.drawColor(Color.WHITE)
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = Color.BLACK }
         for ((k, type) in types.withIndex()) {
-            val m = VisualMod.create(type)
+            val m = Effect.create(type)
             val x = (k % cols) * cw.toFloat(); val y = (k / cols) * (size + 14f)
-            val spec = ModSpecs.spec(type)
+            val spec = EffectSpecs.spec(type)
             val times = when {
-                spec.group == ModGroup.TRANSITION -> floatArrayOf(0.12f, 0.22f)
-                type == ModType.EYE_BLINK -> floatArrayOf(0.02f, 0.04f)
+                spec.group == EffectGroup.TRANSITION -> floatArrayOf(0.12f, 0.22f)
+                type == EffectType.EYE_BLINK -> floatArrayOf(0.02f, 0.04f)
                 else -> floatArrayOf(0.3f, 0.6f)
             }
             for ((j, t) in times.withIndex()) {
                 val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                val ctx = ModContext(
+                val ctx = EffectContext(
                     size, size, t, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 50f, RectF(30f, 40f, 130f, 130f),
                     drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
                 )
-                ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+                EffectRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
                 val bg = Paint(); bg.color = Color.rgb(200, 200, 210)
                 sc.drawRect(x + j * size, y + 14f, x + (j + 1) * size, y + 14f + size, bg)
                 sc.drawBitmap(out, x + j * size, y + 14f, null)
             }
-            sc.drawText(ModSpecs.spec(type).label, x + 3f, y + 11f, tp)
+            sc.drawText(EffectSpecs.spec(type).label, x + 3f, y + 11f, tp)
         }
         File("build/render-check").mkdirs()
         File("build/render-check/eleventh-set.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -153,7 +153,7 @@ class MoreEffectsTest {
     @Test
     fun twelfthSetSheet() {
         val src = sticker()
-        val types = ModType.entries.filter { it.ordinal >= ModType.LASER_SHOW.ordinal && it.ordinal <= ModType.PEEPHOLE.ordinal }
+        val types = EffectType.entries.filter { it.ordinal >= EffectType.LASER_SHOW.ordinal && it.ordinal <= EffectType.PEEPHOLE.ordinal }
         assertEquals(50, types.size)
         assertTrue(types.all { com.subspace.stickerlab.data.ScreenSpace.has(it) })
         assertTrue(types.all { com.subspace.stickerlab.data.FxCategories.of(it).tab == com.subspace.stickerlab.data.FxTab.SCREEN })
@@ -163,23 +163,23 @@ class MoreEffectsTest {
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = Color.BLACK }
         val blank = mutableListOf<String>()
         for ((k, type) in types.withIndex()) {
-            val m = VisualMod.create(type)
+            val m = Effect.create(type)
             val x = (k % cols) * cw.toFloat(); val y = (k / cols) * (size + 14f)
             var changed = false
             for ((j, t) in floatArrayOf(0.1f, 0.42f).withIndex()) {
                 val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                val ctx = ModContext(
+                val ctx = EffectContext(
                     size, size, t, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 50f, RectF(30f, 40f, 130f, 130f),
                     drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
                 )
-                ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+                EffectRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
                 if (!out.sameAs(src)) changed = true
                 val bg = Paint(); bg.color = Color.rgb(200, 200, 210)
                 sc.drawRect(x + j * size, y + 14f, x + (j + 1) * size, y + 14f + size, bg)
                 sc.drawBitmap(out, x + j * size, y + 14f, null)
             }
             if (!changed) blank += type.name
-            sc.drawText(ModSpecs.spec(type).label, x + 3f, y + 11f, tp)
+            sc.drawText(EffectSpecs.spec(type).label, x + 3f, y + 11f, tp)
         }
         File("build/render-check").mkdirs()
         File("build/render-check/twelfth-set.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -190,7 +190,7 @@ class MoreEffectsTest {
     @Test
     fun thirteenthSetSheet() {
         val src = sticker()
-        val types = ModType.entries.filter { it.ordinal >= ModType.SHADOW_PUPPET.ordinal && it.ordinal <= ModType.BABY_MONITOR.ordinal }
+        val types = EffectType.entries.filter { it.ordinal >= EffectType.SHADOW_PUPPET.ordinal && it.ordinal <= EffectType.BABY_MONITOR.ordinal }
         assertEquals(100, types.size)
         assertTrue(types.all { com.subspace.stickerlab.data.ScreenSpace.has(it) })
         assertTrue(types.all { com.subspace.stickerlab.data.FxCategories.of(it).tab == com.subspace.stickerlab.data.FxTab.SCREEN })
@@ -200,23 +200,23 @@ class MoreEffectsTest {
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = Color.BLACK }
         val blank = mutableListOf<String>()
         for ((k, type) in types.withIndex()) {
-            val m = VisualMod.create(type)
+            val m = Effect.create(type)
             val x = (k % cols) * cw.toFloat(); val y = (k / cols) * (size + 14f)
             var changed = false
             for ((j, t) in floatArrayOf(0.1f, 0.42f).withIndex()) {
                 val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                val ctx = ModContext(
+                val ctx = EffectContext(
                     size, size, t, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 50f, RectF(30f, 40f, 130f, 130f),
                     drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
                 )
-                ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+                EffectRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
                 if (!out.sameAs(src)) changed = true
                 val bg = Paint(); bg.color = Color.rgb(200, 200, 210)
                 sc.drawRect(x + j * size, y + 14f, x + (j + 1) * size, y + 14f + size, bg)
                 sc.drawBitmap(out, x + j * size, y + 14f, null)
             }
             if (!changed) blank += type.name
-            sc.drawText(ModSpecs.spec(type).label, x + 3f, y + 11f, tp)
+            sc.drawText(EffectSpecs.spec(type).label, x + 3f, y + 11f, tp)
         }
         File("build/render-check").mkdirs()
         File("build/render-check/thirteenth-set.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -226,7 +226,7 @@ class MoreEffectsTest {
     @Test
     fun fourteenthSetSheet() {
         val src = sticker()
-        val types = ModType.entries.filter { it.ordinal >= ModType.ICICLES.ordinal && it.ordinal <= ModType.WORD_WALLPAPER.ordinal }
+        val types = EffectType.entries.filter { it.ordinal >= EffectType.ICICLES.ordinal && it.ordinal <= EffectType.WORD_WALLPAPER.ordinal }
         assertEquals(100, types.size)
         // every one is listed in a section of the menu, the screen ones on the Screen tab
         assertTrue(types.all { com.subspace.stickerlab.data.FxCategories.of(it).tab != com.subspace.stickerlab.data.FxTab.BORDERS })
@@ -237,23 +237,23 @@ class MoreEffectsTest {
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = Color.BLACK }
         val blank = mutableListOf<String>()
         for ((k, type) in types.withIndex()) {
-            val m = VisualMod.create(type)
+            val m = Effect.create(type)
             val x = (k % cols) * cw.toFloat(); val y = (k / cols) * (size + 14f)
             var changed = false
             for ((j, t) in floatArrayOf(0.1f, 0.42f).withIndex()) {
                 val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                val ctx = ModContext(
+                val ctx = EffectContext(
                     size, size, t, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 50f, RectF(30f, 40f, 130f, 130f),
                     drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
                 )
-                ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+                EffectRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
                 if (!out.sameAs(src)) changed = true
                 val bg = Paint(); bg.color = Color.rgb(200, 200, 210)
                 sc.drawRect(x + j * size, y + 14f, x + (j + 1) * size, y + 14f + size, bg)
                 sc.drawBitmap(out, x + j * size, y + 14f, null)
             }
             if (!changed) blank += type.name
-            sc.drawText(ModSpecs.spec(type).label, x + 3f, y + 11f, tp)
+            sc.drawText(EffectSpecs.spec(type).label, x + 3f, y + 11f, tp)
         }
         File("build/render-check").mkdirs()
         File("build/render-check/fourteenth-set.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -264,7 +264,7 @@ class MoreEffectsTest {
     @Test
     fun fifteenthSetSheet() {
         val src = sticker()
-        val types = ModType.entries.filter { it.ordinal >= ModType.FOLLOW_SPOTS.ordinal && it.ordinal <= ModType.OVERHEAT.ordinal }
+        val types = EffectType.entries.filter { it.ordinal >= EffectType.FOLLOW_SPOTS.ordinal && it.ordinal <= EffectType.OVERHEAT.ordinal }
         assertEquals(30, types.size)
         assertTrue(types.all { com.subspace.stickerlab.data.ScreenSpace.has(it) })
         assertTrue(types.all { com.subspace.stickerlab.data.FxCategories.of(it).page == com.subspace.stickerlab.data.FxPage.SC_LIGHTS })
@@ -275,23 +275,23 @@ class MoreEffectsTest {
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = Color.BLACK }
         val blank = mutableListOf<String>()
         for ((k, type) in types.withIndex()) {
-            val m = VisualMod.create(type)
+            val m = Effect.create(type)
             val x = (k % cols) * cw.toFloat(); val y = (k / cols) * (size + 14f)
             var changed = false
             for ((j, t) in floatArrayOf(0.1f, 0.42f).withIndex()) {
                 val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                val ctx = ModContext(
+                val ctx = EffectContext(
                     size, size, t, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 50f, RectF(30f, 40f, 130f, 130f),
                     drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
                 )
-                ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+                EffectRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
                 if (!out.sameAs(src)) changed = true
                 val bg = Paint(); bg.color = Color.rgb(200, 200, 210)
                 sc.drawRect(x + j * size, y + 14f, x + (j + 1) * size, y + 14f + size, bg)
                 sc.drawBitmap(out, x + j * size, y + 14f, null)
             }
             if (!changed) blank += type.name
-            sc.drawText(ModSpecs.spec(type).label, x + 3f, y + 11f, tp)
+            sc.drawText(EffectSpecs.spec(type).label, x + 3f, y + 11f, tp)
         }
         File("build/render-check").mkdirs()
         File("build/render-check/fifteenth-set.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -300,7 +300,7 @@ class MoreEffectsTest {
 
     @Test
     fun newEffectsHaveSpecs() {
-        for (t in newTypes) assertTrue("$t has no spec", ModSpecs.spec(t).label.isNotBlank())
-        assertTrue(ModGroup.entries.size > 5)
+        for (t in newTypes) assertTrue("$t has no spec", EffectSpecs.spec(t).label.isNotBlank())
+        assertTrue(EffectGroup.entries.size > 5)
     }
 }

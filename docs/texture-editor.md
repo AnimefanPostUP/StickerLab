@@ -7,7 +7,7 @@ picture.
 
 ## Using it
 
-- **Parts** (the hierarchy): shapes, paths, pixel layers and groups, front first. The tiny hierarchy
+- **Parts** (the hierarchy): shapes, paths, pixel layers and groups, front first. The mini hierarchy
   beside the other tabs: tap = pick, tap again = show / hide, hold = fold, drag to the right = move.
 - **Tools**: Move (stretch, turn, snap to the middle), Points, Shape, Pen, Line (freehand → smooth
   path), Pick, Brush, Eraser, Blend (smudge, blur, sharpen), Fill, Gradient, Select (box, oval, lasso,
@@ -34,7 +34,7 @@ on the GPU: many animated effects on large drawings cost frame rate in the previ
 
 | Where | What | Knows about |
 |---|---|---|
-| `core/…/art/ArtModel.kt` | the data: `ArtDoc`, `ArtNode` (group, shape, path, pixels), masks, depth; saved inside `Element.art` | effects (`VisualMod`) as a value only |
+| `core/…/art/ArtModel.kt` | the data: `ArtDoc`, `ArtNode` (group, shape, path, pixels), masks, depth; saved inside `Element.art` | effects (`Effect`) as a value only |
 | `core/…/art/ArtTree.kt` | the hierarchy: find, change, move, group, duplicate | model |
 | `core/…/art/ArtMatrix.kt`, `ArtView.kt` | places and groups as matrices; the parallax shift of a depth | model |
 | `core/…/art/ArtShapes.kt`, `ArtShapeOutlines.kt` | parametric primitives: values → outline, their settings | model |

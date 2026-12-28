@@ -3,9 +3,9 @@ package com.subspace.stickerlab.ui.editor
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ParticleSpecs
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class ShapeBrowserTest : RealEditor() {
     @Test fun picks() {
-        open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(VisualMod.create(ModType.SHOOTING_STARS))))))
+        open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(Effect.create(EffectType.SHOOTING_STARS))))))
         prefs.update { it.copy(panelHeightDp = 560, hideFxDescriptions = true) }; idle()
         settings()
         if (nodes().none { text(it).startsWith("Particle shapes") }) click("Look")

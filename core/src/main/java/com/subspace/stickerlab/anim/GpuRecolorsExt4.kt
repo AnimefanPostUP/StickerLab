@@ -5,7 +5,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -50,8 +50,8 @@ object GpuRecolorsExt4 {
         f4("B", (1 + (g.p("size") * 0.02f * g.u).toInt()).toFloat(), g.p("bright") * 90f, g.p("sat"))
     }
 
-    val RECOLORS: Map<ModType, Port> = mapOf(
-        ModType.LOW_LIGHT_GRAIN to rc("""
+    val RECOLORS: Map<EffectType, Port> = mapOf(
+        EffectType.LOW_LIGHT_GRAIN to rc("""
     float gx = floor(x / (A.x * B.x)); float gy = floor(y / (A.x * B.y));
     float dk = 1.0 - lum(c.rgb); float wgt = A.w * dk * sqrt(dk) * 0.7;
     wgt += (A.w * 0.7 - wgt) * B.z;
@@ -61,7 +61,7 @@ object GpuRecolorsExt4 {
             f4("A", max(1, ((0.0015f + g.p("size") * 0.008f) * g.u).toInt()).toFloat(), (if (g.sp == 0) 0 else g.step(g.n)).toFloat(), g.p("color"), g.amt)
             f4("B", if (g.i("shape") == 1) 6f else 1f, if (g.i("shape") == 2) 6f else 1f, g.p("bright"))
         },
-        ModType.HOT_PIXEL_FIELD to rc("""
+        EffectType.HOT_PIXEL_FIELD to rc("""
     float gx = floor(x / A.x); float gy = floor(y / A.x);
     float dl = (B.z > 0.0 && ghash(gx, 0.0, 7.0) < B.z) ? A.w * 0.12 : A.w;
     float4 base = float4(c.rgb * dl, c.a);
@@ -77,7 +77,7 @@ object GpuRecolorsExt4 {
             f4("B", b(g.sp == 0), g.i("colors").toFloat(), g.p("lines") * 0.12f)
             color4("hotC", g.col("hot"))
         },
-        ModType.ROLLING_BANDING to rc("""
+        EffectType.ROLLING_BANDING to rc("""
     float qy = (y - A.w) / A.y; float qx = (x - B.x) / A.z;
     float v = C.x > 0.5 ? qx * A.x - sp * t + qy * B.z : qy * A.x - sp * t + qx * B.z;
     float bb = 0.5 + 0.5 * cos(T * v);
@@ -88,7 +88,7 @@ object GpuRecolorsExt4 {
             f4("C", b(g.i("dir") == 1))
             color4("bandC", g.col("band"))
         },
-        ModType.SENSOR_DUST to rc("""
+        EffectType.SENSOR_DUST to rc("""
     float dk = 0.0;
     for (int k = 0; k < 30; k++) {
         if (float(k) >= A.x) break;
@@ -115,7 +115,7 @@ object GpuRecolorsExt4 {
             setFloatUniform("dust", a); setFloatUniform("dustT", at); color4("dustC", g.col("dust"))
             f4("A", cnt.toFloat(), 1f - g.p("soft") * 0.9f, g.amt, g.i("kind").toFloat())
         },
-        ModType.LENS_CAP_PEEK to rc("""
+        EffectType.LENS_CAP_PEEK to rc("""
     if (A.z < 1.0) return c;
     float cover = 1.0 - sm(A.z - A.w, A.z + A.w, length(float2(x - A.x, y - A.y)));
     if (cover <= 0.0) return c;
@@ -127,7 +127,7 @@ object GpuRecolorsExt4 {
             f4("B", g.amt)
             color4("capC", g.col("cap"))
         },
-        ModType.FLASH_FALLOFF to rc("""
+        EffectType.FLASH_FALLOFF to rc("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float fall = exp(-(dx * dx + dy * dy) * A.x * 1.5);
     float gain = mix(1.0 - A.y * A.z * 0.8, 1.0 + 0.5 * A.z, fall);
@@ -137,25 +137,25 @@ object GpuRecolorsExt4 {
             f4("A", 1f / (r0 * r0), g.p("bg"), g.amt * (if (g.sp == 0) 1f else if (g.i("timing") == 1) g.flashPop(g.fr(g.n * g.t)) else g.pulse(g.n)))
             color4("flashC", g.col("flash"))
         },
-        ModType.BURST_TINT to rc("""
+        EffectType.BURST_TINT to rc("""
     return float4(c.rgb * A.xyz, c.a);""") { g ->
             val ph = g.burstShot(); val tk = F2_TINTS[g.i("colors").coerceIn(0, 2)]
             val gain = Math.pow(2.0, (ph * g.p("stops")).toDouble()).toFloat()
             f4("A", gain * (1f + tk[0] * g.p("tint") * ph), gain * (1f + tk[1] * g.p("tint") * ph), gain * (1f + tk[2] * g.p("tint") * ph))
         },
-        ModType.TIMELAPSE_FLICKER to rc("""
+        EffectType.TIMELAPSE_FLICKER to rc("""
     float gg = max(0.0, A.x + A.y * ((B.y > 0.5 ? (x - bnd.x) / max(bnd.z - bnd.x, 1.0) : (y - A.w) / B.x) - 0.5) * 2.0);
     return float4(c.r * gg * (1.0 + A.z), c.g * gg, c.b * gg * (1.0 - A.z), c.a);""") { g ->
             val k = g.step(g.n)
             f4("A", 1f + g.amt * (g.hash(k, 1) - 0.5f) * 1.4f, (g.hash(k, 2) - 0.5f) * 2f * g.p("tilt") * g.amt, (g.hash(k, 3) - 0.5f) * g.p("color") * g.amt, g.bounds.top)
             f4("B", max(1f, g.bounds.height()), b(g.i("dir") == 1))
         },
-        ModType.NES_PALETTE to palette(NES_PAL),
-        ModType.C64_PALETTE to palette(C64_PAL),
+        EffectType.NES_PALETTE to palette(NES_PAL),
+        EffectType.C64_PALETTE to palette(C64_PAL),
     )
 
-    val WARPS: Map<ModType, Port> = mapOf(
-        ModType.PANORAMA_SEAM to Port("""
+    val WARPS: Map<EffectType, Port> = mapOf(
+        EffectType.PANORAMA_SEAM to Port("""
     float q = B.y > 0.5 ? y : x;
     if (q > A.x) { o.x = x - A.y; o.y = y - A.z; o.w = A.w * 0.5; } else o.w = -A.w * 0.5;
     if (abs(q - A.x) < B.x) o.w -= B.z;""") { g ->

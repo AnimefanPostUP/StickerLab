@@ -4,7 +4,7 @@ import android.graphics.RuntimeShader
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -18,15 +18,15 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
     private fun rc(body: String, uniforms: String = "", set: RuntimeShader.(Gx) -> Unit = {}) =
         Port(body, GpuRecolorsMore.HELP + EXTRA + uniforms, set)
 
-    val RECOLORS: Map<ModType, Port> = mapOf(
-        ModType.HUE_PINGPONG to rc("""
+    val RECOLORS: Map<EffectType, Port> = mapOf(
+        EffectType.HUE_PINGPONG to rc("""
     float3 hs = rgb2hsv(c.rgb);
     if (hs.y < 0.03) return c;
     return mixRgb(c, hsv2rgb(hs.x + A.x * wosc(x, y) + A.z, hs.y, hs.z), A.y);""", ACROSS_AGSL) { g ->
             setAcross(g)
             f4("A", g.p("arc") / 360f, g.amt, g.p("center") / 360f)
         },
-        ModType.HUE_FREEZE_BAND to rc("""
+        EffectType.HUE_FREEZE_BAND to rc("""
     float3 hs = rgb2hsv(c.rgb);
     float w = (1.0 - sm(A.y, A.y + A.z, hueDist(hs.x, A.x))) * sm(0.04, 0.14, hs.y);
     if (B.x > 0.5) w = 1.0 - w;
@@ -36,7 +36,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             f4("A", g.p("center") / 360f, g.p("width"), g.p("soft") * 0.25f + 0.01f, g.p("range") / 360f * g.osc(g.sp))
             f4("B", b(g.i("invert") != 0), g.p("rest"))
         },
-        ModType.HUE_RIPPLE to rc("""
+        EffectType.HUE_RIPPLE to rc("""
     float d = shapeLen(x - ctr.x, y - ctr.y, A.w) * A.z;
     float s = sin(T * (d * A.y - sp * t));
     if (B.x > 0.5) s = s > 0.0 ? 1.0 : -1.0;
@@ -44,7 +44,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             f4("A", g.p("shift"), g.p("rings"), 1f / g.rad, g.i("shape").toFloat())
             f4("B", b(g.i("hard") != 0), g.p("fade"))
         },
-        ModType.HUE_SCAN_BAR to rc("""
+        EffectType.HUE_SCAN_BAR to rc("""
     float pr = ((x - ctr.x) * A.x + (y - ctr.y) * A.y) * B.z;
     if (C.x > 0.5) pr = length(float2(x - ctr.x, y - ctr.y)) * B.z * 2.0 - 1.4;
     float d = abs(pr - B.y);
@@ -63,7 +63,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             f4("B", sf, pos, 1f / g.rad, if (count == 1) 0f else way / count)
             f4("C", b(ring))
         },
-        ModType.CHANNEL_ROLL to rc("""
+        EffectType.CHANNEL_ROLL to rc("""
     float at = turnOf(A.x + partOf(x, y), 3.0);
     float3 v0 = rollc(c.rgb, int(turnOf(at * A.y, 3.0)));
     float3 v1 = rollc(c.rgb, int(turnOf((at + 1.0) * A.y, 3.0)));
@@ -75,7 +75,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             setParts(g)
             f4("A", (s0 % 3).toFloat(), if (g.i("back") != 0) 2f else 1f, ez, g.amt)
         },
-        ModType.RED_ONLY_PULSE to rc("""
+        EffectType.RED_ONLY_PULSE to rc("""
     float gain = mix(A.x, A.y, wpulse(x, y));
     if (A.z > 1.5) return float4(c.r, c.g, c.b * gain, c.a);
     if (A.z > 0.5) return float4(c.r, c.g * gain, c.b, c.a);
@@ -83,7 +83,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             setAcross(g)
             f4("A", g.p("from"), g.p("to"), g.i("channel").toFloat())
         },
-        ModType.BLUE_DRAIN to rc("""
+        EffectType.BLUE_DRAIN to rc("""
     float dr = A.x * wpulse(x, y);
     if (A.z > 1.5) return float4(c.r * (1.0 - dr), c.g + c.r * dr * A.y * 0.1, c.b + c.r * dr * A.y * 0.3, c.a);
     if (A.z > 0.5) return float4(c.r + c.g * dr * A.y * 0.3, c.g * (1.0 - dr), c.b + c.g * dr * A.y * 0.1, c.a);
@@ -91,7 +91,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             setAcross(g)
             f4("A", g.amt, g.p("warm"), g.i("channel").toFloat())
         },
-        ModType.GREEN_SCREEN_WASH to rc("""
+        EffectType.GREEN_SCREEN_WASH to rc("""
     float sh = 1.0 - sm(0.0, A.x, lum(c.rgb));
     if (A.z > 1.5) sh = 0.8; else if (A.z > 0.5) sh = sm(1.0 - A.x, 1.0, lum(c.rgb));
     float s = sh * sh * A.y;
@@ -100,7 +100,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             val add = WASH_SPILLS[g.i("screen").coerceIn(0, WASH_SPILLS.size - 1)]
             f4("B", add[0], add[1], add[2])
         },
-        ModType.COMPLEMENT_FLIP to rc("""
+        EffectType.COMPLEMENT_FLIP to rc("""
     float k = sm(0.5 - A.z, 0.5 + A.z, wpulse(x, y)) * A.x;
     if (k <= 0.001) return c;
     if (A.y > 0.5) {
@@ -112,7 +112,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             setAcross(g)
             f4("A", g.amt, b(g.i("keepLight") != 0), 0.05f + g.p("soft") * 0.4f, g.p("turn") / 360f)
         },
-        ModType.TRIAD_ROTATE to rc("""
+        EffectType.TRIAD_ROTATE to rc("""
     float3 hs = rgb2hsv(c.rgb);
     if (hs.y < 0.03) return c;
     return mixRgb(c, hsv2rgb(hs.x + A.x + partOf(x, y) * A.w, hs.y, hs.z), A.y);""", PARTS_AGSL) { g ->
@@ -122,7 +122,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             setParts(g)
             f4("A", off, g.amt, 0f, (if (g.i("back") != 0) -1f else 1f) / 3f)
         },
-        ModType.TETRAD_POP to rc("""
+        EffectType.TETRAD_POP to rc("""
     float3 hs = rgb2hsv(c.rgb);
     if (hs.y < 0.03) return c;
     return mixRgb(c, hsv2rgb(hs.x + A.x + partOf(x, y) * A.w, hs.y, hs.z + A.y * 0.5), A.z);""", PARTS_AGSL) { g ->
@@ -132,14 +132,14 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             setParts(g)
             f4("A", off, g.p("flash") * (1f - fp) * (1f - fp) * (1f - fp), g.amt, (if (g.i("back") != 0) -1f else 1f) / 4f)
         },
-        ModType.ANALOGOUS_DRIFT to rc("""
+        EffectType.ANALOGOUS_DRIFT to rc("""
     float3 hs = rgb2hsv(c.rgb);
     if (hs.y < 0.03) return c;
     return mixRgb(c, hsv2rgb(hs.x + A.x * sin(T * (hs.x * A.z + sp * t - behind(x, y))), hs.y, hs.z), A.y);""", ACROSS_AGSL) { g ->
             setAcross(g)
             f4("A", g.p("range") / 360f, g.amt, g.i("waves").coerceAtLeast(1).toFloat())
         },
-        ModType.HUE_BY_ROW to rc("""
+        EffectType.HUE_BY_ROW to rc("""
     float vy = (y - B.x) / B.y; float vx = (x - B.z) / B.w;
     float v = vy;
     if (C.x > 2.5) v = length(float2(x - ctr.x, y - ctr.y)) / rad;
@@ -153,7 +153,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             f4("B", g.bounds.top, g.bounds.height().coerceAtLeast(1f), g.bounds.left, g.bounds.width().coerceAtLeast(1f))
             f4("C", g.i("dir").toFloat(), g.p("bend") * 0.12f)
         },
-        ModType.HUE_BY_DISTANCE to rc("""
+        EffectType.HUE_BY_DISTANCE to rc("""
     float3 hs = rgb2hsv(c.rgb);
     float d = shapeLen(x - ctr.x, y - ctr.y, B.x) * A.w;
     float arm = B.y == 0.0 ? 0.0 : turnsOf(y - ctr.y, x - ctr.x) * B.y;
@@ -161,7 +161,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             f4("A", g.p("rings"), g.p("minSat"), g.amt, 1f / g.rad)
             f4("B", g.i("shape").toFloat(), g.i("twist").toFloat())
         },
-        ModType.HUE_QUANTIZE to rc("""
+        EffectType.HUE_QUANTIZE to rc("""
     float3 hs = rgb2hsv(c.rgb);
     if (hs.y < 0.05) return c;
     float best = pal[0]; float bd = 9.0;
@@ -173,7 +173,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             setFloatUniform("pal", FloatArray(8) { pal[if (it < cnt) it else 0] })
             f4("A", g.sp * g.t, g.p("punch"), g.amt)
         },
-        ModType.HUE_MIRROR to rc("""
+        EffectType.HUE_MIRROR to rc("""
     float3 hs = rgb2hsv(c.rgb);
     if (hs.y < 0.03) return c;
     float k = A.y * wpulse(x, y);
@@ -182,7 +182,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             f4("A", g.p("pivot") / 360f, g.amt, g.p("turn") / 360f)
             setAcross(g)
         },
-        ModType.WARM_COOL_SPLIT to rc("""
+        EffectType.WARM_COOL_SPLIT to rc("""
     float3 hs = rgb2hsv(c.rgb);
     if (hs.y < 0.03) return c;
     float w = cos(T * (hs.x - A.x));
@@ -194,7 +194,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             f4("A", warm, warm + g.p("apart") / 360f, g.amt, g.i("only").toFloat())
             setAcross(g)
         },
-        ModType.HUE_STROBE_SYNC to rc("""
+        EffectType.HUE_STROBE_SYNC to rc("""
     float at = turnOf(A.x + partOf(x, y), A.z);
     float off = 0.0;
     for (int i = 0; i < 16; i++) { if (float(i) == at) off = offs[i]; }
@@ -208,7 +208,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             setParts(g)
             f4("A", g.step(beats).toFloat(), g.amt, beats.toFloat())
         },
-        ModType.SAT_GATE to rc("""
+        EffectType.SAT_GATE to rc("""
     float3 hs = rgb2hsv(c.rgb);
     float keep = sm(A.x - A.y, A.x + A.y, hs.y);
     return float4(grayed(c.rgb, A.z * (A.w > 0.5 ? keep : 1.0 - keep)), c.a);""", GRAY_AGSL) { g ->
@@ -216,7 +216,7 @@ float c1sig(float a, float b) { float d = a - b; d -= c1tr(d); if (d > 0.5) d -=
             f4("A", th, g.p("soft") * 0.3f + 0.01f, g.amt, b(g.i("invert") != 0))
             setGray(g)
         },
-        ModType.MUTED_POP to rc("""
+        EffectType.MUTED_POP to rc("""
     float3 hs = rgb2hsv(c.rgb);
     float d = hueDist(hs.x, A.x);
     if (B.x > 0.5) d = min(d, hueDist(hs.x, B.y));

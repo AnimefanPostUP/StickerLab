@@ -35,9 +35,9 @@ class BuffersTest {
         ),
     )
 
-    private fun fx(g: NodeGraph) = VisualMod.create(ModType.NODE_FX).copy(graph = g, blend = ModBlend.REPLACE, clip = false, params = mapOf("f.op" to 2f, "f.b" to 0.7f))
+    private fun fx(g: NodeGraph) = Effect.create(EffectType.NODE_FX).copy(graph = g, blend = ModBlend.REPLACE, clip = false, params = mapOf("f.op" to 2f, "f.b" to 0.7f))
 
-    private fun doc(mods: List<VisualMod>, camera: List<VisualMod> = emptyList()) = AnimDoc(
+    private fun doc(mods: List<Effect>, camera: List<Effect> = emptyList()) = AnimDoc(
         version = Migration.VERSION, output = OutputSettings(frames = frames),
         elements = listOf(Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
             transform = Transform(x = 0.5f, y = 0.5f, size = 0.2f), mods = mods, motion = MotionSettings().added("orbit"))),
@@ -104,7 +104,7 @@ class BuffersTest {
 
     @Test fun theTrailNodeDoesItInOne() {
         val g = out(listOf(GNode("t", NodeLib.TRAIL)), listOf(GLink("t", "color", "o", "color")))
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, blend = ModBlend.REPLACE, clip = false)
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g, blend = ModBlend.REPLACE, clip = false)
         val plain = covered(shot(doc(emptyList()), 3))
         val with = covered(shot(doc(listOf(m)), 3))
         assertTrue("$plain < $with", with > plain * 1.5)
@@ -123,7 +123,7 @@ class BuffersTest {
             listOf(GNode("e", "element"), GNode("c", "rgb"), GNode("b", "bake"), GNode("d", NodeLib.DISPLACE)),
             listOf(GLink("e", "color", "d", "image"), GLink("c", "color", "b", "color"), GLink("b", "image", "d", "map"), GLink("d", "color", "o", "color")),
         )
-        val m = VisualMod.create(ModType.NODE_FX).copy(
+        val m = Effect.create(EffectType.NODE_FX).copy(
             graph = g, blend = ModBlend.REPLACE, clip = false, params = mapOf("d.x" to 0.25f, "d.y" to 0f), colors = mapOf("c.color" to 0xFFFF8080.toInt()),
         )
         fun left(bm: Bitmap): Int { for (x in 0 until n) for (y in 0 until n) if (Color.alpha(bm.getPixel(x, y)) > 128) return x; return n }
@@ -140,7 +140,7 @@ class BuffersTest {
                 GLink("c", "color", "a", "color"), GLink("e", "alpha", "a", "alpha"), GLink("a", "color", "o", "color"),
             ),
         )
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, blend = ModBlend.REPLACE, clip = false)
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g, blend = ModBlend.REPLACE, clip = false)
         fun seen(bm: Bitmap): Pair<Float, Int> {
             var sx = 0L; var c = 0; var col = 0
             for (y in 0 until n) for (x in 0 until n) if (Color.alpha(bm.getPixel(x, y)) > 250) { sx += x; c++; col = bm.getPixel(x, y) }
@@ -175,7 +175,7 @@ class BuffersTest {
     }
 
     private fun trailMod(vararg params: Pair<String, Float>) =
-        VisualMod.create(ModType.NODE_FX).copy(id = "tm", graph = out(listOf(GNode("t", NodeLib.TRAIL)), listOf(GLink("t", "color", "o", "color"))), blend = ModBlend.REPLACE, clip = false, params = mapOf(*params))
+        Effect.create(EffectType.NODE_FX).copy(id = "tm", graph = out(listOf(GNode("t", NodeLib.TRAIL)), listOf(GLink("t", "color", "o", "color"))), blend = ModBlend.REPLACE, clip = false, params = mapOf(*params))
 
     @Test fun theStackLooksAsTheNodes() {
         val sets = listOf(

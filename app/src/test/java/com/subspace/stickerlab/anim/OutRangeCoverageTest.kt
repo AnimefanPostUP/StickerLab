@@ -15,7 +15,7 @@ import org.robolectric.annotation.GraphicsMode
 class OutRangeCoverageTest {
     private fun outputs(kind: ElementKind, type: String): Map<String, String> {
         val g = NodeGraph(listOf(GNode("n", type), GNode("o", NodeLib.OUTPUT)), emptyList())
-        val e = Element(id = "a", kind = kind, mods = listOf(VisualMod.create(ModType.NODE_FX).copy(id = "m", graph = g)))
+        val e = Element(id = "a", kind = kind, mods = listOf(Effect.create(EffectType.NODE_FX).copy(id = "m", graph = g)))
         return NodeRanges.outputs({ null }, AnimDoc(version = 2, elements = listOf(e)), "a", "m", "n")
     }
 
@@ -32,7 +32,7 @@ class OutRangeCoverageTest {
 
     @Test fun aReroutesTypeIsWhatComesIn() {
         val g = NodeGraph(listOf(GNode("v", "value"), GNode("n", NodeLib.REROUTE), GNode("o", NodeLib.OUTPUT)), listOf(GLink("v", "value", "n", "in")))
-        val e = Element(id = "a", kind = ElementKind.SHAPE, mods = listOf(VisualMod.create(ModType.NODE_FX).copy(id = "m", graph = g)))
+        val e = Element(id = "a", kind = ElementKind.SHAPE, mods = listOf(Effect.create(EffectType.NODE_FX).copy(id = "m", graph = g)))
         assertEquals(mapOf("out" to "0.5"), NodeRanges.outputs({ null }, AnimDoc(version = 2, elements = listOf(e)), "a", "m", "n"))
     }
 }

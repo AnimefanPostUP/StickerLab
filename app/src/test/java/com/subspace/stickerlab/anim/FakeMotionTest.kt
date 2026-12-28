@@ -6,12 +6,12 @@ import com.subspace.stickerlab.data.Bone
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Joint
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.ShapeSpecs
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,14 +35,14 @@ class FakeMotionTest {
             id = "box", name = "Box", kind = kind, transform = Transform(x = 0.5f, y = 0.5f),
             motion = if (moving) MotionSettings().added("bounce").added("shake") else MotionSettings(),
         )
-        val rig = Rig(
+        val boneSystem = BoneSystem(
             joints = listOf(Joint("j1", 0f, 0f), Joint("j2", 0f, -0.15f)),
             bones = listOf(Bone("b1", "j1", "j2", stiffness = 0.2f, spring = 0.6f)),
         )
         val star = Element(
             id = "s", name = "Star", kind = ElementKind.SHAPE, parentId = "box", shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
-            transform = Transform(x = 0.5f, y = 0.5f, size = 0.4f), rig = rig, motion = MotionSettings(on = false),
-            mods = listOf(VisualMod("b", ModType.BEND)),
+            transform = Transform(x = 0.5f, y = 0.5f, size = 0.4f), boneSystem = boneSystem, motion = MotionSettings(on = false),
+            mods = listOf(Effect("b", EffectType.BEND)),
         )
         val tip = Anchor("a", "Tip", elementId = "s", x = 0f, y = -0.15f, onBone = true)
         return AnimDoc(version = 2, elements = listOf(box, star), anchors = listOf(tip))

@@ -2,8 +2,8 @@ package com.subspace.stickerlab.ui.editor
 
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Migration
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class EffectPropertyPopupTest : RealEditor() {
     private fun count(t: String) = nodes().count { text(it).startsWith(t) && !it.boundsInRoot.isEmpty }
-    private val glow = VisualMod.create(ModType.GLOW)
+    private val glow = Effect.create(EffectType.GLOW)
 
     @Test fun thePanelsActionsInLessRoom() {
         open(Migration.upgrade(AnimDoc.NEW).let { d -> d.updateElement(d.elements.first().id) { it.copy(mods = listOf(glow)) } })

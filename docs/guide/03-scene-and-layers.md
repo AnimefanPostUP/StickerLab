@@ -17,7 +17,7 @@ A project is a **scene**: several elements in a hierarchy, seen through a **came
    - **Texture**: a drawing of your own out of shapes, paths and painted layers, made in the Texture Editor. A Shape can be
      turned into one: *Element › Shape › Turn into a Texture*.
    - **Particle…**: a particle system from a preset (confetti, snow…).
-   - **Panel**: a scene background that fills the frame (its look comes from effects, FX tab › Backgrounds).
+   - **Panel**: a scene background that fills the frame (its look comes from effects, Effects tab › Backgrounds).
    - **Folder**: only organises; hiding or fading it affects its content.
    - **Empty**: an invisible handle with its own position and motion. Put elements inside it to
      move them together.

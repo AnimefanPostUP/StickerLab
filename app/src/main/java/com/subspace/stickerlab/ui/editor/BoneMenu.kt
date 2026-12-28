@@ -54,7 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.Props
 
 /**
@@ -66,7 +66,7 @@ import com.subspace.stickerlab.data.Props
 @Composable
 fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
     val el = ui.selected ?: return NoElement()
-    val m = el.mods.firstOrNull { it.type == ModType.BEND }
+    val m = el.mods.firstOrNull { it.type == EffectType.BEND }
     if (m == null) {
         Hint("No bones yet. Bones make an element floppy: its parts lag behind, swing and stretch with its motion.")
         FilledTonalButton(onClick = vm::addBones, modifier = Modifier.height(32.dp)) {
@@ -74,24 +74,24 @@ fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
         }
         return
     }
-    val rig = el.rig
-    val keyed = rig.anim.tracks.count { it.keys.isNotEmpty() }
-    val set: (com.subspace.stickerlab.data.VisualMod, Boolean) -> Unit = { nm, live -> vm.editSel(live) { it.updateMod(m.id) { nm } } }
+    val boneSystem = el.boneSystem
+    val keyed = boneSystem.anim.tracks.count { it.keys.isNotEmpty() }
+    val set: (com.subspace.stickerlab.data.Effect, Boolean) -> Unit = { nm, live -> vm.editSel(live) { it.updateMod(m.id) { nm } } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(Icons.Filled.Accessibility, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
         Text(
-            if (rig.joints.isEmpty()) "No joints yet" else "${rig.joints.size} joints · ${rig.bones.size} bones" + (if (keyed > 0) " · $keyed animated" else "") + if (keyed > 0 && rig.anim.loop) ", loops" else "",
+            if (boneSystem.joints.isEmpty()) "No joints yet" else "${boneSystem.joints.size} joints · ${boneSystem.bones.size} bones" + (if (keyed > 0) " · $keyed animated" else "") + if (keyed > 0 && boneSystem.anim.loop) ", loops" else "",
             fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f),
         )
-        MiniButton(Icons.Filled.Delete, "Remove the bones effect (the rig is kept)") { vm.removeBones(el.id) }
+        MiniButton(Icons.Filled.Delete, "Remove the bones effect (the bones are kept)") { vm.removeBones(el.id) }
     }
     // the two editors
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        EditorButton("Edit bones", Icons.Filled.Edit, Modifier.weight(1f)) { vm.startRig(el.id) }
-        if (rig.bones.isNotEmpty()) EditorButton("Animate bones", Icons.Filled.Animation, Modifier.weight(1f)) { vm.openBoneAnim(el.id, ui.selectedBone) }
+        EditorButton("Edit bones", Icons.Filled.Edit, Modifier.weight(1f)) { vm.openBoneEditor(el.id) }
+        if (boneSystem.bones.isNotEmpty()) EditorButton("Animate bones", Icons.Filled.Animation, Modifier.weight(1f)) { vm.openBoneAnim(el.id, ui.selectedBone) }
     }
     Spacer(Modifier.height(6.dp))
-    if (m.on && rig.bones.isNotEmpty() && !el.motion.anyOn) {
+    if (m.on && boneSystem.bones.isNotEmpty() && !el.motion.anyOn) {
         Hint("Bones react to motion: give the element (or its parent) some motion to see them swing, or try it in the Bone Editor's split view.")
     }
     // one switch per feature: on = it works, and its settings appear below
@@ -99,7 +99,7 @@ fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
     val parts = listOf(
         BonePart("Bones", m.on) { on -> set(m.copy(on = on), false) },
         BonePart("Angle Limit", limitOn) { on -> set(m.copy(params = m.params + ("limits" to if (on) 1f else 0f)), false) },
-        BonePart("Weight", rig.weightsOn) { on -> vm.setWeightsOn(el.id, on) },
+        BonePart("Weight", boneSystem.weightsOn) { on -> vm.setWeightsOn(el.id, on) },
     )
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         parts.forEach { part ->
@@ -126,7 +126,7 @@ fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
     if (limitOn) Foldout("bones/limit", "Angle Limit", Icons.Filled.Straighten) {
         params { it == "limit" }
     }
-    if (rig.weightsOn) Foldout("bones/weight", "Weight", Icons.Filled.Brush) {
+    if (boneSystem.weightsOn) Foldout("bones/weight", "Weight", Icons.Filled.Brush) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Hint("Painted weights (Weight brush) replace Smooth skin.")
             Spacer(Modifier.weight(1f))
@@ -134,7 +134,7 @@ fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
         }
     }
     // the bones, by name (always: naming them works with the effect off too)
-    Foldout("bones/list", "Bone list" + if (rig.bones.isEmpty()) "" else " (${rig.bones.size})", Icons.Filled.List) { BoneList(ui, vm, el) }
+    Foldout("bones/list", "Bone list" + if (boneSystem.bones.isEmpty()) "" else " (${boneSystem.bones.size})", Icons.Filled.List) { BoneList(ui, vm, el) }
 }
 
 /** A small button with its [text] beside the icon; [description] is the accessibility label. */
@@ -173,15 +173,15 @@ internal fun BoneOpacity(prefs: com.subspace.stickerlab.data.AppSettings, vm: Ed
 private class BonePart(val label: String, val on: Boolean, val set: (Boolean) -> Unit)
 
 /**
- * The rig's bones. On top: all names on the preview. Per bone: color, name, values; buttons for its
+ * The bone system's bones. On top: all names on the preview. Per bone: color, name, values; buttons for its
  * name on the preview (while selected), its place in the hierarchy and renaming it. Tap = select (it
  * is highlighted like in the hierarchy).
  */
 @Composable
 private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subspace.stickerlab.data.Element) {
-    val rig = el.rig
+    val boneSystem = el.boneSystem
     val prefs by vm.appPrefs.settings.collectAsState()
-    if (rig.bones.isEmpty()) {
+    if (boneSystem.bones.isEmpty()) {
         Hint("Open Edit bones and tap the picture to place joints: each new joint is joined to the selected one by a bone.")
         return
     }
@@ -189,10 +189,10 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
     // how strongly they are drawn over the picture (only to look at)
     BoneOpacity(prefs, vm)
     var renaming by remember { mutableStateOf<String?>(null) }
-    val sources = remember(rig) { rig.sourceBones() }
+    val sources = remember(boneSystem) { boneSystem.sourceBones() }
     // compact: the bones in three columns (dot + name); the selected one's values and buttons in one row below
     val shape = RoundedCornerShape(10.dp)
-    rig.bones.chunked(3).forEach { pair ->
+    boneSystem.bones.chunked(3).forEach { pair ->
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             pair.forEach { b ->
                 val sel = ui.selectedBone == b.id
@@ -204,10 +204,10 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(12.dp).clip(CircleShape).background(Color(rig.colorOf(b.id))).border(1.dp, Color.Black.copy(alpha = 0.3f), CircleShape))
+                    Box(Modifier.size(12.dp).clip(CircleShape).background(Color(boneSystem.colorOf(b.id))).border(1.dp, Color.Black.copy(alpha = 0.3f), CircleShape))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        rig.nameOf(b), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        boneSystem.nameOf(b), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (b.name.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurface,
                     )
@@ -216,7 +216,7 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
             repeat(3 - pair.size) { Spacer(Modifier.weight(1f)) }
         }
     }
-    rig.bones.firstOrNull { it.id == ui.selectedBone }?.let { b ->
+    boneSystem.bones.firstOrNull { it.id == ui.selectedBone }?.let { b ->
         val hung = ui.doc.elements.count { it.parentId == el.id && it.parentBone == b.id }
         val listed = b.inHierarchy || hung > 0
         val source = b.id in sources
@@ -246,18 +246,18 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
                 enabled = hung == 0,
                 tint = if (listed) MaterialTheme.colorScheme.primary else Color.Unspecified,
             ) { vm.setBoneInHierarchy(el.id, b.id, !b.inHierarchy) }
-            MiniButton(Icons.Filled.Edit, "Rename ${rig.nameOf(b)}") { renaming = b.id }
+            MiniButton(Icons.Filled.Edit, "Rename ${boneSystem.nameOf(b)}") { renaming = b.id }
         }
         CompactToggle("Weightless (only joins other bones)", b.weightless) { v -> vm.setWeightless(el.id, setOf(b.id), v) }
     }
     Hint("Values: stiffness / springiness / stretch / squish (%). Tap a bone here or on the preview to select it; elements can hang on a bone (tree button: shown in Layers, drop an element onto it). Anchor: the source bone, which hangs on the body; the others hang on it (tap again to flip its ends).")
-    val bone = rig.bone(renaming)
+    val bone = boneSystem.bone(renaming)
     if (bone != null) {
         var name by remember(bone.id) { mutableStateOf(bone.name) }
         AlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text("Bone name") },
-            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, placeholder = { Text(rig.nameOf(bone.copy(name = ""))) }) },
+            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, placeholder = { Text(boneSystem.nameOf(bone.copy(name = ""))) }) },
             confirmButton = { TextButton(onClick = { renaming = null; vm.setBoneName(el.id, bone.id, name.trim()) }) { Text("OK") } },
             dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
         )

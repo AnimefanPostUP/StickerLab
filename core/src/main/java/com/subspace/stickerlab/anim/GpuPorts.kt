@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
 import android.graphics.RuntimeShader
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -107,8 +107,8 @@ half4 main(float2 p) {
      * [m]'s warp as a shader over the layer (its `content`), with [g]'s settings as the CPU
      * version computes them (see GenFxWarp); null = not ported (drawn on the CPU).
      */
-    fun warp(type: ModType, g: Gx): RuntimeShader? = when (type) {
-        ModType.LIQUID_WOBBLE -> {
+    fun warp(type: EffectType, g: Gx): RuntimeShader? = when (type) {
+        EffectType.LIQUID_WOBBLE -> {
             // loopNoise(x / sc, y / sc, sp): noise on a circle of 1.5 cells, sp turns per loop
             val a = TAU * g.sp * g.t
             make("liquid wobble", LIQUID_WOBBLE) {
@@ -120,7 +120,7 @@ half4 main(float2 p) {
                 setFloatUniform("frameOrg", g.orgX.toFloat(), g.orgY.toFloat())
             }
         }
-        ModType.STRETCH_SMEAR -> {
+        EffectType.STRETCH_SMEAR -> {
             val d = g.i("dir"); val k = g.p("position") + 0.45f * g.amt * sin(TAU * g.sp * g.t)
             val b = g.bounds
             val line = if (d <= 1) b.top + b.height() * (if (d == 1) 1f - k else k) else b.left + b.width() * (if (d == 2) 1f - k else k)

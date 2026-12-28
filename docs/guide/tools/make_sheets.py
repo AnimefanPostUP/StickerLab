@@ -240,7 +240,7 @@ def editor():
         ("Solo · Lock view", "Show the selection alone · unlock zoom and pan", C["teal"], [(627, 323), (734, 323)]),
         ("Preview", "Plays the loop exactly as it will be exported", C["pink"], (558, 900)),
         ("Play / pause · scrub", "Drag the bar to any frame; the counter shows frame / frames", C["yellow"], [(61, 1371), (500, 1371)]),
-        ("Main tabs", "Layers · Element · Motion · Bones (only with bones) · FX · Resources · Output", C["purple"], (393, 1476)),
+        ("Main tabs", "Layers · Element · Bones (only with bones) · Motion · Effects · Library · Output", C["purple"], (393, 1476)),
         ("Layers views", "Hierarchy · Depth · Timeline · Debug", C["blue"], (430, 1597)),
         ("New element", "Add stickers, text, shapes, particles, folders, empties, FX bundles…", C["green"], (170, 1703)),
         ("Camera", "The view of the export: give it motion and FX. View = preview through it", C["teal"], (200, 1830)),
@@ -281,7 +281,7 @@ def element_motion():
              40, 460, None, top=650, key="el")
     s.inset("value-popup", (0, 1500, 1116, 2370), 40, 860, 460, C["yellow"], "Value popup: copy · curve · input · range · link")
     s.base("mo", "motion", 580, 140, 520, crop=(0, 1420, 1116, 2378))
-    s.labels([("Motion stack", "Motions combine from the top down (+ Additive / Overwrite). Each repeats a whole number of times per loop, so the GIF always loops", C["green"], (408, 1995))],
+    s.labels([("Motions", "Motions combine from the top down (+ Additive / Overwrite). Each repeats a whole number of times per loop, so the GIF always loops", C["green"], (408, 1995))],
              580, 420, None, top=700, key="mo")
     s.inset("motion-add", (0, 1215, 1116, 2370), 580, 1000, 520, C["green"], "+ Add motion (tap)", src=(852, 1659), key="mo", side="right")
     s.base("bo", "bones", 1180, 140, 520, crop=(0, 1420, 1116, 2378))
@@ -296,7 +296,7 @@ def fx():
     s = Sheet(2460, 1450, "FX: the effect stack", "Effects stack like layers, the top one is applied last")
     s.base("main", "fx", 640, 140, 760, crop=(0, 1420, 1116, 2378))
     s.labels([
-        ("Editing", "The element this stack belongs to; pick another in the small hierarchy", C["blue"], (500, 1580)),
+        ("Editing", "The element this stack belongs to; pick another in the mini hierarchy", C["blue"], (500, 1580)),
         ("Copy · paste · node system", "Copy all effects · paste as new · add a Node effect and open its editor", C["teal"], (604, 1659)),
         ("Effect card", "Number = order. Tap the name to fold, hold to fold all. Drag the handle to reorder", C["purple"], (446, 1762)),
         ("Up / down · on / off", "Move it in the stack · switch it off without deleting", C["green"], (822, 1762)),
@@ -324,7 +324,7 @@ def nodes():
 
 
 def resources_output():
-    s = Sheet(2160, 1480, "Resources & Output", "Reuse what you made, then export it")
+    s = Sheet(2160, 1480, "Library & Output", "Reuse what you made, then export it")
     for i, (name, title, body, col) in enumerate([
         ("resources-media", "Media", "Pictures used in the project. Import more; each shows which sticker uses it", C["blue"]),
         ("anchors", "Anchors", "Named points on an element or in the frame, used as pivots for motion and effects", C["purple"]),

@@ -12,7 +12,7 @@ object BgVariants {
 
     /** Three colors (ground, middle, light) and settings. */
     private fun b(name: String, c1: Long, c2: Long, c3: Long, vararg params: Pair<String, Number>) =
-        v(name, ModType.BACKGROUND, *params, colors = mapOf("c1" to (0xFF000000 or c1), "c2" to (0xFF000000 or c2), "c3" to (0xFF000000 or c3)))
+        v(name, EffectType.BACKGROUND, *params, colors = mapOf("c1" to (0xFF000000 or c1), "c2" to (0xFF000000 or c2), "c3" to (0xFF000000 or c3)))
 
     val own: Map<String, List<FxVariant>> = mapOf(
         s("Layered hills",
@@ -91,16 +91,16 @@ object BgVariants {
 
     /** What every style can be turned into with its settings alone. */
     val common: List<FxVariant> = listOf(
-        v("Small", ModType.BACKGROUND, "scale" to 0.25f), v("Large", ModType.BACKGROUND, "scale" to 0.75f),
-        v("Slanted", ModType.BACKGROUND, "angle" to 30f), v("Plain", ModType.BACKGROUND, "detail" to 0.1f), v("Rich", ModType.BACKGROUND, "detail" to 0.95f),
-        v("Soft", ModType.BACKGROUND, "soft" to 0.7f), v("Backwards", ModType.BACKGROUND, "speed" to -1),
+        v("Small", EffectType.BACKGROUND, "scale" to 0.25f), v("Large", EffectType.BACKGROUND, "scale" to 0.75f),
+        v("Slanted", EffectType.BACKGROUND, "angle" to 30f), v("Plain", EffectType.BACKGROUND, "detail" to 0.1f), v("Rich", EffectType.BACKGROUND, "detail" to 0.95f),
+        v("Soft", EffectType.BACKGROUND, "soft" to 0.7f), v("Backwards", EffectType.BACKGROUND, "speed" to -1),
     )
 
     /** The variants of style [i], each with that style in it; also its colors the other way round. */
     fun of(i: Int): List<FxVariant> {
         val st = BgStyles.get(i)
         fun FxVariant.on() = FxVariant(name, type, params + ("style" to i.toFloat()), colors)
-        val turned = FxVariant("Colors swapped", ModType.BACKGROUND, emptyMap(), mapOf("c1" to st.colors[2], "c2" to st.colors[1], "c3" to st.colors[0]))
+        val turned = FxVariant("Colors swapped", EffectType.BACKGROUND, emptyMap(), mapOf("c1" to st.colors[2], "c2" to st.colors[1], "c3" to st.colors[0]))
         return (own[st.name].orEmpty() + (if (st.flat) emptyList() else common) + turned).map { it.on() }
     }
 }

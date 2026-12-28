@@ -98,9 +98,9 @@ private data class ValueTrack(
     override val key get() = "v:$path"
 }
 
-/** A bone's keyframes ([com.subspace.stickerlab.data.RigAnim]): its turn over the loop, drawn through the keys. */
+/** A bone's keyframes ([com.subspace.stickerlab.data.BoneAnim]): its turn over the loop, drawn through the keys. */
 private data class BoneAnimTrack(
-    val boneId: String, override val label: String, val anim: com.subspace.stickerlab.data.RigAnim, val color: Int, override val on: Boolean,
+    val boneId: String, override val label: String, val anim: com.subspace.stickerlab.data.BoneAnim, val color: Int, override val on: Boolean,
 ) : TlTrack {
     override val key get() = "b:$boneId"
     val keys get() = anim.track(boneId)?.keys.orEmpty()
@@ -123,15 +123,15 @@ private fun tracksOf(doc: AnimDoc, el: Element, vm: EditorViewModel): List<TlTra
     }
     el.mods.filter { it.spec.timed }.forEach { m ->
         val w = "fx:${m.id}"
-        add(SpeedTrack(w, "FX › " + m.title, vm.curveOf(el, w), vm.cyclesOf(el, w), m.on))
+        add(SpeedTrack(w, "Effects › " + m.title, vm.curveOf(el, w), vm.cyclesOf(el, w), m.on))
     }
     doc.drivers.filter { Props.elementOf(it.path) == el.id && Props.exists(doc, it.path) }.forEach { dr ->
         add(ValueTrack(dr.path, valueLabel(doc, el, dr.path), dr.resolved(doc), Variables.of(doc, dr.variable)?.name, dr.on))
     }
     // the bones' keyframes
-    el.rig.anim.tracks.filter { it.keys.isNotEmpty() }.forEach { tr ->
-        val b = el.rig.bone(tr.boneId) ?: return@forEach
-        add(BoneAnimTrack(tr.boneId, "Bone › " + el.rig.nameOf(b), el.rig.anim, el.rig.colorOf(b.id), el.rig.anim.on))
+    el.boneSystem.anim.tracks.filter { it.keys.isNotEmpty() }.forEach { tr ->
+        val b = el.boneSystem.bone(tr.boneId) ?: return@forEach
+        add(BoneAnimTrack(tr.boneId, "Bone › " + el.boneSystem.nameOf(b), el.boneSystem.anim, el.boneSystem.colorOf(b.id), el.boneSystem.anim.on))
     }
 }
 

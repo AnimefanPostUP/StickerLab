@@ -1,6 +1,6 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.TrackHint
@@ -81,13 +81,13 @@ private fun Gx.radius(k: Float = 0.06f) = p("size").let { (0.1f + 0.9f * it) * k
 
 internal fun DepthReg.depthFocus() {
     fx(
-        ModType.DEPTH_FIELD, "Depth of field", "Sharp at the focus distance, blurred nearer and further away, like a camera lens.",
+        EffectType.DEPTH_FIELD, "Depth of field", "Sharp at the focus distance, blurred nearer and further away, like a camera lens.",
         listOf(s.focus(0.38f), s.sharp(0.1f), s.size("Blur", 0.4f), s.blurs(), s.discs(), s.bright()), clip = false,
         plan = { pl -> pl.a(p("focus"), p("range") * 0.3f, radius(), p("hi")); pl.b(i("shape").toFloat(), 0f, i("side").toFloat()); true },
         agsl = "$DOF    return o;",
     ) { dof() }
     fx(
-        ModType.DEPTH_FOCUS_PULL, "Focus pull", "The focus moves between two distances and back: first the front is sharp, then the back.",
+        EffectType.DEPTH_FOCUS_PULL, "Focus pull", "The focus moves between two distances and back: first the front is sharp, then the back.",
         listOf(s.focus(0.25f, "from", "First focus"), s.focus(0.85f, "to", "Second focus"), s.sharp(0.1f), s.size("Blur", 0.45f), s.cycles("Pulls / loop", min = 1), s.hold(0.4f), s.discs(), s.bright(), s.oval()), clip = false,
         plan = { pl ->
             val h = p("hold") * 0.48f
@@ -96,13 +96,13 @@ internal fun DepthReg.depthFocus() {
         agsl = "$DOF    return o;",
     ) { dof() }
     fx(
-        ModType.DEPTH_BOKEH, "Bokeh lights", "Out-of-focus lights open into six-sided discs; the focus breathes.",
+        EffectType.DEPTH_BOKEH, "Bokeh lights", "Out-of-focus lights open into six-sided discs; the focus breathes.",
         listOf(s.focus(0.3f), s.sharp(0.1f), s.size("Disc size", 0.6f), s.amount("Bright discs", 0.7f), s.cycles("Breaths / loop"), s.discs(hex = true), s.blurs(), s.oval()), clip = false,
         plan = { pl -> pl.a(p("focus"), p("range") * 0.3f, radius(0.07f) * (if (sp == 0) 1f else 0.7f + 0.3f * pulse()), amt); pl.b(1f - i("shape"), 0f, i("side").toFloat(), p("oval")); true },
         agsl = "$DOF    return o;",
     ) { dof() }
     fx(
-        ModType.DEPTH_MINIATURE, "Miniature", "A thin sharp slice and strong colors: the scene looks like a small model.",
+        EffectType.DEPTH_MINIATURE, "Miniature", "A thin sharp slice and strong colors: the scene looks like a small model.",
         listOf(s.focus(0.35f), s.sharp(0.05f), s.size("Blur", 0.55f), s.amount("Toy colors", 0.7f), s.blurs(), s.bright()), clip = false,
         plan = { pl -> pl.a(p("focus"), p("range") * 0.2f, radius(), p("hi")); pl.b(0f, amt, i("side").toFloat()); true },
         agsl = """$DOF
@@ -117,7 +117,7 @@ internal fun DepthReg.depthFocus() {
         r = ch(r); gr = ch(gr); bl = ch(bl)
     }
     fx(
-        ModType.DEPTH_FOG, "Distance fog", "The further away, the more it disappears in fog. Turn off \"Clip\" to fill the empty parts too.",
+        EffectType.DEPTH_FOG, "Distance fog", "The further away, the more it disappears in fog. Turn off \"Clip\" to fill the empty parts too.",
         listOf(s.amount("Thickness", 0.75f), s.f("start", "Starts at", 0f, 1f, 0.2f, TrackHint.WIDTH), s.f("dens", "Closes in", 0f, 1f, 0.4f), s.cycles("Breaths / loop"), s.twoColors(), s.f("low", "Stays low", 0f, 1f, 0f, TrackHint.HEIGHT)),
         listOf(s.col("color", "Fog", 0xFFC9D6E8), s.col("color2", "Fog far away", 0xFFF2B48C)),
         plan = { pl -> pl.a(p("start"), 0.8f + p("dens") * 9f, amt * (if (sp == 0) 1f else 0.8f + 0.2f * pulse())); pl.b(p("two"), p("low"), frame.top, frame.height()); pl.c1 = col("color"); pl.c2 = col("color2"); amt > 0f },
@@ -129,7 +129,7 @@ internal fun DepthReg.depthFocus() {
         cover(mixed(b[0] * sm(a[0], 1.01f, d)), a[2] * (1f - exp(-a[1] * max(0f, d - a[0]))) * low)
     }
     fx(
-        ModType.DEPTH_FOG_ROLL, "Rolling fog", "Banks of fog drift between the layers, thicker further away.",
+        EffectType.DEPTH_FOG_ROLL, "Rolling fog", "Banks of fog drift between the layers, thicker further away.",
         listOf(s.amount("Thickness", 0.85f), s.size("Bank size", 0.5f), s.f("start", "Starts at", 0f, 1f, 0.15f, TrackHint.WIDTH), s.cycles("Drifts / loop"), s.seed(), s.twoColors(), s.f("gaps", "Gaps", -1f, 1f, 0f)),
         listOf(s.col("color", "Fog", 0xFFDDE6F2), s.col("color2", "Fog far away", 0xFF9C8FD0)),
         plan = { pl -> pl.a(p("start"), 5f, amt, (0.08f + p("size") * 0.4f) * u); pl.b(0.9f * cos(TAU * sp * t), 0.9f * sin(TAU * sp * t), p("two"), p("gaps") * 0.2f); pl.c1 = col("color"); pl.c2 = col("color2"); amt > 0f },
@@ -142,7 +142,7 @@ internal fun DepthReg.depthFocus() {
         cover(mixed(b[2] * sm(a[0], 1.01f, d)), a[2] * (1f - exp(-a[1] * max(0f, d - a[0]))) * sm(0.2f + b[3], 0.62f + b[3], g.fbm(qx + b[0] + d * 3f, qy * 1.6f + b[1], 3)))
     }
     fx(
-        ModType.DEPTH_GROUND_MIST, "Ground mist", "Mist lies on the ground and climbs higher in the distance.",
+        EffectType.DEPTH_GROUND_MIST, "Ground mist", "Mist lies on the ground and climbs higher in the distance.",
         listOf(s.amount("Thickness", 0.85f), s.f("height", "Height", 0f, 1f, 0.45f, TrackHint.HEIGHT), s.size("Wisps", 0.4f), s.cycles("Drifts / loop"), s.seed(), s.ch("side", "Lies at", 0, "The bottom", "The top", "The left", "The right"), s.f("edge", "Soft edge", 0.02f, 1f, 0.35f, TrackHint.SOFTNESS), s.twoColors()),
         listOf(s.col("color", "Mist", 0xFFE6EEF5), s.col("color2", "Mist far away", 0xFFB9A6E0)),
         plan = { pl ->
@@ -164,7 +164,7 @@ internal fun DepthReg.depthFocus() {
         cover(mixed(c[3] * d), a[2] * sm(top, top - b[3], up) * (0.3f + 0.7f * d))
     }
     fx(
-        ModType.DEPTH_UNDERWATER, "Deep water", "Water swallows the red first, then everything; light ripples over what is near.",
+        EffectType.DEPTH_UNDERWATER, "Deep water", "Water swallows the red first, then everything; light ripples over what is near.",
         listOf(s.amount("Murky", 0.7f), s.f("light", "Light ripples", 0f, 1f, 0.5f), s.size("Ripple size", 0.4f), s.cycles("Ripples / loop"), s.f("clear", "Clear up to", 0f, 1f, 0f, TrackHint.WIDTH), s.f("thin", "Fine ripples", 1f, 20f, 7f)),
         listOf(s.col("color", "Water", 0xFF0B5C8A), s.col("glow", "Light", 0xFFBFF6FF)),
         plan = { pl -> pl.a(amt * 3.2f, p("light"), TAU / ((0.08f + p("size") * 0.25f) * u), TAU * sp * t); pl.b(p("clear"), p("thin")); pl.c1 = col("color"); pl.c2 = col("glow"); true },
@@ -186,7 +186,7 @@ internal fun DepthReg.depthFocus() {
         r = min(al, r + c2[0] * line); gr = min(al, gr + c2[1] * line); bl = min(al, bl + c2[2] * line)
     }
     fx(
-        ModType.DEPTH_HEAT_HAZE, "Heat haze", "Hot air shimmers in front of the distance; what is near stays still.",
+        EffectType.DEPTH_HEAT_HAZE, "Heat haze", "Hot air shimmers in front of the distance; what is near stays still.",
         listOf(s.amount("Shimmer", 0.6f), s.size("Wave size", 0.35f), s.f("start", "Starts at", 0f, 1f, 0.25f, TrackHint.WIDTH), s.cycles("Waves / loop", 2, 8, 1), s.turnedBy("Rises toward"), s.b("near", "What is near shimmers", false)),
         plan = { pl -> pl.a(amt * 0.03f * u, TAU / ((0.03f + p("size") * 0.2f) * u), p("start"), TAU * n * t); val an = Math.toRadians(p("turn").toDouble()).toFloat(); pl.b(cos(an), sin(an), p("near")); amt > 0f },
         agsl = """
@@ -203,7 +203,7 @@ internal fun DepthReg.depthFocus() {
         if (zz(qx, qy) >= d - 0.05f) take(qx, qy)
     }
     fx(
-        ModType.DEPTH_MISTY_LAYERS, "Misty hills", "Every distance gets its own even tone, like mountain ranges in the morning.",
+        EffectType.DEPTH_MISTY_LAYERS, "Misty hills", "Every distance gets its own even tone, like mountain ranges in the morning.",
         listOf(s.amount(def = 0.85f), s.n("steps", "Tones", 2, 12, 5, TrackHint.WIDTH), s.cycles("Dawn / loop"), s.f("blend", "Tones run together", 0f, 1f, 0f, TrackHint.SOFTNESS), s.f("front", "Also in front", 0f, 1f, 0.45f), s.b("three", "Color in the middle", false)),
         listOf(s.col("near", "Near", 0xFF24365C), s.col("far", "Far", 0xFFF3D9C8), s.col("mid", "Middle", 0xFFB06A9A)),
         plan = { pl -> pl.a(i("steps").toFloat(), amt, if (sp == 0) 0f else 0.12f * osc(sp), p("blend")); pl.b(p("front"), p("three")); pl.c3 = col("mid"); pl.c1 = col("near"); pl.c2 = col("far"); amt > 0f },
@@ -220,7 +220,7 @@ internal fun DepthReg.depthFocus() {
 
 internal fun DepthReg.depthLight() {
     fx(
-        ModType.DEPTH_RIM, "Layer rim light", "The edge of everything near is lit where something further away is behind it.",
+        EffectType.DEPTH_RIM, "Layer rim light", "The edge of everything near is lit where something further away is behind it.",
         listOf(s.amount(def = 0.9f), s.size("Width", 0.35f), s.ang("angle", "Light from", -60f), s.cycles("Turns / loop"), s.b("two", "Second light opposite", false), s.f("fall", "Fades inward", 0f, 1f, 0.85f, TrackHint.SOFTNESS)),
         listOf(s.col("color", "Light", 0xFFFFE2A8), s.col("color2", "Second light", 0xFF5AA8FF)),
         plan = { pl -> val an = Math.toRadians(p("angle").toDouble()).toFloat() + TAU * sp * t; pl.a((0.01f + p("size") * 0.06f) * u, cos(an), sin(an), amt * 1.3f); pl.b(p("two"), p("fall")); pl.c2 = col("color2"); pl.c1 = col("color"); amt > 0f },
@@ -258,19 +258,19 @@ internal fun DepthReg.depthLight() {
         return m / w
     }
     fx(
-        ModType.DEPTH_CONTACT, "Contact shadow", "Soft shade where something near touches what is behind it.",
+        EffectType.DEPTH_CONTACT, "Contact shadow", "Soft shade where something near touches what is behind it.",
         listOf(s.amount(def = 0.8f), s.size("Reach", 0.35f), s.f("shift", "Falls to one side", 0f, 1f, 0f, TrackHint.WIDTH), s.ang("angle", "Toward", 60f).copy(visible = { k -> k("shift") > 0f }), s.f("soft", "Soft edge", 0f, 1f, 1f, TrackHint.SOFTNESS)), listOf(s.col("color", "Shade", 0xFF0A0A1E)),
         plan = { pl -> pl.a((0.01f + p("size") * 0.12f) * u, amt * 1.7f, p("shift") * 0.08f * u * cos(Math.toRadians(p("angle").toDouble()).toFloat()), p("shift") * 0.08f * u * sin(Math.toRadians(p("angle").toDouble()).toFloat())); pl.b(1f - p("soft")); pl.c1 = col("color"); amt > 0f },
         agsl = "$around    m = mix(m, sm(0.12, 0.2, m) * 0.6, B.x);\n    return cover(s, c1.rgb, m * A.y);", clip = false,
     ) { val m = around(); cover(c1, lerp(m, sm(0.12f, 0.2f, m) * 0.6f, b[0]) * a[1]) }
     fx(
-        ModType.DEPTH_BACK_GLOW, "Glow between layers", "Colored light shines out from behind everything near onto what is further away.",
+        EffectType.DEPTH_BACK_GLOW, "Glow between layers", "Colored light shines out from behind everything near onto what is further away.",
         listOf(s.amount(def = 0.85f), s.size("Reach", 0.5f), s.cycles("Pulses / loop"), s.f("shift", "Shines to one side", 0f, 1f, 0f, TrackHint.WIDTH), s.ang("angle", "Toward", 60f).copy(visible = { k -> k("shift") > 0f }), s.twoColors("Second color further out")), listOf(s.col("color", "Glow", 0xFFFF4FD8), s.col("color2", "Glow further out", 0xFF3E7BFF)),
         plan = { pl -> pl.a((0.02f + p("size") * 0.16f) * u, amt * 1.9f * (if (sp == 0) 1f else 0.55f + 0.45f * pulse()), p("shift") * 0.1f * u * cos(Math.toRadians(p("angle").toDouble()).toFloat()), p("shift") * 0.1f * u * sin(Math.toRadians(p("angle").toDouble()).toFloat())); pl.b(p("two")); pl.c2 = col("color2"); pl.c1 = col("color"); amt > 0f },
         agsl = "$around    return light(s, mix(c1.rgb, c2.rgb, B.x * (1.0 - sm(0.0, 0.4, m))), m * A.y);", clip = false,
     ) { val m = around(); light(mixed(b[0] * (1f - sm(0f, 0.4f, m))), m * a[1]) }
     fx(
-        ModType.DEPTH_SHADOWS, "Layer shadows", "Every layer throws a shadow onto the ones behind it: longer, the further they are apart.",
+        EffectType.DEPTH_SHADOWS, "Layer shadows", "Every layer throws a shadow onto the ones behind it: longer, the further they are apart.",
         listOf(s.amount(def = 0.6f), s.size("Length", 0.45f), s.ang("angle", "Falls toward", 50f), s.soft(0.4f), s.cycles("Sun swings / loop"), s.f("swing", "Swing", 0f, 180f, 30f, TrackHint.ANGLE, "%.0f°").copy(visible = { k -> k("speed") > 0f }), s.f("fade", "Fades with distance", 0f, 1f, 0f)),
         listOf(s.col("color", "Shadow", 0xFF10102A)),
         plan = { pl ->
@@ -295,7 +295,7 @@ internal fun DepthReg.depthLight() {
         cover(c1, m * a[3])
     }
     fx(
-        ModType.DEPTH_LAMP, "Lamp through depth", "A lamp travels from the front to the back and lights the layers it passes.",
+        EffectType.DEPTH_LAMP, "Lamp through depth", "A lamp travels from the front to the back and lights the layers it passes.",
         listOf(s.amount("Darkness", 0.75f), s.size("Lamp reach", 0.6f), s.f("slice", "Depth reach", 0f, 1f, 0.35f, TrackHint.WIDTH), s.cycles("Trips / loop", 1, 6, 1), s.ch("path", "Trip", 0, "There and back", "Front to back", "Back to front"), s.f("sway", "Swings sideways", 0f, 1f, 0f, TrackHint.WIDTH), s.f("tint", "Lamp color", 0f, 1f, 0.45f)),
         listOf(s.col("color", "Lamp", 0xFFFFD27A)), anchor = "Center",
         plan = { pl ->
@@ -319,7 +319,7 @@ internal fun DepthReg.depthLight() {
         r = min(al, r + c1[0] * k); gr = min(al, gr + c1[1] * k); bl = min(al, bl + c1[2] * k)
     }
     fx(
-        ModType.DEPTH_SHAFTS, "Light shafts", "Light from far behind streams past everything near and draws long rays.",
+        EffectType.DEPTH_SHAFTS, "Light shafts", "Light from far behind streams past everything near and draws long rays.",
         listOf(s.amount(def = 0.8f), s.size("Ray length", 0.7f), s.f("thr", "Blocks up to", 0f, 1f, 0.6f, TrackHint.WIDTH), s.cycles("Shimmers / loop", 2), s.seed(), s.f("fine", "Rays", 1f, 20f, 7f), s.f("streak", "Ray contrast", 0f, 1f, 1f), s.f("far", "Reach", 0.3f, 2.5f, 1.1f, TrackHint.WIDTH)),
         listOf(s.col("color", "Light", 0xFFFFE9B0)), clip = false, anchor = "Top center",
         plan = { pl ->
@@ -346,7 +346,7 @@ internal fun DepthReg.depthLight() {
         light(c1, b[0] * m * ray * (1f - sm(0.1f, 1f, l / b[3])) * 0.8f)
     }
     fx(
-        ModType.DEPTH_NEON, "Neon gaps", "Neon light runs along every jump in depth, its color turning.",
+        EffectType.DEPTH_NEON, "Neon gaps", "Neon light runs along every jump in depth, its color turning.",
         listOf(s.amount("Glow", 0.8f), s.size("Line width", 0.35f), s.cycles("Color turns / loop"), s.f("spread", "Colors", 0f, 1f, 0.4f), s.ch("palette", "Palette", 0, "Rainbow", "One color", "Two colors"), s.f("core", "White core", 0f, 1f, 0.6f)), listOf(s.col("color", "Neon", 0xFFFF3FA4), s.col("color2", "Second neon", 0xFF27E0FF)), clip = false,
         plan = { pl -> pl.a((0.003f + p("size") * 0.012f) * u, (0.02f + p("size") * 0.06f) * u, amt, sp * t); pl.b(p("spread") * 1.5f / u, p("spread") * 2f, i("palette").toFloat(), p("core")); pl.c1 = col("color"); pl.c2 = col("color2"); amt > 0f },
         agsl = """
@@ -369,7 +369,7 @@ internal fun DepthReg.depthLight() {
         light(lerp(c[0], 1f, core), lerp(c[1], 1f, core), lerp(c[2], 1f, core), line * min(1f, a[2] * 1.4f))
     }
     fx(
-        ModType.DEPTH_FLASHLIGHT, "Camera flash light", "Lit from the camera: near is bright, the distance sinks into the dark. It flickers.",
+        EffectType.DEPTH_FLASHLIGHT, "Camera flash light", "Lit from the camera: near is bright, the distance sinks into the dark. It flickers.",
         listOf(s.amount(def = 0.8f), s.f("reach", "Reach", 0f, 1f, 0.4f, TrackHint.WIDTH), s.f("flick", "Flicker", 0f, 1f, 0.3f), s.cycles("Flickers / loop", 3, 8), s.f("spot", "Round beam", 0f, 1f, 0f), s.f("tint", "Light color", 0f, 1f, 0.18f)),
         listOf(s.col("color", "Light", 0xFFFFF4DC)), anchor = "Center",
         plan = { pl -> pl.a(2f + (1f - p("reach")) * 6f, amt, 1f - p("flick") * (0.5f + 0.5f * tnoise(max(1, sp), 0.3f)) * (if (sp == 0) 0f else 1f)); pl.b(p("spot"), 1f / (0.6f * u), p("tint")); pl.c1 = col("color"); amt > 0f },
@@ -383,7 +383,7 @@ internal fun DepthReg.depthLight() {
         mul(lerp(1f, l * 1.55f, a[1])); tint(c1, b[2] * l * a[1])
     }
     fx(
-        ModType.DEPTH_LIGHTNING, "Storm behind", "Lightning lights up the distance; for a moment everything near is a dark silhouette.",
+        EffectType.DEPTH_LIGHTNING, "Storm behind", "Lightning lights up the distance; for a moment everything near is a dark silhouette.",
         listOf(s.amount(def = 0.9f), s.cycles("Strikes / loop", 2, 6, 1), s.f("dark", "Night", 0f, 1f, 0.45f), s.f("again", "Second flash", 0f, 1f, 0.8f), s.f("sil", "Dark silhouettes", 0f, 1f, 0.75f)),
         listOf(s.col("color", "Flash", 0xFFDDE8FF)),
         plan = { pl ->
@@ -398,7 +398,7 @@ internal fun DepthReg.depthLight() {
     return cover(o, c1.rgb, A.x * far);""",
     ) { val far = sm(0.3f, 0.8f, d); mul((1f - a[1]) * (1f - a[0] * a[2] * (1f - far))); cover(c1, a[0] * far) }
     fx(
-        ModType.DEPTH_SCAN, "Depth scan", "A sheet of light passes through the scene from back to front and leaves a fading grid.",
+        EffectType.DEPTH_SCAN, "Depth scan", "A sheet of light passes through the scene from back to front and leaves a fading grid.",
         listOf(s.amount("Brightness", 0.9f), s.cycles("Scans / loop", 1, 6, 1), s.f("tilt", "Tilt", 0f, 1f, 0.45f, TrackHint.WIDTH), s.size("Grid", 0.4f), s.ch("way", "Travels", 0, "Back to front", "Front to back", "There and back"), s.ch("pattern", "Pattern", 0, "Grid", "Lines", "Dots", "None"), s.f("tail", "Trail length", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
         listOf(s.col("color", "Light", 0xFF39FFC8)), clip = false,
         plan = { pl ->
@@ -431,7 +431,7 @@ internal fun DepthReg.depthLight() {
         light(c1, a[1] * (if (d < 0.995f) 1f else 0.25f) * (line + trail * (0.12f + 0.6f * grid)))
     }
     fx(
-        ModType.DEPTH_SONAR, "Sonar pulse", "Rings of light run out from the camera into the distance and over everything they reach.",
+        EffectType.DEPTH_SONAR, "Sonar pulse", "Rings of light run out from the camera into the distance and over everything they reach.",
         listOf(s.amount("Brightness", 0.85f), s.n("rings", "Rings", 1, 6, 2, TrackHint.WIDTH), s.cycles("Pulses / loop", 2, 8, 1), s.ch("way", "Runs", 0, "Outward", "Inward"), s.f("thin", "Thin rings", 1f, 30f, 9f), s.twoColors()),
         listOf(s.col("color", "Pulse", 0xFF66F0FF), s.col("color2", "Pulse far away", 0xFFB45CFF)), clip = false, anchor = "Center",
         plan = { pl -> pl.a(1f / (u * 0.75f), i("rings").toFloat(), n * t, amt); pl.b(if (i("way") == 1) -1f else 1f, p("thin"), p("two")); pl.c2 = col("color2"); pl.c1 = col("color"); amt > 0f },
@@ -451,7 +451,7 @@ internal fun DepthReg.depthLight() {
 
 internal fun DepthReg.depthLooks() {
     fx(
-        ModType.DEPTH_VIEW, "Depth view", "Shows the depth itself: near in one color, far in the other.",
+        EffectType.DEPTH_VIEW, "Depth view", "Shows the depth itself: near in one color, far in the other.",
         listOf(s.amount("Contrast", 0.5f), s.f("mix", "Strength", 0f, 1f, 1f), s.f("at", "Middle at", 0f, 1f, 0.5f, TrackHint.WIDTH), s.n("steps", "Steps (0 = smooth)", 0, 12, 0, TrackHint.PLAIN)), listOf(s.col("near", "Near", 0xFFFFFFFF), s.col("far", "Far", 0xFF101018)),
         plan = { pl -> pl.a(1f + amt * 3f, p("mix"), p("at"), i("steps").toFloat()); pl.c1 = col("near"); pl.c2 = col("far"); true },
         agsl = """
@@ -460,7 +460,7 @@ internal fun DepthReg.depthLooks() {
     return tint(s, mix(c1.rgb, c2.rgb, k), A.y);""",
     ) { var k = cl((d - a[2]) * a[0] + 0.5f); if (a[3] > 0.5f) k = floor(k * a[3] + 0.5f) / a[3]; tint(lerp(c1[0], c2[0], k), lerp(c1[1], c2[1], k), lerp(c1[2], c2[2], k), a[1]) }
     fx(
-        ModType.DEPTH_GRADE, "Near & far colors", "One color cast for what is near, another for the distance: warm front, cold back.",
+        EffectType.DEPTH_GRADE, "Near & far colors", "One color cast for what is near, another for the distance: warm front, cold back.",
         listOf(s.amount(def = 0.7f), s.f("split", "Change at", 0f, 1f, 0.45f, TrackHint.WIDTH), s.soft(0.5f), s.cycles("Swaps / loop", 0), s.ch("mode", "Colors", 0, "Laid over", "Tinted", "Multiplied"), s.b("three", "Color in the middle", false)),
         listOf(s.col("near", "Near", 0xFFFFA24A), s.col("far", "Far", 0xFF3E6BFF), s.col("mid", "Middle", 0xFF62D08A)),
         plan = { pl -> pl.a(p("split"), 0.03f + p("soft") * 0.4f, amt, if (sp == 0) 0f else 1f - pulse()); pl.b(i("mode").toFloat(), p("three")); pl.c3 = col("mid"); pl.c1 = col("near"); pl.c2 = col("far"); amt > 0f },
@@ -478,7 +478,7 @@ internal fun DepthReg.depthLooks() {
         tint(ch(0), ch(1), ch(2), a[2] * 0.75f)
     }
     fx(
-        ModType.DEPTH_OUTLINE, "Depth outline", "A line around everything that stands in front of something else, not around its colors.",
+        EffectType.DEPTH_OUTLINE, "Depth outline", "A line around everything that stands in front of something else, not around its colors.",
         listOf(s.size("Line width", 0.35f), s.f("thr", "Only big steps", 0f, 1f, 0.15f), s.amount("Wobble", 0.3f), s.cycles("Redraws / loop", 4, 12), s.ch("where", "Drawn", 0, "On both sides of the edge", "Around what is near", "Inside what is near"), s.f("thin", "Thinner far away", 0f, 1f, 0f, TrackHint.WIDTH)),
         listOf(s.col("color", "Line", 0xFF111118)), clip = false,
         plan = { pl -> pl.a((0.002f + p("size") * 0.02f) * u, 0.015f + p("thr") * 0.4f, amt * 0.008f * u, if (sp <= 0) 0f else step(sp) * 3.7f); pl.b(TAU / (0.05f * u), i("where").toFloat(), p("thin")); pl.c1 = col("color"); true },
@@ -494,7 +494,7 @@ internal fun DepthReg.depthLooks() {
         cover(c1, sm(a[1], a[1] * 1.8f + 0.01f, e))
     }
     fx(
-        ModType.DEPTH_HATCH, "Hatched distance", "Ink hatching gets denser the further away something is.",
+        EffectType.DEPTH_HATCH, "Hatched distance", "Ink hatching gets denser the further away something is.",
         listOf(s.amount(def = 0.8f), s.size("Line spacing", 0.35f), s.ang("angle", "Line angle", 45f), s.cycles("Slides / loop"), s.ch("style", "Strokes", 0, "Crossed lines", "Lines", "Dots"), s.f("wavy", "Wavy", 0f, 1f, 0f), s.b("near", "Denser in front", false)),
         listOf(s.col("color", "Ink", 0xFF1B1B30)),
         plan = { pl -> val an = Math.toRadians(p("angle").toDouble()).toFloat(); pl.a(cos(an), sin(an), max(3f, (0.012f + p("size") * 0.05f) * u), sp * t); pl.b(amt, i("style").toFloat(), p("wavy") * 0.4f, p("near")); pl.c1 = col("color"); amt > 0f },
@@ -516,13 +516,13 @@ internal fun DepthReg.depthLooks() {
         tint(c1, ink * b[0])
     }
     fx(
-        ModType.DEPTH_COLOR_POP, "Color at one depth", "Only one distance keeps its color, the rest is gray. The colored slice travels.",
+        EffectType.DEPTH_COLOR_POP, "Color at one depth", "Only one distance keeps its color, the rest is gray. The colored slice travels.",
         listOf(s.amount("Gray", 1f), s.focus(0.45f, "focus", "Colored distance"), s.f("range", "Slice", 0f, 1f, 0.25f, TrackHint.WIDTH), s.f("sweep", "Travel", 0f, 1f, 0.7f, TrackHint.WIDTH), s.cycles("Trips / loop"), s.f("soft", "Soft edge", 0.01f, 0.6f, 0.12f, TrackHint.SOFTNESS), s.b("inv", "The slice turns gray instead", false)), listOf(s.col("tone", "Tone of the gray", 0xFFFFFFFF)),
         plan = { pl -> pl.a(p("focus") + (if (sp == 0) 0f else p("sweep") * 0.5f * osc(sp)), 0.03f + p("range") * 0.4f, amt, p("soft")); pl.b(p("inv")); pl.c1 = col("tone"); amt > 0f },
         agsl = "    float k = sm(A.y, A.y + A.w, abs(d - A.x)); return tint(s, lumOf(s) * c1.rgb, A.z * (B.x > 0.5 ? 1.0 - k : k));",
     ) { val l = lum(); val k = sm(a[1], a[1] + a[3], abs(d - a[0])); tint(l * c1[0], l * c1[1], l * c1[2], a[2] * (if (b[0] > 0.5f) 1f - k else k)) }
     fx(
-        ModType.DEPTH_PIXELATE, "Pixels in the distance", "The further away, the bigger the pixels.",
+        EffectType.DEPTH_PIXELATE, "Pixels in the distance", "The further away, the bigger the pixels.",
         listOf(s.size("Biggest pixels", 0.45f), s.f("start", "Starts at", 0f, 1f, 0.15f, TrackHint.WIDTH), s.b("turn", "Big pixels in front", false), s.cycles("Pulses / loop"), s.n("steps", "Sizes", 1, 10, 5, TrackHint.PLAIN), s.f("grid", "Grid lines", 0f, 1f, 0f)), clip = false,
         plan = { pl -> pl.a(p("start"), (0.02f + p("size") * 0.11f) * u * (if (sp == 0) 1f else 0.5f + 0.5f * pulse()), p("turn"), i("steps").toFloat()); pl.b(p("grid")); true },
         agsl = """
@@ -547,7 +547,7 @@ internal fun DepthReg.depthLooks() {
         }
     }
     fx(
-        ModType.DEPTH_HALFTONE, "Printed distance", "The distance turns into comic print dots, what is near stays a photo.",
+        EffectType.DEPTH_HALFTONE, "Printed distance", "The distance turns into comic print dots, what is near stays a photo.",
         listOf(s.amount(def = 0.9f), s.size("Dot size", 0.35f), s.f("start", "Starts at", 0f, 1f, 0.3f, TrackHint.WIDTH), s.cycles("Slides / loop"), s.ch("shape", "Print", 0, "Dots", "Lines", "Squares", "Diamonds"), s.turnedBy("Print angle")),
         listOf(s.col("ink", "Ink", 0xFF22337A), s.col("paper", "Paper", 0xFFFFF3D6)),
         plan = { pl -> pl.a(max(3f, (0.012f + p("size") * 0.05f) * u), p("start"), amt, sp * t); val an = Math.toRadians(p("turn").toDouble()).toFloat(); pl.b(cos(an), sin(an), i("shape").toFloat()); pl.c1 = col("ink"); pl.c2 = col("paper"); amt > 0f },
@@ -566,7 +566,7 @@ internal fun DepthReg.depthLooks() {
         tint(lerp(c2[0], c1[0], k), lerp(c2[1], c1[1], k), lerp(c2[2], c1[2], k), a[2] * sm(a[1], a[1] + 0.35f, d))
     }
     fx(
-        ModType.DEPTH_ANAGLYPH, "3D glasses", "Red and cyan pictures shifted by depth: with 3D glasses the layers really stand apart.",
+        EffectType.DEPTH_ANAGLYPH, "3D glasses", "Red and cyan pictures shifted by depth: with 3D glasses the layers really stand apart.",
         listOf(s.amount("Depth", 0.5f), s.focus(0.45f, "focus", "Screen distance"), s.cycles("Breaths / loop"), s.ch("glasses", "Glasses", 0, "Red and cyan", "Green and magenta", "Amber and blue"), s.f("gray", "Black and white", 0f, 1f, 0f)), clip = false,
         plan = { pl -> pl.a(amt * 0.16f * u * (if (sp == 0) 1f else 0.6f + 0.4f * pulse()), p("focus"), i("glasses").toFloat(), p("gray")); amt > 0f },
         agsl = """
@@ -587,7 +587,7 @@ internal fun DepthReg.depthLooks() {
         bl = sb; al = max(la, sa)
     }
     fx(
-        ModType.DEPTH_RAINBOW, "Rainbow depth", "Every distance has a color of the rainbow, and the colors flow through the scene.",
+        EffectType.DEPTH_RAINBOW, "Rainbow depth", "Every distance has a color of the rainbow, and the colors flow through the scene.",
         listOf(s.amount(def = 0.7f), s.f("bands", "Rainbows", 0.2f, 4f, 1.2f), s.cycles("Flows / loop", 1, 6, -6), s.ch("palette", "Palette", 0, "Rainbow", "Two colors"), s.n("steps", "Color steps (0 = smooth)", 0, 12, 0, TrackHint.PLAIN)), listOf(s.col("from", "First color", 0xFFFF5A3C), s.col("to", "Second color", 0xFF2C4BFF)),
         plan = { pl -> pl.a(p("bands"), sp * t, amt, i("palette").toFloat()); pl.b(i("steps").toFloat()); pl.c1 = col("from"); pl.c2 = col("to"); amt > 0f },
         agsl = """
@@ -600,7 +600,7 @@ internal fun DepthReg.depthLooks() {
         val c = if (a[3] > 0.5f) mixed(0.5f - 0.5f * cos(h * TAU)) else hue(h); val l = 0.25f + 0.95f * lum(); tint(c[0] * l, c[1] * l, c[2] * l, a[2])
     }
     fx(
-        ModType.DEPTH_PAPER, "Paper theater", "Cut from colored paper, one sheet per distance, each with a little shadow on the next.",
+        EffectType.DEPTH_PAPER, "Paper theater", "Cut from colored paper, one sheet per distance, each with a little shadow on the next.",
         listOf(s.amount(def = 0.85f), s.n("steps", "Sheets", 2, 10, 5, TrackHint.WIDTH), s.size("Shadow", 0.35f), s.cycles("Sways / loop"), s.f("fall", "Shadow falls down", -1.5f, 1.5f, 0.8f, TrackHint.HEIGHT), s.f("detail", "Picture on the paper", 0f, 1f, 0.42f), s.b("three", "Color in the middle", false)),
         listOf(s.col("near", "Front sheet", 0xFFE4572E), s.col("far", "Back sheet", 0xFF76B7C9), s.col("mid", "Middle sheet", 0xFFF2C14E)),
         plan = { pl -> pl.a(i("steps").toFloat(), amt, (0.006f + p("size") * 0.05f) * u, if (sp == 0) 0.6f else 0.6f + 0.5f * osc(sp)); pl.b(p("fall"), p("detail"), p("three")); pl.c3 = col("mid"); pl.c1 = col("near"); pl.c2 = col("far"); amt > 0f },
@@ -620,7 +620,7 @@ internal fun DepthReg.depthLooks() {
         tint(0.05f, 0.05f, 0.12f, m * 0.5f * a[1])
     }
     fx(
-        ModType.DEPTH_THERMAL, "Heat camera", "Near is hot, far is cold, in the colors of a heat camera.",
+        EffectType.DEPTH_THERMAL, "Heat camera", "Near is hot, far is cold, in the colors of a heat camera.",
         listOf(s.amount(def = 0.95f), s.f("detail", "Detail", 0f, 1f, 0.4f), s.cycles("Warm-ups / loop"), s.ch("palette", "Palette", 0, "Heat colors", "White is hot", "Black is hot", "Night vision"), s.b("flip", "Far is hot", false)),
         plan = { pl -> pl.a(amt, p("detail"), if (sp == 0) 0f else 0.1f * osc(sp), i("palette").toFloat()); pl.b(p("flip")); amt > 0f },
         agsl = """
@@ -647,7 +647,7 @@ internal fun DepthReg.depthLooks() {
         tint(lerp(HEAT[i], HEAT[i + 3], k), lerp(HEAT[i + 1], HEAT[i + 4], k), lerp(HEAT[i + 2], HEAT[i + 5], k), a[0])
     }
     fx(
-        ModType.DEPTH_HOLOGRAM, "Hologram distance", "The distance is only a flickering hologram with running lines; what is near is real.",
+        EffectType.DEPTH_HOLOGRAM, "Hologram distance", "The distance is only a flickering hologram with running lines; what is near is real.",
         listOf(s.amount(def = 0.9f), s.size("Line spacing", 0.3f), s.f("start", "Starts at", 0f, 1f, 0.2f, TrackHint.WIDTH), s.cycles("Lines / loop", 4, 12), s.ch("lines", "Lines run", 0, "Across", "Up and down"), s.f("bar", "Scan bar", 0f, 1f, 0.35f), s.f("flick", "Flicker", 0f, 1f, 0.15f), s.b("near", "Near is the hologram", false)),
         listOf(s.col("color", "Hologram", 0xFF4FD8FF)),
         plan = { pl ->
@@ -676,7 +676,7 @@ private val HEAT = floatArrayOf(0.03f, 0.02f, 0.2f, 0.35f, 0.05f, 0.6f, 0.9f, 0.
 
 internal fun DepthReg.depthMoves() {
     fx(
-        ModType.DEPTH_WIGGLE, "3D wiggle", "The view swings from side to side: near things slide more than far ones.",
+        EffectType.DEPTH_WIGGLE, "3D wiggle", "The view swings from side to side: near things slide more than far ones.",
         listOf(s.amount("Swing", 0.5f), s.focus(0.45f, "focus", "Stands still at"), s.f("up", "Up and down too", 0f, 1f, 0.3f, TrackHint.HEIGHT), s.cycles("Swings / loop", 1, 8, 1), s.turnedBy("Swing direction"), s.ch("motion", "Motion", 0, "Smooth", "Two pictures", "Three pictures")), clip = false,
         plan = { pl ->
             val motion = i("motion")
@@ -696,7 +696,7 @@ internal fun DepthReg.depthMoves() {
         take(qx, qy)
     }
     fx(
-        ModType.DEPTH_DOLLY, "Dolly zoom", "The front grows while the back shrinks, and back again.",
+        EffectType.DEPTH_DOLLY, "Dolly zoom", "The front grows while the back shrinks, and back again.",
         listOf(s.amount(def = 0.5f), s.focus(0.45f, "focus", "Stands still at"), s.cycles("Moves / loop", 1, 6, 1), s.f("bias", "More in than out", -1f, 1f, 0f), s.f("slide", "Slides sideways too", -1f, 1f, 0f)), clip = false, anchor = "Center",
         plan = { pl -> pl.a(amt * 1.9f * (osc(n) + p("bias")), p("focus"), p("slide") * 0.3f * u * osc(n)); amt > 0f },
         agsl = """
@@ -709,7 +709,7 @@ internal fun DepthReg.depthMoves() {
         take(qx, qy)
     }
     fx(
-        ModType.DEPTH_TWIST, "Depth twist", "Near and far turn in opposite directions around the middle.",
+        EffectType.DEPTH_TWIST, "Depth twist", "Near and far turn in opposite directions around the middle.",
         listOf(s.amount("Turn", 0.45f), s.focus(0.45f, "focus", "Stands still at"), s.size("Reach", 0.7f), s.cycles("Twists / loop", 1, 6, 1), s.f("bias", "Turned to one side", -1f, 1f, 0f), s.f("pull", "Zooms too", -1f, 1f, 0f)), clip = false, anchor = "Center",
         plan = { pl -> pl.a(amt * 2.6f * (osc(n) + p("bias")), p("focus"), (0.2f + p("size") * 0.8f) * u, p("pull") * 1.2f * osc(n)); amt > 0f },
         agsl = """
@@ -724,7 +724,7 @@ internal fun DepthReg.depthMoves() {
         take(qx, qy)
     }
     fx(
-        ModType.DEPTH_REVEAL, "Depth reveal", "The scene builds up from front to back, or from back to front, and goes the same way.",
+        EffectType.DEPTH_REVEAL, "Depth reveal", "The scene builds up from front to back, or from back to front, and goes the same way.",
         s.reveal(s.ch("from", "Starts with", 0, "The front", "The back"), s.soft(0.25f), s.f("edge", "Glowing edge", 0f, 1f, 0.6f), s.goesOut(), s.n("steps", "Layers (0 = smooth)", 0, 12, 0, TrackHint.PLAIN), s.f("rough", "Ragged edge", 0f, 1f, 0f)), listOf(s.col("color", "Edge", 0xFF8FE9FF)),
         plan = { pl -> val so = 0.03f + p("soft") * 0.4f; pl.a(rev.first * (1f + so), so, if ((i("from") == 1) != (i("out") == 1 && !rev.second)) 1f else 0f, p("edge")); pl.b(i("steps").toFloat(), p("rough") * 0.5f, 1f / (0.08f * u)); pl.c1 = col("color"); true },
         agsl = """
@@ -741,7 +741,7 @@ internal fun DepthReg.depthMoves() {
         tint(c1, a[3] * (1f - k)); fade(sm(0f, 1f, k))
     }
     fx(
-        ModType.DEPTH_DISSOLVE, "Distance burns away", "The furthest things crumble first; their edges glow.",
+        EffectType.DEPTH_DISSOLVE, "Distance burns away", "The furthest things crumble first; their edges glow.",
         listOf(s.amount("How far it goes", 0.8f), s.size("Crumbs", 0.35f), s.cycles("Times / loop", 1, 6, 1), s.seed(), s.ch("from", "Crumbles first", 0, "The distance", "What is near"), s.f("glow", "Glowing edge", 0f, 0.6f, 0.14f, TrackHint.WIDTH)), listOf(s.col("color", "Embers", 0xFFFF7A1A)),
         plan = { pl -> pl.a(amt * 1.35f * pulse(n), (0.02f + p("size") * 0.14f) * u, p("from"), p("glow")); pl.c1 = col("color"); amt > 0f },
         agsl = """
@@ -754,7 +754,7 @@ internal fun DepthReg.depthMoves() {
         fade(sm(-0.02f, 0.02f, v))
     }
     fx(
-        ModType.DEPTH_RUSH, "Speed rush", "The distance streaks past as if you were racing in; what is near stays sharp.",
+        EffectType.DEPTH_RUSH, "Speed rush", "The distance streaks past as if you were racing in; what is near stays sharp.",
         listOf(s.amount("Speed", 0.65f), s.f("start", "Starts at", 0f, 1f, 0.2f, TrackHint.WIDTH), s.cycles("Surges / loop", 2, 8), s.ch("dir", "Streaks", 0, "Toward the middle", "Round the middle", "Straight"), s.ang("angle", "Direction", 0f).copy(visible = { k -> Math.round(k("dir")) == 2 }), s.b("near", "What is near streaks", false)), clip = false, anchor = "Center",
         plan = { pl -> pl.a(amt * 0.45f * (if (sp == 0) 1f else 0.55f + 0.45f * pulse()), p("start"), i("dir").toFloat(), p("near")); val an = Math.toRadians(p("angle").toDouble()).toFloat(); pl.b(cos(an) * u * 0.5f, sin(an) * u * 0.5f); amt > 0f },
         agsl = """
@@ -785,7 +785,7 @@ internal fun DepthReg.depthMoves() {
         }
     }
     fx(
-        ModType.DEPTH_SHOCKWAVE, "Depth shockwave", "A wave runs from the front to the back and bends each layer as it passes.",
+        EffectType.DEPTH_SHOCKWAVE, "Depth shockwave", "A wave runs from the front to the back and bends each layer as it passes.",
         listOf(s.amount("Bend", 0.6f), s.size("Ripple size", 0.35f), s.cycles("Waves / loop", 1, 6, 1), s.ch("from", "Runs", 0, "Front to back", "Back to front"), s.f("wide", "Wave width", 0.05f, 0.7f, 0.2f, TrackHint.WIDTH), s.f("shine", "Shine", 0f, 1f, 0.35f)), listOf(s.col("color", "Shine", 0xFFFFFFFF)), clip = false, anchor = "Center",
         plan = { pl ->
             // a wide wave starts and ends further out, so it is out of sight there
@@ -806,7 +806,7 @@ internal fun DepthReg.depthMoves() {
         tint(c1, max(0f, wv) * k * b[1])
     }
     fx(
-        ModType.DEPTH_GLITCH, "Layer glitch", "The layers slip apart in jumps, each on its own, with torn color edges.",
+        EffectType.DEPTH_GLITCH, "Layer glitch", "The layers slip apart in jumps, each on its own, with torn color edges.",
         listOf(s.amount(def = 0.7f), s.size("Slices", 0.4f), s.cycles("Jumps / loop", 4, 12, 1), s.seed(), s.ch("axis", "Slips", 0, "Sideways", "Up and down"), s.f("split", "Color split", 0f, 4f, 1f, TrackHint.WIDTH, "×%.1f"), s.n("layers", "Layers", 2, 16, 7, TrackHint.PLAIN)), clip = false,
         plan = { pl -> pl.a(amt, max(2f, (0.03f + p("size") * 0.2f) * u), (step(n * 2) % (n * 2)).toFloat(), 0.2f * u); pl.b(i("axis").toFloat(), p("split"), i("layers").toFloat()); amt > 0f },
         agsl = """

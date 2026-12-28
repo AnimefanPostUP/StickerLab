@@ -2,7 +2,7 @@ package com.subspace.stickerlab.data
 
 /**
  * The Border effects (their own tab of the add-effect menu, drawn by anim/GenFxBorders.kt): 40 border
- * patterns, one effect each; colors, motion and Rainbow are settings. The [ModType]s are named
+ * patterns, one effect each; colors, motion and Rainbow are settings. The [EffectType]s are named
  * BORDER_<pattern> (the enum lists them in this order).
  */
 object BorderSets {
@@ -168,12 +168,12 @@ object BorderSets {
         Pattern("PLY_CRAYON", "Crayon frame", FxCat.BORDER_PLAYFUL, 0.3f, main = 0xFFFF8A1F, accent = 0xFF29B6F6),
     )
 
-    /** The type name of [p] (what [ModType] must list, in this order). */
+    /** The type name of [p] (what [EffectType] must list, in this order). */
     fun typeName(p: Pattern) = "BORDER_${p.key}"
 
     private val catByName: Map<String, FxCat> by lazy { (PATTERNS + MORE).associate { typeName(it) to it.cat } }
 
-    fun isBorder(t: ModType) = t.name.startsWith("BORDER_")
+    fun isBorder(t: EffectType) = t.name.startsWith("BORDER_")
 
-    fun catOf(t: ModType): FxCat = catByName[t.name] ?: FxCat.BORDER_LINES
+    fun catOf(t: EffectType): FxCat = catByName[t.name] ?: FxCat.BORDER_LINES
 }

@@ -8,8 +8,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import com.subspace.stickerlab.data.FLAME_DIR
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -89,9 +89,9 @@ fun Gx.flashNow(): Float {
 
 /** Light effects of the fourth set. */
 fun GenReg.lightFx() {
-    val L = ModGroup.LIGHT
+    val L = EffectGroup.LIGHT
     fx(
-        ModType.BLOOM, "Bloom", L, "Bright parts bleed light into a soft glow.",
+        EffectType.BLOOM, "Bloom", L, "Bright parts bleed light into a soft glow.",
         listOf(f("threshold", "Threshold", 0f, 0.95f, 0.6f, TrackHint.EXPOSURE), f("amount", "Strength", 0f, 2f, 1f), f("radius", "Radius", 0f, 1f, 0.4f, TrackHint.SOFTNESS), speed("Pulses", 0, 8, 0)),
         draw { c, p ->
             val a = amt * (if (sp == 0) 1f else 0.5f + 0.5f * pulse())
@@ -101,7 +101,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("color", "Glow tint", 0xFFFFFFFF)), clip = false,
     )
     fx(
-        ModType.HALATION, "Halation", L, "The red-orange halo film gets around bright highlights.",
+        EffectType.HALATION, "Halation", L, "The red-orange halo film gets around bright highlights.",
         listOf(f("threshold", "Threshold", 0f, 0.95f, 0.55f, TrackHint.EXPOSURE), amount(def = 0.8f), f("radius", "Radius", 0f, 1f, 0.3f, TrackHint.SOFTNESS)),
         draw { c, p ->
             val cc = tintOf("color", 0xFFFF591F.toInt(), 1f, 0.35f, 0.12f)
@@ -110,7 +110,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("color", "Halo color", 0xFFFF591F)), clip = false,
     )
     fx(
-        ModType.DISCO_LIGHTS, "Disco lights", L, "Colored spotlights sweeping over the element.",
+        EffectType.DISCO_LIGHTS, "Disco lights", L, "Colored spotlights sweeping over the element.",
         listOf(amount(def = 0.7f), n("count", "Lights", 1, 8, 5, TrackHint.PLAIN), size("Spot size", 0.4f), speed("Sweeps", 1, 4, 1),
             ch("palette", "Colors", 0, "Rainbow", "My two colors"), ch("move", "Movement", 0, "Sweep", "Circle", "Side to side")),
         k = field(160) {
@@ -144,7 +144,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("a", "Color 1 (my colors)", 0xFFFF2D7A), col("b", "Color 2 (my colors)", 0xFF2AD4FF)), blend = ModBlend.ADD,
     )
     fx(
-        ModType.POLICE_LIGHTS, "Police lights", L, "Red and blue lights flashing from either side.",
+        EffectType.POLICE_LIGHTS, "Police lights", L, "Red and blue lights flashing from either side.",
         listOf(amount(def = 0.7f), speed("Flashes", 1, 8, 2), ch("layout", "Sides", 0, "Left and right", "Top and bottom"),
             ch("pattern", "Pattern", 0, "Double flash", "Single flash", "Smooth sweep")),
         k = field(120) {
@@ -166,7 +166,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("left", "First light", 0xFFFF141A), col("right", "Second light", 0xFF1A4DFF)), blend = ModBlend.ADD,
     )
     fx(
-        ModType.NEON_FLICKER, "Neon flicker", L, "A neon-sign glow that buzzes and drops out now and then.",
+        EffectType.NEON_FLICKER, "Neon flicker", L, "A neon-sign glow that buzzes and drops out now and then.",
         listOf(f("amount", "Glow", 0f, 2f, 1f), size("Glow size", 0.4f), speed("Flickers / loop", 1, 24, 8), seed(), f("drop", "Drop-outs", 0f, 1f, 0.5f, TrackHint.STROBE)),
         draw { c, p ->
             val st = step(n); val r0 = hash(st, 1)
@@ -184,7 +184,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("color", "Glow color", 0xFFFF3EA5), col("color2", "Jumps to (see-through = off)", 0x0029F2FF)), clip = false,
     )
     fx(
-        ModType.CANDLELIGHT, "Candlelight", L, "Warm, flickering light falling off around the flame (the anchor).",
+        EffectType.CANDLELIGHT, "Candlelight", L, "Warm, flickering light falling off around the flame (the anchor).",
         listOf(amount(def = 0.7f), f("radius", "Reach", 0.2f, 2f, 1f, TrackHint.WIDTH), speed("Flicker", 1, 8, 3),
             f("shade", "Darkness around", 0f, 1f, 0.55f), f("sway", "Flame moves", 0f, 1f, 0f, TrackHint.WIDTH),
             f("stretch", "Glow shape (wide to tall)", -1f, 1f, 0f, TrackHint.HEIGHT)),
@@ -201,7 +201,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("color", "Flame color", 0xFFFFA040)), anchor = "Flame",
     )
     fx(
-        ModType.GLINTS, "Glints", L, "Star-shaped glints twinkling on the brightest spots.",
+        EffectType.GLINTS, "Glints", L, "Star-shaped glints twinkling on the brightest spots.",
         listOf(n("count", "Glints", 1, 24, 6, TrackHint.PLAIN), size("Glint size", 0.3f), speed("Twinkles", 1, 8, 2), seed(),
             ch("shape", "Shape", 0, "4-point star", "6-point star", "Cross flare", "Ring", "Heart"), ang("turn", "Turn", 0f),
             f("threshold", "Only above brightness", 0f, 0.95f, 0.55f, TrackHint.EXPOSURE), b("rainbow", "Colorful", false)),
@@ -246,7 +246,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("color", "Glint color", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.WINDOW_LIGHT, "Window light", L, "Sunlight through a window falling across, panes and all (Drifts: the light slides).",
+        EffectType.WINDOW_LIGHT, "Window light", L, "Sunlight through a window falling across, panes and all (Drifts: the light slides).",
         listOf(amount(def = 0.5f), ang("angle", "Slant", 25f), size("Pane size", 0.4f), speed("Drifts", 0, 4, 0),
             ch("panes", "Window", 0, "Panes", "Upright blinds", "Level blinds", "Round window", "Arched window"),
             f("bar", "Frame thickness", 0.2f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("soft", "Edge softness", 0.2f, 5f, 1f, TrackHint.SOFTNESS, "×%.2f")),
@@ -278,7 +278,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("color", "Light color", 0xFFFFE6B0)), blend = ModBlend.ADD,
     )
     fx(
-        ModType.FIRELIGHT, "Firelight", L, "Orange light flickering up from a fire below.",
+        EffectType.FIRELIGHT, "Firelight", L, "Orange light flickering up from a fire below.",
         listOf(amount(def = 0.7f), speed("Flicker", 1, 8, 3), ch("from", "Fire is", 0, "Below", "Above", "Left", "Right"),
             f("reach", "Reach", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f")),
         k = recolor {
@@ -293,7 +293,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("color", "Fire color", 0xFFFF7A1A)),
     )
     fx(
-        ModType.AURA, "Aura", L, "Waves of colored light pulsing outward from the outline.",
+        EffectType.AURA, "Aura", L, "Waves of colored light pulsing outward from the outline.",
         listOf(amount(def = 0.8f), size("Reach", 0.5f), speed("Waves", 1, 8, 1), b("rainbow", "Rainbow", false),
             n("waves", "Rings at once", 1, 6, 3, TrackHint.PLAIN), f("rise", "Rise like heat", 0f, 1f, 0f, TrackHint.HEIGHT)),
         draw { c, _ ->
@@ -310,7 +310,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("color", "Aura color", 0xFF7DF9FF), col("color2", "Outer color (see-through = off)", 0x00FF3EA5)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.POWER_AURA, "Power-up aura", L, "Streaks of energy rising around the outline, anime power-up style.",
+        EffectType.POWER_AURA, "Power-up aura", L, "Streaks of energy rising around the outline, anime power-up style.",
         listOf(amount(def = 0.9f), size("Reach", 0.5f), speed("Rises", 1, 8, 2), seed(),
             f("streak", "Streak width", 0.3f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("stretch", "Streak length", 0.3f, 4f, 1f, TrackHint.HEIGHT, "×%.2f"),
             f("fill", "Fill between streaks", 0f, 1f, 0.35f)) + dir(),
@@ -336,7 +336,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("color", "Aura color", 0xFFFFD23F), col("core", "Core color", 0xFFFFFFFF)), blend = ModBlend.BEHIND, clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.RAINBOW_GLOW, "Rainbow glow", L, "A glow around the outline in every color, going around.",
+        EffectType.RAINBOW_GLOW, "Rainbow glow", L, "A glow around the outline in every color, going around.",
         listOf(amount(def = 0.9f), size("Glow size", 0.4f), speed("Turns", -4, 4, 1), n("bands", "Times around", 1, 6, 1, TrackHint.PLAIN),
             ch("mode", "Colors", 0, "Rainbow", "Two colors")),
         k = pass {
@@ -360,7 +360,7 @@ fun GenReg.lightFx() {
         blend = ModBlend.BEHIND, clip = false, anchor = "Center",
     )
     fx(
-        ModType.SWING_SHADOW, "Swinging lamp shadow", L, "A shadow that swings as if cast by a lamp on a swaying cord.",
+        EffectType.SWING_SHADOW, "Swinging lamp shadow", L, "A shadow that swings as if cast by a lamp on a swaying cord.",
         listOf(amount("Swing", 0.6f), f("distance", "Distance", 0f, 1f, 0.4f, TrackHint.WIDTH), f("blur", "Softness", 0f, 1f, 0.3f, TrackHint.SOFTNESS), speed("Swings", 1, 8, 1),
             ang("angle", "Shadow direction", 90f), f("arc", "Swing width", 0f, 180f, 40f, TrackHint.ANGLE, "%.0f°"),
             ch("motion", "Lamp", 0, "Swings", "Circles")),
@@ -375,7 +375,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("color", "Shadow", 0x99000000)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.PRISM_EDGES, "Prism edges", L, "Rainbow fringes split off the outline, as through a prism (Turns: the split goes around).",
+        EffectType.PRISM_EDGES, "Prism edges", L, "Rainbow fringes split off the outline, as through a prism (Turns: the split goes around).",
         listOf(amount(def = 0.6f), f("spread", "Spread", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Turns", -4, 4, 1),
             n("colors", "Fringes", 2, 12, 6, TrackHint.PLAIN), ang("angle", "Angle", 0f), ch("split", "Split", 0, "Along a line", "All around")),
         draw { c, _ ->
@@ -392,7 +392,7 @@ fun GenReg.lightFx() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.DAPPLED_LIGHT, "Dappled light", L, "Sun spots through leaves drifting over the element.",
+        EffectType.DAPPLED_LIGHT, "Dappled light", L, "Sun spots through leaves drifting over the element.",
         listOf(amount(def = 0.6f), size("Spot size", 0.4f), speed("Drifts", 1, 4, 1), f("cover", "Sunlit share", 0f, 1f, 0.5f),
             f("soft", "Spot softness", 0.2f, 4f, 1f, TrackHint.SOFTNESS, "×%.2f"), f("shade", "Shade darkness", 0f, 1f, 0.45f)),
         k = recolor {
@@ -407,7 +407,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("color", "Sun color", 0xFFFFE9A8)),
     )
     fx(
-        ModType.CAMERA_FLASH, "Camera flash", L, "Blinding flashes that fade back, like paparazzi.",
+        EffectType.CAMERA_FLASH, "Camera flash", L, "Blinding flashes that fade back, like paparazzi.",
         listOf(amount(def = 0.9f), speed("Flashes", 1, 8, 2), f("fade", "Fade time", 0.25f, 4f, 1f, TrackHint.PLAIN, "×%.2f"),
             ch("pattern", "Pattern", 0, "Single", "Double")),
         k = recolor {
@@ -417,7 +417,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("color", "Flash color", 0xFFFFFFFF)),
     )
     fx(
-        ModType.UNDERLIGHT, "Horror underlight", L, "Lit from below like a scary story by flashlight (Flicker: the light trembles).",
+        EffectType.UNDERLIGHT, "Horror underlight", L, "Lit from below like a scary story by flashlight (Flicker: the light trembles).",
         listOf(amount(def = 0.8f), speed("Flicker", 0, 8, 0), ch("from", "Light from", 0, "Below", "Above", "Left", "Right"),
             f("lift", "Brightness in the dark", 0f, 1f, 0.2f)),
         k = recolor {
@@ -433,7 +433,7 @@ fun GenReg.lightFx() {
         colors = listOf(col("color", "Light tint", 0xFFB6FF8A)),
     )
     fx(
-        ModType.HALFTONE_SHADOW, "Halftone shadow", L, "A comic-book drop shadow made of dots.",
+        EffectType.HALFTONE_SHADOW, "Halftone shadow", L, "A comic-book drop shadow made of dots.",
         listOf(f("distance", "Distance", 0f, 1f, 0.4f, TrackHint.WIDTH), ang("angle", "Direction", 45f), size("Dot size", 0.3f), speed("Wobbles", 0, 8, 0),
             ch("shape", "Pattern", 0, "Dots", "Squares", "Lines", "Diamonds", "Crosses"), ang("grid", "Screen angle", 45f),
             f("fill", "Ink amount", 0.1f, 0.7f, 0.33f, TrackHint.WIDTH)),

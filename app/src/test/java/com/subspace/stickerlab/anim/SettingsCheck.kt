@@ -21,11 +21,11 @@ object SettingsCheck {
         val bad = ArrayList<String>()
         for (line in table.trimIndent().lines().map { it.trim() }.filter { it.isNotEmpty() }) {
             val name = line.substringBefore(' ')
-            val type = ModType.entries.find { it.name == name } ?: run { bad += "no effect $name"; null } ?: continue
+            val type = EffectType.entries.find { it.name == name } ?: run { bad += "no effect $name"; null } ?: continue
             val rest = line.substringAfter(' ', "")
             val (before, tried) = if ('|' in rest) rest.substringBefore('|') to rest.substringAfter('|') else "" to rest
             val size = words(before).find { it.startsWith("#") }?.drop(1)?.toFloat() ?: 0.55f
-            val base = words(before).filter { !it.startsWith("#") }.fold(VisualMod.create(type)) { m, w -> with(m, w, bad) }
+            val base = words(before).filter { !it.startsWith("#") }.fold(Effect.create(type)) { m, w -> with(m, w, bad) }
             val plain = (0 until N).map { px(base, it, size) }
             // Random jerks jump anywhere, the loop's end included: only a jump the setting brings is its fault.
             val closed by lazy { LoopSeam.closes(base, size - 0.05f) }
@@ -42,7 +42,7 @@ object SettingsCheck {
 
     private fun words(s: String) = s.split(' ').filter { it.isNotEmpty() }
 
-    private fun with(m: VisualMod, word: String, bad: MutableList<String>): VisualMod {
+    private fun with(m: Effect, word: String, bad: MutableList<String>): Effect {
         if (word.startsWith("@")) {
             val key = word.drop(1)
             if (m.spec.color(key) == null) bad += "${m.type} has no color $key"
@@ -54,7 +54,7 @@ object SettingsCheck {
         return m.copy(params = m.params + (key to v))
     }
 
-    private fun px(m: VisualMod, frame: Int, size: Float, frames: Int = N): IntArray {
+    private fun px(m: Effect, frame: Int, size: Float, frames: Int = N): IntArray {
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = frames), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = size), mods = listOf(m)),
         ))

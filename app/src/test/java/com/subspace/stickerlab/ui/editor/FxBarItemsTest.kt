@@ -2,8 +2,8 @@ package com.subspace.stickerlab.ui.editor
 
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Migration
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class FxBarItemsTest : RealEditor() {
     @Test fun theBarsButtonsAreChosenByTheirIcons() {
-        open(Migration.upgrade(AnimDoc.NEW).let { d -> d.updateElement(d.elements.first().id) { it.copy(mods = listOf(VisualMod.create(ModType.GLOW))) } })
+        open(Migration.upgrade(AnimDoc.NEW).let { d -> d.updateElement(d.elements.first().id) { it.copy(mods = listOf(Effect.create(EffectType.GLOW))) } })
         click("Image: all effects"); idle(30)
         click("Shown on the effect bars"); find("✓ Animated preview")
         System.getenv("SHEET_DIR")?.let { dir ->

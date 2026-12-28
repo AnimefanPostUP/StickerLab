@@ -186,10 +186,10 @@ import com.subspace.stickerlab.data.ModBlend
 import com.subspace.stickerlab.ui.common.SettingBundle
 import com.subspace.stickerlab.ui.common.SettingBundles
 import com.subspace.stickerlab.ui.common.SettingPart
-import com.subspace.stickerlab.data.ModSpace
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectSpace
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.Props
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import com.subspace.stickerlab.ui.common.HueRow
 import com.subspace.stickerlab.ui.common.CompactToggle
 import com.subspace.stickerlab.ui.common.LocalPropHost
@@ -216,9 +216,9 @@ fun EffectMenu(
     val el = ui.selected ?: return NoElement()
     if (!el.kind.draws && el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) { Hint("${el.kind.label}s hold no picture: add effects to the elements inside, or put an FX Bundle in it."); return }
     val host = LocalPropHost.current
-    // the master switch (tap the FX tab again): each effect keeps its own on / off meanwhile
+    // the master switch (tap the Effects tab again): each effect keeps its own on / off meanwhile
     if (!el.fxOn) Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { Hint("All effects of this element are switched off (tap the FX tab to switch them on again). Each keeps its own on / off.") }
+        Box(Modifier.weight(1f)) { Hint("All effects of this element are switched off (tap the Effects tab to switch them on again). Each keeps its own on / off.") }
         androidx.compose.material3.TextButton(onClick = { vm.editSel { it.copy(fxOn = true) } }) { Text("Switch on", fontSize = 12.sp) }
     }
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -243,7 +243,7 @@ fun EffectMenu(
         Spacer(Modifier.weight(1f))
         // one button for all cards: folds them, or unfolds them when all are folded already
         com.subspace.stickerlab.ui.common.Folds.Init()
-        val cardKeys = el.mods.filter { it.type != ModType.BEND }.map { "fx/${el.id}/${it.id}" }
+        val cardKeys = el.mods.filter { it.type != EffectType.BEND }.map { "fx/${el.id}/${it.id}" }
         val anyOpen = cardKeys.any { com.subspace.stickerlab.ui.common.Folds.isOpen(it, default = false) }
         GroupButton {
             MiniButton(if (anyOpen) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown, if (anyOpen) "Fold all effects" else "Unfold all effects", enabled = cardKeys.isNotEmpty()) {
@@ -267,8 +267,8 @@ fun EffectMenu(
                         text = { Text("Node system", fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Filled.AccountTree, null, Modifier.size(18.dp)) },
                         onClick = {
                             making = false
-                            vm.addMod(ModType.NODE_FX)
-                            vm.ui.value.selected?.mods?.lastOrNull { it.type == ModType.NODE_FX }?.let { nm -> openNodes?.invoke(el.id, nm.id) }
+                            vm.addMod(EffectType.NODE_FX)
+                            vm.ui.value.selected?.mods?.lastOrNull { it.type == EffectType.NODE_FX }?.let { nm -> openNodes?.invoke(el.id, nm.id) }
                         },
                     )
                     // a Shadertoy-style shader, imported with its settings (docs/shader-import.md)
@@ -291,7 +291,7 @@ fun EffectMenu(
     }
     // Bones are set in their own tab (they stay in the stack: the effects after them see the bent picture).
     // Shown like Layers: the last one applied on top, the first one at the bottom.
-    val shown = el.mods.filter { it.type != ModType.BEND }.asReversed()
+    val shown = el.mods.filter { it.type != EffectType.BEND }.asReversed()
     // a Background starts empty: its first drawn effect has nothing to blend with inside the
     // element, so its blend chip shows and sets the Background's own blend over the scene instead
     // (the effect's stored blend stays untouched). Not a Mask border: that one does cut below.
@@ -303,9 +303,9 @@ fun EffectMenu(
             DragCard(
                 cards, m.id, el.id, shown.map { it.id }, vm, canTake = { vm.canTakeMod(it, m) },
                 onSwap = { down -> vm.moveMod(m.id, up = down, live = true) },
-                onDrop = { to -> if (to != null) vm.moveModToElement(el.id, m.id, to) else vm.commit() },
+                onDrop = { to -> if (to != null) vm.moveEffectToElement(el.id, m.id, to) else vm.commit() },
             ) { handle ->
-                ModCard(
+                EffectCard(
                     m, i, shown.size, el.id, el.kind == ElementKind.PARTICLES, ui, vm, onColor, onPlace,
                     onMenu = { host?.open(Props.mod(el.id, m.id)) }, onTiming = { onTiming("fx:${m.id}") }, dragHandle = handle,
                     sceneBlend = if (m.id == sceneMixId) sceneBlendOf(el, m) else null,
@@ -321,7 +321,7 @@ fun EffectMenu(
 /** The effect of a Background whose blend chip sets the Background's own blend over the scene; null: none. */
 private fun sceneMixId(el: com.subspace.stickerlab.data.Element): String? = if (el.kind != ElementKind.BACKGROUND || el.pattern.on) null else
     el.mods.firstOrNull { it.on && !it.type.isText && !com.subspace.stickerlab.anim.ScreenDefault.on(it, el) }
-        ?.takeIf { it.type != ModType.BEND && it.blend != ModBlend.MASK }?.id
+        ?.takeIf { it.type != EffectType.BEND && it.blend != ModBlend.MASK }?.id
 
 /** Orange: effects made of nodes or shader code. */
 internal val CODE_ORANGE = Color(0xFFF08A24)
@@ -441,8 +441,8 @@ internal val CARD_GAP = 3.dp
 
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ModCard(
-    m: VisualMod,
+private fun EffectCard(
+    m: Effect,
     index: Int,
     count: Int,
     elId: String,
@@ -480,7 +480,7 @@ private fun ModCard(
         else com.subspace.stickerlab.ui.common.setFolds(boxKeys, !anyOpen)
     }
     val spec = m.spec
-    val set: (VisualMod, Boolean) -> Unit = { nm, live -> vm.editSel(live) { it.updateMod(m.id) { nm } } }
+    val set: (Effect, Boolean) -> Unit = { nm, live -> vm.editSel(live) { it.updateMod(m.id) { nm } } }
     val linked = Links.into(ui.doc, Props.mod(elId, m.id)) != null
     val shape = CARD_SHAPE
     // what the bar shows (chosen in the effects' menus)
@@ -592,11 +592,11 @@ private fun ModCard(
                     if (bar.shows(com.subspace.stickerlab.data.FxBarItem.ARROWS)) {
                         BarButton(
                             Icons.Filled.ArrowUpward, "Up (applied later; hold: to the top)", enabled = index > 0,
-                            onLongClick = { vm.moveModToEnd(m.id, up = false) },
+                            onLongClick = { vm.moveEffectToEnd(m.id, up = false) },
                         ) { vm.moveMod(m.id, up = false) }
                         BarButton(
                             Icons.Filled.ArrowDownward, "Down (applied earlier; hold: to the bottom)", enabled = index < count - 1,
-                            onLongClick = { vm.moveModToEnd(m.id, up = true) },
+                            onLongClick = { vm.moveEffectToEnd(m.id, up = true) },
                         ) { vm.moveMod(m.id, up = true) }
                     }
                     // on the screen instead of in the scene (lit: on), as in its Mixing settings
@@ -608,7 +608,7 @@ private fun ModCard(
                         ) { set(withCameraStatic(m, ui.doc.element(elId), !still), false) }
                     }
                     // a Node effect: its editor, also while the card is folded
-                    if (m.type == ModType.NODE_FX && bar.shows(com.subspace.stickerlab.data.FxBarItem.NODES)) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes", tint = CODE_ORANGE) { openNodes(elId, m.id) } }
+                    if (m.type == EffectType.NODE_FX && bar.shows(com.subspace.stickerlab.data.FxBarItem.NODES)) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes", tint = CODE_ORANGE) { openNodes(elId, m.id) } }
                     // a tap: the small window; held: the whole property panel
                     BarButton(Icons.Filled.MoreHoriz, "Variant / copy / paste / link / delete (hold: the whole panel)", onLongClick = onMenu, onClick = onPopup)
                 }
@@ -624,7 +624,7 @@ private fun ModCard(
             else "On an element it works as if the element were round. For the whole scene and its layers, add it to the camera.",
         )
         // the settings in boxes by what they change (open / closed remembered per effect type)
-        val shownParams = spec.params.filter { p -> m.type != ModType.GRAB_PASS && m.type != ModType.MASK && p.visible?.invoke { k -> m.p(k) } != false }
+        val shownParams = spec.params.filter { p -> m.type != EffectType.GRAB_PASS && m.type != EffectType.MASK && p.visible?.invoke { k -> m.p(k) } != false }
         // a border's "Cut off outside": with the mixing options (how it is combined with the frame)
         val cutParam = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) shownParams.firstOrNull { it.key == "cut" } else null
         val bySection = shownParams.filter { it !== cutParam }.groupBy { fxSection(it.key, it.label) }
@@ -655,25 +655,25 @@ private fun ModCard(
         }
         val lookPart = if (look.isEmpty()) null else SettingPart(boxKey("look"), if (hasColors || hasPlace || hasMotion) "Look" else "Settings", look.size) {
             params(look)
-            if (m.type == ModType.BACKGROUND) CutShapeRow(m, { set(it, true) }, vm::commit)
+            if (m.type == EffectType.BACKGROUND) CutShapeRow(m, { set(it, true) }, vm::commit)
         }
-        val gradientPart = if (m.type != ModType.GRADIENT) null else SettingPart(boxKey("gradient"), "Gradient") {
+        val gradientPart = if (m.type != EffectType.GRADIENT) null else SettingPart(boxKey("gradient"), "Gradient") {
             GradientVariableRow(m, elId, vm)
             GradientEditor(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
         }
-        val curvesPart = if (m.type != ModType.CURVES) null else SettingPart(boxKey("curves"), "Curves") {
+        val curvesPart = if (m.type != EffectType.CURVES) null else SettingPart(boxKey("curves"), "Curves") {
             CurvesEditor(m, { nm, live -> set(nm, live) }, vm::commit)
         }
-        val grabPart = if (m.type != ModType.GRAB_PASS) null else SettingPart(boxKey("grab"), "Grab pass") {
+        val grabPart = if (m.type != EffectType.GRAB_PASS) null else SettingPart(boxKey("grab"), "Grab write") {
             GrabSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         }
-        val maskPart = if (m.type != ModType.MASK) null else SettingPart(boxKey("mask"), "Mask") {
+        val maskPart = if (m.type != EffectType.MASK) null else SettingPart(boxKey("mask"), "Mask") {
             MaskSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         }
         val linkPart = com.subspace.stickerlab.data.ExtraSpecs.link(m)?.let { label ->
             SettingPart(boxKey("link"), "Other element") { LinkedElementRow(label, m, elId, ui.doc) { set(it, false) } }
         }
-        val nodesPart = if (m.type != ModType.NODE_FX) null else SettingPart(boxKey("nodes"), "Nodes") {
+        val nodesPart = if (m.type != EffectType.NODE_FX) null else SettingPart(boxKey("nodes"), "Nodes") {
             NodeMenu(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
         }
         val colorsPart = if (!hasColors) null else SettingPart(boxKey("colors"), "Colors", colorParams.size + colorRows.size) {
@@ -756,7 +756,7 @@ private fun ModCard(
             )
             if (particles) {
                 Text("Works on", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
-                com.subspace.stickerlab.ui.common.ChoiceBar(ModSpace.entries.toList(), { it == m.space }, { it.label }) { sp -> set(m.copy(space = sp), false) }
+                com.subspace.stickerlab.ui.common.ChoiceBar(EffectSpace.entries.toList(), { it == m.space }, { it.label }) { sp -> set(m.copy(space = sp), false) }
             }
         }
         // the boxes in bundles behind category buttons on top of them (or all as foldouts: app setting)
@@ -768,16 +768,16 @@ private fun ModCard(
                 SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(motionPart, placePart, wherePart)),
             ),
         )
-        if (m.type == com.subspace.stickerlab.data.ModType.BEND) {
-            val rig = ui.doc.element(elId)?.rig
+        if (m.type == com.subspace.stickerlab.data.EffectType.BEND) {
+            val boneSystem = ui.doc.element(elId)?.boneSystem
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                EditorButton("Edit bones", Icons.Filled.Edit) { vm.startRig(elId) }
+                EditorButton("Edit bones", Icons.Filled.Edit) { vm.openBoneEditor(elId) }
                 Text(
-                    if (rig == null || rig.joints.isEmpty()) "No joints yet" else "${rig.joints.size} joints · ${rig.bones.size} bones",
+                    if (boneSystem == null || boneSystem.joints.isEmpty()) "No joints yet" else "${boneSystem.joints.size} joints · ${boneSystem.bones.size} bones",
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (rig != null && rig.bones.isNotEmpty() && ui.doc.element(elId)?.motion?.anyOn != true) {
+            if (boneSystem != null && boneSystem.bones.isNotEmpty() && ui.doc.element(elId)?.motion?.anyOn != true) {
                 Hint("Floppiness reacts to motion: give the element (or its parent) some motion to see it jiggle.")
             }
         }
@@ -788,11 +788,11 @@ private fun ModCard(
 }
 
 /** Effect [m] of [el] sits on the screen: the camera does not move it. */
-internal fun isCameraStatic(m: VisualMod, el: com.subspace.stickerlab.data.Element?): Boolean =
+internal fun isCameraStatic(m: Effect, el: com.subspace.stickerlab.data.Element?): Boolean =
     if (el != null) com.subspace.stickerlab.anim.ScreenDefault.on(m, el) else com.subspace.stickerlab.anim.ScreenDefault.on(m, ElementKind.IMAGE)
 
 /** [m] with that set to [on] (nothing stored where it is so by default). */
-internal fun withCameraStatic(m: VisualMod, el: com.subspace.stickerlab.data.Element?, on: Boolean): VisualMod {
+internal fun withCameraStatic(m: Effect, el: com.subspace.stickerlab.data.Element?, on: Boolean): Effect {
     val def = if (el != null) com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, el) else com.subspace.stickerlab.anim.ScreenDefault.byDefault(m, ElementKind.IMAGE)
     return m.copy(screen = if (on == def) null else on)
 }
@@ -821,9 +821,9 @@ private val COLOR_WORDS = listOf("color", "colour", "hue", "tint", "saturation",
  * Which box a setting goes in, from its key (most effects share key names) and else its label;
  * everything not about colors, where / which way or timing is part of the look.
  */
-/** The Grab pass effect's settings: Set / Get, the name it stores or shows, and how. */
+/** The Grab write effect's settings: Set / Get, the name it stores or shows, and how. */
 @Composable
-private fun GrabSettings(m: VisualMod, elId: String, doc: com.subspace.stickerlab.data.AnimDoc, vm: EditorViewModel, set: (VisualMod, Boolean) -> Unit) {
+private fun GrabSettings(m: Effect, elId: String, doc: com.subspace.stickerlab.data.AnimDoc, vm: EditorViewModel, set: (Effect, Boolean) -> Unit) {
     val gets = com.subspace.stickerlab.data.Grabs.gets(m)
     // (its own name, while it stores, is not one to pick)
     val names = remember(doc, m.id) { com.subspace.stickerlab.data.Grabs.sources(doc).filter { it.mod.id != m.id } }
@@ -847,7 +847,7 @@ private fun GrabSettings(m: VisualMod, elId: String, doc: com.subspace.stickerla
                         .clickable { open = true }.padding(horizontal = 10.dp, vertical = 8.dp),
                 )
                 if (gets) androidx.compose.material3.DropdownMenu(open, { open = false }) {
-                    if (names.isEmpty()) Text("Nothing is stored yet: add a Grab pass effect (Set) or a Grab pass node", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                    if (names.isEmpty()) Text("Nothing is stored yet: add a Grab write effect (Set) or a Grab write node", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                     names.distinctBy { it.node.ref }.forEach { s ->
                         androidx.compose.material3.DropdownMenuItem(
                             text = {
@@ -863,7 +863,7 @@ private fun GrabSettings(m: VisualMod, elId: String, doc: com.subspace.stickerla
             }
         }
     }
-    if (open && !gets) RenameDialog(m.text, "Name of the grab pass", "Get effects and Grab texture nodes find it by this name") { nm ->
+    if (open && !gets) RenameDialog(m.text, "Name of the grab write", "Get effects and Grab read nodes find it by this name") { nm ->
         open = false
         val to = nm?.trim().orEmpty()
         // its readers follow
@@ -886,7 +886,7 @@ internal fun fxSection(key: String, label: String): FxSection {
 }
 
 /**
- * FX tab: the element's legacy basic color adjustments (before its effects). New work uses the color
+ * Effects tab: the element's legacy basic color adjustments (before its effects). New work uses the color
  * effects instead, so this only shows for an element that still carries an adjustment, to edit or reset it.
  */
 @Composable
@@ -1123,13 +1123,13 @@ fun <P> swipePage(pages: List<P>, shown: P, all: Boolean, dir: Int): Pair<Boolea
 @Composable
 fun AddEffectGrid(
     /** Live preview loops per effect type (rendered on the selected image); missing = still rendering. */
-    previews: Map<ModType, com.subspace.stickerlab.anim.FrameStrip> = emptyMap(),
+    previews: Map<EffectType, com.subspace.stickerlab.anim.FrameStrip> = emptyMap(),
     /** The element the effect is for (text effects only for a Text; the camera gets no text effects). */
     kind: ElementKind? = null,
     columns: Int = 4,
     nav: PickerNav? = null,
-    tried: ModType? = null,
-    onTry: ((ModType) -> Unit)? = null,
+    tried: EffectType? = null,
+    onTry: ((EffectType) -> Unit)? = null,
     /** Effects › Backgrounds: previews of the variations, the one tried, try / add one (by variation). */
     bgPreviews: Map<Int, com.subspace.stickerlab.anim.FrameStrip> = emptyMap(),
     triedBg: Int? = null,
@@ -1145,7 +1145,7 @@ fun AddEffectGrid(
     allPages: Boolean = false,
     /** Search text: not blank = the matches of every tab (by name or category). */
     query: String = "",
-    onPick: (ModType) -> Unit,
+    onPick: (EffectType) -> Unit,
 ) {
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
@@ -1180,14 +1180,14 @@ fun AddEffectGrid(
     }
     // the favorites among [fx] and [bg] in a section over the others ("Favorites first")
     @Composable
-    fun favoriteSection(fx: List<com.subspace.stickerlab.data.ModSpec>, bg: List<Int>) {
+    fun favoriteSection(fx: List<com.subspace.stickerlab.data.EffectSpec>, bg: List<Int>) {
         if (fx.isEmpty() && bg.isEmpty()) return
         PickerSection(0, FAVORITES_TITLE, nav) {
             if (bg.isNotEmpty()) bgTiles(bg)
             if (fx.isNotEmpty()) EffectTiles(fx, columns, previews, tick, tried, onTry, onPick)
         }
     }
-    fun liftFx(l: List<Pair<FxCat, List<com.subspace.stickerlab.data.ModSpec>>>) =
+    fun liftFx(l: List<Pair<FxCat, List<com.subspace.stickerlab.data.EffectSpec>>>) =
         if (marks.first) l.flatMap { it.second }.filter { com.subspace.stickerlab.data.Favorites.fx(it.type) in marks }.distinct() else emptyList()
     fun liftBg(l: List<Int>) = if (marks.first) l.filter { com.subspace.stickerlab.data.Favorites.bg(it) in marks } else emptyList()
     val favoriteGroup = listOf(FAVORITES_TITLE to Icons.Filled.Star)
@@ -1298,8 +1298,8 @@ const val FX_TAB_BORDERS = FxTab.BORDERS
  * The add menu's categories with their effects: without Bones (added from the Motion tab) and the
  * Background effect (its variations are tiles of their own).
  */
-internal fun menuCats(kind: ElementKind?): List<Pair<FxCat, List<com.subspace.stickerlab.data.ModSpec>>> =
-    FxCategories.byCat.map { (c, l) -> c to l.filter { it.type != ModType.BEND && it.type != ModType.BACKGROUND } }.filter { it.second.isNotEmpty() }
+internal fun menuCats(kind: ElementKind?): List<Pair<FxCat, List<com.subspace.stickerlab.data.EffectSpec>>> =
+    FxCategories.byCat.map { (c, l) -> c to l.filter { it.type != EffectType.BEND && it.type != EffectType.BACKGROUND } }.filter { it.second.isNotEmpty() }
 
 /** The Text tab only where text effects work: a Text (or an FX Bundle, which may hold texts). */
 private fun textAllowed(kind: ElementKind?) = kind == ElementKind.TEXT || kind == ElementKind.FX_BUNDLE
@@ -1455,9 +1455,9 @@ private const val TOLD_MOST = 90
 /** Effect types as tiles of the add menu, with their live previews (frame [tick]). */
 @Composable
 private fun EffectTiles(
-    specs: List<com.subspace.stickerlab.data.ModSpec>, columns: Int,
-    previews: Map<ModType, com.subspace.stickerlab.anim.FrameStrip>, tick: Int,
-    tried: ModType?, onTry: ((ModType) -> Unit)?, onPick: (ModType) -> Unit,
+    specs: List<com.subspace.stickerlab.data.EffectSpec>, columns: Int,
+    previews: Map<EffectType, com.subspace.stickerlab.anim.FrameStrip>, tick: Int,
+    tried: EffectType?, onTry: ((EffectType) -> Unit)?, onPick: (EffectType) -> Unit,
 ) = ColumnGrid(specs, columns) { s ->
     val look = LocalFxTileLook.current
     PickerTile(
@@ -1530,17 +1530,17 @@ internal val CheckerBrush = androidx.compose.ui.graphics.Brush.linearGradient(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun GradientVariableRow(m: com.subspace.stickerlab.data.VisualMod, elId: String, vm: EditorViewModel) {
+internal fun GradientVariableRow(m: com.subspace.stickerlab.data.Effect, elId: String, vm: EditorViewModel) {
     val doc = vm.ui.collectAsState().value.doc
     val vars = doc.variables.filter { it.type == com.subspace.stickerlab.data.VarType.GRADIENT }
     val global = vars.firstOrNull { it.id == m.gradientVar }
     var naming by remember(m.id) { mutableStateOf(false) }
     Text("Global", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        FilterChip(global == null, { vm.setModGradientVar(elId, m.id, null) }, label = { Text("Own", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        FilterChip(global == null, { vm.setEffectGradientVar(elId, m.id, null) }, label = { Text("Own", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
         vars.forEach { v ->
             FilterChip(
-                global?.id == v.id, { vm.setModGradientVar(elId, m.id, v.id) },
+                global?.id == v.id, { vm.setEffectGradientVar(elId, m.id, v.id) },
                 label = { Text("🌐 " + v.name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
                 leadingIcon = { GradientSwatch(v.gradient, Modifier.size(width = 18.dp, height = 10.dp)) },
             )
@@ -1552,5 +1552,5 @@ internal fun GradientVariableRow(m: com.subspace.stickerlab.data.VisualMod, elId
             vm.modGradientToVariable(elId, m.id, name); naming = false
         }
     }
-    if (global != null) Hint("Global gradient \"${global.name}\": editing the stops here changes everything that uses it (also in Resources › Globals).")
+    if (global != null) Hint("Global gradient \"${global.name}\": editing the stops here changes everything that uses it (also in Library › Globals).")
 }

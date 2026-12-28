@@ -2,8 +2,8 @@ package com.subspace.stickerlab.anim
 
 import android.graphics.Color
 import com.subspace.stickerlab.data.Gradients
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -136,7 +136,7 @@ object TextFxMore {
     }
 
     /** How far letter at [pos] (0..n-1) is in: 0 = away, 1 = in place; comes in, holds, leaves in the same order. */
-    private fun letterIn(m: VisualMod, tt: Float, pos: Float, n: Int, out: Boolean = true): Float {
+    private fun letterIn(m: Effect, tt: Float, pos: Float, n: Int, out: Boolean = true): Float {
         val (ph, p) = inHoldOut(frac(tt * m.i("speed").coerceAtLeast(1)), m.p("hold"), out)
         val dur = 0.15f + 0.85f * (1f - m.p("spread"))
         val start = if (n <= 1) 0f else pos / (n - 1f) * (1f - dur)
@@ -145,7 +145,7 @@ object TextFxMore {
     }
 
     /** Letter [i]'s place in the order chosen by [m]'s "order" (left to right if it has none). */
-    fun ordered(m: VisualMod, i: Int, n: Int): Float = rank(i, n, m.i("order"), 7)
+    fun ordered(m: Effect, i: Int, n: Int): Float = rank(i, n, m.i("order"), 7)
 
     /** [count] letters rounded down to whole words (a word shows all at once). */
     fun wordStart(l: TextPictures.TextLayout, count: Int): Int {
@@ -161,7 +161,7 @@ object TextFxMore {
     }
 
     /** Applies the newer text effect [m]; false = not one of them. */
-    fun apply(m: VisualMod, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco): Boolean {
+    fun apply(m: Effect, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco): Boolean {
         val gl = l.glyphs
         val n = gl.size
         val h = l.glyphH
@@ -172,7 +172,7 @@ object TextFxMore {
         val wid = max(1f, right - left)
         val midX = (left + right) / 2
         when (m.type) {
-            ModType.TEXT_SCRAMBLE -> {
+            EffectType.TEXT_SCRAMBLE -> {
                 val set = CHARSETS[m.i("chars").coerceIn(0, CHARSETS.size - 1)]
                 val step = floor(tt * 40f).toInt()
                 for (g in gl) {
@@ -184,7 +184,7 @@ object TextFxMore {
                     if (Color.alpha(m.c("color")) > 0) lk.color = m.c("color")
                 }
             }
-            ModType.TEXT_GLITCH -> {
+            EffectType.TEXT_GLITCH -> {
                 val step = floor(frac(tt) * speed.coerceAtLeast(1)).toInt()
                 val a = m.p("amount")
                 deco.splitA = m.c("a"); deco.splitB = m.c("b")
@@ -201,7 +201,7 @@ object TextFxMore {
                     } else lk.split = m.p("split") * 0.025f * h
                 }
             }
-            ModType.TEXT_NEON -> {
+            EffectType.TEXT_NEON -> {
                 val col = m.c("color")
                 val step = floor(tt * 48f).toInt()
                 for (g in gl) {
@@ -216,14 +216,14 @@ object TextFxMore {
                     lk.tube = m.p("tube") > 0.5f
                 }
             }
-            ModType.TEXT_EXTRUDE -> {
+            EffectType.TEXT_EXTRUDE -> {
                 val ang = Math.toRadians((m.p("angle") + (if (speed == 0) 0f else 35f * sin(TAU * speed * tt))).toDouble())
                 deco.extDepth = m.p("depth") * 0.3f * h
                 deco.extDx = cos(ang).toFloat(); deco.extDy = sin(ang).toFloat()
                 deco.extColor = m.c("side")
                 deco.extFar = m.c("far")
             }
-            ModType.TEXT_ARC -> {
+            EffectType.TEXT_ARC -> {
                 val circle = m.p("circle") > 0.5f
                 val b = m.p("amount").let { if (circle && it == 0f) 1f else it }
                 if (b != 0f || circle) {
@@ -241,7 +241,7 @@ object TextFxMore {
                     }
                 }
             }
-            ModType.TEXT_MARQUEE -> if (m.i("dir") == 1) {
+            EffectType.TEXT_MARQUEE -> if (m.i("dir") == 1) {
                 // credits: the lines roll up (speed < 0: down)
                 val top = gl.minOf { it.baseline } - l.ascent
                 val tall = max(1f, gl.maxOf { it.baseline } - l.ascent + h - top)
@@ -264,7 +264,7 @@ object TextFxMore {
                     looks[g.index].dx += nx - x0
                 }
             }
-            ModType.TEXT_COUNTER -> {
+            EffectType.TEXT_COUNTER -> {
                 // runs of digit letters side by side are numbers
                 var i = 0
                 val (ph, p) = inHoldOut(frac(tt * speed.coerceAtLeast(1)), m.p("hold"), false)
@@ -289,7 +289,7 @@ object TextFxMore {
                     i = j + 1
                 }
             }
-            ModType.TEXT_KARAOKE -> {
+            EffectType.TEXT_KARAOKE -> {
                 val (ph, p) = inHoldOut(frac(tt * speed.coerceAtLeast(1)), m.p("hold"), false)
                 val sung = if (ph == 0) p * n else n.toFloat()
                 for (g in gl) {
@@ -300,7 +300,7 @@ object TextFxMore {
                     lk.fillFrac = if (m.p("smooth") > 0.5f) f else if (f > 0f) 1f else 0f
                 }
             }
-            ModType.TEXT_WORDS -> {
+            EffectType.TEXT_WORDS -> {
                 val word = IntArray(n)
                 var w = 0
                 for (q in 1 until n) {
@@ -329,7 +329,7 @@ object TextFxMore {
                     }
                 }
             }
-            ModType.TEXT_FLY_IN -> for (g in gl) {
+            EffectType.TEXT_FLY_IN -> for (g in gl) {
                 val v = letterIn(m, tt, rank(g.index, n, m.i("order"), 5), n)
                 val lk = looks[g.index]
                 if (v <= 0f) { lk.shown = false; continue }
@@ -338,7 +338,7 @@ object TextFxMore {
                 lk.rot += m.p("twist") * 360f * (1f - v)
                 lk.sx *= s; lk.sy *= s; lk.alpha *= v
             }
-            ModType.TEXT_SLIDE_IN -> {
+            EffectType.TEXT_SLIDE_IN -> {
                 val a = Math.toRadians(m.p("angle").toDouble())
                 val dist = m.p("amount") * (wid + 2 * h)
                 for (g in gl) {
@@ -350,7 +350,7 @@ object TextFxMore {
                     lk.alpha *= min(1f, v * 2f)
                 }
             }
-            ModType.TEXT_BLUR_IN -> for (g in gl) {
+            EffectType.TEXT_BLUR_IN -> for (g in gl) {
                 val v = letterIn(m, tt, rank(g.index, n, m.i("order"), 5), n)
                 val lk = looks[g.index]
                 if (v <= 0f) { lk.shown = false; continue }
@@ -358,7 +358,7 @@ object TextFxMore {
                 lk.dy += m.p("drift") * h * (1f - v)
                 lk.alpha *= 0.2f + 0.8f * v
             }
-            ModType.TEXT_MELT -> for (g in gl) {
+            EffectType.TEXT_MELT -> for (g in gl) {
                 val k = (0.5f - 0.5f * cos(TAU * (speed.coerceAtLeast(1) * tt - g.index * m.p("spread") * 0.08f))).let { it * it }
                 val lk = looks[g.index]
                 val stretch = 1f + m.p("amount") * 0.9f * k
@@ -375,14 +375,14 @@ object TextFxMore {
                     }
                 }
             }
-            ModType.TEXT_JELLY -> for (g in gl) {
+            EffectType.TEXT_JELLY -> for (g in gl) {
                 val s = m.p("amount") * 0.3f * sin(TAU * speed * tt - g.index * m.p("spread") * 0.9f)
                 val lk = looks[g.index]
                 lk.sx *= 1f + s; lk.sy *= 1f - s
                 lk.dy += s * l.ascent * 0.5f // stays on the line
                 lk.rot += s * 10f * m.p("tilt")
             }
-            ModType.TEXT_WRITE -> {
+            EffectType.TEXT_WRITE -> {
                 val (ph, p) = inHoldOut(frac(tt * speed.coerceAtLeast(1)), m.p("hold"), m.p("erase") > 0.5f)
                 val written = when (ph) { 0 -> p * n; 1 -> n.toFloat(); else -> (1f - p) * n }
                 val pen = m.c("pen").let { if (Color.alpha(it) == 0) textColor else it }
@@ -397,7 +397,7 @@ object TextFxMore {
                     lk.pen = pen
                 }
             }
-            ModType.TEXT_CHASE -> {
+            EffectType.TEXT_CHASE -> {
                 val pos = frac(tt * speed)
                 val w = 0.02f + m.p("width") * 0.5f
                 val dim = m.p("dim")
@@ -419,7 +419,7 @@ object TextFxMore {
                     }
                 }
             }
-            ModType.TEXT_DOCK -> {
+            EffectType.TEXT_DOCK -> {
                 val wd = 0.5f + m.p("width") * n * 0.4f
                 val c = frac(tt * speed) * (n + 4 * wd) - 2 * wd
                 val grow = FloatArray(n) { i -> m.p("amount") * 1.2f * exp(-((i - c) / wd).let { it * it }) }
@@ -442,7 +442,7 @@ object TextFxMore {
                     lk.dy -= (s - 1f) * l.ascent * 0.35f
                 }
             }
-            ModType.TEXT_FLAP -> for (g in gl) {
+            EffectType.TEXT_FLAP -> for (g in gl) {
                 val v = letterIn(m, tt, rank(g.index, n, m.i("order"), 7), n)
                 if (v >= 1f) continue
                 val lk = looks[g.index]
@@ -453,7 +453,7 @@ object TextFxMore {
                 lk.text = set[((own - floor(f).toInt()) % set.length + set.length) % set.length].toString()
                 lk.sy *= max(0.15f, abs(cos(PIF * frac(f))))
             }
-            ModType.TEXT_RAIN -> {
+            EffectType.TEXT_RAIN -> {
                 val (ph, p) = inHoldOut(frac(tt * speed.coerceAtLeast(1)), m.p("hold"), true)
                 val dur = 0.4f
                 for (g in gl) {
@@ -479,7 +479,7 @@ object TextFxMore {
                     }
                 }
             }
-            ModType.TEXT_TRACKING -> {
+            EffectType.TEXT_TRACKING -> {
                 val k = 0.5f - 0.5f * cos(TAU * speed * tt)
                 val still = when (m.i("align")) { 1 -> left; 2 -> right; else -> midX }
                 val midLine = (gl.minOf { it.baseline } + gl.maxOf { it.baseline }) / 2
@@ -489,7 +489,7 @@ object TextFxMore {
                     looks[g.index].dy += (g.baseline - midLine) * m.p("lines") * 0.8f * k
                 }
             }
-            ModType.TEXT_RANSOM -> {
+            EffectType.TEXT_RANSOM -> {
                 val step = if (speed == 0) 0 else floor(frac(tt) * speed).toInt()
                 val seed = m.i("seed") * 131 + step
                 for (g in gl) {
@@ -506,7 +506,7 @@ object TextFxMore {
                     lk.face = (hash(g.index, seed, 65) * 4).toInt()
                 }
             }
-            ModType.TEXT_SPARKLE -> {
+            EffectType.TEXT_SPARKLE -> {
                 val sp = speed.coerceAtLeast(1)
                 deco.sparkleColor = m.c("color")
                 deco.sparkleShape = m.i("shape")

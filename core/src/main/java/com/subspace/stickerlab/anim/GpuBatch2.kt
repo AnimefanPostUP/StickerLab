@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /**
  * The GPU ports of `ext/Batch2AFx.kt` and `ext/Batch2BFx.kt` (the CPU kernels are the reference). All
@@ -12,11 +12,11 @@ import com.subspace.stickerlab.data.ModType
  * and `c1`, `c2`, `c3` the effect's colors. The helpers below are [B2]'s, by the same names.
  */
 object GpuBatch2 {
-    val RECOLORS: Map<ModType, Port> = emptyMap()
-    val MASKS: Map<ModType, Port> = emptyMap()
-    val WARPS: Map<ModType, Port> = emptyMap()
-    val PASS: Map<ModType, Port> by lazy { GpuBatch2a.PORTS + GpuBatch2b.PORTS }
-    val DIST: Map<ModType, DistPort> = emptyMap()
+    val RECOLORS: Map<EffectType, Port> = emptyMap()
+    val MASKS: Map<EffectType, Port> = emptyMap()
+    val WARPS: Map<EffectType, Port> = emptyMap()
+    val PASS: Map<EffectType, Port> by lazy { GpuBatch2a.PORTS + GpuBatch2b.PORTS }
+    val DIST: Map<EffectType, DistPort> = emptyMap()
 
     private const val H = """
 uniform float4 c1;
@@ -74,7 +74,7 @@ float glyph(float gl, float x, float y, float x0, float y0, float w, float h) {
     private val FONT = FloatArray(B2_FONT.size) { B2_FONT[it].toFloat() }
 
     /** A port of [type] whose `look` function has the body [body] (helpers it needs in [decl]). */
-    internal fun port(type: ModType, body: String, decl: String = "") = type to Port(MAIN, H + decl + "\nfloat4 look(float X, float Y, float4 s) {\n" + body + "\n}\n") { g ->
+    internal fun port(type: EffectType, body: String, decl: String = "") = type to Port(MAIN, H + decl + "\nfloat4 look(float X, float Y, float4 s) {\n" + body + "\n}\n") { g ->
         val v = b2Values(g, type)
         f4("A", v[0], v[1], v[2], v[3])
         f4("B", v[4], v[5], v[6], v[7])

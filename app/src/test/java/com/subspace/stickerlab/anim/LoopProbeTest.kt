@@ -10,12 +10,12 @@ import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Fx
 import com.subspace.stickerlab.data.KeySettings
 import com.subspace.stickerlab.data.Migration
-import com.subspace.stickerlab.data.ModSpecs
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectSpecs
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.OutputSettings
 import com.subspace.stickerlab.data.ParamKind
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,7 +45,7 @@ abstract class LoopProbe(private val part: Int) {
         ImageSource { prep }
     }
 
-    private fun doc(m: VisualMod, motion: MotionSettings) = Migration.upgrade(
+    private fun doc(m: Effect, motion: MotionSettings) = Migration.upgrade(
         AnimDoc(
             version = Migration.VERSION, output = OutputSettings(frames = n),
             elements = listOf(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(m), motion = motion)),
@@ -64,28 +64,28 @@ abstract class LoopProbe(private val part: Int) {
         return off <= 2
     }
 
-    private fun repeats(m: VisualMod, motion: MotionSettings, p: Int) = (0 until minOf(p, 12)).all { same(px(doc(m, motion), it), px(doc(m, motion), it + p)) }
+    private fun repeats(m: Effect, motion: MotionSettings, p: Int) = (0 until minOf(p, 12)).all { same(px(doc(m, motion), it), px(doc(m, motion), it + p)) }
 
     /** The values each setting of [type] can be turned to: its other choices, a switch flipped, a number at its ends. */
-    private fun settings(type: ModType): List<Pair<String, List<Float>>> = ModSpecs.spec(type).params.filter { it.key != "speed" }.map { s ->
+    private fun settings(type: EffectType): List<Pair<String, List<Float>>> = EffectSpecs.spec(type).params.filter { it.key != "speed" }.map { s ->
         s.key to when (s.kind) {
             ParamKind.BOOL -> listOf(1f - s.default)
             ParamKind.CHOICE -> (s.min.toInt()..s.max.toInt()).map { it.toFloat() }.filter { it != s.default }
             ParamKind.FLOAT, ParamKind.INT -> listOf(s.min, s.max).filter { it != s.default }
             else -> emptyList()
         // (with the later settings LoopPeriod does not count on it repeating)
-        }.filterNot { v -> com.subspace.stickerlab.data.ExtraSpecs.used(VisualMod.create(type).let { it.copy(params = it.params + (s.key to v)) }) }
+        }.filterNot { v -> com.subspace.stickerlab.data.ExtraSpecs.used(Effect.create(type).let { it.copy(params = it.params + (s.key to v)) }) }
     }
 
-    private fun with(m: VisualMod, key: String, v: Float) = m.copy(params = m.params + (key to v))
+    private fun with(m: Effect, key: String, v: Float) = m.copy(params = m.params + (key to v))
 
-    private fun added(type: ModType) = VisualMod.create(type).copy(id = "m")
+    private fun added(type: EffectType) = Effect.create(type).copy(id = "m")
 
     private val all = System.getenv("LOOP_PROBE_ALL") != null
 
-    private val candidates get() = ModType.entries.filter {
+    private val candidates get() = EffectType.entries.filter {
         it.name.hashCode().mod(3) == part && (all || it in LoopPeriod.LOOPING || it in LoopPeriod.TIMELESS) &&
-        !it.isText && it !in setOf(ModType.NODE_FX, ModType.SHADER_FX, ModType.GRAB_PASS, ModType.MASK, ModType.BEND, ModType.TRAIL, ModType.MOTION_BLUR, ModType.AFTERIMAGE)
+        !it.isText && it !in setOf(EffectType.NODE_FX, EffectType.SHADER_FX, EffectType.GRAB_PASS, EffectType.MASK, EffectType.BEND, EffectType.TRAIL, EffectType.MOTION_BLUR, EffectType.AFTERIMAGE)
     }
 
     private val still = MotionSettings()
@@ -99,8 +99,8 @@ abstract class LoopProbe(private val part: Int) {
      * Looks the same again after 1 / speed of the loop, still and in motion: null = it does not; else
      * the settings that must stay as added, or it does not after all.
      */
-    private fun loops(type: ModType): List<String>? {
-        val s = ModSpecs.spec(type).param("speed") ?: return null
+    private fun loops(type: EffectType): List<String>? {
+        val s = EffectSpecs.spec(type).param("speed") ?: return null
         val speeds = listOf(2, 3, 4).filter { it <= s.max && it >= s.min }.ifEmpty { return null }
         val base = added(type)
         val ok = speeds.all { k ->
@@ -118,14 +118,14 @@ abstract class LoopProbe(private val part: Int) {
         }.map { it.first }
     }
 
-    private fun constant(m: VisualMod) = repeats(m, still, 5) && repeats(m, still, 11) && repeats(m, wobbling, n / 3)
+    private fun constant(m: Effect) = repeats(m, still, 5) && repeats(m, still, 11) && repeats(m, wobbling, n / 3)
 
     /**
      * Has no speed, or speed 0, and then does not change with time (only the motion, 3 times a loop,
      * moves it): null = it does; else the settings that must stay as added, or it moves after all.
      */
-    private fun timeless(type: ModType): List<String>? {
-        val s = ModSpecs.spec(type).param("speed")
+    private fun timeless(type: EffectType): List<String>? {
+        val s = EffectSpecs.spec(type).param("speed")
         if (s != null && (s.min > 0f || s.max < 0f)) return null
         val base = if (s == null) added(type) else with(added(type), "speed", 0f)
         if (!constant(base)) return null
@@ -133,13 +133,13 @@ abstract class LoopProbe(private val part: Int) {
     }
 
     @Test fun theListsHold() {
-        fun found(probe: (ModType) -> List<String>?, listed: Set<ModType>) =
+        fun found(probe: (EffectType) -> List<String>?, listed: Set<EffectType>) =
             candidates.filter { all || it in listed }.mapNotNull { t -> runCatching { probe(t) }.getOrNull()?.let { t to it } }.toMap()
         val looping = found(::loops, LoopPeriod.LOOPING); val timeless = found(::timeless, LoopPeriod.TIMELESS.keys)
-        fun line(m: Map<ModType, List<String>>) = m.entries.joinToString(" ") { (t, keys) -> if (keys.isEmpty()) t.name else "${t.name}:${keys.joinToString(",")}" }
+        fun line(m: Map<EffectType, List<String>>) = m.entries.joinToString(" ") { (t, keys) -> if (keys.isEmpty()) t.name else "${t.name}:${keys.joinToString(",")}" }
         File("build").mkdirs()
         File("build/loop-probe-$part.txt").writeText(line(looping) + "\n" + line(timeless) + "\n")
-        fun wrong(list: Map<ModType, List<String>>, now: Map<ModType, List<String>>) = list.filter { (t, keys) -> t in candidates && now[t]?.let { keys.containsAll(it) } != true }
+        fun wrong(list: Map<EffectType, List<String>>, now: Map<EffectType, List<String>>) = list.filter { (t, keys) -> t in candidates && now[t]?.let { keys.containsAll(it) } != true }
             .map { (t, _) -> "$t:${now[t]}" }
         assertEquals("listed as looping but not", emptyList<String>(), wrong(LoopPeriod.LOOPING_WITH, looping))
         assertEquals("listed as timeless but not", emptyList<String>(), wrong(LoopPeriod.TIMELESS, timeless))

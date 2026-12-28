@@ -11,13 +11,13 @@ import com.subspace.stickerlab.data.AnchorMode
 import com.subspace.stickerlab.data.ColorSpec
 import com.subspace.stickerlab.data.DirSpec
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModSpec
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectSpec
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.TrackHint
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -75,11 +75,11 @@ sealed class GenK {
     class Draw(val f: Gx.(c: Canvas, p: Paint) -> Boolean) : GenK()
 }
 
-class GenDef(val spec: ModSpec, val k: GenK)
+class GenDef(val spec: EffectSpec, val k: GenK)
 
 /** What a generated effect sees while it runs, with the helpers kernels share. */
 class Gx(
-    val fx: Effects, val m: VisualMod, val ctx: ModContext,
+    val fx: Effects, val m: Effect, val ctx: EffectContext,
     /** Where the frame starts in the layer (pixels): patterns are placed from here, not from the layer's 0,0. */
     val orgX: Int = ctx.frame.left.roundToInt(),
     val orgY: Int = ctx.frame.top.roundToInt(),
@@ -123,7 +123,7 @@ class Gx(
     val bounds: RectF = if (ctx.bounds.width() > 1f && ctx.bounds.height() > 1f) ctx.bounds else RectF(0f, 0f, w.toFloat(), h.toFloat())
     val frame: RectF = ctx.frame
     /**
-     * The frame together with what the camera sees past it ([ModContext.view], at most three
+     * The frame together with what the camera sees past it ([EffectContext.view], at most three
      * frames to each side), for weather that draws itself across all of it; null = only the frame.
      */
     val seen: RectF? get() = ctx.view?.let { v ->
@@ -434,14 +434,14 @@ object GenFx {
             extFx()
         }.out
     }
-    private val byType: Map<ModType, GenDef> by lazy { defs.associateBy { it.spec.type } }
+    private val byType: Map<EffectType, GenDef> by lazy { defs.associateBy { it.spec.type } }
 
-    val specs: List<ModSpec> get() = defs.map { it.spec }
+    val specs: List<EffectSpec> get() = defs.map { it.spec }
 
     /** The ones that work pixel by pixel (Performance mode skips them in the preview). */
-    val heavy: Set<ModType> by lazy { defs.filter { it.k !is GenK.Draw && it.k !is GenK.Recolor }.map { it.spec.type }.toSet() }
+    val heavy: Set<EffectType> by lazy { defs.filter { it.k !is GenK.Draw && it.k !is GenK.Recolor }.map { it.spec.type }.toSet() }
 
-    fun kernel(t: ModType): GenK? = byType[t]?.k
+    fun kernel(t: EffectType): GenK? = byType[t]?.k
 }
 
 /** Collects the generated effects with the slider helpers of the spec files. */
@@ -475,11 +475,11 @@ class GenReg {
     fun reveal(vararg more: ParamSpec) = listOf(speed("Times / loop", 1, 4, 1), hold()) + more.toList()
 
     fun fx(
-        type: ModType, label: String, group: ModGroup, description: String, params: List<ParamSpec>, k: GenK,
+        type: EffectType, label: String, group: EffectGroup, description: String, params: List<ParamSpec>, k: GenK,
         colors: List<ColorSpec> = emptyList(), blend: ModBlend = ModBlend.REPLACE, clip: Boolean = true,
         anchor: String? = null, text: String? = null, direction: DirSpec? = null,
     ) {
-        out += GenDef(ModSpec(type, label, group, params, colors, text, blend, clip, anchor, description, direction), k)
+        out += GenDef(EffectSpec(type, label, group, params, colors, text, blend, clip, anchor, description, direction), k)
     }
 
     fun recolor(make: Gx.() -> PixFn?) = GenK.Recolor(make)
@@ -491,12 +491,12 @@ class GenReg {
 }
 
 /** Runs a generated effect (null-safe: an unknown type draws nothing). */
-fun Effects.drawGen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.drawGen(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val k = GenFx.kernel(m.type) ?: return Effects.Out.NONE
     // lasers and spotlights place themselves
     val own = m.type.name.startsWith("LASER_") || m.type.name.startsWith("SPOT_")
     var g = if (own) Gx(this, m, ctx, 0, 0) else Gx(this, m, ctx)
-    // kernels asked place by place get places counted from the frame ([ModContext.atFrame]);
+    // kernels asked place by place get places counted from the frame ([EffectContext.atFrame]);
     // passes and drawings work on the layer's own pixels
     var kx = 0; var ky = 0
     if ((g.orgX != 0 || g.orgY != 0) && k !is GenK.Pass && k !is GenK.Draw) {

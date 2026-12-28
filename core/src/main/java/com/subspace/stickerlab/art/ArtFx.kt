@@ -6,18 +6,18 @@ import com.subspace.stickerlab.anim.PreparedImage
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /** Draws a part's effects. The Texture Editor only knows this; [ArtFx] is the app's. */
 interface ArtFxRunner {
     /** [mods] look the same at every moment of the loop. */
-    fun still(mods: List<VisualMod>): Boolean
+    fun still(mods: List<Effect>): Boolean
 
     /**
      * [pic], which sits at [left] / [top] of a [w] × [h] picture, with [mods] on it at loop time
      * [t]: that whole picture. Null = could not be drawn.
      */
-    fun apply(pic: Bitmap, left: Int, top: Int, w: Int, h: Int, mods: List<VisualMod>, t: Float, seed: String): Bitmap?
+    fun apply(pic: Bitmap, left: Int, top: Int, w: Int, h: Int, mods: List<Effect>, t: Float, seed: String): Bitmap?
 }
 
 /**
@@ -30,9 +30,9 @@ object ArtFx : ArtFxRunner {
     private val idle = ArrayList<FrameRenderer>()
     private const val MAX_IDLE = 4
 
-    override fun still(mods: List<VisualMod>) = FrameRenderer.still(Element(id = "part"), mods)
+    override fun still(mods: List<Effect>) = FrameRenderer.still(Element(id = "part"), mods)
 
-    override fun apply(pic: Bitmap, left: Int, top: Int, w: Int, h: Int, mods: List<VisualMod>, t: Float, seed: String): Bitmap? {
+    override fun apply(pic: Bitmap, left: Int, top: Int, w: Int, h: Int, mods: List<Effect>, t: Float, seed: String): Bitmap? {
         val n = maxOf(w, h, 16)
         val el = Element(
             id = seed, mods = mods,

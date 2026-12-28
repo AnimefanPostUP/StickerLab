@@ -1,4 +1,4 @@
-# Effect ideas 05 — Transitions and Overlay (ModGroup.TRANSITION, ModGroup.OVERLAY)
+# Effect ideas 05 — Transitions and Overlay (EffectGroup.TRANSITION, EffectGroup.OVERLAY)
 
 80 transitions (reveals and exits of the element) and 90 overlays (particles, weather, scene dressing).
 Format: **Title** · `ENUM_NAME` · kernel kind — what it does.

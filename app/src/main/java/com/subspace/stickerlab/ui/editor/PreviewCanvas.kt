@@ -141,13 +141,13 @@ fun PreviewCanvas(
     /** Anchor mode: taps and drags place the current target ([onPlace]: normalized frame position, final = gesture ended). */
     placing: Boolean = false,
     onPlace: (Float, Float, Boolean) -> Unit = { _, _, _ -> },
-    /** Rig tool: every touch goes to [onRig] (frame 0..1). */
-    rigActive: Boolean = false,
-    onRig: (RigEvent, Float, Float) -> Unit = { _, _, _ -> },
+    /** Bone tool: every touch goes to [onBones] (frame 0..1). */
+    boneActive: Boolean = false,
+    onBones: (BoneEvent, Float, Float) -> Unit = { _, _, _ -> },
     /** Where the frame is on screen (root coordinates), for drops from outside the canvas. */
     onFrameRect: (Rect) -> Unit = {},
-    /** Show the bones of the rig (else hidden, also while editing). */
-    showRig: Boolean = true,
+    /** Show the bones of the bone system (else hidden, also while editing). */
+    showBones: Boolean = true,
     /** Unlocked view: pinch to zoom, two fingers (or one, when nothing else uses the touch) to pan. */
     unlocked: Boolean = false,
     view: PreviewView = PreviewView(),
@@ -188,7 +188,7 @@ fun PreviewCanvas(
         if (!unlockedNow && viewNow.isDefault && coverNow > 0f && shown >= h * 0.25f) return fitFrame(w, shown, margin)
         return viewNow.apply(fitFrame(w, h, margin), w, h)
     }
-    val rig by rememberUpdatedState(onRig)
+    val sendBones by rememberUpdatedState(onBones)
     val frameOut by rememberUpdatedState(onFrameRect)
     val marginPx = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
     val tap by rememberUpdatedState(onTap)
@@ -201,7 +201,7 @@ fun PreviewCanvas(
     val measurer = rememberTextMeasurer()
     // one finger pans only when nothing else listens to it
     val prefs by com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current).settings.collectAsState()
-    val singlePan = unlocked && !prefs.twoFingerPan && !placing && !rigActive && !eyedrop && !freeTransform
+    val singlePan = unlocked && !prefs.twoFingerPan && !placing && !boneActive && !eyedrop && !freeTransform
     Canvas(
         modifier.fillMaxSize().clipToBounds()
             .pointerInput(boxOn) {
@@ -252,10 +252,10 @@ fun PreviewCanvas(
                         if (fingers >= 2 || (singlePan && fingers == 1 && (panning || moved > viewConfiguration.touchSlop))) {
                             panning = true
                             val w = size.width.toFloat(); val h = size.height.toFloat()
-                            // the rig tool may zoom out past the frame (to reach joints outside it)
-                            // zoomed out down to a frame a quarter of the width (the rig tool: further, to reach joints outside it)
+                            // the bone tool may zoom out past the frame (to reach joints outside it)
+                            // zoomed out down to a frame a quarter of the width (the bone tool: further, to reach joints outside it)
                             val quarter = (0.25f * w / fitFrame(w, h, marginPx).width.coerceAtLeast(1f)).coerceAtMost(1f)
-                            viewOut(viewNow.transform(e.calculateZoom(), e.calculateCentroid(useCurrent = true), pan, w, h, if (rigActive) min(RIG_MIN_ZOOM, quarter) else quarter))
+                            viewOut(viewNow.transform(e.calculateZoom(), e.calculateCentroid(useCurrent = true), pan, w, h, if (boneActive) min(RIG_MIN_ZOOM, quarter) else quarter))
                             e.changes.forEach { if (it.positionChanged()) it.consume() }
                         }
                     } while (e.changes.any { it.pressed })
@@ -265,14 +265,14 @@ fun PreviewCanvas(
                 val fr = frameRect(c.size.width.toFloat(), c.size.height.toFloat(), marginPx)
                 frameOut(fr.translate(c.positionInRoot()))
             }
-            .pointerInput(rigActive) {
-                if (!rigActive) return@pointerInput
+            .pointerInput(boneActive) {
+                if (!boneActive) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val fr = frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx())
                     fun n(o: Offset) = (o.x - fr.left) / fr.width to (o.y - fr.top) / fr.height
                     down.consume()
-                    n(down.position).let { (x, y) -> rig(RigEvent.DOWN, x, y) }
+                    n(down.position).let { (x, y) -> sendBones(BoneEvent.DOWN, x, y) }
                     var last = down.position
                     var cancelled = false
                     while (true) {
@@ -282,15 +282,15 @@ fun PreviewCanvas(
                         if (e.changes.count { it.pressed } >= 2) { cancelled = true; break }
                         if (ch.position != last) {
                             last = ch.position
-                            n(last).let { (x, y) -> rig(RigEvent.MOVE, x, y) }
+                            n(last).let { (x, y) -> sendBones(BoneEvent.MOVE, x, y) }
                         }
                         ch.consume()
                     }
-                    n(last).let { (x, y) -> rig(if (cancelled) RigEvent.CANCEL else RigEvent.UP, x, y) }
+                    n(last).let { (x, y) -> sendBones(if (cancelled) BoneEvent.CANCEL else BoneEvent.UP, x, y) }
                 }
             }
-            .pointerInput(placing, rigActive) {
-                if (rigActive) return@pointerInput
+            .pointerInput(placing, boneActive) {
+                if (boneActive) return@pointerInput
             detectTapGestures { p ->
                 val s = src
                 val fr = frameRect(size.width.toFloat(), size.height.toFloat(), 12.dp.toPx())
@@ -326,8 +326,8 @@ fun PreviewCanvas(
         drawPreviewBackground(r0, background, custom, matte)
         // the physics drag moves the picture, not the frame
         val r = if (shift.first == 0f && shift.second == 0f) r0 else r0.translate(shift.first * r0.width, shift.second * r0.height)
-        // rig tool: the element's own picture where it reaches past the frame, faint
-        if (!eyedrop && showRig) overlay.rig?.ghost?.let { g ->
+        // bone tool: the element's own picture where it reaches past the frame, faint
+        if (!eyedrop && showBones) overlay.boneSystem?.ghost?.let { g ->
             val nc = drawContext.canvas.nativeCanvas
             nc.save()
             nc.clipOutRect(r.left, r.top, r.right, r.bottom)
@@ -347,7 +347,7 @@ fun PreviewCanvas(
             )
         }
         // Weight mode: the painted weights in the bones' colors over the picture
-        if (!eyedrop) overlay.rig?.weights?.let { g ->
+        if (!eyedrop) overlay.boneSystem?.weights?.let { g ->
             val nc = drawContext.canvas.nativeCanvas
             nc.save()
             nc.translate(r.left, r.top)
@@ -362,7 +362,7 @@ fun PreviewCanvas(
         )
         val box = overlay.box?.takeIf { boxOn && !eyedrop }
         // (bones hidden: cuts being drawn still show)
-        if (!eyedrop) drawOverlay((if (showRig) overlay else overlay.copy(rig = overlay.rig?.takeIf { it.cutting }?.copy(joints = emptyList(), bones = emptyList(), weights = null))).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing, prefs.boneOpacity, prefs.boneOthersOpacity)
+        if (!eyedrop) drawOverlay((if (showBones) overlay else overlay.copy(boneSystem = overlay.boneSystem?.takeIf { it.cutting }?.copy(joints = emptyList(), bones = emptyList(), weights = null))).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing, prefs.boneOpacity, prefs.boneOthersOpacity)
         if (box != null) drawTransformBox(BoxOnScreen(box, r, size, density), accent)
         if (emitter != EmitterEdit.NONE && !eyedrop) overlay.emitter?.let { drawEmitter(EmitterOnScreen(it, emitter, r, density)) }
     }
@@ -449,27 +449,27 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
     }
     o.pivots.forEach { mark(it, diamond = true) }
     o.anchors.forEach { mark(it, diamond = false) }
-    o.rig?.let { drawRig(it, ::pt, accent, measurer, bones, otherBones) }
+    o.boneSystem?.let { drawBones(it, ::pt, accent, measurer, bones, otherBones) }
 }
 
 /**
- * The rig. Bones mode: bones from thin and dotted (floppy) to thick (stiff), wavy the springier they are. Everywhere else
+ * The bones. Bones mode: bones from thin and dotted (floppy) to thick (stiff), wavy the springier they are. Everywhere else
  * triangles from root to tip, outlined so they show on any color; Brush and Tune draw the line on top (it shows what is
- * edited there). Joints as rings (the selected one filled). A bit see-through while the rig tool is closed.
+ * edited there). Joints as rings (the selected one filled). A bit see-through while the bone tool is closed.
  */
-private fun DrawScope.drawRig(
-    rig: RigMarks, pt: (Float, Float) -> Offset, accent: Color, measurer: TextMeasurer,
+private fun DrawScope.drawBones(
+    boneSystem: BoneMarks, pt: (Float, Float) -> Offset, accent: Color, measurer: TextMeasurer,
     /** How strongly the bones show, and (while one is picked) the others ([com.subspace.stickerlab.data.AppSettings.boneOpacity]). */
     opacity: Float, others: Float,
 ) {
-    val full = (if (rig.editing) 1f else 0.8f) * opacity
-    val faint = full * if (rig.bones.any { it.selected }) others else 1f
-    val triangles = !rig.editing || rig.mode != RigMode.BONES
-    val lines = !triangles || rig.mode == RigMode.BRUSH || rig.mode == RigMode.WIRE
+    val full = (if (boneSystem.editing) 1f else 0.8f) * opacity
+    val faint = full * if (boneSystem.bones.any { it.selected }) others else 1f
+    val triangles = !boneSystem.editing || boneSystem.mode != BoneMode.BONES
+    val lines = !triangles || boneSystem.mode == BoneMode.BRUSH || boneSystem.mode == BoneMode.WIRE
     val boneColor = Color(0xFFFFB300)
     val stretchGreen = Color(0xFF00E676)
     val squishRed = Color(0xFFFF1744)
-    for (b in rig.bones) {
+    for (b in boneSystem.bones) {
         val a = if (b.selected) full else faint
         val p = pt(b.x1, b.y1); val q = pt(b.x2, b.y2)
         if (b.plain) {
@@ -540,7 +540,7 @@ private fun DrawScope.drawRig(
         }
     }
     // names of selected bones (when they are set to show them)
-    for (b in rig.bones) {
+    for (b in boneSystem.bones) {
         val name = b.label ?: continue
         val p = pt((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2)
         val label = measurer.measure(name, TextStyle(fontSize = 11.sp, color = Color.White))
@@ -553,8 +553,8 @@ private fun DrawScope.drawRig(
         drawText(label, topLeft = tl)
     }
     // angle limits: how far each bone may swing (strong while painting limits)
-    val limitMode = rig.limitsStrong && rig.editing
-    for (b in rig.bones) {
+    val limitMode = boneSystem.limitsStrong && boneSystem.editing
+    for (b in boneSystem.bones) {
         val arc = b.arc?.takeIf { !b.plain || limitMode } ?: continue
         val c = pt(arc.cx, arc.cy)
         val r = arc.r * (pt(1f, 0f).x - pt(0f, 0f).x)
@@ -565,7 +565,7 @@ private fun DrawScope.drawRig(
         drawArc(col.copy(alpha = (if (limitMode) 0.35f else 0.14f) * a), arc.start, arc.sweep, true, tl, sz)
         drawArc(col.copy(alpha = (if (limitMode) 0.9f else 0.35f) * a), arc.start, arc.sweep, true, tl, sz, style = Stroke(1.5.dp.toPx()))
     }
-    for (j in rig.joints) {
+    for (j in boneSystem.joints) {
         val p = pt(j.x, j.y)
         val r = (if (j.selected) 7 else 5.5f).toFloat().dp.toPx()
         val a = if (j.selected) full else faint
@@ -574,14 +574,14 @@ private fun DrawScope.drawRig(
         drawCircle(boneColor.copy(alpha = a), r, p, style = Stroke(2.dp.toPx()))
     }
     // Connect: the new bone being pulled from a joint
-    rig.link?.let { (a, b) ->
+    boneSystem.link?.let { (a, b) ->
         val p = pt(a.first, a.second); val q = pt(b.first, b.second)
         drawLine(Color.Black.copy(alpha = 0.45f), p, q, 4.dp.toPx(), cap = StrokeCap.Round)
         drawLine(Color(0xFF69F0AE), p, q, 2.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
         drawCircle(Color(0xFF69F0AE), 9.dp.toPx(), p, style = Stroke(2.dp.toPx()))
     }
     fun closed(line: List<Pair<Float, Float>>) = Path().apply { line.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }; close() }
-    for (area in rig.parts) {
+    for (area in boneSystem.parts) {
         // its lines put together: one outline around what is left
         var path = Path()
         for ((line, add) in area.lines) if (line.size > 2) path = Path.combine(
@@ -595,7 +595,7 @@ private fun DrawScope.drawRig(
     }
     fun open(line: List<Pair<Float, Float>>) = Path().apply { line.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
     // the cuts in the picture: strong while they are drawn, else a hint
-    val strong = rig.mode == RigMode.SPLIT
+    val strong = boneSystem.mode == BoneMode.SPLIT
     val dashes = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx()))
     fun cut(line: List<Pair<Float, Float>>, picked: Boolean) {
         val path = open(line)
@@ -604,18 +604,18 @@ private fun DrawScope.drawRig(
         drawPath(path, Color.Black.copy(alpha = 0.6f * k), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
         drawPath(path, Color(0xFFFF5252).copy(alpha = k), style = Stroke(2.dp.toPx(), pathEffect = dashes))
     }
-    rig.cuts.forEach { (line, picked) -> cut(line, picked) }
-    if (rig.cutting) { if (rig.lasso.size > 1) cut(rig.lasso, false) }
-    else if (rig.lasso.size > 1) {
-        val path = closed(rig.lasso)
-        drawPath(path, (rig.lassoColor?.let { Color(it) } ?: accent).copy(alpha = 0.25f))
+    boneSystem.cuts.forEach { (line, picked) -> cut(line, picked) }
+    if (boneSystem.cutting) { if (boneSystem.lasso.size > 1) cut(boneSystem.lasso, false) }
+    else if (boneSystem.lasso.size > 1) {
+        val path = closed(boneSystem.lasso)
+        drawPath(path, (boneSystem.lassoColor?.let { Color(it) } ?: accent).copy(alpha = 0.25f))
         drawPath(path, Color.Black.copy(alpha = 0.5f), style = Stroke(3.5.dp.toPx()))
         drawPath(path, Color.White, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
     }
-    rig.finger?.let { (x, y) ->
+    boneSystem.finger?.let { (x, y) ->
         val p = pt(x, y)
-        val r = rig.radius * (pt(1f, 0f).x - pt(0f, 0f).x)
-        val c = if (rig.mode == RigMode.CUT) Color(0xFFFF5252) else Color.White
+        val r = boneSystem.radius * (pt(1f, 0f).x - pt(0f, 0f).x)
+        val c = if (boneSystem.mode == BoneMode.CUT) Color(0xFFFF5252) else Color.White
         drawCircle(Color.Black.copy(alpha = 0.4f), r, p, style = Stroke(3.dp.toPx()))
         drawCircle(c, r, p, style = Stroke(1.5.dp.toPx()))
     }
@@ -624,7 +624,7 @@ private fun DrawScope.drawRig(
 /** Around what is picked while several bones or areas are. */
 private val PICKED = Color(0xFF40C4FF)
 
-/** How far the rig tool may zoom out (to edit joints outside the frame). */
+/** How far the bone tool may zoom out (to edit joints outside the frame). */
 const val RIG_MIN_ZOOM = 0.3f
 
 private fun fitRect(r: Rect, w: Int, h: Int): Rect {

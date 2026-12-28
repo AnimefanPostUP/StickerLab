@@ -17,7 +17,7 @@ enum class BoneMove(val label: String) {
 /**
  * The math behind grabbing a bone in the bone animation: from a pose (the turn and stretch of every
  * tree bone, as [Jiggle.pose] takes them) and a target for the tip of one bone to the new pose.
- * Everything is in the rig's local frame units (the joints' own units, a frame is 1 wide).
+ * Everything is in the bone system's local frame units (the joints' own units, a frame is 1 wide).
  */
 object BoneDrag {
     const val MIN_STRETCH = -0.8f

@@ -10,9 +10,9 @@ import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -43,7 +43,7 @@ class TwoFingerCancelTest : RealEditor() {
     @Test fun slidersAndWires() {
         val link = GLink("a", "value", "b", "value")
         val g = NodeGraph(listOf(GNode("a", "value", 0f, 0f), GNode("b", "map_range", 200f, 0f), GNode("o", NodeLib.OUTPUT, 420f, 0f)), listOf(link))
-        open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.SHAPE, mods = listOf(VisualMod.create(ModType.NODE_FX).copy(id = "twofinger", graph = g, params = mapOf("a.value" to 0.5f)))))))
+        open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.SHAPE, mods = listOf(Effect.create(EffectType.NODE_FX).copy(id = "twofinger", graph = g, params = mapOf("a.value" to 0.5f)))))))
         prefs.update { it.copy(panelHeightDp = 560, nodeDock = false) }; idle()
         settings(); click("Edit nodes"); find("Map range"); idle(20)
         val was = m()

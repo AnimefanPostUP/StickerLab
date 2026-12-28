@@ -34,7 +34,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.MotionSpecs
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import com.subspace.stickerlab.ui.common.HueRow
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.Tracks
@@ -70,7 +70,7 @@ internal fun TriedSettings(
             val (elId, what) = trying ?: (null to "")
             val el = elId?.let { ui.doc.element(it) }
             val mod = if (el != null && what.startsWith("fx:")) el.mods.firstOrNull { it.id == what.removePrefix("fx:") } else null
-            // one tried in an Effect stack node: it lives in the node
+            // one tried in an Effects node: it lives in the node
             val stackFx = if (el != null && what.startsWith("st:")) vm.triedStackFx() else null
             val motion = if (el != null && what.startsWith("mo:")) what.removePrefix("mo:") else null
             val title = when {
@@ -123,10 +123,10 @@ internal fun TriedSettings(
 /** The sliders, choices and colors of tried effect [m], changed by [set] (live only). */
 @Composable
 private fun TriedEffectSettings(
-    m: VisualMod, columns: Int, onColor: (com.subspace.stickerlab.ui.common.ColorRequest) -> Unit,
+    m: Effect, columns: Int, onColor: (com.subspace.stickerlab.ui.common.ColorRequest) -> Unit,
     /** The effect as it is when asked (the color picker stays open while its colors change); null = gone. */
-    now: () -> VisualMod?,
-    setColor: (key: String, argb: Int) -> Unit, set: (VisualMod) -> Unit,
+    now: () -> Effect?,
+    setColor: (key: String, argb: Int) -> Unit, set: (Effect) -> Unit,
 ) {
     val spec = m.spec
     val shown = spec.params.filter { p -> p.visible?.invoke { k -> m.p(k) } != false }
@@ -150,7 +150,7 @@ private fun TriedEffectSettings(
 
 /** The picker's request for color [key] of tried effect [m]: with the effect's other colors to switch to, as for an added one. */
 internal fun triedColor(
-    m: VisualMod, key: String, now: () -> VisualMod?,
+    m: Effect, key: String, now: () -> Effect?,
     onColor: (com.subspace.stickerlab.ui.common.ColorRequest) -> Unit, setColor: (key: String, argb: Int) -> Unit,
 ): com.subspace.stickerlab.ui.common.ColorRequest {
     val colors = m.spec.colors.filter { !it.hidden }

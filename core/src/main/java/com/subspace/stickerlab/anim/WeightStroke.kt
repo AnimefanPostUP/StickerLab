@@ -2,7 +2,7 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.CurvePoint
 import com.subspace.stickerlab.data.CurveShapes
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.TimeCurve
 import com.subspace.stickerlab.data.WeightMap
 import kotlin.math.hypot
@@ -27,7 +27,7 @@ object BrushFalloff {
  * same however fast it goes. With a [mask] it stays on the part of the picture it began on: neither what the brush covers
  * across a transparent gap nor what the finger passes over there is painted.
  */
-class WeightStroke(start: WeightMap, private val rig: Rig, private val mask: PictureMask?) {
+class WeightStroke(start: WeightMap, private val boneSystem: BoneSystem, private val mask: PictureMask?) {
     /** The map painted (finer than an older one), its channels and shares. */
     val map: WeightMap
     val channels: List<String>
@@ -37,7 +37,7 @@ class WeightStroke(start: WeightMap, private val rig: Rig, private val mask: Pic
     @Synchronized fun changed(): IntArray? = dirty.also { dirty = null }
 
     init {
-        val (g, c) = Weights.withAllBones(Weights.decode(start), start.res, start.channels, rig)
+        val (g, c) = Weights.withAllBones(Weights.decode(start), start.res, start.channels, boneSystem)
         channels = c
         val res = max(start.res, Weights.PAINT_RES)
         f = if (res == start.res) g.copyOf() else Weights.resized(g, start.res, c.size, res)
@@ -101,7 +101,7 @@ class WeightStroke(start: WeightMap, private val rig: Rig, private val mask: Pic
         val res = map.res
         val cw = (map.x1 - map.x0) / res; val ch = (map.y1 - map.y0) / res
         val s = scratch ?: FloatArray(f.size).also { scratch = it }
-        Weights.dab(map, f, channels, rig, b.channel, b.op, x, y, b.radius, b.strength, b.more, b.target, dx, dy, only, SPACING * 3f, s, b.falloff)
+        Weights.dab(map, f, channels, boneSystem, b.channel, b.op, x, y, b.radius, b.strength, b.more, b.target, dx, dy, only, SPACING * 3f, s, b.falloff)
         fun cx(v: Float) = ((v - map.x0) / cw).toInt().coerceIn(0, res - 1)
         fun cy(v: Float) = ((v - map.y0) / ch).toInt().coerceIn(0, res - 1)
         val l = cx(x - b.radius); val t = cy(y - b.radius); val r = cx(x + b.radius); val o = cy(y + b.radius)

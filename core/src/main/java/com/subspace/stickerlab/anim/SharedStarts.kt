@@ -50,7 +50,7 @@ class SharedStarts(private val nodes: NodePool) {
         return sf.finish().also { (it as? NodeLayer)?.area = s.layer.area?.let { a -> android.graphics.Rect(a).apply { offset(pad - s.pad, pad - s.pad) } } }
     }
 
-    /** Scenes being recorded, one inside the other (a mask, a grab pass…). */
+    /** Scenes being recorded, one inside the other (a mask, a grab write…). */
     var scenes = 0
 
     /** All that was recorded is drawn: only the starts of elements [ids] are needed on. Returns what is left takes (bytes). */

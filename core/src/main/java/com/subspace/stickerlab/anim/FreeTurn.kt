@@ -4,9 +4,9 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TimeCurve
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -15,8 +15,8 @@ import kotlin.math.sin
 
 /** Those that replace the picture but go on past the element's box, or light the frame around it. */
 private val BEYOND = setOf(
-    ModType.COMET_TAIL, ModType.PARADE, ModType.CONGA_LINE, ModType.FLOATING_COPIES, ModType.TUMBLE_COPIES, ModType.RUBBER_SNAP_IN, ModType.WHIP_CUT_LEFT,
-    ModType.FRIDGE_LIGHT, ModType.AQUARIUM_GLOW, ModType.COPIER_SCAN, ModType.WELDING,
+    EffectType.COMET_TAIL, EffectType.PARADE, EffectType.CONGA_LINE, EffectType.FLOATING_COPIES, EffectType.TUMBLE_COPIES, EffectType.RUBBER_SNAP_IN, EffectType.WHIP_CUT_LEFT,
+    EffectType.FRIDGE_LIGHT, EffectType.AQUARIUM_GLOW, EffectType.COPIER_SCAN, EffectType.WELDING,
 )
 
 /**
@@ -24,7 +24,7 @@ private val BEYOND = setOf(
  * it, and the result turned forth. What fills the frame is drawn that much smaller first that its corners still cover the
  * frame turned, with the size of its parts as it was.
  */
-internal fun Effects.drawFree(m: VisualMod, deg: Float, ctx: ModContext, c: Canvas): Effects.Out {
+internal fun Effects.drawFree(m: Effect, deg: Float, ctx: EffectContext, c: Canvas): Effects.Out {
     if (abs(deg) < 0.05f) return drawEffect(m, ctx, c)
     val a = Math.toRadians(deg.toDouble()); val ca = abs(cos(a)).toFloat(); val sa = abs(sin(a)).toFloat()
     val wide = m.blend != ModBlend.REPLACE || m.spec.blend != ModBlend.REPLACE || m.type in BEYOND

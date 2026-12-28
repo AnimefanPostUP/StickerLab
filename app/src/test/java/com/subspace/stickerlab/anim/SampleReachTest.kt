@@ -16,7 +16,7 @@ import org.robolectric.annotation.GraphicsMode
 class SampleReachTest {
     private val n = 160
 
-    private fun holes(under: VisualMod, fx: VisualMod, onCamera: Boolean, t: Float = 0f, alpha: Int = 250): Float {
+    private fun holes(under: Effect, fx: Effect, onCamera: Boolean, t: Float = 0f, alpha: Int = 250): Float {
         val bg = Element(id = "p", kind = ElementKind.BACKGROUND, mods = listOf(under) + if (onCamera) emptyList() else listOf(fx))
         val cam = Element(id = AnimDoc.CAMERA_ID, kind = ElementKind.CAMERA, mods = if (onCamera) listOf(fx) else emptyList())
         val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
@@ -32,19 +32,19 @@ class SampleReachTest {
         "PEEKABOO_REACT", "CONFUSED_SPIN",
     )
 
-    private val wall get() = VisualMod.create(ModType.WORD_WALLPAPER)
+    private val wall get() = Effect.create(EffectType.WORD_WALLPAPER)
 
     @Test fun peepholesSeeTheWallpaperToTheirRim() {
-        for (type in listOf(ModType.PEEPHOLE, ModType.PEEPHOLE_FISH)) for (camera in listOf(false, true)) {
-            val h = holes(wall, VisualMod.create(type), camera)
+        for (type in listOf(EffectType.PEEPHOLE, EffectType.PEEPHOLE_FISH)) for (camera in listOf(false, true)) {
+            val h = holes(wall, Effect.create(type), camera)
             assertTrue("$type camera=$camera: ${(h * 100).toInt()}% empty", h < 0.01f)
         }
     }
 
     @Test fun zoomsAndShakesToo() {
-        for (type in listOf(ModType.PULL_BACK_REVEAL, ModType.ROLL_REVEAL, ModType.DUTCH_HOLD, ModType.HANDHELD_RUN, ModType.WAVE))
+        for (type in listOf(EffectType.PULL_BACK_REVEAL, EffectType.ROLL_REVEAL, EffectType.DUTCH_HOLD, EffectType.HANDHELD_RUN, EffectType.WAVE))
             for (camera in listOf(false, true)) for (t in listOf(0f, 0.3f, 0.6f)) {
-                val h = holes(wall, VisualMod.create(type), camera, t)
+                val h = holes(wall, Effect.create(type), camera, t)
                 assertTrue("$type camera=$camera at $t: ${(h * 100).toInt()}% empty", h < 0.02f)
             }
     }
@@ -52,11 +52,11 @@ class SampleReachTest {
     /** Every distorting effect over the wallpaper: what is left empty (transitions aside). */
     @Test fun allDistortions() {
         val bad = ArrayList<String>()
-        for (type in ModType.entries) {
-            val spec = ModSpecs.spec(type)
+        for (type in EffectType.entries) {
+            val spec = EffectSpecs.spec(type)
             val warp = GenFx.kernel(type) is GenK.Warp
-            if (spec.group == ModGroup.TRANSITION || !(warp || spec.group == ModGroup.DISTORT)) continue
-            fun worst() = listOf(0f, 0.27f, 0.6f).maxOf { holes(wall, VisualMod.create(type), false, it, 16) }
+            if (spec.group == EffectGroup.TRANSITION || !(warp || spec.group == EffectGroup.DISTORT)) continue
+            fun worst() = listOf(0f, 0.27f, 0.6f).maxOf { holes(wall, Effect.create(type), false, it, 16) }
             SampleReach.enabled = false
             val before = try { worst() } finally { SampleReach.enabled = true }
             val after = worst()

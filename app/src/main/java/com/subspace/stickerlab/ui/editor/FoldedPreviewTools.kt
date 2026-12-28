@@ -10,7 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Visibility
@@ -102,7 +101,6 @@ internal fun FoldedPreviewTools(
                 trailingIcon = { if (on) Icon(Icons.Filled.Check, "On", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) },
                 enabled = enabled, onClick = { onClick(); open = false },
             )
-            item("Selected element alone", Icons.Filled.CenterFocusWeak, ui.solo) { vm.setSolo(!ui.solo) }
             item("Zoom and pan the view", Icons.Filled.LockOpen, unlocked) { onUnlock(!unlocked) }
             if (onFit != null) item("Fit the frame again", Icons.Filled.CenterFocusStrong, false) { onFit() }
             item("Show and hide…", Icons.Filled.Visibility, false) { parts = true }

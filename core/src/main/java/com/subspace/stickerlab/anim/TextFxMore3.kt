@@ -18,8 +18,8 @@ import com.subspace.stickerlab.anim.TextFxMore2.hsv
 import com.subspace.stickerlab.anim.TextFxMore2.letterIn
 import com.subspace.stickerlab.anim.TextFxMore2.smooth
 import com.subspace.stickerlab.anim.TextFxMore2.turnAbout
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -50,13 +50,13 @@ object TextFxMore3 {
         return o
     }
 
-    fun apply(m: VisualMod, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco): Boolean {
+    fun apply(m: Effect, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco): Boolean {
         when (m.type) {
-            ModType.TEXT_MOVES -> moves(m, tt, l, looks)
-            ModType.TEXT_ENTER -> enter(m, tt, l, looks, deco)
-            ModType.TEXT_REVEAL -> reveal(m, tt, l, looks, deco)
-            ModType.TEXT_FILL -> fill(m, tt, l, looks, deco)
-            ModType.TEXT_EXTRAS -> extras(m, tt, l, looks, deco)
+            EffectType.TEXT_MOVES -> moves(m, tt, l, looks)
+            EffectType.TEXT_ENTER -> enter(m, tt, l, looks, deco)
+            EffectType.TEXT_REVEAL -> reveal(m, tt, l, looks, deco)
+            EffectType.TEXT_FILL -> fill(m, tt, l, looks, deco)
+            EffectType.TEXT_EXTRAS -> extras(m, tt, l, looks, deco)
             else -> return false
         }
         return true
@@ -74,7 +74,7 @@ object TextFxMore3 {
         val midX = (left + right) / 2; val midY = (top + bottom) / 2
     }
 
-    private fun moves(m: VisualMod, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>) {
+    private fun moves(m: Effect, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>) {
         val b = Box(l); val gl = b.gl; val h = b.h; val n = gl.size
         val a = m.p("amount"); val sp = m.i("speed").coerceAtLeast(1); val u = frac(sp * tt)
         val back = m.p("reverse") > 0.5f; val seed = m.i("seed")
@@ -160,7 +160,7 @@ object TextFxMore3 {
 
     private fun flipped(s: String): String = if (s.uppercase() == s) s.lowercase() else s.uppercase()
 
-    private fun enter(m: VisualMod, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco) {
+    private fun enter(m: Effect, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco) {
         val b = Box(l); val gl = b.gl; val h = b.h; val n = gl.size
         val a = m.p("amount"); val way = if (m.p("reverse") > 0.5f) -1f else 1f
         val kind = m.i("kind"); val word = if (kind == 6) words(l) else null
@@ -234,7 +234,7 @@ object TextFxMore3 {
     }
 
     /** The letters fall onto a heap one by one, then hop from it to their places; at the end back onto it, and it drops away. */
-    private fun pile(m: VisualMod, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, b: Box) {
+    private fun pile(m: Effect, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, b: Box) {
         val h = b.h; val n = b.gl.size; val a = m.p("amount"); val u = frac(tt * m.i("speed").coerceAtLeast(1)); val hold = m.p("hold").coerceIn(0f, 0.9f); val travel = (1f - hold) / 2f
         val leaves = u >= travel + hold; val p = if (u < travel) u / travel else if (!leaves) 1f else (1f - u) / travel
         if (p >= 1f) return
@@ -271,7 +271,7 @@ object TextFxMore3 {
     /** Noise that is itself again after a loop, moving around a small circle. */
     private fun drift(x: Float, y: Float, ph: Float, s: Int, r: Float = 0.8f) = Px.fbm(x + r * cos(TAU * ph), y + r * sin(TAU * ph), s)
 
-    private fun reveal(m: VisualMod, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco) {
+    private fun reveal(m: Effect, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco) {
         val b = Box(l); val gl = b.gl; val h = b.h; val n = gl.size
         val kind = m.i("kind"); val seed = m.i("seed"); val c1 = m.c("color"); val c2 = m.c("color2")
         val on = FloatArray(n) { letterIn(m, tt, TextFxMore.ordered(m, it, n), n) }
@@ -344,7 +344,7 @@ object TextFxMore3 {
         }
     }
 
-    private fun fill(m: VisualMod, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco) {
+    private fun fill(m: Effect, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco) {
         val b = Box(l); val h = b.h; val kind = m.i("kind"); val s = m.i("seed"); val sp = m.i("speed"); val ph = sp * tt
         val k = m.p("amount"); val c1 = m.c("color"); val c2 = m.c("color2")
         val own = l.settings.colorArgb
@@ -403,7 +403,7 @@ object TextFxMore3 {
         if (kind == 4) looks.forEach { it.color = null }
     }
 
-    private fun extras(m: VisualMod, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco) {
+    private fun extras(m: Effect, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco) {
         val b = Box(l); val gl = b.gl; val h = b.h; val n = gl.size
         val k = m.p("amount"); val sp = m.i("speed").coerceAtLeast(1); val u = frac(sp * tt); val sz = m.p("size"); val c1 = m.c("color"); val c2 = m.c("color2")
         when (m.i("kind")) {

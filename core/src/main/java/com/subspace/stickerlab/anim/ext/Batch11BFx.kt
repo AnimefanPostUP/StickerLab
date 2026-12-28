@@ -13,8 +13,8 @@ import android.graphics.Shader
 import android.graphics.SweepGradient
 import com.subspace.stickerlab.data.AnchorMode
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.acos
@@ -58,12 +58,12 @@ private fun Gx.bK11FramePoint(fx: Float, fy: Float) =
         ?: android.graphics.PointF(frame.left + frame.width() * fx, frame.top + frame.height() * fy)
 
 internal fun GenReg.batch11BFx() {
-    val O = ModGroup.OVERLAY
-    val K = ModGroup.REACTION
+    val O = EffectGroup.OVERLAY
+    val K = EffectGroup.REACTION
     fun cnt(label: String, def: Int, mx: Int) = n("count", label, 1, mx, def, TrackHint.PLAIN)
 
     fx(
-        ModType.WATER_BALLOON_BURST, "Water balloon burst", K,
+        EffectType.WATER_BALLOON_BURST, "Water balloon burst", K,
         "A water balloon swells, then bursts into spraying droplets.",
         listOf(amount(def = 0.9f), cnt("Droplets", 70, 180), size("Balloon size", 0.45f), speed("Bursts / loop", 1, 4, 1), seed(),
             f("reach", "Spray", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("gravity", "Falls", -1f, 3f, 1f, TrackHint.HEIGHT), n("shreds", "Rubber shreds", 0, 16, 6, TrackHint.PLAIN),
@@ -134,7 +134,7 @@ internal fun GenReg.batch11BFx() {
         anchor = "Burst point",
     )
     fx(
-        ModType.FEATHER_FIGHT, "Feather pillow fight", O,
+        EffectType.FEATHER_FIGHT, "Feather pillow fight", O,
         "Feathers puffing and floating in the air.",
         listOf(amount(def = 0.95f), cnt("Puffs", 3, 8), size("Feather size", 0.45f), speed("Puffs / loop", 1, 4, 1), seed(),
             n("per", "Feathers per puff", 4, 40, 18, TrackHint.PLAIN), f("reach", "Spread", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("fall", "Falls", -2f, 3f, 1f, TrackHint.HEIGHT),
@@ -181,7 +181,7 @@ internal fun GenReg.batch11BFx() {
         colors = listOf(col("color", "Feathers", 0xFFFFFCF4)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.SOAP_FOAM, "Soap foam float", O,
+        EffectType.SOAP_FOAM, "Soap foam float", O,
         "White foam clumps rising and popping.",
         listOf(amount(def = 0.9f), cnt("Clumps", 10, 30), size("Clump size", 0.5f), speed("Rises / loop", 1, 4, 1), seed(),
             n("bubbles", "Bubbles per clump", 3, 30, 16, TrackHint.PLAIN), f("rise", "Rise", -2f, 2.5f, 1f, TrackHint.HEIGHT), f("rainbow", "Rainbow shimmer", 0f, 1f, 0f, TrackHint.RAINBOW),
@@ -230,7 +230,7 @@ internal fun GenReg.batch11BFx() {
         colors = listOf(col("color", "Foam", 0xFFF4FAFF), col("edge", "Outline", 0xFF5F86B8)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.DRAGONFLIES, "Dragonfly flight", O,
+        EffectType.DRAGONFLIES, "Dragonfly flight", O,
         "Iridescent insects darting in loops.",
         listOf(amount(def = 0.95f), cnt("Dragonflies", 6, 16), size("Size", 0.45f), n("darts", "Darts / loop", 2, 8, 4, TrackHint.SPEED), ang("hue", "Hue shift", 0f), seed(),
             f("range", "Dart distance", 0.2f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("variety", "Color variety", 0f, 1f, 1f, TrackHint.HUE), f("wings", "Wing length", 0.5f, 2f, 1f, TrackHint.WIDTH, "×%.2f"),
@@ -289,7 +289,7 @@ internal fun GenReg.batch11BFx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.MOTH_SWARM, "Moth swarm light", K,
+        EffectType.MOTH_SWARM, "Moth swarm light", K,
         "Moths circling a bright point.",
         listOf(amount(def = 0.95f), cnt("Moths", 14, 40), size("Moth size", 0.45f), f("light", "Light", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Laps / loop", 1, 5, 2), seed(),
             f("reach", "Flight distance", 0.4f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), b("reverse", "Circle the other way", false),
@@ -340,7 +340,7 @@ internal fun GenReg.batch11BFx() {
         anchor = "Light",
     )
     fx(
-        ModType.BAT_COLONY, "Bat colony exit", O,
+        EffectType.BAT_COLONY, "Bat colony exit", O,
         "Dark bats streaming across the sky.",
         listOf(amount(def = 0.95f), cnt("Bats", 44, 160), size("Bat size", 0.45f), f("height", "Stream height", 0f, 1f, 0.3f), speed("Passes / loop", 1, 4, 1), seed(),
             ch("dir", "Direction", 0, "To the right", "To the left"), f("spread", "Stream width", 0.2f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("wave", "Wave height", 0f, 4f, 1f, TrackHint.HEIGHT),
@@ -388,7 +388,7 @@ internal fun GenReg.batch11BFx() {
         colors = listOf(col("color", "Bats", 0xFF17101F)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.MURMURATION, "Starling murmuration", O,
+        EffectType.MURMURATION, "Starling murmuration", O,
         "A flock shaping flowing waves.",
         listOf(amount(def = 0.9f), cnt("Birds", 700, 1800), size("Flock thickness", 0.5f), f("wave", "Wave height", 0f, 1f, 0.5f), speed("Passes / loop", 1, 3, 1), seed(),
             ch("dir", "Direction", 0, "To the right", "To the left"), f("height", "Height", 0f, 1f, 0.48f, TrackHint.HEIGHT), f("bird", "Bird size", 0.5f, 4f, 1f, TrackHint.WIDTH, "×%.2f"),
@@ -425,7 +425,7 @@ internal fun GenReg.batch11BFx() {
         colors = listOf(col("color", "Birds", 0xFF15131F)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FILM_DUST_PASS, "Film dust pass", O,
+        EffectType.FILM_DUST_PASS, "Film dust pass", O,
         "Little white hairs and specks flick across.",
         listOf(amount(def = 0.85f), cnt("Specks", 30, 100), n("hairs", "Hairs", 0, 12, 4, TrackHint.PLAIN), n("flicks", "Flicks / loop", 4, 30, 16, TrackHint.SPEED), seed(),
             f("size", "Speck size", 0.4f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("hair", "Hair length", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), n("scratches", "Scratches", 0, 8, 1, TrackHint.PLAIN),
@@ -480,7 +480,7 @@ internal fun GenReg.batch11BFx() {
         colors = listOf(col("color", "Dust", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.DIRTY_WINDSHIELD, "Dirty windshield", K,
+        EffectType.DIRTY_WINDSHIELD, "Dirty windshield", K,
         "Grime streaks that a wiper clears and refills.",
         listOf(amount(def = 0.8f), f("grime", "Grime", 0f, 1f, 0.6f, TrackHint.OPACITY), b("blade", "Show wiper", true), speed("Wipes / loop", 1, 4, 1), seed(),
             ch("pivot", "Wiper turns", 0, "In the middle", "At the left", "At the right"), n("spots", "Mud spots", 0, 20, 7, TrackHint.PLAIN),
@@ -554,7 +554,7 @@ internal fun GenReg.batch11BFx() {
         colors = listOf(col("color", "Grime", 0xFF7A5A30), col("wiper", "Wiper", 0xFF15151A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.STEAM_MIRROR, "Steamed bathroom mirror", K,
+        EffectType.STEAM_MIRROR, "Steamed bathroom mirror", K,
         "A fogged surface with a finger-wiped streak.",
         listOf(amount(def = 0.85f), size("Streak width", 0.5f), f("drops", "Droplets", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Wipes / loop", 1, 3, 1), seed(),
             ch("drawing", "Finger draws", 0, "Heart", "Spiral", "Star", "Zigzag"), f("runs", "Running water", 0f, 3f, 1f, TrackHint.HEIGHT), b("finger", "Show the finger", true),
@@ -648,7 +648,7 @@ internal fun GenReg.batch11BFx() {
         colors = listOf(col("color", "Fog", 0xFFD3E0E8), col("skin", "Finger", 0xFFE9A988)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.RAIN_ON_CAMERA, "Rain on camera", K,
+        EffectType.RAIN_ON_CAMERA, "Rain on camera", K,
         "Running droplets distorting the view.",
         listOf(amount(def = 0.9f), cnt("Drops", 26, 80), size("Drop size", 0.45f), f("lens", "Distortion", 0f, 1f, 0.6f), speed("Runs / loop", 1, 4, 1), seed(),
             f("spray", "Fine spray", 0f, 4f, 1f, TrackHint.PLAIN), f("run", "Run length", 0.3f, 2f, 1f, TrackHint.HEIGHT, "×%.2f"), f("wind", "Slant", -1f, 1f, 0f, TrackHint.ANGLE),
@@ -730,7 +730,7 @@ internal fun GenReg.batch11BFx() {
         colors = listOf(col("color", "Water", 0xFFBFD8EC)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.CRACKED_SCREEN, "Cracked screen overlay", K,
+        EffectType.CRACKED_SCREEN, "Cracked screen overlay", K,
         "Spider cracks spreading from an impact.",
         listOf(amount(def = 0.95f), n("rays", "Cracks", 5, 24, 13, TrackHint.PLAIN), size("Reach", 0.6f), speed("Hits / loop", 0, 3, 1), seed(), lineW(),
             f("jag", "Jagged", 0f, 2.5f, 1f, TrackHint.NOISE), f("web", "Rings", 0f, 1f, 0.7f, TrackHint.PLAIN), f("shards", "Glass shards", 0f, 1f, 0.28f, TrackHint.PLAIN),

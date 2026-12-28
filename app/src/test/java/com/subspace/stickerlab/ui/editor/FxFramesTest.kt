@@ -2,8 +2,8 @@ package com.subspace.stickerlab.ui.editor
 
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Migration
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 /** The preview in an effect's header: the effect with its settings, a few frames of the loop. */
 @RunWith(RobolectricTestRunner::class)
 class FxFramesTest : RealEditor() {
-    private val hue = VisualMod.create(ModType.RAINBOW); private val glow = VisualMod.create(ModType.GLOW)
+    private val hue = Effect.create(EffectType.RAINBOW); private val glow = Effect.create(EffectType.GLOW)
     private val doc = Migration.upgrade(AnimDoc.NEW).let { d -> d.updateElement(d.elements.first().id) { it.copy(mods = listOf(hue.copy(on = false), glow)) } }
 
     @Test fun framesSpreadOverTheLoop() {

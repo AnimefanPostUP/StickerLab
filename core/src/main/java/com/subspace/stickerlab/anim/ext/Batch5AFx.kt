@@ -4,8 +4,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -96,24 +96,24 @@ internal fun Gx.d5(): FloatArray {
     val tn = Turn1(if (m.spec.param("turn") != null) p("turn") else 0f)
     v[4] = tn.c; v[5] = tn.s
     when (m.type) {
-        ModType.DOT_TRAILS -> put(p("dot"), ip("shape"), p("back"), p("shrink"))
-        ModType.BYZANTINE_ICON -> put(p("frame"), p("glint"), ip("shape"))
-        ModType.AZULEJO_TILES -> put(ip("motif"), ip("tones"), p("grout"))
-        ModType.STENCIL_LAYERS_POP -> put(p("bridges"), p("bright"))
-        ModType.WAX_RELIEF -> put(p("uneven"), p("shine"), p("rim"))
-        ModType.ZENTANGLE_FILL -> put(ip("only"), p("weight"))
-        ModType.FLIPBOOK_PENCIL -> put(p("ghost"), p("hatch"), p("press"))
-        ModType.LASER_CUT_LAYERS -> put(p("grain"), if (p("shadow") == 0.48f) 0.52f else 1f - p("shadow"))
-        ModType.STICKY_NOTE_WALL -> put(p("mixed"), p("tilt"), p("note"))
-        ModType.DOMINO_PORTRAIT -> put(p("tint"), ip("lay"), p("pip"))
-        ModType.DICE_MOSAIC -> put(p("rolls"), p("die"), p("pip"))
-        ModType.ORIGAMI_FACETS -> put(p("crease"), p("wide"))
-        ModType.RIBBON_WEAVE -> put(p("gapW"), ip("weave"), p("sheen"), if (p("gapW") == 0.07f) 0.93f else 1f - p("gapW"))
-        ModType.WIREFRAME_MESH -> put(ip("shape"), p("keep"), p("glow"))
-        ModType.CONTOUR_CARDS -> put(p("shadow"), p("light"), p("bounce"))
-        ModType.FRIDGE_MAGNETS -> put(p("mixed"), p("thick"), ip("board"), p("tilt"))
-        ModType.STAMP_COLLAGE -> put(p("tilt"), p("mark"), p("tint"))
-        ModType.RECORD_GROOVES -> put(p("groove"), p("gloss"), p("middle"))
+        EffectType.DOT_TRAILS -> put(p("dot"), ip("shape"), p("back"), p("shrink"))
+        EffectType.BYZANTINE_ICON -> put(p("frame"), p("glint"), ip("shape"))
+        EffectType.AZULEJO_TILES -> put(ip("motif"), ip("tones"), p("grout"))
+        EffectType.STENCIL_LAYERS_POP -> put(p("bridges"), p("bright"))
+        EffectType.WAX_RELIEF -> put(p("uneven"), p("shine"), p("rim"))
+        EffectType.ZENTANGLE_FILL -> put(ip("only"), p("weight"))
+        EffectType.FLIPBOOK_PENCIL -> put(p("ghost"), p("hatch"), p("press"))
+        EffectType.LASER_CUT_LAYERS -> put(p("grain"), if (p("shadow") == 0.48f) 0.52f else 1f - p("shadow"))
+        EffectType.STICKY_NOTE_WALL -> put(p("mixed"), p("tilt"), p("note"))
+        EffectType.DOMINO_PORTRAIT -> put(p("tint"), ip("lay"), p("pip"))
+        EffectType.DICE_MOSAIC -> put(p("rolls"), p("die"), p("pip"))
+        EffectType.ORIGAMI_FACETS -> put(p("crease"), p("wide"))
+        EffectType.RIBBON_WEAVE -> put(p("gapW"), ip("weave"), p("sheen"), if (p("gapW") == 0.07f) 0.93f else 1f - p("gapW"))
+        EffectType.WIREFRAME_MESH -> put(ip("shape"), p("keep"), p("glow"))
+        EffectType.CONTOUR_CARDS -> put(p("shadow"), p("light"), p("bounce"))
+        EffectType.FRIDGE_MAGNETS -> put(p("mixed"), p("thick"), ip("board"), p("tilt"))
+        EffectType.STAMP_COLLAGE -> put(p("tilt"), p("mark"), p("tint"))
+        EffectType.RECORD_GROOVES -> put(p("groove"), p("gloss"), p("middle"))
         else -> {}
     }
     return v
@@ -138,10 +138,10 @@ internal fun Gx.stencilOff5(k: Int): Pair<Float, Float> {
 }
 
 fun GenReg.batch5AFx() {
-    val S = ModGroup.STYLIZE
+    val S = EffectGroup.STYLIZE
 
     fx(
-        ModType.DOT_TRAILS, "Dot trails", S,
+        EffectType.DOT_TRAILS, "Dot trails", S,
         "Concentric trails of round dots that follow the outline and march along it.",
         listOf(amount(def = 1f), n("rings", "Outer rings", 1, 6, 3, TrackHint.PLAIN), size("Dot size", 0.35f), speed("March", -8, 8, 2),
             ch("shape", "Dots", 0, "Round", "Squares", "Dashes"), f("dot", "Dot fill", 0.4f, 1.3f, 1f, TrackHint.WIDTH, "×%.2f"), f("shrink", "Outer dots shrink", 0f, 1f, 0.45f), f("back", "Darken inside", 0f, 1f, 0.82f, TrackHint.OPACITY)),
@@ -178,7 +178,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.BYZANTINE_ICON, "Byzantine gold icon", S,
+        EffectType.BYZANTINE_ICON, "Byzantine gold icon", S,
         "Flat figures on tiny gold leaf tiles that catch a moving glint.",
         listOf(amount(def = 1f), size("Tile size", 0.45f), speed("Glints", -6, 6, 1), seed(),
             ch("shape", "Background", 0, "Arch", "Rectangle", "Oval", "None"), f("frame", "Border width", 0f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("glint", "Glint strength", 0f, 2.5f, 1f, TrackHint.EXPOSURE, "×%.2f"), f("outline", "Outline", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -223,7 +223,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.ROSEMALING, "Rosemaling flourish", S,
+        EffectType.ROSEMALING, "Rosemaling flourish", S,
         "Painted folk scrolls and petals curl over the edges of the shape.",
         listOf(amount(def = 1f), n("count", "Flourishes", 3, 10, 5, TrackHint.PLAIN), size("Size", 0.5f), speed("Sway / loop", 0, 6, 1),
             n("petals", "Petals", 1, 11, 5, TrackHint.PLAIN), f("fan", "Petal fan", 0.2f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("curl", "Curl", 0f, 1.8f, 1f, TrackHint.PLAIN, "×%.2f"), f("thick", "Scroll thickness", 0.3f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("out", "Distance from the middle", 0f, 0.8f, 0.47f, TrackHint.WIDTH)),
@@ -233,7 +233,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.AZULEJO_TILES, "Azulejo tiles", S,
+        EffectType.AZULEJO_TILES, "Azulejo tiles", S,
         "Blue-and-white glazed square tiles with a painted corner motif.",
         listOf(amount(def = 1f), size("Tile size", 0.4f), speed("Glaze sweeps", -6, 6, 1),
             ch("motif", "Motif", 0, "Corner flowers", "Diamonds", "Circles", "None"), n("tones", "Blue tones", 1, 8, 3, TrackHint.PLAIN), f("grout", "Joint width", 0f, 6f, 1f, TrackHint.WIDTH, "×%.2f"), ang("turn", "Tile angle", 0f)),
@@ -274,7 +274,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.STENCIL_LAYERS_POP, "Stencil layers pop", S,
+        EffectType.STENCIL_LAYERS_POP, "Stencil layers pop", S,
         "Three hard stencil layers that slide into register one after another.",
         listOf(amount(def = 1f), size("Slide", 0.4f), speed("Pops / loop", 1, 6, 1),
             ang("way", "Slide direction", 0f), f("bridges", "Stencil bridges", 0f, 0.5f, 0.07f, TrackHint.WIDTH), f("bright", "Darker layers cover", -0.35f, 0.4f, 0f, TrackHint.EXPOSURE)),
@@ -303,7 +303,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.WAX_RELIEF, "Wax seal relief", S,
+        EffectType.WAX_RELIEF, "Wax seal relief", S,
         "The picture stamped as a single-color relief into glossy sealing wax.",
         listOf(amount(def = 1f), size("Seal size", 0.5f), f("depth", "Depth", 0f, 1f, 0.6f), speed("Light sways", 0, 6, 1), seed(),
             f("uneven", "Uneven edge", 0f, 4f, 1f, TrackHint.NOISE, "×%.2f"), f("rim", "Rim height", 0f, 2.5f, 0.9f, TrackHint.HEIGHT), f("shine", "Shine", 0f, 1.5f, 0.45f, TrackHint.EXPOSURE)),
@@ -352,7 +352,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.ZENTANGLE_FILL, "Zentangle fill", S,
+        EffectType.ZENTANGLE_FILL, "Zentangle fill", S,
         "Each color region filled with its own doodled black-and-white pattern.",
         listOf(amount(def = 1f), size("Pattern size", 0.4f), speed("Redraws", 0, 8, 2), seed(),
             ch("only", "Pattern", 0, "One per color", "Stripes", "Grid", "Rings", "Dots", "Waves", "Scales"), f("weight", "Line weight", -0.1f, 0.25f, 0f, TrackHint.WIDTH), f("outline", "Outline", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -398,7 +398,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.FLIPBOOK_PENCIL, "Flip book pencil", S,
+        EffectType.FLIPBOOK_PENCIL, "Flip book pencil", S,
         "Pencil frames with faint ghost lines of the drawing before.",
         listOf(amount(def = 1f), f("swing", "Movement", 0f, 1f, 0.7f), f("wobble", "Line wobble", 0f, 1f, 0.5f), speed("Flips", 0, 6, 1), seed(),
             f("ghost", "Ghost lines", 0f, 2f, 1f, TrackHint.OPACITY, "×%.2f"), f("press", "Pencil pressure", 0.2f, 5f, 1f, TrackHint.CONTRAST, "×%.2f"), f("hatch", "Hatching width", 0f, 1f, 0.3f, TrackHint.WIDTH)),
@@ -437,7 +437,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.LENTICULAR_CARD, "Lenticular card", S,
+        EffectType.LENTICULAR_CARD, "Lenticular card", S,
         "Fine vertical ridges that switch between two color versions as it tilts.",
         listOf(amount(def = 1f), size("Ridge width", 0.4f), f("shift", "Second version hue", -180f, 180f, 150f, TrackHint.HUE), speed("Tilts", 1, 8, 1),
             f("relief", "Ridge depth", 0f, 2f, 1f, TrackHint.CONTRAST, "×%.2f"), f("gloss", "Gloss", 0f, 1f, 0.3f, TrackHint.EXPOSURE), ang("turn", "Ridge angle", 0f)),
@@ -461,7 +461,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.LASER_CUT_LAYERS, "Laser cut layers", S,
+        EffectType.LASER_CUT_LAYERS, "Laser cut layers", S,
         "Stacked laser-cut wooden sheets, one per brightness level.",
         listOf(amount(def = 1f), n("levels", "Sheets", 3, 7, 5, TrackHint.PLAIN), size("Sheet thickness", 0.5f), speed("Light sways", 0, 6, 1), seed(),
             f("shadow", "Shadow", 0f, 1f, 0.48f, TrackHint.OPACITY), f("grain", "Wood grain", 0f, 5f, 1f, TrackHint.NOISE, "×%.2f"), f("burnW", "Burnt edge width", 0f, 5f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -492,7 +492,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.STICKY_NOTE_WALL, "Sticky note wall", S,
+        EffectType.STICKY_NOTE_WALL, "Sticky note wall", S,
         "The picture rebuilt from a grid of fluttering square paper notes.",
         listOf(amount(def = 1f), size("Note size", 0.4f), f("flutter", "Flutter", 0f, 1f, 0.6f), speed("Flutters", 0, 8, 2), seed(),
             f("mixed", "Colorful paper", 0f, 1f, 0f, TrackHint.SATURATION), f("tilt", "Crooked", 0f, 4f, 1f, TrackHint.NOISE, "×%.2f"), f("note", "Note overlap", 0.3f, 0.66f, 0.53f, TrackHint.WIDTH)),
@@ -537,7 +537,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.DOMINO_PORTRAIT, "Domino portrait", S,
+        EffectType.DOMINO_PORTRAIT, "Domino portrait", S,
         "Domino tiles whose pip counts follow the brightness.",
         listOf(amount(def = 1f), size("Tile size", 0.35f), ch("style", "Tiles", 1, "Black", "Ivory"), speed("Ripples", -6, 6, 1),
             ch("lay", "Laid", 0, "Upright", "Flat"), f("pip", "Pip size", 0.4f, 1.15f, 1f, TrackHint.WIDTH, "×%.2f"), f("tint", "Picture color", 0f, 1f, 0f, TrackHint.SATURATION)),
@@ -581,7 +581,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.DICE_MOSAIC, "Dice mosaic", S,
+        EffectType.DICE_MOSAIC, "Dice mosaic", S,
         "Dice faces chosen by brightness, a few re-rolling each beat.",
         listOf(amount(def = 1f), size("Die size", 0.4f), f("tint", "Picture color", 0f, 1f, 0.75f), speed("Beats", 0, 6, 2), seed(),
             f("rolls", "Dice re-rolled", 0f, 1f, 0.14f), f("die", "Die fill", 0.5f, 1.06f, 1f, TrackHint.WIDTH, "×%.2f"), f("pip", "Pip size", 0.4f, 1.2f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -622,7 +622,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.ORIGAMI_FACETS, "Origami facets", S,
+        EffectType.ORIGAMI_FACETS, "Origami facets", S,
         "Folded paper triangles, each lit as its own crease.",
         listOf(amount(def = 1f), size("Fold size", 0.4f), f("fold", "Fold depth", 0f, 1f, 0.6f), speed("Light turns", -4, 4, 1), seed(),
             f("crease", "Crease strength", 0f, 4f, 1f, TrackHint.CONTRAST, "×%.2f"), f("wide", "Crease width", 0.3f, 6f, 1f, TrackHint.WIDTH, "×%.2f"), ang("turn", "Fold angle", 0f)),
@@ -655,7 +655,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.RIBBON_WEAVE, "Ribbon weave portrait", S,
+        EffectType.RIBBON_WEAVE, "Ribbon weave portrait", S,
         "Wide satin ribbons woven over and under with a sliding sheen.",
         listOf(amount(def = 1f), size("Ribbon width", 0.4f), speed("Sheen", -6, 6, 1),
             ch("weave", "Weave", 0, "Plain", "Twill", "Basket"), f("gapW", "Gap between ribbons", 0f, 0.35f, 0.07f, TrackHint.WIDTH), f("sheen", "Sheen strength", 0f, 1.5f, 0.55f, TrackHint.EXPOSURE), ang("turn", "Weave angle", 0f)),
@@ -691,7 +691,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.WIREFRAME_MESH, "Wireframe mesh", S,
+        EffectType.WIREFRAME_MESH, "Wireframe mesh", S,
         "A glowing triangle mesh bent by the picture's brightness.",
         listOf(amount(def = 1f), size("Mesh size", 0.35f), f("bend", "Relief", 0f, 1f, 0.6f), speed("Waves", -6, 6, 1),
             ch("shape", "Mesh of", 0, "Triangles", "Squares", "Lines"), f("thick", "Line thickness", 0.3f, 6f, 1f, TrackHint.WIDTH, "×%.2f"), f("glow", "Glow", 0f, 1f, 0.4f, TrackHint.EXPOSURE), f("keep", "Picture color", 0f, 1f, 0.6f, TrackHint.SATURATION)),
@@ -724,7 +724,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.CONTOUR_CARDS, "Contour stack cards", S,
+        EffectType.CONTOUR_CARDS, "Contour stack cards", S,
         "Posterized levels lifted off each other with small drop shadows.",
         listOf(amount(def = 1f), n("levels", "Levels", 2, 6, 4, TrackHint.PLAIN), size("Lift", 0.5f), speed("Bounces", 0, 6, 1),
             f("shadow", "Shadow", 0f, 2f, 1f, TrackHint.OPACITY, "×%.2f"), f("light", "Light edge", 0f, 0.8f, 0.3f, TrackHint.EXPOSURE), f("bounce", "Bounce strength", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
@@ -760,7 +760,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.FRIDGE_MAGNETS, "Magnetic letters", S,
+        EffectType.FRIDGE_MAGNETS, "Magnetic letters", S,
         "Chunky plastic magnet shapes in bright colors covering the picture.",
         listOf(amount(def = 1f), size("Letter size", 0.4f), speed("Jiggles", 0, 6, 1), seed(),
             f("thick", "Letter thickness", 0.4f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f"), f("tilt", "Crooked", 0f, 4f, 1f, TrackHint.NOISE, "×%.2f"), f("mixed", "Toy colors", 0f, 1f, 0.14f, TrackHint.SATURATION), b("board", "Board behind", true)),
@@ -799,7 +799,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.STAMP_COLLAGE, "Stamp collage", S,
+        EffectType.STAMP_COLLAGE, "Stamp collage", S,
         "Overlapping little postage stamps tinted by the picture.",
         listOf(amount(def = 1f), size("Stamp size", 0.4f), speed("Settles", 0, 6, 1), seed(),
             f("tilt", "Crooked", 0f, 2.5f, 1f, TrackHint.NOISE, "×%.2f"), f("mark", "Postmarks", 0f, 1f, 0.35f), f("tint", "Ink tint", 0f, 1f, 0.16f, TrackHint.SATURATION)),
@@ -857,7 +857,7 @@ fun GenReg.batch5AFx() {
     )
 
     fx(
-        ModType.RECORD_GROOVES, "Vinyl record grooves", S,
+        EffectType.RECORD_GROOVES, "Vinyl record grooves", S,
         "The picture pressed into spinning concentric grooves with a glossy wedge.",
         listOf(amount(def = 1f), size("Groove spacing", 0.3f), speed("Turns", -6, 6, 1),
             f("big", "Record size", 0.3f, 0.75f, 0.56f, TrackHint.WIDTH), f("middle", "Label size", 0f, 0.7f, 0.24f, TrackHint.WIDTH), f("groove", "Groove width", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("gloss", "Gloss", 0f, 3f, 1f, TrackHint.EXPOSURE, "×%.2f")),

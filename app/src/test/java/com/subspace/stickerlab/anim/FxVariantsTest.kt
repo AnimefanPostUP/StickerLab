@@ -18,10 +18,10 @@ import java.io.File
 class FxVariantsTest {
     private val n = 96
 
-    private fun shot(m: VisualMod, i: Int = 3): Bitmap {
+    private fun shot(m: Effect, i: Int = 3): Bitmap {
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 8), elements = listOf(
             // text effects work on letters: only a Text element shows them
-            if (ModSpecs.spec(m.type).group == ModGroup.TEXT) {
+            if (EffectSpecs.spec(m.type).group == EffectGroup.TEXT) {
                 Element(id = "a", kind = ElementKind.TEXT, text = TextSettings(text = "AB 12"), transform = Transform(x = 0.5f, y = 0.5f, size = 0.8f), mods = listOf(m))
             } else {
                 Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.3f), mods = listOf(m))
@@ -32,7 +32,7 @@ class FxVariantsTest {
 
     @Test fun everyVariantNamesRealSettingsAndOneFamily() {
         val wrong = ArrayList<String>()
-        val seen = HashMap<ModType, ModType>()
+        val seen = HashMap<EffectType, EffectType>()
         for (f in FxVariants.families) {
             assertTrue("two families of ${f.head}", FxVariants.families.count { it.head == f.head } == 1)
             assertEquals("names of ${f.head}", f.variants.size, f.variants.map { it.name }.toSet().size)
@@ -40,7 +40,7 @@ class FxVariantsTest {
                 seen.put(t, f.head)?.let { wrong += "$t is in ${it} and ${f.head}" }
             }
             for (v in f.variants) {
-                val spec = ModSpecs.spec(v.type)
+                val spec = EffectSpecs.spec(v.type)
                 for ((k, value) in v.params) {
                     val p = spec.param(k)
                     if (p == null) wrong += "${f.head}/${v.name}: no setting $k in ${v.type}"
@@ -57,7 +57,7 @@ class FxVariantsTest {
         val failed = ArrayList<String>()
         val same = ArrayList<String>()
         for (f in FxVariants.families) {
-            val base = VisualMod.create(f.head)
+            val base = Effect.create(f.head)
             val plain = shot(base)
             for (v in f.variants) {
                 val made = FxVariants.apply(base, v)
@@ -76,7 +76,7 @@ class FxVariantsTest {
         for ((style, list) in BgVariants.own) {
             val i = BgStyles.indexOf(style)
             if (i < 0) { wrong += "no style $style"; continue }
-            val m = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to i.toFloat()))
+            val m = Effect.create(EffectType.BACKGROUND).copy(params = mapOf("style" to i.toFloat()))
             val all = FxVariants.of(m, emptyList())
             if (all.map { it.name }.toSet().size != all.size) wrong += "$style: a name twice"
             if (!all[0].let { FxVariants.isAt(m, it) }) wrong += "$style: Default is not lit"
@@ -94,7 +94,7 @@ class FxVariantsTest {
     @Test fun backgroundTilesShowOnlyTheBackground() {
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
         val i = BgStyles.indexOf("Terrazzo"); val st = BgStyles.get(i)
-        val m = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to i.toFloat(), "speed" to 0f), colors = mapOf("c1" to st.colors[0], "c2" to st.colors[1], "c3" to st.colors[2]))
+        val m = Effect.create(EffectType.BACKGROUND).copy(params = mapOf("style" to i.toFloat(), "speed" to 0f), colors = mapOf("c1" to st.colors[0], "c2" to st.colors[1], "c3" to st.colors[2]))
         val b = StylePreviews.variant(ctx, m)!!; val s = b.width; val px = IntArray(s * s)
         BgStyles.renderInto(px, st, s, s, s / 2f, s / 2f, s.toFloat(), 0f, 0, 0.5f, 0f, 0.5f, 0.1f, 0, st.colors[0], st.colors[1], st.colors[2])
         val off = px.indices.count { k -> (0..2).any { q -> kotlin.math.abs(((px[k] ushr (8 * q)) and 255) - ((b.getPixel(k % s, k / s) ushr (8 * q)) and 255)) > 40 } }
@@ -102,21 +102,21 @@ class FxVariantsTest {
     }
 
     @Test fun typedWordsStayAcrossVariants() {
-        val type = ModType.entries.first { ModSpecs.spec(it).text?.isNotEmpty() == true }
-        val typed = VisualMod.create(type).copy(text = "my words")
+        val type = EffectType.entries.first { EffectSpecs.spec(it).text?.isNotEmpty() == true }
+        val typed = Effect.create(type).copy(text = "my words")
         assertEquals("my words", FxVariants.apply(typed, FxVariant("x", type)).text)
-        assertEquals(ModSpecs.spec(type).text, FxVariants.apply(VisualMod.create(type), FxVariant("x", type)).text)
+        assertEquals(EffectSpecs.spec(type).text, FxVariants.apply(Effect.create(type), FxVariant("x", type)).text)
     }
 
     @Test fun savedVariantsComeBack() {
         val file = File.createTempFile("fxp", ".json").also { it.delete() }
-        val m = VisualMod.create(ModType.GLOW).let { it.copy(opacity = 0.5f, params = mapOf(it.spec.params[0].key to it.spec.params[0].max)) }
+        val m = Effect.create(EffectType.GLOW).let { it.copy(opacity = 0.5f, params = mapOf(it.spec.params[0].key to it.spec.params[0].max)) }
         FxPresetStore(file).add("Mine", m)
         val back = FxPresetStore(file).saved.value
         assertEquals(listOf("Mine"), back.map { it.name })
-        val offered = FxVariants.of(ModType.GLOW, back).last()
+        val offered = FxVariants.of(EffectType.GLOW, back).last()
         assertEquals("Mine", offered.name)
-        val made = FxVariants.apply(VisualMod.create(ModType.GLOW), offered)
+        val made = FxVariants.apply(Effect.create(EffectType.GLOW), offered)
         assertEquals(m.params, made.params)
         assertEquals(0.5f, made.opacity, 1e-6f)
         FxPresetStore(file).remove(back[0].id)

@@ -10,7 +10,7 @@ import org.robolectric.RobolectricTestRunner
 class VariantMenuTest : RealEditor() {
     /** The variant and saving it are in the card's ⋯ menu, not among its settings. */
     @Test fun variantsAreInTheMenu() {
-        open(AnimDoc(elements = listOf(Element(id = "r", kind = ElementKind.BACKGROUND, mods = listOf(VisualMod.create(ModType.MASK).copy(id = "k"))))))
+        open(AnimDoc(elements = listOf(Element(id = "r", kind = ElementKind.BACKGROUND, mods = listOf(Effect.create(EffectType.MASK).copy(id = "k"))))))
         settings(); find("Look")
         assertTrue(nodes().none { text(it).startsWith("Variant: ") })
         click("Variant / copy")

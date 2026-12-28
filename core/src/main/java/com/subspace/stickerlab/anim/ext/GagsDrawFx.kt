@@ -8,8 +8,8 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -57,7 +57,7 @@ internal val PROPS = arrayOf("Rage quit controller", "Mic drop", "Share arrow", 
 
 internal fun GenReg.gagsDrawFx() {
     fx(
-        ModType.HAND_GAG, "Hand gag", ModGroup.REACTION, "Cartoon hands: a facepalm, a slow clap, waving, hiding the face, a cheering crowd.",
+        EffectType.HAND_GAG, "Hand gag", EffectGroup.REACTION, "Cartoon hands: a facepalm, a slow clap, waving, hiding the face, a cheering crowd.",
         listOf(ch("kind", "Hands", 0, *HAND_GAGS), size("Hand size", 0.4f), speed("Times / loop", 1, 8, 2), amount(def = 0.6f), n("count", "Hands", 3, 16, 7, TrackHint.PLAIN).forKinds(4), b("reverse", "Other side", false).forKinds(0, 2, 5)),
         draw { c, p ->
             val r = gagR(); val s = r * (0.3f + 0.7f * this.p("size")); val skin = ownCol("color", 0xFFFFC98F); val q = fr(n * t); val way = if (this.p("reverse") > 0.5f) -1f else 1f
@@ -105,7 +105,7 @@ internal fun GenReg.gagsDrawFx() {
         colors = listOf(col("color", "Hands (alpha 0 = its own)", 0x00FFC98F), col("color2", "Impact (alpha 0 = its own)", 0x00FFE14D)), blend = ModBlend.OVER, clip = false, anchor = "Where",
     )
     fx(
-        ModType.BREATH_STREAM, "Breath & streams", ModGroup.REACTION, "Something comes out: a rainbow, fire, icy breath, rivers of tears, a sigh, a whistle, a kiss.",
+        EffectType.BREATH_STREAM, "Breath & streams", EffectGroup.REACTION, "Something comes out: a rainbow, fire, icy breath, rivers of tears, a sigh, a whistle, a kiss.",
         listOf(ch("kind", "What", 0, *STREAMS), amount("Length", 0.6f), speed("Times / loop", 1, 8, 2), size("Width", 0.4f), ang(label = "Direction", def = 20f), seed()),
         draw { c, p ->
             val r = gagR(); val kind = i("kind"); val a = if (kind == 3) anchorAt(0.5f, 0.38f) else anchorAt(0.5f, 0.6f); val len = r * (0.6f + 1.6f * amt); val wd = r * (0.12f + 0.45f * this.p("size"))
@@ -167,7 +167,7 @@ internal fun GenReg.gagsDrawFx() {
         colors = listOf(col("color", "Color (alpha 0 = its own)", 0x00FF8A1A)), blend = ModBlend.OVER, clip = false, anchor = "Mouth",
     )
     fx(
-        ModType.STATUS_AURA, "Status aura", ModGroup.REACTION, "Signs rising (or sinking) in a colored glow: power up, power down, healing, aww, likes.",
+        EffectType.STATUS_AURA, "Status aura", EffectGroup.REACTION, "Signs rising (or sinking) in a colored glow: power up, power down, healing, aww, likes.",
         listOf(ch("kind", "Status", 0, *AURAS), amount("Glow", 0.6f), n("count", "Signs", 1, 24, 9, TrackHint.PLAIN), size("Sign size", 0.4f), speed("Rises / loop", 1, 6, 1), seed()),
         draw { c, p ->
             val r = gagR(); val kind = i("kind"); val z = r * (0.08f + 0.2f * this.p("size")); val path = Path(); val mx = bounds.centerX(); val down = kind == 1
@@ -204,7 +204,7 @@ internal fun GenReg.gagsDrawFx() {
         colors = listOf(col("color", "Main color (alpha 0 = its own)", 0x00FFC83D), col("color2", "Second color (alpha 0 = its own)", 0x00FFF3B0)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FLYING_PROP, "Thrown prop", ModGroup.REACTION, "Something is dropped or thrown: a controller in a rage, the microphone, a share arrow, a phone.",
+        EffectType.FLYING_PROP, "Thrown prop", EffectGroup.REACTION, "Something is dropped or thrown: a controller in a rage, the microphone, a share arrow, a phone.",
         listOf(ch("kind", "Prop", 0, *PROPS), size("Size", 0.4f), speed("Throws / loop", 1, 4, 1), amount("Power", 0.6f), b("reverse", "Other side", false), b("flash", "Flash at the impact", true)),
         draw { c, p ->
             val r = gagR(); val s = r * (0.25f + 0.55f * this.p("size")); val q = fr(n * t); val way = if (this.p("reverse") > 0.5f) -1f else 1f; val a = anchorAt(0.5f + way * 0.35f, 0.5f); val path = Path(); val kind = i("kind")
@@ -238,7 +238,7 @@ internal fun GenReg.gagsDrawFx() {
         colors = listOf(col("color", "Prop (alpha 0 = its own)", 0x0039404E), col("color2", "Flash & dust (alpha 0 = its own)", 0x00FF2A2A)), blend = ModBlend.OVER, clip = false, anchor = "Thrown from",
     )
     fx(
-        ModType.GAG_RAIN, "Gag overload", ModGroup.MEME, "Too much of it: eyes all over the element, frying emoji raining down, a rainbow beam with a spinning record.",
+        EffectType.GAG_RAIN, "Gag overload", EffectGroup.MEME, "Too much of it: eyes all over the element, frying emoji raining down, a rainbow beam with a spinning record.",
         listOf(ch("kind", "What", 0, "Eyes everywhere", "Fried emoji rain", "Rainbow beam & record"), n("count", "How many", 3, 40, 14, TrackHint.PLAIN).forKinds(0, 1), size("Size", 0.4f), speed("Times / loop", 1, 6, 1), amount(def = 0.7f), seed()),
         draw { c, p ->
             val r = gagR(); val mx = bounds.centerX(); val my = bounds.centerY(); val path = Path(); val z = r * (0.08f + 0.25f * this.p("size"))

@@ -23,7 +23,7 @@ import com.subspace.stickerlab.data.GPort
 import com.subspace.stickerlab.data.GRef
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.NodeSides
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -201,23 +201,39 @@ internal class ScopeView(val g: NodeGraph, val scope: String?, layoutOf: (GNode)
         outCard?.let { put(SCOPE_OUT, Rect(it.x, it.y, it.x + it.w, it.y + it.h)) }
     }
 
+    private val cards: Map<String, Rect> by lazy { boxes() }
+
+    /** How link [l] (running [e]) is drawn here: the style and its corners. A diagonal one: straight or curved, as [between] finds. */
+    fun route(l: GLink, e: Pair<Offset, Offset>, lane: Float? = l.lane): Pair<Int, List<Offset>> {
+        val (aSide, bSide) = vert(l)
+        return between(e.first, e.second, g.styleOf(l), aSide, bSide, lane, setOf(g.shownAs(l.from, scope) ?: SCOPE_IN, g.shownAs(l.to, scope) ?: SCOPE_OUT))
+    }
+
+    /** A wire from [a] to [b] in [style]; [own]: the cards it hangs on (they are not in its way). */
+    fun between(a: Offset, b: Offset, style: Int, aSide: Int, bSide: Int, lane: Float? = null, own: Set<String> = emptySet()): Pair<Int, List<Offset>> =
+        if (style == NodeGraph.WIRE_DIAGONAL) diagonal(a, b, aSide, bSide, cards.filterKeys { it !in own }.values, cards.filterKeys { it in own }.values)
+        else style to wireCorners(a, b, lane, style, aSide, bSide, g.wireSlope)
+
+    /** Link [l] as a polyline, for hit tests. */
+    fun polyline(l: GLink, e: Pair<Offset, Offset>): List<Offset> = route(l, e).let { (style, c) -> wirePolyline(c, style) }
+
     /** The real nodes standing behind items [items] (nodes, and every node of a group card). */
     fun realNodes(items: Set<String>): Set<String> = g.nodes.filter { n -> n.id in items || items.any { g.group(it) != null && g.inGroup(n.id, it) } }.map { it.id }.toSet()
 }
 
-/** A wire shown: link [l], where it starts and ends, its [corners] ([wireCorners]) and its ends' types ([to]: what comes in, for an input of any type). */
-internal data class WireRoute(val l: GLink, val ends: Pair<Offset, Offset>, val corners: List<Offset>, val from: ST, val to: ST)
+/** A wire shown: link [l], where it starts and ends, its [corners] ([wireCorners]), the [style] it is drawn in ([ScopeView.route]) and its ends' types ([to]: what comes in, for an input of any type). */
+internal data class WireRoute(val l: GLink, val ends: Pair<Offset, Offset>, val corners: List<Offset>, val from: ST, val to: ST, val style: Int)
 
 /** The wires of [v] with where they run; [lane]: a wire whose lane is being dragged, and where to. */
 internal class Wires(v: ScopeView, lane: Pair<GLink, Float>?) {
     val routes: List<WireRoute> = v.shown().map { (l, e) ->
-        val (a, b) = v.vert(l)
         val from = NodeCompiler.outType(v.g, l.from, l.out)
         val to = v.g.node(l.to)?.let { NodeLib.of(it)?.input(l.input)?.type }?.takeIf { it != ST.ANY } ?: from
-        WireRoute(l, e, wireCorners(e.first, e.second, lane?.takeIf { it.first.same(l) }?.second ?: l.lane, v.g.styleOf(l), a, b, v.g.wireSlope), from, to)
+        val (style, corners) = v.route(l, e, lane?.takeIf { it.first.same(l) }?.second ?: l.lane)
+        WireRoute(l, e, corners, from, to, style)
     }
     /** The upright parts the other wires hop over. */
-    val uprights: Uprights = uprightsOf(routes.filter { v.g.styleOf(it.l) != NodeGraph.WIRE_CURVED }.map { it.corners })
+    val uprights: Uprights = uprightsOf(routes.filter { it.style != NodeGraph.WIRE_CURVED }.map { it.corners })
 }
 
 /** [g] with [src] linked to [dst] (shown in [scope]); unchanged when it cannot be. */
@@ -284,6 +300,48 @@ internal fun wireCorners(a: Offset, b: Offset, lane: Float?, style: Int, aSide: 
     }
 }
 
+/** A diagonal wire is straight up to this length (canvas dp) and this many degrees off its sockets' way out; else curved. */
+internal const val DIAGONAL_MAX = 340f
+internal const val DIAGONAL_ANGLE = 60f
+
+/**
+ * A diagonal wire ([NodeGraph.WIRE_DIAGONAL]): straight when it is short, not too steep and no card of [others] is in its way;
+ * else a curve, bent as little as gets it past them and the cards it hangs on ([own]) (none does: the plain curve). Its style and corners.
+ */
+internal fun diagonal(a: Offset, b: Offset, aSide: Int, bSide: Int, others: Collection<Rect>, own: Collection<Rect>): Pair<Int, List<Offset>> {
+    val d = b - a; val len = d.getDistance()
+    val na = normal(aSide); val nb = normal(bSide)
+    val steep = kotlin.math.cos(Math.toRadians(DIAGONAL_ANGLE.toDouble())).toFloat() * len
+    val flat = d.x * na.x + d.y * na.y >= steep && -(d.x * nb.x + d.y * nb.y) >= steep
+    if (len < WIRE_NEAR || len <= DIAGONAL_MAX && flat && others.none { cuts(it.deflate(2f), a, b) }) return NodeGraph.WIRE_STRAIGHT to listOf(a, b)
+    val plain = wireCorners(a, b, null, NodeGraph.WIRE_CURVED, aSide, bSide)
+    val (c1, c2) = curveHandles(plain)
+    val across = if (upright(aSide) && upright(bSide)) Offset(1f, 0f) else Offset(0f, 1f)
+    val boxes = others.map { it.inflate(6f) } + own.map { it.deflate(3f) }
+    // (its first and last bit may touch the cards it hangs on)
+    fun free(c: List<Offset>) = wirePolyline(c, NodeGraph.WIRE_CURVED).let { l -> l.subList(1, l.size - 1).zipWithNext().none { (p, q) -> boxes.any { cuts(it, p, q) } } }
+    if (free(plain)) return NodeGraph.WIRE_CURVED to plain
+    for (k in 1..12) for (sign in intArrayOf(1, -1)) {
+        val c = listOf(a, c1 + across * (sign * k * 60f), c2 + across * (sign * k * 60f), b)
+        if (free(c)) return NodeGraph.WIRE_CURVED to c
+    }
+    return NodeGraph.WIRE_CURVED to plain
+}
+
+/** Whether the line from [a] to [b] runs through [r]. */
+private fun cuts(r: Rect, a: Offset, b: Offset): Boolean {
+    if (r.width <= 0f || r.height <= 0f) return false
+    var t0 = 0f; var t1 = 1f
+    val d = b - a
+    fun clip(p: Float, q: Float): Boolean {
+        if (p == 0f) return q >= 0f
+        val t = q / p
+        if (p < 0f) t0 = max(t0, t) else t1 = min(t1, t)
+        return t0 <= t1
+    }
+    return clip(-d.x, a.x - r.left) && clip(d.x, r.right - a.x) && clip(-d.y, a.y - r.top) && clip(d.y, r.bottom - a.y)
+}
+
 /** How far a wire runs straight out of a top / bottom socket before it turns. */
 private const val STUB = 16f
 
@@ -343,11 +401,12 @@ internal const val WIRE_NEAR = 56f
 
 private fun near(a: Offset, b: Offset) = (b - a).getDistance() < WIRE_NEAR
 
-/** A wire as a polyline (a curve sampled), for hit tests. */
-internal fun wirePolyline(a: Offset, b: Offset, lane: Float?, style: Int, aSide: Int = NodeSides.RIGHT, bSide: Int = NodeSides.LEFT, slope: Float = 0f): List<Offset> {
+/** A wire with corners [c] ([wireCorners]) as a polyline (a curve sampled), for hit tests. */
+internal fun wirePolyline(c: List<Offset>, style: Int): List<Offset> {
+    val a = c.first(); val b = c.last()
     if (near(a, b)) return listOf(a, b)
-    if (style != NodeGraph.WIRE_CURVED) return wireCorners(a, b, lane, style, aSide, bSide, slope)
-    val (c1, c2) = curveHandles(wireCorners(a, b, lane, style, aSide, bSide))
+    if (style != NodeGraph.WIRE_CURVED) return c
+    val (c1, c2) = curveHandles(c)
     return (0..16).map { i ->
         val t = i / 16f; val u = 1 - t
         Offset(
@@ -477,9 +536,8 @@ internal fun insideLasso(poly: List<Offset>, p: Offset): Boolean {
 
 /** The links shown in [v] that stroke [stroke] (canvas dp) crosses, with where it crosses each. */
 internal fun crossed(v: ScopeView, stroke: List<Offset>): List<Pair<GLink, Offset>> = v.g.links.mapNotNull { l ->
-    val (a, b) = v.ends(l) ?: return@mapNotNull null
-    val (dn, up) = v.vert(l)
-    crossing(wirePolyline(a, b, l.lane, v.g.styleOf(l), dn, up, v.g.wireSlope), stroke)?.let { l to it }
+    val e = v.ends(l) ?: return@mapNotNull null
+    crossing(v.polyline(l, e), stroke)?.let { l to it }
 }
 
 /** Every wire shown in [v] given its own lane, so upright parts that would lie on top of each other run side by side. */
@@ -645,7 +703,7 @@ internal object NodeClipboard {
 }
 
 /** Items [items] of [v] (nodes and group cards, with everything in them) as a clipboard entry. */
-internal fun copyItems(v: ScopeView, m: VisualMod, items: Set<String>): NodeClipboard.Nodes? {
+internal fun copyItems(v: ScopeView, m: Effect, items: Set<String>): NodeClipboard.Nodes? {
     val g = v.g
     val ids = v.realNodes(items).filter { g.node(it)?.type != NodeLib.OUTPUT }.toSet()
     val gids = g.groups.filter { gr -> items.any { it == gr.id || g.groupIn(gr.id, it) } }.map { it.id }.toSet()
@@ -664,7 +722,7 @@ internal fun copyItems(v: ScopeView, m: VisualMod, items: Set<String>): NodeClip
  * Entry [c] pasted into [m]'s graph in [scope], its top-left at [at]: new ids for everything (a
  * pasted pair of Jumps gets a name of its own). Returns the effect and the items pasted.
  */
-internal fun pasteNodes(m: VisualMod, g0: NodeGraph, c: NodeClipboard.Nodes, scope: String?, at: Offset): Pair<VisualMod, Set<String>> {
+internal fun pasteNodes(m: Effect, g0: NodeGraph, c: NodeClipboard.Nodes, scope: String?, at: Offset): Pair<Effect, Set<String>> {
     var g = g0
     val nodeMap = HashMap<String, String>()
     for (n in c.nodes) { val id = g.newId(); nodeMap[n.id] = id; g = g.copy(nodes = g.nodes + GNode(id, "")) }
@@ -713,7 +771,7 @@ internal fun pasteNodes(m: VisualMod, g0: NodeGraph, c: NodeClipboard.Nodes, sco
 }
 
 /** Node [n]'s values as a clipboard entry. */
-internal fun copyValues(m: VisualMod, n: GNode): NodeClipboard.Values {
+internal fun copyValues(m: Effect, n: GNode): NodeClipboard.Values {
     val pre = "${n.id}."
     return NodeClipboard.Values(
         "${NodeLib.of(n)?.label ?: n.type} values", n.type,
@@ -723,7 +781,7 @@ internal fun copyValues(m: VisualMod, n: GNode): NodeClipboard.Values {
 }
 
 /** Values [c] put on nodes [ids] of the same type. */
-internal fun pasteValues(m: VisualMod, g: NodeGraph, c: NodeClipboard.Values, ids: Set<String>): VisualMod {
+internal fun pasteValues(m: Effect, g: NodeGraph, c: NodeClipboard.Values, ids: Set<String>): Effect {
     val to = g.nodes.filter { it.id in ids && it.type == c.type }
     if (to.isEmpty()) return m
     return m.copy(
@@ -798,7 +856,7 @@ internal fun bridgeJunctions(g0: NodeGraph, items: Set<String>): NodeGraph {
     return g
 }
 
-internal fun deleteItems(m: VisualMod, g: NodeGraph, items: Set<String>): VisualMod {
+internal fun deleteItems(m: Effect, g: NodeGraph, items: Set<String>): Effect {
     var mm = m
     var ng = g
     for (id in items) {

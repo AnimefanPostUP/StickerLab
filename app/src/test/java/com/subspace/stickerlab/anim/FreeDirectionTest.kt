@@ -18,7 +18,7 @@ abstract class FreeDirectionChecks {
     private val n = 96
     private val at = intArrayOf(20, 57)
 
-    private fun shot(m: VisualMod, i: Int): IntArray {
+    private fun shot(m: Effect, i: Int): IntArray {
         val doc = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 120), elements = listOf(
             Element(id = "a", kind = ElementKind.TEXT, text = TextSettings(text = "Ag", colorArgb = Color.rgb(60, 130, 240), outlineArgb = Color.rgb(250, 200, 60)), transform = Transform(x = 0.5f, y = 0.5f, size = 0.6f), mods = listOf(m)),
         ))
@@ -32,7 +32,7 @@ abstract class FreeDirectionChecks {
         val sheet = Bitmap.createBitmap(n * 6, n * types.size, Bitmap.Config.ARGB_8888); val c = Canvas(sheet); c.drawColor(0xFF9090A0.toInt()); val ink = Paint().apply { textSize = 10f; color = -1 }
         val wrong = ArrayList<String>()
         for ((r, type) in types.withIndex()) {
-            val spec = ModSpecs.spec(type); val base = VisualMod.create(type)
+            val spec = EffectSpecs.spec(type); val base = Effect.create(type)
             val p = spec.params.first { it.options.lastOrNull() == Directions.FREE }
             fun way(v: Int, deg: Float = 0f) = base.copy(params = base.params + mapOf(p.key to v.toFloat(), FreeDirection.ANGLE to deg))
             val free = p.options.size - 1; val sign = Directions.signs(p).indexOfFirst { it is DirSign.Arrow || it is DirSign.Both }
@@ -70,8 +70,8 @@ class DirectionsTest {
         assertTrue(signs("Circle", "Left").isEmpty()); assertTrue(signs("Random", "None").isEmpty())
     }
     @Test fun freeIsOffAtFirstAndKeepsTheOldOptions() {
-        for (t in FreeDirection.types) { val m = VisualMod.create(t); assertTrue("$t", !FreeDirection.on(m) && !ExtraSpecs.used(m)) }
-        val m = VisualMod.create(ModType.BIRDS_FLYING).let { it.copy(params = it.params + mapOf("dir" to 2f, FreeDirection.ANGLE to -60f)) }
+        for (t in FreeDirection.types) { val m = Effect.create(t); assertTrue("$t", !FreeDirection.on(m) && !ExtraSpecs.used(m)) }
+        val m = Effect.create(EffectType.BIRDS_FLYING).let { it.copy(params = it.params + mapOf("dir" to 2f, FreeDirection.ANGLE to -60f)) }
         // to the left is nearer: turned by 30 from there
         val (own, deg) = FreeDirection.parts(m)!!; assertEquals(1f, own.params["dir"]); assertEquals(30f, deg, 0.01f)
     }

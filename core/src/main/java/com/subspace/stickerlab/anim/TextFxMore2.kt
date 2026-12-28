@@ -2,8 +2,8 @@ package com.subspace.stickerlab.anim
 
 import android.graphics.Color
 import com.subspace.stickerlab.data.Gradients
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.cos
@@ -35,7 +35,7 @@ object TextFxMore2 {
         Color.HSVToColor(alpha, floatArrayOf(((hue % 360f) + 360f) % 360f, sat, v))
 
     /** Comes in over the first part of every repeat, holds, and leaves again (as [TextFxMore]'s letters). */
-    internal fun letterIn(m: VisualMod, tt: Float, pos: Float, n: Int): Float {
+    internal fun letterIn(m: Effect, tt: Float, pos: Float, n: Int): Float {
         val u = frac(tt * m.i("speed").coerceAtLeast(1))
         val h = m.p("hold").coerceIn(0f, 0.9f)
         val travel = (1f - h) / 2f
@@ -78,7 +78,7 @@ object TextFxMore2 {
     private val LEET = mapOf('A' to "4", 'E' to "3", 'I' to "1", 'O' to "0", 'S' to "5", 'T' to "7", 'B' to "8", 'G' to "6", 'L' to "1", 'Z' to "2")
 
     /** Applies the text effect [m] if it is one of this set; false = not one of them. */
-    fun apply(m: VisualMod, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco): Boolean {
+    fun apply(m: Effect, tt: Float, l: TextPictures.TextLayout, looks: Array<TextLook>, deco: TextDeco): Boolean {
         val gl = l.glyphs
         val n = gl.size
         val h = l.glyphH
@@ -98,20 +98,20 @@ object TextFxMore2 {
         val per = 2f + m.p("length") * 14f
         when (m.type) {
             // ---- loops -------------------------------------------------------------------------
-            ModType.TEXT_BOUNCE_ROW -> for (g in gl) looks[g.index].dy -= a * 0.5f * h * abs(sin(wave(g.index, per) / 2f))
-            ModType.TEXT_TILT_WAVE -> for (g in gl) looks[g.index].rot += a * 30f * sin(wave(g.index, per))
-            ModType.TEXT_SIZE_WAVE -> for (g in gl) {
+            EffectType.TEXT_BOUNCE_ROW -> for (g in gl) looks[g.index].dy -= a * 0.5f * h * abs(sin(wave(g.index, per) / 2f))
+            EffectType.TEXT_TILT_WAVE -> for (g in gl) looks[g.index].rot += a * 30f * sin(wave(g.index, per))
+            EffectType.TEXT_SIZE_WAVE -> for (g in gl) {
                 val k = 1f + a * 0.5f * sin(wave(g.index, per))
                 if (m.i("axis") != 1) looks[g.index].sx *= k
                 if (m.i("axis") != 2) looks[g.index].sy *= k
             }
-            ModType.TEXT_HANG -> for (g in gl) {
+            EffectType.TEXT_HANG -> for (g in gl) {
                 // each letter hangs from its top and swings, a little later than the one before
                 val deg = a * 25f * sin(TAU * sp * tt - g.index * m.p("spread") * 1.2f)
                 // upside down: held at the foot
                 turnAbout(looks[g.index], deg, 0f, if (back < 0f) l.ascent * 0.35f else -l.ascent * 0.6f)
             }
-            ModType.TEXT_BOIL -> {
+            EffectType.TEXT_BOIL -> {
                 val steps = m.i("speed").coerceAtLeast(2)
                 val step = Math.floorMod(floor(tt * steps).toInt(), steps)
                 for (g in gl) {
@@ -122,17 +122,17 @@ object TextFxMore2 {
                     lk.rot += (hash(g.index, key, 3) - 0.5f) * a * 10f
                 }
             }
-            ModType.TEXT_SWAY -> for (g in gl) {
+            EffectType.TEXT_SWAY -> for (g in gl) {
                 val ph = TAU * sp * tt - g.index * m.p("spread")
                 looks[g.index].dx += a * 0.2f * h * sin(ph)
                 looks[g.index].rot += a * 8f * cos(ph)
             }
-            ModType.TEXT_CIRCLE -> for (g in gl) {
+            EffectType.TEXT_CIRCLE -> for (g in gl) {
                 val ang = TAU * sp * tt + g.index * TAU * m.p("spread") * 0.25f
                 looks[g.index].dx += a * 0.2f * h * cos(ang)
                 looks[g.index].dy += back * a * 0.2f * h * sin(ang) * (1f - m.p("flat"))
             }
-            ModType.TEXT_DOMINO -> {
+            EffectType.TEXT_DOMINO -> {
                 val u = frac(tt * sp)
                 for (g in gl) {
                     val st = if (n <= 1) 0f else pos(g.index) / (n - 1f) * 0.45f
@@ -141,7 +141,7 @@ object TextFxMore2 {
                     turnAbout(looks[g.index], back * k * 80f * a.coerceAtLeast(0.1f), back * g.width / 2f, l.ascent * 0.35f)
                 }
             }
-            ModType.TEXT_SPOTLIGHT -> {
+            EffectType.TEXT_SPOTLIGHT -> {
                 val w = 0.6f + m.p("width") * 2.5f
                 // starts and ends well off the text, so the loop meets itself
                 val p = -3f * w + frac(tt * sp) * (n - 1f + 6f * w)
@@ -157,18 +157,18 @@ object TextFxMore2 {
                     if (Color.alpha(tint) > 0) lk.color = Gradients.lerpArgb(lk.color ?: textColor, tint, light)
                 }
             }
-            ModType.TEXT_FLIPPING -> for (g in gl) {
+            EffectType.TEXT_FLIPPING -> for (g in gl) {
                 val c = cos(TAU * sp * tt - g.index * m.p("spread") * 1.5f)
                 val k = if (abs(c) < 0.03f) (if (c < 0f) -0.03f else 0.03f) else c
                 if (m.i("axis") == 1) looks[g.index].sy *= k else looks[g.index].sx *= k
             }
-            ModType.TEXT_DIZZY -> for (g in gl) {
+            EffectType.TEXT_DIZZY -> for (g in gl) {
                 val ang = TAU * sp * tt + g.index * m.p("spread")
                 val lk = looks[g.index]
                 lk.dx += a * 0.12f * h * cos(ang); lk.dy += back * a * 0.12f * h * sin(ang)
                 lk.rot += back * a * 12f * sin(ang)
             }
-            ModType.TEXT_BUBBLES -> for (g in gl) {
+            EffectType.TEXT_BUBBLES -> for (g in gl) {
                 val lk = looks[g.index]
                 val ph = TAU * sp * tt + hash(g.index, 3, 5) * TAU
                 lk.dy -= a * 0.2f * h * (0.5f + 0.5f * sin(ph))
@@ -176,7 +176,7 @@ object TextFxMore2 {
                 lk.sx *= s; lk.sy *= 2f - s
                 if (m.p("glow") > 0f) { lk.glow = max(lk.glow, m.p("glow") * 0.6f); lk.glowColor = m.c("color") }
             }
-            ModType.TEXT_WORM -> {
+            EffectType.TEXT_WORM -> {
                 val k = TAU / (wid * (0.3f + m.p("length") * 1.7f))
                 val amp = a * 0.3f * h
                 val ph = TAU * sp * tt
@@ -187,7 +187,7 @@ object TextFxMore2 {
                     lk.rot += Math.toDegrees(atan(amp * k * cos(k * x - back * ph)).toDouble()).toFloat()
                 }
             }
-            ModType.TEXT_DANCE -> {
+            EffectType.TEXT_DANCE -> {
                 val q = tt * sp * 4f
                 val beat = floor(q).toInt()
                 val u = frac(q)
@@ -202,7 +202,7 @@ object TextFxMore2 {
                     if (squash > 0f && !up) { val k = 0.4f * squash * sin(PIF * u); lk.sy *= 1f - k; lk.sx *= 1f + 0.6f * k; lk.dy += k * l.ascent * 0.35f }
                 }
             }
-            ModType.TEXT_POPCORN -> for (g in gl) {
+            EffectType.TEXT_POPCORN -> for (g in gl) {
                 val u = frac(tt * sp + hash(g.index, m.i("seed"), 9))
                 val k = bump(u, 0f, 0.2f)
                 val lk = looks[g.index]
@@ -211,7 +211,7 @@ object TextFxMore2 {
                 lk.sx *= s; lk.sy *= s
                 lk.rot += (hash(g.index, 4, 9) - 0.5f) * 40f * a * k * m.p("spin")
             }
-            ModType.TEXT_SHUFFLE -> {
+            EffectType.TEXT_SHUFFLE -> {
                 val q = tt * sp
                 val cycle = floor(q).toInt()
                 val u = frac(q)
@@ -236,7 +236,7 @@ object TextFxMore2 {
                     }
                 }
             }
-            ModType.TEXT_EXPLODE -> {
+            EffectType.TEXT_EXPLODE -> {
                 val u = frac(tt * sp)
                 val k = when {
                     u < 0.15f -> 1f - (1f - u / 0.15f).let { it * it * it }
@@ -253,7 +253,7 @@ object TextFxMore2 {
                     lk.rot += (hash(g.index, 3 + m.i("seed") * 17, 21) - 0.5f) * 240f * k * m.p("spin")
                 }
             }
-            ModType.TEXT_TURN -> {
+            EffectType.TEXT_TURN -> {
                 val c0 = cos(TAU * sp * tt)
                 val c = if (abs(c0) < 0.03f) (if (c0 < 0f) -0.03f else 0.03f) else c0
                 for (g in gl) {
@@ -268,7 +268,7 @@ object TextFxMore2 {
                     if (c < 0f && m.p("back") > 0.5f) lk.color = Gradients.lerpArgb(textColor, Color.BLACK, 0.35f)
                 }
             }
-            ModType.TEXT_PRESS -> {
+            EffectType.TEXT_PRESS -> {
                 val ang = Math.toRadians(m.p("angle").toDouble())
                 val d0 = a * 0.25f * h
                 val stay = m.p("stay")
@@ -282,7 +282,7 @@ object TextFxMore2 {
                 val lit = m.c("lit")
                 if (Color.alpha(lit) > 0) for (g in gl) looks[g.index].color = Gradients.lerpArgb(looks[g.index].color ?: textColor, lit, press)
             }
-            ModType.TEXT_TV_OFF -> {
+            EffectType.TEXT_TV_OFF -> {
                 val u = frac(tt * sp)
                 val k = smooth((u - 0.35f) / 0.1f) - smooth((u - 0.65f) / 0.1f)
                 val dot = smooth((u - 0.45f) / 0.04f) - smooth((u - 0.55f) / 0.04f)
@@ -296,7 +296,7 @@ object TextFxMore2 {
                     lk.glow = max(lk.glow, k * a); lk.glowColor = m.c("color")
                 }
             }
-            ModType.TEXT_SCANLINE -> {
+            EffectType.TEXT_SCANLINE -> {
                 val bw = (0.15f + m.p("width") * 0.6f) * wid
                 val bx = left - bw + frac(back * tt * sp) * (wid + 2f * bw)
                 for (g in gl) {
@@ -310,7 +310,7 @@ object TextFxMore2 {
                 }
             }
             // ---- colors and looks --------------------------------------------------------------
-            ModType.TEXT_HIGHLIGHT -> {
+            EffectType.TEXT_HIGHLIGHT -> {
                 val col = m.c("color")
                 deco.backStyle = m.i("style"); deco.backRound = m.p("round")
                 for (g in gl) {
@@ -319,7 +319,7 @@ object TextFxMore2 {
                     looks[g.index].back = Color.argb((Color.alpha(col) * v).toInt(), Color.red(col), Color.green(col), Color.blue(col))
                 }
             }
-            ModType.TEXT_TILES -> {
+            EffectType.TEXT_TILES -> {
                 val u = frac(tt * sp)
                 val tile = m.c("color"); val ink = m.c("ink")
                 deco.backRound = m.p("round")
@@ -333,13 +333,13 @@ object TextFxMore2 {
                     lk.sx *= max(0.04f, abs(c))
                 }
             }
-            ModType.TEXT_BLOCKS -> for (g in gl) {
+            EffectType.TEXT_BLOCKS -> for (g in gl) {
                 val lk = looks[g.index]
                 deco.backRound = m.p("round")
                 lk.back = hsv(g.index * (20f + a * 60f) + tt * 360f * sp, m.p("saturation"), 0.95f)
                 lk.color = m.c("ink")
             }
-            ModType.TEXT_DISCO -> {
+            EffectType.TEXT_DISCO -> {
                 val rate = m.i("speed").coerceAtLeast(1)
                 val step = Math.floorMod(floor(tt * rate).toInt(), rate)
                 for (g in gl) {
@@ -349,7 +349,7 @@ object TextFxMore2 {
                     lk.glow = max(lk.glow, a * 0.7f); lk.glowColor = c
                 }
             }
-            ModType.TEXT_FIRE -> for (g in gl) {
+            EffectType.TEXT_FIRE -> for (g in gl) {
                 val q = 0.5f + 0.5f * jitter(tt, 3 * sp, g.index * 1.7f)
                 val lk = looks[g.index]
                 lk.color = Gradients.lerpArgb(m.c("hot"), m.c("cool"), q)
@@ -357,7 +357,7 @@ object TextFxMore2 {
                 lk.dy -= a * 0.05f * h * abs(sin(TAU * 5f * sp * tt + g.index))
                 lk.sy *= 1f + a * 0.08f * sin(TAU * 4f * sp * tt + g.index * 2.1f)
             }
-            ModType.TEXT_ICE -> {
+            EffectType.TEXT_ICE -> {
                 val col = m.c("color")
                 for (g in gl) {
                     val lk = looks[g.index]
@@ -375,7 +375,7 @@ object TextFxMore2 {
                     if (r > 0f) deco.sparkles += floatArrayOf(g.x + lk.dx + g.width * (0.2f + 0.6f * hash(k, cycle, 52)), g.baseline + lk.dy - l.ascent * (0.3f + 0.6f * hash(k, cycle, 53)), r, lk.alpha)
                 }
             }
-            ModType.TEXT_GOLD -> {
+            EffectType.TEXT_GOLD -> {
                 val gold = m.c("color")
                 val shineX = left - h + frac(back * tt * sp) * (wid + 2f * h)
                 for (g in gl) {
@@ -390,7 +390,7 @@ object TextFxMore2 {
                     deco.sparkles += floatArrayOf(shineX, gl.first().baseline - l.ascent * 0.8f, 0.3f * h * sin(PIF * f), 1f)
                 }
             }
-            ModType.TEXT_GLOW_PULSE -> {
+            EffectType.TEXT_GLOW_PULSE -> {
                 val col = m.c("color")
                 val col2 = m.c("color2")
                 for (g in gl) {
@@ -400,17 +400,17 @@ object TextFxMore2 {
                     lk.glowColor = if (Color.alpha(col2) == 0) col else Gradients.lerpArgb(col2, col, beat)
                 }
             }
-            ModType.TEXT_NEON_RAINBOW -> for (g in gl) {
+            EffectType.TEXT_NEON_RAINBOW -> for (g in gl) {
                 val c = hsv(g.index * (10f + m.p("spread") * 50f) + tt * 360f * sp, m.p("saturation"))
                 val lk = looks[g.index]
                 lk.color = c; lk.glow = a; lk.glowColor = c; lk.tube = m.p("tube") > 0.5f
             }
-            ModType.TEXT_RAINBOW_WAVE -> for (g in gl) {
+            EffectType.TEXT_RAINBOW_WAVE -> for (g in gl) {
                 val lk = looks[g.index]
                 lk.color = hsv(back * g.index * 360f / per + tt * 360f * sp)
                 lk.dy -= a * 0.3f * h * sin(wave(g.index, per))
             }
-            ModType.TEXT_MATRIX -> {
+            EffectType.TEXT_MATRIX -> {
                 val col = m.c("color")
                 val step = floor(tt * 30f).toInt()
                 for (g in gl) {
@@ -425,7 +425,7 @@ object TextFxMore2 {
                     }
                 }
             }
-            ModType.TEXT_SLOT -> {
+            EffectType.TEXT_SLOT -> {
                 val u = frac(tt * sp)
                 val step = floor(tt * 36f).toInt()
                 for (g in gl) {
@@ -443,7 +443,7 @@ object TextFxMore2 {
                     }
                 }
             }
-            ModType.TEXT_MOCKING -> {
+            EffectType.TEXT_MOCKING -> {
                 val rate = m.i("speed").coerceAtLeast(1)
                 val step = Math.floorMod(floor(tt * rate).toInt(), rate)
                 for (g in gl) {
@@ -458,7 +458,7 @@ object TextFxMore2 {
                     lk.sx *= s; lk.sy *= s
                 }
             }
-            ModType.TEXT_LEET -> {
+            EffectType.TEXT_LEET -> {
                 val rate = m.i("speed").coerceAtLeast(1)
                 val step = Math.floorMod(floor(tt * rate).toInt(), rate)
                 for (g in gl) {
@@ -469,7 +469,7 @@ object TextFxMore2 {
                     }
                 }
             }
-            ModType.TEXT_ANGRY -> {
+            EffectType.TEXT_ANGRY -> {
                 val step = floor(tt * 30f).toInt()
                 val heat = 0.5f + 0.5f * sin(TAU * sp * tt - PIF / 2f)
                 for (g in gl) {
@@ -481,7 +481,7 @@ object TextFxMore2 {
                     lk.sx *= s; lk.sy *= s
                 }
             }
-            ModType.TEXT_LOVE -> {
+            EffectType.TEXT_LOVE -> {
                 val col = m.c("color")
                 for (g in gl) {
                     val u = frac(tt * sp - g.index * m.p("spread") * 0.04f)
@@ -494,7 +494,7 @@ object TextFxMore2 {
                     lk.dy -= a * 0.05f * h * sin(TAU * tt + g.index * 0.7f)
                 }
             }
-            ModType.TEXT_SPOOKY -> {
+            EffectType.TEXT_SPOOKY -> {
                 val col = m.c("color")
                 for (g in gl) {
                     val ph = TAU * sp * tt + hash(g.index, 7, 111) * TAU
@@ -509,7 +509,7 @@ object TextFxMore2 {
                     if (m.p("tall") > 0f) lk.sy *= 1f + m.p("tall") * 0.6f * (0.5f + 0.5f * sin(ph + 2f))
                 }
             }
-            ModType.TEXT_SLEEPY -> for (g in gl) {
+            EffectType.TEXT_SLEEPY -> for (g in gl) {
                 val u = frac(tt * sp - g.index * m.p("spread") * 0.03f)
                 val k = if (u < 0.8f) smooth(u / 0.8f) else 1f - smooth((u - 0.8f) / 0.08f)
                 val lk = looks[g.index]
@@ -518,7 +518,7 @@ object TextFxMore2 {
                 lk.alpha *= 1f - 0.3f * k
             }
             // ---- in, hold, out -----------------------------------------------------------------
-            ModType.TEXT_SPIRAL_IN -> for (g in gl) {
+            EffectType.TEXT_SPIRAL_IN -> for (g in gl) {
                 val v = letterIn(m, tt, pos(g.index), n)
                 val lk = looks[g.index]
                 if (v <= 0f) { lk.shown = false; continue }
@@ -531,7 +531,7 @@ object TextFxMore2 {
                 lk.sx *= s; lk.sy *= s
                 lk.alpha *= v
             }
-            ModType.TEXT_SWING_IN -> for (g in gl) {
+            EffectType.TEXT_SWING_IN -> for (g in gl) {
                 val v = letterIn(m, tt, pos(g.index), n)
                 val lk = looks[g.index]
                 if (v <= 0f) { lk.shown = false; continue }
@@ -541,7 +541,7 @@ object TextFxMore2 {
                 turnAbout(lk, if (corner == 1) -deg else deg, when (corner) { 1 -> g.width / 2f; 2 -> 0f; else -> -g.width / 2f }, -l.ascent * 0.6f)
                 lk.alpha *= (v * 3f).coerceAtMost(1f)
             }
-            ModType.TEXT_GROW_IN -> for (g in gl) {
+            EffectType.TEXT_GROW_IN -> for (g in gl) {
                 val v = letterIn(m, tt, pos(g.index), n)
                 val lk = looks[g.index]
                 if (v <= 0f) { lk.shown = false; continue }
@@ -553,7 +553,7 @@ object TextFxMore2 {
                 }
                 lk.alpha *= (v * 3f).coerceAtMost(1f)
             }
-            ModType.TEXT_FLIP_IN -> for (g in gl) {
+            EffectType.TEXT_FLIP_IN -> for (g in gl) {
                 val v = letterIn(m, tt, pos(g.index), n)
                 val lk = looks[g.index]
                 if (v <= 0f) { lk.shown = false; continue }
@@ -568,7 +568,7 @@ object TextFxMore2 {
                 lk.rot += m.p("tilt") * 60f * (1f - k)
                 if (v < 1f) lk.color = Gradients.lerpArgb(lk.color ?: textColor, Color.BLACK, a * 0.5f * (1f - v))
             }
-            ModType.TEXT_ROLL_IN -> {
+            EffectType.TEXT_ROLL_IN -> {
                 val from = m.i("from")
                 val side = if (from == 1 || from == 3) 1f else -1f
                 for (g in gl) {
@@ -581,14 +581,14 @@ object TextFxMore2 {
                     lk.alpha *= (v * 2f).coerceAtMost(1f)
                 }
             }
-            ModType.TEXT_BOUNCE_IN -> for (g in gl) {
+            EffectType.TEXT_BOUNCE_IN -> for (g in gl) {
                 val v = letterIn(m, tt, pos(g.index), n)
                 val lk = looks[g.index]
                 if (v <= 0f) { lk.shown = false; continue }
                 lk.dy -= (1f - bounceOut(v)) * a * 2f * h * (if (m.i("from") == 1) -1f else 1f)
                 lk.alpha *= (v * 4f).coerceAtMost(1f)
             }
-            ModType.TEXT_ELASTIC_IN -> for (g in gl) {
+            EffectType.TEXT_ELASTIC_IN -> for (g in gl) {
                 val v = letterIn(m, tt, pos(g.index), n)
                 val lk = looks[g.index]
                 if (v <= 0f) { lk.shown = false; continue }
@@ -599,7 +599,7 @@ object TextFxMore2 {
                 else { lk.dx += side * (1f - el) * a * 2f * h; lk.sx *= 1f + 0.3f * abs(1f - el) }
                 lk.alpha *= (v * 3f).coerceAtMost(1f)
             }
-            ModType.TEXT_STOMP_IN -> for (g in gl) {
+            EffectType.TEXT_STOMP_IN -> for (g in gl) {
                 val v = letterIn(m, tt, pos(g.index), n)
                 val lk = looks[g.index]
                 if (v <= 0f) { lk.shown = false; continue }
@@ -614,7 +614,7 @@ object TextFxMore2 {
                 }
                 lk.alpha *= (v * 4f).coerceAtMost(1f)
             }
-            ModType.TEXT_ORBIT -> {
+            EffectType.TEXT_ORBIT -> {
                 val r = a * (wid / 2f + h)
                 for (g in gl) {
                     val v = letterIn(m, tt, pos(g.index), n)
@@ -625,7 +625,7 @@ object TextFxMore2 {
                     lk.dx += ox * (1f - v); lk.dy += oy * (1f - v)
                 }
             }
-            ModType.TEXT_FALL_APART -> for (g in gl) {
+            EffectType.TEXT_FALL_APART -> for (g in gl) {
                 // starts whole: half a repeat later than the other ones that come in
                 val v = letterIn(m, frac(tt + 0.5f / sp), pos(g.index), n)
                 val lk = looks[g.index]
@@ -636,7 +636,7 @@ object TextFxMore2 {
                 lk.rot += u * (hash(g.index, 3, 121) - 0.5f) * 360f
                 lk.alpha *= sqrt(v)
             }
-            ModType.TEXT_FLOAT_AWAY -> for (g in gl) {
+            EffectType.TEXT_FLOAT_AWAY -> for (g in gl) {
                 val v = letterIn(m, frac(tt + 0.5f / sp), pos(g.index), n)
                 val lk = looks[g.index]
                 val u = 1f - v

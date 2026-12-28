@@ -1,8 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
-import com.subspace.stickerlab.data.ModSpecs
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectSpecs
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import com.subspace.stickerlab.ui.common.ColorRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -11,9 +11,9 @@ import org.junit.Test
 /** The color picker of an effect only being tried shows the effect's other colors too ([triedColor]). */
 class TriedColorTest {
     @Test fun theOtherColorsCanBeSwitchedTo() {
-        val type = ModType.entries.first { t -> ModSpecs.spec(t).colors.count { !it.hidden } >= 2 }
-        val keys = ModSpecs.spec(type).colors.filter { !it.hidden }.map { it.key }
-        var mod: VisualMod? = VisualMod(id = "m", type = type)
+        val type = EffectType.entries.first { t -> EffectSpecs.spec(t).colors.count { !it.hidden } >= 2 }
+        val keys = EffectSpecs.spec(type).colors.filter { !it.hidden }.map { it.key }
+        var mod: Effect? = Effect(id = "m", type = type)
         var open: ColorRequest? = null
         val set = { k: String, c: Int -> mod = mod?.let { it.copy(colors = it.colors + (k to c)) } }
         val first = triedColor(mod!!, keys[0], { mod }, { open = it }, set)

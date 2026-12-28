@@ -5,7 +5,7 @@ import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
@@ -53,8 +53,8 @@ float2 alphaGrad(float x, float y) {
 }
 """
 
-    val PORTS: Map<ModType, DistPort> = mapOf(
-        ModType.EMBROIDERY to DistPort(Port("""
+    val PORTS: Map<EffectType, DistPort> = mapOf(
+        EffectType.EMBROIDERY to DistPort(Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float sw = A.x; float sl = A.y; float bw = A.z; float a0 = A.w;
@@ -82,7 +82,7 @@ float2 alphaGrad(float x, float y) {
             color4("c1", g.col("border"))
         }, outside = false) { (0.005f + p("border") * 0.03f) * u + 3f + 3f },
 
-        ModType.SHRINK_WRAP to DistPort(Port("""
+        EffectType.SHRINK_WRAP to DistPort(Port("""
     float4 s = float4(content.eval(p));
     float mg = A.x; float sc = A.y;
     float film = s.a > 0.0 ? 1.0 : clamp(mg - dist(x, y) + 0.5, 0.0, 1.0);
@@ -99,7 +99,7 @@ float2 alphaGrad(float x, float y) {
             f4("A", mg, sc, cos(la), sin(la)); f4("B", g.p("crease"), g.i("haze") / 255f); color4("fc", g.col("film"))
         }, outside = true) { (0.005f + p("margin") * 0.04f) * u + 2f },
 
-        ModType.SILHOUETTE to DistPort(Port("""
+        EffectType.SILHOUETTE to DistPort(Port("""
     float4 s = here(p);
     float rw = A.x; float lx = A.y; float ly = A.z;
     float4 outc = float4(0.0);
@@ -128,7 +128,7 @@ float2 alphaGrad(float x, float y) {
             color4("c1", g.col("shadow")); color4("c2", g.col("rim")); color4("c3", g.col("sky"))
         }, outside = false) { (0.004f + p("rim") * 0.025f) * u + 2f },
 
-        ModType.WIGGLEGRAM to DistPort(Port("""
+        EffectType.WIGGLEGRAM to DistPort(Port("""
     float sh = A.x;
     if (B.y < 0.99999) {
         float2 way = float2(B.y, B.z);
@@ -155,7 +155,7 @@ float2 alphaGrad(float x, float y) {
             f4("B", b(g.i("depth") == 1), if (g.p("angle") == 0f) 1f else kotlin.math.min(0.9999f, cos(aa)), sin(aa), g.p("focus"))
         }, outside = false) { if (i("depth") == 1) 1f else rad * 0.5f * 1.5f + 2f },
 
-        ModType.SHAPE_RIPPLES to DistPort(Port("""
+        EffectType.SHAPE_RIPPLES to DistPort(Port("""
     float4 s = float4(content.eval(p));
     float per = A.x;
     float d = dist(x, y);

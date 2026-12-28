@@ -2,10 +2,10 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeDefaults
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /**
  * The values nodes really give, sampled: the lowest and highest over the element (or the whole
@@ -38,8 +38,8 @@ object NodeRanges {
         private val inside = wants.map { Acc(it.trim) }
         private val all = wants.map { Acc(it.trim) }
 
-        fun draw(fx: Effects, m: VisualMod, ctx: ModContext): Boolean {
-            if (m.id != mod || fx !is ModRenderer) return false
+        fun draw(fx: Effects, m: Effect, ctx: EffectContext): Boolean {
+            if (m.id != mod || fx !is EffectRenderer) return false
             val g = (m.graph ?: NodeDefaults.graph).copy(view = null)
             val plan = NodePlans.ofViews(g, m.copy(graph = g), wants.map { it.view }.distinct())
             val env = NodeEnv(fx, m, ctx)
@@ -124,7 +124,7 @@ object NodeRanges {
     }
 
     /** The Normalize nodes of [m] that are to be sampled. */
-    fun auto(m: VisualMod): List<GNode> = if (!m.on || m.type != ModType.NODE_FX) emptyList() else m.graph?.nodes.orEmpty().filter {
+    fun auto(m: Effect): List<GNode> = if (!m.on || m.type != EffectType.NODE_FX) emptyList() else m.graph?.nodes.orEmpty().filter {
         (it.type == TYPE || it.type == VTYPE) && !it.muted && NodePlans.prop(m, it.id, AUTO) == 1
     }
 
@@ -156,7 +156,7 @@ object NodeRanges {
         return found.filter { (k, v) -> m0.params[k] != v }
     }
 
-    private fun values(m: VisualMod, n: GNode, r: Range): Map<String, Float> {
+    private fun values(m: Effect, n: GNode, r: Range): Map<String, Float> {
         val around = NodePlans.prop(m, n.id, AROUND) == 1
         fun ends(lo: Float, hi: Float) = if (around) maxOf(kotlin.math.abs(lo), kotlin.math.abs(hi)).let { -it to it } else lo to hi
         val lo = NodeGraph.key(n.id, LO); val hi = NodeGraph.key(n.id, HI)

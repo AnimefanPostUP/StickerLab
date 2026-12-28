@@ -5,8 +5,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -56,7 +56,7 @@ internal val FORMATS = arrayOf(
 
 internal fun GenReg.gagsScreenFx() {
     fx(
-        ModType.UI_POPUP, "App pop-up", ModGroup.MEME, "A message from an app or game: an achievement, a cookie banner, unread messages, a robot check, a boss intro and more.",
+        EffectType.UI_POPUP, "App pop-up", EffectGroup.MEME, "A message from an app or game: an achievement, a cookie banner, unread messages, a robot check, a boss intro and more.",
         listOf(ch("kind", "Pop-up", 0, *POPUPS), size("Size", 0.5f), speed("Times / loop", 1, 4, 1), f("y", "Height", 0f, 1f, 0.12f, TrackHint.HEIGHT), b("dark", "Dark mode", false)),
         draw { c, p ->
             val fr0 = frame; val w = fr0.width() * (0.45f + 0.5f * this.p("size")); val s = w * 0.2f; val q = fr(n * t); val kind = i("kind")
@@ -193,7 +193,7 @@ internal fun GenReg.gagsScreenFx() {
         colors = listOf(col("color", "Accent (alpha 0 = its own)", 0x003BB54A), col("color2", "Banner (alpha 0 = its own)", 0x00C8102E)), text = "", blend = ModBlend.OVER, clip = false, anchor = "Where",
     )
     fx(
-        ModType.CRASH_SCREEN, "Crashed screen", ModGroup.MEME, "The element's screen gives up: not found, a blue screen, error windows, offline, loading forever, a dial-up picture.",
+        EffectType.CRASH_SCREEN, "Crashed screen", EffectGroup.MEME, "The element's screen gives up: not found, a blue screen, error windows, offline, loading forever, a dial-up picture.",
         listOf(ch("kind", "Screen", 0, *CRASHES), size("Size", 1f), speed("Times / loop", 1, 4, 1), amount("Covers", 1f), b("whole", "Fills the frame", false), seed()),
         draw { c, p ->
             val whole = this.p("whole") > 0.5f; val b0 = if (whole) frame else bounds; val z = 0.35f + 0.65f * this.p("size"); val kind = i("kind"); val q = fr(n * t)
@@ -250,7 +250,7 @@ internal fun GenReg.gagsScreenFx() {
         colors = listOf(col("color", "Screen (alpha 0 = its own)", 0x000A4FD0), col("color2", "Second color (alpha 0 = its own)", 0x00FFFFFF)), text = "", blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.STONKS, "Stonks", ModGroup.MEME, "A chart line shoots up (or crashes) behind a big arrow, numbers flying by.",
+        EffectType.STONKS, "Stonks", EffectGroup.MEME, "A chart line shoots up (or crashes) behind a big arrow, numbers flying by.",
         listOf(ch("kind", "Market", 0, "Stonks", "Not stonks", "Trending"), size("Size", 1f), speed("Times / loop", 1, 4, 1), amount("Bumps", 0.5f), b("grid", "Grid", true), b("back", "Behind the element", true), seed()),
         draw { c, p ->
             val b = bounds; val z = 0.4f + 0.75f * this.p("size"); val w = b.width() * z; val h0 = b.height() * z; val x0 = b.centerX() - w / 2; val y0 = b.centerY() - h0 / 2; val s = min(w, h0); val kind = i("kind"); val q = fr(n * t); val down = kind == 1; val txt = words(arrayOf("STONKS", "NOT STONKS", "TRENDING")[kind]); val path = Path()
@@ -273,7 +273,7 @@ internal fun GenReg.gagsScreenFx() {
         colors = listOf(col("color", "Line (alpha 0 = its own)", 0x002BD46A), col("color2", "Grid (alpha 0 = its own)", 0x006FA8FF)), text = "", blend = ModBlend.REPLACE, clip = false,
     )
     fx(
-        ModType.MEME_FORMAT, "Meme format", ModGroup.MEME, "The element in a meme: nope and yep panels, a growing brain, two buttons, change my mind, always has been and more. Write your own words, the parts split by |.",
+        EffectType.MEME_FORMAT, "Meme format", EffectGroup.MEME, "The element in a meme: nope and yep panels, a growing brain, two buttons, change my mind, always has been and more. Write your own words, the parts split by |.",
         listOf(ch("kind", "Format", 0, *FORMATS), size("Size", 0.9f), speed("Times / loop", 1, 4, 1), amount("Motion", 0.6f), b("paper", "Panel backgrounds", true)),
         draw { c, p ->
             val z = 0.45f + 0.55f * this.p("size"); val f0 = frame; val b = RectF(f0.centerX() - f0.width() / 2 * z, f0.centerY() - f0.height() / 2 * z, f0.centerX() + f0.width() / 2 * z, f0.centerY() + f0.height() / 2 * z); val w = b.width(); val h0 = b.height(); val s = min(w, h0) / 10f; val q = fr(n * t); val kind = i("kind"); val path = Path(); val lw = s * 0.12f

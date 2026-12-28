@@ -72,7 +72,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - **Where:** everywhere, edge, middle, one side, bright or dark parts, one color, around a point
 - **When:** always, once, bursts, double beat, random moments, 8 steps
 - **Gradient** in place of an effect's colors
-- **Mask:** by a layer, children, everything below, a grab pass, a buffer, a shape, a trail or another effect; cuts the
+- **Mask:** by a layer, children, everything below, a grab write, a buffer, a shape, a trail or another effect; cuts the
   layer, one effect or all after it
 - Direction settings as arrows, with a free direction
 - Search over names, variants and descriptions, words in any order; favorites
@@ -80,8 +80,8 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 ## Nodes
 
 - 114 nodes: textures, color, math, vectors, filters, element, bone and particle data ([list](10-node-list.md))
-- Effect stack, Motion stack and Repeat inside a graph
-- Buffers and Trail for pictures kept between frames; grab passes across the scene
+- Effects node, Motions node and Repeat inside a graph
+- Buffers and Trail for pictures kept between frames; grab writes across the scene
 - Depth in and out, also per pixel
 - GLSL, HLSL and Shadertoy shaders, single code functions
 - Groups, jumps, junctions, fields as inputs of the effect, node previews, value ranges, a split preview

@@ -63,7 +63,7 @@ object LabStore {
 
     /**
      * The project folders: those with a document (or, from before there was one, the image).
-     * Not by the image alone: removing the first picture (Resources › Media) deletes
+     * Not by the image alone: removing the first picture (Library › Media) deletes
      * sticker.png, and the project then went missing from the home screen.
      */
     fun list(ctx: Context): List<File> =

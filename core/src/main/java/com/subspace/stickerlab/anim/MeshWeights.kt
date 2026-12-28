@@ -2,7 +2,7 @@ package com.subspace.stickerlab.anim
 
 /**
  * The points of a Bones mesh and how much each bone carries them, kept between frames: they only
- * change when the element moves, its rig is edited or the blend is set anew, not when bones turn.
+ * change when the element moves, its bone system is edited or the blend is set anew, not when bones turn.
  */
 object MeshWeights {
     /** Debug switch for A/B runs. */
@@ -13,9 +13,9 @@ object MeshWeights {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, Any>?) = size > KEEP
     }
 
-    /** What [make] gives for [pose]'s rig, the blend [smooth] and the mesh's place [at] (read only). */
+    /** What [make] gives for [pose]'s bone system, the blend [smooth] and the mesh's place [at] (read only). */
     @Suppress("UNCHECKED_CAST")
-    fun <T : Any> of(pose: RigPose, smooth: Float, at: FloatArray, make: () -> T): T {
+    fun <T : Any> of(pose: BonePose, smooth: Float, at: FloatArray, make: () -> T): T {
         val skin = pose.skin?.let { it.key ?: return make() }
         if (!on) return make()
         val key = listOf(pose.tree, pose.s, smooth, skin, at.asList())

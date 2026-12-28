@@ -3,10 +3,10 @@ package com.subspace.stickerlab.data
 import kotlinx.serialization.Serializable
 
 /**
- * The graph of a Node effect ([ModType.NODE_FX], see docs/node-effects.md): nodes and the links
+ * The graph of a Node effect ([EffectType.NODE_FX], see docs/node-effects.md): nodes and the links
  * between their sockets. Only the structure lives here; every value of a node (its unlinked
- * inputs and its settings) is kept in the effect's own values ([VisualMod.params] /
- * [VisualMod.colors]) under "<node id>.<key>" ([key]), so links, drivers, global values
+ * inputs and its settings) is kept in the effect's own values ([Effect.params] /
+ * [Effect.colors]) under "<node id>.<key>" ([key]), so links, drivers, global values
  * and copy / paste work on them like on any other effect setting.
  */
 @Serializable
@@ -22,7 +22,7 @@ data class NodeGraph(
     val exposed: List<String> = emptyList(),
     /** Packed nodes ([GNode.group]): each group a card of its own with ports (see [GGroup]); only a view, the links stay as they are. */
     val groups: List<GGroup> = emptyList(),
-    /** How the editor draws wires: [WIRE_ROUNDED] (orthogonal, rounded corners), [WIRE_CURVED] or [WIRE_STRAIGHT]. */
+    /** How the editor draws wires: [WIRE_ROUNDED] (orthogonal, rounded corners), [WIRE_CURVED], [WIRE_STRAIGHT] or [WIRE_DIAGONAL]. */
     val lineStyle: Int = WIRE_ROUNDED,
     /** Orthogonal wires: their upright part slants by this many degrees off upright where there is room (0 = always upright). */
     val wireSlope: Float = 20f,
@@ -206,26 +206,28 @@ data class NodeGraph(
         return if (gs == groups && ns === nodes) this else copy(nodes = ns, groups = gs)
     }
 
-    /** With node [nodeId]'s effect stack set to [mods] (an Effect stack node). */
-    fun withNodeMods(nodeId: String, mods: List<VisualMod>): NodeGraph =
+    /** With node [nodeId]'s effect stack set to [mods] (an Effects node). */
+    fun withNodeMods(nodeId: String, mods: List<Effect>): NodeGraph =
         copy(nodes = nodes.map { if (it.id == nodeId) it.copy(mods = mods) else it })
 
-    /** The effects inside this graph's Effect stack nodes (not muted), in node order. */
-    fun innerMods(): List<VisualMod> = nodes.filter { !it.muted }.flatMap { it.mods }
+    /** The effects inside this graph's Effects nodes (not muted), in node order. */
+    fun innerMods(): List<Effect> = nodes.filter { !it.muted }.flatMap { it.mods }
 
     /** With value [key] shown in the Effects tab ([on]) or not. */
     fun withExposed(key: String, on: Boolean): NodeGraph =
         copy(exposed = if (on) (if (key in exposed) exposed else exposed + key) else exposed - key)
 
     /** The shape link [l] is drawn in: its own, else the graph's. */
-    fun styleOf(l: GLink): Int = if (l.style in WIRE_ROUNDED..WIRE_STRAIGHT) l.style else lineStyle
+    fun styleOf(l: GLink): Int = if (l.style in WIRE_ROUNDED..WIRE_DIAGONAL) l.style else lineStyle
 
     companion object {
         const val WIRE_ROUNDED = 0
         const val WIRE_CURVED = 1
         const val WIRE_STRAIGHT = 2
+        /** Straight from socket to socket where that is short, not too steep and free of cards; else a curve, around the cards in its way. */
+        const val WIRE_DIAGONAL = 3
         /** The shapes' names, by their number. */
-        val WIRE_NAMES = listOf("Rounded", "Curved", "Straight")
+        val WIRE_NAMES = listOf("Rounded", "Curved", "Straight", "Diagonal")
         /** In [GNode.ints]: this prefix + a vector input's key = the input is set as one number (x = y = z). */
         const val SINGLE = "one:"
         /** In [GNode.ints]: these prefixes + a vector input's key = it has 3 or 4 values; neither: 2 ([com.subspace.stickerlab.anim.NodeWidths]). */
@@ -240,7 +242,7 @@ data class NodeGraph(
         fun key(node: String, socket: String) = "$node.$socket"
 
         /** [m] without the values of node [node] (after it was deleted). */
-        fun dropValues(m: VisualMod, node: String): VisualMod {
+        fun dropValues(m: Effect, node: String): Effect {
             val pre = "$node."
             return m.copy(params = m.params.filterKeys { !it.startsWith(pre) }, colors = m.colors.filterKeys { !it.startsWith(pre) })
         }
@@ -261,10 +263,10 @@ data class GNode(
     /** A reference the node needs (Picture: the element whose picture it reads). */
     val ref: String = "",
     /**
-     * Effect stack node: its effects, run in order on the image coming in (as an element's
+     * Effects node: its effects, run in order on the image coming in (as an element's
      * effects run on its layer). Each keeps its own values; empty = the image passes as it is.
      */
-    val mods: List<VisualMod> = emptyList(),
+    val mods: List<Effect> = emptyList(),
     /** The group it is packed in ([GGroup]); null = not packed. */
     val group: String? = null,
     /**
@@ -285,10 +287,10 @@ data class GNode(
      * '-' nothing (the right edge: always the outputs). Empty: from [ports].
      */
     val sides: String = "",
-    /** Motion stack node: its motions (as an element's Motion tab), read each frame; null = none yet. */
+    /** Motions node: its motions (as an element's Motion tab), read each frame; null = none yet. */
     val motion: MotionSettings? = null,
     /**
-     * Effect stack node: values of its effects driven from the graph, as "<effect id>~<value key>".
+     * Effects node: values of its effects driven from the graph, as "<effect id>~<value key>".
      * Each is an input socket (0 = the effect's own value, 1 = its "to" value), per pixel when a
      * field is linked (com.subspace.stickerlab.anim.EffectDrives).
      */
@@ -356,6 +358,7 @@ data class GGroup(
 /** The graph a new Node effect starts with (just the element into the Output), and its spec. */
 object NodeDefaults {
     val graph = NodeGraph(
+        lineStyle = NodeGraph.WIRE_DIAGONAL,
         nodes = listOf(
             GNode("n1", "element", 20f, 40f),
             GNode("n2", "output", 260f, 40f),
@@ -368,6 +371,7 @@ object NodeDefaults {
     val colors: Map<String, Int> = emptyMap()
 
     val shimmerGraph = NodeGraph(
+        lineStyle = NodeGraph.WIRE_DIAGONAL,
         nodes = listOf(
             GNode("n1", "element", 20f, 30f),
             GNode("n2", "noise", 20f, 170f),
@@ -392,11 +396,11 @@ object NodeDefaults {
     val shimmerColors: Map<String, Int> = mapOf("n3.c0" to 0xFF5B2CFF.toInt(), "n3.c1" to 0xFFFF4FA3.toInt(), "n3.c2" to 0xFFFFD25A.toInt())
 
     /** [m] (a new Node effect) with the starting graph and values. */
-    fun apply(m: VisualMod): VisualMod = m.copy(graph = graph, params = params + m.params, colors = colors + m.colors)
+    fun apply(m: Effect): Effect = m.copy(graph = graph, params = params + m.params, colors = colors + m.colors)
 
     /** A ready-made graph (the built-in Node effect prefabs, [Prefabs.BUILT_IN]). */
     class Preset(val name: String, val description: String, val graph: NodeGraph, val params: Map<String, Float>, val colors: Map<String, Int> = emptyMap()) {
-        fun mod(): VisualMod = VisualMod.create(ModType.NODE_FX).copy(graph = graph, params = params, colors = colors)
+        fun mod(): Effect = Effect.create(EffectType.NODE_FX).copy(graph = graph, params = params, colors = colors)
     }
 
     val presets: List<Preset> by lazy {
@@ -448,8 +452,8 @@ object NodeDefaults {
         )
     }
 
-    val spec = ModSpec(
-        ModType.NODE_FX, "Node effect", ModGroup.STYLIZE, emptyList(), emptyList(), null, ModBlend.REPLACE, false, null,
+    val spec = EffectSpec(
+        EffectType.NODE_FX, "Node effect", EffectGroup.STYLIZE, emptyList(), emptyList(), null, ModBlend.REPLACE, false, null,
         "Your own effect, built from nodes like Blender's: textures, colors, math, blurs and other pictures, wired together (Edit nodes).",
     )
 }

@@ -14,7 +14,7 @@ import com.subspace.stickerlab.data.Bundles
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Migration
-import com.subspace.stickerlab.data.ModSpace
+import com.subspace.stickerlab.data.EffectSpace
 import com.subspace.stickerlab.data.MotionTarget
 import com.subspace.stickerlab.data.PatternPlace
 import kotlin.math.ceil
@@ -28,7 +28,7 @@ import kotlin.math.sign
  * Bend / Jiggle solutions for anchors that ride on bones (the scene evaluation needs the pose
  * too, not only the effect when it draws). Kept per document while it stays the same.
  */
-object RigSolver {
+object BoneSolver {
     /** Solutions of the last few documents (by identity: each edit makes a new one). */
     private val docs = ArrayDeque<Pair<AnimDoc, HashMap<String, JiggleSol>>>()
 
@@ -41,11 +41,11 @@ object RigSolver {
     private val busy = ThreadLocal<Boolean>()
     val solving: Boolean get() = busy.get() == true
 
-    fun solve(ev: SceneEval, el: Element, m: com.subspace.stickerlab.data.VisualMod, plan: RigPlan): JiggleSol? {
+    fun solve(ev: SceneEval, el: Element, m: com.subspace.stickerlab.data.Effect, plan: BonePlan): JiggleSol? {
         if (busy.get() == true) return null
         val amount = m.p("amount"); val stiff = m.p("stiffness"); val spring = m.p("spring")
         val limit = if (m.p("limits") > 0.5f) m.p("limit") / 100f else -1f
-        val keyedPhysics = el.rig.anim.takeIf { it.active && it.physics }
+        val keyedPhysics = el.boneSystem.anim.takeIf { it.active && it.physics }
         val key = "${el.id}/${ev.size}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}/${plan.key}"
         synchronized(this) { cacheOf(ev.base)[key]?.let { return it } }
         val tree = plan.tree
@@ -79,8 +79,8 @@ object RigSolver {
     }
 }
 
-/** A rig at one moment: its bones as a tree, each one's turn (local pixels), and the effect's Smooth. */
-class RigNow(val tree: List<com.subspace.stickerlab.data.TreeBone>, val bones: Array<Matrix>, val smooth: Float, val skin: Skin? = null) {
+/** A bone system at one moment: its bones as a tree, each one's turn (local pixels), and the effect's Smooth. */
+class BoneNow(val tree: List<com.subspace.stickerlab.data.TreeBone>, val bones: Array<Matrix>, val smooth: Float, val skin: Skin? = null) {
     /** Skin weights of local point ([x], [y], pixels; [s] = frame size): painted, else by distance. */
     fun weights(x: Float, y: Float, s: Float, out: FloatArray) {
         if (skin != null) skin.weights(x, y, out) else Jiggle.weights(tree, x, y, s, smooth, out)
@@ -96,7 +96,7 @@ class RigNow(val tree: List<com.subspace.stickerlab.data.TreeBone>, val bones: A
     fun carrying(id: String): Matrix? = tree.indexOfFirst { it.to.id == id }.takeIf { it >= 0 }?.let { bones[it] }
 }
 
-private val NO_RIG = RigNow(emptyList(), emptyArray(), 0f)
+private val NO_RIG = BoneNow(emptyList(), emptyArray(), 0f)
 
 /** Elements whose effects a point is being carried through now (on this thread): no endless loops. */
 private val sticking = ThreadLocal.withInitial { HashSet<String>() }
@@ -234,7 +234,7 @@ class SceneEval(
             val restInv = MatrixMath.inverse(rest)
             val mo = Matrix()
             val pivots = resolver(el, restInv)
-            val ownMotion = !((el.kind == ElementKind.PARTICLES && el.motionSpace == ModSpace.PER_PARTICLE) || el.kind.folderLike ||
+            val ownMotion = !((el.kind == ElementKind.PARTICLES && el.motionSpace == EffectSpace.PER_PARTICLE) || el.kind.folderLike ||
                 !bundles.movesItself(el) || el.motionTarget == MotionTarget.OTHER)
             val deep = DepthMotions.Out()
             if (ownMotion) DepthMotions.add(el.motion, t, deep)
@@ -608,9 +608,9 @@ class SceneEval(
         val p = doc.element(parentId) ?: return Matrix()
         val st = state(p.id)
         val full0 = (if (p.passesMotion) st?.let { motionFor(it, child?.let { c -> passed(p, c) } ?: p.motion.passToChildren) } else null) ?: st?.rest ?: rest(p)
-        // hung on a bone of the parent's rig: carried by that bone's swing (in the parent's local space)
+        // hung on a bone of the parent's bone system: carried by that bone's swing (in the parent's local space)
         val full = child?.parentBone?.let { bid ->
-            rigNow(p.id)?.let { pose -> pose.tree.indexOfFirst { it.bone.id == bid }.takeIf { it >= 0 }?.let { Matrix(pose.bones[it]).apply { postConcat(full0) } } }
+            boneNow(p.id)?.let { pose -> pose.tree.indexOfFirst { it.bone.id == bid }.takeIf { it >= 0 }?.let { Matrix(pose.bones[it]).apply { postConcat(full0) } } }
         } ?: full0
         if (move && scale && rotate) return Matrix(full)
         return MatrixMath.filter(full, move, scale, rotate).also { if (!move) it.postTranslate(s / 2, s / 2) }
@@ -656,7 +656,7 @@ class SceneEval(
 
     /**
      * Frame point [p] (pixels) carried through [elementId]'s effects the way the pixel there is:
-     * bent by the rig (Bend / Jiggle), bulged, twirled, rippled, waved. Effects that do not move
+     * bent by the bone system (Bend / Jiggle), bulged, twirled, rippled, waved. Effects that do not move
      * pixels (colors, blurs, copies) leave it where it is.
      */
     fun stick(elementId: String, p: PointF, warps: Boolean = true, bone: Boolean = false): PointF {
@@ -675,37 +675,37 @@ class SceneEval(
             for (m in el.mods) {
                 if (!m.on || m.type.isText || m.opacity <= 0f) continue
                 // only the bone: the other effects leave it
-                if (!warps && m.type != com.subspace.stickerlab.data.ModType.BEND) continue
+                if (!warps && m.type != com.subspace.stickerlab.data.EffectType.BEND) continue
                 val tm = if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) {
                     m.timing.warp(shifted(t, m.offset), kotlin.math.abs(m.i("speed")).coerceAtLeast(1))
                 } else t
                 val ctr = if (m.anchor.mode == AnchorMode.DEFAULT) pivot ?: center else refWorld(el, m.anchor) ?: center
                 val moved: PointF? = when (m.type) {
-                    com.subspace.stickerlab.data.ModType.BEND -> if (bendDone) null else {
+                    com.subspace.stickerlab.data.EffectType.BEND -> if (bendDone) null else {
                         bendDone = true
                         val l = MatrixMath.map(inv, q.x, q.y)
                         val turned = if (bone) {
                             // the closest bone carries it all the way
-                            rigNow(elementId)?.let { pose -> MatrixMath.map(pose.bones[RigSolver.closest(pose.tree, l.x, l.y, s)], l.x, l.y) }
+                            boneNow(elementId)?.let { pose -> MatrixMath.map(pose.bones[BoneSolver.closest(pose.tree, l.x, l.y, s)], l.x, l.y) }
                         } else onBone(elementId, l.x, l.y)
                         turned?.let { MatrixMath.map(st.world, it.x, it.y) }
                     }
-                    com.subspace.stickerlab.data.ModType.FISHEYE -> {
+                    com.subspace.stickerlab.data.EffectType.FISHEYE -> {
                         val k = CoreMore.bulge(m, tm)
                         if (kotlin.math.abs(k) < 0.01f) null else {
                             val e = if (k >= 0f) 1f + 1.5f * k else 1f / (1f + 1.5f * -k)
                             unwarp(Warp.BULGE, q, ctr, max(2f, m.p("radius") * radius), e, 0f, 0f)
                         }
                     }
-                    com.subspace.stickerlab.data.ModType.TWIRL -> {
+                    com.subspace.stickerlab.data.EffectType.TWIRL -> {
                         val deg = CoreMore.twist(m, tm)
                         if (kotlin.math.abs(deg) < 0.5f) null else unwarp(Warp.TWIRL, q, ctr, max(2f, m.p("radius") * radius), deg, 0f, 0f)
                     }
-                    com.subspace.stickerlab.data.ModType.RIPPLE -> {
+                    com.subspace.stickerlab.data.EffectType.RIPPLE -> {
                         val amp = m.p("amount") * 0.03f * s
                         if (amp < 0.2f) null else unwarp(Warp.RIPPLE, q, ctr, max(2f, m.p("radius") * radius), amp, max(2f, m.p("length") * s), m.i("speed") * tm + m.p("phase"))
                     }
-                    com.subspace.stickerlab.data.ModType.WAVE -> wave(m, q, tm, center, b)
+                    com.subspace.stickerlab.data.EffectType.WAVE -> wave(m, q, tm, center, b)
                     else -> null
                 }
                 if (moved != null) {
@@ -762,7 +762,7 @@ class SceneEval(
     }
 
     /** The Wave effect moves pixels along a sine (turned about the element for a free direction). */
-    private fun wave(m: com.subspace.stickerlab.data.VisualMod, p: PointF, tm: Float, center: PointF, box: RectF): PointF? {
+    private fun wave(m: com.subspace.stickerlab.data.Effect, p: PointF, tm: Float, center: PointF, box: RectF): PointF? {
         val amp = m.p("amount") * 0.06f * s
         if (amp < 0.2f) return null
         val len = (0.08f + m.p("length") * 0.9f) * s
@@ -779,11 +779,11 @@ class SceneEval(
     }
 
     /**
-     * Local point ([x], [y], pixels) carried by the closest bone of [elementId]'s rig as its Bend /
-     * Jiggle effect turns it now; null = no rig, no effect on, or the rig is being solved already.
+     * Local point ([x], [y], pixels) carried by the closest bone of [elementId]'s bone system as its Bend /
+     * Jiggle effect turns it now; null = no bone system, no effect on, or the bone system is being solved already.
      */
     fun onBone(elementId: String, x: Float, y: Float): PointF? {
-        val pose = rigNow(elementId) ?: return null
+        val pose = boneNow(elementId) ?: return null
         // the same blend of bones as the bent picture: the point moves with the picture under it
         val wt = FloatArray(pose.tree.size + 1)
         pose.weights(x, y, s, wt)
@@ -796,28 +796,28 @@ class SceneEval(
         return PointF(x + dx, y + dy)
     }
 
-    /** [elementId]'s rig as its Bend / Jiggle effect turns it now (local pixels); null = no rig or no effect on. */
-    fun rigNow(elementId: String): RigNow? {
-        rigNows[elementId]?.let { return it.takeIf { r -> r !== NO_RIG } }
+    /** [elementId]'s bone system as its Bend / Jiggle effect turns it now (local pixels); null = no bone system or no effect on. */
+    fun boneNow(elementId: String): BoneNow? {
+        boneNows[elementId]?.let { return it.takeIf { r -> r !== NO_RIG } }
         val st = state(elementId) ?: return null
         val el = st.el
-        val m = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND }
-        val plan = if (m == null) RigPlan(emptyList(), null) else RigSkin.plan(st, s)
+        val m = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.EffectType.BEND }
+        val plan = if (m == null) BonePlan(emptyList(), null) else BoneSkin.plan(st, s)
         val tree = plan.tree; val skin = plan.skin
         // the Bone Editor's live physics, instead of the solved swing
         base.livePose?.takeIf { it.elementId == elementId && m != null && it.angles.size == tree.size }?.let { lp ->
-            return RigNow(tree, Jiggle.pose(tree, lp.angles, s, lp.stretch), m!!.p("smooth"), skin).also { rigNows[elementId] = it }
+            return BoneNow(tree, Jiggle.pose(tree, lp.angles, s, lp.stretch), m!!.p("smooth"), skin).also { boneNows[elementId] = it }
         }
-        val sol = if (m == null || tree.isEmpty()) null else RigSolver.solve(this, el, m, plan)
-        // (not kept while the rig is being solved: that answer is only "rigid for now")
-        if (sol == null) { if (RigSolver.solving) return null; rigNows[elementId] = NO_RIG; return null }
-        val keyed = el.rig.anim.takeIf { it.active }
+        val sol = if (m == null || tree.isEmpty()) null else BoneSolver.solve(this, el, m, plan)
+        // (not kept while the bone system is being solved: that answer is only "rigid for now")
+        if (sol == null) { if (BoneSolver.solving) return null; boneNows[elementId] = NO_RIG; return null }
+        val keyed = el.boneSystem.anim.takeIf { it.active }
         val ang = Jiggle.at(sol.angles, t).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.angles(keyed, t)) }
         val str = Jiggle.at(sol.stretch, t).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.stretches(keyed, t)) }
-        return RigNow(tree, Jiggle.pose(tree, ang, s, str), m!!.p("smooth"), skin).also { rigNows[elementId] = it }
+        return BoneNow(tree, Jiggle.pose(tree, ang, s, str), m!!.p("smooth"), skin).also { boneNows[elementId] = it }
     }
 
-    private val rigNows = HashMap<String, RigNow>()
+    private val boneNows = HashMap<String, BoneNow>()
 
     /** The other way ([onBone] undone): where to put an anchor on a bone so it shows at local point ([x], [y]) now. */
     fun offBone(elementId: String, x: Float, y: Float): PointF {
@@ -905,7 +905,7 @@ class FrameRenderer(
     private val chainFailed = HashMap<String, Int>()
 
     private val layer by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
-    private val mods by lazy { ModRenderer(size, size) }
+    private val mods by lazy { EffectRenderer(size, size) }
     private val particles by lazy { ParticleDrawer(size.toFloat()) }
     private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val patternPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -931,7 +931,7 @@ class FrameRenderer(
      */
     private var pad = -1
     private var padLayer: Bitmap? = null
-    private var padMods: ModRenderer? = null
+    private var padMods: EffectRenderer? = null
     /** The most room an element asked for in the frame being rendered (see [shrinkRoom]). */
     private var frameRoom = 0
     /** Frames in a row that needed less room than there is. */
@@ -944,13 +944,13 @@ class FrameRenderer(
     }
 
     /** The padded layer and its effects, with at least [need] pixels of room on each side. */
-    private fun padded(need: Int, most: Int = size): Triple<Bitmap, ModRenderer, Int> {
+    private fun padded(need: Int, most: Int = size): Triple<Bitmap, EffectRenderer, Int> {
         val want = fixedPad ?: roomFor(need, most)
         frameRoom = max(frameRoom, want)
         if (padLayer == null || (if (fixedPad != null) want != pad else want > pad)) {
             pad = want
             padLayer = Bitmap.createBitmap(size + 2 * pad, size + 2 * pad, Bitmap.Config.ARGB_8888)
-            padMods = ModRenderer(size + 2 * pad, size + 2 * pad)
+            padMods = EffectRenderer(size + 2 * pad, size + 2 * pad)
         }
         return Triple(padLayer!!, padMods!!, pad)
     }
@@ -978,10 +978,10 @@ class FrameRenderer(
      * movement, the spread of effects (glow, outline, afterimage offsets… see [EffectReach]),
      * and copies of copies (trail after afterimage…).
      */
-    private fun reach(active: List<com.subspace.stickerlab.data.VisualMod>, b0: RectF): Int {
+    private fun reach(active: List<com.subspace.stickerlab.data.Effect>, b0: RectF): Int {
         val s = size.toFloat()
         // bones warp the element's box with room around it (see the Bones effect)
-        val b = if (active.any { it.type == com.subspace.stickerlab.data.ModType.BEND }) bendArea(b0) else b0
+        val b = if (active.any { it.type == com.subspace.stickerlab.data.EffectType.BEND }) bendArea(b0) else b0
         val half = max(b.width(), b.height()) / 2
         var r = stickOut(b) + 0.12f * s + EffectReach.of(active, s, half)
         if (EffectReach.deep(active).count { it.on && it.type in COPIES } > 1) r += 0.5f * s
@@ -996,7 +996,7 @@ class FrameRenderer(
      * the frame that they spread or move into it ([EffectReach]): no further out than it sticks
      * out, nor than they reach. 0 = they bring nothing in (inside the frame, or effects in place).
      */
-    private fun spreadRoom(active: List<com.subspace.stickerlab.data.VisualMod>, b: RectF): Int {
+    private fun spreadRoom(active: List<com.subspace.stickerlab.data.Effect>, b: RectF): Int {
         val out = stickOut(b)
         if (out <= 0f) return 0
         val s = size.toFloat()
@@ -1012,8 +1012,8 @@ class FrameRenderer(
      * True when [el]'s bones warp an area reaching past the frame: the picture out there must be
      * drawn too (room around the layer), or a bone swinging it into view leaves a hard cut.
      */
-    private fun bendsPastFrame(el: Element, active: List<com.subspace.stickerlab.data.VisualMod>, b: RectF): Boolean {
-        if (el.rig.bones.isEmpty() || active.none { it.type == com.subspace.stickerlab.data.ModType.BEND }) return false
+    private fun bendsPastFrame(el: Element, active: List<com.subspace.stickerlab.data.Effect>, b: RectF): Boolean {
+        if (el.boneSystem.bones.isEmpty() || active.none { it.type == com.subspace.stickerlab.data.EffectType.BEND }) return false
         val a = bendArea(b)
         val s = size.toFloat()
         return a.left < 0f || a.top < 0f || a.right > s || a.bottom > s
@@ -1152,7 +1152,7 @@ class FrameRenderer(
     private val wider = HashMap<Int, FrameRenderer>()
 
     /** The renderer for camera effects [camFx]: one with the room they read past the frame; this one when they read none. */
-    private fun forCamera(camFx: List<com.subspace.stickerlab.data.VisualMod>): FrameRenderer {
+    private fun forCamera(camFx: List<com.subspace.stickerlab.data.Effect>): FrameRenderer {
         if (over != 0 || camFx.isEmpty()) return this
         val need = SampleReach.of(camFx, { SampleReach.Area.frame(AnimDoc.CAMERA_ID.hashCode()) })
         // (in steps, so a slider dragged does not make a new one each time)
@@ -1244,13 +1244,13 @@ class FrameRenderer(
         }
     }
 
-    private fun cameraContext(ev: SceneEval, layer: Layer, t: Float, drawBase: (Float, Canvas, Paint) -> Unit): ModContext {
+    private fun cameraContext(ev: SceneEval, layer: Layer, t: Float, drawBase: (Float, Canvas, Paint) -> Unit): EffectContext {
         val s = inner.toFloat()
         val o = over.toFloat()
         val cam = ev.doc.camera
         val frame = RectF(o, o, o + s, o + s)
         val moved = widened(null)
-        return ModContext(
+        return EffectContext(
             size, size, t, s, layer, PointF(o + s / 2, o + s / 2), s / 2, frame,
             anchor = { ref -> ev.refWorld(cam, ref)?.let { p -> moved?.let { m -> MatrixMath.map(m, p.x, p.y) } ?: p } },
             drawBase = drawBase,
@@ -1304,11 +1304,11 @@ class FrameRenderer(
         out
     }
 
-    /** Frames left in which grab passes are drawn for their readers instead of copied ([recordFrame]). */
+    /** Frames left in which grab writes are drawn for their readers instead of copied ([recordFrame]). */
     private var grabsApart = 0
 
     /**
-     * The whole frame recorded into render nodes (drawn when its node is). A Grab pass's picture is
+     * The whole frame recorded into render nodes (drawn when its node is). A Grab write's picture is
      * the very node its element drew ([GrabScope.copied]); when something was drawn on the GPU after
      * it was read (an effect read back, a layer kept), that node may be empty: then the frame is
      * recorded again without copies, and so are the next ones for a while.
@@ -1452,14 +1452,14 @@ class FrameRenderer(
         return grabbers[depth]
     }
 
-    /** [block] draws the scene [doc] at [t]: its Grab texture nodes find the scene's grab passes. */
+    /** [block] draws the scene [doc] at [t]: its Grab read nodes find the scene's grab writes. */
     private inline fun <T> grabbing(src: ImageSource, doc: AnimDoc, t: Float, cameraView: Boolean, gpu: Boolean, copies: Boolean = true, block: (GrabScope) -> T): T {
         val scope = GrabScope({ evalAt(doc, src, t) }, cameraView, gpu, copies)
         return GrabPass.around(scope) { block(scope) }
     }
 
     /**
-     * The grab passes of the frame being drawn: copied from their element when it is drawn first
+     * The grab writes of the frame being drawn: copied from their element when it is drawn first
      * ([copies]), else drawn when read. On the CPU each once; on the GPU for every reader unless it
      * could be kept ([LayerCache]): a layer read back leaves the nodes it draws empty
      * ([GpuEffects.readPixels]), so a node shared by two readers could vanish from the other.
@@ -1468,8 +1468,8 @@ class FrameRenderer(
         private val ev by lazy(LazyThreadSafetyMode.NONE, eval)
         private val got = HashMap<String, Grabbed?>()
         private val readers by lazy(LazyThreadSafetyMode.NONE) { (ev.doc.elements.map { it.id } + ev.doc.camera.id).associateBy { it.hashCode() } }
-        private var camFx: List<com.subspace.stickerlab.data.VisualMod>? = null
-        private var camCtx: ModContext? = null
+        private var camFx: List<com.subspace.stickerlab.data.Effect>? = null
+        private var camCtx: EffectContext? = null
         override var onScreen = false
 
         /** GPU: copies of nodes, with [GpuFx.drawn] when they were taken. */
@@ -1496,7 +1496,7 @@ class FrameRenderer(
 
         override fun readerView(seed: Int): Matrix? = if (onScreen) null else readers[seed]?.let(::viewOf)?.let { MatrixMath.inverse(it) }
 
-        /** The elements whose grab passes take the layers below them too, and are read. */
+        /** The elements whose grab writes take the layers below them too, and are read. */
         private val takesBelow: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
             if (readNames.isEmpty()) emptySet()
             else com.subspace.stickerlab.data.Grabs.sources(ev.doc)
@@ -1560,14 +1560,14 @@ class FrameRenderer(
             return Grabbed(layer, pad, grabBox(e, st), restBox(ev.base, ev.source, st), st.wrapX, view, deep, st.fade)
         }
 
-        /** Grab pass [node] of effect [m] running in [ctx], when it is the one readers find by its name. */
-        private fun sourceOf(ctx: ModContext, m: com.subspace.stickerlab.data.VisualMod, node: String): com.subspace.stickerlab.data.Grabs.Source? {
+        /** Grab write [node] of effect [m] running in [ctx], when it is the one readers find by its name. */
+        private fun sourceOf(ctx: EffectContext, m: com.subspace.stickerlab.data.Effect, node: String): com.subspace.stickerlab.data.Grabs.Source? {
             val name = m.graph?.node(node)?.ref?.takeIf { it in readNames } ?: return null
             val id = readers[ctx.seed] ?: return null
             return com.subspace.stickerlab.data.Grabs.find(ev.doc, name, id)?.takeIf { it.el.id == id && it.mod.id == m.id && it.node.id == node }
         }
 
-        override fun wants(ctx: ModContext, m: com.subspace.stickerlab.data.VisualMod, node: String): Boolean {
+        override fun wants(ctx: EffectContext, m: com.subspace.stickerlab.data.Effect, node: String): Boolean {
             // (not while a grab is drawn: that is the picture itself)
             if (!copies || GrabPass.busy.get()!!.isNotEmpty()) return false
             val s = sourceOf(ctx, m, node) ?: return false
@@ -1577,7 +1577,7 @@ class FrameRenderer(
             return onScreen == (s.el.id == ev.doc.camera.id)
         }
 
-        override fun copied(ctx: ModContext, m: com.subspace.stickerlab.data.VisualMod, node: String, layer: Layer) {
+        override fun copied(ctx: EffectContext, m: com.subspace.stickerlab.data.Effect, node: String, layer: Layer) {
             // drawn on the CPU inside a GPU frame, or the other way round: not the same picture
             if (gpu != (layer !is BitmapLayer || layer.bitmap.config == Bitmap.Config.HARDWARE)) return
             val s = sourceOf(ctx, m, node) ?: return
@@ -1592,7 +1592,7 @@ class FrameRenderer(
         private fun keyOf(s: com.subspace.stickerlab.data.Grabs.Source) = "${s.el.id}/${s.mod.id}/${s.node.id}"
 
         /** From here on the camera's effects [fx] run on the finished scene ([ctx]). */
-        fun camera(fx: List<com.subspace.stickerlab.data.VisualMod>, ctx: ModContext) {
+        fun camera(fx: List<com.subspace.stickerlab.data.Effect>, ctx: EffectContext) {
             onScreen = true
             camFx = fx
             // on the CPU they change the scene in place: a grab among them starts from the scene as it was
@@ -1731,7 +1731,7 @@ class FrameRenderer(
             camera(fx, ctx)
         }
 
-        /** Grab passes being read through one another at this moment of the loop. */
+        /** Grab writes being read through one another at this moment of the loop. */
         private fun depthNow(busy: List<String>) = busy.size - 1 - busy.indexOfLast { it.startsWith(GrabPass.PAST) }
 
         /** [s] with the layers below it. */
@@ -1806,10 +1806,10 @@ class FrameRenderer(
         private fun copied(l: Layer): Layer = if (l is BitmapLayer) BitmapLayer(l.bitmap.copy(Bitmap.Config.ARGB_8888, true)) else l
     }
 
-    /** Node effect [m] giving only what its Grab pass [node] stores. */
-    private fun grabbedMod(m0: com.subspace.stickerlab.data.VisualMod, node: String) = com.subspace.stickerlab.data.Grabs.nodes(m0).let { m -> m.copy(
+    /** Node effect [m] giving only what its Grab write [node] stores. */
+    private fun grabbedMod(m0: com.subspace.stickerlab.data.Effect, node: String) = com.subspace.stickerlab.data.Grabs.nodes(m0).let { m -> m.copy(
         on = true, opacity = 1f, clip = false, screen = false, blend = com.subspace.stickerlab.data.ModBlend.REPLACE,
-        space = if (m.space == ModSpace.PER_PARTICLE) ModSpace.SYSTEM else m.space,
+        space = if (m.space == EffectSpace.PER_PARTICLE) EffectSpace.SYSTEM else m.space,
         graph = m.graph?.copy(view = node),
     ) }
 
@@ -1847,7 +1847,7 @@ class FrameRenderer(
         return r
     }
 
-    /** Element [s] at the time of [ev0] with its effects up to the Grab pass, which gives what it stores ([wrap]ped with where it is). */
+    /** Element [s] at the time of [ev0] with its effects up to the Grab write, which gives what it stores ([wrap]ped with where it is). */
     private fun grabElement(ev0: SceneEval, s: com.subspace.stickerlab.data.Grabs.Source, cameraView: Boolean, gpu: Boolean, wrap: (SceneEval, ElementState, Layer, Float) -> Grabbed): Grabbed? {
         val (ev, st) = stateOf(ev0, s.el) ?: return null
         val i = st.el.mods.indexOfFirst { it.id == s.mod.id }
@@ -1863,8 +1863,8 @@ class FrameRenderer(
         return wrap(ev, st, layer, pad)
     }
 
-    /** What the pictures that [mods] of [el] read from grab passes depend on ([keyTail]). */
-    private fun grabKeys(ev: SceneEval, el: Element, mods: List<com.subspace.stickerlab.data.VisualMod>, seen: Set<String> = emptySet()): String {
+    /** What the pictures that [mods] of [el] read from grab writes depend on ([keyTail]). */
+    private fun grabKeys(ev: SceneEval, el: Element, mods: List<com.subspace.stickerlab.data.Effect>, seen: Set<String> = emptySet()): String {
         val names = com.subspace.stickerlab.data.Grabs.read(mods)
         val deep = DepthPicture.readsScene(mods)
         if (names.isEmpty() && !deep) return ""
@@ -1943,7 +1943,7 @@ class FrameRenderer(
             // the copies of a Repeat node or of an effect ([CopyDepth]) at different depths: each an element of its own for the camera
             // (fewer slices when there are many of them already: each is a layer of its own)
             val copies = if (cameraView && ev.cameraFov > 0f) DepthSlices.atMost(DepthSlices.MOST_IN_FRAME - items.size) { NodeCopies.of(el, t, size.toFloat()) } else null
-            // nothing of it to see (kept when asked for: the frame debugger, grab passes that take what is below it)
+            // nothing of it to see (kept when asked for: the frame debugger, grab writes that take what is below it)
             if (GpuFast.cull && debugTimes == null && debugUpTo == null && el.id !in cuts &&
                 (if (copies == null) unseen(ev, st, view, (doc.opacityOf(el) * st.fade * 255).toInt()) else (doc.opacityOf(el) * st.fade * 255).toInt() <= 0)) continue
             val settled = bundling && el.id !in cuts && screenMods(el).isEmpty() && !cutsBelow(el) && FramePerf.time("bundle check") { settled(ev, el) }
@@ -2097,9 +2097,9 @@ class FrameRenderer(
     }
 
     /** Effect [m] only changes pixels its element has: a color effect, a mask. */
-    private fun staysOnIt(m: com.subspace.stickerlab.data.VisualMod): Boolean =
+    private fun staysOnIt(m: com.subspace.stickerlab.data.Effect): Boolean =
         // (a strobe can flash a color over everything)
-        GpuFuse.colors(m.type) && m.type != com.subspace.stickerlab.data.ModType.STROBE ||
+        GpuFuse.colors(m.type) && m.type != com.subspace.stickerlab.data.EffectType.STROBE ||
         GenFx.kernel(m.type).let { it is GenK.Recolor || it is GenK.Mask }
 
     /** Frame debugger ([debugRender]): stop after this element; null = draw all. */
@@ -2176,20 +2176,20 @@ class FrameRenderer(
     private fun fillsFrame(ev: SceneEval) = ev.doc.drawOrder().any { it.kind == ElementKind.BACKGROUND && ev.doc.shown(it) }
 
     /** [el]'s screen space effects ([com.subspace.stickerlab.data.ScreenSpace]), in their order. */
-    private fun screenMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> =
+    private fun screenMods(el: Element): List<com.subspace.stickerlab.data.Effect> =
         com.subspace.stickerlab.data.Masks.paired(el.mods.filter { it.on && ScreenDefault.on(it, el) })
 
     /** CPU: the element as the camera shows it, for its screen space effects. */
     private val screenBitmap by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
-    private val screenWide = HashMap<Int, Pair<Bitmap, ModRenderer>>()
+    private val screenWide = HashMap<Int, Pair<Bitmap, EffectRenderer>>()
 
     /** Effect [m] puts picture of its own around the element (a backdrop, weather…), also where it is not. */
-    private fun paintsAround(m: com.subspace.stickerlab.data.VisualMod): Boolean =
+    private fun paintsAround(m: com.subspace.stickerlab.data.Effect): Boolean =
         m.on && (m.blend == com.subspace.stickerlab.data.ModBlend.BEHIND ||
-            m.spec.group == com.subspace.stickerlab.data.ModGroup.BACKGROUND || m.spec.group == com.subspace.stickerlab.data.ModGroup.OVERLAY)
+            m.spec.group == com.subspace.stickerlab.data.EffectGroup.BACKGROUND || m.spec.group == com.subspace.stickerlab.data.EffectGroup.OVERLAY)
 
     /** How far past the frame (px) the screen effects [screen] of [el] read it. */
-    private fun screenReach(el: Element, screen: List<com.subspace.stickerlab.data.VisualMod>): Int =
+    private fun screenReach(el: Element, screen: List<com.subspace.stickerlab.data.Effect>): Int =
         if (screen.isEmpty() || el.kind.pictured && el.mods.none(::paintsAround)) 0 else ceil(SampleReach.of(screen, { SampleReach.Area.frame(el.id.hashCode()) }) * inner / 8f).toInt() * 8
 
     /**
@@ -2197,13 +2197,13 @@ class FrameRenderer(
      * then its screen space effects [screen] on that (frame pixels: the camera does not move,
      * zoom or cut them), then put into [oc].
      */
-    private fun drawOnScreen(oc: Canvas, ev: SceneEval, item: DrawItem, drawn: Layer, pad: Float, screen: List<com.subspace.stickerlab.data.VisualMod>, t: Float, gpu: Boolean) {
+    private fun drawOnScreen(oc: Canvas, ev: SceneEval, item: DrawItem, drawn: Layer, pad: Float, screen: List<com.subspace.stickerlab.data.Effect>, t: Float, gpu: Boolean) {
         val st = item.st
         val el = st.el
         val s = size.toFloat()
         val q = screenReach(el, screen)
         val edge = size + 2 * q
-        val wide = if (gpu || q == 0) null else screenWide.getOrPut(edge) { Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888) to ModRenderer(edge, edge) }
+        val wide = if (gpu || q == 0) null else screenWide.getOrPut(edge) { Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888) to EffectRenderer(edge, edge) }
         val surface: Surface = if (gpu) nodes.surface(edge, edge) else BitmapSurface((wide?.first ?: screenBitmap).also { it.eraseColor(0) })
         val sc = surface.canvas
         sc.translate(q.toFloat(), q.toFloat())
@@ -2224,7 +2224,7 @@ class FrameRenderer(
         val o = q.toFloat() + over
         val f = inner.toFloat()
         b.offset(q.toFloat(), q.toFloat())
-        val ctx = ModContext(
+        val ctx = EffectContext(
             edge, edge, t, f, base, PointF(ctr[0] + q, ctr[1] + q), max(b.width(), b.height()) / 2, b,
             anchor = { ref -> ev.refWorld(el, ref)?.let { p -> floatArrayOf(p.x, p.y).also { a -> item.view?.mapPoints(a) }.let { a -> PointF(a[0] + q, a[1] + q) } } },
             seed = el.id.hashCode(),
@@ -2245,7 +2245,7 @@ class FrameRenderer(
     }
 
     /** [m] is a border in the Mask blend mode: it erases the layers below outside it ([cutBelow]). */
-    private fun masks(m: com.subspace.stickerlab.data.VisualMod) =
+    private fun masks(m: com.subspace.stickerlab.data.Effect) =
         m.on && m.opacity > 0f && m.blend == com.subspace.stickerlab.data.ModBlend.MASK &&
             com.subspace.stickerlab.data.BorderSets.isBorder(m.type)
 
@@ -2255,7 +2255,7 @@ class FrameRenderer(
      * Masking borders always cut to their outer edge here ("Cut off outside" is for the element itself).
      * Empty = nothing masks.
      */
-    private fun maskChain(mods: List<com.subspace.stickerlab.data.VisualMod>): List<com.subspace.stickerlab.data.VisualMod> {
+    private fun maskChain(mods: List<com.subspace.stickerlab.data.Effect>): List<com.subspace.stickerlab.data.Effect> {
         val i = mods.indexOfFirst { masks(it) }
         if (i < 0) return emptyList()
         return mods.subList(i, mods.size).map { if (masks(it)) it.copy(params = it.params + ("cut" to 1f)) else it }
@@ -2289,12 +2289,12 @@ class FrameRenderer(
         if (onScreen.isNotEmpty()) cutBy(oc, ev, item.st, onScreen, t, gpu, null, item.alpha)
     }
 
-    private fun cutBy(oc: Canvas, ev: SceneEval, st: ElementState, borders: List<com.subspace.stickerlab.data.VisualMod>, t: Float, gpu: Boolean, view: Matrix?, alpha: Int = 255) {
+    private fun cutBy(oc: Canvas, ev: SceneEval, st: ElementState, borders: List<com.subspace.stickerlab.data.Effect>, t: Float, gpu: Boolean, view: Matrix?, alpha: Int = 255) {
         val s = size.toFloat()
         val base: Layer = if (gpu) {
             nodes.surface(size, size).let { sf -> sf.canvas.drawColor(android.graphics.Color.WHITE); sf.finish() }
         } else BitmapLayer(maskBase.also { it.eraseColor(android.graphics.Color.WHITE) })
-        val ctx = ModContext(size, size, t, s, base, PointF(s / 2, s / 2), s / 2, RectF(0f, 0f, s, s), seed = st.el.id.hashCode())
+        val ctx = EffectContext(size, size, t, s, base, PointF(s / 2, s / 2), s / 2, RectF(0f, 0f, s, s), seed = st.el.id.hashCode())
         val mask = if (gpu) gpuEffects(size).apply(borders, ctx) else mods.apply(borders, ctx)
         val n = oc.save()
         view?.let { oc.concat(it) }
@@ -2508,7 +2508,7 @@ class FrameRenderer(
      * What else [st]'s layer at the time of [ev] depends on: size, room, its pictures, and the time
      * ([timePart]: or, when [mods] look the same all loop long, only where the element is).
      */
-    private fun keyTail(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod> = activeMods(st.el), grabbedBy: Set<String> = emptySet(), time: String = timePart(ev, st, mods)): String {
+    private fun keyTail(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.Effect> = activeMods(st.el), grabbedBy: Set<String> = emptySet(), time: String = timePart(ev, st, mods)): String {
         val sprite = ev.doc.element(st.el.particleSprite)?.let { ev.state(it.id)?.picture }
         // (the pictures a Background is cut to)
         val cut = EffectReach.deep(mods).mapNotNull { it.cutElement }.flatMap { CutShapes.elements(ev.doc, it, st.el.id) }
@@ -2523,7 +2523,7 @@ class FrameRenderer(
      * move) shares one kept layer instead of one per frame. The world matrix fixes where the
      * picture is drawn, and the bounds, center and anchors the effects work with.
      */
-    private fun timePart(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod>): String {
+    private fun timePart(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.Effect>): String {
         if (!still(st.el, mods)) return repeatingTime(ev, st) ?: "t${ev.t.toRawBits()}"
         val v = FloatArray(9)
         st.world.getValues(v)
@@ -2542,7 +2542,7 @@ class FrameRenderer(
      * moment, or, if it repeated before more effects came on top (they may not repeat), its place
      * in any period that divides the loop.
      */
-    private fun timeParts(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.VisualMod>): List<String> {
+    private fun timeParts(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.Effect>): List<String> {
         val now = timePart(ev, st, mods)
         if (still(st.el, mods)) return listOf(now)
         val n = ev.base.output.frames
@@ -2570,14 +2570,14 @@ class FrameRenderer(
      * The effects drawn on [el]'s layer (the color adjustment first), as in [drawElementNow]. A
      * Background's picture is its leading Background effects: the adjustment comes after them.
      */
-    private fun activeMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> {
+    private fun activeMods(el: Element): List<com.subspace.stickerlab.data.Effect> {
         // screen space effects come after the camera ([drawOnScreen])
         val mods = el.mods.filter {
             it.on && !it.type.isText && !ScreenDefault.on(it, el) &&
-                (el.kind != ElementKind.PARTICLES || it.space != ModSpace.PER_PARTICLE)
+                (el.kind != ElementKind.PARTICLES || it.space != EffectSpace.PER_PARTICLE)
         }
         val adj = el.adjustMod() ?: return com.subspace.stickerlab.data.Masks.paired(mods)
-        val at = if (el.kind == ElementKind.BACKGROUND) mods.indexOfFirst { it.type != com.subspace.stickerlab.data.ModType.BACKGROUND }.let { if (it < 0) mods.size else it } else 0
+        val at = if (el.kind == ElementKind.BACKGROUND) mods.indexOfFirst { it.type != com.subspace.stickerlab.data.EffectType.BACKGROUND }.let { if (it < 0) mods.size else it } else 0
         return com.subspace.stickerlab.data.Masks.paired(mods.subList(0, at) + adj + mods.subList(at, mods.size))
     }
 
@@ -2587,7 +2587,7 @@ class FrameRenderer(
      * when [hot] was just switched off and so is not drawn: then the ones before where it sits.
      * -1 = not known (the adjustment set back to none).
      */
-    private fun splitAt(el: Element, active: List<com.subspace.stickerlab.data.VisualMod>, hot: String): Int {
+    private fun splitAt(el: Element, active: List<com.subspace.stickerlab.data.Effect>, hot: String): Int {
         active.indexOfFirst { it.id == hot }.let { if (it >= 0 || hot == "adjust") return it }
         // where an effect sits among the drawn ones (they run in the list's order)
         fun at(id: String): Int = el.mods.indexOfFirst { it.id == id }
@@ -2595,7 +2595,7 @@ class FrameRenderer(
         if (h < 0) return -1
         // where the adjustment sits among the effects (see [activeMods])
         val adjAt = if (el.kind != ElementKind.BACKGROUND) -1f else {
-            val firstOther = active.filter { it.id != "adjust" && it.type != com.subspace.stickerlab.data.ModType.BACKGROUND }
+            val firstOther = active.filter { it.id != "adjust" && it.type != com.subspace.stickerlab.data.EffectType.BACKGROUND }
                 .minOfOrNull { a -> at(a.id) }
             firstOther?.let { it - 0.5f } ?: Float.MAX_VALUE
         }
@@ -2765,7 +2765,7 @@ class FrameRenderer(
         val sysCenter = MatrixMath.map(st.world, 0f, 0f)
         // a background fills the frame: its effects work on the whole frame
         val b = if (el.kind == ElementKind.BACKGROUND) RectF(0f, 0f, s, s) else ev.bounds(st)
-        val globalSpaceOnly = global && active.all { it.space == ModSpace.GLOBAL }
+        val globalSpaceOnly = global && active.all { it.space == EffectSpace.GLOBAL }
         val center = if (globalSpaceOnly) PointF(s / 2, s / 2) else sysCenter
         val radius = if (global) max(max(b.width(), b.height()) / 2, s * 0.25f) else max(b.width(), b.height()) / 2
         // frame -> layer pixels (shifted by the room around the frame, if any)
@@ -2773,21 +2773,21 @@ class FrameRenderer(
         fun mx(m: Matrix) = Matrix(m).apply { postTranslate(o, o) }
         val lb = RectF(if (globalSpaceOnly) RectF(0f, 0f, s, s) else b).apply { offset(o, o) }
         val edge = size + 2 * pad
-        val ctx = ModContext(
+        val ctx = EffectContext(
             edge, edge, t, s, base, pt(center), radius, lb,
             keyMask = st.picture?.keyMask, keyMatrix = st.content?.let(::mx),
             anchor = { ref -> ev.refWorld(el, ref)?.let(::pt) },
             drawBase = { tt, c, paint -> c.save(); c.translate(o, o); drawBase(ev.base, el.id, tt, c, paint, ev); c.restore() },
             seed = el.id.hashCode(),
             pivot = if (el.pivot.on) pt(MatrixMath.map(st.world, el.pivot.x * s, el.pivot.y * s)) else null,
-            rig = if (el.rig.bones.isEmpty()) null else { amount, stiff, spring, limit ->
-                rigPose(ev, st, amount, stiff, spring, limit)?.let { RigPose(it.tree, mx(it.world), it.bones, it.s, it.skin) }
+            boneSystem = if (el.boneSystem.bones.isEmpty()) null else { amount, stiff, spring, limit ->
+                boneSystemPose(ev, st, amount, stiff, spring, limit)?.let { BonePose(it.tree, mx(it.world), it.bones, it.s, it.skin) }
             },
             particles = { id, tt -> particleView(ev, id, tt, o) },
-            rigAt = if (el.rig.bones.isEmpty()) null else { tt, amount, stiff, spring, limit ->
-                rigPose(ev, st, amount, stiff, spring, limit, tt)?.let { RigPose(it.tree, mx(it.world), it.bones, it.s, it.skin) }
+            boneSystemAt = if (el.boneSystem.bones.isEmpty()) null else { tt, amount, stiff, spring, limit ->
+                boneSystemPose(ev, st, amount, stiff, spring, limit, tt)?.let { BonePose(it.tree, mx(it.world), it.bones, it.s, it.skin) }
             },
-            rigSettings = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND }
+            boneSettings = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.EffectType.BEND }
                 ?.let { floatArrayOf(it.p("amount"), it.p("stiffness"), it.p("spring"), if (it.p("limits") > 0.5f) it.p("limit") / 100f else -1f) }
                 ?: floatArrayOf(1f, 0f, 0f, -1f),
             moveTo = if (el.kind.pictured) { tt -> moveTo(ev, st, tt)?.apply { preTranslate(-o, -o); postTranslate(o, o) } } else null,
@@ -2801,7 +2801,7 @@ class FrameRenderer(
         ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, o) }
         ctx.otherBox = { id -> shapeBox(ev, id, el.id, o) }
         // what the camera sees of the layer, for the key of effects that look at it
-        fun seen(mods: List<com.subspace.stickerlab.data.VisualMod>): String =
+        fun seen(mods: List<com.subspace.stickerlab.data.Effect>): String =
             ctx.view?.takeIf { EffectReach.deep(mods).any(EffectNeeds::view) }?.let { v ->
                 "|v" + floatArrayOf(v.left, v.top, v.right, v.bottom).joinToString(",") { it.toRawBits().toString() }
             } ?: ""
@@ -2812,7 +2812,7 @@ class FrameRenderer(
             val later = active.subList(at, active.size)
             val keys = keysOf(ev.doc)
             // (Bones bend with settings other effects read; particles in global space sit elsewhere)
-            val finished = if (later.any { it.type == com.subspace.stickerlab.data.ModType.BEND } || (global && globalSpaceOnly != prefix.all { it.space == ModSpace.GLOBAL })) null
+            val finished = if (later.any { it.type == com.subspace.stickerlab.data.EffectType.BEND } || (global && globalSpaceOnly != prefix.all { it.space == EffectSpace.GLOBAL })) null
             else keys.keyWithout(el.id, later.mapTo(HashSet()) { it.id })
             val start = keys.prefixKey(el.id, prefix)
             val end = keyEnd(ev, st)
@@ -2910,14 +2910,14 @@ class FrameRenderer(
     private val places = HashMap<String, String>()
 
     /** CPU effects per layer edge, for [cpuTail]. */
-    private val cpuTryMods = HashMap<Int, ModRenderer>()
+    private val cpuTryMods = HashMap<Int, EffectRenderer>()
 
     /**
      * [tail] drawn on the CPU over [pre] (a GPU layer, read back once): the effect being tried
      * ([CpuTry]). A new software bitmap: the frame being recorded draws it later, so nothing may
      * reuse it. Null = could not read back (drawn on the GPU as usual).
      */
-    private fun cpuTail(pre: Layer, tail: List<com.subspace.stickerlab.data.VisualMod>, ctx: ModContext, edge: Int, isBg: Boolean): Layer? = FramePerf.time("cpu tried effect") {
+    private fun cpuTail(pre: Layer, tail: List<com.subspace.stickerlab.data.Effect>, ctx: EffectContext, edge: Int, isBg: Boolean): Layer? = FramePerf.time("cpu tried effect") {
         val soft = when (pre) {
             // a kept layer (hardware bitmap): copied back from the GPU
             is BitmapLayer -> pre.bitmap.copy(Bitmap.Config.ARGB_8888, true)
@@ -2925,7 +2925,7 @@ class FrameRenderer(
             else -> GpuFx.render(edge, edge) { c -> pre.draw(c, 0f, 0f, null) }
         }
         if (soft == null || soft.width != edge || soft.height != edge) return@time null
-        val cpu = cpuTryMods.getOrPut(edge) { if (cpuTryMods.size >= 3) cpuTryMods.clear(); ModRenderer(edge, edge) }
+        val cpu = cpuTryMods.getOrPut(edge) { if (cpuTryMods.size >= 3) cpuTryMods.clear(); EffectRenderer(edge, edge) }
         val out = EdgeClamp.around(edge, edge, isBg) { cpu.apply(tail, ctx.withLayer(BitmapLayer(soft))) }
         val bmp = (out as? BitmapLayer)?.bitmap ?: return@time null
         BitmapLayer(if (bmp === soft) soft else bmp.copy(Bitmap.Config.ARGB_8888, false))
@@ -2998,21 +2998,21 @@ class FrameRenderer(
     private var jiggleDoc: AnimDoc? = null
     private val jiggleCache = HashMap<String, JiggleSol>()
 
-    /** [st]'s rig at the scene's time, its bones turned by the solved floppiness. */
-    private fun rigPose(ev: SceneEval, st0: ElementState, amount: Float, stiff: Float, spring: Float, limit: Float, tt: Float = ev.t): RigPose? {
+    /** [st]'s bone system at the scene's time, its bones turned by the solved floppiness. */
+    private fun boneSystemPose(ev: SceneEval, st0: ElementState, amount: Float, stiff: Float, spring: Float, limit: Float, tt: Float = ev.t): BonePose? {
         // another moment: where the element is then, the same solved swing
         val st = if (tt == ev.t) st0 else evalAt(ev.base, ev.source, tt, ev).state(st0.el.id) ?: return null
         val el = st.el
         val s = size.toFloat()
-        val plan = RigSkin.plan(st0, s)
+        val plan = BoneSkin.plan(st0, s)
         val tree = plan.tree; val skin = plan.skin
         if (tree.isEmpty()) return null
         // the Bone Editor's live physics, instead of the solved swing
         ev.base.livePose?.takeIf { tt == ev.t && it.elementId == el.id && it.angles.size == tree.size }?.let { lp ->
-            return RigPose(tree, st.world, Jiggle.pose(tree, lp.angles, s, lp.stretch), s, skin)
+            return BonePose(tree, st.world, Jiggle.pose(tree, lp.angles, s, lp.stretch), s, skin)
         }
         if (jiggleDoc !== ev.base) { jiggleDoc = ev.base; jiggleCache.clear() }
-        val keyedPhysics = el.rig.anim.takeIf { it.active && it.physics }
+        val keyedPhysics = el.boneSystem.anim.takeIf { it.active && it.physics }
         val key = "${el.id}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}/${plan.key}"
         val sol = jiggleCache.getOrPut(key) { SharedWork.solution(ev.base, ev.source, size, key) {
             val worlds = List(Jiggle.N) { k ->
@@ -3023,10 +3023,10 @@ class FrameRenderer(
                 keyedPhysics?.let { plan.posed(it, s) }, plan.amounts, plan.like)
         } }
         // the keyframes of the bones (Bone Editor › Animate) on top of the solved swing
-        val keyed = el.rig.anim.takeIf { it.active }
+        val keyed = el.boneSystem.anim.takeIf { it.active }
         val ang = Jiggle.at(sol.angles, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.angles(keyed, tt)) }
         val str = Jiggle.at(sol.stretch, tt).let { a -> if (keyed == null) a else Jiggle.sum(a, plan.stretches(keyed, tt)) }
-        return RigPose(tree, st.world, Jiggle.pose(tree, ang, s, str), s, skin)
+        return BonePose(tree, st.world, Jiggle.pose(tree, ang, s, str), s, skin)
     }
 
     private val particleQuery by lazy { ParticleSystem(size.toFloat()) }
@@ -3234,23 +3234,23 @@ class FrameRenderer(
          * picture and place only. Effects not listed here are taken to change over time.
          */
         private val STILL = setOf(
-            com.subspace.stickerlab.data.ModType.ADJUST, com.subspace.stickerlab.data.ModType.COLOR_KEY,
-            com.subspace.stickerlab.data.ModType.POSTERIZE, com.subspace.stickerlab.data.ModType.GLOW,
-            com.subspace.stickerlab.data.ModType.OUTLINE, com.subspace.stickerlab.data.ModType.SHADOW,
-            com.subspace.stickerlab.data.ModType.BLUR, com.subspace.stickerlab.data.ModType.VIGNETTE,
-            com.subspace.stickerlab.data.ModType.PIXELATE, com.subspace.stickerlab.data.ModType.RGB_SPLIT,
-            com.subspace.stickerlab.data.ModType.GRADIENT_MAP, com.subspace.stickerlab.data.ModType.HUE_CYCLE,
-            com.subspace.stickerlab.data.ModType.ZOOM_BLUR, com.subspace.stickerlab.data.ModType.GRADIENT,
-            com.subspace.stickerlab.data.ModType.CURVES, com.subspace.stickerlab.data.ModType.PHOTO_FILTER,
-            com.subspace.stickerlab.data.ModType.THRESHOLD, com.subspace.stickerlab.data.ModType.NOISE,
-            com.subspace.stickerlab.data.ModType.GLARE, com.subspace.stickerlab.data.ModType.LED,
-            com.subspace.stickerlab.data.ModType.SCREEN, com.subspace.stickerlab.data.ModType.FUZZ,
-            com.subspace.stickerlab.data.ModType.FOG, com.subspace.stickerlab.data.ModType.FISHEYE,
-            com.subspace.stickerlab.data.ModType.TWIRL, com.subspace.stickerlab.data.ModType.RIPPLE,
+            com.subspace.stickerlab.data.EffectType.ADJUST, com.subspace.stickerlab.data.EffectType.COLOR_KEY,
+            com.subspace.stickerlab.data.EffectType.POSTERIZE, com.subspace.stickerlab.data.EffectType.GLOW,
+            com.subspace.stickerlab.data.EffectType.OUTLINE, com.subspace.stickerlab.data.EffectType.SHADOW,
+            com.subspace.stickerlab.data.EffectType.BLUR, com.subspace.stickerlab.data.EffectType.VIGNETTE,
+            com.subspace.stickerlab.data.EffectType.PIXELATE, com.subspace.stickerlab.data.EffectType.RGB_SPLIT,
+            com.subspace.stickerlab.data.EffectType.GRADIENT_MAP, com.subspace.stickerlab.data.EffectType.HUE_CYCLE,
+            com.subspace.stickerlab.data.EffectType.ZOOM_BLUR, com.subspace.stickerlab.data.EffectType.GRADIENT,
+            com.subspace.stickerlab.data.EffectType.CURVES, com.subspace.stickerlab.data.EffectType.PHOTO_FILTER,
+            com.subspace.stickerlab.data.EffectType.THRESHOLD, com.subspace.stickerlab.data.EffectType.NOISE,
+            com.subspace.stickerlab.data.EffectType.GLARE, com.subspace.stickerlab.data.EffectType.LED,
+            com.subspace.stickerlab.data.EffectType.SCREEN, com.subspace.stickerlab.data.EffectType.FUZZ,
+            com.subspace.stickerlab.data.EffectType.FOG, com.subspace.stickerlab.data.EffectType.FISHEYE,
+            com.subspace.stickerlab.data.EffectType.TWIRL, com.subspace.stickerlab.data.EffectType.RIPPLE,
         ) + CamLooks.TYPES // the camera filters: one fixed grade, grain that does not move
 
         /** [el]'s text effects (letters drawn one by one): only a Text has them. */
-        fun textMods(el: Element): List<com.subspace.stickerlab.data.VisualMod> =
+        fun textMods(el: Element): List<com.subspace.stickerlab.data.Effect> =
             if (el.kind != ElementKind.TEXT) emptyList() else el.mods.filter { it.on && it.opacity > 0f && it.type.isText }
 
         /**
@@ -3258,7 +3258,7 @@ class FrameRenderer(
          * wherever the element is ([timePart]): an image or text whose effects are all still ([stillFx]).
          * Particles and backgrounds (patterns move) always change.
          */
-        fun still(el: Element, mods: List<com.subspace.stickerlab.data.VisualMod>): Boolean {
+        fun still(el: Element, mods: List<com.subspace.stickerlab.data.Effect>): Boolean {
             if (!el.kind.pictured) return false
             // moving letters
             if (textMods(el).isNotEmpty()) return false
@@ -3266,18 +3266,18 @@ class FrameRenderer(
         }
 
         /** Effect [m] looks the same at every moment of the loop ([STILL]; a Node effect: when nothing in its graph moves). */
-        private fun stillFx(m: com.subspace.stickerlab.data.VisualMod): Boolean {
+        private fun stillFx(m: com.subspace.stickerlab.data.Effect): Boolean {
             if (m.anchor.mode != AnchorMode.DEFAULT || m.cutElement != null) return false
             if (com.subspace.stickerlab.data.SharedFx.used(m) || com.subspace.stickerlab.data.ExtraSpecs.used(m)) return false
-            if (m.type == com.subspace.stickerlab.data.ModType.NODE_FX) return NodePlans.still(m, ::stillFx)
+            if (m.type == com.subspace.stickerlab.data.EffectType.NODE_FX) return NodePlans.still(m, ::stillFx)
             // a rainbow or flickering glow moves without a speed
-            if (m.type == com.subspace.stickerlab.data.ModType.GLOW && (m.p("rainbow") > 0f || m.p("flicker") > 0f)) return false
+            if (m.type == com.subspace.stickerlab.data.EffectType.GLOW && (m.p("rainbow") > 0f || m.p("flicker") > 0f)) return false
             if (m.type in STILL) return m.spec.param("speed") == null || m.i("speed") == 0
             // (one that looks at how the element moves can differ with it in the same place)
             return GpuFast.timeless && !EffectNeeds.motion(m) && !DepthPicture.readsScene(listOf(m)) && LoopPeriod.timeless(m)
         }
 
-        /** How many frames draw grab passes for their readers after a copy was lost ([recordFrame]). */
+        /** How many frames draw grab writes for their readers after a copy was lost ([recordFrame]). */
         private const val GRABS_APART = 120
 
         /** Effects that copy the element's layer to where it was (need room around the frame). */
@@ -3285,10 +3285,10 @@ class FrameRenderer(
         private const val BG_ROOM = 0.25f
 
         /** Effects that only recolor or fill a background: they need no room around the frame. */
-        private val FLAT_FX = setOf(com.subspace.stickerlab.data.ModType.BACKGROUND, com.subspace.stickerlab.data.ModType.PATTERN, com.subspace.stickerlab.data.ModType.GRADIENT)
-        private val FLAT_GROUPS = setOf(com.subspace.stickerlab.data.ModGroup.COLOR, com.subspace.stickerlab.data.ModGroup.FILTER)
+        private val FLAT_FX = setOf(com.subspace.stickerlab.data.EffectType.BACKGROUND, com.subspace.stickerlab.data.EffectType.PATTERN, com.subspace.stickerlab.data.EffectType.GRADIENT)
+        private val FLAT_GROUPS = setOf(com.subspace.stickerlab.data.EffectGroup.COLOR, com.subspace.stickerlab.data.EffectGroup.FILTER)
 
-        private val COPIES = setOf(com.subspace.stickerlab.data.ModType.AFTERIMAGE, com.subspace.stickerlab.data.ModType.TRAIL, com.subspace.stickerlab.data.ModType.MOTION_BLUR)
+        private val COPIES = setOf(com.subspace.stickerlab.data.EffectType.AFTERIMAGE, com.subspace.stickerlab.data.EffectType.TRAIL, com.subspace.stickerlab.data.EffectType.MOTION_BLUR)
 
         /** Element bounds etc. for the editor overlay, at loop time [t]. */
         fun eval(doc: AnimDoc, t: Float, size: Int, src: ImageSource) =

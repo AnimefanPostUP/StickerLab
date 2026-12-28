@@ -24,7 +24,7 @@ data class GradientStop(val pos: Float, val color: Int)
  * caption on several texts, one size for many images, one curve for many value curves…).
  * INT / FLOAT: [value] in [min]..[max] (the slider's range); TEXT: [text]; CURVE: [points] joined
  * by [shape], [repeats] times per loop (like [ValueDriver]'s own curve); GRADIENT: color [stops]
- * (Gradient effects bound by [VisualMod.gradientVar], particles by [Element.particleGradient]).
+ * (Gradient effects bound by [Effect.gradientVar], particles by [Element.particleGradient]).
  */
 @Serializable
 data class GlobalVariable(
@@ -90,8 +90,8 @@ object Variables {
     /** Every element with the camera (it has effects too). */
     private fun allElements(doc: AnimDoc) = doc.elements + doc.camera
 
-    /** [mods] and the effects inside their Effect stack nodes. */
-    private fun deep(mods: List<VisualMod>): List<VisualMod> =
+    /** [mods] and the effects inside their Effects nodes. */
+    private fun deep(mods: List<Effect>): List<Effect> =
         mods.flatMap { m -> listOf(m) + deep(m.graph?.nodes?.flatMap { it.mods }.orEmpty()) }
 
     /** The gradient of [id] (a GRADIENT variable), null = none / another type. */

@@ -10,7 +10,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** An Effect stack node's Zoom and Offset place its result. */
+/** An Effects node's Zoom and Offset place its result. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
@@ -23,7 +23,7 @@ class StackPlaceTest {
             nodes = listOf(GNode("el", "element"), GNode("s", NodeLib.EFFECTS), GNode("o", NodeLib.OUTPUT)),
             links = listOf(GLink("el", "image", "s", "image"), GLink("s", "image", "o", "color")),
         )
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params, blend = ModBlend.REPLACE)
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g, params = params, blend = ModBlend.REPLACE)
         val e = Element(id = "a", kind = ElementKind.SHAPE, transform = Transform(size = 0.3f), mods = listOf(m))
         val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         FrameRenderer(n, allowGpu = gpu).render({ null }, AnimDoc(version = 2, elements = listOf(e)), 0f, out, cameraView = true)

@@ -14,8 +14,8 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class ExtendBorders2Test {
-    private fun shot(type: ModType, params: Map<String, Float>, frame: Int = 3): Bitmap {
-        val m = VisualMod.create(type).let { it.copy(params = it.params + params, colors = it.colors + ("accent" to 0xFF20C060.toInt())) }
+    private fun shot(type: EffectType, params: Map<String, Float>, frame: Int = 3): Bitmap {
+        val m = Effect.create(type).let { it.copy(params = it.params + params, colors = it.colors + ("accent" to 0xFF20C060.toInt())) }
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 8), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.7f), mods = listOf(m)),
         ))
@@ -28,7 +28,7 @@ class ExtendBorders2Test {
         return off <= 60 // (edges may round differently half a loop later)
     }
 
-    private val mine = ModType.entries.filter { t -> listOf("BORDER_TEX_", "BORDER_PAT_", "BORDER_FRM_", "BORDER_PLY_").any { t.name.startsWith(it) } }
+    private val mine = EffectType.entries.filter { t -> listOf("BORDER_TEX_", "BORDER_PAT_", "BORDER_FRM_", "BORDER_PLY_").any { t.name.startsWith(it) } }
 
     /** Keys some of these effects already had. */
     private val old = setOf(
@@ -50,9 +50,9 @@ class ExtendBorders2Test {
     )
 
     /** What a setting needs beside it to show. */
-    private fun needs(t: ModType, key: String): Map<String, Float> = when {
-        t == ModType.BORDER_TEX_CRACKS && (key == "px" || key == "py") -> mapOf("origin" to 2f)
-        t == ModType.BORDER_FRM_THIN && key == "speed" -> mapOf("style" to 1f)
+    private fun needs(t: EffectType, key: String): Map<String, Float> = when {
+        t == EffectType.BORDER_TEX_CRACKS && (key == "px" || key == "py") -> mapOf("origin" to 2f)
+        t == EffectType.BORDER_FRM_THIN && key == "speed" -> mapOf("style" to 1f)
         key == "fillrep" -> mapOf("fill" to 1f)
         else -> emptyMap()
     }
@@ -60,7 +60,7 @@ class ExtendBorders2Test {
     @Test fun everyNewSettingChangesThePicture() {
         val same = ArrayList<String>()
         var checked = 0
-        for (t in mine) for (ps in ModSpecs.spec(t).params) {
+        for (t in mine) for (ps in EffectSpecs.spec(t).params) {
             val short = t.name.removePrefix("BORDER_")
             if (ps.key in old && addedOn[ps.key]?.contains(short) != true) continue
             val values = if (ps.options.isNotEmpty()) (1 until ps.options.size).map { it.toFloat() }
@@ -78,7 +78,7 @@ class ExtendBorders2Test {
     /** With a speed, the new movements repeat after 1 / speed of the loop. */
     @Test fun movingSettingsLoop() {
         fun check(key: String, params: Map<String, Float>) {
-            val t = ModType.valueOf("BORDER_$key")
+            val t = EffectType.valueOf("BORDER_$key")
             val p = params + ("speed" to 2f)
             assertTrue("$key $params does not repeat", same(shot(t, p, 1), shot(t, p, 5)))
             // (these move by whole stripes or stitches per frame here)

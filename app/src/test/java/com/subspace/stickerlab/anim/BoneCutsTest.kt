@@ -11,10 +11,10 @@ import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Joint
 import com.subspace.stickerlab.data.LivePose
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
-import com.subspace.stickerlab.data.Rig
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.BoneSystem
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -30,7 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
-class RigCutsTest {
+class BoneCutsTest {
     private val s = 200
     /** A block, its left half red, its right half blue, under a white bar. */
     private val pic = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).apply {
@@ -40,15 +40,15 @@ class RigCutsTest {
         p.color = Color.BLUE; c.drawRect(100f, 50f, 180f, 190f, p)
     }
     private val prep = ImagePrep.prepare(pic, 200, com.subspace.stickerlab.data.KeySettings())
-    private val rig = Rig(
+    private val boneSystem = BoneSystem(
         joints = listOf(Joint("a", -0.08f, -0.1f), Joint("b", -0.08f, 0.25f), Joint("c", 0.08f, -0.1f), Joint("d", 0.08f, 0.25f)),
         bones = listOf(Bone("L", "a", "b"), Bone("R", "c", "d")),
     )
     /** Between the colors, from the bar to below the picture, a little wavy. */
     private val cut = CutLine("c", (0..20).flatMap { i -> listOf(0.0015f * kotlin.math.sin(i * 0.9f), -0.22f + 0.75f * i / 20) })
     private fun doc(cuts: List<CutLine>, turn: Float = 30f, gaps: Boolean = true, spin: Float = 0f) = AnimDoc(
-        elements = listOf(Element(id = "e", kind = ElementKind.IMAGE, image = "i", rig = rig.copy(cuts = cuts), motion = MotionSettings(), transform = com.subspace.stickerlab.data.Transform(rotation = spin),
-            mods = listOf(VisualMod.create(ModType.BEND).let { it.copy(params = it.params + ("gaps" to if (gaps) 1f else 0f)) }))),
+        elements = listOf(Element(id = "e", kind = ElementKind.IMAGE, image = "i", boneSystem = boneSystem.copy(cuts = cuts), motion = MotionSettings(), transform = com.subspace.stickerlab.data.Transform(rotation = spin),
+            mods = listOf(Effect.create(EffectType.BEND).let { it.copy(params = it.params + ("gaps" to if (gaps) 1f else 0f)) }))),
         livePose = LivePose("e", floatArrayOf(turn, 0f), floatArrayOf(0f, 0f)),
     )
     private fun draw(d: AnimDoc, name: String) = FrameRenderer(s, allowGpu = false).render(ImageSource { prep }, d, 0).also { b ->
@@ -126,14 +126,14 @@ class RigCutsTest {
 
     @Test fun theBrushAndTheWeightsStopThere() {
         val box = floatArrayOf(-0.3f, -0.3f, 0.3f, 0.3f)
-        val map = Weights.fromAuto(rig, -0.3f, -0.3f, 0.3f, 0.3f, 0.5f)
+        val map = Weights.fromAuto(boneSystem, -0.3f, -0.3f, 0.3f, 0.3f, 0.5f)
         val mask = Walls.into(null, listOf(CutLine("c", listOf(0f, -0.15f, 0.001f, 0.4f))), box)!!
         fun cell(x: Float, y: Float) = ((y + 0.3f) / 0.6f * map.res).toInt() * map.res + ((x + 0.3f) / 0.6f * map.res).toInt()
         val only = mask.held(map.res, mask.reach(map, -0.04f, 0.1f, 0.1f)!!)
         assertTrue(only[cell(-0.012f, 0.1f)]); assertFalse(only[cell(0.012f, 0.1f)])
         val f = Weights.decode(map).copyOf(); val ch = map.channels.size; val l = map.channels.indexOf("L")
         val before = f[cell(0.02f, 0.2f) * ch + l]
-        WeightGaps.cut(map, f, map.channels, rig, mask)
+        WeightGaps.cut(map, f, map.channels, boneSystem, mask)
         assertTrue("$before", before > 0.1f); assertTrue(f[cell(0.02f, 0.2f) * ch + l] < 0.02f); assertTrue(f[cell(-0.02f, 0.2f) * ch + l] > 0.9f)
         // no cuts: nothing in the way
         assertNull(Walls.into(null, emptyList(), box))
@@ -141,8 +141,8 @@ class RigCutsTest {
 
     @Test fun olderProjectsHaveNone() {
         val j = kotlinx.serialization.json.Json { encodeDefaults = false }
-        assertFalse("cuts" in j.encodeToString(Rig.serializer(), rig))
-        assertEquals(rig.copy(cuts = listOf(cut)), j.decodeFromString(Rig.serializer(), j.encodeToString(Rig.serializer(), rig.copy(cuts = listOf(cut)))))
+        assertFalse("cuts" in j.encodeToString(BoneSystem.serializer(), boneSystem))
+        assertEquals(boneSystem.copy(cuts = listOf(cut)), j.decodeFromString(BoneSystem.serializer(), j.encodeToString(BoneSystem.serializer(), boneSystem.copy(cuts = listOf(cut)))))
         assertNotNull(cut.points)
     }
 

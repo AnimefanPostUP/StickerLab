@@ -86,7 +86,7 @@ Old projects are upgraded automatically (one image element, its color effects be
 | Anchors | Named points on an element or in the frame (follow its move / scale / rotation, default on); place them by tapping the preview; use as pivot of all motion of chosen elements or pick them in any effect. |
 | Backdrop | Scene background (solid / patterns). |
 | Output | Size, frames, frame rate (the lock button next to it unlocks up to 120 fps and 1200 frames: the higher rates are WebP and video only, GIF keeps its nearest rate), transparency, colors, dither. |
-| Resources › Prefabs | Library split into **FX Bundles**, **Scenes**, **Groups & Empties** and **Particles**, with animated thumbnails of your sticker. FX Bundles go into the selected element; scenes replace the scene (your images fill its placeholders); groups and particles are added at the selection. Save the selected element with its content, or the whole scene; images become placeholders. Old saved looks are taken over as FX Bundles / scenes. |
+| Library › Prefabs | Library split into **FX Bundles**, **Scenes**, **Groups & Empties** and **Particles**, with animated thumbnails of your sticker. FX Bundles go into the selected element; scenes replace the scene (your images fill its placeholders); groups and particles are added at the selection. Save the selected element with its content, or the whole scene; images become placeholders. Old saved looks are taken over as FX Bundles / scenes. |
 
 **Copy / paste / link:** tap a value's label (underlined) for its property panel: copy, paste, add as new,
 or link it to another value (factor, offset, curve, remap to range). Links, effects and every

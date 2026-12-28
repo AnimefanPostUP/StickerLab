@@ -33,7 +33,7 @@ import com.subspace.stickerlab.data.OverlayPart
  * without the parts hidden one by one. While placing a point ([placing]) its marks stay.
  */
 fun shownOverlay(o: Overlay, prefs: AppSettings, placing: Boolean, bones: Boolean = false): Overlay {
-    if (prefs.overlayOff && !placing) return Overlay(rig = o.rig.takeIf { bones })
+    if (prefs.overlayOff && !placing) return Overlay(boneSystem = o.boneSystem.takeIf { bones })
     val hidden = if (prefs.overlayOff) OverlayPart.entries.map { it.name }.toSet() else prefs.overlayHidden
     if (hidden.isEmpty()) return o
     fun off(p: OverlayPart) = p.name in hidden
@@ -56,8 +56,8 @@ fun shownOverlay(o: Overlay, prefs: AppSettings, placing: Boolean, bones: Boolea
 internal fun bonesShown(prefs: AppSettings, bonesTab: Boolean): Boolean =
     bonesTab || !prefs.overlayOff && OverlayPart.BONES.name !in prefs.overlayHidden
 
-/** Whether the Bone Editor draws the bones: always while they are placed ([RigMode.BONES]), else as its eye button says. */
-internal fun bonesShown(prefs: AppSettings, mode: RigMode): Boolean = mode == RigMode.BONES || prefs.boneShowBones
+/** Whether the Bone Editor draws the bones: always while they are placed ([BoneMode.BONES]), else as its eye button says. */
+internal fun bonesShown(prefs: AppSettings, mode: BoneMode): Boolean = mode == BoneMode.BONES || prefs.boneShowBones
 
 /** The helper drawings as [part]'s tile switches them; with all of them off, a tile switches on its part alone. */
 internal fun flipOverlay(s: AppSettings, part: OverlayPart): AppSettings {

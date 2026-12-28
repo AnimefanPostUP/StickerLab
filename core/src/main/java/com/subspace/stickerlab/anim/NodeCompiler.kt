@@ -63,9 +63,9 @@ class NodePlan(
     val depth: Int = -1,
     /** The Output's Depth shift when it differs from pixel to pixel: the camera sees the element in slices ([DepthSlices]). */
     val sliced: Sliced? = null,
-    /** The image each Grab pass node stores, by node id. */
+    /** The image each Grab write node stores, by node id. */
     val grabs: Map<String, Int> = emptyMap(),
-    /** The first of the stages only grab passes need (not the result): run only when one of them is read. */
+    /** The first of the stages only grab writes need (not the result): run only when one of them is read. */
     val grabStages: Int = Int.MAX_VALUE,
     /** Other nodes' results as the preview shows them, by node id: a field, or (≥ 0) an image as it is ([NodeViews]). */
     val views: Map<String, Pair<V, Int>> = emptyMap(),
@@ -130,7 +130,7 @@ class NodePlan(
         return stages.filterIndexed { i, _ -> need[i] }
     }
 
-    /** The stages to run ([withGrabs]: those only grab passes need, too; [slice]: those of the slices' depth). */
+    /** The stages to run ([withGrabs]: those only grab writes need, too; [slice]: those of the slices' depth). */
     fun run(withGrabs: Boolean, slice: Boolean = false): List<NodeStage> {
         val n = if (withGrabs) stages.size else minOf(stages.size, if (sliced == null || slice) grabStages else sliced.stages)
         return if (n == stages.size) stages else stages.subList(0, n)
@@ -371,7 +371,7 @@ object NodeCompiler {
                 val l = link(node.id, key)
                 val o = l?.let { outputOf(it.from, it.out) }
                 if (o is Out.M) return o.m
-                if (o != null) err(node.id, "${def.input(key)?.label ?: key} takes a matrix (from a Motion stack)")
+                if (o != null) err(node.id, "${def.input(key)?.label ?: key} takes a matrix (from a Motions node)")
                 return intArrayOf(c(1f), c(0f), c(0f), c(0f), c(1f), c(0f))
             }
 
@@ -559,7 +559,7 @@ object NodeCompiler {
                     }
                 }
             }
-            // the grab passes, so what they store can be copied while the effect is drawn
+            // the grab writes, so what they store can be copied while the effect is drawn
             val grabStages = stages.size
             val grabs = HashMap<String, Int>()
             for (n in g.nodes) if (n.type == com.subspace.stickerlab.data.Grabs.STORE && !n.muted) (runCatching { outputOf(n.id, "image") }.getOrNull() as? Out.I)?.let { grabs[n.id] = it.img }

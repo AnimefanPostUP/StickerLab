@@ -59,25 +59,25 @@ object SharedFx {
     fun color(key: String): ColorSpec? = if (key.startsWith("@")) colorByKey[key] else null
 
     /** Whether [type] has them: not the ones that are no picture of their own (letters, masks, grabs, the color key). */
-    fun offered(type: ModType): Boolean = !type.isText && type != ModType.MASK && type != ModType.GRAB_PASS && type != ModType.COLOR_KEY
+    fun offered(type: EffectType): Boolean = !type.isText && type != EffectType.MASK && type != EffectType.GRAB_PASS && type != EffectType.COLOR_KEY
 
     /** The gradient colors what an effect adds; one that replaces the picture has nothing of its own to color. */
-    fun gradientFor(s: ModSpec): Boolean = offered(s.type) && s.blend != ModBlend.REPLACE && !BorderSets.isBorder(s.type) && s.type != ModType.BACKGROUND
+    fun gradientFor(s: EffectSpec): Boolean = offered(s.type) && s.blend != ModBlend.REPLACE && !BorderSets.isBorder(s.type) && s.type != EffectType.BACKGROUND
 
     /** What of it [m] shows: its settings, and the colors its choices use. */
-    fun params(m: VisualMod): List<ParamSpec> = if (!offered(m.type)) emptyList() else
+    fun params(m: Effect): List<ParamSpec> = if (!offered(m.type)) emptyList() else
         (whereParams + beatParams + if (gradientFor(m.spec)) gradParams else emptyList()).filter { it.visible?.invoke { k -> m.p(k) } != false }
-    fun colors(m: VisualMod): List<ColorSpec> = if (!offered(m.type)) emptyList() else
+    fun colors(m: Effect): List<ColorSpec> = if (!offered(m.type)) emptyList() else
         (if (m.i(WHERE) == COLOR) whereColors else emptyList()) + if (gradientFor(m.spec) && m.i(GRAD) in 1..3) gradColors else emptyList()
 
     /** Any of them set. Cheap: asked for every effect of every frame. */
-    fun used(m: VisualMod): Boolean = m.params.isNotEmpty() && (set(m, WHERE) || set(m, BEAT) || set(m, GRAD)) && offered(m.type)
-    fun where(m: VisualMod) = if (set(m, WHERE)) m.i(WHERE) else 0
-    fun gradient(m: VisualMod) = if (set(m, GRAD) && gradientFor(m.spec)) m.i(GRAD) else 0
-    private fun set(m: VisualMod, k: String) = (m.params[k] ?: 0f) >= 0.5f
+    fun used(m: Effect): Boolean = m.params.isNotEmpty() && (set(m, WHERE) || set(m, BEAT) || set(m, GRAD)) && offered(m.type)
+    fun where(m: Effect) = if (set(m, WHERE)) m.i(WHERE) else 0
+    fun gradient(m: Effect) = if (set(m, GRAD) && gradientFor(m.spec)) m.i(GRAD) else 0
+    private fun set(m: Effect, k: String) = (m.params[k] ?: 0f) >= 0.5f
 
     /** How strong [m] is at loop time [t] by its rhythm, 0..1. */
-    fun strength(m: VisualMod, t: Float): Float {
+    fun strength(m: Effect, t: Float): Float {
         if (!set(m, BEAT)) return 1f
         val soft = m.p("@fade")
         // up and down again within 0..1 of the time it is on

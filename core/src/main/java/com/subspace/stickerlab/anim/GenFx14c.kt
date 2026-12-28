@@ -8,8 +8,8 @@ import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -42,13 +42,13 @@ internal fun Gx.scanAt(bh: Float): Float {
 }
 
 fun GenReg.fourteenthFxC() {
-    val D = ModGroup.DISTORT
-    val S = ModGroup.STYLIZE
-    val F = ModGroup.FILTER
+    val D = EffectGroup.DISTORT
+    val S = EffectGroup.STYLIZE
+    val F = EffectGroup.FILTER
 
     // ---- glitch --------------------------------------------------------------------------------------
     fx(
-        ModType.ZIPPER_GLITCH, "Zipper glitch", D,
+        EffectType.ZIPPER_GLITCH, "Zipper glitch", D,
         "In random bands every other line jumps left and the rest jump right, like a broken zipper.",
         listOf(amount("Shift", 0.5f), size("Band height", 0.35f), f("dense", "Bands", 0f, 1f, 0.35f), speed("Jumps / loop", 1, 24, 8), seed(),
             ch("dir", "Jumps", 0, "Sideways", "Up and down"), n("lines", "Lines together", 1, 24, 1, TrackHint.WIDTH)),
@@ -76,7 +76,7 @@ fun GenReg.fourteenthFxC() {
         clip = false,
     )
     fx(
-        ModType.XOR_GLITCH, "Bit flip", D,
+        EffectType.XOR_GLITCH, "Bit flip", D,
         "Blocks of the picture flip their color bits into wild striped patterns that jump around.",
         listOf(amount("Blocks", 0.5f), size("Block size", 0.4f), speed("Jumps / loop", 1, 24, 6), seed(),
             f("flat", "Block shape", 0.1f, 3f, 0.4f, TrackHint.HEIGHT, "×%.2f"), n("coarse", "Pattern size", 1, 24, 1, TrackHint.WIDTH), ch("bits", "Flips", 0, "All colors", "Red", "Green", "Blue")),
@@ -94,7 +94,7 @@ fun GenReg.fourteenthFxC() {
         },
     )
     fx(
-        ModType.PALETTE_GLITCH, "Palette glitch", D,
+        EffectType.PALETTE_GLITCH, "Palette glitch", D,
         "The picture's shades snap to a wrong, random palette that keeps switching, like a broken graphics chip.",
         listOf(amount(def = 0.85f), n("levels", "Shades", 2, 8, 5, TrackHint.PLAIN), speed("Switches / loop", 1, 24, 6), seed(),
             ch("palette", "Palette", 0, "Random", "One hue", "Own two colors")),
@@ -106,7 +106,7 @@ fun GenReg.fourteenthFxC() {
         colors = listOf(col("a", "Own, dark", 0xFF1B0F4A), col("b", "Own, bright", 0xFF5BFFC8)),
     )
     fx(
-        ModType.SCAN_GLITCH, "Scan glitch", D,
+        EffectType.SCAN_GLITCH, "Scan glitch", D,
         "A bright line scans down the element and tears the rows apart as it passes, leaving jitter behind.",
         listOf(amount("Tear", 0.5f), size("Band height", 0.3f), speed("Scans / loop", 1, 6, 1), seed(),
             ch("dir", "Scans", 0, "Down", "Up", "Right", "Left"), f("tail", "Trail", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("line", "Line brightness", 0f, 1f, 0.5f, TrackHint.EXPOSURE)),
@@ -127,7 +127,7 @@ fun GenReg.fourteenthFxC() {
         clip = false,
     )
     fx(
-        ModType.MIRROR_GLITCH, "Mirror glitch", D,
+        EffectType.MIRROR_GLITCH, "Mirror glitch", D,
         "Random bands of the element suddenly show up mirrored, left for right or upside down.",
         listOf(f("dense", "Bands", 0f, 1f, 0.35f), size("Band height", 0.4f), speed("Jumps / loop", 1, 24, 6), seed(),
             ch("flip", "Mirrored", 0, "Both ways", "Left for right", "Upside down"), ch("dir", "Bands", 0, "Level", "Upright")),
@@ -143,7 +143,7 @@ fun GenReg.fourteenthFxC() {
         clip = false,
     )
     fx(
-        ModType.STUCK_BLOCKS, "Stuck frames", D,
+        EffectType.STUCK_BLOCKS, "Stuck frames", D,
         "Blocks of the picture freeze on an earlier moment, shifted and tinted, while the rest moves on.",
         listOf(n("count", "Blocks", 1, 12, 5, TrackHint.PLAIN), size("Block size", 0.4f), speed("Jumps / loop", 1, 24, 6), seed(), f("jolt", "Sideways jolt", 0f, 5f, 1f)),
         draw { c, p ->
@@ -168,7 +168,7 @@ fun GenReg.fourteenthFxC() {
 
     // ---- crafts & mosaics ----------------------------------------------------------------------------
     fx(
-        ModType.QUILT, "Patchwork quilt", S,
+        EffectType.QUILT, "Patchwork quilt", S,
         "Sewn from square fabric patches, striped, dotted, checked or plain, each puffy and stitched around.",
         listOf(size("Patch size", 0.4f), f("pattern", "Patterns", 0f, 1f, 0.7f, TrackHint.OPACITY), seed(), b("stitch", "Stitching", true)),
         pass {
@@ -199,7 +199,7 @@ fun GenReg.fourteenthFxC() {
         colors = listOf(col("thread", "Thread", 0xFFF8F4EA)),
     )
     fx(
-        ModType.TILE_MOSAIC, "Tile mosaic", S,
+        EffectType.TILE_MOSAIC, "Tile mosaic", S,
         "Rebuilt from small glazed square tiles set in grout, each a little lighter or darker than its neighbor.",
         listOf(size("Tile size", 0.3f), f("grout", "Grout width", 0f, 1f, 0.35f, TrackHint.WIDTH), seed(), f("vary", "Tile variation", 0f, 4f, 1f), f("bevel", "Bevel", 0f, 3f, 1f)),
         pass {
@@ -222,7 +222,7 @@ fun GenReg.fourteenthFxC() {
         colors = listOf(col("grout", "Grout", 0xFFE6E0D4)),
     )
     fx(
-        ModType.BASKET_WEAVE, "Woven strips", S,
+        EffectType.BASKET_WEAVE, "Woven strips", S,
         "Cut into paper strips and woven over and under, each strip curving into the shade at its edges.",
         listOf(size("Strip width", 0.35f), amount("Weave depth", 0.6f), f("tint", "Cross strips", 0f, 1f, 0.3f, TrackHint.OPACITY),
             ang(label = "Turned", def = 0f), ch("weave", "Weave", 0, "Plain", "Twill"), f("edge", "Strip edges", 0f, 0.3f, 0.06f, TrackHint.WIDTH)),
@@ -246,7 +246,7 @@ fun GenReg.fourteenthFxC() {
         colors = listOf(col("color", "Cross strips", 0xFFF4E3C1)),
     )
     fx(
-        ModType.PEG_LIGHTS, "Peg lights", S,
+        EffectType.PEG_LIGHTS, "Peg lights", S,
         "Made of glowing colored pegs pushed into a black board, twinkling softly.",
         listOf(size("Peg size", 0.3f), amount("Glow", 0.6f), speed("Twinkles / loop", 0, 8, 1), seed(),
             f("fill", "Peg thickness", 0.4f, 1.35f, 1f, TrackHint.WIDTH, "×%.2f"), f("lit", "Lit pegs", 0f, 1f, 1f, TrackHint.STROBE), b("own", "Own peg color", false)),
@@ -277,7 +277,7 @@ fun GenReg.fourteenthFxC() {
         colors = listOf(col("board", "Board", 0xFF0B0B0E), col("color", "Pegs", 0xFFFF3FA0)),
     )
     fx(
-        ModType.BUTTON_ART, "Button mosaic", S,
+        EffectType.BUTTON_ART, "Button mosaic", S,
         "Rebuilt from round sewing buttons, each with its rim and two or four holes, in the picture's colors.",
         listOf(size("Button size", 0.35f), f("gap", "Gap", 0f, 1f, 0.2f, TrackHint.WIDTH), seed(),
             ch("holes", "Holes", 0, "Mixed", "Two", "Four", "None"), ch("shape", "Shape", 0, "Round", "Square", "Diamond", "Hexagon"), b("cloth", "Cloth behind", false)),
@@ -310,7 +310,7 @@ fun GenReg.fourteenthFxC() {
         colors = listOf(col("color", "Cloth", 0xFF3A4668)),
     )
     fx(
-        ModType.PIN_ART, "Pin art", S,
+        EffectType.PIN_ART, "Pin art", S,
         "Pressed into a pin-screen toy: shiny pin heads pushed out further where the picture is bright.",
         listOf(size("Pin size", 0.3f), amount("Depth", 0.6f), speed("Waves / loop", 0, 4, 0), seed(),
             f("head", "Pin heads", 0.4f, 1.15f, 1f, TrackHint.WIDTH, "×%.2f"), b("own", "Pins in the picture's colors", false)),
@@ -336,7 +336,7 @@ fun GenReg.fourteenthFxC() {
 
     // ---- print & paper -------------------------------------------------------------------------------
     fx(
-        ModType.MIMEOGRAPH, "Ditto copy", S,
+        EffectType.MIMEOGRAPH, "Ditto copy", S,
         "An old school spirit-duplicator copy: purple ink on off-white paper, unevenly inked, with a faint ghost.",
         listOf(amount("Ink", 0.75f), f("ghost", "Ghost", 0f, 1f, 0.35f, TrackHint.OPACITY), seed(),
             f("off", "Ghost offset", 0.2f, 6f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> k("ghost") > 0f }), f("patchy", "Patchy ink", 0f, 3f, 1f, TrackHint.NOISE, "×%.2f")),
@@ -357,7 +357,7 @@ fun GenReg.fourteenthFxC() {
         colors = listOf(col("ink", "Ink", 0xFF5B3FA8), col("paper", "Paper", 0xFFF3EFE6)),
     )
     fx(
-        ModType.FAX_PRINT, "Fax", S,
+        EffectType.FAX_PRINT, "Fax", S,
         "A smudgy black and white fax: rough dithered dots, stretched lines, streaks and skipped rows.",
         listOf(f("thresh", "Darkness", 0f, 1f, 0.5f, TrackHint.EXPOSURE), size("Dot size", 0.25f), speed("Glitches / loop", 0, 12, 3), seed(),
             ch("dither", "Greys", 0, "Dots", "Lines", "None"), f("faults", "Faults", 0f, 8f, 1f, TrackHint.NOISE, "×%.1f")),
@@ -384,7 +384,7 @@ fun GenReg.fourteenthFxC() {
         colors = listOf(col("ink", "Ink", 0xFF151515), col("paper", "Paper", 0xFFEDEDE6)),
     )
     fx(
-        ModType.LETTERPRESS, "Letterpress", S,
+        EffectType.LETTERPRESS, "Letterpress", S,
         "Pressed into thick cotton paper: the shape sinks in with soft shadows and slightly patchy ink.",
         listOf(amount("Press depth", 0.6f), f("keep", "Keep colors", 0f, 1f, 0.3f, TrackHint.OPACITY), seed(),
             b("out", "Raised instead", false), f("rim", "Edge width", 0.3f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("patchy", "Patchy ink", 0f, 0.7f, 0.07f, TrackHint.NOISE)),
@@ -407,7 +407,7 @@ fun GenReg.fourteenthFxC() {
         colors = listOf(col("ink", "Ink", 0xFF1F2A44), col("paper", "Paper", 0xFFF6F1E7)),
     )
     fx(
-        ModType.COLORING_BOOK, "Coloring book", S,
+        EffectType.COLORING_BOOK, "Coloring book", S,
         "A coloring book page: bold black lines on white paper, colored in with crayon that sloppily crosses the lines.",
         listOf(amount("Colored in", 0.7f), size("Line width", 0.3f), f("sloppy", "Sloppiness", 0f, 1f, 0.5f, TrackHint.NOISE), speed("Boils / loop", 0, 12, 0), seed(),
             ch("fill", "Colored with", 0, "Crayon", "Cross-hatching", "Paint"), f("stroke", "Stroke size", 0.4f, 5f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -433,7 +433,7 @@ fun GenReg.fourteenthFxC() {
         colors = listOf(col("line", "Lines", 0xFF111111), col("paper", "Paper", 0xFFFBFAF7)),
     )
     fx(
-        ModType.TORN_PAPER, "Torn-out paper", S,
+        EffectType.TORN_PAPER, "Torn-out paper", S,
         "Ripped out of a magazine: a ragged edge of white torn paper fibers around the picture.",
         listOf(size("Tear width", 0.4f), f("rough", "Roughness", 0f, 1f, 0.5f, TrackHint.NOISE), seed(),
             f("cut", "Torn away", 0f, 0.95f, 0.35f, TrackHint.WIDTH), f("fiber", "Paper fibers", 0f, 6f, 1f, TrackHint.NOISE, "×%.2f"), f("shade", "Shaded picture edge", 0f, 1f, 0f, TrackHint.OPACITY)),
@@ -460,7 +460,7 @@ fun GenReg.fourteenthFxC() {
 
     // ---- eyes & vision (screen space) ----------------------------------------------------------------
     fx(
-        ModType.TIPSY, "Tipsy", F,
+        EffectType.TIPSY, "Tipsy", F,
         "Everything sways and doubles up with a warm rosy tint, like after one drink too many.",
         listOf(amount(def = 0.6f), speed("Sways / loop", 1, 6, 1), f("warm", "Rosy tint", 0f, 3f, 1f), f("double", "Double vision", 0f, 1f, 0.45f, TrackHint.OPACITY)),
         draw { c, p ->
@@ -473,7 +473,7 @@ fun GenReg.fourteenthFxC() {
         clip = false,
     )
     fx(
-        ModType.HYPNOTIZED, "Hypnotized", F,
+        EffectType.HYPNOTIZED, "Hypnotized", F,
         "The view twists in a slow spiral around the middle while rings of light pulse outward, as if under a spell.",
         listOf(amount("Twist", 0.5f), size("Ring size", 0.35f), speed("Swirls / loop", 1, 6, 1), f("glow", "Ring brightness", 0f, 4f, 1f)),
         warp {
@@ -490,7 +490,7 @@ fun GenReg.fourteenthFxC() {
         clip = false,
     )
     fx(
-        ModType.FAINTING, "Passing out", F,
+        EffectType.FAINTING, "Passing out", F,
         "The view wobbles, loses its color and goes dark from the edges in, then slowly comes back.",
         listOf(hold(0.2f), speed("Faints / loop", 1, 4, 1), f("wobble", "Wobble", 0f, 3f, 1f)),
         draw { c, p ->
@@ -508,7 +508,7 @@ fun GenReg.fourteenthFxC() {
         colors = listOf(col("color", "Darkness", 0xFF000000)), clip = false,
     )
     fx(
-        ModType.SEEING_STARS, "Seeing stars", F,
+        EffectType.SEEING_STARS, "Seeing stars", F,
         "Little bright stars pop and twinkle all over the view, as after a knock on the head.",
         listOf(n("count", "Stars", 3, 40, 14, TrackHint.PLAIN), size("Star size", 0.35f), speed("Pops / loop", 1, 6, 2), seed(), n("points", "Star points", 3, 9, 4, TrackHint.PLAIN), ch("layout", "Where", 0, "All over", "Circling")),
         draw { c, p ->
@@ -531,7 +531,7 @@ fun GenReg.fourteenthFxC() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.ROSE_GLASSES, "Rose-tinted glasses", F,
+        EffectType.ROSE_GLASSES, "Rose-tinted glasses", F,
         "Seen through rose-tinted glasses: a pink glow, dark rims at the edges and a glint sliding over the lenses.",
         listOf(amount("Tint", 0.55f), f("frame", "Rims", 0f, 1f, 0.5f, TrackHint.OPACITY), speed("Glints / loop", 0, 4, 1), ch("shape", "Lenses", 0, "Oval", "Square", "Hearts")),
         draw { c, p ->
@@ -569,7 +569,7 @@ fun GenReg.fourteenthFxC() {
         colors = listOf(col("color", "Tint", 0xFFFF8FB1)), clip = false,
     )
     fx(
-        ModType.ASTIGMATISM, "Astigmatism", F,
+        EffectType.ASTIGMATISM, "Astigmatism", F,
         "Blurry along one direction, with bright spots stretched into long streaks of light.",
         listOf(amount(def = 0.6f), ang(def = 60f), f("thresh", "Streak spots", 0f, 1f, 0.5f), speed("Turns / loop", 0, 4, 0), f("length", "Streak length", 0.3f, 3f, 1f, TrackHint.WIDTH)),
         pass {

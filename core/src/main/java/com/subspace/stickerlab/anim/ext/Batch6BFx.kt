@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -83,10 +83,10 @@ internal fun Gx.k6Comb(): FloatArray =
     floatArrayOf(k6Cell(0.07f, 0.13f, 8f), p("keep"), TAU * fr(sp * t), p("fill"), 0.82f - 0.18f * (p("wall") - 1f), p("open"))
 
 internal fun GenReg.batch6BFx() {
-    val M = ModGroup.MATERIAL
+    val M = EffectGroup.MATERIAL
 
     fx(
-        ModType.SUEDE, "Suede", M,
+        EffectType.SUEDE, "Suede", M,
         "Matte napped leather that changes shade when brushed (Brushes: a stroke sweeps across and turns the nap).",
         k6Params("Stroke size", 0.4f, 0.3f, "Brushes / loop", ang(def = 35f), f("nap", "Nap contrast", 0f, 2f, 1f, format = "×%.2f"), f("grain", "Grain", 0f, 3f, 1f, format = "×%.2f")),
         recolor {
@@ -109,7 +109,7 @@ internal fun GenReg.batch6BFx() {
     )
 
     fx(
-        ModType.SNAKESKIN, "Snakeskin", M,
+        EffectType.SNAKESKIN, "Snakeskin", M,
         "Overlapping diamond scales with sheen.",
         k6Params("Scale size", 0.35f, 0.25f, "Sheens / loop", ch("pattern", "Pattern", 0, "Blotches", "Bands", "Diamonds", "Plain"), f("keel", "Keel shine", 0f, 4f, 1f, format = "×%.2f"), turnSpec()),
         recolor {
@@ -151,7 +151,7 @@ internal fun GenReg.batch6BFx() {
     )
 
     fx(
-        ModType.CROC_LEATHER, "Crocodile leather", M,
+        EffectType.CROC_LEATHER, "Crocodile leather", M,
         "Embossed square plates with dark seams (Glosses: a shine slides over the plates).",
         k6Params("Plate size", 0.4f, 0.15f, "Glosses / loop", f("seam", "Seam width", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("bumps", "Relief", 0f, 2f, 1f, format = "×%.2f"), turnSpec()),
         recolor {
@@ -190,7 +190,7 @@ internal fun GenReg.batch6BFx() {
     )
 
     fx(
-        ModType.CORK_BOARD, "Cork board", M,
+        EffectType.CORK_BOARD, "Cork board", M,
         "Speckled tan cork with small holes (Light moves: a soft light circles over it).",
         k6Params("Grain size", 0.4f, 0.2f, "Light moves / loop", f("holes", "Holes", 0f, 1f, 0.4f), f("contrast", "Speckle contrast", 0f, 2f, 1f, format = "×%.2f")),
         recolor {
@@ -219,7 +219,7 @@ internal fun GenReg.batch6BFx() {
     )
 
     fx(
-        ModType.BAMBOO, "Bamboo", M,
+        EffectType.BAMBOO, "Bamboo", M,
         "Pale green stalks with ring nodes and vertical grain (Glints: the highlight rocks across the stalks).",
         k6Params("Stalk width", 0.4f, 0.2f, "Glints / loop", f("seg", "Node spacing", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("vary", "Mixed stalks", 0f, 1f, 0f), turnSpec()),
         recolor {
@@ -248,7 +248,7 @@ internal fun GenReg.batch6BFx() {
     )
 
     fx(
-        ModType.STRAW_WEAVE, "Straw weave", M,
+        EffectType.STRAW_WEAVE, "Straw weave", M,
         "Woven pale yellow strands with gaps (Glints: sunlight slides over the straw).",
         k6Params("Strand size", 0.4f, 0.15f, "Glints / loop", f("gaps", "Gaps", 0f, 1f, 0.8f), ch("weave", "Weave", 0, "Twill", "Plain"), f("vary", "Dyed strands", 0f, 1f, 0f), turnSpec()),
         recolor {
@@ -284,7 +284,7 @@ internal fun GenReg.batch6BFx() {
     )
 
     fx(
-        ModType.MOSS_FUR, "Moss fur", M,
+        EffectType.MOSS_FUR, "Moss fur", M,
         "Soft green tufts with a velvety top light (Breezes: the tufts sway).",
         k6Params("Tuft size", 0.4f, 0.1f, "Breezes / loop", ang("light", "Light from", 0f), f("rag", "Ragged edge", 0f, 3f, 1f, format = "×%.2f"), f("bloom", "Flowers", 0f, 1f, 0f)),
         pass {
@@ -326,7 +326,7 @@ internal fun GenReg.batch6BFx() {
     )
 
     fx(
-        ModType.CORAL_REEF, "Coral reef", M,
+        EffectType.CORAL_REEF, "Coral reef", M,
         "Branching porous pink and orange surface (Currents: it sways under rippling water light).",
         k6Params("Branch size", 0.45f, 0.06f, "Currents / loop", f("pores", "Pores", 0f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("caustic", "Water light", 0f, 3f, 1f, format = "×%.2f")),
         recolor {
@@ -356,7 +356,7 @@ internal fun GenReg.batch6BFx() {
     )
 
     fx(
-        ModType.SEASHELL_RIDGE, "Seashell ridge", M,
+        EffectType.SEASHELL_RIDGE, "Seashell ridge", M,
         "Radial ridges from a hinge with pearly shading (Iridescence: the pearl colors travel).",
         listOf(
             amount(def = 1f), size("Ridge width", 0.4f), f("keep", "Picture colors", 0f, 1f, 0.25f),
@@ -388,7 +388,7 @@ internal fun GenReg.batch6BFx() {
     )
 
     fx(
-        ModType.BONE_MATERIAL, "Bone", M,
+        EffectType.BONE_MATERIAL, "Bone", M,
         "Pale porous surface with yellowed shadow areas (Light moves: the light rocks side to side).",
         k6Params("Pore size", 0.4f, 0.1f, "Light moves / loop", ang("light", "Light angle", 0f), f("holes", "Pores", 0f, 1f, 0.55f), f("stain", "Yellowing", 0f, 2f, 1f, format = "×%.2f")),
         pass {
@@ -428,7 +428,7 @@ internal fun GenReg.batch6BFx() {
     )
 
     fx(
-        ModType.EGGSHELL, "Eggshell", M,
+        EffectType.EGGSHELL, "Eggshell", M,
         "Smooth speckled shell with hairline cracks (Gleams: the highlight rocks across).",
         k6Params("Speckle size", 0.4f, 0.1f, "Gleams / loop", f("cracks", "Cracks", 0f, 1f, 0.6f), f("specks", "Speckles", 0f, 1f, 0.45f), f("gloss", "Gloss", 0f, 2.5f, 1f, format = "×%.2f"), ang("light", "Light angle", 0f)),
         pass {
@@ -469,7 +469,7 @@ internal fun GenReg.batch6BFx() {
     )
 
     fx(
-        ModType.HONEYCOMB_MAT, "Honeycomb", M,
+        EffectType.HONEYCOMB_MAT, "Honeycomb", M,
         "Hex wax cells, partly filled with glowing honey (Glows: the honey pulses).",
         k6Params("Cell size", 0.4f, 0.15f, "Glows / loop", f("fill", "Honey", 0f, 1f, 0.55f), f("wall", "Wall thickness", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("open", "Empty cells open", 0f, 1f, 0f), turnSpec()),
         recolor {

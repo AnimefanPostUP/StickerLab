@@ -12,7 +12,7 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Typeface
 import com.subspace.stickerlab.data.AnchorMode
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
@@ -41,7 +41,7 @@ internal fun Effects.outlinedText(c: Canvas, s: String, x: Float, y: Float, size
     paint.typeface = null; paint.textAlign = Paint.Align.LEFT
 }
 
-fun Effects.emotionMark(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.emotionMark(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val b = ctx.bounds
     val kind = m.i("kind")
     val col = m.c("color")
@@ -126,7 +126,7 @@ fun Effects.emotionMark(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
 
 internal val SYMBOLS = arrayOf("!", "?", "…", "Zzz", "♪", "!?", "♥", "★", "!!!", "??", "\$", "♫", "✓", "✗")
 
-fun Effects.symbolPop(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.symbolPop(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val p = topAnchor(ctx, m)
     val sp = m.i("speed").coerceAtLeast(1)
     val count = m.i("count").coerceIn(1, 5)
@@ -148,7 +148,7 @@ fun Effects.symbolPop(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.dizzy(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.dizzy(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val p = topAnchor(ctx, m, 0.05f)
     val n = m.i("count").coerceAtLeast(1)
     val rx = (0.05f + m.p("radius") * 0.4f) * ctx.bounds.width().coerceAtLeast(ctx.unit * 0.2f)
@@ -204,7 +204,7 @@ fun Effects.dizzy(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.steam(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.steam(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val p = topAnchor(ctx, m, 0.1f)
     val n = m.i("count").coerceAtLeast(1)
     val sp = m.i("speed").coerceAtLeast(1)
@@ -230,7 +230,7 @@ fun Effects.steam(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.impactFrame(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.impactFrame(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val sp = m.i("speed").coerceAtLeast(1)
     val u = frac(ctx.t * sp)
     val on = u < 0.04f + m.p("length") * 0.5f
@@ -277,7 +277,7 @@ fun Effects.impactFrame(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.actionBurst(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.actionBurst(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val p = anchorOr(ctx, m, PointF(ctx.bounds.right - ctx.bounds.width() * 0.15f, ctx.bounds.top + ctx.bounds.height() * 0.15f))
     val sp = m.i("speed").coerceAtLeast(1)
     val u = frac(ctx.t * sp)
@@ -319,7 +319,7 @@ private val GLASSES = arrayOf(
     "  ####    ####  ",
 )
 
-fun Effects.sunglasses(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.sunglasses(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val b = ctx.bounds
     val eyes = anchorOr(ctx, m, PointF(b.centerX(), b.top + b.height() * 0.38f))
     val (v, _) = revealOf(ctx.t, m.i("speed"), m.p("hold"))
@@ -365,7 +365,7 @@ fun Effects.sunglasses(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.laserEyes(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.laserEyes(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val b = ctx.bounds
     val eyes = anchorOr(ctx, m, PointF(b.centerX(), b.top + b.height() * 0.38f))
     val gap = (0.05f + m.p("spacing") * 0.5f) * b.width() / 2
@@ -398,7 +398,7 @@ fun Effects.laserEyes(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.bassBoost(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.bassBoost(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val a = m.p("amount")
     val sp = m.i("speed").coerceAtLeast(1)
     val beat = (1f - frac(ctx.t * sp)).pow(3)
@@ -418,7 +418,7 @@ fun Effects.bassBoost(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return remap(ctx.withLayer(fried), c, Warp.BULGE, ctx.center.x, ctx.center.y, max(2f, ctx.radius * 1.1f), e, 0f, 0f)
 }
 
-fun Effects.thumbShock(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.thumbShock(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val p = anchorOr(ctx, m, ctx.center)
     val z = 1f + m.p("zoom") * 0.8f
     val mat = Matrix().apply { setScale(z, z, p.x, p.y) }
@@ -449,7 +449,7 @@ fun Effects.thumbShock(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.cursed(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.cursed(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val a = m.p("amount")
     val s1 = tempSurface()
     val cm = ColorMatrix(deepFryMatrix(a * 0.5f))
@@ -473,7 +473,7 @@ fun Effects.cursed(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.lowRes(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.lowRes(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val lines = m.i("lines").coerceAtLeast(8)
     val block = max(1f, ctx.frame.height() / lines)
     val s = tempSurface()
@@ -484,7 +484,7 @@ fun Effects.lowRes(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return posterize(ctx.withLayer(l), c, (16 - a * 12).roundToInt().coerceAtLeast(2))
 }
 
-fun Effects.bigEyes(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.bigEyes(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val b = ctx.bounds
     val eyes = anchorOr(ctx, m, PointF(b.centerX(), b.top + b.height() * 0.38f))
     val gap = (0.05f + m.p("spacing") * 0.5f) * b.width() / 2
@@ -509,7 +509,7 @@ fun Effects.bigEyes(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.recFrame(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.recFrame(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val fr = ctx.frame
     val u = ctx.unit
     val mg = (0.02f + m.p("margin") * 0.12f) * min(fr.width(), fr.height())
@@ -550,7 +550,7 @@ fun Effects.recFrame(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.photoFrame(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.photoFrame(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val b = RectF(ctx.bounds)
     val u = ctx.unit
     val bd = (0.01f + m.p("size") * 0.08f) * u

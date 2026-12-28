@@ -11,7 +11,7 @@ internal fun cross(ax: Double, ay: Double, bx: Double, by: Double, cx: Double, c
     return side(ax, ay, bx, by, cx, cy) != side(ax, ay, bx, by, dx, dy) && side(cx, cy, dx, dy, ax, ay) != side(cx, cy, dx, dy, bx, by)
 }
 
-/** The cuts drawn into a picture ([com.subspace.stickerlab.data.Rig.cuts]) over [box] (left, top, right, bottom in local units): no way leads across them. */
+/** The cuts drawn into a picture ([com.subspace.stickerlab.data.BoneSystem.cuts]) over [box] (left, top, right, bottom in local units): no way leads across them. */
 class Walls(private val cuts: List<CutLine>, private val box: FloatArray) {
     /** Every piece of the lines: from x, y to x, y. */
     private val pieces: List<DoubleArray> = cuts.flatMap { c -> c.points.zipWithNext { (ax, ay), (bx, by) -> doubleArrayOf(ax.toDouble(), ay.toDouble(), bx.toDouble(), by.toDouble()) } }

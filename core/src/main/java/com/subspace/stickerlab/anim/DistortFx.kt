@@ -5,7 +5,7 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
 
-fun Effects.drip(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.drip(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val len = m.p("amount") * 0.35f * ctx.unit
     if (len < 1f) return Effects.Out.NONE
     val dw = max(2f, (0.01f + m.p("width") * 0.06f) * ctx.unit)
@@ -62,7 +62,7 @@ fun Effects.drip(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.heatHaze(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.heatHaze(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val amp = m.p("amount") * 0.015f * ctx.unit
     if (amp < 0.1f) return Effects.Out.NONE
     val f = (2f + m.p("detail") * 18f) / ctx.unit * TAU
@@ -79,7 +79,7 @@ fun Effects.heatHaze(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.pixelSort(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.pixelSort(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val sp = m.i("speed")
     val th = (m.p("threshold") + (if (sp == 0) 0f else 0.15f * sin(TAU * sp * ctx.t))).coerceIn(0f, 1f)
     val maxRun = max(2, (m.p("amount") * ctx.unit * 0.6f).roundToInt())
@@ -118,7 +118,7 @@ fun Effects.pixelSort(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.datamosh(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.datamosh(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val base = ctx.drawBase ?: return Effects.Out.NONE
     ctx.layer.draw(c, 0f, 0f, null)
     val bs = max(4f, (0.02f + m.p("block") * 0.1f) * ctx.unit)
@@ -154,7 +154,7 @@ fun Effects.datamosh(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.slitScan(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.slitScan(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val base = ctx.drawBase ?: return Effects.Out.NONE
     val n = m.i("slices").coerceIn(2, 64)
     val spread = m.p("amount") * 0.5f
@@ -190,7 +190,7 @@ fun Effects.slitScan(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.feedback(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.feedback(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val n = m.i("copies").coerceIn(1, 12)
     val zoom = m.p("zoom") * 0.3f
     val turn = m.p("turn") * 25f
@@ -221,7 +221,7 @@ fun Effects.feedback(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.polar(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.polar(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val b = ctx.bounds
     val inverse = m.i("kind") == 1
     val rad = max(4f, (0.2f + m.p("zoom") * 0.8f) * max(b.width(), b.height()) * 0.6f)
@@ -252,7 +252,7 @@ fun Effects.polar(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.perspective(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.perspective(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val sp = m.i("speed")
     val k = m.p("amount") * (if (sp == 0) 1f else sin(TAU * sp * ctx.t))
     val b = ctx.bounds
@@ -276,7 +276,7 @@ fun Effects.perspective(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.rollingShutter(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.rollingShutter(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val a = m.p("amount") * 0.12f * ctx.unit
     if (a < 0.2f) return Effects.Out.NONE
     val ph = TAU * m.i("speed") * ctx.t
@@ -297,7 +297,7 @@ fun Effects.rollingShutter(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Ou
     }
 }
 
-fun Effects.tile(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.tile(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val n = m.i("count").coerceIn(2, 16)
     val fr = ctx.frame
     val cell = max(fr.width(), fr.height()) / n
@@ -331,7 +331,7 @@ fun Effects.tile(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.displace(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.displace(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val amp = m.p("amount") * 0.05f * ctx.unit
     if (amp < 0.2f) return Effects.Out.NONE
     val sc = (0.04f + m.p("scale") * 0.4f) * ctx.unit

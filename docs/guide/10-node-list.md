@@ -38,7 +38,7 @@ node system works inside: [node-system.md](../node-system.md).
 
 | Node | What it does |
 |---|---|
-| **Bone data** | A bone of this element's rig (Edit bones) as it is now, following the element's Bones effect. |
+| **Bone data** | A bone of this element (Edit bones) as it is now, following the element's Bones effect. |
 | **Particle system** | A particle system of the scene (pick it on the card). |
 | **Particle data** | One particle of a particle system (pick it on the card), the same for the whole image. |
 
@@ -190,7 +190,7 @@ node system works inside: [node-system.md](../node-system.md).
 |---|---|
 | **Mapping** | Moves, turns (degrees) and scales a vector (Texture: the inverse, so the texture moves that way). |
 | **Vector rotate** | Turns a vector about a center (degrees). |
-| **Transform matrix** | Moves, turns and scales a vector by a matrix (from a Motion stack); Invert undoes it (for texture coordinates). |
+| **Transform matrix** | Moves, turns and scales a vector by a matrix (from a Motions node); Invert undoes it (for texture coordinates). |
 
 **Fold & warp**
 
@@ -241,8 +241,8 @@ node system works inside: [node-system.md](../node-system.md).
 
 | Node | What it does |
 |---|---|
-| **Effect stack** | Runs effects on an image, in order, as an element's effects run on it (Glow, Outline, Pixelate…). |
-| **Motion stack** | Motions (as in the Motion tab) run on a vector each frame; also gives them as a matrix for Transform matrix nodes. |
+| **Effects** | Runs effects on an image, in order, as an element's effects run on it (Glow, Outline, Pixelate…). |
+| **Motions** | Motions (as in the Motion tab) run on a vector each frame; also gives them as a matrix for Transform matrix nodes. |
 | **Repeat** | Draws the whole node effect Count times, each pass over the ones before. |
 
 **Keep & share pictures**
@@ -252,8 +252,8 @@ node system works inside: [node-system.md](../node-system.md).
 | **Trail** | Leaves the image behind: what it showed the frame before, moved, grown, turned, blurred and faded, with the image on top. |
 | **Buffer write** | Keeps the image it gets, under a name, for the next frame: a Buffer read node of this name gives it there. |
 | **Buffer read** | What the Buffer write node of this name kept in the frame before, where it was in the frame. |
-| **Grab pass** | Stores the image it gets under a name, for Grab texture nodes anywhere in the scene: other effects, other elements, the camera. *From* can also take the picture as it was before this Node effect: the element alone or everything drawn before. |
-| **Grab texture** | The image a Grab pass of this name stored, as a texture. |
+| **Grab write** | Stores the image it gets under a name, for Grab read nodes anywhere in the scene: other effects, other elements, the camera. *From* can also take the picture as it was before this Node effect: the element alone or everything drawn before. |
+| **Grab read** | The image a Grab write of this name stored, as a texture. |
 
 **Code**
 
@@ -274,7 +274,7 @@ node system works inside: [node-system.md](../node-system.md).
 
 | Node | What it does |
 |---|---|
-| **Joint** | A dot a wire runs through, to tidy or branch it (Reroute, Junction). |
+| **Wire joint** | A dot a wire runs through, to tidy or branch it (Reroute, Junction). |
 | **Jump in** | Sends what is linked to it, without a wire, to every Jump out of the same name. |
 | **Jump out** | Gives what the Jump in of the same name gets (a link without a long wire). |
 

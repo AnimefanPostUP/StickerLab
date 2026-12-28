@@ -1,8 +1,8 @@
 package com.subspace.stickerlab.anim
 
 /*
- * Motion nodes: the Motion stack (an element's kind of motion list, as a matrix each frame) and
- * Transform matrix (a matrix applied to any vector). One Motion stack can so move many vectors.
+ * Motion nodes: the Motions node (an element's kind of motion list, as a matrix each frame) and
+ * Transform matrix (a matrix applied to any vector). One Motions node can so move many vectors.
  * Vectors are in element units around the effect's anchor (the Object space of the coordinates).
  */
 object MotionNodes {
@@ -27,8 +27,8 @@ object MotionNodes {
     val defs: List<NodeDef> = with(NodeDsl) {
         listOf(
             NodeDef(
-                STACK, "Motion stack", NodeCat.SPECIAL,
-                "Motions (as in the Motion tab) run on a vector each frame; also gives them as a matrix for Transform matrix nodes.",
+                STACK, "Motions", NodeCat.SPECIAL,
+                "Motions (as in the Motion tab; Motion stack) run on a vector each frame; also gives them as a matrix for Transform matrix nodes.",
                 listOf(vIn("vector", "Vector", implicit = Implicit.OBJECT)),
                 listOf(vOut("vector", "Vector"), mOut("matrix", "Matrix")),
             ) {
@@ -38,7 +38,7 @@ object MotionNodes {
             },
             NodeDef(
                 TRANSFORM, "Transform matrix", NodeCat.VECTOR,
-                "Moves, turns and scales a vector by a matrix (from a Motion stack); Invert undoes it (for texture coordinates).",
+                "Moves, turns and scales a vector by a matrix (from a Motions node); Invert undoes it (for texture coordinates).",
                 listOf(vIn("vector", "Vector", implicit = Implicit.OBJECT), mIn("matrix", "Matrix")),
                 listOf(vOut("vector", "Vector")),
                 listOf(toggle("invert", "Invert", false)),

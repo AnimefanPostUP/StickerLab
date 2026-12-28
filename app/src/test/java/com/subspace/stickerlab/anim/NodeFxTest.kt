@@ -8,9 +8,9 @@ import android.graphics.PointF
 import android.graphics.RectF
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
@@ -40,17 +40,17 @@ class NodeFxTest {
         return b
     }
 
-    private fun render(m: VisualMod, t: Float, src: Bitmap = sticker()): IntArray = render(listOf(m), t, src)
+    private fun render(m: Effect, t: Float, src: Bitmap = sticker()): IntArray = render(listOf(m), t, src)
 
-    private fun render(mods: List<VisualMod>, t: Float, src: Bitmap = sticker()): IntArray {
-        val ctx = ModContext(size, size, t, 88f, BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(64f, 67f), 44f, RectF(20f, 26f, 108f, 108f))
+    private fun render(mods: List<Effect>, t: Float, src: Bitmap = sticker()): IntArray {
+        val ctx = EffectContext(size, size, t, 88f, BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(64f, 67f), 44f, RectF(20f, 26f, 108f, 108f))
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        ModRenderer(size, size).apply(mods, ctx).draw(Canvas(out), 0f, 0f, null)
+        EffectRenderer(size, size).apply(mods, ctx).draw(Canvas(out), 0f, 0f, null)
         return IntArray(size * size).also { out.getPixels(it, 0, size, 0, 0, size, size) }
     }
 
     /** Element → [type] (every image / color input fed by the element) → Output. */
-    private fun single(type: String): VisualMod {
+    private fun single(type: String): Effect {
         val def = NodeLib.def(type)!!
         val links = ArrayList<GLink>()
         for (s in def.ins) when (s.type) {
@@ -61,7 +61,7 @@ class NodeFxTest {
         }
         def.outs.firstOrNull()?.let { links += GLink("x", it.key, "o", "color") }
         val g = NodeGraph(listOf(GNode("e", "element"), GNode("x", type), GNode("o", NodeLib.OUTPUT)), links)
-        return VisualMod.create(ModType.NODE_FX).copy(graph = g, params = emptyMap(), colors = emptyMap())
+        return Effect.create(EffectType.NODE_FX).copy(graph = g, params = emptyMap(), colors = emptyMap())
     }
 
     @Test
@@ -114,7 +114,7 @@ class NodeFxTest {
 
     @Test
     fun defaultEffectIsVisibleAndSeamless() {
-        val m = VisualMod.create(ModType.NODE_FX)
+        val m = Effect.create(EffectType.NODE_FX)
         val src = sticker()
         val plain = IntArray(size * size).also { src.getPixels(it, 0, size, 0, 0, size, size) }
         val a = render(m, 0f, src)
@@ -129,7 +129,7 @@ class NodeFxTest {
 
     @Test
     fun valuesAreUniformsAndSettingsAreStructure() {
-        val m = VisualMod.create(ModType.NODE_FX)
+        val m = Effect.create(EffectType.NODE_FX)
         val p1 = NodePlans.of(m.graph!!, m)
         // a socket value: the same plan (no new shader)
         assertSame(p1, NodePlans.of(m.graph!!, m.copy(params = m.params + ("n4.fac" to 0.2f))))
@@ -152,7 +152,7 @@ class NodeFxTest {
             listOf(GNode("e", "element"), GNode("b", "blur"), GNode("o", NodeLib.OUTPUT)),
             listOf(GLink("e", "image", "b", "image"), GLink("b", "image", "o", "color")),
         )
-        val m1 = VisualMod.create(ModType.NODE_FX).copy(graph = g1)
+        val m1 = Effect.create(EffectType.NODE_FX).copy(graph = g1)
         val p1 = NodePlans.of(g1, m1)
         assertEquals(1, p1.stages.size)
         assertTrue(p1.stages[0] is NodeStage.Blur && p1.outImg >= 0)
@@ -162,7 +162,7 @@ class NodeFxTest {
             listOf(GNode("n", "noise"), GNode("b", "blur"), GNode("m", "mapping"), GNode("s", "sample"), GNode("o", NodeLib.OUTPUT)),
             listOf(GLink("n", "color", "b", "image"), GLink("b", "image", "s", "image"), GLink("m", "vector", "s", "vector"), GLink("s", "color", "o", "color")),
         )
-        val m2 = VisualMod.create(ModType.NODE_FX).copy(graph = g2)
+        val m2 = Effect.create(EffectType.NODE_FX).copy(graph = g2)
         val p2 = NodePlans.of(g2, m2)
         assertEquals(listOf("Field", "Blur"), p2.stages.map { it::class.simpleName })
         assertTrue(p2.outImg < 0)
@@ -181,7 +181,7 @@ class NodeFxTest {
         )
         // the data model refuses to make one
         assertSame(g, g.withLink(GLink("b", "value", "a", "b")))
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g)
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g)
         render(m, 0f)
         assertEquals(1, NodeCompiler.loopLinks(g).size)
     }
@@ -192,7 +192,7 @@ class NodeFxTest {
             listOf(GNode("g", "gradient"), GNode("o", NodeLib.OUTPUT)),
             listOf(GLink("g", "fac", "o", "color")),
         )
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g)
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g)
         val px = render(m, 0f)
         val y = 67
         val left = (px[y * size + 24] shr 8) and 0xFF
@@ -210,7 +210,7 @@ class NodeFxTest {
                 listOf(GNode("g", "gradient"), GNode("r", NodeLib.COLOR_RAMP), GNode("o", NodeLib.OUTPUT)),
                 listOf(GLink("g", "fac", "r", "fac"), GLink("r", "color", "o", "color")),
             )
-            return render(VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params + ("r.n" to 3f), colors = colors), 0f)
+            return render(Effect.create(EffectType.NODE_FX).copy(graph = g, params = params + ("r.n" to 3f), colors = colors), 0f)
         }
         val red = 0xFFFF0000.toInt(); val green = 0xFF00FF00.toInt(); val blue = 0xFF0000FF.toInt()
         // a see-through stop is see-through in the picture
@@ -244,7 +244,7 @@ class NodeFxTest {
             listOf(GLink("v", "value", "p", "in")),
             view = "p",
         )
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, params = mapOf("v.value" to 1f), colors = emptyMap())
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g, params = mapOf("v.value" to 1f), colors = emptyMap())
         val plan = NodePlans.of(g, m)
         assertTrue(plan.errors.toString(), plan.errors.isEmpty())
         val px = render(m, 0f)
@@ -261,7 +261,7 @@ class NodeFxTest {
     /** A node's values are ordinary effect values: property paths know their default, range and name (input fields, links, the popup). */
     @Test
     fun nodeValuesWorkAsPropertyPaths() {
-        val m = VisualMod.create(ModType.NODE_FX).copy(id = "fx", params = emptyMap(), colors = emptyMap())
+        val m = Effect.create(EffectType.NODE_FX).copy(id = "fx", params = emptyMap(), colors = emptyMap())
         val doc = com.subspace.stickerlab.data.AnimDoc(
             version = 2,
             elements = listOf(com.subspace.stickerlab.data.Element(id = "s", name = "Star", kind = com.subspace.stickerlab.data.ElementKind.SHAPE, mods = listOf(m))),
@@ -283,13 +283,13 @@ class NodeFxTest {
         assertEquals(mixB, Props.color(doc, Props.modColor("s", "fx", "n4.b")))
     }
 
-    /** Element → Effect stack (with [mods]) → Output. */
-    private fun stacked(vararg mods: VisualMod): VisualMod {
+    /** Element → Effects node (with [mods]) → Output. */
+    private fun stacked(vararg mods: Effect): Effect {
         val g = NodeGraph(
             listOf(GNode("e", "element"), GNode("x", NodeLib.EFFECTS, mods = mods.toList()), GNode("o", NodeLib.OUTPUT)),
             listOf(GLink("e", "image", "x", "image"), GLink("x", "image", "o", "color")),
         )
-        return VisualMod.create(ModType.NODE_FX).copy(graph = g, params = emptyMap(), colors = emptyMap())
+        return Effect.create(EffectType.NODE_FX).copy(graph = g, params = emptyMap(), colors = emptyMap())
     }
 
     private fun near(a: IntArray, b: IntArray, tol: Int): Int = a.indices.count { k ->
@@ -297,10 +297,10 @@ class NodeFxTest {
         (0 until 4).any { sh -> kotlin.math.abs(((x ushr (sh * 8)) and 0xFF) - ((y ushr (sh * 8)) and 0xFF)) > tol }
     }
 
-    /** An Effect stack node runs its effects as an element's stack would; with none the image passes; its effects' values need no new plan. */
+    /** An Effects node runs its effects as an element's stack would; with none the image passes; its effects' values need no new plan. */
     @Test
     fun effectStackNodeRunsItsEffectsOnTheImage() {
-        val swap = VisualMod.create(ModType.CHANNEL_SWAP).copy(id = "in1")
+        val swap = Effect.create(EffectType.CHANNEL_SWAP).copy(id = "in1")
         val direct = render(swap, 0.3f)
         val viaNode = render(stacked(swap), 0.3f)
         assertTrue("the effect changes the picture", near(direct, render(stacked(), 0.3f), 2) > 100)
@@ -313,18 +313,18 @@ class NodeFxTest {
         val a = stacked(swap); val b = stacked(swap.copy(params = mapOf("mode" to 2f)))
         assertSame(NodePlans.of(a.graph!!, a), NodePlans.of(b.graph!!, b))
         // its reach counts for the room around the element
-        val glow = VisualMod.create(ModType.GLOW)
+        val glow = Effect.create(EffectType.GLOW)
         assertEquals(EffectReach.of(glow, 128f), EffectReach.of(stacked(glow), 128f), 1e-4f)
-        assertTrue(EffectReach.deep(listOf(stacked(glow))).any { it.type == ModType.GLOW })
+        assertTrue(EffectReach.deep(listOf(stacked(glow))).any { it.type == EffectType.GLOW })
     }
 
-    /** Every blend mode of an effect in an Effect stack node gives what it gives on the element itself (first, and after another effect). */
+    /** Every blend mode of an effect in an Effects node gives what it gives on the element itself (first, and after another effect). */
     @Test
     fun effectStackNodeKeepsBlendModes() {
         val bad = mutableListOf<String>()
-        for (type in listOf(ModType.CHANNEL_SWAP, ModType.GLOW)) {
-            val fx = VisualMod.create(type).copy(id = "in1")
-            val first = VisualMod.create(ModType.CHANNEL_SWAP).copy(id = "in0")
+        for (type in listOf(EffectType.CHANNEL_SWAP, EffectType.GLOW)) {
+            val fx = Effect.create(type).copy(id = "in1")
+            val first = Effect.create(EffectType.CHANNEL_SWAP).copy(id = "in0")
             val looks = HashSet<Int>()
             for (b in com.subspace.stickerlab.data.ModBlend.choices(type)) {
                 val m = fx.copy(blend = b)
@@ -339,10 +339,10 @@ class NodeFxTest {
         assertEquals(bad.joinToString("\n"), 0, bad.size)
     }
 
-    /** Node effects inside Effect stack nodes inside Node effects…: they run a few levels deep, then the image passes. */
+    /** Node effects inside Effects nodes inside Node effects…: they run a few levels deep, then the image passes. */
     @Test
     fun nestedEffectStacksStopAtTheirDepth() {
-        var m = stacked(VisualMod.create(ModType.CHANNEL_SWAP))
+        var m = stacked(Effect.create(EffectType.CHANNEL_SWAP))
         repeat(5) { m = stacked(m.copy(id = "lvl$it")) }
         val px = render(m, 0f)
         assertTrue("draws something", px.any { (it ushr 24) > 0 })
@@ -351,7 +351,7 @@ class NodeFxTest {
     /** The stack is saved with the graph. */
     @Test
     fun effectStackIsSavedWithTheGraph() {
-        val m = stacked(VisualMod.create(ModType.GLOW).copy(id = "g1", params = mapOf("radius" to 0.3f)))
+        val m = stacked(Effect.create(EffectType.GLOW).copy(id = "g1", params = mapOf("radius" to 0.3f)))
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         val back = json.decodeFromString(NodeGraph.serializer(), json.encodeToString(NodeGraph.serializer(), m.graph!!))
         assertEquals(m.graph, back)
@@ -361,7 +361,7 @@ class NodeFxTest {
     /** A stack's effects have the usual property paths (by their own id): read, set, colors, opacity. */
     @Test
     fun effectStackValuesHavePropertyPaths() {
-        val m = stacked(VisualMod.create(ModType.GLOW).copy(id = "g1", params = mapOf("radius" to 0.3f)))
+        val m = stacked(Effect.create(EffectType.GLOW).copy(id = "g1", params = mapOf("radius" to 0.3f)))
         var doc = com.subspace.stickerlab.data.AnimDoc(elements = listOf(com.subspace.stickerlab.data.Element(id = "a", mods = listOf(m))))
         val path = com.subspace.stickerlab.data.Props.modParam("a", "g1", "radius")
         assertEquals(0.3f, com.subspace.stickerlab.data.Props.number(doc, path)!!, 0f)

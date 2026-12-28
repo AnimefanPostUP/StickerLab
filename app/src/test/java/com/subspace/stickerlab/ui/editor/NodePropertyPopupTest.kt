@@ -16,7 +16,7 @@ class NodePropertyPopupTest : RealEditor() {
 
     @Test fun aTapTheSmallOneHeldThePanel() {
         val g = NodeGraph(nodes = listOf(GNode("e", "element", 0f, 0f), GNode("o", "output", 300f, 0f)), links = listOf(GLink("e", "image", "o", "image")))
-        open(Migration.upgrade(AnimDoc.NEW).let { d -> d.updateElement(d.elements.first().id) { it.copy(mods = listOf(VisualMod.create(ModType.NODE_FX).copy(graph = g))) } })
+        open(Migration.upgrade(AnimDoc.NEW).let { d -> d.updateElement(d.elements.first().id) { it.copy(mods = listOf(Effect.create(EffectType.NODE_FX).copy(graph = g))) } })
         click("Edit nodes"); idle(30); click("Fit all"); idle(30)
         // the element's picture is in its card
         val pic = find("Picture of Element").boundsInRoot; val title = nodes().last { text(it) == "Element" && !it.boundsInRoot.isEmpty }.boundsInRoot

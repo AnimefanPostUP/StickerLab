@@ -2,9 +2,9 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,7 +18,7 @@ class CurveMatrixTest {
     /** Output [out] of node [n] (into the Output), with [params] and the motion matrix entries [motion]. */
     private fun eval(nodes: List<GNode>, from: String, out: String, params: Map<String, Float>, motion: FloatArray? = null, lane: Int = 0): Float {
         val g = NodeGraph(nodes = nodes + GNode("o", NodeLib.OUTPUT, 400f, 0f), links = listOf(GLink(from, out, "o", "color")) + links)
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params)
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g, params = params)
         val plan = NodeCompiler.compile(g) { node, k -> NodePlans.prop(m, node, k) }
         val ins = FloatArray(plan.ir.inputs.size) { i ->
             when (val s = plan.ir.inputs[i]) {

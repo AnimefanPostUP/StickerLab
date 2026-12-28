@@ -2,9 +2,9 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -13,29 +13,29 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Driven effect values of an Effect stack node: sockets, stack runs per level, the values set. */
+/** Driven effect values of an Effects node: sockets, stack runs per level, the values set. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class EffectDrivesTest {
-    private val fx = VisualMod(id = "fx1", type = ModType.PIXELATE)
+    private val fx = Effect(id = "fx1", type = EffectType.PIXELATE)
     private val p = fx.spec.params.first { EffectDrives.drivable(it) }
     private val d = EffectDrives.Drive(fx.id, p.key)
 
-    private fun graph(src: GNode?, levels: Float = 3f): Pair<NodeGraph, VisualMod> {
+    private fun graph(src: GNode?, levels: Float = 3f): Pair<NodeGraph, Effect> {
         val stack = GNode("s", NodeLib.EFFECTS, mods = listOf(fx), drive = listOf(d.id))
         val nodes = listOfNotNull(src, stack, GNode("o", NodeLib.OUTPUT, 400f, 0f))
         val links = listOfNotNull(src?.let { GLink(it.id, if (it.type == "value") "value" else "fac", "s", d.sock) }, GLink("s", "image", "o", "color"))
         val g = NodeGraph(nodes = nodes, links = links)
-        val m = VisualMod.create(ModType.NODE_FX).copy(
+        val m = Effect.create(EffectType.NODE_FX).copy(
             graph = g,
             params = mapOf(NodeGraph.key("s", d.to) to p.max, NodeGraph.key("s", EffectDrives.LEVELS) to levels, "v.value" to 0.5f),
         )
         return g to m
     }
 
-    private fun plan(g: NodeGraph, m: VisualMod) = NodeCompiler.compile(g) { node, k -> NodePlans.prop(m, node, k) }
+    private fun plan(g: NodeGraph, m: Effect) = NodeCompiler.compile(g) { node, k -> NodePlans.prop(m, node, k) }
 
-    private fun vals(plan: NodePlan, m: VisualMod): FloatArray {
+    private fun vals(plan: NodePlan, m: Effect): FloatArray {
         val ins = FloatArray(plan.ir.inputs.size) { i -> (plan.ir.inputs[i] as? InSrc.Param)?.let { m.params[it.key] ?: it.def } ?: 0f }
         val v = FloatArray(plan.ir.size)
         plan.uniformPass(ins, v, arrayOfNulls(plan.ir.size))

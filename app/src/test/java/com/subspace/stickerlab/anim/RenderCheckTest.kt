@@ -22,15 +22,15 @@ import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Bone
 import com.subspace.stickerlab.data.Joint
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.ElementPivot
 import com.subspace.stickerlab.data.Fx
 import com.subspace.stickerlab.data.KeySettings
 import com.subspace.stickerlab.data.LinkCurve
 import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.Migration
-import com.subspace.stickerlab.data.ModSpace
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectSpace
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.MotionTarget
 import com.subspace.stickerlab.data.PathMotion
@@ -43,7 +43,7 @@ import com.subspace.stickerlab.data.PatternPlace
 import com.subspace.stickerlab.data.PropLink
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -179,16 +179,16 @@ class RenderCheckTest {
         val base = Migration.upgrade(AnimDoc.NEW)
         val st = base.elements.first()
         val anchor = Anchor("an_1", "Hand", elementId = st.id, x = 0.2f, y = -0.1f)
-        val mods = ModType.entries.map { VisualMod.create(it) }
+        val mods = EffectType.entries.map { Effect.create(it) }
         val particles = ParticleSpecs.PRESETS.map { (name, values) ->
             Element(id = "px_$name", name = name, kind = ElementKind.PARTICLES, particles = values, parentId = st.id)
         }
         val spark = Element(
             id = "px_sprite", name = "Sticker confetti", kind = ElementKind.PARTICLES, particleSprite = st.id,
             particles = mapOf("shape" to ParticleSpecs.SHAPE_IMAGE.toFloat(), "count" to 12f),
-            motionSpace = ModSpace.PER_PARTICLE,
+            motionSpace = EffectSpace.PER_PARTICLE,
             motion = MotionSettings(wobble = Fx(true, 0.5f, 2)),
-            mods = listOf(VisualMod.create(ModType.HUE_CYCLE).copy(space = ModSpace.PER_PARTICLE)),
+            mods = listOf(Effect.create(EffectType.HUE_CYCLE).copy(space = EffectSpace.PER_PARTICLE)),
         )
         return base.copy(
             anchors = listOf(anchor),
@@ -261,8 +261,8 @@ class RenderCheckTest {
         val up = Migration.upgrade(old)
         assertEquals(1, up.elements.size)
         val el = up.elements.first()
-        assertTrue(el.mods.any { it.type == ModType.HUE_CYCLE })
-        assertTrue(el.mods.any { it.type == ModType.PATTERN && it.i("area") == 1 })
+        assertTrue(el.mods.any { it.type == EffectType.HUE_CYCLE })
+        assertTrue(el.mods.any { it.type == EffectType.PATTERN && it.i("area") == 1 })
         assertTrue(!up.backdrop.on)
     }
 
@@ -401,10 +401,10 @@ class RenderCheckTest {
 
     @Test
     fun effectsDefaultToTheElementAnchor() {
-        val mod = VisualMod.create(ModType.GLOW)
-        val ctx = ModContext(10, 10, 0f, 10f, BitmapLayer(Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)), android.graphics.PointF(5f, 5f), 3f,
+        val mod = Effect.create(EffectType.GLOW)
+        val ctx = EffectContext(10, 10, 0f, 10f, BitmapLayer(Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)), android.graphics.PointF(5f, 5f), 3f,
             android.graphics.RectF(0f, 0f, 10f, 10f), pivot = android.graphics.PointF(2f, 8f))
-        val p = ModRenderer(10, 10).anchorOr(ctx, mod, android.graphics.PointF(5f, 5f))
+        val p = EffectRenderer(10, 10).anchorOr(ctx, mod, android.graphics.PointF(5f, 5f))
         assertEquals(2f, p.x, 1e-6f); assertEquals(8f, p.y, 1e-6f)
     }
 
@@ -428,28 +428,28 @@ class RenderCheckTest {
     }
 
     @Test
-    fun rigTreeStartsAtTheFirstJointAndSkipsLoops() {
+    fun boneTreeStartsAtTheFirstJointAndSkipsLoops() {
         val j = listOf(Joint("a", 0f, 0f), Joint("b", 0f, 0.1f), Joint("c", 0f, 0.2f), Joint("d", 0.1f, 0.1f))
-        val rig = Rig(j, listOf(Bone("1", "b", "a"), Bone("2", "b", "c"), Bone("3", "b", "d"), Bone("4", "c", "d")))
-        val t = rig.tree()
+        val boneSystem = BoneSystem(j, listOf(Bone("1", "b", "a"), Bone("2", "b", "c"), Bone("3", "b", "d"), Bone("4", "c", "d")))
+        val t = boneSystem.tree()
         assertEquals(3, t.size)
         assertEquals("a", t[0].from.id); assertEquals("b", t[0].to.id); assertEquals(-1, t[0].parent)
         assertTrue(t.drop(1).all { it.parent == 0 && it.from.id == "b" })
-        assertEquals(1, rig.withoutJoint("b").joints.size - 2)
-        assertTrue(rig.withoutJoint("b").bones.map { it.id } == listOf("4"))
+        assertEquals(1, boneSystem.withoutJoint("b").joints.size - 2)
+        assertTrue(boneSystem.withoutJoint("b").bones.map { it.id } == listOf("4"))
     }
 
     @Test
     fun bendJigglesWithMotionAndLoops() {
         val prep = ImagePrep.prepare(sticker(), 120, KeySettings())
-        val rig = Rig(
+        val boneSystem = BoneSystem(
             listOf(Joint("a", 0f, 0.05f), Joint("b", 0f, -0.1f), Joint("c", 0f, -0.25f)),
             listOf(Bone("1", "a", "b", stiffness = 0.2f, spring = 0.8f), Bone("2", "b", "c", stiffness = 0.2f, spring = 0.8f)),
         )
-        val bend = VisualMod.create(ModType.BEND)
+        val bend = Effect.create(EffectType.BEND)
         val moving = Element(
             id = "s", kind = ElementKind.IMAGE, image = "sticker.png", transform = Transform(size = 0.6f),
-            motion = MotionSettings(bounce = Fx(true, 0.6f, 2, 0f)), rig = rig, mods = listOf(bend),
+            motion = MotionSettings(bounce = Fx(true, 0.6f, 2, 0f)), boneSystem = boneSystem, mods = listOf(bend),
         )
         val r = FrameRenderer(96)
         fun frame(e: Element, t: Float) = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { r.render({ prep }, AnimDoc(version = 2, elements = listOf(e)), t, it) }
@@ -485,9 +485,9 @@ class RenderCheckTest {
     fun bundlesReachTheirTargets() {
         val st = Element(id = "s", kind = ElementKind.IMAGE, image = "sticker.png")
         val other = Element(id = "o", kind = ElementKind.IMAGE, image = "sticker.png")
-        val hue = VisualMod.create(ModType.HUE_CYCLE)
+        val hue = Effect.create(EffectType.HUE_CYCLE)
         val onParent = Element(id = "b", kind = ElementKind.FX_BUNDLE, parentId = "s", mods = listOf(hue), motion = MotionSettings(spin = Fx(true, 0.5f, 1)))
-        val below = Element(id = "c", kind = ElementKind.FX_BUNDLE, mods = listOf(VisualMod.create(ModType.GLOW)), bundle = BundleSettings(target = BundleTarget.BELOW))
+        val below = Element(id = "c", kind = ElementKind.FX_BUNDLE, mods = listOf(Effect.create(EffectType.GLOW)), bundle = BundleSettings(target = BundleTarget.BELOW))
         val doc = AnimDoc(version = 2, elements = listOf(st, onParent, other, below))
         val b = Bundles(doc)
         assertEquals(listOf("b", "c"), b.effects["s"]?.map { it.id })
@@ -501,7 +501,7 @@ class RenderCheckTest {
     @Test
     fun trailStaysBehindARollingSticker() {
         val prep = ImagePrep.prepare(sticker(), 40, KeySettings())
-        val trail = VisualMod.create(ModType.TRAIL).let { it.copy(params = it.params + ("spacing" to 1f)) }
+        val trail = Effect.create(EffectType.TRAIL).let { it.copy(params = it.params + ("spacing" to 1f)) }
         val el = Element(
             id = "s", kind = ElementKind.IMAGE, image = "sticker.png", transform = Transform(size = 0.2f),
             motion = MotionSettings(roll = Fx(true, 0f, 1)), mods = listOf(trail),
@@ -550,7 +550,7 @@ class RenderCheckTest {
         val old = Element(id = "s", kind = ElementKind.IMAGE, image = "sticker.png", key = KeySettings(on = true, tolerance = 0.3f, contiguous = true))
         val up = Migration.upgrade(AnimDoc(version = 2, elements = listOf(old)))
         val el = up.elements.single()
-        assertEquals(ModType.COLOR_KEY, el.mods.first().type)
+        assertEquals(EffectType.COLOR_KEY, el.mods.first().type)
         assertTrue(!el.key.on)
         assertEquals(old.key, el.effectiveKey)
         // the effect keys the picture like the old setting did
@@ -612,7 +612,7 @@ class RenderCheckTest {
         assertEquals(ElementKind.BACKGROUND, bg.kind)
         assertTrue(!up.backdrop.on)
         // its pattern is now its Background effect; links move along
-        val fx = bg.mods.single { it.type == com.subspace.stickerlab.data.ModType.BACKGROUND }
+        val fx = bg.mods.single { it.type == com.subspace.stickerlab.data.EffectType.BACKGROUND }
         assertEquals(Props.modParam(bg.id, fx.id, "@opacity"), up.links.single().target)
         assertEquals(bd.colorA, Props.color(up, Props.modColor(bg.id, fx.id, "c1")))
         // it renders like the old backdrop did, and its effects apply
@@ -626,7 +626,7 @@ class RenderCheckTest {
         val pf = Prefabs.BUILT_IN.first { it.kind == PrefabKind.BACKDROP }
         val (restyled, id) = Prefabs.instantiate(up, pf, null, null)
         assertEquals(bg.id, id)
-        val restyledFx = restyled.element(bg.id)!!.mods.single { it.type == com.subspace.stickerlab.data.ModType.BACKGROUND }
+        val restyledFx = restyled.element(bg.id)!!.mods.single { it.type == com.subspace.stickerlab.data.EffectType.BACKGROUND }
         assertEquals(BgStyles.BASICS + pf.backdrop!!.pattern.ordinal, restyledFx.i("style"))
         assertEquals(fx.id, restyledFx.id)
         val (added, newId) = Prefabs.instantiate(AnimDoc(version = 2), pf, null, null)
@@ -663,11 +663,11 @@ class RenderCheckTest {
     @Test
     fun angleLimitsKeepBonesInOrder() {
         // a chain up from the root, and a side branch at the middle joint, 90° clockwise of the chain
-        val rig = Rig(
+        val boneSystem = BoneSystem(
             listOf(Joint("a", 0f, 0.2f), Joint("b", 0f, 0f), Joint("c", 0f, -0.2f), Joint("d", 0.2f, 0f)),
             listOf(Bone("1", "a", "b"), Bone("2", "b", "c"), Bone("3", "b", "d", limit = 1f)),
         )
-        val tree = rig.tree()
+        val tree = boneSystem.tree()
         val lim = Jiggle.limits(tree, 0.5f)
         val byId = tree.mapIndexed { k, tb -> tb.bone.id to lim[k] }.toMap()
         // root bone, no neighbors: half a turn each way × 50 %
@@ -693,7 +693,7 @@ class RenderCheckTest {
         val prep = ImagePrep.prepare(sq, 200, KeySettings())
         val el = Element(id = "s", kind = ElementKind.IMAGE, image = "sticker.png", transform = Transform(size = 0.4f))
         fun frame(e: Element) = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { r.render({ prep }, AnimDoc(version = 2, elements = listOf(e)), 0f, it) }
-        fun blur(dir: Int) = el.copy(mods = listOf(VisualMod.create(ModType.BLUR).let { it.copy(params = mapOf("radius" to 0.6f, "direction" to dir.toFloat())) }))
+        fun blur(dir: Int) = el.copy(mods = listOf(Effect.create(EffectType.BLUR).let { it.copy(params = mapOf("radius" to 0.6f, "direction" to dir.toFloat())) }))
         val sharp = frame(el); val soft = frame(blur(0))
         save(soft, "blur.png")
         // the square spans 29..67: just outside it is transparent when sharp, half covered when blurred
@@ -727,13 +727,13 @@ class RenderCheckTest {
 
     @Test
     fun effectsTakeASpeedCurve() {
-        assertTrue(com.subspace.stickerlab.data.ModSpecs.spec(ModType.STROBE).timed)
-        assertTrue(com.subspace.stickerlab.data.ModSpecs.spec(ModType.BLUR).timed)
-        listOf(ModType.TRAIL, ModType.MOTION_BLUR, ModType.AFTERIMAGE, ModType.BEND, ModType.ADJUST).forEach {
-            assertTrue("$it", !com.subspace.stickerlab.data.ModSpecs.spec(it).timed)
+        assertTrue(com.subspace.stickerlab.data.EffectSpecs.spec(EffectType.STROBE).timed)
+        assertTrue(com.subspace.stickerlab.data.EffectSpecs.spec(EffectType.BLUR).timed)
+        listOf(EffectType.TRAIL, EffectType.MOTION_BLUR, EffectType.AFTERIMAGE, EffectType.BEND, EffectType.ADJUST).forEach {
+            assertTrue("$it", !com.subspace.stickerlab.data.EffectSpecs.spec(it).timed)
         }
         val prep = ImagePrep.prepare(sticker(), 120, KeySettings())
-        val strobe = VisualMod.create(ModType.STROBE).copy(params = mapOf("amount" to 1f, "speed" to 1f))
+        val strobe = Effect.create(EffectType.STROBE).copy(params = mapOf("amount" to 1f, "speed" to 1f))
         val curve = com.subspace.stickerlab.data.TimeCurve(listOf(com.subspace.stickerlab.data.CurvePoint(0.25f, 0.6f)))
         val el = Element(id = "s", kind = ElementKind.IMAGE, image = "sticker.png", transform = Transform(size = 0.8f), mods = listOf(strobe))
         val curved = el.copy(mods = listOf(strobe.copy(timing = curve)))
@@ -752,7 +752,7 @@ class RenderCheckTest {
         val prep = ImagePrep.prepare(sq, 200, KeySettings())
         val el = Element(id = "s", kind = ElementKind.IMAGE, image = "sticker.png", transform = Transform(size = 0.4f))
         fun frame(e: Element) = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { r.render({ prep }, AnimDoc(version = 2, elements = listOf(e)), 0f, it) }
-        fun blur(dir: Int, rot: Float = 0f) = el.copy(mods = listOf(VisualMod.create(ModType.BLUR).let { it.copy(params = mapOf("radius" to 0.6f, "direction" to dir.toFloat(), "rot" to rot)) }))
+        fun blur(dir: Int, rot: Float = 0f) = el.copy(mods = listOf(Effect.create(EffectType.BLUR).let { it.copy(params = mapOf("radius" to 0.6f, "direction" to dir.toFloat(), "rot" to rot)) }))
         val h = frame(blur(1)); val v = frame(blur(2))
         // free at 0 = horizontal, free at 90 = vertical
         assertTrue("free 0 vs h ${diff(frame(blur(3, 0f)), h)}", diff(frame(blur(3, 0f)), h) < 1.0)
@@ -762,11 +762,11 @@ class RenderCheckTest {
         assertTrue(Color.alpha(turned.getPixel(48, 25)) > 20)
         assertEquals(0, Color.alpha(turned.getPixel(26, 48)))
         // the rotation shows only for "Free"
-        val rot = com.subspace.stickerlab.data.ModSpecs.spec(ModType.BLUR).param("rot")!!
+        val rot = com.subspace.stickerlab.data.EffectSpecs.spec(EffectType.BLUR).param("rot")!!
         assertEquals(false, rot.visible!!.invoke { 1f })
         assertEquals(true, rot.visible!!.invoke { 3f })
         // vertical scanlines are horizontal ones turned by 90
-        fun lines(dir: Int, rot: Float = 0f) = el.copy(mods = listOf(VisualMod.create(ModType.SCANLINES).let { it.copy(params = it.params + mapOf("amount" to 1f, "dir" to dir.toFloat(), "rot" to rot)) }))
+        fun lines(dir: Int, rot: Float = 0f) = el.copy(mods = listOf(Effect.create(EffectType.SCANLINES).let { it.copy(params = it.params + mapOf("amount" to 1f, "dir" to dir.toFloat(), "rot" to rot)) }))
         val lv = frame(lines(1)); val lh = frame(lines(0))
         assertTrue(diff(lv, lh) > 1.0)
         assertTrue(diff(lv, frame(lines(2, 90f))) < 0.5)
@@ -778,7 +778,7 @@ class RenderCheckTest {
         val cv = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.color = Color.rgb(255, 140, 40); cv.drawCircle(150f, 150f, 150f, p)
         val prep = ImagePrep.prepare(b, 300, KeySettings())
-        val after = VisualMod.create(ModType.AFTERIMAGE).let { it.copy(params = it.params + ("glow" to 1f)) }
+        val after = Effect.create(EffectType.AFTERIMAGE).let { it.copy(params = it.params + ("glow" to 1f)) }
         val el = Element(id = "s", kind = ElementKind.IMAGE, image = "x", transform = Transform(size = 0.4f),
             motion = MotionSettings().copy(hover = Fx(true, 0.8f, 1, 0.5f), wobble = Fx(true, 0.5f, 2)), mods = listOf(after))
         val r = FrameRenderer(200)
@@ -799,11 +799,11 @@ class RenderCheckTest {
         assertTrue("edge step $step at $at", step <= 12)
         // motion blur after the afterimage keeps the copies (it blurs the layer, not the bare sticker)
         fun covered(bm: Bitmap): Int { var n = 0; for (y in 0 until 200) for (x in 0 until 200) if (Color.alpha(bm.getPixel(x, y)) > 40) n++; return n }
-        val blurred = frame(el.copy(mods = listOf(after, VisualMod.create(ModType.MOTION_BLUR))))
+        val blurred = frame(el.copy(mods = listOf(after, Effect.create(EffectType.MOTION_BLUR))))
         save(blurred, "afterimage_motionblur.png")
         assertTrue("${covered(blurred)} vs ${covered(f)}", covered(blurred) > covered(f) * 0.85)
         // and keeps the color adjustment
-        val warm = el.copy(mods = listOf(VisualMod.create(ModType.MOTION_BLUR)), adjust = com.subspace.stickerlab.data.ColorAdjust(saturation = -1f))
+        val warm = el.copy(mods = listOf(Effect.create(EffectType.MOTION_BLUR)), adjust = com.subspace.stickerlab.data.ColorAdjust(saturation = -1f))
         val wf = frame(warm)
         var solid = 0; var tint = 0
         for (y in 0 until 200) for (x in 0 until 200) {
@@ -813,8 +813,8 @@ class RenderCheckTest {
         assertTrue(solid > 500)
         assertTrue("tint $tint", tint < 30)
         // trail and afterimage copies keep the color adjustment too (no orange copies of a gray sticker)
-        for (t in listOf(ModType.TRAIL, ModType.AFTERIMAGE)) {
-            val mod = VisualMod.create(t).let { if (t == ModType.AFTERIMAGE) it.copy(params = it.params + ("tint" to 0f)) else it }
+        for (t in listOf(EffectType.TRAIL, EffectType.AFTERIMAGE)) {
+            val mod = Effect.create(t).let { if (t == EffectType.AFTERIMAGE) it.copy(params = it.params + ("tint" to 0f)) else it }
             val tf = frame(warm.copy(mods = listOf(mod)))
             var orange = 0; var seen = 0
             for (y in 0 until 200) for (x in 0 until 200) {
@@ -840,9 +840,9 @@ class RenderCheckTest {
         val normal = FrameRenderer(sz)
         val none = FrameRenderer(sz, fixedPad = 0)
         for (mod in listOf(
-            VisualMod.create(ModType.TRAIL).let { it.copy(params = it.params + mapOf("count" to 8f, "spacing" to 1f)) },
-            VisualMod.create(ModType.AFTERIMAGE).let { it.copy(params = it.params + mapOf("count" to 12f, "drift" to 0.6f, "glow" to 0f)) },
-            VisualMod.create(ModType.MOTION_BLUR).let { it.copy(params = it.params + mapOf("shutter" to 1f)) },
+            Effect.create(EffectType.TRAIL).let { it.copy(params = it.params + mapOf("count" to 8f, "spacing" to 1f)) },
+            Effect.create(EffectType.AFTERIMAGE).let { it.copy(params = it.params + mapOf("count" to 12f, "drift" to 0.6f, "glow" to 0f)) },
+            Effect.create(EffectType.MOTION_BLUR).let { it.copy(params = it.params + mapOf("shutter" to 1f)) },
         )) {
             // near the corner, moving in and out of the frame
             val el = Element(id = "s", kind = ElementKind.IMAGE, image = "x", transform = Transform(x = 0.8f, y = 0.3f, size = 0.5f), motion = motion, mods = listOf(mod))
@@ -986,7 +986,7 @@ class RenderCheckTest {
         assertTrue("plain $pa, camera $pb", kotlin.math.abs(pa.second - pb.second) + kotlin.math.abs(pa.first - pb.first) > 3f)
         assertEquals(a.getPixel(2, 2), b.getPixel(2, 2))
         // camera effects: the whole picture, the background too
-        val hue = VisualMod.create(ModType.HUE_CYCLE)
+        val hue = Effect.create(EffectType.HUE_CYCLE)
         val c = frame(plain.copy(camera = plain.camera.copy(mods = listOf(hue))))
         assertTrue("corner ${Integer.toHexString(a.getPixel(2, 2))} → ${Integer.toHexString(c.getPixel(2, 2))}", a.getPixel(2, 2) != c.getPixel(2, 2))
         // switched off: as without a camera

@@ -12,11 +12,11 @@ import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.KeySettings
 import com.subspace.stickerlab.data.Migration
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.OutputSettings
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,15 +47,15 @@ class LoopPeriodTest {
         AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = frames), elements = els.toList()),
     )
 
-    private fun el(id: String = "s", motion: MotionSettings = three, vararg mods: VisualMod) =
+    private fun el(id: String = "s", motion: MotionSettings = three, vararg mods: Effect) =
         Element(id = id, kind = ElementKind.IMAGE, motion = motion, mods = mods.toList())
 
     private fun period(d: AnimDoc) = LoopPeriod.of(d, size, source)
 
-    private fun hue(speed: Int) = VisualMod.create(ModType.HUE_CYCLE).let { it.copy(params = it.params + ("speed" to speed.toFloat())) }
+    private fun hue(speed: Int) = Effect.create(EffectType.HUE_CYCLE).let { it.copy(params = it.params + ("speed" to speed.toFloat())) }
 
     /** A Node effect whose color follows a Loop wave of [cycles]. */
-    private fun wave(cycles: Int) = VisualMod.create(ModType.NODE_FX).copy(
+    private fun wave(cycles: Int) = Effect.create(EffectType.NODE_FX).copy(
         graph = NodeGraph(
             listOf(GNode("e", "element"), GNode("w", "loop"), GNode("x", "mix_color"), GNode("o", NodeLib.OUTPUT)),
             listOf(GLink("w", "value", "x", "fac"), GLink("x", "color", "o", "color")),
@@ -84,7 +84,7 @@ class LoopPeriodTest {
     }
 
     @Test fun reusedFramesAreTheDrawnOnes() {
-        val d = doc(30, el(mods = arrayOf(hue(3), wave(6), VisualMod.create(ModType.GLOW))))
+        val d = doc(30, el(mods = arrayOf(hue(3), wave(6), Effect.create(EffectType.GLOW))))
         val p = period(d).scene
         assertEquals(10, p)
         fun px(i: Int): IntArray {

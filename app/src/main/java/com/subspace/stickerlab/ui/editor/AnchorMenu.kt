@@ -156,9 +156,9 @@ private fun AnchorItem(a: Anchor, ui: EditorUi, vm: EditorViewModel, onPlace: (P
             // which of its effects move pixels (and so the anchor with them)
             val warps = owner?.mods.orEmpty().filter {
                 it.on && it.type in setOf(
-                    com.subspace.stickerlab.data.ModType.BEND, com.subspace.stickerlab.data.ModType.FISHEYE,
-                    com.subspace.stickerlab.data.ModType.TWIRL, com.subspace.stickerlab.data.ModType.RIPPLE,
-                    com.subspace.stickerlab.data.ModType.WAVE,
+                    com.subspace.stickerlab.data.EffectType.BEND, com.subspace.stickerlab.data.EffectType.FISHEYE,
+                    com.subspace.stickerlab.data.EffectType.TWIRL, com.subspace.stickerlab.data.EffectType.RIPPLE,
+                    com.subspace.stickerlab.data.EffectType.WAVE,
                 )
             }.map { it.spec.label }.distinct()
             androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -172,12 +172,12 @@ private fun AnchorItem(a: Anchor, ui: EditorUi, vm: EditorViewModel, onPlace: (P
                 }
                 androidx.compose.material3.Switch(a.onBone, { on -> vm.setAnchorStuck(a.id, on, a.catchBone) })
             }
-            if (owner?.rig?.bones?.isNotEmpty() == true || a.catchBone) {
+            if (owner?.boneSystem?.bones?.isNotEmpty() == true || a.catchBone) {
                 androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Catch onto the closest bone", fontSize = 12.sp)
                         Text(
-                            if (owner?.mods?.any { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND } == true)
+                            if (owner?.mods?.any { it.on && it.type == com.subspace.stickerlab.data.EffectType.BEND } == true)
                                 "Swings fully with the bone nearest to it (the picture blends the bones near a point; this does not)."
                             else "Needs the element's Bones on.",
                             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,

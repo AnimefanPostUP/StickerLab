@@ -4,7 +4,7 @@ import android.graphics.RuntimeShader
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
@@ -68,12 +68,12 @@ float3 rampAt(float v, int off, int k, bool cyc) {
         setSlope(g)
     }
 
-    val RECOLORS: Map<ModType, Port> = mapOf(
-        ModType.HEAT_MAP to ramp(0, 5), ModType.SUNSET_RAMP to ramp(0, 4), ModType.OCEAN_RAMP to ramp(7, 4),
-        ModType.FOREST_RAMP to ramp(6, 4), ModType.CANDY_RAMP to ramp(1, 3), ModType.EMBER_RAMP to ramp(2, 4),
-        ModType.ICE_RAMP to ramp(3, 3), ModType.TOXIC_RAMP to ramp(5, 3), ModType.VAMPIRE_RAMP to ramp(4, 3),
+    val RECOLORS: Map<EffectType, Port> = mapOf(
+        EffectType.HEAT_MAP to ramp(0, 5), EffectType.SUNSET_RAMP to ramp(0, 4), EffectType.OCEAN_RAMP to ramp(7, 4),
+        EffectType.FOREST_RAMP to ramp(6, 4), EffectType.CANDY_RAMP to ramp(1, 3), EffectType.EMBER_RAMP to ramp(2, 4),
+        EffectType.ICE_RAMP to ramp(3, 3), EffectType.TOXIC_RAMP to ramp(5, 3), EffectType.VAMPIRE_RAMP to ramp(4, 3),
 
-        ModType.GOLD_SILVER_RAMP to rc("""
+        EffectType.GOLD_SILVER_RAMP to rc("""
     float l = lum(c.rgb);
     float at = clamp(A.x + slopeAt(x, y), 0.08, 0.92);
     float low = clamp(l / at, 0.0, 1.0); float high = clamp((l - at) / (1.0 - at), 0.0, 1.0);
@@ -84,7 +84,7 @@ float3 rampAt(float v, int off, int k, bool cyc) {
             setSlope(g)
             f4("A", g.p("split") + (if (g.sp == 0) 0f else 0.2f * g.osc(g.n)), g.p("blend"), g.amt, GpuGen.b(g.i("flip") != 0))
         },
-        ModType.ROTATING_RAMP to rc("""
+        EffectType.ROTATING_RAMP to rc("""
     float l = lum(c.rgb) + slopeAt(x, y);
     if (A.w > 1.5) l = min(floor(clamp(l, 0.0, 1.0) * A.w), A.w - 1.0) / (A.w - 1.0);
     return mixRgb(c, rampAt(l * A.x + A.y, 0, 4, true), A.z);""", SLOPE_AGSL) { g ->
@@ -92,7 +92,7 @@ float3 rampAt(float v, int off, int k, bool cyc) {
             f4("A", g.p("spread"), g.sp * g.t, g.amt, g.i("steps").toFloat())
             setSlope(g)
         },
-        ModType.RAMP_BY_POSITION to rc("""
+        EffectType.RAMP_BY_POSITION to rc("""
     float q = ((x - B.x) * A.x + (y - B.y) * A.y) / A.z + 0.5 + A.w;
     if (C.x > 0.5) q = shapeLen(x - ctr.x, y - ctr.y, C.x - 1.0) / rad + A.w;
     if (C.y > 0.0) q += C.y * sin(T * (C.x < 0.5 ? ((y - B.y) * A.x - (x - B.x) * A.y) / u * 5.0 : turnsOf(y - ctr.y, x - ctr.x) * 6.0));
@@ -106,7 +106,7 @@ float3 rampAt(float v, int off, int k, bool cyc) {
             f4("B", g.bounds.centerX(), g.bounds.centerY(), g.p("spread"), g.amt)
             f4("C", g.i("shape").toFloat(), g.p("wavy") * 0.15f)
         },
-        ModType.THREE_TONE_POSTER to rc("""
+        EffectType.THREE_TONE_POSTER to rc("""
     float l = lum(c.rgb) + slopeAt(x, y);
     float w1 = sm(A.x - A.z, A.x + A.z, l); float w2 = sm(A.y - A.z, A.y + A.z, l);
     return mixRgb(c, mix(mix(rpAt(0), rpAt(1), w1), rpAt(2), w2), A.w);""", SLOPE_AGSL) { g ->
@@ -118,7 +118,7 @@ float3 rampAt(float v, int off, int k, bool cyc) {
             val lo = g.p("low") + dr
             f4("A", lo, max(lo + 0.05f, g.p("high") + dr), g.p("soft") * 0.15f + 0.003f, g.amt)
         },
-        ModType.FIVE_TONE_POSTER to rc("""
+        EffectType.FIVE_TONE_POSTER to rc("""
     float l = clamp(lum(c.rgb) + A.x + slopeAt(x, y), 0.0, 1.0);
     float pos = (B.x > 0.5 ? 1.0 - l : l) * 4.999;
     float fi = floor(pos);
@@ -134,7 +134,7 @@ float3 rampAt(float v, int off, int k, bool cyc) {
             f4("B", GpuGen.b(g.i("flip") != 0))
             setSlope(g)
         },
-        ModType.RAMP_CYCLE_FAST to rc("""
+        EffectType.RAMP_CYCLE_FAST to rc("""
     float l = lum(c.rgb);
     if (B.z > 1.5) l = min(floor(l * B.z), B.z - 1.0) / B.z;
     float ph = x / A.z + y / (A.z * 1.3) + t;
@@ -148,7 +148,7 @@ float3 rampAt(float v, int off, int k, bool cyc) {
             f4("A", g.p("bands"), g.p("swirl"), max(8f, g.u * 0.4f) * g.p("scale"), g.amt)
             f4("B", g.i("pattern").toFloat(), spiralArms(g.p("scale")).toFloat(), g.i("steps").toFloat())
         },
-        ModType.CONTOUR_RAINBOW to rc("""
+        EffectType.CONTOUR_RAINBOW to rc("""
     float l = lum(c.rgb);
     float pos = l * A.x;
     float idx = floor(pos);
@@ -160,7 +160,7 @@ float3 rampAt(float v, int off, int k, bool cyc) {
             setHueRange(g)
             color4("ink", g.col("ink"))
         },
-        ModType.SKIN_WARMTH to rc("""
+        EffectType.SKIN_WARMTH to rc("""
     float3 hs = rgb2hsv(c.rgb);
     float wgt = (1.0 - sm(A.x, A.x * 2.0, hueDist(hs.x, 0.06 + A.z))) * sm(0.1, 0.25, hs.y) * (1.0 - sm(0.8, 1.0, hs.y)) * sm(0.2, 0.4, hs.z);
     if (wgt <= 0.0) return c;
@@ -173,7 +173,7 @@ float3 rampAt(float v, int off, int k, bool cyc) {
             f4("B", tn[0] + g.p("near") / 360f, tn[1], tn[2])
             f4("C", tn[3], tn[4], tn[5])
         },
-        ModType.SKY_SWAP to rc("""
+        EffectType.SKY_SWAP to rc("""
     float3 hs = rgb2hsv(c.rgb);
     float wgt = (1.0 - sm(A.y, A.y * 1.8, hueDist(hs.x, B.x))) * sm(0.12, 0.3, hs.y) * A.z;
     if (wgt <= 0.0) return c;
@@ -184,7 +184,7 @@ float3 rampAt(float v, int off, int k, bool cyc) {
             f4("A", th, g.p("range"), g.amt * (if (g.sp == 0) 1f else g.pulse()), (if (to == 1) 0.65f else if (to == 4) 0.6f else 1f) * g.p("light"))
             f4("B", g.p("from") / 360f, if (to == 4) 0.4f else 1.1f)
         },
-        ModType.FOLIAGE_SWAP to rc("""
+        EffectType.FOLIAGE_SWAP to rc("""
     float3 hs = rgb2hsv(c.rgb);
     float wgt = (1.0 - sm(A.y, A.y * 1.8, hueDist(hs.x, B.x))) * sm(0.12, 0.3, hs.y) * A.z;
     if (wgt <= 0.0) return c;
@@ -197,7 +197,7 @@ float3 rampAt(float v, int off, int k, bool cyc) {
             f4("A", th, g.p("range"), g.amt * (if (g.sp == 0) 1f else g.pulse()), GpuGen.b(to == 1))
             f4("B", 0.29f + g.p("near") / 360f, g.p("light"))
         },
-        ModType.ISOLATE_RED to rc("""
+        EffectType.ISOLATE_RED to rc("""
     float3 hs = rgb2hsv(c.rgb);
     float keep = (1.0 - sm(A.x, A.x + A.y, hueDist(hs.x, 0.0))) * sm(0.2, 0.4, hs.y);
     return float4(grayed(c.rgb, A.z * (A.w > 0.5 ? keep : 1.0 - keep)), c.a);""", GRAY_AGSL) { g ->

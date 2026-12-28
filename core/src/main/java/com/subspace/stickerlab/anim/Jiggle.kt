@@ -12,8 +12,8 @@ import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
 
-/** The rig of an element at one moment: its bones as a tree and how each one is turned (local pixels). */
-class RigPose(
+/** The bone system of an element at one moment: its bones as a tree and how each one is turned (local pixels). */
+class BonePose(
     val tree: List<TreeBone>,
     /** Element local pixels → layer pixels. */
     val world: Matrix,
@@ -69,7 +69,7 @@ object Jiggle {
         solveFull(tree, worlds, s, amount, stiff, spring, limits, fields).angles
 
     /** The animated pose (keyframes of [anim]) of the bones at each of the [N] samples, for [solveFull]'s `posed`. */
-    fun posedSamples(tree: List<TreeBone>, anim: com.subspace.stickerlab.data.RigAnim, s: Float): List<Array<Matrix>> = List(N) { k ->
+    fun posedSamples(tree: List<TreeBone>, anim: com.subspace.stickerlab.data.BoneAnim, s: Float): List<Array<Matrix>> = List(N) { k ->
         val t = k / N.toFloat()
         pose(tree, anim.angles(tree, t), s, anim.stretches(tree, t))
     }
@@ -82,7 +82,7 @@ object Jiggle {
     fun solveFull(tree: List<TreeBone>, worlds: List<Matrix>, s: Float, amount: Float, stiff: Float, spring: Float, limits: List<Pair<Float, Float>?>? = null, fields: List<ForceField> = emptyList(),
         /** The bones' animated pose per sample ([posedSamples]): the physics then swings around it, as if it were the rest pose. */
         posed: List<Array<Matrix>>? = null,
-        /** Per bone: its own share of [amount], and the bone it stands for ([RigPlan]). */
+        /** Per bone: its own share of [amount], and the bone it stands for ([BonePlan]). */
         amounts: FloatArray? = null, like: IntArray? = null,
     ): JiggleSol {
         val n = worlds.size

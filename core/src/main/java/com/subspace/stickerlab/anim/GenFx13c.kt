@@ -13,8 +13,8 @@ import android.graphics.PathMeasure
 import android.graphics.RectF
 import android.graphics.Typeface
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.cos
 import kotlin.math.floor
@@ -63,10 +63,10 @@ private fun c13round(r: RectF, rad: Float) = Path().apply { addRoundRect(r, rad,
 private val C13_BLACK = 0xFF000000.toInt()
 
 fun GenReg.thirteenthFxC() {
-    val K = ModGroup.CAMERA
+    val K = EffectGroup.CAMERA
 
     fx(
-        ModType.DASHCAM, "Dashcam", K,
+        EffectType.DASHCAM, "Dashcam", K,
         "Dashcam footage: dark corners, a blinking REC dot, the date and time, the speed and a GPS line stamped on.",
         listOf(amount("Vignette", 0.5f), b("gps", "GPS line", true), speed("Blinks / loop", 1, 8, 2), ch("unit", "Speed unit", 0, "km/h", "mph")),
         draw { c, p ->
@@ -89,7 +89,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Stamp", 0xFFF2F2F2), col("rec", "REC dot", 0xFFFF2A2A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.DRONE_HUD, "Drone HUD", K,
+        EffectType.DRONE_HUD, "Drone HUD", K,
         "A drone camera's overlay: height, distance, battery, gimbal angle, a tilting horizon line and a center reticle.",
         listOf(b("horizon", "Horizon line", true), speed("Drifts", 0, 4, 1), lineW(), lineSoft(), ch("reticle", "Reticle", 0, "Circle", "Cross", "Brackets"), f("tilt", "Horizon tilt", 0f, 30f, 4f)),
         draw { c, p ->
@@ -136,7 +136,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "HUD", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.HISTOGRAM, "Histogram", K,
+        EffectType.HISTOGRAM, "Histogram", K,
         "A live RGB histogram of the picture in a see-through box in a corner, like a camera's exposure display.",
         listOf(ch("corner", "Corner", 3, "Top left", "Top right", "Bottom left", "Bottom right"), size("Box size", 0.4f), b("lum", "Brightness line", true), lineW(), lineSoft(), ch("style", "Style", 0, "Filled", "Bars"), f("back", "Box darkness", 0f, 1f, 153f / 255f, TrackHint.OPACITY)),
         draw { c, p ->
@@ -188,7 +188,7 @@ fun GenReg.thirteenthFxC() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.PEEK_FINGERS, "Peeking through fingers", K,
+        EffectType.PEEK_FINGERS, "Peeking through fingers", K,
         "Too scary to watch: two hands cover the screen and the fingers spread apart to peek, then close again.",
         listOf(f("open", "Spread", 0f, 1f, 0.7f), b("blur", "Out of focus", true), speed("Peeks / loop", 1, 6, 2), lineW(), ch("hands", "Hands", 0, "Both", "Left", "Right"), b("nails", "Nails", false)),
         draw { c, p ->
@@ -222,7 +222,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Skin", 0xFFE0A884), col("nail", "Nails", 0xFFD6455D)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.CHAIN_FENCE, "Chain-link fence", K,
+        EffectType.CHAIN_FENCE, "Chain-link fence", K,
         "Seen through a chain-link fence close to the camera: a soft, out-of-focus diamond mesh that sways a little.",
         listOf(size("Mesh size", 0.4f), f("blur", "Out of focus", 0f, 1f, 0.6f), speed("Sways", 0, 4, 1), lineW(), ch("pattern", "Wire mesh", 0, "Diamonds", "Squares", "Bars")),
         draw { c, p ->
@@ -255,7 +255,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Wire", 0xFF5A5E62)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.SCORE_BUG, "Score bug", K,
+        EffectType.SCORE_BUG, "Score bug", K,
         "A sports broadcast's score bug: two team names, the score, the period and a running clock, flashing when someone scores.",
         listOf(speed("Goals / loop", 1, 6, 2), b("clock", "Game clock", true), ch("corner", "Corner", 0, "Top left", "Top right", "Bottom left", "Bottom right")),
         draw { c, p ->
@@ -289,7 +289,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Home", 0xFFD62839), col("away", "Away", 0xFF1E5AD6)), blend = ModBlend.OVER, clip = false, text = "HOM AWY",
     )
     fx(
-        ModType.NOW_PLAYING, "Now playing", K,
+        EffectType.NOW_PLAYING, "Now playing", K,
         "A music player card: a little cover of the view, the song title and artist, a moving progress bar and playback buttons.",
         listOf(b("buttons", "Buttons", true), speed("Plays / loop", 1, 4, 1), ch("place", "Card at", 0, "Bottom", "Top", "Middle")),
         draw { c, p ->
@@ -325,7 +325,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Progress", 0xFFFF7A45), col("card", "Card", 0xE01A1A1F)), blend = ModBlend.OVER, clip = false, text = "Summer Loop",
     )
     fx(
-        ModType.LOCK_SCREEN, "Lock screen", K,
+        EffectType.LOCK_SCREEN, "Lock screen", K,
         "A phone's lock screen over the view: a padlock, a big clock and date, notification cards and a swipe-up bar.",
         listOf(n("count", "Notifications", 0, 3, 2, TrackHint.PLAIN), b("dim", "Darken", true), lineW(), lineSoft(), n("hour", "Hour", 0, 23, 7, TrackHint.PLAIN), n("minute", "Minute", 0, 59, 30, TrackHint.PLAIN)),
         draw { c, p ->
@@ -365,7 +365,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Clock", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false, text = "Message",
     )
     fx(
-        ModType.NOTIFICATION, "Notification banner", K,
+        EffectType.NOTIFICATION, "Notification banner", K,
         "A notification banner drops in from the top with an app icon, a title and a message, stays a moment, then slides away.",
         listOf(ch("style", "Style", 0, "Light", "Dark"), speed("Banners / loop", 1, 4, 1), ch("from", "Comes from", 0, "Top", "Bottom")),
         draw { c, p ->
@@ -390,7 +390,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "App icon", 0xFF4C8DFF)), blend = ModBlend.OVER, clip = false, text = "New message",
     )
     fx(
-        ModType.PAUSE_MENU, "Pause menu", K,
+        EffectType.PAUSE_MENU, "Pause menu", K,
         "The game is paused: the picture goes dim and soft, a PAUSED title and a menu appear, with a blinking selector moving.",
         listOf(amount("Dim", 0.6f), f("blur", "Blur", 0f, 1f, 0.5f), speed("Selector moves", 1, 6, 3), ch("side", "Menu side", 0, "Middle", "Left", "Right")),
         draw { c, p ->
@@ -411,7 +411,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Selected", 0xFFFFD23F), col("title", "Title", 0xFFFFFFFF)), clip = false, text = "PAUSED",
     )
     fx(
-        ModType.VERSUS_HUD, "Fighting game HUD", K,
+        EffectType.VERSUS_HUD, "Fighting game HUD", K,
         "A fighting game's HUD: two health bars that drain with hits, player names, a round timer and markers, and ROUND 1 / FIGHT! at the start.",
         listOf(b("intro", "ROUND / FIGHT intro", true), speed("Rounds / loop", 1, 4, 1), lineW(), lineSoft(), f("hits", "Damage taken", 0f, 1.8f, 1f)),
         draw { c, p ->
@@ -447,7 +447,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Health", 0xFFFFD21F), col("lost", "Lost health", 0xFFD32F2F)), blend = ModBlend.OVER, clip = false, text = "KAI ROXY",
     )
     fx(
-        ModType.RACING_HUD, "Racing HUD", K,
+        EffectType.RACING_HUD, "Racing HUD", K,
         "A racing game's HUD: speedometer with a swinging needle and gear, lap counter, lap time, position and a mini track map.",
         listOf(b("map", "Track map", true), speed("Laps / loop", 1, 4, 1), lineW(), lineSoft(), n("laps", "Laps in race", 2, 9, 3, TrackHint.PLAIN), ch("unit", "Speed unit", 0, "km/h", "mph")),
         draw { c, p ->
@@ -496,7 +496,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Needle", 0xFFFF3B30)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.BATTLE_MENU, "Battle menu", K,
+        EffectType.BATTLE_MENU, "Battle menu", K,
         "A retro role-playing battle: a command box with a moving cursor, the party's HP and MP bars, and a damage number popping up.",
         listOf(b("damage", "Damage numbers", true), speed("Turns / loop", 1, 6, 2), lineW(), lineSoft(), n("hit", "Damage number", 1, 999, 128, TrackHint.PLAIN)),
         draw { c, p ->
@@ -534,7 +534,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Window", 0xFF1C2C8C), col("damageEdge", "Damage outline", 0xFF8A0000)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.HANDHELD_CONSOLE, "Handheld console", K,
+        EffectType.HANDHELD_CONSOLE, "Handheld console", K,
         "The view on a handheld game console: a plastic body with a dark bezel, a d-pad, A and B buttons and a power light.",
         listOf(size("Body", 0.4f), b("led", "Power light", true), speed("Button presses", 0, 8, 2), lineW(), lineSoft()),
         draw { c, p ->
@@ -569,7 +569,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Body", 0xFF6C5CE7), col("button", "Buttons", 0xFFE84855)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.LAPTOP, "Laptop screen", K,
+        EffectType.LAPTOP, "Laptop screen", K,
         "The view on a laptop: a dark bezel with a webcam dot, the hinge and a slice of the keyboard at the bottom.",
         listOf(size("Bezel", 0.3f), b("keys", "Keyboard", true), lineW(), lineSoft()),
         draw { c, p ->
@@ -601,7 +601,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Body", 0xFFB8BCC2), col("keycap", "Keys", 0xFF2B2C30), col("led", "Camera light", 0xFF3BD16F)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.GROUND_GLASS, "Ground glass", K,
+        EffectType.GROUND_GLASS, "Ground glass", K,
         "Looking down into a twin-lens camera: a square, mirrored picture on ground glass with a grid and a bright middle, dark hood around.",
         listOf(b("mirror", "Mirrored", true), b("grid", "Grid", true), amount("Edge falloff", 0.5f), speed("Sways", 0, 4, 1), lineW(), lineSoft(), n("div", "Grid divisions", 2, 8, 3, TrackHint.PLAIN), f("square", "Screen size", 0.5f, 0.98f, 0.84f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -639,7 +639,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Hood", 0xFF0D0D0D)), clip = false,
     )
     fx(
-        ModType.COCKPIT, "Cockpit window", K,
+        EffectType.COCKPIT, "Cockpit window", K,
         "Inside a spaceship cockpit: a window with struts, side panels with blinking lights, and a glowing HUD reticle and readouts.",
         listOf(b("hud", "HUD", true), speed("Blinks / loop", 1, 12, 4), lineW(), lineSoft(), n("lights", "Lights per row", 4, 24, 14, TrackHint.PLAIN), b("strut", "Middle strut", true)),
         draw { c, p ->
@@ -682,7 +682,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Frame", 0xFF2A2F38), col("hud", "HUD", 0xFF3DF2FF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.CAR_DASHBOARD, "Driver's view", K,
+        EffectType.CAR_DASHBOARD, "Driver's view", K,
         "From the driver's seat: windshield pillars and the mirror, the dashboard with two gauges, and the steering wheel, bumping a little.",
         listOf(b("wheel", "Steering wheel", true), speed("Bumps", 0, 8, 3), lineW(), lineSoft(), ch("drive", "Steering on", 0, "Left", "Right"), f("steer", "Steering", 0f, 45f, 4f)),
         draw { c, p ->
@@ -722,7 +722,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Dashboard", 0xFF1B1C1F), col("needle", "Needles", 0xFFFF7A1A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.STORYBOARD, "Storyboard panel", K,
+        EffectType.STORYBOARD, "Storyboard panel", K,
         "The view as a sketched storyboard panel on paper: a pencil frame, scene and shot numbers, a camera arrow and notes.",
         listOf(b("notes", "Notes", true), speed("Line boil", 0, 12, 6), lineW(), lineSoft(), n("scene", "Scene", 1, 99, 12, TrackHint.PLAIN), n("shot", "Shot", 1, 99, 4, TrackHint.PLAIN), b("arrow", "Camera arrow", true)),
         draw { c, p ->
@@ -762,7 +762,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Paper", 0xFFF3EFE6), col("pencil", "Pencil", 0xFF3D3D40)), blend = ModBlend.OVER, clip = false, text = "Hero looks up",
     )
     fx(
-        ModType.TRADING_CARD, "Trading card", K,
+        EffectType.TRADING_CARD, "Trading card", K,
         "The view as a collectible card: a name banner with HP and a type gem, a stats box, and a shiny holo sheen sweeping over the border.",
         listOf(b("stats", "Stats box", true), speed("Shines / loop", 1, 4, 1), lineW(), lineSoft(), n("hp", "HP", 10, 340, 120, TrackHint.PLAIN), f("holo", "Holo sheen", 0f, 2f, 1f, TrackHint.OPACITY)),
         draw { c, p ->
@@ -802,7 +802,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Border", 0xFFF2C94C), col("gem", "Type gem", 0xFF4FC3F7)), blend = ModBlend.OVER, clip = false, text = "Sticker Hero",
     )
     fx(
-        ModType.MAGAZINE_COVER, "Magazine cover", K,
+        EffectType.MAGAZINE_COVER, "Magazine cover", K,
         "The view as a magazine cover: a big masthead title, the issue line, cover lines down the sides, a NEW! badge and a barcode.",
         listOf(b("lines", "Cover lines", true), b("barcode", "Barcode", true), n("issue", "Issue", 1, 999, 42, TrackHint.PLAIN), b("badge", "NEW! badge", true).copy(visible = { k -> k("lines") > 0.5f })),
         draw { c, p ->
@@ -837,7 +837,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Masthead", 0xFFE8263B), col("accent", "Accent", 0xFFFFE14D)), blend = ModBlend.OVER, clip = false, text = "GLOSS",
     )
     fx(
-        ModType.MOVIE_POSTER, "Movie poster", K,
+        EffectType.MOVIE_POSTER, "Movie poster", K,
         "The view as a movie poster: a tagline at the top, a big title, COMING SOON and a block of tiny condensed credits.",
         listOf(b("credits", "Credits block", true), f("fade", "Bottom shade", 0f, 0.8f, 0.45f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -864,7 +864,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Title", 0xFFFFFFFF), col("accent", "Accent", 0xFFFFB13D), col("shade", "Bottom shade", 0xE6000000)), blend = ModBlend.OVER, clip = false, text = "THE STICKER",
     )
     fx(
-        ModType.EDIT_TIMELINE, "Editing timeline", K,
+        EffectType.EDIT_TIMELINE, "Editing timeline", K,
         "A video editor: the view in the preview window, a timecode, and tracks of clips below with a playhead running across.",
         listOf(n("tracks", "Tracks", 2, 5, 3, TrackHint.PLAIN), speed("Plays / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
@@ -906,7 +906,7 @@ fun GenReg.thirteenthFxC() {
         colors = listOf(col("color", "Playhead", 0xFFFF3B30), col("video", "Clips", 0xFF3D7BFF), col("video2", "Other clips", 0xFFB45CFF), col("audio", "Sound", 0xFF2EBD6B)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.SPLIT_SCREEN, "Split screen", K,
+        EffectType.SPLIT_SCREEN, "Split screen", K,
         "Two-player split screen: the view twice, one above the other or side by side, player 2 a moment later, with a divider and P1 / P2 tags.",
         listOf(ch("layout", "Layout", 0, "Top / bottom", "Side by side", "Four players"), b("labels", "P1 / P2 tags", true), f("lag", "Player 2 later", 0f, 1f, 0.5f), f("width", "Divider", 0f, 4f, 1f, TrackHint.WIDTH)),
         draw { c, p ->

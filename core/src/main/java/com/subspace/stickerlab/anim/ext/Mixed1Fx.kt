@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -97,15 +97,15 @@ private val M1_GLYPHS = intArrayOf(
 )
 
 fun GenReg.mixed1Fx() {
-    val CAM = ModGroup.CAMERA
-    val REA = ModGroup.REACTION
-    val MEME = ModGroup.MEME
-    val C = ModGroup.COLOR
-    val F = ModGroup.FILTER
+    val CAM = EffectGroup.CAMERA
+    val REA = EffectGroup.REACTION
+    val MEME = EffectGroup.MEME
+    val C = EffectGroup.COLOR
+    val F = EffectGroup.FILTER
 
     // ---- camera ----------------------------------------------------------------------------------------------
     fx(
-        ModType.FILTER_SPIN, "Filter spin", CAM,
+        EffectType.FILTER_SPIN, "Filter spin", CAM,
         "A polarizer rotates: reflections and glare fade and return, blues deepen and colors get richer.",
         listOf(amount("Strength", 0.7f), speed("Turns / loop", 1, 6, 1), f("sky", "Sky deepening", 0f, 1f, 0.6f), f("spread", "Angle spread", 0f, 1f, 0.4f), ang("angle", "Spread direction", 0f), f("dark", "Darkens while it bites", 0f, 1f, 0f)),
         recolor {
@@ -124,7 +124,7 @@ fun GenReg.mixed1Fx() {
         },
     )
     fx(
-        ModType.GEL_FLASH_RIM, "Gel flash rim", CAM,
+        EffectType.GEL_FLASH_RIM, "Gel flash rim", CAM,
         "The edges flash with colored gel light on the beat, the two gels taking turns from either side.",
         listOf(amount("Flash", 0.8f), size("Rim width", 0.35f), speed("Beats / loop", 1, 16, 4), f("decay", "Decay", 0f, 1f, 0.5f), ang("angle", "Turned by", 0f), ch("order", "Gels", 0, "Taking turns", "Both at once"), f("fill", "Light on the whole picture", 0f, 1f, 0.12f)),
         pass {
@@ -156,7 +156,7 @@ fun GenReg.mixed1Fx() {
         colors = listOf(col("gelA", "Gel left", 0xFFFF2E9A), col("gelB", "Gel right", 0xFF2EC8FF)),
     )
     fx(
-        ModType.ND_FADE, "ND grad fade", CAM,
+        EffectType.ND_FADE, "ND grad fade", CAM,
         "A graduated gray filter darkens one side (the sky by default), its edge sliding up and down.",
         listOf(f("stops", "Stops", 0f, 3f, 1.5f), soft(0.4f), ang("angle", "Angle", 0f), speed("Slides / loop", 0, 4, 1), ch("shape", "Covers", 0, "One side", "Both sides", "All around")),
         recolor {
@@ -176,7 +176,7 @@ fun GenReg.mixed1Fx() {
         colors = listOf(col("tint", "Glass color", 0xFF000000)),
     )
     fx(
-        ModType.TIMELAPSE_RAMP, "Exposure ramp time-lapse", CAM,
+        EffectType.TIMELAPSE_RAMP, "Exposure ramp time-lapse", CAM,
         "Light runs quickly from day through golden hour to a blue night and back, as in day-to-night time-lapses.",
         listOf(amount("Night depth", 0.8f), speed("Days / loop", 1, 6, 1), f("lights", "City lights", 0f, 1f, 0.5f), f("warm", "Golden hour", 0f, 1f, 0.6f), f("sharp", "Quick changes", 0f, 1f, 0f), ch("night", "Night color", 0, "Blue", "Green", "Violet"), f("stars", "Stars at night", 0f, 1f, 0f)),
         recolor {
@@ -202,7 +202,7 @@ fun GenReg.mixed1Fx() {
         },
     )
     fx(
-        ModType.PHOTO_BURST_FLASH, "Photo burst flash", CAM,
+        EffectType.PHOTO_BURST_FLASH, "Photo burst flash", CAM,
         "Rapid camera shots: a shutter-blade wipe closes and opens, then the flash bursts and fades.",
         listOf(amount("Flash", 0.8f), speed("Shots / loop", 1, 16, 6), f("blade", "Shutter blades", 0f, 1f, 0.7f), ch("dir", "Wipe", 0, "Down", "Across", "Up", "Back across", "Iris")),
         recolor {
@@ -235,7 +235,7 @@ fun GenReg.mixed1Fx() {
 
     // ---- reactions -------------------------------------------------------------------------------------------
     fx(
-        ModType.DEAD_INSIDE, "Dead inside", REA,
+        EffectType.DEAD_INSIDE, "Dead inside", REA,
         "The color drains out, the contrast goes flat and a faint gray fog settles from below.",
         listOf(amount("Drain", 0.85f), f("fog", "Fog", 0f, 1f, 0.5f), speed("Sighs / loop", 0, 4, 1), ch("from", "Fog comes from", 0, "Below", "Above", "Everywhere"), f("size", "Fog size", 0.3f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("dark", "Darker", 0f, 1f, 0f)),
         recolor {
@@ -257,7 +257,7 @@ fun GenReg.mixed1Fx() {
         colors = listOf(col("fog", "Fog", 0xFFB8BCC0)),
     )
     fx(
-        ModType.YOU_DIED, "You died fade", REA,
+        EffectType.YOU_DIED, "You died fade", REA,
         "A dark vignette closes in, a dark band settles across and red \"YOU DIED\" text slowly fades in.",
         listOf(amount("Darkness", 0.8f), size("Text size", 0.5f), speed("Times / loop", 1, 4, 1), b("showText", "Show text", true), ch("msg", "Message", 0, "YOU DIED", "GAME OVER", "WASTED").copy(visible = { k -> k("showText") > 0.5f }), f("pos", "Text height", -1f, 1f, 0f).copy(visible = { k -> k("showText") > 0.5f })),
         recolor {
@@ -296,7 +296,7 @@ fun GenReg.mixed1Fx() {
 
     // ---- meme ------------------------------------------------------------------------------------------------
     fx(
-        ModType.BACKROOMS_HUM, "Backrooms hum", MEME,
+        EffectType.BACKROOMS_HUM, "Backrooms hum", MEME,
         "Sickly mono-yellow, flat lighting, a faint repeating wallpaper print and the buzz of old lights.",
         listOf(amount("Strength", 0.8f), f("wall", "Wall pattern", 0f, 1f, 0.4f), size("Pattern size", 0.4f), speed("Hum / loop", 0, 24, 12), ch("print", "Wallpaper", 0, "Stripes and diamonds", "Stripes", "Diamonds", "Chevrons"), f("vig", "Dark corners", 0f, 1f, 0f)),
         recolor {
@@ -325,7 +325,7 @@ fun GenReg.mixed1Fx() {
         colors = listOf(col("tint", "Yellow", 0xFFD8C878)),
     )
     fx(
-        ModType.LIMINAL_FLUORESCENT, "Liminal fluorescent", MEME,
+        EffectType.LIMINAL_FLUORESCENT, "Liminal fluorescent", MEME,
         "Empty-feeling cool tube light from above: washed colors, lifted blacks and a soft humming flicker.",
         listOf(amount("Strength", 0.7f), f("flicker", "Flicker", 0f, 1f, 0.4f), speed("Flicker / loop", 0, 24, 12), seed(), ch("dir", "Light from", 0, "Above", "Below", "The left", "The right"), n("tubes", "Tube reflections", 0, 6, 0, TrackHint.PLAIN)),
         recolor {
@@ -349,7 +349,7 @@ fun GenReg.mixed1Fx() {
 
     // ---- color: detail-aware -----------------------------------------------------------------------------------
     fx(
-        ModType.EDGE_TINT, "Edge tint", C,
+        EffectType.EDGE_TINT, "Edge tint", C,
         "Detected edges take on a tint while flat areas stay as they are (Hue drift: the tint turns around the color wheel).",
         listOf(amount("Strength", 0.8f), f("sens", "Sensitivity", 0f, 1f, 0.5f), speed("Hue drift / loop", 0, 4, 0), f("width", "Edge width", 0f, 1f, 0f, TrackHint.WIDTH), f("dim", "Darken the rest", 0f, 1f, 0f)),
         pass {
@@ -372,7 +372,7 @@ fun GenReg.mixed1Fx() {
         colors = listOf(col("tint", "Tint", 0xFF20E0FF)),
     )
     fx(
-        ModType.FLAT_AREA_TINT, "Flat area tint", C,
+        EffectType.FLAT_AREA_TINT, "Flat area tint", C,
         "Smooth, low-detail areas take on a tint while detailed areas stay natural (Pulses: the tint breathes).",
         listOf(amount("Strength", 0.7f), f("sens", "Detail threshold", 0f, 1f, 0.5f), size("Area scale", 0.4f), speed("Pulses / loop", 0, 6, 0), ch("where", "Tints", 0, "Flat areas", "Detailed areas"), f("keep", "Keep the shading", 0f, 1f, 1f)),
         pass {
@@ -394,7 +394,7 @@ fun GenReg.mixed1Fx() {
         colors = listOf(col("tint", "Tint", 0xFFFF80B0)),
     )
     fx(
-        ModType.DETAIL_COLOR_POP, "Detail color pop", C,
+        EffectType.DETAIL_COLOR_POP, "Detail color pop", C,
         "Saturation is boosted only where there is fine texture; flat areas can be muted.",
         listOf(amount("Boost", 0.7f), f("mute", "Mute flat areas", 0f, 1f, 0.4f), f("sens", "Sensitivity", 0f, 1f, 0.5f), f("size", "Detail size", 0.3f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("light", "Brighter detail", 0f, 1f, 0f)),
         pass {
@@ -413,7 +413,7 @@ fun GenReg.mixed1Fx() {
         },
     )
     fx(
-        ModType.COLOR_DRIP_DOWN, "Color drip down", C,
+        EffectType.COLOR_DRIP_DOWN, "Color drip down", C,
         "Color slowly runs down the picture in vertical streaks of different lengths (Drips: the streaks grow and shrink).",
         listOf(amount("Strength", 0.8f), f("len", "Drip length", 0f, 1f, 0.5f, TrackHint.WIDTH), size("Streak width", 0.3f), speed("Drips / loop", 0, 4, 1), ch("dir", "Runs", 0, "Down", "Up", "Left", "Right"), f("vary", "Uneven lengths", 0f, 1f, 0.75f)),
         pass {
@@ -445,7 +445,7 @@ fun GenReg.mixed1Fx() {
         },
     )
     fx(
-        ModType.BLEED_RIGHT, "Bleed right", C,
+        EffectType.BLEED_RIGHT, "Bleed right", C,
         "The color smears sideways to the right while the brightness stays sharp, like a worn video tape.",
         listOf(amount("Strength", 0.8f), f("len", "Smear length", 0f, 1f, 0.5f, TrackHint.WIDTH), f("boost", "Color boost", 0f, 1f, 0.3f), speed("Wobble / loop", 0, 4, 0), ang("angle", "Turned by", 0f), b("both", "To both sides", false)),
         pass {
@@ -472,7 +472,7 @@ fun GenReg.mixed1Fx() {
         },
     )
     fx(
-        ModType.BLEED_UP, "Bleed up", C,
+        EffectType.BLEED_UP, "Bleed up", C,
         "The color wicks upward in uneven fibers, like wet ink climbing paper, while the brightness stays sharp.",
         listOf(amount("Strength", 0.8f), f("len", "Wick length", 0f, 1f, 0.5f, TrackHint.WIDTH), f("fiber", "Fibers", 0f, 1f, 0.5f), speed("Wicking / loop", 0, 4, 1), ch("dir", "Wicks", 0, "Up", "Down", "Left", "Right"), f("boost", "Color boost", 0.5f, 2.5f, 1.15f)),
         pass {
@@ -505,7 +505,7 @@ fun GenReg.mixed1Fx() {
         },
     )
     fx(
-        ModType.CHROMA_SUBSAMPLE, "Chroma subsample", C,
+        EffectType.CHROMA_SUBSAMPLE, "Chroma subsample", C,
         "The color resolution drops to blocks while the brightness stays sharp (Steps: the block size changes).",
         listOf(size("Block size", 0.4f), ch("mode", "Pattern", 0, "4:2:0 squares", "4:1:1 wide", "Tall"), amount("Strength", 1f), speed("Steps / loop", 0, 8, 0), f("shift", "Color beside the picture", -1f, 1f, 0f), f("boost", "Color boost", 0f, 3f, 1f, TrackHint.SATURATION, "×%.2f")),
         pass {
@@ -546,7 +546,7 @@ fun GenReg.mixed1Fx() {
         },
     )
     fx(
-        ModType.PRISM_RIM_COLORS, "Prism rim colors", C,
+        EffectType.PRISM_RIM_COLORS, "Prism rim colors", C,
         "Edges take on spectral colors depending on the direction they face (Spins: the spectrum turns).",
         listOf(amount("Strength", 0.8f), f("sens", "Sensitivity", 0f, 1f, 0.5f), f("width", "Width", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Spins / loop", -4, 4, 1), n("bands", "Rainbows around", 1, 4, 1, TrackHint.PLAIN), ch("palette", "Colors", 0, "All", "Warm", "Cool"), f("sat", "Saturation", 0f, 1f, 0.85f, TrackHint.SATURATION)),
         pass {
@@ -569,7 +569,7 @@ fun GenReg.mixed1Fx() {
 
     // ---- filter: displays -------------------------------------------------------------------------------------
     fx(
-        ModType.VECTOR_DISPLAY, "Vector display", F,
+        EffectType.VECTOR_DISPLAY, "Vector display", F,
         "Only bright thin outlines on black, with beam glow and a redraw sweep that refreshes the phosphor.",
         listOf(amount("Beam glow", 0.6f), f("sens", "Line sensitivity", 0f, 1f, 0.5f), speed("Redraws / loop", 0, 8, 1), f("size", "Glow size", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), ch("dir", "Redraws", 0, "Downward", "Upward", "To the right", "To the left").copy(visible = { k -> Math.round(k("speed")) != 0 }), f("ghost", "Picture behind", 0f, 1f, 0f)),
         pass {
@@ -604,7 +604,7 @@ fun GenReg.mixed1Fx() {
         colors = listOf(col("beam", "Beam", 0xFF7CFF9A)),
     )
     fx(
-        ModType.PLASMA_PANEL, "Plasma panel", F,
+        EffectType.PLASMA_PANEL, "Plasma panel", F,
         "Round orange gas-plasma dots on a dark panel, in a few brightness levels (Shimmer: the cells flicker).",
         listOf(size("Dot size", 0.3f), f("glow", "Glow", 0f, 1f, 0.5f), n("levels", "Levels", 2, 16, 6, TrackHint.PLAIN), speed("Shimmer / loop", 0, 12, 0), ch("shape", "Cells", 0, "Round", "Square", "Diamonds", "Upright bars"), f("own", "The picture's colors", 0f, 1f, 0f)),
         pass {
@@ -637,7 +637,7 @@ fun GenReg.mixed1Fx() {
         colors = listOf(col("dot", "Plasma", 0xFFFF6A1A), col("bg", "Panel", 0xFF140602)),
     )
     fx(
-        ModType.VFD_DISPLAY, "VFD display", F,
+        EffectType.VFD_DISPLAY, "VFD display", F,
         "Cyan-green glowing segments behind a fine mesh, on dark tinted glass with a faint reflection.",
         listOf(size("Segment size", 0.3f), f("thresh", "Threshold", 0f, 1f, 0.45f), f("glow", "Glow", 0f, 1f, 0.5f), ch("shape", "Segments", 0, "Lying bars", "Dots", "Upright bars"), f("mesh", "Mesh", 0f, 1f, 0.35f)),
         pass {
@@ -677,7 +677,7 @@ fun GenReg.mixed1Fx() {
         colors = listOf(col("glow", "Phosphor", 0xFF4DFFD2), col("glass", "Glass", 0xFF061410)),
     )
     fx(
-        ModType.NIXIE_GLOW, "Nixie glow", F,
+        EffectType.NIXIE_GLOW, "Nixie glow", F,
         "Warm orange wire-glow outlines with soft halos behind a fine diamond mesh, flickering faintly.",
         listOf(amount("Halo", 0.6f), f("wire", "Wire sensitivity", 0f, 1f, 0.5f), speed("Flicker / loop", 0, 24, 8), f("size", "Halo size", 0.2f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("mesh", "Mesh", 0f, 1f, 0.3f)),
         pass {
@@ -705,7 +705,7 @@ fun GenReg.mixed1Fx() {
 
     // ---- filter: printers ---------------------------------------------------------------------------------------
     fx(
-        ModType.DOT_MATRIX_PRINT, "Dot matrix printout", F,
+        EffectType.DOT_MATRIX_PRINT, "Dot matrix printout", F,
         "Printed in rows of visible needle dots on green-barred tractor paper (Prints: the head prints the page top to bottom).",
         listOf(size("Dot size", 0.3f), amount("Ink", 0.85f), speed("Prints / loop", 0, 4, 0), b("tractor", "Tractor paper", true), ch("bars", "Paper bars", 0, "Green", "Blue", "Gray", "None").copy(visible = { k -> k("tractor") > 0.5f }), f("worn", "Worn ribbon", 0f, 1f, 0f)),
         pass {
@@ -751,7 +751,7 @@ fun GenReg.mixed1Fx() {
         colors = listOf(col("ink", "Ink", 0xFF22222E), col("paper", "Paper", 0xFFF4F1E6)),
     )
     fx(
-        ModType.THERMAL_PRINTER, "Thermal printer", F,
+        EffectType.THERMAL_PRINTER, "Thermal printer", F,
         "Brown-gray dithered print on fading, yellowing receipt paper, with horizontal banding (Feed: the bands roll).",
         listOf(amount("Fade", 0.4f), size("Dot size", 0.2f), f("band", "Banding", 0f, 1f, 0.5f), speed("Feed / loop", 0, 4, 0), b("tear", "Torn edges", false), f("dead", "Dead dots", 0f, 0.3f, 0.015f)),
         pass {
@@ -783,7 +783,7 @@ fun GenReg.mixed1Fx() {
         colors = listOf(col("ink", "Ink", 0xFF4A3F36), col("paper", "Paper", 0xFFECE8DE)),
     )
     fx(
-        ModType.FAX_MACHINE, "Fax machine", F,
+        EffectType.FAX_MACHINE, "Fax machine", F,
         "Hard black and white in coarse scan lines, with lines that drop out, repeat or slip (Glitches: how often they change).",
         listOf(f("thresh", "Threshold", 0f, 1f, 0.5f), amount("Dropouts", 0.5f), size("Line height", 0.3f), speed("Glitches / loop", 0, 24, 6), f("tone", "Gray tones as dots", 0f, 1f, 0f)),
         pass {
@@ -811,7 +811,7 @@ fun GenReg.mixed1Fx() {
         colors = listOf(col("ink", "Ink", 0xFF141417), col("paper", "Paper", 0xFFF5F5F0)),
     )
     fx(
-        ModType.TELETEXT_BLOCKS, "Teletext blocks", F,
+        EffectType.TELETEXT_BLOCKS, "Teletext blocks", F,
         "Chunky 2 × 3 block graphics in the eight bright teletext colors, one color per character cell.",
         listOf(size("Block size", 0.35f), f("thresh", "Threshold", 0f, 1f, 0.35f), b("sep", "Separated", false), amount("Strength", 1f), ch("one", "Block colors", 0, "Eight colors", "White only", "Green only")),
         pass {
@@ -862,7 +862,7 @@ fun GenReg.mixed1Fx() {
         colors = listOf(col("back", "Background", 0xFF000000)),
     )
     fx(
-        ModType.TUBE_BLOOM, "Tube TV bloom", F,
+        EffectType.TUBE_BLOOM, "Tube TV bloom", F,
         "Soft light bleeding around bright shapes, a slightly bulging curved picture and darkened corners (Hum: the bloom breathes).",
         listOf(amount("Bloom", 0.6f), f("curve", "Curvature", 0f, 1f, 0.4f), size("Bloom size", 0.4f), speed("Hum / loop", 0, 8, 0), f("vig", "Dark edges", 0f, 1f, 0.6f), f("scan", "Scanlines", 0f, 1f, 0f)),
         pass {
@@ -892,7 +892,7 @@ fun GenReg.mixed1Fx() {
         colors = listOf(col("glow", "Bloom color", 0xFFFFFFFF)),
     )
     fx(
-        ModType.DREAMY_HAZE, "Dreamy haze", F,
+        EffectType.DREAMY_HAZE, "Dreamy haze", F,
         "A soft glow, lifted blacks and a pink-blue cast drifting across the picture.",
         listOf(amount("Glow", 0.6f), f("lift", "Lifted blacks", 0f, 1f, 0.5f), size("Glow size", 0.5f), speed("Drift / loop", 0, 4, 1), ang("angle", "Cast turned by", 0f), f("cast", "Cast strength", 0f, 1f, 0.35f)),
         pass {

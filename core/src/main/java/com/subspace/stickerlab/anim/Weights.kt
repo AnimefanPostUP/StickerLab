@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.CutLine
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.TreeBone
 import com.subspace.stickerlab.data.WeightMap
 import java.util.Base64
@@ -128,14 +128,14 @@ object Weights {
      * automatic blend by distance ([Jiggle.weights] with [smooth]), so switching to painted
      * weights changes nothing until something is painted.
      */
-    fun fromAuto(rig: Rig, x0: Float, y0: Float, x1: Float, y1: Float, smooth: Float, res: Int = RES): WeightMap {
-        val channels = listOf("") + rig.bones.map { it.id }
-        return WeightMap(res, x0, y0, x1, y1, channels, encode(auto(rig, channels, x0, y0, x1, y1, smooth, res)))
+    fun fromAuto(boneSystem: BoneSystem, x0: Float, y0: Float, x1: Float, y1: Float, smooth: Float, res: Int = RES): WeightMap {
+        val channels = listOf("") + boneSystem.bones.map { it.id }
+        return WeightMap(res, x0, y0, x1, y1, channels, encode(auto(boneSystem, channels, x0, y0, x1, y1, smooth, res)))
     }
 
     /** The shares of the automatic blend ([fromAuto]); [channels] = the body, then every bone. */
-    internal fun auto(rig: Rig, channels: List<String>, x0: Float, y0: Float, x1: Float, y1: Float, smooth: Float, res: Int): FloatArray {
-        val tree = rig.tree()
+    internal fun auto(boneSystem: BoneSystem, channels: List<String>, x0: Float, y0: Float, x1: Float, y1: Float, smooth: Float, res: Int): FloatArray {
+        val tree = boneSystem.tree()
         val ch = channels.size
         val f = FloatArray(res * res * ch)
         val wt = FloatArray(tree.size + 1)
@@ -154,12 +154,12 @@ object Weights {
     }
 
     /**
-     * [rig] with the bones [ids] weightless or not. Painted weights: the shares of those that are now go to the other bones
+     * [boneSystem] with the bones [ids] weightless or not. Painted weights: the shares of those that are now go to the other bones
      * there, or the nearest one (made to carry again, a bone starts without: [weighNewBones]).
      */
-    fun weightless(rig: Rig, ids: Set<String>, on: Boolean): Rig {
-        val out = rig.copy(bones = rig.bones.map { if (it.id in ids) it.copy(weightless = on) else it })
-        val m = rig.weights?.takeIf { on } ?: return out
+    fun weightless(boneSystem: BoneSystem, ids: Set<String>, on: Boolean): BoneSystem {
+        val out = boneSystem.copy(bones = boneSystem.bones.map { if (it.id in ids) it.copy(weightless = on) else it })
+        val m = boneSystem.weights?.takeIf { on } ?: return out
         val gone = m.channels.indices.filter { m.channels[it] in ids }
         if (gone.isEmpty()) return out
         // (a channel for each bone that may take over)
@@ -178,11 +178,11 @@ object Weights {
         return out.copy(weights = with(m, f, nc))
     }
 
-    /** Bones of [rig] (but the weightless ones) that [m] gives no weight anywhere (added after the weights were made): their ids. */
-    fun unweighted(m: WeightMap, rig: Rig): List<String> {
+    /** Bones of [boneSystem] (but the weightless ones) that [m] gives no weight anywhere (added after the weights were made): their ids. */
+    fun unweighted(m: WeightMap, boneSystem: BoneSystem): List<String> {
         val f = decode(m)
         val ch = m.channels.size
-        return rig.bones.filter { !it.weightless }.map { it.id }.filter { id ->
+        return boneSystem.bones.filter { !it.weightless }.map { it.id }.filter { id ->
             val c = m.channels.indexOf(id)
             if (c < 0) return@filter true
             var sum = 0f
@@ -193,15 +193,15 @@ object Weights {
 
     /**
      * [m] with the [unweighted] bones weighted: each takes its share of the automatic blend (of the
-     * whole rig, with [smooth]), the painted shares make room for it in proportion. Null = none to weigh.
+     * whole bone system, with [smooth]), the painted shares make room for it in proportion. Null = none to weigh.
      */
-    fun weighNewBones(m: WeightMap, rig: Rig, smooth: Float): WeightMap? {
-        val add = unweighted(m, rig)
+    fun weighNewBones(m: WeightMap, boneSystem: BoneSystem, smooth: Float): WeightMap? {
+        val add = unweighted(m, boneSystem)
         if (add.isEmpty()) return null
-        val auto = fromAuto(rig, m.x0, m.y0, m.x1, m.y1, smooth, m.res)
+        val auto = fromAuto(boneSystem, m.x0, m.y0, m.x1, m.y1, smooth, m.res)
         val af = decode(auto)
         val ac = auto.channels.size
-        val (f0, nc) = withAllBones(decode(m), m.res, m.channels, rig)
+        val (f0, nc) = withAllBones(decode(m), m.res, m.channels, boneSystem)
         val f = f0.copyOf()
         val ch = nc.size
         val newCh = add.map { nc.indexOf(it) }
@@ -219,9 +219,9 @@ object Weights {
         return with(m, f, nc)
     }
 
-    /** [f] (shares of [channels]) with a channel for every bone of [rig] (new ones start at 0). */
-    fun withAllBones(f: FloatArray, res: Int, channels: List<String>, rig: Rig): Pair<FloatArray, List<String>> {
-        val add = rig.bones.map { it.id }.filter { it !in channels }
+    /** [f] (shares of [channels]) with a channel for every bone of [boneSystem] (new ones start at 0). */
+    fun withAllBones(f: FloatArray, res: Int, channels: List<String>, boneSystem: BoneSystem): Pair<FloatArray, List<String>> {
+        val add = boneSystem.bones.map { it.id }.filter { it !in channels }
         if (add.isEmpty()) return f to channels
         val nc = channels + add
         val out = FloatArray(res * res * nc.size)
@@ -237,7 +237,7 @@ object Weights {
      * shares before this dab (Blur / Smear read from it).
      */
     fun dab(
-        m: WeightMap, f: FloatArray, channels: List<String>, rig: Rig, c: Int, op: WeightOp,
+        m: WeightMap, f: FloatArray, channels: List<String>, boneSystem: BoneSystem, c: Int, op: WeightOp,
         px: Float, py: Float, r: Float, strength: Float, more: Boolean, target: Float, dx: Float, dy: Float,
         /** Only these cells are painted and read (the part under the brush, [PictureMask.reach]); null = all. */
         only: BooleanArray? = null,
@@ -279,11 +279,11 @@ object Weights {
                 WeightOp.ADD -> {
                     val v = f[base + c]
                     val nv = if (more) v + (1f - v) * rate(k * 0.35f) else v - v * rate(k * 0.35f) - 0.02f * k * part
-                    setShare(f, base, ch, c, nv) { nearestOther(rig, channels, c, x, y) }
+                    setShare(f, base, ch, c, nv) { nearestOther(boneSystem, channels, c, x, y) }
                 }
                 WeightOp.SET -> {
                     val v = f[base + c]
-                    setShare(f, base, ch, c, v + (target - v) * rate(k * 0.5f)) { nearestOther(rig, channels, c, x, y) }
+                    setShare(f, base, ch, c, v + (target - v) * rate(k * 0.5f)) { nearestOther(boneSystem, channels, c, x, y) }
                 }
                 WeightOp.BLUR -> {
                     tmp.fill(0f)
@@ -340,13 +340,13 @@ object Weights {
     }
 
     /** The channel of the bone nearest to ([x], [y]) other than channel [c] (the body when there is none). */
-    fun nearestOther(rig: Rig, channels: List<String>, c: Int, x: Float, y: Float): Int {
+    fun nearestOther(boneSystem: BoneSystem, channels: List<String>, c: Int, x: Float, y: Float): Int {
         var best = 0; var bestD = Float.MAX_VALUE
         channels.forEachIndexed { j, id ->
             if (j == c || id.isEmpty()) return@forEachIndexed
-            val b = rig.bone(id)?.takeIf { !it.weightless } ?: return@forEachIndexed
-            val a = rig.joint(b.a) ?: return@forEachIndexed
-            val e = rig.joint(b.b) ?: return@forEachIndexed
+            val b = boneSystem.bone(id)?.takeIf { !it.weightless } ?: return@forEachIndexed
+            val a = boneSystem.joint(b.a) ?: return@forEachIndexed
+            val e = boneSystem.joint(b.b) ?: return@forEachIndexed
             val vx = e.x - a.x; val vy = e.y - a.y
             val l2 = (vx * vx + vy * vy).coerceAtLeast(1e-9f)
             val t = (((x - a.x) * vx + (y - a.y) * vy) / l2).coerceIn(0f, 1f)

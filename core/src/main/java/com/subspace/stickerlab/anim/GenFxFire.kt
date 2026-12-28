@@ -2,8 +2,8 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.FLAME_DIR
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.exp
@@ -147,14 +147,14 @@ private fun Gx.blazeAt(k: Float, nz: Float, fierce: Float, c1: Int, c2: Int, c3:
 
 /** Fire & glow effects of the eighth set. */
 fun GenReg.fireFx() {
-    val L = ModGroup.LIGHT
+    val L = EffectGroup.LIGHT
     fun fireColors(core: Long = 0xFFFFF6C0, mid: Long = 0xFFFF9A1F, tips: Long = 0xFFC81E00) =
         listOf(col("c1", "Core", core), col("c2", "Flame", mid), col("c3", "Tips", tips))
     fun height(def: Float = 0.5f) = f("height", "Flame height", 0f, 1f, def, TrackHint.HEIGHT)
     fun times(key: String, label: String, min: Float = 0f, max: Float = 4f) = f(key, label, min, max, 1f, TrackHint.PLAIN, "×%.2f")
 
     fx(
-        ModType.BLAZE, "Blaze", L, "Big rolling flames rising off the element's outline.",
+        EffectType.BLAZE, "Blaze", L, "Big rolling flames rising off the element's outline.",
         listOf(height(), size("Tongue size", 0.4f), amount("Fierceness", 0.6f), speed("Rolls / loop", 1, 8, 2), seed(), times("sway", "Sway")) + dir(),
         pass {
             val len = flameLen(); val sc = flameCell(); val q = flowQ(); val sway = sw(blazeSway())
@@ -171,7 +171,7 @@ fun GenReg.fireFx() {
         colors = fireColors(), blend = ModBlend.BEHIND, clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.SPIRIT_FLAME, "Spirit flame", L, "Wispy, see-through ghost fire swirling off the element.",
+        EffectType.SPIRIT_FLAME, "Spirit flame", L, "Wispy, see-through ghost fire swirling off the element.",
         listOf(height(0.45f), amount("Brightness", 0.8f), speed("Swirls / loop", 1, 8, 2), times("sway", "Sway"), times("waves", "Wisps", 0.3f)) + dir(),
         pass {
             val len = flameLen(); val ph = TAU * n * t; val sway = sw(spiritSway())
@@ -194,7 +194,7 @@ fun GenReg.fireFx() {
         colors = listOf(col("c1", "Core", 0xFFE8FFFF), col("c2", "Tips", 0xFF8A4DFF)), blend = ModBlend.BEHIND, clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.CARTOON_FIRE, "Cartoon fire", L, "Flat cel-shaded flame tongues in hard color bands, with an ink outline.",
+        EffectType.CARTOON_FIRE, "Cartoon fire", L, "Flat cel-shaded flame tongues in hard color bands, with an ink outline.",
         listOf(height(), size("Tongue width", 0.4f), speed("Wobbles / loop", 1, 8, 3), b("outline", "Ink outline", true), seed(),
             f("inkW", "Outline width", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> k("outline") > 0.5f }),
             times("point", "Tongue point", 0.2f)) + dir(),
@@ -223,7 +223,7 @@ fun GenReg.fireFx() {
         blend = ModBlend.BEHIND, clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.PIXEL_FIRE, "Pixel fire", L, "Chunky 8-bit flames in four shades, flickering frame by frame.",
+        EffectType.PIXEL_FIRE, "Pixel fire", L, "Chunky 8-bit flames in four shades, flickering frame by frame.",
         listOf(height(), size("Pixel size", 0.35f), speed("Rolls / loop", 1, 8, 2), seed(), n("frames", "Frames per roll", 2, 24, 8, TrackHint.PLAIN)) + dir(),
         pass {
             val len = flameLen(); val bs = fireBlock(); val q = pixelQ(); val sc = max(2f, len * 0.35f)
@@ -245,7 +245,7 @@ fun GenReg.fireFx() {
         colors = fireColors(0xFFFFF4A0, 0xFFFF8A00, 0xFFB01800), blend = ModBlend.BEHIND, clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.BURNING_UP, "Burning up", L, "The element chars and glows through cracks while flames lick over and off it.",
+        EffectType.BURNING_UP, "Burning up", L, "The element chars and glows through cracks while flames lick over and off it.",
         listOf(amount("Char", 0.6f), height(0.35f), size("Flame size", 0.4f), speed("Flickers / loop", 1, 8, 2), seed(), times("cracks", "Crack width")) + dir(),
         pass {
             val len = flameLen(); val sc = flameCell(); val q = flowQ(); val char = col("charColor"); val wide = 0.06f * p("cracks")
@@ -269,7 +269,7 @@ fun GenReg.fireFx() {
         colors = fireColors() + col("charColor", "Char", 0xFF1A0E08), clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.RED_HOT, "Red hot", L, "Heated from below: glowing white, orange and red rising into the element.",
+        EffectType.RED_HOT, "Red hot", L, "Heated from below: glowing white, orange and red rising into the element.",
         listOf(amount(def = 0.8f), f("reach", "Heat reach", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Pulses", 0, 8, 1), f("depth", "Pulse strength", 0f, 0.5f, 0.15f)) + dir(),
         pass {
             val hr = heatReach(); val pul = heatPulse(); val c1 = col("c1"); val c2 = col("c2"); val c3 = col("c3")
@@ -286,7 +286,7 @@ fun GenReg.fireFx() {
         colors = listOf(col("c1", "Hottest", 0xFFFFF8D0), col("c2", "Hot", 0xFFFF8A1A), col("c3", "Warm", 0xFFB3140A)), direction = FLAME_DIR,
     )
     fx(
-        ModType.RISING_GLOW, "Rising glow", L, "Soft light streaming off the element in waves, like heat.",
+        EffectType.RISING_GLOW, "Rising glow", L, "Soft light streaming off the element in waves, like heat.",
         listOf(amount(def = 0.8f), height(0.5f), b("own", "Element's colors", false), speed("Waves / loop", 0, 8, 2),
             times("wavelen", "Wave spacing", 0.25f), times("sway", "Sway")) + dir(),
         pass {
@@ -308,7 +308,7 @@ fun GenReg.fireFx() {
         colors = listOf(col("color", "Glow color", 0xFFFFD36B)), blend = ModBlend.BEHIND, clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.LIGHT_BEAMS, "Light beams", L, "Thin glowing beams shooting off the element, flickering one by one.",
+        EffectType.LIGHT_BEAMS, "Light beams", L, "Thin glowing beams shooting off the element, flickering one by one.",
         listOf(amount(def = 0.9f), height(0.7f), size("Beam width", 0.3f), f("density", "Beams", 0f, 1f, 0.5f), speed("Flickers / loop", 1, 8, 2), seed(), f("vary", "Length variation", 0f, 1f, 0.65f)) + dir(),
         pass {
             val len = flameLen(); val bw = max(3f, (0.01f + p("size") * 0.05f) * u); val dens = p("density"); val cc = col("color")
@@ -335,7 +335,7 @@ fun GenReg.fireFx() {
         colors = listOf(col("color", "Beam color", 0xFFBFF4FF), col("core", "Core color", 0xFFFFFFFF)), blend = ModBlend.BEHIND, clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.FIRE_SPARKS, "Fire sparks", L, "Glowing sparks rising off the element and cooling as they go.",
+        EffectType.FIRE_SPARKS, "Fire sparks", L, "Glowing sparks rising off the element and cooling as they go.",
         listOf(amount(def = 0.9f), height(0.6f), size("Spark size", 0.35f), f("density", "Sparks", 0f, 1f, 0.4f), speed("Rises / loop", 1, 8, 1), seed(),
             f("trail", "Streak length", 1f, 6f, 1f, TrackHint.HEIGHT, "×%.2f"), f("wobble", "Wobble", 0f, 1f, 0f)) + dir(),
         pass {
@@ -367,7 +367,7 @@ fun GenReg.fireFx() {
         colors = fireColors(0xFFFFFDE0, 0xFFFFB02E, 0xFFFF3A00), blend = ModBlend.BEHIND, clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.SMOKY_FLAME, "Smoky flame", L, "Flames whose tips turn into dark smoke curling away.",
+        EffectType.SMOKY_FLAME, "Smoky flame", L, "Flames whose tips turn into dark smoke curling away.",
         listOf(height(0.45f), f("smoke", "Smoke", 0f, 1f, 0.6f, TrackHint.HEIGHT), size("Tongue size", 0.4f), speed("Rolls / loop", 1, 8, 2), seed(), times("sway", "Sway")) + dir(),
         pass {
             val len = flameLen(); val tot = smokeLen(); val sc = flameCell(); val q = flowQ(); val sway = sw(blazeSway())

@@ -8,8 +8,8 @@ import android.graphics.Rect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 
 /**
  * Color effects one after the other as one shader ([GpuFast.fuse]). Each only turns a pixel's own
@@ -32,18 +32,18 @@ object GpuFuse {
     private val BLENDS = setOf(ModBlend.REPLACE, ModBlend.OVER, ModBlend.MULTIPLY, ModBlend.SCREEN)
     /** Those that are not generated ([GenK]) and draw nothing but their layer in other colors. */
     private val COLORS = setOf(
-        ModType.ADJUST, ModType.HUE_CYCLE, ModType.STROBE, ModType.INVERT_FLASH, ModType.POSTERIZE, ModType.GRADIENT_MAP, ModType.THRESHOLD, ModType.CURVES,
+        EffectType.ADJUST, EffectType.HUE_CYCLE, EffectType.STROBE, EffectType.INVERT_FLASH, EffectType.POSTERIZE, EffectType.GRADIENT_MAP, EffectType.THRESHOLD, EffectType.CURVES,
     )
 
     /** [t] draws nothing but its layer in other colors. */
-    fun colors(t: ModType) = t in COLORS
+    fun colors(t: EffectType) = t in COLORS
 
     /** [m] may be part of a run (whether it really can is seen when it is asked for its [Part]). */
-    fun may(m: VisualMod): Boolean = m.blend in BLENDS && !com.subspace.stickerlab.data.SharedFx.used(m) && !com.subspace.stickerlab.data.ExtraSpecs.used(m) && m.spec.direction == null &&
+    fun may(m: Effect): Boolean = m.blend in BLENDS && !com.subspace.stickerlab.data.SharedFx.used(m) && !com.subspace.stickerlab.data.ExtraSpecs.used(m) && m.spec.direction == null &&
         // (a strobe in a color draws that over the picture)
-        (m.type != ModType.STROBE || (m.p("random") == 0f && android.graphics.Color.alpha(m.c("color")) == 0)) &&
+        (m.type != EffectType.STROBE || (m.p("random") == 0f && android.graphics.Color.alpha(m.c("color")) == 0)) &&
         // (these two look at one color channel, or at all three together, in a pass of their own)
-        (m.type != ModType.THRESHOLD || m.i("by") == 0) && (m.type != ModType.POSTERIZE || m.i("by") == 0) &&
+        (m.type != EffectType.THRESHOLD || m.i("by") == 0) && (m.type != EffectType.POSTERIZE || m.i("by") == 0) &&
         (m.type in COLORS || GenFx.kernel(m.type).let { it is GenK.Recolor || it is GenK.Mask })
 
     /** Stands in for the layer while an effect gives its [Part]: one that looks at the picture cannot be in a run. */

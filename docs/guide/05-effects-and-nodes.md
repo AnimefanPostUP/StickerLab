@@ -2,13 +2,13 @@
 
 [← Placing & motion](04-placing-and-motion.md) · [Guide](README.md) · Next: [Reuse →](06-reuse.md)
 
-![FX overview](img/overview-fx.png)
+![Effects overview](img/overview-fx.png)
 
 ## Step 1: add an effect
 
 <img src="screens/fx-add.jpg" width="320">
 
-1. Select the element and open the **FX** tab.
+1. Select the element and open the **Effects** tab.
 2. Tap **+ Effect**. The picker shows every effect as a live preview on your own sticker:
    - **search** at the top,
    - **categories** (All, Color, Style, Edge, Light, Warp, Glitch, In/Out),
@@ -32,7 +32,7 @@ Effects stack like layers: **number 1 is applied first**, the top card last.
 On each effect card:
 
 - **Name**: tap to fold the card, hold to fold all. The drag handle on the left reorders.
-  Drag it onto a row of the small hierarchy instead: the row lights up, and when you let go the
+  Drag it onto a row of the mini hierarchy instead: the row lights up, and when you let go the
   effect **moves to that element** (its links and keyframes go with it).
 - **Blend chip** (for example *Color ▾*): **tap = next blend mode**, **hold = menu of all modes**.
   On a **Panel**, the first effect that draws has nothing below it inside the element, so its
@@ -97,6 +97,8 @@ On a single element they work as if the element were round: nearest in its middl
    (Input, Texture, Color, Math, Vector, Filter, Output, Layout). The **?** on each explains it.
 3. Drag from an output dot (right side of a node) to an input dot (left side) to connect.
    Tap a wire to select it; **+** then inserts a node into that wire.
+   **Diagonal** wires (the wire mode's **…**; new node effects start with them) run straight where the way is short, not too
+   steep and free, and curve around cards otherwise. Rounded, curved and straight ones are there too.
 4. While you drag a wire, the field it would go to is lit and named at the top left. Let go in the corner at the top right to
    add a node there, or on the smaller eye under it to preview the output. Values marked as **Input** (tap the value; then they are settings of the effect too) have a purple frame.
 5. Whatever reaches the **Output** node is the effect's result.
@@ -121,8 +123,8 @@ reorder the values, put a **Swizzle** node in between.
 **Depth shift** on the Output moves the element nearer or further. If the value differs from pixel to pixel, the element is cut
 into layers for the camera, so a flat sticker gets real depth.
 
-**Pictures from earlier frames:** a **Grab pass** (effect or node) can give back this frame, the *last frame*
-or *all previous frames*: *Picture of*. Show it with a Grab pass set to *Get* or a Grab texture node.
+**Pictures from earlier frames:** a **Grab write** (effect or node) can give back this frame, the *last frame*
+or *all previous frames*: *Picture of*. Show it with a Grab write set to *Get* or a Grab read node.
 
 **Trails and paint that stays:** **Buffer read** gives what a **Buffer write** of the same name kept in the
 frame before. Read it, make it a little fainter, put the element on top (**Alpha over**) and write it

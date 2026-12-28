@@ -56,7 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.Curves
 import com.subspace.stickerlab.data.Gradients
 import com.subspace.stickerlab.data.Props
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 
 private fun gradientBrush(stops: List<Gradients.Stop>): Brush {
@@ -70,7 +70,7 @@ private fun gradientBrush(stops: List<Gradients.Stop>): Brush {
  * picker on the effect's own color values.
  */
 @Composable
-fun GradientEditor(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> Unit, commit: () -> Unit, onColor: ColorOpener) {
+fun GradientEditor(m: Effect, elId: String, set: (Effect, Boolean) -> Unit, commit: () -> Unit, onColor: ColorOpener) {
     val cur by rememberUpdatedState(m)
     GradientStopsEditor(
         m.id, Gradients.stops(m), { st, live -> set(Gradients.withStops(cur, st), live) }, commit,
@@ -246,7 +246,7 @@ fun GradientSwatch(stops: List<Gradients.Stop>, modifier: Modifier = Modifier) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CurvesEditor(m: VisualMod, set: (VisualMod, Boolean) -> Unit, commit: () -> Unit) {
+fun CurvesEditor(m: Effect, set: (Effect, Boolean) -> Unit, commit: () -> Unit) {
     var chIndex by rememberSaveable(m.id) { mutableIntStateOf(0) }
     val ch = Curves.CHANNELS[chIndex]
     val pts = Curves.points(m, ch)

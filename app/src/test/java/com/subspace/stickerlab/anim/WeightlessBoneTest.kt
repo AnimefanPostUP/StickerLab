@@ -2,7 +2,7 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.Bone
 import com.subspace.stickerlab.data.Joint
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -13,15 +13,15 @@ import org.robolectric.RobolectricTestRunner
 /** Bones that only join others: nothing of the picture hangs on them, the bones behind them still do on them. */
 @RunWith(RobolectricTestRunner::class)
 class WeightlessBoneTest {
-    private val rig = Rig(
+    private val boneSystem = BoneSystem(
         listOf(Joint("a", 0f, 0f), Joint("b", 0.2f, 0f), Joint("c", 0.4f, 0f), Joint("d", 0.6f, 0f)),
         listOf(Bone("1", "a", "b"), Bone("2", "b", "c"), Bone("3", "c", "d")),
     )
-    private fun free(vararg ids: String) = Weights.weightless(rig, ids.toSet(), true)
-    private fun at(r: Rig, x: Float) = FloatArray(4).also { Jiggle.weights(r.tree(), x * 100, 0f, 100f, 0.5f, it) }
+    private fun free(vararg ids: String) = Weights.weightless(boneSystem, ids.toSet(), true)
+    private fun at(r: BoneSystem, x: Float) = FloatArray(4).also { Jiggle.weights(r.tree(), x * 100, 0f, 100f, 0.5f, it) }
 
     @Test fun theOthersCarryItsPart() {
-        assertTrue(at(rig, 0.3f)[1] > 0.5f)
+        assertTrue(at(boneSystem, 0.3f)[1] > 0.5f)
         for (x in listOf(0f, 0.25f, 0.3f, 0.39f, 0.5f)) at(free("2"), x).let { assertEquals(0f, it[1], 0f); assertEquals(1f, it.sum(), 1e-4f) }
         // behind bone 3 the next one that carries something, not the body
         assertTrue(at(free("2"), 0.39f).let { it[0] + it[2] > 0.8f })
@@ -36,7 +36,7 @@ class WeightlessBoneTest {
     }
 
     @Test fun paintedSharesGoToTheOthers() {
-        val painted = rig.copy(weights = Weights.fromAuto(rig, -0.1f, -0.2f, 0.7f, 0.2f, 0.5f), weightsOn = true)
+        val painted = boneSystem.copy(weights = Weights.fromAuto(boneSystem, -0.1f, -0.2f, 0.7f, 0.2f, 0.5f), weightsOn = true)
         val out = Weights.weightless(painted, setOf("2"), true); val m = out.weights!!
         val f = Weights.decode(m); val n = m.channels.size; val c = m.channels.indexOf("2")
         for (p in 0 until m.res * m.res) { assertEquals(0f, f[p * n + c], 0f); assertEquals(1f, (0 until n).sumOf { f[p * n + it].toDouble() }.toFloat(), 0.02f) }

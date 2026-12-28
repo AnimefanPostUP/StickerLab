@@ -6,12 +6,12 @@ import com.subspace.stickerlab.anim.GpuBatch6.RIM
 import com.subspace.stickerlab.anim.GpuBatch6.mat
 import com.subspace.stickerlab.anim.GpuBatch6.turned
 import com.subspace.stickerlab.anim.GpuGen.Port
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The ports of `ext/Batch6BFx.kt`; A, B, C hold the values of each effect's k6... function. */
 internal object GpuBatch6_B {
-    val RECOLORS: Map<ModType, Port> = mapOf(
-        ModType.SUEDE to mat("""
+    val RECOLORS: Map<EffectType, Port> = mapOf(
+        EffectType.SUEDE to mat("""
     float px = x + 0.5; float py = y + 0.5;
     float sc = A.x; float grain = A.w; float ca = B.x; float sa = B.y;
     float a = px * ca + py * sa; float b = py * ca - px * sa;
@@ -23,7 +23,7 @@ internal object GpuBatch6_B {
     float fine = gnoise(a / (grain * 4.0), b / grain, 4.0) - 0.5;
     return out6(c, c_color.rgb, A.y, 0.72 + 0.42 * nap * C.y + g * 0.3 * C.z + fine * 0.22 * C.z, 0.0, 1.0);""", listOf("color")) { k6Suede() },
 
-        ModType.SNAKESKIN to mat("""
+        EffectType.SNAKESKIN to mat("""
     float px = x + 0.5; float py = y + 0.5; float s = A.x; float sh = s * 0.55;
     float j0 = floor(py / sh);
     float d = 2.0; float lx = 0.0; float ly = 0.0; float ci = 0.0; float cj = 0.0;
@@ -50,7 +50,7 @@ internal object GpuBatch6_B {
     return out6(c, tone, A.y, k, keel * 0.14 * C.x + sheen * cl6(0.6 - ly * 0.5) * (1.0 - d * 0.5) * 0.35, 1.0);""",
             listOf("color", "color2")) { k6Snake() }.turned(),
 
-        ModType.CROC_LEATHER to mat("""
+        EffectType.CROC_LEATHER to mat("""
     float s = A.x; float seam = max(1.0, s * 0.07 * A.w);
     float ux = x + 0.5; float uy = y + 0.5;
     float px = ux + (gnoise(ux / s * 1.7, uy / s * 1.7, 1.0) - 0.5) * s * 0.28;
@@ -76,7 +76,7 @@ internal object GpuBatch6_B {
     }
     return out6(c, c_color.rgb, A.y, k, add, 1.0);""", listOf("color")) { k6Croc() }.turned(),
 
-        ModType.CORK_BOARD to mat("""
+        EffectType.CORK_BOARD to mat("""
     float px = x + 0.5; float py = y + 0.5; float s = A.x;
     float wx = px + (gnoise(px / s, py / s, 1.0) - 0.5) * s * 0.9;
     float wy = py + (gnoise(px / s, py / s, 2.0) - 0.5) * s * 0.9;
@@ -92,7 +92,7 @@ internal object GpuBatch6_B {
     add += 0.14 * cl6(1.0 - (dx * dx + dy * dy));
     return out6(c, c_color.rgb, A.y, k, add, 1.0);""", listOf("color")) { k6Cork() },
 
-        ModType.BAMBOO to mat("""
+        EffectType.BAMBOO to mat("""
     float px = x + 0.5; float py = y + 0.5; float wd = A.x; float seg = A.w;
     float i = floor(px / wd);
     float q = (px / wd - i) * 2.0 - 1.0;
@@ -108,7 +108,7 @@ internal object GpuBatch6_B {
     float3 cane = mix(c_color.rgb, c_color2.rgb, B.x * smoothstep(0.35, 0.65, ghash(i, 0.0, 9.0)));
     return out6(c, cane, A.y, k, add, 1.0);""", listOf("color", "color2")) { k6Bamboo() }.turned(),
 
-        ModType.STRAW_WEAVE to mat("""
+        EffectType.STRAW_WEAVE to mat("""
     float px = x + 0.5; float py = y + 0.5; float s = A.x;
     float a = (px + py) * 0.7071 / s; float b = (py - px) * 0.7071 / s;
     float ia = floor(a); float ib = floor(b);
@@ -131,7 +131,7 @@ internal object GpuBatch6_B {
     float gl = cl6(1.0 - abs(q - 0.5) * 4.0);
     return out6(c, ghash(lane, 0.0, 9.0) < C.x ? c_color2.rgb : c_color.rgb, A.y, k, gl * sin(PI * across) * 0.25, al);""", listOf("color", "color2")) { k6Straw() }.turned(),
 
-        ModType.CORAL_REEF to mat("""
+        EffectType.CORAL_REEF to mat("""
     float px = x + 0.5; float py = y + 0.5; float s = A.x; float dt = max(3.0, s * 0.17);
     float wx = px / s + (gnoise(px / s * 1.4, py / s * 1.4, 1.0) - 0.5) * 1.1;
     float wy = py / s + (gnoise(px / s * 1.4, py / s * 1.4, 2.0) - 0.5) * 1.1;
@@ -148,7 +148,7 @@ internal object GpuBatch6_B {
     add += max(0.0, caus) * 0.22 * B.y;
     return out6(c, tone, A.y, k, add, 1.0);""", listOf("color", "color2", "deep")) { k6Coral() },
 
-        ModType.SEASHELL_RIDGE to mat("""
+        EffectType.SEASHELL_RIDGE to mat("""
     float dx = x + 0.5 - A.x; float dy = y + 0.5 - A.y;
     float r = sqrt(dx * dx + dy * dy) / B.y;
     float a = atan(dx, -dy) / PI + r * B.w;
@@ -165,7 +165,7 @@ internal object GpuBatch6_B {
     return float4(clamp(o.rgb + kk * float3(sin(hue), sin(hue + T / 3.0), sin(hue + 2.0 * T / 3.0)), 0.0, 1.0), o.a);""",
             listOf("color", "color2")) { k6Shell() },
 
-        ModType.HONEYCOMB_MAT to mat("""
+        EffectType.HONEYCOMB_MAT to mat("""
     float px = x + 0.5; float py = y + 0.5; float s = A.x; float rowH = s * 1.7320508;
     float ax = floor(px / s); float ay = floor(py / rowH);
     float2 ad = float2(px - (ax + 0.5) * s, py - (ay + 0.5) * rowH);
@@ -193,8 +193,8 @@ internal object GpuBatch6_B {
     return out6(c, tone, A.y, k, add, al);""", listOf("color", "color2")) { k6Comb() }.turned(),
     )
 
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.MOSS_FUR to port("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.MOSS_FUR to port("""
     float px = x + 0.5 - frameOrg.x; float py = y + 0.5 - frameOrg.y;
     float tf = A.x; float fz = A.w;
     float jx = (gnoise(px / fz * 2.2, py / fz * 2.2, 1.0) - 0.5) * fz * 1.6 * B.w;
@@ -218,7 +218,7 @@ internal object GpuBatch6_B {
     float4 res = out6(c, m, A.y, bright, add, 1.0);
     return o4(res.rgb, res.a);""", listOf("color", "color2", "color3"), OUT + RIM) { k6Moss() },
 
-        ModType.BONE_MATERIAL to port("""
+        EffectType.BONE_MATERIAL to port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float pore = A.x;
@@ -240,7 +240,7 @@ internal object GpuBatch6_B {
     float3 res = mix(c.rgb, clamp(mix(tone, c.rgb, A.y) * sh + add, 0.0, 1.0), amt);
     return o4(res, c.a);""", listOf("color", "color2"), OUT + RIM) { k6Bone() },
 
-        ModType.EGGSHELL to port("""
+        EffectType.EGGSHELL to port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float sp0 = A.x; float cs = B.z;

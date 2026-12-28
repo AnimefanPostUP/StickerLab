@@ -14,10 +14,10 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.common
 import com.subspace.stickerlab.data.ColorSpec
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ParamSpec
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -27,7 +27,7 @@ import kotlin.math.sqrt
 /*
  * The depth effects (ext/DepthFx.kt): each works on the picture and on a depth picture of the same
  * size, gray 0 = near, 0.5 = the camera's zero depth, 1 = far (and wherever nothing is). For the camera
- * the depth picture is the scene's, every element filled with its depth ([ModContext.depth], drawn by
+ * the depth picture is the scene's, every element filled with its depth ([EffectContext.depth], drawn by
  * FrameRenderer); on an element, which has one depth only, it is as if the element were round
  * ([DepthPicture.dome]). An effect is one [DepthDef]: its settings, one plan of per-frame values that
  * both versions read, the CPU kernel (the reference) and the AGSL body.
@@ -44,7 +44,7 @@ internal class DepthPlan {
 }
 
 internal class DepthDef(
-    val type: ModType, val label: String, val description: String, val params: List<ParamSpec>, val colors: List<ColorSpec>,
+    val type: EffectType, val label: String, val description: String, val params: List<ParamSpec>, val colors: List<ColorSpec>,
     val clip: Boolean, val anchor: String?,
     /** Fills the per-frame values; false = the effect does nothing now. */
     val plan: Gx.(DepthPlan) -> Boolean,
@@ -144,25 +144,25 @@ object DepthPicture {
     fun gray(v: Float): Int = (v * 255f + 0.5f).toInt().coerceIn(0, 255).let { Color.rgb(it, it, it) }
 
     /** The scene's picture for [ctx] (an element's: only if [of] asks for it); null = the element as if round. */
-    private fun scene(ctx: ModContext, of: Int): Layer? =
+    private fun scene(ctx: EffectContext, of: Int): Layer? =
         ctx.depth?.invoke() ?: if (of == ImgSrc.Depth.ROUND) null else ctx.sceneDepth?.invoke(of == ImgSrc.Depth.BELOW)
 
     /** The scene's depth is being drawn for an element's effect: effects in it that read it get the round one, or it would never end. */
     val drawing: ThreadLocal<Boolean> = ThreadLocal.withInitial { false }
 
     /** A Node effect among [mods] reads the depth of more than its own element ([ImgSrc.Depth]). */
-    fun readsScene(mods: List<VisualMod>): Boolean = mods.any { m ->
-        m.on && m.type == ModType.NODE_FX && m.graph?.nodes?.any { it.type == NodeLib.DEPTH && !it.muted && NodePlans.prop(m, it.id, "of") != ImgSrc.Depth.ROUND } == true
+    fun readsScene(mods: List<Effect>): Boolean = mods.any { m ->
+        m.on && m.type == EffectType.NODE_FX && m.graph?.nodes?.any { it.type == NodeLib.DEPTH && !it.muted && NodePlans.prop(m, it.id, "of") != ImgSrc.Depth.ROUND } == true
     }
 
     /** The depth picture for an effect in [ctx], into [c]. */
-    fun draw(ctx: ModContext, c: Canvas, of: Int = ImgSrc.Depth.ROUND) {
+    fun draw(ctx: EffectContext, c: Canvas, of: Int = ImgSrc.Depth.ROUND) {
         val scene = scene(ctx, of)
         if (scene != null) scene.draw(c, 0f, 0f, null) else dome(ctx, c)
     }
 
     /** The layer as if it were round: nearest at its middle, everything around it far. */
-    private fun dome(ctx: ModContext, c: Canvas) {
+    private fun dome(ctx: EffectContext, c: Canvas) {
         c.drawColor(Color.WHITE)
         val b = ctx.bounds
         val rx = max(1f, b.width() / 2f) * 1.05f; val ry = max(1f, b.height() / 2f) * 1.05f
@@ -181,7 +181,7 @@ object DepthPicture {
     }
 
     /** The depth picture as pixels, for an effect run on the CPU (inside a GPU frame too). */
-    fun pixels(fx: Effects, ctx: ModContext, of: Int = ImgSrc.Depth.ROUND): IntArray {
+    fun pixels(fx: Effects, ctx: EffectContext, of: Int = ImgSrc.Depth.ROUND): IntArray {
         val w = ctx.w; val h = ctx.h
         // the layer first: reading makes it independent of the scene's nodes, which reading the depth empties
         val own = fx.readPixels(ctx.layer)
@@ -195,18 +195,18 @@ object DepthPicture {
     }
 
     /** The depth picture as numbers. */
-    fun read(fx: Effects, ctx: ModContext): FloatArray = pixels(fx, ctx).let { px -> FloatArray(px.size) { (px[it] and 255) / 255f } }
+    fun read(fx: Effects, ctx: EffectContext): FloatArray = pixels(fx, ctx).let { px -> FloatArray(px.size) { (px[it] and 255) / 255f } }
 }
 
 object DepthFx {
     internal val DEFS: List<DepthDef> by lazy { DepthReg().apply { depthFocus(); depthLight(); depthLooks(); depthMoves() }.out }
-    private val byType: Map<ModType, DepthDef> by lazy { DEFS.associateBy { it.type } }
+    private val byType: Map<EffectType, DepthDef> by lazy { DEFS.associateBy { it.type } }
 
     /** The effects that read the depth picture. */
-    val TYPES: Set<ModType> = ModType.entries.filterTo(HashSet()) { it.name.startsWith("DEPTH_") && it.ordinal > ModType.PRISM_STREAKS.ordinal }
+    val TYPES: Set<EffectType> = EffectType.entries.filterTo(HashSet()) { it.name.startsWith("DEPTH_") && it.ordinal > EffectType.PRISM_STREAKS.ordinal }
 
-    /** [mods] read the scene's depth (Node effects: a Depth node, or an effect of an Effect stack node). */
-    fun wanted(mods: List<VisualMod>): Boolean = mods.any { m -> m.on && (m.type in TYPES || m.graph?.nodes?.any { n -> !n.muted && (n.type == NodeLib.DEPTH || wanted(n.mods)) } == true) }
+    /** [mods] read the scene's depth (Node effects: a Depth node, or an effect of an Effects node). */
+    fun wanted(mods: List<Effect>): Boolean = mods.any { m -> m.on && (m.type in TYPES || m.graph?.nodes?.any { n -> !n.muted && (n.type == NodeLib.DEPTH || wanted(n.mods)) } == true) }
 
     private const val LIB = """
 uniform float4 c1;
@@ -231,12 +231,12 @@ float stepz(float2 q, float e) {
         "float4 fx(float2 p, float4 s, float d) {\n${def.agsl}\n}\n" +
         "half4 main(float2 p) {\n    if (p.x >= wh.x) return half4(0.0);\n    float2 q = floor(p) + 0.5;\n    return half4(clamp(fx(q, S(q), zz(q)), 0.0, 1.0));\n}\n"
 
-    private val cache = HashMap<ModType, String>()
+    private val cache = HashMap<EffectType, String>()
 
     fun sources(): Map<String, String> = DEFS.associate { "pass ${it.type}" to source(it) }
 
     /** The shader of [type] with its values of this frame; null = it does nothing now, or does not compile here. */
-    fun shader(type: ModType, g: Gx): RuntimeShader? {
+    fun shader(type: EffectType, g: Gx): RuntimeShader? {
         val def = byType[type] ?: return null
         val pl = DepthPlan()
         if (!def.plan(g, pl)) return null
@@ -252,7 +252,7 @@ float stepz(float2 q, float e) {
     }
 
     /** Effect [type] on the GPU: the layer and its depth picture side by side in one node, read by one shader; null = not one of these. */
-    fun draw(fx: GpuEffects, type: ModType, g: Gx, c: Canvas): Effects.Out? {
+    fun draw(fx: GpuEffects, type: EffectType, g: Gx, c: Canvas): Effects.Out? {
         val sh = shader(type, g) ?: return null
         val pack = fx.nodeSurface(g.w * 2, g.h)
         val pc = pack.canvas
@@ -276,12 +276,12 @@ internal class DepthReg {
     val s = GenReg()
 
     fun fx(
-        type: ModType, label: String, description: String, params: List<ParamSpec>, colors: List<ColorSpec> = emptyList(), clip: Boolean = true, anchor: String? = null,
+        type: EffectType, label: String, description: String, params: List<ParamSpec>, colors: List<ColorSpec> = emptyList(), clip: Boolean = true, anchor: String? = null,
         plan: Gx.(DepthPlan) -> Boolean, agsl: String, cpu: Dz.() -> Unit,
     ) { out += DepthDef(type, label, description, params, colors, clip, anchor, plan, cpu, agsl) }
 }
 
 /** The depth effects ([DepthFx]) as generated effects. */
 internal fun GenReg.depthFx() {
-    for (d in DepthFx.DEFS) fx(d.type, d.label, ModGroup.CAMERA, d.description, d.params, DepthFx.kernel(d), d.colors, clip = d.clip, anchor = d.anchor)
+    for (d in DepthFx.DEFS) fx(d.type, d.label, EffectGroup.CAMERA, d.description, d.params, DepthFx.kernel(d), d.colors, clip = d.clip, anchor = d.anchor)
 }

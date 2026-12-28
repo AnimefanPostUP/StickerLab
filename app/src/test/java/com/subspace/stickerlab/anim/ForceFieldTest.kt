@@ -10,11 +10,11 @@ import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.ForceField
 import com.subspace.stickerlab.data.ForceFields
 import com.subspace.stickerlab.data.Joint
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeDefaults
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.TreeBone
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -134,7 +134,7 @@ class ForceFieldTest {
     @Test fun outputDepthShiftIsReadWithoutDrawing() {
         val g = NodeDefaults.graph
         val out = g.nodes.first { it.type == "output" }
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, params = mapOf(NodeGraph.key(out.id, "depth") to 0.5f))
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g, params = mapOf(NodeGraph.key(out.id, "depth") to 0.5f))
         val el = Element(id = "e", mods = listOf(m))
         val doc = AnimDoc(elements = listOf(el))
         assertEquals(0.5f, nodeDepthShift(doc, el, 0.3f, 128f), 1e-4f)

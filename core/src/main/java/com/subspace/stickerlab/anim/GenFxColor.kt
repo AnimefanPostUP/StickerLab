@@ -3,8 +3,8 @@ package com.subspace.stickerlab.anim
 import android.graphics.BlendMode
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -117,9 +117,9 @@ internal val FILM_BASES = arrayOf(
 
 /** Color effects of the fourth set: per-pixel recoloring. */
 fun GenReg.colorFx() {
-    val C = ModGroup.COLOR
+    val C = EffectGroup.COLOR
     fx(
-        ModType.CHANNEL_SWAP, "Channel swap", C, "Swaps the red, green and blue channels (Changes: cycles through the swaps).",
+        EffectType.CHANNEL_SWAP, "Channel swap", C, "Swaps the red, green and blue channels (Changes: cycles through the swaps).",
         listOf(ch("order", "Swap", 0, "Red ↔ green", "Red ↔ blue", "Green ↔ blue", "Rotate (RGB → GBR)", "Rotate (RGB → BRG)"), amount(def = 1f), speed("Changes / loop", 0, 12, 0),
             b("keep", "Keep the brightness", false)) + partsInTurn(),
         recolor {
@@ -142,7 +142,7 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.COLOR_POP, "Color pop", C, "Keeps one color and turns everything else gray (Turns: the kept color goes around the wheel).",
+        EffectType.COLOR_POP, "Color pop", C, "Keeps one color and turns everything else gray (Turns: the kept color goes around the wheel).",
         listOf(f("tolerance", "Tolerance", 0f, 0.5f, 0.1f, TrackHint.SOFTNESS), soft(0.1f), amount("Gray", 1f, TrackHint.SATURATION), speed("Turns", -4, 4, 0), b("two", "Keep a second color", false)),
         recolor {
             val hs = FloatArray(3)
@@ -161,7 +161,7 @@ fun GenReg.colorFx() {
         colors = listOf(col("color", "Kept color", 0xFFE53935), col("color2", "Second color", 0xFF1E88E5)),
     )
     fx(
-        ModType.HUE_WAVE, "Hue wave", C, "Waves of hue shift rolling across the element.",
+        EffectType.HUE_WAVE, "Hue wave", C, "Waves of hue shift rolling across the element.",
         listOf(f("amount", "Shift", 0f, 180f, 70f, TrackHint.HUE, "%.0f°"), f("length", "Wave length", 0.05f, 1f, 0.35f, TrackHint.WIDTH), ang(def = 0f).copy(visible = { it("shape").toInt() == 0 }), speed("Waves", -6, 6, 1), ch("shape", "Wave shape", 0, "Stripes", "Rings", "Spokes")),
         anchor = "Center", k = recolor {
             val a = Math.toRadians(p("angle").toDouble())
@@ -172,7 +172,7 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.SAT_PULSE, "Saturation pulse", C, "Saturation breathes between two levels.",
+        EffectType.SAT_PULSE, "Saturation pulse", C, "Saturation breathes between two levels.",
         listOf(f("from", "From", 0f, 2f, 0f, TrackHint.SATURATION), f("to", "To", 0f, 2.5f, 1.8f, TrackHint.SATURATION), speed("Pulses", 1, 8, 2), f("spread", "Runs across as a wave", 0f, 1f, 0f, TrackHint.WIDTH), ang(def = 0f).copy(visible = { it("spread") > 0f })),
         recolor {
             val from = p("from"); val to = p("to"); val spread = p("spread")
@@ -184,7 +184,7 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.SOLARIZE, "Solarize", C, "The darkroom effect: tones above a threshold turn negative (Sweeps: the threshold moves).",
+        EffectType.SOLARIZE, "Solarize", C, "The darkroom effect: tones above a threshold turn negative (Sweeps: the threshold moves).",
         listOf(f("threshold", "Threshold", 0f, 1f, 0.5f, TrackHint.EXPOSURE), amount(def = 1f), speed("Sweeps", 0, 8, 0),
             b("flip", "Turn the dark tones instead", false), ch("by", "Works on", 0, "Each channel", "Brightness")),
         recolor {
@@ -199,7 +199,7 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.SPLIT_TONE, "Split toning", C, "One color in the shadows, another in the highlights.",
+        EffectType.SPLIT_TONE, "Split toning", C, "One color in the shadows, another in the highlights.",
         listOf(amount(def = 0.6f), f("balance", "Balance", -1f, 1f, 0f), speed("Swaps", 0, 4, 0),
             f("mids", "Midtone color", 0f, 1f, 0f, TrackHint.EXPOSURE), f("sat", "Saturation", 0f, 2f, 1f, TrackHint.SATURATION)),
         recolor {
@@ -218,7 +218,7 @@ fun GenReg.colorFx() {
         colors = listOf(col("shadow", "Shadows", 0xFF1E6091), col("high", "Highlights", 0xFFFFB347), col("mid", "Midtones", 0xFFC2437A)),
     )
     fx(
-        ModType.TEMP_SWEEP, "Warm / cool sweep", C, "The color temperature swings between warm and cool (0 = stays warm).",
+        EffectType.TEMP_SWEEP, "Warm / cool sweep", C, "The color temperature swings between warm and cool (0 = stays warm).",
         listOf(amount(def = 0.6f), speed("Swings", 0, 8, 1), ch("axis", "Swings between", 0, "Warm and cool", "Magenta and green", "Gold and violet")),
         recolor {
             val k = amt * (if (sp == 0) 1f else sin(TAU * sp * t)) * 0.22f
@@ -227,7 +227,7 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.NEONIZE, "Neon colors", C, "Pushes every color to full, glowing saturation (Turns: the hues go around).",
+        EffectType.NEONIZE, "Neon colors", C, "Pushes every color to full, glowing saturation (Turns: the hues go around).",
         listOf(amount(def = 0.8f), speed("Turns", -4, 4, 0),
             n("hues", "Neon tubes (1 = every hue)", 1, 12, 1, TrackHint.PLAIN)) + slope("Hues change along it"),
         recolor {
@@ -242,7 +242,7 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.PASTELIZE, "Pastel", C, "Soft, light, milky colors.",
+        EffectType.PASTELIZE, "Pastel", C, "Soft, light, milky colors.",
         listOf(amount(def = 0.7f), f("light", "Lightness", 0f, 1f, 0.6f, TrackHint.EXPOSURE),
             f("sat", "Color left", 0f, 1f, 0.45f, TrackHint.SATURATION), f("wash", "Tint", 0f, 1f, 0f)),
         recolor {
@@ -256,7 +256,7 @@ fun GenReg.colorFx() {
         colors = listOf(col("tint", "Tint", 0xFFFFD1E3)),
     )
     fx(
-        ModType.HUE_STEPS, "Hue posterize", C, "Snaps every hue to a few steps around the wheel (Turns: the steps go around).",
+        EffectType.HUE_STEPS, "Hue posterize", C, "Snaps every hue to a few steps around the wheel (Turns: the steps go around).",
         listOf(n("steps", "Steps", 2, 12, 6, TrackHint.PLAIN), amount(def = 1f), speed("Turns", -4, 4, 0),
             f("start", "First hue", 0f, 360f, 0f, TrackHint.HUE, "%.0f°"), n("sats", "Saturation steps (1 = as it is)", 1, 8, 1, TrackHint.PLAIN)),
         recolor {
@@ -268,7 +268,7 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.LUMA_RAINBOW, "Brightness rainbow", C, "Recolors by brightness into rainbow bands that flow.",
+        EffectType.LUMA_RAINBOW, "Brightness rainbow", C, "Recolors by brightness into rainbow bands that flow.",
         listOf(amount(def = 0.8f), n("bands", "Bands", 1, 6, 1, TrackHint.PLAIN), speed("Flows", -4, 4, 1),
             f("start", "First hue", 0f, 360f, 0f, TrackHint.HUE, "%.0f°"), f("spread", "Hue range", 0.05f, 1f, 1f, TrackHint.RAINBOW)),
         recolor {
@@ -285,7 +285,7 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.LIGHT_INVERT, "Lightness invert", C, "Dark turns light and light turns dark, the colors stay (Flips: on and off).",
+        EffectType.LIGHT_INVERT, "Lightness invert", C, "Dark turns light and light turns dark, the colors stay (Flips: on and off).",
         listOf(amount(def = 1f), speed("Flips", 0, 8, 0),
             ch("where", "Turns", 0, "Everything", "Only the dark", "Only the light"), f("soft", "Soft flips", 0f, 1f, 0f, TrackHint.SOFTNESS).copy(visible = { it("speed") > 0f || it("spread") > 0f })) + across(),
         recolor {
@@ -300,7 +300,7 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.PALETTE_SHUFFLE, "Palette shuffle", C, "Repaints the element with a few random colors, a new palette each time.",
+        EffectType.PALETTE_SHUFFLE, "Palette shuffle", C, "Repaints the element with a few random colors, a new palette each time.",
         listOf(n("colors", "Colors", 2, 8, 4, TrackHint.PLAIN), amount(def = 1f), speed("Palettes / loop", 1, 12, 4), seed(), ch("set", "Colors from", 0, "Any hue", "Warm", "Cool", "Pastel", "One hue")),
         recolor {
             val k = i("colors").coerceAtLeast(2); val st = step(n)
@@ -310,7 +310,7 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.DAY_NIGHT, "Day–night cycle", C, "Grades the colors through day, dusk, night and dawn.",
+        EffectType.DAY_NIGHT, "Day–night cycle", C, "Grades the colors through day, dusk, night and dawn.",
         listOf(amount(def = 0.8f), speed("Days / loop", 1, 4, 1), f("start", "Time of day at the start", 0f, 1f, 0f)),
         recolor {
             // keyframes: day, dusk, night, dawn (channel factors)
@@ -321,7 +321,7 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.CANDY_COLORS, "Candy colors", C, "Snaps colors to a sweet candy palette (Shifts: the candy colors trade places).",
+        EffectType.CANDY_COLORS, "Candy colors", C, "Snaps colors to a sweet candy palette (Shifts: the candy colors trade places).",
         listOf(amount(def = 0.8f), speed("Shifts / loop", 0, 4, 0), ch("set", "Sweets", 0, "Candy", "Ice cream", "Sour", "Berries")),
         recolor {
             val pal = CANDY_SETS[i("set").coerceIn(0, CANDY_SETS.size - 1)]
@@ -335,12 +335,12 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.HUE_AROUND, "Hue around center", C, "A color wheel around the anchor: the hue turns with the angle.",
+        EffectType.HUE_AROUND, "Hue around center", C, "A color wheel around the anchor: the hue turns with the angle.",
         listOf(amount(def = 0.6f), speed("Turns", -4, 4, 1), n("arms", "Wheels around", 1, 8, 1, TrackHint.PLAIN)),
         anchor = "Center", k = recolor { val arms = i("arms").coerceAtLeast(1).toFloat(); PixFn { c, x, y -> hueRot(c, amt * 360f * turnsOf(y - cy, x - cx) * arms + 360f * sp * t) } },
     )
     fx(
-        ModType.HUE_CHECKER, "Hue checker", C, "Every other square has its hue turned (Swaps: they trade).",
+        EffectType.HUE_CHECKER, "Hue checker", C, "Every other square has its hue turned (Swaps: they trade).",
         listOf(size("Squares", 0.3f), f("amount", "Shift", 0f, 180f, 120f, TrackHint.HUE, "%.0f°"), speed("Swaps", 0, 8, 2),
             ch("shape", "Pattern", 0, "Squares", "Stripes", "Diamonds", "Rings"), ang(def = 0f).copy(visible = { it("shape").toInt() == 1 })),
         anchor = "Center", k = recolor {
@@ -360,7 +360,7 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.COLOR_FOCUS, "Color focus", C, "Full color around the anchor, gray farther away (Breaths: the circle grows and shrinks).",
+        EffectType.COLOR_FOCUS, "Color focus", C, "Full color around the anchor, gray farther away (Breaths: the circle grows and shrinks).",
         listOf(f("radius", "Radius", 0f, 1f, 0.35f, TrackHint.WIDTH), soft(0.4f), amount("Gray", 1f, TrackHint.SATURATION), speed("Breaths", 0, 8, 0),
             ch("shape", "Shape", 0, "Circle", "Square", "Diamond", "Horizontal band", "Vertical band"), b("invert", "Gray inside", false)),
         anchor = "Center", k = recolor {
@@ -374,7 +374,7 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.HUE_CELLS, "Hue cells", C, "Patches whose hues drift apart and back.",
+        EffectType.HUE_CELLS, "Hue cells", C, "Patches whose hues drift apart and back.",
         listOf(size("Patch size", 0.4f), f("amount", "Shift", 0f, 180f, 60f, TrackHint.HUE, "%.0f°"), speed("Drifts", 1, 8, 1), seed(), f("border", "Patch borders", 0f, 1f, 0f, TrackHint.WIDTH)),
         recolor {
             val s = (0.04f + p("size") * 0.4f) * u
@@ -387,7 +387,7 @@ fun GenReg.colorFx() {
         },
     )
     fx(
-        ModType.BRIGHT_WAVE, "Brightness wave", C, "Bands of light rolling across the element.",
+        EffectType.BRIGHT_WAVE, "Brightness wave", C, "Bands of light rolling across the element.",
         listOf(amount(def = 0.4f), f("length", "Wave length", 0.05f, 1f, 0.4f, TrackHint.WIDTH), ang(def = 90f).copy(visible = { it("shape").toInt() == 0 }), speed("Waves", -6, 6, 1), ch("shape", "Wave shape", 0, "Stripes", "Rings", "Spokes")),
         anchor = "Center", k = recolor {
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
@@ -402,9 +402,9 @@ fun GenReg.colorFx() {
 
 /** Filter looks of the fourth set. */
 fun GenReg.filterFx() {
-    val F = ModGroup.FILTER
+    val F = EffectGroup.FILTER
     fx(
-        ModType.DUOTONE, "Duotone", F, "Two colors only: dark tones to one, light tones to the other.",
+        EffectType.DUOTONE, "Duotone", F, "Two colors only: dark tones to one, light tones to the other.",
         listOf(f("contrast", "Contrast", -1f, 1f, 0.2f, TrackHint.CONTRAST), amount(def = 1f), speed("Swaps", 0, 4, 0), f("balance", "Balance", -0.5f, 0.5f, 0f, TrackHint.EXPOSURE)),
         recolor {
             val bal = p("balance")
@@ -416,7 +416,7 @@ fun GenReg.filterFx() {
         colors = listOf(col("dark", "Dark", 0xFF1A1A6E), col("light", "Light", 0xFFFF6F91)),
     )
     fx(
-        ModType.CYANOTYPE, "Cyanotype", F, "The blue of an old sun print, with a little paper grain.",
+        EffectType.CYANOTYPE, "Cyanotype", F, "The blue of an old sun print, with a little paper grain.",
         listOf(amount(def = 1f), f("grain", "Grain", 0f, 1f, 0.3f, TrackHint.NOISE)),
         recolor {
             val gr = p("grain") * 0.12f
@@ -426,7 +426,7 @@ fun GenReg.filterFx() {
         colors = listOf(col("dark", "Print color", 0xFF0B2A5B), col("light", "Paper", 0xFFE8F1F8)),
     )
     fx(
-        ModType.TWO_STRIP, "Two-strip color", F, "The look of the earliest color film: only two colors, red and cyan.",
+        EffectType.TWO_STRIP, "Two-strip color", F, "The look of the earliest color film: only two colors, red and cyan.",
         listOf(amount(def = 1f), ch("pair", "Strips", 0, "Red and cyan", "Orange and blue", "Green and magenta", "Gold and violet"), f("sat", "Strength of the colors", 0f, 2f, 1f, TrackHint.SATURATION)),
         recolor {
             val pair = i("pair").coerceIn(0, STRIP_PAIRS.size - 1); val m = STRIP_PAIRS[pair]; val sk = p("sat")
@@ -439,7 +439,7 @@ fun GenReg.filterFx() {
         },
     )
     fx(
-        ModType.EXPIRED_FILM, "Expired film", F, "Faded, drifting color casts and grain of old film stock.",
+        EffectType.EXPIRED_FILM, "Expired film", F, "Faded, drifting color casts and grain of old film stock.",
         listOf(amount(def = 0.8f), speed("Drifts", 0, 8, 1), seed(), f("cast", "Cast hue", 0f, 360f, 0f, TrackHint.HUE, "%.0f°")),
         recolor {
             val cast = fromHsv(hash(1, 2) + 0.08f * sin(TAU * sp * t) + p("cast") / 360f, 0.5f, 1f)
@@ -453,7 +453,7 @@ fun GenReg.filterFx() {
         },
     )
     fx(
-        ModType.NIGHT_CITY, "Night city", F, "Deep blue shadows and highlights in the color of the city lights.",
+        EffectType.NIGHT_CITY, "Night city", F, "Deep blue shadows and highlights in the color of the city lights.",
         listOf(amount(def = 0.9f), ch("city", "City lights", 0, "Magenta", "Cyan", "Amber", "Acid green"), f("contrast", "Contrast", 0.3f, 3f, 1.3f, TrackHint.CONTRAST, "×%.1f")),
         recolor {
             val q = CITY_LIGHTS[i("city").coerceIn(0, CITY_LIGHTS.size - 1)]; val con = p("contrast")
@@ -465,7 +465,7 @@ fun GenReg.filterFx() {
         },
     )
     fx(
-        ModType.BW_FILM, "Grainy black & white", F, "Black and white film with contrast and moving grain.",
+        EffectType.BW_FILM, "Grainy black & white", F, "Black and white film with contrast and moving grain.",
         listOf(f("contrast", "Contrast", 0f, 1f, 0.5f, TrackHint.CONTRAST), f("grain", "Grain", 0f, 1f, 0.4f, TrackHint.NOISE), speed("Grain changes / loop", 0, 24, 12), ch("tone", "Tone", 0, "Neutral", "Sepia", "Selenium", "Cold blue", "Green")),
         recolor {
             val k = 1f + p("contrast") * 1.5f; val gr = p("grain") * 0.3f; val fr0 = if (sp == 0) 0 else step(n)
@@ -475,7 +475,7 @@ fun GenReg.filterFx() {
         },
     )
     fx(
-        ModType.MATTE_FADE, "Matte fade", F, "Lifted blacks and softened whites for a flat, filmic look.",
+        EffectType.MATTE_FADE, "Matte fade", F, "Lifted blacks and softened whites for a flat, filmic look.",
         listOf(f("lift", "Lift blacks", 0f, 1f, 0.5f, TrackHint.EXPOSURE), amount(def = 1f),
             f("white", "Whites", 0.5f, 1f, 0.94f, TrackHint.EXPOSURE), f("sat", "Color left", 0f, 1.5f, 0.85f, TrackHint.SATURATION)),
         recolor {
@@ -486,7 +486,7 @@ fun GenReg.filterFx() {
         colors = listOf(col("tint", "Color of the blacks", 0xFFFFFFFF)),
     )
     fx(
-        ModType.SUN_BLEACHED, "Sun bleached", F, "Washed out by the sun: pale, warm and soft.",
+        EffectType.SUN_BLEACHED, "Sun bleached", F, "Washed out by the sun: pale, warm and soft.",
         listOf(amount(def = 0.8f), ch("tone", "Fades to", 0, "Warm", "Cool", "Pink", "Yellow"),
             f("sat", "Color left", 0f, 1f, 0.55f, TrackHint.SATURATION)) + slope("Bleached from one side"),
         recolor {
@@ -500,7 +500,7 @@ fun GenReg.filterFx() {
         },
     )
     fx(
-        ModType.UNDERWATER_TINT, "Underwater", F, "Blue-green water that swallows the reds deeper down, with flickering light.",
+        EffectType.UNDERWATER_TINT, "Underwater", F, "Blue-green water that swallows the reds deeper down, with flickering light.",
         listOf(f("depth", "Depth", 0f, 1f, 0.5f), speed("Ripples", 0, 4, 1),
             ch("water", "Water", 0, "Sea", "Lagoon", "Deep sea", "Pond"), f("light", "Light ripples", 0f, 4f, 1f, TrackHint.EXPOSURE, "×%.1f").copy(visible = { it("speed") > 0f }),
             f("scale", "Ripple size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.1f").copy(visible = { it("speed") > 0f })),
@@ -516,7 +516,7 @@ fun GenReg.filterFx() {
         },
     )
     fx(
-        ModType.GOLDEN_HOUR, "Golden hour", F, "Warm, low sunlight from one side.",
+        EffectType.GOLDEN_HOUR, "Golden hour", F, "Warm, low sunlight from one side.",
         listOf(amount(def = 0.8f), ang("angle", "Sun from", -150f), ch("tone", "Light", 0, "Golden", "Rosy dawn", "Blue hour", "Red sunset"), speed("Orbits", -4, 4, 0)),
         recolor {
             val a = Math.toRadians((p("angle") + 360f * sp * t).toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
@@ -528,7 +528,7 @@ fun GenReg.filterFx() {
         },
     )
     fx(
-        ModType.MOONLIGHT, "Moonlight", F, "Cool, dim, silvery night light.",
+        EffectType.MOONLIGHT, "Moonlight", F, "Cool, dim, silvery night light.",
         listOf(amount(def = 0.9f), ch("moon", "Moon", 0, "Silver", "Blood moon", "Harvest moon", "Green"),
             f("sat", "Color left", 0f, 1f, 0.3f, TrackHint.SATURATION)) + slope("Shines from one side"),
         recolor {
@@ -542,7 +542,7 @@ fun GenReg.filterFx() {
         },
     )
     fx(
-        ModType.TERMINAL_GREEN, "Terminal green", F, "Green monochrome of an old monitor, with scanlines.",
+        EffectType.TERMINAL_GREEN, "Terminal green", F, "Green monochrome of an old monitor, with scanlines.",
         listOf(amount(def = 1f), f("lines", "Scanlines", 0f, 1f, 0.5f, TrackHint.OPACITY), ch("dir", "Lines run", 0, "Across", "Down", "Diagonal"),
             f("gap", "Line spacing", 0.5f, 4f, 1f, TrackHint.WIDTH, "×%.1f"), speed("Line rolls", -8, 8, 0)),
         recolor {
@@ -556,7 +556,7 @@ fun GenReg.filterFx() {
         },
     )
     fx(
-        ModType.ANAGLYPH, "Anaglyph 3D", F, "Red / cyan 3D glasses look (Wobbles: the depth breathes).",
+        EffectType.ANAGLYPH, "Anaglyph 3D", F, "Red / cyan 3D glasses look (Wobbles: the depth breathes).",
         listOf(f("amount", "Depth", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Wobbles", 0, 8, 0), ang(def = 0f), ch("glasses", "Glasses", 0, "Red / cyan", "Green / magenta", "Amber / blue")),
         pass {
             val d = amt * 0.02f * u * (if (sp == 0) 1f else 0.6f + 0.4f * sin(TAU * sp * t))
@@ -575,7 +575,7 @@ fun GenReg.filterFx() {
         clip = false,
     )
     fx(
-        ModType.SOFT_FOCUS, "Soft focus", F, "A dreamy glow: a blurred copy laid over in screen mode.",
+        EffectType.SOFT_FOCUS, "Soft focus", F, "A dreamy glow: a blurred copy laid over in screen mode.",
         listOf(amount(def = 0.6f), f("radius", "Blur", 0f, 1f, 0.4f, TrackHint.SOFTNESS), speed("Breaths", 0, 8, 0),
             ch("glow", "Glow", 0, "Screen", "Lighten", "Overlay", "Soft light")),
         draw { c, p ->
@@ -592,7 +592,7 @@ fun GenReg.filterFx() {
         colors = listOf(col("tint", "Glow color", 0xFFFFFFFF)),
     )
     fx(
-        ModType.LOFI, "Lo-fi", F, "Flat contrast, warm cast, fewer color steps and color noise.",
+        EffectType.LOFI, "Lo-fi", F, "Flat contrast, warm cast, fewer color steps and color noise.",
         listOf(amount(def = 0.8f), speed("Noise changes / loop", 0, 24, 8),
             n("steps", "Color steps", 2, 24, 12, TrackHint.PLAIN), f("grain", "Color noise", 0f, 4f, 1f, TrackHint.NOISE, "×%.1f"), ch("cast", "Cast", 0, "Warm", "Cool", "Green", "None")),
         recolor {
@@ -607,7 +607,7 @@ fun GenReg.filterFx() {
         },
     )
     fx(
-        ModType.LOW_KEY, "Low key", F, "Dark and dramatic: deep shadows, bright highlights only near the light.",
+        EffectType.LOW_KEY, "Low key", F, "Dark and dramatic: deep shadows, bright highlights only near the light.",
         listOf(amount(def = 0.8f), f("size", "Light size", 0.2f, 3f, 1f, TrackHint.WIDTH, "×%.1f"), f("floor", "Light outside", 0f, 1f, 0.3f, TrackHint.EXPOSURE)),
         anchor = "Light", k = recolor {
             val sz = p("size"); val drop = 1f - p("floor")
@@ -620,7 +620,7 @@ fun GenReg.filterFx() {
         },
     )
     fx(
-        ModType.NEGATIVE_FILM, "Film negative", F, "The orange-cast negative of color film (Flips: negative and back).",
+        EffectType.NEGATIVE_FILM, "Film negative", F, "The orange-cast negative of color film (Flips: negative and back).",
         listOf(amount(def = 1f), speed("Flips", 0, 8, 0),
             ch("base", "Film base", 0, "Orange", "Clear", "Blue", "Rose"), f("contrast", "Contrast", 0.3f, 2.5f, 1f, TrackHint.CONTRAST, "×%.1f")) + across(),
         recolor {

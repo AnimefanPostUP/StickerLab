@@ -196,7 +196,7 @@ object Props {
             "m" -> if (p.size >= 5) { if (p[4] == "offset") OFFSET_SPEC else MotionSpecs.spec(p[3])?.param(p[4]) ?: MotionSpecs.WEIGHTS.firstOrNull { it.key == p[4] } ?: MoreMotionSpecs.param(p[3], p[4]) } else null
             "x" -> if (p.size >= 5) {
                 if (p[4] == "@opacity") OPACITY_SPEC else if (p[4] == "@offset") EFFECT_OFFSET_SPEC
-                else el?.mod(p[3])?.let { m -> m.spec.param(p[4]) ?: if (m.type == ModType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.spec(m, p[4]) else null }
+                else el?.mod(p[3])?.let { m -> m.spec.param(p[4]) ?: if (m.type == EffectType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.spec(m, p[4]) else null }
             } else null
             "p" -> ParticleSpecs.param(p[3])
             else -> null
@@ -503,8 +503,8 @@ object Props {
     }
 
     /** The name of a Node effect's node value ("Noise texture: Scale"), null for other effects. */
-    private fun nodeLabel(m: VisualMod, key: String): String? =
-        if (m.type == ModType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.label(m, key) else null
+    private fun nodeLabel(m: Effect, key: String): String? =
+        if (m.type == EffectType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.label(m, key) else null
 
     /** False when the element / effect / anchor of [path] no longer exists. */
     fun exists(doc: AnimDoc, path: String): Boolean {

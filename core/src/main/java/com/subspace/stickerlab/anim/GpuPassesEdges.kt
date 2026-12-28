@@ -5,7 +5,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -24,8 +24,8 @@ uniform float4 tdc;
 uniform float2 tdl[$TENDRILS];
 """
 
-    val DIST: Map<ModType, DistPort> = mapOf(
-        ModType.SHADOW_TENDRILS to DistPort(Port("""
+    val DIST: Map<EffectType, DistPort> = mapOf(
+        EffectType.SHADOW_TENDRILS to DistPort(Port("""
     float4 s = here(p);
     float4 o = float4(0.0);
     if (!none(s)) {
@@ -64,8 +64,8 @@ uniform float2 tdl[$TENDRILS];
     )
 
     /** On the outline's distances too, but with [GpuFast.passes]: on the CPU without. */
-    val OUTLINED: Map<ModType, DistPort> = mapOf(
-        ModType.SMOLDER to DistPort(Port("""
+    val OUTLINED: Map<EffectType, DistPort> = mapOf(
+        EffectType.SMOLDER to DistPort(Port("""
     float4 s = here(p);
     float fl = 0.6 + 0.4 * gnoise(x / A.y + 1.5 * cos(T * A.z * t), y / A.y + 1.5 * sin(T * A.z * t), 4.0);
     if (!none(s)) {

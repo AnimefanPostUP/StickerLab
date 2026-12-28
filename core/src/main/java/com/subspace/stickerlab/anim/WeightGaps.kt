@@ -1,6 +1,6 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.WeightMap
 import java.util.PriorityQueue
 import kotlin.math.hypot
@@ -225,7 +225,7 @@ object WeightGaps {
      * Every bone lets go of what it only reaches across a gap: its share shrinks the longer the way to it through the
      * picture is than the straight one, to nothing where there is no way. The other bones there take over.
      */
-    fun cut(m: WeightMap, f: FloatArray, channels: List<String>, rig: Rig, mask: PictureMask) {
+    fun cut(m: WeightMap, f: FloatArray, channels: List<String>, boneSystem: BoneSystem, mask: PictureMask) {
         if (mask.empty) return
         val res = m.res; val n = mask.n; val ch = channels.size
         val has = mask.cells(res); val own = mask.own(res)
@@ -233,8 +233,8 @@ object WeightGaps {
         val e = 3f * max((m.x1 - m.x0) / n, (m.y1 - m.y0) / n)
         val keep = Array(ch) { FloatArray(res * res) { 1f } }
         channels.forEachIndexed { c, id ->
-            val b = rig.bone(id) ?: return@forEachIndexed
-            val a = rig.joint(b.a) ?: return@forEachIndexed; val z = rig.joint(b.b) ?: return@forEachIndexed
+            val b = boneSystem.bone(id) ?: return@forEachIndexed
+            val a = boneSystem.joint(b.a) ?: return@forEachIndexed; val z = boneSystem.joint(b.b) ?: return@forEachIndexed
             val way = mask.wayFrom(m, a.x, a.y, z.x, z.y)
             for (p in 0 until res * res) {
                 if (!has[p]) continue

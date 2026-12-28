@@ -27,4 +27,4 @@
 - [Element, Motion & Bones](img/overview-element-motion.png)
 - [FX](img/overview-fx.png)
 - [Node editor](img/overview-nodes.png)
-- [Resources & Output](img/overview-resources-output.png)
+- [Library & Output](img/overview-resources-output.png)

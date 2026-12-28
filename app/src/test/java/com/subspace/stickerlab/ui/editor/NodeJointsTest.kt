@@ -4,9 +4,9 @@ import androidx.compose.ui.geometry.Offset
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,7 +20,7 @@ class NodeJointsTest {
     private fun node(id: String, x: Float) = GNode(id, NodeLib.EFFECTS, x, 0f)
     private fun link(a: String, b: String) = GLink(a, o, b, i)
     private fun delete(g: NodeGraph, vararg ids: String) =
-        deleteLeavingJoints(VisualMod.create(ModType.NODE_FX).copy(graph = g), ScopeView(g, null, { NodeLayout.of(it, prop) }, { Offset.Zero }), ids.toSet()).graph!!
+        deleteLeavingJoints(Effect.create(EffectType.NODE_FX).copy(graph = g), ScopeView(g, null, { NodeLayout.of(it, prop) }, { Offset.Zero }), ids.toSet()).graph!!
 
     private val chain = NodeGraph(
         nodes = listOf(node("a", 0f), node("b", 400f), node("c", 800f), node("d", 1200f), node("e", 1200f)),

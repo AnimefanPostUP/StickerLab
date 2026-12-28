@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
-/** Grab passes with motion and of earlier frames; Depth nodes on elements and the Depth output (CPU). */
+/** Grab writes with motion and of earlier frames; Depth nodes on elements and the Depth output (CPU). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
@@ -22,7 +22,7 @@ class GrabTimeDepthTest {
     private val frames = 12
 
     private fun fx(g: NodeGraph, params: Map<String, Float> = emptyMap(), colors: Map<String, Int> = emptyMap()) =
-        VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params, colors = colors, blend = ModBlend.REPLACE, clip = false)
+        Effect.create(EffectType.NODE_FX).copy(graph = g, params = params, colors = colors, blend = ModBlend.REPLACE, clip = false)
 
     private fun store(vararg p: Pair<String, Float>) =
         fx(NodeGraph(listOf(GNode("s", Grabs.STORE, ref = "G"), GNode("o", NodeLib.OUTPUT))), p.associate { "s." + it.first to it.second })
@@ -36,12 +36,12 @@ class GrabTimeDepthTest {
         NodeGraph(listOf(GNode("d", NodeLib.DEPTH), GNode("o", NodeLib.OUTPUT)), listOf(GLink("d", "depth", "o", "color"))), mapOf("d.of" to of.toFloat()),
     )
 
-    private fun el(id: String, x: Float = 0.4f, size: Float = 0.3f, mods: List<VisualMod> = emptyList(), motion: MotionSettings = MotionSettings(), visible: Boolean = true, depth: Float = 0f) = Element(
+    private fun el(id: String, x: Float = 0.4f, size: Float = 0.3f, mods: List<Effect> = emptyList(), motion: MotionSettings = MotionSettings(), visible: Boolean = true, depth: Float = 0f) = Element(
         id = id, kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
         transform = Transform(x = x, y = 0.5f, size = size, depth = depth), mods = mods, visible = visible, motion = motion,
     )
 
-    private fun doc(vararg els: Element, camera: List<VisualMod> = emptyList(), fov: Float = 0f) =
+    private fun doc(vararg els: Element, camera: List<Effect> = emptyList(), fov: Float = 0f) =
         AnimDoc(version = Migration.VERSION, elements = els.toList(), output = OutputSettings(frames = frames))
             .let { d -> d.copy(camera = d.camera.copy(mods = camera, lens = if (fov > 0f) mapOf("fov" to fov) else emptyMap())) }
 

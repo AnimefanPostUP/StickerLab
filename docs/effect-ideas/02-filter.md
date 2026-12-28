@@ -1,4 +1,4 @@
-# Effect ideas 02 — Filters (ModGroup.FILTER)
+# Effect ideas 02 — Filters (EffectGroup.FILTER)
 
 85 new look filters: whole-image treatments, camera-style grades, retro hardware and film looks.
 Format: **Title** · `ENUM_NAME` · kernel kind — what it does.

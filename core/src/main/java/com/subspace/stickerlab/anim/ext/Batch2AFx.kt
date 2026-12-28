@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -31,17 +31,17 @@ private val WORD_REWARD = b2Word("REWARD")
 private val WORD_OK = b2Word("OK")
 
 internal fun GenReg.batch2AFx() {
-    val S = ModGroup.STYLIZE
+    val S = EffectGroup.STYLIZE
     fun base(vararg more: com.subspace.stickerlab.data.ParamSpec) = listOf(amount(def = 1f)) + more
 
     // 1 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.SPIRAL_PORTRAIT, "Spiral portrait", S,
+        EffectType.SPIRAL_PORTRAIT, "Spiral portrait", S,
         "One continuous spiral line that swells where the picture is dark (Speed: the spiral turns).",
         base(size("Line spacing", 0.5f), speed(),
             n("arms", "Spiral arms", 1, 8, 1, TrackHint.PLAIN), f("weight", "Line thickness", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), ch("shape", "Spiral shape", 0, "Round", "Square", "Diamond")),
         pass {
-            val v = b2Values(this, ModType.SPIRAL_PORTRAIT)
+            val v = b2Values(this, EffectType.SPIRAL_PORTRAIT)
             val arms = v[12]; val weight = v[13]; val shape = v[14].toInt()
             val gap = v[1]; val ph = v[2]
             val ink = col("color"); val paper = col("color2")
@@ -66,12 +66,12 @@ internal fun GenReg.batch2AFx() {
 
     // 2 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.HALFTONE_TRIANGLES, "Halftone triangles", S,
+        EffectType.HALFTONE_TRIANGLES, "Halftone triangles", S,
         "A grid of turning triangles that grow where the picture is dark.",
         base(size("Triangle size", 0.5f), speed(), b("colored", "Picture colors", true),
             n("sides", "Corners", 3, 8, 3, TrackHint.PLAIN), f("big", "Fill of the grid", 0.4f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), ang("turn", "Grid angle", 0f)),
         pass {
-            val v = b2Values(this, ModType.HALFTONE_TRIANGLES)
+            val v = b2Values(this, EffectType.HALFTONE_TRIANGLES)
             val sides = v[12].toInt(); val big = v[13]
             val cell = v[1]; val ph = v[2]; val colored = v[3] > 0.5f
             val ink = col("color"); val paper = col("color2")
@@ -101,12 +101,12 @@ internal fun GenReg.batch2AFx() {
 
     // 3 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.TYPO_PORTRAIT, "Typographic portrait", S,
+        EffectType.TYPO_PORTRAIT, "Typographic portrait", S,
         "The picture set in letters that turn bolder where it is dark (Speed: letters are retyped).",
         base(size("Letter size", 0.5f), speed(), b("colored", "Picture colors", true), seed(),
             ch("chars", "Characters", 0, "Letters", "Numbers", "0 and 1", "Symbols"), f("bold", "Boldness", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), ang("turn", "Text angle", 0f)),
         pass {
-            val v = b2Values(this, ModType.TYPO_PORTRAIT)
+            val v = b2Values(this, EffectType.TYPO_PORTRAIT)
             val chars = v[12].toInt(); val bold = v[13]
             val cw = v[1]; val ch = cw * 1.45f; val step = v[2].toInt(); val colored = v[3] > 0.5f
             val ink = col("color"); val paper = col("color2")
@@ -142,12 +142,12 @@ internal fun GenReg.batch2AFx() {
 
     // 4 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.EMOJI_MOSAIC, "Emoji mosaic", S,
+        EffectType.EMOJI_MOSAIC, "Emoji mosaic", S,
         "Little wiggling emoji (hearts, smileys, drops, ghosts and more), each picked by the local color.",
         base(size("Emoji size", 0.5f), speed("Wiggles / loop"),
             ch("only", "Emoji", 0, "By color", "Hearts", "Smileys", "Clovers", "Drops", "Monsters", "Ghosts", "Bombs"), f("wiggle", "Wiggle", 0f, 1.5f, 0.3f), f("tint", "Picture color", 0f, 1f, 0.22f, TrackHint.SATURATION)),
         pass {
-            val v = b2Values(this, ModType.EMOJI_MOSAIC)
+            val v = b2Values(this, EffectType.EMOJI_MOSAIC)
             val only = v[12].toInt(); val wiggle = v[13]; val tint = v[14]
             val cell = v[1]; val ph = v[2]
             val tmp = FloatArray(3)
@@ -219,12 +219,12 @@ internal fun GenReg.batch2AFx() {
 
     // 5 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.COLOR_CHIPS, "Color chip swatches", S,
+        EffectType.COLOR_CHIPS, "Color chip swatches", S,
         "Paint sample cards, each in the local average color, flipping now and then.",
         base(size("Card size", 0.5f), speed("Flips / loop"),
             ch("way", "Cards flip", 0, "Sideways", "Head over heels"), b("label", "Printed label", true), f("shadow", "Shadow", 0f, 1f, 0.35f, TrackHint.OPACITY), ang("turn", "Card angle", 0f)),
         pass {
-            val v = b2Values(this, ModType.COLOR_CHIPS)
+            val v = b2Values(this, EffectType.COLOR_CHIPS)
             val label = v[12] > 0.5f; val shadow = v[13]; val over = v[14] > 0.5f
             val cw = v[1]; val ch = cw * 1.3f; val ph = v[2]; val moving = v[3] > 0.5f
             b2 {
@@ -253,12 +253,12 @@ internal fun GenReg.batch2AFx() {
 
     // 6 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.COMIC_PANEL_SPLIT, "Comic panel split", S,
+        EffectType.COMIC_PANEL_SPLIT, "Comic panel split", S,
         "A comic page: the picture cut into slanted panels with gutters, each zooming in on its part.",
         base(f("zoom", "Panel zoom", 0f, 1f, 0.5f), speed(), seed(),
             f("slant", "Panel slant", -2.5f, 2.5f, 1f, TrackHint.PLAIN, "×%.2f"), f("gutter", "Gutter width", 0.2f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), n("rays", "Background rays", 4, 80, 26, TrackHint.PLAIN), ang("turn", "Page tilt", 0f)),
         pass {
-            val v = b2Values(this, ModType.COMIC_PANEL_SPLIT)
+            val v = b2Values(this, EffectType.COMIC_PANEL_SPLIT)
             val slant = v[12]; val rays = v[13]
             val e = v[0]; val line = v[1]; val ph = v[2]; val zoomBy = v[3]
             val pad = e * 0.07f
@@ -296,12 +296,12 @@ internal fun GenReg.batch2AFx() {
 
     // 7 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.MANGA_TONE, "Manga screentone", S,
+        EffectType.MANGA_TONE, "Manga screentone", S,
         "Black and white manga: dotted and hatched tones, with focus lines rushing in around the picture.",
         base(size("Tone size", 0.5f), f("lines", "Focus lines", 0f, 1f, 0.8f), speed(), seed(),
             n("count", "Focus line count", 12, 160, 72, TrackHint.PLAIN), f("near", "Focus lines start", 0.1f, 1.2f, 0.55f, TrackHint.WIDTH), f("outline", "Outline", 0f, 5f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
-            val v = b2Values(this, ModType.MANGA_TONE)
+            val v = b2Values(this, EffectType.MANGA_TONE)
             val count = v[12]; val near = v[14]
             val e = v[0]; val cell = v[1]; val ph = v[2]; val st = v[3].toInt(); val lines = v[4]
             val edge = max(1f, e * 0.018f) * v[13]
@@ -342,12 +342,12 @@ internal fun GenReg.batch2AFx() {
 
     // 8 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.PULP_COVER, "Pulp cover", S,
+        EffectType.PULP_COVER, "Pulp cover", S,
         "A yellowed pulp magazine cover: red masthead, strong misregistered inks and halftone dots.",
         base(size("Dot size", 0.5f), speed("Misprint wobbles"), seed(),
             f("shift", "Misprint", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), ch("word", "Title", 0, "PULP", "CRIME", "SPACE", "SHOCK"), b("badge", "Price badge", true), ang("turn", "Page tilt", 0f)),
         pass {
-            val v = b2Values(this, ModType.PULP_COVER)
+            val v = b2Values(this, EffectType.PULP_COVER)
             val name = when (v[12].toInt()) { 1 -> WORD_CRIME; 2 -> WORD_SPACE; 3 -> WORD_SHOCK; else -> WORD_PULP }; val badge = v[13] > 0.5f
             val e = v[0]; val cell = v[1]; val off = v[2]
             val l = bounds.left - e * 0.1f; val tp = bounds.top - e * 0.26f; val r = bounds.right + e * 0.1f; val bt = bounds.bottom + e * 0.13f
@@ -394,12 +394,12 @@ internal fun GenReg.batch2AFx() {
 
     // 9 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.NEWSPAPER_DOTS, "Newspaper dots", S,
+        EffectType.NEWSPAPER_DOTS, "Newspaper dots", S,
         "Coarse black halftone on gray newsprint, the ink spreading and bleeding at the dot edges.",
         base(size("Dot size", 0.5f), f("spread", "Ink spread", 0f, 1f, 0.5f), speed("Ink breathes"), seed(),
             ch("shape", "Printed as", 0, "Dots", "Lines", "Squares"), f("heavy", "Ink amount", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), ang("turn", "Dot angle", 0f)),
         pass {
-            val v = b2Values(this, ModType.NEWSPAPER_DOTS)
+            val v = b2Values(this, EffectType.NEWSPAPER_DOTS)
             val heavy = v[12]; val shape = v[13].toInt(); val tint = col("color")
             val tr = rf(tint); val tg = gf(tint); val tb = bf(tint)
             val cell = v[1]; val ph = v[2]
@@ -431,13 +431,13 @@ internal fun GenReg.batch2AFx() {
 
     // 10 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.RETRO_AD, "Retro ad", S,
+        EffectType.RETRO_AD, "Retro ad", S,
         "Fifties advertising: flat cheerful colors, misprinted outlines and a turning sunburst behind.",
         base(speed("Sunburst turns"), b("rays", "Sunburst", true),
             n("count", "Sunburst rays", 3, 40, 14, TrackHint.PLAIN).copy(visible = { k -> Math.round(k("rays")) == 1 }), f("twist", "Curved rays", -4f, 4f, 0f).copy(visible = { k -> Math.round(k("rays")) == 1 }),
             f("keep", "Picture colors", 0f, 1f, 0f, TrackHint.SATURATION), f("outline", "Outline", 0.3f, 5f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
-            val v = b2Values(this, ModType.RETRO_AD)
+            val v = b2Values(this, EffectType.RETRO_AD)
             val count = v[12]; val twist = v[13]; val keep = v[14]; val line = col("color2")
             val e = v[0]; val d = v[1]; val off = v[2]; val ph = v[3]
             val ray = col("color"); val rays = i("rays") == 1
@@ -475,12 +475,12 @@ internal fun GenReg.batch2AFx() {
 
     // 11 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.WANTED_PRINT, "Wanted poster print", S,
+        EffectType.WANTED_PRINT, "Wanted poster print", S,
         "A sepia wanted poster with torn, scorched edges around the picture, lit by a flickering lamp.",
         base(f("tear", "Torn edges", 0f, 1f, 0.6f), speed("Flickers / loop"), seed(),
             ch("word", "Headline", 0, "WANTED", "MISSING", "FAMOUS", "WINNER"), f("burn", "Scorched edges", 0.05f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), ang("turn", "Poster tilt", 0f)),
         pass {
-            val v = b2Values(this, ModType.WANTED_PRINT)
+            val v = b2Values(this, EffectType.WANTED_PRINT)
             val name = when (v[12].toInt()) { 1 -> WORD_MISSING; 2 -> WORD_FAMOUS; 3 -> WORD_WINNER; else -> WORD_WANTED }; val burn = v[13]
             val e = v[0]; val light = v[1]
             val l = bounds.left - e * 0.13f; val tp = bounds.top - e * 0.27f; val r = bounds.right + e * 0.13f; val bt = bounds.bottom + e * 0.27f
@@ -520,12 +520,12 @@ internal fun GenReg.batch2AFx() {
 
     // 12 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.PASSPORT_PHOTO, "Passport photo", S,
+        EffectType.PASSPORT_PHOTO, "Passport photo", S,
         "A flat flash photo on a blue backdrop, with a white print border and a round ink stamp.",
         base(size("Stamp size", 0.5f), speed("Flashes / loop"), seed(),
             ch("place", "Stamp", 0, "Bottom right", "Bottom left", "Top left", "Top right", "None"), ang("stampAngle", "Stamp angle", 20f).copy(visible = { k -> Math.round(k("place")) != 4 }), f("border", "White border", 0.2f, 5f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
-            val v = b2Values(this, ModType.PASSPORT_PHOTO)
+            val v = b2Values(this, EffectType.PASSPORT_PHOTO)
             val place = v[12].toInt(); val border = v[13]; val sc = v[14]; val ss = v[15]
             val e = v[0]; val flash = v[1]; val sr = v[2]
             val back = col("color"); val stamp = col("color2")
@@ -567,12 +567,12 @@ internal fun GenReg.batch2AFx() {
 
     // 13 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.MUGSHOT_LINES, "Mugshot lines", S,
+        EffectType.MUGSHOT_LINES, "Mugshot lines", S,
         "A booking photo: a height chart on the wall behind and a number board held in front.",
         base(size("Line spacing", 0.5f), speed("Board sways"), seed(),
             b("board", "Number board", true), n("number", "Number (0 = by seed)", 0, 9999, 0, TrackHint.PLAIN).copy(visible = { k -> Math.round(k("board")) == 1 }), f("marks", "Line strength", 0f, 1.3f, 1f, TrackHint.OPACITY, "×%.2f")),
         pass {
-            val v = b2Values(this, ModType.MUGSHOT_LINES)
+            val v = b2Values(this, EffectType.MUGSHOT_LINES)
             val shown = v[12] > 0.5f; val marks = v[13]
             val e = v[0]; val gap = v[1]; val sway = v[2]; val number = v[3].toInt()
             val wall = col("color")
@@ -620,12 +620,12 @@ internal fun GenReg.batch2AFx() {
 
     // 14 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.SUN_PRINT, "Cyanotype sun print", S,
+        EffectType.SUN_PRINT, "Cyanotype sun print", S,
         "The shape bleached white on deep blue paper, framed by swaying fern silhouettes.",
         base(f("leaves", "Ferns", 0f, 1f, 0.8f), speed("Sways / loop"), seed(),
             n("count", "Fern count", 1, 12, 6, TrackHint.PLAIN), f("big", "Fern size", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("swing", "Sway strength", 0f, 1f, 0.16f)),
         pass {
-            val v = b2Values(this, ModType.SUN_PRINT)
+            val v = b2Values(this, EffectType.SUN_PRINT)
             val count = v[12].toInt(); val big = v[13]; val swing = v[14]
             val e = v[0]; val ph = v[1]; val leaves = v[2]
             val blue = col("color")
@@ -681,12 +681,12 @@ internal fun GenReg.batch2AFx() {
 
     // 15 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.XRAY_FILM, "X-ray film", S,
+        EffectType.XRAY_FILM, "X-ray film", S,
         "A blue-gray X-ray: see-through flesh, bone-bright edges, film grain and a light bar passing over.",
         base(f("glow", "Bone glow", 0f, 1f, 0.6f), speed("Scans / loop"), seed(),
             f("edges", "Bone edges", 0f, 5f, 1.2f, TrackHint.CONTRAST), f("grain", "Film grain", 0f, 0.8f, 0.12f, TrackHint.NOISE), ch("way", "Light bar moves", 0, "Down", "Sideways"), b("negative", "Reversed (dark bones)", false)),
         pass {
-            val v = b2Values(this, ModType.XRAY_FILM)
+            val v = b2Values(this, EffectType.XRAY_FILM)
             val hard = v[12]; val grainy = v[13]; val across = v[14] > 0.5f; val negative = v[15] > 0.5f
             val ph = v[1]; val st = v[2].toInt(); val d = v[3]
             val tint = col("color"); val glow = p("glow")
@@ -721,12 +721,12 @@ internal fun GenReg.batch2AFx() {
 
     // 16 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.BAYER_DITHER_WAVE, "Bayer dither wave", S,
+        EffectType.BAYER_DITHER_WAVE, "Bayer dither wave", S,
         "Ordered dithering in two inks, a wave of threshold sweeping through it.",
         base(size("Pixel size", 0.5f), f("wave", "Wave strength", 0f, 1f, 0.6f), speed("Waves / loop"),
             n("tones", "Tones", 2, 8, 3, TrackHint.PLAIN), f("length", "Wave length", 0.2f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), ang("turn", "Pixel angle", 0f)),
         pass {
-            val v = b2Values(this, ModType.BAYER_DITHER_WAVE)
+            val v = b2Values(this, EffectType.BAYER_DITHER_WAVE)
             val tones = v[12].toInt(); val length = v[13]
             val e = v[0]; val px = v[1]; val ph = v[2]; val wave = v[3]
             val dark = col("color"); val light = col("color2")
@@ -752,12 +752,12 @@ internal fun GenReg.batch2AFx() {
 
     // 17 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.BLUE_NOISE_STIPPLE, "Blue noise stipple", S,
+        EffectType.BLUE_NOISE_STIPPLE, "Blue noise stipple", S,
         "Clean, evenly spread round dots that crowd together in the dark parts (Speed: the dots reshuffle).",
         base(size("Dot size", 0.5f), speed("Shimmer"), b("colored", "Picture colors", true),
             ch("shape", "Dots", 0, "Round", "Squares", "Rings", "Crosses"), f("dot", "Dot fill", 0.4f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("dense", "Density", 0.2f, 4f, 1f, TrackHint.CONTRAST, "×%.2f")),
         pass {
-            val v = b2Values(this, ModType.BLUE_NOISE_STIPPLE)
+            val v = b2Values(this, EffectType.BLUE_NOISE_STIPPLE)
             val dotK = v[12]; val shape = v[13].toInt(); val dense = v[14]
             val cell = v[1]; val st = v[2]; val colored = v[3] > 0.5f
             val ink = col("color"); val paper = col("color2")
@@ -793,12 +793,12 @@ internal fun GenReg.batch2AFx() {
 
     // 18 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.ONE_BIT_SHADED, "One-bit shaded", S,
+        EffectType.ONE_BIT_SHADED, "One-bit shaded", S,
         "Pure black and white with old desktop fill patterns, lit by a light circling the shape.",
         base(size("Pixel size", 0.5f), f("light", "Light strength", 0f, 1f, 0.6f), speed("Light turns"),
             ch("pattern", "Fill patterns", 0, "Desktop", "Diagonal lines", "Random dots", "Flat"), b("outline", "Outline", true), f("bright", "Brightness", -0.6f, 0.6f, 0f, TrackHint.EXPOSURE)),
         pass {
-            val v = b2Values(this, ModType.ONE_BIT_SHADED)
+            val v = b2Values(this, EffectType.ONE_BIT_SHADED)
             val pattern = v[12].toInt(); val outline = v[13] > 0.5f; val bright = v[14]
             val e = v[0]; val px = v[1]; val a = v[2]; val light = v[3]
             val ink = col("color"); val paper = col("color2")
@@ -830,12 +830,12 @@ internal fun GenReg.batch2AFx() {
 
     // 19 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.TWO_BIT_GRAY, "Two-bit gray", S,
+        EffectType.TWO_BIT_GRAY, "Two-bit gray", S,
         "Chunky pixels in only four grays, the banding crawling across.",
         base(size("Pixel size", 0.5f), speed("Band crawls"),
             n("tones", "Tones", 2, 10, 4, TrackHint.PLAIN), ch("shape", "Pixels", 0, "Squares", "Round"), f("grid", "Pixel grid", 0f, 1f, 0.18f, TrackHint.OPACITY), f("wave", "Band strength", 0f, 0.6f, 0.11f), ang("turn", "Pixel angle", 0f)),
         pass {
-            val v = b2Values(this, ModType.TWO_BIT_GRAY)
+            val v = b2Values(this, EffectType.TWO_BIT_GRAY)
             val tones = v[12]; val gridK = v[13]; val wave = v[14]; val round = v[15] > 0.5f
             val cell = v[1]; val ph = v[2]
             val dark = col("color"); val light = col("color2")
@@ -862,12 +862,12 @@ internal fun GenReg.batch2AFx() {
 
     // 20 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.ATARI_RASTER_BARS, "Atari raster bars", S,
+        EffectType.ATARI_RASTER_BARS, "Atari raster bars", S,
         "A low-res sprite in front of glossy color bars that bounce up and down behind it.",
         base(size("Pixel size", 0.5f), speed("Bounces / loop"),
             n("bars", "Bars", 1, 9, 5, TrackHint.PLAIN), f("thick", "Bar thickness", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("apart", "Bar distance", 0.02f, 0.3f, 0.11f), f("bounce", "Bounce height", 0f, 1.2f, 0.55f, TrackHint.HEIGHT)),
         pass {
-            val v = b2Values(this, ModType.ATARI_RASTER_BARS)
+            val v = b2Values(this, EffectType.ATARI_RASTER_BARS)
             val count = v[12].toInt(); val apart = v[13]; val thick = v[14]; val bounce = v[15]
             val e = v[0]; val cell = v[1]; val ph = v[2]
             val back = col("color")

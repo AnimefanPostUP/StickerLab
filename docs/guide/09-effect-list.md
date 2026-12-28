@@ -43,7 +43,7 @@ variants too: many entries are not tiles of their own but variants of a similar 
 |  | Light between layers | 11 | Layer rim light, Contact shadow, Glow between layers, Layer shadows, Lamp through depth, Light shafts… |
 |  | Looks by distance | 12 | Depth view, Near & far colors, Depth outline, Hatched distance, Color at one depth, Pixels in the distance… |
 |  | Moving in depth | 8 | 3D wiggle, Dolly zoom, Depth twist, Depth reveal, Distance burns away, Speed rush… |
-| Special | Nodes, grabs & masks | 3 | Node effect, Mask, Grab pass |
+| Special | Nodes, grabs & masks | 3 | Node effect, Mask, Grab write |
 
 ### Backgrounds and scenes (187)
 
@@ -120,7 +120,7 @@ variants too: many entries are not tiles of their own but variants of a similar 
 
 ### Background styles (638)
 
-For Panels (*FX › Backgrounds*); 81 of them can also lie over the picture (*Screen space › Weather & overlays*).
+For Panels (*Effects › Backgrounds*); 81 of them can also lie over the picture (*Screen space › Weather & overlays*).
 
 | Kind | | Examples |
 |---|---|---|
@@ -186,7 +186,7 @@ For Panels (*FX › Backgrounds*); 81 of them can also lie over the picture (*Sc
 | Target | Follow & aim | Look at, Constrain, Eyes follow, Lean toward, Stretch to target, Leash |
 |  | React to a target | Shy away, Drawn to target, Grow when near |
 |  | Around a target | Circle target, Hang from target |
-| Paths & rig | Drawn paths | Linear Path, Recorded |
+| Paths & bones | Drawn paths | Linear Path, Recorded |
 
 ## Particle systems (91)
 

@@ -3,8 +3,8 @@ package com.subspace.stickerlab.anim
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.FxSwitch
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -12,9 +12,9 @@ import org.junit.Test
 /** The FX master switch hides an element's effects without touching each effect's own on / off. */
 class FxSwitchTest {
     private val mods = listOf(
-        VisualMod.create(ModType.GLOW),
-        VisualMod.create(ModType.BLUR).copy(on = false),
-        VisualMod.create(ModType.BEND),
+        Effect.create(EffectType.GLOW),
+        Effect.create(EffectType.BLUR).copy(on = false),
+        Effect.create(EffectType.BEND),
     )
 
     @Test

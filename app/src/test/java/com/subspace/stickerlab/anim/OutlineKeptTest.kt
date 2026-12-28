@@ -1,9 +1,9 @@
 package com.subspace.stickerlab.anim
 
 import android.graphics.*
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ParamKind
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,16 +27,16 @@ class OutlineKeptTest {
     private fun Bitmap.outline() = BooleanArray(s * s) { (getPixel(it % s, it / s) ushr 24) >= 128 }
 
     /** The most pixels that change sides with one setting at its least or most, at a few moments. */
-    private fun moved(t: ModType): Int {
-        val m = VisualMod.create(t)
+    private fun moved(t: EffectType): Int {
+        val m = Effect.create(t)
         val sets = listOf(m) + m.spec.params.flatMap { p ->
             val v = if (p.kind == ParamKind.CHOICE || p.kind == ParamKind.BOOL) (p.min.toInt()..minOf(p.max.toInt(), p.min.toInt() + 11)).map { it.toFloat() } else listOf(p.min, p.max)
             v.map { m.copy(params = m.params + (p.key to it)) }
         }
         var worst = 0
         for (k in sets.distinct()) for (at in floatArrayOf(0.1f, 0.6f)) {
-            val r = ModRenderer(s, s)
-            val ctx = ModContext(s, s, at, s.toFloat(), BitmapLayer(shape.copy(Bitmap.Config.ARGB_8888, true)), PointF(29f, 33f), 27f, RectF(8f, 6f, 50f, 60f))
+            val r = EffectRenderer(s, s)
+            val ctx = EffectContext(s, s, at, s.toFloat(), BitmapLayer(shape.copy(Bitmap.Config.ARGB_8888, true)), PointF(29f, 33f), 27f, RectF(8f, 6f, 50f, 60f))
             val out = (r.apply(listOf(k), ctx) as BitmapLayer).bitmap.outline()
             worst = maxOf(worst, out.indices.count { out[it] != solid[it] })
             if (worst > MOST) return worst
@@ -46,8 +46,8 @@ class OutlineKeptTest {
 
     @Test fun theyKeepIt() {
         val bad = GpuDistance.REPAINT.associateWith { moved(it) }.filter { it.value > MOST }
-        assertEquals(emptyMap<ModType, Int>(), bad)
-        assertTrue(ModType.GOLD in GpuDistance.REPAINT && ModType.BLUR !in GpuDistance.REPAINT)
+        assertEquals(emptyMap<EffectType, Int>(), bad)
+        assertTrue(EffectType.GOLD in GpuDistance.REPAINT && EffectType.BLUR !in GpuDistance.REPAINT)
     }
 
     /** Pixels at the slanted edges (a quarter clear and more is cut again by the layer). */

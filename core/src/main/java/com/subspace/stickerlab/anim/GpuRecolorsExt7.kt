@@ -4,7 +4,7 @@ import android.graphics.RuntimeShader
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
@@ -18,8 +18,8 @@ object GpuRecolorsExt7 {
     /** The message's rows (5 bits each), 7 per character, up to 9 characters. */
     private const val YD = "uniform float4 tcol;\nuniform float4 bandC;\nuniform float gly[63];\n"
 
-    val RECOLORS: Map<ModType, Port> = mapOf(
-        ModType.FILTER_SPIN to rc("""
+    val RECOLORS: Map<EffectType, Port> = mapOf(
+        EffectType.FILTER_SPIN to rc("""
     float q = cos(A.x + ((x - ctr.x) * B.x + (y - ctr.y) * B.y) / rad * A.y * 0.5);
     float pol = A.z * q * q;
     float3 v = c.rgb;
@@ -33,7 +33,7 @@ object GpuRecolorsExt7 {
             f4("B", cos(a), sin(a), g.p("dark") * 0.6f)
             f4("A", PIF * g.n * g.t, g.p("spread") * 1.5f, g.amt, g.p("sky"))
         },
-        ModType.ND_FADE to rc("""
+        EffectType.ND_FADE to rc("""
     float d = ((x - ctr.x) * A.x - (y - ctr.y) * A.y) / rad;
     if (B.y > 1.5) d = length(float2(x - ctr.x, y - ctr.y)) / rad * 2.0 - 1.0; else if (B.y > 0.5) d = abs(d) * 2.0 - 1.0;
     float cover = sm(A.z - A.w, A.z + A.w, d);
@@ -44,7 +44,7 @@ object GpuRecolorsExt7 {
             f4("B", g.p("stops") * 0.6931472f, g.i("shape").toFloat())
             color4("tint", g.col("tint"))
         },
-        ModType.TIMELAPSE_RAMP to rc("""
+        EffectType.TIMELAPSE_RAMP to rc("""
     float li = sm(0.72, 0.95, lum(c.rgb)) * A.w;
     float g2 = mix(A.x, 1.05, li);
     float3 v = c.rgb * g2 * B.xyz + float3(li * 0.1, 0.0, -li * 0.1);
@@ -63,7 +63,7 @@ object GpuRecolorsExt7 {
             f4("A", 1f - d * g.amt * 0.78f, warmK, blue, g.p("lights") * d)
             f4("B", 1f + 0.25f * warmK + q[0] * blue, 1f + 0.05f * warmK + q[1] * blue, 1f - 0.35f * warmK + q[2] * blue, 1f - 0.4f * blue)
         },
-        ModType.PHOTO_BURST_FLASH to rc("""
+        EffectType.PHOTO_BURST_FLASH to rc("""
     float qx = (x - bnd.x) / max(bnd.z - bnd.x, 1.0); float qy = (y - bnd.y) / max(bnd.w - bnd.y, 1.0);
     float yy = qy;
     if (B.x > 3.5) { yy = length(float2(2.0 * qx - 1.0, 2.0 * qy - 1.0)) * 0.7071; if (A.x < 1.5) yy = 1.0 - yy; }
@@ -84,7 +84,7 @@ object GpuRecolorsExt7 {
             f4("B", g.i("dir").toFloat())
             color4("flashC", g.col("flash"))
         },
-        ModType.DEAD_INSIDE to rc("""
+        EffectType.DEAD_INSIDE to rc("""
     float l = lum(c.rgb);
     float3 v = mix(c.rgb, float3(l), A.x * 0.92);
     v = (0.5 + (v - 0.5) * B.w) * 0.94 * C.y;
@@ -101,7 +101,7 @@ object GpuRecolorsExt7 {
             f4("B", g.bounds.top, max(1f, g.bounds.height()), g.n.toFloat(), 1f - 0.35f * drain)
             color4("fogc", g.col("fog"))
         },
-        ModType.YOU_DIED to rc("""
+        EffectType.YOU_DIED to rc("""
     float dx = (x + 0.5 - ctr.x) / (rad * 1.5); float dy = (y + 0.5 - ctr.y) / (rad * 1.5);
     float vd = sm(0.2, 1.3, sqrt(dx * dx + dy * dy));
     float dark = A.x * (0.35 + 0.65 * vd);
@@ -134,7 +134,7 @@ object GpuRecolorsExt7 {
             color4("tcol", g.col("color"))
             setFloatUniform("gly", FloatArray(63) { m1Row(text, it / 7, it % 7).toFloat() })
         },
-        ModType.BACKROOMS_HUM to rc("""
+        EffectType.BACKROOMS_HUM to rc("""
     float fl0 = 0.55 + (lum(c.rgb) - 0.5) * 0.55;
     float m = 0.35 + 0.85 * fl0;
     float fx0 = fract(x / A.y); float fy0 = fract(y / (A.y * 1.5));
@@ -152,7 +152,7 @@ object GpuRecolorsExt7 {
             f4("B", g.i("print").toFloat(), g.p("vig") * 0.85f)
             color4("tint", g.col("tint"))
         },
-        ModType.LIMINAL_FLUORESCENT to rc("""
+        EffectType.LIMINAL_FLUORESCENT to rc("""
     float l = lum(c.rgb);
     float q = C.z > 1.5 ? clamp((x - bnd.x) / max(bnd.z - bnd.x, 1.0), 0.0, 1.0) : clamp((y - C.x) / C.y, 0.0, 1.0);
     if ((C.z > 0.5 && C.z < 1.5) || C.z > 2.5) q = 1.0 - q;

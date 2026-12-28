@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
@@ -73,10 +73,10 @@ private fun m1Hex(v: Long) = v.toInt()
 
 /** Metals, stones and gems (second material set). */
 fun GenReg.material1Fx() {
-    val M = ModGroup.MATERIAL
+    val M = EffectGroup.MATERIAL
 
     fx(
-        ModType.COPPER_PATINA, "Copper patina", M, "Orange copper with turquoise oxidation creeping into the crevices.",
+        EffectType.COPPER_PATINA, "Copper patina", M, "Orange copper with turquoise oxidation creeping into the crevices.",
         m1Params(0.45f, "Creep / loop", 0, 4, 1, f("patina", "Patina", 0f, 1f, 0.5f, TrackHint.NOISE), f("crevice", "Starts at the edges", 0f, 1.2f, 0.35f), m1Size(), seed()),
         pass {
             val bv = m1Bv(); val ld = p("light"); val pat = p("patina"); val crev = p("crevice"); val pz = 1f / p("scale"); val kk = sp
@@ -100,7 +100,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.BRASS_POLISH, "Brass polish", M, "Warm yellow metal with sharp streak reflections gliding across it.",
+        EffectType.BRASS_POLISH, "Brass polish", M, "Warm yellow metal with sharp streak reflections gliding across it.",
         m1Params(0.35f, "Glints / loop", 0, 4, 1, f("streaks", "Streaks", 0f, 1f, 0.7f, TrackHint.NOISE), ang("turn", "Brushing angle", 0f), f("wide", "Glint width", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
             val bv = m1Bv(); val ld = p("light"); val st = p("streaks"); val ta = m1Rad("turn"); val ca = cos(ta); val sa = sin(ta); val gw = 7f / p("wide"); val kk = sp
@@ -122,7 +122,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.CHROME_LIQUID, "Liquid chrome", M, "Mirror metal that ripples as if molten.",
+        EffectType.CHROME_LIQUID, "Liquid chrome", M, "Mirror metal that ripples as if molten.",
         m1Params(0.5f, "Ripples / loop", 0, 4, 1, f("ripple", "Ripple", 0f, 1f, 0.6f, TrackHint.NOISE), m1Size("Ripple size"), f("soft", "Soft horizon", 0f, 0.4f, 0f, TrackHint.SOFTNESS)),
         pass {
             val bv = m1Bv(0.1f); val ld = p("light"); val rip = p("ripple"); val pz = 1f / p("scale"); val so = p("soft"); val kk = sp
@@ -147,7 +147,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.GUNMETAL, "Gunmetal", M, "Dark bluish steel with a subtle sheen.",
+        EffectType.GUNMETAL, "Gunmetal", M, "Dark bluish steel with a subtle sheen.",
         m1Params(0.35f, "Sheens / loop", 0, 4, 1, ang("turn", "Sheen angle", 0f), f("sheen", "Sheen", 0f, 4f, 1f, format = "×%.2f"), f("grain", "Grain", 0f, 5f, 1f, TrackHint.NOISE, "×%.2f")),
         pass {
             val bv = m1Bv(); val ld = p("light"); val kk = sp
@@ -168,7 +168,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.TITANIUM_ANODIZED, "Anodized titanium", M, "Rainbow-tinted metal from thin-film color (Color cycles: the hues travel around).",
+        EffectType.TITANIUM_ANODIZED, "Anodized titanium", M, "Rainbow-tinted metal from thin-film color (Color cycles: the hues travel around).",
         m1Params(0.4f, "Color cycles / loop", 0, 4, 1, f("range", "Color range", 0f, 2f, 1f, TrackHint.PLAIN), ang("hue", "Hue shift", 0f), f("sat", "Color strength", 0f, 1f, 0.7f, TrackHint.SATURATION), m1Size("Patch size")),
         pass {
             val bv = m1Bv(); val ld = p("light"); val rg = p("range"); val hs = p("hue") / 360f; val sat = p("sat"); val pz = 1f / p("scale"); val kk = sp
@@ -185,7 +185,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.ROSE_GOLD, "Rose gold", M, "Soft pink metallic with bright specular edges and a glint circling the rim.",
+        EffectType.ROSE_GOLD, "Rose gold", M, "Soft pink metallic with bright specular edges and a glint circling the rim.",
         m1Params(0.5f, "Glints / loop", 0, 4, 1, f("glint", "Glint", 0f, 2f, 0.7f), f("wide", "Glint width", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("rim", "Bright edge", 0f, 1.5f, 0.35f)),
         pass {
             val bv = m1Bv(); val ld = p("light"); val kk = sp
@@ -208,7 +208,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.HAMMERED_METAL, "Hammered metal", M, "Dimpled metal surface with small bright dents that catch the light.",
+        EffectType.HAMMERED_METAL, "Hammered metal", M, "Dimpled metal surface with small bright dents that catch the light.",
         m1Params(0.35f, "Glints / loop", 0, 4, 1, f("dent", "Dent size", 0f, 1f, 0.4f, TrackHint.WIDTH), f("depth", "Depth", 0f, 1f, 0.7f, TrackHint.PLAIN), f("round", "Dent width", 0.25f, 0.9f, 0.55f, TrackHint.WIDTH), f("share", "Dents that glint", 0f, 1f, 0.25f), seed()),
         pass {
             val bv = m1Bv(); val ld = p("light"); val kk = sp
@@ -236,7 +236,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.WROUGHT_IRON, "Wrought iron", M, "Black forged iron with a rough, pitted surface and faint hammer contours.",
+        EffectType.WROUGHT_IRON, "Wrought iron", M, "Black forged iron with a rough, pitted surface and faint hammer contours.",
         m1Params(0.5f, "Sheens / loop", 0, 4, 1, f("rough", "Roughness", 0f, 1f, 0.7f, TrackHint.NOISE), f("pits", "Pits", 0f, 0.6f, 0.22f, TrackHint.NOISE), n("rings", "Contours", 0, 12, 4, TrackHint.PLAIN), f("ring", "Contour strength", 0f, 6f, 1f, format = "×%.2f")),
         pass {
             val bv = m1Bv(); val ld = p("light"); val rough = p("rough"); val pit = 0.78f + (0.22f - p("pits")); val rings = i("rings"); val ring = if (rings == 0) 0f else p("ring"); val kk = sp
@@ -259,7 +259,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.RUSTED_SHEET, "Rusted steel sheet", M, "Rust patches growing across a steel sheet and receding over the loop.",
+        EffectType.RUSTED_SHEET, "Rusted steel sheet", M, "Rust patches growing across a steel sheet and receding over the loop.",
         m1Params(0.3f, "Growth cycles / loop", 0, 4, 1, f("rust", "Rust amount", 0f, 1f, 0.6f, TrackHint.NOISE), m1Size("Patch size"), ang("turn", "Brushing angle", 0f), f("edge", "Soft rust edge", 0.01f, 0.3f, 0.05f, TrackHint.SOFTNESS, "%.2f"), seed()),
         pass {
             val bv = m1Bv(); val ld = p("light"); val rust = p("rust"); val kk = sp
@@ -287,7 +287,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.MOLTEN_METAL, "Molten metal", M, "Bright orange liquid metal with a cooling black crust that drifts and cracks open.",
+        EffectType.MOLTEN_METAL, "Molten metal", M, "Bright orange liquid metal with a cooling black crust that drifts and cracks open.",
         m1Params(0.4f, "Flow cycles / loop", 0, 4, 1, f("crust", "Crust", 0f, 1f, 0.5f, TrackHint.NOISE), m1Size(), f("flicker", "Flicker", 0f, 0.6f, 0.1f), seed()),
         pass {
             val bv = m1Bv(); val ld = p("light"); val crust = p("crust"); val kk = sp
@@ -309,7 +309,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.MERCURY_POOL, "Mercury pool", M, "Quick-moving silver drops that merge and split on a dark pool.",
+        EffectType.MERCURY_POOL, "Mercury pool", M, "Quick-moving silver drops that merge and split on a dark pool.",
         listOf(n("drops", "Drops", 3, 12, 7), size("Drop size", 0.4f), amount(def = 1f), speed("Orbits / loop", 1, 4, 1), f("roam", "Orbit size", 0f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("dome", "Roundness", 0.2f, 3f, 1f, format = "×%.2f"), m1Light(0f), seed()),
         pass {
             val nd = i("drops").coerceIn(1, 16); val kk = n
@@ -361,7 +361,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.OPAL, "Opal", M, "Milky stone with shifting rainbow flecks inside.",
+        EffectType.OPAL, "Opal", M, "Milky stone with shifting rainbow flecks inside.",
         m1Params(0.6f, "Shimmer / loop", 0, 4, 1, f("flecks", "Flecks", 0f, 1f, 0.6f, TrackHint.NOISE), m1Size("Fleck size"), ang("hue", "Hue shift", 0f), f("sat", "Color strength", 0f, 1f, 0.55f, TrackHint.SATURATION), seed()),
         pass {
             val bv = m1Bv(0.1f); val ld = p("light"); val fl = p("flecks"); val kk = sp
@@ -387,7 +387,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.OBSIDIAN, "Obsidian", M, "Black volcanic glass with curved, sharp reflections.",
+        EffectType.OBSIDIAN, "Obsidian", M, "Black volcanic glass with curved, sharp reflections.",
         m1Params(0.5f, "Glints / loop", 0, 4, 1, f("bands", "Reflections", 0.3f, 4f, 1f, format = "×%.2f"), f("wide", "Reflection width", 0f, 0.4f, 0f, TrackHint.WIDTH), f("shine", "Reflection strength", 0f, 2f, 1f, format = "×%.2f")),
         pass {
             val bv = m1Bv(0.1f); val ld = p("light"); val kk = sp
@@ -409,7 +409,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.AMETHYST_CLUSTER, "Amethyst cluster", M, "Purple crystal facets with bright points that flash as the light turns.",
+        EffectType.AMETHYST_CLUSTER, "Amethyst cluster", M, "Purple crystal facets with bright points that flash as the light turns.",
         m1Params(0.4f, "Turns", -4, 4, 1, f("facet", "Facet size", 0f, 1f, 0.4f, TrackHint.WIDTH), f("tilt", "Facet tilt", 0f, 2.5f, 1f, format = "×%.2f"), f("edge", "Edge light", 0f, 1f, 0.22f), f("flash", "Flashes", 0f, 3f, 1.2f), seed()),
         pass {
             val bv = m1Bv(); val ld = m1Turn()
@@ -438,7 +438,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.EMERALD_CUT, "Emerald cut", M, "Deep green gem faces with step-cut reflections that flash as the light turns.",
+        EffectType.EMERALD_CUT, "Emerald cut", M, "Deep green gem faces with step-cut reflections that flash as the light turns.",
         listOf(m1Light(), amount(def = 1f), speed("Turns", -4, 4, 1), n("steps", "Steps", 2, 8, 4, com.subspace.stickerlab.data.TrackHint.PLAIN), f("tilt", "Facet tilt", 0f, 1f, 0.6f, TrackHint.PLAIN), ch("cut", "Cut", 0, "Rectangle", "Oval", "Diamond"), f("lines", "Facet lines", 0f, 4f, 1f, format = "×%.2f")),
         pass {
             val ld = m1Turn(); val steps = i("steps").coerceIn(2, 8); val tilt = p("tilt"); val cut = i("cut"); val ln = p("lines")
@@ -470,7 +470,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.LAPIS_LAZULI, "Lapis lazuli", M, "Deep blue stone with pale veins and gold pyrite flecks that wink.",
+        EffectType.LAPIS_LAZULI, "Lapis lazuli", M, "Deep blue stone with pale veins and gold pyrite flecks that wink.",
         m1Params(0.4f, "Glints / loop", 0, 4, 1, f("pyrite", "Pyrite", 0f, 1f, 0.5f, TrackHint.NOISE), f("fleck", "Fleck size", 1f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("veins", "Veins", 0f, 1f, 0.35f), seed()),
         pass {
             val bv = m1Bv(); val ld = p("light"); val py = p("pyrite"); val kk = sp
@@ -499,7 +499,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.JADE_CARVED, "Carved jade", M, "Translucent green stone with a soft inner glow.",
+        EffectType.JADE_CARVED, "Carved jade", M, "Translucent green stone with a soft inner glow.",
         m1Params(0.6f, "Glow breaths / loop", 0, 4, 1, f("glow", "Inner glow", 0f, 1f, 0.6f, TrackHint.PLAIN), f("cloud", "Clouds", 0f, 2f, 0.3f, TrackHint.NOISE), m1Size("Cloud size")),
         pass {
             val bv = m1Bv(0.12f); val ld = p("light"); val gl = p("glow"); val kk = sp
@@ -519,7 +519,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.PEARL_NACRE, "Pearl nacre", M, "Soft iridescent shell sheen with pink and green shifts.",
+        EffectType.PEARL_NACRE, "Pearl nacre", M, "Soft iridescent shell sheen with pink and green shifts.",
         m1Params(0.6f, "Shimmer / loop", 0, 4, 1, f("bands", "Color bands", 0f, 5f, 1f, format = "×%.2f"), f("shift", "Color strength", 0f, 5f, 1f, TrackHint.SATURATION, "×%.2f")),
         pass {
             val bv = m1Bv(0.12f); val ld = p("light"); val kk = sp
@@ -541,7 +541,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.AMBER_FOSSIL, "Fossil amber", M, "Honey-colored translucent resin with tiny trapped specks.",
+        EffectType.AMBER_FOSSIL, "Fossil amber", M, "Honey-colored translucent resin with tiny trapped specks.",
         m1Params(0.6f, "Glow breaths / loop", 0, 4, 0, f("specks", "Specks", 0f, 1f, 0.5f, TrackHint.NOISE), f("fleck", "Speck size", 0.5f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("cloud", "Clouds", 0f, 2f, 0.4f, TrackHint.NOISE), seed()),
         pass {
             val bv = m1Bv(0.12f); val ld = p("light"); val sk = p("specks"); val kk = sp
@@ -570,7 +570,7 @@ fun GenReg.material1Fx() {
     )
 
     fx(
-        ModType.METEORITE, "Meteorite", M, "Dark metal with a crystalline Widmanstatten pattern.",
+        EffectType.METEORITE, "Meteorite", M, "Dark metal with a crystalline Widmanstatten pattern.",
         m1Params(0.5f, "Sheens / loop", 0, 4, 1, f("scale", "Pattern size", 0f, 1f, 0.5f, TrackHint.WIDTH), f("fine", "Stripes", 0.3f, 3f, 1f, format = "×%.2f"), turnSpec(), f("seams", "Crystal edges", 0f, 1f, 0.45f), seed()),
         pass {
             val bv = m1Bv(); val ld = p("light"); val kk = sp

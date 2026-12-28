@@ -15,7 +15,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class CameraRangesTest {
     private fun doc(g: NodeGraph, params: Map<String, Float> = emptyMap()): AnimDoc {
-        val fx = VisualMod.create(ModType.NODE_FX).copy(id = "m", graph = g, params = params)
+        val fx = Effect.create(EffectType.NODE_FX).copy(id = "m", graph = g, params = params)
         val d = AnimDoc(version = 2, elements = listOf(Element(id = "s", kind = ElementKind.SHAPE, transform = Transform(size = 0.4f))))
         val cam = d.camera
         return if (d.element(cam.id) != null) d.updateElement(cam.id) { it.copy(mods = listOf(fx)) } else d.copy(elements = d.elements + cam.copy(mods = listOf(fx)))

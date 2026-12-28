@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -81,11 +81,11 @@ internal val F1_LOMO = arrayOf(floatArrayOf(0.06f, 0f, -0.08f), floatArrayOf(-0.
 internal val F1_SCALES = arrayOf(intArrayOf(0, 1, 2), intArrayOf(2, 1, 0), intArrayOf(1, 0, 2), intArrayOf(1, 2, 0))
 
 fun GenReg.filter1Fx() {
-    val g = ModGroup.FILTER
+    val g = EffectGroup.FILTER
 
     // 1 -----------------------------------------------------------------------------------------
     fx(
-        ModType.KODA_MEMORY, "Kodachrome Memory", g, "Rich reds and deep blues with warm shadows, like old slide film.",
+        EffectType.KODA_MEMORY, "Kodachrome Memory", g, "Rich reds and deep blues with warm shadows, like old slide film.",
         listOf(amount("Strength", 0.8f), f("warmth", "Shadow warmth", 0f, 1f, 0.5f), f("sat", "Saturation", 0f, 2f, 1.3f), f("contrast", "Contrast", 0f, 1f, 0.5f)),
         recolor {
             val k = amt; val wm = p("warmth"); val sa = p("sat"); val ct = p("contrast")
@@ -103,7 +103,7 @@ fun GenReg.filter1Fx() {
 
     // 2 -----------------------------------------------------------------------------------------
     fx(
-        ModType.POLAROID_FADE, "Polaroid Fade", g, "Lifted blacks, creamy highlights and a green-yellow cast.",
+        EffectType.POLAROID_FADE, "Polaroid Fade", g, "Lifted blacks, creamy highlights and a green-yellow cast.",
         listOf(amount("Strength", 0.8f), f("lift", "Lifted blacks", 0f, 1f, 0.5f), ch("cast", "Color cast", 0, "Green-yellow", "Blue", "Pink", "None"), f("vignette", "Dark corners", 0f, 1f, 0f)),
         recolor {
             val k = amt; val lift = 0.02f + 0.12f * p("lift"); val cs = F1_CASTS[i("cast").coerceIn(0, 3)]; val vg = p("vignette")
@@ -123,7 +123,7 @@ fun GenReg.filter1Fx() {
 
     // 3 -----------------------------------------------------------------------------------------
     fx(
-        ModType.DAGUERREOTYPE, "Daguerreotype", g, "Silvery mirror-like monochrome with a bruised edge tone and a sweeping sheen.",
+        EffectType.DAGUERREOTYPE, "Daguerreotype", g, "Silvery mirror-like monochrome with a bruised edge tone and a sweeping sheen.",
         listOf(amount("Strength", 0.9f), speed("Sheen sweeps / loop", 0, 4, 1), ang("angle", "Sheen direction", 45f), f("width", "Sheen width", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f")),
         recolor {
             val k = amt; val edge = col("edge")
@@ -147,7 +147,7 @@ fun GenReg.filter1Fx() {
 
     // 4 -----------------------------------------------------------------------------------------
     fx(
-        ModType.TINTYPE, "Tintype", g, "Dark metallic gray plate with harsh contrast and soft corners.",
+        EffectType.TINTYPE, "Tintype", g, "Dark metallic gray plate with harsh contrast and soft corners.",
         listOf(amount("Strength", 0.9f), f("crush", "Crushed shadows", 0f, 1f, 0.6f), f("grain", "Grain", 0f, 1f, 0.5f), f("vignette", "Dark corners", 0f, 1f, 0.7f)),
         recolor {
             val k = amt; val ex = 1f + p("crush") * 0.8f; val gr = p("grain") * 0.08f; val vg = p("vignette"); val tn = toneOf("tone", 0.8f, 0.82f, 0.85f)
@@ -164,7 +164,7 @@ fun GenReg.filter1Fx() {
 
     // 5 -----------------------------------------------------------------------------------------
     fx(
-        ModType.ALBUMEN_PRINT, "Albumen Print", g, "Warm brown-purple tones with gentle highlights.",
+        EffectType.ALBUMEN_PRINT, "Albumen Print", g, "Warm brown-purple tones with gentle highlights.",
         listOf(amount("Strength", 0.9f), f("contrast", "Contrast", -0.5f, 1f, 0.25f), f("fade", "Faded edges", 0f, 1f, 0f)),
         recolor {
             val k = amt; val a = col("shadow"); val b = col("mid"); val hi = col("high"); val ct = p("contrast"); val fd = p("fade")
@@ -180,7 +180,7 @@ fun GenReg.filter1Fx() {
 
     // 6 -----------------------------------------------------------------------------------------
     fx(
-        ModType.AUTOCHROME, "Autochrome", g, "Dyed-grain color, with a speckled pastel look.",
+        EffectType.AUTOCHROME, "Autochrome", g, "Dyed-grain color, with a speckled pastel look.",
         listOf(amount("Strength", 0.85f), f("grain", "Grain size", 0f, 1f, 0.4f), f("speck", "Speckle strength", 0f, 2f, 1f), f("sat", "Saturation", 0f, 1.5f, 0.7f)),
         pass {
             val k = amt; val cs = max(2, ((0.002f + p("grain") * 0.01f) * u + 0.5f).toInt())
@@ -205,7 +205,7 @@ fun GenReg.filter1Fx() {
 
     // 7 -----------------------------------------------------------------------------------------
     fx(
-        ModType.TECHNICOLOR_3, "Technicolor Three-Strip", g, "Saturated red, green and cyan, like classic musical films.",
+        EffectType.TECHNICOLOR_3, "Technicolor Three-Strip", g, "Saturated red, green and cyan, like classic musical films.",
         listOf(amount("Strength", 0.85f), f("punch", "Saturation", 0f, 1f, 0.6f), ch("strips", "Process", 0, "Three strips", "Two strips (red and green)"), f("cyan", "Cyan boost", 0f, 3f, 1f), f("contrast", "Contrast", 0f, 1f, 0.35f)),
         recolor {
             val k = amt; val sa = 1f + 0.8f * p("punch"); val two = i("strips") == 1; val ck = p("cyan"); val ct = p("contrast")
@@ -224,7 +224,7 @@ fun GenReg.filter1Fx() {
 
     // 8 -----------------------------------------------------------------------------------------
     fx(
-        ModType.SUPER8_HOME, "Super 8 Home Movie", g, "Faded warm cast, soft focus and a gate flicker.",
+        EffectType.SUPER8_HOME, "Super 8 Home Movie", g, "Faded warm cast, soft focus and a gate flicker.",
         listOf(amount("Strength", 0.8f), speed("Flicker / loop", 0, 8, 3), f("blur", "Soft focus", 0f, 1f, 0.4f), f("vignette", "Dark corners", 0f, 1f, 0.3f), f("weave", "Gate weave", 0f, 4f, 1f).copy(visible = { k -> Math.round(k("speed")) != 0 }), f("flick", "Flicker strength", 0f, 2f, 1f).copy(visible = { k -> Math.round(k("speed")) != 0 })),
         pass {
             val k = amt
@@ -251,7 +251,7 @@ fun GenReg.filter1Fx() {
 
     // 9 -----------------------------------------------------------------------------------------
     fx(
-        ModType.NEWSREEL_16, "16mm Newsreel", g, "Contrasty gray with flicker, scratches and slight overexposure.",
+        EffectType.NEWSREEL_16, "16mm Newsreel", g, "Contrasty gray with flicker, scratches and slight overexposure.",
         listOf(amount("Strength", 0.85f), speed("Flicker / loop", 0, 8, 4), f("scratch", "Scratches", 0f, 1f, 0.5f), n("lines", "Most scratches at once", 1, 6, 2, TrackHint.PLAIN), f("grain", "Grain", 0f, 3f, 1f, TrackHint.NOISE)),
         recolor {
             val k = amt; val scr = p("scratch")
@@ -272,7 +272,7 @@ fun GenReg.filter1Fx() {
 
     // 10 ----------------------------------------------------------------------------------------
     fx(
-        ModType.CINESTILL_HALO, "Cinestill Halo", g, "Red halos around bright lights, tungsten color balance.",
+        EffectType.CINESTILL_HALO, "Cinestill Halo", g, "Red halos around bright lights, tungsten color balance.",
         listOf(amount("Strength", 0.8f), f("thresh", "Highlight threshold", 0.3f, 0.95f, 0.65f), f("radius", "Halo size", 0f, 1f, 0.4f), f("power", "Halo strength", 0f, 3f, 1f), f("cool", "Cool balance", 0f, 4f, 1f)),
         pass {
             val k = amt; val th = p("thresh")
@@ -298,7 +298,7 @@ fun GenReg.filter1Fx() {
 
     // 11 ----------------------------------------------------------------------------------------
     fx(
-        ModType.EKTACHROME_BLUE, "Ektachrome Blue", g, "Cool shadows and clean saturated blues.",
+        EffectType.EKTACHROME_BLUE, "Ektachrome Blue", g, "Cool shadows and clean saturated blues.",
         listOf(amount("Strength", 0.8f), f("cool", "Shadow coolness", 0f, 1f, 0.6f), f("sat", "Saturation of all colors", 0f, 2f, 1f), f("contrast", "Contrast", 0f, 1f, 0.3f), f("vignette", "Dark corners", 0f, 1f, 0f)),
         recolor {
             val k = amt; val cool = p("cool"); val sa = p("sat"); val ct = p("contrast"); val vg = p("vignette")
@@ -318,7 +318,7 @@ fun GenReg.filter1Fx() {
 
     // 12 ----------------------------------------------------------------------------------------
     fx(
-        ModType.LOMO_BURN, "Lomo Burn", g, "Heavy saturation, crushed shadows and dark corners.",
+        EffectType.LOMO_BURN, "Lomo Burn", g, "Heavy saturation, crushed shadows and dark corners.",
         listOf(amount("Strength", 0.85f), f("punch", "Saturation", 0f, 1f, 0.7f), f("vignette", "Vignette", 0f, 1f, 0.7f), f("contrast", "Contrast", 0f, 1f, 0.6f), ch("cast", "Color cast", 0, "Warm", "Cool", "Green", "None")),
         recolor {
             val k = amt; val sa = 1f + 0.9f * p("punch"); val vg = p("vignette"); val ct = p("contrast"); val cs = F1_LOMO[i("cast").coerceIn(0, 3)]
@@ -338,7 +338,7 @@ fun GenReg.filter1Fx() {
 
     // 13 ----------------------------------------------------------------------------------------
     fx(
-        ModType.HOLGA_LEAK, "Holga Leak", g, "Soft vignette and uneven color bleeding in from one side.",
+        EffectType.HOLGA_LEAK, "Holga Leak", g, "Soft vignette and uneven color bleeding in from one side.",
         listOf(amount("Strength", 0.8f), ang("angle", "Leak side", 0f), f("vignette", "Vignette", 0f, 1f, 0.5f), speed("Flicker / loop", 0, 6, 1), f("reach", "Leak reach", -1f, 1f, 0f), b("both", "From both sides", false), b("two", "Second color at the edge", false)),
         recolor {
             val k = amt; val vg = p("vignette")
@@ -370,7 +370,7 @@ fun GenReg.filter1Fx() {
 
     // 14 ----------------------------------------------------------------------------------------
     fx(
-        ModType.INSTAX_SNAP, "Instax Snap", g, "Bright, slightly magenta color and a soft white bloom.",
+        EffectType.INSTAX_SNAP, "Instax Snap", g, "Bright, slightly magenta color and a soft white bloom.",
         listOf(amount("Strength", 0.8f), f("bloom", "Bloom", 0f, 1f, 0.5f), f("sat", "Saturation", 0f, 2f, 1.15f), f("warm", "Cooler ↔ warmer", -1f, 1f, 0f), f("vignette", "Dark corners", 0f, 1f, 0f)),
         recolor {
             val k = amt; val bm = p("bloom"); val sa = p("sat"); val wm = p("warm"); val vg = p("vignette")
@@ -388,7 +388,7 @@ fun GenReg.filter1Fx() {
 
     // 15 ----------------------------------------------------------------------------------------
     fx(
-        ModType.SEPIA_BURN, "Sepia Burn", g, "Sepia with highlights that scorch toward orange.",
+        EffectType.SEPIA_BURN, "Sepia Burn", g, "Sepia with highlights that scorch toward orange.",
         listOf(amount("Strength", 0.9f), f("scorch", "Scorch", 0f, 1f, 0.6f), speed("Scorch pulses / loop", 0, 6, 1), ch("where", "Scorches", 0, "Highlights", "Edges", "Shadows"), f("rough", "Uneven scorch", 0f, 1f, 0f), f("contrast", "Contrast", -0.5f, 1f, 0f)),
         recolor {
             val k = amt; val dark = col("dark"); val light = col("light"); val hot = col("hot")
@@ -408,7 +408,7 @@ fun GenReg.filter1Fx() {
 
     // 16 ----------------------------------------------------------------------------------------
     fx(
-        ModType.PLATINUM_PRINT, "Platinum Print", g, "Smooth long-scale gray with warm shadows.",
+        EffectType.PLATINUM_PRINT, "Platinum Print", g, "Smooth long-scale gray with warm shadows.",
         listOf(amount("Strength", 0.9f), f("contrast", "Contrast", -1f, 1f, -0.25f), f("grain", "Paper grain", 0f, 1f, 0f, TrackHint.NOISE), f("vignette", "Dark corners", 0f, 1f, 0f)),
         recolor {
             val k = amt; val a = col("shadow"); val b = col("mid"); val hi = col("high"); val ct = p("contrast"); val gr = p("grain") * 0.18f; val vg = p("vignette")
@@ -425,7 +425,7 @@ fun GenReg.filter1Fx() {
 
     // 17 ----------------------------------------------------------------------------------------
     fx(
-        ModType.BLUEPRINT_FADE, "Blueprint Print Fade", g, "Cyanotype tones fading in from white.",
+        EffectType.BLUEPRINT_FADE, "Blueprint Print Fade", g, "Cyanotype tones fading in from white.",
         listOf(amount("Strength", 0.9f), speed("Fades / loop", 0, 4, 1), ch("way", "Appears", 0, "All at once", "From the top", "From the left", "From the middle").copy(visible = { k -> Math.round(k("speed")) != 0 }), b("invert", "Light and dark swapped", false)),
         recolor {
             val k = amt; val a = col("dark"); val b = col("mid"); val hi = col("paper")
@@ -446,7 +446,7 @@ fun GenReg.filter1Fx() {
 
     // 18 ----------------------------------------------------------------------------------------
     fx(
-        ModType.REDSCALE_FILM, "Redscale Film", g, "Film loaded backward: reds and oranges everywhere.",
+        EffectType.REDSCALE_FILM, "Redscale Film", g, "Film loaded backward: reds and oranges everywhere.",
         listOf(amount("Strength", 0.9f), f("keep", "Keep original color", 0f, 1f, 0.15f), ch("scale", "Scale", 0, "Red", "Blue", "Green", "Violet"), f("expo", "Exposure", -1.5f, 1.5f, 0f)),
         recolor {
             val k = amt; val keep = p("keep"); val pm = F1_SCALES[i("scale").coerceIn(0, 3)]; val ex = 2f.pow(p("expo")); val o3 = FloatArray(3)
@@ -464,7 +464,7 @@ fun GenReg.filter1Fx() {
 
     // 19 ----------------------------------------------------------------------------------------
     fx(
-        ModType.CCD_COMPACT, "CCD Compact 2004", g, "Slightly clipped highlights, cool whites and a harsh flash on the subject.",
+        EffectType.CCD_COMPACT, "CCD Compact 2004", g, "Slightly clipped highlights, cool whites and a harsh flash on the subject.",
         listOf(amount("Strength", 0.85f), f("flash", "Flash", 0f, 1f, 0.6f), f("clip", "Highlight clipping", 0f, 1f, 0.5f), f("spot", "Flash size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("cool", "Warm ↔ cool whites", -3f, 3f, 1f), f("noise", "Sensor noise", 0f, 1f, 0f, TrackHint.NOISE)),
         recolor {
             val k = amt; val fl = p("flash"); val gain = 1f + 0.25f * p("clip")
@@ -487,7 +487,7 @@ fun GenReg.filter1Fx() {
 
     // 20 ----------------------------------------------------------------------------------------
     fx(
-        ModType.HDR_OVERCOOK, "Phone HDR Overcook", g, "Crunchy local contrast with haloing around edges.",
+        EffectType.HDR_OVERCOOK, "Phone HDR Overcook", g, "Crunchy local contrast with haloing around edges.",
         listOf(amount("Strength", 0.8f), f("radius", "Detail radius", 0f, 1f, 0.5f), f("gain", "Crunch", 0f, 1f, 0.7f), f("sat", "Saturation", 0f, 3f, 1.3f), f("bright", "Brightness", -1f, 1f, 0f)),
         pass {
             val k = amt; val rr = max(2, ((0.004f + p("radius") * 0.03f) * u + 0.5f).toInt()); val gn = 1f + p("gain") * 2.2f

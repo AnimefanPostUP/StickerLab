@@ -5,10 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The rig brush: relative (up / down by the strength) and set (toward a target). */
-class RigBrushTest {
+/** The bone brush: relative (up / down by the strength) and set (toward a target). */
+class BoneBrushTest {
     private val bone = Bone("b", "j1", "j2", stiffness = 0.5f, spring = 0.5f)
-    private val tool = RigTool("el", mode = RigMode.BRUSH)
+    private val tool = BoneTool("el", mode = BoneMode.BRUSH)
 
     @Test
     fun relativeGoesUpAndDownByTheStrength() {

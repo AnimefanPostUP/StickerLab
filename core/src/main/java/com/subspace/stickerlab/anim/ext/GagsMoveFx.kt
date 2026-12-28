@@ -3,8 +3,8 @@ package com.subspace.stickerlab.anim
 import android.graphics.Matrix
 import android.graphics.Path
 import android.graphics.Rect
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
@@ -112,7 +112,7 @@ private const val SPLITS_WASH = 2
 
 internal fun GenReg.gagsMoveFx() {
     fx(
-        ModType.BODY_GAG, "Body gag", ModGroup.REACTION,
+        EffectType.BODY_GAG, "Body gag", EffectGroup.REACTION,
         "The element acts something out: a hiccup, a sneeze, a yawn, a jumpscare, wide mode and more.",
         listOf(ch("kind", "Act", 0, *BODY_GAGS), amount(def = 0.6f), speed("Times / loop", 1, 6, 1), f("pixels", "Big pixels", 0f, 1f, 0.5f, TrackHint.WIDTH).forKinds(15, 16), b("reverse", "Other side", false), seed().forKinds(4, 12)),
         warp {
@@ -138,7 +138,7 @@ internal fun GenReg.gagsMoveFx() {
         anchor = "Pivot", clip = false,
     )
     fx(
-        ModType.SPLIT_GAG, "Split gag", ModGroup.MEME,
+        EffectType.SPLIT_GAG, "Split gag", EffectGroup.MEME,
         "The element in parts: three copies in a shell game, two halves yelling at each other, or tumbling in a washing machine.",
         listOf(ch("kind", "Gag", 0, "Shell game", "Yelling halves", "Spin cycle"), amount(def = 0.6f), speed("Times / loop", 1, 6, 1), size("Size", 0.5f), b("reverse", "Other way", false)),
         draw { c, p ->

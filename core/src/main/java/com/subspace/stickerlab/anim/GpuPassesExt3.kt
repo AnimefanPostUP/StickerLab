@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -79,8 +79,8 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
     private fun tones(name: String) = "grad3($name, k0.rgb, k1.rgb, k2.rgb)"
     private fun rad(g: Gx, key: String) = Math.toRadians(g.p(key).toDouble()).toFloat()
 
-    val PORTS: Map<ModType, DistPort> = mapOf(
-        ModType.COPPER_PATINA to mat("""
+    val PORTS: Map<EffectType, DistPort> = mapOf(
+        EffectType.COPPER_PATINA to mat("""
     float s = sspec(nv, A.y, 25.0);
     float hv = hbl(x, y, A.x);
     float tone = clamp(0.2 + 0.6 * d + 0.3 * lm, 0.0, 1.0);
@@ -94,7 +94,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
             f4("A", bevelPx(g), g.p("light"), g.p("patina") * (if (kk == 0) 0.8f else 0.5f + 0.5f * g.pulse(kk)))
             f4("B", kk.toFloat(), g.p("crevice"), 1f / g.p("scale"))
         },
-        ModType.BRASS_POLISH to mat("""
+        EffectType.BRASS_POLISH to mat("""
     float s = sspec(nv, A.y, 35.0);
     float bx = ux * C.x + uy * C.y; float by = uy * C.x - ux * C.y; float streak = gnoise(bx / u * 3.0, by / u * 180.0, 2.0) * 0.7 + ghash(floor(by), 0.0, 3.0) * 0.3;
     float tone = clamp(0.25 + 0.5 * d + A.z * 0.35 * (streak - 0.5) + 0.15 * lm, 0.0, 1.0);
@@ -106,7 +106,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
             f4("A", bevelPx(g), g.p("light"), g.p("streaks"))
             f4("B", cos(la).toFloat(), sin(la).toFloat(), g.sp.toFloat(), 7f / g.p("wide")); val ta = rad(g, "turn"); f4("C", cos(ta), sin(ta))
         },
-        ModType.CHROME_LIQUID to mat("""
+        EffectType.CHROME_LIQUID to mat("""
     float ex = ${ln("ux / u * 4.0 * B.x", "uy / u * 4.0 * B.x", "A.w", "1.5", 0)} - 0.5;
     float ey = ${ln("ux / u * 4.0 * B.x", "uy / u * 4.0 * B.x", "A.w", "1.5", 9)} - 0.5;
     float rx = nv.x * 1.5 + ex * A.z * 2.0;
@@ -119,7 +119,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
     float3 mo = mix(ground, sky, hz) + sspec(tn, A.y, 80.0);""", 0.1f, colors = PAIR) { g ->
             f4("A", bevelPx(g, 0.1f), g.p("light"), g.p("ripple"), g.sp.toFloat()); f4("B", 1f / g.p("scale"), g.p("soft"))
         },
-        ModType.GUNMETAL to mat("""
+        EffectType.GUNMETAL to mat("""
     float tone = clamp(0.1 + 0.45 * d + 0.12 * lm, 0.0, 1.0);
     float grain = (gnoise(ux / u * 90.0, uy / u * 90.0, 4.0) - 0.5) * 0.06 * B.w;
     float q = ((x - ctr.x) * B.x + (y - ctr.y) * B.y) / rad;
@@ -128,7 +128,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
     float3 mo = ${tones("tone")} + sspec(nv, A.y, 6.0) * 0.18 + band + grain + sspec(nv, A.y, 40.0) * 0.4;""", colors = TONES) { g ->
             f4("A", bevelPx(g), g.p("light"), g.sp.toFloat()); val ta = rad(g, "turn"); f4("B", 0.8f * cos(ta) - 0.6f * sin(ta), 0.6f * cos(ta) + 0.8f * sin(ta), g.p("sheen"), g.p("grain"))
         },
-        ModType.TITANIUM_ANODIZED to mat("""
+        EffectType.TITANIUM_ANODIZED to mat("""
     float hv = hbl(x, y, A.x);
     float th = 0.5 * hv + 0.5 * ${fb("ux / u * 3.0 * B.z", "uy / u * 3.0 * B.z", 6)} + d * 0.3;
     float hue = fract(th * A.z * 1.2 + A.w * t + B.x);
@@ -136,7 +136,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
     float3 mo = hsv2rgb(hue, B.y, v) + sspec(nv, A.y, 30.0) * 0.6;""") { g ->
             f4("A", bevelPx(g), g.p("light"), g.p("range"), g.sp.toFloat()); f4("B", g.p("hue") / 360f, g.p("sat"), 1f / g.p("scale"))
         },
-        ModType.ROSE_GOLD to mat("""
+        EffectType.ROSE_GOLD to mat("""
     float s = sspec(nv, A.y, 60.0);
     float hv = hbl(x, y, A.x);
     float tone = clamp(0.2 + 0.6 * d + 0.25 * lm, 0.0, 1.0);
@@ -146,7 +146,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
     float3 mo = ${tones("tone")} + add;""", colors = TONES) { g ->
             f4("A", bevelPx(g), g.p("light"), g.sp.toFloat(), g.p("rim")); f4("B", g.p("glint"), 9f / g.p("wide"))
         },
-        ModType.HAMMERED_METAL to mat("""
+        EffectType.HAMMERED_METAL to mat("""
     float4 o = nearest(ux + 0.5, uy + 0.5, A.z, 3.0);
     float dd = o.z / B.y;
     float glint = 0.0;
@@ -163,7 +163,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
             f4("A", bevelPx(g), g.p("light"), (0.02f + g.p("dent") * 0.07f) * g.u, g.p("depth"))
             f4("B", g.sp.toFloat(), g.p("round"), 1f - g.p("share"))
         },
-        ModType.WROUGHT_IRON to mat("""
+        EffectType.WROUGHT_IRON to mat("""
     float hv = hbl(x, y, A.x);
     float rn = ${fb("ux / u * 30.0", "uy / u * 30.0", 2)}; float rn2 = gnoise(ux / u * 90.0, uy / u * 90.0, 8.0);
     float tone = 0.08 + 0.35 * d * (1.0 - A.z * 0.4 + A.z * 0.8 * rn) + A.z * 0.12 * (rn - 0.5);
@@ -175,7 +175,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
     float3 mo = grad3(clamp(tone + 0.04 * lm, 0.0, 1.0), k0.rgb, k1.rgb, ${lit(0xFF6A645E)}) + rim + lnn + exp(-g * g) * 0.06 + sspec(nv, A.y, 20.0) * 0.12 * (0.4 + rn);""", colors = DARK) { g ->
             f4("A", bevelPx(g), g.p("light"), g.p("rough"), g.sp.toFloat()); f4("B", 0.78f + (0.22f - g.p("pits")), g.p("rings"), if (g.i("rings") == 0) 0f else g.p("ring"))
         },
-        ModType.RUSTED_SHEET to mat("""
+        EffectType.RUSTED_SHEET to mat("""
     float v1 = ${fb("ux / u * 5.0 * B.x", "uy / u * 5.0 * B.x", 1)};
     float mk = 1.0 - sm(A.z - B.w, A.z + B.w, v1);
     float brush = gnoise((ux * B.y + uy * B.z) / u * 4.0, (uy * B.y - ux * B.z) / u * 200.0, 3.0);
@@ -188,7 +188,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
             val grow = g.p("rust") * (if (kk == 0) 0.85f else 0.15f + 0.85f * g.pulse(kk))
             f4("A", bevelPx(g), g.p("light"), grow * 0.85f); val ta = rad(g, "turn"); f4("B", 1f / g.p("scale"), cos(ta), sin(ta), g.p("edge"))
         },
-        ModType.MOLTEN_METAL to mat("""
+        EffectType.MOLTEN_METAL to mat("""
     float nz = 0.6 * ${fb("ux / u * 3.5 * B.y", "uy / u * 3.5 * B.y", 2)} + 0.4 * ${ln("ux / u * 5.0 * B.y", "uy / u * 5.0 * B.y", "A.w", "1.2", 4)};
     float v = sm(0.25, 0.75, clamp(nz + (A.z - 0.5) * 0.8, 0.0, 1.0));
     float3 base = grad3(v, k1.rgb, k2.rgb, k3.rgb);
@@ -199,7 +199,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
             f4("A", bevelPx(g), g.p("light"), g.p("crust"), g.sp.toFloat())
             f4("B", if (g.sp == 0) 1f else 1f + g.p("flicker") * g.osc(g.sp), 1f / g.p("scale"))
         },
-        ModType.OPAL to mat("""
+        EffectType.OPAL to mat("""
     float nz = ${fb("ux / u * 3.0", "uy / u * 3.0", 5)};
     float3 v = vor(ux, uy, A.z, 7.0);
     float fleck = 1.0 - sm(0.12, 0.4, v.x);
@@ -211,7 +211,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
             f4("A", bevelPx(g, 0.1f), g.p("light"), g.u * 0.035f * g.p("scale"), g.sp.toFloat())
             f4("B", g.p("flecks"), g.p("hue") / 360f, g.p("sat"))
         },
-        ModType.OBSIDIAN to mat("""
+        EffectType.OBSIDIAN to mat("""
     float hv = hbl(x, y, A.x);
     float q = (nv.x * A.z + nv.y * A.w) * 3.0 + ((x - ctr.x) * A.z + (y - ctr.y) * A.w) / rad * 1.2;
     float f1 = fract(q * 0.9 * B.y - B.x * t);
@@ -224,7 +224,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
             f4("A", bevelPx(g, 0.1f), g.p("light"), cos(la).toFloat(), sin(la).toFloat())
             f4("B", g.sp.toFloat(), g.p("bands"), g.p("wide"), g.p("shine"))
         },
-        ModType.AMETHYST_CLUSTER to mat("""
+        EffectType.AMETHYST_CLUSTER to mat("""
     float3 v = vor(ux, uy, A.z, 5.0);
     int fi = int(clamp(floor(v.z * 15.99), 0.0, 15.0));
     float2 tb = float2(0.0);
@@ -243,7 +243,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
             setFloatUniform("tab", a)
             f4("A", bevelPx(g), g.p("light") + 360f * g.sp * g.t, (0.03f + g.p("facet") * 0.12f) * g.u, g.p("edge")); f4("B", g.p("flash"))
         },
-        ModType.LAPIS_LAZULI to mat("""
+        EffectType.LAPIS_LAZULI to mat("""
     float nz = ${fb("ux / u * 8.0", "uy / u * 8.0", 4)};
     float3 base = grad3(clamp(0.25 + 0.45 * d + 0.2 * (nz - 0.5) + 0.1 * lm, 0.0, 1.0), ${lit(0xFF071448)}, k1.rgb, ${lit(0xFF5B7EE0)});
     float rid = 1.0 - abs(2.0 * ${fb("ux / u * 6.0", "uy / u * 6.0", 3)} - 1.0);
@@ -259,7 +259,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
             f4("A", bevelPx(g), g.p("light"), g.p("pyrite"), max(1, (g.u * 0.005f * g.p("fleck")).toInt()).toFloat())
             f4("B", g.sp.toFloat(), g.p("veins"))
         },
-        ModType.JADE_CARVED to mat("""
+        EffectType.JADE_CARVED to mat("""
     float hv = hbl(x, y, A.x);
     float nz = ${fb("ux / u * 4.0 * B.y", "uy / u * 4.0 * B.y", 6)};
     float3 base = grad3(clamp(0.2 + 0.5 * d + (nz - 0.5) * B.x + 0.1 * lm, 0.0, 1.0), ${lit(0xFF0E3A26)}, k1.rgb, ${lit(0xFFB0E8C8)});
@@ -267,7 +267,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
     float3 mo = base + pow(max(1.0 - hv, 0.0), 2.0) * 0.2 + sspec(nv, A.y, 14.0) * 0.15 + sspec(nv, A.y, 40.0) * 0.3;""", 0.12f, colors = PAIR) { g ->
             f4("A", bevelPx(g, 0.12f), g.p("light"), g.p("glow"), if (g.sp == 0) 1f else 0.8f + 0.2f * g.osc(g.sp)); f4("B", g.p("cloud"), 1f / g.p("scale"))
         },
-        ModType.PEARL_NACRE to mat("""
+        EffectType.PEARL_NACRE to mat("""
     float ph = (0.8 * ${fb("ux / u * 2.5", "uy / u * 2.5", 3)} + (nv.x * A.z + nv.y * A.w) * 1.2 + ((x - ctr.x) * A.z + (y - ctr.y) * A.w) / rad * 0.3) * B.y + B.x * t;
     float a = T * ph;
     float k = 0.78 + 0.3 * d + 0.08 * lm;
@@ -277,7 +277,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
             f4("A", bevelPx(g, 0.12f), g.p("light"), cos(la).toFloat(), sin(la).toFloat())
             f4("B", g.sp.toFloat(), g.p("bands"), g.p("shift"))
         },
-        ModType.AMBER_FOSSIL to mat("""
+        EffectType.AMBER_FOSSIL to mat("""
     float hv = hbl(x, y, A.x);
     float nz = ${fb("ux / u * 3.0", "uy / u * 3.0", 2)};
     float3 base = mix(k1.rgb, k2.rgb, clamp(hv * 0.7 + (nz - 0.5) * B.z, 0.0, 1.0));
@@ -292,7 +292,7 @@ float osc(float k, float ph) { return sin(T * (k * t + ph)); }
             f4("A", bevelPx(g, 0.12f), g.p("light"), cell, if (g.sp == 0) 1f else 1f + 0.06f * g.osc(g.sp))
             f4("B", g.p("specks"), 1.3f / max(1f, cell), g.p("cloud"), g.p("fleck"))
         },
-        ModType.METEORITE to mat("""
+        EffectType.METEORITE to mat("""
     float hv = hbl(x, y, A.x);
     float3 v = vor(ux, uy, A.z, 3.0);
     float ix = clamp(floor(v.z * 5.99), 0.0, 5.0);
@@ -325,8 +325,8 @@ float3 mxb(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg
 float3 nrm3b(float3 v) { float l = length(v); return l > 1e-6 ? v / l : float3(0.0, 0.0, 1.0); }
 """
 
-    val PORTS_PLAIN: Map<ModType, Port> = mapOf(
-        ModType.EMERALD_CUT to Port("""
+    val PORTS_PLAIN: Map<EffectType, Port> = mapOf(
+        EffectType.EMERALD_CUT to Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float dxn = (x - ctr.x) / A.x; float dyn = (y - ctr.y) / A.y;
@@ -351,7 +351,7 @@ float3 nrm3b(float3 v) { float l = length(v); return l > 1e-6 ? v / l : float3(0
             f4("A", g.bounds.width() * 0.5f + 1f, g.bounds.height() * 0.5f + 1f, steps.toFloat(), g.p("tilt"))
             f4("B", g.p("light") + 360f * g.sp * g.t, g.i("cut").toFloat(), g.p("lines")); TONES.forEach { color4(it.first, g.col(it.second)) }
         },
-        ModType.MERCURY_POOL to Port("""
+        EffectType.MERCURY_POOL to Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float fsum = 0.0; float gx = 0.0; float gy = 0.0;

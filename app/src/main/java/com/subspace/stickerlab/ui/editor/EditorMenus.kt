@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.Edit
 import com.subspace.stickerlab.ui.common.EditorButton
 import androidx.compose.material.icons.filled.Loop
@@ -158,7 +160,7 @@ import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Fx
 import com.subspace.stickerlab.data.KeySettings
-import com.subspace.stickerlab.data.ModSpace
+import com.subspace.stickerlab.data.EffectSpace
 import com.subspace.stickerlab.data.MotionSpec
 import com.subspace.stickerlab.data.MotionSpecs
 import com.subspace.stickerlab.data.OUTPUT_SIZES
@@ -328,13 +330,13 @@ fun MotionMenu(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, on
     if (el.kind == ElementKind.PARTICLES) {
         SegmentedBar(
             listOf("Moves the whole system", "Every particle"),
-            if (el.motionSpace == ModSpace.PER_PARTICLE) 1 else 0,
-        ) { i -> vm.editSel { it.copy(motionSpace = if (i == 1) ModSpace.PER_PARTICLE else ModSpace.SYSTEM) } }
+            if (el.motionSpace == EffectSpace.PER_PARTICLE) 1 else 0,
+        ) { i -> vm.editSel { it.copy(motionSpace = if (i == 1) EffectSpace.PER_PARTICLE else EffectSpace.SYSTEM) } }
     }
     MotionFamily(el, doc, vm)
     if (comps.isEmpty()) Hint("No motion yet: tap Add motion and pick one from the previews. Motions combine, from the top down.")
     // Bones (floppiness) live with the motion: a row that leads to their own tab
-    el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.ModType.BEND }?.let { b ->
+    el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.EffectType.BEND }?.let { b ->
         Row(
             Modifier.fillMaxWidth().padding(vertical = 3.dp).height(40.dp).clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = if (b.on) 0.8f else 0.35f))
@@ -344,10 +346,10 @@ fun MotionMenu(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, on
             Icon(Icons.Filled.Accessibility, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
             Spacer(Modifier.width(8.dp))
             Text(
-                "Bones: ${el.rig.bones.size} bones" + if (b.on) "" else " (off)", Modifier.weight(1f), fontSize = 13.sp,
+                "Bones: ${el.boneSystem.bones.size} bones" + if (b.on) "" else " (off)", Modifier.weight(1f), fontSize = 13.sp,
                 fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
-            EditorButton("Edit bones", Icons.Filled.Edit) { vm.startRig(el.id) }
+            EditorButton("Edit bones", Icons.Filled.Edit) { vm.openBoneEditor(el.id) }
         }
     }
     val cards = remember(el.id) { CardDrag() }
@@ -405,6 +407,20 @@ internal fun motionLabel(name: String) = when (name) {
     else -> MotionSpecs.spec(name)?.label ?: name
 }
 
+/** A motion's Additive / Overwrite on its bar: a plus, or the layers above struck out. A tap switches. */
+@Composable
+internal fun MotionBlendIcon(over: Boolean, size: androidx.compose.ui.unit.Dp, onChange: (Boolean) -> Unit) = Icon(
+    if (over) Icons.Filled.LayersClear else Icons.Filled.Add, if (over) "Overwrite: replaces the motions above" else "Additive: on top of the motions above",
+    Modifier.size(size).clip(CircleShape).background(if (over) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer)
+        .clickable { onChange(!over) }.padding(size / 6),
+    tint = if (over) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+)
+
+/** The same in a motion's settings, with its name. */
+@Composable
+internal fun MotionBlendToggle(over: Boolean, onChange: (Boolean) -> Unit) =
+    CompactToggle(if (over) "Overwrite (replaces the motions above)" else "Additive (on top of the motions above)", over, if (over) Icons.Filled.LayersClear else Icons.Filled.Add, onChange = onChange)
+
 /** One motion component: title, order, blend, on / off, remove; its settings when open. */
 @Composable
 private fun MotionCard(
@@ -452,17 +468,9 @@ private fun MotionCard(
                     Props.motion(el.id, name, amount.key), Modifier.weight(0.8f).padding(horizontal = 5.dp).height(30.dp), track = trackOf(amount.track),
                 )
             }
-            // Additive / Overwrite: tap to switch
+            // Additive / Overwrite: tap to switch (with its name in the settings below)
             val over = blend == com.subspace.stickerlab.data.MotionBlend.OVERWRITE
-            if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.BLEND)) Box(
-                Modifier.height(24.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (over) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer)
-                    .clickable { vm.setMotionBlend(name, if (over) com.subspace.stickerlab.data.MotionBlend.ADD else com.subspace.stickerlab.data.MotionBlend.OVERWRITE) }
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(if (over) "= Overwrite" else "+ Additive", fontSize = 10.sp, fontWeight = FontWeight.Medium)
-            }
+            if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.BLEND)) MotionBlendIcon(over, 24.dp) { v -> vm.setMotionBlend(name, if (v) com.subspace.stickerlab.data.MotionBlend.OVERWRITE else com.subspace.stickerlab.data.MotionBlend.ADD) }
             if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.ARROWS)) {
                 MiniButton(Icons.Filled.ArrowUpward, "Earlier (hold: first)", enabled = index > 0, onLongClick = { vm.moveMotionToEnd(name, up = true) }) { vm.moveMotion(name, up = true) }
                 MiniButton(Icons.Filled.ArrowDownward, "Later (hold: last)", enabled = index < count - 1, onLongClick = { vm.moveMotionToEnd(name, up = false) }) { vm.moveMotion(name, up = false) }
@@ -472,6 +480,7 @@ private fun MotionCard(
             LocalPropHost.current?.let { h -> MiniButton(Icons.Filled.MoreVert, "Copy / paste this motion") { h.open(Props.motionFx(el.id, name)) } }
         }
         if (open) Column(Modifier.padding(start = 4.dp, bottom = 4.dp)) {
+            MotionBlendToggle(blend == com.subspace.stickerlab.data.MotionBlend.OVERWRITE) { v -> vm.setMotionBlend(name, if (v) com.subspace.stickerlab.data.MotionBlend.OVERWRITE else com.subspace.stickerlab.data.MotionBlend.ADD) }
             when (name) {
                 "path" -> LinearPathSection(el, vm, placing, onTiming, showToggle = false)
                 "recorded" -> RecordedSection(el, vm, placing, onTiming, showToggle = false)
@@ -741,7 +750,7 @@ private fun motionCatIcon(label: String): ImageVector = when (label) {
     "Through depth" -> Icons.Filled.FastForward
     "Whole scene" -> Icons.Filled.Layers
     "Drawn paths" -> Icons.Filled.Timeline
-    "Rig" -> Icons.Filled.Accessibility
+    "Bones" -> Icons.Filled.Accessibility
     else -> Icons.Filled.MoreHoriz
 }
 
@@ -815,7 +824,7 @@ fun TransformMenu(
         return
     }
     if (el.kind == ElementKind.BACKGROUND) {
-        Hint("A panel always fills the whole frame: it has no position. It starts empty: give it its look with effects (FX tab › Backgrounds).")
+        Hint("A panel always fills the whole frame: it has no position. It starts empty: give it its look with effects (Effects tab › Backgrounds).")
         Foldout("depth", "Depth", Icons.Filled.Layers) {
             Hint("With the camera's field of view on (Layers › Depth), panels sit at the back. Give each its own depth: far ones look smaller and move less with the camera, so panels at different depths make parallax layers.")
             ElementDepthControl(el, doc, vm)
@@ -1561,7 +1570,7 @@ private fun ParticleGradientPicker(doc: AnimDoc, vm: EditorViewModel, onColor: C
  */
 @Composable
 fun BackgroundMenu(el: Element, vm: EditorViewModel, onColor: ColorOpener) {
-    val bg = el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.ModType.BACKGROUND }
+    val bg = el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.EffectType.BACKGROUND }
     Text(
         if (bg != null) "Look: ${bg.title}" else if (el.mods.isEmpty()) "Empty: add its look in Effects › + › Backgrounds" else "No Background effect",
         fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp, top = 2.dp),

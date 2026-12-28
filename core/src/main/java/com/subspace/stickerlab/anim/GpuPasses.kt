@@ -3,7 +3,7 @@ package com.subspace.stickerlab.anim
 import android.graphics.Canvas
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.common
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /**
  * The generated passes ([GenK.Pass]) on the GPU: shaders over the layer (see [GpuGen] for the
@@ -86,14 +86,14 @@ float blurLum(float x, float y, float r, float wtd) {
     fun distSrc(d: GpuPassesDist.DistPort): String = d.port.let { port -> EdgeClamp.wide(GpuGen.UNIFORMS) + "uniform float2 wh;\n" + GpuGen.LIB + PLIB + GpuDistance.LIB + (if (d.outline) GpuDistance.OUTLINE else "") + port.decl + "\n" +
         "half4 main(float2 p) {\n    if (p.x >= wh.x) return half4(0);\n    float x = floor(p.x); float y = floor(p.y);\n" + port.body + "\n}\n" }
 
-    private val cache = HashMap<ModType, String>()
+    private val cache = HashMap<EffectType, String>()
 
     /** Every pass shader source by name (for [GpuGen.selfCheck]). */
     /** Ports added per effect file (each object is one file's ports; see the files). */
-    private val EXTRA: Map<ModType, Port> by lazy {
+    private val EXTRA: Map<EffectType, Port> by lazy {
         GpuPasses11.PORTS + GpuPasses12.PORTS + GpuPasses13.PORTS + GpuPasses14a.PORTS + GpuPasses14bc.PORTS + GpuPasses15.PORTS + GpuPassesExt1.PORTS + GpuPassesExt2.PORTS + GpuPassesExt3.PORTS_PLAIN + GpuPassesExt4.PORTS + GpuExtMisc.PASS + GpuPassesExt5.PORTS + GpuBatch1.PASS + GpuBatch2.PASS + GpuBatch3.PASS + GpuBatch4.PASS + GpuBatch5.PASS + GpuBatch6.PASS + GpuBatch7.PASS + GpuBatch8.PASS + GpuBatch9.PASS + GpuBatch10.PASS + GpuBatch11.PASS + GpuBatch12.PASS + GpuBatch13.PASS
     }
-    private val EXTRA_DIST: Map<ModType, GpuPassesDist.DistPort> by lazy { GpuPassesStyle.PORTS + GpuPassesDist2a.PORTS + GpuPassesDist2b.PORTS + GpuPassesDist2c.PORTS + GpuPassesExt2.DIST + GpuPassesExt3.PORTS + GpuPassesExt4.DIST + GpuPassesExt5.DIST + GpuBatch1.DIST + GpuBatch2.DIST + GpuBatch3.DIST + GpuBatch4.DIST + GpuBatch5.DIST + GpuBatch6.DIST + GpuBatch7.DIST + GpuBatch8.DIST + GpuBatch9.DIST + GpuBatch10.DIST + GpuBatch11.DIST + GpuBatch12.DIST + GpuBatch13.DIST }
+    private val EXTRA_DIST: Map<EffectType, GpuPassesDist.DistPort> by lazy { GpuPassesStyle.PORTS + GpuPassesDist2a.PORTS + GpuPassesDist2b.PORTS + GpuPassesDist2c.PORTS + GpuPassesExt2.DIST + GpuPassesExt3.PORTS + GpuPassesExt4.DIST + GpuPassesExt5.DIST + GpuBatch1.DIST + GpuBatch2.DIST + GpuBatch3.DIST + GpuBatch4.DIST + GpuBatch5.DIST + GpuBatch6.DIST + GpuBatch7.DIST + GpuBatch8.DIST + GpuBatch9.DIST + GpuBatch10.DIST + GpuBatch11.DIST + GpuBatch12.DIST + GpuBatch13.DIST }
 
     fun sources(): Map<String, String> = GpuPassesPorts.PORTS.entries.associate { (k, v) -> "pass $k" to src(v) } +
         EXTRA.entries.associate { (k, v) -> "pass $k" to src(v) } +
@@ -104,14 +104,14 @@ float blurLum(float x, float y, float r, float wtd) {
         EXTRA_DIST.entries.mapNotNull { (k, v) -> GpuPassesEdges.onRelief(v)?.let { "relief $k" to it } } + GpuChains.sources() + DepthFx.sources()
 
     /** Draws [type]'s pass of the layer into [c] on the GPU; null = not ported (drawn on the CPU). */
-    fun draw(fx: GpuEffects, type: ModType, g: Gx, c: Canvas): Effects.Out? {
+    fun draw(fx: GpuEffects, type: EffectType, g: Gx, c: Canvas): Effects.Out? {
         DepthFx.draw(fx, type, g, c)?.let { return it }
         if (GpuFast.passes) {
-            if (type == ModType.NEON_EDGES) {
+            if (type == EffectType.NEON_EDGES) {
                 GpuPassesEdges.neonEdges(fx, g)?.draw(c, 0f, 0f, null) ?: return null
                 return Effects.Out.DRAWN
             }
-            if (type == ModType.RELIGHT) {
+            if (type == EffectType.RELIGHT) {
                 GpuPassesEdges.relight(fx, g)?.draw(c, 0f, 0f, null) ?: return null
                 return Effects.Out.DRAWN
             }
@@ -133,9 +133,9 @@ float blurLum(float x, float y, float r, float wtd) {
     }
 
     /** A material look on a surface blurred in passes of its own; null = it has no surface, or its shaders do not compile here. */
-    private fun drawRelief(fx: GpuEffects, type: ModType, d: GpuPassesDist.DistPort, g: Gx, c: Canvas): Effects.Out? {
+    private fun drawRelief(fx: GpuEffects, type: EffectType, d: GpuPassesDist.DistPort, g: Gx, c: Canvas): Effects.Out? {
         // Wigglegram's depth is the brightness instead
-        if (type == ModType.WIGGLEGRAM && g.i("depth") == 1) return null
+        if (type == EffectType.WIGGLEGRAM && g.i("depth") == 1) return null
         val src = synchronized(reliefs) { reliefs.getOrPut(type) { GpuPassesEdges.onRelief(d) ?: "" } }
         if (src.isEmpty()) return null
         val cap = d.cap(g)
@@ -148,9 +148,9 @@ float blurLum(float x, float y, float r, float wtd) {
         return Effects.Out.DRAWN
     }
 
-    private val reliefs = HashMap<ModType, String>()
+    private val reliefs = HashMap<EffectType, String>()
 
-    private fun drawDist(fx: GpuEffects, type: ModType, d: GpuPassesDist.DistPort, g: Gx, c: Canvas): Effects.Out? {
+    private fun drawDist(fx: GpuEffects, type: EffectType, d: GpuPassesDist.DistPort, g: Gx, c: Canvas): Effects.Out? {
         val src = synchronized(cache) { cache.getOrPut(type) { distSrc(d) } }
         val cap = d.cap(g)
         val sh = GpuPorts.make("pass ${type.name.lowercase()}", src) {

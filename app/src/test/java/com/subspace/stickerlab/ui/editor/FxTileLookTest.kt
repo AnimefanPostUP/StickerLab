@@ -33,7 +33,7 @@ class FxTileLookTest : RealEditor() {
 
     @Test fun namesAndCountsAreSwitched() {
         open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.SHAPE))))
-        prefs.update { it.copy(panelHeightDp = 560, pickerColumns = 5) }; idle(); click("FX"); click("Add an effect")
+        prefs.update { it.copy(panelHeightDp = 560, pickerColumns = 5) }; idle(); click("Effects"); click("Add an effect")
         // a tile whose preview is there, with variants
         fun drawn() = FxCategories.byCat.values.flatten().distinct().filter { s -> nodes().any { n(it) == s.label && !it.boundsInRoot.isEmpty } }
         for (i in 1..150) { if (drawn().any { FxVariants.count(it.type, emptyList()) > 0 && (!prefs.settings.value.fxNames || written(it.label)) }) break; Thread.sleep(100); root.draw(android.graphics.Canvas(sheet)); idle(4) }

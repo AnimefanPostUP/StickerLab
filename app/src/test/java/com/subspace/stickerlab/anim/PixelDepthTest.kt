@@ -21,7 +21,7 @@ class PixelDepthTest {
     private val n = 200
 
     /** The element with its depth from [nodes] and [links]; [more] = values. */
-    private fun fx(nodes: List<GNode>, links: List<GLink>, more: Map<String, Float> = emptyMap(), blend: ModBlend = ModBlend.REPLACE) = VisualMod.create(ModType.NODE_FX).copy(
+    private fun fx(nodes: List<GNode>, links: List<GLink>, more: Map<String, Float> = emptyMap(), blend: ModBlend = ModBlend.REPLACE) = Effect.create(EffectType.NODE_FX).copy(
         graph = NodeGraph(nodes = listOf(GNode("e", "element"), GNode("o", NodeLib.OUTPUT)) + nodes, links = listOf(GLink("e", "color", "o", "color")) + links),
         params = more, colors = emptyMap(), blend = blend,
     )
@@ -30,7 +30,7 @@ class PixelDepthTest {
     private fun slope(more: Map<String, Float> = emptyMap(), blend: ModBlend = ModBlend.REPLACE) =
         fx(listOf(GNode("g", "gradient")), listOf(GLink("g", "fac", "o", "depth")), more, blend)
 
-    private fun shape(id: String, mods: List<VisualMod> = emptyList(), depth: Float = 0f, size: Float = 0.5f) =
+    private fun shape(id: String, mods: List<Effect> = emptyList(), depth: Float = 0f, size: Float = 0.5f) =
         Element(id = id, kind = ElementKind.SHAPE, transform = Transform(depth = depth, size = size), mods = mods)
 
     private fun draw(els: List<Element>, lens: Map<String, Float>): IntArray {
@@ -41,7 +41,7 @@ class PixelDepthTest {
     }
 
     private fun off(a: IntArray, b: IntArray, tol: Int = 12) = a.indices.count { i -> intArrayOf(0, 8, 16, 24).any { s -> kotlin.math.abs(((a[i] ushr s) and 255) - ((b[i] ushr s) and 255)) > tol } }
-    private fun of(m: VisualMod) = NodeCopies.of(shape("a", listOf(m)), 0f, n.toFloat())
+    private fun of(m: Effect) = NodeCopies.of(shape("a", listOf(m)), 0f, n.toFloat())
 
     private val lens = mapOf("fov" to 0.8f, "panX" to 0.12f)
 

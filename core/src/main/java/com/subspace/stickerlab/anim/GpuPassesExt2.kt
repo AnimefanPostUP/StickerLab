@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -79,8 +79,8 @@ half4 glowUnder(float4 s, float4 c, float k) {
         DistPort(Port(body, LIB + decl, set), outside, cap = cap)
 
     /** A rim port: the body of the light (lx, ly in A.x, A.y). */
-    val DIST: Map<ModType, DistPort> = mapOf(
-        ModType.AURA_BREATH to dist("""
+    val DIST: Map<EffectType, DistPort> = mapOf(
+        EffectType.AURA_BREATH to dist("""
 $OUT
     float k = exp(-dd / A.x) * amt * (0.45 + 0.55 * A.z);
     if (k < 0.01) return half4(0);
@@ -91,7 +91,7 @@ $OUT
             color4("cc", g.col("color")); color4("c2", g.col("far"))
             if (g.amt <= 0f) f4("A", 1f, 0f, 0f)
         },
-        ModType.DOUBLE_HALO to dist("""
+        EffectType.DOUBLE_HALO to dist("""
     float4 s = float4(content.eval(p));
     if (a8(s) >= 128.0) return half4(0);
     float dd = dist(x, y);
@@ -110,7 +110,7 @@ $OUT
             color4("c1", g.col("inner")); color4("c2", g.col("outer"))
             if (g.amt <= 0f) f4("B", 0f)
         },
-        ModType.GLOW_ECHO to dist("""
+        EffectType.GLOW_ECHO to dist("""
 $OUT
     float k = 0.0;
     for (int j = 0; j < 8; j++) {
@@ -128,7 +128,7 @@ $OUT
             f4("B", g.i("rings").coerceIn(1, 8).toFloat(), g.p("width"), if (g.i("way") == 1) 1f else 0f)
             color4("cc", g.col("color"))
         },
-        ModType.PULSAR_RAYS to dist("""
+        EffectType.PULSAR_RAYS to dist("""
 $OUT
     float tn = turnsOf(y + 0.5 - ctr.y, x + 0.5 - ctr.x) * A.x;
     float idx = clamp(floor(tn), 0.0, A.x - 1.0);
@@ -147,7 +147,7 @@ $OUT
             f4("B", g.p("width"), g.p("core"), g.p("stagger"))
             color4("cc", g.col("color"))
         },
-        ModType.COLD_FIRE_AURA to dist("""
+        EffectType.COLD_FIRE_AURA to dist("""
 $OUT
     float a = T * A.w * t;
     float nz = gnoise((x - B.x) / A.z + 1.5 * cos(a), (y - B.y) / (A.z * 2.2) + 1.5 * sin(a), 3.0);
@@ -162,7 +162,7 @@ $OUT
             f4("B", g.frame.left, g.frame.top, -sin(la).toFloat(), cos(la).toFloat())
             color4("c1", g.col("flame")); color4("c2", g.col("core"))
         },
-        ModType.HEAT_SHIMMER_GLOW to dist("""
+        EffectType.HEAT_SHIMMER_GLOW to dist("""
 $OUT
     float xs = clamp(tr(x + A.z * sin(T * (y / A.w - B.x * t))), 0.0, wh.x - 1.0);
     float ys = clamp(tr(y + A.z * 0.4 * sin(T * (x / (A.w * 1.4) + B.x * t))), 0.0, wh.y - 1.0);
@@ -175,7 +175,7 @@ $OUT
             f4("B", g.n.toFloat(), g.p("mix"))
             color4("cc", g.col("color")); color4("c2", g.col("far"))
         },
-        ModType.RADIOACTIVE_GLOW to dist("""
+        EffectType.RADIOACTIVE_GLOW to dist("""
 $OUT
     float a = T * A.w * t;
     float e = exp(-dd / A.x);
@@ -189,7 +189,7 @@ $OUT
             f4("B", max(3f, 0.025f * g.u) * g.p("scale"), g.frame.left, g.frame.top, g.p("bubbles"))
             color4("cc", g.col("color")); color4("c2", g.col("hot"))
         },
-        ModType.SPECTRAL_GLOW to dist("""
+        EffectType.SPECTRAL_GLOW to dist("""
 $OUT
     float tn = turnsOf(y + 0.5 - ctr.y, x + 0.5 - ctr.x);
     float local = 0.5 + 0.5 * sin(T * (tn * B.x + A.z * t));
@@ -203,7 +203,7 @@ $OUT
             f4("B", g.i("lobes").toFloat())
             color4("cc", g.col("color"))
         },
-        ModType.ENERGY_SHIELD_GLOW to dist("""
+        EffectType.ENERGY_SHIELD_GLOW to dist("""
 $OUT
     float z = (dd - A.z) / A.w;
     float shell = exp(-z * z);
@@ -234,7 +234,7 @@ $OUT
         },
 
         // ---- both sides of the edge: the inside distance from the pack, the outside one marched ----
-        ModType.CANDY_RIM_GLOW to dist("""
+        EffectType.CANDY_RIM_GLOW to dist("""
     float4 s = float4(content.eval(p));
     if (amt <= 0.0) return half4(s);
     if (a8(s) >= 128.0) {
@@ -255,7 +255,7 @@ $OUT
             f4("B", g.i("stripes").toFloat())
             color4("rim", g.col("rim")); color4("glow", g.col("glow")); color4("stripe", g.col("stripe"))
         },
-        ModType.HOT_CORE to dist("""
+        EffectType.HOT_CORE to dist("""
     float4 s = float4(content.eval(p));
     if (amt <= 0.0) return half4(s);
     if (a8(s) >= 128.0) {
@@ -276,7 +276,7 @@ $OUT
         },
 
         // ---- rim lights: inside the shape (the distance to its edge) ----
-        ModType.GOLDEN_RIM to dist("""
+        EffectType.GOLDEN_RIM to dist("""
     float4 s = float4(content.eval(p));
     if (a8(s) < 128.0) return half4(s);
     float k = rimAtG(x, y, A.z, A.x, A.y, A.w) * amt;
@@ -291,7 +291,7 @@ $OUT
             f4("B", if (g.amt <= 0f) 0f else 1f, g.p("shade"))
             color4("cc", g.col("color")); color4("c2", g.col("dark"))
         },
-        ModType.MOON_RIM to dist("""
+        EffectType.MOON_RIM to dist("""
     float4 s = float4(content.eval(p));
     if (a8(s) < 128.0) return half4(s);
     float4 c0 = mixc(unp(s), c2.rgb, B.y);
@@ -305,7 +305,7 @@ $OUT
             f4("B", if (g.sp == 0) 1f else 0.88f + 0.12f * sin(TAU * g.sp * g.t), if (g.amt <= 0f) 0f else g.p("dim") * g.amt * 0.7f, g.p("back"))
             color4("cc", g.col("color")); color4("c2", g.col("night"))
         },
-        ModType.NEON_DUO_RIM to dist("""
+        EffectType.NEON_DUO_RIM to dist("""
     float4 s = float4(content.eval(p));
     if (a8(s) < 128.0) return half4(s);
     float k1 = rimAtG(x, y, A.z, A.x, A.y, A.w) * amt;
@@ -326,8 +326,8 @@ $OUT
     )
 
     /** The long shadows (alpha rays through the layer: no distances). */
-    val PORTS: Map<ModType, Port> = mapOf(
-        ModType.SHADOW_SPIN to Port("""
+    val PORTS: Map<EffectType, Port> = mapOf(
+        EffectType.SHADOW_SPIN to Port("""
     float4 s = float4(content.eval(p));
     if (a8(s) >= 128.0 || A.z < 0.5) return half4(0);
     for (int i = 1; i <= 24; i++) {
@@ -344,7 +344,7 @@ $OUT
             val c = g.col("color")
             setFloatUniform("cc", ((c shr 16) and 0xFF) / 255f, ((c shr 8) and 0xFF) / 255f, (c and 0xFF) / 255f, (c ushr 24) / 255f * g.amt)
         },
-        ModType.DUSK_SHADOW to Port("""
+        EffectType.DUSK_SHADOW to Port("""
     float4 s = float4(content.eval(p));
     if (a8(s) >= 128.0 || A.z < 1.0) return half4(0);
     float k = 0.0;

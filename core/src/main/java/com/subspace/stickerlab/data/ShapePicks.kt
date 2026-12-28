@@ -42,7 +42,7 @@ object ShapePicks {
     private const val ONLY_STARS = "WISH_STARS"
 
     /** Effects with a trail that can be drawn with a trail texture. */
-    val TRAILS: Set<ModType> = types(
+    val TRAILS: Set<EffectType> = types(
         "SHOOTING_STARS PAPER_PLANES SPARK_SHOWER WISH_STARS SOUL_WISPS PIXIE_TRAILS PLANES_FLYBY LASER_TRACER SPARKLER_LOOPS COMET_ORBIT COMET_PAIR " +
             "COMET_FLYBY METEOR_SHOWER METEOR_STRIKE FIREWORKS PLANE_SQUADRON LENS_DROPS",
     )
@@ -61,30 +61,30 @@ object ShapePicks {
     fun dots(where: (key: (String) -> Float) -> Boolean) =
         listOf(ParamSpec("dotShape", "Dot shape", 0f, 0f, 0f, ParamKind.CHOICE, listOf("Its own"), visible = where, pick = ParamPick.SHAPE))
 
-    private fun types(s: String) = s.split(' ').map { ModType.valueOf(it) }.toSet()
+    private fun types(s: String) = s.split(' ').map { EffectType.valueOf(it) }.toSet()
 
-    private val asked: Map<ModType, Pair<String, String>> = buildMap {
+    private val asked: Map<EffectType, Pair<String, String>> = buildMap {
         for ((k, l) in HEARTS) for (t in types(l)) put(t, k to "heart")
         for ((k, l) in STARS) for (t in types(l)) put(t, k to "star")
         for (t in types(ONLY_HEARTS)) put(t, SHAPE_KEY to "heart")
         for (t in types(ONLY_STARS)) put(t, SHAPE_KEY to "star")
-        put(ModType.TEXT_SPARKLE, "shape" to "")
+        put(EffectType.TEXT_SPARKLE, "shape" to "")
         // dot screens and boards ([com.subspace.stickerlab.anim.CellShapes.sdOf])
-        put(ModType.HALFTONE, "kind" to ""); put(ModType.LED, "look" to ""); put(ModType.DOT_MATRIX, "shape" to "")
+        put(EffectType.HALFTONE, "kind" to ""); put(EffectType.LED, "look" to ""); put(EffectType.DOT_MATRIX, "shape" to "")
         for (t in types("BORDER_TEX_STIPPLE BORDER_TEX_HALFTONE")) put(t, "shape" to "")
-        put(ModType.BORDER_PAT_POLKA, "shape" to "heart")
+        put(EffectType.BORDER_PAT_POLKA, "shape" to "heart")
     }
 
-    private val picks = java.util.concurrent.ConcurrentHashMap<ModType, Pick>()
+    private val picks = java.util.concurrent.ConcurrentHashMap<EffectType, Pick>()
 
     /** How [type] takes a picked shape; null = it cannot. */
-    fun of(type: ModType): Pick? {
-        ModSpecs.spec(type)
+    fun of(type: EffectType): Pick? {
+        EffectSpecs.spec(type)
         return picks[type]
     }
 
     /** [s] with its shape choice open to the particle shapes and its trail to the trail textures. */
-    fun extend(s: ModSpec): ModSpec {
+    fun extend(s: EffectSpec): EffectSpec {
         var ps = s.params
         val direct = BorderSets.isBorder(s.type) && ps.any { it.key == "shape" && it.options.firstOrNull() in listOf("Own", "Circle") && it.options.size >= 5 }
         val (key, mark) = asked[s.type] ?: if (direct) "shape" to "" else (null to "")

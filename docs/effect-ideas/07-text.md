@@ -1,4 +1,4 @@
-# Effect ideas 07 — Text (ModGroup.TEXT)
+# Effect ideas 07 — Text (EffectGroup.TEXT)
 
 70 new effects that act on the letters of a Text element. Format: **Title** · `ENUM_NAME` (must start with `TEXT_`) · kernel kind — what it does.
 

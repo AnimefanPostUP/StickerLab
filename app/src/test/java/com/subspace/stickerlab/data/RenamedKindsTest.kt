@@ -32,6 +32,27 @@ class RenamedKindsTest {
         assertEquals(d, json.decodeFromString(AnimDoc.serializer(), text))
     }
 
+    /** The names in code changed (Rig, VisualMod, ModType, the stacks and grabs): what is stored did not. */
+    @Test fun bonesEffectsAndNodesKeepTheirStoredNames() {
+        val old = """{"version":2,"elements":[{"id":"a","kind":"SHAPE",
+            "rig":{"joints":[{"id":"1","x":0.0,"y":0.0},{"id":"2","x":0.5,"y":0.0}],"bones":[{"id":"b","a":"1","b":"2"}]},
+            "mods":[{"id":"m","type":"GRAB_PASS","text":"Grab 1"},{"id":"n","type":"NODE_FX","graph":{"nodes":[
+            {"id":"1","type":"effects","mods":[{"id":"x","type":"GLOW"}]},{"id":"2","type":"motion_stack"},{"id":"3","type":"grab_store"},
+            {"id":"4","type":"grab_read"},{"id":"5","type":"reroute"}]}}]}]}"""
+        val d = json.decodeFromString(AnimDoc.serializer(), old); val e = d.element("a")!!
+        assertEquals(listOf("b"), e.boneSystem.bones.map { it.id }); assertEquals(2, e.boneSystem.joints.size)
+        assertEquals(listOf(EffectType.GRAB_PASS, EffectType.NODE_FX), e.mods.map { it.type })
+        val nodes = e.mods[1].graph!!.nodes
+        assertEquals(EffectType.GLOW, nodes[0].mods.single().type)
+        assertEquals(
+            listOf("Effects", "Motions", "Grab write", "Grab read", "Wire joint"),
+            nodes.map { com.subspace.stickerlab.anim.NodeLib.def(it.type)!!.label },
+        )
+        val text = json.encodeToString(AnimDoc.serializer(), d)
+        assertTrue("\"rig\":{\"joints\"" in text && "boneSystem" !in text)
+        assertEquals(d, json.decodeFromString(AnimDoc.serializer(), text))
+    }
+
     @Test fun shapeToTextureAndBack() {
         val shape = Element(id = "s", kind = ElementKind.SHAPE, shape = mapOf("shape" to 3f))
         val t = ArtElements.withDrawing(shape)

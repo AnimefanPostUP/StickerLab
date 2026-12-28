@@ -2,7 +2,7 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.Bone
 import com.subspace.stickerlab.data.Joint
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.WeightMap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,11 +20,11 @@ class WeightGapsTest {
         a.toByte()
     }
     private val mask = PictureMask(n, alpha, 0.25f)
-    private val rig = Rig(
+    private val boneSystem = BoneSystem(
         joints = listOf(Joint("a", -0.05f, -0.05f), Joint("b", -0.05f, 0.18f), Joint("c", 0.05f, -0.05f), Joint("d", 0.05f, 0.18f)),
         bones = listOf(Bone("L", "a", "b"), Bone("R", "c", "d")),
     )
-    private val map = Weights.fromAuto(rig, -0.3f, -0.3f, 0.3f, 0.3f, 0.5f)
+    private val map = Weights.fromAuto(boneSystem, -0.3f, -0.3f, 0.3f, 0.3f, 0.5f)
     private val ch = map.channels.size
     private val l = map.channels.indexOf("L"); private val r = map.channels.indexOf("R")
     private fun cell(x: Float, y: Float) = ((y + 0.3f) / 0.6f * map.res).toInt() * map.res + ((x + 0.3f) / 0.6f * map.res).toInt()
@@ -38,7 +38,7 @@ class WeightGapsTest {
         assertNull(mask.reach(map, 0.28f, 0.28f, 0.05f))
         val f = Weights.decode(map).copyOf(); val was = f.at(0.04f, 0.1f, l)
         for (op in WeightOp.entries) {
-            repeat(20) { Weights.dab(map, f, map.channels, rig, l, op, -0.04f, 0.1f, 0.1f, 1f, true, 1f, 0.02f, 0f, only) }
+            repeat(20) { Weights.dab(map, f, map.channels, boneSystem, l, op, -0.04f, 0.1f, 0.1f, 1f, true, 1f, 0.02f, 0f, only) }
             // (Smear then brings in some of what lies further out on the same leg)
             if (op != WeightOp.SMEAR) assertTrue("$op ${f.at(-0.05f, 0.1f, l)}", f.at(-0.05f, 0.1f, l) > 0.9f)
         }
@@ -51,7 +51,7 @@ class WeightGapsTest {
 
     @Test fun cutAtGapsLetsGoOfTheOtherLeg() {
         val f = Weights.decode(map).copyOf(); val before = f.at(0.03f, 0.15f, l)
-        WeightGaps.cut(map, f, map.channels, rig, mask)
+        WeightGaps.cut(map, f, map.channels, boneSystem, mask)
         assertTrue("$before -> ${f.at(0.03f, 0.15f, l)}", before > 0.1f && f.at(0.03f, 0.15f, l) < 0.02f)
         assertTrue(f.at(0.05f, 0.1f, r) > 0.9f && f.at(-0.05f, 0.1f, l) > 0.9f)
         sums(f)

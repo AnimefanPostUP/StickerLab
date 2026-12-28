@@ -3,10 +3,10 @@ package com.subspace.stickerlab.anim
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ShapeSpecs
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -86,7 +86,7 @@ class BackgroundsTest {
         val bg = up.element("bg")!!
         assertTrue(!bg.pattern.on)
         val m = bg.mods.single()
-        assertEquals(ModType.BACKGROUND, m.type)
+        assertEquals(EffectType.BACKGROUND, m.type)
         assertEquals(BgStyles.BASICS + com.subspace.stickerlab.data.Pattern.RAYS.ordinal, m.i("style"))
         assertEquals(0xFF112233.toInt(), m.c("c1"))
         assertEquals(2, m.i("speed"))
@@ -100,8 +100,8 @@ class BackgroundsTest {
     @Test
     fun savedBackgroundPrefabCarriesItsEffects() {
         val Prefabs = com.subspace.stickerlab.data.Prefabs
-        val look = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to 250f, "speed" to 2f), colors = mapOf("c1" to 0xFF112233.toInt()))
-        val wave = VisualMod.create(ModType.WAVE)
+        val look = Effect.create(EffectType.BACKGROUND).copy(params = mapOf("style" to 250f, "speed" to 2f), colors = mapOf("c1" to 0xFF112233.toInt()))
+        val wave = Effect.create(EffectType.WAVE)
         val src = Element(id = "bg1", kind = ElementKind.BACKGROUND, mods = listOf(look, wave), adjust = com.subspace.stickerlab.data.ColorAdjust(brightness = 0.3f))
         val doc = AnimDoc(
             version = com.subspace.stickerlab.data.Migration.VERSION, elements = listOf(src),
@@ -119,7 +119,7 @@ class BackgroundsTest {
         val (restyled, id) = Prefabs.instantiate(other, pf, null, null)
         assertEquals("bg2", id)
         val bg = restyled.element("bg2")!!
-        assertEquals(listOf(ModType.BACKGROUND, ModType.WAVE), bg.mods.map { it.type })
+        assertEquals(listOf(EffectType.BACKGROUND, EffectType.WAVE), bg.mods.map { it.type })
         assertEquals(250, bg.mods[0].i("style"))
         assertEquals(0xFF112233.toInt(), bg.mods[0].c("c1"))
         assertEquals(0.3f, bg.adjust.brightness)
@@ -140,11 +140,11 @@ class BackgroundsTest {
 
     @Test
     fun movingEffectsOnABackgroundDoNotShowItsEdge() {
-        val solid = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to BgStyles.BASICS.toFloat()), colors = mapOf("c1" to 0xFF3366FF.toInt()))
-        for (type in listOf(ModType.WAVE, ModType.TWIRL, ModType.RGB_SPLIT)) {
+        val solid = Effect.create(EffectType.BACKGROUND).copy(params = mapOf("style" to BgStyles.BASICS.toFloat()), colors = mapOf("c1" to 0xFF3366FF.toInt()))
+        for (type in listOf(EffectType.WAVE, EffectType.TWIRL, EffectType.RGB_SPLIT)) {
             val doc = AnimDoc(
                 version = com.subspace.stickerlab.data.Migration.VERSION,
-                elements = listOf(Element(id = "bg", kind = ElementKind.BACKGROUND, mods = listOf(solid, VisualMod.create(type).copy(params = mapOf("amount" to 1f, "dir" to 2f))))),
+                elements = listOf(Element(id = "bg", kind = ElementKind.BACKGROUND, mods = listOf(solid, Effect.create(type).copy(params = mapOf("amount" to 1f, "dir" to 2f))))),
             )
             val r = FrameRenderer(96, allowGpu = false)
             for (f in listOf(0, 3, 7)) {
@@ -158,7 +158,7 @@ class BackgroundsTest {
 
     @Test
     fun backgroundFillsTheFrameBehindTheElement() {
-        val bg = VisualMod.create(ModType.BACKGROUND).copy(params = mapOf("style" to 0f))
+        val bg = Effect.create(EffectType.BACKGROUND).copy(params = mapOf("style" to 0f))
         val doc = AnimDoc(
             version = com.subspace.stickerlab.data.Migration.VERSION,
             elements = listOf(

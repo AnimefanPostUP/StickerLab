@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.NodeDefaults
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -14,7 +14,7 @@ import kotlin.math.max
  * Mapping, rotations, scales, Transform matrix, Index × offset…), the element's box is mapped back
  * through it, and how far that lands outside the box is the reach. That is done for every pass of
  * a Repeat node and, when something moves with time, at [TIMES] times over the loop; the most is
- * kept. Reads through images made by stages add up (a blur adds its spread, an Effect stack its
+ * kept. Reads through images made by stages add up (a blur adds its spread, an Effects node its
  * effects' reach). Reads that are not affine (noise warps, polar, twirl…) count as 0, as before.
  * The frame is a stand-in: [s] px, the box centred, [half] px each side (the reach is relative).
  */
@@ -26,7 +26,7 @@ object NodeReach {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, Float>?) = size > 32
     }
 
-    fun of(m: VisualMod, s: Float, half: Float): Float {
+    fun of(m: Effect, s: Float, half: Float): Float {
         val g = m.graph ?: NodeDefaults.graph
         val plan = NodePlans.of(g, m)
         // (all passes, also when only one is drawn)
@@ -38,7 +38,7 @@ object NodeReach {
     }
 
     /** The reach over every pass and time (see the class). */
-    fun compute(plan: NodePlan, m: VisualMod, s: Float, half: Float): Float {
+    fun compute(plan: NodePlan, m: Effect, s: Float, half: Float): Float {
         val ir = plan.ir
         val vals = FloatArray(ir.size)
         val tup = arrayOfNulls<FloatArray>(ir.size)
@@ -59,7 +59,7 @@ object NodeReach {
     }
 
     /** One pass's values: the reach of the result. */
-    private class Pass(val plan: NodePlan, val vals: FloatArray, val box: FloatArray, val m: VisualMod, val s: Float, val half: Float) {
+    private class Pass(val plan: NodePlan, val vals: FloatArray, val box: FloatArray, val m: Effect, val s: Float, val half: Float) {
         val ir = plan.ir
         private val aff = HashMap<Int, FloatArray?>()
         private val imgs = HashMap<Int, Float>()
@@ -159,7 +159,7 @@ object NodeReach {
     }
 
     /** The per-frame inputs on the stand-in frame ([NodeEnv.inputs] with made-up geometry). */
-    internal fun inputs(ir: Ir, m: VisualMod, t: Float, iter: Float, iters: Float, s: Float, box: FloatArray): FloatArray {
+    internal fun inputs(ir: Ir, m: Effect, t: Float, iter: Float, iters: Float, s: Float, box: FloatArray): FloatArray {
         val g = m.graph ?: NodeDefaults.graph
         val bw = box[2] - box[0]; val bh = box[3] - box[1]
         val motions = HashMap<String, FloatArray>()

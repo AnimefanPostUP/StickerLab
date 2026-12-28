@@ -33,21 +33,21 @@ import com.subspace.stickerlab.data.ColorSpec
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.SharedFx
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /** One row of a shared setting ([SharedFx]): a control, or ([wide]) a picker that needs the whole width. */
 internal class SharedRow(val key: String, val wide: Boolean = false, val body: @Composable () -> Unit)
 
 /** The shared settings [m] shows, as rows: [gradient] = those of its gradient, else where and when it applies. */
 internal fun sharedRows(
-    m: VisualMod, gradient: Boolean,
-    set: (VisualMod) -> Unit, commit: () -> Unit,
+    m: Effect, gradient: Boolean,
+    set: (Effect) -> Unit, commit: () -> Unit,
     path: (key: String) -> String?, color: @Composable (ColorSpec) -> Unit,
 ): List<SharedRow> {
     fun mine(k: String) = k.startsWith("@g") == gradient
     val out = ArrayList<SharedRow>()
     val params: List<ParamSpec> = SharedFx.params(m).filter { mine(it.key) }
-    val pick = { nm: VisualMod -> set(nm); commit() }
+    val pick = { nm: Effect -> set(nm); commit() }
     // (switched beside the names of the two pickers)
     for (p in params.filterNot { it.isStep() || it.key == "@flip" || it.key == "@pick" }) {
         if (p.key == "@turn") out += SharedRow("@arrows", true) { SideArrows(m, pick) }
@@ -67,7 +67,7 @@ private fun ParamSpec.isStep() = key.length == 3 && key[1] == 's' && key[2].isDi
 
 /** Which other element [m] uses, and for what ([ExtraSpecs.link]). */
 @Composable
-internal fun LinkedElementRow(label: String, m: VisualMod, elId: String, doc: AnimDoc, set: (VisualMod) -> Unit) {
+internal fun LinkedElementRow(label: String, m: Effect, elId: String, doc: AnimDoc, set: (Effect) -> Unit) {
     var open by remember(m.id) { mutableStateOf(false) }
     // front to back, as in Layers
     val all = remember(doc, elId) { CutShapes.choices(doc, elId).asReversed() }
@@ -92,7 +92,7 @@ internal fun LinkedElementRow(label: String, m: VisualMod, elId: String, doc: An
 
 /** The steps of the loop, lit where the effect is on. */
 @Composable
-private fun StepsRow(steps: List<ParamSpec>, m: VisualMod, set: (VisualMod) -> Unit) {
+private fun StepsRow(steps: List<ParamSpec>, m: Effect, set: (Effect) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
         steps.forEachIndexed { i, p ->
             val on = m.p(p.key) > 0.5f

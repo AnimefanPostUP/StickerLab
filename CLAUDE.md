@@ -17,15 +17,19 @@
     `MotionMenu`, `EffectMenu`, `HierarchyMenu`, `GlobalMenu`, `MediaMenu`…
   - **{name}PropertyPanel** (`PropertyPanel.kt`) is the HoverPanel of what was tapped: `VarPropertyPanel` (a value),
     `EffectPropertyPanel`, `MotionPropertyPanel`… **{name}PropertyPopup** (`PropertyPopup.kt`: `EffectPropertyPopup`, `NodePropertyPopup`) is its small floating variant; a tap on … opens it, holding … the panel.
-  - **MainNavbar** is the bar with Layers, Element, Bones, Motion, FX, Resources, Output; a **SubNavbar** (`ui/common/Segmented.kt`)
+  - **MainNavbar** is the bar with Layers, Element, Bones, Motion, Effects, Library, Output; a **SubNavbar** (`ui/common/Segmented.kt`)
     is the one inside a tab (Transform…, the particles' parts, Hierarchy / Depth…).
   - **{name}Header** is the top bar of a screen, window or element, with "xxx Top Bar" in a comment there: EditorHeader, HomeHeader,
     `ElementHeader`, NodeEditorHeader, `TextureEditorHeader`.
   - **ViewButtons** float over a view: `TransformViewButtons` (preview, left), `previewViewButtons` (preview, right),
     `NodeViewButton` (node canvas), `BoneViewButtons`.
-  - Of a node's values, **Input** = also a setting of the effect; **Global** (globe) = listed in Resources › Globals and can follow a variable.
+  - Of a node's values, **Input** = also a setting of the effect; **Global** (globe) = listed in Library › Globals and can follow a variable.
   - Element kinds: **Image** (before: Sticker), **Shape** (parametric), **Texture** (a drawing of its own). Projects still store the old
     names (`@SerialName`): never change those.
+  - **EffectCard** is an effect in the list of the EffectMenu; the **MiniHierarchy** is the narrow one beside the bottom panel;
+    **Focus** shows only the selected element (the button beside the camera in the hierarchies).
+  - In code: `Effect` / `EffectType` / `EffectSpec` (before: VisualMod / ModType / ModSpec), `BoneSystem`, `BoneMode`… (before: Rig…).
+  - Nodes: **Effects**, **Motions** (before: … stack), **Grab write** / **Grab read** (Grab pass / texture), **Wire joint** (Joint).
 - A **HoverPanel** is a panel that slides in over the bottom of the screen
   (`ui/common/HoverPanel.kt`). The ones to pick effects, motions, particles and shapes from
   (`addEffectOpen` / `addMotionOpen` in `EditorScreen.kt`, `ParticleAddPanel`, `ParticleShapePanel`,

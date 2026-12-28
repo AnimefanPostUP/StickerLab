@@ -112,18 +112,18 @@ import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Props
 
-/** One row of the hierarchy: an element at its depth; or ([bone] set) a bone of [el]'s rig. */
+/** One row of the hierarchy: an element at its depth; or ([bone] set) a bone of [el]'s bone system. */
 internal data class TreeRow(val el: Element, val depth: Int, val hasChildren: Boolean, val bone: com.subspace.stickerlab.data.Bone? = null) {
     /** Unique per row (a bone row's element is its owner). */
     val key: String get() = if (bone != null) "bone:${el.id}/${bone.id}" else el.id
 }
 
 /**
- * The bones of [el]'s rig listed in the hierarchy: those switched on there (Bones tab › Bone list)
+ * The bones of [el]'s bone system listed in the hierarchy: those switched on there (Bones tab › Bone list)
  * and every bone with elements hanging on it.
  */
 internal fun hierarchyBones(doc: AnimDoc, el: Element): List<com.subspace.stickerlab.data.Bone> =
-    el.rig.bones.filter { b -> b.inHierarchy || doc.elements.any { it.parentId == el.id && it.parentBone == b.id } }
+    el.boneSystem.bones.filter { b -> b.inHierarchy || doc.elements.any { it.parentId == el.id && it.parentBone == b.id } }
 
 /**
  * The hierarchy front first (as drawn, see [AnimDoc.drawOrder]); children under their parent.
@@ -139,13 +139,13 @@ internal fun tree(doc: AnimDoc, bones: Boolean = true): List<TreeRow> {
             if (only && k.parentBone != onBone) continue
             if (seen.contains(k.id)) continue
             val p = doc.element(parent)
-            if (!only && bones && p != null && k.parentBone != null && p.rig.bone(k.parentBone) != null) continue
+            if (!only && bones && p != null && k.parentBone != null && p.boneSystem.bone(k.parentBone) != null) continue
             seen += k.id
             val kids = doc.siblings(k.id)
-            val rigBones = if (bones) hierarchyBones(doc, k) else emptyList()
-            out += TreeRow(k, depth, kids.isNotEmpty() || rigBones.isNotEmpty())
+            val boneSystemBones = if (bones) hierarchyBones(doc, k) else emptyList()
+            out += TreeRow(k, depth, kids.isNotEmpty() || boneSystemBones.isNotEmpty())
             if (k.collapsed || depth >= 16) continue
-            rigBones.forEach { b ->
+            boneSystemBones.forEach { b ->
                 out += TreeRow(k, depth + 1, false, b)
                 add(k.id, depth + 2, b.id, only = true)
             }
@@ -202,7 +202,7 @@ fun HierarchyMenu(
     slots: Map<ClipKind, List<ClipEntry>>,
     onAddFromGallery: () -> Unit,
     onAddFromFiles: () -> Unit,
-    /** Left of New: the small hierarchy's switch. */
+    /** Left of New: the mini hierarchy's switch. */
     headerStart: @Composable RowScope.() -> Unit = {},
 ) {
     val doc = ui.doc
@@ -304,7 +304,7 @@ private fun AnchorRow(a: com.subspace.stickerlab.data.Anchor, depth: Int, ui: Ed
 @Composable
 private fun BoneRow(r: TreeRow, ui: EditorUi, vm: EditorViewModel, drop: DropZone?, onBounds: (Float, Float) -> Unit) {
     val b = r.bone ?: return
-    val rig = r.el.rig
+    val boneSystem = r.el.boneSystem
     val selected = ui.selected?.id == r.el.id && ui.selectedBone == b.id
     val shape = RoundedCornerShape(15.dp)
     val accent = MaterialTheme.colorScheme.tertiary
@@ -318,15 +318,15 @@ private fun BoneRow(r: TreeRow, ui: EditorUi, vm: EditorViewModel, drop: DropZon
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(Color(rig.colorOf(b.id))))
+        Box(Modifier.size(10.dp).clip(CircleShape).background(Color(boneSystem.colorOf(b.id))))
         Spacer(Modifier.width(6.dp))
         Icon(Icons.Filled.Accessibility, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(4.dp))
-        Text(rig.nameOf(b), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(boneSystem.nameOf(b), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         val on = ui.doc.elements.count { it.parentId == r.el.id && it.parentBone == b.id }
         if (on > 0) Text("$on", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         else Icon(
-            Icons.Filled.VisibilityOff, "Take ${rig.nameOf(b)} out of the hierarchy",
+            Icons.Filled.VisibilityOff, "Take ${boneSystem.nameOf(b)} out of the hierarchy",
             Modifier.size(26.dp).clip(CircleShape).clickable { vm.setBoneInHierarchy(r.el.id, b.id, false) }.padding(5.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -416,7 +416,7 @@ private fun LayerRow(
                 shape,
             )
             .clickable { vm.select(el.id) }
-            .outOfFocus(vm.soloShown(ui)?.contains(el.id) == false)
+            .outOfFocus(vm.focusShown(ui)?.contains(el.id) == false)
             .padding(horizontal = 4.dp)
             .alpha(if (el.visible) 1f else 0.5f),
         verticalAlignment = Alignment.CenterVertically,
@@ -487,7 +487,7 @@ private fun LayerRow(
         }
         if (el.kind.pictured) {
             // Bone system: grayed out until the element has one; tap adds it and opens the Bone Editor
-            val hasBones = el.mods.any { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND }
+            val hasBones = el.mods.any { it.on && it.type == com.subspace.stickerlab.data.EffectType.BEND }
             MiniButton(
                 Icons.Filled.Accessibility, if (hasBones) "Edit bones" else "Add bone system",
                 tint = if (hasBones) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
@@ -544,7 +544,7 @@ private fun LayerRow(
 
 /**
  * The fixed Camera, a short row beside New: not moved, deleted or nested. Its motion moves the whole
- * scene, its effects (FX tab) work on the finished picture; the camera button previews through it,
+ * scene, its effects (Effects tab) work on the finished picture; the camera button previews through it,
  * the eye switches both off.
  */
 @Composable
@@ -557,7 +557,7 @@ private fun CameraRow(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Mo
     val fx = cam.mods.count { it.on } + if (cam.adjust.isDefault) 0 else 1
     val has = listOfNotNull(
         if (motions > 0) "$motions motion" + (if (motions > 1) "s" else "") else null,
-        if (fx > 0) "$fx FX" else null,
+        if (fx > 0) "$fx effects" else null,
     ).joinToString(" · ")
     Row(
         modifier.height(34.dp).clip(shape)
@@ -590,7 +590,7 @@ private fun CameraRow(ui: EditorUi, vm: EditorViewModel, modifier: Modifier = Mo
 }
 
 /**
- * The menu of new elements (Layers › New, the small hierarchy's +): images, text, shapes,
+ * The menu of new elements (Layers › New, the mini hierarchy's +): images, text, shapes,
  * particles (then the menu of the ready-made ones, [ParticleAddPanel]), backgrounds, folders, empties and FX bundles.
  */
 @Composable
@@ -648,7 +648,7 @@ private fun DuplicatePill(ui: EditorUi, vm: EditorViewModel, modifier: Modifier)
 }
 
 /**
- * A small hierarchy beside the panel: tap a row to select its element, tap the selected one
+ * A mini hierarchy beside the panel: tap a row to select its element, tap the selected one
  * again to show / hide it, hold a row to fold / unfold what is inside it; scrolls. The Camera
  * sits on top: tap it to select it, tap it again to preview through it (View) or not. The green +
  * at the bottom adds an element (the Layers tab's New menu), the button beside it duplicates the selected one. An effect dragged by its handle in
@@ -796,7 +796,7 @@ fun MiniHierarchy(
                             { vm.edit { it.updateElement(el.id) { e -> e.copy(collapsed = !e.collapsed) } } }
                         },
                     )
-                    .outOfFocus(vm.soloShown(ui)?.contains(el.id) == false)
+                    .outOfFocus(vm.focusShown(ui)?.contains(el.id) == false)
                     .padding(start = (2 + r.depth * 7).dp, end = 2.dp)
                     .alpha(if (doc.shown(el)) 1f else 0.45f),
                 verticalAlignment = Alignment.CenterVertically,
@@ -826,10 +826,10 @@ fun MiniHierarchy(
 /** Focus: the selected element shown alone in the preview, or the whole scene again (as the preview's own button). */
 @Composable
 private fun FocusButton(ui: EditorUi, vm: EditorViewModel, size: androidx.compose.ui.unit.Dp, pad: androidx.compose.ui.unit.Dp) = Icon(
-    Icons.Filled.CenterFocusWeak, if (ui.solo) "Focus on: only the selected element shows" else "Focus: show only the selected element",
-    Modifier.size(size).clip(CircleShape).background(if (ui.solo) FOCUS_YELLOW.copy(alpha = 0.3f) else androidx.compose.ui.graphics.Color.Transparent)
-        .clickable { vm.setSolo(!ui.solo) }.padding(pad),
-    tint = if (ui.solo) FOCUS_YELLOW else MaterialTheme.colorScheme.onSurfaceVariant,
+    Icons.Filled.CenterFocusWeak, if (ui.focusMode) "Focus on: only the selected element shows" else "Focus: show only the selected element",
+    Modifier.size(size).clip(CircleShape).background(if (ui.focusMode) FOCUS_YELLOW.copy(alpha = 0.3f) else androidx.compose.ui.graphics.Color.Transparent)
+        .clickable { vm.setFocusMode(!ui.focusMode) }.padding(pad),
+    tint = if (ui.focusMode) FOCUS_YELLOW else MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
 private val FOCUS_YELLOW = androidx.compose.ui.graphics.Color(0xFFFFC107)

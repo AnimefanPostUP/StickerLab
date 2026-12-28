@@ -114,18 +114,18 @@ class LayerAreaTest {
 
     /** What the effects say they draw in holds everything the CPU draws, at their widest too. */
     @Test fun effectsStayInTheirArea() {
-        fun fx(t: ModType, vararg p: Pair<String, Float>) = VisualMod.create(t).let { it.copy(params = it.params + p.toMap()) }
+        fun fx(t: EffectType, vararg p: Pair<String, Float>) = Effect.create(t).let { it.copy(params = it.params + p.toMap()) }
         val stacks = listOf(
-            listOf(fx(ModType.GLOW)), listOf(fx(ModType.GLOW, "radius" to 1f, "strength" to 3f)), listOf(fx(ModType.GLOW, "rainbow" to 1f)),
-            listOf(fx(ModType.OUTLINE)), listOf(fx(ModType.OUTLINE, "width" to 1f)), listOf(fx(ModType.SHADOW, "distance" to 1f, "blur" to 1f)),
-            listOf(fx(ModType.BLUR, "radius" to 1f)), listOf(fx(ModType.HUE_CYCLE).copy(blend = ModBlend.MULTIPLY)), listOf(fx(ModType.POSTERIZE), fx(ModType.OUTLINE), fx(ModType.SHADOW)),
-            listOf(fx(ModType.SHARPEN), fx(ModType.HALFTONE), fx(ModType.GLOW).copy(opacity = 0.5f), fx(ModType.HUE_CYCLE)),
-            listOf(fx(ModType.ADJUST, "contrast" to 0.6f)), listOf(fx(ModType.ADJUST, "exposure" to 0.6f)), listOf(fx(ModType.GRADIENT_MAP), fx(ModType.DEEP_FRY)), listOf(fx(ModType.VAPORWAVE), fx(ModType.EMBOSS)),
+            listOf(fx(EffectType.GLOW)), listOf(fx(EffectType.GLOW, "radius" to 1f, "strength" to 3f)), listOf(fx(EffectType.GLOW, "rainbow" to 1f)),
+            listOf(fx(EffectType.OUTLINE)), listOf(fx(EffectType.OUTLINE, "width" to 1f)), listOf(fx(EffectType.SHADOW, "distance" to 1f, "blur" to 1f)),
+            listOf(fx(EffectType.BLUR, "radius" to 1f)), listOf(fx(EffectType.HUE_CYCLE).copy(blend = ModBlend.MULTIPLY)), listOf(fx(EffectType.POSTERIZE), fx(EffectType.OUTLINE), fx(EffectType.SHADOW)),
+            listOf(fx(EffectType.SHARPEN), fx(EffectType.HALFTONE), fx(EffectType.GLOW).copy(opacity = 0.5f), fx(EffectType.HUE_CYCLE)),
+            listOf(fx(EffectType.ADJUST, "contrast" to 0.6f)), listOf(fx(EffectType.ADJUST, "exposure" to 0.6f)), listOf(fx(EffectType.GRADIENT_MAP), fx(EffectType.DEEP_FRY)), listOf(fx(EffectType.VAPORWAVE), fx(EffectType.EMBOSS)),
         )
         for (mods in stacks) {
             val name = mods.joinToString { it.type.name }
-            fun ctx(l: Layer) = ModContext(n, n, 0.3f, n.toFloat(), l, PointF(75f, 85f), 25f, box, seed = 3)
-            val px = pixels((ModRenderer(n, n).apply(mods, ctx(BitmapLayer(small()))) as BitmapLayer).bitmap)
+            fun ctx(l: Layer) = EffectContext(n, n, 0.3f, n.toFloat(), l, PointF(75f, 85f), 25f, box, seed = 3)
+            val px = pixels((EffectRenderer(n, n).apply(mods, ctx(BitmapLayer(small()))) as BitmapLayer).bitmap)
             val pool = NodePool()
             val s = pool.surface(n, n); s.canvas.drawBitmap(small(), 0f, 0f, null)
             val base = (s.finish() as NodeLayer).also { it.area = Areas.of(box) }
@@ -142,20 +142,20 @@ class LayerAreaTest {
         val pool = NodePool()
         val s = pool.surface(n, n); s.canvas.drawBitmap(small(), 0f, 0f, null)
         val base = (s.finish() as NodeLayer).also { it.area = Areas.of(box) }
-        val c = ModContext(n, n, 0.3f, n.toFloat(), base, PointF(75f, 85f), 25f, box)
-        assertNull(GpuEffects(n, n, pool).apply(listOf(VisualMod.create(ModType.WAVE)), c).area)
+        val c = EffectContext(n, n, 0.3f, n.toFloat(), base, PointF(75f, 85f), 25f, box)
+        assertNull(GpuEffects(n, n, pool).apply(listOf(Effect.create(EffectType.WAVE)), c).area)
         pool.reset()
     }
 
     /** Frames without the elements that cannot be seen are the frames with them. */
     @Test fun leftOutElementsWereNotSeen() {
         val src = ImageSource { null }
-        fun shape(id: String, x: Float, mods: List<VisualMod> = emptyList(), op: Float = 1f, blend: ElementBlend = ElementBlend.NORMAL) = Element(
+        fun shape(id: String, x: Float, mods: List<Effect> = emptyList(), op: Float = 1f, blend: ElementBlend = ElementBlend.NORMAL) = Element(
             id = id, kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = x, y = 0.5f, size = 0.3f, opacity = op), mods = mods, blend = blend,
         )
-        val hue = VisualMod.create(ModType.HUE_CYCLE)
+        val hue = Effect.create(EffectType.HUE_CYCLE)
         var left = 0
-        for (x in listOf(-0.4f, -0.16f, -0.14f, 0.3f, 1.13f, 1.17f, 1.5f)) for (mods in listOf(emptyList(), listOf(hue), listOf(VisualMod.create(ModType.GLOW)), listOf(VisualMod.create(ModType.SHADOW)))) for (op in listOf(0f, 0.7f)) for (zoom in listOf(1f, 0.6f)) {
+        for (x in listOf(-0.4f, -0.16f, -0.14f, 0.3f, 1.13f, 1.17f, 1.5f)) for (mods in listOf(emptyList(), listOf(hue), listOf(Effect.create(EffectType.GLOW)), listOf(Effect.create(EffectType.SHADOW)))) for (op in listOf(0f, 0.7f)) for (zoom in listOf(1f, 0.6f)) {
             val d = Migration.upgrade(AnimDoc(version = Migration.VERSION, elements = listOf(shape("a", 0.5f), shape("b", x, mods, op, ElementBlend.MULTIPLY)))).let { d ->
                 d.copy(camera = d.camera.copy(lens = d.camera.lens + ("zoom" to zoom)))
             }

@@ -9,8 +9,8 @@ import android.graphics.Shader
 import android.graphics.SweepGradient
 import com.subspace.stickerlab.data.BorderSets
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -36,7 +36,7 @@ fun GenReg.borderFx() {
     for (pat in BorderSets.PATTERNS) {
         val key = pat.key
         fx(
-            ModType.valueOf(BorderSets.typeName(pat)), pat.label, ModGroup.OVERLAY,
+            EffectType.valueOf(BorderSets.typeName(pat)), pat.label, EffectGroup.OVERLAY,
             "${pat.label} border around the frame. Motion: Still, March (it runs around), Pulse, Twinkle or Chase " +
                 "(a bright spot circles). Distance moves it in from the edge, Corners rounds it; Cut off outside hides the " +
                 "element beyond the border's outer edge. In the Mask blend mode it also erases the layers below outside it.",
@@ -621,7 +621,7 @@ private fun Gx.brackets(c: Canvas, p: Paint, rect: RectF, rr: Float, r: Float, l
 fun GenReg.bfx(key: String, description: String, params: List<com.subspace.stickerlab.data.ParamSpec>, k: GenK) {
     val pat = BorderSets.MORE.first { it.key == key }
     fx(
-        ModType.valueOf(BorderSets.typeName(pat)), pat.label, ModGroup.OVERLAY, description, params, k,
+        EffectType.valueOf(BorderSets.typeName(pat)), pat.label, EffectGroup.OVERLAY, description, params, k,
         colors = listOf(col("main", "Main", pat.main), col("accent", "Accent", pat.accent)),
         blend = ModBlend.OVER, clip = false,
     )

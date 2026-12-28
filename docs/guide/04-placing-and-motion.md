@@ -8,7 +8,7 @@
 
 <img src="screens/element.jpg" width="300">
 
-1. Select the element (Layers, or the small hierarchy at the left of the panel).
+1. Select the element (Layers, or the mini hierarchy at the left of the panel).
 2. Open the **Element** tab. Fold out **Transform** for X / Y, scale, rotation.
 3. Or use the **transform tools** on the preview (top left: Free, Move, Rotate, Scale) and drag.
 
@@ -80,8 +80,9 @@ Numbers, colors, texts, anchors, motions and particle systems each have their ow
 3. Tap **+ Add motion**. Every motion plays as a live preview on your sticker. Browse the groups
    (Bounce, Swing, Jump, Path, Fly, Mood, Dance, Depth…), search, or use ★ favourites.
    **Tap** a motion to add it; **hold** it to only try it first (tap the tried one to keep it).
-4. Add more motions: they are applied **from the top down**. Each one is **+ Additive** (on top
-   of the ones above) or **= Overwrite** (replaces them). Tap that chip to switch.
+4. Add more motions: they are applied **from the top down**. Each one is **Additive** (a plus: on top
+   of the ones above) or **Overwrite** (struck-out layers: replaces them). Tap that icon to switch, or use the switch in
+   the motion's settings.
 5. Fold a motion out to change its strength, timing and pivot. Each motion can turn around its
    own anchor.
 
@@ -141,7 +142,7 @@ thin line. With painted weights its share goes to the other bones; switched off 
 A second finger moves the view and takes back the stroke it began with.
 
 **Animate bones (keyframes).** In the Bone Editor pick **Animate** (or tap **Animate bones** in the Bones tab).
-The split view makes room for a timeline under the rig view and the rig shows its animated pose at the playhead.
+The split view makes room for a timeline under the bone view and the bone system shows its animated pose at the playhead.
 - Tap a bone to pick it. Press **● Record**, then grab a bone and move it: every bone that moves gets a keyframe at the
   playhead (a red frame shows that recording is on; bones can only be grabbed while recording). The first keyframe of a
   bone brings a rest pose key at the start with it.

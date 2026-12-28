@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.data
 
 /**
- * The FX tab's master switch ([Element.fxOn]): a document as drawn, with the effects of elements
+ * The Effects tab's master switch ([Element.fxOn]): a document as drawn, with the effects of elements
  * whose effects are switched off turned off (not the Bones: they have their own switch). Each
  * effect's own on / off stays as it is in the document, so switching on again restores them all.
  */
@@ -21,5 +21,5 @@ object FxSwitch {
     }
 
     /** [e]'s effects as drawn with its master switch off. */
-    fun off(e: Element): Element = e.copy(mods = e.mods.map { if (it.on && it.type != ModType.BEND) it.copy(on = false) else it })
+    fun off(e: Element): Element = e.copy(mods = e.mods.map { if (it.on && it.type != EffectType.BEND) it.copy(on = false) else it })
 }

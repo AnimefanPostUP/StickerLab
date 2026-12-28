@@ -1,6 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import com.subspace.stickerlab.data.ElementBlend
 import com.subspace.stickerlab.data.Element
 import androidx.compose.runtime.Composable
@@ -24,7 +24,7 @@ sealed interface BlendTarget {
     /** A Background's first effect [modId]: how the Background goes over the scene ([sceneBlendOf]). */
     data class Scene(override val elId: String, override val modId: String) : BlendTarget { override val count get() = ElementBlend.entries.size }
 
-    /** An effect in an Effect stack node of a Node effect. */
+    /** An effect in an Effects node of a Node effect. */
     data class StackFx(override val elId: String, override val modId: String, val node: String, val fxId: String, val modes: List<ModBlend>) : BlendTarget { override val count get() = modes.size }
 
     /** A node's own Blend setting (Mix): value [key] of the Node effect is the mode's index. */
@@ -32,7 +32,7 @@ sealed interface BlendTarget {
 }
 
 /** How a Background whose first effect is [m] mixes with the scene: its own mode, else the effect's (as the renderer does it). */
-internal fun sceneBlendOf(el: Element, m: VisualMod): ElementBlend =
+internal fun sceneBlendOf(el: Element, m: Effect): ElementBlend =
     if (el.blend != ElementBlend.NORMAL) el.blend else ElementBlend.entries.firstOrNull { it.name == m.blend.name } ?: ElementBlend.NORMAL
 
 /** [el] mixing with the scene in mode [b]; Normal: also its first effect [modId]'s mode, which would count in its place. */
@@ -68,7 +68,7 @@ internal fun blendPreviewUi(open: Boolean, target: BlendTarget): BlendPreviewUi?
     val ui by vm.ui.collectAsState()
     // the paused frame: playing does not draw them again
     val frame by vm.blendFrame.collectAsState()
-    if (open && show) LaunchedEffect(target, ui.doc, ui.solo, ui.cameraView, prefs.blendPx, frame) { vm.requestBlendPreviews(target) }
+    if (open && show) LaunchedEffect(target, ui.doc, ui.focusMode, ui.cameraView, prefs.blendPx, frame) { vm.requestBlendPreviews(target) }
     val p by vm.blendPreviews.collectAsState()
     val map = p?.takeIf { it.first == target }?.second
     return BlendPreviewUi(map, show) { v -> vm.appPrefs.update { it.copy(blendPreviews = v) } }

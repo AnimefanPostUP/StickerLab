@@ -95,7 +95,7 @@ class ArtScreenPrefs(val toolsRight: Boolean, val onToolsRight: (Boolean) -> Uni
 
 /**
  * The Texture Editor: the drawing with its tools beside it, and under it (landscape: next to it) the
- * tiny hierarchy and the panels. Laid out like the editor and the Bone Editor. It covers the whole
+ * mini hierarchy and the panels. Laid out like the editor and the Bone Editor. It covers the whole
  * screen; [onDone] = leave (the caller saves).
  */
 @Composable

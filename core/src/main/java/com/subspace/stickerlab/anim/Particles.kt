@@ -13,10 +13,10 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.Element
-import com.subspace.stickerlab.data.ModSpace
+import com.subspace.stickerlab.data.EffectSpace
 import com.subspace.stickerlab.data.ForceFields
 import com.subspace.stickerlab.data.ParticleSpecs
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -302,7 +302,7 @@ class ParticleDrawer(private val frame: Float) {
     private val sim = ParticleSystem(frame)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val path = Path()
-    private val spriteRenderers = HashMap<Int, Pair<Bitmap, ModRenderer>>()
+    private val spriteRenderers = HashMap<Int, Pair<Bitmap, EffectRenderer>>()
 
     fun draw(
         c: Canvas,
@@ -354,8 +354,8 @@ class ParticleDrawer(private val frame: Float) {
         val softness = el.particle("softness")
         val blend = com.subspace.stickerlab.data.PARTICLE_BLENDS[com.subspace.stickerlab.data.particleBlendIndex(el)].second
         val wrap = el.particle("clipToFrame") > 0.5f
-        val perMotion = el.motionSpace == ModSpace.PER_PARTICLE && el.motion.anyOn
-        val perMods = el.mods.filter { it.on && it.space == ModSpace.PER_PARTICLE }
+        val perMotion = el.motionSpace == EffectSpace.PER_PARTICLE && el.motion.anyOn
+        val perMods = el.mods.filter { it.on && it.space == EffectSpace.PER_PARTICLE }
         val behind = systemAt != null && el.particle("leaveBehind") > 0.5f
         val sysScale0 = MatrixMath.scale(system)
         val sysRot0 = MatrixMath.rotation(system)
@@ -391,7 +391,7 @@ class ParticleDrawer(private val frame: Float) {
             } else {
                 // render the particle on its own, apply its effects, then place it
                 val box = (ceil(r * maxOf(2.6f, (stackFor(p)?.half ?: 0f) * 2f + 0.2f) / 16f) * 16).toInt().coerceIn(16, 512)
-                val (bmp, mr) = spriteRenderers.getOrPut(box) { Bitmap.createBitmap(box, box, Bitmap.Config.ARGB_8888) to ModRenderer(box, box) }
+                val (bmp, mr) = spriteRenderers.getOrPut(box) { Bitmap.createBitmap(box, box, Bitmap.Config.ARGB_8888) to EffectRenderer(box, box) }
                 bmp.eraseColor(0)
                 val sc = Canvas(bmp)
                 sc.save()
@@ -402,7 +402,7 @@ class ParticleDrawer(private val frame: Float) {
                 sc.restore()
                 mr.apply(
                     perMods,
-                    ModContext(
+                    EffectContext(
                         box, box, frac(t + p.phase), r * 2f, BitmapLayer(bmp), PointF(box / 2f, box / 2f), r,
                         RectF(box / 2f - r, box / 2f - r, box / 2f + r, box / 2f + r), seed = p.seed,
                     ),

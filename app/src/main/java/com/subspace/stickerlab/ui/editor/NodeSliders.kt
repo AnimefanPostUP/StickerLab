@@ -62,7 +62,7 @@ import com.subspace.stickerlab.anim.Sock
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.Props
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import com.subspace.stickerlab.ui.common.LocalPropHost
 import com.subspace.stickerlab.ui.common.freeLeast
 import com.subspace.stickerlab.ui.common.freeRate
@@ -105,7 +105,7 @@ private const val TRACK_X = (NodeLayout.COL_W - TRACK_W - TICKS_W) / 2
  * its slider's track.
  */
 @Composable
-internal fun SliderBank(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<String>) {
+internal fun SliderBank(lay: NodeLayout, ed: NodeEd, m: Effect, linked: Set<String>) {
     val n = lay.n
     val exposed = ed.graph().exposed
     Box(Modifier.fillMaxWidth().height(lay.bankH.dp)) {
@@ -127,7 +127,7 @@ internal fun SliderBank(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
 
 /** A card's numbers as horizontal slider rows ([NodeLayout.hsliders]: few of them, a bank would waste room). */
 @Composable
-internal fun SliderRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<String>) {
+internal fun SliderRows(lay: NodeLayout, ed: NodeEd, m: Effect, linked: Set<String>) {
     val exposed = ed.graph().exposed
     Column(Modifier.fillMaxWidth().height(lay.hH.dp)) {
         for (s in lay.hsliders) NodeSlider(lay.n, s, ed, m, s.key in linked, exposed, Modifier, horizontal = true)
@@ -166,7 +166,7 @@ internal fun Modifier.doubleTapReset(onReset: (Offset) -> Unit): Modifier {
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Boolean, exposed: List<String>, modifier: Modifier, horizontal: Boolean = false) {
+private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: Effect, linked: Boolean, exposed: List<String>, modifier: Modifier, horizontal: Boolean = false) {
     val key = NodeGraph.key(n.id, s.key)
     val value = m.params[key] ?: s.def[0]
     val def = s.def[0]
@@ -381,7 +381,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
 
 /** A card's min / max pairs as range sliders ([NodeLayout.pairs]): one track, two handles. */
 @Composable
-internal fun RangeRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<String>) {
+internal fun RangeRows(lay: NodeLayout, ed: NodeEd, m: Effect, linked: Set<String>) {
     Column(Modifier.fillMaxWidth().height(lay.pairH.dp)) {
         for ((a, b) in lay.pairs) RangeSlider(lay.n, a, b, ed, m, a.key in linked, b.key in linked)
     }
@@ -394,7 +394,7 @@ internal fun RangeRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<St
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aLinked: Boolean, bLinked: Boolean) {
+private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: Effect, aLinked: Boolean, bLinked: Boolean) {
     val ka = NodeGraph.key(n.id, a.key); val kb = NodeGraph.key(n.id, b.key)
     val va = m.params[ka] ?: a.def[0]
     val vb = m.params[kb] ?: b.def[0]

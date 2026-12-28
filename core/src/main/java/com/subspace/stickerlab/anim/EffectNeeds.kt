@@ -1,23 +1,23 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 
 /**
  * What effects look at besides the picture they are put on, as EffectNeedsTest finds it by drawing each
  * (it writes app/build/effect-needs-*.txt, and fails when one is missing here): how the element moves (its
- * place at other moments, its bones), and what the camera sees past the frame ([ModContext.view]).
+ * place at other moments, its bones), and what the camera sees past the frame ([EffectContext.view]).
  */
 object EffectNeeds {
-    private fun listed(names: String) = names.split(Regex("\\s+")).toSet().let { n -> ModType.entries.filterTo(HashSet()) { it.name in n } }
+    private fun listed(names: String) = names.split(Regex("\\s+")).toSet().let { n -> EffectType.entries.filterTo(HashSet()) { it.name in n } }
 
-    val MOTION: Set<ModType> = listed(READS_MOTION)
-    val VIEW: Set<ModType> = listed(READS_VIEW)
+    val MOTION: Set<EffectType> = listed(READS_MOTION)
+    val VIEW: Set<EffectType> = listed(READS_VIEW)
 
-    fun motion(m: VisualMod) = m.type in MOTION
+    fun motion(m: Effect) = m.type in MOTION
 
     /** [m] draws something else when the camera sees another part of it. (Turned by hand, an effect is laid out across all of it.) */
-    fun view(m: VisualMod) = m.type in VIEW || com.subspace.stickerlab.data.FreeDirection.on(m)
+    fun view(m: Effect) = m.type in VIEW || com.subspace.stickerlab.data.FreeDirection.on(m)
 }
 
 internal const val READS_MOTION = """

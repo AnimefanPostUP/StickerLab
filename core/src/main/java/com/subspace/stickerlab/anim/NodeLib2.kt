@@ -618,7 +618,7 @@ object NodeLib2 {
                 }
             },
             NodeDef(
-                NodeLib.EFFECTS, "Effect stack", NodeCat.SPECIAL, "Runs effects on an image, in order, as an element's effects run on it (Glow, Outline, Pixelate…). Each has its own settings; with none the image passes as it is. With a Repeat node it is drawn several times: link the Repeat's Index or Fraction (through a Math node) to Zoom, Offset or Time offset and each copy has its own size, place or time.",
+                NodeLib.EFFECTS, "Effects", NodeCat.SPECIAL, "Runs effects on an image, in order (Effect stack), as an element's effects run on it (Glow, Outline, Pixelate…). Each has its own settings; with none the image passes as it is. With a Repeat node it is drawn several times: link the Repeat's Index or Fraction (through a Math node) to Zoom, Offset or Time offset and each copy has its own size, place or time.",
                 listOf(
                     iIn(), fIn("zoom", "Zoom", 1f, 0.05f, 10f, uniform = true),
                     fIn("offx", "Offset X", 0f, -5f, 5f, uniform = true), fIn("offy", "Offset Y", 0f, -5f, 5f, uniform = true),
@@ -748,7 +748,7 @@ object NodeLib2 {
                 NodeLib.OUTPUT, "Output", NodeCat.OUTPUT, "The effect's result: the color (with its alpha) drawn where the element is; Alpha, if linked, replaces the alpha. Depth shift moves the whole element nearer (−) or further (+) in the camera's field of view, added to its own depth (needs the camera's depth turned on). With a Repeat node each copy can have its own: link its Index or Fraction here for parallax layers. Linked to something that differs across the picture (a gradient, a noise, a brightness), the element is cut into Layers by it, each at its own depth: more look smoother and take longer. Fill gaps lets what is nearer also fill what comes into view behind it; Between others puts the layers in front of and behind other elements by their depth.",
                 listOf(cIn("color", "Color", implicit = Implicit.ELEMENT_COLOR), fIn("alpha", "Alpha", 1f, 0f, 1f), fIn("depth", "Depth shift", 0f, -2f, 2f)),
                 emptyList(),
-                // the effect's own blend mode ([VisualMod.blend], the chip in the Effects tab): the card reads and writes that, not a node value
+                // the effect's own blend mode ([Effect.blend], the chip in the Effects tab): the card reads and writes that, not a node value
                 listOf(choice("blend", "Blend", 1, *com.subspace.stickerlab.data.ModBlend.entries.filter { it.general }.map { it.label }.toTypedArray()),
                     // (only for a Depth shift that differs per pixel: [DepthSlices])
                     count("layers", "Layers", 16, 2, DepthSlices.MAX), toggle("fill", "Fill gaps", true), toggle("among", "Between others", false)),
@@ -766,7 +766,7 @@ object NodeLib2 {
                 NodeGraph.JUMP_OUT, "Jump out", NodeCat.LAYOUT, "Gives what the Jump in of the same name gets (a link without a long wire).",
                 emptyList(), listOf(Sock("out", "", ST.ANY)),
             ) {},
-            NodeDef(NodeLib.REROUTE, "Joint", NodeCat.LAYOUT, "A dot a wire runs through, to tidy or branch it (Reroute, Junction).", listOf(Sock("in", "", ST.ANY)), listOf(Sock("out", "", ST.ANY))) {},
+            NodeDef(NodeLib.REROUTE, "Wire joint", NodeCat.LAYOUT, "A dot a wire runs through, to tidy or branch it (Reroute, Junction).", listOf(Sock("in", "", ST.ANY)), listOf(Sock("out", "", ST.ANY))) {},
         )
     }
 }

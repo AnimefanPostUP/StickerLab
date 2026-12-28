@@ -6,8 +6,8 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -46,9 +46,9 @@ private fun Gx.glowDot(c: android.graphics.Canvas, p: android.graphics.Paint, x:
 }
 
 internal fun GenReg.batch3BFx() {
-    val L = ModGroup.LIGHT
+    val L = EffectGroup.LIGHT
     fx(
-        ModType.LIGHT_CURTAIN, "Light curtain", L,
+        EffectType.LIGHT_CURTAIN, "Light curtain", L,
         "Vertical translucent bands of colored light drifting sideways behind the element.",
         listOf(amount(def = 0.75f), size("Band spacing", 0.45f), speed("Drift / loop", -4, 4, 1), f("angle", "Slant", -90f, 90f, 0f, TrackHint.ANGLE, "%.0f°"), scaleBy("width", "Band width", 0.3f, 2f), f("wave", "Waviness", 0f, 1f, 0f)),
         field(280) {
@@ -80,7 +80,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.TYNDALL_BEAM, "Tyndall beam", L,
+        EffectType.TYNDALL_BEAM, "Tyndall beam", L,
         "A thin laser-like beam crossing the element, made visible by drifting haze.",
         listOf(amount(def = 0.9f), size("Beam width", 0.35f), ang("angle", "Angle", -22f), f("haze", "Haze", 0f, 1f, 0.6f), speed("Drift / loop", 0, 4, 1), seed(), n("count", "Beams", 1, 7, 1, TrackHint.PLAIN), f("gap", "Beam spacing", 0f, 1f, 0.35f, TrackHint.WIDTH).shownWhen { it("count") > 1.5f }, f("dust", "Dust", 0f, 1f, 0.3f)),
         field(320) {
@@ -118,7 +118,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.BACKLIT_SMOKE, "Back-lit smoke", L,
+        EffectType.BACKLIT_SMOKE, "Back-lit smoke", L,
         "Dark puffs of smoke rising behind the element with glowing edges lit from behind.",
         listOf(amount(def = 0.9f), size("Puff size", 0.5f), speed("Rises / loop", 0, 3, 1), seed(), n("count", "Puffs", 4, 28, 16, TrackHint.PLAIN), scaleBy("wide", "Column width", 0.3f, 2f), ch("way", "Drifts", 0, "Up", "Down", "Left", "Right")),
         field(240) {
@@ -165,7 +165,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.CREPUSCULAR_BURST, "Crepuscular burst", L,
+        EffectType.CREPUSCULAR_BURST, "Crepuscular burst", L,
         "Soft sun rays with dark gaps fanning out from behind the element's edge.",
         listOf(amount(def = 0.9f), size("Ray length", 0.55f), speed("Turns / loop", -3, 3, 1), seed(), n("rays", "Rays", 3, 30, 9, TrackHint.PLAIN), f("sharp", "Sharp rays", 0f, 1f, 0f)),
         field(280) {
@@ -196,7 +196,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.SPOT_CONE_PAIR, "Spot cone pair", L,
+        EffectType.SPOT_CONE_PAIR, "Spot cone pair", L,
         "Two stage lamps in the upper corners cross their colored beams over the element.",
         listOf(amount(def = 0.8f), size("Beam width", 0.4f), f("sweep", "Sweep", 0f, 1f, 0.5f), speed("Sweeps / loop", 0, 4, 1), ch("from", "Lamps", 0, "Above", "Below"), scaleBy("apart", "Lamps apart", 0.2f, 2f), f("cross", "Beams cross", -4f, 4f, 1f)),
         field(300) {
@@ -240,7 +240,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.INFLATE_BEVEL, "Inflate bevel", L,
+        EffectType.INFLATE_BEVEL, "Inflate bevel", L,
         "The edges puff up round and are lit like a soft glossy pillow (Puffs: how often it swells per loop).",
         listOf(amount(def = 0.95f), size("Puff width", 0.55f), ang("angle", "Light from", -125f), speed("Puffs / loop", 0, 4, 1), f("gloss", "Shine", 0f, 1f, 0.55f), n("tight", "Shine sharpness", 3, 60, 18, TrackHint.PLAIN), f("smooth", "Smoothness", 0f, 1f, 0.5f, TrackHint.SOFTNESS)),
         pass {
@@ -264,7 +264,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.SUNDOG_PAIR, "Sundog pair", L,
+        EffectType.SUNDOG_PAIR, "Sundog pair", L,
         "Two bright rainbow-tinged spots flank the element on a faint ice halo ring.",
         listOf(amount(def = 0.9f), size("Ring radius", 0.45f), speed("Glints / loop", 0, 6, 1), ang("angle", "Tilt", 0f), f("ring", "Ring strength", 0f, 1f, 0.34f), f("tail", "Tails", 0f, 1f, 0.8f)),
         field(300) {
@@ -299,7 +299,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.ICE_PILLARS, "Light pillars night", L,
+        EffectType.ICE_PILLARS, "Light pillars night", L,
         "Thin colored columns of light standing in freezing air around the element, gently wavering.",
         listOf(amount(def = 0.9f), size("Spacing", 0.35f), speed("Waves / loop", 0, 4, 1), seed(), scaleBy("height", "Height", 0.3f, 2f), scaleBy("width", "Thickness", 0.4f, 3f), ch("way", "Stand", 0, "Up", "Hang down")),
         field(320) {
@@ -336,7 +336,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.AURORA_BACKLIGHT, "Aurora backlight", L,
+        EffectType.AURORA_BACKLIGHT, "Aurora backlight", L,
         "Slow folded curtains of green and violet light hanging behind the element.",
         listOf(amount(def = 0.9f), size("Curtain height", 0.5f), speed("Waves / loop", 0, 3, 1), seed(), n("layers", "Curtains", 1, 4, 2, TrackHint.PLAIN), scaleBy("folds", "Fold count", 0.2f, 2f), f("tilt", "Slant", -60f, 60f, 0f, TrackHint.ANGLE, "%.0f°")),
         field(280) {
@@ -372,7 +372,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.FIREFLY_HALO, "Fireflies halo", L,
+        EffectType.FIREFLY_HALO, "Fireflies halo", L,
         "Small warm lights wander around the outline and blink.",
         listOf(amount(def = 0.95f), size("Glow size", 0.45f), n("count", "Fireflies", 4, 48, 18, TrackHint.PLAIN), speed("Wanders / loop", 0, 4, 1), seed(), scaleBy("far", "Distance", 0.2f, 2f), scaleBy("wander", "Wander width", 0f, 3f), f("share", "Second color", 0f, 1f, 0f)),
         draw { c, p ->
@@ -398,7 +398,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.MOONBOW_ARC, "Moonbow arc", L,
+        EffectType.MOONBOW_ARC, "Moonbow arc", L,
         "A pale soft rainbow arc stands over the element by moonlight.",
         listOf(amount(def = 0.8f), size("Arc width", 0.45f), f("color", "Color", 0f, 1f, 0.45f, TrackHint.SATURATION), speed("Shimmers / loop", 0, 4, 1), ch("shape", "Shape", 0, "Arch", "Full circle", "Upside down"), scaleBy("radius", "Radius", 0.4f, 1.6f), f("second", "Second bow", 0f, 1f, 0.32f)),
         field(300) {
@@ -434,7 +434,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.GLORY_RINGS, "Glory rings", L,
+        EffectType.GLORY_RINGS, "Glory rings", L,
         "Faint colored rings centered behind the element, breathing outward.",
         listOf(amount(def = 0.8f), size("Ring spacing", 0.4f), speed("Rings / loop", -4, 4, 1), ch("shape", "Ring shape", 0, "Round", "Diamond", "Square", "Hexagon"), scaleBy("reach", "Reach", 0.4f, 2f), f("rainbow", "Rainbow", 0f, 1f, 1f, TrackHint.SATURATION)),
         field(300) {
@@ -468,7 +468,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.HORIZON_FLASH, "Green flash horizon", L,
+        EffectType.HORIZON_FLASH, "Green flash horizon", L,
         "A low sunset glow sweeps along a horizon under the element and flashes green (Flashes: how often per loop).",
         listOf(amount(def = 0.9f), size("Glow height", 0.45f), speed("Flashes / loop", 1, 4, 1), scaleBy("travel", "Sun travel", 0f, 2f), scaleBy("wide", "Sun width", 0.3f, 3f), scaleBy("power", "Flash strength", 0f, 2f)),
         field(300) {
@@ -502,7 +502,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.ZODIACAL_LIGHT, "Zodiacal cone", L,
+        EffectType.ZODIACAL_LIGHT, "Zodiacal cone", L,
         "A tall slanted cone of faint dawn light with glinting dust in it.",
         listOf(amount(def = 0.85f), size("Height", 0.55f), ang("angle", "Lean", 28f), speed("Dust drifts / loop", 0, 3, 1), seed(), scaleBy("width", "Cone width", 0.3f, 2f), f("dust", "Dust", 0f, 1f, 0.3f), ch("way", "Points", 0, "Up", "Down")),
         field(300) {
@@ -538,7 +538,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.LANTERN_GLOW, "Lantern swarm glow", L,
+        EffectType.LANTERN_GLOW, "Lantern swarm glow", L,
         "Soft paper lanterns rise behind the element and light its rim.",
         listOf(amount(def = 0.95f), size("Lantern size", 0.45f), n("count", "Lanterns", 3, 20, 9, TrackHint.PLAIN), speed("Rises / loop", 0, 3, 1), seed(), ch("shape", "Lantern", 0, "Paper", "Box", "Ball"), scaleBy("wide", "Swarm width", 0.3f, 2f), f("rim", "Light on the element", 0f, 1f, 1f)),
         draw { c, p ->
@@ -579,7 +579,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.BIOLUME_WAKE, "Bioluminescent wake", L,
+        EffectType.BIOLUME_WAKE, "Bioluminescent wake", L,
         "Blue-green sparks glitter around the outline as a wave of light runs round it, like disturbed plankton.",
         listOf(amount(def = 0.95f), size("Reach", 0.5f), speed("Waves / loop", -4, 4, 1), seed(), n("waves", "Waves around", 1, 8, 2, TrackHint.PLAIN), scaleBy("grain", "Spark size", 0.5f, 3f), scaleBy("glow", "Glow", 0f, 2f)),
         pass {
@@ -613,7 +613,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.IRIDESCENT_CLOUD, "Iridescent cloud", L,
+        EffectType.IRIDESCENT_CLOUD, "Iridescent cloud", L,
         "Mother-of-pearl colored wisps drift behind the element.",
         listOf(amount(def = 0.9f), size("Cloud size", 0.5f), speed("Drifts / loop", 0, 3, 1), seed(), scaleBy("bands", "Color bands", 0f, 3f), scaleBy("vivid", "Color strength", 0f, 3f), scaleBy("stretch", "Stretch", 0.3f, 3f)),
         field(220) {
@@ -642,7 +642,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.SUN_GLADE, "Sun glade path", L,
+        EffectType.SUN_GLADE, "Sun glade path", L,
         "A shimmering path of glitter runs down from the element like the sun on water.",
         listOf(amount(def = 0.95f), size("Path width", 0.45f), speed("Glints / loop", 0, 4, 1), seed(), ch("way", "Runs", 0, "Down", "Up", "Left", "Right"), scaleBy("length", "Path length", 0.3f, 2f), scaleBy("dash", "Glitter size", 0.6f, 3f)),
         field(320) {
@@ -682,7 +682,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.EMBER_UPLIGHT, "Ember updraft light", L,
+        EffectType.EMBER_UPLIGHT, "Ember updraft light", L,
         "Glowing motes rise from a fire below and warm the lower edge.",
         listOf(amount(def = 0.9f), size("Mote size", 0.4f), n("count", "Motes", 6, 80, 30, TrackHint.PLAIN), speed("Rises / loop", 1, 4, 1), seed(), scaleBy("wide", "Spread", 0.2f, 2.5f), scaleBy("sway", "Sway", 0f, 4f), scaleBy("fire", "Fire glow", 0f, 1.2f)),
         draw { c, p ->
@@ -722,7 +722,7 @@ internal fun GenReg.batch3BFx() {
     )
 
     fx(
-        ModType.TWILIGHT_WEDGE, "Twilight wedge", L,
+        EffectType.TWILIGHT_WEDGE, "Twilight wedge", L,
         "Layered dusk bands of color fan out from below the element.",
         listOf(amount(def = 0.9f), size("Spread", 0.55f), speed("Bands / loop", -3, 3, 1), ang("angle", "Direction", 0f), scaleBy("band", "Band width", 0.4f, 2.5f), f("blend", "Soft bands", 0f, 1f, 0f, TrackHint.SOFTNESS)),
         field(280) {

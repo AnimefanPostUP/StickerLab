@@ -72,7 +72,7 @@ import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.Gradients
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.Props
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import com.subspace.stickerlab.ui.common.LocalPropHost
 import com.subspace.stickerlab.ui.common.NumberEntryDialog
 import com.subspace.stickerlab.ui.common.detectSliderDrags
@@ -119,10 +119,10 @@ internal class NodeLayout(
     val stack = n.type == NodeLib.EFFECTS
     /** The Math node: a stack of operations ([MathRow]s under its in / out row). */
     val mstack = n.type in MathStack.TYPES && def != null
-    /** The Motion stack: its motions listed under its sockets ([MotionList]). */
+    /** The Motions node: its motions listed under its sockets ([MotionList]). */
     val mostack = n.type == com.subspace.stickerlab.anim.MotionNodes.STACK
 
-    /** Its picture is inside the card, under its settings, not over it: the nodes that bring a picture in, and the grab pass. */
+    /** Its picture is inside the card, under its settings, not over it: the nodes that bring a picture in, and the grab write. */
     val pic = NodePics.on && n.type in PICS
 
     /** The Mask node: its rows in two sections, mask source and mask target ([maskRows]). */
@@ -134,7 +134,7 @@ internal class NodeLayout(
         if (sa != null && sb != null) sa to sb else null
     }
     private val paired = pairs.flatMap { listOf(it.first.key, it.second.key) }.toSet()
-    // (an Effect stack's driven values: rows beside its image, see [side])
+    // (an Effects node's driven values: rows beside its image, see [side])
     private val numbers = if (mstack || stack || masked) emptyList() else ins.filter { it.type == ST.FLOAT && it.key !in paired }
     /**
      * Few numbers alone in a row of the bank (1 or 2 left over after its full rows of [COLS]):
@@ -156,7 +156,7 @@ internal class NodeLayout(
     /** The other inputs (images, colors, implicit vectors…): beside the outputs, under the settings. */
     val side = if (masked) emptyList()
         else if (mstack) ins.filter { it.key == "a" }
-        // an Effect stack: its image; its driven values too unless they sit at their sliders in the list
+        // an Effects node: its image; its driven values too unless they sit at their sliders in the list
         else if (stack) (if (NodeStack.socketsInList(n)) ins.filter { !NodeStack.isDriveSock(it.key) } else ins)
         else ins.filter { it.type != ST.FLOAT && !(it.type == ST.VECTOR && it.implicit == Implicit.NONE) }
 
@@ -214,7 +214,7 @@ internal class NodeLayout(
     val bankRows = (sliders.size + COLS - 1) / COLS
     val bankH = if (sliders.isEmpty()) 0f else bankRows * CELL + 2 * BANK_PAD
     val wideTop = bankTop + bankH
-    /** Where an Effect stack's list starts. */
+    /** Where an Effects node's list starts. */
     val listTop = wideTop + wide.size * ROW
 
     /**
@@ -336,7 +336,7 @@ internal class NodeLayout(
         if (pill) return if (ins.any { it.key == key }) Offset(n.x, n.y + h / 2) else null
         if (inSide != NodeSides.LEFT) return ins.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { edge(inSide, it, ins.size) }
         if (n.collapsed) return if (ins.any { it.key == key }) Offset(n.x, n.y + HEAD / 2) else null
-        // an Effect stack's driven value: level with its slider in the list. Not shown there (its effect
+        // an Effects node's driven value: level with its slider in the list. Not shown there (its effect
         // folded, another category picked): no socket, unless a wire is in it (that ends at the effect's bar)
         if (stack && NodeStack.isDriveSock(key) && side.none { it.key == key } && ins.any { it.key == key }) {
             val y = NodeStack.sockY(n, key, key in wired) ?: return null
@@ -453,7 +453,7 @@ internal class NodeLayout(
                 // (how the element is cut into layers: only with a Depth shift linked)
                 .filter { def.id != NodeLib.OUTPUT || it.key == "blend" || wired?.invoke("depth") == true }
             val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ || def.id == NodeLib.BUFFER_WRITE || def.id == NodeLib.BUFFER_READ || def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
-            // an Effect stack: a socket for every number value; with the inputs off the left edge only the wired ones show
+            // an Effects node: a socket for every number value; with the inputs off the left edge only the wired ones show
             val ins = def.visibleInputs { k -> prop(n.id, k) }.let { all ->
                 if (n.type == NodeLib.EFFECTS && !NodeStack.socketsInList(n)) all.filter { !NodeStack.isDriveSock(it.key) || wired?.invoke(it.key) == true } else all
             }
@@ -867,7 +867,7 @@ internal fun Modifier.picked(on: Boolean, shape: androidx.compose.ui.graphics.Sh
 internal fun NodeCard(
     lay: NodeLayout,
     ed: NodeEd,
-    m: VisualMod,
+    m: Effect,
     screen: () -> Offset,
     zoom: () -> Float,
     selected: Boolean,
@@ -1105,7 +1105,7 @@ internal fun Modifier.inputMark(on: Boolean, corner: Float = 4f): Modifier = if 
 
 /** An input's row: its name and, unlinked, its own value. */
 @Composable
-internal fun InputRow(n: GNode, s0: Sock, ed: NodeEd, m: VisualMod, linked: Boolean, exposed: List<String>, label: String? = null, height: Float = NodeLayout.ROW) {
+internal fun InputRow(n: GNode, s0: Sock, ed: NodeEd, m: Effect, linked: Boolean, exposed: List<String>, label: String? = null, height: Float = NodeLayout.ROW) {
     val s = if (label == null) s0 else Sock(s0.key, label, s0.type, s0.def, s0.defColor, s0.min, s0.max, s0.step, s0.implicit, s0.uniformOnly, s0.hidden)
     val key = NodeGraph.key(n.id, s.key)
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1221,7 +1221,7 @@ private fun Swatch(c: Int, onLongClick: (() -> Unit)? = null, onClick: () -> Uni
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun NumField(
-    label: String, value: Float, def: Float, step: Float, min: Float, max: Float, key: String, ed: NodeEd, m: VisualMod,
+    label: String, value: Float, def: Float, step: Float, min: Float, max: Float, key: String, ed: NodeEd, m: Effect,
     modifier: Modifier = Modifier, track: SliderTrack = Tracks.Plain, kind: SliderKind? = null,
     /** Tap on the name (none: the name is not a button). */
     onLabel: (() -> Unit)? = null,
@@ -1335,7 +1335,7 @@ internal fun NumField(
  * its outputs, which sit on the right in a box tinted with the category's color.
  */
 @Composable
-internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<String>, cat: Color, onRamp: () -> Unit = {}) {
+internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: Effect, linked: Set<String>, cat: Color, onRamp: () -> Unit = {}) {
     if (lay.topH == 0f) return
     val n = lay.n
     val def = lay.def ?: return
@@ -1377,7 +1377,7 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
 
 /** The Mask node's two sections ([NodeLayout.maskRows]). */
 @Composable
-private fun MaskRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<String>) {
+private fun MaskRows(lay: NodeLayout, ed: NodeEd, m: Effect, linked: Set<String>) {
     val n = lay.n
     val def = lay.def ?: return
     val exposed = ed.graph().exposed
@@ -1563,7 +1563,7 @@ private fun PictureRow(n: GNode, ed: NodeEd) {
     }
 }
 
-/** A grab's name: a Grab pass is renamed by a tap (its readers follow), a Grab texture picks one of the scene's. */
+/** A grab's name: a Grab write is renamed by a tap (its readers follow), a Grab read picks one of the scene's. */
 @Composable
 private fun GrabRow(n: GNode, ed: NodeEd) {
     var open by remember { mutableStateOf(false) }
@@ -1584,14 +1584,14 @@ private fun GrabRow(n: GNode, ed: NodeEd) {
         )
         fun setRef(to: String) = ed.setGraph(false) { g -> g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(ref = to) else it }) }
         if (store) {
-            if (open) RenameDialog(n.ref, "Name of the grab pass", "Grab texture nodes find it by this name") { nm ->
+            if (open) RenameDialog(n.ref, "Name of the grab write", "Grab read nodes find it by this name") { nm ->
                 open = false
                 val to = nm?.trim().orEmpty()
                 if (to.isNotEmpty() && to != n.ref) { if (rename != null && n.ref.isNotEmpty()) rename(n.ref, to) else setRef(to) }
             }
         } else DropdownMenu(open, { open = false }) {
             layers.forEach { l -> DropdownMenuItem(text = { Text(masks.label(l), fontSize = 13.sp) }, onClick = { setRef(l); open = false }) }
-            if (names.isEmpty()) Text("No Grab pass node in the scene yet", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+            if (names.isEmpty()) Text("No Grab write node in the scene yet", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
             names.distinctBy { it.node.ref }.forEach { s ->
                 DropdownMenuItem(
                     text = {
@@ -1647,15 +1647,15 @@ private fun BufferRow(n: GNode, ed: NodeEd) {
 }
 
 /**
- * The data nodes' pick: a bone of this element's rig (Bone data; none picked = its first), or a particle
+ * The data nodes' pick: a bone of this element's bone system (Bone data; none picked = its first), or a particle
  * system of the scene (Particle system, Particle data). Stored in [GNode.ref].
  */
 @Composable
 private fun DataRefRow(n: GNode, ed: NodeEd) {
     var open by remember { mutableStateOf(false) }
     val bones = n.type == com.subspace.stickerlab.anim.DataNodes.BONE
-    val rig = ed.doc.element(ed.elId)?.rig
-    val items: List<Pair<String, String>> = if (bones) rig?.tree().orEmpty().map { it.bone.id to rig!!.nameOf(it.bone) }.orEmpty()
+    val boneSystem = ed.doc.element(ed.elId)?.boneSystem
+    val items: List<Pair<String, String>> = if (bones) boneSystem?.tree().orEmpty().map { it.bone.id to boneSystem!!.nameOf(it.bone) }.orEmpty()
     else ed.doc.elements.filter { it.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES }.map { it.id to it.name.ifBlank { it.kind.label } }
     val cur = items.firstOrNull { it.first == n.ref }
     val none = if (bones) "First bone" else "Pick a particle system"
@@ -1681,7 +1681,7 @@ private fun DataRefRow(n: GNode, ed: NodeEd) {
 // ---- the color ramp ---------------------------------------------------------------------------------
 
 /** The stops of color ramp [id] in [m] (position, color), in their stored order. */
-internal fun rampStops(m: VisualMod, id: String): List<Pair<Float, Int>> {
+internal fun rampStops(m: Effect, id: String): List<Pair<Float, Int>> {
     val def = NodeLib.def(NodeLib.COLOR_RAMP)!!
     val n = NodePlansProp.ramp(m, id)
     return (0 until n).map { i ->
@@ -1690,7 +1690,7 @@ internal fun rampStops(m: VisualMod, id: String): List<Pair<Float, Int>> {
 }
 
 /** [m] with ramp [id]'s stops [st] (2..8, kept in this order: the node sorts them by position). */
-internal fun withRamp(m: VisualMod, id: String, st: List<Pair<Float, Int>>): VisualMod {
+internal fun withRamp(m: Effect, id: String, st: List<Pair<Float, Int>>): Effect {
     val s = st.take(8)
     if (s.size < 2) return m
     val p = m.params.filterKeys { k -> (0 until 8).none { k == "$id.s$it" } && k != "$id.n" }.toMutableMap()
@@ -1701,11 +1701,11 @@ internal fun withRamp(m: VisualMod, id: String, st: List<Pair<Float, Int>>): Vis
 }
 
 private object NodePlansProp {
-    fun ramp(m: VisualMod, id: String) = com.subspace.stickerlab.anim.NodePlans.prop(m, id, "n").coerceIn(2, 8)
+    fun ramp(m: Effect, id: String) = com.subspace.stickerlab.anim.NodePlans.prop(m, id, "n").coerceIn(2, 8)
 }
 
 @Composable
-private fun RampBar(id: String, m: VisualMod, modifier: Modifier) {
+private fun RampBar(id: String, m: Effect, modifier: Modifier) {
     val st = rampStops(m, id).sortedBy { it.first }
     Canvas(modifier.clip(RoundedCornerShape(4.dp)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp))) {
         // a checkerboard behind (alpha)
@@ -1724,7 +1724,7 @@ private fun RampBar(id: String, m: VisualMod, modifier: Modifier) {
 
 /** The stops of color ramp [id] in the gradient editor of the Gradient effect ([GradientStopsEditor]). */
 @Composable
-internal fun RampEditor(id: String, ed: NodeEd, m: VisualMod, onDone: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RampEditor(id: String, ed: NodeEd, m: Effect, onDone: () -> Unit, modifier: Modifier = Modifier) {
     val st = rampStops(m, id).map { Gradients.Stop(it.first.coerceIn(0f, 1f), it.second) }
     // the picker and the property panel work on stored values: the stops are written out first
     fun stored() {

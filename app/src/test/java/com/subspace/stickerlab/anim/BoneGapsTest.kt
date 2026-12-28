@@ -10,11 +10,11 @@ import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Joint
 import com.subspace.stickerlab.data.LivePose
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.StiffPart
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -40,13 +40,13 @@ class BoneGapsTest {
         // a faint shadow over the gap
         p.color = 0x18000000; c.drawRect(94f, 50f, 106f, 190f, p)
     }
-    private val rig = Rig(
+    private val boneSystem = BoneSystem(
         joints = listOf(Joint("a", -0.08f, -0.1f), Joint("b", -0.08f, 0.25f), Joint("c", 0.08f, -0.1f), Joint("d", 0.08f, 0.25f)),
         bones = listOf(Bone("L", "a", "b"), Bone("R", "c", "d")),
     )
     private fun doc(gaps: Boolean, parts: List<StiffPart> = emptyList(), turn: Float = 30f) = AnimDoc(
-        elements = listOf(Element(id = "e", kind = ElementKind.IMAGE, image = "i", rig = rig.copy(parts = parts), motion = MotionSettings(),
-            mods = listOf(VisualMod.create(ModType.BEND).let { it.copy(params = it.params + ("gaps" to if (gaps) 1f else 0f)) }))),
+        elements = listOf(Element(id = "e", kind = ElementKind.IMAGE, image = "i", boneSystem = boneSystem.copy(parts = parts), motion = MotionSettings(),
+            mods = listOf(Effect.create(EffectType.BEND).let { it.copy(params = it.params + ("gaps" to if (gaps) 1f else 0f)) }))),
         livePose = LivePose("e", floatArrayOf(turn, 0f), floatArrayOf(0f, 0f)),
     )
     private val prep = ImagePrep.prepare(pic, 200, com.subspace.stickerlab.data.KeySettings())
@@ -71,9 +71,9 @@ class BoneGapsTest {
         assertTrue("$cut of $loose", cut < loose / 5)
     }
 
-    private fun shares(d: AnimDoc): RigSkin.Shares? {
+    private fun shares(d: AnimDoc): BoneSkin.Shares? {
         val ev = SceneEval(d, 0f, s, ImageSource { prep })
-        return RigSkin.shares(ev.state("e")!!, s.toFloat())
+        return BoneSkin.shares(ev.state("e")!!, s.toFloat())
     }
 
     @Test fun aStiffPartHangsOnOneBone() {
@@ -99,7 +99,7 @@ class BoneGapsTest {
         shares(doc(true))
         var ms = 0L
         repeat(5) { i ->
-            val d = doc(true).let { d -> d.copy(elements = d.elements.map { it.copy(rig = it.rig.copy(joints = it.rig.joints.map { j -> if (j.id == "b") j.copy(x = -0.08f + 0.01f * (i + 1)) else j })) }) }
+            val d = doc(true).let { d -> d.copy(elements = d.elements.map { it.copy(boneSystem = it.boneSystem.copy(joints = it.boneSystem.joints.map { j -> if (j.id == "b") j.copy(x = -0.08f + 0.01f * (i + 1)) else j })) }) }
             val t = System.nanoTime(); shares(d); ms += (System.nanoTime() - t) / 1_000_000
         }
         println("a joint dragged: ${ms / 5} ms")
@@ -118,10 +118,10 @@ class BoneGapsTest {
         assertEquals(leg, moved(patch.copy(floppy = 0f), -0.08f, 0.2f), 0.01f)
         assertTrue(moved(patch.copy(turn = 0.05f), -0.22f, 0.12f) < before)
         assertTrue(kotlin.math.abs(moved(patch.copy(stiff = 0.4f), -0.22f, 0.12f) - before) > 0.2f)
-        assertEquals(1, RigSkin.plan(eval(patch.copy(floppy = 0f)).state("e")!!, s.toFloat()).tree.size - 2)
+        assertEquals(1, BoneSkin.plan(eval(patch.copy(floppy = 0f)).state("e")!!, s.toFloat()).tree.size - 2)
         // an area around the whole leg: its bone takes the settings over, no bone more; the other leg swings on
         val whole = part(-0.5f, -0.12f, 0f, 0.5f)
-        assertEquals(2, RigSkin.plan(eval(whole.copy(floppy = 0f)).state("e")!!, s.toFloat()).tree.size)
+        assertEquals(2, BoneSkin.plan(eval(whole.copy(floppy = 0f)).state("e")!!, s.toFloat()).tree.size)
         assertEquals(0f, moved(whole.copy(floppy = 0f), -0.08f, 0.2f), 0.05f)
         assertEquals(moved(whole, 0.08f, 0.2f), moved(whole.copy(floppy = 0f), 0.08f, 0.2f), 0.01f)
     }

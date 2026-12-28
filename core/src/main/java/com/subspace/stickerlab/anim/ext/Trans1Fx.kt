@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -32,11 +32,11 @@ private fun hexQ(c: Int) = (c ushr 16) - 32768
 private fun hexR(c: Int) = (c and 0xFFFF) - 32768
 
 fun GenReg.trans1Fx() {
-    val T = ModGroup.TRANSITION
+    val T = EffectGroup.TRANSITION
 
     // 1 ----------------------------------------------------------------
     fx(
-        ModType.TRIANGLE_WIPE, "Triangle wipe", T, "A field of triangles grows until the element is fully shown.",
+        EffectType.TRIANGLE_WIPE, "Triangle wipe", T, "A field of triangles grows until the element is fully shown.",
         reveal(size("Triangle size", 0.35f), seed(), soft(), order(), turned(), wayShapes()),
         viewWipe { f, s ->
             val cs = (0.05f + p("size") * 0.25f) * u
@@ -59,7 +59,7 @@ fun GenReg.trans1Fx() {
 
     // 2 ----------------------------------------------------------------
     fx(
-        ModType.HEX_BLOOM_WIPE, "Hexagon bloom wipe", T, "Hexagons open from the center outward.",
+        EffectType.HEX_BLOOM_WIPE, "Hexagon bloom wipe", T, "Hexagons open from the center outward.",
         reveal(size("Hexagon size", 0.35f), soft(), ch("order", "Order", 0, "From the center", "Left to right", "Random", "Top to bottom"), wide(), wayShapes()),
         viewWipe { f, s ->
             val cs = (0.06f + p("size") * 0.25f) * u
@@ -85,7 +85,7 @@ fun GenReg.trans1Fx() {
 
     // 3 ----------------------------------------------------------------
     fx(
-        ModType.PLUS_WIPE, "Plus sign wipe", T, "Plus-shaped holes widen into the whole picture.",
+        EffectType.PLUS_WIPE, "Plus sign wipe", T, "Plus-shaped holes widen into the whole picture.",
         reveal(size("Plus size", 0.3f), soft(), order("All together"), turned(), wayShapes()),
         viewWipe { f, s ->
             val cs = (0.06f + p("size") * 0.3f) * u
@@ -100,7 +100,7 @@ fun GenReg.trans1Fx() {
 
     // 4 ----------------------------------------------------------------
     fx(
-        ModType.SLAT_CROSSFADE, "Cross fade slats", T, "Thin vertical slats fade in at staggered times.",
+        EffectType.SLAT_CROSSFADE, "Cross fade slats", T, "Thin vertical slats fade in at staggered times.",
         reveal(size("Slat width", 0.2f), seed(), ch("order", "Order", 0, "Random", "Left to right", "From the center"), f("fade", "Fade of a slat", 0.1f, 1f, 0.45f, TrackHint.SOFTNESS), turned("Slat angle"), wayShapes()),
         viewWipe { f, _ ->
             val cs = (0.03f + p("size") * 0.2f) * u
@@ -114,7 +114,7 @@ fun GenReg.trans1Fx() {
 
     // 5 ----------------------------------------------------------------
     fx(
-        ModType.RADIAL_FAN_WIPE, "Radial fan wipe", T, "Blades open like a paper fan from one point.",
+        EffectType.RADIAL_FAN_WIPE, "Radial fan wipe", T, "Blades open like a paper fan from one point.",
         reveal(n("blades", "Blades", 2, 16, 6, TrackHint.PLAIN), ang("angle", "Rotation", 0f), soft(), ch("spin", "Turns", 0, "Clockwise", "Counterclockwise"), f("curve", "Curved blades", -1f, 1f, 0f), wayAround()),
         viewWipe { f, s ->
             val nb = i("blades").coerceAtLeast(1); val rot = p("angle") / 360f
@@ -133,7 +133,7 @@ fun GenReg.trans1Fx() {
 
     // 6 ----------------------------------------------------------------
     fx(
-        ModType.RING_WIPE, "Concentric ring wipe", T, "Rings turn on one after another from the center.",
+        EffectType.RING_WIPE, "Concentric ring wipe", T, "Rings turn on one after another from the center.",
         reveal(n("rings", "Rings", 2, 20, 8, TrackHint.PLAIN), soft(), ch("shape", "Ring shape", 0, *SHAPE_METRICS), turned("Tilt"), wide(), wayAround()),
         viewWipe { f, s ->
             val nr = i("rings").coerceAtLeast(1)
@@ -152,7 +152,7 @@ fun GenReg.trans1Fx() {
 
     // 7 ----------------------------------------------------------------
     fx(
-        ModType.SPIRAL_ARMS_WIPE, "Spiral arms wipe", T, "Several spiral arms sweep out the picture.",
+        EffectType.SPIRAL_ARMS_WIPE, "Spiral arms wipe", T, "Several spiral arms sweep out the picture.",
         reveal(n("arms", "Arms", 2, 8, 3, TrackHint.PLAIN), f("twist", "Twist", 0f, 4f, 1.5f, TrackHint.PLAIN), soft(), ch("spin", "Turns", 0, "Clockwise", "Counterclockwise"), f("swirl", "Swirls while opening", -3f, 3f, 0f), wayAround()),
         viewWipe { f, s ->
             val na = i("arms").coerceAtLeast(1); val tw = p("twist")
@@ -172,7 +172,7 @@ fun GenReg.trans1Fx() {
 
     // 8 ----------------------------------------------------------------
     fx(
-        ModType.DIAG_STRIPE_WIPE, "Diagonal stripe wipe", T, "Slanted stripes slide in from alternating sides.",
+        EffectType.DIAG_STRIPE_WIPE, "Diagonal stripe wipe", T, "Slanted stripes slide in from alternating sides.",
         reveal(ang("angle", "Direction", 45f), size("Stripe width", 0.3f), soft(), ch("sides", "Stripes from", 0, "Alternating sides", "The same side", "Random sides"), f("stagger", "One after another", 0f, 1f, 0f), goesOut()),
         viewWipe { f, s ->
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
@@ -192,7 +192,7 @@ fun GenReg.trans1Fx() {
 
     // 9 ----------------------------------------------------------------
     fx(
-        ModType.BOWTIE_WIPE, "Bowtie wipe", T, "Two triangles meet in the middle and widen.",
+        EffectType.BOWTIE_WIPE, "Bowtie wipe", T, "Two triangles meet in the middle and widen.",
         reveal(ch("dir", "Orientation", 0, "Horizontal", "Vertical"), soft(), n("wings", "Triangles", 2, 10, 2, TrackHint.PLAIN), turned("Tilt"), wayShapes()),
         viewWipe { f, s ->
             val vert = i("dir") == 1
@@ -211,7 +211,7 @@ fun GenReg.trans1Fx() {
 
     // 10 ---------------------------------------------------------------
     fx(
-        ModType.LENS_IRIS_WIPE, "Lens iris wipe", T, "A polygon aperture opens from the center.",
+        EffectType.LENS_IRIS_WIPE, "Lens iris wipe", T, "A polygon aperture opens from the center.",
         reveal(n("blades", "Aperture blades", 3, 12, 6, TrackHint.PLAIN), ang("angle", "Rotation", 0f), soft(), f("spin", "Turns while opening", -4f, 4f, 0.8f), wide(), wayAround()),
         viewWipe { f, s ->
             val nb = i("blades").coerceAtLeast(3)
@@ -231,7 +231,7 @@ fun GenReg.trans1Fx() {
 
     // 11 ---------------------------------------------------------------
     fx(
-        ModType.VENETIAN_SPIN, "Venetian spin", T, "Horizontal slats rotate to reveal the element.",
+        EffectType.VENETIAN_SPIN, "Venetian spin", T, "Horizontal slats rotate to reveal the element.",
         reveal(size("Slat height", 0.25f), soft(), ch("order", "Order", 0, "Random", "Top to bottom", "From the middle", "All together"), turned("Slat angle"), wayShapes()),
         viewWipe { f, s ->
             val cs = (0.04f + p("size") * 0.25f) * u
@@ -255,7 +255,7 @@ fun GenReg.trans1Fx() {
 
     // 12 ---------------------------------------------------------------
     fx(
-        ModType.STAIRCASE_WIPE, "Staircase wipe", T, "Blocks reveal in a diagonal staircase.",
+        EffectType.STAIRCASE_WIPE, "Staircase wipe", T, "Blocks reveal in a diagonal staircase.",
         reveal(size("Block size", 0.35f), soft(), fromCorner(), goesOut()),
         viewWipe { f, s ->
             val cs = (0.06f + p("size") * 0.25f) * u
@@ -276,7 +276,7 @@ fun GenReg.trans1Fx() {
 
     // 13 ---------------------------------------------------------------
     fx(
-        ModType.SQUARE_FILL, "Random square fill", T, "Squares pop on at random until the picture is full.",
+        EffectType.SQUARE_FILL, "Random square fill", T, "Squares pop on at random until the picture is full.",
         reveal(size("Square size", 0.25f), seed(), order(), f("fade", "Fade in", 0f, 1f, 0f, TrackHint.SOFTNESS), turned(), wayShapes()),
         viewWipe { f, _ ->
             val cs = (0.04f + p("size") * 0.25f) * u
@@ -292,7 +292,7 @@ fun GenReg.trans1Fx() {
 
     // 14 ---------------------------------------------------------------
     fx(
-        ModType.DOT_GRID_WIPE, "Dot grid wipe", T, "Dots in a grid grow until they merge.",
+        EffectType.DOT_GRID_WIPE, "Dot grid wipe", T, "Dots in a grid grow until they merge.",
         reveal(size("Dot spacing", 0.3f), soft(), ch("shape", "Dot shape", 0, *SHAPE_METRICS), order("All together"), turned("Grid angle"), wayShapes()),
         viewWipe { f, s ->
             val cs = (0.05f + p("size") * 0.25f) * u
@@ -307,7 +307,7 @@ fun GenReg.trans1Fx() {
 
     // 15 ---------------------------------------------------------------
     fx(
-        ModType.BRICK_WIPE, "Brick wall wipe", T, "Bricks are laid row by row, alternating sides.",
+        EffectType.BRICK_WIPE, "Brick wall wipe", T, "Bricks are laid row by row, alternating sides.",
         reveal(size("Brick height", 0.25f), soft(), fromBottom("Built from"), f("long", "Brick length", 1f, 6f, 2.5f, TrackHint.WIDTH, "×%.1f"), goesOut()),
         viewWipe { f, s ->
             val rh = (0.04f + p("size") * 0.2f) * u; val bw = rh * p("long")
@@ -329,7 +329,7 @@ fun GenReg.trans1Fx() {
 
     // 16 ---------------------------------------------------------------
     fx(
-        ModType.COMIC_PANEL_WIPE, "Comic panel wipe", T, "Angled comic panels slam in one after another.",
+        EffectType.COMIC_PANEL_WIPE, "Comic panel wipe", T, "Angled comic panels slam in one after another.",
         reveal(n("panels", "Panels", 2, 10, 4, TrackHint.PLAIN), ang("angle", "Panel slant", 15f), soft(), ch("sides", "Panels from", 0, "Above and below", "Above", "Below"), f("gap", "Gap", 0f, 0.15f, 0.03f, TrackHint.WIDTH), ch("order", "Order", 0, "Left to right", "Right to left", "From the middle", "All together"), goesOut()),
         viewWipe { f, s ->
             val np = i("panels").coerceAtLeast(1)
@@ -360,7 +360,7 @@ fun GenReg.trans1Fx() {
 
     // 17 ---------------------------------------------------------------
     fx(
-        ModType.CRESCENT_WIPE, "Crescent wipe", T, "A growing moon shape reveals the element.",
+        EffectType.CRESCENT_WIPE, "Crescent wipe", T, "A growing moon shape reveals the element.",
         reveal(ang("angle", "Moon direction", 135f), soft(), f("bite", "Bite size", 0.3f, 1.05f, 0.95f, TrackHint.WIDTH), f("shift", "Bite position", 0f, 1f, 0.5f), wayAround()),
         viewWipe { f, s ->
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
@@ -379,7 +379,7 @@ fun GenReg.trans1Fx() {
 
     // 18 ---------------------------------------------------------------
     fx(
-        ModType.SUNRISE_WIPE, "Sunrise wipe", T, "A semicircle rises from the bottom and reveals the element.",
+        EffectType.SUNRISE_WIPE, "Sunrise wipe", T, "A semicircle rises from the bottom and reveals the element.",
         reveal(soft(), fromBottom("Rises from"), n("count", "Rays", 3, 30, 12, TrackHint.PLAIN), f("ray", "Ray length", 0f, 0.6f, 0.04f, TrackHint.WIDTH), goesOut()),
         viewWipe { f, s ->
             val r0 = f * rad * 2.3f
@@ -395,7 +395,7 @@ fun GenReg.trans1Fx() {
 
     // 19 ---------------------------------------------------------------
     fx(
-        ModType.HEARTBEAT_WIPE, "Heartbeat wipe", T, "A heart grows in pulses, each beat revealing a bit more.",
+        EffectType.HEARTBEAT_WIPE, "Heartbeat wipe", T, "A heart grows in pulses, each beat revealing a bit more.",
         reveal(n("beats", "Beats", 2, 8, 4, TrackHint.PLAIN), soft(), f("kick", "Recoil", 0f, 4f, 1f, format = "×%.1f"), turned("Tilt"), wide(), wayAround()),
         viewWipe { f, s ->
             val nb = i("beats").coerceAtLeast(1)
@@ -416,7 +416,7 @@ fun GenReg.trans1Fx() {
 
     // 20 ---------------------------------------------------------------
     fx(
-        ModType.WEDGE_FAN_WIPE, "Wedge fan wipe", T, "Wedges open one by one around a point.",
+        EffectType.WEDGE_FAN_WIPE, "Wedge fan wipe", T, "Wedges open one by one around a point.",
         reveal(n("wedges", "Wedges", 2, 12, 6, TrackHint.PLAIN), ang("angle", "Rotation", 0f), soft(), ch("spin", "Goes round", 0, "Clockwise", "Counterclockwise"), ch("order", "Order", 0, "One after another", "Random", "Every other one first", "All together"), wayShapes()),
         viewWipe { f, s ->
             val nw = i("wedges").coerceAtLeast(1); val rot = p("angle") / 360f

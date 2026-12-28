@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Commit
 import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.CallMade
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ViewAgenda
@@ -151,7 +152,7 @@ import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.NodeDefaults
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.NodeSides
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -159,11 +160,11 @@ import kotlin.math.min
 /*
  * The node editor of the Node effect (docs/node-effects.md §2): a panel over the bottom of the
  * editor (the preview stays visible above it) with the graph on a canvas that pans and zooms.
- * Every change goes through the effect ([VisualMod]): live while a finger moves, one undo step
+ * Every change goes through the effect ([Effect]): live while a finger moves, one undo step
  * when it lifts. Node cards are in NodeCards.kt.
  */
 
-/** Gives a grab pass another name in the whole scene, with the nodes that read it; provided by the editor screen. */
+/** Gives a grab write another name in the whole scene, with the nodes that read it; provided by the editor screen. */
 val LocalGrabRename = compositionLocalOf<((old: String, new: String) -> Unit)?> { null }
 
 /** Opens the node editor of effect (element id, effect id); provided by the editor screen. */
@@ -187,10 +188,10 @@ internal fun typeColor(t: ST): Color = when (t) {
 
 /** What the node cards need from the editor. */
 internal class NodeEd(
-    val mod: () -> VisualMod,
+    val mod: () -> Effect,
     val elId: String,
     val doc: AnimDoc,
-    val change: (live: Boolean, f: (VisualMod, NodeGraph) -> VisualMod) -> Unit,
+    val change: (live: Boolean, f: (Effect, NodeGraph) -> Effect) -> Unit,
     val commit: () -> Unit,
     val onColor: ColorOpener,
 ) {
@@ -206,7 +207,7 @@ internal class NodeEd(
  * values exposed from the graph ([NodeGraph.exposed]) as the effect's own settings.
  */
 @Composable
-internal fun NodeMenu(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> Unit, commit: () -> Unit, onColor: ColorOpener) {
+internal fun NodeMenu(m: Effect, elId: String, set: (Effect, Boolean) -> Unit, commit: () -> Unit, onColor: ColorOpener) {
     val g = m.graph ?: NodeDefaults.graph
     val errors = remember(g, m.params) { runCatching { NodePlans.of(g, m).errors }.getOrElse { emptyMap() } }
     val open = LocalNodeEditor.current
@@ -221,7 +222,7 @@ internal fun NodeMenu(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> U
     for (pin in g.exposed.mapNotNull { StackInput.parse(it) }) {
         val fx = m.inner(pin.fx) ?: continue
         val label = "${fx.title}: "
-        fun put(nm: VisualMod, live: Boolean) = set(m.updateInner(fx.id) { nm }, live)
+        fun put(nm: Effect, live: Boolean) = set(m.updateInner(fx.id) { nm }, live)
         if (pin.color) {
             val cs = fx.spec.colors.firstOrNull { it.key == pin.param } ?: continue
             val path = Props.modColor(elId, fx.id, cs.key)
@@ -270,7 +271,7 @@ internal class ExposedField(val key: String, val node: GNode, val sock: Sock, va
     val def get() = sock.def.getOrElse(part.coerceAtLeast(0)) { 0f }
 }
 
-/** A setting of an effect marked as Input in an Effect stack, among [NodeGraph.exposed]. */
+/** A setting of an effect marked as Input in an Effects node, among [NodeGraph.exposed]. */
 internal object StackInput {
     fun key(fx: String, param: String, color: Boolean) = "${if (color) "fxc" else "fx"}~$fx~$param"
 
@@ -323,7 +324,7 @@ internal fun exposedFields(g: NodeGraph): List<ExposedField> {
 }
 
 /** A slider for [f]: the input's own range, or (an open one) a range around its value ([NodeValues.spec]). */
-private fun exposedSpec(m: VisualMod, f: ExposedField, v: Float): ParamSpec =
+private fun exposedSpec(m: Effect, f: ExposedField, v: Float): ParamSpec =
     com.subspace.stickerlab.anim.NodeValues.spec(m, f.key, v, f.label) ?: ParamSpec(f.key, f.label, -1f, 1f, f.def)
 
 /**
@@ -333,9 +334,9 @@ private fun exposedSpec(m: VisualMod, f: ExposedField, v: Float): ParamSpec =
 internal fun nodeExposable(doc: AnimDoc, path: String): Triple<String, String, String>? {
     val p = path.split('/')
     if (p.size != 5 || p[0] != "e" || (p[2] != "x" && p[2] != "xc")) return null
-    val mods = doc.element(p[1])?.mods?.filter { it.type == com.subspace.stickerlab.data.ModType.NODE_FX } ?: return null
+    val mods = doc.element(p[1])?.mods?.filter { it.type == com.subspace.stickerlab.data.EffectType.NODE_FX } ?: return null
     val m = mods.firstOrNull { it.id == p[3] } ?: return mods.firstNotNullOfOrNull { fxm ->
-        // a setting of an effect inside one of its Effect stacks
+        // a setting of an effect inside one of its Effects nodes
         val fx = fxm.inner(p[3]) ?: return@firstNotNullOfOrNull null
         val known = if (p[2] == "x") fx.spec.param(p[4]) != null else fx.spec.colors.any { it.key == p[4] }
         if (known) Triple(p[1], fxm.id, StackInput.key(p[3], p[4], color = p[2] == "xc")) else null
@@ -395,10 +396,10 @@ private val YELLOW = Color(0xFFFACC15)
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun NodeEditor(
-    m: VisualMod,
+    m: Effect,
     elId: String,
     doc: AnimDoc,
-    set: (VisualMod, Boolean) -> Unit,
+    set: (Effect, Boolean) -> Unit,
     commit: () -> Unit,
     onColor: ColorOpener,
     onClose: () -> Unit,
@@ -586,7 +587,7 @@ internal fun NodeEditor(
     fun closed(g: NodeGraph, items: Set<String>): NodeGraph =
         if (prefs.nodeDeleteMoves) closeGap(ScopeView(g, sc, ::layoutOf, ::shift), items, if (grid) GRID else 0f) else g
     /** [items] deleted: a node leaves a joint on its wires (the canvas menu › Keep joint); [bridge]: the junctions among them keep theirs joined. */
-    fun deleted(m: VisualMod, g0: NodeGraph, items: Set<String>, bridge: Boolean = false): VisualMod {
+    fun deleted(m: Effect, g0: NodeGraph, items: Set<String>, bridge: Boolean = false): Effect {
         val g = closed(g0, items).let { if (bridge) bridgeJunctions(it, items) else it }
         return if (prefs.nodeDeleteJoint) deleteLeavingJoints(m, ScopeView(g, sc, ::layoutOf, ::shift), items) else deleteItems(m, g, items)
     }
@@ -678,7 +679,7 @@ internal fun NodeEditor(
                     com.subspace.stickerlab.data.Grabs.STORE -> com.subspace.stickerlab.data.Grabs.newName(doc, g)
                     NodeLib.BUFFER_WRITE -> (1..99).map { "Buffer $it" }.first { nm -> com.subspace.stickerlab.anim.Buffers.names(doc).none { it.first == nm } && g.nodes.none { it.ref == nm } }
                     NodeLib.BUFFER_READ -> (g.nodes.filter { it.type == NodeLib.BUFFER_WRITE }.map { it.ref } + com.subspace.stickerlab.anim.Buffers.names(doc).map { it.first }).distinct().singleOrNull() ?: ""
-                    // the scene's only grab pass is the one meant
+                    // the scene's only grab write is the one meant
                     com.subspace.stickerlab.data.Grabs.READ -> com.subspace.stickerlab.data.Grabs.sources(doc).map { it.node.ref }.distinct().singleOrNull() ?: ""
                     else -> ""
                 },
@@ -1173,7 +1174,7 @@ internal fun NodeEditor(
                             // a new gesture: no control has it yet (they claim it in this same pass, after the canvas)
                             fingers.claimed = false; fingers.most = 0
                             // the effect as it was when the first finger came down
-                            var before: VisualMod? = null
+                            var before: Effect? = null
                             while (true) {
                                 val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                 fingers.count = ev.changes.count { it.pressed }
@@ -1239,7 +1240,7 @@ internal fun NodeEditor(
                                     val w = toWorld(p)
                                     val g = ed.graph()
                                     val vv = viewNow()
-                                    val hit = vv.shown().map { (l, e) -> l to distanceTo(wirePolyline(e.first, e.second, l.lane, g.styleOf(l), vv.vert(l).first, vv.vert(l).second, g.wireSlope), w) }
+                                    val hit = vv.shown().map { (l, e) -> l to distanceTo(vv.polyline(l, e), w) }
                                         .filter { it.second <= 16f / zoom && it.first.from != ins && it.first.to != ins }.minByOrNull { it.second }?.first
                                     if (hit != null) insetInto(hit, ins, w)
                                     insetFor = null
@@ -1247,7 +1248,7 @@ internal fun NodeEditor(
                                     val w = toWorld(p)
                                     val g = ed.graph()
                                     val vv = viewNow()
-                                    selLink = vv.shown().map { (l, e) -> l to distanceTo(wirePolyline(e.first, e.second, l.lane, g.styleOf(l), vv.vert(l).first, vv.vert(l).second, g.wireSlope), w) }
+                                    selLink = vv.shown().map { (l, e) -> l to distanceTo(vv.polyline(l, e), w) }
                                         .filter { it.second <= 12f / zoom }.minByOrNull { it.second }?.first
                                 } else { selection = emptySet(); selLink = null; selSock = null }
                             },
@@ -1274,8 +1275,8 @@ internal fun NodeEditor(
                     }
                     // what of the canvas is on screen, with room for a wire's glow and hops
                     val sight = Rect(toWorld(Offset.Zero), toWorld(Offset(this.size.width, this.size.height))).inflate(12f)
-                    for ((l, _, c, fromType, toType) in routes) {
-                        if (!wireBox(c, graph.styleOf(l)).overlaps(sight)) continue
+                    for ((l, _, c, fromType, toType, look) in routes) {
+                        if (!wireBox(c, look).overlaps(sight)) continue
                         val from = if (graph.plainWires) plain else typeColor(fromType)
                         val to = if (graph.plainWires) plain else typeColor(toType)
                         val bad = l in loops || l.to in errors
@@ -1285,7 +1286,7 @@ internal fun NodeEditor(
                             l.from in selReal || l.to in selReal -> accent
                             else -> null
                         }
-                        drawWire(c, graph.styleOf(l), if (bad) Color(0xFFE5484D) else from, if (bad) Color(0xFFE5484D) else to, density * zoom, ::toScreen, wires.uprights, glow,
+                        drawWire(c, look, if (bad) Color(0xFFE5484D) else from, if (bad) Color(0xFFE5484D) else to, density * zoom, ::toScreen, wires.uprights, glow,
                             dashed = graph.node(l.to)?.type == NodeLib.VIEWER)
                     }
                     // the preview circle's stub: dotted, from the output to the circle
@@ -1395,9 +1396,9 @@ internal fun NodeEditor(
                 // a handle on every wire (the normal mode and the Adjust tool): on its upright part
                 // drag = its lane; tap = the wire picked (the Delete button removes it). Curved wires: at their middle, tap only.
                 if (mode == EdMode.NORMAL || (mode == EdMode.CONNECT && connTool == ConnTool.ADJUST)) {
-                    for ((l, e, c) in routes) {
-                        val lane = if (graph.styleOf(l) == NodeGraph.WIRE_CURVED || view.vert(l) != (NodeSides.RIGHT to NodeSides.LEFT)) null else laneHandle(c)
-                        val h = lane ?: wirePolyline(e.first, e.second, l.lane, graph.styleOf(l), view.vert(l).first, view.vert(l).second, graph.wireSlope).let(::polyMiddle)
+                    for ((l, _, c, _, _, look) in routes) {
+                        val lane = if (look == NodeGraph.WIRE_CURVED || view.vert(l) != (NodeSides.RIGHT to NodeSides.LEFT)) null else laneHandle(c)
+                        val h = lane ?: polyMiddle(wirePolyline(c, look))
                         val on = selLink?.same(l) == true
                         // inset: the circles are targets, so they are bigger
                         val small = mode == EdMode.NORMAL && !on && insetFor == null
@@ -1439,7 +1440,9 @@ internal fun NodeEditor(
                         val vv = viewNow()
                         val aSide = (w.src as? Src.Real)?.takeIf { it.alt }?.let { vv.node(it.node)?.altOut } ?: NodeSides.RIGHT
                         val bSide = (w.dst as? Dst.Real)?.let { d -> vv.node(d.node)?.let { if (d.alt) it.altIn ?: it.inSide else it.inSide } } ?: NodeSides.LEFT
-                        drawWire(wireCorners(a, b, null, style, aSide, bSide, graph.wireSlope), style, c, c, density * zoom, ::toScreen, null)
+                        val own = setOfNotNull((w.src as? Src.Real)?.node, (w.dst as? Dst.Real)?.node).mapNotNull { graph.shownAs(it, sc) }.toSet()
+                        val (look, corners) = vv.between(a, b, style, aSide, bSide, own = own)
+                        drawWire(corners, look, c, c, density * zoom, ::toScreen, null)
                     }
                 }
                 target?.at?.let { at ->
@@ -1859,6 +1862,10 @@ private fun ClipboardList(onPaste: (NodeClipboard.Entry) -> Unit) {
     }
 }
 
+private fun wireIcon(style: Int) = when (style) {
+    NodeGraph.WIRE_CURVED -> Icons.Filled.Gesture; NodeGraph.WIRE_STRAIGHT -> Icons.Filled.Polyline; NodeGraph.WIRE_DIAGONAL -> Icons.Filled.CallMade; else -> Icons.Filled.Route
+}
+
 /** The selected wire's shape: a button with its name, a dropdown of the shapes (or the canvas's, as the other wires). */
 @Composable
 private fun WireShapeButton(graph: NodeGraph, l: GLink, onAll: (Int) -> Unit, onStyle: (Int) -> Unit) {
@@ -1867,24 +1874,24 @@ private fun WireShapeButton(graph: NodeGraph, l: GLink, onAll: (Int) -> Unit, on
     val shown = graph.styleOf(graph.links.firstOrNull { it.same(l) } ?: l)
     Box {
         androidx.compose.material3.TextButton(onClick = { open = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp), modifier = Modifier.height(36.dp)) {
-            Icon(when (shown) { NodeGraph.WIRE_CURVED -> Icons.Filled.Gesture; NodeGraph.WIRE_STRAIGHT -> Icons.Filled.Polyline; else -> Icons.Filled.Route }, "Wire shape: " + NodeGraph.WIRE_NAMES[shown.coerceIn(0, 2)], Modifier.size(18.dp))
+            Icon(wireIcon(shown), "Wire shape: " + NodeGraph.WIRE_NAMES[shown.coerceIn(NodeGraph.WIRE_NAMES.indices)], Modifier.size(18.dp))
             Text("▾", fontSize = 10.sp, maxLines = 1)
         }
         DropdownMenu(open, { open = false }) {
             NodeGraph.WIRE_NAMES.forEachIndexed { i, name ->
                 DropdownMenuItem(
                     text = { Text((if (cur == i) "● " else "") + name, fontSize = 13.sp) },
-                    leadingIcon = { Icon(when (i) { NodeGraph.WIRE_CURVED -> Icons.Filled.Gesture; NodeGraph.WIRE_STRAIGHT -> Icons.Filled.Polyline; else -> Icons.Filled.Route }, null, Modifier.size(18.dp)) },
+                    leadingIcon = { Icon(wireIcon(i), null, Modifier.size(18.dp)) },
                     onClick = { open = false; onStyle(i) },
                 )
             }
             DropdownMenuItem(
-                text = { Text((if (cur !in 0..2) "● " else "") + "As the other wires (${NodeGraph.WIRE_NAMES[graph.lineStyle.coerceIn(0, 2)]})", fontSize = 13.sp) },
+                text = { Text((if (cur !in NodeGraph.WIRE_NAMES.indices) "● " else "") + "As the other wires (${NodeGraph.WIRE_NAMES[graph.lineStyle.coerceIn(NodeGraph.WIRE_NAMES.indices)]})", fontSize = 13.sp) },
                 onClick = { open = false; onStyle(-1) },
             )
             // the canvas's type: every wire, and the nodes' corners with them
             DropdownMenuItem(
-                text = { Text("Use ${NodeGraph.WIRE_NAMES[shown.coerceIn(0, 2)]} for all wires and nodes", fontSize = 13.sp) },
+                text = { Text("Use ${NodeGraph.WIRE_NAMES[shown.coerceIn(NodeGraph.WIRE_NAMES.indices)]} for all wires and nodes", fontSize = 13.sp) },
                 leadingIcon = { Icon(Icons.Filled.SelectAll, null, Modifier.size(18.dp)) },
                 onClick = { open = false; onAll(shown) },
             )
@@ -1900,6 +1907,7 @@ private fun WireActions(graph: NodeGraph, ed: NodeEd, onAutoSpace: () -> Unit, s
         ToolButton(Icons.Filled.MoreHoriz, "Wire actions", null) { open = true }
         if (open) ActionsMenu(
             listOf(
+                NodeAction("Diagonal (curved around cards)", Icons.Filled.CallMade, on = graph.lineStyle == NodeGraph.WIRE_DIAGONAL) { ed.setGraph(false) { it.copy(lineStyle = NodeGraph.WIRE_DIAGONAL) } },
                 NodeAction("Rounded orthogonal", Icons.Filled.Route, on = graph.lineStyle == NodeGraph.WIRE_ROUNDED) { ed.setGraph(false) { it.copy(lineStyle = NodeGraph.WIRE_ROUNDED) } },
                 NodeAction("Curved bezier", Icons.Filled.Gesture, on = graph.lineStyle == NodeGraph.WIRE_CURVED) { ed.setGraph(false) { it.copy(lineStyle = NodeGraph.WIRE_CURVED) } },
                 NodeAction("Straight", Icons.Filled.Polyline, on = graph.lineStyle == NodeGraph.WIRE_STRAIGHT) { ed.setGraph(false) { it.copy(lineStyle = NodeGraph.WIRE_STRAIGHT) } },
@@ -2218,7 +2226,7 @@ internal fun AddNodeBox(d: NodeDef, showCat: Boolean, fit: NodeFit? = null, onCl
 internal fun NodeEditorHost(
     doc: AnimDoc,
     selectedId: String?,
-    set: (elId: String, modId: String, VisualMod, Boolean) -> Unit,
+    set: (elId: String, modId: String, Effect, Boolean) -> Unit,
     commit: () -> Unit,
     onColor: ColorOpener,
     open: Pair<String, String>?,
@@ -2241,7 +2249,7 @@ internal fun NodeEditorHost(
     onSide: (Triple<String, String, String>?) -> Unit = {},
 ) {
     val (elId, modId) = open ?: return
-    val mod = doc.element(elId)?.mods?.firstOrNull { it.id == modId && it.type == com.subspace.stickerlab.data.ModType.NODE_FX }
+    val mod = doc.element(elId)?.mods?.firstOrNull { it.id == modId && it.type == com.subspace.stickerlab.data.EffectType.NODE_FX }
     if (mod == null || selectedId != elId) { LaunchedEffect(Unit) { onOpen(null) }; return }
     val modNow by rememberUpdatedState(mod)
     DisposableEffect(elId, modId) {

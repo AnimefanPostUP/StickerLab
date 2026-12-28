@@ -2,7 +2,7 @@ package com.subspace.stickerlab.data
 
 import kotlinx.serialization.Serializable
 
-/** A joint of an element's rig, in the element's local space (frame units, 0 / 0 = its center, like [Anchor]). */
+/** A joint of an element's bone system, in the element's local space (frame units, 0 / 0 = its center, like [Anchor]). */
 @Serializable
 data class Joint(val id: String, val x: Float, val y: Float)
 
@@ -34,7 +34,7 @@ data class Bone(
 /** How much [this] bone squishes (0..1): its own value, or its stretch when it has none. */
 val Bone.squishNow: Float get() = squish ?: stretch
 
-/** A bone of the rig's tree: from the joint closer to the root to the other one; [parent] = index of the bone it hangs on (-1 = a root bone). */
+/** A bone of the bone system's tree: from the joint closer to the root to the other one; [parent] = index of the bone it hangs on (-1 = a root bone). */
 data class TreeBone(val bone: Bone, val from: Joint, val to: Joint, val parent: Int)
 
 /**
@@ -123,7 +123,7 @@ data class CutLine(val id: String, val line: List<Float>) {
 
 /** Joints and bones that make an element floppy (Bones). */
 @Serializable
-data class Rig(
+data class BoneSystem(
     val joints: List<Joint> = emptyList(),
     val bones: List<Bone> = emptyList(),
     /** Painted weights (kept while switched off, see [weightsOn]). */
@@ -131,7 +131,7 @@ data class Rig(
     /** The picture follows the painted [weights] instead of the automatic blend by distance. */
     val weightsOn: Boolean = false,
     /** The bones' keyframes (Bone Editor › Animate). */
-    val anim: RigAnim = RigAnim(),
+    val anim: BoneAnim = BoneAnim(),
     /** Parts of the picture marked stiff with the lasso. */
     val parts: List<StiffPart> = emptyList(),
     /** Cuts drawn into the picture. */
@@ -191,7 +191,7 @@ data class Rig(
      * on it); when it already is one, its other end (flipped). Bones, their colors and weights
      * stay as they are.
      */
-    fun withSourceBone(id: String): Rig {
+    fun withSourceBone(id: String): BoneSystem {
         val tb = tree().firstOrNull { it.bone.id == id } ?: return this
         fun meet(j: String) = bones.count { it.a == j || it.b == j }
         val root = when {
@@ -203,7 +203,7 @@ data class Rig(
     }
 
     /** Without joint [id] and its bones (and the keyframes of those bones). */
-    fun withoutJoint(id: String): Rig {
+    fun withoutJoint(id: String): BoneSystem {
         val gone = bones.filter { it.a == id || it.b == id }.map { it.id }.toSet()
         return copy(joints = joints.filter { it.id != id }, bones = bones.filter { it.id !in gone }, anim = anim.without(gone))
     }
@@ -257,13 +257,13 @@ data class BoneKey(
 data class BoneTrack(val boneId: String, val keys: List<BoneKey> = emptyList())
 
 /**
- * The bone animation of a rig: a [BoneTrack] per animated bone. With [loop] (on by default) the
+ * The bone animation of a bone system: a [BoneTrack] per animated bone. With [loop] (on by default) the
  * last key blends into the first one round the end of the loop (so the loop is seamless);
  * without it the bone holds its first / last key before / after them. [on] off = the keys are
  * kept but not played. Bones without keys keep their rest pose (plus what the physics does).
  */
 @Serializable
-data class RigAnim(
+data class BoneAnim(
     val tracks: List<BoneTrack> = emptyList(),
     val loop: Boolean = true,
     val on: Boolean = true,
@@ -296,7 +296,7 @@ data class RigAnim(
     fun without(ids: Set<String>) = copy(tracks = tracks.filter { it.boneId !in ids })
 
     /** [boneId]'s keys changed by [f] (a track is added for the first key and dropped when none are left). */
-    fun edit(boneId: String, f: (List<BoneKey>) -> List<BoneKey>): RigAnim {
+    fun edit(boneId: String, f: (List<BoneKey>) -> List<BoneKey>): BoneAnim {
         val old = track(boneId)
         val keys = f(old?.keys.orEmpty()).sortedBy { it.time }
         return copy(
@@ -313,7 +313,7 @@ data class RigAnim(
      * made, its blending taken from the neighbor before it (or the defaults). The first key of a
      * bone brings a rest pose key at 0 with it.
      */
-    fun withKey(boneId: String, time: Float, angle: Float, stretch: Float): RigAnim = edit(boneId) { keys ->
+    fun withKey(boneId: String, time: Float, angle: Float, stretch: Float): BoneAnim = edit(boneId) { keys ->
         val t = time.coerceIn(0f, MAX_TIME)
         val at = keys.firstOrNull { kotlin.math.abs(it.time - t) <= 1e-4f }
         if (at != null) keys.map { if (it === at) it.copy(angle = angle, stretch = stretch) else it }

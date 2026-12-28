@@ -5,10 +5,10 @@ import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.data.ParamSpec
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /**
- * Values of an Effect stack node's effects driven from the graph (docs/node-system.md "Driven
+ * Values of an Effects node's effects driven from the graph (docs/node-system.md "Driven
  * effect values"). Every number value has an input socket on the node, a factor 0..1: 0 = the
  * effect's own value, 1 = its "to" value (a hidden input of the node, [Drive.to]); it only does
  * something once a wire is in the socket ([active]).
@@ -34,7 +34,7 @@ object EffectDrives {
     }
 
     /** A drive found on its node: the effect and the value's spec. */
-    class Found(val d: Drive, val fx: VisualMod, val spec: ParamSpec)
+    class Found(val d: Drive, val fx: Effect, val spec: ParamSpec)
 
     fun id(mod: String, key: String) = "$mod~$key"
 
@@ -64,10 +64,10 @@ object EffectDrives {
     val REPEAT = switch("@repeat", "Repeat elements")
 
     /** The switches every effect has, besides those among its values. */
-    fun switches(fx: VisualMod): List<ParamSpec> = listOfNotNull(ON, CLIP, REPEAT.takeIf { SceneReach.hasElements(fx.type) })
+    fun switches(fx: Effect): List<ParamSpec> = listOfNotNull(ON, CLIP, REPEAT.takeIf { SceneReach.hasElements(fx.type) })
 
     /** [fx]'s value [key] (its opacity for [OPACITY]'s key, 1 / 0 for a switch). */
-    fun value(fx: VisualMod, key: String): Float = when (key) {
+    fun value(fx: Effect, key: String): Float = when (key) {
         OPACITY.key -> fx.opacity
         OFFSET.key -> fx.offset
         ON.key -> if (fx.on) 1f else 0f
@@ -90,7 +90,7 @@ object EffectDrives {
     }
 
     /** A color of an effect: its socket takes the color itself (no factor; the same everywhere). */
-    class FoundColor(val d: Drive, val fx: VisualMod, val spec: ColorSpec)
+    class FoundColor(val d: Drive, val fx: Effect, val spec: ColorSpec)
 
     /** Color [key] as a [Drive.key]. */
     fun colorKey(key: String) = "#$key"
@@ -103,7 +103,7 @@ object EffectDrives {
 
     private val cache = HashMap<List<Any>, NodeDef>()
 
-    /** The Effect stack definition for [n] with a socket for every number value of its effects (null: no effects). */
+    /** The Effects node definition for [n] with a socket for every number value of its effects (null: no effects). */
     fun def(n: GNode): NodeDef? {
         if (n.mods.isEmpty()) return null
         val sig: List<Any> = n.mods.flatMap { listOf(it.id, it.type, it.title) }
@@ -113,7 +113,7 @@ object EffectDrives {
         }
     }
 
-    private fun make(mods: List<VisualMod>, fs: List<Found>, cs: List<FoundColor>): NodeDef = with(NodeDsl) {
+    private fun make(mods: List<Effect>, fs: List<Found>, cs: List<FoundColor>): NodeDef = with(NodeDsl) {
         val base = NodeLib.def(NodeLib.EFFECTS)!!
         val socks = fs.map { f -> fIn(f.d.sock, "${f.fx.title} · ${f.spec.label}", 0f, 0f, 1f, 0.01f) }
         val tos = fs.map { f -> fIn(f.d.to, "${f.fx.title} · ${f.spec.label} to", f.spec.max, f.spec.min, f.spec.max, hidden = true) }
@@ -136,10 +136,10 @@ object EffectDrives {
     }
 
     /**
-     * [mods] (of Effect stack node [node] in Node effect [m]) with the values of [ov] set for this
+     * [mods] (of Effects node [node] in Node effect [m]) with the values of [ov] set for this
      * frame ([vals]: the plan's values).
      */
-    fun apply(m: VisualMod, node: String, mods: List<VisualMod>, ov: List<Override>, vals: FloatArray): List<VisualMod> {
+    fun apply(m: Effect, node: String, mods: List<Effect>, ov: List<Override>, vals: FloatArray): List<Effect> {
         if (ov.isEmpty()) return mods.filter { it.on }
         return mods.map { fx ->
             val mine = ov.filter { it.mod == fx.id }

@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -193,11 +193,11 @@ internal fun Gx.bKDiffV(): FloatArray {
 }
 
 internal fun GenReg.batch9BFx() {
-    val T = ModGroup.TRANSITION
-    val K = ModGroup.CAMERA
+    val T = EffectGroup.TRANSITION
+    val K = EffectGroup.CAMERA
 
     fx(
-        ModType.VECTOR_TRACE_IN, "Vector trace in", T, "Lines draw the outline and color fills afterwards.",
+        EffectType.VECTOR_TRACE_IN, "Vector trace in", T, "Lines draw the outline and color fills afterwards.",
         reveal(amount("Line weight", 0.6f), ang("start", "Starts at", 0f), ch("dir", "Drawn", 0, "Clockwise", "Counterclockwise"), b("box", "Selection box", true)),
         pass {
             val f = rev.first
@@ -244,7 +244,7 @@ internal fun GenReg.batch9BFx() {
     )
 
     fx(
-        ModType.CUT_PAPER_ASSEMBLE, "Cut-paper assemble", T, "Paper shapes slide in and join up.",
+        EffectType.CUT_PAPER_ASSEMBLE, "Cut-paper assemble", T, "Paper shapes slide in and join up.",
         reveal(amount("Distance", 0.6f), ch("from", "Pieces come from", 0, "All four sides", "Left and right", "Above and below"), f("turn", "Turning", 0f, 8f, 2.2f), f("rim", "Paper edge", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("shadow", "Shadow", 0f, 1f, 0.35f), seed()),
         pass {
             val f = rev.first
@@ -298,7 +298,7 @@ internal fun GenReg.batch9BFx() {
     )
 
     fx(
-        ModType.ZOOM_BLUR_POP, "Zoom blur pop", T, "Starts as a streaky zoom blur that snaps sharp.",
+        EffectType.ZOOM_BLUR_POP, "Zoom blur pop", T, "Starts as a streaky zoom blur that snaps sharp.",
         reveal(amount("Streaks", 0.7f), ch("from", "Zooms from", 0, "Larger", "Smaller"), f("spin", "Swirl", -2f, 2f, 0f), f("flash", "Flash", 0f, 1f, 0.4f)),
         pass {
             val f = rev.first
@@ -323,7 +323,7 @@ internal fun GenReg.batch9BFx() {
     )
 
     fx(
-        ModType.RACK_FOCUS_BOUNCE, "Rack focus bounce", K, "Focus alternates between near and far areas.",
+        EffectType.RACK_FOCUS_BOUNCE, "Rack focus bounce", K, "Focus alternates between near and far areas.",
         listOf(amount(), speed("Racks / loop", 0, 6, 1), ang("angle", "Near side", 90f), f("bounce", "Bounce", 0f, 30f, 11f, format = "%.0f"), f("breathe", "Zoom with the focus", 0f, 5f, 1f, format = "×%.2f"), f("sparkle", "Bright lights", 0f, 15f, 2f, format = "%.1f")),
         pass {
             if (amt <= 0f) return@pass null
@@ -341,7 +341,7 @@ internal fun GenReg.batch9BFx() {
     )
 
     fx(
-        ModType.SOFTFOCUS_PULL, "Soft focus bloom pull", K, "A dreamy blur that sharpens on cue.",
+        EffectType.SOFTFOCUS_PULL, "Soft focus bloom pull", K, "A dreamy blur that sharpens on cue.",
         listOf(amount(), speed("Pulls / loop", 0, 6, 1), f("wide", "Blur width", 0.2f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("glow", "Glow", 0f, 1.5f, 0.55f)),
         pass {
             if (amt <= 0f) return@pass null
@@ -364,7 +364,7 @@ internal fun GenReg.batch9BFx() {
     )
 
     fx(
-        ModType.MACRO_DEPTH, "Macro depth", K, "Very shallow depth of field with strong blur.",
+        EffectType.MACRO_DEPTH, "Macro depth", K, "Very shallow depth of field with strong blur.",
         listOf(amount("Blur"), size("Sharp spot", 0.3f), speed("Drift", 0, 6, 1), f("flat", "Flat spot", 0.2f, 8f, 1.7f), f("ramp", "Soft transition", 0.1f, 4f, 1f, TrackHint.SOFTNESS, "×%.2f"), f("sparkle", "Bright lights", 0f, 20f, 7f, format = "%.1f"), f("dark", "Darken", 0f, 1f, 0.22f)),
         pass {
             if (amt <= 0f) return@pass null
@@ -385,7 +385,7 @@ internal fun GenReg.batch9BFx() {
     )
 
     fx(
-        ModType.TILTSHIFT_MINI, "Tilt shift miniature", K, "Blurred top and bottom bands that sweep.",
+        EffectType.TILTSHIFT_MINI, "Tilt shift miniature", K, "Blurred top and bottom bands that sweep.",
         listOf(amount(), size("Sharp band", 0.3f), speed("Sweeps", 0, 6, 1), ang("angle", "Band angle", 0f), f("ramp", "Soft transition", 0.1f, 4f, 1f, TrackHint.SOFTNESS, "×%.2f"), f("toy", "Toy colors", -1f, 3f, 1f, TrackHint.SATURATION, "×%.2f")),
         pass {
             if (amt <= 0f) return@pass null
@@ -406,7 +406,7 @@ internal fun GenReg.batch9BFx() {
     )
 
     fx(
-        ModType.SWIRLY_BOKEH, "Swirly bokeh lens", K, "Edge blur twisted into a spinning swirl.",
+        EffectType.SWIRLY_BOKEH, "Swirly bokeh lens", K, "Edge blur twisted into a spinning swirl.",
         listOf(amount("Swirl", 0.8f), size("Sharp center", 0.4f), speed("Spin (±)", -4, 4, 1), n("arms", "Arms", 0, 16, 6, TrackHint.PLAIN), f("arm", "Arm strength", 0f, 4f, 1f, format = "×%.2f"), f("wind", "Arm winding", -20f, 20f, 7f, format = "%.0f")),
         pass {
             if (amt <= 0f) return@pass null
@@ -438,7 +438,7 @@ internal fun GenReg.batch9BFx() {
     )
 
     fx(
-        ModType.CATEYE_BOKEH, "Cat eye bokeh", K, "Out-of-focus lights shaped like lens-clipped ellipses.",
+        EffectType.CATEYE_BOKEH, "Cat eye bokeh", K, "Out-of-focus lights shaped like lens-clipped ellipses.",
         listOf(amount("Brightness", 0.8f), size("Light size", 0.45f), speed("Drift", 0, 6, 1), n("lights", "Lights", 1, BK_LIGHTS, BK_LIGHTS, TrackHint.PLAIN), f("spread", "Spread", 0f, 1.6f, 1f, format = "×%.2f"), f("lid", "Narrow shape", 0f, 0.95f, 0.62f), f("rim", "Bright rim", 0f, 1f, 0.35f), seed()),
         pass {
             if (amt <= 0f) return@pass null
@@ -470,7 +470,7 @@ internal fun GenReg.batch9BFx() {
     )
 
     fx(
-        ModType.ANAMORPHIC_STREAKS, "Anamorphic streaks blue", K, "Horizontal blue flares from bright points.",
+        EffectType.ANAMORPHIC_STREAKS, "Anamorphic streaks blue", K, "Horizontal blue flares from bright points.",
         listOf(amount(), size("Length", 0.5f), f("threshold", "Threshold", 0.2f, 0.95f, 0.75f, TrackHint.PLAIN), speed("Flicker", 0, 6, 1), ang("angle", "Angle", 0f), f("rows", "Streak thickness", 0.4f, 6f, 1f, TrackHint.WIDTH, "×%.2f"), f("uneven", "Uneven streaks", 0f, 1f, 1f), seed()),
         pass {
             if (amt <= 0f) return@pass null
@@ -502,7 +502,7 @@ internal fun GenReg.batch9BFx() {
     )
 
     fx(
-        ModType.STARFILTER, "Starfilter lens", K, "Bright points get cross-shaped spikes.",
+        EffectType.STARFILTER, "Starfilter lens", K, "Bright points get cross-shaped spikes.",
         listOf(amount(), size("Spike length", 0.5f), ch("points", "Points", 0, "4", "6", "8"), ang("angle", "Angle", 45f), f("threshold", "Threshold", 0.2f, 0.95f, 0.8f, TrackHint.PLAIN), speed("Turn (±)", -4, 4, 1), f("wide", "Spike width", 0.3f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("core", "Center glow", 0.5f, 12f, 3.5f, format = "%.1f"), f("twinkle", "Twinkle", 0f, 0.5f, 0.28f)),
         pass {
             if (amt <= 0f) return@pass null
@@ -551,7 +551,7 @@ internal fun GenReg.batch9BFx() {
     )
 
     fx(
-        ModType.DIFFUSION_FILTER, "Diffusion filter", K, "Glow halos around highlights with softened contrast.",
+        EffectType.DIFFUSION_FILTER, "Diffusion filter", K, "Glow halos around highlights with softened contrast.",
         listOf(amount(), size("Halo size", 0.5f), f("threshold", "Threshold", 0.1f, 0.9f, 0.45f, TrackHint.PLAIN), speed("Breaths", 0, 6, 1), f("soft", "Soft contrast", 0f, 3f, 1f, format = "×%.2f"), f("lift", "Lifted blacks", 0f, 3f, 1f, format = "×%.2f"), f("ring", "Halo falloff", 0.1f, 1f, 0.55f)),
         pass {
             if (amt <= 0f) return@pass null

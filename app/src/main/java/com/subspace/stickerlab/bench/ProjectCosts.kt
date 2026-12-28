@@ -9,7 +9,7 @@ import com.subspace.stickerlab.anim.ImageCache
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.LabStore
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import java.io.File
 import kotlin.math.ceil
 
@@ -91,7 +91,7 @@ private class Part(val name: String, val without: AnimDoc)
 
 private fun nameOf(el: Element) = el.name.ifBlank { el.kind.label }
 
-private fun nameOf(m: VisualMod) = m.label.ifBlank { m.spec.label }
+private fun nameOf(m: Effect) = m.label.ifBlank { m.spec.label }
 
 private fun parts(d: AnimDoc): List<Part> {
     val out = ArrayList<Part>()

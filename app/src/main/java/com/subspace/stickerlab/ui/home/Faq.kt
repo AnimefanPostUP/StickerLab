@@ -102,30 +102,30 @@ private val FAQ = listOf(
         "Connect joins two joints. The Brush paints Stiffness, Springiness, Stretch (green), Squish (red) (and Limit) up (+) or down (−) " +
         "or toward a value (Set); hold a value's button to paint several at once. Tune edits one bone with the upright sliders. Weight paints how much each bone carries each spot " +
         "(switch painted weights on first): Add, Set, Blur and Smear; weakening one bone strengthens its neighbors. " +
-        "Unlock the rig and drag the handle at the bottom right to shake it live; the split view plays it with a test " +
+        "Unlock the bones and drag the handle at the bottom right to shake it live; the split view plays it with a test " +
         "motion. The Bones tab holds the general settings and the list of bones (names, shown on the preview when " +
         "selected). The tree button in the bone list shows a bone in Layers: drop an element onto it there to hang it on that bone.",
     "How do I add a background?" to
         "Layers › New › Panel adds one at the bottom: an animated pattern filling the frame. Its look comes from its " +
-            "effects (FX tab › Backgrounds); blend mode and opacity work on it like on any element. " +
+            "effects (Effects tab › Backgrounds); blend mode and opacity work on it like on any element. " +
             "Prefabs › Backgrounds has ready-made ones (they restyle the selected panel or add one). " +
             "With depth on (Layers › Depth), give panels different depths for parallax layers.",
     "Where is the color key?" to
-        "It is an effect now: FX › Add › Color key. Pick the key color with the eyedropper in its color picker. " +
+        "It is an effect now: Effects › Add › Color key. Pick the key color with the eyedropper in its color picker. " +
             "It works on the picture itself, so it always applies first. Basic brightness / contrast / saturation / hue " +
-            "are in FX › Color.",
+            "are in Effects › Color.",
     "What are global values?" to
         "Tap the value of any slider, color or text and switch on \"Global\" (marked 🌐); an image's picture in " +
-            "Element › Image › Picture. Resources › Globals lists them all, so reusing a scene means changing only those. " +
+            "Element › Image › Picture. Library › Globals lists them all, so reusing a scene means changing only those. " +
             "\"Same picture as\" links an image's picture to another image's.",
     "Where are Media and Anchors?" to
-        "In the Resources tab, as two sub tabs. Media: every picture imported into the project, which images use " +
+        "In the Library tab, as two sub tabs. Media: every picture imported into the project, which images use " +
             "it, and the unused ones marked in red; import pictures, add one as an image, or remove unused ones. " +
             "Anchors: named points to place effects and motions on.",
     "What is the Camera?" to
         "The fixed first row in Layers: the view the GIF / video is filmed through. Its motions (Motion tab) move " +
             "the camera, not the elements, so the scene moves the other way in the picture (panels always fill " +
-            "the frame). Its effects and color (FX tab) work on the finished picture. Tap \"View\" on its row to preview " +
+            "the frame). Its effects and color (Effects tab) work on the finished picture. Tap \"View\" on its row to preview " +
             "through the camera (edit marks are hidden then); exports always use it. The eye switches the camera off.",
     "Can I zoom into the preview?" to
         "Tap the lock button at the top right of the preview: pinch to zoom, drag to pan (with two fingers while " +

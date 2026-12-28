@@ -8,8 +8,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -95,20 +95,20 @@ private fun bubble(path: Path, x0: Float, y0: Float, x1: Float, y1: Float, tx: F
 }
 
 fun GenReg.fifthFx() {
-    val C = ModGroup.COLOR
-    val F = ModGroup.FILTER
-    val S = ModGroup.STYLIZE
-    val L = ModGroup.LIGHT
-    val D = ModGroup.DISTORT
-    val T = ModGroup.TRANSITION
-    val K = ModGroup.CAMERA
-    val O = ModGroup.OVERLAY
-    val R = ModGroup.REACTION
-    val M = ModGroup.MEME
+    val C = EffectGroup.COLOR
+    val F = EffectGroup.FILTER
+    val S = EffectGroup.STYLIZE
+    val L = EffectGroup.LIGHT
+    val D = EffectGroup.DISTORT
+    val T = EffectGroup.TRANSITION
+    val K = EffectGroup.CAMERA
+    val O = EffectGroup.OVERLAY
+    val R = EffectGroup.REACTION
+    val M = EffectGroup.MEME
 
     // ---- color -------------------------------------------------------------------------------------
     fx(
-        ModType.INFRARED, "Infrared film", C, "False-color infrared: greens and bright parts glow pink and white, blues go dark (Pulses: the glow breathes).",
+        EffectType.INFRARED, "Infrared film", C, "False-color infrared: greens and bright parts glow pink and white, blues go dark (Pulses: the glow breathes).",
         listOf(amount(def = 0.85f), speed("Pulses", 0, 8, 0),
             ch("film", "Film", 0, "Pink", "Crimson", "Gold", "Black and white"), f("exposure", "Exposure", 0.3f, 2f, 1f, TrackHint.EXPOSURE, "×%.2f")),
         recolor {
@@ -127,7 +127,7 @@ fun GenReg.fifthFx() {
         },
     )
     fx(
-        ModType.GRADIENT_SWEEP, "Gradient sweep", C, "A two-color gradient sliding across the element, keeping its shading.",
+        EffectType.GRADIENT_SWEEP, "Gradient sweep", C, "A two-color gradient sliding across the element, keeping its shading.",
         listOf(amount(def = 0.75f), ang(def = 30f), f("length", "Gradient length", 0.1f, 2f, 0.8f, TrackHint.WIDTH), speed("Sweeps", -6, 6, 1),
             ch("shape", "Shape", 0, "Straight", "Rings", "Fan"), f("blend", "Color blend", 0f, 1f, 1f, TrackHint.SOFTNESS)),
         recolor {
@@ -150,7 +150,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("from", "From", 0xFFFF5F9E), col("to", "To", 0xFF5FD3FF)),
     )
     fx(
-        ModType.BLACKLIGHT, "Blacklight", C, "Under UV light: everything deep purple, the bright parts glowing (Pulses: the lamp hums).",
+        EffectType.BLACKLIGHT, "Blacklight", C, "Under UV light: everything deep purple, the bright parts glowing (Pulses: the lamp hums).",
         listOf(amount(def = 0.9f), speed("Pulses", 0, 8, 0)),
         recolor {
             val g = col("glow"); val dark = col("dark")
@@ -163,7 +163,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("glow", "Glow", 0xFFB04DFF), col("dark", "Shadows", 0xFF12002A)),
     )
     fx(
-        ModType.PHOTO_DEVELOP, "Instant photo develop", C, "Fades in from a pale, washed-out blank like an instant photo developing (and back again, so it loops).",
+        EffectType.PHOTO_DEVELOP, "Instant photo develop", C, "Fades in from a pale, washed-out blank like an instant photo developing (and back again, so it loops).",
         reveal(),
         recolor {
             val d = rev.first
@@ -178,7 +178,7 @@ fun GenReg.fifthFx() {
 
     // ---- filters -----------------------------------------------------------------------------------
     fx(
-        ModType.CROSS_PROCESS, "Cross process", F, "Film developed in the wrong chemicals: punchy reds and greens, yellowed highlights, lifted blues.",
+        EffectType.CROSS_PROCESS, "Cross process", F, "Film developed in the wrong chemicals: punchy reds and greens, yellowed highlights, lifted blues.",
         listOf(amount(def = 0.8f),
             ch("look", "Chemicals", 0, "Yellow highlights", "Green cast", "Magenta cast", "Cold blue"), f("bright", "Brightness", -0.5f, 0.5f, 0f, TrackHint.EXPOSURE)),
         recolor {
@@ -196,7 +196,7 @@ fun GenReg.fifthFx() {
         },
     )
     fx(
-        ModType.BLEACH_BYPASS, "Bleach bypass", F, "Gritty movie look: half the color gone, contrast pushed hard.",
+        EffectType.BLEACH_BYPASS, "Bleach bypass", F, "Gritty movie look: half the color gone, contrast pushed hard.",
         listOf(amount(def = 0.8f), f("contrast", "Contrast", 1f, 2f, 1.45f, TrackHint.EXPOSURE),
             f("color", "Color left", 0f, 1f, 0.4f, TrackHint.SATURATION), f("bright", "Brightness", -0.5f, 0.5f, 0f, TrackHint.EXPOSURE)),
         recolor {
@@ -210,7 +210,7 @@ fun GenReg.fifthFx() {
 
     // ---- retro -------------------------------------------------------------------------------------
     fx(
-        ModType.POCKET_LCD, "Pocket LCD", F, "Four shades of green on a handheld console's screen, pixel grid and all.",
+        EffectType.POCKET_LCD, "Pocket LCD", F, "Four shades of green on a handheld console's screen, pixel grid and all.",
         listOf(size("Pixel size", 0.25f), b("grid", "Pixel grid", true), amount("Contrast", 0.5f, TrackHint.EXPOSURE), ch("screen", "Screen", 0, "Green", "Gray", "Amber", "Blue")),
         pass {
             val s = (2f + p("size") * 0.03f * u).toInt().coerceAtLeast(2)
@@ -230,7 +230,7 @@ fun GenReg.fifthFx() {
         },
     )
     fx(
-        ModType.TELETEXT, "Teletext", F, "Blocky pages of an old TV text service: big cells in eight hard colors (Blinks: some cells flash).",
+        EffectType.TELETEXT, "Teletext", F, "Blocky pages of an old TV text service: big cells in eight hard colors (Blinks: some cells flash).",
         listOf(size("Cell size", 0.35f), speed("Blinks", 0, 8, 0), seed(),
             ch("look", "Colors", 0, "Eight colors", "Two own colors"), n("level", "Brightness cut", 20, 235, 120, TrackHint.PLAIN), b("apart", "Separated blocks", false)),
         pass {
@@ -260,7 +260,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("ink", "Text", 0xFFFFE94A), col("paper", "Page", 0xFF10207A)),
     )
     fx(
-        ModType.CRT_CURVE, "CRT tube", D, "Seen on a curved old picture tube: bulging glass, dark corners, scanlines and a rolling bar.",
+        EffectType.CRT_CURVE, "CRT tube", D, "Seen on a curved old picture tube: bulging glass, dark corners, scanlines and a rolling bar.",
         listOf(amount("Curve", 0.5f), f("lines", "Scanlines", 0f, 1f, 0.5f, TrackHint.OPACITY), speed("Rolls", 0, 6, 1),
             f("spacing", "Line spacing", 0.5f, 5f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> k("lines") > 0f }), f("corners", "Dark corners", 0f, 2.5f, 1f, TrackHint.OPACITY, "×%.2f"), f("bar", "Rolling bar", 0f, 4f, 1f, TrackHint.EXPOSURE, "×%.2f")),
         warp {
@@ -282,7 +282,7 @@ fun GenReg.fifthFx() {
 
     // ---- art styles --------------------------------------------------------------------------------
     fx(
-        ModType.HEX_PIXELATE, "Hex pixels", S, "Rebuilt from flat hexagons (Breathes: the cells grow and shrink).",
+        EffectType.HEX_PIXELATE, "Hex pixels", S, "Rebuilt from flat hexagons (Breathes: the cells grow and shrink).",
         listOf(size("Hexagon size", 0.3f), speed("Breathes", 0, 6, 0),
             ch("shape", "Cells", 0, "Hexagons", "Squares", "Bricks", "Diamonds"), ang(def = 0f)),
         warp {
@@ -307,7 +307,7 @@ fun GenReg.fifthFx() {
         },
     )
     fx(
-        ModType.PAPER_CUTOUT, "Paper cutout", S, "Cut from a few layers of colored paper, with a little paper grain (Boil: the grain changes).",
+        EffectType.PAPER_CUTOUT, "Paper cutout", S, "Cut from a few layers of colored paper, with a little paper grain (Boil: the grain changes).",
         listOf(n("levels", "Paper layers", 2, 6, 4, TrackHint.PLAIN), f("grain", "Grain", 0f, 1f, 0.4f, TrackHint.NOISE), speed("Boil", 0, 12, 0),
             f("sat", "Color", 0f, 2f, 1.15f, TrackHint.SATURATION), n("grainSize", "Grain size", 1, 8, 2, TrackHint.WIDTH).copy(visible = { k -> k("grain") > 0f })),
         recolor {
@@ -323,7 +323,7 @@ fun GenReg.fifthFx() {
         },
     )
     fx(
-        ModType.DOT_MATRIX, "Dot matrix", S, "A board of round dots: brighter = bigger, each in its own color (or one color).",
+        EffectType.DOT_MATRIX, "Dot matrix", S, "A board of round dots: brighter = bigger, each in its own color (or one color).",
         listOf(size("Dot spacing", 0.3f), ch("look", "Dots", 0, "Own colors", "One color"), b("dark", "Dark board", true), ch("shape", "Shape", 0, "Round", "Square", "Diamond", "Hexagon", "Cross", "Ring", "Star", "Heart", "Triangle"),
             f("dot", "Dot size", 0.4f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f"), b("stagger", "Staggered rows", false)),
         pass {
@@ -348,7 +348,7 @@ fun GenReg.fifthFx() {
 
     // ---- outline, glow & shadow --------------------------------------------------------------------
     fx(
-        ModType.DOUBLE_OUTLINE, "Double outline", L, "Two borders around the shape, one inside the other (Swaps: the colors trade places).",
+        EffectType.DOUBLE_OUTLINE, "Double outline", L, "Two borders around the shape, one inside the other (Swaps: the colors trade places).",
         listOf(f("width", "Inner width", 0f, 1f, 0.3f, TrackHint.WIDTH), f("width2", "Outer width", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Swaps", 0, 8, 0),
             f("gap", "Gap", 0f, 1f, 0f, TrackHint.WIDTH), f("soft", "Soft outer edge", 0f, 1f, 0f, TrackHint.SOFTNESS)),
         pass {
@@ -374,7 +374,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("inner", "Inner", 0xFFFFFFFF), col("outer", "Outer", 0xFF7C4DFF)), clip = false,
     )
     fx(
-        ModType.MARCHING_ANTS, "Marching ants", L, "A dashed selection border running around the shape.",
+        EffectType.MARCHING_ANTS, "Marching ants", L, "A dashed selection border running around the shape.",
         listOf(f("width", "Width", 0f, 1f, 0.2f, TrackHint.WIDTH), size("Dash length", 0.3f), speed("Marches", -8, 8, 2), f("duty", "Dash share", 0.1f, 0.9f, 0.5f)),
         pass {
             val wd = max(0.8f, p("width") * 0.025f * u); val per = (0.02f + p("size") * 0.08f) * u
@@ -395,7 +395,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("a", "Dash", 0xFF111111), col("b", "Gap", 0xFFFFFFFF)), clip = false,
     )
     fx(
-        ModType.OFFSET_OUTLINE, "Misprint outline", L, "Two colored silhouettes slipped out of register behind the element, like a cheap print (Jitters: they jump).",
+        EffectType.OFFSET_OUTLINE, "Misprint outline", L, "Two colored silhouettes slipped out of register behind the element, like a cheap print (Jitters: they jump).",
         listOf(f("distance", "Offset", 0f, 1f, 0.35f, TrackHint.WIDTH), ang(def = 45f), speed("Jitters", 0, 12, 0),
             n("copies", "Copies on each side", 1, 5, 1, TrackHint.PLAIN), ang("between", "Angle between", 180f)),
         draw { c, p ->
@@ -416,7 +416,7 @@ fun GenReg.fifthFx() {
 
     // ---- light -------------------------------------------------------------------------------------
     fx(
-        ModType.SEARCHLIGHTS, "Searchlights", L, "Beams of light sweeping up from the bottom, like a movie premiere.",
+        EffectType.SEARCHLIGHTS, "Searchlights", L, "Beams of light sweeping up from the bottom, like a movie premiere.",
         listOf(amount(def = 0.6f), n("count", "Beams", 1, 6, 3, TrackHint.PLAIN), size("Beam width", 0.3f), speed("Sweeps", 1, 6, 1),
             ch("from", "Beams from", 0, "Bottom", "Top"), f("swing", "Swing", 0f, 1f, 0.5f), b("two", "Two colors", false)),
         k = field(160) {
@@ -445,7 +445,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("color", "Light", 0xFFFFF3C4), col("color2", "Second light", 0xFF9FD8FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SUNBURST, "Sunburst rays", L, "Bold rays fanning out behind the element, turning.",
+        EffectType.SUNBURST, "Sunburst rays", L, "Bold rays fanning out behind the element, turning.",
         listOf(n("rays", "Rays", 4, 32, 14, TrackHint.PLAIN), size("Reach", 0.7f), amount("Opacity", 0.6f, TrackHint.OPACITY), speed("Turns (±)", -4, 4, 1),
             f("fill", "Ray width", 0.1f, 0.9f, 0.5f, TrackHint.WIDTH), f("swirl", "Swirl", -1f, 1f, 0f), b("two", "Two colors", false)),
         draw { c, p ->
@@ -486,7 +486,7 @@ fun GenReg.fifthFx() {
 
     // ---- fire, ice & energy ------------------------------------------------------------------------
     fx(
-        ModType.ICE_CUBE, "Frozen in ice", L, "Stuck inside a block of ice: cold tint, frosted glass and a glint sliding by.",
+        EffectType.ICE_CUBE, "Frozen in ice", L, "Stuck inside a block of ice: cold tint, frosted glass and a glint sliding by.",
         listOf(amount("Cold", 0.6f), size("Block margin", 0.3f), speed("Glints", 0, 4, 1), lineW(), lineSoft(), f("round", "Corner roundness", 0f, 3f, 1f)),
         draw { c, p ->
             val ice = col("ice"); val plain = ice == 0xFF9FE3FF.toInt()
@@ -509,7 +509,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("ice", "Ice", 0xFF9FE3FF)), clip = false,
     )
     fx(
-        ModType.SMOKE_WISPS, "Smoke wisps", L, "Gray smoke curling up off the top of the element.",
+        EffectType.SMOKE_WISPS, "Smoke wisps", L, "Gray smoke curling up off the top of the element.",
         listOf(n("count", "Puffs", 2, 30, 10, TrackHint.PLAIN), size("Puff size", 0.4f), speed("Rises / loop", 1, 6, 1), seed(),
             f("wind", "Wind", -1f, 1f, 0f), f("rise", "Height", 0.3f, 2f, 1f, TrackHint.HEIGHT), f("sway", "Sway", 0f, 3f, 1f)),
         draw { c, p ->
@@ -526,7 +526,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("color", "Smoke", 0xFFB8B8C0)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.SPARK_SHOWER, "Spark shower", L, "Hot sparks spraying out and falling, like from a grinder (put the anchor where they come from).",
+        EffectType.SPARK_SHOWER, "Spark shower", L, "Hot sparks spraying out and falling, like from a grinder (put the anchor where they come from).",
         listOf(n("count", "Sparks", 5, 120, 40, TrackHint.PLAIN), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Bursts / loop", 1, 6, 2), seed(), lineW(), lineSoft(),
             ang("aim", "Aim", -90f), f("gravity", "Gravity", 0f, 2f, 1f), f("tail", "Streak length", 0.01f, 0.15f, 0.04f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -551,7 +551,7 @@ fun GenReg.fifthFx() {
 
     // ---- blur & echoes -----------------------------------------------------------------------------
     fx(
-        ModType.SPIN_BLUR, "Spin blur", D, "Blurred around the anchor as if spinning fast (Pulses: the spin speeds up and slows).",
+        EffectType.SPIN_BLUR, "Spin blur", D, "Blurred around the anchor as if spinning fast (Pulses: the spin speeds up and slows).",
         listOf(f("amount", "Angle", 0f, 60f, 15f, TrackHint.ANGLE, "%.0f°"), speed("Pulses", 0, 8, 0),
             ch("side", "Smears", 0, "Both ways", "Clockwise", "Counterclockwise"), f("inner", "Sharp middle", 0f, 1f, 0f, TrackHint.WIDTH)),
         pass {
@@ -581,7 +581,7 @@ fun GenReg.fifthFx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.DOUBLE_VISION, "Double vision", D, "Seeing double: two see-through copies drifting apart and back together.",
+        EffectType.DOUBLE_VISION, "Double vision", D, "Seeing double: two see-through copies drifting apart and back together.",
         listOf(f("distance", "Distance", 0f, 1f, 0.4f, TrackHint.WIDTH), ang(def = 0f), speed("Wobbles", 1, 8, 1), n("copies", "Copies", 2, 6, 2, TrackHint.PLAIN), ch("look", "Copy colors", 0, "Own", "Red and cyan")),
         draw { c, p ->
             val d = p("distance") * 0.06f * u * pulse()
@@ -603,7 +603,7 @@ fun GenReg.fifthFx() {
 
     // ---- glitch ------------------------------------------------------------------------------------
     fx(
-        ModType.SIGNAL_LOSS, "Signal loss", D, "The picture breaks up: bands of static and rows torn sideways.",
+        EffectType.SIGNAL_LOSS, "Signal loss", D, "The picture breaks up: bands of static and rows torn sideways.",
         listOf(amount(def = 0.5f), speed("Glitches / loop", 1, 24, 8), seed(),
             ch("dir", "Bands", 0, "Across", "Upright"), ch("static", "Static", 0, "Gray", "Colored", "None"), f("thick", "Band width", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
@@ -630,7 +630,7 @@ fun GenReg.fifthFx() {
         },
     )
     fx(
-        ModType.BIT_CRUSH, "Bit crush", D, "Colors crushed to a few bits per channel, the depth jumping around (Changes: how often).",
+        EffectType.BIT_CRUSH, "Bit crush", D, "Colors crushed to a few bits per channel, the depth jumping around (Changes: how often).",
         listOf(n("bits", "Bits (fewest)", 1, 6, 2, TrackHint.PLAIN), amount(def = 1f), speed("Changes / loop", 0, 24, 6), seed(),
             ch("channels", "Crushes", 0, "Every color", "Brightness only", "Red", "Green", "Blue"), f("dither", "Dither", 0f, 1f, 0f, TrackHint.NOISE)),
         recolor {
@@ -653,7 +653,7 @@ fun GenReg.fifthFx() {
         },
     )
     fx(
-        ModType.SCREEN_TEAR, "Screen tear", D, "The picture tears sideways along a line that jumps around, like a game without v-sync.",
+        EffectType.SCREEN_TEAR, "Screen tear", D, "The picture tears sideways along a line that jumps around, like a game without v-sync.",
         listOf(amount("Tear", 0.5f), n("tears", "Tears", 1, 4, 2, TrackHint.PLAIN), speed("Jumps / loop", 1, 24, 6), seed(), ch("dir", "Tears", 0, "Sideways", "Up and down")),
         warp {
             val st = step(n); val nt = i("tears"); val up = i("dir") == 1
@@ -672,7 +672,7 @@ fun GenReg.fifthFx() {
 
     // ---- warp & bend -------------------------------------------------------------------------------
     fx(
-        ModType.TWIST_3D, "3D twist", D, "Twisted around its upright axis like a ribbon: the top turns one way, the bottom the other.",
+        EffectType.TWIST_3D, "3D twist", D, "Twisted around its upright axis like a ribbon: the top turns one way, the bottom the other.",
         listOf(f("amount", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Twists", 1, 8, 1), ch("axis", "Twists around", 0, "Upright axis", "Level axis")),
         warp {
             val level = i("axis") == 1
@@ -688,7 +688,7 @@ fun GenReg.fifthFx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.BLACK_HOLE, "Black hole", D, "Sucked into a swirling black hole at the anchor, and spat back out.",
+        EffectType.BLACK_HOLE, "Black hole", D, "Sucked into a swirling black hole at the anchor, and spat back out.",
         listOf(amount(def = 0.7f), f("radius", "Reach", 0.2f, 2f, 1f, TrackHint.WIDTH), speed("Swallows", 1, 4, 1), f("swirl", "Swirl", -2f, 2f, 1f)),
         warp {
             val rr = p("radius") * rad * 1.3f; val q = amt * pulse(); val swirl = p("swirl")
@@ -707,7 +707,7 @@ fun GenReg.fifthFx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.PAPER_FOLD, "Paper fold", D, "Folds up like a paper fan or a map, then opens again (shaded in the creases).",
+        EffectType.PAPER_FOLD, "Paper fold", D, "Folds up like a paper fan or a map, then opens again (shaded in the creases).",
         listOf(n("folds", "Panels", 2, 12, 6, TrackHint.PLAIN), amount("Fold", 0.7f), speed("Folds", 1, 6, 1), ch("axis", "Panels", 0, "Side by side", "Stacked")),
         warp {
             val np = i("folds"); val a = amt * pulse() * 1.35f; val ca = cos(a); val sa = sin(a)
@@ -728,7 +728,7 @@ fun GenReg.fifthFx() {
 
     // ---- mirror & repeat ---------------------------------------------------------------------------
     fx(
-        ModType.CLONE_RING, "Clone ring", D, "Small copies circling around the element.",
+        EffectType.CLONE_RING, "Clone ring", D, "Small copies circling around the element.",
         listOf(n("count", "Copies", 2, 12, 6, TrackHint.PLAIN), size("Copy size", 0.35f), f("radius", "Circle size", 0.3f, 2f, 1f, TrackHint.WIDTH), speed("Laps (±)", -4, 4, 1), f("flat", "Flatten ring", 0f, 1f, 0f), b("turn", "Copies turn with the ring", false)),
         draw { c, p ->
             val nc = i("count"); val sc = 0.15f + p("size") * 0.6f; val rr = rad * p("radius")
@@ -752,7 +752,7 @@ fun GenReg.fifthFx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.STACK_COPIES, "Stacked copies", D, "A trail of tinted copies fanning out behind the element (Spreads: they slide out and back).",
+        EffectType.STACK_COPIES, "Stacked copies", D, "A trail of tinted copies fanning out behind the element (Spreads: they slide out and back).",
         listOf(n("count", "Copies", 1, 10, 4, TrackHint.PLAIN), f("distance", "Spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), ang(def = 135f), speed("Spreads", 0, 8, 1),
             f("tint", "Tint", 0f, 1f, 0.85f), f("hueStep", "Hue step", -0.25f, 0.25f, 0.08f), f("shrink", "Shrink", -0.15f, 0.15f, 0f)),
         draw { c, p ->
@@ -771,7 +771,7 @@ fun GenReg.fifthFx() {
 
     // ---- transitions -------------------------------------------------------------------------------
     fx(
-        ModType.CLOCK_WIPE, "Clock wipe", T, "Revealed by a hand sweeping around like a clock, then hidden the same way.",
+        EffectType.CLOCK_WIPE, "Clock wipe", T, "Revealed by a hand sweeping around like a clock, then hidden the same way.",
         reveal(soft(), ang("start", "Start angle", 0f), ch("way", "Hand turns", 0, "Clockwise", "Counter-clockwise", "Both ways"), n("hands", "Hands", 1, 6, 1, TrackHint.PLAIN)),
         wipe5 { f, s ->
             val start = p("start") / 360f; val way = i("way"); val hands = i("hands")
@@ -786,7 +786,7 @@ fun GenReg.fifthFx() {
         anchor = "Center",
     )
     fx(
-        ModType.BLINDS, "Venetian blinds", T, "Slats turn open to show the element, then close again.",
+        EffectType.BLINDS, "Venetian blinds", T, "Slats turn open to show the element, then close again.",
         reveal(n("slats", "Slats", 2, 48, 8, TrackHint.PLAIN), ch("dir", "Slats", 0, "Across", "Upright", "Diagonal"), ch("open", "Slats open", 0, "From one side", "From the middle")),
         wipe5 { f, _ ->
             val ns = i("slats"); val dir = i("dir"); val middle = i("open") == 1; val vert = dir == 1; val diag = dir == 2
@@ -799,7 +799,7 @@ fun GenReg.fifthFx() {
         },
     )
     fx(
-        ModType.CIRCLE_WIPE, "Shape wipe", T, "A shape opening from the anchor to show the element, then closing.",
+        EffectType.CIRCLE_WIPE, "Shape wipe", T, "A shape opening from the anchor to show the element, then closing.",
         reveal(soft(), ch("shape", "Shape", 0, "Circle", "Square", "Hexagon", "Triangle", "Flower"), ang("turn", "Turn", 0f), f("stretch", "Stretch", -1f, 1f, 0f)),
         wipe5 { f, s ->
             val r = f * rad * 1.8f
@@ -822,7 +822,7 @@ fun GenReg.fifthFx() {
         anchor = "Center",
     )
     fx(
-        ModType.PIXEL_SCATTER, "Pixel scatter", T, "Flies together from scattered blocks, then scatters again.",
+        EffectType.PIXEL_SCATTER, "Pixel scatter", T, "Flies together from scattered blocks, then scatters again.",
         reveal(size("Block size", 0.2f), f("spread", "Spread", 0f, 1f, 0.6f, TrackHint.WIDTH), seed(), ch("way", "Blocks fly", 0, "Every way", "Up and down", "Sideways", "From the middle")),
         warp {
             val way = i("way"); val f = rev.first; val bs = (1f + p("size") * 0.05f * u); val spread = (1f - f) * (1f - f) * rad * (0.3f + p("spread") * 2f)
@@ -848,7 +848,7 @@ fun GenReg.fifthFx() {
 
     // ---- camera ------------------------------------------------------------------------------------
     fx(
-        ModType.BEAT_ZOOM, "Beat zoom", K, "Punches in on every beat and eases back out, like a music video.",
+        EffectType.BEAT_ZOOM, "Beat zoom", K, "Punches in on every beat and eases back out, like a music video.",
         listOf(amount("Punch", 0.5f), speed("Beats / loop", 1, 16, 4), f("twist", "Twist", -30f, 30f, 0f, TrackHint.ANGLE, "%.0f°"), f("snap", "Snap back", 2f, 20f, 7f)),
         warp {
             val kick = exp(-fr(n * t) * p("snap")); val z = 1f + amt * 0.3f * kick
@@ -861,7 +861,7 @@ fun GenReg.fifthFx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.BINOCULARS, "Binoculars", K, "Looking through binoculars: two round views, black around them, swaying a little.",
+        EffectType.BINOCULARS, "Binoculars", K, "Looking through binoculars: two round views, black around them, swaying a little.",
         listOf(size("View size", 0.55f), amount("Darkness", 1f, TrackHint.OPACITY), speed("Sways", 0, 4, 1), f("gap", "Lens spacing", 0f, 1.4f, 0.7f, TrackHint.WIDTH)),
         k = field(220) {
             val fr0 = frame; val r = fr0.width() * (0.2f + p("size") * 0.2f)
@@ -881,7 +881,7 @@ fun GenReg.fifthFx() {
 
     // ---- decals ------------------------------------------------------------------------------------
     fx(
-        ModType.SPEECH_BUBBLE, "Speech bubble", R, "A comic speech bubble with your text, popping up beside the head.",
+        EffectType.SPEECH_BUBBLE, "Speech bubble", R, "A comic speech bubble with your text, popping up beside the head.",
         listOf(size("Bubble size", 0.5f), f("side", "Side", -1f, 1f, 1f, TrackHint.WIDTH), speed("Bobs", 0, 4, 1), lineW(), lineSoft(),
             ch("look", "Shape", 0, "Rounded", "Square", "Thought", "Shout"), f("height", "Height", -1f, 2f, 0f), f("textSize", "Text size", 0.5f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f")),
         draw { c, p ->
@@ -922,7 +922,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("fill", "Bubble", 0xFFFFFFFF), col("ink", "Ink", 0xFF141414)), blend = ModBlend.OVER, clip = false, anchor = "Head top", text = "Hi!",
     )
     fx(
-        ModType.HEART_EYES, "Heart eyes", R, "Two big hearts over the eyes, beating.",
+        EffectType.HEART_EYES, "Heart eyes", R, "Two big hearts over the eyes, beating.",
         listOf(size("Heart size", 0.4f), f("gap", "Eye distance", 0f, 1f, 0.45f, TrackHint.WIDTH), speed("Beats", 0, 8, 2), ch("shape", "Eyes", 0, "Hearts", "Stars", "Rings")),
         draw { c, p ->
             val e = anchorAt(0.5f, 0.38f); val s = rad * (0.08f + p("size") * 0.2f) * (if (sp == 0) 1f else 1f + 0.18f * pulse())
@@ -940,7 +940,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("color", "Hearts", 0xFFFF2D55)), blend = ModBlend.OVER, clip = false, anchor = "Between the eyes",
     )
     fx(
-        ModType.SLEEPY_ZZZ, "Sleepy Zzz", R, "Z's drifting up from the head, growing and fading.",
+        EffectType.SLEEPY_ZZZ, "Sleepy Zzz", R, "Z's drifting up from the head, growing and fading.",
         listOf(n("count", "Z's", 1, 6, 3, TrackHint.PLAIN), size("Size", 0.4f), speed("Rises / loop", 1, 4, 1), f("drift", "Drift sideways", -2f, 2f, 1f)),
         draw { c, p ->
             val hd = anchorAt(0.7f, 0.05f); val s = rad * (0.1f + p("size") * 0.3f); val nz = i("count")
@@ -953,7 +953,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("color", "Letters", 0xFFDDE6FF)), blend = ModBlend.OVER, clip = false, anchor = "Head",
     )
     fx(
-        ModType.MUSIC_NOTES, "Music notes", R, "Little music notes bobbing up and away, as if singing or humming.",
+        EffectType.MUSIC_NOTES, "Music notes", R, "Little music notes bobbing up and away, as if singing or humming.",
         listOf(n("count", "Notes", 1, 10, 4, TrackHint.PLAIN), size("Size", 0.4f), speed("Rises / loop", 1, 4, 1), seed(), ch("look", "Note colors", 0, "Many colors", "One color")),
         draw { c, p ->
             val src = anchorAt(0.65f, 0.3f); val s = rad * (0.1f + p("size") * 0.25f); val nn = i("count")
@@ -970,7 +970,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("color", "Notes", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false, anchor = "Mouth",
     )
     fx(
-        ModType.PARTY_HAT, "Party hat", R, "A striped party hat with a pompom on top of the head, wobbling.",
+        EffectType.PARTY_HAT, "Party hat", R, "A striped party hat with a pompom on top of the head, wobbling.",
         listOf(size("Hat size", 0.4f), ang("tilt", "Tilt", 12f), speed("Wobbles", 0, 8, 2), lineW(), lineSoft(), ch("pattern", "Pattern", 0, "Stripes", "Dots", "Bands")),
         draw { c, p ->
             val hd = anchorAt(0.5f, 0.03f); val s = rad * (0.2f + p("size") * 0.4f)
@@ -1000,7 +1000,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("a", "Hat", 0xFF2EC4F1), col("b", "Stripes", 0xFFFFD23F)), blend = ModBlend.OVER, clip = false, anchor = "Head top",
     )
     fx(
-        ModType.CAT_EARS, "Cat ears", R, "Pointy cat ears on the head, twitching now and then.",
+        EffectType.CAT_EARS, "Cat ears", R, "Pointy cat ears on the head, twitching now and then.",
         listOf(size("Ear size", 0.4f), f("gap", "Ear distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Twitches", 0, 6, 2),
             ch("kind", "Ears", 0, "Cat", "Bear", "Bunny"), f("lean", "Lean outward", -30f, 60f, 10f, TrackHint.ANGLE, "%.0f°")),
         draw { c, p ->
@@ -1027,7 +1027,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("fur", "Fur", 0xFF3A3A44), col("inner", "Inside", 0xFFFF9EB5)), blend = ModBlend.OVER, clip = false, anchor = "Head top",
     )
     fx(
-        ModType.TYPING_DOTS, "Typing dots", R, "A chat bubble with three dots bouncing, as if someone is typing…",
+        EffectType.TYPING_DOTS, "Typing dots", R, "A chat bubble with three dots bouncing, as if someone is typing…",
         listOf(size("Bubble size", 0.4f), speed("Bounces", 1, 8, 2), n("dots", "Dots", 2, 6, 3, TrackHint.PLAIN)),
         draw { c, p ->
             val hd = anchorAt(0.85f, 0f); val s = rad * (0.2f + p("size") * 0.4f)
@@ -1046,7 +1046,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("fill", "Bubble", 0xFFE9E9EF), col("dot", "Dots", 0xFF6E6E7A)), blend = ModBlend.OVER, clip = false, anchor = "Beside the head",
     )
     fx(
-        ModType.LIKE_POPS, "Like pops", R, "Little hearts with a +1 popping up and floating away, like on a live stream.",
+        EffectType.LIKE_POPS, "Like pops", R, "Little hearts with a +1 popping up and floating away, like on a live stream.",
         listOf(n("count", "Likes", 1, 12, 5, TrackHint.PLAIN), size("Size", 0.35f), speed("Rises / loop", 1, 4, 1), seed(), ch("shape", "Icons", 0, "Hearts", "Stars", "Dots"), b("plus", "Show +1", true)),
         draw { c, p ->
             val src = anchorAt(0.85f, 0.85f); val s = rad * (0.06f + p("size") * 0.15f); val path = Path()
@@ -1071,7 +1071,7 @@ fun GenReg.fifthFx() {
 
     // ---- meme --------------------------------------------------------------------------------------
     fx(
-        ModType.SUBTITLES, "Subtitles", M, "Movie subtitles at the bottom of the frame, typed in word by word.",
+        EffectType.SUBTITLES, "Subtitles", M, "Movie subtitles at the bottom of the frame, typed in word by word.",
         listOf(size("Text size", 0.4f), b("box", "Dark box", false), speed("Times / loop", 1, 4, 1), f("lift", "Raise", 0f, 1f, 0f, TrackHint.HEIGHT)),
         draw { c, p ->
             val words = m.text.split(' ').filter { it.isNotEmpty() }
@@ -1091,7 +1091,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("color", "Text", 0xFFFFE14D)), blend = ModBlend.OVER, clip = false, text = "When the GIF hits just right",
     )
     fx(
-        ModType.HEALTH_BAR, "Health bar", M, "A game health bar over the head that drains and refills.",
+        EffectType.HEALTH_BAR, "Health bar", M, "A game health bar over the head that drains and refills.",
         listOf(size("Bar size", 0.5f), f("low", "Lowest", 0f, 1f, 0.15f, TrackHint.WIDTH), speed("Drains", 1, 4, 1), n("parts", "Segments", 1, 10, 1, TrackHint.PLAIN)),
         draw { c, p ->
             val hd = anchorAt(0.5f, 0f); val bw = rad * (0.6f + p("size") * 1.2f); val bh = bw * 0.12f
@@ -1113,7 +1113,7 @@ fun GenReg.fifthFx() {
 
     // ---- frame-filling (Backgrounds tab) -----------------------------------------------------------
     fx(
-        ModType.AURORA_SKY, "Northern lights", O, "Curtains of green and violet light waving across the sky, behind the element.",
+        EffectType.AURORA_SKY, "Northern lights", O, "Curtains of green and violet light waving across the sky, behind the element.",
         listOf(amount(def = 0.8f), f("height", "Height", 0f, 1f, 0.3f, TrackHint.HEIGHT), speed("Waves", 1, 4, 1), n("bands", "Curtains", 1, 3, 1, TrackHint.PLAIN)),
         k = field(140) {
             val fr0 = frame; val fw = fr0.width().coerceAtLeast(1f); val fh = fr0.height().coerceAtLeast(1f)
@@ -1135,7 +1135,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("a", "Lower", 0xFF3DFFA8), col("b", "Upper", 0xFFA05CFF)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.MONEY_RAIN, "Money rain", O, "Bank notes fluttering down all over.",
+        EffectType.MONEY_RAIN, "Money rain", O, "Bank notes fluttering down all over.",
         listOf(n("count", "Notes", 3, 80, 20, TrackHint.PLAIN), size("Note size", 0.35f), speed("Falls / loop", 1, 6, 1), seed(), lineW(), lineSoft(), f("wind", "Wind", -1f, 1f, 0f)),
         draw { c, p ->
             val fr0 = frame; val s = (0.02f + p("size") * 0.05f) * u; val wind = p("wind") * fr0.width() * 0.6f
@@ -1155,7 +1155,7 @@ fun GenReg.fifthFx() {
         colors = listOf(col("color", "Notes", 0xFF85BB65)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.STREAMERS, "Streamers", O, "Curly party streamers twirling down.",
+        EffectType.STREAMERS, "Streamers", O, "Curly party streamers twirling down.",
         listOf(n("count", "Streamers", 2, 30, 10, TrackHint.PLAIN), size("Length", 0.4f), speed("Falls / loop", 1, 6, 1), seed(), lineW(), lineSoft(), f("curl", "Curl", 0f, 3f, 1f), ch("way", "Move", 0, "Fall", "Rise")),
         draw { c, p ->
             val fr0 = frame; val len = (0.06f + p("size") * 0.15f) * u; val path = Path(); val curl = p("curl"); val rise = i("way") == 1
@@ -1175,7 +1175,7 @@ fun GenReg.fifthFx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FILM_STRIP, "Film strip", O, "Film edges with sprocket holes running down both sides of the frame.",
+        EffectType.FILM_STRIP, "Film strip", O, "Film edges with sprocket holes running down both sides of the frame.",
         listOf(size("Border width", 0.3f), speed("Runs (±)", -8, 8, 2), ch("sides", "Edges", 0, "Left and right", "Top and bottom")),
         draw { c, p ->
             // top and bottom: the same drawing with x and y swapped

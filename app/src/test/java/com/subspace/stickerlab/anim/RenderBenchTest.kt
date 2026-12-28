@@ -13,13 +13,13 @@ import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Fx
 import com.subspace.stickerlab.data.Joint
 import com.subspace.stickerlab.data.KeySettings
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.OutputSettings
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.TimeCurve
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -65,12 +65,12 @@ class RenderBenchTest {
         return all
     }
 
-    private fun st(id: String, mo: MotionSettings, mods: List<VisualMod> = emptyList(), parent: String? = null, tr: Transform = Transform()) =
+    private fun st(id: String, mo: MotionSettings, mods: List<Effect> = emptyList(), parent: String? = null, tr: Transform = Transform()) =
         Element(id = id, name = id, kind = ElementKind.IMAGE, image = "s", parentId = parent, motion = mo, mods = mods, transform = tr)
 
     private fun doc(vararg els: Element) = AnimDoc(version = 2, output = OutputSettings(frames = frames), elements = els.toList())
 
-    private val rig = Rig(
+    private val boneSystem = BoneSystem(
         joints = listOf(Joint("j0", 0f, 0.22f), Joint("j1", 0f, 0f), Joint("j2", 0f, -0.22f)),
         bones = listOf(Bone("b0", "j0", "j1", stiffness = 0.35f, spring = 0.6f), Bone("b1", "j1", "j2", stiffness = 0.2f, spring = 0.7f)),
     )
@@ -83,11 +83,11 @@ class RenderBenchTest {
             st("p", motions(3)),
             *Array(8) { i -> st("k$i", motions(3), parent = "p", tr = Transform(x = 0.2f + 0.08f * i, y = 0.3f, size = 0.2f)) },
         ),
-        "trail 3mo" to doc(st("a", motions(3), listOf(VisualMod.create(ModType.TRAIL)))),
-        "motion blur 3mo" to doc(st("a", motions(3), listOf(VisualMod.create(ModType.MOTION_BLUR)))),
-        "afterimage 3mo" to doc(st("a", motions(3), listOf(VisualMod.create(ModType.AFTERIMAGE)))),
-        "bend/jiggle 3mo" to doc(st("a", motions(3), listOf(VisualMod.create(ModType.BEND))).copy(rig = rig)),
-        "glow 3mo" to doc(st("a", motions(3), listOf(VisualMod.create(ModType.GLOW)))),
+        "trail 3mo" to doc(st("a", motions(3), listOf(Effect.create(EffectType.TRAIL)))),
+        "motion blur 3mo" to doc(st("a", motions(3), listOf(Effect.create(EffectType.MOTION_BLUR)))),
+        "afterimage 3mo" to doc(st("a", motions(3), listOf(Effect.create(EffectType.AFTERIMAGE)))),
+        "bend/jiggle 3mo" to doc(st("a", motions(3), listOf(Effect.create(EffectType.BEND))).copy(boneSystem = boneSystem)),
+        "glow 3mo" to doc(st("a", motions(3), listOf(Effect.create(EffectType.GLOW)))),
     )
 
     /** ms per frame over one loop; [fresh] = a different (equal) document every frame. */
@@ -134,36 +134,36 @@ class RenderBenchTest {
         File("build/render-bench.txt").writeText(text + "\n")
     }
 
-    /** Every effect type on its own (moving, with a rig for Bend), particles with effects, and camera effects. */
+    /** Every effect type on its own (moving, with a bone system for Bend), particles with effects, and camera effects. */
     private fun effectScenes(): List<Pair<String, AnimDoc>> {
-        val one = ModType.entries.map { type ->
-            val mod = VisualMod.create(type).let { if (type == ModType.CAPTION || type == ModType.TRIGGERED) it.copy(text = "HELLO") else it }
-            "fx ${type.name}" to doc(st("a", motions(3), listOf(mod)).let { if (type == ModType.BEND) it.copy(rig = rig) else it })
+        val one = EffectType.entries.map { type ->
+            val mod = Effect.create(type).let { if (type == EffectType.CAPTION || type == EffectType.TRIGGERED) it.copy(text = "HELLO") else it }
+            "fx ${type.name}" to doc(st("a", motions(3), listOf(mod)).let { if (type == EffectType.BEND) it.copy(boneSystem = boneSystem) else it })
         }
         // a direction made by turning (effects with a free direction)
-        val turned = ModType.entries.mapNotNull { type ->
-            val spec = VisualMod.create(type).spec.direction ?: return@mapNotNull null
-            "turned ${type.name}" to doc(st("a", motions(2), listOf(VisualMod.create(type).let { it.copy(params = it.params + (spec.key to spec.free.toFloat()) + ("rot" to 33f)) })))
+        val turned = EffectType.entries.mapNotNull { type ->
+            val spec = Effect.create(type).spec.direction ?: return@mapNotNull null
+            "turned ${type.name}" to doc(st("a", motions(2), listOf(Effect.create(type).let { it.copy(params = it.params + (spec.key to spec.free.toFloat()) + ("rot" to 33f)) })))
         }
-        val stack = "stack glow+outline+trail" to doc(st("a", motions(3), listOf(ModType.GLOW, ModType.OUTLINE, ModType.TRAIL, ModType.HUE_CYCLE).map { VisualMod.create(it) }))
+        val stack = "stack glow+outline+trail" to doc(st("a", motions(3), listOf(EffectType.GLOW, EffectType.OUTLINE, EffectType.TRAIL, EffectType.HUE_CYCLE).map { Effect.create(it) }))
         val clipped = "clipped blends" to doc(st("a", motions(2), listOf(
-            VisualMod.create(ModType.RAINBOW).copy(blend = com.subspace.stickerlab.data.ModBlend.MULTIPLY, opacity = 0.7f),
-            VisualMod.create(ModType.SHINE).copy(blend = com.subspace.stickerlab.data.ModBlend.REPLACE, opacity = 0.6f),
-            VisualMod.create(ModType.SPARKLES).copy(clip = true),
+            Effect.create(EffectType.RAINBOW).copy(blend = com.subspace.stickerlab.data.ModBlend.MULTIPLY, opacity = 0.7f),
+            Effect.create(EffectType.SHINE).copy(blend = com.subspace.stickerlab.data.ModBlend.REPLACE, opacity = 0.6f),
+            Effect.create(EffectType.SPARKLES).copy(clip = true),
         )))
         val parts = com.subspace.stickerlab.data.ParticleSpecs.PRESETS.take(3).map { (n, values) ->
-            "particles $n" to doc(Element(id = "p_$n", name = n, kind = ElementKind.PARTICLES, particles = values, mods = listOf(VisualMod.create(ModType.GLOW))))
+            "particles $n" to doc(Element(id = "p_$n", name = n, kind = ElementKind.PARTICLES, particles = values, mods = listOf(Effect.create(EffectType.GLOW))))
         }
         val perParticle = "particles per-particle fx" to doc(Element(
             id = "pp", name = "pp", kind = ElementKind.PARTICLES, particles = com.subspace.stickerlab.data.ParticleSpecs.PRESETS.first().second,
-            mods = listOf(VisualMod.create(ModType.HUE_CYCLE).copy(space = com.subspace.stickerlab.data.ModSpace.PER_PARTICLE)),
+            mods = listOf(Effect.create(EffectType.HUE_CYCLE).copy(space = com.subspace.stickerlab.data.EffectSpace.PER_PARTICLE)),
         ))
         val cam = "camera fx" to doc(st("a", motions(3))).let { d ->
-            d.copy(camera = d.camera.copy(motion = motions(1), mods = listOf(VisualMod.create(ModType.VIGNETTE), VisualMod.create(ModType.TRAIL), VisualMod.create(ModType.RGB_SPLIT))))
+            d.copy(camera = d.camera.copy(motion = motions(1), mods = listOf(Effect.create(EffectType.VIGNETTE), Effect.create(EffectType.TRAIL), Effect.create(EffectType.RGB_SPLIT))))
         }
         val bg = "background+sticker" to doc(
-            Element(id = "bg", name = "bg", kind = ElementKind.BACKGROUND, pattern = com.subspace.stickerlab.data.BackdropSettings(on = true), mods = listOf(VisualMod.create(ModType.VIGNETTE))),
-            st("a", motions(2), listOf(VisualMod.create(ModType.SHADOW))).copy(blend = com.subspace.stickerlab.data.ElementBlend.MULTIPLY),
+            Element(id = "bg", name = "bg", kind = ElementKind.BACKGROUND, pattern = com.subspace.stickerlab.data.BackdropSettings(on = true), mods = listOf(Effect.create(EffectType.VIGNETTE))),
+            st("a", motions(2), listOf(Effect.create(EffectType.SHADOW))).copy(blend = com.subspace.stickerlab.data.ElementBlend.MULTIPLY),
         )
         return one + turned + listOf(stack, clipped) + parts + listOf(perParticle, cam, bg)
     }

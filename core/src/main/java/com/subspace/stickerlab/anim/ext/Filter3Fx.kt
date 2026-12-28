@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -124,11 +124,11 @@ private fun f3Dot(x: Float, y: Float, ox: Float, oy: Float, ca: Float, sa: Float
 }
 
 fun GenReg.filter3Fx() {
-    val F = ModGroup.FILTER
+    val F = EffectGroup.FILTER
 
     // ---- retro screens -----------------------------------------------------------------------------
     fx(
-        ModType.CGA_CYMA, "CGA Cyan Magenta", F, "Black, cyan, magenta and white only, with an ordered dither.",
+        EffectType.CGA_CYMA, "CGA Cyan Magenta", F, "Black, cyan, magenta and white only, with an ordered dither.",
         listOf(
             amount("Strength", 1f), f("dither", "Dither", 0f, 1f, 0.5f),
             ch("pal", "Palette", 0, "Cyan / magenta", "Red / green / yellow", "Dark cyan / magenta", "Dark red / green / brown", "Red / cyan"), f("bright", "Brightness", -1f, 1f, 0f),
@@ -154,7 +154,7 @@ fun GenReg.filter3Fx() {
         },
     )
     fx(
-        ModType.EGA_SIXTEEN, "EGA Sixteen", F, "The 16-color EGA palette with an ordered dither.",
+        EffectType.EGA_SIXTEEN, "EGA Sixteen", F, "The 16-color EGA palette with an ordered dither.",
         listOf(amount("Strength", 1f), f("dither", "Dither", 0f, 1f, 0.6f), size("Dither size", 0.1f), ch("pal", "Palette", 0, "All 16", "Dark 8", "Bright 8"), f("bright", "Brightness", -1f, 1f, 0f)),
         recolor {
             val pal = when (i("pal")) { 1 -> F3_EGA_DARK; 2 -> F3_EGA_BRIGHT; else -> F3_EGA }; val br = p("bright") * 0.35f
@@ -168,7 +168,7 @@ fun GenReg.filter3Fx() {
         },
     )
     fx(
-        ModType.AMBER_MONITOR, "Amber Monitor", F, "Orange phosphor monochrome with a slight glow and scanlines.",
+        EffectType.AMBER_MONITOR, "Amber Monitor", F, "Orange phosphor monochrome with a slight glow and scanlines.",
         listOf(amount("Strength", 1f), f("glow", "Glow", 0f, 1f, 0.5f), f("scan", "Scanlines", 0f, 1f, 0.4f), speed("Flicker / loop", 0, 8, 0), f("pitch", "Line spacing", 0.5f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), ch("lines", "Lines", 0, "Level", "Upright")),
         recolor {
             val ph = col("phos"); val pr = rf(ph); val pg = gf(ph); val pb = bf(ph)
@@ -186,7 +186,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("phos", "Phosphor", 0xFFFFA020), col("back", "Screen", 0xFF000000)),
     )
     fx(
-        ModType.GREEN_PHOSPHOR, "Green Phosphor", F, "A green screen whose refresh beam leaves a faint glowing trail.",
+        EffectType.GREEN_PHOSPHOR, "Green Phosphor", F, "A green screen whose refresh beam leaves a faint glowing trail.",
         listOf(amount("Strength", 1f), f("trail", "Trail length", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Refresh sweeps / loop", 0, 6, 1), ch("dir", "Beam runs", 0, "Down", "Up", "To the right", "To the left"), f("scan", "Scanlines", 0f, 1f, 0f)),
         recolor {
             val ph = col("phos"); val pr = rf(ph); val pg = gf(ph); val pb = bf(ph)
@@ -207,7 +207,7 @@ fun GenReg.filter3Fx() {
 
     // ---- projection --------------------------------------------------------------------------------
     fx(
-        ModType.PROJECTOR_HOTSPOT, "Projector Hotspot", F, "A bright center that falls off toward the edges, like an old classroom projector.",
+        EffectType.PROJECTOR_HOTSPOT, "Projector Hotspot", F, "A bright center that falls off toward the edges, like an old classroom projector.",
         listOf(amount("Strength", 0.8f), size("Spot size", 0.4f), f("flicker", "Flicker", 0f, 1f, 0.4f), speed("Flicker / loop", 0, 8, 2), ch("shape", "Spot", 0, "Round", "Square"), f("edge", "Light at the edges", 0f, 1f, 0.55f)),
         recolor {
             val r0 = max(1f, rad * (0.5f + p("size") * 1.3f)); val inv = 1f / (r0 * r0)
@@ -223,7 +223,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("lamp", "Lamp color", 0xFFFFFFFF)),
     )
     fx(
-        ModType.OVERHEAD_SHEET, "Overhead Transparency", F, "Translucent marker colors lit from behind, with faint wipe smudges.",
+        EffectType.OVERHEAD_SHEET, "Overhead Transparency", F, "Translucent marker colors lit from behind, with faint wipe smudges.",
         listOf(amount("Strength", 0.8f), f("ink", "Ink density", 0f, 1f, 0.5f), f("smudge", "Smudges", 0f, 1f, 0.5f), ang("angle", "Wipe direction", 0f)),
         recolor {
             val ink = 0.45f + p("ink") * 0.5f; val smd = p("smudge") * 0.2f; val sc = max(2f, u * 0.12f); val k = amt
@@ -241,7 +241,7 @@ fun GenReg.filter3Fx() {
 
     // ---- movie grades ------------------------------------------------------------------------------
     fx(
-        ModType.PASTEL_STORYBOOK, "Wes Pastel Symmetry", F, "Soft salmon, mint and mustard palette with flat, even light.",
+        EffectType.PASTEL_STORYBOOK, "Wes Pastel Symmetry", F, "Soft salmon, mint and mustard palette with flat, even light.",
         listOf(amount("Strength", 0.8f), f("flat", "Flat light", 0f, 1f, 0.6f), f("sat", "Palette strength", 0f, 1f, 0.85f), f("bright", "Brightness", -1f, 1f, 0f)),
         recolor {
             val hs = FloatArray(3); val cs = intArrayOf(col("c1"), col("c2"), col("c3"))
@@ -266,7 +266,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("c1", "Salmon", 0xFFF2A38C), col("c2", "Mint", 0xFFA8DCC4), col("c3", "Mustard", 0xFFE0B84A)),
     )
     fx(
-        ModType.TEAL_ORANGE_BLOCK, "Teal Orange Blockbuster", F, "Teal shadows against orange skin tones, the classic action grade.",
+        EffectType.TEAL_ORANGE_BLOCK, "Teal Orange Blockbuster", F, "Teal shadows against orange skin tones, the classic action grade.",
         listOf(amount("Strength", 0.8f), f("split", "Split", 0f, 1f, 0.6f), f("contrast", "Contrast", 0f, 1f, 0.5f), f("sat", "Saturation", 0f, 2.5f, 1.15f), f("skin", "Skin glow", 0f, 3f, 1f)),
         recolor {
             val hs = FloatArray(3); val tc = col("teal"); val oc = col("orange")
@@ -289,7 +289,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("teal", "Shadows", 0xFF0E6E78), col("orange", "Highlights", 0xFFF08A3C)),
     )
     fx(
-        ModType.BLEACH_NOIR, "Bleach Noir", F, "Almost monochrome, with hard shadows and a hint of color.",
+        EffectType.BLEACH_NOIR, "Bleach Noir", F, "Almost monochrome, with hard shadows and a hint of color.",
         listOf(amount("Strength", 0.9f), f("crush", "Shadow crush", 0f, 1f, 0.5f), f("hint", "Color hint", 0f, 1f, 0.2f), f("temp", "Cooler ↔ warmer", -1f, 1f, 0f), f("grain", "Grain", 0f, 1f, 0f, TrackHint.NOISE), f("vig", "Dark corners", 0f, 1f, 0f)),
         recolor {
             val lo = p("crush") * 0.3f; val hi = 1f - p("crush") * 0.12f; val hint = p("hint"); val tr = 0.98f + 0.12f * p("temp"); val tb = 1.02f - 0.12f * p("temp"); val gr = p("grain") * 0.25f; val vig = p("vig") * 0.85f; val k = amt
@@ -302,7 +302,7 @@ fun GenReg.filter3Fx() {
         },
     )
     fx(
-        ModType.FADED_POSTCARD, "Faded Postcard", F, "Sun-faded cyan shift, stronger toward the edges, with warm paper highlights.",
+        EffectType.FADED_POSTCARD, "Faded Postcard", F, "Sun-faded cyan shift, stronger toward the edges, with warm paper highlights.",
         listOf(amount("Strength", 0.8f), f("fade", "Fading", 0f, 1f, 0.6f), f("warm", "Paper warmth", 0f, 1f, 0.5f), ch("cast", "Fades to", 0, "Cyan", "Magenta", "Yellow"), f("edges", "More at the edges", 0f, 1.5f, 0.55f)),
         recolor {
             val fd = p("fade"); val q = F3_FADES[i("cast").coerceIn(0, 2)]; val ed = p("edges"); val wm = p("warm") * 0.6f; val pap = col("paper")
@@ -322,7 +322,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("paper", "Paper", 0xFFF6E2BE)),
     )
     fx(
-        ModType.VINTAGE_MAGAZINE, "Vintage Magazine", F, "Yellowed paper and CMYK halftone dots printed slightly out of register.",
+        EffectType.VINTAGE_MAGAZINE, "Vintage Magazine", F, "Yellowed paper and CMYK halftone dots printed slightly out of register.",
         listOf(amount("Strength", 0.85f), size("Dot size", 0.25f), f("mis", "Misregistration", 0f, 1f, 0.4f), f("yellow", "Yellowing", 0f, 1f, 0.5f), ang("angle", "Dots turned by", 0f), ch("inks", "Inks", 0, "Four colors", "Black only", "Red and black")),
         recolor {
             val cell = max(2f, u * (0.004f + p("size") * 0.014f)); val ms = p("mis") * u * 0.006f; val yl = p("yellow")
@@ -349,7 +349,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("paper", "Paper", 0xFFFFFFFF)),
     )
     fx(
-        ModType.GRITTY_STREET, "Gritty Street", F, "Desaturated and contrasty with a green shadow tint and coarse grain.",
+        EffectType.GRITTY_STREET, "Gritty Street", F, "Desaturated and contrasty with a green shadow tint and coarse grain.",
         listOf(amount("Strength", 0.8f), f("tint", "Shadow tint", 0f, 1f, 0.6f), f("grit", "Grain", 0f, 1f, 0.5f), speed("Grain flicker", 0, 8, 2), ch("cast", "Shadow color", 0, "Green", "Blue", "Red", "Violet"), f("coarse", "Grain size", 0.5f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("vig", "Dark corners", 0f, 1f, 0f)),
         recolor {
             val tint = p("tint"); val grit = p("grit") * 0.14f; val gc = max(1f, u * 0.0018f * p("coarse")); val q = F3_GRIT[i("cast").coerceIn(0, 3)]; val vig = p("vig") * 0.85f
@@ -366,7 +366,7 @@ fun GenReg.filter3Fx() {
         },
     )
     fx(
-        ModType.DREAMSCAPE_PASTEL, "Dreamscape Pastel", F, "Milky colors with lilac shadows and peach highlights, gently drifting.",
+        EffectType.DREAMSCAPE_PASTEL, "Dreamscape Pastel", F, "Milky colors with lilac shadows and peach highlights, gently drifting.",
         listOf(amount("Strength", 0.8f), f("milk", "Milkiness", 0f, 1f, 0.6f), speed("Drift / loop", 0, 4, 1), ang("angle", "Drift turned by", 0f), f("waves", "Haze waves", 0.3f, 5f, 1f, TrackHint.PLAIN, "×%.2f")),
         recolor {
             val sc = col("shadow"); val hc = col("high")
@@ -387,7 +387,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("shadow", "Shadows", 0xFFB49AD6), col("high", "Highlights", 0xFFFFC9A8)),
     )
     fx(
-        ModType.ANIME_SKY_GRADE, "Anime Sky Grade", F, "Crisp, saturated azure blues and bright clean whites.",
+        EffectType.ANIME_SKY_GRADE, "Anime Sky Grade", F, "Crisp, saturated azure blues and bright clean whites.",
         listOf(amount("Strength", 0.85f), f("sky", "Sky boost", 0f, 1f, 0.7f), f("white", "Clean whites", 0f, 1f, 0.6f), f("hue", "Sky hue", 0.45f, 0.75f, 0.585f, TrackHint.HUE), f("contrast", "Contrast", 0f, 1f, 0.25f), f("sat", "Saturation", 0f, 2f, 1.1f)),
         recolor {
             val hs = FloatArray(3); val sky = p("sky"); val wh = p("white"); val hu = p("hue"); val ct = p("contrast"); val st = p("sat"); val k = amt
@@ -404,7 +404,7 @@ fun GenReg.filter3Fx() {
         },
     )
     fx(
-        ModType.COZY_LAMP, "Cozy Lamp Grade", F, "Warm yellow light with soft orange shadows, brighter near the lamp.",
+        EffectType.COZY_LAMP, "Cozy Lamp Grade", F, "Warm yellow light with soft orange shadows, brighter near the lamp.",
         listOf(amount("Strength", 0.8f), f("warm", "Warmth", 0f, 1f, 0.6f), f("glow", "Lamp falloff", 0f, 1f, 0.4f), speed("Flicker / loop", 0, 6, 0), f("reach", "Lamp reach", 0.2f, 3f, 1f, TrackHint.WIDTH, "×%.2f")),
         recolor {
             val lc = col("lamp"); val lr = rf(lc) * 1.12f; val lg = gf(lc) * 1.12f; val lb = bf(lc) * 1.12f
@@ -426,7 +426,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("lamp", "Lamp", 0xFFFFC27A), col("shade", "Shadow color", 0xFF290F00)),
     )
     fx(
-        ModType.OVERCAST_MOOD, "Overcast Mood", F, "Flat gray-blue light with muted color and slow cloud shade.",
+        EffectType.OVERCAST_MOOD, "Overcast Mood", F, "Flat gray-blue light with muted color and slow cloud shade.",
         listOf(amount("Strength", 0.8f), f("clouds", "Cloud shade", 0f, 1f, 0.5f), speed("Drift / loop", 0, 4, 1), f("size", "Cloud size", 0.2f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("sat", "Color left", 0f, 1.5f, 0.5f), f("contrast", "Contrast", 0f, 1.5f, 0.72f)),
         recolor {
             val tc = col("tint"); val lt = max(0.05f, lum(tc))
@@ -445,7 +445,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("tint", "Sky tint", 0xFF8C9AA8)),
     )
     fx(
-        ModType.SUMMER_MEADOW_GRADE, "Studio Ghibli Summer", F, "Lush greens, creamy clouds and warm sunlit yellows.",
+        EffectType.SUMMER_MEADOW_GRADE, "Studio Ghibli Summer", F, "Lush greens, creamy clouds and warm sunlit yellows.",
         listOf(amount("Strength", 0.8f), f("lush", "Lush greens", 0f, 1f, 0.7f), f("cream", "Creamy whites", 0f, 1f, 0.5f), f("sun", "Sunlight from a side", 0f, 1f, 0f), ang("angle", "Sun direction", -135f).copy(visible = { k -> k("sun") > 0f }), f("green", "Grass hue", 0.18f, 0.45f, 0.3f, TrackHint.HUE)),
         recolor {
             val hs = FloatArray(3); val cc = col("cream"); val cr = rf(cc); val cg = gf(cc); val cb = bf(cc)
@@ -465,7 +465,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("cream", "Cream", 0xFFFFF4DC)),
     )
     fx(
-        ModType.DESERT_MIRAGE, "Desert Mirage", F, "Sandy tones, with a heat shimmer that shifts the color of the highlights.",
+        EffectType.DESERT_MIRAGE, "Desert Mirage", F, "Sandy tones, with a heat shimmer that shifts the color of the highlights.",
         listOf(amount("Strength", 0.8f), f("sand", "Sand tone", 0f, 1f, 0.6f), f("shimmer", "Shimmer", 0f, 1f, 0.6f), speed("Shimmer / loop", 0, 6, 2), f("size", "Shimmer size", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("haze", "Sand haze from below", 0f, 1f, 0f)),
         recolor {
             val scol = col("sand"); val ls = max(0.05f, lum(scol))
@@ -487,7 +487,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("sand", "Sand", 0xFFD9B47A)),
     )
     fx(
-        ModType.ARCTIC_CLEAN, "Arctic Clean", F, "Bright, clean blues and whites with crisp shadows.",
+        EffectType.ARCTIC_CLEAN, "Arctic Clean", F, "Bright, clean blues and whites with crisp shadows.",
         listOf(amount("Strength", 0.8f), f("cool", "Coolness", 0f, 1f, 0.6f), f("crisp", "Crispness", 0f, 1f, 0.5f), f("sat", "Saturation", 0f, 1.5f, 0.85f), f("frost", "Frosty edges", 0f, 1f, 0f)),
         recolor {
             val cool = p("cool"); val crisp = p("crisp"); val st = p("sat"); val fro = p("frost"); val fs = max(2f, rad * 0.12f); val k = amt
@@ -505,7 +505,7 @@ fun GenReg.filter3Fx() {
         },
     )
     fx(
-        ModType.MIDNIGHT_WASH, "Midnight Blue Wash", F, "Everything pulled into deep blue, like moonlit film.",
+        EffectType.MIDNIGHT_WASH, "Midnight Blue Wash", F, "Everything pulled into deep blue, like moonlit film.",
         listOf(amount("Strength", 0.85f), f("dark", "Darkness", 0f, 1f, 0.5f), f("keep", "Keep color", 0f, 1f, 0.3f), speed("Moon breaths / loop", 0, 4, 0), f("side", "Moonlight from a side", 0f, 1f, 0f), ang("angle", "Moon direction", -90f).copy(visible = { k -> k("side") > 0f }), f("vig", "Dark corners", 0f, 1f, 0f)),
         recolor {
             val sc = col("shadow"); val mc = col("moon")
@@ -523,7 +523,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("shadow", "Night", 0xFF060E26), col("moon", "Moonlight", 0xFF9DB6E8)),
     )
     fx(
-        ModType.CANDY_SHOP_GRADE, "Candy Shop Grade", F, "Sugary sparkling highlights and lifted pink shadows.",
+        EffectType.CANDY_SHOP_GRADE, "Candy Shop Grade", F, "Sugary sparkling highlights and lifted pink shadows.",
         listOf(amount("Strength", 0.8f), f("lift", "Pink lift", 0f, 1f, 0.6f), f("sparkle", "Sparkle", 0f, 1f, 0.4f), speed("Twinkles / loop", 0, 6, 2), f("size", "Sparkle size", 0.5f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), ch("shape", "Sparkles", 0, "Dots", "Four-pointed")),
         recolor {
             val pc = col("pink"); val sc = col("sugar")
@@ -552,7 +552,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("pink", "Shadow pink", 0xFFF27BB5), col("sugar", "Sugar", 0xFFFFE8F4), col("spark", "Sparkle color", 0xFFFFFFFF)),
     )
     fx(
-        ModType.APOCALYPSE_ORANGE, "Apocalypse Orange", F, "A smoky orange sky cast over gray, ashen shadows.",
+        EffectType.APOCALYPSE_ORANGE, "Apocalypse Orange", F, "A smoky orange sky cast over gray, ashen shadows.",
         listOf(amount("Strength", 0.85f), f("smoke", "Smoke", 0f, 1f, 0.5f), speed("Smoke drift / loop", 0, 4, 1), ch("from", "Smoke hangs", 0, "Above", "Below", "Everywhere"), f("size", "Smoke size", 0.2f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("sat", "Color left", 0f, 1f, 0.35f)),
         recolor {
             val oc = col("sky"); val orr = rf(oc) * 1.3f; val og = gf(oc) * 1.3f; val ob = bf(oc) * 1.3f
@@ -573,7 +573,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("sky", "Sky", 0xFFE8742A)),
     )
     fx(
-        ModType.NUCLEAR_WINTER, "Nuclear Winter", F, "Cold gray-green ashen tones with falling ash flecks.",
+        EffectType.NUCLEAR_WINTER, "Nuclear Winter", F, "Cold gray-green ashen tones with falling ash flecks.",
         listOf(amount("Strength", 0.85f), f("ash", "Ash", 0f, 1f, 0.5f), speed("Ash falls / loop", 0, 4, 1), f("size", "Ash size", 0.5f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("wind", "Wind", -1f, 1f, 0f)),
         recolor {
             val tc = col("tint"); val lt = max(0.05f, lum(tc))
@@ -600,7 +600,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("tint", "Ash tint", 0xFF9CA697), col("flake", "Ash color", 0xFFD9DBD6)),
     )
     fx(
-        ModType.HORROR_GREEN, "Horror Green", F, "Sickly green shadows, cold drained skin and dark corners.",
+        EffectType.HORROR_GREEN, "Horror Green", F, "Sickly green shadows, cold drained skin and dark corners.",
         listOf(amount("Strength", 0.85f), f("sick", "Sickness", 0f, 1f, 0.6f), f("vig", "Dark corners", 0f, 1f, 0.5f), speed("Breaths / loop", 0, 4, 0), ch("hue", "Sick color", 0, "Green", "Blue", "Red", "Violet"), f("contrast", "Contrast", 0f, 1f, 0.35f), f("grain", "Grain", 0f, 1f, 0f, TrackHint.NOISE)),
         recolor {
             val hs = FloatArray(3); val sick = p("sick") * (if (sp == 0) 1f else 0.75f + 0.25f * pulse(n)); val vig = p("vig") * 0.6f
@@ -620,7 +620,7 @@ fun GenReg.filter3Fx() {
         },
     )
     fx(
-        ModType.GIALLO_RED, "Giallo Red", F, "Deep saturated reds with a theatrical blue fill light from the other side.",
+        EffectType.GIALLO_RED, "Giallo Red", F, "Deep saturated reds with a theatrical blue fill light from the other side.",
         listOf(amount("Strength", 0.85f), f("red", "Red boost", 0f, 1f, 0.7f), f("fill", "Blue fill", 0f, 1f, 0.6f), ang(def = 0f), speed("Light turns / loop", 0, 4, 0), f("contrast", "Contrast", 0f, 1f, 0.5f), f("soft", "Soft change of light", 0f, 1f, 1f, TrackHint.SOFTNESS)),
         recolor {
             val hs = FloatArray(3); val fc = col("fill"); val fr0 = rf(fc); val fg0 = gf(fc); val fb0 = bf(fc)
@@ -648,7 +648,7 @@ fun GenReg.filter3Fx() {
 
     // ---- display faults ----------------------------------------------------------------------------
     fx(
-        ModType.DEAD_BACKLIGHT, "Dead Backlight", F, "A very dim screen with faint detail, some edge bleed and failing flickers.",
+        EffectType.DEAD_BACKLIGHT, "Dead Backlight", F, "A very dim screen with faint detail, some edge bleed and failing flickers.",
         listOf(amount("Dimness", 0.8f), f("bleed", "Edge bleed", 0f, 1f, 0.5f), speed("Flickers / loop", 0, 6, 0), ch("side", "Bleeds from", 0, "All edges", "Top and bottom", "Left and right", "Below only")),
         recolor {
             val gain = 1f - amt * 0.88f; val ex = 1f + amt * 0.6f; val bleed = p("bleed") * 0.22f
@@ -667,7 +667,7 @@ fun GenReg.filter3Fx() {
         colors = listOf(col("glow", "Bleed color", 0xFFFFFFFF)),
     )
     fx(
-        ModType.COLOR_BANDING, "Color Banding", F, "Smooth gradients break into visible steps, which can crawl.",
+        EffectType.COLOR_BANDING, "Color Banding", F, "Smooth gradients break into visible steps, which can crawl.",
         listOf(amount("Strength", 1f), n("levels", "Steps", 2, 32, 8, TrackHint.PLAIN), ch("mode", "Mode", 0, "Per channel", "Brightness only", "Hue only"), speed("Band crawl / loop", 0, 4, 0), f("dither", "Dither", 0f, 1f, 0f)),
         recolor {
             val lv = (i("levels") - 1).coerceAtLeast(1).toFloat(); val off = if (sp == 0) 0f else fr(sp * t)
@@ -687,7 +687,7 @@ fun GenReg.filter3Fx() {
         },
     )
     fx(
-        ModType.INTERLACE_COMB, "Interlace Combing", F, "Alternate lines shift sideways in opposite directions, as on an interlaced video in motion.",
+        EffectType.INTERLACE_COMB, "Interlace Combing", F, "Alternate lines shift sideways in opposite directions, as on an interlaced video in motion.",
         listOf(amount("Strength", 0.5f), f("lines", "Line height", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Swings / loop", 0, 6, 2), ch("dir", "Lines", 0, "Level", "Upright"), b("dark", "Darker every other line", true)),
         warp {
             val lh = max(1f, u * (0.0015f + p("lines") * 0.008f)); val top = bounds.top
@@ -701,7 +701,7 @@ fun GenReg.filter3Fx() {
         clip = false,
     )
     fx(
-        ModType.PULLDOWN_JUDDER, "Pull-Down Judder", F, "Pans the element with the uneven 3:2 rhythm of 24 fps film on a 60 Hz screen.",
+        EffectType.PULLDOWN_JUDDER, "Pull-Down Judder", F, "Pans the element with the uneven 3:2 rhythm of 24 fps film on a 60 Hz screen.",
         listOf(amount("Pan distance", 0.5f), n("frames", "Film frames / loop", 4, 48, 12, TrackHint.PLAIN), speed("Pans / loop", 1, 4, 1), ch("axis", "Direction", 0, "Sideways", "Up and down", "Diagonal", "In a circle"), ch("rhythm", "Rhythm", 0, "3 : 2", "2 : 3 : 3 : 2", "Even")),
         warp {
             val pan = judderAt(); val ox = pan[0]; val oy = pan[1]
@@ -710,7 +710,7 @@ fun GenReg.filter3Fx() {
         clip = false,
     )
     fx(
-        ModType.CRT_WARMUP, "Cathode Ray Warm-Up", F, "Starts as a thin horizontal line that opens to the full picture (and collapses back).",
+        EffectType.CRT_WARMUP, "Cathode Ray Warm-Up", F, "Starts as a thin horizontal line that opens to the full picture (and collapses back).",
         reveal(f("line", "Line time", 0.1f, 0.8f, 0.4f), soft(0.3f), ch("axis", "Line", 0, "Level", "Upright"), f("thick", "Line thickness", 0.3f, 8f, 1f, TrackHint.WIDTH, "×%.2f")),
         mask {
             val f = rev.first
@@ -729,7 +729,7 @@ fun GenReg.filter3Fx() {
         },
     )
     fx(
-        ModType.GAMMA_MISMATCH, "Gamma Mismatch", F, "The image looks too dark or too light, as on the wrong display profile.",
+        EffectType.GAMMA_MISMATCH, "Gamma Mismatch", F, "The image looks too dark or too light, as on the wrong display profile.",
         listOf(amount("Strength", 0.5f), ch("mode", "Mode", 0, "Too dark", "Too light", "Swinging"), f("skew", "Channel skew", 0f, 1f, 0.3f), speed("Swings / loop", 0, 4, 1), ch("cast", "Skews to", 0, "Blue", "Red", "Green", "Magenta").copy(visible = { k -> k("skew") > 0f }), f("lift", "Washed-out blacks", 0f, 1f, 0f)),
         recolor {
             val e = when (i("mode")) { 0 -> amt; 1 -> -amt; else -> amt * osc(n) }

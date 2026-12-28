@@ -114,7 +114,7 @@ data class AppSettings(
     val cacheMemoryMb: Int = DEFAULT_CACHE_MB,
     /** The editor shows memory use and frame times over the preview. */
     val showPerf: Boolean = false,
-    /** The small hierarchy beside the bottom panel (pick elements from any tab). */
+    /** The mini hierarchy beside the bottom panel (pick elements from any tab). */
     val miniHierarchy: Boolean = true,
     /** The preview's buttons (lock, eye …) and transform tools sit in columns on the screen's sides instead of a row along the top. */
     val previewToolsSide: Boolean = true,
@@ -125,7 +125,7 @@ data class AppSettings(
     /** The menus' previews drawn by an older version of the app are kept (else a new version draws them all again). */
     val keepPreviews: Boolean = true,
     val previewButtonsShown: Boolean = true,
-    /** The small hierarchy reaches up past the bottom menu to the top, see-through and faded (over the preview). */
+    /** The mini hierarchy reaches up past the bottom menu to the top, see-through and faded (over the preview). */
     val hierarchyTall: Boolean = false,
     /** Anchors listed in the hierarchy under the element they are on (Anchors menu). */
     val anchorsInHierarchy: Boolean = true,
@@ -138,7 +138,7 @@ data class AppSettings(
     val layerRename: Boolean = true,
     /** Bone Editor: its tools on the right side (else the left). */
     val boneToolsRight: Boolean = true,
-    /** Bone Editor: split view (the element animated on top, the rig below). */
+    /** Bone Editor: split view (the element animated on top, the bone system below). */
     val boneSplit: Boolean = false,
     /** Layers › Depth: the layers as planes seen from the side, in the split upper screen; [depthPlanesSide]: beside the preview, not under it. */
     val depthPlanes: Boolean = true,

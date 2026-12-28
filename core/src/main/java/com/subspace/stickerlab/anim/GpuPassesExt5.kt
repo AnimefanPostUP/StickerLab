@@ -5,7 +5,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
@@ -63,9 +63,9 @@ float bay4(float x, float y) { return 4.0 * m2b(mod(x, 2.0), mod(y, 2.0)) + m2b(
 
     private const val TINT = "uniform float4 tint;\n"
 
-    val PORTS: Map<ModType, Port> = mapOf(
+    val PORTS: Map<EffectType, Port> = mapOf(
         // ---- color --------------------------------------------------------------------------------------------
-        ModType.EDGE_TINT to p("""
+        EffectType.EDGE_TINT to p("""
 $SKIP
     float e0 = cl1(length(sob2(x, y, A.z)) * A.x - 0.15); float e = e0 * A.y;
     float m = 0.35 + 0.9 * lum(s.rgb);
@@ -73,7 +73,7 @@ $SKIP
             f4("A", 1.5f + g.p("sens") * 8f, g.amt, (if (g.p("width") > 0f) 1 + max(1, (g.p("width") * g.u * 0.02f).roundToInt()) else 1).toFloat(), g.p("dim") * 0.9f)
             color4("tint", if (g.sp == 0) g.col("tint") else g.hueRot(g.col("tint"), 360f * g.sp * g.t))
         },
-        ModType.FLAT_AREA_TINT to p("""
+        EffectType.FLAT_AREA_TINT to p("""
 $SKIP
     float dt = sm(A.z * 0.4, A.z, det5(x, y, A.w)); float fl0 = (B.x > 0.5 ? dt : 1.0 - dt) * A.x;
     float m = (0.25 + 0.95 * lum(s.rgb)) * A.y + 0.9 * (1.0 - A.y);
@@ -83,14 +83,14 @@ $SKIP
             f4("A", k, g.p("keep"), 0.05f + g.p("sens") * 0.5f, max(1, ((0.004f + 0.02f * g.p("size")) * g.u).roundToInt()).toFloat())
             color4("tint", g.col("tint"))
         },
-        ModType.DETAIL_COLOR_POP to p("""
+        EffectType.DETAIL_COLOR_POP to p("""
 $SKIP
     float mk = sm(A.z * 0.3, A.z, det5(x, y, A.w));
     return o4(sat(s.rgb, 1.0 + A.x * mk - A.y * (1.0 - mk)) * (1.0 + B.x * mk), s.a);""") { g ->
             f4("B", g.p("light") * 0.5f)
             f4("A", g.amt * 2f, g.p("mute") * 0.9f, 0.05f + (1f - g.p("sens")) * 0.5f, max(1, (g.u * 0.006f * g.p("size")).roundToInt()).toFloat())
         },
-        ModType.COLOR_DRIP_DOWN to p("""
+        EffectType.COLOR_DRIP_DOWN to p("""
 $SKIP
     float ci = floor((B.y > 1.5 ? y : x) / A.x);
     float ln = A.y * (1.0 - B.z + B.z * ghash(ci, 1.0, 0.0)) * (A.z < 0.5 ? 1.0 : 0.5 - 0.5 * cos(T * (A.w * t + ghash(ci, 2.0, 0.0))));
@@ -108,7 +108,7 @@ $SKIP
             f4("A", max(1f, g.u * (0.004f + 0.02f * g.p("size"))), g.u * (0.02f + 0.18f * g.p("len")), if (g.sp == 0) 0f else 1f, g.n.toFloat())
             f4("B", g.amt * 0.85f, g.i("dir").toFloat(), g.p("vary"))
         },
-        ModType.BLEED_RIGHT to p("""
+        EffectType.BLEED_RIGHT to p("""
 $SKIP
     float3 cs = float3(0.0); float sw = 0.0;
     for (int j = -11; j <= 11; j++) {
@@ -124,7 +124,7 @@ $SKIP
             f4("B", cos(a), sin(a), if (g.i("both") != 0) 1f else 0f)
             f4("A", g.u * (0.01f + 0.1f * g.p("len")) * (if (g.sp == 0) 1f else 0.7f + 0.3f * g.osc(g.n)), g.amt, 1f + g.p("boost"))
         },
-        ModType.BLEED_UP to p("""
+        EffectType.BLEED_UP to p("""
 $SKIP
     float fx0 = (B.z > 1.5 ? y : x) / A.z;
     float nz = B.x < 0.5 ? gnoise(fx0, 0.5, 5.0) : gnoise(fx0 + cos(T * B.y * t), 0.5 + sin(T * B.y * t), 5.0);
@@ -141,7 +141,7 @@ $SKIP
             f4("A", g.u * (0.01f + 0.12f * g.p("len")), g.amt, max(1f, g.u * 0.015f), g.p("fiber") * 0.75f)
             f4("B", if (g.sp == 0) 0f else 1f, g.n.toFloat(), g.i("dir").toFloat(), g.p("boost"))
         },
-        ModType.CHROMA_SUBSAMPLE to p("""
+        EffectType.CHROMA_SUBSAMPLE to p("""
 $SKIP
     float x0 = floor(x / A.x) * A.x; float y0 = floor(y / A.y) * A.y;
     float stx = max(1.0, floor(A.x / 6.0)); float sty = max(1.0, floor(A.y / 6.0));
@@ -168,7 +168,7 @@ $SKIP
             f4("A", bw.toFloat(), bh.toFloat(), g.amt, (g.p("shift") * g.u * 0.06f).toInt().toFloat())
             f4("B", g.p("boost"))
         },
-        ModType.PRISM_RIM_COLORS to p("""
+        EffectType.PRISM_RIM_COLORS to p("""
 $SKIP
     float2 gd = sob2(x, y, A.x);
     float e = cl1(length(gd) * A.y - 0.15) * A.z;
@@ -183,7 +183,7 @@ $SKIP
         },
 
         // ---- filter: displays ----------------------------------------------------------------------------------
-        ModType.VECTOR_DISPLAY to p("""
+        EffectType.VECTOR_DISPLAY to p("""
 $SKIP
     float core = cl1(sobel(x, y) * A.x - 0.3);
     float gl = 0.0;
@@ -203,7 +203,7 @@ $SKIP
             f4("B", if (g.sp == 0) 0f else 1f, g.fr(g.t * g.n), max(1f, g.bounds.height()), g.i("dir").toFloat())
             color4("beam", g.col("beam"))
         },
-        ModType.PLASMA_PANEL to p("""
+        EffectType.PLASMA_PANEL to p("""
 $SKIP
     float cx0 = floor(x / A.x); float cy0 = floor(y / A.x);
     float4 avg = blockAvg(cx0 * A.x, cy0 * A.x, A.x);
@@ -219,7 +219,7 @@ $SKIP
             f4("B", if (g.sp == 0) 0f else 1f, if (g.sp == 0) 0f else g.step(g.n).toFloat(), g.i("shape").toFloat(), g.p("own"))
             color4("dc", g.col("dot")); color4("bgc", g.col("bg"))
         },
-        ModType.VFD_DISPLAY to p("""
+        EffectType.VFD_DISPLAY to p("""
 $SKIP
     float ix = floor(x / A.x); float iy = floor(y / A.y);
     float fx0 = (x + 0.5) / A.x - ix; float fy0 = (y + 0.5) / A.y - iy;
@@ -249,7 +249,7 @@ float vfdOn(float ix, float iy) {
             f4("B", max(2f, s0 / 3f), max(1f, g.bounds.width()), max(1f, g.bounds.height()), shp.toFloat())
             color4("pc", g.col("glow")); color4("gc", g.col("glass"))
         },
-        ModType.NIXIE_GLOW to p("""
+        EffectType.NIXIE_GLOW to p("""
 $SKIP
     float wire = cl1(sobel(x, y) * A.x - 0.3);
     float hl = blurLum(x, y, A.y, 1.0) * A.z * 1.1 + lum(s.rgb) * s.a * 0.15;
@@ -264,7 +264,7 @@ $SKIP
         },
 
         // ---- filter: printers ----------------------------------------------------------------------------------
-        ModType.DOT_MATRIX_PRINT to p("""
+        EffectType.DOT_MATRIX_PRINT to p("""
 $SKIP
     float3 pp = pap.rgb;
     if (B.w > 0.5) {
@@ -296,7 +296,7 @@ $SKIP
             val bq = M1_BARS[g.i("bars").coerceIn(0, 2)]; f4("barq", bq[0], bq[1], bq[2], if (g.i("bars") == 3) 0f else 0.3f)
             color4("ink", g.col("ink")); color4("pap", g.col("paper"))
         },
-        ModType.THERMAL_PRINTER to p("""
+        EffectType.THERMAL_PRINTER to p("""
 $SKIP
     if (B.z > 0.5) { float z = abs(fract((x + 0.5 - bnd.x) / B.z) - 0.5) * B.z * 1.4; if (y + 0.5 - bnd.y < z || bnd.w - y - 0.5 < z) return half4(0); }
     float ix = floor(x / A.x); float iy = floor(y / A.x);
@@ -316,7 +316,7 @@ $SKIP
             f4("B", max(2f, g.u * 0.15f), g.amt, if (g.i("tear") != 0) max(2f, g.u * 0.03f) else 0f, g.p("dead"))
             color4("ink", g.col("ink")); color4("pap", g.col("paper"))
         },
-        ModType.FAX_MACHINE to p("""
+        EffectType.FAX_MACHINE to p("""
 $SKIP
     float li = floor((y - bnd.y) / A.x);
     float sy = bnd.y + (li + 0.5) * A.x; float sx = x + 0.5;
@@ -333,7 +333,7 @@ $SKIP
             val ic = g.toneOf("ink", 0.08f, 0.08f, 0.09f); f4("ink", ic[0], ic[1], ic[2], 1f)
             val pc = g.toneOf("paper", 0.96f, 0.96f, 0.94f); f4("pap", pc[0], pc[1], pc[2], 1f)
         },
-        ModType.TELETEXT_BLOCKS to p("""
+        EffectType.TELETEXT_BLOCKS to p("""
 $SKIP
     float S = A.x;
     float x0 = floor(x / (2.0 * S)) * 2.0 * S; float y0 = floor(y / (3.0 * S)) * 3.0 * S;
@@ -369,7 +369,7 @@ $SKIP
             f4("B", g.i("one").toFloat()); color4("backC", g.col("back"))
             f4("A", max(2, ((0.005f + 0.025f * g.p("size")) * g.u).toInt()).toFloat(), 0.05f + g.p("thresh") * 0.8f, if (g.i("sep") != 0) 1f else 0f, g.amt)
         },
-        ModType.TUBE_BLOOM to p("""
+        EffectType.TUBE_BLOOM to p("""
     float qx = (x + 0.5 - A.x) / A.z; float qy = (y + 0.5 - A.y) / A.w;
     float f0 = 1.0 + B.x * (qx * qx + qy * qy);
     float ux = qx * f0; float uy = qy * f0;
@@ -388,7 +388,7 @@ $SKIP
                 g.amt * (if (g.sp == 0) 1f else 0.85f + 0.15f * g.osc(g.n)), g.p("vig"))
             f4("C", g.p("scan") * 0.7f, max(2f, g.u * 0.012f)); color4("glowC", g.col("glow"))
         },
-        ModType.DREAMY_HAZE to p("""
+        EffectType.DREAMY_HAZE to p("""
 $SKIP
     float3 bl = blurOf(x, y, A.x, s.rgb);
     float gk = A.y * 0.8;
@@ -407,8 +407,8 @@ $SKIP
     )
 
     /** The gel flash: the inside distance to the edge makes the rim. */
-    val DIST: Map<ModType, DistPort> = mapOf(
-        ModType.GEL_FLASH_RIM to DistPort(p("""
+    val DIST: Map<EffectType, DistPort> = mapOf(
+        EffectType.GEL_FLASH_RIM to DistPort(p("""
 $SKIP
     float rim = 1.0 - sm(0.0, A.x, dist(x, y));
     float sd = sm(-0.7, 0.7, A.w * ((x - ctr.x) * B.x + (y - ctr.y) * B.y) / rad);

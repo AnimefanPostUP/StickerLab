@@ -15,8 +15,8 @@ import kotlin.math.abs
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class ExtendDecals2Test {
-    private fun shot(type: ModType, params: Map<String, Float>, frame: Int): Bitmap {
-        val m = VisualMod.create(type).copy(params = params)
+    private fun shot(type: EffectType, params: Map<String, Float>, frame: Int): Bitmap {
+        val m = Effect.create(type).copy(params = params)
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 8), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.3f), mods = listOf(m)),
         ))
@@ -172,7 +172,7 @@ class ExtendDecals2Test {
         fun pairs(l: List<String>) = l.map { it.substringBefore('=') to it.substringAfter('=').toFloat() }
         val bar = words.indexOf("|")
         val base = if (bar < 0) emptyList() else pairs(words.subList(1, bar))
-        Triple(ModType.valueOf(words[0]), base.toMap(), pairs(words.drop(if (bar < 0) 1 else bar + 1)))
+        Triple(EffectType.valueOf(words[0]), base.toMap(), pairs(words.drop(if (bar < 0) 1 else bar + 1)))
     }
 
     @Test fun eachNewSettingChangesThePicture() {
@@ -180,7 +180,7 @@ class ExtendDecals2Test {
         for ((type, base, changes) in cases) {
             val plain = HashMap<Int, Bitmap>()
             for ((key, v) in changes) {
-                if (ModSpecs.spec(type).param(key) == null) { same += "$type has no $key"; continue }
+                if (EffectSpecs.spec(type).param(key) == null) { same += "$type has no $key"; continue }
                 // some settings only show at some moments of the loop
                 val differs = (0 until 8).any { f -> !plain.getOrPut(f) { shot(type, base, f) }.sameAs(shot(type, base + (key to v), f)) }
                 if (!differs) same += "$type $key=$v"
@@ -205,7 +205,7 @@ class ExtendDecals2Test {
             // all the new settings at once (of a choice tried twice, the last one)
             val params = base + changes.toMap()
             val d = apart(shot(type, params, 0), shot(type, params, 8))
-            if (d > 0.015f && !LoopSeam.closes(VisualMod.create(type).let { it.copy(params = it.params + params) }, 0.3f)) broken += "$type $d"
+            if (d > 0.015f && !LoopSeam.closes(Effect.create(type).let { it.copy(params = it.params + params) }, 0.3f)) broken += "$type $d"
         }
         assertTrue("loop does not repeat: $broken", broken.isEmpty())
     }

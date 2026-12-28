@@ -7,8 +7,8 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -108,10 +108,10 @@ private fun seg1(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Floa
 }
 
 internal fun GenReg.batch1BFx() {
-    val S = ModGroup.STYLIZE
+    val S = EffectGroup.STYLIZE
 
     fx(
-        ModType.VORONOI_STAINED, "Voronoi stained", S,
+        EffectType.VORONOI_STAINED, "Voronoi stained", S,
         "Irregular cells filled with the average color, black borders.",
         listOf(amount(def = 1f), size("Cell size", 0.4f), speed("Shifts / loop", 0, 4, 1), seed(),
             f("leadW", "Lead thickness", 0f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("uneven", "Irregular cells", 0f, 1f, 0.7f, TrackHint.NOISE), f("vivid", "Color strength", 0f, 3f, 1.3f, TrackHint.SATURATION)),
@@ -154,7 +154,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.DELAUNAY_SHARDS, "Delaunay shards", S,
+        EffectType.DELAUNAY_SHARDS, "Delaunay shards", S,
         "Triangulated facets shaded by color, slightly shifting.",
         listOf(amount(def = 1f), size("Facet size", 0.4f), f("shift", "Movement", 0f, 1f, 0.6f), speed("Shifts / loop", 0, 4, 1), seed(),
             f("uneven", "Irregular facets", 0f, 0.8f, 0.5f, TrackHint.NOISE), f("facet", "Facet shading", 0f, 1f, 0.32f, TrackHint.CONTRAST), f("edges", "Bright edges", 0f, 1f, 0.22f)),
@@ -209,7 +209,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.HEX_TILE_SHIFT, "Hex tile shift", S,
+        EffectType.HEX_TILE_SHIFT, "Hex tile shift", S,
         "Hex cells each take the average color and breathe in size.",
         listOf(amount(def = 1f), size("Hex size", 0.45f), f("breathe", "Breathing", 0f, 1f, 0.7f), speed("Breaths / loop", 0, 4, 1),
             ch("way", "Breaths run", 0, "Diagonally", "Out from the middle", "All together", "At random"), f("gapW", "Gap between tiles", 0f, 0.5f, 0.06f, TrackHint.WIDTH), f("shade", "Tile shading", 0f, 4f, 1f, TrackHint.CONTRAST, "×%.1f")),
@@ -259,7 +259,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.SPIROGRAPH_LINES, "Spirograph lines", S,
+        EffectType.SPIROGRAPH_LINES, "Spirograph lines", S,
         "Overlapping looping curves colored by the image.",
         listOf(amount(def = 1f), size("Figure size", 0.5f), n("count", "Figures", 1, 5, 3, TrackHint.PLAIN), speed("Turns / loop", 0, 3, 1), lineW(), seed(),
             f("pen", "Loop size", 0.2f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("dim", "Darken the picture", 0f, 1f, 1f), ch("paint", "Lines colored", 0, "By the picture", "In one color")),
@@ -306,7 +306,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.WIRE_SPHERE, "Wire sphere", S,
+        EffectType.WIRE_SPHERE, "Wire sphere", S,
         "A rotating wireframe globe sampling the image's colors.",
         listOf(amount(def = 1f), size("Globe size", 0.55f), n("lines", "Meridians", 6, 24, 12, TrackHint.PLAIN), ang("tilt", "Tilt", 22f), speed("Turns / loop", -3, 3, 1), lineW(),
             n("rings", "Parallels (0 = as fits)", 0, 24, 0, TrackHint.PLAIN), b("back", "Show the back side", true), f("dim", "Darken the picture", 0f, 1f, 1f), ch("paint", "Lines colored", 0, "By the picture", "In one color")),
@@ -357,7 +357,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.LISSAJOUS_SCRIBBLE, "Lissajous scribble", S,
+        EffectType.LISSAJOUS_SCRIBBLE, "Lissajous scribble", S,
         "A tangle of curves drawn in the image's colors.",
         listOf(amount(def = 1f), n("count", "Curves", 2, 24, 10, TrackHint.PLAIN), f("wobble", "Jitter", 0f, 1f, 0.35f, TrackHint.NOISE), speed("Phase turns / loop", 0, 3, 1), lineW(), seed(),
             f("wide", "Curve size", 0.3f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f"), f("dim", "Darken the picture", 0f, 1f, 1f), ch("paint", "Lines colored", 0, "By the picture", "In one color")),
@@ -401,7 +401,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.PERLIN_CONTOURS, "Perlin contours", S,
+        EffectType.PERLIN_CONTOURS, "Perlin contours", S,
         "Wobbling topographic lines over smooth noise.",
         listOf(amount(def = 0.9f), size("Scale", 0.35f), n("levels", "Lines", 3, 24, 10, TrackHint.PLAIN), speed("Wobbles / loop", 0, 4, 1), seed(),
             f("thick", "Line thickness", 0.3f, 6f, 1f, TrackHint.WIDTH, "×%.2f"), f("stretch", "Stretched sideways", 0.25f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("dim", "Darken the picture", 0f, 1f, 1f)),
@@ -430,7 +430,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.REACTION_DIFFUSION_SKIN, "Reaction diffusion skin", S,
+        EffectType.REACTION_DIFFUSION_SKIN, "Reaction diffusion skin", S,
         "Coral-like patterns grown from the image's edges.",
         listOf(amount("Growth", 0.7f), size("Coral size", 0.4f), speed("Breaths / loop", 0, 4, 1), seed(),
             f("spread", "Grows everywhere", 0f, 1f, 0f), f("thick", "Coral thickness", 0.1f, 0.9f, 0.42f, TrackHint.WIDTH), f("twist", "Twisted", 0f, 3f, 1f, TrackHint.NOISE, "×%.2f")),
@@ -464,7 +464,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.CELLULAR_AUTOMATA, "Cellular automata", S,
+        EffectType.CELLULAR_AUTOMATA, "Cellular automata", S,
         "A rule-based evolving grid seeded by the image.",
         listOf(amount(def = 1f), n("cells", "Cells across", 16, 80, 36, TrackHint.PLAIN), speed("Runs / loop", -4, 4, 1), seed(),
             ch("rule", "Rule", 0, "Brian's brain", "Game of life", "Seeds", "Growing maze"), ch("shape", "Cells", 0, "Squares", "Round"), f("gapW", "Gap between cells", 0f, 0.4f, 0.07f, TrackHint.WIDTH)),
@@ -548,7 +548,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.LSYSTEM_BRANCHES, "L-system branches", S,
+        EffectType.LSYSTEM_BRANCHES, "L-system branches", S,
         "Fractal branches growing from bright points.",
         listOf(amount(def = 1f), size("Branch length", 0.45f), n("count", "Trees", 2, 16, 7, TrackHint.PLAIN), n("depth", "Forks", 2, 6, 4, TrackHint.PLAIN), ang("angle", "Fork angle", 28f), speed("Growths / loop", 0, 4, 1), seed(),
             f("thick", "Branch thickness", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("sway", "Sway", 0f, 6f, 1f, TrackHint.NOISE, "×%.1f"), ch("ends", "Ends", 0, "Buds", "Leaves", "Flowers", "Nothing")),
@@ -612,7 +612,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.TRUCHET_TILES, "Truchet tiles", S,
+        EffectType.TRUCHET_TILES, "Truchet tiles", S,
         "Quarter-circle tiles flipped by brightness, forming flowing curves.",
         listOf(amount(def = 1f), size("Tile size", 0.4f), speed("Flows / loop", -4, 4, 1), seed(),
             ch("tile", "Lines", 0, "Curves", "Straight", "Both"), f("wide", "Line thickness", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), ang("angle", "Tile angle", 0f)),
@@ -649,7 +649,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.MAZE_RENDER, "Maze render", S,
+        EffectType.MAZE_RENDER, "Maze render", S,
         "The image as the walls of a generated maze.",
         listOf(amount(def = 1f), size("Corridor size", 0.4f), speed("Explorations / loop", -4, 4, 1), seed(),
             f("walls", "Wall thickness", 0.3f, 2.2f, 1f, TrackHint.WIDTH, "×%.2f"), ang("angle", "Maze angle", 0f), ch("run", "Explorer runs", 0, "Diagonally", "Sideways", "Down", "Out from the middle")),
@@ -684,7 +684,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.DOT_GRID_WAVES, "Dot grid waves", S,
+        EffectType.DOT_GRID_WAVES, "Dot grid waves", S,
         "Dots of varying size laid on a wave-distorted grid.",
         listOf(amount(def = 1f), size("Dot spacing", 0.45f), f("wave", "Wave", 0f, 1f, 0.6f), speed("Waves / loop", -4, 4, 1),
             ch("shape", "Dots", 0, "Round", "Squares", "Diamonds", "Rings"), f("dot", "Dot size", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("length", "Wave length", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -718,7 +718,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.LINE_SCAN_PORTRAIT, "Line scan portrait", S,
+        EffectType.LINE_SCAN_PORTRAIT, "Line scan portrait", S,
         "Wavering horizontal lines whose amplitude follows brightness.",
         listOf(amount(def = 1f), size("Line spacing", 0.4f), f("height", "Relief", 0f, 1f, 0.6f), speed("Wavers / loop", -4, 4, 1),
             ang("angle", "Line angle", 0f), f("thick", "Line thickness", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("waver", "Waver", 0f, 5f, 1f, TrackHint.HEIGHT, "×%.2f")),
@@ -749,7 +749,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.CONCENTRIC_PORTRAIT, "Concentric circles portrait", S,
+        EffectType.CONCENTRIC_PORTRAIT, "Concentric circles portrait", S,
         "Rings with thickness from brightness, centered on the image.",
         listOf(amount(def = 1f), size("Ring spacing", 0.35f), ch("tint", "Ring color", 1, "Ink", "Picture"), speed("Rings / loop", -4, 4, 1),
             ch("shape", "Ring shape", 0, "Circles", "Squares", "Diamonds", "Hexagons"), f("wide", "Line thickness", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -784,7 +784,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.KANTHA_QUILT, "Kantha quilting", S,
+        EffectType.KANTHA_QUILT, "Kantha quilting", S,
         "Rows of running stitches ripple across layered cloth in the picture's colors.",
         listOf(amount(def = 1f), size("Row spacing", 0.4f), f("ripple", "Ripple", 0f, 1f, 0.55f), speed("Ripples / loop", -4, 4, 1), seed(),
             ang("angle", "Row angle", 0f), f("stitch", "Stitch length", 0.4f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("patch", "Patches", 0f, 5f, 1f, TrackHint.CONTRAST, "×%.1f")),
@@ -825,7 +825,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.IKAT_WEAVE, "Ikat blur weave", S,
+        EffectType.IKAT_WEAVE, "Ikat blur weave", S,
         "Dyed threads slip sideways, giving every color edge a feathered ikat fringe.",
         listOf(amount(def = 1f), size("Thread width", 0.4f), f("slip", "Slip", 0f, 1f, 0.55f), speed("Slides / loop", 0, 4, 1), seed(),
             ch("way", "Threads run", 0, "Up and down", "Sideways"), n("bundle", "Threads in a bundle", 1, 12, 3, TrackHint.PLAIN), f("weave", "Weave relief", 0f, 3f, 1f, TrackHint.CONTRAST, "×%.2f")),
@@ -861,7 +861,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.LATCH_HOOK_RUG, "Latch hook rug", S,
+        EffectType.LATCH_HOOK_RUG, "Latch hook rug", S,
         "Short looped yarn tufts in a knotted grid that sway a little.",
         listOf(amount(def = 1f), size("Tuft size", 0.4f), speed("Sways / loop", 0, 4, 1), seed(),
             f("yarn", "Yarn length", 0.4f, 1.2f, 1f, TrackHint.WIDTH, "×%.2f"), f("messy", "Messy", 0f, 3f, 1f, TrackHint.NOISE, "×%.1f"), f("sway", "Sway strength", 0f, 3f, 1f, TrackHint.PLAIN, "×%.1f")),
@@ -902,7 +902,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.MACRAME_KNOTS, "Macrame knots", S,
+        EffectType.MACRAME_KNOTS, "Macrame knots", S,
         "The picture tied out of diagonal cords with a knot at every crossing.",
         listOf(amount(def = 1f), size("Cord spacing", 0.4f), speed("Sways / loop", 0, 4, 1), seed(),
             f("thick", "Cord thickness", 0.4f, 1.9f, 1f, TrackHint.WIDTH, "×%.2f"), f("knot", "Knot size", 0f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f"), f("sway", "Sway strength", 0f, 5f, 1f, TrackHint.PLAIN, "×%.1f")),
@@ -956,7 +956,7 @@ internal fun GenReg.batch1BFx() {
     )
 
     fx(
-        ModType.SASHIKO_PANEL, "Sashiko panel", S,
+        EffectType.SASHIKO_PANEL, "Sashiko panel", S,
         "White geometric running stitches on indigo cloth, denser where the picture is bright.",
         listOf(amount(def = 1f), size("Pattern size", 0.4f), speed("Stitch runs / loop", -4, 4, 1), seed(),
             ch("motif", "Pattern", 0, "Circles", "Diamonds", "Squares"), f("thick", "Thread thickness", 0.5f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("dash", "Stitch length", 0.5f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),

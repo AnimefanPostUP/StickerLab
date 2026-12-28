@@ -284,7 +284,7 @@ fun NumberBox(label: String, value: Float, int: Boolean, modifier: Modifier = Mo
 @Composable
 fun GlobalBindingSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     val field = doc.globals.firstOrNull { it.path == path } ?: return
-    Hint("Edited in Resources › Globals, with the scene's other global values.")
+    Hint("Edited in Library › Globals, with the scene's other global values.")
     val type = Variables.typeFor(doc, path) ?: return
     val bound = Variables.of(doc, field.variable)
     var naming by remember(path) { mutableStateOf(false) }
@@ -297,7 +297,7 @@ fun GlobalBindingSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
         FilterChip(naming, { naming = !naming }, label = { Text("+ New variable", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
     }
     if (naming) NameAndCreate(Variables.freeName(doc, type), "Create") { name -> vm.bindNewVariable(path, name); naming = false }
-    if (bound != null) Hint("Follows \"${bound.name}\": changing it here or in Resources › Globals changes every value bound to it.")
+    if (bound != null) Hint("Follows \"${bound.name}\": changing it here or in Library › Globals changes every value bound to it.")
 }
 
 @OptIn(ExperimentalLayoutApi::class)

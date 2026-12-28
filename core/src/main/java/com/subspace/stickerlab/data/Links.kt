@@ -33,7 +33,7 @@ object Links {
             val s = d.element(Props.elementOf(l.source)); val te = Props.elementOf(l.target)
             if (s == null || te == null) d
             else d.updateElement(te) { el ->
-                el.copy(mods = el.mods.filter { it.type == ModType.BEND } + s.mods.filter { it.type != ModType.BEND })
+                el.copy(mods = el.mods.filter { it.type == EffectType.BEND } + s.mods.filter { it.type != EffectType.BEND })
             }
         } else {
             val se = Props.elementOf(l.source); val te = Props.elementOf(l.target)

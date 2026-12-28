@@ -30,15 +30,15 @@ import com.subspace.stickerlab.anim.Buffers
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Grabs
 import com.subspace.stickerlab.data.Masks
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ParamPick
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.Props
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /** The Mask effect's settings: where the mask comes from, and which one of those there are. */
 @Composable
-internal fun MaskSettings(m: VisualMod, elId: String, doc: AnimDoc, vm: EditorViewModel, set: (VisualMod, Boolean) -> Unit) {
+internal fun MaskSettings(m: Effect, elId: String, doc: AnimDoc, vm: EditorViewModel, set: (Effect, Boolean) -> Unit) {
     // what is cut and by how much are the target's; everything about the mask itself the source's
     val target = setOf(Masks.CUTS, "amount")
     @Composable
@@ -72,19 +72,19 @@ internal fun MaskSettings(m: VisualMod, elId: String, doc: AnimDoc, vm: EditorVi
     section("Mask target", m.spec.params.filter { it.key in target })
 }
 
-/** The grab passes or buffers there are: name and whose. */
-private fun names(doc: AnimDoc, m: VisualMod, source: Int): List<Pair<String, String>> = when (source) {
+/** The grab writes or buffers there are: name and whose. */
+private fun names(doc: AnimDoc, m: Effect, source: Int): List<Pair<String, String>> = when (source) {
     Masks.FROM_GRAB -> Grabs.sources(doc).filter { it.mod.id != m.id }.distinctBy { it.node.ref }.map { it.node.ref to it.el.name.ifBlank { it.el.kind.label } }
     Masks.FROM_BUFFER -> Buffers.names(doc).map { (n, e) -> n to e.name.ifBlank { e.kind.label } }
     // (reference, whose): this element's effects first
     Masks.FROM_EFFECT -> (doc.elements + doc.camera).sortedByDescending { e -> e.mods.any { it.id == m.id } }
-        .flatMap { e -> e.mods.filter { it.type != ModType.MASK }.map { Props.mod(e.id, it.id) to "${it.title} · ${e.name.ifBlank { e.kind.label }}" } }
+        .flatMap { e -> e.mods.filter { it.type != EffectType.MASK }.map { Props.mod(e.id, it.id) to "${it.title} · ${e.name.ifBlank { e.kind.label }}" } }
     else -> emptyList()
 }
 
-/** Which layer it is now, or the pick of a layer, a grab pass or a buffer. */
+/** Which layer it is now, or the pick of a layer, a grab write or a buffer. */
 @Composable
-private fun SourceRow(m: VisualMod, elId: String, doc: AnimDoc, set: (VisualMod, Boolean) -> Unit, commit: () -> Unit) {
+private fun SourceRow(m: Effect, elId: String, doc: AnimDoc, set: (Effect, Boolean) -> Unit, commit: () -> Unit) {
     val source = m.i(Masks.SOURCE)
     if (source == Masks.FROM_SHAPE || source == Masks.FROM_TRAIL) {
         val trail = source == Masks.FROM_TRAIL
@@ -116,7 +116,7 @@ private fun SourceRow(m: VisualMod, elId: String, doc: AnimDoc, set: (VisualMod,
     }
     val now = if (source == Masks.FROM_PICKED) m.cutElement.orEmpty() else m.text
     val found = all.firstOrNull { it.first == now }
-    val what = when (source) { Masks.FROM_PICKED -> "a layer"; Masks.FROM_GRAB -> "a grab pass"; Masks.FROM_EFFECT -> "an effect"; else -> "a buffer" }
+    val what = when (source) { Masks.FROM_PICKED -> "a layer"; Masks.FROM_GRAB -> "a grab write"; Masks.FROM_EFFECT -> "an effect"; else -> "a buffer" }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             Text(
@@ -130,7 +130,7 @@ private fun SourceRow(m: VisualMod, elId: String, doc: AnimDoc, set: (VisualMod,
                     when (source) {
                         Masks.FROM_PICKED -> "There is no other layer yet"
                         Masks.FROM_EFFECT -> "Add an effect to use as the mask"
-                        Masks.FROM_GRAB -> "Nothing is stored yet: add a Grab pass effect (Set) or a Grab pass node"
+                        Masks.FROM_GRAB -> "Nothing is stored yet: add a Grab write effect (Set) or a Grab write node"
                         else -> "No Buffer write node in the scene yet"
                     }, fontSize = 12.sp, modifier = Modifier.padding(12.dp),
                 )

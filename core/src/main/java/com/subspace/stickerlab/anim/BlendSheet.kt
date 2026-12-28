@@ -2,8 +2,8 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.ExtraSpecs
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import java.util.IdentityHashMap
 
 /**
@@ -25,16 +25,16 @@ class BlendSheet(
     /** Effect results before they are blended, by the layer they were drawn from and [drawn]. */
     private val results = IdentityHashMap<Layer, HashMap<Any, Layer>>()
 
-    fun result(on: Layer, m: VisualMod, t: Float): Layer? = results[on]?.get(drawn(m, t))
-    fun keep(on: Layer, m: VisualMod, t: Float, res: Layer) { results.getOrPut(on) { HashMap() }[drawn(m, t)] = res }
+    fun result(on: Layer, m: Effect, t: Float): Layer? = results[on]?.get(drawn(m, t))
+    fun keep(on: Layer, m: Effect, t: Float, res: Layer) { results.getOrPut(on) { HashMap() }[drawn(m, t)] = res }
 
     /**
      * What [m]'s drawing at [t] depends on besides its layer. Not its blend mode, except where the mode is part of the
      * drawing: a Node effect's repeated passes mix by it, a turned effect covers the frame or only the element by it.
      * The time and the pass: a layer is shared by several moments (the camera's copies) and by an effect's copies at depths of their own.
      */
-    private fun drawn(m: VisualMod, t: Float): Any {
-        val byMode = m.type == ModType.NODE_FX || ExtraSpecs.used(m)
+    private fun drawn(m: Effect, t: Float): Any {
+        val byMode = m.type == EffectType.NODE_FX || ExtraSpecs.used(m)
         return (if (byMode) m else m.copy(blend = ModBlend.REPLACE, opacity = 1f)) to t
     }
 }

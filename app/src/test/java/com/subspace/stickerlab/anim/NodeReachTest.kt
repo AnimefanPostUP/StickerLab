@@ -2,9 +2,9 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class NodeReachTest {
-    private fun shifted(count: Float, step: Float, repeat: Boolean = true): VisualMod {
+    private fun shifted(count: Float, step: Float, repeat: Boolean = true): Effect {
         val nodes = listOf(
             GNode("r", ExtraNodes.REPEAT), GNode("mm", "math"), GNode("uv", "texcoord"), GNode("map", "mapping"),
             GNode("el", "element"), GNode("smp", "sample"), GNode("o", NodeLib.OUTPUT, 400f, 0f),
@@ -26,7 +26,7 @@ class NodeReachTest {
             GLink("map", "vector", "smp", "vector"), GLink("el", "image", "smp", "image"), GLink("smp", "color", "o", "color"),
         )
         // a = Index (or its own 1 without Repeat) × step
-        return VisualMod.create(ModType.NODE_FX).copy(
+        return Effect.create(EffectType.NODE_FX).copy(
             graph = NodeGraph(nodes = nodes, links = links),
             params = mapOf("r.count" to count, "mm.op" to 2f, "mm.a" to 1f, "mm.b" to step),
         )
@@ -45,6 +45,6 @@ class NodeReachTest {
 
     @Test fun inPlaceGraphReachesNothing() {
         val g = NodeGraph(nodes = listOf(GNode("el", "element"), GNode("o", NodeLib.OUTPUT)), links = listOf(GLink("el", "color", "o", "color")))
-        assertEquals(0f, NodeReach.of(VisualMod.create(ModType.NODE_FX).copy(graph = g), 1000f, 100f), 0f)
+        assertEquals(0f, NodeReach.of(Effect.create(EffectType.NODE_FX).copy(graph = g), 1000f, 100f), 0f)
     }
 }

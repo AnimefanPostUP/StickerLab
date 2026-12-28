@@ -121,7 +121,7 @@ object Prefabs {
     }
 
     /** Node effect [m] as a NODES prefab (an FX Bundle holding it). */
-    fun captureNodes(m: VisualMod, name: String): Prefab = Prefab(
+    fun captureNodes(m: Effect, name: String): Prefab = Prefab(
         name = name.trim(), kind = PrefabKind.NODES,
         elements = listOf(Element(id = Ids.new("fb"), name = name.trim(), kind = ElementKind.FX_BUNDLE, mods = listOf(m.copy(on = true)), bundle = BundleSettings(target = BundleTarget.PARENT))),
     )
@@ -186,8 +186,8 @@ object Prefabs {
                         user == null -> e
                         else -> {
                             used += user.id
-                            val hasKey = e.key.on || e.mods.any { it.type == ModType.COLOR_KEY }
-                            val userKeys = user.mods.filter { it.type == ModType.COLOR_KEY } +
+                            val hasKey = e.key.on || e.mods.any { it.type == EffectType.COLOR_KEY }
+                            val userKeys = user.mods.filter { it.type == EffectType.COLOR_KEY } +
                                 listOfNotNull(user.key.takeIf { it.on }?.let { Migration.keyMod(it) })
                             e.copy(
                                 image = user.image, name = user.name, key = KeySettings(),
@@ -267,10 +267,10 @@ object Prefabs {
 
     // ---- built-ins -------------------------------------------------------------------------
 
-    private fun bundle(name: String, motion: MotionSettings = MotionSettings(), vararg mods: VisualMod, target: BundleTarget = BundleTarget.PARENT) =
+    private fun bundle(name: String, motion: MotionSettings = MotionSettings(), vararg mods: Effect, target: BundleTarget = BundleTarget.PARENT) =
         Element(id = Ids.new("fb"), name = name, kind = ElementKind.FX_BUNDLE, motion = motion, mods = mods.toList(), bundle = BundleSettings(target = target))
 
-    private fun mod(type: ModType, vararg params: Pair<String, Float>) = VisualMod.create(type).copy(params = params.toMap())
+    private fun mod(type: EffectType, vararg params: Pair<String, Float>) = Effect.create(type).copy(params = params.toMap())
 
     private fun holder(name: String = "Your image", tr: Transform = Transform(), parent: String? = null, motion: MotionSettings = MotionSettings()) =
         Element(id = Ids.new("st"), name = name, kind = ElementKind.IMAGE, placeholder = true, parentId = parent, transform = tr, motion = motion)
@@ -303,20 +303,20 @@ object Prefabs {
         val fx = listOf(
             Prefab(
                 name = "Cyber overdrive", kind = PrefabKind.FX_BUNDLE,
-                elements = listOf(bundle("Cyber overdrive", M.copy(hover = Fx(true, 0.7f, 1, 0.5f), wobble = Fx(true, 0.25f, 2)), mod(ModType.AFTERIMAGE), mod(ModType.RGB_SPLIT))),
+                elements = listOf(bundle("Cyber overdrive", M.copy(hover = Fx(true, 0.7f, 1, 0.5f), wobble = Fx(true, 0.25f, 2)), mod(EffectType.AFTERIMAGE), mod(EffectType.RGB_SPLIT))),
             ),
             Prefab(
                 name = "Echo drift", kind = PrefabKind.FX_BUNDLE,
-                elements = listOf(bundle("Echo drift", M, mod(ModType.AFTERIMAGE, "timing" to 1f, "drift" to 0.5f, "count" to 5f, "glow" to 0.7f))),
+                elements = listOf(bundle("Echo drift", M, mod(EffectType.AFTERIMAGE, "timing" to 1f, "drift" to 0.5f, "count" to 5f, "glow" to 0.7f))),
                 description = "Afterimages without motion: offset per copy.",
             ),
             Prefab(
                 name = "Blur spin", kind = PrefabKind.FX_BUNDLE,
-                elements = listOf(bundle("Blur spin", M.copy(spin = Fx(true, 0.6f, 1)), mod(ModType.MOTION_BLUR, "shutter" to 0.5f))),
+                elements = listOf(bundle("Blur spin", M.copy(spin = Fx(true, 0.6f, 1)), mod(EffectType.MOTION_BLUR, "shutter" to 0.5f))),
             ),
             Prefab(
                 name = "Speed dash", kind = PrefabKind.FX_BUNDLE,
-                elements = listOf(bundle("Speed dash", M.copy(dash = Fx(true, 0.5f, 1, 0.5f)), mod(ModType.MOTION_BLUR), mod(ModType.SPEED_LINES, "mode" to 1f))),
+                elements = listOf(bundle("Speed dash", M.copy(dash = Fx(true, 0.5f, 1, 0.5f)), mod(EffectType.MOTION_BLUR), mod(EffectType.SPEED_LINES, "mode" to 1f))),
             ),
         )
         val groups = run {
@@ -348,7 +348,7 @@ object Prefabs {
                 ),
                 Prefab(
                     name = "FX container", kind = PrefabKind.GROUP,
-                    elements = listOf(bundle("FX container", M.copy(hover = Fx(true, 0.4f, 1)), mod(ModType.GLOW), target = BundleTarget.CHILDREN)),
+                    elements = listOf(bundle("FX container", M.copy(hover = Fx(true, 0.4f, 1)), mod(EffectType.GLOW), target = BundleTarget.CHILDREN)),
                     description = "An empty FX Bundle for its content: put elements into it.",
                 ),
             )
@@ -361,17 +361,17 @@ object Prefabs {
             listOf(
                 Prefab(
                     name = "Rainy mood", kind = PrefabKind.SCENE,
-                    elements = listOf(rainy, bundle("Gloomy", M, mod(ModType.ADJUST, "saturation" to -0.5f, "brightness" to -0.1f)).copy(parentId = rainy.id), particles("Rain")),
+                    elements = listOf(rainy, bundle("Gloomy", M, mod(EffectType.ADJUST, "saturation" to -0.5f, "brightness" to -0.1f)).copy(parentId = rainy.id), particles("Rain")),
                     backdrop = BackdropSettings(on = true, pattern = Pattern.SOLID, colorA = 0xFF1B2440.toInt()),
                 ),
                 Prefab(
                     name = "Hype", kind = PrefabKind.SCENE,
-                    elements = listOf(particles("Confetti"), hype, bundle("Hype FX", M, mod(ModType.SPEED_LINES)).copy(parentId = hype.id)),
+                    elements = listOf(particles("Confetti"), hype, bundle("Hype FX", M, mod(EffectType.SPEED_LINES)).copy(parentId = hype.id)),
                     backdrop = BackdropSettings(on = true, pattern = Pattern.RAYS, colorA = 0xFFFFD43B.toInt(), colorB = 0xFFFF8A3D.toInt(), speed = 1, scale = 0.4f),
                 ),
                 Prefab(
                     name = "Cyber", kind = PrefabKind.SCENE,
-                    elements = listOf(cyber, bundle("Cyber FX", M, mod(ModType.AFTERIMAGE), mod(ModType.GLOW)).copy(parentId = cyber.id)),
+                    elements = listOf(cyber, bundle("Cyber FX", M, mod(EffectType.AFTERIMAGE), mod(EffectType.GLOW)).copy(parentId = cyber.id)),
                     backdrop = BackdropSettings(on = true, pattern = Pattern.SOLID, colorA = 0xFF120020.toInt()),
                 ),
             )

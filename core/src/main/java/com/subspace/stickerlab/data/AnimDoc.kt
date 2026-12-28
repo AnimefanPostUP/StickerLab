@@ -616,8 +616,8 @@ enum class TimingLock { FRAMES, RATE, LENGTH }
  * projects and the built-in presets.
  */
 /**
- * A rig's pose set from outside (the Bone Editor's live physics): per tree bone of
- * [elementId]'s rig its turn (degrees) and its stretch (0 = its length). Compared by identity.
+ * A bone system's pose set from outside (the Bone Editor's live physics): per tree bone of
+ * [elementId]'s bone system its turn (degrees) and its stretch (0 = its length). Compared by identity.
  */
 class LivePose(val elementId: String, val angles: FloatArray, val stretch: FloatArray)
 
@@ -684,7 +684,7 @@ data class AnimDoc(
      * children); null = all. See the editor's "show alone" and the Bone Editor.
      */
     @kotlinx.serialization.Transient val solo: Set<String>? = null,
-    /** Preview only (never saved): a rig's pose from the live physics, instead of the solved one. */
+    /** Preview only (never saved): a bone system's pose from the live physics, instead of the solved one. */
     @kotlinx.serialization.Transient val livePose: LivePose? = null,
 ) {
     /*

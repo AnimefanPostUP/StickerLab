@@ -41,7 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.anim.ST
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /** A group card's header color (the packing system's own). */
 internal val GROUP_COLOR = Color(0xFF7A4FD0)
@@ -56,7 +56,7 @@ internal fun GroupCard(
     gl: GroupLayout,
     v: ScopeView,
     ed: NodeEd,
-    m: VisualMod,
+    m: Effect,
     screen: () -> Offset,
     zoom: () -> Float,
     selected: Boolean,

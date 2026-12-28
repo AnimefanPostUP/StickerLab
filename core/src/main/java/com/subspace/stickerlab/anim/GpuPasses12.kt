@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -64,9 +64,9 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
     return mix(o, float3(1.0), C.x);
 }"""
 
-    val PORTS: Map<ModType, Port> = mapOf(
+    val PORTS: Map<EffectType, Port> = mapOf(
         // ---- GenFx11b ----
-        ModType.LENTICULAR to Port("""
+        EffectType.LENTICULAR to Port("""
     float4 a = here(p);
     float s = A.x; float f = A.y; float lcx = A.z; float bl = A.w;
     float4 bimg = float4(0.0);
@@ -93,7 +93,7 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
             f4("B", g.i("other").toFloat(), b(g.i("dir") == 1), g.p("ridges"), g.p("hue"))
             color4("C", g.col("color"))
         },
-        ModType.LENS_DIRT to Port("""
+        EffectType.LENS_DIRT to Port("""
     float4 s = here(p);
     float sc = A.x; float th = A.y; float cs = A.z;
     float sm0 = pow(clamp((gfbm(x / sc, y / sc, 0.0) - 0.45) * 2.2, 0.0, 1.0), 2.0);
@@ -115,7 +115,7 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
             f4("A", sc, g.p("threshold"), max(4, g.w / 24).toFloat(), g.p("specks")); f4("C", g.p("scratch"))
             color4("B", g.col("color"))
         },
-        ModType.STEAMY_GLASS to Port("""
+        EffectType.STEAMY_GLASS to Port("""
     float dr = A.x; float q = A.y; float xw = A.z;
     float clear = 0.0;
     if (q >= 0.0 && A.w > 0.5) {
@@ -148,7 +148,7 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
             color4("fc", g.col("color"))
         },
         // ---- GenFx12a / GenFx12b ----
-        ModType.LENS_FRINGE to Port("""
+        EffectType.LENS_FRINGE to Port("""
     float2 d = float2(x + 0.5 - A.x, y + 0.5 - A.y);
     float k = A.w * sm(B.x * 0.8, 1.0, length(d) / A.z);
     if (k <= 0.0005) return half4(content.eval(p));
@@ -164,7 +164,7 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
             f4("A", r.centerX(), r.centerY(), rr, k0)
             f4("B", g.p("center"), b(g.i("fringe") == 1), b(g.i("way") != 2), b(g.i("way") != 1))
         },
-        ModType.UNDERWATER_VIEW to Port("""
+        EffectType.UNDERWATER_VIEW to Port("""
     float sx = x + 0.5 + sin(y / A.z * T + A.w) * A.y + sin((x + y) / A.z * T * 0.6 - A.w) * A.y * 0.5;
     float sy = y + 0.5 + cos(x / A.z * T * 0.8 + A.w) * A.y * 0.6;
     float4 s = A.y > 0.0 ? smz(sx, sy) : here(p);
@@ -184,7 +184,7 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
             color4("rc", g.col("ray"))
             color4("wc", g.col("color"))
         },
-        ModType.LCD_PRESS to Port("""
+        EffectType.LCD_PRESS to Port("""
     float2 d2 = float2(x + 0.5 - A.y, y + 0.5 - A.z); float d = length(d2);
     float cr = d / (B.x * 0.45); float core = cr > 3.0 ? 0.0 : exp(-cr * cr) * A.w;
     float br = (d - B.y) / (B.x * 0.35); float band = abs(br) > 3.0 ? 0.0 : exp(-br * br) * B.z;
@@ -208,7 +208,7 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
             f4("A", g.amt, px, py, press)
             f4("B", rad, ring, ringFade)
         },
-        ModType.PEEPHOLE to Port("""
+        EffectType.PEEPHOLE to Port("""
     float2 dd = float2(x + 0.5 - A.y, y + 0.5 - A.z); float d = length(dd) / A.x;
     if (d >= 1.0) {
         if (d < B.x) return o4(mix(mc.rgb, dc.rgb, sm(1.0, B.x, d)), 1.0);
@@ -227,7 +227,7 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
             color4("dc", g.col("color") or (0xFF shl 24))
         },
         // ---- GenFx14d ----
-        ModType.RAIN_SOAKED to Port("""
+        EffectType.RAIN_SOAKED to Port("""
     float4 c = here(p);
     float4 o = none(c) ? float4(0.0) : float4(clamp(sat(c.rgb, 1.0 + 0.25 * amt) * (1.0 - B.y * amt), 0.0, 1.0) * c.a, c.a);
     float cs = A.x;
@@ -275,7 +275,7 @@ float3 quadCol(float x0, float y0, float qw, float qh) {
             setFloatUniform("rd", rd)
             f4("A", cs, nr.toFloat(), cs * 0.28f); f4("B", g.p("beads"), g.p("dark"))
         },
-        ModType.COLOR_BACKDROP to Port("""
+        EffectType.COLOR_BACKDROP to Port("""
     float4 c = float4(content.eval(p));
     if (c.a >= 254.5 / 255.0) return half4(c);
     float bl = bnd.x; float bt = bnd.y; float bw = bnd.z - bnd.x; float bh = bnd.w - bnd.y;

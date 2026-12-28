@@ -73,7 +73,7 @@ private val TL_ROW = 24.dp
 val RECORD_RED = Color(0xFFE53935)
 
 /**
- * The timeline of the Bone Editor's Animate mode, under the rig view: transport (play, key to key,
+ * The timeline of the Bone Editor's Animate mode, under the bone view: transport (play, key to key,
  * record, key here, delete, rest pose, loop), one row per animated bone (and the one picked) with
  * its keyframes as diamonds, and the blending of the picked key on its left and right side.
  *
@@ -82,16 +82,16 @@ val RECORD_RED = Color(0xFFE53935)
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BoneTimeline(tool: RigTool, el: Element, doc: AnimDoc, vm: EditorViewModel, modifier: Modifier = Modifier) {
+fun BoneTimeline(tool: BoneTool, el: Element, doc: AnimDoc, vm: EditorViewModel, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
     val index by vm.index.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
-    val rig = el.rig
-    val anim = rig.anim
+    val boneSystem = el.boneSystem
+    val anim = boneSystem.anim
     val frames = doc.output.frames.coerceAtLeast(1)
-    val picked = tool.selectedBone?.takeIf { rig.bone(it) != null }
+    val picked = tool.selectedBone?.takeIf { boneSystem.bone(it) != null }
     // the animated bones, and the picked one even without keys
-    val rows = rig.bones.filter { b -> b.id == picked || anim.track(b.id) != null }
+    val rows = boneSystem.bones.filter { b -> b.id == picked || anim.track(b.id) != null }
     val key = picked?.let { anim.track(it)?.keys?.firstOrNull { k -> k.id == tool.selectedKey } }
     val framesNow by rememberUpdatedState(frames)
     val rowsNow by rememberUpdatedState(rows)
@@ -133,9 +133,9 @@ fun BoneTimeline(tool: RigTool, el: Element, doc: AnimDoc, vm: EditorViewModel, 
                         Modifier.height(TL_ROW).fillMaxWidth().clickable { vm.selectBone(el.id, b.id) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(Color(rig.colorOf(b.id))))
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(Color(boneSystem.colorOf(b.id))))
                         Text(
-                            " " + rig.nameOf(b), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            " " + boneSystem.nameOf(b), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = if (b.id == picked) c.onSurface else c.onSurfaceVariant,
                             fontWeight = if (b.id == picked) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
                         )
@@ -167,7 +167,7 @@ fun BoneTimeline(tool: RigTool, el: Element, doc: AnimDoc, vm: EditorViewModel, 
                                 if (!ch.pressed) { ch.consume(); break }
                                 if ((ch.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
                                 if (moved) {
-                                    if (hit != null) vm.updateBoneKey(bone!!.id, hit.id, live = true) { it.copy(time = timeAt(ch.position.x).coerceIn(0f, com.subspace.stickerlab.data.RigAnim.MAX_TIME)) }
+                                    if (hit != null) vm.updateBoneKey(bone!!.id, hit.id, live = true) { it.copy(time = timeAt(ch.position.x).coerceIn(0f, com.subspace.stickerlab.data.BoneAnim.MAX_TIME)) }
                                     else vm.seek(frameAt(ch.position.x))
                                 }
                                 ch.consume()
@@ -186,7 +186,7 @@ fun BoneTimeline(tool: RigTool, el: Element, doc: AnimDoc, vm: EditorViewModel, 
                 }
                 rows.forEachIndexed { r, b ->
                     val top = TL_RULER.toPx() + r * TL_ROW.toPx()
-                    val col = Color(rig.colorOf(b.id))
+                    val col = Color(boneSystem.colorOf(b.id))
                     if (b.id == picked) drawRect(col.copy(alpha = 0.12f), Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, TL_ROW.toPx()))
                     // the curve of the turn, faint
                     anim.curve(b.id)?.first?.let { v ->

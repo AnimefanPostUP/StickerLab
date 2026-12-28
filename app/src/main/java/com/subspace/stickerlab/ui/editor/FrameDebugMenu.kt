@@ -97,7 +97,7 @@ fun FrameDebugMenu(ui: EditorUi, vm: EditorViewModel, index: State<Int>) {
         MiniButton(Icons.Filled.Refresh, "Draw again") { vm.runFrameDebug(upTo, upToFx) }
     }
     val elName = upTo?.let { id -> doc.element(id)?.let { it.name.ifBlank { it.kind.label } } }
-    val fxName = upToFx?.let { f -> doc.element(upTo)?.mods?.firstOrNull { it.id == f }?.let { com.subspace.stickerlab.data.ModSpecs.spec(it.type).label } }
+    val fxName = upToFx?.let { f -> doc.element(upTo)?.mods?.firstOrNull { it.id == f }?.let { com.subspace.stickerlab.data.EffectSpecs.spec(it.type).label } }
     val name = elName?.let { if (fxName != null) "$it › $fxName" else it }
     Text(
         (if (name != null) "Drawn up to: $name (${pos + 1} of ${steps.size})" else "Whole frame (${order.size} elements" + if (ui.cameraView) ", camera effects)" else ")") +
@@ -159,7 +159,7 @@ fun FrameDebugMenu(ui: EditorUi, vm: EditorViewModel, index: State<Int>) {
                         Icon(Icons.Filled.AutoAwesome, null, Modifier.size(10.dp), tint = c.tertiary)
                         Spacer(Modifier.width(3.dp))
                         Text(
-                            com.subspace.stickerlab.data.ModSpecs.spec(m.type).label, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            com.subspace.stickerlab.data.EffectSpecs.spec(m.type).label, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             fontWeight = if (fsel) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f),
                         )
                         if (fns != null) {

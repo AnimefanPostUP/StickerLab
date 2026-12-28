@@ -1,6 +1,6 @@
 package com.subspace.stickerlab.data
 
-import com.subspace.stickerlab.data.ModType.*
+import com.subspace.stickerlab.data.EffectType.*
 
 /** The add-effect menu's tabs ([FxCat.tab]). */
 object FxTab {
@@ -21,66 +21,66 @@ object FxTab {
  */
 object ScreenSpace {
     /** Types on the screen by default (and listed in the Screen space tab). */
-    val TYPES: Set<ModType> = setOf(
-        ModType.LIGHT_LEAK, ModType.FILM_DAMAGE, ModType.VHS, ModType.CRT_CURVE, ModType.LENS_DROPS, ModType.THUNDER_FLASH,
-        ModType.LENS_FLARE, ModType.CAMERA_FLASH, ModType.INVERT_FLASH,
-        ModType.PARTY_MODE, ModType.SEARCHLIGHTS, ModType.UNDERLIGHT, ModType.POLICE_LIGHTS, ModType.FIRELIGHT, ModType.WINDOW_LIGHT,
-        ModType.BINOCULARS, ModType.LETTERBOX, ModType.REC_FRAME, ModType.FILM_STRIP, ModType.CURTAINS, ModType.CAMERA_SHUTTER,
-        ModType.LENS_DIRT, ModType.STEAMY_GLASS, ModType.EYE_BLINK,
+    val TYPES: Set<EffectType> = setOf(
+        EffectType.LIGHT_LEAK, EffectType.FILM_DAMAGE, EffectType.VHS, EffectType.CRT_CURVE, EffectType.LENS_DROPS, EffectType.THUNDER_FLASH,
+        EffectType.LENS_FLARE, EffectType.CAMERA_FLASH, EffectType.INVERT_FLASH,
+        EffectType.PARTY_MODE, EffectType.SEARCHLIGHTS, EffectType.UNDERLIGHT, EffectType.POLICE_LIGHTS, EffectType.FIRELIGHT, EffectType.WINDOW_LIGHT,
+        EffectType.BINOCULARS, EffectType.LETTERBOX, EffectType.REC_FRAME, EffectType.FILM_STRIP, EffectType.CURTAINS, EffectType.CAMERA_SHUTTER,
+        EffectType.LENS_DIRT, EffectType.STEAMY_GLASS, EffectType.EYE_BLINK,
         // twelfth set (anim/GenFx12a.kt, GenFx12b.kt)
-        ModType.LASER_SHOW, ModType.TV_GLOW, ModType.CAR_HEADLIGHTS, ModType.LIGHTHOUSE, ModType.PRISM_LIGHT, ModType.STAGE_WASH,
-        ModType.NIGHT_DRIVE, ModType.RED_ALERT, ModType.MIRROR_BALL, ModType.FIREWORK_GLOW, ModType.SWINGING_LAMP, ModType.FLASHLIGHT,
-        ModType.SUNRISE, ModType.GOBO_LIGHT, ModType.POWER_CUT,
-        ModType.LENS_FRINGE, ModType.FILM_BURN, ModType.CUE_MARKS, ModType.WINDSHIELD_WIPER, ModType.FROSTY_LENS, ModType.UNDERWATER_VIEW,
-        ModType.GATE_HAIR, ModType.ANAMORPHIC, ModType.FINGER_ON_LENS, ModType.AUTO_EXPOSURE, ModType.LENS_BUG, ModType.LENS_SPLAT,
-        ModType.DEAD_PIXELS, ModType.LCD_PRESS,
-        ModType.FILM_LEADER, ModType.VIEWFINDER, ModType.VIDEO_CALL, ModType.STORY_BARS, ModType.LIVE_STREAM, ModType.GAME_HUD,
-        ModType.TELESCOPE, ModType.OLD_TV, ModType.PHONE_FRAME, ModType.APP_WINDOW, ModType.SLIDE_PROJECTOR, ModType.PILLARBOX_BLUR,
-        ModType.PICTURE_IN_PICTURE, ModType.INSTANT_REPLAY, ModType.VCR_OSD, ModType.VIDEO_PLAYER, ModType.ARCADE_SCREEN,
-        ModType.AUDIENCE, ModType.PLANE_WINDOW, ModType.REARVIEW_MIRROR, ModType.PEEPHOLE,
+        EffectType.LASER_SHOW, EffectType.TV_GLOW, EffectType.CAR_HEADLIGHTS, EffectType.LIGHTHOUSE, EffectType.PRISM_LIGHT, EffectType.STAGE_WASH,
+        EffectType.NIGHT_DRIVE, EffectType.RED_ALERT, EffectType.MIRROR_BALL, EffectType.FIREWORK_GLOW, EffectType.SWINGING_LAMP, EffectType.FLASHLIGHT,
+        EffectType.SUNRISE, EffectType.GOBO_LIGHT, EffectType.POWER_CUT,
+        EffectType.LENS_FRINGE, EffectType.FILM_BURN, EffectType.CUE_MARKS, EffectType.WINDSHIELD_WIPER, EffectType.FROSTY_LENS, EffectType.UNDERWATER_VIEW,
+        EffectType.GATE_HAIR, EffectType.ANAMORPHIC, EffectType.FINGER_ON_LENS, EffectType.AUTO_EXPOSURE, EffectType.LENS_BUG, EffectType.LENS_SPLAT,
+        EffectType.DEAD_PIXELS, EffectType.LCD_PRESS,
+        EffectType.FILM_LEADER, EffectType.VIEWFINDER, EffectType.VIDEO_CALL, EffectType.STORY_BARS, EffectType.LIVE_STREAM, EffectType.GAME_HUD,
+        EffectType.TELESCOPE, EffectType.OLD_TV, EffectType.PHONE_FRAME, EffectType.APP_WINDOW, EffectType.SLIDE_PROJECTOR, EffectType.PILLARBOX_BLUR,
+        EffectType.PICTURE_IN_PICTURE, EffectType.INSTANT_REPLAY, EffectType.VCR_OSD, EffectType.VIDEO_PLAYER, EffectType.ARCADE_SCREEN,
+        EffectType.AUDIENCE, EffectType.PLANE_WINDOW, EffectType.REARVIEW_MIRROR, EffectType.PEEPHOLE,
         // thirteenth set (anim/GenFx13a.kt .. GenFx13d.kt)
-        ModType.SHADOW_PUPPET, ModType.COPIER_SCAN, ModType.TRAFFIC_LIGHT, ModType.TRAIN_SHADOWS, ModType.CLOUD_SHADOWS,
-        ModType.RAINY_WINDOW, ModType.LOW_HEALTH, ModType.LAVA_LAMP, ModType.DANCE_FLOOR, ModType.CROWD_LIGHTS,
-        ModType.LIGHT_PAINTING, ModType.LASER_GRID, ModType.ECLIPSE, ModType.MATCH_LIGHT, ModType.STREETLAMP,
-        ModType.PROJECTOR_BEAM, ModType.PASSING_SHADOW, ModType.RGB_GLOW, ModType.SONAR_PING, ModType.WELDING,
-        ModType.CHURCH_WINDOW, ModType.WHITEOUT, ModType.TUNNEL_LIGHTS, ModType.AMBIENT_GLOW, ModType.DARKROOM,
-        ModType.STADIUM_LIGHTS, ModType.STAR_TRAILS, ModType.SHAPED_BOKEH, ModType.WATERLINE, ModType.SNOW_ON_LENS,
-        ModType.FILM_SPLICE, ModType.THROUGH_GLASS, ModType.FLY_EYE, ModType.ZEBRA_STRIPES, ModType.SPLIT_PRISM, ModType.HIGH_ISO,
-        ModType.FILMED_SCREEN, ModType.DIGITAL_ZOOM, ModType.NEARSIGHTED, ModType.TEARY_EYES, ModType.COLOR_BLIND,
-        ModType.MIGRAINE_AURA, ModType.EYE_FLOATERS, ModType.SUN_SPOT, ModType.VR_VIEW, ModType.CRYSTAL_BALL, ModType.FLY_SCREEN,
-        ModType.SPLIT_DIOPTER, ModType.POLARIZER, ModType.SCREEN_GLARE, ModType.SMUDGED_SCREEN, ModType.BURN_IN, ModType.DASHCAM,
-        ModType.DRONE_HUD, ModType.HISTOGRAM, ModType.PEEK_FINGERS, ModType.CHAIN_FENCE, ModType.SCORE_BUG, ModType.NOW_PLAYING,
-        ModType.LOCK_SCREEN, ModType.NOTIFICATION, ModType.PAUSE_MENU, ModType.VERSUS_HUD, ModType.RACING_HUD, ModType.BATTLE_MENU,
-        ModType.HANDHELD_CONSOLE, ModType.LAPTOP, ModType.GROUND_GLASS, ModType.COCKPIT, ModType.CAR_DASHBOARD, ModType.STORYBOARD,
-        ModType.TRADING_CARD, ModType.MAGAZINE_COVER, ModType.MOVIE_POSTER, ModType.EDIT_TIMELINE, ModType.SPLIT_SCREEN,
-        ModType.MULTICAM, ModType.TEST_CARD, ModType.CHANNEL_SURF, ModType.STREAM_ALERT, ModType.SELFIE_CAMERA,
-        ModType.CODE_SCANNER, ModType.CROP_TOOL, ModType.SCREENSHOT, ModType.HEART_MONITOR, ModType.HELMET_HUD, ModType.END_CREDITS,
-        ModType.SILENT_CARD, ModType.INCOMING_CALL, ModType.NAVIGATION, ModType.RETRO_COMPUTER, ModType.TAPE_LOADING,
-        ModType.PHOTO_CAROUSEL, ModType.FEED_POST, ModType.SHORT_VIDEO, ModType.SWIPE_CARD, ModType.KISS_CAM, ModType.TRAIL_CAMERA,
-        ModType.DOORBELL_CAM, ModType.BABY_MONITOR,
+        EffectType.SHADOW_PUPPET, EffectType.COPIER_SCAN, EffectType.TRAFFIC_LIGHT, EffectType.TRAIN_SHADOWS, EffectType.CLOUD_SHADOWS,
+        EffectType.RAINY_WINDOW, EffectType.LOW_HEALTH, EffectType.LAVA_LAMP, EffectType.DANCE_FLOOR, EffectType.CROWD_LIGHTS,
+        EffectType.LIGHT_PAINTING, EffectType.LASER_GRID, EffectType.ECLIPSE, EffectType.MATCH_LIGHT, EffectType.STREETLAMP,
+        EffectType.PROJECTOR_BEAM, EffectType.PASSING_SHADOW, EffectType.RGB_GLOW, EffectType.SONAR_PING, EffectType.WELDING,
+        EffectType.CHURCH_WINDOW, EffectType.WHITEOUT, EffectType.TUNNEL_LIGHTS, EffectType.AMBIENT_GLOW, EffectType.DARKROOM,
+        EffectType.STADIUM_LIGHTS, EffectType.STAR_TRAILS, EffectType.SHAPED_BOKEH, EffectType.WATERLINE, EffectType.SNOW_ON_LENS,
+        EffectType.FILM_SPLICE, EffectType.THROUGH_GLASS, EffectType.FLY_EYE, EffectType.ZEBRA_STRIPES, EffectType.SPLIT_PRISM, EffectType.HIGH_ISO,
+        EffectType.FILMED_SCREEN, EffectType.DIGITAL_ZOOM, EffectType.NEARSIGHTED, EffectType.TEARY_EYES, EffectType.COLOR_BLIND,
+        EffectType.MIGRAINE_AURA, EffectType.EYE_FLOATERS, EffectType.SUN_SPOT, EffectType.VR_VIEW, EffectType.CRYSTAL_BALL, EffectType.FLY_SCREEN,
+        EffectType.SPLIT_DIOPTER, EffectType.POLARIZER, EffectType.SCREEN_GLARE, EffectType.SMUDGED_SCREEN, EffectType.BURN_IN, EffectType.DASHCAM,
+        EffectType.DRONE_HUD, EffectType.HISTOGRAM, EffectType.PEEK_FINGERS, EffectType.CHAIN_FENCE, EffectType.SCORE_BUG, EffectType.NOW_PLAYING,
+        EffectType.LOCK_SCREEN, EffectType.NOTIFICATION, EffectType.PAUSE_MENU, EffectType.VERSUS_HUD, EffectType.RACING_HUD, EffectType.BATTLE_MENU,
+        EffectType.HANDHELD_CONSOLE, EffectType.LAPTOP, EffectType.GROUND_GLASS, EffectType.COCKPIT, EffectType.CAR_DASHBOARD, EffectType.STORYBOARD,
+        EffectType.TRADING_CARD, EffectType.MAGAZINE_COVER, EffectType.MOVIE_POSTER, EffectType.EDIT_TIMELINE, EffectType.SPLIT_SCREEN,
+        EffectType.MULTICAM, EffectType.TEST_CARD, EffectType.CHANNEL_SURF, EffectType.STREAM_ALERT, EffectType.SELFIE_CAMERA,
+        EffectType.CODE_SCANNER, EffectType.CROP_TOOL, EffectType.SCREENSHOT, EffectType.HEART_MONITOR, EffectType.HELMET_HUD, EffectType.END_CREDITS,
+        EffectType.SILENT_CARD, EffectType.INCOMING_CALL, EffectType.NAVIGATION, EffectType.RETRO_COMPUTER, EffectType.TAPE_LOADING,
+        EffectType.PHOTO_CAROUSEL, EffectType.FEED_POST, EffectType.SHORT_VIDEO, EffectType.SWIPE_CARD, EffectType.KISS_CAM, EffectType.TRAIL_CAMERA,
+        EffectType.DOORBELL_CAM, EffectType.BABY_MONITOR,
         // ext batch two
-        ModType.RACK_FOCUS_BOUNCE, ModType.SOFTFOCUS_PULL, ModType.MACRO_DEPTH, ModType.TILTSHIFT_MINI, ModType.SWIRLY_BOKEH,
-        ModType.CATEYE_BOKEH, ModType.ANAMORPHIC_STREAKS, ModType.STARFILTER, ModType.DIFFUSION_FILTER, ModType.PROMIST_BLOOM,
-        ModType.VINTAGE_SWIRL, ModType.CHROMA_EDGE_PULL, ModType.FOCUS_HUNTING, ModType.IRIS_PULSE, ModType.LENS_CLEAN_WIPE,
-        ModType.FOCUS_RING, ModType.LONG_EXPOSURE_STARS, ModType.FREEZE_BORDER, ModType.DIOPTER_BLUR, ModType.FILM_DUST_PASS,
-        ModType.DIRTY_WINDSHIELD, ModType.STEAM_MIRROR, ModType.RAIN_ON_CAMERA, ModType.CRACKED_SCREEN, ModType.TORN_CORNER_OVERLAY,
-        ModType.TAPE_CROSSES, ModType.POLAROID_STACK_EDGE, ModType.STICKER_SHEET_BORDER, ModType.SPROCKET_ROLL, ModType.COBWEB_CORNERS,
-        ModType.IVY_FRAME, ModType.CURTAIN_SIDES, ModType.CREDITS_BAR, ModType.BARCODE_SCAN, ModType.MINIMAP_CORNER,
-        ModType.RADAR_SWEEP_SCREEN, ModType.QUEST_BANNER, ModType.CAPTURE_CORNERS,
+        EffectType.RACK_FOCUS_BOUNCE, EffectType.SOFTFOCUS_PULL, EffectType.MACRO_DEPTH, EffectType.TILTSHIFT_MINI, EffectType.SWIRLY_BOKEH,
+        EffectType.CATEYE_BOKEH, EffectType.ANAMORPHIC_STREAKS, EffectType.STARFILTER, EffectType.DIFFUSION_FILTER, EffectType.PROMIST_BLOOM,
+        EffectType.VINTAGE_SWIRL, EffectType.CHROMA_EDGE_PULL, EffectType.FOCUS_HUNTING, EffectType.IRIS_PULSE, EffectType.LENS_CLEAN_WIPE,
+        EffectType.FOCUS_RING, EffectType.LONG_EXPOSURE_STARS, EffectType.FREEZE_BORDER, EffectType.DIOPTER_BLUR, EffectType.FILM_DUST_PASS,
+        EffectType.DIRTY_WINDSHIELD, EffectType.STEAM_MIRROR, EffectType.RAIN_ON_CAMERA, EffectType.CRACKED_SCREEN, EffectType.TORN_CORNER_OVERLAY,
+        EffectType.TAPE_CROSSES, EffectType.POLAROID_STACK_EDGE, EffectType.STICKER_SHEET_BORDER, EffectType.SPROCKET_ROLL, EffectType.COBWEB_CORNERS,
+        EffectType.IVY_FRAME, EffectType.CURTAIN_SIDES, EffectType.CREDITS_BAR, EffectType.BARCODE_SCAN, EffectType.MINIMAP_CORNER,
+        EffectType.RADAR_SWEEP_SCREEN, EffectType.QUEST_BANNER, EffectType.CAPTURE_CORNERS,
         // fourteenth set (anim/GenFx14c.kt, GenFx14d.kt)
-        ModType.TIPSY, ModType.HYPNOTIZED, ModType.FAINTING, ModType.SEEING_STARS, ModType.ROSE_GLASSES, ModType.ASTIGMATISM,
-        ModType.DAMAGE_FLASH, ModType.DIP_TO_BLACK, ModType.PAPARAZZI, ModType.MAGIC_BURST, ModType.HAZARD_ALERT, ModType.SPOTTED,
+        EffectType.TIPSY, EffectType.HYPNOTIZED, EffectType.FAINTING, EffectType.SEEING_STARS, EffectType.ROSE_GLASSES, EffectType.ASTIGMATISM,
+        EffectType.DAMAGE_FLASH, EffectType.DIP_TO_BLACK, EffectType.PAPARAZZI, EffectType.MAGIC_BURST, EffectType.HAZARD_ALERT, EffectType.SPOTTED,
         // fifteenth set (anim/GenFx15.kt)
-        ModType.FOLLOW_SPOTS, ModType.CONCERT_HAZE, ModType.COLOR_CHASE, ModType.MOVING_HEADS, ModType.LED_CURTAIN, ModType.FOOTLIGHTS, ModType.BLINDERS, ModType.PYRO_FLAMES,
-        ModType.DESK_LAMP, ModType.FRIDGE_LIGHT, ModType.RING_LIGHT, ModType.BUG_ZAPPER, ModType.HEAT_LAMP, ModType.STUDIO_LIGHTS, ModType.FLUORESCENT, ModType.AQUARIUM_GLOW,
-        ModType.LEAF_SHADOWS, ModType.TREE_FLICKER, ModType.SUN_ON_WATER, ModType.CURTAIN_GLOW, ModType.NEON_WINDOW, ModType.MORNING_MIST, ModType.STORM_LIGHT,
-        ModType.FLASHBANG, ModType.ELECTRIC_SHOCK, ModType.POISONED, ModType.FREEZING, ModType.HEALING, ModType.WARNING_BEACON, ModType.OVERHEAT,
+        EffectType.FOLLOW_SPOTS, EffectType.CONCERT_HAZE, EffectType.COLOR_CHASE, EffectType.MOVING_HEADS, EffectType.LED_CURTAIN, EffectType.FOOTLIGHTS, EffectType.BLINDERS, EffectType.PYRO_FLAMES,
+        EffectType.DESK_LAMP, EffectType.FRIDGE_LIGHT, EffectType.RING_LIGHT, EffectType.BUG_ZAPPER, EffectType.HEAT_LAMP, EffectType.STUDIO_LIGHTS, EffectType.FLUORESCENT, EffectType.AQUARIUM_GLOW,
+        EffectType.LEAF_SHADOWS, EffectType.TREE_FLICKER, EffectType.SUN_ON_WATER, EffectType.CURTAIN_GLOW, EffectType.NEON_WINDOW, EffectType.MORNING_MIST, EffectType.STORM_LIGHT,
+        EffectType.FLASHBANG, EffectType.ELECTRIC_SHOCK, EffectType.POISONED, EffectType.FREEZING, EffectType.HEALING, EffectType.WARNING_BEACON, EffectType.OVERHEAT,
     )
 
-    fun has(t: ModType) = t in TYPES
+    fun has(t: EffectType) = t in TYPES
 
     /** [m] is drawn on the screen: as set on it, else by its type. */
-    fun on(m: VisualMod) = m.screen ?: has(m.type)
+    fun on(m: Effect) = m.screen ?: has(m.type)
 }
 
 /**
@@ -99,7 +99,7 @@ enum class FxPage(val label: String, val tab: Int, val short: String = label) {
     FX_GLITCH("Glitch", FxTab.EFFECTS),
     FX_MOMENTS("Transitions", FxTab.EFFECTS, "In/Out"),
     FX_DEPTH("Depth", FxTab.EFFECTS),
-    /** Tools that work with pictures (nodes, grab passes, masks) rather than looks of their own. */
+    /** Tools that work with pictures (nodes, grab writes, masks) rather than looks of their own. */
     FX_SPECIAL("Special", FxTab.EFFECTS),
 
     // Decals tab
@@ -146,7 +146,7 @@ enum class FxPage(val label: String, val tab: Int, val short: String = label) {
 
 /**
  * The categories of the add-effect menu, in menu order (each on its [page]). Only for the menu (and
- * its search): the renderer goes by [ModSpec.group]. [tab]: the menu tab the category is listed in.
+ * its search): the renderer goes by [EffectSpec.group]. [tab]: the menu tab the category is listed in.
  */
 enum class FxCat(val label: String, val page: FxPage) {
     // Effects › Color: colors that move, plain color changes, ready-made photo looks
@@ -244,7 +244,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     BORDER_BANDS("Bands & corners", FxPage.BD_BANDS),
     BORDER_PATTERNS("Border patterns", FxPage.BD_BANDS),
 
-    // Text tab (only effects of ModGroup.TEXT)
+    // Text tab (only effects of EffectGroup.TEXT)
     TEXT_IN_OUT("Text in & out", FxPage.TX_IN_OUT),
     TEXT_MOTION("Text motion", FxPage.TX_MOTION),
     TEXT_LOOK("Text look", FxPage.TX_LOOK),
@@ -285,9 +285,9 @@ object FxCategories {
      * Each effect's category and its place in it ([rank]: the order it is listed in below, so
      * similar effects sit together). Effects not listed go by their render group, after these.
      */
-    private val rank = HashMap<ModType, Int>()
-    private val explicit: Map<ModType, FxCat> = buildMap {
-        fun put(cat: FxCat, vararg types: ModType) = types.forEach { put(it, cat); rank[it] = rank.size }
+    private val rank = HashMap<EffectType, Int>()
+    private val explicit: Map<EffectType, FxCat> = buildMap {
+        fun put(cat: FxCat, vararg types: EffectType) = types.forEach { put(it, cat); rank[it] = rank.size }
         // ---- Effects tab -------------------------------------------------------------------------
         put(FxCat.SPECIAL, NODE_FX, MASK, GRAB_PASS)
         put(
@@ -857,38 +857,38 @@ object FxCategories {
     }
 
     /** The menu category of effect [t]: an explicit pick, else from its render group. */
-    fun of(t: ModType): FxCat {
+    fun of(t: EffectType): FxCat {
         if (BorderSets.isBorder(t)) return BorderSets.catOf(t)
-        val g = ModSpecs.spec(t).group
+        val g = EffectSpecs.spec(t).group
         // text effects always stay in the Text tab (only Texts can have them)
-        if (g == ModGroup.TEXT) return explicit[t]?.takeIf { it.tab == FxTab.TEXT } ?: FxCat.TEXT_MOTION
+        if (g == EffectGroup.TEXT) return explicit[t]?.takeIf { it.tab == FxTab.TEXT } ?: FxCat.TEXT_MOTION
         explicit[t]?.takeIf { it.tab != FxTab.TEXT }?.let { return it }
         return when (g) {
-            ModGroup.COLOR -> FxCat.COLOR
-            ModGroup.FILTER -> FxCat.FILTER
-            ModGroup.STYLIZE -> FxCat.STYLIZE
-            ModGroup.MATERIAL -> FxCat.MATERIAL
-            ModGroup.LIGHT -> FxCat.LIGHT
-            ModGroup.DISTORT -> FxCat.WARP
-            ModGroup.TRANSITION -> FxCat.TRANSITION
-            ModGroup.OVERLAY -> FxCat.DECAL_AROUND
-            ModGroup.CAMERA -> FxCat.CAMERA
-            ModGroup.REACTION -> FxCat.DECAL_AROUND
-            ModGroup.MEME -> FxCat.MEME
-            ModGroup.BACKGROUND -> FxCat.PATTERNS
-            ModGroup.TEXT -> FxCat.TEXT_MOTION
+            EffectGroup.COLOR -> FxCat.COLOR
+            EffectGroup.FILTER -> FxCat.FILTER
+            EffectGroup.STYLIZE -> FxCat.STYLIZE
+            EffectGroup.MATERIAL -> FxCat.MATERIAL
+            EffectGroup.LIGHT -> FxCat.LIGHT
+            EffectGroup.DISTORT -> FxCat.WARP
+            EffectGroup.TRANSITION -> FxCat.TRANSITION
+            EffectGroup.OVERLAY -> FxCat.DECAL_AROUND
+            EffectGroup.CAMERA -> FxCat.CAMERA
+            EffectGroup.REACTION -> FxCat.DECAL_AROUND
+            EffectGroup.MEME -> FxCat.MEME
+            EffectGroup.BACKGROUND -> FxCat.PATTERNS
+            EffectGroup.TEXT -> FxCat.TEXT_MOTION
         }
     }
 
-    /** Effects by menu category, in the order of [FxCat] (each category in its listed order, then that of [ModType]). */
-    val byCat: Map<FxCat, List<ModSpec>> by lazy {
-        ModType.entries.filter { it != ModType.SHADER_FX }.map { ModSpecs.spec(it) }.groupBy { of(it.type) }
+    /** Effects by menu category, in the order of [FxCat] (each category in its listed order, then that of [EffectType]). */
+    val byCat: Map<FxCat, List<EffectSpec>> by lazy {
+        EffectType.entries.filter { it != EffectType.SHADER_FX }.map { EffectSpecs.spec(it) }.groupBy { of(it.type) }
             .mapValues { (_, l) -> l.sortedBy { rank[it.type] ?: Int.MAX_VALUE } }
             .toSortedMap(compareBy { it.ordinal })
     }
 }
 
-/** The add-motion menu's tabs ([MotionCat.tab]): the motions, and the special ones that follow, aim, draw a path or rig. */
+/** The add-motion menu's tabs ([MotionCat.tab]): the motions, and the special ones that follow, aim, draw a path or bone system. */
 object MotionTab {
     const val MOTIONS = 0
     const val SPECIAL = 1
@@ -912,7 +912,7 @@ enum class MotionPage(val label: String, val tab: Int, val short: String = label
 
     // Special tab
     SP_TARGET("Target", MotionTab.SPECIAL),
-    SP_DRAWN("Paths & rig", MotionTab.SPECIAL, "Draw & rig"),
+    SP_DRAWN("Paths & bones", MotionTab.SPECIAL, "Paths"),
     ;
 
     companion object {
@@ -1027,7 +1027,7 @@ object MotionCategories {
 
     /**
      * Every category of the menu: the standard ones (only motions that exist), More; on the
-     * Special tab Follow & aim, React to a target, Around a target, Drawn paths (a drawn path, a recorded move) and Rig (bones).
+     * Special tab Follow & aim, React to a target, Around a target, Drawn paths (a drawn path, a recorded move) and BoneSystem (bones).
      */
     val all: List<MotionCat> by lazy {
         val known = MotionSpecs.all.map { it.name }

@@ -233,7 +233,7 @@ private fun PropertyPanelContent(
                 if (field == null) com.subspace.stickerlab.ui.common.Folds.set("pp/input", true)
             },
             label = { Text("Global", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-            leadingIcon = { Icon(Icons.Filled.Public, "Global: also in Resources › Globals", Modifier.size(16.dp)) },
+            leadingIcon = { Icon(Icons.Filled.Public, "Global: also in Library › Globals", Modifier.size(16.dp)) },
         )
         // a value of a Node effect's node: also one of the effect's own settings (the Effects tab, under Edit nodes)
         nodeExposable(doc, path)?.let { (elId, modId, key) ->
@@ -289,7 +289,7 @@ private fun PropertyPanelContent(
     // one effect: its variant, and saving it as one
     if (type == Props.Type.EFFECT && path.split('/').size == 4) {
         val elId = Props.elementOf(path) ?: ""
-        doc.element(elId)?.mod(path.substringAfterLast('/'))?.takeIf { it.type != com.subspace.stickerlab.data.ModType.NODE_FX }
+        doc.element(elId)?.mod(path.substringAfterLast('/'))?.takeIf { it.type != com.subspace.stickerlab.data.EffectType.NODE_FX }
             ?.let { m -> VariantRow(vm, m) { v -> vm.applyVariant(elId, m.id, v) } }
     }
     // which buttons and sliders the bars show: the effects' and the motions' each their own

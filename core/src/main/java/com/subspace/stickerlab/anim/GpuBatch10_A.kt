@@ -5,15 +5,15 @@ import com.subspace.stickerlab.anim.GpuBatch10.HELP
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The ports of `ext/Batch10AFx.kt`; A, B, C hold the values of each effect's b10... function. */
 internal object GpuBatch10_A {
     private fun port(body: String, colors: List<String> = emptyList(), v: Gx.() -> FloatArray): Port =
         GpuBatch1.port(body, colors, HELP, v)
 
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.PROMIST_BLOOM to port("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.PROMIST_BLOOM to port("""
     float4 s = here(p);
     float4 acc = float4(0.0);
     for (int i = 0; i < 28; i++) {
@@ -28,7 +28,7 @@ internal object GpuBatch10_A {
     float3 pre = (s.rgb * (1.0 - lf) + lf * c_color.rgb * 0.85) * s.a;
     return out4(pre + g * (1.0 - pre), s.a + ga * (1.0 - s.a));""", listOf("color")) { b10Mist() },
 
-        ModType.VINTAGE_SWIRL to port("""
+        EffectType.VINTAGE_SWIRL to port("""
     float dx = x + 0.5 - A.x; float dy = y + 0.5 - A.y;
     float r = length(float2(dx, dy)) / A.z;
     float wt = sm(B.x, B.x + 0.6, r);
@@ -46,7 +46,7 @@ internal object GpuBatch10_A {
     c = mix(c, c * float3(1.04, 0.98, 0.84) + float3(0.05, 0.03, 0.03), B.z) * vig;
     return o4(c, acc.a);""") { b10Swirl() },
 
-        ModType.CHROMA_EDGE_PULL to port("""
+        EffectType.CHROMA_EDGE_PULL to port("""
     float px = x + 0.5; float py = y + 0.5;
     float2 d = float2(px - A.x, py - A.y);
     float len = max(1e-3, length(d));
@@ -62,7 +62,7 @@ internal object GpuBatch10_A {
     float al = max(g.a, max((r1.a + r2.a) * 0.5, (b1.a + b2.a) * 0.5));
     return out4(float3((r1.r + r2.r) * 0.5, g.g * g.a, (b1.b + b2.b) * 0.5), al);""") { b10Chroma() },
 
-        ModType.FOCUS_HUNTING to port("""
+        EffectType.FOCUS_HUNTING to port("""
     float bx = A.x + (x + 0.5 - A.x) / A.w; float by = A.y + (y + 0.5 - A.y) / A.w;
     float4 acc = float4(0.0); float ws = 0.0;
     for (int i = 0; i < 24; i++) {
@@ -74,7 +74,7 @@ internal object GpuBatch10_A {
     acc /= ws;
     return out4(acc.rgb, acc.a);""") { b10Hunt() },
 
-        ModType.IRIS_PULSE to port("""
+        EffectType.IRIS_PULSE to port("""
     float dx = x + 0.5 - A.x; float dy = y + 0.5 - A.y;
     float r = length(float2(dx, dy)) / A.z;
     float rb = B.x * (0.2 + 0.8 * sm(0.1, 0.6, r));
@@ -97,7 +97,7 @@ internal object GpuBatch10_A {
     float lit = A.w * (1.0 - C.y * C.x * sm(B.w, B.w + 0.12, hex));
     return out4(min(float3(acc.a), acc.rgb * lit), acc.a);""") { b10Iris() },
 
-        ModType.SLOW_SHUTTER_DRAG to port("""
+        EffectType.SLOW_SHUTTER_DRAG to port("""
     float4 tr = float4(0.0);
     for (int i = 1; i <= 28; i++) {
         float f = float(i) / 28.0;
@@ -114,7 +114,7 @@ internal object GpuBatch10_A {
     float k = 0.55 + 0.45 * (1.0 - s.a);
     return out4(pre + tr.rgb * k * (1.0 - pre), s.a + tr.a * (1.0 - s.a));""") { b10Drag() },
 
-        ModType.REAR_CURTAIN to port("""
+        EffectType.REAR_CURTAIN to port("""
     float px = x + 0.5; float py = y + 0.5;
     float4 acc = float4(0.0);
     for (int i = 0; i < 24; i++) {
@@ -130,7 +130,7 @@ internal object GpuBatch10_A {
     if (B.z > 0.0) o = mix(o, pm(smp(px - A.x, py - A.y)), B.z);
     return out4(o.rgb, o.a);""", listOf("color", "flash")) { b10Rear() },
 
-        ModType.STROBE_PHOTO to Port("""
+        EffectType.STROBE_PHOTO to Port("""
     float px = x + 0.5; float py = y + 0.5;
     float4 o = float4(0.0);
     for (int j = 0; j < 8; j++) {

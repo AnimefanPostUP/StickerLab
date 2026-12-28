@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.sp
 /** Asks for a color: title, the color now, what to do with it (final = picked for good). */
 typealias AskColor = (title: String, now: Int, set: (argb: Int, final: Boolean) -> Unit) -> Unit
 
-/** Width of the rail and of the tiny hierarchy (as on the Bone Editor). */
+/** Width of the rail and of the mini hierarchy (as on the Bone Editor). */
 internal val ART_RAIL = 96.dp
 
 internal fun percent(v: Float) = "%.0f%%".format(v * 100)

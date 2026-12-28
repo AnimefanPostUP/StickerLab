@@ -3,7 +3,7 @@ package com.subspace.stickerlab.anim
 import android.graphics.RuntimeShader
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.common
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /**
  * The generated recolors ([GenK.Recolor]) and masks ([GenK.Mask]) as shaders. The ports live in
@@ -32,35 +32,35 @@ half4 main(float2 p) {
     return half4(s * clamp(mask(p.x - frameOrg.x, p.y - frameOrg.y), 0.0, 1.0));
 }"""
 
-    private val RECOLORS: Map<ModType, Port> by lazy { GpuRecolorsColor.RECOLORS + GpuRecolorsMore.RECOLORS + GpuRecolorsGen.RECOLORS + GpuRecolorsCam.RECOLORS + GpuRecolorsExt1.RECOLORS + GpuRecolorsExt2.RECOLORS + GpuRecolorsExt3.RECOLORS + GpuRecolorsExt4.RECOLORS + GpuExtMisc.RECOLOR + GpuRecolorsExt5.RECOLORS + GpuRecolorsExt6.RECOLORS + GpuRecolorsExt7.RECOLORS + GpuBatch1.RECOLORS + GpuBatch2.RECOLORS + GpuBatch3.RECOLORS + GpuBatch4.RECOLORS + GpuBatch5.RECOLORS + GpuBatch6.RECOLORS + GpuBatch7.RECOLORS + GpuBatch8.RECOLORS + GpuBatch9.RECOLORS + GpuBatch10.RECOLORS + GpuBatch11.RECOLORS + GpuBatch12.RECOLORS + GpuBatch13.RECOLORS }
-    private val MASKS: Map<ModType, Port> by lazy { GpuRecolorsColor.MASKS + GpuRecolorsMore.MASKS + GpuMasksExt1.MASKS + GpuMasksExt2.MASKS + GpuRecolorsExt6.MASKS + GpuWarpsExt4.MASKS + GpuBatch1.MASKS + GpuBatch2.MASKS + GpuBatch3.MASKS + GpuBatch4.MASKS + GpuBatch5.MASKS + GpuBatch6.MASKS + GpuBatch7.MASKS + GpuBatch8.MASKS + GpuBatch9.MASKS + GpuBatch10.MASKS + GpuBatch11.MASKS + GpuBatch12.MASKS + GpuBatch13.MASKS }
+    private val RECOLORS: Map<EffectType, Port> by lazy { GpuRecolorsColor.RECOLORS + GpuRecolorsMore.RECOLORS + GpuRecolorsGen.RECOLORS + GpuRecolorsCam.RECOLORS + GpuRecolorsExt1.RECOLORS + GpuRecolorsExt2.RECOLORS + GpuRecolorsExt3.RECOLORS + GpuRecolorsExt4.RECOLORS + GpuExtMisc.RECOLOR + GpuRecolorsExt5.RECOLORS + GpuRecolorsExt6.RECOLORS + GpuRecolorsExt7.RECOLORS + GpuBatch1.RECOLORS + GpuBatch2.RECOLORS + GpuBatch3.RECOLORS + GpuBatch4.RECOLORS + GpuBatch5.RECOLORS + GpuBatch6.RECOLORS + GpuBatch7.RECOLORS + GpuBatch8.RECOLORS + GpuBatch9.RECOLORS + GpuBatch10.RECOLORS + GpuBatch11.RECOLORS + GpuBatch12.RECOLORS + GpuBatch13.RECOLORS }
+    private val MASKS: Map<EffectType, Port> by lazy { GpuRecolorsColor.MASKS + GpuRecolorsMore.MASKS + GpuMasksExt1.MASKS + GpuMasksExt2.MASKS + GpuRecolorsExt6.MASKS + GpuWarpsExt4.MASKS + GpuBatch1.MASKS + GpuBatch2.MASKS + GpuBatch3.MASKS + GpuBatch4.MASKS + GpuBatch5.MASKS + GpuBatch6.MASKS + GpuBatch7.MASKS + GpuBatch8.MASKS + GpuBatch9.MASKS + GpuBatch10.MASKS + GpuBatch11.MASKS + GpuBatch12.MASKS + GpuBatch13.MASKS }
 
     private fun recolorSrc(p: Port) = GpuGen.UNIFORMS + GpuGen.LIB + p.decl + "\n" +
         "float4 recolor(float4 c, float x, float y) {\n" + p.body + "\n}\n" + RECOLOR_MAIN
     private fun maskSrc(p: Port) = GpuGen.UNIFORMS + GpuGen.LIB + p.decl + "\n" +
         "float mask(float x, float y) {\n" + p.body + "\n}\n" + MASK_MAIN
 
-    private val cache = HashMap<ModType, String>()
+    private val cache = HashMap<EffectType, String>()
 
     fun sources(): Map<String, String> =
         RECOLORS.entries.associate { (k, v) -> "recolor $k" to recolorSrc(v) } + MASKS.entries.associate { (k, v) -> "mask $k" to maskSrc(v) }
 
     /** [type]'s recolor or mask with [g]'s settings, to go into one shader with others ([GpuFuse]); null = not ported. */
-    fun part(type: ModType, g: Gx): GpuFuse.Part? {
+    fun part(type: EffectType, g: Gx): GpuFuse.Part? {
         val port = RECOLORS[type]?.takeIf { GenFx.kernel(type) is GenK.Recolor } ?: MASKS[type] ?: return null
         val src = synchronized(cache) { cache.getOrPut(type) { if (GenFx.kernel(type) is GenK.Recolor) recolorSrc(port) else maskSrc(port) } }
         return GpuFuse.Part(src) { common(g, port) }
     }
 
     /** [type]'s recolor as a shader with [g]'s settings; null = not ported (or does not compile). */
-    fun recolor(type: ModType, g: Gx): RuntimeShader? {
+    fun recolor(type: EffectType, g: Gx): RuntimeShader? {
         val port = RECOLORS[type] ?: return null
         val src = synchronized(cache) { cache.getOrPut(type) { recolorSrc(port) } }
         return GpuPorts.make("recolor ${type.name.lowercase()}", src) { common(g, port) }
     }
 
     /** [type]'s mask as a shader with [g]'s settings; null = not ported (or does not compile). */
-    fun mask(type: ModType, g: Gx): RuntimeShader? {
+    fun mask(type: EffectType, g: Gx): RuntimeShader? {
         val port = MASKS[type] ?: return null
         val src = synchronized(cache) { cache.getOrPut(type) { maskSrc(port) } }
         return GpuPorts.make("mask ${type.name.lowercase()}", src) { common(g, port) }

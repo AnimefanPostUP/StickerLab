@@ -7,7 +7,7 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -66,7 +66,7 @@ fun GenReg.decalFx3() {
 
 private fun GenReg.faceDecals3() {
     decal(
-        ModType.ANGRY_BROWS, "Angry brows", "Thick furious eyebrows slanting down over the eyes, twitching.",
+        EffectType.ANGRY_BROWS, "Angry brows", "Thick furious eyebrows slanting down over the eyes, twitching.",
         listOf(size("Brow size", 0.4f), gapParam(), speed("Twitches", 0, 8, 2), scl("slant", "Slant", 2.5f, -1f), lineW(), lineSoft()), "Between the eyes", listOf(col("color", "Brows", 0xFF2A1A10)), lean = 0.5f to 0.38f,
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.07f + p("size") * 0.16f)
@@ -83,7 +83,7 @@ private fun GenReg.faceDecals3() {
         true
     }
     decal(
-        ModType.WORRIED_BROWS, "Worried brows", "Eyebrows tilted up in the middle, nervously wobbling.",
+        EffectType.WORRIED_BROWS, "Worried brows", "Eyebrows tilted up in the middle, nervously wobbling.",
         listOf(size("Brow size", 0.4f), gapParam(), speed("Wobbles", 0, 8, 3), scl("slant", "Slant", 2.5f, -1f), lineW(), lineSoft()), "Between the eyes", listOf(col("color", "Brows", 0xFF2A1A10)), lean = 0.5f to 0.38f,
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.07f + p("size") * 0.16f); val dy = dcWob(s * 0.1f)
@@ -100,7 +100,7 @@ private fun GenReg.faceDecals3() {
         true
     }
     decal(
-        ModType.WHISKERS, "Whiskers", "Cat whiskers on both cheeks, twitching.",
+        EffectType.WHISKERS, "Whiskers", "Cat whiskers on both cheeks, twitching.",
         listOf(size("Length", 0.4f), gapParam(0.3f, "Distance"), speed("Twitches", 0, 8, 2), n("count", "Per side", 1, 6, 3, TrackHint.PLAIN), scl("spread", "Spread", 2.5f, 0f), lineW(), lineSoft()), "Nose", listOf(col("color", "Whiskers", 0xFF1A1A1A)), lean = 0.5f to 0.55f,
     ) { c, p ->
         val n0 = anchorAt(0.5f, 0.55f); val g = bounds.width() * (0.05f + p("gap") * 0.2f); val s = rad * (0.2f + p("size") * 0.4f)
@@ -119,7 +119,7 @@ private fun GenReg.faceDecals3() {
         true
     }
     decal(
-        ModType.ANIMAL_NOSE, "Animal nose", "A little pink animal nose with a ω mouth, sniffing.",
+        EffectType.ANIMAL_NOSE, "Animal nose", "A little pink animal nose with a ω mouth, sniffing.",
         listOf(size("Nose size", 0.4f), speed("Sniffs", 0, 8, 3), b("mouth", "Mouth below", true), lineW(), lineSoft()), "Nose",
         listOf(col("color", "Nose", 0xFFFF8FAB), col("ink", "Mouth", 0xFF2A1A1A)), lean = 0.5f to 0.52f,
     ) { c, p ->
@@ -140,7 +140,7 @@ private fun GenReg.faceDecals3() {
         true
     }
     decal(
-        ModType.SWIRL_CHEEKS, "Swirl cheeks", "Red cartoon swirls on the cheeks, spinning: flustered!",
+        EffectType.SWIRL_CHEEKS, "Swirl cheeks", "Red cartoon swirls on the cheeks, spinning: flustered!",
         listOf(size("Swirl size", 0.4f), gapParam(0.5f, "Cheek distance"), speed("Spins", 0, 4, 1), f("turns", "Windings", 1f, 5f, 2.5f, TrackHint.PLAIN, "%.1f"), lineW(), lineSoft()), "Between the cheeks",
         listOf(col("color", "Swirls", 0xFFFF4D6D)), lean = 0.5f to 0.55f,
     ) { c, p ->
@@ -150,7 +150,7 @@ private fun GenReg.faceDecals3() {
         true
     }
     decal(
-        ModType.ANIME_SHINE, "Anime eye shine", "Big sparkly highlights in the eyes, twinkling.",
+        EffectType.ANIME_SHINE, "Anime eye shine", "Big sparkly highlights in the eyes, twinkling.",
         listOf(size("Shine size", 0.4f), gapParam(), speed("Twinkles", 0, 8, 2), eyesParam(), b("star", "Sparkle", true)), "Between the eyes",
         listOf(col("color", "Shine", 0xFFFFFFFF)), lean = 0.5f to 0.38f,
     ) { c, p ->
@@ -165,7 +165,7 @@ private fun GenReg.faceDecals3() {
         true
     }
     decal(
-        ModType.SHIFTY_EYES, "Shifty eyes", "Suspicious half-closed eyes darting left and right.",
+        EffectType.SHIFTY_EYES, "Shifty eyes", "Suspicious half-closed eyes darting left and right.",
         listOf(size("Eye size", 0.4f), gapParam(), speed("Darts", 0, 8, 2), f("drop", "Lids lower", -0.4f, 0.8f, 0f, TrackHint.HEIGHT), lineW(), lineSoft()), "Between the eyes", listOf(col("lid", "Lids", 0xFFE8B48A), col("iris", "Pupils", 0xFF000000)), lean = 0.5f to 0.38f,
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.07f + p("size") * 0.16f)
@@ -183,7 +183,7 @@ private fun GenReg.faceDecals3() {
         true
     }
     decal(
-        ModType.SLEEPY_LIDS, "Sleepy eyes", "Heavy eyelids drooping shut and blinking back open.",
+        EffectType.SLEEPY_LIDS, "Sleepy eyes", "Heavy eyelids drooping shut and blinking back open.",
         listOf(size("Eye size", 0.4f), gapParam(), speed("Droops", 0, 4, 1), eyesParam(), lineW(), lineSoft()), "Between the eyes", listOf(col("lid", "Lids", 0xFFE8B48A), col("iris", "Pupils", 0xFF000000)), lean = 0.5f to 0.38f,
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.07f + p("size") * 0.16f)
@@ -202,7 +202,7 @@ private fun GenReg.faceDecals3() {
         true
     }
     decal(
-        ModType.EYELASHES, "Eyelashes", "Long curly lashes over the eyes, fluttering.",
+        EffectType.EYELASHES, "Eyelashes", "Long curly lashes over the eyes, fluttering.",
         listOf(size("Lash size", 0.4f), gapParam(), speed("Flutters", 0, 8, 3), n("count", "Lashes", 1, 7, 3, TrackHint.PLAIN), scl("len", "Length", 2.5f, 0.3f), lineW(), lineSoft()), "Between the eyes", listOf(col("color", "Lashes", 0xFF141414)), lean = 0.5f to 0.38f,
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.07f + p("size") * 0.16f)
@@ -222,7 +222,7 @@ private fun GenReg.faceDecals3() {
         true
     }
     decal(
-        ModType.FACE_GEMS, "Face gems", "Little sparkling gems stuck under the eyes.",
+        EffectType.FACE_GEMS, "Face gems", "Little sparkling gems stuck under the eyes.",
         listOf(size("Gem size", 0.4f), gapParam(), speed("Glints", 0, 4, 1), n("count", "Per side", 1, 6, 3, TrackHint.PLAIN), ch("shape", "Shape", 0, "Gems", "Stars", "Hearts", "Round")), "Under the eyes",
         listOf(col("color", "Gems", 0xFF7FE3FF)), lean = 0.5f to 0.47f,
     ) { c, p ->
@@ -239,7 +239,7 @@ private fun GenReg.faceDecals3() {
         true
     }
     decal(
-        ModType.NOSEBLEED, "Nosebleed", "The anime nosebleed: two red streams dripping from the nose.",
+        EffectType.NOSEBLEED, "Nosebleed", "The anime nosebleed: two red streams dripping from the nose.",
         listOf(size("Size", 0.4f), speed("Drips", 1, 4, 1), ch("sides", "Nostrils", 0, "Both", "Left", "Right"), scl("len", "Length"), lineW(), lineSoft()), "Nose", listOf(col("color", "Blood", 0xFFE0102A)),
     ) { c, p ->
         val n0 = anchorAt(0.5f, 0.55f); val s = rad * (0.03f + p("size") * 0.06f); val q = fr(sp * t); val a = 1f - sm(0.9f, 1f, q)
@@ -254,7 +254,7 @@ private fun GenReg.faceDecals3() {
         true
     }
     decal(
-        ModType.BEARD, "Beard", "A full bushy beard and mustache around the mouth.",
+        EffectType.BEARD, "Beard", "A full bushy beard and mustache around the mouth.",
         listOf(size("Beard size", 0.4f), speed("Wiggles", 0, 4, 0), scl("len", "Length", 2f, 0.6f), b("mustache", "Mustache", true)), "Mouth", listOf(col("color", "Beard", 0xFF5A3A22)), lean = 0.5f to 0.72f,
     ) { c, p ->
         val ch = anchorAt(0.5f, 0.72f); val w = bounds.width() * (0.22f + p("size") * 0.18f); val h = w * 0.85f; val x = ch.x; val y = ch.y
@@ -275,7 +275,7 @@ private fun GenReg.faceDecals3() {
         true
     }
     decal(
-        ModType.BUCK_TEETH, "Buck teeth", "Two big goofy front teeth, chattering.",
+        EffectType.BUCK_TEETH, "Buck teeth", "Two big goofy front teeth, chattering.",
         listOf(size("Teeth size", 0.4f), speed("Chatters", 0, 12, 4), scl("len", "Length", 2.5f, 0.4f), f("gap", "Tooth gap", 0f, 0.5f, 0.02f, TrackHint.WIDTH), lineW(), lineSoft()), "Mouth",
         listOf(col("color", "Teeth", 0xFFFFFFFF)), lean = 0.5f to 0.7f,
     ) { c, p ->
@@ -290,7 +290,7 @@ private fun GenReg.faceDecals3() {
         true
     }
     decal(
-        ModType.SHOCK_MOUTH, "Shocked mouth", "A gaping O mouth stretching in shock.",
+        EffectType.SHOCK_MOUTH, "Shocked mouth", "A gaping O mouth stretching in shock.",
         listOf(size("Mouth size", 0.4f), speed("Gasps", 0, 8, 2), scl("width", "Width", 2.2f, 0.5f), b("teeth", "Teeth", false), lineW(), lineSoft()), "Mouth",
         listOf(col("color", "Mouth", 0xFF3A0A12), col("tongue", "Tongue", 0xFFFF6F91)), lean = 0.5f to 0.72f,
     ) { c, p ->
@@ -307,7 +307,7 @@ private fun GenReg.faceDecals3() {
         true
     }
     decal(
-        ModType.CAT_MOUTH, "Cat mouth", "A smug little :3 cat mouth.",
+        EffectType.CAT_MOUTH, "Cat mouth", "A smug little :3 cat mouth.",
         listOf(size("Mouth size", 0.4f), speed("Wiggles", 0, 8, 0), b("fang", "Little fang", false), lineW(), lineSoft()), "Mouth", listOf(col("color", "Ink", 0xFF1A1A1A)), lean = 0.5f to 0.7f,
     ) { c, p ->
         val m0 = anchorAt(0.5f, 0.7f); val s = rad * (0.06f + p("size") * 0.14f)
@@ -328,7 +328,7 @@ private fun GenReg.faceDecals3() {
 
 private fun GenReg.headDecals3() {
     decal(
-        ModType.PIRATE_HAT, "Pirate hat", "A black tricorn pirate hat with gold trim and a skull. Arr!",
+        EffectType.PIRATE_HAT, "Pirate hat", "A black tricorn pirate hat with gold trim and a skull. Arr!",
         hatParams(tilt = -6f) + listOf(ch("emblem", "Emblem", 0, "Skull", "Star", "Heart", "None"), lineW(), lineSoft()), "Head top", listOf(col("color", "Hat", 0xFF1E1E24), col("trim", "Trim", 0xFFFFC21A)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.05f); val s = rad * (0.25f + p("size") * 0.45f); val x = hd.x; val y = hd.y
@@ -349,7 +349,7 @@ private fun GenReg.headDecals3() {
         true
     }
     decal(
-        ModType.VIKING_HELMET, "Viking helmet", "A round metal helmet with two big horns.",
+        EffectType.VIKING_HELMET, "Viking helmet", "A round metal helmet with two big horns.",
         hatParams(label = "Helmet size") + scl("horn", "Horn size", 2f, 0f), "Head top",
         listOf(col("color", "Helmet", 0xFF9AA3AE), col("horns", "Horns", 0xFFF2E8D0)),
     ) { c, p ->
@@ -374,7 +374,7 @@ private fun GenReg.headDecals3() {
         true
     }
     decal(
-        ModType.TIARA, "Tiara", "A sparkling silver tiara with gems.",
+        EffectType.TIARA, "Tiara", "A sparkling silver tiara with gems.",
         listOf(size("Tiara size", 0.4f), speed("Sparkles", 0, 6, 2), n("points", "Points", 2, 8, 4, TrackHint.PLAIN), scl("height", "Height", 2.5f, 0.3f), ang("tilt", "Tilt", 0f)), "Head top",
         listOf(col("color", "Silver", 0xFFDDE3EA), col("gem", "Gem", 0xFFFF4FA0)),
     ) { c, p ->
@@ -399,7 +399,7 @@ private fun GenReg.headDecals3() {
         true
     }
     decal(
-        ModType.HAIR_BOW, "Hair bow", "A big cute bow on the side of the head, bouncing.",
+        EffectType.HAIR_BOW, "Hair bow", "A big cute bow on the side of the head, bouncing.",
         listOf(size("Bow size", 0.4f), ang("tilt", "Tilt", -15f), speed("Bounces", 0, 8, 2), b("dots", "Polka dots", false), scl("tails", "Ribbon ends", 2.5f, 0f)), "Where it sits",
         listOf(col("color", "Bow", 0xFFFF5C9A)),
     ) { c, p ->
@@ -429,7 +429,7 @@ private fun GenReg.headDecals3() {
         true
     }
     decal(
-        ModType.JESTER_HAT, "Jester hat", "A three-pointed jester hat with jingling bells.",
+        EffectType.JESTER_HAT, "Jester hat", "A three-pointed jester hat with jingling bells.",
         hatParams() + listOf(scl("droop", "Point length", 1.8f, 0.5f), b("bells", "Bells", true)), "Head top",
         listOf(col("a", "Color 1", 0xFFE53935), col("b", "Color 2", 0xFF3949AB), col("bell", "Bells", 0xFFFFC21A)),
     ) { c, p ->
@@ -450,7 +450,7 @@ private fun GenReg.headDecals3() {
         true
     }
     decal(
-        ModType.BERET, "Beret", "A soft tilted beret with a little stem. Très chic.",
+        EffectType.BERET, "Beret", "A soft tilted beret with a little stem. Très chic.",
         hatParams(tilt = -14f) + listOf(b("flip", "Leans right", false), lineW(), lineSoft()), "Head top", listOf(col("color", "Beret", 0xFFB3122E)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.08f); val s = rad * (0.22f + p("size") * 0.45f); val x = hd.x; val y = hd.y; val cc = col("color")
@@ -464,7 +464,7 @@ private fun GenReg.headDecals3() {
         true
     }
     decal(
-        ModType.FEZ, "Fez", "A little red fez with a swinging black tassel.",
+        EffectType.FEZ, "Fez", "A little red fez with a swinging black tassel.",
         hatParams(tilt = 8f) + listOf(scl("height", "Height", 1.8f, 0.5f), scl("cord", "Tassel length", 2.2f, 0.3f), lineW(), lineSoft()), "Head top", listOf(col("color", "Fez", 0xFFC62828), col("tassel", "Tassel", 0xFF1A1A1A)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.05f); val s = rad * (0.18f + p("size") * 0.35f); val x = hd.x; val y = hd.y; val cc = col("color")
@@ -481,7 +481,7 @@ private fun GenReg.headDecals3() {
         true
     }
     decal(
-        ModType.STRAW_HAT, "Straw hat", "A wide summer straw hat with a red band.",
+        EffectType.STRAW_HAT, "Straw hat", "A wide summer straw hat with a red band.",
         hatParams(tilt = 5f) + listOf(scl("brim", "Brim width", 1.6f, 0.55f), b("flower", "Flower", false), lineW(), lineSoft()), "Head top", listOf(col("color", "Straw", 0xFFF2C66B), col("band", "Band", 0xFFD7263D)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.07f); val s = rad * (0.25f + p("size") * 0.5f); val x = hd.x; val y = hd.y; val cc = col("color")
@@ -499,7 +499,7 @@ private fun GenReg.headDecals3() {
         true
     }
     decal(
-        ModType.HARD_HAT, "Hard hat", "A yellow construction hard hat. Safety first!",
+        EffectType.HARD_HAT, "Hard hat", "A yellow construction hard hat. Safety first!",
         hatParams() + listOf(b("lamp", "Head lamp", false), lineW(), lineSoft()), "Head top", listOf(col("color", "Hat", 0xFFFFC400)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.07f); val s = rad * (0.22f + p("size") * 0.45f); val x = hd.x; val y = hd.y; val cc = col("color")
@@ -519,7 +519,7 @@ private fun GenReg.headDecals3() {
         true
     }
     decal(
-        ModType.NINJA_HEADBAND, "Ninja headband", "A headband across the forehead with its tails fluttering.",
+        EffectType.NINJA_HEADBAND, "Ninja headband", "A headband across the forehead with its tails fluttering.",
         listOf(size("Band width", 0.4f), speed("Flutters", 0, 8, 3), ch("tails", "Tails", 0, "Right", "Left"), scl("len", "Tail length", 2.2f, 0f), b("badge", "Plate", true), lineW(), lineSoft()), "Forehead",
         listOf(col("color", "Band", 0xFF1F3A93), col("plate", "Plate", 0xFFC9CDD6)), lean = 0.5f to 0.22f,
     ) { c, p ->
@@ -545,7 +545,7 @@ private fun GenReg.headDecals3() {
         true
     }
     decal(
-        ModType.SPACE_HELMET, "Space helmet", "A round glass astronaut helmet with a collar ring.",
+        EffectType.SPACE_HELMET, "Space helmet", "A round glass astronaut helmet with a collar ring.",
         listOf(size("Helmet size", 0.5f), speed("Glints", 0, 4, 1), b("antenna", "Antenna", false), lineW(), lineSoft()), "Head", listOf(col("color", "Collar", 0xFFE6E9EE), col("glass", "Glass", 0xFFBFE6FF)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.38f); val r = rad * (0.45f + p("size") * 0.5f)
@@ -568,7 +568,7 @@ private fun GenReg.headDecals3() {
         true
     }
     decal(
-        ModType.FOX_EARS, "Fox ears", "Tall orange fox ears with fluffy white insides, twitching.",
+        EffectType.FOX_EARS, "Fox ears", "Tall orange fox ears with fluffy white insides, twitching.",
         listOf(size("Ear size", 0.4f), gapParam(0.5f, "Ear distance"), speed("Twitches", 0, 6, 2), scl("len", "Ear length", 1.8f, 0.5f)), "Head top",
         listOf(col("fur", "Fur", 0xFFF07A1E), col("inner", "Inside", 0xFFFFF4E8), col("tip", "Tips", 0xFF2A1A10)), lean = 0.5f to 0.05f,
     ) { c, p ->
@@ -586,7 +586,7 @@ private fun GenReg.headDecals3() {
         true
     }
     decal(
-        ModType.DINO_SPIKES, "Dino spikes", "A row of dinosaur spikes along the top of the head.",
+        EffectType.DINO_SPIKES, "Dino spikes", "A row of dinosaur spikes along the top of the head.",
         listOf(size("Spike size", 0.4f), n("count", "Spikes", 3, 9, 5, TrackHint.PLAIN), speed("Wiggles", 0, 8, 1), scl("width", "Row width", 1.6f, 0.4f), f("curve", "Curve", -2f, 3f, 1f, TrackHint.HEIGHT, "×%.2f"), ang("tilt", "Tilt", 0f)), "Head top",
         listOf(col("color", "Spikes", 0xFF5BC236)),
     ) { c, p ->
@@ -603,7 +603,7 @@ private fun GenReg.headDecals3() {
         true
     }
     decal(
-        ModType.HEAD_SPROUT, "Head sprout", "A little sprout growing out of the head, swaying.",
+        EffectType.HEAD_SPROUT, "Head sprout", "A little sprout growing out of the head, swaying.",
         listOf(size("Sprout size", 0.4f), speed("Sways", 0, 6, 2), ch("top", "Grows", 0, "Two leaves", "A flower", "A bud"), lineW(), lineSoft()), "Head top", listOf(col("color", "Leaves", 0xFF5DBB63), col("bloom", "Bloom", 0xFFFF8FB1)),
     ) { c, p ->
         val hd = anchorAt(0.5f, 0.03f); val s = rad * (0.12f + p("size") * 0.25f); val cc = col("color")
@@ -625,7 +625,7 @@ private fun GenReg.headDecals3() {
         true
     }
     decal(
-        ModType.ELF_EARS, "Elf ears", "Long pointy elf ears on the sides of the head, wiggling.",
+        EffectType.ELF_EARS, "Elf ears", "Long pointy elf ears on the sides of the head, wiggling.",
         listOf(size("Ear size", 0.4f), gapParam(0.6f, "Ear distance"), speed("Wiggles", 0, 6, 1), scl("len", "Length", 1.8f, 0.5f), b("ring", "Earrings", false), lineW(), lineSoft()), "Head",
         listOf(col("color", "Skin", 0xFFF2C4A0)),
     ) { c, p ->
@@ -650,7 +650,7 @@ private fun GenReg.headDecals3() {
 
 private fun GenReg.wearDecals3() {
     decal(
-        ModType.ROUND_GLASSES, "Round glasses", "Thin round golden glasses with a glint.",
+        EffectType.ROUND_GLASSES, "Round glasses", "Thin round golden glasses with a glint.",
         listOf(size("Lens size", 0.4f), gapParam(), speed("Glints", 0, 4, 1), ch("lens", "Lenses", 0, "Clear", "Dark", "Rose", "Blue", "Amber"), lineW(), lineSoft()), "Between the eyes", listOf(col("color", "Frames", 0xFFC9A13A)), lean = 0.5f to 0.38f,
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.08f + p("size") * 0.18f); val cc = col("color")
@@ -668,7 +668,7 @@ private fun GenReg.wearDecals3() {
         true
     }
     decal(
-        ModType.STAR_GLASSES, "Star glasses", "Party glasses with big star-shaped lenses, pulsing.",
+        EffectType.STAR_GLASSES, "Star glasses", "Party glasses with big star-shaped lenses, pulsing.",
         listOf(size("Lens size", 0.4f), gapParam(), speed("Pulses", 0, 8, 2), n("points", "Points", 3, 10, 5, TrackHint.PLAIN), lineW(), lineSoft()), "Between the eyes",
         listOf(col("color", "Frames", 0xFFFF3DCB), col("lens", "Lenses", 0xFF7A2BFF)), lean = 0.5f to 0.38f,
     ) { c, p ->
@@ -683,7 +683,7 @@ private fun GenReg.wearDecals3() {
         true
     }
     decal(
-        ModType.SKI_GOGGLES, "Ski goggles", "Wide mirrored ski goggles with a strap and a shine sliding over.",
+        EffectType.SKI_GOGGLES, "Ski goggles", "Wide mirrored ski goggles with a strap and a shine sliding over.",
         listOf(size("Goggle size", 0.5f), speed("Shines", 0, 4, 1), ch("blend", "Mirror runs", 0, "Down", "Across", "Slanted"), lineW(), lineSoft()), "Between the eyes",
         listOf(col("a", "Mirror", 0xFFFF7A1A), col("b", "Mirror 2", 0xFF7A2BFF), col("strap", "Strap", 0xFF202028)), lean = 0.5f to 0.38f,
     ) { c, p ->
@@ -707,7 +707,7 @@ private fun GenReg.wearDecals3() {
         true
     }
     decal(
-        ModType.HERO_MASK, "Hero mask", "A superhero eye mask with cut-out eyes.",
+        EffectType.HERO_MASK, "Hero mask", "A superhero eye mask with cut-out eyes.",
         listOf(size("Mask size", 0.5f), gapParam(), speed("Flutters", 0, 6, 0), scl("tails", "Tail length", 3f, 0f), lineW(), lineSoft()), "Between the eyes", listOf(col("color", "Mask", 0xFF1A1A1A)), lean = 0.5f to 0.38f,
     ) { c, p ->
         val e = anchorAt(0.5f, 0.38f); val g = dcGap(); val s = rad * (0.1f + p("size") * 0.15f); val cc = col("color")
@@ -725,7 +725,7 @@ private fun GenReg.wearDecals3() {
         true
     }
     decal(
-        ModType.VR_HEADSET, "VR headset", "A chunky VR headset over the eyes with glowing lights.",
+        EffectType.VR_HEADSET, "VR headset", "A chunky VR headset over the eyes with glowing lights.",
         listOf(size("Headset size", 0.5f), speed("Blinks", 0, 8, 2), n("lights", "Lights", 0, 7, 3, TrackHint.PLAIN), lineW(), lineSoft()), "Between the eyes",
         listOf(col("color", "Headset", 0xFFF4F4F8), col("glow", "Lights", 0xFF22D3EE)), lean = 0.5f to 0.38f,
     ) { c, p ->
@@ -744,7 +744,7 @@ private fun GenReg.wearDecals3() {
         true
     }
     decal(
-        ModType.PEARL_NECKLACE, "Pearl necklace", "A string of shiny pearls around the neck.",
+        EffectType.PEARL_NECKLACE, "Pearl necklace", "A string of shiny pearls around the neck.",
         listOf(size("Necklace size", 0.5f), n("count", "Pearls", 7, 21, 13, TrackHint.PLAIN), n("strands", "Strands", 1, 3, 1, TrackHint.PLAIN), scl("sag", "Drop", 2.5f, 0.2f)), "Neck", listOf(col("color", "Pearls", 0xFFF6F1EA)),
     ) { c, p ->
         val n0 = anchorAt(0.5f, 0.88f); val wd = bounds.width() * (0.15f + p("size") * 0.2f); val np = i("count"); val r = wd * 1.4f / np
@@ -755,7 +755,7 @@ private fun GenReg.wearDecals3() {
         true
     }
     decal(
-        ModType.SCARF, "Scarf", "A striped knitted scarf around the neck, its end swaying.",
+        EffectType.SCARF, "Scarf", "A striped knitted scarf around the neck, its end swaying.",
         listOf(size("Scarf size", 0.5f), speed("Sways", 0, 6, 1), n("stripes", "Stripes", 0, 8, 3, TrackHint.PLAIN), scl("len", "End length", 2f, 0.3f), lineW(), lineSoft()), "Neck",
         listOf(col("a", "Scarf", 0xFFD7263D), col("b", "Stripes", 0xFFF4F4F4)),
     ) { c, p ->
@@ -778,7 +778,7 @@ private fun GenReg.wearDecals3() {
         true
     }
     decal(
-        ModType.NECKTIE, "Necktie", "A striped necktie under the chin, flapping.",
+        EffectType.NECKTIE, "Necktie", "A striped necktie under the chin, flapping.",
         listOf(size("Tie size", 0.4f), speed("Flaps", 0, 8, 1), ch("pattern", "Pattern", 0, "Stripes", "Dots", "Plain"), lineW(), lineSoft()), "Neck",
         listOf(col("color", "Tie", 0xFF1F3A93), col("stripe", "Stripes", 0xFFFFC21A)),
     ) { c, p ->
@@ -798,7 +798,7 @@ private fun GenReg.wearDecals3() {
         true
     }
     decal(
-        ModType.NECK_BANDANA, "Neck bandana", "A dotted bandana tied around the neck.",
+        EffectType.NECK_BANDANA, "Neck bandana", "A dotted bandana tied around the neck.",
         listOf(size("Bandana size", 0.4f), speed("Flutters", 0, 6, 0), n("count", "Dots", 0, 40, 12, TrackHint.PLAIN), scl("dot", "Dot size", 2.5f, 0.3f), lineW(), lineSoft()), "Neck",
         listOf(col("color", "Bandana", 0xFFD62828), col("dots", "Dots", 0xFFFFFFFF)),
     ) { c, p ->
@@ -814,7 +814,7 @@ private fun GenReg.wearDecals3() {
         true
     }
     decal(
-        ModType.HOOP_EARRINGS, "Hoop earrings", "Big golden hoop earrings swinging on both sides.",
+        EffectType.HOOP_EARRINGS, "Hoop earrings", "Big golden hoop earrings swinging on both sides.",
         listOf(size("Hoop size", 0.4f), gapParam(0.6f, "Ear distance"), speed("Swings", 0, 6, 2), ch("shape", "Shape", 0, "Hoops", "Stars", "Hearts", "Drops"), lineW(), lineSoft()), "Ears", listOf(col("color", "Gold", 0xFFFFC21A)),
     ) { c, p ->
         val ea = anchorAt(0.5f, 0.55f); val g = bounds.width() * (0.25f + p("gap") * 0.2f); val r = rad * (0.06f + p("size") * 0.14f)
@@ -840,7 +840,7 @@ private fun GenReg.wearDecals3() {
         true
     }
     decal(
-        ModType.LOLLIPOP, "Lollipop", "A swirly lollipop held in the mouth, its swirl turning.",
+        EffectType.LOLLIPOP, "Lollipop", "A swirly lollipop held in the mouth, its swirl turning.",
         listOf(size("Lollipop size", 0.4f), speed("Turns", 0, 4, 1), f("turns", "Swirl windings", 1f, 5f, 2.5f, TrackHint.PLAIN, "%.1f"), b("flip", "Other side", false), lineW(), lineSoft()), "Mouth",
         listOf(col("a", "Candy", 0xFFFF4FA0), col("b", "Swirl", 0xFFFFFFFF)),
     ) { c, p ->
@@ -854,7 +854,7 @@ private fun GenReg.wearDecals3() {
         true
     }
     decal(
-        ModType.SNORKEL, "Snorkel", "A diving mask over the eyes and a snorkel tube, bubbling.",
+        EffectType.SNORKEL, "Snorkel", "A diving mask over the eyes and a snorkel tube, bubbling.",
         listOf(size("Mask size", 0.5f), speed("Bubbles", 0, 6, 2), n("count", "Bubble count", 1, 9, 3, TrackHint.PLAIN), lineW(), lineSoft()), "Between the eyes",
         listOf(col("color", "Mask", 0xFF22B8CF), col("tube", "Tube", 0xFFFFD23F)), lean = 0.5f to 0.38f,
     ) { c, p ->
@@ -872,7 +872,7 @@ private fun GenReg.wearDecals3() {
         true
     }
     decal(
-        ModType.MEDAL, "Medal", "A gold medal on a ribbon around the neck, swinging.",
+        EffectType.MEDAL, "Medal", "A gold medal on a ribbon around the neck, swinging.",
         listOf(size("Medal size", 0.4f), speed("Swings", 0, 6, 1), ch("emblem", "Emblem", 0, "Star", "Heart", "Number 1", "None")), "Neck",
         listOf(col("color", "Medal", 0xFFFFC21A), col("ribbon", "Ribbon", 0xFF2E7DFF)),
     ) { c, p ->
@@ -893,7 +893,7 @@ private fun GenReg.wearDecals3() {
         true
     }
     decal(
-        ModType.CHOKER, "Choker", "A black choker around the neck with a little heart charm.",
+        EffectType.CHOKER, "Choker", "A black choker around the neck with a little heart charm.",
         listOf(size("Charm size", 0.4f), speed("Swings", 0, 6, 1), ch("shape", "Charm", 0, "Heart", "Star", "Drop", "Bell", "None"), lineW(), lineSoft()), "Neck",
         listOf(col("color", "Band", 0xFF141414), col("charm", "Charm", 0xFFFF4FA0)),
     ) { c, p ->
@@ -916,7 +916,7 @@ private fun GenReg.wearDecals3() {
         true
     }
     decal(
-        ModType.EAR_FLOWER, "Flower behind the ear", "A big flower tucked behind the ear with a leaf.",
+        EffectType.EAR_FLOWER, "Flower behind the ear", "A big flower tucked behind the ear with a leaf.",
         listOf(size("Flower size", 0.4f), speed("Sways", 0, 6, 1), n("count", "Flowers", 1, 4, 1, TrackHint.PLAIN), b("flip", "Leaf to the left", false)), "Where it sits",
         listOf(col("color", "Petals", 0xFFFF6FA0), col("mid", "Middle", 0xFFFFD23F), col("leaf", "Leaf", 0xFF4CAF50)),
     ) { c, p ->

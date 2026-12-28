@@ -138,14 +138,14 @@ fun ColumnScope.SettingsContent(
             }
             Foldout("settings/hierarchy", "Hierarchy", Icons.Filled.ViewDay) {
                 CompactToggle(
-                    "The small hierarchy beside the other tabs", prefs.miniHierarchy, title = "Small hierarchy",
+                    "The mini hierarchy beside the other tabs", prefs.miniHierarchy, title = "Mini hierarchy",
                 ) { v -> set { it.copy(miniHierarchy = v) } }
                 CompactToggle(
                     "In Layers, the hierarchy's rows scrolled past the top of the panel stay visible above it, faded over the preview (only to look at: taps there reach the preview)",
                     prefs.hierarchyTall, title = "Tall hierarchy",
                 ) { v -> set { it.copy(hierarchyTall = v) } }
                 CompactToggle(
-                    "Anchors listed under the element they are on (also in Resources › Anchors)", prefs.anchorsInHierarchy, title = "Anchors in the hierarchy",
+                    "Anchors listed under the element they are on (also in Library › Anchors)", prefs.anchorsInHierarchy, title = "Anchors in the hierarchy",
                 ) { v -> set { it.copy(anchorsInHierarchy = v) } }
                 CompactToggle(
                     "The forward / backward arrows on each row (dragging still reorders)", prefs.layerArrows, title = "Arrow buttons",
@@ -203,10 +203,10 @@ fun ColumnScope.SettingsContent(
                     "While paused, the editor draws only the frame shown; the rest of the loop is drawn once it plays (the first round can stutter)", prefs.powerSave, title = "Power save",
                 ) { v -> set { it.copy(powerSave = v) } }
                 CompactToggle(
-                    "Skip blurs and other heavy effects in the editor's preview (unless open in the FX tab; exports draw everything)", prefs.performanceMode, title = "Performance mode",
+                    "Skip blurs and other heavy effects in the editor's preview (unless open in the Effects tab; exports draw everything)", prefs.performanceMode, title = "Performance mode",
                 ) { v -> set { it.copy(performanceMode = v) } }
                 CompactToggle(
-                    "Motion blur with fewer copies, and per-pixel values in Effect stack nodes with fewer steps, in the editor's preview: faster, a bit coarser (exports draw everything)", prefs.draftPreview, title = "Draft preview",
+                    "Motion blur with fewer copies, and per-pixel values in Effects nodes with fewer steps, in the editor's preview: faster, a bit coarser (exports draw everything)", prefs.draftPreview, title = "Draft preview",
                 ) { v -> set { it.copy(draftPreview = v) } }
                 CompactToggle(
                     "Finished frames stay on the graphics chip (video exports too, straight into the encoder), and what does not change is drawn once. Looks exactly the same; Debug > Speedups compares", prefs.fastGpu, title = "Fast GPU paths",

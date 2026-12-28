@@ -14,7 +14,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
 import com.subspace.stickerlab.data.SharedFx
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -79,7 +79,7 @@ internal object SharedDraw {
     private val WAVES = intArrayOf(0xFFFF3B5C.toInt(), 0xFFFFB02E.toInt(), 0xFFF7F03C.toInt(), 0xFF3BE07A.toInt(), 0xFF35C9FF.toInt(), 0xFF8A6BFF.toInt(), 0xFFFF4FD8.toInt(), 0xFFFF3B5C.toInt())
 
     /** The gradient of [m] over [box] at loop time [t]; [kind] as [SharedFx.GRAD]'s choices. */
-    fun shader(m: VisualMod, kind: Int, box: RectF, t: Float): Shader {
+    fun shader(m: Effect, kind: Int, box: RectF, t: Float): Shader {
         val cs = if (kind >= 4) WAVES else {
             val a = m.c("@g1"); val b = m.c("@g2"); val c = m.c("@g3")
             // there and back, so it can repeat and move without a jump
@@ -122,18 +122,18 @@ internal object SharedDraw {
     }
 
     /** What [m] drew into [c] in the colors of its gradient. */
-    fun recolor(fx: Effects, m: VisualMod, ctx: ModContext, c: Canvas) {
+    fun recolor(fx: Effects, m: Effect, ctx: EffectContext, c: Canvas) {
         val kind = SharedFx.gradient(m)
         if (kind == 0) return
         val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
-        p.shader = shader(m, kind, if (m.spec.group == com.subspace.stickerlab.data.ModGroup.OVERLAY) ctx.frame else ctx.bounds, ctx.t)
+        p.shader = shader(m, kind, if (m.spec.group == com.subspace.stickerlab.data.EffectGroup.OVERLAY) ctx.frame else ctx.bounds, ctx.t)
         p.alpha = Math.round(m.p("@gmix").coerceIn(0f, 1f) * 255f)
         p.blendMode = BlendMode.SRC_ATOP
         c.drawRect(-fx.w.toFloat(), -fx.h.toFloat(), 2f * fx.w, 2f * fx.h, p)
     }
 
     /** Where [m] applies on [layer]: alpha 1 = fully; null = everywhere. */
-    fun area(fx: Effects, m: VisualMod, ctx: ModContext, layer: Layer): Layer? = with(fx) {
+    fun area(fx: Effects, m: Effect, ctx: EffectContext, layer: Layer): Layer? = with(fx) {
         val u = ctx.unit; val size = m.p("@size"); val soft = m.p("@soft")
         val b = ctx.bounds
         when (SharedFx.where(m)) {
@@ -168,7 +168,7 @@ internal object SharedDraw {
     private fun Effects.inside(part: Layer): Layer = made { c -> c.drawColor(-1); part.draw(c, 0f, 0f, Paint().apply { blendMode = BlendMode.DST_OUT }) }
 
     /** [before], and [after] in its place as far as [area] (of [m]) says. */
-    fun mixed(fx: Effects, m: VisualMod, before: Layer, after: Layer, area: Layer): Layer = with(fx) {
+    fun mixed(fx: Effects, m: Effect, before: Layer, after: Layer, area: Layer): Layer = with(fx) {
         val flip = m.p("@flip") > 0.5f
         val new = made { c ->
             after.draw(c, 0f, 0f, null)

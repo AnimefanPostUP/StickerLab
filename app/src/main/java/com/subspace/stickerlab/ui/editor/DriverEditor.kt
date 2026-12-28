@@ -156,7 +156,7 @@ fun DriverSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     if (naming) {
         NameAndCreate(Variables.freeName(doc, VarType.CURVE), "Make global") { name -> vm.driverToVariable(path, name); naming = false }
     }
-    if (global != null) Hint("Global curve \"${global.name}\": editing it here changes every value curve that uses it (also in Resources › Globals).")
+    if (global != null) Hint("Global curve \"${global.name}\": editing it here changes every value curve that uses it (also in Library › Globals).")
 
     com.subspace.stickerlab.ui.common.ChoiceBar(listOf(DriveMode.MULTIPLY, DriveMode.INPUT), { dr.mode == it }, { it.label }) { m -> set(false) { it.copy(mode = m) } }
     if (dr.mode == DriveMode.MULTIPLY) {

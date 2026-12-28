@@ -3,8 +3,8 @@ package com.subspace.stickerlab.anim
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.asin
@@ -51,9 +51,9 @@ float shapeLen(float dx, float dy, float k) {
 
 /** Distort effects of the fourth set: every pixel taken from another place. */
 fun GenReg.distortFx() {
-    val D = ModGroup.DISTORT
+    val D = EffectGroup.DISTORT
     fx(
-        ModType.PINCH_PULSE, "Pinch / bulge pulse", D, "Bulges out and pinches in around the anchor (− = pinch first).",
+        EffectType.PINCH_PULSE, "Pinch / bulge pulse", D, "Bulges out and pinches in around the anchor (− = pinch first).",
         listOf(f("amount", "Bulge (− pinch)", -1f, 1f, 0.5f, TrackHint.WIDTH), f("radius", "Radius", 0.1f, 1.5f, 0.8f, TrackHint.WIDTH), speed("Pulses", 0, 8, 2), ch("shape", "Shape", 0, *SHAPE_METRICS)),
         warp {
             val rr = max(2f, p("radius") * rad); val k = amt * (if (sp == 0) 1f else sin(TAU * sp * t)) * 0.85f
@@ -66,7 +66,7 @@ fun GenReg.distortFx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.VORTEX_RINGS, "Vortex rings", D, "Rings twisting one way and the other around the anchor.",
+        EffectType.VORTEX_RINGS, "Vortex rings", D, "Rings twisting one way and the other around the anchor.",
         listOf(f("amount", "Twist", 0f, 180f, 40f, TrackHint.ANGLE, "%.0f°"), f("rings", "Ring width", 0.05f, 1f, 0.3f, TrackHint.WIDTH), speed("Swings", 0, 8, 1), ch("shape", "Ring shape", 0, *SHAPE_METRICS), n("flow", "Rings move per swing (± = in / out)", -4, 4, 0)),
         warp {
             val rw = p("rings") * rad; val rr = rad * 1.3f
@@ -84,7 +84,7 @@ fun GenReg.distortFx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.JELLO, "Jello wobble", D, "Wobbles like jelly from a fixed bottom: the top lags behind.",
+        EffectType.JELLO, "Jello wobble", D, "Wobbles like jelly from a fixed bottom: the top lags behind.",
         listOf(amount("Wobble", 0.5f), speed("Wobbles", 1, 8, 2), ch("fixed", "Held at", 0, "Bottom", "Top", "Left", "Right"), f("lag", "Lag along it", 0f, 4f, 2f, TrackHint.ANGLE)),
         warp {
             // the held edge, and which way "away from it" is: along y (bottom / top) or x (left / right)
@@ -104,7 +104,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.SQUASH_WAVE, "Squash wave", D, "Bulges travel up through the element, squeezing it in and out.",
+        EffectType.SQUASH_WAVE, "Squash wave", D, "Bulges travel up through the element, squeezing it in and out.",
         listOf(amount(def = 0.4f), n("waves", "Waves", 1, 4, 1, TrackHint.PLAIN), speed("Passes", -6, 6, 1), ch("dir", "Travel", 0, "Upright (squeezes sideways)", "Sideways (squeezes up and down)")),
         warp {
             val lying = i("dir") == 1
@@ -117,7 +117,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.SHOCKWAVE, "Shockwave", D, "A ring of force bursting out from the anchor.",
+        EffectType.SHOCKWAVE, "Shockwave", D, "A ring of force bursting out from the anchor.",
         listOf(amount(def = 0.6f), f("width", "Ring width", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Waves", 1, 8, 1), ch("shape", "Shape", 0, *SHAPE_METRICS), n("rings", "Rings at once", 1, 4, 1, TrackHint.PLAIN), f("flash", "Flash", 0f, 1f, 0.25f, TrackHint.PLAIN)),
         warp {
             val wp = (0.02f + p("width") * 0.15f) * u; val shape = i("shape"); val count = i("rings").coerceIn(1, 4); val flash = p("flash")
@@ -139,7 +139,7 @@ fun GenReg.distortFx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.TAFFY, "Taffy stretch", D, "Pulled apart sideways like taffy, thinning in the middle.",
+        EffectType.TAFFY, "Taffy stretch", D, "Pulled apart sideways like taffy, thinning in the middle.",
         listOf(amount(def = 0.5f), speed("Pulls", 1, 8, 1), ang("angle", "Pull direction", 0f), f("neck", "Thin part", 0.1f, 1f, 0.35f, TrackHint.WIDTH)),
         warp {
             val k = amt * pulse(); val s = 1f + k * 0.6f
@@ -155,7 +155,7 @@ fun GenReg.distortFx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.MAGNIFIER, "Magnifier", D, "A magnifying glass gliding over the element.",
+        EffectType.MAGNIFIER, "Magnifier", D, "A magnifying glass gliding over the element.",
         listOf(f("zoom", "Zoom", 1.1f, 3f, 1.8f, TrackHint.WIDTH), size("Lens size", 0.35f), speed("Loops", 1, 4, 1), ch("shape", "Lens shape", 0, *SHAPE_METRICS), ch("path", "Path", 0, "Figure eight", "Circle", "Side to side", "Up and down"), f("rim", "Rim width", 0f, 0.3f, 0.06f, TrackHint.WIDTH)),
         warp {
             val path = i("path")
@@ -171,7 +171,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.GLASS_BLOCKS, "Glass blocks", D, "Seen through a wall of glass blocks (Wobbles: the glass ripples).",
+        EffectType.GLASS_BLOCKS, "Glass blocks", D, "Seen through a wall of glass blocks (Wobbles: the glass ripples).",
         listOf(size("Block size", 0.3f), amount(def = 0.5f), speed("Wobbles", 0, 8, 0), ch("layout", "Layout", 0, "Squares", "Offset rows", "Offset columns"), f("grout", "Grout lines", 0f, 1f, 0f, TrackHint.WIDTH)),
         warp {
             val s = (0.03f + p("size") * 0.2f) * u
@@ -191,7 +191,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.RIBBED_GLASS, "Glass", D, "Seen through ribbed (fluted) glass (Slides: the ribs move).",
+        EffectType.RIBBED_GLASS, "Glass", D, "Seen through ribbed (fluted) glass (Slides: the ribs move).",
         listOf(f("rib", "Rib width", 0f, 1f, 0.25f, TrackHint.WIDTH), amount(def = 0.6f), ch("dir", "Ribs", 0, "Upright", "Lying", "Diagonal", "Other diagonal", "Rings"), speed("Slides", -4, 4, 0), f("shine", "Shine", 0f, 1f, 0.5f)),
         warp {
             val rp = (0.01f + p("rib") * 0.08f) * u; val dir = i("dir"); val light = 0.24f * p("shine")
@@ -217,7 +217,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.FUNHOUSE, "Funhouse mirror", D, "A curved mirror: stretched tall at one end, squat at the other, swapping back and forth.",
+        EffectType.FUNHOUSE, "Funhouse mirror", D, "A curved mirror: stretched tall at one end, squat at the other, swapping back and forth.",
         listOf(amount(def = 0.5f), speed("Swaps", 0, 8, 1), ch("dir", "Curve runs", 0, "Top to bottom", "Side to side")),
         warp {
             val side = i("dir") == 1
@@ -234,7 +234,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.SPHERE_SPIN, "Sphere spin", D, "Wrapped around a ball that turns.",
+        EffectType.SPHERE_SPIN, "Sphere spin", D, "Wrapped around a ball that turns.",
         listOf(size("Ball size", 0.5f), speed("Turns", -4, 4, 1), amount("Shading", 0.5f), ang("tilt", "Axis tilt", 0f)),
         warp {
             val rr = min(bounds.width(), bounds.height()) * 0.5f * (0.6f + p("size") * 0.8f)
@@ -255,7 +255,7 @@ fun GenReg.distortFx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.CYLINDER_SPIN, "Cylinder spin", D, "Wrapped around an upright drum that turns.",
+        EffectType.CYLINDER_SPIN, "Cylinder spin", D, "Wrapped around an upright drum that turns.",
         listOf(size("Drum width", 0.5f), speed("Turns", -4, 4, 1), amount("Shading", 0.5f), ch("axis", "Drum", 0, "Upright", "Lying")),
         warp {
             val lying = i("axis") == 1
@@ -271,7 +271,7 @@ fun GenReg.distortFx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.WAVING_FLAG, "Waving flag", D, "Waves like a flag on a pole at the left, with shading in the folds.",
+        EffectType.WAVING_FLAG, "Waving flag", D, "Waves like a flag on a pole at the left, with shading in the folds.",
         listOf(amount(def = 0.5f), n("waves", "Waves", 1, 4, 2, TrackHint.PLAIN), speed("Speed", -6, 6, 2), ch("pole", "Pole at", 0, "Left", "Right", "Top", "Bottom"), f("shade", "Fold shading", 0f, 1f, 0.5f)),
         warp {
             val pole = i("pole"); val hung = pole >= 2
@@ -289,7 +289,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.LIQUID_WOBBLE, "Liquid wobble", D, "Big, slow, liquid wobbles all over.",
+        EffectType.LIQUID_WOBBLE, "Liquid wobble", D, "Big, slow, liquid wobbles all over.",
         listOf(amount(def = 0.5f), size("Wobble size", 0.4f), speed("Wobbles", 1, 4, 1), ch("axis", "Wobbles", 0, "All ways", "Sideways", "Up and down"), n("seed", "Seed", 0, 99, 0, TrackHint.PLAIN)),
         warp {
             val sc = (0.1f + p("size") * 0.5f) * u; val a0 = amt * 0.05f * u; val axis = i("axis")
@@ -301,7 +301,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.STRETCH_SMEAR, "Stretch smear", D, "Everything past a moving line is smeared out from it.",
+        EffectType.STRETCH_SMEAR, "Stretch smear", D, "Everything past a moving line is smeared out from it.",
         listOf(
             ch("dir", "Smear", 0, "Down", "Up", "Left", "Right", "Out from a column", "Out from a row"), amount("Line travel", 0.6f), speed("Sweeps", 1, 8, 1),
             f("position", "Line position", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("fade", "Fade out", 0f, 1f, 0f),
@@ -330,7 +330,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.SLICE_SHIFT, "Slice shift", D, "Horizontal slices sliding back and forth against each other.",
+        EffectType.SLICE_SHIFT, "Slice shift", D, "Horizontal slices sliding back and forth against each other.",
         listOf(n("slices", "Slices", 2, 24, 8, TrackHint.PLAIN), amount(def = 0.4f), speed("Slides", 1, 8, 1), ch("dir", "Cut", 0, "Across (rows)", "Down (columns)", "Diagonal", "Other diagonal"), b("alt", "Alternate directions", true)),
         warp {
             val sl = i("slices"); val dir = i("dir"); val alt = p("alt") > 0.5f
@@ -351,7 +351,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.BUBBLE_LENSES, "Bubble lenses", D, "A grid of little lenses swelling one after another.",
+        EffectType.BUBBLE_LENSES, "Bubble lenses", D, "A grid of little lenses swelling one after another.",
         listOf(size("Lens size", 0.3f), amount(def = 0.6f), speed("Swells", 0, 8, 1), ch("layout", "Layout", 0, "Grid", "Offset rows"), ch("order", "Swelling", 0, "Random", "Wave across", "From the middle")),
         warp {
             val s = (0.04f + p("size") * 0.2f) * u
@@ -377,7 +377,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.SPIRAL_WARP, "Spiral warp", D, "Twisted into an endless spiral around the anchor (Turns: it spins).",
+        EffectType.SPIRAL_WARP, "Spiral warp", D, "Twisted into an endless spiral around the anchor (Turns: it spins).",
         listOf(f("amount", "Twist (− = other way)", -1f, 1f, 0.4f, TrackHint.ANGLE), speed("Turns", -4, 4, 0), ch("curve", "Spiral", 0, "Logarithmic", "Even turns", "Waves in and out")),
         warp {
             val curve = i("curve")
@@ -392,7 +392,7 @@ fun GenReg.distortFx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.WIND_BLOW, "Wind blow", D, "Bent by gusts of wind, more at the top (− = blows the other way).",
+        EffectType.WIND_BLOW, "Wind blow", D, "Bent by gusts of wind, more at the top (− = blows the other way).",
         listOf(f("amount", "Wind (− = left)", -1f, 1f, 0.5f, TrackHint.WIDTH), speed("Gusts", 1, 8, 2), ch("fixed", "Held at", 0, "Bottom", "Top", "Left", "Right"), f("flutter", "Flutter", 0f, 1f, 0.15f, TrackHint.NOISE)),
         warp {
             val side = i("fixed"); val upright = side < 2; val fl = p("flutter")
@@ -410,7 +410,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.QUAKE_SPLIT, "Quake split", D, "Cracks down the middle and the halves shake apart.",
+        EffectType.QUAKE_SPLIT, "Quake split", D, "Cracks down the middle and the halves shake apart.",
         listOf(amount(def = 0.5f), f("jag", "Jagged crack", 0f, 1f, 0.6f, TrackHint.NOISE), speed("Quakes", 1, 8, 2), ch("dir", "Crack", 0, "Upright", "Lying"), f("light", "Crack dark / glowing", -1f, 1f, -0.7f)),
         warp {
             val jag = p("jag"); val off = amt * 0.035f * u * abs(sin(PIF * fr(sp * t))).pow(0.5f)
@@ -427,7 +427,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.CRACKED_GLASS, "Cracked glass", D, "Seen through cracked glass: shards slightly out of line.",
+        EffectType.CRACKED_GLASS, "Cracked glass", D, "Seen through cracked glass: shards slightly out of line.",
         listOf(size("Shard size", 0.4f), amount(def = 0.5f), speed("Wobbles", 0, 8, 0), seed(), f("edges", "Crack lines", -1f, 1f, 0.5f)),
         warp {
             val s = (0.05f + p("size") * 0.3f) * u; val line = p("edges")
@@ -443,7 +443,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.LINE_BOIL, "Line boil", D, "Hand-drawn jitter: the picture wiggles a little on every drawing.",
+        EffectType.LINE_BOIL, "Line boil", D, "Hand-drawn jitter: the picture wiggles a little on every drawing.",
         listOf(amount(def = 0.5f), size("Wiggle size", 0.3f), speed("Drawings / loop", 1, 24, 8), ch("axis", "Wiggles", 0, "All ways", "Sideways", "Up and down"), n("seed", "Seed", 0, 99, 0, TrackHint.PLAIN)),
         warp {
             val sc = (0.01f + p("size") * 0.06f) * u; val a0 = amt * 0.006f * u; val st = step(n); val axis = i("axis")
@@ -455,7 +455,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.TILE_SHUFFLE, "Tile shuffle", D, "Cut into tiles that swap places, like a sliding puzzle gone wild.",
+        EffectType.TILE_SHUFFLE, "Tile shuffle", D, "Cut into tiles that swap places, like a sliding puzzle gone wild.",
         listOf(n("tiles", "Tiles per side", 2, 10, 4, TrackHint.PLAIN), amount("Chance", 0.5f), speed("Shuffles / loop", 1, 12, 4), seed(), ch("flip", "Moved tiles", 0, "As they are", "Mirrored", "Upside down", "Turned"), f("gap", "Gaps", 0f, 1f, 0f, TrackHint.WIDTH)),
         warp {
             val nt = i("tiles").coerceAtLeast(2); val tw = bounds.width() / nt; val th = bounds.height() / nt; val st = step(n)
@@ -481,7 +481,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.RING_ROTATE, "Ring rotate", D, "Cut into rings that turn, every other one the other way.",
+        EffectType.RING_ROTATE, "Ring rotate", D, "Cut into rings that turn, every other one the other way.",
         listOf(n("rings", "Rings", 2, 12, 5, TrackHint.PLAIN), f("radius", "Radius", 0.2f, 2f, 1.1f, TrackHint.WIDTH), speed("Turns", -4, 4, 1), b("alt", "Alternate directions", true), ch("shape", "Ring shape", 0, *SHAPE_METRICS)),
         warp {
             val rr = p("radius") * rad; val nr = i("rings").coerceAtLeast(2); val alt = p("alt") > 0.5f; val shape = i("shape")
@@ -498,7 +498,7 @@ fun GenReg.distortFx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.BLOCK_GLITCH, "Block glitch", D, "Random blocks of the picture jump out of place.",
+        EffectType.BLOCK_GLITCH, "Block glitch", D, "Random blocks of the picture jump out of place.",
         listOf(amount(def = 0.5f), n("blocks", "Blocks", 1, 16, 6, TrackHint.PLAIN), speed("Glitches / loop", 1, 24, 8), seed(), ch("dir", "Jumps", 0, "Sideways", "Up and down"), f("tint", "Block brightness", 0f, 1f, 0.5f)),
         warp {
             val st = step(n); if (hash(st, 99) < 0.25f) return@warp null
@@ -519,7 +519,7 @@ fun GenReg.distortFx() {
         clip = false,
     )
     fx(
-        ModType.V_ROLL, "Vertical roll", D, "The picture rolls through like a TV losing its vertical hold.",
+        EffectType.V_ROLL, "Vertical roll", D, "The picture rolls through like a TV losing its vertical hold.",
         listOf(f("amount", "Black bar", 0f, 1f, 0.4f, TrackHint.HEIGHT), speed("Rolls", -4, 4, 1), ch("dir", "Rolls", 0, "Up and down", "Sideways")),
         warp {
             val side = i("dir") == 1
@@ -558,16 +558,16 @@ private fun Gx.moved(c: Canvas, p: Paint, m: Matrix, alpha: Float = 1f) {
 
 /** Camera effects of the fourth set: the whole layer moved like a camera would. */
 fun GenReg.cameraFx() {
-    val K = ModGroup.CAMERA
+    val K = EffectGroup.CAMERA
     fx(
-        ModType.HANDHELD, "Handheld", K, "The gentle drift and sway of a camera held by hand.",
+        EffectType.HANDHELD, "Handheld", K, "The gentle drift and sway of a camera held by hand.",
         listOf(amount(def = 0.5f), speed("Detail", 1, 4, 1), f("roll", "Roll", 0f, 8f, 1f, TrackHint.PLAIN, "×%.2f"), f("zoom", "Zoom drift", 0f, 1f, 0f)),
         // the same move the camera's view folds in (CameraMoves)
         draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Turn center", clip = false,
     )
     fx(
-        ModType.DOLLY_ZOOM, "Dolly zoom", K, "The vertigo shot: the middle stays, the edges rush in and out.",
+        EffectType.DOLLY_ZOOM, "Dolly zoom", K, "The vertigo shot: the middle stays, the edges rush in and out.",
         listOf(amount(def = 0.5f), speed("Zooms", 1, 4, 1), f("falloff", "Middle kept", 0.5f, 4f, 1.5f, TrackHint.WIDTH)),
         warp {
             val k = amt * 0.5f * sin(TAU * sp * t); val keep = p("falloff")
@@ -580,7 +580,7 @@ fun GenReg.cameraFx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.WHIP_PAN, "Whip pan", K, "A fast blurred swish out of the frame and back in from the other side.",
+        EffectType.WHIP_PAN, "Whip pan", K, "A fast blurred swish out of the frame and back in from the other side.",
         listOf(amount("Distance", 0.6f), ang("angle", "Direction", 0f), speed("Whips", 1, 4, 1), f("hold", "Still time", 0f, 0.9f, 0.6f, TrackHint.WIDTH), f("blur", "Motion blur", 0f, 3f, 1f, TrackHint.SOFTNESS)),
         draw { c, p ->
             val q = fr(n * t); val hd = p("hold").coerceIn(0f, 0.9f)
@@ -601,7 +601,7 @@ fun GenReg.cameraFx() {
         clip = false,
     )
     fx(
-        ModType.CRASH_ZOOM, "Crash zoom", K, "Zooms in with sudden jolts, step by step, then starts over.",
+        EffectType.CRASH_ZOOM, "Crash zoom", K, "Zooms in with sudden jolts, step by step, then starts over.",
         listOf(amount(def = 0.5f), n("steps", "Steps", 2, 5, 3, TrackHint.PLAIN), speed("Times / loop", 1, 4, 1),
             ch("way", "Zoom", 0, "In", "Out"), f("turn", "Turn per step", -45f, 45f, 0f, TrackHint.ANGLE, "%.0f°"), f("jolt", "Jolt", 0f, 5f, 1f, TrackHint.PLAIN, "×%.2f")),
         // the same move the camera's view folds in (CameraMoves)
@@ -609,7 +609,7 @@ fun GenReg.cameraFx() {
         anchor = "Zoom center", clip = false,
     )
     fx(
-        ModType.BARREL_ROLL, "Barrel roll", K, "A full roll of the camera with a little dip, then a rest.",
+        EffectType.BARREL_ROLL, "Barrel roll", K, "A full roll of the camera with a little dip, then a rest.",
         listOf(amount("Dip", 0.4f), speed("Rolls (±)", -4, 4, 1), f("hold", "Rest", 0f, 0.9f, 0.4f, TrackHint.WIDTH),
             n("turns", "Turns per roll", 1, 4, 1), f("swerve", "Swerve", -1f, 1f, 0f)),
         // the same move the camera's view folds in (CameraMoves)
@@ -617,7 +617,7 @@ fun GenReg.cameraFx() {
         anchor = "Turn center", clip = false,
     )
     fx(
-        ModType.SURVEILLANCE_PAN, "Surveillance pan", K, "Pans slowly side to side, pausing at each end like a security camera.",
+        EffectType.SURVEILLANCE_PAN, "Surveillance pan", K, "Pans slowly side to side, pausing at each end like a security camera.",
         listOf(amount("Pan", 0.5f), speed("Pans", 1, 4, 1), f("hold", "Pause", 0f, 0.8f, 0.3f, TrackHint.WIDTH),
             ang("angle", "Direction", 0f), f("lean", "Lean at the ends", -30f, 30f, 0f, TrackHint.ANGLE, "%.0f°")),
         // the same move the camera's view folds in (CameraMoves)
@@ -625,7 +625,7 @@ fun GenReg.cameraFx() {
         clip = false,
     )
     fx(
-        ModType.DUTCH_SWING, "Dutch tilt swing", K, "The camera tilts one way and the other.",
+        EffectType.DUTCH_SWING, "Dutch tilt swing", K, "The camera tilts one way and the other.",
         listOf(f("amount", "Tilt", 0f, 30f, 12f, TrackHint.ANGLE, "%.0f°"), speed("Swings", 1, 8, 1),
             f("lean", "Leans to", -45f, 45f, 0f, TrackHint.ANGLE, "%.0f°"), f("hold", "Pause at the ends", 0f, 0.9f, 0f, TrackHint.WIDTH), f("zoom", "Zoom in", 0f, 1f, 0f)),
         // the same move the camera's view folds in (CameraMoves)
@@ -633,14 +633,14 @@ fun GenReg.cameraFx() {
         anchor = "Turn center", clip = false,
     )
     fx(
-        ModType.SPIN_ZOOM, "Spin zoom", K, "Spins around while zooming in and back out.",
+        EffectType.SPIN_ZOOM, "Spin zoom", K, "Spins around while zooming in and back out.",
         listOf(amount("Zoom", 0.5f), speed("Spins (±)", -4, 4, 1), ch("way", "Zoom goes", 0, "In", "Out"), ch("ease", "Turning", 0, "Steady", "Starts and stops")),
         // the same move the camera's view folds in (CameraMoves)
         draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.STUTTER, "Stutter (low fps)", K, "Plays the element's motion in a few choppy poses (draws the bare element: effects above this one are left out).",
+        EffectType.STUTTER, "Stutter (low fps)", K, "Plays the element's motion in a few choppy poses (draws the bare element: effects above this one are left out).",
         listOf(n("speed", "Poses / loop", 2, 24, 6, TrackHint.SPEED), ch("order", "Plays", 0, "Forward", "Backward"), n("ghosts", "Ghosts of poses before", 0, 4, 0, TrackHint.PLAIN)),
         draw { c, p ->
             val db = ctx.drawBase ?: return@draw false
@@ -660,7 +660,7 @@ fun GenReg.cameraFx() {
         clip = false,
     )
     fx(
-        ModType.WALKING_CAM, "Walking cam", K, "The bob and sway of a camera carried while walking.",
+        EffectType.WALKING_CAM, "Walking cam", K, "The bob and sway of a camera carried while walking.",
         listOf(amount(def = 0.5f), speed("Steps (pairs)", 1, 8, 2), f("sway", "Sway", 0f, 8f, 1f, TrackHint.PLAIN, "×%.2f"), f("bob", "Bob", 0f, 5f, 1f, TrackHint.PLAIN, "×%.2f")),
         // the same move the camera's view folds in (CameraMoves)
         draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },

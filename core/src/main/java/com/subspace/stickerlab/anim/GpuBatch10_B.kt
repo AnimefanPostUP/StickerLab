@@ -5,7 +5,7 @@ import com.subspace.stickerlab.anim.GpuBatch10.HELP
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -14,8 +14,8 @@ internal object GpuBatch10_B {
     private fun port(body: String, colors: List<String> = emptyList(), decl: String = "", v: Gx.() -> FloatArray): Port =
         GpuBatch1.port(body, colors, HELP + decl, v)
 
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.SLOWMO_SMEAR to Port("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.SLOWMO_SMEAR to Port("""
     float px = x + 0.5; float py = y + 0.5;
     float4 acc = float4(0.0);
     for (int j = 1; j < 16; j++) acc += pm(smp(px - off[j].x, py - off[j].y)) * ((1.0 - float(j) / 17.0) / 8.0);
@@ -30,7 +30,7 @@ internal object GpuBatch10_B {
             color4("c_color", g.col("color"))
         },
 
-        ModType.BULLET_FREEZE to port("""
+        EffectType.BULLET_FREEZE to port("""
     float px = x + 0.5; float py = y + 0.5;
     float al0 = (px - A.x) * A.z + (py - A.y) * A.w;
     float ac = -(px - A.x) * A.w + (py - A.y) * A.z;
@@ -66,7 +66,7 @@ internal object GpuBatch10_B {
     }
     return out4(c, a);""", listOf("color")) { b10Bullet() },
 
-        ModType.REVERSE_ECHO to Port("""
+        EffectType.REVERSE_ECHO to Port("""
     float px = x + 0.5; float py = y + 0.5;
     float stripe = fract(py / A.z + A.w) < 0.3 ? B.x : 1.0;
     float4 o = float4(0.0);
@@ -95,7 +95,7 @@ internal object GpuBatch10_B {
             color4("c_color", g.col("color"))
         },
 
-        ModType.DIOPTER_BLUR to port("""
+        EffectType.DIOPTER_BLUR to port("""
     float px = x + 0.5; float py = y + 0.5;
     float d = (px - A.x) * A.z + (py - A.y) * A.w - B.x;
     if (C.x > 1.5) d = C.y - abs(d);
@@ -114,7 +114,7 @@ internal object GpuBatch10_B {
     float shine = seam * seam * 0.2 * B.w;
     return out4(acc.rgb + shine * (float3(acc.a) - acc.rgb), acc.a);""") { b10Diopter() },
 
-        ModType.SHOCK_JAW_DROP to Port("""
+        EffectType.SHOCK_JAW_DROP to Port("""
     float px = x + 0.5; float py = y + 0.5;
     float sx = px - A.y; float sy = py;
     if (py > A.z) {
@@ -148,7 +148,7 @@ internal object GpuBatch10_B {
             color4("c_color", g.col("color"))
         },
 
-        ModType.RAGE_VEINS to port("""
+        EffectType.RAGE_VEINS to port("""
     float px = x + 0.5; float py = y + 0.5;
     float4 s = here(p);
     float tint = A.w * (1.0 - 0.55 * clamp((py - bnd.y) / B.w, 0.0, 1.0));
@@ -191,7 +191,7 @@ float vein(float px, float py, float x, float y, float s) {
 }
 """) { b10Rage() },
 
-        ModType.LOVESTRUCK_BOUNCE to Port("""
+        EffectType.LOVESTRUCK_BOUNCE to Port("""
     float px = x + 0.5; float py = y + 0.5;
     float mid = (bnd.x + bnd.z) * 0.5; float foot = bnd.w;
     float4 s = smp(mid + (px - mid) / (1.0 + A.y), foot - (foot - (py + A.x)) / (1.0 - A.y));

@@ -10,8 +10,8 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -87,11 +87,11 @@ private fun Gx.a12Plane(c: Canvas, p: Paint, x: Float, y: Float, s: Float, deg: 
 }
 
 internal fun GenReg.batch12AFx() {
-    val O = ModGroup.OVERLAY
+    val O = EffectGroup.OVERLAY
     fun cnt(def: Int, mx: Int, label: String = "Amount") = n("count", label, 1, mx, def, TrackHint.PLAIN)
 
     fx(
-        ModType.TORN_CORNER_OVERLAY, "Torn corner overlay", O,
+        EffectType.TORN_CORNER_OVERLAY, "Torn corner overlay", O,
         "A torn paper corner of the screen curling off, with a shadow (Flutters: how often the curl lifts per loop).",
         listOf(size("Corner size", 0.5f), ch("corner", "Corner", 1, "Top left", "Top right", "Bottom right", "Bottom left", "All four"), speed("Flutters / loop", 0, 6, 1), seed(),
             f("jag", "Ragged edge", 0f, 3f, 1f, TrackHint.NOISE), f("flutter", "Flutter strength", 0f, 3f, 1f),
@@ -140,7 +140,7 @@ internal fun GenReg.batch12AFx() {
         clip = false,
     )
     fx(
-        ModType.TAPE_CROSSES, "Tape strips crosses", O,
+        EffectType.TAPE_CROSSES, "Tape strips crosses", O,
         "Strips of tape crossed over the corners of the screen, with a glint sliding along them.",
         listOf(size("Tape size", 0.45f), ch("style", "Style", 0, "Crosses", "Single strips"), speed("Glints / loop", 0, 4, 1), seed(),
             ch("corners", "Corners", 0, "All four", "Top two", "Bottom two", "Diagonal pair"), f("turn", "Turn", -90f, 90f, 0f, TrackHint.ANGLE, "%.0f°"), ch("pattern", "Pattern", 0, "Plain", "Stripes", "Dots", "Checks"),
@@ -194,7 +194,7 @@ internal fun GenReg.batch12AFx() {
         clip = false,
     )
     fx(
-        ModType.POLAROID_STACK_EDGE, "Polaroid stack edge", O,
+        EffectType.POLAROID_STACK_EDGE, "Polaroid stack edge", O,
         "Little instant photos peeking out from behind the element (at the screen's edges on a background), swaying.",
         listOf(cnt(6, 12, "Photos"), size("Photo size", 0.5f), speed("Sways / loop", 0, 4, 1), seed(),
             f("out", "Distance", 0.4f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f"), f("tilt", "Random tilt", 0f, 3f, 1f, TrackHint.ANGLE), f("sway", "Sway", 0f, 8f, 1f),
@@ -224,7 +224,7 @@ internal fun GenReg.batch12AFx() {
         clip = false,
     )
     fx(
-        ModType.STICKER_SHEET_BORDER, "Sticker sheet border", O,
+        EffectType.STICKER_SHEET_BORDER, "Sticker sheet border", O,
         "The element as a die-cut sticker on its glossy backing sheet, with a dashed cut line and empty peeled slots.",
         listOf(size("Border", 0.4f), speed("Dash moves / loop", 0, 8, 2), seed(),
             ch("slots", "Peeled slots", 0, "Mixed", "Stars", "Hearts", "Circles", "None"), f("dash", "Dash length", 0.4f, 4f, 1f, TrackHint.WIDTH, "×%.2f"),
@@ -289,7 +289,7 @@ internal fun GenReg.batch12AFx() {
         clip = false,
     )
     fx(
-        ModType.SPROCKET_ROLL, "Film border sprockets roll", O,
+        EffectType.SPROCKET_ROLL, "Film border sprockets roll", O,
         "Film strip edges with sprocket holes and edge numbers rolling up the sides of the screen.",
         listOf(size("Strip width", 0.4f), speed("Rolls / loop", -4, 4, 1), ch("sides", "Sides", 0, "Both", "Left / top", "Right / bottom"),
             ch("run", "Strips", 0, "At the sides", "Along top and bottom"), f("holes", "Hole size", 0.4f, 1.4f, 1f, TrackHint.WIDTH, "×%.2f"),
@@ -333,7 +333,7 @@ internal fun GenReg.batch12AFx() {
         clip = false,
     )
     fx(
-        ModType.STICKY_CLOUD, "Sticky notes cloud", O,
+        EffectType.STICKY_CLOUD, "Sticky notes cloud", O,
         "Lots of tiny sticky notes fluttering around, flipping as they drift.",
         listOf(cnt(28, 80, "Notes"), size("Note size", 0.4f), speed("Drifts / loop", 1, 4, 1), b("mixed", "Mixed colors", true), seed(),
             ch("dir", "Drift", 0, "Both ways", "To the right", "To the left", "Falling", "Rising"), n("flips", "Flips", 0, 6, 2), b("lines", "Writing", true),
@@ -372,7 +372,7 @@ internal fun GenReg.batch12AFx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.PLANE_SQUADRON, "Paper airplanes squadron", O,
+        EffectType.PLANE_SQUADRON, "Paper airplanes squadron", O,
         "A V formation of folded paper planes crossing the frame, leaving dotted trails.",
         listOf(cnt(7, 13, "Planes"), size("Plane size", 0.45f), speed("Crossings / loop", -4, 4, 1), ang("angle", "Climb", 12f), b("trail", "Dotted trails", true),
             ch("form", "Formation", 0, "V", "One behind the other", "Side by side", "Slanted line"), f("gap", "Spacing", 0.6f, 2f, 1f, TrackHint.WIDTH, "×%.2f"),
@@ -413,7 +413,7 @@ internal fun GenReg.batch12AFx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.PEARL_POUR, "Bubble tea pearls", O,
+        EffectType.PEARL_POUR, "Bubble tea pearls", O,
         "Glossy dark tapioca pearls hopping and rolling along the bottom of the screen.",
         listOf(cnt(26, 60, "Pearls"), size("Pearl size", 0.45f), speed("Rolls / loop", -4, 4, 1), f("bounce", "Bounce", 0f, 1f, 0.5f), seed(),
             ch("edge", "Runs along", 0, "Bottom", "Top"), b("pile", "Resting pearls", true), b("mixed", "Two colors", false),
@@ -446,7 +446,7 @@ internal fun GenReg.batch12AFx() {
         clip = false,
     )
     fx(
-        ModType.LANTERN_SKY, "Lantern festival sky", O,
+        EffectType.LANTERN_SKY, "Lantern festival sky", O,
         "Many glowing paper lanterns, near and far, slowly floating up.",
         listOf(cnt(22, 60, "Lanterns"), size("Lantern size", 0.4f), speed("Rises / loop", 1, 3, 1), seed(),
             ch("shape", "Lantern", 0, "Paper balloon", "Round", "Box"), f("sway", "Sway", 0f, 6f, 1f, TrackHint.WIDTH), b("mixed", "Many colors", false),
@@ -489,7 +489,7 @@ internal fun GenReg.batch12AFx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FAIRY_STRING, "Fairy lights string", O,
+        EffectType.FAIRY_STRING, "Fairy lights string", O,
         "A swagged wire of tiny twinkling bulbs strung across the top of the screen.",
         listOf(cnt(3, 8, "Swags"), f("sag", "Sag", 0f, 1f, 0.45f), size("Bulb size", 0.45f), speed("Twinkles / loop", 0, 8, 2), ch("palette", "Lights", 1, "One color", "Party colors"), seed(),
             ch("twinkle", "Twinkling", 0, "Each on its own", "All together", "Running along"), ch("bulb", "Bulbs", 0, "Drops", "Round", "Stars", "Hearts"), f("pos", "Height", 0f, 0.9f, 0.05f, TrackHint.HEIGHT),
@@ -530,7 +530,7 @@ internal fun GenReg.batch12AFx() {
         clip = false,
     )
     fx(
-        ModType.DISCO_DOTS, "Disco dots wall", O,
+        EffectType.DISCO_DOTS, "Disco dots wall", O,
         "Rows of colored club light spots sliding across the wall behind the element (over it on a background).",
         listOf(n("count", "Spots across", 3, 14, 6, TrackHint.PLAIN), size("Spot size", 0.55f), amount("Brightness", 0.75f), speed("Slides / loop", -4, 4, 1),
             ch("shape", "Spots", 0, "Round", "Stars", "Hearts", "Diamonds"), b("same", "All slide the same way", false), f("wave", "Bobbing", 0f, 4f, 1f, TrackHint.HEIGHT), ch("palette", "Colors", 0, "Party colors", "Own colors"),
@@ -570,7 +570,7 @@ internal fun GenReg.batch12AFx() {
         colors = listOf(col("a", "Spot 1", 0xFFFF3D7F), col("b", "Spot 2", 0xFF33D6FF)), clip = false,
     )
     fx(
-        ModType.BEAM_GRID_FLOOR, "Beam grid floor", O,
+        EffectType.BEAM_GRID_FLOOR, "Beam grid floor", O,
         "A glowing wireframe floor in perspective rushing toward the viewer, under the element.",
         listOf(f("horizon", "Horizon", 0.3f, 0.85f, 0.62f), n("count", "Columns", 4, 24, 10, TrackHint.PLAIN), speed("Lines / loop", -8, 8, 4), lineW(), lineSoft(),
             ch("where", "Grid", 0, "Floor", "Ceiling", "Both"), f("glow", "Horizon glow", 0f, 2.5f, 1f, TrackHint.OPACITY), f("wide", "Column spacing", 0.4f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"),
@@ -625,7 +625,7 @@ internal fun GenReg.batch12AFx() {
         clip = false,
     )
     fx(
-        ModType.NEON_SIGNS_STACK, "Neon signs stack", O,
+        EffectType.NEON_SIGNS_STACK, "Neon signs stack", O,
         "Neon arrow, star and lightning bolt signs stacked at the sides of the screen, buzzing and flickering.",
         listOf(size("Sign size", 0.45f), f("flicker", "Flicker", 0f, 1f, 0.5f), speed("Blinks / loop", 0, 6, 2), lineW(), seed(),
             ch("sides", "Sides", 0, "Both", "Left", "Right"), ch("signs", "Signs", 0, "Mixed", "Arrows", "Stars", "Bolts"), n("count", "Signs per side", 1, 6, 3, TrackHint.PLAIN),

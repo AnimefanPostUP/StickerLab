@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.anim.GpuGen.Port
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /**
  * GenFx15 pass ports (the fifteenth set: screen space lights). Each reads the same per-frame settings
@@ -52,9 +52,9 @@ float vig15(float X, float Y, float e0, float e1) {
 
     private fun port(body: String, q: Gx.() -> FloatArray?) = Port(PRE + body + POST, LIB) { g -> setFloatUniform("Q", g.q() ?: FloatArray(Q15)) }
 
-    val PORTS: Map<ModType, Port> = mapOf(
+    val PORTS: Map<EffectType, Port> = mapOf(
         // ---- party & stage ----
-        ModType.FOLLOW_SPOTS to port("""
+        EffectType.FOLLOW_SPOTS to port("""
     float3 l = float3(0.0); float rd = Q[2].y;
     for (int k = 0; k < 4; k++) {
         if (float(k) >= Q[2].x) break;
@@ -65,7 +65,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0 - Q[2].z * am) + l * 1.3 * am);
     c = lglow(c, l * 0.1 * am);""") { qFollowSpots() },
 
-        ModType.CONCERT_HAZE to port("""
+        EffectType.CONCERT_HAZE to port("""
     float sc = Q[2].z;
     float fog = 1.0 + (wn2(X / sc + Q[3].x, Y / sc + Q[3].y, sd) * 1.6 - 1.0) * Q[2].y;
     float3 l = float3(0.0);
@@ -81,7 +81,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0 - 0.35 * am) + l * 0.9 * am);
     c = lglow(c, l * (fog * 0.35 * am));""") { qConcertHaze() },
 
-        ModType.COLOR_CHASE to port("""
+        EffectType.COLOR_CHASE to port("""
     float dx = X - Q[3].x; float dy = Y - Q[3].y; float pat = Q[3].z; float cm = Q[3].w;
     float s = pat < 0.5 ? (dx * Q[2].y + dy * Q[2].z) / mn : (pat < 1.5 ? length(float2(dx, dy)) / mn : atan(dy, dx + 0.0001) / T * 2.0);
     float v = 0.5 + 0.5 * cos(T * (s * Q[2].x * 0.5 - Q[2].w)); v = v * v * v;
@@ -91,7 +91,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0 - 0.45 * am) + l * (v * 1.1 * am));
     c = lglow(c, l * (v * 0.12 * am));""") { qColorChase() },
 
-        ModType.MOVING_HEADS to port("""
+        EffectType.MOVING_HEADS to port("""
     float3 lt = float3(0.0); float3 air = float3(0.0);
     float srad = Q[2].z; float bw = Q[2].w;
     for (int k = 0; k < 8; k++) {
@@ -107,7 +107,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0 - Q[2].y * am) + lt * am);
     c = lglow(c, air * (0.6 * am));""") { qMovingHeads() },
 
-        ModType.LED_CURTAIN to port("""
+        EffectType.LED_CURTAIN to port("""
     float cs = Q[2].x; float dr = Q[2].y; float pat = Q[2].z; float ph = Q[2].w;
     float gx = rl + (floor((X - rl) / cs) + 0.5) * cs; float gy = rt + (floor((Y - rt) / cs) + 0.5) * cs;
     float2 e = abs(float2(X - gx, Y - gy));
@@ -130,7 +130,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lglow(c, l * ((dt * v + v * 0.08) * am * back));
     c = lmul(c, float3(1.0 - 0.3 * am) + l * (v * 0.45 * am));""") { qLedCurtain() },
 
-        ModType.FOOTLIGHTS to port("""
+        EffectType.FOOTLIGHTS to port("""
     float br = Q[2].z; float spc = Q[2].w;
     float sum = 0.0; float bulbs = 0.0;
     for (int k = 0; k < 12; k++) {
@@ -144,7 +144,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0 - Q[2].y * am) + l * (min(sum, 1.5) * 1.3 * am));
     c = lglow(c, l * ((sum * 0.12 + bulbs) * am));""") { qFootlights() },
 
-        ModType.BLINDERS to port("""
+        EffectType.BLINDERS to port("""
     float e = Q[2].y; float ps = Q[2].z;
     float glare = 0.0; float bulbs = 0.0;
     for (int k = 0; k < 4; k++) {
@@ -160,7 +160,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0) + l * (e * 1.2 * am));
     c = lglow(c, l * ((bulbs * (0.2 + 0.8 * e) + glare * e * 0.9 + e * e * 0.35) * am));""") { qBlinders() },
 
-        ModType.PYRO_FLAMES to port("""
+        EffectType.PYRO_FLAMES to port("""
     float hmax = Q[2].y; float jw = Q[2].z; float sc = Q[2].w; float bot = Q[3].y;
     float vm = 0.0;
     for (int k = 0; k < 6; k++) {
@@ -179,7 +179,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lover(c, fire15(vm), sm(0.0, 0.3, vm) * am);""") { qPyro() },
 
         // ---- lamps & glow ----
-        ModType.DESK_LAMP to port("""
+        EffectType.DESK_LAMP to port("""
     float dx = X - Q[2].x; float dy = Y - Q[2].y; float d = length(float2(dx, dy));
     float chh = Q[3].x; float hr = Q[3].w;
     float cone = sm(chh, chh + 0.025, (dx * Q[2].z + dy * Q[2].w) / max(d, 1.0)); float dd = d / Q[3].z;
@@ -188,7 +188,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0 - Q[3].y * am) + l * (li * 1.6 * am));
     c = lglow(c, l * ((li * 0.08 + sm(hr, hr * 0.55, d)) * am));""") { qDeskLamp() },
 
-        ModType.FRIDGE_LIGHT to port("""
+        EffectType.FRIDGE_LIGHT to port("""
     float o = Q[2].y; float side = Q[2].x;
     float e = side < 0.5 ? (rl + rw - X) / rw : (side < 1.5 ? (X - rl) / rw : (side < 2.5 ? (Y - rt) / rh : (rt + rh - Y) / rh));
     float yy = side < 1.5 ? (Y - rt) / rh : (X - rl) / rw;
@@ -197,7 +197,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0 - Q[2].z * am) + l * (li * 1.5 * am));
     c = lglow(c, l * (li * 0.15 * am));""") { qFridge() },
 
-        ModType.RING_LIGHT to port("""
+        EffectType.RING_LIGHT to port("""
     float br = Q[4].x; float3 l = Q[3].rgb;
     c = float4(c.rgb + (1.0 - c.rgb) * (0.18 * am * br), c.a);
     c = lmul(c, float3(1.0) + (l * 1.12 - 1.0) * (0.6 * am));
@@ -206,7 +206,7 @@ float vig15(float X, float Y, float e0, float e1) {
     float dr = (d - Q[2].z) / Q[2].w;
     c = lglow(c, l * (exp(-dr * dr) * Q[3].w * am * br));""") { qRingLight() },
 
-        ModType.BUG_ZAPPER to port("""
+        EffectType.BUG_ZAPPER to port("""
     float zw = Q[2].z; float zh = Q[2].w; float e = Q[3].y; float3 l = Q[4].rgb;
     float dx = X - Q[2].x; float dy = Y - Q[2].y; float dd = length(float2(dx, dy)) / Q[3].z; float glow = 1.0 / (1.0 + dd * dd);
     float inside = sm(zw * 0.5, zw * 0.5 - 1.5, abs(dx)) * sm(zh * 0.5, zh * 0.5 - 1.5, abs(dy));
@@ -215,7 +215,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0 - Q[3].x * am) + (l * k1 + wk) * am);
     c = lglow(c, (l * (glow * 0.15 + body * inside) + e * inside) * am);""") { qBugZapper() },
 
-        ModType.HEAT_LAMP to port("""
+        EffectType.HEAT_LAMP to port("""
     float amp = Q[2].w; float lam = Q[3].x; float ph = Q[3].y; float br = Q[3].w;
     float hy = (Y - Q[2].y) / (rh * 0.5); float hz = 1.0 / (1.0 + hy * hy);
     float dxs = amp * hz * (sin(T * Y / lam + ph) + 0.5 * sin(T * Y / (lam * 0.37) - ph * 2.0));
@@ -225,7 +225,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0 - Q[3].z * am) + l * (li * 1.5 * am));
     c = lglow(c, l * ((li * 0.18 + sm(br, br * 0.5, d)) * am));""") { qHeatLamp() },
 
-        ModType.STUDIO_LIGHTS to port("""
+        EffectType.STUDIO_LIGHTS to port("""
     if (c.a > 0.0) {
         float kx = Q[2].x; float ky = Q[2].y; float rd = Q[2].z;
         float kf = clamp(0.5 + 0.5 * ((X - Q[5].x) * kx + (Y - Q[5].y) * ky) / Q[5].z, 0.0, 1.0);
@@ -235,7 +235,7 @@ float vig15(float X, float Y, float e0, float e1) {
         c = lglow(c, Q[4].rgb * (c.a * (1.0 - (a1 + a2) * 0.5) * Q[2].w * 1.2 * am));
     }""") { qStudio() },
 
-        ModType.FLUORESCENT to port("""
+        EffectType.FLUORESCENT to port("""
     float hl = Q[2].z; float lvl = Q[2].w; float th = Q[3].y;
     float li = 0.0; float gl = 0.0;
     for (int k = 0; k < 3; k++) {
@@ -248,7 +248,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lsat(c, 1.0 - 0.3 * am);
     c = lglow(c, l * (gl * lvl * am));""") { qFluorescent() },
 
-        ModType.AQUARIUM_GLOW to port("""
+        EffectType.AQUARIUM_GLOW to port("""
     float sc = Q[2].y; float rip = Q[3].x;
     float side = Q[2].x;
     float e = side < 0.5 ? (X - rl) / rw : (side < 1.5 ? (rl + rw - X) / rw : (side < 2.5 ? (Y - rt) / rh : (rt + rh - Y) / rh));
@@ -259,14 +259,14 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lglow(c, l * (li * 0.12 * am * (0.6 + ca * rip)));""") { qAquarium() },
 
         // ---- sky & passing by ----
-        ModType.LEAF_SHADOWS to port("""
+        EffectType.LEAF_SHADOWS to port("""
     float sc = Q[2].x;
     float sun = sm(0.5, Q[5].x, wn2(X / sc + Q[2].y, Y / sc + Q[2].z, sd));
     float3 sh = float3(1.0) + (Q[4].rgb * 0.6 - 1.0) * am; float3 su = float3(1.0) + (Q[3].rgb * 1.25 - 1.0) * am;
     c = lmul(c, mix(sh, su, sun));
     c = lglow(c, Q[3].rgb * (sun * 0.06 * am));""") { qLeafShadows() },
 
-        ModType.TREE_FLICKER to port("""
+        EffectType.TREE_FLICKER to port("""
     float s = (X * Q[2].x + Y * Q[2].y) / Q[2].z + Q[2].w; float idx = floor(s); float f = s - idx; float nt = Q[3].y;
     float wid = Q[3].x * (0.6 + 0.3 * sin(T * idx * 3.0 / nt + sd) + 0.1 * sin(T * idx * 7.0 / nt + sd * 2.0));
     float shadow = sm(wid + 0.04 + Q[3].w, wid, f);
@@ -275,7 +275,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, mix(su, float3(1.0 - Q[3].z * am), shadow));
     c = lglow(c, Q[4].rgb * ((1.0 - shadow) * 0.05 * am));""") { qTreeFlicker() },
 
-        ModType.SUN_ON_WATER to port("""
+        EffectType.SUN_ON_WATER to port("""
     float sc = Q[2].x; float tx = Q[2].y; float ty = Q[2].z; float3 l = Q[3].rgb;
     float l1 = 1.0 - min(1.0, abs(wn2(X / sc + tx, Y / sc * 1.3 + ty, sd) - 0.5) * (9.0 / Q[3].w));
     float l2 = 1.0 - min(1.0, abs(wn(X / sc * 1.7 - tx, Y / sc * 2.1 + ty * 1.3, sd + 5.0) - 0.5) * (10.0 / Q[3].w));
@@ -283,7 +283,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0) + (l * 0.9 - 1.0) * (0.35 * am) + l * (k * 0.9 * am));
     c = lglow(c, l * (k * 0.08 * am));""") { qSunOnWater() },
 
-        ModType.CURTAIN_GLOW to port("""
+        EffectType.CURTAIN_GLOW to port("""
     float bil = Q[2].y; float ph = Q[2].z; float yy = (Y - rt) / rh;
     float fold = 0.5 + 0.5 * sin(T * (X - rl) / Q[2].x + bil * 2.2 * sin(PI * yy + ph) + bil * 0.8 * sin(T * yy * 1.5 - ph * 2.0));
     float f2 = fold * fold; float dw = length(float2(X - Q[3].x, Y - Q[3].y)) / Q[2].w; float win = 1.0 / (1.0 + dw * dw);
@@ -291,7 +291,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0 - 0.3 * am) + l * ((0.25 + 0.55 * f2) * (0.5 + 0.8 * win) * am));
     c = lglow(c, l * ((0.05 + 0.12 * f2) * win * am));""") { qCurtainGlow() },
 
-        ModType.NEON_WINDOW to port("""
+        EffectType.NEON_WINDOW to port("""
     float bw = Q[3].y; float lvl = Q[3].z;
     float uu = (X - Q[2].x - (Y - Q[2].y) * Q[3].x) / Q[2].z; float vv = (Y - Q[2].y) / Q[2].w;
     float inside = sm(0.0, 0.03, uu) * sm(1.0, 0.97, uu) * sm(0.0, 0.03, vv) * sm(1.0, 0.97, vv);
@@ -300,7 +300,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0) + (float3(0.35, 0.4, 0.62) - 1.0) * (0.75 * am) + l * ((li * 1.1 + 0.2) * lvl * am));
     c = lglow(c, l * (li * 0.1 * lvl * am));""") { qNeonWindow() },
 
-        ModType.MORNING_MIST to port("""
+        EffectType.MORNING_MIST to port("""
     float sc = Q[2].x;
     float fd = Q[2].w * (0.35 + 0.65 * wn2(X / sc + Q[2].y, Y / (sc * 0.5) + Q[2].z, sd)) * (0.6 + 0.4 * sm(rt, rt + rh, Y));
     float dd = length(float2(X - Q[3].x, Y - Q[3].y)) / Q[3].z; float sun = 1.0 / (1.0 + dd * dd);
@@ -310,7 +310,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lover(c, fc, fd * 0.45 * am);
     c = lglow(c, su * (sun * 0.35 * am));""") { qMorningMist() },
 
-        ModType.STORM_LIGHT to port("""
+        EffectType.STORM_LIGHT to port("""
     float sc = Q[2].x; float yy = (Y - rt) / rh;
     float cloud = wn2(X / sc + Q[2].y, Y / sc * 1.6 + Q[2].z, sd);
     float cl = sm(0.4, 0.7, cloud) * (1.0 - sm(0.0, 0.55, yy)); float s = 0.75 - (0.25 + 0.3 * cloud) * 0.4;
@@ -321,7 +321,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lglow(c, float3(0.85, 0.9, 1.0) * (fl * (0.3 + cl) * 0.8 * am));""") { qStormLight() },
 
         // ---- flashes & alerts ----
-        ModType.FLASHBANG to port("""
+        EffectType.FLASHBANG to port("""
     float e = Q[2].x; float e2 = Q[2].y;
     float4 gs = at(tr(x - Q[2].z), tr(y - Q[2].w));
     float gl = lum(gs.rgb) * gs.a;
@@ -329,7 +329,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lglow(c, float3(0.95, 0.85, 1.0) * (gl * e2 * Q[3].x * 0.45 * am));
     c = lover(c, Q[4].rgb, e * am);""") { qFlashbang() },
 
-        ModType.ELECTRIC_SHOCK to port("""
+        EffectType.ELECTRIC_SHOCK to port("""
     float win = Q[2].x; float flip = Q[2].y; float ns = Q[4].z; float3 l = Q[3].rgb;
     float vig = vig15(X, Y, 0.3, 0.85); float edge = vig15(X, Y, Q[4].w, 1.05);
     float ar = 1.0 - min(1.0, abs(wn(X / ns + Q[2].z, Y / ns + Q[2].w, sd) - 0.5) * 14.0);
@@ -337,7 +337,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0) + (l * 1.3 - 1.0) * (0.6 * flip + 0.35 * win * am * (1.0 - flip)));
     c = lglow(c, l * ((vig * 0.45 + ar * ar * edge * 1.2) * win * am) + 0.25 * win * flip * am);""") { qShock() },
 
-        ModType.POISONED to port("""
+        EffectType.POISONED to port("""
     float amp = Q[2].x; float lam = Q[2].y; float ph = Q[2].z; float3 l = Q[3].rgb;
     float ox = amp * sin(T * Y / lam + ph); float oy = amp * 0.6 * cos(T * X / (lam * 1.3) + ph);
     c = at(tr(x + ox), tr(y + oy));
@@ -346,7 +346,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0) + (0.6 + l * 0.6 - 1.0) * (0.6 * am));
     c = lglow(c, l * (vig * (0.35 + 0.5 * Q[2].w) * am));""") { qPoisoned() },
 
-        ModType.FREEZING to port("""
+        EffectType.FREEZING to port("""
     float grow = Q[2].x; float reach = Q[2].y; float sc = Q[2].z; float on = sm(0.0, 0.05, reach); float m = grow * am;
     float e = min(min(X - rl, rl + rw - X) / rw, min(Y - rt, rt + rh - Y) / rh);
     float cr = 1.0 - min(1.0, abs(wn(X / (sc * 0.35), Y / (sc * 0.35), sd + 3.0) - 0.5) * 6.0); cr = cr * cr;
@@ -358,7 +358,7 @@ float vig15(float X, float Y, float e0, float e1) {
     float de = (fv - reach) / 0.015;
     c = lglow(c, float3(0.7, 0.9, 1.0) * (exp(-de * de) * 0.6 * grow * on));""") { qFreezing() },
 
-        ModType.HEALING to port("""
+        EffectType.HEALING to port("""
     float nc = Q[2].x; float sz = Q[2].y; float pu = Q[2].z; float cw = rw / nc; float3 l = Q[3].rgb;
     float ci = floor((X - rl) / cw); float spk = 0.0; float core = 0.0;
     for (int k = 0; k < 16; k++) {
@@ -375,7 +375,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0) + l * ((0.2 + 0.25 * pu) * am));
     c = lglow(c, (l * (vig * (0.25 + 0.35 * pu) + spk) + core * 0.5) * am);""") { qHealing() },
 
-        ModType.WARNING_BEACON to port("""
+        EffectType.WARNING_BEACON to port("""
     float dx = X - Q[2].x; float dy = Y - Q[2].y; float d = length(float2(dx, dy)); float face = Q[2].w; float dr = Q[3].y;
     float turned = cos(atan(dy, dx + 1e-4) - Q[2].z); float cb = Q[3].z > 0.5 ? abs(turned) : max(0.0, turned); float c2 = cb * cb; float dd = d / (mn * 1.2);
     float li = c2 * c2 * c2 / (1.0 + dd * dd);
@@ -384,7 +384,7 @@ float vig15(float X, float Y, float e0, float e1) {
     c = lmul(c, float3(1.0 - Q[3].x * am) + l * ((li * 1.6 + face * 0.35) * am));
     c = lglow(c, l * ((li * 0.18 + dome) * am));""") { qBeacon() },
 
-        ModType.OVERHEAT to port("""
+        EffectType.OVERHEAT to port("""
     float heat = Q[2].x; float amp = Q[2].y; float lam = Q[2].z; float ph = Q[2].w; float m = heat * am;
     float dx = amp * sin(T * Y / lam + ph); float dy = amp * 0.5 * sin(T * X / (lam * 1.7) + ph * 0.5);
     c = at(tr(x + dx), tr(y + dy));

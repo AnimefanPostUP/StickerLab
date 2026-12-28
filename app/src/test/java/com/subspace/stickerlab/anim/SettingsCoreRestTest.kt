@@ -198,21 +198,21 @@ class SettingsCoreRestTest {
 
     // ---- the same table on another element -------------------------------------------------------------
 
-    private val rainbow = VisualMod.create(ModType.RAINBOW).let { it.copy(blend = ModBlend.REPLACE, opacity = 1f, params = it.params + mapOf("amount" to 1f, "speed" to 0f, "width" to 0.3f, "angle" to 35f)) }
+    private val rainbow = Effect.create(EffectType.RAINBOW).let { it.copy(blend = ModBlend.REPLACE, opacity = 1f, params = it.params + mapOf("amount" to 1f, "speed" to 0f, "width" to 0.3f, "angle" to 35f)) }
 
     private fun onRainbow(table: String) = run(table) { m ->
         Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.55f), mods = listOf(rainbow, m))
     }
 
-    private fun run(table: String, of: (VisualMod) -> Element) {
+    private fun run(table: String, of: (Effect) -> Element) {
         val bad = ArrayList<String>()
-        fun shot(m: VisualMod, i: Int): Bitmap =
+        fun shot(m: Effect, i: Int): Bitmap =
             FrameRenderer(112, allowGpu = false).render(ImageSource { null }, AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = N), elements = listOf(of(m))), i, N)
         fun words(s: String) = s.split(' ').filter { it.isNotEmpty() }
         for (line in table.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
             val name = line.substringBefore(' ')
-            val type = ModType.valueOf(name)
-            fun with(m: VisualMod, word: String): VisualMod {
+            val type = EffectType.valueOf(name)
+            fun with(m: Effect, word: String): Effect {
                 if (word.startsWith("@")) {
                     if (m.spec.color(word.drop(1)) == null) bad += "$name has no color $word"
                     return m.copy(colors = m.colors + (word.drop(1) to 0xFF12D36B.toInt()))
@@ -222,7 +222,7 @@ class SettingsCoreRestTest {
                 return m.copy(params = m.params + (key to v))
             }
             val rest = line.substringAfter(' ')
-            val base = words(if ('|' in rest) rest.substringBefore('|') else "").fold(VisualMod.create(type), ::with)
+            val base = words(if ('|' in rest) rest.substringBefore('|') else "").fold(Effect.create(type), ::with)
             val plain = (0 until N).map { shot(base, it) }
             for (w in words(rest.substringAfter('|'))) {
                 val m = with(base, w)

@@ -41,7 +41,7 @@ data class ClipEntry(
     val anchorRef: AnchorRef? = null,
     val anchor: Anchor? = null,
     /** EFFECT: one effect, or a whole stack. */
-    val mods: List<VisualMod> = emptyList(),
+    val mods: List<Effect> = emptyList(),
     /** MOTION: all motion, or one effect ([fxName]). */
     val motion: MotionSettings? = null,
     val fxName: String = "",
@@ -49,7 +49,7 @@ data class ClipEntry(
     /** MOTION: one Linear Path or Recorded component (with its points and speed curve). */
     val path: PathMotion? = null,
     val recorded: RecordedMotion? = null,
-    val motionSpace: ModSpace? = null,
+    val motionSpace: EffectSpace? = null,
     /** CURVE: a speed curve (of a motion or an effect). */
     val curve: TimeCurve? = null,
     /** VALUE_CURVE: a value's curve over time (its global curve kept in [driver]'s variable, same project only). */

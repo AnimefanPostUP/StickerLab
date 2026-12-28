@@ -2,9 +2,9 @@
 
 [← Effects & nodes](05-effects-and-nodes.md) · [Guide](README.md) · Next: [Export →](07-export.md)
 
-The **Resources** tab collects what a project uses and what you can reuse.
+The **Library** tab collects what a project uses and what you can reuse.
 
-![Resources & Output overview](img/overview-resources-output.png)
+![Library & Output overview](img/overview-resources-output.png)
 
 ## Media
 

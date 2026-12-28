@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** An Effect stack has sockets only for the settings on screen, and for the ones with a wire in. */
+/** An Effects node has sockets only for the settings on screen, and for the ones with a wire in. */
 class StackSocketsTest {
     private val n = GNode("sockets-test", NodeLib.EFFECTS)
 

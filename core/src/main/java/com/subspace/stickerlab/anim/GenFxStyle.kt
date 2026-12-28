@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -99,9 +99,9 @@ internal fun Gx.printSpots() = FloatArray(12) { k ->
 
 /** Stylize effects of the fourth set. */
 fun GenReg.stylizeFx() {
-    val S = ModGroup.STYLIZE
+    val S = EffectGroup.STYLIZE
     fx(
-        ModType.CROSS_STITCH, "Cross-stitch", S, "Embroidered in little crosses on fabric (Stitch in / out: the crosses appear one by one).",
+        EffectType.CROSS_STITCH, "Cross-stitch", S, "Embroidered in little crosses on fabric (Stitch in / out: the crosses appear one by one).",
         listOf(size("Stitch size", 0.3f), speed("Stitch in / out", 0, 4, 0), seed(), ch("stitch", "Stitch", 0, "Cross", "Half stitch", "Upright cross", "French knot"), f("thread", "Thread", 0.4f, 2.2f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
             val s = cellPx(0.008f, 0.05f, 4); val fab = col("fabric")
@@ -132,7 +132,7 @@ fun GenReg.stylizeFx() {
         colors = listOf(col("fabric", "Fabric", 0xFFF3EAD7)),
     )
     fx(
-        ModType.TOY_BRICKS, "Toy bricks", S, "Rebuilt from plastic toy bricks with round studs.",
+        EffectType.TOY_BRICKS, "Toy bricks", S, "Rebuilt from plastic toy bricks with round studs.",
         listOf(size("Brick size", 0.3f), f("amount", "Color boost", 0f, 1f, 0.4f, TrackHint.SATURATION), ch("studs", "Tops", 0, "Round studs", "Square studs", "Flat tiles")),
         pass {
             val s = cellPx(0.015f, 0.08f, 6)
@@ -156,7 +156,7 @@ fun GenReg.stylizeFx() {
         },
     )
     fx(
-        ModType.KNIT, "Knitted", S, "Knitted from wool: rows of little V stitches.",
+        EffectType.KNIT, "Knitted", S, "Knitted from wool: rows of little V stitches.",
         listOf(size("Stitch size", 0.3f), amount("Texture", 0.85f), ch("pattern", "Knit", 0, "V stitches", "Ribbed", "Garter")),
         pass {
             val s = cellPx(0.01f, 0.05f, 5)
@@ -184,7 +184,7 @@ fun GenReg.stylizeFx() {
         },
     )
     fx(
-        ModType.POINTILLISM, "Pointillism", S, "Painted in dots of pure color on paper (Re-dots: new dots each time).",
+        EffectType.POINTILLISM, "Pointillism", S, "Painted in dots of pure color on paper (Re-dots: new dots each time).",
         listOf(size("Dot size", 0.25f), f("amount", "Color boost", 0f, 1f, 0.5f, TrackHint.SATURATION), speed("Re-dots / loop", 0, 12, 0), ch("shape", "Dots", 0, "Round", "Square", "Diamond"), f("fill", "Dot size in its place", 0.4f, 1.8f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
             val s = cellPx(0.006f, 0.035f, 3).toFloat(); val paper = col("paper"); val st = if (sp == 0) 0 else step(n)
@@ -214,7 +214,7 @@ fun GenReg.stylizeFx() {
         colors = listOf(col("paper", "Paper", 0xFFFFFBF0)),
     )
     fx(
-        ModType.BRUSH_STROKES, "Brush strokes", S, "Smeared into swirling paint strokes (Boil: the strokes change).",
+        EffectType.BRUSH_STROKES, "Brush strokes", S, "Smeared into swirling paint strokes (Boil: the strokes change).",
         listOf(f("length", "Stroke length", 0f, 1f, 0.5f, TrackHint.WIDTH), size("Swirl size", 0.4f), speed("Boil / loop", 0, 12, 0),
             ch("flow", "Strokes go", 0, "Swirling", "Straight", "Around center", "Out from center"), ang(def = 45f).copy(visible = { it("flow").toInt() == 1 })),
         pass {
@@ -246,7 +246,7 @@ fun GenReg.stylizeFx() {
         },
     )
     fx(
-        ModType.COLORED_PENCIL, "Colored pencil", S, "Hatched with colored pencils on white paper.",
+        EffectType.COLORED_PENCIL, "Colored pencil", S, "Hatched with colored pencils on white paper.",
         listOf(f("spacing", "Line spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), amount("Pressure", 0.7f), ang("angle", "Hatching turned", 0f)),
         recolor {
             val spc = (0.004f + p("spacing") * 0.02f) * u; val paper = col("paper")
@@ -264,7 +264,7 @@ fun GenReg.stylizeFx() {
         colors = listOf(col("paper", "Paper", 0xFFFFFFFF)),
     )
     fx(
-        ModType.NEON_EDGES, "Neon edges", S, "Only the edges, glowing in neon on dark (Turns: the colors go around).",
+        EffectType.NEON_EDGES, "Neon edges", S, "Only the edges, glowing in neon on dark (Turns: the colors go around).",
         listOf(f("width", "Glow", 0f, 1f, 0.4f, TrackHint.WIDTH), f("dark", "Body darkness", 0f, 1f, 0.85f, TrackHint.OPACITY), speed("Turns", -4, 4, 1), ch("look", "Colors", 0, "Rainbow", "One color", "Two colors")),
         pass {
             val r = max(1, (p("width") * 0.012f * u).roundToInt()); val dk = p("dark")
@@ -288,7 +288,7 @@ fun GenReg.stylizeFx() {
         colors = listOf(col("a", "Neon color", 0xFF00E5FF), col("b", "Second color", 0xFFFF2E88)), clip = false,
     )
     fx(
-        ModType.WOODCUT, "Woodcut", S, "Carved lines in black ink, like a woodblock print.",
+        EffectType.WOODCUT, "Woodcut", S, "Carved lines in black ink, like a woodblock print.",
         listOf(f("spacing", "Line spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), f("threshold", "Ink", 0f, 1f, 0.5f, TrackHint.EXPOSURE), ang(def = 0f), f("wave", "Wobble", 0f, 3f, 1f, TrackHint.NOISE, "×%.1f")),
         recolor {
             val spc = (0.006f + p("spacing") * 0.03f) * u; val th = p("threshold") * 2f
@@ -304,7 +304,7 @@ fun GenReg.stylizeFx() {
         colors = listOf(col("ink", "Ink", 0xFF141414), col("paper", "Paper", 0xFFF4EBD9)),
     )
     fx(
-        ModType.ENGRAVING, "Engraving", S, "Fine lines that bend and thicken with the shading, like an old banknote.",
+        EffectType.ENGRAVING, "Engraving", S, "Fine lines that bend and thicken with the shading, like an old banknote.",
         listOf(f("spacing", "Line spacing", 0f, 1f, 0.25f, TrackHint.WIDTH), amount("Contrast", 0.6f), ang(def = 0f), speed("Line flow", -8, 8, 0)),
         recolor {
             val spc = (0.004f + p("spacing") * 0.02f) * u; val ink = col("ink"); val paper = col("paper"); val k = 1f + amt * 1.5f
@@ -320,7 +320,7 @@ fun GenReg.stylizeFx() {
         colors = listOf(col("ink", "Ink", 0xFF1D2B53), col("paper", "Paper", 0xFFF7F3E3)),
     )
     fx(
-        ModType.CMYK_HALFTONE, "CMYK halftone", S, "Four-color print dots (cyan, magenta, yellow, black) at their classic angles.",
+        EffectType.CMYK_HALFTONE, "CMYK halftone", S, "Four-color print dots (cyan, magenta, yellow, black) at their classic angles.",
         listOf(size("Dot size", 0.3f), speed("Drift", 0, 4, 0), ang("angle", "Screens turned", 0f), ch("shape", "Dots", 0, "Round", "Square", "Diamond")),
         pass {
             val s = cellPx(0.006f, 0.04f, 3).toFloat()
@@ -364,7 +364,7 @@ fun GenReg.stylizeFx() {
         },
     )
     fx(
-        ModType.STIPPLE, "Stipple", S, "Drawn with ink dots, denser in the shadows (Re-dot: new dots each time).",
+        EffectType.STIPPLE, "Stipple", S, "Drawn with ink dots, denser in the shadows (Re-dot: new dots each time).",
         listOf(size("Dot size", 0.2f), f("amount", "Density", 0f, 1f, 0.7f), speed("Re-dot / loop", 0, 12, 0), b("own", "Picture's colors", false), f("fill", "Dot fill", 0.4f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
             val s = cellPx(0.004f, 0.025f, 3); val ink = col("ink"); val paper = col("paper"); val st = if (sp == 0) 0 else step(n)
@@ -386,7 +386,7 @@ fun GenReg.stylizeFx() {
         colors = listOf(col("ink", "Ink", 0xFF111111), col("paper", "Paper", 0xFFFFFFFF)),
     )
     fx(
-        ModType.PIXEL_ART, "Pixel art", S, "Big pixels, few colors and a dark outline around them.",
+        EffectType.PIXEL_ART, "Pixel art", S, "Big pixels, few colors and a dark outline around them.",
         listOf(size("Pixel size", 0.3f), n("levels", "Color levels", 2, 8, 4, TrackHint.PLAIN), b("outline", "Outline", true), b("dither", "Dithered shades", false), f("gaps", "Pixel gaps", 0f, 1f, 0f, TrackHint.WIDTH)),
         pass {
             val s = cellPx(0.008f, 0.05f, 3); val lv = i("levels").coerceAtLeast(2); val ol = p("outline") > 0.5f; val olc = col("outline")
@@ -412,7 +412,7 @@ fun GenReg.stylizeFx() {
         colors = listOf(col("outline", "Outline", 0xFF1A1A2E)), clip = false,
     )
     fx(
-        ModType.POP_QUAD, "Pop art quad", S, "Four copies in loud screen-print colors, two by two (Swaps: the colors trade places).",
+        EffectType.POP_QUAD, "Pop art quad", S, "Four copies in loud screen-print colors, two by two (Swaps: the colors trade places).",
         listOf(f("amount", "Ink threshold", 0f, 1f, 0.45f, TrackHint.EXPOSURE), speed("Swaps", 0, 8, 0), ch("layout", "Copies", 0, "2 × 2", "3 × 3", "4 × 4")),
         pass {
             val pals = arrayOf(
@@ -438,7 +438,7 @@ fun GenReg.stylizeFx() {
         clip = false,
     )
     fx(
-        ModType.LOW_POLY, "Low poly", S, "Rebuilt from flat triangles.",
+        EffectType.LOW_POLY, "Low poly", S, "Rebuilt from flat triangles.",
         listOf(size("Triangle size", 0.35f), f("amount", "Facet shading", 0f, 1f, 0.3f), f("edges", "Edge lines", 0f, 1f, 0f, TrackHint.WIDTH)),
         pass {
             val s = cellPx(0.015f, 0.1f, 6).toFloat()
@@ -466,7 +466,7 @@ fun GenReg.stylizeFx() {
         },
     )
     fx(
-        ModType.RUBBER_STAMP, "Rubber stamp", S, "Pressed like an ink stamp: one color, worn and uneven (Stamps: a new print each time).",
+        EffectType.RUBBER_STAMP, "Rubber stamp", S, "Pressed like an ink stamp: one color, worn and uneven (Stamps: a new print each time).",
         listOf(f("threshold", "Ink", 0f, 1f, 0.8f, TrackHint.EXPOSURE), f("amount", "Wear", 0f, 1f, 0.5f, TrackHint.NOISE), speed("Stamps / loop", 0, 8, 0), f("grain", "Wear patches", 0.25f, 4f, 1f, TrackHint.NOISE, "×%.2f")),
         pass {
             val th = p("threshold"); val ink = col("ink"); val st = if (sp == 0) 0 else step(n); val sc = u / 60f * p("grain")
@@ -484,7 +484,7 @@ fun GenReg.stylizeFx() {
         colors = listOf(col("ink", "Ink", 0xFFC62828)),
     )
     fx(
-        ModType.BLUEPRINT, "Blueprint", S, "White outlines on blueprint paper with a grid.",
+        EffectType.BLUEPRINT, "Blueprint", S, "White outlines on blueprint paper with a grid.",
         listOf(f("grid", "Grid size", 0f, 1f, 0.3f, TrackHint.WIDTH), amount("Line strength", 0.8f), n("major", "Bold line every (0 = none)", 0, 8, 0, TrackHint.PLAIN)),
         pass {
             val gs = (0.02f + p("grid") * 0.1f) * u; val paper = col("paper"); val line = col("line")
@@ -505,7 +505,7 @@ fun GenReg.stylizeFx() {
         colors = listOf(col("paper", "Paper", 0xFF1E4E8C), col("line", "Lines", 0xFFFFFFFF)),
     )
     fx(
-        ModType.CHALK, "Chalkboard", S, "Drawn in chalk on a dark board.",
+        EffectType.CHALK, "Chalkboard", S, "Drawn in chalk on a dark board.",
         listOf(amount("Chalk", 0.8f), f("color", "Chalk color", 0f, 1f, 0.4f, TrackHint.SATURATION), ang("angle", "Stroke direction turned", 0f), speed("Redraws / loop", 0, 12, 0)),
         pass {
             val board = col("board"); val sc = u / 300f; val cs = p("color")
@@ -525,7 +525,7 @@ fun GenReg.stylizeFx() {
         colors = listOf(col("board", "Board", 0xFF2F3B30)),
     )
     fx(
-        ModType.CONTOUR_LINES, "Contour lines", S, "Topographic lines that follow the brightness (Flow: the lines move).",
+        EffectType.CONTOUR_LINES, "Contour lines", S, "Topographic lines that follow the brightness (Flow: the lines move).",
         listOf(n("levels", "Lines", 2, 24, 8, TrackHint.PLAIN), f("width", "Line width", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Flow", -4, 4, 0), ch("look", "Style", 0, "Tinted picture", "Ink on paper", "Height colors")),
         pass {
             val lv = i("levels").toFloat(); val wd = 0.08f + p("width") * 0.3f
@@ -550,7 +550,7 @@ fun GenReg.stylizeFx() {
         colors = listOf(col("ink", "Ink (ink on paper)", 0xFF3A2A18), col("paper", "Paper (ink on paper)", 0xFFF3E9CF)),
     )
     fx(
-        ModType.INK_WASH, "Ink wash", S, "Soft gray washes of black ink on rice paper.",
+        EffectType.INK_WASH, "Ink wash", S, "Soft gray washes of black ink on rice paper.",
         listOf(amount("Ink", 0.8f), f("bleed", "Bleed", 0f, 1f, 0.4f, TrackHint.SOFTNESS), f("lines", "Ink lines", 0f, 2f, 0.8f, TrackHint.WIDTH), n("washes", "Separate washes (0 = smooth)", 0, 6, 0, TrackHint.PLAIN)),
         pass {
             val ink = col("ink"); val paper = col("paper"); val br = max(1, (p("bleed") * 0.01f * u).roundToInt())
@@ -570,7 +570,7 @@ fun GenReg.stylizeFx() {
         colors = listOf(col("ink", "Ink", 0xFF101418), col("paper", "Paper", 0xFFF2ECDD)),
     )
     fx(
-        ModType.JIGSAW, "Jigsaw puzzle", S, "Cut into jigsaw pieces with knobs.",
+        EffectType.JIGSAW, "Jigsaw puzzle", S, "Cut into jigsaw pieces with knobs.",
         listOf(n("pieces", "Pieces per side", 2, 12, 4, TrackHint.PLAIN), f("width", "Line width", 0f, 1f, 0.3f, TrackHint.WIDTH), amount("Darkness", 0.7f), f("knob", "Knob size", 0f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f")),
         recolor {
             val np = i("pieces").coerceAtLeast(2)
@@ -603,14 +603,14 @@ private fun Gx.blockAvgFast(src: IntArray, x: Int, y: Int, fallback: Int): Int =
 
 /** Material effects of the fourth set (lit by the shape's own bevel). */
 fun GenReg.materialFx() {
-    val M = ModGroup.MATERIAL
+    val M = EffectGroup.MATERIAL
     fun light() = ang("light", "Light from", -135f)
     fun bevel(def: Float = 0.4f) = f("bevel", "Bevel", 0f, 1f, def, TrackHint.WIDTH)
     fun Gx.lightDeg() = p("light") + 360f * sp * t
     fun Gx.bevelPx(scale: Float = 0.08f) = 2f + p("bevel") * scale * u
 
     fx(
-        ModType.GOLD, "Gold", M, "Polished gold with a beveled edge (Turns: the light goes around).",
+        EffectType.GOLD, "Gold", M, "Polished gold with a beveled edge (Turns: the light goes around).",
         listOf(bevel(), light(), amount(def = 1f), speed("Turns", -4, 4, 0), ch("metal", "Metal", 0, "Gold", "Silver", "Copper", "Rose gold", "Bronze", "Blue steel")),
         pass {
             val bv = bevelPx(); val ld = lightDeg()
@@ -630,7 +630,7 @@ fun GenReg.materialFx() {
         },
     )
     fx(
-        ModType.BRUSHED_METAL, "Brushed metal", M, "Brushed steel with fine streaks and a sliding sheen.",
+        EffectType.BRUSHED_METAL, "Brushed metal", M, "Brushed steel with fine streaks and a sliding sheen.",
         listOf(bevel(0.3f), ang("angle", "Brush direction", 0f).copy(visible = { it("brush").toInt() == 0 }), amount(def = 0.9f), speed("Sheens / loop", 0, 4, 1),
             ch("brush", "Brushed", 0, "Straight", "From the center", "Spun in circles")),
         pass {
@@ -662,7 +662,7 @@ fun GenReg.materialFx() {
         colors = listOf(col("tint", "Tint", 0xFFE8ECF0)),
     )
     fx(
-        ModType.PLASTIC, "Plastic toy", M, "Shiny molded plastic: bright colors, soft bevel, sharp highlight.",
+        EffectType.PLASTIC, "Plastic toy", M, "Shiny molded plastic: bright colors, soft bevel, sharp highlight.",
         listOf(bevel(0.5f), light(), amount(def = 1f), speed("Turns", -4, 4, 0), f("shine", "Highlight", 0f, 1f, 0.5f), f("gloss", "Highlight sharpness", 0.1f, 3f, 1f, TrackHint.SOFTNESS, "×%.2f")),
         pass {
             val bv = bevelPx(0.1f); val ld = lightDeg()
@@ -681,7 +681,7 @@ fun GenReg.materialFx() {
         },
     )
     fx(
-        ModType.CLAY, "Clay", M, "Soft modeling clay: matte, bumpy, with faint fingerprints.",
+        EffectType.CLAY, "Clay", M, "Soft modeling clay: matte, bumpy, with faint fingerprints.",
         listOf(bevel(0.5f), f("bumps", "Bumps", 0f, 1f, 0.5f, TrackHint.NOISE), light(), amount(def = 1f), n("prints", "Fingerprints", 0, 6, 1, TrackHint.PLAIN)),
         pass {
             val bv = bevelPx(0.1f); val ld = lightDeg(); val bump = p("bumps") * 0.6f
@@ -710,7 +710,7 @@ fun GenReg.materialFx() {
         },
     )
     fx(
-        ModType.HARD_CANDY, "Hard candy", M, "Glossy, glassy candy with swirled stripes (Swirls: the stripes turn).",
+        EffectType.HARD_CANDY, "Hard candy", M, "Glossy, glassy candy with swirled stripes (Swirls: the stripes turn).",
         listOf(bevel(0.6f), f("stripes", "Stripes", 0f, 1f, 0.5f, TrackHint.OPACITY), n("count", "Stripe count", 2, 16, 6, TrackHint.PLAIN), speed("Swirls", -4, 4, 1), ch("swirl", "Stripes run", 0, "Spiral", "Rings", "Rays", "Straight")),
         pass {
             val bv = bevelPx(0.12f); val str = p("stripes"); val cnt = i("count")
@@ -740,7 +740,7 @@ fun GenReg.materialFx() {
         colors = listOf(col("stripe", "Stripe color", 0xFFFFFFFF)),
     )
     fx(
-        ModType.GUMMY, "Gummy jelly", M, "See-through, squishy gummy candy with a sugar coat.",
+        EffectType.GUMMY, "Gummy jelly", M, "See-through, squishy gummy candy with a sugar coat.",
         listOf(bevel(0.6f), f("clear", "See-through", 0f, 1f, 0.35f, TrackHint.OPACITY), f("sugar", "Sugar", 0f, 1f, 0.3f, TrackHint.NOISE), ang("light", "Light from", -135f), speed("Light turns", -4, 4, 0)),
         pass {
             val bv = bevelPx(0.12f); val clr = p("clear"); val sug = p("sugar")
@@ -761,7 +761,7 @@ fun GenReg.materialFx() {
         },
     )
     fx(
-        ModType.NEON_TUBE, "Neon sign", M, "The outline becomes a glowing neon tube (Flickers: it stutters like a failing sign).",
+        EffectType.NEON_TUBE, "Neon sign", M, "The outline becomes a glowing neon tube (Flickers: it stutters like a failing sign).",
         listOf(f("width", "Tube width", 0f, 1f, 0.3f, TrackHint.WIDTH), f("glow", "Glow", 0f, 1f, 0.5f, TrackHint.SOFTNESS), f("dark", "Body darkness", 0f, 1f, 0.8f, TrackHint.OPACITY), speed("Flickers / loop", 0, 12, 0), seed(), ch("look", "Colors", 0, "One color", "Two colors", "Rainbow")),
         pass {
             val tw = 1.5f + p("width") * 0.02f * u; val gp = 2f + p("glow") * 0.05f * u; val dk = p("dark"); val tube0 = col("color")
@@ -790,7 +790,7 @@ fun GenReg.materialFx() {
         colors = listOf(col("color", "Neon color", 0xFFFF2E88), col("color2", "Second color", 0xFF2EE6FF)), clip = false,
     )
     fx(
-        ModType.WOOD, "Wood", M, "Carved from wood: rings and grain, keeping the picture's shading.",
+        EffectType.WOOD, "Wood", M, "Carved from wood: rings and grain, keeping the picture's shading.",
         listOf(size("Grain size", 0.4f), amount(def = 0.85f), bevel(0.3f), ch("kind", "Wood", 0, "Oak", "Walnut", "Cherry", "Pine", "Ebony"), ang(def = 0f)),
         pass {
             val rp = (0.01f + p("size") * 0.06f) * u; val bv = bevelPx()
@@ -816,7 +816,7 @@ fun GenReg.materialFx() {
         },
     )
     fx(
-        ModType.MARBLE, "Marble", M, "Polished marble with veins.",
+        EffectType.MARBLE, "Marble", M, "Polished marble with veins.",
         listOf(size("Vein size", 0.4f), amount(def = 0.85f), bevel(0.3f), ang("angle", "Veins turned", 0f), f("veins", "Vein width", 0.2f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
             val vs = (0.08f + p("size") * 0.4f) * u; val bv = bevelPx(); val tint = col("tint"); val veinCol = col("vein")
@@ -840,7 +840,7 @@ fun GenReg.materialFx() {
         colors = listOf(col("tint", "Stone color", 0xFFF2F0EC), col("vein", "Vein color", 0xFF5E5E66)),
     )
     fx(
-        ModType.FABRIC, "Fabric weave", M, "Woven cloth: threads going over and under.",
+        EffectType.FABRIC, "Fabric weave", M, "Woven cloth: threads going over and under.",
         listOf(size("Thread size", 0.3f), amount(def = 0.8f), ch("weave", "Weave", 0, "Plain", "Twill", "Basket"), ang("angle", "Cloth turned", 0f)),
         recolor {
             val s = max(2f, (0.003f + p("size") * 0.012f) * u)
@@ -861,7 +861,7 @@ fun GenReg.materialFx() {
         },
     )
     fx(
-        ModType.FELT, "Felt", M, "Fuzzy felt: matte, fibrous, with a fluffy edge.",
+        EffectType.FELT, "Felt", M, "Fuzzy felt: matte, fibrous, with a fluffy edge.",
         listOf(f("fuzz", "Fuzz", 0f, 1f, 0.5f, TrackHint.NOISE), amount(def = 0.9f), f("fiber", "Fiber size", 0.4f, 6f, 1f, TrackHint.WIDTH, "×%.1f"), b("stitch", "Stitched edge", false)),
         pass {
             val fz = p("fuzz"); val edge = 1f + fz * 0.01f * u
@@ -885,7 +885,7 @@ fun GenReg.materialFx() {
         colors = listOf(col("felt", "Felt color (see-through = the element's)", 0x00D65A5A), col("thread", "Thread", 0xFFF6EBD0)),
     )
     fx(
-        ModType.LEATHER, "Leather", M, "Pebbled leather with a stitched edge.",
+        EffectType.LEATHER, "Leather", M, "Pebbled leather with a stitched edge.",
         listOf(size("Grain", 0.3f), b("stitch", "Stitches", true), amount(def = 0.85f), f("inset", "Stitches from the edge", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
             val gs = (0.006f + p("size") * 0.03f) * u; val stitch = p("stitch") > 0.5f; val sd = 0.025f * u * p("inset"); val thread = col("thread")
@@ -904,7 +904,7 @@ fun GenReg.materialFx() {
         colors = listOf(col("thread", "Thread", 0xFFF3E3C3)),
     )
     fx(
-        ModType.ENAMEL_PIN, "Enamel pin", M, "A shiny enamel pin: flat colors fenced by gold lines (Shines: a glint passes).",
+        EffectType.ENAMEL_PIN, "Enamel pin", M, "A shiny enamel pin: flat colors fenced by gold lines (Shines: a glint passes).",
         listOf(n("levels", "Color levels", 2, 8, 4, TrackHint.PLAIN), f("border", "Metal border", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Shines / loop", 0, 4, 1), f("fewer", "Fewer inner lines", 0.03f, 1.5f, 0.15f, TrackHint.CONTRAST), f("glitter", "Glitter", 0f, 1f, 0f, TrackHint.NOISE)),
         pass {
             val lv = i("levels").coerceAtLeast(2); val bw = 1.5f + p("border") * 0.025f * u; val metal = col("metal")
@@ -931,7 +931,7 @@ fun GenReg.materialFx() {
         colors = listOf(col("metal", "Metal", 0xFFE8C15A), col("glint", "Glint", 0xFFFFFFFF)),
     )
     fx(
-        ModType.PUFFY, "Puffy", M, "Inflated like a balloon: deeply rounded and shiny (Turns: the light goes around).",
+        EffectType.PUFFY, "Puffy", M, "Inflated like a balloon: deeply rounded and shiny (Turns: the light goes around).",
         listOf(f("bevel", "Puff", 0f, 1f, 0.6f, TrackHint.WIDTH), light(), amount(def = 1f), speed("Turns", -4, 4, 0), f("shine", "Highlight", 0f, 1f, 0.5f), f("gloss", "Highlight sharpness", 0.1f, 4f, 1f, TrackHint.SOFTNESS, "×%.2f"), f("smooth", "Smoothness", 0f, 1f, 0.5f, TrackHint.SOFTNESS)),
         pass {
             val bv = 3f + p("bevel") * 0.4f * rad; val ld = lightDeg()
@@ -949,7 +949,7 @@ fun GenReg.materialFx() {
         },
     )
     fx(
-        ModType.WET_GLOSS, "Wet gloss", M, "Wet and glossy with water drops sliding down.",
+        EffectType.WET_GLOSS, "Wet gloss", M, "Wet and glossy with water drops sliding down.",
         listOf(f("drops", "Drops", 0f, 1f, 0.5f), size("Drop size", 0.3f), speed("Slides / loop", 0, 4, 1), seed(), ang("light", "Light from", -120f), f("shine", "Shine", 0f, 2f, 0.7f, TrackHint.EXPOSURE), ch("dir", "Slides", 0, "Down", "Up")),
         pass {
             val s = (0.03f + p("size") * 0.1f) * u; val dens = p("drops"); val bv = 2f + 0.03f * u
@@ -982,7 +982,7 @@ fun GenReg.materialFx() {
         },
     )
     fx(
-        ModType.CRUMPLED, "Crumpled paper", M, "Crumpled and smoothed out again: folds catching the light (Turns: the light moves).",
+        EffectType.CRUMPLED, "Crumpled paper", M, "Crumpled and smoothed out again: folds catching the light (Turns: the light moves).",
         listOf(size("Folds", 0.4f), amount(def = 0.8f), speed("Turns", 0, 4, 0), seed(), ang("light", "Light from", -135f)),
         recolor {
             val s = (0.04f + p("size") * 0.2f) * u
@@ -996,7 +996,7 @@ fun GenReg.materialFx() {
         },
     )
     fx(
-        ModType.RUST, "Rust", M, "Patches of orange rust and pitted metal eating into it.",
+        EffectType.RUST, "Rust", M, "Patches of orange rust and pitted metal eating into it.",
         listOf(amount("Coverage", 0.5f), size("Patch size", 0.4f), seed(), ch("kind", "Grows", 0, "Rust", "Verdigris", "Moss", "Frost")),
         recolor {
             val ps = (0.05f + p("size") * 0.3f) * u
@@ -1013,7 +1013,7 @@ fun GenReg.materialFx() {
         },
     )
     fx(
-        ModType.SOAP_BUBBLE, "Soap bubble", M, "A soap bubble: see-through with swirling rainbow film (Swirls: the colors flow).",
+        EffectType.SOAP_BUBBLE, "Soap bubble", M, "A soap bubble: see-through with swirling rainbow film (Swirls: the colors flow).",
         listOf(f("clear", "See-through", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Swirls", -4, 4, 1), f("bands", "Color bands", 0.2f, 4f, 1f, TrackHint.RAINBOW, "×%.2f")),
         pass {
             val bv = 2f + 0.5f * rad; val clr = p("clear"); val bands = 1.5f * p("bands")
@@ -1034,7 +1034,7 @@ fun GenReg.materialFx() {
         },
     )
     fx(
-        ModType.LAVA_ROCK, "Lava rock", M, "Black volcanic crust with glowing cracks (Throbs: the glow pulses).",
+        EffectType.LAVA_ROCK, "Lava rock", M, "Black volcanic crust with glowing cracks (Throbs: the glow pulses).",
         listOf(size("Crack size", 0.4f), f("width", "Crack width", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Throbs", 0, 8, 2), seed(), f("bright", "Crust brightness", 0f, 4f, 1f, TrackHint.EXPOSURE, "×%.1f")),
         recolor {
             val s = (0.03f + p("size") * 0.15f) * u; val cw = 0.02f + p("width") * 0.08f; val glowC = col("glow"); val hc = col("hot"); val br = p("bright"); val cr = col("crust"); val own = A(cr) > 0; val r1 = if (own) rf(cr) * 2.2f else 1.05f; val g1 = if (own) gf(cr) * 2.2f else 0.95f; val b1 = if (own) bf(cr) * 2.2f else 0.9f
@@ -1050,7 +1050,7 @@ fun GenReg.materialFx() {
         colors = listOf(col("glow", "Glow", 0xFFFF5A00), col("hot", "Hottest", 0xFFFFF3A0), col("crust", "Crust (see-through = as it is)", 0x004A3A5A)),
     )
     fx(
-        ModType.CRYSTAL, "Crystal facets", M, "Cut like a gem: tinted facets with sparkling edges.",
+        EffectType.CRYSTAL, "Crystal facets", M, "Cut like a gem: tinted facets with sparkling edges.",
         listOf(size("Facet size", 0.4f), amount(def = 0.7f), speed("Sparkles", 0, 8, 2), seed(), f("spread", "Hue spread", 0f, 360f, 40f, TrackHint.HUE, "%.0f°"), f("edge", "Edge light", 0f, 3f, 1f, TrackHint.WIDTH, "×%.1f")),
         recolor {
             val s = (0.03f + p("size") * 0.15f) * u

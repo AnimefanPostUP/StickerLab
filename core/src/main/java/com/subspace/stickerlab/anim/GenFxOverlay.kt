@@ -6,8 +6,8 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -22,10 +22,10 @@ private val CONFETTI_MARKS = intArrayOf(MarkShapes.DOT, MarkShapes.STAR, MarkSha
 
 /** Overlay effects of the fourth set: things drawn over (or around) the element, all looping. */
 fun GenReg.overlayFx() {
-    val O = ModGroup.OVERLAY
+    val O = EffectGroup.OVERLAY
     fun cnt(def: Int, max: Int = 80) = n("count", "Amount", 1, max, def, TrackHint.PLAIN)
     fx(
-        ModType.CONFETTI, "Confetti", O, "Colorful paper confetti tumbling down.",
+        EffectType.CONFETTI, "Confetti", O, "Colorful paper confetti tumbling down.",
         listOf(
             cnt(40, 300), size("Piece size", 0.3f), speed("Falls / loop", 1, 6, 1), seed(),
             ch("shape", "Shape", 0, "Paper", "Dots", "Stars", "Hearts", "Triangles", "Diamonds", "Snowflakes", "Mixed"),
@@ -57,7 +57,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Color (see-through = mixed)", 0x00FFFFFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.BUBBLES, "Soap bubbles", O, "Shiny bubbles floating up and wobbling.",
+        EffectType.BUBBLES, "Soap bubbles", O, "Shiny bubbles floating up and wobbling.",
         listOf(cnt(14, 50), size("Bubble size", 0.4f), speed("Rises / loop", 1, 6, 1), seed(), lineW(), lineSoft(),
             ch("dir", "Direction", 0, "Rising", "Sinking"), f("sway", "Wobble", 0f, 5f, 1f, TrackHint.PLAIN, "×%.2f")),
         draw { c, p ->
@@ -78,7 +78,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Bubble color (see-through = iridescent)", 0x00FFFFFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FIREFLIES, "Fireflies", O, "Little glowing bugs drifting and blinking.",
+        EffectType.FIREFLIES, "Fireflies", O, "Little glowing bugs drifting and blinking.",
         listOf(cnt(16, 60), size("Glow size", 0.3f), speed("Drift", 1, 4, 1), seed(), f("blink", "Blinking", 0f, 1f, 1f), f("halo", "Halo size", 0f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("range", "Roaming", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
         draw { c, p ->
             val fr0 = frame; val s = (0.005f + p("size") * 0.02f) * u; val cc = col("color"); val other = col("color2")
@@ -102,7 +102,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Glow", 0xFFD4FF4A), col("color2", "Every other one (see-through = same)", 0x00FF9A30)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.EMBERS, "Embers", O, "Glowing embers rising and flickering out, from their hot color to their cooling one.",
+        EffectType.EMBERS, "Embers", O, "Glowing embers rising and flickering out, from their hot color to their cooling one.",
         listOf(cnt(30, 100), size("Ember size", 0.3f), speed("Rises / loop", 1, 6, 1), seed(), f("wind", "Wind", -1f, 1f, 0f), f("sway", "Swirl", 0f, 4f, 1f, TrackHint.PLAIN, "×%.2f"),
             f("streak", "Streaks", 0f, 1f, 0f, TrackHint.HEIGHT), f("reach", "Rise height", 0.2f, 1f, 1f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -130,7 +130,7 @@ fun GenReg.overlayFx() {
         blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.DUST_MOTES, "Dust in the light", O, "Tiny specks floating slowly in a sunbeam.",
+        EffectType.DUST_MOTES, "Dust in the light", O, "Tiny specks floating slowly in a sunbeam.",
         listOf(cnt(50, 400), speed("Drift", 1, 4, 1), seed(), size("Speck size", 0.25f), f("range", "Drift distance", 0f, 5f, 1f, TrackHint.WIDTH, "×%.2f"),
             ch("shape", "Specks", 0, "Dots", "Sparkles", "Hairs")),
         draw { c, p ->
@@ -156,7 +156,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Specks", 0xFFFFF4D6)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LENS_DROPS, "Raindrops on lens", O, "Drops of water on the glass, running down now and then.",
+        EffectType.LENS_DROPS, "Raindrops on lens", O, "Drops of water on the glass, running down now and then.",
         listOf(cnt(12, 40), size("Drop size", 0.4f), speed("Runs / loop", 1, 4, 1), seed(), lineW(), lineSoft(),
             f("running", "Share that run", 0f, 1f, 0.34f), f("trail", "Trail length", 0f, 1.6f, 1f, TrackHint.HEIGHT, "×%.2f"), f("long", "Drop stretch", 0.5f, 2.5f, 1f, TrackHint.HEIGHT, "×%.2f")),
         draw { c, p ->
@@ -180,7 +180,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Water tint", 0x30A8D8FF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.BOKEH_LIGHTS, "Bokeh lights", O, "Soft out-of-focus light circles drifting and breathing.",
+        EffectType.BOKEH_LIGHTS, "Bokeh lights", O, "Soft out-of-focus light circles drifting and breathing.",
         listOf(cnt(12, 40), size("Circle size", 0.5f), speed("Drift", 1, 4, 1), b("rainbow", "Colorful", true), seed(), lineW(), lineSoft(),
             ch("shape", "Shape", 0, "Circles", "Hexagons", "Hearts", "Stars", "Diamonds"), ang("turn", "Turn", 0f), f("fill", "Fill", 0f, 2f, 1f, TrackHint.OPACITY, "×%.2f")),
         draw { c, p ->
@@ -214,7 +214,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Light color", 0xFFFFD9A0)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LETTERBOX, "Cinema bars", O, "Black movie bars slide in at top and bottom (Breathes: they move in and out).",
+        EffectType.LETTERBOX, "Cinema bars", O, "Black movie bars slide in at top and bottom (Breathes: they move in and out).",
         listOf(f("amount", "Bar height", 0f, 0.4f, 0.12f, TrackHint.WIDTH), speed("Breathes", 0, 4, 0),
             ch("sides", "Bars", 0, "Top and bottom", "Left and right", "All around", "Top only", "Bottom only"), f("soft", "Soft edge", 0f, 1f, 0f, TrackHint.SOFTNESS)),
         draw { c, p ->
@@ -239,7 +239,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Bars", 0xFF000000)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.GLITTER_RAIN, "Glitter rain", O, "Sparkling glitter falling and catching the light.",
+        EffectType.GLITTER_RAIN, "Glitter rain", O, "Sparkling glitter falling and catching the light.",
         listOf(
             cnt(60, 400), speed("Falls / loop", 1, 6, 1), seed(), size("Flake size", 0.25f),
             ch("shape", "Shape", 0, "Squares", "Stars", "Dots", "Hearts", "Sparkles", "Snowflakes"),
@@ -266,7 +266,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Glitter", 0xFFFFC94A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.BALLOONS, "Balloons", O, "Party balloons floating up past the element.",
+        EffectType.BALLOONS, "Balloons", O, "Party balloons floating up past the element.",
         listOf(
             cnt(6, 40), size("Balloon size", 0.4f), speed("Rises / loop", 1, 4, 1), seed(), lineW(), lineSoft(),
             ch("shape", "Shape", 0, "Round", "Hearts", "Stars"),
@@ -298,7 +298,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Color (see-through = mixed)", 0x00FFFFFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FIREWORKS, "Fireworks", O, "Bursts of sparks blooming and fading.",
+        EffectType.FIREWORKS, "Fireworks", O, "Bursts of sparks blooming and fading.",
         listOf(
             cnt(4, 24), size("Burst size", 0.5f), speed("Bursts / loop", 1, 4, 1), seed(),
             ch("shape", "Sparks", 0, "Dots", "Stars", "Hearts", "Streaks"), n("sparks", "Sparks per burst", 6, 48, 18, TrackHint.PLAIN),
@@ -355,7 +355,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Color (see-through = mixed)", 0x00FFFFFF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.THUNDER_FLASH, "Thunder flash", O, "Lightning flashes the scene with a jagged bolt.",
+        EffectType.THUNDER_FLASH, "Thunder flash", O, "Lightning flashes the scene with a jagged bolt.",
         listOf(amount(def = 0.8f), speed("Strikes / loop", 1, 4, 1), seed(), n("bolts", "Bolts", 1, 5, 1, TrackHint.PLAIN),
             f("jag", "Jaggedness", 0f, 3f, 1f, TrackHint.PLAIN, "×%.2f"), f("lineW", "Line thickness", 0.2f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("lineSoft", "Line softness", 0f, 1f, 0f, TrackHint.SOFTNESS)),
         draw { c, p ->
@@ -379,7 +379,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Bolt", 0xFFFFFFFF), col("sky", "Flash", 0xFFEAF2FF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.DRIFTING_CLOUDS, "Drifting clouds", O, "Puffy clouds sailing across in front.",
+        EffectType.DRIFTING_CLOUDS, "Drifting clouds", O, "Puffy clouds sailing across in front.",
         listOf(cnt(3, 10), size("Cloud size", 0.5f), speed("Crossings", 1, 4, 1), seed(), ch("dir", "Direction", 0, "To the right", "To the left"),
             f("height", "Where", -0.5f, 0.5f, 0f, TrackHint.HEIGHT), f("opacity", "Cloud thickness", 0.1f, 1f, 0.86f, TrackHint.OPACITY), f("bob", "Bobbing", 0f, 1f, 0f)),
         draw { c, p ->
@@ -397,7 +397,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Cloud", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.PAPER_PLANES, "Paper planes", O, "Paper planes gliding by in loops and swoops.",
+        EffectType.PAPER_PLANES, "Paper planes", O, "Paper planes gliding by in loops and swoops.",
         listOf(cnt(3, 10), size("Plane size", 0.4f), speed("Flights", 1, 4, 1), seed(), lineW(), lineSoft(),
             ch("dir", "Direction", 0, "To the right", "To the left"), f("swoop", "Swoop", 0f, 4f, 1f, TrackHint.HEIGHT, "×%.2f"), f("trail", "Flight trail", 0f, 1f, 0f)),
         draw { c, p ->
@@ -436,7 +436,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Paper", 0xFFFFFFFF), col("edge", "Folds", 0xFF8899AA)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.BUTTERFLIES, "Butterflies", O, "Butterflies fluttering around the element.",
+        EffectType.BUTTERFLIES, "Butterflies", O, "Butterflies fluttering around the element.",
         listOf(cnt(4, 16), size("Butterfly size", 0.4f), speed("Laps", 1, 4, 1), seed(), n("flaps", "Wing beats / loop", 1, 24, 8),
             f("orbit", "Circle size", 0.3f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("flat", "Circle shape (flat to tall)", 0.1f, 1.5f, 0.8f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -458,7 +458,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Wings (see-through = mixed)", 0x00FF8A30)), blend = ModBlend.OVER, clip = false, anchor = "Center",
     )
     fx(
-        ModType.CODE_RAIN, "Code rain", O, "Falling columns of green glyphs, hacker style.",
+        EffectType.CODE_RAIN, "Code rain", O, "Falling columns of green glyphs, hacker style.",
         listOf(n("count", "Columns", 4, 60, 20, TrackHint.PLAIN), speed("Falls / loop", 1, 6, 1), seed(),
             ch("glyphs", "Glyphs", 0, "Katakana and code", "Ones and zeros", "Digits", "Letters", "Card suits"),
             n("tail", "Tail length", 2, 30, 12, TrackHint.HEIGHT), ch("dir", "Direction", 0, "Falling", "Rising")),
@@ -492,7 +492,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Glyphs", 0xFF35FF6A), col("head", "Leading glyph", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.RAINBOW_ARC, "Rainbow arc", O, "A rainbow arching behind the element (Shimmer: the colors pulse).",
+        EffectType.RAINBOW_ARC, "Rainbow arc", O, "A rainbow arching behind the element (Shimmer: the colors pulse).",
         listOf(f("amount", "Opacity", 0f, 1f, 0.8f), size("Size", 0.6f), speed("Shimmer", 0, 4, 0), lineW(), lineSoft(), f("sweep", "Arc", 60f, 360f, 180f, TrackHint.ANGLE, "%.0f°"), ang("turn", "Turn", 0f),
             ch("palette", "Colors", 0, "Rainbow", "Pastel", "Sunset", "My color's shades"), f("gap", "Gaps", 0f, 2f, 0f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -520,7 +520,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "My color", 0xFF4DA6FF)), blend = ModBlend.BEHIND, clip = false, anchor = "Center",
     )
     fx(
-        ModType.PULSE_RINGS, "Pulse rings", O, "Rings rippling out from the element like a signal.",
+        EffectType.PULSE_RINGS, "Pulse rings", O, "Rings rippling out from the element like a signal.",
         listOf(n("count", "Rings", 1, 6, 3, TrackHint.PLAIN), size("Reach", 0.5f), speed("Pulses", 1, 6, 1), lineW(), lineSoft(), ch("shape", "Shape", 0, "Circles", "Squares", "Diamonds", "Hexagons", "Hearts", "Stars"),
             ch("dir", "Direction", 0, "Outward", "Inward"), ang("turn", "Turn", 0f)),
         draw { c, p ->
@@ -553,7 +553,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Rings", 0xFF4DE1FF), col("color2", "Fades to (see-through = off)", 0x00FF3EA5)), blend = ModBlend.BEHIND, clip = false, anchor = "Center",
     )
     fx(
-        ModType.ATOM_ORBITS, "Atom orbits", O, "Electrons whizzing around the element on tilted orbits.",
+        EffectType.ATOM_ORBITS, "Atom orbits", O, "Electrons whizzing around the element on tilted orbits.",
         listOf(n("count", "Orbits", 1, 5, 3, TrackHint.PLAIN), size("Orbit size", 0.5f), speed("Laps", 1, 6, 1), lineW(), lineSoft(), f("flat", "Orbit roundness", 0.05f, 1f, 0.3f, TrackHint.HEIGHT), ang("turn", "Turn", 0f),
             n("electrons", "Electrons per orbit", 1, 6, 1, TrackHint.PLAIN), f("dot", "Electron size", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
         draw { c, p ->
@@ -574,7 +574,7 @@ fun GenReg.overlayFx() {
         colors = listOf(col("color", "Orbits", 0xFF63E6FF), col("color2", "Electrons (see-through = same)", 0x00FFE14D)), blend = ModBlend.OVER, clip = false, anchor = "Center",
     )
     fx(
-        ModType.SHOOTING_STARS, "Shooting stars", O, "Stars streaking across with glowing tails.",
+        EffectType.SHOOTING_STARS, "Shooting stars", O, "Stars streaking across with glowing tails.",
         listOf(cnt(3, 12), ang("angle", "Direction", 30f), speed("Streaks / loop", 1, 4, 1), seed(), f("length", "Tail length", 0.2f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("thick", "Thickness", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f"),
             ch("head", "Head", 0, "Dot", "Star", "Sparkle", "Heart")),
         draw { c, p ->

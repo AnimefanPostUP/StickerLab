@@ -34,15 +34,15 @@ import com.subspace.stickerlab.data.Joint
 import com.subspace.stickerlab.data.KeySettings
 import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.data.Migration
-import com.subspace.stickerlab.data.ModSpace
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectSpace
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.OutputSettings
 import com.subspace.stickerlab.data.ParticleSpecs
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.TimeCurve
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.ceil
@@ -1022,17 +1022,17 @@ class BenchActivity : Activity() {
         )
     }
 
-    private fun st(id: String, mo: MotionSettings, mods: List<VisualMod> = emptyList(), parent: String? = null, tr: Transform = Transform()) =
+    private fun st(id: String, mo: MotionSettings, mods: List<Effect> = emptyList(), parent: String? = null, tr: Transform = Transform()) =
         Element(id = id, name = id, kind = ElementKind.IMAGE, image = "s", parentId = parent, motion = mo, mods = mods, transform = tr)
 
     private fun doc(frames: Int, vararg els: Element) = AnimDoc(version = 2, output = OutputSettings(frames = frames), elements = els.toList())
 
-    private val rig = Rig(
+    private val boneSystem = BoneSystem(
         joints = listOf(Joint("j0", 0f, 0.22f), Joint("j1", 0f, 0f), Joint("j2", 0f, -0.22f)),
         bones = listOf(Bone("b0", "j0", "j1", stiffness = 0.35f, spring = 0.6f), Bone("b1", "j1", "j2", stiffness = 0.2f, spring = 0.7f)),
     )
 
-    private fun mod(t: ModType) = VisualMod.create(t).let { if (t == ModType.CAPTION || t == ModType.TRIGGERED) it.copy(text = "HELLO") else it }
+    private fun mod(t: EffectType) = Effect.create(t).let { if (t == EffectType.CAPTION || t == EffectType.TRIGGERED) it.copy(text = "HELLO") else it }
 
     private fun scenes(f: Int): List<Pair<String, AnimDoc>> = listOf(
         "still (no motion)" to doc(f, st("a", MotionSettings())),
@@ -1048,29 +1048,29 @@ class BenchActivity : Activity() {
             *Array(12) { i -> st("s$i", MotionSettings(), tr = Transform(x = 0.15f + 0.06f * i, y = 0.2f + 0.05f * i, size = 0.25f)) },
             st("m", motions(3)),
         ),
-        "trail 3mo" to doc(f, st("a", motions(3), listOf(mod(ModType.TRAIL)))),
-        "motion blur 3mo" to doc(f, st("a", motions(3), listOf(mod(ModType.MOTION_BLUR)))),
-        "afterimage 3mo" to doc(f, st("a", motions(3), listOf(mod(ModType.AFTERIMAGE)))),
-        "bend/jiggle 3mo" to doc(f, st("a", motions(3), listOf(mod(ModType.BEND))).copy(rig = rig)),
-        "glow 3mo" to doc(f, st("a", motions(3), listOf(mod(ModType.GLOW)))),
-        "glow still" to doc(f, st("a", MotionSettings(), listOf(mod(ModType.GLOW)))),
-        "stack glow+outline+trail" to doc(f, st("a", motions(3), listOf(ModType.GLOW, ModType.OUTLINE, ModType.TRAIL, ModType.HUE_CYCLE).map { mod(it) })),
-        "particles+glow" to doc(f, Element(id = "p", name = "p", kind = ElementKind.PARTICLES, particles = ParticleSpecs.PRESETS.first().second, mods = listOf(mod(ModType.GLOW)))),
+        "trail 3mo" to doc(f, st("a", motions(3), listOf(mod(EffectType.TRAIL)))),
+        "motion blur 3mo" to doc(f, st("a", motions(3), listOf(mod(EffectType.MOTION_BLUR)))),
+        "afterimage 3mo" to doc(f, st("a", motions(3), listOf(mod(EffectType.AFTERIMAGE)))),
+        "bend/jiggle 3mo" to doc(f, st("a", motions(3), listOf(mod(EffectType.BEND))).copy(boneSystem = boneSystem)),
+        "glow 3mo" to doc(f, st("a", motions(3), listOf(mod(EffectType.GLOW)))),
+        "glow still" to doc(f, st("a", MotionSettings(), listOf(mod(EffectType.GLOW)))),
+        "stack glow+outline+trail" to doc(f, st("a", motions(3), listOf(EffectType.GLOW, EffectType.OUTLINE, EffectType.TRAIL, EffectType.HUE_CYCLE).map { mod(it) })),
+        "particles+glow" to doc(f, Element(id = "p", name = "p", kind = ElementKind.PARTICLES, particles = ParticleSpecs.PRESETS.first().second, mods = listOf(mod(EffectType.GLOW)))),
         "particles per-particle fx" to doc(f, Element(
             id = "pp", name = "pp", kind = ElementKind.PARTICLES, particles = ParticleSpecs.PRESETS.first().second,
-            mods = listOf(mod(ModType.HUE_CYCLE).copy(space = ModSpace.PER_PARTICLE)),
+            mods = listOf(mod(EffectType.HUE_CYCLE).copy(space = EffectSpace.PER_PARTICLE)),
         )),
         "camera fx" to doc(f, st("a", motions(3))).let { d ->
-            d.copy(camera = d.camera.copy(motion = motions(1), mods = listOf(mod(ModType.VIGNETTE), mod(ModType.TRAIL), mod(ModType.RGB_SPLIT))))
+            d.copy(camera = d.camera.copy(motion = motions(1), mods = listOf(mod(EffectType.VIGNETTE), mod(EffectType.TRAIL), mod(EffectType.RGB_SPLIT))))
         },
         "background+sticker" to doc(f,
-            Element(id = "bg", name = "bg", kind = ElementKind.BACKGROUND, pattern = BackdropSettings(on = true), mods = listOf(mod(ModType.VIGNETTE))),
-            st("a", motions(2), listOf(mod(ModType.SHADOW))).copy(blend = ElementBlend.MULTIPLY),
+            Element(id = "bg", name = "bg", kind = ElementKind.BACKGROUND, pattern = BackdropSettings(on = true), mods = listOf(mod(EffectType.VIGNETTE))),
+            st("a", motions(2), listOf(mod(EffectType.SHADOW))).copy(blend = ElementBlend.MULTIPLY),
         ),
     )
 
-    private fun effectScenes(f: Int): List<Pair<String, AnimDoc>> = ModType.entries.filter { runCatching { com.subspace.stickerlab.data.ModSpecs.spec(it) }.isSuccess }.map { type ->
-        type.name to doc(f, st("a", motions(3), listOf(mod(type))).let { if (type == ModType.BEND) it.copy(rig = rig) else it })
+    private fun effectScenes(f: Int): List<Pair<String, AnimDoc>> = EffectType.entries.filter { runCatching { com.subspace.stickerlab.data.EffectSpecs.spec(it) }.isSuccess }.map { type ->
+        type.name to doc(f, st("a", motions(3), listOf(mod(type))).let { if (type == EffectType.BEND) it.copy(boneSystem = boneSystem) else it })
     }
 
     companion object { private const val TAG = "StickerLabBench" }

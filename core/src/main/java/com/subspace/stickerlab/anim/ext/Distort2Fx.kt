@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.asin
@@ -50,10 +50,10 @@ fun Gx.d2Phase(b: Int, count: Int): Float = when (i("order")) { 1 -> b / count.t
 
 /** Distort effects, set 2: lenses, projections, twirls and folds. */
 fun GenReg.distort2Fx() {
-    val D = ModGroup.DISTORT
+    val D = EffectGroup.DISTORT
 
     fx(
-        ModType.WATER_REFLECT_RIPPLE, "Water reflection ripple", D, "A reflection below the element with ripples running through it.",
+        EffectType.WATER_REFLECT_RIPPLE, "Water reflection ripple", D, "A reflection below the element with ripples running through it.",
         listOf(amount(def = 0.5f), size("Reflection length", 0.6f), speed("Ripples", 0, 8, 2),
             ch("side", "Reflection", 0, "Below", "Above", "Left", "Right"), f("gap", "Gap", 0f, 0.3f, 0f, TrackHint.WIDTH), f("strength", "Reflection strength", 0f, 1f, 0.65f, TrackHint.OPACITY), f("wave", "Ripple width", 0.02f, 0.25f, 0.06f, TrackHint.WIDTH)),
         warpT({ when (i("side")) { 1 -> 180f; 2 -> 90f; 3 -> -90f; else -> 0f } }) {
@@ -78,7 +78,7 @@ fun GenReg.distort2Fx() {
         clip = false,
     )
     fx(
-        ModType.PINCH_ROAM, "Pinch roam", D, "A pinch that wanders around the anchor on a loop path.",
+        EffectType.PINCH_ROAM, "Pinch roam", D, "A pinch that wanders around the anchor on a loop path.",
         listOf(amount(def = 0.6f), size("Pinch size", 0.4f), f("path", "Path size", 0f, 1f, 0.6f), speed("Loops", 1, 4, 1),
             warpShape("Pinch shape"), roam(1), warpShade()),
         warpT {
@@ -97,7 +97,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.LENS_SWAP, "Lens swap", D, "Cycles between wide-angle, normal and telephoto geometry.",
+        EffectType.LENS_SWAP, "Lens swap", D, "Cycles between wide-angle, normal and telephoto geometry.",
         listOf(amount(def = 0.7f), f("dwell", "Hold each lens", 0f, 0.9f, 0.4f), speed("Cycles", 0, 4, 1),
             f("range", "Zoom range", 0f, 2f, 1f, TrackHint.PLAIN, "×%.2f"), warpShade("Dark corners")),
         warpT {
@@ -113,7 +113,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.ANAMORPHIC_SQUEEZE, "Anamorphic squeeze", D, "A horizontal squeeze that breathes in and out, bending the top and bottom edges.",
+        EffectType.ANAMORPHIC_SQUEEZE, "Anamorphic squeeze", D, "A horizontal squeeze that breathes in and out, bending the top and bottom edges.",
         listOf(amount(def = 0.5f), f("bend", "Edge bend", 0f, 1f, 0.3f), speed("Breaths", 0, 6, 1),
             warpTurn("Angle"), b("flip", "The other way round", false)),
         warpT {
@@ -129,7 +129,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.PANINI_PROJECT, "Panini projection", D, "Wide-angle panini projection: verticals stay straight while the sides bend in.",
+        EffectType.PANINI_PROJECT, "Panini projection", D, "Wide-angle panini projection: verticals stay straight while the sides bend in.",
         listOf(amount(def = 0.8f), f("dist", "Compression", 0f, 2f, 1f), size("Field of view", 0.5f), speed("Breaths", 0, 6, 1), warpTurn("Angle")),
         warpT {
             val m = amt * pulse(); val d = p("dist"); val fl = (0.35f + 1.2f * (1f - p("size"))) * rad
@@ -149,7 +149,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.STEREO_PLANET, "Stereographic planet", D, "The element wrapped into a tiny planet around the anchor (or a tunnel).",
+        EffectType.STEREO_PLANET, "Stereographic planet", D, "The element wrapped into a tiny planet around the anchor (or a tunnel).",
         listOf(amount(def = 1f), size("Planet size", 0.5f), b("inv", "Tunnel", false), speed("Spins", 0, 4, 1),
             ang("angle", "Turn", 0f), n("repeat", "Repeats around", 1, 6, 1, TrackHint.PLAIN), b("mirror", "Mirrored seam", false)),
         warp {
@@ -172,7 +172,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.MIRRORBALL_WARP, "Mirror ball", D, "The element reflected on a turning disco ball of mirror tiles.",
+        EffectType.MIRRORBALL_WARP, "Mirror ball", D, "The element reflected on a turning disco ball of mirror tiles.",
         listOf(amount("Sparkle", 0.6f), size("Ball size", 0.5f), n("tiles", "Tiles", 6, 30, 14, TrackHint.PLAIN), speed("Turns", 0, 4, 1),
             warpTurn("Axis angle"), f("edge", "Tile joints", 0f, 1f, 0.35f)),
         warpT {
@@ -200,7 +200,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.DROPLET_LENS_GRID, "Droplet lens grid", D, "A grid of tiny water droplets, each showing the scene upside down.",
+        EffectType.DROPLET_LENS_GRID, "Droplet lens grid", D, "A grid of tiny water droplets, each showing the scene upside down.",
         listOf(amount(def = 0.6f), size("Drop size", 0.35f), speed("Wobbles", 0, 6, 1), seed(),
             ch("layout", "Layout", 0, "Grid", "Bricks"), ch("view", "Seen in the drops", 0, "Upside down", "Upright"), f("fill", "Drops fill the grid", 0.4f, 1.1f, 1f, TrackHint.WIDTH, "×%.2f"), warpShade()),
         warpT {
@@ -223,7 +223,7 @@ fun GenReg.distort2Fx() {
         clip = false,
     )
     fx(
-        ModType.PEEPHOLE_FISH, "Peephole", D, "Extreme door-viewer fisheye with a dark rim, drifting slightly.",
+        EffectType.PEEPHOLE_FISH, "Peephole", D, "Extreme door-viewer fisheye with a dark rim, drifting slightly.",
         listOf(amount(def = 0.7f), size("Hole size", 0.6f), speed("Drift", 0, 4, 1),
             warpShape("Hole shape"), f("drift", "Drift size", 0f, 5f, 1f, TrackHint.PLAIN, "×%.2f"), warpShade("Dark rim")),
         warpT {
@@ -242,7 +242,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.WATER_GLASS_BEND, "Water glass", D, "Seen through a glass of water: flipped and magnified below the sloshing water line.",
+        EffectType.WATER_GLASS_BEND, "Water glass", D, "Seen through a glass of water: flipped and magnified below the sloshing water line.",
         listOf(amount(def = 0.8f), size("Glass width", 0.45f), f("level", "Water level", 0f, 1f, 0.35f), speed("Sloshes", 0, 6, 1),
             f("slosh", "Slosh height", 0f, 4f, 1f, TrackHint.PLAIN, "×%.2f"), warpTurn("Glass tilt"), warpShade()),
         warpT {
@@ -270,7 +270,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.PRISM_SPLIT_SHIFT, "Prism split", D, "The element repeated through a faceted prism, the copies turning together.",
+        EffectType.PRISM_SPLIT_SHIFT, "Prism split", D, "The element repeated through a faceted prism, the copies turning together.",
         listOf(amount(def = 0.6f), n("facets", "Facets", 3, 8, 5, TrackHint.PLAIN), size("Center facet", 0.3f), speed("Turns", 0, 4, 1),
             ang("angle", "Angle", 0f), f("breath", "Copies breathe", 0f, 1f, 0.25f), warpShade("Edge light")),
         warpT {
@@ -292,7 +292,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.CYL_LENS_SLIDE, "Cylinder lens slide", D, "A vertical glass bar sliding across and magnifying what is under it.",
+        EffectType.CYL_LENS_SLIDE, "Cylinder lens slide", D, "A vertical glass bar sliding across and magnifying what is under it.",
         listOf(amount(def = 0.6f), size("Bar width", 0.3f), speed("Passes", 0, 4, 1),
             n("bars", "Bars", 1, 5, 1, TrackHint.PLAIN), warpTurn("Direction"), warpShade()),
         warpT {
@@ -314,7 +314,7 @@ fun GenReg.distort2Fx() {
         clip = false,
     )
     fx(
-        ModType.KALEIDO_ZOOM, "Kaleido zoom", D, "A mirrored kaleidoscope that zooms endlessly inward.",
+        EffectType.KALEIDO_ZOOM, "Kaleido zoom", D, "A mirrored kaleidoscope that zooms endlessly inward.",
         listOf(amount("Zoom depth", 0.5f), n("mirrors", "Mirrors", 2, 12, 6, TrackHint.PLAIN), speed("Zooms", 0, 4, 1),
             ch("dir", "Direction", 0, "In", "Out"), n("turns", "Turns / zoom", -4, 4, 1), ang("angle", "Turn", 0f)),
         warp {
@@ -335,7 +335,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.DOUBLE_TWIRL, "Double twirl", D, "Two vortices side by side, swirling in opposite directions.",
+        EffectType.DOUBLE_TWIRL, "Double twirl", D, "Two vortices side by side, swirling in opposite directions.",
         listOf(amount(def = 0.6f), size("Vortex size", 0.45f), ang("angle", "Axis", 0f), speed("Swirls", 1, 6, 1),
             f("apart", "Distance apart", 0f, 1.5f, 0.5f), ch("way", "Swirl", 0, "Opposite ways", "The same way")),
         warp {
@@ -360,7 +360,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.SPIRAL_ZOOM_OUT, "Spiral zoom", D, "A spiral twist with a zoom that swells out from the center.",
+        EffectType.SPIRAL_ZOOM_OUT, "Spiral zoom", D, "A spiral twist with a zoom that swells out from the center.",
         listOf(amount(def = 0.6f), size("Reach", 0.5f), speed("Spirals", 1, 6, 1),
             f("twist", "Twist", -3f, 3f, 1f, TrackHint.ANGLE, "×%.2f"), f("zoom", "Zoom", -0.5f, 3f, 1f, TrackHint.WIDTH, "×%.2f")),
         warp {
@@ -376,7 +376,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.WHIRLPOOL_DRAIN, "Whirlpool drain", D, "The element swirls down into a drain at the center, then refills.",
+        EffectType.WHIRLPOOL_DRAIN, "Whirlpool drain", D, "The element swirls down into a drain at the center, then refills.",
         listOf(amount("Swirl", 0.6f), size("Pool size", 0.6f), speed("Drains", 1, 4, 1),
             b("flip", "Swirl the other way", false), f("hole", "Drain size", 0f, 1.5f, 0.6f, TrackHint.WIDTH), warpShade()),
         warpT {
@@ -393,7 +393,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.TORNADO_COLUMN, "Tornado column", D, "A tall spinning column of twist rising up through the element.",
+        EffectType.TORNADO_COLUMN, "Tornado column", D, "A tall spinning column of twist rising up through the element.",
         listOf(amount(def = 0.7f), size("Width", 0.35f), speed("Rises", 1, 6, 1),
             f("taper", "Narrower at the bottom", -0.9f, 0.9f, 0.6f), warpTurn("Angle"), warpShade()),
         warpT {
@@ -417,7 +417,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.TWIST_BANDS, "Twist bands", D, "Horizontal bands each twisting around the vertical axis by their own amount.",
+        EffectType.TWIST_BANDS, "Twist bands", D, "Horizontal bands each twisting around the vertical axis by their own amount.",
         listOf(amount(def = 0.6f), n("bands", "Bands", 2, 16, 6, TrackHint.PLAIN), speed("Twists", 1, 6, 1), seed(),
             ch("order", "Order", 0, "Random", "Wave", "Every other one"), warpTurn("Angle"), warpShade()),
         warpT {
@@ -434,7 +434,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.PAGE_CURL_LOOP, "Page curl loop", D, "A page curl rolls across again and again, revealing the same page beneath.",
+        EffectType.PAGE_CURL_LOOP, "Page curl loop", D, "A page curl rolls across again and again, revealing the same page beneath.",
         listOf(amount("Shadow", 0.6f), size("Curl radius", 0.3f), ang("angle", "Direction", 0f), speed("Pages", 1, 4, 1),
             b("back", "Rolls back again", false), f("paper", "Back of the page", -0.6f, 0.6f, 0.1f, TrackHint.EXPOSURE)),
         warp {
@@ -461,7 +461,7 @@ fun GenReg.distort2Fx() {
         clip = false,
     )
     fx(
-        ModType.CYL_ROLL, "Cylinder roll", D, "The element wrapped around a turning cylinder, repeating as it rolls.",
+        EffectType.CYL_ROLL, "Cylinder roll", D, "The element wrapped around a turning cylinder, repeating as it rolls.",
         listOf(amount("Shading", 0.6f), size("Radius", 0.5f), speed("Rolls", 0, 4, 1),
             warpTurn("Direction"), f("shine", "Highlight at", -1f, 1f, -0.45f)),
         warpT {
@@ -481,7 +481,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.ORIGAMI_CREASE, "Origami crease", D, "Sharp creases cut the element into triangles that shift and catch the light.",
+        EffectType.ORIGAMI_CREASE, "Origami crease", D, "Sharp creases cut the element into triangles that shift and catch the light.",
         listOf(amount(def = 0.5f), size("Fold size", 0.4f), speed("Shifts", 1, 6, 1), seed(),
             ch("cut", "Creases", 0, "Triangles", "Slanted triangles", "Squares"), warpTurn("Angle"), warpShade()),
         warpT {
@@ -504,7 +504,7 @@ fun GenReg.distort2Fx() {
         clip = false,
     )
     fx(
-        ModType.CUBE_CORNER, "Cube corner fold", D, "The element bent around the corner of a cube, its two faces turning in perspective.",
+        EffectType.CUBE_CORNER, "Cube corner fold", D, "The element bent around the corner of a cube, its two faces turning in perspective.",
         listOf(amount(def = 0.6f), size("Perspective", 0.5f), speed("Turns", 0, 6, 1),
             b("inner", "Inside corner", false), warpTurn("Angle"), warpShade()),
         warpT {
@@ -525,7 +525,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.FAN_FOLD, "Fan fold", D, "Radial pleats like a paper fan, folding and gathering around a pivot.",
+        EffectType.FAN_FOLD, "Fan fold", D, "Radial pleats like a paper fan, folding and gathering around a pivot.",
         listOf(amount(def = 0.6f), n("pleats", "Pleats", 4, 32, 12, TrackHint.PLAIN), speed("Folds", 0, 6, 1), warpTurn("Direction"), warpShade()),
         warpT {
             val pv = anchorAt(0.5f, 0.95f); val px = pv.x; val py = pv.y
@@ -544,7 +544,7 @@ fun GenReg.distort2Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.CURTAIN_PLEATS, "Curtain pleats", D, "Vertical drapes with soft shading, the hem swaying gently.",
+        EffectType.CURTAIN_PLEATS, "Curtain pleats", D, "Vertical drapes with soft shading, the hem swaying gently.",
         listOf(amount(def = 0.5f), n("pleats", "Pleats", 2, 20, 7, TrackHint.PLAIN), speed("Sways", 0, 6, 1),
             f("sway", "Hem sway", 0f, 4f, 1f, TrackHint.PLAIN, "×%.2f"), warpTurn("Angle"), warpShade()),
         warpT {
@@ -561,7 +561,7 @@ fun GenReg.distort2Fx() {
         clip = false,
     )
     fx(
-        ModType.SPHERE_SLIDE, "Sphere slide", D, "The element wrapped on a sphere, sliding across its surface.",
+        EffectType.SPHERE_SLIDE, "Sphere slide", D, "The element wrapped on a sphere, sliding across its surface.",
         listOf(amount("Shading", 0.6f), size("Sphere size", 0.6f), ang("angle", "Tilt", 0f), speed("Slides", 0, 4, 1),
             n("repeat", "Repeats around", 1, 4, 1, TrackHint.PLAIN), b("mirror", "Mirrored seam", false)),
         warp {

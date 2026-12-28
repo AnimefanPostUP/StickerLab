@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import com.subspace.stickerlab.data.NodeDefaults
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /**
  * The results of many nodes of one Node effect from a single run of its graph, for the node
@@ -14,7 +14,7 @@ import com.subspace.stickerlab.data.VisualMod
  * [ids] at once ([NodeCpu.views]) and the others draw theirs.
  *
  * Only on the CPU (where pictures this small are drawn), and not for graphs drawn in passes
- * (Repeat) or with grab passes; whatever it does not do is drawn as usual.
+ * (Repeat) or with grab writes; whatever it does not do is drawn as usual.
  */
 class NodeViews(private val mod: String, private val ids: List<String>) {
     companion object {
@@ -38,8 +38,8 @@ class NodeViews(private val mod: String, private val ids: List<String>) {
         private set
 
     /** Draws effect [m]'s previewed node into [c]; false = not one of [ids] or not possible here. */
-    internal fun draw(fx: Effects, m: VisualMod, ctx: ModContext, c: Canvas): Boolean {
-        if (given || m.id != mod || fx !is ModRenderer) return false
+    internal fun draw(fx: Effects, m: Effect, ctx: EffectContext, c: Canvas): Boolean {
+        if (given || m.id != mod || fx !is EffectRenderer) return false
         val g0 = m.graph ?: NodeDefaults.graph
         val id = g0.view ?: g0.nodes.firstOrNull { it.type == NodeLib.OUTPUT }?.id ?: return false
         if (id !in ids) return false
@@ -55,7 +55,7 @@ class NodeViews(private val mod: String, private val ids: List<String>) {
         return true
     }
 
-    private fun compute(fx: Effects, m: VisualMod, g: NodeGraph, ctx: ModContext): Map<String, IntArray>? {
+    private fun compute(fx: Effects, m: Effect, g: NodeGraph, ctx: EffectContext): Map<String, IntArray>? {
         val plan = NodePlans.ofViews(g, m, ids)
         if (plan.repeat >= 0 || plan.grabs.isNotEmpty() || plan.ir.images.any { it is ImgSrc.Grab || it is ImgSrc.Buffer }) return null
         val env = NodeEnv(fx, m, ctx)

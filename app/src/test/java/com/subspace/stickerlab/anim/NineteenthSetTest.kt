@@ -6,9 +6,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
-import com.subspace.stickerlab.data.ModSpecs
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectSpecs
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,22 +38,22 @@ class NineteenthSetTest {
         return b
     }
 
-    private val types = ModType.entries.filter { it.ordinal >= ModType.SPOT_STAGE.ordinal && it.ordinal <= ModType.LASER_TRACER.ordinal }
+    private val types = EffectType.entries.filter { it.ordinal >= EffectType.SPOT_STAGE.ordinal && it.ordinal <= EffectType.LASER_TRACER.ordinal }
     private val themes = listOf(
-        "spotlights" to (ModType.SPOT_STAGE to ModType.SPOT_ZOOM),
-        "lasers" to (ModType.LASER_FAN to ModType.LASER_TRACER),
+        "spotlights" to (EffectType.SPOT_STAGE to EffectType.SPOT_ZOOM),
+        "lasers" to (EffectType.LASER_FAN to EffectType.LASER_TRACER),
     )
 
     /** Failing spotlight only sputters in part of each cycle, which the sample times miss. */
-    private val followsElement = setOf(ModType.SPOT_FAILING)
+    private val followsElement = setOf(EffectType.SPOT_FAILING)
 
-    private fun render(type: ModType, src: Bitmap, t: Float): Bitmap {
+    private fun render(type: EffectType, src: Bitmap, t: Float): Bitmap {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val ctx = ModContext(
+        val ctx = EffectContext(
             size, size, t, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 30f, RectF(50f, 55f, 110f, 115f),
             drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
         )
-        ModRenderer(size, size).apply(listOf(VisualMod.create(type)), ctx).draw(Canvas(out), 0f, 0f, null)
+        EffectRenderer(size, size).apply(listOf(Effect.create(type)), ctx).draw(Canvas(out), 0f, 0f, null)
         return out
     }
 
@@ -74,7 +74,7 @@ class NineteenthSetTest {
     @Test fun sixtyAllListed() {
         assertEquals(60, types.size)
         assertEquals(60, themes.sumOf { (_, r) -> r.second.ordinal - r.first.ordinal + 1 })
-        for (t in types) assertTrue("$t has no label", ModSpecs.spec(t).label.isNotBlank())
+        for (t in types) assertTrue("$t has no label", EffectSpecs.spec(t).label.isNotBlank())
     }
 
     @Test fun everyEffectMovesAndLoops() {
@@ -107,7 +107,7 @@ class NineteenthSetTest {
                     sc.drawRect(x + j * size, y + 14f, x + (j + 1) * size, y + 14f + size, bg)
                     sc.drawBitmap(render(type, src, t), x + j * size, y + 14f, null)
                 }
-                sc.drawText(ModSpecs.spec(type).label, x + 3f, y + 11f, tp)
+                sc.drawText(EffectSpecs.spec(type).label, x + 3f, y + 11f, tp)
             }
             File("build/render-check/nineteenth-$name.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }

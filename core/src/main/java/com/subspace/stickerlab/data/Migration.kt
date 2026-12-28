@@ -46,8 +46,8 @@ object Migration {
     }
 
     /** Pattern [b] as a Background effect (its basic variation, colors, speed, size, angle, opacity). */
-    fun backgroundMod(b: BackdropSettings, id: String = Ids.new("fx")) = VisualMod(
-        id = id, type = ModType.BACKGROUND, label = b.pattern.label, opacity = b.opacity,
+    fun backgroundMod(b: BackdropSettings, id: String = Ids.new("fx")) = Effect(
+        id = id, type = EffectType.BACKGROUND, label = b.pattern.label, opacity = b.opacity,
         params = mapOf(
             "style" to (com.subspace.stickerlab.anim.BgStyles.BASICS + b.pattern.ordinal).toFloat(),
             "speed" to b.speed.toFloat(), "scale" to b.scale, "angle" to b.angle,
@@ -57,7 +57,7 @@ object Migration {
 
     /** Background [e] restyled to pattern [b]: its first Background effect replaced (else one added first). */
     fun withPattern(e: Element, b: BackdropSettings): Element {
-        val i = e.mods.indexOfFirst { it.type == ModType.BACKGROUND }
+        val i = e.mods.indexOfFirst { it.type == EffectType.BACKGROUND }
         if (i < 0) return e.copy(mods = listOf(backgroundMod(b)) + e.mods, pattern = BackdropSettings())
         val m = backgroundMod(b, e.mods[i].id)
         return e.copy(mods = e.mods.toMutableList().also { it[i] = m }, pattern = BackdropSettings())
@@ -95,8 +95,8 @@ object Migration {
         )
     }
 
-    fun keyMod(k: KeySettings) = VisualMod(
-        id = Ids.new("fx"), type = ModType.COLOR_KEY,
+    fun keyMod(k: KeySettings) = Effect(
+        id = Ids.new("fx"), type = EffectType.COLOR_KEY,
         params = mapOf(
             "tolerance" to k.tolerance, "softness" to k.softness,
             "contiguous" to if (k.contiguous) 1f else 0f, "invert" to if (k.invert) 1f else 0f,
@@ -134,25 +134,25 @@ object Migration {
     }
 
     /** The fixed color effects of version 1 as a stack of effects (same order as the old renderer). */
-    fun colorMods(c: ColorSettings): List<VisualMod> {
-        val out = ArrayList<VisualMod>()
-        fun add(type: ModType, on: Boolean, params: Map<String, Float>, colors: Map<String, Int> = emptyMap()) {
-            out += VisualMod(id = Ids.new("fx"), type = type, on = on && c.on, params = params, colors = colors)
+    fun colorMods(c: ColorSettings): List<Effect> {
+        val out = ArrayList<Effect>()
+        fun add(type: EffectType, on: Boolean, params: Map<String, Float>, colors: Map<String, Int> = emptyMap()) {
+            out += Effect(id = Ids.new("fx"), type = type, on = on && c.on, params = params, colors = colors)
         }
         if (c.saturation != 0f || c.contrast != 0f || c.brightness != 0f) {
-            add(ModType.ADJUST, true, mapOf("brightness" to c.brightness, "contrast" to c.contrast, "saturation" to c.saturation))
+            add(EffectType.ADJUST, true, mapOf("brightness" to c.brightness, "contrast" to c.contrast, "saturation" to c.saturation))
         }
-        if (c.hueCycle.on) add(ModType.HUE_CYCLE, true, mapOf("amount" to c.hueCycle.amount, "speed" to c.hueCycle.speed.toFloat()))
-        if (c.strobe.on) add(ModType.STROBE, true, mapOf("amount" to c.strobe.amount, "speed" to c.strobe.speed.toFloat()))
-        if (c.invert.on) add(ModType.INVERT_FLASH, true, mapOf("amount" to c.invert.amount, "speed" to c.invert.speed.toFloat()))
+        if (c.hueCycle.on) add(EffectType.HUE_CYCLE, true, mapOf("amount" to c.hueCycle.amount, "speed" to c.hueCycle.speed.toFloat()))
+        if (c.strobe.on) add(EffectType.STROBE, true, mapOf("amount" to c.strobe.amount, "speed" to c.strobe.speed.toFloat()))
+        if (c.invert.on) add(EffectType.INVERT_FLASH, true, mapOf("amount" to c.invert.amount, "speed" to c.invert.speed.toFloat()))
         if (c.rainbow.on) {
-            add(ModType.RAINBOW, true, mapOf("amount" to c.rainbow.amount, "speed" to c.rainbow.speed.toFloat(), "width" to c.rainbow.extra, "angle" to c.rainbowAngle))
+            add(EffectType.RAINBOW, true, mapOf("amount" to c.rainbow.amount, "speed" to c.rainbow.speed.toFloat(), "width" to c.rainbow.extra, "angle" to c.rainbowAngle))
         }
-        if (c.tint.on) add(ModType.TINT_PULSE, true, mapOf("amount" to c.tint.amount, "speed" to c.tint.speed.toFloat()), mapOf("color" to c.tintArgb))
+        if (c.tint.on) add(EffectType.TINT_PULSE, true, mapOf("amount" to c.tint.amount, "speed" to c.tint.speed.toFloat()), mapOf("color" to c.tintArgb))
         return out
     }
 
-    fun patternMod(bd: BackdropSettings, keyed: Boolean): VisualMod {
+    fun patternMod(bd: BackdropSettings, keyed: Boolean): Effect {
         val blend = when (bd.blend) {
             PatternBlend.NORMAL -> ModBlend.OVER
             PatternBlend.COLOR -> ModBlend.COLOR
@@ -160,8 +160,8 @@ object Migration {
             PatternBlend.SCREEN -> ModBlend.SCREEN
             PatternBlend.OVERLAY -> ModBlend.OVERLAY
         }
-        return VisualMod(
-            id = Ids.new("fx"), type = ModType.PATTERN,
+        return Effect(
+            id = Ids.new("fx"), type = EffectType.PATTERN,
             blend = if (keyed) ModBlend.BEHIND else blend,
             opacity = bd.opacity, clip = !keyed,
             params = mapOf(

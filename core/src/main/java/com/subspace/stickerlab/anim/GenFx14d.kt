@@ -7,8 +7,8 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -47,12 +47,12 @@ private inline fun along14(lo: Float, hi: Float, m: Float, v: Float, cycle: Int,
 private fun salt14(cell: Int, variant: Int = 0) = cell * 7919 + variant * 104729
 
 fun GenReg.fourteenthFxD() {
-    val L = ModGroup.LIGHT
-    val O = ModGroup.OVERLAY
+    val L = EffectGroup.LIGHT
+    val O = EffectGroup.OVERLAY
 
     // ---- flashes & alerts (screen space) -------------------------------------------------------------
     fx(
-        ModType.DAMAGE_FLASH, "Damage flash", L,
+        EffectType.DAMAGE_FLASH, "Damage flash", L,
         "Taking a hit: the view jolts, flashes red and the red edges fade out again.",
         listOf(amount(def = 0.7f), speed("Hits / loop", 1, 6, 2), f("shake", "Jolt", 0f, 4f, 1f)),
         draw { c, p ->
@@ -66,7 +66,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("color", "Color", 0xFFE0141E)), clip = false,
     )
     fx(
-        ModType.DIP_TO_BLACK, "Dip to black", L,
+        EffectType.DIP_TO_BLACK, "Dip to black", L,
         "The view fades smoothly to a solid color, holds there for a moment, and fades back in.",
         listOf(amount("Darkness", 1f), hold(0.2f), speed("Dips / loop", 1, 4, 1), ch("mode", "Closes as", 0, "Fade", "Iris", "Wipe")),
         draw { c, p ->
@@ -92,7 +92,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("color", "Color", 0xFF000000)), clip = false,
     )
     fx(
-        ModType.PAPARAZZI, "Paparazzi", L,
+        EffectType.PAPARAZZI, "Paparazzi", L,
         "Camera flashes go off all around, each a quick white starburst that lights up the scene.",
         listOf(n("count", "Flashes", 2, 30, 10, TrackHint.PLAIN), size("Flash size", 0.4f), speed("Rounds / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
@@ -113,7 +113,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("color", "Flash", 0xFFFFFFFF), col("halo", "Halo", 0xFFDDEBFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.MAGIC_BURST, "Magic burst", L,
+        EffectType.MAGIC_BURST, "Magic burst", L,
         "A magical transformation flash: turning rays of light and sparkles burst from the element and the view goes white.",
         listOf(amount(def = 0.7f), n("count", "Rays", 4, 24, 12, TrackHint.PLAIN), speed("Bursts / loop", 1, 4, 1), seed(), f("width", "Ray width", 0.05f, 0.9f, 0.35f, TrackHint.WIDTH), f("turn", "Ray turning", -360f, 360f, 90f, TrackHint.ANGLE), n("sparks", "Sparkles", 0, 48, 16, TrackHint.PLAIN)),
         draw { c, p ->
@@ -137,7 +137,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("color", "Light", 0xFFFFB8EC)), clip = false,
     )
     fx(
-        ModType.HAZARD_ALERT, "Hazard alert", L,
+        EffectType.HAZARD_ALERT, "Hazard alert", L,
         "Yellow and black hazard stripes scroll along the top and bottom while the edges pulse amber and a warning sign blinks.",
         listOf(size("Stripe height", 0.35f), amount("Glow", 0.6f), speed("Scrolls / loop", 1, 6, 1), ch("where", "Stripes on", 0, "Top and bottom", "Sides", "All around"), b("sign", "Warning sign", true)),
         draw { c, p ->
@@ -177,7 +177,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("color", "Stripes", 0xFFFFC21A), col("dark", "Other stripes", 0xFF141414)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.SPOTTED, "Spotted!", L,
+        EffectType.SPOTTED, "Spotted!", L,
         "A big red exclamation mark pops up above the element as the edges flash red, like a guard in a stealth game spotting you.",
         listOf(size("Mark size", 0.5f), amount("Flash", 0.5f), speed("Times / loop", 1, 4, 1), lineW(), lineSoft(), ch("symbol", "Mark", 0, "!", "?", "!!")),
         draw { c, p ->
@@ -202,7 +202,7 @@ fun GenReg.fourteenthFxD() {
 
     // ---- weather & sky -------------------------------------------------------------------------------
     fx(
-        ModType.SANDSTORM, "Sandstorm", O,
+        EffectType.SANDSTORM, "Sandstorm", O,
         "A sandstorm blows across: drifting clouds of dust and streaks of grit racing sideways.",
         listOf(amount(def = 0.6f), n("count", "Grit", 10, 200, 80, TrackHint.PLAIN), speed("Gusts / loop", 1, 6, 1), seed(), lineW(), lineSoft(),
             ch("dir", "Blows", 0, "To the right", "To the left"), f("clouds", "Dust clouds", 0f, 3f, 1f, TrackHint.OPACITY, "×%.2f"), f("length", "Grit length", 0.3f, 8f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -248,7 +248,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("color", "Sand", 0xFFD9B27A), col("grit", "Dark grit", 0xFF6B4A2A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.ASH_FALL, "Falling ash", O,
+        EffectType.ASH_FALL, "Falling ash", O,
         "Grey ash flakes drift and tumble down through a smoky haze, a few still glowing.",
         listOf(n("count", "Flakes", 10, 150, 60, TrackHint.PLAIN), size("Flake size", 0.35f), amount("Haze", 0.35f), speed("Falls / loop", 1, 4, 1), seed(), f("wind", "Wind slant", -1f, 1f, 0f), f("embers", "Glowing share", 0f, 1f, 0.12f)),
         draw { c, p ->
@@ -269,7 +269,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("haze", "Haze", 0xFF6E6560), col("ember", "Embers", 0xFFFF6A1A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.RAIN_SOAKED, "Rain-soaked", O,
+        EffectType.RAIN_SOAKED, "Rain-soaked", O,
         "Soaked by rain: the element looks wet and dark, beaded with shiny drops, and drops run down it leaving wet trails.",
         listOf(amount("Wetness", 0.6f), size("Drop size", 0.35f), n("count", "Running drops", 0, 30, 8, TrackHint.PLAIN), speed("Runs / loop", 1, 4, 1), seed(),
             f("beads", "Beads", 0f, 1f, 0.35f, TrackHint.NOISE), f("dark", "Darker when wet", 0f, 0.8f, 0.22f, TrackHint.EXPOSURE), f("trail", "Trail length", 0.03f, 1f, 0.35f, TrackHint.HEIGHT).copy(visible = { k -> k("count") > 0f })),
@@ -306,7 +306,7 @@ fun GenReg.fourteenthFxD() {
         clip = false,
     )
     fx(
-        ModType.METEOR_STRIKE, "Meteor strike", O,
+        EffectType.METEOR_STRIKE, "Meteor strike", O,
         "A blazing meteor streaks down beside the element and hits with a flash, a shockwave and flying debris.",
         listOf(size("Meteor size", 0.4f), ch("side", "Lands", 0, "Right", "Left"), speed("Strikes / loop", 1, 4, 1), seed(), lineW(), lineSoft(), n("debris", "Debris", 0, 60, 14, TrackHint.PLAIN)),
         draw { c, p ->
@@ -340,7 +340,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("color", "Fire", 0xFFFF8A2A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.WINDY_DAY, "Windy day", O,
+        EffectType.WINDY_DAY, "Windy day", O,
         "Leaves and paper scraps whip across in the wind, spinning, with swooshing gust lines.",
         listOf(n("count", "Pieces", 3, 60, 18, TrackHint.PLAIN), size("Piece size", 0.35f), speed("Gusts / loop", 1, 6, 1), seed(), lineW(), lineSoft(), ch("dir", "Blows", 0, "Rightward", "Leftward"), n("gusts", "Gust lines", 0, 16, 5, TrackHint.PLAIN)),
         draw { c, p ->
@@ -367,7 +367,7 @@ fun GenReg.fourteenthFxD() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.TUMBLEWEED, "Tumbleweed", O,
+        EffectType.TUMBLEWEED, "Tumbleweed", O,
         "Tumbleweeds bounce and roll past along the ground, kicking up little puffs of dust.",
         listOf(n("count", "Tumbleweeds", 1, 4, 2, TrackHint.PLAIN), size("Size", 0.4f), speed("Rolls / loop", 1, 4, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
@@ -394,7 +394,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("color", "Twigs", 0xFF8A6A3A), col("dust", "Dust", 0xFFC8B28C)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.DOWNPOUR, "Downpour", O,
+        EffectType.DOWNPOUR, "Downpour", O,
         "Heavy rain pours down over everything and splashes in little crowns on the element's top edges.",
         listOf(amount("Rain", 0.6f), f("dense", "Splashes", 0f, 1f, 0.5f), speed("Falls / loop", 1, 6, 2), seed(),
             f("length", "Drop length", 0.3f, 5f, 1f, TrackHint.HEIGHT, "×%.2f"), f("slant", "Slant", -1f, 1f, 0f, TrackHint.ANGLE), f("splash", "Splash size", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -434,7 +434,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("color", "Rain", 0xFFCFE3F5)), clip = false,
     )
     fx(
-        ModType.SUN_SHOWER, "Sunshower", O,
+        EffectType.SUN_SHOWER, "Sunshower", O,
         "Rain falls through warm sunlight: golden streaks, glinting drops and a glow from the sunny corner.",
         listOf(n("count", "Drops", 10, 150, 60, TrackHint.PLAIN), amount("Sun glow", 0.6f), speed("Falls / loop", 1, 6, 2), seed(), lineW(), lineSoft(), f("slant", "Rain slant", -0.6f, 0.6f, 0.15f)),
         draw { c, p ->
@@ -474,7 +474,7 @@ fun GenReg.fourteenthFxD() {
 
     // ---- floating & party ----------------------------------------------------------------------------
     fx(
-        ModType.DANDELION_SEEDS, "Dandelion seeds", O,
+        EffectType.DANDELION_SEEDS, "Dandelion seeds", O,
         "Fluffy dandelion seeds float up and drift sideways on the breeze, gently swaying.",
         listOf(n("count", "Seeds", 3, 60, 18, TrackHint.PLAIN), size("Seed size", 0.4f), speed("Drifts / loop", 1, 4, 1), seed(), lineW(), lineSoft(), ch("dir", "Float", 0, "Up", "Down")),
         draw { c, p ->
@@ -499,7 +499,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("color", "Fluff", 0xFFFFFFFF), col("seed", "Seed", 0xFF8A6A3A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.PARTY_POPPERS, "Party poppers", O,
+        EffectType.PARTY_POPPERS, "Party poppers", O,
         "Party poppers in the bottom corners go off, blasting confetti and curly streamers up into the air.",
         listOf(n("count", "Confetti", 10, 150, 60, TrackHint.PLAIN), size("Piece size", 0.3f), speed("Pops / loop", 1, 4, 1), seed(), lineW(), lineSoft(), ch("source", "Poppers", 0, "Both corners", "Left", "Right"), f("spread", "Spread", 0f, 2f, 1f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -533,7 +533,7 @@ fun GenReg.fourteenthFxD() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.CANDY_RAIN, "Candy rain", O,
+        EffectType.CANDY_RAIN, "Candy rain", O,
         "Wrapped sweets and lollipops tumble down from the sky in bright colors.",
         listOf(n("count", "Candies", 3, 80, 24, TrackHint.PLAIN), size("Candy size", 0.35f), speed("Falls / loop", 1, 6, 1), seed(), lineW(), lineSoft(), ch("kind", "Sweets", 0, "Mixed", "Wrapped", "Lollipops")),
         draw { c, p ->
@@ -561,7 +561,7 @@ fun GenReg.fourteenthFxD() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.JELLYFISH, "Jellyfish", O,
+        EffectType.JELLYFISH, "Jellyfish", O,
         "See-through glowing jellyfish drift upward, their bells pulsing and their tentacles trailing.",
         listOf(n("count", "Jellyfish", 1, 20, 6, TrackHint.PLAIN), size("Size", 0.4f), speed("Rises / loop", 1, 4, 1), seed(), lineW(), lineSoft(), n("arms", "Tentacles", 1, 10, 5, TrackHint.PLAIN), f("trail", "Tentacle length", 0.3f, 3f, 1f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -588,7 +588,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("color", "Glow", 0xFF9AD8FF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.BIRDS_FLYING, "Flying birds", O,
+        EffectType.BIRDS_FLYING, "Flying birds", O,
         "A loose flock of birds flaps across the sky.",
         listOf(n("count", "Birds", 1, 15, 7, TrackHint.PLAIN), size("Bird size", 0.35f), ch("dir", "Flying", 0, "Right", "Left"), speed("Passes / loop", 1, 4, 1), seed(), lineW(), lineSoft(), ch("formation", "Formation", 0, "V", "Line", "Scattered")),
         draw { c, p ->
@@ -612,7 +612,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("color", "Birds", 0xFF1E1E24)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FISH_SCHOOL, "School of fish", O,
+        EffectType.FISH_SCHOOL, "School of fish", O,
         "A school of little fish swims past, wiggling their tails and weaving up and down together.",
         listOf(n("count", "Fish", 3, 40, 14, TrackHint.PLAIN), size("Fish size", 0.35f), speed("Passes / loop", 1, 4, 1), seed(), ch("dir", "Swimming", 0, "Right", "Left")),
         draw { c, p ->
@@ -633,7 +633,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("a", "First", 0xFFFF9F3A), col("b", "Second", 0xFF3AC7FF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.POPCORN, "Popcorn", O,
+        EffectType.POPCORN, "Popcorn", O,
         "Popcorn kernels pop up from the bottom, tumble through the air and drop back down.",
         listOf(n("count", "Pieces", 3, 80, 25, TrackHint.PLAIN), size("Piece size", 0.35f), speed("Pops / loop", 1, 4, 1), seed(), f("height", "Pop height", 0.2f, 1.5f, 1f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -655,7 +655,7 @@ fun GenReg.fourteenthFxD() {
 
     // ---- patterns & backdrops ------------------------------------------------------------------------
     fx(
-        ModType.SILHOUETTE_WALLPAPER, "Silhouette wallpaper", O,
+        EffectType.SILHOUETTE_WALLPAPER, "Silhouette wallpaper", O,
         "Behind the element: a wallpaper of its own little silhouettes in rows, slowly scrolling.",
         listOf(size("Copy size", 0.35f), f("gap", "Spacing", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Scrolls / loop", -3, 3, 1),
             ang(label = "Copies turned", def = 0f), ch("dir", "Scrolls", 0, "Slanted", "Sideways", "Up and down").copy(visible = { k -> k("speed") != 0f }), b("two", "Second color", false)),
@@ -678,7 +678,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("bg", "Background", 0xFFFFE3EC), col("fg", "Copies", 0xFFFFB3CA), col("fg2", "Every other row", 0xFF9FD8FF)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SHAPE_RIPPLES, "Shape ripples", O,
+        EffectType.SHAPE_RIPPLES, "Shape ripples", O,
         "The background is filled with outlines of the element's shape rippling outward in two colors.",
         listOf(size("Band width", 0.35f), speed("Ripples / loop", -6, 6, 1),
             f("share", "Color balance", -0.45f, 0.45f, 0f, TrackHint.WIDTH), f("soft", "Soft bands", 0f, 1f, 0f, TrackHint.SOFTNESS), f("fade", "Fades outward", 0f, 1f, 0f, TrackHint.OPACITY)),
@@ -698,7 +698,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("a", "First", 0xFF2B2D6E), col("b", "Second", 0xFF4AD0C7)), clip = false,
     )
     fx(
-        ModType.BLOB_BACKDROP, "Blob backdrop", O,
+        EffectType.BLOB_BACKDROP, "Blob backdrop", O,
         "A soft organic blob wobbles behind the element with a colored shadow and a few orbiting dots.",
         listOf(size("Blob size", 0.5f), f("wobble", "Wobble", 0f, 1f, 0.5f, TrackHint.NOISE), speed("Wobbles / loop", 0, 4, 1), n("dots", "Orbiting dots", 0, 12, 3, TrackHint.PLAIN)),
         draw { c, p ->
@@ -725,7 +725,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("a", "Blob", 0xFFFFD45C), col("b", "Shadow", 0xFFFF7A9C)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.COLOR_BACKDROP, "Color-matched backdrop", O,
+        EffectType.COLOR_BACKDROP, "Color-matched backdrop", O,
         "A soft background made from the element's own colors, its blurry color pools slowly drifting.",
         listOf(amount("Brightness", 0.4f), f("sat", "Saturation", 0f, 2f, 1.2f, TrackHint.SATURATION), speed("Drifts / loop", 0, 4, 1),
             f("spread", "Pools apart", 0.1f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("blend", "Colors run together", 0.05f, 6f, 1f, TrackHint.SOFTNESS, "×%.2f")),
@@ -770,7 +770,7 @@ fun GenReg.fourteenthFxD() {
         clip = false,
     )
     fx(
-        ModType.STUDIO_BACKDROP, "Studio backdrop", O,
+        EffectType.STUDIO_BACKDROP, "Studio backdrop", O,
         "A seamless photo-studio backdrop: a wall curving into the floor, a soft light behind the element and a shadow under it.",
         listOf(amount("Light", 0.6f), f("horizon", "Floor line", 0f, 1f, 0.75f, TrackHint.HEIGHT), speed("Breathes / loop", 0, 4, 0), f("shadow", "Floor shadow", 0f, 1f, 0.35f, TrackHint.OPACITY)),
         draw { c, p ->
@@ -787,7 +787,7 @@ fun GenReg.fourteenthFxD() {
         colors = listOf(col("color", "Backdrop", 0xFFDCD6CF)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.WORD_WALLPAPER, "Word wallpaper", O,
+        EffectType.WORD_WALLPAPER, "Word wallpaper", O,
         "Behind the element: rows of a big repeated word, alternately filled and outlined, sliding in opposite directions.",
         listOf(size("Text size", 0.35f), speed("Slides / loop", -4, 4, 1), ch("style", "Rows", 0, "Alternating", "All filled", "All outlined")),
         draw { c, p ->

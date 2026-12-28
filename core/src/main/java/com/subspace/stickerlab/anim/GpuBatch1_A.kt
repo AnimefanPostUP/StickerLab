@@ -7,12 +7,12 @@ import com.subspace.stickerlab.anim.GpuBatch1.port
 import com.subspace.stickerlab.anim.GpuBatch1.portMore
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The ports of `ext/Batch1AFx.kt`; A, B, C hold the values of each effect's k1... function. */
 internal object GpuBatch1_A {
-    val RECOLORS: Map<ModType, Port> = mapOf(
-        ModType.MESH_POSTER to port("""
+    val RECOLORS: Map<EffectType, Port> = mapOf(
+        EffectType.MESH_POSTER to port("""
     float2 q = float2(x + 0.5, y + 0.5);
     float sum = 0.0; float3 acc = float3(0.0);
     for (int j = 0; j < 4; j++) {
@@ -27,7 +27,7 @@ internal object GpuBatch1_A {
     float3 o = acc / sum * (0.28 + 0.85 * stp) + max(0.0, stp - 0.75) * 0.5;
     return mix(c, float4(clamp(o, 0.0, 1.0), c.a), clamp(C.z, 0.0, 1.0));""", listOf("c1", "c2", "c3", "c4")) { k1Mesh() },
 
-        ModType.VAPOR_GRID_SKIN to port("""
+        EffectType.VAPOR_GRID_SKIN to port("""
     float px = x + 0.5; float py = y + 0.5;
     float line = 0.0; float3 lc = c_cyan.rgb;
     if (py > A.x) {
@@ -55,8 +55,8 @@ internal object GpuBatch1_A {
 
     )
 
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.THERMAL_CAMERA_PAL to portMore("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.THERMAL_CAMERA_PAL to portMore("""
     float4 c = here(p);
     // what is written over the picture (the scale, the sight, the readout) is there outside the shape too
     float3 mk = float3(0.0); float ma = 0.0;
@@ -104,7 +104,7 @@ float3 therm(float v) {
 }
 """ + DIG, { g -> g.thermal1().forEachIndexed { k, c -> color4("th$k", c) } }) { k1Thermal() },
 
-        ModType.DUOTONE_OFFSET to port("""
+        EffectType.DUOTONE_OFFSET to port("""
     float4 s1 = here(p); float4 s2 = smp(x + 0.5 - A.x, y + 0.5 - A.y);
     if (s1.a <= 0.0 && s2.a <= 0.0) return half4(0);
     float k1 = s1.a * cl1((A.w - lum(s1.rgb)) * 2.2);
@@ -112,7 +112,7 @@ float3 therm(float v) {
     float3 o = c_paper.rgb * (1.0 - k1 * (1.0 - c_ink1.rgb)) * (1.0 - k2 * (1.0 - c_ink2.rgb));
     return fin(s1, float4(o, max(s1.a, s2.a)), A.z);""", listOf("ink1", "ink2", "paper"), H) { k1Duo() },
 
-        ModType.SWISS_GRID to port("""
+        EffectType.SWISS_GRID to port("""
 $SKIP
     float gx = (x + 0.5 - A.x) / A.z; float gy = (y + 0.5 - A.y) / A.w;
     float cols = B.x; float rows = B.y; float m = B.z; float st = B.w;
@@ -138,7 +138,7 @@ $SKIP
     }
     return fin(s, float4(o, s.a), C.x);""", listOf("paper", "ink", "accent", "second", "warm"), H) { k1Swiss() },
 
-        ModType.BRUTALIST_BLOCK to port("""
+        EffectType.BRUTALIST_BLOCK to port("""
 $SKIP
     float px = x + 0.5; float py = y + 0.5;
     float ox = (bnd.x + bnd.z) * 0.5; float oy = (bnd.y + bnd.w) * 0.5;
@@ -165,7 +165,7 @@ float hAt(float px, float py) {
 }
 """) { k1Brutal() },
 
-        ModType.RISO_MISPRINT to port("""
+        EffectType.RISO_MISPRINT to port("""
     float3 o = c_paper.rgb; float al = 0.0;
     for (int j = 0; j < 3; j++) {
         float2 off = j == 0 ? A.xy : (j == 1 ? A.zw : B.xy);
@@ -182,7 +182,7 @@ float hAt(float px, float py) {
     if (al <= 0.0) return half4(0);
     return fin(here(p), float4(o, al), amt);""", listOf("pink", "blue", "yellow", "paper"), H) { k1Riso() },
 
-        ModType.ISO_CUBES to port("""
+        EffectType.ISO_CUBES to port("""
     float r = A.x; float colW = r * 1.732; float rowH = r * 1.5;
     float ox = (bnd.x + bnd.z) * 0.5; float oy = (bnd.y + bnd.w) * 0.5;
     float px = x + 0.5 - ox; float py = y + 0.5 - oy;
@@ -218,7 +218,7 @@ float hAt(float px, float py) {
     if (!got && me.a <= 0.0) return half4(0);
     return fin(me, o, A.w);""", emptyList(), H) { k1Iso() },
 
-        ModType.PIXEL_ISO to port("""
+        EffectType.PIXEL_ISO to port("""
 $SKIP
     float tw = A.x; float px0 = A.y; float th = tw * 0.5;
     float ox = (bnd.x + bnd.z) * 0.5; float oy = (bnd.y + bnd.w) * 0.5;
@@ -239,7 +239,7 @@ $SKIP
     else if (fa < 0.12 || fb < 0.12) add += 0.22;
     return fin(s, float4(clamp(q * k + add, 0.0, 1.0), s.a), A.w);""", emptyList(), H) { k1PixelIso() },
 
-        ModType.VOXEL_TOWERS to port("""
+        EffectType.VOXEL_TOWERS to port("""
     float cw = A.x; float rd = A.y; float hm = A.z;
     float ox = (bnd.x + bnd.z) * 0.5; float oy = (bnd.y + bnd.w) * 0.5;
     float px = x + 0.5 - ox; float py = y + 0.5 - oy;
@@ -275,7 +275,7 @@ $SKIP
     if (o.a <= 0.0 && me.a <= 0.0) return half4(0);
     return fin(me, o, B.x);""", emptyList(), H) { k1Voxel() },
 
-        ModType.BARCODE_ART to port("""
+        EffectType.BARCODE_ART to port("""
 $SKIP
     float pitch = A.x; float2 mid = float2(bnd.x + bnd.z, bnd.y + bnd.w) * 0.5;
     float2 q = tn1(float2(x + 0.5, y + 0.5) - mid, B.xy);
@@ -294,7 +294,7 @@ $SKIP
     }
     return fin(s, float4(o, s.a), A.w);""", listOf("ink", "paper", "laser"), H) { k1Bar() },
 
-        ModType.QR_MOSAIC to port("""
+        EffectType.QR_MOSAIC to port("""
 $SKIP
     float m = A.x; float cols = A.y; float rows = A.z; float st = A.w;
     float half1 = min(cols, rows) >= 24.0 ? 3.0 : (min(cols, rows) >= 15.0 ? 2.0 : 1.0);
@@ -319,7 +319,7 @@ $SKIP
     }
     return fin(s, float4(o, s.a), B.w);""", listOf("ink", "paper"), H) { k1Qr() },
 
-        ModType.CIRCUIT_SKIN to port("""
+        EffectType.CIRCUIT_SKIN to port("""
 $SKIP
     float pitch = A.x; float tw = A.y;
     float ox = (bnd.x + bnd.z) * 0.5; float oy = (bnd.y + bnd.w) * 0.5;
@@ -350,7 +350,7 @@ $SKIP
     }
     return fin(s, float4(o, s.a), A.w);""", listOf("board", "copper", "pulse"), H) { k1Circuit() },
 
-        ModType.TOPO_MAP to port("""
+        EffectType.TOPO_MAP to port("""
 $SKIP
     float px = x + 0.5; float py = y + 0.5;
     float ox = (bnd.x + bnd.z) * 0.5; float oy = (bnd.y + bnd.w) * 0.5;
@@ -391,7 +391,7 @@ float hAt(float x, float y) {
 }
 """) { k1Topo() },
 
-        ModType.SHEET_MUSIC to port("""
+        EffectType.SHEET_MUSIC to port("""
 $SKIP
     float ls = A.x; float sw = A.y; float block = ls * 8.0;
     float ox = (bnd.x + bnd.z) * 0.5; float oy = (bnd.y + bnd.w) * 0.5;
@@ -429,7 +429,7 @@ $SKIP
     if (abs(x + 0.5 - A.z) < max(0.7, ls * 0.2)) o = mix(o, c_play.rgb, 0.6);
     return fin(s, float4(o, s.a), B.x);""", listOf("paper", "ink", "play"), H) { k1Sheet() },
 
-        ModType.SEISMOGRAPH to port("""
+        EffectType.SEISMOGRAPH to port("""
 $SKIP
     float gap = A.x; float sx = A.y;
     float ox = (bnd.x + bnd.z) * 0.5; float oy = (bnd.y + bnd.w) * 0.5;

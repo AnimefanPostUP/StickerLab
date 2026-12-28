@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -61,8 +61,8 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
 
     private fun blurR(g: Gx, k: Float) = max(1, (k * 0.035f * g.u + 0.5f).toInt())
 
-    val PORTS: Map<ModType, Port> = mapOf(
-        ModType.BURST_SMEAR to Port("""
+    val PORTS: Map<EffectType, Port> = mapOf(
+        EffectType.BURST_SMEAR to Port("""
     float4 s = here(p);
     if (a8(s) > 200.0) return o4(s.rgb, s.a);
     float dx = x + 0.5 - ctr.x; float dy = y + 0.5 - ctr.y; float dl = length(float2(dx, dy));
@@ -82,7 +82,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             val len = max(2f, (0.03f + g.p("length") * 0.35f) * g.u) * (if (g.sp == 0) 1f else 0.4f + 0.6f * g.pulse())
             f4("A", len, g.p("spiky"), g.i("rays").toFloat(), b(g.i("own") == 1)); color4("B", g.col("color"))
         },
-        ModType.SWIRL_SMEAR to Port("""
+        EffectType.SWIRL_SMEAR to Port("""
     float4 s = here(p);
     if (a8(s) > 200.0) return o4(s.rgb, s.a);
     float dx = x + 0.5 - ctr.x; float dy = y + 0.5 - ctr.y; float r = length(float2(dx, dy));
@@ -101,7 +101,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             val maxA = (0.1f + g.p("length") * 1.4f) * (if (g.sp < 0) -1f else 1f) * (0.75f + 0.25f * cos(TAU * g.n * g.t))
             f4("A", maxA, max(2f, g.u * 0.015f * g.p("ring")), g.p("uneven"), b(g.i("own") == 1)); color4("B", g.col("color"))
         },
-        ModType.JITTER_BLUR to Port("""
+        EffectType.JITTER_BLUR to Port("""
     float4 sum = float4(0.0);
     for (int k = 0; k <= 10; k++) {
         float f = float(k) / 10.0 - 0.5;
@@ -115,7 +115,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             val len = max(1f, g.amt * 0.06f * g.u * (1f - vr + vr * g.hash(st, 2)))
             f4("A", cos(a) * len, sin(a) * len)
         },
-        ModType.BOKEH_BLUR to Port("""
+        EffectType.BOKEH_BLUR to Port("""
     float4 bl = blurPm(x, y, A.x);
     if (bl.a <= 0.002) return half4(0);
     float3 c = bl.rgb / bl.a;
@@ -145,7 +145,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             f4("B", g.n * g.t, b(g.sp != 0), g.i("shape").toFloat(), g.p("bright"))
             color4("C", if (g.i("own") == 1) g.col("color") or (0xFF shl 24) else 0)
         },
-        ModType.BLUR_WAVE to Port("""
+        EffectType.BLUR_WAVE to Port("""
     float k = clamp(0.5 + B.y * (sin(T * ((B.x > 0.5 ? length(float2(x, y) - ctr) : x * A.x + y * A.y) / A.z - sp * t)) + B.z), 0.0, 1.0);
     float4 s = float4(content.eval(p));
     float4 o = s;
@@ -156,7 +156,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             f4("A", cos(a).toFloat(), sin(a).toFloat(), max(4f, (0.1f + g.p("size") * 0.8f) * g.u), blurR(g, g.amt).toFloat())
             f4("B", b(g.i("shape") == 1), 0.5f * g.p("hard"), g.p("bias"))
         },
-        ModType.FOCUS_SPOT to Port("""
+        EffectType.FOCUS_SPOT to Port("""
     float k = sm(A.z * (1.0 - B.y), A.z * (1.0 + B.y), shapeLen(x - A.x, y - A.y, B.x));
     if (B.z > 0.5) k = 1.0 - k;
     float4 s = float4(content.eval(p));
@@ -168,7 +168,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             f4("B", g.i("shape").toFloat(), g.p("soft"), b(g.i("flip") == 1))
             f4("A", at[0], at[1], g.rad * (0.2f + g.p("size") * 0.8f), blurR(g, g.amt).toFloat())
         },
-        ModType.CHROMA_BLUR to Port("""
+        EffectType.CHROMA_BLUR to Port("""
     float4 b1 = blurPm(x, y, A.x); float4 b2 = blurPm(x, y, A.y); float4 b3 = blurPm(x, y, A.z);
     float al = max(b1.a, max(b2.a, b3.a));
     if (al <= 0.002) return half4(0);
@@ -177,7 +177,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             f4("A", max(1, (g.amt * 0.04f * g.u * k * g.p("red")).toInt()).toFloat(), max(1, (g.amt * 0.015f * g.u * g.p("green")).toInt()).toFloat(),
                 max(1, (g.amt * 0.03f * g.u * (1.6f - k) * g.p("blue")).toInt()).toFloat())
         },
-        ModType.ASTIGMATISM to Port("""
+        EffectType.ASTIGMATISM to Port("""
     float sa = 0.0; float sr = 0.0; float sg = 0.0; float sb = 0.0; float lr = 0.0; float lg = 0.0; float lb = 0.0; float tw = 0.0;
     for (int k = -12; k <= 12; k++) {
         float fk = float(k);
@@ -201,7 +201,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             f4("A", cos(a).toFloat(), sin(a).toFloat(), max(1f, g.u * 0.006f) * g.p("length"), 0.9f - g.p("thresh") * 0.5f)
         },
         // ---- crafts & mosaics ----
-        ModType.QUILT to Port("""
+        EffectType.QUILT to Port("""
     float s = A.x; float pk = A.y;
     float ci = floor(x / s); float cj = floor(y / s);
     float4 avg = blockAvg(ci * s, cj * s, s);
@@ -221,7 +221,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             f4("A", max(4, ((0.04f + g.p("size") * 0.12f) * g.u + 0.5f).toInt()).toFloat(), g.p("pattern"), b(g.p("stitch") > 0.5f))
             color4("tc", g.col("thread"))
         },
-        ModType.TILE_MOSAIC to Port("""
+        EffectType.TILE_MOSAIC to Port("""
     float s = A.x; float gw = A.y;
     float ci = floor(x / s); float cj = floor(y / s);
     float4 avg = blockAvg(ci * s, cj * s, s);
@@ -236,7 +236,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             f4("B", 1.12f + 0.12f * (bevel - 1f), 0.85f - 0.15f * (bevel - 1f))
             color4("gc", g.col("grout"))
         },
-        ModType.BUTTON_ART to Port("""
+        EffectType.BUTTON_ART to Port("""
     float s = A.x; float br = A.y;
     float ci = floor(x / s); float cj = floor(y / s);
     float4 avg = blockAvg(ci * s, cj * s, s);
@@ -258,7 +258,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             f4("A", s.toFloat(), s * (0.5f - g.p("gap") * 0.12f), g.i("holes").toFloat(), g.i("shape").toFloat())
             color4("C", if (g.i("cloth") == 1) g.col("color") or (0xFF shl 24) else 0)
         },
-        ModType.PIN_ART to Port("""
+        EffectType.PIN_ART to Port("""
     float s = A.x;
     float3 cc = float3(0.0); float ca = 0.0;
     if (a8(at(x, y)) > 100.0) { cc = bd.rgb; ca = 1.0; }
@@ -284,7 +284,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             f4("B", b(g.i("own") == 1)); color4("bd", g.col("board"))
             color4("mc", g.col("color"))
         },
-        ModType.PEG_LIGHTS to Port("""
+        EffectType.PEG_LIGHTS to Port("""
     float s = A.x;
     float3 cc = float3(0.0); float ca = 0.0;
     if (a8(at(x, y)) > 100.0) { cc = bd.rgb; ca = 1.0; }
@@ -322,7 +322,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             color4("bd", g.col("board"))
         },
         // ---- print & paper ----
-        ModType.MIMEOGRAPH to Port("""
+        EffectType.MIMEOGRAPH to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float inking = max(0.0, 0.95 + (0.5 * gnoise(x / (A.z * 6.0), y / A.z, 3.0) - 0.25) * B.x);
@@ -336,7 +336,7 @@ void ballOver(inout float3 cc, inout float ca, float px, float py, float bx, flo
             f4("B", g.p("patchy")); color4("pap", g.col("paper"))
             color4("ink", g.col("ink"))
         },
-        ModType.FAX_PRINT to Port("""
+        EffectType.FAX_PRINT to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float px = A.x;

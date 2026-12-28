@@ -13,8 +13,8 @@ import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.graphics.Typeface
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -111,12 +111,12 @@ private fun Gx.lightOn(c: Canvas, p: Paint, r: RectF, x: Float, y: Float, rad: F
 }
 
 fun GenReg.twelfthFxA() {
-    val L = ModGroup.LIGHT
-    val F = ModGroup.FILTER
+    val L = EffectGroup.LIGHT
+    val F = EffectGroup.FILTER
 
     // ---- screen lights ----------------------------------------------------------------------------------
     fx(
-        ModType.LASER_SHOW, "Laser show", L,
+        EffectType.LASER_SHOW, "Laser show", L,
         "Thin laser beams fan out from the edge of the screen and sweep through the air, flickering to the beat.",
         listOf(
             amount(def = 0.8f), n("count", "Beams", 2, 24, 10, TrackHint.PLAIN), ch("from", "From", 0, "Bottom", "Top", "Corners"),
@@ -148,7 +148,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Laser", 0xFF39FF6A)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.TV_GLOW, "TV glow", L,
+        EffectType.TV_GLOW, "TV glow", L,
         "Watching TV in a dark room: a cool, flickering glow that changes color with every cut.",
         listOf(amount("Darkness", 0.6f), f("flicker", "Flicker", 0f, 1f, 0.5f), speed("Cuts / loop", 1, 16, 6), seed(), f("hue", "Color range", 0f, 1f, 0.5f), ch("from", "Glow from", 0, "Below", "Above", "Left", "Right")),
         draw { c, p ->
@@ -168,7 +168,7 @@ fun GenReg.twelfthFxA() {
         clip = false,
     )
     fx(
-        ModType.CAR_HEADLIGHTS, "Passing car", L,
+        EffectType.CAR_HEADLIGHTS, "Passing car", L,
         "Night: a car drives past, its two headlights sweeping across the screen and lighting up the scene.",
         listOf(amount("Darkness", 0.6f), size("Light size", 0.5f), b("glare", "Lens glare", true), speed("Cars / loop", 1, 6, 1), ch("way", "Drives", 0, "Left to right", "Right to left"), f("road", "Light height", 0f, 1f, 0.62f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -194,7 +194,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Headlights", 0xFFFFF1D0)), clip = false,
     )
     fx(
-        ModType.LIGHTHOUSE, "Lighthouse", L,
+        EffectType.LIGHTHOUSE, "Lighthouse", L,
         "A far lighthouse lamp turns: its beam sweeps across the screen and flashes bright when it faces you.",
         listOf(
             amount(def = 0.8f), size("Beam width", 0.4f), f("x", "Lamp across", 0f, 1f, 0.75f), f("y", "Lamp height", 0f, 1f, 0.35f),
@@ -228,7 +228,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Light", 0xFFFFF4C8)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.PRISM_LIGHT, "Prism rainbow", L,
+        EffectType.PRISM_LIGHT, "Prism rainbow", L,
         "A band of rainbow light thrown across the screen by a prism, drifting and shimmering.",
         listOf(amount(def = 0.55f), ang(def = -35f), size("Band width", 0.4f), b("second", "Second band", true), speed("Drifts", 0, 4, 1), b("reverse", "Colors reversed", false), f("gap", "Band distance", 0.5f, 5f, 2.2f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -253,7 +253,7 @@ fun GenReg.twelfthFxA() {
         blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.STAGE_WASH, "Stage wash", L,
+        EffectType.STAGE_WASH, "Stage wash", L,
         "Colored stage lights shine down from above through haze and pool on the floor, changing color with the beat.",
         listOf(
             amount(def = 0.7f), n("count", "Lights", 2, 8, 4, TrackHint.PLAIN), b("haze", "Haze", true), b("pools", "Floor pools", true),
@@ -286,7 +286,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Light", 0xFF4F8CFF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.NIGHT_DRIVE, "Night drive", L,
+        EffectType.NIGHT_DRIVE, "Night drive", L,
         "Riding through the city at night: dim blue light, and bands of street light sliding over the scene one after another.",
         listOf(amount("Darkness", 0.6f), ang(def = -20f), size("Band width", 0.4f), speed("Lights / loop", 1, 16, 5), ch("way", "Lights move", 0, "Forward", "Backward")),
         draw { c, p ->
@@ -304,7 +304,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Street light", 0xFFFFA640)), clip = false,
     )
     fx(
-        ModType.RED_ALERT, "Red alert", L,
+        EffectType.RED_ALERT, "Red alert", L,
         "Alarm! The scene pulses red under a spinning warning beacon, with hazard stripes along the edges.",
         listOf(amount(def = 0.7f), b("beacon", "Spinning beacon", true), b("stripes", "Hazard stripes", true), speed("Pulses / loop", 1, 8, 2), f("bar", "Stripe height", 0.5f, 3f, 1f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -339,7 +339,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Alarm", 0xFFFF2020)), clip = false,
     )
     fx(
-        ModType.MIRROR_BALL, "Mirror ball", L,
+        EffectType.MIRROR_BALL, "Mirror ball", L,
         "Hundreds of little light specks from a turning mirror ball glide across the screen.",
         listOf(
             amount(def = 0.8f), n("count", "Specks", 20, 400, 160, TrackHint.PLAIN), size("Speck size", 0.3f), b("rainbow", "Colored", false),
@@ -369,7 +369,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Light", 0xFFFFFFFF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.FIREWORK_GLOW, "Fireworks light", L,
+        EffectType.FIREWORK_GLOW, "Fireworks light", L,
         "Fireworks go off out of sight: the night scene is lit in bursts of colored light that fade away.",
         listOf(amount("Night", 0.6f), f("light", "Flash strength", 0f, 1f, 0.8f), speed("Bursts / loop", 1, 8, 3), seed(), ch("colors", "Colors", 0, "Many", "One color")),
         draw { c, p ->
@@ -384,7 +384,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Burst", 0xFFFF6AD5)), clip = false,
     )
     fx(
-        ModType.SWINGING_LAMP, "Swinging lamp", L,
+        EffectType.SWINGING_LAMP, "Swinging lamp", L,
         "A bare lamp swings on its cord above, its pool of light swaying back and forth in the dark.",
         listOf(amount("Darkness", 0.85f), size("Light pool", 0.5f), f("swing", "Swing", 0f, 1f, 0.5f), b("lamp", "Show the lamp", true), speed("Swings / loop", 1, 6, 1), lineW(), lineSoft(), f("cord", "Cord length", 0.2f, 0.8f, 0.4f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -412,7 +412,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Light", 0xFFFFD58A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FLASHLIGHT, "Flashlight", L,
+        EffectType.FLASHLIGHT, "Flashlight", L,
         "Pitch dark, but for a shaky flashlight beam searching around the screen.",
         listOf(
             amount("Darkness", 0.92f), size("Beam size", 0.4f), f("shake", "Hand shake", 0f, 1f, 0.4f),
@@ -441,7 +441,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Beam", 0xFFFFF2C8)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.SUNRISE, "Sunrise", L,
+        EffectType.SUNRISE, "Sunrise", L,
         "Night turns into day: the blue dark warms up as the sun rises from below, then it sets again.",
         listOf(amount(def = 0.8f), b("sun", "Sun glow", true), speed("Days / loop", 1, 4, 1), f("x", "Sun across", 0f, 1f, 0.5f)),
         draw { c, p ->
@@ -459,7 +459,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Sun", 0xFFFFB25A)), clip = false,
     )
     fx(
-        ModType.GOBO_LIGHT, "Gobo light", L,
+        EffectType.GOBO_LIGHT, "Gobo light", L,
         "A light pattern projected over the screen like a stage gobo: stars, dots, leaves, a window or waves, slowly turning.",
         listOf(amount(def = 0.6f), ch("shape", "Pattern", 0, "Stars", "Dots", "Leaves", "Window", "Waves", "Hearts", "Rings"), size("Pattern size", 0.4f), speed("Turns / loop", 0, 4, 1), seed()),
         draw { c, p ->
@@ -523,7 +523,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Light", 0xFFFFE6B0)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.POWER_CUT, "Power cut", L,
+        EffectType.POWER_CUT, "Power cut", L,
         "The lights flicker and die, it stays dark for a moment, then they buzz back on.",
         listOf(amount("Darkness", 0.92f), f("out", "Time dark", 0.1f, 0.8f, 0.4f, TrackHint.WIDTH), b("emergency", "Emergency light", true), speed("Cuts / loop", 1, 4, 1), seed(),
             f("flicker", "Flickering", 0f, 1f, 1f), ch("side", "Emergency light at", 0, "Top right", "Top left", "Bottom right", "Bottom left", "Middle").copy(visible = { k -> k("emergency") > 0f }), n("blinks", "Blinks per cut", 0, 12, 6, TrackHint.STROBE).copy(visible = { k -> k("emergency") > 0f })),
@@ -553,7 +553,7 @@ fun GenReg.twelfthFxA() {
 
     // ---- lens & film ------------------------------------------------------------------------------------
     fx(
-        ModType.LENS_FRINGE, "Lens fringe", F,
+        EffectType.LENS_FRINGE, "Lens fringe", F,
         "Color fringes that grow toward the edges of the screen, like a cheap wide lens.",
         listOf(amount(def = 0.6f), f("center", "Clear middle", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Breathes", 0, 4, 0),
             ch("fringe", "Fringes", 0, "Red and blue", "Purple and green"), ch("way", "Spreads", 0, "All around", "Sideways", "Up and down")),
@@ -577,7 +577,7 @@ fun GenReg.twelfthFxA() {
         clip = false,
     )
     fx(
-        ModType.FILM_BURN, "Film burn", F,
+        EffectType.FILM_BURN, "Film burn", F,
         "The film jams in the projector: a hole melts open with glowing edges until the screen burns white, then the reel restarts.",
         listOf(size("Burn size", 0.6f), f("length", "Burning part", 0.1f, 0.9f, 0.45f, TrackHint.WIDTH), speed("Burns / loop", 1, 4, 1), seed(),
             f("edge", "Glowing edge", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("ragged", "Ragged edge", 0f, 3f, 1f, TrackHint.NOISE, "×%.2f"), b("own", "Own glow color", false)),
@@ -609,7 +609,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("glow", "Glow", 0xFF39D6FF), col("light", "Light", 0xFFFFF7DC)),
     )
     fx(
-        ModType.CUE_MARKS, "Cue marks", F,
+        EffectType.CUE_MARKS, "Cue marks", F,
         "The round reel-change dots flash in the top corner of the picture, with a bit of film flicker.",
         listOf(size("Dot size", 0.4f), f("flicker", "Film flicker", 0f, 1f, 0.3f), speed("Reel changes / loop", 1, 4, 1), seed(), ch("corner", "Corner", 0, "Top right", "Top left", "Bottom right", "Bottom left")),
         draw { c, p ->
@@ -636,7 +636,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Dot", 0xFFF2EDE0)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.WINDSHIELD_WIPER, "Windshield wipers", F,
+        EffectType.WINDSHIELD_WIPER, "Windshield wipers", F,
         "Raindrops gather on the glass, then a wiper blade sweeps them away.",
         listOf(n("count", "Drops", 10, 150, 60, TrackHint.PLAIN), size("Drop size", 0.35f), b("two", "Two wipers", true), speed("Wipes / loop", 1, 4, 1), seed(), lineW(), lineSoft(),
             f("length", "Wiper length", 0.4f, 1.3f, 1f, TrackHint.WIDTH, "×%.2f"), ch("from", "Wipers at", 0, "Bottom", "Top")),
@@ -683,7 +683,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Wiper", 0xFF161616), col("drop", "Drops", 0xFFA8D8FF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FROSTY_LENS, "Frozen lens", F,
+        EffectType.FROSTY_LENS, "Frozen lens", F,
         "Ice crystals creep in over the glass from the corners of the screen, then thaw again.",
         listOf(amount("Frost reach", 0.6f), b("thaw", "Thaws again", true), speed("Freezes / loop", 0, 4, 1), seed(),
             ch("from", "Comes from", 0, "All around", "Top", "Bottom", "Left", "Right"), f("crystal", "Crystal size", 0.4f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("veins", "Veins", 0f, 2f, 1f, TrackHint.OPACITY, "×%.2f")),
@@ -707,7 +707,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Frost", 0xFFD8ECFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.UNDERWATER_VIEW, "Underwater", F,
+        EffectType.UNDERWATER_VIEW, "Underwater", F,
         "Seen under water: the picture wobbles, turns blue-green deeper down, and light rays shimmer from above.",
         listOf(amount("Wobble", 0.5f), f("tint", "Tint", 0f, 1f, 0.6f), b("rays", "Light rays", true), speed("Waves / loop", 1, 6, 1),
             f("size", "Wave size", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), n("count", "Rays", 5, 90, 28, TrackHint.PLAIN).copy(visible = { k -> k("rays") > 0f })),
@@ -739,7 +739,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Water", 0xFF1E7F9C), col("ray", "Rays", 0xFFFFFFFF)), clip = false,
     )
     fx(
-        ModType.GATE_HAIR, "Hair in the gate", F,
+        EffectType.GATE_HAIR, "Hair in the gate", F,
         "A hair caught in the projector gate wiggles at the edge of the picture.",
         listOf(size("Hair length", 0.5f), f("thick", "Thickness", 0f, 1f, 0.3f), ch("edge", "Edge", 0, "Bottom", "Top", "Left", "Right"), speed("Wiggles", 1, 12, 4), seed(), n("count", "Hairs", 1, 5, 1, TrackHint.PLAIN)),
         draw { c, p ->
@@ -770,7 +770,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Hair", 0xFF111111)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.ANAMORPHIC, "Anamorphic streaks", F,
+        EffectType.ANAMORPHIC, "Anamorphic streaks", F,
         "The bright parts of the picture throw long horizontal flare streaks across the screen, like a movie lens.",
         listOf(amount(def = 0.8f), f("threshold", "Only bright", 0f, 0.95f, 0.65f, TrackHint.EXPOSURE), f("length", "Streak length", 0f, 1f, 0.5f), speed("Pulses", 0, 8, 0),
             ch("dir", "Streaks", 0, "Level", "Upright"), f("gain", "Streak strength", 0.02f, 0.5f, 0.08f, TrackHint.EXPOSURE)),
@@ -807,7 +807,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Streak", 0xFF4FA8FF)), clip = false,
     )
     fx(
-        ModType.FINGER_ON_LENS, "Finger on the lens", F,
+        EffectType.FINGER_ON_LENS, "Finger on the lens", F,
         "Oops: a big blurry fingertip creeps into the corner of the picture, then pulls away.",
         listOf(size("Finger size", 0.5f), ch("corner", "From", 0, "Bottom left", "Bottom right", "Top left", "Top right", "Bottom", "Top", "Left", "Right"), f("reach", "Reach", 0f, 1f, 0.5f), speed("Times / loop", 1, 4, 1),
             n("fingers", "Fingers", 1, 4, 1, TrackHint.PLAIN), f("blur", "Out of focus", 0.02f, 0.8f, 0.3f, TrackHint.SOFTNESS)),
@@ -839,7 +839,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Skin", 0xFFD9A07F)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.AUTO_EXPOSURE, "Auto exposure", F,
+        EffectType.AUTO_EXPOSURE, "Auto exposure", F,
         "The camera hunts for the right brightness: the picture blows out and goes dark a few times before it settles.",
         listOf(amount(def = 0.7f), f("settle", "Settles fast", 0f, 1f, 0.5f), speed("Hunts / loop", 1, 4, 1), f("swings", "Swings", 0.5f, 6f, 2.5f)),
         draw { c, p ->
@@ -852,7 +852,7 @@ fun GenReg.twelfthFxA() {
         clip = false,
     )
     fx(
-        ModType.LENS_BUG, "Bug on the lens", F,
+        EffectType.LENS_BUG, "Bug on the lens", F,
         "A little bug walks across the glass, big and out of focus, stops to look around, then walks on.",
         listOf(size("Bug size", 0.5f), f("blur", "Out of focus", 0f, 1f, 0.5f), speed("Crossings / loop", 1, 4, 1), seed(), lineW(), n("count", "Bugs", 1, 4, 1, TrackHint.PLAIN)),
         draw { c, p ->
@@ -892,7 +892,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Bug", 0xFF15120E)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.LENS_SPLAT, "Splat on the lens", F,
+        EffectType.LENS_SPLAT, "Splat on the lens", F,
         "A blob of paint hits the lens, drips slowly down, then gets wiped off.",
         listOf(size("Splat size", 0.5f), n("drips", "Drips", 0, 10, 5, TrackHint.PLAIN), b("gloss", "Glossy", true), speed("Splats / loop", 1, 4, 1), seed(), lineW(), lineSoft(),
             n("count", "Splats at once", 1, 5, 1, TrackHint.PLAIN), f("length", "Drip length", 0f, 3f, 1f, TrackHint.HEIGHT, "×%.2f")),
@@ -931,7 +931,7 @@ fun GenReg.twelfthFxA() {
         colors = listOf(col("color", "Paint", 0xFFE0337A), col("color2", "Every other splat", 0xFF2EC4FF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.DEAD_PIXELS, "Dead pixels", F,
+        EffectType.DEAD_PIXELS, "Dead pixels", F,
         "A broken screen: stuck pixels, a dead line of color and light bleeding in at the corners.",
         listOf(n("count", "Stuck pixels", 0, 80, 20, TrackHint.PLAIN), n("lines", "Dead lines", 0, 6, 1, TrackHint.PLAIN), amount("Backlight bleed", 0.4f), speed("Flickers", 0, 16, 4), seed(), b("across", "Lines run across", false)),
         draw { c, p ->
@@ -961,7 +961,7 @@ fun GenReg.twelfthFxA() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.LCD_PRESS, "Pressed screen", F,
+        EffectType.LCD_PRESS, "Pressed screen", F,
         "A finger presses on the screen: the spot goes dark and rainbow ripples spread out from it.",
         listOf(amount(def = 0.7f), size("Press size", 0.4f), b("follow", "Press on the element", false), speed("Presses / loop", 1, 6, 1), seed(),
             f("rings", "Fine rings", 0.3f, 3f, 1f, TrackHint.PLAIN, "×%.2f"), f("dark", "Dark spot", 0f, 1.2f, 1f, TrackHint.OPACITY, "×%.2f"), b("own", "Own ring color", false)),

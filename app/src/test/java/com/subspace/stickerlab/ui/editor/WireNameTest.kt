@@ -4,9 +4,9 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeDefaults
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,10 +32,10 @@ class WireNameTest : RealEditor() {
         var c = root.findViewById<android.view.View>(android.R.id.content).context
         while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
         val vm = androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java]
-        val fx = VisualMod.create(ModType.GLOW).copy(id = "in")
+        val fx = Effect.create(EffectType.GLOW).copy(id = "in")
         com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(fx), true)
         val g = NodeDefaults.graph.let { it.copy(nodes = it.nodes + GNode("q1", "noise", 20f, 160f) + GNode("q2", "glare", 520f, 20f) + GNode("q3", NodeLib.EFFECTS, 780f, 20f, mods = listOf(fx))) }
-        vm.editSel { e -> e.copy(mods = listOf(VisualMod.create(ModType.NODE_FX).copy(id = "nx", graph = g))) }; idle(20)
+        vm.editSel { e -> e.copy(mods = listOf(Effect.create(EffectType.NODE_FX).copy(id = "nx", graph = g))) }; idle(20)
         click("Edit nodes"); idle(30); click("Fit all"); idle(30)
         fun links() = vm.ui.value.selected!!.mods.single().graph!!.links
         val fac = find("Fac").boundsInRoot; val goal = find("Threshold").boundsInRoot

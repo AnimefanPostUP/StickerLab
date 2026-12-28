@@ -1,4 +1,4 @@
-# Effect ideas 01 — Color (ModGroup.COLOR)
+# Effect ideas 01 — Color (EffectGroup.COLOR)
 
 85 new effects that change color only, not shape. Format: **Title** · `ENUM_NAME` · kernel kind — what it does.
 Kernel kinds follow `docs/adding-effects.md` (recolor, pass, field, mask, warp, draw).

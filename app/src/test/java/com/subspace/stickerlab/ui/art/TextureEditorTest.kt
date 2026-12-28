@@ -22,8 +22,8 @@ import com.subspace.stickerlab.art.ArtShape
 import com.subspace.stickerlab.art.ArtShapeKind
 import com.subspace.stickerlab.art.ArtStyle
 import com.subspace.stickerlab.art.ArtTree
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -184,7 +184,7 @@ class TextureEditorTest {
         s.back(); s.back()
         assertEquals(ArtKind.SHAPE, s.selected!!.kind)
         // with an effect painted in
-        s.editNode { it.copy(fx = listOf(VisualMod(id = "o", type = ModType.OUTLINE))) }
+        s.editNode { it.copy(fx = listOf(Effect(id = "o", type = EffectType.OUTLINE))) }
         val fx = s.now(); s.toPixels(withFx = true); s.settle()
         assertTrue(s.selected!!.fx.isEmpty())
         val got = s.now()
@@ -278,7 +278,7 @@ class TextureEditorTest {
                 androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.editor.LocalLandscape provides landscape) {
                     TextureEditor(
                         s, "Star", ArtScreenPrefs(right, { right = it }, 330.dp, 380.dp, 4),
-                        ArtFxSource(emptyMap(), emptyMap(), {}, {}, { VisualMod.create(ModType.OUTLINE) }), {},
+                        ArtFxSource(emptyMap(), emptyMap(), {}, {}, { Effect.create(EffectType.OUTLINE) }), {},
                     )
                 }
             }
@@ -313,7 +313,7 @@ class TextureEditorTest {
 
     private val rich: (ArtStudio) -> Unit = { s ->
         s.addShape(ArtShapeKind.STAR)
-        s.editNode { it.copy(style = ArtStyle(ArtPaint(com.subspace.stickerlab.art.ArtPaintKind.LINEAR), ArtPaint(color = Color.BLACK), 4f), fx = listOf(VisualMod.create(ModType.OUTLINE)), depth = 0.4f) }
+        s.editNode { it.copy(style = ArtStyle(ArtPaint(com.subspace.stickerlab.art.ArtPaintKind.LINEAR), ArtPaint(color = Color.BLACK), 4f), fx = listOf(Effect.create(EffectType.OUTLINE)), depth = 0.4f) }
         s.groupSelected()
         s.setTool(ArtTool.BRUSH); s.setColor(0xFF4DABF7.toInt()); s.stroke(20f to 180f, 60f to 150f, 120f to 185f, 180f to 150f)
     }

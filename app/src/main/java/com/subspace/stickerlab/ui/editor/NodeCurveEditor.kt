@@ -57,20 +57,20 @@ import com.subspace.stickerlab.anim.FloatCurve
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.anim.NodePlans
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /** The Float curve node: its curve editor under its sliders. */
 internal fun hasCurve(n: GNode) = n.type == FloatCurve.TYPE || n.type == EffectNodes.RGB_CURVES
 
 /** Which curve the card of node [id] shows, as the ending of its keys' beginning (RGB curves: "r_", "g_", "b_"; else ""). */
-internal fun curvePrefix(m: VisualMod, type: String, id: String): String =
+internal fun curvePrefix(m: Effect, type: String, id: String): String =
     if (type != EffectNodes.RGB_CURVES) "" else listOf("", "r_", "g_", "b_")[NodePlans.prop(m, id, "channel").coerceIn(0, 3)]
 
 /** The curve editor's height (card dp). */
 internal const val CURVE_H = 182f
 
 /** Float curve node [id]'s points (by index) as [m] has them. */
-internal fun curvePoints(m: VisualMod, id: String, prefix: String = ""): List<Offset> {
+internal fun curvePoints(m: Effect, id: String, prefix: String = ""): List<Offset> {
     val def = NodeLib.def(FloatCurve.TYPE)!!
     // (a node without this setting or these keys yet: the straight line)
     val n = m.params["$id.${prefix}n"]?.toInt()?.coerceIn(2, FloatCurve.MAX) ?: 2
@@ -83,7 +83,7 @@ internal fun curvePoints(m: VisualMod, id: String, prefix: String = ""): List<Of
  * The joints of [curvePoints], one code each: its handle ([CurveShapes.POINTS], two bits) and above
  * that the falloff of the part to its right + 1 (0 = the node's own).
  */
-internal fun curveTypes(m: VisualMod, id: String, prefix: String = ""): List<Int> {
+internal fun curveTypes(m: Effect, id: String, prefix: String = ""): List<Int> {
     val packed = m.params["$id.${prefix}types"]?.toInt() ?: 0
     val falls = m.params["$id.${prefix}falls"]?.toInt() ?: 0
     val falls2 = m.params["$id.${prefix}falls2"]?.toInt() ?: 0
@@ -91,7 +91,7 @@ internal fun curveTypes(m: VisualMod, id: String, prefix: String = ""): List<Int
 }
 
 /** [m] with node [id]'s curve points [pts] (2 … [FloatCurve.MAX], each 0..1). */
-internal fun withCurve(m: VisualMod, id: String, pts: List<Offset>, prefix: String = "", types: List<Int>? = null): VisualMod {
+internal fun withCurve(m: Effect, id: String, pts: List<Offset>, prefix: String = "", types: List<Int>? = null): Effect {
     val s = pts.take(FloatCurve.MAX)
     if (s.size < 2) return m
     val p = m.params.filterKeys { k -> (0 until FloatCurve.MAX).none { k == "$id.${prefix}px$it" || k == "$id.${prefix}py$it" } && k != "$id.${prefix}n" }.toMutableMap()
@@ -108,7 +108,7 @@ internal fun withCurve(m: VisualMod, id: String, pts: List<Offset>, prefix: Stri
 }
 
 /** [m] with node [id]'s curve exactly as [from] has it. */
-private fun withCurveOf(m: VisualMod, id: String, from: VisualMod): VisualMod {
+private fun withCurveOf(m: Effect, id: String, from: Effect): Effect {
     fun mine(k: String) = listOf("", "r_", "g_", "b_").any { k == "$id.${it}types" || k == "$id.${it}falls" || k == "$id.${it}falls2" || k == "$id.${it}n" || k.startsWith("$id.${it}px") || k.startsWith("$id.${it}py") }
     return m.copy(params = m.params.filterKeys { !mine(it) } + from.params.filterKeys { mine(it) })
 }
@@ -188,7 +188,7 @@ internal fun curveAt(pts: List<Offset>, x: Float, falloff: Int, types: List<Int>
  * is zoomed with the canvas).
  */
 @Composable
-internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
+internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: Effect) {
     val prefix = curvePrefix(m, n.type, n.id)
     val pts = curvePoints(m, n.id, prefix)
     val falloff = ed.prop(n.id, "interp")

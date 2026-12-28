@@ -1,6 +1,6 @@
-# Effect ideas 08 — Backgrounds (ModGroup.BACKGROUND)
+# Effect ideas 08 — Backgrounds (EffectGroup.BACKGROUND)
 
-80 new background variations. Backgrounds are picked by a style name inside `ModType.BACKGROUND` (see `anim/BgStyles*.kt`),
+80 new background variations. Backgrounds are picked by a style name inside `EffectType.BACKGROUND` (see `anim/BgStyles*.kt`),
 so these have no new enum entry. They were chosen to avoid the styles that already exist (checkers, hex, kaleidoscopes,
 mandalas, rays, plaids, aurora, bubbles, and so on). Format: **Title** — what it looks like and how it moves.
 

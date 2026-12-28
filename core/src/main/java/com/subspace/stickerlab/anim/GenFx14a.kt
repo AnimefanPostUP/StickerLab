@@ -7,8 +7,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -68,12 +68,12 @@ fun Gx.ball14(dst: IntArray, bx: Float, by: Float, r: Float, col: Int, alpha: Fl
 fun Gx.turn14(x: Float, y: Float) = turnsOf(y - cy, x - cx)
 
 fun GenReg.fourteenthFxA() {
-    val L = ModGroup.LIGHT
-    val M = ModGroup.MATERIAL
+    val L = EffectGroup.LIGHT
+    val M = EffectGroup.MATERIAL
 
     // ---- ice, goo & energy ---------------------------------------------------------------------------
     fx(
-        ModType.ICICLES, "Icicles", L,
+        EffectType.ICICLES, "Icicles", L,
         "Icicles hang from every lower edge, and now and then a drop falls from a tip.",
         listOf(size("Length", 0.45f), f("width", "Icicle width", 0f, 1f, 0.35f, TrackHint.WIDTH), speed("Drips / loop", 0, 6, 1), seed(),
             ch("shape", "Shape", 0, "Pointed", "Rounded"), f("fill", "How many", 0f, 1f, 1f), b("two", "Own tip color", false)),
@@ -112,7 +112,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("ice", "Ice", 0xFFCFF2FF), col("tip", "Tips", 0xFF5AA9FF)), clip = false,
     )
     fx(
-        ModType.SNOW_PILE, "Snow-covered", L,
+        EffectType.SNOW_PILE, "Snow-covered", L,
         "Lumpy snow piled on every top edge, with a few glints twinkling in it.",
         listOf(size("Depth", 0.4f), f("lumps", "Lumpiness", 0f, 1f, 0.5f, TrackHint.NOISE), speed("Twinkles / loop", 0, 8, 2), seed(),
             f("hang", "Hangs over", 0f, 2.5f, 0.45f, TrackHint.HEIGHT), f("glints", "Glints", 0f, 0.3f, 0.015f, TrackHint.STROBE).copy(visible = { k -> k("speed") > 0f })),
@@ -146,7 +146,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("snow", "Snow", 0xFFF7FBFF), col("shade", "Shadow", 0xFF7FA6D9)), clip = false,
     )
     fx(
-        ModType.CRYSTAL_SPIKES, "Crystal spikes", L,
+        EffectType.CRYSTAL_SPIKES, "Crystal spikes", L,
         "Sharp crystals grow out all around the edge, each with a light and a dark facet and a shimmer.",
         listOf(size("Length", 0.45f), n("count", "Crystals", 6, 60, 22, TrackHint.PLAIN), speed("Pulses / loop", 0, 6, 1), seed(),
             f("sharp", "Sharpness", 0.3f, 4f, 1f), f("even", "Even lengths", 0f, 1f, 0f), f("facet", "Facets", 0f, 3f, 1f, TrackHint.CONTRAST, "×%.2f")),
@@ -179,7 +179,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("a", "Base", 0xFF7FE3FF), col("b", "Tips", 0xFFE9D2FF)), clip = false,
     )
     fx(
-        ModType.SHADOW_TENDRILS, "Shadow tendrils", L,
+        EffectType.SHADOW_TENDRILS, "Shadow tendrils", L,
         "Dark wispy tendrils creep and curl out of the edges while the rim darkens with shadow.",
         listOf(size("Length", 0.5f), n("count", "Tendrils", 4, 40, 16, TrackHint.PLAIN), amount("Rim darkness", 0.6f), speed("Curls / loop", 1, 6, 1), seed(),
             f("width", "Tendril width", 0.2f, 1.25f, 1f, TrackHint.WIDTH, "×%.2f"), f("curl", "Curl", 0f, 1.2f, 1f, TrackHint.NOISE, "×%.2f"), f("rim", "Rim width", 0.2f, 5f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> k("amount") > 0f })),
@@ -221,7 +221,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("color", "Shadow", 0xFF1A0B2E)), clip = false,
     )
     fx(
-        ModType.GOO_BUBBLES, "Bubbling goo", L,
+        EffectType.GOO_BUBBLES, "Bubbling goo", L,
         "The element turns to thick goo: shiny bubbles swell on its surface and pop.",
         listOf(amount("Goo color", 0.55f), size("Bubble size", 0.4f), f("count", "Bubbles", 0f, 1f, 0.5f), speed("Pops / loop", 1, 6, 1), seed(),
             f("gloss", "Shine", 0f, 1.6f, 0.8f, TrackHint.EXPOSURE), f("burst", "Pop size", 0f, 1.5f, 0.6f, TrackHint.WIDTH), b("own", "Own bubble color", false)),
@@ -258,7 +258,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("color", "Goo", 0xFF6BE04A), col("bubble", "Bubbles", 0xFFFF7AC8)), clip = false,
     )
     fx(
-        ModType.PETRIFY, "Turn to stone", L,
+        EffectType.PETRIFY, "Turn to stone", L,
         "Grey cracked stone creeps up over the element from the bottom, holds, then crumbles back down.",
         listOf(hold(0.3f), size("Grain", 0.4f), speed("Times / loop", 1, 4, 1), seed(),
             ch("from", "Starts at", 0, "Bottom", "Top", "Left", "Right"), f("cracks", "Cracks", 0f, 1.6f, 0.55f, TrackHint.OPACITY)),
@@ -284,7 +284,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("color", "Stone", 0xFFA8A49C)),
     )
     fx(
-        ModType.MAGNET_FIELD, "Magnetic field", L,
+        EffectType.MAGNET_FIELD, "Magnetic field", L,
         "Looping field lines curve from pole to pole around the element, with dashes flowing along them.",
         listOf(n("count", "Lines", 1, 6, 3, TrackHint.PLAIN), size("Spread", 0.4f), ang(def = 0f), speed("Flows / loop", -6, 6, 1), lineW(), lineSoft(), f("dash", "Dash length", 0.3f, 4f, 1f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -314,7 +314,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("color", "Lines", 0xFF8FD8FF), col("n", "Pole", 0xFFFF5A5A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.PUDDLE_RIPPLES, "Puddle ripples", L,
+        EffectType.PUDDLE_RIPPLES, "Puddle ripples", L,
         "The element stands in a shallow puddle with its rippling reflection and rings spreading from its feet.",
         listOf(size("Puddle size", 0.5f), amount("Reflection", 0.45f), n("count", "Rings", 1, 5, 3, TrackHint.PLAIN), speed("Rings / loop", 1, 6, 1), lineW(), lineSoft(), f("depth", "Puddle depth", 0.08f, 0.6f, 0.22f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -339,7 +339,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("water", "Water", 0x885A8FB8), col("ring", "Rings", 0xFFFFFFFF)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.CHARGE_UP, "Charging up", L,
+        EffectType.CHARGE_UP, "Charging up", L,
         "Streaks of energy rush in, a glow builds around the element, then bursts out in a ring.",
         listOf(n("count", "Streaks", 6, 60, 24, TrackHint.PLAIN), amount("Glow", 0.7f), speed("Charges / loop", 1, 4, 1), seed(), lineW(), lineSoft(), f("length", "Streak length", 0.2f, 3f, 1f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -365,7 +365,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("color", "Energy", 0xFF5AD1FF), col("burst", "Burst ring", 0xFFFFFFFF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.PLASMA_SKIN, "Plasma skin", L,
+        EffectType.PLASMA_SKIN, "Plasma skin", L,
         "Swirling bands of plasma flow through the element, with bright electric filaments.",
         listOf(amount(def = 0.75f), size("Band size", 0.4f), speed("Flows / loop", 1, 6, 1),
             f("lines", "Filament density", 0.25f, 5f, 0.75f), f("bright", "Filaments", 0f, 1f, 0.8f, TrackHint.EXPOSURE)),
@@ -387,7 +387,7 @@ fun GenReg.fourteenthFxA() {
 
     // ---- fire & smoke --------------------------------------------------------------------------------
     fx(
-        ModType.SMOLDER, "Smoldering edges", L,
+        EffectType.SMOLDER, "Smoldering edges", L,
         "The edges are charred black and glow orange like burnt paper, the glow flickering.",
         listOf(size("Burn depth", 0.35f), amount("Glow", 0.8f), speed("Flickers / loop", 1, 8, 2), seed(),
             f("uneven", "Uneven edge", 0f, 2f, 1f, TrackHint.NOISE, "×%.2f"), f("halo", "Glow around", 0f, 3f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> k("amount") > 0f })),
@@ -419,7 +419,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("hot", "Glow", 0xFFFF7A1A), col("coal", "Char", 0xFF1C120C)), clip = false,
     )
     fx(
-        ModType.COMET_TAIL, "Comet tail", L,
+        EffectType.COMET_TAIL, "Comet tail", L,
         "A blazing tail streams out behind the element as if it rockets across the sky.",
         listOf(ch("dir", "Flying", 0, "Right", "Left", "Up", "Down"), size("Tail length", 0.5f), f("rough", "Turbulence", 0f, 1f, 0.5f, TrackHint.NOISE), speed("Flows / loop", 1, 8, 2), seed(),
             f("full", "Fullness", 0.5f, 2f, 1f, TrackHint.OPACITY, "×%.2f"), f("gaps", "Gaps in the flame", 0f, 2f, 0.75f, TrackHint.NOISE)),
@@ -451,7 +451,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("a", "Core", 0xFFFFF6C2), col("b", "Flame", 0xFFFF9A1F), col("c", "Tip", 0xFFB3200E)), clip = false,
     )
     fx(
-        ModType.SMOKE_RINGS, "Smoke rings", L,
+        EffectType.SMOKE_RINGS, "Smoke rings", L,
         "Round smoke rings puff up from the top of the element, widen and fade.",
         listOf(n("count", "Rings", 1, 6, 3, TrackHint.PLAIN), size("Ring size", 0.4f), f("rise", "Rise", 0f, 1f, 0.5f, TrackHint.HEIGHT), speed("Puffs / loop", 1, 4, 1), lineW(), f("wind", "Wind", -1f, 1f, 0f), f("flat", "Ring tilt", 0.15f, 1f, 0.38f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -471,7 +471,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("color", "Smoke", 0xDDE8E8EC)), blend = ModBlend.OVER, clip = false, anchor = "Head top",
     )
     fx(
-        ModType.SPARKLER, "Sparkler", L,
+        EffectType.SPARKLER, "Sparkler", L,
         "A sparkler fizzes at a point, spraying bright sparks that arc, branch and fade.",
         listOf(n("count", "Sparks", 10, 120, 50, TrackHint.PLAIN), size("Spray size", 0.5f), speed("Bursts / loop", 1, 8, 3), seed(), lineW(), lineSoft(), f("gravity", "Gravity", -0.5f, 1.5f, 0.4f), f("branch", "Forking sparks", 0f, 1f, 0.3f)),
         draw { c, p ->
@@ -502,7 +502,7 @@ fun GenReg.fourteenthFxA() {
 
     // ---- outlines ------------------------------------------------------------------------------------
     fx(
-        ModType.PEARL_OUTLINE, "Pearl outline", L,
+        EffectType.PEARL_OUTLINE, "Pearl outline", L,
         "A string of shiny pearls set all around the shape, their shine sliding over them.",
         listOf(size("Pearl size", 0.35f), f("gap", "Gap", 0f, 1f, 0.2f, TrackHint.WIDTH), speed("Shines / loop", 0, 6, 1),
             n("rows", "Rows", 1, 4, 1, TrackHint.PLAIN), f("tint", "Rainbow shimmer", 0f, 1f, 0.15f, TrackHint.HUE), b("two", "Two colors in turn", false)),
@@ -529,7 +529,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("color", "Pearl", 0xFFF3ECE4), col("color2", "Every other pearl", 0xFF6E7BA8)), clip = false,
     )
     fx(
-        ModType.ZIGZAG_OUTLINE, "Zigzag outline", L,
+        EffectType.ZIGZAG_OUTLINE, "Zigzag outline", L,
         "A sharp zigzag line runs all around the shape like a comic shock border, its teeth marching along.",
         listOf(n("count", "Teeth", 8, 120, 48, TrackHint.PLAIN), size("Tooth height", 0.35f), f("width", "Line width", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Marches / loop", -6, 6, 1),
             ch("shape", "Line", 0, "Zigzag", "Waves", "Scallops"), f("gap", "Gap", 0f, 1f, 0f, TrackHint.WIDTH), b("two", "Second line", false)),
@@ -558,7 +558,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("color", "Line", 0xFF111111), col("color2", "Second line", 0xFFFF4D6D)), clip = false,
     )
     fx(
-        ModType.STITCH_OUTLINE, "Stitched edge", L,
+        EffectType.STITCH_OUTLINE, "Stitched edge", L,
         "A row of sewing stitches runs just inside the edge, like a sewn patch.",
         listOf(size("Stitch length", 0.35f), f("inset", "Inset", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Runs / loop", -6, 6, 0),
             f("thick", "Thread thickness", 0.4f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("cover", "Stitch to gap", 0.2f, 0.95f, 0.62f, TrackHint.WIDTH), b("two", "Two rows", false)),
@@ -588,7 +588,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("color", "Thread", 0xFFFFFFFF)),
     )
     fx(
-        ModType.BRUSH_OUTLINE, "Brush outline", L,
+        EffectType.BRUSH_OUTLINE, "Brush outline", L,
         "A thick ink brush stroke around the shape, swelling and thinning, with dry-brush streaks.",
         listOf(size("Width", 0.45f), f("dry", "Dry brush", 0f, 1f, 0.4f, TrackHint.NOISE), speed("Boils / loop", 0, 12, 0), seed(),
             f("swell", "Swelling", 0f, 1.4f, 1f, TrackHint.NOISE, "×%.2f"), f("gap", "Gap", 0f, 1f, 0f, TrackHint.WIDTH), b("two", "Own outer color", false)),
@@ -612,7 +612,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("color", "Ink", 0xFF101014), col("color2", "Outside", 0xFFE0324B)), clip = false,
     )
     fx(
-        ModType.RAINBOW_OUTLINE, "Rainbow layers", L,
+        EffectType.RAINBOW_OUTLINE, "Rainbow layers", L,
         "Several outlines stacked around the shape, each a color of the rainbow, the colors cycling outward.",
         listOf(n("count", "Layers", 2, 8, 5, TrackHint.PLAIN), size("Layer width", 0.3f), f("sat", "Saturation", 0f, 1f, 0.75f, TrackHint.SATURATION), speed("Cycles / loop", -6, 6, 1),
             f("start", "First hue", 0f, 1f, 0f, TrackHint.HUE), f("range", "Hue range", 0f, 1f, 1f, TrackHint.HUE), f("fade", "Fades outward", 0f, 1f, 0f, TrackHint.OPACITY)),
@@ -633,7 +633,7 @@ fun GenReg.fourteenthFxA() {
         clip = false,
     )
     fx(
-        ModType.PIXEL_OUTLINE, "Pixel outline", L,
+        EffectType.PIXEL_OUTLINE, "Pixel outline", L,
         "A chunky 8-bit outline made of square pixels, with an optional flashing two-color pattern.",
         listOf(size("Pixel size", 0.3f), b("double", "Second ring", false), speed("Flashes / loop", 0, 12, 0),
             b("corners", "Fill the corners", true), ch("pattern", "Flashing", 0, "Checkered", "All at once", "In rows").copy(visible = { k -> k("speed") > 0f })),
@@ -660,7 +660,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("a", "Outline", 0xFF111111), col("b", "Second", 0xFFFFFFFF)), clip = false,
     )
     fx(
-        ModType.BULB_OUTLINE, "Bulb outline", L,
+        EffectType.BULB_OUTLINE, "Bulb outline", L,
         "Little glowing light bulbs all around the shape, chasing on and off like a theater sign.",
         listOf(size("Bulb size", 0.35f), n("pattern", "Chase every", 2, 5, 3, TrackHint.PLAIN), speed("Chases / loop", 0, 12, 4),
             f("glow", "Glow", 0f, 2f, 1f, TrackHint.OPACITY, "×%.2f"), b("two", "Two colors in turn", false)),
@@ -696,7 +696,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("color", "Light", 0xFFFFC24A), col("color2", "Every other bulb", 0xFFFF4D6D)), clip = false,
     )
     fx(
-        ModType.OUTLINE_RIPPLE, "Outline ripples", L,
+        EffectType.OUTLINE_RIPPLE, "Outline ripples", L,
         "Copies of the outline ripple outward from the shape and fade, like rings on water.",
         listOf(size("Reach", 0.5f), n("count", "Rings", 1, 8, 3, TrackHint.PLAIN), size("Line width", 0.3f).copy(key = "width"), speed("Ripples / loop", 1, 6, 1),
             ch("way", "Ripples run", 0, "Outward", "Inward"), n("dashes", "Dashes", 0, 80, 0, TrackHint.PLAIN), b("two", "Own outer color", false)),
@@ -723,7 +723,7 @@ fun GenReg.fourteenthFxA() {
 
     // ---- natural & worn ------------------------------------------------------------------------------
     fx(
-        ModType.MOSS, "Moss", M,
+        EffectType.MOSS, "Moss", M,
         "Patches of soft green moss grow over the element, fuzzy and speckled, keeping its shading.",
         listOf(amount("Cover", 0.6f), size("Patch size", 0.4f), speed("Grows / loop", 0, 4, 0), seed(),
             ch("grow", "Grows", 0, "All over", "From the bottom", "From the top"), f("soft", "Soft patches", 0.005f, 0.3f, 0.04f, TrackHint.SOFTNESS), f("fuzz", "Fuzz", 0f, 3f, 1f, TrackHint.NOISE, "×%.2f")),
@@ -745,7 +745,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("a", "Moss", 0xFF4F7A26), col("b", "Light moss", 0xFFA8C94A)),
     )
     fx(
-        ModType.DENIM, "Denim", M,
+        EffectType.DENIM, "Denim", M,
         "Made of faded blue denim: diagonal twill weave, white flecks and lighter worn spots.",
         listOf(amount(def = 0.85f), size("Weave size", 0.3f), f("wear", "Worn", 0f, 1f, 0.4f, TrackHint.NOISE), seed(),
             ch("weave", "Weave", 0, "Right twill", "Left twill", "Herringbone"), f("flecks", "Flecks", 0f, 0.6f, 0.07f, TrackHint.NOISE)),
@@ -764,7 +764,7 @@ fun GenReg.fourteenthFxA() {
         colors = listOf(col("color", "Denim", 0xFF2D4C7C), col("thread", "Worn thread", 0xFFD7E1EC)),
     )
     fx(
-        ModType.CARDBOARD, "Cardboard", M,
+        EffectType.CARDBOARD, "Cardboard", M,
         "Cut from brown corrugated cardboard: faint ridges, paper fibers and the picture printed faintly on.",
         listOf(amount(def = 0.8f), size("Ridge size", 0.35f), f("print", "Print", 0f, 1f, 0.4f, TrackHint.OPACITY), seed(),
             ch("dir", "Ridges", 0, "Level", "Upright"), f("ridges", "Ridge depth", 0f, 4f, 1f, TrackHint.CONTRAST, "×%.2f"), f("fibers", "Fibers", 0f, 5f, 1f, TrackHint.NOISE, "×%.2f")),

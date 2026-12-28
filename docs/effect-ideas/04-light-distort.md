@@ -1,4 +1,4 @@
-# Effect ideas 04 — Light & shape and Distort (ModGroup.LIGHT, ModGroup.DISTORT)
+# Effect ideas 04 — Light & shape and Distort (EffectGroup.LIGHT, EffectGroup.DISTORT)
 
 128 light/shape effects (glows, shadows, rim, volumetrics, outlines) and 85 distortions (warps and pixel moves).
 Format: **Title** · `ENUM_NAME` · kernel kind — what it does.

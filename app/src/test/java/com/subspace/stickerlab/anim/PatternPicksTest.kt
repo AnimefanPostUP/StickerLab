@@ -62,8 +62,8 @@ class PatternPicksTest {
 
     private val sticker = PreparedImage(Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { for (y in 0..63) for (x in 0..63) setPixel(x, y, android.graphics.Color.rgb(x * 4, y * 4, 128)) }, null)
     private val r by lazy { FrameRenderer(180, allowGpu = false) }
-    private fun draw(type: ModType, vararg p: Pair<String, Float>): IntArray {
-        val m = VisualMod.create(type).let { it.copy(id = "m", params = it.params + p) }
+    private fun draw(type: EffectType, vararg p: Pair<String, Float>): IntArray {
+        val m = Effect.create(type).let { it.copy(id = "m", params = it.params + p) }
         val b = r.render(sticker, AnimDoc(elements = listOf(Element(id = "e", kind = ElementKind.IMAGE, mods = listOf(m)))), 3, 12)
         return IntArray(180 * 180).also { b.getPixels(it, 0, 180, 0, 0, 180, 180) }
     }
@@ -71,16 +71,16 @@ class PatternPicksTest {
     @Test fun effects() {
         val t = (ParamPick.BASE + chain).toFloat(); val d = (ParamPick.BASE + star).toFloat()
         val bad = ArrayList<String>()
-        fun differ(type: ModType, set: Pair<String, Float>, vararg own: Pair<String, Float>) {
-            val spec = ModSpecs.spec(type).param(set.first)!!
-            val all = VisualMod.create(type).params + own + set
+        fun differ(type: EffectType, set: Pair<String, Float>, vararg own: Pair<String, Float>) {
+            val spec = EffectSpecs.spec(type).param(set.first)!!
+            val all = Effect.create(type).params + own + set
             if (spec.visible?.invoke { k -> all[k] ?: 0f } == false) bad += "$type ${set.first} hidden"
             val o = off(draw(type, *own), draw(type, *own, set)); if (o < 0.5f) bad += "$type ${own.toList()} $o"
         }
-        for (k in listOf(1f, 11f, 12f)) differ(ModType.HALFTONE, "lineLook" to t, "kind" to k, "size" to 1f)
-        for (k in listOf(0f, 1f, 2f, 3f)) for (tp in listOf(0f, 1f, 2f)) differ(ModType.SPEED_LINES, "lineLook" to t, "mode" to k, "taper" to tp, "thickness" to 1f)
-        differ(ModType.PATTERN, "dotShape" to d, "pattern" to Pattern.DOTS.ordinal.toFloat())
-        differ(ModType.PATTERN, "lineLook" to t, "pattern" to Pattern.STRIPES.ordinal.toFloat())
+        for (k in listOf(1f, 11f, 12f)) differ(EffectType.HALFTONE, "lineLook" to t, "kind" to k, "size" to 1f)
+        for (k in listOf(0f, 1f, 2f, 3f)) for (tp in listOf(0f, 1f, 2f)) differ(EffectType.SPEED_LINES, "lineLook" to t, "mode" to k, "taper" to tp, "thickness" to 1f)
+        differ(EffectType.PATTERN, "dotShape" to d, "pattern" to Pattern.DOTS.ordinal.toFloat())
+        differ(EffectType.PATTERN, "lineLook" to t, "pattern" to Pattern.STRIPES.ordinal.toFloat())
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
 

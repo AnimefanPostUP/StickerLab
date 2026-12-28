@@ -70,7 +70,7 @@ import com.subspace.stickerlab.ui.common.Folds
 import kotlin.math.roundToInt
 
 /**
- * The Motion stack node ([com.subspace.stickerlab.anim.MotionNodes.STACK]): its motions
+ * The Motions node ([com.subspace.stickerlab.anim.MotionNodes.STACK]): its motions
  * ([GNode.motion]) listed as in the Motion tab: applied top to bottom, each Additive or Overwrite,
  * on / off, with its settings. Motions that need a target, paths and bones are left out.
  */
@@ -106,10 +106,10 @@ internal object NodeMotion {
     }
 }
 
-/** What a Motion stack's title bar and the buttons under its list do. */
+/** What a Motions node's title bar and the buttons under its list do. */
 internal class MotionStackActions(val copied: List<Pair<String, Fx>>, val paste: (() -> Unit)?, val add: () -> Unit)
 
-/** The actions of the Motion stack [lay]; also shows its own add dialog where the editor has no add menu. */
+/** The actions of the Motions node [lay]; also shows its own add dialog where the editor has no add menu. */
 @Composable
 internal fun motionStackActions(lay: NodeLayout, ed: NodeEd): MotionStackActions {
     val stackMenu = LocalStackMotionMenu.current
@@ -149,7 +149,7 @@ internal fun motionStackActions(lay: NodeLayout, ed: NodeEd): MotionStackActions
     }
 }
 
-/** The motions of a Motion stack (under its sockets); adding and pasting are on its title bar. */
+/** The motions of a Motions node (under its sockets); adding and pasting are on its title bar. */
 @Composable
 internal fun MotionList(lay: NodeLayout, ed: NodeEd) {
     Folds.Init()
@@ -176,6 +176,7 @@ private fun MotionItem(n: GNode, mo: MotionSettings, name: String, i: Int, count
     val open = Folds.isOpen(fk, default = false)
     val fx = mo.fx(name)
     val over = mo.blendOf(name) == MotionBlend.OVERWRITE
+    val setOver: (Boolean) -> Unit = { v -> edit(false) { it.copy(blends = it.blends + (name to if (v) MotionBlend.OVERWRITE else MotionBlend.ADD)) } }
     val shape = nodeCorners(10f)
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val tried = LocalTriedStackMotion.current == name
@@ -198,13 +199,8 @@ private fun MotionItem(n: GNode, mo: MotionSettings, name: String, i: Int, count
                 textDecoration = if (fx.on) null else TextDecoration.LineThrough,
                 modifier = Modifier.weight(1f).clickable { Folds.set(fk, !open) },
             )
-            // Additive / Overwrite: tap to switch
-            Text(
-                if (over) "=" else "+", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-                    .clickable { edit(false) { it.copy(blends = it.blends + (name to if (over) MotionBlend.ADD else MotionBlend.OVERWRITE)) } }
-                    .padding(horizontal = 6.dp, vertical = 1.dp),
-            )
+            // Additive / Overwrite: tap to switch (with its name in the settings below)
+            MotionBlendIcon(over, 20.dp, setOver)
             var menu by remember { mutableStateOf(false) }
             androidx.compose.foundation.layout.Box {
                 Icon(Icons.Filled.MoreVert, "Motion options", Modifier.size(22.dp).clip(CircleShape).clickable { menu = true }.padding(2.dp))
@@ -222,10 +218,6 @@ private fun MotionItem(n: GNode, mo: MotionSettings, name: String, i: Int, count
                     }
                     item("Earlier", Icons.Filled.ArrowUpward, i > 0) { edit(false) { it.moved(name, up = true) } }
                     item("Later", Icons.Filled.ArrowDownward, i < count - 1) { edit(false) { it.moved(name, up = false) } }
-                    Text(
-                        if (over) "= Overwrite: forgets the motions above" else "+ Additive: on top of the motions above", fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).width(200.dp),
-                    )
                     item("Remove", Icons.Filled.Delete, tint = Color(0xFFE5484D)) { edit(false) { it.removed(name) } }
                 }
             }
@@ -233,6 +225,7 @@ private fun MotionItem(n: GNode, mo: MotionSettings, name: String, i: Int, count
         }
         if (!open) return@Column
         val setFx: (Fx, Boolean) -> Unit = { f, live -> edit(live) { it.withFx(name, f) } }
+        MotionBlendToggle(over, setOver)
         for (p in NodeMotion.params(name)) {
             ParamControl(p, NodeMotion.get(fx, p.key, p.default), { v -> setFx(NodeMotion.set(fx, p.key, v), true) }, ed.commit, null)
         }
@@ -253,7 +246,7 @@ internal class MotionStackReq(
 )
 
 /** Opens the Motion tab's add menu for a motion stack (set by the editor screen). */
-/** The motion being tried from the add-motion menu of a Motion stack (marked like the menu's tried motion). */
+/** The motion being tried from the add-motion menu of a Motions node (marked like the menu's tried motion). */
 internal val LocalTriedStackMotion = androidx.compose.runtime.compositionLocalOf<String?> { null }
 internal val LocalStackMotionMenu = androidx.compose.runtime.compositionLocalOf<((MotionStackReq) -> Unit)?> { null }
 
@@ -268,7 +261,7 @@ private fun MotionPicker(added: Set<String>, onDismiss: () -> Unit, onPick: (Str
                 Text("Add to the motion stack", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 MenuSearchField(query, { query = it }, "Search motions", Modifier.fillMaxWidth().padding(vertical = 6.dp))
                 if (refused) Text(
-                    "Motions that follow a target, paths and bones can't go in a Motion stack.", fontSize = 11.sp, color = Color(0xFFE5484D), modifier = Modifier.padding(bottom = 4.dp),
+                    "Motions that follow a target, paths and bones can't go in a Motions node.", fontSize = 11.sp, color = Color(0xFFE5484D), modifier = Modifier.padding(bottom = 4.dp),
                 )
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     AddMotionGrid(emptyMap(), added, allPages = true, query = query, hidden = MoreMotionSpecs.SCENE_NAMES) { name ->

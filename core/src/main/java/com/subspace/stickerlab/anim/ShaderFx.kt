@@ -2,28 +2,28 @@ package com.subspace.stickerlab.anim
 
 import android.graphics.Canvas
 import android.graphics.RuntimeShader
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModSpec
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectSpec
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ColorSpec
 import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.ShaderDef
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /** An imported shader, translated once: its AGSL and the [spec] its settings make. */
-class CompiledShader(val def: ShaderDef, val tr: ShaderTranslation, val spec: ModSpec)
+class CompiledShader(val def: ShaderDef, val tr: ShaderTranslation, val spec: EffectSpec)
 
 /**
- * Imported Shadertoy-style shaders as effects ([ModType.SHADER_FX], docs/shader-import.md). The
+ * Imported Shadertoy-style shaders as effects ([EffectType.SHADER_FX], docs/shader-import.md). The
  * effect is one type; each mod carries its own [ShaderDef], so its settings (the shader's
  * uniforms) come from [compiled] instead of the type's fixed list. GPU only: the CPU renderer
  * leaves such an effect out.
  */
 object ShaderImport {
     /** The type's own spec: what a Shader effect without a shader is (never offered in the menu). */
-    val baseSpec = ModSpec(
-        ModType.SHADER_FX, "Imported shader", ModGroup.OVERLAY,
+    val baseSpec = EffectSpec(
+        EffectType.SHADER_FX, "Imported shader", EffectGroup.OVERLAY,
         description = "A Shadertoy-style GLSL shader, imported with its settings. Add one with the Import shader button.",
     )
 
@@ -62,7 +62,7 @@ object ShaderImport {
             tr.error != null -> "Could not use this shader: ${tr.error}"
             else -> "Imported shader (GLSL). The loop length sets how many seconds of the shader's time one loop shows."
         }
-        val spec = ModSpec(ModType.SHADER_FX, def.name.ifBlank { "Imported shader" }, ModGroup.OVERLAY, params, colors, description = note)
+        val spec = EffectSpec(EffectType.SHADER_FX, def.name.ifBlank { "Imported shader" }, EffectGroup.OVERLAY, params, colors, description = note)
         return CompiledShader(def, tr, spec)
     }
 
@@ -75,7 +75,7 @@ object ShaderImport {
 }
 
 /** The shader effect [m]: its AGSL over the layer (the layer is what `iChannel0` reads). */
-fun Effects.drawShaderFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.drawShaderFx(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val def = m.shader ?: return Effects.Out.NONE
     val cs = ShaderImport.compiled(def)
     if (cs.tr.error != null) return Effects.Out.NONE

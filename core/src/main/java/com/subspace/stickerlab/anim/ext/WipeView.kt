@@ -69,7 +69,7 @@ internal fun Gx.wipeView(): WipeView {
         }
         at = q
         val b = if (side == 2 || side == 3 || side == 5) RectF(bounds.top, bounds.left, bounds.bottom, bounds.right) else bounds
-        val c = ModContext(ctx.w, ctx.h, ctx.t, ctx.unit, ctx.layer, PointF(q[0] * cx + q[1] * cy + q[2], q[3] * cx + q[4] * cy + q[5]), ctx.radius, b, seed = ctx.seed, frame = ctx.frame)
+        val c = EffectContext(ctx.w, ctx.h, ctx.t, ctx.unit, ctx.layer, PointF(q[0] * cx + q[1] * cy + q[2], q[3] * cx + q[4] * cy + q[5]), ctx.radius, b, seed = ctx.seed, frame = ctx.frame)
         g = Gx(fx, m.copy(anchor = AnchorRef()), c, orgX, orgY)
     } else {
         val turn = p("turn"); val wide = if (m.spec.param("wide") == null) 1f else p("wide").coerceAtLeast(0.05f)

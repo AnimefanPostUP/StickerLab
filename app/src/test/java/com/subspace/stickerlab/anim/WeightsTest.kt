@@ -2,14 +2,14 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.Bone
 import com.subspace.stickerlab.data.Joint
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import kotlin.math.abs
 
 /** Painted weights start as the automatic blend: switching them on changes nothing until something is painted. */
 class WeightsTest {
-    private val rig = Rig(
+    private val boneSystem = BoneSystem(
         joints = listOf(Joint("a", -0.1f, 0f), Joint("b", 0.05f, 0f), Joint("c", 0.15f, 0.05f)),
         bones = listOf(Bone("1", "a", "b"), Bone("2", "b", "c")),
     )
@@ -18,8 +18,8 @@ class WeightsTest {
     fun paintedWeightsStartAsTheAutomaticOnes() {
         val s = 480f
         val smooth = 0.5f
-        val map = Weights.fromAuto(rig, -0.3f, -0.3f, 0.3f, 0.3f, smooth)
-        val tree = rig.tree()
+        val map = Weights.fromAuto(boneSystem, -0.3f, -0.3f, 0.3f, 0.3f, smooth)
+        val tree = boneSystem.tree()
         val skin = Weights.skin(map, tree, s)
         val painted = FloatArray(tree.size + 1)
         val auto = FloatArray(tree.size + 1)
@@ -41,7 +41,7 @@ class WeighNewBonesTest {
     @Test
     fun newBonesGetWeight() {
         val joints = listOf(Joint("a", -0.1f, 0f), Joint("b", 0.05f, 0f), Joint("c", 0.15f, 0.05f))
-        val before = Rig(joints = joints, bones = listOf(Bone("1", "a", "b")))
+        val before = BoneSystem(joints = joints, bones = listOf(Bone("1", "a", "b")))
         val after = before.copy(bones = before.bones + Bone("2", "b", "c"))
         val map = Weights.fromAuto(before, -0.3f, -0.3f, 0.3f, 0.3f, 0.5f)
         assertEquals(listOf("2"), Weights.unweighted(map, after))

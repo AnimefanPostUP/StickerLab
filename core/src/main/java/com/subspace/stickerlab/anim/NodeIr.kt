@@ -66,7 +66,7 @@ sealed class InSrc {
     data class Builtin(val b: NodeBuiltin) : InSrc()
     /** Size of image [img] in texture pixels: [comp] 0 = width, 1 = height. */
     data class ImgSize(val img: Int, val comp: Int) : InSrc()
-    /** Entry [i] (a, b, tx, c, d, ty; element units) of Motion stack node [node]'s matrix this frame. */
+    /** Entry [i] (a, b, tx, c, d, ty; element units) of Motions node [node]'s matrix this frame. */
     data class Motion(val node: String, val i: Int) : InSrc()
     /** Value [i] of data node [node] (Bone data, Particle system, Particle data) this frame: [NodeData]. */
     data class Data(val node: String, val i: Int) : InSrc()
@@ -94,7 +94,7 @@ sealed class ImgSrc {
     object Layer : ImgSrc()
     data class Picture(val element: String) : ImgSrc()
     data class Stage(val n: Int) : ImgSrc()
-    /** What the Grab pass node called [name] stored ([GrabPass]): where it is in the frame, or fitted to the element's box ([place]: [com.subspace.stickerlab.data.Grabs.PLACES]). */
+    /** What the Grab write node called [name] stored ([GrabPass]): where it is in the frame, or fitted to the element's box ([place]: [com.subspace.stickerlab.data.Grabs.PLACES]). */
     data class Grab(val name: String, val place: Int) : ImgSrc()
     /** What the Buffer write node called [name] kept in the frame before ([Buffers]). */
     data class Buffer(val name: String) : ImgSrc()

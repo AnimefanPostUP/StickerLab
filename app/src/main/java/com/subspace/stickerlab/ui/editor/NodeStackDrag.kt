@@ -32,7 +32,7 @@ import com.subspace.stickerlab.ui.common.Folds
 
 /**
  * Dragging an effect or a motion by its handle from one stack node to another (effects only to
- * Effect stacks, motions only to Motion stacks): the item being dragged, the finger (root
+ * Effects nodes, motions only to Motions nodes): the item being dragged, the finger (root
  * coordinates) and where the stacks' lists are. The list under the finger is [hover]; dropping
  * there moves the item (one undo step).
  */

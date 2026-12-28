@@ -1,8 +1,8 @@
 package com.subspace.stickerlab.anim
 
 import android.graphics.RectF
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -90,10 +90,10 @@ fun d1Tide(g: Gx): Float {
 
 /** Distort effects, set 1: wave, ripple, lens and sway warps. */
 fun GenReg.distort1Fx() {
-    val D = ModGroup.DISTORT
+    val D = EffectGroup.DISTORT
 
     fx(
-        ModType.STANDING_WAVE, "Standing wave", D, "Fixed nodes with the regions between them vibrating up and down.",
+        EffectType.STANDING_WAVE, "Standing wave", D, "Fixed nodes with the regions between them vibrating up and down.",
         listOf(amount(def = 0.5f), n("nodes", "Nodes", 1, 12, 4, TrackHint.PLAIN), speed("Vibrations", 1, 8, 2), warpTurn("Angle"), warpShade()),
         warpT {
             val bw = bounds.width().coerceAtLeast(1f); val l = bounds.left; val nd = i("nodes").coerceAtLeast(1)
@@ -107,7 +107,7 @@ fun GenReg.distort1Fx() {
         clip = false,
     )
     fx(
-        ModType.CROSS_RIPPLE, "Crosshatch ripple", D, "Two perpendicular wave sets interfering with each other.",
+        EffectType.CROSS_RIPPLE, "Crosshatch ripple", D, "Two perpendicular wave sets interfering with each other.",
         listOf(amount(def = 0.5f), size("Wavelength", 0.3f), speed("Waves", 1, 6, 1),
             warpTurn("Angle"), f("balance", "Sideways ↔ up and down", -1f, 1f, 0f)),
         warpT {
@@ -121,7 +121,7 @@ fun GenReg.distort1Fx() {
         clip = false,
     )
     fx(
-        ModType.DIAGONAL_SWELL, "Diagonal swell", D, "Large slow waves rolling from corner to corner.",
+        EffectType.DIAGONAL_SWELL, "Diagonal swell", D, "Large slow waves rolling from corner to corner.",
         listOf(amount(def = 0.5f), n("waves", "Waves", 1, 6, 2, TrackHint.PLAIN), speed("Passes", 1, 6, 1), warpTurn("Direction"), warpShade()),
         warpT {
             val bw = bounds.width().coerceAtLeast(1f); val bh = bounds.height().coerceAtLeast(1f)
@@ -136,7 +136,7 @@ fun GenReg.distort1Fx() {
         clip = false,
     )
     fx(
-        ModType.CONCENTRIC_PULSE, "Concentric pulse", D, "Radial rings pushing pixels in and out from the anchor.",
+        EffectType.CONCENTRIC_PULSE, "Concentric pulse", D, "Radial rings pushing pixels in and out from the anchor.",
         listOf(amount(def = 0.5f), size("Ring width", 0.3f), speed("Pulses", 1, 6, 1),
             warpShape("Ring shape"), ch("dir", "Rings move", 0, "Outward", "Inward"), f("fade", "Fade outward", 0f, 1f, 0f)),
         warp {
@@ -153,7 +153,7 @@ fun GenReg.distort1Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.DROPLET_IMPACT, "Droplet impact", D, "A single splash ring from a hit point that fades as it spreads.",
+        EffectType.DROPLET_IMPACT, "Droplet impact", D, "A single splash ring from a hit point that fades as it spreads.",
         listOf(amount(def = 0.6f), size("Ring width", 0.3f), speed("Drops", 1, 6, 1),
             n("rings", "Rings", 1, 4, 1, TrackHint.PLAIN), warpShape("Ring shape"), warpShade()),
         warpT {
@@ -182,7 +182,7 @@ fun GenReg.distort1Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.RAIN_DIMPLES, "Rain dimples", D, "Many small ripples blossoming and fading, like rain on a pond.",
+        EffectType.RAIN_DIMPLES, "Rain dimples", D, "Many small ripples blossoming and fading, like rain on a pond.",
         listOf(amount(def = 0.6f), size("Drop size", 0.35f), speed("Rounds", 1, 4, 1), seed(),
             f("density", "Density", 0.05f, 1f, 1f), warpShape("Drop shape"), warpShade()),
         warpT {
@@ -208,7 +208,7 @@ fun GenReg.distort1Fx() {
         clip = false,
     )
     fx(
-        ModType.HEATWAVE_V, "Vertical heatwave", D, "Fine vertical shimmer rising upward like air over hot asphalt.",
+        EffectType.HEATWAVE_V, "Vertical heatwave", D, "Fine vertical shimmer rising upward like air over hot asphalt.",
         listOf(amount(def = 0.5f), size("Fineness", 0.4f), speed("Rise", 1, 8, 2), seed(),
             ch("from", "Strongest at", 0, "Bottom", "Top", "Everywhere"), warpTurn("Direction")),
         warpT {
@@ -224,7 +224,7 @@ fun GenReg.distort1Fx() {
         clip = false,
     )
     fx(
-        ModType.SEASICK_SWAY, "Seasick sway", D, "The image slowly rolls and stretches like a rocking ship.",
+        EffectType.SEASICK_SWAY, "Seasick sway", D, "The image slowly rolls and stretches like a rocking ship.",
         listOf(amount(def = 0.5f), speed("Rocks", 1, 4, 1),
             f("stretch", "Stretching", 0f, 3f, 1f, TrackHint.PLAIN, "×%.2f"), f("bob", "Bob up and down", 0f, 1f, 0f)),
         warp {
@@ -240,7 +240,7 @@ fun GenReg.distort1Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.JELLYFISH_PULSE, "Jellyfish pulse", D, "A bell-like squeeze that propagates downward through the element.",
+        EffectType.JELLYFISH_PULSE, "Jellyfish pulse", D, "A bell-like squeeze that propagates downward through the element.",
         listOf(amount(def = 0.5f), speed("Pulses", 1, 6, 1), n("waves", "Waves", 1, 4, 1, TrackHint.PLAIN), warpTurn("Direction")),
         warpT {
             val bh = bounds.height().coerceAtLeast(1f); val wv = i("waves")
@@ -254,7 +254,7 @@ fun GenReg.distort1Fx() {
         clip = false,
     )
     fx(
-        ModType.TIDAL_PULL, "Tidal pull", D, "A slow one-directional drag that snaps back.",
+        EffectType.TIDAL_PULL, "Tidal pull", D, "A slow one-directional drag that snaps back.",
         listOf(amount(def = 0.5f), ang("angle", "Direction", 0f), speed("Pulls", 1, 6, 1),
             f("snap", "Snaps back at", 0.3f, 0.95f, 0.8f), f("even", "Whole picture moves", 0f, 1f, 0f)),
         warp {
@@ -271,7 +271,7 @@ fun GenReg.distort1Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.CORNER_FLUTTER, "Flag corner flutter", D, "The far corners flutter more than the pinned left side.",
+        EffectType.CORNER_FLUTTER, "Flag corner flutter", D, "The far corners flutter more than the pinned left side.",
         listOf(amount(def = 0.6f), speed("Flutters", 1, 8, 2),
             ch("pin", "Pinned side", 0, "Left", "Right", "Top", "Bottom"), f("waves", "Waves", 0.3f, 4f, 1.3f), warpShade()),
         warpT({ fromLeft(i("pin")) }) {
@@ -288,7 +288,7 @@ fun GenReg.distort1Fx() {
         clip = false,
     )
     fx(
-        ModType.RIBBON_TWIST, "Ribbon twist", D, "The image twists along its width like a flat ribbon.",
+        EffectType.RIBBON_TWIST, "Ribbon twist", D, "The image twists along its width like a flat ribbon.",
         listOf(amount(def = 0.6f), n("twists", "Twists", 1, 4, 1, TrackHint.PLAIN), speed("Spins", 1, 4, 1), warpTurn("Angle"), warpShade()),
         warpT {
             val bw = bounds.width().coerceAtLeast(1f); val tw = i("twists").coerceAtLeast(1)
@@ -304,7 +304,7 @@ fun GenReg.distort1Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.SINE_SHEAR_STACK, "Sine shear stack", D, "Horizontal bands sliding sideways with different sine phases.",
+        EffectType.SINE_SHEAR_STACK, "Sine shear stack", D, "Horizontal bands sliding sideways with different sine phases.",
         listOf(amount(def = 0.5f), n("bands", "Bands", 2, 24, 8, TrackHint.PLAIN), speed("Slides", 1, 6, 1), seed(),
             ch("order", "Order", 0, "Random", "Wave", "Every other one"), warpTurn("Angle")),
         warpT {
@@ -319,7 +319,7 @@ fun GenReg.distort1Fx() {
         clip = false,
     )
     fx(
-        ModType.ZIPPER_WAVE, "Zipper wave", D, "Alternate rows slide in opposite directions.",
+        EffectType.ZIPPER_WAVE, "Zipper wave", D, "Alternate rows slide in opposite directions.",
         listOf(amount(def = 0.5f), size("Row height", 0.2f), speed("Zips", 1, 6, 1), f("grow", "Open at one end only", 0f, 1f, 0f), warpTurn("Angle")),
         warpT {
             val rh = ((0.04f + p("size") * 0.3f) * u).coerceAtLeast(2f); val a = amt * 0.15f * u
@@ -332,7 +332,7 @@ fun GenReg.distort1Fx() {
         clip = false,
     )
     fx(
-        ModType.ACCORDION_FOLD, "Accordion fold", D, "Vertical creases squeeze and spread the image like a bellows.",
+        EffectType.ACCORDION_FOLD, "Accordion fold", D, "Vertical creases squeeze and spread the image like a bellows.",
         listOf(amount(def = 0.5f), n("folds", "Folds", 2, 12, 5, TrackHint.PLAIN), speed("Folds / loop", 1, 6, 1), warpTurn("Angle"), warpShade()),
         warpT {
             val bw = bounds.width().coerceAtLeast(1f); val fo = i("folds").coerceAtLeast(1)
@@ -347,7 +347,7 @@ fun GenReg.distort1Fx() {
         clip = false,
     )
     fx(
-        ModType.HEARTBEAT_THROB, "Heartbeat throb", D, "A double-beat expansion pulsing out from the center.",
+        EffectType.HEARTBEAT_THROB, "Heartbeat throb", D, "A double-beat expansion pulsing out from the center.",
         listOf(amount(def = 0.6f), speed("Beats", 1, 6, 1),
             f("second", "Second beat", 0f, 1f, 0.7f), f("reach", "Reach", 0.2f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), warpShape()),
         warp {
@@ -364,7 +364,7 @@ fun GenReg.distort1Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.PINCUSHION_PULSE, "Pincushion pulse", D, "The edges stretch inward, then outward, like a lens breathing.",
+        EffectType.PINCUSHION_PULSE, "Pincushion pulse", D, "The edges stretch inward, then outward, like a lens breathing.",
         listOf(amount(def = 0.5f), speed("Pulses", 1, 6, 1), ch("axis", "Bends", 0, "Both ways", "Sideways", "Up and down"), warpShape()),
         warp {
             val k = amt * 0.5f * sin(TAU * sp * t); val r0 = rad * 1.2f; val axis = i("axis"); val shape = i("shape")
@@ -379,7 +379,7 @@ fun GenReg.distort1Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.MOUSTACHE_DISTORT, "Moustache distortion", D, "Mixed barrel and pincushion warp that wavers.",
+        EffectType.MOUSTACHE_DISTORT, "Moustache distortion", D, "Mixed barrel and pincushion warp that wavers.",
         listOf(amount(def = 0.5f), speed("Waver", 1, 6, 1),
             f("back", "Edges bend back", 0f, 2f, 1f, TrackHint.PLAIN, "×%.2f"), ch("axis", "Bends", 0, "Both ways", "Sideways", "Up and down")),
         warp {
@@ -396,7 +396,7 @@ fun GenReg.distort1Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.TILTSHIFT_SQUASH, "Tilt-shift squash", D, "A horizontal band is squeezed vertically while the rest stays steady.",
+        EffectType.TILTSHIFT_SQUASH, "Tilt-shift squash", D, "A horizontal band is squeezed vertically while the rest stays steady.",
         listOf(amount(def = 0.5f), size("Band height", 0.3f), speed("Squashes", 1, 6, 1),
             warpTurn("Angle"), b("flip", "The other way round", false), warpShade()),
         warpT {
@@ -412,7 +412,7 @@ fun GenReg.distort1Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.FISHEYE_ROAM, "Fisheye roam", D, "A fisheye bulge drifting across the image.",
+        EffectType.FISHEYE_ROAM, "Fisheye roam", D, "A fisheye bulge drifting across the image.",
         listOf(amount(def = 0.7f), size("Lens size", 0.4f), speed("Loops", 1, 4, 1),
             warpShape("Lens shape"), roam(0), f("path", "Path size", 0f, 2f, 1f, TrackHint.PLAIN, "×%.2f")),
         warp {

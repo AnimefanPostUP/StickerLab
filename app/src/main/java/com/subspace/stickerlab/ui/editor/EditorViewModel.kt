@@ -35,15 +35,15 @@ import com.subspace.stickerlab.data.ElementPivot
 import com.subspace.stickerlab.data.Joint
 import com.subspace.stickerlab.data.Bone
 import com.subspace.stickerlab.data.BoneKey
-import com.subspace.stickerlab.data.RigAnim
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneAnim
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.Ids
 import com.subspace.stickerlab.data.LabClipboard
 import com.subspace.stickerlab.data.EditHistory
 import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.data.LinkKind
 import com.subspace.stickerlab.data.Links
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.data.PathPoint
@@ -56,7 +56,7 @@ import com.subspace.stickerlab.data.BundleTarget
 import com.subspace.stickerlab.data.PropLink
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -113,7 +113,7 @@ data class Placing(
 /** Marks drawn over the preview (frame coordinates 0..1). */
 /** A frame debugger picture ([EditorViewModel.runFrameDebug]): frame [index] up to [upTo]; [times] = ns per element drawn, in order. */
 /** The node editor's pictures: a still per node id, and the selected node's bigger one (a loop, or one frame). */
-/** The add-effect menu opened from an Effect stack node: it adds there (element, Node effect, node). */
+/** The add-effect menu opened from an Effects node: it adds there (element, Node effect, node). */
 data class StackTarget(val elId: String, val modId: String, val node: String)
 
 data class NodeThumbView(
@@ -140,8 +140,8 @@ data class Overlay(
     val empties: List<EmptyMark> = emptyList(),
     /** Selected element inside another one: line from the parent's origin to the element. */
     val parentLine: List<Pair<Float, Float>> = emptyList(),
-    /** The selected element's rig (Bend / Jiggle). */
-    val rig: RigMarks? = null,
+    /** The selected element's bone system (Bend / Jiggle). */
+    val boneSystem: BoneMarks? = null,
     /** The selected element's path as it moves along it (a polyline), and its curve handles (point → handle). */
     val pathLine: List<Pair<Float, Float>> = emptyList(),
     val handleLines: List<Pair<Pair<Float, Float>, Pair<Float, Float>>> = emptyList(),
@@ -155,11 +155,11 @@ data class Overlay(
 class NoiseMark(val calm: List<Pair<Float, Float>>, val real: List<Pair<Float, Float>>, val calmNow: Pair<Float, Float>, val realNow: Pair<Float, Float>)
 
 /** An Empty on the preview: origin ([x], [y]) and the ends of its local X / Y axes. */
-/** Rig tool: what a drag on the preview does. */
-enum class RigMode(val label: String) {
+/** Bone tool: what a drag on the preview does. */
+enum class BoneMode(val label: String) {
     /** Add (tap or drag out of the box), move, select and delete joints. */
     BONES("Bones"),
-    /** Swipe across bones to cut them, or ([RigTool.connect]) join two joints by a new bone. */
+    /** Swipe across bones to cut them, or ([BoneTool.connect]) join two joints by a new bone. */
     CUT("Wire"),
     /** Paint values onto the bones. */
     BRUSH("Brush"),
@@ -175,25 +175,25 @@ enum class RigMode(val label: String) {
     SPLIT("Cuts"),
 }
 
-/** What the rig brush paints; [LIMIT] only while the effect's angle limits are on. */
+/** What the bone brush paints; [LIMIT] only while the effect's angle limits are on. */
 enum class BrushChannel(val label: String) { STIFFNESS("Stiffness"), SPRING("Springiness"), STRETCH("Stretch"), SQUISH("Squish"), LIMIT("Limit") }
 
 /**
- * The values the brush paints, in the rail's order: [RigTool.channel] and the ones held in with it;
+ * The values the brush paints, in the rail's order: [BoneTool.channel] and the ones held in with it;
  * Limit only when the effect has limits ([limits]), Stiffness when nothing else is left.
  */
-fun RigTool.brushChannels(limits: Boolean): List<BrushChannel> =
+fun BoneTool.brushChannels(limits: Boolean): List<BrushChannel> =
     BrushChannel.entries.filter { (it == channel || it in moreChannels) && (it != BrushChannel.LIMIT || limits) }
         .ifEmpty { listOf(BrushChannel.STIFFNESS) }
 
 /** Brush, set: the value [c] is painted toward. */
-fun RigTool.targetOf(c: BrushChannel): Float = targets[c] ?: target
+fun BoneTool.targetOf(c: BrushChannel): Float = targets[c] ?: target
 
 /** Tap: paint only [c]. */
-fun RigTool.pickChannel(c: BrushChannel) = copy(channel = c, moreChannels = emptySet())
+fun BoneTool.pickChannel(c: BrushChannel) = copy(channel = c, moreChannels = emptySet())
 
 /** Hold: [c] painted too, or not any more (the last one stays). */
-fun RigTool.toggleChannel(c: BrushChannel, limits: Boolean): RigTool {
+fun BoneTool.toggleChannel(c: BrushChannel, limits: Boolean): BoneTool {
     val now = brushChannels(limits)
     if (c !in now) return copy(moreChannels = moreChannels + c)
     if (now.size == 1) return this
@@ -210,10 +210,10 @@ enum class AreaDraw(val label: String) { NEW("New"), ADD("Add"), REMOVE("Remove"
 /** An area marked with the lasso as it is drawn over the preview (frame 0..1): its lines (adding or cutting) and color. */
 class AreaMark(val lines: List<Pair<List<Pair<Float, Float>>, Boolean>>, val color: Int, val selected: Boolean, val strong: Boolean = false)
 
-/** The rig tool on the preview (Bend / Jiggle): editing [elementId]'s joints and bones. */
-data class RigTool(
+/** The bone tool on the preview (Bend / Jiggle): editing [elementId]'s joints and bones. */
+data class BoneTool(
     val elementId: String,
-    val mode: RigMode = RigMode.BONES,
+    val mode: BoneMode = BoneMode.BONES,
     val channel: BrushChannel = BrushChannel.STIFFNESS,
     /** Brush: further values painted at the same time (held in the rail), besides [channel]. */
     val moreChannels: Set<BrushChannel> = emptySet(),
@@ -231,7 +231,7 @@ data class RigTool(
     val targets: Map<BrushChannel, Float> = emptyMap(),
     /** Wire mode: the bone being edited. */
     val selectedBone: String? = null,
-    /** Lock: the rig shown and edited in its rest pose (else the simulated one: drag the physics handle). */
+    /** Lock: the bone system shown and edited in its rest pose (else the simulated one: drag the physics handle). */
     val locked: Boolean = true,
     /** Brush / Weight: the brush radius (frame units). */
     val radius: Float = BRUSH_RADIUS,
@@ -275,9 +275,9 @@ data class RigTool(
     val pickedParts: Set<String> = emptySet(),
 ) {
     /** Bones and areas can be picked here, one or several. */
-    val picks: Boolean get() = mode == RigMode.BONES || mode == RigMode.WIRE || mode == RigMode.PARTS
+    val picks: Boolean get() = mode == BoneMode.BONES || mode == BoneMode.WIRE || mode == BoneMode.PARTS
     /** A tap picks bones to set their values: Tune, and Bones mode while several are picked (else it places joints). */
-    val picksBones: Boolean get() = mode == RigMode.WIRE || mode == RigMode.BONES && multi
+    val picksBones: Boolean get() = mode == BoneMode.WIRE || mode == BoneMode.BONES && multi
     /** The bones being edited, and the one whose values show (the last picked). */
     val bones: Set<String> get() = if (multi) pickedBones else setOfNotNull(selectedBone)
     val bone: String? get() = if (multi) pickedBones.lastOrNull() else selectedBone
@@ -287,7 +287,7 @@ data class RigTool(
 
     /** Several at once from now on, starting with what is picked (in Bones mode nothing was). */
     fun startMulti() = if (multi) this else copy(
-        multi = true, pickedBones = if (mode == RigMode.BONES) emptySet() else setOfNotNull(selectedBone), pickedParts = setOfNotNull(selectedPart),
+        multi = true, pickedBones = if (mode == BoneMode.BONES) emptySet() else setOfNotNull(selectedBone), pickedParts = setOfNotNull(selectedPart),
     )
     /** Everything let go, one at a time again. */
     fun discardPicks() = copy(multi = false, pickedBones = emptySet(), pickedParts = emptySet(), selectedBone = null, selectedPart = null)
@@ -296,24 +296,24 @@ data class RigTool(
 }
 
 /** [CANCEL]: a second finger came (to zoom or pan): what the stroke did is taken back, a tap does nothing. */
-enum class RigEvent { DOWN, MOVE, UP, CANCEL }
+enum class BoneEvent { DOWN, MOVE, UP, CANCEL }
 
-/** The rig drawn over the preview (frame 0..1). */
-data class RigMarks(
+/** The bone system drawn over the preview (frame 0..1). */
+data class BoneMarks(
     val joints: List<JointMark>,
     val bones: List<BoneMark>,
-    /** The rig tool is open (else only a faint hint of the bones). */
+    /** The bone tool is open (else only a faint hint of the bones). */
     val editing: Boolean,
     /** Cut / brush stroke: where the finger is, and the brush radius (frame units). */
     val finger: Pair<Float, Float>? = null,
     val radius: Float = 0f,
-    val mode: RigMode = RigMode.BONES,
+    val mode: BoneMode = BoneMode.BONES,
     /** The angle limits are what is being edited (brush on Limit, or Wire): wedges drawn strong. */
     val limitsStrong: Boolean = false,
     /** Connect: the line from the joint being joined to the finger (or the joint waiting for a second tap). */
     val link: Pair<Pair<Float, Float>, Pair<Float, Float>>? = null,
-    /** The rig element's own picture, drawn faint where it is outside the frame (so its whole rig can be edited). */
-    val ghost: RigGhost? = null,
+    /** The element with the bones's own picture, drawn faint where it is outside the frame (so its whole bone system can be edited). */
+    val ghost: BoneGhost? = null,
     /** The areas marked stiff (Lasso mode), and the color of the lasso being drawn (ARGB; null = the theme's). */
     val parts: List<AreaMark> = emptyList(),
     val lassoColor: Int? = null,
@@ -324,11 +324,11 @@ data class RigMarks(
     /** The cuts in the picture, and whether each is the one picked. */
     val cuts: List<Pair<List<Pair<Float, Float>>, Boolean>> = emptyList(),
     /** Weight mode: the painted weights as a colored picture over the element. */
-    val weights: RigGhost? = null,
+    val weights: BoneGhost? = null,
 )
 
 /** A picture and where it is: [matrix] maps its pixels to the frame (0..1). */
-class RigGhost(val image: androidx.compose.ui.graphics.ImageBitmap, val matrix: FloatArray)
+class BoneGhost(val image: androidx.compose.ui.graphics.ImageBitmap, val matrix: FloatArray)
 /** How far a bone may turn: a wedge at its root joint (frame units, degrees clockwise from +x), [limit] 0..1. */
 data class LimitArc(val cx: Float, val cy: Float, val start: Float, val sweep: Float, val r: Float, val limit: Float, val own: Boolean)
 data class JointMark(val id: String, val x: Float, val y: Float, val selected: Boolean)
@@ -363,7 +363,7 @@ data class ExportDone(val uri: Uri, val format: ExportFormat, val folder: String
 
 data class AnchorMark(val id: String, val name: String, val x: Float, val y: Float, val color: Int, val selected: Boolean)
 
-/** Rig tool: joint hit radius, brush radius (frame units) and brush strength per touch event. */
+/** Bone tool: joint hit radius, brush radius (frame units) and brush strength per touch event. */
 const val HIT = 0.05f
 
 /** How long a finger rests on a bone or an area until several can be picked. */
@@ -376,7 +376,7 @@ const val BRUSH_STEP = 0.12f
  * down by the strength; Set: that much of the way to the target. [globalLimit] = the effect's
  * limit (the start for a bone without its own).
  */
-fun brushBone(b: Bone, channel: BrushChannel, tool: RigTool, falloff: Float, globalLimit: Float): Bone {
+fun brushBone(b: Bone, channel: BrushChannel, tool: BoneTool, falloff: Float, globalLimit: Float): Bone {
     val f = falloff.coerceIn(0f, 1f)
     fun paint(v: Float, lo: Float): Float = when (tool.op) {
         BrushOp.RELATIVE -> v + BRUSH_STEP * tool.strength * f * (if (tool.more) 1f else -1f)
@@ -393,7 +393,7 @@ fun brushBone(b: Bone, channel: BrushChannel, tool: RigTool, falloff: Float, glo
 }
 
 /** A lasso around bone [b]: value [channel] of it as the brush op says, all at once (Add: by half the strength; Set: that much of the way). */
-fun lassoBone(b: Bone, channel: BrushChannel, tool: RigTool, globalLimit: Float): Bone {
+fun lassoBone(b: Bone, channel: BrushChannel, tool: BoneTool, globalLimit: Float): Bone {
     val k = tool.strength.coerceIn(0f, 1f)
     // (one full brush step of that size)
     return if (tool.op == BrushOp.SET) brushBone(b, channel, tool.copy(strength = 2f * k), 1f, globalLimit)
@@ -432,10 +432,10 @@ data class EditorUi(
     val selectedAnchorId: String? = null,
     /** Anchor mode: what a tap on the preview places (null = off). */
     val placing: Placing? = null,
-    /** The rig tool, when open. */
-    val rigTool: RigTool? = null,
+    /** The bone tool, when open. */
+    val boneTool: BoneTool? = null,
     /** The preview shows the selected element alone (with its children). */
-    val solo: Boolean = false,
+    val focusMode: Boolean = false,
     /** The Node effect (element id, effect id) open in the node editor: while it previews a node, the preview shows that alone. */
     val nodeFocus: Pair<String, String>? = null,
     /** The bone picked in the Bones tab's list (its name shows on the preview if it is set to). */
@@ -538,8 +538,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val thumbs: StateFlow<Map<String, com.subspace.stickerlab.anim.FrameStrip>> = _thumbs.asStateFlow()
 
     /** Live previews of every effect type on the selected image (the add-effect menu). */
-    private val _effectThumbs = MutableStateFlow<Map<ModType, com.subspace.stickerlab.anim.FrameStrip>>(emptyMap())
-    val effectThumbs: StateFlow<Map<ModType, com.subspace.stickerlab.anim.FrameStrip>> = _effectThumbs.asStateFlow()
+    private val _effectThumbs = MutableStateFlow<Map<EffectType, com.subspace.stickerlab.anim.FrameStrip>>(emptyMap())
+    val effectThumbs: StateFlow<Map<EffectType, com.subspace.stickerlab.anim.FrameStrip>> = _effectThumbs.asStateFlow()
     /** Live previews of the motions to add (Add motion menu), by motion name. */
     private val _motionThumbs = MutableStateFlow<Map<String, com.subspace.stickerlab.anim.FrameStrip>>(emptyMap())
     val motionThumbs: StateFlow<Map<String, com.subspace.stickerlab.anim.FrameStrip>> = _motionThumbs.asStateFlow()
@@ -548,7 +548,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var effectThumbKey: String? = null
     private var effectThumbJob: Job? = null
     /** The menu previews drawn on the selected image so far (the rest show the cached logo previews). */
-    private val effectLive = java.util.concurrent.ConcurrentHashMap.newKeySet<ModType>()
+    private val effectLive = java.util.concurrent.ConcurrentHashMap.newKeySet<EffectType>()
     /** Settings: the add menus show only the cached (logo) previews, nothing drawn on the image. */
     @Volatile private var cachedEffectsOnly = true
     @Volatile private var cachedMotionsOnly = false
@@ -930,7 +930,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Saves Node effect [modId] of element [elId] as node prefab [name] (Prefabs › Node effects). */
     fun saveNodePrefab(name: String, elId: String, modId: String) {
-        val m = _ui.value.doc.element(elId)?.mods?.firstOrNull { it.id == modId && it.type == ModType.NODE_FX } ?: return
+        val m = _ui.value.doc.element(elId)?.mods?.firstOrNull { it.id == modId && it.type == EffectType.NODE_FX } ?: return
         prefabRepo.save(Prefabs.captureNodes(m, name))
         showMessage("Saved to ${PrefabKind.NODES.label}")
     }
@@ -959,7 +959,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val d0 = _ui.value.doc
         val el = d0.element(elId) ?: return
         if (el.kind == ElementKind.FX_BUNDLE || el.id == AnimDoc.CAMERA_ID) return
-        val moving = el.mods.filter { it.type != ModType.BEND && (modIds == null || it.id in modIds) }
+        val moving = el.mods.filter { it.type != EffectType.BEND && (modIds == null || it.id in modIds) }
         if (moving.isEmpty()) { showMessage("No effects to pack"); return }
         val ids = moving.map { it.id }.toSet()
         val existing = d0.elements.firstOrNull { it.parentId == el.id && it.kind == ElementKind.FX_BUNDLE && it.bundle.target == BundleTarget.PARENT }
@@ -1201,7 +1201,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** Imports a picture into the project's media only (Resources › Media); [then] = e.g. use it for a global value. */
+    /** Imports a picture into the project's media only (Library › Media); [then] = e.g. use it for a global value. */
     fun importMedia(uri: Uri, then: ((String) -> Unit)? = null) = importImage(uri) { im ->
         sheetOf(im)
         if (then != null) then(im.name) else showMessage(if (im.sheet != null) "GIF added to Media as a spritesheet" else "Picture added to Media")
@@ -1231,7 +1231,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun imageSize(name: String): Pair<Int, Int>? = images[name]?.let { it.width to it.height }
 
     /**
-     * Deletes pictures from the project. Pictures an image still shows are kept (Resources › Media
+     * Deletes pictures from the project. Pictures an image still shows are kept (Library › Media
      * only offers unused ones).
      */
     fun removeMedia(names: Collection<String>) {
@@ -1366,7 +1366,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Gradient effect [modId] of [elId] uses gradient variable [varId] (null = its own stops, kept as they are). */
-    fun setModGradientVar(elId: String, modId: String, varId: String?) = edit { d ->
+    fun setEffectGradientVar(elId: String, modId: String, varId: String?) = edit { d ->
         d.updateElement(elId) { e -> e.updateMod(modId) { it.copy(gradientVar = varId) } }
     }
 
@@ -1598,7 +1598,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         showMessage("Speed curve used for every motion of this element")
     }
 
-    /** A new Background under the selected element (nothing selected: at the bottom of the scene), selected: empty (its look is added in the FX tab). */
+    /** A new Background under the selected element (nothing selected: at the bottom of the scene), selected: empty (its look is added in the Effects tab). */
     fun addBackground() {
         val el = Element(id = Ids.new("bg"), name = "Panel", kind = ElementKind.BACKGROUND)
         if (_ui.value.doc.elements.any { it.id == _ui.value.selected?.id }) { insertElement(el); return }
@@ -1818,55 +1818,55 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile var insertBelow: String? = null
 
     /** [mods] with [mod] added: on top (the end), or under [insertBelow]'s effect when that is in the list. */
-    private fun withMod(mods: List<VisualMod>, mod: VisualMod): List<VisualMod> {
+    private fun withMod(mods: List<Effect>, mod: Effect): List<Effect> {
         val at = insertBelow?.let { id -> mods.indexOfFirst { it.id == id } } ?: -1
         return if (at < 0) mods + mod else mods.toMutableList().apply { add(at, mod) }
     }
 
-    fun addMod(type: ModType) {
-        if (type == ModType.BEND) { addBones(); return }
+    fun addMod(type: EffectType) {
+        if (type == EffectType.BEND) { addBones(); return }
         val el = _ui.value.selected ?: return
-        val mod = withNewBlend(newFx(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m })
+        val mod = withNewBlend(newFx(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.EffectSpace.SYSTEM) else m })
         editSel { it.copy(mods = withMod(it.mods, mod)) }
         // a new effect's card starts open
         com.subspace.stickerlab.ui.common.Folds.set("fx/${el.id}/${mod.id}", true)
         // a new Bend / Jiggle starts with placing the joints
-        if (type == ModType.BEND && el.rig.joints.isEmpty()) startRig(el.id)
+        if (type == EffectType.BEND && el.boneSystem.joints.isEmpty()) openBoneEditor(el.id)
     }
 
-    /** An imported shader ([ModType.SHADER_FX], docs/shader-import.md) added to the selected element. */
+    /** An imported shader ([EffectType.SHADER_FX], docs/shader-import.md) added to the selected element. */
     fun addShader(def: com.subspace.stickerlab.data.ShaderDef) {
         val el = _ui.value.selected ?: return
-        val mod = withNewBlend(VisualMod.create(ModType.SHADER_FX).copy(shader = def, label = def.name))
+        val mod = withNewBlend(Effect.create(EffectType.SHADER_FX).copy(shader = def, label = def.name))
         editSel { it.copy(mods = withMod(it.mods, mod)) }
         com.subspace.stickerlab.ui.common.Folds.set("fx/${el.id}/${mod.id}", true)
     }
 
     /** A Background effect of variation [style] (a menu entry, see [com.subspace.stickerlab.data.ScreenStyles]): its name and colors. */
-    internal fun backgroundMod(style: Int): VisualMod = com.subspace.stickerlab.data.ScreenStyles.mod(style)
+    internal fun backgroundMod(style: Int): Effect = com.subspace.stickerlab.data.ScreenStyles.mod(style)
 
     /** The blend mode effects added (or tried) from the add-effect menu get; null = each effect's own. */
     val newFxBlend = MutableStateFlow<com.subspace.stickerlab.data.ModBlend?>(null)
 
     /** [m] with the add menu's blend mode, if one is set. */
-    /** A new effect of [type]; a Grab pass with a name of its own. */
-    private fun newFx(type: ModType): VisualMod = VisualMod.create(type).let {
-        if (type == ModType.GRAB_PASS) it.copy(text = com.subspace.stickerlab.data.Grabs.newName(_ui.value.doc))
+    /** A new effect of [type]; a Grab write with a name of its own. */
+    private fun newFx(type: EffectType): Effect = Effect.create(type).let {
+        if (type == EffectType.GRAB_PASS) it.copy(text = com.subspace.stickerlab.data.Grabs.newName(_ui.value.doc))
         // a mask: of the children if it has any, else of the layer behind
-        else if (type == ModType.MASK) _ui.value.let { u ->
+        else if (type == EffectType.MASK) _ui.value.let { u ->
             val kids = u.selected?.let { e -> com.subspace.stickerlab.data.Masks.layers(u.doc, com.subspace.stickerlab.data.Masks.CHILDREN, e.id) }.orEmpty()
             if (kids.isEmpty()) it else it.copy(params = it.params + (com.subspace.stickerlab.data.Masks.SOURCE to com.subspace.stickerlab.data.Masks.FROM_CHILDREN.toFloat()))
         }
         else it
     }
 
-    private fun withNewBlend(m: VisualMod): VisualMod = newFxBlend.value?.let { m.copy(blend = it) } ?: m
+    private fun withNewBlend(m: Effect): Effect = newFxBlend.value?.let { m.copy(blend = it) } ?: m
 
     /** Sets the add menu's blend mode; the effect being tried takes it at once. */
     fun setNewFxBlend(b: com.subspace.stickerlab.data.ModBlend?) {
         newFxBlend.value = b
         val (elId, what) = _trying.value ?: return
-        // tried in an Effect stack: there
+        // tried in an Effects node: there
         triedStackFx()?.let { setTriedStackFx(it.copy(blend = b ?: it.spec.blend)); return }
         if (!what.startsWith("fx:")) return
         update { d -> d.updateElement(elId) { e -> e.updateMod(what.removePrefix("fx:")) { it.copy(blend = b ?: it.spec.blend) } } }
@@ -1886,7 +1886,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         com.subspace.stickerlab.ui.common.Folds.set("fx/${el.id}/${mod.id}", true)
     }
 
-    /** A background variation [style] as an effect of Effect stack node [t]: tried for a look (shown on the preview). */
+    /** A background variation [style] as an effect of Effects node [t]: tried for a look (shown on the preview). */
     fun tryStackBackground(t: StackTarget, style: Int) {
         discardTry()
         val fx = withNewBlend(backgroundMod(style)).also { com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(it), true) }
@@ -1894,7 +1894,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _trying.value = t.elId to "st:${t.modId}/${t.node}/${fx.id}"
     }
 
-    /** A background variation [style] added to Effect stack node [t] (one undo step). */
+    /** A background variation [style] added to Effects node [t] (one undo step). */
     fun addStackBackground(t: StackTarget, style: Int) {
         val fx = withNewBlend(backgroundMod(style)).also { com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(it), true) }
         edit(stackEdit(t) { it + fx })
@@ -1914,10 +1914,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun triedBackground(): Int? = _trying.value?.let { (e, w) ->
         if (w.startsWith("st:")) return@let stackTried(e, w)?.let { (t, id) ->
             _ui.value.doc.element(e)?.mods?.firstOrNull { it.id == t.modId }?.graph?.node(t.node)?.mods?.firstOrNull { it.id == id }
-                ?.takeIf { it.type == ModType.BACKGROUND }?.let(com.subspace.stickerlab.data.ScreenStyles::entry)
+                ?.takeIf { it.type == EffectType.BACKGROUND }?.let(com.subspace.stickerlab.data.ScreenStyles::entry)
         }
         if (!w.startsWith("fx:")) return@let null
-        _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.takeIf { it.type == ModType.BACKGROUND }?.let(com.subspace.stickerlab.data.ScreenStyles::entry)
+        _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.takeIf { it.type == EffectType.BACKGROUND }?.let(com.subspace.stickerlab.data.ScreenStyles::entry)
     }
 
     /** Marks [key] ([com.subspace.stickerlab.data.Favorites]) as a favorite of the add menus, or no longer; null (nothing tried): says how. */
@@ -2051,7 +2051,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The user's saved variants. */
     val savedFx: StateFlow<List<com.subspace.stickerlab.data.SavedFx>> get() = presetStore.saved
 
-    fun saveVariant(name: String, mod: VisualMod) {
+    fun saveVariant(name: String, mod: Effect) {
         presetStore.add(name, mod)
         showMessage("Saved “$name” to this effect's variants")
     }
@@ -2068,12 +2068,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val thumbThread = Dispatchers.Default.limitedParallelism(1)
 
     /** A small picture of the scene with effect [mod] of [elId] as variant [to]; null = it could not be drawn. */
-    suspend fun variantThumb(elId: String, mod: VisualMod, to: com.subspace.stickerlab.data.FxVariant): ImageBitmap? = withContext(thumbThread) {
+    suspend fun variantThumb(elId: String, mod: Effect, to: com.subspace.stickerlab.data.FxVariant): ImageBitmap? = withContext(thumbThread) {
         val doc = _ui.value.doc
         val made = com.subspace.stickerlab.data.FxVariants.apply(mod, to)
         // (as the effects' previews: on the sample picture, unless they are drawn on the image)
         // (a background always alone: the image would hide most of it)
-        if (cachedEffectsOnly || made.type == ModType.BACKGROUND) return@withContext com.subspace.stickerlab.anim.StylePreviews.variant(ctx, made)?.asImageBitmap()
+        if (cachedEffectsOnly || made.type == EffectType.BACKGROUND) return@withContext com.subspace.stickerlab.anim.StylePreviews.variant(ctx, made)?.asImageBitmap()
         val el = doc.element(elId) ?: return@withContext null
         val mods = if (el.mods.any { it.id == mod.id }) el.mods.map { if (it.id == mod.id) made else it } else el.mods + made
         val shown = doc.updateElement(elId) { it.copy(mods = mods) }
@@ -2084,18 +2084,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Holding an effect in the add menu: added to the selected element for a look (the previous one tried goes). */
-    fun tryEffect(type: ModType) {
-        if (type == ModType.BEND) return
+    fun tryEffect(type: EffectType) {
+        if (type == EffectType.BEND) return
         discardTry()
         val el = _ui.value.selected ?: return
-        val mod = withNewBlend(newFx(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.ModSpace.SYSTEM) else m })
+        val mod = withNewBlend(newFx(type).let { m -> if (el.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.EffectSpace.SYSTEM) else m })
         com.subspace.stickerlab.anim.CpuTry.target = el.id to mod.id
         update { d -> d.updateElement(el.id) { it.copy(mods = withMod(it.mods, mod)) } }
         _trying.value = el.id to "fx:${mod.id}"
     }
 
-    /** [f] on the effects of Effect stack node [t] (in its Node effect's graph). */
-    private fun stackEdit(t: StackTarget, f: (List<VisualMod>) -> List<VisualMod>): (AnimDoc) -> AnimDoc = { d ->
+    /** [f] on the effects of Effects node [t] (in its Node effect's graph). */
+    private fun stackEdit(t: StackTarget, f: (List<Effect>) -> List<Effect>): (AnimDoc) -> AnimDoc = { d ->
         d.updateElement(t.elId) { e ->
             e.updateMod(t.modId) { m ->
                 val g = m.graph ?: com.subspace.stickerlab.data.NodeDefaults.graph
@@ -2104,8 +2104,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Holding an effect in the add menu opened from an Effect stack node: added to the stack for a look (shown on the preview). */
-    fun tryStackEffect(t: StackTarget, type: ModType) {
+    /** Holding an effect in the add menu opened from an Effects node: added to the stack for a look (shown on the preview). */
+    fun tryStackEffect(t: StackTarget, type: EffectType) {
         if (type in NodeStack.NOT_IN_STACK) return
         discardTry()
         val fx = withNewBlend(NodeStack.create(type))
@@ -2113,20 +2113,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _trying.value = t.elId to "st:${t.modId}/${t.node}/${fx.id}"
     }
 
-    /** Effect [type] added to Effect stack node [t] (one undo step). */
-    fun addStackEffect(t: StackTarget, type: ModType) {
-        if (type in NodeStack.NOT_IN_STACK) { showMessage("Node effects, Grab pass effects and Bones can't go in an Effect stack."); return }
+    /** Effect [type] added to Effects node [t] (one undo step). */
+    fun addStackEffect(t: StackTarget, type: EffectType) {
+        if (type in NodeStack.NOT_IN_STACK) { showMessage("Node effects, Grab write effects and Bones can't go in an Effects node."); return }
         val fx = withNewBlend(NodeStack.create(type))
         edit(stackEdit(t) { it + fx })
     }
 
-    /** The effect being tried in an Effect stack node (the add menu opened from it), null = none. */
-    fun triedStackFx(): VisualMod? = _trying.value?.let { (e, w) ->
+    /** The effect being tried in an Effects node (the add menu opened from it), null = none. */
+    fun triedStackFx(): Effect? = _trying.value?.let { (e, w) ->
         stackTried(e, w)?.let { (t, id) -> _ui.value.doc.element(e)?.mods?.firstOrNull { it.id == t.modId }?.graph?.node(t.node)?.mods?.firstOrNull { it.id == id } }
     }
 
-    /** The effect tried in an Effect stack set to [fx] (live: keeping it makes the undo step). */
-    fun setTriedStackFx(fx: VisualMod) {
+    /** The effect tried in an Effects node set to [fx] (live: keeping it makes the undo step). */
+    fun setTriedStackFx(fx: Effect) {
         val (e, w) = _trying.value ?: return
         val (t, id) = stackTried(e, w) ?: return
         if (id != fx.id) return
@@ -2161,7 +2161,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Motion [name] on [el] moves in depth, seen only through the camera's field of view. */
     private fun needsDepth(el: Element, name: String): Boolean = com.subspace.stickerlab.anim.DepthMotions.handles(name) &&
-        !(el.kind == ElementKind.PARTICLES && el.motionSpace == com.subspace.stickerlab.data.ModSpace.PER_PARTICLE)
+        !(el.kind == ElementKind.PARTICLES && el.motionSpace == com.subspace.stickerlab.data.EffectSpace.PER_PARTICLE)
 
     private fun tellDepthOn() = showMessage("Turned on the camera's field of view, so you can see the depth (Layers › Depth).")
 
@@ -2215,65 +2215,65 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The type of the effect being tried (for marking it in the menu). */
-    fun triedEffectType(): ModType? = _trying.value?.let { (e, w) ->
+    fun triedEffectType(): EffectType? = _trying.value?.let { (e, w) ->
         if (w.startsWith("fx:")) _ui.value.doc.element(e)?.mod(w.removePrefix("fx:"))?.type else triedStackFx()?.type
     }
 
-    // ---- rig tool (Bones) ---------------------------------------------------------------
+    // ---- bone tool (Bones) ---------------------------------------------------------------
 
     /** Finger position of a cut / brush stroke (frame 0..1), for the overlay. */
-    @Volatile private var rigFinger: Pair<Float, Float>? = null
+    @Volatile private var boneFinger: Pair<Float, Float>? = null
     /** The lasso being drawn (frame 0..1). */
-    @Volatile private var rigLoop: List<Pair<Float, Float>> = emptyList()
-    private var rigDragJoint: String? = null
-    private var rigLast: Pair<Float, Float>? = null
+    @Volatile private var boneLoop: List<Pair<Float, Float>> = emptyList()
+    private var dragJoint: String? = null
+    private var boneLast: Pair<Float, Float>? = null
     /** Bones mode: the finger moved since it went down (else it was a tap). */
-    private var rigMoved = false
+    private var boneMoved = false
     /** A finger resting on a bone or an area: several are picked from then on. */
     private var holdJob: Job? = null
-    private var rigHeld = false
-    private fun watchHold(pick: (RigTool) -> RigTool) {
-        rigHeld = false
+    private var boneHeld = false
+    private fun watchHold(pick: (BoneTool) -> BoneTool) {
+        boneHeld = false
         holdJob = viewModelScope.launch {
             delay(HOLD_MS)
-            if (rigMoved) return@launch
-            rigHeld = true; rigLoop = emptyList(); rigFinger = null
-            setRigTool { pick(it.startMulti()) }
+            if (boneMoved) return@launch
+            boneHeld = true; boneLoop = emptyList(); boneFinger = null
+            setBoneTool { pick(it.startMulti()) }
         }
     }
     /** The finger is up: was it a hold (done already)? */
-    private fun wasHeld(): Boolean { holdJob?.cancel(); holdJob = null; return rigHeld.also { rigHeld = false } }
+    private fun wasHeld(): Boolean { holdJob?.cancel(); holdJob = null; return boneHeld.also { boneHeld = false } }
 
-    /** The bone at [p] (frame 0..1) of [rig], its joints at [pts]. */
-    private fun boneAt(p: Pair<Float, Float>, pts: Map<String, Pair<Float, Float>>, rig: Rig): String? = rig.bones.mapNotNull { b ->
+    /** The bone at [p] (frame 0..1) of [boneSystem], its joints at [pts]. */
+    private fun boneAt(p: Pair<Float, Float>, pts: Map<String, Pair<Float, Float>>, boneSystem: BoneSystem): String? = boneSystem.bones.mapNotNull { b ->
         val a = pts[b.a] ?: return@mapNotNull null
         val c = pts[b.b] ?: return@mapNotNull null
         b.id to segDist2(p, a, c)
     }.minByOrNull { it.second }?.takeIf { it.second < HIT * HIT }?.first
 
     /** Connect: the joint the drag started on. */
-    @Volatile private var rigLinkFrom: String? = null
+    @Volatile private var boneLinkFrom: String? = null
     /** The ghost picture: made once per picture (a copy, the cache may let the original go). */
     private var ghostOf: android.graphics.Bitmap? = null
     private var ghostImage: Pair<androidx.compose.ui.graphics.ImageBitmap, Float>? = null
 
-    fun startRig(id: String) {
+    fun openBoneEditor(id: String) {
         startPlacing(null)
         _playing.value = false
-        rigPendingTap = false
-        _ui.update { it.copy(rigTool = RigTool(id, selectedJoint = it.doc.element(id)?.rig?.joints?.lastOrNull()?.id)) }
+        bonePendingTap = false
+        _ui.update { it.copy(boneTool = BoneTool(id, selectedJoint = it.doc.element(id)?.boneSystem?.joints?.lastOrNull()?.id)) }
         startTestLoop()
     }
 
-    fun stopRig() {
-        commit(); rigFinger = null; rigLoop = emptyList(); rigDragJoint = null; rigLinkFrom = null
+    fun closeBoneEditor() {
+        commit(); boneFinger = null; boneLoop = emptyList(); dragJoint = null; boneLinkFrom = null
         ghostOf = null; ghostImage = null
-        holdJob?.cancel(); holdJob = null; rigHeld = false
+        holdJob?.cancel(); holdJob = null; boneHeld = false
         physJob?.cancel(); physJob = null; physTarget = null; _physShift.value = 0f to 0f
         animGrab = null
         testJob?.cancel(); testJob = null; _testFrame.value = null
         weightWork = null
-        _ui.update { it.copy(rigTool = null) }
+        _ui.update { it.copy(boneTool = null) }
     }
 
     /**
@@ -2282,22 +2282,22 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun addBones(id: String? = null) {
         val el = id?.let { _ui.value.doc.element(it) } ?: _ui.value.selected ?: return
-        if (el.mods.none { it.type == ModType.BEND }) {
-            edit { d -> d.updateElement(el.id) { it.copy(mods = listOf(VisualMod.create(ModType.BEND)) + it.mods) } }
-        } else if (el.mods.none { it.on && it.type == ModType.BEND }) {
-            edit { d -> d.updateElement(el.id) { it.copy(mods = it.mods.map { m -> if (m.type == ModType.BEND) m.copy(on = true) else m }) } }
+        if (el.mods.none { it.type == EffectType.BEND }) {
+            edit { d -> d.updateElement(el.id) { it.copy(mods = listOf(Effect.create(EffectType.BEND)) + it.mods) } }
+        } else if (el.mods.none { it.on && it.type == EffectType.BEND }) {
+            edit { d -> d.updateElement(el.id) { it.copy(mods = it.mods.map { m -> if (m.type == EffectType.BEND) m.copy(on = true) else m }) } }
         }
-        startRig(el.id)
+        openBoneEditor(el.id)
     }
 
-    /** Removes the Bones effect of [elId] (its rig stays, for when Bones are added again). */
+    /** Removes the Bones effect of [elId] (its bone system stays, for when Bones are added again). */
     fun removeBones(elId: String) {
-        edit { d -> d.updateElement(elId) { it.copy(mods = it.mods.filter { m -> m.type != ModType.BEND }) } }
+        edit { d -> d.updateElement(elId) { it.copy(mods = it.mods.filter { m -> m.type != EffectType.BEND }) } }
         edit { Links.prune(it) }
     }
 
     /** The preview shows the selected element alone (or the whole scene again). */
-    fun setSolo(on: Boolean) = _ui.update { it.copy(solo = on) }
+    fun setFocusMode(on: Boolean) = _ui.update { it.copy(focusMode = on) }
 
     fun setNodeFocus(f: Pair<String, String>?) = _ui.update { if (it.nodeFocus == f) it else it.copy(nodeFocus = f) }
 
@@ -2308,46 +2308,46 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun nodeSolo(d: AnimDoc, f: Pair<String, String>?): AnimDoc? {
         val (elId, modId) = f ?: return null
         val el = d.element(elId) ?: return null
-        val i = el.mods.indexOfFirst { it.id == modId && it.type == ModType.NODE_FX }
+        val i = el.mods.indexOfFirst { it.id == modId && it.type == EffectType.NODE_FX }
         if (i < 0 || el.mods[i].graph?.view == null || !el.mods[i].on) return null
-        val mods = el.mods.filterIndexed { k, m -> k <= i || m.type == ModType.BEND }
+        val mods = el.mods.filterIndexed { k, m -> k <= i || m.type == EffectType.BEND }
         return d.updateElement(elId) { it.copy(mods = mods) }.copy(solo = setOf(elId))
     }
 
     /** Lock: rest pose (else the simulated pose with the physics handle). */
-    fun setRigLocked(on: Boolean) {
+    fun setBonesLocked(on: Boolean) {
         if (on) { physJob?.cancel(); physJob = null; physTarget = null; _physShift.value = 0f to 0f; physEpoch++ }
-        setRigTool { it.copy(locked = on) }
+        setBoneTool { it.copy(locked = on) }
     }
 
     /** A bone of [elId] picked in the Bones tab's list (also the one the Bone Editor edits). */
     fun selectBone(elId: String, boneId: String?) {
         _ui.update { u ->
-            u.copy(selectedBone = boneId, rigTool = u.rigTool?.let { t -> if (t.elementId == elId) t.copy(selectedBone = boneId, weightBone = boneId ?: t.weightBone) else t })
+            u.copy(selectedBone = boneId, boneTool = u.boneTool?.let { t -> if (t.elementId == elId) t.copy(selectedBone = boneId, weightBone = boneId ?: t.weightBone) else t })
         }
     }
 
     fun setBoneName(elId: String, boneId: String, name: String, live: Boolean = false) {
-        val f: (AnimDoc) -> AnimDoc = { d -> d.updateElement(elId) { e -> e.copy(rig = e.rig.copy(bones = e.rig.bones.map { if (it.id == boneId) it.copy(name = name) else it })) } }
+        val f: (AnimDoc) -> AnimDoc = { d -> d.updateElement(elId) { e -> e.copy(boneSystem = e.boneSystem.copy(bones = e.boneSystem.bones.map { if (it.id == boneId) it.copy(name = name) else it })) } }
         if (live) update(f) else edit(f)
     }
 
     fun setBoneShowName(elId: String, boneId: String, on: Boolean) = edit { d ->
-        d.updateElement(elId) { e -> e.copy(rig = e.rig.copy(bones = e.rig.bones.map { if (it.id == boneId) it.copy(showName = on) else it })) }
+        d.updateElement(elId) { e -> e.copy(boneSystem = e.boneSystem.copy(bones = e.boneSystem.bones.map { if (it.id == boneId) it.copy(showName = on) else it })) }
     }
 
     /** Lists bone [boneId] of [elId] in the hierarchy (or not; one with elements on it stays listed anyway). */
-    /** Bone [boneId] of [elId]'s rig made the source bone (again: flipped), see [com.subspace.stickerlab.data.Rig.withSourceBone]. */
+    /** Bone [boneId] of [elId]'s bone system made the source bone (again: flipped), see [com.subspace.stickerlab.data.BoneSystem.withSourceBone]. */
     fun setSourceBone(elId: String, boneId: String) = edit { d ->
-        d.updateElement(elId) { e -> e.copy(rig = e.rig.withSourceBone(boneId)) }
+        d.updateElement(elId) { e -> e.copy(boneSystem = e.boneSystem.withSourceBone(boneId)) }
     }
 
     fun setBoneInHierarchy(elId: String, boneId: String, on: Boolean) = edit { d ->
-        d.updateElement(elId) { e -> e.copy(rig = e.rig.copy(bones = e.rig.bones.map { if (it.id == boneId) it.copy(inHierarchy = on) else it })) }
+        d.updateElement(elId) { e -> e.copy(boneSystem = e.boneSystem.copy(bones = e.boneSystem.bones.map { if (it.id == boneId) it.copy(inHierarchy = on) else it })) }
     }
 
     /**
-     * Hangs [id] on bone [boneId] of [parentId]'s rig (it swings, moves and stretches with that
+     * Hangs [id] on bone [boneId] of [parentId]'s bone system (it swings, moves and stretches with that
      * bone), keeping where it is on screen.
      */
     fun attachToBone(id: String, parentId: String, boneId: String) {
@@ -2364,27 +2364,27 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 nd.copy(elements = list)
             }
         }
-        val b = d.element(parentId)?.rig?.let { r -> r.bone(boneId)?.let { r.nameOf(it) } } ?: "the bone"
+        val b = d.element(parentId)?.boneSystem?.let { r -> r.bone(boneId)?.let { r.nameOf(it) } } ?: "the bone"
         showMessage("Attached to $b")
     }
 
-    // ---- what the preview shows: the scene, an element alone, or the Bone Editor's still rig ----
+    // ---- what the preview shows: the scene, an element alone, or the Bone Editor's still bone system ----
 
     private var pvKey: Array<Any?> = arrayOfNulls(0)
     private var pvDoc: AnimDoc? = null
 
     /**
      * The document the preview draws: the scene as edited; with "show alone" only the selected
-     * element (and its children); in the Bone Editor the rig element still (its motion and its
+     * element (and its children); in the Bone Editor the element with the bones still (its motion and its
      * parents' off), in its rest pose while locked, alone unless the scene is to be shown.
      */
     fun previewDoc(u: EditorUi): AnimDoc {
-        val tool = u.rigTool
+        val tool = u.boneTool
         val st = appPrefs.settings.value
-        if (tool == null && !u.solo && !st.performanceMode && !st.draftPreview && u.nodeFocus == null) return u.doc
+        if (tool == null && !u.focusMode && !st.performanceMode && !st.draftPreview && u.nodeFocus == null) return u.doc
         val sel = u.selected?.id?.takeIf { it != AnimDoc.CAMERA_ID }
         val key = arrayOf<Any?>(
-            u.doc, tool?.elementId, tool?.locked, tool?.mode == RigMode.ANIMATE, st.boneShowScene, st.boneHideChildren, if (tool == null && u.solo) sel else null,
+            u.doc, tool?.elementId, tool?.locked, tool?.mode == BoneMode.ANIMATE, st.boneShowScene, st.boneHideChildren, if (tool == null && u.focusMode) sel else null,
             st.performanceMode, if (st.performanceMode) u.openEffects else null, u.nodeFocus, st.draftPreview,
         )
         synchronized(this) {
@@ -2392,9 +2392,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             if (pvDoc != null && k0.size == key.size && k0[0] === key[0] && (1 until key.size).all { k0[it] == key[it] }) return pvDoc!!
         }
         val base = when {
-            tool != null -> rigStill(u.doc, tool.elementId, tool.locked && tool.mode != RigMode.ANIMATE, st.boneShowScene, st.boneHideChildren)
+            tool != null -> boneStill(u.doc, tool.elementId, tool.locked && tool.mode != BoneMode.ANIMATE, st.boneShowScene, st.boneHideChildren)
             nodeSolo(u.doc, u.nodeFocus) != null -> nodeSolo(u.doc, u.nodeFocus)!!
-            u.solo && sel != null -> u.doc.copy(solo = soloShown(u))
+            u.focusMode && sel != null -> u.doc.copy(solo = focusShown(u))
             else -> u.doc
         }
         val full = if (st.performanceMode) com.subspace.stickerlab.data.DraftPreview.withoutHeavy(base, u.openEffects) else base
@@ -2416,12 +2416,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** [id] still (its motion and its parents' off), its Bones off when [locked]; alone unless [scene]; without children if [hideChildren]. */
-    private fun rigStill(doc: AnimDoc, id: String, locked: Boolean, scene: Boolean, hideChildren: Boolean): AnimDoc {
+    private fun boneStill(doc: AnimDoc, id: String, locked: Boolean, scene: Boolean, hideChildren: Boolean): AnimDoc {
         val chain = ancestors(doc, id) + id
         var d = doc.copy(elements = doc.elements.map { e ->
             if (e.id !in chain) e else e.copy(
                 motion = e.motion.copy(on = false),
-                mods = if (locked && e.id == id) e.mods.map { m -> if (m.type == ModType.BEND) m.copy(on = false) else m } else e.mods,
+                mods = if (locked && e.id == id) e.mods.map { m -> if (m.type == EffectType.BEND) m.copy(on = false) else m } else e.mods,
             )
         })
         val kids = descendants(doc, id)
@@ -2452,19 +2452,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun startPhysics() {
         val u = _ui.value
-        val tool = u.rigTool ?: return
+        val tool = u.boneTool ?: return
         if (tool.locked) return
         val doc = previewDoc(u)
         val el = doc.element(tool.elementId) ?: return
-        val m = el.mods.firstOrNull { it.on && it.type == ModType.BEND }
+        val m = el.mods.firstOrNull { it.on && it.type == EffectType.BEND }
         if (m == null) { showMessage("Switch the Bones effect on to try the physics"); return }
-        if (el.rig.tree().isEmpty()) { showMessage("Add some bones first"); return }
+        if (el.boneSystem.tree().isEmpty()) { showMessage("Add some bones first"); return }
         val state = currentEval(doc).state(el.id) ?: return
         val world = state.world
         val size = previewSize(doc).toFloat()
-        val plan = com.subspace.stickerlab.anim.RigSkin.plan(state, size)
+        val plan = com.subspace.stickerlab.anim.BoneSkin.plan(state, size)
         val live = com.subspace.stickerlab.anim.Jiggle.Live(plan.tree, size, el.forceFields, plan.amounts, plan.like).apply { setWorld(world) }
-        val limits = plan.limits(rigLimit(el) ?: -1f)
+        val limits = plan.limits(boneLimit(el) ?: -1f)
         val st = appPrefs.settings.value
         // the springs count in loops: one loop of the test animation in seconds
         val loopSec = (doc.output.seconds.toDouble() * st.boneFrames / st.boneSpeed.coerceAtLeast(0.05f)).coerceIn(0.2, 30.0)
@@ -2526,9 +2526,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var testKey: Array<Any?> = arrayOfNulls(0)
     private var testDocV: AnimDoc? = null
 
-    /** The split view's document: the rig element alone with the chosen test motion, frames and speed from the settings. */
+    /** The split view's document: the element with the bones alone with the chosen test motion, frames and speed from the settings. */
     private fun testDoc(u: EditorUi, st: com.subspace.stickerlab.data.AppSettings): AnimDoc? {
-        val tool = u.rigTool ?: return null
+        val tool = u.boneTool ?: return null
         val key = arrayOf<Any?>(u.doc, tool.elementId, st.boneTestMotion, st.boneFrames, st.boneHideChildren)
         val k0 = testKey
         if (testDocV != null && k0.size == key.size && k0[0] === key[0] && (1 until key.size).all { k0[it] == key[it] }) return testDocV
@@ -2584,22 +2584,22 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setWeightsOn(elId: String, on: Boolean, reset: Boolean = false) {
         val d = _ui.value.doc
         val el = d.element(elId) ?: return
-        val rig = el.rig
-        if (on && (rig.weights == null || reset)) {
-            if (rig.bones.isEmpty()) { showMessage("Add some bones first"); return }
+        val boneSystem = el.boneSystem
+        if (on && (boneSystem.weights == null || reset)) {
+            if (boneSystem.bones.isEmpty()) { showMessage("Add some bones first"); return }
             val st = currentEval(previewDoc(_ui.value)).state(elId)
             val s = previewSize(d).toFloat()
             // what was shown until now (the automatic blend, cut at the gaps when that is on)
-            val map = com.subspace.stickerlab.anim.RigSkin.run {
-                st?.let { shares(it.drawnAs(it.el.copy(rig = rig.copy(weightsOn = false))), s, parts = false) }?.map
-                    ?: around(rig, (st?.hw ?: s * 0.3f) / s, (st?.hh ?: s * 0.3f) / s).let { b ->
-                        com.subspace.stickerlab.anim.Weights.fromAuto(rig, b[0], b[1], b[2], b[3], el.mods.firstOrNull { it.type == ModType.BEND }?.p("smooth") ?: 0.5f)
+            val map = com.subspace.stickerlab.anim.BoneSkin.run {
+                st?.let { shares(it.drawnAs(it.el.copy(boneSystem = boneSystem.copy(weightsOn = false))), s, parts = false) }?.map
+                    ?: around(boneSystem, (st?.hw ?: s * 0.3f) / s, (st?.hh ?: s * 0.3f) / s).let { b ->
+                        com.subspace.stickerlab.anim.Weights.fromAuto(boneSystem, b[0], b[1], b[2], b[3], el.mods.firstOrNull { it.type == EffectType.BEND }?.p("smooth") ?: 0.5f)
                     }
             }
-            edit { dd -> dd.updateElement(elId) { it.copy(rig = it.rig.copy(weights = map, weightsOn = true)) } }
+            edit { dd -> dd.updateElement(elId) { it.copy(boneSystem = it.boneSystem.copy(weights = map, weightsOn = true)) } }
             if (reset) showMessage("Weights reset to the automatic ones")
         } else {
-            edit { dd -> dd.updateElement(elId) { it.copy(rig = it.rig.copy(weightsOn = on)) } }
+            edit { dd -> dd.updateElement(elId) { it.copy(boneSystem = it.boneSystem.copy(weightsOn = on)) } }
         }
         weightWork = null
     }
@@ -2607,11 +2607,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Painted weights: gives the bones added since (no weight yet) their automatic share; the painted rest is kept. */
     fun weighNewBones(elId: String) {
         val el = _ui.value.doc.element(elId) ?: return
-        val map = el.rig.weights ?: return
-        val smooth = el.mods.firstOrNull { it.type == ModType.BEND }?.p("smooth") ?: 0.5f
-        val n = com.subspace.stickerlab.anim.Weights.unweighted(map, el.rig).size
-        val m2 = com.subspace.stickerlab.anim.Weights.weighNewBones(map, el.rig, smooth) ?: return showMessage("Every bone has weight already")
-        edit { d -> d.updateElement(elId) { it.copy(rig = it.rig.copy(weights = m2)) } }
+        val map = el.boneSystem.weights ?: return
+        val smooth = el.mods.firstOrNull { it.type == EffectType.BEND }?.p("smooth") ?: 0.5f
+        val n = com.subspace.stickerlab.anim.Weights.unweighted(map, el.boneSystem).size
+        val m2 = com.subspace.stickerlab.anim.Weights.weighNewBones(map, el.boneSystem, smooth) ?: return showMessage("Every bone has weight already")
+        edit { d -> d.updateElement(elId) { it.copy(boneSystem = it.boneSystem.copy(weights = m2)) } }
         weightWork = null
         showMessage(if (n == 1) "1 new bone weighted" else "$n new bones weighted")
     }
@@ -2621,35 +2621,35 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var weightPaint: com.subspace.stickerlab.anim.WeightPicture? = null
 
     /** Weight mode: one touch event (frame 0..1) of a stroke. */
-    private fun weightGesture(ev: RigEvent, nx: Float, ny: Float, tool: RigTool, pts: Map<String, Pair<Float, Float>>, rig: Rig) {
-        val map = rig.weights
-        if (!rig.weightsOn || map == null) {
-            if (ev == RigEvent.UP) showMessage("Turn on painted weights first (the button on the side)")
+    private fun weightGesture(ev: BoneEvent, nx: Float, ny: Float, tool: BoneTool, pts: Map<String, Pair<Float, Float>>, boneSystem: BoneSystem) {
+        val map = boneSystem.weights
+        if (!boneSystem.weightsOn || map == null) {
+            if (ev == BoneEvent.UP) showMessage("Turn on painted weights first (the button on the side)")
             return
         }
         val p = nx to ny
         when (ev) {
-            RigEvent.DOWN -> {
-                rigMoved = false; rigLast = p; rigFinger = p; rigLoop = if (tool.lasso) listOf(p) else emptyList()
+            BoneEvent.DOWN -> {
+                boneMoved = false; boneLast = p; boneFinger = p; boneLoop = if (tool.lasso) listOf(p) else emptyList()
                 weightWork = null; weightPaint = null
                 return
             }
-            RigEvent.MOVE -> {
-                if (!rigMoved && rigLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) rigMoved = true
-                rigFinger = p
-                if (!rigMoved) return
+            BoneEvent.MOVE -> {
+                if (!boneMoved && boneLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) boneMoved = true
+                boneFinger = p
+                if (!boneMoved) return
             }
-            RigEvent.UP, RigEvent.CANCEL -> {
-                rigFinger = null
-                if (!rigMoved) {
+            BoneEvent.UP, BoneEvent.CANCEL -> {
+                boneFinger = null
+                if (!boneMoved) {
                     // a tap on a bone picks it
-                    val hit = rig.bones.filter { !it.weightless }.mapNotNull { b ->
+                    val hit = boneSystem.bones.filter { !it.weightless }.mapNotNull { b ->
                         val a = pts[b.a] ?: return@mapNotNull null
                         val c = pts[b.b] ?: return@mapNotNull null
                         b.id to segDist2(p, a, c)
                     }.minByOrNull { it.second }?.takeIf { it.second < HIT * HIT }?.first
                     if (hit != null) {
-                        setRigTool { it.copy(weightBone = hit, selectedBone = hit) }
+                        setBoneTool { it.copy(weightBone = hit, selectedBone = hit) }
                         weightWork = null
                         return
                     }
@@ -2657,84 +2657,84 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         if (tool.lasso) {
-            if (ev == RigEvent.MOVE) { rigLoop = rigLoop + p; return }
-            val loop = rigLoop; rigLoop = emptyList()
-            lassoWeights(map, rig, tool, loop)
+            if (ev == BoneEvent.MOVE) { boneLoop = boneLoop + p; return }
+            val loop = boneLoop; boneLoop = emptyList()
+            lassoWeights(map, boneSystem, tool, loop)
             weightWork = null
             return
         }
         val st = currentEval(previewDoc(_ui.value)).state(tool.elementId) ?: return
-        val work = weightWork ?: com.subspace.stickerlab.anim.WeightStroke(map, rig, strokeMask(map, rig, tool)).also { weightWork = it }
-        val c = work.channels.indexOf(rig.carrier(tool.weightBone) ?: return).takeIf { it >= 0 } ?: return
-        val (x, y) = rigLocal(p.first, p.second) ?: return
+        val work = weightWork ?: com.subspace.stickerlab.anim.WeightStroke(map, boneSystem, strokeMask(map, boneSystem, tool)).also { weightWork = it }
+        val c = work.channels.indexOf(boneSystem.carrier(tool.weightBone) ?: return).takeIf { it >= 0 } ?: return
+        val (x, y) = boneLocal(p.first, p.second) ?: return
         // the brush radius in the element's own units (it may be scaled)
-        val r = rigLocal(p.first + tool.radius, p.second)?.let { (ax, ay) -> kotlin.math.hypot(ax - x, ay - y) } ?: tool.radius
+        val r = boneLocal(p.first + tool.radius, p.second)?.let { (ax, ay) -> kotlin.math.hypot(ax - x, ay - y) } ?: tool.radius
         val brush = com.subspace.stickerlab.anim.WeightStroke.Brush(c, tool.weightOp, r, tool.strength, tool.more, tool.target, tool.falloff)
         // it starts where the finger came down
-        rigLast?.let { rigLocal(it.first, it.second) }?.let { (ax, ay) -> work.to(ax, ay, brush); rigLast = null }
-        if (ev == RigEvent.MOVE) work.to(x, y, brush) else work.end(brush)
+        boneLast?.let { boneLocal(it.first, it.second) }?.let { (ax, ay) -> work.to(ax, ay, brush); boneLast = null }
+        if (ev == BoneEvent.MOVE) work.to(x, y, brush) else work.end(brush)
         // the colors follow the finger at once…
         val now = android.os.SystemClock.uptimeMillis()
-        if (ev == RigEvent.MOVE) {
+        if (ev == BoneEvent.MOVE) {
             showWeights(el = _ui.value.doc.element(tool.elementId) ?: return, st, work)
             // …the bent element (and the project) about 8 times a second; the end of the stroke always
             if (now - weightShown < WEIGHT_SHOW_MS) return
         }
         weightShown = now
         val m2 = work.painted()
-        if (ev != RigEvent.MOVE) { weightWork = null; weightPaint = null }
-        editRig(live = ev == RigEvent.MOVE) { it.copy(weights = m2) }
-        if (ev != RigEvent.MOVE) commit()
+        if (ev != BoneEvent.MOVE) { weightWork = null; weightPaint = null }
+        editBones(live = ev == BoneEvent.MOVE) { it.copy(weights = m2) }
+        if (ev != BoneEvent.MOVE) commit()
     }
 
     /** Puts the weights as painted so far on the preview, without waiting for the bent element. */
     private fun showWeights(el: Element, st: com.subspace.stickerlab.anim.ElementState, work: com.subspace.stickerlab.anim.WeightStroke) {
         val o = _overlay.value
-        val r = o.rig ?: return
-        _overlay.value = o.copy(rig = r.copy(weights = weightGhost(el, st, work.map), finger = rigFinger))
+        val r = o.boneSystem ?: return
+        _overlay.value = o.copy(boneSystem = r.copy(weights = weightGhost(el, st, work.map), finger = boneFinger))
     }
 
     /** Lasso mode: a line drawn around a part marks it stiff; a tap picks a marked one. */
-    private fun partGesture(ev: RigEvent, p: Pair<Float, Float>, tool: RigTool, rig: Rig) {
+    private fun partGesture(ev: BoneEvent, p: Pair<Float, Float>, tool: BoneTool, boneSystem: BoneSystem) {
         when (ev) {
-            RigEvent.DOWN -> {
-                rigMoved = false; rigLast = p; rigFinger = p; rigLoop = listOf(p)
+            BoneEvent.DOWN -> {
+                boneMoved = false; boneLast = p; boneFinger = p; boneLoop = listOf(p)
                 holdJob?.cancel()
-                val hit = if (tool.multi) null else rigLocal(p.first, p.second)?.let { (x, y) -> rig.parts.lastOrNull { it.holds(x, y) }?.id }
+                val hit = if (tool.multi) null else boneLocal(p.first, p.second)?.let { (x, y) -> boneSystem.parts.lastOrNull { it.holds(x, y) }?.id }
                 if (hit != null) watchHold { it.copy(pickedParts = it.pickedParts + hit) }
             }
-            RigEvent.MOVE -> {
-                if (rigHeld) return
-                rigFinger = p
-                if (rigLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) rigMoved = true
+            BoneEvent.MOVE -> {
+                if (boneHeld) return
+                boneFinger = p
+                if (boneLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) boneMoved = true
                 // (points close together add nothing)
-                if (rigLoop.lastOrNull()?.let { dist2(it, p) >= 0.006f * 0.006f } == true) rigLoop = rigLoop + p
+                if (boneLoop.lastOrNull()?.let { dist2(it, p) >= 0.006f * 0.006f } == true) boneLoop = boneLoop + p
             }
-            RigEvent.UP, RigEvent.CANCEL -> {
-                val loop = rigLoop; rigLoop = emptyList(); rigFinger = null
+            BoneEvent.UP, BoneEvent.CANCEL -> {
+                val loop = boneLoop; boneLoop = emptyList(); boneFinger = null
                 if (wasHeld()) return
-                if (!rigMoved) {
-                    val (x, y) = rigLocal(p.first, p.second) ?: return
-                    val hit = rig.parts.lastOrNull { it.holds(x, y) }?.id
-                    setRigTool { it.tapPart(hit) }
+                if (!boneMoved) {
+                    val (x, y) = boneLocal(p.first, p.second) ?: return
+                    val hit = boneSystem.parts.lastOrNull { it.holds(x, y) }?.id
+                    setBoneTool { it.tapPart(hit) }
                     return
                 }
                 if (loop.size < 3) return
-                if (rig.bones.isEmpty()) return showMessage("Add some bones first")
+                if (boneSystem.bones.isEmpty()) return showMessage("Add some bones first")
                 // at most 64 points: as fine as the weights are
                 val step = max(1, ceil(loop.size / 64f).toInt())
-                val line = loop.filterIndexed { i, _ -> i % step == 0 }.map { rigLocal(it.first, it.second) ?: return }
+                val line = loop.filterIndexed { i, _ -> i % step == 0 }.map { boneLocal(it.first, it.second) ?: return }
                 val drawn = com.subspace.stickerlab.data.AreaLine(line.flatMap { listOf(it.first, it.second) }, tool.areaDraw != AreaDraw.REMOVE)
-                val picked = rig.parts.filter { it.id in tool.parts }
+                val picked = boneSystem.parts.filter { it.id in tool.parts }
                 when {
                     tool.areaDraw == AreaDraw.REMOVE && picked.isEmpty() -> showMessage("Pick an area first")
                     // (nothing picked to add to: a new one)
                     tool.areaDraw == AreaDraw.NEW || picked.isEmpty() -> {
                         // the lowest number free: names and colors stay when others go
-                        val slot = generateSequence(0) { it + 1 }.first { n -> rig.parts.none { it.slot == n } }
+                        val slot = generateSequence(0) { it + 1 }.first { n -> boneSystem.parts.none { it.slot == n } }
                         val part = tool.nextPart.copy(id = Ids.new("sp"), lines = listOf(drawn), slot = slot)
-                        editRig { it.copy(parts = it.parts + part) }
-                        setRigTool { it.tapPart(part.id) }
+                        editBones { it.copy(parts = it.parts + part) }
+                        setBoneTool { it.tapPart(part.id) }
                     }
                     else -> {
                         // cut away whole: it is gone (looked at in a grid over what is left)
@@ -2745,7 +2745,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         val next = picked.map { it.copy(lines = it.lines + drawn) }.associateBy { it.id }
                         val gone = next.values.filter { empty(it) }.map { it.id }.toSet()
-                        editRig { r -> r.copy(parts = r.parts.filter { it.id !in gone }.map { next[it.id] ?: it }) }
+                        editBones { r -> r.copy(parts = r.parts.filter { it.id !in gone }.map { next[it.id] ?: it }) }
                         dropParts(gone)
                     }
                 }
@@ -2754,126 +2754,126 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Cuts mode: a line drawn over the picture cuts it there; a tap picks a cut. */
-    private fun cutGesture(ev: RigEvent, p: Pair<Float, Float>, tool: RigTool, rig: Rig) {
+    private fun cutGesture(ev: BoneEvent, p: Pair<Float, Float>, tool: BoneTool, boneSystem: BoneSystem) {
         when (ev) {
-            RigEvent.DOWN -> { rigMoved = false; rigLast = p; rigLoop = listOf(p) }
-            RigEvent.MOVE -> {
-                if (rigLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) rigMoved = true
-                if (tool.straightCut) rigLoop = rigLoop.take(1) + p
-                else if (rigLoop.lastOrNull()?.let { dist2(it, p) >= 0.006f * 0.006f } == true) rigLoop = rigLoop + p
+            BoneEvent.DOWN -> { boneMoved = false; boneLast = p; boneLoop = listOf(p) }
+            BoneEvent.MOVE -> {
+                if (boneLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) boneMoved = true
+                if (tool.straightCut) boneLoop = boneLoop.take(1) + p
+                else if (boneLoop.lastOrNull()?.let { dist2(it, p) >= 0.006f * 0.006f } == true) boneLoop = boneLoop + p
             }
-            RigEvent.UP, RigEvent.CANCEL -> {
-                val drawn = rigLoop; rigLoop = emptyList(); rigFinger = null
-                if (!rigMoved) {
-                    val hit = _overlay.value.rig?.cuts?.mapIndexed { i, (l, _) -> i to (l.zipWithNext().minOfOrNull { (a, b) -> segDist2(p, a, b) } ?: Float.MAX_VALUE) }
-                        ?.minByOrNull { it.second }?.takeIf { it.second < HIT * HIT * 0.5f }?.let { rig.cuts.getOrNull(it.first)?.id }
-                    setRigTool { it.copy(selectedCut = hit) }
+            BoneEvent.UP, BoneEvent.CANCEL -> {
+                val drawn = boneLoop; boneLoop = emptyList(); boneFinger = null
+                if (!boneMoved) {
+                    val hit = _overlay.value.boneSystem?.cuts?.mapIndexed { i, (l, _) -> i to (l.zipWithNext().minOfOrNull { (a, b) -> segDist2(p, a, b) } ?: Float.MAX_VALUE) }
+                        ?.minByOrNull { it.second }?.takeIf { it.second < HIT * HIT * 0.5f }?.let { boneSystem.cuts.getOrNull(it.first)?.id }
+                    setBoneTool { it.copy(selectedCut = hit) }
                     return
                 }
                 if (drawn.size < 2) return
-                if (rig.bones.isEmpty()) return showMessage("Add some bones first")
+                if (boneSystem.bones.isEmpty()) return showMessage("Add some bones first")
                 // at most 64 points: finer than the mesh cut by it
                 val step = max(1, ceil(drawn.size / 64f).toInt())
-                val line = drawn.filterIndexed { i, _ -> i % step == 0 || i == drawn.lastIndex }.map { rigLocal(it.first, it.second) ?: return }
+                val line = drawn.filterIndexed { i, _ -> i % step == 0 || i == drawn.lastIndex }.map { boneLocal(it.first, it.second) ?: return }
                 // drawn around something: closed
                 val long = drawn.zipWithNext().sumOf { (a, b) -> kotlin.math.sqrt(dist2(a, b)).toDouble() }
                 val round = line.size > 3 && dist2(drawn.first(), drawn.last()) < HIT * HIT && long > 4 * HIT
                 val cut = com.subspace.stickerlab.data.CutLine(Ids.new("cut"), (if (round) line + line.first() else line).flatMap { listOf(it.first, it.second) })
                 // painted weights: the bones let go of what is behind it now
-                val map = rig.weights?.takeIf { rig.weightsOn }?.let { m ->
+                val map = boneSystem.weights?.takeIf { boneSystem.weightsOn }?.let { m ->
                     val w = com.subspace.stickerlab.anim.Weights
-                    val (f, channels) = w.withAllBones(w.decode(m).copyOf(), m.res, m.channels, rig)
-                    com.subspace.stickerlab.anim.WeightGaps.cut(m, f, channels, rig, com.subspace.stickerlab.anim.Walls.into(null, listOf(cut), floatArrayOf(m.x0, m.y0, m.x1, m.y1))!!)
+                    val (f, channels) = w.withAllBones(w.decode(m).copyOf(), m.res, m.channels, boneSystem)
+                    com.subspace.stickerlab.anim.WeightGaps.cut(m, f, channels, boneSystem, com.subspace.stickerlab.anim.Walls.into(null, listOf(cut), floatArrayOf(m.x0, m.y0, m.x1, m.y1))!!)
                     w.with(m, f, channels)
                 }
                 weightWork = null
-                editRig { it.copy(cuts = it.cuts + cut, weights = map ?: it.weights) }
-                setRigTool { it.copy(selectedCut = cut.id) }
+                editBones { it.copy(cuts = it.cuts + cut, weights = map ?: it.weights) }
+                setBoneTool { it.copy(selectedCut = cut.id) }
             }
         }
     }
 
     /** Cuts mode: cut [id] heals (null = all of them). */
-    fun rigDeleteCut(id: String?) {
-        editRig { r -> r.copy(cuts = if (id == null) emptyList() else r.cuts.filter { it.id != id }) }
-        setRigTool { it.copy(selectedCut = it.selectedCut.takeIf { c -> id != null && c != id }) }
+    fun deleteBoneCut(id: String?) {
+        editBones { r -> r.copy(cuts = if (id == null) emptyList() else r.cuts.filter { it.id != id }) }
+        setBoneTool { it.copy(selectedCut = it.selectedCut.takeIf { c -> id != null && c != id }) }
     }
 
     /** Lasso mode: changes the picked areas ([live] = a slider being dragged, [commit] when let go); none picked: the ones drawn next. */
-    fun rigPart(live: Boolean = true, f: (com.subspace.stickerlab.data.StiffPart) -> com.subspace.stickerlab.data.StiffPart) {
-        val ids = _ui.value.rigTool?.parts.orEmpty()
-        if (ids.isEmpty()) setRigTool { it.copy(nextPart = f(it.nextPart)) }
-        else editRig(live = live) { r -> r.copy(parts = r.parts.map { if (it.id in ids) f(it) else it }) }
+    fun bonePart(live: Boolean = true, f: (com.subspace.stickerlab.data.StiffPart) -> com.subspace.stickerlab.data.StiffPart) {
+        val ids = _ui.value.boneTool?.parts.orEmpty()
+        if (ids.isEmpty()) setBoneTool { it.copy(nextPart = f(it.nextPart)) }
+        else editBones(live = live) { r -> r.copy(parts = r.parts.map { if (it.id in ids) f(it) else it }) }
     }
 
     /** Lasso mode: area [id] is soft again. */
-    fun rigDeletePart(id: String) = rigDeleteParts(setOf(id))
+    fun deleteBonePart(id: String) = deleteBoneParts(setOf(id))
 
     /** Lasso mode: areas [ids] go, in one step. */
-    fun rigDeleteParts(ids: Set<String>) {
-        editRig { r -> r.copy(parts = r.parts.filter { it.id !in ids }) }
+    fun deleteBoneParts(ids: Set<String>) {
+        editBones { r -> r.copy(parts = r.parts.filter { it.id !in ids }) }
         dropParts(ids)
     }
 
-    private fun dropParts(ids: Set<String>) = setRigTool { it.copy(selectedPart = it.selectedPart.takeIf { p -> p !in ids }, pickedParts = it.pickedParts - ids) }
+    private fun dropParts(ids: Set<String>) = setBoneTool { it.copy(selectedPart = it.selectedPart.takeIf { p -> p !in ids }, pickedParts = it.pickedParts - ids) }
 
     /** Whether the bones let go of parts across a transparent gap (the Bones effect's "Cut at gaps"). */
     fun setBoneGaps(elId: String, on: Boolean) =
-        edit { d -> d.updateElement(elId) { e -> e.copy(mods = e.mods.map { if (it.type == ModType.BEND) it.copy(params = it.params + ("gaps" to if (on) 1f else 0f)) else it }) } }
+        edit { d -> d.updateElement(elId) { e -> e.copy(mods = e.mods.map { if (it.type == EffectType.BEND) it.copy(params = it.params + ("gaps" to if (on) 1f else 0f)) else it }) } }
 
-    /** A lasso ([loop], frame 0..1) around a part of the picture: its weights as [RigTool.lassoOp] says. */
-    private fun lassoWeights(old: com.subspace.stickerlab.data.WeightMap, rig: Rig, tool: RigTool, loop: List<Pair<Float, Float>>) {
+    /** A lasso ([loop], frame 0..1) around a part of the picture: its weights as [BoneTool.lassoOp] says. */
+    private fun lassoWeights(old: com.subspace.stickerlab.data.WeightMap, boneSystem: BoneSystem, tool: BoneTool, loop: List<Pair<Float, Float>>) {
         if (loop.size < 3) return
-        val line = loop.map { rigLocal(it.first, it.second) ?: return }
+        val line = loop.map { boneLocal(it.first, it.second) ?: return }
         val w = com.subspace.stickerlab.anim.Weights
         // (on the brush's finer grid)
-        val fine = com.subspace.stickerlab.anim.WeightStroke(old, rig, null)
+        val fine = com.subspace.stickerlab.anim.WeightStroke(old, boneSystem, null)
         val map = fine.map; val f = fine.f; val channels = fine.channels
-        val bone = rig.carrier(tool.weightBone) ?: return
+        val bone = boneSystem.carrier(tool.weightBone) ?: return
         val c = channels.indexOf(bone).takeIf { it >= 0 } ?: return
         val soft = if (tool.lassoOp != com.subspace.stickerlab.anim.LassoOp.SOFT) null else {
-            val smooth = _ui.value.doc.element(tool.elementId)?.mods?.firstOrNull { it.type == ModType.BEND }?.p("smooth") ?: 0.5f
-            val auto = w.fromAuto(rig, map.x0, map.y0, map.x1, map.y1, smooth, map.res)
+            val smooth = _ui.value.doc.element(tool.elementId)?.mods?.firstOrNull { it.type == EffectType.BEND }?.p("smooth") ?: 0.5f
+            val auto = w.fromAuto(boneSystem, map.x0, map.y0, map.x1, map.y1, smooth, map.res)
             val af = w.decode(auto); val ac = auto.channels.size
             val at = channels.map { auto.channels.indexOf(it) }
             FloatArray(f.size) { i -> at[i % channels.size].let { a -> if (a < 0) 0f else af[i / channels.size * ac + a] } }
         }
-        val mask = strokeMask(map, rig, tool)
+        val mask = strokeMask(map, boneSystem, tool)
         if (!com.subspace.stickerlab.anim.WeightGaps.lasso(map, f, channels.size, listOf(line to true), tool.lassoOp, c, tool.lassoAmount, soft, mask)) { showMessage("No picture inside the lasso"); return }
-        editRig { it.copy(weights = w.with(map, f, channels)) }
+        editBones { it.copy(weights = w.with(map, f, channels)) }
     }
 
     /** Weight mode: every bone lets go of the parts it only reaches across a transparent gap. */
     fun cutWeightsAtGaps() {
-        val tool = _ui.value.rigTool ?: return
-        val rig = _ui.value.doc.element(tool.elementId)?.rig ?: return
-        val map = rig.weights ?: return
-        val mask = strokeMask(map, rig, tool.copy(visibleOnly = true)) ?: return showMessage("No picture to look at")
+        val tool = _ui.value.boneTool ?: return
+        val boneSystem = _ui.value.doc.element(tool.elementId)?.boneSystem ?: return
+        val map = boneSystem.weights ?: return
+        val mask = strokeMask(map, boneSystem, tool.copy(visibleOnly = true)) ?: return showMessage("No picture to look at")
         val w = com.subspace.stickerlab.anim.Weights
         viewModelScope.launch {
             val m2 = withContext(Dispatchers.Default) {
-                val (f, channels) = w.withAllBones(w.decode(map).copyOf(), map.res, map.channels, rig)
-                com.subspace.stickerlab.anim.WeightGaps.cut(map, f, channels, rig, mask)
+                val (f, channels) = w.withAllBones(w.decode(map).copyOf(), map.res, map.channels, boneSystem)
+                com.subspace.stickerlab.anim.WeightGaps.cut(map, f, channels, boneSystem, mask)
                 w.with(map, f, channels)
             }
             // (painted on meanwhile: not over that)
-            if (_ui.value.doc.element(tool.elementId)?.rig?.weights !== map) return@launch
-            edit { d -> d.updateElement(tool.elementId) { it.copy(rig = it.rig.copy(weights = m2)) } }
+            if (_ui.value.doc.element(tool.elementId)?.boneSystem?.weights !== map) return@launch
+            edit { d -> d.updateElement(tool.elementId) { it.copy(boneSystem = it.boneSystem.copy(weights = m2)) } }
             weightWork = null
             showMessage("Weights cut at the gaps")
         }
     }
 
     /** Where the picture is over [map]'s box; null = no picture to look at (all counts). */
-    private fun pictureMask(map: com.subspace.stickerlab.data.WeightMap, tool: RigTool): com.subspace.stickerlab.anim.PictureMask? {
+    private fun pictureMask(map: com.subspace.stickerlab.data.WeightMap, tool: BoneTool): com.subspace.stickerlab.anim.PictureMask? {
         val st = currentEval(previewDoc(_ui.value)).state(tool.elementId) ?: return null
         val alpha = weightMask(map, st, st.picture?.bitmap?.takeIf { !it.isRecycled }, previewSize().toFloat()) ?: return null
         pictureMaskCache?.takeIf { it.first === alpha && it.second == tool.cutAt }?.let { return it.third }
         return com.subspace.stickerlab.anim.PictureMask(WEIGHT_IMG, alpha, tool.cutAt).takeIf { !it.empty }.also { pictureMaskCache = Triple(alpha, tool.cutAt, it) }
     }
     /** What the weight brush stops at: transparent places when that is on, the cuts always; null = nothing. */
-    private fun strokeMask(map: com.subspace.stickerlab.data.WeightMap, rig: Rig, tool: RigTool) = com.subspace.stickerlab.anim.Walls.into(
-        if (tool.visibleOnly) pictureMask(map, tool) else null, rig.cuts, floatArrayOf(map.x0, map.y0, map.x1, map.y1),
+    private fun strokeMask(map: com.subspace.stickerlab.data.WeightMap, boneSystem: BoneSystem, tool: BoneTool) = com.subspace.stickerlab.anim.Walls.into(
+        if (tool.visibleOnly) pictureMask(map, tool) else null, boneSystem.cuts, floatArrayOf(map.x0, map.y0, map.x1, map.y1),
     )
     private var pictureMaskCache: Triple<ByteArray, Float, com.subspace.stickerlab.anim.PictureMask?>? = null
 
@@ -2894,7 +2894,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun weightMask(map: com.subspace.stickerlab.data.WeightMap, st: com.subspace.stickerlab.anim.ElementState, pic: android.graphics.Bitmap?, s: Float): ByteArray? {
         if (pic == null) return null
-        val mv = com.subspace.stickerlab.anim.RigSkin.toPicture(st, s) ?: return null
+        val mv = com.subspace.stickerlab.anim.BoneSkin.toPicture(st, s) ?: return null
         val key = listOf(pic, mv.toList(), map.x0, map.y0, map.x1, map.y1)
         weightMaskCache?.takeIf { it.first == key }?.let { return it.second }
         val n = WEIGHT_IMG
@@ -2906,18 +2906,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return out
     }
 
-    private fun weightGhost(el: Element, st: com.subspace.stickerlab.anim.ElementState?, map: com.subspace.stickerlab.data.WeightMap?, painting: Boolean = true): RigGhost? {
+    private fun weightGhost(el: Element, st: com.subspace.stickerlab.anim.ElementState?, map: com.subspace.stickerlab.data.WeightMap?, painting: Boolean = true): BoneGhost? {
         if (map == null) return null
         if (st == null) return null
         val s = previewSize().toFloat()
         val pic = st.picture?.bitmap?.takeIf { !it.isRecycled }
-        val tool = _ui.value.rigTool
+        val tool = _ui.value.boneTool
         val boneColors = !painting || tool?.boneColors != false
-        val heatBone = el.rig.carrier(tool?.weightBone) ?: ""
+        val heatBone = el.boneSystem.carrier(tool?.weightBone) ?: ""
         // what counts as picture is what is colored
         val least = if (painting && tool?.visibleOnly == true) pictureMask(map, tool)?.least ?: 8 else 8
         fun picture(res: Int, channels: List<String>) = com.subspace.stickerlab.anim.WeightPicture(
-            res, channels, el.rig, if (boneColors) null else channels.indexOf(heatBone), weightMask(map, st, pic, s), least, WEIGHT_IMG,
+            res, channels, el.boneSystem, if (boneColors) null else channels.indexOf(heatBone), weightMask(map, st, pic, s), least, WEIGHT_IMG,
         )
         val stroke = weightWork?.takeIf { painting }
         val img = if (stroke != null) synchronized(stroke) {
@@ -2930,7 +2930,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 else -> paint.draw(stroke.f, d[0], d[1], d[2], d[3])
             }?.also { weightPaintLast = it }?.asImageBitmap() ?: return null
         } else {
-            val key = listOf(if (boneColors) true else heatBone, least, el.rig.bones.map { it.id })
+            val key = listOf(if (boneColors) true else heatBone, least, el.boneSystem.bones.map { it.id })
             weightImg?.takeIf { it.first === map && it.second === pic && weightImgKey == key }?.third
                 ?: picture(map.res, map.channels).draw(com.subspace.stickerlab.anim.Weights.decode(map)).asImageBitmap()
                     .also { weightImg = Triple(map, pic, it); weightImgKey = key }
@@ -2941,268 +2941,268 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             postConcat(st.world)
             postScale(1f / s, 1f / s)
         }
-        return RigGhost(img, FloatArray(9).also { m.getValues(it) })
+        return BoneGhost(img, FloatArray(9).also { m.getValues(it) })
     }
 
 
     /** Changes the picked bones ([live] while a slider is dragged; commit at the end). */
-    fun rigEditBone(live: Boolean = true, f: (Bone) -> Bone) {
-        val ids = _ui.value.rigTool?.bones?.ifEmpty { null } ?: return
-        editRig(live) { r -> r.copy(bones = r.bones.map { if (it.id in ids) f(it) else it }) }
+    fun editOneBone(live: Boolean = true, f: (Bone) -> Bone) {
+        val ids = _ui.value.boneTool?.bones?.ifEmpty { null } ?: return
+        editBones(live) { r -> r.copy(bones = r.bones.map { if (it.id in ids) f(it) else it }) }
     }
 
     /** The bones [ids] of [elId] carry nothing of the picture (they only join others), or do again. */
     fun setWeightless(elId: String, ids: Set<String>, on: Boolean) {
         if (ids.isEmpty()) return
-        edit { d -> d.updateElement(elId) { it.copy(rig = com.subspace.stickerlab.anim.Weights.weightless(it.rig, ids, on)) } }
+        edit { d -> d.updateElement(elId) { it.copy(boneSystem = com.subspace.stickerlab.anim.Weights.weightless(it.boneSystem, ids, on)) } }
         weightWork = null
     }
 
     /** Deletes the picked bones. */
-    fun rigDeleteBone() {
-        val ids = _ui.value.rigTool?.bones?.ifEmpty { null } ?: return
-        editRig { r -> r.copy(bones = r.bones.filter { it.id !in ids }) }
-        setRigTool { it.copy(selectedBone = null, pickedBones = emptySet()) }
+    fun deleteBone() {
+        val ids = _ui.value.boneTool?.bones?.ifEmpty { null } ?: return
+        editBones { r -> r.copy(bones = r.bones.filter { it.id !in ids }) }
+        setBoneTool { it.copy(selectedBone = null, pickedBones = emptySet()) }
     }
 
     /** Removes every bone of the selected joint (the joint stays). */
-    fun rigUnlinkJoint() {
-        val j = _ui.value.rigTool?.selectedJoint ?: return
-        editRig { r -> r.copy(bones = r.bones.filter { it.a != j && it.b != j }) }
+    fun unlinkJoint() {
+        val j = _ui.value.boneTool?.selectedJoint ?: return
+        editBones { r -> r.copy(bones = r.bones.filter { it.a != j && it.b != j }) }
     }
 
     /** Joins joints [a] and [b] by a new bone (not twice, not to itself). */
-    fun rigConnect(a: String, b: String) {
+    fun boneConnect(a: String, b: String) {
         if (a == b) return
-        val rig = _ui.value.doc.element(_ui.value.rigTool?.elementId)?.rig ?: return
-        if (rig.joint(a) == null || rig.joint(b) == null) return
-        if (rig.bones.any { (it.a == a && it.b == b) || (it.a == b && it.b == a) }) return
+        val boneSystem = _ui.value.doc.element(_ui.value.boneTool?.elementId)?.boneSystem ?: return
+        if (boneSystem.joint(a) == null || boneSystem.joint(b) == null) return
+        if (boneSystem.bones.any { (it.a == a && it.b == b) || (it.a == b && it.b == a) }) return
         val bone = Bone(Ids.new("bn"), a, b)
-        editRig { r -> r.copy(bones = r.bones + bone) }
-        setRigTool { it.copy(selectedJoint = b, selectedBone = bone.id) }
+        editBones { r -> r.copy(bones = r.bones + bone) }
+        setBoneTool { it.copy(selectedJoint = b, selectedBone = bone.id) }
     }
 
-    fun setRigTool(f: (RigTool) -> RigTool) = _ui.update { u -> u.copy(rigTool = u.rigTool?.let(f)) }
+    fun setBoneTool(f: (BoneTool) -> BoneTool) = _ui.update { u -> u.copy(boneTool = u.boneTool?.let(f)) }
 
-    private fun editRig(live: Boolean = false, f: (Rig) -> Rig) {
-        val id = _ui.value.rigTool?.elementId ?: return
-        val g: (AnimDoc) -> AnimDoc = { d -> d.updateElement(id) { it.copy(rig = f(it.rig)) } }
+    private fun editBones(live: Boolean = false, f: (BoneSystem) -> BoneSystem) {
+        val id = _ui.value.boneTool?.elementId ?: return
+        val g: (AnimDoc) -> AnimDoc = { d -> d.updateElement(id) { it.copy(boneSystem = f(it.boneSystem)) } }
         if (live) update(g) else edit(g)
     }
 
-    /** Frame point (0..1) in the rig element's local space (frame units) at the shown frame. */
-    private fun rigLocal(nx: Float, ny: Float): Pair<Float, Float>? {
+    /** Frame point (0..1) in the element with the bones's local space (frame units) at the shown frame. */
+    private fun boneLocal(nx: Float, ny: Float): Pair<Float, Float>? {
         val d = previewDoc(_ui.value)
         val size = previewSize(d).toFloat()
-        val id = _ui.value.rigTool?.elementId ?: return null
+        val id = _ui.value.boneTool?.elementId ?: return null
         val w = currentEval(d).state(id)?.world ?: return null
         val l = MatrixMath.map(MatrixMath.inverse(w), nx * size, ny * size)
         return l.x / size to l.y / size
     }
 
-    /** Joints of the rig element in the frame (0..1) at the shown frame, and its rig. */
-    private fun rigWorld(): Pair<Map<String, Pair<Float, Float>>, Rig>? {
+    /** Joints of the element with the bones in the frame (0..1) at the shown frame, and its bone system. */
+    private fun boneWorld(): Pair<Map<String, Pair<Float, Float>>, BoneSystem>? {
         val d = previewDoc(_ui.value)
-        val el = d.element(_ui.value.rigTool?.elementId) ?: return null
+        val el = d.element(_ui.value.boneTool?.elementId) ?: return null
         val ev = currentEval(d)
         val size = previewSize(d).toFloat()
         val w = ev.state(el.id)?.world ?: return null
         // where they are drawn: swung by the Bend / Jiggle as at this frame
-        val pose = ev.rigNow(el.id)
-        val pts = el.rig.joints.associate { j ->
+        val pose = ev.boneNow(el.id)
+        val pts = el.boneSystem.joints.associate { j ->
             val p = pose?.joint(j.id, j.x * size, j.y * size) ?: android.graphics.PointF(j.x * size, j.y * size)
             j.id to MatrixMath.map(w, p.x, p.y).let { it.x / size to it.y / size }
         }
-        return pts to el.rig
+        return pts to el.boneSystem
     }
 
     /** Joint drag: undoes the swing of the bone carrying the dragged joint (as it was when the drag began). */
-    private var rigDragUnpose: android.graphics.Matrix? = null
+    private var boneDragUnpose: android.graphics.Matrix? = null
     /** Joint drag: where the joint was and where the finger went down (unposed local frame units). */
-    private var rigDragFrom: Pair<Pair<Float, Float>, Pair<Float, Float>>? = null
+    private var boneDragFrom: Pair<Pair<Float, Float>, Pair<Float, Float>>? = null
 
     /** Local point (frame units, rest pose) under frame point ([nx], [ny]) for a joint drag. */
-    private fun rigDragLocal(nx: Float, ny: Float): Pair<Float, Float>? {
+    private fun boneDragLocal(nx: Float, ny: Float): Pair<Float, Float>? {
         val size = previewSize().toFloat()
-        val (x0, y0) = rigLocal(nx, ny) ?: return null
-        return rigDragUnpose?.let { MatrixMath.map(it, x0 * size, y0 * size).let { p -> p.x / size to p.y / size } } ?: (x0 to y0)
+        val (x0, y0) = boneLocal(nx, ny) ?: return null
+        return boneDragUnpose?.let { MatrixMath.map(it, x0 * size, y0 * size).let { p -> p.x / size to p.y / size } } ?: (x0 to y0)
     }
 
     /** A joint dropped from the joint box at frame point ([nx], [ny]): joined to the selected joint by a bone, then selected. */
-    fun rigAddJointAt(nx: Float, ny: Float) {
-        val tool = _ui.value.rigTool ?: return
-        val (x, y) = rigLocal(nx, ny) ?: return
+    fun addJointAt(nx: Float, ny: Float) {
+        val tool = _ui.value.boneTool ?: return
+        val (x, y) = boneLocal(nx, ny) ?: return
         val j = Joint(Ids.new("jt"), x, y)
-        val from = tool.selectedJoint?.takeIf { id -> _ui.value.doc.element(tool.elementId)?.rig?.joint(id) != null }
-        editRig { r -> r.copy(joints = r.joints + j, bones = if (from != null) r.bones + Bone(Ids.new("bn"), from, j.id) else r.bones) }
-        setRigTool { it.copy(selectedJoint = j.id) }
+        val from = tool.selectedJoint?.takeIf { id -> _ui.value.doc.element(tool.elementId)?.boneSystem?.joint(id) != null }
+        editBones { r -> r.copy(joints = r.joints + j, bones = if (from != null) r.bones + Bone(Ids.new("bn"), from, j.id) else r.bones) }
+        setBoneTool { it.copy(selectedJoint = j.id) }
     }
 
     /** Deletes joint [id] (default: the selected one) with its bones; a joint it was joined to gets selected. */
-    fun rigDeleteJoint(id: String? = null) {
-        val tool = _ui.value.rigTool ?: return
+    fun deleteJoint(id: String? = null) {
+        val tool = _ui.value.boneTool ?: return
         val jid = id ?: tool.selectedJoint ?: return
-        val rig = _ui.value.doc.element(tool.elementId)?.rig ?: return
-        val neighbour = rig.bones.firstOrNull { it.a == jid || it.b == jid }?.let { if (it.a == jid) it.b else it.a }
-        editRig { it.withoutJoint(jid) }
-        setRigTool { it.copy(selectedJoint = neighbour ?: rig.joints.lastOrNull { j -> j.id != jid }?.id) }
+        val boneSystem = _ui.value.doc.element(tool.elementId)?.boneSystem ?: return
+        val neighbour = boneSystem.bones.firstOrNull { it.a == jid || it.b == jid }?.let { if (it.a == jid) it.b else it.a }
+        editBones { it.withoutJoint(jid) }
+        setBoneTool { it.copy(selectedJoint = neighbour ?: boneSystem.joints.lastOrNull { j -> j.id != jid }?.id) }
     }
 
     /** Is a joint being dragged (Move tool)? */
-    val rigDragging: Boolean get() = rigDragJoint != null
+    val boneDragging: Boolean get() = dragJoint != null
 
     /** The joint being dragged was dropped on the trash. */
-    fun rigDropOnTrash() {
-        val id = rigDragJoint ?: return
-        rigDragJoint = null; rigFinger = null
-        rigDeleteJoint(id)
+    fun boneDropOnTrash() {
+        val id = dragJoint ?: return
+        dragJoint = null; boneFinger = null
+        deleteJoint(id)
     }
 
-    /** A touch on the preview while the rig tool is open ([nx], [ny] = frame 0..1). */
+    /** A touch on the preview while the bone tool is open ([nx], [ny] = frame 0..1). */
     /** What the touch going on found when it came down. */
-    private class RigBefore(val elId: String, val rig: Rig, val tool: RigTool, val bone: String?, val marks: RigMarks?)
-    private var rigBefore: RigBefore? = null
+    private class BoneBefore(val elId: String, val boneSystem: BoneSystem, val tool: BoneTool, val bone: String?, val marks: BoneMarks?)
+    private var boneBefore: BoneBefore? = null
 
     /** The touch going on was the first finger of a pan or pinch: everything as it was before it, no undo step. */
-    private fun rigTakeBack() {
+    private fun boneTakeBack() {
         val held = wasHeld()
-        rigMoved = true; rigLinkFrom = null; rigPendingTap = false; rigLoop = emptyList(); rigLast = null; rigFinger = null
-        rigDragJoint = null; rigDragFrom = null; animGrab = null; weightWork = null; weightPaint = null
-        val was = rigBefore ?: return
-        rigBefore = null
-        if (_ui.value.doc.element(was.elId)?.rig != was.rig) update { d -> d.updateElement(was.elId) { it.copy(rig = was.rig) } }
+        boneMoved = true; boneLinkFrom = null; bonePendingTap = false; boneLoop = emptyList(); boneLast = null; boneFinger = null
+        dragJoint = null; boneDragFrom = null; animGrab = null; weightWork = null; weightPaint = null
+        val was = boneBefore ?: return
+        boneBefore = null
+        if (_ui.value.doc.element(was.elId)?.boneSystem != was.boneSystem) update { d -> d.updateElement(was.elId) { it.copy(boneSystem = was.boneSystem) } }
         // (a hold already did what it does)
-        if (!held) _ui.update { it.copy(rigTool = was.tool, selectedBone = was.bone) }
-        _overlay.value = _overlay.value.copy(rig = was.marks)
+        if (!held) _ui.update { it.copy(boneTool = was.tool, selectedBone = was.bone) }
+        _overlay.value = _overlay.value.copy(boneSystem = was.marks)
     }
 
-    fun rigGesture(ev: RigEvent, nx: Float, ny: Float) {
-        if (ev == RigEvent.CANCEL) return rigTakeBack()
-        if (ev == RigEvent.DOWN) rigBefore = _ui.value.let { u -> u.rigTool?.let { t -> u.doc.element(t.elementId)?.let { RigBefore(it.id, it.rig, t, u.selectedBone, _overlay.value.rig) } } }
-        val tool = _ui.value.rigTool ?: return
-        val (pts, rig) = rigWorld() ?: return
+    fun boneGesture(ev: BoneEvent, nx: Float, ny: Float) {
+        if (ev == BoneEvent.CANCEL) return boneTakeBack()
+        if (ev == BoneEvent.DOWN) boneBefore = _ui.value.let { u -> u.boneTool?.let { t -> u.doc.element(t.elementId)?.let { BoneBefore(it.id, it.boneSystem, t, u.selectedBone, _overlay.value.boneSystem) } } }
+        val tool = _ui.value.boneTool ?: return
+        val (pts, boneSystem) = boneWorld() ?: return
         val p = nx to ny
         fun jointAt(): String? = pts.minByOrNull { dist2(it.value, p) }?.takeIf { dist2(it.value, p) < HIT * HIT }?.key
         when (tool.mode) {
-            RigMode.CUT -> if (tool.connect) {
+            BoneMode.CUT -> if (tool.connect) {
                 // drag from one joint to another, or tap one and then the other
                 when (ev) {
-                    RigEvent.DOWN -> { rigLinkFrom = jointAt(); rigFinger = p; rigMoved = false }
-                    RigEvent.MOVE -> { rigFinger = p; rigMoved = true }
-                    RigEvent.UP, RigEvent.CANCEL -> {
-                        val from = rigLinkFrom
+                    BoneEvent.DOWN -> { boneLinkFrom = jointAt(); boneFinger = p; boneMoved = false }
+                    BoneEvent.MOVE -> { boneFinger = p; boneMoved = true }
+                    BoneEvent.UP, BoneEvent.CANCEL -> {
+                        val from = boneLinkFrom
                         val to = jointAt()
-                        rigLinkFrom = null; rigFinger = null
+                        boneLinkFrom = null; boneFinger = null
                         when {
-                            from != null && to != null && from != to -> rigConnect(from, to)
+                            from != null && to != null && from != to -> boneConnect(from, to)
                             to != null && from == to -> {
                                 val waiting = tool.selectedJoint
-                                if (waiting != null && waiting != to && tool.connect && rigPendingTap) { rigConnect(waiting, to); rigPendingTap = false }
-                                else { setRigTool { it.copy(selectedJoint = to) }; rigPendingTap = true }
+                                if (waiting != null && waiting != to && tool.connect && bonePendingTap) { boneConnect(waiting, to); bonePendingTap = false }
+                                else { setBoneTool { it.copy(selectedJoint = to) }; bonePendingTap = true }
                             }
-                            else -> { rigPendingTap = false; setRigTool { it.copy(selectedJoint = null) } }
+                            else -> { bonePendingTap = false; setBoneTool { it.copy(selectedJoint = null) } }
                         }
                     }
                 }
                 return
             }
-            RigMode.WEIGHT -> { weightGesture(ev, nx, ny, tool, pts, rig); return }
-            RigMode.ANIMATE -> { animGesture(ev, nx, ny, tool, pts, rig); return }
-            RigMode.PARTS -> { partGesture(ev, p, tool, rig); return }
-            RigMode.SPLIT -> { cutGesture(ev, p, tool, rig); return }
-            RigMode.WIRE, RigMode.BONES -> if (tool.picksBones) {
+            BoneMode.WEIGHT -> { weightGesture(ev, nx, ny, tool, pts, boneSystem); return }
+            BoneMode.ANIMATE -> { animGesture(ev, nx, ny, tool, pts, boneSystem); return }
+            BoneMode.PARTS -> { partGesture(ev, p, tool, boneSystem); return }
+            BoneMode.SPLIT -> { cutGesture(ev, p, tool, boneSystem); return }
+            BoneMode.WIRE, BoneMode.BONES -> if (tool.picksBones) {
                 when (ev) {
-                    RigEvent.DOWN -> {
-                        rigMoved = false; rigLast = p; holdJob?.cancel()
-                        if (!tool.multi) boneAt(p, pts, rig)?.let { id -> watchHold { it.copy(pickedBones = it.pickedBones + id) } }
+                    BoneEvent.DOWN -> {
+                        boneMoved = false; boneLast = p; holdJob?.cancel()
+                        if (!tool.multi) boneAt(p, pts, boneSystem)?.let { id -> watchHold { it.copy(pickedBones = it.pickedBones + id) } }
                     }
-                    RigEvent.MOVE -> if (rigLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) rigMoved = true
+                    BoneEvent.MOVE -> if (boneLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) boneMoved = true
                     // (several: a pinch or a slip changes nothing)
-                    else -> if (!wasHeld() && !(tool.multi && rigMoved)) setRigTool { it.tapBone(boneAt(p, pts, rig)) }
+                    else -> if (!wasHeld() && !(tool.multi && boneMoved)) setBoneTool { it.tapBone(boneAt(p, pts, boneSystem)) }
                 }
                 return
             }
             else -> {}
         }
         when (tool.mode) {
-            RigMode.BONES -> when (ev) {
-                RigEvent.DOWN -> {
-                    rigMoved = false
-                    rigLast = p
+            BoneMode.BONES -> when (ev) {
+                BoneEvent.DOWN -> {
+                    boneMoved = false
+                    boneLast = p
                     val near = pts.minByOrNull { (_, q) -> dist2(q, p) }
                     val hit = near?.takeIf { dist2(it.value, p) < HIT * HIT }?.key
-                    rigDragJoint = hit
-                    rigDragUnpose = hit?.let { id -> currentEval(previewDoc(_ui.value)).rigNow(tool.elementId)?.carrying(id)?.let { MatrixMath.inverse(it) } }
-                    if (hit != null) setRigTool { it.copy(selectedJoint = hit) }
+                    dragJoint = hit
+                    boneDragUnpose = hit?.let { id -> currentEval(previewDoc(_ui.value)).boneNow(tool.elementId)?.carrying(id)?.let { MatrixMath.inverse(it) } }
+                    if (hit != null) setBoneTool { it.copy(selectedJoint = hit) }
                     // resting on a bone (not on a joint): bones are picked from then on
-                    holdJob?.cancel(); rigHeld = false
-                    if (hit == null) boneAt(p, pts, rig)?.let { id -> watchHold { it.copy(pickedBones = it.pickedBones + id) } }
+                    holdJob?.cancel(); boneHeld = false
+                    if (hit == null) boneAt(p, pts, boneSystem)?.let { id -> watchHold { it.copy(pickedBones = it.pickedBones + id) } }
                     // the joint moves by a share of the finger's way (fine placing), from where it is
-                    rigDragFrom = hit?.let { id ->
-                        val j = _ui.value.doc.element(tool.elementId)?.rig?.joint(id)
-                        val f = rigDragLocal(nx, ny)
+                    boneDragFrom = hit?.let { id ->
+                        val j = _ui.value.doc.element(tool.elementId)?.boneSystem?.joint(id)
+                        val f = boneDragLocal(nx, ny)
                         if (j != null && f != null) (j.x to j.y) to f else null
                     }
                 }
-                RigEvent.MOVE -> {
+                BoneEvent.MOVE -> {
                     // more than a little way from where it went down: not a tap
-                    if (rigLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) rigMoved = true
-                    val id = rigDragJoint ?: return
-                    val (fx, fy) = rigDragLocal(nx, ny) ?: return
-                    val from = rigDragFrom ?: return
+                    if (boneLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) boneMoved = true
+                    val id = dragJoint ?: return
+                    val (fx, fy) = boneDragLocal(nx, ny) ?: return
+                    val from = boneDragFrom ?: return
                     val k = appPrefs.settings.value.boneJointSpeed.coerceIn(0.05f, 1f)
                     val x = from.first.first + (fx - from.second.first) * k
                     val y = from.first.second + (fy - from.second.second) * k
-                    editRig(live = true) { r -> r.copy(joints = r.joints.map { if (it.id == id) it.copy(x = x, y = y) else it }) }
+                    editBones(live = true) { r -> r.copy(joints = r.joints.map { if (it.id == id) it.copy(x = x, y = y) else it }) }
                 }
-                RigEvent.UP, RigEvent.CANCEL -> {
+                BoneEvent.UP, BoneEvent.CANCEL -> {
                     if (wasHeld()) return
-                    if (rigDragJoint != null) commit()
+                    if (dragJoint != null) commit()
                     // a tap on empty room: a new joint there (joined to the selected one)
-                    else if (!rigMoved && jointAt() == null) rigAddJointAt(nx, ny)
-                    rigDragJoint = null
+                    else if (!boneMoved && jointAt() == null) addJointAt(nx, ny)
+                    dragJoint = null
                 }
             }
-            RigMode.CUT -> {
-                val last = if (ev == RigEvent.DOWN) null else rigLast
-                rigLast = p
-                rigFinger = if (ev == RigEvent.UP) null else p
+            BoneMode.CUT -> {
+                val last = if (ev == BoneEvent.DOWN) null else boneLast
+                boneLast = p
+                boneFinger = if (ev == BoneEvent.UP) null else p
                 // bones the stroke crosses (or a tap lands on) are cut
-                val gone = rig.bones.filter { b ->
+                val gone = boneSystem.bones.filter { b ->
                     val a = pts[b.a] ?: return@filter false
                     val c = pts[b.b] ?: return@filter false
                     (last != null && crosses(last, p, a, c)) || segDist2(p, a, c) < (HIT * 0.6f).let { it * it }
                 }.map { it.id }.toSet()
-                if (gone.isNotEmpty()) editRig(live = true) { r -> r.copy(bones = r.bones.filter { it.id !in gone }) }
-                if (ev == RigEvent.UP) commit()
+                if (gone.isNotEmpty()) editBones(live = true) { r -> r.copy(bones = r.bones.filter { it.id !in gone }) }
+                if (ev == BoneEvent.UP) commit()
             }
-            RigMode.BRUSH -> if (tool.lasso) {
-                rigFinger = if (ev == RigEvent.UP) null else p
+            BoneMode.BRUSH -> if (tool.lasso) {
+                boneFinger = if (ev == BoneEvent.UP) null else p
                 when (ev) {
-                    RigEvent.DOWN -> rigLoop = listOf(p)
-                    RigEvent.MOVE -> rigLoop = rigLoop + p
+                    BoneEvent.DOWN -> boneLoop = listOf(p)
+                    BoneEvent.MOVE -> boneLoop = boneLoop + p
                     else -> {
-                        val loop = rigLoop; rigLoop = emptyList()
+                        val loop = boneLoop; boneLoop = emptyList()
                         if (loop.size < 3) return
                         // the bones with at least half of their length inside
-                        val inside = rig.bones.filter { b ->
+                        val inside = boneSystem.bones.filter { b ->
                             val a = pts[b.a] ?: return@filter false
                             val c = pts[b.b] ?: return@filter false
                             (0..8).count { i -> com.subspace.stickerlab.data.StiffPart.inside(loop, a.first + (c.first - a.first) * i / 8f, a.second + (c.second - a.second) * i / 8f) } >= 5
                         }.map { it.id }.toSet()
                         if (inside.isEmpty()) return showMessage("No bones inside the lasso")
-                        val limits = rigLimit(_ui.value.doc.element(tool.elementId))
+                        val limits = boneLimit(_ui.value.doc.element(tool.elementId))
                         val channels = tool.brushChannels(limits != null)
-                        editRig { r -> r.copy(bones = r.bones.map { b -> if (b.id !in inside) b else channels.fold(b) { bb, ch -> lassoBone(bb, ch, tool, limits ?: 0.5f) } }) }
+                        editBones { r -> r.copy(bones = r.bones.map { b -> if (b.id !in inside) b else channels.fold(b) { bb, ch -> lassoBone(bb, ch, tool, limits ?: 0.5f) } }) }
                     }
                 }
             } else {
-                rigFinger = if (ev == RigEvent.UP) null else p
-                if (ev == RigEvent.UP) { commit(); return }
-                val limits = rigLimit(_ui.value.doc.element(tool.elementId))
+                boneFinger = if (ev == BoneEvent.UP) null else p
+                if (ev == BoneEvent.UP) { commit(); return }
+                val limits = boneLimit(_ui.value.doc.element(tool.elementId))
                 // every value picked in the rail, in one stroke
                 val channels = tool.brushChannels(limits != null)
-                editRig(live = true) { r ->
+                editBones(live = true) { r ->
                     r.copy(bones = r.bones.map { b ->
                         val a = pts[b.a] ?: return@map b
                         val c = pts[b.b] ?: return@map b
@@ -3220,7 +3220,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A bone being dragged while recording: the pose when it was grabbed, and where the tip and the finger were (local frame units). */
     private class AnimGrab(
-        val boneId: String, val index: Int, val angles: FloatArray, val stretch: FloatArray, val anim: RigAnim,
+        val boneId: String, val index: Int, val angles: FloatArray, val stretch: FloatArray, val anim: BoneAnim,
         val tip: FloatArray, val finger: Pair<Float, Float>, val time: Float,
     )
     private var animGrab: AnimGrab? = null
@@ -3230,40 +3230,40 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Switches recording on / off (Animate mode): bones can be grabbed while it is on. */
     fun setRecording(on: Boolean) {
-        val el = _ui.value.rigTool?.elementId?.let { _ui.value.doc.element(it) }
-        if (on && el != null && el.mods.none { it.on && it.type == ModType.BEND }) { showMessage("Switch the Bones effect on to record"); return }
+        val el = _ui.value.boneTool?.elementId?.let { _ui.value.doc.element(it) }
+        if (on && el != null && el.mods.none { it.on && it.type == EffectType.BEND }) { showMessage("Switch the Bones effect on to record"); return }
         if (on) { _playing.value = false }
-        setRigTool { it.copy(record = on) }
+        setBoneTool { it.copy(record = on) }
     }
 
     /** A touch on the preview in Animate mode: tap = pick a bone; recording: grab it and drag its tip. */
-    private fun animGesture(ev: RigEvent, nx: Float, ny: Float, tool: RigTool, pts: Map<String, Pair<Float, Float>>, rig: Rig) {
+    private fun animGesture(ev: BoneEvent, nx: Float, ny: Float, tool: BoneTool, pts: Map<String, Pair<Float, Float>>, boneSystem: BoneSystem) {
         val p = nx to ny
         val near = HIT * 1.3f
-        fun boneAt(): Bone? = rig.bones.mapNotNull { b ->
+        fun boneAt(): Bone? = boneSystem.bones.mapNotNull { b ->
             val a = pts[b.a] ?: return@mapNotNull null
             val c = pts[b.b] ?: return@mapNotNull null
             b to segDist2(p, a, c)
         }.minByOrNull { it.second }?.takeIf { it.second < near * near }?.first
         when (ev) {
-            RigEvent.DOWN -> {
-                rigMoved = false; rigLast = p; animGrab = null
+            BoneEvent.DOWN -> {
+                boneMoved = false; boneLast = p; animGrab = null
                 val b = boneAt() ?: return
                 selectBone(tool.elementId, b.id)
                 if (!tool.record) return
-                val tree = rig.tree()
+                val tree = boneSystem.tree()
                 val idx = tree.indexOfFirst { it.bone.id == b.id }
-                val fl = rigLocal(nx, ny) ?: return
+                val fl = boneLocal(nx, ny) ?: return
                 if (idx < 0) return
                 val t = playTime()
-                val a0 = rig.anim.angles(tree, t); val s0 = rig.anim.stretches(tree, t)
-                animGrab = AnimGrab(b.id, idx, a0, s0, rig.anim, com.subspace.stickerlab.anim.BoneDrag.tip(tree, a0, s0, idx), fl, t)
+                val a0 = boneSystem.anim.angles(tree, t); val s0 = boneSystem.anim.stretches(tree, t)
+                animGrab = AnimGrab(b.id, idx, a0, s0, boneSystem.anim, com.subspace.stickerlab.anim.BoneDrag.tip(tree, a0, s0, idx), fl, t)
             }
-            RigEvent.MOVE -> {
-                if (rigLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) rigMoved = true
+            BoneEvent.MOVE -> {
+                if (boneLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) boneMoved = true
                 val g = animGrab ?: return
-                val (fx, fy) = rigLocal(nx, ny) ?: return
-                val tree = _ui.value.doc.element(tool.elementId)?.rig?.tree() ?: return
+                val (fx, fy) = boneLocal(nx, ny) ?: return
+                val tree = _ui.value.doc.element(tool.elementId)?.boneSystem?.tree() ?: return
                 if (g.index !in tree.indices) return
                 val (a1, s1) = com.subspace.stickerlab.anim.BoneDrag.solve(
                     tree, g.angles, g.stretch, g.index, g.tip[0] + (fx - g.finger.first), g.tip[1] + (fy - g.finger.second), tool.moveTool,
@@ -3273,11 +3273,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 tree.forEachIndexed { k, tb ->
                     if (kotlin.math.abs(a1[k] - g.angles[k]) > 1e-3f || kotlin.math.abs(s1[k] - g.stretch[k]) > 1e-4f) an = an.withKey(tb.bone.id, g.time, a1[k], s1[k])
                 }
-                editRig(live = true) { r -> r.copy(anim = an) }
+                editBones(live = true) { r -> r.copy(anim = an) }
             }
-            RigEvent.UP, RigEvent.CANCEL -> {
+            BoneEvent.UP, BoneEvent.CANCEL -> {
                 if (animGrab != null) commit()
-                else if (!rigMoved && boneAt() == null) selectBone(tool.elementId, null)
+                else if (!boneMoved && boneAt() == null) selectBone(tool.elementId, null)
                 animGrab = null
             }
         }
@@ -3285,44 +3285,44 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens the Bone Editor of [elId] in Animate mode, [boneId] picked. */
     fun openBoneAnim(elId: String, boneId: String?) {
-        startRig(elId)
-        setRigTool { it.copy(mode = RigMode.ANIMATE, locked = true, selectedBone = boneId, weightBone = boneId) }
+        openBoneEditor(elId)
+        setBoneTool { it.copy(mode = BoneMode.ANIMATE, locked = true, selectedBone = boneId, weightBone = boneId) }
         _ui.update { it.copy(selectedId = elId, selectedBone = boneId) }
     }
 
-    fun setBoneMove(m: com.subspace.stickerlab.anim.BoneMove) = setRigTool { it.copy(moveTool = m) }
+    fun setBoneMove(m: com.subspace.stickerlab.anim.BoneMove) = setBoneTool { it.copy(moveTool = m) }
 
-    /** The rig's animation changed by [f] ([live] = while dragging a slider or a key, no undo step yet). */
-    private fun editAnim(live: Boolean = false, f: (RigAnim) -> RigAnim) = editRig(live) { r -> r.copy(anim = f(r.anim)) }
+    /** The bone system's animation changed by [f] ([live] = while dragging a slider or a key, no undo step yet). */
+    private fun editAnim(live: Boolean = false, f: (BoneAnim) -> BoneAnim) = editBones(live) { r -> r.copy(anim = f(r.anim)) }
 
     /** Every animated bone set back to its rest pose at the playhead (a key with no turn and no stretch). */
     fun animRestPose() {
         val t = playTime()
-        val rig = _ui.value.rigTool?.elementId?.let { _ui.value.doc.element(it)?.rig } ?: return
-        if (rig.anim.tracks.isEmpty()) { showMessage("No bone is animated yet"); return }
+        val boneSystem = _ui.value.boneTool?.elementId?.let { _ui.value.doc.element(it)?.boneSystem } ?: return
+        if (boneSystem.anim.tracks.isEmpty()) { showMessage("No bone is animated yet"); return }
         editAnim { an -> an.tracks.fold(an) { acc, tr -> acc.withKey(tr.boneId, t, 0f, 0f) } }
     }
 
     /** A key for [boneId] at the playhead, holding the pose it has there (the animation does not change). */
     fun animKeyHere(boneId: String) {
-        val rig = _ui.value.rigTool?.elementId?.let { _ui.value.doc.element(it)?.rig } ?: return
-        val tree = rig.tree()
+        val boneSystem = _ui.value.boneTool?.elementId?.let { _ui.value.doc.element(it)?.boneSystem } ?: return
+        val tree = boneSystem.tree()
         val i = tree.indexOfFirst { it.bone.id == boneId }
         if (i < 0) return
         val t = playTime()
-        val a = rig.anim.angles(tree, t)[i]; val s = rig.anim.stretches(tree, t)[i]
+        val a = boneSystem.anim.angles(tree, t)[i]; val s = boneSystem.anim.stretches(tree, t)[i]
         editAnim { it.withKey(boneId, t, a, s) }
-        setRigTool { it.copy(selectedKey = null) }
+        setBoneTool { it.copy(selectedKey = null) }
     }
 
     /** [boneId]'s turn and / or stretch set at the playhead (a key is made when there is none). */
     fun animSetHere(boneId: String, angle: Float? = null, stretch: Float? = null, live: Boolean = true) {
-        val rig = _ui.value.rigTool?.elementId?.let { _ui.value.doc.element(it)?.rig } ?: return
-        val tree = rig.tree()
+        val boneSystem = _ui.value.boneTool?.elementId?.let { _ui.value.doc.element(it)?.boneSystem } ?: return
+        val tree = boneSystem.tree()
         val i = tree.indexOfFirst { it.bone.id == boneId }
         if (i < 0) return
         val t = playTime()
-        val a = angle ?: rig.anim.angles(tree, t)[i]; val s = stretch ?: rig.anim.stretches(tree, t)[i]
+        val a = angle ?: boneSystem.anim.angles(tree, t)[i]; val s = stretch ?: boneSystem.anim.stretches(tree, t)[i]
         editAnim(live) { it.withKey(boneId, t, a, s) }
     }
 
@@ -3332,32 +3332,32 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteBoneKey(boneId: String, keyId: String) {
         editAnim { an -> an.edit(boneId) { ks -> ks.filter { it.id != keyId } } }
-        setRigTool { it.copy(selectedKey = null) }
+        setBoneTool { it.copy(selectedKey = null) }
     }
 
     /** Takes the animation of [boneId] away (the keys). */
     fun clearBoneAnim(elId: String, boneId: String) = edit { d ->
-        d.updateElement(elId) { e -> e.copy(rig = e.rig.copy(anim = e.rig.anim.without(setOf(boneId)))) }
+        d.updateElement(elId) { e -> e.copy(boneSystem = e.boneSystem.copy(anim = e.boneSystem.anim.without(setOf(boneId)))) }
     }
 
-    fun setAnimPhysics(elId: String, on: Boolean) = edit { d -> d.updateElement(elId) { e -> e.copy(rig = e.rig.copy(anim = e.rig.anim.copy(physics = on))) } }
-    fun setAnimLoop(elId: String, on: Boolean) = edit { d -> d.updateElement(elId) { e -> e.copy(rig = e.rig.copy(anim = e.rig.anim.copy(loop = on))) } }
-    fun setAnimOn(elId: String, on: Boolean) = edit { d -> d.updateElement(elId) { e -> e.copy(rig = e.rig.copy(anim = e.rig.anim.copy(on = on))) } }
+    fun setAnimPhysics(elId: String, on: Boolean) = edit { d -> d.updateElement(elId) { e -> e.copy(boneSystem = e.boneSystem.copy(anim = e.boneSystem.anim.copy(physics = on))) } }
+    fun setAnimLoop(elId: String, on: Boolean) = edit { d -> d.updateElement(elId) { e -> e.copy(boneSystem = e.boneSystem.copy(anim = e.boneSystem.anim.copy(loop = on))) } }
+    fun setAnimOn(elId: String, on: Boolean) = edit { d -> d.updateElement(elId) { e -> e.copy(boneSystem = e.boneSystem.copy(anim = e.boneSystem.anim.copy(on = on))) } }
 
     /** Goes to the frame nearest key [keyId]'s time (and picks it). */
     fun seekBoneKey(boneId: String, keyId: String) {
-        val tool = _ui.value.rigTool
+        val tool = _ui.value.boneTool
         val d = _ui.value.doc
-        val k = d.element(tool?.elementId)?.rig?.anim?.track(boneId)?.keys?.firstOrNull { it.id == keyId } ?: return
+        val k = d.element(tool?.elementId)?.boneSystem?.anim?.track(boneId)?.keys?.firstOrNull { it.id == keyId } ?: return
         val frames = d.output.frames.coerceAtLeast(1)
         seek(Math.round(k.time * frames).coerceIn(0, frames - 1))
-        setRigTool { it.copy(selectedKey = keyId, selectedBone = boneId) }
+        setBoneTool { it.copy(selectedKey = keyId, selectedBone = boneId) }
     }
 
     /** Goes to the next ([dir] = 1) or previous (-1) key of the bone picked, round the loop. */
     fun stepBoneKey(dir: Int) {
-        val tool = _ui.value.rigTool ?: return
-        val keys = _ui.value.doc.element(tool.elementId)?.rig?.anim?.track(tool.selectedBone)?.keys?.sortedBy { it.time }.orEmpty()
+        val tool = _ui.value.boneTool ?: return
+        val keys = _ui.value.doc.element(tool.elementId)?.boneSystem?.anim?.track(tool.selectedBone)?.keys?.sortedBy { it.time }.orEmpty()
         if (keys.isEmpty()) return
         val frames = _ui.value.doc.output.frames.coerceAtLeast(1)
         val now = playTime()
@@ -3367,7 +3367,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Cut / Connect: a joint tapped once waits for the second tap. */
-    private var rigPendingTap = false
+    private var bonePendingTap = false
 
     private fun dist2(a: Pair<Float, Float>, b: Pair<Float, Float>) = (a.first - b.first).let { it * it } + (a.second - b.second).let { it * it }
 
@@ -3392,19 +3392,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val i = list.indexOfFirst { it.id == modId }
         // past the Bones (not listed with the effects) to the next one shown
         var j = if (up) i - 1 else i + 1
-        while (j in list.indices && list[j].type == ModType.BEND) j += if (up) -1 else 1
+        while (j in list.indices && list[j].type == EffectType.BEND) j += if (up) -1 else 1
         if (i < 0 || j !in list.indices) el else { val m = list.removeAt(i); list.add(j, m); el.copy(mods = list) }
     }
 
     /** [modId] all the way to the start ([up], applied first) or the end of the stack (Bones keep their places). */
-    fun moveModToEnd(modId: String, up: Boolean) = editSel { el ->
+    fun moveEffectToEnd(modId: String, up: Boolean) = editSel { el ->
         val list = el.mods.toMutableList()
         val i = list.indexOfFirst { it.id == modId }
         if (i < 0) return@editSel el
         val m = list.removeAt(i)
         // the first / last place that is not taken by Bones (they are not listed with the effects)
-        val j = if (up) list.indexOfFirst { it.type != ModType.BEND }.let { if (it < 0) 0 else it }
-            else list.indexOfLast { it.type != ModType.BEND }.let { if (it < 0) list.size else it + 1 }
+        val j = if (up) list.indexOfFirst { it.type != EffectType.BEND }.let { if (it < 0) 0 else it }
+            else list.indexOfLast { it.type != EffectType.BEND }.let { if (it < 0) list.size else it + 1 }
         list.add(j, m)
         el.copy(mods = list)
     }
@@ -3415,9 +3415,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Element [to] can take effect [m] (it holds a picture or passes effects on; text effects only on Text). */
-    fun canTakeMod(to: Element, m: VisualMod): Boolean =
+    fun canTakeMod(to: Element, m: Effect): Boolean =
         (to.kind.draws || to.kind == ElementKind.FX_BUNDLE || to.kind == ElementKind.CAMERA) &&
-            (!m.type.isText || to.kind == ElementKind.TEXT) && (m.type != ModType.BEND || to.kind.pictured)
+            (!m.type.isText || to.kind == ElementKind.TEXT) && (m.type != EffectType.BEND || to.kind.pictured)
 
     /** [d] with the value paths in its links, inputs, curves, ranges and time keys that match [re] replaced. */
     private fun repathed(d: AnimDoc, re: Regex, with: (MatchResult) -> String): AnimDoc {
@@ -3435,7 +3435,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         to.kind != ElementKind.FOLDER && to.kind != ElementKind.FAKE_TIME && name !in to.motion.components() &&
             name !in com.subspace.stickerlab.data.MoreMotionSpecs.useless(to.id == AnimDoc.CAMERA_ID)
 
-    /** Moves motion [name] of element [from] to the end of [to]'s (dropped on its row in the small hierarchy), with its settings and what points at them. */
+    /** Moves motion [name] of element [from] to the end of [to]'s (dropped on its row in the mini hierarchy), with its settings and what points at them. */
     fun moveMotionToElement(from: String, name: String, to: String) {
         val d0 = _ui.value.doc
         val src = d0.element(from) ?: return
@@ -3451,23 +3451,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Moves effect [modId] of element [from] onto the top of element [to]'s stack (dropped on its
-     * row in the small hierarchy). What points at the effect's values (links, global values,
+     * row in the mini hierarchy). What points at the effect's values (links, global values,
      * curves, slider ranges, time keys) moves along. One undo step.
      */
-    fun moveModToElement(from: String, modId: String, to: String) {
+    fun moveEffectToElement(from: String, modId: String, to: String) {
         if (from == to) return
         val d0 = _ui.value.doc
         val src = d0.element(from) ?: return
         val dst = d0.element(to) ?: return
         val m = src.mods.firstOrNull { it.id == modId } ?: return
-        if (!canTakeMod(dst, m)) { showMessage("${dst.name.ifBlank { dst.kind.label }} cannot take ${com.subspace.stickerlab.data.ModSpecs.spec(m.type).label}"); return }
+        if (!canTakeMod(dst, m)) { showMessage("${dst.name.ifBlank { dst.kind.label }} cannot take ${com.subspace.stickerlab.data.EffectSpecs.spec(m.type).label}"); return }
         edit { d ->
             val moved = d.updateElement(from) { e -> e.copy(mods = e.mods.filter { it.id != modId }) }
                 .updateElement(to) { e -> e.copy(mods = e.mods + m) }
             // the paths of the effect's values: e/<from>/x|xc|xt/<mod>… → e/<to>/…
             repathed(moved, Regex("\"e/" + Regex.escape(from) + "/(x|xc|xt)/" + Regex.escape(modId) + "(?=[\"/])")) { r -> "\"e/$to/${r.groupValues[1]}/$modId" }
         }
-        showMessage("${com.subspace.stickerlab.data.ModSpecs.spec(m.type).label} moved to ${dst.name.ifBlank { dst.kind.label }}")
+        showMessage("${com.subspace.stickerlab.data.EffectSpecs.spec(m.type).label} moved to ${dst.name.ifBlank { dst.kind.label }}")
     }
 
     fun duplicateMod(modId: String) = editSel { el ->
@@ -3987,8 +3987,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             Props.Type.EFFECT -> {
                 val el = d.element(Props.elementOf(path))
                 if (path.split('/').size == 3) {
-                    // all effects (not the Bones: they belong to the rig)
-                    val all = el?.mods?.filter { it.type != ModType.BEND }.orEmpty()
+                    // all effects (not the Bones: they belong to the bone system)
+                    val all = el?.mods?.filter { it.type != EffectType.BEND }.orEmpty()
                     if (all.isEmpty()) null else ClipEntry(ClipKind.EFFECT, "${el!!.name} › all effects (${all.size})", path, projectId, mods = all)
                 } else {
                     val m = el?.mod(path.substringAfterLast('/'))
@@ -4052,7 +4052,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     edit { it.updateElement(elId) { el -> el.updateMod(modId) { old -> m.copy(id = old.id) } } }
                 } else if (modId == null && Props.type(path) == Props.Type.EFFECT) {
                     // all effects: replaced by the copied ones (the Bones stay)
-                    edit { it.updateElement(elId) { el -> el.copy(mods = el.mods.filter { x -> x.type == ModType.BEND } + e.mods.map { x -> x.copy(id = Ids.new("fx")) }) } }
+                    edit { it.updateElement(elId) { el -> el.copy(mods = el.mods.filter { x -> x.type == EffectType.BEND } + e.mods.map { x -> x.copy(id = Ids.new("fx")) }) } }
                     edit { Links.prune(it) }
                 } else pasteEffectsAsNew(e, elId)
             }
@@ -4256,9 +4256,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         seek(if (dir > 0) at.firstOrNull { it > i } ?: at.first() else at.lastOrNull { it < i } ?: at.last())
     }
 
-    /** What stays visible while the selected element shows alone ([setSolo]); null: everything does. */
-    fun soloShown(u: EditorUi): Set<String>? {
-        val sel = u.selected?.id?.takeIf { u.solo && it != AnimDoc.CAMERA_ID } ?: return null
+    /** What stays visible while the selected element shows alone ([setFocusMode]); null: everything does. */
+    fun focusShown(u: EditorUi): Set<String>? {
+        val sel = u.selected?.id?.takeIf { u.focusMode && it != AnimDoc.CAMERA_ID } ?: return null
         return descendants(u.doc, sel) + sel
     }
 
@@ -4271,7 +4271,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             var shownSel: String? = null
             var shownAnchors = false
             var shownAnchor: String? = null
-            var shownRig: Any? = null
+            var shownBones: Any? = null
             var shownCam = false
             var shownPhys = -1
             var shownView: AnimDoc? = null
@@ -4282,7 +4282,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 if (physJob?.isActive == true) { delay(16); continue }
                 val doc = previewDoc(u0)
                 // the Bone Editor never looks through the camera
-                val u = if (u0.rigTool != null && u0.cameraView) u0.copy(cameraView = false) else u0
+                val u = if (u0.boneTool != null && u0.cameraView) u0.copy(cameraView = false) else u0
                 val frames = doc.output.frames.coerceAtLeast(1)
                 if (_index.value >= frames) _index.value = 0
                 if (_playing.value && shownIndex >= 0 && shownDoc != null) {
@@ -4293,9 +4293,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 com.subspace.stickerlab.anim.LayerHistory.focus = u.selectedId
                 perfMeter.seen(doc)
                 val showAnchors = u.showAnchors || u.placing?.kind?.showsAnchors == true
-                val rigKey = listOf(u.rigTool, rigFinger, rigLinkFrom to rigPendingTap, u.selectedBone, appPrefs.settings.value.boneShowBones, appPrefs.settings.value.boneAllNames, appPrefs.settings.value.noiseOverlay)
+                val boneKey = listOf(u.boneTool, boneFinger, boneLinkFrom to bonePendingTap, u.selectedBone, appPrefs.settings.value.boneShowBones, appPrefs.settings.value.boneAllNames, appPrefs.settings.value.noiseOverlay)
                 val phys = physEpoch
-                if (doc !== shownView && doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || rigKey != shownRig || u.cameraView != shownCam || phys != shownPhys ||
+                if (doc !== shownView && doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || boneKey != shownBones || u.cameraView != shownCam || phys != shownPhys ||
                     // the finished buffers are there for the frame that showed a first look
                     (draftShown == i && (draftReady == i || cachedFrame(doc, i, u.cameraView) != null))
                 ) {
@@ -4310,10 +4310,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         )
                         lastShownAt = now
                         shownCam = u.cameraView; shownPhys = phys; shownView = doc
-                        shownDoc = doc; shownIndex = i; shownSel = u.selectedId; shownAnchors = showAnchors; shownAnchor = u.selectedAnchorId; shownRig = rigKey
+                        shownDoc = doc; shownIndex = i; shownSel = u.selectedId; shownAnchors = showAnchors; shownAnchor = u.selectedAnchorId; shownBones = boneKey
                     }
                     // through the camera: the edit marks are put where the camera shows what they mark
-                    fun overlay() = if (u.cameraView) evalFor(doc, i).let { ev -> filmed(overlayBase(doc, i, u, showAnchors, ev).copy(rig = rigMarks(doc, i, u)), doc, u, ev) } else overlayAt(doc, i, u, showAnchors)
+                    fun overlay() = if (u.cameraView) evalFor(doc, i).let { ev -> filmed(overlayBase(doc, i, u, showAnchors, ev).copy(boneSystem = boneMarks(doc, i, u)), doc, u, ev) } else overlayAt(doc, i, u, showAnchors)
                     // stepped rendering: while playing, a frame not drawn yet shows the one before it
                     // (drawn first, every second one) instead of waiting; the workers fill the gaps
                     val ready = cachedFrame(doc, i, u.cameraView)
@@ -4706,8 +4706,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             handleLines = o.handleLines.map { (a, b) -> sel(a) to sel(b) },
             fieldLines = o.fieldLines.map { it.map(sel) },
             noise = o.noise.map { n -> NoiseMark(n.calm.map(sel), n.real.map(sel), sel(n.calmNow), sel(n.realNow)) },
-            // the bones as the camera shows them (the rig tool itself works without it)
-            rig = o.rig?.let { r ->
+            // the bones as the camera shows them (the bone tool itself works without it)
+            boneSystem = o.boneSystem?.let { r ->
                 r.copy(
                     joints = r.joints.map { j -> sel(j.x to j.y).let { (x, y) -> j.copy(x = x, y = y) } },
                     bones = r.bones.map { b ->
@@ -4745,30 +4745,30 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun overlayAt(doc: AnimDoc, i: Int, u: EditorUi, showAnchors: Boolean): Overlay =
-        overlayBase(doc, i, u, showAnchors).copy(rig = rigMarks(doc, i, u))
+        overlayBase(doc, i, u, showAnchors).copy(boneSystem = boneMarks(doc, i, u))
 
-    /** The rig of the rig tool's element (or, faint, of the selected one) at frame [i]. */
+    /** The bone system of the bone tool's element (or, faint, of the selected one) at frame [i]. */
     /** The angle limit (0..1) of [el]'s Bend / Jiggle effect; null = limits off (or no such effect). */
-    fun rigLimit(el: Element?): Float? = el?.mods?.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.ModType.BEND && it.p("limits") > 0.5f }
+    fun boneLimit(el: Element?): Float? = el?.mods?.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.EffectType.BEND && it.p("limits") > 0.5f }
         ?.let { it.p("limit") / 100f }
 
-    private fun rigMarks(doc: AnimDoc, i: Int, u: EditorUi): RigMarks? {
-        val tool = u.rigTool
+    private fun boneMarks(doc: AnimDoc, i: Int, u: EditorUi): BoneMarks? {
+        val tool = u.boneTool
         val el = doc.element(tool?.elementId ?: u.selectedId) ?: return null
-        if (el.rig.joints.isEmpty() && tool == null) return null
+        if (el.boneSystem.joints.isEmpty() && tool == null) return null
         val size = previewSize(doc)
         val ev = FrameRenderer.eval(doc, i / doc.output.frames.coerceAtLeast(1).toFloat(), size, previewCache)
         val w = ev.state(el.id)?.world ?: return null
         val s = size.toFloat()
         // the bones as the Bend / Jiggle swings them at this frame (so they move with the picture)
-        val pose = ev.rigNow(el.id)
+        val pose = ev.boneNow(el.id)
         fun at(j: Joint) = (pose?.joint(j.id, j.x * s, j.y * s) ?: android.graphics.PointF(j.x * s, j.y * s))
             .let { MatrixMath.map(w, it.x, it.y) }.let { it.x / s to it.y / s }
-        val joints = el.rig.joints.associate { it.id to at(it) }
+        val joints = el.boneSystem.joints.associate { it.id to at(it) }
         // limits: a wedge at each bone's root joint, as far as it may turn each way
         val arcs = HashMap<String, LimitArc>()
-        rigLimit(el)?.let { pct ->
-            val tree = el.rig.tree()
+        boneLimit(el)?.let { pct ->
+            val tree = el.boneSystem.tree()
             val lims = com.subspace.stickerlab.anim.Jiggle.limits(tree, pct)
             tree.forEachIndexed { k, tb ->
                 val f = joints[tb.from.id] ?: return@forEachIndexed
@@ -4779,18 +4779,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 arcs[tb.bone.id] = LimitArc(f.first, f.second, dir - neg, neg + pos, len * 0.45f, tb.bone.limit ?: pct, tb.bone.limit != null)
             }
         }
-        val weightMode = tool?.mode == RigMode.WEIGHT
-        val animMode = tool?.mode == RigMode.ANIMATE
+        val weightMode = tool?.mode == BoneMode.WEIGHT
+        val animMode = tool?.mode == BoneMode.ANIMATE
         val picked = when {
             tool == null -> u.selectedBone
-            weightMode -> el.rig.carrier(tool.weightBone)
+            weightMode -> el.boneSystem.carrier(tool.weightBone)
             else -> tool.selectedBone ?: u.selectedBone
         }
         // a bone's root is the joint nearer its tree's root (the gradient runs from root to tip)
-        val rootOf = el.rig.tree().associate { it.bone.id to it.from.id }
-        return RigMarks(
-            joints = el.rig.joints.map { j -> joints.getValue(j.id).let { (x, y) -> JointMark(j.id, x, y, j.id == tool?.selectedJoint) } },
-            bones = el.rig.bones.mapNotNull { b ->
+        val rootOf = el.boneSystem.tree().associate { it.bone.id to it.from.id }
+        return BoneMarks(
+            joints = el.boneSystem.joints.map { j -> joints.getValue(j.id).let { (x, y) -> JointMark(j.id, x, y, j.id == tool?.selectedJoint) } },
+            bones = el.boneSystem.bones.mapNotNull { b ->
                 val (ja, jb) = if (rootOf[b.id] == b.b) b.b to b.a else b.a to b.b
                 val a = joints[ja] ?: return@mapNotNull null
                 val c = joints[jb] ?: return@mapNotNull null
@@ -4801,48 +4801,48 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     stretch = b.stretch,
                     squish = b.squishNow,
                     plain = b.weightless,
-                    color = if (weightMode || animMode || tool?.mode == RigMode.PARTS || tool?.mode == RigMode.SPLIT || tool?.showPull == true) el.rig.colorOf(b.id) else null,
-                    label = if (appPrefs.settings.value.boneAllNames || (b.showName && b.id == picked)) el.rig.nameOf(b) else null,
+                    color = if (weightMode || animMode || tool?.mode == BoneMode.PARTS || tool?.mode == BoneMode.SPLIT || tool?.showPull == true) el.boneSystem.colorOf(b.id) else null,
+                    label = if (appPrefs.settings.value.boneAllNames || (b.showName && b.id == picked)) el.boneSystem.nameOf(b) else null,
                     id = b.id,
                 )
             },
             editing = tool != null,
-            lasso = rigLoop,
-            cutting = tool?.mode == RigMode.SPLIT,
+            lasso = boneLoop,
+            cutting = tool?.mode == BoneMode.SPLIT,
             cuts = if (tool == null || animMode) emptyList() else ev.state(el.id)?.world?.let { w ->
-                el.rig.cuts.map { c -> c.points.map { (x, y) -> MatrixMath.map(w, x * size, y * size).let { it.x / size to it.y / size } } to (tool.mode == RigMode.SPLIT && c.id == tool.selectedCut) }
+                el.boneSystem.cuts.map { c -> c.points.map { (x, y) -> MatrixMath.map(w, x * size, y * size).let { it.x / size to it.y / size } } to (tool.mode == BoneMode.SPLIT && c.id == tool.selectedCut) }
             }.orEmpty(),
-            lassoColor = if (tool?.mode != RigMode.PARTS) null else when {
+            lassoColor = if (tool?.mode != BoneMode.PARTS) null else when {
                 tool.areaDraw == AreaDraw.REMOVE -> 0xFFFF5252.toInt()
-                tool.areaDraw == AreaDraw.ADD -> el.rig.parts.firstOrNull { it.id == tool.part }?.color
+                tool.areaDraw == AreaDraw.ADD -> el.boneSystem.parts.firstOrNull { it.id == tool.part }?.color
                 else -> null
             },
-            finger = rigFinger?.takeIf { tool?.lasso != true && (tool?.mode == RigMode.BRUSH || weightMode) || (tool?.mode == RigMode.CUT && !tool.connect) },
-            radius = if (tool?.mode == RigMode.BRUSH || weightMode) tool!!.radius else HIT * 0.6f,
-            mode = tool?.mode ?: RigMode.BONES,
-            limitsStrong = tool != null && ((tool.mode == RigMode.BRUSH && (tool.channel == BrushChannel.LIMIT || BrushChannel.LIMIT in tool.moreChannels)) || tool.mode == RigMode.WIRE),
-            link = if (tool?.mode == RigMode.CUT && tool.connect) {
-                val from = (rigLinkFrom ?: tool.selectedJoint.takeIf { rigPendingTap })?.let { joints[it] }
-                val to = rigFinger ?: from
+            finger = boneFinger?.takeIf { tool?.lasso != true && (tool?.mode == BoneMode.BRUSH || weightMode) || (tool?.mode == BoneMode.CUT && !tool.connect) },
+            radius = if (tool?.mode == BoneMode.BRUSH || weightMode) tool!!.radius else HIT * 0.6f,
+            mode = tool?.mode ?: BoneMode.BONES,
+            limitsStrong = tool != null && ((tool.mode == BoneMode.BRUSH && (tool.channel == BrushChannel.LIMIT || BrushChannel.LIMIT in tool.moreChannels)) || tool.mode == BoneMode.WIRE),
+            link = if (tool?.mode == BoneMode.CUT && tool.connect) {
+                val from = (boneLinkFrom ?: tool.selectedJoint.takeIf { bonePendingTap })?.let { joints[it] }
+                val to = boneFinger ?: from
                 if (from != null && to != null) from to to else null
             } else null,
             ghost = if (tool != null) ghost(ev.state(el.id), size) else null,
             weights = when {
-                weightMode && el.rig.weightsOn -> weightGhost(el, ev.state(el.id), el.rig.weights)
+                weightMode && el.boneSystem.weightsOn -> weightGhost(el, ev.state(el.id), el.boneSystem.weights)
                 // what each bone carries, as it is worked out
-                tool?.mode == RigMode.PARTS || tool?.mode == RigMode.SPLIT || tool?.showPull == true -> ev.state(el.id)?.let { st -> weightGhost(el, st, com.subspace.stickerlab.anim.RigSkin.shares(st, size.toFloat(), always = true)?.map, painting = false) }
+                tool?.mode == BoneMode.PARTS || tool?.mode == BoneMode.SPLIT || tool?.showPull == true -> ev.state(el.id)?.let { st -> weightGhost(el, st, com.subspace.stickerlab.anim.BoneSkin.shares(st, size.toFloat(), always = true)?.map, painting = false) }
                 else -> null
             },
-            parts = if (tool?.mode != RigMode.PARTS) emptyList() else ev.state(el.id)?.world?.let { w ->
-                el.rig.parts.map { p -> 
+            parts = if (tool?.mode != BoneMode.PARTS) emptyList() else ev.state(el.id)?.world?.let { w ->
+                el.boneSystem.parts.map { p -> 
                     AreaMark(p.lines.map { l -> l.points.map { (x, y) -> MatrixMath.map(w, x * size, y * size).let { it.x / size to it.y / size } } to l.add }, p.color, p.id in tool.parts, tool.multi)
                 }
             }.orEmpty(),
         )
     }
 
-    /** The rig element's picture and where it is in the frame, for drawing it outside the frame. */
-    private fun ghost(st: com.subspace.stickerlab.anim.ElementState?, size: Int): RigGhost? {
+    /** The element with the bones's picture and where it is in the frame, for drawing it outside the frame. */
+    private fun ghost(st: com.subspace.stickerlab.anim.ElementState?, size: Int): BoneGhost? {
         val p = st?.picture?.bitmap ?: return null
         val content = st.content ?: return null
         if (p.isRecycled) return null
@@ -4857,7 +4857,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
         val (img, k) = ghostImage ?: return null
         val m = android.graphics.Matrix().apply { setScale(1f / k, 1f / k); postConcat(content); postScale(1f / size, 1f / size) }
-        return RigGhost(img, FloatArray(9).also { m.getValues(it) })
+        return BoneGhost(img, FloatArray(9).also { m.getValues(it) })
     }
 
     /** The scene at frame [i] of [doc], as the overlay measures it. */
@@ -5021,10 +5021,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val px = appPrefs.settings.value.livePreview
         val nf = THUMB_FRAMES / appPrefs.settings.value.previewDivisor
         val key = (if (cachedOnly) "cached" else "${sel?.image}/${sel?.id}") + "@$px/$nf"
-        if (key == effectThumbKey && effectLive.size == ModType.entries.size) return
+        if (key == effectThumbKey && effectLive.size == EffectType.entries.size) return
         val sp = com.subspace.stickerlab.anim.StylePreviews
         /** Shown from the cache (drawn once on the logo if missing), never on the image. */
-        fun fixed(t: ModType) = cachedOnly || sp.needsNoImage(t)
+        fun fixed(t: EffectType) = cachedOnly || sp.needsNoImage(t)
         val fresh = key != effectThumbKey
         // text effects and backgrounds look the same on any image: their previews stay
         if (fresh) effectLive.removeAll { !sp.needsNoImage(it) }
@@ -5037,11 +5037,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val have = _effectThumbs.value.toMutableMap()
             var shown = System.nanoTime()
             // a cached image-free preview is final: never drawn again
-            for (type in ModType.entries) if (fixed(type) && type in have) effectLive += type
+            for (type in EffectType.entries) if (fixed(type) && type in have) effectLive += type
             val base = sel?.let { sp.effectBase(it) }
             val src = ImageCache({ previews }) { el -> ceil(px * el.transform.size * 1.3f).toInt() }
             // the image-free ones first (from the cache, or drawn once and kept), then the rest on the image
-            for (type in ModType.entries.sortedBy { !fixed(it) }) {
+            for (type in EffectType.entries.sortedBy { !fixed(it) }) {
                 if (type in effectLive) continue
                 kotlinx.coroutines.yield()
                 val frames = if (fixed(type)) {
@@ -5316,7 +5316,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         // the scene as the preview shows it: "show alone", the camera's view or not
         val u = _ui.value
         val doc = previewDoc(u).takeIf { withBlend(it, t, 0) != null } ?: u.doc
-        val cam = (u.cameraView && u.rigTool == null) || t.elId == AnimDoc.CAMERA_ID
+        val cam = (u.cameraView && u.boneTool == null) || t.elId == AnimDoc.CAMERA_ID
         val frames = doc.output.frames.coerceAtLeast(1)
         val i = (_blendFrame.value ?: _index.value.also { _blendFrame.value = it }).coerceIn(0, frames - 1)
         // the document without the mode chosen: picking another one draws nothing again

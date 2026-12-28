@@ -1,6 +1,6 @@
 package com.subspace.stickerlab.art
 
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -105,7 +105,7 @@ data class ArtNode(
     val pixels: ArtPixels? = null,
     val mask: ArtMask? = null,
     /** Effects on this part (with everything in it), in this order. */
-    val fx: List<VisualMod> = emptyList(),
+    val fx: List<Effect> = emptyList(),
     /** Switches all of [fx]. */
     val fxOn: Boolean = true,
 ) {
@@ -114,7 +114,7 @@ data class ArtNode(
     val isVector get() = kind == ArtKind.SHAPE || kind == ArtKind.PATH
     /** Has a [style]. */
     val styled get() = isVector || (isGroup && combine)
-    val activeFx: List<VisualMod> get() = if (!fxOn || fx.isEmpty()) emptyList() else fx.filter { it.on && it.opacity > 0f }
+    val activeFx: List<Effect> get() = if (!fxOn || fx.isEmpty()) emptyList() else fx.filter { it.on && it.opacity > 0f }
     val title: String get() = name.ifBlank { if (kind == ArtKind.SHAPE) shape?.kind?.label ?: kind.label else kind.label }
 }
 

@@ -9,8 +9,8 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -142,10 +142,10 @@ internal fun Gx.b10StrobeTurn(k: Int): FloatArray {
 }
 
 internal fun GenReg.batch10AFx() {
-    val C = ModGroup.CAMERA
+    val C = EffectGroup.CAMERA
 
     fx(
-        ModType.PROMIST_BLOOM, "Pro-mist bloom", C,
+        EffectType.PROMIST_BLOOM, "Pro-mist bloom", C,
         "Gentle milky glow with a low-contrast feel.",
         listOf(amount(def = 0.8f), size("Glow size", 0.5f), f("lift", "Milky blacks", 0f, 1f, 0.55f), speed("Breaths / loop", 0, 4, 1),
             f("threshold", "Glows from brighter than", 0f, 0.9f, 0.35f), f("stretch", "Glow wide ↔ tall", -1f, 1f, 0f, TrackHint.WIDTH),
@@ -186,7 +186,7 @@ internal fun GenReg.batch10AFx() {
     )
 
     fx(
-        ModType.VINTAGE_SWIRL, "Vintage lens swirl", C,
+        EffectType.VINTAGE_SWIRL, "Vintage lens swirl", C,
         "Edge sharpness drops with subtle swirl.",
         listOf(amount(def = 0.8f), f("clear", "Sharp center", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Breaths / loop", 0, 4, 1),
             b("reverse", "Swirl the other way", false), f("fade", "Faded colors", 0f, 1f, 1f), f("vig", "Dark corners", 0f, 2f, 1f),
@@ -223,7 +223,7 @@ internal fun GenReg.batch10AFx() {
     )
 
     fx(
-        ModType.CHROMA_EDGE_PULL, "Chromatic edge pull", C,
+        EffectType.CHROMA_EDGE_PULL, "Chromatic edge pull", C,
         "Edge color fringes growing toward corners.",
         listOf(amount(def = 0.8f), speed("Pulls / loop", 0, 4, 1),
             ch("mode", "Pulls", 0, "Toward the corners", "Sideways", "Up and down", "Around"), f("clear", "Sharp center", 0f, 1f, 0f, TrackHint.WIDTH), b("swap", "Swap red and blue", false),
@@ -255,7 +255,7 @@ internal fun GenReg.batch10AFx() {
     )
 
     fx(
-        ModType.FOCUS_HUNTING, "Focus hunting", C,
+        EffectType.FOCUS_HUNTING, "Focus hunting", C,
         "Sharpness wavers in and out, searching for focus.",
         listOf(amount(def = 0.7f), speed("Searches / loop", 0, 4, 1),
             f("rest", "Never quite sharp", 0f, 0.9f, 0f), f("breathe", "Focus breathing", 0f, 4f, 1f), ch("shape", "Blur shape", 0, "Round", "Rings", "Sideways", "Up and down"),
@@ -284,7 +284,7 @@ internal fun GenReg.batch10AFx() {
     )
 
     fx(
-        ModType.IRIS_PULSE, "Iris pulse", C,
+        EffectType.IRIS_PULSE, "Iris pulse", C,
         "Exposure and depth of field pulse with the aperture.",
         listOf(amount(def = 0.8f), speed("Pulses / loop", 0, 4, 1),
             ch("shape", "Opening", 0, "Hexagon", "Round", "Square"), f("dark", "Dark blades", 0f, 1f, 0.75f, TrackHint.OPACITY), f("swing", "Exposure swing", 0f, 1.8f, 1f),
@@ -326,7 +326,7 @@ internal fun GenReg.batch10AFx() {
     )
 
     fx(
-        ModType.LENS_CLEAN_WIPE, "Lens cleaning wipe", C,
+        EffectType.LENS_CLEAN_WIPE, "Lens cleaning wipe", C,
         "A cloth wipes a smudge from the lens in an arc.",
         listOf(amount(def = 0.8f), size("Smudge size", 0.5f), speed("Wipes / loop", 1, 4, 1), seed(),
             f("pos", "Smudge height", 0.15f, 0.85f, 0.45f, TrackHint.HEIGHT), n("prints", "Fingerprints", 0, 2, 2, TrackHint.PLAIN), b("reverse", "Wipe the other way", false),
@@ -405,7 +405,7 @@ internal fun GenReg.batch10AFx() {
     )
 
     fx(
-        ModType.FOCUS_RING, "Soft edge focus ring", C,
+        EffectType.FOCUS_RING, "Soft edge focus ring", C,
         "A visible rotating focus ring with ticks near the edge.",
         listOf(amount(def = 0.85f), size("Ring size", 0.6f), speed("Turns back and forth", 0, 4, 1),
             ch("motion", "Turning", 0, "Back and forth", "Round and round"), f("band", "Ring width", 0.5f, 2f, 1f, TrackHint.WIDTH), f("dark", "Dark outside", 0f, 1f, 1f, TrackHint.OPACITY),
@@ -445,7 +445,7 @@ internal fun GenReg.batch10AFx() {
     )
 
     fx(
-        ModType.SLOW_SHUTTER_DRAG, "Slow shutter drag", C,
+        EffectType.SLOW_SHUTTER_DRAG, "Slow shutter drag", C,
         "Motion trails stretch behind bright movement.",
         listOf(amount(def = 0.9f), f("length", "Trail length", 0f, 1f, 0.55f, TrackHint.WIDTH), ang(def = 180f), f("threshold", "Only brighter than", 0f, 0.9f, 0.45f), speed("Drags / loop", 0, 4, 1),
             f("curve", "Curve", 0f, 4f, 1f), f("fade", "Fades out", 0f, 1f, 0.85f), b("both", "Trails both ways", false),
@@ -477,7 +477,7 @@ internal fun GenReg.batch10AFx() {
     )
 
     fx(
-        ModType.REAR_CURTAIN, "Rear curtain flash", C,
+        EffectType.REAR_CURTAIN, "Rear curtain flash", C,
         "Streaks first and a sharp image at the end.",
         listOf(amount(def = 0.9f), f("distance", "Travel", 0f, 1f, 0.55f, TrackHint.WIDTH), ang(def = -15f), speed("Shots / loop", 1, 4, 1),
             f("streak", "Streaks", 0f, 1.2f, 1f, TrackHint.OPACITY), f("tint", "Streak tint", 0f, 1f, 0.6f),
@@ -514,7 +514,7 @@ internal fun GenReg.batch10AFx() {
     )
 
     fx(
-        ModType.STROBE_PHOTO, "Strobe photo", C,
+        EffectType.STROBE_PHOTO, "Strobe photo", C,
         "Several sharp ghost copies at fixed intervals.",
         listOf(amount(def = 0.9f), n("copies", "Flashes", 2, 8, 5, TrackHint.PLAIN), f("spread", "Spread", 0f, 1f, 0.45f, TrackHint.WIDTH), ang(def = 0f), f("arc", "Arc", 0f, 1f, 0.7f), speed("Sequences / loop", 1, 4, 1),
             f("turn", "Turn per flash", -90f, 90f, 0f, TrackHint.ANGLE, "%.0f°"), f("grow", "Size of the first copy", 0.3f, 2f, 1f, TrackHint.WIDTH), f("tint", "Tint strength", 0f, 1f, 0.3f),
@@ -550,7 +550,7 @@ internal fun GenReg.batch10AFx() {
     )
 
     fx(
-        ModType.LONG_EXPOSURE_STARS, "Long exposure stars", C,
+        EffectType.LONG_EXPOSURE_STARS, "Long exposure stars", C,
         "Star trails in circles on the sky.",
         listOf(amount(def = 0.85f), n("count", "Stars", 20, 250, 110, TrackHint.PLAIN), f("trail", "Trail length", 0f, 1f, 0.6f, TrackHint.WIDTH), f("night", "Night tint", 0f, 1f, 0.5f), speed("Exposures / loop", 1, 4, 1), seed(),
             f("poleX", "Pole left ↔ right", 0f, 1f, 0.56f), f("poleY", "Pole height", 0f, 1f, 0.3f, TrackHint.HEIGHT), b("reverse", "Turn the other way", false),
@@ -596,7 +596,7 @@ internal fun GenReg.batch10AFx() {
     )
 
     fx(
-        ModType.FREEZE_BORDER, "Freeze frame border", C,
+        EffectType.FREEZE_BORDER, "Freeze frame border", C,
         "A white border and cut that holds a frame.",
         listOf(amount(def = 1f), size("Border width", 0.4f), f("tilt", "Tilt", -12f, 12f, -3f, TrackHint.ANGLE, "%.0f°"), speed("Freezes / loop", 1, 4, 1),
             ch("sign", "Corner sign", 0, "Pause", "Stop", "Record", "None"), f("dim", "Dark outside", 0f, 1f, 1f, TrackHint.OPACITY), f("flash", "Flash", 0f, 1f, 1f, TrackHint.OPACITY),
@@ -646,7 +646,7 @@ internal fun GenReg.batch10AFx() {
     )
 
     fx(
-        ModType.AF_BRACKETS, "Autofocus brackets", C,
+        EffectType.AF_BRACKETS, "Autofocus brackets", C,
         "Green focus boxes hop between spots.",
         listOf(amount(def = 1f), size("Box size", 0.45f), speed("Hop rounds / loop", 0, 4, 1), seed(), lineW(), lineSoft(),
             ch("shape", "Box shape", 0, "Brackets", "Full square", "Round", "Cross"), f("others", "Waiting points", 0f, 1f, 1f, TrackHint.OPACITY),

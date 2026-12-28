@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.AppSettings
 import com.subspace.stickerlab.data.ElementKind
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.CompactToggle
 
@@ -47,7 +47,7 @@ internal fun fxFramesDoc(doc: AnimDoc, elId: String, modId: String, alone: Boole
         when {
             m.id == modId -> m.copy(on = true)
             // (a Panel's pattern is an effect: what the others work on)
-            !alone || (el.kind == ElementKind.BACKGROUND && m.type == ModType.BACKGROUND) -> m
+            !alone || (el.kind == ElementKind.BACKGROUND && m.type == EffectType.BACKGROUND) -> m
             else -> null
         }
     }

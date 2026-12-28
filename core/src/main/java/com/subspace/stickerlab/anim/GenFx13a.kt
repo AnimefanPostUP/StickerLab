@@ -11,8 +11,8 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.SweepGradient
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -49,10 +49,10 @@ private fun a13Sat(s: Float) = ColorMatrix().apply { setSaturation(s) }
 private fun a13Mul(a: ColorMatrix, b: ColorMatrix) = ColorMatrix(a).apply { postConcat(b) }
 
 fun GenReg.thirteenthFxA() {
-    val L = ModGroup.LIGHT
+    val L = EffectGroup.LIGHT
 
     fx(
-        ModType.SHADOW_PUPPET, "Shadow puppets", L,
+        EffectType.SHADOW_PUPPET, "Shadow puppets", L,
         "Hand shadows cast over the screen by a projector lamp: a flapping bird, a barking dog or a rabbit wiggling its ears.",
         listOf(ch("shape", "Shape", 0, "Bird", "Dog", "Rabbit", "Snail"), amount("Darkness", 0.85f), size("Size", 0.5f), speed("Moves / loop", 1, 6, 2), f("x", "Across", 0f, 1f, 0.5f), f("y", "Up / down", 0f, 1f, 0.5f), b("flip", "Mirrored", false)),
         draw { c, p ->
@@ -104,7 +104,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Shadow", 0xFF0E0C0A), col("light", "Lamp light", 0xFFFFF0C8)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.COPIER_SCAN, "Copier scan", L,
+        EffectType.COPIER_SCAN, "Copier scan", L,
         "A bright scanner light bar sweeps across the screen under the lid, lighting up what it passes, then slides back.",
         listOf(amount(def = 0.8f), size("Bar width", 0.3f), speed("Scans / loop", 1, 6, 1), ch("dir", "Sweeps", 0, "Left to right", "Top to bottom")),
         draw { c, p ->
@@ -126,7 +126,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Light", 0xFFB8FFD8), col("core", "Core", 0xFFFFFFFF)), clip = false,
     )
     fx(
-        ModType.TRAFFIC_LIGHT, "Traffic light glow", L,
+        EffectType.TRAFFIC_LIGHT, "Traffic light glow", L,
         "An off-screen traffic light lights the scene red, then amber, then green, over and over.",
         listOf(amount(def = 0.7f), f("x", "Light from", 0f, 1f, 0.15f), speed("Cycles / loop", 1, 6, 1), f("height", "Light height", 0f, 1f, 0f)),
         draw { c, p ->
@@ -141,7 +141,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("red", "Stop", 0xFFFF2A1A), col("amber", "Wait", 0xFFFFA51A), col("green", "Go", 0xFF2AFF6A)), clip = false,
     )
     fx(
-        ModType.TRAIN_SHADOWS, "Train window shadows", L,
+        EffectType.TRAIN_SHADOWS, "Train window shadows", L,
         "Seen from a moving train: shadows of poles flick past fast while the light swells and dips more slowly.",
         listOf(amount(def = 0.6f), n("count", "Poles", 1, 6, 2, TrackHint.PLAIN), size("Pole width", 0.3f), speed("Passes / loop", 1, 8, 3), ang("angle", "Lean", 8f)),
         draw { c, p ->
@@ -160,7 +160,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Shadow", 0xFF000000)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.CLOUD_SHADOWS, "Cloud shadows", L,
+        EffectType.CLOUD_SHADOWS, "Cloud shadows", L,
         "The soft shadows of big clouds drift slowly across the scene.",
         listOf(amount(def = 0.55f), size("Cloud size", 0.5f), f("cover", "Cover", 0f, 1f, 0.5f), speed("Drifts / loop", 1, 4, 1), seed(), f("stretch", "Wind stretch", 0f, 3f, 0f), f("soft", "Edge softness", 0.25f, 4f, 1f, TrackHint.SOFTNESS)),
         field(160) {
@@ -175,7 +175,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Shadow", 0xFF0A1530)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.RAINY_WINDOW, "Rainy window light", L,
+        EffectType.RAINY_WINDOW, "Rainy window light", L,
         "Cool light through a rainy window: shadows of drops and trickles run down over the scene.",
         listOf(amount(def = 0.6f), n("count", "Drops", 10, 120, 45, TrackHint.PLAIN), size("Drop size", 0.4f), speed("Runs / loop", 1, 4, 1), seed(), lineW(), lineSoft(), f("slant", "Wind slant", -1f, 1f, 0f)),
         draw { c, p ->
@@ -198,7 +198,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Shade", 0xFF000814), col("glint", "Glint", 0xFFE8F4FF)), clip = false,
     )
     fx(
-        ModType.LOW_HEALTH, "Low health", L,
+        EffectType.LOW_HEALTH, "Low health", L,
         "Game low health: the edges of the screen throb red with a double heartbeat while the colors drain.",
         listOf(amount(def = 0.7f), f("drain", "Drain colors", 0f, 1f, 0.5f), speed("Beats / loop", 1, 8, 2), ch("beat", "Rhythm", 0, "Heartbeat", "Single throb", "Triple"), f("reach", "Reach inward", 0f, 1f, 0.5f)),
         draw { c, p ->
@@ -220,7 +220,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Blood", 0xFFD0001C)), clip = false,
     )
     fx(
-        ModType.LAVA_LAMP, "Lava lamp glow", L,
+        EffectType.LAVA_LAMP, "Lava lamp glow", L,
         "Slow, morphing blobs of warm colored light float up and down over the scene, like a lava lamp's glow.",
         listOf(amount(def = 0.55f), n("count", "Blobs", 2, 10, 5, TrackHint.PLAIN), size("Blob size", 0.5f), speed("Floats / loop", 1, 4, 1), seed(), f("hue", "Hue shift", 0f, 1f, 0f), f("range", "Color range", 0f, 1f, 0.22f)),
         draw { c, p ->
@@ -243,7 +243,7 @@ fun GenReg.thirteenthFxA() {
         blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.DANCE_FLOOR, "Dance floor", L,
+        EffectType.DANCE_FLOOR, "Dance floor", L,
         "A lit-up tiled dance floor along the bottom flashes colors to the beat and lights the scene from below.",
         listOf(amount(def = 0.7f), size("Floor height", 0.4f), n("cols", "Tiles across", 4, 16, 8, TrackHint.PLAIN), speed("Beats / loop", 1, 16, 4), seed(), n("rows", "Tile rows", 1, 6, 2, TrackHint.PLAIN), ch("pattern", "Pattern", 0, "Random", "Checker", "Columns")),
         draw { c, p ->
@@ -265,7 +265,7 @@ fun GenReg.thirteenthFxA() {
         clip = false,
     )
     fx(
-        ModType.CROWD_LIGHTS, "Crowd lights", L,
+        EffectType.CROWD_LIGHTS, "Crowd lights", L,
         "A concert crowd holds up glowing phone lights that sway together along the bottom of the screen.",
         listOf(amount(def = 0.8f), n("count", "Lights", 4, 40, 14, TrackHint.PLAIN), b("arms", "Arms", true), speed("Sways / loop", 1, 6, 2), seed(), lineW(), lineSoft(), f("reach", "Arm length", 0.3f, 2f, 1f, TrackHint.HEIGHT), b("rainbow", "Rainbow lights", false)),
         draw { c, p ->
@@ -288,7 +288,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Lights", 0xFFEAF2FF), col("arm", "Arms", 0xFF0C0C12)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.LIGHT_PAINTING, "Light painting", L,
+        EffectType.LIGHT_PAINTING, "Light painting", L,
         "Long-exposure light painting: a glowing point loops across the screen, leaving a fading squiggly trail of light.",
         listOf(amount(def = 0.85f), n("count", "Trails", 1, 3, 2, TrackHint.PLAIN), f("length", "Trail length", 0.05f, 0.9f, 0.4f, TrackHint.WIDTH), b("rainbow", "Rainbow", true), speed("Loops / loop", 1, 4, 1), lineW(), lineSoft(), ch("shape", "Path", 0, "Scribble", "Circles", "Figure eight", "Hearts"), f("scale", "Figure size", 0.3f, 1.3f, 1f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -324,7 +324,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Light", 0xFFFFB13D)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.LASER_GRID, "Laser grid", L,
+        EffectType.LASER_GRID, "Laser grid", L,
         "Red security lasers criss-cross the screen and slowly slide, glowing in the haze, with bright dots where they meet the edges.",
         listOf(amount(def = 0.8f), n("count", "Beams", 2, 16, 6, TrackHint.PLAIN), f("haze", "Haze", 0f, 1f, 0.3f), speed("Slides / loop", 1, 4, 1), seed(), lineW(), lineSoft(), f("angle", "Beam angle", 0f, 80f, 18f, TrackHint.ANGLE, "%.0f°"), f("spread", "Angle spread", 0f, 40f, 20f), f("drift", "Slide range", 0f, 0.5f, 0.12f)),
         draw { c, p ->
@@ -349,7 +349,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Laser", 0xFFFF1A1A)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.ECLIPSE, "Eclipse", L,
+        EffectType.ECLIPSE, "Eclipse", L,
         "The moon slides over the sun: the scene darkens, a glowing corona rings the black disc, then the light returns.",
         listOf(amount(def = 0.85f), size("Sun size", 0.4f), b("sun", "Show the sun", true), speed("Eclipses / loop", 1, 4, 1), f("x", "Sun across", 0f, 1f, 0.72f), f("y", "Sun height", 0f, 1f, 0.22f)),
         draw { c, p ->
@@ -375,7 +375,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Sun", 0xFFFFF8E0), col("moon", "Moon", 0xFF0A0A10)), clip = false,
     )
     fx(
-        ModType.MATCH_LIGHT, "Match light", L,
+        EffectType.MATCH_LIGHT, "Match light", L,
         "In the dark a match strikes with a flare, burns with a warm flicker that lights the scene, then goes out in a wisp of smoke.",
         listOf(amount("Darkness", 0.85f), f("x", "Match across", 0f, 1f, 0.72f), b("match", "Show the match", true), speed("Matches / loop", 1, 4, 1), lineW(), lineSoft(), f("y", "Match height", 0f, 1f, 0.66f)),
         draw { c, p ->
@@ -413,7 +413,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Flame", 0xFFFFA040)), clip = false,
     )
     fx(
-        ModType.STREETLAMP, "Flickering streetlamp", L,
+        EffectType.STREETLAMP, "Flickering streetlamp", L,
         "A failing sodium streetlamp overhead flickers, its orange pool of light coming and going in the dark.",
         listOf(amount("Darkness", 0.8f), size("Light pool", 0.5f), f("fail", "Failing", 0f, 1f, 0.5f), b("lamp", "Show the lamp", true), speed("Flickers", 1, 16, 6), seed(), f("x", "Lamp across", 0f, 1f, 0.5f)),
         draw { c, p ->
@@ -438,7 +438,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Sodium light", 0xFFFF9A2E)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.PROJECTOR_BEAM, "Projector beam", L,
+        EffectType.PROJECTOR_BEAM, "Projector beam", L,
         "A cinema projector's beam shines from above through dusty air, flickering, with dust drifting in the light.",
         listOf(amount(def = 0.6f), size("Beam width", 0.6f), n("count", "Dust", 0, 120, 50, TrackHint.PLAIN), f("flicker", "Flicker", 0f, 1f, 0.5f), seed(), f("x", "Projector across", 0f, 1f, 0.5f), f("aim", "Aim", -1f, 1f, 0f)),
         draw { c, p ->
@@ -463,7 +463,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Beam", 0xFFDCE6FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.PASSING_SHADOW, "Passing shadow", L,
+        EffectType.PASSING_SHADOW, "Passing shadow", L,
         "The big blurry silhouette of someone walking past in front of the light crosses the screen.",
         listOf(amount("Darkness", 0.75f), size("Size", 0.6f), f("blur", "Blur", 0f, 1f, 0.5f), speed("Passes / loop", 1, 4, 1), ch("dir", "Walks", 0, "Leftward", "Rightward"), n("count", "Walkers", 1, 4, 1, TrackHint.PLAIN)),
         draw { c, p ->
@@ -484,7 +484,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Shadow", 0xFF08080A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.RGB_GLOW, "RGB glow", L,
+        EffectType.RGB_GLOW, "RGB glow", L,
         "Gamer RGB lighting: a rainbow glow runs around the edges of the screen in a wave.",
         listOf(amount(def = 0.8f), size("Glow width", 0.4f), speed("Turns / loop", 1, 8, 2), ch("palette", "Colors", 0, "Rainbow", "Two colors", "One color"), n("waves", "Waves around", 1, 4, 1, TrackHint.PLAIN)),
         draw { c, p ->
@@ -508,7 +508,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("a", "First", 0xFF00E5FF), col("b", "Second", 0xFFFF2BD6)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SONAR_PING, "Sonar ping", L,
+        EffectType.SONAR_PING, "Sonar ping", L,
         "A submarine's sonar screen: dim green light, a ring sweeping out from the middle with a ping flash, blips lighting up as it passes.",
         listOf(amount(def = 0.75f), n("count", "Blips", 0, 12, 5, TrackHint.PLAIN), b("grid", "Range rings", true), speed("Pings / loop", 1, 6, 2), seed(), lineW(), lineSoft(), f("x", "Center across", 0f, 1f, 0.5f), f("y", "Center height", 0f, 1f, 0.5f), n("rings", "Rings per ping", 1, 4, 1, TrackHint.PLAIN)),
         draw { c, p ->
@@ -538,7 +538,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Sonar", 0xFF39FF7A)), clip = false,
     )
     fx(
-        ModType.WELDING, "Welding light", L,
+        EffectType.WELDING, "Welding light", L,
         "Harsh blue-white arc light flickers from off to the side while orange sparks fly in.",
         listOf(amount(def = 0.75f), n("count", "Sparks", 0, 80, 30, TrackHint.PLAIN), ch("side", "From", 0, "Left", "Right"), speed("Bursts / loop", 1, 8, 2), seed(), lineW(), lineSoft(), f("height", "Arc height", 0f, 1f, 0.65f), f("gravity", "Spark gravity", -0.6f, 2f, 0.6f)),
         draw { c, p ->
@@ -560,7 +560,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Arc light", 0xFFCFE4FF), col("spark", "Sparks", 0xFFFFA030)), clip = false,
     )
     fx(
-        ModType.CHURCH_WINDOW, "Stained glass light", L,
+        EffectType.CHURCH_WINDOW, "Stained glass light", L,
         "Colored patches of light from a stained-glass window fall slanted across the scene and drift slowly.",
         listOf(amount(def = 0.55f), size("Window size", 0.6f), f("slant", "Slant", -1f, 1f, 0.4f), speed("Drifts / loop", 0, 4, 1), seed(), ch("shape", "Window", 0, "Arch", "Rectangle", "Round"), n("cols", "Panes across", 1, 8, 3, TrackHint.PLAIN), n("rows", "Panes down", 1, 10, 5, TrackHint.PLAIN), f("x", "Across", 0f, 1f, 0.5f)),
         draw { c, p ->
@@ -589,7 +589,7 @@ fun GenReg.thirteenthFxA() {
         blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.WHITEOUT, "White-out", L,
+        EffectType.WHITEOUT, "White-out", L,
         "The screen blows out to white, then slowly comes back with a burned-in negative afterimage fading away.",
         listOf(amount(def = 0.9f), f("ghost", "Afterimage", 0f, 1f, 0.5f), speed("Flashes / loop", 1, 4, 1), f("recover", "Recovery speed", 1.5f, 14f, 5f)),
         draw { c, p ->
@@ -604,7 +604,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Flash", 0xFFFFFFFF)), clip = false,
     )
     fx(
-        ModType.TUNNEL_LIGHTS, "Tunnel lights", L,
+        EffectType.TUNNEL_LIGHTS, "Tunnel lights", L,
         "Driving through a tunnel: rows of ceiling lamps streak past from the vanishing point, lighting the scene in rhythm.",
         listOf(amount(def = 0.7f), n("count", "Lamps in view", 2, 10, 5, TrackHint.PLAIN), speed("Lamps / loop", 1, 8, 3), lineW(), lineSoft(), f("x", "Vanishing across", 0f, 1f, 0.5f), f("y", "Vanishing height", 0f, 1f, 0.42f), ch("rows", "Lamp rows", 0, "Both sides", "Left", "Right", "Sides + middle")),
         draw { c, p ->
@@ -627,7 +627,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Lamps", 0xFFFFB45A)), clip = false,
     )
     fx(
-        ModType.AMBIENT_GLOW, "Ambient glow", L,
+        EffectType.AMBIENT_GLOW, "Ambient glow", L,
         "Like a TV backlight: the picture's own colors spill outward as a soft, glowing halo.",
         listOf(amount(def = 0.7f), size("Glow size", 0.5f), f("sat", "Color boost", 0f, 1f, 0.6f), speed("Breathes", 0, 4, 1), f("x", "Spill sideways", -1f, 1f, 0f), f("y", "Spill up / down", -1f, 1f, 0f)),
         draw { c, p ->
@@ -647,7 +647,7 @@ fun GenReg.thirteenthFxA() {
         clip = false,
     )
     fx(
-        ModType.DARKROOM, "Darkroom", L,
+        EffectType.DARKROOM, "Darkroom", L,
         "Only a dim red safelight: the scene in deep red tones, a faint chemical haze and the red bulb glowing in a corner.",
         listOf(amount(def = 0.85f), f("haze", "Haze", 0f, 1f, 0.4f), b("bulb", "Show the bulb", true), speed("Flickers", 0, 8, 0), ch("corner", "Bulb corner", 1, "Top left", "Top right", "Bottom left", "Bottom right")),
         draw { c, p ->
@@ -665,7 +665,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Safelight", 0xFFFF2410)), clip = false,
     )
     fx(
-        ModType.STADIUM_LIGHTS, "Stadium floodlights", L,
+        EffectType.STADIUM_LIGHTS, "Stadium floodlights", L,
         "Banks of bright floodlights in the top corners with starburst glare, flaring as the view moves.",
         listOf(amount(def = 0.8f), size("Glare", 0.5f), n("lamps", "Lamps per bank", 2, 12, 6, TrackHint.PLAIN), speed("Flares / loop", 1, 4, 1), f("height", "Bank height", 0f, 1f, 0.1f), n("rays", "Glare rays", 0, 16, 6, TrackHint.PLAIN)),
         draw { c, p ->
@@ -694,7 +694,7 @@ fun GenReg.thirteenthFxA() {
         colors = listOf(col("color", "Light", 0xFFF4F8FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.STAR_TRAILS, "Star trails", L,
+        EffectType.STAR_TRAILS, "Star trails", L,
         "A long-exposure night sky: stars draw circular trails around a point above the screen that grow over the loop, the scene dimmed.",
         listOf(amount("Night", 0.6f), n("count", "Stars", 20, 300, 120, TrackHint.PLAIN), f("length", "Trail length", 0.1f, 1f, 0.5f), speed("Exposures / loop", 1, 4, 1), seed(), lineW(), lineSoft(), f("x", "Pole across", 0f, 1f, 0.5f), f("y", "Pole height", -0.5f, 1f, -0.15f), ch("turn", "Turns", 0, "Clockwise", "Counterclockwise")),
         draw { c, p ->

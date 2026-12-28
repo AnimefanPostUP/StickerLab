@@ -3,7 +3,7 @@ package com.subspace.stickerlab.data
 import kotlinx.serialization.Serializable
 
 /**
- * An imported Shadertoy-style shader ([ModType.SHADER_FX], see docs/shader-import.md): its GLSL as
+ * An imported Shadertoy-style shader ([EffectType.SHADER_FX], see docs/shader-import.md): its GLSL as
  * pasted (translated to AGSL when used, so a better translator helps old projects too) and the
  * constants (`#define X 1.0`, `const float X = 1.0;`) the user chose to expose as settings.
  * Settings declared as annotated `uniform`s need nothing here: they come from the source.
@@ -20,7 +20,7 @@ data class ShaderDef(
 
 /** One number a shader exposes (a slider, a whole number, a choice or a switch). */
 data class ShaderParam(
-    /** The setting's key in [VisualMod.params]. */
+    /** The setting's key in [Effect.params]. */
     val key: String,
     /** The uniform it feeds in the AGSL source (for a [kind] BOOL the float one). */
     val uniform: String,

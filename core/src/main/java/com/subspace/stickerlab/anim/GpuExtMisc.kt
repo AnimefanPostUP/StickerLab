@@ -2,13 +2,13 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.max
 
 /** Two glitches of GenFx14c: the broken zipper (a row shift) and the bit flip (an integer xor, done bit by bit in floats). */
 object GpuExtMisc {
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.ZIPPER_GLITCH to Port("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.ZIPPER_GLITCH to Port("""
     float b = floor((B.y > 0.5 ? x : y) / A.x);
     if (ghash(b, A.w, 1.0) > A.z) return half4(content.eval(p));
     float sh = tr((mod(floor((B.y > 0.5 ? x : y) / B.x), 2.0) < 0.5 ? 1.0 : -1.0) * A.y * (0.3 + 0.7 * ghash(b, A.w, 2.0)));
@@ -37,8 +37,8 @@ float xor12(float a, float b) {
 }
 """
 
-    val RECOLOR: Map<ModType, Port> = mapOf(
-        ModType.XOR_GLITCH to Port("""
+    val RECOLOR: Map<EffectType, Port> = mapOf(
+        EffectType.XOR_GLITCH to Port("""
     float ci = floor(x / A.x); float cj = floor(y / (A.x * A.w));
     if (ghash(ci, cj, A.y) > A.z) return c;
     float v = xor12(floor(x / B.x), floor(y / B.x));

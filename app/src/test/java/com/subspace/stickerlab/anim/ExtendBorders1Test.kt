@@ -19,9 +19,9 @@ class ExtendBorders1Test {
     // (not a divisor of the 24 and 12 steps some effects take: no frame sits on a step's edge)
     private val frames = 14
 
-    private fun px(type: ModType, params: Map<String, Float>, i: Int): IntArray {
+    private fun px(type: EffectType, params: Map<String, Float>, i: Int): IntArray {
         // two unlike colors, so that a setting using the accent shows
-        val made = VisualMod.create(type)
+        val made = Effect.create(type)
         val m = made.copy(id = "m", params = params, colors = made.colors + mapOf("main" to 0xFFE02020.toInt(), "accent" to 0xFF2040E0.toInt()))
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = frames), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.6f), mods = listOf(m)),
@@ -40,12 +40,12 @@ class ExtendBorders1Test {
      * effect is the same again after a loop part of its speed (the loop optimizer relies on it).
      */
     private fun check(type: String, key: String, value: Float, vararg with: Pair<String, Float>) {
-        val t = ModType.valueOf("BORDER_$type")
+        val t = EffectType.valueOf("BORDER_$type")
         val base = with.toMap()
         val set = base + (key to value)
         val changed = listOf(1, 4, 7).any { differ(px(t, base, it), px(t, set, it)) > 0 }
         if (!changed) bad += "$type $key=$value changes nothing"
-        val spec = VisualMod.create(t).spec.param("speed")
+        val spec = Effect.create(t).spec.param("speed")
         val speed = if (spec == null) 0 else maxOf(spec.min.toInt(), minOf(2, spec.max.toInt()))
         val moving = if (spec == null) set else set + ("speed" to speed.toFloat())
         // speed 2 repeats after half a loop, anything after a whole one
@@ -164,7 +164,7 @@ class ExtendBorders1Test {
 
     @Test fun aFlowingFillIsNotTakenForStill() {
         fun period(flow: Float): Int {
-            val m = VisualMod.create(ModType.BORDER_LINE).copy(params = mapOf("fill" to 1f, "flow" to flow, "speed" to 0f))
+            val m = Effect.create(EffectType.BORDER_LINE).copy(params = mapOf("fill" to 1f, "flow" to flow, "speed" to 0f))
             val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = frames), elements = listOf(
                 Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), mods = listOf(m)),
             ))

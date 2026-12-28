@@ -4,12 +4,12 @@ import com.subspace.stickerlab.anim.GpuBatch8.rec
 import com.subspace.stickerlab.anim.GpuBatch8.vals
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The ports of the materials in `ext/Batch8AFx.kt`. */
 internal object GpuBatch8_A {
-    val RECOLORS: Map<ModType, Port> = mapOf(
-        ModType.CHAIN_LINK_WEAVE to rec("""
+    val RECOLORS: Map<EffectType, Port> = mapOf(
+        EffectType.CHAIN_LINK_WEAVE to rec("""
     float2 q0 = b8turn(b8mid(x, y), C.x); float px = q0.x; float py = q0.y;
     float s = A.x; float el = A.y; float ph = A.z; float open = A.w;
     float wr = max(1.2, s * 0.11 * C.y);
@@ -29,7 +29,7 @@ internal object GpuBatch8_A {
     float sh = min(abs(da), abs(db)) < wr * 2.2 ? 0.6 : 1.0;
     return b8fin(c, c.rgb * ((1.0 - 0.55 * open) * sh), 1.0 - 0.5 * open * open);""", 0.09f, 0.14f, 8f, "open", listOf("wire" to "color"), more = { b8LinkX() }),
 
-        ModType.CHAINMAIL to rec("""
+        EffectType.CHAINMAIL to rec("""
     float2 q0 = b8turn(b8mid(x, y), C.x); float px = q0.x; float py = q0.y;
     float s = A.x; float el = A.y; float ph = A.z; float tint = A.w;
     float rh = s * 0.46; float rr = s * 0.46; float th = max(1.3, s * 0.14 * C.y);
@@ -60,7 +60,7 @@ internal object GpuBatch8_A {
     }
     return b8fin(c, c.rgb * float3(0.34, 0.34, 0.37) * C.z, 1.0);""", 0.085f, 0.13f, 7f, "tint", more = { b8MailX() }),
 
-        ModType.CARBON_FIBER to rec("""
+        EffectType.CARBON_FIBER to rec("""
     float2 q0 = b8turn(b8mid(x, y), C.x); float px = q0.x; float py = q0.y;
     float s = A.x; float el = A.y; float ph = A.z; float show = A.w;
     float gx = px / s; float gy = py / s;
@@ -76,7 +76,7 @@ internal object GpuBatch8_A {
     float m = 1.0 + show * (lum(c.rgb) * 2.2 - 0.8);
     return b8fin(c, float3(tone, tone, tone * 1.08) * m * mix(float3(1.0), fiber.rgb * 2.4, C.z) + c.rgb * (show * 0.16), 1.0);""", 0.045f, 0.09f, 4f, "show", listOf("fiber" to "color"), more = { b8CarbonX() }),
 
-        ModType.SILICON_WAFER to rec("""
+        EffectType.SILICON_WAFER to rec("""
     float2 q0 = b8turn(b8mid(x, y), C.x); float px = q0.x; float py = q0.y;
     float s = A.x; float el = A.y; float ph = A.z; float rain = A.w;
     float np = C.z; float scribe = C.y <= 0.0 ? 0.0 : max(0.8, s * 0.045 * C.y);
@@ -92,7 +92,7 @@ internal object GpuBatch8_A {
     float hue = fract((px * 0.5 + py) / (el * 1.1) + ghash(i, j, 9.0) * 0.14 + l * 0.35 - ph);
     return b8fin(c, mix(float3(0.34, 0.37, 0.44), hsv2rgb(hue, 0.7, 1.0), rain) * (geom * (0.4 + 0.75 * l)), 1.0);""", 0.14f, 0.24f, 12f, "rainbow", more = { b8WaferX() }),
 
-        ModType.LED_STRIP_WRAP to rec("""
+        EffectType.LED_STRIP_WRAP to rec("""
     float2 q0 = b8turn(b8mid(x, y), C.x); float px = q0.x; float py = q0.y;
     float s = A.x; float ph = A.z; float glow = A.w;
     float gx = px / s; float gy = py / s;
@@ -111,7 +111,7 @@ internal object GpuBatch8_A {
     float gl = max(0.0, 1.0 - d / 0.6) * glow * 1.4;
     return b8fin(c, float3(0.075, 0.08, 0.095) + led * gl, 1.0);""", 0.065f, 0.1f, 5f, "glow", more = { b8LedX() }),
 
-        ModType.PAPER_BAG to rec("""
+        EffectType.PAPER_BAG to rec("""
     float2 q0 = b8turn(b8mid(x, y), C.x); float px = q0.x; float py = q0.y;
     float s = A.x; float el = A.y; float ph = A.z; float prt = A.w;
     float gr = max(1.5, B.y * 0.012);
@@ -128,7 +128,7 @@ internal object GpuBatch8_A {
     float m = mix(1.0, 0.22 + 0.95 * lum(c.rgb), prt) * (1.0 + sh);
     return b8fin(c, mix(kraft.rgb, c.rgb, 0.12 * prt) * m, 1.0);""", 0.13f, 0.24f, 8f, "print", listOf("kraft" to "color"), more = { b8BagX() }),
 
-        ModType.TISSUE_PAPER to rec("""
+        EffectType.TISSUE_PAPER to rec("""
     float2 q0 = b8mid(x, y); float px = q0.x; float py = q0.y;
     float s = A.x; float ph = A.z; float thin = A.w;
     float3 o = mix(c.rgb, float3(1.0), 0.3);
@@ -147,7 +147,7 @@ internal object GpuBatch8_A {
     if (abs(n2 - 0.5) < 0.025) o -= 0.13 * C.x;
     return b8fin(c, o, 1.0 - thin * (0.62 - 0.18 * layers));""", 0.18f, 0.3f, 10f, "thin", listOf("tissue" to "color", "middle" to "color2"), more = { b8TissueX() }),
 
-        ModType.ORIGAMI_FOIL to rec("""
+        EffectType.ORIGAMI_FOIL to rec("""
     float2 q0 = b8turn(b8mid(x, y), C.x); float px = q0.x; float py = q0.y;
     float s = A.x; float ph = A.z; float shine = A.w;
     float cw = max(0.8, s * 0.035 * C.y);
@@ -173,7 +173,7 @@ internal object GpuBatch8_A {
     o += m < cw ? 0.32 : (m < cw * 2.0 ? -0.14 : 0.0);
     return b8fin(c, o, 1.0);""", 0.17f, 0.3f, 10f, "shine", more = { b8FoilX() }),
 
-        ModType.WALLPAPER_PEEL to rec("""
+        EffectType.WALLPAPER_PEEL to rec("""
     float2 q0 = b8mid(x, y); float px = q0.x; float py = q0.y;
     float cw = A.x; float el = A.y; float ph = A.z; float peel = A.w;
     float mo = max(6.0, cw * 0.42 * C.y);
@@ -210,7 +210,7 @@ internal object GpuBatch8_A {
     if (min(lx, 1.0 - lx) * cw < max(0.7, cw * 0.02)) sh *= 0.75;
     return b8fin(c, o * sh, 1.0);""", 0.24f, 0.22f, 10f, "peel", listOf("paper" to "color"), more = { b8WallX() }),
 
-        ModType.GRAFFITI_WALL to rec("""
+        EffectType.GRAFFITI_WALL to rec("""
     float2 q0 = b8mid(x, y); float px = q0.x; float py = q0.y;
     float gr = A.x; float el = A.y; float ph = A.z; float paint = A.w;
     float bw = bnd.z - bnd.x; float bh = bnd.w - bnd.y;
@@ -253,7 +253,7 @@ internal object GpuBatch8_A {
     }
     return b8fin(c, o, 1.0);""", 0.02f, 0.03f, 2f, "paint", listOf("t1" to "color", "t2" to "color2", "t3" to "color3"), more = { b8TagX() }),
 
-        ModType.CHALK_PAVEMENT to rec("""
+        EffectType.CHALK_PAVEMENT to rec("""
     float2 q0 = b8mid(x, y); float px = q0.x; float py = q0.y;
     float s = A.x; float el = A.y; float bright = A.w;
     float boil = floor(A.z * 4.0);
@@ -273,8 +273,8 @@ internal object GpuBatch8_A {
     return b8fin(c, o, 1.0);""", 0.05f, 0.09f, 4f, "bright", more = { b8ChalkX() }),
     )
 
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.NEON_ACRYLIC to Port("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.NEON_ACRYLIC to Port("""
     float4 s = here(p);
     float qx = x + 0.5; float qy = y + 0.5;
     float r = A.x; float fl = A.y; float ph = A.z; float k = A.w; float el = B.x;
@@ -304,7 +304,7 @@ float ringA(float x, float y, float r) {
 }
 """) { g -> vals(g.b8NeonV()); color4("glow", g.col("color")); color4("tube", g.col("core")) },
 
-        ModType.EMBOSSED_SEAL to Port("""
+        EffectType.EMBOSSED_SEAL to Port("""
     float4 s = here(p);
     if (s.a < 0.5 / 255.0) return half4(0);
     float qx = x + 0.5; float qy = y + 0.5;

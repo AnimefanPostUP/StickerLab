@@ -21,7 +21,7 @@ class RepeatDepthTest {
     private val n = 200
 
     /** The element drawn three times; [depth] = which output of the Repeat node is its depth, [first] = the first pass on top. */
-    private fun repeat(depth: String?, first: Boolean = false, blend: ModBlend = ModBlend.REPLACE) = VisualMod.create(ModType.NODE_FX).copy(
+    private fun repeat(depth: String?, first: Boolean = false, blend: ModBlend = ModBlend.REPLACE) = Effect.create(EffectType.NODE_FX).copy(
         graph = NodeGraph(
             nodes = listOf(GNode("e", "element"), GNode("p", "repeat"), GNode("o", NodeLib.OUTPUT)),
             links = listOfNotNull(GLink("e", "color", "o", "color"), depth?.let { GLink("p", it, "o", "depth") }),
@@ -29,7 +29,7 @@ class RepeatDepthTest {
         params = mapOf("p.count" to 3f, "p.order" to if (first) 1f else 0f), colors = emptyMap(), blend = blend,
     )
 
-    private fun shape(id: String, depth: Float = 0f, mods: List<VisualMod> = emptyList()) =
+    private fun shape(id: String, depth: Float = 0f, mods: List<Effect> = emptyList()) =
         Element(id = id, kind = ElementKind.SHAPE, transform = Transform(depth = depth, size = 0.4f), mods = mods)
 
     private fun draw(els: List<Element>, lens: Map<String, Float>): IntArray {

@@ -10,7 +10,7 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.SweepGradient
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
@@ -19,7 +19,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-fun Effects.dissolve(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.dissolve(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val (v, _) = revealOf(ctx.t, m.i("speed"), m.p("hold"))
     val g = 1f + m.p("grain") * 0.03f * ctx.unit
     val burn = m.i("kind") == 1
@@ -64,7 +64,7 @@ fun Effects.dissolve(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.wipe(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.wipe(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val (shown, coming) = revealOf(ctx.t, m.i("speed"), m.p("hold"))
     ctx.layer.draw(c, 0f, 0f, null)
     if (shown >= 0.999f) return Effects.Out.DRAWN
@@ -122,7 +122,7 @@ fun Effects.wipe(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN
 }
 
-fun Effects.shatter(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.shatter(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val (v, _) = revealOf(ctx.t, m.i("speed"), m.p("hold"))
     val k = 1f - v
     if (k <= 0.001f) { ctx.layer.draw(c, 0f, 0f, null); return Effects.Out.DRAWN_NO_CLIP }
@@ -166,7 +166,7 @@ fun Effects.shatter(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.disintegrate(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.disintegrate(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val (v, _) = revealOf(ctx.t, m.i("speed"), m.p("hold"))
     val k = 1f - v
     if (k <= 0.001f) { ctx.layer.draw(c, 0f, 0f, null); return Effects.Out.DRAWN_NO_CLIP }
@@ -202,7 +202,7 @@ fun Effects.disintegrate(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     }
 }
 
-fun Effects.drawOn(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.drawOn(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val (v, coming) = revealOf(ctx.t, m.i("speed"), m.p("hold"))
     // the outline takes the first 60 %, then the fill fades in
     val lineK = (v / 0.6f).coerceIn(0f, 1f)
@@ -242,7 +242,7 @@ fun Effects.drawOn(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.scanReveal(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.scanReveal(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val (v, _) = revealOf(ctx.t, m.i("speed"), m.p("hold"))
     val b = ctx.bounds
     val down = m.p("down") > 0.5f
