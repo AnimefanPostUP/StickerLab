@@ -128,7 +128,7 @@ fun ColumnScope.SettingsContent(
                     "The add-effect menu shows on each effect how many variants it has, your saved ones included", prefs.fxVariantCounts, title = "Number of variants",
                 ) { v -> set { it.copy(fxVariantCounts = v) } }
                 CompactToggle(
-                    "Effect and motion menus: favorites in a section of their own at the top (off: only marked with a star where they are)", prefs.favoritesFirst, title = "Favorites first",
+                    "Effect and motion menus: favorites in a section of their own at the top, in the effect menu those of the category shown (off: only marked with a star where they are)", prefs.favoritesFirst, title = "Favorites first",
                 ) { v -> set { it.copy(favoritesFirst = v) } }
                 CompactToggle(
                     "The preview's buttons (lock, eye …) go in a column down the right side and the transform tools down the left, instead of a row along the top",

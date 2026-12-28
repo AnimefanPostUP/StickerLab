@@ -1238,13 +1238,14 @@ fun AddEffectGrid(
     if (bgTab) {
         // the page's Background variations by category, then what fills the frame (pattern, weather, particles, frames)
         val pg = shownFxPage(FxTab.BACKGROUNDS, page)
-        // (the tab's favorites, whichever page is picked)
-        val every = FxPage.of(FxTab.BACKGROUNDS).flatMap { BgPages.of(it) }
-        val favFx = liftFx(listed().filter { it.first.tab == FxTab.BACKGROUNDS })
-        val favBg = liftBg(every.flatMap { ci -> bs.styles.indices.filter { bs.styles[it].cat == ci } })
+        // (only what the page lists: its favorites as well)
+        val cats = if (allPages) FxPage.of(FxTab.BACKGROUNDS).flatMap { BgPages.of(it) } else BgPages.of(pg)
+        val fills = listed().filter { if (allPages) it.first.tab == FxTab.BACKGROUNDS else it.first.page == pg }
+        val favFx = liftFx(fills)
+        val favBg = liftBg(cats.flatMap { ci -> bs.styles.indices.filter { bs.styles[it].cat == ci } })
         val at = if (favFx.isEmpty() && favBg.isEmpty()) 0 else 1
-        val variations = com.subspace.stickerlab.data.Favorites.without((if (allPages) every else BgPages.of(pg)).map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci } }, favBg)
-        val own = com.subspace.stickerlab.data.Favorites.without(listed().filter { if (allPages) it.first.tab == FxTab.BACKGROUNDS else it.first.page == pg }, favFx)
+        val variations = com.subspace.stickerlab.data.Favorites.without(cats.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci } }, favBg)
+        val own = com.subspace.stickerlab.data.Favorites.without(fills, favFx)
         if (nav != null) androidx.compose.runtime.SideEffect {
             nav.groups = favoriteGroup.take(at) + variations.map { (i, _) -> bs.CATEGORIES[i] to bgCategoryIcon(i) } + own.map { (c, _) -> c.label to catIcon(c) }
         }
@@ -1269,8 +1270,8 @@ fun AddEffectGrid(
         val order = FxPage.of(shownTab)
         listed().filter { it.first.page in order }.sortedBy { order.indexOf(it.first.page) }
     } else listed().filter { it.first.page == pg }
-    // (the tab's favorites, whichever page is picked)
-    val favs = liftFx(listed().filter { it.first.tab == shownTab })
+    // (the favorites of the page shown, not of the others)
+    val favs = liftFx(inPages)
     val at = if (favs.isEmpty()) 0 else 1
     val groups = com.subspace.stickerlab.data.Favorites.without(inPages, favs)
     // the background styles that go over the picture
