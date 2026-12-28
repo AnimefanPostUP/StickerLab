@@ -15,8 +15,25 @@ class MenuSplitTest : RealEditor() {
         shot("menu-split-phone.png")
         find("Hue cycle").boundsInRoot.center.let { hold(it.x, it.y) }; idle(40)
         shot("menu-split-fx.png")
-        val opacity = find("Opacity").boundsInRoot; val bar = find("Effects →").boundsInRoot
+        val opacity = find("Opacity").boundsInRoot; val bar = find("Category: Effects").boundsInRoot
         assertTrue("$opacity $bar", opacity.top > bar.bottom && opacity.left > root.width * 0.45f)
+        sameTiles("Strobe", "Default")
+
+        // the variants beside the whole menu are as wide as its tiles as well
+        prefs.update { it.copy(testInMenu = false, testSplit = false) }; idle(40)
+        shot("menu-variants.png")
+        sameTiles("Strobe", "Default")
+        // the categories in the top bar, the blend button in the room left
+        click("Category: Borders"); idle(20); shot("menu-borders.png")
+        find("All")
+        val blend = find("Blend").boundsInRoot
+        assertTrue("$blend", blend.width > 56f && blend.left > find("Category: Borders").boundsInRoot.right && blend.right < find("Search").boundsInRoot.left)
+    }
+
+    /** The tiles named [a] and [b] are equally wide. */
+    private fun sameTiles(a: String, b: String) {
+        fun wide(n: String) = generateSequence(find(n)) { it.parent }.first { androidx.compose.ui.semantics.SemanticsActions.OnClick in it.config }.boundsInRoot.width
+        org.junit.Assert.assertEquals(wide(a), wide(b), 1.5f)
     }
 
     private fun hold(x: Float, y: Float) {

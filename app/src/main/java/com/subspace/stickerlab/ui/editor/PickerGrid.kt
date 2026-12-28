@@ -130,7 +130,7 @@ fun PickerSection(i: Int, text: String, nav: PickerNav?, content: @Composable ()
         Modifier.fillMaxWidth().padding(bottom = 2.dp).onGloballyPositioned { c ->
             val y = c.positionInParent().y; val h = c.size.height.toFloat()
             if (nav != null) { if (nav.y[text] != y) nav.y[text] = y; if (nav.h[text] != h) nav.h[text] = h }
-        }.clip(RoundedCornerShape(4.dp)).background(sectionFill(i)).padding(4.dp),
+        }.clip(RoundedCornerShape(4.dp)).background(sectionFill(i)).padding(sectionPad),
         verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
     ) {
         Text(
@@ -342,6 +342,20 @@ private val LocalDenseTiles = compositionLocalOf { false }
 /** The "Compact menus" app setting: the add menus' tiles are only their picture, the name written over it, closer together. */
 val LocalCompactTiles = compositionLocalOf { false }
 
+/** The add-effect menu: half the room between and around the tiles. */
+val LocalTightTiles = compositionLocalOf { false }
+
+/** The room around the tiles of a [PickerSection]. */
+private val sectionPad: Dp @Composable get() = if (LocalTightTiles.current) 2.dp else 4.dp
+
+/** The room between the tiles of a grid of [n] per row ([spacing]: the grid's own instead of the menus'). */
+@Composable
+internal fun tileGap(n: Int, spacing: Dp? = null): Dp = when {
+    spacing == null && LocalCompactTiles.current -> 3.dp
+    n >= DENSE_COLUMNS -> (spacing ?: 6.dp) * 0.5f
+    else -> spacing ?: 6.dp
+} * if (spacing == null && LocalTightTiles.current) 0.5f else 1f
+
 /**
  * [items] in rows of [columns], all cells the same width, [spacing] apart (null: as the add menus' tiles are). Only the rows
  * on the screen and a little beyond are made ([ROOM_ABOVE], [ROOM_BELOW]): the menus list thousands. A row not made yet counts
@@ -350,11 +364,7 @@ val LocalCompactTiles = compositionLocalOf { false }
 @Composable
 fun <T> ColumnGrid(items: List<T>, columns: Int, spacing: Dp? = null, cell: @Composable (T) -> Unit) {
     val n = columns.coerceIn(1, 8)
-    val gap = when {
-        spacing == null && LocalCompactTiles.current -> 3.dp
-        n >= DENSE_COLUMNS -> (spacing ?: 6.dp) * 0.5f
-        else -> spacing ?: 6.dp
-    }
+    val gap = tileGap(n, spacing)
     val rows = (items.size + n - 1) / n
     val seen = remember(n) { RowHeights() }
     // (none before the first layout says where the grid is)
@@ -415,14 +425,13 @@ private class RowHeights {
 
 /**
  * The width of one of an add menu's tiles for a column of them beside its grid, in [row] wide of
- * strip, grid and column: the same as the grid's [columns] tiles beside it.
+ * strip, grid and column: the same as the grid's [columns] tiles beside it. [taken]: what else stands beside them.
  */
 @Composable
-fun sideTileWidth(row: Dp, columns: Int): Dp {
+fun sideTileWidth(row: Dp, columns: Int, taken: Dp = 0.dp): Dp {
     val n = columns.coerceIn(1, 8)
-    val gap = when { LocalCompactTiles.current -> 3.dp; n >= DENSE_COLUMNS -> 3.dp; else -> 6.dp }
     // the strip and the space after it, the section's padding, the space before the column
-    return ((row - 13.dp - 4.dp - 8.dp - 4.dp - gap * (n - 1)) / (n + 1)).coerceAtLeast(40.dp)
+    return ((row - taken - 13.dp - 4.dp - sectionPad * 2 - 4.dp - tileGap(n) * (n - 1)) / (n + 1)).coerceAtLeast(28.dp)
 }
 
 /** [content] looking as the tiles of a grid of [columns] do. */
@@ -461,7 +470,7 @@ fun PickerTile(
             .combinedClickable(enabled = onClick != null || onHold != null, onClick = { onClick?.invoke() }, onLongClick = onHold)
             // in a menu: only on the first tile that can be held
             .holdHint(onHold != null && LocalHoldMarks.current?.first(label) != false, inset = 3.5.dp)
-            .padding(if (compact) 0.dp else if (dense) 2.dp else 4.dp),
+            .padding((if (compact) 0.dp else if (dense) 2.dp else 4.dp) * if (LocalTightTiles.current) 0.5f else 1f),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(if (compact) shape else RoundedCornerShape(8.dp)).background(picture), contentAlignment = Alignment.Center) {

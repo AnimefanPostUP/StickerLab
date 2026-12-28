@@ -69,7 +69,7 @@ internal fun VariantStrip(vm: EditorViewModel, elId: String, mod: Effect, width:
     val variants = remember(mod.type, bgStyle(mod), saved) { FxVariants.of(mod, saved) }
     var deleting by remember { mutableStateOf<FxVariant?>(null) }
     AsTiles(columns) {
-        LazyColumn(Modifier.padding(start = 4.dp).width(width).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(if (LocalCompactTiles.current) 3.dp else 6.dp)) {
+        LazyColumn(Modifier.padding(start = 4.dp).width(width).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(tileGap(columns))) {
             items(variants, key = { it.saved?.id ?: it.name }) { v ->
                 // drawn again when the scene's effect changes in what the variant keeps
                 val pic by produceState<ImageBitmap?>(null, v, elId, mod.id, mod.opacity, mod.blend) { value = vm.variantThumb(elId, mod, v) }

@@ -1299,19 +1299,21 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     }
                 }
             }
+            // the add-effect menu's columns, with the variants beside them
+            val fxCols = if (testInMenu && variantsOpen && tryingNow != null) (menuCols - 1).coerceAtLeast(2) else menuCols
             // the variants of the effect being tried
             val variantStrip: (@Composable (androidx.compose.ui.unit.Dp) -> Unit)? = tryingNow?.takeIf { (e, w) -> variantsOpen &&  e == ui.selected?.id && (w.startsWith("fx:") || w.startsWith("st:")) }?.let { t ->
                 val tried = if (t.second.startsWith("fx:")) ui.doc.element(t.first)?.mods?.firstOrNull { it.id == t.second.removePrefix("fx:") } else vm.triedStackFx()
                 tried?.let { m ->
                     { row ->
-                        VariantStrip(vm, t.first, m, sideTileWidth(row, prefs.pickerColumns + if (testInMenu) 1 else 0), prefs.pickerColumns) { v ->
+                        VariantStrip(vm, t.first, m, sideTileWidth(row, fxCols, if (testInMenu) row * testMenuShare + 4.dp else 0.dp), fxCols) { v ->
                             if (t.second.startsWith("st:")) vm.setTriedStackFx(com.subspace.stickerlab.data.FxVariants.apply(m, v)) else vm.applyVariant(t.first, m.id, v)
                         }
                     }
                 }
             }
             // the add-effect menu: over the node editor (it also adds to an Effects node)
-            HoverPanel(
+            androidx.compose.runtime.CompositionLocalProvider(LocalTightTiles provides true) { HoverPanel(
                 visible = addEffectOpen,
                 onClose = { vm.keepTry(); addEffectOpen = false; fxStack = null },
                 onCancel = { vm.discardTry(); addEffectOpen = false; fxStack = null },
@@ -1320,12 +1322,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 height = addMenuHeight, onHeight = dockOnHeight,
                 edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
                 header = {
-                    AddMenuGrip(if (fxStack != null) "Effects → Effects node" else "Effects → ${ui.selected?.name ?: ""}", vm.appPrefs, Modifier.weight(1f))
+                    // the main categories (dragged up / down the row sizes the panel, as the motion menu's title); one picked ends the search in all
+                    FxTabRow(fxKind, fxTab, lit = fxQuery.isBlank(), Modifier.panelResize(vm.appPrefs, ADD_MENU_MIN - TAB_ROW_H)) { fxTab = it; fxQuery = ""; fxSearch = false }
                     // with an effect being tried: its previews in every mode, as in the effects' own blend menus
                     androidx.compose.runtime.CompositionLocalProvider(LocalBlendPreviews provides vm) {
                         FxBlendButton(
                             fxBlend, tried = { modes -> trying?.let { vm.triedBlend(modes) } },
                             ownBlend = trying?.let { vm.triedEffectType() }?.let { com.subspace.stickerlab.data.EffectSpecs.spec(it).blend },
+                            modifier = Modifier.weight(1f).padding(start = 6.dp),
                             onBlend = vm::setNewFxBlend,
                         )
                     }
@@ -1358,8 +1362,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     }
                 },
                 contentHeader = {
-                    // the tabs, then the sub navbar: the kinds of effects of the one shown (hidden while searching every tab);
-                    // six tabs: narrow, so the kinds keep room
+                    // the sub navbar: the kinds of effects of the category shown (hidden while searching every one)
                     PickerListHeader(
                         fxQuery.isNotBlank(), prefs.pickerColumns, columnsSetter,
                         favorite = trying?.let { vm.triedBackground()?.let { i -> com.subspace.stickerlab.data.Favorites.bg(com.subspace.stickerlab.data.ScreenStyles.style(i)) } ?: vm.triedEffectType()?.let { t -> com.subspace.stickerlab.data.Favorites.fx(t) } },
@@ -1369,9 +1372,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                             TileToggle("Effect names", prefs.fxNames) { vm.appPrefs.update { it.copy(fxNames = !it.fxNames) } },
                             TileToggle("Number of variants", prefs.fxVariantCounts) { vm.appPrefs.update { it.copy(fxVariantCounts = !it.fxVariantCounts) } },
                         ),
-                        tabs = { FxTabIcons(fxKind, fxTab) { fxTab = it } }) {
+                        tabs = { Spacer(Modifier.width(8.dp)) }) {
                         val t = shownFxTab(fxTab, fxKind)
-                        FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }) { fxAll[t] = false; fxPages[t] = it }
+                        FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }, arrow = false) { fxAll[t] = false; fxPages[t] = it }
                     }
                 },
             ) {
@@ -1385,7 +1388,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 androidx.compose.runtime.CompositionLocalProvider(
                     LocalHoldMarks provides rememberHoldMarks(shownFxTab(fxTab, fxKind), fxQuery.isNotBlank(), fxQuery, fxKind),
                 ) { AddEffectGrid(
-                    fxPreviews, ui.selected?.kind, if (testInMenu && variantStrip != null) (menuCols - 1).coerceAtLeast(2) else menuCols, fxNav, tried,
+                    fxPreviews, ui.selected?.kind, if (variantStrip != null) fxCols else menuCols, fxNav, tried,
                     onTry = { t -> fxStack?.let { vm.tryStackEffect(it, t) } ?: vm.tryEffect(t) },
                     bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = { i -> fxStack?.let { vm.tryStackBackground(it, i) } ?: vm.tryBackground(i) },
                     onPickBg = { i ->
@@ -1403,7 +1406,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     if (type == tried) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackEffect(st, type) else vm.addMod(type) }
                     addEffectOpen = false; fxStack = null
                 } }
-            }
+            } }
             // the Test split: the settings of what is tried, between the preview (upper half) and the add menu
             if (splitPanelTop != null && splitMid != null) {
                 val gap = with(density) { 6.dp.toPx() }

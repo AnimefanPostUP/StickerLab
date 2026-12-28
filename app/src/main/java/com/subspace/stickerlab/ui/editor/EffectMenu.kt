@@ -1042,25 +1042,25 @@ fun shownFxPage(tab: Int, picked: FxPage?): FxPage = picked?.takeIf { it.tab == 
  * spread over the chips; scrolls sideways only if the names do not fit.
  */
 @Composable
-fun FxPageBar(tab: Int, shown: FxPage, all: Boolean = false, onAll: () -> Unit = {}, onPage: (FxPage) -> Unit) {
+fun FxPageBar(tab: Int, shown: FxPage, all: Boolean = false, onAll: () -> Unit = {}, arrow: Boolean = true, onPage: (FxPage) -> Unit) {
     val pages = FxPage.of(tab)
-    MenuPageBar(pages.map { it.short }, pages.indexOf(shown), all, onAll) { onPage(pages[it]) }
+    MenuPageBar(pages.map { it.short }, pages.indexOf(shown), all, onAll, arrow) { onPage(pages[it]) }
 }
 
 /**
  * A menu's sub navbar ([FxPageBar], the motion menu's pages): a small All chip, then the pages by
- * their short names [shorts], after an arrow from the tab they belong to; page [shown] is lit
+ * their short names [shorts], after an [arrow] from the tab they belong to; page [shown] is lit
  * ([all]: All) and scrolled into view. Nothing for fewer than two pages.
  */
 @Composable
-fun MenuPageBar(shorts: List<String>, shown: Int, all: Boolean, onAll: () -> Unit, onPage: (Int) -> Unit) {
+fun MenuPageBar(shorts: List<String>, shown: Int, all: Boolean, onAll: () -> Unit, arrow: Boolean = true, onPage: (Int) -> Unit) {
     if (shorts.size < 2) return
     // the chips: name, lit, tap
     val chips = listOf(Chip("All", all, onAll)) + shorts.mapIndexed { i, n -> Chip(n, !all && i == shown) { onPage(i) } }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Icon(Icons.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+    if (arrow) Icon(Icons.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
         val textStyle = androidx.compose.ui.text.TextStyle(fontSize = PAGE_CHIP_TEXT, fontWeight = FontWeight.SemiBold)
         val widths = chips.map { c -> PAGE_CHIP_PAD * 2 + with(density) { measurer.measure(c.label, textStyle, maxLines = 1).size.width.toDp() } }
@@ -1313,8 +1313,26 @@ fun shownFxTab(tab: Int, kind: ElementKind?) = if (tab == FX_TAB_TEXT && !textAl
 
 /** The add-effect menu's main categories as a dropdown: Effects, Decals, Backgrounds, Text (where allowed). */
 @Composable
-fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
-    val tabs = listOfNotNull(
+fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) = MenuTabIcons(fxTabs(kind), shownFxTab(tab, kind), onTab)
+
+/** The same as a row of icons, all in sight, for the menu's top bar; [lit] false: none is shown (searching all of them). */
+@Composable
+internal fun FxTabRow(kind: ElementKind?, tab: Int, lit: Boolean, modifier: Modifier = Modifier, onTab: (Int) -> Unit) {
+    val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    Row(modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        fxTabs(kind).forEachIndexed { n, (i, icon, label) ->
+            val c = TAB_PASTELS[n % TAB_PASTELS.size]
+            val on = lit && i == shownFxTab(tab, kind)
+            Box(
+                Modifier.size(30.dp, 34.dp).clip(RoundedCornerShape(8.dp)).then(if (on) Modifier.background(c) else Modifier)
+                    .clickable(onClickLabel = label) { onTab(i) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(icon, "Category: $label", Modifier.size(19.dp), tint = if (on) lerp(c, Color.Black, 0.75f) else if (light) lerp(c, Color.Black, 0.5f) else c) }
+        }
+    }
+}
+
+private fun fxTabs(kind: ElementKind?) = listOfNotNull(
         Triple(FX_TAB_EFFECTS, Icons.Filled.AutoAwesome, "Effects"),
         Triple(FX_TAB_DECALS, Icons.Filled.EmojiEmotions, "Decals"),
         Triple(FX_TAB_BACKGROUNDS, Icons.Filled.Wallpaper, "Backgrounds"),
@@ -1322,8 +1340,6 @@ fun FxTabIcons(kind: ElementKind?, tab: Int, onTab: (Int) -> Unit) {
         Triple(FX_TAB_BORDERS, Icons.Filled.BorderOuter, "Borders"),
         if (textAllowed(kind)) Triple(FX_TAB_TEXT, Icons.Filled.TextFields, "Text effects") else null,
     )
-    MenuTabIcons(tabs, shownFxTab(tab, kind), onTab)
-}
 
 /** The pastel colors of an add menu's main categories, in their order. */
 private val TAB_PASTELS = listOf(
@@ -1410,19 +1426,20 @@ fun MenuSearchField(
  * The blend mode every effect added or tried from the add-effect menu gets ([blend]; null = each
  * effect's own), in the menu's title row: a tap opens the menu of them. [tried]: the effect being
  * tried for the modes given (null: none), its previews can be switched on in the menu; [ownBlend]: the mode it has by itself.
+ * It is as wide as [modifier] makes it.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun FxBlendButton(blend: ModBlend?, tried: (List<ModBlend>) -> BlendTarget? = { null }, ownBlend: ModBlend? = null, onBlend: (ModBlend?) -> Unit) {
+internal fun FxBlendButton(blend: ModBlend?, tried: (List<ModBlend>) -> BlendTarget? = { null }, ownBlend: ModBlend? = null, modifier: Modifier = Modifier, onBlend: (ModBlend?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val on = blend != null
-    Box {
+    Box(modifier, propagateMinConstraints = true) {
         Text(
             blend?.label ?: "Blend",
-            fontSize = 11.sp, maxLines = 1,
+            fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
             color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.height(28.dp).clip(RoundedCornerShape(8.dp))
+            modifier = Modifier.height(34.dp).clip(RoundedCornerShape(8.dp))
                 .then(
                     if (on) Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
                     else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),

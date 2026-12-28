@@ -13,13 +13,13 @@
    - **search** at the top,
    - **categories** (All, Color, Style, Edge, Light, Warp, Glitch, In/Out),
    - **group icons** on the left to jump to a group,
-   - **Blend** at the top right: the blend mode new effects get.
+   - **Blend** in the top bar: the blend mode new effects get.
 3. **Tap** an effect to add it. **Hold** it to only try it on the element first; tap the tried
    one to keep it.
-   With **Test mode** (in the menu's title row) the settings of the tried one show too: under the preview, beside it or in the menu itself, right of its
+   With **Test mode** (in the menu's top bar) the settings of the tried one show too: under the preview, beside it or in the menu itself, right of its
    list and of its variants, so that the preview stays whole. The button in their title goes from one place to the next; Settings › Layout has them as well.
 
-The icons across the top of the picker switch between **Effects**, **Decals** (drawn on or
+The icons in the picker's top bar switch between **Effects**, **Decals** (drawn on or
 around the element), **Backgrounds**, **Screen space** (fixed on the screen, camera moves don't
 affect them), **Borders** and, for text, **Text effects**. In Decals, Backgrounds, Screen space and
 Borders a tap tries the item; tap it again or **✓** to keep it. The grid button sets the tiles
