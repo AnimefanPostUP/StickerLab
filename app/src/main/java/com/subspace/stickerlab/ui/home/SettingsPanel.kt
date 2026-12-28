@@ -120,6 +120,11 @@ fun ColumnScope.SettingsContent(
                     "The preview's buttons (lock, eye …) go in a column down the right side and the transform tools down the left, instead of a row along the top",
                     prefs.previewToolsSide, title = "Tools on the sides",
                 ) { v -> set { it.copy(previewToolsSide = v) } }
+                Text("Test settings of the add menus", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+                SegmentedBar(listOf("Under preview", "Beside it", "In the menu"), if (prefs.testInMenu) 2 else if (prefs.testSide) 1 else 0, Modifier.fillMaxWidth()) { i ->
+                    set { it.copy(testInMenu = i == 2, testSide = i == 1, testSplit = true) }
+                }
+                Note("Where the settings of the effect or motion being tried show. In the menu: right of its list at the bottom of the screen, the preview stays whole.")
                 Text("Effect & motion settings", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
                 SegmentedBar(listOf("Containers", "Foldouts"), if (prefs.bundleTabs) 0 else 1, Modifier.fillMaxWidth()) { i ->
                     set { it.copy(bundleTabs = i == 0) }

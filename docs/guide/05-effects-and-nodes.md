@@ -16,6 +16,8 @@
    - **Blend** at the top right: the blend mode new effects get.
 3. **Tap** an effect to add it. **Hold** it to only try it on the element first; tap the tried
    one to keep it.
+   With **Test mode** (in the menu's title row) the settings of the tried one show too: under the preview, beside it or in the menu itself, right of its
+   list and of its variants, so that the preview stays whole. The button in their title goes from one place to the next; Settings › Layout has them as well.
 
 The icons across the top of the picker switch between **Effects**, **Decals** (drawn on or
 around the element), **Backgrounds**, **Screen space** (fixed on the screen, camera moves don't
@@ -42,7 +44,7 @@ On each effect card:
 - **Animated preview** (left in the header): the effect with its current settings, playing 9 frames of the loop. A tap shows it bigger,
   with the number of frames (1 to 36) and *Only this effect* (off: with the element's other effects).
 - **…**: a small window with copy, paste, duplicate, link, pack, favorite, delete, the variant and what was copied last (*Show all* opens the
-  rest of the clipboard). Drag its bar to move it; the
+  rest of the clipboard). Drag its bar to move it, tap beside it to close it; the
   button at its top right opens the whole panel. **Holding …** opens the whole panel directly.
 - What the cards show is set in the **…** of the whole list › *Shown on the effect bars*, by their icons and colors.
 - **Switch**: turn it off without deleting it.

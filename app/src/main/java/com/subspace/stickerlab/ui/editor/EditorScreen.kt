@@ -439,7 +439,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     val tryingNow by vm.trying.collectAsStateWithLifecycle()
     // where the open add menu (not one for a stack node) starts: the room above it is split
     val splitPanelTop = when {
-        !testSplit || ui.boneTool != null -> null
+        // (in the menu itself: the preview stays whole)
+        !testSplit || prefs.testInMenu || ui.boneTool != null -> null
         // landscape: the menu is beside the preview, which is split all the way down
         landscape && (addEffectOpen || (addMotionOpen && moStack == null)) -> previewBounds.bottom
         addEffectOpen -> fxPanelTop
@@ -515,10 +516,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     val typing = remember { com.subspace.stickerlab.ui.common.TypingHost() }
     // the particles' shapes and trails, for effects (their shape and trail settings open it)
     val shapeBrowser = remember { ShapeBrowser() }
+    val popupTaps = remember { PopupTaps() }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalTextureEditor provides { id: String -> textureEditor = id },
         com.subspace.stickerlab.ui.common.LocalTypingHost provides typing,
         LocalShapeBrowser provides shapeBrowser,
+        LocalPopupTaps provides popupTaps,
         LocalFxTileLook provides FxTileLook(prefs.fxNames, prefs.fxVariantCounts, vm.savedFx.collectAsStateWithLifecycle().value),
         // the blend menus stay under the picture (over the timeline is fine), wherever the node editor has pushed it
         com.subspace.stickerlab.ui.common.LocalMenuTop provides remember(landscape) {
@@ -595,6 +598,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
         )
     }
     Scaffold(
+        modifier = Modifier.closesPopups(popupTaps),
         contentWindowInsets = insets,
         topBar = { if (!barOverPreview) editorHeader(false) },
     ) { pad ->
@@ -1194,6 +1198,26 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 side = sidePreview?.let { Triple(it.elId, it.modId, it.node) },
                 onSide = { t -> vm.setSidePreview(t?.let { EditorViewModel.SidePreview(it.first, it.second, it.third) }) },
             ) }
+            // the settings of what is tried in the add menu itself, right of its list; [menuCols] tiles are as large as without them
+            val testMenuShare = prefs.testShareMenu.coerceIn(0.3f, 0.7f)
+            val testInMenu = testSplit && prefs.testInMenu
+            val menuCols = if (testInMenu) (prefs.pickerColumns * (1f - testMenuShare)).roundToInt().coerceAtLeast(AppSettings.MIN_PICKER_COLUMNS) else prefs.pickerColumns
+            val nextTestPlace = { vm.appPrefs.update { if (it.testInMenu) it.copy(testInMenu = false, testSide = false) else if (it.testSide) it.copy(testInMenu = true) else it.copy(testSide = true) } }
+            val menuSettings: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { row ->
+                val wide by androidx.compose.runtime.rememberUpdatedState(with(density) { row.toPx() }.coerceAtLeast(1f))
+                val want = remember { floatArrayOf(0f) }
+                val now by androidx.compose.runtime.rememberUpdatedState(testMenuShare)
+                TriedSettings(
+                    ui, vm, tryingNow?.takeIf { (e, w) -> e == ui.selected?.id && (if (addEffectOpen) w.startsWith("fx:") || w.startsWith("st:") else w.startsWith("mo:")) },
+                    Modifier.padding(start = 4.dp).width(row * testMenuShare).fillMaxHeight(), side = true,
+                    grip = Modifier.gripDrag(androidx.compose.foundation.gestures.Orientation.Horizontal, onStart = { want[0] = now }) { d ->
+                        want[0] -= d / wide
+                        val to = want[0].coerceIn(0.3f, 0.7f)
+                        vm.appPrefs.update { it.copy(testShareMenu = to) }
+                    },
+                    onLayout = nextTestPlace, onColor = { openColor(it) }, inMenu = true,
+                )
+            }
             // the add-motion menu: over the node editor (it also adds to a Motions node)
             HoverPanel(
                 visible = addMotionOpen,
@@ -1214,6 +1238,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 },
                 scroll = moNav.scroll,
                 side = { PickerStrip(moNav) },
+                end = if (testInMenu && moStack == null) menuSettings else null,
                 pageAt = if (moQuery.isNotBlank()) null else moTab * 100 + if (moAll[moTab] == true) 0 else com.subspace.stickerlab.data.MotionPage.of(moTab).indexOf(shownMotionPage(moTab, moPages[moTab])) + 1,
                 // swipe sideways: the next / previous page of the sub navbar (not while searching)
                 onSwipe = { dir ->
@@ -1252,7 +1277,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 androidx.compose.runtime.CompositionLocalProvider(LocalHoldMarks provides rememberHoldMarks(added)) {
                     LaunchedEffect(moTab, moQuery.isBlank(), moPages[moTab], moAll[moTab]) { moNav.scroll.scrollTo(0) }
                     AddMotionGrid(
-                        moPreviews, added, prefs.pickerColumns, moNav, tried, moTab,
+                        moPreviews, added, if (stackReq == null) menuCols else prefs.pickerColumns, moNav, tried, moTab,
                         page = moPages[moTab], allPages = moAll[moTab] == true, query = moQuery,
                         hidden = if (stackReq != null) com.subspace.stickerlab.data.MoreMotionSpecs.SCENE_NAMES else com.subspace.stickerlab.data.MoreMotionSpecs.useless(ui.selected?.id == AnimDoc.CAMERA_ID),
                         onTry = if (stackReq == null) vm::tryMotion else { nm ->
@@ -1271,6 +1296,17 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                             else -> { vm.discardTry(); vm.addMotion(n) }
                         }
                         addMotionOpen = false; moStack = null
+                    }
+                }
+            }
+            // the variants of the effect being tried
+            val variantStrip: (@Composable (androidx.compose.ui.unit.Dp) -> Unit)? = tryingNow?.takeIf { (e, w) -> variantsOpen &&  e == ui.selected?.id && (w.startsWith("fx:") || w.startsWith("st:")) }?.let { t ->
+                val tried = if (t.second.startsWith("fx:")) ui.doc.element(t.first)?.mods?.firstOrNull { it.id == t.second.removePrefix("fx:") } else vm.triedStackFx()
+                tried?.let { m ->
+                    { row ->
+                        VariantStrip(vm, t.first, m, sideTileWidth(row, prefs.pickerColumns), prefs.pickerColumns) { v ->
+                            if (t.second.startsWith("st:")) vm.setTriedStackFx(com.subspace.stickerlab.data.FxVariants.apply(m, v)) else vm.applyVariant(t.first, m.id, v)
+                        }
                     }
                 }
             }
@@ -1300,17 +1336,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 },
                 scroll = fxNav.scroll,
                 side = { PickerStrip(fxNav) },
-                // the variants of the effect being tried, down the right side
-                end = tryingNow?.takeIf { (e, w) -> variantsOpen &&  e == ui.selected?.id && (w.startsWith("fx:") || w.startsWith("st:")) }?.let { t ->
-                    val tried = if (t.second.startsWith("fx:")) ui.doc.element(t.first)?.mods?.firstOrNull { it.id == t.second.removePrefix("fx:") } else vm.triedStackFx()
-                    tried?.let { m ->
-                        { row ->
-                            VariantStrip(vm, t.first, m, sideTileWidth(row, prefs.pickerColumns), prefs.pickerColumns) { v ->
-                                if (t.second.startsWith("st:")) vm.setTriedStackFx(com.subspace.stickerlab.data.FxVariants.apply(m, v)) else vm.applyVariant(t.first, m.id, v)
-                            }
-                        }
-                    }
-                },
+                // down the right side: the variants of the effect being tried, then its settings
+                end = if (testInMenu) ({ row -> variantStrip?.invoke(row); menuSettings(row) }) else variantStrip,
                 pageAt = shownFxTab(fxTab, fxKind).let { t ->
                     if (fxQuery.isNotBlank()) null else t * 100 + if (fxAll[t] == true) 0 else com.subspace.stickerlab.data.FxPage.of(t).indexOf(shownFxPage(t, fxPages[t])) + 1
                 },
@@ -1358,7 +1385,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 androidx.compose.runtime.CompositionLocalProvider(
                     LocalHoldMarks provides rememberHoldMarks(shownFxTab(fxTab, fxKind), fxQuery.isNotBlank(), fxQuery, fxKind),
                 ) { AddEffectGrid(
-                    fxPreviews, ui.selected?.kind, prefs.pickerColumns, fxNav, tried,
+                    fxPreviews, ui.selected?.kind, menuCols, fxNav, tried,
                     onTry = { t -> fxStack?.let { vm.tryStackEffect(it, t) } ?: vm.tryEffect(t) },
                     bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = { i -> fxStack?.let { vm.tryStackBackground(it, i) } ?: vm.tryBackground(i) },
                     onPickBg = { i ->
@@ -1398,7 +1425,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     ui, vm, tryingNow?.takeIf { (e, w) -> e == ui.selected?.id && (if (addEffectOpen) w.startsWith("fx:") || w.startsWith("st:") else w.startsWith("mo:")) },
                     Modifier.offset { IntOffset((x - screenBounds.left + gap).roundToInt(), (top - screenBounds.top + gap).roundToInt()) }
                         .size(with(density) { (w - 2 * gap).coerceAtLeast(0f).toDp() }, with(density) { (splitPanelTop - top - 2 * gap).coerceAtLeast(0f).toDp() }),
-                    side = testSide, grip = grip, onLayout = { vm.appPrefs.update { it.copy(testSide = !it.testSide) } }, onColor = { openColor(it) },
+                    side = testSide, grip = grip, onLayout = nextTestPlace, onColor = { openColor(it) },
                 )
             }
             // the menu of new particle systems (try, ✓ keeps, ✕ takes it out)
@@ -1921,12 +1948,12 @@ internal fun MenuSearchButton(on: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** The add menus' Test switch: on, the room above the menu is split, the preview on top, the tried effect's / motion's settings under it. */
+/** The add menus' Test switch: on, the tried effect's / motion's settings show under the preview, beside it or in the menu. */
 @Composable
 private fun TestSplitButton(on: Boolean, onChange: (Boolean) -> Unit) {
     IconButton(onClick = { onChange(!on) }, modifier = Modifier.size(36.dp)) {
         Icon(
-            com.subspace.stickerlab.ui.common.AppIcons.SideSettings, if (on) "Test mode on: settings of the one tried show above the menu" else "Test mode: show the settings of the one tried above the menu",
+            com.subspace.stickerlab.ui.common.AppIcons.SideSettings, if (on) "Test mode on: the settings of the one tried show" else "Test mode: show the settings of the one tried",
             tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

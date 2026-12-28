@@ -23,6 +23,8 @@ class NodePropertyPopupTest : RealEditor() {
         assertTrue("$pic $title", pic.top >= title.bottom - 1f); shot("node-pic.png")
         click("Node options"); find("Copy"); find("Paste"); find("Rename"); find("Delete"); assertEquals(0, nodes().count { text(it) == "SOCKETS" }); shot("node-popup.png")
         assertEquals(0, nodes().count { text(it) == "Side preview" })
+        // a touch on the canvas closes it
+        root.let { drag(it.width / 2f, it.height - 40f, 0f, 0f) }; assertEquals(0, nodes().count { text(it) == "Drag to move the window" }); click("Node options")
         click("Open the whole property panel"); find("Side preview"); shot("node-panel.png")
         assertEquals(0, nodes().count { text(it) == "Drag to move the window" })
     }

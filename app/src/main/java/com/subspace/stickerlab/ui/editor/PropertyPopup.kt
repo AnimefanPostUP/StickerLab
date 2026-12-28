@@ -2,6 +2,8 @@ package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
@@ -81,9 +85,34 @@ internal class ButtonPlace {
     fun now(): Rect? = c?.takeIf { it.isAttached }?.boundsInRoot()
 }
 
+/** The open PropertyPopup, told of touches beside it ([closesPopups]). */
+internal class PopupTaps {
+    internal var close: (() -> Unit)? = null
+    internal val place = ButtonPlace()
+}
+
+internal val LocalPopupTaps = androidx.compose.runtime.staticCompositionLocalOf<PopupTaps?> { null }
+
+/** On the whole screen: a touch beside the open PropertyPopup closes it and does nothing else, as with a dropdown menu. */
+@Composable
+internal fun Modifier.closesPopups(taps: PopupTaps): Modifier {
+    val here = remember { ButtonPlace() }
+    return then(here.mark).pointerInput(taps) {
+        awaitEachGesture {
+            // before anything under the finger gets it
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val close = taps.close ?: return@awaitEachGesture
+            val at = down.position + (here.now()?.topLeft ?: Offset.Zero)
+            if (taps.place.now()?.contains(at) != false) return@awaitEachGesture
+            down.consume(); close()
+            do { val e = awaitPointerEvent(PointerEventPass.Initial); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
+        }
+    }
+}
+
 /**
  * A PropertyPopup: the small floating variant of a property panel, over the bottom of what it is in. Its top bar moves it and has the button
- * that opens the panel itself ([onOpenPanel]) at the right; what is around the window stays usable. It appears right under (no room: over) the
+ * that opens the panel itself ([onOpenPanel]) at the right; a touch beside it closes it ([closesPopups]). It appears right under (no room: over) the
  * button it was opened [from] (px in the root), at the bottom without one.
  */
 @Composable
@@ -100,6 +129,13 @@ internal fun PropertyPopup(
     var at by remember(from) { mutableStateOf<Offset?>(null) }
     /** Where its room starts (px in the root) and how big it is, as last laid out. */
     val laid = remember { arrayOf(Offset.Zero, Offset.Zero) }
+    val taps = LocalPopupTaps.current
+    val closeNow by rememberUpdatedState(onClose)
+    if (taps != null) DisposableEffect(taps) {
+        val c = { closeNow() }
+        taps.close = c
+        onDispose { if (taps.close === c) taps.close = null }
+    }
     val apart = with(LocalDensity.current) { 4.dp.toPx() }
     BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
         val room = constraints
@@ -127,7 +163,7 @@ internal fun PropertyPopup(
                         p.place(Math.round(o.x), Math.round(o.y))
                     }
                 }
-                .widthIn(max = maxWidth).heightIn(max = maxHeight * (if (landscape) 0.95f else share)),
+                .widthIn(max = maxWidth).heightIn(max = maxHeight * (if (landscape) 0.95f else share)).then(taps?.place?.mark ?: Modifier),
         ) {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density * scale, d.fontScale)) { Column(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {

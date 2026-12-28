@@ -87,9 +87,13 @@ data class AppSettings(
     /** The add menus' test settings: their share of the preview's room, under it and beside it. */
     val testShareUnder: Float = 0.5f,
     val testShareSide: Float = 0.5f,
+    /** The same in the menu itself ([testInMenu]): their share of its width. */
+    val testShareMenu: Float = 0.5f,
     /** The add menus' test settings: shown, and beside the preview instead of under it. */
     val testSplit: Boolean = false,
     val testSide: Boolean = false,
+    /** They are in the add menu, right of its list, and leave the preview whole ([testSide] is for when this is off). */
+    val testInMenu: Boolean = false,
     /** The node editor's split preview: shown, and the node under the scene instead of beside it. */
     val nodeSplit: Boolean = false,
     val nodeStacked: Boolean = false,
@@ -335,7 +339,7 @@ data class AppSettings(
         const val MIN_PANEL_HEIGHT = 160
         /** The bottom panel goes up to this part of the screen's height. */
         const val MAX_PANEL_FRACTION = 0.8f
-        /** [testShareUnder] / [testShareSide] stay between these: neither the picture nor the settings vanish. */
+        /** [testShareUnder] / [testShareSide] / [testShareMenu] stay between these: neither the picture nor the settings vanish. */
         const val MIN_TEST_SHARE = 0.2f
         const val MAX_TEST_SHARE = 0.8f
         /** The bottom panel's greatest height (dp) on a screen [screenHeightDp] high: [MAX_PANEL_FRACTION] of it. */

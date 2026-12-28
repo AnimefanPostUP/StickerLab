@@ -34,6 +34,12 @@ class EffectPropertyPopupTest : RealEditor() {
         drag(g.x, g.y, 0f, -150f); near(g.y - 150f, find("Drag to move the window").boundsInRoot.center.y, 30f)
         drag(find("Drag to move the window").boundsInRoot.center.x, find("Drag to move the window").boundsInRoot.center.y, 0f, -2000f)
         assertTrue(find("Drag to move the window").boundsInRoot.top >= 0f)
+        // a touch in it leaves it, one beside it closes it and does nothing else
+        find("CLIPBOARD").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }; assertEquals(1, count("Drag to move the window"))
+        find("Motion").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
+        assertEquals(0, count("Drag to move the window")); find("Variant / copy")
+        click("Variant / copy"); find("Settings").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }; assertEquals(0, count("Drag to move the window"))
+        click("Variant / copy")
         // its button: the panel in its place; the … held too
         click("Open the whole property panel"); assertEquals(0, count("Drag to move the window")); find("Not linked"); shot("popup-panel.png")
         click("Close"); idle(20)

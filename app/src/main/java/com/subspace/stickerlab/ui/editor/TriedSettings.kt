@@ -50,6 +50,8 @@ internal fun TriedSettings(
     ui: EditorUi, vm: EditorViewModel, trying: Pair<String, String>?, modifier: Modifier = Modifier,
     /** Beside the preview (one column) instead of under it (two columns); [onLayout] switches. */
     side: Boolean = false,
+    /** In the add menu, right of its list. */
+    inMenu: Boolean = false,
     /** The drag on its edge toward the preview (the left one beside it, else the top with the title): its size. */
     grip: Modifier = Modifier,
     onLayout: () -> Unit = {},
@@ -87,12 +89,12 @@ internal fun TriedSettings(
                 Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (!side && (mod != null || motion != null || stackFx != null)) Text("✓ keeps it with these settings", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 if (el != null && mod != null) VariantMenuButton(vm, mod) { v -> vm.applyVariant(el.id, mod.id, v) }
-                SplitLayoutButton(!side, onLayout, MaterialTheme.colorScheme.onSurfaceVariant)
+                TestPlaceButton(if (inMenu) 2 else if (side) 1 else 0, onLayout)
             }
             }
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                 when {
-                    el == null || what.isEmpty() -> Hint("Tap an effect or a motion below to try it: its settings show here to test it out on the preview.")
+                    el == null || what.isEmpty() -> Hint("Tap an effect or a motion in the menu to try it: its settings show here to test it out on the preview.")
                     mod != null -> {
                     TriedEffectSettings(
                         mod, if (side) 1 else 2, onColor,
@@ -111,8 +113,8 @@ internal fun TriedSettings(
                         if (spec == null) Hint("This motion is set up in the Motion tab once it is kept.")
                         else FxSettings(spec, el, ui.doc, vm, onPlace = {}, onTiming = {}, trial = true, columns = if (side) 1 else 2)
                     }
-                    what.startsWith("st:") -> Hint("Tap an effect below to try it in the stack: its settings show here.")
-                    else -> Hint("Tap an effect or a motion below to try it.")
+                    what.startsWith("st:") -> Hint("Tap an effect in the menu to try it in the stack: its settings show here.")
+                    else -> Hint("Tap an effect or a motion in the menu to try it.")
                 }
             }
         }
@@ -178,6 +180,16 @@ internal fun InColumns(columns: Int, items: List<@Composable () -> Unit>) {
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
+}
+
+/** Where the add menus' test settings are ([place]: 0 under the preview, 1 beside it, 2 in the menu): a tap goes on to the next. */
+@Composable
+private fun TestPlaceButton(place: Int, onClick: () -> Unit) = androidx.compose.material3.IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+    Icon(
+        when (place) { 0 -> Icons.Filled.HorizontalSplit; 1 -> Icons.Filled.VerticalSplit; else -> com.subspace.stickerlab.ui.common.AppIcons.SideSettings },
+        when (place) { 0 -> "Settings under the preview (tap: beside it)"; 1 -> "Settings beside the preview (tap: in the menu)"; else -> "Settings in the menu (tap: under the preview)" },
+        Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** Switches a split between side by side ([stacked] false) and one above the other. */
