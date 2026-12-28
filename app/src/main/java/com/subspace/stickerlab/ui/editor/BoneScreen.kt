@@ -607,7 +607,7 @@ private fun sliderSet(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewMode
             brush(false, 0f, "", Color.Unspecified, targets)
         }
         RigMode.WEIGHT -> if (rig.weightsOn) {
-            val bone = tool.weightBone ?: rig.bones.firstOrNull()?.id ?: ""
+            val bone = rig.carrier(tool.weightBone) ?: ""
             val cut = if (!tool.visibleOnly) emptyList() else listOf(RailSlider("Alpha", tool.cutAt, 0.02f..0.95f, Color(0xFFAB47BC), { v -> onTool { it.copy(cutAt = v) } }, {}, ::pct, SliderPic.ALPHA))
             if (tool.lasso) listOf(RailSlider("Amount", tool.lassoAmount, 0.05f..1f, accent, { v -> onTool { it.copy(lassoAmount = v) } }, {}, ::pct, SliderPic.SHARE)) + cut
             else brush(tool.weightOp == WeightOp.SET, 0f, "Weight", Color(rig.colorOf(bone)), cut)
@@ -947,6 +947,10 @@ private fun WireTools(tool: RigTool, rig: Rig, limit: Float?, vm: EditorViewMode
     val picked = rig.bones.filter { it.id in tool.bones }
     Text(if (picked.size > 1) "${picked.size} bones" else rig.nameOf(b), fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center)
     RailChoice(if (picked.size > 1) "Cut ${picked.size}" else "Cut", Icons.Filled.ContentCut, false) { vm.rigDeleteBone() }
+    val free = picked.all { it.weightless }
+    RailChoice("Weightless", null, free, says = if (free) "Weightless: only joins other bones" else "Make it only join other bones, without carrying the picture") {
+        vm.setWeightless(tool.elementId, tool.bones, !free)
+    }
     if (limit != null) {
         val own = picked.all { it.limit != null }
         RailChoice(if (own) "Own limit" else "Effect limit", null, own) {
@@ -1033,9 +1037,10 @@ private fun WeightTools(tool: RigTool, el: Element, vm: EditorViewModel) {
     RailChoice("Bone colors", null, tool.boneColors) { vm.setRigTool { it.copy(boneColors = !it.boneColors) } }
     RailChoice("Cut at gaps", Icons.Filled.ContentCut, false) { vm.cutWeightsAtGaps() }
     // the bone painted: the body first, then every bone in its color
-    val picked = tool.weightBone ?: rig.bones.firstOrNull()?.id
+    val picked = rig.carrier(tool.weightBone)
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         (listOf("") + rig.bones.map { it.id }).forEachIndexed { i, id ->
+            if (rig.bone(id)?.weightless == true) return@forEachIndexed
             val sel = id == picked
             Box(
                 Modifier.size(24.dp).clip(CircleShape).background(Color(rig.colorOf(id)))

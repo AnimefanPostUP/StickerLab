@@ -153,11 +153,36 @@ object Weights {
         return f
     }
 
-    /** Bones of [rig] that [m] gives no weight anywhere (added after the weights were made): their ids. */
+    /**
+     * [rig] with the bones [ids] weightless or not. Painted weights: the shares of those that are now go to the other bones
+     * there, or the nearest one (made to carry again, a bone starts without: [weighNewBones]).
+     */
+    fun weightless(rig: Rig, ids: Set<String>, on: Boolean): Rig {
+        val out = rig.copy(bones = rig.bones.map { if (it.id in ids) it.copy(weightless = on) else it })
+        val m = rig.weights?.takeIf { on } ?: return out
+        val gone = m.channels.indices.filter { m.channels[it] in ids }
+        if (gone.isEmpty()) return out
+        // (a channel for each bone that may take over)
+        val (f, nc) = withAllBones(decode(m).copyOf(), m.res, m.channels, out)
+        val n = nc.size
+        for (p in 0 until m.res * m.res) {
+            val base = p * n
+            var lost = 0f
+            for (c in gone) { lost += f[base + c]; f[base + c] = 0f }
+            if (lost <= 0f) continue
+            var rest = 0f
+            for (c in 0 until n) rest += f[base + c]
+            if (rest > 0.02f) for (c in 0 until n) f[base + c] /= rest
+            else f[base + nearestOther(out, nc, gone[0], m.x0 + (m.x1 - m.x0) * (p % m.res + 0.5f) / m.res, m.y0 + (m.y1 - m.y0) * (p / m.res + 0.5f) / m.res).coerceAtLeast(0)] = 1f
+        }
+        return out.copy(weights = with(m, f, nc))
+    }
+
+    /** Bones of [rig] (but the weightless ones) that [m] gives no weight anywhere (added after the weights were made): their ids. */
     fun unweighted(m: WeightMap, rig: Rig): List<String> {
         val f = decode(m)
         val ch = m.channels.size
-        return rig.bones.map { it.id }.filter { id ->
+        return rig.bones.filter { !it.weightless }.map { it.id }.filter { id ->
             val c = m.channels.indexOf(id)
             if (c < 0) return@filter true
             var sum = 0f
@@ -319,7 +344,7 @@ object Weights {
         var best = 0; var bestD = Float.MAX_VALUE
         channels.forEachIndexed { j, id ->
             if (j == c || id.isEmpty()) return@forEachIndexed
-            val b = rig.bone(id) ?: return@forEachIndexed
+            val b = rig.bone(id)?.takeIf { !it.weightless } ?: return@forEachIndexed
             val a = rig.joint(b.a) ?: return@forEachIndexed
             val e = rig.joint(b.b) ?: return@forEachIndexed
             val vx = e.x - a.x; val vy = e.y - a.y

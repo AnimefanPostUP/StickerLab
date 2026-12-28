@@ -390,13 +390,15 @@ object Jiggle {
 
     /**
      * Skin weights of a point (local pixels): per bone (and the unbent body at index [tree].size).
-     * Points behind a bone's root belong to its parent (or the body); [smooth] widens the blend.
+     * Points behind a bone's root belong to its parent (or the body); [smooth] widens the blend. Weightless bones carry nothing:
+     * what would be theirs goes to the others, and behind a bone on one of them to the next that carries something.
      */
     fun weights(tree: List<TreeBone>, x: Float, y: Float, s: Float, smooth: Float, out: FloatArray) {
         out.fill(0f)
         val pw = 3f - 2f * smooth.coerceIn(0f, 1f)
         for (i in tree.indices) {
             val tb = tree[i]
+            if (tb.bone.weightless) continue
             val ax = tb.from.x * s; val ay = tb.from.y * s
             val vx = tb.to.x * s - ax; val vy = tb.to.y * s - ay
             val l2 = (vx * vx + vy * vy).coerceAtLeast(1f)
@@ -407,7 +409,9 @@ object Jiggle {
             // behind the root: the parent's (or the body's)
             val g = smoothstep(-0.25f, 0.15f, u)
             out[i] += raw * g
-            out[if (tb.parent >= 0) tb.parent else tree.size] += raw * (1f - g)
+            var on = tb.parent
+            while (on >= 0 && tree[on].bone.weightless) on = tree[on].parent
+            out[if (on >= 0) on else tree.size] += raw * (1f - g)
         }
         val sum = out.sum()
         if (sum <= 0f) { out[tree.size] = 1f; return }

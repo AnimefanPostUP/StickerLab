@@ -27,6 +27,8 @@ data class Bone(
     val showName: Boolean = false,
     /** Listed in the hierarchy (Layers), so elements can be dropped onto it; one with elements on it is listed anyway. */
     val inHierarchy: Boolean = false,
+    /** It carries nothing of the picture: it only joins other bones, which move with it. */
+    val weightless: Boolean = false,
 )
 
 /** How much [this] bone squishes (0..1): its own value, or its stretch when it has none. */
@@ -136,6 +138,9 @@ data class Rig(
     val cuts: List<CutLine> = emptyList(),
 ) {
     fun joint(id: String?) = joints.firstOrNull { it.id == id }
+    /** What is painted on when [id] is picked: itself or the body (""), else (none, or a weightless bone) the first that carries something. */
+    fun carrier(id: String?): String? = id?.takeIf { it.isEmpty() || bone(it)?.weightless == false } ?: bones.firstOrNull { !it.weightless }?.id
+
     fun bone(id: String?) = bones.firstOrNull { it.id == id }
 
     /** The painted weights when they are in use. */

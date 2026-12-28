@@ -117,7 +117,7 @@ object RigSkin {
             pic != null -> pic.box
             else -> around(rig, st.hw / s, st.hh / s)
         }
-        val key = listOf(rig.joints, rig.bones.map { Triple(it.id, it.a, it.b) }, painted, smooth, stiff.map { listOf(it.id, it.lines, it.amount, it.blend, it.smooth) }, own.map { it.id }, rig.cuts, pic, if (pic == null) 0f else at, box.map { (it * 5000f).roundToInt() })
+        val key = listOf(rig.joints, rig.bones.map { listOf(it.id, it.a, it.b, it.weightless) }, painted, smooth, stiff.map { listOf(it.id, it.lines, it.amount, it.blend, it.smooth) }, own.map { it.id }, rig.cuts, pic, if (pic == null) 0f else at, box.map { (it * 5000f).roundToInt() })
         synchronized(this) {
             kept[key]?.let { return it }
             val res = painted?.res ?: Weights.RES

@@ -342,6 +342,8 @@ data class BoneMark(
     val strong: Boolean = false,
     /** Its name, shown next to it (selected and "show name" on). */
     val label: String? = null,
+    /** Weightless: drawn as a plain thin line. */
+    val plain: Boolean = false,
     /** The bone's id (to pick it on the preview). */
     val id: String = "",
 )
@@ -2621,7 +2623,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 rigFinger = null
                 if (!rigMoved) {
                     // a tap on a bone picks it
-                    val hit = rig.bones.mapNotNull { b ->
+                    val hit = rig.bones.filter { !it.weightless }.mapNotNull { b ->
                         val a = pts[b.a] ?: return@mapNotNull null
                         val c = pts[b.b] ?: return@mapNotNull null
                         b.id to segDist2(p, a, c)
@@ -2643,7 +2645,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
         val st = currentEval(previewDoc(_ui.value)).state(tool.elementId) ?: return
         val work = weightWork ?: com.subspace.stickerlab.anim.WeightStroke(map, rig, strokeMask(map, rig, tool)).also { weightWork = it }
-        val c = work.channels.indexOf(tool.weightBone ?: rig.bones.firstOrNull()?.id ?: return).takeIf { it >= 0 } ?: return
+        val c = work.channels.indexOf(rig.carrier(tool.weightBone) ?: return).takeIf { it >= 0 } ?: return
         val (x, y) = rigLocal(p.first, p.second) ?: return
         // the brush radius in the element's own units (it may be scaled)
         val r = rigLocal(p.first + tool.radius, p.second)?.let { (ax, ay) -> kotlin.math.hypot(ax - x, ay - y) } ?: tool.radius
@@ -2807,7 +2809,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         // (on the brush's finer grid)
         val fine = com.subspace.stickerlab.anim.WeightStroke(old, rig, null)
         val map = fine.map; val f = fine.f; val channels = fine.channels
-        val bone = tool.weightBone ?: rig.bones.firstOrNull()?.id ?: return
+        val bone = rig.carrier(tool.weightBone) ?: return
         val c = channels.indexOf(bone).takeIf { it >= 0 } ?: return
         val soft = if (tool.lassoOp != com.subspace.stickerlab.anim.LassoOp.SOFT) null else {
             val smooth = _ui.value.doc.element(tool.elementId)?.mods?.firstOrNull { it.type == ModType.BEND }?.p("smooth") ?: 0.5f
@@ -2891,7 +2893,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val pic = st.sticker?.sticker?.takeIf { !it.isRecycled }
         val tool = _ui.value.rigTool
         val boneColors = !painting || tool?.boneColors != false
-        val heatBone = tool?.weightBone ?: el.rig.bones.firstOrNull()?.id ?: ""
+        val heatBone = el.rig.carrier(tool?.weightBone) ?: ""
         // what counts as picture is what is colored
         val least = if (painting && tool?.visibleOnly == true) pictureMask(map, tool)?.least ?: 8 else 8
         fun picture(res: Int, channels: List<String>) = com.subspace.stickerlab.anim.WeightPicture(
@@ -2927,6 +2929,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun rigEditBone(live: Boolean = true, f: (Bone) -> Bone) {
         val ids = _ui.value.rigTool?.bones?.ifEmpty { null } ?: return
         editRig(live) { r -> r.copy(bones = r.bones.map { if (it.id in ids) f(it) else it }) }
+    }
+
+    /** The bones [ids] of [elId] carry nothing of the picture (they only join others), or do again. */
+    fun setWeightless(elId: String, ids: Set<String>, on: Boolean) {
+        if (ids.isEmpty()) return
+        edit { d -> d.updateElement(elId) { it.copy(rig = com.subspace.stickerlab.anim.Weights.weightless(it.rig, ids, on)) } }
+        weightWork = null
     }
 
     /** Deletes the picked bones. */
@@ -4730,7 +4739,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val animMode = tool?.mode == RigMode.ANIMATE
         val picked = when {
             tool == null -> u.selectedBone
-            weightMode -> tool.weightBone ?: el.rig.bones.firstOrNull()?.id
+            weightMode -> el.rig.carrier(tool.weightBone)
             else -> tool.selectedBone ?: u.selectedBone
         }
         // a bone's root is the joint nearer its tree's root (the gradient runs from root to tip)
@@ -4747,6 +4756,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     strong = tool?.picksBones == true && tool.multi,
                     stretch = b.stretch,
                     squish = b.squishNow,
+                    plain = b.weightless,
                     color = if (weightMode || animMode || tool?.mode == RigMode.PARTS || tool?.mode == RigMode.SPLIT || tool?.showPull == true) el.rig.colorOf(b.id) else null,
                     label = if (appPrefs.settings.value.boneAllNames || (b.showName && b.id == picked)) el.rig.nameOf(b) else null,
                     id = b.id,

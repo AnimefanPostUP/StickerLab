@@ -452,6 +452,13 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
     val squishRed = Color(0xFFFF1744)
     for (b in rig.bones) {
         val p = pt(b.x1, b.y1); val q = pt(b.x2, b.y2)
+        if (b.plain) {
+            // it only joins others: a thin line
+            if (b.selected) drawLine(if (b.strong) PICKED else accent.copy(alpha = 0.7f * a), p, q, 9.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(Color.Black.copy(alpha = 0.55f * a), p, q, 3.5.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(Color(0xFFCFD8DC).copy(alpha = a), p, q, 1.5.dp.toPx(), cap = StrokeCap.Round)
+            continue
+        }
         val w = (1f + 4.5f * b.stiffness).dp.toPx()
         if (triangles) {
             val long = (q - p).getDistance()
@@ -528,7 +535,7 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
     // angle limits: how far each bone may swing (strong while painting limits)
     val limitMode = rig.limitsStrong && rig.editing
     for (b in rig.bones) {
-        val arc = b.arc ?: continue
+        val arc = b.arc?.takeIf { !b.plain || limitMode } ?: continue
         val c = pt(arc.cx, arc.cy)
         val r = arc.r * (pt(1f, 0f).x - pt(0f, 0f).x)
         if (r < 2f) continue

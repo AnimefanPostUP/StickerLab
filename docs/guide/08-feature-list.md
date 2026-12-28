@@ -54,6 +54,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 ## Bones
 
 - Joints and bones with floppiness, stiffness, springiness, stretch and angle limit
+- **Weightless bones** that only join others
 - **Lasso areas:** parts with settings of their own and a soft blend to their neighbors
 - Bones stop at transparent gaps (*Cut at gaps*)
 - **Cuts:** lines drawn into the picture that act like a gap; the sides come apart

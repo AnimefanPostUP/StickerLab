@@ -241,6 +241,7 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
             ) { vm.setBoneInHierarchy(el.id, b.id, !b.inHierarchy) }
             MiniButton(Icons.Filled.Edit, "Rename ${rig.nameOf(b)}") { renaming = b.id }
         }
+        CompactToggle("Weightless (only joins other bones)", b.weightless) { v -> vm.setWeightless(el.id, setOf(b.id), v) }
     }
     Hint("Values: stiffness / springiness / stretch / squish (%). Tap a bone here or on the preview to select it; elements can hang on a bone (tree button: shown in Layers, drop an element onto it). Anchor: the source bone, which hangs on the body; the others hang on it (tap again to flip its ends).")
     val bone = rig.bone(renaming)

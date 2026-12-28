@@ -130,6 +130,10 @@ Start or end the line outside the picture to cut right through; an end inside th
 its start cuts a piece out. **Free** / **Straight** say how the next one is drawn; tap a cut to pick it, the bin in the list heals
 it. With painted weights on, a new cut also changes the weights once; healing it does not bring them back, undo does.
 
+**Weightless bones.** A weightless bone only joins other bones: they move with it, but it carries nothing of the picture itself.
+Switch it on with **Weightless** in **Tune** (also for several picked bones), or in the bone list of the Bones tab. It is drawn as a
+thin line. With painted weights its share goes to the other bones; switched off again it starts empty (*Weigh new* or paint it).
+
 **Several at once.** Hold a bone or area, or tap the checklist button at the top. The sliders then set all picked ones.
 
 **Weight brush.** *Brush falloff* chooses how the brush fades to its rim; *Alpha* stops it at transparent places.

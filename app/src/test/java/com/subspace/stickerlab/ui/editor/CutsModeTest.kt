@@ -54,5 +54,13 @@ class CutsModeTest : RealEditor() {
         val was = rigNow().weights!!.data
         draw(listOf(0.1f to 0.5f, 0.5f to 0.501f, 0.9f to 0.5f)); assertNotEquals(was, rigNow().weights!!.data)
         vm.undo(); idle(); assertEquals(was, rigNow().weights!!.data); assertTrue(rigNow().cuts.isEmpty())
+        // Tune › Weightless, on and off again
+        vm.setRigTool { it.copy(mode = RigMode.WIRE, selectedBone = "2") }; idle(20)
+        click("Weightless"); idle(20); assertEquals(listOf(false, true), rigNow().bones.map { it.weightless })
+        System.getenv("SHEET_DIR")?.let { dir ->
+            val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(b)); java.io.File(dir, "weightless.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        click("Weightless"); idle(20); assertTrue(rigNow().bones.none { it.weightless })
     }
 }
