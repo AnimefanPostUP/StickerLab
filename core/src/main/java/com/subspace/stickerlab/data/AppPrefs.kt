@@ -320,7 +320,7 @@ data class AppSettings(
         const val DEFAULT_FX_FRAMES = 9
         const val MAX_FX_FRAMES = 36
         const val MIN_PICKER_COLUMNS = 3
-        const val MAX_PICKER_COLUMNS = 8
+        const val MAX_PICKER_COLUMNS = 16
         const val MIN_PREVIEW_PX = 64
         const val MAX_PREVIEW_PX = 256
         const val DEFAULT_PREVIEW_PX = 128

@@ -23,6 +23,13 @@ class MenuSplitTest : RealEditor() {
         prefs.update { it.copy(testInMenu = false, testSplit = false) }; idle(40)
         shot("menu-variants.png")
         sameTiles("Strobe", "Default")
+        // as many per row as there can be: only the pictures, still all in view and as wide as the variants
+        prefs.update { it.copy(pickerColumns = 16) }; idle(40); shot("menu-16.png")
+        sameTiles("Strobe", "Default")
+        val left = find("Hue cycle").boundsInRoot
+        assertTrue("$left", left.width in 14f..24f && find("Strobe").boundsInRoot.top == left.top)
+        prefs.update { it.copy(pickerColumns = 10) }; idle(40); shot("menu-10.png")
+        prefs.update { it.copy(pickerColumns = 4) }; idle(20)
         // the categories in the top bar, the blend button in the room left
         click("Category: Borders"); idle(20); shot("menu-borders.png")
         find("All")
