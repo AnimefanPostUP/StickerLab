@@ -98,7 +98,7 @@ On a single element they work as if the element were round: nearest in its middl
 3. Drag from an output dot (right side of a node) to an input dot (left side) to connect.
    Tap a wire to select it; **+** then inserts a node into that wire.
    **Diagonal** wires (the wire mode's **…**; new node effects start with them) run straight where the way is short, not too
-   steep and free, and curve around cards otherwise. **Rounded** ones do the same between close sockets, level for a tenth of the way at each
+   steep and free, and curve around cards otherwise. **Rounded** ones do the same between close sockets, level only for a short bit at each
    end (*Sloped: off* keeps them upright, with lanes to drag). Curved and straight ones are there too.
    All but the straight ones go round other nodes instead of behind them where there is a way.
 4. While you drag a wire, the field it would go to is lit and named at the top left. Let go in the corner at the top right to

@@ -210,9 +210,9 @@ class NodeGroupsTest {
         assertEquals("too steep", NodeGraph.WIRE_CURVED, look(o, Offset(40f, 200f)).first)
         assertEquals("too far", NodeGraph.WIRE_CURVED, look(o, Offset(500f, 40f)).first)
         assertEquals("backward", NodeGraph.WIRE_CURVED, look(o, Offset(-200f, 40f)).first)
-        // a rounded one goes the same short way, level for a tenth at each end
+        // a rounded one goes the same short way, level for a 25th at each end
         val sh = directCorners(o, Offset(80f, 60f), r, le)
-        assertEquals(listOf(o, Offset(10f, 0f), Offset(70f, 60f), Offset(80f, 60f)), sh)
+        assertEquals(listOf(o, Offset(4f, 0f), Offset(76f, 60f), Offset(80f, 60f)), sh)
         assertTrue(reaches(o, Offset(60f, 200f), r, le, emptyList()) && !reaches(o, Offset(-80f, 60f), r, le, emptyList()))
         val card = androidx.compose.ui.geometry.Rect(100f, -40f, 200f, 60f)
         val (how, round) = look(o, Offset(300f, 0f), card)

@@ -324,8 +324,8 @@ internal fun wireCorners(a: Offset, b: Offset, lane: Float?, style: Int, aSide: 
             listOf(a, Offset(x1, a.y), Offset(x1 + run, b.y), b)
         } else listOf(a, Offset(lx, a.y), Offset(lx, b.y), b)
     } else {
-        val x1 = max(a.x + 16f, lane ?: (a.x + 16f))
-        val x2 = b.x - 16f
+        val x1 = max(a.x + 6f, lane ?: (a.x + 6f))
+        val x2 = b.x - 6f
         val my = if (abs(a.y - b.y) > 60f) (a.y + b.y) / 2f else max(a.y, b.y) + 48f
         listOf(a, Offset(x1, a.y), Offset(x1, my), Offset(x2, my), Offset(x2, b.y), b)
     }
@@ -345,9 +345,9 @@ internal fun reaches(a: Offset, b: Offset, aSide: Int, bSide: Int, others: Colle
     return d.x * na.x + d.y * na.y >= steep && -(d.x * nb.x + d.y * nb.y) >= steep && others.none { cuts(it.deflate(2f), a, b) }
 }
 
-/** The short way of a rounded wire: a tenth of the way straight out of each socket, one line in between. */
+/** The short way of a rounded wire: a 25th of the way straight out of each socket, one line in between. */
 internal fun directCorners(a: Offset, b: Offset, aSide: Int, bSide: Int): List<Offset> {
-    val stub = (b - a).getDistance() * 0.1f
+    val stub = (b - a).getDistance() * 0.04f
     return listOf(a, a + normal(aSide) * stub, b + normal(bSide) * stub, b)
 }
 
@@ -381,7 +381,7 @@ internal fun isFree(l: List<Offset>, boxes: Collection<Rect>): Boolean = l.zipWi
 
 /** Room an orthogonal wire going round cards keeps to them; how far it first runs out of its sockets; what a bend costs, as a detour (canvas dp). */
 private const val ROUND_GAP = 6f
-private const val ROUND_OUT = 10f
+private const val ROUND_OUT = 4f
 private const val ROUND_BEND = 30f
 
 /**
@@ -389,7 +389,8 @@ private const val ROUND_BEND = 30f
  * lines beside the cards in its way. Null: there is none. [spread] (0..3): a little further off the cards.
  */
 internal fun around(a: Offset, b: Offset, aSide: Int, bSide: Int, cards: Collection<Rect>, spread: Int = 0): List<Offset>? {
-    val from = a + normal(aSide) * ROUND_OUT; val to = b + normal(bSide) * ROUND_OUT
+    val run = ROUND_OUT + spread * 1.5f
+    val from = a + normal(aSide) * run; val to = b + normal(bSide) * run
     // a card right beside a socket: only not through it
     val boxes = cards.map { r -> r.inflate(ROUND_GAP).let { if (it.contains(from) || it.contains(to)) r.deflate(2f) else it } }
     // first only the cards in the way of the last try count (few lines to search)
