@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -46,20 +45,23 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.AnimDoc
@@ -71,9 +73,18 @@ import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.Props
 
+/** Where a button is, for the popup it opens. */
+internal class ButtonPlace {
+    private var c: androidx.compose.ui.layout.LayoutCoordinates? = null
+    val mark: Modifier = Modifier.onGloballyPositioned { c = it }
+    /** Its box (px in the root). */
+    fun now(): Rect? = c?.takeIf { it.isAttached }?.boundsInRoot()
+}
+
 /**
  * A PropertyPopup: the small floating variant of a property panel, over the bottom of what it is in. Its top bar moves it and has the button
- * that opens the panel itself ([onOpenPanel]) at the right; what is around the window stays usable.
+ * that opens the panel itself ([onOpenPanel]) at the right; what is around the window stays usable. It appears right under (no room: over) the
+ * button it was opened [from] (px in the root), at the bottom without one.
  */
 @Composable
 internal fun PropertyPopup(
@@ -82,29 +93,47 @@ internal fun PropertyPopup(
     share: Float = 0.6f,
     /** The size of what is in it, its text too. */
     scale: Float = 1f,
+    from: Rect? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    var at by remember { mutableStateOf(Offset.Zero) }
+    /** Where it was dragged to (null: not yet). */
+    var at by remember(from) { mutableStateOf<Offset?>(null) }
+    /** Where its room starts (px in the root) and how big it is, as last laid out. */
+    val laid = remember { arrayOf(Offset.Zero, Offset.Zero) }
+    val apart = with(LocalDensity.current) { 4.dp.toPx() }
     BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
         val room = constraints
-        var size by remember { mutableStateOf(IntSize.Zero) }
-        // from its place at the bottom: up as far as the top, sideways as far as the edges
-        fun inside(o: Offset): Offset {
-            val free = (room.maxWidth - size.width).coerceAtLeast(0).toFloat()
-            val left = if (landscape) -free else -free / 2f
-            return Offset(o.x.coerceIn(left, left + free), o.y.coerceIn(-(room.maxHeight - size.height).coerceAtLeast(0).toFloat(), 0f))
+        /** Its place, kept in the room: where it was dragged to, else by the button, else at the bottom. */
+        fun place(): Offset {
+            val (origin, size) = laid
+            val freeX = (room.maxWidth - size.x).coerceAtLeast(0f)
+            val freeY = (room.maxHeight - size.y).coerceAtLeast(0f)
+            val b = from?.translate(-origin)
+            val p = at ?: if (b == null) Offset(if (landscape) freeX else freeX / 2f, freeY) else {
+                val under = b.bottom + apart
+                Offset(b.center.x - size.x / 2f, if (under <= freeY || b.top - apart < size.y) under else b.top - apart - size.y)
+            }
+            return Offset(p.x.coerceIn(0f, freeX), p.y.coerceIn(0f, freeY))
         }
+        val move by rememberUpdatedState<(Offset) -> Unit> { d -> at = place() + d; at = place() }
         Surface(
             shape = CARD_SHAPE, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 12.dp,
-            modifier = Modifier.align(if (landscape) Alignment.BottomEnd else Alignment.BottomCenter)
-                .offset { inside(at).let { IntOffset(Math.round(it.x), Math.round(it.y)) } }
-                .widthIn(max = maxWidth).heightIn(max = maxHeight * (if (landscape) 0.95f else share)).onSizeChanged { size = it },
+            modifier = Modifier.align(Alignment.TopStart)
+                .layout { m, c ->
+                    val p = m.measure(c)
+                    layout(p.width, p.height) {
+                        laid[0] = coordinates?.positionInRoot() ?: Offset.Zero; laid[1] = Offset(p.width.toFloat(), p.height.toFloat())
+                        val o = place()
+                        p.place(Math.round(o.x), Math.round(o.y))
+                    }
+                }
+                .widthIn(max = maxWidth).heightIn(max = maxHeight * (if (landscape) 0.95f else share)),
         ) {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density * scale, d.fontScale)) { Column(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
                 // Property Popup Top Bar
                 Row(
-                    Modifier.fillMaxWidth().pointerInput(room, landscape) { detectDragGestures { c, d -> c.consume(); at = inside(at + d) } },
+                    Modifier.fillMaxWidth().pointerInput(Unit) { detectDragGestures { c, d -> c.consume(); move(d) } },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Filled.DragIndicator, "Drag to move the window", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
@@ -124,7 +153,7 @@ internal fun PropertyPopup(
  */
 @Composable
 internal fun EffectPropertyPopup(
-    elId: String, modId: String, ui: EditorUi, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>, landscape: Boolean, onOpenPanel: () -> Unit, onClose: () -> Unit,
+    elId: String, modId: String, ui: EditorUi, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>, landscape: Boolean, onOpenPanel: () -> Unit, onClose: () -> Unit, from: Rect? = null,
 ) {
     val doc = ui.doc
     // (another element selected, or the effect gone: closed)
@@ -138,7 +167,7 @@ internal fun EffectPropertyPopup(
     val canLink = latest != null && latest.mods?.singleOrNull()?.type == m.type && latest.sourcePath.isNotEmpty() && latest.sourcePath != path &&
         Props.exists(doc, latest.sourcePath) && Links.compatible(latest.sourcePath, path)
     val favorite = Favorites.of(m)
-    PropertyPopup(m.title, landscape, onOpenPanel, onClose, maxWidth = 300.dp, scale = 0.75f) {
+    PropertyPopup(m.title, landscape, onOpenPanel, onClose, maxWidth = 300.dp, scale = 0.75f, from = from) {
         val favorites = LocalFavorites.current
         val acts = listOfNotNull(
             NodeAction("Copy", Icons.Filled.ContentCopy, ACT_COPY) { vm.copy(path) },
@@ -198,7 +227,7 @@ private fun CompactAction(a: NodeAction, modifier: Modifier) {
  * A tap on the card's … opens it, holding the … the panel itself.
  */
 @Composable
-internal fun NodePropertyPopup(title: String, actions: List<NodeAction>, landscape: Boolean, onOpenPanel: () -> Unit, onClose: () -> Unit) {
+internal fun NodePropertyPopup(title: String, actions: List<NodeAction>, landscape: Boolean, onOpenPanel: () -> Unit, onClose: () -> Unit, from: Rect? = null) {
     if (actions.isEmpty()) { LaunchedEffect(Unit) { onClose() }; return }
     val copy = actions.firstOrNull { it.label == "Node" && it.paste != null }
     val shown = listOfNotNull(
@@ -207,7 +236,7 @@ internal fun NodePropertyPopup(title: String, actions: List<NodeAction>, landsca
         actions.firstOrNull { it.inTitle }?.let { NodeAction(it.label, it.icon) { onClose(); it.run() } },
         actions.firstOrNull { it.label == "Delete" }?.let { NodeAction(it.label, it.icon, it.tint) { onClose(); it.run() } },
     )
-    PropertyPopup(title, landscape, onOpenPanel, onClose, maxWidth = 250.dp, share = 0.95f) {
+    PropertyPopup(title, landscape, onOpenPanel, onClose, maxWidth = 250.dp, share = 0.95f, from = from) {
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { shown.forEach { a -> LabeledAction(a, Modifier.weight(1f), a.run) } }
     }
 }

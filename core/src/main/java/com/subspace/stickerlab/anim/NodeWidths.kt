@@ -52,6 +52,17 @@ class NodeWidths(private val g: NodeGraph, private val prop: (node: String, key:
         return maxOf(own, output(l.from, l.out))
     }
 
+    /** Color output [out] of node [id] has its alpha in it, by the node's switch for it ([NodeLib.CARRY]); through joints and jumps. */
+    fun carries(id: String, out: String, most: Int = 32): Boolean {
+        val n = g.node(id) ?: return false
+        fun into(to: String) = most > 0 && g.links.lastOrNull { it.to == to && it.input == "in" }?.let { carries(it.from, it.out, most - 1) } == true
+        return when (n.type) {
+            NodeLib.REROUTE, NodeGraph.JUMP_IN -> into(id)
+            NodeGraph.JUMP_OUT -> g.nodes.firstOrNull { it.type == NodeGraph.JUMP_IN && it.ref == n.ref && !it.muted }?.let { into(it.id) } == true
+            else -> out == "color" && !n.muted && NodeLib.of(n)?.prop(NodeLib.CARRY) != null && prop(id, NodeLib.CARRY) == 1
+        }
+    }
+
     fun input(id: String, key: String): Int = g.node(id)?.let { input(it, key) } ?: 2
 
     /** What comes into color input [key] of node [id] has a fourth value. */

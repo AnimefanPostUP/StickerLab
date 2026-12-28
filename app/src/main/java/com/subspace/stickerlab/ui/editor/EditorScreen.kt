@@ -483,6 +483,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     LaunchedEffect(hasBones) { if (!hasBones && tab == EditorTab.BONES) tab = EditorTab.MOTION }
     // the effect whose settings are in the compact popup: its element and it
     var effectPopup by remember { mutableStateOf<Pair<String, String>?>(null) }
+    /** The button it was opened from. */
+    var effectPopupFrom by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     BackHandler(enabled = effectPopup != null) { effectPopup = null }
     BackHandler(enabled = curveFor != null) { curveFor = null }
     BackHandler(enabled = rotatePath != null) { vm.commit(); rotatePath = null }
@@ -1048,7 +1050,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                     onAdd = { addEffectOpen = true }, onColor = openPathColor, onPlace = vm::startPlacing,
                                     onTiming = { curveFor = it },
                                     // (again on the same one: closed)
-                                    onPopup = { id -> ui.selected?.let { e -> effectPopup = (e.id to id).takeIf { it != effectPopup } } },
+                                    onPopup = { id, from -> ui.selected?.let { e -> effectPopupFrom = from; effectPopup = (e.id to id).takeIf { it != effectPopup } } },
                                 )
                             }
                             EditorTab.LIBRARY -> {
@@ -1092,7 +1094,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             effectPopup?.takeIf { ui.boneTool == null }?.let { (elId, modId) ->
                 EffectPropertyPopup(
                     elId, modId, ui, vm, slots, landscape,
-                    onOpenPanel = { propPath = Props.mod(elId, modId); effectPopup = null }, onClose = { effectPopup = null },
+                    onOpenPanel = { propPath = Props.mod(elId, modId); effectPopup = null }, onClose = { effectPopup = null }, from = effectPopupFrom,
                 )
             }
             // where the panels hover: over the bottom, in landscape over the panels on the right

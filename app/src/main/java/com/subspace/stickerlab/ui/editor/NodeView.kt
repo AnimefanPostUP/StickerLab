@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -248,6 +249,8 @@ internal class ScopeView(val g: NodeGraph, val scope: String?, layoutOf: (GNode)
 internal data class WireRoute(val l: GLink, val ends: Pair<Offset, Offset>, val corners: List<Offset>, val from: ST, val to: ST, val style: Int, val direct: Boolean = false,
     /** How many lines it is drawn as: a vector's values (2 to 4), else 1. */
     val strands: Int = 1,
+    /** Its color has the alpha in it ([com.subspace.stickerlab.anim.NodeWidths.carries]): a thin gray line goes along. */
+    val alpha: Boolean = false,
 )
 
 /** How many lines a wire of type [t] is drawn as; [values]: how many values the vector in it has. */
@@ -260,7 +263,7 @@ internal class Wires(v: ScopeView, lane: Pair<GLink, Float>?, prop: (String, Str
         val from = NodeCompiler.outType(v.g, l.from, l.out)
         val to = v.g.node(l.to)?.let { NodeLib.of(it)?.input(l.input)?.type }?.takeIf { it != ST.ANY } ?: from
         val (style, corners) = v.route(l, e, lane?.takeIf { it.first.same(l) }?.second ?: l.lane)
-        WireRoute(l, e, corners, from, to, style, v.direct(l, e), strandsOf(from) { widths.output(l.from, l.out) })
+        WireRoute(l, e, corners, from, to, style, v.direct(l, e), strandsOf(from) { widths.output(l.from, l.out) }, from == ST.COLOR && widths.carries(l.from, l.out))
     }
     /** The lane handle of each of [routes] (null: it has no lane): the middle of its upright part. */
     val lanes: List<Offset?> = routes.map { r ->
@@ -597,6 +600,8 @@ internal fun uprightsOf(wires: List<List<Offset>>): Uprights = Uprights(wires.fl
 internal fun DrawScope.drawWire(c: List<Offset>, style: Int, from: Color, to: Color, scale: Float, map: (Offset) -> Offset, others: Uprights?, glow: Color? = null, width: Float = 2.5f, dashed: Boolean = false,
     /** So many thin lines side by side, the [gap]'s color between them. */
     strands: Int = 1, gap: Color = Color.Black,
+    /** A thin gray line along it. */
+    alpha: Boolean = false,
 ) {
     val p = Path()
     if (near(c.first(), c.last())) {
@@ -659,7 +664,30 @@ internal fun DrawScope.drawWire(c: List<Offset>, style: Int, from: Color, to: Co
             own = !own
         }
     }
+    if (alpha && !dashed) {
+        val q = beside(p, (width / 2f + ALPHA_GAP) * scale, 3f * scale)
+        drawPath(q, Color.Black.copy(alpha = 0.35f), style = Stroke(width = (STRAND + 1.4f) * scale))
+        drawPath(q, ALPHA_GRAY, style = Stroke(width = STRAND * scale))
+    }
 }
+
+/** [p] moved [by] px to its right side (seen along it), as straight bits of [step] px. */
+private fun beside(p: Path, by: Float, step: Float): Path {
+    val m = android.graphics.PathMeasure(p.asAndroidPath(), false)
+    val n = (m.length / step.coerceAtLeast(1f)).toInt().coerceIn(1, 600)
+    val at = FloatArray(2); val dir = FloatArray(2)
+    return Path().also { q ->
+        for (i in 0..n) {
+            if (!m.getPosTan(m.length * i / n, at, dir)) continue
+            val x = at[0] - dir[1] * by; val y = at[1] + dir[0] * by
+            if (q.isEmpty) q.moveTo(x, y) else q.lineTo(x, y)
+        }
+    }
+}
+
+/** The alpha that goes along a color's wire: its gray, and how far from the wire's edge it runs (canvas dp). */
+internal val ALPHA_GRAY = Color(0xFF9A9AA2)
+private const val ALPHA_GAP = 2.4f
 
 /** The width of each line of a vector's wire and of the gaps between them (canvas dp). */
 private const val STRAND = 1.1f

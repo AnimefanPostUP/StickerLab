@@ -211,7 +211,7 @@ fun EffectMenu(
     /** Opens the speed curve builder for an effect ("fx:<id>"). */
     onTiming: (String) -> Unit = {},
     /** Opens (or closes) the small variant of an effect's property panel ([EffectPropertyPopup]). */
-    onPopup: (String) -> Unit = {},
+    onPopup: (String, androidx.compose.ui.geometry.Rect?) -> Unit = { _, _ -> },
 ) {
     val el = ui.selected ?: return NoElement()
     if (!el.kind.draws && el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) { Hint("${el.kind.label}s hold no picture: add effects to the elements inside, or put an FX Bundle in it."); return }
@@ -310,7 +310,7 @@ fun EffectMenu(
                     onMenu = { host?.open(Props.mod(el.id, m.id)) }, onTiming = { onTiming("fx:${m.id}") }, dragHandle = handle,
                     sceneBlend = if (m.id == sceneMixId) sceneBlendOf(el, m) else null,
                     onAddBelow = onAdd,
-                    onPopup = { onPopup(m.id) },
+                    onPopup = { onPopup(m.id, it) },
                 )
             }
         }
@@ -399,9 +399,9 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectH
 /** A button in the row under an effect's title: a thin strip to look at, the whole row's height to touch; they share the row's whole width. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, tint: Color = Color.Unspecified, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, tint: Color = Color.Unspecified, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     Box(
-        Modifier.weight(1f).height(BAR_ROW).clip(RoundedCornerShape(6.dp)).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
+        modifier.weight(1f).height(BAR_ROW).clip(RoundedCornerShape(6.dp)).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center,
     ) {
         val ink = tint.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant }.copy(alpha = if (enabled) 1f else 0.38f)
@@ -460,7 +460,7 @@ private fun EffectCard(
     /** The + on the card: opens the add menu; the new effect goes right under this one. */
     onAddBelow: () -> Unit = {},
     /** Opens the small variant of its property panel ([EffectPropertyPopup]); [onMenu] opens the panel itself. */
-    onPopup: () -> Unit = {},
+    onPopup: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
 ) {
     // per element and effect, so it stays put when switching tabs / elements or moving effects
     com.subspace.stickerlab.ui.common.Folds.Init()
@@ -610,7 +610,8 @@ private fun EffectCard(
                     // a Node effect: its editor, also while the card is folded
                     if (m.type == EffectType.NODE_FX && bar.shows(com.subspace.stickerlab.data.FxBarItem.NODES)) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes", tint = CODE_ORANGE) { openNodes(elId, m.id) } }
                     // a tap: the small window; held: the whole property panel
-                    BarButton(Icons.Filled.MoreHoriz, "Variant / copy / paste / link / delete (hold: the whole panel)", onLongClick = onMenu, onClick = onPopup)
+                    val at = remember { ButtonPlace() }
+                    BarButton(Icons.Filled.MoreHoriz, "Variant / copy / paste / link / delete (hold: the whole panel)", at.mark, onLongClick = onMenu) { onPopup(at.now()) }
                 }
             }
         }

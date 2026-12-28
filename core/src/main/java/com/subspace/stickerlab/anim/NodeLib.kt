@@ -220,7 +220,18 @@ object NodeDsl {
 
 /** Every node, by id. */
 object NodeLib {
-    private val defs: List<NodeDef> by lazy { NodeLib1.defs + TextureNodes.defs + NodeLib2.defs + EffectNodes.defs + MotionNodes.defs + FloatCurve.defs + ExtraNodes.defs + DataNodes.defs + ShaderNode.defs + CodeFn.defs }
+    private val defs: List<NodeDef> by lazy { (NodeLib1.defs + TextureNodes.defs + NodeLib2.defs + EffectNodes.defs + MotionNodes.defs + FloatCurve.defs + ExtraNodes.defs + DataNodes.defs + ShaderNode.defs + CodeFn.defs).map { carrying(it) } }
+
+    /** Setting of the nodes that give a color and its alpha: the color has the alpha in it (as ever), or is opaque. On the card it is a switch at the Alpha output. */
+    const val CARRY = "color_alpha"
+
+    private fun carrying(d: NodeDef): NodeDef {
+        if (d.output("color")?.type != ST.COLOR || d.output("alpha")?.type != ST.FLOAT) return d
+        return NodeDef(d.id, d.label, d.cat, d.desc, d.ins, d.outs, d.props + NodeDsl.toggle(CARRY, "Alpha in Color", true), d.shown, d.outLabel, d.zero, d.old) {
+            d.build(this)
+            if (prop(CARRY) == 0) outs["color"]?.let { whole -> outs["color"] = lazy { whole.value.let { V(it.x, it.y, it.z, c(1f)) } } }
+        }
+    }
     private val byId: Map<String, NodeDef> by lazy { defs.associateBy { it.id } }
     /** What there is to add. */
     val all: List<NodeDef> by lazy { defs.filter { !it.old } }

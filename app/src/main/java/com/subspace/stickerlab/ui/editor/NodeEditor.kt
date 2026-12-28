@@ -172,7 +172,7 @@ val LocalNodeEditor = compositionLocalOf<((elId: String, modId: String) -> Unit)
 
 /** The add menu: where the new node goes (canvas dp) and the output it is linked from (dropped wire). */
 /** The actions hover panel: its title, its actions (read while it shows), the clipboard under them. */
-private class ActionReq(val title: String?, val actions: () -> List<NodeAction>, val clipboard: Boolean = false)
+private class ActionReq(val title: String?, val actions: () -> List<NodeAction>, val clipboard: Boolean = false, val from: androidx.compose.ui.geometry.Rect? = null)
 
 /** Where to add a node; [wire]: the selected wire the node goes into (if it can). */
 private data class AddReq(val at: Offset, val from: Pair<String, String>? = null, val into: Pair<String, String>? = null, val wire: GLink? = null)
@@ -449,7 +449,7 @@ internal fun NodeEditor(
     val actionPanel: (String?, () -> List<NodeAction>, Boolean) -> Unit = { t, a, c -> actionReq = ActionReq(t, a, c) }
     /** The small variant of a card's panel. */
     var popupReq by remember { mutableStateOf<ActionReq?>(null) }
-    val nodePopup: (String?, () -> List<NodeAction>) -> Unit = { t, a -> popupReq = ActionReq(t, a) }
+    val nodePopup: (String?, androidx.compose.ui.geometry.Rect?, () -> List<NodeAction>) -> Unit = { t, from, a -> popupReq = ActionReq(t, a, from = from) }
     var stroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
     // landscape: on the right, as tall as the screen; the grip sets its width
     val landscape = LocalLandscape.current
@@ -736,6 +736,9 @@ internal fun NodeEditor(
         val b = socketAt(v, l.to, l.input, true) ?: return null
         return Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f)
     }
+    /** The picked wire with a joint in its middle / made wireless (a pair of jumps), as with the connection mode's tools. */
+    fun jointIn() { selLink?.let { l -> wireMid(l)?.let { at -> ed.setGraph(false) { g -> junction(g, listOf(l to at), sc) } } }; selLink = null }
+    fun jumpIn() { selLink?.let { l -> wireMid(l)?.let { at -> ed.setGraph(false) { jumper(viewNow(), listOf(l to at)) } } }; selLink = null }
 
     /** A wire starts at socket [key] of card [item] (an input: its link picked up, or a wire back to an output). */
     fun startWire(item: String, key0: String, input: Boolean) {
@@ -1076,14 +1079,13 @@ internal fun NodeEditor(
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     // as on the Effects tab: what belongs together over one bracket (here: what is shown)
                     Row(Modifier.padding(end = 4.dp).bracket(Color(0xFFB69DF8)), verticalAlignment = Alignment.CenterVertically) {
-                    // the Node effect on / off (off: the element draws without it)
-                    androidx.compose.material3.Switch(m.on, { v -> ed.change(false) { mm, g -> mm.copy(graph = g, on = v) } }, Modifier.scale(0.75f))
                     // the preview on / off: off = the Output and the scene; on again = what was previewed last
                     // (else the Preview node, else the selected node)
                     val viewOn = graph.view != null
                     graph.view?.let { lastView = it }
                     val canView = viewOn || listOfNotNull(lastView, graph.nodes.firstOrNull { it.type == NodeLib.VIEWER }?.id, selection.singleOrNull()).any { graph.node(it) != null }
-                    ToolButton(
+                    // (only with a Preview node; and while something is previewed, to get back)
+                    if (viewOn || graph.nodes.any { it.type == NodeLib.VIEWER }) ToolButton(
                         if (viewOn) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
                         if (viewOn) "Preview on (tap: back to the Output and the scene)" else "Preview off (tap: preview again)",
                         if (viewOn) Color(0xFFB69DF8) else null, enabled = canView,
@@ -1116,20 +1118,18 @@ internal fun NodeEditor(
                         if (into != null) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 5.dp).size(8.dp).clip(CircleShape).background(Color(0xFFFB923C)).border(1.dp, MaterialTheme.colorScheme.surfaceContainer, CircleShape))
                     }
                     // a wire selected: its shape, in a dropdown
-                    into?.let { l -> WireShapeButton(graph, l, onAll = { st -> ed.setGraph(false) { g -> g.copy(lineStyle = st, links = g.links.map { it.copy(style = -1) }) } }) { st -> ed.setGraph(false) { g -> g.copy(links = g.links.map { if (it.same(l)) it.copy(style = st) else it }) } } }
+                    into?.let { l -> WireShapeButton(graph, l, onJoint = ::jointIn, onJump = ::jumpIn, onAll = { st -> ed.setGraph(false) { g -> g.copy(lineStyle = st, links = g.links.map { it.copy(style = -1) }) } }) { st -> ed.setGraph(false) { g -> g.copy(links = g.links.map { if (it.same(l)) it.copy(style = st) else it }) } } }
                     Row(Modifier.bracket(BLUE)) {
                     ToolButton(Icons.Filled.ContentCopy, when { selSock != null -> "Copy the socket"; mode == EdMode.CONNECT -> "Copy the wire's output"; else -> "Copy" }, BLUE, enabled = selSock != null || if (mode == EdMode.CONNECT) selLink != null else selection.isNotEmpty()) { copySelection() }
                     PasteButton(enabled = NodeClipboard.entries.isNotEmpty()) { paste() }
                     }
                     if (mode == EdMode.SELECT) ToolButton(Icons.Filled.Inventory2, "Pack into a group", GROUP_COLOR, enabled = selection.any { it != SCOPE_IN && it != SCOPE_OUT }) { pack(selection) }
                     ToolButton(Icons.Filled.Delete, if (mode == EdMode.CONNECT || selLink != null) "Delete the wire" else "Delete", RED, enabled = if (mode == EdMode.CONNECT || selLink != null) selLink != null else selection.any { graph.node(it)?.type != NodeLib.OUTPUT }) { deleteSelection() }
-                    if (mode == EdMode.CONNECT) WireActions(graph, ed, onAutoSpace = { ed.setGraph(false) { autoSpace(viewNow()) } }, selLink = selLink, onDisconnect = { deleteSelection() })
-                    else ToolButton(Icons.Filled.MoreHoriz, "Node actions", null) {
-                        actionReq = ActionReq(
-                            selection.singleOrNull()?.let { id -> graph.node(id)?.let { NodeLib.of(it)?.label } ?: graph.group(id)?.name } ?: "Node actions",
-                            { selection.firstOrNull()?.let { actionsFor(it) }.orEmpty() + NodeAction("Prefab", Icons.Filled.BookmarkAdd, group = 10, compact = true) { onSave() } },
-                            clipboard = true,
-                        )
+                    // the canvas's switches: the grid, the nodes' pictures
+                    Box {
+                        var menu by remember { mutableStateOf(false) }
+                        ToolButton(Icons.Filled.MoreVert, "View options", if (grid || menu) MaterialTheme.colorScheme.primary else null) { menu = true }
+                        CanvasMenu(menu, prefs, { change -> appPrefs.update(change) }) { menu = false }
                     }
                     if (mode == EdMode.SELECT) Text("${selection.size} selected", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp))
                     if (mode == EdMode.NORMAL) ToolButton(Icons.Filled.Close, "Close", null) { onClose() }
@@ -1290,7 +1290,7 @@ internal fun NodeEditor(
                             else -> null
                         }
                         drawWire(c, look, if (bad) Color(0xFFE5484D) else from, if (bad) Color(0xFFE5484D) else to, density * zoom, ::toScreen, wires.uprights, glow,
-                            dashed = graph.node(l.to)?.type == NodeLib.VIEWER, strands = r.strands, gap = between)
+                            dashed = graph.node(l.to)?.type == NodeLib.VIEWER, strands = r.strands, gap = between, alpha = r.alpha && !graph.plainWires)
                     }
                     // the preview circle's stub: dotted, from the output to the circle
                     previewMark(graph, view)?.let { (_, at) ->
@@ -1492,11 +1492,15 @@ internal fun NodeEditor(
                 // (hidden while a new wire is held: the add corner is there)
                 if (wire?.fresh != true) Row(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     NodeViewButton(Icons.Filled.FitScreen, "Fit all", MaterialTheme.colorScheme.onSurface, false) { fit() }
-                    // the canvas's switches: the grid, the nodes' pictures
-                    Box {
-                        var menu by remember { mutableStateOf(false) }
-                        NodeViewButton(Icons.Filled.MoreVert, "View options", MaterialTheme.colorScheme.onSurface, grid || menu) { menu = true }
-                        CanvasMenu(menu, prefs, { change -> appPrefs.update(change) }) { menu = false }
+                    // what is selected: its actions; a wire (or the connection mode): the wires'
+                    if (mode == EdMode.CONNECT || selLink != null) WireActions(
+                        graph, ed, onAutoSpace = { ed.setGraph(false) { autoSpace(viewNow()) } }, selLink = selLink, onJoint = ::jointIn, onJump = ::jumpIn, onDisconnect = { deleteSelection() },
+                    ) else NodeViewButton(Icons.Filled.MoreHoriz, "Node actions", MaterialTheme.colorScheme.onSurface, false) {
+                        actionReq = ActionReq(
+                            selection.singleOrNull()?.let { id -> graph.node(id)?.let { NodeLib.of(it)?.label } ?: graph.group(id)?.name } ?: "Node actions",
+                            { selection.firstOrNull()?.let { actionsFor(it) }.orEmpty() + NodeAction("Prefab", Icons.Filled.BookmarkAdd, group = 10, compact = true) { onSave() } },
+                            clipboard = true,
+                        )
                     }
                 }
                 // ---- the big sockets ----
@@ -1562,7 +1566,7 @@ internal fun NodeEditor(
                     androidx.activity.compose.BackHandler { popupReq = null }
                     NodePropertyPopup(
                         r.title ?: "Node", r.actions(), landscape,
-                        onOpenPanel = { actionReq = r; popupReq = null }, onClose = { popupReq = null },
+                        onOpenPanel = { actionReq = r; popupReq = null }, onClose = { popupReq = null }, from = r.from,
                     )
                 }
             }
@@ -1874,7 +1878,7 @@ private fun wireIcon(style: Int) = when (style) {
 
 /** The selected wire's shape: a button with its name, a dropdown of the shapes (or the canvas's, as the other wires). */
 @Composable
-private fun WireShapeButton(graph: NodeGraph, l: GLink, onAll: (Int) -> Unit, onStyle: (Int) -> Unit) {
+private fun WireShapeButton(graph: NodeGraph, l: GLink, onJoint: () -> Unit, onJump: () -> Unit, onAll: (Int) -> Unit, onStyle: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val cur = graph.links.firstOrNull { it.same(l) }?.style ?: -1
     val shown = graph.styleOf(graph.links.firstOrNull { it.same(l) } ?: l)
@@ -1884,6 +1888,9 @@ private fun WireShapeButton(graph: NodeGraph, l: GLink, onAll: (Int) -> Unit, on
             Text("▾", fontSize = 10.sp, maxLines = 1)
         }
         DropdownMenu(open, { open = false }) {
+            DropdownMenuItem(text = { Text("Make a joint", fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Filled.Commit, null, Modifier.size(18.dp), tint = YELLOW) }, onClick = { open = false; onJoint() })
+            DropdownMenuItem(text = { Text("Make a jump", fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Filled.Bolt, null, Modifier.size(18.dp), tint = YELLOW) }, onClick = { open = false; onJump() })
+            androidx.compose.material3.HorizontalDivider()
             NodeGraph.WIRE_NAMES.forEachIndexed { i, name ->
                 DropdownMenuItem(
                     text = { Text((if (cur == i) "● " else "") + name, fontSize = 13.sp) },
@@ -1907,12 +1914,14 @@ private fun WireShapeButton(graph: NodeGraph, l: GLink, onAll: (Int) -> Unit, on
 
 /** The connection mode's "…": how wires are drawn, spacing them, the wire picked. */
 @Composable
-private fun WireActions(graph: NodeGraph, ed: NodeEd, onAutoSpace: () -> Unit, selLink: GLink?, onDisconnect: () -> Unit) {
+private fun WireActions(graph: NodeGraph, ed: NodeEd, onAutoSpace: () -> Unit, selLink: GLink?, onJoint: () -> Unit, onJump: () -> Unit, onDisconnect: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        ToolButton(Icons.Filled.MoreHoriz, "Wire actions", null) { open = true }
+        NodeViewButton(Icons.Filled.MoreHoriz, "Wire actions", YELLOW, open) { open = true }
         if (open) ActionsMenu(
             listOf(
+                NodeAction("Make a joint in it", Icons.Filled.Commit, YELLOW, enabled = selLink != null) { onJoint() },
+                NodeAction("Make a jump of it", Icons.Filled.Bolt, YELLOW, enabled = selLink != null) { onJump() },
                 NodeAction("Diagonal (curved around cards)", Icons.Filled.CallMade, on = graph.lineStyle == NodeGraph.WIRE_DIAGONAL) { ed.setGraph(false) { it.copy(lineStyle = NodeGraph.WIRE_DIAGONAL) } },
                 NodeAction("Rounded orthogonal", Icons.Filled.Route, on = graph.lineStyle == NodeGraph.WIRE_ROUNDED) { ed.setGraph(false) { it.copy(lineStyle = NodeGraph.WIRE_ROUNDED) } },
                 NodeAction("Curved bezier", Icons.Filled.Gesture, on = graph.lineStyle == NodeGraph.WIRE_CURVED) { ed.setGraph(false) { it.copy(lineStyle = NodeGraph.WIRE_CURVED) } },

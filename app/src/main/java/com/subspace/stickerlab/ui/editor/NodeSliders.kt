@@ -223,7 +223,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: Effect, linked: Boolean
         // whole numbers: one down / one up beside the value
         if (int && !horizontal) IntStep(-1) { ed.setParam(key, cur - 1f, false) }
         Text(
-            fmt(value, step) + if (linkedHere) "∿" else "", fontSize = if (compact) 10.sp else 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = textStyle,
+            fmt(value, shownStep(step, s.step)) + if (linkedHere) "∿" else "", fontSize = if (compact) 10.sp else 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = textStyle,
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
             color = when { bounded && (value < s.min || value > s.max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
             // only the value takes taps: tap: the property panel, double tap: reset, hold: type a number
@@ -316,7 +316,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: Effect, linked: Boolean
                         } else v = (v + (if (horizontal) d.x / size.width else -d.y / size.height) * span).coerceIn(rg.start, rg.endInclusive)
                         val shown = if (snapping && span > 0f) (rg.start + ((v - rg.start) / span * 10f).roundToInt() / 10f * span).coerceIn(rg.start, rg.endInclusive)
                         else if (free && step < 1f) freeTidy(v, rate)
-                        else if (step > 0f) (v / step).roundToInt() * step else v
+                        else if (step >= 1f) (v / step).roundToInt() * step else slideTidy(v, span)
                         ed.setParam(key, shown, true)
                     }
                     held = null; snapping = false
@@ -432,7 +432,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: Effect, aLink
         val linkedHere = host?.linked(path) == true || host?.driven(path) == true
         if (isLinked) Icon(Icons.Filled.Link, "Linked", Modifier.size(11.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         else Text(
-            fmt(v, if (s === a) stepA else stepB) + if (linkedHere) "∿" else "", fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = TightText,
+            fmt(v, shownStep(if (s === a) stepA else stepB, s.step)) + if (linkedHere) "∿" else "", fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = TightText,
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
             color = when { v < s.min || v > s.max -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; v != s.def[0] -> primary; else -> MaterialTheme.colorScheme.onSurface },
             modifier = Modifier.combinedClickable(
@@ -519,7 +519,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: Effect, aLink
                             if (d == Offset.Zero) continue
                             ch.consume(); moved = true
                             v = (v + d.x / size.width * span).coerceIn(rg.start, rg.endInclusive)
-                            ed.setParam(key, (v / st).roundToInt() * st, true)
+                            ed.setParam(key, if (st >= 1f) (v / st).roundToInt() * st else slideTidy(v, span), true)
                         }
                         held = null
                         if (moved) ed.commit()
@@ -543,8 +543,17 @@ internal fun intRange(min: Float, max: Float, value: Float): ClosedFloatingPoint
     return if (hi > lo) lo..hi else min..max
 }
 
-/** Float sliders snap to this when dragged (the input's own step when that is coarser). */
+/** What the numbers with a step of their own under this move by when stepped (the input's own step when that is coarser); dragged they are not snapped ([slideTidy]). */
 internal const val FLOAT_SNAP = 0.05f
+
+/** A dragged value [v] on a slider over [span] as a tidy number, finer than the finger can tell: it does not jump from step to step. */
+internal fun slideTidy(v: Float, span: Float): Float {
+    val q = Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(span.coerceAtLeast(1e-6f) / 400.0)))
+    return (Math.round(v / q) * q).toFloat()
+}
+
+/** The step the value of a slider that moves by [step] is written with: fractions with two places at least, more for an input whose [own] step is finer. */
+internal fun shownStep(step: Float, own: Float = 0.01f): Float = if (step >= 1f) step else minOf(own, 0.01f)
 
 /** Input [s] of [n] is set in whole numbers: as switched on the card ([GNode.ints]), else by its own step. */
 internal fun isInt(n: GNode, s: Sock): Boolean = n.ints[s.key] ?: (s.step >= 1f)

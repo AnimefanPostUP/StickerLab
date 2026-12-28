@@ -54,6 +54,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,6 +87,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Visibility
@@ -171,8 +174,9 @@ internal class NodeLayout(
     /** As narrow as what the card holds lets it be: its title, settings beside its outputs, slider columns, vectors. */
     private fun fitWidth(): Float {
         val most = if (fields > 3) FIELDS4_W else 240f
-        val title = 64f + n.title(def?.label ?: n.type).length * 6.4f
-        val outW = if (outs.isEmpty()) 0f else 26f + (outs.maxOfOrNull { it.label.length } ?: 0) * 6.2f
+        // (the Output's title bar has the effect's switch)
+        val title = (if (n.type == NodeLib.OUTPUT) 96f else 64f) + n.title(def?.label ?: n.type).length * 6.4f
+        val outW = if (outs.isEmpty()) 0f else 26f + (outs.maxOfOrNull { it.label.length * 6.2f + if (it.key == "alpha" && def?.prop(NodeLib.CARRY) != null) 15f else 0f } ?: 0f)
         val leftW = when {
             props.any { it.options.isNotEmpty() } || extra -> 104f
             props.isNotEmpty() -> 96f
@@ -447,6 +451,8 @@ internal class NodeLayout(
             val def = NodeLib.of(n) ?: return NodeLayout(n, null, emptyList(), false, emptyList(), emptyList())
             // the Math stack's settings are on its operations' bars
             val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE || def.id == com.subspace.stickerlab.anim.EffectNodes.RGB_CURVES) && (it.key == "n" || it.key.endsWith("_n") || it.key.endsWith("types") || it.key.endsWith("falls") || it.key.endsWith("falls2"))) }
+                // (the alpha in the color: a switch at the Alpha output)
+                .filter { it.key != NodeLib.CARRY }
                 // (whose curve is shown: buttons over it)
                 .filter { def.id != com.subspace.stickerlab.anim.EffectNodes.RGB_CURVES || it.key != "channel" }
                 .filter { def.id != com.subspace.stickerlab.anim.ExtraNodes.SWIZZLE || VEC_PARTS.indexOf(it.key) < swizzle }
@@ -505,8 +511,8 @@ internal class NodeAction(
  */
 internal val LocalActionPanel = androidx.compose.runtime.compositionLocalOf<((title: String?, actions: () -> List<NodeAction>, clipboard: Boolean) -> Unit)?> { null }
 
-/** Opens the small variant of that panel ([NodePropertyPopup]) of a card: its title and actions. */
-internal val LocalNodePopup = androidx.compose.runtime.compositionLocalOf<((title: String?, actions: () -> List<NodeAction>) -> Unit)?> { null }
+/** Opens the small variant of that panel ([NodePropertyPopup]) of a card: its title, the button it is opened from (px in the window's root: it appears beside it) and actions. */
+internal val LocalNodePopup = androidx.compose.runtime.compositionLocalOf<((title: String?, from: androidx.compose.ui.geometry.Rect?, actions: () -> List<NodeAction>) -> Unit)?> { null }
 
 /** The nodes' pictures ([NodeThumbView.stills]) for the cards that show theirs inside ([NodeLayout.pic]). */
 internal val LocalNodeStills = androidx.compose.runtime.compositionLocalOf<Map<String, androidx.compose.ui.graphics.ImageBitmap>> { emptyMap() }
@@ -520,12 +526,13 @@ internal fun CardMenu(actions: () -> List<NodeAction>, tint: Color = Color.White
     var open by remember { mutableStateOf(false) }
     val panel = LocalActionPanel.current
     val popup = LocalNodePopup.current
-    Box {
+    val at = remember { ButtonPlace() }
+    Box(at.mark) {
         androidx.compose.material3.Icon(
             Icons.Filled.MoreHoriz, if (popup != null) "Node options (hold: the whole panel)" else "Node options",
             Modifier.size(size.dp).clip(CircleShape).combinedClickable(
                 onLongClick = if (popup != null && panel != null) ({ panel(title, actions, false) }) else null,
-            ) { if (popup != null) popup(title, actions) else if (panel != null) panel(title, actions, false) else open = true }.padding(2.dp), tint = tint.copy(alpha = 0.9f),
+            ) { if (popup != null) popup(title, at.now(), actions) else if (panel != null) panel(title, actions, false) else open = true }.padding(2.dp), tint = tint.copy(alpha = 0.9f),
         )
         if (open) ActionsMenu(actions(), onDismiss = { open = false }, columns = 2)
     }
@@ -946,6 +953,8 @@ internal fun NodeCard(
                 } else if (ed.graph().view == n.id) androidx.compose.material3.Icon(Icons.Filled.Visibility, "Previewed", Modifier.size(15.dp), tint = Color.White)
                 if (picked) androidx.compose.material3.Icon(Icons.Filled.CheckCircle, "Selected", Modifier.padding(start = 2.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 else {
+                    // the Node effect on / off (off: the element draws without it)
+                    if (n.type == NodeLib.OUTPUT) EffectSwitch(ed.mod().on) { v -> ed.change(false) { mm, g -> mm.copy(graph = g, on = v) } }
                     if (lay.mostack) motionStackActions(lay, ed).let { StackBarButtons("motion", it.paste, it.add) }
                     if (n.type != NodeLib.VIEWER) Text(
                         if (n.collapsed) "▸" else "▾", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f),
@@ -1298,9 +1307,9 @@ internal fun NumField(
                         ed.setParam(key, if (step >= 1f) (v / step).roundToInt() * step else com.subspace.stickerlab.ui.common.freeTidy(v, rate), true)
                         return@detectSliderDrags
                     }
-                    // fractions move as finely as before, snapped to their step; whole numbers by their step
+                    // fractions move finely, not snapped; whole numbers by their step
                     v = (v + dx / density * (if (step >= 1f) step * 0.5f else 0.005f)).let { if (bounded) it.coerceIn(lo, hi) else it }
-                    ed.setParam(key, (v / step).roundToInt() * step, true)
+                    ed.setParam(key, if (step >= 1f) (v / step).roundToInt() * step else slideTidy(v, 1f), true)
                 }
             }
             .padding(horizontal = if (step >= 1f) 3.dp else 5.dp),
@@ -1311,7 +1320,7 @@ internal fun NumField(
             if (step >= 1f) { IntStep(-1) { ed.setParam(key, cur - step, false) }; Spacer(Modifier.width(4.dp)) }
             Text(label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = halo, modifier = Modifier.weight(1f).then(if (onLabel != null) Modifier.clickable(onClick = onLabel) else Modifier))
             Text(
-                fmt(value, step) + if (linkedHere) " ∿" else "", fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = halo,
+                fmt(value, shownStep(step)) + if (linkedHere) " ∿" else "", fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = halo,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 color = when { max - min <= 1000f && (value < min || value > max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
                 textDecoration = TextDecoration.Underline,
@@ -1370,7 +1379,23 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: Effect, linked: Set<Stri
                 horizontalAlignment = Alignment.End,
             ) {
                 for (o in lay.boxOuts) Box(Modifier.height(NodeLayout.ROW.dp), contentAlignment = Alignment.CenterEnd) {
-                    Text(def.outLabel?.invoke(o.key) { k -> ed.prop(n.id, k) } ?: o.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    @Composable
+                    fun name() = Text(def.outLabel?.invoke(o.key) { k -> ed.prop(n.id, k) } ?: o.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (o.key != "alpha" || def.prop(NodeLib.CARRY) == null) name()
+                    else {
+                        // a switch: the color output has the alpha in it too
+                        val on = ed.prop(n.id, NodeLib.CARRY) == 1
+                        Row(
+                            Modifier.fillMaxHeight().clip(nodeCorners(4f)).clickable { ed.setParam(NodeGraph.key(n.id, NodeLib.CARRY), if (on) 0f else 1f, false) },
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Box(Modifier.size(11.dp).clip(nodeCorners(3f)).background(if (on) ALPHA_GRAY else Color.Transparent).border(1.2f.dp, ALPHA_GRAY, nodeCorners(3f)), contentAlignment = Alignment.Center) {
+                                if (on) androidx.compose.material3.Icon(Icons.Filled.Check, "Alpha is in the color too (tap: an opaque color)", Modifier.size(9.dp), tint = Color.White)
+                                else Spacer(Modifier.size(9.dp).semantics { contentDescription = "The color is opaque (tap: with its alpha)" })
+                            }
+                            name()
+                        }
+                    }
                 }
             }
         }
@@ -1412,6 +1437,15 @@ private fun ToggleRow(n: GNode, toggles: List<Prop>, ed: NodeEd) {
         }
     }
 }
+
+/** The switch of the whole Node effect, in the Output's title bar. */
+@Composable
+private fun EffectSwitch(on: Boolean, onChange: (Boolean) -> Unit) = Box(
+    Modifier.padding(horizontal = 2.dp).size(width = 28.dp, height = 16.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.35f))
+        .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape).clickable { onChange(!on) }
+        .semantics { contentDescription = if (on) "Node effect on" else "Node effect off" }.padding(2.5.dp),
+    contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
+) { Box(Modifier.size(11.dp).clip(CircleShape).background(Color.White.copy(alpha = if (on) 1f else 0.7f))) }
 
 /** A setting that is on or off: a small button, lit while on. */
 @Composable

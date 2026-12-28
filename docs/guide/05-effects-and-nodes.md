@@ -102,6 +102,9 @@ On a single element they work as if the element were round: nearest in its middl
    steep and free, and curve around cards otherwise. **Rounded** ones do the same between close sockets, level only for a short bit at each
    end (*Sloped: off* keeps them upright, with lanes to drag). Curved and straight ones are there too.
    The wire of a **vector** is as many thin lines side by side as it has values: two, three or four.
+   A color that has its **alpha** in it has a thin gray line beside its wire: the tick at the *Alpha* output of a node (Element, Picture,
+   Sample image, Color ramp…) puts the alpha into its color, without it the color is opaque.
+   A picked wire's **…** (top right of the canvas, or its shape's menu in the bar) also makes a joint in it or a jump of it.
    All but the straight ones go round other nodes instead of behind them where there is a way.
 4. While you drag a wire, the field it would go to is lit and named at the top left. Let go in the corner at the top right to
    add a node there, or on the smaller eye under it to preview the output. Values marked as **Input** (tap the value; then they are settings of the effect too) have a purple frame.
