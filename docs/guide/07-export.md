@@ -39,9 +39,9 @@ Video has no transparency. A GIF without it cuts at 50 %.
 that does not work on a phone, the app switches to the older way by itself.
 
 **Many at once.** *Export animations…* on the home screen saves several projects as **GIF**, **WebP** or **MP4**, each with its own
-output settings. **Double the frame rate** draws twice the frames in the same length (up to 50 fps for GIF, 120 fps for the others);
-**Only below a frame rate** does that just for animations slower than the number you set. The projects stay as they are. Short loops
-repeat in a video until it is at least 3 seconds long. Effects that read earlier frames count in frames, so their trails get shorter
+output settings. **Resolution** gives all of them the same size (*As set* keeps each project's). **Double the frame rate** draws twice the frames in the same length (up to 50 fps for GIF, 120 fps for the others);
+**Only below a frame rate** does that just for animations slower than the number you set. The projects stay as they are. For MP4,
+**Loops** sets how often every video plays its loop; *Auto* repeats short ones until the video is at least 3 seconds long. Effects that read earlier frames count in frames, so their trails get shorter
 when the rate is doubled (see [Getting started](01-getting-started.md#step-3-back-up-and-move-projects)).
 
 Next: [Feature list →](08-feature-list.md)

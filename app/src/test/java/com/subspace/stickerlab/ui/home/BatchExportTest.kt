@@ -46,14 +46,26 @@ class BatchExportTest : RealEditor() {
         assertSame(slow, b.copy(double = false).output(slow))
     }
 
+    @Test fun theResolution() {
+        val o = OutputSettings(size = 512, delayCs = 5, frames = 20)
+        assertEquals(o.copy(size = 256), BatchOptions(size = 256).output(o))
+        BatchOptions(size = 1024, double = true).output(o).let { assertEquals(1024, it.size); assertEquals(40, it.frames) }
+    }
+
+    @Test fun videoLoops() {
+        val doc = AnimDoc(output = OutputSettings(delayCs = 5, frames = 20)) // 1 s
+        assertEquals(3, BatchOptions().loopsOf(doc)); assertEquals(1, BatchOptions(loops = 1).loopsOf(doc)); assertEquals(8, BatchOptions(loops = 8).loopsOf(doc))
+    }
+
     @Test fun theFilesHaveThem() {
-        val doc = com.subspace.stickerlab.data.Migration.upgrade(AnimDoc.NEW).let { it.copy(output = BatchOptions(double = true).output(OutputSettings(size = 64, frames = 6, delayCs = 5))) }
+        val doc = com.subspace.stickerlab.data.Migration.upgrade(AnimDoc.NEW).let { it.copy(output = BatchOptions(double = true, size = 64).output(OutputSettings( frames = 6, delayCs = 5))) }
         val pic = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.RED) }
         val imgs = doc.elements.associate { it.image to pic }
         val f = File.createTempFile("batch", "")
         try {
             kotlinx.coroutines.runBlocking { GifExport.write(imgs, doc, f) {} }
             assertEquals(12, com.subspace.stickerlab.gif.GifDecoder.decode(f.readBytes()).frames.size)
+            assertEquals(64, android.graphics.BitmapFactory.decodeFile(f.path).width)
             kotlinx.coroutines.runBlocking { GifExport.writeWebp(imgs, doc, f) {} }
             assertEquals(12, String(f.readBytes(), Charsets.ISO_8859_1).split("ANMF").size - 1)
         } finally { f.delete() }
@@ -68,7 +80,7 @@ class BatchExportTest : RealEditor() {
         a.setContent { BatchExportDialog(BatchKind.ANIMATIONS, scopes, "all", "Download", {}, {}, BatchOptions.saved(a)) { _, _, o -> got = o } }
         idle(40); root = a.window.decorView
         inMenu {
-            find("Export 2 GIFs"); click("WebP"); find("Export 2 WebPs"); click("MP4"); find("Export 2 videos")
+            find("Export 2 GIFs"); find("Resolution"); find("As set"); click("WebP"); find("Export 2 WebPs"); assertEquals(0, nodes().count { text(it) == "Loops" }); click("MP4"); find("Export 2 videos"); find("Loops"); find("Auto")
             click("Double the frame rate"); click("Only below a frame rate"); find("Animations slower than 30 fps")
             System.getenv("SHEET_DIR")?.let { dir ->
                 val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
@@ -77,6 +89,6 @@ class BatchExportTest : RealEditor() {
             click("Export 2 videos")
         }
         assertEquals(BatchOptions(ExportFormat.VIDEO, double = true, onlyBelow = true, below = 30), got)
-        got!!.save(a); assertEquals(got, BatchOptions.saved(a))
+        got!!.copy(loops = 4, size = 256).let { it.save(a); assertEquals(it, BatchOptions.saved(a)) }
     }
 }

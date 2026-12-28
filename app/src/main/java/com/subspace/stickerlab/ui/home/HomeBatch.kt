@@ -43,8 +43,10 @@ import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.anim.GifExport
 import com.subspace.stickerlab.data.LabArchive
 import com.subspace.stickerlab.anim.VideoExport
+import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.data.Migration
+import com.subspace.stickerlab.data.OUTPUT_SIZES
 import com.subspace.stickerlab.data.OutputSettings
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.CompactToggle
@@ -66,23 +68,33 @@ internal enum class BatchKind(val title: String, val noun: String) {
 /** How a batch export writes the animations: the format, and twice the frame rate for all or (with [onlyBelow]) those slower than [below] fps. */
 internal data class BatchOptions(
     val format: ExportFormat = ExportFormat.GIF, val double: Boolean = false, val onlyBelow: Boolean = false, val below: Int = 30,
+    /** How often a video plays the loop; 0 = until it is at least 3 s long. */
+    val loops: Int = 0,
+    /** The edge of every animation (px); 0 = as each project is set. */
+    val size: Int = 0,
 ) {
     private val gif get() = format == ExportFormat.GIF
     /** What one file is called ("1 GIF saved"). */
     val noun: String get() = when (format) { ExportFormat.GIF -> "GIF"; ExportFormat.WEBP -> "WebP"; ExportFormat.VIDEO -> "video" }
 
     /** A project's output settings [o] for this export. */
-    fun output(o: OutputSettings): OutputSettings = if (double && (!onlyBelow || o.exportFps(gif) < below - 0.01f)) o.doubled(gif) else o
+    fun output(o: OutputSettings): OutputSettings {
+        val timed = if (double && (!onlyBelow || o.exportFps(gif) < below - 0.01f)) o.doubled(gif) else o
+        return if (size > 0) timed.copy(size = size) else timed
+    }
+
+    /** How often the video of [doc] plays its loop. */
+    fun loopsOf(doc: AnimDoc): Int = if (loops > 0) loops else VideoExport.autoLoops(doc)
 
     fun save(ctx: Context) = ctx.getSharedPreferences("home", Context.MODE_PRIVATE).edit()
-        .putString("batchFormat", format.name).putBoolean("batchDouble", double).putBoolean("batchOnlyBelow", onlyBelow).putInt("batchBelow", below).apply()
+        .putString("batchFormat", format.name).putBoolean("batchDouble", double).putBoolean("batchOnlyBelow", onlyBelow).putInt("batchBelow", below).putInt("batchLoops", loops).putInt("batchSize", size).apply()
 
     companion object {
         /** As chosen last time. */
         fun saved(ctx: Context): BatchOptions = ctx.getSharedPreferences("home", Context.MODE_PRIVATE).let { p ->
             BatchOptions(
                 ExportFormat.entries.firstOrNull { it.name == p.getString("batchFormat", null) } ?: ExportFormat.GIF,
-                p.getBoolean("batchDouble", false), p.getBoolean("batchOnlyBelow", false), p.getInt("batchBelow", 30),
+                p.getBoolean("batchDouble", false), p.getBoolean("batchOnlyBelow", false), p.getInt("batchBelow", 30), p.getInt("batchLoops", 0), p.getInt("batchSize", 0),
             )
         }
     }
@@ -207,7 +219,7 @@ internal suspend fun runBatch(
                             ExportFormat.GIF -> { GifExport.write(imgs, doc, tmp, part); GifExport.fileName(e.title) }
                             ExportFormat.WEBP -> { GifExport.writeWebp(imgs, doc, tmp, part); GifExport.webpName(e.title) }
                             ExportFormat.VIDEO -> {
-                                VideoExport.write(imgs, doc, tmp, VideoExport.autoLoops(doc)) { part(it.written / it.toWrite.toFloat()) }
+                                VideoExport.write(imgs, doc, tmp, options.loopsOf(doc)) { part(it.written / it.toWrite.toFloat()) }
                                 VideoExport.fileName(e.title)
                             }
                         }
@@ -277,12 +289,21 @@ internal fun BatchExportDialog(
                             FilterChip(selected = opts.format == f, onClick = { opts = opts.copy(format = f) }, label = { Text(if (f.video) "MP4" else f.label, maxLines = 1) })
                         }
                     }
+                    CompactSlider(
+                        "Resolution", (OUTPUT_SIZES.indexOf(opts.size) + 1).toFloat(), 0f..OUTPUT_SIZES.size.toFloat(), 0f,
+                        { v -> opts = opts.copy(size = OUTPUT_SIZES.getOrElse(Math.round(v) - 1) { 0 }) }, {},
+                        valueText = { v -> OUTPUT_SIZES.getOrNull(Math.round(v) - 1)?.let { "$it px" } ?: "As set" }, whole = true,
+                    )
+                    if (opts.format.video) CompactSlider(
+                        "Loops", opts.loops.toFloat(), 0f..30f, 0f, { v -> opts = opts.copy(loops = Math.round(v)) }, {},
+                        valueText = { v -> Math.round(v).let { if (it == 0) "Auto" else "$it×" } }, whole = true,
+                    )
                     CompactToggle("Double the frame rate", opts.double) { opts = opts.copy(double = it) }
                     if (opts.double) {
                         CompactToggle("Only below a frame rate", opts.onlyBelow) { opts = opts.copy(onlyBelow = it) }
                         if (opts.onlyBelow) CompactSlider(
                             "Below", opts.below.toFloat(), 5f..OutputSettings.MAX_FREE_FPS.toFloat(), 30f,
-                            { v -> opts = opts.copy(below = Math.round(v)) }, {}, format = "%.0f fps",
+                            { v -> opts = opts.copy(below = Math.round(v)) }, {}, format = "%.0f fps", whole = true,
                         )
                         Text(
                             (if (opts.onlyBelow) "Animations slower than ${opts.below} fps get" else "Every animation gets") +
@@ -313,8 +334,12 @@ internal fun BatchExportDialog(
                 )
                 Text(
                     when (kind) {
-                        BatchKind.ANIMATIONS -> "Each animation is drawn with its own output settings (size, frames, colors), " +
-                            "as Save in the editor does. " + (if (opts.format.video) "Short loops repeat until the video is at least 3 s long; video has no transparency. " else "") + "Big projects take a while."
+                        BatchKind.ANIMATIONS -> "Each animation is drawn with its own output settings (${if (opts.size > 0) "frames, colors" else "size, frames, colors"}), " +
+                            "as Save in the editor does. " + when {
+                                !opts.format.video -> ""
+                                opts.loops == 0 -> "Short loops repeat until the video is at least 3 s long; video has no transparency. "
+                                else -> "Every video plays its loop ${if (opts.loops == 1) "once" else "${opts.loops} times"}; video has no transparency. "
+                            } + "Big projects take a while."
                         BatchKind.PROJECTS -> if (oneFile) "All animations are saved together in one file (${LabArchive.EXT}) with " +
                             "everything they need. Import project files opens it again: each becomes its own project."
                         else "Each animation is saved as its own project file (${LabArchive.EXT}) with everything " +
