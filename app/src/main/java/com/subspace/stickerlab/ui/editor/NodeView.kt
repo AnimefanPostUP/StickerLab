@@ -245,15 +245,22 @@ internal class ScopeView(val g: NodeGraph, val scope: String?, layoutOf: (GNode)
 }
 
 /** A wire shown: link [l], where it starts and ends, its [corners] ([wireCorners]), the [style] it is drawn in ([ScopeView.route]), whether it takes the short way ([directCorners]: it has no lane) and its ends' types ([to]: what comes in, for an input of any type). */
-internal data class WireRoute(val l: GLink, val ends: Pair<Offset, Offset>, val corners: List<Offset>, val from: ST, val to: ST, val style: Int, val direct: Boolean = false)
+internal data class WireRoute(val l: GLink, val ends: Pair<Offset, Offset>, val corners: List<Offset>, val from: ST, val to: ST, val style: Int, val direct: Boolean = false,
+    /** How many lines it is drawn as: a vector's values (2 to 4), else 1. */
+    val strands: Int = 1,
+)
+
+/** How many lines a wire of type [t] is drawn as; [values]: how many values the vector in it has. */
+internal inline fun strandsOf(t: ST, values: () -> Int): Int = if (t == ST.VECTOR) values().coerceIn(2, 4) else 1
 
 /** The wires of [v] with where they run; [lane]: a wire whose lane is being dragged, and where to. */
-internal class Wires(v: ScopeView, lane: Pair<GLink, Float>?) {
+internal class Wires(v: ScopeView, lane: Pair<GLink, Float>?, prop: (String, String) -> Int = { _, _ -> 0 }) {
+    private val widths = com.subspace.stickerlab.anim.NodeWidths(v.g, prop)
     val routes: List<WireRoute> = v.shown().map { (l, e) ->
         val from = NodeCompiler.outType(v.g, l.from, l.out)
         val to = v.g.node(l.to)?.let { NodeLib.of(it)?.input(l.input)?.type }?.takeIf { it != ST.ANY } ?: from
         val (style, corners) = v.route(l, e, lane?.takeIf { it.first.same(l) }?.second ?: l.lane)
-        WireRoute(l, e, corners, from, to, style, v.direct(l, e))
+        WireRoute(l, e, corners, from, to, style, v.direct(l, e), strandsOf(from) { widths.output(l.from, l.out) })
     }
     /** The lane handle of each of [routes] (null: it has no lane): the middle of its upright part. */
     val lanes: List<Offset?> = routes.map { r ->
@@ -587,7 +594,10 @@ internal fun uprightsOf(wires: List<List<Offset>>): Uprights = Uprights(wires.fl
  * [scale] = px per dp; rounded corners, a small hop over the upright parts of other wires
  * ([others]) on its level parts. [glow]: a wide soft line under it (wires of the selection).
  */
-internal fun DrawScope.drawWire(c: List<Offset>, style: Int, from: Color, to: Color, scale: Float, map: (Offset) -> Offset, others: Uprights?, glow: Color? = null, width: Float = 2.5f, dashed: Boolean = false) {
+internal fun DrawScope.drawWire(c: List<Offset>, style: Int, from: Color, to: Color, scale: Float, map: (Offset) -> Offset, others: Uprights?, glow: Color? = null, width: Float = 2.5f, dashed: Boolean = false,
+    /** So many thin lines side by side, the [gap]'s color between them. */
+    strands: Int = 1, gap: Color = Color.Black,
+) {
     val p = Path()
     if (near(c.first(), c.last())) {
         val a = map(c.first()); val b = map(c.last())
@@ -631,14 +641,29 @@ internal fun DrawScope.drawWire(c: List<Offset>, style: Int, from: Color, to: Co
             }
         }
     }
+    // side by side: a wide line with narrower ones in it, in turns the gap's color and its own
+    val many = strands > 1 && !dashed
+    val full = if (many) strands * STRAND + (strands - 1) * STRAND_GAP else width
     val a = map(c.first()); val b = map(c.last())
-    if (glow != null) drawPath(p, glow.copy(alpha = 0.3f), style = Stroke(width = 6.5f * scale, cap = StrokeCap.Round))
-    else if (!dashed) drawPath(p, Color.Black.copy(alpha = 0.35f), style = Stroke(width = (width + 2f) * scale, cap = StrokeCap.Round))
+    if (glow != null) drawPath(p, glow.copy(alpha = 0.3f), style = Stroke(width = max(6.5f, full + 4f) * scale, cap = StrokeCap.Round))
+    else if (!dashed) drawPath(p, Color.Black.copy(alpha = 0.35f), style = Stroke(width = (full + 2f) * scale, cap = StrokeCap.Round))
     val brush = if (from == to) Brush.linearGradient(listOf(from, from)) else Brush.linearGradient(listOf(from, to), start = a, end = b)
     // a wire into the Preview node: dotted (it only shows, it changes nothing)
     val dots = if (dashed) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(0.1f, 6f * scale), 0f) else null
-    drawPath(p, brush, style = Stroke(width = width * scale, cap = StrokeCap.Round, pathEffect = dots))
+    drawPath(p, brush, style = Stroke(width = full * scale, cap = StrokeCap.Round, pathEffect = dots))
+    if (many) {
+        var w = full - 2 * STRAND; var own = false
+        while (w > 0.1f) {
+            if (own) drawPath(p, brush, style = Stroke(width = w * scale)) else drawPath(p, gap, style = Stroke(width = w * scale))
+            w -= 2 * if (own) STRAND else STRAND_GAP
+            own = !own
+        }
+    }
 }
+
+/** The width of each line of a vector's wire and of the gaps between them (canvas dp). */
+private const val STRAND = 1.1f
+private const val STRAND_GAP = 1.2f
 
 /** The box (canvas dp) wire [c] stays inside, a little bigger: a level or upright wire has a size too. */
 internal fun wireBox(c: List<Offset>, style: Int): Rect {

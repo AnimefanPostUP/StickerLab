@@ -1161,6 +1161,8 @@ internal fun NodeEditor(
             val dot = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             val accent = MaterialTheme.colorScheme.primary
             val plain = MaterialTheme.colorScheme.outline
+            /** Between the lines of a vector's wire: the canvas. */
+            val between = bg
             val edNow by rememberUpdatedState(ed)
             val drawing = mode == EdMode.SELECT || (mode == EdMode.CONNECT && connTool != ConnTool.ADJUST)
             Box(
@@ -1259,7 +1261,7 @@ internal fun NodeEditor(
                 val style = graph.lineStyle
                 val selReal = remember(selection, graph, sc) { view.realNodes(selection) }
                 // (the view moves without composing or routing again: only drawing and placing read pan and zoom)
-                val wires by remember(viewState) { androidx.compose.runtime.derivedStateOf { Wires(viewState.value, laneDrag) } }
+                val wires by remember(viewState) { androidx.compose.runtime.derivedStateOf { Wires(viewState.value, laneDrag, ed::prop) } }
                 val routes = wires.routes
                 Canvas(Modifier.fillMaxSize()) {
                     // the dot grid, moving with the canvas
@@ -1275,7 +1277,8 @@ internal fun NodeEditor(
                     }
                     // what of the canvas is on screen, with room for a wire's glow and hops
                     val sight = Rect(toWorld(Offset.Zero), toWorld(Offset(this.size.width, this.size.height))).inflate(12f)
-                    for ((l, _, c, fromType, toType, look) in routes) {
+                    for (r in routes) {
+                        val (l, _, c, fromType, toType, look) = r
                         if (!wireBox(c, look).overlaps(sight)) continue
                         val from = if (graph.plainWires) plain else typeColor(fromType)
                         val to = if (graph.plainWires) plain else typeColor(toType)
@@ -1287,7 +1290,7 @@ internal fun NodeEditor(
                             else -> null
                         }
                         drawWire(c, look, if (bad) Color(0xFFE5484D) else from, if (bad) Color(0xFFE5484D) else to, density * zoom, ::toScreen, wires.uprights, glow,
-                            dashed = graph.node(l.to)?.type == NodeLib.VIEWER)
+                            dashed = graph.node(l.to)?.type == NodeLib.VIEWER, strands = r.strands, gap = between)
                     }
                     // the preview circle's stub: dotted, from the output to the circle
                     previewMark(graph, view)?.let { (_, at) ->
@@ -1444,7 +1447,8 @@ internal fun NodeEditor(
                         val bSide = (w.dst as? Dst.Real)?.let { d -> vv.node(d.node)?.let { if (d.alt) it.altIn ?: it.inSide else it.inSide } } ?: NodeSides.LEFT
                         val own = setOfNotNull((w.src as? Src.Real)?.node, (w.dst as? Dst.Real)?.node).mapNotNull { graph.shownAs(it, sc) }.toSet()
                         val (look, corners) = vv.between(a, b, style, aSide, bSide, own = own)
-                        drawWire(corners, look, c, c, density * zoom, ::toScreen, null)
+                        val strands = (w.src as? Src.Real)?.let { s -> strandsOf(NodeCompiler.outType(graph, s.node, s.out)) { com.subspace.stickerlab.anim.NodeWidths(graph, ed::prop).output(s.node, s.out) } } ?: 1
+                        drawWire(corners, look, c, c, density * zoom, ::toScreen, null, strands = strands, gap = between)
                     }
                 }
                 target?.at?.let { at ->

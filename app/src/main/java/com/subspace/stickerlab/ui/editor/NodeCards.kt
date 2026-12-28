@@ -267,7 +267,7 @@ internal class NodeLayout(
         mstack -> listTop + mathH + FOOT
         mostack -> listTop + NodeMotion.listHeight(n) + FOOT
         hasNodePicker(n) -> listTop + NODE_PICKER_H + FOOT
-        hasCurve(n) -> listTop + CURVE_H + FOOT
+        hasCurve(n) -> listTop + CURVE_H + (if (n.type == com.subspace.stickerlab.anim.EffectNodes.RGB_CURVES) CURVE_PICK_H else 0f) + FOOT
         masked -> listTop + maskH + FOOT
         else -> listTop + FOOT
     }
@@ -447,6 +447,8 @@ internal class NodeLayout(
             val def = NodeLib.of(n) ?: return NodeLayout(n, null, emptyList(), false, emptyList(), emptyList())
             // the Math stack's settings are on its operations' bars
             val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE || def.id == com.subspace.stickerlab.anim.EffectNodes.RGB_CURVES) && (it.key == "n" || it.key.endsWith("_n") || it.key.endsWith("types") || it.key.endsWith("falls") || it.key.endsWith("falls2"))) }
+                // (whose curve is shown: buttons over it)
+                .filter { def.id != com.subspace.stickerlab.anim.EffectNodes.RGB_CURVES || it.key != "channel" }
                 .filter { def.id != com.subspace.stickerlab.anim.ExtraNodes.SWIZZLE || VEC_PARTS.indexOf(it.key) < swizzle }
                 // (with all drawn before it, the layers below are in the picture already)
                 .filter { def.id != com.subspace.stickerlab.data.Grabs.STORE || it.key != com.subspace.stickerlab.data.Grabs.BELOW || prop(n.id, com.subspace.stickerlab.data.Grabs.FROM) != com.subspace.stickerlab.data.Grabs.FROM_ALL }
