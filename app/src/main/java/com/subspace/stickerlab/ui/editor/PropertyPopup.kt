@@ -1,19 +1,25 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -21,6 +27,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.Link
@@ -33,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,11 +49,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -68,6 +80,8 @@ internal fun PropertyPopup(
     title: String, landscape: Boolean, onOpenPanel: () -> Unit, onClose: () -> Unit, maxWidth: Dp = 380.dp,
     /** How much of the room's height it takes at most. */
     share: Float = 0.6f,
+    /** The size of what is in it, its text too. */
+    scale: Float = 1f,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var at by remember { mutableStateOf(Offset.Zero) }
@@ -86,7 +100,8 @@ internal fun PropertyPopup(
                 .offset { inside(at).let { IntOffset(Math.round(it.x), Math.round(it.y)) } }
                 .widthIn(max = maxWidth).heightIn(max = maxHeight * (if (landscape) 0.95f else share)).onSizeChanged { size = it },
         ) {
-            Column(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density * scale, d.fontScale)) { Column(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
                 // Property Popup Top Bar
                 Row(
                     Modifier.fillMaxWidth().pointerInput(room, landscape) { detectDragGestures { c, d -> c.consume(); at = inside(at + d) } },
@@ -98,14 +113,14 @@ internal fun PropertyPopup(
                     MiniButton(Icons.Filled.Close, "Close the window", onClick = onClose)
                 }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
-            }
+            } }
         }
     }
 }
 
 /**
- * An effect's property panel ([PropertyPanel]) squeezed into a small window: copy, paste, duplicate, link, pack, favorite and delete in one row,
- * its variant, and the clipboard. A tap on the … of the effect's bar opens it, holding the … the panel itself.
+ * An effect's property panel ([PropertyPanel]) squeezed into a small window: copy, paste, duplicate, link, pack, favorite and delete in two rows,
+ * its variant, and the last thing copied (all of the clipboard on demand). A tap on the … of the effect's bar opens it, holding the … the panel itself.
  */
 @Composable
 internal fun EffectPropertyPopup(
@@ -123,28 +138,58 @@ internal fun EffectPropertyPopup(
     val canLink = latest != null && latest.mods?.singleOrNull()?.type == m.type && latest.sourcePath.isNotEmpty() && latest.sourcePath != path &&
         Props.exists(doc, latest.sourcePath) && Links.compatible(latest.sourcePath, path)
     val favorite = Favorites.of(m)
-    PropertyPopup(m.title, landscape, onOpenPanel, onClose) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            @Composable
-            fun act(a: NodeAction) = LabeledAction(a, Modifier.weight(1f), a.run)
-            act(NodeAction("Copy", Icons.Filled.ContentCopy, ACT_COPY) { vm.copy(path) })
-            act(NodeAction("Paste", Icons.Filled.ContentPaste, ACT_COPY, enabled = latest != null) { latest?.let { vm.pasteEffectsUnder(it, elId, modId) } })
-            act(NodeAction("Duplicate", Icons.Filled.LibraryAdd, ACT_COPY) { vm.duplicateMod(modId) })
+    PropertyPopup(m.title, landscape, onOpenPanel, onClose, maxWidth = 300.dp, scale = 0.75f) {
+        val favorites = LocalFavorites.current
+        val acts = listOfNotNull(
+            NodeAction("Copy", Icons.Filled.ContentCopy, ACT_COPY) { vm.copy(path) },
+            NodeAction("Paste", Icons.Filled.ContentPaste, ACT_COPY, enabled = latest != null) { latest?.let { vm.pasteEffectsUnder(it, elId, modId) } },
+            NodeAction("Duplicate", Icons.Filled.LibraryAdd, ACT_COPY) { vm.duplicateMod(modId) },
             // (a link of all of the element's effects is undone in the panel)
-            if (into != null) act(NodeAction("Unlink", Icons.Filled.LinkOff, ACT_LINK) { if (into.target == path) vm.removeLink(into.id) else onOpenPanel() })
-            else act(NodeAction("Link", Icons.Filled.Link, ACT_LINK, enabled = canLink) { latest?.let { vm.linkFrom(it, path) } })
-            if (el.kind != ElementKind.FX_BUNDLE && elId != AnimDoc.CAMERA_ID) act(NodeAction("Pack", Icons.Filled.Inventory2, GROUP_COLOR) { vm.packMods(elId, listOf(modId)); onClose() })
-            if (favorite != null) {
-                val on = favorite in LocalFavorites.current
-                act(NodeAction("Favorite", if (on) Icons.Filled.Star else Icons.Filled.StarBorder, FavoriteGold) { vm.toggleFavorite(favorite) })
+            if (into != null) NodeAction("Unlink", Icons.Filled.LinkOff, ACT_LINK) { if (into.target == path) vm.removeLink(into.id) else onOpenPanel() }
+            else NodeAction("Link", Icons.Filled.Link, ACT_LINK, enabled = canLink) { latest?.let { vm.linkFrom(it, path) } },
+            if (el.kind != ElementKind.FX_BUNDLE && elId != AnimDoc.CAMERA_ID) NodeAction("Pack", Icons.Filled.Inventory2, GROUP_COLOR) { vm.packMods(elId, listOf(modId)); onClose() } else null,
+            favorite?.let { f -> NodeAction("Favorite", if (f in favorites) Icons.Filled.Star else Icons.Filled.StarBorder, FavoriteGold) { vm.toggleFavorite(f) } },
+            NodeAction("Delete", Icons.Filled.Delete, DANGER) { vm.deleteMod(modId); onClose() },
+        )
+        // in two rows
+        acts.chunked((acts.size + 1) / 2).let { rows -> rows.forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                row.forEach { CompactAction(it, Modifier.weight(1f)) }
+                repeat(rows[0].size - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            act(NodeAction("Delete", Icons.Filled.Delete, DANGER) { vm.deleteMod(modId); onClose() })
-        }
+        } }
         if (m.type != EffectType.NODE_FX) VariantRow(vm, m) { v -> vm.applyVariant(elId, modId, v) }
         if (into != null) Text(
             "Follows " + Props.label(doc, into.source), fontSize = 11.sp, color = MaterialTheme.colorScheme.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        if (entries.isNotEmpty()) ActionBox("Clipboard", ACT_COPY, Modifier.fillMaxWidth()) { entries.forEach { ClipboardRow(it, path, doc, vm) } }
+        // the last thing copied; the older ones on demand
+        var all by remember { mutableStateOf(false) }
+        if (entries.isNotEmpty()) ActionBox(null, ACT_COPY, Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("CLIPBOARD", Modifier.weight(1f).padding(start = 4.dp), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, color = ACT_COPY)
+                if (entries.size > 1) Row(
+                    Modifier.fillMaxHeight().clip(RoundedCornerShape(8.dp)).clickable { all = !all }.padding(start = 8.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (all) "Show less" else "Show all (${entries.size})", fontSize = 11.sp, color = ACT_COPY, maxLines = 1)
+                    Icon(if (all) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, Modifier.size(18.dp), tint = ACT_COPY)
+                }
+            }
+            (if (all) entries else entries.take(1)).forEach { ClipboardRow(it, path, doc, vm) }
+        }
+    }
+}
+
+/** An action as its icon beside its name. */
+@Composable
+private fun CompactAction(a: NodeAction, modifier: Modifier) {
+    val ink = (a.tint ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = if (a.enabled) 1f else 0.38f)
+    Row(
+        modifier.height(38.dp).clip(RoundedCornerShape(10.dp)).background(ink.copy(alpha = 0.08f)).clickable(enabled = a.enabled, onClick = a.run).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(a.icon, null, Modifier.size(18.dp), tint = ink)
+        Text(a.label, Modifier.padding(start = 4.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (a.enabled) 1f else 0.38f))
     }
 }
 

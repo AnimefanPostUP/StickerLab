@@ -41,7 +41,8 @@ On each effect card:
 - **↑ ↓**: move it in the stack (hold: all the way to the top / bottom).
 - **Animated preview** (left in the header): the effect with its current settings, playing 9 frames of the loop. A tap shows it bigger,
   with the number of frames (1 to 36) and *Only this effect* (off: with the element's other effects).
-- **…**: a small window with copy, paste, duplicate, link, pack, favorite, delete, the variant and the clipboard. Drag its bar to move it; the
+- **…**: a small window with copy, paste, duplicate, link, pack, favorite, delete, the variant and what was copied last (*Show all* opens the
+  rest of the clipboard). Drag its bar to move it; the
   button at its top right opens the whole panel. **Holding …** opens the whole panel directly.
 - What the cards show is set in the **…** of the whole list › *Shown on the effect bars*, by their icons and colors.
 - **Switch**: turn it off without deleting it.

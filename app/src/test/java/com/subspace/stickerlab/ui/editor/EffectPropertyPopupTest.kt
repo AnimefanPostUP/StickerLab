@@ -20,8 +20,15 @@ class EffectPropertyPopupTest : RealEditor() {
         open(Migration.upgrade(AnimDoc.NEW).let { d -> d.updateElement(d.elements.first().id) { it.copy(mods = listOf(glow)) } })
         click("Variant / copy"); find("Open the whole property panel"); find("Variant: ")
         click("Copy", 1); find("CLIPBOARD"); find("Overwrite this effect"); shot("popup.png")
-        // in one row
+        // in two rows
         near(find("Pack").boundsInRoot.top, find("Delete").boundsInRoot.top, 2f)
+        assertTrue(find("Pack").boundsInRoot.top > nodes().filter { text(it).startsWith("Duplicate") && !it.boundsInRoot.isEmpty }.map { it.boundsInRoot }.first { it.top > find("Drag to move the window").boundsInRoot.top && it.left > find("Drag to move the window").boundsInRoot.left }.bottom)
+        // the clipboard: the last copy, the others on demand
+        assertEquals(0, count("Show all")); assertEquals(1, count("Add as new effect"))
+        Thread.sleep(5); click("Copy", 1); idle(20)
+        find("Show all (2)"); assertEquals(1, count("Add as new effect")); shot("popup-one.png")
+        click("Show all (2)"); assertEquals(2, nodes().count { text(it).startsWith("Add as new effect") }); shot("popup-all.png")
+        click("Show less"); assertEquals(1, count("Add as new effect"))
         // moved by its bar, to the top at most
         val g = find("Drag to move the window").boundsInRoot.center
         drag(g.x, g.y, 0f, -150f); near(g.y - 150f, find("Drag to move the window").boundsInRoot.center.y, 30f)
