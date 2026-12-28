@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.common
 
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
@@ -445,7 +446,8 @@ fun CompactSlider(
         changed -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    if (SliderLook.compact) {
+    val squeezed = LocalSqueezed.current
+    if (SliderLook.compact || squeezed) {
         val c = MaterialTheme.colorScheme
         val accent = sk.tint?.let { androidx.compose.ui.graphics.lerp(c.primary, it, sk.mix) } ?: c.primary
         val span = range.endInclusive - range.start
@@ -454,7 +456,7 @@ fun CompactSlider(
         // the name and value stand at the top, partly on the track's picture: with a halo
         val halo = androidx.compose.material3.LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(c.surface, androidx.compose.ui.geometry.Offset.Zero, 4f))
         Row(
-            Modifier.packable().fillMaxWidth().padding(vertical = 1.dp).height(28.dp).clip(shape)
+            Modifier.packable().fillMaxWidth().padding(vertical = if (squeezed) 0.dp else 1.dp).height(if (squeezed) 26.dp else 28.dp).clip(shape)
                 .background(c.surfaceVariant.copy(alpha = 0.45f))
                 .then(if (sk.tint != null) Modifier.background(sk.tint.copy(alpha = sk.bg)) else Modifier)
                 .drawBehind {
@@ -785,10 +787,11 @@ fun FillSlider(
 fun CompactToggle(label: String, value: Boolean, icon: ImageVector? = null, title: String? = null, onChange: (Boolean) -> Unit) {
     // the whole row is a button (tap anywhere), the switch on the right shows the state
     val shape = RoundedCornerShape(10.dp)
+    val squeezed = LocalSqueezed.current && title == null
     // with a title: a bold name, the description below it (the row grows to fit)
-    val size = if (title == null) Modifier.height(38.dp) else Modifier.heightIn(min = 38.dp).padding(vertical = 5.dp)
+    val size = if (squeezed) Modifier.height(26.dp) else if (title == null) Modifier.height(38.dp) else Modifier.heightIn(min = 38.dp).padding(vertical = 5.dp)
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(shape)
+        (if (squeezed) Modifier.packable().fillMaxWidth() else Modifier.fillMaxWidth().padding(vertical = 2.dp)).clip(shape)
             .background(
                 if (value) MaterialTheme.colorScheme.secondaryContainer
                 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -804,7 +807,7 @@ fun CompactToggle(label: String, value: Boolean, icon: ImageVector? = null, titl
         }
         val fg = if (value) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
         if (title == null) {
-            Text(label, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 13.sp, maxLines = 2, color = fg)
+            Text(label, Modifier.weight(1f), fontSize = if (squeezed) 11.sp else 12.sp, lineHeight = if (squeezed) 12.sp else 13.sp, maxLines = 2, color = fg)
         } else {
             androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = fg)
@@ -812,7 +815,7 @@ fun CompactToggle(label: String, value: Boolean, icon: ImageVector? = null, titl
             }
         }
         // state only: the row handles the tap
-        Switch(value, null, Modifier.scale(0.7f))
+        Switch(value, null, if (squeezed) Modifier.size(width = 34.dp, height = 26.dp).wrapContentSize(unbounded = true).scale(0.55f) else Modifier.scale(0.7f))
     }
 }
 

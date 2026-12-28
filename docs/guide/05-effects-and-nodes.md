@@ -42,6 +42,8 @@ On each effect card:
 - **⋮**: copy, duplicate, pack, delete, link (see below).
 - **Frames preview** (grid icon): the effect with its current settings as tiles over the loop, 9 (3 × 3) at first.
   *Frames shown* sets 1 to 36; a tap on a tile goes to that frame. *Only this effect* draws it without the element's other effects.
+- **Compact settings** (small window icon): all of the effect's settings in a small window, squeezed together with two sliders or switches
+  side by side. Drag its grip to move it; the preview and everything around it stay usable. ✕ or back closes it.
 - Which buttons the cards show is set in the **⋮** of the whole list › *Shown on the effect bars*, by their icons and colors.
 - **Switch**: turn it off without deleting it.
 - **Tabs** inside the card (**Look**, **Mix · Color**, **Motion · Place**): groups of settings,

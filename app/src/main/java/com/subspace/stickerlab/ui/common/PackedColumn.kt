@@ -18,6 +18,9 @@ import androidx.compose.ui.unit.dp
 /** The "Pack sliders" app setting: [PackedColumn]s put two [packable] items side by side. */
 val LocalPackSliders = compositionLocalOf { false }
 
+/** Settings squeezed together (an effect's compact popup): low sliders and switches, two of them side by side. */
+val LocalSqueezed = compositionLocalOf { false }
+
 private object PackData
 
 private object PackModifier : ParentDataModifier {
@@ -41,7 +44,7 @@ private object PackScope : ColumnScope {
  */
 @Composable
 fun PackedColumn(modifier: Modifier = Modifier, spacing: Dp = 2.dp, content: @Composable ColumnScope.() -> Unit) {
-    val pack = LocalPackSliders.current
+    val pack = LocalPackSliders.current || LocalSqueezed.current
     Layout(content = { PackScope.content() }, modifier = modifier) { ms, c ->
         val gap = spacing.roundToPx()
         val side = 4.dp.roundToPx()

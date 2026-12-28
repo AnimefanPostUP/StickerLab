@@ -490,6 +490,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     val hasBones = ui.selected?.mods?.any { it.type == com.subspace.stickerlab.data.ModType.BEND } == true
     val tabs = EditorTab.entries.filter { it != EditorTab.BONES || hasBones }
     LaunchedEffect(hasBones) { if (!hasBones && tab == EditorTab.BONES) tab = EditorTab.MOTION }
+    // the effect whose settings are in the compact popup: its element and it
+    var fxPopup by remember { mutableStateOf<Pair<String, String>?>(null) }
+    BackHandler(enabled = fxPopup != null) { fxPopup = null }
     BackHandler(enabled = curveFor != null) { curveFor = null }
     BackHandler(enabled = rotatePath != null) { vm.commit(); rotatePath = null }
     BackHandler(enabled = nodeEdit != null) { nodeEdit = null }
@@ -1061,6 +1064,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                     ui, vm, slots[ClipKind.EFFECT].orEmpty(),
                                     onAdd = { addEffectOpen = true }, onColor = openPathColor, onPlace = vm::startPlacing,
                                     onTiming = { curveFor = it },
+                                    onPopup = { id -> ui.selected?.let { fxPopup = it.id to id } },
                                 )
                             }
                             EditorTab.RESOURCES -> {
@@ -1099,6 +1103,15 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 }
                 }
                 }
+            }
+            // an effect's compact settings: under the panels that open from it (colors, a value's menu, curves)
+            fxPopup?.takeIf { ui.rigTool == null }?.let { (elId, modId) ->
+                CompositionLocalProvider(LocalPropHost provides propHost, LocalBlendPreviews provides vm) { ProvideNodeEditor({ nodeEdit = it }) {
+                    FxPopup(
+                        elId, modId, ui, vm, landscape, onColor = openPathColor, onPlace = vm::startPlacing,
+                        onTiming = { curveFor = it }, onAdd = { addEffectOpen = true }, onClose = { fxPopup = null },
+                    )
+                } }
             }
             // where the panels hover: over the bottom, in landscape over the panels on the right
             val panelPlace = if (landscape) Modifier.align(Alignment.BottomEnd).width(sidePanelWidth(prefs)) else Modifier.align(Alignment.BottomCenter)

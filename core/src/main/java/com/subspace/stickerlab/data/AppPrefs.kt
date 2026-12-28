@@ -55,6 +55,7 @@ enum class FxBarItem(val label: String, val on: Boolean = true) {
     CAMERA_STATIC("Camera static", false),
     NODES("Edit nodes"),
     FRAMES("Frames preview"),
+    COMPACT("Compact settings"),
 }
 
 /** What a motion's bar can show besides its name and menu ([on]: shown unless switched off, [AppSettings.motionBar]). */

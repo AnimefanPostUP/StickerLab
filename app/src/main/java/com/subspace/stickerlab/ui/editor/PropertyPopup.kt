@@ -3,6 +3,7 @@ package com.subspace.stickerlab.ui.editor
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.SwapVert
@@ -385,6 +386,7 @@ private fun barLook(i: com.subspace.stickerlab.data.FxBarItem): Pair<ImageVector
     com.subspace.stickerlab.data.FxBarItem.CAMERA_STATIC -> Icons.Filled.Videocam to Color.Unspecified
     com.subspace.stickerlab.data.FxBarItem.NODES -> Icons.Filled.AccountTree to CODE_ORANGE
     com.subspace.stickerlab.data.FxBarItem.FRAMES -> Icons.Filled.Apps to Color.Unspecified
+    com.subspace.stickerlab.data.FxBarItem.COMPACT -> Icons.Filled.PictureInPictureAlt to Color.Unspecified
 }
 
 /** The same for a motion's bar. */
