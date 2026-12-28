@@ -347,7 +347,8 @@ fun PreviewCanvas(
             style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
         )
         val box = overlay.box?.takeIf { boxOn && !eyedrop }
-        if (!eyedrop) drawOverlay((if (showRig) overlay else overlay.copy(rig = null)).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing)
+        // (bones hidden: cuts being drawn still show)
+        if (!eyedrop) drawOverlay((if (showRig) overlay else overlay.copy(rig = overlay.rig?.takeIf { it.cutting }?.copy(joints = emptyList(), bones = emptyList(), weights = null))).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing)
         if (box != null) drawTransformBox(BoxOnScreen(box, r, size, density), accent)
         if (emitter != EmitterEdit.NONE && !eyedrop) overlay.emitter?.let { drawEmitter(EmitterOnScreen(it, emitter, r, density)) }
     }
@@ -563,7 +564,20 @@ private fun DrawScope.drawRig(rig: RigMarks, pt: (Float, Float) -> Offset, accen
         drawPath(path, Color.Black.copy(alpha = 0.55f), style = Stroke((if (area.selected) 5.5f else 4f).dp.toPx()))
         drawPath(path, col, style = Stroke((if (area.selected) 3.5f else 2f).dp.toPx()))
     }
-    if (rig.lasso.size > 1) {
+    fun open(line: List<Pair<Float, Float>>) = Path().apply { line.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
+    // the cuts in the picture: strong while they are drawn, else a hint
+    val strong = rig.mode == RigMode.SPLIT
+    val dashes = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx()))
+    fun cut(line: List<Pair<Float, Float>>, picked: Boolean) {
+        val path = open(line)
+        val k = if (strong) 1f else 0.6f
+        if (picked) drawPath(path, PICKED, style = Stroke(7.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(path, Color.Black.copy(alpha = 0.6f * k), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(path, Color(0xFFFF5252).copy(alpha = k), style = Stroke(2.dp.toPx(), pathEffect = dashes))
+    }
+    rig.cuts.forEach { (line, picked) -> cut(line, picked) }
+    if (rig.cutting) { if (rig.lasso.size > 1) cut(rig.lasso, false) }
+    else if (rig.lasso.size > 1) {
         val path = closed(rig.lasso)
         drawPath(path, (rig.lassoColor?.let { Color(it) } ?: accent).copy(alpha = 0.25f))
         drawPath(path, Color.Black.copy(alpha = 0.5f), style = Stroke(3.5.dp.toPx()))

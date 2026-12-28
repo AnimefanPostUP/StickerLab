@@ -9,16 +9,17 @@ object MeshWeights {
     @Volatile var on = true
 
     private const val KEEP = 24
-    private val kept = object : LinkedHashMap<Any, FloatArray>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, FloatArray>?) = size > KEEP
+    private val kept = object : LinkedHashMap<Any, Any>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, Any>?) = size > KEEP
     }
 
     /** What [make] gives for [pose]'s rig, the blend [smooth] and the mesh's place [at] (read only). */
-    fun of(pose: RigPose, smooth: Float, at: FloatArray, make: () -> FloatArray): FloatArray {
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> of(pose: RigPose, smooth: Float, at: FloatArray, make: () -> T): T {
         val skin = pose.skin?.let { it.key ?: return make() }
         if (!on) return make()
         val key = listOf(pose.tree, pose.s, smooth, skin, at.asList())
-        synchronized(kept) { kept[key] }?.let { return it }
+        synchronized(kept) { kept[key] }?.let { return it as T }
         return make().also { synchronized(kept) { kept[key] = it } }
     }
 }

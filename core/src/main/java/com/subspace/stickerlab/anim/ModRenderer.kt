@@ -367,7 +367,7 @@ abstract class Effects(val w: Int, val h: Int) {
     abstract fun wave(m: VisualMod, ctx: ModContext, c: Canvas): Out
 
     /** The part [x0]..[x1] × [y0]..[y1] of [layer] drawn on a [g] × [g] mesh through [verts] (Bend). */
-    abstract fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray)
+    abstract fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray, torn: TornMesh? = null)
 
     /**
      * [layer]'s pixels (straight ARGB, [w] × [h], row by row); the GPU backend reads it back first.
@@ -2166,7 +2166,6 @@ abstract class Effects(val w: Int, val h: Int) {
         val x1 = min(w, kotlin.math.ceil(r.right).toInt()); val y1 = min(h, kotlin.math.ceil(r.bottom).toInt())
         if (x1 - x0 < 2 || y1 - y0 < 2) return Out.NONE
         val g = if (pose.skin != null) MESH_FINE else MESH
-        val verts = FloatArray((g + 1) * (g + 1) * 2)
         val inv = Matrix().also { if (!pose.world.invert(it)) return Out.NONE }
         val nb = pose.tree.size + 1
         val wt = FloatArray(nb)
@@ -2177,10 +2176,17 @@ abstract class Effects(val w: Int, val h: Int) {
         val iv = FloatArray(9).also { inv.getValues(it) }
         val wv = FloatArray(9).also { pose.world.getValues(it) }
         val bv = Array(pose.tree.size) { FloatArray(9).also { v -> pose.bones[it].getValues(v) } }
+        val area = floatArrayOf(x0.toFloat(), y0.toFloat(), x1.toFloat(), y1.toFloat())
+        // cuts in the picture: the mesh comes apart there
+        val torn = pose.skin?.takeIf { it.cuts.isNotEmpty() }?.let { sk ->
+            MeshWeights.of(pose, -1f, floatArrayOf(*area, *iv)) { listOf(TornMesh.of(sk.cuts, pose.s, g, x0, y0, x1, y1, wv, iv, sk, nb - 1)) }[0]
+        }
+        val corners = torn?.let { it.from.size / 2 } ?: ((g + 1) * (g + 1))
+        val verts = FloatArray(corners * 2)
         fun affine(v: FloatArray) = v[6] == 0f && v[7] == 0f && v[8] == 1f
         if (affine(iv) && affine(wv) && bv.all { affine(it) }) {
             // the points and their weights: the same in every frame while the element stays where it is
-            val at = MeshWeights.of(pose, smooth, floatArrayOf(x0.toFloat(), y0.toFloat(), x1.toFloat(), y1.toFloat(), *iv)) { FloatArray((g + 1) * (g + 1) * (nb + 2)).also { all ->
+            val at = torn?.at ?: MeshWeights.of(pose, smooth, floatArrayOf(*area, *iv)) { FloatArray((g + 1) * (g + 1) * (nb + 2)).also { all ->
                 var i = 0
                 for (yy in 0..g) for (xx in 0..g) {
                     val gx = x0 + (x1 - x0) * xx / g.toFloat(); val gy = y0 + (y1 - y0) * yy / g.toFloat()
@@ -2191,7 +2197,7 @@ abstract class Effects(val w: Int, val h: Int) {
                 }
             } }
             var k = 0; var o = 0
-            repeat((g + 1) * (g + 1)) {
+            repeat(corners) {
                 val px = at[o]; val py = at[o + 1]
                 var dx = 0f; var dy = 0f
                 for (b in bv.indices) {
@@ -2205,14 +2211,16 @@ abstract class Effects(val w: Int, val h: Int) {
                 val qx = px + dx; val qy = py + dy
                 verts[k++] = wv[0] * qx + wv[1] * qy + wv[2]; verts[k++] = wv[3] * qx + wv[4] * qy + wv[5]
             }
-            drawMesh(c, ctx.layer, x0, y0, x1, y1, g, verts)
+            drawMesh(c, ctx.layer, x0, y0, x1, y1, g, verts, torn)
             return Out.DRAWN_NO_CLIP
         }
         var i = 0
-        for (yy in 0..g) for (xx in 0..g) {
+        for (n in 0 until corners) {
+            val xx = n % (g + 1); val yy = n / (g + 1)
             p[0] = x0 + (x1 - x0) * xx / g.toFloat(); p[1] = y0 + (y1 - y0) * yy / g.toFloat()
             inv.mapPoints(p)
-            if (pose.skin != null) pose.skin.weights(p[0], p[1], wt) else Jiggle.weights(pose.tree, p[0], p[1], pose.s, smooth, wt)
+            if (torn != null) { val o = n * (nb + 2); p[0] = torn.at[o]; p[1] = torn.at[o + 1]; torn.at.copyInto(wt, 0, o + 2, o + 2 + nb) }
+            else if (pose.skin != null) pose.skin.weights(p[0], p[1], wt) else Jiggle.weights(pose.tree, p[0], p[1], pose.s, smooth, wt)
             // the body (last weight) stays; every bone moves the point by its turn
             var dx = 0f; var dy = 0f
             for (b in pose.tree.indices) {
@@ -2225,7 +2233,7 @@ abstract class Effects(val w: Int, val h: Int) {
             pose.world.mapPoints(p)
             verts[i++] = p[0]; verts[i++] = p[1]
         }
-        drawMesh(c, ctx.layer, x0, y0, x1, y1, g, verts)
+        drawMesh(c, ctx.layer, x0, y0, x1, y1, g, verts, torn)
         return Out.DRAWN_NO_CLIP
     }
 
@@ -2625,7 +2633,14 @@ class ModRenderer(w: Int, h: Int) : Effects(w, h) {
         return Out.DRAWN_NO_CLIP
     }
 
-    override fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray) {
+    override fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray, torn: TornMesh?) {
+        if (torn != null) {
+            paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
+            paint.shader = android.graphics.BitmapShader(layer.bitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+            c.drawVertices(Canvas.VertexMode.TRIANGLES, verts.size, verts, 0, torn.from, 0, null, 0, torn.idx, 0, torn.idx.size, paint)
+            paint.shader = null
+            return
+        }
         val crop = Bitmap.createBitmap(layer.bitmap, x0, y0, x1 - x0, y1 - y0)
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
         c.drawBitmapMesh(crop, g, g, verts, 0, null, 0, paint)

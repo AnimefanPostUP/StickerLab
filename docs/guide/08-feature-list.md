@@ -56,6 +56,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - Joints and bones with floppiness, stiffness, springiness, stretch and angle limit
 - **Lasso areas:** parts with settings of their own and a soft blend to their neighbors
 - Bones stop at transparent gaps (*Cut at gaps*)
+- **Cuts:** lines drawn into the picture that act like a gap; the sides come apart
 - Painted weights: add, set, blur, smear; brush falloff curve; stops at transparency; brush or lasso
 - Several bones or areas picked at once
 - Keyframes with recording and blending; force fields; elements can hang on a bone

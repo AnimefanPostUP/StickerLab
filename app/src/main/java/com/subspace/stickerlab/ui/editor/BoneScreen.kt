@@ -342,6 +342,7 @@ private fun ModeHint(tool: RigTool, rig: Rig, modifier: Modifier) {
             tool.areaDraw == AreaDraw.ADD -> "Draw around what else belongs to the picked area."
             else -> "Draw around what to take away from the picked area."
         }
+        RigMode.SPLIT -> "Draw a line to cut the picture there: bones do not reach across it and its sides come apart. Tap a cut to pick it."
         RigMode.ANIMATE -> if (!tool.record) "Tap a bone to pick it. Press record, then grab a bone and move it: it gets a keyframe at the playhead."
         else "Recording: grab a bone and move it (${tool.moveTool.label}). Every bone that moves gets a keyframe at the playhead."
     }
@@ -453,8 +454,8 @@ private fun BoneRail(
     val onTool: ((RigTool) -> RigTool) -> Unit = vm::setRigTool
     val rig = el.rig
     val modes: @Composable () -> Unit = {
-        // building the rig (Bones, Wire) | setting it up (Brush, Tune, Weight)
-        listOf(listOf(RigMode.BONES, RigMode.CUT), listOf(RigMode.BRUSH, RigMode.WIRE, RigMode.PARTS, RigMode.WEIGHT), listOf(RigMode.ANIMATE)).forEachIndexed { gi, group ->
+        // building the rig (Bones, Wire) | setting it up and moving it (two a row: an odd one out costs the tools a row)
+        listOf(listOf(RigMode.BONES, RigMode.CUT), listOf(RigMode.BRUSH, RigMode.WIRE, RigMode.PARTS, RigMode.SPLIT, RigMode.WEIGHT, RigMode.ANIMATE)).forEachIndexed { gi, group ->
             if (gi > 0) HorizontalDivider(Modifier.padding(vertical = 2.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxItemsInEachRow = 2) {
                 group.forEach { m ->
@@ -463,7 +464,7 @@ private fun BoneRail(
                             RigMode.BONES -> Icons.Filled.AccountTree; RigMode.CUT -> Icons.Filled.Cable
                             RigMode.BRUSH -> Icons.Filled.Brush; RigMode.WIRE -> Icons.Filled.Tune
                             RigMode.WEIGHT -> Icons.Filled.Gradient; RigMode.ANIMATE -> Icons.Filled.Animation
-                            RigMode.PARTS -> Icons.Filled.Gesture
+                            RigMode.PARTS -> Icons.Filled.Gesture; RigMode.SPLIT -> Icons.Filled.ContentCut
                         },
                         m.label, tool.mode == m,
                     ) { onTool { it.copy(mode = m) } }
@@ -485,6 +486,7 @@ private fun BoneRail(
                     GapsChoice(el, vm)
                 }
                 RigMode.PARTS -> PartTools(tool, el, vm)
+                RigMode.SPLIT -> CutTools(tool, el, vm)
                 RigMode.CUT -> {
                     RailChoice("Cut", Icons.Filled.ContentCut, !tool.connect, onPress = true) { onTool { it.copy(connect = false) } }
                     RailChoice("Connect", Icons.Filled.Link, tool.connect, onPress = true) { onTool { it.copy(connect = true) } }
@@ -906,6 +908,30 @@ private fun PartTools(tool: RigTool, el: Element, vm: EditorViewModel) {
             }
         }
     }
+}
+
+/** Cuts mode: how the next one is drawn, then the cuts in the picture. */
+@Composable
+private fun CutTools(tool: RigTool, el: Element, vm: EditorViewModel) {
+    val scheme = MaterialTheme.colorScheme
+    OpRow(listOf("Free", "Straight"), if (tool.straightCut) 1 else 0) { i -> vm.setRigTool { it.copy(straightCut = i == 1) } }
+    GapsChoice(el, vm)
+    val cuts = el.rig.cuts
+    Text(if (cuts.isEmpty()) "No cuts yet" else "Cuts", fontSize = 9.sp, color = scheme.onSurfaceVariant)
+    cuts.forEachIndexed { i, c ->
+        val on = c.id == tool.selectedCut
+        Row(
+            Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(8.dp)).background(if (on) scheme.primary.copy(alpha = 0.3f) else scheme.surfaceVariant)
+                .clickable { vm.setRigTool { it.copy(selectedCut = if (on) null else c.id) } }.padding(start = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Cut ${i + 1}", Modifier.weight(1f), fontSize = 10.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+            Box(Modifier.fillMaxHeight().width(26.dp).clickable { vm.rigDeleteCut(c.id) }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Delete, "Delete cut ${i + 1}", Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
+            }
+        }
+    }
+    if (cuts.size > 1) RailChoice("Delete all", Icons.Filled.Delete, false) { vm.rigDeleteCut(null) }
 }
 
 /** Several are being picked: all of them, or none. */

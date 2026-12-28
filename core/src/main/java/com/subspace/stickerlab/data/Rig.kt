@@ -110,6 +110,15 @@ data class StiffPart(val id: String, val lines: List<AreaLine>, val amount: Floa
     }
 }
 
+/**
+ * A cut drawn into the picture (x, y, x, y… in local frame units, like the joints): it acts like a transparent gap where the
+ * picture has none. Bones reach only around its ends, and its two sides come apart. Its last point as its first = a closed one.
+ */
+@Serializable
+data class CutLine(val id: String, val line: List<Float>) {
+    val points: List<Pair<Float, Float>> get() = line.chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }
+}
+
 /** Joints and bones that make an element floppy (Bones). */
 @Serializable
 data class Rig(
@@ -123,6 +132,8 @@ data class Rig(
     val anim: RigAnim = RigAnim(),
     /** Parts of the picture marked stiff with the lasso. */
     val parts: List<StiffPart> = emptyList(),
+    /** Cuts drawn into the picture. */
+    val cuts: List<CutLine> = emptyList(),
 ) {
     fun joint(id: String?) = joints.firstOrNull { it.id == id }
     fun bone(id: String?) = bones.firstOrNull { it.id == id }

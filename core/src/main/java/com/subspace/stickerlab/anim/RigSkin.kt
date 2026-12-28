@@ -64,7 +64,8 @@ object RigSkin {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?) = size > most
     }
     private val kept = lru<Any, Shares>(24)
-    private class Pic(val box: FloatArray, val alpha: ByteArray, val whole: Boolean) { val masks = HashMap<Float, PictureMask>() }
+    private val walled = lru<Any, PictureMask>(4)
+    private class Pic(val box: FloatArray, val alpha: ByteArray, val whole: Boolean) { val masks = lru<Any, PictureMask>(4) }
     private val pics = java.util.WeakHashMap<Bitmap, LinkedHashMap<List<Int>, Pic>>()
 
     /** The channel and bone of a part that swings on its own. */
@@ -90,8 +91,8 @@ object RigSkin {
         tree.indices.forEach { add(it, within[it], tree[it].bone.id) }
         for (p in own) { val on = sh?.main?.get(p.id) ?: continue; tree.indexOfFirst { it.bone.id == on }.let { if (it >= 0) add(it, p, ownId(p)) } }
         val skin = when {
-            sh != null -> Weights.skin(WeightMap(painted?.res ?: Weights.RES, sh.box[0], sh.box[1], sh.box[2], sh.box[3], sh.channels, ""), sh.f, sh, all, s)
-            painted != null -> Weights.skin(painted, tree, s)
+            sh != null -> Weights.skin(WeightMap(painted?.res ?: Weights.RES, sh.box[0], sh.box[1], sh.box[2], sh.box[3], sh.channels, ""), sh.f, sh, all, s, rig.cuts)
+            painted != null -> Weights.skin(painted, tree, s, rig.cuts)
             else -> null
         }
         return if (moving.isEmpty()) RigPlan(tree, skin) else RigPlan(all, skin, tree, like.toIntArray(), by)
@@ -109,14 +110,14 @@ object RigSkin {
         val m = st.el.mods.firstOrNull { it.type == ModType.BEND }
         val smooth = m?.p("smooth") ?: 0.5f
         val pic = if (painted == null && (m == null || m.p("gaps") > 0.5f)) picture(st, s)?.takeIf { !it.whole } else null
-        if (pic == null && stiff.isEmpty() && !always) return null
+        if (pic == null && stiff.isEmpty() && rig.cuts.isEmpty() && !always) return null
         val at = m?.p("gapAt") ?: 0.25f
         val box = when {
             painted != null -> floatArrayOf(painted.x0, painted.y0, painted.x1, painted.y1)
             pic != null -> pic.box
             else -> around(rig, st.hw / s, st.hh / s)
         }
-        val key = listOf(rig.joints, rig.bones.map { Triple(it.id, it.a, it.b) }, painted, smooth, stiff.map { listOf(it.id, it.lines, it.amount, it.blend, it.smooth) }, own.map { it.id }, pic, if (pic == null) 0f else at, box.map { (it * 5000f).roundToInt() })
+        val key = listOf(rig.joints, rig.bones.map { Triple(it.id, it.a, it.b) }, painted, smooth, stiff.map { listOf(it.id, it.lines, it.amount, it.blend, it.smooth) }, own.map { it.id }, rig.cuts, pic, if (pic == null) 0f else at, box.map { (it * 5000f).roundToInt() })
         synchronized(this) {
             kept[key]?.let { return it }
             val res = painted?.res ?: Weights.RES
@@ -128,8 +129,11 @@ object RigSkin {
             }
             else { channels = listOf("") + rig.bones.map { it.id } + more; f = Weights.auto(rig, channels, box[0], box[1], box[2], box[3], smooth, res) }
             val map = WeightMap(res, box[0], box[1], box[2], box[3], channels, "")
-            val mask = pic?.let { p -> p.masks.getOrPut(at) { PictureMask(MASK, p.alpha, at) } }?.takeIf { !it.empty }
-            if (mask != null) WeightGaps.cut(map, f, channels, rig, mask)
+            val plain = pic?.let { p -> p.masks.getOrPut(at) { PictureMask(MASK, p.alpha, at) } }?.takeIf { !it.empty }
+            // (the cuts count without gaps in the picture too)
+            val mask = if (rig.cuts.isEmpty()) plain else walled.getOrPut(listOf(plain, box.asList(), rig.cuts)) { Walls.into(plain, rig.cuts, box)!! }
+            // (painted ones were cut when the cut was drawn, and may be painted over since)
+            if (mask != null && painted == null) WeightGaps.cut(map, f, channels, rig, mask)
             val main = WeightGaps.areas(
                 map, f, channels.size, stiff, mask, own = own.associate { it.id to channels.indexOf(ownId(it)) },
                 softer = { p ->

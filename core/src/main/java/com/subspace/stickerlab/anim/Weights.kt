@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.anim
 
+import com.subspace.stickerlab.data.CutLine
 import com.subspace.stickerlab.data.Rig
 import com.subspace.stickerlab.data.TreeBone
 import com.subspace.stickerlab.data.WeightMap
@@ -71,10 +72,10 @@ object Weights {
     }
 
     /** Skin weights of [tree] from map [m] (local pixels; [s] = frame size in pixels). */
-    fun skin(m: WeightMap, tree: List<TreeBone>, s: Float): Skin = skin(m, decode(m), m, tree, s)
+    fun skin(m: WeightMap, tree: List<TreeBone>, s: Float, cuts: List<CutLine> = emptyList()): Skin = skin(m, decode(m), m, tree, s, cuts)
 
     /** As above with the shares [f] over [m]'s grid; [of] = what tells them from others. */
-    internal fun skin(m: WeightMap, f: FloatArray, of: Any, tree: List<TreeBone>, s: Float): Skin {
+    internal fun skin(m: WeightMap, f: FloatArray, of: Any, tree: List<TreeBone>, s: Float, cuts: List<CutLine> = emptyList()): Skin {
         val ch = m.channels.size
         val res = m.res
         val body = tree.size
@@ -86,8 +87,13 @@ object Weights {
         val sx = res / (m.x1 - m.x0).coerceAtLeast(1e-4f)
         val sy = res / (m.y1 - m.y0).coerceAtLeast(1e-4f)
         return object : Skin {
-            override val key = of to s
-            override fun weights(x: Float, y: Float, out: FloatArray) {
+            /** The middle of a cell is in sight. */
+            private fun seen(cx: Int, cy: Int, open: (Float, Float) -> Boolean) = open((m.x0 + (cx + 0.5f) / sx) * s, (m.y0 + (cy + 0.5f) / sy) * s)
+            override val key = Triple(of, s, cuts)
+            override val cuts = cuts
+            override val step = s / minOf(sx, sy)
+            override fun weights(x: Float, y: Float, out: FloatArray) = weights(x, y, out, null)
+            override fun weights(x: Float, y: Float, out: FloatArray, open: ((Float, Float) -> Boolean)?) {
                 out.fill(0f)
                 val gx = ((x / s - m.x0) * sx - 0.5f).coerceIn(0f, res - 1f)
                 val gy = ((y / s - m.y0) * sy - 0.5f).coerceIn(0f, res - 1f)
@@ -96,12 +102,22 @@ object Weights {
                 for (k in 0 until 4) {
                     val cx = ix + (k and 1); val cy = iy + (k shr 1)
                     val w = (if (k and 1 == 0) 1 - fx else fx) * (if (k shr 1 == 0) 1 - fy else fy)
-                    if (w <= 0f || cx >= res || cy >= res) continue
+                    if (w <= 0f || cx >= res || cy >= res || open != null && !seen(cx, cy, open)) continue
                     val base = (cy * res + cx) * ch
                     for (c in 0 until ch) out[idx[c]] += f[base + c] * w
                 }
                 var sum = 0f
                 for (v in out) sum += v
+                // all of them behind a cut: the nearest that is not
+                if (sum <= 1e-5f && open != null) {
+                    var best = Float.MAX_VALUE; var at = -1
+                    for (cy in (iy - 2).coerceAtLeast(0)..(iy + 3).coerceAtMost(res - 1)) for (cx in (ix - 2).coerceAtLeast(0)..(ix + 3).coerceAtMost(res - 1)) {
+                        val d = (cx - gx) * (cx - gx) + (cy - gy) * (cy - gy)
+                        if (d < best && seen(cx, cy, open)) { best = d; at = cy * res + cx }
+                    }
+                    if (at < 0) return weights(x, y, out, null)
+                    for (c in 0 until ch) { out[idx[c]] += f[at * ch + c]; sum += f[at * ch + c] }
+                }
                 if (sum <= 1e-5f) { out.fill(0f); out[body] = 1f } else for (i in out.indices) out[i] /= sum
             }
         }

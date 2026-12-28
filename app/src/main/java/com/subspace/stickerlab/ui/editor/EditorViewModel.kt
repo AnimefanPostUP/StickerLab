@@ -171,6 +171,8 @@ enum class RigMode(val label: String) {
     ANIMATE("Animate"),
     /** Draw around parts of the picture that are less soft ([com.subspace.stickerlab.data.StiffPart]). */
     PARTS("Lasso"),
+    /** Draw cuts into the picture: they act like a transparent gap ([com.subspace.stickerlab.data.CutLine]). */
+    SPLIT("Cuts"),
 }
 
 /** What the rig brush paints; [LIMIT] only while the effect's angle limits are on. */
@@ -256,6 +258,9 @@ data class RigTool(
     /** Lasso mode: the stiff part being edited. */
     val selectedPart: String? = null,
     val areaDraw: AreaDraw = AreaDraw.NEW,
+    /** Cuts mode: the cut picked, and whether the next one is straight from where the finger goes down to where it is let go. */
+    val selectedCut: String? = null,
+    val straightCut: Boolean = false,
     /** Weight mode: every bone in its own color (else the painted bone as a heat map, blue little, red high). */
     val boneColors: Boolean = true,
     /** Animate mode: recording. Bones can be grabbed; every bone the drag changes gets a keyframe at the playhead. */
@@ -314,6 +319,10 @@ data class RigMarks(
     val lassoColor: Int? = null,
     /** The lasso being drawn. */
     val lasso: List<Pair<Float, Float>> = emptyList(),
+    /** It is a cut being drawn (an open line). */
+    val cutting: Boolean = false,
+    /** The cuts in the picture, and whether each is the one picked. */
+    val cuts: List<Pair<List<Pair<Float, Float>>, Boolean>> = emptyList(),
     /** Weight mode: the painted weights as a colored picture over the element. */
     val weights: RigGhost? = null,
 )
@@ -2633,7 +2642,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val st = currentEval(previewDoc(_ui.value)).state(tool.elementId) ?: return
-        val work = weightWork ?: com.subspace.stickerlab.anim.WeightStroke(map, rig, if (tool.visibleOnly) pictureMask(map, tool) else null).also { weightWork = it }
+        val work = weightWork ?: com.subspace.stickerlab.anim.WeightStroke(map, rig, strokeMask(map, rig, tool)).also { weightWork = it }
         val c = work.channels.indexOf(tool.weightBone ?: rig.bones.firstOrNull()?.id ?: return).takeIf { it >= 0 } ?: return
         val (x, y) = rigLocal(p.first, p.second) ?: return
         // the brush radius in the element's own units (it may be scaled)
@@ -2722,6 +2731,52 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Cuts mode: a line drawn over the picture cuts it there; a tap picks a cut. */
+    private fun cutGesture(ev: RigEvent, p: Pair<Float, Float>, tool: RigTool, rig: Rig) {
+        when (ev) {
+            RigEvent.DOWN -> { rigMoved = false; rigLast = p; rigLoop = listOf(p) }
+            RigEvent.MOVE -> {
+                if (rigLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) rigMoved = true
+                if (tool.straightCut) rigLoop = rigLoop.take(1) + p
+                else if (rigLoop.lastOrNull()?.let { dist2(it, p) >= 0.006f * 0.006f } == true) rigLoop = rigLoop + p
+            }
+            RigEvent.UP, RigEvent.CANCEL -> {
+                val drawn = rigLoop; rigLoop = emptyList(); rigFinger = null
+                if (!rigMoved) {
+                    val hit = _overlay.value.rig?.cuts?.mapIndexed { i, (l, _) -> i to (l.zipWithNext().minOfOrNull { (a, b) -> segDist2(p, a, b) } ?: Float.MAX_VALUE) }
+                        ?.minByOrNull { it.second }?.takeIf { it.second < HIT * HIT * 0.5f }?.let { rig.cuts.getOrNull(it.first)?.id }
+                    setRigTool { it.copy(selectedCut = hit) }
+                    return
+                }
+                if (drawn.size < 2) return
+                if (rig.bones.isEmpty()) return showMessage("Add some bones first")
+                // at most 64 points: finer than the mesh cut by it
+                val step = max(1, ceil(drawn.size / 64f).toInt())
+                val line = drawn.filterIndexed { i, _ -> i % step == 0 || i == drawn.lastIndex }.map { rigLocal(it.first, it.second) ?: return }
+                // drawn around something: closed
+                val long = drawn.zipWithNext().sumOf { (a, b) -> kotlin.math.sqrt(dist2(a, b)).toDouble() }
+                val round = line.size > 3 && dist2(drawn.first(), drawn.last()) < HIT * HIT && long > 4 * HIT
+                val cut = com.subspace.stickerlab.data.CutLine(Ids.new("cut"), (if (round) line + line.first() else line).flatMap { listOf(it.first, it.second) })
+                // painted weights: the bones let go of what is behind it now
+                val map = rig.weights?.takeIf { rig.weightsOn }?.let { m ->
+                    val w = com.subspace.stickerlab.anim.Weights
+                    val (f, channels) = w.withAllBones(w.decode(m).copyOf(), m.res, m.channels, rig)
+                    com.subspace.stickerlab.anim.WeightGaps.cut(m, f, channels, rig, com.subspace.stickerlab.anim.Walls.into(null, listOf(cut), floatArrayOf(m.x0, m.y0, m.x1, m.y1))!!)
+                    w.with(m, f, channels)
+                }
+                weightWork = null
+                editRig { it.copy(cuts = it.cuts + cut, weights = map ?: it.weights) }
+                setRigTool { it.copy(selectedCut = cut.id) }
+            }
+        }
+    }
+
+    /** Cuts mode: cut [id] heals (null = all of them). */
+    fun rigDeleteCut(id: String?) {
+        editRig { r -> r.copy(cuts = if (id == null) emptyList() else r.cuts.filter { it.id != id }) }
+        setRigTool { it.copy(selectedCut = it.selectedCut.takeIf { c -> id != null && c != id }) }
+    }
+
     /** Lasso mode: changes the picked areas ([live] = a slider being dragged, [commit] when let go); none picked: the ones drawn next. */
     fun rigPart(live: Boolean = true, f: (com.subspace.stickerlab.data.StiffPart) -> com.subspace.stickerlab.data.StiffPart) {
         val ids = _ui.value.rigTool?.parts.orEmpty()
@@ -2761,7 +2816,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val at = channels.map { auto.channels.indexOf(it) }
             FloatArray(f.size) { i -> at[i % channels.size].let { a -> if (a < 0) 0f else af[i / channels.size * ac + a] } }
         }
-        val mask = if (tool.visibleOnly) pictureMask(map, tool) else null
+        val mask = strokeMask(map, rig, tool)
         if (!com.subspace.stickerlab.anim.WeightGaps.lasso(map, f, channels.size, listOf(line to true), tool.lassoOp, c, tool.lassoAmount, soft, mask)) { showMessage("No picture inside the lasso"); return }
         editRig { it.copy(weights = w.with(map, f, channels)) }
     }
@@ -2771,7 +2826,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val tool = _ui.value.rigTool ?: return
         val rig = _ui.value.doc.element(tool.elementId)?.rig ?: return
         val map = rig.weights ?: return
-        val mask = pictureMask(map, tool) ?: return showMessage("No picture to look at")
+        val mask = strokeMask(map, rig, tool.copy(visibleOnly = true)) ?: return showMessage("No picture to look at")
         val w = com.subspace.stickerlab.anim.Weights
         viewModelScope.launch {
             val m2 = withContext(Dispatchers.Default) {
@@ -2794,6 +2849,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         pictureMaskCache?.takeIf { it.first === alpha && it.second == tool.cutAt }?.let { return it.third }
         return com.subspace.stickerlab.anim.PictureMask(WEIGHT_IMG, alpha, tool.cutAt).takeIf { !it.empty }.also { pictureMaskCache = Triple(alpha, tool.cutAt, it) }
     }
+    /** What the weight brush stops at: transparent places when that is on, the cuts always; null = nothing. */
+    private fun strokeMask(map: com.subspace.stickerlab.data.WeightMap, rig: Rig, tool: RigTool) = com.subspace.stickerlab.anim.Walls.into(
+        if (tool.visibleOnly) pictureMask(map, tool) else null, rig.cuts, floatArrayOf(map.x0, map.y0, map.x1, map.y1),
+    )
     private var pictureMaskCache: Triple<ByteArray, Float, com.subspace.stickerlab.anim.PictureMask?>? = null
 
     private var weightPaintLast: android.graphics.Bitmap? = null
@@ -3021,6 +3080,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             RigMode.WEIGHT -> { weightGesture(ev, nx, ny, tool, pts, rig); return }
             RigMode.ANIMATE -> { animGesture(ev, nx, ny, tool, pts, rig); return }
             RigMode.PARTS -> { partGesture(ev, p, tool, rig); return }
+            RigMode.SPLIT -> { cutGesture(ev, p, tool, rig); return }
             RigMode.WIRE, RigMode.BONES -> if (tool.picksBones) {
                 when (ev) {
                     RigEvent.DOWN -> {
@@ -4687,13 +4747,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     strong = tool?.picksBones == true && tool.multi,
                     stretch = b.stretch,
                     squish = b.squishNow,
-                    color = if (weightMode || animMode || tool?.mode == RigMode.PARTS || tool?.showPull == true) el.rig.colorOf(b.id) else null,
+                    color = if (weightMode || animMode || tool?.mode == RigMode.PARTS || tool?.mode == RigMode.SPLIT || tool?.showPull == true) el.rig.colorOf(b.id) else null,
                     label = if (appPrefs.settings.value.boneAllNames || (b.showName && b.id == picked)) el.rig.nameOf(b) else null,
                     id = b.id,
                 )
             },
             editing = tool != null,
             lasso = rigLoop,
+            cutting = tool?.mode == RigMode.SPLIT,
+            cuts = if (tool == null || animMode) emptyList() else ev.state(el.id)?.world?.let { w ->
+                el.rig.cuts.map { c -> c.points.map { (x, y) -> MatrixMath.map(w, x * size, y * size).let { it.x / size to it.y / size } } to (tool.mode == RigMode.SPLIT && c.id == tool.selectedCut) }
+            }.orEmpty(),
             lassoColor = if (tool?.mode != RigMode.PARTS) null else when {
                 tool.areaDraw == AreaDraw.REMOVE -> 0xFFFF5252.toInt()
                 tool.areaDraw == AreaDraw.ADD -> el.rig.parts.firstOrNull { it.id == tool.part }?.color
@@ -4712,7 +4776,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             weights = when {
                 weightMode && el.rig.weightsOn -> weightGhost(el, ev.state(el.id), el.rig.weights)
                 // what each bone carries, as it is worked out
-                tool?.mode == RigMode.PARTS || tool?.showPull == true -> ev.state(el.id)?.let { st -> weightGhost(el, st, com.subspace.stickerlab.anim.RigSkin.shares(st, size.toFloat(), always = true)?.map, painting = false) }
+                tool?.mode == RigMode.PARTS || tool?.mode == RigMode.SPLIT || tool?.showPull == true -> ev.state(el.id)?.let { st -> weightGhost(el, st, com.subspace.stickerlab.anim.RigSkin.shares(st, size.toFloat(), always = true)?.map, painting = false) }
                 else -> null
             },
             parts = if (tool?.mode != RigMode.PARTS) emptyList() else ev.state(el.id)?.world?.let { w ->

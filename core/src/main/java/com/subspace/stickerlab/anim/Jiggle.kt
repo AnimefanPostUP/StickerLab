@@ -30,6 +30,12 @@ fun interface Skin {
     fun weights(x: Float, y: Float, out: FloatArray)
     /** Equal for skins that give the same weights; null = not known ([MeshWeights]). */
     val key: Any? get() = null
+    /** The cuts in the picture: the mesh comes apart there ([TornMesh]). */
+    val cuts: List<com.subspace.stickerlab.data.CutLine> get() = emptyList()
+    /** How far apart the places are it blends between (local pixels). */
+    val step: Float get() = 0f
+    /** As [weights], from the places [open] says yes to only (not across a cut); null = from all. */
+    fun weights(x: Float, y: Float, out: FloatArray, open: ((Float, Float) -> Boolean)?) = weights(x, y, out)
 }
 
 /** Bend angles (degrees) and stretches (share of the length) of every tree bone at the [Jiggle.N] samples. */

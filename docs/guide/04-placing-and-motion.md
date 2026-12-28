@@ -114,7 +114,7 @@ Bones make parts of a sticker swing and react to motion (ears, antennas, tails, 
    - the top half shows the element with a test motion and live physics,
    - the bottom half is where you edit,
    - the side rail has the modes: **Bones** (green + / red − joints), **Wire** (one bone),
-     **Brush** (paint stiffness, springiness, stretch, limits), **Tune**, **Weight** (paint
+     **Brush** (paint stiffness, springiness, stretch, limits), **Tune**, **Lasso**, **Cuts**, **Weight** (paint
      which bone moves which part), **Animate** (keyframes, see below),
    - **✓** at the top right finishes.
 
@@ -123,6 +123,12 @@ color in the list and its own floppiness, stiffness, springiness, angle limit an
 rest). **New**, **Add** and **Remove** say what the next line does.
 
 **Gaps.** With **Cut at gaps** a bone only moves what it reaches through the picture, not a part across a see-through gap.
+
+**Cuts.** Pick **Cuts** and draw a line over the picture, for example between two legs that touch. It acts like a see-through gap:
+bones do not reach across it, the weight brush stops there, and the two sides come apart when they move. At rest nothing shows.
+Start or end the line outside the picture to cut right through; an end inside the picture holds together. A line drawn back to
+its start cuts a piece out. **Free** / **Straight** say how the next one is drawn; tap a cut to pick it, the bin in the list heals
+it. With painted weights on, a new cut also changes the weights once; healing it does not bring them back, undo does.
 
 **Several at once.** Hold a bone or area, or tap the checklist button at the top. The sliders then set all picked ones.
 

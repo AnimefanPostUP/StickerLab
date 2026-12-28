@@ -520,53 +520,40 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     override fun copies(layer: Layer, copies: List<CopyAt>, plus: Boolean): Layer? =
         if (GpuFast.copies) MovedCopies.draw(this, layer, copies, plus) else null
 
-    /** [g]² cells of [verts] textured with [bmp]'s area [x0], [y0] – [x1], [y1] (as drawBitmapMesh of that crop). */
-    private fun meshFrom(c: Canvas, bmp: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray) {
+    /** [verts] textured with [bmp] (a picture of the layer) at [texs], as [idx] joins them. */
+    private fun meshFrom(c: Canvas, bmp: Bitmap, verts: FloatArray, texs: FloatArray, idx: ShortArray) {
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
         paint.shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        drawCells(c, x0, y0, x1, y1, g, verts, paint)
+        c.drawVertices(Canvas.VertexMode.TRIANGLES, verts.size, verts, 0, texs, 0, null, 0, idx, 0, idx.size, paint)
         paint.shader = null
     }
 
-    /** [g]² cells of [verts] drawn with [p], whose shader is asked for layer pixels of the area [x0], [y0] – [x1], [y1]. */
-    private fun drawCells(c: Canvas, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray, p: Paint, idx: ShortArray = meshIndices(g)) {
-        val n = (g + 1) * (g + 1)
-        val texs = FloatArray(n * 2)
+    /** The layer pixels of the corners of [g]² cells over the area [x0], [y0] – [x1], [y1]. */
+    private fun meshPlaces(x0: Int, y0: Int, x1: Int, y1: Int, g: Int): FloatArray {
+        val texs = FloatArray((g + 1) * (g + 1) * 2)
         var k = 0
         for (yy in 0..g) for (xx in 0..g) {
             texs[k++] = x0 + (x1 - x0) * xx / g.toFloat()
             texs[k++] = y0 + (y1 - y0) * yy / g.toFloat()
         }
-        c.drawVertices(Canvas.VertexMode.TRIANGLES, n * 2, verts, 0, texs, 0, null, 0, idx, 0, idx.size, p)
+        return texs
     }
 
     private var meshIdx: ShortArray? = null
     private var meshIdxG = -1
-
-    /** Two triangles per cell of a [g]² grid of (g + 1)² points, split like drawBitmapMesh (top left to bottom right). */
-    private fun meshIndices(g: Int): ShortArray {
-        meshIdx?.takeIf { meshIdxG == g }?.let { return it }
-        val idx = ShortArray(g * g * 6)
-        var k = 0
-        for (y in 0 until g) for (x in 0 until g) {
-            val a = y * (g + 1) + x; val b = a + 1; val cc = a + g + 1; val d = cc + 1
-            idx[k++] = a.toShort(); idx[k++] = cc.toShort(); idx[k++] = d.toShort()
-            idx[k++] = a.toShort(); idx[k++] = d.toShort(); idx[k++] = b.toShort()
-        }
-        meshIdx = idx; meshIdxG = g
-        return idx
-    }
+    private fun meshIndices(g: Int): ShortArray = meshIdx?.takeIf { meshIdxG == g } ?: MeshMap.grid(g).also { meshIdx = it; meshIdxG = g }
 
     /**
      * A mesh needs a bitmap: the part of the layer is drawn on the GPU on its own first and read
      * back (Bend / Jiggle only), then drawn through the mesh in the frame.
      */
-    override fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray) {
-        val sheets = if (GpuFast.mesh) MeshMap.sheets(verts, g, MeshMap.SHEETS) else null
+    override fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray, torn: TornMesh?) {
+        val idx = torn?.idx ?: meshIndices(g)
+        val texs = torn?.from ?: meshPlaces(x0, y0, x1, y1, g)
+        val sheets = if (GpuFast.mesh) MeshMap.sheets(verts, idx, MeshMap.SHEETS) else null
         if (sheets != null) {
-            val idx = meshIndices(g)
             val parts = List(sheets.max() + 1) { MeshMap.part(idx, sheets, it) }
-            MeshMap.warp(this, layer, parts.size) { mc, i, p -> drawCells(mc, x0, y0, x1, y1, g, verts, p, parts[i]) }?.let {
+            MeshMap.warp(this, layer, parts.size) { mc, i, p -> mc.drawVertices(Canvas.VertexMode.TRIANGLES, verts.size, verts, 0, texs, 0, null, 0, parts[i], 0, parts[i].size, p) }?.let {
                 it.draw(c, 0f, 0f, null)
                 MeshMap.inFrame.incrementAndGet()
                 return
@@ -583,7 +570,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
                 nodes.hold(hw, buffer)
                 // the layer is recorded again from the picture (its effects are not drawn twice)
                 refill(layer, hw, 0, 0)
-                meshFrom(c, hw, x0, y0, x1, y1, g, verts)
+                meshFrom(c, hw, verts, texs, idx)
                 return
             }
         }
@@ -591,6 +578,11 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         val cw = x1 - x0; val ch = y1 - y0
         val full = GpuFx.render(w, h) { gc -> layer.draw(gc, 0f, 0f, null) }
             ?: throw IllegalStateException("GPU: could not draw the layer for the mesh")
+        if (torn != null) {
+            refill(layer, full, 0, 0)
+            meshFrom(c, full, verts, texs, idx)
+            return
+        }
         val crop = Bitmap.createBitmap(full, x0, y0, cw, ch)
         refill(layer, full, 0, 0)
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
