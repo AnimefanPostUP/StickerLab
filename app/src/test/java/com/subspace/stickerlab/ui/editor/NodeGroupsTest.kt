@@ -218,6 +218,20 @@ class NodeGroupsTest {
         val (how, round) = look(o, Offset(300f, 0f), card)
         assertEquals(NodeGraph.WIRE_CURVED, how)
         assertTrue("goes around", wirePolyline(round, how).none { card.contains(it) })
+        assertTrue(wirePolyline(bent(o, Offset(300f, 0f), r, le, listOf(card), emptyList()), NodeGraph.WIRE_CURVED).none { card.contains(it) })
+        // orthogonal: the short side of the card, out and in as its sockets face; also with two cards in the way, and going back
+        val way = around(o, Offset(300f, 0f), r, le, listOf(card))!!
+        assertTrue("$way", isFree(way, listOf(card)) && way.minOf { it.y } < -40f && way.maxOf { it.y } <= 0f)
+        assertTrue(way.zipWithNext().all { (p, q) -> p.x == q.x || p.y == q.y } && way[1].x > 0f && way[way.size - 2].x < 300f)
+        val two = listOf(card, androidx.compose.ui.geometry.Rect(90f, -200f, 210f, -50f))
+        assertTrue(isFree(around(o, Offset(300f, 0f), r, le, two)!!, two))
+        assertTrue(isFree(around(Offset(300f, 0f), o, r, le, listOf(card))!!, listOf(card)))
+        // three wires crossing in one place: their handles side by side, each on its wire
+        val lines = listOf(listOf(o, Offset(200f, 0f)), listOf(Offset(100f, -100f), Offset(100f, 100f)), listOf(Offset(0f, -100f), Offset(200f, 100f)))
+        val hs = spreadHandles(lines, emptyList())
+        assertEquals(Offset(100f, 0f), hs[0])
+        for (i in hs.indices) { assertTrue(distanceTo(lines[i], hs[i]) < 0.01f); for (j in 0 until i) assertTrue("$hs", (hs[i] - hs[j]).getDistance() >= HANDLE_GAP) }
+        assertTrue(spreadHandles(lines.take(1), listOf(androidx.compose.ui.geometry.Rect(90f, -10f, 112f, 10f))).single().x !in 90f..112f)
         assertTrue(distanceTo(c, Offset(100f, 50f)) < 0.01f)
         assertNotNull(crossing(c, listOf(Offset(50f, -10f), Offset(150f, 10f))))
         assertTrue(insideLasso(listOf(Offset(0f, 0f), Offset(10f, 0f), Offset(10f, 10f), Offset(0f, 10f)), Offset(5f, 5f)))

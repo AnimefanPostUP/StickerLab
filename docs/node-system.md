@@ -315,7 +315,7 @@ Every edit goes through `NodeEd` (`NodeEditor.kt`): `change(live, f)`, `setGraph
 |---|---|
 | `NodeEditor.kt` | `NodeEditor` (canvas, pan/zoom, toolbar, wires drawing, drops, add menu, node action panel, preview circle), `NodeEd`, `AddReq`, `typeColor`, `ToolButton`, `AddNodePanel` |
 | `NodeCards.kt` | `NodeLayout` (all card geometry: `HEAD 28`, `ROW 24`, `PROP 28`, `FOOT 6`; socket positions; widths), `NodeCard`, `SocketDot` (drag = wire, tap), `NodeAction` + `ActionsBody` (the settings panel), `NumField`, `OpPicker`/`OpMenu` |
-| `NodeView.kt` | `ScopeView` (the laid-out scope: nodes, groups, sockets, link ends; **hides the Preview node**), `connect`, `insetNode`, `junction`, `cutLinks`, `autoSpace`, `spaceNewLinks`, wire routing (`wireCorners`, `sideCorners`, `wirePolyline`, slopes; `ScopeView.route` picks what a wire is drawn as: `diagonal` turns `WIRE_DIAGONAL` into straight or curved), socket copy/paste |
+| `NodeView.kt` | `ScopeView` (the laid-out scope: nodes, groups, sockets, link ends; **hides the Preview node**), `connect`, `insetNode`, `junction`, `cutLinks`, `autoSpace`, `spaceNewLinks`, wire routing (`wireCorners`, `sideCorners`, `wirePolyline`, slopes; `ScopeView.route` picks what a wire is drawn as: `diagonal` turns `WIRE_DIAGONAL` into straight or curved; `around` / `bent` take rounded / curved wires round cards), socket copy/paste |
 | `NodeStackCard.kt` | Effects node card (the Effects tab's list inside a node); `StackRows` measures where its rows are (driven values' sockets) |
 | `NodeMathStack.kt` | Math / Vector math step list (add, duplicate, move, delete; per-step op picker) |
 | `NodeMotionStack.kt` | Motions node card (`NodeMotion` sizes and params, `MotionList`, `MotionItem`, fallback `MotionPicker`) |

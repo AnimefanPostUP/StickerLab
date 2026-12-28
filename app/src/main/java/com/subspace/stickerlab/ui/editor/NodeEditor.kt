@@ -1396,9 +1396,11 @@ internal fun NodeEditor(
                 // a handle on every wire (the normal mode and the Adjust tool): on its upright part
                 // drag = its lane; tap = the wire picked (the Delete button removes it). Curved wires: at their middle, tap only.
                 if (mode == EdMode.NORMAL || (mode == EdMode.CONNECT && connTool == ConnTool.ADJUST)) {
-                    for ((l, e, c, _, _, look, direct) in routes) {
-                        val lane = if (direct || look == NodeGraph.WIRE_CURVED || view.vert(l) != (NodeSides.RIGHT to NodeSides.LEFT)) null else laneHandle(c)
-                        val h = lane ?: if (direct) (e.first + e.second) / 2f else polyMiddle(wirePolyline(c, look))
+                    for ((i, r) in routes.withIndex()) {
+                        val l = r.l
+                        val lane = wires.lanes[i]
+                        val h = wires.handles[i]
+                        val laneX by androidx.compose.runtime.rememberUpdatedState(lane?.x ?: h.x)
                         val on = selLink?.same(l) == true
                         // inset: the circles are targets, so they are bigger
                         val small = mode == EdMode.NORMAL && !on && insetFor == null
@@ -1418,7 +1420,7 @@ internal fun NodeEditor(
                                 .pointerInput(l.from, l.out, l.to, l.input, lane != null) {
                                     if (lane == null) return@pointerInput
                                     detectDragGestures(
-                                        onDragStart = { selLink = l; selection = emptySet(); laneDrag = l to h.x },
+                                        onDragStart = { selLink = l; selection = emptySet(); laneDrag = l to laneX },
                                         onDragEnd = { laneDrag?.let { (ll, x0) -> val x = if (grid) Math.round(x0 / (GRID / 10f)) * (GRID / 10f) else x0; ed.setGraph(false) { g -> g.copy(links = g.links.map { if (it.same(ll)) it.copy(lane = x) else it }) } }; laneDrag = null },
                                         onDragCancel = { laneDrag = null },
                                     ) { ch, d -> ch.consume(); laneDrag = laneDrag?.let { it.first to it.second + d.x / (density * zoom) } }

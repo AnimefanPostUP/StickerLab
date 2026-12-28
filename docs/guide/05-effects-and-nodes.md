@@ -100,6 +100,7 @@ On a single element they work as if the element were round: nearest in its middl
    **Diagonal** wires (the wire mode's **…**; new node effects start with them) run straight where the way is short, not too
    steep and free, and curve around cards otherwise. **Rounded** ones do the same between close sockets, level for a tenth of the way at each
    end (*Sloped: off* keeps them upright, with lanes to drag). Curved and straight ones are there too.
+   All but the straight ones go round other nodes instead of behind them where there is a way.
 4. While you drag a wire, the field it would go to is lit and named at the top left. Let go in the corner at the top right to
    add a node there, or on the smaller eye under it to preview the output. Values marked as **Input** (tap the value; then they are settings of the effect too) have a purple frame.
 5. Whatever reaches the **Output** node is the effect's result.

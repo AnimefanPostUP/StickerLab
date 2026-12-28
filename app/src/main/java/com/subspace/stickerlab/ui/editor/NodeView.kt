@@ -206,7 +206,7 @@ internal class ScopeView(val g: NodeGraph, val scope: String?, layoutOf: (GNode)
     /** How link [l] (running [e]) is drawn here: the style and its corners. A diagonal one: straight or curved, as [between] finds. */
     fun route(l: GLink, e: Pair<Offset, Offset>, lane: Float? = l.lane): Pair<Int, List<Offset>> {
         val (aSide, bSide) = vert(l)
-        return between(e.first, e.second, g.styleOf(l), aSide, bSide, lane, ownCards(l))
+        return between(e.first, e.second, g.styleOf(l), aSide, bSide, lane, ownCards(l), (l.from + l.out).hashCode().mod(4))
     }
 
     /** The cards link [l] hangs on here. */
@@ -218,11 +218,24 @@ internal class ScopeView(val g: NodeGraph, val scope: String?, layoutOf: (GNode)
     private fun direct(a: Offset, b: Offset, style: Int, aSide: Int, bSide: Int, own: Set<String>) =
         style == NodeGraph.WIRE_ROUNDED && g.wireSlope > 0f && reaches(a, b, aSide, bSide, cards.filterKeys { it !in own }.values)
 
-    /** A wire from [a] to [b] in [style]; [own]: the cards it hangs on (they are not in its way). */
-    fun between(a: Offset, b: Offset, style: Int, aSide: Int, bSide: Int, lane: Float? = null, own: Set<String> = emptySet()): Pair<Int, List<Offset>> =
-        if (style == NodeGraph.WIRE_DIAGONAL) diagonal(a, b, aSide, bSide, cards.filterKeys { it !in own }.values, cards.filterKeys { it in own }.values)
-        else if (direct(a, b, style, aSide, bSide, own)) style to directCorners(a, b, aSide, bSide)
-        else style to wireCorners(a, b, lane, style, aSide, bSide, g.wireSlope)
+    /**
+     * A wire from [a] to [b] in [style]; [own]: the cards it hangs on. All but the straight ones go round the cards in their way
+     * where they can; [spread]: which of a few distances from them it keeps, so wires side by side don't lie on each other.
+     */
+    fun between(a: Offset, b: Offset, style: Int, aSide: Int, bSide: Int, lane: Float? = null, own: Set<String> = emptySet(), spread: Int = 0): Pair<Int, List<Offset>> {
+        // (a wire being dragged: the card under the finger is not in its way)
+        val others = cards.filter { (id, r) -> id !in own && r.deflate(1f).let { !it.contains(a) && !it.contains(b) } }.values
+        val mine = cards.filterKeys { it in own }.values
+        return when (style) {
+            NodeGraph.WIRE_DIAGONAL -> diagonal(a, b, aSide, bSide, others, mine)
+            NodeGraph.WIRE_CURVED -> style to bent(a, b, aSide, bSide, others, mine)
+            NodeGraph.WIRE_STRAIGHT -> style to listOf(a, b)
+            else -> style to if (direct(a, b, style, aSide, bSide, own)) directCorners(a, b, aSide, bSide) else {
+                val plain = wireCorners(a, b, lane, style, aSide, bSide, g.wireSlope)
+                if (isFree(plain, others.map { it.inflate(2f) } + mine.map { it.deflate(3f) })) plain else around(a, b, aSide, bSide, others + mine, spread) ?: plain
+            }
+        }
+    }
 
     /** Link [l] as a polyline, for hit tests. */
     fun polyline(l: GLink, e: Pair<Offset, Offset>): List<Offset> = route(l, e).let { (style, c) -> wirePolyline(c, style) }
@@ -242,6 +255,14 @@ internal class Wires(v: ScopeView, lane: Pair<GLink, Float>?) {
         val (style, corners) = v.route(l, e, lane?.takeIf { it.first.same(l) }?.second ?: l.lane)
         WireRoute(l, e, corners, from, to, style, v.direct(l, e))
     }
+    /** The lane handle of each of [routes] (null: it has no lane): the middle of its upright part. */
+    val lanes: List<Offset?> = routes.map { r ->
+        if (r.direct || r.style == NodeGraph.WIRE_CURVED || v.vert(r.l) != (NodeSides.RIGHT to NodeSides.LEFT)) null else laneHandle(r.corners)
+    }
+    /** Where the handle of each of [routes] sits: on its upright part or its wire, beside the other handles and off the cards where it can. */
+    val handles: List<Offset> = spreadHandles(
+        routes.mapIndexed { i, r -> if (lanes[i] != null) listOf(r.corners[1], r.corners[2]) else wirePolyline(r.corners, r.style) }, v.boxes().values,
+    )
     /** The upright parts the other wires hop over. */
     val uprights: Uprights = uprightsOf(routes.filter { it.style != NodeGraph.WIRE_CURVED }.map { it.corners })
 }
@@ -336,18 +357,99 @@ internal fun directCorners(a: Offset, b: Offset, aSide: Int, bSide: Int): List<O
  */
 internal fun diagonal(a: Offset, b: Offset, aSide: Int, bSide: Int, others: Collection<Rect>, own: Collection<Rect>): Pair<Int, List<Offset>> {
     if (reaches(a, b, aSide, bSide, others)) return NodeGraph.WIRE_STRAIGHT to listOf(a, b)
+    return NodeGraph.WIRE_CURVED to bent(a, b, aSide, bSide, others, own)
+}
+
+/** The corners of a curve from [a] to [b], bent as little as gets it past [others] and the cards it hangs on ([own]); none does: the plain curve. */
+internal fun bent(a: Offset, b: Offset, aSide: Int, bSide: Int, others: Collection<Rect>, own: Collection<Rect>): List<Offset> {
     val plain = wireCorners(a, b, null, NodeGraph.WIRE_CURVED, aSide, bSide)
     val (c1, c2) = curveHandles(plain)
     val across = if (upright(aSide) && upright(bSide)) Offset(1f, 0f) else Offset(0f, 1f)
     val boxes = others.map { it.inflate(6f) } + own.map { it.deflate(3f) }
     // (its first and last bit may touch the cards it hangs on)
-    fun free(c: List<Offset>) = wirePolyline(c, NodeGraph.WIRE_CURVED).let { l -> l.subList(1, l.size - 1).zipWithNext().none { (p, q) -> boxes.any { cuts(it, p, q) } } }
-    if (free(plain)) return NodeGraph.WIRE_CURVED to plain
+    fun free(c: List<Offset>) = wirePolyline(c, NodeGraph.WIRE_CURVED).let { l -> l.size < 3 || isFree(l.subList(1, l.size - 1), boxes) }
+    if (free(plain)) return plain
     for (k in 1..12) for (sign in intArrayOf(1, -1)) {
         val c = listOf(a, c1 + across * (sign * k * 60f), c2 + across * (sign * k * 60f), b)
-        if (free(c)) return NodeGraph.WIRE_CURVED to c
+        if (free(c)) return c
     }
-    return NodeGraph.WIRE_CURVED to plain
+    return plain
+}
+
+/** Polyline [l] runs through none of [boxes]. */
+internal fun isFree(l: List<Offset>, boxes: Collection<Rect>): Boolean = l.zipWithNext().none { (p, q) -> boxes.any { cuts(it, p, q) } }
+
+/** Room an orthogonal wire going round cards keeps to them; how far it first runs out of its sockets; what a bend costs, as a detour (canvas dp). */
+private const val ROUND_GAP = 6f
+private const val ROUND_OUT = 10f
+private const val ROUND_BEND = 30f
+
+/**
+ * The corners of an orthogonal wire from [a] to [b] round [cards] (also those it hangs on): the shortest way with few bends along
+ * lines beside the cards in its way. Null: there is none. [spread] (0..3): a little further off the cards.
+ */
+internal fun around(a: Offset, b: Offset, aSide: Int, bSide: Int, cards: Collection<Rect>, spread: Int = 0): List<Offset>? {
+    val from = a + normal(aSide) * ROUND_OUT; val to = b + normal(bSide) * ROUND_OUT
+    // a card right beside a socket: only not through it
+    val boxes = cards.map { r -> r.inflate(ROUND_GAP).let { if (it.contains(from) || it.contains(to)) r.deflate(2f) else it } }
+    // first only the cards in the way of the last try count (few lines to search)
+    val near = HashSet<Rect>()
+    repeat(8) {
+        val way = shortest(from, to, normal(aSide), -normal(bSide), near.toList(), 2f + spread * 4f) ?: return null
+        val hit = boxes.filter { r -> r !in near && way.zipWithNext().any { (p, q) -> cuts(r, p, q) } }
+        if (hit.isEmpty()) return tidy(listOf(a) + way + b)
+        near += hit
+    }
+    return null
+}
+
+/** The shortest orthogonal way from [a] to [b] free of [boxes], leaving toward [out] and coming in along [into]; it runs [off] beside them. */
+private fun shortest(a: Offset, b: Offset, out: Offset, into: Offset, boxes: List<Rect>, off: Float): List<Offset>? {
+    val xs = (listOf(a.x, b.x, (a.x + b.x) / 2f) + boxes.flatMap { listOf(it.left - off, it.right + off) }).distinct().sorted()
+    val ys = (listOf(a.y, b.y, (a.y + b.y) / 2f) + boxes.flatMap { listOf(it.top - off, it.bottom + off) }).distinct().sorted()
+    val dirs = listOf(Offset(1f, 0f), Offset(-1f, 0f), Offset(0f, 1f), Offset(0f, -1f))
+    // (compared by value: -0 is 0)
+    fun dir(o: Offset) = dirs.indexOfFirst { it.x == o.x && it.y == o.y }
+    fun id(x: Int, y: Int, d: Int) = (y * xs.size + x) * 4 + d
+    val cost = FloatArray(xs.size * ys.size * 4) { Float.MAX_VALUE }
+    val before = IntArray(cost.size) { -1 }
+    val queue = java.util.PriorityQueue<Pair<Float, Int>>(compareBy { it.first })
+    val start = id(xs.indexOf(a.x), ys.indexOf(a.y), dir(out))
+    cost[start] = 0f; queue += 0f to start
+    val gx = xs.indexOf(b.x); val gy = ys.indexOf(b.y); val gd = dir(into)
+    while (queue.isNotEmpty()) {
+        val (c, k) = queue.poll()!!
+        if (c > cost[k]) continue
+        val d = k % 4; val x = k / 4 % xs.size; val y = k / 4 / xs.size
+        if (x == gx && y == gy && d == gd) {
+            val way = ArrayList<Offset>()
+            var at = k
+            while (at >= 0) { way += Offset(xs[at / 4 % xs.size], ys[at / 4 / xs.size]); at = before[at] }
+            return way.reversed()
+        }
+        fun go(to: Int, price: Float) { if (c + price < cost[to]) { cost[to] = c + price; before[to] = k; queue += c + price to to } }
+        // a turn on the spot (never straight back)
+        for (e in 0..3) if (e / 2 != d / 2) go(id(x, y, e), ROUND_BEND)
+        val nx = x + dirs[d].x.toInt(); val ny = y + dirs[d].y.toInt()
+        if (nx !in xs.indices || ny !in ys.indices) continue
+        val p = Offset(xs[x], ys[y]); val q = Offset(xs[nx], ys[ny])
+        if (boxes.none { cuts(it, p, q) }) go(id(nx, ny, d), (q - p).getDistance())
+    }
+    return null
+}
+
+/** [l] without the points on a straight part or on top of each other. */
+private fun tidy(l: List<Offset>): List<Offset> {
+    val out = ArrayList<Offset>()
+    for (p in l) {
+        if (out.isNotEmpty() && (out.last() - p).getDistance() < 0.01f) continue
+        if (out.size > 1) {
+            val u = out.last() - out[out.size - 2]; val v = p - out.last()
+            if (abs(u.x * v.y - u.y * v.x) < 0.01f && u.x * v.x + u.y * v.y > 0f) out.removeAt(out.size - 1)
+        }
+        out += p
+    }
+    return out
 }
 
 /** Whether the line from [a] to [b] runs through [r]. */
@@ -417,6 +519,32 @@ internal fun laneHandle(c: List<Offset>): Offset? =
 
 /** The middle of a wire's polyline, for its handle: of its one line, else its middle corner. */
 internal fun polyMiddle(l: List<Offset>): Offset = if (l.size == 2) (l[0] + l[1]) / 2f else l[l.size / 2]
+
+/** Handles keep this far from each other (canvas dp). */
+internal const val HANDLE_GAP = 22f
+
+/** The point [t] (0..1) of the way along [l]. */
+internal fun along(l: List<Offset>, t: Float): Offset {
+    var left = l.zipWithNext().sumOf { (p, q) -> (q - p).getDistance().toDouble() }.toFloat() * t
+    for ((p, q) in l.zipWithNext()) {
+        val d = (q - p).getDistance()
+        if (left <= d) return if (d <= 0f) p else p + (q - p) * (left / d)
+        left -= d
+    }
+    return l.last()
+}
+
+/** A place for a handle on each of [lines]: its middle, else as little off it as keeps it [HANDLE_GAP] from the ones before and off [cards]; no room: the freest. */
+internal fun spreadHandles(lines: List<List<Offset>>, cards: Collection<Rect>): List<Offset> {
+    val placed = ArrayList<Offset>()
+    for (l in lines) {
+        val spots = (0..16).map { k -> along(l, 0.5f + (if (k % 2 == 1) 1 else -1) * ((k + 1) / 2) * 0.05f) }
+        fun room(p: Offset) = placed.minOfOrNull { (it - p).getDistance() } ?: Float.MAX_VALUE
+        val free = spots.filter { p -> cards.none { it.contains(p) } }.ifEmpty { spots }
+        placed += free.firstOrNull { room(it) >= HANDLE_GAP } ?: spots.firstOrNull { room(it) >= HANDLE_GAP } ?: free.maxBy { room(it) }
+    }
+    return placed
+}
 
 /** Sockets closer than this (canvas dp) are joined by a straight line, whatever the wires' style: a bend has no room there. */
 internal const val WIRE_NEAR = 56f
