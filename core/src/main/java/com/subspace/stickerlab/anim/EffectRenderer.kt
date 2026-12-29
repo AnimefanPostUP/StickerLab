@@ -2634,8 +2634,8 @@ class EffectRenderer(w: Int, h: Int) : Effects(w, h) {
             for (i in 0..mw) {
                 val x = w * i / mw.toFloat()
                 val k0 = CoreMore.loose(hold, x, y)
-                val dx = if (dir == 0 || dir == 2) amp * CoreMore.crest(shape, TAU * y / len + ph) * k0 else 0f
-                val dy = if (dir == 1 || dir == 2) amp * CoreMore.crest(shape, TAU * x / len + ph + 1.1f) * k0 else 0f
+                val dx = if (dir == 0 || dir == 2) amp * CoreMore.crest(shape, TAU * (y - ctx.frame.top) / len + ph) * k0 else 0f
+                val dy = if (dir == 1 || dir == 2) amp * CoreMore.crest(shape, TAU * (x - ctx.frame.left) / len + ph + 1.1f) * k0 else 0f
                 verts[k++] = x + dx; verts[k++] = y + dy
             }
         }

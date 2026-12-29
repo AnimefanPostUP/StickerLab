@@ -239,7 +239,7 @@ fun GenReg.eleventhFxB() {
             val k0 = amt * (if (sp == 0) 1f else pulse(sp)); if (k0 <= 0.001f) return@pass null
             val k = k0 * k0 * (3f - 2f * k0)
             val r = rad * (0.6f + p("size") * 0.8f); val shp = i("shape"); val fillC = col("color"); val useFill = p("fill") > 0.5f
-            val target = picture { c, pt ->
+            val target = picture(layers = false) { c, pt ->
                 pt.style = Paint.Style.FILL; pt.color = -1
                 val path = Path()
                 when (shp) {
@@ -787,7 +787,7 @@ fun GenReg.eleventhFxB() {
             val f = rev.first
             if (f >= 0.999f) { lay(c, p); return@draw true }
             val g = 1f - f
-            val px = picture { cc, pp -> lay(cc, pp) }
+            val px = layerPixels()
             val sc = max(2f, u * 0.04f)
             for (y in 0 until h) for (x in 0 until w) {
                 val i = y * w + x; val v = px[i]; if (A(v) == 0) continue
@@ -796,7 +796,7 @@ fun GenReg.eleventhFxB() {
             }
             val bmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             c.drawBitmap(bmp, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
-            val src = picture { cc, pp -> lay(cc, pp) }
+            val src = layerPixels()
             val kind = i("kind"); val bfly = kind == 1; val path = Path()
             for (k in 0 until i("count")) {
                 var ox = cx; var oy = cy; var oc = 0

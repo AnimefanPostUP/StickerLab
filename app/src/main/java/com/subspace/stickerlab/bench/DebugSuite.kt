@@ -51,7 +51,8 @@ import com.subspace.stickerlab.data.Effect
  * (which the unit tests do not have), and give lines of text to send back. Scenes are made here;
  * only the project benchmark ([projectBenchmarks]) reads the user's projects.
  */
-class DebugSuite(internal val size: Int = 400) {
+/** [rounds]: how often a comparison is timed (0 in tests, which only look at the pictures). */
+class DebugSuite(internal val size: Int = 400, private val rounds: Int = 10) {
     /** A step (of 255) that is plainly visible: what an approximate path may only have in a few pixels. */
     private val CLEARLY = 24
 
@@ -349,10 +350,10 @@ class DebugSuite(internal val size: Int = 400) {
                 if (grain) tone = maxOf(tone, toneOff(a, b))
                 worst = maxOf(worst, differ(a, b, tol)); seen.offer(a, b, px); shown = maxOf(shown, b.count { (it ushr 24) > 20 })
             }
-            val best = DoubleArray(2) { Double.MAX_VALUE }
+            val best = DoubleArray(2) { if (rounds > 0) Double.MAX_VALUE else 0.0 }
             val n = if (gpu) frames else 3
             // in turns, each side first as often as the other: the phone speeds up and gets warm while it draws
-            repeat(if (gpu) 10 else 4) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
+            repeat(if (gpu) rounds else minOf(rounds, 4)) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
             if (gpu && !GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
             // an approximate path is judged by what can be seen: few pixels far off (it is for the editor only)
             val same = if (grain) tone <= 3f else if (approximate || bySight) seen.share(CLEARLY) <= 0.5f else worst <= limit
@@ -379,7 +380,7 @@ class DebugSuite(internal val size: Int = 400) {
         fun image(mod: Effect) = doc(Element(id = "s", kind = ElementKind.IMAGE, motion = MotionSettings(wobble = Fx(true, 0.5f, 2)), mods = listOf(mod)))
 
         /** Each value of the settings [keys] of [type] in turn (a number: its ends), the others as they start. */
-        fun options(type: EffectType, vararg keys: String, base: Map<String, Float> = emptyMap()) = Case("GPU = CPU: " + EffectSpecs.spec(type).label) {
+        fun options(type: EffectType, vararg keys: String, base: Map<String, Float> = emptyMap(), limit: Float = 6f) = Case("GPU = CPU: " + EffectSpecs.spec(type).label) {
             if (!GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
             val spec = EffectSpecs.spec(type)
             val tries = keys.mapNotNull(spec::param).flatMap { p ->
@@ -388,7 +389,7 @@ class DebugSuite(internal val size: Int = 400) {
             var worst = 0f; var bad: Result? = null
             val wrong = ArrayList<String>()
             for ((p, value) in tries) {
-                val r = paths(image(Effect.create(type).let { it.copy(params = it.params + base + (p.key to value)) }), limit = 6f)
+                val r = paths(image(Effect.create(type).let { it.copy(params = it.params + base + (p.key to value)) }), limit = limit)
                 if (r.status != Status.FAIL) continue
                 wrong += p.label + " " + (p.options.getOrNull(value.toInt()) ?: value.toString())
                 val share = Regex("in ([0-9.,]+)%").find(r.detail)?.groupValues?.get(1)?.replace(',', '.')?.toFloatOrNull() ?: 100f
@@ -416,7 +417,8 @@ class DebugSuite(internal val size: Int = 400) {
             options(EffectType.DOT_MATRIX, "shape"),
             options(EffectType.DITHER, "matrix"),
             options(EffectType.CROSSHATCH, "angle", "weight"),
-            options(EffectType.STAINED_GLASS, "kind"),
+            // (its cells are random, each renderer has its own)
+            options(EffectType.STAINED_GLASS, "kind", limit = 25f),
             options(EffectType.CIRCLE_WIPE, "shape"),
             options(EffectType.TILE_POP, "shape", "order"),
             options(EffectType.CLOCK_WIPE, "way", "start"),
@@ -729,9 +731,9 @@ class DebugSuite(internal val size: Int = 400) {
             shortcut("Effects read back: no upload", readers, rest = fast) { GpuFast.reads = it },
             shortcut("Effects read back, 1024 px", readers, px = 1024, rest = fast) { GpuFast.reads = it },
             shortcut("Four pictures: textures = atlas", four, limit = 0.5f, tol = 3, rest = near, approximate = true) { small(it); GpuFast.textures = it || near },
-            shortcut("Bones inside the frame", boned(12f), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
-            shortcut("Bones inside the frame, 1024 px", boned(12f), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
-            shortcut("Bones folded over", boned(75f), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
+            shortcut("Bones inside the frame", boned(12f), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.sheets = it },
+            shortcut("Bones inside the frame, 1024 px", boned(12f), px = 1024, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.sheets = it },
+            shortcut("Bones folded over", boned(75f), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.sheets = it },
             shortcut("Bones first: straight from the picture", boned(12f, first = true), limit = 2f, tol = 12, rest = fast, approximate = true) { GpuFast.cells = it },
             shortcut("Bones first, 1024 px", boned(12f, first = true), px = 1024, limit = 2f, tol = 12, rest = fast, approximate = true) { GpuFast.cells = it },
             shortcut("Bones after a glow: only what shows", boned(12f), limit = 0.5f, tol = 6, rest = fast, approximate = true) { GpuFast.cells = it },

@@ -211,9 +211,10 @@ class NodeLayer(val node: RenderNode, val w: Int, val h: Int) : Layer {
 }
 
 /**
- * The [RenderNode]s of one GPU frame, reused from frame to frame (their GPU textures are freed
- * after every frame, see [GpuFx]). Handed out in order while a frame is recorded; [reset] after the
- * frame is drawn. Not shared between threads.
+ * The [RenderNode]s of one GPU frame, handed out in order while it is recorded; [reset] after the
+ * frame is drawn. Each frame gets new ones: Android keeps what a node's effect gave and did not always
+ * notice that a node used again showed something else, so effects of several steps (Snow-covered,
+ * Stencil graffiti…) read a picture of an earlier frame. Not shared between threads.
  */
 class NodePool {
     private val nodes = ArrayList<RenderNode>()
@@ -271,6 +272,7 @@ class NodePool {
             if (open[i]) { runCatching { nodes[i].endRecording() }; open[i] = false }
             nodes[i].discardDisplayList()
         }
+        nodes.clear(); open.clear()
         used = 0
         pending = 0L
         depths.clear()

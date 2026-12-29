@@ -11,7 +11,7 @@ Not built yet. The gains are estimates; measure with Settings → Debug → *Fin
 
 Also open:
 
-- **Kept layers can cost more than they save**: in a project without bones, frames with kept layers took 44 ms instead of 16 (3.2 stops a frame). *Find delays* lists the slowest steps for it.
+- **Kept layers can cost more than they save**: in a project without bones they now take as long as drawing everything (35 ms and 34 ms, 2 stops a frame of about 6 ms each).
 - **Passes with several steps** (`GpuChains`) still get cut and blended in passes of their own; the others do it in their shader (`GpuEnding`).
 
-Looked at and left out: several frames on the chip at once (slower on an Adreno 750, see `GpuFx.gpuSlots`), a renderer of its own in Vulkan (nearly a thousand effects to port).
+Looked at and left out: Bones moved by a shader inside the frame (`MeshMap`: 15.6 ms instead of 13.1), several frames on the chip at once (slower on an Adreno 750, see `GpuFx.gpuSlots`), a renderer of its own in Vulkan (nearly a thousand effects to port).

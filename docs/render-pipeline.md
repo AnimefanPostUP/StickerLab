@@ -165,7 +165,8 @@ also while the frame on screen is being drawn (`liveOnChip`).
 
 **Bones** (`MeshCells`, `MeshMap`): a mesh costs by its triangles, not by the size of the frame. Triangles with nothing of the
 picture in them are left out (`Spots` knows where it is clear). If Bones is the element's first effect, the mesh is drawn
-straight from the picture, in one go; after other effects it takes the way through the maps of `MeshMap`. So Bones first is
+straight from the picture, in one go; after other effects the layer is drawn first, on its own (the way
+through the maps of `MeshMap` was slower on an Adreno 750 and is only in Settings → Debug). So Bones first is
 the fastest order.
 
 **Grid physics** (`GridPhysics.settle`): worked out on the processor; the graphics chip is tried only when that is slow, and
@@ -200,3 +201,13 @@ the encoder) are checked in software tests but **not yet measured on a phone**.
 - A new fast path gets a switch in `GpuFast` and a row in `DebugSuite`.
 - *Settings › Debug › Find delays* draws 64 px frames: what they take is overhead, not pixels. Look there for stops in the
   middle of a frame, steps repeated too often and what is worked out again after an edit.
+
+## Checking the GPU's pictures without a phone
+
+`GpuFx.inTests(true)` draws whole frames the GPU's way with Android's own renderer in software (Robolectric, sdk 35).
+`GpuDrawTest` uses it: every effect has to draw without an error (one that fails is left out of the frame without a
+word), and the comparisons of Settings → Debug run with `DebugSuite(size, rounds = 0)`. It says nothing about speed, and
+drawing straight into graphics buffers (frames that stay on the chip, kept layers) is not part of it.
+
+Found that way: every frame needs **new RenderNodes** (`NodePool`). Android keeps what a node's effect gave, and a node
+used again in the next frame could still show the old picture.

@@ -45,8 +45,15 @@ private const val NP_SILHOUETTE = 315
 
 // ---- helpers shared by the eleventh set ---------------------------------------------------------------
 
-/** The straight ARGB pixels (w × h) of a picture drawn by [draw]; allocated once per frame, in a maker. */
-fun Gx.picture(draw: (Canvas, Paint) -> Unit): IntArray {
+/** The layer's own straight ARGB pixels (w × h), in a new array (nothing where [lay] draws nothing). */
+fun Gx.layerPixels(): IntArray = if (own(0)) fx.readPixels(ctx.layer, null) else IntArray(w * h)
+
+/**
+ * The straight ARGB pixels (w × h) of a picture drawn by [draw]; allocated once per frame, in a maker.
+ * [layers]: it draws the element, which on the GPU only a GPU canvas takes ([GpuEffects.picture]).
+ */
+fun Gx.picture(layers: Boolean = true, draw: (Canvas, Paint) -> Unit): IntArray {
+    if (layers && fx is GpuEffects) return fx.picture(ctx.layer, draw)
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     draw(Canvas(bmp), p)
@@ -461,7 +468,7 @@ fun GenReg.eleventhFxA() {
             f("width", "Thread width", 0f, 1f, 0.3f, TrackHint.WIDTH), b("board", "Board", true), speed("Weaves / loop", 0, 4, 0), seed(), ch("frame", "Nails on", 0, "Oval", "Square", "Diamond"),
         ),
         draw { c, p ->
-            val px = picture { cc, pp -> lay(cc, pp) }
+            val px = layerPixels()
             val gw = 96; val gx0 = bounds.left; val gy0 = bounds.top
             val cw = max(1f, bounds.width() / gw); val chh = max(1f, bounds.height() / gw)
             val dark = FloatArray(gw * gw) { k ->
@@ -661,7 +668,7 @@ fun GenReg.eleventhFxA() {
         "The element rebuilt from your words, written over and over in its colors, heavier where it is dark (Scroll: the rows slide).",
         listOf(size("Text size", 0.25f), f("weight", "Weight by darkness", 0f, 1f, 0.6f), b("own", "Element colors", true), speed("Scroll", -4, 4, 1), ang("angle", "Row angle", 0f), f("spacing", "Row spacing", 0.8f, 2f, 1.05f)),
         draw { c, p ->
-            val px = picture { cc, pp -> lay(cc, pp) }
+            val px = layerPixels()
             val ts = max(4f, (0.02f + p("size") * 0.06f) * u)
             val word = m.text.ifBlank { "STICKER" } + " "
             p.reset(); p.isAntiAlias = true; p.textSize = ts; p.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)

@@ -102,7 +102,7 @@ fun GenReg.thirteenthFxB() {
             val th = p("threshold"); val shape = i("shape"); val wh = p("white"); val ta = p("angle"); val cs = max(4, (u * 0.04f).toInt()); val s0 = (0.015f + p("size") * 0.05f) * u
             PassFn { src, dst ->
                 val g = cellGrid(src, cs)
-                val ov = picture { c, pp ->
+                val ov = picture(layers = false) { c, pp ->
                     val path = Path(); val blur = BlurMaskFilter(max(0.5f, s0 * 0.15f), BlurMaskFilter.Blur.NORMAL)
                     for (j in 0 until g.ch) for (ii in 0 until g.cw) {
                         val cc = g.c[j * g.cw + ii]; val v = lum(cc) * A(cc) / 255f

@@ -22,8 +22,11 @@ object GpuFast {
     @Volatile var direct = false
     /** Node stages with more pictures than fit one atlas read them as textures of their own instead of running on the CPU ([NodeGpu], Android 14+). */
     @Volatile var textures = false
-    /** Bones are drawn inside the frame instead of stopping it to have the layer drawn first ([MeshMap]). */
+    /** Bones on an image as it is are drawn straight from the image, without stopping the frame ([MeshCells], with [cells]). */
     @Volatile var mesh = false
+    /** Other Bones are drawn inside the frame too, moved by a shader ([MeshMap]). In no setting: on a phone it was slower than
+     * having the layer drawn first (15.6 ms instead of 13.1, folded over 15.3 instead of 7.8). Settings → Debug compares it. */
+    @Volatile var sheets = false
     /** Only the triangles of a mesh (Bones) that show something are drawn ([MeshCells]). */
     @Volatile var cells = false
     /** An effect that is one shader also cuts and blends its result in it ([GpuEnding]). */
@@ -67,5 +70,5 @@ object GpuFast {
     }
 
     /** Behind a kept layer's key: a layer drawn one way is not taken for the other. */
-    val keyMark get() = (if (textures || mesh || light || copies || passes || fuse || share || ends) "|approx" else "") + if (tendrils) "" else "|cpu"
+    val keyMark get() = (if (textures || mesh || sheets || light || copies || passes || fuse || share || ends) "|approx" else "") + if (tendrils) "" else "|cpu"
 }

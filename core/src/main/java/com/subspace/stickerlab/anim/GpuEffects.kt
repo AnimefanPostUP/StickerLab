@@ -343,6 +343,18 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     }
 
     /**
+     * The straight pixels of what [draw] draws, [layer] among it (as it is, or the element at another
+     * moment): drawn on the GPU, a software canvas takes no nodes. That leaves [layer] empty, so it is
+     * recorded again as what it showed.
+     */
+    fun picture(layer: Layer, draw: (Canvas, Paint) -> Unit): IntArray {
+        val shown = readBitmap(layer) ?: throw IllegalStateException("GPU: could not read the layer back")
+        val s = surface()
+        draw(s.canvas, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        return readPixels(s.finish(), null).also { refill(layer, shown, 0, 0) }
+    }
+
+    /**
      * Drawing a node on the GPU on its own ([GpuFx.render]) leaves it (and every node it draws)
      * empty afterwards: the renderer is destroyed after each picture, and with it the display
      * lists of the nodes it drew. The layer an effect read back is still needed (most effects draw
@@ -535,7 +547,8 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         if (amp < 0.2f) return Out.NONE
         val len = (0.08f + m.p("length") * 0.9f) * ctx.unit
         val ph = TAU * m.i("speed") * ctx.t
-        shaded(ctx.layer, GpuShaders.wave(w, h, amp, len, ph, m.i("dir"), m.i("shape"), CoreMore.hold(m.i("fix"), ctx.bounds))).draw(c, 0f, 0f, null)
+        // counted from the frame, whatever room the layer has around it (each depth slice has its own)
+        shaded(ctx.layer, GpuShaders.wave(w, h, amp, len, ph - TAU * ctx.frame.top / len, ph - TAU * ctx.frame.left / len, m.i("dir"), m.i("shape"), CoreMore.hold(m.i("fix"), ctx.bounds))).draw(c, 0f, 0f, null)
         return Out.DRAWN_NO_CLIP
     }
 
@@ -583,7 +596,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         // (all of it lies between its corners: the effects after it need not look elsewhere)
         if (GpuFast.cells && GpuFast.areas && c === result?.canvas) drewIn = MeshCells.bounds(verts, idx)
         if (GpuFast.cells && GpuFast.mesh) layer.plain?.let { MeshCells.draw(c, it, verts, texs, idx); MeshMap.inFrame.incrementAndGet(); return }
-        val sheets = if (GpuFast.mesh) MeshMap.sheets(verts, idx, MeshMap.SHEETS) else null
+        val sheets = if (GpuFast.sheets) MeshMap.sheets(verts, idx, MeshMap.SHEETS) else null
         if (sheets != null) {
             val parts = List(sheets.max() + 1) { k -> MeshMap.part(idx, sheets, k).let { if (GpuFast.cells) MeshCells.part(verts, texs, it) else MeshCells.Part(verts, texs, it) } }
             MeshMap.warp(this, layer, parts.size) { mc, i, p -> parts[i].let { mc.drawVertices(Canvas.VertexMode.TRIANGLES, it.verts.size, it.verts, 0, it.texs, 0, null, 0, it.idx, 0, it.idx.size, p) } }?.let {
@@ -809,8 +822,8 @@ uniform float4x4 cm;
 uniform float4 co;
 uniform float crunch;
 uniform float levels;
-uniform float step;
-float hash(float2 p) { return fract(sin(dot(p, float2(12.9898, 78.233)) + step * 37.719) * 43758.5453); }
+uniform float turn;
+float hash(float2 p) { return fract(sin(dot(p, float2(12.9898, 78.233)) + turn * 37.719) * 43758.5453); }
 half4 main(float2 p) {
     half4 c = content.eval(p);
     if (c.a <= 0.0) return half4(0.0);
@@ -831,7 +844,7 @@ half4 main(float2 p) {
             setFloatUniform("co", a[4] / 255f, a[9] / 255f, a[14] / 255f, a[19] / 255f)
             setFloatUniform("crunch", crunch)
             setFloatUniform("levels", levels.toFloat())
-            setFloatUniform("step", step.toFloat())
+            setFloatUniform("turn", step.toFloat())
         }
     }
 
@@ -841,7 +854,7 @@ uniform shader content;
 uniform float2 size;
 uniform float amp;
 uniform float len;
-uniform float ph;
+uniform float2 ph;
 uniform float dir;
 uniform float shape;
 uniform float3 hold;
@@ -851,8 +864,8 @@ float crest(float a) {
     return 1.0 - 2.0 * abs(sin(a * 0.5));
 }
 float2 disp(float2 p) {
-    float dx = (dir < 0.5 || dir > 1.5) ? amp * crest(6.2831853 * p.y / len + ph) : 0.0;
-    float dy = (dir > 0.5) ? amp * crest(6.2831853 * p.x / len + ph + 1.1) : 0.0;
+    float dx = (dir < 0.5 || dir > 1.5) ? amp * crest(6.2831853 * p.y / len + ph.x) : 0.0;
+    float dy = (dir > 0.5) ? amp * crest(6.2831853 * p.x / len + ph.y + 1.1) : 0.0;
     return float2(dx, dy) * clamp(dot(p, hold.xy) + hold.z, 0.0, 1.0);
 }
 half4 main(float2 q) {
@@ -863,13 +876,13 @@ half4 main(float2 q) {
     return content.eval(p);
 }"""
 
-    fun wave(w: Int, h: Int, amp: Float, len: Float, ph: Float, dir: Int, shape: Int, hold: FloatArray) = EdgeClamp.shader(WAVE).apply {
+    fun wave(w: Int, h: Int, amp: Float, len: Float, down: Float, across: Float, dir: Int, shape: Int, hold: FloatArray) = EdgeClamp.shader(WAVE).apply {
         setFloatUniform("shape", shape.toFloat())
         setFloatUniform("hold", hold[0], hold[1], hold[2])
         setFloatUniform("size", w.toFloat(), h.toFloat())
         setFloatUniform("amp", amp)
         setFloatUniform("len", len)
-        setFloatUniform("ph", ph)
+        setFloatUniform("ph", down, across)
         setFloatUniform("dir", dir.toFloat())
     }
 }

@@ -222,13 +222,17 @@ half4 main(float2 p) {
     return o4(c.rgb * (A.z + (di * rlc.rgb + d2 * rlc2.rgb) * 1.2) + sv * rlc.rgb + s2 * rlc2.rgb, c.a);
 }"""
 
-    /** [d]'s shader with the height read instead of worked out ([GpuPassesStyle.HEIGHT]); null = it has none. */
-    fun onRelief(d: DistPort): String? = GpuPasses.distSrc(d).takeIf { GpuPassesStyle.HEIGHT in it }?.replace(GpuPassesStyle.HEIGHT, """
+    /** [d]'s shader with the height read instead of worked out ([GpuPassesStyle.HEIGHT]); null = it has none, or reads the distances too (they are not in that picture). */
+    fun onRelief(d: DistPort): String? = GpuPasses.distSrc(d).takeIf {
+        GpuPassesStyle.HEIGHT in it && !DISTANCE.containsMatchIn(d.port.body + d.port.decl.replace(GpuPassesStyle.HEIGHT, ""))
+    }?.replace(GpuPassesStyle.HEIGHT, """
 float hbl(float x, float y, float bv) {
     float2 b = floor(float4(content.eval(float2(clamp(x, 0.0, wh.x - 1.0) + 0.5 + wh.x, clamp(y, 0.0, wh.y - 1.0) + 0.5))).rg * 255.0 + 0.5);
     return (b.x * 256.0 + b.y) / 65535.0;
 }
 """)
+
+    private val DISTANCE = Regex("""\bdist\(""")
 
     /** The height passes of a bevel [bv] px wide ([Gx.heightOf]) over distances reaching [cap] px, smoothed by [soft] of it. */
     fun setRelief(rs: RuntimeShader, g: Gx, bv: Float, cap: Float, soft: Float = 0.15f) {

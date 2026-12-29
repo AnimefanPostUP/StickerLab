@@ -147,7 +147,7 @@ fun GenReg.thirteenthFxC() {
             runCatching {
                 val sz = 64; val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
                 val mx = Matrix(); mx.setRectToRect(r, RectF(0f, 0f, sz.toFloat(), sz.toFloat()), Matrix.ScaleToFit.FILL)
-                ctx.layer.draw(Canvas(bmp), mx, Paint(Paint.FILTER_BITMAP_FLAG))
+                (fx.readBitmap(ctx.layer)?.let { BitmapLayer(it) } ?: ctx.layer).draw(Canvas(bmp), mx, Paint(Paint.FILTER_BITMAP_FLAG))
                 val px = IntArray(sz * sz); bmp.getPixels(px, 0, sz, 0, 0, sz, sz); bmp.recycle()
                 for (v in px) {
                     val a = A(v); if (a < 8) continue
