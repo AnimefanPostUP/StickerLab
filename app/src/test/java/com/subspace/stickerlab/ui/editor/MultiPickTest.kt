@@ -60,7 +60,7 @@ class MultiPickTest : RealEditor() {
         assertEquals(3, boneNow().bones.size)
         click("Discard the selection")
         // areas: a hold, a tap; set, cut into and removed together
-        click("Lasso"); tap(0.31f, 0.31f, rest = 20); assertEquals(setOf("p0"), tool().parts)
+        click("Area"); tap(0.31f, 0.31f, rest = 20); assertEquals(setOf("p0"), tool().parts)
         tap(0.66f, 0.31f); assertEquals(setOf("p0", "p1"), tool().parts); shot("multi-areas")
         vm.bonePart { it.copy(amount = 0.4f) }; vm.commit(); assertEquals(listOf(0.4f, 0.4f, 1f), boneNow().parts.map { it.amount })
         click("Motion"); shot("multi-motion")

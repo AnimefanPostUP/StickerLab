@@ -36,6 +36,22 @@ object AreaCurve {
     fun pack(points: List<CurvePoint>): List<Float> = points.flatMap { listOf(it.x, it.y, it.inX, it.inY, it.outX, it.outY) }
     fun unpack(curve: List<Float>): List<CurvePoint> = curve.chunked(6).filter { it.size == 6 }.map { CurvePoint(it[0], it[1], it[2], it[3], it[4], it[5]) }
 
+    /** Point [i] of the closed outline [points] made a corner (its handles on the way to its neighbors) or round (both in one line, along them). */
+    fun turned(points: List<CurvePoint>, i: Int, sharp: Boolean): CurvePoint {
+        val c = points[i]; val a = points[(i + points.size - 1) % points.size]; val b = points[(i + 1) % points.size]
+        if (sharp) return c.copy(inX = c.x + (a.x - c.x) / 3f, inY = c.y + (a.y - c.y) / 3f, outX = c.x + (b.x - c.x) / 3f, outY = c.y + (b.y - c.y) / 3f)
+        val d = hypot(b.x - a.x, b.y - a.y).takeIf { it > 1e-5f } ?: return c
+        val ux = (b.x - a.x) / d; val uy = (b.y - a.y) / d
+        val l = hypot(a.x - c.x, a.y - c.y) / 3f; val r = hypot(b.x - c.x, b.y - c.y) / 3f
+        return c.copy(inX = c.x - ux * l, inY = c.y - uy * l, outX = c.x + ux * r, outY = c.y + uy * r)
+    }
+
+    /** Straight from one of [corners] to the next: their handles lie on the sides, ready to be bent. */
+    fun straight(corners: List<Pair<Float, Float>>): List<CurvePoint> = corners.indices.map { i ->
+        val (x, y) = corners[i]; val (px, py) = corners[(i + corners.size - 1) % corners.size]; val (nx, ny) = corners[(i + 1) % corners.size]
+        CurvePoint(x, y, x + (px - x) / 3f, y + (py - y) / 3f, x + (nx - x) / 3f, y + (ny - y) / 3f)
+    }
+
     /** The closed line along [points], about 64 points long: as fine as the weights are. */
     fun line(points: List<CurvePoint>): List<Pair<Float, Float>> {
         if (points.size < 2) return points.map { it.x to it.y }

@@ -616,7 +616,10 @@ private fun DrawScope.drawBones(
             drawCircle(Color.Black.copy(alpha = 0.5f), 6.5.dp.toPx(), h); drawCircle(PICKED, 5.dp.toPx(), h)
         }
         fun box(half: Float, c: Color) = drawRect(c, Offset(p.x - half, p.y - half), Size(2 * half, 2 * half))
-        box(r + 1.5.dp.toPx(), Color.Black.copy(alpha = 0.6f)); box(r, if (m.selected) PICKED else Color.White)
+        // (a sharp corner is a square, a round one a dot)
+        val fill = if (m.selected) PICKED else Color.White
+        if (m.at.smooth) { drawCircle(Color.Black.copy(alpha = 0.6f), r + 1.5.dp.toPx(), p); drawCircle(fill, r, p) }
+        else { box(r + 1.5.dp.toPx(), Color.Black.copy(alpha = 0.6f)); box(r, fill) }
     }
     fun open(line: List<Pair<Float, Float>>) = Path().apply { line.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
     // the cuts in the picture: strong while they are drawn, else a hint
@@ -636,6 +639,13 @@ private fun DrawScope.drawBones(
         drawPath(path, (boneSystem.lassoColor?.let { Color(it) } ?: accent).copy(alpha = 0.25f))
         drawPath(path, Color.Black.copy(alpha = 0.5f), style = Stroke(3.5.dp.toPx()))
         drawPath(path, Color.White, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
+    }
+    // the corners set so far: the first closes the line once there are three
+    if (boneSystem.lassoCorners) boneSystem.lasso.forEachIndexed { i, (x, y) ->
+        val p = pt(x, y); val closes = i == 0 && boneSystem.lasso.size >= 3
+        val r = (if (closes) 7.5f else 5f).dp.toPx()
+        drawCircle(Color.Black.copy(alpha = 0.6f), r + 1.5.dp.toPx(), p)
+        drawCircle(if (closes) Color(0xFF69F0AE) else Color.White, r, p)
     }
     boneSystem.finger?.let { (x, y) ->
         val p = pt(x, y)

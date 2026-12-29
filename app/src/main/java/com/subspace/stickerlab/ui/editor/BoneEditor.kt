@@ -47,6 +47,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.FiberManualRecord
@@ -334,7 +336,7 @@ private fun PhysicsKnob(vm: EditorViewModel, frameWidth: Float, modifier: Modifi
 /** A short hint for the mode, over the bottom of the bone view. */
 @Composable
 private fun ModeHint(tool: BoneTool, boneSystem: BoneSystem, modifier: Modifier) {
-    val text = when (tool.mode.takeUnless { tool.multi && tool.picks }) {
+    val text = if (tool.setsPoints(boneSystem.weightsOn)) "Tap to set points around it, drag one to move it. Tap the first (or Close) when done." else when (tool.mode.takeUnless { tool.multi && tool.picks }) {
         null -> if (tool.pickLasso && tool.mode != BoneMode.PARTS) "Draw a line around bones to pick them; a tap picks one or lets it go." else if (tool.mode == BoneMode.PARTS) "Tap areas to pick them or let them go. The sliders set all picked ones." else "Tap bones to pick them or let them go; hold one and drag along connected ones to pick them all."
         BoneMode.BONES -> "Tap empty room for a joint (joined to the selected one). Touch a joint and drag to nudge it (slower than the finger); onto − to delete it. Hold a bone to pick several."
         BoneMode.CUT -> if (tool.connect) "Drag from joint to joint (or tap one, then the other) for a new bone." else "Swipe across bones to cut them."
@@ -788,7 +790,7 @@ internal const val NET_INFO = "The picture is a net of points. The bones carry i
     "Squish: how far the picture falls behind its bones.\n\n" +
     "Bounce: how long it goes on swinging.\n\n" +
     "Bones: how much the swinging picture turns the bones. Off: they ignore it. High: long hair or a tail drags its bone along. Bones with keyframes never follow.\n\n" +
-    "The Grid tool sets them for all bones. In Tune, a bone's own ones, in the lower rows, are added to that: +20% is more than the others, -20% less. An area can have its own Edge, and more or less Solid (Lasso, Motion)."
+    "The Grid tool sets them for all bones. In Tune, a bone's own ones, in the lower rows, are added to that: +20% is more than the others, -20% less. An area can have its own Edge, and more or less Solid (Area, Motion)."
 
 private val NET_BLUE = Color(0xFF29B6F6)
 private val SKIN_PINK = Color(0xFFFF80AB)
@@ -978,16 +980,24 @@ private fun GapsChoice(el: Element, vm: EditorViewModel) {
     RailChoice("Cut at gaps", Icons.Filled.ContentCut, on) { vm.setBoneGaps(el.id, !on) }
 }
 
-/** Lasso mode: what a line does (new area / add / remove), which sliders show, what is done to all the picked ones. */
+/** Area mode: what a line does (new area / add / remove), which sliders show, what is done to all the picked ones. */
 @Composable
 private fun PartTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
     val scheme = MaterialTheme.colorScheme
-    RailGroup("Draw area") { DrawChoice(tool.areaDraw, "Area") { d -> vm.setBoneTool { it.copy(areaDraw = d) } } }
+    RailGroup("Draw area") { DrawChoice(tool.areaDraw, "Area") { d -> vm.setBoneTool { it.copy(areaDraw = d) } }; LassoLine(tool, vm) }
+    // the outline's point touched last: round, or a corner whose two handles go their own ways
+    val outline = el.boneSystem.parts.firstOrNull { it.id == tool.part }?.takeIf { !tool.multi && tool.areaDraw == AreaDraw.NEW }
+    outline?.lines?.getOrNull(tool.curvePoint.first)?.let { l -> androidx.compose.runtime.remember(l) { l.curvePoints() } }?.getOrNull(tool.curvePoint.second)?.let { c ->
+        RailGroup("Picked point") {
+            OpRow(listOf("Smooth", "Sharp"), if (c.smooth) 0 else 1) { i -> vm.setCurveSharp(i == 1) }
+            RailChoice("All alike", null, false, says = if (c.smooth) "Make all points smooth" else "Make all points sharp") { vm.setCurveSharp(!c.smooth, all = true) }
+        }
+    }
     RailGroup("Settings of") {
     // which sliders are below: the area's shape and hold, or how it moves
     val at = el.boneSystem.parts.firstOrNull { it.id == tool.part }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        listOf("Area" to false, "Motion" to true).forEach { (label, motion) ->
+        listOf("Shape" to false, "Motion" to true).forEach { (label, motion) ->
             val on = tool.areaMotion == motion
             Box(
                 Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape(8.dp)).background(if (on) scheme.primary else scheme.surfaceVariant)
@@ -1158,6 +1168,7 @@ private fun PickTools(tool: BoneTool, boneSystem: BoneSystem, vm: EditorViewMode
         }
         if (tool.pickLasso) {
             DrawChoice(tool.pickDraw, "Lasso") { d -> vm.setBoneTool { it.copy(pickDraw = d) } }
+            LassoLine(tool, vm)
             // what of a bone has to be inside the line
             OpRow(listOf("Joint", "Bone"), if (tool.pickWhole) 1 else 0) { i -> vm.setBoneTool { it.copy(pickWhole = i == 1) } }
         }
@@ -1219,8 +1230,20 @@ private fun AnimateTools(tool: BoneTool, boneSystem: BoneSystem, vm: EditorViewM
 
 /** Paint with the finger, or draw a line around what is meant. */
 @Composable
-private fun BrushOrLasso(tool: BoneTool, vm: EditorViewModel) =
+private fun BrushOrLasso(tool: BoneTool, vm: EditorViewModel) {
     OpRow(listOf("Brush", "Lasso"), if (tool.lasso) 1 else 0) { i -> vm.setBoneTool { it.copy(lasso = i == 1) } }
+    if (tool.lasso) LassoLine(tool, vm)
+}
+
+/** How a lasso is drawn: in one go, or corner by corner; then closing it and taking the last corner back. The same for every lasso. */
+@Composable
+private fun LassoLine(tool: BoneTool, vm: EditorViewModel) {
+    OpRow(listOf("Free", "Points"), if (tool.pointLasso) 1 else 0) { i -> vm.setBoneTool { it.copy(pointLasso = i == 1) } }
+    if (tool.pointLasso) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        GroupTool("Close", Icons.Filled.Check, "Close the line", enabled = tool.lassoPoints.size >= 3, onClick = vm::closeLasso)
+        GroupTool("Undo", Icons.AutoMirrored.Filled.Undo, "Take the last point back", enabled = tool.lassoPoints.isNotEmpty(), onClick = vm::undoLassoPoint)
+    }
+}
 
 /** Weight mode: on / off, the brush (Add / Set / Blur / Smear, + / −) and the bone painted. */
 @OptIn(ExperimentalLayoutApi::class)

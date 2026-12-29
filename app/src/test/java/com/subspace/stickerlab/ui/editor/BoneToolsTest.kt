@@ -111,7 +111,7 @@ class BoneToolsTest : RealEditor() {
         assertEquals(listOf(BrushChannel.STIFFNESS, BrushChannel.STRETCH), tool().brushChannels(false)); shot("brush")
         click("Set"); idle(5); shot("brush-set")
         // an area: a curve at once; its point and a handle are dragged, one undo step each
-        click("Lasso"); idle(5)
+        click("Area"); idle(5)
         val loop = (0..40).map { val t = it / 40f * 6.28f; 0.5f + 0.15f * cos(t) to 0.4f + 0.12f * sin(t) }
         vm.boneGesture(BoneEvent.DOWN, loop[0].first, loop[0].second); loop.drop(1).forEach { vm.boneGesture(BoneEvent.MOVE, it.first, it.second) }
         vm.boneGesture(BoneEvent.UP, loop[0].first, loop[0].second); idle(30)

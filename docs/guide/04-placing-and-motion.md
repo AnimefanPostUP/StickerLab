@@ -123,16 +123,22 @@ Bones make parts of a sticker swing and react to motion (ears, antennas, tails, 
    - the bottom half is where you edit,
    - the tools are at the left: **Animate** on top (keyframes, see below), then in a color per group
      **Bones** (green + / red − joints) and **Wire** (cut, connect), **Brush** (paint values) and **Tune** (set them),
-     **Lasso**, **Cuts** and **Weight** (paint which bone moves which part), **Grid** (Grid physics),
+     **Area**, **Cuts** and **Weight** (paint which bone moves which part), **Grid** (Grid physics),
    - at the right are the picked tool's options and its sliders. The button at a slider switches its value off and on again;
      with the **Brush** it says whether that value is painted,
    - its menu has a **bones opacity** of its own,
    - **✓** at the top right finishes.
 
-**Parts that are less soft (Lasso).** Pick **Lasso** and draw around a part, for example a head. Each area has a
+**Parts that are less soft (Area).** Pick **Area** and draw around a part, for example a head. Each area has a
 color in the list and its own floppiness, stiffness, springiness, angle limit and **Blend** (how softly it goes over into the
 rest). **New**, **Add** and **Remove** say what the next line does. The line becomes a smooth curve: with **New** on and one area picked,
-drag its points, and the two handles of the point touched last.
+drag its points, and the two handles of the point touched last. **Smooth** makes that point round (a dot), **Sharp** a corner (a square)
+whose two handles move separately; **All alike** gives every point of the area the same.
+
+**Lassos with points.** Every lasso (areas, picking bones, Brush, Weight) can be drawn in one go (**Free**) or with **Points**: tap to set
+them one by one, drag one to move it, **Undo** takes the last one back. A tap on the first point (green) or **Close** finishes it. An area made
+this way has exactly these points and straight sides; its handles bend them. While **Points** is on, a tap sets a point instead of
+picking: pick areas and bones in the list, or switch to **Free**.
 
 **Firm edge.** An area's **Edge** slider says how strongly its outline holds together: what bends it no longer dents it, the outline
 stays round and the inside follows.

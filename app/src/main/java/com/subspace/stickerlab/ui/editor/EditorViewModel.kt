@@ -170,7 +170,7 @@ enum class BoneMode(val label: String) {
     /** Keyframes: pose the bones over the loop (the view shows the animated pose, with a timeline). */
     ANIMATE("Animate"),
     /** Draw around parts of the picture that are less soft ([com.subspace.stickerlab.data.StiffPart]). */
-    PARTS("Lasso"),
+    PARTS("Area"),
     /** Draw cuts into the picture: they act like a transparent gap ([com.subspace.stickerlab.data.CutLine]). */
     SPLIT("Cuts"),
     /** Grid physics: the picture as a net of points the bones hold ([com.subspace.stickerlab.anim.GridPhysics]). */
@@ -206,7 +206,7 @@ fun BoneTool.toggleChannel(c: BrushChannel, limits: Boolean): BoneTool {
 /** How the brush changes a value: up / down by its strength, or toward a target value. */
 enum class BrushOp(val label: String) { RELATIVE("Add"), SET("Set") }
 
-/** Lasso mode, what a line drawn does: a new area, more of the picked one, or less of it. */
+/** Area mode, what a line drawn does: a new area, more of the picked one, or less of it. */
 enum class AreaDraw(val label: String) { NEW("New"), ADD("Add"), REMOVE("Remove") }
 
 /** An area marked with the lasso as it is drawn over the preview (frame 0..1): its lines (adding or cutting) and color. */
@@ -255,15 +255,15 @@ data class BoneTool(
     /** Weight mode, lasso: what it does to the part, and how much of it (0..1). */
     val lassoOp: com.subspace.stickerlab.anim.LassoOp = com.subspace.stickerlab.anim.LassoOp.PIECE,
     val lassoAmount: Float = 1f,
-    /** Lasso mode: what the next area is set to, and which of an area's sliders show (how it moves, else its shape). */
+    /** Area mode: what the next area is set to, and which of an area's sliders show (how it moves, else its shape). */
     val nextPart: com.subspace.stickerlab.data.StiffPart = com.subspace.stickerlab.data.StiffPart("", emptyList()),
     val areaMotion: Boolean = false,
     /** Bones mode: what each bone carries is colored in. */
     val showPull: Boolean = false,
-    /** Lasso mode: the stiff part being edited. */
+    /** Area mode: the stiff part being edited. */
     val selectedPart: String? = null,
     val areaDraw: AreaDraw = AreaDraw.NEW,
-    /** Lasso mode: the point of the picked area's outline whose handles show (its line, its place in it). */
+    /** Area mode: the point of the picked area's outline whose handles show (its line, its place in it). */
     val curvePoint: Pair<Int, Int> = 0 to 0,
     /** Tune: the bones joined to the picked ones follow what is set, in part ([tuned]). */
     val spread: Boolean = false,
@@ -271,6 +271,9 @@ data class BoneTool(
     val pickLasso: Boolean = false,
     val pickDraw: AreaDraw = AreaDraw.NEW,
     val pickWhole: Boolean = false,
+    /** Every lasso: its corners are set one by one ([lassoPoints], frame 0..1, those set so far) instead of drawn in one go. */
+    val pointLasso: Boolean = false,
+    val lassoPoints: List<Pair<Float, Float>> = emptyList(),
     /** Going on along the connected bones stops where others branch off (else at the end). */
     val pickToBranch: Boolean = false,
     /** Cuts mode: the cut picked, and whether the next one is straight from where the finger goes down to where it is let go. */
@@ -295,6 +298,13 @@ data class BoneTool(
     val picksBones: Boolean get() = mode == BoneMode.WIRE || mode == BoneMode.BONES && multi
     /** The bones being edited, and the one whose values show (the last picked). */
     val bones: Set<String> get() = if (multi) pickedBones else setOfNotNull(selectedBone)
+    /** A lasso is drawn now ([weights] = painted weights are on), and with set corners. */
+    fun setsPoints(weights: Boolean): Boolean = pointLasso && when (mode) {
+        BoneMode.PARTS -> true
+        BoneMode.BRUSH -> lasso
+        BoneMode.WEIGHT -> lasso && weights
+        else -> picksBones && pickLasso
+    }
     val bone: String? get() = if (multi) pickedBones.lastOrNull() else selectedBone
     /** The areas being edited, and the one whose values show. */
     val parts: Set<String> get() = if (multi) pickedParts else setOfNotNull(selectedPart)
@@ -336,7 +346,7 @@ data class BoneMarks(
     val link: Pair<Pair<Float, Float>, Pair<Float, Float>>? = null,
     /** The element with the bones's own picture, drawn faint where it is outside the frame (so its whole bone system can be edited). */
     val ghost: BoneGhost? = null,
-    /** The areas marked stiff (Lasso mode), and the color of the lasso being drawn (ARGB; null = the theme's). */
+    /** The areas marked stiff (Area mode), and the color of the lasso being drawn (ARGB; null = the theme's). */
     val parts: List<AreaMark> = emptyList(),
     /** Grid physics: the net over the picture. */
     val net: NetMark? = null,
@@ -345,6 +355,8 @@ data class BoneMarks(
     val curve: List<CurveMark> = emptyList(),
     /** The lasso being drawn. */
     val lasso: List<Pair<Float, Float>> = emptyList(),
+    /** Its corners are set one by one: they show. */
+    val lassoCorners: Boolean = false,
     /** It is a cut being drawn (an open line). */
     val cutting: Boolean = false,
     /** The cuts in the picture, and whether each is the one picked. */
@@ -3001,7 +3013,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun curveOf(tool: BoneTool, boneSystem: BoneSystem): com.subspace.stickerlab.data.StiffPart? =
         if (tool.mode != BoneMode.PARTS || tool.multi || tool.areaDraw != AreaDraw.NEW) null else boneSystem.parts.firstOrNull { it.id == tool.part }
 
-    /** Lasso mode: the picked area's outline is a Bezier curve; its points and the two handles of the selected one are dragged. True = this touch was one of them. */
+    /** Area mode: the picked area's outline is a Bezier curve; its points and the two handles of the selected one are dragged. True = this touch was one of them. */
     private fun curveGesture(ev: BoneEvent, p: Pair<Float, Float>, tool: BoneTool, boneSystem: BoneSystem): Boolean {
         val part = curveOf(tool, boneSystem) ?: return false
         if (ev == BoneEvent.DOWN) {
@@ -3034,7 +3046,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    /** Lasso mode: a line drawn around a part marks it stiff; a tap picks a marked one. */
+    /** Area mode: a line drawn around a part marks it stiff; a tap picks a marked one. */
     private fun partGesture(ev: BoneEvent, p: Pair<Float, Float>, tool: BoneTool, boneSystem: BoneSystem) {
         if (curveGesture(ev, p, tool, boneSystem)) return
         when (ev) {
@@ -3063,11 +3075,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 if (loop.size < 3) return
                 if (boneSystem.bones.isEmpty()) return showMessage("Add some bones first")
                 // at most 64 points: as fine as the weights are
-                val step = max(1, ceil(loop.size / 64f).toInt())
+                val step = if (closingLasso) 1 else max(1, ceil(loop.size / 64f).toInt())
                 val line = loop.filterIndexed { i, _ -> i % step == 0 }.map { boneLocal(it.first, it.second) ?: return }
                 val drawn = com.subspace.stickerlab.data.AreaLine(line.flatMap { listOf(it.first, it.second) }, tool.areaDraw != AreaDraw.REMOVE)
                     // (a Bezier curve from the start: what is seen does not jump when it is edited)
-                    .let { l -> l.along(l.curvePoints()) }
+                    .let { l -> l.along(if (closingLasso) com.subspace.stickerlab.anim.AreaCurve.straight(line) else l.curvePoints()) }
                 val picked = boneSystem.parts.filter { it.id in tool.parts }
                 when {
                     tool.areaDraw == AreaDraw.REMOVE && picked.isEmpty() -> showMessage("Pick an area first")
@@ -3142,17 +3154,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         setBoneTool { it.copy(selectedCut = it.selectedCut.takeIf { c -> id != null && c != id }) }
     }
 
-    /** Lasso mode: changes the picked areas ([live] = a slider being dragged, [commit] when let go); none picked: the ones drawn next. */
+    /** Area mode: changes the picked areas ([live] = a slider being dragged, [commit] when let go); none picked: the ones drawn next. */
     fun bonePart(live: Boolean = true, f: (com.subspace.stickerlab.data.StiffPart) -> com.subspace.stickerlab.data.StiffPart) {
         val ids = _ui.value.boneTool?.parts.orEmpty()
         if (ids.isEmpty()) setBoneTool { it.copy(nextPart = f(it.nextPart)) }
         else editBones(live = live) { r -> r.copy(parts = r.parts.map { if (it.id in ids) f(it) else it }) }
     }
 
-    /** Lasso mode: area [id] is soft again. */
+    /** Area mode: area [id] is soft again. */
     fun deleteBonePart(id: String) = deleteBoneParts(setOf(id))
 
-    /** Lasso mode: areas [ids] go, in one step. */
+    /** Area mode: areas [ids] go, in one step. */
     fun deleteBoneParts(ids: Set<String>) {
         editBones { r -> r.copy(parts = r.parts.filter { it.id !in ids }) }
         dropParts(ids)
@@ -3348,7 +3360,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         setBoneTool { it.copy(selectedJoint = b, selectedBone = bone.id) }
     }
 
-    fun setBoneTool(f: (BoneTool) -> BoneTool) = _ui.update { u -> u.copy(boneTool = u.boneTool?.let(f)) }
+    fun setBoneTool(f: (BoneTool) -> BoneTool) = _ui.update { u -> u.copy(boneTool = u.boneTool?.let { was ->
+        val now = f(was)
+        // (another tool: the corners set so far belong to nothing)
+        if (now.lassoPoints.isNotEmpty() && (now.mode != was.mode || !now.setsPoints(true))) now.copy(lassoPoints = emptyList()) else now
+    }) }
 
     private fun editBones(live: Boolean = false, f: (BoneSystem) -> BoneSystem) {
         val id = _ui.value.boneTool?.elementId ?: return
@@ -3435,7 +3451,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun boneTakeBack() {
         val held = wasHeld()
         boneMoved = true; boneLinkFrom = null; bonePendingTap = false; boneLoop = emptyList(); boneLast = null; boneFinger = null
-        dragJoint = null; boneDragFrom = null; curveDrag = null; tuneFrom = null; animGrab = null; weightWork = null; weightPaint = null
+        dragJoint = null; boneDragFrom = null; curveDrag = null; cornerDrag = null; tuneFrom = null; animGrab = null; weightWork = null; weightPaint = null
         val was = boneBefore ?: return
         boneBefore = null
         if (_ui.value.doc.element(was.elId)?.boneSystem != was.boneSystem) update { d -> d.updateElement(was.elId) { it.copy(boneSystem = was.boneSystem) } }
@@ -3444,12 +3460,70 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _overlay.value = _overlay.value.copy(boneSystem = was.marks)
     }
 
+    /** A corner of the lasso under the finger: which one, by how much the finger is beside it, and whether it was set just now. */
+    private class CornerDrag(val index: Int, val dx: Float, val dy: Float, val fresh: Boolean)
+    private var cornerDrag: CornerDrag? = null
+    private var closingLasso = false
+
+    /** A lasso with set corners: a touch sets one (it goes where the finger is let go) or moves one; a tap on the first closes the line. */
+    private fun cornerGesture(ev: BoneEvent, p: Pair<Float, Float>, tool: BoneTool, boneSystem: BoneSystem) {
+        val set = tool.lassoPoints
+        when (ev) {
+            BoneEvent.DOWN -> {
+                boneMoved = false; boneLast = p; cornerDrag = null; holdJob?.cancel(); boneHeld = false
+                if (tool.mode == BoneMode.PARTS && boneSystem.bones.isEmpty()) return showMessage("Add some bones first")
+                val at = set.indices.minByOrNull { dist2(set[it], p) }?.takeIf { dist2(set[it], p) < (HIT * 0.7f).let { h -> h * h } }
+                cornerDrag = if (at != null) CornerDrag(at, set[at].first - p.first, set[at].second - p.second, false) else CornerDrag(set.size, 0f, 0f, true)
+                if (at == null) setBoneTool { it.copy(lassoPoints = it.lassoPoints + p) }
+            }
+            BoneEvent.MOVE -> {
+                if (boneLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) boneMoved = true
+                val d = cornerDrag ?: return
+                if (boneMoved || d.fresh) setBoneTool { t -> t.copy(lassoPoints = t.lassoPoints.mapIndexed { i, q -> if (i == d.index) p.first + d.dx to p.second + d.dy else q }) }
+            }
+            else -> {
+                val d = cornerDrag ?: return
+                cornerDrag = null
+                if (!d.fresh && !boneMoved && d.index == 0) closeLasso()
+            }
+        }
+    }
+
+    /** The picked area's outline: the point touched last ([all] = every one) becomes a sharp corner, or round. */
+    fun setCurveSharp(sharp: Boolean, all: Boolean = false) {
+        val tool = _ui.value.boneTool ?: return
+        val part = _ui.value.doc.element(tool.elementId)?.boneSystem?.let { curveOf(tool, it) } ?: return
+        val (line, index) = tool.curvePoint
+        editBones { r -> r.copy(parts = r.parts.map { a ->
+            if (a.id != part.id) a else a.copy(lines = a.lines.mapIndexed { li, l ->
+                val points = l.curvePoints()
+                if (!all && li != line) l else l.along(points.mapIndexed { i, c -> if ((all || i == index) && c.smooth == sharp) com.subspace.stickerlab.anim.AreaCurve.turned(points, i, sharp) else c })
+            })
+        }) }
+    }
+
+    /** The last corner set is taken back. */
+    fun undoLassoPoint() = setBoneTool { it.copy(lassoPoints = it.lassoPoints.dropLast(1)) }
+
+    /** The line around the corners set is closed: it does what one drawn by hand does. */
+    fun closeLasso() {
+        val corners = _ui.value.boneTool?.lassoPoints?.takeIf { it.size >= 3 } ?: return
+        setBoneTool { it.copy(lassoPoints = emptyList()) }
+        curveDrag = null; boneMoved = true; boneLoop = corners; closingLasso = true
+        try { boneGesture(BoneEvent.UP, corners.last().first, corners.last().second) } finally { closingLasso = false }
+    }
+
     fun boneGesture(ev: BoneEvent, nx: Float, ny: Float) {
         if (ev == BoneEvent.CANCEL) return boneTakeBack()
         if (ev == BoneEvent.DOWN) boneBefore = _ui.value.let { u -> u.boneTool?.let { t -> u.doc.element(t.elementId)?.let { BoneBefore(it.id, it.boneSystem, t, u.selectedBone, _overlay.value.boneSystem) } } }
         val tool = _ui.value.boneTool ?: return
         val (pts, boneSystem) = boneWorld() ?: return
         val p = nx to ny
+        if (!closingLasso && tool.setsPoints(boneSystem.weightsOn && boneSystem.weights != null)) {
+            // (the picked area's outline can be edited as long as no new one is begun)
+            if (tool.lassoPoints.isEmpty() && curveGesture(ev, p, tool, boneSystem)) return
+            return cornerGesture(ev, p, tool, boneSystem)
+        }
         fun jointAt(): String? = pts.minByOrNull { dist2(it.value, p) }?.takeIf { dist2(it.value, p) < HIT * HIT }?.key
         when (tool.mode) {
             BoneMode.CUT -> if (tool.connect) {
@@ -5193,7 +5267,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 )
             },
             editing = tool != null,
-            lasso = boneLoop,
+            lasso = tool?.lassoPoints?.ifEmpty { null } ?: boneLoop,
+            lassoCorners = !tool?.lassoPoints.isNullOrEmpty(),
             cutting = tool?.mode == BoneMode.SPLIT,
             cuts = if (tool == null || animMode) emptyList() else ev.state(el.id)?.world?.let { w ->
                 el.boneSystem.cuts.map { c -> c.points.map { (x, y) -> MatrixMath.map(w, x * size, y * size).let { it.x / size to it.y / size } } to (tool.mode == BoneMode.SPLIT && c.id == tool.selectedCut) }
