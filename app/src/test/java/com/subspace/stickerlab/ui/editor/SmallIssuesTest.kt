@@ -55,6 +55,9 @@ class SmallIssuesTest : RealEditor() {
         // the motions' cards
         click("Motion"); idle(30); find("Preview of Bounce"); shot("motions.png")
         click("Unfold all motions"); idle(10); find("Fold all motions"); shot("motions-open.png"); click("Fold all motions"); idle(10); find("Unfold all motions")
+        // a motion's small window
+        click("Copy / paste this motion"); find("Open the whole property panel"); find("Additive"); click("Copy", nodes().filter { text(it).startsWith("Copy") && !it.boundsInRoot.isEmpty }.indexOfFirst { text(it) == "Copy" }); idle(10); find("CLIPBOARD"); shot("motion-popup.png")
+        click("Additive"); idle(10); find("Overwrite"); click("Open the whole property panel"); idle(20); find("Not linked"); click("Close"); idle(20)
         // the output's sliders
         click("Output"); idle(20); find("Frames"); shot("output.png")
         click("Unlock up to"); idle(10); shot("output-free.png")

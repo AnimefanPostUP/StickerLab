@@ -85,6 +85,7 @@ Numbers, colors, texts, anchors, motions and particle systems each have their ow
    of the ones above) or **Overwrite** (struck-out layers: replaces them). Tap that icon to switch, or use the switch in
    the motion's settings.
    The small preview on each card plays that motion alone; the switch turns it off and on.
+   Its **…** opens a small window with copy, paste, link, additive or overwrite, favorite and delete; hold it for the whole panel.
 5. Fold a motion out (the double arrow at the top folds all) to change its strength, timing and pivot. Each motion can turn around its
    own anchor.
 
@@ -162,7 +163,7 @@ thin line. With painted weights its share goes to the other bones; switched off 
 Keep holding and drag along connected bones to pick the whole chain.
 **Tune** has more ways to pick bones:
 - **Lasso**: draw around them, as a new choice, added to it or taken off it. **Joint** picks bones with at least one joint inside, **Bone** only those with both.
-- **⌄⌄ / ⌃⌃**: on from the picked bones to the tip (always the straightest way) or back toward the body; the fork button beside them makes it stop where bones branch off.
+- **To tip / To body**: on from the picked bones to the tip (always the straightest way) or back toward the body. **Stop at branch** makes it stop where bones branch off.
 - **Invert**: all the others. **Rename**: names the picked bones, keeping their numbers.
 
 **Spread.** With **Spread** on in **Tune**, the bones joined to the picked one change too: half as much, and a quarter one joint further.

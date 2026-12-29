@@ -485,11 +485,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     LaunchedEffect(hasBones) { if (!hasBones && tab == EditorTab.BONES) tab = EditorTab.MOTION }
     // the effect whose settings are in the compact popup: its element and it
     var effectPopup by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // the same of a motion: its element and name
+    var motionPopup by remember { mutableStateOf<Pair<String, String>?>(null) }
     /** The button it was opened from. */
     var effectPopupFrom by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     // several elements: back from one effect to all, then to one element
     BackHandler(enabled = ui.picked != null && ui.boneTool == null) { if (ui.fxOnly != null) vm.setFxOnly(null) else vm.pickSeveral(false) }
     BackHandler(enabled = effectPopup != null) { effectPopup = null }
+    BackHandler(enabled = motionPopup != null) { motionPopup = null }
     BackHandler(enabled = curveFor != null) { curveFor = null }
     BackHandler(enabled = rotatePath != null) { vm.commit(); rotatePath = null }
     BackHandler(enabled = nodeEdit != null) { nodeEdit = null }
@@ -1049,7 +1052,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                     ElementMenu(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia, onTextureEditor = { textureEditor = it }, particles = ParticlePage.entries[particlePage])
                                 }
                             }
-                            EditorTab.MOTION -> MotionMenu(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true }, onBones = { tab = EditorTab.BONES })
+                            EditorTab.MOTION -> MotionMenu(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true }, onBones = { tab = EditorTab.BONES },
+                                onPopup = { name, from -> ui.selected?.let { e -> effectPopupFrom = from; motionPopup = (e.id to name).takeIf { it != motionPopup } } })
                             EditorTab.BONES -> BoneMenu(ui, vm)
                             EditorTab.EFFECTS -> {
                                 if (ui.several.isEmpty()) ColorAdjustSection(ui, vm)
@@ -1104,6 +1108,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 EffectPropertyPopup(
                     elId, modId, ui, vm, slots, landscape,
                     onOpenPanel = { propPath = Props.mod(elId, modId); effectPopup = null }, onClose = { effectPopup = null }, from = effectPopupFrom,
+                )
+            }
+            motionPopup?.takeIf { ui.boneTool == null }?.let { (elId, name) ->
+                MotionPropertyPopup(
+                    elId, name, ui, vm, slots, landscape,
+                    onOpenPanel = { propPath = Props.motionFx(elId, name); motionPopup = null }, onClose = { motionPopup = null }, from = effectPopupFrom,
                 )
             }
             // where the panels hover: over the bottom, in landscape over the panels on the right

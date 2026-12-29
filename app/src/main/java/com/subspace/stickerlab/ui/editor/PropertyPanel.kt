@@ -119,7 +119,7 @@ private fun currentText(doc: AnimDoc, path: String): String = when (Props.type(p
 /**
  * The property panel (a HoverPanel) of the value, effect, motion… at [path]. By what it is of, it is called
  * [VarPropertyPanel], [EffectPropertyPanel], [MotionPropertyPanel], [ParticlePropertyPanel] or [AnchorPropertyPanel]; they share
- * [PropertyPanelContent]. (Its small floating variant for an effect is the [EffectPropertyPopup], for a node the [NodePropertyPopup].)
+ * [PropertyPanelContent]. (Its small floating variant for an effect is the [EffectPropertyPopup], for a motion the [MotionPropertyPopup], for a node the [NodePropertyPopup].)
  */
 @Composable
 fun PropertyPanel(path: String, ui: EditorUi, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>, onClose: () -> Unit) = when (Props.type(path)) {
@@ -441,7 +441,7 @@ private fun barLook(i: com.subspace.stickerlab.data.MotionBarItem): Pair<ImageVe
     com.subspace.stickerlab.data.MotionBarItem.AMOUNT -> Icons.Filled.LinearScale to Color.Unspecified
     com.subspace.stickerlab.data.MotionBarItem.BLEND -> Icons.Filled.Layers to MaterialTheme.colorScheme.primary
     com.subspace.stickerlab.data.MotionBarItem.ARROWS -> Icons.Filled.SwapVert to Color.Unspecified
-    com.subspace.stickerlab.data.MotionBarItem.SWITCH -> Icons.Filled.Visibility to Color.Unspecified
+    com.subspace.stickerlab.data.MotionBarItem.SWITCH -> Icons.Filled.ToggleOn to MaterialTheme.colorScheme.primary
     com.subspace.stickerlab.data.MotionBarItem.DELETE -> Icons.Filled.Delete to Color.Unspecified
     com.subspace.stickerlab.data.MotionBarItem.FRAMES -> Icons.Filled.Movie to Color.Unspecified
 }

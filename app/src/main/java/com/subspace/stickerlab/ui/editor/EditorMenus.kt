@@ -302,7 +302,10 @@ private fun fxSet(fx: Fx, which: String, v: Float) = when (which) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MotionMenu(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit = {}, onAdd: () -> Unit = {}, onBones: () -> Unit = {}) {
+fun MotionMenu(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit = {}, onAdd: () -> Unit = {}, onBones: () -> Unit = {},
+    /** Opens (or closes) the small variant of a motion's property panel ([MotionPropertyPopup]). */
+    onPopup: (String, androidx.compose.ui.geometry.Rect?) -> Unit = { _, _ -> },
+) {
     val el = ui.selected ?: return NoElement()
     if (el.kind == ElementKind.FOLDER) { Hint("Folders don't move. Drag the elements into an Empty (Layers) to animate them together."); return }
     if (el.kind == ElementKind.FAKE_TIME) { Hint("A Fake time container doesn't move: it turns the time of its content (Element tab › Fake time). Drag elements into an Empty to animate them together."); return }
@@ -371,7 +374,7 @@ fun MotionMenu(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, on
                 onSwap = { down -> vm.moveMotion(name, up = !down, live = true) },
                 onDrop = { to -> if (to != null) vm.moveMotionToElement(el.id, name, to) else vm.commit() },
             ) { handle ->
-                MotionCard(name, i, comps.size, el, doc, vm, ui.placing, onPlace, onTiming, handle)
+                MotionCard(name, i, comps.size, el, doc, vm, ui.placing, onPlace, onTiming, handle, { onPopup(name, it) })
             }
         }
     }
@@ -457,6 +460,7 @@ internal fun MotionBlendToggle(over: Boolean, onChange: (Boolean) -> Unit) =
 private fun MotionCard(
     name: String, index: Int, count: Int, el: Element, doc: AnimDoc, vm: EditorViewModel,
     placing: Placing?, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit, dragHandle: Modifier = Modifier,
+    onPopup: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
 ) {
     val m = el.motion
     val on = when (name) { "path" -> m.path.on; "recorded" -> m.recorded.on; else -> m.fx(name).on }
@@ -510,7 +514,10 @@ private fun MotionCard(
             }
             if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.SWITCH)) androidx.compose.material3.Switch(on, { vm.switchMotion(name, it) }, Modifier.size(width = 36.dp, height = 26.dp).wrapContentSize(unbounded = true).scale(0.65f).height(32.dp))
             if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.DELETE)) MiniButton(Icons.Filled.Delete, "Remove") { vm.removeMotion(name) }
-            LocalPropHost.current?.let { h -> MiniButton(Icons.Filled.MoreVert, "Copy / paste this motion") { h.open(Props.motionFx(el.id, name)) } }
+            LocalPropHost.current?.let { h ->
+                val at = remember { ButtonPlace() }
+                Box(at.mark) { MiniButton(Icons.Filled.MoreHoriz, "Copy / paste this motion (hold: the whole panel)", onLongClick = { h.open(Props.motionFx(el.id, name)) }) { onPopup(at.now()) } }
+            }
         }
         if (open) Column(Modifier.padding(start = 4.dp, bottom = 4.dp)) {
             MotionBlendToggle(blend == com.subspace.stickerlab.data.MotionBlend.OVERWRITE) { v -> vm.setMotionBlend(name, if (v) com.subspace.stickerlab.data.MotionBlend.OVERWRITE else com.subspace.stickerlab.data.MotionBlend.ADD) }

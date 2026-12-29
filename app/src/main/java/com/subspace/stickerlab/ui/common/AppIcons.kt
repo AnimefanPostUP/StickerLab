@@ -39,6 +39,25 @@ object AppIcons {
         }
     }
 
+    /** The bones on toward the body: a line of joints with an arrow up into it. */
+    val AlongToBody: ImageVector by lazy { along("AlongToBody", toBody = true) }
+
+    /** The bones on toward the tip: a line of joints with an arrow down, away from the body. */
+    val AlongToTip: ImageVector by lazy { along("AlongToTip", toBody = false) }
+
+    private fun along(name: String, toBody: Boolean) = icon(name) {
+        val ink = SolidColor(Color.Black)
+        fun PathBuilder.dot(y: Float, r: Float) { moveTo(12f - r, y); arcTo(r, r, 0f, true, true, 12f + r, y); arcTo(r, r, 0f, true, true, 12f - r, y); close() }
+        // the body
+        path(fill = ink, fillAlpha = if (toBody) 1f else 0.45f) { moveTo(5f, 1.5f); lineTo(19f, 1.5f); quadTo(19f, 6f, 12f, 6f); quadTo(5f, 6f, 5f, 1.5f); close() }
+        // the picked joint it starts from, the way, its arrow
+        path(fill = ink) { dot(if (toBody) 20f else 9.5f, 2.5f) }
+        path(stroke = ink, strokeLineWidth = 2f, strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) {
+            if (toBody) { moveTo(12f, 18f); lineTo(12f, 9f); moveTo(7.5f, 13f); lineTo(12f, 8.5f); lineTo(16.5f, 13f) }
+            else { moveTo(12f, 11f); lineTo(12f, 22f); moveTo(7.5f, 18f); lineTo(12f, 22.5f); lineTo(16.5f, 18f) }
+        }
+    }
+
     /** Adding under a card: the card on top, the new one with a plus under it. */
     val AddUnder: ImageVector by lazy {
         icon("AddUnder") {

@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LibraryAdd
+import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.OpenInFull
@@ -77,6 +79,7 @@ import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Favorites
 import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.MotionBlend
 import com.subspace.stickerlab.data.Props
 
 /** Where a button is, for the popup it opens. */
@@ -229,32 +232,78 @@ internal fun EffectPropertyPopup(
                 NodeAction("Delete", Icons.Filled.Delete, DANGER) { vm.deleteEffects(sharedMembers(ui, vm, elId, modId)); onClose() },
             )
         }
-        // in two rows
-        acts.chunked((acts.size + 1) / 2).let { rows -> rows.forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                row.forEach { CompactAction(it, Modifier.weight(1f)) }
-                repeat(rows[0].size - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        } }
+        ActionRows(acts)
         if (m.type != EffectType.NODE_FX) VariantRow(vm, m) { v -> vm.applyVariant(elId, modId, v) }
         if (into != null) Text(
             "Follows " + Props.label(doc, into.source), fontSize = 11.sp, color = MaterialTheme.colorScheme.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        // the last thing copied; the older ones on demand
-        var all by remember { mutableStateOf(false) }
-        if (entries.isNotEmpty()) ActionBox(null, ACT_COPY, Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("CLIPBOARD", Modifier.weight(1f).padding(start = 4.dp), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, color = ACT_COPY)
-                if (entries.size > 1) Row(
-                    Modifier.fillMaxHeight().clip(RoundedCornerShape(8.dp)).clickable { all = !all }.padding(start = 8.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(if (all) "Show less" else "Show all (${entries.size})", fontSize = 11.sp, color = ACT_COPY, maxLines = 1)
-                    Icon(if (all) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, Modifier.size(18.dp), tint = ACT_COPY)
-                }
+        LastCopied(entries, path, doc, vm)
+    }
+}
+
+/**
+ * A motion's property panel ([PropertyPanel]) squeezed into a small window, as an effect's is ([EffectPropertyPopup]).
+ * A tap on the … of the motion's bar opens it, holding the … the panel itself.
+ */
+@Composable
+internal fun MotionPropertyPopup(
+    elId: String, name: String, ui: EditorUi, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>, landscape: Boolean, onOpenPanel: () -> Unit, onClose: () -> Unit, from: Rect? = null,
+) {
+    val doc = ui.doc
+    // (another element selected, or the motion gone: closed)
+    val el = ui.selected?.takeIf { it.id == elId && name in it.motion.components() }
+    if (el == null) { LaunchedEffect(Unit) { onClose() }; return }
+    val path = Props.motionFx(elId, name)
+    val entries = slots[ClipKind.MOTION].orEmpty()
+    val latest = entries.firstOrNull()
+    val into = Links.into(doc, path)
+    val canLink = latest != null && latest.motion == null && latest.fxName == name && latest.sourcePath.isNotEmpty() && Props.exists(doc, latest.sourcePath) && Links.compatible(latest.sourcePath, path)
+    val over = el.motion.blendOf(name) == MotionBlend.OVERWRITE
+    PropertyPopup(motionLabel(name), landscape, onOpenPanel, onClose, maxWidth = 300.dp, scale = 0.75f, from = from) {
+        val favorite = Favorites.motion(name)
+        ActionRows(listOf(
+            NodeAction("Copy", Icons.Filled.ContentCopy, ACT_COPY) { vm.copy(path) },
+            // the copied motion as itself: a new one, or over the element's own of that kind (all of an element's motions: in the panel)
+            NodeAction("Paste", Icons.Filled.ContentPaste, ACT_COPY, enabled = latest != null && latest.motion == null) { latest?.let { vm.paste(it, Props.motionAll(elId)) } },
+            // (a link of all of the element's motions is undone in the panel)
+            if (into != null) NodeAction("Unlink", Icons.Filled.LinkOff, ACT_LINK) { if (into.target == path) vm.removeLink(into.id) else onOpenPanel() }
+            else NodeAction("Link", Icons.Filled.Link, ACT_LINK, enabled = canLink) { latest?.let { vm.linkFrom(it, path) } },
+            NodeAction(if (over) "Overwrite" else "Additive", if (over) Icons.Filled.LayersClear else Icons.Filled.Add, GROUP_COLOR) { vm.setMotionBlend(name, if (over) MotionBlend.ADD else MotionBlend.OVERWRITE) },
+            NodeAction("Favorite", if (favorite in LocalFavorites.current) Icons.Filled.Star else Icons.Filled.StarBorder, FavoriteGold) { vm.toggleFavorite(favorite) },
+            NodeAction("Delete", Icons.Filled.Delete, DANGER) { vm.removeMotion(name); onClose() },
+        ))
+        if (into != null) Text(
+            "Follows " + Props.label(doc, into.source), fontSize = 11.sp, color = MaterialTheme.colorScheme.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        LastCopied(entries, path, doc, vm)
+    }
+}
+
+/** Actions in two rows. */
+@Composable
+private fun ActionRows(acts: List<NodeAction>) = acts.chunked((acts.size + 1) / 2).let { rows -> rows.forEach { row ->
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        row.forEach { CompactAction(it, Modifier.weight(1f)) }
+        repeat(rows[0].size - row.size) { Spacer(Modifier.weight(1f)) }
+    }
+} }
+
+/** The last thing copied that fits [path]; the older [entries] on demand. */
+@Composable
+private fun LastCopied(entries: List<ClipEntry>, path: String, doc: AnimDoc, vm: EditorViewModel) {
+    var all by remember { mutableStateOf(false) }
+    if (entries.isNotEmpty()) ActionBox(null, ACT_COPY, Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("CLIPBOARD", Modifier.weight(1f).padding(start = 4.dp), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, color = ACT_COPY)
+            if (entries.size > 1) Row(
+                Modifier.fillMaxHeight().clip(RoundedCornerShape(8.dp)).clickable { all = !all }.padding(start = 8.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (all) "Show less" else "Show all (${entries.size})", fontSize = 11.sp, color = ACT_COPY, maxLines = 1)
+                Icon(if (all) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, Modifier.size(18.dp), tint = ACT_COPY)
             }
-            (if (all) entries else entries.take(1)).forEach { ClipboardRow(it, path, doc, vm) }
         }
+        (if (all) entries else entries.take(1)).forEach { ClipboardRow(it, path, doc, vm) }
     }
 }
 
