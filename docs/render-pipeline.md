@@ -4,6 +4,8 @@ How one frame gets from the project to the screen or into a file. The node graph
 [node-system.md](node-system.md) (code map) and [node-performance.md](node-performance.md) (measurements and
 speedups). File names are in `core/src/main/java/com/subspace/stickerlab/anim/` unless a path is given.
 
+The same as clickable graphs: [render-pipeline.html](render-pipeline.html) (download it and open it in a browser).
+
 This page is the overview. The details, exceptions and measurements:
 
 | Page | What is in it |
