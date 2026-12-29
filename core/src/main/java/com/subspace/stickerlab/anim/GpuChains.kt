@@ -44,15 +44,46 @@ object GpuChains {
     private const val TILE = 16
     private const val BLOBS = 16
 
-    private const val LIB = GpuGen.UNIFORMS + "uniform float2 wh;\nuniform float4 Q;\nuniform float4 c1;\nuniform float4 c2;\n" + GpuGen.LIB + GpuPasses.PLIB + GpuDistance.CODE + """
-// a number 0..1 in the three colors' bytes (alpha 1: nothing is premultiplied away)
+    /**
+     * A number 0..1 in the three colors' bytes (alpha 1: nothing is premultiplied away), byte by byte. As one whole
+     * number of 24 bits ([WHOLE]) it came back wrong on a phone (Adreno 750) though not in software, seemingly for its
+     * constants past 65504, the most a half float holds: none here. [numbersOff] measures both.
+     */
+    private const val NUMBERS = """
+half4 enc(float v) {
+    float q = clamp(v, 0.0, 1.0) * 255.0; float hi = floor(q);
+    q = (q - hi) * 256.0; float mid = min(floor(q), 255.0);
+    return half4(float4(hi, mid, floor(clamp(q - mid, 0.0, 1.0) * 255.0 + 0.5), 255.0) / 255.0);
+}
+float dec(float4 c) { float3 b = floor(c.rgb * 255.0 + 0.5); return (b.x + (b.y + b.z / 255.0) / 256.0) / 255.0; }
+"""
+    private const val WHOLE = """
 half4 enc(float v) {
     float q = floor(clamp(v, 0.0, 1.0) * 16777200.0 + 0.5);
     float hi = floor(q / 65536.0); q -= hi * 65536.0; float mid = floor(q / 256.0);
     return half4(float4(hi, mid, q - mid * 256.0, 255.0) / 255.0);
 }
 float dec(float4 c) { return dot(floor(c.rgb * 255.0 + 0.5), float3(65536.0, 256.0, 1.0)) / 16777200.0; }
-// region k at a pixel, clamped to it
+"""
+
+    /** How far off (of 1) 256 numbers from 0 to 1 are after a way through a picture on the graphics chip, at worst; [whole]: as numbers of 24 bits. Null = not drawn. */
+    fun numbersOff(whole: Boolean): Float? {
+        val numbers = if (whole) WHOLE else NUMBERS
+        val pool = NodePool()
+        try {
+            val fx = GpuEffects(256, 4, pool)
+            val write = GpuPorts.make("numbers", "uniform shader content;\n$numbers\nhalf4 main(float2 p) { return enc(floor(p.x) / 255.0); }") {} ?: return null
+            // (what is off, in steps of 1/255: a byte shows it well enough)
+            val read = GpuPorts.make("numbers read", "uniform shader content;\n$numbers\nhalf4 main(float2 p) { float d = dec(float4(content.eval(p))) - floor(p.x) / 255.0; return half4(half3(half(d >= 0.0 && d < 2.0 ? d : (d < 0.0 ? -d : 1.0))), 1.0); }") {} ?: return null
+            val s = fx.nodeSurface(256, 4); s.canvas.drawColor(-1)
+            val out = GpuDistance.pass(fx, GpuDistance.pass(fx, s.finish() as NodeLayer, write), read)
+            val b = GpuFx.render(256, 4) { c -> out.draw(c, 0f, 0f, null) } ?: return null
+            return (0 until 256).maxOf { (b.getPixel(it, 1) shr 8) and 255 } / 255f
+        } finally { pool.reset() }
+    }
+
+    private const val LIB = GpuGen.UNIFORMS + "uniform float2 wh;\nuniform float4 Q;\nuniform float4 c1;\nuniform float4 c2;\n" + GpuGen.LIB + GpuPasses.PLIB + GpuDistance.CODE + """
+$NUMBERS// region k at a pixel, clamped to it
 float4 reg(float x, float y, float k) { return float4(content.eval(float2(clamp(x, 0.0, wh.x - 1.0) + 0.5 + wh.x * k, clamp(y, 0.0, wh.y - 1.0) + 0.5))); }
 float fld(float x, float y) { return dec(reg(x, y, 1.0)); }
 bool shape(float4 c) { return c.a * 255.0 > 128.5; }

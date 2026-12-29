@@ -14,4 +14,4 @@ Also open:
 - **Kept layers can cost more than they save**: in a project without bones they now take as long as drawing everything (35 ms and 34 ms, 2 stops a frame of about 6 ms each).
 - **Passes with several steps** (`GpuChains`) still get cut and blended in passes of their own; the others do it in their shader (`GpuEnding`).
 
-Looked at and left out: Bones moved by a shader inside the frame (`MeshMap`: 15.6 ms instead of 13.1), several frames on the chip at once (slower on an Adreno 750, see `GpuFx.gpuSlots`), a renderer of its own in Vulkan (nearly a thousand effects to port).
+Looked at and left out: effects that cut and blend in their own shader (41 → 47 ms at 1024 px) and frames prepared before their turn (12.2 → 12.5 ms), Bones moved by a shader inside the frame (`MeshMap`: 15.6 ms instead of 13.1), several frames on the chip at once (slower on an Adreno 750, see `GpuFx.gpuSlots`), a renderer of its own in Vulkan (nearly a thousand effects to port).

@@ -468,7 +468,12 @@ class DebugSuite(internal val size: Int = 400, private val rounds: Int = 10) {
             EffectSpecs.spec(t).label + if (px == size) "" else ", $px px", doc(Element(id = "s", kind = ElementKind.IMAGE, motion = move, mods = listOf(Effect.create(t)))),
             px = px, tol = 6, rest = near, approximate = true, grain = t !in exact,
         ) { GpuFast.passes = it }
-        return (exact + grainy + materials).map { row(it) } + listOf(EffectType.GOOEY, EffectType.MORPH_SHAPE, EffectType.SNOW_PILE, EffectType.GOLD).map { row(it, 1024) }
+        val numbers = Case("Numbers kept in colors") {
+            if (!GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
+            val now = com.subspace.stickerlab.anim.GpuChains.numbersOff(false); val whole = com.subspace.stickerlab.anim.GpuChains.numbersOff(true)
+            Result(if (now != null && now < 0.01f) Status.PASS else Status.FAIL, "byte by byte: at most $now off, as one number of 24 bits (no longer used): $whole")
+        }
+        return listOf(numbers) + (exact + grainy + materials).map { row(it) } + listOf(EffectType.GOOEY, EffectType.MORPH_SHAPE, EffectType.SNOW_PILE, EffectType.GOLD).map { row(it, 1024) }
     }
 
     /** Element → [mid] nodes in a row → Output; a Repeat node (when [passes] > 1) brightens each pass. */
@@ -606,7 +611,7 @@ class DebugSuite(internal val size: Int = 400, private val rounds: Int = 10) {
         try {
             loop()
             repeat(6) { k -> for (on in if (k % 2 == 0) listOf(false, true) else listOf(true, false)) { GpuFx.early = on; val i = if (on) 1 else 0; best[i] = minOf(best[i], loop()) } }
-        } finally { GpuFx.early = true }
+        } finally { GpuFx.early = false }
         if (!GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
         Result(Status.INFO, "without ${f1(best[0])}, with ${f1(best[1])} ms/frame, three threads")
     }
@@ -701,8 +706,8 @@ class DebugSuite(internal val size: Int = 400, private val rounds: Int = 10) {
         return listOf(
             shortcut("Colors in one shader: 5 effects", colors, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
             shortcut("Colors in one shader, 1024 px", colors, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
-            shortcut("Effects put on by their own shader", ends, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.ends = it },
-            shortcut("Effects put on by their own shader, 1024 px", ends, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.ends = it },
+            shortcut("Effects put on by their own shader", ends, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.ends = it },
+            shortcut("Effects put on by their own shader, 1024 px", ends, px = 1024, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.ends = it },
             together("Next frame prepared while the chip draws", ends),
             shortcut("One outline search for 3 effects", outlined, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.share = it },
             shortcut("One outline search, 1024 px", outlined, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.share = it },

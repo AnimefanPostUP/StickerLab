@@ -158,10 +158,11 @@ are drawn once.
 | PNG | one frame |
 
 **Effects of one shader** (`GpuEnding`): they cut their result to the layer and blend it in that shader, instead of drawing
-it, cutting it and blending it in pictures of their own. A new effect gets this by going through `GpuEffects.whole`.
+it, cutting it and blending it in pictures of their own. A new effect gets this by going through `GpuEffects.whole`. Off:
+it was no faster on an Adreno 750 (`GpuFast.ends`, Settings → Debug compares it).
 
 **Taking turns** (`GpuFx.drawInto`): one frame is on the chip at a time, but the next ones are prepared up to their turn,
-also while the frame on screen is being drawn (`liveOnChip`).
+also while the frame on screen is being drawn (`liveOnChip`). Off as well, for the same reason (`GpuFx.early`).
 
 **Bones** (`MeshCells`, `MeshMap`): a mesh costs by its triangles, not by the size of the frame. Triangles with nothing of the
 picture in them are left out (`Spots` knows where it is clear). If Bones is the element's first effect, the mesh is drawn
@@ -211,3 +212,7 @@ drawing straight into graphics buffers (frames that stay on the chip, kept layer
 
 Found that way: every frame needs **new RenderNodes** (`NodePool`). Android keeps what a node's effect gave, and a node
 used again in the next frame could still show the old picture.
+
+What software does not show: **constants past 65504** (the most a half float holds) in a shader. Numbers kept in a
+picture's colors as one 24 bit number were fine here and wrong on an Adreno 750. `GpuChains` keeps them byte by byte;
+"Numbers kept in colors" in Settings → Debug measures both.

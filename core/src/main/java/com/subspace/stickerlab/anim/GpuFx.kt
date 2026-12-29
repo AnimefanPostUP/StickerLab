@@ -261,7 +261,7 @@ object GpuFx {
     private val gate = Gate(1)
 
     /** A frame's renderer is made before its turn on the chip, while the one before is drawn. Debug switch. */
-    @Volatile var early = true
+    @Volatile var early = false
 
     /** Live frames on the chip now: all that is left of them is waiting for it. */
     private val liveDrawing = java.util.concurrent.atomic.AtomicInteger(0)

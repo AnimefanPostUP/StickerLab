@@ -72,6 +72,19 @@ class GpuDrawTest {
         for (t in listOf(EffectType.FELT, EffectType.STENCIL_SPRAY, EffectType.LEATHER)) same(t, 7f)
     }
 
+    @Test fun numbersKeptInColors() {
+        assertTrue("${GpuChains.numbersOff(false)}", GpuChains.numbersOff(false)!! < 0.003f)
+        assertTrue("${GpuChains.numbersOff(true)}", GpuChains.numbersOff(true)!! < 0.003f)
+    }
+
+    /** Constants a half float cannot hold came back wrong on a phone (only here as a sign of "infinitely far": 1e6, 1e9). */
+    @Test fun noLargeConstantsInTheChains() {
+        for ((name, src) in GpuChains.sources()) {
+            val large = Regex("""\b\d{5,}\.\d*""").findAll(src).map { it.value.toDouble() }.filter { it > 65504 }.toList()
+            assertEquals(name, emptyList<Double>(), large)
+        }
+    }
+
     @Test fun depthSlicesDrawnOnce() {
         val rows = suite.fastGpu().filter { it.name.startsWith("Depth slices") && "1024" !in it.name }
         assertEquals(1, rows.size)
@@ -86,7 +99,7 @@ class GpuDrawTest {
     /** An effect that fails is left out of the frame without a word. */
     @Test fun noEffectFails() {
         FrameRenderer.minGpu = 48
-        GpuFast.set(true, true)
+        GpuFast.set(true, true); GpuFast.ends = true
         val wrong = ArrayList<String>()
         val r = FrameRenderer(48)
         for (t in EffectType.entries) {

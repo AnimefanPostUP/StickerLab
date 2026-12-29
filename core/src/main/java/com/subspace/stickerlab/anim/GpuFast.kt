@@ -29,7 +29,8 @@ object GpuFast {
     @Volatile var sheets = false
     /** Only the triangles of a mesh (Bones) that show something are drawn ([MeshCells]). */
     @Volatile var cells = false
-    /** An effect that is one shader also cuts and blends its result in it ([GpuEnding]). */
+    /** An effect that is one shader also cuts and blends its result in it ([GpuEnding]).
+     * In no setting: on the phone it was slower, if anything (41 → 47 ms at 1024 px). Settings → Debug compares it. */
     @Volatile var ends = false
     /** Glare's streaks are added up by one shader instead of picture by picture ([OnePass]). */
     @Volatile var light = false
@@ -66,7 +67,7 @@ object GpuFast {
         frames = same; reads = same; direct = same; still = same; flat = same; areas = same; cull = same
         rings = same; timeless = same; starts = same; encoder = same; cells = same
         textures = approximately; mesh = approximately; light = approximately; passes = approximately
-        fuse = approximately; share = approximately; ends = approximately
+        fuse = approximately; share = approximately
     }
 
     /** Behind a kept layer's key: a layer drawn one way is not taken for the other. */

@@ -213,8 +213,8 @@ class NodeLayer(val node: RenderNode, val w: Int, val h: Int) : Layer {
 /**
  * The [RenderNode]s of one GPU frame, handed out in order while it is recorded; [reset] after the
  * frame is drawn. Each frame gets new ones: Android keeps what a node's effect gave and did not always
- * notice that a node used again showed something else, so effects of several steps (Snow-covered,
- * Stencil graffiti…) read a picture of an earlier frame. Not shared between threads.
+ * notice that a node used again showed something else (seen with Stencil graffiti in software, from the
+ * second frame on). Not shared between threads.
  */
 class NodePool {
     private val nodes = ArrayList<RenderNode>()
