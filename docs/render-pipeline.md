@@ -157,6 +157,12 @@ are drawn once.
 | MP4 (H.264) | the loop is encoded once; more loops are copies of the encoded data |
 | PNG | one frame |
 
+**Effects of one shader** (`GpuEnding`): they cut their result to the layer and blend it in that shader, instead of drawing
+it, cutting it and blending it in pictures of their own. A new effect gets this by going through `GpuEffects.whole`.
+
+**Taking turns** (`GpuFx.drawInto`): one frame is on the chip at a time, but the next ones are prepared up to their turn,
+also while the frame on screen is being drawn (`liveOnChip`).
+
 **Bones** (`MeshCells`, `MeshMap`): a mesh costs by its triangles, not by the size of the frame. Triangles with nothing of the
 picture in them are left out (`Spots` knows where it is clear). If Bones is the element's first effect, the mesh is drawn
 straight from the picture, in one go; after other effects it takes the way through the maps of `MeshMap`. So Bones first is

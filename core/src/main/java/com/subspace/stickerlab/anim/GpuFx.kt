@@ -148,7 +148,7 @@ object GpuFx {
     }
 
     @androidx.annotation.RequiresApi(34)
-    private fun keepOwn(node: RenderNode, w0: Int, h0: Int, part: android.graphics.Rect? = null): Pair<HardwareBuffer, Bitmap> {
+    private fun keepOwn(node: RenderNode, w0: Int, h0: Int, part: android.graphics.Rect? = null, inTurn: Boolean = false): Pair<HardwareBuffer, Bitmap> {
         val w = part?.width() ?: w0; val h = part?.height() ?: h0
         val buffer = HardwareBuffer.create(w, h, HardwareBuffer.RGBA_8888, 1, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)
         var ok = false
@@ -162,7 +162,7 @@ object GpuFx {
             } finally {
                 root.endRecording()
             }
-            try { flat(node) { drawInto(buffer, root) } } finally { root.discardDisplayList() }
+            try { flat(node) { drawInto(buffer, root, inTurn) } } finally { root.discardDisplayList() }
             val bmp = Bitmap.wrapHardwareBuffer(buffer, ColorSpace.get(ColorSpace.Named.SRGB)) ?: throw IllegalStateException("wrap failed")
             ok = true
             return buffer to bmp
@@ -243,6 +243,15 @@ object GpuFx {
     }
     private val gate = Gate(1)
 
+    /** A frame's renderer is made before its turn on the chip, while the one before is drawn. Debug switch. */
+    @Volatile var early = true
+
+    /** Live frames on the chip now: all that is left of them is waiting for it. */
+    private val liveDrawing = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** The [live] frame is being drawn by the chip: other frames can be prepared meanwhile, they come after it. */
+    val liveOnChip: Boolean get() = liveDrawing.get() > 0
+
     private fun isLive() = livePriority && liveThread.get() == true
 
     /** CPU-readable frame buffers by size, reused over frames (allocating 16 MB per 2048² frame is slow). */
@@ -295,8 +304,7 @@ object GpuFx {
         if (!available || framesBroken || android.os.Build.VERSION.SDK_INT < 34) return null
         drawn.get()!![0]++
         return try {
-            gate.acquire(isLive())
-            val (buffer, bmp) = try { keepOwn(node, w, h) } finally { gate.release() }
+            val (buffer, bmp) = keepOwn(node, w, h, inTurn = true)
             buffer.close() // the bitmap has its own hold on it
             bmp
         } catch (t: Throwable) {
@@ -314,8 +322,7 @@ object GpuFx {
     fun piece(node: RenderNode, w: Int, h: Int, part: android.graphics.Rect? = null): Pair<HardwareBuffer, Bitmap>? {
         if (!available || android.os.Build.VERSION.SDK_INT < 34) return null
         drawn.get()!![0]++
-        gate.acquire(isLive())
-        try { return keepOwn(node, w, h, part) } finally { gate.release() }
+        return keepOwn(node, w, h, part, inTurn = true)
     }
 
     /** What [draw] draws put into [buffer] ([w] × [h]), in turn with the frames. Throws when the GPU failed. */
@@ -325,8 +332,7 @@ object GpuFx {
         try {
             val c = root.beginRecording(w, h)
             try { draw(c) } finally { root.endRecording() }
-            gate.acquire(isLive())
-            try { drawInto(buffer, root) } finally { gate.release() }
+            drawInto(buffer, root, inTurn = true)
         } finally { root.discardDisplayList() }
     }
 
@@ -346,8 +352,7 @@ object GpuFx {
         val buffer = frameBuffer(w, h)
         var back = false
         try {
-            gate.acquire(isLive())
-            try { drawInto(buffer, root) } finally { gate.release(); root.discardDisplayList() }
+            try { drawInto(buffer, root, inTurn = true) } finally { root.discardDisplayList() }
             val c0 = System.nanoTime()
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             if (!NativeCore.copyBuffer(buffer, out)) {
@@ -366,23 +371,31 @@ object GpuFx {
         }
     }
 
-    /** Draws [root] into [buffer] with a renderer of its own (closed after: no layer textures stay) and waits for the GPU. */
+    /**
+     * Draws [root] into [buffer] with a renderer of its own (closed after: no layer textures stay) and waits for the GPU.
+     * [inTurn]: with the other frames ([gate]); only the chip's own work is done in turn, all else before.
+     */
     @androidx.annotation.RequiresApi(34)
-    private fun drawInto(buffer: HardwareBuffer, root: RenderNode) {
-        val renderer = android.graphics.HardwareBufferRenderer(buffer)
+    private fun drawInto(buffer: HardwareBuffer, root: RenderNode, inTurn: Boolean = false) {
+        var entered = false; var live = false
+        fun enter() { live = isLive(); gate.acquire(live); entered = true; if (live) liveDrawing.incrementAndGet() }
+        if (inTurn && !early) enter()
+        var renderer: android.graphics.HardwareBufferRenderer? = null
         try {
+            renderer = android.graphics.HardwareBufferRenderer(buffer)
             renderer.setContentRoot(root)
             val done = java.util.concurrent.CountDownLatch(1)
             var status = -1
             var fence: android.hardware.SyncFence? = null
-            renderer.obtainRenderRequest()
-                .setColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
-                .draw({ it.run() }) { r -> status = r.status; fence = r.fence; done.countDown() }
+            val request = renderer.obtainRenderRequest().setColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+            if (inTurn && !entered) enter()
+            request.draw({ it.run() }) { r -> status = r.status; fence = r.fence; done.countDown() }
             if (!done.await(5, java.util.concurrent.TimeUnit.SECONDS)) throw IllegalStateException("not drawn in time")
             fence?.use { f -> if (f.isValid && !f.await(java.time.Duration.ofSeconds(5))) throw IllegalStateException("GPU timed out") }
             if (status != android.graphics.HardwareBufferRenderer.RenderResult.SUCCESS) throw IllegalStateException("render status $status")
         } finally {
-            renderer.close()
+            // (its textures are free before the next frame needs some)
+            try { renderer?.close() } finally { if (entered) { if (live) liveDrawing.decrementAndGet(); gate.release() } }
         }
     }
 

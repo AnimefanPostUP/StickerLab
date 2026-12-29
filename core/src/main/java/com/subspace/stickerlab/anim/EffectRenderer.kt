@@ -300,6 +300,9 @@ abstract class Effects(val w: Int, val h: Int) {
     /** The effect drew more than a drawing inside it said with [drewOnly]. */
     open fun drewFar() {}
 
+    /** The effect just begun may put its result onto [layer] itself ([GpuEffects.whole]). */
+    protected open fun mayEnd(layer: Layer, clip: Boolean, blend: ModBlend, opacity: Float) {}
+
     /** The effect drew nothing: its result is dropped. */
     abstract fun dropResult()
 
@@ -463,6 +466,8 @@ abstract class Effects(val w: Int, val h: Int) {
             val before = if (area != null) made { cur.layer.draw(it, 0f, 0f, null) } else null
             val rc = beginResult()
             begins(cur.layer, m.clip, cur.view != null)
+            // nothing but the effect's own drawing, put onto the layer as it is: it may do that itself
+            if (!shared && sh == null && cur.view == null && !com.subspace.stickerlab.data.ExtraSpecs.used(m) && !com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) mayEnd(cur.layer, m.clip, blendFor(m), m.opacity)
             // the effect's speed curve: its own time, per cycle (speed) or over the loop
             // and its time offset (later in the loop)
             val mc = ownTime(m, cur)

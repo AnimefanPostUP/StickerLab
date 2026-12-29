@@ -112,6 +112,7 @@ float blurLum(float x, float y, float r, float wtd) {
                 return Effects.Out.DRAWN
             }
             if (type == EffectType.RELIGHT) {
+                if (GpuPassesEdges.relightWhole(fx, g, c)) return Effects.Out.DRAWN
                 GpuPassesEdges.relight(fx, g)?.draw(c, 0f, 0f, null) ?: return null
                 return Effects.Out.DRAWN
             }
@@ -124,10 +125,13 @@ float blurLum(float x, float y, float r, float wtd) {
         (GpuPassesDist.PORTS[type] ?: EXTRA_DIST[type])?.let { return drawDist(fx, type, it, g, c) }
         val port = GpuPassesPorts.PORTS[type] ?: GpuFireSmear.PORTS[type] ?: EXTRA[type] ?: return null
         val src = synchronized(cache) { cache.getOrPut(type) { src(port) } }
-        val sh = GpuPorts.make("pass ${type.name.lowercase()}", src) {
+        val name = "pass ${type.name.lowercase()}"
+        val setup: android.graphics.RuntimeShader.() -> Unit = {
             common(g, port)
             setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
-        } ?: return null
+        }
+        if (fx.whole(name, src, g.ctx.layer, c, setup = setup)) return Effects.Out.DRAWN
+        val sh = GpuPorts.make(name, src, setup) ?: return null
         fx.drawInPlace(g.ctx.layer, sh, c)
         return Effects.Out.DRAWN
     }
@@ -139,11 +143,15 @@ float blurLum(float x, float y, float r, float wtd) {
         val src = synchronized(reliefs) { reliefs.getOrPut(type) { GpuPassesEdges.onRelief(d) ?: "" } }
         if (src.isEmpty()) return null
         val cap = d.cap(g)
-        val sh = GpuPorts.make("relief ${type.name.lowercase()}", src) {
+        val name = "relief ${type.name.lowercase()}"
+        val setup: android.graphics.RuntimeShader.() -> Unit = {
             common(g, d.port)
             setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
-        } ?: return null
-        val pack = GpuPassesEdges.relief(fx, g, cap, d.soft?.invoke(g) ?: 0.15f) ?: return null
+        }
+        fun packed() = GpuPassesEdges.relief(fx, g, cap, d.soft?.invoke(g) ?: 0.15f)
+        if (fx.whole(name, src, g.ctx.layer, c, ::packed, setup)) return Effects.Out.DRAWN
+        val sh = GpuPorts.make(name, src, setup) ?: return null
+        val pack = packed() ?: return null
         GpuDistance.pass(fx, pack, sh).draw(c, 0f, 0f, null)
         return Effects.Out.DRAWN
     }
@@ -153,13 +161,17 @@ float blurLum(float x, float y, float r, float wtd) {
     private fun drawDist(fx: GpuEffects, type: EffectType, d: GpuPassesDist.DistPort, g: Gx, c: Canvas): Effects.Out? {
         val src = synchronized(cache) { cache.getOrPut(type) { distSrc(d) } }
         val cap = d.cap(g)
-        val sh = GpuPorts.make("pass ${type.name.lowercase()}", src) {
+        val name = "pass ${type.name.lowercase()}"
+        val setup: android.graphics.RuntimeShader.() -> Unit = {
             common(g, d.port)
             setFloatUniform("wh", g.w.toFloat(), g.h.toFloat())
             setFloatUniform("dfCap", cap)
             setFloatUniform("dfIn", if (d.outside) 0f else 1f)
-        } ?: return null
-        val pack = GpuDistance.pack(fx, g.ctx.layer, d.outside, cap, steps8 = d.outline, outline = d.outline) ?: return null
+        }
+        fun packed() = GpuDistance.pack(fx, g.ctx.layer, d.outside, cap, steps8 = d.outline, outline = d.outline)
+        if (fx.whole(name, src, g.ctx.layer, c, ::packed, setup)) return Effects.Out.DRAWN
+        val sh = GpuPorts.make(name, src, setup) ?: return null
+        val pack = packed() ?: return null
         fx.inPlace(c) { GpuDistance.pass(fx, pack, sh).draw(c, 0f, 0f, null) }
         return Effects.Out.DRAWN
     }

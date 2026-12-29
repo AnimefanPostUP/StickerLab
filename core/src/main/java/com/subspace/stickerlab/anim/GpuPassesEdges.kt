@@ -261,6 +261,12 @@ float hbl(float x, float y, float bv) {
         rs.color4("rlc2", if (g.i("two") == 1) g.col("color2") or (0xFF shl 24) else 0)
     }
 
+    /** Relight drawn with its cut and blend ([GpuEffects.whole]). */
+    internal fun relightWhole(fx: GpuEffects, g: Gx, c: android.graphics.Canvas): Boolean =
+        fx.whole("relight", RELIGHT_WIDE, g.ctx.layer, c, { relief(fx, g, reliefReach(g)) }) { setRelight(this, g, true) }
+
+    private val RELIGHT_WIDE by lazy { EdgeClamp.wide(RELIGHT_LIGHT) }
+
     /** Relight of [g]'s layer, a pack whose left half is the picture; null = the shaders do not compile here. */
     internal fun relight(fx: GpuEffects, g: Gx): NodeLayer? {
         val light = GpuPorts.make("relight", EdgeClamp.wide(RELIGHT_LIGHT)) { setRelight(this, g, true) } ?: return null

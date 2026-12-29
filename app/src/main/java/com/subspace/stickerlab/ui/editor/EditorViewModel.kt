@@ -4616,10 +4616,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Waits while a frame for the screen is being drawn: the GPU draws one frame at a time, so a
-     * worker starting a frame now would make the one the user waits for wait as well.
+     * worker starting a frame now would make the one the user waits for wait as well. Once that one is
+     * all with the GPU, the next can be prepared.
      */
     private suspend fun yieldToLive() {
-        while (liveRenders.get() > 0) delay(2)
+        while (liveRenders.get() > 0 && !GpuFx.liveOnChip) delay(2)
     }
 
     /**

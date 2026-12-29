@@ -590,6 +590,25 @@ class DebugSuite(internal val size: Int = 400) {
         ),
     ))
 
+    /** [d]'s loop drawn by three threads at once, as playback and exports do: made ready in turn / before it ([GpuFx.early]). */
+    private fun together(name: String, d: AnimDoc) = Case(name) {
+        if (!GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
+        val rs = List(3) { FrameRenderer(size, onScreen = true) }
+        val best = DoubleArray(2) { Double.MAX_VALUE }
+        fun loop(): Double {
+            val next = java.util.concurrent.atomic.AtomicInteger(0)
+            val t0 = System.nanoTime()
+            rs.map { r -> kotlin.concurrent.thread { while (true) { val i = next.getAndIncrement(); if (i >= frames * 2) break; r.render(image, d, i % frames, frames) } } }.forEach { it.join() }
+            return (System.nanoTime() - t0) / 1e6 / (frames * 2)
+        }
+        try {
+            loop()
+            repeat(6) { k -> for (on in if (k % 2 == 0) listOf(false, true) else listOf(true, false)) { GpuFx.early = on; val i = if (on) 1 else 0; best[i] = minOf(best[i], loop()) } }
+        } finally { GpuFx.early = true }
+        if (!GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
+        Result(Status.INFO, "without ${f1(best[0])}, with ${f1(best[1])} ms/frame, three threads")
+    }
+
     /** The newer shortcuts, each against the way it was drawn before: same picture, and how much time it saves. */
     fun shortcuts(): List<Case> {
         fun fxNode(vararg t: EffectType) = GNode("x", NodeLib.EFFECTS, mods = t.map { Effect.create(it) })
@@ -652,6 +671,8 @@ class DebugSuite(internal val size: Int = 400) {
         }
         val readers = st(EffectType.SELF_MOSAIC, EffectType.GLOW, EffectType.ASCII_ART)
         val outlined = st(EffectType.GOLD, EffectType.HUE_CYCLE, EffectType.PUFFY, EffectType.RELIGHT)
+        // the effects that kept a pass each in a real project
+        val ends = st(EffectType.EDGE_TINT, EffectType.BEAUTY_SMOOTH, EffectType.RELIGHT, EffectType.DUOTONE)
         val colors = st(EffectType.HUE_CYCLE, EffectType.POSTERIZE, EffectType.TINT_PULSE, EffectType.ADJUST, EffectType.GRADIENT_MAP, EffectType.INVERT_FLASH).updateElement("s") { e ->
             e.copy(mods = e.mods.filter { it.type != EffectType.TINT_PULSE }.map { if (it.type == EffectType.ADJUST) it.copy(params = it.params + ("contrast" to 0.3f)) else if (it.type == EffectType.GRADIENT_MAP) it.copy(opacity = 0.5f) else it })
         }
@@ -678,6 +699,9 @@ class DebugSuite(internal val size: Int = 400) {
         return listOf(
             shortcut("Colors in one shader: 5 effects", colors, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
             shortcut("Colors in one shader, 1024 px", colors, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
+            shortcut("Effects put on by their own shader", ends, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.ends = it },
+            shortcut("Effects put on by their own shader, 1024 px", ends, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.ends = it },
+            together("Next frame prepared while the chip draws", ends),
             shortcut("One outline search for 3 effects", outlined, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.share = it },
             shortcut("One outline search, 1024 px", outlined, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.share = it },
             oneLoop("Still effects drawn once", stillStart, rest = fast) { GpuFast.still = it },

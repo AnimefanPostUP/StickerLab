@@ -26,6 +26,8 @@ object GpuFast {
     @Volatile var mesh = false
     /** Only the triangles of a mesh (Bones) that show something are drawn ([MeshCells]). */
     @Volatile var cells = false
+    /** An effect that is one shader also cuts and blends its result in it ([GpuEnding]). */
+    @Volatile var ends = false
     /** Glare's streaks are added up by one shader instead of picture by picture ([OnePass]). */
     @Volatile var light = false
     /** The copies of motion blur, trails, afterimages and infinite zoom, and the water reflection's strips, are put together by one shader ([MovedCopies]).
@@ -61,9 +63,9 @@ object GpuFast {
         frames = same; reads = same; direct = same; still = same; flat = same; areas = same; cull = same
         rings = same; timeless = same; starts = same; encoder = same; cells = same
         textures = approximately; mesh = approximately; light = approximately; passes = approximately
-        fuse = approximately; share = approximately
+        fuse = approximately; share = approximately; ends = approximately
     }
 
     /** Behind a kept layer's key: a layer drawn one way is not taken for the other. */
-    val keyMark get() = (if (textures || mesh || light || copies || passes || fuse || share) "|approx" else "") + if (tendrils) "" else "|cpu"
+    val keyMark get() = (if (textures || mesh || light || copies || passes || fuse || share || ends) "|approx" else "") + if (tendrils) "" else "|cpu"
 }

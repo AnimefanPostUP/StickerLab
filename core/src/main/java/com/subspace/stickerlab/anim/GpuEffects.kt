@@ -131,7 +131,30 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     /** The current effect's result as a shader ([drawLinked], [startChain]); null = drawn into [result]. */
     private var chained: Shader? = null
 
-    override fun beginResult(): Canvas = surface().also { result = it; chained = null; cutTo = null; drewIn = null; tiled = false }.canvas
+    override fun beginResult(): Canvas = surface().also { result = it; chained = null; cutTo = null; drewIn = null; tiled = false; ending = null; ended = null }.canvas
+
+    /** How the current effect may put its result onto the layer itself; null = that is done for it. */
+    private var ending: GpuEnding? = null
+    /** The layer with the current effect's result on it ([whole]). */
+    private var ended: NodeLayer? = null
+
+    override fun mayEnd(layer: Layer, clip: Boolean, blend: ModBlend, opacity: Float) {
+        if (GpuFast.ends && layer is NodeLayer && blend in GpuEnding.BLENDS) ending = GpuEnding(layer, clip, blend, opacity)
+    }
+
+    /**
+     * The current effect, which ends with [Out.DRAWN] and draws nothing else into [c], is the shader [src] ([name], [setup])
+     * over [of], or over a pack of it ([pack]): drawn with its cut and blend in it. False = not here, draw it as usual.
+     */
+    internal fun whole(name: String, src: String, of: Layer, c: Canvas, pack: (() -> NodeLayer?)? = null, setup: RuntimeShader.() -> Unit): Boolean {
+        val e = ending?.takeIf { it.layer === of && c === result?.canvas && ended == null && GpuEnding.can(src) } ?: return false
+        val sh = GpuPorts.make("$name, put on", e.source(src, pack != null)) { setup(); setFloatUniform("endOp_", e.op) } ?: return false
+        // (a pack's right half stays empty: the layer is the left one)
+        val l = if (pack == null) shaded(of, sh) as NodeLayer else NodeLayer(GpuDistance.pass(this, pack() ?: return false, sh).node, w, h)
+        if (GpuFast.areas && e.clip) l.area = of.area
+        ended = l
+        return true
+    }
 
     override fun dropResult() {
         result?.finish()
@@ -167,6 +190,12 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     override fun endResult(layer: Layer, clip: Boolean, blend: ModBlend, opacity: Float): Layer {
         val r = result!!
         result = null
+        ended?.let {
+            ended = null; r.finish()
+            // (nobody draws it: it never becomes a texture)
+            nodes.pending -= w.toLong() * h * 4
+            return it
+        }
         chained?.let { sh ->
             chained = null
             endChained(sh, layer, clip, blend, opacity)?.let { r.finish(); return it }
