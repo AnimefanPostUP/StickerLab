@@ -144,6 +144,16 @@ the edited effect.
 *Power save* draws only the frame shown while paused. *Performance mode* and *Draft preview* leave out or coarsen heavy
 effects in the preview only.
 
+**Off the screen** (`EditorViewModel.away`) nothing is played or drawn ahead; exports go on.
+
+**Shaders made ready** (`ShaderWarm`): the driver compiles a shader when it is first drawn, which holds up the first frame
+with a new effect. So effects are drawn once before, 200 px and unseen: the one being tried (shown by the CPU meanwhile,
+`CpuTry`), those in view in the add menu once it rests, and after opening a project what is off or hidden in it. *Power
+save* leaves only the first. "First frame of an effect" in Settings → Debug → Speedups measures it.
+
+**The app's own code** is listed in `app/src/main/baseline-prof.txt`, by package: Android compiles it ahead instead of learning
+what is used. For an APK installed by hand that happens in the background after the first start, mostly while the phone charges.
+
 ## 10. Export
 
 All exports draw at the output size with exact distortions, on up to 6 workers in order (`ParallelFrames`). A new frame

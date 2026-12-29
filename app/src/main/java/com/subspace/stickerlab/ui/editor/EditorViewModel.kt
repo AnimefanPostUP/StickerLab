@@ -803,6 +803,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 updateSourceImage()
                 startLoop()
                 watchRanges()
+                warmProject(doc)
             }.onFailure { e ->
                 // nothing is ever saved into a project that did not open
                 dir = null
@@ -2099,6 +2100,60 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         com.subspace.stickerlab.anim.CpuTry.target = el.id to mod.id
         update { d -> d.updateElement(el.id) { it.copy(mods = withMod(it.mods, mod)) } }
         _trying.value = el.id to "fx:${mod.id}"
+        warm(WARM_TRIED_MS) { listOf(warmDoc(mod) to mod) }
+    }
+
+    // ---- shaders made ready ([com.subspace.stickerlab.anim.ShaderWarm]) ---------------------
+
+    private val warmThread = Dispatchers.IO.limitedParallelism(1)
+    private val shaderWarm = com.subspace.stickerlab.anim.ShaderWarm()
+    private var warmJob: Job? = null
+    /** The effects whose tiles are in view in an add menu. */
+    private val warmTiles = LinkedHashSet<EffectType>()
+
+    /** [type]'s tile came into view in an add menu, or left it: those in view are made ready once the menu rests. */
+    fun effectTile(type: EffectType, seen: Boolean) {
+        if (!(if (seen) warmTiles.add(type) else warmTiles.remove(type))) return
+        if (_trying.value != null) return // (what is tried goes first)
+        if (warmTiles.isEmpty()) { warmJob?.cancel(); return }
+        if (appPrefs.settings.value.powerSave) return
+        warm(WARM_REST_MS) { warmTiles.take(WARM_TILES).filter { !it.isText && it != EffectType.BEND && it != EffectType.BACKGROUND }.map { t -> Effect.create(t).let { warmDoc(it) to it } } }
+    }
+
+    /** The effects that are off in the project, and those of hidden elements: the rest is drawn with it anyway. */
+    private fun warmProject(doc: AnimDoc) {
+        if (appPrefs.settings.value.powerSave) return
+        val l = doc.elements.filter { it.kind.draws }.flatMap { e -> e.mods.filter { (!it.on || !e.visible) && it.type != EffectType.BEND }.map { m -> e to m.copy(on = true) } }
+        if (l.isNotEmpty()) warm(WARM_PROJECT_MS) {
+            l.take(WARM_TILES).map { (e, m) -> AnimDoc(version = doc.version, output = doc.output, elements = listOf(e.copy(visible = true, parentId = null, mods = listOf(m)))) to m }
+        }
+    }
+
+    /** The image the add menu's previews are drawn on, alone with [fx]; null = there is none. */
+    private fun warmDoc(fx: Effect): AnimDoc? {
+        val u = _ui.value
+        val el = u.selected?.takeIf { it.isImage && !it.placeholder } ?: u.doc.elements.firstOrNull { it.isImage && !it.placeholder } ?: return null
+        val base = com.subspace.stickerlab.anim.StylePreviews.effectBase(el) ?: return null
+        return AnimDoc(version = 2, output = u.doc.output, elements = listOf(base.copy(mods = listOf(fx))))
+    }
+
+    /** After [wait] ms, one after the other, never in the way of the frame on screen; a later call takes the place of an earlier one. */
+    private fun warm(wait: Long, what: () -> List<Pair<AnimDoc?, Effect>>) {
+        warmJob?.cancel()
+        warmJob = viewModelScope.launch {
+            delay(wait)
+            val list = what()
+            withContext(warmThread) {
+                val src = ImageCache({ previews }) { el -> ceil(com.subspace.stickerlab.anim.FrameRenderer.MIN_GPU * el.transform.size * 1.3f).toInt() }
+                for ((doc, fx) in list) {
+                    if (doc == null || com.subspace.stickerlab.anim.ShaderWarm.isDone(fx)) continue
+                    here()
+                    yieldToLive()
+                    kotlinx.coroutines.yield()
+                    if (behindLive { shaderWarm.draw(src, doc, fx) }) delay(WARM_GAP_MS)
+                }
+            }
+        }
     }
 
     /** [f] on the effects of Effects node [t] (in its Node effect's graph). */
@@ -2494,6 +2549,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             var drawingJob: Job? = null
             try {
                 while (isActive) {
+                    here()
                     val now = System.nanoTime()
                     val dt = ((now - last) / 1e9).coerceIn(0.001, 0.05)
                     last = now
@@ -2580,6 +2636,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             var cache = arrayOfNulls<ImageBitmap>(0)
             var i = 0
             while (isActive) {
+                here()
                 val t0 = System.nanoTime()
                 val st = appPrefs.settings.value
                 val u = _ui.value
@@ -4264,6 +4321,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setPlaying(on: Boolean) { _playing.value = on }
 
+    /** The app is not on the screen: nothing is played or drawn for the editor until it is back (exports go on). */
+    private val _away = MutableStateFlow(false)
+    val away: StateFlow<Boolean> = _away.asStateFlow()
+    fun setAway(on: Boolean) { _away.value = on }
+
+    /** Waits while the app is not on the screen. */
+    private suspend fun here() { if (_away.value) _away.first { !it } }
+
     fun seek(i: Int) {
         _playing.value = false
         _index.value = i.coerceIn(0, _ui.value.doc.output.frames - 1)
@@ -4302,6 +4367,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             var shownPhys = -1
             var shownView: AnimDoc? = null
             while (isActive) {
+                here()
                 val start = System.nanoTime()
                 val u0 = _ui.value
                 // the live physics draws its own frames meanwhile
@@ -4511,8 +4577,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Power save: waits here while playback is paused (Settings › Power save). */
     private suspend fun awaitAhead() {
-        if (!appPrefs.settings.value.powerSave || _playing.value) return
-        kotlinx.coroutines.flow.combine(appPrefs.settings, _playing) { s, p -> !s.powerSave || p }.first { it }
+        if (!_away.value && (!appPrefs.settings.value.powerSave || _playing.value)) return
+        kotlinx.coroutines.flow.combine(appPrefs.settings, _playing, _away) { s, p, away -> !away && (!s.powerSave || p) }.first { it }
     }
 
     /**
@@ -4590,6 +4656,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (perfJob?.isActive == true) return
         perfJob = viewModelScope.launch(Dispatchers.Default) {
             while (isActive) {
+                here()
                 val fc = frameCache
                 var cached = 0
                 if (fc != null) for (i in 0 until fc.frames.length()) if (fc.frames.get(i) != null) cached++
@@ -4634,6 +4701,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             .takeWhile { it != null && frameCache === fc }
             .collect { at ->
                 val i = at ?: return@collect
+                here()
                 if (i >= fc.frames.length() || fc.frames.get(i) != null) return@collect
                 watchBuffers(listOf(r), fc, onlyFirst = true)
                 yieldToLive()
@@ -5092,6 +5160,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             // the image-free ones first (from the cache, or drawn once and kept), then the rest on the image
             for (type in EffectType.entries.sortedBy { !fixed(it) }) {
                 if (type in effectLive) continue
+                here()
                 kotlinx.coroutines.yield()
                 val frames = if (fixed(type)) {
                     sp.fixedEffect(ctx, type)
@@ -5764,6 +5833,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         private const val BLEND_SHEET_GAP = 2
         /** The add menus show newly drawn previews at most this often (ns). */
         private const val THUMB_PUBLISH_NS = 150_000_000L
+        /** Shaders made ready: this long after an effect is tried, after the add menu's tiles came to rest, after a project was opened. */
+        private const val WARM_TRIED_MS = 300L
+        private const val WARM_REST_MS = 700L
+        private const val WARM_PROJECT_MS = 4000L
+        private const val WARM_GAP_MS = 60L
+        /** At most so many at a time (about what an add menu shows). */
+        private const val WARM_TILES = 40
         /** Background variation previews: size (pixels) and frames per loop. */
         const val MAX_HISTORY = 100
         /** Most background workers rendering preview frames ahead of playback. */

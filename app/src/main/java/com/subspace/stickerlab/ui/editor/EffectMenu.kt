@@ -1481,6 +1481,8 @@ private fun EffectTiles(
     tried: EffectType?, onTry: ((EffectType) -> Unit)?, onPick: (EffectType) -> Unit,
 ) = ColumnGrid(specs, columns) { s ->
     val look = LocalFxTileLook.current
+    val tile = LocalEffectTile.current
+    androidx.compose.runtime.DisposableEffect(s.type) { tile(s.type, true); onDispose { tile(s.type, false) } }
     PickerTile(
         s.label, count = if (look.counts) remember(s.type, look.saved) { com.subspace.stickerlab.data.FxVariants.count(s.type, look.saved) } else 0,
         // (without a picture the name is all there is to go by)

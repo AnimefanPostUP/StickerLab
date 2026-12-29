@@ -96,6 +96,17 @@ class GpuDrawTest {
         }
     }
 
+    /** An effect is made ready once, and draws the same after. */
+    @Test fun shadersMadeReady() {
+        ShaderWarm.forget()
+        val fx = Effect.create(EffectType.GLOW); val d = doc(EffectType.GLOW)
+        assertTrue(ShaderWarm().draw(suite.image, d, fx))
+        assertTrue(ShaderWarm.isDone(fx) && !ShaderWarm().draw(suite.image, d, fx))
+        val row = suite.fastGpu().single { it.name == "First frame of an effect" }.run()
+        println("first frames: ${row.detail}")
+        assertEquals(DebugSuite.Status.INFO, row.status)
+    }
+
     @Test fun numbersKeptInColors() {
         assertTrue("${GpuChains.numbersOff(false)}", GpuChains.numbersOff(false)!! < 0.003f)
         assertTrue("${GpuChains.numbersOff(true)}", GpuChains.numbersOff(true)!! < 0.003f)

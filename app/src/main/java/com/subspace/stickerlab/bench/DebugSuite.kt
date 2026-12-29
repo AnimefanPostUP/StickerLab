@@ -635,6 +635,31 @@ class DebugSuite(internal val size: Int = 400, private val rounds: Int = 10) {
         Result(Status.INFO, "without ${f1(best[0])}, with ${f1(best[1])} ms/frame, three threads")
     }
 
+    /**
+     * The first frame of effects not seen since the app started: their shaders are compiled then. As it is, and after
+     * [com.subspace.stickerlab.anim.ShaderWarm] drew them. Other effects each time; right after installing it is slowest,
+     * as Android keeps compiled shaders until the next update.
+     */
+    private fun firstFrames() = Case("First frame of an effect") {
+        if (!GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
+        val not = setOf(EffectType.BEND, EffectType.NODE_FX, EffectType.SHADER_FX, EffectType.GRAB_PASS, EffectType.BACKGROUND)
+        val new = EffectType.entries.filter { !it.isText && it !in not }.shuffled().map { Effect.create(it) }.filter { !com.subspace.stickerlab.anim.ShaderWarm.isDone(it) }.take(if (rounds > 0) 32 else 4)
+        fun show(m: Effect) = doc(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(m)))
+        val r = FrameRenderer(size)
+        r.render(image, doc(Element(id = "s", kind = ElementKind.IMAGE)), 0, frames)
+        fun ms(m: Effect, i: Int): Double { val d = show(m); val t0 = System.nanoTime(); r.render(image, d, i, frames); return (System.nanoTime() - t0) / 1e6 }
+        val warm = com.subspace.stickerlab.anim.ShaderWarm()
+        // (every second one prepared, in turns, so both kinds see the same phone)
+        val took = List(4) { ArrayList<Double>() }
+        new.forEachIndexed { k, m ->
+            val at = if (k % 2 == 0) 0 else 2
+            if (at == 2) warm.draw(image, show(m), m)
+            took[at] += ms(m, 1); took[at + 1] += ms(m, 2)
+        }
+        if (!GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
+        Result(Status.INFO, "${new.size / 2} effects each: first frame ${f1(took[0].average())} ms (longest ${f1(took[0].maxOrNull() ?: 0.0)}), the next ${f1(took[1].average())}; prepared: first ${f1(took[2].average())} ms (longest ${f1(took[2].maxOrNull() ?: 0.0)}), the next ${f1(took[3].average())}")
+    }
+
     /** The newer shortcuts, each against the way it was drawn before: same picture, and how much time it saves. */
     fun shortcuts(): List<Case> {
         fun fxNode(vararg t: EffectType) = GNode("x", NodeLib.EFFECTS, mods = t.map { Effect.create(it) })
@@ -728,6 +753,7 @@ class DebugSuite(internal val size: Int = 400, private val rounds: Int = 10) {
             shortcut("Effects put on by their own shader", ends, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.ends = it },
             shortcut("Effects put on by their own shader, 1024 px", ends, px = 1024, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.ends = it },
             together("Next frame prepared while the chip draws", ends),
+            firstFrames(),
             shortcut("One outline search for 3 effects", outlined, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.share = it },
             shortcut("One outline search, 1024 px", outlined, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.share = it },
             oneLoop("Still effects drawn once", stillStart, rest = fast) { GpuFast.still = it },

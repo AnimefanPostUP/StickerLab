@@ -213,7 +213,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     val ctx = LocalContext.current
     LaunchedEffect(projectId) { vm.load(projectId) }
     val broken by vm.broken.collectAsStateWithLifecycle()
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { vm.saveAway() }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { vm.saveAway(); vm.setAway(true) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) { vm.setAway(false) }
     var savesOpen by remember { mutableStateOf(false) }
     val gone by vm.deleted.collectAsStateWithLifecycle()
     if (savesOpen) vm.projectDir?.let { d ->
@@ -522,6 +523,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
         com.subspace.stickerlab.ui.common.LocalTypingHost provides typing,
         LocalShapeBrowser provides shapeBrowser,
         LocalPopupTaps provides popupTaps,
+        LocalEffectTile provides vm::effectTile,
         LocalFxTileLook provides FxTileLook(prefs.fxNames, prefs.fxVariantCounts, vm.savedFx.collectAsStateWithLifecycle().value),
         // the blend menus stay under the picture (over the timeline is fine), wherever the node editor has pushed it
         com.subspace.stickerlab.ui.common.LocalMenuTop provides remember(landscape) {

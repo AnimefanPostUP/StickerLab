@@ -11,14 +11,11 @@ Not built yet. The gains are estimates; measure with Settings → Debug → *Fin
 
 ## Other kinds: not the drawing itself
 
-None of these changes a picture. In the order worth trying; only the first is known to happen, the others need measuring.
+None of these changes a picture. In the order worth trying; all need measuring. Built already: resting in the background, a profile of the app's code and shaders made ready ahead (render-pipeline.md, section 9).
 
 | Idea | What it does | Expected gain | Effort |
 |---|---|---|---|
-| **Rest in the background** | Leaving the app only saves the project: playback and the frames drawn ahead go on. Android once closed the app for using too much of the processor there. Stop both on leaving, go on when back. | Battery, heat; fewer times closed by Android | Small |
 | **Tell Android what is urgent** | A performance hint session (Android 12+) names the drawing threads and the time a frame may take, so the clock goes up in time instead of after the fact. | Unknown; most in short frames after a pause | Small |
-| **Code ready after installing** | A baseline profile has Android compile the app's most used code when it is installed; now it learns that over the first uses. | First start and the first minutes after an update | Small to medium |
-| **Prepare shaders ahead** | The first frame of an effect waits for its shaders to be compiled. A project's could be compiled in the background when it is opened, an add menu's while it is open. | Fewer hitches when an effect is first seen | Medium |
 | **The faster way, measured on each phone** | Effects with two ways (`GpuFast.older`) are sorted by one phone's numbers. The app could time both once and remember, as Grid physics does. Only for effects that look the same either way. | Small on the phone measured, more on others | Medium |
 | **Finished frames kept on disk** | Reopening a project draws its whole loop again. The last loop could be kept, compressed, and shown at once. | Large when reopening; none while editing | Medium |
 | **Fewer workers when warm** | A warm phone slows down for everything. Drawing ahead with fewer threads before that keeps it even. | Long sessions | Small |

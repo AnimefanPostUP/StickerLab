@@ -279,6 +279,9 @@ data class FxTileLook(val names: Boolean = true, val counts: Boolean = false, va
 
 val LocalFxTileLook = compositionLocalOf { FxTileLook() }
 
+/** Told of each effect tile that is made (near the screen) and let go of. */
+val LocalEffectTile = androidx.compose.runtime.staticCompositionLocalOf<(com.subspace.stickerlab.data.EffectType, Boolean) -> Unit> { { _, _ -> } }
+
 val LocalFavorites = compositionLocalOf { FavoriteMarks() }
 
 /** The star of a favorite. */
