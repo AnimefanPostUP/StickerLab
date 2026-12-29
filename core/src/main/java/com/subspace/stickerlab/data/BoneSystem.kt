@@ -21,7 +21,7 @@ data class Bone(
     val stretch: Float = 0f,
     /** How much it squishes (gets shorter) as it is pushed (0..1); null = as [stretch] (older projects: one value for both). */
     val squish: Float? = null,
-    /** Its name (Bones tab; empty = "Bone n"). */
+    /** Its name (Bones tab; empty = an automatic one, [BoneSystem.nameOf]). */
     val name: String = "",
     /** The name is shown on the preview while the bone is selected. */
     val showName: Boolean = false,
@@ -188,8 +188,22 @@ data class BoneSystem(
     /** The painted weights when they are in use. */
     val painted: WeightMap? get() = weights?.takeIf { weightsOn }
 
-    /** Display name of [b]: its own, else "Bone n" by its place in the list. */
-    fun nameOf(b: Bone): String = b.name.ifBlank { "Bone ${bones.indexOfFirst { it.id == b.id } + 1}" }
+    /** The bones by how they hang together, worked out once. */
+    val strands: BoneStrands by lazy { BoneStrands(this) }
+
+    /** Display name of [b]: its own, else "Bone n" in its strand, "Bone Bn" with the strand's letter when there are several. */
+    fun nameOf(b: Bone): String = b.name.ifBlank { "Bone " + (strands.marks[b.id] ?: "${bones.size + 1}") }
+
+    /** The bone area [part] belongs to: the one that lies in it most, else the nearest to its middle. */
+    fun boneOf(part: StiffPart): Bone? {
+        fun ends(b: Bone) = joint(b.a)?.let { a -> joint(b.b)?.let { a to it } }
+        fun along(b: Bone) = ends(b)?.let { (a, c) -> (0..8).map { a.x + (c.x - a.x) * it / 8f to a.y + (c.y - a.y) * it / 8f } }.orEmpty()
+        val inside = bones.associateWith { b -> along(b).count { part.holds(it.first, it.second) } }
+        bones.maxByOrNull { inside.getValue(it) }?.takeIf { inside.getValue(it) > 0 }?.let { return it }
+        val line = part.lines.firstOrNull()?.points.orEmpty().ifEmpty { return null }
+        val x = line.sumOf { it.first.toDouble() } / line.size; val y = line.sumOf { it.second.toDouble() } / line.size
+        return bones.minByOrNull { b -> along(b).minOfOrNull { kotlin.math.hypot(it.first - x, it.second - y) } ?: Double.MAX_VALUE }
+    }
 
     /** The color of bone [id] (weights, list, preview); the body is gray. */
     fun colorOf(id: String): Int = if (id.isEmpty()) BODY_COLOR else boneColor(bones.indexOfFirst { it.id == id }.coerceAtLeast(0))

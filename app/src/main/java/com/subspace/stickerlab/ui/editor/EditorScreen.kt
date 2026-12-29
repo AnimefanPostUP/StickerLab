@@ -487,6 +487,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     var effectPopup by remember { mutableStateOf<Pair<String, String>?>(null) }
     /** The button it was opened from. */
     var effectPopupFrom by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    // several elements: back from one effect to all, then to one element
+    BackHandler(enabled = ui.picked != null && ui.boneTool == null) { if (ui.fxOnly != null) vm.setFxOnly(null) else vm.pickSeveral(false) }
     BackHandler(enabled = effectPopup != null) { effectPopup = null }
     BackHandler(enabled = curveFor != null) { curveFor = null }
     BackHandler(enabled = rotatePath != null) { vm.commit(); rotatePath = null }
@@ -862,7 +864,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                             .combinedClickable(
                                 onClick = {
                                     val tg = t.toggle
-                                    if (selected && tg != null) vm.edit { tg(it, ui.selected?.id, !groupOn) } else tab = t
+                                    if (selected && tg != null) vm.edit { d -> ui.several.map { it.id }.ifEmpty { listOf(ui.selected?.id) }.fold(d) { a, id -> tg(a, id, !groupOn) } } else tab = t
                                 },
                                 onLongClick = {
                                     tab = t
@@ -935,7 +937,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 var ghostRoom by remember { mutableFloatStateOf(0f) }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                 // the Element tab's views stay on top while the settings scroll
-                if (tab == EditorTab.ELEMENT) ui.selected?.takeIf { it.kind != ElementKind.CAMERA }?.let { el ->
+                if (tab == EditorTab.ELEMENT && ui.several.isEmpty()) ui.selected?.takeIf { it.kind != ElementKind.CAMERA }?.let { el ->
                     Column(Modifier.padding(horizontal = 12.dp).padding(top = 6.dp)) {
                         if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
                         if (el.kind == ElementKind.PARTICLES) {
@@ -1032,7 +1034,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                     }
                                 }
                             }
-                            EditorTab.ELEMENT -> if (ui.selected?.kind == ElementKind.CAMERA) {
+                            EditorTab.ELEMENT -> if (ui.several.isNotEmpty()) MultiTransformMenu(ui, vm) else if (ui.selected?.kind == ElementKind.CAMERA) {
                                 Hint(
                                     "The Camera is the view of the export: it is not placed or drawn. Its motion (Motion tab) moves the " +
                                         "camera, so the scene moves the other way in the picture; its effects (Effects tab) work on the " +
@@ -1050,13 +1052,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                             EditorTab.MOTION -> MotionMenu(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true }, onBones = { tab = EditorTab.BONES })
                             EditorTab.BONES -> BoneMenu(ui, vm)
                             EditorTab.EFFECTS -> {
-                                ColorAdjustSection(ui, vm)
+                                if (ui.several.isEmpty()) ColorAdjustSection(ui, vm)
                                 EffectMenu(
                                     ui, vm, slots[ClipKind.EFFECT].orEmpty(),
                                     onAdd = { addEffectOpen = true }, onColor = openPathColor, onPlace = vm::startPlacing,
                                     onTiming = { curveFor = it },
                                     // (again on the same one: closed)
                                     onPopup = { id, from -> ui.selected?.let { e -> effectPopupFrom = from; effectPopup = (e.id to id).takeIf { it != effectPopup } } },
+                                    onPopupOf = { e, id, from -> vm.select(e); effectPopupFrom = from; effectPopup = (e to id).takeIf { it != effectPopup } },
                                 )
                             }
                             EditorTab.LIBRARY -> {

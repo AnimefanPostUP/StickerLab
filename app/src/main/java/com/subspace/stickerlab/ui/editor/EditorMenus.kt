@@ -21,6 +21,9 @@ import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -311,6 +314,13 @@ fun MotionMenu(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, on
         // what the motion moves sits where the "Motions" label was (the camera and bundles have no target)
         if (el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA && el.kind != ElementKind.FAKE_MOTION) MotionTargetDropdown(el, doc, vm, Modifier.weight(1f))
         else Spacer(Modifier.weight(1f))
+        // folds all cards, or unfolds them when all are folded already (as in the Effects tab)
+        com.subspace.stickerlab.ui.common.Folds.Init()
+        val cardKeys = comps.map { "mo/${el.id}/$it" }
+        val anyOpen = cardKeys.any { com.subspace.stickerlab.ui.common.Folds.isOpen(it, default = false) }
+        MiniButton(if (anyOpen) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown, if (anyOpen) "Fold all motions" else "Unfold all motions", enabled = cardKeys.isNotEmpty()) {
+            com.subspace.stickerlab.ui.common.setFolds(cardKeys, !anyOpen)
+        }
         // what this tab's motion does, behind "?"
         com.subspace.stickerlab.ui.common.InfoButton(
             when (el.kind) {
@@ -462,6 +472,8 @@ private fun MotionCard(
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
+        // what the bar shows (chosen in the motions' menus)
+        val bar = vm.appPrefs.settings.collectAsState().value
         Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Filled.DragIndicator, "Drag to reorder",
@@ -471,14 +483,14 @@ private fun MotionCard(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
                 Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { toggle() },
             )
+            // the element with this motion, playing
+            if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.FRAMES)) MotionHeaderPreview(doc, el.id, name, motionLabel(name), bar, vm, Modifier.padding(end = 5.dp))
             Icon(motionIcon(name), null, Modifier.size(16.dp), tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(6.dp))
             Text(
                 "${index + 1}. ${motionLabel(name)}", Modifier.weight(1f).clickable { toggle() },
                 fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            // what the bar shows (chosen in the motions' menus)
-            val bar = vm.appPrefs.settings.collectAsState().value
             // how strong it is: its main setting
             val amount = if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.AMOUNT)) MotionSpecs.spec(name)?.main?.takeIf { it.kind == ParamKind.FLOAT || it.kind == ParamKind.INT } else null
             if (amount != null) {
@@ -496,7 +508,7 @@ private fun MotionCard(
                 MiniButton(Icons.Filled.ArrowUpward, "Earlier (hold: first)", enabled = index > 0, onLongClick = { vm.moveMotionToEnd(name, up = true) }) { vm.moveMotion(name, up = true) }
                 MiniButton(Icons.Filled.ArrowDownward, "Later (hold: last)", enabled = index < count - 1, onLongClick = { vm.moveMotionToEnd(name, up = false) }) { vm.moveMotion(name, up = false) }
             }
-            if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.SWITCH)) MiniButton(if (on) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (on) "Switch off" else "Switch on") { vm.switchMotion(name, !on) }
+            if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.SWITCH)) androidx.compose.material3.Switch(on, { vm.switchMotion(name, it) }, Modifier.size(width = 36.dp, height = 26.dp).wrapContentSize(unbounded = true).scale(0.65f).height(32.dp))
             if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.DELETE)) MiniButton(Icons.Filled.Delete, "Remove") { vm.removeMotion(name) }
             LocalPropHost.current?.let { h -> MiniButton(Icons.Filled.MoreVert, "Copy / paste this motion") { h.open(Props.motionFx(el.id, name)) } }
         }
@@ -1606,6 +1618,10 @@ fun BackgroundMenu(el: Element, vm: EditorViewModel, onColor: ColorOpener) {
 
 // ---- Output ---------------------------------------------------------------------------------
 
+/** The frame rate's timeline: unlocked in frames a second, else in the steps of a GIF's delay. */
+private val FREE_FPS_TRACK = com.subspace.stickerlab.ui.common.timelineTrack(OutputSettings.MIN_FREE_FPS.toFloat()..OutputSettings.MAX_FREE_FPS.toFloat())
+private val DELAY_TRACK = com.subspace.stickerlab.ui.common.timelineTrack(0f..(OutputSettings.MAX_DELAY_CS - OutputSettings.MIN_DELAY_CS).toFloat())
+
 @Composable
 fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDefault: () -> Unit) {
     val o = doc.output
@@ -1636,12 +1652,14 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
     }
     Foldout("out/timing", "Timing", Icons.Filled.Timer) {
     // tap a label to lock that value: changing one of the other two then changes the third
+    val frameRange = OutputSettings.MIN_FRAMES.toFloat()..o.maxFrames.toFloat()
+    val frameTrack = remember(frameRange) { com.subspace.stickerlab.ui.common.timelineTrack(frameRange) }
     val mark: (TimingLock) -> Unit = { l -> vm.edit { it.copy(output = it.output.locked(l)) } }
     CompactSlider(
-        "Frames", o.ownFrames.toFloat(), OutputSettings.MIN_FRAMES.toFloat()..o.maxFrames.toFloat(), DEF_OUTPUT.frames.toFloat(),
+        "Frames", o.ownFrames.toFloat(), frameRange, DEF_OUTPUT.frames.toFloat(),
         { v -> set { withFrames(v.roundToInt()) } }, commit,
         // (what the fit adds shows in brackets)
-        valueText = { v -> v.roundToInt().let { n -> if (n == o.ownFrames) framesText(o) else "$n" } }, icon = Icons.Filled.Layers, track = LabTracks.Speed,
+        valueText = { v -> v.roundToInt().let { n -> if (n == o.ownFrames) framesText(o) else "$n" } }, icon = Icons.Filled.Layers, track = frameTrack,
         marked = o.lock == TimingLock.FRAMES, onMark = { mark(TimingLock.FRAMES) }, whole = true,
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1652,7 +1670,7 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
                     "Frame rate", o.freeFps.toFloat(), OutputSettings.MIN_FREE_FPS.toFloat()..OutputSettings.MAX_FREE_FPS.toFloat(),
                     60f,
                     { v -> set { withFps(v.roundToInt()) } }, commit,
-                    icon = Icons.Filled.ShutterSpeed, track = LabTracks.Speed,
+                    icon = Icons.Filled.ShutterSpeed, track = FREE_FPS_TRACK,
                     valueText = { v -> "%d fps".format(v.roundToInt()) },
                     marked = o.lock == TimingLock.RATE, onMark = { mark(TimingLock.RATE) }, whole = true,
                 )
@@ -1663,7 +1681,7 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
                     "Frame rate", (OutputSettings.MAX_DELAY_CS - o.delayCs).toFloat(), 0f..(OutputSettings.MAX_DELAY_CS - OutputSettings.MIN_DELAY_CS).toFloat(),
                     (OutputSettings.MAX_DELAY_CS - DEF_OUTPUT.delayCs).toFloat(),
                     { v -> set { withDelay(delayAt(v)) } }, commit,
-                    icon = Icons.Filled.ShutterSpeed, track = LabTracks.Speed,
+                    icon = Icons.Filled.ShutterSpeed, track = DELAY_TRACK,
                     valueText = { v -> fpsText(delayAt(v).coerceIn(OutputSettings.MIN_DELAY_CS, OutputSettings.MAX_DELAY_CS)) },
                     marked = o.lock == TimingLock.RATE, onMark = { mark(TimingLock.RATE) },
                 )

@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.Deselect
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -214,8 +216,10 @@ fun HierarchyMenu(
         AddElementMenu(addMenu, { addMenu = false }, vm, onAddFromGallery, onAddFromFiles)
     }
     DuplicatePill(ui, vm, Modifier.size(width = 42.dp, height = 34.dp))
+    PickPill(ui, vm, Modifier.size(width = 42.dp, height = 34.dp))
     CameraRow(ui, vm, Modifier.weight(1f))
     }
+    ui.picked?.let { PickedBar(ui, vm, it) }
     Spacer(Modifier.height(4.dp))
     val rows = tree(doc)
     // row bounds (top, bottom) in root coordinates, to find the row under the finger
@@ -358,7 +362,7 @@ private fun LayerRow(
 ) {
     val el = r.el
     val doc = ui.doc
-    val selected = ui.selected?.id == el.id
+    val selected = ui.picked?.contains(el.id) ?: (ui.selected?.id == el.id)
     val pictured = el.kind.pictured
     val container = !el.kind.draws
     var menu by remember { mutableStateOf(false) }
@@ -415,7 +419,7 @@ private fun LayerRow(
                 },
                 shape,
             )
-            .clickable { vm.select(el.id) }
+            .clickable { vm.tapElement(el.id) }
             .outOfFocus(vm.focusShown(ui)?.contains(el.id) == false)
             .padding(horizontal = 4.dp)
             .alpha(if (el.visible) 1f else 0.5f),
@@ -640,11 +644,18 @@ private fun AddPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label
     ) { Icon(icon, label, Modifier.size(22.dp), tint = color.copy(alpha = if (enabled) 1f else 0.35f)) }
 }
 
+/** Several elements at once: on / off. */
+@Composable
+private fun PickPill(ui: EditorUi, vm: EditorViewModel, modifier: Modifier) {
+    val on = ui.picked != null
+    AddPill(if (on) Icons.Filled.Deselect else Icons.Filled.Checklist, if (on) "Back to one element" else "Select several elements", true, modifier, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) { vm.pickSeveral(!on) }
+}
+
 /** Duplicates the selected element with its content (not the Camera), in the color copying has everywhere. */
 @Composable
 private fun DuplicatePill(ui: EditorUi, vm: EditorViewModel, modifier: Modifier) {
     val sel = ui.selected?.takeIf { it.id != AnimDoc.CAMERA_ID }
-    AddPill(Icons.Filled.ContentCopy, "Duplicate the selected element", sel != null, modifier, ACT_COPY) { sel?.let { vm.duplicateElement(it.id) } }
+    AddPill(Icons.Filled.ContentCopy, "Duplicate the selected element", sel != null, modifier, ACT_COPY) { if (ui.several.isNotEmpty()) vm.duplicatePicked() else sel?.let { vm.duplicateElement(it.id) } }
 }
 
 /**
@@ -735,7 +746,7 @@ fun MiniHierarchy(
         items(rows.size, key = { rows[it].el.id }) { i ->
             val r = rows[i]
             val el = r.el
-            val sel = el.id == selId
+            val sel = ui.picked?.contains(el.id) ?: (el.id == selId)
             // an effect dragged from the Effects tab is over this row: dropping it moves the effect here
             val hover = dragging && FxDragDrop.hover == el.id
             val zone = drop?.takeIf { it.first == el.id }?.second
@@ -787,8 +798,9 @@ fun MiniHierarchy(
                     .holdHint(el.id == firstFold)
                     .combinedClickable(
                         onClick = {
-                            // the selected one again: on / off
-                            if (sel) vm.edit { it.updateElement(el.id) { e -> e.copy(visible = !e.visible) } }
+                            // several are being selected: joins them or leaves; the selected one again: on / off
+                            if (ui.picked != null) vm.tapElement(el.id)
+                            else if (sel) vm.edit { it.updateElement(el.id) { e -> e.copy(visible = !e.visible) } }
                             else { vm.select(el.id); onPicked(el) }
                         },
                         // hold: fold / unfold (nothing on a row without children)
@@ -819,6 +831,7 @@ fun MiniHierarchy(
             AddElementMenu(addMenu, { addMenu = false }, vm, onAddFromGallery, onAddFromFiles)
         }
         DuplicatePill(ui, vm, Modifier.weight(1f).height(28.dp))
+        PickPill(ui, vm, Modifier.weight(1f).height(28.dp))
     }
     }
 }

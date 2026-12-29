@@ -267,6 +267,12 @@ data class BoneTool(
     val curvePoint: Pair<Int, Int> = 0 to 0,
     /** Tune: the bones joined to the picked ones follow what is set, in part ([tuned]). */
     val spread: Boolean = false,
+    /** Picking bones with a line drawn around them ([pickDraw]: instead of the ones picked, or them too, or not them); [pickWhole] = both joints have to be inside, else one is enough. */
+    val pickLasso: Boolean = false,
+    val pickDraw: AreaDraw = AreaDraw.NEW,
+    val pickWhole: Boolean = false,
+    /** Going on along the connected bones stops where others branch off (else at the end). */
+    val pickToBranch: Boolean = false,
     /** Cuts mode: the cut picked, and whether the next one is straight from where the finger goes down to where it is let go. */
     val selectedCut: String? = null,
     val straightCut: Boolean = false,
@@ -301,6 +307,10 @@ data class BoneTool(
     /** Everything let go, one at a time again. */
     fun discardPicks() = copy(multi = false, pickedBones = emptySet(), pickedParts = emptySet(), selectedBone = null, selectedPart = null)
     fun tapBone(id: String?) = if (!multi) copy(selectedBone = id) else if (id == null) this else copy(pickedBones = if (id in pickedBones) pickedBones - id else pickedBones + id)
+    /** The bones [ids] picked as [how] says. */
+    fun pick(ids: Collection<String>, how: AreaDraw) = startMulti().let { t ->
+        t.copy(pickedBones = when (how) { AreaDraw.NEW -> ids.toSet(); AreaDraw.ADD -> t.pickedBones + ids; AreaDraw.REMOVE -> t.pickedBones - ids.toSet() })
+    }
     fun tapPart(id: String?) = if (!multi) copy(selectedPart = id, curvePoint = if (id == selectedPart) curvePoint else 0 to 0) else if (id == null) this else copy(pickedParts = if (id in pickedParts) pickedParts - id else pickedParts + id)
 }
 
@@ -482,6 +492,10 @@ data class EditorUi(
     val message: String? = null,
     /** The element the tabs edit. */
     val selectedId: String? = null,
+    /** Several elements are being selected: these (null = one at a time). */
+    val picked: Set<String>? = null,
+    /** Of the elements selected together only this kind of effect is listed, element by element ([com.subspace.stickerlab.data.SharedEffects.kindOf]). */
+    val fxOnly: String? = null,
     val selectedAnchorId: String? = null,
     /** Anchor mode: what a tap on the preview places (null = off). */
     val placing: Placing? = null,
@@ -498,6 +512,8 @@ data class EditorUi(
     /** Effects (ids) open in the Effects tab right now: Performance mode still draws these. */
     val openEffects: Set<String> = emptySet(),
 ) {
+    /** The elements selected together, front first (fewer than two: just [selected]). */
+    val several: List<Element> by lazy { if (picked.isNullOrEmpty()) emptyList() else doc.drawOrder().asReversed().filter { it.id in picked }.takeIf { it.size > 1 }.orEmpty() }
     val selected: Element? get() = doc.element(selectedId) ?: doc.elements.lastOrNull { it.kind == ElementKind.IMAGE } ?: doc.elements.lastOrNull()
 }
 
@@ -889,11 +905,25 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Live change (while dragging): no undo step yet. Links are applied after every change. */
     fun update(f: (AnimDoc) -> AnimDoc) {
         saveWithin()
-        _ui.update { it.copy(doc = com.subspace.stickerlab.data.FrameFit.apply(Links.apply(com.subspace.stickerlab.data.LinkedElements.adopt(it.doc, com.subspace.stickerlab.data.Variables.sync(it.doc, f(it.doc)))))) }
+        _ui.update { it.copy(doc = com.subspace.stickerlab.data.FrameFit.apply(Links.apply(com.subspace.stickerlab.data.LinkedElements.adopt(it.doc, com.subspace.stickerlab.data.Variables.sync(it.doc, spread(it, f(it.doc))))))) }
     }
+
+    /** With several elements selected, an edit of one reaches the others: its place, and (unless they are listed one by one) the effects they share. */
+    private fun spread(u: EditorUi, d: AnimDoc): AnimDoc {
+        val ids = u.several.map { it.id }.toSet().ifEmpty { return d }
+        val moved = u.selectedId?.let { com.subspace.stickerlab.data.SharedEffects.spreadMove(u.doc, d, ids, it) } ?: d
+        return if (u.fxOnly != null) moved else com.subspace.stickerlab.data.SharedEffects.spread(u.doc, moved, ids, sharedRule())
+    }
+
+    fun sharedRule() = appPrefs.settings.value.let { com.subspace.stickerlab.data.SharedRule(it.sharedFromBottom, it.sharedSameCount, it.sharedSingle) }
+
+    /** Several edits as one undo step. */
+    private var gathering = false
+    private fun asOne(f: () -> Unit) { gathering = true; try { f() } finally { gathering = false }; commit() }
 
     /** Ends a change: one undo step (if anything changed) and an autosave. */
     fun commit() {
+        if (gathering) return
         val doc = _ui.value.doc
         if (historyPos >= 0 && history[historyPos] == doc) return
         history.getOrNull(historyPos)?.let { was -> EditHistory.gone(was, doc)?.let { deleted.value = (listOf(it) + deleted.value).take(EditHistory.MOST_DELETED) } }
@@ -1194,11 +1224,96 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 u.doc.element(id)?.takeIf { !it.kind.folderLike && it.kind != ElementKind.BACKGROUND && it.kind != ElementKind.CAMERA }
                     ?.let { e -> pl.copy(id = e.id, label = e.name.ifBlank { e.kind.label }) }
             } else pl
-            u.copy(selectedId = id, placing = placing)
+            // (while several are selected, another one joins them; the camera is only ever alone)
+            u.copy(selectedId = id, placing = placing, picked = if (id == AnimDoc.CAMERA_ID) null else u.picked?.let { if (id == null) it else it + id }, fxOnly = u.fxOnly.takeIf { id != AnimDoc.CAMERA_ID })
         }
         turnStart = null
         updateSourceImage()
     }
+
+    // ---- several elements ------------------------------------------------------------------
+
+    /** Starts selecting several (with the selected one), or goes back to one. */
+    fun pickSeveral(on: Boolean) = _ui.update { u -> u.copy(picked = if (on) setOfNotNull(u.selected?.id?.takeIf { it != AnimDoc.CAMERA_ID }) else null, fxOnly = null) }
+
+    /** A tap on [id] in a hierarchy: selected; while several are being selected, it joins them or leaves. */
+    fun tapElement(id: String) {
+        val picked = _ui.value.picked
+        if (picked == null || id !in picked) return select(id)
+        val left = picked - id
+        if (_ui.value.selectedId == id) left.lastOrNull()?.let { select(it) }
+        _ui.update { it.copy(picked = left) }
+    }
+
+    /** All elements, or none. */
+    fun pickAllElements(on: Boolean) = _ui.update { u -> u.copy(picked = if (on) u.doc.elements.map { it.id }.toSet() else emptySet()) }
+
+    /** Lists only the effects of [kind] of the elements selected together (null: all that they share). */
+    fun setFxOnly(kind: String?) = _ui.update { it.copy(fxOnly = kind) }
+
+    /** [f] done to each of the elements selected together. */
+    fun editPicked(f: (Element) -> Element) {
+        val ids = _ui.value.picked ?: return
+        edit { d -> ids.fold(d) { a, id -> a.updateElement(id, f) } }
+    }
+
+    /** Copies of the picked elements (with what is in them); the copies are picked then. */
+    fun duplicatePicked() {
+        val d = _ui.value.doc; val ids = _ui.value.picked ?: return
+        val copies = LinkedHashSet<String>()
+        asOne { d.elements.filter { e -> e.id in ids && ids.none { it != e.id && d.isInside(e.id, it) } }.forEach { e -> duplicateElement(e.id); _ui.value.selectedId?.let { copies += it } } }
+        _ui.update { it.copy(picked = copies) }
+    }
+
+    fun deletePicked() {
+        val ids = _ui.value.picked ?: return
+        asOne { ids.forEach { deleteElement(it) } }
+        pickSeveral(false)
+    }
+
+    /** The effects [refs] deleted, each from its element. */
+    fun deleteEffects(refs: List<com.subspace.stickerlab.data.EffectRef>) = edit { d ->
+        Links.prune(refs.fold(d) { a, r -> a.updateElement(r.element) { e -> e.copy(mods = e.mods.filter { it.id != r.effect }) } })
+    }
+
+    /** What the elements selected together are moved by: along x and y (shares of the frame), turned (degrees) and scaled. */
+    data class GroupMove(val x: Float = 0f, val y: Float = 0f, val turn: Float = 0f, val scale: Float = 1f)
+
+    /** Where they were when the slider was taken: each one with its place in the frame and the way back into its parent's space. */
+    private class GroupStart(val parts: List<Part>, val midX: Float, val midY: Float, val size: Float) {
+        class Part(val el: Element, val x: Float, val y: Float, val into: Matrix?, val off: Float)
+    }
+    private var groupStart: GroupStart? = null
+
+    /** Moves the elements selected together by [by] from where they were when this began (until [groupMoved]); [own]: each turned and scaled about itself, else about the middle of all. */
+    fun moveGroup(by: GroupMove, own: Boolean) {
+        val start = groupStart ?: run {
+            val d = _ui.value.doc; val ev = currentEval(d); val size = previewSize(d).toFloat()
+            val parts = com.subspace.stickerlab.data.SharedEffects.movable(d, _ui.value.picked.orEmpty()).mapNotNull { e ->
+                val rest = ev.state(e.id)?.rest ?: return@mapNotNull null
+                val at = MatrixMath.map(rest, if (e.pivot.on) e.pivot.x * size else 0f, if (e.pivot.on) e.pivot.y * size else 0f)
+                val space = d.spaceParent(e); val t = e.transform
+                GroupStart.Part(e, at.x, at.y, space?.let { MatrixMath.inverse(ev.childSpace(it.id, t.followMove, t.followScale, t.followRotate, e)) }, if (space != null) 0.5f else 0f)
+            }
+            if (parts.isEmpty()) return
+            GroupStart(parts, (parts.minOf { it.x } + parts.maxOf { it.x }) / 2f, (parts.minOf { it.y } + parts.maxOf { it.y }) / 2f, size).also { groupStart = it }
+        }
+        val a = Math.toRadians(by.turn.toDouble()); val cos = kotlin.math.cos(a).toFloat() * by.scale; val sin = kotlin.math.sin(a).toFloat() * by.scale
+        update { doc -> start.parts.fold(doc) { d, p ->
+            val dx = p.x - start.midX; val dy = p.y - start.midY
+            var x = (if (own) p.x else start.midX + dx * cos - dy * sin) + by.x * start.size; var y = (if (own) p.y else start.midY + dx * sin + dy * cos) + by.y * start.size
+            p.into?.let { m -> MatrixMath.map(m, x, y).let { x = it.x; y = it.y } }
+            val t = p.el.transform; val px = if (p.el.pivot.on) p.el.pivot.x else 0f; val py = if (p.el.pivot.on) p.el.pivot.y else 0f
+            val stays = by.x == 0f && by.y == 0f && (own || by.turn == 0f && by.scale == 1f)
+            d.updateElement(p.el.id) { e -> e.copy(transform = t.copy(
+                x = if (stays) t.x else x / start.size - px + p.off, y = if (stays) t.y else y / start.size - py + p.off,
+                rotation = t.rotation + by.turn, scale = (t.scale * by.scale).coerceAtLeast(0.01f),
+            )) }
+        } }
+    }
+
+    /** The slider was let go: one undo step. */
+    fun groupMoved() { groupStart = null; commit() }
 
     /** Adds another image from [uri] (gallery / files) as a new element under the selected one. */
     fun addImage(uri: Uri) = importImage(uri) { im ->
@@ -2371,6 +2486,40 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (chain.isNotEmpty()) setBoneTool { it.copy(pickedBones = it.pickedBones + (chain - hit) + hit) }
     }
 
+    /** A line drawn around bones picks them; a tap picks one, as ever. */
+    private fun pickGesture(ev: BoneEvent, p: Pair<Float, Float>, tool: BoneTool, pts: Map<String, Pair<Float, Float>>, boneSystem: BoneSystem) {
+        when (ev) {
+            BoneEvent.DOWN -> { boneMoved = false; boneLast = p; boneLoop = listOf(p) }
+            BoneEvent.MOVE -> {
+                if (boneLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) boneMoved = true
+                if (boneLoop.lastOrNull()?.let { dist2(it, p) >= 0.006f * 0.006f } != false) boneLoop = boneLoop + p
+            }
+            else -> {
+                val loop = boneLoop; boneLoop = emptyList()
+                if (!boneMoved) return setBoneTool { it.tapBone(boneAt(p, pts, boneSystem)) }
+                if (loop.size < 3) return
+                val inside = pts.filterValues { (x, y) -> com.subspace.stickerlab.data.StiffPart.inside(loop, x, y) }.keys
+                val hit = boneSystem.bones.filter { if (tool.pickWhole) it.a in inside && it.b in inside else it.a in inside || it.b in inside }.map { it.id }
+                if (hit.isEmpty() && tool.pickDraw != AreaDraw.NEW) showMessage("No bones inside the lasso") else setBoneTool { it.pick(hit, tool.pickDraw) }
+            }
+        }
+    }
+
+    /** The bones that go on from the picked ones are picked too, toward the tips or ([back]) toward the body. */
+    fun pickAlong(back: Boolean) {
+        val tool = _ui.value.boneTool ?: return
+        val strands = _ui.value.doc.element(tool.elementId)?.boneSystem?.strands ?: return
+        val more = tool.bones.flatMap { strands.along(it, back, tool.pickToBranch) } - tool.bones
+        if (more.isNotEmpty()) setBoneTool { it.pick(more, AreaDraw.ADD) }
+    }
+
+    /** The picked bones let go, all others picked instead. */
+    fun pickOthers() {
+        val tool = _ui.value.boneTool ?: return
+        val all = _ui.value.doc.element(tool.elementId)?.boneSystem?.bones?.map { it.id } ?: return
+        setBoneTool { it.pick(all - tool.bones, AreaDraw.NEW) }
+    }
+
     /** The bone at [p] (frame 0..1) of [boneSystem], its joints at [pts]. */
     private fun boneAt(p: Pair<Float, Float>, pts: Map<String, Pair<Float, Float>>, boneSystem: BoneSystem): String? = boneSystem.bones.mapNotNull { b ->
         val a = pts[b.a] ?: return@mapNotNull null
@@ -2457,6 +2606,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setBoneName(elId: String, boneId: String, name: String, live: Boolean = false) {
         val f: (AnimDoc) -> AnimDoc = { d -> d.updateElement(elId) { e -> e.copy(boneSystem = e.boneSystem.copy(bones = e.boneSystem.bones.map { if (it.id == boneId) it.copy(name = name) else it })) } }
         if (live) update(f) else edit(f)
+    }
+
+    /** The bones [ids] of [elId] named at once ([com.subspace.stickerlab.data.batchNames]). */
+    fun setBoneNames(elId: String, names: Map<String, String>) = edit { d ->
+        d.updateElement(elId) { e -> e.copy(boneSystem = e.boneSystem.copy(bones = e.boneSystem.bones.map { b -> names[b.id]?.let { b.copy(name = it) } ?: b })) }
     }
 
     fun setBoneShowName(elId: String, boneId: String, on: Boolean) = edit { d ->
@@ -3307,6 +3461,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             BoneMode.PARTS -> { partGesture(ev, p, tool, boneSystem); return }
             BoneMode.SPLIT -> { cutGesture(ev, p, tool, boneSystem); return }
             BoneMode.WIRE, BoneMode.BONES -> if (tool.picksBones) {
+                if (tool.pickLasso) return pickGesture(ev, p, tool, pts, boneSystem)
                 when (ev) {
                     BoneEvent.DOWN -> {
                         boneMoved = false; boneLast = p; holdJob?.cancel()

@@ -256,7 +256,7 @@ private fun KindGrid(el: Element, vm: EditorViewModel, kinds: List<String>, kind
     val scheme = MaterialTheme.colorScheme
     val shares = ParticleStack.shares(el)
     val columns = vm.appPrefs.settings.collectAsState().value.particleColumns.coerceIn(KIND_COLUMNS)
-    ListBar(if (kinds.size == 1) "1 particle" else "${kinds.size} particles") {
+    com.subspace.stickerlab.ui.common.MenuHead { ListBar(if (kinds.size == 1) "1 particle" else "${kinds.size} particles") {
         if (kinds.size < ParticleStack.MOST_KINDS) {
             Small(Icons.Filled.Add, "Add a particle", GREEN) {
                 val to = Ids.new("pk"); val id = Ids.new("ly")
@@ -273,7 +273,7 @@ private fun KindGrid(el: Element, vm: EditorViewModel, kinds: List<String>, kind
         }
         if (kinds.size > 1) Small(Icons.Filled.Delete, "Delete this particle") { vm.editSel { ParticleStack.removeKind(it, kind) }; vm.particleKind = el.id to "" }
         ColumnsButton(columns, range = KIND_COLUMNS) { n -> vm.appPrefs.update { it.copy(particleColumns = n) } }
-    }
+    } }
     val corner = RoundedCornerShape(if (columns > 5) 7.dp else 10.dp)
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (row in kinds.withIndex().chunked(columns)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

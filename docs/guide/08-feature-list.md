@@ -19,7 +19,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 ## Projects
 
 - Import from the gallery, files, StickerCreator or another app's *Share*; a GIF becomes a spritesheet
-- Folders with icon and color, sorting, search, selecting several
+- Folders with icon and color, sorting, search above the keyboard, selecting several
 - Project files to share or move (`.stickerlab.zip`), export of many projects at once
 - Saves itself; a file is written whole or not at all
 - **Earlier saves:** 6 per project by default (3 to 50), and as many of your own; go back to one or open it as a copy
@@ -35,6 +35,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - **Fake motion**, **Fake time**, **Force field**
 - Nesting with position, rotation, scale and opacity taken over; linked copies
 - 12 blend modes between elements
+- Several elements selected at once: moved, turned and scaled as one or each for itself, shared effects edited together
 - Texture Editor: vector parts, painted pixel layers, masks and effects in a screen of its own
 
 ## Camera and depth
@@ -61,7 +62,8 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - Bones stop at transparent gaps (*Cut at gaps*)
 - **Cuts:** lines drawn into the picture that act like a gap; the sides come apart
 - Painted weights: add, set, blur, smear; brush falloff curve; stops at transparency; brush or lasso
-- Several bones or areas picked at once, a chain of bones by holding and dragging; changes can spread to connected bones
+- Bone list with wires between connected bones, letters for branches, renaming several at once
+- Several bones or areas picked at once, with a lasso, along the strand or inverted, a chain of bones by holding and dragging; changes can spread to connected bones
 - Keyframes with recording and blending; force fields; elements can hang on a bone
 
 ## Effects

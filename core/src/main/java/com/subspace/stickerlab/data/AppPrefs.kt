@@ -64,6 +64,7 @@ enum class MotionBarItem(val label: String, val on: Boolean = true) {
     ARROWS("Arrows"),
     SWITCH("On / off"),
     DELETE("Remove"),
+    FRAMES("Animated preview"),
 }
 
 /** App-wide settings (not per project). */
@@ -291,6 +292,12 @@ data class AppSettings(
     val favorites: Set<String> = emptySet(),
     /** Add menus: the favorites are listed first, in a section of their own (off: only marked). */
     val favoritesFirst: Boolean = false,
+    /** Several elements selected: how their effects are matched ([SharedEffects]). */
+    val sharedFromBottom: Boolean = false,
+    val sharedSameCount: Boolean = false,
+    val sharedSingle: Boolean = false,
+    /** Several elements selected: turned and scaled each about itself, not about the middle of all. */
+    val pickedEachOwn: Boolean = false,
     /** What the effects' bars show, where it differs from the default ([FxBarItem] by name). */
     val fxBar: Map<String, Boolean> = emptyMap(),
     /** The same for the motions' bars ([MotionBarItem] by name). */

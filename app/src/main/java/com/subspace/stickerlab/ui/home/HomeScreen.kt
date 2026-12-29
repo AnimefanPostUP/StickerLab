@@ -1,10 +1,18 @@
 package com.subspace.stickerlab.ui.home
 
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.filled.Search
 import com.subspace.stickerlab.ui.editor.sidePanelResize
+import com.subspace.stickerlab.ui.editor.ADD_GREEN
+import com.subspace.stickerlab.ui.editor.ColumnsButton
 import com.subspace.stickerlab.ui.common.holdHint
 import android.graphics.Bitmap
 import android.content.Context
@@ -30,7 +38,6 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Palette
@@ -94,7 +101,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.FileOpen
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Movie
@@ -168,7 +174,7 @@ private enum class ProjectSort(val label: String, val icon: ImageVector, val com
 /** [gif]: the animated preview, if written yet ([gifStamp]: its time, so a newer one is shown). */
 private class LabItem(val id: String, val meta: LabMeta, val thumb: Bitmap?, val gif: java.io.File? = null, val gifStamp: Long = 0L)
 
-private val COLUMN_MODES = listOf(2, 3, 4)
+private val COLUMN_MODES = 2..4
 
 /** New folder ([rename] null) or rename; a new folder can take [moveProjects] right away. */
 private class FolderInput(val rename: String? = null, val moveProjects: List<String> = emptyList())
@@ -208,7 +214,10 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     var folderLooks by remember { mutableStateOf<Map<String, FolderLook>>(emptyMap()) }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
+    // the search bar is only there once its button is tapped; while it is, the screen is the results alone
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     val searching = query.isNotBlank()
+    fun endSearch() { query = ""; searchOpen = false; focus.clearFocus() }
     var viewAll by remember { mutableStateOf(homePrefs.getBoolean("viewAll", false)) }
     fun setViewAll(v: Boolean) { viewAll = v; folder = null; homePrefs.edit().putBoolean("viewAll", v).apply() }
     var sort by remember { mutableStateOf(ProjectSort.from(homePrefs.getString("sort", null))) }
@@ -233,7 +242,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     fun toggle(p: LabItem) { selection = if (p.id in selection) selection - p.id else selection + p.id }
     BackHandler(enabled = settingsOpen || faqOpen || creatorOpen) { settingsOpen = false; faqOpen = false; creatorOpen = false }
     BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && folder != null) { folder = null }
-    BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && searching) { query = "" }
+    BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && searchOpen) { endSearch() }
     BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && selecting) { endSelect() }
 
     LifecycleResumeEffect(Unit) {
@@ -479,13 +488,13 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                 },
                 actions = {
                     // the folded "new" panel: its button lives here, so the list gets the room
-                    AnimatedVisibility(visible = !newOpen, enter = fadeIn(), exit = fadeOut()) {
+                    AnimatedVisibility(visible = !newOpen && !searchOpen, enter = fadeIn(), exit = fadeOut()) {
                         FilledTonalButton(
                             onClick = { appPrefs.update { it.copy(newOpen = true) } },
                             contentPadding = PaddingValues(start = 8.dp, end = 12.dp),
                             modifier = Modifier.height(36.dp),
                         ) {
-                            Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp))
+                            Icon(Icons.Filled.Add, null, Modifier.size(20.dp), tint = ADD_GREEN)
                             Spacer(Modifier.width(4.dp))
                             Text("New", fontSize = 13.sp)
                         }
@@ -514,8 +523,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
         },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).onGloballyPositioned { rootOrigin = it.positionInWindow() }) {
-            Column(Modifier.fillMaxSize()) {
-                TopDropPanel(open = newOpen, onOpenChange = { v -> appPrefs.update { it.copy(newOpen = v) } }) {
+            Column(Modifier.fillMaxSize().consumeWindowInsets(pad).imePadding()) {
+                TopDropPanel(open = newOpen && !searchOpen, onOpenChange = { v -> appPrefs.update { it.copy(newOpen = v) } }) {
                     Text("Import", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 2.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ModeButton(Icons.Filled.PhotoLibrary, "Gallery", "Any picture", Modifier.weight(1f)) {
@@ -530,9 +539,9 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                         fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp),
                     )
                 }
-                val columns = prefs.columns.coerceIn(2, 4)
-                if (items.isNotEmpty() || folders.isNotEmpty()) {
-                    Row(
+                val columns = prefs.columns.coerceIn(COLUMN_MODES)
+                if (!searchOpen && (items.isNotEmpty() || folders.isNotEmpty())) {
+                    com.subspace.stickerlab.ui.common.MenuHead { Row(
                         Modifier.padding(start = if (folder != null) 4.dp else 16.dp, end = 4.dp, top = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -557,6 +566,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                                 listOf("Folders", "All"), if (viewAll) 1 else 0, Modifier.weight(1f).padding(end = 4.dp), height = 38.dp, icons = listOf(Icons.Filled.Folder, Icons.Filled.Apps),
                             ) { setViewAll(it == 1) }
                         }
+                        if (items.isNotEmpty()) IconButton(onClick = { searchOpen = true }) { Icon(Icons.Filled.Search, "Search projects") }
                         Box {
                             IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort: ${sort.label}") }
                             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -575,27 +585,11 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             Icon(Icons.Filled.Checklist, "Select animations", tint = if (selecting) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                         }
                         if (open == null && !viewAll) {
-                            IconButton(onClick = { folderInput = FolderInput() }) { Icon(Icons.Filled.CreateNewFolder, "New folder") }
+                            IconButton(onClick = { folderInput = FolderInput() }) { PlusGlyph(Icons.Filled.Folder, "New folder") }
                         }
-                        IconButton(onClick = {
-                            val next = COLUMN_MODES[(COLUMN_MODES.indexOf(prefs.columns).coerceAtLeast(0) + 1) % COLUMN_MODES.size]
-                            appPrefs.update { it.copy(columns = next) }
-                        }) { Icon(Icons.Filled.GridView, "$columns columns – tap for more") }
-                    }
-                }
-                if (items.isNotEmpty()) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp),
-                        singleLine = true,
-                        shape = RoundedCornerShape(28.dp),
-                        placeholder = { Text("Search projects", maxLines = 1) },
-                        leadingIcon = { Icon(Icons.Filled.Search, null) },
-                        trailingIcon = if (query.isEmpty()) null else ({ IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear search") } }),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                    )
+                        ColumnsButton(columns, range = COLUMN_MODES) { n -> appPrefs.update { it.copy(columns = n) } }
+                        Spacer(Modifier.width(8.dp))
+                    } }
                 }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
@@ -624,7 +618,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                         Box(Modifier.dropTarget(drag, "tile:$f", target)) {
                             FolderEntry(
                                 f, count, columns, folderLooks[f], hovered = drag.active && drag.hover == target,
-                                onOpen = { query = ""; focus.clearFocus(); folder = f }, onMenu = { folderMenu = f },
+                                onOpen = { endSearch(); folder = f }, onMenu = { folderMenu = f },
                                 holdMark = f == shownFolders.first(),
                             )
                             DropdownMenu(expanded = folderMenu == f, onDismissRequest = { folderMenu = null }) {
@@ -712,6 +706,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                         }
                     }
                 }
+                // under the results, so right above the keyboard while typing
+                if (searchOpen) SearchBar(query, { query = it }, { focus.clearFocus() }, ::endSearch)
             }
             // landscape: at the side, as in the editor
             val wide = com.subspace.stickerlab.ui.editor.isLandscape(prefs.screenLayout)
@@ -1071,3 +1067,32 @@ private fun TopDropPanel(open: Boolean, onOpenChange: (Boolean) -> Unit, content
     }
 }
 
+/** The search field of the home screen, with the keyboard up as it opens; ✕ empties it, on an empty one it ends the search. */
+@Composable
+private fun SearchBar(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit, onClose: () -> Unit) {
+    val field = remember { FocusRequester() }
+    LaunchedEffect(Unit) { field.requestFocus() }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQuery,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).focusRequester(field),
+            singleLine = true,
+            shape = RoundedCornerShape(28.dp),
+            placeholder = { Text("Search projects", maxLines = 1) },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = { IconButton(onClick = { if (query.isEmpty()) onClose() else onQuery("") }) { Icon(Icons.Filled.Close, if (query.isEmpty()) "End search" else "Clear search") } },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+        )
+    }
+}
+
+/** [icon] with a green + at its corner, as adding looks everywhere in the app. */
+@Composable
+private fun PlusGlyph(icon: ImageVector, label: String) = Box(Modifier.size(26.dp)) {
+    Icon(icon, label, Modifier.align(Alignment.CenterStart).size(22.dp))
+    Box(Modifier.align(Alignment.BottomEnd).size(14.dp).background(MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(Icons.Filled.Add, null, Modifier.size(14.dp), tint = ADD_GREEN)
+    }
+}

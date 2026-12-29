@@ -56,6 +56,21 @@ internal fun fxFramesDoc(doc: AnimDoc, elId: String, modId: String, alone: Boole
     return if (el.kind.draws || inside.any { it.kind.draws }) shown.copy(solo = inside.map { it.id }.toSet() + elId) else shown
 }
 
+/**
+ * What the preview of motion [name] of [elId] is drawn from: the element alone in the frame, moving only by it and without its
+ * effects ([alone]) or with all of its motions and effects. What has no picture of its own shows the scene. Null: the motion is gone.
+ */
+internal fun motionFramesDoc(doc: AnimDoc, elId: String, name: String, alone: Boolean): AnimDoc? {
+    val el = doc.element(elId) ?: return null
+    if (name !in el.motion.components()) return null
+    val only = if (alone) (el.motion.components() - name).fold(el.motion) { m, n -> m.removed(n) } else el.motion
+    // (a Panel's pattern is an effect: without it there is nothing to see)
+    val mods = if (alone) el.mods.filter { el.kind == ElementKind.BACKGROUND && it.type == EffectType.BACKGROUND } else el.mods
+    val shown = doc.updateElement(elId) { it.copy(motion = only.switched(name, true).copy(on = true), mods = mods, visible = true) }
+    val inside = if (el.kind == ElementKind.FX_BUNDLE) emptyList() else doc.elements.filter { it.id != elId && doc.isInside(it.id, elId) }
+    return if (el.kind.draws || inside.any { it.kind.draws }) shown.copy(solo = inside.map { it.id }.toSet() + elId) else shown
+}
+
 /** The frames shown by a preview of [count] frames of a loop of [frames]: spread evenly, none twice. */
 internal fun fxFrameIndices(count: Int, frames: Int): List<Int> {
     val n = count.coerceIn(1, frames.coerceAtLeast(1))
@@ -69,6 +84,18 @@ internal fun fxFrameIndices(count: Int, frames: Int): List<Int> {
 @Composable
 internal fun FxHeaderPreview(doc0: AnimDoc, elId: String, modId: String, title: String, prefs: AppSettings, vm: EditorViewModel, modifier: Modifier = Modifier) {
     val doc = remember(doc0, elId, modId, prefs.fxFramesAlone) { fxFramesDoc(doc0, elId, modId, prefs.fxFramesAlone) } ?: return
+    HeaderFrames(doc, elId, title, "Only this effect", prefs, vm, modifier, 44.dp)
+}
+
+/** [FxHeaderPreview] for a motion: the element moving by it. */
+@Composable
+internal fun MotionHeaderPreview(doc0: AnimDoc, elId: String, name: String, title: String, prefs: AppSettings, vm: EditorViewModel, modifier: Modifier = Modifier) {
+    val doc = remember(doc0, elId, name, prefs.fxFramesAlone) { motionFramesDoc(doc0, elId, name, prefs.fxFramesAlone) } ?: return
+    HeaderFrames(doc, elId, title, "Only this motion", prefs, vm, modifier, 34.dp)
+}
+
+@Composable
+private fun HeaderFrames(doc: AnimDoc, elId: String, title: String, only: String, prefs: AppSettings, vm: EditorViewModel, modifier: Modifier, size: androidx.compose.ui.unit.Dp) {
     val at = fxFrameIndices(if (prefs.powerSave) 1 else prefs.fxFrameCount, doc.output.frames)
     val pics = remember(at) { mutableStateMapOf<Int, ImageBitmap>() }
     // (the old pictures stay until each is drawn again)
@@ -79,7 +106,7 @@ internal fun FxHeaderPreview(doc0: AnimDoc, elId: String, modId: String, title: 
     if (at.size > 1) LaunchedEffect(at, ms) { while (true) { kotlinx.coroutines.delay(ms); tick.intValue = (tick.intValue + 1) % at.size } }
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        PlayingFrames(at, pics, tick, "Preview of $title", Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Bigger, and what it shows") { open = true })
+        PlayingFrames(at, pics, tick, "Preview of $title", Modifier.size(size).clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Bigger, and what it shows") { open = true })
         DropdownMenu(open, { open = false }) {
             Column(Modifier.width(220.dp).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 PlayingFrames(at, pics, tick, "$title, bigger", Modifier.size(200.dp).clip(RoundedCornerShape(8.dp)))
@@ -87,7 +114,7 @@ internal fun FxHeaderPreview(doc0: AnimDoc, elId: String, modId: String, title: 
                     "Frames", prefs.fxFrameCount.toFloat(), 1f..AppSettings.MAX_FX_FRAMES.toFloat(), AppSettings.DEFAULT_FX_FRAMES.toFloat(),
                     { v -> vm.appPrefs.update { it.copy(fxFrames = Math.round(v)) } }, {}, format = "%.0f", whole = true,
                 )
-                CompactToggle("Only this effect", prefs.fxFramesAlone) { v -> vm.appPrefs.update { it.copy(fxFramesAlone = v) } }
+                CompactToggle(only, prefs.fxFramesAlone) { v -> vm.appPrefs.update { it.copy(fxFramesAlone = v) } }
             }
         }
     }

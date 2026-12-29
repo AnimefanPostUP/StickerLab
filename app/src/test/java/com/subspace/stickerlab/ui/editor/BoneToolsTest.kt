@@ -8,6 +8,7 @@ import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.Effect
 import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.Joint
+import com.subspace.stickerlab.data.batchNames
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -135,6 +136,56 @@ class BoneToolsTest : RealEditor() {
         click("Animate"); idle(5); assertEquals(BoneMode.ANIMATE, tool().mode); assertNull(tool().selectedKey); shot("animate")
         vm.appPrefs.update { it.copy(boneEditorOpacity = 0.3f, boneOpacity = 1f) }; vm.setBoneTool { it.copy(mode = BoneMode.BONES) }; shot("faint")
         vm.appPrefs.update { it.copy(boneEditorOpacity = 1f) }
+    }
+}
+
+/** Bones picked with a line around them, on along the connected ones, all but them; named at once; the wired list in the Bones tab. */
+@RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [35], qualifiers = "w411dp-h892dp-port-night-hdpi", application = android.app.Application::class)
+class BonePickTest : RealEditor() {
+    private val sys = BoneSystem(
+        listOf(Joint("a", 0f, 0.4f), Joint("b", 0f, 0.2f), Joint("c", 0f, 0f), Joint("d", 0f, -0.2f), Joint("e", 0f, -0.4f), Joint("f", 0.2f, -0.05f), Joint("g", 0.4f, -0.1f), Joint("x", -0.3f, 0.2f), Joint("y", -0.3f, 0f)),
+        listOf(Bone("1", "a", "b"), Bone("2", "b", "c"), Bone("3", "c", "d"), Bone("4", "d", "e"), Bone("5", "c", "f"), Bone("6", "f", "g"), Bone("9", "x", "y")),
+        parts = List(5) { i -> com.subspace.stickerlab.data.StiffPart("p$i", listOf(AreaLine(listOf(-0.05f, 0.3f - 0.15f * i, 0.05f, 0.3f - 0.15f * i, 0.05f, 0.35f - 0.15f * i, -0.05f, 0.35f - 0.15f * i))), slot = i) },
+    )
+
+    @Test fun pickedAndNamed() {
+        open()
+        var c = root.findViewById<android.view.View>(android.R.id.content).context
+        while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
+        val vm = androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java]
+        val id = vm.ui.value.doc.elements.first { it.isImage }.id
+        vm.edit { d: AnimDoc -> d.updateElement(id) { it.copy(boneSystem = sys, mods = listOf(Effect.create(EffectType.BEND))) } }
+        fun shot(name: String) = System.getenv("SHEET_DIR")?.let { dir ->
+            idle(20)
+            val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(b)); java.io.File(dir, "pick-$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        vm.openBoneEditor(id); idle(20); click("Tune"); idle(10)
+        fun tool() = vm.ui.value.boneTool!!
+        fun joint(j: String) = vm.overlay.value.boneSystem!!.joints.first { it.id == j }.let { it.x to it.y }
+        fun around(vararg js: String) {
+            val p = js.map(::joint); val x0 = p.minOf { it.first } - 0.03f; val x1 = p.maxOf { it.first } + 0.03f; val y0 = p.minOf { it.second } - 0.03f; val y1 = p.maxOf { it.second } + 0.03f
+            vm.boneGesture(BoneEvent.DOWN, x0, y0); for ((x, y) in listOf(x1 to y0, x1 to y1, x0 to y1)) vm.boneGesture(BoneEvent.MOVE, x, y); vm.boneGesture(BoneEvent.UP, x0, y1); idle(5)
+        }
+        click("Pick with a lasso"); idle(5)
+        around("b"); assertEquals(setOf("1", "2"), tool().bones)
+        find("Joint"); vm.setBoneTool { it.copy(pickWhole = true) }; around("a", "b"); assertEquals(setOf("1"), tool().bones)
+        click("Lasso: Add"); around("x", "y"); assertEquals(setOf("1", "9"), tool().bones); shot("lasso")
+        click("Lasso: Remove"); around("x", "y"); assertEquals(setOf("1"), tool().bones)
+        click("Pick with a lasso")
+        click("Goes to the end"); click("Pick on toward the tip"); assertEquals(setOf("1", "2"), tool().bones)
+        click("Stops where bones branch off"); click("Pick on toward the tip"); assertEquals(setOf("1", "2", "3", "4"), tool().bones)
+        click("Invert"); assertEquals(setOf("5", "6", "9"), tool().bones)
+        vm.setBoneTool { it.copy(multi = true, pickedBones = setOf("6")) }; idle(5); click("Pick on toward the body"); assertEquals(setOf("6", "5", "2", "1"), tool().bones)
+        vm.setBoneNames(id, vm.ui.value.doc.element(id)!!.boneSystem.batchNames(setOf("5", "6"), "Arm", true)); idle(5)
+        assertEquals(listOf("Bone A1", "Bone A2", "Bone A3", "Bone A4", "Arm 1", "Arm 2", "Bone C1"), vm.ui.value.doc.element(id)!!.boneSystem.let { b -> b.bones.map(b::nameOf) })
+        vm.setBoneTool { it.discardPicks().copy(mode = BoneMode.PARTS) }; idle(10); find("Area 1"); shot("areas")
+        vm.closeBoneEditor(); prefs.update { it.copy(panelHeightDp = 520) }; vm.select(id); idle(20); click("Bones"); idle(20)
+        // (the list is the last part of the tab)
+        listOf("bones/global", "bones/grid", "bones/fields").forEach { com.subspace.stickerlab.ui.common.Folds.set(it, false) }; com.subspace.stickerlab.ui.common.Folds.set("bones/list", true); idle(20)
+        shot("list")
+        click("Arm 2"); idle(10); assertEquals("6", vm.ui.value.selectedBone); shot("list-one")
     }
 }
 

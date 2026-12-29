@@ -45,6 +45,15 @@ Each row is one element. From left to right:
 **Nesting.** An element inside another one moves, turns, scales and fades with it. Moving an
 element into another one keeps it where it is on screen.
 
+**Several elements at once.** Tap the checklist button (above the list, or under the mini hierarchy), then the elements.
+- The bar above the list shows or hides them, switches their effects or motions off and on, duplicates or deletes them.
+- **Element** moves, turns and scales them: **Global** about the middle between them, **Local** each about itself. Dragging one
+  on the preview takes the others along.
+- **Effects** lists the effects they share, with the number of elements each is on (green: all of them). What you change on a card
+  changes on all of them. With several of one effect on an element, the first ones belong together, then the second ones, counted from the top.
+  *How they are matched* has the settings for that. A linked effect only counts while the one it follows is selected too.
+- The **filter** on a card (also in its … window) shows that effect of each element on its own, under the element's name.
+
 The top row is the **Camera**: the view that gets exported. It can have its own motion and
 effects. Tap **View** on it to preview through the camera.
 

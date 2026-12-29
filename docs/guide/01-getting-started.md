@@ -32,7 +32,8 @@ Tip: the panel with *Gallery* and *Files* folds away: tap the handle under it or
 - **Columns** (grid icon): each tap switches between 2, 3 and 4 columns.
 - **Hold a project** for its menu: *Open, Select, Rename, Move to folder, Duplicate,
   Saves…, Share project file, Save project file…, Delete*.
-- **Search** finds a project by its name.
+- The **magnifier** left of the sorting finds a project by its name: the field sits right above the keyboard, and only the results show until you end it.
+- The **grid button** sets how many are in a row.
 - **Hold and drag** a project onto a folder to move it there.
 - The number on a folder's tab is how many projects it holds.
 - **Hold a folder** to rename it, give it an icon and color, or remove it.

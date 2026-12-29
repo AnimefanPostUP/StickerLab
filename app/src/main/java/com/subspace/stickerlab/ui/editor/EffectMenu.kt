@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FilterAlt
 import com.subspace.stickerlab.ui.common.EditorButton
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.DropdownMenuItem
@@ -212,7 +214,10 @@ fun EffectMenu(
     onTiming: (String) -> Unit = {},
     /** Opens (or closes) the small variant of an effect's property panel ([EffectPropertyPopup]). */
     onPopup: (String, androidx.compose.ui.geometry.Rect?) -> Unit = { _, _ -> },
+    /** The same for an effect of another element (several are selected): the element and the effect. */
+    onPopupOf: (String, String, androidx.compose.ui.geometry.Rect?) -> Unit = { _, _, _ -> },
 ) {
+    if (ui.several.isNotEmpty()) return MultiEffectMenu(ui, vm, onColor, onPlace, onTiming, onPopupOf)
     val el = ui.selected ?: return NoElement()
     if (!el.kind.draws && el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) { Hint("${el.kind.label}s hold no picture: add effects to the elements inside, or put an FX Bundle in it."); return }
     val host = LocalPropHost.current
@@ -350,8 +355,8 @@ private fun GroupButton(width: androidx.compose.ui.unit.Dp = 28.dp, onClick: (()
     contentAlignment = Alignment.Center,
 ) { content() }
 
-/** Green: adding an effect. */
-private val ADD_GREEN = Color(0xFF3DBB6A)
+/** Green: adding something. */
+val ADD_GREEN = Color(0xFF3DBB6A)
 
 /** Light orange: the chip of a Background's first drawn effect, which sets the Background's blend over the scene. */
 private val SCENE_BLEND_ORANGE = Color(0xFFFFB74D)
@@ -441,7 +446,7 @@ internal val CARD_GAP = 3.dp
 
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun EffectCard(
+internal fun EffectCard(
     m: Effect,
     index: Int,
     count: Int,
@@ -461,6 +466,8 @@ private fun EffectCard(
     onAddBelow: () -> Unit = {},
     /** Opens the small variant of its property panel ([EffectPropertyPopup]); [onMenu] opens the panel itself. */
     onPopup: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
+    /** Several elements are selected: what the card stands for. */
+    shared: SharedCard? = null,
 ) {
     // per element and effect, so it stays put when switching tabs / elements or moving effects
     com.subspace.stickerlab.ui.common.Folds.Init()
@@ -480,7 +487,7 @@ private fun EffectCard(
         else com.subspace.stickerlab.ui.common.setFolds(boxKeys, !anyOpen)
     }
     val spec = m.spec
-    val set: (Effect, Boolean) -> Unit = { nm, live -> vm.editSel(live) { it.updateMod(m.id) { nm } } }
+    val set: (Effect, Boolean) -> Unit = { nm, live -> { d: com.subspace.stickerlab.data.AnimDoc -> d.updateElement(elId) { it.updateMod(m.id) { nm } } }.let { if (live) vm.update(it) else vm.edit(it) } }
     val linked = Links.into(ui.doc, Props.mod(elId, m.id)) != null
     val shape = CARD_SHAPE
     // what the bar shows (chosen in the effects' menus)
@@ -523,7 +530,8 @@ private fun EffectCard(
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             // the grip, and under it the arrow that opens the settings
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
+                // (on several elements: on how many, green when on all)
+                if (shared != null) SharedCount(shared) else Icon(
                     Icons.Filled.DragIndicator, "Drag to reorder",
                     dragHandle.size(width = 26.dp, height = 28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 )
@@ -539,7 +547,7 @@ private fun EffectCard(
                 // the name, how it is mixed in (blend mode, opacity) and the on / off switch
                 Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${count - index}. ${m.title}" + if (linked) " ⛓" else "",
+                    (if (shared != null) m.title + shared.which else "${count - index}. ${m.title}") + if (linked) " ⛓" else "",
                     Modifier.weight(0.4f).padding(start = 2.dp, end = 4.dp), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textDecoration = if (m.on) null else TextDecoration.LineThrough,
@@ -566,7 +574,14 @@ private fun EffectCard(
                 // (takes only the room it looks like)
                 if (bar.shows(com.subspace.stickerlab.data.FxBarItem.SWITCH)) Switch(m.on, { set(m.copy(on = it), false) }, Modifier.size(width = 36.dp, height = 26.dp).wrapContentSize(unbounded = true).scale(0.65f).height(32.dp))
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (shared != null) Row(Modifier.fillMaxWidth().padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                    shared.onFilter?.let { BarButton(Icons.Filled.FilterAlt, "Show this effect on each element", tint = MaterialTheme.colorScheme.primary, onClick = it) }
+                    BarButton(Icons.Filled.ContentCopy, "Copy the effect", tint = ACT_COPY) { vm.copy(Props.mod(elId, m.id)) }
+                    if (m.type == EffectType.NODE_FX) LocalNodeEditor.current?.let { openNodes -> BarButton(Icons.Filled.AccountTree, "Edit nodes", tint = CODE_ORANGE) { openNodes(elId, m.id) } }
+                    BarButton(Icons.Filled.Delete, "Delete the effect" + if (shared.count > 1) " from ${shared.count} elements" else "", tint = DANGER, onClick = shared.onDelete)
+                    val at = remember { ButtonPlace() }
+                    BarButton(Icons.Filled.MoreHoriz, "More (hold: the whole panel)", at.mark, onLongClick = onMenu) { onPopup(at.now()) }
+                } else Row(Modifier.fillMaxWidth().padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                     // the new one goes under this one: folded, right into the gap the + points at; open, the gap is far down
                     val addBelow = { vm.insertBelow = m.id; onAddBelow() }
                     if (!bar.shows(com.subspace.stickerlab.data.FxBarItem.ADD)) Unit

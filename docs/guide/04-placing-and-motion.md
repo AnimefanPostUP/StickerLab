@@ -84,7 +84,8 @@ Numbers, colors, texts, anchors, motions and particle systems each have their ow
 4. Add more motions: they are applied **from the top down**. Each one is **Additive** (a plus: on top
    of the ones above) or **Overwrite** (struck-out layers: replaces them). Tap that icon to switch, or use the switch in
    the motion's settings.
-5. Fold a motion out to change its strength, timing and pivot. Each motion can turn around its
+   The small preview on each card plays that motion alone; the switch turns it off and on.
+5. Fold a motion out (the double arrow at the top folds all) to change its strength, timing and pivot. Each motion can turn around its
    own anchor.
 
 ### Motions in depth
@@ -111,7 +112,9 @@ Bones make parts of a sticker swing and react to motion (ears, antennas, tails, 
 
 1. Add them as a motion: **Motion › + Add motion › Bones**. A **Bones** tab appears.
 2. In the **Bones** tab set the global feel: **floppiness**, **stiffness**, **springiness**,
-   **smooth** skin, angle limits, painted weights on / off. The bone list is below.
+   **smooth** skin, angle limits, painted weights on / off. The bone list is below:
+   connected bones are joined by wires and stand one after the other. Where bones branch off, each strand gets a letter
+   (*Bone A1, A2 … B1*). **Hold** a bone in the list to pick several and rename them at once; they keep their numbers.
    Two opacity sliders set how strongly the bones (and those not selected) are drawn over the preview;
    the highlight of a selected bone fades only half as much.
 3. Tap **Edit bones** for the **Bone Editor**:
@@ -157,6 +160,10 @@ thin line. With painted weights its share goes to the other bones; switched off 
 
 **Several at once.** Hold a bone or area, or tap the checklist button at the top. The sliders then set all picked ones.
 Keep holding and drag along connected bones to pick the whole chain.
+**Tune** has more ways to pick bones:
+- **Lasso**: draw around them, as a new choice, added to it or taken off it. **Joint** picks bones with at least one joint inside, **Bone** only those with both.
+- **⌄⌄ / ⌃⌃**: on from the picked bones to the tip (always the straightest way) or back toward the body; the fork button beside them makes it stop where bones branch off.
+- **Invert**: all the others. **Rename**: names the picked bones, keeping their numbers.
 
 **Spread.** With **Spread** on in **Tune**, the bones joined to the picked one change too: half as much, and a quarter one joint further.
 

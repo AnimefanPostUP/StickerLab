@@ -1,5 +1,13 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material.icons.filled.CallSplit
+import androidx.compose.material.icons.filled.CropFree
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
+import androidx.compose.ui.draw.drawBehind
 import com.subspace.stickerlab.ui.common.holdHint
 import com.subspace.stickerlab.data.squishNow
 import androidx.compose.material.icons.filled.Add
@@ -329,11 +337,11 @@ private fun PhysicsKnob(vm: EditorViewModel, frameWidth: Float, modifier: Modifi
 @Composable
 private fun ModeHint(tool: BoneTool, boneSystem: BoneSystem, modifier: Modifier) {
     val text = when (tool.mode.takeUnless { tool.multi && tool.picks }) {
-        null -> if (tool.mode == BoneMode.PARTS) "Tap areas to pick them or let them go. The sliders set all picked ones." else "Tap bones to pick them or let them go; hold one and drag along connected ones to pick them all."
+        null -> if (tool.pickLasso && tool.mode != BoneMode.PARTS) "Draw a line around bones to pick them; a tap picks one or lets it go." else if (tool.mode == BoneMode.PARTS) "Tap areas to pick them or let them go. The sliders set all picked ones." else "Tap bones to pick them or let them go; hold one and drag along connected ones to pick them all."
         BoneMode.BONES -> "Tap empty room for a joint (joined to the selected one). Touch a joint and drag to nudge it (slower than the finger); onto − to delete it. Hold a bone to pick several."
         BoneMode.CUT -> if (tool.connect) "Drag from joint to joint (or tap one, then the other) for a new bone." else "Swipe across bones to cut them."
         BoneMode.BRUSH -> if (tool.lasso) "Draw a line around bones to change them all at once." else "Paint over the bones."
-        BoneMode.WIRE -> if (tool.bone == null) "Tap a bone to edit it. Hold one to pick several, and drag on along connected ones." else "Set the bone's values on the side."
+        BoneMode.WIRE -> if (tool.pickLasso) "Draw a line around bones to pick them." else if (tool.bone == null) "Tap a bone to edit it. Hold one to pick several, and drag on along connected ones." else "Set the bone's values on the side."
         BoneMode.WEIGHT -> if (!boneSystem.weightsOn) "Painted weights are off: switch them on at the side."
         else if (tool.lasso) when (tool.lassoOp) {
             com.subspace.stickerlab.anim.LassoOp.PIECE -> "Draw around a part to make it stiff: it moves as one piece with the bone that carries most of it."
@@ -980,16 +988,22 @@ private fun PartTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
     Text(if (el.boneSystem.parts.isEmpty()) "No areas yet" else "Areas", fontSize = 9.sp, color = scheme.onSurfaceVariant)
 }
 
-/** The areas in their colors: a tap picks one, holding it several. */
+/** The areas in their colors, under the bone each belongs to, in the order of the bones: a tap picks one, holding it several. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun AreaList(tool: BoneTool, el: Element, vm: EditorViewModel) {
     val scheme = MaterialTheme.colorScheme
-    el.boneSystem.parts.forEach { p ->
-        val on = p.id in tool.parts
+    val system = el.boneSystem
+    val groups = remember(system.parts, system.bones, system.joints) { system.parts.groupBy { system.boneOf(it) }.entries.sortedBy { (b, _) -> system.strands.order[b?.id] ?: Int.MAX_VALUE } }
+    groups.forEach { (bone, parts) -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (bone != null) Row(Modifier.height(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(system.colorOf(bone.id))))
+            Text(system.nameOf(bone).removePrefix("Bone "), Modifier.padding(start = 4.dp), fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1, color = scheme.onSurfaceVariant)
+        }
+        parts.forEachIndexed { i, p -> val on = p.id in tool.parts
         val color = Color(p.color)
         Row(
-            Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(8.dp)).background(if (on) color.copy(alpha = 0.3f) else Color.Transparent)
+            (if (bone == null) Modifier else Modifier.hangsOn(Color(system.colorOf(bone.id)), last = i == parts.lastIndex)).fillMaxWidth().height(34.dp).clip(RoundedCornerShape(8.dp)).background(if (on) color.copy(alpha = 0.3f) else Color.Transparent)
                 .border(if (on) 2.5.dp else 1.5.dp, color, RoundedCornerShape(8.dp))
                 // tap: this one (or not any more); hold: several
                 .combinedClickable(
@@ -1002,9 +1016,16 @@ private fun AreaList(tool: BoneTool, el: Element, vm: EditorViewModel) {
             Box(Modifier.fillMaxHeight().width(26.dp).clickable { vm.deleteBonePart(p.id) }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Delete, "Delete area ${p.slot + 1}", Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
             }
-        }
-    }
+        } }
+    } }
 }
+
+/** Room at the left with a line in [color] down from what it hangs on and over to it; it goes on to the next unless it is the [last]. */
+private fun Modifier.hangsOn(color: Color, last: Boolean) = drawBehind {
+    val x = 3.5.dp.toPx(); val y = size.height / 2; val w = 1.5.dp.toPx()
+    drawLine(color, Offset(x, -4.dp.toPx()), Offset(x, if (last) y else size.height), w)
+    drawLine(color, Offset(x, y), Offset(10.dp.toPx(), y), w)
+}.padding(start = 10.dp)
 
 /** Grid mode: the net on or off, how fine it is; what it does is on the sliders below. */
 @Composable
@@ -1046,16 +1067,52 @@ private fun CutTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
 @Composable
 private fun PickAll(all: Boolean, onPick: (Boolean) -> Unit) = RailChoice(if (all) "Pick none" else "Pick all", null, false) { onPick(!all) }
 
+/** Picking bones: a line around them, all but them, on along the connected ones, back along them; how far, and what the line does. */
+@Composable
+private fun PickTools(tool: BoneTool, vm: EditorViewModel) {
+    val scheme = MaterialTheme.colorScheme
+    @Composable
+    fun RowScope.small(icon: ImageVector, says: String, on: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) = Box(
+        Modifier.weight(1f).height(28.dp).clip(RoundedCornerShape(8.dp)).background(if (on) scheme.secondary else scheme.surfaceVariant).clickable(enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, says, Modifier.size(16.dp).alpha(if (enabled) 1f else 0.35f), tint = if (on) scheme.onSecondary else scheme.onSurfaceVariant) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            small(Icons.Filled.Gesture, "Pick with a lasso", tool.pickLasso) { vm.setBoneTool { it.copy(pickLasso = !it.pickLasso) } }
+            small(Icons.Filled.Flip, "Invert: pick all the others") { vm.pickOthers() }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            val any = tool.bones.isNotEmpty()
+            small(Icons.Filled.KeyboardDoubleArrowUp, "Pick on toward the body", enabled = any) { vm.pickAlong(back = true) }
+            small(Icons.Filled.KeyboardDoubleArrowDown, "Pick on toward the tip, the straightest way", enabled = any) { vm.pickAlong(back = false) }
+            small(Icons.Filled.CallSplit, if (tool.pickToBranch) "Stops where bones branch off" else "Goes to the end", tool.pickToBranch) { vm.setBoneTool { it.copy(pickToBranch = !it.pickToBranch) } }
+        }
+        if (tool.pickLasso) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                AreaDraw.entries.forEach { d ->
+                    small(when (d) { AreaDraw.NEW -> Icons.Filled.CropFree; AreaDraw.ADD -> Icons.Filled.Add; AreaDraw.REMOVE -> Icons.Filled.Remove }, "Lasso: ${d.label}", tool.pickDraw == d) { vm.setBoneTool { it.copy(pickDraw = d) } }
+                }
+            }
+            // what of a bone has to be inside the line
+            OpRow(listOf("Joint", "Bone"), if (tool.pickWhole) 1 else 0) { i -> vm.setBoneTool { it.copy(pickWhole = i == 1) } }
+        }
+    }
+}
+
 /** Tune mode: the picked bones (their sliders are below), cut them, whether those joined to them follow ([BoneTool.spread]). */
 @Composable
 private fun WireTools(tool: BoneTool, boneSystem: BoneSystem, vm: EditorViewModel) {
     if (tool.multi) PickAll(boneSystem.bones.isNotEmpty() && tool.bones.size == boneSystem.bones.size) { all -> vm.setBoneTool { it.copy(pickedBones = if (all) boneSystem.bones.map { b -> b.id }.toSet() else emptySet()) } }
+    PickTools(tool, vm)
     RailChoice("Spread", Icons.Filled.Hub, tool.spread, says = "The bones connected to it change in part too") { vm.setBoneTool { it.copy(spread = !it.spread) } }
     val b = boneSystem.bone(tool.bone)
     if (b == null) { Text(if (tool.multi) "Tap bones" else "Tap a bone", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center); return }
     val picked = boneSystem.bones.filter { it.id in tool.bones }
     Text(if (picked.size > 1) "${picked.size} bones" else boneSystem.nameOf(b), fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center)
     RailChoice(if (picked.size > 1) "Cut ${picked.size}" else "Cut", Icons.Filled.ContentCut, false) { vm.deleteBone() }
+    var naming by remember { mutableStateOf(false) }
+    RailChoice("Rename", Icons.Filled.Edit, false) { naming = true }
+    if (naming) BoneNameDialog(boneSystem, picked.map { it.id }.toSet(), { naming = false }) { vm.setBoneNames(tool.elementId, it) }
     val free = picked.all { it.weightless }
     RailChoice("Weightless", null, free, says = if (free) "Weightless: only joins other bones" else "Make it only join other bones, without carrying the picture") {
         vm.setWeightless(tool.elementId, tool.bones, !free)

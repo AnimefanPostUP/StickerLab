@@ -92,7 +92,7 @@ fun PrefabMenu(
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
 
     // the kinds as plain buttons; the chosen one's name below; items per row on the right
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    com.subspace.stickerlab.ui.common.MenuHead { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         PrefabKind.entries.forEach { k ->
             val sel = kind == k
             Box(
@@ -109,7 +109,7 @@ fun PrefabMenu(
         }
         Spacer(Modifier.weight(1f))
         ColumnsButton(columns, onChange = onColumns)
-    }
+    } }
     // the kind's name, its explanation behind "?", and Save
     Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(

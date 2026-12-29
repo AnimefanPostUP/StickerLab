@@ -443,6 +443,7 @@ private fun barLook(i: com.subspace.stickerlab.data.MotionBarItem): Pair<ImageVe
     com.subspace.stickerlab.data.MotionBarItem.ARROWS -> Icons.Filled.SwapVert to Color.Unspecified
     com.subspace.stickerlab.data.MotionBarItem.SWITCH -> Icons.Filled.Visibility to Color.Unspecified
     com.subspace.stickerlab.data.MotionBarItem.DELETE -> Icons.Filled.Delete to Color.Unspecified
+    com.subspace.stickerlab.data.MotionBarItem.FRAMES -> Icons.Filled.Movie to Color.Unspecified
 }
 
 /** Chips for what every effect's ([fx]) or motion's bar shows; the name and the menu always stay. */

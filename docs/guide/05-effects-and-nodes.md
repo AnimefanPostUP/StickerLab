@@ -22,8 +22,8 @@
 The icons in the picker's top bar switch between **Effects**, **Decals** (drawn on or
 around the element), **Backgrounds**, **Screen space** (fixed on the screen, camera moves don't
 affect them), **Borders** and, for text, **Text effects**. In Decals, Backgrounds, Screen space and
-Borders a tap tries the item; tap it again or **✓** to keep it. The grid button sets the tiles
-per row.
+Borders a tap tries the item; tap it again or **✓** to keep it. The grid button opens a bar over
+the header that sets the tiles per row, with a small picture of the grid.
 
 ## Step 2: adjust the stack
 
@@ -40,6 +40,7 @@ On each effect card:
   On a **Panel**, the first effect that draws has nothing below it inside the element, so its
   chip is outlined in orange and reads *Scene: Normal ▾*: it sets how the whole Panel blends
   over the elements below it (the same as Element › Blend mode).
+  In the menu a small dot marks the mode that was set when you opened it.
 - **↑ ↓**: move it in the stack (hold: all the way to the top / bottom).
 - **Animated preview** (left in the header): the effect with its current settings, playing 9 frames of the loop. A tap shows it bigger,
   with the number of frames (1 to 36) and *Only this effect* (off: with the element's other effects).

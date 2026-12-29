@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.FilterAltOff
+import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -193,7 +195,8 @@ internal fun EffectPropertyPopup(
 ) {
     val doc = ui.doc
     // (another element selected, or the effect gone: closed)
-    val el = ui.selected?.takeIf { it.id == elId }
+    val shared = ui.several.isNotEmpty()
+    val el = if (shared) ui.several.firstOrNull { it.id == elId } else ui.selected?.takeIf { it.id == elId }
     val m = el?.mod(modId)
     if (el == null || m == null) { LaunchedEffect(Unit) { onClose() }; return }
     val path = Props.mod(elId, modId)
@@ -205,7 +208,7 @@ internal fun EffectPropertyPopup(
     val favorite = Favorites.of(m)
     PropertyPopup(m.title, landscape, onOpenPanel, onClose, maxWidth = 300.dp, scale = 0.75f, from = from) {
         val favorites = LocalFavorites.current
-        val acts = listOfNotNull(
+        val acts = if (!shared) listOfNotNull(
             NodeAction("Copy", Icons.Filled.ContentCopy, ACT_COPY) { vm.copy(path) },
             NodeAction("Paste", Icons.Filled.ContentPaste, ACT_COPY, enabled = latest != null) { latest?.let { vm.pasteEffectsUnder(it, elId, modId) } },
             NodeAction("Duplicate", Icons.Filled.LibraryAdd, ACT_COPY) { vm.duplicateMod(modId) },
@@ -216,6 +219,16 @@ internal fun EffectPropertyPopup(
             favorite?.let { f -> NodeAction("Favorite", if (f in favorites) Icons.Filled.Star else Icons.Filled.StarBorder, FavoriteGold) { vm.toggleFavorite(f) } },
             NodeAction("Delete", Icons.Filled.Delete, DANGER) { vm.deleteMod(modId); onClose() },
         )
+        // on several elements: what is done to one of them only is left out; all of them one by one instead
+        else {
+            val kind = com.subspace.stickerlab.data.SharedEffects.kindOf(m)
+            listOfNotNull(
+                NodeAction("Copy", Icons.Filled.ContentCopy, ACT_COPY) { vm.copy(path) },
+                if (ui.fxOnly == null) NodeAction("On each element", Icons.Filled.FilterAlt, ACT_LINK) { vm.setFxOnly(kind); onClose() } else NodeAction("All effects", Icons.Filled.FilterAltOff, ACT_LINK) { vm.setFxOnly(null); onClose() },
+                favorite?.let { f -> NodeAction("Favorite", if (f in favorites) Icons.Filled.Star else Icons.Filled.StarBorder, FavoriteGold) { vm.toggleFavorite(f) } },
+                NodeAction("Delete", Icons.Filled.Delete, DANGER) { vm.deleteEffects(sharedMembers(ui, vm, elId, modId)); onClose() },
+            )
+        }
         // in two rows
         acts.chunked((acts.size + 1) / 2).let { rows -> rows.forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
