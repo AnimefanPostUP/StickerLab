@@ -24,7 +24,7 @@ The pictures are from an older version: where they differ, the text is right. Wh
 | 8 | [Feature list](08-feature-list.md) | Everything the app can do, by area |
 | 9 | [Effects, motions and particles](09-effect-list.md) | The categories with numbers and examples |
 | 10 | [Node list](10-node-list.md) | All nodes and what they do |
-| | [Render pipeline](../render-pipeline.md) | For developers: how a frame is drawn |
+| | [Render pipeline](../render-pipeline.md) | For developers: how a frame is drawn, with detail pages on effects, caches, export and all optimizations |
 
 ## Overview sheets
 

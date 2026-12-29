@@ -30,6 +30,12 @@ PAGES = {
     "09-effect-list.md": "Effect-List",
     "10-node-list.md": "Node-List",
     "../render-pipeline.md": "Render-Pipeline",
+    "../render/frame.md": "Render-Frame",
+    "../render/effects.md": "Render-Effects",
+    "../render/gpu.md": "Render-GPU",
+    "../render/caches.md": "Render-Caches",
+    "../render/preview-export.md": "Render-Preview-and-Export",
+    "../render/optimizations.md": "Render-Optimizations",
     "tools/wiki-sidebar.md": "_Sidebar",
 }
 PICTURES = ("img", "screens")

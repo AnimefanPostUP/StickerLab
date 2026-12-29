@@ -1,6 +1,6 @@
 name: Wiki
 
-# Copies the guide (docs/guide, docs/render-pipeline.md) into the wiki. Pages edited in the wiki itself are
+# Copies the guide (docs/guide, docs/render-pipeline.md, docs/render) into the wiki. Pages edited in the wiki itself are
 # overwritten: edit the guide instead.
 on:
   push:
@@ -8,6 +8,7 @@ on:
     paths:
       - 'docs/guide/**'
       - 'docs/render-pipeline.md'
+      - 'docs/render/**'
       - '.github/workflows/wiki.yml'
   workflow_dispatch:
 

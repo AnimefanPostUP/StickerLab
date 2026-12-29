@@ -98,6 +98,7 @@ seamlessly (checked by tests).
 ## How it works
 
 - **[docs/render-pipeline.md](docs/render-pipeline.md)**: how a frame is drawn, cached and exported.
+  Details, exceptions and measured gains: [docs/render/](docs/render/).
 - `anim/FrameRenderer.kt`: draws every frame, on the GPU (render nodes and AGSL shaders) or on the CPU (the reference and
   the fallback); preview = export.
 - `anim/StickerPrep.kt`: downscaling in halving steps, color key and the key mask.

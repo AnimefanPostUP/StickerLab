@@ -4,6 +4,17 @@ How one frame gets from the project to the screen or into a file. The node graph
 [node-system.md](node-system.md) (code map) and [node-performance.md](node-performance.md) (measurements and
 speedups). File names are in `core/src/main/java/com/subspace/stickerlab/anim/` unless a path is given.
 
+This page is the overview. The details, exceptions and measurements:
+
+| Page | What is in it |
+|---|---|
+| [One frame, step by step](render/frame.md) | what is left out, slices, bundles, pieces, room, camera, depth, grabs, buffers |
+| [The effect stack](render/effects.md) | every way an effect can be drawn, and when it is taken |
+| [On the graphics chip](render/gpu.md) | nodes, buffers, reading back, shaders, failures, phone nuances |
+| [What is kept, and when](render/caches.md) | keys, limits, what goes first, what counts as settled |
+| [Preview and export](render/preview-export.md) | threads, order after an edit, warm-up, formats, video |
+| [All optimizations](render/optimizations.md) | every switch with its measured gain, also those that were no faster |
+
 ## 1. The big picture
 
 ```
@@ -86,12 +97,15 @@ Shorter ways through the stack:
 | Way | What it does |
 |---|---|
 | `ShaderChain` (*exact distortions*) | Warps and recolors are plugged into each other as one shader, so nothing is resampled and nothing has an edge. Exports, and always for Panels; in the preview by setting |
-| `GpuFuse` | Up to 6 color effects in a row run as one shader |
+| `GpuFuse` | Up to 6 color effects in a row run as one shader, among them Node effects that only recolor |
 | `GpuDistance` | The distance to the shape's edge is found once and used by later effects, as long as the outline stays |
 | `TintedCopies` | An outline or strong glow is one shader instead of up to 96 copies |
+| `MeshCells` | Bones draw only the triangles that show something, and as the first effect straight from the picture |
 | `GpuChains` | Effects that need several passes (Gooey, Inflate, Neon sign…) stay on the GPU |
 | `Areas` | Effects work on the part of the layer with something in it, not on all of it |
 | `SharedStarts` | What the slices or copies of an element have in common is drawn once per frame |
+
+When each is taken: [the effect stack](render/effects.md).
 
 A **Node effect** is one card of the stack. Its graph is compiled to a plan of stages: everything that only needs the
 pixel itself becomes one shader; a blur, a picture read elsewhere or an Effects node starts a new stage.
@@ -121,9 +135,9 @@ and only for the elements that write. Meanwhile the preview shows a first pass (
 |---|---|---|
 | `LayerCache` | finished element layers, starts of effect stacks and bundles, in graphics memory (Android 14+) | what the layer depends on (`ElementKeys`) + time + size; at most 600 layers, limited by the setting and by free memory. A layer is kept the second time it is asked for |
 | Frame cache (`EditorViewModel`) | finished preview frames | a quarter of the *Cache memory* setting; longer loops keep a window ahead of the playhead. The last few documents stay, so undo shows at once |
-| `ShaderPool` | compiled shaders | source text |
+| `ShaderPool` | compiled shaders | source text; 160 per thread, each handed out once per frame |
 | `NodePlans` | compiled node graphs | wiring and settings; 128 graphs |
-| `StickerCache` | pictures scaled and keyed for the frame size | picture and size |
+| `ImageCache` | pictures scaled and keyed for the frame size | picture and size |
 
 **What stays still is drawn once.** `LoopPeriod` knows which effects do not change over time (964 types, with the
 settings they were checked with) and which repeat within the loop. The unchanging start of a stack is kept for all
@@ -167,29 +181,9 @@ are drawn once.
 | MP4 (H.264) | the loop is encoded once; more loops are copies of the encoded data |
 | PNG | one frame |
 
-**Effects of one shader** (`GpuEnding`): they cut their result to the layer and blend it in that shader, instead of drawing
-it, cutting it and blending it in pictures of their own. A new effect gets this by going through `GpuEffects.whole`. Off:
-it was no faster on an Adreno 750 (`GpuFast.ends`, Settings → Debug compares it).
-
-**Not everywhere** (`GpuFast.older`): Gold, Gummy jelly, Frayed edges and Stencil graffiti, and Anamorphic streaks in frames
-under 700 px, were slower with the passes of *Fast approximate effects* and keep the way before. Settings → Debug still
-measures both ("not used, was slower").
-
-**Taking turns** (`GpuFx.drawInto`): one frame is on the chip at a time, but the next ones are prepared up to their turn,
-also while the frame on screen is being drawn (`liveOnChip`). Off as well, for the same reason (`GpuFx.early`).
-
-**Bones** (`MeshCells`, `MeshMap`): a mesh costs by its triangles, not by the size of the frame. Triangles with nothing of the
-picture in them are left out (`Spots` knows where it is clear). If Bones is the element's first effect, the mesh is drawn
-straight from the picture, in one go; after other effects the layer is drawn first, on its own (the way
-through the maps of `MeshMap` was slower on an Adreno 750 and is only in Settings → Debug). So Bones first is
-the fastest order.
-
-**Grid physics** (`GridPhysics.settle`): worked out on the processor; the graphics chip is tried only when that is slow, and
-used if it is faster there.
-
 **Video on Android 14+** (`GpuVideo`): frames stay on the graphics chip and are drawn into the encoder's own buffers. No
-frame is read back, and none waits on the Java heap. The first video of a size is checked against its first frame. If
-it looks wrong or anything fails, videos take the way through the CPU until the app is started again.
+frame is read back, and none waits on the Java heap. If that fails or looks wrong, videos take the way through the CPU
+until the app is started again. More: [preview and export](render/preview-export.md#export).
 
 ## 11. Switches
 
@@ -205,8 +199,7 @@ it looks wrong or anything fails, videos take the way through the CPU until the 
 Each fast path is a switch in `GpuFast`. *Settings › Debug* (debug and preview apps) compares it with the old way, for
 speed and picture.
 
-**State of the measurements:** the latest four (all still effects, shared starts, one-pass outlines, video straight to
-the encoder) are checked in software tests but **not yet measured on a phone**.
+Measured on a phone, with those built but not used because they were no faster: [all optimizations](render/optimizations.md).
 
 ## 12. Rules when changing it
 

@@ -144,7 +144,7 @@ keeps them for the next. Settings -> Debug: "Add an effect ..." and "Try three e
   read back, converted and copied into it. They wait as hardware bitmaps: graphics memory, neither Java nor native
   heap. The first video of a size is read again and compared with its first frame; if it looks wrong or anything
   fails, videos go through the CPU as before until the app starts again.
-- These four are not measured on a phone yet: rows in Debug > Speedups (the video one also gives the Java heap).
+- What these brought on a phone: [render/optimizations.md](render/optimizations.md).
 - `FrameReuse`: after an edit, frames in which the changed elements are not seen before or after are
   kept, when nothing else depends on them.
 - An effect or motion held in an add menu: only the next 10 frames are drawn ahead until it is kept.

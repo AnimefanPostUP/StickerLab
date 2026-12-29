@@ -18,6 +18,12 @@
 **For developers**
 
 - [Render pipeline](Render-Pipeline)
+  - [One frame](Render-Frame)
+  - [Effect stack](Render-Effects)
+  - [Graphics chip](Render-GPU)
+  - [What is kept](Render-Caches)
+  - [Preview and export](Render-Preview-and-Export)
+  - [All optimizations](Render-Optimizations)
 
 **Overview sheets**
 
