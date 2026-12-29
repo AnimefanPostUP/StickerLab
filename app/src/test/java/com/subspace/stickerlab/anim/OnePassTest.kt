@@ -222,11 +222,11 @@ class OnePassTest {
     /** The mesh Bones make of two bones up a sticker, the lower turned by [deg], the upper back (as `bend`). */
     private fun boned(deg: Float, smooth: Float): FloatArray {
         val g = 28; val fs = 400f
-        val rig = com.subspace.stickerlab.data.Rig(
+        val boneSystem = com.subspace.stickerlab.data.BoneSystem(
             joints = listOf(com.subspace.stickerlab.data.Joint("a", 0f, 0.15f), com.subspace.stickerlab.data.Joint("b", 0f, -0.05f), com.subspace.stickerlab.data.Joint("c", 0f, -0.25f)),
             bones = listOf(com.subspace.stickerlab.data.Bone("1", "a", "b"), com.subspace.stickerlab.data.Bone("2", "b", "c")),
         )
-        val tree = rig.tree()
+        val tree = boneSystem.tree()
         val pose = Jiggle.pose(tree, floatArrayOf(deg, -deg), fs, FloatArray(2))
         val wt = FloatArray(3); val q = FloatArray(2)
         return FloatArray((g + 1) * (g + 1) * 2).also { v ->

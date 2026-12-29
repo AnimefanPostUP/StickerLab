@@ -1,5 +1,12 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,7 +19,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -67,7 +73,7 @@ private val TL_ROW = 24.dp
 val RECORD_RED = Color(0xFFE53935)
 
 /**
- * The timeline of the bone screen's Animate mode, under the rig view: transport (play, key to key,
+ * The timeline of the Bone Editor's Animate mode, under the bone view: transport (play, key to key,
  * record, key here, delete, rest pose, loop), one row per animated bone (and the one picked) with
  * its keyframes as diamonds, and the blending of the picked key on its left and right side.
  *
@@ -76,16 +82,16 @@ val RECORD_RED = Color(0xFFE53935)
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BoneTimeline(tool: RigTool, el: Element, doc: AnimDoc, vm: EditorViewModel, modifier: Modifier = Modifier) {
+fun BoneTimeline(tool: BoneTool, el: Element, doc: AnimDoc, vm: EditorViewModel, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
     val index by vm.index.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
-    val rig = el.rig
-    val anim = rig.anim
+    val boneSystem = el.boneSystem
+    val anim = boneSystem.anim
     val frames = doc.output.frames.coerceAtLeast(1)
-    val picked = tool.selectedBone?.takeIf { rig.bone(it) != null }
+    val picked = tool.selectedBone?.takeIf { boneSystem.bone(it) != null }
     // the animated bones, and the picked one even without keys
-    val rows = rig.bones.filter { b -> b.id == picked || anim.track(b.id) != null }
+    val rows = boneSystem.bones.filter { b -> b.id == picked || anim.track(b.id) != null }
     val key = picked?.let { anim.track(it)?.keys?.firstOrNull { k -> k.id == tool.selectedKey } }
     val framesNow by rememberUpdatedState(frames)
     val rowsNow by rememberUpdatedState(rows)
@@ -95,6 +101,7 @@ fun BoneTimeline(tool: RigTool, el: Element, doc: AnimDoc, vm: EditorViewModel, 
     Column(modifier.fillMaxWidth().background(c.surfaceContainerLow).padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             TlButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", false) { vm.setPlaying(!playing) }
+            FrameButtons(vm, doc.markers.isNotEmpty())
             TlButton(Icons.Filled.SkipPrevious, "Previous keyframe of the bone", false, enabled = picked != null) { vm.stepBoneKey(-1) }
             TlButton(Icons.Filled.SkipNext, "Next keyframe of the bone", false, enabled = picked != null) { vm.stepBoneKey(1) }
             TlButton(
@@ -126,9 +133,9 @@ fun BoneTimeline(tool: RigTool, el: Element, doc: AnimDoc, vm: EditorViewModel, 
                         Modifier.height(TL_ROW).fillMaxWidth().clickable { vm.selectBone(el.id, b.id) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(Color(rig.colorOf(b.id))))
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(Color(boneSystem.colorOf(b.id))))
                         Text(
-                            " " + rig.nameOf(b), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            " " + boneSystem.nameOf(b), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = if (b.id == picked) c.onSurface else c.onSurfaceVariant,
                             fontWeight = if (b.id == picked) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
                         )
@@ -160,7 +167,7 @@ fun BoneTimeline(tool: RigTool, el: Element, doc: AnimDoc, vm: EditorViewModel, 
                                 if (!ch.pressed) { ch.consume(); break }
                                 if ((ch.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
                                 if (moved) {
-                                    if (hit != null) vm.updateBoneKey(bone!!.id, hit.id, live = true) { it.copy(time = timeAt(ch.position.x).coerceIn(0f, com.subspace.stickerlab.data.RigAnim.MAX_TIME)) }
+                                    if (hit != null) vm.updateBoneKey(bone!!.id, hit.id, live = true) { it.copy(time = timeAt(ch.position.x).coerceIn(0f, com.subspace.stickerlab.data.BoneAnim.MAX_TIME)) }
                                     else vm.seek(frameAt(ch.position.x))
                                 }
                                 ch.consume()
@@ -179,7 +186,7 @@ fun BoneTimeline(tool: RigTool, el: Element, doc: AnimDoc, vm: EditorViewModel, 
                 }
                 rows.forEachIndexed { r, b ->
                     val top = TL_RULER.toPx() + r * TL_ROW.toPx()
-                    val col = Color(rig.colorOf(b.id))
+                    val col = Color(boneSystem.colorOf(b.id))
                     if (b.id == picked) drawRect(col.copy(alpha = 0.12f), Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, TL_ROW.toPx()))
                     // the curve of the turn, faint
                     anim.curve(b.id)?.first?.let { v ->
@@ -228,6 +235,38 @@ private fun DrawScope.diamond(k: BoneKey, cy: Float, col: Color, picked: Boolean
     drawPath(path, Color.Black.copy(alpha = 0.6f), style = Stroke(3.dp.toPx()))
     drawPath(path, if (picked) Color.White else col)
     if (picked) drawPath(path, col, style = Stroke(1.5.dp.toPx()))
+}
+
+/**
+ * Goes through the loop's frames: one back or on, and a jump back or on (how far: the last button; from marker to marker too).
+ * [playing] set: the play button between them.
+ */
+@Composable
+internal fun FrameButtons(vm: EditorViewModel, markers: Boolean, playing: Boolean? = null) {
+    val prefs by vm.appPrefs.settings.collectAsState()
+    val by = prefs.timelineJump
+    val far = if (by == 0) "marker" else "$by frames"
+    val jump = { dir: Int -> if (by == 0) vm.jumpMarker(dir) else vm.stepFrame(dir * by) }
+    TlButton(Icons.Filled.KeyboardDoubleArrowLeft, "Jump back: $far", false, enabled = by > 0 || markers) { jump(-1) }
+    TlButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "One frame back", false) { vm.stepFrame(-1) }
+    if (playing != null) TlButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause the timeline" else "Play the timeline", false) { vm.setPlaying(!playing) }
+    TlButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "One frame on", false) { vm.stepFrame(1) }
+    TlButton(Icons.Filled.KeyboardDoubleArrowRight, "Jump on: $far", false, enabled = by > 0 || markers) { jump(1) }
+    Box {
+        var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        Box(
+            Modifier.height(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable(onClickLabel = "How far the jump buttons go") { open = true }.padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(if (by == 0) "⚑ ▾" else "$by ▾", fontSize = 12.sp) }
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            for (n in listOf(2, 5, 10, 25, 0)) androidx.compose.material3.DropdownMenuItem(
+                text = { Text(if (n == 0) "Marker to marker" else "$n frames", fontSize = 13.sp) },
+                trailingIcon = { if (n == by) Icon(Icons.Filled.Check, "Chosen", Modifier.size(16.dp)) },
+                onClick = { open = false; vm.appPrefs.update { it.copy(timelineJump = n) } },
+            )
+        }
+    }
 }
 
 @Composable

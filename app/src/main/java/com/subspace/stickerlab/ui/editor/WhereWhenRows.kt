@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.DirSign
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.SharedFx
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import com.subspace.stickerlab.ui.common.LocalPropHost
 import kotlin.math.cos
 import kotlin.math.sin
@@ -44,11 +44,11 @@ import kotlin.math.sin
 private val WHERE_NAMES = listOf("All", "Edge", "Middle", "Side", "Bright", "Dark", "Color", "Point")
 private val WHEN_NAMES = listOf("Always", "Once", "Bursts", "Double", "Random", "Steps")
 
-private fun VisualMod.put(k: String, v: Float) = copy(params = params + (k to v))
+private fun Effect.put(k: String, v: Float) = copy(params = params + (k to v))
 
 /** Where the effect applies ([SharedFx.WHERE]): a tile for each choice with the part it means lit, as far as it is set. */
 @Composable
-internal fun WhereRow(spec: ParamSpec, m: VisualMod, path: String?, pick: (VisualMod) -> Unit) {
+internal fun WhereRow(spec: ParamSpec, m: Effect, path: String?, pick: (Effect) -> Unit) {
     val at = m.i(SharedFx.WHERE)
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Header("Where", spec.options.getOrElse(at) { "" }, path) {
@@ -60,7 +60,7 @@ internal fun WhereRow(spec: ParamSpec, m: VisualMod, path: String?, pick: (Visua
 
 /** When in the loop it is on ([SharedFx.BEAT]): a tile for each choice with how strong it is over the loop, and the picked one large below. */
 @Composable
-internal fun WhenRow(spec: ParamSpec, m: VisualMod, path: String?, pick: (VisualMod) -> Unit) {
+internal fun WhenRow(spec: ParamSpec, m: Effect, path: String?, pick: (Effect) -> Unit) {
     val at = m.i(SharedFx.BEAT)
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Header("When", spec.options.getOrElse(at) { "" }, path) {
@@ -83,7 +83,7 @@ internal fun WhenRow(spec: ParamSpec, m: VisualMod, path: String?, pick: (Visual
 
 /** The side it starts from ("@turn"): the eight arrows; any other angle on the slider below. */
 @Composable
-internal fun SideArrows(m: VisualMod, pick: (VisualMod) -> Unit) {
+internal fun SideArrows(m: Effect, pick: (Effect) -> Unit) {
     val now = ((m.p("@turn") % 360f) + 360f) % 360f
     val signs = (0..7).map { DirSign.Arrow(it * 45f) }
     val names = listOf("Top", "Top right", "Right", "Bottom right", "Bottom", "Bottom left", "Left", "Top left")
@@ -139,7 +139,7 @@ private fun Tiles(names: List<String>, full: List<String>, perRow: Int, at: Int,
 }
 
 /** How strong [m] is over the loop, filled; times it is off as a thin line. */
-private fun DrawScope.curve(m: VisualMod, n: Int, lit: Color, dim: Color) {
+private fun DrawScope.curve(m: Effect, n: Int, lit: Color, dim: Color) {
     val top = 2.dp.toPx(); val low = size.height - 2.dp.toPx()
     drawLine(dim, Offset(0f, low), Offset(size.width, low), 1.dp.toPx())
     val p = Path().apply {
@@ -151,7 +151,7 @@ private fun DrawScope.curve(m: VisualMod, n: Int, lit: Color, dim: Color) {
 }
 
 /** The choice [kind] of [SharedFx.WHERE] on a disc: lit where the effect is ([own]: with the values of [m], else a typical picture). */
-private fun DrawScope.part(kind: Int, m: VisualMod, own: Boolean, lit: Color, dim: Color) {
+private fun DrawScope.part(kind: Int, m: Effect, own: Boolean, lit: Color, dim: Color) {
     val r = size.minDimension / 2f; val reach = if (own) m.p("@size") else 0.5f; val soft = if (own) m.p("@soft").coerceIn(0.02f, 1f) else 0.3f
     val clear = lit.copy(alpha = 0f); val flip = own && kind != 0 && m.p("@flip") > 0.5f
     val disc = Path().apply { addOval(androidx.compose.ui.geometry.Rect(center, r)) }

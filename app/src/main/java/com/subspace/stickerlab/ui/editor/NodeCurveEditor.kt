@@ -57,20 +57,44 @@ import com.subspace.stickerlab.anim.FloatCurve
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.anim.NodePlans
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /** The Float curve node: its curve editor under its sliders. */
 internal fun hasCurve(n: GNode) = n.type == FloatCurve.TYPE || n.type == EffectNodes.RGB_CURVES
 
 /** Which curve the card of node [id] shows, as the ending of its keys' beginning (RGB curves: "r_", "g_", "b_"; else ""). */
-internal fun curvePrefix(m: VisualMod, type: String, id: String): String =
+internal fun curvePrefix(m: Effect, type: String, id: String): String =
     if (type != EffectNodes.RGB_CURVES) "" else listOf("", "r_", "g_", "b_")[NodePlans.prop(m, id, "channel").coerceIn(0, 3)]
 
-/** The curve editor's height (card dp). */
+/** The curve editor's height (card dp), and that of the row over it to pick the curve (RGB curves). */
 internal const val CURVE_H = 182f
+internal const val CURVE_PICK_H = 32f
+
+/** Of all channels together, red, green and blue: their curves' colors (null: all). */
+internal val CHANNEL_COLORS = listOf(null, Color(0xFFFF5A5A), Color(0xFF51CF66), Color(0xFF4DABF7))
+
+/** Which of the four curves is edited, as a row of buttons in their colors; [changed]: not a straight line any more, marked by a dot. */
+@Composable
+internal fun ChannelButtons(picked: Int, changed: (Int) -> Boolean, modifier: Modifier, onPick: (Int) -> Unit) =
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf("All", "Red", "Green", "Blue").forEachIndexed { i, name ->
+            val c = CHANNEL_COLORS[i] ?: MaterialTheme.colorScheme.onSurface
+            val on = i == picked
+            val shape = RoundedCornerShape(6.dp)
+            Box(
+                Modifier.weight(1f).fillMaxHeight().clip(shape).background(c.copy(alpha = if (on) 0.85f else 0.12f)).border(1.dp, c.copy(alpha = if (on) 1f else 0.5f), shape).clickable { onPick(i) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    name + if (changed(i)) " •" else "", fontSize = 10.sp, maxLines = 1,
+                    color = if (!on) MaterialTheme.colorScheme.onSurface else if (i == 0) MaterialTheme.colorScheme.surface else Color(0xFF16161A),
+                )
+            }
+        }
+    }
 
 /** Float curve node [id]'s points (by index) as [m] has them. */
-internal fun curvePoints(m: VisualMod, id: String, prefix: String = ""): List<Offset> {
+internal fun curvePoints(m: Effect, id: String, prefix: String = ""): List<Offset> {
     val def = NodeLib.def(FloatCurve.TYPE)!!
     // (a node without this setting or these keys yet: the straight line)
     val n = m.params["$id.${prefix}n"]?.toInt()?.coerceIn(2, FloatCurve.MAX) ?: 2
@@ -83,7 +107,7 @@ internal fun curvePoints(m: VisualMod, id: String, prefix: String = ""): List<Of
  * The joints of [curvePoints], one code each: its handle ([CurveShapes.POINTS], two bits) and above
  * that the falloff of the part to its right + 1 (0 = the node's own).
  */
-internal fun curveTypes(m: VisualMod, id: String, prefix: String = ""): List<Int> {
+internal fun curveTypes(m: Effect, id: String, prefix: String = ""): List<Int> {
     val packed = m.params["$id.${prefix}types"]?.toInt() ?: 0
     val falls = m.params["$id.${prefix}falls"]?.toInt() ?: 0
     val falls2 = m.params["$id.${prefix}falls2"]?.toInt() ?: 0
@@ -91,7 +115,7 @@ internal fun curveTypes(m: VisualMod, id: String, prefix: String = ""): List<Int
 }
 
 /** [m] with node [id]'s curve points [pts] (2 … [FloatCurve.MAX], each 0..1). */
-internal fun withCurve(m: VisualMod, id: String, pts: List<Offset>, prefix: String = "", types: List<Int>? = null): VisualMod {
+internal fun withCurve(m: Effect, id: String, pts: List<Offset>, prefix: String = "", types: List<Int>? = null): Effect {
     val s = pts.take(FloatCurve.MAX)
     if (s.size < 2) return m
     val p = m.params.filterKeys { k -> (0 until FloatCurve.MAX).none { k == "$id.${prefix}px$it" || k == "$id.${prefix}py$it" } && k != "$id.${prefix}n" }.toMutableMap()
@@ -108,7 +132,7 @@ internal fun withCurve(m: VisualMod, id: String, pts: List<Offset>, prefix: Stri
 }
 
 /** [m] with node [id]'s curve exactly as [from] has it. */
-private fun withCurveOf(m: VisualMod, id: String, from: VisualMod): VisualMod {
+private fun withCurveOf(m: Effect, id: String, from: Effect): Effect {
     fun mine(k: String) = listOf("", "r_", "g_", "b_").any { k == "$id.${it}types" || k == "$id.${it}falls" || k == "$id.${it}falls2" || k == "$id.${it}n" || k.startsWith("$id.${it}px") || k.startsWith("$id.${it}py") }
     return m.copy(params = m.params.filterKeys { !mine(it) } + from.params.filterKeys { mine(it) })
 }
@@ -188,13 +212,18 @@ internal fun curveAt(pts: List<Offset>, x: Float, falloff: Int, types: List<Int>
  * is zoomed with the canvas).
  */
 @Composable
-internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
+internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: Effect) {
     val prefix = curvePrefix(m, n.type, n.id)
     val pts = curvePoints(m, n.id, prefix)
     val falloff = ed.prop(n.id, "interp")
     val loop = ed.prop(n.id, "loop") == 1
     val types = curveTypes(m, n.id, prefix)
-    val accent = MaterialTheme.colorScheme.primary
+    val rgb = n.type == EffectNodes.RGB_CURVES
+    val prefixes = listOf("", "r_", "g_", "b_")
+    val whole = MaterialTheme.colorScheme.onSurface
+    val accent = if (rgb) CHANNEL_COLORS[prefixes.indexOf(prefix)] ?: whole else MaterialTheme.colorScheme.primary
+    // the other channels' curves, in their colors (the untouched ones are the diagonal)
+    val others = if (!rgb) emptyList() else prefixes.indices.filter { prefixes[it] != prefix }.map { Triple(CHANNEL_COLORS[it] ?: whole, curvePoints(m, n.id, prefixes[it]), curveTypes(m, n.id, prefixes[it])) }
     val grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     // the joints between the ends, each with its handle
     val joints = pts.zip(types).filter { it.first.x > 0.001f && it.first.x < 0.999f }.sortedBy { it.first.x }
@@ -245,6 +274,10 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
     }
     fun fallAt(at: Int) = ((all[at] shr 2) and 15) - 1
 
+    if (rgb) ChannelButtons(
+        prefixes.indexOf(prefix), { i -> curvePoints(m, n.id, prefixes[i]).any { kotlin.math.abs(it.x - it.y) > 1e-3f } },
+        Modifier.fillMaxWidth().height(CURVE_PICK_H.dp).padding(start = 8.dp, end = 8.dp, top = 6.dp),
+    ) { ed.setParam(com.subspace.stickerlab.data.NodeGraph.key(n.id, "channel"), it.toFloat(), false) }
     Box(Modifier.fillMaxWidth().height(CURVE_H.dp).padding(horizontal = 8.dp, vertical = 6.dp).onGloballyPositioned { root = it }.claimsCanvas()) {
       Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -362,13 +395,15 @@ internal fun FloatCurveEditor(n: GNode, ed: NodeEd, m: VisualMod) {
                 }
                 // the diagonal: the value as it comes in
                 drawLine(grid, toPx(Offset(0f, 0f), w, h), toPx(Offset(1f, 1f), w, h), 1.5f)
-                val path = Path()
-                for (s in 0..64) {
-                    val x = s / 64f
-                    val p = toPx(Offset(x, curveAt(pts, x, falloff, types, loop).coerceIn(0f, 1f)), w, h)
-                    if (s == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+                fun line(of: List<Offset>, kinds: List<Int>) = Path().also { path ->
+                    for (s in 0..64) {
+                        val x = s / 64f
+                        val p = toPx(Offset(x, curveAt(of, x, falloff, kinds, loop).coerceIn(0f, 1f)), w, h)
+                        if (s == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+                    }
                 }
-                drawPath(path, accent, style = Stroke(2.dp.toPx()))
+                for ((c, o, kinds) in others) drawPath(line(o, kinds), c.copy(alpha = 0.6f), style = Stroke(1.2f.dp.toPx()))
+                drawPath(line(pts, types), accent, style = Stroke(2.dp.toPx()))
                 (listOf(Offset(0f, 0f)) + inner + Offset(1f, 1f)).getOrNull(sel)?.let { drawCircle(accent, 9.dp.toPx(), toPx(it, w, h), style = Stroke(1.5f.dp.toPx())) }
                 for (p in pts) {
                     val q = if (loop && p.x >= 0.999f) Offset(p.x, pts.first().y) else p

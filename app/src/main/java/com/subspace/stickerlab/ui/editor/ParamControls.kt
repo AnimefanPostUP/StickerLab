@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.packable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -90,6 +91,9 @@ fun trackOf(h: TrackHint): SliderTrack = when (h) {
     TrackHint.CONTRAST -> Tracks.Contrast
     TrackHint.SOFTNESS -> Tracks.Softness
     TrackHint.OPACITY -> Tracks.Overlay
+    TrackHint.VIEW_ANGLE -> LabTracks.ViewAngle
+    TrackHint.LAYERS -> LabTracks.Layers
+    TrackHint.DEPTH -> LabTracks.Depth
 }
 
 private fun fmt(spec: ParamSpec) = spec.format ?: when (spec.kind) {
@@ -100,7 +104,7 @@ private fun fmt(spec: ParamSpec) = spec.format ?: when (spec.kind) {
 /**
  * One value of an effect / particle system, edited the way its spec says: a slider (numbers),
  * chips (choices) or a switch. [path] = its property path (copy / paste / link popup).
- * [ownRange] = the slider runs over the value's own range when one is set (property popup ›
+ * [ownRange] = the slider runs over the value's own range when one is set (property panel ›
  * Range); off where the caller sets the range itself.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -115,13 +119,15 @@ fun ParamControl(
     ownRange: Boolean = true,
     /** The slider's track instead of the spec's ([trackOf]). */
     track: SliderTrack? = null,
+    /** The slider's color, as of what it belongs to. */
+    tint: androidx.compose.ui.graphics.Color? = null,
 ) {
     val host = LocalPropHost.current
     val icon = icon ?: paramIcon(spec0.key, spec0.label)
     val spec = spec0OrRanged(spec0, path, host, ownRange)
     // angles: a button opens the rotation panel (dial, snapping, ±5 / ±20, 90°)
     if (spec.kind == ParamKind.FLOAT && spec.track == com.subspace.stickerlab.data.TrackHint.ANGLE && path != null && host != null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.then(if (com.subspace.stickerlab.ui.common.LocalSqueezed.current) Modifier.packable() else Modifier), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 CompactSlider(
                     spec.label, value, spec.min..spec.max, spec.default,
@@ -137,7 +143,7 @@ fun ParamControl(
         ParamKind.FLOAT, ParamKind.INT -> CompactSlider(
             spec.label, value, spec.min..spec.max, spec.default,
             { v -> onChange(spec.clamp(v)) }, onCommit, fmt(spec),
-            icon = icon, track = track ?: trackOf(spec.track), propPath = path, whole = spec.kind == ParamKind.INT,
+            icon = icon, track = track ?: trackOf(spec.track), propPath = path, whole = spec.kind == ParamKind.INT, tint = tint,
         )
         ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f) { v -> onChange(if (v) 1f else 0f); onCommit() }
         ParamKind.CHOICE -> if (Directions.signs(spec).isNotEmpty()) {

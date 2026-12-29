@@ -13,7 +13,7 @@ class FavoritesTest {
     }
 
     @Test fun toggledOnAndOff() {
-        val key = Favorites.fx(ModType.GRADIENT)
+        val key = Favorites.fx(EffectType.GRADIENT)
         val on = AppSettings().toggleFavorite(key)
         assertTrue(key in on.favorites)
         assertFalse(key in on.toggleFavorite(key).favorites)

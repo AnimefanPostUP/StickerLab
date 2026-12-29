@@ -131,7 +131,7 @@ class ProjectSafetyTest {
     @Test fun removedPicturesStayForWhatShowsThem() {
         val late = System.currentTimeMillis() + 31 * 86_400_000L
         for (n in listOf("sticker_2.png", "sticker_3.png")) File(d, n).outputStream().use { android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-        LabStore.saveDoc(d, AnimDoc(version = 2, elements = listOf(Element(id = "a", name = "x", kind = ElementKind.STICKER, image = "sticker_2.png"))))
+        LabStore.saveDoc(d, AnimDoc(version = 2, elements = listOf(Element(id = "a", name = "x", kind = ElementKind.IMAGE, image = "sticker_2.png"))))
         LabStore.removeImage(d, "sticker_2.png"); LabStore.removeImage(d, "sticker_3.png")
         assertEquals(emptyList<String>(), LabStore.images(d))
         LabStore.loadImage(d, "sticker_2.png")

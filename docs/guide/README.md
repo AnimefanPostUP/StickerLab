@@ -5,8 +5,8 @@ text and particles in a small scene, give them motion and effects, and export a 
 always repeats seamlessly.
 
 This guide shows where things are, step by step, with screenshots from a phone.
-Individual effects and motions are not listed one by one: the app has a searchable picker for
-them, and each one has a short help text inside the app.
+The pictures are from an older version: where they differ, the text is right. What the app can do is in the
+[feature list](08-feature-list.md).
 
 ![Editor overview](img/overview-editor.png)
 
@@ -21,6 +21,10 @@ them, and each one has a short help text inside the app.
 | 5 | [Effects & nodes](05-effects-and-nodes.md) | The effect stack, blend modes, the node editor |
 | 6 | [Reuse: prefabs, anchors, inputs](06-reuse.md) | Copy, paste and link, prefabs, anchors, variables |
 | 7 | [Export](07-export.md) | Output settings, saving and sharing GIF / WebP / video |
+| 8 | [Feature list](08-feature-list.md) | Everything the app can do, by area |
+| 9 | [Effects, motions and particles](09-effect-list.md) | The categories with numbers and examples |
+| 10 | [Node list](10-node-list.md) | All nodes and what they do |
+| | [Render pipeline](../render-pipeline.md) | For developers: how a frame is drawn, with detail pages on effects, caches, export and all optimizations |
 
 ## Overview sheets
 
@@ -32,24 +36,24 @@ One picture per area, with arrows to each control and the menus it opens.
 | **Home screen** | **Editor** |
 | [![Layers](img/overview-layers.png)](img/overview-layers.png) | [![Element, motion & bones](img/overview-element-motion.png)](img/overview-element-motion.png) |
 | **Layers** | **Element, Motion & Bones** |
-| [![FX](img/overview-fx.png)](img/overview-fx.png) | [![Node editor](img/overview-nodes.png)](img/overview-nodes.png) |
-| **FX** | **Node editor** |
-| [![Resources & output](img/overview-resources-output.png)](img/overview-resources-output.png) | |
-| **Resources & Output** | |
+| [![Effects](img/overview-fx.png)](img/overview-fx.png) | [![Node editor](img/overview-nodes.png)](img/overview-nodes.png) |
+| **Effects** | **Node editor** |
+| [![Library & output](img/overview-resources-output.png)](img/overview-resources-output.png) | |
+| **Library & Output** | |
 
 ## Important features at a glance
 
 - **Seamless loops.** Every motion, effect and particle system repeats a whole number of
   times per loop, so the end always joins the start.
 - **What you see is what you export.** The preview draws the same frames as the export.
-- **A real scene.** Stickers, text, shapes, particle systems, backgrounds, folders and
+- **A real scene.** Images, text, shapes, textures, particle systems, backgrounds, folders and
   invisible *Empties* in a hierarchy. Children move, turn, scale and fade with their parent.
 - **Camera.** The export is a camera view: give the camera its own motion and effects, or add
   fake depth (near things move more than far ones).
-- **Motion stack.** Combine several motions on one element, from the top down, each with its own
+- **Motions node.** Combine several motions on one element, from the top down, each with its own
   timing curve and pivot.
 - **Bones.** Floppy parts (ears, antennas, hair) that swing and react to motion with live physics.
-- **Effect stack.** Any number of effects per element, with blend modes, opacity, masks and order.
+- **Effects node.** Any number of effects per element, with blend modes, opacity, masks and order.
   *FX Bundles* apply effects to a parent, its content, or everything below like an adjustment
   layer.
 - **Node effects.** Build your own effect by wiring nodes together.
@@ -57,7 +61,7 @@ One picture per area, with arrows to each control and the menus it opens.
   so one value drives others.
 - **Prefabs.** Save effect bundles, whole scenes, groups and particle systems, and reuse them
   in other projects. The thumbnails show your own sticker.
-- **Undo / redo** for every change; projects save themselves.
+- **Undo / redo** for every change; projects save themselves, keep earlier saves and have a trash.
 - **Export** to GIF, animated WebP or MP4, up to 120 fps and 1200 frames (WebP / video).
 
 ## Tip: tap vs. hold

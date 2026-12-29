@@ -10,9 +10,9 @@ import android.graphics.RectF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.FxCat
 import com.subspace.stickerlab.data.FxCategories
-import com.subspace.stickerlab.data.ModSpecs
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectSpecs
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,13 +45,13 @@ class CameraFiltersTest {
         return b
     }
 
-    private fun render(type: ModType, src: Bitmap): IntArray {
+    private fun render(type: EffectType, src: Bitmap): IntArray {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val ctx = ModContext(
+        val ctx = EffectContext(
             size, size, 0.3f, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 80f), 80f, RectF(0f, 0f, 160f, 160f),
             drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
         )
-        ModRenderer(size, size).apply(listOf(VisualMod.create(type)), ctx).draw(Canvas(out), 0f, 0f, null)
+        EffectRenderer(size, size).apply(listOf(Effect.create(type)), ctx).draw(Canvas(out), 0f, 0f, null)
         return IntArray(size * size).also { out.getPixels(it, 0, size, 0, 0, size, size) }
     }
 
@@ -66,7 +66,7 @@ class CameraFiltersTest {
         assertEquals(30, types.size)
         for (t in types) {
             assertEquals(t.name, FxCat.CAM_FILTER, FxCategories.of(t))
-            assertTrue("$t has no label", ModSpecs.spec(t).label.isNotBlank())
+            assertTrue("$t has no label", EffectSpecs.spec(t).label.isNotBlank())
             assertTrue("$t has no GPU port", GpuRecolors.sources().containsKey("recolor $t"))
         }
     }
@@ -86,7 +86,7 @@ class CameraFiltersTest {
         val sheet = Bitmap.createBitmap(cols * size, ((types.size + 1 + cols - 1) / cols) * cell, Bitmap.Config.ARGB_8888)
         val sc = Canvas(sheet); sc.drawColor(Color.WHITE)
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = Color.BLACK }
-        val all = listOf<Pair<String, IntArray>>("Original" to orig) + types.map { ModSpecs.spec(it).label to outs.getValue(it) }
+        val all = listOf<Pair<String, IntArray>>("Original" to orig) + types.map { EffectSpecs.spec(it).label to outs.getValue(it) }
         for ((k, e) in all.withIndex()) {
             val bm = Bitmap.createBitmap(e.second, size, size, Bitmap.Config.ARGB_8888)
             val x = (k % cols) * size.toFloat(); val y = (k / cols) * cell.toFloat()
@@ -105,14 +105,14 @@ class CameraFiltersTest {
         val bad = ArrayList<String>()
         var ran = 0
         for (type in types) {
-            val m = VisualMod.create(type).let { it.copy(params = it.params + ("grain" to 0f)) }
-            val ctx = ModContext(
+            val m = Effect.create(type).let { it.copy(params = it.params + ("grain" to 0f)) }
+            val ctx = EffectContext(
                 size, size, 0.3f, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 80f), 80f, RectF(0f, 0f, 160f, 160f),
                 drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
             )
             val cpu = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(cpu), 0f, 0f, null)
-            val sh = GpuRecolors.recolor(type, Gx(ModRenderer(size, size), m, ctx))
+            EffectRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(cpu), 0f, 0f, null)
+            val sh = GpuRecolors.recolor(type, Gx(EffectRenderer(size, size), m, ctx))
             if (sh == null) { bad += "$type (no shader)"; continue }
             val gpu = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val ok = runCatching {
@@ -135,7 +135,7 @@ class CameraFiltersTest {
 
     /** The shared shader compiles, when this Robolectric can compile AGSL at all. */
     @Test fun shaderCompilesWhereSupported() {
-        val src = GpuRecolors.sources().getValue("recolor ${ModType.CAM_VIVID}")
+        val src = GpuRecolors.sources().getValue("recolor ${EffectType.CAM_VIVID}")
         val ok = try { android.graphics.RuntimeShader(src); true } catch (e: Throwable) {
             val msg = e.message.orEmpty()
             // an AGSL error names the line; anything else means no shader compiler here

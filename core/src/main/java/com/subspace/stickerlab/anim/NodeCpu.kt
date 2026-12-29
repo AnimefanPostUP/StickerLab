@@ -373,8 +373,8 @@ object NodeCpu {
         return Tex(env.fx.readPixels(BitmapLayer(bmp)), w, h, true)
     }
 
-    /** [src] through an Effect stack node's effects [mods] (a copy: the CPU renderer changes its layer in place). */
-    private fun stack(fx: Effects, env: NodeEnv, src: Tex?, kind: ImgSrc, mods: List<com.subspace.stickerlab.data.VisualMod>, ctx: ModContext): Tex? {
+    /** [src] through an Effects node's effects [mods] (a copy: the CPU renderer changes its layer in place). */
+    private fun stack(fx: Effects, env: NodeEnv, src: Tex?, kind: ImgSrc, mods: List<com.subspace.stickerlab.data.Effect>, ctx: EffectContext): Tex? {
         val t = src?.let { if (kind.layerLike) it else layerOf(env, it) }
         if (mods.isEmpty()) return t
         val w = fx.w; val h = fx.h

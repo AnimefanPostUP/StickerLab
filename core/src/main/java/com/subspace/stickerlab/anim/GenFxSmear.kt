@@ -1,8 +1,8 @@
 package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.FLAME_DIR
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.cos
 import kotlin.math.floor
@@ -69,13 +69,13 @@ fun bayer4(x: Int, y: Int): Float {
 
 /** Smear effects of the eighth set. */
 fun GenReg.smearFx() {
-    val D = ModGroup.DISTORT
+    val D = EffectGroup.DISTORT
     fun length(def: Float = 0.5f) = f("length", "Length", 0f, 1f, def, TrackHint.WIDTH)
     fun tint(def: Float = 0f, label: String = "Color along the trail") = f("tint", label, 0f, 1f, def, TrackHint.PLAIN)
     fun tip(def: Long = 0xFFFFFFFF, label: String = "Trail color") = listOf(col("tip", label, def))
 
     fx(
-        ModType.PIXEL_SMEAR, "Pixel smear", D, "Every edge pixel dragged out into a trail that fades away.",
+        EffectType.PIXEL_SMEAR, "Pixel smear", D, "Every edge pixel dragged out into a trail that fades away.",
         listOf(length(0.4f), f("fade", "Fade", 0f, 1f, 0.5f), speed("Pulses", 0, 8, 0), tint()) + dir(3),
         pass {
             val len = pulsedLen(); val fp = 0.3f + p("fade") * 1.7f; val tn = p("tint"); val tc = col("tip")
@@ -93,7 +93,7 @@ fun GenReg.smearFx() {
         colors = tip(), clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.DRIFT_AWAY, "Drift away", D, "Grains break off the element and drift away, fading out.",
+        EffectType.DRIFT_AWAY, "Drift away", D, "Grains break off the element and drift away, fading out.",
         listOf(amount("Grains", 0.5f), length(0.5f), speed("Drifts / loop", 1, 8, 1), b("holes", "Leaves holes", true), seed(), tint(label = "Grains change color")) + dir(3),
         pass {
             val len = driftLen(); val dens = amt * 0.6f; val holes = p("holes") > 0.5f; val tq = n * t
@@ -119,7 +119,7 @@ fun GenReg.smearFx() {
         colors = tip(0xFFFFD36B, "Grain color"), clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.WIND_STREAKS, "Wind streaks", D, "Streaks of the element torn off by the wind in dashes, of every length.",
+        EffectType.WIND_STREAKS, "Wind streaks", D, "Streaks of the element torn off by the wind in dashes, of every length.",
         listOf(length(0.6f), f("streaks", "Streakiness", 0f, 1f, 0.6f), speed("Gusts / loop", 1, 8, 2), seed(), f("dash", "Dash length", 0.2f, 4f, 1f, TrackHint.WIDTH), tint()) + dir(3),
         pass {
             val len = smearLen(0.05f, 0.5f); val st = p("streaks"); val dl = max(3f, 0.05f * u) * p("dash")
@@ -142,7 +142,7 @@ fun GenReg.smearFx() {
         colors = tip(), clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.MELT_SMEAR, "Melt smear", D, "The element runs in drips of every length that fade at their ends.",
+        EffectType.MELT_SMEAR, "Melt smear", D, "The element runs in drips of every length that fade at their ends.",
         listOf(length(0.5f), size("Drip width", 0.4f), speed("Drips / loop", 0, 8, 1), seed(), tint(0.25f, "Color at the drip ends")) + dir(1),
         pass {
             val len = smearLen(0.04f, 0.4f); val sc = meltCell(); val oc = meltCircle()
@@ -163,7 +163,7 @@ fun GenReg.smearFx() {
         colors = tip(0xFF000000, "Drip end color"), clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.ECHO_SMEAR, "Echo smear", D, "Copies of the element stepping away behind it, each fainter.",
+        EffectType.ECHO_SMEAR, "Echo smear", D, "Copies of the element stepping away behind it, each fainter.",
         listOf(n("count", "Copies", 1, 8, 4, TrackHint.PLAIN), length(0.5f), f("fade", "Fade", 0f, 1f, 0.5f), speed("Breaths / loop", 0, 8, 1), f("sway", "Step sideways", -1f, 1f, 0f, TrackHint.WIDTH), tint(label = "Copies change color")) + dir(3),
         pass {
             val nc = i("count").coerceIn(1, 8); val gap = smearLen() / nc * (if (sp == 0) 1f else 0.55f + 0.45f * pulse())
@@ -184,7 +184,7 @@ fun GenReg.smearFx() {
         colors = tip(0xFF3D7BFF, "Copy color"), clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.CHROMA_SMEAR, "Chroma smear", D, "A trail whose red, green and blue fade out at different lengths: rainbow fringes.",
+        EffectType.CHROMA_SMEAR, "Chroma smear", D, "A trail whose red, green and blue fade out at different lengths: rainbow fringes.",
         listOf(length(0.5f), f("spread", "Spread", 0f, 1f, 0.6f), speed("Pulses", 0, 8, 0), ch("order", "Longest trail", 0, "Red, then green", "Green, then blue", "Blue, then red")) + dir(3),
         pass {
             val len = pulsedLen(); val spr = p("spread"); val order = i("order")
@@ -208,7 +208,7 @@ fun GenReg.smearFx() {
         clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.DITHER_SMEAR, "Dither smear", D, "A trail that breaks up into a crawling dither pattern as it fades.",
+        EffectType.DITHER_SMEAR, "Dither smear", D, "A trail that breaks up into a crawling dither pattern as it fades.",
         listOf(length(0.5f), size("Pixel size", 0.2f), speed("Crawls / loop", 0, 8, 2), ch("pattern", "Pattern", 0, "Checks", "Lines", "Grain")) + dir(0),
         pass {
             val len = smearLen(); val ps = ditherPx(); val sh = if (sp == 0) 0f else fr(n * t); val pat = i("pattern")
@@ -230,7 +230,7 @@ fun GenReg.smearFx() {
         clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.SAND_BLOW, "Sand blow", D, "The element crumbles to sand that blows away, then gathers back.",
+        EffectType.SAND_BLOW, "Sand blow", D, "The element crumbles to sand that blows away, then gathers back.",
         listOf(length(0.6f), size("Clumps", 0.4f), speed("Times / loop", 1, 4, 1), seed(), tint(label = "Sand turns this color")) + dir(3),
         pass {
             val len = driftLen(); val sc = sandCell(); val e = erosion()
@@ -258,7 +258,7 @@ fun GenReg.smearFx() {
         colors = tip(0xFFD9B26A, "Sand color"), clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.GLITCH_DRAG, "Glitch drag", D, "Random bands of the element dragged out in steps, jumping glitch by glitch.",
+        EffectType.GLITCH_DRAG, "Glitch drag", D, "Random bands of the element dragged out in steps, jumping glitch by glitch.",
         listOf(length(0.6f), f("density", "Bands", 0f, 1f, 0.5f), size("Band width", 0.3f), speed("Glitches / loop", 1, 16, 6), seed(), n("steps", "Fade steps", 1, 8, 4, TrackHint.PLAIN), tint()) + dir(3),
         pass {
             val len = smearLen(0.05f, 0.5f); val bw = glitchBand(); val dens = p("density"); val stp = step(n)
@@ -279,7 +279,7 @@ fun GenReg.smearFx() {
         colors = tip(), clip = false, direction = FLAME_DIR,
     )
     fx(
-        ModType.INK_BLEED, "Ink bleed", D, "Wavering watery runs of color that pale and fade like wet ink.",
+        EffectType.INK_BLEED, "Ink bleed", D, "Wavering watery runs of color that pale and fade like wet ink.",
         listOf(length(0.5f), f("wobble", "Wobble", 0f, 1f, 0.5f), speed("Flows / loop", 0, 8, 1), seed(), tint(0.25f, "Color at the ends")) + dir(1),
         pass {
             val len = smearLen(); val sc = 0.06f * u; val sw = inkSway(); val sway = swayRows(sw[0], sw[1], sw[2])

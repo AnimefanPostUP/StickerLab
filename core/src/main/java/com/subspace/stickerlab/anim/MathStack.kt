@@ -81,11 +81,12 @@ object MathStack {
             if (type == VTYPE) {
                 val at = HashMap<String, V>()
                 val r by lazy {
-                    var v = v("a"); var value = len(v)
+                    var v = v("a"); var value = len(v); var four = width("a") == 4
                     for (s in steps) {
                         val x = sfx(s)
                         if (prop("off$x") == 1) { at[s] = v; continue }
-                        val (nv, nl) = with(NodeLib2) { vmath(prop("op$x"), v, v("b$x"), v("c$x"), f("scale$x"), f("angle$x")) }
+                        val (nv, nl) = with(NodeLib2) { vmath4(prop("op$x"), v, v("b$x"), v("c$x"), f("scale$x"), f("angle$x"), four, width("b$x") == 4, width("c$x") == 4) }
+                        four = four || extra(type, prop("op$x")).any { it != "scale" && it != "angle" && width(it + x) == 4 }
                         v = nv; value = nl
                         at[s] = v
                     }

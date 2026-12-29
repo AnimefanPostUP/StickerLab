@@ -2,7 +2,7 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.Bone
 import com.subspace.stickerlab.data.Joint
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.WeightMap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -16,11 +16,11 @@ import kotlin.math.abs
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WeightStrokeTest {
-    private val rig = Rig(
+    private val boneSystem = BoneSystem(
         joints = listOf(Joint("a", -0.15f, -0.2f), Joint("b", -0.15f, 0.3f), Joint("c", 0.15f, -0.2f), Joint("d", 0.15f, 0.3f)),
         bones = listOf(Bone("L", "a", "b"), Bone("R", "c", "d")),
     )
-    private val map = Weights.fromAuto(rig, -0.4f, -0.4f, 0.4f, 0.4f, 0.5f)
+    private val map = Weights.fromAuto(boneSystem, -0.4f, -0.4f, 0.4f, 0.4f, 0.5f)
     private val n = 256
     /** Two legs, 3 of 256 points apart, joined at the top. */
     private val mask = PictureMask(n, ByteArray(n * n) { if (it % n in 127..129 && it / n > 40) 0 else -1 }, 0.25f)
@@ -36,7 +36,7 @@ class WeightStrokeTest {
 
     @Test fun theSameHoweverFast() {
         for (op in WeightOp.entries) {
-            val slow = WeightStroke(map, rig, null); val fast = WeightStroke(map, rig, null)
+            val slow = WeightStroke(map, boneSystem, null); val fast = WeightStroke(map, boneSystem, null)
             line(slow, brush(op), 300, 0.1f, -0.15f, 0.1f, 0.25f); line(fast, brush(op), 5, 0.1f, -0.15f, 0.1f, 0.25f)
             val most = slow.f.indices.maxOf { abs(slow.f[it] - fast.f[it]) }
             assertTrue("$op: $most", most < 0.06f)
@@ -49,16 +49,16 @@ class WeightStrokeTest {
     }
 
     @Test fun itStaysOnItsSideOfTheGap() {
-        val before = WeightStroke(map, rig, mask)
+        val before = WeightStroke(map, boneSystem, mask)
         val rest = before.at(-0.015f, 0.1f, 2)
         for (op in WeightOp.entries) {
-            val st = WeightStroke(map, rig, mask)
+            val st = WeightStroke(map, boneSystem, mask)
             // R painted onto the left leg, the finger wandering far over to the right one and back
             for (i in 0..200) st.to(-0.05f + 0.15f * kotlin.math.sin(i / 200f * 3.14f), 0f + i / 200f * 0.25f, brush(op, 2))
             st.end(brush(op, 2))
             for (y in listOf(0.02f, 0.1f, 0.2f)) for (x in listOf(0.012f, 0.03f, 0.1f)) assertEquals("$op $x $y", before.at(x, y, 2), st.at(x, y, 2), 0f)
         }
-        val st = WeightStroke(map, rig, mask)
+        val st = WeightStroke(map, boneSystem, mask)
         line(st, brush(WeightOp.ADD, 2), 20, -0.02f, 0f, -0.02f, 0.2f)
         val edge = st.at(-0.015f, 0.1f, 2)
         println("at the edge: $rest -> $edge")
@@ -66,8 +66,8 @@ class WeightStrokeTest {
     }
 
     @Test fun colorsOfWhatChangedOnly() {
-        val st = WeightStroke(map, rig, null)
-        val pic = WeightPicture(st.map.res, st.channels, rig, null, null, 8, n)
+        val st = WeightStroke(map, boneSystem, null)
+        val pic = WeightPicture(st.map.res, st.channels, boneSystem, null, null, 8, n)
         pic.draw(st.f); st.changed()
         val t0 = System.nanoTime(); var ms = 0L
         for (i in 0..40) { st.to(-0.2f + i * 0.01f, 0.1f, brush()); st.changed()?.let { d -> pic.draw(st.f, d[0], d[1], d[2], d[3]) } }
@@ -76,16 +76,16 @@ class WeightStrokeTest {
         assertTrue("$ms", ms < 1500)
         st.end(brush()); val d = st.changed()
         val part = if (d != null) pic.draw(st.f, d[0], d[1], d[2], d[3]) else pic.draw(st.f, 0, 0, 0, 0)
-        assertTrue("as drawn whole", part.sameAs(WeightPicture(st.map.res, st.channels, rig, null, null, 8, n).draw(st.f)))
+        assertTrue("as drawn whole", part.sameAs(WeightPicture(st.map.res, st.channels, boneSystem, null, null, 8, n).draw(st.f)))
     }
 
     @Test fun theFalloffShapesIt() {
         fun set(curve: com.subspace.stickerlab.data.TimeCurve?): WeightStroke {
-            val st = WeightStroke(map, rig, null)
+            val st = WeightStroke(map, boneSystem, null)
             val b = if (curve == null) brush() else WeightStroke.Brush(1, WeightOp.ADD, 0.12f, 0.6f, true, 1f, curve)
             line(st, b, 40, 0.15f, -0.15f, 0.15f, 0.25f); return st
         }
-        val was = WeightStroke(map, rig, null)
+        val was = WeightStroke(map, boneSystem, null)
         fun gain(st: WeightStroke, x: Float) = st.at(x, 0.05f, 1) - was.at(x, 0.05f, 1)
         val hard = set(BrushFalloff.PRESETS.first { it.first == "Hard" }.second); val smooth = set(BrushFalloff.SMOOTH); val pointed = set(BrushFalloff.PRESETS.first { it.first == "Pointed" }.second)
         // near the rim: hard paints as in the middle, smooth little, pointed next to nothing

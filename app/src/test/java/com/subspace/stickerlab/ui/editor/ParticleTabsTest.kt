@@ -24,10 +24,12 @@ class ParticleTabsTest : RealEditor() {
         vm.edit { d -> d.copy(elements = d.elements + com.subspace.stickerlab.data.Element(id = id, kind = ElementKind.PARTICLES, name = "Dust")) }
         vm.select(id); prefs.update { it.copy(panelHeightDp = 560) }; idle(20)
         find("Element").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
-        click("General"); find("Browse"); find("Blending"); shot("ptabs-general.png")
+        click("General"); find("Browse"); shot("ptabs-general.png")
         // the name stands under the bar of icons; how particles blend is picked by pictures
         assertTrue(find("General", 1).boundsInRoot.top >= find("General").boundsInRoot.bottom)
         vm.editSel { it.copy(particles = it.particles + ("shape" to com.subspace.stickerlab.data.ParticleSpecs.SHAPES.indexOf("Heart").coerceAtLeast(1).toFloat())) }; idle(20)
+        // (how they blend is among the colors)
+        click("Visual"); click("Color"); find("Blending of the particles")
         click("Normal"); inMenu { click("Screen") }; assertEquals(2, com.subspace.stickerlab.data.particleBlendIndex(vm.ui.value.doc.element(id)!!))
         inMenu { click("Add") }; assertEquals(1, com.subspace.stickerlab.data.particleBlendIndex(vm.ui.value.doc.element(id)!!))
         inMenu { idle(60); shot("ptabs-blendmenu.png"); click("Add") }; shot("ptabs-blend.png")
@@ -70,18 +72,16 @@ class ParticleTabsTest : RealEditor() {
         drag(500f, 860f, 0f, -300f); assertEquals(groups, top("Behavior"), 0.5f); shot("ptabs-groups.png")
         click("Behavior"); find("Stretch"); assertTrue(top("Behavior") == groups && find("Stretch").boundsInRoot.top > groups)
         click("Trail"); find("Switch the trail on")
-        click("Visual"); find("Add a particle")
+        click("Visual"); click("Shape"); find("Add a particle")
         find("Add a particle"); find("Heart")
         shot("ptabs-visual.png")
         click("Color"); val modes = com.subspace.stickerlab.data.ParticleSpecs.COLOR_MODES
         click(modes[1]); inMenu { find("Each line is a particle"); click(modes[4]) }; assertEquals(4f, vm.ui.value.doc.element(id)!!.particle("colorMode"), 0f); inMenu { idle(60); shot("ptabs-colormenu.png"); click(modes[4]) }; shot("ptabs-color.png")
-        click("Shape")
         // the settings scroll, the bar stays
-        click("General"); idle(10)
-        val bar = top("General"); val browse = find("Browse").boundsInRoot
+        val bar = top("General"); val browse = find("Random color").boundsInRoot
         drag(browse.center.x, 860f, 0f, -300f)
         assertEquals(bar, top("General"), 0.5f)
-        assertTrue("$browse", nodes().none { text(it).startsWith("Browse") && it.boundsInRoot.top == browse.top && !it.boundsInRoot.isEmpty })
+        assertTrue("$browse", nodes().none { text(it) == "Random color" && it.boundsInRoot.top == browse.top && !it.boundsInRoot.isEmpty })
         shot("ptabs-scrolled.png")
         click("Anchor"); find("Anchor", 1)
         click("Transform"); find("Scale X")

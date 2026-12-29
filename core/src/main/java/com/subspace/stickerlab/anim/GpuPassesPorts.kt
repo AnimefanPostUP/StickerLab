@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -62,9 +62,9 @@ bool opf(float ix, float iy, float s) {
     return a8(blockAvg(g.x, g.y, s)) >= 128.0;
 }"""
 
-    val PORTS: Map<ModType, Port> = mapOf(
+    val PORTS: Map<EffectType, Port> = mapOf(
         // ---- GenFxStyle ----
-        ModType.CROSS_STITCH to Port("""
+        EffectType.CROSS_STITCH to Port("""
     float s = A.x;
     float ix = floor(x / s); float iy = floor(y / s);
     float4 cc = blockAvg(ix * s, iy * s, s);
@@ -85,7 +85,7 @@ bool opf(float ix, float iy, float s) {
             f4("A", g.cellPx(0.008f, 0.05f, 4).toFloat(), if (g.sp == 0) 2f else g.rev.first * 1.05f, g.i("stitch").toFloat(), 0.17f * g.p("thread"))
             color4("B", g.col("fabric"))
         },
-        ModType.TOY_BRICKS to Port("""
+        EffectType.TOY_BRICKS to Port("""
     float s = A.x;
     float ix = floor(x / s); float iy = floor(y / s);
     float4 c0 = blockAvg(ix * s, iy * s, s);
@@ -101,7 +101,7 @@ bool opf(float ix, float iy, float s) {
     return o4(cc * k, 1.0);""") { g ->
             f4("A", g.cellPx(0.015f, 0.08f, 6).toFloat(), g.i("studs").toFloat())
         },
-        ModType.KNIT to Port("""
+        EffectType.KNIT to Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float s = A.x; float sh = A.y;
@@ -119,7 +119,7 @@ bool opf(float ix, float iy, float s) {
             val s = g.cellPx(0.01f, 0.05f, 5)
             f4("A", s.toFloat(), max(4, (s * 0.8f).roundToInt()).toFloat(), g.i("pattern").toFloat())
         },
-        ModType.POINTILLISM to Port("""
+        EffectType.POINTILLISM to Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float s = A.x;
@@ -140,7 +140,7 @@ bool opf(float ix, float iy, float s) {
             f4("A", g.cellPx(0.006f, 0.035f, 3).toFloat(), if (g.sp == 0) 0f else g.step(g.n).toFloat(), g.i("shape").toFloat(), 0.36f * g.p("fill") * g.p("fill"))
             color4("B", g.col("paper"))
         },
-        ModType.BRUSH_STROKES to Port("""
+        EffectType.BRUSH_STROKES to Port("""
     float4 c0 = float4(content.eval(p));
     if (c0.a < 0.5 / 255.0) return half4(0);
     float nz = gnoise(x / A.y, y / A.y, A.z * 13.0);
@@ -158,7 +158,7 @@ bool opf(float ix, float iy, float s) {
             f4("A", (0.005f + g.p("length") * 0.04f) * g.u, (0.05f + g.p("size") * 0.4f) * g.u, if (g.sp == 0) 0f else g.step(g.n).toFloat(), g.i("flow").toFloat())
             f4("B", Math.toRadians(g.p("angle").toDouble()).toFloat())
         },
-        ModType.CMYK_HALFTONE to Port("""
+        EffectType.CMYK_HALFTONE to Port("""
     float4 c0 = here(p);
     if (none(c0)) return half4(0);
     float3 o = float3(1.0);
@@ -173,7 +173,7 @@ bool opf(float ix, float iy, float s) {
             f4("B", Math.cos(angs[0]).toFloat(), Math.cos(angs[1]).toFloat(), Math.cos(angs[2]).toFloat(), Math.cos(angs[3]).toFloat())
             f4("C", Math.sin(angs[0]).toFloat(), Math.sin(angs[1]).toFloat(), Math.sin(angs[2]).toFloat(), Math.sin(angs[3]).toFloat())
         },
-        ModType.STIPPLE to Port("""
+        EffectType.STIPPLE to Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float s = A.x;
@@ -189,7 +189,7 @@ bool opf(float ix, float iy, float s) {
             f4("A", g.cellPx(0.004f, 0.025f, 3).toFloat(), if (g.sp == 0) 0f else g.step(g.n).toFloat(), b(g.p("own") > 0.5f), 0.32f * g.p("fill"))
             color4("B", g.col("ink")); color4("C", g.col("paper"))
         },
-        ModType.PIXEL_ART to Port("""
+        EffectType.PIXEL_ART to Port("""
     float s = A.x; float lv = A.y - 1.0;
     float2 g0 = start(s);
     float ix = floor((x - g0.x) / s); float iy = floor((y - g0.y) / s);
@@ -208,7 +208,7 @@ bool opf(float ix, float iy, float s) {
             f4("C", if (g.p("gaps") <= 0f) 0f else max(1, (g.p("gaps") * s * 0.3f).roundToInt()).toFloat())
             color4("B", g.col("outline"))
         },
-        ModType.POP_QUAD to Port("""
+        EffectType.POP_QUAD to Port("""
     float per = A.y; float row = per > 3.5 ? 1.0 : per;
     float bl = bnd.x; float bt = bnd.y; float hw = (bnd.z - bnd.x) / per; float hh = (bnd.w - bnd.y) / per;
     float qx = floor((x + 0.5 - bl) / hw); float qy = floor((y + 0.5 - bt) / hh);
@@ -222,7 +222,7 @@ bool opf(float ix, float iy, float s) {
     return o4(mix(popPal(pk, 2.0), float3(1.0), 0.6), 1.0);""", POP_PAL) { g ->
             f4("A", if (g.sp == 0) 0f else g.step(g.n * 4).toFloat(), g.i("layout").coerceIn(0, 2) + 2f)
         },
-        ModType.LOW_POLY to Port("""
+        EffectType.LOW_POLY to Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float s = A.x;
@@ -242,7 +242,7 @@ bool opf(float ix, float iy, float s) {
     return o4(v.rgb * k, c.a);""") { g ->
             f4("A", g.cellPx(0.015f, 0.1f, 6).toFloat(), g.p("edges") * 0.09f)
         },
-        ModType.RUBBER_STAMP to Port("""
+        EffectType.RUBBER_STAMP to Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float wear = gnoise(x / A.z, y / A.z, A.y * 7.0) * 0.6 + ghash(x, y, A.y) * 0.4;
@@ -253,7 +253,7 @@ bool opf(float ix, float iy, float s) {
             f4("A", g.p("threshold"), if (g.sp == 0) 0f else g.step(g.n).toFloat(), g.u / 60f * g.p("grain"))
             color4("B", g.col("ink"))
         },
-        ModType.BLUEPRINT to Port("""
+        EffectType.BLUEPRINT to Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     bool vx = abs(fract(x / A.x) - 0.5) > 0.47; bool vy = abs(fract(y / A.x) - 0.5) > 0.47;
@@ -264,7 +264,7 @@ bool opf(float ix, float iy, float s) {
             f4("A", (0.02f + g.p("grid") * 0.1f) * g.u, g.i("major").toFloat())
             color4("B", g.col("paper")); color4("C", g.col("line"))
         },
-        ModType.CHALK to Port("""
+        EffectType.CHALK to Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float grain = 0.55 + 0.45 * gnoise((x * C.x + y * C.y) / (A.x * 2.0), (y * C.x - x * C.y) / (A.x * 6.0), 3.0 + C.z * 13.0) * ghash(x, y, 1.0 + C.z * 13.0);
@@ -276,7 +276,7 @@ bool opf(float ix, float iy, float s) {
             val a = Math.toRadians(g.p("angle").toDouble())
             f4("C", Math.cos(a).toFloat(), Math.sin(a).toFloat(), if (g.sp == 0) 0f else g.step(g.n).toFloat())
         },
-        ModType.CONTOUR_LINES to Port("""
+        EffectType.CONTOUR_LINES to Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float l = blurLum(x, y, A.z, 0.0);
@@ -290,7 +290,7 @@ bool opf(float ix, float iy, float s) {
             f4("B", g.i("look").toFloat())
             color4("C", g.col("paper")); color4("ic", g.col("ink"))
         },
-        ModType.INK_WASH to Port("""
+        EffectType.INK_WASH to Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float l = blurLum(x, y, A.x, 0.0);
@@ -302,7 +302,7 @@ bool opf(float ix, float iy, float s) {
         },
 
         // ---- GenFx5 ----
-        ModType.POCKET_LCD to Port("""
+        EffectType.POCKET_LCD to Port("""
     float s = A.x;
     float4 v = blockAvg(floor(x / s) * s, floor(y / s) * s, s);
     if (a8(v) < 60.0) return half4(0);
@@ -315,7 +315,7 @@ bool opf(float ix, float iy, float s) {
             val s = (2f + g.p("size") * 0.03f * g.u).toInt().coerceAtLeast(2)
             f4("A", s.toFloat(), b(g.i("grid") == 1), max(1, s / 6).toFloat(), 0.6f + g.amt * 0.8f)
         },
-        ModType.TELETEXT to Port("""
+        EffectType.TELETEXT to Port("""
     float s = A.x; float i = floor(x / s); float j = floor(y / s);
     float4 v = blockAvg(i * s, j * s, s);
     if (a8(v) < 100.0) return half4(0);
@@ -330,7 +330,7 @@ bool opf(float ix, float iy, float s) {
             f4("B", g.i("level").toFloat(), b(g.i("apart") == 1), max(1, s / 5).toFloat())
             color4("ink", g.col("ink")); color4("paper", g.col("paper"))
         },
-        ModType.DOT_MATRIX to Port("""
+        EffectType.DOT_MATRIX to Port("""
     float s = A.x; if (C.y > 0.5 && mod(floor(y / s), 2.0) > 0.5) x = min(wh.x - 1.0, x + floor(s / 2.0));
     float4 v = blockAvg(floor(x / s) * s, floor(y / s) * s, s);
     if (a8(v) < 60.0) return half4(0);
@@ -345,7 +345,7 @@ bool opf(float ix, float iy, float s) {
             f4("C", g.p("dot"), b(g.i("stagger") == 1))
             color4("B", g.col("color")); color4("board", g.col("board"))
         },
-        ModType.SPIN_BLUR to Port("""
+        EffectType.SPIN_BLUR to Port("""
     float dx = x + 0.5 - ctr.x; float dy = y + 0.5 - ctr.y;
     float4 acc = float4(0.0);
     for (int k = 0; k < 10; k++) {
@@ -357,7 +357,7 @@ bool opf(float ix, float iy, float s) {
     return o4(acc.rgb / acc.a, floor(acc.a * 255.0 / 10.0) / 255.0);""") { g ->
             f4("A", g.amt * (if (g.sp == 0) 1f else g.pulse()), g.p("inner") * g.rad, when (g.i("side")) { 1 -> 1f; 2 -> 0f; else -> 0.5f })
         },
-        ModType.SIGNAL_LOSS to Port("""
+        EffectType.SIGNAL_LOSS to Port("""
     float4 bd = float4(-1.0); float v = A.z > 0.5 ? x : y;
     for (int k = 0; k < 8; k++) {
         if (float(k) >= A.x) break;
@@ -382,7 +382,7 @@ bool opf(float ix, float iy, float s) {
         },
 
         // ---- GenFxColor ----
-        ModType.ANAGLYPH to Port("""
+        EffectType.ANAGLYPH to Port("""
     float4 ca = smp(x + 0.5 + A.x, y + 0.5 + A.y); float4 cb = smp(x + 0.5 - A.x, y + 0.5 - A.y);
     float al = max(a8(ca), a8(cb));
     if (al < 0.5) return half4(0);
@@ -395,7 +395,7 @@ bool opf(float ix, float iy, float s) {
         },
 
         // ---- GenFxLight ----
-        ModType.HALFTONE_SHADOW to Port("""
+        EffectType.HALFTONE_SHADOW to Port("""
     if (a8(at(tr(x - A.x), tr(y - A.y))) < 128.0) return half4(0);
     float rx = C.z > 0.5 ? (x + y) * 0.7071 / A.z : (x * C.x + y * C.y) / A.z;
     float ry = C.z > 0.5 ? (x - y) * 0.7071 / A.z : (x * C.y - y * C.x) / A.z;
@@ -417,7 +417,7 @@ bool opf(float ix, float iy, float s) {
         },
 
         // ---- GenFxMeme ----
-        ModType.PIXEL_CENSOR to Port("""
+        EffectType.PIXEL_CENSOR to Port("""
     float4 c0 = float4(content.eval(p));
     float bs = B.x;
     float bx = A.x + floor((x - A.x) / bs) * bs; float by = A.y + floor((y - A.y) / bs) * bs;
@@ -438,7 +438,7 @@ bool opf(float ix, float iy, float s) {
         },
 
         // ---- GenFxTransition ----
-        ModType.PIXEL_RESOLVE to Port("""
+        EffectType.PIXEL_RESOLVE to Port("""
     if (A.x <= 0.001) return half4(0);
     float bs = A.y;
     if (A.z > 0.5) {

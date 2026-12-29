@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -34,11 +34,11 @@ fun Gx.t2Ext(ca: Float, sa: Float) = (bounds.width() * abs(ca) + bounds.height()
 private fun grown(from: Int, dn: Float) = when (from) { 0 -> dn; 1 -> 1f - dn; else -> 0.5f }
 
 fun GenReg.trans2Fx() {
-    val T = ModGroup.TRANSITION
+    val T = EffectGroup.TRANSITION
 
     // 21 ---------------------------------------------------------------
     fx(
-        ModType.INK_DROPS_REVEAL, "Ink drops reveal", T, "Ink blots spread and merge to show the element.",
+        EffectType.INK_DROPS_REVEAL, "Ink drops reveal", T, "Ink blots spread and merge to show the element.",
         reveal(n("drops", "Drops", 2, 16, 7, TrackHint.PLAIN), size("Edge wobble", 0.4f), seed(), soft(), f("late", "One after another", 0f, 0.9f, 0.5f), wide(), wayShapes()),
         viewWipe { f, s ->
             val nd = i("drops").coerceIn(1, 16)
@@ -65,7 +65,7 @@ fun GenReg.trans2Fx() {
 
     // 22 ---------------------------------------------------------------
     fx(
-        ModType.COFFEE_STAIN_REVEAL, "Coffee stain reveal", T, "Stain rings creep outward and fill.",
+        EffectType.COFFEE_STAIN_REVEAL, "Coffee stain reveal", T, "Stain rings creep outward and fill.",
         reveal(size("Ring width", 0.35f), f("wobble", "Wobble", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft(), n("rings", "Stain rings", 1, 6, 2, TrackHint.PLAIN), wide(), wayAround()),
         viewWipe { f, s ->
             val rw = (0.01f + p("size") * 0.05f) * u
@@ -88,7 +88,7 @@ fun GenReg.trans2Fx() {
 
     // 23 ---------------------------------------------------------------
     fx(
-        ModType.FROST_GROWTH_REVEAL, "Frost growth reveal", T, "Ice-crystal branches spread over the glass to show the element.",
+        EffectType.FROST_GROWTH_REVEAL, "Frost growth reveal", T, "Ice-crystal branches spread over the glass to show the element.",
         reveal(size("Crystal size", 0.4f), seed(), soft(), ch("grow", "Grows from", 0, "The center", "The edges", "All over"), f("fine", "Fine crystals", 0.1f, 1f, 0.35f, TrackHint.WIDTH), wide(), goesOut()),
         viewWipe { f, s ->
             val cs = (0.06f + p("size") * 0.25f) * u
@@ -108,7 +108,7 @@ fun GenReg.trans2Fx() {
 
     // 24 ---------------------------------------------------------------
     fx(
-        ModType.VINE_GROWTH_REVEAL, "Vine growth reveal", T, "Vines crawl outward, leaving the picture behind them.",
+        EffectType.VINE_GROWTH_REVEAL, "Vine growth reveal", T, "Vines crawl outward, leaving the picture behind them.",
         reveal(n("vines", "Vines", 3, 16, 7, TrackHint.PLAIN), f("curl", "Curl", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft(), f("thick", "Vine thickness", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("wave", "Curl length", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), wayAround()),
         viewWipe { f, s ->
             val nv = i("vines").coerceAtLeast(1)
@@ -136,7 +136,7 @@ fun GenReg.trans2Fx() {
 
     // 25 ---------------------------------------------------------------
     fx(
-        ModType.CRACK_OPEN_REVEAL, "Crack open reveal", T, "Cracks spread then the plates fall away.",
+        EffectType.CRACK_OPEN_REVEAL, "Crack open reveal", T, "Cracks spread then the plates fall away.",
         reveal(size("Plate size", 0.4f), seed(), soft(), ch("grow", "Grows from", 0, "The center", "The edges", "All over"), f("crack", "Crack width", 0f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), goesOut()),
         viewWipe { f, s ->
             val cs = (0.08f + p("size") * 0.3f) * u
@@ -160,7 +160,7 @@ fun GenReg.trans2Fx() {
 
     // 26 ---------------------------------------------------------------
     fx(
-        ModType.BURN_EDGE_REVEAL, "Burn edge reveal", T, "A glowing char line eats a blank paper layer away.",
+        EffectType.BURN_EDGE_REVEAL, "Burn edge reveal", T, "A glowing char line eats a blank paper layer away.",
         reveal(ang("angle", "Direction", -90f), size("Raggedness", 0.5f), seed(), soft(), f("patch", "Patch size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("fine", "Fine tatters", 0f, 1f, 0.15f), goesOut()),
         viewWipe { f, s ->
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
@@ -179,7 +179,7 @@ fun GenReg.trans2Fx() {
 
     // 27 ---------------------------------------------------------------
     fx(
-        ModType.WATER_FILL_REVEAL, "Water fill reveal", T, "Water rises with a wavy surface, showing the image under it.",
+        EffectType.WATER_FILL_REVEAL, "Water fill reveal", T, "Water rises with a wavy surface, showing the image under it.",
         reveal(size("Wave height", 0.35f), n("waves", "Waves across", 1, 8, 3, TrackHint.PLAIN), n("slosh", "Slosh / loop", 0, 4, 1, TrackHint.PLAIN), soft(), fromBottom("Rises from"), f("chop", "Choppiness", 0f, 1f, 0.4f), goesOut()),
         viewWipe { f, s ->
             val amp = (0.01f + p("size") * 0.08f) * u
@@ -196,7 +196,7 @@ fun GenReg.trans2Fx() {
 
     // 28 ---------------------------------------------------------------
     fx(
-        ModType.SAND_POUR_REVEAL, "Sand pour reveal", T, "Sand pours down and settles to form the picture.",
+        EffectType.SAND_POUR_REVEAL, "Sand pour reveal", T, "Sand pours down and settles to form the picture.",
         reveal(size("Grain size", 0.3f), f("slope", "Pile slope", 0.2f, 1.5f, 0.6f, TrackHint.PLAIN), seed(), soft(), fromBottom("Piles up from"), f("side", "Pours at (side)", -1f, 1f, 0f), f("stream", "Stream width", 0f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), goesOut()),
         viewWipe { f, s ->
             val gs = (0.004f + p("size") * 0.02f) * u
@@ -218,7 +218,7 @@ fun GenReg.trans2Fx() {
 
     // 29 ---------------------------------------------------------------
     fx(
-        ModType.MOLD_SPREAD_REVEAL, "Mold spread reveal", T, "Fuzzy patches spread to reveal.",
+        EffectType.MOLD_SPREAD_REVEAL, "Mold spread reveal", T, "Fuzzy patches spread to reveal.",
         reveal(size("Patch size", 0.4f), f("fuzz", "Fuzz", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft(), order("All over"), wide(), wayShapes()),
         viewWipe { f, s ->
             val cs = (0.08f + p("size") * 0.3f) * u
@@ -235,7 +235,7 @@ fun GenReg.trans2Fx() {
 
     // 30 ---------------------------------------------------------------
     fx(
-        ModType.SMOKE_CLEAR_REVEAL, "Smoke clear reveal", T, "A cloud of smoke drifts off to uncover the image.",
+        EffectType.SMOKE_CLEAR_REVEAL, "Smoke clear reveal", T, "A cloud of smoke drifts off to uncover the image.",
         reveal(size("Smoke scale", 0.5f), ang("angle", "Drift direction", 0f), seed(), soft(0.5f), f("rise", "Rises", -2f, 3f, 1f), wide("Stretch"), goesOut()),
         viewWipe { f, _ ->
             val sc = (0.15f + p("size") * 0.6f) * rad
@@ -252,7 +252,7 @@ fun GenReg.trans2Fx() {
 
     // 31 ---------------------------------------------------------------
     fx(
-        ModType.CLOUD_PART_REVEAL, "Cloud part reveal", T, "Two cloud banks open to show the element.",
+        EffectType.CLOUD_PART_REVEAL, "Cloud part reveal", T, "Two cloud banks open to show the element.",
         reveal(ch("dir", "Opening", 0, "Sideways", "Up and down"), size("Puff size", 0.4f), seed(), soft(), turned("Tilt"), wayAround()),
         viewWipe { f, s ->
             val vert = i("dir") == 1
@@ -272,7 +272,7 @@ fun GenReg.trans2Fx() {
 
     // 32 ---------------------------------------------------------------
     fx(
-        ModType.WET_PAINT_REVEAL, "Wet paint reveal", T, "Paint drips down, uncovering the element.",
+        EffectType.WET_PAINT_REVEAL, "Wet paint reveal", T, "Paint drips down, uncovering the element.",
         reveal(size("Drip width", 0.3f), f("drip", "Drip length", 0f, 1f, 0.5f, TrackHint.PLAIN), seed(), soft(), fromTop("Runs from"), f("thick", "Drip thickness", 0.3f, 1.4f, 1f, TrackHint.WIDTH, "×%.2f"), goesOut()),
         viewWipe { f, s ->
             val cw = (0.04f + p("size") * 0.15f) * u
@@ -294,7 +294,7 @@ fun GenReg.trans2Fx() {
 
     // 33 ---------------------------------------------------------------
     fx(
-        ModType.LEAF_FALL_REVEAL, "Leaf fall reveal", T, "A pile of leaves blows away.",
+        EffectType.LEAF_FALL_REVEAL, "Leaf fall reveal", T, "A pile of leaves blows away.",
         reveal(size("Leaf size", 0.35f), seed(), soft(), fromLeft("Wind from"), f("leaf", "Leaf width", 0.25f, 1f, 0.62f, TrackHint.WIDTH), f("spin", "Tumbling", -8f, 8f, 3f), goesOut()),
         viewWipe { f, s ->
             val cs = (0.05f + p("size") * 0.2f) * u
@@ -326,7 +326,7 @@ fun GenReg.trans2Fx() {
 
     // 34 ---------------------------------------------------------------
     fx(
-        ModType.SNOW_MELT_REVEAL, "Snow melt reveal", T, "Snow cover melts in blotches.",
+        EffectType.SNOW_MELT_REVEAL, "Snow melt reveal", T, "Snow cover melts in blotches.",
         reveal(size("Blotch size", 0.5f), seed(), soft(), f("edge", "Edges melt first", 0f, 5f, 1f, format = "×%.1f"), wide(), wayShapes()),
         viewWipe { f, s ->
             val sc = (0.1f + p("size") * 0.5f) * rad
@@ -345,7 +345,7 @@ fun GenReg.trans2Fx() {
 
     // 35 ---------------------------------------------------------------
     fx(
-        ModType.BUBBLE_BURST_REVEAL, "Bubble burst reveal", T, "A layer of bubbles pops, revealing the element.",
+        EffectType.BUBBLE_BURST_REVEAL, "Bubble burst reveal", T, "A layer of bubbles pops, revealing the element.",
         reveal(size("Bubble size", 0.3f), seed(), soft(), order("All over"), f("pop", "Pop time", 0.3f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), wide(), wayShapes()),
         viewWipe { f, s ->
             val cs = (0.04f + p("size") * 0.2f) * u; val order = i("order")
@@ -364,7 +364,7 @@ fun GenReg.trans2Fx() {
 
     // 36 ---------------------------------------------------------------
     fx(
-        ModType.OIL_SPILL_REVEAL, "Oil spill reveal", T, "A black slick retreats in smooth lobes.",
+        EffectType.OIL_SPILL_REVEAL, "Oil spill reveal", T, "A black slick retreats in smooth lobes.",
         reveal(n("lobes", "Lobes", 2, 9, 5, TrackHint.PLAIN), seed(), soft(), f("deep", "Lobe depth", 0f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("spin", "Turns while opening", -6f, 6f, 1.2f), wide(), wayAround()),
         viewWipe { f, s ->
             val nl = i("lobes").coerceAtLeast(1).toFloat()
@@ -385,7 +385,7 @@ fun GenReg.trans2Fx() {
 
     // 37 ---------------------------------------------------------------
     fx(
-        ModType.MOSS_CREEP_REVEAL, "Moss creep reveal", T, "Green patches spread across, showing the picture in them.",
+        EffectType.MOSS_CREEP_REVEAL, "Moss creep reveal", T, "Green patches spread across, showing the picture in them.",
         reveal(ang("angle", "Direction", 0f), size("Clump size", 0.35f), seed(), soft(), f("lead", "Straight front", 0f, 0.95f, 0.5f), goesOut()),
         viewWipe { f, s ->
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
@@ -404,7 +404,7 @@ fun GenReg.trans2Fx() {
 
     // 38 ---------------------------------------------------------------
     fx(
-        ModType.LAVA_FLOW_REVEAL, "Lava flow reveal", T, "A glowing flow advances and cools to the image.",
+        EffectType.LAVA_FLOW_REVEAL, "Lava flow reveal", T, "A glowing flow advances and cools to the image.",
         reveal(ang("angle", "Flow direction", 90f), size("Tongue width", 0.4f), seed(), soft(), f("tongue", "Tongue length", 0f, 1f, 0.35f, TrackHint.HEIGHT), goesOut()),
         viewWipe { f, s ->
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
@@ -423,7 +423,7 @@ fun GenReg.trans2Fx() {
 
     // 39 ---------------------------------------------------------------
     fx(
-        ModType.RIPPLE_DISSOLVE, "Ripple dissolve", T, "Ripples across the surface fade the picture in.",
+        EffectType.RIPPLE_DISSOLVE, "Ripple dissolve", T, "Ripples across the surface fade the picture in.",
         reveal(n("rings", "Ripples", 2, 16, 6, TrackHint.PLAIN), ch("shape", "Ripple shape", 0, *SHAPE_METRICS), f("wob", "Ripple strength", 0f, 1f, 0.3f), n("run", "Waves pass by", -8, 8, 3, TrackHint.PLAIN), wide(), wayAround()),
         viewWipe { f, _ ->
             val far = t2Far()
@@ -441,7 +441,7 @@ fun GenReg.trans2Fx() {
 
     // 40 ---------------------------------------------------------------
     fx(
-        ModType.GRAIN_FADE, "Grain fade", T, "Film grain thickens into the image.",
+        EffectType.GRAIN_FADE, "Grain fade", T, "Film grain thickens into the image.",
         reveal(size("Grain size", 0.2f), n("flick", "Flicker / loop", 0, 48, 24, TrackHint.PLAIN), seed(), order("All over"), wide("Grain stretch")),
         viewWipe { f, _ ->
             val gs = max(1f, (0.003f + p("size") * 0.015f) * u)
@@ -456,7 +456,7 @@ fun GenReg.trans2Fx() {
 
     // 58 ---------------------------------------------------------------
     fx(
-        ModType.TETRIS_DROP, "Tetris drop", T, "Block-shaped pieces fall into place.",
+        EffectType.TETRIS_DROP, "Tetris drop", T, "Block-shaped pieces fall into place.",
         reveal(size("Block size", 0.3f), seed(), soft(), fromBottom("Piles up from"), f("row", "Row by row", 0f, 1f, 0.75f), goesOut()),
         viewWipe { f, s ->
             val cs = (0.03f + p("size") * 0.12f) * u
@@ -487,7 +487,7 @@ fun GenReg.trans2Fx() {
 
     // 59 ---------------------------------------------------------------
     fx(
-        ModType.DOMINO_CASCADE, "Domino cascade reveal", T, "Dominoes topple to uncover the picture.",
+        EffectType.DOMINO_CASCADE, "Domino cascade reveal", T, "Dominoes topple to uncover the picture.",
         reveal(size("Domino width", 0.3f), soft(), fromLeft("Falls from"), f("tall", "Domino height", 1f, 6f, 2.5f, TrackHint.HEIGHT, "×%.1f"), goesOut()),
         viewWipe { f, s ->
             val cw = (0.03f + p("size") * 0.12f) * u; val rh = cw * p("tall")
@@ -513,7 +513,7 @@ fun GenReg.trans2Fx() {
 
     // 60 ---------------------------------------------------------------
     fx(
-        ModType.ZIPPER_OPEN, "Zipper open", T, "A zipper pulls open across the element.",
+        EffectType.ZIPPER_OPEN, "Zipper open", T, "A zipper pulls open across the element.",
         reveal(size("Teeth size", 0.3f), soft(), fromTop("Opens from"), f("open", "Opening width", 0.15f, 2f, 0.5f, TrackHint.WIDTH), goesOut()),
         viewWipe { f, s ->
             val ta = (0.008f + p("size") * 0.03f) * u; val tp = ta * 2.5f; val spr = p("open")
@@ -530,7 +530,7 @@ fun GenReg.trans2Fx() {
 
     // 61 ---------------------------------------------------------------
     fx(
-        ModType.DATA_STREAM_IN, "Data stream in", T, "Columns of characters resolve into the image.",
+        EffectType.DATA_STREAM_IN, "Data stream in", T, "Columns of characters resolve into the image.",
         reveal(size("Character size", 0.3f), n("flick", "Changes / loop", 0, 48, 12, TrackHint.PLAIN), seed(), fromTop("Streams from"), f("trail", "Trail length", 0.05f, 1.5f, 0.35f, TrackHint.HEIGHT), goesOut()),
         viewWipe { f, _ ->
             val cw = (0.02f + p("size") * 0.08f) * u; val chh = cw * 1.4f
@@ -559,7 +559,7 @@ fun GenReg.trans2Fx() {
 
     // 62 ---------------------------------------------------------------
     fx(
-        ModType.SCANLINE_FILL, "Scanline fill", T, "Lines fill one after another, top to bottom.",
+        EffectType.SCANLINE_FILL, "Scanline fill", T, "Lines fill one after another, top to bottom.",
         reveal(size("Line height", 0.15f), soft(), fromTop("Starts at"), ch("run", "Lines run", 0, "All the same way", "Back and forth", "From the middle"), goesOut()),
         viewWipe { f, s ->
             val lh = max(1f, (0.006f + p("size") * 0.04f) * u)
@@ -579,7 +579,7 @@ fun GenReg.trans2Fx() {
 
     // 63 ---------------------------------------------------------------
     fx(
-        ModType.PIXEL_RAIN_REVEAL, "Pixel rain reveal", T, "Pixels fall into position column by column.",
+        EffectType.PIXEL_RAIN_REVEAL, "Pixel rain reveal", T, "Pixels fall into position column by column.",
         reveal(size("Pixel size", 0.25f), seed(), fromTop("Falls from"), ch("order", "Columns", 0, "Left to right", "Right to left", "From the middle", "Random"), goesOut()),
         viewWipe { f, _ ->
             val cs = (0.02f + p("size") * 0.1f) * u
@@ -613,7 +613,7 @@ fun GenReg.trans2Fx() {
 
     // 64 ---------------------------------------------------------------
     fx(
-        ModType.BINARY_RESOLVE, "Binary resolve", T, "Zeros and ones settle into the picture.",
+        EffectType.BINARY_RESOLVE, "Binary resolve", T, "Zeros and ones settle into the picture.",
         reveal(size("Digit size", 0.3f), n("flick", "Flips / loop", 0, 48, 12, TrackHint.PLAIN), seed(), order("All over"), ch("glyph", "Characters", 0, "0 and 1", "+ and −", "Blocks")),
         viewWipe { f, _ ->
             val cw = (0.02f + p("size") * 0.08f) * u; val chh = cw * 1.4f
@@ -646,7 +646,7 @@ fun GenReg.trans2Fx() {
 
     // 65 ---------------------------------------------------------------
     fx(
-        ModType.BUFFERING_REVEAL, "Buffering reveal", T, "A spinner stalls, then the picture jumps in.",
+        EffectType.BUFFERING_REVEAL, "Buffering reveal", T, "A spinner stalls, then the picture jumps in.",
         reveal(n("dots", "Dots", 5, 12, 8, TrackHint.PLAIN), n("turns", "Spins", 1, 6, 3, TrackHint.PLAIN), soft(), ch("spin", "Spin direction", 0, "Clockwise", "Counterclockwise"), f("ring", "Spinner size", 0.3f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("dot", "Dot size", 0.3f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f")),
         viewWipe { f, s ->
             val nd = i("dots").coerceAtLeast(1)
@@ -670,7 +670,7 @@ fun GenReg.trans2Fx() {
 
     // 67 ---------------------------------------------------------------
     fx(
-        ModType.INTERLACED_LOAD, "Interlaced GIF load", T, "Every 8th row appears first and others fill in.",
+        EffectType.INTERLACED_LOAD, "Interlaced GIF load", T, "Every 8th row appears first and others fill in.",
         reveal(size("Row height", 0.15f), fromTop("Loads from"), goesOut()),
         viewWipe { f, _ ->
             val lh = max(1f, (0.004f + p("size") * 0.025f) * u)
@@ -691,7 +691,7 @@ fun GenReg.trans2Fx() {
 
     // 69 ---------------------------------------------------------------
     fx(
-        ModType.STATIC_RESOLVE, "Static resolve", T, "TV static clears into the element.",
+        EffectType.STATIC_RESOLVE, "Static resolve", T, "TV static clears into the element.",
         reveal(size("Noise size", 0.15f), n("fps", "Frames / loop", 4, 48, 24, TrackHint.PLAIN), n("roll", "Rolling bands / loop", 0, 4, 1, TrackHint.PLAIN), seed(), f("band", "Band strength", 0f, 3f, 1f, format = "×%.1f"), wide("Grain stretch")),
         viewWipe { f, _ ->
             val gs = max(1f, (0.004f + p("size") * 0.02f) * u)
@@ -711,7 +711,7 @@ fun GenReg.trans2Fx() {
 
     // 72 ---------------------------------------------------------------
     fx(
-        ModType.TELEPORT_BEAM, "Teleport beam", T, "A bright beam sweeps down, materializing the element.",
+        EffectType.TELEPORT_BEAM, "Teleport beam", T, "A bright beam sweeps down, materializing the element.",
         reveal(size("Beam width", 0.3f), n("fps", "Sparkle frames / loop", 0, 48, 24, TrackHint.PLAIN), seed(), soft(), fromTop("Sweeps from"), f("zone", "Sparkle length", 0.02f, 1f, 0.25f, TrackHint.HEIGHT), f("grain", "Sparkle size", 0.5f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), goesOut()),
         viewWipe { f, s ->
             val bt = (0.004f + p("size") * 0.02f) * u
@@ -736,7 +736,7 @@ fun GenReg.trans2Fx() {
 
     // 73 ---------------------------------------------------------------
     fx(
-        ModType.DEMATERIALIZE, "Dematerialize", T, "The element dissolves into sparkling particles and fades.",
+        EffectType.DEMATERIALIZE, "Dematerialize", T, "The element dissolves into sparkling particles and fades.",
         reveal(size("Particle size", 0.2f), n("twinkle", "Twinkles / loop", 0, 8, 3, TrackHint.PLAIN), seed(), soft(), ch("shape", "Particle shape", 0, *SHAPE_METRICS), order("In clouds"), wayShapes()),
         viewWipe { f, s ->
             val cs = (0.015f + p("size") * 0.06f) * u
@@ -765,7 +765,7 @@ fun GenReg.trans2Fx() {
 
     // 77 ---------------------------------------------------------------
     fx(
-        ModType.TYPEWRITER_STAMP_IN, "Typewriter stamp in", T, "Stamps hit one by one, building the image.",
+        EffectType.TYPEWRITER_STAMP_IN, "Typewriter stamp in", T, "Stamps hit one by one, building the image.",
         reveal(size("Stamp size", 0.3f), seed(), soft(), ch("order", "Order", 0, "Line by line", "Column by column", "Back and forth", "Random"), f("jit", "Crooked", 0f, 5f, 1f, format = "×%.1f"), goesOut()),
         viewWipe { f, s ->
             val cw = (0.04f + p("size") * 0.2f) * u; val chh = cw * 1.25f
@@ -798,7 +798,7 @@ fun GenReg.trans2Fx() {
 
     // 79 ---------------------------------------------------------------
     fx(
-        ModType.FLASHBANG_IN, "Flash bang in", T, "A white flash covers the frame and the element is there after it.",
+        EffectType.FLASHBANG_IN, "Flash bang in", T, "A white flash covers the frame and the element is there after it.",
         reveal(n("rays", "Rays", 4, 24, 12, TrackHint.PLAIN), soft(), f("spike", "Ray length", 0f, 2f, 0.6f, TrackHint.HEIGHT), turned("Tilt"), wayAround()),
         viewWipe { f, s ->
             val nr = i("rays").coerceAtLeast(1).toFloat()
@@ -817,7 +817,7 @@ fun GenReg.trans2Fx() {
 
     // 80 ---------------------------------------------------------------
     fx(
-        ModType.LENS_WIPE_SMEAR, "Lens wipe smear", T, "A hand wipes fog from a lens, revealing the element.",
+        EffectType.LENS_WIPE_SMEAR, "Lens wipe smear", T, "A hand wipes fog from a lens, revealing the element.",
         reveal(n("strokes", "Strokes", 1, 8, 3, TrackHint.PLAIN), seed(), soft(), fromTop("Starts at"), f("bow", "Curved stroke", -0.5f, 0.5f, 0.15f), goesOut()),
         viewWipe { f, s ->
             val ns = i("strokes").coerceAtLeast(1)

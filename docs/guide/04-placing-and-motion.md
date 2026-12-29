@@ -8,17 +8,37 @@
 
 <img src="screens/element.jpg" width="300">
 
-1. Select the element (Layers, or the small hierarchy at the left of the panel).
+1. Select the element (Layers, or the mini hierarchy at the left of the panel).
 2. Open the **Element** tab. Fold out **Transform** for X / Y, scale, rotation.
 3. Or use the **transform tools** on the preview (top left: Free, Move, Rotate, Scale) and drag.
 
-The other foldouts depend on the kind of element: the picture of a sticker, the font of a text,
+The other foldouts depend on the kind of element: the picture of an image, the font of a text,
 the settings of a particle system (count, life, emitter, speed, gravity, colors…), the anchor it
 turns around.
 
+## Particles
+
+*+ New › Particle…* opens a menu with ready-made systems as pictures; the same menu opens from the **Browse** button of a
+system and then replaces its settings. In the **Element** tab the icon bar on top has the
+parts of its settings:
+
+| Part | What is in it |
+|---|---|
+| **General** | blending, cutting at the frame |
+| **Emission** | how many, where they are born (handles on the preview), direction and spread, distance or speed + lifetime |
+| **Visual** | shapes, color over life, fading, size |
+| **Movement** | gravity, drag, noise (can be shown on the preview), force fields, spin |
+| **Trail** | texture, color, opacity and blending of the trail |
+
+- **Blending:** *Visual › Color* has both: how the particles blend over each other, and how the whole system blends over the scene.
+- **Several particles in one system:** add more in *Visual › Shape*. Each has a **Share** in % and is made of one or more
+  shapes that can be moved, turned and blended.
+- **The die** beside a value makes it random per particle. Set the range and which values come more often.
+- **Animated particles:** the shape menu also has spritesheets (fire, smoke, sparks, magic…).
+
 ## Animated stickers: spritesheets and GIFs
 
-A sticker can play a **spritesheet**: one picture split into a grid of frames. Open the
+An image can play a **spritesheet**: one picture split into a grid of frames. Open the
 **Element** tab and fold out **Spritesheet**:
 
 - **Import GIF or spritesheet** picks a GIF, PNG or WebP. A GIF's frames are packed into a sheet
@@ -27,10 +47,12 @@ A sticker can play a **spritesheet**: one picture split into a grid of frames. O
   columns × rows when the last row is not full).
 - **Plays per loop** fits the animation to the loop a whole number of times, so it always loops
   cleanly. **Frames per second** plays it at a fixed speed instead.
+- **Fit the frame count** lets the loop have a few frames more, so every picture is shown equally long. Your own count and
+  the length stay; the added frames are shown in brackets, for example *30 (+2)*.
 - **Offset** starts it at another frame; **Ping-pong** plays it forward, then back.
 
-Particles use it too: set a particle system's shape to **Sticker** and pick a sticker that has a
-spritesheet. **Sheet frames** then chooses how each particle plays it: with the sticker's timing, once
+Particles use it too: set a particle system's shape to **Image** and pick an image that has a
+spritesheet. **Sheet frames** then chooses how each particle plays it: with the image's timing, once
 over its life, a random still frame, or looping from its own start.
 
 ## The value popup: copy, paste, link
@@ -58,8 +80,10 @@ Numbers, colors, texts, anchors, motions and particle systems each have their ow
 3. Tap **+ Add motion**. Every motion plays as a live preview on your sticker. Browse the groups
    (Bounce, Swing, Jump, Path, Fly, Mood, Dance, Depth…), search, or use ★ favourites.
    **Tap** a motion to add it; **hold** it to only try it first (tap the tried one to keep it).
-4. Add more motions: they are applied **from the top down**. Each one is **+ Additive** (on top
-   of the ones above) or **= Overwrite** (replaces them). Tap that chip to switch.
+   The blue, orange and green icons at the top switch off what new motions may change: position, rotation or scale.
+4. Add more motions: they are applied **from the top down**. Each one is **Additive** (a plus: on top
+   of the ones above) or **Overwrite** (struck-out layers: replaces them). Tap that icon to switch, or use the switch in
+   the motion's settings.
 5. Fold a motion out to change its strength, timing and pivot. Each motion can turn around its
    own anchor.
 
@@ -88,16 +112,52 @@ Bones make parts of a sticker swing and react to motion (ears, antennas, tails, 
 1. Add them as a motion: **Motion › + Add motion › Bones**. A **Bones** tab appears.
 2. In the **Bones** tab set the global feel: **floppiness**, **stiffness**, **springiness**,
    **smooth** skin, angle limits, painted weights on / off. The bone list is below.
-3. Tap **Edit bones** for the bone screen:
+   Two opacity sliders set how strongly the bones (and those not selected) are drawn over the preview;
+   the highlight of a selected bone fades only half as much.
+3. Tap **Edit bones** for the **Bone Editor**:
    - the top half shows the element with a test motion and live physics,
    - the bottom half is where you edit,
    - the side rail has the modes: **Bones** (green + / red − joints), **Wire** (one bone),
-     **Brush** (paint stiffness, springiness, stretch, limits), **Tune**, **Weight** (paint
-     which bone moves which part), **Animate** (keyframes, see below),
+     **Brush** (paint stiffness, springiness, stretch, limits), **Tune**, **Lasso**, **Cuts**, **Weight** (paint
+     which bone moves which part), **Animate** (keyframes, see below), **Grid** (Grid physics),
    - **✓** at the top right finishes.
 
-**Animate bones (keyframes).** In the bone screen pick **Animate** (or tap **Animate bones** in the Bones tab).
-The split view makes room for a timeline under the rig view and the rig shows its animated pose at the playhead.
+**Parts that are less soft (Lasso).** Pick **Lasso** in the side rail and draw around a part, for example a head. Each area has a
+color in the list and its own floppiness, stiffness, springiness, angle limit and **Blend** (how softly it goes over into the
+rest). **New**, **Add** and **Remove** say what the next line does.
+
+**Outer skin.** An area's **Skin** slider says how strongly its outline holds together: what bends it no longer dents it, the outline
+stays round and the inside follows.
+
+**Grid physics.** Pick **Grid** in the side rail (or the **Grid** switch of the Bones tab). The picture becomes a net of points that
+the bones hold: it bounces, squishes and holds together like skin. The net is drawn over the picture, the firmer the stronger.
+- **Hold** – how firmly the points hold together; an area can have more or less of it (**Motion › Hold**), and its **Rigid** counts too.
+- **Skin** – the same for the picture's outline only.
+- **Squish** – how far it gets behind its bones. **Bounce** – how long it goes on swinging.
+- **Pull** – how much the net turns the bones. Bones with keyframes are never turned by it; they only move the net.
+- **Coarse / Medium / Fine** – how many points; more take longer to work out.
+
+Unlock the bones and drag the physics handle to feel it. Cuts part the net.
+
+**Gaps.** With **Cut at gaps** a bone only moves what it reaches through the picture, not a part across a see-through gap.
+
+**Cuts.** Pick **Cuts** and draw a line over the picture, for example between two legs that touch. It acts like a see-through gap:
+bones do not reach across it, the weight brush stops there, and the two sides come apart when they move. At rest nothing shows.
+Start or end the line outside the picture to cut right through; an end inside the picture holds together. A line drawn back to
+its start cuts a piece out. **Free** / **Straight** say how the next one is drawn; tap a cut to pick it, the bin in the list heals
+it. With painted weights on, a new cut also changes the weights once; healing it does not bring them back, undo does.
+
+**Weightless bones.** A weightless bone only joins other bones: they move with it, but it carries nothing of the picture itself.
+Switch it on with **Weightless** in **Tune** (also for several picked bones), or in the bone list of the Bones tab. It is drawn as a
+thin line. With painted weights its share goes to the other bones; switched off again it starts empty (*Weigh new* or paint it).
+
+**Several at once.** Hold a bone or area, or tap the checklist button at the top. The sliders then set all picked ones.
+
+**Weight brush.** *Brush falloff* chooses how the brush fades to its rim; *Alpha* stops it at transparent places.
+A second finger moves the view and takes back the stroke it began with.
+
+**Animate bones (keyframes).** In the Bone Editor pick **Animate** (or tap **Animate bones** in the Bones tab).
+The split view makes room for a timeline under the bone view and the bone system shows its animated pose at the playhead.
 - Tap a bone to pick it. Press **● Record**, then grab a bone and move it: every bone that moves gets a keyframe at the
   playhead (a red frame shows that recording is on; bones can only be grabbed while recording). The first keyframe of a
   bone brings a rest pose key at the start with it.

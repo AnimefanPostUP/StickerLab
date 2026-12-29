@@ -6,9 +6,9 @@ import android.graphics.PointF
 import android.graphics.RectF
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /** A small picture of what a texture node makes with its own values, for the add menu. Kept once drawn. */
 object NodeSwatches {
@@ -26,13 +26,13 @@ object NodeSwatches {
         if (!has(d)) return null
         made[d.id]?.let { return it }
         val out = d.outs.firstOrNull { it.type == ST.COLOR } ?: d.outs.first()
-        val m = VisualMod("swatch", ModType.NODE_FX, graph = NodeGraph(listOf(GNode("n", d.id), GNode("o", NodeLib.OUTPUT)), listOf(GLink("n", out.key, "o", "color"))))
+        val m = Effect("swatch", EffectType.NODE_FX, graph = NodeGraph(listOf(GNode("n", d.id), GNode("o", NodeLib.OUTPUT)), listOf(GLink("n", out.key, "o", "color"))))
         return runCatching {
             val s = SIZE.toFloat()
             val src = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) }
-            val ctx = ModContext(SIZE, SIZE, 0.2f, s, BitmapLayer(src), PointF(s / 2, s / 2), s / 2, RectF(0f, 0f, s, s))
+            val ctx = EffectContext(SIZE, SIZE, 0.2f, s, BitmapLayer(src), PointF(s / 2, s / 2), s / 2, RectF(0f, 0f, s, s))
             val b = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
-            ModRenderer(SIZE, SIZE).apply(listOf(m), ctx).draw(Canvas(b), 0f, 0f, null)
+            EffectRenderer(SIZE, SIZE).apply(listOf(m), ctx).draw(Canvas(b), 0f, 0f, null)
             b
         }.getOrNull()?.also { made[d.id] = it }
     }

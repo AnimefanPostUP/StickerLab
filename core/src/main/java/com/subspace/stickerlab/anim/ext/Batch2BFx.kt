@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -37,17 +37,17 @@ private fun brickOf(r: Float, g: Float, b: Float): Int {
 }
 
 internal fun GenReg.batch2BFx() {
-    val S = ModGroup.STYLIZE
+    val S = EffectGroup.STYLIZE
     fun base(vararg more: com.subspace.stickerlab.data.ParamSpec) = listOf(amount(def = 1f)) + more
 
     // 21 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.SPRITE_FLICKER, "Sprite sheet flicker", S,
+        EffectType.SPRITE_FLICKER, "Sprite sheet flicker", S,
         "An old-console sprite whose alternate lines drop out where the hardware runs out, rolling down it.",
         base(size("Pixel size", 0.5f), speed("Flicker rolls / loop"),
             f("band", "Drop-out height", 0f, 0.7f, 0.22f, TrackHint.HEIGHT), b("outline", "Outline", true), n("levels", "Color levels", 1, 8, 3, TrackHint.PLAIN)),
         pass {
-            val v = b2Values(this, ModType.SPRITE_FLICKER)
+            val v = b2Values(this, EffectType.SPRITE_FLICKER)
             val band = v[12]; val outline = v[13] > 0.5f; val levels = v[14]
             val cell = v[1]; val flip = v[2]; val ph = v[3]
             b2 {
@@ -79,12 +79,12 @@ internal fun GenReg.batch2BFx() {
 
     // 22 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.TILE_MAP_STYLE, "Tile map style", S,
+        EffectType.TILE_MAP_STYLE, "Tile map style", S,
         "Rebuilt from 8×8 game tiles: brick, sand, grass, water, stone and flowers, picked by color.",
         base(size("Tile size", 0.5f), speed("Water waves"),
             ch("only", "Tiles", 0, "By color", "Cobbles", "Stone", "Brick", "Sand", "Grass", "Water", "Flowers"), f("detail", "Tile drawing", 0f, 3f, 1f, TrackHint.CONTRAST, "×%.2f"), f("border", "Tile borders", 0f, 1f, 0f, TrackHint.OPACITY)),
         pass {
-            val v = b2Values(this, ModType.TILE_MAP_STYLE)
+            val v = b2Values(this, EffectType.TILE_MAP_STYLE)
             val only = v[12].toInt(); val detail = v[13]; val border = v[14]
             val cell = v[1]; val ph = v[2]
             val tmp = FloatArray(3)
@@ -141,12 +141,12 @@ internal fun GenReg.batch2BFx() {
 
     // 23 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.MODE7_FLOOR, "Mode 7 floor", S,
+        EffectType.MODE7_FLOOR, "Mode 7 floor", S,
         "The picture tiled onto a flat floor that scrolls toward you under a sunset sky, console style.",
         base(size("Tile size", 0.5f), speed("Tiles / loop"), f("horizon", "Horizon", 0f, 1f, 0.3f),
             f("sun", "Sun size", 0f, 1f, 0.3f, TrackHint.WIDTH), f("camera", "Camera height", 0.15f, 2f, 0.55f, TrackHint.HEIGHT), n("drift", "Tiles sideways / loop", -4, 4, 0, TrackHint.SPEED), b("check", "Checkered floor", true)),
         pass {
-            val v = b2Values(this, ModType.MODE7_FLOOR)
+            val v = b2Values(this, EffectType.MODE7_FLOOR)
             val sun = v[12]; val check = v[13] > 0.5f; val drift = v[14]; val camera = v[15]; val warm = col("color3") or (0xFF shl 24)
             val e = v[0]; val ph = v[1]; val scale = v[2]
             val sky = col("color"); val ground = col("color2")
@@ -180,12 +180,12 @@ internal fun GenReg.batch2BFx() {
 
     // 24 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.ASCII_COLOR_MATRIX, "Ascii color matrix", S,
+        EffectType.ASCII_COLOR_MATRIX, "Ascii color matrix", S,
         "Colored text characters on black, heavier where brighter, with light running down the columns.",
         base(size("Character size", 0.5f), speed("Waves / loop"), seed(),
             ch("chars", "Characters", 0, "Symbols", "Letters", "Numbers", "0 and 1"), f("trail", "Light length", 0.05f, 1f, 0.3f, TrackHint.HEIGHT), f("back", "Background", 0f, 0.8f, 0.14f, TrackHint.OPACITY), ang("turn", "Text angle", 0f)),
         pass {
-            val v = b2Values(this, ModType.ASCII_COLOR_MATRIX)
+            val v = b2Values(this, EffectType.ASCII_COLOR_MATRIX)
             val chars = v[12].toInt(); val back = v[13]; val from = v[14]
             val cw = v[1]; val ch = cw * 1.45f; val ph = v[2]
             b2 {
@@ -213,12 +213,12 @@ internal fun GenReg.batch2BFx() {
 
     // 25 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.BRAILLE_DOTS, "Braille dots", S,
+        EffectType.BRAILLE_DOTS, "Braille dots", S,
         "Built from 2×4 Braille cells: brighter places raise more of the dots.",
         base(size("Cell size", 0.5f), speed("Ripples / loop"), b("colored", "Picture colors", true),
             f("dot", "Dot fill", 0.4f, 1.5f, 1f, TrackHint.WIDTH, "×%.2f"), b("flat", "Show the flat dots", true), f("wave", "Ripple strength", 0f, 0.8f, 0.16f), ang("turn", "Grid angle", 0f)),
         pass {
-            val v = b2Values(this, ModType.BRAILLE_DOTS)
+            val v = b2Values(this, EffectType.BRAILLE_DOTS)
             val fill = v[12]; val flat = v[13] > 0.5f; val wave = v[14]
             val cw = v[1]; val ch = cw * 2f; val ph = v[2]; val colored = v[3] > 0.5f
             val dot = col("color"); val card = col("color2")
@@ -251,12 +251,12 @@ internal fun GenReg.batch2BFx() {
 
     // 26 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.HEX_DUMP, "Hex dump", S,
+        EffectType.HEX_DUMP, "Hex dump", S,
         "A terminal window of hex bytes, the picture showing through as the color of the digits.",
         base(size("Text size", 0.5f), speed("Scrolls / loop"), seed(),
             ch("digits", "Digits", 0, "Hex", "Binary", "Decimal"), f("glow", "Picture behind the text", 0f, 1f, 0.3f, TrackHint.OPACITY), f("idle", "Idle digits brightness", 0f, 1f, 0.45f, TrackHint.OPACITY), ang("turn", "Window tilt", 0f)),
         pass {
-            val v = b2Values(this, ModType.HEX_DUMP)
+            val v = b2Values(this, EffectType.HEX_DUMP)
             val glow = v[12]; val idle = v[13]; val top = v[14]; val window = withA(col("color2"), 242)
             val e = v[0]; val cw = v[1]; val ch = cw * 1.6f; val shift = v[2]
             val text = col("color")
@@ -286,12 +286,12 @@ internal fun GenReg.batch2BFx() {
 
     // 27 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.BINARY_SKIN, "Binary rain skin", S,
+        EffectType.BINARY_SKIN, "Binary rain skin", S,
         "The shape skinned in falling 0s and 1s, each digit growing with the brightness under it.",
         base(size("Digit size", 0.5f), speed("Fall / loop"), seed(),
             ch("chars", "Characters", 0, "0 and 1", "Numbers", "Letters"), f("head", "Bright heads", 0f, 1f, 0.75f, TrackHint.EXPOSURE), f("tint", "Tint strength", 0f, 1f, 0.25f, TrackHint.OPACITY), ang("turn", "Fall direction", 0f)),
         pass {
-            val v = b2Values(this, ModType.BINARY_SKIN)
+            val v = b2Values(this, EffectType.BINARY_SKIN)
             val chars = v[12].toInt(); val bright = v[13]; val tintK = v[14]
             val cw = v[1]; val ch = cw * 1.3f; val move = v[2]
             val tint = col("color")
@@ -324,12 +324,12 @@ internal fun GenReg.batch2BFx() {
 
     // 28 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.PUNCH_CARD, "Punch card", S,
+        EffectType.PUNCH_CARD, "Punch card", S,
         "A tan data card with the picture punched into it as columns of holes, read by a scanning line.",
         base(size("Hole size", 0.5f), speed("Reads / loop"), seed(),
             ch("shape", "Holes", 0, "Slots", "Round", "Diamonds"), f("corner", "Cut corner", 0f, 0.6f, 0.12f, TrackHint.WIDTH), f("beam", "Scan line width", 0.3f, 8f, 1f, TrackHint.WIDTH, "×%.2f"), ang("turn", "Card tilt", 0f)),
         pass {
-            val v = b2Values(this, ModType.PUNCH_CARD)
+            val v = b2Values(this, EffectType.PUNCH_CARD)
             val shape = v[12].toInt(); val beam = v[1] * v[13]; val corner = v[14]; val light = col("color2") or (0xFF shl 24)
             val e = v[0]; val cw = v[1]; val ch = cw * 1.6f; val ph = v[2]; val moving = v[3] > 0.5f
             val card = col("color")
@@ -366,12 +366,12 @@ internal fun GenReg.batch2BFx() {
 
     // 29 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.STITCH_CHART, "Cross stitch chart", S,
+        EffectType.STITCH_CHART, "Cross stitch chart", S,
         "A printed cross stitch pattern: colored squares with symbols on a grid, the working row highlighted.",
         base(size("Square size", 0.5f), speed("Row passes / loop"),
             b("symbols", "Symbols", true), n("every", "Thick line every", 2, 20, 5, TrackHint.PLAIN), ch("way", "Working line", 0, "Rows", "Columns"), f("mark", "Working line strength", 0f, 1f, 0.42f, TrackHint.OPACITY)),
         pass {
-            val v = b2Values(this, ModType.STITCH_CHART)
+            val v = b2Values(this, EffectType.STITCH_CHART)
             val symbols = v[12] > 0.5f; val every = v[13]; val across = v[14] > 0.5f; val mark = v[15]; val pen = col("color2") or (0xFF shl 24)
             val e = v[0]; val cell = v[1]; val ph = v[2]; val moving = v[3] > 0.5f
             val cloth = col("color")
@@ -413,12 +413,12 @@ internal fun GenReg.batch2BFx() {
 
     // 30 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.LEGO_PLATE, "Lego plate", S,
+        EffectType.LEGO_PLATE, "Lego plate", S,
         "Built of studded bricks in a toy palette on a baseplate, the light circling the studs.",
         base(size("Brick size", 0.5f), speed("Light turns"),
             ch("shape", "Studs", 0, "Round", "Square", "None"), b("single", "Bricks of one stud", false), f("big", "Stud size", 0.4f, 1.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("seam", "Brick edges", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
-            val v = b2Values(this, ModType.LEGO_PLATE)
+            val v = b2Values(this, EffectType.LEGO_PLATE)
             val shape = v[12].toInt(); val single = v[13] > 0.5f; val seamK = v[14]; val big = v[15]
             val e = v[0]; val cell = v[1]; val a = v[2]
             val plate = col("color")
@@ -466,12 +466,12 @@ internal fun GenReg.batch2BFx() {
 
     // 31 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.PERLER_MELT, "Perler melt", S,
+        EffectType.PERLER_MELT, "Perler melt", S,
         "Ring-shaped fuse beads melting and sagging into each other under the iron.",
         base(size("Bead size", 0.5f), f("melt", "Melt", 0f, 1f, 0.6f), speed("Heats / loop"), seed(),
             f("hole", "Hole size", 0f, 1.8f, 1f, TrackHint.WIDTH, "×%.2f"), ch("shape", "Beads", 0, "Round", "Square"), f("gloss", "Shine", 0f, 3f, 1f, TrackHint.EXPOSURE, "×%.2f"), ang("turn", "Grid angle", 0f)),
         pass {
-            val v = b2Values(this, ModType.PERLER_MELT)
+            val v = b2Values(this, EffectType.PERLER_MELT)
             val holeK = v[12]; val square = v[13] > 0.5f; val gloss = v[14]
             val cell = v[1]; val melt = v[2]
             b2 {
@@ -505,12 +505,12 @@ internal fun GenReg.batch2BFx() {
 
     // 32 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.PEGBOARD, "Pegboard", S,
+        EffectType.PEGBOARD, "Pegboard", S,
         "Colored pegs in a holed board, brighter spots standing taller and bobbing in a wave.",
         base(size("Peg size", 0.5f), speed("Waves / loop"),
             f("tall", "Peg height", 0f, 1.5f, 1f, TrackHint.HEIGHT, "×%.2f"), f("wave", "Wave height", 0f, 0.6f, 0.3f, TrackHint.HEIGHT), ch("shape", "Pegs", 0, "Round", "Square")),
         pass {
-            val v = b2Values(this, ModType.PEGBOARD)
+            val v = b2Values(this, EffectType.PEGBOARD)
             val tall = v[12]; val wave = v[13]; val square = v[14] > 0.5f
             val e = v[0]; val cell = v[1]; val ph = v[2]
             val board = col("color")
@@ -553,12 +553,12 @@ internal fun GenReg.batch2BFx() {
 
     // 33 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.LED_CUBE, "Led cube", S,
+        EffectType.LED_CUBE, "Led cube", S,
         "Three layers of glowing LEDs one behind another, turning slightly so the depth shows.",
         base(size("LED spacing", 0.5f), speed("Turns / loop"),
             f("depth", "Turning depth", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("led", "LED size", 0.4f, 2.2f, 1f, TrackHint.WIDTH, "×%.2f"), f("glow", "Glow", 0f, 1.3f, 1f, TrackHint.EXPOSURE, "×%.2f")),
         pass {
-            val v = b2Values(this, ModType.LED_CUBE)
+            val v = b2Values(this, EffectType.LED_CUBE)
             val depth = v[12]; val ledK = v[13]; val glow = v[14]; val off = col("color2")
             val e = v[0]; val cell = v[1]; val s1 = v[2]; val c1 = v[3]
             val back = col("color")
@@ -596,12 +596,12 @@ internal fun GenReg.batch2BFx() {
 
     // 34 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.FLIP_DISC_BOARD, "Flip disc board", S,
+        EffectType.FLIP_DISC_BOARD, "Flip disc board", S,
         "A flip-disc sign showing the picture in yellow on black, a wave of discs flipping across it.",
         base(size("Disc size", 0.5f), speed("Flip waves"),
             ch("way", "Wave runs", 0, "Sideways", "Down", "Out from the middle", "At random"), ch("shape", "Discs", 0, "Round", "Square", "Diamonds"), f("level", "Brightness limit", 0f, 1f, 0.33f, TrackHint.EXPOSURE), b("invert", "Swap the sides", false)),
         pass {
-            val v = b2Values(this, ModType.FLIP_DISC_BOARD)
+            val v = b2Values(this, EffectType.FLIP_DISC_BOARD)
             val way = v[12].toInt(); val shape = v[13].toInt(); val level = v[14]; val invert = v[15] > 0.5f
             val e = v[0]; val cell = v[1]; val ph = v[2]; val moving = v[3] > 0.5f
             val disc = col("color")
@@ -638,12 +638,12 @@ internal fun GenReg.batch2BFx() {
 
     // 35 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.SPLIT_FLAP_IMAGE, "Split-flap image", S,
+        EffectType.SPLIT_FLAP_IMAGE, "Split-flap image", S,
         "A departure board of split flaps: row after row clatters through other tones back to the picture.",
         base(size("Flap size", 0.5f), speed("Flips / loop"), seed(),
             n("tones", "Color levels", 1, 12, 5, TrackHint.PLAIN), ch("way", "Flips run", 0, "Row by row", "Column by column", "At random"), f("gapW", "Gap between flaps", 0f, 5f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
-            val v = b2Values(this, ModType.SPLIT_FLAP_IMAGE)
+            val v = b2Values(this, EffectType.SPLIT_FLAP_IMAGE)
             val tones = v[12]; val gapK = v[13]; val way = v[14].toInt()
             val e = v[0]; val cw = v[1]; val ch = cw * 1.35f; val ph = v[2]; val moving = v[3] > 0.5f
             val l = bounds.left - e * 0.07f; val tp = bounds.top - e * 0.07f; val r = bounds.right + e * 0.07f; val bt = bounds.bottom + e * 0.07f
@@ -690,12 +690,12 @@ internal fun GenReg.batch2BFx() {
 
     // 36 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.SAND_MANDALA, "Sand mandala", S,
+        EffectType.SAND_MANDALA, "Sand mandala", S,
         "The picture's colors laid as grains of sand in mirrored rings, the rings turning against each other.",
         base(size("Ring width", 0.5f), n("petals", "Petals", 4, 16, 8, TrackHint.PLAIN), speed("Petal turns"), seed(),
             f("big", "Mandala size", 0.3f, 1f, 0.64f, TrackHint.WIDTH), f("offset", "Ring offset", 0f, 1f, 0.5f), f("hue", "Accent hue", 0f, 1f, 0f, TrackHint.HUE), f("grains", "Sand grains", 0f, 2.3f, 1f, TrackHint.NOISE, "×%.2f")),
         pass {
-            val v = b2Values(this, ModType.SAND_MANDALA)
+            val v = b2Values(this, EffectType.SAND_MANDALA)
             val offset = v[12]; val hue = v[13]; val grains = v[14]; val bigK = v[15]
             val e = v[0]; val ring = v[1]; val move = v[2]; val petals = v[3]; val grain = v[4]
             val big = e * bigK
@@ -729,12 +729,12 @@ internal fun GenReg.batch2BFx() {
 
     // 37 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.SCRATCHBOARD, "Scratchboard art", S,
+        EffectType.SCRATCHBOARD, "Scratchboard art", S,
         "Fine white strokes scratched out of a black coated board, following the form; a glint passes over.",
         base(size("Stroke spacing", 0.5f), speed("Glints / loop"), seed(),
             ch("way", "Strokes run", 0, "Round the form", "Sideways", "Up and down", "Out from the middle"), f("len", "Stroke length", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("waver", "Waviness", 0f, 4f, 1f, TrackHint.NOISE, "×%.2f"), b("border", "Scratched edge", true)),
         pass {
-            val v = b2Values(this, ModType.SCRATCHBOARD)
+            val v = b2Values(this, EffectType.SCRATCHBOARD)
             val way = v[12].toInt(); val len = v[13]; val waver = v[14]; val border = v[15] > 0.5f
             val e = v[0]; val gap = v[1]; val ph = v[2]; val moving = v[3] > 0.5f
             val coat = col("color"); val white = col("color2")
@@ -769,12 +769,12 @@ internal fun GenReg.batch2BFx() {
 
     // 38 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.BATIK_CRACKLE, "Batik crackle", S,
+        EffectType.BATIK_CRACKLE, "Batik crackle", S,
         "Wax-resist dyed cloth: flat dye colors under a web of dark cracks, edged with wax dots.",
         base(size("Crack spacing", 0.5f), speed("Dye breathes"), seed(),
             f("cracks", "Crack width", 0f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), b("dots", "Wax dot border", true), f("blotch", "Uneven dye", 0f, 4f, 1f, TrackHint.NOISE, "×%.2f")),
         pass {
-            val v = b2Values(this, ModType.BATIK_CRACKLE)
+            val v = b2Values(this, EffectType.BATIK_CRACKLE)
             val dots = v[12] > 0.5f; val blotch = v[13]; val wax = col("color3") or (0xFF shl 24)
             val e = v[0]; val cell = v[1]; val crack = v[2]
             val dye = col("color"); val rust = col("color2")
@@ -808,12 +808,12 @@ internal fun GenReg.batch2BFx() {
 
     // 39 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.PAPER_QUILLING, "Paper quilling", S,
+        EffectType.PAPER_QUILLING, "Paper quilling", S,
         "Paper strips rolled into coils, packed to fill the shape in its own colors.",
         base(size("Coil size", 0.5f), speed("Coil turns"),
             ch("shape", "Coils", 0, "Round", "Square", "Diamonds"), f("tight", "Strip spacing", 0.6f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("strip", "Paper thickness", 0.05f, 0.48f, 0.3f, TrackHint.WIDTH)),
         pass {
-            val v = b2Values(this, ModType.PAPER_QUILLING)
+            val v = b2Values(this, EffectType.PAPER_QUILLING)
             val tight = v[12]; val shape = v[13].toInt(); val strip = v[14]
             val cell = v[1]; val ph = v[2]
             val paper = col("color")
@@ -858,12 +858,12 @@ internal fun GenReg.batch2BFx() {
 
     // 40 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.MARBLED_PAPER, "Marbled paper", S,
+        EffectType.MARBLED_PAPER, "Marbled paper", S,
         "The colors combed into feathered swirls like marbled endpapers, the combing drifting.",
         base(size("Vein size", 0.5f), f("swirl", "Swirl", 0f, 1f, 0.6f), speed("Comb passes"), seed(),
             f("comb", "Comb spacing", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("feather", "Comb depth", 0f, 4f, 1f, TrackHint.HEIGHT, "×%.2f"), f("vein", "Vein lines", 0f, 6f, 1f, TrackHint.WIDTH, "×%.2f"), ang("turn", "Comb direction", 0f)),
         pass {
-            val v = b2Values(this, ModType.MARBLED_PAPER)
+            val v = b2Values(this, EffectType.MARBLED_PAPER)
             val comb = v[12]; val feather = v[13]; val veinK = v[14]; val light = col("color3") or (0xFF shl 24)
             val e = v[0]; val band = v[1]; val ph = v[2]; val swirl = v[3]
             val ink = col("color"); val ink2 = col("color2")

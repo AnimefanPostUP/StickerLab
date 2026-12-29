@@ -1,8 +1,8 @@
 package com.subspace.stickerlab.anim
 
 import android.graphics.Color
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -18,62 +18,62 @@ import kotlin.math.min
  */
 object EffectReach {
     /** The reach of effect [m] on a frame of [s] pixels; [half] = half the element's box. */
-    fun of(m: VisualMod, s: Float, half: Float = s / 2): Float {
+    fun of(m: Effect, s: Float, half: Float = s / 2): Float {
         if (!m.on || m.opacity <= 0f) return 0f
         return extra(m, s, half) + when (m.type) {
             // a Gaussian reaches about twice its radius before it fades out (sigma ≈ 0.58 r)
-            ModType.BLUR -> if (m.i("kind") == 0) 2f * m.p("radius") * 0.06f * s else 0.12f * s
-            ModType.GLOW -> m.p("offset") * 0.1f * s + 2f * (1f + (if (Color.alpha(m.c("color2")) > 0) m.p("radius") * 2.2f + 0.3f else m.p("radius")) * 0.08f * s)
-            ModType.OUTLINE -> (m.p("width") * (if (m.i("style") != 0) 1.5f else 1f) + m.p("second")) * 0.04f * s
-            ModType.SHADOW ->
+            EffectType.BLUR -> if (m.i("kind") == 0) 2f * m.p("radius") * 0.06f * s else 0.12f * s
+            EffectType.GLOW -> m.p("offset") * 0.1f * s + 2f * (1f + (if (Color.alpha(m.c("color2")) > 0) m.p("radius") * 2.2f + 0.3f else m.p("radius")) * 0.08f * s)
+            EffectType.OUTLINE -> (m.p("width") * (if (m.i("style") != 0) 1.5f else 1f) + m.p("second")) * 0.04f * s
+            EffectType.SHADOW ->
                 (if (m.i("style") == 1) 0.12f * s
                 else m.p("distance") * 0.1f * s + 2f * m.p("blur") * 0.05f * s) * max(1f, m.p("size")) + max(0f, m.p("size") - 1f) * 2f * half
             // jitter grows the split up to 1.2×
-            ModType.RGB_SPLIT -> m.p("amount") * 0.04f * s * (if (m.i("speed") > 0) 1.2f else 1f)
+            EffectType.RGB_SPLIT -> m.p("amount") * 0.04f * s * (if (m.i("speed") > 0) 1.2f else 1f)
             // scaled up to 1 + amount / 4 around its center: the far side of the frame moves most
-            ModType.ZOOM_BLUR -> m.p("amount") * 0.25f * s + abs(m.p("twist")) * 0.75f * half
-            ModType.EXTRUDE -> m.p("depth") * 0.1f * s
-            ModType.LONG_SHADOW -> m.p("length") * 0.6f * s
-            ModType.FLAME_OUTLINE -> m.p("height") * 0.12f * s
-            ModType.AFTERIMAGE -> {
+            EffectType.ZOOM_BLUR -> m.p("amount") * 0.25f * s + abs(m.p("twist")) * 0.75f * half
+            EffectType.EXTRUDE -> m.p("depth") * 0.1f * s
+            EffectType.LONG_SHADOW -> m.p("length") * 0.6f * s
+            EffectType.FLAME_OUTLINE -> m.p("height") * 0.12f * s
+            EffectType.AFTERIMAGE -> {
                 val n = m.i("count")
                 // turned copies: the corners swing out (at most across the whole element)
                 val swing = if (m.p("spin") == 0f) 0f else min(2f, abs(m.p("spin")) * n * 0.01746f) * 1.42f * half
                 m.p("drift") * 0.12f * s * n + abs(m.p("grow")) * 0.08f * n * half + swing
             }
-            ModType.TRAIL -> {
+            EffectType.TRAIL -> {
                 val n = m.i("count")
                 m.p("drift") * 0.12f * s * n + max(0f, m.p("grow")) * 0.08f * n * half
             }
-            // its Effect stack nodes: the farthest one (each spreads its own image)
-            // its Effect stack nodes (the farthest one), and how far the graph itself moves the picture
+            // its Effects nodes: the farthest one (each spreads its own image)
+            // its Effects nodes (the farthest one), and how far the graph itself moves the picture
             // (offsets, Repeat copies… see NodeReach)
-            ModType.NODE_FX -> max(
+            EffectType.NODE_FX -> max(
                 m.graph?.nodes.orEmpty().filter { !it.muted && it.mods.isNotEmpty() }.maxOfOrNull { of(it.mods, s, half) } ?: 0f,
                 NodeReach.of(m, s, half),
             )
-            ModType.GRAB_PASS, ModType.MASK -> of(com.subspace.stickerlab.data.Grabs.nodes(m), s, half)
+            EffectType.GRAB_PASS, EffectType.MASK -> of(com.subspace.stickerlab.data.Grabs.nodes(m), s, half)
             else -> 0f
         }
     }
 
     /** What the later settings add ([com.subspace.stickerlab.data.ExtraSpecs]). */
-    private fun extra(m: VisualMod, s: Float, half: Float): Float {
+    private fun extra(m: Effect, s: Float, half: Float): Float {
         if (!com.subspace.stickerlab.data.ExtraSpecs.used(m)) return 0f
         return when (m.type) {
-            ModType.OUTLINE -> (m.p("space") * 0.05f + (m.i("lines") - 1) * (m.p("width") * 0.04f + m.p("between") * 0.05f) + (m.p("wobble") + m.p("uneven")) * 0.02f) * s
-            ModType.SHADOW -> (m.p("soften") * 0.12f + m.p("jump") * 0.3f) * s
-            ModType.FLAME_OUTLINE -> ((if (m.i("sparks") > 0 || m.p("fumes") > 0f) 0.15f + m.p("height") * 0.2f else 0f) + m.p("gust") * 0.1f) * s
-            ModType.TRAIL -> (m.p("blurEach") * 0.1f + m.p("jit") * 0.1f + m.p("wave") * 0.07f) * s + min(2f, abs(m.p("spinEach")) * m.i("count") * 0.01746f) * 1.42f * half
+            EffectType.OUTLINE -> (m.p("space") * 0.05f + (m.i("lines") - 1) * (m.p("width") * 0.04f + m.p("between") * 0.05f) + (m.p("wobble") + m.p("uneven")) * 0.02f) * s
+            EffectType.SHADOW -> (m.p("soften") * 0.12f + m.p("jump") * 0.3f) * s
+            EffectType.FLAME_OUTLINE -> ((if (m.i("sparks") > 0 || m.p("fumes") > 0f) 0.15f + m.p("height") * 0.2f else 0f) + m.p("gust") * 0.1f) * s
+            EffectType.TRAIL -> (m.p("blurEach") * 0.1f + m.p("jit") * 0.1f + m.p("wave") * 0.07f) * s + min(2f, abs(m.p("spinEach")) * m.i("count") * 0.01746f) * 1.42f * half
             else -> 0f
         }
     }
 
-    /** [mods] and the effects inside them (a Node effect's Effect stack nodes, all levels), for checks by type. */
-    fun deep(mods: List<VisualMod>, depth: Int = 0): List<VisualMod> = if (depth >= 4) mods else mods.flatMap { m ->
-        if (m.on && m.type == ModType.NODE_FX) listOf(m) + deep(m.graph?.innerMods().orEmpty(), depth + 1) else listOf(m)
+    /** [mods] and the effects inside them (a Node effect's Effects nodes, all levels), for checks by type. */
+    fun deep(mods: List<Effect>, depth: Int = 0): List<Effect> = if (depth >= 4) mods else mods.flatMap { m ->
+        if (m.on && m.type == EffectType.NODE_FX) listOf(m) + deep(m.graph?.innerMods().orEmpty(), depth + 1) else listOf(m)
     }
 
     /** The reach of the effects [mods] drawn one after the other: each spreads what the ones before it spread. */
-    fun of(mods: List<VisualMod>, s: Float, half: Float = s / 2): Float = mods.sumOf { of(it, s, half).toDouble() }.toFloat()
+    fun of(mods: List<Effect>, s: Float, half: Float = s / 2): Float = mods.sumOf { of(it, s, half).toDouble() }.toFloat()
 }

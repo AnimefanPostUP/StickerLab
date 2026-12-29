@@ -2,12 +2,12 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The GPU side of BODY_GAG: the same numbers as the CPU kernel ([gagPose]). */
 object GpuWarpsGags {
-    val PORTS: Map<ModType, Port> = mapOf(
-        ModType.BODY_GAG to Port("""
+    val PORTS: Map<EffectType, Port> = mapOf(
+        EffectType.BODY_GAG to Port("""
     float2 q = float2(A.x * x + A.y * y + B.x, A.z * x + A.w * y + B.y);
     if (B.w > 0.0) q = (floor(q / B.w) + 0.5) * B.w;
     if (C.w != 0.0) {

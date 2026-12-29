@@ -19,9 +19,9 @@ import com.subspace.stickerlab.anim.LayerCache
 import com.subspace.stickerlab.anim.LayerHistory
 import com.subspace.stickerlab.anim.ParallelFrames
 import com.subspace.stickerlab.anim.ScratchPool
-import com.subspace.stickerlab.anim.StickerCache
-import com.subspace.stickerlab.anim.StickerPrep
-import com.subspace.stickerlab.anim.StickerSource
+import com.subspace.stickerlab.anim.ImageCache
+import com.subspace.stickerlab.anim.ImagePrep
+import com.subspace.stickerlab.anim.ImageSource
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.BackdropSettings
 import com.subspace.stickerlab.data.Bone
@@ -34,15 +34,15 @@ import com.subspace.stickerlab.data.Joint
 import com.subspace.stickerlab.data.KeySettings
 import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.data.Migration
-import com.subspace.stickerlab.data.ModSpace
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectSpace
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.OutputSettings
 import com.subspace.stickerlab.data.ParticleSpecs
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.TimeCurve
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.ceil
@@ -102,8 +102,8 @@ class BenchActivity : Activity() {
             line("device ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (${android.os.Build.SOC_MODEL}), Android ${android.os.Build.VERSION.RELEASE}, cores ${Runtime.getRuntime().availableProcessors()}")
             line("cpuRead ${GpuFx.cpuRead}, shader pool ${com.subspace.stickerlab.anim.ShaderPool.enabled}, mesh on gpu ${com.subspace.stickerlab.anim.GpuEffects.meshOnGpu}, native ${com.subspace.stickerlab.anim.NativeCore.available}, parallel gpu ${GpuFx.parallel} (${GpuFx.gpuSlots} slots)")
             line("size $size, frames $frames, gpu ${GpuFx.available}, layer cache ${LayerCache.available} budget ${LayerCache.budget shr 20} MB, thermal ${thermal()}")
-            val prep = StickerPrep.prepare(sticker(), (size * 0.9f).toInt(), KeySettings())
-            val src = StickerSource { prep }
+            val prep = ImagePrep.prepare(sticker(), (size * 0.9f).toInt(), KeySettings())
+            val src = ImageSource { prep }
             if (mode == "scenes" || mode == "all") table("scenes", scenes(frames), src, size, frames, filter, full = true)
             if (mode == "effects" || mode == "all") table("effects (each alone, 3 motions)", effectScenes(frames), src, size, frames, filter, full = false)
             if (mode == "projects" || mode == "all") projects(size, frames, filter)
@@ -134,20 +134,20 @@ class BenchActivity : Activity() {
     // ---- pixel differences between features off and on ---------------------------------------
 
     /** The projects on the device as (title, doc, their images prepared for [size]). */
-    private fun projectList(size: Int): List<Triple<String, AnimDoc, StickerSource>> = LabStore.list(this).mapNotNull { dir ->
+    private fun projectList(size: Int): List<Triple<String, AnimDoc, ImageSource>> = LabStore.list(this).mapNotNull { dir ->
         runCatching {
             val doc = LabStore.loadDoc(dir)
             val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
-            val imgs = names.mapNotNull { n -> runCatching { n to StickerPrep.scaleTo(LabStore.loadImage(dir, n), size * 2) }.getOrNull() }.toMap()
-            val src: StickerSource = StickerCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+            val imgs = names.mapNotNull { n -> runCatching { n to ImagePrep.scaleTo(LabStore.loadImage(dir, n), size * 2) }.getOrNull() }.toMap()
+            val src: ImageSource = ImageCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
             Triple(LabStore.meta(dir).title.ifBlank { dir.name }, doc, src)
         }.getOrNull()
     }
 
-    private fun pixDiff(src: StickerSource, size: Int, frames: Int, filter: String?, features: List<String>, set: String) {
+    private fun pixDiff(src: ImageSource, size: Int, frames: Int, filter: String?, features: List<String>, set: String) {
         line("")
         line("== pixel diff $features ($set): max channel diff, pixels differing (>2 levels) per frame avg")
-        val list: List<Triple<String, AnimDoc, StickerSource>> = when (set) {
+        val list: List<Triple<String, AnimDoc, ImageSource>> = when (set) {
             "projects" -> projectList(size)
             "effects" -> effectScenes(frames).map { Triple(it.first, it.second, src) }
             else -> scenes(frames).map { Triple(it.first, it.second, src) }
@@ -183,7 +183,7 @@ class BenchActivity : Activity() {
 
     // ---- kept layers give the same frames as drawing everything (several loops, bundles) --------
 
-    private fun keptCheck(src0: StickerSource, size: Int, frames: Int, filter: String?, set: String) {
+    private fun keptCheck(src0: ImageSource, size: Int, frames: Int, filter: String?, set: String) {
         line("")
         line("== kept check ($set): loops through the editor renderer vs raw frames")
         val px = IntArray(size * size)
@@ -193,12 +193,12 @@ class BenchActivity : Activity() {
             val buf = java.nio.ByteBuffer.allocate(px.size * 4); buf.asIntBuffer().put(px); c.update(buf.array())
             return c.value
         }
-        val list: List<Triple<String, AnimDoc, StickerSource>> = if (set == "projects") LabStore.list(this).mapNotNull { dir ->
+        val list: List<Triple<String, AnimDoc, ImageSource>> = if (set == "projects") LabStore.list(this).mapNotNull { dir ->
             runCatching {
                 val doc = LabStore.loadDoc(dir)
                 val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
-                val imgs = names.mapNotNull { n -> runCatching { n to StickerPrep.scaleTo(LabStore.loadImage(dir, n), size * 2) }.getOrNull() }.toMap()
-                val src: StickerSource = StickerCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+                val imgs = names.mapNotNull { n -> runCatching { n to ImagePrep.scaleTo(LabStore.loadImage(dir, n), size * 2) }.getOrNull() }.toMap()
+                val src: ImageSource = ImageCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
                 Triple(LabStore.meta(dir).title.ifBlank { dir.name }, doc, src)
             }.getOrNull()
         } else scenes(frames).map { Triple(it.first, it.second, src0) }
@@ -289,19 +289,19 @@ class BenchActivity : Activity() {
      * (one loop of [frames] each, the best loop per side counts), so drifting clocks hit both.
      * [editor]: the editor renderer's drag of one element instead of raw GPU frames.
      */
-    private fun abRun(src0: StickerSource, size: Int, frames: Int, filter: String?, ab: String, set: String, step: Int, editor: Boolean) {
+    private fun abRun(src0: ImageSource, size: Int, frames: Int, filter: String?, ab: String, set: String, step: Int, editor: Boolean) {
         val features = ab.split(',').map { it.trim() }.filter { it.isNotEmpty() }
         line("")
         line("== A/B $features on $set (step $step, ${if (editor) "editor drag" else "raw gpu"}), median frame of 3 loops, ms")
         line("%-28s %8s %8s %7s".format("scene", "A", "B", "B/A"))
-        val list: List<Triple<String, AnimDoc, StickerSource>> = when (set) {
+        val list: List<Triple<String, AnimDoc, ImageSource>> = when (set) {
             "effects" -> effectScenes(frames).map { Triple(it.first, it.second, src0) }
             "projects" -> LabStore.list(this).mapNotNull { dir ->
                 runCatching {
                     val doc = LabStore.loadDoc(dir)
                     val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
-                    val imgs = names.mapNotNull { n -> runCatching { n to StickerPrep.scaleTo(LabStore.loadImage(dir, n), size * 2) }.getOrNull() }.toMap()
-                    val src: StickerSource = StickerCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+                    val imgs = names.mapNotNull { n -> runCatching { n to ImagePrep.scaleTo(LabStore.loadImage(dir, n), size * 2) }.getOrNull() }.toMap()
+                    val src: ImageSource = ImageCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
                     Triple((LabStore.meta(dir).title.ifBlank { dir.name }), doc, src)
                 }.getOrNull()
             }
@@ -347,7 +347,7 @@ class BenchActivity : Activity() {
      * then in reverse order on the same renderer (anything left over from the frame before shows
      * as a difference), then with kept layers (editor). One line per scene: "name a b c d | rev | kept".
      */
-    private fun hashes(src: StickerSource, size: Int, frames: Int, filter: String?) {
+    private fun hashes(src: ImageSource, size: Int, frames: Int, filter: String?) {
         line("")
         line("== hashes")
         val px = IntArray(size * size)
@@ -384,7 +384,7 @@ class BenchActivity : Activity() {
     // ---- measuring -------------------------------------------------------------------------------
 
     /** ms per frame of one loop ([drag] = that element changed every frame); also the slowest frame. */
-    private fun loop(r: FrameRenderer, src: StickerSource, d: AnimDoc, frames: Int, drag: String? = null, times: MutableList<Double>? = null, cam: Boolean = true): Pair<Double, Double> {
+    private fun loop(r: FrameRenderer, src: ImageSource, d: AnimDoc, frames: Int, drag: String? = null, times: MutableList<Double>? = null, cam: Boolean = true): Pair<Double, Double> {
         var worst = 0L
         val t0 = System.nanoTime()
         for (i in 0 until frames) {
@@ -588,7 +588,7 @@ class BenchActivity : Activity() {
      * The editor: first loop of [d] (kept layers on), then (the others settled) three edits of one
      * element each followed by the whole loop, then that element dragged. ms per frame.
      */
-    private fun editorRun(name: String, src: StickerSource, d: AnimDoc, size: Int, frames: Int): DoubleArray {
+    private fun editorRun(name: String, src: ImageSource, d: AnimDoc, size: Int, frames: Int): DoubleArray {
         reset()
         val id = editTarget(d) ?: return DoubleArray(5) { Double.NaN }
         val ed = FrameRenderer(size, keepLayers = true)
@@ -608,7 +608,7 @@ class BenchActivity : Activity() {
         return doubleArrayOf(first, e[0], e[1], e[2], drag)
     }
 
-    private fun table(title: String, list: List<Pair<String, AnimDoc>>, src: StickerSource, size: Int, frames: Int, filter: String?, full: Boolean) {
+    private fun table(title: String, list: List<Pair<String, AnimDoc>>, src: ImageSource, size: Int, frames: Int, filter: String?, full: Boolean) {
         line("")
         line("== $title")
         line(if (full) "%-26s %6s %6s %6s %6s %6s %6s %6s %6s %6s %2s".format("scene", "cold", "gpu", "gpuMax", "first", "edit1", "edit2", "edit3", "drag", "cpu", "th")
@@ -655,8 +655,8 @@ class BenchActivity : Activity() {
             try {
                 val doc = LabStore.loadDoc(dir)
                 val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
-                val imgs = names.mapNotNull { n -> runCatching { n to StickerPrep.scaleTo(LabStore.loadImage(dir, n), size * 2) }.getOrNull() }.toMap()
-                val src = StickerCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+                val imgs = names.mapNotNull { n -> runCatching { n to ImagePrep.scaleTo(LabStore.loadImage(dir, n), size * 2) }.getOrNull() }.toMap()
+                val src = ImageCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
                 val n = frames
                 reset()
                 val raw = FrameRenderer(size)
@@ -693,8 +693,8 @@ class BenchActivity : Activity() {
             try {
                 val doc = Migration.upgrade(LabStore.loadDoc(dir))
                 val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
-                val imgs = names.mapNotNull { n -> runCatching { n to StickerPrep.scaleTo(LabStore.loadImage(dir, n), size * 2) }.getOrNull() }.toMap()
-                val src = StickerCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+                val imgs = names.mapNotNull { n -> runCatching { n to ImagePrep.scaleTo(LabStore.loadImage(dir, n), size * 2) }.getOrNull() }.toMap()
+                val src = ImageCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
                 var one = 0.0
                 for (w in ns) {
                     reset(); ScratchPool.clear(); System.gc(); Thread.sleep(300)
@@ -797,8 +797,8 @@ class BenchActivity : Activity() {
         val doc = Migration.upgrade(LabStore.loadDoc(dir))
         val size = doc.editorSize.coerceIn(128, 2048)
         val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
-        val imgs = names.mapNotNull { n -> runCatching { n to StickerPrep.scaleTo(LabStore.loadImage(dir, n), 800) }.getOrNull() }.toMap()
-        val src = StickerCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+        val imgs = names.mapNotNull { n -> runCatching { n to ImagePrep.scaleTo(LabStore.loadImage(dir, n), 800) }.getOrNull() }.toMap()
+        val src = ImageCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
         val n = doc.output.frames
         val ahead = if (ahead0 >= 0) ahead0 else ParallelFrames.workers(size).coerceIn(1, 5)
         line("")
@@ -882,8 +882,8 @@ class BenchActivity : Activity() {
         val doc = Migration.upgrade(LabStore.loadDoc(dir))
         val size = doc.editorSize.coerceIn(128, 2048)
         val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
-        val imgs = names.mapNotNull { n -> runCatching { n to StickerPrep.scaleTo(LabStore.loadImage(dir, n), 800) }.getOrNull() }.toMap()
-        val src = StickerCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+        val imgs = names.mapNotNull { n -> runCatching { n to ImagePrep.scaleTo(LabStore.loadImage(dir, n), 800) }.getOrNull() }.toMap()
+        val src = ImageCache({ imgs }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
         val n = doc.output.frames
         val tick = doc.output.delayCs * 10L
         val nWorkers = ParallelFrames.workers(size).coerceIn(1, 5)
@@ -966,7 +966,7 @@ class BenchActivity : Activity() {
     }
 
     /** An export: workers each with their own exact renderer, frames shared out as ParallelFrames does. */
-    private fun export(src: StickerSource, frames: Int) {
+    private fun export(src: ImageSource, frames: Int) {
         line("")
         line("== export (exact, kept layers, parallel workers), wall ms per frame")
         val docs = scenes(frames).filter { it.first in setOf("5 motions", "parent+8 kids x3mo", "glow 3mo", "stack glow+outline+trail", "background+sticker", "camera fx") }
@@ -1022,17 +1022,17 @@ class BenchActivity : Activity() {
         )
     }
 
-    private fun st(id: String, mo: MotionSettings, mods: List<VisualMod> = emptyList(), parent: String? = null, tr: Transform = Transform()) =
-        Element(id = id, name = id, kind = ElementKind.STICKER, image = "s", parentId = parent, motion = mo, mods = mods, transform = tr)
+    private fun st(id: String, mo: MotionSettings, mods: List<Effect> = emptyList(), parent: String? = null, tr: Transform = Transform()) =
+        Element(id = id, name = id, kind = ElementKind.IMAGE, image = "s", parentId = parent, motion = mo, mods = mods, transform = tr)
 
     private fun doc(frames: Int, vararg els: Element) = AnimDoc(version = 2, output = OutputSettings(frames = frames), elements = els.toList())
 
-    private val rig = Rig(
+    private val boneSystem = BoneSystem(
         joints = listOf(Joint("j0", 0f, 0.22f), Joint("j1", 0f, 0f), Joint("j2", 0f, -0.22f)),
         bones = listOf(Bone("b0", "j0", "j1", stiffness = 0.35f, spring = 0.6f), Bone("b1", "j1", "j2", stiffness = 0.2f, spring = 0.7f)),
     )
 
-    private fun mod(t: ModType) = VisualMod.create(t).let { if (t == ModType.CAPTION || t == ModType.TRIGGERED) it.copy(text = "HELLO") else it }
+    private fun mod(t: EffectType) = Effect.create(t).let { if (t == EffectType.CAPTION || t == EffectType.TRIGGERED) it.copy(text = "HELLO") else it }
 
     private fun scenes(f: Int): List<Pair<String, AnimDoc>> = listOf(
         "still (no motion)" to doc(f, st("a", MotionSettings())),
@@ -1048,29 +1048,29 @@ class BenchActivity : Activity() {
             *Array(12) { i -> st("s$i", MotionSettings(), tr = Transform(x = 0.15f + 0.06f * i, y = 0.2f + 0.05f * i, size = 0.25f)) },
             st("m", motions(3)),
         ),
-        "trail 3mo" to doc(f, st("a", motions(3), listOf(mod(ModType.TRAIL)))),
-        "motion blur 3mo" to doc(f, st("a", motions(3), listOf(mod(ModType.MOTION_BLUR)))),
-        "afterimage 3mo" to doc(f, st("a", motions(3), listOf(mod(ModType.AFTERIMAGE)))),
-        "bend/jiggle 3mo" to doc(f, st("a", motions(3), listOf(mod(ModType.BEND))).copy(rig = rig)),
-        "glow 3mo" to doc(f, st("a", motions(3), listOf(mod(ModType.GLOW)))),
-        "glow still" to doc(f, st("a", MotionSettings(), listOf(mod(ModType.GLOW)))),
-        "stack glow+outline+trail" to doc(f, st("a", motions(3), listOf(ModType.GLOW, ModType.OUTLINE, ModType.TRAIL, ModType.HUE_CYCLE).map { mod(it) })),
-        "particles+glow" to doc(f, Element(id = "p", name = "p", kind = ElementKind.PARTICLES, particles = ParticleSpecs.PRESETS.first().second, mods = listOf(mod(ModType.GLOW)))),
+        "trail 3mo" to doc(f, st("a", motions(3), listOf(mod(EffectType.TRAIL)))),
+        "motion blur 3mo" to doc(f, st("a", motions(3), listOf(mod(EffectType.MOTION_BLUR)))),
+        "afterimage 3mo" to doc(f, st("a", motions(3), listOf(mod(EffectType.AFTERIMAGE)))),
+        "bend/jiggle 3mo" to doc(f, st("a", motions(3), listOf(mod(EffectType.BEND))).copy(boneSystem = boneSystem)),
+        "glow 3mo" to doc(f, st("a", motions(3), listOf(mod(EffectType.GLOW)))),
+        "glow still" to doc(f, st("a", MotionSettings(), listOf(mod(EffectType.GLOW)))),
+        "stack glow+outline+trail" to doc(f, st("a", motions(3), listOf(EffectType.GLOW, EffectType.OUTLINE, EffectType.TRAIL, EffectType.HUE_CYCLE).map { mod(it) })),
+        "particles+glow" to doc(f, Element(id = "p", name = "p", kind = ElementKind.PARTICLES, particles = ParticleSpecs.PRESETS.first().second, mods = listOf(mod(EffectType.GLOW)))),
         "particles per-particle fx" to doc(f, Element(
             id = "pp", name = "pp", kind = ElementKind.PARTICLES, particles = ParticleSpecs.PRESETS.first().second,
-            mods = listOf(mod(ModType.HUE_CYCLE).copy(space = ModSpace.PER_PARTICLE)),
+            mods = listOf(mod(EffectType.HUE_CYCLE).copy(space = EffectSpace.PER_PARTICLE)),
         )),
         "camera fx" to doc(f, st("a", motions(3))).let { d ->
-            d.copy(camera = d.camera.copy(motion = motions(1), mods = listOf(mod(ModType.VIGNETTE), mod(ModType.TRAIL), mod(ModType.RGB_SPLIT))))
+            d.copy(camera = d.camera.copy(motion = motions(1), mods = listOf(mod(EffectType.VIGNETTE), mod(EffectType.TRAIL), mod(EffectType.RGB_SPLIT))))
         },
         "background+sticker" to doc(f,
-            Element(id = "bg", name = "bg", kind = ElementKind.BACKGROUND, pattern = BackdropSettings(on = true), mods = listOf(mod(ModType.VIGNETTE))),
-            st("a", motions(2), listOf(mod(ModType.SHADOW))).copy(blend = ElementBlend.MULTIPLY),
+            Element(id = "bg", name = "bg", kind = ElementKind.BACKGROUND, pattern = BackdropSettings(on = true), mods = listOf(mod(EffectType.VIGNETTE))),
+            st("a", motions(2), listOf(mod(EffectType.SHADOW))).copy(blend = ElementBlend.MULTIPLY),
         ),
     )
 
-    private fun effectScenes(f: Int): List<Pair<String, AnimDoc>> = ModType.entries.filter { runCatching { com.subspace.stickerlab.data.ModSpecs.spec(it) }.isSuccess }.map { type ->
-        type.name to doc(f, st("a", motions(3), listOf(mod(type))).let { if (type == ModType.BEND) it.copy(rig = rig) else it })
+    private fun effectScenes(f: Int): List<Pair<String, AnimDoc>> = EffectType.entries.filter { runCatching { com.subspace.stickerlab.data.EffectSpecs.spec(it) }.isSuccess }.map { type ->
+        type.name to doc(f, st("a", motions(3), listOf(mod(type))).let { if (type == EffectType.BEND) it.copy(boneSystem = boneSystem) else it })
     }
 
     companion object { private const val TAG = "StickerLabBench" }

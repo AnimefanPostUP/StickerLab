@@ -2,8 +2,8 @@ package com.subspace.stickerlab.anim
 
 import android.graphics.*
 import com.subspace.stickerlab.anim.GpuGen.common
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.junit.Assert.assertArrayEquals
@@ -103,13 +103,13 @@ class FastShadersTest {
         assertTrue(!MovedCopies.set(RuntimeShader(MovedCopies.source(8, false)), listOf(CopyAt(tilted, 1f)), 8, false, false, s, s))
     }
 
-    private fun context(m: VisualMod, t: Float) = ModContext(s, s, t, s.toFloat(), BitmapLayer(picture), PointF(100f, 92f), 65f, RectF(55f, 45f, 145f, 140f))
+    private fun context(m: Effect, t: Float) = EffectContext(s, s, t, s.toFloat(), BitmapLayer(picture), PointF(100f, 92f), 65f, RectF(55f, 45f, 145f, 140f))
 
     @Test fun theReflectionIsTheSame() {
         for (tint in listOf(0, 0x603060FF)) {
-            val m = VisualMod.create(ModType.REFLECTION).let { it.copy(params = it.params + mapOf("ripple" to 0.6f, "fade" to 0.5f), colors = it.colors + ("tint" to tint)) }
+            val m = Effect.create(EffectType.REFLECTION).let { it.copy(params = it.params + mapOf("ripple" to 0.6f, "fade" to 0.5f), colors = it.colors + ("tint" to tint)) }
             val ctx = context(m, 0.3f)
-            val old = bitmap { c -> ModRenderer(s, s).reflection(m, ctx, c) }
+            val old = bitmap { c -> EffectRenderer(s, s).reflection(m, ctx, c) }
             val u = s.toFloat(); val gap = m.p("gap") * 0.1f * u
             val rs = RuntimeShader(MovedCopies.REFLECTION)
             MovedCopies.setReflection(rs, s, s, 140f + gap / 2, gap, (0.1f + m.p("fade")) * 95f, m.p("ripple") * 0.02f * u, TAU / (0.06f * u), TAU * m.i("speed") * ctx.t, m.p("amount"), m.c("tint"))
@@ -119,9 +119,9 @@ class FastShadersTest {
 
     // ---- passes that were on the CPU ------------------------------------------------------------------
 
-    private fun gx(type: ModType, params: Map<String, Float>, t: Float): Gx {
-        val m = VisualMod.create(type).let { it.copy(params = it.params + params) }
-        return Gx(ModRenderer(s, s), m, context(m, t))
+    private fun gx(type: EffectType, params: Map<String, Float>, t: Float): Gx {
+        val m = Effect.create(type).let { it.copy(params = it.params + params) }
+        return Gx(EffectRenderer(s, s), m, context(m, t))
     }
 
     private fun onCpu(g: Gx) = bitmap { c -> assertTrue(g.fx.draw(g.m, g.ctx, c) != Effects.Out.NONE) }
@@ -139,7 +139,7 @@ class FastShadersTest {
 
     private fun cut(b: Bitmap) = Bitmap.createBitmap(b, 0, 0, s, s)
 
-    private fun onDistances(type: ModType, g: Gx, d: GpuPassesDist.DistPort = GpuPassesEdges.DIST.getValue(type)): Bitmap {
+    private fun onDistances(type: EffectType, g: Gx, d: GpuPassesDist.DistPort = GpuPassesEdges.DIST.getValue(type)): Bitmap {
         val cap = d.cap(g)
         val b = pack(d.outside, cap, steps8 = d.outline, outline = d.outline)
         val rs = RuntimeShader(GpuPasses.distSrc(d)).apply {
@@ -151,8 +151,8 @@ class FastShadersTest {
 
     @Test fun shadowTendrils() {
         for (t in listOf(0f, 0.37f)) {
-            val g = gx(ModType.SHADOW_TENDRILS, mapOf("size" to 0.6f, "count" to 14f, "speed" to 2f), t)
-            check("tendrils $t", onCpu(g), onDistances(ModType.SHADOW_TENDRILS, g), 8, 0.2f)
+            val g = gx(EffectType.SHADOW_TENDRILS, mapOf("size" to 0.6f, "count" to 14f, "speed" to 2f), t)
+            check("tendrils $t", onCpu(g), onDistances(EffectType.SHADOW_TENDRILS, g), 8, 0.2f)
         }
     }
 
@@ -168,7 +168,7 @@ class FastShadersTest {
         for (sticker in listOf(false, true)) {
             if (sticker) picture = limbs()
             for (bevel in listOf(0.1f, 0.5f, 1f)) {
-                val g = gx(ModType.RELIGHT, mapOf("bevel" to bevel, "shine" to 0.8f), 0.4f)
+                val g = gx(EffectType.RELIGHT, mapOf("bevel" to bevel, "shine" to 0.8f), 0.4f)
                 check("relight $bevel $sticker", onCpu(g), relit(g), 6, 0.5f)
             }
         }
@@ -189,7 +189,7 @@ class FastShadersTest {
     }
 
     /** [type] by its chain against the CPU; [most] % may be off by more than 8 (null: its grain is another one, the average color is compared). */
-    private fun chain(type: ModType, params: Map<String, Float>, t: Float, most: Float?) {
+    private fun chain(type: EffectType, params: Map<String, Float>, t: Float, most: Float?) {
         val g = gx(type, params, t)
         val old = onCpu(g); val new = cut((GpuChains.run(Soft(), type, g) as BitmapLayer).bitmap)
         if (most != null) return check("$type $params $t", old, new, 8, most, changes = 1.5f)
@@ -208,37 +208,37 @@ class FastShadersTest {
 
     private fun bothPictures(block: () -> Unit) { block(); picture = limbs(); block() }
 
-    @Test fun chainInflate() = bothPictures { for (round in listOf(0f, 0.5f, 1f)) chain(ModType.INFLATE, mapOf("round" to round), 0.35f, 2f) }
-    @Test fun chainOscilloscope() = bothPictures { for (screen in 0..1) chain(ModType.OSCILLOSCOPE, mapOf("screen" to screen.toFloat()), 0.3f, 2f) }
-    @Test fun chainAnamorphic() = bothPictures { for (len in listOf(0.1f, 0.5f, 1f)) chain(ModType.ANAMORPHIC, mapOf("length" to len, "threshold" to 0.5f), 0.3f, 1f) }
-    @Test fun chainMorph() = bothPictures { for (k in 0..4) chain(ModType.MORPH_SHAPE, mapOf("shape" to k.toFloat(), "fill" to (k % 2).toFloat()), 0.2f, 2f) }
-    @Test fun chainGooey() = bothPictures { for (n in listOf(5f, 16f)) chain(ModType.GOOEY, mapOf("count" to n, "reach" to 1f), 0.3f, 2f) }
-    @Test fun chainEInk() = bothPictures { for (t in listOf(0.01f, 0.03f, 0.3f)) chain(ModType.E_INK, mapOf("speed" to 2f), t, 2f) }
-    @Test fun chainInterlace() = bothPictures { chain(ModType.INTERLACE, mapOf("lines" to 0.5f), 0.3f, 2f) }
-    @Test fun chainPaper() = bothPictures { chain(ModType.PAPER_LAYERS, mapOf("layers" to 5f), 0.3f, 6f) }
-    @Test fun chainFlow() = bothPictures { chain(ModType.FLOW_LINES, emptyMap(), 0.3f, null) }
-    @Test fun chainSnow() = bothPictures { chain(ModType.SNOW_PILE, mapOf("lumps" to 0f, "speed" to 0f), 0.3f, 1f); chain(ModType.SNOW_PILE, emptyMap(), 0.3f, null) }
-    @Test fun chainFrayed() = bothPictures { for (v in 0..1) chain(ModType.FRAYED_EDGES, mapOf("speed" to v.toFloat(), "length" to 1f), 0.3f, null) }
-    @Test fun chainStencil() = bothPictures { chain(ModType.STENCIL_SPRAY, mapOf("drips" to 1f), 0.3f, null) }
-    @Test fun chainBokeh() = bothPictures { for (k in 0..3) chain(ModType.SHAPED_BOKEH, mapOf("shape" to k.toFloat(), "threshold" to 0.5f, "speed" to 0f), 0.3f, 5f) }
+    @Test fun chainInflate() = bothPictures { for (round in listOf(0f, 0.5f, 1f)) chain(EffectType.INFLATE, mapOf("round" to round), 0.35f, 2f) }
+    @Test fun chainOscilloscope() = bothPictures { for (screen in 0..1) chain(EffectType.OSCILLOSCOPE, mapOf("screen" to screen.toFloat()), 0.3f, 2f) }
+    @Test fun chainAnamorphic() = bothPictures { for (len in listOf(0.1f, 0.5f, 1f)) chain(EffectType.ANAMORPHIC, mapOf("length" to len, "threshold" to 0.5f), 0.3f, 1f) }
+    @Test fun chainMorph() = bothPictures { for (k in 0..4) chain(EffectType.MORPH_SHAPE, mapOf("shape" to k.toFloat(), "fill" to (k % 2).toFloat()), 0.2f, 2f) }
+    @Test fun chainGooey() = bothPictures { for (n in listOf(5f, 16f)) chain(EffectType.GOOEY, mapOf("count" to n, "reach" to 1f), 0.3f, 2f) }
+    @Test fun chainEInk() = bothPictures { for (t in listOf(0.01f, 0.03f, 0.3f)) chain(EffectType.E_INK, mapOf("speed" to 2f), t, 2f) }
+    @Test fun chainInterlace() = bothPictures { chain(EffectType.INTERLACE, mapOf("lines" to 0.5f), 0.3f, 2f) }
+    @Test fun chainPaper() = bothPictures { chain(EffectType.PAPER_LAYERS, mapOf("layers" to 5f), 0.3f, 6f) }
+    @Test fun chainFlow() = bothPictures { chain(EffectType.FLOW_LINES, emptyMap(), 0.3f, null) }
+    @Test fun chainSnow() = bothPictures { chain(EffectType.SNOW_PILE, mapOf("lumps" to 0f, "speed" to 0f), 0.3f, 1f); chain(EffectType.SNOW_PILE, emptyMap(), 0.3f, null) }
+    @Test fun chainFrayed() = bothPictures { for (v in 0..1) chain(EffectType.FRAYED_EDGES, mapOf("speed" to v.toFloat(), "length" to 1f), 0.3f, null) }
+    @Test fun chainStencil() = bothPictures { chain(EffectType.STENCIL_SPRAY, mapOf("drips" to 1f), 0.3f, null) }
+    @Test fun chainBokeh() = bothPictures { for (k in 0..3) chain(EffectType.SHAPED_BOKEH, mapOf("shape" to k.toFloat(), "threshold" to 0.5f, "speed" to 0f), 0.3f, 5f) }
 
-    @Test fun chainPixelOutline() = bothPictures { for (d in 0..1) chain(ModType.PIXEL_OUTLINE, mapOf("double" to d.toFloat(), "speed" to 2f), 0.3f, 0.5f) }
-    @Test fun chainCircles() = bothPictures { for (n in listOf(1f, 3f)) chain(ModType.CIRCLE_PACK, mapOf("levels" to n), 0.3f, null) }
-    @Test fun chainDownpour() = bothPictures { chain(ModType.DOWNPOUR, mapOf("dense" to 1f), 0.05f, null) }
-    @Test fun chainSketch() = bothPictures { chain(ModType.SKETCH_LAYERS, mapOf("rough" to 0f, "speed" to 0f), 0.3f, 2f); chain(ModType.SKETCH_LAYERS, emptyMap(), 0.4f, null) }
+    @Test fun chainPixelOutline() = bothPictures { for (d in 0..1) chain(EffectType.PIXEL_OUTLINE, mapOf("double" to d.toFloat(), "speed" to 2f), 0.3f, 0.5f) }
+    @Test fun chainCircles() = bothPictures { for (n in listOf(1f, 3f)) chain(EffectType.CIRCLE_PACK, mapOf("levels" to n), 0.3f, null) }
+    @Test fun chainDownpour() = bothPictures { chain(EffectType.DOWNPOUR, mapOf("dense" to 1f), 0.05f, null) }
+    @Test fun chainSketch() = bothPictures { chain(EffectType.SKETCH_LAYERS, mapOf("rough" to 0f, "speed" to 0f), 0.3f, 2f); chain(EffectType.SKETCH_LAYERS, emptyMap(), 0.4f, null) }
 
-    @Test fun chainNeonSign() = bothPictures { for (w in listOf(0f, 0.3f, 1f)) chain(ModType.NEON_TUBE, mapOf("width" to w), 0.3f, 0.5f) }
+    @Test fun chainNeonSign() = bothPictures { for (w in listOf(0f, 0.3f, 1f)) chain(EffectType.NEON_TUBE, mapOf("width" to w), 0.3f, 0.5f) }
 
     @Test fun smolder() = bothPictures {
-        val g = gx(ModType.SMOLDER, emptyMap(), 0.3f)
-        val a = mean(onCpu(g)); val b = mean(onDistances(ModType.SMOLDER, g, GpuPassesEdges.OUTLINED.getValue(ModType.SMOLDER)))
+        val g = gx(EffectType.SMOLDER, emptyMap(), 0.3f)
+        val a = mean(onCpu(g)); val b = mean(onDistances(EffectType.SMOLDER, g, GpuPassesEdges.OUTLINED.getValue(EffectType.SMOLDER)))
         println("SMOLDER ${a.toList()} ${b.toList()}")
         for (i in 0..3) assertEquals(a[i], b[i], 5f)
     }
 
     /** The materials on a surface blurred in passes of its own: nearer to the CPU than worked out at each pixel. */
     @Test fun materials() = bothPictures {
-        for (type in listOf(ModType.GOLD, ModType.PLASTIC, ModType.HARD_CANDY, ModType.PUFFY, ModType.INFLATE_BEVEL)) {
+        for (type in listOf(EffectType.GOLD, EffectType.PLASTIC, EffectType.HARD_CANDY, EffectType.PUFFY, EffectType.INFLATE_BEVEL)) {
             val g = gx(type, emptyMap(), 0.3f)
             val ports = GpuPassesStyle.PORTS + GpuPassesExt3.PORTS + GpuBatch3.DIST; val d = ports.getValue(type); val cap = d.cap(g)
             var b = pack(false, cap, steps8 = true)
@@ -254,8 +254,8 @@ class FastShadersTest {
 
     @Test fun oilPaint() = bothPictures {
         for (kind in 0..1) for (radius in listOf(0f, 0.4f, 1f)) {
-            val m = VisualMod.create(ModType.OIL_PAINT).let { it.copy(params = it.params + mapOf("kind" to kind.toFloat(), "radius" to radius)) }
-            val old = bitmap { c -> ModRenderer(s, s).oilPaint(m, context(m, 0f), c) }
+            val m = Effect.create(EffectType.OIL_PAINT).let { it.copy(params = it.params + mapOf("kind" to kind.toFloat(), "radius" to radius)) }
+            val old = bitmap { c -> EffectRenderer(s, s).oilPaint(m, context(m, 0f), c) }
             val r = (1 + radius * 0.012f * s).roundToInt()
             val sh = GpuPixelOps.oilPaint(r, kind == 1, m.p("amount"), m.c("paper"), m.p("pool"), s, s)
             assertTrue("oil paint does not compile", sh != null)
@@ -273,13 +273,13 @@ class FastShadersTest {
 
     @Test fun tendrilsOfASticker() {
         picture = limbs()
-        val g = gx(ModType.SHADOW_TENDRILS, mapOf("size" to 0.8f, "count" to 30f), 0.3f)
-        check("tendrils of a sticker", onCpu(g), onDistances(ModType.SHADOW_TENDRILS, g), 8, 0.2f)
+        val g = gx(EffectType.SHADOW_TENDRILS, mapOf("size" to 0.8f, "count" to 30f), 0.3f)
+        check("tendrils of a sticker", onCpu(g), onDistances(EffectType.SHADOW_TENDRILS, g), 8, 0.2f)
     }
 
     @Test fun neonEdges() {
         for (width in listOf(0f, 0.4f, 1f)) {
-            val g = gx(ModType.NEON_EDGES, mapOf("width" to width), 0.3f)
+            val g = gx(EffectType.NEON_EDGES, mapOf("width" to width), 0.3f)
             var b = bitmap(2 * s) { c -> c.drawBitmap(picture, 0f, 0f, null) }
             for (src in listOf(GpuPassesEdges.EDGES, GpuPassesEdges.ACROSS, GpuPassesEdges.NEON)) {
                 b = through(RuntimeShader(EdgeClamp.wide(src)).apply { GpuPassesEdges.setNeon(this, g) }, b, "content")
@@ -292,17 +292,17 @@ class FastShadersTest {
 
     /** Weights kept from an earlier frame give the same mesh, and another place or blend other ones. */
     @Test fun keptWeights() {
-        val rig = com.subspace.stickerlab.data.Rig(
+        val boneSystem = com.subspace.stickerlab.data.BoneSystem(
             joints = listOf(com.subspace.stickerlab.data.Joint("a", 0f, 0.15f), com.subspace.stickerlab.data.Joint("b", 0f, -0.05f), com.subspace.stickerlab.data.Joint("c", 0f, -0.25f)),
             bones = listOf(com.subspace.stickerlab.data.Bone("1", "a", "b"), com.subspace.stickerlab.data.Bone("2", "b", "c")),
         )
-        val m = VisualMod.create(ModType.BEND)
+        val m = Effect.create(EffectType.BEND)
         fun frame(deg: Float, dx: Float, smooth: Float): IntArray {
-            val tree = rig.tree()
-            val pose = RigPose(tree, Matrix().apply { setTranslate(100f + dx, 92f) }, Jiggle.pose(tree, floatArrayOf(deg, -deg), s.toFloat(), FloatArray(2)), s.toFloat())
+            val tree = boneSystem.tree()
+            val pose = BonePose(tree, Matrix().apply { setTranslate(100f + dx, 92f) }, Jiggle.pose(tree, floatArrayOf(deg, -deg), s.toFloat(), FloatArray(2)), s.toFloat())
             val c0 = context(m, 0f)
-            val ctx = ModContext(s, s, 0f, c0.unit, c0.layer, c0.center, c0.radius, c0.bounds, rig = { _, _, _, _ -> pose })
-            val b = bitmap { c -> ModRenderer(s, s).drawEffect(m.copy(params = m.params + ("smooth" to smooth)), ctx, c) }
+            val ctx = EffectContext(s, s, 0f, c0.unit, c0.layer, c0.center, c0.radius, c0.bounds, boneSystem = { _, _, _, _ -> pose })
+            val b = bitmap { c -> EffectRenderer(s, s).drawEffect(m.copy(params = m.params + ("smooth" to smooth)), ctx, c) }
             return IntArray(s * s).also { b.getPixels(it, 0, s, 0, 0, s, s) }
         }
         val was = MeshWeights.on
@@ -316,7 +316,7 @@ class FastShadersTest {
         } finally { MeshWeights.on = was }
     }
 
-    private fun steps(vararg mods: VisualMod): List<GpuFuse.Step> {
+    private fun steps(vararg mods: Effect): List<GpuFuse.Step> {
         val (steps, end) = GpuEffects(s, s, NodePool()).steps(mods.toList(), 0, context(mods[0], 0.3f))
         assertEquals("all of them", mods.size, end)
         return steps
@@ -336,12 +336,12 @@ class FastShadersTest {
     }
 
     @Test fun colorsInOneShader() = bothPictures {
-        fun m(t: ModType, vararg p: Pair<String, Float>) = VisualMod.create(t).let { it.copy(params = it.params + p) }
+        fun m(t: EffectType, vararg p: Pair<String, Float>) = Effect.create(t).let { it.copy(params = it.params + p) }
         val B = com.subspace.stickerlab.data.ModBlend.OVER
         for (run in listOf(
-            listOf(m(ModType.HUE_CYCLE), m(ModType.ADJUST, "contrast" to 0.3f, "saturation" to -0.4f)),
-            listOf(m(ModType.GRADIENT_MAP).copy(opacity = 0.6f), m(ModType.CURVES), m(ModType.STROBE).copy(blend = B, opacity = 0.7f), m(ModType.HUE_CYCLE).copy(clip = false)),
-            listOf(m(ModType.ADJUST, "hue" to 40f).copy(blend = com.subspace.stickerlab.data.ModBlend.SCREEN), m(ModType.THRESHOLD, "soft" to 1f).copy(blend = com.subspace.stickerlab.data.ModBlend.MULTIPLY), m(ModType.INVERT_FLASH)),
+            listOf(m(EffectType.HUE_CYCLE), m(EffectType.ADJUST, "contrast" to 0.3f, "saturation" to -0.4f)),
+            listOf(m(EffectType.GRADIENT_MAP).copy(opacity = 0.6f), m(EffectType.CURVES), m(EffectType.STROBE).copy(blend = B, opacity = 0.7f), m(EffectType.HUE_CYCLE).copy(clip = false)),
+            listOf(m(EffectType.ADJUST, "hue" to 40f).copy(blend = com.subspace.stickerlab.data.ModBlend.SCREEN), m(EffectType.THRESHOLD, "soft" to 1f).copy(blend = com.subspace.stickerlab.data.ModBlend.MULTIPLY), m(EffectType.INVERT_FLASH)),
         )) {
             val st = steps(*run.toTypedArray())
             assertTrue(st.size >= 2)
@@ -351,11 +351,11 @@ class FastShadersTest {
 
     /** Every color effect goes into one shader with another, and looks as on its own. */
     @Test fun everyColorEffectFuses() {
-        val hue = VisualMod.create(ModType.ADJUST).let { it.copy(params = it.params + ("hue" to 50f)) }
-        val alone = ArrayList<ModType>(); val wrong = ArrayList<String>(); var n = 0
-        for (t in ModType.entries) {
-            val m = VisualMod.create(t)
-            if (!GpuFuse.may(m) || t == ModType.ADJUST) continue
+        val hue = Effect.create(EffectType.ADJUST).let { it.copy(params = it.params + ("hue" to 50f)) }
+        val alone = ArrayList<EffectType>(); val wrong = ArrayList<String>(); var n = 0
+        for (t in EffectType.entries) {
+            val m = Effect.create(t)
+            if (!GpuFuse.may(m) || t == EffectType.ADJUST) continue
             val (st, _) = GpuEffects(s, s, NodePool()).steps(listOf(hue, m, hue), 0, context(m, 0.3f))
             if (st.size < 3) { alone += t; continue }
             val sh = GpuFuse.shader(st)

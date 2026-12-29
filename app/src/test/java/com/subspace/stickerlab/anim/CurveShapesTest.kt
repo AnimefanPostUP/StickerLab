@@ -6,11 +6,11 @@ import com.subspace.stickerlab.data.CurveShape
 import com.subspace.stickerlab.data.CurveShapes
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.TimeCurve
 import com.subspace.stickerlab.data.ValueDriver
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import com.subspace.stickerlab.ui.editor.curveAt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -58,7 +58,7 @@ class CurveShapesTest {
         for ((x, want) in listOf(0.25f to 0.125f, 0.75f to 0.75f)) {
             val params = mutableMapOf("n.n" to 3f, "n.interp" to 0f, "n.falls" to 3f, "n.value" to x)
             inner.forEachIndexed { i, o -> params["n.px$i"] = o.x; params["n.py$i"] = o.y }
-            val m = VisualMod("m", ModType.NODE_FX, graph = g, params = params)
+            val m = Effect("m", EffectType.NODE_FX, graph = g, params = params)
             val plan = NodePlans.of(g, m)
             val vals = FloatArray(plan.ir.size); val tup = arrayOfNulls<FloatArray>(plan.ir.size)
             plan.uniformPass(FloatArray(plan.ir.inputs.size) { i -> val src = plan.ir.inputs[i]; if (src is InSrc.Param) m.params[src.key] ?: src.def else 0f }, vals, tup)
@@ -77,7 +77,7 @@ class CurveShapesTest {
             inner.forEachIndexed { i, o -> params["n.px$i"] = o.x; params["n.py$i"] = o.y }
             for (x in listOf(0.1f, 0.45f, 0.83f)) {
                 val g = NodeGraph(listOf(GNode("n", FloatCurve.TYPE), GNode("o", NodeLib.OUTPUT)), listOf(GLink("n", "value", "o", "color")))
-                val m = VisualMod("m", ModType.NODE_FX, graph = g, params = params + ("n.value" to x))
+                val m = Effect("m", EffectType.NODE_FX, graph = g, params = params + ("n.value" to x))
                 val plan = NodePlans.of(g, m)
                 val vals = FloatArray(plan.ir.size); val tup = arrayOfNulls<FloatArray>(plan.ir.size)
                 plan.uniformPass(FloatArray(plan.ir.inputs.size) { i -> val src = plan.ir.inputs[i]; if (src is InSrc.Param) m.params[src.key] ?: src.def else 0f }, vals, tup)

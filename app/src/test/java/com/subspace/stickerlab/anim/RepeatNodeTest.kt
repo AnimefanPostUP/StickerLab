@@ -2,9 +2,9 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,7 +20,7 @@ class RepeatNodeTest {
         nodes = listOf(GNode("r", ExtraNodes.REPEAT), GNode("o", NodeLib.OUTPUT, 400f, 0f)),
         links = listOf(GLink("r", "fraction", "o", "color")),
     )
-    private val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, params = mapOf("r.count" to 5f))
+    private val m = Effect.create(EffectType.NODE_FX).copy(graph = g, params = mapOf("r.count" to 5f))
     private val plan = NodeCompiler.compile(g) { node, k -> NodePlans.prop(m, node, k) }
 
     private fun pass(iter: Float, iters: Float): FloatArray {

@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import com.subspace.stickerlab.ui.common.checker
 import com.subspace.stickerlab.ui.common.drawChecker
 import kotlin.math.PI
@@ -67,7 +67,7 @@ private val PICKER_TABS = listOf("Wheel", "RGB", "HSV")
  * [NodeGraph.key] of the node's "color" input); changes are live, one undo step when the finger lifts.
  */
 @Composable
-internal fun NodeColorPicker(n: GNode, ed: NodeEd, m: VisualMod, linked: Boolean) {
+internal fun NodeColorPicker(n: GNode, ed: NodeEd, m: Effect, linked: Boolean) {
     val key = NodeGraph.key(n.id, "color")
     val def = NodeLib.of(n)?.input("color")?.defColor ?: 0xFFFFFFFF.toInt()
     val color = m.colors[key] ?: def

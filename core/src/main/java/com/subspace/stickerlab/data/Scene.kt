@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -10,7 +11,8 @@ object Ids {
 
 @Serializable
 enum class ElementKind(val label: String) {
-    STICKER("Sticker"),
+    /** A picture of the project ([Element.image]). (Stored as STICKER, the name projects keep.) */
+    @kotlinx.serialization.SerialName("STICKER") IMAGE("Image"),
     PARTICLES("Particles"),
     /**
      * Empty placeholder ("null object"): no picture, but a position, rotation, scale and motion.
@@ -41,10 +43,12 @@ enum class ElementKind(val label: String) {
      * finished picture.
      */
     CAMERA("Camera"),
-    /** Text: lines of text in a font with fill and outline ([Element.text]), drawn like a sticker's picture. */
+    /** Text: lines of text in a font with fill and outline ([Element.text]), drawn like an image's picture. */
     TEXT("Text"),
-    /** Shape: a rectangle, circle, star, heart… with fill and outline ([Element.shape], see [ShapeSpecs]), drawn like a sticker's picture. */
+    /** Shape: a rectangle, circle, star, heart… with fill and outline ([Element.shape], see [ShapeSpecs]), drawn like an image's picture. */
     SHAPE("Shape"),
+    /** Texture: a drawing of its own made in the Texture Editor ([Element.art]), drawn like an image's picture. (Before it was a kind, a [SHAPE] with a drawing: [Migration.drawingsToTextures].) */
+    TEXTURE("Texture"),
     /**
      * Fake motion: a container like an Empty whose motion its content only *feels*. Everything
      * inside stays where it is placed, but physics (Jiggle, floppy bones), motion blur, trails and
@@ -72,9 +76,9 @@ enum class ElementKind(val label: String) {
     val folderLike get() = this == FOLDER || this == FAKE_TIME
 
     /** Has a picture of its own. */
-    val draws get() = this == STICKER || this == PARTICLES || this == BACKGROUND || this == TEXT || this == SHAPE
-    /** Its picture is a bitmap placed by its transform: a sticker's image, the rendered text or shape. */
-    val pictured get() = this == STICKER || this == TEXT || this == SHAPE
+    val draws get() = this == IMAGE || this == PARTICLES || this == BACKGROUND || this == TEXT || this == SHAPE || this == TEXTURE
+    /** Its picture is a bitmap placed by its transform: an image's image, the rendered text or shape. */
+    val pictured get() = this == IMAGE || this == TEXT || this == SHAPE || this == TEXTURE
     /** Has a coordinate system for its children (position, rotation, scale). */
     val hasSpace get() = !folderLike
     /** Holds other elements without a picture of its own (new ones go into it). */
@@ -110,7 +114,7 @@ enum class TextAlign(val label: String) { LEFT("Left"), CENTER("Center"), RIGHT(
 /**
  * A Text element's text (lines split at new lines) and look. [outline] = outline width (0..1,
  * relative to the letter height), [letterSpacing] in ems, [lineSpacing] = line height factor.
- * The text is drawn into a picture whose long edge is the element's size, like a sticker.
+ * The text is drawn into a picture whose long edge is the element's size, like an image.
  */
 @Serializable
 data class TextSettings(
@@ -143,7 +147,7 @@ enum class BundleTarget(val label: String) {
 
 /** Which elements of the target an FX Bundle affects. */
 @Serializable
-enum class BundleFilter(val label: String) { ALL("All"), STICKERS("Stickers"), PARTICLES("Particles") }
+enum class BundleFilter(val label: String) { ALL("All"), @kotlinx.serialization.SerialName("STICKERS") IMAGES("Images"), PARTICLES("Particles") }
 
 /**
  * Settings of a Fake time container ([ElementKind.FAKE_TIME]): its content (or, [global], the whole
@@ -195,7 +199,7 @@ data class BundleSettings(
  * offset from the parent's origin (0.5 / 0.5 = on it), in the parent's coordinate system, so the
  * element moves, turns and scales with its parent (folders are skipped: see [AnimDoc.spaceParent]).
  * [opacity] multiplies with the opacity of all parents.
- * [size] = long edge of the sticker (or the emitter) relative to the frame.
+ * [size] = long edge of the image (or the emitter) relative to the frame.
  * The follow flags say which parts of the parent's animation the element takes over.
  */
 @Serializable
@@ -247,7 +251,7 @@ enum class ElementBlend(val label: String) {
     LUMINOSITY("Luminosity"),
 }
 
-/** The element's basic color adjustments (FX tab › Color), applied before its effects. */
+/** The element's basic color adjustments (Effects tab › Color), applied before its effects. */
 @Serializable
 data class ColorAdjust(
     val brightness: Float = 0f,
@@ -260,11 +264,11 @@ data class ColorAdjust(
 }
 
 /**
- * A sticker picture that holds animation frames in a grid ([cols] × [rows], read row by row): the
+ * A picture that holds animation frames in a grid ([cols] × [rows], read row by row): the
  * element shows one frame at a time. [frames] = how many cells are used (0 = all). Timing:
  * [fps] > 0 = that many frames a second (from the loop's length in seconds); else the frames play
  * [plays] whole times per loop, so the loop stays seamless. [pingPong] plays forward then back;
- * [offset] (0..1) starts that far into the frames. Particles that use the sticker as their sprite
+ * [offset] (0..1) starts that far into the frames. Particles that use the image as their sprite
  * can pick their own frame ([com.subspace.stickerlab.anim.SpriteSheets.particleFrame]).
  */
 @Serializable
@@ -285,23 +289,23 @@ data class SpriteSheet(
     val active: Boolean get() = on && cells > 1
 }
 
-/** One thing in the scene: a sticker, a particle system or a group. */
+/** One thing in the scene: an image, a particle system or a group. */
 @Serializable
 data class Element(
     val id: String,
     val name: String = "",
-    val kind: ElementKind = ElementKind.STICKER,
+    val kind: ElementKind = ElementKind.IMAGE,
     val visible: Boolean = true,
     /** Hierarchy: the element this one is attached to (moves with it). */
     val parentId: String? = null,
-    /** STICKER: the picture in the project folder (sticker.png, sticker_2.png, …). */
+    /** IMAGE: the picture in the project folder (sticker.png, sticker_2.png, …). */
     val image: String = "",
-    /** STICKER: the picture is a grid of animation frames (a spritesheet, e.g. an imported GIF). */
+    /** IMAGE: the picture is a grid of animation frames (a spritesheet, e.g. an imported GIF). */
     val sheet: SpriteSheet = SpriteSheet(),
     val transform: Transform = Transform(),
     val motion: MotionSettings = MotionSettings(),
     /** PARTICLES: GLOBAL / SYSTEM = the motion moves the whole system, PER_PARTICLE = every particle on its own. */
-    val motionSpace: ModSpace = ModSpace.SYSTEM,
+    val motionSpace: EffectSpace = EffectSpace.SYSTEM,
     /** Legacy (before the Color key effect): read through [effectiveKey] only. */
     val key: KeySettings = KeySettings(),
     /** Basic color adjustments, applied before [mods]. */
@@ -309,22 +313,22 @@ data class Element(
     /** How the finished element is drawn over what is below it. */
     val blend: ElementBlend = ElementBlend.NORMAL,
     /** Visual effects, applied in this order. */
-    val mods: List<VisualMod> = emptyList(),
+    val mods: List<Effect> = emptyList(),
     /**
-     * Master switch of [mods] (the FX tab's on / off): off = none of them is drawn, while each keeps
+     * Master switch of [mods] (the Effects tab's on / off): off = none of them is drawn, while each keeps
      * its own on / off for when it is switched on again ([FxSwitch]). The Bones have their own switch.
      */
     val fxOn: Boolean = true,
     /** PARTICLES: values by key (see [ParticleSpecs]); missing = default. */
     val particles: Map<String, Float> = emptyMap(),
     val particleColors: Map<String, Int> = emptyMap(),
-    /** PARTICLES: a sticker element whose picture is used as the particle (empty = the shape). */
+    /** PARTICLES: an image element whose picture is used as the particle (empty = the shape). */
     val particleSprite: String = "",
     /** PARTICLES: the shapes a particle is put together from ([ParticleStack]); empty = just the system's own. */
     val particleLayers: List<ParticleLayer> = emptyList(),
     /** PARTICLES: the anchor that direction / gravity in "Anchor" space point away from / toward (empty = the emitter's center). */
     val particleAnchor: String = "",
-    /** PARTICLES: the GRADIENT [InputVariable] of the gradient color modes (empty = none: color 1 → 2). */
+    /** PARTICLES: the GRADIENT [GlobalVariable] of the gradient color modes (empty = none: color 1 → 2). */
     val particleGradient: String = "",
     /** PARTICLES: the same for the trails' own gradient. */
     val trailGradient: String = "",
@@ -347,8 +351,8 @@ data class Element(
     /** Legacy (before [zOffset]): drawn behind the parent. Read through [z] only. */
     val behindParent: Boolean = false,
     /** Joints and bones for the Bones (floppiness) effect. */
-    val rig: Rig = Rig(),
-    /** Hangs on this bone of its parent's rig: turns, moves and stretches with it as it swings (null = on the parent itself). */
+    @SerialName("rig") val boneSystem: BoneSystem = BoneSystem(),
+    /** Hangs on this bone of its parent's bone system: turns, moves and stretches with it as it swings (null = on the parent itself). */
     val parentBone: String? = null,
     /** Its own anchor (pivot), the default point of its effects. */
     val pivot: ElementPivot = ElementPivot(),
@@ -360,14 +364,14 @@ data class Element(
     val fake: FakeMotionSettings = FakeMotionSettings(),
     /** FAKE_TIME: the clock its content (or the whole scene) runs on. */
     val fakeTime: FakeTimeSettings = FakeTimeSettings(),
-    /** STICKER in a prefab: filled with your sticker when the prefab is used. */
+    /** IMAGE in a prefab: filled with your image when the prefab is used. */
     val placeholder: Boolean = false,
     /** TEXT: what it says and how it looks. */
     val text: TextSettings = TextSettings(),
     /** SHAPE: its values by key (see [ShapeSpecs]); missing = default. */
     val shape: Map<String, Float> = emptyMap(),
     val shapeColors: Map<String, Int> = emptyMap(),
-    /** SHAPE: a drawing made in the Shape Builder, shown instead of [shape] (null = none). */
+    /** TEXTURE: its drawing, made in the Texture Editor (null = none). */
     val art: com.subspace.stickerlab.art.ArtDoc? = null,
     /** CAMERA: its lens values by key (see [LensSpecs]); missing = default. */
     val lens: Map<String, Float> = emptyMap(),
@@ -386,7 +390,7 @@ data class Element(
     /** SHAPE: value [key] (or its default). */
     fun shapeValue(key: String): Float = shape[key] ?: ShapeSpecs.param(key)?.default ?: 0f
     fun shapeColor(key: String): Int = shapeColors[key] ?: ShapeSpecs.color(key)?.default ?: -1
-    val isSticker get() = kind == ElementKind.STICKER
+    val isImage get() = kind == ElementKind.IMAGE
     /** Who this element's motion moves (see [MotionSettings.target]). */
     val motionTarget: MotionTarget
         get() = motion.target ?: MotionTarget.WITH_CHILDREN
@@ -422,7 +426,7 @@ data class Element(
      */
     val effectiveKey: KeySettings
         get() {
-            val m = mods.firstOrNull { it.on && it.type == ModType.COLOR_KEY } ?: return if (key.on) key else NO_KEY
+            val m = mods.firstOrNull { it.on && it.type == EffectType.COLOR_KEY } ?: return if (key.on) key else NO_KEY
             return KeySettings(
                 on = true, colorArgb = m.c("color"), tolerance = m.p("tolerance"), softness = m.p("softness"),
                 contiguous = m.p("contiguous") >= 0.5f, invert = m.p("invert") >= 0.5f,
@@ -430,14 +434,14 @@ data class Element(
         }
 
     /** [adjust] as an Adjust effect for the renderer (null = nothing to adjust). */
-    fun adjustMod(): VisualMod? = if (adjust.isDefault) null else VisualMod(
-        id = "adjust", type = ModType.ADJUST,
+    fun adjustMod(): Effect? = if (adjust.isDefault) null else Effect(
+        id = "adjust", type = EffectType.ADJUST,
         params = mapOf("brightness" to adjust.brightness, "contrast" to adjust.contrast, "saturation" to adjust.saturation, "hue" to adjust.hue),
     )
 
-    /** The effect [id]: one of [mods], or one inside a Node effect's Effect stack node ([VisualMod.inner]). */
-    fun mod(id: String): VisualMod? = mods.firstOrNull { it.id == id } ?: mods.firstNotNullOfOrNull { it.inner(id) }
-    fun updateMod(id: String, f: (VisualMod) -> VisualMod) =
+    /** The effect [id]: one of [mods], or one inside a Node effect's Effects node ([Effect.inner]). */
+    fun mod(id: String): Effect? = mods.firstOrNull { it.id == id } ?: mods.firstNotNullOfOrNull { it.inner(id) }
+    fun updateMod(id: String, f: (Effect) -> Effect) =
         if (mods.any { it.id == id }) copy(mods = mods.map { if (it.id == id) f(it) else it })
         else copy(mods = mods.map { it.updateInner(id, f) })
     fun particle(key: String): Float = particles[key] ?: ParticleSpecs.param(key)?.default ?: 0f
@@ -462,11 +466,11 @@ data class Anchor(
     val colorArgb: Int = 0xFFFF4081.toInt(),
     /**
      * Sticks to the picture: carried through its element's effects like the pixel under it (bent
-     * by the rig's Bend / Jiggle, bulged, twirled, rippled, waved). The name stays for saved projects.
+     * by the bone system's Bend / Jiggle, bulged, twirled, rippled, waved). The name stays for saved projects.
      */
     val onBone: Boolean = false,
     /**
-     * Rides on the closest bone of its element's rig: turns with that one bone, fully, as the
+     * Rides on the closest bone of its element's bone system: turns with that one bone, fully, as the
      * Bend / Jiggle swings it (the picture blends the bones near a point: this does not).
      */
     val catchBone: Boolean = false,
@@ -524,14 +528,14 @@ enum class ModBlend(val label: String) {
 
     companion object {
         /** The modes offered for an effect of [type] (borders also get [MASK]). */
-        fun choices(type: ModType): List<ModBlend> =
+        fun choices(type: EffectType): List<ModBlend> =
             if (BorderSets.isBorder(type)) entries else entries.filter { it.general }
     }
 }
 
 /** Particle systems: where an effect works. */
 @Serializable
-enum class ModSpace(val label: String) {
+enum class EffectSpace(val label: String) {
     /** On the whole frame (anchors in frame coordinates). */
     GLOBAL("Global"),
     /** On the whole system (anchors relative to the emitter). */
@@ -542,56 +546,56 @@ enum class ModSpace(val label: String) {
 
 /** One visual effect of an element (a modifier: several of a kind, any order). */
 @Serializable
-data class VisualMod(
+data class Effect(
     val id: String,
-    val type: ModType,
+    val type: EffectType,
     val on: Boolean = true,
-    val blend: ModBlend = ModSpecs.spec(type).blend,
+    val blend: ModBlend = EffectSpecs.spec(type).blend,
     val opacity: Float = 1f,
     /** Keep the result inside the element's shape. */
-    val clip: Boolean = ModSpecs.spec(type).clip,
+    val clip: Boolean = EffectSpecs.spec(type).clip,
     val params: Map<String, Float> = emptyMap(),
     val colors: Map<String, Int> = emptyMap(),
-    val text: String = ModSpecs.spec(type).text ?: "",
+    val text: String = EffectSpecs.spec(type).text ?: "",
     val anchor: AnchorRef = AnchorRef(),
-    val space: ModSpace = ModSpace.SYSTEM,
+    val space: EffectSpace = EffectSpace.SYSTEM,
     /** Shown in the list instead of the type name. */
     val label: String = "",
-    /** Speed curve of the animation (effects that repeat "speed" times per loop, see [ModSpec.timed]). */
+    /** Speed curve of the animation (effects that repeat "speed" times per loop, see [EffectSpec.timed]). */
     val timing: TimeCurve = TimeCurve(),
     /** Timed effects: shifted later in the loop by this share of it (0..1). */
     val offset: Float = 0f,
-    /** Gradient effect: a global GRADIENT [InputVariable] whose stops it uses (null = its own stops). */
+    /** Gradient effect: a global GRADIENT [GlobalVariable] whose stops it uses (null = its own stops). */
     val gradientVar: String? = null,
-    /** Background effect cut to an element's shape ([ModSpecs.CUT_ELEMENT]): that element (a group: all in it); null = none picked. */
+    /** Background effect cut to an element's shape ([EffectSpecs.CUT_ELEMENT]): that element (a group: all in it); null = none picked. */
     val cutElement: String? = null,
     /** On the screen: drawn after the camera, not moved or zoomed by it ([ScreenSpace]); null = as its type is by default. */
     val screen: Boolean? = null,
     /** Its things (stars, rocks, balloons) repeat over all the camera sees ([com.subspace.stickerlab.anim.SceneReach.hasElements]). */
     val repeat: Boolean = false,
-    /** Node effect ([ModType.NODE_FX]): its graph (null = [NodeDefaults.graph]); its values are in [params] / [colors]. */
+    /** Node effect ([EffectType.NODE_FX]): its graph (null = [NodeDefaults.graph]); its values are in [params] / [colors]. */
     val graph: NodeGraph? = null,
-    /** Imported shader effect ([ModType.SHADER_FX]): the Shadertoy-style GLSL it runs and which constants it exposes; its settings are in [params] / [colors]. */
+    /** Imported shader effect ([EffectType.SHADER_FX]): the Shadertoy-style GLSL it runs and which constants it exposes; its settings are in [params] / [colors]. */
     val shader: ShaderDef? = null,
 ) {
-    val spec get() = if (shader != null) com.subspace.stickerlab.anim.ShaderImport.compiled(shader).spec else ModSpecs.spec(type)
+    val spec get() = if (shader != null) com.subspace.stickerlab.anim.ShaderImport.compiled(shader).spec else EffectSpecs.spec(type)
     fun p(key: String): Float = params[key] ?: spec.param(key)?.default ?: nodeDefault(key) ?: 0f
     fun i(key: String): Int = Math.round(p(key))
-    fun c(key: String): Int = colors[key] ?: spec.color(key)?.default ?: (if (type == ModType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.defaultColor(this, key) else null) ?: -1
+    fun c(key: String): Int = colors[key] ?: spec.color(key)?.default ?: (if (type == EffectType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.defaultColor(this, key) else null) ?: -1
 
     /** A Node effect's node value ([com.subspace.stickerlab.anim.NodeValues]): its socket's own default. */
-    private fun nodeDefault(key: String): Float? = if (type == ModType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.default(this, key) else null
+    private fun nodeDefault(key: String): Float? = if (type == EffectType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.default(this, key) else null
     val title get() = label.ifBlank { spec.label }
 
-    /** Node effect: the effect [id] inside one of its Effect stack nodes (at any depth). */
-    fun inner(id: String): VisualMod? {
+    /** Node effect: the effect [id] inside one of its Effects nodes (at any depth). */
+    fun inner(id: String): Effect? {
         val g = graph ?: return null
         for (n in g.nodes) for (fx in n.mods) { if (fx.id == id) return fx; fx.inner(id)?.let { return it } }
         return null
     }
 
-    /** With the effect [id] inside one of its Effect stack nodes changed by [f] (this when it has none). */
-    fun updateInner(id: String, f: (VisualMod) -> VisualMod): VisualMod {
+    /** With the effect [id] inside one of its Effects nodes changed by [f] (this when it has none). */
+    fun updateInner(id: String, f: (Effect) -> Effect): Effect {
         val g = graph ?: return this
         if (g.nodes.none { n -> n.mods.any { it.id == id || it.inner(id) != null } }) return this
         return copy(graph = g.copy(nodes = g.nodes.map { n ->
@@ -600,23 +604,23 @@ data class VisualMod(
     }
 
     companion object {
-        fun create(type: ModType) = VisualMod(id = Ids.new("fx"), type = type).let { if (type == ModType.NODE_FX) NodeDefaults.apply(it) else it }
+        fun create(type: EffectType) = Effect(id = Ids.new("fx"), type = type).let { if (type == EffectType.NODE_FX) NodeDefaults.apply(it) else it }
     }
 }
 
 private val NO_KEY = KeySettings()
 
 /**
- * A value marked as an input field: listed in the Inputs tab, so a scene can be reused by changing
- * only these (a sticker's picture, a caption, a color…). [path] = property path (see [Props]).
+ * A value marked as a global value: listed in the Inputs tab, so a scene can be reused by changing
+ * only these (an image's picture, a caption, a color…). [path] = property path (see [Props]).
  */
 @Serializable
-data class InputField(
+data class GlobalField(
     val id: String = Ids.new("in"),
     val path: String,
     /** Shown instead of the value's own name. */
     val label: String = "",
-    /** The global [InputVariable] this value follows (and sets, when it is changed); null = its own value. */
+    /** The global [GlobalVariable] this value follows (and sets, when it is changed); null = its own value. */
     val variable: String? = null,
     /** Numbers: the slider's range in the Inputs tab instead of the value's usual one (null = usual). */
     val min: Float? = null,
@@ -624,7 +628,7 @@ data class InputField(
 )
 
 /**
- * A slider's own range instead of its value's usual one (property popup › Range), wherever the
+ * A slider's own range instead of its value's usual one (property panel › Range), wherever the
  * value is shown as a slider. Only the slider changes: the value itself is not clamped to it.
  */
 @Serializable
@@ -646,7 +650,7 @@ enum class LinkKind(val label: String) {
     PARTICLES("Particles"),
     /** An effect's anchor follows another anchor setting. */
     ANCHOR("Anchor"),
-    /** A sticker shows the same picture as another one. */
+    /** An image shows the same picture as another one. */
     IMAGE("Picture"),
 }
 

@@ -4,7 +4,7 @@ import android.graphics.RuntimeShader
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -33,8 +33,8 @@ float cfbm(float x, float y, float s) {
         val a = Math.toRadians(p("angle").toDouble()); return cos(a).toFloat() to sin(a).toFloat()
     }
 
-    val MASKS: Map<ModType, Port> = mapOf(
-        ModType.INK_DROPS_REVEAL to wipe("""
+    val MASKS: Map<EffectType, Port> = mapOf(
+        EffectType.INK_DROPS_REVEAL to wipe("""
     float best = -1.0e9;
     for (int i = 0; i < 16; i++) {
         float k = float(i);
@@ -49,7 +49,7 @@ float cfbm(float x, float y, float s) {
             f4("C", g.p("late"))
             f4("B", g.i("drops").coerceIn(1, 16).toFloat(), sqrt(bw * bw + bh * bh) * 1.05f, g.p("size") * 0.12f * g.u * (1f - g.rev.first), 0.07f * g.u)
         },
-        ModType.COFFEE_STAIN_REVEAL to wipe("""
+        EffectType.COFFEE_STAIN_REVEAL to wipe("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float dw = length(float2(dx, dy)) + (cfbm(dx / B.z, dy / B.z, 3.0) - 0.5) * 2.0 * B.y;
     float ro = f * B.w; float ri = clamp((f - 0.3) / 0.7, 0.0, 1.0) * B.w;
@@ -65,7 +65,7 @@ float cfbm(float x, float y, float s) {
             f4("C", g.i("rings").toFloat())
             f4("B", rw, wb, 0.6f * g.rad, g.t2Far() * 1.1f + wb + rw)
         },
-        ModType.FROST_GROWTH_REVEAL to wipe("""
+        EffectType.FROST_GROWTH_REVEAL to wipe("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float dn = clamp(length(float2(dx, dy)) / B.y, 0.0, 1.0);
     if (B.z > 0.5) dn = B.z > 1.5 ? 0.5 : 1.0 - dn;
@@ -74,7 +74,7 @@ float cfbm(float x, float y, float s) {
     float l = min(e1, e2 * 1.4);
     float a = dn * 0.55 + sm(0.0, 0.5, l) * 0.4;
     return sm(-s, s, (f * 1.1 - 0.05 - a) * B.x * 2.0);""") { g -> f4("B", (0.06f + g.p("size") * 0.25f) * g.u, g.t2Far(), g.i("grow").toFloat(), g.p("fine")) },
-        ModType.VINE_GROWTH_REVEAL to wipe("""
+        EffectType.VINE_GROWTH_REVEAL to wipe("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float d = length(float2(dx, dy));
     float a = turnsOf(dy, dx) * B.x + sin(d / C.x) * B.w;
@@ -89,7 +89,7 @@ float cfbm(float x, float y, float s) {
             f4("B", g.i("vines").coerceAtLeast(1).toFloat(), far, 0.025f * g.u * (0.6f + f) * g.p("thick"), g.p("curl") * 0.35f)
             f4("C", 0.12f * g.rad * g.p("wave"), ff * (far * 1.1f + 0.1f * g.rad), ff)
         },
-        ModType.CRACK_OPEN_REVEAL to wipe("""
+        EffectType.CRACK_OPEN_REVEAL to wipe("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float dn = clamp(length(float2(dx, dy)) / B.y, 0.0, 1.0);
     if (B.w > 0.5) dn = B.w > 1.5 ? 0.5 : 1.0 - dn;
@@ -101,7 +101,7 @@ float cfbm(float x, float y, float s) {
     return max(crack, sm(-s, s, q * B.x * 0.8 - v.y * B.x * 0.5));""") { g ->
             f4("B", (0.08f + g.p("size") * 0.3f) * g.u, g.t2Far(), 0.6f + 0.012f * g.u * g.p("crack"), g.i("grow").toFloat())
         },
-        ModType.BURN_EDGE_REVEAL to wipe("""
+        EffectType.BURN_EDGE_REVEAL to wipe("""
     float pn = clamp(((x - ctr.x) * B.x + (y - ctr.y) * B.y) / B.z * 0.5 + 0.5, 0.0, 1.0);
     float n1 = cfbm(x / C.x, y / C.x, 2.0);
     float n2 = gnoise(x / (C.x * 0.15), y / (C.x * 0.15), 11.0);
@@ -111,7 +111,7 @@ float cfbm(float x, float y, float s) {
             f4("B", ca, sa, g.t2Ext(ca, sa), 0.1f + g.p("size") * 0.35f)
             f4("C", 0.25f * g.rad * g.p("patch"), g.p("fine"))
         },
-        ModType.WATER_FILL_REVEAL to wipe("""
+        EffectType.WATER_FILL_REVEAL to wipe("""
     float lx = (x - bnd.x) / B.y;
     float wave = B.x * (sin(T * (lx + B.z)) * (1.0 - C.x) + sin(T * (lx * 1.7 - B.z * 2.0) + 1.3) * C.x);
     return sm(-s, s, y - B.w - wave);""") { g ->
@@ -120,7 +120,7 @@ float cfbm(float x, float y, float s) {
             f4("B", amp, g.bounds.width() / g.i("waves").coerceAtLeast(1), g.t * g.i("slosh"),
                 g.bounds.bottom + amp + s - g.rev.first * (g.bounds.height() + 2f * amp + 2f * s))
         },
-        ModType.SAND_POUR_REVEAL to wipe("""
+        EffectType.SAND_POUR_REVEAL to wipe("""
     float surf = bnd.w - (B.z - B.y * abs(x - C.y));
     float gr = (ghash(floor(x / B.x), floor(y / B.x), 3.0) - 0.5) * B.x * 3.0;
     float pile = sm(-s, s, y - surf + gr);
@@ -134,7 +134,7 @@ float cfbm(float x, float y, float s) {
                 0.03f * g.u * g.sm(0f, 0.04f, f) * (1f - g.sm(0.8f, 0.97f, f)) * g.p("stream"))
             f4("C", g.bounds.top + g.cl(f / 0.08f) * g.bounds.height(), px)
         },
-        ModType.MOLD_SPREAD_REVEAL to wipe("""
+        EffectType.MOLD_SPREAD_REVEAL to wipe("""
     float3 v = vor(x - ctr.x, y - ctr.y, B.x, 0.0);
     if (B.w > 0.5) v.z = startAt(B.w, x, y) * 0.7 + v.z * 0.3;
     float r = clamp((f - v.z * 0.55) / 0.45, 0.0, 1.0) * 1.7;
@@ -143,7 +143,7 @@ float cfbm(float x, float y, float s) {
             val cs = (0.08f + g.p("size") * 0.3f) * g.u
             f4("B", cs, g.p("fuzz") * 0.35f, cs * 0.08f, g.i("order").toFloat())
         },
-        ModType.SMOKE_CLEAR_REVEAL to wipe("""
+        EffectType.SMOKE_CLEAR_REVEAL to wipe("""
     float dn = cfbm(x / B.x - B.y, y / B.x - B.z, 6.0) * 0.8 + gnoise(x / (B.x * 0.3) - B.y * 2.0, y / (B.x * 0.3) - B.z * 2.0, 12.0) * 0.2;
     return sm(-B.w, B.w, C.x - dn);""") { g ->
             val f = g.rev.first; val (ca, sa) = g.dirCs()
@@ -151,7 +151,7 @@ float cfbm(float x, float y, float s) {
             f4("B", (0.15f + g.p("size") * 0.6f) * g.rad, ca * f * 2.5f, sa * f * 2.5f - f * g.p("rise"), w)
             f4("C", f * (1.2f + 2f * w) - w)
         },
-        ModType.CLOUD_PART_REVEAL to wipe("""
+        EffectType.CLOUD_PART_REVEAL to wipe("""
     float ax = B.x > 0.5 ? y - ctr.y : x - ctr.x; float ay = B.x > 0.5 ? x - ctr.x : y - ctr.y;
     float side = ax < 0.0 ? 0.0 : 17.0;
     float bump = abs(sin(ay / B.y * 1.5707964)) * 0.6 + gnoise(ay / B.y, side + f * 2.0, 3.0) * 0.4;
@@ -161,7 +161,7 @@ float cfbm(float x, float y, float s) {
             val half = if (g.p("turn") != 0f) g.t2Far() else if (vert) max(g.cy - g.bounds.top, g.bounds.bottom - g.cy) else max(g.cx - g.bounds.left, g.bounds.right - g.cx)
             f4("B", b(vert), ps, amp, -amp - s + g.rev.first * (half + 2f * amp + 2f * s))
         },
-        ModType.WET_PAINT_REVEAL to wipe("""
+        EffectType.WET_PAINT_REVEAL to wipe("""
     float gx = (x - bnd.x) / B.x;
     float k = floor(gx);
     float lx = (fract(gx) - 0.5) * B.x;
@@ -173,7 +173,7 @@ float cfbm(float x, float y, float s) {
             f4("B", (0.04f + g.p("size") * 0.15f) * g.u, g.p("drip") * 0.4f * bh * g.sm(0f, 0.3f, f),
                 g.bounds.top - s + f * (bh + 2f * s), g.sm(0f, 0.1f, f) * g.p("thick"))
         },
-        ModType.LEAF_FALL_REVEAL to wipe("""
+        EffectType.LEAF_FALL_REVEAL to wipe("""
     float gx = (x - bnd.x) / B.x; float gy = (y - bnd.y) / B.x;
     float ix = floor(gx); float iy = floor(gy);
     float ground = sm(-s, s, (f - clamp((x - bnd.x) / B.y, 0.0, 1.0) * 0.75 - 0.1) * B.y * 0.5);
@@ -194,7 +194,7 @@ float cfbm(float x, float y, float s) {
         }
     }
     return min(ground, 1.0 - cover);""") { g -> f4("B", (0.05f + g.p("size") * 0.2f) * g.u, g.bounds.width(), g.p("leaf"), g.p("spin")) },
-        ModType.SNOW_MELT_REVEAL to wipe("""
+        EffectType.SNOW_MELT_REVEAL to wipe("""
     float ed = min(min(x - bnd.x, bnd.z - x), min(y - bnd.y, bnd.w - y));
     float edge = 1.0 - clamp(ed / B.y, 0.0, 1.0);
     float nv = cfbm(x / B.x, y / B.x, 1.0) * 0.75 + gnoise(x / (B.x * 0.25), y / (B.x * 0.25), 9.0) * 0.25 - edge * B.w;
@@ -204,7 +204,7 @@ float cfbm(float x, float y, float s) {
             val m = g.soft() / (0.6f * sc)
             f4("B", sc, 0.3f * g.rad, -0.15f * ed0 - m + g.rev.first * (1.2f + 0.15f * (ed0 - 1f) + 2f * m), 0.15f * ed0)
         },
-        ModType.BUBBLE_BURST_REVEAL to wipe("""
+        EffectType.BUBBLE_BURST_REVEAL to wipe("""
     float3 v = vor(x - ctr.x, y - ctr.y, B.x, 0.0);
     if (B.y > 0.5) v.z = startAt(B.y, x, y) * 0.7 + v.z * 0.3;
     float q = clamp((f - v.z * (1.0 - B.z)) / B.z, 0.0, 1.0);
@@ -212,7 +212,7 @@ float cfbm(float x, float y, float s) {
     if (q >= 0.999) return 1.0;
     float k = 1.0 - q;
     return sm(-s, s, ((1.0 - k * k * k) * 1.6 - v.x) * B.x);""") { g -> f4("B", (0.04f + g.p("size") * 0.2f) * g.u, g.i("order").toFloat(), 0.15f * g.p("pop")) },
-        ModType.OIL_SPILL_REVEAL to wipe("""
+        EffectType.OIL_SPILL_REVEAL to wipe("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float th = atan(dy, dx);
     float lob = 1.0 + 0.22 * C.y * sin(th * B.x + B.y + C.x) + 0.12 * C.y * sin(th * (B.x + 2.0) - B.z - C.x * 1.7);
@@ -221,7 +221,7 @@ float cfbm(float x, float y, float s) {
             f4("B", g.i("lobes").coerceAtLeast(1).toFloat(), g.hash(1, 0) * TAU, g.hash(2, 0) * TAU, g.t2Far() * 1.6f * (1f - f) * (if (deep > 1f) 0.66f / (1f - 0.34f * deep) else 1f))
             f4("C", f * g.p("spin"), deep)
         },
-        ModType.MOSS_CREEP_REVEAL to wipe("""
+        EffectType.MOSS_CREEP_REVEAL to wipe("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float pn = clamp((dx * B.x + dy * B.y) / B.z * 0.5 + 0.5, 0.0, 1.0);
     float f1 = vor(dx, dy, B.w, 3.0).x;
@@ -231,7 +231,7 @@ float cfbm(float x, float y, float s) {
             f4("B", ca, sa, g.t2Ext(ca, sa), (0.05f + g.p("size") * 0.2f) * g.u)
             f4("C", g.p("lead"))
         },
-        ModType.LAVA_FLOW_REVEAL to wipe("""
+        EffectType.LAVA_FLOW_REVEAL to wipe("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float al = dx * B.x + dy * B.y; float ac = -dx * B.y + dy * B.x;
     float tg = (gnoise(ac / B.z, f * 1.5, 2.0) * 0.75 + gnoise(ac / (B.z * 0.35), f * 2.0, 5.0) * 0.25 - 0.5) * 2.0 * B.w;
@@ -241,7 +241,7 @@ float cfbm(float x, float y, float s) {
             f4("B", ca, sa, (0.08f + g.p("size") * 0.35f) * g.u, amp)
             f4("C", -ext - amp - s + g.rev.first * (2f * ext + 2f * amp + 2f * s))
         },
-        ModType.RIPPLE_DISSOLVE to wipe("""
+        EffectType.RIPPLE_DISSOLVE to wipe("""
     float d = shapeLen(x - ctr.x, y - ctr.y, C.x);
     float v = (f * 1.6 - clamp(d / B.x, 0.0, 1.0) * 0.6) * 1.3 - 0.15 + B.z * sin(d / B.y * T - f * T * C.y);
     return sm(0.0, 1.0, v);""") { g ->
@@ -249,13 +249,13 @@ float cfbm(float x, float y, float s) {
             f4("C", g.i("shape").toFloat(), g.i("run").toFloat())
             f4("B", far, far / g.i("rings").coerceAtLeast(1), g.p("wob") * sin(g.rev.first * 3.1415927f))
         },
-        ModType.GRAIN_FADE to wipe("""
+        EffectType.GRAIN_FADE to wipe("""
     float h = ghash(floor(x / B.x), floor(y / B.x), B.y);
     if (B.z > 0.5) h = startAt(B.z, x, y) * 0.75 + h * 0.25;
     return clamp((f - h * 0.8) / 0.2, 0.0, 1.0);""") { g ->
             f4("B", max(1f, (0.003f + g.p("size") * 0.015f) * g.u), (g.step(g.i("flick")) * 31).toFloat(), g.i("order").toFloat())
         },
-        ModType.TETRIS_DROP to wipe("""
+        EffectType.TETRIS_DROP to wipe("""
     float col = floor((x - bnd.x) / B.x); float row = floor((bnd.w - y) / B.x);
     float rr = floor(row / 2.0); float rowB = row - rr * 2.0;
     float c2 = col + (mod(rr, 2.0) > 0.5 ? 2.0 : 0.0);
@@ -274,7 +274,7 @@ float cfbm(float x, float y, float s) {
             val cs = (0.03f + g.p("size") * 0.12f) * g.u
             f4("B", cs, max(1f, ceil(g.bounds.height() / (2f * cs))), g.p("row"))
         },
-        ModType.DOMINO_CASCADE to wipe("""
+        EffectType.DOMINO_CASCADE to wipe("""
     float k = floor((x - bnd.x) / B.x); float r = floor((y - bnd.y) / B.y);
     float q = clamp((f - (clamp(k / B.z, 0.0, 1.0) * 0.8 + clamp(r / B.w, 0.0, 1.0) * 0.2) * 0.75) / 0.25, 0.0, 1.0);
     if (q <= 0.0) return 0.0;
@@ -287,7 +287,7 @@ float cfbm(float x, float y, float s) {
             val cw = (0.03f + g.p("size") * 0.12f) * g.u; val rh = cw * g.p("tall")
             f4("B", cw, rh, max(1f, g.bounds.width() / cw), max(1f, g.bounds.height() / rh))
         },
-        ModType.ZIPPER_OPEN to wipe("""
+        EffectType.ZIPPER_OPEN to wipe("""
     float ax = x - ctr.x;
     float sq = clamp(sin(T * (y / B.y + (ax < 0.0 ? 0.0 : 0.5))) * 4.0, -1.0, 1.0);
     return sm(-s, s, (B.z - y) * B.w + B.x * (sq - 1.0) - abs(ax));""") { g ->
@@ -295,7 +295,7 @@ float cfbm(float x, float y, float s) {
             val halfW = max(g.cx - g.bounds.left, g.bounds.right - g.cx)
             f4("B", ta, ta * 2.5f, g.bounds.top - s / spr + g.rev.first * (g.bounds.height() + (halfW + 2f * ta + 2f * s) / spr), spr)
         },
-        ModType.DATA_STREAM_IN to wipe("""
+        EffectType.DATA_STREAM_IN to wipe("""
     float k = floor((x - bnd.x) / B.x); float row = floor((y - bnd.y) / B.y);
     float dk = ghash(k, 0.0, 1.0) * 0.4;
     float head = bnd.y + clamp((f - dk) / 0.6, 0.0, 1.0) * ((bnd.w - bnd.y) + B.z + B.y);
@@ -309,7 +309,7 @@ float cfbm(float x, float y, float s) {
             val cw = (0.02f + g.p("size") * 0.08f) * g.u; val chh = cw * 1.4f
             f4("B", cw, chh, g.p("trail") * g.bounds.height() + chh, g.step(g.i("flick")).toFloat())
         },
-        ModType.SCANLINE_FILL to wipe("""
+        EffectType.SCANLINE_FILL to wipe("""
     float fl = clamp(B.y - floor((y - bnd.y) / B.x), 0.0, 1.0);
     float along = x - bnd.x;
     if (B.z > 1.5) along = abs(along - (bnd.z - bnd.x) * 0.5) * 2.0;
@@ -318,7 +318,7 @@ float cfbm(float x, float y, float s) {
             val lh = max(1f, (0.006f + g.p("size") * 0.04f) * g.u)
             f4("B", lh, g.rev.first * max(1f, ceil(g.bounds.height() / lh)), g.i("run").toFloat())
         },
-        ModType.PIXEL_RAIN_REVEAL to wipe("""
+        EffectType.PIXEL_RAIN_REVEAL to wipe("""
     float k = floor((x - bnd.x) / B.x); float j = floor((bnd.w - y) / B.x);
     float rk = ghash(k, 0.0, 3.0);
     float ck = clamp(k / B.y, 0.0, 1.0);
@@ -337,7 +337,7 @@ float cfbm(float x, float y, float s) {
             val cs = (0.02f + g.p("size") * 0.1f) * g.u
             f4("B", cs, max(1f, ceil(g.bounds.width() / cs)), max(1f, ceil(g.bounds.height() / cs)), g.i("order").toFloat())
         },
-        ModType.BINARY_RESOLVE to wipe("""
+        EffectType.BINARY_RESOLVE to wipe("""
     float ix = floor((x - bnd.x) / B.x); float iy = floor((y - bnd.y) / B.y);
     float key = ghash(ix, iy, 1.0);
     if (B.w > 0.5) key = startAt(B.w, bnd.x + (ix + 0.5) * B.x, bnd.y + (iy + 0.5) * B.y) * 0.75 + key * 0.25;
@@ -359,7 +359,7 @@ float cfbm(float x, float y, float s) {
             f4("B", cw, cw * 1.4f, (g.step(g.i("flick")) * 17).toFloat(), g.i("order").toFloat())
             f4("C", g.i("glyph").toFloat())
         },
-        ModType.BUFFERING_REVEAL to wipe("""
+        EffectType.BUFFERING_REVEAL to wipe("""
     float dx = C.y > 0.5 ? ctr.x - x : x - ctr.x; float dy = y - ctr.y;
     float kk = floor(turnsOf(dy, dx) * B.x - B.w * B.x + 0.5);
     float ang = (kk / B.x + B.w) * T;
@@ -371,7 +371,7 @@ float cfbm(float x, float y, float s) {
             f4("B", g.i("dots").coerceAtLeast(1).toFloat(), 0.35f * g.rad * g.p("ring"), 0.07f * g.rad * g.sm(0f, 0.1f, f) * g.p("dot"), g.i("turns") * (1f - k * k))
             f4("C", g.sm(0.8f, 0.86f, f), b(g.i("spin") == 1))
         },
-        ModType.INTERLACED_LOAD to wipe("""
+        EffectType.INTERLACED_LOAD to wipe("""
     float r = floor((y - bnd.y) / B.x);
     float m8 = mod(r, 8.0);
     float ps = m8 < 0.5 ? 0.0 : (abs(m8 - 4.0) < 0.5 ? 1.0 : (abs(mod(r, 4.0) - 2.0) < 0.5 ? 2.0 : 3.0));
@@ -379,7 +379,7 @@ float cfbm(float x, float y, float s) {
             val lh = max(1f, (0.004f + g.p("size") * 0.025f) * g.u)
             f4("B", lh, g.bounds.height() + lh)
         },
-        ModType.STATIC_RESOLVE to wipe("""
+        EffectType.STATIC_RESOLVE to wipe("""
     float h = ghash(floor(x / (B.x * 2.0)), floor(y / B.x), B.y);
     float bp = fract((y - bnd.y) / (bnd.w - bnd.y) - B.z);
     float band = sm(0.75, 0.9, bp) - sm(0.9, 1.0, bp);
@@ -388,7 +388,7 @@ float cfbm(float x, float y, float s) {
             f4("B", max(1f, (0.004f + g.p("size") * 0.02f) * g.u), (g.step(g.i("fps")) * 13 + 5).toFloat(), g.t * g.i("roll"), 0.35f * sin(f * 3.1415927f) * g.p("band"))
             f4("C", f * 1.3f - 0.15f)
         },
-        ModType.TELEPORT_BEAM to wipe("""
+        EffectType.TELEPORT_BEAM to wipe("""
     float dyf = C.x - y;
     float beam = min(sm(-s, s, B.x - abs(dyf)), sm(-s, s, C.y - abs(x - ctr.x)));
     float mt = 0.0;
@@ -402,7 +402,7 @@ float cfbm(float x, float y, float s) {
             f4("C", g.bounds.top - bt - s + f * (g.bounds.height() + zh + 2f * bt + 2f * s),
                 max(g.cx - g.bounds.left, g.bounds.right - g.cx) * (0.3f + 0.7f * g.sm(0f, 0.15f, f)) + s)
         },
-        ModType.DEMATERIALIZE to wipe("""
+        EffectType.DEMATERIALIZE to wipe("""
     float gx = (x - ctr.x) / B.x; float gy = (y - ctr.y) / B.x;
     float fx0 = floor(gx); float fy0 = floor(gy);
     float h3 = ghash(fx0, fy0, 3.0);
@@ -418,7 +418,7 @@ float cfbm(float x, float y, float s) {
             f4("B", (0.015f + g.p("size") * 0.06f) * g.u, g.i("twinkle").toFloat(), 0.3f * g.rad, g.i("shape").toFloat())
             f4("C", g.i("order").toFloat())
         },
-        ModType.TYPEWRITER_STAMP_IN to wipe("""
+        EffectType.TYPEWRITER_STAMP_IN to wipe("""
     float gx = (x - bnd.x) / B.x; float gy = (y - bnd.y) / B.y;
     float ix = clamp(floor(gx), 0.0, B.z - 1.0); float iy = clamp(floor(gy), 0.0, B.w - 1.0);
     float at = iy * B.z + ix;
@@ -438,14 +438,14 @@ float cfbm(float x, float y, float s) {
             f4("B", cw, chh, nc, nr)
             f4("C", g.rev.first * nc * nr, g.i("order").toFloat(), g.p("jit"))
         },
-        ModType.FLASHBANG_IN to wipe("""
+        EffectType.FLASHBANG_IN to wipe("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float c = abs(cos(atan(dy, dx) * B.x * 0.5)); float c2 = c * c; float c4 = c2 * c2;
     return sm(-s, s, B.y * (1.0 + B.z * (c4 * c4 - 0.4)) - length(float2(dx, dy)));""") { g ->
             val k = 1f - g.rev.first; val e = 1f - k * k * k * k
             f4("B", g.i("rays").coerceAtLeast(1).toFloat(), e * g.t2Far() * 1.25f, g.p("spike") * (1f - e))
         },
-        ModType.LENS_WIPE_SMEAR to wipe("""
+        EffectType.LENS_WIPE_SMEAR to wipe("""
     float bw = bnd.z - bnd.x; float hb = B.y * 0.65;
     float k0 = floor((y - bnd.y) / B.y);
     float best = 0.0;

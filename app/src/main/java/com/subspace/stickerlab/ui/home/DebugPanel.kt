@@ -54,6 +54,7 @@ import com.subspace.stickerlab.anim.GpuFx
 import com.subspace.stickerlab.anim.LayerCache
 import com.subspace.stickerlab.anim.NativeCore
 import com.subspace.stickerlab.bench.DebugSuite
+import com.subspace.stickerlab.bench.latency
 import com.subspace.stickerlab.bench.nodeBenchmarks
 import com.subspace.stickerlab.bench.projectBenchmarks
 import com.subspace.stickerlab.bench.projectDifferences
@@ -89,6 +90,7 @@ private const val COSTS = "Project costs"
 private const val DIFFS = "Exact vs fast"
 private const val GPU_FX = "New GPU effects"
 private const val NEWEST = "Newest features"
+private const val LATENCY = "Latency"
 
 private val TESTS_PART = DebugPart(TESTS) { it.tests() }
 private val BENCH_PART = DebugPart(BENCH) { it.benchmarks() }
@@ -97,13 +99,14 @@ private val GPU_FX_PART = DebugPart(GPU_FX) { it.gpuEffects() }
 private val NEWEST_PART = DebugPart(NEWEST) { it.newFeatures() }
 private val EFFECTS_PART = DebugPart(EFFECTS) { it.effects() }
 private val NODES_PART = DebugPart(NODES) { it.nodeBenchmarks() }
+private fun latencyPart(context: Context) = DebugPart(LATENCY) { it.latency(context) }
 private fun diffsPart(context: Context) = DebugPart(DIFFS) { projectDifferences(context) }
 private fun costsPart(context: Context) = DebugPart(COSTS) { it.projectBenchmarks(context) }
 private fun projectsPart(context: Context, dirs: List<File> = LabStore.list(context)) = DebugPart(PROJECTS) { ProjectBench(dirs).cases() }
 
 /** Everything that can be run; those that read the projects last. */
 private fun allParts(context: Context) =
-    listOf(TESTS_PART, SHORTCUTS_PART, GPU_FX_PART, NEWEST_PART, BENCH_PART, NODES_PART, EFFECTS_PART, diffsPart(context), costsPart(context), projectsPart(context))
+    listOf(TESTS_PART, SHORTCUTS_PART, GPU_FX_PART, NEWEST_PART, BENCH_PART, NODES_PART, EFFECTS_PART, latencyPart(context), diffsPart(context), costsPart(context), projectsPart(context))
 
 /**
  * The results, kept here (a run goes on while the settings are closed) and in a file, written after
@@ -290,7 +293,7 @@ private object DebugRun {
     }.getOrDefault("")
 
     /** The sections in their order, those that have lines (effects slowest first). */
-    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, SHORTCUTS, GPU_FX, DIFFS, PROJECTS, COSTS, BENCH, NODES, EFFECTS).mapNotNull { title ->
+    fun sections(): List<Pair<String, List<DebugLine>>> = listOf(TESTS, SHORTCUTS, GPU_FX, NEWEST, LATENCY, DIFFS, PROJECTS, COSTS, BENCH, NODES, EFFECTS).mapNotNull { title ->
         val mine = lines.filter { it.section == title }
         if (mine.isEmpty()) null
         else title to if (title == EFFECTS) mine.sortedByDescending { it.detail.substringBefore(' ').replace(',', '.').toFloatOrNull() ?: 0f } else mine
@@ -482,6 +485,7 @@ fun DebugSettings() {
         ) { Text("Test the new speedups (same picture? how much faster?)", fontSize = 12.sp) }
         FilledTonalButton({ DebugRun.start(context, listOf(NEWEST_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Test today's new features (GPU = CPU?)", fontSize = 12.sp) }
         FilledTonalButton({ DebugRun.start(context, listOf(GPU_FX_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Test the new GPU effects (1 to 2 minutes)", fontSize = 12.sp) }
+        FilledTonalButton({ DebugRun.start(context, listOf(latencyPart(context))) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Find delays: tiny 64 px frames, your 3 last projects too", fontSize = 12.sp) }
         FilledTonalButton({ DebugRun.start(context, listOf(costsPart(context))) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Benchmark your projects: what costs the most", fontSize = 12.sp) }
         FilledTonalButton({ DebugRun.start(context, listOf(diffsPart(context))) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Compare my projects: exact vs fast (512 and 1024 px)", fontSize = 12.sp) }
         FilledTonalButton({ DebugRun.start(context, listOf(NODES_PART)) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) { Text("Node effect benchmarks", fontSize = 12.sp) }

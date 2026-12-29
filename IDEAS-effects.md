@@ -143,7 +143,7 @@ Checked against what already exists: 19 motions, 51 visual effects, 13 text effe
 
 **Camera / scene**
 
-116. **Camera rig**: pan, zoom, rotate and Dutch angle on the whole scene.
+116. **Camera bone system**: pan, zoom, rotate and Dutch angle on the whole scene.
 117. **Depth of field**: blur by layer depth, with an animated focus pull.
 118. **Scene screen-shake** (separate from element shake).
 119. **Film damage**: scratches, dust, gate weave, flicker.
@@ -243,7 +243,7 @@ Checked against what already exists: 19 motions, 51 visual effects, 13 text effe
 ## Implementation status (branch ccr-213bd703-2a9lwy)
 
 - **A. Motions:** all implemented (`data/MoreMotionSpecs.kt`, `anim/MoreMotions.kt`), plus the time window, stop-motion and fade options for every motion and the new options on existing motions. Path follow was skipped because Linear Path already covers it.
-- **B–E. Visual effects:** 90 new effect types in new groups (`data/MoreModSpecs.kt`, `anim/*Fx.kt`). Some ideas were merged into one effect:
+- **B–E. Visual effects:** 90 new effect types in new groups (`data/MoreEffectSpecs.kt`, `anim/*Fx.kt`). Some ideas were merged into one effect:
   - Thermal, night vision and X-ray are the "Vision" effect.
   - Dissolve and burn are the "Dissolve" effect.
   - Snow, leaves, petals, bubbles and confetti are the "Weather" effect.

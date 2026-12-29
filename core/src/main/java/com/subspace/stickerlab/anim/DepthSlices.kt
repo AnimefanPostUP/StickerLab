@@ -3,7 +3,7 @@ package com.subspace.stickerlab.anim
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ModBlend
 import com.subspace.stickerlab.data.NodeDefaults
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -51,7 +51,7 @@ object DepthSlices {
     }
 
     /** What makes [m] draw one slice, for keys; empty = nothing does. */
-    fun mark(m: VisualMod): String = if (TO !in m.params) "" else "s${m.params[FROM]},${m.params[TO]},${m.params[FILL]}"
+    fun mark(m: Effect): String = if (TO !in m.params) "" else "s${m.params[FROM]},${m.params[TO]},${m.params[FILL]}"
 
     /** Points looked at along a side. */
     private const val POINTS = 20
@@ -80,7 +80,7 @@ object DepthSlices {
      * What the depth can come to in each pass of [m] at loop time [t], without drawing anything: looked at
      * [POINTS]² places of a stand-in picture. Pixels beyond it still show: they are in the first or last slice.
      */
-    private fun ranges(m: VisualMod, plan: NodePlan, depth: Int, t: Float): List<ClosedFloatingPointRange<Float>> {
+    private fun ranges(m: Effect, plan: NodePlan, depth: Int, t: Float): List<ClosedFloatingPointRange<Float>> {
         val g = m.graph ?: NodeDefaults.graph
         val moving = plan.ir.inputs.any { it is InSrc.Motion || (it is InSrc.Builtin && it.b == NodeBuiltin.TIME) }
         val key = listOf(System.identityHashCode(plan), NodeCopies.whole(m.params), m.colors, if (moving) t else 0f, g.nodes.mapNotNull { it.motion })
@@ -141,7 +141,7 @@ object DepthSlices {
     }
 
     /** [el] in slices of effect [m]'s depth, the farthest first; each pass of its Repeat node apart. */
-    fun of(el: Element, m: VisualMod, plan: NodePlan, t: Float): List<NodeCopies.Copy>? {
+    fun of(el: Element, m: Effect, plan: NodePlan, t: Float): List<NodeCopies.Copy>? {
         val sl = plan.sliced ?: return null
         class S(val pass: Int, val shift: Float, val params: Map<String, Float>)
         val r = ranges(m, plan, sl.depth, t)

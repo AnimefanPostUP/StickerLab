@@ -2,10 +2,10 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeDefaults
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /**
  * The values nodes really give, sampled: the lowest and highest over the element (or the whole
@@ -38,8 +38,8 @@ object NodeRanges {
         private val inside = wants.map { Acc(it.trim) }
         private val all = wants.map { Acc(it.trim) }
 
-        fun draw(fx: Effects, m: VisualMod, ctx: ModContext): Boolean {
-            if (m.id != mod || fx !is ModRenderer) return false
+        fun draw(fx: Effects, m: Effect, ctx: EffectContext): Boolean {
+            if (m.id != mod || fx !is EffectRenderer) return false
             val g = (m.graph ?: NodeDefaults.graph).copy(view = null)
             val plan = NodePlans.ofViews(g, m.copy(graph = g), wants.map { it.view }.distinct())
             val env = NodeEnv(fx, m, ctx)
@@ -111,7 +111,7 @@ object NodeRanges {
     internal val current = ThreadLocal<Sampler?>()
 
     /** Renders Node effect [modId] of [elId] small, [TIMES] moments of the loop, and gives what [wants] were in it. */
-    fun sample(src: StickerSource, doc: AnimDoc, elId: String, modId: String, wants: List<Want>, alive: () -> Unit = {}): Map<Want, Range> {
+    fun sample(src: ImageSource, doc: AnimDoc, elId: String, modId: String, wants: List<Want>, alive: () -> Unit = {}): Map<Want, Range> {
         if (wants.isEmpty()) return emptyMap()
         val d = NodeThumbs.doc(doc, elId, modId, wants[0].node) ?: return emptyMap()
         val s = Sampler(modId, wants)
@@ -124,7 +124,7 @@ object NodeRanges {
     }
 
     /** The Normalize nodes of [m] that are to be sampled. */
-    fun auto(m: VisualMod): List<GNode> = if (!m.on || m.type != ModType.NODE_FX) emptyList() else m.graph?.nodes.orEmpty().filter {
+    fun auto(m: Effect): List<GNode> = if (!m.on || m.type != EffectType.NODE_FX) emptyList() else m.graph?.nodes.orEmpty().filter {
         (it.type == TYPE || it.type == VTYPE) && !it.muted && NodePlans.prop(m, it.id, AUTO) == 1
     }
 
@@ -132,7 +132,7 @@ object NodeRanges {
      * The Sampled min / max of [modId]'s Normalize nodes as they should be now: only those that
      * differ from what the effect has, by value key. One that feeds another is settled first.
      */
-    fun normalized(src: StickerSource, doc: AnimDoc, elId: String, modId: String, alive: () -> Unit = {}): Map<String, Float> {
+    fun normalized(src: ImageSource, doc: AnimDoc, elId: String, modId: String, alive: () -> Unit = {}): Map<String, Float> {
         val m0 = doc.element(elId)?.mods?.firstOrNull { it.id == modId } ?: return emptyMap()
         val nodes = auto(m0)
         val wants = nodes.associateWith { n ->
@@ -156,7 +156,7 @@ object NodeRanges {
         return found.filter { (k, v) -> m0.params[k] != v }
     }
 
-    private fun values(m: VisualMod, n: GNode, r: Range): Map<String, Float> {
+    private fun values(m: Effect, n: GNode, r: Range): Map<String, Float> {
         val around = NodePlans.prop(m, n.id, AROUND) == 1
         fun ends(lo: Float, hi: Float) = if (around) maxOf(kotlin.math.abs(lo), kotlin.math.abs(hi)).let { -it to it } else lo to hi
         val lo = NodeGraph.key(n.id, LO); val hi = NodeGraph.key(n.id, HI)
@@ -171,7 +171,7 @@ object NodeRanges {
     }
 
     /** The ranges of every output of node [node], as text by output ([textOf]); those without values (motions) are left out. */
-    fun outputs(src: StickerSource, doc: AnimDoc, elId: String, modId: String, node: String, alive: () -> Unit = {}): Map<String, String> {
+    fun outputs(src: ImageSource, doc: AnimDoc, elId: String, modId: String, node: String, alive: () -> Unit = {}): Map<String, String> {
         val m = doc.element(elId)?.mods?.firstOrNull { it.id == modId } ?: return emptyMap()
         val outs = (m.graph ?: NodeDefaults.graph).node(node)?.let { NodeLib.of(it) }?.outs.orEmpty()
             // (the picture after each effect of a stack: no numbers one works with, and each would run the stack again)

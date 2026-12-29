@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuBatch8.rec
 import com.subspace.stickerlab.anim.GpuBatch8.vals
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The ports of `ext/Batch8BFx.kt`. */
 internal object GpuBatch8_B {
@@ -43,8 +43,8 @@ float4 dim(float4 c, float k) { return float4(clamp(c.rgb * k, 0.0, 1.0), c.a); 
             colors.forEach { color4(it.first, g.col(it.second)) }
         }
 
-    val RECOLORS: Map<ModType, Port> = mapOf(
-        ModType.GOLD_LEAF to rec("""
+    val RECOLORS: Map<EffectType, Port> = mapOf(
+        EffectType.GOLD_LEAF to rec("""
     float2 q0 = b8mid(x, y); float px = q0.x; float py = q0.y;
     float s = A.x; float el = A.y; float ph = A.z; float cover = A.w;
     float wx = px + (gnoise(px / (s * 0.45), py / (s * 0.45), 1.0) - 0.5) * s * 0.7;
@@ -67,7 +67,7 @@ float4 dim(float4 c, float k) { return float4(clamp(c.rgb * k, 0.0, 1.0), c.a); 
     }
     return b8fin(c, o, 1.0);""", 0.1f, 0.22f, 8f, "cover", listOf("leaf0" to "dark", "leaf1" to "color", "leaf2" to "light"), more = { b8LeafX() }),
 
-        ModType.PORCELAIN to rec("""
+        EffectType.PORCELAIN to rec("""
     float2 q0 = b8mid(x, y); float px = q0.x; float py = q0.y;
     float m = A.x; float el = A.y; float ph = A.z; float crackle = A.w;
     float cz = max(5.0, m * 0.4 * C.y);
@@ -98,8 +98,8 @@ float4 dim(float4 c, float k) { return float4(clamp(c.rgb * k, 0.0, 1.0), c.a); 
     return b8fin(c, o, 1.0);""", 0.2f, 0.22f, 12f, "crackle", listOf("blue" to "color"), more = { b8ChinaX() }),
     )
 
-    val WARPS: Map<ModType, Port> = mapOf(
-        ModType.DOLLY_REVEAL to Port("""
+    val WARPS: Map<EffectType, Port> = mapOf(
+        EffectType.DOLLY_REVEAL to Port("""
     if (A.x >= 0.999) return o;
     float sc = A.y;
     float vy = (y - B.w) / sc;
@@ -111,8 +111,8 @@ float4 dim(float4 c, float k) { return float4(clamp(c.rgb * k, 0.0, 1.0), c.a); 
     return o;""") { g -> vals(g.b8DollyV()) },
     )
 
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.DEBOSSED_LEATHER to Port("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.DEBOSSED_LEATHER to Port("""
     float4 s = here(p);
     if (s.a < 0.5 / 255.0) return half4(0);
     float qx = x + 0.5; float qy = y + 0.5;
@@ -147,7 +147,7 @@ float depth(float x, float y) {
             color4("hide", g.col("color"))
         },
 
-        ModType.CARD_FLIP_GRID to tr("""
+        EffectType.CARD_FLIP_GRID to tr("""
     float4 s = here(p);
     float2 mq = b8to(x, y); float px = mq.x; float py = mq.y;
     float f = A.x; float cx0 = B.x; float cy0 = B.y; float bw = B.z; float bh = B.w;
@@ -181,7 +181,7 @@ float depth(float x, float y) {
     }
     return pm(dim(b8at(cx0 + (i + 0.5 + ux) * cw, py), 0.55 + 0.45 * sc));""", { b8CardV() }, listOf("back" to "color")),
 
-        ModType.PAGE_TURN_BOOK to tr("""
+        EffectType.PAGE_TURN_BOOK to tr("""
     float4 s = here(p);
     float2 mq = b8to(x, y); float px = mq.x; float py = mq.y;
     float f = A.x; float cy = A.w; float left = B.x; float top = B.y; float bw = B.z; float bh = B.w;
@@ -216,7 +216,7 @@ float depth(float x, float y) {
     }
     return pm(res);""", { b8PageV() }, listOf("page" to "color")),
 
-        ModType.BLINDS_PULL to tr("""
+        EffectType.BLINDS_PULL to tr("""
     float4 res = here(p);
     float2 mq = b8to(x, y); float px = mq.x; float py = mq.y;
     float f = A.x; float el = A.y; float mx = A.z; float left = B.x; float top = B.y; float bw = B.z; float bh = B.w;
@@ -246,7 +246,7 @@ float depth(float x, float y) {
     }
     return pm(res);""", { b8BlindV() }, listOf("cloth" to "color")),
 
-        ModType.GARAGE_DOOR to tr("""
+        EffectType.GARAGE_DOOR to tr("""
     float4 res = here(p);
     float2 mq = b8to(x, y); float px = mq.x; float py = mq.y;
     float f = A.x; float el = A.y; float left = B.x; float top = B.y; float bw = B.z; float bh = B.w;
@@ -288,7 +288,7 @@ float depth(float x, float y) {
     }
     return pm(res);""", { b8GarageV() }, listOf("door" to "color")),
 
-        ModType.ELEVATOR_DOORS to tr("""
+        EffectType.ELEVATOR_DOORS to tr("""
     float4 s = here(p);
     float2 mq = b8to(x, y); float px = mq.x; float py = mq.y;
     float f = A.x; float el = A.y; float mx = A.z; float left = B.x; float top = B.y; float bw = B.z; float bh = B.w;
@@ -324,7 +324,7 @@ float depth(float x, float y) {
     }
     return pm(res);""", { b8LiftV() }, listOf("metal" to "color", "lamp" to "lamp")),
 
-        ModType.SPIN_DOOR to tr("""
+        EffectType.SPIN_DOOR to tr("""
     float2 mq = b8to(x, y); float px = mq.x; float py = mq.y;
     float f = A.x; float el = A.y; float mx = A.z; float cy = A.w; float top = B.y; float bw = B.z; float bh = B.w;
     float phi = C.x; float ct = cos(phi); float st = sin(phi);
@@ -363,7 +363,7 @@ float depth(float x, float y) {
     }
     return pm(res);""", { b8SpinV() }, listOf("door" to "color")),
 
-        ModType.ZOOM_THROUGH_HOLE to tr("""
+        EffectType.ZOOM_THROUGH_HOLE to tr("""
     float px = x + 0.5; float py = y + 0.5;
     float f = A.x; float el = A.y; float mx = A.z; float cy = A.w;
     if (f >= 1.0) return pm(here(p));
@@ -391,7 +391,7 @@ float depth(float x, float y) {
     }
     return pm(res);""", { b8HoleV() }, listOf("stone" to "color")),
 
-        ModType.WHIP_CUT_LEFT to tr("""
+        EffectType.WHIP_CUT_LEFT to tr("""
     float2 mq = b8to(x, y); float px = mq.x; float py = mq.y;
     float f = A.x; float el = A.y; float mx = A.z; float cy = A.w; float bh = B.w;
     if (f >= 1.0) return pm(here(p));

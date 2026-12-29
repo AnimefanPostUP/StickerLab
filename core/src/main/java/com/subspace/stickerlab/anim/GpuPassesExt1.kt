@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -116,8 +116,8 @@ float3 zxPick(float3 q, float v255) {
         f4("B", g.p("bright") * 0.4f, g.p("dither") * 0.3f, b(g.i("invert") != 0))
     }
 
-    val PORTS: Map<ModType, Port> = mapOf(
-        ModType.SUPER8_HOME to Port("""
+    val PORTS: Map<EffectType, Port> = mapOf(
+        EffectType.SUPER8_HOME to Port("""
     float4 s0 = here(p);
     if (none(s0)) return half4(0);
     float sa = 0.0; float3 sc = float3(0.0);
@@ -140,7 +140,7 @@ float3 zxPick(float3 q, float v255) {
                 max(1f, (0.002f + g.p("blur") * 0.008f) * g.u), 1f + (g.hash(st, 1) - 0.5f) * 0.35f * on * g.p("flick"))
             f4("B", g.amt, g.p("vignette"))
         },
-        ModType.CINESTILL_HALO to Port("""
+        EffectType.CINESTILL_HALO to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float hl = haloBlur(x, y, A.x) * 2.2 * A.w * B.x;
@@ -151,7 +151,7 @@ float3 zxPick(float3 q, float v255) {
             f4("B", g.p("power"), g.p("cool"))
             color4("haloC", g.col("halo"))
         },
-        ModType.HDR_OVERCOOK to Port("""
+        EffectType.HDR_OVERCOOK to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float l = lum(s.rgb);
@@ -163,7 +163,7 @@ float3 zxPick(float3 q, float v255) {
             f4("B", 0.9f * 2f.pow(-g.p("bright")))
         },
 
-        ModType.NIGHT_MODE_MUSH to Port("""
+        EffectType.NIGHT_MODE_MUSH to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float3 bl = blurOf(x, y, A.x, s.rgb);
@@ -176,7 +176,7 @@ float3 zxPick(float3 q, float v255) {
     float hx = floor(x / 2.0); float hy = floor(y / 2.0);
     v += (float3(ghash(hx, hy, 1.0), ghash(hx, hy, 2.0), ghash(hx, hy, 3.0)) - 0.5) * B.x * (1.2 - l);
     return o4(v, s.a);""", F1) { g -> f4("A", max(1, ((0.003f + g.p("smear") * 0.014f) * g.u).roundToInt()).toFloat(), g.p("lift"), g.amt, g.p("warm")); f4("B", g.p("noise") * 0.3f) },
-        ModType.PORTRAIT_MODE_FAKE to Port("""
+        EffectType.PORTRAIT_MODE_FAKE to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float3 bl = blurOf(x, y, A.x, s.rgb);
@@ -193,7 +193,7 @@ float3 zxPick(float3 q, float v255) {
             f4("B", 0.04f + g.p("soft") * 0.4f, max(2f, 0.18f * g.u), g.amt, g.i("shape").toFloat())
             f4("C", b(g.i("swap") != 0), g.p("dark") * 0.7f)
         },
-        ModType.BEAUTY_SMOOTH to Port("""
+        EffectType.BEAUTY_SMOOTH to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float3 bl = blurOf(x, y, A.x, s.rgb);
@@ -208,7 +208,7 @@ float3 zxPick(float3 q, float v255) {
             f4("B", g.p("glow"), g.p("rosy") * 0.14f)
             color4("glowC", g.col("glowC"))
         },
-        ModType.AUTO_SHARPEN_CRUNCH to Port("""
+        EffectType.AUTO_SHARPEN_CRUNCH to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float3 bl = blurOf(x, y, A.x, s.rgb);
@@ -220,7 +220,7 @@ float3 zxPick(float3 q, float v255) {
             f4("A", max(1, ((0.002f + g.p("halo") * 0.014f) * g.u).roundToInt()).toFloat(), 1f + g.amt * 5f, 1f + g.p("crunch") * 0.7f, g.i("side").toFloat())
             f4("B", b(g.i("luma") != 0))
         },
-        ModType.DIGITAL_MUSH to Port("""
+        EffectType.DIGITAL_MUSH to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float nx; float ny;
@@ -243,7 +243,7 @@ float3 zxPick(float3 q, float v255) {
             f4("B", (0.01f + g.amt * 0.03f) * g.u, b(g.sp != 0), g.amt, g.n.toFloat())
             f4("C", if (g.i("dir") == 2) 0f else 1f, if (g.i("dir") == 1) 0f else 1f, g.p("sat"))
         },
-        ModType.RED_EYE_FLASH to Port("""
+        EffectType.RED_EYE_FLASH to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float small = blurLum(x, y, A.x, 1.0); float large = blurLum(x, y, A.x * 3.0, 1.0);
@@ -254,17 +254,17 @@ float3 zxPick(float3 q, float v255) {
             f4("A", max(1, ((0.003f + g.p("size") * 0.012f) * g.u).roundToInt()).toFloat(), 0.02f + g.p("thresh") * 0.2f, g.amt * (if (g.sp == 0) 1f else if (g.i("timing") == 1) g.flashPop(g.fr(g.n * g.t)) else g.pulse(g.n)), g.p("floor"))
             color4("redC", g.col("red"))
         },
-        ModType.GB_GREEN to lcd().let { l -> Port(l.body, l.decl + F1) { g ->
+        EffectType.GB_GREEN to lcd().let { l -> Port(l.body, l.decl + F1) { g ->
             l.set(this, g)
             val cell = max(2, ((0.004f + g.p("size") * 0.02f) * g.u).toInt())
             f4("A", cell.toFloat(), g.p("grid"), g.p("ghost"), g.p("contrast"))
         } },
-        ModType.GB_POCKET to lcd().let { l -> Port(l.body, l.decl + F1) { g ->
+        EffectType.GB_POCKET to lcd().let { l -> Port(l.body, l.decl + F1) { g ->
             l.set(this, g)
             val cell = max(2, ((0.003f + g.p("size") * 0.02f) * g.u).toInt())
             f4("A", cell.toFloat(), g.p("grid"), g.p("ghost"), g.p("contrast"))
         } },
-        ModType.ZX_CLASH to Port("""
+        EffectType.ZX_CLASH to Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float cw = A.x; float ch = A.w;

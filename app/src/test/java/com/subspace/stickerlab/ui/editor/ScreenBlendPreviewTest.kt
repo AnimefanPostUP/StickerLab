@@ -1,14 +1,14 @@
 package com.subspace.stickerlab.ui.editor
 
 import com.subspace.stickerlab.anim.FrameRenderer
-import com.subspace.stickerlab.anim.StickerSource
+import com.subspace.stickerlab.anim.ImageSource
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementBlend
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import androidx.compose.ui.graphics.asAndroidBitmap
 import org.junit.Test
@@ -19,14 +19,14 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class ScreenBlendPreviewTest : RealEditor() {
     private fun back(id: String, color: Int, blend: ModBlend = ModBlend.BEHIND) = Element(id = id, kind = ElementKind.BACKGROUND, mods = listOf(
-        VisualMod.create(ModType.BACKGROUND).copy(id = "m$id", blend = blend, params = mapOf("speed" to 0f), colors = mapOf("c1" to color, "c2" to color, "c3" to color)),
+        Effect.create(EffectType.BACKGROUND).copy(id = "m$id", blend = blend, params = mapOf("speed" to 0f), colors = mapOf("c1" to color, "c2" to color, "c3" to color)),
     ))
     private val yellow = 0xFFFFFF00.toInt(); private val cyan = 0xFF00FFFF.toInt()
 
     /** The pictures show the scene as the screen does: without the camera's effects unless it looks through the camera. */
     @Test fun theyShowWhatTheScreenShows() {
         val doc = AnimDoc(elements = listOf(back("low", yellow)))
-        open(doc.copy(camera = doc.camera.copy(mods = listOf(VisualMod.create(ModType.GRADIENT_MAP).copy(id = "inv")))))
+        open(doc.copy(camera = doc.camera.copy(mods = listOf(Effect.create(EffectType.GRADIENT_MAP).copy(id = "inv")))))
         prefs.update { it.copy(blendPreviews = true) }; idle()
         var c = root.findViewById<android.view.View>(android.R.id.content).context
         while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext

@@ -8,8 +8,8 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -224,11 +224,11 @@ private fun Gx.thermal(pal: IntArray, v: Float): Int {
 }
 
 internal fun GenReg.batch1AFx() {
-    val S = ModGroup.STYLIZE
+    val S = EffectGroup.STYLIZE
 
     // ---------------------------------------------------------------------------------------------
     fx(
-        ModType.DUOTONE_OFFSET, "Duotone print offset", S,
+        EffectType.DUOTONE_OFFSET, "Duotone print offset", S,
         "Two ink layers slightly offset from each other.",
         listOf(amount(def = 1f), f("offset", "Offset", 0f, 1f, 0.45f), ang(def = 20f), speed("Drifts / loop", 0, 4, 1),
             ch("drift", "Drift", 0, "Back and forth", "Around"), f("cover", "Shadow ink reaches", 0.3f, 1.3f, 0.75f)),
@@ -255,7 +255,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.MESH_POSTER, "Gradient mesh poster", S,
+        EffectType.MESH_POSTER, "Gradient mesh poster", S,
         "Smooth blended color blobs inside flat shapes.",
         listOf(amount(def = 1f), n("levels", "Flat shades", 2, 6, 4, TrackHint.PLAIN), size("Blob travel", 0.5f), speed("Orbits / loop", 0, 4, 1),
             ch("move", "Blobs go", 0, "Around their corners", "Around the middle", "In and out"), f("blob", "Blob softness", 0.4f, 2.5f, 1f, TrackHint.SOFTNESS, "×%.2f")),
@@ -282,7 +282,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.SWISS_GRID, "Swiss grid poster", S,
+        EffectType.SWISS_GRID, "Swiss grid poster", S,
         "A strict grid of blocks of flat color, with large margins.",
         listOf(amount(def = 1f), n("cols", "Columns", 3, 14, 7, TrackHint.PLAIN), f("margin", "Margins", 0f, 1f, 0.45f, TrackHint.WIDTH), speed("Sweeps / loop", 0, 4, 1), seed(),
             f("pairs", "Double blocks", 0f, 1f, 0.35f), f("gap", "Gaps", 0f, 5f, 1f, TrackHint.WIDTH, "×%.1f"), ch("sweep", "Turns over by", 0, "Column", "Row", "Diagonal")),
@@ -328,7 +328,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.BAUHAUS_SHAPES, "Bauhaus shapes", S,
+        EffectType.BAUHAUS_SHAPES, "Bauhaus shapes", S,
         "Circles, triangles and squares arranged over the image in primary colors.",
         listOf(amount("Opacity", 0.85f), size("Shape size", 0.5f), n("count", "Shapes", 3, 14, 7, TrackHint.PLAIN), speed("Turns / loop", 0, 4, 1), seed(),
             ch("shape", "Shapes drawn", 0, "Mixed", "Circles", "Triangles", "Squares", "Half circles"), ch("ink", "Colors", 0, "Mix where they cross", "Solid"), b("lines", "Construction lines", true)),
@@ -373,7 +373,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.MEMPHIS_CONFETTI, "Memphis confetti", S,
+        EffectType.MEMPHIS_CONFETTI, "Memphis confetti", S,
         "Squiggles, dots and triangles floating over the picture.",
         listOf(amount("Opacity", 1f), size("Piece size", 0.45f), n("count", "Pieces", 4, 40, 16, TrackHint.PLAIN), speed("Bobs / loop", 0, 5, 1), seed(),
             ch("shape", "Pieces drawn", 0, "Mixed", "Squiggles", "Triangles", "Dots", "Rings"), f("swing", "Swing", 0f, 180f, 18f, TrackHint.ANGLE, "%.0f°")),
@@ -423,7 +423,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.VAPOR_GRID_SKIN, "Vaporwave grid skin", S,
+        EffectType.VAPOR_GRID_SKIN, "Vaporwave grid skin", S,
         "A pink and cyan perspective grid blended into dark areas.",
         listOf(amount(def = 1f), size("Grid size", 0.4f), f("reach", "Into lights", 0f, 1f, 0.5f), speed("Scroll / loop", -4, 4, 1),
             f("horizon", "Horizon", 0.05f, 0.95f, 0.46f, TrackHint.HEIGHT), f("lines", "Line thickness", 0.3f, 5f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -461,7 +461,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.BRUTALIST_BLOCK, "Brutalist block", S,
+        EffectType.BRUTALIST_BLOCK, "Brutalist block", S,
         "Heavy gray concrete-colored blocks with stark shadows.",
         listOf(amount(def = 1f), size("Block size", 0.45f), ang("angle", "Shadow angle", 50f), speed("Sun swings / loop", 0, 4, 1), seed(),
             f("wide", "Block shape", 0.6f, 4f, 1.6f, TrackHint.WIDTH), f("depth", "Shadow length", 0f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("rough", "Rough surface", 0f, 3f, 1f, TrackHint.NOISE, "×%.1f")),
@@ -508,7 +508,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.RISO_MISPRINT, "Risograph misprint", S,
+        EffectType.RISO_MISPRINT, "Risograph misprint", S,
         "Layers of ink drifting out of register.",
         listOf(amount(def = 1f), f("drift", "Drift", 0f, 1f, 0.5f), f("grain", "Ink grain", 0f, 1f, 0.6f, TrackHint.NOISE), speed("Drifts / loop", 0, 4, 1), seed(),
             ang("angle", "Drift direction", 0f), f("speck", "Grain size", 0.5f, 6f, 1f, TrackHint.WIDTH, "×%.1f"), f("ink", "Ink amount", 0.3f, 2f, 1f, TrackHint.PLAIN, "×%.2f")),
@@ -541,7 +541,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.POSTER_BLEED, "Letterbox poster border", S,
+        EffectType.POSTER_BLEED, "Letterbox poster border", S,
         "Cut-off crop marks and registration targets at the corners.",
         listOf(amount("Opacity", 1f), size("Margin", 0.45f), speed("Turns / loop", 0, 4, 1),
             ch("bars", "Bars", 0, "Top and bottom", "Left and right", "All around", "None"), b("strip", "Color strip", true), b("target", "Registration marks", true), lineW()),
@@ -610,7 +610,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.ISO_CUBES, "Isometric cubes", S,
+        EffectType.ISO_CUBES, "Isometric cubes", S,
         "The image rebuilt from small isometric cubes of different heights.",
         listOf(amount(def = 1f), size("Cube size", 0.45f), f("height", "Height", 0f, 1f, 0.7f), speed("Waves / loop", -4, 4, 1),
             f("light", "Height from brightness", 0f, 1f, 0.65f), ch("wave", "Waves run", 0, "Diagonally", "Sideways", "Up", "Out from the middle")),
@@ -667,7 +667,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.PIXEL_ISO, "Pixel isometric", S,
+        EffectType.PIXEL_ISO, "Pixel isometric", S,
         "Isometric tile blocks colored by the image.",
         listOf(amount(def = 1f), size("Tile size", 0.45f), speed("Shimmers / loop", 0, 4, 1), seed(),
             f("side", "Block height", 0f, 2.5f, 1f, TrackHint.HEIGHT, "×%.2f"), n("tones", "Color steps", 1, 12, 4, TrackHint.PLAIN), ch("run", "Shimmer runs", 0, "Down", "Up", "Sideways", "At random")),
@@ -701,7 +701,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.VOXEL_TOWERS, "Voxel towers", S,
+        EffectType.VOXEL_TOWERS, "Voxel towers", S,
         "Columns of height proportional to brightness.",
         listOf(amount(def = 1f), size("Column size", 0.4f), f("height", "Tower height", 0f, 1f, 0.7f), speed("Waves / loop", -4, 4, 1), seed(),
             f("sway", "Wave strength", 0f, 1f, 0.22f), ch("wave", "Waves run", 0, "Diagonally", "Sideways", "To the front", "Each on its own"), f("windows", "Lit windows", 0f, 1f, 0.4f)),
@@ -759,7 +759,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.BARCODE_ART, "Bar code art", S,
+        EffectType.BARCODE_ART, "Bar code art", S,
         "The image as vertical bars whose width follows brightness.",
         listOf(amount(def = 1f), size("Bar spacing", 0.35f), speed("Scans / loop", 0, 4, 1), seed(),
             ang("angle", "Bar angle", 0f), f("wide", "Bar thickness", 0.3f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("beam", "Scanner thickness", 0.3f, 8f, 1f, TrackHint.WIDTH, "×%.1f")),
@@ -791,7 +791,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.QR_MOSAIC, "Qr mosaic", S,
+        EffectType.QR_MOSAIC, "Qr mosaic", S,
         "Black and white squares in a QR-code-like pattern.",
         listOf(amount(def = 1f), size("Square size", 0.35f), f("noise", "Scramble", 0f, 1f, 0.4f, TrackHint.NOISE), speed("Flickers / loop", 0, 6, 1), seed(),
             f("level", "Dark below", 0.1f, 1.1f, 0.62f), ch("dots", "Shape", 0, "Squares", "Dots", "Diamonds"), b("corners", "Corner squares", true)),
@@ -829,7 +829,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.CIRCUIT_SKIN, "Circuit board skin", S,
+        EffectType.CIRCUIT_SKIN, "Circuit board skin", S,
         "Traces and solder pads drawn from the image's edges.",
         listOf(amount(def = 1f), size("Trace spacing", 0.4f), speed("Pulses / loop", -4, 4, 1), seed(),
             f("trace", "Trace width", 0.4f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("pads", "Solder pads", 0f, 1f, 0.28f), f("edges", "Traced edges", 0f, 1f, 1f)),
@@ -879,7 +879,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.BLUEPRINT_NOTES, "Blueprint annotated", S,
+        EffectType.BLUEPRINT_NOTES, "Blueprint annotated", S,
         "Dimension lines and callouts over a blue technical drawing.",
         listOf(amount(def = 1f), size("Grid size", 0.4f), speed("Dash marches / loop", 0, 6, 1),
             ch("paperGrid", "Paper", 0, "Grid", "Dots", "Plain"), b("sizes", "Dimension lines", true), b("callout", "Callout circle", true), lineW()),
@@ -954,7 +954,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.TOPO_MAP, "Topographic map", S,
+        EffectType.TOPO_MAP, "Topographic map", S,
         "Brightness as elevation, drawn with labeled contour lines.",
         listOf(amount(def = 1f), n("levels", "Contours", 5, 30, 14, TrackHint.PLAIN), speed("Ground swells / loop", 0, 4, 1), seed(),
             f("ground", "Rolling ground", 0f, 1f, 0.3f, TrackHint.NOISE), f("lines", "Line thickness", 0.3f, 5f, 1f, TrackHint.WIDTH, "×%.2f"),
@@ -1009,7 +1009,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.SHEET_MUSIC, "Sheet music lines", S,
+        EffectType.SHEET_MUSIC, "Sheet music lines", S,
         "Five-line staves with note heads placed on bright spots.",
         listOf(amount(def = 1f), size("Staff size", 0.45f), f("notes", "Fewer notes", 0f, 1f, 0.45f), speed("Playthroughs / loop", 0, 4, 1), seed(),
             f("lines", "Staff line thickness", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), n("bar", "Notes in a bar", 1, 8, 4, TrackHint.PLAIN),
@@ -1064,7 +1064,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.SEISMOGRAPH, "Seismograph trace", S,
+        EffectType.SEISMOGRAPH, "Seismograph trace", S,
         "Scrolling jagged lines with amplitude from brightness.",
         listOf(amount(def = 1f), size("Line spacing", 0.4f), speed("Scrolls / loop", -4, 4, 1), seed(),
             ang("angle", "Paper angle", 0f), f("swing", "Pen swing", 0f, 2f, 1f, TrackHint.HEIGHT, "×%.2f"), f("pen", "Pen thickness", 0.4f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -1106,7 +1106,7 @@ internal fun GenReg.batch1AFx() {
     )
 
     fx(
-        ModType.THERMAL_CAMERA_PAL, "Thermal camera palette", S,
+        EffectType.THERMAL_CAMERA_PAL, "Thermal camera palette", S,
         "Rainbow thermal-imaging palette with crosshair readout.",
         listOf(amount(def = 1f), speed("Sight sweeps / loop", 0, 4, 1), seed(),
             ch("palette", "Palette", 0, "Rainbow", "Iron", "White hot", "Black hot", "Green"), b("sight", "Crosshair", true), b("scale", "Scale bar", true)),

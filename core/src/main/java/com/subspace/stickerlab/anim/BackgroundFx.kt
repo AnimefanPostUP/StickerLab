@@ -8,9 +8,9 @@ import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Shader
-import com.subspace.stickerlab.data.ModSpecs
+import com.subspace.stickerlab.data.EffectSpecs
 import com.subspace.stickerlab.data.ParamPick
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.min
@@ -21,7 +21,7 @@ import kotlin.math.sin
  * element by default), on the element's shape or in the keyed-out area ("area"). Computed at up
  * to [BgStyles.MAX_RES] pixels and scaled to the frame.
  */
-fun Effects.backgroundFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.backgroundFx(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val st = BgStyles.get(m.i("style"))
     // its dots as a particle shape, its lines as a trail texture (only where the style has them)
     val style = m.i("style")
@@ -63,7 +63,7 @@ fun Effects.backgroundFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     if (cutout != 0) {
         // everything outside the shape (around the center, sized by the frame) goes
         val r = unit * 0.5f * m.p("cutSize")
-        if (cutout == ModSpecs.CUT_TRAIL) {
+        if (cutout == EffectSpecs.CUT_TRAIL) {
             // the trail as a band across the middle, twice as wide as the size says is left of it
             p2.reset(); p2.isAntiAlias = true; p2.isFilterBitmap = true; p2.blendMode = BlendMode.DST_IN
             val before = c.saveLayer(null, p2)
@@ -71,16 +71,16 @@ fun Effects.backgroundFx(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
             c.translate(ctr.x, ctr.y); c.rotate(m.p("cutTurn"))
             c.drawBitmap(TrailTextures.bitmap(m.i("cutTrail")), null, RectF(-r, -r / 4f, r, r / 4f), p2)
             c.restoreToCount(before)
-        } else if (cutout == ModSpecs.CUT_PARTICLE || cutout == ModSpecs.CUT_ELEMENT) {
+        } else if (cutout == EffectSpecs.CUT_PARTICLE || cutout == EffectSpecs.CUT_ELEMENT) {
             val other = ctx.drawOther
             val id = m.cutElement
             // (no element picked, or it is gone: not cut)
-            if (cutout == ModSpecs.CUT_PARTICLE || (other != null && id != null)) {
+            if (cutout == EffectSpecs.CUT_PARTICLE || (other != null && id != null)) {
                 p2.reset(); p2.blendMode = BlendMode.DST_IN
                 val before = c.saveLayer(null, p2)
                 p2.blendMode = null
                 var there = true
-                if (cutout == ModSpecs.CUT_ELEMENT) there = other!!(id!!, c)
+                if (cutout == EffectSpecs.CUT_ELEMENT) there = other!!(id!!, c)
                 else {
                     c.translate(ctr.x, ctr.y); c.rotate(m.p("cutTurn"))
                     cutDrawer.get()!!.body(c, m.i("cutShape"), r)

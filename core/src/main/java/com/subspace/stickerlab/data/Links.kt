@@ -33,7 +33,7 @@ object Links {
             val s = d.element(Props.elementOf(l.source)); val te = Props.elementOf(l.target)
             if (s == null || te == null) d
             else d.updateElement(te) { el ->
-                el.copy(mods = el.mods.filter { it.type == ModType.BEND } + s.mods.filter { it.type != ModType.BEND })
+                el.copy(mods = el.mods.filter { it.type == EffectType.BEND } + s.mods.filter { it.type != EffectType.BEND })
             }
         } else {
             val se = Props.elementOf(l.source); val te = Props.elementOf(l.target)
@@ -105,12 +105,12 @@ object Links {
     /** Links that read from [path]. */
     fun from(doc: AnimDoc, path: String): List<PropLink> = doc.links.filter { it.source == path }
 
-    /** Removes links (and input fields) whose ends were deleted. */
+    /** Removes links (and global values) whose ends were deleted. */
     fun prune(doc: AnimDoc): AnimDoc {
         val keep = doc.links.filter { Props.exists(doc, it.source) && Props.exists(doc, it.target) }
-        val inputs = doc.inputs.filter { Props.exists(doc, it.path) }
-        if (keep.size == doc.links.size && inputs.size == doc.inputs.size) return doc
-        return doc.copy(links = keep, inputs = inputs)
+        val globals = doc.globals.filter { Props.exists(doc, it.path) }
+        if (keep.size == doc.links.size && globals.size == doc.globals.size) return doc
+        return doc.copy(links = keep, globals = globals)
     }
 
     /** Kind of link that fits a path. */

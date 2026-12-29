@@ -106,15 +106,20 @@ float2 wrapq(float2 q, float2 sz, float ext) {
     }
 
     /** [split]: only the first layer image comes in `atlas`, the others as textures of their own, `imgK` ([GpuFast.textures]); [own]: which do, by their number. */
-    fun build(plan: NodePlan, code: StageCode, split: Boolean = false, own: Set<Int> = emptySet()): NodeShader {
+    fun build(plan: NodePlan, code: StageCode, split: Boolean = false, own: Set<Int> = emptySet()): NodeShader = make(plan, code, split, own, false)
+
+    /** For a field that reads nothing but its own pixel ([NodeGpu.pixelCode]): from `content`, read once, so it can go into one shader with others ([GpuFuse]). */
+    fun pixel(plan: NodePlan, code: StageCode): NodeShader = make(plan, code, false, emptySet(), true)
+
+    private fun make(plan: NodePlan, code: StageCode, split: Boolean, own: Set<Int>, pixel: Boolean): NodeShader {
         val ir = plan.ir
         val uniIdx = HashMap<Int, Int>()
         code.uniforms.filter { ir.ops[it] != Op.CONST }.forEachIndexed { i, id -> uniIdx[id] = i }
-        val cells = code.images.filter { ir.images[it].layerLike }.toIntArray()
+        val cells = if (pixel) IntArray(0) else code.images.filter { ir.images[it].layerLike }.toIntArray()
         val pics = code.images.filter { !ir.images[it].layerLike }.toIntArray()
         val sb = StringBuilder(4096)
         val nvec = maxOf(1, (uniIdx.size + 3) / 4)
-        sb.append("uniform shader atlas;\nuniform float2 wh;\nuniform float edge;\nuniform float4 U[").append(nvec).append("];\n")
+        sb.append(if (pixel) "uniform shader content;\nuniform float4 U[" else "uniform shader atlas;\nuniform float2 wh;\nuniform float edge;\nuniform float4 U[").append(nvec).append("];\n")
         for (k in cells.indices) sb.append("uniform float4 cell").append(k).append(";\n")
         for (k in cells.indices) if ((split && k > 0) || k in own) sb.append("uniform shader img").append(k).append(";\n")
         for (j in pics.indices) sb.append("uniform shader pic").append(j).append(";\nuniform float2 picSz").append(j).append(";\n")
@@ -145,7 +150,8 @@ float2 wrapq(float2 q, float2 sz, float ext) {
             ir.ops[id] == Op.PROJ -> "t${ir.args[id][0]}.${XYZW[ir.aux[id]]}"
             else -> "v$id"
         }
-        sb.append("half4 main(float2 p) {\n    if (p.x >= wh.x || p.y >= wh.y) return half4(0.0);\n")
+        if (pixel) sb.append("half4 main(float2 p) {\n    float4 own = unp(content.eval(p));\n")
+        else sb.append("half4 main(float2 p) {\n    if (p.x >= wh.x || p.y >= wh.y) return half4(0.0);\n")
         for (id in code.list) {
             val o = ir.ops[id]
             val a = ir.args[id].map { name(it) }
@@ -188,7 +194,7 @@ float2 wrapq(float2 q, float2 sz, float ext) {
                 Op.VORONOI -> t("nvor(${a[0]}, ${a[1]}, ${a[2]}, ${a[3]})")
                 Op.RGB2HSV -> t("nrgb2hsv(${a[0]}, ${a[1]}, ${a[2]})")
                 Op.HSV2RGB -> t("nhsv2rgb(${a[0]}, ${a[1]}, ${a[2]})")
-                Op.SAMPLE -> {
+                Op.SAMPLE -> if (pixel) t("own") else {
                     val m = ir.aux2[id]
                     t("smp${ir.aux[id]}(float2(${a[0]}, ${a[1]}), ${lit((m shr 1).toFloat())}, ${lit((m and 1).toFloat())})")
                 }

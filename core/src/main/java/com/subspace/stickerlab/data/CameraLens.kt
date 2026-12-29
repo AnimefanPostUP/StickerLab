@@ -17,13 +17,13 @@ object LensSpecs {
         ParamSpec("panX", "Frame X", -0.75f, 0.75f, 0f, track = TrackHint.WIDTH, format = "%+.2f"),
         ParamSpec("panY", "Frame Y", -0.75f, 0.75f, 0f, track = TrackHint.HEIGHT, format = "%+.2f"),
         ParamSpec("roll", "Roll", -180f, 180f, 0f, track = TrackHint.ANGLE, format = "%.0f°"),
-        ParamSpec("fov", "Field of view (fake depth)", 0f, 1f, 0f, format = "%.2f"),
-        ParamSpec("spread", "Layer spacing (depth by order)", 0f, 2f, 0.5f, format = "%.2f", visible = { it("fov") > 0f }),
-        ParamSpec("focus", "Focus depth", -2f, 2f, 0f, format = "%+.2f", visible = { it("fov") > 0f }),
+        ParamSpec("fov", "Field of view (fake depth)", 0f, 1f, 0f, track = TrackHint.VIEW_ANGLE, format = "%.2f"),
+        ParamSpec("spread", "Layer spacing (depth by order)", 0f, 2f, 0.5f, track = TrackHint.LAYERS, format = "%.2f", visible = { it("fov") > 0f }),
+        ParamSpec("focus", "Focus depth", -2f, 2f, 0f, track = TrackHint.DEPTH, format = "%+.2f", visible = { it("fov") > 0f }),
     )
 
     /** Per element: how far behind (+) or in front (−) of the focus it is, added to its place in the drawing order. */
-    val DEPTH = ParamSpec("depth", "Depth (camera FOV)", -2f, 2f, 0f, format = "%+.2f")
+    val DEPTH = ParamSpec("depth", "Depth (camera FOV)", -2f, 2f, 0f, track = TrackHint.DEPTH, format = "%+.2f")
 
     fun param(key: String) = PARAMS.firstOrNull { it.key == key }
 

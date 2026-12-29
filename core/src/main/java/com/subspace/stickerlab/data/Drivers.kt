@@ -48,7 +48,7 @@ data class ValueDriver(
     val gain: Float = 1f,
     /** The curve shifted later in the loop by this share of it (0..1). */
     val offset: Float = 0f,
-    /** A global CURVE [InputVariable] used instead of [points] / [shape] / [repeats] (null = its own curve). */
+    /** A global CURVE [GlobalVariable] used instead of [points] / [shape] / [repeats] (null = its own curve). */
     val variable: String? = null,
     /** [DriveMode.RANDOM]: the range (in the value's own numbers), how many values per loop, and which ones. */
     val lo: Float = 0f,

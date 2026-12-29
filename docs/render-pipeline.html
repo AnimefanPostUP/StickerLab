@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StickerLab render pipeline</title>
-<meta name="claude:search" content="An interactive diagram of how StickerLab draws one animation frame: scene evaluation, draw order and layering, each element's effect stack, blend modes, merging of layers into cached bundles, and the camera stage. Click a stage of the flow chart to read what it does; try every blend mode in a live preview. A render pipeline explainer, like a graphics engine architecture chart.">
+<meta name="claude:search" content="Interactive diagrams of how StickerLab draws one animation frame: scene evaluation, draw order and layering, each element's effect stack, blend modes, merging of layers into cached bundles, and the camera stage. Click a stage of the flow chart to read what it does; try every blend mode in a live preview. A render pipeline explainer, like a graphics engine architecture chart.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -24,7 +24,7 @@ code{font:13.5px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;back
 header{background:var(--band);color:var(--bandink);padding:28px 0 32px}
 header p{font-size:17px;margin-top:12px}
 nav.scroll{display:flex;gap:18px;overflow-x:auto;padding:12px 20px;max-width:1240px;margin:0 auto;font-size:15px;white-space:nowrap}
-nav a{color:var(--ink);text-decoration:none;border-bottom:2px solid transparent}nav a:hover,nav a:focus-visible{border-color:var(--acc)}
+nav a{flex:none;color:var(--ink);text-decoration:none;border-bottom:2px solid transparent}nav a:hover,nav a:focus-visible{border-color:var(--acc)}
 @media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2}.navbar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}}
 html{scroll-padding-top:72px}
 .hero{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:24px;padding:24px 0 8px;align-items:start}
@@ -36,12 +36,23 @@ figure{margin:0}figcaption{font-size:14px;color:var(--mute);margin-top:8px}
 .panel ul{margin:0;padding-left:20px}.panel li{margin-bottom:6px}
 .node{cursor:pointer}.node rect{fill:var(--bg);stroke:currentColor;stroke-width:1.4}
 .node:hover rect,.node:focus-visible rect{stroke:var(--acc);stroke-width:2.4}.node:focus{outline:none}
-.node.on rect{fill:var(--acc);stroke:var(--acc)}.node.on text{fill:#10223a}
+.node.on rect{fill:var(--acc);stroke:var(--acc)}.node.on text,.node.q.on text{fill:#10223a}
 .node .t{font:600 14px Outfit,Inter,sans-serif;fill:currentColor}.node .s{font:12px Inter,sans-serif;fill:currentColor;opacity:.8}
 .lab{font:12px Inter,sans-serif;fill:currentColor;opacity:.85}
 .band{font:600 13px Inter,sans-serif;fill:currentColor}
 .ln{fill:none;stroke:currentColor;stroke-width:1.4}.dash{stroke-dasharray:5 4}
 .box{fill:var(--l1);stroke:none}
+.sc{overflow-x:auto}@media(max-width:760px){.sc svg{min-width:680px}}
+.node.q.on rect{fill:var(--acc)}.hint{display:none;font-size:13px;color:var(--mute)}@media(max-width:760px){.hint{display:block}}
+.node.q rect{stroke-dasharray:none;fill:var(--l3)}
+:root{--fast:light-dark(#1f86c4,#3f97d3);--slow:light-dark(#d9590b,#e06a1c)}
+.row{display:grid;grid-template-columns:minmax(0,17em) minmax(0,1fr) 9.5em;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.row small{display:block;color:var(--mute);font-size:13px}.row .v{font-variant-numeric:tabular-nums;font-size:14px}
+.track{position:relative;height:18px;background:linear-gradient(90deg,transparent 51.5%,var(--l3) 0,var(--l3) 69.7%,transparent 0)}
+.track i{position:absolute;top:2px;height:14px;border-radius:3px}.track::after{content:"";position:absolute;left:60.6%;top:-7px;bottom:-7px;width:1px;background:var(--mute)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin:6px 0 10px}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+@media(max-width:700px){.row{grid-template-columns:minmax(0,1fr) auto}.row .track{grid-column:1/-1;grid-row:2}}
+h3.sub{margin-top:32px}
 section{padding:40px 0;border-top:1px solid var(--line)}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
 @media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
@@ -75,18 +86,19 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
 <header>
   <div class="wrap">
     <h1>How StickerLab draws one frame</h1>
-    <p>Every element is drawn onto its own layer, runs its effects there in list order, then goes into the frame through the camera, with its blend mode and opacity. The camera's effects run on the finished frame last. Fake time containers can bend the moment each part of the scene is drawn at. Preview, thumbnails, GIF, WebP and video exports all use this same path, on the GPU or the CPU.</p>
+    <p>Every element is drawn onto its own layer, runs its effects there in list order, then goes into the frame through the camera, with its blend mode and opacity. The camera's effects run on the finished frame last. Fake time containers can bend the moment each part of the scene is drawn at. Preview, thumbnails, GIF, WebP and video exports all use this same path, on the GPU or the CPU. The same in words: <a href="render-pipeline.md" style="color:inherit">render-pipeline.md</a> and its detail pages in <a href="render/" style="color:inherit">render/</a>.</p>
   </div>
 </header>
 <div class="navbar"><nav class="scroll" aria-label="Sections">
-  <a href="#flow">Flow</a><a href="#layering">Layering</a><a href="#effects">Effects</a><a href="#blending">Blending</a><a href="#merging">Merging</a><a href="#time">Time</a><a href="#backends">GPU and CPU</a><a href="#debug">Frame debugger</a>
+  <a href="#flow">Flow</a><a href="#layering">Layering</a><a href="#depth">Slices and buffers</a><a href="#effects">Effects</a><a href="#ways">Shorter ways</a><a href="#nodes">Nodes</a><a href="#blending">Blending</a><a href="#merging">Merging</a><a href="#caches">What is kept</a><a href="#time">Time</a><a href="#backends">GPU and CPU</a><a href="#preview">Preview</a><a href="#export">Export</a><a href="#gains">Measured gains</a><a href="#debug">Frame debugger</a>
 </nav></div>
 
 <main class="wrap">
 <div class="hero" id="flow">
   <figure>
-    <svg id="flowsvg" viewBox="0 0 840 580" role="img" aria-label="Render pipeline: the scene is evaluated and ordered, each element is drawn on its own layer with its effects, put through the camera and blended into the frame, then the camera's effects run on the whole frame before read-back and export."></svg>
-    <figcaption>The render pipeline (<code>FrameRenderer.render</code>). Click a stage to read what it does. Dashed lines are optional paths.</figcaption>
+    <div class="sc"><svg id="flowsvg" viewBox="0 0 860 680" role="group" aria-label="Render pipeline: the scene is evaluated, ordered and cut into draw items. Each item comes from a bundle or a kept layer, or is drawn with its effects, goes through the camera and is blended into the frame. The camera's effects run on the frame, which then stays on the graphics chip or is read back."></svg></div>
+    <p class="hint">Swipe the graph sideways to see all of it.</p>
+    <figcaption>The render pipeline (<code>FrameRenderer</code>). Click a stage to read what it does. Dashed lines are optional paths.</figcaption>
   </figure>
   <aside class="panel" id="panel" aria-live="polite"></aside>
 </div>
@@ -103,10 +115,26 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
     <ul class="rules">
       <li><b>Order comes from the hierarchy</b><code>AnimDoc.drawOrder()</code> walks the top level in list order. Each element brings its children with it: children with z &lt; 0 go behind their parent, z &gt; 0 in front, the same z keeps list order.</li>
       <li><b>Opacity and visibility come down from parents</b><code>opacityOf</code> multiplies the element's opacity by every parent's. A hidden parent hides its children. With Solo on, only the soloed elements draw; the others still place their children.</li>
-      <li><b>Not everything draws</b>Groups, folders, FX Bundles, Fake motion and Fake time containers and the camera only move or change other elements. A Fake time container holds children like a folder. Stickers, text, shapes, particles and backgrounds get a layer.</li>
+      <li><b>Not everything draws</b>Hidden or fully faded elements, and those outside the frame, are skipped. Groups, folders, FX Bundles, Fake motion and Fake time containers and the camera only move or change other elements. A Fake time container holds children like a folder. Images, text, shapes, particles and backgrounds get a layer.</li>
       <li><b>The backdrop goes first</b>A backdrop pattern set to Behind is painted straight into the frame before any element.</li>
       <li><b>Depth, when the camera has a field of view</b>Each element gets a place in the order from 0 (back) to 1 (front). <code>cameraViewFor</code> scales it about the frame center by its depth, so far elements look smaller and move less (parallax). Backgrounds sit at the very back.</li>
     </ul>
+  </div>
+</section>
+
+<section id="depth">
+  <h2>Slices, grabs and buffers: when one element is not one picture</h2>
+  <p>Three things break the simple rule "one element, one layer, one frame".</p>
+  <h3 class="sub">Depth slices</h3>
+  <p>The camera can only move whole pictures. If a <b>Depth shift</b> differs from pixel to pixel, the element is cut into slices by depth, and each slice is seen at its own depth.</p>
+  <figure style="margin-top:14px"><div class="sc"><svg viewBox="0 0 840 230" role="img" aria-label="A picture with a depth from far to near is cut into four slices. The effects before the cut are drawn once for all of them, then each slice goes through the camera at its depth."><g id="slices"></g></svg></div><p class="hint">Swipe the picture sideways to see all of it.</p><figcaption>Slices (<code>DepthSlices</code>, <code>SharedStarts</code>). At most 32 per picture; over about 96 layers in a frame an element gets fewer, but at least 4.</figcaption></figure>
+  <h3 class="sub">Buffers and Trail</h3>
+  <p>A <b>Buffer read</b> gives what was written in the frame before. So that the loop has no seam and any frame can be drawn on its own, the frames before it are run first.</p>
+  <figure style="margin-top:14px"><div class="sc"><svg viewBox="0 0 840 170" role="img" aria-label="To show frame 0 of a loop, the last frames of the loop are run first, from an empty buffer."><g id="buffers"></g></svg></div><p class="hint">Swipe the picture sideways to see all of it.</p><figcaption>Drawing frame 0 with a history of 4 (<code>Buffers</code>). The usual history is 16 frames, or the whole loop.</figcaption></figure>
+  <div class="cards">
+    <div class="card"><h3>Grab write and Grab read</h3><p>An element's picture can be read by other elements. If it was drawn already, its recorded layer is simply used again. If it comes later, is hidden or was kept, it is drawn when it is asked for.</p><p class="when">If something was read back in between, that layer is empty. The frame is recorded again without the shortcut, and so are the next 120.</p></div>
+    <div class="card"><h3>A frame in pieces</h3><p>A recorded layer needs memory once it is drawn. After about 384 MB of layers the scene so far is drawn into one picture, its layers are freed and the rest goes on top.</p><p class="when">Looked at from 12 items on, with a camera view from 4.</p></div>
+    <div class="card"><h3>Depth picture</h3><p>If a camera effect or a Depth node needs it, each element is also filled with its distance, near dark and far white. It uses the very layers of the frame.</p></div>
   </div>
 </section>
 
@@ -114,25 +142,54 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
   <h2>Effects: a stack that runs on the element's own layer</h2>
   <p>Effects never touch the frame directly. Each one draws into an empty result of the layer's size. That result is combined with the layer, and the combined layer is what the next effect sees.</p>
   <figure>
+    <div class="sc">
     <svg viewBox="0 0 840 190" role="img" aria-label="One effect step: the layer so far, the effect drawn into a cleared result, the result optionally clipped to the layer's shape, then combined with the layer by blend mode and opacity, giving the layer for the next effect.">
       <g id="step"></g>
     </svg>
-    <figcaption>One effect step (<code>Effects.apply</code> → <code>endResult</code>). An effect that draws nothing, is off, or has 0% opacity is skipped. A failing effect is left out and logged once.</figcaption>
+    </div>
+    <figcaption>One effect step (<code>EffectRenderer.apply</code> → <code>endResult</code>). An effect that draws nothing, is off, or has 0% opacity is skipped. A failing effect is left out and logged once.</figcaption>
   </figure>
   <h3 style="margin-top:28px">Which effects run, in which order</h3>
   <figure>
+    <div class="sc">
     <svg viewBox="0 0 840 200" role="img" aria-label="The effect list of one element: Color adjust first, then FX Bundle effects set to come first, the element's own effects, then the remaining FX Bundle effects. Everything from the first screen-space effect upwards runs after the camera.">
       <g id="order"></g>
     </svg>
+    </div>
     <figcaption>The effect list of one example element (<code>activeMods</code>, <code>Bundles.modsOf</code>, <code>ScreenDefault</code>).</figcaption>
   </figure>
   <div class="cards">
     <div class="card"><h3>Color adjust comes first</h3><p>Brightness, contrast, saturation and hue become an <code>ADJUST</code> effect at the start of the list. On a Background it goes after the leading Background effects, which make its picture.</p></div>
     <div class="card"><h3>FX Bundles join the list</h3><p>A bundle's effects are added to every element it reaches: bundles set to come first go before the element's own effects, the rest after.</p></div>
     <div class="card"><h3>Screen stage is always the top</h3><p>Screen-space effects (lens types, snow and confetti, most effects on a Background) run after the camera, in frame pixels. Every effect above one of them goes to the screen too, so the list order holds.</p></div>
-    <div class="card"><h3>One switch for all of them</h3><p>The FX tab's toggle sets <code>Element.fxOn</code>. When it is off, <code>FxSwitch</code> draws the element as if every effect were off, except Bend. Each effect's own toggle is left alone, so switching back on restores the same set.</p><p class="when">The switched document is kept per input, so layer keys and evaluations are reused.</p></div>
+    <div class="card"><h3>One switch for all of them</h3><p>The toggle in the Effects menu sets <code>Element.fxOn</code>. When it is off, <code>FxSwitch</code> draws the element as if every effect were off, except Bones. Each effect's own toggle is left alone, so switching back on restores the same set.</p><p class="when">The switched document is kept per input, so layer keys and evaluations are reused.</p></div>
     <div class="card"><h3>Some effects run elsewhere</h3><p>Text effects animate letters one by one while the base picture is drawn. Per-particle effects on a particle system run on each particle, not on the layer.</p></div>
   </div>
+</section>
+
+<section id="ways">
+  <h2>Shorter ways through the effects</h2>
+  <p>Before anything is drawn, the renderer looks for the shortest way to an element's finished layer. It asks these questions from top to bottom.</p>
+  <div class="hero">
+  <figure><div class="sc"><svg id="wayG" viewBox="0 0 840 480" role="group" aria-label="Questions asked in order: is the finished layer kept, can the whole stack be one shader, is an effect being tried, is a start of the stack there. The first yes decides, otherwise the picture is drawn and the effects run one by one."></svg></div><p class="hint">Swipe the graph sideways to see all of it.</p><figcaption>The order of decisions (<code>drawElementNow</code>). Click a question or an answer.</figcaption></figure>
+  <aside class="panel" id="wayGP" aria-live="polite"></aside>
+</div>
+  <h3 class="sub">Then, for each effect</h3>
+  <div class="hero">
+  <figure><div class="sc"><svg id="fxG" viewBox="0 0 840 480" role="group" aria-label="For each effect: can it join the next ones, does it need the distance to the outline, does only a part of the layer have something in it, does it need the CPU. Each has its own shorter way to the next layer."></svg></div><p class="hint">Swipe the graph sideways to see all of it.</p><figcaption>Shortcuts of single effects. More than one can apply to the same effect.</figcaption></figure>
+  <aside class="panel" id="fxGP" aria-live="polite"></aside>
+</div>
+  <h3 class="sub">Color effects in one shader</h3>
+  <figure style="margin-top:14px"><div class="sc"><svg viewBox="0 0 840 250" role="img" aria-label="Four color effects one by one need up to twelve pictures. Joined, they need one."><g id="fuse"></g></svg></div><p class="hint">Swipe the picture sideways to see all of it.</p><figcaption><code>GpuFuse</code>: up to 6 effects in a row, among them Node effects that only recolor. Clearly faster in large pictures (9.8 → 5.8 ms at 1024 px), not in small ones.</figcaption></figure>
+</section>
+
+<section id="nodes">
+  <h2>Node effects: from the graph to the graphics chip</h2>
+  <p>A Node effect is one card of the stack. Its graph is compiled once into a plan of <b>stages</b>. A stage is one shader; everything that needs a finished picture starts a new one.</p>
+  <div class="hero">
+  <figure><div class="sc"><svg id="nodeG" viewBox="0 0 840 420" role="group" aria-label="The graph is compiled to a plan with pixel stages, blurs, pictures and effect stages. Pictures go to an atlas, own textures or the CPU. The result is the next layer."></svg></div><p class="hint">Swipe the graph sideways to see all of it.</p><figcaption>Compiling and drawing a graph (<code>NodePlans</code>, <code>NodeGpu</code>). Click a step.</figcaption></figure>
+  <aside class="panel" id="nodeGP" aria-live="polite"></aside>
+</div>
 </section>
 
 <section id="blending">
@@ -155,7 +212,7 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
   <table class="stack">
     <thead><tr><th>Stage</th><th>Where it is set</th><th>Modes</th><th>Alpha used</th></tr></thead>
     <tbody>
-      <tr><td>Effect onto layer</td><td><code>VisualMod.blend</code></td><td>Replace, Over, Behind, Multiply, Screen, Overlay, Add, Soft light, Difference, Color, Hue, Luminosity, Mask (borders)</td><td>Effect opacity</td></tr>
+      <tr><td>Effect onto layer</td><td><code>Effect.blend</code></td><td>Replace, Over, Behind, Multiply, Screen, Overlay, Add, Soft light, Difference, Color, Hue, Luminosity, Mask (borders)</td><td>Effect opacity</td></tr>
       <tr><td>Element onto frame</td><td><code>Element.blend</code></td><td>Normal, Multiply, Screen, Overlay, Add, Soft light, Darken, Lighten, Difference, Color, Hue, Luminosity</td><td>Opacity × all parents</td></tr>
       <tr><td>Camera effects</td><td><code>camera.mods</code></td><td>As for effects, on the whole frame</td><td>Effect opacity</td></tr>
     </tbody>
@@ -166,21 +223,45 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
   <h2>Merging: where layers become one</h2>
   <p>Unchanged layers are merged and kept on the GPU so the next frame does not redraw them. Inside an element, effect results merge into the layer, and exact distortions merge into one shader.</p>
   <figure>
+    <div class="sc">
     <svg viewBox="0 0 840 260" role="img" aria-label="Seven elements in draw order grouped into runs: Sky and Hills form a bundle at the bottom, Hero is being edited and drawn alone, Cloud A and Cloud B form a bundle, Glow with Screen blend and Title are drawn alone.">
       <g id="runs"></g>
     </svg>
+    </div>
     <figcaption>Bundling in <code>drawScene</code>: settled elements that follow each other merge into one kept layer, as long as the run has at least 2 (<code>MIN_BUNDLE</code>).</figcaption>
   </figure>
   <div class="cards">
     <div class="card"><h3>Bundles of settled elements</h3><p>An element is settled once it has not been edited for a while (<code>LayerHistory</code>). A run of settled elements is drawn into one layer and kept in the <code>LayerCache</code> under a key built from every member's key, opacity, blend, roll offset and camera view.</p><p class="when">Only Normal blend can join, except at the very bottom where nothing lies below. Never with screen effects or a Mask border.</p></div>
-    <div class="card"><h3>Kept element layers</h3><p>Each finished layer is kept under its element key plus the time. If all its effects look the same at every moment (<code>STILL</code>, speed 0), the key holds its position instead of the time, so every frame where it stands still shares one layer.</p><p class="when">Elements that were quick to draw are drawn again each frame instead, to save memory.</p></div>
-    <div class="card"><h3>Prefix while editing</h3><p>While you drag the slider of one effect, the effects before it are kept as one layer (<code>prefixLayer</code>). Only that effect and the ones after it are drawn again.</p><p class="when">An effect previewed from the add menu runs on the CPU over the GPU prefix (<code>CpuTry</code>), so its shader is not compiled while you browse.</p></div>
+    <div class="card"><h3>Kept element layers</h3><p>Each finished layer is kept under its element key plus the time. If all its effects look the same at every moment (<code>LoopPeriod</code> knows about 960 types), the key holds its position instead of the time, so every frame where it stands still shares one layer.</p><p class="when">With the RAM saver, elements that draw in under 2 ms are drawn again each frame instead.</p></div>
+    <div class="card"><h3>Prefix while editing</h3><p>While you drag the slider of one effect, the effects before it are kept as one layer (<code>prefixLayer</code>). Only that effect and the ones after it are drawn again.</p><p class="when">An effect tried in the add menu runs at first on the CPU over the GPU prefix (<code>CpuTry</code>), while its shader is made ready unseen.</p></div>
     <div class="card"><h3>Shader chain</h3><p>For exact distortions, effects that only read pixels by position (warps, recolors) are plugged into each other as shaders instead of each drawing a picture. A Background pattern at the bottom is computed wherever the warps look, so there are no edges and nothing is resampled.</p><p class="when">Always for exports and Backgrounds. In the preview only if turned on in Settings. If one effect cannot chain, the element is drawn the normal way.</p></div>
     <div class="card"><h3>Mask borders cut what is below</h3><p>A border set to Mask is drawn over a white frame, followed by the effects above it. Its alpha erases the frame drawn so far outside the border (<code>DST_IN</code>), before the element itself goes in.</p><p class="when">A see-through element erases less: keep = 1 − a·(1 − mask).</p></div>
     <div class="card"><h3>Room around the frame</h3><p>An element's layer reaches as far past the frame as its effects can carry picture back in. <code>EffectReach</code> gives that spread per effect: twice the radius for a blur or glow, distance plus blur for a shadow, the split for RGB split, the length of a long shadow, the drift of an afterimage. Effects that draw in place (colors, filters) need none. Trails and motion blur add an eighth of the frame, and Bend adds what sticks out.</p><p class="when">Room is rounded up to eighths of the frame and freed after about a dozen frames that need less. On the GPU a layer is at most 4096 px.</p></div>
     <div class="card"><h3>Room for the camera</h3><p>Backgrounds, and particle systems with effects of their own, are drawn in frame pixels and then go through the camera view. Their layer gets room for what the camera pulls in from outside the frame (<code>camRoom</code>), so a moving parent and a moving camera never show a cut edge.</p><p class="when">For particles the camera room is at most half a frame, because a deep field of view would otherwise ask for huge layers. Particles without effects skip the layer and are drawn straight through the view.</p></div>
     <div class="card"><h3>Particles in one draw</h3><p>Each particle shape is drawn once in white into a small cell (64 px radius, 16 softness steps) and kept. A whole system then becomes one <code>drawVertices</code> call: a quad per particle, the cell as texture and the particle's color as vertex color (modulate). Sprites work the same way.</p><p class="when">Used when no particle has per-particle motion or per-particle effects. Those still draw particle by particle.</p></div>
   </div>
+</section>
+
+<section id="caches">
+  <h2>What is kept, and when</h2>
+  <p>A layer is used again only if it would come out the same. Its key holds everything its look depends on. Opacity, blend mode and order are not in it, because they only matter when the layer goes into the frame.</p>
+  <div class="hero">
+  <figure><div class="sc"><svg id="keepG" viewBox="0 0 840 385" role="group" aria-label="Is the element being edited, does it repeat or stand still, was the layer asked for before, is there room. Depending on that the layer is drawn only, or kept."></svg></div><p class="hint">Swipe the graph sideways to see all of it.</p><figcaption>Is this layer worth keeping? (<code>LayerCache</code>, <code>LayerHistory</code>)</figcaption></figure>
+  <aside class="panel" id="keepGP" aria-live="polite"></aside>
+</div>
+  <h3 class="sub">After the last change of an element</h3>
+  <figure style="margin-top:14px"><div class="sc"><svg viewBox="0 0 840 150" role="img" aria-label="Under 0.4 seconds nothing is kept, then the layer is kept on its own, from 1 to 6 seconds on it may be bundled."><g id="settle"></g></svg></div><p class="hint">Swipe the picture sideways to see all of it.</p><figcaption>The more often an element was edited lately, the longer it stays out of the bundles (at most 6 s). The selected element is never in one.</figcaption></figure>
+  <table class="stack">
+    <thead><tr><th>Cache</th><th>Holds</th><th>Limit</th><th>What goes first</th></tr></thead>
+    <tbody>
+      <tr><td><b>Finished frames</b></td><td>the preview's loop, and those of the last 4 documents (undo)</td><td>¼ of <i>Cache memory</i>, 1000 frames</td><td>older documents</td></tr>
+      <tr><td><b>Element layers</b></td><td>layers, starts of stacks, bundles</td><td>the other ¾, at most ¾ of the free memory, 600 layers</td><td>longest unused; the edited element's last</td></tr>
+      <tr><td><b>Shared in a frame</b></td><td>starts of slices and copies, outline searches</td><td>one frame</td><td>all after the frame</td></tr>
+      <tr><td><b>Shaders</b></td><td>compiled shaders</td><td>160 per thread</td><td>longest unused</td></tr>
+      <tr><td><b>Node plans</b></td><td>compiled graphs</td><td>128</td><td>longest unused</td></tr>
+      <tr><td><b>Bones and grid nets</b></td><td>solved movement of the whole loop</td><td>16 documents, 400 nets</td><td>longest unused</td></tr>
+    </tbody>
+  </table>
 </section>
 
 <section id="time">
@@ -196,10 +277,44 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
 <section id="backends">
   <h2>Two backends, one scene code</h2>
   <div class="be">
-    <div class="card"><h3><span>GPU</span>, the default</h3><p>Each layer is a <code>RenderNode</code> with its own compositing layer. Effects are AGSL shaders and GPU blurs. The whole frame is recorded as one display list, rendered off screen in one pass, then read back into a bitmap (<code>GpuFx.render</code>). Kept layers are hardware bitmaps in the <code>LayerCache</code>.</p></div>
-    <div class="card"><h3><span>CPU</span>, the reference</h3><p>Software bitmaps and <code>ModRenderer</code>. Used for frames under 200 px (thumbnails), when the GPU is off in Settings, and for the rest of the session after a GPU failure. The unit tests check this path.</p></div>
+    <div class="card"><h3><span>GPU</span>, the default</h3><p>Each layer is a <code>RenderNode</code>: recorded, not drawn yet. Effects are AGSL shaders and GPU blurs. The whole frame is drawn off screen in one go. In the preview it stays on the chip as a hardware bitmap (Android 14+), for GIF and WebP it is read back.</p></div>
+    <div class="card"><h3><span>CPU</span>, the reference</h3><p>Software bitmaps and <code>EffectRenderer</code>. Used for frames under 200 px (thumbnails), when the GPU is off in Settings, and for the rest of the session after a GPU failure. The unit tests check this path.</p></div>
   </div>
+  <h3 class="sub">One frame on the graphics chip</h3>
+  <div class="hero">
+  <figure><div class="sc"><svg id="gpuG" viewBox="0 0 840 440" role="group" aria-label="Layers are recorded, wait for their turn, are drawn in one go, and then stay on the chip, are kept, are read back or go to the video encoder. Reading back in the middle empties the layers, which have to be recorded again."></svg></div><p class="hint">Swipe the graph sideways to see all of it.</p><figcaption><code>GpuFx</code>, <code>NodePool</code>. The dashed path is the expensive one: a stop in the middle of a frame.</figcaption></figure>
+  <aside class="panel" id="gpuGP" aria-live="polite"></aside>
+</div>
   <p style="margin-top:16px">Both backends implement the same <code>Effects</code> base: they share the drawing code of every effect and differ only in pixel operations (blur, masks, remaps, read-back). Layers that fill the frame (a Background, the camera's view of a scene that has one) use <code>EdgeClamp</code>: distortions repeat the edge pixels instead of pulling in empty space.</p>
+</section>
+
+<section id="preview">
+  <h2>Preview: who draws which frame</h2>
+  <p>After an edit the frame on screen comes first. The rest of the loop follows in the background once you pause for a moment.</p>
+  <figure style="margin-top:14px"><div class="sc"><svg viewBox="0 0 840 270" role="img" aria-label="After an edit the render thread draws the frame on screen. After 0.12 seconds without a change the workers draw the rest of the loop ahead of the playhead, waiting while a screen frame is recorded."><g id="lanes"></g></svg></div><p class="hint">Swipe the picture sideways to see all of it.</p><figcaption>What happens after an edit (not to scale). Workers: processor cores − 2, at most 5, fewer if memory is short.</figcaption></figure>
+  <div class="cards">
+    <div class="card"><h3>Frames the edit did not touch</h3><p>Frames in which the changed element is not seen, before or after, are taken over (<code>FrameReuse</code>). If the loop repeats, one drawn frame fills every place where it shows.</p></div>
+    <div class="card"><h3>Only trying</h3><p>An effect or motion held in an add menu gets the next 10 frames only. The rest is drawn once you keep it.</p></div>
+    <div class="card"><h3>Shaders made ready</h3><p>The first draw of an effect waits for the driver. So effects are drawn once before, 200 px and unseen: the tried one after 0.3 s, the tiles in view after 0.7 s, a project's hidden effects 4 s after opening (<code>ShaderWarm</code>).</p><p class="when">First frame: 19.4 → 5.7 ms.</p></div>
+    <div class="card"><h3>Off the screen</h3><p>In the background nothing is played or drawn ahead, and kept layers are freed. Exports go on.</p></div>
+  </div>
+</section>
+
+<section id="export">
+  <h2>Export: many frames at once</h2>
+  <div class="hero">
+  <figure><div class="sc"><svg id="expG" viewBox="0 0 840 400" role="group" aria-label="Workers draw frames if memory allows, then each format takes its own way: GIF, WebP and PNG through the CPU, video straight to the encoder on Android 14 and later."></svg></div><p class="hint">Swipe the graph sideways to see all of it.</p><figcaption>From frames to a file (<code>ParallelFrames</code>). Click a step.</figcaption></figure>
+  <aside class="panel" id="expGP" aria-live="polite"></aside>
+</div>
+</section>
+
+<section id="gains">
+  <h2>What the optimizations bring</h2>
+  <p>Time per frame with the shorter way, compared with the way before. Measured once on one phone (Adreno 750, Android 16, build <code>4a76185</code>, 29 December 2026).</p>
+  <div class="seg" role="group" aria-label="Size of the frame"><button id="g400" aria-pressed="true">400 px</button><button id="g1024" aria-pressed="false">1024 px</button></div>
+  <div class="key"><span><i style="background:var(--fast)"></i>faster</span><span><i style="background:var(--slow)"></i>slower</span><span><i style="background:var(--l3);outline:1px solid var(--line)"></i>within the noise (±15 %)</span></div>
+  <div id="gainRows"></div>
+  <p style="margin-top:14px;font-size:15px;color:var(--mute)">"Not used" = built, but no faster here, so it only runs in Settings → Debug. Every switch in words: <a href="render/optimizations.md" style="color:inherit">optimizations.md</a>.</p>
 </section>
 
 <section id="debug">
@@ -208,7 +323,7 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
   <p class="when" style="color:var(--mute);font-size:15px">Times are CPU times, so they show which elements cost the most, not the exact GPU cost. No kept layers or bundles are used, so every element is timed on its own. The camera's effects are only drawn when no element is picked (the whole frame).</p>
 </section>
 </main>
-<footer><div class="wrap">Based on <code>FrameRenderer.kt</code>, <code>ModRenderer.kt</code>, <code>GpuEffects.kt</code>, <code>ShaderChain.kt</code>, <code>LayerCache.kt</code>, <code>Layer.kt</code>, <code>Bundles.kt</code>, <code>Particles.kt</code>, <code>EffectReach.kt</code>, <code>FakeTime.kt</code>, <code>FxSwitch.kt</code> and <code>Scene.kt</code>, as of commit 2938201 with the changes of 19 December 2026.</div></footer>
+<footer><div class="wrap">Matches <code>docs/render-pipeline.md</code> and <code>docs/render/</code>, 29 December 2026 (app 0.16.0). Classes are in <code>core/src/main/java/com/subspace/stickerlab/anim/</code>.</div></footer>
 
 <script>
 {
@@ -219,75 +334,217 @@ const defs=id=>`<defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" m
 const ln=(d,m,dash)=>`<path class="ln${dash?' dash':''}" d="${d}" marker-end="url(#${m})"/>`;
 const tx=(x,y,s,a='start',c='lab')=>`<text class="${c}" x="${x}" y="${y}" text-anchor="${a}">${esc(s)}</text>`;
 
-/* ---------- flow chart ---------- */
-const N=[
- {id:'doc',x:20,y:44,t:'Document',s:'AnimDoc, upgraded'},
- {id:'eval',x:230,y:44,t:'Evaluate at time t',s:'fake time, motion, curves'},
- {id:'order',x:440,y:44,t:'Draw order',s:'hierarchy + z, back → front'},
- {id:'runs',x:650,y:44,t:'Runs and bundles',s:'settled runs → one layer'},
- {id:'base',x:20,y:180,t:'Base picture',s:'sticker, text, particles…'},
- {id:'adjust',x:230,y:180,t:'Color adjust',s:'always the first effect'},
- {id:'fx',x:440,y:180,t:'Layer effects',s:'list order, own layer'},
- {id:'layer',x:650,y:180,t:'Finished layer',s:'+ room, kept in cache'},
- {id:'mask',x:20,y:300,t:'Mask cut',s:'erases the frame below'},
- {id:'view',x:230,y:300,t:'Camera view',s:'motion, lens, depth'},
- {id:'screen',x:440,y:300,t:'Screen effects',s:'after the camera'},
- {id:'blend',x:650,y:300,t:'Blend + opacity',s:'element onto the frame'},
- {id:'frame',x:650,y:490,t:'Frame',s:'backdrop + all elements'},
- {id:'cam',x:440,y:490,t:'Camera effects',s:'whole frame, ghost frames'},
- {id:'read',x:230,y:490,t:'Read back',s:'GPU → bitmap, or CPU'},
- {id:'out',x:20,y:490,t:'Preview and export',s:'GIF, WebP, video'},
+/* ---------- clickable graphs ----------
+   node: {id, x, y, w, t: title, s: subtitle, d: details, c: in code, q: a question}
+   edge: [from, to, label, dashed, own path, label x, label y] */
+let made=0;
+const graph=(id,nodes,edges,first,extra='')=>{
+ const svg=document.getElementById(id),panel=document.getElementById(id==='flowsvg'?'panel':id+'P'),mk='g'+(++made),key='rp-'+id;
+ const P=Object.fromEntries(nodes.map(n=>[n.id,Object.assign(n,{w:n.w||W})]));
+ let h=defs(mk)+extra;
+ for(const [a,b,label,dash,path,lx,ly] of edges){const A=P[a],B=P[b];let d=path,x=lx,y=ly;
+  if(!d){const am=A.y+H/2,bm=B.y+H/2;
+   if(am===bm){const right=A.x<B.x,x0=right?A.x+A.w:A.x,x1=right?B.x-2:B.x+B.w+2;d=`M${x0} ${am}H${x1}`;x=x??(x0+x1)/2;y=y??am-7}
+   else if(A.x+A.w/2===B.x+B.w/2){const c=A.x+A.w/2,down=A.y<B.y;d=`M${c} ${down?A.y+H:A.y}V${down?B.y-2:B.y+H+2}`;x=x??c+18;y=y??(down?A.y+H+(B.y-A.y-H)/2+4:B.y+H+20)}
+   else{const m=(A.x+A.w+B.x)/2;d=`M${A.x+A.w} ${am}H${m}V${bm}H${B.x-2}`}}
+  h+=ln(d,mk,dash);if(label)h+=tx(x,y,label,'middle')}
+ for(const n of nodes)h+=`<g class="node${n.q?' q':''}" data-id="${n.id}" tabindex="0" role="button" aria-label="${esc(n.t)}"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${H}" rx="${n.q?H/2:9}"/><text class="t" x="${n.x+(n.q?24:12)}" y="${n.y+24}">${esc(n.t)}</text><text class="s" x="${n.x+(n.q?24:12)}" y="${n.y+43}">${esc(n.s)}</text></g>`;
+ svg.innerHTML=h;
+ const show=k=>{const n=P[k];
+  panel.innerHTML=`<h3>${esc(n.t)}</h3><ul>${n.d.map(x=>`<li>${x}</li>`).join('')}</ul>${n.c?`<div class="refs">In code: <code>${n.c}</code></div>`:''}`;
+  svg.querySelectorAll('.node').forEach(g=>{const on=g.dataset.id===k;g.classList.toggle('on',on);g.setAttribute('aria-pressed',on)});
+  try{localStorage.setItem(key,k)}catch(e){}};
+ svg.addEventListener('click',e=>{const g=e.target.closest('.node');if(g)show(g.dataset.id)});
+ svg.addEventListener('keydown',e=>{const g=e.target.closest('.node');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();show(g.dataset.id)}});
+ let k=first;try{const v=localStorage.getItem(key);if(v&&P[v])k=v}catch(e){}
+ show(k)};
+/* questions on the left, what a yes leads to in the middle, where all of it ends on the right */
+const ladder=(id,rows,end,first)=>{const nodes=[],edges=[];
+ rows.forEach(([q,a],i)=>{const y=20+i*96;
+  nodes.push(Object.assign(q,{id:'q'+i,x:20,y,w:260,q:i<rows.length-1||q.q}),Object.assign(a,{id:'a'+i,x:350,y,w:230}));
+  edges.push(['q'+i,'a'+i,q.q===false?'':'yes']);
+  if(i)edges.push(['q'+(i-1),'q'+i,'no'])});
+ const mid=20+(rows.length-1)*48;
+ nodes.push(Object.assign(end,{id:'end',x:640,y:mid}));
+ rows.forEach((_,i)=>{const y=20+i*96+H/2;edges.push(['a'+i,'end','',0,y===mid+H/2?`M580 ${y}H638`:`M580 ${y}H610V${mid+H/2}H638`])});
+ graph(id,nodes,edges,first)};
+
+/* ---------- the whole pipeline ---------- */
+graph('flowsvg',[
+ {id:'doc',x:20,y:44,t:'Document',s:'AnimDoc, upgraded',c:'FrameRenderer.render',d:['The edited <code>AnimDoc</code> is brought up to the current format (<code>Migration.upgrade</code>).','Whole-scene Fake time containers turn the frame\'s time first (<code>FakeTime.global</code>), camera and ghost frames included.','One <code>FrameRenderer</code> per thread. Every frame can be drawn on its own, in any order.']},
+ {id:'eval',x:230,y:44,t:'Evaluate at time t',s:'curves, motion, bones',c:'SceneEval, FakeTime.local',d:['<code>SceneEval</code> works out where every element is at loop time t (0 to 1): curves, links, motions, parents.','Bones are solved for the whole loop at once, so they swing without a seam. All threads share the solution (<code>SharedWork</code>).','Up to 256 other moments are remembered, for trails and motion blur.','Elements in a Fake time container are evaluated at their own turned time.']},
+ {id:'order',x:440,y:44,t:'Draw order',s:'back → front, unseen out',c:'drawScene, AnimDoc.drawOrder',d:['The hierarchy is walked back to front, children behind or in front of their parent by z.','Left out: hidden, not in Solo, used only as a mask, faded to 0, or outside the frame with effects that cannot bring anything in.']},
+ {id:'copies',x:650,y:44,t:'Copies and slices',s:'only with depth',c:'NodeCopies, DepthSlices, CopyDepth',d:['Usually one element is one draw item. With a field of view it becomes several if its parts lie at different depths.','A Repeat node with depths: one item per pass. A Depth shift per pixel: up to 32 slices.','Slices may be sorted in between other elements.']},
+ {id:'runs',x:20,y:180,t:'Bundle?',s:'settled neighbors as one',q:1,c:'drawBundle, LayerHistory',d:['Two or more neighbors that have not changed for a while, with Normal blend, are one kept layer.','Not while a depth picture is needed, not with screen effects or a Mask border, and never the selected element.']},
+ {id:'cache',x:230,y:180,t:'Layer kept?',s:'key + time or place',q:1,c:'LayerCache, ElementKeys',d:['If the same layer was kept before, it goes straight to the camera. Nothing of the element is drawn.','A kept start of the effect stack helps too: only the effects after it run. See "Shorter ways".']},
+ {id:'base',x:440,y:180,t:'Base picture',s:'image, text, particles…',c:'drawElementNow, drawPicture',d:['A new empty layer with room around the frame for what the effects and the camera pull in.','The image, text, shape, particle system or pattern is drawn with the element\'s matrix.','In a shader chain the base is a shader instead of a drawn picture.']},
+ {id:'fx',x:650,y:180,t:'Layer effects',s:'color adjust first',c:'EffectRenderer.apply, endResult',d:['Color adjust first, then the effects in list order, with FX Bundle effects before or after.','Each draws a result, which is cut to the layer if wanted, and blended onto it.','Several shorter ways exist, see "Shorter ways".']},
+ {id:'layer',x:20,y:300,t:'Finished layer',s:'knows its filled area',c:'drawElement, Layer.area',d:['The element with all its effects in the scene.','It knows the box that has something in it. Drawing, blending and keeping are limited to that box.','Kept if it is likely to be needed again, see "What is kept".']},
+ {id:'view',x:230,y:300,t:'Camera view',s:'motion, lens, depth',c:'cameraViewFor, CameraMoves',d:['The layer is moved, scaled and turned as the camera sees it at its depth.','Camera effects that only move the picture (Handheld, Crash zoom…) are part of it, so no empty edge shows.','A particle system without effects skips its layer and is drawn straight through the view.']},
+ {id:'screen',x:440,y:300,t:'Screen effects',s:'after the camera',c:'drawOnScreen, ScreenDefault',d:['Effects in frame pixels: lens types, snow and confetti, most effects on a Background.','Every effect above one of them runs here too. Without any, this step is skipped.']},
+ {id:'blend',x:650,y:300,t:'Blend + opacity',s:'element onto the frame',c:'drawItem, blendOf',d:['The layer goes into the frame with its blend mode, and with its opacity × that of its parents.','A rolling element is drawn a second time one frame width over.']},
+ {id:'mask',x:20,y:420,t:'Mask cut',s:'erases the frame below',c:'cutBelow, maskChain',d:['Only with a border set to Mask: the frame drawn so far is erased outside the border before the element goes in.']},
+ {id:'grab',x:230,y:420,t:'Grab write',s:'picture for other elements',c:'GrabPass, recordFrame',d:['Grab read nodes of other elements get this picture. If it was drawn already, the recorded layer is used again.','If something was read back in between, the frame is recorded again without that shortcut.']},
+ {id:'depth',x:440,y:420,t:'Depth picture',s:'near dark, far white',c:'DepthPicture, DepthOut',d:['Drawn along only if a camera effect or a Depth node asks for it: each element filled with its distance.']},
+ {id:'frame',x:650,y:600,t:'Frame',s:'in pieces if it is heavy',c:'drawScene, NodePool',d:['Backdrop and all elements in one picture.','On the graphics chip everything is only recorded until here. After about 384 MB of layers the scene so far is drawn and its layers are freed.']},
+ {id:'cam',x:440,y:600,t:'Camera effects',s:'on the whole frame',c:'cameraFx, recordGhost',d:['The camera\'s effects run on the finished frame. The last result is the frame itself, nothing is copied.','Camera trails and motion blur draw the whole scene at other moments.']},
+ {id:'read',x:230,y:600,t:'Draw, hand over',s:'stay on chip or read back',c:'GpuFx',d:['Now the chip draws all of it in one go.','Preview: the frame stays there as a hardware bitmap. Video: it is drawn into the encoder\'s buffer. GIF, WebP, PNG: read back.','See "One frame on the graphics chip".']},
+ {id:'out',x:20,y:600,t:'Preview and export',s:'GIF, WebP, MP4, PNG',c:'GifExport, VideoExport',d:['Preview, thumbnails and all exports take their frames from this one path.']},
+],[
+ ['doc','eval'],['eval','order'],['order','copies'],
+ ['copies','runs','each item',0,'M740 102V122H110V178',425,118],
+ ['runs','cache','no'],['cache','base','no'],['base','fx'],
+ ['fx','layer','',0,'M740 238V264H110V298'],
+ ['cache','view','kept',0,'M320 238V298',340,284],
+ ['layer','view'],['view','screen'],['screen','blend'],
+ ['view','blend','no screen effects',1,'M340 358V378H720V360',600,393],
+ ['layer','mask','',1,'M80 358V418'],['layer','grab','',1,'M150 358V396H300V418'],['screen','depth','',1,'M480 358V418'],
+ ['blend','frame','merged',0,'M770 358V598',798,520],
+ ['mask','frame','',1,'M110 478V520H700V598'],['depth','cam','',1,'M530 478V598'],
+ ['runs','blend','one kept layer',1,'M150 180V150H842V329H832',500,144],
+ ['frame','cam'],['cam','read'],['read','out'],
+],'fx',`<rect class="box" x="6" y="132" width="848" height="364" rx="14"/>`+tx(20,30,'Evaluate the scene','start','band')+tx(20,168,'For each item','start','band')+tx(20,586,'Finish the frame','start','band'));
+
+/* ---------- shorter ways ---------- */
+ladder('wayG',[
+ [{t:'Is the finished layer kept?',s:'same key as before',q:1,c:'LayerCache, ElementKeys',d:['The key is a hash of the element and all it depends on, plus the time. If the element stands still, the place takes the place of the time.']},{t:'Use it',s:'nothing is drawn',d:['The layer goes straight to the camera. One kept with more room around it also fits: its middle is used.']}],
+ [{t:'All of it as one shader?',s:'exports, Panels, by setting',q:1,c:'ShaderChain',d:['Only with <i>Exact distortions</i>: always in exports and for Panels, in the preview if switched on.','Every effect must only read pixels by position. That it did not work is remembered, so it is not tried each frame.']},{t:'Shader chain',s:'warps plugged together',c:'ShaderChain',d:['Warps and recolors are plugged into each other. Nothing is resampled, and there are no edges.']}],
+ [{t:'Is an effect being tried?',s:'held in the add menu',q:1,c:'CpuTry',d:['The first draw of a new effect waits for the driver. That would be felt while browsing.']},{t:'CPU draws it at first',s:'over the kept layers below',c:'CpuTry, ShaderWarm',d:['The effects below come from a kept layer, only the tried one runs on the CPU. Its shader is made ready meanwhile.']}],
+ [{t:'Is a start of the stack there?',s:'kept, or shared by slices',q:1,c:'longestKept, SharedStarts',d:['The longest one is taken: the effects before the one being edited, a start that never changes, the layer from before an effect was added, or what the slices of an element share.']},{t:'Go on from there',s:'only the later effects run',d:['Dragging a slider redraws only that effect and those after it.','Adding an effect: 24.0 → 2.8 ms on a moving element.']}],
+ [{t:'None of these',s:'start from the beginning',q:false,d:['The element is new, changed or moving.']},{t:'Draw the picture',s:'then all effects',c:'drawPicture, EffectRenderer.apply',d:['The base picture, then every effect with the shortcuts of the next graph.']}],
+],{t:'Finished layer',s:'on to the camera',d:['Whatever way was taken, the result is the same kind of layer. The ways marked <i>approximate</i> in the settings may differ faintly.']},'q3');
+
+ladder('fxG',[
+ [{t:'Only changes colors?',s:'and so do its neighbors',q:1,c:'GpuFuse',d:['Adjust, Curves, Posterize and others, all generated recolors and masks, and Node effects that only look at the pixel itself.','Blend mode Replace, Over, Multiply or Screen, and no When or Where.']},{t:'Up to 6 in one shader',s:'one picture for all',c:'GpuFuse',d:['Colors are not rounded in between. A combination the driver refuses is remembered and drawn one by one.']}],
+ [{t:'Needs the distance to the edge?',s:'outline, Neon sign, Relight',q:1,c:'GpuDistance',d:['The distance from every pixel to the outline is found in a few passes with ever smaller steps (jump flooding).']},{t:'One search for several',s:'while the outline stays',c:'GpuDistance.pack',d:['Recoloring does not move the outline, so the next effect uses the same distances. After 3 such effects it is searched again.','1024 px: 121.9 → 79.8 ms.']}],
+ [{t:'Is it Bones?',s:'a mesh of triangles',q:1,c:'MeshCells, Spots',d:['A mesh costs by its triangles, not by the size of the frame. About two thirds of them showed nothing.']},{t:'Only filled triangles',s:'first effect: no stop',c:'MeshCells',d:['Empty triangles are left out.','As the <b>first</b> effect the mesh is drawn straight from the image. After other effects the layer has to be drawn on its own first.']}],
+ [{t:'Can only the CPU do it?',s:'a few effects',q:1,c:'readBitmap',d:['The frame has to stop: the chip draws, the CPU waits, about 6 ms each time.']},{t:'Read once per frame',s:'goes on as a GPU picture',c:'GpuFast.reads',d:['A layer is read at most once. The picture stays on the chip, so it is not uploaded again.']}],
+ [{t:'All others',s:'one shader or a blur',q:false,d:['Most effects are one shader over the layer. Some need several passes (Gooey, Inflate): <code>GpuChains</code> keeps those on the chip.']},{t:'Only the filled part',s:'then cut and blend',c:'Areas, GpuFast.direct',d:['Work is limited to the box with something in it. A blur grows the box as far as it reaches.','An effect that replaces its layer whole hands its result on without a copy.']}],
+],{t:'Next layer',s:'input of the next effect',d:['The result, cut to the layer and blended onto it. Then the next effect starts at the top again.']},'q0');
+
+/* ---------- nodes ---------- */
+graph('nodeG',[
+ {id:'g',x:20,y:180,t:'Node graph',s:'wires and values',d:['What you see in the Node Editor. Changing a value changes no shader, only wiring and choices do.']},
+ {id:'plan',x:230,y:180,t:'Plan',s:'compiled, 128 kept',c:'NodeCompiler, NodePlans',d:['The graph becomes a list of operations, cut into stages. Unused nodes are left out.','Values are given to the shader as settings, so a slider does not compile anything.']},
+ {id:'px',x:440,y:30,t:'Pixel stage',s:'math, noise, colors',c:'NodeAgsl',d:['Everything that only needs the pixel itself is one shader, however many nodes it is: 10 math nodes take 2.1 ms, 80 take 2.9.','A graph of only one such stage can join other color effects (<code>GpuFuse</code>).']},
+ {id:'blur',x:440,y:130,t:'Blur',s:'a stage of its own',d:['Needs the finished picture before it. About 1.5 ms each at 400 px, so two blurs cost more than fifty math nodes.']},
+ {id:'pic',x:440,y:230,t:'Pictures',s:'element, image, grab, buffer',c:'NodeGpu',d:['Pictures a stage reads at other places are put into one sheet (atlas, up to 8192 px).','If they do not fit, each becomes a texture of its own (Android 14+), otherwise the CPU draws that stage.','Pictures that are kept anyway are read where they are.']},
+ {id:'fx',x:440,y:330,t:'Effects node',s:'effects inside the graph',c:'EffectNodes',d:['Runs a small effect stack on a picture of the graph, then goes on with the result.']},
+ {id:'rep',x:20,y:330,t:'Repeat',s:'the stages once per pass',c:'NodeEnv',d:['Stages that do not depend on the pass are drawn once for all passes. About 0.85 ms per pass.','Passes with depths of their own become copies in the scene.']},
+ {id:'out',x:650,y:180,t:'Result',s:'blended like any effect',d:['Goes through Shape only, blend mode and opacity like every other effect.','If the driver refuses one stage, only that stage is drawn on the CPU.']},
+],[['g','plan'],['plan','px'],['plan','blur'],['plan','pic'],['plan','fx'],['px','out'],['blur','out'],['pic','out'],['fx','out'],['rep','plan','',1,'M200 359H320V240',0,0]],'plan');
+
+/* ---------- caches ---------- */
+ladder('keepG',[
+ [{t:'Changed under 0.4 s ago?',s:'a slider being dragged',q:1,c:'LayerHistory.active',d:['Its layer is out of date in a moment.','An element seen for the first time counts as just changed.']},{t:'Draw, do not keep',s:'but keep what is below',c:'hotEffect',d:['The effects <b>before</b> the edited one are kept as a layer of their own.']}],
+ [{t:'Does it repeat in the loop?',s:'proven for each effect type',q:1,c:'LoopPeriod',d:['Known from tests that draw every effect. Only if the frame count divides: 30 frames with 3 repeats draw 10, 40 frames with 3 repeats draw 40.','Never with links or Fake time.']},{t:'Keep at once',s:'it is needed again for sure',c:'LayerCache',d:['Each moment of the repeating part is drawn once per loop.']}],
+ [{t:'Asked for a second time?',s:'the last 4096 are noted',q:1,c:'LayerCache.admit',d:['Most layers are needed once, because the finished frame is kept anyway. Keeping them all cost a stop in every frame and filled the memory.']},{t:'Keep, if there is room',s:'longest unused go first',c:'LayerCache.put',d:['The limit follows the free memory and is checked every 2 seconds.','If one frame alone needs more than fits, the rest of it is drawn without keeping.','Memory warnings, exports and leaving the app free layers.']}],
+ [{t:'First time',s:'may be the only one',q:false,d:['The key is only noted.']},{t:'Draw, note the key',s:'kept the next time',d:['No stop in the frame, no memory used.']}],
+],{t:'Into the frame',s:'the same picture always',d:['Keeping never changes how something looks. Whatever an effect looks at must be in the key, else an old layer would show.']},'q2');
+
+/* ---------- graphics chip ---------- */
+graph('gpuG',[
+ {id:'rec',x:20,y:150,t:'Record',s:'layers as lists of commands',c:'NodePool, GpuEffects',d:['Nothing is drawn yet. Several workers record at the same time.','Every frame uses new nodes. Used again, a node could show the picture of the frame before.']},
+ {id:'turn',x:230,y:150,t:'Wait for the turn',s:'one frame on the chip',c:'GpuFx.gpuSlots, livePriority',d:['Two or three frames at once made each take 18 to 20 % longer.','The frame for the screen goes first.']},
+ {id:'draw',x:440,y:150,t:'Draw all at once',s:'into a buffer of its own',c:'GpuFx.flat',d:['The last layer is drawn straight into the buffer, not into a texture that is copied.','A dropped frame is drawn again with a new renderer. A frame that fails switches the GPU off for the session.']},
+ {id:'show',x:650,y:30,t:'Stays on the chip',s:'preview, Android 14+',c:'GpuFast.frames',d:['Shown as a hardware bitmap, never copied to memory. 5.3 → 3.0 ms at 400 px.']},
+ {id:'keep',x:650,y:130,t:'Kept layer',s:'graphics memory',c:'GpuFx.keep',d:['Cropped to its filled part if that saves at least a quarter.']},
+ {id:'enc',x:650,y:230,t:'Video encoder',s:'no copy, Android 14+',c:'GpuVideo',d:['Drawn into the encoder\'s own buffer. Hardly any Java heap: 1.5 instead of up to 37 MB.']},
+ {id:'mem',x:650,y:330,t:'Read back',s:'GIF, WebP, PNG',c:'NativeCore.copyBuffer',d:['Copied to memory by native code.']},
+ {id:'stop',x:440,y:330,t:'Stop in the middle',s:'about 6 ms each',c:'GpuEffects.readBitmap, GpuFx.drawn',d:['Needed by effects the CPU draws, Bones after other effects, and layers being kept.','The size hardly matters: the time is lost waiting.']},
+ {id:'empty',x:230,y:330,t:'Layers are empty now',s:'all that were drawn',c:'GpuFx.drawn',d:['Android empties what it drew. Outline searches, grabs and shared starts made before are void; each notices by counting the draws.']},
+ {id:'again',x:20,y:330,t:'Record again',s:'from the picture just read',c:'refill, detach',d:['The layer that was read goes on as its picture. Then recording continues.']},
+],[['rec','turn'],['turn','draw'],['draw','show'],['draw','keep'],['draw','enc'],['draw','mem'],['draw','stop','pixels needed',1,undefined,482,284],['stop','empty','',1],['empty','again','',1],['again','rec','',1]],'stop');
+
+/* ---------- export ---------- */
+graph('expG',[
+ {id:'loop',x:20,y:70,t:'Frames to draw',s:'repeating ones once',c:'LoopPeriod',d:['If the scene repeats, only its first part is drawn and written again.']},
+ {id:'gate',x:20,y:170,t:'Room in memory?',s:'Java heap under 70 %',q:1,c:'ParallelFrames.run',d:['A new frame starts only then. Light frames run all at once, heavy ones thin out by themselves.','A frame that runs out of memory is drawn again, alone.']},
+ {id:'work',x:230,y:170,t:'Workers',s:'up to 6, exact distortions',c:'ParallelFrames',d:['Processor cores − 1, at most 6. The preview rests meanwhile.','At most one frame more than workers waits to be written.']},
+ {id:'gif',x:440,y:20,t:'GIF',s:'palette, dither, compress',c:'GifExport, NativeCore',d:['Done on the worker, in native code straight from the bitmap. Uneven delays are spread over the frames.']},
+ {id:'webp',x:440,y:120,t:'WebP',s:'full color, soft edges',c:'WebpAnimWriter',d:['Each worker compresses its frame.']},
+ {id:'vid',x:440,y:220,t:'MP4, on the chip',s:'Android 14+',c:'GpuVideo',d:['Frames wait as hardware bitmaps and are drawn into the encoder\'s buffers.','The first video of a size is opened and compared with its first frame.']},
+ {id:'cpu',x:440,y:320,t:'MP4, through the CPU',s:'if that fails, or older',c:'VideoExport.toI420',d:['Read back, converted to video colors and copied into the encoder. Used for the rest of the session once the other way failed.']},
+ {id:'file',x:650,y:70,t:'File',s:'frames in order',d:['Written in order, whichever worker finishes first.']},
+ {id:'mp4',x:650,y:270,t:'File',s:'more loops are copies',c:'VideoExport.stitch',d:['The loop is encoded once. Ten loops take hardly longer than one.']},
+],[['loop','gate'],['gate','work'],['work','gif'],['work','webp'],['work','vid'],['vid','cpu','fails',1,undefined,548],['gif','file'],['webp','file'],['vid','mp4'],['cpu','mp4']],'gate');
+
+/* ---------- slices ---------- */
+{let g=defs('b1');const col=['var(--l3)','var(--l1)','var(--l2)','var(--card)'];
+ g+=`<rect x="20" y="70" width="160" height="70" rx="9" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>`+tx(32,98,'Picture + effects','start','band')+tx(32,118,'before the cut: once');
+ g+=ln('M180 105H232','b1');
+ g+=`<rect x="236" y="70" width="180" height="70" rx="9" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>`+tx(248,98,'Depth of each pixel','start','band')+tx(248,118,'cut at round steps');
+ ['farthest','far','near','nearest'].forEach((t,i)=>{const y=22+i*48;g+=ln(`M416 105H444V${y+18}H470`,'b1')+`<rect x="474" y="${y}" width="130" height="36" rx="7" fill="${col[i]}" stroke="currentColor" stroke-width="1.1"/>`+tx(486,y+23,t)+ln(`M604 ${y+18}H640V105H668`,'b1')});
+ g+=`<rect x="672" y="70" width="150" height="70" rx="9" fill="var(--l2)" stroke="currentColor" stroke-width="1.3"/>`+tx(684,98,'Frame','start','band')+tx(684,118,'each at its depth');
+ g+=tx(20,222,'Drawing the start once instead of once per slice: 248 → 39 ms (400 px), 1902 → 852 ms (1024 px).');
+ document.getElementById('slices').innerHTML=g}
+/* ---------- buffers ---------- */
+{let g=defs('b2');const f=['n − 4','n − 3','n − 2','n − 1','0'];
+ g+=`<rect x="14" y="48" width="92" height="58" rx="8" fill="none" stroke="currentColor" stroke-dasharray="4 4"/>`+tx(60,82,'empty','middle');
+ f.forEach((t,i)=>{const x=150+i*138,last=i===4;g+=ln(`M${i?x-26:106} 77H${x-2}`,'b2')+`<rect x="${x}" y="48" width="112" height="58" rx="8" fill="${last?'var(--acc)':'var(--l1)'}" stroke="currentColor" stroke-width="1.2"/><text class="band" x="${x+56}" y="74" text-anchor="middle"${last?' style="fill:#10223a"':''}>frame ${t}</text><text class="lab" x="${x+56}" y="93" text-anchor="middle"${last?' style="fill:#10223a"':''}>${last?'shown':'only what writes'}</text>`});
+ g+=`<path class="ln" d="M150 116v8H676v-8"/>`+tx(413,142,'run first, each reads what the one before it wrote','middle')+tx(14,28,'n = frames of the loop: frame 0 follows the last one, so the loop has no seam','start');
+ document.getElementById('buffers').innerHTML=g}
+/* ---------- one shader ---------- */
+{let g=defs('b3');const n=['Adjust','Curves','Node effect','Posterize'];
+ g+=tx(20,22,'One by one: up to three pictures each','start','band');
+ n.forEach((t,i)=>{const x=20+i*205;['result','cut','blended'].forEach((k,j)=>g+=`<rect x="${x+j*60}" y="36" width="54" height="44" rx="6" fill="var(--l1)" stroke="currentColor" stroke-width="1"/>`+tx(x+j*60+27,62,k,'middle'));g+=tx(x+87,98,t,'middle');if(i<3)g+=ln(`M${x+176} 58H${x+203}`,'b3')});
+ g+=tx(20,146,'Joined: one picture for all','start','band')+`<rect x="20" y="160" width="570" height="50" rx="8" fill="none" stroke="currentColor" stroke-width="1.2"/>`;
+ n.forEach((t,i)=>g+=`<rect x="${32+i*140}" y="170" width="126" height="30" rx="6" fill="var(--card)"/>`+tx(95+i*140,190,t,'middle'));
+ g+=ln('M590 185H648','b3')+`<rect x="652" y="160" width="100" height="50" rx="8" fill="var(--acc)"/><text class="band" x="702" y="190" text-anchor="middle" style="fill:#10223a">1 picture</text>`+tx(20,236,'Each reads the color the one before it left, not a picture.');
+ document.getElementById('fuse').innerHTML=g}
+/* ---------- settling ---------- */
+{let g='';const s=[[20,190,'under 0.4 s','drawn, not kept','var(--l3)'],[210,190,'0.4 to 1 s','kept on its own','var(--l1)'],[400,210,'1 to 6 s','waits, if edited often','var(--l1)'],[610,210,'after that','joins a bundle','var(--l2)']];
+ for(const [x,w,a,b,c] of s)g+=`<rect x="${x}" y="50" width="${w-2}" height="56" fill="${c}"/>`+tx(x+12,74,a,'start','band')+tx(x+12,94,b);
+ g+=`<path d="M20 36v84" stroke="var(--acc)" stroke-width="3"/>`+tx(20,26,'last change','start','band')+tx(818,140,'time →','end');
+ document.getElementById('settle').innerHTML=g}
+/* ---------- who draws ---------- */
+{let g='';g+=`<path d="M140 30V240" stroke="var(--acc)" stroke-width="3"/><path d="M330 30V240" stroke="currentColor" stroke-dasharray="4 4"/>`;const lane=['Screen','Render thread','Workers'];
+ lane.forEach((t,i)=>{const y=44+i*66;g+=tx(14,y+27,t,'start','band')+`<path d="M130 ${y+52}H826" stroke="var(--line)"/>`});
+ const b=(x,w,l,t,c,ink)=>`<rect x="${x}" y="${44+l*66}" width="${w}" height="42" rx="6" fill="${c}"/><text class="lab" x="${x+10}" y="${44+l*66+26}"${ink?' style="fill:#10223a"':''}>${t}</text>`;
+ g+=b(140,130,0,'old frame stays','var(--l3)')+b(274,548,0,'new frame, then the finished ones as the loop plays','var(--l1)');
+ g+=b(140,130,1,'frame on screen','var(--acc)',1);
+ g+=b(140,62,2,'stop','var(--l3)')+b(330,120,2,'untouched taken','var(--l1)')+b(454,368,2,'the rest, right after the playhead first','var(--l2)');
+ g+=tx(140,22,'edit','middle','band')+tx(330,22,'0.12 s without another change','middle','band')+tx(826,258,'time →','end');
+ document.getElementById('lanes').innerHTML=g}
+/* ---------- measured gains: [name, what, [400 px: without, with], [1024 px], used] ---------- */
+{const G=[
+ ['Depth slices share their start','starts',[248,39],[1902,852],1],
+ ['Unseen elements left out','cull',[14.1,2.2],null,1],
+ ['Shaders made ready (first frame)','ShaderWarm',[19.4,5.7],null,1],
+ ['Neon edges on the chip','passes',[11.3,5.2],null,1],
+ ['More pictures than the atlas holds','textures, before: CPU',[41.8,19.3],null,1],
+ ['Shadow tendrils on the chip','tendrils',[19.2,9.4],[73.5,31.6],1],
+ ['Six small elements: filled part only','areas',[29.9,15.8],[86.4,35.2],1],
+ ['Frames stay on the chip','frames',[5.3,3.0],[8.2,6.8],1],
+ ['All still effects drawn once','timeless',[29.1,19.0],[80.2,35.2],1],
+ ['Outline and glow in one shader','rings',[10.7,7.8],[36.7,23.8],1],
+ ['Relight on the chip','passes',[15.1,11.9],[59.2,39.6],1],
+ ['One outline search for several','share',[30.3,24.4],[121.9,79.8],1],
+ ['Straight into the buffer','flat',[4.2,3.5],null,1],
+ ['Bones straight from the image','mesh',[8.2,7.0],[23.9,16.8],1],
+ ['Result handed on, not copied','direct',[7.5,6.2],null,1],
+ ['Glare, star, in one shader','light',[30.2,22.4],[21.2,21.9],1],
+ ['Common still effects drawn once','still',[17.0,18.9],[23.6,18.7],1],
+ ['Layers read once','reads',[35.8,42.7],[126,123],1],
+ ['Color effects in one shader','fuse',[3.7,5.4],[9.8,5.8],1],
+ ['Next frame prepared early','GpuFx.early',[13.6,12.0],null,0],
+ ['Cut and blend in the effect\'s shader','ends',[11.6,12.3],[40.5,41.5],0],
+ ['Bones moved by a shader','sheets',[12.2,17.5],[16.3,26.2],0],
 ];
-const D={
- doc:['Document',['The edited <code>AnimDoc</code> is brought up to the current format (<code>Migration.upgrade</code>).','Whole-scene Fake time containers turn the frame\'s time first (<code>FakeTime.global</code>): everything below sees the turned time, camera and ghost frames included.','One <code>FrameRenderer</code> per thread draws frames of one size; exports render frames in parallel.'],'FrameRenderer.render'],
- eval:['Evaluate at time t',['Curve drivers are applied, then the FX master switch (<code>FxSwitch.apply</code>): elements with effects switched off are drawn with them off, while each effect keeps its own on / off in the document.','<code>SceneEval</code> works out every element at loop time t (0..1): curve-driven values, its placement inside its parent, its motion, motion from FX Bundles and from elements that target it, Fake motion drift.','Rig poses (Bend, Jiggle) are solved here too. Evaluations of other moments are kept (up to 256) for trails, motion blur and particles left behind.','Elements inside a Fake time container are evaluated at their own turned time, in a sub-evaluation of the same document (<code>sub</code>, marked warped).'],'SceneEval, evalAt, FakeTime.local'],
- order:['Draw order',['Elements in <code>drawOrder()</code>: the hierarchy walked back to front, children placed behind or in front of their parent by z.','Hidden elements, those outside Solo, and kinds that draw nothing (groups, folders, FX Bundles, Fake motion, Fake time, camera) are dropped.','Each element gets its alpha (opacity × parents) and its blend mode.'],'drawScene, AnimDoc.drawOrder'],
- runs:['Runs and bundles',['GPU preview only: elements that have not changed lately are settled. Two or more settled elements in a row with Normal blend are drawn into one layer and kept in the <code>LayerCache</code>.','Everything else is drawn one by one through the steps below.'],'drawScene, drawBundle, LayerHistory'],
- base:['Base picture',['A new empty layer the size of the frame, larger when copies or warps need room around it.','The element\'s picture is drawn at its world matrix: a sticker, text (letter by letter when it has text effects), a shape, the particle system, or a Background\'s pattern.','A particle system without per-particle motion or effects is drawn in one <code>drawVertices</code> call (see Merging).','In a shader chain the base is a shader instead of a drawn picture.'],'drawElementNow, drawPicture, drawParticles'],
- adjust:['Color adjust',['Brightness, contrast, saturation and hue from the FX tab become an <code>ADJUST</code> effect at the start of the list.','A Background makes its picture from its leading Background effects first; the adjust goes after them.'],'activeMods, Element.adjustMod'],
- fx:['Layer effects',['The element\'s effects in list order, with FX Bundle effects placed first or last. Each effect draws into an empty result, which may be clipped to the layer\'s shape, then combined with the layer by the effect\'s blend mode and opacity.','The effect being edited reuses a kept layer of the effects before it.'],'Effects.apply, endResult'],
- layer:['Finished layer',['The element with all its scene-stage effects, plus the room around the frame (pad): as far as its effects can carry picture into the frame (<code>EffectReach</code>).','On the GPU it is kept in the <code>LayerCache</code> under a key of the element, its effects and the time, or its position when it looks the same at every moment.'],'drawElement, keep, elementKey'],
- mask:['Mask cut',['Only when the element has a border set to Mask. Before the element goes in, the border and the effects above it are drawn over a white frame.','That mask erases the frame drawn so far outside the border (DST_IN), at the element\'s opacity. Inside a bundle this could not happen, so such elements are never bundled.'],'cutBelow, cutBy, maskChain'],
- view:['Camera view',['The layer is put through the camera\'s view: its motion, lens (pan, roll, zoom, stretch) and move effects such as Handheld.','With a field of view each element is scaled by its depth (parallax). The element itself never moves with the camera; the view is applied here.','A particle system with no effects of its own is drawn straight through this view onto a frame-size layer, with no room. The editor\'s overlays use the same per-element view (<code>filmedView</code>), so they sit on the camera\'s image.'],'drawItem, SceneEval.cameraViewFor, filmedView'],
- screen:['Screen effects',['Effects that run in frame pixels after the camera, so the camera does not move, zoom or cut them: lens types, snow and confetti, most Background effects.','The first screen effect and everything above it in the list. Without any, this step is skipped (dashed line).'],'drawOnScreen, ScreenDefault'],
- blend:['Blend + opacity',['The layer is drawn into the frame with its element blend (Normal = SRC_OVER, Add = PLUS, …) and alpha = opacity × parents\' opacity.','A rolling element (wrap) is drawn a second time one frame width over, so it comes back in on the other side.'],'drawItem, blendOf'],
- frame:['Frame',['The backdrop pattern (if set to Behind) and every element, back to front, merged into one picture of the frame size.'],'drawScene'],
- cam:['Camera effects',['The camera\'s color adjust and its effects run on the whole finished frame, like an element\'s effects on its layer. The camera\'s FX master switch turns them all off at once.','Trails and motion blur on the camera draw ghost frames: the full scene at other loop times. With a Background in the scene, distortions repeat the edge (EdgeClamp).'],'cameraFx, cameraContext, recordGhost'],
- read:['Read back',['GPU: the whole frame\'s display list is rendered off screen in one pass and copied into a bitmap (<code>GpuFx.render</code>). Used node textures are freed after the frame.','CPU: the frame already is a bitmap. The CPU path is used for frames under 200 px and after a GPU failure.'],'renderGpu, renderCpu, GpuFx'],
- out:['Preview and export',['The editor preview, thumbnails and strips, the GIF encoder, the animated WebP writer and the video encoder all take frames from this one path.'],'GifExport, WebpAnimWriter, VideoExport'],
-};
-const svg=document.getElementById('flowsvg');
-let f=defs('a1');
-f+=`<rect class="box" x="6" y="140" width="828" height="270" rx="14"/>`;
-f+=tx(20,30,'Evaluate the scene','start','band')+tx(20,166,'For each element or run, back to front','start','band')+tx(20,476,'Finish the frame','start','band');
-f+=tx(20,272,'Into the frame','start','band');
-const R=[['doc','eval'],['eval','order'],['order','runs'],['base','adjust'],['adjust','fx'],['fx','layer'],['view','screen'],['screen','blend']];
-const P=Object.fromEntries(N.map(n=>[n.id,n]));
-for(const [a,b] of R){const A=P[a],B=P[b];f+=ln(`M${A.x+W} ${A.y+H/2}H${B.x-2}`,'a1')}
-f+=ln(`M740 ${44+H}V138`,'a1')+tx(748,126,'each item');
-f+=ln(`M740 238V269H320V298`,'a1');
-f+=ln(`M320 358V384H720V360`,'a1',1)+tx(520,400,'no screen effects','middle');
-f+=ln(`M760 358V488`,'a1')+tx(768,450,'merged');
-f+=ln(`M110 358V440H700V488`,'a1',1)+tx(130,434,'erases what is already there (DST_IN)');
-for(const [a,b] of [['frame','cam'],['cam','read'],['read','out']]){const A=P[a],B=P[b];f+=ln(`M${A.x} ${A.y+H/2}H${B.x+W+2}`,'a1')}
-for(const n of N)f+=`<g class="node" data-id="${n.id}" tabindex="0" role="button" aria-label="${esc(n.t)}"><rect x="${n.x}" y="${n.y}" width="${W}" height="${H}" rx="9"/><text class="t" x="${n.x+12}" y="${n.y+24}">${esc(n.t)}</text><text class="s" x="${n.x+12}" y="${n.y+43}">${esc(n.s)}</text></g>`;
-svg.innerHTML=f;
-const panel=document.getElementById('panel');
-const show=id=>{const d=D[id];
- panel.innerHTML=`<h3>${d[0]}</h3><ul>${d[1].map(x=>`<li>${x}</li>`).join('')}</ul><div class="refs">In code: <code>${d[2]}</code></div>`;
- svg.querySelectorAll('.node').forEach(g=>g.classList.toggle('on',g.dataset.id===id));
- try{localStorage.setItem('rp-node',id)}catch(e){}};
-svg.addEventListener('click',e=>{const g=e.target.closest('.node');if(g)show(g.dataset.id)});
-svg.addEventListener('keydown',e=>{const g=e.target.closest('.node');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();show(g.dataset.id)}});
-let start='fx';try{const s=localStorage.getItem('rp-node');if(s&&D[s])start=s}catch(e){}
-show(start);
+ const box=document.getElementById('gainRows'),b4=document.getElementById('g400'),b10=document.getElementById('g1024');
+ const set=k=>{b4.setAttribute('aria-pressed',k===2);b10.setAttribute('aria-pressed',k===3);
+  /* the track runs from −100 % to +65 % */
+  box.innerHTML=G.filter(g=>g[k]).map(g=>[g,(g[k][1]/g[k][0]-1)*100]).sort((a,b)=>b[0][4]-a[0][4]||a[1]-b[1]).map(([g,p])=>{
+   const w=Math.abs(p)*.606,txt=(p>0?'+':'−')+Math.abs(Math.round(p))+' %',ms=g[k].map(v=>v<100?v.toFixed(1):v).join(' → ')+' ms';
+   return `<div class="row" title="${esc(g[0])}: ${ms} (${txt})"><div>${esc(g[0])}<small>${esc(g[1])}${g[4]?'':' · not used'}</small></div><div class="track" aria-hidden="true"><i style="${p>0?'left:60.6%':'right:39.4%'};width:${w}%;background:var(--${p>0?'slow':'fast'})${g[4]?'':';opacity:.55'}"></i></div><div class="v"><b>${txt}</b><br>${ms}</div></div>`}).join('')};
+ b4.addEventListener('click',()=>set(2));b10.addEventListener('click',()=>set(3));set(2)}
 
 /* ---------- layer stack ---------- */
 const L=[
  ['Backdrop','pattern, Behind','var(--l3)'],
  ['Sky','Background','var(--l1)'],
  ['Shadow','child of Hero, z −1 · opacity × 0.8','var(--l3)'],
- ['Hero','Sticker · opacity 0.8','var(--l2)'],
+ ['Hero','Image · opacity 0.8','var(--l2)'],
  ['Hat','child of Hero, z +1 · opacity × 0.8','var(--l2)'],
  ['Sparkles','Particles','var(--l1)'],
  ['Hello','Text · blend Screen','var(--l2)'],

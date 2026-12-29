@@ -9,8 +9,8 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.cos
 import kotlin.math.exp
@@ -74,10 +74,10 @@ private fun d13Ecg(ph: Float): Float = when {
 }
 
 fun GenReg.thirteenthFxD() {
-    val K = ModGroup.CAMERA
+    val K = EffectGroup.CAMERA
 
     fx(
-        ModType.MULTICAM, "Multicam", K,
+        EffectType.MULTICAM, "Multicam", K,
         "A control-room grid of four camera feeds at different crops, labeled CAM 1 to 4, the live one outlined in red as it switches.",
         listOf(b("labels", "Labels", true), speed("Cuts / loop", 1, 8, 4), lineW(), lineSoft(), f("zoom", "Camera zoom", 0f, 2f, 1f), f("gap", "Gap", 0f, 5f, 1f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -107,7 +107,7 @@ fun GenReg.thirteenthFxD() {
         colors = listOf(col("color", "Live", 0xFFFF2A2A)), clip = false,
     )
     fx(
-        ModType.TEST_CARD, "Test card", K,
+        EffectType.TEST_CARD, "Test card", K,
         "A broadcast test card of color bars with a station label shows for part of the loop, then the picture.",
         listOf(f("length", "Card part", 0.1f, 0.9f, 0.5f, TrackHint.WIDTH), b("tone", "Tone label", true), speed("Times / loop", 1, 4, 1), lineW(), lineSoft(), f("y", "Label height", 0.1f, 0.6f, 0.34f)),
         draw { c, p ->
@@ -137,7 +137,7 @@ fun GenReg.thirteenthFxD() {
         blend = ModBlend.OVER, clip = false, text = "STATION 1",
     )
     fx(
-        ModType.CHANNEL_SURF, "Channel surfing", K,
+        EffectType.CHANNEL_SURF, "Channel surfing", K,
         "Zapping through channels: a burst of static, the picture jumping into place in new colors, and green channel digits.",
         listOf(f("static", "Static time", 0.02f, 0.4f, 0.12f, TrackHint.WIDTH), speed("Channel changes", 1, 8, 3), seed(), f("grain", "Static grain", 0.4f, 4f, 1f, TrackHint.WIDTH), f("jump", "Picture jump", 0f, 2f, 1f)),
         draw { c, p ->
@@ -170,7 +170,7 @@ fun GenReg.thirteenthFxD() {
         colors = listOf(col("color", "Digits", 0xFF39FF4A)), clip = false,
     )
     fx(
-        ModType.STREAM_ALERT, "Stream alert", K,
+        EffectType.STREAM_ALERT, "Stream alert", K,
         "A streaming alert bounces in with a star icon, the message and a name, sparkles around it, then flies off.",
         listOf(size("Alert size", 0.5f), speed("Alerts / loop", 1, 4, 1), seed(), ch("icon", "Icon", 0, "Star", "Heart", "Circle"), f("y", "Height", 0.15f, 0.85f, 0.28f)),
         draw { c, p ->
@@ -207,7 +207,7 @@ fun GenReg.thirteenthFxD() {
         colors = listOf(col("color", "Accent", 0xFF9B5CFF)), blend = ModBlend.OVER, clip = false, text = "New follower!",
     )
     fx(
-        ModType.SELFIE_CAMERA, "Selfie camera", K,
+        EffectType.SELFIE_CAMERA, "Selfie camera", K,
         "A phone camera screen: shutter button, gallery thumbnail, flip button, PHOTO and VIDEO modes and top icons, with a shutter flash now and then.",
         listOf(b("grid", "Grid", false), speed("Shots / loop", 0, 4, 1), lineW(), lineSoft(), ch("mode", "Mode", 1, "Video", "Photo", "Portrait")),
         draw { c, p ->
@@ -250,7 +250,7 @@ fun GenReg.thirteenthFxD() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.CODE_SCANNER, "Code scanner", K,
+        EffectType.CODE_SCANNER, "Code scanner", K,
         "A code scanning screen: dark around a bracketed box, a red laser line sweeping it, a label, and a green flash when it finds the code.",
         listOf(size("Box size", 0.6f), speed("Scans / loop", 1, 4, 1), lineW(), lineSoft(), ch("shape", "Box", 0, "Square", "Barcode", "Tall")),
         draw { c, p ->
@@ -281,7 +281,7 @@ fun GenReg.thirteenthFxD() {
         colors = listOf(col("color", "Laser", 0xFFFF3B3B)), blend = ModBlend.OVER, clip = false, text = "Scanning…",
     )
     fx(
-        ModType.CROP_TOOL, "Crop tool", K,
+        EffectType.CROP_TOOL, "Crop tool", K,
         "A photo editor's crop overlay: dark outside a crop box with a thirds grid and corner handles, the box being adjusted, an angle dial below.",
         listOf(speed("Adjusts / loop", 1, 4, 1), lineW(), lineSoft(), n("grid", "Grid divisions", 1, 8, 3, TrackHint.PLAIN), f("dim", "Darken outside", 0f, 1f, 170f / 255f, TrackHint.OPACITY)),
         draw { c, p ->
@@ -317,7 +317,7 @@ fun GenReg.thirteenthFxD() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.SCREENSHOT, "Screenshot", K,
+        EffectType.SCREENSHOT, "Screenshot", K,
         "A screenshot is taken: a white flash, the view shrinks into a framed thumbnail in a corner, then it slides away.",
         listOf(ch("corner", "Goes to", 2, "Top left", "Top right", "Bottom left", "Bottom right"), speed("Shots / loop", 1, 4, 1), f("thumb", "Thumbnail size", 0.15f, 0.6f, 0.28f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -345,7 +345,7 @@ fun GenReg.thirteenthFxD() {
         clip = false,
     )
     fx(
-        ModType.HEART_MONITOR, "Heart monitor", K,
+        EffectType.HEART_MONITOR, "Heart monitor", K,
         "A heart monitor strip along the bottom: a green heartbeat trace running by, the BPM and a blinking heart.",
         listOf(b("strip", "Dark strip", true), speed("Beats / loop", 1, 16, 6), lineW(), lineSoft(), n("bpm", "BPM shown", 30, 220, 72, TrackHint.PLAIN), ch("place", "Strip at", 0, "Bottom", "Top", "Middle")),
         draw { c, p ->
@@ -376,7 +376,7 @@ fun GenReg.thirteenthFxD() {
         colors = listOf(col("color", "Trace", 0xFF39FF6A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.HELMET_HUD, "Helmet HUD", K,
+        EffectType.HELMET_HUD, "Helmet HUD", K,
         "Inside a sci-fi helmet: tinted visor glass, curved arcs at the edges, a compass strip, readouts and a target box on the element.",
         listOf(b("target", "Target box", true), speed("Scans / loop", 1, 4, 1), lineW(), lineSoft(), f("tint", "Visor tint", 0f, 1f, 26f / 255f, TrackHint.OPACITY)),
         draw { c, p ->
@@ -423,7 +423,7 @@ fun GenReg.thirteenthFxD() {
         colors = listOf(col("color", "HUD", 0xFF4FE3FF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.END_CREDITS, "End credits", K,
+        EffectType.END_CREDITS, "End credits", K,
         "End credits roll up the screen over a darkened view: a title, then roles and made-up names.",
         listOf(f("dim", "Darken", 0f, 1f, 0.5f), speed("Rolls / loop", 1, 4, 1)),
         draw { c, p ->
@@ -443,7 +443,7 @@ fun GenReg.thirteenthFxD() {
         colors = listOf(col("title", "Title", 0xFFFFFFFF), col("role", "Roles", 0xFFB8B8B8), col("name", "Names", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false, text = "THE END",
     )
     fx(
-        ModType.SILENT_CARD, "Silent film card", K,
+        EffectType.SILENT_CARD, "Silent film card", K,
         "An ornate silent-movie title card with the text in the middle shows for part of the loop; the rest is the picture in flickering sepia.",
         listOf(f("length", "Card part", 0.1f, 0.9f, 0.4f, TrackHint.WIDTH), b("sepia", "Sepia flicker", true), speed("Cards / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
@@ -478,7 +478,7 @@ fun GenReg.thirteenthFxD() {
         colors = listOf(col("color", "Card ink", 0xFFF2E6C8), col("back", "Card", 0xFF0C0A08)), clip = false, text = "Meanwhile…",
     )
     fx(
-        ModType.INCOMING_CALL, "Incoming call", K,
+        EffectType.INCOMING_CALL, "Incoming call", K,
         "A phone ringing: the caller's name, an avatar with pulsing rings, red decline and bouncing green accept buttons, and a slide-to-answer hint.",
         listOf(speed("Rings / loop", 1, 8, 4), lineW(), lineSoft()),
         draw { c, p ->
@@ -510,7 +510,7 @@ fun GenReg.thirteenthFxD() {
         colors = listOf(col("color", "Avatar", 0xFF6C7A89)), blend = ModBlend.OVER, clip = false, text = "Sam",
     )
     fx(
-        ModType.NAVIGATION, "Navigation", K,
+        EffectType.NAVIGATION, "Navigation", K,
         "A GPS navigation screen: a turn card with the distance counting down, a route line with flowing arrows, a position puck and an ETA bar.",
         listOf(speed("Turns / loop", 1, 4, 1), lineW(), lineSoft(), ch("turn", "Turn", 0, "Right", "Left", "Straight")),
         draw { c, p ->
@@ -558,7 +558,7 @@ fun GenReg.thirteenthFxD() {
         colors = listOf(col("color", "Route", 0xFF2F80FF)), blend = ModBlend.OVER, clip = false, text = "Main St",
     )
     fx(
-        ModType.RETRO_COMPUTER, "Retro computer", K,
+        EffectType.RETRO_COMPUTER, "Retro computer", K,
         "An 8-bit home computer screen: a thick colored border, boot text, READY. and a command being typed after a blinking block cursor.",
         listOf(speed("Blinks / loop", 1, 16, 6)),
         draw { c, p ->
@@ -578,7 +578,7 @@ fun GenReg.thirteenthFxD() {
         colors = listOf(col("color", "Border", 0xFF8A7CFF), col("text", "Text", 0xFFC8C0FF), col("screen", "Screen", 0xFF3A2FB0)), blend = ModBlend.OVER, clip = false, text = "RUN",
     )
     fx(
-        ModType.TAPE_LOADING, "Tape loading", K,
+        EffectType.TAPE_LOADING, "Tape loading", K,
         "Loading from a cassette: the border flickers with thin colored stripes while the picture appears line by line.",
         listOf(b("reveal", "Reveal in lines", true), speed("Loads / loop", 1, 4, 1)),
         draw { c, p ->
@@ -611,7 +611,7 @@ fun GenReg.thirteenthFxD() {
         colors = listOf(col("h1", "Header", 0xFFE03030), col("h2", "Header 2", 0xFF30E0E0), col("d1", "Data", 0xFF2040E0), col("d2", "Data 2", 0xFFE0E020)), clip = false,
     )
     fx(
-        ModType.PHOTO_CAROUSEL, "Photo carousel", K,
+        EffectType.PHOTO_CAROUSEL, "Photo carousel", K,
         "A photo gallery being swiped: the view slides out and the next photo slides in, with page dots and a counter.",
         listOf(n("count", "Photos", 2, 12, 8, TrackHint.PLAIN), speed("Swipes / loop", 1, 6, 2), ch("dir", "Swipe", 0, "Left", "Right", "Up")),
         draw { c, p ->
@@ -634,7 +634,7 @@ fun GenReg.thirteenthFxD() {
         clip = false,
     )
     fx(
-        ModType.FEED_POST, "Feed post", K,
+        EffectType.FEED_POST, "Feed post", K,
         "The view as a social feed post: avatar and name on top, like, comment, share and save buttons, a like count and caption; a heart pops on a double tap.",
         listOf(speed("Taps / loop", 0, 4, 1), lineW(), lineSoft(), b("dark", "Dark mode", false)),
         draw { c, p ->
@@ -670,7 +670,7 @@ fun GenReg.thirteenthFxD() {
         blend = ModBlend.OVER, clip = false, text = "sunny.days",
     )
     fx(
-        ModType.SHORT_VIDEO, "Short video", K,
+        EffectType.SHORT_VIDEO, "Short video", K,
         "A vertical short-video screen: tabs on top, a column of like, comment and share buttons with a spinning disc, and a caption with a scrolling music line.",
         listOf(speed("Disc turns / loop", 1, 8, 2), lineW(), lineSoft()),
         draw { c, p ->
@@ -708,7 +708,7 @@ fun GenReg.thirteenthFxD() {
         colors = listOf(col("color", "Accent", 0xFFFF3D7F)), blend = ModBlend.OVER, clip = false, text = "@your.name",
     )
     fx(
-        ModType.SWIPE_CARD, "Swipe card", K,
+        EffectType.SWIPE_CARD, "Swipe card", K,
         "The view as a profile card that tilts and gets swiped away, stamped LIKE or NOPE in turn, with the next card coming up behind.",
         listOf(speed("Swipes / loop", 1, 4, 2), lineW(), lineSoft(), ch("choice", "Verdict", 0, "Take turns", "Always like", "Always nope")),
         draw { c, p ->
@@ -749,7 +749,7 @@ fun GenReg.thirteenthFxD() {
         clip = false,
     )
     fx(
-        ModType.KISS_CAM, "Kiss cam", K,
+        EffectType.KISS_CAM, "Kiss cam", K,
         "The stadium big screen: a border of chasing pink lights, a glowing KISS CAM title, pulsing corner hearts and hearts popping up.",
         listOf(speed("Chases / loop", 1, 8, 2), seed(), n("hearts", "Rising hearts", 0, 30, 8, TrackHint.PLAIN)),
         draw { c, p ->
@@ -788,7 +788,7 @@ fun GenReg.thirteenthFxD() {
         colors = listOf(col("color", "Hearts", 0xFFFF3D8B)), blend = ModBlend.OVER, clip = false, text = "KISS CAM",
     )
     fx(
-        ModType.TRAIL_CAMERA, "Trail camera", K,
+        EffectType.TRAIL_CAMERA, "Trail camera", K,
         "A wildlife trail-camera shot: grainy infrared gray and an info bar with the camera name, moon phase, temperature and a ticking date-time.",
         listOf(b("ir", "Night IR look", true), n("temp", "Temperature °C", -30, 45, 14, TrackHint.PLAIN), f("grain", "Grain", 0f, 3f, 1f, TrackHint.NOISE).copy(visible = { k -> k("ir") > 0.5f })),
         draw { c, p ->
@@ -816,7 +816,7 @@ fun GenReg.thirteenthFxD() {
         clip = false, text = "CAM 03",
     )
     fx(
-        ModType.DOORBELL_CAM, "Doorbell camera", K,
+        EffectType.DOORBELL_CAM, "Doorbell camera", K,
         "A video doorbell's live view: a wide-lens vignette, a location label, a blinking LIVE tag, a timestamp and talk, record and snapshot buttons.",
         listOf(speed("Blinks / loop", 1, 8, 2), lineW(), lineSoft(), f("zoom", "Lens zoom", 1f, 1.8f, 1.1f), f("vignette", "Vignette", 0f, 1f, 221f / 255f, TrackHint.OPACITY)),
         draw { c, p ->
@@ -846,7 +846,7 @@ fun GenReg.thirteenthFxD() {
         clip = false, text = "Front door",
     )
     fx(
-        ModType.BABY_MONITOR, "Baby monitor", K,
+        EffectType.BABY_MONITOR, "Baby monitor", K,
         "A baby monitor in night mode: grainy gray-green picture, sound level lights, room temperature, signal bars and a lullaby note.",
         listOf(amount("Night look", 0.8f), speed("Sound changes", 1, 16, 6), lineW(), lineSoft()),
         draw { c, p ->

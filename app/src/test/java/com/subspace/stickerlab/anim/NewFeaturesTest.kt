@@ -14,13 +14,13 @@ import com.subspace.stickerlab.data.Drivers
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Fx
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.OutputSettings
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.Transform
 import com.subspace.stickerlab.data.ValueDriver
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,13 +35,13 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class NewFeaturesTest {
     /** Left half red, right half blue. */
-    private fun halves(): PreparedSticker {
+    private fun halves(): PreparedImage {
         val b = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         c.drawColor(Color.RED)
         c.clipRect(50, 0, 100, 100)
         c.drawColor(Color.BLUE)
-        return PreparedSticker(b, null)
+        return PreparedImage(b, null)
     }
 
     private fun frame(el: Element): Bitmap =
@@ -62,7 +62,7 @@ class NewFeaturesTest {
 
     @Test
     fun mirrorKeepsOneHalf() {
-        val m = VisualMod.create(ModType.MIRROR)
+        val m = Effect.create(EffectType.MIRROR)
         val left = frame(st.copy(mods = listOf(m)))
         assertTrue(isRed(left.getPixel(30, 50))); assertTrue(isRed(left.getPixel(70, 50)))
         val right = frame(st.copy(mods = listOf(m.copy(params = mapOf("side" to 1f)))))
@@ -72,7 +72,7 @@ class NewFeaturesTest {
     @Test
     fun kaleidoscopeRepeatsOneWedge() {
         // 4 segments from 0°: the wedge is the bottom right quarter (blue), repeated everywhere
-        val k = VisualMod.create(ModType.KALEIDOSCOPE).copy(params = mapOf("segments" to 4f, "speed" to 0f))
+        val k = Effect.create(EffectType.KALEIDOSCOPE).copy(params = mapOf("segments" to 4f, "speed" to 0f))
         val f = frame(st.copy(mods = listOf(k)))
         for ((x, y) in listOf(65 to 35, 65 to 65, 35 to 65, 35 to 35)) assertTrue("($x, $y)", isBlue(f.getPixel(x, y)))
     }
@@ -161,7 +161,7 @@ class NewFeaturesTest {
 
     @Test
     fun motionStillSwingsTheBones() {
-        val rig = com.subspace.stickerlab.data.Rig(
+        val boneSystem = com.subspace.stickerlab.data.BoneSystem(
             joints = listOf(com.subspace.stickerlab.data.Joint("j0", 0f, 0.22f), com.subspace.stickerlab.data.Joint("j1", 0f, 0f), com.subspace.stickerlab.data.Joint("j2", 0f, -0.22f)),
             bones = listOf(
                 com.subspace.stickerlab.data.Bone("b0", "j0", "j1", stiffness = 0.2f, spring = 0.6f),
@@ -172,7 +172,7 @@ class NewFeaturesTest {
         val r = FrameRenderer(100, allowGpu = false)
         fun frames(el: Element) = (0 until 8).map { i -> r.render(halves(), AnimDoc(version = 2, elements = listOf(el), output = OutputSettings(size = 100, frames = 8)), i, 8) }
         fun diff(a: Bitmap, b: Bitmap): Int { var n = 0; for (y in 0 until 100) for (x in 0 until 100) if (a.getPixel(x, y) != b.getPixel(x, y)) n++; return n }
-        val bent = st.copy(rig = rig, motion = moving, mods = listOf(VisualMod.create(ModType.BEND)))
+        val bent = st.copy(boneSystem = boneSystem, motion = moving, mods = listOf(Effect.create(EffectType.BEND)))
         val withBend = frames(bent)
         val without = frames(bent.copy(mods = emptyList()))
         val swing = withBend.indices.maxOf { diff(withBend[it], without[it]) }

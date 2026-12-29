@@ -34,12 +34,12 @@ class SearchWordsTest {
     }
 
     @Test fun everyEffectIsDescribed() {
-        val bare = ModType.entries.map { ModSpecs.spec(it) }.filter { it.description.isBlank() }
+        val bare = EffectType.entries.map { EffectSpecs.spec(it) }.filter { it.description.isBlank() }
         assertTrue(bare.joinToString { it.label }, bare.isEmpty())
     }
 
     @Test fun onTheRealEffects() {
-        val all = ModType.entries.filter { it !in FxVariants.merged }.map { ModSpecs.spec(it) }
+        val all = EffectType.entries.filter { it !in FxVariants.merged }.map { EffectSpecs.spec(it) }
         for (q in listOf("shake", "fire", "rain neon", "old movie", "spooky", "money")) {
             val t = System.nanoTime(); val find = SearchWords(q)
             val by = all.groupBy { find.rank(listOf(it.label) + FxVariants.namesOf(it.type), FxVariants.about(it.type)) }
@@ -50,8 +50,8 @@ class SearchWordsTest {
 
     /** The index finds the same as looking at every name and description, in a fraction of the time. */
     @Test fun theIndexFindsTheSame() {
-        val all = ModType.entries.map { ModSpecs.spec(it) }
-        val names = { s: ModSpec -> listOf(s.label, s.group.name) + FxVariants.namesOf(s.type) }; val about = { s: ModSpec -> FxVariants.about(s.type) }
+        val all = EffectType.entries.map { EffectSpecs.spec(it) }
+        val names = { s: EffectSpec -> listOf(s.label, s.group.name) + FxVariants.namesOf(s.type) }; val about = { s: EffectSpec -> FxVariants.about(s.type) }
         val t0 = System.nanoTime(); val index = SearchIndex(all, names, about); val made = (System.nanoTime() - t0) / 1e6
         var plain = 0L; var quick = 0L
         for (round in 0..2) for (q in listOf("s", "sha", "shake", "shaking", "fire", "eon", "rain neon", "old movie", "3d", "R&B", "  ", "x-ray", "Flammen", "a of the")) {

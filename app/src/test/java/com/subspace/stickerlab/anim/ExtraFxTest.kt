@@ -2,7 +2,7 @@ package com.subspace.stickerlab.anim
 
 import android.graphics.*
 import com.subspace.stickerlab.data.*
-import com.subspace.stickerlab.data.ModType.*
+import com.subspace.stickerlab.data.EffectType.*
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,13 +18,13 @@ abstract class ExtraFxChecks {
     private val n = 128
     private val frames = 240
 
-    private fun doc(m: VisualMod?) = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = frames), elements = listOf(
+    private fun doc(m: Effect?) = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = frames), elements = listOf(
         Element(
             id = "a", kind = ElementKind.TEXT, text = TextSettings(text = "Ag", colorArgb = Color.rgb(60, 130, 240), outlineArgb = Color.rgb(250, 200, 60)), transform = Transform(x = 0.5f, y = 0.55f, size = 0.55f),
             motion = MotionSettings(orbit = Fx(on = true, amount = 0.2f, speed = 1, extra = 1f)), mods = listOfNotNull(m),
         ),
     ))
-    private fun shot(m: VisualMod?, i: Int): Bitmap = FrameRenderer(n, allowGpu = false).render(StickerSource { null }, doc(m), i, frames)
+    private fun shot(m: Effect?, i: Int): Bitmap = FrameRenderer(n, allowGpu = false).render(ImageSource { null }, doc(m), i, frames)
     private fun differing(a: Bitmap, b: Bitmap, tol: Int = 24): Int {
         val p = IntArray(n * n); val q = IntArray(n * n); a.getPixels(p, 0, n, 0, 0, n, n); b.getPixels(q, 0, n, 0, 0, n, n)
         return p.indices.count { k -> var d = 0; for (s in intArrayOf(0, 8, 16, 24)) d = maxOf(d, abs((p[k] ushr s and 255) - (q[k] ushr s and 255))); d > tol }
@@ -33,7 +33,7 @@ abstract class ExtraFxChecks {
     private val at = intArrayOf(12, 57, 100, 141, 186, 225)
 
     /** Every row of [rows] differs from [base], none fails, all close their loop; a sheet of them. */
-    protected fun check(name: String, base: VisualMod, rows: List<Pair<String, VisualMod>>, wrong: MutableList<String>) {
+    protected fun check(name: String, base: Effect, rows: List<Pair<String, Effect>>, wrong: MutableList<String>) {
         val sheet = Bitmap.createBitmap(n * at.size, n * (rows.size + 1), Bitmap.Config.ARGB_8888); val sc = Canvas(sheet); sc.drawColor(0xFF9090A0.toInt()); val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; setShadowLayer(2f, 0f, 0f, Color.WHITE) }
         val plain = at.map { shot(base, it) }
         for ((r, row) in (listOf("as it is" to base) + rows).withIndex()) {
@@ -56,22 +56,22 @@ abstract class ExtraFxChecks {
     private val STEPS = setOf("hits", "decay", "boil", "boils", "anim")
 
     /** [m] with [p] at [v], and what makes the setting show. */
-    private fun setting(m: VisualMod, p: ParamSpec, v: Float): VisualMod {
-        fun VisualMod.shows() = p.visible?.invoke { k -> p(k) } != false
+    private fun setting(m: Effect, p: ParamSpec, v: Float): Effect {
+        fun Effect.shows() = p.visible?.invoke { k -> p(k) } != false
         val made = m.copy(params = m.params + (p.key to v))
         if (made.shows()) return made
         for (q in m.spec.params) for (x in listOf(1f, 2f, 3f, 4f, 5f, 6f, 7f, q.max)) if (q.key != p.key && x <= q.max) made.copy(params = made.params + (q.key to x)).let { if (it.shows()) return it }
         error("${m.type}: ${p.key} never shows")
     }
 
-    protected fun settings(vararg types: ModType) {
+    protected fun settings(vararg types: EffectType) {
         val wrong = ArrayList<String>()
         for (type in types) {
-            var base = VisualMod.create(type)
+            var base = Effect.create(type)
             if (type == CAPTION) base = base.copy(text = "One two three four\nfive")
             if (type == WIPE || type == SHATTER || type == DISSOLVE) base = base.copy(params = base.params + ("hold" to 0.2f))
             assertTrue("$type is changed by its defaults", !ExtraSpecs.used(base) && !SharedFx.used(base))
-            val rows = ArrayList<Pair<String, VisualMod>>()
+            val rows = ArrayList<Pair<String, Effect>>()
             for (p in base.spec.params) {
                 val probe = base.copy(params = mapOf(p.key to if (p.default == p.max) p.min else p.max))
                 val news = if (ExtraSpecs.set(probe)) when (p.kind) {
@@ -118,10 +118,10 @@ class ExtraFxTopTest : ExtraFxChecks() {
 
     @Test fun whereWhenAndGradient() {
         val wrong = ArrayList<String>()
-        fun rows(m: VisualMod, vararg r: Pair<String, Map<String, Float>>) = r.map { (l, p) -> l to m.copy(params = m.params + p) }
-        val gray = VisualMod.create(POSTERIZE).let { it.copy(params = it.params + ("levels" to 2f)) }
+        fun rows(m: Effect, vararg r: Pair<String, Map<String, Float>>) = r.map { (l, p) -> l to m.copy(params = m.params + p) }
+        val gray = Effect.create(POSTERIZE).let { it.copy(params = it.params + ("levels" to 2f)) }
         check("where", gray, rows(gray, *(1..7).map { "where $it" to mapOf("@where" to it.toFloat(), "@size" to if (it == 1) 0.15f else 0.5f) }.toTypedArray(), "around, flipped" to mapOf("@where" to 7f, "@flip" to 1f)), wrong)
-        val halo = VisualMod.create(OUTLINE).let { it.copy(params = it.params + ("width" to 0.8f)) }
+        val halo = Effect.create(OUTLINE).let { it.copy(params = it.params + ("width" to 0.8f)) }
         check("when", halo, rows(halo, *(1..5).map { "when $it" to mapOf("@beat" to it.toFloat()) }.toTypedArray()), wrong)
         check("gradient", halo, rows(halo, *(1..5).map { "gradient $it" to mapOf("@grad" to it.toFloat(), "@grep" to 2f, "@gflow" to 1f) }.toTypedArray(), "still" to mapOf("@grad" to 1f)), wrong)
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
@@ -130,16 +130,16 @@ class ExtraFxTopTest : ExtraFxChecks() {
     /** Another element as the target, the second tile and the flake; a picked one that is gone changes nothing. */
     @Test fun anotherElement() {
         val n = 128
-        fun shot(m: VisualMod, i: Int): Bitmap {
+        fun shot(m: Effect, i: Int): Bitmap {
             val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 8), elements = listOf(
                 Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.7f, y = 0.7f, size = 0.3f), mods = listOf(m)),
                 Element(id = "b", kind = ElementKind.TEXT, text = TextSettings(text = "B", colorArgb = Color.RED), transform = Transform(x = 0.2f, y = 0.2f, size = 0.25f)),
             ))
-            return FrameRenderer(n, allowGpu = false).render(StickerSource { null }, d, i, 8)
+            return FrameRenderer(n, allowGpu = false).render(ImageSource { null }, d, i, 8)
         }
         val sheet = Bitmap.createBitmap(n * 4, n * 3, Bitmap.Config.ARGB_8888); val sc = Canvas(sheet); sc.drawColor(Color.GRAY)
         for ((r, m) in listOf(
-            VisualMod.create(LIGHTNING).copy(params = mapOf("path" to 5f)), VisualMod.create(TILE), VisualMod.create(WEATHER).copy(params = mapOf("size" to 1f)),
+            Effect.create(LIGHTNING).copy(params = mapOf("path" to 5f)), Effect.create(TILE), Effect.create(WEATHER).copy(params = mapOf("size" to 1f)),
         ).withIndex()) {
             val none = shot(m, 3); val gone = shot(m.copy(cutElement = "x"), 3); val with = shot(m.copy(cutElement = "b"), 3)
             assertTrue("${m.type}: one that is gone changes it", r == 0 || none.sameAs(gone))
@@ -209,11 +209,11 @@ class ExtraFxTopTest : ExtraFxChecks() {
 abstract class ExtraVariantChecks : ExtraFxChecks() {
     protected fun variants(half: Int) {
         val wrong = ArrayList<String>()
-        val all = FxVariants.families.flatMap { it.variants }.filter { v -> VisualMod.create(v.type).copy(params = v.params).let { ExtraSpecs.used(it) || SharedFx.used(it) } }.groupBy { it.type }
+        val all = FxVariants.families.flatMap { it.variants }.filter { v -> Effect.create(v.type).copy(params = v.params).let { ExtraSpecs.used(it) || SharedFx.used(it) } }.groupBy { it.type }
         for ((i, e) in all.entries.withIndex()) if (i % 2 == half) {
             // (an edge that moves is looked at while it does)
-            fun moving(m: VisualMod) = if (e.key == WIPE || e.key == SHATTER || e.key == DISSOLVE) m.copy(params = m.params + ("hold" to 0.1f)) else m
-            val base = VisualMod.create(e.key)
+            fun moving(m: Effect) = if (e.key == WIPE || e.key == SHATTER || e.key == DISSOLVE) m.copy(params = m.params + ("hold" to 0.1f)) else m
+            val base = Effect.create(e.key)
             check("variants-${e.key}", moving(base), e.value.map { it.name to moving(FxVariants.apply(base, it)) }, wrong)
         }
         // (hits and words that come one by one are meant to jump)

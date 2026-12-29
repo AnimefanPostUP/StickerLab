@@ -1,443 +1,278 @@
 package com.subspace.stickerlab.ui.editor
 
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Timeline
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.LibraryAdd
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.ClipEntry
 import com.subspace.stickerlab.data.ClipKind
-import com.subspace.stickerlab.data.Drivers
-import com.subspace.stickerlab.data.LinkCurve
-import com.subspace.stickerlab.data.LinkKind
+import com.subspace.stickerlab.data.ElementKind
+import com.subspace.stickerlab.data.Favorites
 import com.subspace.stickerlab.data.Links
-import com.subspace.stickerlab.data.ParamKind
-import com.subspace.stickerlab.data.PropLink
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.Props
-import com.subspace.stickerlab.ui.common.CompactSlider
-import com.subspace.stickerlab.ui.common.CompactToggle
-import com.subspace.stickerlab.ui.common.LabTracks
-import com.subspace.stickerlab.ui.common.SectionDivider
-import com.subspace.stickerlab.ui.common.Tracks
 
-/** The clipboard slot that fits a property path. */
-fun slotFor(path: String): ClipKind? = when (Props.type(path)) {
-    Props.Type.NUMBER -> ClipKind.NUMBER
-    Props.Type.COLOR -> ClipKind.COLOR
-    Props.Type.TEXT -> ClipKind.TEXT
-    Props.Type.ANCHOR -> ClipKind.ANCHOR
-    Props.Type.EFFECT -> ClipKind.EFFECT
-    Props.Type.MOTION -> ClipKind.MOTION
-    Props.Type.PARTICLES -> ClipKind.PARTICLES
-    Props.Type.IMAGE -> null
-    Props.Type.OTHER -> null
+/** Where a button is, for the popup it opens. */
+internal class ButtonPlace {
+    private var c: androidx.compose.ui.layout.LayoutCoordinates? = null
+    val mark: Modifier = Modifier.onGloballyPositioned { c = it }
+    /** Its box (px in the root). */
+    fun now(): Rect? = c?.takeIf { it.isAttached }?.boundsInRoot()
 }
 
-/** Short text of what an entry holds. */
-private fun preview(e: ClipEntry): String = when (e.kind) {
-    ClipKind.NUMBER -> "%.3f".format(e.number).trimEnd('0').trimEnd('.')
-    ClipKind.COLOR -> "#%08X".format(e.color)
-    ClipKind.TEXT -> "\"${e.text.take(24)}\""
-    ClipKind.ANCHOR -> e.anchor?.name?.let { "⚓ $it" } ?: e.anchorRef?.mode?.label ?: ""
-    ClipKind.EFFECT -> e.mods.joinToString { it.title }
-    ClipKind.MOTION -> if (e.motion != null) "all motion" else e.fxName
-    ClipKind.CURVE -> e.curve?.let { (it.presetName ?: "${it.points.size} joints") + if (it.perCycle) " · each cycle" else " · whole loop" } ?: ""
-    ClipKind.VALUE_CURVE -> e.driver?.let { "${it.points.size} joints · ${it.shape.label} · ${it.repeats}×" } ?: ""
-    ClipKind.PARTICLES -> "${e.particles.size} values"
-    ClipKind.LINK -> e.link?.let { "${it.kind.label} · ${it.curve.label} · ×%.2f %+.2f".format(it.factor, it.offset) } ?: ""
+/** The open PropertyPopup, told of touches beside it ([closesPopups]). */
+internal class PopupTaps {
+    internal var close: (() -> Unit)? = null
+    internal val place = ButtonPlace()
 }
 
-private fun currentText(doc: AnimDoc, path: String): String = when (Props.type(path)) {
-    Props.Type.NUMBER -> {
-        val v = Props.number(doc, path)
-        val spec = Props.spec(doc, path)
-        if (v == null) "–" else (spec?.format ?: if (spec?.kind == ParamKind.INT) "%.0f" else "%.3f").format(v)
+internal val LocalPopupTaps = androidx.compose.runtime.staticCompositionLocalOf<PopupTaps?> { null }
+
+/** On the whole screen: a touch beside the open PropertyPopup closes it and does nothing else, as with a dropdown menu. */
+@Composable
+internal fun Modifier.closesPopups(taps: PopupTaps): Modifier {
+    val here = remember { ButtonPlace() }
+    return then(here.mark).pointerInput(taps) {
+        awaitEachGesture {
+            // before anything under the finger gets it
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val close = taps.close ?: return@awaitEachGesture
+            val at = down.position + (here.now()?.topLeft ?: Offset.Zero)
+            if (taps.place.now()?.contains(at) != false) return@awaitEachGesture
+            down.consume(); close()
+            do { val e = awaitPointerEvent(PointerEventPass.Initial); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
+        }
     }
-    Props.Type.COLOR -> Props.color(doc, path)?.let { "#%08X".format(it) } ?: "–"
-    Props.Type.TEXT -> Props.text(doc, path)?.let { "\"${it.take(40)}\"" } ?: "–"
-    Props.Type.ANCHOR -> Props.anchorRef(doc, path)?.let { r -> if (r.mode.name == "NAMED") "⚓ " + (doc.anchor(r.anchorId)?.name ?: "?") else r.mode.label } ?: "–"
-    else -> ""
 }
 
 /**
- * The property popup: copy the value at [path] into its clipboard slot, paste from the slot
- * (overwrite or, for effects, add as new), link it to a copied value (live, with curve,
- * factor and offset at the target), edit / copy / remove its link, and see what it drives.
+ * A PropertyPopup: the small floating variant of a property panel, over the bottom of what it is in. Its top bar moves it and has the button
+ * that opens the panel itself ([onOpenPanel]) at the right; a touch beside it closes it ([closesPopups]). It appears right under (no room: over) the
+ * button it was opened [from] (px in the root), at the bottom without one.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PropertyPopupContent(
-    path: String,
-    ui: EditorUi,
-    vm: EditorViewModel,
-    slots: Map<ClipKind, List<ClipEntry>>,
-    onClose: () -> Unit,
+internal fun PropertyPopup(
+    title: String, landscape: Boolean, onOpenPanel: () -> Unit, onClose: () -> Unit, maxWidth: Dp = 380.dp,
+    /** How much of the room's height it takes at most. */
+    share: Float = 0.6f,
+    /** The size of what is in it, its text too. */
+    scale: Float = 1f,
+    from: Rect? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    /** Where it was dragged to (null: not yet). */
+    var at by remember(from) { mutableStateOf<Offset?>(null) }
+    /** Where its room starts (px in the root) and how big it is, as last laid out. */
+    val laid = remember { arrayOf(Offset.Zero, Offset.Zero) }
+    val taps = LocalPopupTaps.current
+    val closeNow by rememberUpdatedState(onClose)
+    if (taps != null) DisposableEffect(taps) {
+        val c = { closeNow() }
+        taps.close = c
+        onDispose { if (taps.close === c) taps.close = null }
+    }
+    val apart = with(LocalDensity.current) { 4.dp.toPx() }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
+        val room = constraints
+        /** Its place, kept in the room: where it was dragged to, else by the button, else at the bottom. */
+        fun place(): Offset {
+            val (origin, size) = laid
+            val freeX = (room.maxWidth - size.x).coerceAtLeast(0f)
+            val freeY = (room.maxHeight - size.y).coerceAtLeast(0f)
+            val b = from?.translate(-origin)
+            val p = at ?: if (b == null) Offset(if (landscape) freeX else freeX / 2f, freeY) else {
+                val under = b.bottom + apart
+                Offset(b.center.x - size.x / 2f, if (under <= freeY || b.top - apart < size.y) under else b.top - apart - size.y)
+            }
+            return Offset(p.x.coerceIn(0f, freeX), p.y.coerceIn(0f, freeY))
+        }
+        val move by rememberUpdatedState<(Offset) -> Unit> { d -> at = place() + d; at = place() }
+        Surface(
+            shape = CARD_SHAPE, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 12.dp,
+            modifier = Modifier.align(Alignment.TopStart)
+                .layout { m, c ->
+                    val p = m.measure(c)
+                    layout(p.width, p.height) {
+                        laid[0] = coordinates?.positionInRoot() ?: Offset.Zero; laid[1] = Offset(p.width.toFloat(), p.height.toFloat())
+                        val o = place()
+                        p.place(Math.round(o.x), Math.round(o.y))
+                    }
+                }
+                .widthIn(max = maxWidth).heightIn(max = maxHeight * (if (landscape) 0.95f else share)).then(taps?.place?.mark ?: Modifier),
+        ) {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density * scale, d.fontScale)) { Column(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
+                // Property Popup Top Bar
+                Row(
+                    Modifier.fillMaxWidth().pointerInput(Unit) { detectDragGestures { c, d -> c.consume(); move(d) } },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.DragIndicator, "Drag to move the window", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+                    Text(title, Modifier.weight(1f).padding(horizontal = 4.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    MiniButton(Icons.Filled.OpenInFull, "Open the whole property panel", onClick = onOpenPanel)
+                    MiniButton(Icons.Filled.Close, "Close the window", onClick = onClose)
+                }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+            } }
+        }
+    }
+}
+
+/**
+ * An effect's property panel ([PropertyPanel]) squeezed into a small window: copy, paste, duplicate, link, pack, favorite and delete in two rows,
+ * its variant, and the last thing copied (all of the clipboard on demand). A tap on the … of the effect's bar opens it, holding the … the panel itself.
+ */
+@Composable
+internal fun EffectPropertyPopup(
+    elId: String, modId: String, ui: EditorUi, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>, landscape: Boolean, onOpenPanel: () -> Unit, onClose: () -> Unit, from: Rect? = null,
 ) {
     val doc = ui.doc
-    if (!Props.exists(doc, path)) { Hint("This value no longer exists."); return }
-    val type = Props.type(path)
-    val slot = slotFor(path)
-    val cur = currentText(doc, path)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (type == Props.Type.COLOR) {
-            Props.color(doc, path)?.let { c ->
-                Box(Modifier.size(18.dp).background(Color(c), RoundedCornerShape(4.dp)).border(1.dp, Color.Gray, RoundedCornerShape(4.dp)))
-                Spacer(Modifier.width(6.dp))
+    // (another element selected, or the effect gone: closed)
+    val el = ui.selected?.takeIf { it.id == elId }
+    val m = el?.mod(modId)
+    if (el == null || m == null) { LaunchedEffect(Unit) { onClose() }; return }
+    val path = Props.mod(elId, modId)
+    val entries = slots[ClipKind.EFFECT].orEmpty()
+    val latest = entries.firstOrNull()
+    val into = Links.into(doc, path)
+    val canLink = latest != null && latest.mods?.singleOrNull()?.type == m.type && latest.sourcePath.isNotEmpty() && latest.sourcePath != path &&
+        Props.exists(doc, latest.sourcePath) && Links.compatible(latest.sourcePath, path)
+    val favorite = Favorites.of(m)
+    PropertyPopup(m.title, landscape, onOpenPanel, onClose, maxWidth = 300.dp, scale = 0.75f, from = from) {
+        val favorites = LocalFavorites.current
+        val acts = listOfNotNull(
+            NodeAction("Copy", Icons.Filled.ContentCopy, ACT_COPY) { vm.copy(path) },
+            NodeAction("Paste", Icons.Filled.ContentPaste, ACT_COPY, enabled = latest != null) { latest?.let { vm.pasteEffectsUnder(it, elId, modId) } },
+            NodeAction("Duplicate", Icons.Filled.LibraryAdd, ACT_COPY) { vm.duplicateMod(modId) },
+            // (a link of all of the element's effects is undone in the panel)
+            if (into != null) NodeAction("Unlink", Icons.Filled.LinkOff, ACT_LINK) { if (into.target == path) vm.removeLink(into.id) else onOpenPanel() }
+            else NodeAction("Link", Icons.Filled.Link, ACT_LINK, enabled = canLink) { latest?.let { vm.linkFrom(it, path) } },
+            if (el.kind != ElementKind.FX_BUNDLE && elId != AnimDoc.CAMERA_ID) NodeAction("Pack", Icons.Filled.Inventory2, GROUP_COLOR) { vm.packMods(elId, listOf(modId)); onClose() } else null,
+            favorite?.let { f -> NodeAction("Favorite", if (f in favorites) Icons.Filled.Star else Icons.Filled.StarBorder, FavoriteGold) { vm.toggleFavorite(f) } },
+            NodeAction("Delete", Icons.Filled.Delete, DANGER) { vm.deleteMod(modId); onClose() },
+        )
+        // in two rows
+        acts.chunked((acts.size + 1) / 2).let { rows -> rows.forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                row.forEach { CompactAction(it, Modifier.weight(1f)) }
+                repeat(rows[0].size - row.size) { Spacer(Modifier.weight(1f)) }
             }
+        } }
+        if (m.type != EffectType.NODE_FX) VariantRow(vm, m) { v -> vm.applyVariant(elId, modId, v) }
+        if (into != null) Text(
+            "Follows " + Props.label(doc, into.source), fontSize = 11.sp, color = MaterialTheme.colorScheme.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        // the last thing copied; the older ones on demand
+        var all by remember { mutableStateOf(false) }
+        if (entries.isNotEmpty()) ActionBox(null, ACT_COPY, Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("CLIPBOARD", Modifier.weight(1f).padding(start = 4.dp), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, color = ACT_COPY)
+                if (entries.size > 1) Row(
+                    Modifier.fillMaxHeight().clip(RoundedCornerShape(8.dp)).clickable { all = !all }.padding(start = 8.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (all) "Show less" else "Show all (${entries.size})", fontSize = 11.sp, color = ACT_COPY, maxLines = 1)
+                    Icon(if (all) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, Modifier.size(18.dp), tint = ACT_COPY)
+                }
+            }
+            (if (all) entries else entries.take(1)).forEach { ClipboardRow(it, path, doc, vm) }
         }
-        if (cur.isNotEmpty()) Text("Now: $cur", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
     }
-    // a number typed in: any value, also past the slider's range
-    if (type == Props.Type.NUMBER) Props.number(doc, path)?.let { now -> ValueRow(path, now, Props.spec(doc, path), vm) }
-    // copy, and the switches of what else this value has: a curve over time, an input field, its own slider range
-    val drivable = Drivers.drivable(doc, path)
-    val driver = Drivers.of(doc, path)
-    val canInput = type in Props.INPUT_TYPES
-    val field = doc.inputs.firstOrNull { it.path == path }
-    val spec = Props.spec(doc, path)
-    val ranged = type == Props.Type.NUMBER && spec != null && (spec.kind == ParamKind.FLOAT || spec.kind == ParamKind.INT)
-    val range = doc.ranges.lastOrNull { it.path == path }
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.padding(vertical = 4.dp),
+}
+
+/** An action as its icon beside its name. */
+@Composable
+private fun CompactAction(a: NodeAction, modifier: Modifier) {
+    val ink = (a.tint ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = if (a.enabled) 1f else 0.38f)
+    Row(
+        modifier.height(38.dp).clip(RoundedCornerShape(10.dp)).background(ink.copy(alpha = 0.08f)).clickable(enabled = a.enabled, onClick = a.run).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // an effect's actions in the colors the nodes' menus use ([ACT_COPY]…)
-        FilledTonalButton(
-            onClick = { vm.copy(path) }, modifier = Modifier.height(34.dp),
-            colors = if (type != Props.Type.EFFECT) androidx.compose.material3.ButtonDefaults.filledTonalButtonColors()
-            else androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(containerColor = ACT_COPY.copy(alpha = 0.14f), contentColor = ACT_COPY),
-        ) {
-            Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Copy", fontSize = 12.sp)
-        }
-        if (drivable) FilterChip(
-            driver != null && driver.mode != com.subspace.stickerlab.data.DriveMode.RANDOM, {
-                val add = driver == null || driver.mode == com.subspace.stickerlab.data.DriveMode.RANDOM
-                vm.setDriver(path, add)
-                if (add) com.subspace.stickerlab.ui.common.Folds.set("pp/curve", true)
-            },
-            label = { Text("∿ Curve", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-        )
-        // random: over the loop, or (a particle setting that can be) for every particle its own
-        val pk = path.split('/').let { p -> p.getOrNull(3)?.takeIf { p.size == 4 && p[2] == "p" && it in com.subspace.stickerlab.data.ParticleSpecs.RANDOM_FIELDS } }
-        val pel = pk?.let { doc.element(Props.elementOf(path)) }
-        if (drivable) {
-            val on = if (pel != null) com.subspace.stickerlab.data.ParticleSpecs.randomField(pel, pk!!) != null else driver?.mode == com.subspace.stickerlab.data.DriveMode.RANDOM
-            FilterChip(
-                on, {
-                    if (pel != null) vm.edit { d -> d.updateElement(pel.id) { com.subspace.stickerlab.data.ParticleSpecs.setRandom(it, pk!!, !on) } }
-                    else { vm.setRandom(path, !on); if (!on) com.subspace.stickerlab.ui.common.Folds.set("pp/curve", true) }
-                },
-                label = { Text(if (pel != null) "Random per particle" else "Random", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-                leadingIcon = { Icon(Icons.Filled.Casino, null, Modifier.size(16.dp)) },
-            )
-        }
-        if (canInput) FilterChip(
-            field != null, {
-                vm.toggleInput(path)
-                if (field == null) com.subspace.stickerlab.ui.common.Folds.set("pp/input", true)
-            },
-            label = { Text("✎ Input", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-        )
-        // a value of a Node effect's node: also one of the effect's own settings (the Effects tab, under Edit nodes)
-        nodeExposable(doc, path)?.let { (elId, modId, key) ->
-            val on = doc.element(elId)?.mod(modId)?.graph?.exposed?.contains(key) == true
-            FilterChip(
-                on, { vm.toggleNodeExposed(elId, modId, key) },
-                label = { Text("Pin", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-                leadingIcon = { Icon(Icons.Filled.PushPin, "Pin: also in the Effects tab", Modifier.size(16.dp)) },
-            )
-        }
-        if (ranged) FilterChip(
-            range != null, {
-                if (range != null) vm.setFieldRange(path, null, null)
-                else { vm.setFieldRange(path, spec!!.min, spec.max); com.subspace.stickerlab.ui.common.Folds.set("pp/range", true) }
-            },
-            label = { Text("↔ Range", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-        )
-        if (ranged) FilterChip(
-            path in doc.freeSlides || com.subspace.stickerlab.data.Variables.boundTo(doc, path)?.free == true, { vm.toggleFreeSlide(path) },
-            label = { Text("⇢ Free slide", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-        )
-        // an effect or a motion: a favorite of the add menus (starred there)
-        val favorite = when {
-            path.split('/').size != 4 -> null
-            type == Props.Type.EFFECT -> doc.element(Props.elementOf(path))?.mod(path.substringAfterLast('/'))?.let { com.subspace.stickerlab.data.Favorites.of(it) }
-            type == Props.Type.MOTION -> com.subspace.stickerlab.data.Favorites.motion(path.substringAfterLast('/'))
-            else -> null
-        }
-        if (favorite != null) {
-            val on = favorite in LocalFavorites.current
-            IconAction(
-                NodeAction(if (on) "Remove from the favorites" else "Add to the favorites", if (on) Icons.Filled.Star else Icons.Filled.StarBorder, FavoriteGold) {},
-                Modifier.width(48.dp).height(34.dp),
-            ) { vm.toggleFavorite(favorite) }
-        }
-        if (type == Props.Type.EFFECT) {
-            val elId = Props.elementOf(path) ?: ""
-            // the whole list (`e/<id>/x`) or one effect
-            val all = path.split('/').size == 3
-            val modId = path.substringAfterLast('/')
-            val iconSize = Modifier.width(48.dp).height(34.dp)
-            if (!all) IconAction(NodeAction("Duplicate", Icons.Filled.LibraryAdd, ACT_COPY) {}, iconSize) { vm.select(elId); vm.duplicateMod(modId) }
-            // into an FX Bundle under the element (not for a bundle's own effects or the camera's)
-            val owner = doc.element(elId)
-            if (owner != null && owner.kind != com.subspace.stickerlab.data.ElementKind.FX_BUNDLE && owner.id != com.subspace.stickerlab.data.AnimDoc.CAMERA_ID) {
-                IconAction(NodeAction(if (all) "Pack all" else "Pack", Icons.Filled.Inventory2, GROUP_COLOR) {}, iconSize) { vm.packMods(elId, if (all) null else listOf(modId)); onClose() }
-            }
-            if (!all) TextButton(onClick = { vm.select(elId); vm.deleteMod(modId); onClose() }, modifier = Modifier.height(34.dp), colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = ACT_DELETE)) {
-                Icon(Icons.Filled.Delete, null, Modifier.size(16.dp)); Text(" Delete", fontSize = 12.sp)
-            }
-        }
+        Icon(a.icon, null, Modifier.size(18.dp), tint = ink)
+        Text(a.label, Modifier.padding(start = 4.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (a.enabled) 1f else 0.38f))
     }
-    // one effect: its variant, and saving it as one
-    if (type == Props.Type.EFFECT && path.split('/').size == 4) {
-        val elId = Props.elementOf(path) ?: ""
-        doc.element(elId)?.mod(path.substringAfterLast('/'))?.takeIf { it.type != com.subspace.stickerlab.data.ModType.NODE_FX }
-            ?.let { m -> VariantRow(vm, m) { v -> vm.applyVariant(elId, m.id, v) } }
-    }
-    // which buttons and sliders the bars show: the effects' and the motions' each their own
-    // (the effects': only in the ⋮ of the whole list, not in each effect's menu)
-    if (type == Props.Type.EFFECT && path.split('/').size == 3 || type == Props.Type.MOTION) BarItems(type == Props.Type.EFFECT, vm)
-    // the input field: which variable it follows
-    if (field != null) Foldout("pp/input", "Input field ✎", Icons.Filled.Edit) {
-        InputBindingSection(path, doc, vm)
-    }
-    // the slider's own range (wherever this value is shown as a slider)
-    if (range != null && spec != null) Foldout("pp/range", "Slider range ↔", Icons.Filled.SwapHoriz) {
-        RangeRow(range.min, range.max, spec.kind == ParamKind.INT) { mn, mx -> vm.setFieldRange(path, mn, mx) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Hint(
-                "Usual range: " + (spec.format ?: "%.2f").format(spec.min) + " … " + (spec.format ?: "%.2f").format(spec.max) +
-                    ". The slider runs over your range instead; the value itself is not cut to it.",
-            )
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { vm.setFieldRange(path, null, null) }, colors = DangerText()) { Text("Remove", fontSize = 12.sp) }
-        }
-    }
-    // paste / link from the slot
-    val entries = slot?.let { slots[it] }.orEmpty()
-    if (slot != null) Foldout("pp/clipboard", "Clipboard: ${slot.label}" + if (entries.isEmpty()) " (empty)" else " (${entries.size})", Icons.Filled.ContentPaste) {
-        if (entries.isEmpty()) Hint("Empty: copy a ${slot.label.lowercase().trimEnd('s')} first (tap a value, then Copy).")
-        entries.forEach { e ->
-            // one effect's menu: a copy of another kind of effect (or of several) does not fit it: grayed out, only added as new
-            val here = if (type == Props.Type.EFFECT && path.split('/').size == 4) doc.element(Props.elementOf(path))?.mod(path.substringAfterLast('/'))?.type else null
-            val fits = here == null || e.mods?.singleOrNull()?.type == here
-            val canLink = fits && e.sourcePath.isNotEmpty() && e.sourcePath != path && Props.exists(doc, e.sourcePath) &&
-                Links.compatible(e.sourcePath, path)
-            Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).alpha(if (fits) 1f else 0.38f)) {
-                    Text(e.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(preview(e), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (type == Props.Type.EFFECT) {
-                    MiniButton(Icons.Filled.LibraryAdd, "Add as new effect", tint = ACT_COPY) { vm.pasteEffectsAsNew(e, Props.elementOf(path) ?: return@MiniButton) }
-                }
-                val pasteLabel = when {
-                    type != Props.Type.EFFECT -> "Paste"
-                    path.split('/').size == 3 -> "Replace all effects"
-                    else -> "Overwrite this effect"
-                }
-                val fxTint = { c: Color -> if (type == Props.Type.EFFECT) c else Color.Unspecified }
-                MiniButton(Icons.Filled.ContentPaste, pasteLabel, enabled = fits, tint = fxTint(ACT_COPY)) { vm.paste(e, path) }
-                MiniButton(Icons.Filled.Link, "Link to it (live)", enabled = canLink, tint = fxTint(ACT_LINK)) { vm.linkFrom(e, path) }
-            }
-        }
-    }
-    // a curve over time
-    if (driver != null) Foldout("pp/curve", (if (driver.mode == com.subspace.stickerlab.data.DriveMode.RANDOM) "Random over time" else "Curve over time ∿") + if (driver.on) "" else " (off)", Icons.Filled.Timeline) {
-        DriverSection(path, doc, vm)
-    }
-    // links
-    SectionDivider()
-    val incoming = Links.into(doc, path)
-    // a linked element's setting kept its own: can follow the source again
-    val linkedOwner = doc.element(Props.elementOf(path))?.takeIf { e -> e.linkedTo != null && doc.element(e.linkedTo) != null }
-    val keptOwn = incoming == null && linkedOwner != null && com.subspace.stickerlab.data.LinkedElements.rel(path)?.let {
-        it.substringBefore('/') != "t" && com.subspace.stickerlab.data.LinkedElements.isUnlinked(linkedOwner, it)
-    } == true
-    if (incoming != null && incoming.id.startsWith(Links.ELEMENT_LINK)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Link, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "Linked element: follows " + Props.label(doc, incoming.source), Modifier.weight(1f), fontSize = 12.sp,
-                fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.tertiary, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            TextButton(onClick = { vm.unlinkSetting(path) }, colors = DangerText()) {
-                Icon(Icons.Filled.LinkOff, null, Modifier.size(16.dp)); Text(" Unlink", fontSize = 12.sp)
-            }
-        }
-        Hint("Unlink keeps this setting its own; everything else still follows the source.")
-    } else if (incoming != null) {
-        LinkEditor(incoming, doc, vm, direct = incoming.target == path)
-    } else if (keptOwn) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Own value (linked element: not following ${linkedOwner!!.let { doc.element(it.linkedTo) }?.name ?: "its source"})",
-                Modifier.weight(1f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(onClick = { vm.relinkSetting(path) }) {
-                Icon(Icons.Filled.Link, null, Modifier.size(16.dp)); Text(" Relink", fontSize = 12.sp)
-            }
-        }
-    } else {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Not linked", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            com.subspace.stickerlab.ui.common.InfoButton(LINK_INFO)
-        }
-    }
-    val outgoing = Links.from(doc, path)
-    if (outgoing.isNotEmpty()) {
-        Text("Drives ${outgoing.size}:", fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
-        outgoing.forEach { l ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("→ " + Props.label(doc, l.target), Modifier.weight(1f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                MiniButton(Icons.Filled.LinkOff, "Remove link", tint = DANGER) { vm.removeLink(l.id) }
-            }
-        }
-    }
-    val linkSlot = slots[ClipKind.LINK].orEmpty().filter { s -> s.link.let { l -> l != null && Links.compatible(l.source, path) } }
-    if (linkSlot.isNotEmpty()) Foldout("pp/cliplinks", "Clipboard: links (${linkSlot.size})", Icons.Filled.Link) {
-        linkSlot.forEach { e ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(Props.label(doc, e.link!!.source) + " → here", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(preview(e), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                }
-                MiniButton(Icons.Filled.ContentPaste, "Paste link") { vm.paste(e, path) }
-            }
-        }
-    }
-    if (incoming != null) Row(verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.weight(1f))
-        com.subspace.stickerlab.ui.common.InfoButton(LINK_INFO)
-    }
-}
-
-/** Chips for what every effect's ([fx]) or motion's bar shows; the name and the menu always stay. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BarItems(fx: Boolean, vm: EditorViewModel) {
-    val prefs = vm.appPrefs.settings.collectAsState().value
-    Foldout(if (fx) "pp/fxbar" else "pp/mobar", if (fx) "Shown on the effect bars" else "Shown on the motion bars", Icons.Filled.Tune, defaultOpen = false) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            @Composable
-            fun chip(label: String, on: Boolean, toggle: () -> Unit) =
-                FilterChip(on, toggle, label = { Text((if (on) "✓ " else "") + label, fontSize = 12.sp) }, modifier = Modifier.height(34.dp))
-            if (fx) com.subspace.stickerlab.data.FxBarItem.entries.forEach { i -> chip(i.label, prefs.shows(i)) { vm.appPrefs.update { it.toggled(i) } } }
-            else com.subspace.stickerlab.data.MotionBarItem.entries.forEach { i -> chip(i.label, prefs.shows(i)) { vm.appPrefs.update { it.toggled(i) } } }
-        }
-        Hint(
-            if (fx) "For all effects. Colors: the effect's colors as stripes. Camera static: the camera does not move the effect. A hidden blend mode, opacity or on / off moves into the effect's Mixing settings."
-            else "For all motions. Amount: the motion's main setting as a small slider.",
-        )
-    }
-}
-
-private const val LINK_INFO = "Copy puts the value into its own clipboard slot (numbers, colors, texts, anchors, effects, motion, " +
-    "particles and links each have one). Link = this value follows the copied one live."
-
-/** Settings of the link that drives a value: curve, factor, offset, range, on / off; copy and remove. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LinkEditor(l: PropLink, doc: AnimDoc, vm: EditorViewModel, direct: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Filled.Link, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
-        Spacer(Modifier.width(6.dp))
-        Text(
-            (if (direct) "Follows " else "Part of a link from ") + Props.label(doc, l.source),
-            Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.tertiary,
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
-        MiniButton(Icons.Filled.ContentCopy, "Copy link with its settings") { vm.copyLink(l) }
-        MiniButton(Icons.Filled.LinkOff, "Remove link", tint = DANGER) { vm.removeLink(l.id) }
-    }
-    CompactToggle("Link active", l.enabled) { v -> vm.updateLink(l.id) { it.copy(enabled = v) } }
-    when (l.kind) {
-        LinkKind.VALUE -> {
-            Text("Curve", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
-            com.subspace.stickerlab.ui.common.ChoiceBar(LinkCurve.entries.toList(), { it == l.curve }, { it.label }) { c -> vm.updateLink(l.id) { it.copy(curve = c) } }
-            CompactToggle("Map to this value's range", l.remap) { v -> vm.updateLink(l.id) { it.copy(remap = v) } }
-            val span = Props.spec(doc, l.target)?.span ?: 1f
-            CompactSlider("Factor", l.factor, -4f..4f, 1f, { v -> vm.updateLink(l.id, live = true) { it.copy(factor = v) } }, vm::commit, track = LabTracks.Speed)
-            CompactSlider("Offset", l.offset, -span..span, 0f, { v -> vm.updateLink(l.id, live = true) { it.copy(offset = v) } }, vm::commit, track = Tracks.Plain)
-            Hint("Target = curve(source) × factor + offset. \"Up & down\" makes the target rise and fall over the source's range.")
-        }
-        LinkKind.EFFECT, LinkKind.MOTION -> CompactToggle(
-            if (l.kind == LinkKind.EFFECT) "Also blend, opacity, anchor and area" else "Also the pivots (anchors)", l.withBlend,
-        ) { v -> vm.updateLink(l.id) { it.copy(withBlend = v) } }
-        else -> {}
-    }
-    HorizontalDivider(Modifier.padding(vertical = 4.dp))
 }
 
 /**
- * The number at [path] typed in, not held to the slider: any value goes (past the usual range
- * too, at your own risk). Below it the recommended range of [spec] and a reset to its default.
+ * A node's (or node group's) property panel squeezed into a small window: only copy, paste, rename and delete ([actions], as in the panel).
+ * A tap on the card's … opens it, holding the … the panel itself.
  */
 @Composable
-private fun ValueRow(path: String, now: Float, spec: com.subspace.stickerlab.data.ParamSpec?, vm: EditorViewModel) {
-    val int = spec?.kind == ParamKind.INT
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-        NumberBox("Value", now, int, Modifier.weight(1f)) { vm.setNumber(path, it) }
-        if (spec != null) {
-            Spacer(Modifier.width(6.dp))
-            TextButton(onClick = { vm.setNumber(path, spec.default) }, enabled = now != spec.default) { Text("Reset", fontSize = 12.sp) }
-        }
-    }
-    if (spec != null) {
-        val f = spec.format ?: if (int) "%.0f" else "%.2f"
-        val out = now < spec.min || now > spec.max
-        Text(
-            "Recommended: " + f.format(spec.min) + " … " + f.format(spec.max) + " · default " + f.format(spec.default) +
-                if (out) " · past the recommended range" else "",
-            fontSize = 11.sp,
-            color = if (out) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
-        )
+internal fun NodePropertyPopup(title: String, actions: List<NodeAction>, landscape: Boolean, onOpenPanel: () -> Unit, onClose: () -> Unit, from: Rect? = null) {
+    if (actions.isEmpty()) { LaunchedEffect(Unit) { onClose() }; return }
+    val copy = actions.firstOrNull { it.label == "Node" && it.paste != null }
+    val shown = listOfNotNull(
+        copy?.let { NodeAction("Copy", Icons.Filled.ContentCopy, ACT_COPY, enabled = it.enabled, run = it.run) },
+        copy?.let { NodeAction("Paste", Icons.Filled.ContentPaste, ACT_COPY, enabled = it.canPaste, run = it.paste!!) },
+        actions.firstOrNull { it.inTitle }?.let { NodeAction(it.label, it.icon) { onClose(); it.run() } },
+        actions.firstOrNull { it.label == "Delete" }?.let { NodeAction(it.label, it.icon, it.tint) { onClose(); it.run() } },
+    )
+    PropertyPopup(title, landscape, onOpenPanel, onClose, maxWidth = 250.dp, share = 0.95f, from = from) {
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { shown.forEach { a -> LabeledAction(a, Modifier.weight(1f), a.run) } }
     }
 }

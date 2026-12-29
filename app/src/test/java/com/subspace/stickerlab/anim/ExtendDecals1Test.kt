@@ -30,26 +30,26 @@ SLEEPY_LIDS EYELASHES FACE_GEMS NOSEBLEED BEARD BUCK_TEETH SHOCK_MOUTH CAT_MOUTH
 JESTER_HAT BERET FEZ STRAW_HAT HARD_HAT NINJA_HEADBAND SPACE_HELMET FOX_EARS DINO_SPIKES HEAD_SPROUT ELF_EARS ROUND_GLASSES 
 STAR_GLASSES SKI_GOGGLES HERO_MASK VR_HEADSET PEARL_NECKLACE SCARF NECKTIE NECK_BANDANA HOOP_EARRINGS LOLLIPOP SNORKEL MEDAL 
 CHOKER EAR_FLOWER
-""".trim().split(Regex("\\s+")).map { ModType.valueOf(it) }
+""".trim().split(Regex("\\s+")).map { EffectType.valueOf(it) }
 
     private val n = 24
     private val size = 128
 
-    private fun shot(m: VisualMod, i: Int): IntArray {
+    private fun shot(m: Effect, i: Int): IntArray {
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = n), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.4f), mods = listOf(m)),
         ))
         LayerCache.clear(); LayerHistory.clear()
-        val out: Bitmap = FrameRenderer(size, allowGpu = false).render(StickerSource { null }, d, i, n)
+        val out: Bitmap = FrameRenderer(size, allowGpu = false).render(ImageSource { null }, d, i, n)
         return IntArray(size * size).also { out.getPixels(it, 0, size, 0, 0, size, size) }
     }
 
-    private fun added(t: ModType) = VisualMod.create(t).copy(id = "m")
-    private fun VisualMod.with(vararg kv: Pair<String, Float>) = copy(params = params + kv)
+    private fun added(t: EffectType) = Effect.create(t).copy(id = "m")
+    private fun Effect.with(vararg kv: Pair<String, Float>) = copy(params = params + kv)
 
     private val frames = intArrayOf(1, 3, 7, 11, 17, 23)
 
-    private fun differs(a: VisualMod, b: VisualMod) = frames.any { !shot(a, it).contentEquals(shot(b, it)) }
+    private fun differs(a: Effect, b: Effect) = frames.any { !shot(a, it).contentEquals(shot(b, it)) }
 
     /** Writes a hash of every effect as added, to compare two builds. */
     @Test fun plainHashes() {
@@ -58,9 +58,9 @@ CHOKER EAR_FLOWER
     }
 
     /** What a setting needs beside it to show. */
-    private fun needs(t: ModType, key: String): Array<Pair<String, Float>> = when {
-        t in setOf(ModType.XP_POPUP, ModType.PAPER_CLIP) && key == "gap" || t == ModType.KISS_MARK && key == "seed" -> arrayOf("count" to 4f)
-        t == ModType.LOW_BATTERY && key == "level" -> arrayOf("speed" to 0f)
+    private fun needs(t: EffectType, key: String): Array<Pair<String, Float>> = when {
+        t in setOf(EffectType.XP_POPUP, EffectType.PAPER_CLIP) && key == "gap" || t == EffectType.KISS_MARK && key == "seed" -> arrayOf("count" to 4f)
+        t == EffectType.LOW_BATTERY && key == "level" -> arrayOf("speed" to 0f)
         else -> emptyArray()
     }
 

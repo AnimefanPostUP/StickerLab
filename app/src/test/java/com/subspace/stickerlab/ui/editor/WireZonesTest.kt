@@ -2,8 +2,8 @@ package com.subspace.stickerlab.ui.editor
 
 import android.os.SystemClock
 import android.view.MotionEvent
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,11 +25,11 @@ class WireZonesTest : RealEditor() {
         var c = root.findViewById<android.view.View>(android.R.id.content).context
         while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
         val vm = androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java]
-        vm.editSel { e -> e.copy(mods = listOf(VisualMod.create(ModType.NODE_FX))) }; idle(20)
+        vm.editSel { e -> e.copy(mods = listOf(Effect.create(EffectType.NODE_FX))) }; idle(20)
         click("Edit nodes"); idle(30)
         val fit = find("Fit all").boundsInRoot
         val right = root.width.toFloat(); val top = fit.top - 18f
-        val out = find("Image").boundsInRoot.let { androidx.compose.ui.geometry.Offset(it.right + 16f, it.center.y) }
+        val out = nodes().filter { text(it) == "Image" && it.boundsInRoot.top > fit.bottom }.minBy { it.boundsInRoot.left }.boundsInRoot.let { androidx.compose.ui.geometry.Offset(it.right + 16f, it.center.y) }
         fun wireTo(x: Float, y: Float, name: String) {
             t0 = SystemClock.uptimeMillis()
             send(MotionEvent.ACTION_DOWN, out.x, out.y); idle(20)

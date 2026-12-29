@@ -7,9 +7,9 @@ import android.graphics.PointF
 import android.graphics.RectF
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -47,16 +47,16 @@ class EffectNodesTest {
     }
 
     private fun render(g: NodeGraph, params: Map<String, Float> = emptyMap(), colors: Map<String, Int> = emptyMap()): IntArray {
-        val m = VisualMod("m", ModType.NODE_FX, graph = g, params = params.mapKeys { "n.${it.key}" }, colors = colors.mapKeys { "n.${it.key}" })
+        val m = Effect("m", EffectType.NODE_FX, graph = g, params = params.mapKeys { "n.${it.key}" }, colors = colors.mapKeys { "n.${it.key}" })
         val plan = NodePlans.of(g, m)
         assertEquals("$params", emptyMap<String, String>(), plan.errors)
         if (plan.outImg < 0) {
             val src = NodeAgsl.build(plan, plan.code(plan.out)).src
             assertTrue("shader", "NaN" !in src && "Infinity" !in src && src.length < 60_000)
         }
-        val ctx = ModContext(size, size, 0.2f, size.toFloat(), BitmapLayer(picture.copy(Bitmap.Config.ARGB_8888, true)), PointF(60f, 60f), 45f, RectF(15f, 15f, 105f, 105f))
+        val ctx = EffectContext(size, size, 0.2f, size.toFloat(), BitmapLayer(picture.copy(Bitmap.Config.ARGB_8888, true)), PointF(60f, 60f), 45f, RectF(15f, 15f, 105f, 105f))
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+        EffectRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
         return IntArray(size * size).also { out.getPixels(it, 0, size, 0, 0, size, size) }
     }
 

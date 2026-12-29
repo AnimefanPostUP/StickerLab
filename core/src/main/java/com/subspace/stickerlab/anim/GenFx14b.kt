@@ -1,8 +1,8 @@
 package com.subspace.stickerlab.anim
 
 import android.graphics.Matrix
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -58,12 +58,12 @@ internal fun Gx.focusAt(): FloatArray {
 }
 
 fun GenReg.fourteenthFxB() {
-    val M = ModGroup.MATERIAL
-    val D = ModGroup.DISTORT
+    val M = EffectGroup.MATERIAL
+    val D = EffectGroup.DISTORT
 
     // ---- natural & worn (continued) ------------------------------------------------------------------
     fx(
-        ModType.GRANITE, "Granite", M,
+        EffectType.GRANITE, "Granite", M,
         "Polished speckled granite: black, white and pink grains over grey, keeping the picture's shading.",
         listOf(amount(def = 0.85f), size("Grain size", 0.3f), f("tint", "Keep color", 0f, 1f, 0.25f, TrackHint.OPACITY), seed(),
             f("flecks", "Flecks", 0f, 2.5f, 1f, TrackHint.NOISE, "×%.2f"), n("stretch", "Stretched grain", 1, 8, 1, TrackHint.WIDTH)),
@@ -87,7 +87,7 @@ fun GenReg.fourteenthFxB() {
         colors = listOf(col("color", "Stone", 0xFF8E8E93), col("dark", "Dark flecks", 0xFF1A1A1C), col("light", "Light flecks", 0xFFF2EEE8), col("third", "Colored flecks", 0xFFC9928A)),
     )
     fx(
-        ModType.CONCRETE, "Concrete", M,
+        EffectType.CONCRETE, "Concrete", M,
         "Rough grey concrete with stains, small air holes and the picture's shading.",
         listOf(amount(def = 0.85f), size("Pore size", 0.3f), f("stain", "Stains", 0f, 1f, 0.5f, TrackHint.OPACITY), seed(),
             f("holes", "Air holes", 0f, 0.7f, 0.1f, TrackHint.NOISE), ch("seams", "Seams", 0, "None", "Boards", "Slabs"), f("seamSize", "Seam spacing", 0.05f, 0.6f, 0.2f, TrackHint.WIDTH).copy(visible = { k -> k("seams") > 0f })),
@@ -113,7 +113,7 @@ fun GenReg.fourteenthFxB() {
         colors = listOf(col("color", "Concrete", 0xFFA3A19C)),
     )
     fx(
-        ModType.TREE_BARK, "Tree bark", M,
+        EffectType.TREE_BARK, "Tree bark", M,
         "Rough tree bark with deep vertical cracks between ridges, keeping the picture's shading.",
         listOf(amount(def = 0.85f), size("Ridge size", 0.35f), f("deep", "Crack depth", 0f, 1f, 0.6f, TrackHint.CONTRAST), seed(),
             ang(label = "Grain turned", def = 0f), f("long", "Ridge length", 0.2f, 4f, 1f, TrackHint.HEIGHT, "×%.2f"), b("own", "Own crack color", false)),
@@ -131,7 +131,7 @@ fun GenReg.fourteenthFxB() {
         colors = listOf(col("color", "Bark", 0xFF7A5536), col("crack", "Cracks", 0xFF3F5E2A)),
     )
     fx(
-        ModType.SCALES, "Scales", M,
+        EffectType.SCALES, "Scales", M,
         "Covered in overlapping round scales like a fish or a dragon, a shimmer rolling across them.",
         listOf(amount(def = 0.75f), size("Scale size", 0.35f), f("irid", "Shimmer", 0f, 1f, 0.5f, TrackHint.OPACITY), speed("Shimmers / loop", 0, 6, 1),
             ch("lay", "Scales lie", 0, "Down", "Up"), f("depth", "Depth", 0f, 2f, 1f, TrackHint.CONTRAST, "×%.2f"), b("own", "Own scale color", false)),
@@ -164,7 +164,7 @@ fun GenReg.fourteenthFxB() {
         colors = listOf(col("color", "Scales", 0xFF2FA98C)),
     )
     fx(
-        ModType.FUR, "Fur", M,
+        EffectType.FUR, "Fur", M,
         "Soft fur grows out all around the edge and over the element, swaying gently.",
         listOf(size("Fur length", 0.4f), f("dense", "Density", 0f, 1f, 0.6f), speed("Sways / loop", 0, 6, 1), seed(),
             f("thick", "Hair width", 0.5f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("sway", "Sway", 0f, 5f, 1f, TrackHint.NOISE, "×%.2f").copy(visible = { k -> k("speed") > 0f }), b("two", "Own tip color", false)),
@@ -210,7 +210,7 @@ fun GenReg.fourteenthFxB() {
 
     // ---- smear & fade --------------------------------------------------------------------------------
     fx(
-        ModType.SMUDGE, "Finger smudge", D,
+        EffectType.SMUDGE, "Finger smudge", D,
         "A finger swipes across the element and smudges the paint along its path, then it settles back.",
         listOf(ang(def = 0f), size("Finger width", 0.4f), f("length", "Smear length", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Swipes / loop", 1, 4, 1),
             n("fingers", "Fingers", 1, 4, 1, TrackHint.PLAIN), f("wavy", "Wavy path", 0f, 1f, 0f, TrackHint.NOISE)),
@@ -236,7 +236,7 @@ fun GenReg.fourteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.BURST_SMEAR, "Burst smear", D,
+        EffectType.BURST_SMEAR, "Burst smear", D,
         "The edges smear outward in streaks from the center, as if the element blasts toward you.",
         listOf(f("length", "Smear length", 0f, 1f, 0.5f, TrackHint.WIDTH), f("spiky", "Spikiness", 0f, 1f, 0.6f, TrackHint.NOISE), speed("Pulses / loop", 0, 8, 1), seed(),
             n("rays", "Streaks", 8, 360, 90, TrackHint.PLAIN), b("own", "Own smear color", false)),
@@ -269,7 +269,7 @@ fun GenReg.fourteenthFxB() {
         colors = listOf(col("color", "Smear", 0xFFFFC02E)),
     )
     fx(
-        ModType.SWIRL_SMEAR, "Swirl smear", D,
+        EffectType.SWIRL_SMEAR, "Swirl smear", D,
         "The edges smear around in circles behind the element, like it spins fast.",
         listOf(f("length", "Smear angle", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Spin", -6, 6, 1), seed(),
             f("ring", "Streak width", 0.3f, 8f, 1f, TrackHint.WIDTH, "×%.2f"), f("uneven", "Uneven streaks", 0f, 1f, 0.55f, TrackHint.NOISE), b("own", "Own smear color", false)),
@@ -299,7 +299,7 @@ fun GenReg.fourteenthFxB() {
         colors = listOf(col("color", "Smear", 0xFFFFC02E)),
     )
     fx(
-        ModType.FRAYED_EDGES, "Frayed edges", D,
+        EffectType.FRAYED_EDGES, "Frayed edges", D,
         "Loose threads hang out of the edges sideways and up and down, like frayed fabric, waving a little.",
         listOf(f("length", "Thread length", 0f, 1f, 0.45f, TrackHint.WIDTH), f("dense", "Threads", 0f, 1f, 0.5f), speed("Waves / loop", 0, 6, 1), seed(),
             ch("sides", "Frayed", 0, "All around", "Left and right", "Top and bottom", "Only below"), f("wave", "Waving", 0f, 4f, 1f, TrackHint.NOISE, "×%.2f").copy(visible = { k -> k("speed") > 0f }), b("own", "Own thread color", false)),
@@ -345,7 +345,7 @@ fun GenReg.fourteenthFxB() {
         colors = listOf(col("color", "Threads", 0xFFF4F0E6)),
     )
     fx(
-        ModType.SQUEEGEE, "Squeegee pull", D,
+        EffectType.SQUEEGEE, "Squeegee pull", D,
         "A squeegee blade sweeps across and drags the paint along behind it in streaks, again and again.",
         listOf(ang(def = 0f), f("length", "Drag", 0f, 1f, 0.5f, TrackHint.WIDTH), f("streaks", "Streaks", 0f, 1f, 0.5f, TrackHint.NOISE), speed("Pulls / loop", 1, 4, 1), seed(),
             f("grain", "Streak width", 0.4f, 10f, 1f, TrackHint.WIDTH, "×%.2f"), f("bend", "Blade bend", -1f, 1f, 0f, TrackHint.WIDTH)),
@@ -368,7 +368,7 @@ fun GenReg.fourteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.FEATHER_EDGES, "Feathered edges", D,
+        EffectType.FEATHER_EDGES, "Feathered edges", D,
         "The edges fade out softly into wisps that drift and breathe.",
         listOf(size("Feather", 0.4f), f("wisps", "Wisps", 0f, 1f, 0.5f, TrackHint.NOISE), speed("Breaths / loop", 0, 6, 1),
             ch("side", "Fades", 0, "All around", "Top", "Bottom", "Left", "Right"), f("grain", "Wisp size", 0.3f, 6f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> k("wisps") > 0f })),
@@ -391,7 +391,7 @@ fun GenReg.fourteenthFxB() {
         },
     )
     fx(
-        ModType.RAIN_WASH, "Rain wash", D,
+        EffectType.RAIN_WASH, "Rain wash", D,
         "Wet colors run down in thin streaks, sliding down and back like rain washing over paint.",
         listOf(f("length", "Run length", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("dense", "Streaks", 0f, 1f, 0.45f), size("Streak width", 0.2f), speed("Runs / loop", 1, 6, 1), seed(),
             ch("dir", "Runs", 0, "Down", "Up", "Right", "Left"), f("wavy", "Wavy streaks", 0f, 1f, 0f, TrackHint.NOISE)),
@@ -411,7 +411,7 @@ fun GenReg.fourteenthFxB() {
 
     // ---- mirror & repeat -----------------------------------------------------------------------------
     fx(
-        ModType.CARD_FAN, "Card fan", D,
+        EffectType.CARD_FAN, "Card fan", D,
         "Copies fan out behind the element like a hand of cards, opening and closing.",
         listOf(n("count", "Copies", 1, 6, 3, TrackHint.PLAIN), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Fans / loop", 0, 6, 1), ch("pivot", "Held at", 0, "Bottom", "Top"), f("shade", "Darkening", 0f, 0.16f, 0.12f)),
         draw { c, p ->
@@ -427,7 +427,7 @@ fun GenReg.fourteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.SPIRAL_CLONES, "Spiral copies", D,
+        EffectType.SPIRAL_CLONES, "Spiral copies", D,
         "Smaller and smaller copies curl inward along a spiral that slowly turns.",
         listOf(n("count", "Copies", 2, 12, 6, TrackHint.PLAIN), f("twist", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Turns / loop", -4, 4, 1), f("radius", "Spiral size", 0.5f, 3f, 1.5f, TrackHint.WIDTH), f("shrink", "Shrinking", 0f, 0.9f, 0.65f)),
         draw { c, p ->
@@ -446,7 +446,7 @@ fun GenReg.fourteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.PARADE, "Parade", D,
+        EffectType.PARADE, "Parade", D,
         "A line of small copies hops along behind the element, marching across the frame.",
         listOf(size("Copy size", 0.45f), f("gap", "Spacing", 0f, 1f, 0.4f, TrackHint.WIDTH), ch("dir", "Marching", 0, "Right", "Left"), speed("Steps / loop", 1, 6, 1), f("hop", "Hop height", 0f, 4f, 1f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -467,7 +467,7 @@ fun GenReg.fourteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.MIRROR_GRID, "Mirror room", D,
+        EffectType.MIRROR_GRID, "Mirror room", D,
         "The element repeated in every direction, each neighbor mirrored, fading into the distance.",
         listOf(f("gap", "Gap", 0f, 1f, 0.1f, TrackHint.WIDTH), f("fade", "Fade", 0f, 1f, 0.4f, TrackHint.OPACITY), speed("Scrolls / loop", -3, 3, 0), b("mirror", "Mirror neighbors", true)),
         draw { c, p ->
@@ -489,7 +489,7 @@ fun GenReg.fourteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.NESTED_COPIES, "Nesting dolls", D,
+        EffectType.NESTED_COPIES, "Nesting dolls", D,
         "Bigger flat-colored copies nest behind the element in layers, each breathing in turn.",
         listOf(n("count", "Layers", 1, 6, 3, TrackHint.PLAIN), f("gap", "Layer size", 0f, 1f, 0.35f, TrackHint.WIDTH), speed("Breaths / loop", 0, 6, 1), f("detail", "Art showing through", 0f, 1f, 0.15f)),
         draw { c, p ->
@@ -505,7 +505,7 @@ fun GenReg.fourteenthFxB() {
         colors = listOf(col("a", "First", 0xFFFF6FA8), col("b", "Second", 0xFFFFD84A)), clip = false,
     )
     fx(
-        ModType.MANDALA_COPIES, "Mandala", D,
+        EffectType.MANDALA_COPIES, "Mandala", D,
         "Small copies set in a ring around the element, each turned outward like petals, the ring slowly turning.",
         listOf(n("count", "Petals", 3, 16, 8, TrackHint.PLAIN), size("Petal size", 0.45f), f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Turns / loop", -4, 4, 1), ch("facing", "Petals face", 0, "Outward", "Upright", "Inward")),
         draw { c, p ->
@@ -523,7 +523,7 @@ fun GenReg.fourteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.STICKER_BOMB, "Sticker bomb", D,
+        EffectType.STICKER_BOMB, "Sticker bomb", D,
         "Copies of the element, each with a white sticker edge, pop up scattered all over the frame behind it.",
         listOf(n("count", "Stickers", 3, 40, 14, TrackHint.PLAIN), size("Sticker size", 0.4f), speed("Pops / loop", 0, 4, 1), seed(), f("edge", "Edge width", 0f, 0.3f, 0.08f, TrackHint.WIDTH), f("tilt", "Tilt", 0f, 360f, 80f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -546,7 +546,7 @@ fun GenReg.fourteenthFxB() {
 
     // ---- blur & echoes -------------------------------------------------------------------------------
     fx(
-        ModType.JITTER_BLUR, "Shaky blur", D,
+        EffectType.JITTER_BLUR, "Shaky blur", D,
         "A streaky motion blur whose direction and length jump on every beat, like a long exposure with shaky hands.",
         listOf(amount("Blur", 0.5f), speed("Jumps / loop", 1, 24, 6), seed(),
             ang(label = "Direction", def = 0f), f("spread", "Direction jumps", 0f, 1f, 1f, TrackHint.NOISE), f("vary", "Length jumps", 0f, 1f, 0.7f, TrackHint.NOISE)),
@@ -571,7 +571,7 @@ fun GenReg.fourteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.BOKEH_BLUR, "Bokeh blur", D,
+        EffectType.BOKEH_BLUR, "Bokeh blur", D,
         "Thrown out of focus: the picture softens and its bright spots bloom into glowing round discs.",
         listOf(amount("Blur", 0.55f), size("Disc size", 0.4f), f("thresh", "Bright spots", 0f, 1f, 0.5f), speed("Shimmers / loop", 0, 6, 1),
             ch("shape", "Discs", 0, "Round", "Square", "Diamond", "Hexagon"), f("bright", "Brightness", 0f, 1.5f, 0.35f, TrackHint.EXPOSURE), b("own", "Own disc color", false)),
@@ -608,7 +608,7 @@ fun GenReg.fourteenthFxB() {
         colors = listOf(col("color", "Discs", 0xFFFFC46B)),
     )
     fx(
-        ModType.BLUR_WAVE, "Blur wave", D,
+        EffectType.BLUR_WAVE, "Blur wave", D,
         "Bands of blur roll across the element, sharp and soft in turn.",
         listOf(amount("Blur", 0.55f), ang(def = 30f), size("Band size", 0.4f), speed("Waves / loop", -6, 6, 1),
             ch("shape", "Bands", 0, "Straight", "Rings"), f("hard", "Band edges", 1f, 10f, 1f, TrackHint.SOFTNESS, "×%.1f"), f("bias", "Sharp or blurred", -1f, 1f, 0f, TrackHint.WIDTH)),
@@ -627,7 +627,7 @@ fun GenReg.fourteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.SCATTER_BLUR, "Scatter blur", D,
+        EffectType.SCATTER_BLUR, "Scatter blur", D,
         "Every pixel jumps a little at random, like seen through frosted glass, sparkling as it changes.",
         listOf(amount("Scatter", 0.5f), speed("Changes / loop", 0, 24, 8), seed(),
             ch("way", "Jumps", 0, "All ways", "Sideways", "Up and down"), f("grain", "Block size", 0f, 1f, 0f, TrackHint.WIDTH)),
@@ -642,7 +642,7 @@ fun GenReg.fourteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.FOCUS_SPOT, "Roaming focus", D,
+        EffectType.FOCUS_SPOT, "Roaming focus", D,
         "Everything is blurred except a sharp round spot that wanders around the element.",
         listOf(amount("Blur", 0.6f), size("Spot size", 0.4f), speed("Rounds / loop", 1, 4, 1),
             ch("path", "Spot moves", 0, "Wandering", "In a circle", "Side to side", "Up and down"), ch("shape", "Spot shape", 0, "Round", "Square", "Diamond", "Hexagon"), f("soft", "Soft edge", 0.02f, 1f, 0.3f, TrackHint.SOFTNESS), b("flip", "Blur inside instead", false)),
@@ -660,7 +660,7 @@ fun GenReg.fourteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.CHROMA_BLUR, "Color blur", D,
+        EffectType.CHROMA_BLUR, "Color blur", D,
         "Red, green and blue each blur by a different amount, so soft color fringes breathe around the shapes.",
         listOf(amount("Blur", 0.5f), speed("Breaths / loop", 0, 6, 1),
             f("red", "Red", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("green", "Green", 0f, 8f, 1f, TrackHint.WIDTH, "×%.2f"), f("blue", "Blue", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),

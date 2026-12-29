@@ -1,8 +1,8 @@
 package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.ColorSpec
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.floor
@@ -54,9 +54,9 @@ internal val SKIN_TONES = arrayOf(
 )
 
 /** A gradient map with [stops] (dark to light) that user colors can change; [mode] adds a per-ramp behavior. */
-private fun GenReg.rampFx(type: ModType, label: String, desc: String, stops: List<Pair<String, Long>>, mode: Int) {
+private fun GenReg.rampFx(type: EffectType, label: String, desc: String, stops: List<Pair<String, Long>>, mode: Int) {
     fx(
-        type, label, ModGroup.COLOR, desc,
+        type, label, EffectGroup.COLOR, desc,
         listOf(amount("Strength", 1f), f("shift", "Shift", -0.5f, 0.5f, 0f, TrackHint.EXPOSURE), speed("Flow / loop", -4, 4, 0),
             b("flip", "Dark and light swapped", false), n("steps", "Color steps (1 = smooth)", 1, 12, 1, TrackHint.PLAIN)) + slope("Slides along the element") +
             (RAMP_TEXTURE[mode]?.let { listOf(f("texture", it, 0f, 3f, 1f, TrackHint.NOISE, "×%.1f")) } ?: emptyList()),
@@ -97,47 +97,47 @@ private fun GenReg.rampFx(type: ModType, label: String, desc: String, stops: Lis
 internal fun spiralArms(scale: Float) = (4f / scale).roundToInt().coerceIn(1, 12)
 
 fun GenReg.color2Fx() {
-    val C = ModGroup.COLOR
+    val C = EffectGroup.COLOR
 
     rampFx(
-        ModType.HEAT_MAP, "Heat map", "Brightness becomes a thermal-camera ramp from deep blue through red to white.",
+        EffectType.HEAT_MAP, "Heat map", "Brightness becomes a thermal-camera ramp from deep blue through red to white.",
         listOf("Cold" to 0xFF0A1A7A, "Cool" to 0xFF7A1FA2, "Warm" to 0xFFE53012, "Hot" to 0xFFFFB020, "White hot" to 0xFFFFFFF0), RM_PLAIN,
     )
     rampFx(
-        ModType.SUNSET_RAMP, "Sunset ramp", "Dark to light becomes purple, magenta, orange and pale yellow.",
+        EffectType.SUNSET_RAMP, "Sunset ramp", "Dark to light becomes purple, magenta, orange and pale yellow.",
         listOf("Dark" to 0xFF2A0F55, "Low" to 0xFFC2288F, "Mid" to 0xFFFF7A2E, "Light" to 0xFFFFF0A8), RM_PLAIN,
     )
     rampFx(
-        ModType.OCEAN_RAMP, "Ocean ramp", "Dark to light becomes navy, teal, aqua and foam white; light ripples slowly across it.",
+        EffectType.OCEAN_RAMP, "Ocean ramp", "Dark to light becomes navy, teal, aqua and foam white; light ripples slowly across it.",
         listOf("Deep" to 0xFF04193F, "Teal" to 0xFF0E7490, "Aqua" to 0xFF36D6D0, "Foam" to 0xFFF2FFFC), RM_SHIMMER,
     )
     rampFx(
-        ModType.FOREST_RAMP, "Forest ramp", "Dark to light becomes deep green, moss, lime and cream with a dappled leaf-shade texture.",
+        EffectType.FOREST_RAMP, "Forest ramp", "Dark to light becomes deep green, moss, lime and cream with a dappled leaf-shade texture.",
         listOf("Deep" to 0xFF05220F, "Moss" to 0xFF3E6B22, "Lime" to 0xFF9BD13A, "Cream" to 0xFFFFF6D0), RM_DAPPLE,
     )
     rampFx(
-        ModType.CANDY_RAMP, "Candy ramp", "A soft pink, cyan and yellow ramp with silky transitions.",
+        EffectType.CANDY_RAMP, "Candy ramp", "A soft pink, cyan and yellow ramp with silky transitions.",
         listOf("Shadow" to 0xFFFF5FA8, "Mid" to 0xFF54E0F0, "Light" to 0xFFFFF27A), RM_SMOOTH,
     )
     rampFx(
-        ModType.EMBER_RAMP, "Ember ramp", "Black, dull red, orange and yellow-white, flickering like a glowing coal.",
+        EffectType.EMBER_RAMP, "Ember ramp", "Black, dull red, orange and yellow-white, flickering like a glowing coal.",
         listOf("Ash" to 0xFF0A0504, "Dull red" to 0xFF7A1208, "Orange" to 0xFFFF7A14, "Hot" to 0xFFFFF0B0), RM_FLICKER,
     )
     rampFx(
-        ModType.ICE_RAMP, "Ice ramp", "Navy, pale blue and white, with glints sparkling in the highlights.",
+        EffectType.ICE_RAMP, "Ice ramp", "Navy, pale blue and white, with glints sparkling in the highlights.",
         listOf("Deep" to 0xFF0B1B52, "Pale" to 0xFF9CCBF0, "White" to 0xFFF6FBFF), RM_SPARKLE,
     )
     rampFx(
-        ModType.TOXIC_RAMP, "Toxic ramp", "Black, acid green and fluorescent yellow with glowing waves running through it.",
+        EffectType.TOXIC_RAMP, "Toxic ramp", "Black, acid green and fluorescent yellow with glowing waves running through it.",
         listOf("Black" to 0xFF020802, "Acid" to 0xFF38E01A, "Fluo" to 0xFFF4FF3A), RM_WAVE,
     )
     rampFx(
-        ModType.VAMPIRE_RAMP, "Vampire ramp", "Deep blacks, blood red and bone white; high contrast.",
+        EffectType.VAMPIRE_RAMP, "Vampire ramp", "Deep blacks, blood red and bone white; high contrast.",
         listOf("Black" to 0xFF050205, "Blood" to 0xFF9A0A1A, "Bone" to 0xFFF2EBDD), RM_DEEP,
     )
 
     fx(
-        ModType.GOLD_SILVER_RAMP, "Gold silver ramp", C, "Shadows turn silver and highlights gold; the split point sweeps back and forth.",
+        EffectType.GOLD_SILVER_RAMP, "Gold silver ramp", C, "Shadows turn silver and highlights gold; the split point sweeps back and forth.",
         listOf(amount("Strength", 1f), f("split", "Split point", 0.2f, 0.8f, 0.5f, TrackHint.EXPOSURE), speed("Sweeps / loop", 0, 6, 1),
             f("blend", "Soft split", 0.005f, 0.4f, 0.04f, TrackHint.SOFTNESS), b("flip", "Gold in the shadows", false)) + slope("Split slants"),
         recolor {
@@ -159,7 +159,7 @@ fun GenReg.color2Fx() {
     )
 
     fx(
-        ModType.ROTATING_RAMP, "Rotating ramp", C, "A gradient map whose stops slide around the ramp in a loop.",
+        EffectType.ROTATING_RAMP, "Rotating ramp", C, "A gradient map whose stops slide around the ramp in a loop.",
         listOf(amount("Strength", 1f), f("spread", "Spread", 0.25f, 2f, 1f, TrackHint.WIDTH), speed("Rotations / loop", -4, 4, 1),
             n("steps", "Color steps (1 = smooth)", 1, 12, 1, TrackHint.PLAIN)) + slope("Slides along the element"),
         recolor {
@@ -177,7 +177,7 @@ fun GenReg.color2Fx() {
     )
 
     fx(
-        ModType.RAMP_BY_POSITION, "Ramp by position", C, "Two gradient maps (warm and cool) are used depending on where the pixel is; the border between them can sweep.",
+        EffectType.RAMP_BY_POSITION, "Ramp by position", C, "Two gradient maps (warm and cool) are used depending on where the pixel is; the border between them can sweep.",
         listOf(amount("Strength", 1f), ang("angle", "Direction", 90f).copy(visible = { it("shape") < 0.5f }), f("spread", "Blend width", 0.02f, 0.8f, 0.3f, TrackHint.SOFTNESS), speed("Sweeps / loop", 0, 6, 0),
             ch("shape", "Border", 0, "Straight", "Circle", "Square", "Diamond", "Hexagon"), f("wavy", "Wavy border", 0f, 1f, 0f, TrackHint.WIDTH)),
         recolor {
@@ -205,7 +205,7 @@ fun GenReg.color2Fx() {
     )
 
     fx(
-        ModType.THREE_TONE_POSTER, "Three tone poster", C, "Exactly three flat colors by brightness (Shifts: the thresholds drift).",
+        EffectType.THREE_TONE_POSTER, "Three tone poster", C, "Exactly three flat colors by brightness (Shifts: the thresholds drift).",
         listOf(
             amount("Strength", 1f), f("low", "Dark / mid split", 0.05f, 0.7f, 0.33f, TrackHint.EXPOSURE),
             f("high", "Mid / light split", 0.3f, 0.95f, 0.66f, TrackHint.EXPOSURE), soft(0.1f), speed("Drifts / loop", 0, 6, 0),
@@ -230,7 +230,7 @@ fun GenReg.color2Fx() {
     )
 
     fx(
-        ModType.FIVE_TONE_POSTER, "Five tone poster", C, "Five flat brightness bands, each in a color of your palette.",
+        EffectType.FIVE_TONE_POSTER, "Five tone poster", C, "Five flat brightness bands, each in a color of your palette.",
         listOf(amount("Strength", 1f), f("bias", "Brightness bias", -0.3f, 0.3f, 0f, TrackHint.EXPOSURE), soft(0.1f), speed("Cycles / loop", -4, 4, 0),
             b("flip", "Dark and light swapped", false)) + slope("Bands slant"),
         recolor {
@@ -257,7 +257,7 @@ fun GenReg.color2Fx() {
     )
 
     fx(
-        ModType.RAMP_CYCLE_FAST, "Ramp cycle fast", C, "A bright looping gradient map scrolls fast so colors flow through the shapes like liquid.",
+        EffectType.RAMP_CYCLE_FAST, "Ramp cycle fast", C, "A bright looping gradient map scrolls fast so colors flow through the shapes like liquid.",
         listOf(amount("Strength", 1f), f("bands", "Bands", 1f, 6f, 2f, TrackHint.WIDTH), f("swirl", "Swirl", 0f, 1f, 0.3f), speed("Flow / loop", -8, 8, 3),
             ch("pattern", "Swirls run", 0, "Slanted", "In rings", "Around", "In a spiral"), f("scale", "Swirl size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.1f"),
             n("steps", "Color steps (1 = smooth)", 1, 12, 1, TrackHint.PLAIN)),
@@ -282,7 +282,7 @@ fun GenReg.color2Fx() {
     )
 
     fx(
-        ModType.CONTOUR_RAINBOW, "Contour rainbow", C, "Brightness bands are tinted in stacked rainbow stripes with thin contour lines.",
+        EffectType.CONTOUR_RAINBOW, "Contour rainbow", C, "Brightness bands are tinted in stacked rainbow stripes with thin contour lines.",
         listOf(amount("Strength", 0.85f), n("bands", "Bands", 3, 14, 7, TrackHint.PLAIN), f("line", "Contour lines", 0f, 1f, 0.5f), speed("Rotations / loop", -4, 4, 1),
             f("wide", "Line width", 0.03f, 0.45f, 0.12f, TrackHint.WIDTH)) + hueRange(),
         recolor {
@@ -302,7 +302,7 @@ fun GenReg.color2Fx() {
     )
 
     fx(
-        ModType.SKIN_WARMTH, "Skin tone warmth", C, "Only orange-pink, skin-like hues get a warm, healthy boost (Pulses: it breathes).",
+        EffectType.SKIN_WARMTH, "Skin tone warmth", C, "Only orange-pink, skin-like hues get a warm, healthy boost (Pulses: it breathes).",
         listOf(amount("Warmth", 0.6f), f("range", "Hue range", 0.02f, 0.2f, 0.07f, TrackHint.WIDTH), speed("Pulses / loop", 0, 6, 0),
             ch("tone", "Tone", 0, "Warm", "Rosy", "Tanned", "Pale"), f("near", "Skin hue, redder or yellower", -30f, 30f, 0f, TrackHint.HUE, "%+.0f°")),
         recolor {
@@ -325,7 +325,7 @@ fun GenReg.color2Fx() {
     )
 
     fx(
-        ModType.SKY_SWAP, "Sky swap", C, "Blue-ish regions shift to a sunset, night or custom hue (Pulses: it fades in and out).",
+        EffectType.SKY_SWAP, "Sky swap", C, "Blue-ish regions shift to a sunset, night or custom hue (Pulses: it fades in and out).",
         listOf(
             ch("target", "Target", 0, "Sunset", "Night", "Custom", "Pink dawn", "Storm"), amount("Strength", 0.9f),
             f("range", "Hue range", 0.03f, 0.25f, 0.12f, TrackHint.WIDTH), speed("Pulses / loop", 0, 6, 0),
@@ -350,7 +350,7 @@ fun GenReg.color2Fx() {
     )
 
     fx(
-        ModType.FOLIAGE_SWAP, "Foliage swap", C, "Green regions are re-tinted to autumn orange or winter blue (Pulses: seasons change).",
+        EffectType.FOLIAGE_SWAP, "Foliage swap", C, "Green regions are re-tinted to autumn orange or winter blue (Pulses: seasons change).",
         listOf(ch("season", "Season", 0, "Autumn", "Winter", "Custom", "Blossom", "Heather"), amount("Strength", 0.9f), f("range", "Hue range", 0.04f, 0.25f, 0.13f, TrackHint.WIDTH), speed("Pulses / loop", 0, 6, 0),
             f("near", "Replaced hue, yellower or bluer", -60f, 60f, 0f, TrackHint.HUE, "%+.0f°"), f("light", "Brightness", 0.3f, 1.7f, 1f, TrackHint.EXPOSURE, "×%.2f")),
         recolor {
@@ -374,7 +374,7 @@ fun GenReg.color2Fx() {
     )
 
     fx(
-        ModType.ISOLATE_RED, "Isolate red", C, "Everything goes gray except reds, like a classic spot-color photo (Blinks: the gray fades in and out).",
+        EffectType.ISOLATE_RED, "Isolate red", C, "Everything goes gray except reds, like a classic spot-color photo (Blinks: the gray fades in and out).",
         listOf(amount("Gray", 1f, TrackHint.SATURATION), f("tolerance", "Red range", 0.01f, 0.15f, 0.05f, TrackHint.WIDTH), soft(0.3f), speed("Blinks / loop", 0, 6, 0),
             b("invert", "Gray the reds instead", false)) + grayRest(),
         recolor {

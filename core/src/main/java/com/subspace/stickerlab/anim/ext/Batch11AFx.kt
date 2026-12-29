@@ -7,8 +7,8 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -19,9 +19,9 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /*
- * Particle overlays, batch 11A. Ambient swarms and rains are [ModGroup.OVERLAY]: their things wrap at
+ * Particle overlays, batch 11A. Ambient swarms and rains are [EffectGroup.OVERLAY]: their things wrap at
  * the frame's edges ([bK11Tiled], [bK11Wrap]), so the frame-sized tiles a zoomed-out camera sees join
- * without a seam. Bursts and other single things around the element are [ModGroup.REACTION]: drawn once.
+ * without a seam. Bursts and other single things around the element are [EffectGroup.REACTION]: drawn once.
  */
 
 /** Opacity from the "Strength" setting. */
@@ -71,12 +71,12 @@ private fun bK11Petal(path: Path, s: Float) {
 }
 
 internal fun GenReg.batch11AFx() {
-    val O = ModGroup.OVERLAY
-    val K = ModGroup.REACTION
+    val O = EffectGroup.OVERLAY
+    val K = EffectGroup.REACTION
     fun cnt(label: String, def: Int, mx: Int) = n("count", label, 1, mx, def, TrackHint.PLAIN)
 
     fx(
-        ModType.SPORE_CLOUD, "Spore cloud", O,
+        EffectType.SPORE_CLOUD, "Spore cloud", O,
         "Glowing spores puffing out and drifting.",
         listOf(amount(def = 0.8f), cnt("Puffs", 5, 12), size("Puff size", 0.45f), speed("Puffs / loop", 1, 4, 1), seed(),
             n("specks", "Spores per puff", 4, 60, 26, TrackHint.PLAIN), f("reach", "Spread", 0.4f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("rise", "Rise", -1.5f, 3f, 1f, TrackHint.HEIGHT), b("ball", "Puffballs", true),
@@ -122,7 +122,7 @@ internal fun GenReg.batch11AFx() {
         colors = listOf(col("color", "Spores", 0xFF9CF25A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.PIXIE_TRAILS, "Pixie trails", K,
+        EffectType.PIXIE_TRAILS, "Pixie trails", K,
         "Tiny lights looping with glittery tails.",
         listOf(amount(def = 0.85f), cnt("Pixies", 3, 7), f("tail", "Tail", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Laps / loop", 1, 4, 1), seed(),
             f("reach", "Loop size", 0.4f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("hues", "Color difference", 0f, 180f, 67f, TrackHint.HUE, "%.0f°"), b("glitter", "Glitter", true), b("reverse", "Fly the other way", false),
@@ -174,7 +174,7 @@ internal fun GenReg.batch11AFx() {
         anchor = "Center of the loops",
     )
     fx(
-        ModType.LIGHTNING_BUGS, "Lightning bugs swarm", O,
+        EffectType.LIGHTNING_BUGS, "Lightning bugs swarm", O,
         "Many slow blinking insects at dusk.",
         listOf(amount(def = 0.8f), cnt("Bugs", 28, 90), size("Bug size", 0.4f), f("dusk", "Dusk", 0f, 1f, 0.45f, TrackHint.OPACITY), speed("Wanders / loop", 1, 3, 1), seed(),
             n("blinks", "Blinks", 0, 4, 1), f("wander", "Wander distance", 0f, 4f, 1f, TrackHint.WIDTH),
@@ -213,7 +213,7 @@ internal fun GenReg.batch11AFx() {
         colors = listOf(col("color", "Glow", 0xFFD8FF4A), col("night", "Dusk", 0xFF1A1440)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.NEON_DUST, "Neon dust", O,
+        EffectType.NEON_DUST, "Neon dust", O,
         "Colored specks glowing and shimmering.",
         listOf(amount(def = 0.85f), cnt("Specks", 120, 300), size("Speck size", 0.4f), speed("Swirls / loop", 1, 4, 1), seed(),
             ch("shape", "Specks", 0, "Dots", "Stars", "Squares", "Rings"), f("glow", "Glow", 0f, 2f, 1f, TrackHint.OPACITY), f("wander", "Swirl size", 0f, 5f, 1f, TrackHint.WIDTH), n("drift", "Rises / loop", -3, 3, 0),
@@ -251,7 +251,7 @@ internal fun GenReg.batch11AFx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.COIN_SHOWER, "Coin shower", O,
+        EffectType.COIN_SHOWER, "Coin shower", O,
         "Gold coins spinning and bouncing down.",
         listOf(amount(def = 0.9f), cnt("Coins", 18, 60), size("Coin size", 0.45f), f("bounce", "Bounce", 0f, 1f, 0.5f), speed("Falls / loop", 1, 4, 1), seed(),
             ch("face", "Coin face", 0, "Bar", "Star", "Dollar", "Blank"), n("wind", "Drifts sideways", -2, 2, 0), n("spin", "Spins", 0, 4, 1),
@@ -298,7 +298,7 @@ internal fun GenReg.batch11AFx() {
         colors = listOf(col("color", "Coin", 0xFFFFC72E)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.GEM_RAIN, "Gem rain", O,
+        EffectType.GEM_RAIN, "Gem rain", O,
         "Colorful gems falling with glints.",
         listOf(amount(def = 0.9f), cnt("Gems", 20, 60), size("Gem size", 0.45f), speed("Falls / loop", 1, 4, 1), ang("hue", "Hue shift", 0f), seed(),
             ch("cut", "Cut", 0, "Mixed", "Diamond", "Octagon", "Hexagon"), f("variety", "Color variety", 0f, 1f, 1f, TrackHint.HUE), b("rise", "Rise instead", false), n("wind", "Drifts sideways", -2, 2, 0),
@@ -353,7 +353,7 @@ internal fun GenReg.batch11AFx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.PETAL_BURST, "Petal burst", K,
+        EffectType.PETAL_BURST, "Petal burst", K,
         "Petals explode outward from a point.",
         listOf(amount(def = 0.9f), cnt("Petals", 46, 120), size("Petal size", 0.45f), speed("Bursts / loop", 1, 4, 1), seed(),
             ch("shape", "Shape", 0, "Petals", "Leaves", "Hearts"), f("reach", "Reach", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("gravity", "Falls", -1.5f, 3f, 1f, TrackHint.HEIGHT),
@@ -394,7 +394,7 @@ internal fun GenReg.batch11AFx() {
         anchor = "Burst point",
     )
     fx(
-        ModType.STARDUST_SPIRAL, "Star dust spiral", K,
+        EffectType.STARDUST_SPIRAL, "Star dust spiral", K,
         "Particles spiral inward then outward.",
         listOf(amount(def = 0.85f), cnt("Stars", 90, 220), size("Spread", 0.5f), n("arms", "Arms", 1, 6, 3, TrackHint.PLAIN), speed("Breaths / loop", 1, 4, 1), seed(),
             f("wind", "Winding", 0f, 4f, 1.3f), f("flat", "Seen from the side", 0.15f, 1f, 0.8f, TrackHint.HEIGHT), f("star", "Star size", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), b("reverse", "Turn the other way", false),
@@ -433,7 +433,7 @@ internal fun GenReg.batch11AFx() {
         anchor = "Center of the spiral",
     )
     fx(
-        ModType.SMOKE_RINGS_RISE, "Smoke rings rise", K,
+        EffectType.SMOKE_RINGS_RISE, "Smoke rings rise", K,
         "Rings of smoke expanding as they float up.",
         listOf(amount(def = 0.85f), cnt("Rings", 4, 8), size("Ring size", 0.5f), speed("Rises / loop", 1, 3, 1), seed(),
             ang(label = "Direction", def = 0f), f("rise", "Travel", 0f, 2f, 1f, TrackHint.HEIGHT, "×%.2f"), f("flat", "Seen from above", 0.08f, 1f, 0.36f, TrackHint.HEIGHT), f("thick", "Smoke thickness", 0.3f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"),
@@ -480,7 +480,7 @@ internal fun GenReg.batch11AFx() {
         anchor = "Where the rings start",
     )
     fx(
-        ModType.SPARKS_CASCADE, "Sparks cascade", K,
+        EffectType.SPARKS_CASCADE, "Sparks cascade", K,
         "Bright sparks falling like a waterfall.",
         listOf(amount(def = 0.9f), cnt("Sparks", 150, 400), size("Curtain width", 0.6f), speed("Falls / loop", 1, 4, 2), seed(),
             ang(label = "Direction", def = 0f), f("fall", "Fall height", 0.3f, 2f, 1f, TrackHint.HEIGHT, "×%.2f"), f("splash", "Splash", 0f, 3f, 1f, TrackHint.WIDTH), f("thick", "Spark width", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), b("ledge", "Glowing ledge", true),
@@ -529,7 +529,7 @@ internal fun GenReg.batch11AFx() {
         anchor = "Ledge",
     )
     fx(
-        ModType.GLITTER_BOMB, "Glitter bomb", K,
+        EffectType.GLITTER_BOMB, "Glitter bomb", K,
         "A burst of glitter pieces catching the light.",
         listOf(amount(def = 0.95f), cnt("Pieces", 220, 500), size("Piece size", 0.4f), speed("Bombs / loop", 1, 4, 1), seed(),
             ch("shape", "Pieces", 0, "Hexagons", "Squares", "Stars", "Dots"), f("reach", "Reach", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("gravity", "Falls", -1.5f, 3f, 1f, TrackHint.HEIGHT),
@@ -577,7 +577,7 @@ internal fun GenReg.batch11AFx() {
         blend = ModBlend.OVER, clip = false, anchor = "Burst point",
     )
     fx(
-        ModType.INK_SPLASH_BURST, "Ink splash burst", K,
+        EffectType.INK_SPLASH_BURST, "Ink splash burst", K,
         "Black ink drops spraying out.",
         listOf(amount(def = 0.9f), cnt("Drops", 34, 90), size("Drop size", 0.5f), speed("Splashes / loop", 1, 4, 1), seed(),
             f("reach", "Reach", 0.5f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("drips", "Drips", 0f, 3f, 1f, TrackHint.HEIGHT), b("ring", "Ring of the impact", true), f("shine", "Shine", 0f, 1f, 1f, TrackHint.OPACITY),
@@ -635,7 +635,7 @@ internal fun GenReg.batch11AFx() {
         anchor = "Splash point",
     )
     fx(
-        ModType.CONFETTI_CANNONS, "Confetti cannon pair", K,
+        EffectType.CONFETTI_CANNONS, "Confetti cannon pair", K,
         "Two cannons fire from the bottom corners.",
         listOf(amount(def = 0.95f), cnt("Confetti", 140, 300), size("Cannon size", 0.45f), f("power", "Power", 0f, 1f, 0.6f), speed("Shots / loop", 1, 4, 1), seed(),
             ch("from", "Cannons", 0, "Both", "Left", "Right"), ch("shape", "Pieces", 0, "Strips and dots", "Strips", "Dots", "Stars"), ch("palette", "Confetti colors", 0, "Rainbow", "Own colors"),

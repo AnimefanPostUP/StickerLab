@@ -3,8 +3,8 @@ package com.subspace.stickerlab.anim
 import android.graphics.Path
 import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -20,14 +20,14 @@ import kotlin.math.sin
  */
 
 fun GenReg.seventeenthFxE() {
-    val O = ModGroup.OVERLAY
-    val F = ModGroup.LIGHT
+    val O = EffectGroup.OVERLAY
+    val F = EffectGroup.LIGHT
     fun cnt(label: String, lo: Int, hi: Int, def: Int) = n("count", label, lo, hi, def, TrackHint.PLAIN)
     fun smoke() = col("smoke", "Smoke", 0xFF7D828C)
 
     // ---- smoke & fire -------------------------------------------------------------------------------
     fx(
-        ModType.SMOKE_PLUME, "Smoke plume", F,
+        EffectType.SMOKE_PLUME, "Smoke plume", F,
         "A thick column of smoke billows up from behind the element, puffs swelling and drifting with the wind.",
         listOf(cnt("Puffs", 4, 40, 16), size("Puff size", 0.5f), f("wind", "Wind", -1f, 1f, 0.3f, TrackHint.ANGLE), speed("Rises / loop", 1, 4, 1), f("height", "Height", 0f, 1f, 0.8f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -42,7 +42,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(smoke()), blend = ModBlend.BEHIND, clip = false, anchor = "Smoke source",
     )
     fx(
-        ModType.CAMPFIRE, "Campfire", F,
+        EffectType.CAMPFIRE, "Campfire", F,
         "A crackling campfire burns at the element's feet: crossed logs, dancing flames, sparks flying up and a warm glow.",
         listOf(size("Fire size", 0.5f), f("glow", "Glow", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Flickers / loop", 1, 12, 6), lineW(), lineSoft()),
         draw { c, p ->
@@ -57,7 +57,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("outer", "Flame", 0xFFFF5A1F), col("inner", "Flame core", 0xFFFFE27A), col("glowc", "Glow", 0xFFFF8A2A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.CHIMNEY_SMOKE, "Chimney puffs", F,
+        EffectType.CHIMNEY_SMOKE, "Chimney puffs", F,
         "Round little smoke puffs pop out of the top of the element one after another and float away, like a steam train.",
         listOf(cnt("Puffs", 2, 20, 6), size("Puff size", 0.4f), f("wind", "Drift", -1f, 1f, 0.5f, TrackHint.ANGLE), speed("Puffs / loop", 1, 8, 2), f("rise", "Rise", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -71,7 +71,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("smoke", "Smoke", 0xFFE8EAEE)), blend = ModBlend.OVER, clip = false, anchor = "Chimney",
     )
     fx(
-        ModType.SMOKE_SCREEN, "Smoke screen", F,
+        EffectType.SMOKE_SCREEN, "Smoke screen", F,
         "A heavy bank of smoke rolls across the bottom of the frame, swirling around the element's feet.",
         listOf(cnt("Puffs", 6, 50, 24), f("height", "Height", 0f, 1f, 0.4f, TrackHint.HEIGHT), speed("Rolls / loop", -3, 3, 1), seed(), ch("place", "Rolls along", 0, "The bottom", "The top")),
         draw { c, p ->
@@ -85,7 +85,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(smoke()), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.EXHAUST_PUFFS, "Exhaust", F,
+        EffectType.EXHAUST_PUFFS, "Exhaust", F,
         "Puffs of exhaust shoot out from behind the element and trail away, like it is speeding off.",
         listOf(cnt("Puffs", 3, 30, 12), ch("dir", "Blowing", 0, "Left", "Right"), size("Puff size", 0.4f), speed("Bursts / loop", 1, 8, 4), f("rise", "Rise", -1f, 1f, 0.3f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -99,7 +99,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("smoke", "Exhaust", 0xFF8E939C)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.FIRE_WALL, "Wall of fire", F,
+        EffectType.FIRE_WALL, "Wall of fire", F,
         "A roaring wall of flames burns along the bottom of the frame behind the element, licking upward.",
         listOf(cnt("Flames", 4, 40, 16), f("height", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT), speed("Flickers / loop", 1, 12, 4)),
         draw { c, p ->
@@ -112,7 +112,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("outer", "Flame", 0xFFFF5A1F), col("inner", "Flame core", 0xFFFFE27A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.FIREBALL_ORBIT, "Fireball orbit", F,
+        EffectType.FIREBALL_ORBIT, "Fireball orbit", F,
         "Blazing fireballs whirl around the element trailing flame, passing behind it and in front.",
         listOf(cnt("Fireballs", 1, 8, 3), f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Orbits / loop", -4, 4, 1)),
         draw { c, p ->
@@ -132,7 +132,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("inner", "Core", 0xFFFFE27A), col("outer", "Flame", 0xFFFF5A1F)), clip = false,
     )
     fx(
-        ModType.GROUND_FIRES, "Burning ground", F,
+        EffectType.GROUND_FIRES, "Burning ground", F,
         "Little fires flare up and die down all over the ground around the element, leaving wisps of smoke.",
         listOf(cnt("Fires", 2, 30, 10), size("Fire size", 0.35f), speed("Flares / loop", 1, 6, 2), seed()),
         draw { c, p ->
@@ -148,7 +148,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("outer", "Flame", 0xFFFF5A1F), col("inner", "Flame core", 0xFFFFE27A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.WELD_SPARKS, "Welding sparks", F,
+        EffectType.WELD_SPARKS, "Welding sparks", F,
         "Bright sparks spray from a point on the element and arc down to the ground, bouncing as they fade.",
         listOf(cnt("Sparks", 10, 150, 60), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Sprays / loop", 1, 8, 4), seed(), lineW(), lineSoft(), f("gravity", "Gravity", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -166,7 +166,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("spark", "Sparks", 0xFFFFC43A)), blend = ModBlend.OVER, clip = false, anchor = "Spark point",
     )
     fx(
-        ModType.EMBER_STORM, "Ember storm", F,
+        EffectType.EMBER_STORM, "Ember storm", F,
         "Glowing embers swirl up and around the whole frame on hot gusts, flickering as they cool.",
         listOf(cnt("Embers", 10, 200, 70), speed("Swirls / loop", 1, 4, 1), seed(), ch("dir", "Drifting", 0, "Up", "Down")),
         draw { c, p ->
@@ -181,7 +181,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("a", "Ember 1", 0xFFFFB03A), col("b", "Ember 2", 0xFFFF5A1A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.STEAM_VENTS, "Steam vents", F,
+        EffectType.STEAM_VENTS, "Steam vents", F,
         "Jets of hot steam burst from vents in the ground now and then, hissing up past the element.",
         listOf(cnt("Vents", 1, 6, 3), f("height", "Jet height", 0f, 1f, 0.6f, TrackHint.HEIGHT), speed("Bursts / loop", 1, 6, 2)),
         draw { c, p ->
@@ -197,7 +197,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("steam", "Steam", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.TORCHES, "Wall torches", F,
+        EffectType.TORCHES, "Wall torches", F,
         "A burning torch on each side of the element flickers and throws a warm, wavering light.",
         listOf(f("gap", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), f("glow", "Glow", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Flickers / loop", 1, 12, 6), f("y", "Height", 0f, 1f, 0.3f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -213,7 +213,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("outer", "Flame", 0xFFFF5A1F), col("inner", "Flame core", 0xFFFFE27A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.INFERNO, "Inferno", F,
+        EffectType.INFERNO, "Inferno", F,
         "The whole background is ablaze: rows of flames rise from the bottom into a dark red, smoky sky.",
         listOf(f("height", "Flame height", 0f, 1f, 0.6f, TrackHint.HEIGHT), speed("Flickers / loop", 1, 12, 4)),
         draw { c, p ->
@@ -228,7 +228,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("outer", "Flame", 0xFFFF5A1F), col("inner", "Flame core", 0xFFFFE27A), col("back", "Far flames", 0xFF9A1A0A), col("sky", "Sky top", 0xFF1A0505), col("sky2", "Sky low", 0xFFB52A0A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.FIRE_TORNADO, "Fire tornado", F,
+        EffectType.FIRE_TORNADO, "Fire tornado", F,
         "A spinning column of fire twists up behind the element, flames whirling around it as it sways.",
         listOf(f("width", "Width", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Spins / loop", 1, 8, 3)),
         draw { c, p ->
@@ -243,7 +243,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("inner", "Core", 0xFFFFC04A), col("outer", "Flame", 0xFFFF4A1A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SMOKE_WAKE, "Smoke trail", F,
+        EffectType.SMOKE_WAKE, "Smoke trail", F,
         "A trail of smoke puffs is left behind wherever the element moves, swelling and fading where it has been.",
         listOf(cnt("Puffs", 4, 40, 16), size("Puff size", 0.4f), f("length", "Trail length", 0f, 1f, 0.4f, TrackHint.WIDTH), f("spread", "Spread", 0f, 2f, 0.3f, TrackHint.WIDTH), f("rise", "Rises", -1.5f, 1.5f, 0.4f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -259,7 +259,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("smoke", "Smoke", 0xFFC9CDD4), col("color2", "Fades to (see-through = off)", 0x00FF9A5A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.FOG_BANK, "Rolling fog", F,
+        EffectType.FOG_BANK, "Rolling fog", F,
         "Low fog rolls across the ground in soft layers, drifting in front of and behind the element's feet.",
         listOf(f("height", "Height", 0f, 1f, 0.35f, TrackHint.HEIGHT), f("amount", "Thickness", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Drifts / loop", -3, 3, 1), f("size", "Puff size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.1f"), n("layers", "Layers", 1, 6, 3, TrackHint.PLAIN)),
         draw { c, p ->
@@ -273,7 +273,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("fog", "Fog", 0xFFE6EBF0), col("color2", "Upper layers (see-through = same)", 0x00B7A6E0)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FLAME_CIRCLE, "Ring of flames", F,
+        EffectType.FLAME_CIRCLE, "Ring of flames", F,
         "A ring of flames burns on the ground around the element, the back half behind it and the front half in front.",
         listOf(cnt("Flames", 6, 40, 18), f("dist", "Ring size", 0f, 1f, 0.5f, TrackHint.WIDTH), size("Flame size", 0.4f), speed("Flickers / loop", 1, 12, 4)),
         draw { c, p ->
@@ -285,7 +285,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("outer", "Flame", 0xFFFF5A1F), col("inner", "Flame core", 0xFFFFE27A)), clip = false,
     )
     fx(
-        ModType.CANDLES, "Candles", F,
+        EffectType.CANDLES, "Candles", F,
         "A row of candles stands in front of the element, their little flames flickering in a soft glow.",
         listOf(cnt("Candles", 1, 12, 5), size("Candle size", 0.4f), speed("Flickers / loop", 1, 12, 6)),
         draw { c, p ->
@@ -301,7 +301,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("outer", "Flame", 0xFFFF5A1F), col("inner", "Flame core", 0xFFFFE27A), col("wax", "Wax", 0xFFF6EEDC)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.EXPLOSION, "Explosion", F,
+        EffectType.EXPLOSION, "Explosion", F,
         "A big explosion goes off behind the element: a flash, a fireball swelling into a smoke cloud, a shockwave ring and flying sparks.",
         listOf(size("Size", 0.6f), speed("Blasts / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
@@ -317,7 +317,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("fire", "Fire", 0xFFFF8A2A), col("smoke", "Smoke", 0xFF4A4448), col("core", "Core", 0xFFFFE27A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.COLOR_SMOKE, "Color smoke", F,
+        EffectType.COLOR_SMOKE, "Color smoke", F,
         "Bright smoke bombs puff clouds of pink, blue and yellow smoke that billow up around the element.",
         listOf(cnt("Puffs", 6, 50, 24), size("Puff size", 0.5f), speed("Billows / loop", 1, 4, 1), seed(), ch("from", "From", 0, "Both sides", "The left", "The right", "The middle"), f("spread", "Spread", 0f, 3f, 0.8f, TrackHint.WIDTH), f("height", "Height", 0.5f, 4f, 2.2f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -334,7 +334,7 @@ fun GenReg.seventeenthFxE() {
 
     // ---- debris & objects ---------------------------------------------------------------------------
     fx(
-        ModType.FLYING_DEBRIS, "Flying debris", O,
+        EffectType.FLYING_DEBRIS, "Flying debris", O,
         "Rocks, planks and chunks hurtle past the element on a strong wind, spinning at every depth.",
         listOf(cnt("Pieces", 4, 60, 20), ch("dir", "Blowing", 0, "Right", "Left"), speed("Passes / loop", 1, 6, 2), seed(), size("Piece size", 0.5f)),
         draw { c, p ->
@@ -352,7 +352,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("rock", "Rock", 0xFF8C8478)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.RUBBLE_FALL, "Falling rubble", O,
+        EffectType.RUBBLE_FALL, "Falling rubble", O,
         "Chunks of rock tumble down from above, bounce once on the ground and break, kicking up dust.",
         listOf(cnt("Rocks", 2, 30, 10), size("Rock size", 0.4f), speed("Falls / loop", 1, 4, 1), seed(), f("ground", "Ground height", 0f, 0.6f, 0.05f, TrackHint.HEIGHT), f("wind", "Falls sideways", -1f, 1f, 0f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -370,7 +370,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("rock", "Rock", 0xFF7E7468), col("dust", "Dust", 0xFFC8B89A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.GLASS_BURST, "Glass burst", O,
+        EffectType.GLASS_BURST, "Glass burst", O,
         "Glass shards burst outward from behind the element, glinting and spinning as they fly and fall.",
         listOf(cnt("Shards", 6, 60, 24), speed("Bursts / loop", 1, 4, 1), seed(), size("Shard size", 0.5f)),
         draw { c, p ->
@@ -388,7 +388,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("glass", "Glass", 0xFFBFE8FF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.PAPER_STORM, "Paper storm", O,
+        EffectType.PAPER_STORM, "Paper storm", O,
         "Sheets of paper flutter and flip past on a gusty wind, like an office in a hurricane.",
         listOf(cnt("Sheets", 3, 40, 14), speed("Passes / loop", 1, 4, 1), seed(), lineW(), lineSoft(), ch("dir", "Blowing", 0, "Right", "Left")),
         draw { c, p ->
@@ -407,7 +407,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("paper", "Paper", 0xFFF8F8F4)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.LEAF_STORM, "Leaf whirl", O,
+        EffectType.LEAF_STORM, "Leaf whirl", O,
         "Leaves whirl around the element in a gusty spiral, tumbling as they circle.",
         listOf(cnt("Leaves", 4, 60, 24), f("dist", "Whirl size", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Whirls / loop", -4, 4, 1), seed(), size("Leaf size", 0.5f)),
         draw { c, p ->
@@ -423,7 +423,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("a", "Leaf 1", 0xFFE8792E), col("b", "Leaf 2", 0xFF7DB346), col("c", "Leaf 3", 0xFFF2B33D)), clip = false,
     )
     fx(
-        ModType.FLOATING_CRATES, "Floating crates", O,
+        EffectType.FLOATING_CRATES, "Floating crates", O,
         "Wooden crates and barrels float and turn slowly around the element, bobbing as if underwater or in space.",
         listOf(cnt("Objects", 2, 20, 8), size("Size", 0.4f), speed("Bobs / loop", 1, 4, 1), seed(), lineW(), lineSoft(), ch("kind", "Objects", 0, "Crates and barrels", "Crates", "Barrels"), n("spin", "Turns / loop", -3, 3, 0)),
         draw { c, p ->
@@ -440,7 +440,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("crate", "Crates", 0xFFB5874A), col("barrel", "Barrels", 0xFF9A5A2E)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FLYING_BOOKS, "Flying books", O,
+        EffectType.FLYING_BOOKS, "Flying books", O,
         "Books flap their covers like wings and flutter around the frame, as in a magic library.",
         listOf(cnt("Books", 1, 15, 6), size("Book size", 0.4f), speed("Flights / loop", 1, 4, 1), seed(), ch("path", "Flight", 0, "Figure eight", "Circle", "Across"), n("flaps", "Flaps / flight", 1, 16, 6)),
         draw { c, p ->
@@ -459,7 +459,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("color", "Covers (see-through = mixed)", 0x00B23A48), col("pages", "Pages", 0xFFF6F0E0)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.TORNADO, "Tornado", O,
+        EffectType.TORNADO, "Tornado", O,
         "A dark twister spins behind the element with dust and bits of debris whirling around its funnel.",
         listOf(f("width", "Width", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Spins / loop", 1, 8, 3)),
         draw { c, p ->
@@ -473,7 +473,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("funnel", "Funnel", 0xFF6E6A6A), col("dust", "Debris", 0xFF4A3E34)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.CARS_PASSING, "Passing cars", O,
+        EffectType.CARS_PASSING, "Passing cars", O,
         "Colorful cars drive past in front of the element along the bottom of the frame, headlights on.",
         listOf(cnt("Cars", 1, 8, 3), size("Car size", 0.4f), ch("dir", "Driving", 0, "Right", "Left", "Both"), speed("Passes / loop", 1, 6, 1), seed(), f("road", "Road height", 0f, 0.9f, 0.03f, TrackHint.HEIGHT), b("lights", "Headlights", true)),
         draw { c, p ->
@@ -488,7 +488,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("color", "Cars (see-through = mixed)", 0x00E8443A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.PLANES_FLYBY, "Airplanes", O,
+        EffectType.PLANES_FLYBY, "Airplanes", O,
         "Airliners cross the sky high behind the element, leaving long white contrails that slowly spread.",
         listOf(cnt("Planes", 1, 4, 2), speed("Passes / loop", 1, 4, 1), f("size", "Plane size", 0.4f, 4f, 1f, TrackHint.WIDTH, "×%.1f"), f("height", "Distance from the top", 0f, 0.8f, 0.12f, TrackHint.HEIGHT), f("trail", "Trail length", 0f, 1f, 1f, TrackHint.WIDTH), ch("dir", "Flying", 0, "Both ways", "Right", "Left")),
         draw { c, p ->
@@ -509,7 +509,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("trailc", "Contrails", 0xFFFFFFFF), col("body", "Planes", 0xFFF4F6F8)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.HOT_AIR_BALLOONS, "Hot air balloons", O,
+        EffectType.HOT_AIR_BALLOONS, "Hot air balloons", O,
         "Striped hot air balloons drift up behind the element at different heights, swaying gently.",
         listOf(cnt("Balloons", 1, 10, 4), size("Size", 0.4f), speed("Rises / loop", 1, 4, 1), seed(), lineW(), lineSoft(), ch("dir", "Drifting", 0, "Up", "Down")),
         draw { c, p ->
@@ -527,7 +527,7 @@ fun GenReg.seventeenthFxE() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SHIPS_SAILING, "Sailing ships", O,
+        EffectType.SHIPS_SAILING, "Sailing ships", O,
         "Sailboats and a big ship cross the horizon of a calm sea behind the element, rocking on the waves.",
         listOf(cnt("Ships", 1, 6, 3), f("horizon", "Horizon", 0f, 1f, 0.55f, TrackHint.HEIGHT), speed("Crossings / loop", 1, 4, 1), f("size", "Ship size", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.1f"), f("rock", "Rocking", 0f, 20f, 4f, TrackHint.ANGLE, "%.0f°")),
         draw { c, p ->
@@ -551,7 +551,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("sail", "Sails", 0xFFF6F2E8), col("hull", "Hulls", 0xFF6A3A22), col("sea", "Sea", 0xFF2F7AB0), col("sky", "Sky", 0xFF8FC8F0)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.FREIGHT_TRAIN, "Freight train", O,
+        EffectType.FREIGHT_TRAIN, "Freight train", O,
         "A long freight train with colorful cars rumbles past along the bottom of the frame, the wheels turning.",
         listOf(size("Train size", 0.4f), speed("Passes / loop", 1, 4, 1), lineW(), lineSoft(), ch("dir", "Train goes", 0, "Right", "Left")),
         draw { c, p ->
@@ -570,7 +570,7 @@ fun GenReg.seventeenthFxE() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.HELICOPTERS, "Helicopters", O,
+        EffectType.HELICOPTERS, "Helicopters", O,
         "Helicopters hover and drift across the sky, their rotors a blur, a light blinking on the tail.",
         listOf(cnt("Helicopters", 1, 4, 2), speed("Passes / loop", 1, 4, 1), lineW(), lineSoft(), f("size", "Size", 0.4f, 4f, 1f, TrackHint.WIDTH, "×%.1f"), f("height", "Distance from the top", 0f, 0.8f, 0.2f, TrackHint.HEIGHT), f("beam", "Search light", 0f, 1f, 0f, TrackHint.OPACITY)),
         draw { c, p ->
@@ -595,7 +595,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("body", "Body", 0xFF2E6E4E), col("beamc", "Search light", 0xFFFFF6D0)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.KITES, "Kites", O,
+        EffectType.KITES, "Kites", O,
         "Diamond kites dance high in the wind behind the element, their tails of bows waving below them.",
         listOf(cnt("Kites", 1, 6, 3), speed("Dances / loop", 1, 4, 1), lineW(), lineSoft(), ch("shape", "Shape", 0, "Diamond", "Delta", "Round"), f("size", "Kite size", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.1f"), f("height", "Distance from the top", 0f, 0.8f, 0.18f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -624,7 +624,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("color", "Kites (see-through = mixed)", 0x00FF5F8A), col("bow", "Bows", 0xFFFF5F5F)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.FLOATING_ISLANDS, "Floating islands", O,
+        EffectType.FLOATING_ISLANDS, "Floating islands", O,
         "Chunks of grassy land with rocky undersides float in the sky, bobbing slowly, little waterfalls spilling off.",
         listOf(cnt("Islands", 1, 6, 3), speed("Bobs / loop", 1, 4, 1), seed(), f("size", "Island size", 0.3f, 2.5f, 1f, TrackHint.WIDTH, "×%.1f"), f("bob", "Bob height", 0f, 5f, 1f, TrackHint.HEIGHT, "×%.1f"), b("falls", "Waterfalls", true)),
         draw { c, p ->
@@ -642,7 +642,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("grass", "Grass", 0xFF5DAA48), col("rock", "Rock", 0xFF8A6A4A), col("sky", "Sky", 0xFF7FC0F0)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.GEARS, "Turning gears", O,
+        EffectType.GEARS, "Turning gears", O,
         "Big interlocking gears turn behind the element, each meshing with its neighbor like a clockwork.",
         listOf(cnt("Gears", 2, 8, 4), speed("Turns / loop", -4, 4, 1), f("size", "Gear size", 0.4f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), ch("teeth", "Teeth", 0, "Square", "Pointed", "Round"), b("holes", "Holes in the gears", false)),
         draw { c, p ->
@@ -676,7 +676,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("metal", "Metal", 0xFFB08A4A), col("color2", "Every other gear (see-through = same)", 0x007D8794)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SKY_LANTERNS, "Sky lanterns", O,
+        EffectType.SKY_LANTERNS, "Sky lanterns", O,
         "Glowing paper lanterns float up into the night sky, flickering warmly as they rise.",
         listOf(cnt("Lanterns", 2, 40, 14), size("Size", 0.35f), speed("Rises / loop", 1, 4, 1), seed()),
         draw { c, p ->
@@ -694,7 +694,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("sky", "Sky top", 0xFF0E1236), col("sky2", "Sky low", 0xFF3A2A5A), col("lantern", "Lantern", 0xFFFFC46A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.FLOATING_SHAPES, "Floating 3D shapes", O,
+        EffectType.FLOATING_SHAPES, "Floating 3D shapes", O,
         "Shaded cubes, pyramids and balls float and turn slowly in the air around the element.",
         listOf(cnt("Shapes", 2, 30, 10), size("Size", 0.4f), speed("Turns / loop", 1, 4, 1), seed(), ch("shape", "Shapes", 0, "Mixed", "Cubes", "Pyramids", "Balls")),
         draw { c, p ->
@@ -716,7 +716,7 @@ fun GenReg.seventeenthFxE() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.LOWPOLY_ROCKS, "Low-poly rocks", O,
+        EffectType.LOWPOLY_ROCKS, "Low-poly rocks", O,
         "Faceted low-poly boulders hover around the element, turning slowly and catching the light on their faces.",
         listOf(cnt("Rocks", 2, 20, 7), size("Size", 0.4f), speed("Turns / loop", 1, 4, 1), seed(), n("corners", "Corners", 4, 12, 6, TrackHint.PLAIN), f("bob", "Bob height", 0f, 6f, 1f, TrackHint.HEIGHT, "×%.1f")),
         draw { c, p ->
@@ -736,7 +736,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("rock", "Rock", 0xFF9A8E86), col("color2", "Every other rock (see-through = same)", 0x006E8AA8)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.TOY_BLOCKS, "Toy blocks", O,
+        EffectType.TOY_BLOCKS, "Toy blocks", O,
         "Colorful toy blocks drop down one by one beside the element, stack into a tower and tumble over.",
         listOf(cnt("Blocks", 2, 12, 6), size("Block size", 0.4f), speed("Towers / loop", 1, 4, 1), ch("side", "Tower", 0, "On the right", "On the left")),
         draw { c, p ->
@@ -756,7 +756,7 @@ fun GenReg.seventeenthFxE() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.SPINNING_COINS, "Spinning coins", O,
+        EffectType.SPINNING_COINS, "Spinning coins", O,
         "Gold coins spin and glint as they float around the element, catching the light as they turn.",
         listOf(cnt("Coins", 2, 40, 14), size("Coin size", 0.35f), speed("Spins / loop", 1, 8, 2), seed(), lineW(), lineSoft(), ch("face", "Face", 0, "Ring", "Star", "Heart", "Blank"), ch("move", "Moving", 0, "Floating", "Falling", "Rising")),
         draw { c, p ->
@@ -780,7 +780,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("coin", "Gold", 0xFFF2C23A), col("color2", "Every other coin (see-through = same)", 0x00C9CFD8)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.BOUNCING_BALLS, "Bouncing balls", O,
+        EffectType.BOUNCING_BALLS, "Bouncing balls", O,
         "Shiny rubber balls bounce across the floor at every depth, squashing as they hit the ground.",
         listOf(cnt("Balls", 1, 20, 7), f("height", "Bounce height", 0f, 1f, 0.5f, TrackHint.HEIGHT), speed("Bounces / loop", 1, 8, 3), seed(), ch("colors", "Colors", 0, "Mixed", "One color")),
         draw { c, p ->
@@ -797,7 +797,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("color", "Ball", 0xFFFF5F8A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FALLING_FEATHERS, "Drifting feathers", O,
+        EffectType.FALLING_FEATHERS, "Drifting feathers", O,
         "Soft white feathers float down, rocking from side to side as they slowly fall past the element.",
         listOf(cnt("Feathers", 2, 40, 12), size("Size", 0.4f), speed("Falls / loop", 1, 4, 1), seed(), lineW(), lineSoft(), f("wind", "Wind", -1f, 1f, 0f, TrackHint.ANGLE), f("sway", "Sway", 0f, 3f, 1f, TrackHint.WIDTH, "×%.1f")),
         draw { c, p ->
@@ -814,7 +814,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("feather", "Feathers", 0xFFFFFFFF), col("color2", "Every other feather (see-through = same)", 0x00F4B8C8)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.METEOR_SHOWER, "Meteor shower", O,
+        EffectType.METEOR_SHOWER, "Meteor shower", O,
         "Burning meteors streak diagonally across the night sky in a shower of fiery trails.",
         listOf(cnt("Meteors", 2, 40, 12), speed("Showers / loop", 1, 6, 2), seed(), ch("dir", "Falling", 0, "To the right", "To the left"), f("slant", "Slant", 0f, 1.5f, 0.6f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -835,7 +835,7 @@ fun GenReg.seventeenthFxE() {
         colors = listOf(col("trail", "Trail", 0xDDFFB04A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SCRAP_WHIRL, "Scrap whirl", O,
+        EffectType.SCRAP_WHIRL, "Scrap whirl", O,
         "Nuts, bolts, springs and little gears whirl around the element like it is a magnet pulling in scrap metal.",
         listOf(cnt("Pieces", 4, 50, 18), f("dist", "Whirl size", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Whirls / loop", -4, 4, 1), seed(), lineW(), lineSoft(), size("Piece size", 0.5f)),
         draw { c, p ->

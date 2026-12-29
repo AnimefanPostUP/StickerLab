@@ -10,7 +10,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
@@ -23,7 +23,7 @@ import kotlin.math.sqrt
 /** God rays with uneven lengths: how much shorter every ray of a group of four is. */
 private val RAY_SHORT = floatArrayOf(0f, 0.55f, 0.25f, 0.7f)
 
-fun Effects.godRays(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.godRays(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val ctr = anchorOr(ctx, m, ctx.center)
     val col = m.c("color")
     val len = (0.2f + m.p("length")) * ctx.unit * 0.8f
@@ -70,7 +70,7 @@ fun Effects.godRays(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.lightning(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.lightning(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val b = ctx.bounds
     val sp = m.i("speed").coerceAtLeast(1)
     val step = floor(ctx.t * sp).toInt()
@@ -125,7 +125,7 @@ fun Effects.lightning(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.flameOutline(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.flameOutline(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val hgt = max(2, (m.p("height") * 0.12f * ctx.unit).roundToInt())
     val inner = m.c("inner"); val outer = m.c("outer")
     val sp = m.i("speed").coerceAtLeast(1)
@@ -160,7 +160,7 @@ fun Effects.flameOutline(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     }
 }
 
-fun Effects.frost(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.frost(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val sp = m.i("speed")
     val grow = if (sp == 0) 1f else 0.5f - 0.5f * cos(TAU * sp * ctx.t)
     val reach = max(1f, m.p("reach") * 0.15f * ctx.unit * grow)
@@ -194,7 +194,7 @@ fun Effects.frost(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.slime(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.slime(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val col = m.c("color")
     val n = m.i("drips").coerceIn(1, 16)
     val len = m.p("amount") * 0.3f * ctx.unit
@@ -244,7 +244,7 @@ private val HEART_COLORS = intArrayOf(0xFFFF4D8D.toInt(), 0xFFFF7AA8.toInt(), 0x
 private val STAR_COLORS = intArrayOf(0xFFFFD23F.toInt(), 0xFFFFE98A.toInt(), 0xFFFFB02E.toInt())
 private val PETAL_COLORS = intArrayOf(0xFFFFB7C9.toInt(), 0xFFFFD1DC.toInt(), 0xFFF79AB5.toInt())
 
-fun Effects.weather(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.weather(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val kind = m.i("kind")
     val area = if (m.i("area") == 1) ctx.bounds else ctx.frame
     val sp = m.i("speed").coerceAtLeast(1)
@@ -314,7 +314,7 @@ fun Effects.weather(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.reflection(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.reflection(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val b = ctx.bounds
     val gap = m.p("gap") * 0.1f * ctx.unit
     val axis = b.bottom + gap / 2
@@ -356,7 +356,7 @@ fun Effects.reflection(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.caustics(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.caustics(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val f = TAU / ((0.04f + m.p("scale") * 0.3f) * ctx.unit)
     val ph = TAU * m.i("speed") * ctx.t
     val col = m.c("color")
@@ -380,7 +380,7 @@ fun Effects.caustics(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.starfield(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.starfield(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val fr = ctx.frame
     val sky = m.c("sky")
     paint.reset(); paint.isAntiAlias = true

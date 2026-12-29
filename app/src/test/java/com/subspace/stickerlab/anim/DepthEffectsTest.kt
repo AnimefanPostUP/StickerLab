@@ -15,11 +15,11 @@ import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModSpecs
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectSpecs
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,7 +37,7 @@ import kotlin.math.abs
 @Config(sdk = [35])
 class DepthEffectsTest {
     private val n = 160
-    private val types = ModType.entries.filter { it in DepthFx.TYPES }
+    private val types = EffectType.entries.filter { it in DepthFx.TYPES }
 
     /** Three layers over an empty (or filled) frame, and their depths. */
     private val picture: Bitmap by lazy {
@@ -61,23 +61,23 @@ class DepthEffectsTest {
         b
     }
 
-    private fun ctx(t: Float, scene: Boolean) = ModContext(
+    private fun ctx(t: Float, scene: Boolean) = EffectContext(
         n, n, t, n.toFloat(), BitmapLayer(picture.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 80f), 80f, RectF(0f, 0f, 160f, 160f),
     ).also { if (scene) it.depth = { BitmapLayer(depth) } }
 
-    private fun cpu(type: ModType, t: Float, scene: Boolean = true): Bitmap {
+    private fun cpu(type: EffectType, t: Float, scene: Boolean = true): Bitmap {
         ShadowLog.clear()
         val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-        ModRenderer(n, n).apply(listOf(VisualMod.create(type).copy(clip = false)), ctx(t, scene)).draw(Canvas(out), 0f, 0f, null)
+        EffectRenderer(n, n).apply(listOf(Effect.create(type).copy(clip = false)), ctx(t, scene)).draw(Canvas(out), 0f, 0f, null)
         ShadowLog.getLogs().firstOrNull { it.msg.startsWith("effect ") && it.msg.endsWith(" failed") }?.let { throw AssertionError(it.msg, it.throwable) }
         return out
     }
 
     /** The shader run in software over the picture and its depth side by side. */
-    private fun shader(type: ModType, t: Float): Bitmap {
+    private fun shader(type: EffectType, t: Float): Bitmap {
         val pack = Bitmap.createBitmap(2 * n, n, Bitmap.Config.ARGB_8888)
         Canvas(pack).run { drawBitmap(picture, 0f, 0f, null); drawBitmap(depth, n.toFloat(), 0f, null) }
-        val g = Gx(ModRenderer(n, n), VisualMod.create(type), ctx(t, true))
+        val g = Gx(EffectRenderer(n, n), Effect.create(type), ctx(t, true))
         val sh = DepthFx.shader(type, g) ?: throw AssertionError("$type: nothing to draw, or it does not compile")
         sh.setInputShader("content", BitmapShader(pack, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR })
         val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
@@ -102,13 +102,13 @@ class DepthEffectsTest {
     }
 
     /** Their patterns come from a noise the shader makes in its own way. */
-    private val noisy = setOf(ModType.DEPTH_FOG_ROLL, ModType.DEPTH_GROUND_MIST, ModType.DEPTH_SHAFTS, ModType.DEPTH_DISSOLVE, ModType.DEPTH_GLITCH)
+    private val noisy = setOf(EffectType.DEPTH_FOG_ROLL, EffectType.DEPTH_GROUND_MIST, EffectType.DEPTH_SHAFTS, EffectType.DEPTH_DISSOLVE, EffectType.DEPTH_GLITCH)
 
     @Test fun theyAreAllThere() {
         assertEquals(41, types.size)
         for (t in types) assertTrue("$t", GenFx.kernel(t) is GenK.Pass)
         assertTrue(GpuPasses.sources().keys.containsAll(types.map { "pass $it" }))
-        for (t in types) assertTrue("$t", ModSpecs.spec(t).label.length <= 26)
+        for (t in types) assertTrue("$t", EffectSpecs.spec(t).label.length <= 26)
     }
 
     @Test fun eachDrawsLoopsAndLooksTheSameAsItsShader() {
@@ -130,7 +130,7 @@ class DepthEffectsTest {
             if (off > (if (type in noisy) 25.0 else 1.5)) bad += "$type: the shader differs by $off"
             val x = i % 3 * 3 * cell.toFloat(); val y = i / 3 * cell.toFloat()
             sc.drawBitmap(a, x, y, null); sc.drawBitmap(b, x + cell, y, null); sc.drawBitmap(g, x + 2 * cell, y, null)
-            sc.drawText(ModSpecs.spec(type).label, x + 3, y + 12, label)
+            sc.drawText(EffectSpecs.spec(type).label, x + 3, y + 12, label)
         } catch (e: Throwable) { bad += "$type: ${e.stackTraceToString().lines().take(4)}" }
         File("build/render-check").mkdirs()
         File("build/render-check/depth.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -139,15 +139,15 @@ class DepthEffectsTest {
 
     // ---- the Depth node -----------------------------------------------------------------------------------
 
-    private fun node(out: String, params: Map<String, Float> = emptyMap()) = VisualMod.create(ModType.NODE_FX).copy(
+    private fun node(out: String, params: Map<String, Float> = emptyMap()) = Effect.create(EffectType.NODE_FX).copy(
         graph = NodeGraph(listOf(GNode("d", NodeLib.DEPTH), GNode("o", NodeLib.OUTPUT)), listOf(GLink("d", out, "o", "color"))),
         params = params.mapKeys { "d." + it.key }, colors = emptyMap(), clip = false,
     )
 
     @Test fun theDepthNodeGivesTheDepth() {
-        fun at(m: VisualMod): List<Int> {
+        fun at(m: Effect): List<Int> {
             val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-            ModRenderer(n, n).apply(listOf(m), ctx(0f, true)).draw(Canvas(out), 0f, 0f, null)
+            EffectRenderer(n, n).apply(listOf(m), ctx(0f, true)).draw(Canvas(out), 0f, 0f, null)
             // the disc (0.25), the box (0.5), the back (0.82)
             return listOf(100 to 120, 40 to 120, 10 to 40).map { (x, y) -> Color.red(out.getPixel(x, y)) }
         }
@@ -164,8 +164,8 @@ class DepthEffectsTest {
         val lens = mapOf("spread" to 0.5f)
         val l = levels(lens, listOf(node("depth")), *els)
         assertTrue("$l", l[0] > l[1] + 30 && l[1] > l[2] + 30)
-        // a depth effect inside an Effect stack node gets it too
-        val stack = VisualMod.create(ModType.NODE_FX).copy(
+        // a depth effect inside an Effects node gets it too
+        val stack = Effect.create(EffectType.NODE_FX).copy(
             graph = NodeGraph(listOf(GNode("e", "element"), GNode("s", NodeLib.EFFECTS, mods = listOf(view)), GNode("o", NodeLib.OUTPUT)), listOf(GLink("e", "image", "s", "image"), GLink("s", "image", "o", "color"))),
             params = emptyMap(), colors = emptyMap(),
         )
@@ -177,14 +177,14 @@ class DepthEffectsTest {
     private fun shape(id: String, x: Float, depth: Float = 0f) = Element(id = id, kind = ElementKind.SHAPE, transform = Transform(x = x, y = 0.5f, size = 0.25f, depth = depth))
 
     /** Gray level of the depth view at three places: left, middle, right. */
-    private fun levels(lens: Map<String, Float>, mods: List<VisualMod>, vararg e: Element): List<Int> {
+    private fun levels(lens: Map<String, Float>, mods: List<Effect>, vararg e: Element): List<Int> {
         val cam = Element(id = AnimDoc.CAMERA_ID, kind = ElementKind.CAMERA, lens = lens, mods = mods)
         val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         FrameRenderer(n).render({ null }, AnimDoc(version = 2, elements = e.toList(), camera = cam), 0f, out, cameraView = true)
         return listOf(0.2f, 0.5f, 0.8f).map { Color.red(out.getPixel((it * n).toInt(), n / 2)) }
     }
 
-    private val view = VisualMod.create(ModType.DEPTH_VIEW).let { it.copy(params = it.params + ("amount" to 0f)) }
+    private val view = Effect.create(EffectType.DEPTH_VIEW).let { it.copy(params = it.params + ("amount" to 0f)) }
 
     @Test fun theDepthPictureFollowsTheLayers() {
         val els = arrayOf(shape("a", 0.2f), shape("b", 0.5f), shape("c", 0.8f))
@@ -195,7 +195,7 @@ class DepthEffectsTest {
         val own = levels(mapOf("spread" to 0f), listOf(view), shape("a", 0.2f, -0.5f), shape("b", 0.5f), shape("c", 0.8f, 0.5f))
         assertTrue("$own", own[0] > own[1] + 30 && own[1] > own[2] + 30)
         // an element whose border cuts off what is below it is in the picture too
-        val mask = VisualMod.create(ModType.entries.first { com.subspace.stickerlab.data.BorderSets.isBorder(it) }).copy(blend = com.subspace.stickerlab.data.ModBlend.MASK)
+        val mask = Effect.create(EffectType.entries.first { com.subspace.stickerlab.data.BorderSets.isBorder(it) }).copy(blend = com.subspace.stickerlab.data.ModBlend.MASK)
         val cut = levels(mapOf("spread" to 0.5f), listOf(view), els[0], els[1], els[2].copy(mods = listOf(mask)))
         assertTrue("$cut", cut[2] > 150)
         // a second depth effect after another one

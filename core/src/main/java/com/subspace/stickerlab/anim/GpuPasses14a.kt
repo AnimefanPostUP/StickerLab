@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.floor
 import kotlin.math.max
 
@@ -90,8 +90,8 @@ float hit14(float x, float y, float2 dir, float len) {
 }
 """
 
-    val PORTS: Map<ModType, Port> = mapOf(
-        ModType.ICICLES to Port("""
+    val PORTS: Map<EffectType, Port> = mapOf(
+        EffectType.ICICLES to Port("""
     float4 res = float4(content.eval(p));
     float len = A.x; float cw = A.y;
     float cell = floor(x / cw); float fxx = x / cw - cell;
@@ -136,7 +136,7 @@ float hit14(float x, float y, float2 dir, float len) {
             color4("B", g.col("ice")); color4("tip", g.col("tip"))
             f4("C", b(g.i("shape") == 1), g.p("fill"), b(g.i("two") == 1))
         },
-        ModType.GOO_BUBBLES to Port("""
+        EffectType.GOO_BUBBLES to Port("""
     float4 s = here(p);
     float cs = A.x; float dens = A.y;
     float4 res = float4(0.0);
@@ -174,7 +174,7 @@ float hit14(float x, float y, float2 dir, float len) {
             f4("A", cs, g.p("count"), g.n * g.t)
             color4("B", g.col("color"))
         },
-        ModType.COMET_TAIL to Port("""
+        EffectType.COMET_TAIL to Port("""
     float4 srcP = float4(content.eval(p));
     float len = A.x; float sc = A.y; float q = A.z;
     float2 dir = A.w < 0.5 ? float2(1.0, 0.0) : A.w < 1.5 ? float2(-1.0, 0.0) : A.w < 2.5 ? float2(0.0, -1.0) : float2(0.0, 1.0);

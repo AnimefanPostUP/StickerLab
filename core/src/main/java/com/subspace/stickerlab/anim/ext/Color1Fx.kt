@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -43,10 +43,10 @@ internal fun Gx.strobeHues(): FloatArray {
 
 /** Color effects, set 1: hue, channel, saturation play. */
 fun GenReg.color1Fx() {
-    val C = ModGroup.COLOR
+    val C = EffectGroup.COLOR
 
     fx(
-        ModType.HUE_PINGPONG, "Hue ping-pong", C, "Hue swings back and forth over a limited arc instead of looping the wheel.",
+        EffectType.HUE_PINGPONG, "Hue ping-pong", C, "Hue swings back and forth over a limited arc instead of looping the wheel.",
         listOf(f("arc", "Arc", 0f, 180f, 60f, TrackHint.HUE, "%.0f°"), amount(def = 1f), speed("Swings", 1, 8, 1), f("center", "Middle of the swing", -180f, 180f, 0f, TrackHint.HUE, "%.0f°")) + across(),
         recolor {
             val hs = FloatArray(3)
@@ -59,7 +59,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.HUE_FREEZE_BAND, "Hue freeze band", C, "Only a chosen hue band keeps swinging; the rest of the image stays still.",
+        EffectType.HUE_FREEZE_BAND, "Hue freeze band", C, "Only a chosen hue band keeps swinging; the rest of the image stays still.",
         listOf(f("center", "Band hue", 0f, 360f, 0f, TrackHint.HUE, "%.0f°"), f("width", "Band width", 0.02f, 0.5f, 0.12f, TrackHint.WIDTH), soft(0.3f),
             f("range", "Swing", 0f, 180f, 90f, TrackHint.HUE, "%.0f°"), speed("Swings", 1, 8, 1),
             b("invert", "Swing all the others instead", false), f("rest", "Gray out what stays still", 0f, 1f, 0f, TrackHint.SATURATION)),
@@ -78,7 +78,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.HUE_RIPPLE, "Hue ripple", C, "Rings of hue shift spread outward from the center like a pond.",
+        EffectType.HUE_RIPPLE, "Hue ripple", C, "Rings of hue shift spread outward from the center like a pond.",
         listOf(f("shift", "Shift", 0f, 180f, 80f, TrackHint.HUE, "%.0f°"), f("rings", "Rings", 1f, 12f, 4f, TrackHint.WIDTH), speed("Waves", -6, 6, 1),
             ch("shape", "Ring shape", 0, *SHAPE_METRICS), b("hard", "Hard rings", false), f("fade", "Fades outward", 0f, 1f, 0f, TrackHint.SOFTNESS)),
         recolor {
@@ -95,7 +95,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.HUE_SCAN_BAR, "Hue scan bar", C, "A moving bar re-hues whatever it passes over, then the colors snap back.",
+        EffectType.HUE_SCAN_BAR, "Hue scan bar", C, "A moving bar re-hues whatever it passes over, then the colors snap back.",
         listOf(f("shift", "Shift", 0f, 360f, 150f, TrackHint.HUE, "%.0f°"), f("width", "Bar width", 0.05f, 1f, 0.3f, TrackHint.WIDTH), soft(0.4f), ang(def = 0f).copy(visible = { it("shape") < 0.5f }), speed("Sweeps", 1, 6, 1),
             ch("shape", "Shape", 0, "Bar", "Ring"), n("count", "Bars", 1, 5, 1, TrackHint.PLAIN), b("back", "Back and forth", false)),
         recolor {
@@ -118,7 +118,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.CHANNEL_ROLL, "Channel roll", C, "R, G and B take turns rotating into each other's place, one step per beat.",
+        EffectType.CHANNEL_ROLL, "Channel roll", C, "R, G and B take turns rotating into each other's place, one step per beat.",
         listOf(amount(def = 1f), f("ease", "Ease between steps", 0f, 1f, 0.3f, TrackHint.SOFTNESS), speed("Rolls / loop", 1, 6, 1), b("back", "The other way round", false)) + partsInTurn(),
         recolor {
             val steps = 3 * n
@@ -141,7 +141,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.RED_ONLY_PULSE, "Red-only pulse", C, "The red channel (or another one) breathes while the others stay put.",
+        EffectType.RED_ONLY_PULSE, "Red-only pulse", C, "The red channel (or another one) breathes while the others stay put.",
         listOf(f("from", "Lowest", 0f, 1f, 0.3f, TrackHint.EXPOSURE), f("to", "Highest", 1f, 2f, 1.4f, TrackHint.EXPOSURE), speed("Pulses", 1, 8, 2), ch("channel", "Channel", 0, "Red", "Green", "Blue")) + across(),
         recolor {
             val lo = p("from"); val hi = p("to"); val chan = i("channel"); val ac = Across(this)
@@ -156,7 +156,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.BLUE_DRAIN, "Blue drain", C, "The blue channel (or another one) slowly empties and refills, turning the image warm and back.",
+        EffectType.BLUE_DRAIN, "Blue drain", C, "The blue channel (or another one) slowly empties and refills, turning the image warm and back.",
         listOf(amount(def = 0.9f), f("warm", "Warm shift", 0f, 1f, 0.5f), speed("Cycles", 1, 4, 1), ch("channel", "Drains", 0, "Blue", "Green", "Red")) + across(),
         recolor {
             val k = amt; val wm = p("warm"); val chan = i("channel"); val ac = Across(this)
@@ -171,7 +171,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.GREEN_SCREEN_WASH, "Green screen wash", C, "Green is pushed up in the shadows, like a cheap chroma-key spill.",
+        EffectType.GREEN_SCREEN_WASH, "Green screen wash", C, "Green is pushed up in the shadows, like a cheap chroma-key spill.",
         listOf(amount(def = 0.6f), f("reach", "Shadow reach", 0.2f, 1f, 0.6f, TrackHint.EXPOSURE), speed("Pulses", 0, 6, 0),
             ch("screen", "Screen color", 0, "Green", "Blue", "Red"), ch("where", "Spills on", 0, "Shadows", "Highlights", "Everything")),
         recolor {
@@ -187,7 +187,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.COMPLEMENT_FLIP, "Complement flip", C, "Every color jumps to its complement, then eases back.",
+        EffectType.COMPLEMENT_FLIP, "Complement flip", C, "Every color jumps to its complement, then eases back.",
         listOf(amount(def = 1f), b("keepLight", "Keep brightness", true), soft(0.3f), speed("Flips", 1, 6, 1),
             f("turn", "How far the hue flips", 30f, 330f, 180f, TrackHint.HUE, "%.0f°").copy(visible = { it("keepLight") > 0.5f })) + across(),
         recolor {
@@ -205,7 +205,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.TRIAD_ROTATE, "Triad rotate", C, "Colors snap between three hues 120° apart in turn.",
+        EffectType.TRIAD_ROTATE, "Triad rotate", C, "Colors snap between three hues 120° apart in turn.",
         listOf(amount(def = 1f), soft(0.3f), speed("Rounds / loop", 1, 6, 1), b("back", "The other way round", false)) + partsInTurn(),
         recolor {
             val hs = FloatArray(3)
@@ -221,7 +221,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.TETRAD_POP, "Tetrad pop", C, "Four evenly spaced hue sets flash through in sequence.",
+        EffectType.TETRAD_POP, "Tetrad pop", C, "Four evenly spaced hue sets flash through in sequence.",
         listOf(amount(def = 1f), f("flash", "Flash", 0f, 1f, 0.5f, TrackHint.EXPOSURE), speed("Rounds / loop", 1, 6, 1), b("back", "The other way round", false)) + partsInTurn(),
         recolor {
             val hs = FloatArray(3)
@@ -239,7 +239,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.ANALOGOUS_DRIFT, "Analogous drift", C, "Neighboring hues slide against each other, for a calm shifting palette.",
+        EffectType.ANALOGOUS_DRIFT, "Analogous drift", C, "Neighboring hues slide against each other, for a calm shifting palette.",
         listOf(f("range", "Range", 0f, 90f, 30f, TrackHint.HUE, "%.0f°"), amount(def = 1f), speed("Drifts", 1, 6, 1), n("waves", "Waves around the wheel", 1, 6, 1, TrackHint.PLAIN)) + across(),
         recolor {
             val hs = FloatArray(3)
@@ -252,7 +252,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.HUE_BY_ROW, "Hue by row", C, "Each row of pixels has its own hue offset, scrolling upward.",
+        EffectType.HUE_BY_ROW, "Hue by row", C, "Each row of pixels has its own hue offset, scrolling upward.",
         listOf(f("shift", "Shift", 0f, 360f, 120f, TrackHint.HUE, "%.0f°"), f("bands", "Bands", 1f, 24f, 6f, TrackHint.WIDTH), b("rows", "Hard rows", false), speed("Scrolls", -6, 6, 1),
             ch("dir", "Bands run", 0, "Across", "Down", "Diagonal", "In rings"), f("bend", "Wavy bands", 0f, 1f, 0f, TrackHint.WIDTH)),
         recolor {
@@ -276,7 +276,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.HUE_BY_DISTANCE, "Hue by distance", C, "Hue depends on distance from the center, giving a rainbow bullseye.",
+        EffectType.HUE_BY_DISTANCE, "Hue by distance", C, "Hue depends on distance from the center, giving a rainbow bullseye.",
         listOf(amount(def = 0.8f), f("rings", "Rainbows", 0.5f, 8f, 2f, TrackHint.WIDTH), f("minSat", "Color floor", 0f, 1f, 0.5f, TrackHint.SATURATION), speed("Flows", -6, 6, 1),
             ch("shape", "Shape", 0, *SHAPE_METRICS), n("twist", "Spiral arms", -6, 6, 0, TrackHint.PLAIN)),
         recolor {
@@ -294,7 +294,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.HUE_QUANTIZE, "Hue quantize", C, "Hues are snapped to a handful of fixed marker colors.",
+        EffectType.HUE_QUANTIZE, "Hue quantize", C, "Hues are snapped to a handful of fixed marker colors.",
         listOf(n("count", "Markers", 2, 8, 4, TrackHint.PLAIN), amount(def = 1f), f("punch", "Marker punch", 0f, 1f, 0.3f, TrackHint.SATURATION), speed("Turns", -4, 4, 0),
             ch("set", "Markers from", 0, "The marker box", "The whole wheel", "Warm hues", "Cool hues"), f("start", "Turn the markers", 0f, 360f, 0f, TrackHint.HUE, "%.0f°")),
         recolor {
@@ -314,7 +314,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.HUE_MIRROR, "Hue mirror", C, "Hue reflects around a pivot hue, so reds become blues and blues become reds.",
+        EffectType.HUE_MIRROR, "Hue mirror", C, "Hue reflects around a pivot hue, so reds become blues and blues become reds.",
         listOf(f("pivot", "Pivot hue", 0f, 360f, 0f, TrackHint.HUE, "%.0f°"), amount(def = 1f), speed("Flips", 0, 6, 1), f("turn", "Turn the mirrored hues", -180f, 180f, 0f, TrackHint.HUE, "%.0f°")) + across(),
         recolor {
             val hs = FloatArray(3)
@@ -331,7 +331,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.WARM_COOL_SPLIT, "Warm cool split", C, "Warm hues get cooler and cool hues get warmer.",
+        EffectType.WARM_COOL_SPLIT, "Warm cool split", C, "Warm hues get cooler and cool hues get warmer.",
         listOf(amount(def = 0.7f), f("balance", "Warm center", 0f, 360f, 30f, TrackHint.HUE, "%.0f°"), speed("Swings", 0, 6, 0),
             f("apart", "Cool side at", 60f, 300f, 180f, TrackHint.HUE, "+%.0f°"), ch("only", "Moves", 0, "Both sides", "Only warm hues", "Only cool hues")) + across(),
         recolor {
@@ -350,7 +350,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.HUE_STROBE_SYNC, "Hue strobe", C, "The whole hue jumps by a fixed step on every beat.",
+        EffectType.HUE_STROBE_SYNC, "Hue strobe", C, "The whole hue jumps by a fixed step on every beat.",
         listOf(n("beats", "Beats / loop", 2, 16, 4, TrackHint.PLAIN), n("jump", "Jump size", 1, 8, 1, TrackHint.PLAIN), amount(def = 1f), ch("order", "Order", 0, "Round the wheel", "Backward", "There and back", "Random")) + partsInTurn(),
         recolor {
             val hs = FloatArray(3)
@@ -365,7 +365,7 @@ fun GenReg.color1Fx() {
         },
     )
     fx(
-        ModType.SAT_GATE, "Saturation gate", C, "Only pixels above a saturation threshold keep their color; the rest go gray.",
+        EffectType.SAT_GATE, "Saturation gate", C, "Only pixels above a saturation threshold keep their color; the rest go gray.",
         listOf(f("threshold", "Threshold", 0f, 1f, 0.45f, TrackHint.SATURATION), soft(0.2f), amount("Gray", 1f, TrackHint.SATURATION), speed("Sweeps", 0, 6, 0),
             b("invert", "Gray the strong colors instead", false)) + grayRest(),
         recolor {
@@ -382,7 +382,7 @@ fun GenReg.color1Fx() {
         colors = listOf(grayColor()),
     )
     fx(
-        ModType.MUTED_POP, "Muted pop", C, "Most colors are dulled while one hue stays vivid.",
+        EffectType.MUTED_POP, "Muted pop", C, "Most colors are dulled while one hue stays vivid.",
         listOf(f("hue", "Vivid hue", 0f, 360f, 0f, TrackHint.HUE, "%.0f°"), f("tolerance", "Tolerance", 0.01f, 0.4f, 0.1f, TrackHint.WIDTH), amount("Dulling", 0.8f, TrackHint.SATURATION), speed("Turns", -4, 4, 0),
             b("two", "Keep a second hue", false), f("hue2", "Second hue", 0f, 360f, 210f, TrackHint.HUE, "%.0f°").copy(visible = { it("two") > 0.5f }),
             f("dark", "Darken the dull colors", 0f, 1f, 0f, TrackHint.EXPOSURE)),

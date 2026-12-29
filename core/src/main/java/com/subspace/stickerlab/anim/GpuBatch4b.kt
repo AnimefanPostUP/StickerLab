@@ -2,12 +2,12 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The shaders of `ext/Batch4BFx.kt`, the two plain passes of set A and the blinds' recolor. */
 internal object GpuBatch4b {
-    val RECOLORS: Map<ModType, Port> = mapOf(
-        ModType.VENETIAN_LIGHT to Port("""
+    val RECOLORS: Map<EffectType, Port> = mapOf(
+        EffectType.VENETIAN_LIGHT to Port("""
     float v = ((y + 0.5 - ctr.y) * A.y - (x + 0.5 - ctr.x) * A.z) / A.x - A.w;
     float lit = clamp((0.5 + 0.5 * cos(T * v) - (B.w - B.x)) / (2.0 * B.x), 0.0, 1.0);
     lit = lit * lit * (3.0 - 2.0 * lit);
@@ -16,8 +16,8 @@ internal object GpuBatch4b {
     return float4(clamp(c.rgb * mul + c1.rgb * glow * (0.35 + c.rgb), 0.0, 1.0), c.a);""", LIB4) { g -> plan4(g.planBlinds()) },
     )
 
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.MELTED_EDGE to Port("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.MELTED_EDGE to Port("""
     float4 s = float4(content.eval(p));
     if (a8(s) >= 255.0) return half4(s);
     float cw = A.x; float mx = A.y;
@@ -54,7 +54,7 @@ internal object GpuBatch4b {
     }
     return half4(o);""", LIB4) { g -> plan4(g.planMelt()) },
 
-        ModType.DRIP_LIGHT to Port("""
+        EffectType.DRIP_LIGHT to Port("""
     float4 s = float4(content.eval(p));
     if (a8(s) >= 255.0) return half4(s);
     float cw = A.x; float len = A.y; float rb = A.z;
@@ -103,8 +103,8 @@ internal object GpuBatch4b {
     return half4(ov(s, o));""", LIB4) { g -> plan4(g.planDrip()) },
     )
 
-    val DIST: Map<ModType, DistPort> = mapOf(
-        ModType.RIMLIT_CUTOUT to edge4("""
+    val DIST: Map<EffectType, DistPort> = mapOf(
+        EffectType.RIMLIT_CUTOUT to edge4("""
     float wd = A.x; float d = -sd;
     float face = 0.0; float face2 = 0.0;
     if (d < wd * 1.5 && sd < wd * 2.5) {
@@ -121,7 +121,7 @@ internal object GpuBatch4b {
     float4 base = ov(s, k4(c3, exp(-sd / (wd * 0.7)) * face2 * B.y * win4(sd)));
     return half4(ov(base, k4(c2, exp(-sd / (wd * 0.7)) * face * B.y * win4(sd))));""") { planRimlit() },
 
-        ModType.COIN_RIM to edge4("""
+        EffectType.COIN_RIM to edge4("""
     float wd = A.x; float d = -sd;
     if (s.a <= 0.0 || d < 0.0) return half4(s);
     if (d > wd) return half4(mixr(s, c1.rgb, B.x * amt));
@@ -139,7 +139,7 @@ internal object GpuBatch4b {
     }
     return half4(o);""") { planCoin() },
 
-        ModType.INK_BLOT_HALO to edge4("""
+        EffectType.INK_BLOT_HALO to edge4("""
     float r = A.x; float cell = A.y; float fs = A.w;
     if (sd > r * 2.4) return half4(s);
     float th = turns4(x, y) * T;
@@ -152,7 +152,7 @@ internal object GpuBatch4b {
     if (id < A.z * 0.7 && sd < r * 2.2) a = max(a, clamp((0.12 + 0.28 * fract(id * 13.0)) * cell - v.x * cell + 0.5, 0.0, 1.0));
     return half4(ov(s, k4(mix(c1, c2, B.w * clamp(sd / (r * 1.5), 0.0, 1.0)), a)));""") { planBlot() },
 
-        ModType.LASER_TRACE_EDGE to edge4("""
+        EffectType.LASER_TRACE_EDGE to edge4("""
     float wd = A.x; float dr = abs(sd - A.y);
     if (dr > wd * 13.0) return half4(s);
     float turn = turns4(x, y);
@@ -168,7 +168,7 @@ internal object GpuBatch4b {
     if (spark > 0.02) o = ov(k4(mix(c1, float4(1.0), clamp(spark * 1.5, 0.0, 1.0)), spark * 1.7), o);
     return half4(o);""") { planLaser() },
 
-        ModType.PLASMA_CORONA to edge4("""
+        EffectType.PLASMA_CORONA to edge4("""
     float r = A.x; float f = A.y; float gr = B.y;
     if (sd > r * 1.2 || sd < -1.5) return half4(s);
     float q0 = max(0.0, sd) / r;
@@ -184,7 +184,7 @@ internal object GpuBatch4b {
     cc = mix(cc, float4(1.0), sm(0.25, 0.0, q) * B.w);
     return half4(ov(s, k4(cc, a)));""") { planPlasma() },
 
-        ModType.FROSTED_RIM to edge4("""
+        EffectType.FROSTED_RIM to edge4("""
     float cell = A.x; float wd = A.y;
     if (abs(sd) > wd * 1.6 + 1.0 || (B.x > 0.5 && B.x < 1.5 && sd < 0.0) || (B.x > 1.5 && sd > 0.0)) return half4(s);
     float3 v = vor(x + 0.5, y + 0.5, cell, 2.0);
@@ -203,7 +203,7 @@ internal object GpuBatch4b {
     }
     return half4(o);""") { planFrost() },
 
-        ModType.INTERFERENCE_EDGE to edge4("""
+        EffectType.INTERFERENCE_EDGE to edge4("""
     float per = A.x; float reach = A.y; float ph = A.z;
     if (sd > reach || sd < -per * 0.7) return half4(s);
     float turn = turns4(x, y);
@@ -215,7 +215,7 @@ internal object GpuBatch4b {
     if (sd <= 0.0) return half4(ov(k4(cc, band * B.y * amt * sm(-per * 0.7, 0.0, sd) * s.a), s));
     return half4(ov(s, k4(cc, band * sm(reach, reach * 0.35, sd) * amt)));""") { planFringe() },
 
-        ModType.RIBBON_HALO to edge4("""
+        EffectType.RIBBON_HALO to edge4("""
     float wd = A.x; float tw = A.w; float ph = B.x;
     if (sd > A.y + A.z + wd * 3.0) return half4(s);
     float turn = turns4(x, y);
@@ -236,7 +236,7 @@ internal object GpuBatch4b {
     }
     return half4(ov(front, ov(s, back)));""") { planRibbon() },
 
-        ModType.GHOST_CONTOURS to edge4("""
+        EffectType.GHOST_CONTOURS to edge4("""
     float reach = A.x; float k = A.y; float steps = A.z; float wd = B.x;
     if (sd <= 0.0 || sd > reach + wd + 1.0) return half4(s);
     float a = 0.0;
@@ -248,7 +248,7 @@ internal object GpuBatch4b {
     }
     return half4(ov(s, k4(mix(c1, c2, B.z * clamp(sd / reach, 0.0, 1.0)), a * amt)));""") { planGhost() },
 
-        ModType.BULB_STUDS to edge4("""
+        EffectType.BULB_STUDS to edge4("""
     float rb = A.x; float n = A.y;
     if (s.a <= 0.0 || sd > 0.5 || -sd > rb * (5.0 + max(0.0, B.x - 1.55))) return half4(s);
     float v = turns4(x, y) * n;
@@ -266,7 +266,7 @@ internal object GpuBatch4b {
     }
     return half4(o);""") { planBulbs() },
 
-        ModType.GILDED_SWEEP to edge4("""
+        EffectType.GILDED_SWEEP to edge4("""
     float wd = A.x;
     float cov = clamp(wd * 0.5 - sd + 0.5, 0.0, 1.0) * clamp(sd + wd * 0.5 + 0.5, 0.0, 1.0);
     float turn = turns4(x, y);
@@ -288,7 +288,7 @@ internal object GpuBatch4b {
     float flare = hl * exp(-abs(sd) / (wd * 0.7)) * amt * 0.5 * win4(sd);
     return half4(ov(k4(mix(c1, float4(1.0), 0.7), flare), o));""") { planGild() },
 
-        ModType.PINSTRIPE_AURA to edge4("""
+        EffectType.PINSTRIPE_AURA to edge4("""
     float reach = A.x; float per = A.y;
     if (sd <= 0.0 || sd > reach) return half4(s);
     float v = sd / per - A.z + B.y * sin(T * turns4(x, y) * 6.0);
@@ -297,7 +297,7 @@ internal object GpuBatch4b {
     float a = line4(q, A.w * 0.5) * sm(reach, reach * B.x, sd) * clamp(sd - 0.5, 0.0, 1.0);
     return half4(ov(s, k4(cc, a * amt)));""") { planPin() },
 
-        ModType.SHARD_HALO to edge4("""
+        EffectType.SHARD_HALO to edge4("""
     float mx = A.x; float n = A.z;
     if (s.a >= 0.999 || sd > mx + 2.0) return half4(s);
     float turn = turns4(x, y);
@@ -322,7 +322,7 @@ internal object GpuBatch4b {
     }
     return half4(ov(s, o));""") { planShard() },
 
-        ModType.EDGE_EQUALIZER to edge4("""
+        EffectType.EDGE_EQUALIZER to edge4("""
     float high = A.y; float seg = A.z; float n = A.w; float ph = B.x;
     float d = sd - A.x;
     if (s.a >= 0.999 || d < -0.5 || d > high + seg * 2.0) return half4(s);
@@ -341,7 +341,7 @@ internal object GpuBatch4b {
     float4 cc = mix(c1, c2, clamp(floor(d / seg) * seg / high, 0.0, 1.0));
     return half4(ov(s, k4(cc, a)));""") { planEqualizer() },
 
-        ModType.ATMOS_RIM to edge4("""
+        EffectType.ATMOS_RIM to edge4("""
     float dp = A.x;
     if (sd < -dp || sd > dp * 1.4) return half4(s);
     float nz = gnoise(x / (dp * B.y) + A.y, y / (dp * B.y) + A.z, 1.0);

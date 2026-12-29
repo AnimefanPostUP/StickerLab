@@ -16,7 +16,7 @@ import com.subspace.stickerlab.data.ExtraSpecs
 import com.subspace.stickerlab.data.ParamPick
 import com.subspace.stickerlab.data.TextFont
 import com.subspace.stickerlab.data.TextSettings
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -51,7 +51,7 @@ private fun sparkle(path: Path, shape: Int, x: Float, y: Float, r: Float, star: 
     }
 }
 
-internal fun Effects.sparklesExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+internal fun Effects.sparklesExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val ctr = anchorOr(ctx, m, ctx.center); val b = ctx.bounds; val u = ctx.unit
     val rng = Rng(m.i("seed") * 1013 + ctx.seed)
     val col = m.c("color")
@@ -107,7 +107,7 @@ internal fun Effects.sparklesExtra(m: VisualMod, ctx: ModContext, c: Canvas): Ef
 }
 
 /** The weather's fall ([weather]) with the picture [other] (as large as the element, in its place) instead of a drawn shape. */
-private fun Effects.flakes(m: VisualMod, ctx: ModContext, other: Layer, c: Canvas) {
+private fun Effects.flakes(m: Effect, ctx: EffectContext, other: Layer, c: Canvas) {
     val area = if (m.i("area") == 1) ctx.bounds else ctx.frame; val sp = m.i("speed").coerceAtLeast(1); val wind = m.p("wind")
     val size = (0.012f + m.p("size") * 0.06f) * ctx.unit; val swing = m.p("sway"); val turns = m.i("spin")
     val up = (m.i("kind") == 3) != (m.i("dir") == 1); val rng = Rng(m.i("seed") * 4099 + ctx.seed)
@@ -125,13 +125,13 @@ private fun Effects.flakes(m: VisualMod, ctx: ModContext, other: Layer, c: Canva
     c.restore()
 }
 
-internal fun Effects.weatherExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+internal fun Effects.weatherExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val other = otherHere(m, ctx)
-    fun falling(part: VisualMod, cc: Canvas) { if (other != null) flakes(part, ctx, other, cc) else drawEffect(part, ctx, cc) }
+    fun falling(part: Effect, cc: Canvas) { if (other != null) flakes(part, ctx, other, cc) else drawEffect(part, ctx, cc) }
     val plain = ExtraSpecs.plain(m); val u = ctx.unit; val t = ctx.t; val area = if (m.i("area") == 1) ctx.bounds else ctx.frame
     val gust = m.p("gust"); val wind = m.p("wind") + gust * 1.4f * (0.6f * sin(TAU * t) + 0.4f * sin(TAU * 2f * t + 1f))
     val depth = m.p("depth"); val kind = m.i("kind"); val kind2 = m.i("kind2"); val col2 = m.c("color2"); val count = m.i("count"); val seed = m.i("seed")
-    fun fall(part: VisualMod, share: Float, add: Int) {
+    fun fall(part: Effect, share: Float, add: Int) {
         val n = max(1, (count * share).roundToInt())
         if (depth <= 0f) { falling(part.with("count" to n, "seed" to seed + add, "wind" to wind), c); return }
         // three distances: small, slow and pale at the back, big and fast in front
@@ -175,7 +175,7 @@ internal fun Effects.weatherExtra(m: VisualMod, ctx: ModContext, c: Canvas): Eff
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-internal fun Effects.linesExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+internal fun Effects.linesExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val n = m.i("speed").coerceAtLeast(1); val u = ctx.unit; val t = ctx.t; val step = floor(t * n).toInt().mod(n)
     val seed = 9173 + step * 101 + ctx.seed + m.i("seed") * 7717
     val count = m.i("count"); val col = m.c("color"); val col2 = m.c("color2").let { if (Color.alpha(it) == 0) col else it }
@@ -248,7 +248,7 @@ internal fun Effects.linesExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effec
 /** The font of choice [k] (0 = none picked). */
 private fun fontOf(k: Int): Typeface? = TextFont.entries.getOrNull(k - 1)?.let { Fonts.typeface(TextSettings(font = it)) }
 
-internal fun Effects.symbolExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+internal fun Effects.symbolExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val p = topAnchor(ctx, m); val sp = m.i("speed").coerceAtLeast(1); val u0 = ctx.unit
     val count = m.i("count").coerceIn(1, 5); val sym0 = m.text.ifBlank { SYMBOLS[m.i("symbol").coerceIn(0, SYMBOLS.size - 1)] }; val sym1 = SYMBOLS.getOrNull(m.i("second") - 1) ?: sym0
     val full0 = (0.06f + m.p("size") * 0.3f) * u0; val shape = ParamPick.of(m.p("drawn")); val badge = m.i("badge"); val face = fontOf(m.i("font"))
@@ -307,7 +307,7 @@ internal fun Effects.symbolExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effe
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-internal fun Effects.captionExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+internal fun Effects.captionExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val all = m.text; if (all.isBlank()) return Effects.Out.NONE
     val n = m.i("speed").coerceAtLeast(1); val fr = ctx.frame; val u = ctx.unit
     // paragraphs one after the other, each with the whole of its animation
@@ -395,7 +395,7 @@ internal fun Effects.captionExtra(m: VisualMod, ctx: ModContext, c: Canvas): Eff
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-internal fun Effects.frameExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+internal fun Effects.frameExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val whole = RectF(ctx.bounds); val outK = m.p("out"); val u = ctx.unit; val kind = m.i("kind"); val bd = (0.01f + m.p("size") * 0.08f) * u; val col = m.c("color"); val tilt = m.p("angle")
     val round = m.p("round") * min(whole.width(), whole.height()) * 0.3f; val zoom = m.p("zoom"); val up = m.p("shiftY") * 0.5f * whole.height()
     // (one that sticks out of its frame: the frame only starts further down)

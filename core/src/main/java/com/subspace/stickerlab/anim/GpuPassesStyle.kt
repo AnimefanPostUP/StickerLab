@@ -5,7 +5,7 @@ import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /**
  * GenFxStyle / GenFxLight passes that need distances (see GpuPassesDist). The material looks are lit
@@ -66,8 +66,8 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
     private fun lightDeg(g: Gx) = g.p("light") + 360f * g.sp * g.t
     private fun capOf(bv: Float) = bv * 1.5f + 2f
 
-    val PORTS: Map<ModType, DistPort> = mapOf(
-        ModType.GOLD to DistPort(Port("""
+    val PORTS: Map<EffectType, DistPort> = mapOf(
+        EffectType.GOLD to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float3 nv = nrmAt(x, y, A.x, A.x);
@@ -80,7 +80,7 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
             color4("c1", tones[0]); color4("c2", tones[1]); color4("c3", tones[2])
         }, outside = false) { capOf(bevelPx(this)) },
 
-        ModType.BRUSHED_METAL to DistPort(Port("""
+        EffectType.BRUSHED_METAL to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float rx = x - frameOrg.x; float ry = y - frameOrg.y;
@@ -103,7 +103,7 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
             color4("c1", g.col("tint"))
         }, outside = false) { capOf(bevelPx(this)) },
 
-        ModType.PLASTIC to DistPort(Port("""
+        EffectType.PLASTIC to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float3 nv = nrmAt(x, y, A.x, A.x);
@@ -113,7 +113,7 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
             f4("A", bevelPx(g, 0.1f), lightDeg(g), 1.8f * g.p("shine"), 45f * g.p("gloss"))
         }, outside = false) { capOf(bevelPx(this, 0.1f)) },
 
-        ModType.CLAY to DistPort(Port("""
+        EffectType.CLAY to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float3 nv = nrmAt(x, y, A.x, A.x);
@@ -133,7 +133,7 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
             setFloatUniform("spot", g.printSpots())
         }, outside = false) { capOf(bevelPx(this, 0.1f)) },
 
-        ModType.HARD_CANDY to DistPort(Port("""
+        EffectType.HARD_CANDY to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float hg = hbl(x, y, A.x);
@@ -153,7 +153,7 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
             color4("c1", g.col("stripe"))
         }, outside = false) { capOf(bevelPx(this, 0.12f)) },
 
-        ModType.GUMMY to DistPort(Port("""
+        EffectType.GUMMY to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float hg = hbl(x, y, A.x);
@@ -166,7 +166,7 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
             f4("A", bevelPx(g, 0.12f), g.p("clear"), g.p("sugar"), lightDeg(g))
         }, outside = false) { capOf(bevelPx(this, 0.12f)) },
 
-        ModType.WOOD to DistPort(Port("""
+        EffectType.WOOD to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float gx = ctr.x + (x - ctr.x) * B.z + (y - ctr.y) * B.w;
@@ -185,7 +185,7 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
             color4("c1", tones[0]); color4("c2", tones[1]); color4("c3", tones[2])
         }, outside = false) { capOf(bevelPx(this)) },
 
-        ModType.MARBLE to DistPort(Port("""
+        EffectType.MARBLE to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float v = abs(sin(T * ((x * B.x + y * B.y) / A.x + 2.0 * pfbm(x / (A.x * 0.6), y / (A.x * 0.6), 0.0))));
@@ -200,7 +200,7 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
             color4("c1", g.col("tint")); color4("c2", g.col("vein"))
         }, outside = false) { capOf(bevelPx(this)) },
 
-        ModType.FELT to DistPort(Port("""
+        EffectType.FELT to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float d = dist(x, y);
@@ -216,7 +216,7 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
             color4("c1", g.col("felt")); color4("c2", g.col("thread"))
         }, outside = false) { val edge = 1f + p("fuzz") * 0.01f * u; if (i("stitch") == 1) maxOf(edge * 2f, (edge * 0.5f + 0.022f * u) * 1.5f) else edge * 2f },
 
-        ModType.LEATHER to DistPort(Port("""
+        EffectType.LEATHER to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float d = dist(x, y);
@@ -229,7 +229,7 @@ float3 mx(float3 c, float3 tg, float f) { return f <= 0.0 ? c : mix(c, clamp(tg,
             color4("c1", g.col("thread"))
         }, outside = false) { 0.025f * u * p("inset") * 2f },
 
-        ModType.ENAMEL_PIN to DistPort(Port("""
+        EffectType.ENAMEL_PIN to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float d = dist(x, y);
@@ -258,7 +258,7 @@ float pedge(float x, float y) {
             f4("B", g.p("glitter")); color4("c1", g.col("metal")); color4("c2", g.col("glint"))
         }, outside = false) { (1.5f + p("border") * 0.025f * u) * 2f },
 
-        ModType.PUFFY to DistPort(Port("""
+        EffectType.PUFFY to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float3 nv = nrmAt(x, y, A.x, A.x * 0.6);
@@ -267,7 +267,7 @@ float pedge(float x, float y) {
             f4("A", 3f + g.p("bevel") * 0.4f * g.rad, lightDeg(g), 1.7f * g.p("shine"), 25f * g.p("gloss"))
         }, outside = false, soft = { puffSoft() }) { capOf(3f + p("bevel") * 0.4f * rad) },
 
-        ModType.WET_GLOSS to DistPort(Port("""
+        EffectType.WET_GLOSS to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float3 nv = nrmAt(x, y, A.z, A.z);
@@ -294,7 +294,7 @@ float pedge(float x, float y) {
             f4("B", g.p("light"), g.p("shine"), g.i("dir").toFloat())
         }, outside = false) { capOf(2f + 0.03f * u) },
 
-        ModType.SOAP_BUBBLE to DistPort(Port("""
+        EffectType.SOAP_BUBBLE to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float hg = hbl(x, y, A.x);
@@ -308,7 +308,7 @@ float pedge(float x, float y) {
             f4("A", 2f + 0.5f * g.rad, g.p("clear"), 1.5f * g.p("bands"))
         }, outside = false) { capOf(2f + 0.5f * rad) },
 
-        ModType.POWER_AURA to DistPort(Port("""
+        EffectType.POWER_AURA to DistPort(Port("""
     float4 s = float4(content.eval(p));
     if (s.a * 255.0 >= 127.5) return half4(0);
     float d = dist(x, y);
@@ -323,7 +323,7 @@ float pedge(float x, float y) {
             color4("c1", g.col("color")); color4("c2", g.col("core"))
         }, outside = true) { (2f + p("size") * 0.12f * u) * 3f },
 
-        ModType.RAINBOW_GLOW to DistPort(Port("""
+        EffectType.RAINBOW_GLOW to DistPort(Port("""
     float4 s = float4(content.eval(p));
     if (s.a * 255.0 >= 127.5) return half4(0);
     float d = dist(x, y);

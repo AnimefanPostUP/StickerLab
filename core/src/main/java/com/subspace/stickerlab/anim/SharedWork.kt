@@ -14,16 +14,16 @@ internal object SharedWork {
     private class Slot { var made: JiggleSol? = null }
 
     private var solDoc: AnimDoc? = null
-    private var solSrc: StickerSource? = null
+    private var solSrc: ImageSource? = null
     private var solGen = 0
     private val sols = HashMap<String, Slot>()
 
     /** The solution [key] of [doc] drawn at [size] with [src]'s pictures; the first thread to ask runs [solve], the others wait for it. */
-    fun solution(doc: AnimDoc, src: StickerSource, size: Int, key: String, solve: () -> JiggleSol): JiggleSol {
+    fun solution(doc: AnimDoc, src: ImageSource, size: Int, key: String, solve: () -> JiggleSol): JiggleSol {
         if (!on) return solve()
         val slot = synchronized(sols) {
             // the pictures were loaded again: their sizes may differ
-            val gen = (src as? StickerCache)?.generation ?: 0
+            val gen = (src as? ImageCache)?.generation ?: 0
             if (solDoc !== doc || solSrc !== src || solGen != gen) { sols.clear(); solDoc = doc; solSrc = src; solGen = gen }
             sols.getOrPut("$size/$key") { Slot() }
         }

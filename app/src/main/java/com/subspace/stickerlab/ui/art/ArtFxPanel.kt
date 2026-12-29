@@ -45,8 +45,8 @@ import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.FxPage
 import com.subspace.stickerlab.data.Ids
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import com.subspace.stickerlab.ui.common.BlendButton
 import com.subspace.stickerlab.ui.common.BlendMenu
 import com.subspace.stickerlab.ui.common.HueRow
@@ -70,20 +70,20 @@ import com.subspace.stickerlab.ui.editor.shownFxPage
 
 /** What the effect menu needs from the editor: moving previews and how a background variation becomes an effect. */
 class ArtFxSource(
-    val previews: Map<ModType, FrameStrip>,
+    val previews: Map<EffectType, FrameStrip>,
     val backgrounds: Map<Int, FrameStrip>,
     val want: () -> Unit,
     val wantBackgrounds: () -> Unit,
-    val background: (Int) -> VisualMod,
+    val background: (Int) -> Effect,
 )
 
 /** These work on the whole scene or need an element of its own. */
-private val NOT_ON_PARTS = setOf(ModType.NODE_FX, ModType.BEND, ModType.GRAB_PASS, ModType.MASK)
+private val NOT_ON_PARTS = setOf(EffectType.NODE_FX, EffectType.BEND, EffectType.GRAB_PASS, EffectType.MASK)
 
 @Composable
 internal fun ColumnScope.ArtFxPanel(ui: ArtUi, studio: ArtStudio, ask: AskColor, onAdd: () -> Unit) {
     val n = ArtTree.find(ui.doc, ui.selected) ?: return Hint("Pick a part or a group first.")
-    fun list(live: Boolean, f: (List<VisualMod>) -> List<VisualMod>) = studio.editNode(n.id, live) { it.copy(fx = f(it.fx)) }
+    fun list(live: Boolean, f: (List<Effect>) -> List<Effect>) = studio.editNode(n.id, live) { it.copy(fx = f(it.fx)) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("On ${n.title}", fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
         if (n.fx.isNotEmpty()) Switch(n.fxOn, { v -> studio.editNode(n.id) { it.copy(fxOn = v) } }, Modifier.scale(0.65f))
@@ -93,7 +93,7 @@ internal fun ColumnScope.ArtFxPanel(ui: ArtUi, studio: ArtStudio, ask: AskColor,
     // the last one is applied last: on top, as in the Effects tab
     n.fx.asReversed().forEach { fx ->
         val at = n.fx.indexOfFirst { it.id == fx.id }
-        fun set(m: VisualMod, live: Boolean) = list(live) { l -> l.map { if (it.id == m.id) m else it } }
+        fun set(m: Effect, live: Boolean) = list(live) { l -> l.map { if (it.id == m.id) m else it } }
         fun move(by: Int) = list(false) { l -> l.toMutableList().apply { add((at + by).coerceIn(0, l.size - 1), removeAt(at)) } }
         androidx.compose.runtime.key(fx.id) {
             SectionBox("art/fx/${fx.id}", fx.title + if (fx.on) "" else " (off)", defaultOpen = true) {
@@ -123,7 +123,7 @@ internal fun ColumnScope.ArtFxPanel(ui: ArtUi, studio: ArtStudio, ask: AskColor,
 
 /** An effect's own settings: its numbers, text, gradient or curves, then its colors. */
 @Composable
-private fun FxSettings(fx: VisualMod, set: (VisualMod, Boolean) -> Unit, studio: ArtStudio, ask: AskColor) {
+private fun FxSettings(fx: Effect, set: (Effect, Boolean) -> Unit, studio: ArtStudio, ask: AskColor) {
     val spec = fx.spec
     /** The effect as it is when a color has been picked, not when the picker was opened. */
     fun now() = ArtTree.all(studio.doc.nodes).flatMap { it.fx }.firstOrNull { it.id == fx.id } ?: fx
@@ -135,12 +135,12 @@ private fun FxSettings(fx: VisualMod, set: (VisualMod, Boolean) -> Unit, studio:
     spec.params.filter { p -> p.visible?.invoke { k -> fx.p(k) } != false }.forEach { p ->
         ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, studio::commit, null)
     }
-    if (fx.type == ModType.GRADIENT) GradientStopsEditor(
+    if (fx.type == EffectType.GRADIENT) GradientStopsEditor(
         fx.id, Gradients.stops(fx), { st, live -> set(Gradients.withStops(fx, st), live) }, studio::commit,
         colorPath = { "c$it" }, title = { "Color ${it + 1}" },
         onColor = { title, key, _ -> ask(title, now().c(key)) { c, done -> now().let { m -> set(m.copy(colors = m.colors + (key to c)), !done) } } },
     )
-    if (fx.type == ModType.CURVES) CurvesEditor(fx, set, studio::commit)
+    if (fx.type == EffectType.CURVES) CurvesEditor(fx, set, studio::commit)
     spec.colors.filter { !it.hidden }.forEach { cs ->
         HueRow(
             cs.label, fx.c(cs.key), { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), true) }, studio::commit,
@@ -159,7 +159,7 @@ internal fun ArtFxMenu(studio: ArtStudio, source: ArtFxSource, columns: Int, onC
     var all by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(Unit) { source.want() }
-    fun add(m: VisualMod) {
+    fun add(m: Effect) {
         if (m.type in NOT_ON_PARTS) return studio.say("${m.title} only works on a whole element: add it in the editor's Effects tab")
         studio.editNode { it.copy(fx = it.fx + m) }
         onClose()
@@ -180,7 +180,7 @@ internal fun ArtFxMenu(studio: ArtStudio, source: ArtFxSource, columns: Int, onC
                 AddEffectGrid(
                     source.previews, kind, columns, bgPreviews = source.backgrounds, onPickBg = { add(source.background(it)) }, onBackgrounds = source.wantBackgrounds,
                     tab = tab, page = pages[tab], allPages = all, query = query,
-                ) { add(VisualMod.create(it)) }
+                ) { add(Effect.create(it)) }
             }
         }
     }

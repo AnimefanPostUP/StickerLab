@@ -54,6 +54,7 @@ enum class FxBarItem(val label: String, val on: Boolean = true) {
     ARROWS("Arrows"),
     CAMERA_STATIC("Camera static", false),
     NODES("Edit nodes"),
+    FRAMES("Animated preview"),
 }
 
 /** What a motion's bar can show besides its name and menu ([on]: shown unless switched off, [AppSettings.motionBar]). */
@@ -76,6 +77,9 @@ data class AppSettings(
     @kotlinx.serialization.SerialName("holdMark")
     val holdHint: HoldHint = HoldHint.HAT,
     val panelHeightDp: Int = 236,
+    /** How large everything in the app is, and its texts besides, on top of the device's own sizes (not the settings themselves). */
+    val uiScale: Float = 1f,
+    val fontScale: Float = 1f,
     /** Portrait or landscape ([ScreenLayout]). */
     val screenLayout: ScreenLayout = ScreenLayout.AUTO,
     /** Landscape layout: the width of the panels on the right (see [sidePanelWidth]). */
@@ -86,9 +90,13 @@ data class AppSettings(
     /** The add menus' test settings: their share of the preview's room, under it and beside it. */
     val testShareUnder: Float = 0.5f,
     val testShareSide: Float = 0.5f,
+    /** The same in the menu itself ([testInMenu]): their share of its width. */
+    val testShareMenu: Float = 0.5f,
     /** The add menus' test settings: shown, and beside the preview instead of under it. */
     val testSplit: Boolean = false,
     val testSide: Boolean = false,
+    /** They are in the add menu, right of its list, and leave the preview whole ([testSide] is for when this is off). */
+    val testInMenu: Boolean = false,
     /** The node editor's split preview: shown, and the node under the scene instead of beside it. */
     val nodeSplit: Boolean = false,
     val nodeStacked: Boolean = false,
@@ -113,7 +121,7 @@ data class AppSettings(
     val cacheMemoryMb: Int = DEFAULT_CACHE_MB,
     /** The editor shows memory use and frame times over the preview. */
     val showPerf: Boolean = false,
-    /** The small hierarchy beside the bottom panel (pick elements from any tab). */
+    /** The mini hierarchy beside the bottom panel (pick elements from any tab). */
     val miniHierarchy: Boolean = true,
     /** The preview's buttons (lock, eye …) and transform tools sit in columns on the screen's sides instead of a row along the top. */
     val previewToolsSide: Boolean = true,
@@ -124,7 +132,7 @@ data class AppSettings(
     /** The menus' previews drawn by an older version of the app are kept (else a new version draws them all again). */
     val keepPreviews: Boolean = true,
     val previewButtonsShown: Boolean = true,
-    /** The small hierarchy reaches up past the bottom menu to the top, see-through and faded (over the preview). */
+    /** The mini hierarchy reaches up past the bottom menu to the top, see-through and faded (over the preview). */
     val hierarchyTall: Boolean = false,
     /** Anchors listed in the hierarchy under the element they are on (Anchors menu). */
     val anchorsInHierarchy: Boolean = true,
@@ -135,27 +143,27 @@ data class AppSettings(
     val fxArrows: Boolean = true,
     /** Hierarchy rows: the rename button (rename stays in ⋮). */
     val layerRename: Boolean = true,
-    /** Bone screen: its tools on the right side (else the left). */
+    /** Bone Editor: its tools on the right side (else the left). */
     val boneToolsRight: Boolean = true,
-    /** Bone screen: split view (the element animated on top, the rig below). */
+    /** Bone Editor: split view (the element animated on top, the bone system below). */
     val boneSplit: Boolean = false,
     /** Layers › Depth: the layers as planes seen from the side, in the split upper screen; [depthPlanesSide]: beside the preview, not under it. */
     val depthPlanes: Boolean = true,
     val depthPlanesSide: Boolean = false,
-    /** Bone screen: the rest of the scene shown around the element. */
+    /** Bone Editor: the rest of the scene shown around the element. */
     val boneShowScene: Boolean = false,
-    /** Bone screen: the element's children hidden. */
+    /** Bone Editor: the element's children hidden. */
     val boneHideChildren: Boolean = false,
-    /** Bone screen: the bones drawn over the picture. */
+    /** Bone Editor: the bones drawn over the picture. */
     val boneShowBones: Boolean = true,
-    /** Bone screen: playback speed and frame count of the test animation (multipliers). */
+    /** Bone Editor: playback speed and frame count of the test animation (multipliers). */
     val boneSpeed: Float = 1f,
     val boneFrames: Float = 1f,
-    /** Bone screen: the test animation ("own" = the element's own motion, else a motion name). */
+    /** Bone Editor: the test animation ("own" = the element's own motion, else a motion name). */
     val boneTestMotion: String = "own",
     /** Bones tab: the names of all bones shown on the preview (not only the selected one's). */
     val boneAllNames: Boolean = false,
-    /** Bone screen: a dragged joint moves by this share of the finger's way (fine placing). */
+    /** Bone Editor: a dragged joint moves by this share of the finger's way (fine placing). */
     val boneJointSpeed: Float = 0.25f,
     /** Pictures per row in the add-effect / add-motion menus and the prefabs ([MIN_PICKER_COLUMNS]..[MAX_PICKER_COLUMNS]). */
     val pickerColumns: Int = 4,
@@ -163,7 +171,7 @@ data class AppSettings(
     val particleColumns: Int = 8,
     /** Editor preview: what the noise does to the selected system's particles is drawn over them. */
     val noiseOverlay: Boolean = false,
-    /** Edge (px) of the live previews in the add-effect / add-motion menus (drawn on the selected sticker). */
+    /** Edge (px) of the live previews in the add-effect / add-motion menus (drawn on the selected image). */
     val livePreviewPx: Int = DEFAULT_PREVIEW_PX,
     /** Edge (px) of the cached menu previews (on the app logo / sample text; backgrounds a bit smaller). */
     val cachedPreviewPx: Int = DEFAULT_PREVIEW_PX,
@@ -186,13 +194,22 @@ data class AppSettings(
     @SerialName("gpuPaths") val fastGpu: Boolean = true,
     /** Faster, slightly different effects, in the editor and in exports ([com.subspace.stickerlab.anim.GpuFast.approximate]). */
     @SerialName("gpuApproximate") val fastApproximate: Boolean = true,
+    /** The editor plays (and draws ahead) only every n-th frame, one of [PLAY_DIVISORS]. Exports have them all. */
+    val playEvery: Int = 1,
+    /** The preview's view can be zoomed and moved (the lock button; where it is, is kept per project). */
+    val viewUnlocked: Boolean = false,
+    /** Timeline: how many frames its jump buttons go; 0 = from marker to marker. */
+    val timelineJump: Int = 5,
+    /** Preview: how strongly the bones are drawn, and those that are not picked while one is. */
+    val boneOpacity: Float = 1f,
+    val boneOthersOpacity: Float = 1f,
     /** Power save: the editor renders the loop's frames ahead only while it plays; paused, only the frame shown. */
     val powerSave: Boolean = false,
     /** Earlier versions each project keeps ([LabStore.keepVersions]). */
     val projectVersions: Int = LabStore.DEFAULT_VERSIONS,
-    /** Add-effect menu: every effect shows its cached preview (on the logo), none is drawn on the sticker. */
-    val effectPreviewsOnSticker: Boolean = false,
-    /** Add-motion menu: every motion shows its cached preview (on the logo), none is drawn on the sticker. */
+    /** Add-effect menu: every effect shows its cached preview (on the logo), none is drawn on the image. */
+    @kotlinx.serialization.SerialName("effectPreviewsOnSticker") val effectPreviewsOnImage: Boolean = false,
+    /** Add-motion menu: every motion shows its cached preview (on the logo), none is drawn on the image. */
     val cachedMotionPreviews: Boolean = false,
     /**
      * Experimental: how many frames the editor's ahead workers and the exports draw at once
@@ -276,6 +293,10 @@ data class AppSettings(
     val fxBar: Map<String, Boolean> = emptyMap(),
     /** The same for the motions' bars ([MotionBarItem] by name). */
     val motionBar: Map<String, Boolean> = emptyMap(),
+    /** The animated preview in an effect's header: how many frames of the loop it plays. */
+    val fxFrames: Int = DEFAULT_FX_FRAMES,
+    /** It draws only that effect on the element (off: all of the element's effects). */
+    val fxFramesAlone: Boolean = true,
 ) {
     fun shows(i: FxBarItem): Boolean = fxBar[i.name] ?: if (i == FxBarItem.ARROWS) fxArrows else i.on
     fun shows(i: MotionBarItem): Boolean = motionBar[i.name] ?: if (i == MotionBarItem.ARROWS) fxArrows else i.on
@@ -292,11 +313,14 @@ data class AppSettings(
     val previewDivisor: Int get() = previewFrameDivisor.takeIf { it in PREVIEW_FRAME_DIVISORS } ?: 1
     val nodePx: Int get() = nodePreviewPx.coerceIn(MIN_NODE_PX, MAX_NODE_PX)
     val blendPx: Int get() = blendPreviewPx.coerceIn(MIN_BLEND_PX, MAX_BLEND_PX)
+    val fxFrameCount: Int get() = fxFrames.coerceIn(1, MAX_FX_FRAMES)
     val nodeSelPx: Int get() = nodeSelectedPx.coerceIn(MIN_NODE_SELECTED_PX, MAX_NODE_SELECTED_PX)
 
     companion object {
+        const val DEFAULT_FX_FRAMES = 9
+        const val MAX_FX_FRAMES = 36
         const val MIN_PICKER_COLUMNS = 3
-        const val MAX_PICKER_COLUMNS = 8
+        const val MAX_PICKER_COLUMNS = 16
         const val MIN_PREVIEW_PX = 64
         const val MAX_PREVIEW_PX = 256
         const val DEFAULT_PREVIEW_PX = 128
@@ -312,11 +336,13 @@ data class AppSettings(
         const val MAX_NODE_SELECTED_PX = 384
         const val DEFAULT_NODE_SELECTED_PX = 192
         /** Divisors of the menu previews' 12 frames (12, 6, 4, 3, 2 frames drawn). */
+        /** Playback in the editor: every frame, every 2nd or every 4th ([playEvery]). */
+        val PLAY_DIVISORS = listOf(1, 2, 4)
         val PREVIEW_FRAME_DIVISORS = listOf(1, 2, 3, 4, 6)
         const val MIN_PANEL_HEIGHT = 160
         /** The bottom panel goes up to this part of the screen's height. */
         const val MAX_PANEL_FRACTION = 0.8f
-        /** [testShareUnder] / [testShareSide] stay between these: neither the picture nor the settings vanish. */
+        /** [testShareUnder] / [testShareSide] / [testShareMenu] stay between these: neither the picture nor the settings vanish. */
         const val MIN_TEST_SHARE = 0.2f
         const val MAX_TEST_SHARE = 0.8f
         /** The bottom panel's greatest height (dp) on a screen [screenHeightDp] high: [MAX_PANEL_FRACTION] of it. */

@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -27,10 +27,10 @@ internal fun Gx.bkRoadV() = bkV(0.06f, max(2f, (0.012f + p("size") * 0.035f) * e
 private fun Gx.bkAng(key: String) = Math.toRadians(p(key).toDouble()).toFloat()
 
 internal fun GenReg.batch7BFx() {
-    val M = ModGroup.MATERIAL
+    val M = EffectGroup.MATERIAL
 
     fx(
-        ModType.OIL_SLICK, "Oil slick", M,
+        EffectType.OIL_SLICK, "Oil slick", M,
         "Rainbow swirls on dark water.",
         listOf(amount(def = 1f), f("dark", "Darkness", 0f, 1f, 0.7f), size("Swirl size", 0.5f), f("cover", "Coverage", 0f, 1f, 0.7f), f("bands", "Color bands", 0.5f, 8f, 3.2f, format = "%.1f"), ang("hue", "Hue", 0f), speed("Drifts / loop", 0, 4, 1), seed()),
         pass {
@@ -56,7 +56,7 @@ internal fun GenReg.batch7BFx() {
     )
 
     fx(
-        ModType.MILK_POUR, "Milk pour", M,
+        EffectType.MILK_POUR, "Milk pour", M,
         "Creamy flow with soft lighting and folds.",
         listOf(amount(def = 1f), f("folds", "Folds", 0f, 1f, 0.5f, TrackHint.NOISE), f("show", "Picture through", 0f, 1f, 0.3f), ang(label = "Flow angle", def = 0f), f("shade", "Fold depth", 0f, 3f, 1f, format = "×%.2f"), speed("Flow / loop", 0, 4, 1), seed()),
         pass {
@@ -86,7 +86,7 @@ internal fun GenReg.batch7BFx() {
     )
 
     fx(
-        ModType.CHOCOLATE_MELT, "Chocolate melt", M,
+        EffectType.CHOCOLATE_MELT, "Chocolate melt", M,
         "Dark glossy chocolate with slowly sliding highlights.",
         listOf(amount(def = 1f), f("gloss", "Gloss", 0f, 1f, 0.75f), f("show", "Picture relief", 0f, 1f, 0.5f), n("bar", "Bar pieces across", 0, 8, 0, TrackHint.PLAIN),
             ang(label = "Slide angle", def = 0f), f("bands", "Highlight count", 0.5f, 4f, 1f, format = "×%.2f"), speed("Slides / loop", 0, 4, 1), seed()),
@@ -122,7 +122,7 @@ internal fun GenReg.batch7BFx() {
     )
 
     fx(
-        ModType.CARAMEL_DRIP, "Caramel drip", M,
+        EffectType.CARAMEL_DRIP, "Caramel drip", M,
         "Amber sauce running over the shape.",
         listOf(amount(def = 1f), f("cover", "Coverage", 0f, 1f, 0.4f), f("drips", "Drips", 0f, 1f, 0.6f, TrackHint.WIDTH), f("width", "Drip width", 0.5f, 3f, 1f, TrackHint.WIDTH, "×%.2f"),
             ch("from", "Runs from", 0, "Top", "Bottom", "Left", "Right"), f("shine", "Shine", 0f, 2f, 1f, format = "×%.2f"), speed("Runs / loop", 0, 4, 1), seed()),
@@ -171,7 +171,7 @@ internal fun GenReg.batch7BFx() {
     )
 
     fx(
-        ModType.WAX_CANDLE, "Wax candle", M,
+        EffectType.WAX_CANDLE, "Wax candle", M,
         "Soft translucent wax with a warm inner glow.",
         listOf(amount(def = 1f), f("glow", "Glow", 0f, 1f, 0.7f), f("high", "Glow height", -0.5f, 0.5f, 0.22f), f("drips", "Wax drips", 0f, 2f, 1f, format = "×%.2f"), n("ridges", "Drips across", 3, 20, 9, TrackHint.PLAIN), speed("Flickers / loop", 0, 8, 2), seed()),
         pass {
@@ -212,7 +212,7 @@ internal fun GenReg.batch7BFx() {
     )
 
     fx(
-        ModType.ICE_CRACKED, "Ice cracked", M,
+        EffectType.ICE_CRACKED, "Ice cracked", M,
         "Clear ice with white fracture lines and trapped bubbles.",
         listOf(amount(def = 1f), size("Shard size", 0.45f), f("bubbles", "Bubbles", 0f, 1f, 0.55f, TrackHint.NOISE), f("cracks", "Cracks", 0f, 1f, 0.45f), f("width", "Crack width", 0.4f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("refract", "Refraction", 0f, 4f, 1f, format = "×%.2f"), speed("Glints / loop", 0, 4, 1), seed()),
         pass {
@@ -255,7 +255,7 @@ internal fun GenReg.batch7BFx() {
     )
 
     fx(
-        ModType.SNOW_POWDER, "Snow powder", M,
+        EffectType.SNOW_POWDER, "Snow powder", M,
         "Soft white dusting in the upward-facing parts.",
         listOf(amount(def = 1f), f("depth", "Depth", 0f, 1f, 0.55f, TrackHint.WIDTH), f("cover", "Coverage", 0f, 1f, 0.5f), ang("wind", "Falls from", 0f), f("grain", "Grain size", 0.6f, 4f, 1f, format = "×%.2f"),
             f("twinkle", "Twinkles", 0f, 0.5f, 0.05f), speed("Twinkles / loop", 0, 4, 1), seed()),
@@ -287,7 +287,7 @@ internal fun GenReg.batch7BFx() {
     )
 
     fx(
-        ModType.COTTON_CANDY, "Cotton candy", M,
+        EffectType.COTTON_CANDY, "Cotton candy", M,
         "Fluffy pastel fibers with a feathery edge.",
         listOf(amount(def = 1f), f("fluff", "Fluff", 0f, 1f, 0.55f, TrackHint.WIDTH), f("fiber", "Fiber size", 0.6f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("show", "Picture colors", 0f, 1f, 0.34f, TrackHint.SATURATION), f("patch", "Color patches", 0.5f, 8f, 3f, format = "%.1f"), speed("Drifts / loop", 0, 4, 1), seed()),
         pass {
@@ -328,7 +328,7 @@ internal fun GenReg.batch7BFx() {
     )
 
     fx(
-        ModType.CARDBOARD_CORRUGATED, "Cardboard corrugated", M,
+        EffectType.CARDBOARD_CORRUGATED, "Cardboard corrugated", M,
         "Ridged brown board with torn layers showing.",
         listOf(amount(def = 1f), size("Ridge width", 0.4f), f("torn", "Torn away", 0f, 1f, 0.5f, TrackHint.NOISE), ang("turn", "Ridge angle", 0f), f("edge", "Cut edge", 0f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), speed("Light sways / loop", 0, 4, 1), seed()),
         pass {
@@ -375,7 +375,7 @@ internal fun GenReg.batch7BFx() {
     )
 
     fx(
-        ModType.BRICK_WALL, "Brick wall", M,
+        EffectType.BRICK_WALL, "Brick wall", M,
         "Rows of brick and mortar tinted by the image.",
         listOf(amount(def = 1f), size("Brick size", 0.4f), f("tint", "Picture tint", 0f, 1f, 0.7f), ch("bond", "Laid", 0, "Half offset", "Stacked", "Third offset"),
             f("gap", "Mortar width", 0.2f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), ang("turn", "Wall angle", 0f), speed("Light sweeps / loop", 0, 4, 1), seed()),
@@ -422,7 +422,7 @@ internal fun GenReg.batch7BFx() {
     )
 
     fx(
-        ModType.TILE_FLOOR, "Tile floor", M,
+        EffectType.TILE_FLOOR, "Tile floor", M,
         "Ceramic square tiles with grout lines.",
         listOf(amount(def = 1f), size("Tile size", 0.4f), f("checker", "Checker", 0f, 1f, 0.5f), ch("layout", "Laid", 0, "Grid", "Offset rows"),
             f("gap", "Grout width", 0.2f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), ang("turn", "Tile angle", 0f), speed("Reflections / loop", 0, 4, 1), seed()),
@@ -464,7 +464,7 @@ internal fun GenReg.batch7BFx() {
     )
 
     fx(
-        ModType.ASPHALT_ROAD, "Asphalt road", M,
+        EffectType.ASPHALT_ROAD, "Asphalt road", M,
         "Dark gravelly surface with faded lane paint.",
         listOf(amount(def = 1f), size("Gravel size", 0.35f), f("image", "Picture stain", 0f, 1f, 0.25f), ch("lanes", "Paint", 0, "Dashes and sides", "Dashes", "Double line", "Crosswalks"),
             f("wear", "Worn paint", 0f, 4f, 1f, format = "×%.2f"), ang("turn", "Road angle", 0f), speed("Driving / loop", 0, 6, 1), seed()),

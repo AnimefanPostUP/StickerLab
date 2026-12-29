@@ -42,7 +42,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.anim.GifExport
 import com.subspace.stickerlab.data.LabArchive
+import com.subspace.stickerlab.anim.VideoExport
+import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.LabStore
+import com.subspace.stickerlab.data.Migration
+import com.subspace.stickerlab.data.OUTPUT_SIZES
+import com.subspace.stickerlab.data.OutputSettings
+import com.subspace.stickerlab.ui.common.CompactSlider
+import com.subspace.stickerlab.ui.common.CompactToggle
+import com.subspace.stickerlab.ui.editor.ExportFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -51,10 +59,45 @@ import java.util.Date
 import java.util.Locale
 import kotlin.coroutines.coroutineContext
 
-/** What a batch export writes: the rendered GIFs or project files (.stickerlab.zip). */
+/** What a batch export writes: the rendered animations or project files (.stickerlab.zip). */
 internal enum class BatchKind(val title: String, val noun: String) {
-    GIFS("Export GIFs", "GIF"),
+    ANIMATIONS("Export animations", "animation"),
     PROJECTS("Export project files", "project file"),
+}
+
+/** How a batch export writes the animations: the format, and twice the frame rate for all or (with [onlyBelow]) those slower than [below] fps. */
+internal data class BatchOptions(
+    val format: ExportFormat = ExportFormat.GIF, val double: Boolean = false, val onlyBelow: Boolean = false, val below: Int = 30,
+    /** How often a video plays the loop; 0 = until it is at least 3 s long. */
+    val loops: Int = 0,
+    /** The edge of every animation (px); 0 = as each project is set. */
+    val size: Int = 0,
+) {
+    private val gif get() = format == ExportFormat.GIF
+    /** What one file is called ("1 GIF saved"). */
+    val noun: String get() = when (format) { ExportFormat.GIF -> "GIF"; ExportFormat.WEBP -> "WebP"; ExportFormat.VIDEO -> "video" }
+
+    /** A project's output settings [o] for this export. */
+    fun output(o: OutputSettings): OutputSettings {
+        val timed = if (double && (!onlyBelow || o.exportFps(gif) < below - 0.01f)) o.doubled(gif) else o
+        return if (size > 0) timed.copy(size = size) else timed
+    }
+
+    /** How often the video of [doc] plays its loop. */
+    fun loopsOf(doc: AnimDoc): Int = if (loops > 0) loops else VideoExport.autoLoops(doc)
+
+    fun save(ctx: Context) = ctx.getSharedPreferences("home", Context.MODE_PRIVATE).edit()
+        .putString("batchFormat", format.name).putBoolean("batchDouble", double).putBoolean("batchOnlyBelow", onlyBelow).putInt("batchBelow", below).putInt("batchLoops", loops).putInt("batchSize", size).apply()
+
+    companion object {
+        /** As chosen last time. */
+        fun saved(ctx: Context): BatchOptions = ctx.getSharedPreferences("home", Context.MODE_PRIVATE).let { p ->
+            BatchOptions(
+                ExportFormat.entries.firstOrNull { it.name == p.getString("batchFormat", null) } ?: ExportFormat.GIF,
+                p.getBoolean("batchDouble", false), p.getBoolean("batchOnlyBelow", false), p.getInt("batchBelow", 30), p.getInt("batchLoops", 0), p.getInt("batchSize", 0),
+            )
+        }
+    }
 }
 
 /** One project to export. */
@@ -63,7 +106,7 @@ internal class BatchEntry(val dir: File, val title: String)
 /** A choice of what to export: [key] stays the same while the dialog is open. */
 internal class BatchScope(val key: String, val label: String, val entries: List<BatchEntry>)
 
-/** A running / finished batch export; [part]: how far the current one is (GIFs: 0..1). */
+/** A running / finished batch export; [part]: how far the current one is (animations: 0..1). */
 internal data class BatchProgress(
     val kind: BatchKind,
     val total: Int,
@@ -74,6 +117,8 @@ internal data class BatchProgress(
     val finished: Boolean = false,
     val cancelled: Boolean = false,
     val location: String = "",
+    /** What one of the files is called. */
+    val noun: String = kind.noun,
 )
 
 private const val TREE_KEY = "exportTree"
@@ -124,7 +169,7 @@ private inline fun writeInTree(ctx: Context, tree: Uri, name: String, mime: Stri
 
 /**
  * Writes every entry into the folder [tree], one after another, and returns the failures
- * ("name: reason"). GIFs are drawn with each project's own output settings. Cancellable.
+ * ("name: reason"). Animations are drawn with each project's own output settings, as [options] say. Cancellable.
  */
 internal suspend fun runBatch(
     ctx: Context,
@@ -132,6 +177,7 @@ internal suspend fun runBatch(
     entries: List<BatchEntry>,
     tree: Uri,
     oneFile: Boolean = false,
+    options: BatchOptions = BatchOptions(),
     onProgress: (done: Int, current: String, part: Float, failures: List<String>) -> Unit,
 ): List<String> {
     val failures = ArrayList<String>()
@@ -162,14 +208,22 @@ internal suspend fun runBatch(
         onProgress(i, name, 0f, failures.toList())
         runCatching {
             when (kind) {
-                BatchKind.GIFS -> {
-                    val doc = LabStore.loadDoc(e.dir)
+                BatchKind.ANIMATIONS -> {
+                    val doc = Migration.upgrade(LabStore.loadDoc(e.dir)).let { it.copy(output = options.output(it.output)) }
                     val imgs = (LabStore.images(e.dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
                         .mapNotNull { n -> runCatching { n to LabStore.loadImage(e.dir, n) }.getOrNull() }.toMap()
-                    val tmp = File(File(ctx.cacheDir, "batch").apply { mkdirs() }, "render.gif")
+                    val tmp = File(File(ctx.cacheDir, "batch").apply { mkdirs() }, "render")
                     try {
-                        GifExport.write(imgs, doc, tmp) { p -> onProgress(i, name, p, failures.toList()) }
-                        writeInTree(ctx, tree, GifExport.fileName(e.title), "image/gif") { uri ->
+                        val part: (Float) -> Unit = { p -> onProgress(i, name, p, failures.toList()) }
+                        val file = when (options.format) {
+                            ExportFormat.GIF -> { GifExport.write(imgs, doc, tmp, part); GifExport.fileName(e.title) }
+                            ExportFormat.WEBP -> { GifExport.writeWebp(imgs, doc, tmp, part); GifExport.webpName(e.title) }
+                            ExportFormat.VIDEO -> {
+                                VideoExport.write(imgs, doc, tmp, options.loopsOf(doc)) { part(it.written / it.toWrite.toFloat()) }
+                                VideoExport.fileName(e.title)
+                            }
+                        }
+                        writeInTree(ctx, tree, file, options.format.mime) { uri ->
                             val out = requireNotNull(ctx.contentResolver.openOutputStream(uri)) { "Cannot write the file" }
                             out.use { o -> tmp.inputStream().use { it.copyTo(o) } }
                         }
@@ -203,10 +257,13 @@ internal fun BatchExportDialog(
     treeLabel: String?,
     onPickTree: () -> Unit,
     onCancel: () -> Unit,
-    onStart: (BatchScope, oneFile: Boolean) -> Unit,
+    saved: BatchOptions,
+    onStart: (BatchScope, oneFile: Boolean, BatchOptions) -> Unit,
 ) {
     var key by remember { mutableStateOf(initial) }
     var oneFile by remember { mutableStateOf(false) }
+    var opts by remember { mutableStateOf(saved) }
+    val noun = if (kind == BatchKind.ANIMATIONS) opts.noun else kind.noun
     val scope = scopes.find { it.key == key } ?: scopes.first()
     val n = scope.entries.size
     AlertDialog(
@@ -221,6 +278,38 @@ internal fun BatchExportDialog(
                             selected = s.key == scope.key,
                             onClick = { key = s.key },
                             label = { Text("${s.label} (${s.entries.size})", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
+                if (kind == BatchKind.ANIMATIONS) {
+                    Spacer(Modifier.size(8.dp))
+                    Text("Format", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ExportFormat.entries.forEach { f ->
+                            FilterChip(selected = opts.format == f, onClick = { opts = opts.copy(format = f) }, label = { Text(if (f.video) "MP4" else f.label, maxLines = 1) })
+                        }
+                    }
+                    CompactSlider(
+                        "Resolution", (OUTPUT_SIZES.indexOf(opts.size) + 1).toFloat(), 0f..OUTPUT_SIZES.size.toFloat(), 0f,
+                        { v -> opts = opts.copy(size = OUTPUT_SIZES.getOrElse(Math.round(v) - 1) { 0 }) }, {},
+                        valueText = { v -> OUTPUT_SIZES.getOrNull(Math.round(v) - 1)?.let { "$it px" } ?: "As set" }, whole = true,
+                    )
+                    if (opts.format.video) CompactSlider(
+                        "Loops", opts.loops.toFloat(), 0f..30f, 0f, { v -> opts = opts.copy(loops = Math.round(v)) }, {},
+                        valueText = { v -> Math.round(v).let { if (it == 0) "Auto" else "$it×" } }, whole = true,
+                    )
+                    CompactToggle("Double the frame rate", opts.double) { opts = opts.copy(double = it) }
+                    if (opts.double) {
+                        CompactToggle("Only below a frame rate", opts.onlyBelow) { opts = opts.copy(onlyBelow = it) }
+                        if (opts.onlyBelow) CompactSlider(
+                            "Below", opts.below.toFloat(), 5f..OutputSettings.MAX_FREE_FPS.toFloat(), 30f,
+                            { v -> opts = opts.copy(below = Math.round(v)) }, {}, format = "%.0f fps", whole = true,
+                        )
+                        Text(
+                            (if (opts.onlyBelow) "Animations slower than ${opts.below} fps get" else "Every animation gets") +
+                                " twice the frames in the same length, up to " + (if (opts.format == ExportFormat.GIF) "50 fps (the most a GIF can do)." else "${OutputSettings.MAX_FREE_FPS} fps.") +
+                                " Bigger files that take longer; the projects stay as they are.",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -245,8 +334,12 @@ internal fun BatchExportDialog(
                 )
                 Text(
                     when (kind) {
-                        BatchKind.GIFS -> "Each animation is drawn with its own output settings (size, frames, colors), " +
-                            "as Save in the editor does. Big projects take a while."
+                        BatchKind.ANIMATIONS -> "Each animation is drawn with its own output settings (${if (opts.size > 0) "frames, colors" else "size, frames, colors"}), " +
+                            "as Save in the editor does. " + when {
+                                !opts.format.video -> ""
+                                opts.loops == 0 -> "Short loops repeat until the video is at least 3 s long; video has no transparency. "
+                                else -> "Every video plays its loop ${if (opts.loops == 1) "once" else "${opts.loops} times"}; video has no transparency. "
+                            } + "Big projects take a while."
                         BatchKind.PROJECTS -> if (oneFile) "All animations are saved together in one file (${LabArchive.EXT}) with " +
                             "everything they need. Import project files opens it again: each becomes its own project."
                         else "Each animation is saved as its own project file (${LabArchive.EXT}) with everything " +
@@ -258,10 +351,10 @@ internal fun BatchExportDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onStart(scope, oneFile) }, enabled = treeLabel != null && n > 0) {
+            TextButton(onClick = { onStart(scope, oneFile, opts) }, enabled = treeLabel != null && n > 0) {
                 Text(
                     if (kind == BatchKind.PROJECTS && oneFile) "Export $n in one file"
-                    else if (n == 1) "Export 1 ${kind.noun}" else "Export $n ${kind.noun}s",
+                    else if (n == 1) "Export 1 $noun" else "Export $n ${noun}s",
                 )
             }
         },
@@ -299,7 +392,7 @@ internal fun BatchProgressDialog(p: BatchProgress, onCancel: () -> Unit, onClose
                     Text("Saving to ${p.location}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     Text(
-                        (if (ok == 1) "1 ${p.kind.noun}" else "$ok ${p.kind.noun}s") + " saved to ${p.location}." +
+                        (if (ok == 1) "1 ${p.noun}" else "$ok ${p.noun}s") + " saved to ${p.location}." +
                             (if (p.cancelled) " Stopped before the rest." else ""),
                     )
                     if (p.failures.isNotEmpty()) {

@@ -7,8 +7,8 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -95,10 +95,10 @@ internal fun Gx.rgbSpots5(): FloatArray {
 }
 
 fun GenReg.batch5BFx() {
-    val L = ModGroup.LIGHT
+    val L = EffectGroup.LIGHT
 
     fx(
-        ModType.CANDLE_TRIO, "Candle trio glow", L,
+        EffectType.CANDLE_TRIO, "Candle trio glow", L,
         "Three flickering warm light pools sit low behind the element.",
         listOf(amount(def = 0.9f), size("Pool size", 0.5f), speed("Flicker", 0, 8, 2), seed(), n("count", "Candles", 1, 7, 3, TrackHint.PLAIN), f("spread", "Distance apart", 0.1f, 1f, 0.55f, TrackHint.WIDTH), scaleBy("flame", "Flame size", 0.4f, 3f)),
         field(300) {
@@ -137,7 +137,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.FLOOR_TILES_GLOW, "Disco floor uplight", L,
+        EffectType.FLOOR_TILES_GLOW, "Disco floor uplight", L,
         "Colored floor tiles below light up in turns and tint the air above.",
         listOf(amount(def = 0.9f), size("Tile size", 0.4f), speed("Beats", 1, 8, 2), seed(), ch("colors", "Colors", 0, "Rainbow", "Two colors", "One color"), f("lit", "Lit tiles", 0f, 1f, 0.5f), f("air", "Glow in the air", 0f, 1f, 0.5f)),
         field(320) {
@@ -178,7 +178,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.FILM_PROJECTOR_CONE, "Projector test beam", L,
+        EffectType.FILM_PROJECTOR_CONE, "Projector test beam", L,
         "A flickering cone of projector light with dust crosses behind.",
         listOf(amount(def = 0.8f), ang(def = 25f), f("width", "Beam width", 0f, 1f, 0.5f), speed("Flicker", 0, 8, 2), seed(), f("dust", "Dust", 0f, 1f, 0.45f), f("away", "Projector distance", 0.4f, 2.2f, 1.25f, TrackHint.WIDTH)),
         field(320) {
@@ -217,7 +217,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.NEON_BACKBOARD, "Neon sign backboard", L,
+        EffectType.NEON_BACKBOARD, "Neon sign backboard", L,
         "Glowing tube arcs and dashes blink on the wall behind.",
         listOf(amount(def = 1f), size("Sign size", 0.5f), speed("Blinks", 0, 8, 2), seed(), n("dashes", "Dashes", 0, 32, 12, TrackHint.PLAIN), scaleBy("thick", "Tube thickness", 0.4f, 2.5f), n("spin", "Turns / loop", -4, 4, 0)),
         draw { c, p ->
@@ -259,7 +259,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.SPARKLER_LOOPS, "Sparkler writing", L,
+        EffectType.SPARKLER_LOOPS, "Sparkler writing", L,
         "A sparkler draws loops of fading sparks around the element.",
         listOf(amount(def = 1f), n("loops", "Curls", 2, 9, 5, TrackHint.PLAIN), f("trail", "Trail length", 0.1f, 1f, 0.7f), speed("Rounds", 1, 4, 1), seed(), scaleBy("wide", "Path size", 0.3f, 1.7f), scaleBy("curl", "Curl size", 0f, 3f), scaleBy("thick", "Line thickness", 0.4f, 3f)),
         draw { c, p ->
@@ -299,7 +299,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.KALEIDO_LIGHT, "Kaleido light", L,
+        EffectType.KALEIDO_LIGHT, "Kaleido light", L,
         "Mirrored colored light patches turn behind the element.",
         listOf(amount(def = 0.85f), n("sides", "Mirrors", 3, 12, 6, TrackHint.PLAIN), size("Reach", 0.5f), speed("Turns", -4, 4, 1), seed(), ch("shape", "Patches", 0, "Diamonds", "Circles", "Squares"), scaleBy("patch", "Patch size", 0.4f, 3f)),
         field(280) {
@@ -344,7 +344,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.CAUSTIC_FLOOR, "Caustic ring floor", L,
+        EffectType.CAUSTIC_FLOOR, "Caustic ring floor", L,
         "A wavering net of pool light lies on the floor under the element.",
         listOf(amount(def = 0.9f), size("Pool size", 0.5f), speed("Waves", 0, 6, 1), seed(), scaleBy("net", "Net size", 0.4f, 3f), f("ring", "Pool rim", 0f, 1f, 0.65f), f("flat", "Seen from above", 0.1f, 1f, 0.34f, TrackHint.ANGLE)),
         field(340) {
@@ -372,7 +372,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.LASER_FAN_BACK, "Laser fan", L,
+        EffectType.LASER_FAN_BACK, "Laser fan", L,
         "Thin beams fan out from behind and sweep like a concert rig.",
         listOf(amount(def = 1f), n("beams", "Beams", 3, 15, 8, TrackHint.PLAIN), f("spread", "Spread", 20f, 180f, 130f, TrackHint.ANGLE), speed("Sweeps", 0, 6, 1), ang("angle", "Direction", 0f), f("height", "Source height", -0.2f, 1.2f, 0.22f), scaleBy("thick", "Beam thickness", 0.4f, 4f)),
         draw { c, p ->
@@ -411,7 +411,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.SCANNER_BAR, "Scanner bar light", L,
+        EffectType.SCANNER_BAR, "Scanner bar light", L,
         "A bright bar passes over the element, lighting what it crosses.",
         listOf(amount(def = 1f), size("Bar width", 0.4f), ang(def = 0f), speed("Passes", -8, 8, 1), ch("motion", "Moves", 0, "One way", "Back and forth"), scaleBy("tail", "Trail length", 0f, 3f), f("dim", "Darken the rest", 0f, 1f, 0.3f)),
         recolor {
@@ -444,7 +444,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.HOLO_PEDESTAL, "Holo pedestal", L,
+        EffectType.HOLO_PEDESTAL, "Holo pedestal", L,
         "Rings of light stacked under the element like a projector base.",
         listOf(amount(def = 1f), size("Base width", 0.5f), n("rings", "Rings", 2, 6, 3, TrackHint.PLAIN), speed("Rise", -4, 4, 1), n("dots", "Sparks", 0, 50, 14, TrackHint.PLAIN), f("cone", "Light cone", 0f, 1f, 0.5f), f("high", "Ring height", 0.05f, 1.2f, 0.34f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -490,7 +490,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.THREE_POINT_LIGHT, "Studio three point", L,
+        EffectType.THREE_POINT_LIGHT, "Studio three point", L,
         "Key, fill and rim light that circle the element together.",
         listOf(amount(def = 0.9f), size("Roundness", 0.5f), ang(def = -135f), speed("Turns", -4, 4, 1), f("amb", "Base light", 0f, 0.8f, 0.16f), scaleBy("fillk", "Fill strength", 0f, 3f), scaleBy("rimk", "Rim strength", 0f, 3f)),
         pass {
@@ -527,7 +527,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.RGB_SPOTS, "Chromatic spotlight", L,
+        EffectType.RGB_SPOTS, "Chromatic spotlight", L,
         "Red, green and blue spots cross on the element and mix to white.",
         listOf(amount(def = 0.95f), size("Spot size", 0.4f), speed("Crossings", 0, 6, 1), f("dark", "Light around the spots", 0f, 1f, 0.14f), f("edge", "Soft edge", 0.02f, 1f, 0.12f, TrackHint.SOFTNESS)),
         recolor {
@@ -549,7 +549,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.GLYPH_HALO, "Matrix glyph halo", L,
+        EffectType.GLYPH_HALO, "Matrix glyph halo", L,
         "Small glowing symbols stream upward behind the element.",
         listOf(amount(def = 1f), size("Symbol size", 0.4f), f("density", "Density", 0.2f, 1f, 0.7f), speed("Climbs", 1, 6, 1), seed(), ch("set", "Symbols", 0, "Matrix", "Binary", "Numbers", "Letters", "Dots and stars"), ch("way", "Runs", 0, "Up", "Down"), f("glow", "Glow behind", 0f, 1f, 0.3f)),
         draw { c, p ->
@@ -590,7 +590,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.PORTAL_SWIRL_LIGHT, "Portal swirl light", L,
+        EffectType.PORTAL_SWIRL_LIGHT, "Portal swirl light", L,
         "A spiral of light turns behind the element like an opening gate.",
         listOf(amount(def = 1f), size("Gate size", 0.5f), n("arms", "Arms", 2, 8, 4, TrackHint.PLAIN), speed("Turns", -6, 6, 1), seed(), f("twist", "Twist", -5f, 5f, 1.9f), scaleBy("ring", "Rim light", 0f, 2f), scaleBy("rough", "Roughness", 0f, 2.5f)),
         field(320) {
@@ -621,7 +621,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.FLASH_BURSTS, "Paparazzi flashes", L,
+        EffectType.FLASH_BURSTS, "Paparazzi flashes", L,
         "Camera flashes pop at random spots around the element.",
         listOf(amount(def = 1f), n("count", "Cameras", 3, 16, 9, TrackHint.PLAIN), size("Flash size", 0.4f), speed("Shots", 1, 6, 1), seed(), n("points", "Star points", 4, 14, 6, TrackHint.PLAIN), scaleBy("spread", "Distance", 0f, 1.6f)),
         draw { c, p ->
@@ -660,7 +660,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.GLASS_SPILL, "Stained floor spill", L,
+        EffectType.GLASS_SPILL, "Stained floor spill", L,
         "Colored glass light spills in slanted patches across and behind.",
         listOf(amount(def = 0.85f), ang("slant", "Slant", 28f), size("Window size", 0.5f), speed("Drift", 0, 4, 1), seed(), ch("shape", "Window", 0, "Arched", "Square", "Round"), f("vivid", "Color strength", 0f, 1f, 0.82f, TrackHint.SATURATION), b("split", "Split panes", true)),
         field(320) {
@@ -700,7 +700,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.TESLA_ARCS, "Tesla glow arcs", L,
+        EffectType.TESLA_ARCS, "Tesla glow arcs", L,
         "Branching violet arcs jump from the outline and vanish.",
         listOf(amount(def = 1f), n("arcs", "Arcs", 3, 14, 9, TrackHint.PLAIN), size("Reach", 0.5f), speed("Zaps", 1, 8, 2), seed(), scaleBy("jag", "Jaggedness", 0f, 3f), scaleBy("thick", "Arc thickness", 0.4f, 3f), f("from", "Starts at", 0f, 0.8f, 0.4f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -751,7 +751,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.LIGHTHOUSE_BACK, "Lighthouse sweep back", L,
+        EffectType.LIGHTHOUSE_BACK, "Lighthouse sweep back", L,
         "A turning beam swings behind the element once or twice a loop.",
         listOf(amount(def = 0.95f), f("width", "Beam width", 0f, 1f, 0.45f), size("Length", 0.5f), speed("Turns", -4, 4, 1), n("beams", "Beams", 1, 8, 2, TrackHint.PLAIN), f("other", "Other beams", 0f, 1f, 0.55f).shownWhen { it("beams") > 1.5f }, f("lamp", "Lamp glow", 0f, 1f, 0.6f)),
         field(320) {
@@ -782,7 +782,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.BLACK_SUN_CORONA, "Black sun corona", L,
+        EffectType.BLACK_SUN_CORONA, "Black sun corona", L,
         "A black disc with a ragged white corona behind the element.",
         listOf(amount(def = 1f), size("Disc size", 0.5f), f("flare", "Flare length", 0f, 1f, 0.55f), speed("Boil", 0, 6, 1), seed(), f("streams", "Streamers", 0.5f, 9f, 3.2f), scaleBy("ring", "Bright ring", 0f, 2f)),
         field(360) {
@@ -817,7 +817,7 @@ fun GenReg.batch5BFx() {
     )
 
     fx(
-        ModType.PRISM_STREAKS, "Prism caustic streaks", L,
+        EffectType.PRISM_STREAKS, "Prism caustic streaks", L,
         "Short rainbow streaks slide across behind the element.",
         listOf(amount(def = 0.95f), ang(def = -28f), size("Streak size", 0.45f), speed("Slides", -4, 4, 1), seed(), scaleBy("row", "Streak thickness", 0.4f, 3f), f("vivid", "Color strength", 0f, 1f, 0.9f, TrackHint.SATURATION), f("reach", "Reach", 0.6f, 2.5f, 1.45f, TrackHint.WIDTH)),
         field(360) {

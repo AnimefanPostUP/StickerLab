@@ -15,8 +15,8 @@ import android.graphics.Shader
 import android.graphics.SweepGradient
 import com.subspace.stickerlab.data.ExtraSpecs
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -32,40 +32,40 @@ import kotlin.math.sin
  * Draws an effect with one of the settings of [ExtraSpecs] set; null = none of them is, the effect draws as it always did.
  * All of it is drawing on a canvas, blurs, and the patterns of [ExtraKernels]: the same code for the CPU and the GPU.
  */
-internal fun Effects.drawExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out? {
+internal fun Effects.drawExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out? {
     if (!ExtraSpecs.used(m)) return null
     val o = when (m.type) {
-        ModType.OUTLINE -> outlineExtra(m, ctx, c)
-        ModType.GLOW -> glowExtra(m, ctx, c)
-        ModType.SHADOW -> shadowExtra(m, ctx, c)
-        ModType.SHINE -> shineExtra(m, ctx, c)
-        ModType.LIGHTNING -> lightningExtra(m, ctx, c)
-        ModType.FLAME_OUTLINE -> flameExtra(m, ctx, c)
-        ModType.TRAIL -> trailExtra(m, ctx, c)
-        ModType.TILE -> tileExtra(m, ctx, c)
-        ModType.FEEDBACK -> feedbackExtra(m, ctx, c)
-        ModType.MIRROR -> mirrorExtra(m, ctx, c)
-        ModType.SCREEN_SHAKE -> shakeExtra(m, ctx, c)
-        ModType.DISPLACE -> displaceExtra(m, ctx, c)
-        ModType.WAVE -> waveExtra(m, ctx, c)
-        ModType.GLITCH -> glitchExtra(m, ctx, c)
-        ModType.PIXELATE -> pixelExtra(m, ctx, c)
-        ModType.KALEIDOSCOPE -> kaleidoExtra(m, ctx, c)
-        ModType.WIPE -> wipeExtra(m, ctx, c)
-        ModType.SHATTER -> shatterExtra(m, ctx, c)
-        ModType.DISSOLVE -> dissolveExtra(m, ctx, c)
-        ModType.SPARKLES -> sparklesExtra(m, ctx, c)
-        ModType.WEATHER -> weatherExtra(m, ctx, c)
-        ModType.SPEED_LINES -> linesExtra(m, ctx, c)
-        ModType.SYMBOL_POP -> symbolExtra(m, ctx, c)
-        ModType.CAPTION -> captionExtra(m, ctx, c)
-        ModType.PHOTO_FRAME -> frameExtra(m, ctx, c)
-        ModType.EXTRUDE -> extrudeExtra(m, ctx, c)
-        ModType.HALFTONE -> halftoneExtra(m, ctx, c)
-        ModType.TOON -> toonExtra(m, ctx, c)
-        ModType.HOLO_FOIL -> holoExtra(m, ctx, c)
+        EffectType.OUTLINE -> outlineExtra(m, ctx, c)
+        EffectType.GLOW -> glowExtra(m, ctx, c)
+        EffectType.SHADOW -> shadowExtra(m, ctx, c)
+        EffectType.SHINE -> shineExtra(m, ctx, c)
+        EffectType.LIGHTNING -> lightningExtra(m, ctx, c)
+        EffectType.FLAME_OUTLINE -> flameExtra(m, ctx, c)
+        EffectType.TRAIL -> trailExtra(m, ctx, c)
+        EffectType.TILE -> tileExtra(m, ctx, c)
+        EffectType.FEEDBACK -> feedbackExtra(m, ctx, c)
+        EffectType.MIRROR -> mirrorExtra(m, ctx, c)
+        EffectType.SCREEN_SHAKE -> shakeExtra(m, ctx, c)
+        EffectType.DISPLACE -> displaceExtra(m, ctx, c)
+        EffectType.WAVE -> waveExtra(m, ctx, c)
+        EffectType.GLITCH -> glitchExtra(m, ctx, c)
+        EffectType.PIXELATE -> pixelExtra(m, ctx, c)
+        EffectType.KALEIDOSCOPE -> kaleidoExtra(m, ctx, c)
+        EffectType.WIPE -> wipeExtra(m, ctx, c)
+        EffectType.SHATTER -> shatterExtra(m, ctx, c)
+        EffectType.DISSOLVE -> dissolveExtra(m, ctx, c)
+        EffectType.SPARKLES -> sparklesExtra(m, ctx, c)
+        EffectType.WEATHER -> weatherExtra(m, ctx, c)
+        EffectType.SPEED_LINES -> linesExtra(m, ctx, c)
+        EffectType.SYMBOL_POP -> symbolExtra(m, ctx, c)
+        EffectType.CAPTION -> captionExtra(m, ctx, c)
+        EffectType.PHOTO_FRAME -> frameExtra(m, ctx, c)
+        EffectType.EXTRUDE -> extrudeExtra(m, ctx, c)
+        EffectType.HALFTONE -> halftoneExtra(m, ctx, c)
+        EffectType.TOON -> toonExtra(m, ctx, c)
+        EffectType.HOLO_FOIL -> holoExtra(m, ctx, c)
         // (a new finish alone is in [chrome] itself)
-        ModType.CHROME -> if (ExtraSpecs.set(m)) chromeExtra(m, ctx, c) else null
+        EffectType.CHROME -> if (ExtraSpecs.set(m)) chromeExtra(m, ctx, c) else null
         else -> null
     }
     // (what is drawn may lie anywhere: the plain drawing inside it told only of its own part)
@@ -74,20 +74,20 @@ internal fun Effects.drawExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effect
 }
 
 /** How [m] is put onto the picture: as set, but a line or glow inside the shape cannot go behind it. */
-internal fun blendFor(m: VisualMod): ModBlend = if (m.blend != ModBlend.BEHIND || m.params.isEmpty()) m.blend else when (m.type) {
-    ModType.OUTLINE -> if (m.i("place") != 0) ModBlend.OVER else m.blend
-    ModType.GLOW -> if (m.p("lights") > 0f) ModBlend.SCREEN else if (m.i("side") != 0) ModBlend.OVER else m.blend
-    ModType.FEEDBACK -> if (m.p("front") > 0.5f) ModBlend.OVER else m.blend
+internal fun blendFor(m: Effect): ModBlend = if (m.blend != ModBlend.BEHIND || m.params.isEmpty()) m.blend else when (m.type) {
+    EffectType.OUTLINE -> if (m.i("place") != 0) ModBlend.OVER else m.blend
+    EffectType.GLOW -> if (m.p("lights") > 0f) ModBlend.SCREEN else if (m.i("side") != 0) ModBlend.OVER else m.blend
+    EffectType.FEEDBACK -> if (m.p("front") > 0.5f) ModBlend.OVER else m.blend
     else -> m.blend
 }
 
 // ---- tools ---------------------------------------------------------------------------------------------
 
-internal fun VisualMod.with(vararg kv: Pair<String, Number>) = copy(params = params + kv.associate { it.first to it.second.toFloat() })
-internal fun VisualMod.dyed(vararg kv: Pair<String, Int>) = copy(colors = colors + kv)
+internal fun Effect.with(vararg kv: Pair<String, Number>) = copy(params = params + kv.associate { it.first to it.second.toFloat() })
+internal fun Effect.dyed(vararg kv: Pair<String, Int>) = copy(colors = colors + kv)
 
 /** What effect [m] alone draws on [layer], as a layer (by a renderer one level deeper: some effects can only draw into the result they are for). */
-internal fun Effects.only(m: VisualMod, ctx: ModContext, layer: Layer = ctx.layer): Layer {
+internal fun Effects.only(m: Effect, ctx: EffectContext, layer: Layer = ctx.layer): Layer {
     val copy = made { layer.draw(it, 0f, 0f, null) }
     return applyNested(listOf(m.copy(on = true, opacity = 1f, blend = ModBlend.REPLACE, clip = false)), ctx.withLayer(copy)) ?: copy
 }
@@ -120,11 +120,11 @@ private fun harder(k: Float, at: Float) = Paint(Paint.FILTER_BITMAP_FLAG).also {
 }
 
 /** The line around [layer]'s shape: from [from] px outside the edge (below 0: inside), [wd] wide. */
-private fun Effects.ring(layer: Layer, ctx: ModContext, from: Float, wd: Float): Layer =
+private fun Effects.ring(layer: Layer, ctx: EffectContext, from: Float, wd: Float): Layer =
     fieldLayer(layer, ExtraKernels.Field.RING, floatArrayOf(from, wd, 0f, 1f, 0f, 0f, 10f, 0f, 0f, 0f, 0f, 0f, ctx.center.x, ctx.center.y, ctx.radius), abs(from) + wd + 3f)
 
 /** A copy's look: as it is, only its outline, in one color, in pixels. */
-private fun Effects.ghost(layer: Layer, kind: Int, color: Int, ctx: ModContext): Layer = when (kind) {
+private fun Effects.ghost(layer: Layer, kind: Int, color: Int, ctx: EffectContext): Layer = when (kind) {
     1 -> ring(layer, ctx, -max(1.5f, 0.012f * ctx.unit), max(1.5f, 0.012f * ctx.unit)).let { r -> made { c -> if (Color.alpha(color) > 0) stain(c, r, color or 0xFF000000.toInt()) else { layer.draw(c, 0f, 0f, null); cutTo(c, r) } } }
     2 -> made { stain(it, layer, if (Color.alpha(color) == 0) -1 else color or 0xFF000000.toInt()) }
     3 -> made { blocks(layer, it, max(2f, 0.03f * ctx.unit)) }
@@ -135,7 +135,7 @@ private fun unitDir(deg: Float): PointF { val a = Math.toRadians(deg.toDouble())
 
 // ---- edges and light -------------------------------------------------------------------------------------
 
-private fun Effects.outlineExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.outlineExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val u = ctx.unit
     val wd = m.p("width") * 0.04f * u
     val second = m.p("second") * 0.04f * u
@@ -186,7 +186,7 @@ private fun Effects.outlineExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effe
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-private fun Effects.glowExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.glowExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val u = ctx.unit; val t = ctx.t; val sp = m.i("speed")
     var strength = m.p("strength") * (if (sp == 0) 1f else 0.55f + 0.45f * cos(TAU * sp * t))
     if (m.p("flicker") > 0f) strength *= 1f - m.p("flicker") * hash01(floor(t * 24f).toInt(), 5, 17)
@@ -232,14 +232,14 @@ private fun Effects.glowExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects
 }
 
 /** How far (px) the element is above its lowest place of the loop. */
-private fun lifted(ctx: ModContext): Float {
+private fun lifted(ctx: EffectContext): Float {
     val move = ctx.moveTo ?: return 0f
     val p = FloatArray(2); var low = 0f
     for (k in 0 until 16) { val mm = move(k / 16f) ?: return 0f; p[0] = ctx.center.x; p[1] = ctx.center.y; mm.mapPoints(p); low = max(low, p[1] - ctx.center.y) }
     return low
 }
 
-private fun Effects.shadowExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.shadowExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val u = ctx.unit; val b = ctx.bounds
     val base = ExtraSpecs.plain(m).with("size" to 1f)
     val ground = m.i("style") == 1
@@ -276,7 +276,7 @@ private fun Effects.shadowExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effec
 }
 
 /** A shadow on the floor whose upper part stands up against a wall. */
-private fun Effects.wall(floor: Layer, m: VisualMod, ctx: ModContext, c: Canvas, angle: Float) {
+private fun Effects.wall(floor: Layer, m: Effect, ctx: EffectContext, c: Canvas, angle: Float) {
     val b = ctx.bounds
     val len = 0.2f + m.p("distance") * 0.8f
     val lean = cos(Math.toRadians(angle.toDouble())).toFloat() * len
@@ -291,7 +291,7 @@ private fun Effects.wall(floor: Layer, m: VisualMod, ctx: ModContext, c: Canvas,
     c.restore()
 }
 
-private fun Effects.shineExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.shineExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val n = m.i("speed").coerceAtLeast(1)
     val f = frac(ctx.t * n); val active = 1f - m.p("pause").coerceIn(0f, 0.95f)
     if (f > active) return Effects.Out.NONE
@@ -356,7 +356,7 @@ private fun Effects.shineExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effect
     return Effects.Out.DRAWN
 }
 
-private fun Effects.lightningExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.lightningExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val b = ctx.bounds; val u = ctx.unit
     val sp = m.i("speed").coerceAtLeast(1)
     val step = floor(ctx.t * sp).toInt().mod(sp); val within = frac(ctx.t * sp)
@@ -431,7 +431,7 @@ private fun Effects.lightningExtra(m: VisualMod, ctx: ModContext, c: Canvas): Ef
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-private fun Effects.flameExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.flameExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val u = ctx.unit; val b = ctx.bounds; val t = ctx.t; val sp = m.i("speed").coerceAtLeast(1)
     // (a turned one comes here turned already)
     val base = ExtraSpecs.plain(m).with("dir" to 0)
@@ -472,9 +472,9 @@ private fun Effects.flameExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effect
 
 // ---- copies and movement ---------------------------------------------------------------------------------
 
-private fun mine(m: VisualMod, k: Int) = m.params[NodeCopies.PASS]?.let { it.toInt() == k } ?: true
+private fun mine(m: Effect, k: Int) = m.params[NodeCopies.PASS]?.let { it.toInt() == k } ?: true
 
-private fun Effects.trailExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.trailExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val base = ctx.drawBase ?: return Effects.Out.NONE
     val n = m.i("count"); val u = ctx.unit
     val dt = 0.01f + m.p("spacing") * 0.06f
@@ -526,14 +526,14 @@ private fun Effects.trailExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effect
 }
 
 /** The picture of the element picked for [m] ([ExtraSpecs.link]) as large as this one and in its place; null = none picked, or it is gone. */
-internal fun Effects.otherHere(m: VisualMod, ctx: ModContext): Layer? {
+internal fun Effects.otherHere(m: Effect, ctx: EffectContext): Layer? {
     val id = m.cutElement ?: return null; val draw = ctx.drawOther ?: return null; val box = ctx.otherBox?.invoke(id) ?: return null
     if (box.width() < 1f || box.height() < 1f) return null
     val k = min(ctx.bounds.width() / box.width(), ctx.bounds.height() / box.height())
     return made { it.translate(ctx.center.x, ctx.center.y); it.scale(k, k); it.translate(-box.centerX(), -box.centerY()); draw(id, it) }
 }
 
-private fun Effects.tileExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.tileExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val n = m.i("count").coerceIn(2, 16); val fr = ctx.frame; val b = ctx.bounds; val t = ctx.t
     val cell = max(fr.width(), fr.height()) / n
     val own = max(1f, max(b.width(), b.height()))
@@ -600,7 +600,7 @@ private fun Effects.tileExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects
 }
 private fun sqrtF(v: Float) = kotlin.math.sqrt(v)
 
-private fun Effects.feedbackExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.feedbackExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val n = m.i("copies").coerceIn(1, 12); val u = ctx.unit
     val sp = m.i("speed"); val flip = m.p("flip") > 0.5f
     // every other one mirrored: the flow only repeats after two steps
@@ -636,7 +636,7 @@ private fun Effects.feedbackExtra(m: VisualMod, ctx: ModContext, c: Canvas): Eff
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-private fun Effects.mirrorExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.mirrorExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val lines = m.i("lines"); val u = ctx.unit; val t = ctx.t
     val side = m.i("side")
     val ang = m.p("angle") + 360f * m.i("speed") * t
@@ -647,7 +647,7 @@ private fun Effects.mirrorExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effec
     if (lines > 1) {
         // several lines through one point: a kaleidoscope standing still
         val d = unitDir(turn)
-        val k = VisualMod(m.id, ModType.KALEIDOSCOPE, params = mapOf("segments" to lines * 2f, "angle" to turn + 180f - 90f / lines, "speed" to 0f, "mirror" to 1f), anchor = m.anchor)
+        val k = Effect(m.id, EffectType.KALEIDOSCOPE, params = mapOf("segments" to lines * 2f, "angle" to turn + 180f - 90f / lines, "speed" to 0f, "mirror" to 1f), anchor = m.anchor)
         c.save(); c.translate(d.x * slide, d.y * slide)
         val l = only(k, ctx, made { ctx.layer.draw(it, -d.x * slide, -d.y * slide, null) })
         if (ripple > 0f) warped(l, ExtraKernels.Warp.RIPPLE, floatArrayOf(ripple * 0.02f * u, 0.12f * u, 2f * t, d.x, d.y, ctr0.x, ctr0.y, 0.5f * u, 0f), c) else l.draw(c, 0f, 0f, null)
@@ -686,7 +686,7 @@ private fun Effects.mirrorExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effec
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-private fun Effects.shakeExtra(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.shakeExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val n = m.i("speed").coerceAtLeast(1); val u = ctx.unit; val fr = ctx.frame
     val cx = fr.centerX(); val cy = fr.centerY()
     val hits = m.i("hits"); val sway = m.p("sway"); val axis = m.i("axis"); val punch = m.p("punch")

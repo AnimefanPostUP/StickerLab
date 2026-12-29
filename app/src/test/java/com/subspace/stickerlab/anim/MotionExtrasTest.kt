@@ -9,7 +9,7 @@ import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Fx
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.data.PathMotion
@@ -17,7 +17,7 @@ import com.subspace.stickerlab.data.PathPoint
 import com.subspace.stickerlab.data.Playback
 import com.subspace.stickerlab.data.ShapeSpecs
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -130,9 +130,9 @@ class MotionExtrasTest {
     }
 
     private val size = 160
-    private val blank = PreparedSticker(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), null)
+    private val blank = PreparedImage(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), null)
 
-    private fun frame(mods: List<VisualMod>, t: Float = 0f): Bitmap {
+    private fun frame(mods: List<Effect>, t: Float = 0f): Bitmap {
         val el = Element(
             id = "s", name = "Shape", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
             transform = Transform(x = 0.5f, y = 0.5f, size = 0.6f), mods = mods,
@@ -152,18 +152,18 @@ class MotionExtrasTest {
     @Test
     fun newerEffectsChangeThePicture() {
         val base = frame(emptyList())
-        for (t in listOf(ModType.LED, ModType.SCREEN, ModType.FUZZ, ModType.FOG, ModType.FISHEYE, ModType.TWIRL, ModType.RIPPLE)) {
-            val f = frame(listOf(VisualMod("m", t)))
+        for (t in listOf(EffectType.LED, EffectType.SCREEN, EffectType.FUZZ, EffectType.FOG, EffectType.FISHEYE, EffectType.TWIRL, EffectType.RIPPLE)) {
+            val f = frame(listOf(Effect("m", t)))
             assertFalse("$t changes the picture", same(base, f))
         }
         // every fuzz kind does something
-        for (mode in 0..3) assertFalse("fuzz $mode", same(base, frame(listOf(VisualMod("m", ModType.FUZZ, params = mapOf("mode" to mode.toFloat()))))))
-        for (kind in 0..2) assertFalse("screen $kind", same(base, frame(listOf(VisualMod("m", ModType.SCREEN, params = mapOf("kind" to kind.toFloat()))))))
+        for (mode in 0..3) assertFalse("fuzz $mode", same(base, frame(listOf(Effect("m", EffectType.FUZZ, params = mapOf("mode" to mode.toFloat()))))))
+        for (kind in 0..2) assertFalse("screen $kind", same(base, frame(listOf(Effect("m", EffectType.SCREEN, params = mapOf("kind" to kind.toFloat()))))))
     }
 
     @Test
     fun fogDriftsAndLoops() {
-        val fog = VisualMod("f", ModType.FOG, params = mapOf("speed" to 1f))
+        val fog = Effect("f", EffectType.FOG, params = mapOf("speed" to 1f))
         assertFalse(same(frame(listOf(fog), 0f), frame(listOf(fog), 0.3f)))
     }
 
@@ -183,7 +183,7 @@ class MotionExtrasTest {
 
     @Test
     fun infiniteZoomLoopsSeamlessly() {
-        val z = VisualMod("z", ModType.INFINITE_ZOOM)
+        val z = Effect("z", EffectType.INFINITE_ZOOM)
         val base = frame(emptyList())
         val a = frame(listOf(z), 0f)
         assertFalse("it changes the picture", same(base, a))

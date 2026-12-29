@@ -157,7 +157,7 @@ object DepthMotions {
     /**
      * What depth motion [name] does besides the depth, added to [m]. [target] = the point Orbit in
      * depth circles (null: its own place). [flat]: there is no camera to show the depth (particles, a
-     * Motion stack): it is shown as size.
+     * Motions node): it is shown as size.
      */
     fun apply(name: String, fx: Fx, t: Float, s: Float, hh: Float, m: Matrix, target: PointF?, flat: Boolean, pv: (PointF) -> PointF) {
         val a = fx.amount; val e = fx.extra

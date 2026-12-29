@@ -12,8 +12,8 @@ import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
 
-/** The rig of an element at one moment: its bones as a tree and how each one is turned (local pixels). */
-class RigPose(
+/** The bone system of an element at one moment: its bones as a tree and how each one is turned (local pixels). */
+class BonePose(
     val tree: List<TreeBone>,
     /** Element local pixels → layer pixels. */
     val world: Matrix,
@@ -23,6 +23,8 @@ class RigPose(
     val s: Float,
     /** How much each bone carries a point (null = the automatic blend by distance). */
     val skin: Skin? = null,
+    /** Grid physics: what the net adds to the bones. */
+    val grid: GridNow? = null,
 )
 
 /** Skin weights of a local point (pixels): per tree bone, the body (does not move) last. */
@@ -30,10 +32,20 @@ fun interface Skin {
     fun weights(x: Float, y: Float, out: FloatArray)
     /** Equal for skins that give the same weights; null = not known ([MeshWeights]). */
     val key: Any? get() = null
+    /** The cuts in the picture: the mesh comes apart there ([TornMesh]). */
+    val cuts: List<com.subspace.stickerlab.data.CutLine> get() = emptyList()
+    /** How far apart the places are it blends between (local pixels). */
+    val step: Float get() = 0f
+    /** As [weights], from the places [open] says yes to only (not across a cut); null = from all. */
+    fun weights(x: Float, y: Float, out: FloatArray, open: ((Float, Float) -> Boolean)?) = weights(x, y, out)
 }
 
 /** Bend angles (degrees) and stretches (share of the length) of every tree bone at the [Jiggle.N] samples. */
-class JiggleSol(val angles: Array<FloatArray>, val stretch: Array<FloatArray>)
+class JiggleSol(
+    val angles: Array<FloatArray>, val stretch: Array<FloatArray>,
+    /** Grid physics: how the net sways over the loop (the angles have what it does to the bones). */
+    val grid: GridSway? = null,
+)
 
 /**
  * Floppiness: every bone is a damped spring (angle) driven by how its root joint is accelerated
@@ -63,7 +75,7 @@ object Jiggle {
         solveFull(tree, worlds, s, amount, stiff, spring, limits, fields).angles
 
     /** The animated pose (keyframes of [anim]) of the bones at each of the [N] samples, for [solveFull]'s `posed`. */
-    fun posedSamples(tree: List<TreeBone>, anim: com.subspace.stickerlab.data.RigAnim, s: Float): List<Array<Matrix>> = List(N) { k ->
+    fun posedSamples(tree: List<TreeBone>, anim: com.subspace.stickerlab.data.BoneAnim, s: Float): List<Array<Matrix>> = List(N) { k ->
         val t = k / N.toFloat()
         pose(tree, anim.angles(tree, t), s, anim.stretches(tree, t))
     }
@@ -76,7 +88,7 @@ object Jiggle {
     fun solveFull(tree: List<TreeBone>, worlds: List<Matrix>, s: Float, amount: Float, stiff: Float, spring: Float, limits: List<Pair<Float, Float>?>? = null, fields: List<ForceField> = emptyList(),
         /** The bones' animated pose per sample ([posedSamples]): the physics then swings around it, as if it were the rest pose. */
         posed: List<Array<Matrix>>? = null,
-        /** Per bone: its own share of [amount], and the bone it stands for ([RigPlan]). */
+        /** Per bone: its own share of [amount], and the bone it stands for ([BonePlan]). */
         amounts: FloatArray? = null, like: IntArray? = null,
     ): JiggleSol {
         val n = worlds.size
@@ -293,7 +305,7 @@ object Jiggle {
     }
 
     /**
-     * Live physics (the bone screen's drag handle): every bone a damped spring driven by how its
+     * Live physics (the Bone Editor's drag handle): every bone a damped spring driven by how its
      * root is accelerated, stepped in real time instead of solved over the loop. Same springs as
      * [solveFull]; time in loops.
      */
@@ -384,13 +396,15 @@ object Jiggle {
 
     /**
      * Skin weights of a point (local pixels): per bone (and the unbent body at index [tree].size).
-     * Points behind a bone's root belong to its parent (or the body); [smooth] widens the blend.
+     * Points behind a bone's root belong to its parent (or the body); [smooth] widens the blend. Weightless bones carry nothing:
+     * what would be theirs goes to the others, and behind a bone on one of them to the next that carries something.
      */
     fun weights(tree: List<TreeBone>, x: Float, y: Float, s: Float, smooth: Float, out: FloatArray) {
         out.fill(0f)
         val pw = 3f - 2f * smooth.coerceIn(0f, 1f)
         for (i in tree.indices) {
             val tb = tree[i]
+            if (tb.bone.weightless) continue
             val ax = tb.from.x * s; val ay = tb.from.y * s
             val vx = tb.to.x * s - ax; val vy = tb.to.y * s - ay
             val l2 = (vx * vx + vy * vy).coerceAtLeast(1f)
@@ -401,7 +415,9 @@ object Jiggle {
             // behind the root: the parent's (or the body's)
             val g = smoothstep(-0.25f, 0.15f, u)
             out[i] += raw * g
-            out[if (tb.parent >= 0) tb.parent else tree.size] += raw * (1f - g)
+            var on = tb.parent
+            while (on >= 0 && tree[on].bone.weightless) on = tree[on].parent
+            out[if (on >= 0) on else tree.size] += raw * (1f - g)
         }
         val sum = out.sum()
         if (sum <= 0f) { out[tree.size] = 1f; return }

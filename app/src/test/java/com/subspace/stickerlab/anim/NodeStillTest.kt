@@ -9,10 +9,10 @@ import android.graphics.RectF
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeDefaults
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -34,11 +34,11 @@ import org.robolectric.annotation.GraphicsMode
 class NodeStillTest {
     private val sticker = Element(id = "a", image = "a.png")
 
-    private fun fx(g: NodeGraph, params: Map<String, Float> = emptyMap()) = VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params)
-    private fun still(m: VisualMod) = FrameRenderer.still(sticker, listOf(m))
+    private fun fx(g: NodeGraph, params: Map<String, Float> = emptyMap()) = Effect.create(EffectType.NODE_FX).copy(graph = g, params = params)
+    private fun still(m: Effect) = FrameRenderer.still(sticker, listOf(m))
 
-    /** Element → an Effect stack of [mods] → Output, with [more] nodes and links. */
-    private fun stack(mods: List<VisualMod>, more: List<GNode> = emptyList(), links: List<GLink> = emptyList()) = NodeGraph(
+    /** Element → an Effects node of [mods] → Output, with [more] nodes and links. */
+    private fun stack(mods: List<Effect>, more: List<GNode> = emptyList(), links: List<GLink> = emptyList()) = NodeGraph(
         nodes = listOf(GNode("e", "element"), GNode("s", NodeLib.EFFECTS, mods = mods), GNode("o", NodeLib.OUTPUT)) + more,
         links = listOf(GLink("e", "image", "s", "image"), GLink("s", "image", "o", "color")) + links,
     )
@@ -50,16 +50,16 @@ class NodeStillTest {
     }
 
     @Test fun stackIsAsStillAsItsEffects() {
-        val glow = VisualMod("g", ModType.GLOW, params = mapOf("speed" to 0f))
+        val glow = Effect("g", EffectType.GLOW, params = mapOf("speed" to 0f))
         assertTrue(still(fx(stack(listOf(glow)))))
         assertFalse(still(fx(stack(listOf(glow.copy(params = mapOf("speed" to 2f)))))))
-        assertFalse(still(fx(stack(listOf(VisualMod("w", ModType.WAVE))))))
+        assertFalse(still(fx(stack(listOf(Effect("w", EffectType.WAVE))))))
         // switched off: it does not count
-        assertTrue(still(fx(stack(listOf(VisualMod("w", ModType.WAVE, on = false))))))
+        assertTrue(still(fx(stack(listOf(Effect("w", EffectType.WAVE, on = false))))))
     }
 
     @Test fun drivenSpeedIsNotStill() {
-        val glow = VisualMod("g", ModType.GLOW, params = mapOf("speed" to 0f))
+        val glow = Effect("g", EffectType.GLOW, params = mapOf("speed" to 0f))
         val g = stack(listOf(glow), listOf(GNode("v", "value")), listOf(GLink("v", "value", "s", EffectDrives.Drive("g", "speed").sock)))
         assertFalse(still(fx(g, mapOf("v.value" to 1f))))
     }
@@ -72,10 +72,10 @@ class NodeStillTest {
             drawCircle(32f, 34f, 22f, Paint().apply { color = Color.RED })
             drawRect(20f, 30f, 40f, 36f, Paint().apply { color = Color.BLUE })
         }
-        fun render(m: VisualMod, t: Float): IntArray {
-            val ctx = ModContext(size, size, t, 44f, BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(32f, 34f), 22f, RectF(10f, 12f, 54f, 56f))
+        fun render(m: Effect, t: Float): IntArray {
+            val ctx = EffectContext(size, size, t, 44f, BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(32f, 34f), 22f, RectF(10f, 12f, 54f, 56f))
             val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+            EffectRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
             return IntArray(size * size).also { out.getPixels(it, 0, size, 0, 0, size, size) }
         }
         var stills = 0

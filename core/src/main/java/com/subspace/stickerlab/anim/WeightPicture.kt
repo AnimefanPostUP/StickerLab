@@ -2,7 +2,7 @@ package com.subspace.stickerlab.anim
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -13,15 +13,15 @@ import kotlin.math.sqrt
  * Shown where [alpha] (the element's picture there; null = everywhere) is at least [least]. While painting only the cells
  * that changed are worked out again.
  */
-class WeightPicture(private val res: Int, channels: List<String>, rig: Rig, private val heat: Int?, private val alpha: ByteArray?, private val least: Int, private val n: Int) {
+class WeightPicture(private val res: Int, channels: List<String>, boneSystem: BoneSystem, private val heat: Int?, private val alpha: ByteArray?, private val least: Int, private val n: Int) {
     private val ch = channels.size
     private val cols = IntArray(res * res)
     private val out = IntArray(n * n)
     // mixed in linear light (blends stay bright instead of going muddy)
     private fun lin(v: Int) = (v / 255f).let { it * it }
-    private val red = FloatArray(ch) { lin(Color.red(rig.colorOf(channels[it]))) }
-    private val green = FloatArray(ch) { lin(Color.green(rig.colorOf(channels[it]))) }
-    private val blue = FloatArray(ch) { lin(Color.blue(rig.colorOf(channels[it]))) }
+    private val red = FloatArray(ch) { lin(Color.red(boneSystem.colorOf(channels[it]))) }
+    private val green = FloatArray(ch) { lin(Color.green(boneSystem.colorOf(channels[it]))) }
+    private val blue = FloatArray(ch) { lin(Color.blue(boneSystem.colorOf(channels[it]))) }
     private val hsv = FloatArray(3)
     // per pixel: the cell before it, and how far on to the next (0..256): cells blend into each other
     private val cell = IntArray(n) { at(it).toInt().coerceAtMost(max(0, res - 2)) }

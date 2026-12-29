@@ -5,9 +5,9 @@ import com.subspace.stickerlab.data.FxCat
 import com.subspace.stickerlab.data.FxCategories
 import com.subspace.stickerlab.data.FxPage
 import com.subspace.stickerlab.data.FxTab
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModSpecs
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectSpecs
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionCategories
 import com.subspace.stickerlab.data.MotionPage
 import com.subspace.stickerlab.data.MotionSpecs
@@ -38,8 +38,8 @@ class MenuCategoriesTest {
     }
 
     @Test fun textEffectsOnlyInTextTab() {
-        ModType.entries.forEach { t ->
-            val text = ModSpecs.spec(t).group == ModGroup.TEXT
+        EffectType.entries.forEach { t ->
+            val text = EffectSpecs.spec(t).group == EffectGroup.TEXT
             assertEquals(t.name, text, FxCategories.of(t).tab == FxTab.TEXT)
         }
     }
@@ -47,23 +47,23 @@ class MenuCategoriesTest {
     @Test fun decalsHaveTheirOwnTab() {
         val decals = FxCategories.byCat.filterKeys { it.tab == FxTab.DECALS }.values.sumOf { it.size }
         assertTrue("decals: $decals", decals >= 344)
-        listOf(ModType.CROWN, ModType.SPEECH_BUBBLE, ModType.HEALTH_BAR, ModType.TOP_HAT, ModType.KISS_MARK, ModType.DAMAGE_NUMBERS)
+        listOf(EffectType.CROWN, EffectType.SPEECH_BUBBLE, EffectType.HEALTH_BAR, EffectType.TOP_HAT, EffectType.KISS_MARK, EffectType.DAMAGE_NUMBERS)
             .forEach { assertEquals(it.name, FxTab.DECALS, FxCategories.of(it).tab) }
         // frame-filling and look effects stay where they were
-        assertEquals(FxTab.BACKGROUNDS, FxCategories.of(ModType.CONFETTI).tab)
-        assertEquals(FxTab.EFFECTS, FxCategories.of(ModType.IMPACT_FRAME).tab)
+        assertEquals(FxTab.BACKGROUNDS, FxCategories.of(EffectType.CONFETTI).tab)
+        assertEquals(FxTab.EFFECTS, FxCategories.of(EffectType.IMPACT_FRAME).tab)
     }
 
     @Test fun bordersHaveTheirOwnTab() {
         val borders = FxCategories.byCat.filterKeys { it.tab == FxTab.BORDERS }.values.flatten()
         assertEquals(140, borders.size)
         assertTrue(borders.all { it.type.name.startsWith("BORDER_") })
-        assertEquals(140, ModType.entries.count { it.name.startsWith("BORDER_") })
+        assertEquals(140, EffectType.entries.count { it.name.startsWith("BORDER_") })
     }
 
     @Test fun everyEffectHasOneCategory() {
         // the Shader effect needs an imported shader: it is not in the menu
-        assertEquals(ModType.entries.size - 1, FxCategories.byCat.values.sumOf { it.size })
+        assertEquals(EffectType.entries.size - 1, FxCategories.byCat.values.sumOf { it.size })
     }
 
     /** Every page of the sub navbar shows something, and no tab or page is crowded. */
@@ -84,13 +84,13 @@ class MenuCategoriesTest {
 
     @Test fun similarEffectsSitTogether() {
         // a few picks from the new sorting
-        assertEquals(FxCat.COLOR_SHIFT, FxCategories.of(ModType.HUE_CYCLE))
-        assertEquals(FxCat.RETRO, FxCategories.of(ModType.LED))
-        assertEquals(FxCat.FIRE, FxCategories.of(ModType.BLAZE))
-        assertEquals(FxCat.OUTLINE, FxCategories.of(ModType.OUTLINE))
-        assertEquals(FxCat.SCREEN_DEVICE, FxCategories.of(ModType.PHONE_FRAME))
-        for (t in listOf(ModType.NODE_FX, ModType.MASK, ModType.GRAB_PASS)) assertEquals(FxCat.SPECIAL, FxCategories.of(t))
+        assertEquals(FxCat.COLOR_SHIFT, FxCategories.of(EffectType.HUE_CYCLE))
+        assertEquals(FxCat.RETRO, FxCategories.of(EffectType.LED))
+        assertEquals(FxCat.FIRE, FxCategories.of(EffectType.BLAZE))
+        assertEquals(FxCat.OUTLINE, FxCategories.of(EffectType.OUTLINE))
+        assertEquals(FxCat.SCREEN_DEVICE, FxCategories.of(EffectType.PHONE_FRAME))
+        for (t in listOf(EffectType.NODE_FX, EffectType.MASK, EffectType.GRAB_PASS)) assertEquals(FxCat.SPECIAL, FxCategories.of(t))
         // listed order: Outline comes first in its category
-        assertEquals(ModType.OUTLINE, FxCategories.byCat[FxCat.OUTLINE]!!.first().type)
+        assertEquals(EffectType.OUTLINE, FxCategories.byCat[FxCat.OUTLINE]!!.first().type)
     }
 }

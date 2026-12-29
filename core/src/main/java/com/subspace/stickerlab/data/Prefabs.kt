@@ -12,8 +12,8 @@ import java.io.File
 @Serializable
 enum class PrefabKind(val label: String, val hint: String) {
     FX_BUNDLE("FX Bundles", "Effects and motion in an FX Bundle: added to the selected element (or the whole scene)."),
-    SCENE("Scenes", "A whole scene setup. Replaces the scene; your stickers fill its placeholders."),
-    GROUP("Groups & Empties", "Elements with their content, added at the selection. Placeholders get the selected sticker."),
+    SCENE("Scenes", "A whole scene setup. Replaces the scene; your images fill its placeholders."),
+    GROUP("Groups & Empties", "Elements with their content, added at the selection. Placeholders get the selected image."),
     PARTICLES("Particles", "Particle systems, added at the selection."),
     BACKDROP("Backgrounds", "Restyles the selected Panel (or the first one), or adds a Panel at the bottom. Tune it in the Effects tab."),
     NODES("Node effects", "Node effects (graphs of the node editor): added to the selected element, or as an FX Bundle for the whole scene. Save one from the node editor."),
@@ -21,8 +21,8 @@ enum class PrefabKind(val label: String, val hint: String) {
 
 /**
  * A reusable piece of a scene ("prefab"): elements with their content, anchors and links between
- * them; a scene prefab also carries the backdrop. Stickers in a prefab are placeholders
- * ([Element.placeholder]): when it is used they get your stickers.
+ * them; a scene prefab also carries the backdrop. Images in a prefab are placeholders
+ * ([Element.placeholder]): when it is used they get your images.
  */
 @Serializable
 data class Prefab(
@@ -70,9 +70,9 @@ object Prefabs {
         )
     }
 
-    /** Stickers become placeholders (pictures stay in their project). */
+    /** Images become placeholders (pictures stay in their project). */
     private fun placeholderize(e: Element) =
-        if (e.kind == ElementKind.STICKER) e.copy(placeholder = true, image = "") else e
+        if (e.kind == ElementKind.IMAGE) e.copy(placeholder = true, image = "") else e
 
     // ---- capture ---------------------------------------------------------------------------
 
@@ -121,7 +121,7 @@ object Prefabs {
     }
 
     /** Node effect [m] as a NODES prefab (an FX Bundle holding it). */
-    fun captureNodes(m: VisualMod, name: String): Prefab = Prefab(
+    fun captureNodes(m: Effect, name: String): Prefab = Prefab(
         name = name.trim(), kind = PrefabKind.NODES,
         elements = listOf(Element(id = Ids.new("fb"), name = name.trim(), kind = ElementKind.FX_BUNDLE, mods = listOf(m.copy(on = true)), bundle = BundleSettings(target = BundleTarget.PARENT))),
     )
@@ -135,14 +135,14 @@ object Prefabs {
 
     /**
      * Puts [prefab] into [doc0]. [selectedId] = the selected element (where it goes);
-     * [image] = picture for placeholders (the selected / first sticker). Returns the new
+     * [image] = picture for placeholders (the selected / first image). Returns the new
      * document and the element to select.
      */
     fun instantiate(doc0: AnimDoc, prefab: Prefab, selectedId: String?, image: String?): Pair<AnimDoc, String?> {
         val doc = Migration.upgrade(doc0)
         // Backgrounds saved with a pattern of their own: it becomes their Background effect
         val p = fresh(prefab).let { f ->
-            f.copy(elements = f.elements.map { e ->
+            f.copy(elements = f.elements.map(Migration::drawingToTexture).map { e ->
                 if (e.kind == ElementKind.BACKGROUND && e.pattern.on) e.copy(mods = listOf(Migration.backgroundMod(e.pattern)) + e.mods, pattern = BackdropSettings()) else e
             })
         }
@@ -163,7 +163,7 @@ object Prefabs {
                     return doc.copy(
                         elements = doc.elements.map { e -> if (e.id == bg.id) e.copy(mods = src.mods, adjust = src.adjust, pattern = BackdropSettings()) else e },
                         links = doc.links.filterNot(::stale) + links,
-                        inputs = doc.inputs.filterNot { i -> i.path.split('/').any { it in gone } },
+                        globals = doc.globals.filterNot { i -> i.path.split('/').any { it in gone } },
                     ) to bg.id
                 }
                 val pat = (p.backdrop ?: BackdropSettings()).copy(on = true)
@@ -174,7 +174,7 @@ object Prefabs {
                 }
             }
             PrefabKind.SCENE -> {
-                val mine = doc.elements.filter { it.isSticker && !it.placeholder }
+                val mine = doc.elements.filter { it.isImage && !it.placeholder }
                     .sortedBy { if (it.id == sel?.id) 0 else 1 }
                 val holders = p.elements.filter { it.placeholder }
                 val used = HashSet<String>()
@@ -186,8 +186,8 @@ object Prefabs {
                         user == null -> e
                         else -> {
                             used += user.id
-                            val hasKey = e.key.on || e.mods.any { it.type == ModType.COLOR_KEY }
-                            val userKeys = user.mods.filter { it.type == ModType.COLOR_KEY } +
+                            val hasKey = e.key.on || e.mods.any { it.type == EffectType.COLOR_KEY }
+                            val userKeys = user.mods.filter { it.type == EffectType.COLOR_KEY } +
                                 listOfNotNull(user.key.takeIf { it.on }?.let { Migration.keyMod(it) })
                             e.copy(
                                 image = user.image, name = user.name, key = KeySettings(),
@@ -196,14 +196,14 @@ object Prefabs {
                         }
                     }
                 }
-                // stickers without a placeholder stay, on top
+                // images without a placeholder stay, on top
                 val rest = mine.filter { it.id !in used }.map { it.copy(parentId = null) }
                 val nd = doc.copy(
                     elements = elements + rest,
                     anchors = p.anchors, links = p.links,
                     backdrop = p.backdrop ?: doc.backdrop,
                 )
-                nd to (elements.firstOrNull { it.isSticker && !it.placeholder }?.id ?: roots.firstOrNull()?.id)
+                nd to (elements.firstOrNull { it.isImage && !it.placeholder }?.id ?: roots.firstOrNull()?.id)
             }
             PrefabKind.NODES -> {
                 // the Node effects go onto the selected element; nothing selected: an FX Bundle for the whole scene
@@ -267,13 +267,13 @@ object Prefabs {
 
     // ---- built-ins -------------------------------------------------------------------------
 
-    private fun bundle(name: String, motion: MotionSettings = MotionSettings(), vararg mods: VisualMod, target: BundleTarget = BundleTarget.PARENT) =
+    private fun bundle(name: String, motion: MotionSettings = MotionSettings(), vararg mods: Effect, target: BundleTarget = BundleTarget.PARENT) =
         Element(id = Ids.new("fb"), name = name, kind = ElementKind.FX_BUNDLE, motion = motion, mods = mods.toList(), bundle = BundleSettings(target = target))
 
-    private fun mod(type: ModType, vararg params: Pair<String, Float>) = VisualMod.create(type).copy(params = params.toMap())
+    private fun mod(type: EffectType, vararg params: Pair<String, Float>) = Effect.create(type).copy(params = params.toMap())
 
-    private fun holder(name: String = "Your sticker", tr: Transform = Transform(), parent: String? = null, motion: MotionSettings = MotionSettings()) =
-        Element(id = Ids.new("st"), name = name, kind = ElementKind.STICKER, placeholder = true, parentId = parent, transform = tr, motion = motion)
+    private fun holder(name: String = "Your image", tr: Transform = Transform(), parent: String? = null, motion: MotionSettings = MotionSettings()) =
+        Element(id = Ids.new("st"), name = name, kind = ElementKind.IMAGE, placeholder = true, parentId = parent, transform = tr, motion = motion)
 
     private fun particles(preset: String, parent: String? = null, tr: Transform? = null): Element {
         val el = ParticlePresets.element(preset, Ids.new("px"))
@@ -281,7 +281,7 @@ object Prefabs {
     }
 
     /**
-     * An old "look" (motion / colors / key / backdrop of a sticker) as a prefab: an FX Bundle, or
+     * An old "look" (motion / colors / key / backdrop of an image) as a prefab: an FX Bundle, or
      * a scene (placeholder + bundle + backdrop) when it needs a key or a backdrop.
      */
     fun fromLook(name: String, look: AnimDoc, builtIn: Boolean = false): Prefab? {
@@ -303,34 +303,34 @@ object Prefabs {
         val fx = listOf(
             Prefab(
                 name = "Cyber overdrive", kind = PrefabKind.FX_BUNDLE,
-                elements = listOf(bundle("Cyber overdrive", M.copy(hover = Fx(true, 0.7f, 1, 0.5f), wobble = Fx(true, 0.25f, 2)), mod(ModType.AFTERIMAGE), mod(ModType.RGB_SPLIT))),
+                elements = listOf(bundle("Cyber overdrive", M.copy(hover = Fx(true, 0.7f, 1, 0.5f), wobble = Fx(true, 0.25f, 2)), mod(EffectType.AFTERIMAGE), mod(EffectType.RGB_SPLIT))),
             ),
             Prefab(
                 name = "Echo drift", kind = PrefabKind.FX_BUNDLE,
-                elements = listOf(bundle("Echo drift", M, mod(ModType.AFTERIMAGE, "timing" to 1f, "drift" to 0.5f, "count" to 5f, "glow" to 0.7f))),
+                elements = listOf(bundle("Echo drift", M, mod(EffectType.AFTERIMAGE, "timing" to 1f, "drift" to 0.5f, "count" to 5f, "glow" to 0.7f))),
                 description = "Afterimages without motion: offset per copy.",
             ),
             Prefab(
                 name = "Blur spin", kind = PrefabKind.FX_BUNDLE,
-                elements = listOf(bundle("Blur spin", M.copy(spin = Fx(true, 0.6f, 1)), mod(ModType.MOTION_BLUR, "shutter" to 0.5f))),
+                elements = listOf(bundle("Blur spin", M.copy(spin = Fx(true, 0.6f, 1)), mod(EffectType.MOTION_BLUR, "shutter" to 0.5f))),
             ),
             Prefab(
                 name = "Speed dash", kind = PrefabKind.FX_BUNDLE,
-                elements = listOf(bundle("Speed dash", M.copy(dash = Fx(true, 0.5f, 1, 0.5f)), mod(ModType.MOTION_BLUR), mod(ModType.SPEED_LINES, "mode" to 1f))),
+                elements = listOf(bundle("Speed dash", M.copy(dash = Fx(true, 0.5f, 1, 0.5f)), mod(EffectType.MOTION_BLUR), mod(EffectType.SPEED_LINES, "mode" to 1f))),
             ),
         )
         val groups = run {
             val orbit = Element(id = Ids.new("gr"), name = "Orbit pair", kind = ElementKind.GROUP, motion = M.copy(spin = Fx(true, 0.5f, 1)))
             val twins = Element(id = Ids.new("gr"), name = "Wobble twins", kind = ElementKind.GROUP)
-            val heart = Element(id = Ids.new("gr"), name = "Sticker with hearts", kind = ElementKind.GROUP)
+            val heart = Element(id = Ids.new("gr"), name = "Image with hearts", kind = ElementKind.GROUP)
             val heartSticker = holder(parent = heart.id, tr = Transform(x = 0.5f, y = 0.5f, size = 0.6f), motion = M.copy(pulse = Fx(true, 0.4f, 2, 1f)))
             listOf(
                 Prefab(
                     name = "Orbit pair", kind = PrefabKind.GROUP,
                     elements = listOf(
                         orbit,
-                        holder("Sticker A", Transform(x = 0.3f, y = 0.5f, size = 0.34f), orbit.id),
-                        holder("Sticker B", Transform(x = 0.7f, y = 0.5f, size = 0.34f), orbit.id),
+                        holder("Image A", Transform(x = 0.3f, y = 0.5f, size = 0.34f), orbit.id),
+                        holder("Image B", Transform(x = 0.7f, y = 0.5f, size = 0.34f), orbit.id),
                     ),
                     description = "An Empty that spins; two placeholders circle around it.",
                 ),
@@ -343,12 +343,12 @@ object Prefabs {
                     ),
                 ),
                 Prefab(
-                    name = "Sticker with hearts", kind = PrefabKind.GROUP,
+                    name = "Image with hearts", kind = PrefabKind.GROUP,
                     elements = listOf(heart, particles("Hearts", heart.id, Transform(x = 0.5f, y = 0.6f)), heartSticker),
                 ),
                 Prefab(
                     name = "FX container", kind = PrefabKind.GROUP,
-                    elements = listOf(bundle("FX container", M.copy(hover = Fx(true, 0.4f, 1)), mod(ModType.GLOW), target = BundleTarget.CHILDREN)),
+                    elements = listOf(bundle("FX container", M.copy(hover = Fx(true, 0.4f, 1)), mod(EffectType.GLOW), target = BundleTarget.CHILDREN)),
                     description = "An empty FX Bundle for its content: put elements into it.",
                 ),
             )
@@ -361,17 +361,17 @@ object Prefabs {
             listOf(
                 Prefab(
                     name = "Rainy mood", kind = PrefabKind.SCENE,
-                    elements = listOf(rainy, bundle("Gloomy", M, mod(ModType.ADJUST, "saturation" to -0.5f, "brightness" to -0.1f)).copy(parentId = rainy.id), particles("Rain")),
+                    elements = listOf(rainy, bundle("Gloomy", M, mod(EffectType.ADJUST, "saturation" to -0.5f, "brightness" to -0.1f)).copy(parentId = rainy.id), particles("Rain")),
                     backdrop = BackdropSettings(on = true, pattern = Pattern.SOLID, colorA = 0xFF1B2440.toInt()),
                 ),
                 Prefab(
                     name = "Hype", kind = PrefabKind.SCENE,
-                    elements = listOf(particles("Confetti"), hype, bundle("Hype FX", M, mod(ModType.SPEED_LINES)).copy(parentId = hype.id)),
+                    elements = listOf(particles("Confetti"), hype, bundle("Hype FX", M, mod(EffectType.SPEED_LINES)).copy(parentId = hype.id)),
                     backdrop = BackdropSettings(on = true, pattern = Pattern.RAYS, colorA = 0xFFFFD43B.toInt(), colorB = 0xFFFF8A3D.toInt(), speed = 1, scale = 0.4f),
                 ),
                 Prefab(
                     name = "Cyber", kind = PrefabKind.SCENE,
-                    elements = listOf(cyber, bundle("Cyber FX", M, mod(ModType.AFTERIMAGE), mod(ModType.GLOW)).copy(parentId = cyber.id)),
+                    elements = listOf(cyber, bundle("Cyber FX", M, mod(EffectType.AFTERIMAGE), mod(EffectType.GLOW)).copy(parentId = cyber.id)),
                     backdrop = BackdropSettings(on = true, pattern = Pattern.SOLID, colorA = 0xFF120020.toInt()),
                 ),
             )

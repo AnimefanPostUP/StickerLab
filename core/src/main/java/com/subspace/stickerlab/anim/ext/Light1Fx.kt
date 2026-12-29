@@ -7,8 +7,8 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
@@ -95,10 +95,10 @@ private fun Gx.bloomLight1(c: Canvas, pt: Paint, th: Float, r: Float, a: Float, 
 }
 
 fun GenReg.light1Fx() {
-    val L = ModGroup.LIGHT
+    val L = EffectGroup.LIGHT
 
     fx(
-        ModType.AURA_BREATH, "Soft aura breath", L,
+        EffectType.AURA_BREATH, "Soft aura breath", L,
         "A wide faint glow that swells and shrinks with a slow pulse (Breaths: how many per loop).",
         listOf(amount(def = 0.6f), size("Reach", 0.7f), speed("Breaths / loop", 1, 6, 1), f("depth", "Breath depth", 0f, 1f, 1f), f("mix", "Fade to second color", 0f, 1f, 0f)),
         pass {
@@ -117,7 +117,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.DOUBLE_HALO, "Double halo", L,
+        EffectType.DOUBLE_HALO, "Double halo", L,
         "Two rings of glow in different colors at different distances from the outline.",
         listOf(amount(def = 0.8f), size("Reach", 0.5f), speed("Breaths / loop", 0, 6, 1), scaleBy("gap", "Outer ring distance", 0.5f, 2.5f), scaleBy("width", "Ring thickness", 0.3f, 2.5f)),
         pass {
@@ -140,7 +140,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.GLOW_ECHO, "Glow echo", L,
+        EffectType.GLOW_ECHO, "Glow echo", L,
         "Glow rings spawn at the edge and drift outward, fading as they go.",
         listOf(amount(def = 0.8f), size("Reach", 0.6f), speed("Echoes / loop", 1, 6, 1), n("rings", "Rings", 1, 8, 3, TrackHint.PLAIN), scaleBy("width", "Ring thickness", 0.3f, 2.5f), ch("way", "Rings move", 0, "Outward", "Inward")),
         pass {
@@ -166,7 +166,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.PULSAR_RAYS, "Pulsar rays", L,
+        EffectType.PULSAR_RAYS, "Pulsar rays", L,
         "Thin rays burst outward from the outline in short staggered pulses.",
         listOf(amount(def = 0.9f), size("Ray length", 0.6f), n("count", "Rays", 3, 48, 18, TrackHint.PLAIN), speed("Pulses / loop", 1, 6, 2), seed(), scaleBy("width", "Ray thickness", 0.3f, 1.5f), f("core", "White core", 0f, 1f, 0.6f), f("stagger", "Stagger", 0f, 1f, 0.4f)),
         pass {
@@ -195,7 +195,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.CANDY_RIM_GLOW, "Candy rim glow", L,
+        EffectType.CANDY_RIM_GLOW, "Candy rim glow", L,
         "A bubblegum-pink rim just inside the edge with a soft outer fade.",
         listOf(amount(def = 0.8f), size("Rim width", 0.45f), speed("Pulses / loop", 0, 6, 1), n("stripes", "Candy stripes", 0, 60, 0, TrackHint.PLAIN), f("outer", "Outer glow", 0f, 1f, 0.7f), scaleBy("spread", "Glow reach", 0.3f, 2.5f)),
         pass {
@@ -225,7 +225,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.HOT_CORE, "Hot core", L,
+        EffectType.HOT_CORE, "Hot core", L,
         "The brightest, deepest parts bloom toward white while the edges keep their color.",
         listOf(amount(def = 0.8f), size("Core size", 0.5f), speed("Pulses / loop", 0, 6, 1), f("halo", "Outer glow", 0f, 1f, 0.5f)),
         pass {
@@ -251,7 +251,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.COLD_FIRE_AURA, "Cold fire aura", L,
+        EffectType.COLD_FIRE_AURA, "Cold fire aura", L,
         "Blue flame-shaped glow licking upward off the outline.",
         listOf(amount(def = 0.9f), size("Flame height", 0.6f), speed("Flicker", 1, 6, 2), seed(), ang("angle", "Flames lean", 0f), scaleBy("wide", "Flame width", 0.4f, 3f)),
         pass {
@@ -275,7 +275,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.GOLDEN_RIM, "Golden hour rim", L,
+        EffectType.GOLDEN_RIM, "Golden hour rim", L,
         "Warm, low-angle rim light on one side only (Sway: the sun creeps back and forth).",
         listOf(amount(def = 0.9f), size("Rim width", 0.45f), ang("angle", "Light from", 180f), speed("Sway", 0, 4, 0), f("swing", "Sway angle", 0f, 180f, 14f, TrackHint.ANGLE, "%.0f°").shownWhen { it("speed") > 0f }, f("shade", "Shadow side", 0f, 1f, 0f)),
         pass {
@@ -300,7 +300,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.MOON_RIM, "Moon rim", L,
+        EffectType.MOON_RIM, "Moon rim", L,
         "A pale blue rim on the top edge with a dim, moonlit fill.",
         listOf(amount(def = 0.9f), size("Rim width", 0.4f), f("dim", "Dim fill", 0f, 1f, 0.4f), ang("angle", "Light from", -90f), speed("Shimmer", 0, 4, 1), f("swing", "Light swings", 0f, 180f, 0f, TrackHint.ANGLE, "%.0f°").shownWhen { it("speed") > 0f }, f("back", "Light from behind", 0f, 1f, 0f)),
         pass {
@@ -328,7 +328,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.NEON_DUO_RIM, "Neon duo rim", L,
+        EffectType.NEON_DUO_RIM, "Neon duo rim", L,
         "Pink light on one edge and cyan on the opposite one (Turns: the pair rotates around the element).",
         listOf(amount(def = 0.9f), size("Rim width", 0.4f), ang("angle", "Pink from", 180f), speed("Turns", -4, 4, 0), f("apart", "Lights apart", 0f, 180f, 180f, TrackHint.ANGLE, "%.0f°"), f("dim", "Darken the rest", 0f, 1f, 0f)),
         pass {
@@ -358,7 +358,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.ORB_BACKLIGHT, "Soft orb backlight", L,
+        EffectType.ORB_BACKLIGHT, "Soft orb backlight", L,
         "A big blurred circle of light behind the element (Orbits: it drifts in a small circle).",
         listOf(amount(def = 0.8f), size("Orb size", 0.5f), speed("Orbits / loop", 0, 4, 1), f("orbit", "Orbit size", 0f, 1f, 0.25f, TrackHint.WIDTH).shownWhen { it("speed") > 0f }, f("edge", "Hard edge", 0f, 0.95f, 0f), f("mix", "Fade to second color", 0f, 1f, 0f)),
         field(140) {
@@ -378,7 +378,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.WINDOW_GLOW, "Stained window glow", L,
+        EffectType.WINDOW_GLOW, "Stained window glow", L,
         "Colored panes of light cast behind the element, each one flickering on its own.",
         listOf(amount(def = 0.7f), size("Window size", 0.5f), n("panes", "Panes", 2, 6, 3, TrackHint.PLAIN), ang("angle", "Slant", 15f), speed("Flickers / loop", 0, 4, 1), seed(), ch("shape", "Window", 0, "Square", "Round", "Arched", "Diamond"), f("vivid", "Color strength", 0f, 1f, 0.6f, TrackHint.SATURATION), f("flicker", "Flicker depth", 0f, 0.5f, 0.35f)),
         field(160) {
@@ -411,7 +411,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.BREATHING_BLOOM, "Breathing bloom", L,
+        EffectType.BREATHING_BLOOM, "Breathing bloom", L,
         "Bloom strength and spread swell and relax smoothly (Breaths: how many per loop).",
         listOf(f("threshold", "Threshold", 0f, 0.95f, 0.55f, TrackHint.EXPOSURE), f("amount", "Strength", 0f, 2f, 1f), f("radius", "Radius", 0f, 1f, 0.4f, TrackHint.SOFTNESS), speed("Breaths / loop", 1, 6, 1), f("rest", "Lowest strength", 0f, 1f, 0.3f)),
         draw { c, pt ->
@@ -424,7 +424,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.STARLIGHT_EDGE, "Starlight edge", L,
+        EffectType.STARLIGHT_EDGE, "Starlight edge", L,
         "Tiny four-point stars twinkle along the bright edges.",
         listOf(n("count", "Stars", 1, 40, 12, TrackHint.PLAIN), size("Star size", 0.4f), speed("Twinkles / loop", 1, 8, 2), seed(), ch("shape", "Star", 0, "4 points", "6 points", "8 points", "Dots"), scaleBy("thick", "Ray thickness", 0.3f, 4f), ang("turn", "Turn", 0f).shownWhen { it("shape") < 2.5f }),
         draw { c, pt ->
@@ -464,7 +464,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.HEAT_SHIMMER_GLOW, "Heat shimmer glow", L,
+        EffectType.HEAT_SHIMMER_GLOW, "Heat shimmer glow", L,
         "A warm glow that wavers and rises as if seen above hot air.",
         listOf(amount(def = 0.8f), size("Reach", 0.55f), f("waver", "Waver", 0f, 1f, 0.5f, TrackHint.NOISE), speed("Ripples / loop", 1, 6, 2), scaleBy("wave", "Ripple length", 0.3f, 3f), f("mix", "Fade to second color", 0f, 1f, 0f)),
         pass {
@@ -486,7 +486,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.RADIOACTIVE_GLOW, "Radioactive glow", L,
+        EffectType.RADIOACTIVE_GLOW, "Radioactive glow", L,
         "A lime glow with slow bubbling patches of brighter and dimmer light.",
         listOf(amount(def = 0.9f), size("Reach", 0.55f), speed("Bubbling", 1, 4, 1), seed(), scaleBy("bubbles", "Bubble strength", 0f, 2.5f), scaleBy("scale", "Patch size", 0.4f, 3f)),
         pass {
@@ -509,7 +509,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.SPECTRAL_GLOW, "Spectral glow", L,
+        EffectType.SPECTRAL_GLOW, "Spectral glow", L,
         "A pale, ghostly outline glow that flickers unevenly and drops out now and then.",
         listOf(amount(def = 0.8f), size("Reach", 0.55f), speed("Flickers / loop", 1, 8, 3), seed(), n("lobes", "Bright patches", 0, 10, 3, TrackHint.PLAIN), f("drops", "Dropouts", 0f, 1f, 0.2f)),
         pass {
@@ -531,7 +531,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.ENERGY_SHIELD_GLOW, "Energy shield glow", L,
+        EffectType.ENERGY_SHIELD_GLOW, "Energy shield glow", L,
         "A hexagon-patterned bubble of energy ringing the element, its cells pulsing one by one.",
         listOf(amount(def = 0.9f), size("Shield distance", 0.5f), f("cell", "Cell size", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Pulses / loop", 1, 6, 1), seed(), ch("pattern", "Pattern", 0, "Hexagons", "Squares", "Plain"), scaleBy("band", "Shield thickness", 0.3f, 2.5f), scaleBy("haze", "Inner haze", 0f, 3f)),
         pass {
@@ -571,7 +571,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.SHADOW_SPIN, "Shadow spin", L,
+        EffectType.SHADOW_SPIN, "Shadow spin", L,
         "A hard shadow that orbits the element like a sundial (Turns: laps per loop).",
         listOf(amount(def = 0.85f), f("distance", "Length", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Turns", -4, 4, 1), ang("angle", "Start angle", 0f), f("fade", "Fade out", 0f, 1f, 0f), f("oval", "Longer sideways", 0f, 0.5f, 0.25f)),
         pass {
@@ -597,7 +597,7 @@ fun GenReg.light1Fx() {
     )
 
     fx(
-        ModType.DUSK_SHADOW, "Stretched dusk shadow", L,
+        EffectType.DUSK_SHADOW, "Stretched dusk shadow", L,
         "A very long soft shadow that lengthens as the light lowers, then shortens again.",
         listOf(amount(def = 0.7f), f("distance", "Max length", 0f, 1f, 0.6f, TrackHint.WIDTH), ang("angle", "Shadow direction", 20f), speed("Dusks / loop", 1, 4, 1), f("swing", "Swings around", 0f, 120f, 0f, TrackHint.ANGLE, "%.0f°"), f("mix", "Fade to second color", 0f, 1f, 0f)),
         pass {

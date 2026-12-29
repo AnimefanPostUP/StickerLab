@@ -6,9 +6,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
-import com.subspace.stickerlab.data.ModSpecs
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectSpecs
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,7 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class LineSettingsTest {
     private val size = 160
-    private val withLines = ModType.entries.filter { ModSpecs.spec(it).param("lineW") != null }
+    private val withLines = EffectType.entries.filter { EffectSpecs.spec(it).param("lineW") != null }
 
     private fun sticker(): Bitmap {
         val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -31,13 +31,13 @@ class LineSettingsTest {
         return b
     }
 
-    private fun render(m: VisualMod, src: Bitmap, t: Float): IntArray {
+    private fun render(m: Effect, src: Bitmap, t: Float): IntArray {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val ctx = ModContext(
+        val ctx = EffectContext(
             size, size, t, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 30f, RectF(50f, 55f, 110f, 115f),
             drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
         )
-        ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+        EffectRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
         return IntArray(size * size).also { out.getPixels(it, 0, size, 0, 0, size, size) }
     }
 
@@ -45,14 +45,14 @@ class LineSettingsTest {
 
     @Test fun comeAsAPair() {
         assertTrue("many effects have them", withLines.size > 300)
-        for (t in ModType.entries) if (ModSpecs.spec(t).param("lineSoft") != null) assertTrue("$t has lineSoft without lineW", ModSpecs.spec(t).param("lineW") != null)
+        for (t in EffectType.entries) if (EffectSpecs.spec(t).param("lineSoft") != null) assertTrue("$t has lineSoft without lineW", EffectSpecs.spec(t).param("lineW") != null)
     }
 
     @Test fun eachSettingChangesThePicture() {
         val src = sticker()
         val deadW = mutableListOf<String>(); val deadS = mutableListOf<String>()
         for (t in withLines) {
-            val base = VisualMod.create(t)
+            val base = Effect.create(t)
             var w = false; var s = false
             for (time in floatArrayOf(0.13f, 0.41f, 0.77f, 0.02f)) {
                 val a = render(base, src, time)
@@ -60,7 +60,7 @@ class LineSettingsTest {
                 if (!s && base.spec.param("lineSoft") != null) s = changed(a, render(base.copy(params = base.params + ("lineSoft" to 1f)), src, time)) > 0
             }
             if (!w) deadW += t.name
-            if (!s && ModSpecs.spec(t).param("lineSoft") != null) deadS += t.name
+            if (!s && EffectSpecs.spec(t).param("lineSoft") != null) deadS += t.name
         }
         println("LINE-DEAD-W: $deadW")
         println("LINE-DEAD-S: $deadS")

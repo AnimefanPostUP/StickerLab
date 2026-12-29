@@ -3,11 +3,11 @@ package com.subspace.stickerlab.anim
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /**
  * How a scene drawn in the scene (not "Camera static") grows past the frame when the camera looks
- * further than it ([ModContext.view]). Scenes not listed here repeat in frame-sized tiles
+ * further than it ([EffectContext.view]). Scenes not listed here repeat in frame-sized tiles
  * (overlays) or stay as they are.
  */
 enum class SceneReach {
@@ -23,67 +23,67 @@ enum class SceneReach {
     SCATTERED;
 
     companion object {
-        fun of(t: ModType): SceneReach? = BY_TYPE[t]
+        fun of(t: EffectType): SceneReach? = BY_TYPE[t]
 
         /**
          * Effects made of single things, which repeat only when asked
-         * ([com.subspace.stickerlab.data.VisualMod.repeat]). Weather and the like (rain, snow,
+         * ([com.subspace.stickerlab.data.Effect.repeat]). Weather and the like (rain, snow,
          * confetti) always covers all the camera sees.
          */
-        fun hasElements(t: ModType): Boolean = t in ELEMENTS
+        fun hasElements(t: EffectType): Boolean = t in ELEMENTS
 
         private val ELEMENTS = setOf(
-            ModType.STARFIELD, ModType.BALLOONS, ModType.PAPER_PLANES, ModType.SHOOTING_STARS, ModType.METEOR_STRIKE,
-            ModType.TUMBLEWEED, ModType.JELLYFISH, ModType.BIRDS_FLYING, ModType.FISH_SCHOOL, ModType.PARTY_POPPERS,
-            ModType.FIREWORKS, ModType.DRIFTING_CLOUDS, ModType.FLYING_DEBRIS, ModType.RUBBLE_FALL, ModType.GLASS_BURST,
-            ModType.PAPER_STORM, ModType.FLOATING_CRATES, ModType.FLYING_BOOKS, ModType.TORNADO, ModType.CARS_PASSING,
-            ModType.PLANES_FLYBY, ModType.HOT_AIR_BALLOONS, ModType.SHIPS_SAILING, ModType.FREIGHT_TRAIN,
-            ModType.HELICOPTERS, ModType.KITES, ModType.FLOATING_ISLANDS, ModType.GEARS, ModType.SKY_LANTERNS,
-            ModType.FLOATING_SHAPES, ModType.LOWPOLY_ROCKS, ModType.TOY_BLOCKS, ModType.SPINNING_COINS,
-            ModType.BOUNCING_BALLS, ModType.ASTEROID_BELT, ModType.SPACE_DEBRIS, ModType.COMET_FLYBY,
-            ModType.ROCKET_FLYBY, ModType.UFO_FLYBY, ModType.METEOR_SHOWER, ModType.WARP_SPEED, ModType.POPCORN,
-            ModType.CANDLES, ModType.GROUND_FIRES, ModType.STEAM_VENTS,
+            EffectType.STARFIELD, EffectType.BALLOONS, EffectType.PAPER_PLANES, EffectType.SHOOTING_STARS, EffectType.METEOR_STRIKE,
+            EffectType.TUMBLEWEED, EffectType.JELLYFISH, EffectType.BIRDS_FLYING, EffectType.FISH_SCHOOL, EffectType.PARTY_POPPERS,
+            EffectType.FIREWORKS, EffectType.DRIFTING_CLOUDS, EffectType.FLYING_DEBRIS, EffectType.RUBBLE_FALL, EffectType.GLASS_BURST,
+            EffectType.PAPER_STORM, EffectType.FLOATING_CRATES, EffectType.FLYING_BOOKS, EffectType.TORNADO, EffectType.CARS_PASSING,
+            EffectType.PLANES_FLYBY, EffectType.HOT_AIR_BALLOONS, EffectType.SHIPS_SAILING, EffectType.FREIGHT_TRAIN,
+            EffectType.HELICOPTERS, EffectType.KITES, EffectType.FLOATING_ISLANDS, EffectType.GEARS, EffectType.SKY_LANTERNS,
+            EffectType.FLOATING_SHAPES, EffectType.LOWPOLY_ROCKS, EffectType.TOY_BLOCKS, EffectType.SPINNING_COINS,
+            EffectType.BOUNCING_BALLS, EffectType.ASTEROID_BELT, EffectType.SPACE_DEBRIS, EffectType.COMET_FLYBY,
+            EffectType.ROCKET_FLYBY, EffectType.UFO_FLYBY, EffectType.METEOR_SHOWER, EffectType.WARP_SPEED, EffectType.POPCORN,
+            EffectType.CANDLES, EffectType.GROUND_FIRES, EffectType.STEAM_VENTS,
         )
 
         /**
-         * Overlays that draw all the camera sees ([com.subspace.stickerlab.anim.ModContext.view])
+         * Overlays that draw all the camera sees ([com.subspace.stickerlab.anim.EffectContext.view])
          * by themselves, so they are never repeated in tiles: speed lines stay one set of lines,
          * the word wallpaper's rows go on, the blob (bigger than the frame) is there whole, fog, sand
          * and sunlit rain are one picture.
          */
-        fun drawsWholeView(t: ModType): Boolean = t == ModType.SPEED_LINES || t == ModType.WORD_WALLPAPER || t == ModType.BLOB_BACKDROP ||
-            t == ModType.FOG || t == ModType.SUN_SHOWER || t == ModType.SANDSTORM
+        fun drawsWholeView(t: EffectType): Boolean = t == EffectType.SPEED_LINES || t == EffectType.WORD_WALLPAPER || t == EffectType.BLOB_BACKDROP ||
+            t == EffectType.FOG || t == EffectType.SUN_SHOWER || t == EffectType.SANDSTORM
 
         /** While a [SCATTERED] scene is drawn: [WIDE_SKY] for the first copy, [NO_SKY] for the others; else 0. */
         val skyPass = ThreadLocal<Int>()
         const val WIDE_SKY = 1
         const val NO_SKY = 2
 
-        private val BY_TYPE: Map<ModType, SceneReach> = buildMap {
+        private val BY_TYPE: Map<EffectType, SceneReach> = buildMap {
             for (t in listOf(
-                ModType.CITY_SKYLINE, ModType.CITY_NIGHTS, ModType.NEON_STREET, ModType.HIGHWAY, ModType.STREET_CROSSING,
-                ModType.ELEVATED_TRAIN, ModType.ROOFTOPS, ModType.RAINY_DOWNTOWN, ModType.SUBWAY_RIDE, ModType.CYBER_CITY,
-                ModType.SUBURB, ModType.HARBOR, ModType.CONSTRUCTION_SITE, ModType.SUNSET_CITY, ModType.BRIDGE_CROSSING,
-                ModType.OLD_TOWN, ModType.TAXI_RIDE, ModType.FLYING_CARS,
-                ModType.ROLLING_HILLS, ModType.MOUNTAIN_RANGE, ModType.PINE_FOREST, ModType.DESERT_DUNES, ModType.OCEAN_WAVES,
-                ModType.BEACH_SHORE, ModType.MEADOW, ModType.SNOWY_PEAKS, ModType.VOLCANO, ModType.WATERFALL,
-                ModType.FARM_FIELDS, ModType.ISLAND, ModType.CANYON, ModType.AUTUMN_PARK, ModType.NIGHT_LAKE, ModType.ICEBERGS,
-                ModType.SAVANNA, ModType.WIND_FARM, ModType.TRAIN_WINDOW, ModType.CLOUD_SEA,
-                ModType.MOON_SURFACE, ModType.ALIEN_PLANET, ModType.FIRE_WALL, ModType.INFERNO,
+                EffectType.CITY_SKYLINE, EffectType.CITY_NIGHTS, EffectType.NEON_STREET, EffectType.HIGHWAY, EffectType.STREET_CROSSING,
+                EffectType.ELEVATED_TRAIN, EffectType.ROOFTOPS, EffectType.RAINY_DOWNTOWN, EffectType.SUBWAY_RIDE, EffectType.CYBER_CITY,
+                EffectType.SUBURB, EffectType.HARBOR, EffectType.CONSTRUCTION_SITE, EffectType.SUNSET_CITY, EffectType.BRIDGE_CROSSING,
+                EffectType.OLD_TOWN, EffectType.TAXI_RIDE, EffectType.FLYING_CARS,
+                EffectType.ROLLING_HILLS, EffectType.MOUNTAIN_RANGE, EffectType.PINE_FOREST, EffectType.DESERT_DUNES, EffectType.OCEAN_WAVES,
+                EffectType.BEACH_SHORE, EffectType.MEADOW, EffectType.SNOWY_PEAKS, EffectType.VOLCANO, EffectType.WATERFALL,
+                EffectType.FARM_FIELDS, EffectType.ISLAND, EffectType.CANYON, EffectType.AUTUMN_PARK, EffectType.NIGHT_LAKE, EffectType.ICEBERGS,
+                EffectType.SAVANNA, EffectType.WIND_FARM, EffectType.TRAIN_WINDOW, EffectType.CLOUD_SEA,
+                EffectType.MOON_SURFACE, EffectType.ALIEN_PLANET, EffectType.FIRE_WALL, EffectType.INFERNO,
                 // things along a band or the ground
-                ModType.SHIPS_SAILING, ModType.CARS_PASSING, ModType.FREIGHT_TRAIN, ModType.POPCORN, ModType.AURORA_SKY,
-                ModType.CANDLES, ModType.GROUND_FIRES, ModType.FOG_BANK, ModType.SMOKE_SCREEN, ModType.STEAM_VENTS,
-                ModType.STUDIO_BACKDROP,
+                EffectType.SHIPS_SAILING, EffectType.CARS_PASSING, EffectType.FREIGHT_TRAIN, EffectType.POPCORN, EffectType.AURORA_SKY,
+                EffectType.CANDLES, EffectType.GROUND_FIRES, EffectType.FOG_BANK, EffectType.SMOKE_SCREEN, EffectType.STEAM_VENTS,
+                EffectType.STUDIO_BACKDROP,
             )) put(t, SIDEWAYS)
-            for (t in listOf(ModType.CITY_FLYOVER, ModType.RIVER_FLOW, ModType.JUNGLE)) put(t, ALL_ROUND)
+            for (t in listOf(EffectType.CITY_FLYOVER, EffectType.RIVER_FLOW, EffectType.JUNGLE)) put(t, ALL_ROUND)
             for (t in listOf(
-                ModType.NEBULA, ModType.ASTEROID_BELT, ModType.SPACE_DEBRIS, ModType.COMET_FLYBY, ModType.UFO_FLYBY,
-                ModType.ROCKET_FLYBY, ModType.METEOR_SHOWER, ModType.SKY_LANTERNS, ModType.FLOATING_ISLANDS,
+                EffectType.NEBULA, EffectType.ASTEROID_BELT, EffectType.SPACE_DEBRIS, EffectType.COMET_FLYBY, EffectType.UFO_FLYBY,
+                EffectType.ROCKET_FLYBY, EffectType.METEOR_SHOWER, EffectType.SKY_LANTERNS, EffectType.FLOATING_ISLANDS,
             )) put(t, SCATTERED)
-            for (t in listOf(ModType.RIDGELINES, ModType.STRING_ART)) put(t, BACKDROP)
+            for (t in listOf(EffectType.RIDGELINES, EffectType.STRING_ART)) put(t, BACKDROP)
             for (t in listOf(
-                ModType.RINGED_PLANET, ModType.SOLAR_SYSTEM, ModType.GAS_GIANT, ModType.PLANET_RISE, ModType.SPACE_STATION,
-                ModType.ACCRETION_DISK, ModType.BINARY_STARS, ModType.PULSAR, ModType.SPIRAL_GALAXY,
+                EffectType.RINGED_PLANET, EffectType.SOLAR_SYSTEM, EffectType.GAS_GIANT, EffectType.PLANET_RISE, EffectType.SPACE_STATION,
+                EffectType.ACCRETION_DISK, EffectType.BINARY_STARS, EffectType.PULSAR, EffectType.SPIRAL_GALAXY,
             )) put(t, ONCE)
         }
 

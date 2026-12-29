@@ -53,10 +53,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.FxVariant
 import com.subspace.stickerlab.data.FxVariants
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /** A Background's style (its variants go by it); 0 for other effects. */
-private fun bgStyle(m: VisualMod) = if (m.type == com.subspace.stickerlab.data.ModType.BACKGROUND) m.i("style") else 0
+private fun bgStyle(m: Effect) = if (m.type == com.subspace.stickerlab.data.EffectType.BACKGROUND) m.i("style") else 0
 
 /**
  * The variants of effect [mod] (being tried on [elId]) in a column of small pictures
@@ -64,12 +64,12 @@ private fun bgStyle(m: VisualMod) = if (m.type == com.subspace.stickerlab.data.M
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun VariantStrip(vm: EditorViewModel, elId: String, mod: VisualMod, width: Dp, columns: Int, onPick: (FxVariant) -> Unit) {
+internal fun VariantStrip(vm: EditorViewModel, elId: String, mod: Effect, width: Dp, columns: Int, onPick: (FxVariant) -> Unit) {
     val saved by vm.savedFx.collectAsState()
     val variants = remember(mod.type, bgStyle(mod), saved) { FxVariants.of(mod, saved) }
     var deleting by remember { mutableStateOf<FxVariant?>(null) }
     AsTiles(columns) {
-        LazyColumn(Modifier.padding(start = 4.dp).width(width).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(if (LocalCompactTiles.current) 3.dp else 6.dp)) {
+        LazyColumn(Modifier.padding(start = 4.dp).width(width).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(tileGap(columns))) {
             items(variants, key = { it.saved?.id ?: it.name }) { v ->
                 // drawn again when the scene's effect changes in what the variant keeps
                 val pic by produceState<ImageBitmap?>(null, v, elId, mod.id, mod.opacity, mod.blend) { value = vm.variantThumb(elId, mod, v) }
@@ -114,7 +114,7 @@ internal fun VariantsButton(open: Boolean, onToggle: () -> Unit) {
 
 /** The settings of an effect being tried: a ⋯ menu with its variants and saving it as one. */
 @Composable
-internal fun VariantMenuButton(vm: EditorViewModel, m: VisualMod, onPick: (FxVariant) -> Unit) {
+internal fun VariantMenuButton(vm: EditorViewModel, m: Effect, onPick: (FxVariant) -> Unit) {
     val saved by vm.savedFx.collectAsState()
     val variants = remember(m.type, bgStyle(m), saved) { FxVariants.of(m, saved) }
     var open by remember { mutableStateOf(false) }
@@ -141,15 +141,15 @@ internal fun VariantMenuButton(vm: EditorViewModel, m: VisualMod, onPick: (FxVar
 }
 
 @Composable
-private fun SaveVariantDialog(vm: EditorViewModel, m: VisualMod, onDone: () -> Unit) =
+private fun SaveVariantDialog(vm: EditorViewModel, m: Effect, onDone: () -> Unit) =
     RenameDialog("", "Save as a variant", "Shown among this effect's variants") { name ->
         onDone()
         name?.trim()?.takeIf { it.isNotEmpty() }?.let { vm.saveVariant(it, m) }
     }
 
-/** An effect's ⋯ menu ([PropertyPopupContent]): its variant (a list to pick another) and a button saving it as one. */
+/** An effect's ⋯ menu ([PropertyPanelContent]): its variant (a list to pick another) and a button saving it as one. */
 @Composable
-internal fun VariantRow(vm: EditorViewModel, m: VisualMod, onPick: (FxVariant) -> Unit) {
+internal fun VariantRow(vm: EditorViewModel, m: Effect, onPick: (FxVariant) -> Unit) {
     val saved by vm.savedFx.collectAsState()
     val variants = remember(m.type, bgStyle(m), saved) { FxVariants.of(m, saved) }
     var open by remember { mutableStateOf(false) }

@@ -14,7 +14,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** What an upright slider of the bone screen does: the line or shape running up its track, at every height as that value makes it. */
+/** What an upright slider of the Bone Editor does: the line or shape running up its track, at every height as that value makes it. */
 enum class SliderPic {
     /** A brush's strength (faint to solid) and size (a wedge). */
     STRENGTH, SIZE,
@@ -24,6 +24,8 @@ enum class SliderPic {
     SHARE, ALPHA,
     /** An area: wobbly to solid, a hard edge to a soft one, zigzag to smooth bends, still to swinging wide. */
     RIGID, BLEND, SMOOTH, FLOPPY,
+    /** An outline, dented to round and thick; a net, wide and thin to close and strong. */
+    SKIN, NET,
 }
 
 private const val TAU = 2f * PI.toFloat()
@@ -115,6 +117,24 @@ private fun DrawScope.track(pic: SliderPic, accent: Color) {
             val p = f * len / 26f; val zig = 4f * abs(p - kotlin.math.floor(p + 0.5f)) - 1f
             (zig * (1f - f) - cos(p * TAU) * f) * 0.75f
         }, ink, style = Stroke(2.2f * d, join = StrokeJoin.Miter))
+        SliderPic.SKIN -> {
+            val n = (tall / (1.5f * d)).toInt().coerceAtLeast(8)
+            for (i in 0 until n) {
+                val f = i / n.toFloat(); val g = (i + 1) / n.toFloat()
+                fun side(v: Float) = mid * (0.72f - 0.4f * (1f - v) * kotlin.math.abs(sin(v * len / 26f * TAU)))
+                for (k in listOf(-1f, 1f)) drawLine(ink, Offset(mid + k * side(f), y(f)), Offset(mid + k * side(g), y(g)), (1f + 4f * f) * d, cap = StrokeCap.Round)
+            }
+        }
+        SliderPic.NET -> {
+            var at = 0f
+            while (at < tall) {
+                val f = at / tall; val step = (13f - 7f * f) * d; val thick = (0.7f + 1.5f * f) * d
+                drawLine(ink, Offset(0f, tall - at), Offset(w, tall - at), thick)
+                val n = (w / step).toInt().coerceAtLeast(1)
+                for (i in 0..n) { val x = w * (i + 0.5f) / (n + 1); drawLine(ink, Offset(x, tall - at), Offset(x, tall - at - step), thick) }
+                at += step
+            }
+        }
         SliderPic.FLOPPY -> for (k in listOf(-1f, 1f, -0.45f, 0.45f, 0f)) drawPath(up { f -> k * f * 0.95f }, if (k == 0f) ink else accent.copy(alpha = 0.5f), style = Stroke(1.5f * d, cap = StrokeCap.Round))
     }
 }

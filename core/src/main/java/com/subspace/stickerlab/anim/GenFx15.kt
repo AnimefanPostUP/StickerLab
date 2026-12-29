@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -470,11 +470,11 @@ fun Gx.qOverheat(): FloatArray? {
 // ---- the effects ----------------------------------------------------------------------------------------
 
 fun GenReg.fifteenthFx() {
-    val L = ModGroup.LIGHT
+    val L = EffectGroup.LIGHT
 
     // ---- party & stage ----
     fx(
-        ModType.FOLLOW_SPOTS, "Follow spots", L,
+        EffectType.FOLLOW_SPOTS, "Follow spots", L,
         "The stage goes dark and round follow spots chase each other across it, lighting up whatever they pass.",
         listOf(amount(def = 0.7f), n("count", "Spots", 1, 4, 2, TrackHint.PLAIN), size("Spot size", 0.4f), f("dark", "Darkness", 0f, 1f, 0.6f), speed("Sweeps / loop", 1, 4, 1), seed(), ch("shape", "Spot shape", 0, "Round", "Square", "Diamond"), f("soft", "Edge softness", 0f, 1f, 0.2f, TrackHint.SOFTNESS), b("rainbow", "Rainbow", false)),
         pass {
@@ -496,7 +496,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Light", 0xFFFFF1DC)), clip = false,
     )
     fx(
-        ModType.CONCERT_HAZE, "Concert haze", L,
+        EffectType.CONCERT_HAZE, "Concert haze", L,
         "Beams of light shine down from the rig through drifting stage haze, swaying slowly over the crowd.",
         listOf(amount(def = 0.7f), n("count", "Beams", 2, 8, 5, TrackHint.PLAIN), f("haze", "Haze", 0f, 1f, 0.6f), b("rainbow", "Rainbow", false), speed("Sweeps / loop", 1, 4, 1), seed(), ch("from", "Shines from", 0, "The rig above", "The floor"), f("width", "Beam width", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         pass {
@@ -522,7 +522,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Light", 0xFFB9D7FF)), clip = false,
     )
     fx(
-        ModType.COLOR_CHASE, "Color chase", L,
+        EffectType.COLOR_CHASE, "Color chase", L,
         "Bands of colored light chase across the scene one after another, like a lighting rig running a chase.",
         listOf(amount(def = 0.7f), n("bands", "Bands", 1, 8, 3, TrackHint.PLAIN), ang(def = 0f), speed("Chases / loop", 1, 8, 2), ch("pattern", "Pattern", 0, "Bands", "Rings", "Fan"), ch("colors", "Colors", 0, "Rainbow", "One color", "Two colors")),
         pass {
@@ -553,7 +553,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Color 1", 0xFF35D0FF), col("color2", "Color 2", 0xFFFF3FA4)), clip = false,
     )
     fx(
-        ModType.MOVING_HEADS, "Moving heads", L,
+        EffectType.MOVING_HEADS, "Moving heads", L,
         "Moving-head fixtures on the truss pan their narrow beams around, each ending in a bright spot.",
         listOf(amount(def = 0.7f), n("count", "Fixtures", 2, 8, 4, TrackHint.PLAIN), b("rainbow", "Rainbow", true), f("dark", "Darkness", 0f, 1f, 0.5f), speed("Sweeps / loop", 1, 4, 1), seed(), ch("mount", "Fixtures", 0, "On the truss", "On the floor"), f("width", "Beam width", 0f, 1f, 0.5f, TrackHint.WIDTH), f("spot", "Spot size", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         pass {
@@ -579,7 +579,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Light", 0xFFE8F0FF)), clip = false,
     )
     fx(
-        ModType.LED_CURTAIN, "LED curtain", L,
+        EffectType.LED_CURTAIN, "LED curtain", L,
         "A wall of LED dots glows behind the element, running waves of color that tint it from behind.",
         listOf(amount(def = 0.8f), size("Dot size", 0.3f), ch("pattern", "Pattern", 0, "Wave", "Ripple", "Sweep", "Equalizer", "Spiral"), b("rainbow", "Rainbow", true), speed("Waves / loop", 1, 6, 1), ch("shape", "Dot shape", 0, "Round", "Square", "Diamond"), f("dot", "Dot fill", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         pass {
@@ -616,7 +616,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "LEDs", 0xFF5CE1FF)), clip = false,
     )
     fx(
-        ModType.FOOTLIGHTS, "Footlights", L,
+        EffectType.FOOTLIGHTS, "Footlights", L,
         "A row of warm footlights along the bottom edge of the stage lights the element from below in soft pools.",
         listOf(amount(def = 0.8f), n("count", "Lamps", 3, 12, 6, TrackHint.PLAIN), f("dark", "Darkness", 0f, 1f, 0.55f), f("flicker", "Flicker", 0f, 1f, 0.3f), speed("Flickers / loop", 0, 8, 2), seed(), ch("side", "Lamps at", 0, "The bottom", "The top")),
         pass {
@@ -641,7 +641,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Light", 0xFFFFC870)), clip = false,
     )
     fx(
-        ModType.BLINDERS, "Audience blinders", L,
+        EffectType.BLINDERS, "Audience blinders", L,
         "Banks of big warm stage lamps blast at the audience on every hit, flaring over the view and fading out.",
         listOf(amount(def = 0.8f), n("count", "Fixtures", 1, 4, 2, TrackHint.PLAIN), speed("Hits / loop", 1, 8, 2), ch("place", "Lamps at", 0, "The top", "The bottom", "The sides"), size("Fixture size", 0.5f)),
         pass {
@@ -666,7 +666,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Light", 0xFFFFD79A)), clip = false,
     )
     fx(
-        ModType.PYRO_FLAMES, "Stage pyro", L,
+        EffectType.PYRO_FLAMES, "Stage pyro", L,
         "Flame jets burst up from the front of the stage in turn, throwing hot orange light over everything.",
         listOf(amount(def = 0.8f), n("count", "Jets", 1, 6, 4, TrackHint.PLAIN), size("Flame height", 0.5f), speed("Bursts / loop", 1, 6, 2), seed(), ch("flame", "Flame color", 0, "Fire", "Blue", "Green", "Purple"), f("width", "Jet width", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         pass {
@@ -697,7 +697,7 @@ fun GenReg.fifteenthFx() {
 
     // ---- lamps & glow ----
     fx(
-        ModType.DESK_LAMP, "Desk lamp", L,
+        EffectType.DESK_LAMP, "Desk lamp", L,
         "A desk lamp in a dark room throws a hard-edged cone of warm light onto the element.",
         listOf(amount(def = 0.8f), ch("side", "Lamp", 0, "Left", "Right", "Above"), size("Cone width", 0.4f), f("dark", "Darkness", 0f, 1f, 0.6f), speed("Wobbles / loop", 0, 4, 0), f("height", "Lamp height", 0f, 0.5f, 0.08f, TrackHint.HEIGHT)),
         pass {
@@ -716,7 +716,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Light", 0xFFFFD9A0)), clip = false,
     )
     fx(
-        ModType.FRIDGE_LIGHT, "Open fridge", L,
+        EffectType.FRIDGE_LIGHT, "Open fridge", L,
         "A midnight snack: the fridge door swings open and cold white light spills from the side, then it closes again.",
         listOf(amount(def = 0.8f), ch("side", "Fridge", 0, "Right", "Left", "Top", "Bottom"), f("dark", "Darkness", 0f, 1f, 0.7f), b("hum", "Flicker", true), speed("Opens / loop", 1, 4, 1)),
         pass {
@@ -737,7 +737,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Light", 0xFFDDEEFF)), clip = false,
     )
     fx(
-        ModType.RING_LIGHT, "Ring light", L,
+        EffectType.RING_LIGHT, "Ring light", L,
         "A creator's ring light: soft, even front light that lifts the shadows, with the big glowing ring around the view.",
         listOf(amount(def = 0.7f), f("ring", "Ring glow", 0f, 1f, 0.5f), f("temp", "Warmth", 0f, 1f, 0.4f), speed("Breaths / loop", 0, 4, 0), ch("shape", "Shape", 0, "Ring", "Square", "Diamond"), f("radius", "Ring size", 0f, 1f, 0.5f, TrackHint.WIDTH), f("thick", "Ring thickness", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         pass {
@@ -758,7 +758,7 @@ fun GenReg.fifteenthFx() {
         clip = false,
     )
     fx(
-        ModType.BUG_ZAPPER, "Bug zapper", L,
+        EffectType.BUG_ZAPPER, "Bug zapper", L,
         "The violet glow of a bug zapper in the dark, flaring blue-white each time something gets zapped.",
         listOf(amount(def = 0.8f), n("zaps", "Zaps / loop", 0, 8, 3, TrackHint.PLAIN), f("dark", "Darkness", 0f, 1f, 0.65f), seed(), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.1f, TrackHint.HEIGHT)),
         pass {
@@ -778,7 +778,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Glow", 0xFF8A5CFF)), clip = false,
     )
     fx(
-        ModType.HEAT_LAMP, "Heat lamp", L,
+        EffectType.HEAT_LAMP, "Heat lamp", L,
         "A red heat lamp glows overhead, bathing the scene in deep orange light while the warm air shimmers.",
         listOf(amount(def = 0.8f), f("shimmer", "Shimmer", 0f, 1f, 0.5f), f("dark", "Darkness", 0f, 1f, 0.45f), speed("Waves / loop", 1, 8, 3), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), size("Glow size", 0.5f)),
         pass {
@@ -799,7 +799,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Light", 0xFFFF5A2A)), clip = false,
     )
     fx(
-        ModType.STUDIO_LIGHTS, "Studio lighting", L,
+        EffectType.STUDIO_LIGHTS, "Studio lighting", L,
         "Photo studio lighting: a warm key light shapes one side of the element and a colored rim light outlines the other.",
         listOf(amount(def = 0.8f), ang(def = -35f), f("rim", "Rim light", 0f, 1f, 0.7f), size("Rim width", 0.3f), speed("Orbits / loop", 0, 4, 0), f("fill", "Fill light", 0f, 1f, 0.45f, TrackHint.EXPOSURE), f("rimTurn", "Rim turned from key", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°")),
         pass {
@@ -818,7 +818,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("key", "Key", 0xFFFFE2C2), col("rimc", "Rim", 0xFF6FD6FF)), clip = false,
     )
     fx(
-        ModType.FLUORESCENT, "Fluorescent tube", L,
+        EffectType.FLUORESCENT, "Fluorescent tube", L,
         "Flat, cold light from buzzing fluorescent tubes overhead that flicker and stutter now and then.",
         listOf(amount(def = 0.8f), n("count", "Tubes", 1, 3, 1, TrackHint.PLAIN), f("flicker", "Flicker", 0f, 1f, 0.5f), f("dark", "Darkness", 0f, 1f, 0.4f), speed("Flickers / loop", 1, 8, 4), seed(), f("height", "Tube height", 0f, 1f, 0.06f, TrackHint.HEIGHT), f("length", "Tube length", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         pass {
@@ -841,7 +841,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Light", 0xFFE4FFF0)), clip = false,
     )
     fx(
-        ModType.AQUARIUM_GLOW, "Aquarium glow", L,
+        EffectType.AQUARIUM_GLOW, "Aquarium glow", L,
         "Blue-green light from a fish tank beside the element, rippling as the water moves.",
         listOf(amount(def = 0.8f), ch("side", "Tank", 0, "Left", "Right", "Top", "Bottom"), f("ripple", "Ripples", 0f, 1f, 0.6f), f("dark", "Darkness", 0f, 1f, 0.5f), speed("Ripples / loop", 1, 6, 2), seed()),
         pass {
@@ -863,7 +863,7 @@ fun GenReg.fifteenthFx() {
 
     // ---- sky & passing by ----
     fx(
-        ModType.LEAF_SHADOWS, "Leaf shadows", L,
+        EffectType.LEAF_SHADOWS, "Leaf shadows", L,
         "Dappled sunlight through the leaves of a tree: warm patches of sun in cool shade, swaying in the breeze.",
         listOf(amount(def = 0.7f), size("Leaf size", 0.4f), f("sway", "Sway", 0f, 1f, 0.5f), speed("Sways / loop", 1, 4, 1), seed(), f("soft", "Patch softness", 0f, 1f, 0.25f, TrackHint.SOFTNESS)),
         pass {
@@ -880,7 +880,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Sun", 0xFFFFE7B0), col("shade", "Shade", 0xFF8CA6D9)), clip = false,
     )
     fx(
-        ModType.TREE_FLICKER, "Tree-lined road", L,
+        EffectType.TREE_FLICKER, "Tree-lined road", L,
         "Driving down a road lined with trees: sun and the shadows of trunks flick across the view in quick succession.",
         listOf(amount(def = 0.7f), n("count", "Trees / loop", 4, 40, 16, TrackHint.PLAIN), size("Shadow width", 0.4f), ang(def = 70f), seed(), f("dark", "Shadow darkness", 0f, 1f, 0.55f), f("soft", "Soft shadows", 0f, 1f, 0f, TrackHint.SOFTNESS)),
         pass {
@@ -900,7 +900,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Sun", 0xFFFFE2A8)), clip = false,
     )
     fx(
-        ModType.SUN_ON_WATER, "Sun on water", L,
+        EffectType.SUN_ON_WATER, "Sun on water", L,
         "Sunlight bouncing off rippling water nearby dances over everything in a moving net of bright lines.",
         listOf(amount(def = 0.7f), size("Ripple size", 0.4f), speed("Ripples / loop", 1, 6, 2), seed(), f("width", "Line width", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         pass {
@@ -920,7 +920,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Light", 0xFFE6FBFF)), clip = false,
     )
     fx(
-        ModType.CURTAIN_GLOW, "Sheer curtains", L,
+        EffectType.CURTAIN_GLOW, "Sheer curtains", L,
         "Soft daylight through billowing sheer curtains: gentle bright and dim folds drift over the scene.",
         listOf(amount(def = 0.7f), size("Fold width", 0.4f), f("billow", "Billow", 0f, 1f, 0.5f), speed("Billows / loop", 1, 4, 1), f("x", "Window across", 0f, 1f, 0.2f, TrackHint.WIDTH), f("y", "Window height", 0f, 1f, 0.15f, TrackHint.HEIGHT)),
         pass {
@@ -939,7 +939,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Daylight", 0xFFFFE6C4)), clip = false,
     )
     fx(
-        ModType.NEON_WINDOW, "Neon outside", L,
+        EffectType.NEON_WINDOW, "Neon outside", L,
         "Night, and a buzzing neon sign outside the window switches colors, throwing the window's shape across the room.",
         listOf(amount(def = 0.8f), f("flicker", "Buzz", 0f, 1f, 0.4f), speed("Switches / loop", 1, 8, 4), seed(), f("x", "Window across", 0f, 1f, 0.1f, TrackHint.WIDTH), size("Window size", 0.5f), f("lean", "Lean", -1f, 1f, 0.35f, TrackHint.ANGLE)),
         pass {
@@ -960,7 +960,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Sign", 0xFFFF3EA5), col("color2", "Sign (2nd)", 0xFF33E1FF)), clip = false,
     )
     fx(
-        ModType.MORNING_MIST, "Morning mist", L,
+        EffectType.MORNING_MIST, "Morning mist", L,
         "An early morning: low golden sun glowing through drifting banks of mist that soften everything.",
         listOf(amount(def = 0.7f), f("fog", "Mist", 0f, 1f, 0.6f), speed("Drifts / loop", 1, 4, 1), seed(), f("x", "Sun across", 0f, 1f, 0.15f, TrackHint.WIDTH), f("y", "Sun height", 0f, 1f, 0.12f, TrackHint.HEIGHT)),
         pass {
@@ -982,7 +982,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Sun", 0xFFFFD9A6), col("fogc", "Mist", 0xFFE8EEF4)), clip = false,
     )
     fx(
-        ModType.STORM_LIGHT, "Storm light", L,
+        EffectType.STORM_LIGHT, "Storm light", L,
         "The eerie yellow-green light before a storm: dark clouds roll over the top and flicker with distant lightning.",
         listOf(amount(def = 0.7f), n("flashes", "Flashes / loop", 0, 6, 2, TrackHint.PLAIN), speed("Clouds / loop", 1, 4, 1), seed(), f("clouds", "Cloud cover", 0f, 1f, 0.75f, TrackHint.OPACITY)),
         pass {
@@ -1007,7 +1007,7 @@ fun GenReg.fifteenthFx() {
 
     // ---- flashes & alerts ----
     fx(
-        ModType.FLASHBANG, "Flashbang", L,
+        EffectType.FLASHBANG, "Flashbang", L,
         "A blinding white flash, then the view slowly comes back washed out, with a ghostly afterimage burned in.",
         listOf(amount(def = 1f), f("ghost", "Afterimage", 0f, 1f, 0.6f), speed("Bangs / loop", 1, 4, 1)),
         pass {
@@ -1026,7 +1026,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Flash", 0xFFFFFFFF)), clip = false,
     )
     fx(
-        ModType.ELECTRIC_SHOCK, "Electric shock", L,
+        EffectType.ELECTRIC_SHOCK, "Electric shock", L,
         "A cartoon electrocution: the view flickers between normal and negative while blue sparks crackle around the edges.",
         listOf(amount(def = 0.8f), n("rate", "Flicker rate", 4, 24, 12, TrackHint.PLAIN), speed("Shocks / loop", 1, 4, 1), seed(), f("length", "Shock length", 0.15f, 0.9f, 0.5f, TrackHint.WIDTH), f("size", "Spark size", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.1f"), f("reach", "Sparks reach inward", 0f, 1f, 0f, TrackHint.WIDTH)),
         pass {
@@ -1048,7 +1048,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Spark", 0xFF7FD8FF)), clip = false,
     )
     fx(
-        ModType.POISONED, "Poisoned", L,
+        EffectType.POISONED, "Poisoned", L,
         "A game's poisoned status: the view turns sickly green, wobbles queasily and the edges pulse with a toxic glow.",
         listOf(amount(def = 0.7f), f("wobble", "Wobble", 0f, 1f, 0.5f), speed("Pulses / loop", 1, 6, 2), f("size", "Wave size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.1f"), f("reach", "Edge glow reach", 0f, 1f, 0f, TrackHint.WIDTH), f("sat", "Color left", 0f, 1f, 0.5f, TrackHint.SATURATION)),
         pass {
@@ -1069,7 +1069,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Poison", 0xFF59E03A)), clip = false,
     )
     fx(
-        ModType.FREEZING, "Freezing", L,
+        EffectType.FREEZING, "Freezing", L,
         "Freezing cold: icy frost crystals creep in from the edges of the screen while everything turns pale blue, then thaws.",
         listOf(amount("Frost reach", 0.6f), speed("Freezes / loop", 1, 4, 1), seed()),
         pass {
@@ -1092,7 +1092,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Frost", 0xFFC7E6FF)), clip = false,
     )
     fx(
-        ModType.HEALING, "Healing", L,
+        EffectType.HEALING, "Healing", L,
         "A game's healing effect: soft green light pulses at the edges as sparkles rise up through the view.",
         listOf(amount(def = 0.7f), n("count", "Sparkles", 4, 16, 12, TrackHint.PLAIN), speed("Rises / loop", 1, 4, 1), seed(), size("Sparkle size", 0.5f)),
         pass {
@@ -1119,7 +1119,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Light", 0xFF6CFF8E)), clip = false,
     )
     fx(
-        ModType.WARNING_BEACON, "Warning beacon", L,
+        EffectType.WARNING_BEACON, "Warning beacon", L,
         "A rotating amber warning beacon at the top of the view sweeps its beam around the dark room.",
         listOf(amount(def = 0.8f), f("dark", "Darkness", 0f, 1f, 0.5f), speed("Turns / loop", 1, 8, 3), ch("beams", "Beams", 0, "One", "Two"), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.06f, TrackHint.HEIGHT)),
         pass {
@@ -1139,7 +1139,7 @@ fun GenReg.fifteenthFx() {
         colors = listOf(col("color", "Light", 0xFFFFA200)), clip = false,
     )
     fx(
-        ModType.OVERHEAT, "Overheat", L,
+        EffectType.OVERHEAT, "Overheat", L,
         "Overheating: the edges glow red-hot and the air shimmers as the heat builds, blinking a warning before it cools.",
         listOf(amount(def = 0.8f), f("shimmer", "Shimmer", 0f, 1f, 0.5f), speed("Heat-ups / loop", 1, 4, 1), ch("from", "Heat from", 0, "All edges", "Below", "Above", "Left", "Right"), n("blinks", "Warning blinks", 0, 24, 12), f("size", "Shimmer size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.1f")),
         pass {

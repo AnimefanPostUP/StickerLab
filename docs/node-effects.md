@@ -1,9 +1,9 @@
 # Node effect: design
 
-> For a current map of the code (stacks, Matrix, Motion stack, sides, preview circle, how to add
+> For a current map of the code (stacks, Matrix, Motions node, sides, preview circle, how to add
 > a node or an op), start with [node-system.md](node-system.md). This file is the original design.
 
-A custom effect (`ModType.NODE_FX`, "Node effect") whose look is a graph of nodes, modelled on
+A custom effect (`EffectType.NODE_FX`, "Node effect") whose look is a graph of nodes, modelled on
 Blender's shader and compositor nodes. This file has the three design steps: the node list (1),
 the requirements of the editor UI (2), and how a graph is processed on the GPU and the CPU (3). The
 code is in `anim/NodeIr.kt`, `NodeLib*.kt`, `NodeCompiler.kt`, `NodeCpu.kt`, `NodeAgsl.kt`,
@@ -41,7 +41,9 @@ Coordinates are 2D, y down (screen); z is 0. **UV**: 0..1 over the element's box
 centred on the effect's anchor, 1 = the element's size. **Frame**: 0..1 over the frame. Sizes are
 in element units, so a graph looks the same at preview, editor and export size.
 
-### 1.2 The list (52 nodes)
+### 1.2 The list (52 nodes, the first version)
+
+The app has 114 by now: see the [node list](guide/10-node-list.md).
 
 | Category | Node | Inputs → outputs | Blender counterpart |
 |---|---|---|---|
@@ -55,8 +57,8 @@ in element units, so a graph looks the same at preview, editor and export size.
 | | Value | → Value | Value |
 | | RGB | → Color | RGB |
 | | Element info | → Random, Aspect, Center | Object Info |
-| **Special** | Grab pass | Image (stored under a name) → Image | (Unity: GrabPass) |
-| | Grab texture | (name; place: in the frame / fit element / fit, held still) → Image, Color, Alpha | (Unity: _GrabTexture) |
+| **Special** | Grab write | Image (stored under a name) → Image | (Unity: GrabPass) |
+| | Grab read | (name; place: in the frame / fit element / fit, held still) → Image, Color, Alpha | (Unity: _GrabTexture) |
 | **Texture** | Noise texture | Vector, Scale, Roughness, Lacunarity, Distortion (Detail, Loops) → Fac, Color | Noise Texture |
 | | Voronoi texture | Vector, Scale, Randomness (feature: F1, F2, edge, cells) → Distance, Color, Cell | Voronoi Texture |
 | | Wave texture | Vector, Scale, Distortion, Detail scale, Phase (bands/rings, X/Y/diagonal, sine/saw/triangle) → Fac, Color | Wave Texture |
@@ -115,7 +117,7 @@ in element units, so a graph looks the same at preview, editor and export size.
 | | Filter | Image, Distance, Factor (sobel, laplace, sharpen, emboss, soften) → Color | Filter |
 | | Pixelate | Image, Size → Color | Pixelate |
 | | Dilate / erode | Image, Distance (dilate / erode) → Alpha, Color | Dilate/Erode |
-| | Effect stack | Image (its own list of the app's effects) → Image | (none: a group of effects) |
+| | Effects | Image (its own list of the app's effects) → Image | (none: a group of effects) |
 | **Output** | Output | Color, Alpha → the effect's result | Composite |
 | | Preview | any → shown alone (tap an output's socket) | Viewer |
 | **Layout** | Reroute | any → same | Reroute |
@@ -199,9 +201,9 @@ change is seen at once. Back / the close button leaves it.
   own value).
 
 **Data and undo**
-- R13 Every change goes through the effect (`VisualMod`): live while dragging, one undo step when
+- R13 Every change goes through the effect (`Effect`): live while dragging, one undo step when
   the gesture ends. Node positions are part of the graph, so moving nodes is undoable too.
-- R14 Copy / paste / prefabs of the effect carry the graph (it is part of `VisualMod`).
+- R14 Copy / paste / prefabs of the effect carry the graph (it is part of `Effect`).
 - R14a Exposed values: the pin of a selected node picks which of its unlinked values also show
   in the Effects tab, under Edit nodes, as ordinary sliders / colour rows (`NodeGraph.exposed`,
   value keys; a vector by its parts). They are the same effect values, so animating and linking
@@ -219,8 +221,8 @@ change is seen at once. Back / the close button leaves it.
 - R15 The editor never renders: the preview renders the effect. A slider change only changes
   uniforms (no shader rebuild); a structural change (link, setting) rebuilds once.
 
-**Effect stack node**
-- R16 The Effect stack node runs a list of the app's ordinary effects (Glow, Outline, Pixelate,
+**Effects node**
+- R16 The Effects node runs a list of the app's ordinary effects (Glow, Outline, Pixelate,
   even another Node effect) on the image coming in, in order, exactly as an element's effects run
   on its layer, and gives the result as an Image. Each effect keeps its own values, blend, opacity,
   speed curve and offset; with none (or all off) the image passes as it is. Muted: it passes too.
@@ -237,14 +239,14 @@ change is seen at once. Back / the close button leaves it.
   - Edits go through `NodeGraph.withNodeMods`. The card's height is measured (`NodeStack`), so
     boxes, lasso and fit match it.
   - Property paths: the inner effects use the usual `e/<el>/x/<inner mod>/<key>` (and `xc`) paths.
-    `Element.mod` / `updateMod` also find effects inside Effect stack nodes (`VisualMod.inner` /
+    `Element.mod` / `updateMod` also find effects inside Effects nodes (`Effect.inner` /
     `updateInner`), since effect ids are unique. So input fields, links, the property
     popup and the color picker work on them without new path kinds.
   - Copied / pasted / duplicated stacks get new effect ids (`NodeStack.fresh`).
   - Not in the node card yet: the gradient stops, curves and text editors (those effects keep
     what they were made with; they can't be edited there).
 - R16c Limits, on purpose: effects that draw the element again at another time (Trail,
-  Afterimage, Motion blur through `ModContext.drawBase`) draw the bare element, not the node's
+  Afterimage, Motion blur through `EffectContext.drawBase`) draw the bare element, not the node's
   image; points carried by an element's warps (`FrameRenderer.stick`: anchors, stuck elements) do
   not follow warps inside the node; screen space effects run in the element's space here.
 
@@ -322,12 +324,12 @@ renderer's own blur. Textures are 8-bit, as on the GPU.
 
 ### 3.6 Caching
 
-Plans are cached by graph structure plus settings (an LRU of 24); shaders by source text. A frame
+Plans are cached by graph structure plus settings (an LRU of 128); shaders by source text. A frame
 costs: the uniform pass (microseconds), one `setFloatUniform` per stage, and the GPU's work.
 
-### 3.7 Effect stack stages
+### 3.7 Effects node stages
 
-An Effect stack node is a third kind of barrier: a **stack stage** (`NodeStage.Stack`: source
+An Effects node is a third kind of barrier: a **stack stage** (`NodeStage.Stack`: source
 image, result image, node id). Its effects are not compiled in. They are read from the node when
 the frame is drawn (`NodeEnv.stack`), and the plan's cache key leaves them out, so changing or
 animating an inner effect never rebuilds the plan or a shader.
@@ -337,7 +339,7 @@ animating an inner effect never rebuilds the plan or a shader.
   the CPU, with nothing to port.
 - Nesting: the renderer is drawing the Node effect's own result while the stack runs, so the stack
   runs on a **child renderer** (`Effects.makeChild`: a `GpuEffects` on the same node pool, or a
-  `ModRenderer`), made once per level and kept. Its own result surface is untouched by the
+  `EffectRenderer`), made once per level and kept. Its own result surface is untouched by the
   outer one. Levels stop at `Effects.MAX_NEST` (3, the element's own effects included); deeper,
   the image passes.
 - CPU: the image is copied into a new bitmap first (the CPU renderer changes its layer in place);
@@ -350,7 +352,7 @@ animating an inner effect never rebuilds the plan or a shader.
 ## Depth
 
 The **Depth** node reads a depth picture (`ImgSrc.Depth`, `DepthPicture`), sampled at the pixel; its
-*Image* output can be sampled elsewhere, blurred or sent through an Effect stack. *Of*:
+*Image* output can be sampled elsewhere, blurred or sent through an Effects node. *Of*:
 
 - **Scene** (default): how far away what is seen at this pixel is. On the camera it is the picture the
   depth effects use (drawn along with the scene while a camera effect wants it, `DepthFx.wanted`). On
@@ -365,15 +367,15 @@ The **Depth output** node (`anim/DepthOut.kt`) draws into the depth picture with
 to it (0.5 = no change). It is only worked out when something reads the depth picture, and is drawn in
 the order of the layers: elements above cover it.
 
-## Grab passes
+## Grab writes
 
-A **Grab pass** node stores the image linked into it under a name ("Grab 1"); **Grab texture** nodes
+A **Grab write** node stores the image linked into it under a name ("Grab 1"); **Grab read** nodes
 of that name give it back anywhere in the scene: a later effect of the same element, another
 element, or the camera's effects (`data/Grabs.kt`, `anim/GrabPass.kt`).
 
 - An element drawn before its picture is read (always so for the camera) hands over a copy as its
   effect runs; nothing is drawn twice. Else (drawn later, hidden, or its layer kept from an earlier
-  frame) the picture is drawn when it is read: the element with its effects up to the Grab pass, kept
+  frame) the picture is drawn when it is read: the element with its effects up to the Grab write, kept
   in the preview's layer cache. So the order does not matter.
 - On the GPU the copy is the element's own render node. Drawing nodes on their own (a read back, a
   kept layer) empties them (`GpuFx.drawn`): a frame where that happened after a copy was read is
@@ -382,25 +384,30 @@ element, or the camera's effects (`data/Grabs.kt`, `anim/GrabPass.kt`).
   An element that reads it gets it so that it is seen where the camera shows the source, also when the
   two are at different depths. *Fit element*: the box the source has at rest (no motions, no curves)
   stretched over the reader's box, so its motion is seen in it; *Fit, held still*: the box it has now.
-- **Picture of** on the Grab pass: *This frame*, *Last frame* (*Frames apart*: how many frames ago) or
+- **Picture of** on the Grab write: *This frame*, *Last frame* (*Frames apart*: how many frames ago) or
   *All previous frames* of the loop over each other (every how manieth; *Older ones fade*). Earlier
   frames are drawn anew (`GrabScope.grabPast`), not remembered: every frame can be drawn on its own
   and the loop has no seam. An effect that reads its own last frame echoes up to 8 frames (with the
   layers below, or on the camera: 3). All previous frames: at most 120 pictures (24 of whole scenes),
   spread over a longer loop; this costs one drawing of the element (or scene) each.
-- **Take** on the Grab pass: *Element only*, or *With layers below*: its image (with the element's
+- **From** on the Grab write: *Its image* (what is linked in), or the picture as it was before the Node effect the
+  node is in: *Element before* (the element with the effects above this one) or *All drawn before* (the layers below
+  with the element over them, the element's opacity and blend mode left out). The node's own image output gives it too,
+  so no Grab read is needed in the same graph. The layers are read as `Grabs.BEFORE` (`GrabScope.sceneBefore`): the
+  scene as it was drawn up to the element, copied or drawn again as for *With layers below*. On the camera both are its picture.
+- **Take** on the Grab write (not with *All drawn before*): *Element only*, or *With layers below*: its image (with the element's
   blend mode and opacity) over everything drawn below the element, as one picture of the whole frame
   (so *Fit element* fits the frame). An element below it that reads it is left out of its own copy.
   The scene is copied at that point while it is drawn (`drawScene`: `cuts`), or drawn again up to the
   element for a reader that comes earlier.
-- A copied element reads its own grab pass first, else the first of that name in the scene.
-- An element cannot read a grab pass of the camera (the camera films the elements), and a grab that
+- A copied element reads its own grab write first, else the first of that name in the scene.
+- An element cannot read a grab write of the camera (the camera films the elements), and a grab that
   reads itself is empty.
 - What a layer reads is part of its cache key (`FrameRenderer.grabKeys`).
-- The **Grab pass** effect (`ModType.GRAB_PASS`) does the same without nodes: *Set* stores the picture
+- The **Grab write** effect (`EffectType.GRAB_PASS`) does the same without nodes: *Set* stores the picture
   up to it, *Get* shows a stored one, under the same names as the nodes. `Grabs.nodes` turns it into
-  the graph that does it; its name is in `VisualMod.text`. It cannot go in an Effect stack node.
-- Grab passes inside an Effect stack node are not found; Grab textures there work.
+  the graph that does it; its name is in `Effect.text`. It cannot go in an Effects node.
+- Grab writes inside an Effects node are not found; Grab reads there work.
 
 ## Reading past the frame
 
@@ -408,7 +415,7 @@ Lenses, zooms and shakes read the picture past the frame. `anim/SampleReach.kt` 
 a warp kernel is asked where each pixel reads from, a pass kernel is run on a small blank layer while
 its `sample` calls are noted (`FISHEYE`, `TWIRL`, `RIPPLE`, `WAVE`, `RGB_SPLIT` and `KALEIDOSCOPE`
 by hand). The need goes down the stack: each effect gets a view that far past the frame
-(`ModContext.seeing`), layers get the room, screen effects run on a wider screen, and camera effects
+(`EffectContext.seeing`), layers get the room, screen effects run on a wider screen, and camera effects
 on a renderer with room around the frame (`FrameRenderer.forCamera`). At most half a frame on each
 side; transitions are left out.
 
@@ -426,7 +433,7 @@ Memory: one frame-sized picture per buffer and frame.
 
 **Trail** is that loop in one node; it keeps a buffer of its own per element.
 Limited caps Keep so that the oldest of the History frames has faded to 2%. With plain values, no
-Blur and no other buffers or grab passes in the scene it is put together from a stack of the images
+Blur and no other buffers or grab writes in the scene it is put together from a stack of the images
 it gets (`anim/TrailStack.kt`): changing Keep, Move, Grow or Turn draws none of them again.
 
 ## The element as data

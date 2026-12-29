@@ -7,9 +7,9 @@ import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementBlend
 import com.subspace.stickerlab.data.Fx
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -21,7 +21,7 @@ class ElementKeysTest {
             Element(id = "a", image = "a.png"),
             Element(id = "b", image = "b.png"),
             // follows a named anchor on A with an effect
-            Element(id = "c", image = "c.png", mods = listOf(VisualMod("m1", ModType.GLOW, anchor = AnchorRef(AnchorMode.NAMED, "an_1")))),
+            Element(id = "c", image = "c.png", mods = listOf(Effect("m1", EffectType.GLOW, anchor = AnchorRef(AnchorMode.NAMED, "an_1")))),
             // child of A
             Element(id = "d", image = "d.png", parentId = "a"),
         ),
@@ -45,7 +45,7 @@ class ElementKeysTest {
     @Test
     fun editingAChildKeepsItsParent() {
         val before = keys(base)
-        val after = keys(base.edit("d") { it.copy(mods = listOf(VisualMod("m2", ModType.OUTLINE))) })
+        val after = keys(base.edit("d") { it.copy(mods = listOf(Effect("m2", EffectType.OUTLINE))) })
         assertNotEquals(before["d"], after["d"])
         assertEquals(before["a"], after["a"])
         assertEquals(before["b"], after["b"])
@@ -56,7 +56,7 @@ class ElementKeysTest {
     fun theLookOfAnElementOthersFollowOnlyRedrawsItself() {
         // C follows an anchor on A, D is A's child: they depend on where A is, not on how it looks
         val before = keys(base)
-        val after = keys(base.edit("a") { it.copy(mods = listOf(VisualMod("o", ModType.OUTLINE), VisualMod("g", ModType.GLOW, on = false))) })
+        val after = keys(base.edit("a") { it.copy(mods = listOf(Effect("o", EffectType.OUTLINE), Effect("g", EffectType.GLOW, on = false))) })
         assertNotEquals(before["a"], after["a"])
         assertEquals(before["c"], after["c"])
         assertEquals(before["d"], after["d"])
@@ -68,7 +68,7 @@ class ElementKeysTest {
     fun effectsThatMovePixelsOfAnElementOthersFollowRedrawThem() {
         // an anchor stuck onto A moves with A's warps
         val before = keys(base)
-        val after = keys(base.edit("a") { it.copy(mods = listOf(VisualMod("w", ModType.WAVE))) })
+        val after = keys(base.edit("a") { it.copy(mods = listOf(Effect("w", EffectType.WAVE))) })
         assertNotEquals(before["c"], after["c"])
     }
 
@@ -88,7 +88,7 @@ class ElementKeysTest {
         assertEquals(before, after)
     }
 
-    private val stack = base.edit("b") { it.copy(mods = listOf(VisualMod("g", ModType.GLOW), VisualMod("o", ModType.OUTLINE))) }
+    private val stack = base.edit("b") { it.copy(mods = listOf(Effect("g", EffectType.GLOW), Effect("o", EffectType.OUTLINE))) }
     private fun prefix(doc: AnimDoc) = doc.element("b")!!.mods.take(1).let { ElementKeys(doc).prefixKey("b", it) }
 
     @Test
@@ -115,7 +115,7 @@ class ElementKeysTest {
     @Test
     fun theFinishedLayerFromBeforeAnEffectWasAddedIsFound() {
         // B with a glow; then an outline is added on top, or below it
-        val glow = base.edit("b") { it.copy(mods = listOf(VisualMod("g", ModType.GLOW))) }
+        val glow = base.edit("b") { it.copy(mods = listOf(Effect("g", EffectType.GLOW))) }
         assertEquals(keys(glow)["b"], ElementKeys(stack).keyWithout("b", setOf("o")))
         assertEquals(keys(base)["b"], ElementKeys(stack).keyWithout("b", setOf("g", "o")))
         assertNotEquals(keys(glow)["b"], ElementKeys(stack).keyWithout("b", setOf("g")))
@@ -123,7 +123,7 @@ class ElementKeysTest {
         val bright = glow.edit("b") { it.copy(adjust = com.subspace.stickerlab.data.ColorAdjust(brightness = 0.4f)) }
         assertEquals(keys(glow)["b"], ElementKeys(bright).keyWithout("b", setOf("adjust")))
         // A, which others follow and hang on, and C, anchored to it
-        val a = base.edit("a") { it.copy(mods = listOf(VisualMod("s", ModType.WAVE))) }
+        val a = base.edit("a") { it.copy(mods = listOf(Effect("s", EffectType.WAVE))) }
         assertEquals(keys(base)["a"], ElementKeys(a).keyWithout("a", setOf("s")))
         // moved as well: another layer
         val moved = stack.edit("b") { it.copy(transform = it.transform.copy(x = 0.1f)) }

@@ -4,8 +4,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -26,7 +26,7 @@ import kotlin.math.sin
  * darkness covers all of that and beams go on out there ([beam]) instead of ending at the frame.
  */
 fun GenReg.spotlightFx() {
-    val L = ModGroup.LIGHT
+    val L = EffectGroup.LIGHT
     fun warm() = col("color", "Light", 0xFFFFF1D0)
     fun bright(def: Float = 0.8f) = amount("Brightness", def)
     fun dark(def: Float = 0.65f) = f("dark", "Darkness", 0f, 1f, def, TrackHint.OPACITY)
@@ -56,7 +56,7 @@ fun GenReg.spotlightFx() {
     }
 
     fx(
-        ModType.SPOT_STAGE, "Stage spotlight", L,
+        EffectType.SPOT_STAGE, "Stage spotlight", L,
         "The stage goes dark and one spotlight shines down on the element, with a pool of light at its feet.",
         listOf(bright(), size("Spot size", 0.4f), dark(), speed("Sways / loop", 0, 4, 1), f("lamp", "Lamp position", -1f, 1f, 0f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -70,7 +70,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(warm()), blend = ModBlend.REPLACE, clip = false,
     )
     fx(
-        ModType.SPOT_CROSS, "Crossing spotlights", L,
+        EffectType.SPOT_CROSS, "Crossing spotlights", L,
         "Two spotlights from the top corners sweep back and forth and cross over the element.",
         listOf(bright(), size("Beam width", 0.4f), speed("Sweeps / loop", 1, 6, 1), f("sweep", "Sweep width", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -87,7 +87,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("a", "Left", 0xFFFFE9B8), col("b", "Right", 0xFFBFD8FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_RGB, "RGB spotlights", L,
+        EffectType.SPOT_RGB, "RGB spotlights", L,
         "Red, green and blue spotlights circle the element; where they overlap they mix to white.",
         listOf(bright(), size("Spot size", 0.5f), f("spread", "Spread", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Turns / loop", -4, 4, 1)),
         draw { c, p ->
@@ -105,7 +105,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("a", "Light 1", 0xFFFF2A2A), col("b", "Light 2", 0xFF2AFF4A), col("c", "Light 3", 0xFF3A5AFF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_CHASE, "Chase downlights", L,
+        EffectType.SPOT_CHASE, "Chase downlights", L,
         "A row of downlights along the top switches on one after another, running across the stage.",
         listOf(bright(), n("count", "Lights", 3, 12, 6, TrackHint.PLAIN), b("rainbow", "Rainbow", false), speed("Runs / loop", 1, 8, 2), ch("dir", "Runs", 0, "Left to right", "Right to left")),
         draw { c, p ->
@@ -122,7 +122,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(warm()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_SEARCH, "Searching spotlight", L,
+        EffectType.SPOT_SEARCH, "Searching spotlight", L,
         "In the dark, a spotlight wanders around looking for the element, finds it and holds, then loses it again.",
         listOf(bright(), size("Spot size", 0.4f), dark(0.75f), speed("Searches / loop", 1, 4, 1), f("range", "Search area", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -136,7 +136,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(warm()), blend = ModBlend.REPLACE, clip = false,
     )
     fx(
-        ModType.SPOT_SNAP, "Spot on!", L,
+        EffectType.SPOT_SNAP, "Spot on!", L,
         "Total darkness, then the spotlight slams on with a flash, holds on the element, and goes dark again.",
         listOf(bright(), size("Spot size", 0.4f), dark(0.9f), speed("Times / loop", 1, 4, 1), f("flash", "Flash", 0f, 1f, 0.5f, TrackHint.OPACITY)),
         draw { c, p ->
@@ -153,7 +153,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(warm()), blend = ModBlend.REPLACE, clip = false,
     )
     fx(
-        ModType.SPOT_IRIS, "Iris close", L,
+        EffectType.SPOT_IRIS, "Iris close", L,
         "The old cartoon ending: a black circle closes in on the element, holds, shuts, and opens again.",
         listOf(f("hold", "Hold size", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Closes / loop", 1, 4, 1), ch("shape", "Shape", 0, *IRIS_SHAPES.toTypedArray()), f("least", "Smallest opening", 0f, 1f, 0f, TrackHint.WIDTH), n("turn", "Turns / close", -3, 3, 0).copy(visible = { k -> k("shape") > 0.5f })),
         draw { c, p ->
@@ -186,7 +186,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Curtain", 0xFF000000)), blend = ModBlend.REPLACE, clip = false,
     )
     fx(
-        ModType.SPOT_WATCHTOWER, "Watchtower light", L,
+        EffectType.SPOT_WATCHTOWER, "Watchtower light", L,
         "A hard beam from a tower in the corner sweeps along the ground, back and forth.",
         listOf(bright(), size("Beam width", 0.35f), ch("from", "Tower", 0, "Right", "Left", "Both"), speed("Sweeps / loop", 1, 6, 1)),
         draw { c, p ->
@@ -204,7 +204,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFFEFF6FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_HELICOPTER, "Helicopter spotlight", L,
+        EffectType.SPOT_HELICOPTER, "Helicopter spotlight", L,
         "A shaky searchlight from a helicopter above locks onto the element, flickering with the rotor.",
         listOf(bright(), size("Spot size", 0.4f), dark(0.55f), speed("Shake", 1, 6, 2), f("flicker", "Rotor flicker", 0f, 3f, 1f, TrackHint.STROBE, "×%.1f"), f("wander", "Shake width", 0f, 4f, 1f, TrackHint.WIDTH, "×%.1f"), f("from", "Helicopter from the left", 0f, 1f, 0.3f, TrackHint.PLAIN)),
         draw { c, p ->
@@ -219,7 +219,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFFF2F6FF)), blend = ModBlend.REPLACE, clip = false,
     )
     fx(
-        ModType.SPOT_SHADOW, "Long shadow", L,
+        EffectType.SPOT_SHADOW, "Long shadow", L,
         "A low spotlight from the side throws the element's long shadow up the wall behind it; as the light swings, the shadow leans.",
         listOf(bright(), f("length", "Shadow length", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("shade", "Shadow", 0f, 1f, 0.6f, TrackHint.OPACITY), dark(0.45f), speed("Swings / loop", 0, 4, 1), ch("side", "Light from", 0, "The left", "The right")),
         draw { c, p ->
@@ -235,7 +235,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFFFFE2B0)), blend = ModBlend.REPLACE, clip = false,
     )
     fx(
-        ModType.SPOT_UPLIGHTS, "Uplights", L,
+        EffectType.SPOT_UPLIGHTS, "Uplights", L,
         "Colored uplights on the floor shine up past the element, slowly fanning and changing color.",
         listOf(bright(0.7f), n("count", "Lights", 2, 8, 4, TrackHint.PLAIN), b("rainbow", "Rainbow", true), speed("Waves / loop", 1, 6, 1), f("fan", "Fan", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -252,7 +252,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFF8A5CFF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_BACK, "Back spotlight", L,
+        EffectType.SPOT_BACK, "Back spotlight", L,
         "A strong light right behind the element turns it into a dark shape in a halo, with beams fanning upward.",
         listOf(bright(0.9f), size("Halo size", 0.5f), n("count", "Beams", 0, 12, 6, TrackHint.PLAIN), speed("Breaths / loop", 0, 4, 1), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -268,7 +268,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFFFFF4DA)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SPOT_COLOR_WASH, "Drifting colors", L,
+        EffectType.SPOT_COLOR_WASH, "Drifting colors", L,
         "Big soft pools of colored light drift across the scene and over the element, changing hue.",
         listOf(bright(0.6f), n("count", "Pools", 2, 6, 3, TrackHint.PLAIN), size("Pool size", 0.5f), speed("Drifts / loop", 1, 4, 1), b("rainbow", "Rainbow", true)),
         draw { c, p ->
@@ -283,7 +283,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Color (no rainbow)", 0xFF7A5CFF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_PIN, "Pin spot", L,
+        EffectType.SPOT_PIN, "Pin spot", L,
         "A tight narrow beam from straight above picks out the top of the element, with dust sparkling in it.",
         listOf(bright(0.9f), size("Beam width", 0.25f), n("count", "Dust", 0, 60, 24, TrackHint.PLAIN), speed("Drifts / loop", 1, 4, 1), seed(), f("aim", "Aim height", 0f, 1f, 0.3f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -302,7 +302,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFFFFF7E6)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_DUSTY, "Dusty beam", L,
+        EffectType.SPOT_DUSTY, "Dusty beam", L,
         "One wide slanted beam falls across the element, full of slowly drifting, glinting dust.",
         listOf(bright(0.7f), size("Beam width", 0.5f), n("count", "Dust", 0, 120, 50, TrackHint.PLAIN), ch("from", "From", 0, "Top left", "Top right"), speed("Drifts / loop", 1, 4, 1), seed(), f("dust", "Dust size", 0.4f, 5f, 1f, TrackHint.WIDTH, "×%.1f"), f("lamp", "Lamp from the side", -0.3f, 1f, 0.1f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -313,7 +313,8 @@ fun GenReg.spotlightFx() {
                 val s = hash(k, 1); val across = (hash(k, 2) - 0.5f) * 1.8f
                 val drift = fr(hash(k, 3) + n * t); val bx = lerp(ox, tx, s); val by = lerp(r.top, ty, s); val wd = lerp(w * 0.5f, w, s)
                 val x = bx + across * wd + sin(TAU * drift) * w * 0.12f; val y = by + (drift - 0.5f) * w * 0.3f
-                val tw = 0.3f + 0.7f * abs(osc(n * 3, hash(k, 4)))
+                // (faded where it jumps back to drift again)
+                val tw = (0.3f + 0.7f * abs(osc(n * 3, hash(k, 4)))) * min(1f, 5f * min(drift, 1f - drift))
                 fill(p, withA19(dc, amt * tw * 0.9f)); ltAdd(p); c.drawCircle(x, y, max(0.7f, u * (0.0015f + 0.002f * hash(k, 5)) * p("dust")), p)
             }
             true
@@ -321,7 +322,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFFFFE6B0), col("dustc", "Dust (see-through = light)", 0x00FFFFFF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_BALLROOM, "Ballroom spots", L,
+        EffectType.SPOT_BALLROOM, "Ballroom spots", L,
         "A dim ballroom: soft pools of light glide over the floor around the element in waltzing circles.",
         listOf(bright(0.7f), n("count", "Spots", 2, 8, 4, TrackHint.PLAIN), dark(0.5f), speed("Turns / loop", -3, 3, 1), size("Floor ring", 0.5f)),
         draw { c, p ->
@@ -338,7 +339,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFFFFEBC8)), blend = ModBlend.REPLACE, clip = false,
     )
     fx(
-        ModType.SPOT_CASCADE, "Spot cascade", L,
+        EffectType.SPOT_CASCADE, "Spot cascade", L,
         "Like a game show reveal: spotlights pop on one by one across the stage, all blaze together, then cut out.",
         listOf(bright(), n("count", "Spots", 3, 10, 5, TrackHint.PLAIN), b("rainbow", "Rainbow", false), speed("Reveals / loop", 1, 4, 1), ch("order", "Order", 0, "Left to right", "Right to left", "Middle out")),
         draw { c, p ->
@@ -356,7 +357,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(warm()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_HEARTBEAT, "Heartbeat spot", L,
+        EffectType.SPOT_HEARTBEAT, "Heartbeat spot", L,
         "The spotlight on the element pulses like a heartbeat: ba-dum, ba-dum.",
         listOf(bright(), size("Spot size", 0.4f), dark(0.7f), speed("Beats / loop", 1, 8, 2), f("beat", "Beat size", 0f, 4f, 1f, TrackHint.WIDTH, "×%.1f"), b("double", "Double beat", true), f("ring", "Pulse ring", 0f, 1f, 0f, TrackHint.OPACITY)),
         draw { c, p ->
@@ -376,7 +377,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFFFF8A8A)), blend = ModBlend.REPLACE, clip = false,
     )
     fx(
-        ModType.SPOT_FAILING, "Failing spotlight", L,
+        EffectType.SPOT_FAILING, "Failing spotlight", L,
         "An old spotlight that keeps sputtering: it flickers, dies for a moment, and buzzes back on.",
         listOf(bright(), size("Spot size", 0.4f), dark(0.75f), speed("Fits / loop", 1, 6, 2), seed(), f("out", "Failing part", 0.05f, 0.45f, 0.25f, TrackHint.STROBE), f("lamp", "Lamp to the side", -1f, 1f, 0f, TrackHint.ANGLE), f("least", "Light while out", 0f, 0.7f, 0.05f, TrackHint.OPACITY)),
         draw { c, p ->
@@ -391,7 +392,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFFFFF0C0)), blend = ModBlend.REPLACE, clip = false,
     )
     fx(
-        ModType.SPOT_GELS, "Color gels", L,
+        EffectType.SPOT_GELS, "Color gels", L,
         "A stage spotlight on the element runs through colored gels, fading from one color to the next.",
         listOf(bright(), n("count", "Gels", 2, 8, 4, TrackHint.PLAIN), size("Spot size", 0.4f), speed("Rounds / loop", 1, 4, 1), f("hue", "Start hue", 0f, 1f, 0f, TrackHint.PLAIN)),
         draw { c, p ->
@@ -405,7 +406,7 @@ fun GenReg.spotlightFx() {
         blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_RING, "Ring of spots", L,
+        EffectType.SPOT_RING, "Ring of spots", L,
         "Spots on the floor in a ring around the element turn and light up one after another.",
         listOf(bright(), n("count", "Spots", 4, 16, 8, TrackHint.PLAIN), b("rainbow", "Rainbow", true), speed("Turns / loop", -4, 4, 1), size("Ring size", 0.5f)),
         draw { c, p ->
@@ -420,7 +421,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(warm()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_SPIRAL, "Spiral spots", L,
+        EffectType.SPOT_SPIRAL, "Spiral spots", L,
         "Spots of light spiral in toward the element from all around and melt into it.",
         listOf(bright(), n("count", "Spots", 3, 16, 8, TrackHint.PLAIN), b("rainbow", "Rainbow", true), speed("Spirals / loop", 1, 4, 1), ch("dir", "Spiral", 0, "Inward", "Outward"), f("turns", "Turns", 0f, 3f, 1.5f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -435,7 +436,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(warm()), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_SIDE, "Side lights", L,
+        EffectType.SPOT_SIDE, "Side lights", L,
         "Theatre side lighting: a warm light from the left and a cool one from the right graze the element.",
         listOf(bright(0.7f), size("Beam width", 0.5f), speed("Breaths / loop", 0, 4, 1), f("height", "Lamp height", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -452,7 +453,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("a", "Left", 0xFFFFB45A), col("b", "Right", 0xFF6AA8FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_MOONBEAM, "Moonbeam", L,
+        EffectType.SPOT_MOONBEAM, "Moonbeam", L,
         "A pale blue moonbeam slants down onto the element, with tiny lights twinkling inside it.",
         listOf(bright(0.6f), size("Beam width", 0.45f), n("count", "Twinkles", 0, 40, 16, TrackHint.PLAIN), speed("Twinkles / loop", 1, 6, 2), seed(), ch("side", "Moon", 0, "On the right", "On the left")),
         draw { c, p ->
@@ -469,7 +470,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFFBFD6FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_SWEEP, "Sweep reveal", L,
+        EffectType.SPOT_SWEEP, "Sweep reveal", L,
         "In the dark, a spotlight sweeps across the scene, catching the element as it passes.",
         listOf(bright(), size("Spot size", 0.4f), dark(0.85f), ch("dir", "Direction", 0, "Left to right", "Right to left", "Top to bottom", "Bottom to top"), speed("Sweeps / loop", 1, 4, 1)),
         draw { c, p ->
@@ -487,7 +488,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(warm()), blend = ModBlend.REPLACE, clip = false,
     )
     fx(
-        ModType.SPOT_STAR_ENTRANCE, "Star entrance", L,
+        EffectType.SPOT_STAR_ENTRANCE, "Star entrance", L,
         "The spotlight lands on the element with a burst of sparkles, holds, and fades for the next entrance.",
         listOf(bright(), n("count", "Sparkles", 4, 30, 14, TrackHint.PLAIN), dark(0.7f), speed("Entrances / loop", 1, 4, 1), seed(), size("Sparkle size", 0.5f)),
         draw { c, p ->
@@ -506,7 +507,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFFFFE27A)), blend = ModBlend.REPLACE, clip = false,
     )
     fx(
-        ModType.SPOT_BOUNCE, "Bouncing spot", L,
+        EffectType.SPOT_BOUNCE, "Bouncing spot", L,
         "A spot of light hops across the floor like a bouncing ball, its beam following from above.",
         listOf(bright(), size("Spot size", 0.35f), n("hops", "Hops", 1, 8, 4, TrackHint.PLAIN), speed("Crossings / loop", 1, 4, 1), f("height", "Hop height", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -520,7 +521,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFFFFF0A0)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_CURTAIN, "Light curtain", L,
+        EffectType.SPOT_CURTAIN, "Light curtain", L,
         "A curtain of thin beams hangs from the top of the scene, brightness rippling along it like a wave.",
         listOf(bright(0.6f), n("count", "Beams", 6, 40, 18, TrackHint.PLAIN), b("rainbow", "Rainbow", false), speed("Waves / loop", 1, 6, 1), f("slant", "Slant", -1f, 1f, 0f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -535,7 +536,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFFDDE8FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SPOT_BEAM_FAN, "Beam fan", L,
+        EffectType.SPOT_BEAM_FAN, "Beam fan", L,
         "Wide beams fan out from behind the element's feet like a concert entrance, opening and closing.",
         listOf(bright(0.8f), n("count", "Beams", 3, 12, 7, TrackHint.PLAIN), b("rainbow", "Rainbow", false), speed("Opens / loop", 1, 4, 1), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -550,7 +551,7 @@ fun GenReg.spotlightFx() {
         colors = listOf(col("color", "Light", 0xFFFFF4D6)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SPOT_ZOOM, "Zoom spot", L,
+        EffectType.SPOT_ZOOM, "Zoom spot", L,
         "The spotlight's lens zooms: tight on the element, then wide over the whole stage, and back.",
         listOf(bright(), dark(0.7f), speed("Zooms / loop", 1, 4, 1), f("tight", "Tight size", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->

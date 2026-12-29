@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.BubbleChart
 import androidx.compose.material.icons.filled.Adjust
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Exposure
 import androidx.compose.material.icons.filled.Rule
@@ -204,7 +205,7 @@ internal fun nodeLook(d: NodeDef): NodeLook = when (d.id) {
     "vector" -> look(Icons.Filled.OpenWith, 0xFF7B6BE0)
     "random_value" -> look(Icons.Filled.Casino, 0xFFB0413E)
     "repeat" -> look(Icons.Filled.Repeat, 0xFFB0413E)
-    "color_to_vector" -> look(Icons.Filled.Palette, 0xFF7B6BE0)
+    "swizzle", "color_to_vector" -> look(Icons.Filled.Shuffle, 0xFF7B6BE0)
     "switch" -> look(Icons.Filled.ToggleOn, 0xFF3E7CB0)
     "compare" -> look(Icons.Filled.Balance, 0xFF3E7CB0)
     "boolean_math" -> look(Icons.Filled.Rule, 0xFF3E7CB0)
@@ -309,11 +310,67 @@ internal fun catChip(c: com.subspace.stickerlab.anim.NodeCat): Pair<androidx.com
     com.subspace.stickerlab.anim.NodeCat.LAYOUT -> Icons.Filled.CropFree to "Layout"
 }
 
-/** Sub-headings inside a category of the add menu (the Texture nodes); others have none. */
-internal fun nodeSubgroup(id: String): String? = when (id) {
-    "noise", "voronoi", "wave", "magic", "white_noise", "perlin", "curl_noise", "cell_noise", "marble", "block_noise", "glitch_lines", "scatter", "wood", "caustics", "ripples" -> "Procedural"
-    "gradient", "checker", "brick", "sample", "hexagons", "triangles", "truchet", "weave", "dot_grid", "stripes", "spiral", "rays", "fish_scales", "shape_field" -> "Pattern & image"
-    else -> null
+/**
+ * The add menu's tabs, each with its sub-headings and their nodes in the order they are looked for: what is used most first, what belongs
+ * together side by side (four in a row).
+ */
+internal val NODE_MENU: Map<com.subspace.stickerlab.anim.NodeCat, List<Pair<String?, List<String>>>> = mapOf(
+    com.subspace.stickerlab.anim.NodeCat.INPUT to listOf(
+        "Element" to listOf("element", "picture", "element_motion", "info"),
+        "Values" to listOf("value", "vector", "rgb", "random_value"),
+        "Time & place" to listOf("time", "loop", "texcoord", "depth"),
+        "Bones & particles" to listOf("bone_data", "particle_system", "particle_data"),
+    ),
+    com.subspace.stickerlab.anim.NodeCat.TEXTURE to listOf(
+        "Image" to listOf("sample"),
+        "Noise" to listOf("noise", "perlin", "voronoi", "cell_noise", "curl_noise", "white_noise", "block_noise", "glitch_lines"),
+        "Gradients & shapes" to listOf("gradient", "wave", "shape_field", "scatter", "rays", "spiral"),
+        "Patterns" to listOf("checker", "brick", "stripes", "dot_grid", "hexagons", "triangles", "weave", "truchet", "fish_scales"),
+        "Materials" to listOf("marble", "wood", "caustics", "ripples", "magic"),
+    ),
+    com.subspace.stickerlab.anim.NodeCat.COLOR to listOf(
+        "Mix & alpha" to listOf("mix_color", "alpha_over", "set_alpha", "mask"),
+        "Adjust" to listOf("hsv", "bright_contrast", "exposure", "gamma", "rgb_curves", "color_balance", "invert", "rgb_to_bw"),
+        "Replace" to listOf("color_ramp", "replace_color", "color_key", "blackbody"),
+        "Few colors" to listOf("posterize", "dither"),
+        "Channels" to listOf("separate_color", "combine_color"),
+    ),
+    com.subspace.stickerlab.anim.NodeCat.CONVERTER to listOf(
+        "Numbers" to listOf("math", "map_range", "clamp", "normalize", "mix_value", "float_curve"),
+        "Logic" to listOf("compare", "boolean_math", "switch"),
+    ),
+    com.subspace.stickerlab.anim.NodeCat.VECTOR to listOf(
+        "Math" to listOf("vector_math", "mix_vector", "normalize_vector"),
+        "Parts" to listOf("separate_xyz", "combine_xyz", "swizzle"),
+        "Move & turn" to listOf("mapping", "vector_rotate", "transform_matrix"),
+        "Fold & warp" to listOf("tile", "polar", "kaleidoscope", "twirl"),
+    ),
+    com.subspace.stickerlab.anim.NodeCat.FILTER to listOf(
+        "Blur" to listOf("blur", "motion_blur", "smooth_paint"),
+        "Light" to listOf("glare", "relief"),
+        "Distort" to listOf("displace", "lens", "pixelate"),
+        "Edges & picture" to listOf("filter", "dilate", "edge_distance", "bake"),
+    ),
+    com.subspace.stickerlab.anim.NodeCat.SPECIAL to listOf(
+        "Stacks" to listOf("effects", "motion_stack", "repeat"),
+        "Keep & share pictures" to listOf("trail", "buffer_write", "buffer_read", "grab_store", "grab_read"),
+        "Code" to listOf("shader", "code_fn"),
+    ),
+    com.subspace.stickerlab.anim.NodeCat.OUTPUT to listOf(
+        null to listOf("viewer", "depth_out"),
+    ),
+    com.subspace.stickerlab.anim.NodeCat.LAYOUT to listOf(
+        null to listOf("reroute", "jump_in", "jump_out"),
+    ),
+)
+
+/** The nodes of tab [cat] under their sub-headings ([NODE_MENU]; one not listed there: at the end). */
+internal fun nodeSections(cat: com.subspace.stickerlab.anim.NodeCat): List<Pair<String?, List<com.subspace.stickerlab.anim.NodeDef>>> {
+    val lib = com.subspace.stickerlab.anim.NodeLib
+    val listed = NODE_MENU[cat].orEmpty().map { (head, ids) -> head to ids.mapNotNull(lib::def) }
+    val seen = listed.flatMap { s -> s.second.map { it.id } }
+    val rest = lib.all.filter { it.cat == cat && it.id !in seen && it.id != lib.OUTPUT }
+    return if (rest.isEmpty()) listed else listed + ("More" to rest)
 }
 
 // ---- math operations: a symbol for each, in Blender's groups -----------------------------------

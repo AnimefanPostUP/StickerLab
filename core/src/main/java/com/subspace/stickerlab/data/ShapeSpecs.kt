@@ -3,7 +3,7 @@ package com.subspace.stickerlab.data
 /**
  * The settings of a Shape element (values by key in [Element.shape], colors in
  * [Element.shapeColors]): which shape, its proportions and corners, fill and outline. The shape
- * is drawn into a picture like a text, so effects, motion and anchors work on it as on a sticker.
+ * is drawn into a picture like a text, so effects, motion and anchors work on it as on an image.
  */
 object ShapeSpecs {
     val SHAPES = listOf("Rectangle", "Circle", "Triangle", "Star", "Polygon", "Heart", "Ring", "Diamond", "Arrow", "Cross", "Burst", "Speech bubble", "Line")

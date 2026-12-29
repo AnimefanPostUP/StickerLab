@@ -42,6 +42,9 @@ object FramePerf {
         counts.values.forEach { it.set(0) }
     }
 
+    /** The sums so far by label: time (ns) and calls. */
+    fun sums(): Map<String, Pair<Long, Long>> = sums.entries.associate { (k, v) -> k to (v.get() to (counts[k]?.get() ?: 0L)) }.filterValues { it.second > 0 }
+
     /** Logs the sums per frame since the last log ([title] first) and starts again. */
     fun flush(title: String) {
         val n = frames.getAndSet(0).coerceAtLeast(1)

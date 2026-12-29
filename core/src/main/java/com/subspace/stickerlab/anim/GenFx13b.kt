@@ -9,8 +9,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -87,11 +87,11 @@ private fun b13Hex(path: Path, x: Float, y: Float, r: Float) {
 }
 
 fun GenReg.thirteenthFxB() {
-    val F = ModGroup.FILTER
+    val F = EffectGroup.FILTER
     val black = 0xFF000000.toInt()
 
     fx(
-        ModType.SHAPED_BOKEH, "Shaped bokeh", F,
+        EffectType.SHAPED_BOKEH, "Shaped bokeh", F,
         "The bright spots of the picture bloom into soft out-of-focus shapes: hearts, stars, hexagons or circles.",
         listOf(
             amount(def = 0.7f), ch("shape", "Shape", 0, "Hearts", "Stars", "Hexagons", "Circles", "Diamonds", "Rings"),
@@ -102,7 +102,7 @@ fun GenReg.thirteenthFxB() {
             val th = p("threshold"); val shape = i("shape"); val wh = p("white"); val ta = p("angle"); val cs = max(4, (u * 0.04f).toInt()); val s0 = (0.015f + p("size") * 0.05f) * u
             PassFn { src, dst ->
                 val g = cellGrid(src, cs)
-                val ov = picture { c, pp ->
+                val ov = picture(layers = false) { c, pp ->
                     val path = Path(); val blur = BlurMaskFilter(max(0.5f, s0 * 0.15f), BlurMaskFilter.Blur.NORMAL)
                     for (j in 0 until g.ch) for (ii in 0 until g.cw) {
                         val cc = g.c[j * g.cw + ii]; val v = lum(cc) * A(cc) / 255f
@@ -129,7 +129,7 @@ fun GenReg.thirteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.WATERLINE, "Half underwater", F,
+        EffectType.WATERLINE, "Half underwater", F,
         "An over-under shot: below a bobbing waterline the picture turns blue-green, wavy and refracted, with a bright meniscus and drops above.",
         listOf(
             f("level", "Water level", 0f, 1f, 0.55f), amount("Wobble", 0.5f), f("tint", "Tint", 0f, 1f, 0.6f),
@@ -172,7 +172,7 @@ fun GenReg.thirteenthFxB() {
         colors = listOf(col("color", "Water", 0xFF1E7F9C)), clip = false,
     )
     fx(
-        ModType.SNOW_ON_LENS, "Snow on the lens", F,
+        EffectType.SNOW_ON_LENS, "Snow on the lens", F,
         "Snowflakes land on the glass, sit there as little crystals, then melt into drops that slide away.",
         listOf(n("count", "Flakes", 4, 60, 18, TrackHint.PLAIN), size("Flake size", 0.4f), speed("Snowfalls / loop", 1, 4, 1), seed(), lineW(), lineSoft(), n("arms", "Arms", 3, 12, 6, TrackHint.PLAIN)),
         draw { c, p ->
@@ -204,7 +204,7 @@ fun GenReg.thirteenthFxB() {
         colors = listOf(col("color", "Flakes", 0xFFF4FAFF), col("drop", "Melt drops", 0xFFA8D8FF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FILM_SPLICE, "Film splice", F,
+        EffectType.FILM_SPLICE, "Film splice", F,
         "At the splice the film jumps: a white frame flashes, the picture jolts out of frame and settles, a strip of tape rolls past.",
         listOf(amount("Film tint", 0.3f), f("jump", "Jump", 0f, 1f, 0.5f), b("tape", "Tape mark", true), speed("Splices / loop", 1, 4, 1), seed()),
         draw { c, p ->
@@ -228,7 +228,7 @@ fun GenReg.thirteenthFxB() {
         colors = listOf(col("color", "Tape", 0xFFFFE9A0), col("flash", "Flash", 0xFFFFFFFF)), clip = false,
     )
     fx(
-        ModType.THROUGH_GLASS, "Through a window", F,
+        EffectType.THROUGH_GLASS, "Through a window", F,
         "Shot through a window pane: a faint mirrored ghost of the picture on the glass and a diagonal glare streak.",
         listOf(amount("Reflection", 0.35f), f("glare", "Glare", 0f, 1f, 0.5f), speed("Glare drifts", 0, 4, 1), ang("angle", "Glare angle", 30f)),
         draw { c, p ->
@@ -256,7 +256,7 @@ fun GenReg.thirteenthFxB() {
         colors = listOf(col("color", "Glare", 0xFFFFFFFF)), clip = false,
     )
     fx(
-        ModType.FLY_EYE, "Fly's eye", F,
+        EffectType.FLY_EYE, "Fly's eye", F,
         "Seen through a compound insect eye: hexagon facets, each showing its own tiny copy of the view, dark between them.",
         listOf(size("Facet size", 0.35f), amount("Dark edges", 0.7f), b("amber", "Amber tint", false), speed("Looks around", 0, 4, 1),
             ch("shape", "Facets", 0, "Hexagons", "Squares"), f("zoom", "Size of the copies", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -289,7 +289,7 @@ fun GenReg.thirteenthFxB() {
         colors = listOf(col("tint", "Tint", 0xFFFFB040)),
     )
     fx(
-        ModType.ZEBRA_STRIPES, "Zebra stripes", F,
+        EffectType.ZEBRA_STRIPES, "Zebra stripes", F,
         "A camera's exposure warning: crawling diagonal stripes over the parts of the picture that are too bright.",
         listOf(f("threshold", "Above", 0.5f, 1f, 0.85f, TrackHint.EXPOSURE), amount(def = 0.8f), size("Stripe width", 0.3f), speed("Crawls / loop", 0, 8, 2), ang("angle", "Stripe angle", 45f)),
         pass {
@@ -309,7 +309,7 @@ fun GenReg.thirteenthFxB() {
         colors = listOf(col("color", "Stripes", 0xFF000000)), clip = false,
     )
     fx(
-        ModType.SPLIT_PRISM, "Split-prism focus", F,
+        EffectType.SPLIT_PRISM, "Split-prism focus", F,
         "A rangefinder's focusing screen: in the center circle the top half is shifted against the bottom half until it snaps into focus, ringed by microprisms.",
         listOf(size("Circle size", 0.4f), amount("Out of focus", 0.6f), b("ring", "Microprism ring", true), speed("Focuses / loop", 1, 4, 1), f("x", "Across", 0f, 1f, 0.5f), f("y", "Height", 0f, 1f, 0.5f)),
         pass {
@@ -339,7 +339,7 @@ fun GenReg.thirteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.HIGH_ISO, "High ISO noise", F,
+        EffectType.HIGH_ISO, "High ISO noise", F,
         "Digital low-light noise: colored speckle and faint banding, mostly in the dark parts, changing all the time.",
         listOf(amount("Noise", 0.6f), f("banding", "Banding", 0f, 1f, 0.4f), size("Grain size", 0.2f), speed("Changes / loop", 1, 24, 12), seed(),
             f("color", "Color noise", 0f, 2f, 1f, TrackHint.SATURATION, "×%.2f"), f("bright", "In bright parts", 0f, 1f, 0.08f, TrackHint.EXPOSURE), ch("bands", "Bands run", 0, "Across", "Down").copy(visible = { k -> k("banding") > 0f })),
@@ -365,7 +365,7 @@ fun GenReg.thirteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.FILMED_SCREEN, "Filmed screen", F,
+        EffectType.FILMED_SCREEN, "Filmed screen", F,
         "The view filmed off a monitor: moiré waves, a rolling refresh band, a slight keystone and the shimmer of the pixel grid.",
         listOf(amount("Moiré", 0.5f), f("tilt", "Keystone", 0f, 1f, 0.4f), b("band", "Refresh band", true), size("Pixel grid", 0.3f), speed("Band rolls / loop", 1, 8, 2), f("fine", "Moiré spacing", 0.4f, 4f, 1f)),
         pass {
@@ -391,7 +391,7 @@ fun GenReg.thirteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.DIGITAL_ZOOM, "Digital zoom", F,
+        EffectType.DIGITAL_ZOOM, "Digital zoom", F,
         "The camera zooms in digitally on the element: the picture turns into big blocky pixels, with a zoom readout, then zooms back out.",
         listOf(f("zoom", "Zoom", 1.5f, 8f, 4f), b("readout", "Zoom readout", true), speed("Zooms / loop", 1, 4, 1), lineW(), lineSoft(), f("x", "Zoom across", -1f, 1f, 0f), f("y", "Zoom up / down", -1f, 1f, 0f)),
         draw { c, p ->
@@ -414,7 +414,7 @@ fun GenReg.thirteenthFxB() {
         colors = listOf(col("color", "Zoom marker", 0xFFFFD23F)), clip = false,
     )
     fx(
-        ModType.NEARSIGHTED, "No glasses", F,
+        EffectType.NEARSIGHTED, "No glasses", F,
         "Everything is a blur until a pair of glasses slides up into view: inside the lenses it is sharp. Then they slide away again.",
         listOf(amount("Blur", 0.6f), size("Lens size", 0.5f), speed("Glasses on / loop", 1, 4, 1), lineW(), lineSoft(), ch("shape", "Glasses", 0, "Rounded", "Round", "Square")),
         draw { c, p ->
@@ -443,7 +443,7 @@ fun GenReg.thirteenthFxB() {
         colors = listOf(col("color", "Frames", 0xFF1A1A1A)), clip = false,
     )
     fx(
-        ModType.TEARY_EYES, "Teary eyes", F,
+        EffectType.TEARY_EYES, "Teary eyes", F,
         "Tears well up at the bottom of the view, wobbling and magnifying the picture with a shiny edge, until a blink clears them.",
         listOf(amount(def = 0.7f), f("height", "Tear height", 0f, 1f, 0.5f), b("blink", "Blink", true), speed("Tears / loop", 1, 4, 1),
             f("waves", "Waves", 0f, 5f, 1f, TrackHint.HEIGHT, "×%.2f"), f("shine", "Shiny edge", 0.3f, 6f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -470,7 +470,7 @@ fun GenReg.thirteenthFxB() {
         colors = listOf(col("color", "Tears", 0xFFBFE3FF), col("lid", "Eyelid", 0xFF000000)), clip = false,
     )
     fx(
-        ModType.COLOR_BLIND, "Color blindness", F,
+        EffectType.COLOR_BLIND, "Color blindness", F,
         "How the view looks with red, green or blue color blindness, or with no color vision at all; can compare halves.",
         listOf(ch("kind", "Kind", 0, "Protanopia (red)", "Deuteranopia (green)", "Tritanopia (blue)", "No color"), amount(def = 1f), b("split", "Compare halves", false), ch("layout", "Halves", 0, "Left / right", "Top / bottom").copy(visible = { k -> k("split") > 0.5f })),
         draw { c, p ->
@@ -498,7 +498,7 @@ fun GenReg.thirteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.MIGRAINE_AURA, "Migraine aura", F,
+        EffectType.MIGRAINE_AURA, "Migraine aura", F,
         "A shimmering zigzag crescent slowly spreads out from near the middle of the view, the area inside it washed out.",
         listOf(amount(def = 0.8f), n("zigs", "Zigzags", 8, 60, 28, TrackHint.PLAIN), f("wash", "Washed out inside", 0f, 1f, 0.5f), speed("Spreads / loop", 1, 4, 1), f("x", "Across", -0.5f, 0.5f, 0f), f("y", "Up / down", -0.5f, 0.5f, 0f)),
         pass {
@@ -530,7 +530,7 @@ fun GenReg.thirteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.EYE_FLOATERS, "Eye floaters", F,
+        EffectType.EYE_FLOATERS, "Eye floaters", F,
         "Translucent squiggly strands and clusters of dots drift lazily across the view, lagging behind like floaters in the eye.",
         listOf(n("count", "Floaters", 2, 20, 8, TrackHint.PLAIN), size("Size", 0.5f), amount("Visibility", 0.5f), speed("Drifts / loop", 1, 4, 1), seed(), lineW(), f("strands", "Strands vs dots", 0f, 1f, 0.6f)),
         draw { c, p ->
@@ -562,7 +562,7 @@ fun GenReg.thirteenthFxB() {
         colors = listOf(col("color", "Shade", 0xFF202020)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.SUN_SPOT, "Sun spot", F,
+        EffectType.SUN_SPOT, "Sun spot", F,
         "After looking at the sun: a soft purple and green afterimage blob drifts over the view, following the eye.",
         listOf(amount(def = 0.6f), size("Spot size", 0.4f), speed("Drifts / loop", 1, 4, 1)),
         draw { c, p ->
@@ -578,7 +578,7 @@ fun GenReg.thirteenthFxB() {
         colors = listOf(col("a", "First", 0xFFB040FF), col("b", "Second", 0xFF40FF90), col("c", "Third", 0xFFFF40C0), col("core", "Core", 0xFF301040)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.VR_VIEW, "VR headset view", F,
+        EffectType.VR_VIEW, "VR headset view", F,
         "The view as a VR headset renders it: twice side by side in rounded, barrel-bent lenses with color-fringed edges and dark around.",
         listOf(amount("Lens bend", 0.5f), size("Lens size", 0.7f), f("fringe", "Color fringe", 0f, 1f, 0.5f), speed("Head sway", 0, 4, 1),
             ch("shape", "Lenses", 0, "Rounded square", "Round"), f("zoom", "Zoom", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("apart", "Eye distance", -6f, 10f, 1f, TrackHint.WIDTH, "×%.1f")),
@@ -608,7 +608,7 @@ fun GenReg.thirteenthFxB() {
         colors = listOf(col("around", "Around", 0xFF060606)),
     )
     fx(
-        ModType.CRYSTAL_BALL, "Crystal ball", F,
+        EffectType.CRYSTAL_BALL, "Crystal ball", F,
         "A glass sphere in the middle of the view shows the scene upside down and bent; around it everything is blurred and darker.",
         listOf(size("Ball size", 0.5f), amount("Blur around", 0.6f), b("dim", "Darken around", true), speed("Swirls", 0, 4, 1), f("x", "Across", 0f, 1f, 0.5f), f("y", "Height", 0f, 1f, 0.5f)),
         pass {
@@ -633,7 +633,7 @@ fun GenReg.thirteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.FLY_SCREEN, "Fly screen", F,
+        EffectType.FLY_SCREEN, "Fly screen", F,
         "Seen through a window's insect screen: a fine wire mesh, the view a little darker, a few blurry specks caught in it.",
         listOf(size("Mesh size", 0.3f), amount("Wire darkness", 0.6f), n("specks", "Specks", 0, 12, 4, TrackHint.PLAIN), seed(),
             ang(label = "Mesh angle", def = 0f), f("thick", "Wire thickness", 0.3f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -661,7 +661,7 @@ fun GenReg.thirteenthFxB() {
         colors = listOf(col("wire", "Wire", 0xFF2A2A2A)),
     )
     fx(
-        ModType.SPLIT_DIOPTER, "Split diopter", F,
+        EffectType.SPLIT_DIOPTER, "Split diopter", F,
         "The classic split-field lens: one half of the screen sharp, the other half blurred, joined by a soft seam.",
         listOf(amount("Blur", 0.6f), ang(def = 0f), f("seam", "Seam softness", 0f, 1f, 0.3f, TrackHint.SOFTNESS), b("swap", "Swap sides", false), speed("Seam drifts", 0, 4, 0), f("pos", "Seam position", -0.5f, 0.5f, 0f)),
         pass {
@@ -681,7 +681,7 @@ fun GenReg.thirteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.POLARIZER, "Polarizer", F,
+        EffectType.POLARIZER, "Polarizer", F,
         "A turning polarizing filter: a band across the picture darkens and grows richer in color as it rotates, bright glare dims.",
         listOf(amount(def = 0.6f), size("Band width", 0.5f), speed("Turns / loop", 1, 4, 1), f("x", "Across", -0.5f, 0.5f, 0f), f("y", "Up / down", -0.5f, 0.5f, 0f)),
         pass {
@@ -701,7 +701,7 @@ fun GenReg.thirteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.SCREEN_GLARE, "Sun on the screen", F,
+        EffectType.SCREEN_GLARE, "Sun on the screen", F,
         "A phone screen in sunlight: the picture washed out, with the bright reflection of a window sliding across the glass.",
         listOf(amount("Wash out", 0.5f), f("glare", "Reflection", 0f, 1f, 0.6f), size("Window size", 0.5f), speed("Moves / loop", 1, 4, 1), f("height", "Window height", 0f, 1f, 0.15f, TrackHint.HEIGHT)),
         pass {
@@ -725,7 +725,7 @@ fun GenReg.thirteenthFxB() {
         clip = false,
     )
     fx(
-        ModType.SMUDGED_SCREEN, "Smudged screen", F,
+        EffectType.SMUDGED_SCREEN, "Smudged screen", F,
         "Fingerprint whorls and swipe smears on the glass that light up where the picture behind them is bright.",
         listOf(amount(def = 0.6f), n("prints", "Fingerprints", 0, 8, 3, TrackHint.PLAIN), n("swipes", "Swipe smears", 0, 6, 2, TrackHint.PLAIN), speed("Light moves", 0, 4, 1), seed(),
             f("size", "Fingerprint size", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> k("prints") > 0f }), f("ridge", "Ridge spacing", 0.4f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -771,7 +771,7 @@ fun GenReg.thirteenthFxB() {
         colors = listOf(col("color", "Smudges", 0xFFF2F6FF)),
     )
     fx(
-        ModType.BURN_IN, "Screen burn-in", F,
+        EffectType.BURN_IN, "Screen burn-in", F,
         "Ghostly UI burned into the screen: a status bar, navigation buttons and a channel logo, faintly showing over everything.",
         listOf(amount("Ghosting", 0.25f), b("status", "Status bar", true), b("nav", "Nav buttons", true), b("logo", "Channel logo", true), lineW(), lineSoft(), n("channel", "Channel number", 1, 99, 5, TrackHint.PLAIN)),
         draw { c, p ->

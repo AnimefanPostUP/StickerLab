@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.common
 
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
@@ -364,21 +365,21 @@ fun sliderKindOf(label: String, format: String = ""): SliderKind {
 val LocalDoubleTapReset = compositionLocalOf { false }
 
 /**
- * Property popup host: values with a property path open the copy / paste / link popup when
+ * Property panel host: values with a property path open the copy / paste / link popup when
  * their value is tapped, and show a link mark while another value drives them.
  */
 interface PropHost {
     fun linked(path: String): Boolean
     fun open(path: String)
-    /** True when [path] is an input field (Inputs tab): marked with ✎. */
+    /** True when [path] is a global value (Globals tab): marked with 🌐. */
     fun input(path: String): Boolean = false
     /** True when [path] is driven over time by a curve: marked with ∿. */
     fun driven(path: String): Boolean = false
     /** Opens the rotation panel (dial, snapping, steps) for the angle at [path]. */
     fun rotate(path: String) {}
-    /** The slider's own range for [path] (property popup › Range); null = the value's usual range. */
+    /** The slider's own range for [path] (property panel › Range); null = the value's usual range. */
     fun range(path: String): ClosedFloatingPointRange<Float>? = null
-    /** The slider of [path] slides freely (property popup › Free slide): marked with ⇢. */
+    /** The slider of [path] slides freely (property panel › Free slide): marked with ⇢. */
     fun free(path: String): Boolean = false
 }
 
@@ -417,13 +418,18 @@ fun CompactSlider(
     onMark: (() -> Unit)? = null,
     /** Tint category; null = guessed from [label] and [format] ([sliderKindOf]). */
     kind: SliderKind? = null,
-    /** Slides freely ([slideBy]), past [range] too; else as the property popup says for [propPath] (then within it). */
+    /** Slides freely ([slideBy]), past [range] too; else as the property panel says for [propPath] (then within it). */
     free: Boolean = false,
     /** Whole numbers only: the track's curve is drawn in steps ([SliderTrack.whole]). */
     whole: Boolean = false,
+    /** The color of its bar and picture, as of what the value belongs to; null = its [kind]'s. */
+    tint: Color? = null,
 ) {
     val track = remember(track, whole, range) { if (whole) track.whole(range) else track }
     val sk = kind ?: remember(label, format) { sliderKindOf(label, format) }
+    val hue = tint ?: sk.tint
+    val mix = if (tint != null) 1f else sk.mix
+    val wash = if (tint != null) 0.12f else sk.bg
     val image = icon ?: remember(label) { com.subspace.stickerlab.ui.editor.paramIcon("", label) }
     val doubleTap = LocalDoubleTapReset.current
     val host = LocalPropHost.current
@@ -437,7 +443,7 @@ fun CompactSlider(
     var typing by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
     val changed = value != default
-    // the value: tap = the property popup, hold = type a number
+    // the value: tap = the property panel, hold = type a number
     val onValue = { if (propPath != null && host != null) host.open(propPath) else typing = true }
     val valueColor = when {
         value < range.start - 1e-4f || value > range.endInclusive + 1e-4f -> MaterialTheme.colorScheme.error
@@ -445,24 +451,25 @@ fun CompactSlider(
         changed -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    if (SliderLook.compact) {
+    val squeezed = LocalSqueezed.current
+    if (SliderLook.compact || squeezed) {
         val c = MaterialTheme.colorScheme
-        val accent = sk.tint?.let { androidx.compose.ui.graphics.lerp(c.primary, it, sk.mix) } ?: c.primary
+        val accent = hue?.let { androidx.compose.ui.graphics.lerp(c.primary, it, mix) } ?: c.primary
         val span = range.endInclusive - range.start
         val t = if (span > 0f) ((value - range.start) / span).coerceIn(0f, 1f) else 0f
         val zeroT = if (range.start < 0f && range.endInclusive > 0f) -range.start / span else 0f
         // the name and value stand at the top, partly on the track's picture: with a halo
         val halo = androidx.compose.material3.LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(c.surface, androidx.compose.ui.geometry.Offset.Zero, 4f))
         Row(
-            Modifier.packable().fillMaxWidth().padding(vertical = 1.dp).height(28.dp).clip(shape)
+            Modifier.packable().fillMaxWidth().padding(vertical = if (squeezed) 0.dp else 1.dp).height(if (squeezed) 26.dp else 28.dp).clip(shape)
                 .background(c.surfaceVariant.copy(alpha = 0.45f))
-                .then(if (sk.tint != null) Modifier.background(sk.tint.copy(alpha = sk.bg)) else Modifier)
+                .then(if (hue != null) Modifier.background(hue.copy(alpha = wash)) else Modifier)
                 .drawBehind {
                     drawSliderBar(track, t, zeroT, accent, c.surface, c.outline, handle = enabled)
                     // off: faded
                     if (!enabled) drawRect(c.surface.copy(alpha = 0.6f))
                 }
-                .border(1.dp, sk.tint?.let { androidx.compose.ui.graphics.lerp(c.outlineVariant, it, 0.35f) } ?: c.outlineVariant.copy(alpha = 0.6f), shape)
+                .border(1.dp, hue?.let { androidx.compose.ui.graphics.lerp(c.outlineVariant, it, 0.35f) } ?: c.outlineVariant.copy(alpha = 0.6f), shape)
                 .pointerInput(doubleTap) { if (doubleTap) detectTapGestures(onDoubleTap = { resetNow() }) }
                 .slideBy(value, range, { v -> if (!enabled) onToggle?.invoke(true); onChange(v) }, onCommit, slides, limited = !free),
             verticalAlignment = Alignment.CenterVertically,
@@ -477,7 +484,7 @@ fun CompactSlider(
                 Icon(image, null, Modifier.size(14.dp), tint = if (marked || (onToggle != null && enabled)) c.primary else c.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.45f))
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    label + (if (isDriven) " ∿" else "") + (if (isInput) " ✎" else "") + if (slides) " ⇢" else "", fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1,
+                    label + (if (isDriven) " ∿" else "") + (if (isInput) " 🌐" else "") + if (slides) " ⇢" else "", fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
                     color = if (marked) c.primary else c.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
                     textDecoration = if (enabled) null else TextDecoration.LineThrough, modifier = Modifier.weight(1f, fill = false), style = halo,
@@ -505,10 +512,10 @@ fun CompactSlider(
     androidx.compose.foundation.layout.Column(
         Modifier.packable().fillMaxWidth().padding(vertical = 2.dp).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-            .then(if (sk.tint != null) Modifier.background(sk.tint.copy(alpha = sk.bg)) else Modifier)
+            .then(if (hue != null) Modifier.background(hue.copy(alpha = wash)) else Modifier)
             .border(
                 1.dp,
-                sk.tint?.let { androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.outlineVariant, it, 0.35f) }
+                hue?.let { androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.outlineVariant, it, 0.35f) }
                     ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                 shape,
             ),
@@ -532,7 +539,7 @@ fun CompactSlider(
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(
-                    label + (if (isDriven) " ∿" else "") + (if (isInput) " ✎" else "") + if (slides) " ⇢" else "", fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1,
+                    label + (if (isDriven) " ∿" else "") + (if (isInput) " 🌐" else "") + if (slides) " ⇢" else "", fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1,
                     color = if (marked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
                     textDecoration = if (enabled) null else TextDecoration.LineThrough,
                     modifier = Modifier.weight(1f, fill = false),
@@ -572,7 +579,7 @@ fun CompactSlider(
                 onCommit, track, Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 3.dp, bottom = 1.dp).height(28.dp).alpha(dim),
                 onDoubleTap = if (doubleTap) reset else null,
                 trackDp = 14f, relative = true, free = slides, limited = !free,
-                fillColor = sk.tint?.let { androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, it, sk.mix) },
+                fillColor = hue?.let { androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, it, mix) },
             )
         }
     }
@@ -584,7 +591,7 @@ fun CompactSlider(
 
 /**
  * A small slider beside a title: [icon] (null = none: the bar starts at the edge) and a bar as high as a blend mode's button ([THIN_BUTTON]) with
- * the value in it, in a row as big as [modifier] makes it, all of it dragged like [CompactSlider]. A tap opens the property popup of [propPath] (none: types a number), a double
+ * the value in it, in a row as big as [modifier] makes it, all of it dragged like [CompactSlider]. A tap opens the property panel of [propPath] (none: types a number), a double
  * tap resets it (with that setting on).
  */
 @Composable
@@ -654,7 +661,7 @@ fun NumberEntryDialog(label: String, value: Float, recommended: ClosedFloatingPo
                     ),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }),
                 )
-                // any number goes; outside the usual range it only warns (as the property popup does)
+                // any number goes; outside the usual range it only warns (as the property panel does)
                 if (recommended != null) {
                     val typed = text.text.replace(',', '.').toFloatOrNull()
                     val out = typed != null && (typed < recommended.start || typed > recommended.endInclusive)
@@ -785,10 +792,11 @@ fun FillSlider(
 fun CompactToggle(label: String, value: Boolean, icon: ImageVector? = null, title: String? = null, onChange: (Boolean) -> Unit) {
     // the whole row is a button (tap anywhere), the switch on the right shows the state
     val shape = RoundedCornerShape(10.dp)
+    val squeezed = LocalSqueezed.current && title == null
     // with a title: a bold name, the description below it (the row grows to fit)
-    val size = if (title == null) Modifier.height(38.dp) else Modifier.heightIn(min = 38.dp).padding(vertical = 5.dp)
+    val size = if (squeezed) Modifier.height(26.dp) else if (title == null) Modifier.height(38.dp) else Modifier.heightIn(min = 38.dp).padding(vertical = 5.dp)
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(shape)
+        (if (squeezed) Modifier.packable().fillMaxWidth() else Modifier.fillMaxWidth().padding(vertical = 2.dp)).clip(shape)
             .background(
                 if (value) MaterialTheme.colorScheme.secondaryContainer
                 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -804,7 +812,7 @@ fun CompactToggle(label: String, value: Boolean, icon: ImageVector? = null, titl
         }
         val fg = if (value) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
         if (title == null) {
-            Text(label, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 13.sp, maxLines = 2, color = fg)
+            Text(label, Modifier.weight(1f), fontSize = if (squeezed) 11.sp else 12.sp, lineHeight = if (squeezed) 12.sp else 13.sp, maxLines = 2, color = fg)
         } else {
             androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = fg)
@@ -812,7 +820,7 @@ fun CompactToggle(label: String, value: Boolean, icon: ImageVector? = null, titl
             }
         }
         // state only: the row handles the tap
-        Switch(value, null, Modifier.scale(0.7f))
+        Switch(value, null, if (squeezed) Modifier.size(width = 34.dp, height = 26.dp).wrapContentSize(unbounded = true).scale(0.55f) else Modifier.scale(0.7f))
     }
 }
 

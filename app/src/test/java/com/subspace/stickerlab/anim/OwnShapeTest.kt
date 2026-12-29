@@ -18,11 +18,11 @@ import org.robolectric.annotation.GraphicsMode
 class OwnShapeTest {
     private val px = 180
     // (with a bright spot: some effects only draw on those)
-    private val sticker = PreparedSticker(Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3060C0.toInt()); for (x in 24..32) for (y in 24..32) setPixel(x, y, -1) }, null)
+    private val sticker = PreparedImage(Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3060C0.toInt()); for (x in 24..32) for (y in 24..32) setPixel(x, y, -1) }, null)
     private val r by lazy { FrameRenderer(px, allowGpu = false) }
 
-    private fun draw(m: VisualMod, i: Int): IntArray {
-        val el = if (m.type.isText) Element(id = "e", kind = ElementKind.TEXT, text = TextSettings(text = "AB"), mods = listOf(m)) else Element(id = "e", kind = ElementKind.STICKER, transform = Transform(size = 0.5f), mods = listOf(m))
+    private fun draw(m: Effect, i: Int): IntArray {
+        val el = if (m.type.isText) Element(id = "e", kind = ElementKind.TEXT, text = TextSettings(text = "AB"), mods = listOf(m)) else Element(id = "e", kind = ElementKind.IMAGE, transform = Transform(size = 0.5f), mods = listOf(m))
         val b = r.render(sticker, AnimDoc(elements = listOf(el)), i, 12)
         return IntArray(px * px).also { b.getPixels(it, 0, px, 0, 0, px, px) }
     }
@@ -34,7 +34,7 @@ class OwnShapeTest {
         val bad = ArrayList<String>()
         val p = android.graphics.Paint(1).apply { color = -1 }
         for (id in ParticleSpecs.SHAPES.indices) {
-            if (id == ParticleSpecs.SHAPE_STICKER) continue
+            if (id == ParticleSpecs.SHAPE_IMAGE) continue
             fun pic(d: (Canvas) -> Unit) = Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888).also { val c = Canvas(it); c.translate(120f, 120f); d(c) }.let { b -> IntArray(57600).also { b.getPixels(it, 0, 240, 0, 0, 240, 240) } }
             val a = pic { ParticleDrawer(1f).body(it, id, 56f) }; val o = pic { it.drawPath(OwnShape.outline(id).let { q -> android.graphics.Path(q).apply { transform(android.graphics.Matrix().apply { setScale(56f, 56f) }) } }, p) }
             val inO = o.count { (it ushr 24) > 128 }; val top = a.maxOf { it ushr 24 }
@@ -44,10 +44,10 @@ class OwnShapeTest {
         assertTrue("$bad", bad.size <= 3)
     }
 
-    private fun check(types: List<ModType>, key: (ModType) -> String, two: Pair<Int, Int>) {
+    private fun check(types: List<EffectType>, key: (EffectType) -> String, two: Pair<Int, Int>) {
         val bad = ArrayList<String>()
         for (t in types) {
-            val m = VisualMod.create(t); val k = key(t); val own = m.spec.param(k)!!
+            val m = Effect.create(t); val k = key(t); val own = m.spec.param(k)!!
             assertTrue("$t", own.pick != null)
             assertEquals(117f, own.clamp(117f))
             val i = intArrayOf(2, 5, 9)
@@ -58,9 +58,9 @@ class OwnShapeTest {
         }
         assertTrue("no difference: $bad", bad.isEmpty())
     }
-    private fun VisualMod.copy(id: String, ps: Map<String, Float>, v: Float, k: String) = copy(id = id, params = ps + (k to v))
+    private fun Effect.copy(id: String, ps: Map<String, Float>, v: Float, k: String) = copy(id = id, params = ps + (k to v))
 
-    private val shapes get() = ModType.entries.filter { ShapePicks.of(it) != null }
+    private val shapes get() = EffectType.entries.filter { ShapePicks.of(it) != null }
     // a square and a ring: neither is like a heart or a star
     private fun part(n: Int) = check(shapes.filterIndexed { i, _ -> i % 2 == n }, { ShapePicks.of(it)!!.key }, 1 to 7)
     @Test fun shapesA() = part(0)

@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 /**
  * The per-frame numbers of the data nodes ([DataNodes]), read as [InSrc.Data] and worked out once per
  * frame and node ([NodeEnv.cache]). All places are in element units from the effect's anchor
- * (like the Object coordinates), angles in degrees. A thing that is not there (no rig, bone, particle)
+ * (like the Object coordinates), angles in degrees. A thing that is not there (no bone system, bone, particle)
  * reads as zeros, so Valid / Found are 0.
  */
 object NodeData {
@@ -81,15 +81,15 @@ object NodeData {
 
     // ---- bones ------------------------------------------------------------------------------------
 
-    private fun pose(env: NodeEnv, tt: Float?): RigPose? {
-        val s = env.ctx.rigSettings
-        return if (tt == null) env.ctx.rig?.invoke(s[0], s[1], s[2], s[3]) else env.ctx.rigAt?.invoke(tt, s[0], s[1], s[2], s[3])
+    private fun pose(env: NodeEnv, tt: Float?): BonePose? {
+        val s = env.ctx.boneSettings
+        return if (tt == null) env.ctx.boneSystem?.invoke(s[0], s[1], s[2], s[3]) else env.ctx.boneSystemAt?.invoke(tt, s[0], s[1], s[2], s[3])
     }
 
-    private fun boneIndex(p: RigPose, ref: String) = if (ref.isBlank()) (if (p.tree.isEmpty()) -1 else 0) else p.tree.indexOfFirst { it.bone.id == ref }
+    private fun boneIndex(p: BonePose, ref: String) = if (ref.isBlank()) (if (p.tree.isEmpty()) -1 else 0) else p.tree.indexOfFirst { it.bone.id == ref }
 
     /** Layer pixels of bone [i]'s root and tip: bent ([bent]) or at rest. */
-    private fun ends(p: RigPose, i: Int, bent: Boolean): FloatArray {
+    private fun ends(p: BonePose, i: Int, bent: Boolean): FloatArray {
         val tb = p.tree[i]
         val a = floatArrayOf(tb.from.x * p.s, tb.from.y * p.s, tb.to.x * p.s, tb.to.y * p.s)
         if (bent) p.bones[i].mapPoints(a)

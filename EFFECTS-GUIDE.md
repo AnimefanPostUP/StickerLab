@@ -27,15 +27,15 @@ writing code. Paths are relative to `core/src/main/java/com/subspace/stickerlab/
 6. **It never throws and never draws garbage alpha.** Clamp channels, guard divisions
    (`coerceAtLeast(1f)`, `max(x, 1e-6)`), return `null` from a kernel maker / `false` from a draw
    kernel when the effect does nothing at these settings (e.g. strength 0).
-7. **Stored names are forever.** Effects are saved as `ModType` enum *names* and parameter / color
-   *keys* inside project JSON and prefabs. Never rename or remove a `ModType` entry, a param key or a
+7. **Stored names are forever.** Effects are saved as `EffectType` enum *names* and parameter / color
+   *keys* inside project JSON and prefabs. Never rename or remove an `EffectType` entry, a param key or a
    color key; never change the meaning of a stored value range. Add new entries at the **end** of the
-   current set block in `enum class ModType` (`data/ModSpecs.kt`). New params must have defaults that
+   current set block in `enum class EffectType` (`data/EffectSpecs.kt`). New params must have defaults that
    reproduce the old look.
 8. **It is fast enough.** No allocation per pixel (no `FloatArray`, `PointF`, lambdas or boxing in
    the inner loop; allocate in the kernel maker, which runs once per frame). Borrow big arrays from
    `ScratchPool` and give them back (`Gx.lent` / `giveBack`). Pixel-by-pixel effects are
-   automatically treated as heavy (`GenFx.heavy`); hand-written heavy ones go in `ModSpecs.HEAVY`.
+   automatically treated as heavy (`GenFx.heavy`); hand-written heavy ones go in `EffectSpecs.HEAVY`.
 
 ---
 
@@ -43,13 +43,13 @@ writing code. Paths are relative to `core/src/main/java/com/subspace/stickerlab/
 
 | What | File |
 |---|---|
-| `ModType` enum (all effect ids), `ModSpec`, `ParamSpec`, `ModGroup`, `TrackHint`, `DirSpec` | `data/ModSpecs.kt` |
-| Specs of the older hand-written effects | `data/ModSpecs.kt`, `data/MoreModSpecs.kt`, `data/AddedSpecs.kt` |
+| `EffectType` enum (all effect ids), `EffectSpec`, `ParamSpec`, `EffectGroup`, `TrackHint`, `DirSpec` | `data/EffectSpecs.kt` |
+| Specs of the older hand-written effects | `data/EffectSpecs.kt`, `data/MoreEffectSpecs.kt`, `data/AddedSpecs.kt` |
 | Add-menu category / tab of an effect, Screen-space defaults | `data/MenuCategories.kt` (`FxCategories`, `ScreenSpace`) |
-| Effect instance in a document (`VisualMod`: `p(key)`, `i(key)`, `c(key)`) | `data/Scene.kt` |
+| Effect instance in a document (`Effect`: `p(key)`, `i(key)`, `c(key)`) | `data/Scene.kt` |
 | **Kernel engine** (use this for new effects) | `anim/GenFxCore.kt` (`GenK`, `Gx`, `GenReg`, `drawGen`) |
 | Kernel effects by family | `anim/GenFxColor.kt`, `GenFxStyle.kt`, `GenFxWarp.kt`, `GenFxLight.kt`, `GenFxTransition.kt`, `GenFxOverlay.kt`, `GenFxMeme.kt`, `GenFx5.kt`, `GenFxDecals*.kt`, `GenFxFire.kt`, `GenFxSmear.kt` |
-| Older hand-written effects (canvas drawing / `pixelOp`) | `anim/ModRenderer.kt`, `anim/MoreEffects.kt` and the `*Fx.kt` files it dispatches to |
+| Older hand-written effects (canvas drawing / `pixelOp`) | `anim/EffectRenderer.kt`, `anim/MoreEffects.kt` and the `*Fx.kt` files it dispatches to |
 | Pixel helpers for CPU passes (`Px.sample`, `Px.distance`, `Px.blur`, `Px.noise`, `Px.fbm`, …) | `anim/MoreEffects.kt` |
 | Shared shader uniforms + AGSL helper library | `anim/GpuGen.kt` (`UNIFORMS`, `LIB`, `Port`, `common`) |
 | GPU ports: recolors / masks | `anim/GpuRecolors.kt` → `GpuRecolorsColor.kt`, `GpuRecolorsMore.kt` |
@@ -66,18 +66,18 @@ writing code. Paths are relative to `core/src/main/java/com/subspace/stickerlab/
 ## 3. Adding a new effect (the normal path: a GenFx kernel)
 
 New effects are **kernels** run by the shared engine in `GenFxCore.kt`, not new drawing code in
-`ModRenderer`. Steps:
+`EffectRenderer`. Steps:
 
-1. **Check it does not exist.** Search `ModType` and `IDEAS-effects.md` (the ideas file lists what is
+1. **Check it does not exist.** Search `EffectType` and `IDEAS-effects.md` (the ideas file lists what is
    *not* in the app yet; remove an idea from it when you implement it).
-2. **Add the id** to `enum class ModType` in `data/ModSpecs.kt`, at the end of the newest set block
+2. **Add the id** to `enum class EffectType` in `data/EffectSpecs.kt`, at the end of the newest set block
    (or start a new commented block: `// ---- ninth set: … (anim/GenFxXxx.kt) ----`).
 3. **Register it** with `fx(...)` inside a `GenReg.xxxFx()` extension function in the matching
    `anim/GenFx*.kt` file. A new file needs its function called in `GenFx.defs` (`GenFxCore.kt`).
 4. **Pick its menu category** in `FxCategories` (`data/MenuCategories.kt`): add it to the list of the
    section (`FxCat`) it belongs with, next to similar effects (the list order is the menu order).
    Each `FxCat` sits on a page (`FxPage`: the add menu's sub navbar, e.g. Effects › Outline) of a
-   tab. Unlisted effects fall back to a section picked by their `ModGroup`. If it belongs on the screen by default (lens / frame overlays), add it to
+   tab. Unlisted effects fall back to a section picked by their `EffectGroup`. If it belongs on the screen by default (lens / frame overlays), add it to
    `ScreenSpace.TYPES`.
 5. **Optionally port it to the GPU** (§5). Unported kernels still work on the GPU renderer (it reads
    the layer back and runs the CPU kernel), just slower.
@@ -87,9 +87,9 @@ New effects are **kernels** run by the shared engine in `GenFxCore.kt`, not new 
 
 ```kotlin
 internal fun GenReg.myFx() {
-    val C = ModGroup.COLOR
+    val C = EffectGroup.COLOR
     fx(
-        ModType.MY_EFFECT, "My effect", C,
+        EffectType.MY_EFFECT, "My effect", C,
         "One sentence a user understands (Speed: what the speed setting does).",
         listOf(amount(def = 0.8f), f("size", "Size", 0f, 1f, 0.4f, TrackHint.WIDTH), ang(), speed("Waves", -6, 6, 1), seed()),
         recolor { /* kernel maker, see 3.3 */ },
@@ -182,7 +182,7 @@ Fire, glow and smear effects are written going **up** only; add `*dir()` to the 
 
 ## 4. Older hand-written effects
 
-Effects in `ModRenderer.kt` / `MoreEffects.kt` / `*Fx.kt` are drawn with `Canvas` code or
+Effects in `EffectRenderer.kt` / `MoreEffects.kt` / `*Fx.kt` are drawn with `Canvas` code or
 `pixelOp(ctx, c) { src, dst -> }`. Only touch these to fix or extend them. When adding an option to
 one, give it a default equal to the current look, and add a case to
 `MoreEffectsTest.addedOptionsChangeTheirEffect` proving the option changes the render.
@@ -237,7 +237,7 @@ Pass bodies also get `GpuPasses.PLIB` and `uniform float2 wh` (layer size): `her
 Example (recolor port of the kernel in §3.3):
 
 ```kotlin
-ModType.MY_EFFECT to rc("""
+EffectType.MY_EFFECT to rc("""
     float q = sin(T * ((x * A.x + y * A.y) / A.z - sp * t));
     return float4(hueRot(c.rgb, 70.0 * amt * q), c.a);""") { g ->
     val a = Math.toRadians(g.p("angle").toDouble())
@@ -278,8 +278,8 @@ ModType.MY_EFFECT to rc("""
 
 ## 6. Behaviour the renderer adds (do not reimplement)
 
-- **Blend mode, opacity, clip to the element, anchor, per-particle mode**: handled by `ModRenderer`
-  from `ModSpec.blend` / `clip` / `anchorLabel` and the user's settings.
+- **Blend mode, opacity, clip to the element, anchor, per-particle mode**: handled by `EffectRenderer`
+  from `EffectSpec.blend` / `clip` / `anchorLabel` and the user's settings.
 - **Speed curves** (time warping): applied to `t` for "timed" effects.
 - **Screen space**: whether an effect is drawn after the camera (`ScreenDefault`, `ScreenSpace`).
 - **Direction turning** (`DirSpec`).
@@ -287,7 +287,7 @@ ModType.MY_EFFECT to rc("""
   shaders in exports.
 - **Performance mode**: skips heavy effects in the preview.
 - **Links / copy / paste / prefabs**: work automatically through param keys.
-- **Text-letter effects** (`ModGroup.TEXT`) are a different system (`TextFx*`, `MoreTextSpecs*`); this
+- **Text-letter effects** (`EffectGroup.TEXT`) are a different system (`TextFx*`, `MoreTextSpecs*`); this
   guide is not for them.
 
 ---
@@ -313,7 +313,7 @@ export JAVA_HOME="$LOCALAPPDATA/Programs/Temurin-21"
 
 ## 8. Checklist
 
-- [ ] `ModType` entry appended (no renames/removals); spec registered via `fx(...)` with label, group, description.
+- [ ] `EffectType` entry appended (no renames/removals); spec registered via `fx(...)` with label, group, description.
 - [ ] Standard param keys; sensible defaults; sizes scale with `u`/`rad`/`bounds`.
 - [ ] Loops seamlessly (integer repeats of `t`); deterministic (seeded hashes only).
 - [ ] Per-frame work in the maker, no allocation per pixel; `null`/`false` when it does nothing.

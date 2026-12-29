@@ -1,8 +1,8 @@
 # Importing Shadertoy / GLSL shaders
 
-An imported shader is an effect (`ModType.SHADER_FX`) that carries its own source. Add one with the
+An imported shader is an effect (`EffectType.SHADER_FX`) that carries its own source. Add one with the
 **`</>` button** in the Effects tab (next to "Add a node system"), or in a Node effect's
-**Effect stack** node (+ → "Import shader…"). Inside a stack its settings get the same driven-value
+**Effects node** node (+ → "Import shader…"). Inside a stack its settings get the same driven-value
 sockets as any other effect's, so a node graph can drive them.
 
 Code: `data/ShaderDef.kt` (the data), `data/ShaderLibrary.kt` (shaders kept on the device),
@@ -65,9 +65,9 @@ the compiler's message and "Add" stays off.
 
 - GPU only (like Node field stages): the CPU renderer leaves the effect out. No unit test draws it (Robolectric
   cannot draw a `RuntimeShader`); check a new shader on the phone.
-- The project stores the GLSL in the effect (`VisualMod.shader`), so it opens anywhere; the AGSL is made when
+- The project stores the GLSL in the effect (`Effect.shader`), so it opens anywhere; the AGSL is made when
   needed (`ShaderImport.compiled`, cached), so translator fixes reach old projects.
-- `ModType.SHADER_FX` is left out of the add menus (`FxCategories.byCat`, `ModSpecs.byGroup`): it needs a shader.
+- `EffectType.SHADER_FX` is left out of the add menus (`FxCategories.byCat`, `EffectSpecs.byGroup`): it needs a shader.
 
 ## HLSL
 
@@ -101,7 +101,7 @@ the moved quad does not cover are transparent. Not there: depth / z-buffer, seve
 
 ## The Shader node
 
-A shader as a node (`anim/ShaderNode.kt`, `ModType.NODE_FX` graphs): add **Shader** (Filter category); it starts with a
+A shader as a node (`anim/ShaderNode.kt`, `EffectType.NODE_FX` graphs): add **Shader** (Filter category); it starts with a
 small working shader. Tap its first row to open the code editor (GLSL or HLSL), **Use** applies it.
 
 - **Inputs**: `iChannel0..3` are image sockets. Channel 0 unlinked = the element's picture. Channels 1–3 unlinked = noise,

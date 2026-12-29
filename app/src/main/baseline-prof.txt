@@ -1,0 +1,13 @@
+# What Android compiles ahead instead of learning it over the first uses (the build turns it into assets/dexopt).
+# By package: drawing, the project's data, the editor and the home screen; not the benchmarks and the debug page.
+HSPLcom/subspace/stickerlab/*;->**(**)**
+HSPLcom/subspace/stickerlab/anim/**->**(**)**
+HSPLcom/subspace/stickerlab/data/**->**(**)**
+HSPLcom/subspace/stickerlab/ui/common/**->**(**)**
+HSPLcom/subspace/stickerlab/ui/editor/**->**(**)**
+HSPLcom/subspace/stickerlab/ui/home/**->**(**)**
+HSPLcom/subspace/stickerlab/ui/theme/**->**(**)**
+Lcom/subspace/stickerlab/*;
+Lcom/subspace/stickerlab/anim/**;
+Lcom/subspace/stickerlab/data/**;
+Lcom/subspace/stickerlab/ui/**;

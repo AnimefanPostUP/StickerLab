@@ -11,8 +11,8 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -40,7 +40,7 @@ private const val NP_STEAMY_GLASS = 408
 /** Where along a transition the element is (0 = gone, 1 = whole); null when nothing changes. */
 private fun Gx.shown(): Float? = rev.first.takeIf { it < 0.999f }
 
-/** [ModType.MORPH_SHAPE]'s later shapes: triangle, hexagon, flower (both renderers draw them). */
+/** [EffectType.MORPH_SHAPE]'s later shapes: triangle, hexagon, flower (both renderers draw them). */
 internal fun morphExtra(path: Path, shape: Int, cx: Float, cy: Float, r: Float) {
     val n = when (shape) { 5 -> 3; 6 -> 6; else -> 60 }
     for (k in 0 until n) {
@@ -61,17 +61,17 @@ private fun Gx.signedDistance(px: IntArray, cap: Float): FloatArray {
 }
 
 fun GenReg.eleventhFxB() {
-    val M = ModGroup.MATERIAL
-    val D = ModGroup.DISTORT
-    val K = ModGroup.CAMERA
-    val T = ModGroup.TRANSITION
-    val L = ModGroup.LIGHT
-    val E = ModGroup.MEME
-    val F = ModGroup.FILTER
+    val M = EffectGroup.MATERIAL
+    val D = EffectGroup.DISTORT
+    val K = EffectGroup.CAMERA
+    val T = EffectGroup.TRANSITION
+    val L = EffectGroup.LIGHT
+    val E = EffectGroup.MEME
+    val F = EffectGroup.FILTER
 
     // ---- fills -----------------------------------------------------------------------------------------
     fx(
-        ModType.LIQUID_FILL, "Liquid fill", M,
+        EffectType.LIQUID_FILL, "Liquid fill", M,
         "Fills up with sloshing liquid and rising bubbles, then drains (Fills: how often; at 0 it stays at its level).",
         listOf(f("level", "Level", 0f, 1f, 0.7f), amount("Tint", 0.7f), f("wave", "Slosh", 0f, 1f, 0.5f), b("empty", "Dim the empty part", true), speed("Fills / loop", 0, 4, 1), n("bubbles", "Bubbles", 0, 14, 14, TrackHint.PLAIN), b("two", "Two colors", false)),
         recolor {
@@ -106,7 +106,7 @@ fun GenReg.eleventhFxB() {
 
     // ---- shape warps -----------------------------------------------------------------------------------
     fx(
-        ModType.BOILING, "Boiling", D,
+        EffectType.BOILING, "Boiling", D,
         "The surface bubbles like a boiling pot: bulges swell up and pop all over it.",
         listOf(n("count", "Bubbles", 3, 40, 14, TrackHint.PLAIN), size("Bubble size", 0.45f), amount("Bulge", 0.8f), speed("Boils / loop", 1, 8, 2), seed(),
             ch("way", "Bubbles", 0, "Swell out", "Sink in"), f("light", "Light", 0f, 2.5f, 1f, TrackHint.EXPOSURE, "×%.2f"), f("rise", "Rise while boiling", 0f, 1f, 0f, TrackHint.HEIGHT)),
@@ -139,7 +139,7 @@ fun GenReg.eleventhFxB() {
         },
     )
     fx(
-        ModType.INFLATE, "Inflate", D,
+        EffectType.INFLATE, "Inflate", D,
         "Swells from the edges inward as if air were pumped in, rounding everything off (Breaths: it puffs up and lets go).",
         listOf(amount("Air", 0.6f), f("round", "Roundness", 0f, 1f, 0.5f, TrackHint.WIDTH), b("shine", "Shine", true), speed("Breaths", 0, 8, 1),
             ang("light", "Light from", -135f).copy(visible = { k -> k("shine") > 0f }), f("gloss", "Shine strength", 0.2f, 3f, 1f, TrackHint.EXPOSURE, "×%.2f").copy(visible = { k -> k("shine") > 0f })),
@@ -165,7 +165,7 @@ fun GenReg.eleventhFxB() {
         clip = false,
     )
     fx(
-        ModType.GOOEY, "Gooey", D,
+        EffectType.GOOEY, "Gooey", D,
         "Turned to goo: blobs bud off the edge, stretch out on sticky necks and get pulled back in.",
         listOf(n("count", "Blobs", 2, 16, 6, TrackHint.PLAIN), size("Blob size", 0.35f), f("reach", "Reach", 0f, 1f, 0.5f, TrackHint.WIDTH), b("gloss", "Gloss", true), speed("Drips / loop", 1, 6, 1), seed(),
             ang("aim", "Aim", 90f), f("spread", "Spread", 0.05f, 1f, 1f, TrackHint.ANGLE), b("own", "Own goo color", false)),
@@ -232,14 +232,14 @@ fun GenReg.eleventhFxB() {
         colors = listOf(col("color", "Goo", 0xFF7BE04B)),
     )
     fx(
-        ModType.MORPH_SHAPE, "Morph to shape", D,
+        EffectType.MORPH_SHAPE, "Morph to shape", D,
         "Melts into a simple shape and back (Morphs: how often; at 0 it stays between the two by Morph).",
         listOf(ch("shape", "Shape", 0, "Circle", "Heart", "Star", "Square", "Diamond", "Triangle", "Hexagon", "Flower"), amount("Morph", 1f), size("Shape size", 0.5f), b("fill", "Fill with color", false), speed("Morphs / loop", 0, 8, 1)),
         pass {
             val k0 = amt * (if (sp == 0) 1f else pulse(sp)); if (k0 <= 0.001f) return@pass null
             val k = k0 * k0 * (3f - 2f * k0)
             val r = rad * (0.6f + p("size") * 0.8f); val shp = i("shape"); val fillC = col("color"); val useFill = p("fill") > 0.5f
-            val target = picture { c, pt ->
+            val target = picture(layers = false) { c, pt ->
                 pt.style = Paint.Style.FILL; pt.color = -1
                 val path = Path()
                 when (shp) {
@@ -277,7 +277,7 @@ fun GenReg.eleventhFxB() {
         colors = listOf(col("color", "Fill", 0xFFFF5C8A)), anchor = "Center", clip = false,
     )
     fx(
-        ModType.WIGGLEGRAM, "Wigglegram", D,
+        EffectType.WIGGLEGRAM, "Wigglegram", D,
         "Fake 3D by wiggling between a few viewpoints: near parts move against far ones (Choppy: three views like a stereo camera).",
         listOf(amount("Depth", 0.5f), ch("depth", "Depth from", 0, "Shape", "Brightness"), b("choppy", "Choppy (3 views)", true), speed("Wiggles / loop", 1, 12, 4),
             ang(label = "Direction", def = 0f), f("focus", "Still depth", 0f, 1f, 0.5f)),
@@ -304,7 +304,7 @@ fun GenReg.eleventhFxB() {
         clip = false,
     )
     fx(
-        ModType.LENTICULAR, "Lenticular", D,
+        EffectType.LENTICULAR, "Lenticular", D,
         "A ridged lenticular print: as it tilts, the stripes switch between the element and another version of it.",
         listOf(ch("other", "Other image", 0, "Mirrored", "Inverted", "Hue flipped", "Color"), size("Stripe width", 0.25f), speed("Tilts / loop", 1, 8, 1),
             ch("dir", "Stripes", 0, "Upright", "Level"), f("ridges", "Ridges", 0f, 3f, 1f, TrackHint.OPACITY, "×%.2f"), ang("hue", "Hue turn", 180f).copy(visible = { k -> Math.round(k("other")) == 2 })),
@@ -337,7 +337,7 @@ fun GenReg.eleventhFxB() {
 
     // ---- time ------------------------------------------------------------------------------------------
     fx(
-        ModType.ONION_SKIN, "Onion skin", ModGroup.CAMERA,
+        EffectType.ONION_SKIN, "Onion skin", EffectGroup.CAMERA,
         "Shows the frames before (red) and after (green) faintly around the element, like animation software.",
         listOf(n("count", "Frames each way", 1, 6, 2, TrackHint.PLAIN), f("gap", "Frame gap", 0f, 1f, 0.3f), f("opacity", "Opacity", 0f, 1f, 0.5f), b("future", "Show next frames", true), f("spread", "Side offset", 0f, 1f, 0f, TrackHint.WIDTH), ang(def = 0f)),
         draw { c, p ->
@@ -363,7 +363,7 @@ fun GenReg.eleventhFxB() {
         colors = listOf(col("past", "Before", 0xFFFF4040), col("next", "After", 0xFF30D060)), clip = false,
     )
     fx(
-        ModType.SPEED_RAMP, "Speed ramp", K,
+        EffectType.SPEED_RAMP, "Speed ramp", K,
         "Plays the element's motion at another pace: slow motion, held poses, backwards or there and back (draws the bare element when it cannot move the layer).",
         listOf(ch("mode", "Timing", 0, "Slow in the middle", "Freeze frames", "Reverse", "Boomerang", "Fast in the middle", "Stutter"), amount(def = 0.7f), speed("Repeats / loop", 1, 4, 1)),
         draw { c, p ->
@@ -384,7 +384,7 @@ fun GenReg.eleventhFxB() {
         clip = false,
     )
     fx(
-        ModType.ZOETROPE, "Zoetrope", ModGroup.CAMERA,
+        EffectType.ZOETROPE, "Zoetrope", EffectGroup.CAMERA,
         "Copies of the element at different moments spin around a drum and flicker past its slits, like a Victorian zoetrope.",
         listOf(n("count", "Frames", 6, 24, 12, TrackHint.PLAIN), size("Drum size", 0.5f), b("slits", "Slits", true), speed("Turns / loop", -4, 4, 1), lineW(), lineSoft(), f("view", "Seen from above", 0.05f, 0.8f, 0.28f)),
         draw { c, p ->
@@ -419,7 +419,7 @@ fun GenReg.eleventhFxB() {
 
     // ---- staging ---------------------------------------------------------------------------------------
     fx(
-        ModType.OUT_OF_BOUNDS, "Out of bounds", E,
+        EffectType.OUT_OF_BOUNDS, "Out of bounds", E,
         "Inside a tilted picture frame, with the top of the element breaking out in front of it.",
         listOf(f("cut", "Frame top", 0f, 1f, 0.45f), size("Frame width", 0.5f), ang("tilt", "Tilt", 8f), speed("Bobs", 0, 4, 1), f("border", "Frame border", 0.3f, 4f, 1f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -451,7 +451,7 @@ fun GenReg.eleventhFxB() {
         colors = listOf(col("panel", "Picture", 0xFF7FD4FF), col("border", "Frame", 0xFFFFFFFF)), clip = false,
     )
     fx(
-        ModType.SNOW_GLOBE, "Snow globe", E,
+        EffectType.SNOW_GLOBE, "Snow globe", E,
         "Inside a snow globe: shaken, the snow swirls up and settles slowly back down.",
         listOf(size("Globe size", 0.5f), n("count", "Snowflakes", 10, 200, 70, TrackHint.PLAIN), speed("Shakes / loop", 1, 4, 1), seed(), lineW(), lineSoft(), ch("flakes", "Inside", 0, "Snow", "Hearts", "Stars", "Confetti")),
         draw { c, p ->
@@ -495,7 +495,7 @@ fun GenReg.eleventhFxB() {
         colors = listOf(col("base", "Base", 0xFF8B3A2E), col("snow", "Snow", 0xF0FFFFFF)), clip = false,
     )
     fx(
-        ModType.HOLO_PROJECTOR, "Hologram projector", L,
+        EffectType.HOLO_PROJECTOR, "Hologram projector", L,
         "Beamed up from a projector: see-through blue light, scan lines, flicker and the odd glitch.",
         listOf(amount("Flicker", 0.5f), f("lines", "Scan lines", 0f, 1f, 0.5f), b("base", "Projector", true), speed("Glitches / loop", 0, 8, 2), lineW(), lineSoft(), f("spacing", "Line spacing", 0.5f, 4f, 1f)),
         draw { c, p ->
@@ -530,7 +530,7 @@ fun GenReg.eleventhFxB() {
         colors = listOf(col("color", "Light", 0xFF4FE3FF)), clip = false,
     )
     fx(
-        ModType.TRACTOR_BEAM, "Tractor beam", E,
+        EffectType.TRACTOR_BEAM, "Tractor beam", E,
         "A flying saucer beams the element up, wobbling and stretching, then sets it back down.",
         listOf(f("lift", "Lift height", 0f, 1f, 0.5f, TrackHint.WIDTH), size("Saucer size", 0.4f), speed("Lifts / loop", 1, 4, 1), lineW(), lineSoft(), n("lights", "Saucer lights", 3, 12, 5, TrackHint.PLAIN)),
         draw { c, p ->
@@ -572,7 +572,7 @@ fun GenReg.eleventhFxB() {
 
     // ---- transitions -----------------------------------------------------------------------------------
     fx(
-        ModType.PORTAL, "Portal", T,
+        EffectType.PORTAL, "Portal", T,
         "A swirling portal opens underneath, the element rises out of it and it closes, then the other way round.",
         reveal(size("Portal size", 0.5f), ch("side", "Portal", 0, "Below", "Above")),
         draw { c, p ->
@@ -607,7 +607,7 @@ fun GenReg.eleventhFxB() {
         colors = listOf(col("c1", "Swirl 1", 0xFF7B2FFF), col("c2", "Swirl 2", 0xFF2EF5FF)), clip = false,
     )
     fx(
-        ModType.PUNCH_THROUGH, "Punch through", T,
+        EffectType.PUNCH_THROUGH, "Punch through", T,
         "Bursts through a paper wall, leaving a torn hole with curled flaps, then goes back behind it.",
         reveal(f("margin", "Paper margin", 0f, 1f, 0.4f, TrackHint.WIDTH), seed(), n("points", "Tear points", 6, 40, 18, TrackHint.PLAIN)),
         draw { c, p ->
@@ -641,7 +641,7 @@ fun GenReg.eleventhFxB() {
         colors = listOf(col("paper", "Paper", 0xFFF2E6CF)), anchor = "Center", clip = false,
     )
     fx(
-        ModType.RADAR_REVEAL, "Radar sweep", T,
+        EffectType.RADAR_REVEAL, "Radar sweep", T,
         "Revealed by a sweeping radar arm with a green afterglow, then swept away again.",
         reveal(f("glow", "Afterglow", 0f, 1f, 0.6f), n("arms", "Arms", 1, 6, 1, TrackHint.PLAIN)),
         recolor {
@@ -656,7 +656,7 @@ fun GenReg.eleventhFxB() {
         colors = listOf(col("color", "Glow", 0xFF39FF7A)), anchor = "Center",
     )
     fx(
-        ModType.EYE_BLINK, "Eye blink", K,
+        EffectType.EYE_BLINK, "Eye blink", K,
         "The view blinks like an eye: lids close from the top and bottom, then open again.",
         listOf(speed("Blinks / loop", 1, 6, 2), f("length", "Blink length", 0f, 1f, 0.4f), b("double", "Double blink", false), ch("way", "Lids close", 0, "From top and bottom", "From the sides")),
         draw { c, p ->
@@ -693,7 +693,7 @@ fun GenReg.eleventhFxB() {
         colors = listOf(col("color", "Lids", 0xFF000000)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.SHREDDER, "Shredder", T,
+        EffectType.SHREDDER, "Shredder", T,
         "Fed into a paper shredder: it slides down and comes out in strips, then comes back up whole.",
         reveal(n("strips", "Strips", 4, 40, 14, TrackHint.PLAIN), seed(),
             f("spread", "Strips fan out", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("curl", "Strips curl", 0f, 5f, 1f, TrackHint.NOISE, "×%.2f"), f("cut", "Space between strips", 0f, 0.8f, 0.12f, TrackHint.WIDTH)),
@@ -716,7 +716,7 @@ fun GenReg.eleventhFxB() {
         clip = false,
     )
     fx(
-        ModType.FLIP_TILES, "Flip tiles", T,
+        EffectType.FLIP_TILES, "Flip tiles", T,
         "Appears on a grid of tiles that flip over one after another, then flip away again.",
         reveal(n("tiles", "Tiles across", 2, 16, 6, TrackHint.PLAIN), ch("order", "Order", 0, "Diagonal", "Random", "From the center", "Rows", "Columns"), seed()),
         warp {
@@ -744,7 +744,7 @@ fun GenReg.eleventhFxB() {
         clip = false,
     )
     fx(
-        ModType.CRUMBLE_PILE, "Crumble", T,
+        EffectType.CRUMBLE_PILE, "Crumble", T,
         "Crumbles into grains that fall and pile up at the bottom, then jump back into place.",
         reveal(size("Grain size", 0.2f), seed(),
             f("scatter", "Scatter", 0f, 30f, 3f, TrackHint.WIDTH, "%.1f"), ch("order", "Crumbles", 0, "All over", "From the top", "From the bottom", "From the left")),
@@ -780,14 +780,14 @@ fun GenReg.eleventhFxB() {
         clip = false,
     )
     fx(
-        ModType.FLOCK_AWAY, "Flock away", T,
+        EffectType.FLOCK_AWAY, "Flock away", T,
         "Breaks up into a flock of birds or butterflies that fly off, then come back and settle into the element.",
         reveal(n("count", "Birds", 5, 80, 30, TrackHint.PLAIN), ch("kind", "Becomes", 0, "Birds", "Butterflies", "Leaves"), seed()),
         draw { c, p ->
             val f = rev.first
             if (f >= 0.999f) { lay(c, p); return@draw true }
             val g = 1f - f
-            val px = picture { cc, pp -> lay(cc, pp) }
+            val px = layerPixels()
             val sc = max(2f, u * 0.04f)
             for (y in 0 until h) for (x in 0 until w) {
                 val i = y * w + x; val v = px[i]; if (A(v) == 0) continue
@@ -796,7 +796,7 @@ fun GenReg.eleventhFxB() {
             }
             val bmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             c.drawBitmap(bmp, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
-            val src = picture { cc, pp -> lay(cc, pp) }
+            val src = layerPixels()
             val kind = i("kind"); val bfly = kind == 1; val path = Path()
             for (k in 0 until i("count")) {
                 var ox = cx; var oy = cy; var oc = 0
@@ -836,7 +836,7 @@ fun GenReg.eleventhFxB() {
         clip = false,
     )
     fx(
-        ModType.TORN_HALF, "Torn in half", T,
+        EffectType.TORN_HALF, "Torn in half", T,
         "Ripped in two down a jagged tear; the halves fall apart, then come back together.",
         reveal(f("gap", "Gap", 0f, 1f, 0.5f, TrackHint.WIDTH), ang("angle", "Tear angle", 8f), seed(), f("jag", "Jaggedness", 0f, 3f, 1f), n("teeth", "Teeth", 4, 48, 16, TrackHint.PLAIN)),
         draw { c, p ->
@@ -871,7 +871,7 @@ fun GenReg.eleventhFxB() {
 
     // ---- lens ------------------------------------------------------------------------------------------
     fx(
-        ModType.LENS_DIRT, "Lens dirt", F,
+        EffectType.LENS_DIRT, "Lens dirt", F,
         "Smudges and specks on the lens that light up near bright parts of the picture.",
         listOf(amount(def = 0.7f), size("Smudge size", 0.5f), f("threshold", "Only bright", 0f, 1f, 0.5f), seed(),
             f("specks", "Specks", 0f, 2f, 0.7f, TrackHint.OPACITY), f("scratch", "Fine scratches", 0f, 1f, 0f, TrackHint.OPACITY)),
@@ -903,7 +903,7 @@ fun GenReg.eleventhFxB() {
         colors = listOf(col("color", "Glow", 0xFFFFE7C2)), clip = false,
     )
     fx(
-        ModType.STEAMY_GLASS, "Steamy glass", F,
+        EffectType.STEAMY_GLASS, "Steamy glass", F,
         "Seen through a fogged-up pane; a hand wipes a clear streak across it and it slowly fogs up again (Wipes: how often).",
         listOf(amount("Fog", 0.75f), f("blur", "Blur", 0f, 1f, 0.6f), f("drops", "Clear drops", 0f, 1f, 0.4f), speed("Wipes / loop", 0, 4, 1), seed(),
             ch("mark", "Wiped clear", 0, "A streak", "Heart", "Star", "Ring").copy(visible = { k -> k("speed") > 0f }), f("band", "Wiped size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> k("speed") > 0f }), f("wipeY", "Wiped at height", 0f, 1f, 0.5f, TrackHint.HEIGHT).copy(visible = { k -> k("speed") > 0f })),

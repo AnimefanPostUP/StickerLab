@@ -12,7 +12,7 @@ import com.subspace.stickerlab.data.GNode
 
 /** A socket's type (docs §1.1). ANY: takes the type of what is linked (Reroute). */
 enum class ST { FLOAT, VECTOR, COLOR, IMAGE, ANY,
-    /** A 2D placement (move, turn, scale, lean) as six numbers ([NB.mat]), from a Motion stack. */
+    /** A 2D placement (move, turn, scale, lean) as six numbers ([NB.mat]), from a Motions node. */
     MATRIX }
 
 /** What an unlinked input uses instead of a value of its own. */
@@ -62,6 +62,8 @@ class NodeDef(
     val outLabel: ((key: String, prop: (String) -> Int) -> String?)? = null,
     /** Number inputs whose own value 0 switches something off that is left out of the shader then ([NB.off]): the plan depends on whether they are 0. */
     val zero: List<String> = emptyList(),
+    /** Only for graphs that have it already: not offered in the menus. */
+    val old: Boolean = false,
     val build: NB.() -> Unit,
 ) {
     fun input(key: String) = ins.firstOrNull { it.key == key }
@@ -93,6 +95,10 @@ abstract class NB(val ir: Ir, val node: GNode) {
     abstract fun uni(key: String): Int
     abstract fun prop(key: String): Int
     abstract fun linked(key: String): Boolean
+    /** How many values vector input [key] has ([NodeWidths.input]): 2, 3 or 4 (only then its W counts). */
+    abstract fun width(key: String): Int
+    /** How many values the Swizzle node gives. */
+    abstract fun swizzleWidth(): Int
     /** The image of a field (a stage of its own, see docs §3.3). */
     abstract fun bake(c: V): Int
     /** [img] blurred by [rx] / [ry] px (uniform values). */
@@ -194,8 +200,8 @@ abstract class NB(val ir: Ir, val node: GNode) {
 object NodeDsl {
     fun fIn(key: String, label: String, def: Float = 0f, min: Float = -1e4f, max: Float = 1e4f, step: Float = 0.01f, uniform: Boolean = false, hidden: Boolean = false) =
         Sock(key, label, ST.FLOAT, floatArrayOf(def, 0f, 0f), min = min, max = max, step = step, uniformOnly = uniform, hidden = hidden)
-    fun vIn(key: String, label: String, x: Float = 0f, y: Float = 0f, z: Float = 0f, implicit: Implicit = Implicit.NONE) =
-        Sock(key, label, ST.VECTOR, floatArrayOf(x, y, z), implicit = implicit)
+    fun vIn(key: String, label: String, x: Float = 0f, y: Float = 0f, z: Float = 0f, implicit: Implicit = Implicit.NONE, w: Float = 0f) =
+        Sock(key, label, ST.VECTOR, floatArrayOf(x, y, z, w), implicit = implicit)
     fun cIn(key: String, label: String, def: Long = 0xFF808080, implicit: Implicit = Implicit.NONE, hidden: Boolean = false) =
         Sock(key, label, ST.COLOR, defColor = def.toInt(), implicit = implicit, hidden = hidden)
     fun iIn(key: String = "image", label: String = "Image") = Sock(key, label, ST.IMAGE, implicit = Implicit.ELEMENT)
@@ -214,15 +220,28 @@ object NodeDsl {
 
 /** Every node, by id. */
 object NodeLib {
-    val all: List<NodeDef> by lazy { NodeLib1.defs + TextureNodes.defs + NodeLib2.defs + EffectNodes.defs + MotionNodes.defs + FloatCurve.defs + ExtraNodes.defs + DataNodes.defs + ShaderNode.defs + CodeFn.defs }
-    private val byId: Map<String, NodeDef> by lazy { all.associateBy { it.id } }
+    private val defs: List<NodeDef> by lazy { (NodeLib1.defs + TextureNodes.defs + NodeLib2.defs + EffectNodes.defs + MotionNodes.defs + FloatCurve.defs + ExtraNodes.defs + DataNodes.defs + ShaderNode.defs + CodeFn.defs).map { carrying(it) } }
+
+    /** Setting of the nodes that give a color and its alpha: the color has the alpha in it (as ever), or is opaque. On the card it is a switch at the Alpha output. */
+    const val CARRY = "color_alpha"
+
+    private fun carrying(d: NodeDef): NodeDef {
+        if (d.output("color")?.type != ST.COLOR || d.output("alpha")?.type != ST.FLOAT) return d
+        return NodeDef(d.id, d.label, d.cat, d.desc, d.ins, d.outs, d.props + NodeDsl.toggle(CARRY, "Alpha in Color", true), d.shown, d.outLabel, d.zero, d.old) {
+            d.build(this)
+            if (prop(CARRY) == 0) outs["color"]?.let { whole -> outs["color"] = lazy { whole.value.let { V(it.x, it.y, it.z, c(1f)) } } }
+        }
+    }
+    private val byId: Map<String, NodeDef> by lazy { defs.associateBy { it.id } }
+    /** What there is to add. */
+    val all: List<NodeDef> by lazy { defs.filter { !it.old } }
 
     fun def(id: String): NodeDef? = byId[id]
 
     /** Node [n]'s definition: its type's, or a Math stack's own (its steps' sockets and settings, [MathStack]). */
     fun of(n: GNode): NodeDef? = when {
         n.type in MathStack.TYPES && n.steps.isNotEmpty() -> MathStack.def(n.type, n.steps)
-        // an Effect stack: a socket for every number value of its effects ([EffectDrives])
+        // an Effects node: a socket for every number value of its effects ([EffectDrives])
         n.type == EFFECTS && n.mods.isNotEmpty() -> EffectDrives.def(n) ?: def(n.type)
         // a Shader node: the uniforms of its shader as sockets ([ShaderNode])
         n.type == ShaderNode.TYPE && n.shader != null -> ShaderNode.def(n.shader)
@@ -250,7 +269,7 @@ object NodeLib {
     const val REROUTE = "reroute"
     /** The Preview node: what is linked into it is shown alone (made by tapping an output's socket). */
     const val VIEWER = "viewer"
-    /** The Effect stack node: an effect stack of its own run on an image ([com.subspace.stickerlab.data.GNode.mods]). */
+    /** The Effects node: an effect stack of its own run on an image ([com.subspace.stickerlab.data.GNode.mods]). */
     const val EFFECTS = "effects"
     const val COLOR_RAMP = "color_ramp"
     const val PICTURE = "picture"
@@ -378,24 +397,39 @@ object NodeLib1 {
                 outF("alpha") { here(im).w }
             },
             NodeDef(
-                com.subspace.stickerlab.data.Grabs.STORE, "Grab pass", NodeCat.SPECIAL,
-                "Stores the image it gets under a name, for Grab texture nodes anywhere in the scene: other effects, other elements, the camera. The image also passes through; it need not reach the Output, and the element may be hidden. Take: the image alone, or on top of everything drawn below its element (the whole frame; it still passes through alone). " +
-                    "Picture of: this frame, the last frame (Frames apart: how many frames ago), or all previous frames of the loop on top of each other (every how manieth; Older ones fade: 10 = the oldest is gone). Read by the same element before it is stored, the last frame echoes itself.",
+                com.subspace.stickerlab.data.Grabs.STORE, "Grab write", NodeCat.SPECIAL,
+                "Stores the image it gets under a name (Grab pass), for Grab read nodes anywhere in the scene: other effects, other elements, the camera. The image also passes through; it need not reach the Output, and the element may be hidden. Take: the image alone, or on top of everything drawn below its element (the whole frame; it still passes through alone). " +
+                    "From: the image linked into it, or the picture as it was before this Node effect: the element alone, or everything drawn before (the layers below with the element over them), which it also gives out as its image. Picture of: this frame, the last frame (Frames apart: how many frames ago), or all previous frames of the loop on top of each other (every how manieth; Older ones fade: 10 = the oldest is gone). Read by the same element before it is stored, the last frame echoes itself.",
                 listOf(iIn()), listOf(iOut()),
-                listOf(choice(com.subspace.stickerlab.data.Grabs.BELOW, "Take", 0, "Element only", "With layers below"),
+                listOf(Prop(com.subspace.stickerlab.data.Grabs.FROM, "From", 0, com.subspace.stickerlab.data.Grabs.FROMS),
+                    choice(com.subspace.stickerlab.data.Grabs.BELOW, "Take", 0, "Element only", "With layers below"),
                     Prop(com.subspace.stickerlab.data.Grabs.WHEN, "Picture of", 0, com.subspace.stickerlab.data.Grabs.WHENS),
                     count(com.subspace.stickerlab.data.Grabs.APART, "Frames apart", 1, 1, 60),
                     count(com.subspace.stickerlab.data.Grabs.FADE, "Older ones fade", 0, 0, 10)),
+                shown = { p -> if (p(com.subspace.stickerlab.data.Grabs.FROM) == com.subspace.stickerlab.data.Grabs.FROM_INPUT) setOf("image") else emptySet() },
             ) {
-                outImg("image") { img("image") }
+                outImg("image") {
+                    when (prop(com.subspace.stickerlab.data.Grabs.FROM)) {
+                        com.subspace.stickerlab.data.Grabs.FROM_ELEMENT -> layerImg()
+                        com.subspace.stickerlab.data.Grabs.FROM_ALL -> {
+                            val bg = here(ir.image(ImgSrc.Grab(com.subspace.stickerlab.data.Grabs.BEFORE, 0)))
+                            val fg = here(layerImg())
+                            val ba = ir.mul(bg.w, ir.sub(c(1f), fg.w))
+                            val a = ir.add(fg.w, ba)
+                            fun ch(x: Int, y: Int) = ir.div(ir.add(ir.mul(x, fg.w), ir.mul(y, ba)), a)
+                            bake(V(ch(fg.x, bg.x), ch(fg.y, bg.y), ch(fg.z, bg.z), a))
+                        }
+                        else -> img("image")
+                    }
+                }
             },
             NodeDef(
-                com.subspace.stickerlab.data.Grabs.READ, "Grab texture", NodeCat.SPECIAL,
-                "The image a Grab pass of this name stored, as a texture. Place: where it is in the frame, or fitted to this element's box (from where the source is at rest, so its motion is seen; held still: without its own motion).",
+                com.subspace.stickerlab.data.Grabs.READ, "Grab read", NodeCat.SPECIAL,
+                "The image a Grab write of this name stored, as a texture (Grab texture). Place: where it is in the frame, or fitted to this element's box (from where the source is at rest, so its motion is seen; held still: without its own motion).",
                 emptyList(), listOf(iOut(), cOut("color", "Color"), fOut("alpha", "Alpha")),
                 listOf(Prop("place", "Place", 0, com.subspace.stickerlab.data.Grabs.PLACES)),
             ) {
-                if (node.ref.isEmpty()) error("Pick a grab pass")
+                if (node.ref.isEmpty()) error("Pick a grab write")
                 val im = ir.image(ImgSrc.Grab(node.ref, prop("place")))
                 outImg("image") { im }
                 out("color") { here(im) }

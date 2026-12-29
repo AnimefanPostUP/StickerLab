@@ -7,7 +7,7 @@ import android.graphics.Path
 import com.subspace.stickerlab.data.ParamPick
 import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.data.ShapePicks
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -23,29 +23,29 @@ object OwnShape {
     private val now = ThreadLocal<Now?>()
 
     /** [mods] with every picked shape turned into what the effects can draw. */
-    fun ready(mods: List<VisualMod>): List<VisualMod> = if (mods.none { picked(it) != null }) mods else mods.map(::ready)
+    fun ready(mods: List<Effect>): List<Effect> = if (mods.none { picked(it) != null }) mods else mods.map(::ready)
 
-    private fun picked(m: VisualMod): Int? {
+    private fun picked(m: Effect): Int? {
         // (cheap for the many effects without: nothing is looked up unless a value is that large)
         if (m.params.none { it.value >= ParamPick.BASE }) return null
         val k = ShapePicks.of(m.type) ?: return null
         return if (k.mark.isEmpty()) null else ParamPick.of(m.p(k.key))
     }
 
-    private fun ready(m: VisualMod): VisualMod {
+    private fun ready(m: Effect): Effect {
         val id = picked(m) ?: return m
         val k = ShapePicks.of(m.type)!!
         return m.copy(params = m.params + (k.key to k.via.toFloat()) + (ID to id.toFloat()))
     }
 
     /** [draw] with the shape of [m] (of [ready]) in place of its hearts or stars. */
-    internal inline fun <T> during(m: VisualMod, draw: () -> T): T {
+    internal inline fun <T> during(m: Effect, draw: () -> T): T {
         val id = m.params[ID] ?: return draw()
         val was = swap(id, m)
         try { return draw() } finally { put(was) }
     }
 
-    @PublishedApi internal fun swap(id: Float, m: VisualMod): Any? { val was = now.get(); now.set(Now(Math.round(id), ShapePicks.of(m.type)?.mark ?: "heart")); return was }
+    @PublishedApi internal fun swap(id: Float, m: Effect): Any? { val was = now.get(); now.set(Now(Math.round(id), ShapePicks.of(m.type)?.mark ?: "heart")); return was }
     @PublishedApi internal fun put(was: Any?) { now.set(was as Now?) }
 
     /** Puts the picked shape into [path] in place of a [mark] of radius [r]; false = none is picked: draw the mark. */
@@ -67,7 +67,7 @@ object OwnShape {
 
     /** The outline of particle shape [id] at radius 1 around 0,0 (holes run the other way round). */
     fun outline(id: Int): Path = outlines.getOrPut(id) {
-        val i = if (id in ParticleSpecs.SHAPES.indices && id != ParticleSpecs.SHAPE_STICKER) id else 0
+        val i = if (id in ParticleSpecs.SHAPES.indices && id != ParticleSpecs.SHAPE_IMAGE) id else 0
         val was = now.get()
         // (the particles' own heart is drawn with the functions this replaces)
         now.set(null)

@@ -2,9 +2,9 @@ package com.subspace.stickerlab.ui.editor
 
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeDefaults
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,15 +32,15 @@ class PinnedFieldTest : RealEditor() {
         while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
         val vm = androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java]
         prefs.update { it.copy(nodeHeight = 0.9f) }
-        val fx = VisualMod.create(ModType.GLOW).copy(id = "in")
+        val fx = Effect.create(EffectType.GLOW).copy(id = "in")
         com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(fx), true)
         val g = NodeDefaults.graph.let { it.copy(nodes = it.nodes + GNode("q1", "noise", 20f, 160f) + GNode("q2", "glare", 200f, 220f) + GNode("q3", NodeLib.EFFECTS, 420f, 60f, mods = listOf(fx))) }
-        vm.editSel { e -> e.copy(mods = listOf(VisualMod.create(ModType.NODE_FX).copy(id = "nx", graph = g))) }; idle(20)
+        vm.editSel { e -> e.copy(mods = listOf(Effect.create(EffectType.NODE_FX).copy(id = "nx", graph = g))) }; idle(20)
         click("Edit nodes"); idle(30); click("Fit all"); idle(30)
         val none = shot("pin0.png")
         val el = vm.ui.value.selected!!.id
         val keys = (g.nodes.filter { it.type != NodeLib.OUTPUT }.mapNotNull { n -> exposable(g, n) { _, _ -> 0 }.takeIf { n.id != "q3" }?.lastOrNull()?.first } + g.nodes.filter { it.id == "q2" }.flatMap { n -> exposable(g, n) { _, _ -> 0 }.map { it.first }.filter { "tint" in it } } +
-            StackPin.key("in", fx.spec.params.first().key, color = false)).distinct()
+            StackInput.key("in", fx.spec.params.first().key, color = false)).distinct()
         var before = none
         for (k in keys) {
             vm.toggleNodeExposed(el, "nx", k); idle(20)

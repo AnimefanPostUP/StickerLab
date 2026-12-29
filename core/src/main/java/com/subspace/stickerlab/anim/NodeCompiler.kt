@@ -63,9 +63,9 @@ class NodePlan(
     val depth: Int = -1,
     /** The Output's Depth shift when it differs from pixel to pixel: the camera sees the element in slices ([DepthSlices]). */
     val sliced: Sliced? = null,
-    /** The image each Grab pass node stores, by node id. */
+    /** The image each Grab write node stores, by node id. */
     val grabs: Map<String, Int> = emptyMap(),
-    /** The first of the stages only grab passes need (not the result): run only when one of them is read. */
+    /** The first of the stages only grab writes need (not the result): run only when one of them is read. */
     val grabStages: Int = Int.MAX_VALUE,
     /** Other nodes' results as the preview shows them, by node id: a field, or (≥ 0) an image as it is ([NodeViews]). */
     val views: Map<String, Pair<V, Int>> = emptyMap(),
@@ -130,7 +130,7 @@ class NodePlan(
         return stages.filterIndexed { i, _ -> need[i] }
     }
 
-    /** The stages to run ([withGrabs]: those only grab passes need, too; [slice]: those of the slices' depth). */
+    /** The stages to run ([withGrabs]: those only grab writes need, too; [slice]: those of the slices' depth). */
     fun run(withGrabs: Boolean, slice: Boolean = false): List<NodeStage> {
         val n = if (withGrabs) stages.size else minOf(stages.size, if (sliced == null || slice) grabStages else sliced.stages)
         return if (n == stages.size) stages else stages.subList(0, n)
@@ -241,6 +241,7 @@ object NodeCompiler {
         val built = HashMap<String, NB>()
         val bakes = HashMap<String, Int>()
         val loops = loopLinks(g)
+        val widths = NodeWidths(g, propOf)
         val nodes = g.nodes.associateBy { it.id }
 
         fun err(node: String, msg: String) { if (node !in errors) errors[node] = msg }
@@ -283,16 +284,18 @@ object NodeCompiler {
             if (out.type == ST.MATRIX) return b.def.ins.firstOrNull { it.type == ST.MATRIX }?.let { Out.M(b.mat(it.key)) }
             if (out.type == ST.IMAGE) return b.def.ins.firstOrNull { it.type == ST.IMAGE }?.let { Out.I(b.img(it.key)) }
             val s = b.def.ins.firstOrNull { it.type == out.type && !it.hidden } ?: b.def.ins.firstOrNull { it.type != ST.IMAGE && !it.hidden } ?: return null
-            return Out.F(out.type, convert(Out.F(s.type, b.inp(s.key)), out.type, b))
+            return Out.F(out.type, convert(Out.F(s.type, b.inp(s.key)), out.type, b, s.type == ST.VECTOR && b.width(s.key) == 4))
         }
 
-        fun toColor(type: ST, v: V): V = when (type) {
+        /** [four]: a vector's W is its alpha. */
+        fun toColor(type: ST, v: V, four: Boolean = false): V = when (type) {
             ST.FLOAT -> V(v.x, v.x, v.x, ir.c(1f))
-            ST.VECTOR -> V(v.x, v.y, v.z, ir.c(1f))
+            ST.VECTOR -> V(v.x, v.y, v.z, if (four) v.w else ir.c(1f))
             else -> v
         }
 
-        fun convert(o: Out, to: ST, at: NB): V {
+        /** [four]: into a vector of 4 values, or from one into a color: the fourth goes along (else it is 1). */
+        fun convert(o: Out, to: ST, at: NB, four: Boolean = false): V {
             val (type, v) = when (o) {
                 is Out.I -> ST.COLOR to at.here(o.img)
                 is Out.F -> o.type to o.v
@@ -306,10 +309,10 @@ object NodeCompiler {
                     else -> V.all(v.x)
                 }
                 ST.VECTOR -> when (type) {
-                    ST.FLOAT -> V(v.x, v.x, v.x, ir.c(1f))
-                    else -> V(v.x, v.y, v.z, ir.c(1f))
+                    ST.FLOAT -> V(v.x, v.x, v.x, if (four) v.x else ir.c(1f))
+                    else -> V(v.x, v.y, v.z, if (four) v.w else ir.c(1f))
                 }
-                ST.COLOR -> toColor(type, v)
+                ST.COLOR -> toColor(type, v, four)
                 else -> v
             }
         }
@@ -321,12 +324,24 @@ object NodeCompiler {
 
             override fun linked(key: String) = link(node.id, key) != null
 
+            override fun width(key: String) = widths.input(node, key)
+
+            override fun swizzleWidth() = widths.swizzle(node.id)
+
             override fun inp(key: String): V = memo.getOrPut(key) {
                 val s = def.input(key) ?: return@getOrPut V.all(c(0f))
                 val l = link(node.id, key)
                 if (l != null) {
                     val o = outputOf(l.from, l.out)
-                    if (o != null) return@getOrPut convert(o, s.type, this)
+                    if (o != null) return@getOrPut convert(
+                        o, s.type, this,
+                        when {
+                            s.type == ST.COLOR -> widths.four(node.id, key)
+                            // (a vector of fewer values than the input has no W: 1)
+                            s.type == ST.VECTOR && width(key) == 4 -> o !is Out.F || o.type != ST.VECTOR || widths.output(l.from, l.out) == 4
+                            else -> false
+                        },
+                    )
                 }
                 own(s)
             }
@@ -340,8 +355,11 @@ object NodeCompiler {
                         Implicit.UV -> uv()
                         Implicit.OBJECT -> obj()
                         // set as one number (the card's settings): x, y and z all take it
-                        else -> if (node.ints[NodeGraph.SINGLE + s.key] == true) ir.input(InSrc.Param("$k.x", s.def[0])).let { v -> ir.vec(v, v, v) }
-                        else ir.vec(ir.input(InSrc.Param("$k.x", s.def[0])), ir.input(InSrc.Param("$k.y", s.def[1])), ir.input(InSrc.Param("$k.z", s.def[2])))
+                        else -> if (node.ints[NodeGraph.SINGLE + s.key] == true) ir.input(InSrc.Param("$k.x", s.def[0])).let { v -> V(v, v, v, if (width(s.key) == 4) v else c(1f)) }
+                        else V(
+                            ir.input(InSrc.Param("$k.x", s.def[0])), ir.input(InSrc.Param("$k.y", s.def[1])), ir.input(InSrc.Param("$k.z", s.def[2])),
+                            if (width(s.key) == 4) ir.input(InSrc.Param("$k.w", s.def.getOrElse(3) { 0f })) else c(1f),
+                        )
                     }
                     ST.COLOR -> if (s.implicit == Implicit.ELEMENT_COLOR) here(layerImg()) else
                         V(ir.input(InSrc.ColorCh(k, 0, s.defColor)), ir.input(InSrc.ColorCh(k, 1, s.defColor)), ir.input(InSrc.ColorCh(k, 2, s.defColor)), ir.input(InSrc.ColorCh(k, 3, s.defColor)))
@@ -353,7 +371,7 @@ object NodeCompiler {
                 val l = link(node.id, key)
                 val o = l?.let { outputOf(it.from, it.out) }
                 if (o is Out.M) return o.m
-                if (o != null) err(node.id, "${def.input(key)?.label ?: key} takes a matrix (from a Motion stack)")
+                if (o != null) err(node.id, "${def.input(key)?.label ?: key} takes a matrix (from a Motions node)")
                 return intArrayOf(c(1f), c(0f), c(0f), c(0f), c(1f), c(0f))
             }
 
@@ -362,7 +380,7 @@ object NodeCompiler {
                 return when (val o = outputOf(l.from, l.out)) {
                     is Out.M -> layerImg()
                     is Out.I -> o.img
-                    is Out.F -> bakes.getOrPut("${l.from}.${l.out}") { bake(toColor(o.type, o.v)) }
+                    is Out.F -> bakes.getOrPut("${l.from}.${l.out}") { bake(toColor(o.type, o.v, widths.output(l.from, l.out) == 4)) }
                     null -> layerImg()
                 }
             }
@@ -541,10 +559,10 @@ object NodeCompiler {
                     }
                 }
             }
-            // the grab passes, so what they store can be copied while the effect is drawn
+            // the grab writes, so what they store can be copied while the effect is drawn
             val grabStages = stages.size
             val grabs = HashMap<String, Int>()
-            for (n in g.nodes) if (n.type == com.subspace.stickerlab.data.Grabs.STORE && !n.muted) runCatching { nb(n)?.img("image") }.getOrNull()?.let { grabs[n.id] = it }
+            for (n in g.nodes) if (n.type == com.subspace.stickerlab.data.Grabs.STORE && !n.muted) (runCatching { outputOf(n.id, "image") }.getOrNull() as? Out.I)?.let { grabs[n.id] = it.img }
             return NodePlan(ir, stages.toList(), out, outImg, errors, repeat, firstOnTop, mix, depth, sliced, grabs, grabStages, views)
         }
 

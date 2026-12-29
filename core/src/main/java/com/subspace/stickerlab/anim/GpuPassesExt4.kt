@@ -5,7 +5,7 @@ import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
@@ -40,8 +40,8 @@ float cl1(float v) { return clamp(v, 0.0, 1.0); }
     float4 s = here(p);
     if (none(s)) return half4(0);"""
 
-    val PORTS: Map<ModType, Port> = mapOf(
-        ModType.CHARCOAL_SMUDGE to p("""
+    val PORTS: Map<EffectType, Port> = mapOf(
+        EffectType.CHARCOAL_SMUDGE to p("""
 $SKIP
     float tone = 0.0;
     for (int k = -2; k <= 2; k++) tone += lb(tr(x + A.z * float(k)), tr(y + A.w * float(k)), B.z);
@@ -55,7 +55,7 @@ $SKIP
             f4("B", max(1f, g.u * 0.005f * g.p("grain")), g.sp.toFloat(), max(1, (g.u * 0.003f).toInt()).toFloat(), g.p("edges"))
             color4("ink", g.col("ink")); color4("pap", g.col("paper"))
         },
-        ModType.PASTEL_CHALK to p("""
+        EffectType.PASTEL_CHALK to p("""
 $SKIP
     float fine = ghash(floor(x / A.x), floor(y / A.x), B.z);
     float rx = x * A.z + y * A.w; float ry = -x * A.w + y * A.z;
@@ -69,7 +69,7 @@ $SKIP
             f4("B", g.p("length"), g.p("dust"), kStep(g).toFloat())
             color4("pap", g.col("paper"))
         },
-        ModType.WATERCOLOR_BLOOM to p("""
+        EffectType.WATERCOLOR_BLOOM to p("""
     float ox = (${ln("x / A.z", "y / A.z", "A.w", "1.2", 0)} - 0.5) * 2.0 * A.x;
     float oy = (${ln("x / A.z", "y / A.z", "A.w", "1.2", 1)} - 0.5) * 2.0 * A.x;
     float4 s = smp(x + 0.5 + ox, y + 0.5 + oy);
@@ -86,7 +86,7 @@ $SKIP
             f4("B", g.amt)
             color4("pap", g.col("paper"))
         },
-        ModType.GOUACHE_FLAT to p("""
+        EffectType.GOUACHE_FLAT to p("""
 $SKIP
     float rx = x * A.z + y * A.w; float ry = -x * A.w + y * A.z;
     float lt = (gnoise(rx / (A.x * 14.0), ry / (A.x * 0.9), 3.0) - 0.5) * A.y * 0.2;
@@ -97,7 +97,7 @@ $SKIP
             f4("A", max(1f, g.u * 0.005f * g.p("brush")), g.p("ridges"), cos(a), sin(a))
             f4("B", g.i("levels").toFloat(), g.p("satur"))
         },
-        ModType.ACRYLIC_IMPASTO to p("""
+        EffectType.ACRYLIC_IMPASTO to p("""
 $SKIP
     float xl = hAcr(x - 1.0, y); float xr = hAcr(x + 1.0, y); float yu = hAcr(x, y - 1.0); float yd = hAcr(x, y + 1.0);
     float nx = (xl - xr) * A.x * 0.5; float ny = (yu - yd) * A.x * 0.5;
@@ -117,7 +117,7 @@ float hAcr(float x, float y) {
             f4("A", 6f + g.amt * 40f, max(1.5f, g.u * (0.004f + 0.012f * g.p("brush"))), cos(a), sin(a))
             f4("B", g.p("light"), max(1, (g.u * 0.002f).toInt()).toFloat(), g.p("gloss"), g.p("length"))
         },
-        ModType.PALETTE_KNIFE to p("""
+        EffectType.PALETTE_KNIFE to p("""
 $SKIP
     float rx = x * A.x + y * A.y; float ry = -x * A.y + y * A.x;
     float band = floor(ry / A.z); float ho = ghash(band, 1.0, 3.0);
@@ -134,7 +134,7 @@ $SKIP
             f4("A", cos(a), sin(a), max(3f, g.u * (0.015f + 0.06f * g.p("band"))), max(6f, g.u * (0.05f + 0.25f * g.p("size"))))
             f4("B", g.p("vary"), g.p("bare"))
         },
-        ModType.PEN_INK_STIPPLE to p("""
+        EffectType.PEN_INK_STIPPLE to p("""
 $SKIP
     float ix = floor(x / A.x); float iy = floor(y / A.x);
     float inkv = 0.0;
@@ -155,7 +155,7 @@ $SKIP
             f4("B", kStep(g).toFloat(), g.i("shape").toFloat(), b(g.i("own") == 1))
             color4("ink", g.col("ink")); color4("pap", g.col("paper"))
         },
-        ModType.BALLPOINT_SCRIBBLE to p("""
+        EffectType.BALLPOINT_SCRIBBLE to p("""
 $SKIP
     float dark = cl1((1.0 - lb(x, y, B.z)) * (0.6 + A.w));
     float inkv = 0.0;
@@ -178,7 +178,7 @@ $SKIP
             f4("C", b(g.i("own") == 1))
             color4("ink", g.col("ink")); color4("pap", g.col("paper"))
         },
-        ModType.MARKER_BLEED to p("""
+        EffectType.MARKER_BLEED to p("""
     float ox = (gnoise(x / A.w, y / A.w, 1.0) - 0.5) * 2.0 * A.x;
     float oy = (gnoise(x / A.w + 9.0, y / A.w, 2.0) - 0.5) * 2.0 * A.x;
     float4 s = smp(x + 0.5 + ox, y + 0.5 + oy);
@@ -196,7 +196,7 @@ $SKIP
             f4("B", g.i("levels").toFloat(), g.p("edge"), cos(a), sin(a))
             f4("C", g.p("wide"))
         },
-        ModType.CRAYON_WAX to p("""
+        EffectType.CRAYON_WAX to p("""
 $SKIP
     float rx = x * A.z + y * A.w; float ry = -x * A.w + y * A.z;
     float tooth = gnoise(rx / (A.x * 12.0 * B.z), ry / A.x, 4.0 + B.x) * 0.55 + ghash(floor(x / A.x), floor(y / A.x), B.x) * 0.45;
@@ -208,7 +208,7 @@ $SKIP
             f4("B", kStep(g).toFloat(), g.p("grain"), g.p("length"))
             color4("pap", g.col("paper"))
         },
-        ModType.SPRAY_PAINT_FADE to p("""
+        EffectType.SPRAY_PAINT_FADE to p("""
     float rr = A.x;
     float sa = 0.0; float3 sc = float3(0.0);
     for (int q = 0; q < 9; q++) {
@@ -243,7 +243,7 @@ $SKIP
             f4("B", max(1.5f, g.u * 0.004f * g.p("size")))
             val a = rad(g, g.p("angle")); f4("C", cos(a), sin(a))
         },
-        ModType.LINOCUT_PRINT to p("""
+        EffectType.LINOCUT_PRINT to p("""
 $SKIP
     float v = lb(x, y, B.x) + (${fb("x / A.z", "y / A.z", 1)} - 0.5) * A.y * 0.6;
     float d = C.y > 0.5 ? v - A.x : A.x - v;
@@ -260,7 +260,7 @@ $SKIP
             f4("C", g.p("carve"), b(g.i("invert") == 1))
             color4("ink", g.col("ink")); color4("pap", g.col("paper"))
         },
-        ModType.ETCHING_PLATE to p("""
+        EffectType.ETCHING_PLATE to p("""
 $SKIP
     float L = lb(x, y, B.y);
     float tone = cl1((1.0 - L) * (0.7 + A.w * 0.8));
@@ -281,7 +281,7 @@ $SKIP
             f4("B", g.i("layers").coerceIn(1, 3).toFloat(), max(1, (g.u * 0.002f).toInt()).toFloat(), g.p("thick"))
             color4("ink", g.col("ink")); color4("pap", g.col("paper"))
         },
-        ModType.UKIYOE_PRINT to p("""
+        EffectType.UKIYOE_PRINT to p("""
     float4 s0 = here(p);
     if (none(s0)) return half4(0);
     float4 s = smp(x + 0.5 - A.w, y + 0.5 + A.w * 0.5);
@@ -297,7 +297,7 @@ $SKIP
             color4("deep", g.col("deep"))
             color4("ink", g.col("outline")); color4("pap", g.col("paper"))
         },
-        ModType.FRESCO_PLASTER to p("""
+        EffectType.FRESCO_PLASTER to p("""
 $SKIP
     float mott = ${fb("x / (u * 0.05)", "y / (u * 0.05)", 2)};
     float3 c = mix(sat(s.rgb, 0.75), pl.rgb, cl1(A.x * 0.55 + (mott - 0.5) * 0.3 * A.x * B.y));
@@ -312,7 +312,7 @@ $SKIP
             f4("B", g.p("chips"), g.p("mottle"))
             color4("pl", g.col("plaster"))
         },
-        ModType.MOSAIC_TESSERAE to p("""
+        EffectType.MOSAIC_TESSERAE to p("""
 $SKIP
     float gx = (x - frameOrg.x) / A.x; float gy = (y - frameOrg.y) / A.x;
     float ix = floor(gx); float iy = floor(gy);
@@ -335,7 +335,7 @@ $SKIP
             f4("B", g.p("bulge"))
             color4("gc", g.col("grout"))
         },
-        ModType.PIXEL_STAIN to p("""
+        EffectType.PIXEL_STAIN to p("""
 $SKIP
     float gx = (x + 0.5) / A.x - 0.5; float gy = (y + 0.5) / A.x - 0.5;
     float ix = floor(gx); float iy = floor(gy);
@@ -359,7 +359,7 @@ $SKIP
             f4("B", ceil(g.w / cs.toFloat()).coerceAtLeast(1f), ceil(g.h / cs.toFloat()).coerceAtLeast(1f), max(1f, cs / 3f * g.p("thread")), g.p("wash"))
             color4("cloth", g.col("cloth"))
         },
-        ModType.PAINT_BY_NUMBERS to p("""
+        EffectType.PAINT_BY_NUMBERS to p("""
 $SKIP
     float id0 = rid(x + 0.5, y + 0.5);
     if (id0 < 0.0) return o4(pap.rgb, s.a);
@@ -401,8 +401,8 @@ float rid(float x, float y) {
     )
 
     /** The hard cel shade: the outline outside the shape from the (outside) distance; inside, rings of taps stand for the inside distance. */
-    val DIST: Map<ModType, DistPort> = mapOf(
-        ModType.CEL_SHADE_HARD to DistPort(p("""
+    val DIST: Map<EffectType, DistPort> = mapOf(
+        EffectType.CEL_SHADE_HARD to DistPort(p("""
     float4 s = float4(content.eval(p));
     if (s.a < 0.5 / 255.0) {
         if (A.z > 0.01 && dist(x, y) < A.y) return o4(ink.rgb, clamp(A.y - dist(x, y) + 0.5, 0.0, 1.0));

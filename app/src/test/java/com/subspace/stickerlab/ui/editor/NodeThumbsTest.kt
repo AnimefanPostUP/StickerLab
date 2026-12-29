@@ -4,9 +4,9 @@ import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.anim.NodeThumbs
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -35,7 +35,7 @@ class NodeThumbsTest {
     }
 
     /** One effect (one id), as the editor changes it. */
-    private val base = VisualMod.create(ModType.NODE_FX)
+    private val base = Effect.create(EffectType.NODE_FX)
     private fun mod(g: NodeGraph, params: Map<String, Float> = emptyMap()) = base.copy(graph = g, params = params, colors = emptyMap())
 
     @Test fun upstreamFollowsLinks() {

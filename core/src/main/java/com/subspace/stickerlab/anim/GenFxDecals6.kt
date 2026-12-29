@@ -4,7 +4,7 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -27,7 +27,7 @@ private val DC_PARTY = intArrayOf(
 
 private fun GenReg.objectDecals6() {
     decal(
-        ModType.BALLOON_STRING, "Balloon", "A shiny balloon on a string, tied on and bobbing in the air.",
+        EffectType.BALLOON_STRING, "Balloon", "A shiny balloon on a string, tied on and bobbing in the air.",
         listOf(size("Balloon size", 0.4f), speed("Bobs", 0, 4, 1), n("count", "Balloons", 1, 5, 1, TrackHint.PLAIN), ch("shape", "Shape", 0, "Round", "Heart"), lineW(), lineSoft()), "String end", listOf(col("color", "Balloon", 0xFFFF3B5C), col("string", "String", 0xFF888888)),
     ) { c, p ->
         val an = anchorAt(0.85f, 0.6f); val s = rad * (0.12f + p("size") * 0.2f); val nb = i("count"); val heartShape = i("shape") == 1
@@ -48,7 +48,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.COFFEE_CUP, "Coffee cup", "A steaming cup of coffee in front of the element.",
+        EffectType.COFFEE_CUP, "Coffee cup", "A steaming cup of coffee in front of the element.",
         listOf(size("Cup size", 0.4f), speed("Steam", 1, 8, 2), n("wisps", "Steam wisps", 0, 5, 3, TrackHint.PLAIN), times("rise", "Steam height"), lineW(), lineSoft()), "Cup base",
         listOf(col("color", "Cup", 0xFFFFFFFF), col("drink", "Coffee", 0xFF6B3E1A), col("steam", "Steam", 0xFFFFFFFF)),
     ) { c, p ->
@@ -69,7 +69,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.ICE_CREAM, "Ice cream", "An ice cream cone with a melting, dripping scoop.",
+        EffectType.ICE_CREAM, "Ice cream", "An ice cream cone with a melting, dripping scoop.",
         listOf(size("Cone size", 0.4f), speed("Drips / loop", 0, 4, 1), n("scoops", "Scoops", 1, 3, 1, TrackHint.PLAIN), b("cherry", "Cherry", true), lineW(), lineSoft()), "Cone tip",
         listOf(col("color", "Scoop", 0xFFFFB3C7), col("cone", "Cone", 0xFFE0A458), col("second", "Second scoop", 0xFF9FE6C0), col("third", "Third scoop", 0xFF8B5A3C)),
     ) { c, p ->
@@ -90,7 +90,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.PIZZA_SLICE, "Pizza slice", "A cheesy slice of pizza with pepperoni, wobbling.",
+        EffectType.PIZZA_SLICE, "Pizza slice", "A cheesy slice of pizza with pepperoni, wobbling.",
         listOf(size("Slice size", 0.4f), speed("Wobbles", 0, 6, 1)), "Slice center",
         listOf(col("color", "Cheese", 0xFFFFC94A), col("top", "Toppings", 0xFFC0392B), col("crust", "Crust", 0xFFC9832E)),
     ) { c, p ->
@@ -105,7 +105,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.DONUT, "Donut", "A frosted donut with sprinkles, rolling gently.",
+        EffectType.DONUT, "Donut", "A frosted donut with sprinkles, rolling gently.",
         listOf(size("Donut size", 0.4f), speed("Turns", -4, 4, 1), seed(), n("sprinkles", "Sprinkles", 0, 40, 14, TrackHint.PLAIN), lineW(), lineSoft()), "Donut center",
         listOf(col("color", "Frosting", 0xFFFF7EB6), col("dough", "Dough", 0xFFD99A52)),
     ) { c, p ->
@@ -123,7 +123,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.MICROPHONE, "Microphone", "A retro microphone in front of the element with sound waves.",
+        EffectType.MICROPHONE, "Microphone", "A retro microphone in front of the element with sound waves.",
         listOf(size("Mic size", 0.4f), speed("Waves", 0, 8, 2), lineW(), lineSoft()), "Mic base", listOf(col("color", "Mic", 0xFF9AA3AE), col("wave", "Sound waves", 0xFFFFFFFF)),
     ) { c, p ->
         val an = anchorAt(0.5f, 1.05f); val s = rad * (0.12f + p("size") * 0.2f); val hy = an.y - s * 1.6f; val cc = col("color")
@@ -142,7 +142,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.PHOTO_CAMERA, "Photo camera", "A little camera beside the element that flashes.",
+        EffectType.PHOTO_CAMERA, "Photo camera", "A little camera beside the element that flashes.",
         listOf(size("Camera size", 0.4f), speed("Flashes", 0, 4, 1), times("flash", "Flash size", 3f), n("burst", "Flashes at once", 1, 4, 1, TrackHint.PLAIN), lineW(), lineSoft()), "Camera center",
         listOf(col("color", "Body", 0xFF2D2D35), col("lens", "Lens", 0xFF3A5A9A), col("light", "Flash", 0xFFFFFFFF)), lean = 0.88f to 0.15f,
     ) { c, p ->
@@ -161,7 +161,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.BOOK_STACK, "Book stack", "A stack of colorful books beside the element, the top one wobbling.",
+        EffectType.BOOK_STACK, "Book stack", "A stack of colorful books beside the element, the top one wobbling.",
         listOf(size("Stack size", 0.4f), n("count", "Books", 2, 6, 3, TrackHint.PLAIN), speed("Wobbles", 0, 6, 1), seed(), times("thick", "Book thickness", 2.5f, TrackHint.HEIGHT), f("messy", "Messy", 0f, 4f, 1f, TrackHint.NOISE, "×%.1f")), "Stack base", listOf(col("color", "Books (see-through = mixed)", 0x00B23A48), col("pages", "Pages", 0xFFF4EBD8)),
     ) { c, p ->
         val an = anchorAt(0.9f, 1f); val s = rad * (0.15f + p("size") * 0.22f); val nb = i("count"); var y = an.y
@@ -180,7 +180,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.MAGIC_WAND, "Magic wand", "A star-tipped magic wand waving and leaving sparkles.",
+        EffectType.MAGIC_WAND, "Magic wand", "A star-tipped magic wand waving and leaving sparkles.",
         listOf(size("Wand size", 0.4f), speed("Waves", 1, 8, 2), seed(), n("sparks", "Sparkle count", 0, 32, 8, TrackHint.PLAIN), times("spread", "Sparkle spread"), f("lean", "Lean", -180f, 180f, -60f, TrackHint.ANGLE, "%.0f°"), lineW(), lineSoft()), "Wand grip",
         listOf(col("color", "Star", 0xFFFFD21A), col("spark", "Sparkles", 0xFFB04DFF)),
     ) { c, p ->
@@ -200,7 +200,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.GIFT_BOX, "Gift box", "A wrapped present with a bow, hopping.",
+        EffectType.GIFT_BOX, "Gift box", "A wrapped present with a bow, hopping.",
         listOf(size("Box size", 0.4f), speed("Hops", 0, 8, 2), b("bow", "Bow", true), times("high", "Hop height"), lineW(), lineSoft()), "Box base",
         listOf(col("color", "Paper", 0xFF2E7DFF), col("ribbon", "Ribbon", 0xFFFF3B5C)),
     ) { c, p ->
@@ -216,7 +216,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.UMBRELLA, "Umbrella", "An umbrella held over the head with rain bouncing off it.",
+        EffectType.UMBRELLA, "Umbrella", "An umbrella held over the head with rain bouncing off it.",
         listOf(size("Umbrella size", 0.5f), speed("Rain", 0, 8, 3), seed(), n("drops", "Raindrops", 0, 60, 14, TrackHint.PLAIN), ang("tilt", "Tilt", 0f), lineW(), lineSoft()), "Head top",
         listOf(col("color", "Canopy", 0xFFE0242B), col("rain", "Rain", 0x997FB8FF)),
     ) { c, p ->
@@ -236,7 +236,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.BOBA_TEA, "Boba tea", "A cup of bubble tea with a big straw, the pearls bobbing.",
+        EffectType.BOBA_TEA, "Boba tea", "A cup of bubble tea with a big straw, the pearls bobbing.",
         listOf(size("Cup size", 0.4f), speed("Bobs", 0, 6, 1), n("pearls", "Pearls", 0, 20, 9, TrackHint.PLAIN), lineW(), lineSoft()), "Cup base",
         listOf(col("color", "Tea", 0xFFD9B38C), col("straw", "Straw", 0xFFFF6FB5), col("pearl", "Pearls", 0xFF2A1A12)),
     ) { c, p ->
@@ -252,7 +252,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.CARTOON_BOMB, "Cartoon bomb", "A round cartoon bomb with a sizzling fuse that goes BOOM.",
+        EffectType.CARTOON_BOMB, "Cartoon bomb", "A round cartoon bomb with a sizzling fuse that goes BOOM.",
         listOf(size("Bomb size", 0.4f), speed("Booms / loop", 1, 4, 1), ch("face", "Face", 0, "None", "Angry", "Scared", "Skull"), times("blast", "Blast size", 3f), lineW(), lineSoft()), "Bomb center",
         listOf(col("color", "Bomb", 0xFF2A2A33), col("boom", "Blast", 0xFFFF7A1A), col("core", "Blast middle", 0xFFFFE04A)), text = "BOOM!", lean = 0.88f to 0.85f,
     ) { c, p ->
@@ -286,7 +286,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.DUMBBELL, "Dumbbell", "A dumbbell being lifted up and down: gains!",
+        EffectType.DUMBBELL, "Dumbbell", "A dumbbell being lifted up and down: gains!",
         listOf(size("Weight size", 0.4f), speed("Reps", 1, 8, 2), n("plates", "Plates a side", 1, 3, 2, TrackHint.PLAIN), times("lift", "Lift height"), lineW(), lineSoft()), "Grip",
         listOf(col("color", "Plates", 0xFF2A2A33)),
     ) { c, p ->
@@ -301,7 +301,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.MAGNIFIER_GLASS, "Magnifying glass", "A magnifying glass sweeping across the element, investigating.",
+        EffectType.MAGNIFIER_GLASS, "Magnifying glass", "A magnifying glass sweeping across the element, investigating.",
         listOf(size("Glass size", 0.4f), speed("Sweeps", 0, 4, 1), times("range", "Sweep width", 2f), lineW(), lineSoft()), "Center",
         listOf(col("color", "Handle", 0xFF6B3E1A)),
     ) { c, p ->
@@ -314,7 +314,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.BOUQUET, "Bouquet", "A bouquet of flowers held in front, wrapped in paper.",
+        EffectType.BOUQUET, "Bouquet", "A bouquet of flowers held in front, wrapped in paper.",
         listOf(size("Bouquet size", 0.4f), speed("Sways", 0, 4, 1), n("count", "Flowers", 3, 13, 7, TrackHint.PLAIN), times("bloom", "Flower size", 2.5f), ang("tilt", "Tilt", -10f), lineW(), lineSoft()), "Wrap bottom",
         listOf(col("color", "Wrap", 0xFFF6E6C8), col("a", "Flowers", 0xFFFF6F91), col("b", "More flowers", 0xFFFFC21A), col("stem", "Leaves", 0xFF3E9B4F)),
     ) { c, p ->
@@ -335,7 +335,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.GLOW_STICKS, "Glow sticks", "Neon glow sticks waving around the element like at a concert.",
+        EffectType.GLOW_STICKS, "Glow sticks", "Neon glow sticks waving around the element like at a concert.",
         listOf(n("count", "Sticks", 1, 6, 2, TrackHint.PLAIN), size("Stick size", 0.4f), speed("Waves", 1, 8, 2), seed(), ch("colors", "Colors", 0, "Party", "One color"), times("swing", "Swing"), lineW(), lineSoft()), "Center",
         listOf(col("color", "Sticks", 0xFF3DFF9A)),
     ) { c, p ->
@@ -354,7 +354,7 @@ private fun GenReg.objectDecals6() {
         true
     }
     decal(
-        ModType.ALARM_CLOCK, "Alarm clock", "A ringing alarm clock rattling beside the element.",
+        EffectType.ALARM_CLOCK, "Alarm clock", "A ringing alarm clock rattling beside the element.",
         listOf(size("Clock size", 0.4f), speed("Rattles", 0, 16, 8), b("marks", "Hour marks", false), ch("hands", "Hands", 0, "As they are", "Race round", "Ten past ten"), lineW(), lineSoft()), "Clock center",
         listOf(col("color", "Clock", 0xFFE0242B), col("face", "Clock face", 0xFFFFFFFF), col("ink", "Hands and marks", 0xFF000000)), lean = 0.9f to 0.15f,
     ) { c, p ->
@@ -389,7 +389,7 @@ private fun Gx.dcBadgeBack(c: android.graphics.Canvas, p: android.graphics.Paint
 
 private fun GenReg.symbolDecals6() {
     decal(
-        ModType.PEACE_SIGN, "Peace sign", "A peace sign badge spinning slowly beside the head.",
+        EffectType.PEACE_SIGN, "Peace sign", "A peace sign badge spinning slowly beside the head.",
         listOf(size("Sign size", 0.4f), speed("Spins", -4, 4, 1), lineW(), lineSoft()), "Sign center", listOf(col("color", "Sign", 0xFF3DDC5A), col("ink", "Symbol", 0xFFFFFFFF)),
     ) { c, p ->
         val an = anchorAt(0.9f, 0.1f); val r = rad * (0.08f + p("size") * 0.15f)
@@ -401,7 +401,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.YIN_YANG, "Yin yang", "A turning yin-yang symbol beside the head.",
+        EffectType.YIN_YANG, "Yin yang", "A turning yin-yang symbol beside the head.",
         listOf(size("Symbol size", 0.4f), speed("Turns", -4, 4, 1), times("dots", "Dot size", 2.5f), f("glow", "Glow", 0f, 1f, 0f, TrackHint.OPACITY), lineW(), lineSoft()), "Symbol center",
         listOf(col("a", "Dark", 0xFF1A1A1A), col("b", "Light", 0xFFFFFFFF), col("glowc", "Glow", 0xFFFFE27A)), lean = 0.9f to 0.1f,
     ) { c, p ->
@@ -421,7 +421,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.INFINITY_SIGN, "Infinity", "An infinity loop with a glowing dot racing around it.",
+        EffectType.INFINITY_SIGN, "Infinity", "An infinity loop with a glowing dot racing around it.",
         listOf(size("Sign size", 0.4f), speed("Laps", -4, 4, 1), n("count", "Dots", 1, 6, 1, TrackHint.PLAIN), ang("tilt", "Tilt", 0f), lineW(), lineSoft()), "Sign center", listOf(col("color", "Loop", 0xFFB04DFF), col("dot", "Dot", 0xFFFFFFFF)),
     ) { c, p ->
         val an = anchorAt(0.5f, -0.08f); val s = rad * (0.15f + p("size") * 0.25f); val np = 64; val xs = FloatArray(np + 1); val ys = FloatArray(np + 1)
@@ -434,7 +434,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.MAP_PIN, "Map pin", "A map location pin dropping in and bouncing above the head.",
+        EffectType.MAP_PIN, "Map pin", "A map location pin dropping in and bouncing above the head.",
         listOf(size("Pin size", 0.4f), speed("Drops / loop", 0, 4, 1), times("drop", "Drop height", 2f)), "Pin tip",
         listOf(col("color", "Pin", 0xFFE0242B), col("dot", "Dot", 0xFFFFFFFF)),
     ) { c, p ->
@@ -450,7 +450,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.HASHTAG, "Hashtag", "A big hashtag with your tag text beside it.",
+        EffectType.HASHTAG, "Hashtag", "A big hashtag with your tag text beside it.",
         listOf(size("Size", 0.4f), speed("Bounces", 0, 4, 1), ch("side", "Sign", 0, "Before the text", "After the text"), times("sign", "Sign size", 2.5f), lineW(), lineSoft()), "Tag center",
         listOf(col("color", "Color", 0xFF2E7DFF), col("edge", "Text outline", 0xFFFFFFFF)), text = "mood", lean = 0.5f to 1.08f,
     ) { c, p ->
@@ -462,7 +462,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.BIG_NOTE, "Music note", "A big bouncing music note beside the head.",
+        EffectType.BIG_NOTE, "Music note", "A big bouncing music note beside the head.",
         listOf(size("Note size", 0.4f), speed("Bounces", 0, 8, 2), ch("note", "Note", 0, "Two beamed", "Single", "Single with flag"), lineW(), lineSoft()), "Note center",
         listOf(col("color", "Note", 0xFF7B4DFF)),
     ) { c, p ->
@@ -484,7 +484,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.BOLT_ICON, "Lightning bolt", "A big lightning bolt icon with a crackling glow.",
+        EffectType.BOLT_ICON, "Lightning bolt", "A big lightning bolt icon with a crackling glow.",
         listOf(size("Bolt size", 0.4f), speed("Crackles", 0, 8, 3), ang("tilt", "Tilt", 0f), f("glow", "Glow", 0f, 1f, 0.6f, TrackHint.PLAIN)), "Bolt center",
         listOf(col("color", "Bolt", 0xFFFFD21A)),
     ) { c, p ->
@@ -497,7 +497,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.SKULL_ICON, "Skull", "A cute cartoon skull beside the head, its jaw chattering.",
+        EffectType.SKULL_ICON, "Skull", "A cute cartoon skull beside the head, its jaw chattering.",
         listOf(size("Skull size", 0.4f), speed("Chatters", 0, 8, 3), lineW(), lineSoft()), "Skull center",
         listOf(col("color", "Bone", 0xFFF4F1E8), col("eyes", "Eyes", 0xFF2A2A30)),
     ) { c, p ->
@@ -514,7 +514,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.DIAMOND_ICON, "Diamond", "A faceted gem with a twinkle on its edge.",
+        EffectType.DIAMOND_ICON, "Diamond", "A faceted gem with a twinkle on its edge.",
         listOf(size("Gem size", 0.4f), speed("Twinkles", 0, 6, 2), ch("cut", "Cut", 0, "Brilliant", "Emerald", "Hexagon"), n("glints", "Twinkles at once", 1, 4, 1, TrackHint.PLAIN), lineW(), lineSoft()), "Gem center",
         listOf(col("color", "Gem", 0xFF4FD6FF), col("glint", "Twinkle", 0xFFFFFFFF)), lean = 0.9f to 0.12f,
     ) { c, p ->
@@ -552,7 +552,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.MOON_ICON, "Crescent moon", "A sleepy crescent moon with closed eyes and a floating Zz.",
+        EffectType.MOON_ICON, "Crescent moon", "A sleepy crescent moon with closed eyes and a floating Zz.",
         listOf(size("Moon size", 0.4f), speed("Zz", 0, 4, 1), f("phase", "How full", 0.2f, 1.6f, 0.55f, TrackHint.WIDTH), b("face", "Sleeping face", true), n("zs", "Zz at once", 0, 4, 1, TrackHint.PLAIN), lineW(), lineSoft()), "Moon center",
         listOf(col("color", "Moon", 0xFFFFE07A), col("zc", "Zz", 0xFFFFFFFF)), lean = 0.9f to 0.1f,
     ) { c, p ->
@@ -564,7 +564,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.FLAME_ICON, "Flame", "A flickering flame icon: this is fire!",
+        EffectType.FLAME_ICON, "Flame", "A flickering flame icon: this is fire!",
         listOf(size("Flame size", 0.4f), speed("Flickers", 1, 12, 4)), "Flame base",
         listOf(col("a", "Outer", 0xFFFF5A1A), col("b", "Inner", 0xFFFFD21A), col("core", "Core", 0xFFFFFFFF)),
     ) { c, p ->
@@ -578,7 +578,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.ANCHOR_ICON, "Anchor", "A swinging ship's anchor hanging beside the element.",
+        EffectType.ANCHOR_ICON, "Anchor", "A swinging ship's anchor hanging beside the element.",
         listOf(size("Anchor size", 0.4f), speed("Swings", 0, 4, 1), f("swing", "Swing width", 0f, 60f, 12f, TrackHint.ANGLE, "%.0f°"), times("drop", "Line length", 4f, TrackHint.HEIGHT), b("rope", "Rope round it", false), lineW(), lineSoft()), "Hang point",
         listOf(col("color", "Anchor", 0xFF2A3A5A), col("line", "Line and rope", 0xFF9AA3AE)),
     ) { c, p ->
@@ -598,7 +598,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.LOCK_ICON, "Padlock", "A padlock that clicks shut and opens again.",
+        EffectType.LOCK_ICON, "Padlock", "A padlock that clicks shut and opens again.",
         listOf(size("Lock size", 0.4f), speed("Clicks / loop", 0, 4, 1), ch("shape", "Shape", 0, "Square", "Round", "Heart"), ch("hole", "Keyhole", 0, "Keyhole", "Heart", "None"), b("open", "Starts locked", false), lineW(), lineSoft()), "Lock center",
         listOf(col("color", "Lock", 0xFFFFC21A), col("shackle", "Shackle", 0xFF9AA3AE)), lean = 0.9f to 0.12f,
     ) { c, p ->
@@ -618,7 +618,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.BROKEN_HEART, "Broken heart", "A heart that cracks and splits in two.",
+        EffectType.BROKEN_HEART, "Broken heart", "A heart that cracks and splits in two.",
         listOf(size("Heart size", 0.4f), speed("Breaks / loop", 0, 4, 1), times("apart", "Split distance")), "Heart center",
         listOf(col("color", "Heart", 0xFFE0242B)),
     ) { c, p ->
@@ -633,7 +633,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.HAZARD_SIGN, "Hazard sign", "A yellow warning triangle with an exclamation mark, flashing.",
+        EffectType.HAZARD_SIGN, "Hazard sign", "A yellow warning triangle with an exclamation mark, flashing.",
         listOf(size("Sign size", 0.4f), speed("Flashes", 0, 8, 2), ch("mark", "Mark", 0, "Exclamation", "Question", "Bolt"), lineW(), lineSoft()), "Sign center",
         listOf(col("color", "Sign", 0xFFFFC21A)),
     ) { c, p ->
@@ -650,7 +650,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.EYE_ICON, "Watching eye", "A big cartoon eye that looks around and blinks.",
+        EffectType.EYE_ICON, "Watching eye", "A big cartoon eye that looks around and blinks.",
         listOf(size("Eye size", 0.4f), speed("Looks", 0, 4, 1), n("count", "Eyes", 1, 3, 1, TrackHint.PLAIN), lineW(), lineSoft()), "Eye center",
         listOf(col("color", "Iris", 0xFF2E7DFF)),
     ) { c, p ->
@@ -669,7 +669,7 @@ private fun GenReg.symbolDecals6() {
         true
     }
     decal(
-        ModType.BULLSEYE, "Bullseye", "A target with an arrow thunking into the middle.",
+        EffectType.BULLSEYE, "Bullseye", "A target with an arrow thunking into the middle.",
         listOf(size("Target size", 0.4f), speed("Shots / loop", 0, 4, 1), n("rings", "Rings", 2, 10, 5, TrackHint.PLAIN), lineW(), lineSoft()), "Target center",
         listOf(col("color", "Rings", 0xFFE0242B), col("other", "Other rings", 0xFFFFFFFF)),
     ) { c, p ->
@@ -689,7 +689,7 @@ private fun GenReg.symbolDecals6() {
 
 private fun GenReg.seasonDecals6() {
     decal(
-        ModType.JACK_O_LANTERN, "Jack-o'-lantern", "A carved pumpkin with a flickering candle glow inside.",
+        EffectType.JACK_O_LANTERN, "Jack-o'-lantern", "A carved pumpkin with a flickering candle glow inside.",
         listOf(size("Pumpkin size", 0.4f), speed("Flickers", 1, 12, 4), lineW(), lineSoft()), "Pumpkin base",
         listOf(col("color", "Pumpkin", 0xFFFF7A1A), col("glow", "Glow", 0xFFFFE04A), col("stem", "Stem", 0xFF3E7B2A)),
     ) { c, p ->
@@ -708,7 +708,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.WITCH_HAT, "Witch hat", "A pointy witch hat with a buckle, its tip bending.",
+        EffectType.WITCH_HAT, "Witch hat", "A pointy witch hat with a buckle, its tip bending.",
         hatParams("Hat size", -8f) + listOf(times("height", "Hat height", 2f, TrackHint.HEIGHT), times("brim", "Brim width", 1.8f), ch("deco", "On the band", 0, "Buckle", "Star", "Nothing"), lineW(), lineSoft()), "Head top",
         listOf(col("color", "Hat", 0xFF3A2A5A), col("band", "Band", 0xFFB04DFF), col("buckle", "Buckle", 0xFFFFC21A)),
     ) { c, p ->
@@ -727,7 +727,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.SPIDER_WEB, "Spider web", "A spooky cobweb stretched across the top corner.",
+        EffectType.SPIDER_WEB, "Spider web", "A spooky cobweb stretched across the top corner.",
         listOf(size("Web size", 0.5f), b("right", "Right corner", false), speed("Sways", 0, 4, 1), b("bottom", "Bottom corner", false), n("spokes", "Spokes", 3, 12, 6, TrackHint.PLAIN), n("rings", "Threads", 1, 10, 5, TrackHint.PLAIN), lineW(), lineSoft()), null,
         listOf(col("color", "Web", 0xCCFFFFFF)),
     ) { c, p ->
@@ -748,7 +748,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.REINDEER_ANTLERS, "Reindeer antlers", "Branching reindeer antlers with a jingle bell.",
+        EffectType.REINDEER_ANTLERS, "Reindeer antlers", "Branching reindeer antlers with a jingle bell.",
         hatParams("Antler size") + listOf(times("gap", "Spread", 2f), b("bell_on", "Band and bell", true), lineW(), lineSoft()), "Head top",
         listOf(col("color", "Antlers", 0xFF8B5A2B), col("bell", "Bell", 0xFFFFC21A)),
     ) { c, p ->
@@ -770,7 +770,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.XMAS_LIGHTS, "String lights", "A string of colorful holiday lights draped over the top, twinkling.",
+        EffectType.XMAS_LIGHTS, "String lights", "A string of colorful holiday lights draped over the top, twinkling.",
         listOf(n("count", "Bulbs", 5, 24, 11, TrackHint.PLAIN), f("height", "Where", 0f, 1f, 0.05f, TrackHint.HEIGHT), speed("Twinkles", 0, 8, 2), times("sag", "Sag"), ch("colors", "Colors", 0, "Party", "One color"), lineW(), lineSoft()), null,
         listOf(col("color", "Bulbs", 0xFFFFE9A8), col("wire", "Wire", 0xFF2A3A2A)),
     ) { c, p ->
@@ -789,7 +789,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.HOLLY, "Holly", "A sprig of holly leaves and red berries on the corner.",
+        EffectType.HOLLY, "Holly", "A sprig of holly leaves and red berries on the corner.",
         listOf(size("Sprig size", 0.4f), speed("Sways", 0, 4, 1), n("berries", "Berry count", 0, 5, 3, TrackHint.PLAIN), lineW(), lineSoft()), "Sprig center",
         listOf(col("color", "Leaves", 0xFF2E8B3E), col("berry", "Berries", 0xFFE0242B)),
     ) { c, p ->
@@ -809,7 +809,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.ORNAMENT, "Ornament", "A shiny holiday ornament ball swinging on a hook.",
+        EffectType.ORNAMENT, "Ornament", "A shiny holiday ornament ball swinging on a hook.",
         listOf(size("Ornament size", 0.4f), speed("Swings", 0, 4, 1), times("cord", "Cord length", 2f), ch("deco", "Decoration", 0, "Band & dots", "Stripes", "Plain"), lineW(), lineSoft()), "Hang point",
         listOf(col("color", "Ball", 0xFFE0242B), col("trim", "Trim", 0xFFFFC21A)),
     ) { c, p ->
@@ -830,7 +830,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.EASTER_EGG, "Easter egg", "A painted Easter egg with zigzags and dots, wobbling.",
+        EffectType.EASTER_EGG, "Easter egg", "A painted Easter egg with zigzags and dots, wobbling.",
         listOf(size("Egg size", 0.4f), speed("Wobbles", 0, 6, 2), n("stripes", "Zigzag rows", 0, 3, 2, TrackHint.PLAIN), n("dots", "Dots", 0, 7, 5, TrackHint.PLAIN), lineW(), lineSoft()), "Egg base",
         listOf(col("color", "Egg", 0xFF8FD3FF), col("a", "Stripes", 0xFFFF6FB5), col("b", "Dots", 0xFFFFE04A)),
     ) { c, p ->
@@ -847,7 +847,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.HEART_GARLAND, "Heart garland", "A string of little hearts draped across the top, swaying.",
+        EffectType.HEART_GARLAND, "Heart garland", "A string of little hearts draped across the top, swaying.",
         listOf(n("count", "Hearts", 4, 16, 8, TrackHint.PLAIN), f("height", "Where", 0f, 1f, 0.05f, TrackHint.HEIGHT), speed("Sways", 0, 4, 1), times("sag", "Sag"), ch("shape", "Shape", 0, "Hearts", "Stars", "Circles"), times("item", "Heart size", 2f), lineW(), lineSoft()), null,
         listOf(col("a", "Hearts", 0xFFFF3D6E), col("b", "Other hearts", 0xFFFFB3C7)),
     ) { c, p ->
@@ -861,7 +861,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.BIRTHDAY_CAKE, "Birthday cake", "A layered birthday cake with flickering candles.",
+        EffectType.BIRTHDAY_CAKE, "Birthday cake", "A layered birthday cake with flickering candles.",
         listOf(size("Cake size", 0.4f), n("count", "Candles", 1, 7, 3, TrackHint.PLAIN), speed("Flickers", 1, 12, 4), b("lit", "Candles lit", true)), "Cake base",
         listOf(col("color", "Frosting", 0xFFFFB3C7), col("cake", "Cake", 0xFFF4D6A8), col("flame", "Flames", 0xFFFFB31A)),
     ) { c, p ->
@@ -880,7 +880,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.PARTY_BLOWER, "Party blower", "A party horn that unrolls with a toot.",
+        EffectType.PARTY_BLOWER, "Party blower", "A party horn that unrolls with a toot.",
         listOf(size("Blower size", 0.4f), speed("Toots / loop", 1, 6, 2), ch("side", "Blows", 0, "Right", "Left"), ang("angle", "Angle", 0f), times("reach", "Length", 2f), lineW(), lineSoft()), "Mouth",
         listOf(col("color", "Blower", 0xFF2E7DFF)),
     ) { c, p ->
@@ -897,7 +897,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.FLAG_BUNTING, "Bunting", "Strings of triangle party flags draped across the top.",
+        EffectType.FLAG_BUNTING, "Bunting", "Strings of triangle party flags draped across the top.",
         listOf(n("count", "Flags", 4, 20, 9, TrackHint.PLAIN), f("height", "Where", 0f, 1f, 0.02f, TrackHint.HEIGHT), speed("Flutters", 0, 6, 1), times("sag", "Sag"), ch("shape", "Flags shaped", 0, "Triangle", "Swallowtail", "Square"), ch("colors", "Colors", 0, "Party", "Two colors"), lineW(), lineSoft()), null,
         listOf(col("a", "First color", 0xFF2E7DFF), col("b", "Second color", 0xFFFFFFFF)),
     ) { c, p ->
@@ -919,7 +919,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.FIREWORK_POP, "Firework", "Fireworks bursting in the sky above the element.",
+        EffectType.FIREWORK_POP, "Firework", "Fireworks bursting in the sky above the element.",
         listOf(n("count", "Bursts", 1, 5, 2, TrackHint.PLAIN), size("Burst size", 0.4f), speed("Bursts / loop", 1, 4, 1), seed(), n("rays", "Rays", 6, 36, 14, TrackHint.PLAIN), f("gravity", "Droop", 0f, 3f, 1f, TrackHint.HEIGHT), lineW(), lineSoft()), "Sky",
     ) { c, p ->
         val sky = anchorAt(0.5f, -0.25f); val r0 = rad * (0.2f + p("size") * 0.35f); val nb = i("count")
@@ -935,7 +935,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.LEPRECHAUN_HAT, "Lucky hat", "A green top hat with a gold buckle and a four-leaf clover.",
+        EffectType.LEPRECHAUN_HAT, "Lucky hat", "A green top hat with a gold buckle and a four-leaf clover.",
         hatParams("Hat size", 8f) + listOf(times("height", "Hat height", 2f, TrackHint.HEIGHT), ch("leaf", "Clover", 0, "Four leaves", "Three leaves", "None"), times("leafSize", "Clover size", 3f), lineW(), lineSoft()), "Head top",
         listOf(col("color", "Hat", 0xFF2E9E4A), col("band", "Band", 0xFF1A1A1A), col("buckle", "Buckle", 0xFFFFC21A), col("clover", "Clover", 0xFF7BD66B)),
     ) { c, p ->
@@ -951,7 +951,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.NEW_YEAR_GLASSES, "New Year glasses", "Big party glasses shaped like the year, with sparkles.",
+        EffectType.NEW_YEAR_GLASSES, "New Year glasses", "Big party glasses shaped like the year, with sparkles.",
         listOf(size("Glasses size", 0.4f), speed("Sparkles", 0, 8, 2), ang("tilt", "Tilt", 0f)), "Between the eyes",
         listOf(col("color", "Frames", 0xFFFFC21A), col("lens", "Lenses", 0x6633AAFF)), text = "2027",
     ) { c, p ->
@@ -966,7 +966,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.SNOW_CAP, "Snow cap", "A fluffy pile of snow resting on top of the head, with falling flakes.",
+        EffectType.SNOW_CAP, "Snow cap", "A fluffy pile of snow resting on top of the head, with falling flakes.",
         listOf(size("Pile size", 0.5f), speed("Snowfall", 0, 6, 2), seed(), n("flakes", "Flakes", 0, 60, 14, TrackHint.PLAIN), lineW(), lineSoft()), "Head top",
         listOf(col("color", "Snow", 0xFFFFFFFF)),
     ) { c, p ->
@@ -979,7 +979,7 @@ private fun GenReg.seasonDecals6() {
         true
     }
     decal(
-        ModType.PAPER_LANTERN, "Paper lantern", "A glowing red paper lantern with a tassel, swaying.",
+        EffectType.PAPER_LANTERN, "Paper lantern", "A glowing red paper lantern with a tassel, swaying.",
         listOf(size("Lantern size", 0.4f), speed("Sways", 0, 4, 1), times("cord", "Cord length", 2f), f("glow", "Glow", 0f, 1f, 0.45f, TrackHint.PLAIN), lineW(), lineSoft()), "Hang point",
         listOf(col("color", "Lantern", 0xFFE0242B), col("trim", "Trim", 0xFFFFC21A)),
     ) { c, p ->

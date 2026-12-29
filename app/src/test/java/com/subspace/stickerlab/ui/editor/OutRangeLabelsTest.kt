@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 class OutRangeLabelsTest : RealEditor() {
     @Test fun shownOnTheSelectedNode() {
         val g = NodeGraph(listOf(GNode("uv", "texcoord", x = 20f, y = 60f), GNode("o", NodeLib.OUTPUT, x = 320f, y = 60f)), listOf(GLink("uv", NodeLib.def("texcoord")!!.outs[0].key, "o", "color")))
-        open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.SHAPE, mods = listOf(VisualMod.create(ModType.NODE_FX).copy(id = "m", graph = g, params = emptyMap()))))))
+        open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.SHAPE, mods = listOf(Effect.create(EffectType.NODE_FX).copy(id = "m", graph = g, params = emptyMap()))))))
         prefs.update { it.copy(panelHeightDp = 400, nodePreviews = false) }; idle()
         settings(); click("Edit nodes")
         fun labels() = nodes().filter { "…" in text(it) && text(it).startsWith("xy ") }

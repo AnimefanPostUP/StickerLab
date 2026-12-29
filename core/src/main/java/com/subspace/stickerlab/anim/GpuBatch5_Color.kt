@@ -4,15 +4,15 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
 /** Batch 5: the ports of the lenticular card and of the lights that act on the element itself. */
 object GpuBatch5_Color {
-    val RECOLORS: Map<ModType, Port> = mapOf(
-        ModType.LENTICULAR_CARD to Port("""
+    val RECOLORS: Map<EffectType, Port> = mapOf(
+        EffectType.LENTICULAR_CARD to Port("""
     float dx = (x + 0.5 - ctr.x) * B.x + (y + 0.5 - ctr.y) * B.y;
     float q = fract(dx / A.x);
     float tilt = clamp(0.5 + 0.8 * sin(T * (sp * t + dx / (A.y * 2.4))), 0.0, 1.0);
@@ -26,7 +26,7 @@ object GpuBatch5_Color {
             val tn = Turn1(g.p("turn"))
             f4("B", tn.c, tn.s, g.p("gloss"))
         },
-        ModType.SCANNER_BAR to Port("""
+        EffectType.SCANNER_BAR to Port("""
     float along = (x + 0.5 - A.x) * A.z + (y + 0.5 - A.y) * A.w;
     float d = (along - B.x) * B.z;
     float zz = d / B.y;
@@ -46,7 +46,7 @@ object GpuBatch5_Color {
             val cc = g.col("color")
             f4("C", ((cc shr 16) and 0xFF) / 255f, ((cc shr 8) and 0xFF) / 255f, (cc and 0xFF) / 255f, g.p("dim"))
         },
-        ModType.RGB_SPOTS to Port("""
+        EffectType.RGB_SPOTS to Port("""
     float r = C.x; float edge = max(1.0, r * C.y);
     float2 q = float2(x + 0.5, y + 0.5);
     float3 d = float3(length(q - A.xy), length(q - A.zw), length(q - B.xy));
@@ -61,8 +61,8 @@ object GpuBatch5_Color {
         },
     )
 
-    val DIST: Map<ModType, DistPort> = mapOf(
-        ModType.THREE_POINT_LIGHT to DistPort(Port("""
+    val DIST: Map<EffectType, DistPort> = mapOf(
+        EffectType.THREE_POINT_LIGHT to DistPort(Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float nx = (hgt(x - 1.0, y) - hgt(x + 1.0, y)) * A.x * 0.5;

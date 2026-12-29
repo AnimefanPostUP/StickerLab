@@ -6,9 +6,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
-import com.subspace.stickerlab.data.ModSpecs
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectSpecs
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,26 +38,26 @@ class SeventeenthSetTest {
         return b
     }
 
-    private val types = ModType.entries.filter { it.ordinal >= ModType.DEPTH_QUEUE.ordinal && it.ordinal <= ModType.SCRAP_WHIRL.ordinal }
+    private val types = EffectType.entries.filter { it.ordinal >= EffectType.DEPTH_QUEUE.ordinal && it.ordinal <= EffectType.SCRAP_WHIRL.ordinal }
     private val themes = listOf(
-        "copies" to (ModType.DEPTH_QUEUE to ModType.TUMBLE_COPIES),
-        "city" to (ModType.CITY_SKYLINE to ModType.FLYING_CARS),
-        "landscape" to (ModType.ROLLING_HILLS to ModType.CLOUD_SEA),
-        "space" to (ModType.RINGED_PLANET to ModType.SPIRAL_GALAXY),
-        "smoke-fire" to (ModType.SMOKE_PLUME to ModType.COLOR_SMOKE),
-        "debris" to (ModType.FLYING_DEBRIS to ModType.SCRAP_WHIRL),
+        "copies" to (EffectType.DEPTH_QUEUE to EffectType.TUMBLE_COPIES),
+        "city" to (EffectType.CITY_SKYLINE to EffectType.FLYING_CARS),
+        "landscape" to (EffectType.ROLLING_HILLS to EffectType.CLOUD_SEA),
+        "space" to (EffectType.RINGED_PLANET to EffectType.SPIRAL_GALAXY),
+        "smoke-fire" to (EffectType.SMOKE_PLUME to EffectType.COLOR_SMOKE),
+        "debris" to (EffectType.FLYING_DEBRIS to EffectType.SCRAP_WHIRL),
     )
 
     /** These only repeat or trail the element's own motion: on a still sticker they hold still too. */
-    private val followsElement = setOf(ModType.ECHO_LADDER, ModType.SMOKE_WAKE)
+    private val followsElement = setOf(EffectType.ECHO_LADDER, EffectType.SMOKE_WAKE)
 
-    private fun render(type: ModType, src: Bitmap, t: Float): Bitmap {
+    private fun render(type: EffectType, src: Bitmap, t: Float): Bitmap {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val ctx = ModContext(
+        val ctx = EffectContext(
             size, size, t, size.toFloat(), BitmapLayer(src.copy(Bitmap.Config.ARGB_8888, true)), PointF(80f, 85f), 30f, RectF(50f, 55f, 110f, 115f),
             drawBase = { _, c, p -> c.drawBitmap(src, 0f, 0f, p) },
         )
-        ModRenderer(size, size).apply(listOf(VisualMod.create(type)), ctx).draw(Canvas(out), 0f, 0f, null)
+        EffectRenderer(size, size).apply(listOf(Effect.create(type)), ctx).draw(Canvas(out), 0f, 0f, null)
         return out
     }
 
@@ -78,7 +78,7 @@ class SeventeenthSetTest {
     @Test fun hundredFiftyAllListed() {
         assertEquals(150, types.size)
         assertEquals(150, themes.sumOf { (_, r) -> r.second.ordinal - r.first.ordinal + 1 })
-        for (t in types) assertTrue("$t has no label", ModSpecs.spec(t).label.isNotBlank())
+        for (t in types) assertTrue("$t has no label", EffectSpecs.spec(t).label.isNotBlank())
     }
 
     @Test fun everyEffectMovesAndLoops() {
@@ -111,7 +111,7 @@ class SeventeenthSetTest {
                     sc.drawRect(x + j * size, y + 14f, x + (j + 1) * size, y + 14f + size, bg)
                     sc.drawBitmap(render(type, src, t), x + j * size, y + 14f, null)
                 }
-                sc.drawText(ModSpecs.spec(type).label, x + 3f, y + 11f, tp)
+                sc.drawText(EffectSpecs.spec(type).label, x + 3f, y + 11f, tp)
             }
             File("build/render-check/seventeenth-$name.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }

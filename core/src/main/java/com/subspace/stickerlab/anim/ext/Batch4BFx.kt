@@ -5,8 +5,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -642,125 +642,125 @@ internal fun Gx.planBlinds(): Plan4 {
 }
 
 internal fun GenReg.batch4BFx() {
-    val L = ModGroup.LIGHT
+    val L = EffectGroup.LIGHT
     val PL = TrackHint.PLAIN
     val on: Gx.() -> Boolean = { amt > 0f }
 
     fx(
-        ModType.RIMLIT_CUTOUT, "Rimlit cutout", L, "A flat cutout lit only along its edge.",
+        EffectType.RIMLIT_CUTOUT, "Rimlit cutout", L, "A flat cutout lit only along its edge.",
         listOf(amount("Darkness", 0.9f), size("Rim width", 0.4f), ang("angle", "Light from", -45f), speed("Light turns", -4, 4, 1), f("around", "Rim all around", 0f, 1f, 0.15f), f("glow", "Glow outside", 0f, 1f, 0.75f), f("back", "Second light", 0f, 1f, 0f)),
         pass { if (!on()) null else planRimlit().let { edgePass(it, rimlit(it)) } },
         colors = listOf(col("fill", "Flat color", 0xFF151228), col("rim", "Rim light", 0xFFFFC46B), col("other", "Second light", 0xFF4C8DFF)), clip = false,
     )
     fx(
-        ModType.COIN_RIM, "Coin rim", L, "A raised ridged rim with tiny notches.",
+        EffectType.COIN_RIM, "Coin rim", L, "A raised ridged rim with tiny notches.",
         listOf(amount("Relief", 0.9f), size("Rim width", 0.5f), n("count", "Ridges", 16, 90, 40, PL), speed("Glint turns", -4, 4, 1), f("face", "Metal on the picture", 0f, 1f, 0.22f), f("ridge", "Ridge depth", 0f, 0.8f, 0.28f), f("notch", "Notches", 0f, 1f, 1f)),
         pass { if (!on()) null else planCoin().let { edgePass(it, coin(it)) } },
         colors = listOf(col("metal", "Metal", 0xFFD9A93A)),
     )
     fx(
-        ModType.INK_BLOT_HALO, "Ink blot halo", L, "Irregular ink spill around the shape.",
+        EffectType.INK_BLOT_HALO, "Ink blot halo", L, "Irregular ink spill around the shape.",
         listOf(amount("Spread", 0.75f), size("Droplets", 0.55f), speed("Wobbles", 0, 4, 1), seed(), f("lobes", "Tongues", 0.5f, 9f, 3.2f), scaleBy("drop", "Droplet size", 0.4f, 2.5f), f("mix", "Fade to second color", 0f, 1f, 0f)),
         pass { if (!on()) null else planBlot().let { edgePass(it, blot(it)) } },
         colors = listOf(col("color", "Ink", 0xFF14123A), col("far", "Outer color", 0xFFE02A6B)), clip = false,
     )
     fx(
-        ModType.DOORWAY_GLOW, "Doorway glow", L, "A bright rectangular portal outline behind the element.",
+        EffectType.DOORWAY_GLOW, "Doorway glow", L, "A bright rectangular portal outline behind the element.",
         listOf(amount(def = 0.95f), size("Doorway size", 0.4f), speed("Pulses / loop", 0, 6, 1), ch("shape", "Doorway", 0, "Square", "Arched", "Round ends"), f("spill", "Light on the floor", 0f, 1f, 0.65f), n("glints", "Running glints", 1, 8, 2, PL).shownWhen { it("speed") > 0f }),
         field(360) { if (!on()) null else doorway() },
         colors = listOf(col("color", "Light", 0xFFFFD27A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.HALO_RING_TILTED, "Halo ring tilted", L, "An elliptical ring that orbits at an angle.",
+        EffectType.HALO_RING_TILTED, "Halo ring tilted", L, "An elliptical ring that orbits at an angle.",
         listOf(amount("Glow", 0.85f), size("Ring size", 0.45f), ang("angle", "Tilt", -20f), f("flat", "Flatness", 0.1f, 0.6f, 0.3f, PL), speed("Orbits", -4, 4, 1), n("beads", "Beads", 0, 8, 2, PL), scaleBy("thick", "Ring thickness", 0.4f, 3f)),
         draw { c, pt -> haloRing(c, pt) },
         colors = listOf(col("color", "Ring", 0xFFFFD85A), col("bead", "Beads", 0xFFFFFFFF)), clip = false, anchor = "Center",
     )
     fx(
-        ModType.POLY_FRAME_MORPH, "Polygon frame morph", L, "A frame that morphs from triangle to hexagon to circle.",
+        EffectType.POLY_FRAME_MORPH, "Polygon frame morph", L, "A frame that morphs from triangle to hexagon to circle.",
         listOf(amount(def = 1f), size("Frame size", 0.3f), speed("Morph cycles", 1, 4, 1), n("spin", "Spins", -4, 4, 0, PL), ch("shape", "Shape", 0, "Morphing", "Triangle", "Square", "Pentagon", "Hexagon", "Circle"), scaleBy("thick", "Line thickness", 0.4f, 3f), f("echo", "Second frame", 0f, 1f, 0.35f)),
         draw { c, pt -> if (amt <= 0f) false else polyFrame(c, pt) },
         colors = listOf(col("color", "Frame", 0xFF46F0E0)), blend = ModBlend.BEHIND, clip = false, anchor = "Center",
     )
     fx(
-        ModType.LASER_TRACE_EDGE, "Laser trace edge", L, "A bright point races around the outline leaving a cooling trail.",
+        EffectType.LASER_TRACE_EDGE, "Laser trace edge", L, "A bright point races around the outline leaving a cooling trail.",
         listOf(amount("Glow", 0.85f), size("Thickness", 0.4f), f("tail", "Trail length", 0.1f, 1f, 0.6f, TrackHint.WIDTH), speed("Laps / loop", -6, 6, 1), n("heads", "Laser points", 1, 6, 1, PL), scaleBy("spark", "Spark", 0f, 1.6f), scaleBy("away", "Distance", 0f, 6f)),
         pass { planLaser().let { edgePass(it, laser(it)) } },
         colors = listOf(col("color", "Laser", 0xFFFF4630), col("cool", "Cooled trail", 0xFF5A1470)), clip = false,
     )
     fx(
-        ModType.PLASMA_CORONA, "Plasma corona", L, "Restless tongues of plasma lick out from the whole outline.",
+        EffectType.PLASMA_CORONA, "Plasma corona", L, "Restless tongues of plasma lick out from the whole outline.",
         listOf(amount("Reach", 0.75f), size("Tongues", 0.45f), speed("Churns / loop", 1, 6, 2), seed(), f("swirl", "Twist", 0f, 2f, 0.3f), f("core", "White core", 0f, 1f, 0.8f), scaleBy("grain", "Filament size", 0.4f, 4f)),
         pass { if (!on()) null else planPlasma().let { edgePass(it, plasma(it)) } },
         colors = listOf(col("inner", "Hot", 0xFF66E8FF), col("outer", "Cool", 0xFF8A2BFF)), clip = false,
     )
     fx(
-        ModType.FROSTED_RIM, "Frosted rim", L, "A band of sparkling ice crystals grows and melts along the edge.",
+        EffectType.FROSTED_RIM, "Frosted rim", L, "A band of sparkling ice crystals grows and melts along the edge.",
         listOf(amount("Growth", 0.8f), size("Crystal size", 0.4f), speed("Grow and melt", 0, 4, 1), seed(), ch("side", "Grows", 0, "Both sides", "Outside only", "Inside only"), f("sparks", "Sparkles", 0f, 1f, 0.38f)),
         pass { if (!on()) null else planFrost().let { edgePass(it, frostRim(it)) } },
         colors = listOf(col("ice", "Ice", 0xFFA8DCFF)), clip = false,
     )
     fx(
-        ModType.INTERFERENCE_EDGE, "Interference edge", L, "Thin-film color fringes ripple along concentric bands outside the shape.",
+        EffectType.INTERFERENCE_EDGE, "Interference edge", L, "Thin-film color fringes ripple along concentric bands outside the shape.",
         listOf(amount(def = 0.9f), size("Band spacing", 0.4f), speed("Ripples / loop", -6, 6, 1), f("bands", "Bands", 1f, 8f, 3.8f), scaleBy("wobble", "Waviness", 0f, 4f), f("inside", "On the element", 0f, 1f, 0.5f)),
         pass { if (!on()) null else planFringe().let { edgePass(it, fringe(it)) } }, clip = false,
     )
     fx(
-        ModType.RIBBON_HALO, "Ribbon halo", L, "Two twisting light ribbons weave around the contour.",
+        EffectType.RIBBON_HALO, "Ribbon halo", L, "Two twisting light ribbons weave around the contour.",
         listOf(amount(def = 1f), size("Ribbon width", 0.45f), n("twists", "Waves", 1, 8, 3, PL), speed("Turns", -4, 4, 1), n("ribbons", "Ribbons", 1, 5, 2, PL), scaleBy("swing", "Wave height", 0f, 2.5f), scaleBy("away", "Distance", 0f, 3f)),
         pass { if (!on()) null else planRibbon().let { edgePass(it, ribbon(it)) } },
         colors = listOf(col("a", "Ribbon 1", 0xFFFF4FA0), col("b", "Ribbon 2", 0xFF45E0FF)), clip = false,
     )
     fx(
-        ModType.GHOST_CONTOURS, "Ghost contours", L, "Thin copies of the outline expand in steps and fade like sonar.",
+        EffectType.GHOST_CONTOURS, "Ghost contours", L, "Thin copies of the outline expand in steps and fade like sonar.",
         listOf(amount(def = 0.95f), size("Reach", 0.55f), n("copies", "Copies", 1, 6, 3, PL), n("steps", "Steps", 3, 12, 7, PL), speed("Pings / loop", 1, 4, 1), scaleBy("thick", "Line thickness", 0.5f, 5f), f("fade", "Fade outward", 0f, 1f, 0.85f), f("mix", "Fade to second color", 0f, 1f, 0f)),
         pass { if (!on()) null else planGhost().let { edgePass(it, ghost(it)) } },
         colors = listOf(col("color", "Lines", 0xFF8CFFC0), col("far", "Outer color", 0xFF5A6BFF)), clip = false,
     )
     fx(
-        ModType.BULB_STUDS, "Bulb studs", L, "Round lamps set into the inner edge that chase each other.",
+        EffectType.BULB_STUDS, "Bulb studs", L, "Round lamps set into the inner edge that chase each other.",
         listOf(amount("Glow", 0.85f), size("Lamp size", 0.45f), speed("Chases / loop", -8, 8, 3), scaleBy("gap", "Lamp spacing", 0.9f, 3f), n("every", "One lit of", 2, 6, 3, PL), f("inset", "Distance from the edge", 1.2f, 4f, 1.55f, TrackHint.WIDTH)),
         pass { planBulbs().let { edgePass(it, bulbs(it)) } },
         colors = listOf(col("color", "Lamp", 0xFFFFE070), col("socket", "Socket", 0xFF38241C)),
     )
     fx(
-        ModType.GILDED_SWEEP, "Gilded edge sweep", L, "A gold leaf border with a highlight that travels round it.",
+        EffectType.GILDED_SWEEP, "Gilded edge sweep", L, "A gold leaf border with a highlight that travels round it.",
         listOf(amount("Shine", 0.95f), size("Border", 0.45f), speed("Sweeps / loop", -4, 4, 1), seed(), n("glints", "Highlights", 1, 6, 1, PL), scaleBy("wide", "Highlight width", 0.3f, 3f), scaleBy("leaf", "Leaf texture", 0f, 3f)),
         pass { planGild().let { edgePass(it, gild(it)) } },
         colors = listOf(col("gold", "Gold", 0xFFD8A834)), clip = false,
     )
     fx(
-        ModType.PINSTRIPE_AURA, "Pinstripe aura", L, "Fine concentric lines in two colors surround the shape.",
+        EffectType.PINSTRIPE_AURA, "Pinstripe aura", L, "Fine concentric lines in two colors surround the shape.",
         listOf(amount(def = 1f), size("Reach", 0.5f), n("lines", "Lines", 2, 16, 7, PL), speed("Drift", -6, 6, 1), f("thick", "Line thickness", 0.1f, 1f, 0.34f), f("wave", "Waviness", 0f, 1f, 0f), f("fade", "Soft outer end", 0.02f, 1f, 0.55f)),
         pass { if (!on()) null else planPin().let { edgePass(it, pin(it)) } },
         colors = listOf(col("a", "Line 1", 0xFFFF5470), col("b", "Line 2", 0xFFFFF2C8)), clip = false,
     )
     fx(
-        ModType.SHARD_HALO, "Shard halo", L, "Angular crystal spikes of light radiate from the contour.",
+        EffectType.SHARD_HALO, "Shard halo", L, "Angular crystal spikes of light radiate from the contour.",
         listOf(amount("Length", 0.75f), size("Shard width", 0.55f), n("count", "Shards", 6, 48, 16, PL), speed("Glints / loop", 0, 4, 1), seed(), f("lean", "Lean", -1.5f, 1.5f, 0f), f("even", "Even length", 0f, 1f, 0f)),
         pass { if (!on()) null else planShard().let { edgePass(it, shard(it)) } },
         colors = listOf(col("a", "Bright face", 0xFF9CF4FF), col("b", "Deep face", 0xFF5560FF)), clip = false,
     )
     fx(
-        ModType.DRIP_LIGHT, "Drip light", L, "Glowing liquid beads run down from the lower edge and fade.",
+        EffectType.DRIP_LIGHT, "Drip light", L, "Glowing liquid beads run down from the lower edge and fade.",
         listOf(amount("Fall length", 0.8f), size("Bead size", 0.45f), speed("Drips / loop", 1, 6, 1), seed(), ch("way", "Runs", 0, "Down", "Up"), n("beads", "Beads per drip", 1, 5, 2, PL), scaleBy("thick", "Bead thickness", 0.5f, 1.7f)),
         pass { if (!on()) null else drip(planDrip()) },
         colors = listOf(col("color", "Liquid", 0xFF7CFF4A)), clip = false,
     )
     fx(
-        ModType.EDGE_EQUALIZER, "Edge spectrograph", L, "Light bars stand out from the outline and bounce like an equalizer.",
+        EffectType.EDGE_EQUALIZER, "Edge spectrograph", L, "Light bars stand out from the outline and bounce like an equalizer.",
         listOf(amount("Height", 0.8f), size("Bar width", 0.55f), n("count", "Bars", 10, 72, 28, PL), speed("Beats / loop", 1, 8, 2), seed(), scaleBy("seg", "Segment height", 0.8f, 5f), f("fill", "Segment fill", 0.3f, 1.2f, 0.72f), f("peak", "Peak marks", 0f, 1f, 0.55f), scaleBy("away", "Distance", 0f, 5f)),
         pass { if (!on()) null else planEqualizer().let { edgePass(it, equalizer(it)) } },
         colors = listOf(col("low", "Low", 0xFF35F59A), col("high", "High", 0xFFFF3D7F)), clip = false,
     )
     fx(
-        ModType.ATMOS_RIM, "Depth fade rim", L, "Edges fade into a tinted haze so the middle stands forward.",
+        EffectType.ATMOS_RIM, "Depth fade rim", L, "Edges fade into a tinted haze so the middle stands forward.",
         listOf(amount(def = 0.9f), size("Depth", 0.5f), speed("Haze drifts", 0, 4, 1), f("clear", "See-through edge", 0f, 1f, 0.55f), scaleBy("cloud", "Cloud size", 0.2f, 3f), scaleBy("outer", "Haze outside", 0f, 2f)),
         pass { if (!on()) null else planAtmos().let { edgePass(it, atmos(it)) } },
         colors = listOf(col("haze", "Haze", 0xFF9FC4F0)), clip = false,
     )
     fx(
-        ModType.VENETIAN_LIGHT, "Venetian light", L, "Bands of light and shade from window blinds slide across the element.",
+        EffectType.VENETIAN_LIGHT, "Venetian light", L, "Bands of light and shade from window blinds slide across the element.",
         listOf(amount(def = 0.85f), size("Slat spacing", 0.35f), ang("angle", "Blind angle", -20f), soft(0.3f), speed("Slats per loop", -8, 8, 1), f("open", "Slats open", 0.1f, 0.9f, 0.5f), f("dark", "Shade", 0f, 1f, 0.72f), f("glow", "Sunlight", 0f, 1.5f, 0.45f)),
         recolor {
             if (amt <= 0f) return@recolor null

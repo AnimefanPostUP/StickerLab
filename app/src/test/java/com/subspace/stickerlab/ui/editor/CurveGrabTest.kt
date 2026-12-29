@@ -12,9 +12,9 @@ import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,8 +43,8 @@ class CurveGrabTest : RealEditor() {
     @Test fun grabbed() {
         val g = NodeGraph(listOf(GNode("n", FloatCurve.TYPE, 0f, 0f), GNode("o", NodeLib.OUTPUT, 300f, 0f)), emptyList())
         val mid = Offset(0.5f, 0.5f)
-        val m = withCurve(VisualMod.create(ModType.NODE_FX).copy(id = "curvegrab", graph = g), "n", listOf(Offset.Zero, mid, Offset(1f, 1f)))
-        open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(m)))))
+        val m = withCurve(Effect.create(EffectType.NODE_FX).copy(id = "curvegrab", graph = g), "n", listOf(Offset.Zero, mid, Offset(1f, 1f)))
+        open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(m)))))
         prefs.update { it.copy(panelHeightDp = 560) }; idle()
         settings(); click("Edit nodes"); find("Joint"); idle(20)
         // the graph is right of the Joint box, from its top to the trash's bottom: the joint is in its middle

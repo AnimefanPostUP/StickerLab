@@ -7,8 +7,8 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -43,9 +43,9 @@ private fun Gx.layerAt(c: Canvas, p: Paint, mx: Matrix, alpha: Float, cf: ColorM
 
 /** Transitions of the fourth set: each one shows the element, holds, and takes it away again. */
 fun GenReg.transitionFx() {
-    val T = ModGroup.TRANSITION
+    val T = EffectGroup.TRANSITION
     fx(
-        ModType.HEART_WIPE, "Heart wipe", T, "A heart opens from the center to show the element, then closes.",
+        EffectType.HEART_WIPE, "Heart wipe", T, "A heart opens from the center to show the element, then closes.",
         reveal(soft(), ang("angle", "Tilt", 0f)),
         wipe { f, s ->
             val r = f * rad * 2.1f
@@ -61,7 +61,7 @@ fun GenReg.transitionFx() {
         anchor = "Center",
     )
     fx(
-        ModType.STAR_WIPE, "Star wipe", T, "The classic star wipe, turning as it grows.",
+        EffectType.STAR_WIPE, "Star wipe", T, "The classic star wipe, turning as it grows.",
         reveal(n("points", "Points", 3, 20, 5, TrackHint.PLAIN), soft(), f("inner", "Point depth", 0.1f, 1f, 0.45f, TrackHint.WIDTH), f("spin", "Turn while opening", -2f, 2f, 0.25f, TrackHint.ANGLE)),
         wipe { f, s ->
             val inner = p("inner"); val pts = i("points"); val turn = (1f - f) * p("spin")
@@ -77,7 +77,7 @@ fun GenReg.transitionFx() {
         anchor = "Center",
     )
     fx(
-        ModType.DIAMOND_WIPE, "Diamond wipe", T, "A diamond growing out of the center.",
+        EffectType.DIAMOND_WIPE, "Diamond wipe", T, "A diamond growing out of the center.",
         reveal(soft(), f("aspect", "Width", 0.3f, 3f, 1f, TrackHint.WIDTH), ang("angle", "Tilt", 0f)),
         wipe { f, s ->
             val wide = p("aspect")
@@ -91,7 +91,7 @@ fun GenReg.transitionFx() {
         anchor = "Center",
     )
     fx(
-        ModType.CHECKER_WIPE, "Tile wipe", T, "Squares open on a checkerboard: one color first, then the other.",
+        EffectType.CHECKER_WIPE, "Tile wipe", T, "Squares open on a checkerboard: one color first, then the other.",
         reveal(size("Square size", 0.3f), ch("shape", "Tile shape", 0, "Square", "Circle", "Diamond")),
         wipe { f, _ ->
             val cs = (0.04f + p("size") * 0.25f) * u
@@ -112,7 +112,7 @@ fun GenReg.transitionFx() {
         },
     )
     fx(
-        ModType.TILE_POP, "Tile pop", T, "Square tiles pop in one by one, in random order.",
+        EffectType.TILE_POP, "Tile pop", T, "Square tiles pop in one by one, in random order.",
         reveal(
             size("Tile size", 0.3f), seed(), ch("shape", "Tile shape", 0, "Square", "Circle", "Diamond"),
             ch("order", "Order", 0, "Random", "Diagonal", "From the center", "Top to bottom"),
@@ -148,7 +148,7 @@ fun GenReg.transitionFx() {
         },
     )
     fx(
-        ModType.SPIRAL_WIPE, "Spiral wipe", T, "The element is uncovered along a spiral from the center out.",
+        EffectType.SPIRAL_WIPE, "Spiral wipe", T, "The element is uncovered along a spiral from the center out.",
         reveal(n("turns", "Turns", 1, 8, 3, TrackHint.PLAIN), soft(), n("arms", "Arms", 1, 6, 1, TrackHint.PLAIN), ch("way", "Winds", 0, "Clockwise", "Counter-clockwise")),
         wipe { f, s ->
             val k = i("turns"); val rw = rad * 1.5f / k; val arms = i("arms").coerceIn(1, 6).toFloat(); val back = i("way") == 1
@@ -164,7 +164,7 @@ fun GenReg.transitionFx() {
         anchor = "Center",
     )
     fx(
-        ModType.BARN_DOORS, "Barn doors", T, "Opens from the middle out to both sides, like barn doors.",
+        EffectType.BARN_DOORS, "Barn doors", T, "Opens from the middle out to both sides, like barn doors.",
         reveal(ch("dir", "Opening", 0, "Sideways", "Up and down", "Diagonal", "Other diagonal"), soft(), ch("from", "Opens", 0, "From the middle", "From the sides")),
         wipe { f, s ->
             val dir = i("dir"); val inward = i("from") == 1
@@ -181,7 +181,7 @@ fun GenReg.transitionFx() {
         },
     )
     fx(
-        ModType.ZIGZAG_WIPE, "Zigzag wipe", T, "A wipe across with a zigzag edge.",
+        EffectType.ZIGZAG_WIPE, "Zigzag wipe", T, "A wipe across with a zigzag edge.",
         reveal(ang("angle", "Direction", 0f), size("Zigzag size", 0.3f), soft(), f("height", "Tooth height", 0f, 3f, 1f, TrackHint.HEIGHT)),
         wipe { f, s ->
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
@@ -194,7 +194,7 @@ fun GenReg.transitionFx() {
         },
     )
     fx(
-        ModType.WAVE_WIPE, "Wave wipe", T, "A wipe across with a rippling wave edge.",
+        EffectType.WAVE_WIPE, "Wave wipe", T, "A wipe across with a rippling wave edge.",
         reveal(ang("angle", "Direction", -90f), size("Wave size", 0.3f), soft(), f("height", "Wave height", 0f, 3f, 1f, TrackHint.HEIGHT)),
         wipe { f, s ->
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
@@ -207,7 +207,7 @@ fun GenReg.transitionFx() {
         },
     )
     fx(
-        ModType.PINWHEEL_WIPE, "Pinwheel wipe", T, "Blades sweep around the center like a pinwheel.",
+        EffectType.PINWHEEL_WIPE, "Pinwheel wipe", T, "Blades sweep around the center like a pinwheel.",
         reveal(n("blades", "Blades", 1, 24, 4, TrackHint.PLAIN), soft(), ch("way", "Sweep", 0, "Clockwise", "Counter-clockwise"), f("twist", "Curved blades", -1f, 1f, 0f, TrackHint.ANGLE)),
         wipe { f, s ->
             val k = i("blades"); val back = i("way") == 1; val twist = p("twist") * 3f / rad
@@ -221,7 +221,7 @@ fun GenReg.transitionFx() {
         anchor = "Center",
     )
     fx(
-        ModType.INK_REVEAL, "Ink bloom", T, "The element blooms in like ink spreading in water.",
+        EffectType.INK_REVEAL, "Ink bloom", T, "The element blooms in like ink spreading in water.",
         reveal(size("Blot size", 0.4f), soft(0.3f), seed(), f("rough", "Ragged edge", 0f, 1.6f, 1.2f, TrackHint.NOISE)),
         wipe { f, s ->
             val ns = (0.05f + p("size") * 0.3f) * u; val rough = p("rough")
@@ -234,7 +234,7 @@ fun GenReg.transitionFx() {
         anchor = "Center",
     )
     fx(
-        ModType.BRUSH_REVEAL, "Paint strokes", T, "Painted in with brush strokes, row by row, back and forth.",
+        EffectType.BRUSH_REVEAL, "Paint strokes", T, "Painted in with brush strokes, row by row, back and forth.",
         reveal(n("rows", "Strokes", 1, 12, 4, TrackHint.PLAIN), seed(), ch("dir", "Strokes run", 0, "Across", "Down")),
         wipe { f, _ ->
             val rows = i("rows"); val down = i("dir") == 1
@@ -254,7 +254,7 @@ fun GenReg.transitionFx() {
         },
     )
     fx(
-        ModType.MELT_AWAY, "Melt away", T, "Drips down and melts away, then pours back up.",
+        EffectType.MELT_AWAY, "Melt away", T, "Drips down and melts away, then pours back up.",
         reveal(size("Drip width", 0.3f), seed(), ch("dir", "Melts", 0, "Downward", "Upward")),
         k = warp {
             val f = rev.first
@@ -272,7 +272,7 @@ fun GenReg.transitionFx() {
         },
     )
     fx(
-        ModType.PIXEL_RESOLVE, "Pixel resolve", T, "Comes in as big blocks that sharpen into the element.",
+        EffectType.PIXEL_RESOLVE, "Pixel resolve", T, "Comes in as big blocks that sharpen into the element.",
         reveal(size("Start size", 0.5f), ch("shape", "Pixels", 0, "Square", "Round dots", "Diamonds"), n("steps", "Size steps (0 = smooth)", 0, 12, 0, TrackHint.PLAIN)),
         k = pass {
             val f = rev.first
@@ -304,7 +304,7 @@ fun GenReg.transitionFx() {
         },
     )
     fx(
-        ModType.ZOOM_POP, "Zoom pop", T, "Pops in with a springy overshoot, then shrinks away.",
+        EffectType.ZOOM_POP, "Zoom pop", T, "Pops in with a springy overshoot, then shrinks away.",
         reveal(ch("axis", "Grows", 0, "Both ways", "Sideways", "Upward and down"), f("bounce", "Overshoot", 0f, 3f, 1f, TrackHint.WIDTH)),
         draw { c, p ->
             val (f, entering) = rev
@@ -318,7 +318,7 @@ fun GenReg.transitionFx() {
         anchor = "Center",
     )
     fx(
-        ModType.SPIN_IN, "Spin in", T, "Spins in from nothing and spins back out.",
+        EffectType.SPIN_IN, "Spin in", T, "Spins in from nothing and spins back out.",
         reveal(n("turns", "Turns", -4, 4, 1, TrackHint.PLAIN), ch("axis", "Spins", 0, "Flat", "Like a coin", "Flipping over")),
         draw { c, p ->
             val f = rev.first
@@ -335,7 +335,7 @@ fun GenReg.transitionFx() {
         anchor = "Center",
     )
     fx(
-        ModType.UNFOLD, "Unfold", T, "Unfolds down from the top like a note opening, shading as it turns.",
+        EffectType.UNFOLD, "Unfold", T, "Unfolds down from the top like a note opening, shading as it turns.",
         reveal(ch("from", "Unfolds from", 0, "Top", "Bottom", "Left", "Right")),
         draw { c, p ->
             val f = rev.first
@@ -354,7 +354,7 @@ fun GenReg.transitionFx() {
         },
     )
     fx(
-        ModType.BUBBLE_REVEAL, "Bubble reveal", T, "Bubbles swell up all over until the element is filled in.",
+        EffectType.BUBBLE_REVEAL, "Bubble reveal", T, "Bubbles swell up all over until the element is filled in.",
         reveal(size("Bubble size", 0.3f), seed(), ch("shape", "Bubble shape", 0, *SHAPE_METRICS)),
         wipe { f, s ->
             val cs = (0.04f + p("size") * 0.2f) * u; val shape = i("shape")
@@ -375,7 +375,7 @@ fun GenReg.transitionFx() {
         },
     )
     fx(
-        ModType.GLITCH_IN, "Glitch in", T, "Glitches in as torn, jumping strips, and glitches out again.",
+        EffectType.GLITCH_IN, "Glitch in", T, "Glitches in as torn, jumping strips, and glitches out again.",
         reveal(n("bands", "Strips", 4, 60, 18, TrackHint.PLAIN), seed(), ch("dir", "Strips run", 0, "Across", "Down")),
         k = warp {
             val f = rev.first
@@ -393,7 +393,7 @@ fun GenReg.transitionFx() {
         },
     )
     fx(
-        ModType.CAMERA_SHUTTER, "Camera shutter", T, "An iris of blades opens to show the element, then closes.",
+        EffectType.CAMERA_SHUTTER, "Camera shutter", T, "An iris of blades opens to show the element, then closes.",
         reveal(n("blades", "Blades", 5, 12, 6, TrackHint.PLAIN), soft(0.05f), f("twist", "Blade turn", -3f, 3f, 0.5f, TrackHint.ANGLE)),
         wipe { f, s ->
             val k = i("blades"); val r = f * rad * 1.5f; val seg = 1f / k; val turn = (1f - f) * p("twist") * seg
@@ -407,7 +407,7 @@ fun GenReg.transitionFx() {
         anchor = "Center",
     )
     fx(
-        ModType.CURTAINS, "Stage curtains", T, "Theater curtains part to show the element, then close.",
+        EffectType.CURTAINS, "Stage curtains", T, "Theater curtains part to show the element, then close.",
         reveal(n("folds", "Folds", 2, 16, 6, TrackHint.PLAIN), ch("dir", "Curtains", 0, "Part sideways", "Rise up", "Draw to the left"), f("shade", "Fold shading", 0f, 1f, 0.6f)),
         draw { c, p ->
             p.reset(); p.isFilterBitmap = true; ctx.layer.draw(c, 0f, 0f, p)
@@ -441,7 +441,7 @@ fun GenReg.transitionFx() {
         colors = listOf(col("color", "Curtain", 0xFFB3122E)), clip = false,
     )
     fx(
-        ModType.TV_ON_OFF, "Old TV on/off", T, "Switches on like an old TV: a bright line that opens up, and back off to a dot.",
+        EffectType.TV_ON_OFF, "Old TV on/off", T, "Switches on like an old TV: a bright line that opens up, and back off to a dot.",
         reveal(ch("axis", "Line", 0, "Lying", "Upright"), f("flash", "Flash", 0f, 2f, 1f)),
         draw { c, p ->
             val f = rev.first

@@ -136,7 +136,7 @@ private fun Modifier.dropRow(d: RowDrag, id: String): Modifier {
 private fun shown(doc: ArtDoc, id: String) = ArtTree.trail(doc, id).all { it.visible }
 
 /**
- * The tiny hierarchy: tap = pick, tap the picked one again = show / hide, hold = fold, drag to the
+ * The mini hierarchy: tap = pick, tap the picked one again = show / hide, hold = fold, drag to the
  * right = move.
  */
 @Composable

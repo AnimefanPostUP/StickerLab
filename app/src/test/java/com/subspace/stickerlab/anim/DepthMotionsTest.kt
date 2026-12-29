@@ -34,7 +34,7 @@ import kotlin.math.abs
 @Config(sdk = [35])
 class DepthMotionsTest {
     private val n = 120
-    private val none = StickerSource { null }
+    private val none = ImageSource { null }
 
     private fun mo(name: String, change: (Fx) -> Fx = { it }) = MotionSettings().added(name).let { it.withFx(name, change(it.fx(name))) }
     private fun shape(id: String, motion: MotionSettings = MotionSettings(), x: Float = 0.5f, parent: String? = null, depth: Float = 0f, color: Int = Color.RED) =

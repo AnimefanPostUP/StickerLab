@@ -34,6 +34,23 @@ object GpuFx {
     @Volatile var failReason: String? = null
         private set
 
+    /** Drawing straight into graphics buffers: Android 14+, and not in tests ([inTests]). */
+    private val buffers: Boolean get() = android.os.Build.VERSION.SDK_INT >= 34 && images > 1
+
+    /** Pictures a target's reader holds; 1 in tests: asked for the latest, Robolectric's reader never comes to an end with more. */
+    private var images = 2
+
+    /**
+     * Tests: draw as on the GPU, with Android's own renderer in software (Robolectric in native graphics mode with
+     * sdk 35; every frame goes through an [ImageReader]). Slow, so for small frames. [on] = false: back to none.
+     */
+    fun inTests(on: Boolean) {
+        check(android.os.Build.FINGERPRINT == "robolectric")
+        System.setProperty("robolectric.pixelCopyRenderMode", "hardware")
+        broken = !on; failReason = null; images = if (on) 1 else 2
+        synchronized(this) { targets.values.forEach { it.close() }; targets.clear() }
+    }
+
     /** Try the GPU again after a failure (the Settings switch turned on again). */
     fun rearm() {
         if (android.os.Build.FINGERPRINT == "robolectric") return
@@ -50,7 +67,7 @@ object GpuFx {
     /** Off-screen target of one size. */
     private class Target(w: Int, h: Int, val cpu: Boolean = cpuRead) {
         val reader: ImageReader = ImageReader.newInstance(
-            w, h, PixelFormat.RGBA_8888, 2,
+            w, h, PixelFormat.RGBA_8888, images,
             // sampled too: the GPU copy still works if mapping fails
             HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or
                 (if (cpu) HardwareBuffer.USAGE_CPU_READ_OFTEN else 0L),
@@ -111,7 +128,7 @@ object GpuFx {
     fun render(w: Int, h: Int, effect: RenderEffect? = null, draw: (Canvas) -> Unit): Bitmap? {
         drawn.get()!![0]++
         if (!enabled || broken || w <= 0 || h <= 0) return null
-        if (parallel && NativeCore.available && android.os.Build.VERSION.SDK_INT >= 34) {
+        if (parallel && NativeCore.available && buffers) {
             return try { renderOwn(w, h, effect, draw = draw) } catch (t: Throwable) { fail(t); null }
         }
         return try {
@@ -138,7 +155,7 @@ object GpuFx {
      * [part]: only that part of it, in a buffer as big as the part.
      */
     fun keep(node: RenderNode, w: Int, h: Int, part: android.graphics.Rect? = null): Pair<HardwareBuffer, Bitmap>? {
-        if (!available || android.os.Build.VERSION.SDK_INT < 34) return null
+        if (!available || !buffers) return null
         drawn.get()!![0]++
         val t0 = System.nanoTime()
         try { return keepOwn(node, w, h, part) } finally {
@@ -148,7 +165,7 @@ object GpuFx {
     }
 
     @androidx.annotation.RequiresApi(34)
-    private fun keepOwn(node: RenderNode, w0: Int, h0: Int, part: android.graphics.Rect? = null): Pair<HardwareBuffer, Bitmap> {
+    private fun keepOwn(node: RenderNode, w0: Int, h0: Int, part: android.graphics.Rect? = null, inTurn: Boolean = false): Pair<HardwareBuffer, Bitmap> {
         val w = part?.width() ?: w0; val h = part?.height() ?: h0
         val buffer = HardwareBuffer.create(w, h, HardwareBuffer.RGBA_8888, 1, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)
         var ok = false
@@ -162,7 +179,7 @@ object GpuFx {
             } finally {
                 root.endRecording()
             }
-            try { flat(node) { drawInto(buffer, root) } } finally { root.discardDisplayList() }
+            try { flat(node) { drawInto(buffer, root, inTurn) } } finally { root.discardDisplayList() }
             val bmp = Bitmap.wrapHardwareBuffer(buffer, ColorSpace.get(ColorSpace.Named.SRGB)) ?: throw IllegalStateException("wrap failed")
             ok = true
             return buffer to bmp
@@ -243,6 +260,15 @@ object GpuFx {
     }
     private val gate = Gate(1)
 
+    /** A frame's renderer is made before its turn on the chip, while the one before is drawn. Debug switch. */
+    @Volatile var early = false
+
+    /** Live frames on the chip now: all that is left of them is waiting for it. */
+    private val liveDrawing = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** The [live] frame is being drawn by the chip: other frames can be prepared meanwhile, they come after it. */
+    val liveOnChip: Boolean get() = liveDrawing.get() > 0
+
     private fun isLive() = livePriority && liveThread.get() == true
 
     /** CPU-readable frame buffers by size, reused over frames (allocating 16 MB per 2048² frame is slow). */
@@ -273,7 +299,7 @@ object GpuFx {
 
     /** As [render], with the picture kept on the GPU too, so it can be drawn on without an upload; null = not here (use [render]). */
     fun read(w: Int, h: Int, draw: (Canvas) -> Unit): Read? {
-        if (!available || !parallel || !NativeCore.available || android.os.Build.VERSION.SDK_INT < 34 || w <= 0 || h <= 0) return null
+        if (!available || !parallel || !NativeCore.available || !buffers || w <= 0 || h <= 0) return null
         drawn.get()!![0]++
         return try {
             var kept: HardwareBuffer? = null
@@ -292,11 +318,10 @@ object GpuFx {
      * first. Null = not here, or it failed: [node] is empty then, record it again.
      */
     fun frame(node: RenderNode, w: Int, h: Int): Bitmap? {
-        if (!available || framesBroken || android.os.Build.VERSION.SDK_INT < 34) return null
+        if (!available || framesBroken || !buffers) return null
         drawn.get()!![0]++
         return try {
-            gate.acquire(isLive())
-            val (buffer, bmp) = try { keepOwn(node, w, h) } finally { gate.release() }
+            val (buffer, bmp) = keepOwn(node, w, h, inTurn = true)
             buffer.close() // the bitmap has its own hold on it
             bmp
         } catch (t: Throwable) {
@@ -312,10 +337,9 @@ object GpuFx {
      * a frame too big to be drawn in one go. Null = not here. Throws when the GPU failed.
      */
     fun piece(node: RenderNode, w: Int, h: Int, part: android.graphics.Rect? = null): Pair<HardwareBuffer, Bitmap>? {
-        if (!available || android.os.Build.VERSION.SDK_INT < 34) return null
+        if (!available || !buffers) return null
         drawn.get()!![0]++
-        gate.acquire(isLive())
-        try { return keepOwn(node, w, h, part) } finally { gate.release() }
+        return keepOwn(node, w, h, part, inTurn = true)
     }
 
     /** What [draw] draws put into [buffer] ([w] × [h]), in turn with the frames. Throws when the GPU failed. */
@@ -325,8 +349,7 @@ object GpuFx {
         try {
             val c = root.beginRecording(w, h)
             try { draw(c) } finally { root.endRecording() }
-            gate.acquire(isLive())
-            try { drawInto(buffer, root) } finally { gate.release() }
+            drawInto(buffer, root, inTurn = true)
         } finally { root.discardDisplayList() }
     }
 
@@ -346,8 +369,7 @@ object GpuFx {
         val buffer = frameBuffer(w, h)
         var back = false
         try {
-            gate.acquire(isLive())
-            try { drawInto(buffer, root) } finally { gate.release(); root.discardDisplayList() }
+            try { drawInto(buffer, root, inTurn = true) } finally { root.discardDisplayList() }
             val c0 = System.nanoTime()
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             if (!NativeCore.copyBuffer(buffer, out)) {
@@ -366,23 +388,31 @@ object GpuFx {
         }
     }
 
-    /** Draws [root] into [buffer] with a renderer of its own (closed after: no layer textures stay) and waits for the GPU. */
+    /**
+     * Draws [root] into [buffer] with a renderer of its own (closed after: no layer textures stay) and waits for the GPU.
+     * [inTurn]: with the other frames ([gate]); only the chip's own work is done in turn, all else before.
+     */
     @androidx.annotation.RequiresApi(34)
-    private fun drawInto(buffer: HardwareBuffer, root: RenderNode) {
-        val renderer = android.graphics.HardwareBufferRenderer(buffer)
+    private fun drawInto(buffer: HardwareBuffer, root: RenderNode, inTurn: Boolean = false) {
+        var entered = false; var live = false
+        fun enter() { live = isLive(); gate.acquire(live); entered = true; if (live) liveDrawing.incrementAndGet() }
+        if (inTurn && !early) enter()
+        var renderer: android.graphics.HardwareBufferRenderer? = null
         try {
+            renderer = android.graphics.HardwareBufferRenderer(buffer)
             renderer.setContentRoot(root)
             val done = java.util.concurrent.CountDownLatch(1)
             var status = -1
             var fence: android.hardware.SyncFence? = null
-            renderer.obtainRenderRequest()
-                .setColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
-                .draw({ it.run() }) { r -> status = r.status; fence = r.fence; done.countDown() }
+            val request = renderer.obtainRenderRequest().setColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+            if (inTurn && !entered) enter()
+            request.draw({ it.run() }) { r -> status = r.status; fence = r.fence; done.countDown() }
             if (!done.await(5, java.util.concurrent.TimeUnit.SECONDS)) throw IllegalStateException("not drawn in time")
             fence?.use { f -> if (f.isValid && !f.await(java.time.Duration.ofSeconds(5))) throw IllegalStateException("GPU timed out") }
             if (status != android.graphics.HardwareBufferRenderer.RenderResult.SUCCESS) throw IllegalStateException("render status $status")
         } finally {
-            renderer.close()
+            // (its textures are free before the next frame needs some)
+            try { renderer?.close() } finally { if (entered) { if (live) liveDrawing.decrementAndGet(); gate.release() } }
         }
     }
 
@@ -491,7 +521,8 @@ object GpuFx {
         try {
             // the buffer is handed over before the GPU has finished drawing into it: reading it
             // back right away gives a blank or half drawn frame (white flashes in the preview)
-            image.fence.use { if (it.isValid && !it.await(java.time.Duration.ofSeconds(2))) throw IllegalStateException("GPU frame timed out") }
+            // (in tests, [inTests], there is no fence and the picture is done)
+            if (images > 1) image.fence.use { if (it.isValid && !it.await(java.time.Duration.ofSeconds(2))) throw IllegalStateException("GPU frame timed out") }
             val c0 = System.nanoTime()
             synchronized(Stats) { Stats.fence += c0 - f0 }
             if (t.cpu && cpuRead) {

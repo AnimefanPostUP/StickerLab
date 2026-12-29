@@ -24,7 +24,7 @@ data class LabMeta(
 )
 
 /**
- * Projects: one folder per animation with the sticker (sticker.png, never changed), the
+ * Projects: one folder per animation with the image (sticker.png, never changed), the
  * animation (doc.json), meta.json and a thumbnail of the first frame (thumb.png).
  */
 object LabStore {
@@ -52,7 +52,7 @@ object LabStore {
     const val CAMERA_VIEW = "camera.view"
     /** The whole loop, small and animated, for the home screen ([com.subspace.stickerlab.anim.PreviewGifs]). */
     const val PREVIEW_GIF = "thumb.gif"
-    /** Imported stickers are scaled down to this edge (GIFs are rarely larger than 1024 px). */
+    /** Imported images are scaled down to this edge (GIFs are rarely larger than 1024 px). */
     const val MAX_EDGE = 1280
 
     /** (Not a number and infinite are written too: one such value anywhere made every save fail.) */
@@ -62,8 +62,8 @@ object LabStore {
     fun dir(ctx: Context, id: String) = File(root(ctx), id)
 
     /**
-     * The project folders: those with a document (or, from before there was one, the sticker).
-     * Not by the sticker alone: removing the first picture (Resources › Media) deletes
+     * The project folders: those with a document (or, from before there was one, the image).
+     * Not by the image alone: removing the first picture (Library › Media) deletes
      * sticker.png, and the project then went missing from the home screen.
      */
     fun list(ctx: Context): List<File> =
@@ -72,7 +72,7 @@ object LabStore {
     /** New project from an image (PNG with transparency, typically from StickerCreator). */
     fun create(ctx: Context, uri: Uri, doc: AnimDoc, folder: String? = null): String {
         val title = displayName(ctx, uri)?.substringBeforeLast('.').orEmpty()
-        // an animated GIF: the first sticker shows it as a spritesheet
+        // an animated GIF: the first image shows it as a spritesheet
         val gif = runCatching { gifSheet(ctx, uri) }.getOrNull()
         if (gif != null) {
             val up = Migration.upgrade(doc)
@@ -86,10 +86,10 @@ object LabStore {
     fun sheetPlays(gifSeconds: Float, loopSeconds: Float): Int =
         if (gifSeconds <= 0f) 1 else (loopSeconds / gifSeconds).roundToInt().coerceIn(1, 20)
 
-    fun create(ctx: Context, sticker: Bitmap, doc: AnimDoc, title: String, folder: String? = null): String {
+    fun create(ctx: Context, image: Bitmap, doc: AnimDoc, title: String, folder: String? = null): String {
         val id = "lab_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().take(4)
         val d = dir(ctx, id).apply { mkdirs() }
-        SafeFile.write(File(d, STICKER)) { sticker.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        SafeFile.write(File(d, STICKER)) { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
         saveDoc(d, doc)
         val now = System.currentTimeMillis()
         saveMeta(d, LabMeta(title, now, now, folder))
@@ -156,7 +156,7 @@ object LabStore {
         old.filter { f -> texts.none { "\"${f.name}\"" in it } }.forEach { it.delete() }
     }
 
-    /** The project's document, upgraded to the scene format (version 1 projects: one sticker element). */
+    /** The project's document, upgraded to the scene format (version 1 projects: one image element). */
     fun loadDoc(d: File): AnimDoc = open(d)
 
     /**
@@ -173,7 +173,7 @@ object LabStore {
     fun open(d: File): AnimDoc = synchronized(writing) {
         val f = File(d, DOC)
         val versions = versions(d)
-        // (a project from before there were documents: only a sticker)
+        // (a project from before there were documents: only an image)
         if (!f.exists() && versions.isEmpty()) return Migration.upgrade(AnimDoc.NEW)
         val why = if (!f.exists()) "it is missing" else {
             val e = unreadable(f)
@@ -258,7 +258,7 @@ object LabStore {
     class Imported(val name: String, val title: String, val sheet: SpriteSheet? = null, val seconds: Float = 0f)
 
     /**
-     * Adds another sticker to project [d] (decoded like an import); returns its file name. An
+     * Adds another image to project [d] (decoded like an import); returns its file name. An
      * animated GIF becomes a spritesheet ([gifSheet]); [whole] = keep the picture as it is (no
      * margins trimmed: a spritesheet's grid must stay).
      */
@@ -414,10 +414,10 @@ object LabStore {
         saveMeta(d, meta(d).copy(title = title.trim()))
     }
 
-    fun loadSticker(d: File): Bitmap = loadImage(d, STICKER)
+    fun loadFirstImage(d: File): Bitmap = loadImage(d, STICKER)
 
     fun saveThumb(d: File, bmp: Bitmap) {
-        runCatching { File(d, THUMB).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        runCatching { SafeFile.write(File(d, THUMB)) { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
 
     fun loadThumb(d: File, edge: Int): Bitmap? {

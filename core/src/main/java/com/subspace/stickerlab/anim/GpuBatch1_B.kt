@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuBatch1.H
 import com.subspace.stickerlab.anim.GpuBatch1.SKIP
 import com.subspace.stickerlab.anim.GpuBatch1.port
 import com.subspace.stickerlab.anim.GpuGen.Port
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The ports of `ext/Batch1BFx.kt`; A, B, C hold the values of each effect's k1... function. */
 internal object GpuBatch1_B {
@@ -14,8 +14,8 @@ internal object GpuBatch1_B {
     float px = x + 0.5 - ox; float py = y + 0.5 - oy;
 """
 
-    val RECOLORS: Map<ModType, Port> = mapOf(
-        ModType.PERLIN_CONTOURS to port("""
+    val RECOLORS: Map<EffectType, Port> = mapOf(
+        EffectType.PERLIN_CONTOURS to port("""
     float px = x + 0.5; float py = y + 0.5;
     float q = fld(px, py);
     float gx = fld(px + 1.0, py) - q; float gy = fld(px, py + 1.0) - q;
@@ -32,8 +32,8 @@ float fld(float px, float py) {
 """) { k1Perlin() },
     )
 
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.VORONOI_STAINED to port("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.VORONOI_STAINED to port("""
 $SKIP
 $O
     float sz = A.x;
@@ -67,7 +67,7 @@ float2 seedAt(float ix, float iy, float k) {
 }
 """) { k1Voronoi() },
 
-        ModType.DELAUNAY_SHARDS to port("""
+        EffectType.DELAUNAY_SHARDS to port("""
 $SKIP
 $O
     float sz = A.x;
@@ -102,7 +102,7 @@ float2 vert(float ax, float ay) {
 }
 """) { k1Delaunay() },
 
-        ModType.HEX_TILE_SHIFT to port("""
+        EffectType.HEX_TILE_SHIFT to port("""
 $SKIP
 $O
     float r = A.x; float cw = r * 1.732; float rh = r * 1.5;
@@ -134,7 +134,7 @@ $O
     float3 o = mix(c_gap.rgb, clamp(col * tone, 0.0, 1.0), cover);
     return fin(s, float4(o, s.a), A.w);""", listOf("gap"), H) { k1Hex() },
 
-        ModType.REACTION_DIFFUSION_SKIN to port("""
+        EffectType.REACTION_DIFFUSION_SKIN to port("""
 $SKIP
 $O
     float a = px / A.x; float b = py / A.x;
@@ -156,7 +156,7 @@ $O
     o = mix(o, mix(c_coral.rgb, float3(1.0, 0.949, 0.863), ridge * ridge * 0.85), cover);
     return fin(s, float4(o, s.a), amt * 2.5);""", listOf("coral", "deep"), H) { k1React() },
 
-        ModType.TRUCHET_TILES to port("""
+        EffectType.TRUCHET_TILES to port("""
 $SKIP
 $O
     float2 tq = tn1(float2(px, py), B.xy); px = tq.x; py = tq.y;
@@ -182,7 +182,7 @@ $O
     float3 o = mix(clamp(c.rgb * 0.7 + 0.34, 0.0, 1.0), ln, cover);
     return fin(s, float4(o, s.a), A.z);""", listOf("ink", "glow"), H) { k1Truchet() },
 
-        ModType.MAZE_RENDER to port("""
+        EffectType.MAZE_RENDER to port("""
 $SKIP
 $O
     float2 tq = tn1(float2(px, py), B.xy); px = tq.x; py = tq.y;
@@ -205,7 +205,7 @@ $O
     }
     return fin(s, float4(o, s.a), A.z);""", listOf("floor", "glow"), H) { k1Maze() },
 
-        ModType.DOT_GRID_WAVES to port("""
+        EffectType.DOT_GRID_WAVES to port("""
 $SKIP
 $O
     float pitch = A.x; float amp = A.y;
@@ -224,7 +224,7 @@ $O
     float3 o = mix(mix(c_back.rgb, c.rgb, 0.08), sat(clamp(c.rgb * 1.1 + 0.05, 0.0, 1.0), 1.25), cover);
     return fin(s, float4(o, s.a), B.x);""", listOf("back"), H) { k1Dots() },
 
-        ModType.LINE_SCAN_PORTRAIT to port("""
+        EffectType.LINE_SCAN_PORTRAIT to port("""
 $SKIP
 $O
     float2 tq = tn1(float2(px, py), B.xy); px = tq.x; py = tq.y;
@@ -244,7 +244,7 @@ $O
     }
     return fin(s, float4(o, s.a), A.w);""", listOf("back"), H) { k1Scan() },
 
-        ModType.CONCENTRIC_PORTRAIT to port("""
+        EffectType.CONCENTRIC_PORTRAIT to port("""
 $SKIP
     float pitch = A.x;
     float dx = x + 0.5 - ctr.x; float dy = y + 0.5 - ctr.y;
@@ -262,7 +262,7 @@ $SKIP
     float3 o = mix(c_paper.rgb, A.z > 0.5 ? sat(c.rgb * 0.62, 1.6) : c_ink.rgb, cover);
     return fin(s, float4(o, s.a), A.w);""", listOf("ink", "paper"), H) { k1Rings() },
 
-        ModType.KANTHA_QUILT to port("""
+        EffectType.KANTHA_QUILT to port("""
 $SKIP
 $O
     float2 tq = tn1(float2(px, py), B.xy); px = tq.x; py = tq.y;
@@ -290,7 +290,7 @@ $O
     o = mix(o, clamp(st * (1.12 - dy / gap * 1.2), 0.0, 1.0), cl1(gap * 0.13 - d + 0.5));
     return fin(s, float4(o, s.a), A.w);""", listOf("thread", "cloth"), H) { k1Kantha() },
 
-        ModType.IKAT_WEAVE to port("""
+        EffectType.IKAT_WEAVE to port("""
 $O
     bool across = B.x > 0.5;
     if (across) { float sw = px; px = py; py = sw; }
@@ -309,7 +309,7 @@ $O
     float3 o = clamp(c.rgb * k + (ghash(col, 9.0, 0.0) - 0.5) * 0.05, 0.0, 1.0);
     return fin(here(p), float4(o, c.a), A.w);""", emptyList(), H) { k1Ikat() },
 
-        ModType.LATCH_HOOK_RUG to port("""
+        EffectType.LATCH_HOOK_RUG to port("""
 $SKIP
 $O
     float sz = A.x;
@@ -340,7 +340,7 @@ $O
     }
     return fin(s, float4(o, s.a), A.z);""", listOf("backing"), H) { k1Rug() },
 
-        ModType.MACRAME_KNOTS to port("""
+        EffectType.MACRAME_KNOTS to port("""
 $SKIP
     float pitch = A.x;
     float ox = (bnd.x + bnd.z) * 0.5; float oy = (bnd.y + bnd.w) * 0.5;
@@ -379,7 +379,7 @@ float4 dye(float p0, float q0, float4 s) {
 }
 """) { k1Macrame() },
 
-        ModType.SASHIKO_PANEL to port("""
+        EffectType.SASHIKO_PANEL to port("""
 $SKIP
 $O
     float m = A.x; float lw0 = A.w;

@@ -28,7 +28,7 @@ class ParticleKindsTest {
     private val two = ParticleStack.addKind(one, ParticleLayer(id = "b", shape = 1, ownColor = true, kind = "k"))
 
     private fun colors(el: Element, frame: Int = 7): Pair<Int, Int> {
-        val b: Bitmap = FrameRenderer(256, allowGpu = false).render(StickerSource { null }, AnimDoc(version = Migration.VERSION, elements = listOf(el)), frame, 30, false)
+        val b: Bitmap = FrameRenderer(256, allowGpu = false).render(ImageSource { null }, AnimDoc(version = Migration.VERSION, elements = listOf(el)), frame, 30, false)
         val px = IntArray(256 * 256).also { b.getPixels(it, 0, 256, 0, 0, 256, 256) }
         return px.count { Color.red(it) > 200 && Color.alpha(it) > 200 } to px.count { Color.blue(it) > 200 && Color.alpha(it) > 200 }
     }
@@ -73,7 +73,7 @@ class ParticleKindsTest {
     }
 
     @Test fun theNoiseIsShown() {
-        fun tracks(el: Element) = AnimDoc(version = Migration.VERSION, elements = listOf(el)).let { d -> FrameRenderer.eval(d, 0.3f, 256, StickerSource { null }) }.let { ev -> NoiseView.of(ev, "p", { ev }) }
+        fun tracks(el: Element) = AnimDoc(version = Migration.VERSION, elements = listOf(el)).let { d -> FrameRenderer.eval(d, 0.3f, 256, ImageSource { null }) }.let { ev -> NoiseView.of(ev, "p", { ev }) }
         assertTrue(tracks(one).isEmpty())
         val noisy = one.copy(particles = one.particles + ("noise" to 0.5f) + ("speed" to 0.5f))
         val l = tracks(noisy); assertTrue("${l.size}", l.size in 8..12)

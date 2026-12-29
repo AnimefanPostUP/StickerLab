@@ -1,6 +1,6 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.WeightMap
 import java.util.PriorityQueue
 import kotlin.math.hypot
@@ -22,16 +22,49 @@ enum class LassoOp(val label: String) {
  * Where the picture is, over the box of a [WeightMap]: [n] × [n] points of its [alpha]. A point counts as picture from
  * [cut] (0..1 of the most opaque one) on, so a faint shadow or a soft edge does not bridge the gap between two parts.
  */
-class PictureMask(val n: Int, private val alpha: ByteArray, cut: Float) {
+class PictureMask(
+    val n: Int, private val alpha: ByteArray, private val cut: Float,
+    /** The cuts drawn into the picture, over the same box: like gaps, but nothing of the picture is missing. */
+    private val walls: Walls? = null,
+) {
     /** The least alpha (1..255) that counts. */
     val least: Int = max(1, ((alpha.maxOfOrNull { it.toInt() and 255 } ?: 0) * cut.coerceIn(0f, 1f)).toInt())
     private val on = BooleanArray(n * n) { (alpha[it].toInt() and 255) >= least }
     val empty: Boolean = on.none { it }
 
+    /** The same spots count as picture: a picture drawn anew that looks the same is the same. */
+    override fun equals(other: Any?) = this === other || other is PictureMask && walls === other.walls && n == other.n && on.contentEquals(other.on)
+    override fun hashCode() = on.contentHashCode()
+
+    /** As [equals], but for spots along the picture's edges: it was drawn at another size. */
+    fun near(o: PictureMask): Boolean {
+        if (this === o) return true
+        if (walls !== o.walls || n != o.n) return false
+        fun around(p: Int, m: PictureMask, v: Boolean): Boolean {
+            val x = p % n; val y = p / n
+            for (b in max(0, y - EDGE)..min(n - 1, y + EDGE)) for (a in max(0, x - EDGE)..min(n - 1, x + EDGE)) if (m.on[b * n + a] == v) return true
+            return false
+        }
+        return on.indices.all { on[it] == o.on[it] || around(it, this, o.on[it]) && around(it, o, on[it]) }
+    }
+
+    private val shut: ByteArray? = walls?.shut(n)
+    /** A cut lies between point [p] and its neighbor [k]. */
+    private fun shut(p: Int, k: Int) = shut != null && shut[p].toInt() shr k and 1 != 0
+    private val owns = HashMap<Int, BooleanArray>()
+
+    /** The same picture with [walls] in it. */
+    fun with(walls: Walls) = PictureMask(n, alpha, cut, walls)
+
+    /** Per point: it lies on its [res]² cell's side of the cuts; null = all do. */
+    internal fun own(res: Int): BooleanArray? = if (walls == null || res > n) null else synchronized(owns) { owns.getOrPut(res) { walls.own(n, res) } }
+    /** Per cell of a [res]² grid the neighbors behind a cut ([Walls.shut]). */
+    internal fun shutCells(res: Int): ByteArray? = walls?.shut(res)
+
     fun at(x: Int, y: Int) = x in 0 until n && y in 0 until n && on[y * n + x]
 
     /** The cells of a [res]² grid with any picture in them. */
-    fun cells(res: Int): BooleanArray = cellsOf(res, on)
+    fun cells(res: Int): BooleanArray = cellsOf(res, own(res)?.let { o -> BooleanArray(n * n) { on[it] && o[it] } } ?: on)
 
     /** The cells of a [res]² grid that hold one of [points]. */
     private fun cellsOf(res: Int, points: BooleanArray): BooleanArray {
@@ -65,7 +98,7 @@ class PictureMask(val n: Int, private val alpha: ByteArray, cut: Float) {
                 val qx = x + DX[k]; val qy = y + DY[k]
                 if (qx !in xa..xb || qy !in ya..yb) continue
                 val q = qy * n + qx
-                if (got[q] || !on[q] || d2(qx, qy) > r * r) continue
+                if (got[q] || !on[q] || shut(p, k) || d2(qx, qy) > r * r) continue
                 got[q] = true; todo += q
             }
         }
@@ -106,7 +139,7 @@ class PictureMask(val n: Int, private val alpha: ByteArray, cut: Float) {
             val x = p % n; val y = p / n
             for (k in 0 until 8) {
                 val qx = x + DX[k]; val qy = y + DY[k]
-                if (!at(qx, qy)) continue
+                if (!at(qx, qy) || shut(p, k)) continue
                 // (not slipping diagonally between two parts that only touch at a corner)
                 if (k >= 4 && !at(x, qy) && !at(qx, y)) continue
                 put(qy * n + qx, v + if (k >= 4) sd else if (DY[k] == 0) sx else sy)
@@ -126,7 +159,7 @@ class PictureMask(val n: Int, private val alpha: ByteArray, cut: Float) {
         val loops = lines.map { it.points to it.add }
         val within = BooleanArray(n * n) { on[it] && com.subspace.stickerlab.data.StiffPart.holds(loops, m.x0 + (it % n + 0.5f) * sx, m.y0 + (it / n + 0.5f) * sy) }
         // the points on either side of the edge, where the picture goes on across it
-        val edge = (0 until n * n).filter { p -> on[p] && (0 until 4).any { k -> at(p % n + DX[k], p / n + DY[k]) && within[(p / n + DY[k]) * n + p % n + DX[k]] != within[p] } }
+        val edge = (0 until n * n).filter { p -> on[p] && (0 until 4).any { k -> at(p % n + DX[k], p / n + DY[k]) && !shut(p, k) && within[(p / n + DY[k]) * n + p % n + DX[k]] != within[p] } }
         val d = ways(m, edge)
         for (p in d.indices) d[p] = min(FAR, d[p] + 0.5f * min(sx, sy)).let { if (within[p]) it else -it }
         return d.also { synchronized(depths) { depths[key] = it } }
@@ -153,13 +186,16 @@ class PictureMask(val n: Int, private val alpha: ByteArray, cut: Float) {
     }
 
     companion object {
+        /** How many spots a picture's edge may lie apart at two sizes ([near]). */
+        private const val EDGE = 2
+
         internal const val FAR = 10f
 
         /** A picture without any gaps. */
         internal val SOLID by lazy { PictureMask(128, ByteArray(128 * 128) { -1 }, 0.5f) }
 
-        private val DX = intArrayOf(1, -1, 0, 0, 1, 1, -1, -1)
-        private val DY = intArrayOf(0, 0, 1, -1, 1, -1, 1, -1)
+        private val DX = Walls.DX
+        private val DY = Walls.DY
 
         /** The alpha of the picture [px] ([w] × [h]) at [n]² points of [box] (left, top, right, bottom in local units), [to] = local units → its pixels. */
         fun sample(px: IntArray, w: Int, h: Int, to: FloatArray, box: FloatArray, n: Int): ByteArray {
@@ -189,8 +225,11 @@ object WeightGaps {
         val from = IntArray(res * res) { if (has[it]) it else -1 }
         fun d2(a: Int, b: Int): Float { val x = (a % res - b % res) * cw; val y = (a / res - b / res) * chh; return x * x + y * y }
         // two sweeps over the grid, each cell asking its neighbors for their nearest one
+        val shut = mask.shutCells(res)
         fun ask(p: Int, x: Int, y: Int) {
             if (x !in 0 until res || y !in 0 until res) return
+            // (not from behind a cut)
+            if (shut != null && shut[p].toInt() != 0 && (0 until 8).any { k -> shut[p].toInt() shr k and 1 != 0 && p % res + Walls.DX[k] == x && p / res + Walls.DY[k] == y }) return
             val s = from[y * res + x]
             if (s >= 0 && (from[p] < 0 || d2(p, s) < d2(p, from[p]))) from[p] = s
         }
@@ -205,23 +244,23 @@ object WeightGaps {
      * Every bone lets go of what it only reaches across a gap: its share shrinks the longer the way to it through the
      * picture is than the straight one, to nothing where there is no way. The other bones there take over.
      */
-    fun cut(m: WeightMap, f: FloatArray, channels: List<String>, rig: Rig, mask: PictureMask) {
+    fun cut(m: WeightMap, f: FloatArray, channels: List<String>, boneSystem: BoneSystem, mask: PictureMask) {
         if (mask.empty) return
         val res = m.res; val n = mask.n; val ch = channels.size
-        val has = mask.cells(res)
+        val has = mask.cells(res); val own = mask.own(res)
         val cw = (m.x1 - m.x0) / res; val chh = (m.y1 - m.y0) / res
         val e = 3f * max((m.x1 - m.x0) / n, (m.y1 - m.y0) / n)
         val keep = Array(ch) { FloatArray(res * res) { 1f } }
         channels.forEachIndexed { c, id ->
-            val b = rig.bone(id) ?: return@forEachIndexed
-            val a = rig.joint(b.a) ?: return@forEachIndexed; val z = rig.joint(b.b) ?: return@forEachIndexed
+            val b = boneSystem.bone(id) ?: return@forEachIndexed
+            val a = boneSystem.joint(b.a) ?: return@forEachIndexed; val z = boneSystem.joint(b.b) ?: return@forEachIndexed
             val way = mask.wayFrom(m, a.x, a.y, z.x, z.y)
             for (p in 0 until res * res) {
                 if (!has[p]) continue
                 val cx = p % res; val cy = p / res
                 // the shortest way to any of the cell's points
                 var g = Float.POSITIVE_INFINITY
-                for (y in cy * n / res..max(cy * n / res, (cy + 1) * n / res - 1)) for (x in cx * n / res..max(cx * n / res, (cx + 1) * n / res - 1)) g = min(g, way[y * n + x])
+                for (y in cy * n / res..max(cy * n / res, (cy + 1) * n / res - 1)) for (x in cx * n / res..max(cx * n / res, (cx + 1) * n / res - 1)) if (own == null || own[y * n + x]) g = min(g, way[y * n + x])
                 val straight = Weights.segment(m.x0 + (cx + 0.5f) * cw, m.y0 + (cy + 0.5f) * chh, a.x, a.y, z.x, z.y)
                 // (steps in 8 directions make a slanted way up to a twelfth longer)
                 val k = if (g.isInfinite()) 0f else min(1f, (straight * 1.1f + e) / (g + e))
@@ -252,7 +291,7 @@ object WeightGaps {
     ): Map<String, Int> {
         val pic = mask ?: PictureMask.SOLID
         val res = m.res; val n = pic.n
-        val has = pic.cells(res)
+        val has = pic.cells(res); val own0 = pic.own(res)
         val w = m.x1 - m.x0; val h = m.y1 - m.y0
         val left = FloatArray(res * res) { 1f }
         val add = FloatArray(f.size)
@@ -267,7 +306,7 @@ object WeightGaps {
                 if (!has[p]) continue
                 val cx = p % res; val cy = p / res
                 var d = 0f; var c = 0
-                for (y in cy * n / res..max(cy * n / res, (cy + 1) * n / res - 1)) for (x in cx * n / res..max(cx * n / res, (cx + 1) * n / res - 1)) if (pic.at(x, y)) { d += points[y * n + x]; c++ }
+                for (y in cy * n / res..max(cy * n / res, (cy + 1) * n / res - 1)) for (x in cx * n / res..max(cx * n / res, (cx + 1) * n / res - 1)) if (pic.at(x, y) && (own0 == null || own0[y * n + x])) { d += points[y * n + x]; c++ }
                 depth[p] = if (c == 0) -PictureMask.FAR else d / c
                 if (depth[p] <= 0f) continue
                 deepest = max(deepest, depth[p])

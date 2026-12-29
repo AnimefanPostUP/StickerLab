@@ -4,7 +4,7 @@ import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.NodeDefaults
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /**
  * The small pictures over the node editor's cards: what node [shows] its result, what that result
@@ -38,7 +38,7 @@ object NodeThumbs {
      * What node [id]'s picture depends on in effect [m]: the nodes upstream of it (not where they
      * sit), their links and values, and the effect's own settings. Values of other nodes do not count.
      */
-    fun signature(m: VisualMod, id: String): Int {
+    fun signature(m: Effect, id: String): Int {
         val g = m.graph ?: NodeDefaults.graph
         val up = upstream(g, id)
         val ids = g.nodes.mapTo(HashSet()) { it.id }
@@ -52,7 +52,7 @@ object NodeThumbs {
     /**
      * The scene node [node]'s picture is drawn from: element [elId] alone (a picture centered and
      * still, as in the hierarchy's previews), its effects up to Node effect [modId], which shows
-     * that node's result (the Output node: the whole effect). Other stickers, texts and shapes stay in, hidden, for
+     * that node's result (the Output node: the whole effect). Other images, texts and shapes stay in, hidden, for
      * Picture nodes. On the camera: the whole scene. Null when the element, the effect or the node is gone.
      */
     fun doc(doc: AnimDoc, elId: String, modId: String, node: String): AnimDoc? {
@@ -71,7 +71,7 @@ object NodeThumbs {
                 transform = el.transform.copy(x = 0.5f, y = 0.5f, size = 0.8f, scale = 1f, rotation = 0f, opacity = 1f),
             ) else it
         }
-        // (those with a grab pass it reads keep their effects)
+        // (those with a grab write it reads keep their effects)
         val grabbed = com.subspace.stickerlab.data.Grabs.needed(doc, elId, mods)
         val others = doc.elements.filter { it.id != elId && (it.kind.pictured || it.id in grabbed) }
             .map { it.copy(visible = false, parentId = null, mods = if (it.id in grabbed) it.mods else emptyList()) }
@@ -84,7 +84,7 @@ object NodeThumbs {
         val i = el.mods.indexOfFirst { it.id == modId }
         // on the camera: all it films
         if (elId == AnimDoc.CAMERA_ID) return doc.copy(camera = el.copy(mods = el.mods.take(i.coerceAtLeast(0)))).hashCode()
-        // the elements whose grab passes it reads show in the pictures too
+        // the elements whose grab writes it reads show in the pictures too
         val grabbed = com.subspace.stickerlab.data.Grabs.needed(doc, elId, el.mods).filter { it != elId }.map { doc.element(it) }
         return listOf(el.copy(mods = el.mods.take(i.coerceAtLeast(0))), doc.output, grabbed).hashCode()
     }

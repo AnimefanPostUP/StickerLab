@@ -1,4 +1,4 @@
-# Effect ideas 03 — Stylize and Material (ModGroup.STYLIZE, ModGroup.MATERIAL)
+# Effect ideas 03 — Stylize and Material (EffectGroup.STYLIZE, EffectGroup.MATERIAL)
 
 120 stylize effects (art media, graphic looks, generative patterns) and 80 material effects
 (surfaces the sticker appears to be made of). Format: **Title** · `ENUM_NAME` · kernel kind — what it does.

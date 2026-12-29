@@ -8,7 +8,7 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Typeface
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
@@ -25,7 +25,7 @@ import kotlin.math.sqrt
 private fun onTrail(t: FloatArray, dark: Float, s: Float, along: Float, wide: Float) =
     ShapeField.trailAt(t, along, s / minOf(dark.coerceAtLeast(0f) * 0.9f * wide, 0.5f).coerceAtLeast(1e-3f))
 
-fun Effects.halftone(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.halftone(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val cs = 3f + m.p("size") * 0.05f * ctx.unit
     val kind = m.i("kind")
     val keep = m.p("color") > 0.5f
@@ -139,7 +139,7 @@ private fun ditherThreshold(pat: Int, x: Int, y: Int): Float = when (pat) {
     else -> frac(52.982918f * frac(0.06711056f * x + 0.00583715f * y))
 }
 
-fun Effects.dither(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.dither(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val pat = m.i("matrix")
     val n = when (pat) { 0 -> 2; 1 -> 4; else -> 8 }
     val tb = bayer(n)
@@ -187,7 +187,7 @@ private val PALETTES: List<IntArray> = listOf(
     intArrayOf(0xFF1F1208.toInt(), 0xFF6B2D0F.toInt(), 0xFFB4531B.toInt(), 0xFFE39B2D.toInt(), 0xFF7A7A2B.toInt(), 0xFFF4E2B0.toInt()),
 )
 
-fun Effects.retroPalette(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.retroPalette(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val which = m.i("palette")
     val pal = if (which >= PALETTES.size) IntArray(4) { m.c("own${it + 1}") or 0xFF000000.toInt() } else PALETTES[which.coerceIn(0, PALETTES.size - 1)]
     val strength = m.p("strength")
@@ -218,7 +218,7 @@ fun Effects.retroPalette(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
 
 // ---- Emboss, sharpen, sketch, toon -----------------------------------------------------------------
 
-fun Effects.emboss(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.emboss(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val ang = Math.toRadians((m.p("angle") + 360f * m.i("speed") * ctx.t).toDouble())
     val lx = cos(ang).toFloat(); val ly = sin(ang).toFloat()
     val depth = m.p("amount")
@@ -260,7 +260,7 @@ fun Effects.emboss(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.sharpen(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.sharpen(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val amt = m.p("amount") * 2.5f
     if (amt <= 0f) return Effects.Out.NONE
     val r = (1 + m.p("radius") * 4).roundToInt()
@@ -303,7 +303,7 @@ private fun edgeMap(src: IntArray, w: Int, h: Int, width: Int): FloatArray {
     return FloatArray(e.size) { (e[it] * 1.6f).coerceIn(0f, 1f) }
 }
 
-fun Effects.sketch(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.sketch(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val kind = m.i("kind")
     val amt = m.p("amount")
     val line = m.c("line"); val paper = m.c("paper")
@@ -335,7 +335,7 @@ fun Effects.sketch(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.toon(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.toon(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val n = m.i("levels").coerceAtLeast(2)
     val strength = m.p("edges")
     val line = m.c("line")
@@ -362,7 +362,7 @@ fun Effects.toon(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
 
 // ---- Oil paint / watercolor (Kuwahara) ------------------------------------------------------------------
 
-fun Effects.oilPaint(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.oilPaint(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val r = (1 + m.p("radius") * 0.012f * ctx.unit).roundToInt().coerceIn(1, 12)
     val water = m.i("kind") == 1
     val amt = m.p("amount")
@@ -415,7 +415,7 @@ fun Effects.oilPaint(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.crosshatch(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.crosshatch(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val sp = 3f + m.p("spacing") * 0.03f * ctx.unit
     val dark = m.p("amount")
     val keep = m.p("keep") > 0.5f
@@ -447,7 +447,7 @@ fun Effects.crosshatch(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.stainedGlass(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.stainedGlass(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val cs = 4f + m.p("size") * 0.08f * ctx.unit
     val lead = 0.5f + m.p("lead") * cs * 0.15f
     val kind = m.i("kind")
@@ -545,11 +545,11 @@ fun Effects.stainedGlass(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     }
 }
 
-// ---- ASCII art, sticker mosaic, vision --------------------------------------------------------------------
+// ---- ASCII art, image mosaic, vision --------------------------------------------------------------------
 
 private val ASCII_SETS = listOf(" .:-=+*#%@", " ░▒▓█", "0011", " ilxkXWM", " ·∘○◉●", " ·+✶✦★", " ·♡♥", " ▫▪□■", " 1742305698")
 
-fun Effects.asciiArt(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.asciiArt(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val cs = (4f + m.p("size") * 0.05f * ctx.unit).coerceAtLeast(4f)
     val set = ASCII_SETS[m.i("chars").coerceIn(0, ASCII_SETS.size - 1)]
     val own = m.p("color") > 0.5f
@@ -584,7 +584,7 @@ fun Effects.asciiArt(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return if (any) Effects.Out.DRAWN else Effects.Out.NONE
 }
 
-fun Effects.selfMosaic(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.selfMosaic(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val cs = (0.02f + m.p("size") * 0.08f) * ctx.unit
     val px = readPixels(ctx.layer)
     val b = ctx.bounds
@@ -643,7 +643,7 @@ private val HEAT_PALETTES: List<IntArray> = listOf(
     longArrayOf(0xFF001018, 0xFF003A6B, 0xFF00708F, 0xFF10A890, 0xFF6BD86B, 0xFFD8F060, 0xFFFFFFE0),
 ).map { a -> IntArray(a.size) { a[it].toInt() } }
 
-fun Effects.vision(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.vision(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val kind = m.i("kind")
     val amt = m.p("amount")
     val nz = m.p("noise")

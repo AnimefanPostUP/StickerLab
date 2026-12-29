@@ -176,6 +176,33 @@ object NodeLib2 {
         }.let { (v, l) -> V(v.x, v.y, v.z, c(1f)) to l }
     }
 
+    /** Operations done value by value: W as X, Y and Z. */
+    private val VMATH_EACH = setOf(0, 1, 2, 3, 4, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24)
+
+    /**
+     * [vmath] with vectors of 4 values ([a4], [b4], [c4]: which have a W). Value by value, dot,
+     * distance, length and normalize count W too when every vector they read has one; else, and for
+     * what only makes sense in space (cross, rotate …), W stays as it came in.
+     */
+    fun NB.vmath4(which: Int, a: V, b: V, cv: V, s: Int, ang: Int, a4: Boolean, b4: Boolean, c4: Boolean): Pair<V, Int> {
+        val reads = MathStack.extra(MathStack.VTYPE, which)
+        val rb = "b" in reads; val rc = "c" in reads
+        val plain = vmath(which, a, b, cv, s, ang)
+        if (!a4 && !(rb && b4) && !(rc && c4)) return plain
+        fun len4(v: V) = ir.sqrt(ir.add(dot(v, v), ir.mul(v.w, v.w)))
+        fun same(d: Int) = V.all(d) to d
+        val all = a4 && (!rb || b4) && (!rc || c4)
+        if (all) when (which) {
+            8 -> return same(ir.add(dot(a, b), ir.mul(a.w, b.w)))
+            9 -> return same(len4(vsub(a, b).let { V(it.x, it.y, it.z, ir.sub(a.w, b.w)) }))
+            10 -> return same(len4(a))
+            12 -> { val l = len4(a); return V(ir.div(a.x, l), ir.div(a.y, l), ir.div(a.z, l), ir.div(a.w, l)).let { it to len4(it) } }
+            in VMATH_EACH -> return V(plain.first.x, plain.first.y, plain.first.z, vmath(which, V.all(a.w), V.all(b.w), V.all(cv.w), s, ang).first.x).let { it to len4(it) }
+        }
+        val w = if (a4) a.w else if (rb && b4) b.w else cv.w
+        return plain.first.let { V(it.x, it.y, it.z, w) } to plain.second
+    }
+
     /** Taps (offsets in layer px, weight) of the 3 × 3 filters. */
     private val KERNELS = listOf(
         floatArrayOf(), // sobel: special
@@ -364,13 +391,13 @@ object NodeLib2 {
                 outF("value") { math(prop("op"), f("a"), f("b"), f("c")).let { if (prop("clamp") == 1) ir.clamp01(it) else it } }
             },
             NodeDef(
-                "vector_math", "Vector math", NodeCat.CONVERTER, "A math operation on vectors.",
+                "vector_math", "Vector math", NodeCat.VECTOR, "A math operation on vectors.",
                 listOf(vIn("a", "Vector"), vIn("b", "Vector"), vIn("c", "Vector"), fIn("scale", "Scale", 1f), fIn("angle", "Angle °", 0f)),
                 listOf(vOut("vector", "Vector"), fOut("value", "Value")),
                 listOf(choice("op", "Operation", 0, *VMATH.toTypedArray())),
                 shown = { p -> setOf("a") + MathStack.extra(MathStack.VTYPE, p("op")) },
             ) {
-                val r by lazy { vmath(prop("op"), v("a"), v("b"), v("c"), f("scale"), f("angle")) }
+                val r by lazy { vmath4(prop("op"), v("a"), v("b"), v("c"), f("scale"), f("angle"), width("a") == 4, width("b") == 4, width("c") == 4) }
                 out("vector") { r.first }
                 outF("value") { r.second }
             },
@@ -448,14 +475,17 @@ object NodeLib2 {
                 outF("result") { ir.mix(f("a"), f("b"), if (prop("clamp") == 1) ir.clamp01(f("fac")) else f("fac")) }
             },
             NodeDef(
-                "mix_vector", "Mix vector", NodeCat.CONVERTER, "Between vectors A and B by Factor.",
+                "mix_vector", "Mix vector", NodeCat.VECTOR, "Between vectors A and B by Factor.",
                 listOf(fIn("fac", "Factor", 0.5f, 0f, 1f), vIn("a", "A"), vIn("b", "B")),
                 listOf(vOut("result", "Result")),
             ) {
-                out("result") { val fac = ir.clamp01(f("fac")); val a = v("a"); val bb = v("b"); ir.vec(ir.mix(a.x, bb.x, fac), ir.mix(a.y, bb.y, fac), ir.mix(a.z, bb.z, fac)) }
+                out("result") { val fac = ir.clamp01(f("fac")); val a = v("a"); val bb = v("b"); 
+                    val a4 = width("a") == 4; val b4 = width("b") == 4
+                    V(ir.mix(a.x, bb.x, fac), ir.mix(a.y, bb.y, fac), ir.mix(a.z, bb.z, fac), if (a4 && b4) ir.mix(a.w, bb.w, fac) else if (a4) a.w else if (b4) bb.w else c(1f))
+                }
             },
             NodeDef(
-                "separate_color", "Separate color", NodeCat.CONVERTER, "A color's channels (RGB or HSV) and alpha.",
+                "separate_color", "Separate color", NodeCat.COLOR, "A color's channels (RGB or HSV) and alpha.",
                 listOf(cIn("color", "Color", implicit = Implicit.ELEMENT_COLOR)),
                 listOf(fOut("r", "Red"), fOut("g", "Green"), fOut("b", "Blue"), fOut("a", "Alpha")),
                 listOf(choice("mode", "Mode", 0, "RGB", "HSV")),
@@ -465,7 +495,7 @@ object NodeLib2 {
                 outF("r") { cc.x }; outF("g") { cc.y }; outF("b") { cc.z }; outF("a") { cc.w }
             },
             NodeDef(
-                "combine_color", "Combine color", NodeCat.CONVERTER, "A color from its channels (RGB or HSV) and alpha.",
+                "combine_color", "Combine color", NodeCat.COLOR, "A color from its channels (RGB or HSV) and alpha.",
                 listOf(fIn("r", "Red", 0f, 0f, 1f), fIn("g", "Green", 0f, 0f, 1f), fIn("b", "Blue", 0f, 0f, 1f), fIn("a", "Alpha", 1f, 0f, 1f)),
                 listOf(cOut("color", "Color")),
                 listOf(choice("mode", "Mode", 0, "RGB", "HSV")),
@@ -473,16 +503,18 @@ object NodeLib2 {
                 out("color") { if (prop("mode") == 1) hsv2rgb(f("r"), f("g"), f("b"), f("a")) else rgba(f("r"), f("g"), f("b"), f("a")) }
             },
             NodeDef(
-                "separate_xyz", "Separate XYZ", NodeCat.CONVERTER, "A vector's parts.",
-                listOf(vIn("vector", "Vector")), listOf(fOut("x", "X"), fOut("y", "Y"), fOut("z", "Z")),
+                "separate_xyz", "Separate XYZ", NodeCat.VECTOR, "A vector's parts (W: of a vector with 4 values or a color, else 1).",
+                listOf(vIn("vector", "Vector", w = 1f)), listOf(fOut("x", "X"), fOut("y", "Y"), fOut("z", "Z"), fOut("w", "W")),
             ) {
-                outF("x") { v("vector").x }; outF("y") { v("vector").y }; outF("z") { v("vector").z }
+                outF("x") { v("vector").x }; outF("y") { v("vector").y }; outF("z") { v("vector").z }; outF("w") { v("vector").w }
             },
             NodeDef(
-                "combine_xyz", "Combine XYZ", NodeCat.CONVERTER, "A vector from its parts.",
-                listOf(fIn("x", "X"), fIn("y", "Y"), fIn("z", "Z")), listOf(vOut("vector", "Vector")),
+                "combine_xyz", "Combine XYZ", NodeCat.VECTOR, "A vector from its parts.",
+                listOf(fIn("x", "X"), fIn("y", "Y"), fIn("z", "Z"), fIn("w", "W", 1f)), listOf(vOut("vector", "Vector")),
+                listOf(choice("size", "Values", 1, "Vec 2", "Vec 3", "Vec 4")),
+                shown = { p -> setOf("x", "y", "z", "w").take(p("size") + 2).toSet() },
             ) {
-                out("vector") { ir.vec(f("x"), f("y"), f("z")) }
+                out("vector") { V(f("x"), f("y"), if (prop("size") > 0) f("z") else c(0f), if (prop("size") == 2) f("w") else c(1f)) }
             },
 
             // ---- vector ---------------------------------------------------------------------------
@@ -586,7 +618,7 @@ object NodeLib2 {
                 }
             },
             NodeDef(
-                NodeLib.EFFECTS, "Effect stack", NodeCat.SPECIAL, "Runs effects on an image, in order, as an element's effects run on it (Glow, Outline, Pixelate…). Each has its own settings; with none the image passes as it is. With a Repeat node it is drawn several times: link the Repeat's Index or Fraction (through a Math node) to Zoom, Offset or Time offset and each copy has its own size, place or time.",
+                NodeLib.EFFECTS, "Effects", NodeCat.SPECIAL, "Runs effects on an image, in order (Effect stack), as an element's effects run on it (Glow, Outline, Pixelate…). Each has its own settings; with none the image passes as it is. With a Repeat node it is drawn several times: link the Repeat's Index or Fraction (through a Math node) to Zoom, Offset or Time offset and each copy has its own size, place or time.",
                 listOf(
                     iIn(), fIn("zoom", "Zoom", 1f, 0.05f, 10f, uniform = true),
                     fIn("offx", "Offset X", 0f, -5f, 5f, uniform = true), fIn("offy", "Offset Y", 0f, -5f, 5f, uniform = true),
@@ -716,7 +748,7 @@ object NodeLib2 {
                 NodeLib.OUTPUT, "Output", NodeCat.OUTPUT, "The effect's result: the color (with its alpha) drawn where the element is; Alpha, if linked, replaces the alpha. Depth shift moves the whole element nearer (−) or further (+) in the camera's field of view, added to its own depth (needs the camera's depth turned on). With a Repeat node each copy can have its own: link its Index or Fraction here for parallax layers. Linked to something that differs across the picture (a gradient, a noise, a brightness), the element is cut into Layers by it, each at its own depth: more look smoother and take longer. Fill gaps lets what is nearer also fill what comes into view behind it; Between others puts the layers in front of and behind other elements by their depth.",
                 listOf(cIn("color", "Color", implicit = Implicit.ELEMENT_COLOR), fIn("alpha", "Alpha", 1f, 0f, 1f), fIn("depth", "Depth shift", 0f, -2f, 2f)),
                 emptyList(),
-                // the effect's own blend mode ([VisualMod.blend], the chip in the Effects tab): the card reads and writes that, not a node value
+                // the effect's own blend mode ([Effect.blend], the chip in the Effects tab): the card reads and writes that, not a node value
                 listOf(choice("blend", "Blend", 1, *com.subspace.stickerlab.data.ModBlend.entries.filter { it.general }.map { it.label }.toTypedArray()),
                     // (only for a Depth shift that differs per pixel: [DepthSlices])
                     count("layers", "Layers", 16, 2, DepthSlices.MAX), toggle("fill", "Fill gaps", true), toggle("among", "Between others", false)),
@@ -734,7 +766,7 @@ object NodeLib2 {
                 NodeGraph.JUMP_OUT, "Jump out", NodeCat.LAYOUT, "Gives what the Jump in of the same name gets (a link without a long wire).",
                 emptyList(), listOf(Sock("out", "", ST.ANY)),
             ) {},
-            NodeDef(NodeLib.REROUTE, "Joint", NodeCat.LAYOUT, "A dot a wire runs through, to tidy or branch it (Reroute, Junction).", listOf(Sock("in", "", ST.ANY)), listOf(Sock("out", "", ST.ANY))) {},
+            NodeDef(NodeLib.REROUTE, "Wire joint", NodeCat.LAYOUT, "A dot a wire runs through, to tidy or branch it (Reroute, Junction).", listOf(Sock("in", "", ST.ANY)), listOf(Sock("out", "", ST.ANY))) {},
         )
     }
 }

@@ -3,15 +3,15 @@ package com.subspace.stickerlab.anim
 import com.subspace.stickerlab.anim.GpuBatch1.port
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The GPU ports of `ext/Batch6AFx.kt` and `ext/Batch6BFx.kt` (the CPU kernels are the reference). */
 object GpuBatch6 {
-    val RECOLORS: Map<ModType, Port> by lazy { GpuBatch6_A.RECOLORS + GpuBatch6_B.RECOLORS }
-    val MASKS: Map<ModType, Port> = emptyMap()
-    val WARPS: Map<ModType, Port> = emptyMap()
-    val PASS: Map<ModType, Port> by lazy { GpuBatch6_A.PASS + GpuBatch6_B.PASS }
-    val DIST: Map<ModType, DistPort> by lazy { GpuBatch6_A.DIST }
+    val RECOLORS: Map<EffectType, Port> by lazy { GpuBatch6_A.RECOLORS + GpuBatch6_B.RECOLORS }
+    val MASKS: Map<EffectType, Port> = emptyMap()
+    val WARPS: Map<EffectType, Port> = emptyMap()
+    val PASS: Map<EffectType, Port> by lazy { GpuBatch6_A.PASS + GpuBatch6_B.PASS }
+    val DIST: Map<EffectType, DistPort> by lazy { GpuBatch6_A.DIST }
 
     /** [Gx.k6Out] and [Gx.fbm]. */
     internal const val OUT = """

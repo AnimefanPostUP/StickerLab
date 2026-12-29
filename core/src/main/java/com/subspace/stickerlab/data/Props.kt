@@ -2,7 +2,7 @@ package com.subspace.stickerlab.data
 
 /**
  * Property paths: every value the editor shows has an address, used by links, the clipboard
- * and the property popup.
+ * and the property panel.
  *
  * - `e/<el>/t/<x|y|scale|rotation|size|opacity>` transform
  * - `e/<el>/m/<fx>/<amount|speed|extra>` motion value, `e/<el>/m/<fx>` one motion, `e/<el>/m` all motion,
@@ -12,7 +12,7 @@ package com.subspace.stickerlab.data
  * - `e/<el>/p/<key>` particle value, `e/<el>/p` all particle settings, `e/<el>/pc/<color>` particle color
  * - `e/<el>/k/<tolerance|softness>` key (legacy), `e/<el>/kc` key color (legacy)
  * - `e/<el>/c/<brightness|contrast|saturation|hue>` color adjustments
- * - `e/<el>/img` a sticker's picture
+ * - `e/<el>/img` an image's picture
  * - `e/<el>/tx` a Text element's text, `e/<el>/txc/<fill|outline>` its colors, `e/<el>/tn/<outline|spacing|lines>` its numbers
  * - `e/<el>/g/<speed|scale|angle|opacity>` a Background's pattern, `e/<el>/gc/<a|b>` its colors
  * - `e/<el>/sh/<key>` a Shape's value ([ShapeSpecs]), `e/<el>/shc/<fill|stroke>` its colors
@@ -24,7 +24,7 @@ package com.subspace.stickerlab.data
 object Props {
     enum class Type { NUMBER, COLOR, TEXT, EFFECT, MOTION, PARTICLES, ANCHOR, IMAGE, OTHER }
 
-    /** Kinds of values that can be input fields. */
+    /** Kinds of values that can be global values. */
     val INPUT_TYPES = setOf(Type.NUMBER, Type.COLOR, Type.TEXT, Type.IMAGE)
 
     fun transform(el: String, field: String) = "e/$el/t/$field"
@@ -196,7 +196,7 @@ object Props {
             "m" -> if (p.size >= 5) { if (p[4] == "offset") OFFSET_SPEC else MotionSpecs.spec(p[3])?.param(p[4]) ?: MotionSpecs.WEIGHTS.firstOrNull { it.key == p[4] } ?: MoreMotionSpecs.param(p[3], p[4]) } else null
             "x" -> if (p.size >= 5) {
                 if (p[4] == "@opacity") OPACITY_SPEC else if (p[4] == "@offset") EFFECT_OFFSET_SPEC
-                else el?.mod(p[3])?.let { m -> m.spec.param(p[4]) ?: if (m.type == ModType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.spec(m, p[4]) else null }
+                else el?.mod(p[3])?.let { m -> m.spec.param(p[4]) ?: if (m.type == EffectType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.spec(m, p[4]) else null }
             } else null
             "p" -> ParticleSpecs.param(p[3])
             else -> null
@@ -404,17 +404,17 @@ object Props {
 
     // ---- pictures -------------------------------------------------------------------------------
 
-    /** A sticker's picture (file name in the project). */
+    /** An image's picture (file name in the project). */
     fun image(doc: AnimDoc, path: String): String? {
         val p = parts(path)
         if (p[0] != "e" || p.size < 3 || p[2] != "img") return null
-        return doc.element(p[1])?.takeIf { it.isSticker }?.image
+        return doc.element(p[1])?.takeIf { it.isImage }?.image
     }
 
     fun setImage(doc: AnimDoc, path: String, image: String): AnimDoc {
         val p = parts(path)
         if (p[0] != "e" || p.size < 3 || p[2] != "img") return doc
-        return doc.updateElement(p[1]) { if (it.isSticker) it.copy(image = image, placeholder = false) else it }
+        return doc.updateElement(p[1]) { if (it.isImage) it.copy(image = image, placeholder = false) else it }
     }
 
     // ---- whole groups ---------------------------------------------------------------------------
@@ -444,7 +444,7 @@ object Props {
 
     // ---- labels ---------------------------------------------------------------------------------
 
-    /** Readable name of a path, e.g. "Sticker 2 › Glow › Radius". */
+    /** Readable name of a path, e.g. "Image 2 › Glow › Radius". */
     fun label(doc: AnimDoc, path: String): String {
         val p = parts(path)
         if (p[0] == "b") return "Backdrop › " + (BACKDROP_SPECS.firstOrNull { it.key == p.getOrNull(1) }?.label ?: p.getOrNull(1).orEmpty())
@@ -503,8 +503,8 @@ object Props {
     }
 
     /** The name of a Node effect's node value ("Noise texture: Scale"), null for other effects. */
-    private fun nodeLabel(m: VisualMod, key: String): String? =
-        if (m.type == ModType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.label(m, key) else null
+    private fun nodeLabel(m: Effect, key: String): String? =
+        if (m.type == EffectType.NODE_FX) com.subspace.stickerlab.anim.NodeValues.label(m, key) else null
 
     /** False when the element / effect / anchor of [path] no longer exists. */
     fun exists(doc: AnimDoc, path: String): Boolean {

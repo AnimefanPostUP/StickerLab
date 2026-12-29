@@ -11,8 +11,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Shader
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -28,27 +28,27 @@ import kotlin.math.sqrt
  * The new options of effects that already existed ([com.subspace.stickerlab.data.AddedSpecs]):
  * null = none of them is set, the effect draws as it always did.
  */
-fun Effects.drawAdded(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out? {
+fun Effects.drawAdded(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out? {
     fun set(key: String) = m.p(key) != 0f
     fun without(vararg keys: String) = m.copy(params = m.params + keys.map { it to 0f })
     return when (m.type) {
-        ModType.ADJUST -> if (set("exposure") || set("temperature") || set("tint") || set("vibrance") || set("gamma")) adjustMore(m, ctx, c) else null
-        ModType.STROBE -> if (set("random") || Color.alpha(m.c("color")) > 0) strobeMore(m, ctx, c) else null
-        ModType.THRESHOLD -> if (set("dither")) thresholdDither(m, ctx, c) else null
-        ModType.GLOW -> if (set("rainbow") || set("flicker")) glowMore(m, ctx, c) else null
-        ModType.OUTLINE -> if (m.i("style") != 0) outlineStyled(m, ctx, c) else null
-        ModType.SHADOW -> if (m.i("style") == 1) groundShadow(m, ctx, c) else null
-        ModType.SCANLINES -> if (set("band")) {
+        EffectType.ADJUST -> if (set("exposure") || set("temperature") || set("tint") || set("vibrance") || set("gamma")) adjustMore(m, ctx, c) else null
+        EffectType.STROBE -> if (set("random") || Color.alpha(m.c("color")) > 0) strobeMore(m, ctx, c) else null
+        EffectType.THRESHOLD -> if (set("dither")) thresholdDither(m, ctx, c) else null
+        EffectType.GLOW -> if (set("rainbow") || set("flicker")) glowMore(m, ctx, c) else null
+        EffectType.OUTLINE -> if (m.i("style") != 0) outlineStyled(m, ctx, c) else null
+        EffectType.SHADOW -> if (m.i("style") == 1) groundShadow(m, ctx, c) else null
+        EffectType.SCANLINES -> if (set("band")) {
             val o = drawEffect(without("band"), ctx, c)
             rollingBand(m, ctx, c)
             o
         } else null
-        ModType.PIXELATE -> if (m.i("shape") != 0 || set("gap") || set("turn") || m.p("wide") != 1f) pixelCells(m, ctx, c) else null
-        ModType.RGB_SPLIT -> if (m.i("colors") != 0) colorSplit(m, ctx, c) else if (m.i("mode") == 1) radialSplit(m, ctx, c) else null
-        ModType.BLUR -> when (m.i("kind")) { 1 -> spinBlur(m, ctx, c); 2 -> tiltShift(m, ctx, c); else -> null }
-        ModType.SPARKLES -> if (m.i("shape") != 0 || set("rainbow") || set("turn")) sparklesMore(m, ctx, c) else null
-        ModType.HEARTS -> if (m.i("symbol") != 0 || set("pop")) symbolsRising(m, ctx, c) else null
-        ModType.JPEG -> if (set("worse")) {
+        EffectType.PIXELATE -> if (m.i("shape") != 0 || set("gap") || set("turn") || m.p("wide") != 1f) pixelCells(m, ctx, c) else null
+        EffectType.RGB_SPLIT -> if (m.i("colors") != 0) colorSplit(m, ctx, c) else if (m.i("mode") == 1) radialSplit(m, ctx, c) else null
+        EffectType.BLUR -> when (m.i("kind")) { 1 -> spinBlur(m, ctx, c); 2 -> tiltShift(m, ctx, c); else -> null }
+        EffectType.SPARKLES -> if (m.i("shape") != 0 || set("rainbow") || set("turn")) sparklesMore(m, ctx, c) else null
+        EffectType.HEARTS -> if (m.i("symbol") != 0 || set("pop")) symbolsRising(m, ctx, c) else null
+        EffectType.JPEG -> if (set("worse")) {
             val k = 0.5f - 0.5f * cos(TAU * ctx.t)
             drawEffect(without("worse").let { it.copy(params = it.params + ("amount" to m.p("amount") * (0.15f + 0.85f * k))) }, ctx, c)
         } else null
@@ -56,7 +56,7 @@ fun Effects.drawAdded(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out? {
     }
 }
 
-private fun Effects.adjustMore(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.adjustMore(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val cm = ColorMatrix()
     if (m.p("saturation") != 0f) cm.postConcat(ColorMatrices.saturation(1f + m.p("saturation")))
     if (m.p("contrast") != 0f || m.p("brightness") != 0f) cm.postConcat(ColorMatrices.contrastBrightness(m.p("contrast"), m.p("brightness")))
@@ -96,7 +96,7 @@ private fun Effects.adjustMore(m: VisualMod, ctx: ModContext, c: Canvas): Effect
     }
 }
 
-private fun Effects.strobeMore(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.strobeMore(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val n = m.i("speed").coerceAtLeast(1)
     val slot = floor(ctx.t * n).toInt().mod(n)
     val on = m.p("random") <= 0.5f || hash01(slot, m.i("seed"), 91) < 0.55f
@@ -110,7 +110,7 @@ private fun Effects.strobeMore(m: VisualMod, ctx: ModContext, c: Canvas): Effect
 
 private val BAYER4 = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
 
-private fun Effects.thresholdDither(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.thresholdDither(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val lv = m.p("level"); val d = m.c("dark"); val l = m.c("light"); val mid = m.c("mid"); val half = if (Color.alpha(mid) > 0) m.p("band") / 2f else 0f
     val spread = 0.25f + m.p("soft")
     // (three colors: drawn on the CPU)
@@ -127,7 +127,7 @@ private fun Effects.thresholdDither(m: VisualMod, ctx: ModContext, c: Canvas): E
     }
 }
 
-private fun Effects.glowMore(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.glowMore(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val u = ctx.unit; val t = ctx.t
     val r = 1f + m.p("radius") * 0.08f * u
     val al = alphaMask(ctx.layer, r)
@@ -139,7 +139,7 @@ private fun Effects.glowMore(m: VisualMod, ctx: ModContext, c: Canvas): Effects.
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-private fun Effects.outlineStyled(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.outlineStyled(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val wd = m.p("width") * 0.04f * ctx.unit
     if (wd < 0.3f) return Effects.Out.NONE
     val style = m.i("style")
@@ -176,7 +176,7 @@ private fun Effects.outlineStyled(m: VisualMod, ctx: ModContext, c: Canvas): Eff
     }
 }
 
-private fun Effects.groundShadow(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.groundShadow(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val b = ctx.bounds
     val ang = Math.toRadians(m.p("angle").toDouble())
     val col = m.c("color")
@@ -200,7 +200,7 @@ private fun Effects.groundShadow(m: VisualMod, ctx: ModContext, c: Canvas): Effe
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-private fun Effects.rollingBand(m: VisualMod, ctx: ModContext, c: Canvas) {
+private fun Effects.rollingBand(m: Effect, ctx: EffectContext, c: Canvas) {
     val fr = ctx.frame
     val bh = fr.height() * 0.18f
     val y = fr.top - bh + frac(ctx.t * max(1, abs(m.i("speed")))) * (fr.height() + 2 * bh)
@@ -212,7 +212,7 @@ private fun Effects.rollingBand(m: VisualMod, ctx: ModContext, c: Canvas) {
     paint.shader = null; paint.blendMode = null
 }
 
-private fun Effects.pixelCells(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.pixelCells(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val amt = m.p("amount") * pulse(m.i("speed"), ctx.t)
     val cell = 2f + amt * 0.08f * ctx.unit
     val shape = m.i("shape")
@@ -261,7 +261,7 @@ private fun Effects.pixelCells(m: VisualMod, ctx: ModContext, c: Canvas): Effect
     }
 }
 
-private fun Effects.radialSplit(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.radialSplit(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     var d = m.p("amount") * 0.04f * ctx.unit
     if (m.i("speed") > 0) d *= 0.6f + 0.6f * abs(jitter(ctx.t, m.i("speed"), 1.7f))
     val ctr = anchorOr(ctx, m, ctx.center)
@@ -283,7 +283,7 @@ private fun Effects.radialSplit(m: VisualMod, ctx: ModContext, c: Canvas): Effec
     }
 }
 
-private fun Effects.spinBlur(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.spinBlur(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val ctr = anchorOr(ctx, m, ctx.center)
     val pl = if (m.i("speed") == 0) 1f else 0.5f - 0.5f * cos(TAU * m.i("speed") * ctx.t)
     val deg = m.p("radius") * 25f * pl
@@ -300,7 +300,7 @@ private fun Effects.spinBlur(m: VisualMod, ctx: ModContext, c: Canvas): Effects.
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-private fun Effects.tiltShift(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.tiltShift(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val r = m.p("radius") * 0.06f * ctx.unit
     if (r < 0.5f) { ctx.layer.draw(c, 0f, 0f, null); return Effects.Out.DRAWN_NO_CLIP }
     blurred(ctx.layer, r, true, true).draw(c, 0f, 0f, blurPaint)
@@ -347,7 +347,7 @@ private fun symbolPath(path: Path, shape: Int, x: Float, y: Float, r: Float, rot
     if (rot != 0f) path.transform(Matrix().apply { setRotate(rot, x, y) })
 }
 
-private fun Effects.sparklesMore(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.sparklesMore(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val ctr = anchorOr(ctx, m, ctx.center)
     val rng = Rng(m.i("seed") * 1013 + ctx.seed)
     val col = m.c("color")
@@ -373,7 +373,7 @@ private fun Effects.sparklesMore(m: VisualMod, ctx: ModContext, c: Canvas): Effe
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-private fun Effects.symbolsRising(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+private fun Effects.symbolsRising(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val start = anchorOr(ctx, m, PointF(ctx.center.x, ctx.center.y))
     val rng = Rng(m.i("seed") * 211 + ctx.seed)
     val col = m.c("color")

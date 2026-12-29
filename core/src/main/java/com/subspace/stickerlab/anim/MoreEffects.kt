@@ -3,8 +3,8 @@ package com.subspace.stickerlab.anim
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -16,89 +16,89 @@ import kotlin.math.sqrt
  * drawing (works on the CPU and in GPU display lists) or a pixel pass ([pixelOp]) that runs on the
  * CPU for both (the GPU backend reads the layer back first, like Bend / Jiggle does).
  */
-fun Effects.drawMore(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out = when (m.type) {
+fun Effects.drawMore(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out = when (m.type) {
     // stylize
-    ModType.HALFTONE -> halftone(m, ctx, c)
-    ModType.DITHER -> dither(m, ctx, c)
-    ModType.RETRO_PALETTE -> retroPalette(m, ctx, c)
-    ModType.EMBOSS -> emboss(m, ctx, c)
-    ModType.SHARPEN -> sharpen(m, ctx, c)
-    ModType.SKETCH -> sketch(m, ctx, c)
-    ModType.TOON -> toon(m, ctx, c)
-    ModType.OIL_PAINT -> oilPaint(m, ctx, c)
-    ModType.CROSSHATCH -> crosshatch(m, ctx, c)
-    ModType.STAINED_GLASS -> stainedGlass(m, ctx, c)
-    ModType.ASCII_ART -> asciiArt(m, ctx, c)
-    ModType.SELF_MOSAIC -> selfMosaic(m, ctx, c)
-    ModType.VISION -> vision(m, ctx, c)
+    EffectType.HALFTONE -> halftone(m, ctx, c)
+    EffectType.DITHER -> dither(m, ctx, c)
+    EffectType.RETRO_PALETTE -> retroPalette(m, ctx, c)
+    EffectType.EMBOSS -> emboss(m, ctx, c)
+    EffectType.SHARPEN -> sharpen(m, ctx, c)
+    EffectType.SKETCH -> sketch(m, ctx, c)
+    EffectType.TOON -> toon(m, ctx, c)
+    EffectType.OIL_PAINT -> oilPaint(m, ctx, c)
+    EffectType.CROSSHATCH -> crosshatch(m, ctx, c)
+    EffectType.STAINED_GLASS -> stainedGlass(m, ctx, c)
+    EffectType.ASCII_ART -> asciiArt(m, ctx, c)
+    EffectType.SELF_MOSAIC -> selfMosaic(m, ctx, c)
+    EffectType.VISION -> vision(m, ctx, c)
     // material
-    ModType.HOLO_FOIL -> holoFoil(m, ctx, c)
-    ModType.GLITTER -> glitter(m, ctx, c)
-    ModType.CHROME -> chrome(m, ctx, c)
-    ModType.GLASS -> glass(m, ctx, c)
-    ModType.INNER_GLOW -> innerGlow(m, ctx, c)
-    ModType.RIM_LIGHT -> rimLight(m, ctx, c)
-    ModType.EXTRUDE -> extrude(m, ctx, c)
-    ModType.LONG_SHADOW -> longShadow(m, ctx, c)
-    ModType.PAPER_STICKER -> paperSticker(m, ctx, c)
-    ModType.PEEL_CORNER -> peelCorner(m, ctx, c)
+    EffectType.HOLO_FOIL -> holoFoil(m, ctx, c)
+    EffectType.GLITTER -> glitter(m, ctx, c)
+    EffectType.CHROME -> chrome(m, ctx, c)
+    EffectType.GLASS -> glass(m, ctx, c)
+    EffectType.INNER_GLOW -> innerGlow(m, ctx, c)
+    EffectType.RIM_LIGHT -> rimLight(m, ctx, c)
+    EffectType.EXTRUDE -> extrude(m, ctx, c)
+    EffectType.LONG_SHADOW -> longShadow(m, ctx, c)
+    EffectType.PAPER_STICKER -> paperSticker(m, ctx, c)
+    EffectType.PEEL_CORNER -> peelCorner(m, ctx, c)
     // transitions
-    ModType.DISSOLVE -> dissolve(m, ctx, c)
-    ModType.WIPE -> wipe(m, ctx, c)
-    ModType.SHATTER -> shatter(m, ctx, c)
-    ModType.DISINTEGRATE -> disintegrate(m, ctx, c)
-    ModType.DRAW_ON -> drawOn(m, ctx, c)
-    ModType.SCAN_REVEAL -> scanReveal(m, ctx, c)
+    EffectType.DISSOLVE -> dissolve(m, ctx, c)
+    EffectType.WIPE -> wipe(m, ctx, c)
+    EffectType.SHATTER -> shatter(m, ctx, c)
+    EffectType.DISINTEGRATE -> disintegrate(m, ctx, c)
+    EffectType.DRAW_ON -> drawOn(m, ctx, c)
+    EffectType.SCAN_REVEAL -> scanReveal(m, ctx, c)
     // distort
-    ModType.DRIP -> drip(m, ctx, c)
-    ModType.HEAT_HAZE -> heatHaze(m, ctx, c)
-    ModType.PIXEL_SORT -> pixelSort(m, ctx, c)
-    ModType.DATAMOSH -> datamosh(m, ctx, c)
-    ModType.SLIT_SCAN -> slitScan(m, ctx, c)
-    ModType.FEEDBACK -> feedback(m, ctx, c)
-    ModType.POLAR -> polar(m, ctx, c)
-    ModType.PERSPECTIVE -> perspective(m, ctx, c)
-    ModType.ROLLING_SHUTTER -> rollingShutter(m, ctx, c)
-    ModType.TILE -> tile(m, ctx, c)
-    ModType.DISPLACE -> displace(m, ctx, c)
+    EffectType.DRIP -> drip(m, ctx, c)
+    EffectType.HEAT_HAZE -> heatHaze(m, ctx, c)
+    EffectType.PIXEL_SORT -> pixelSort(m, ctx, c)
+    EffectType.DATAMOSH -> datamosh(m, ctx, c)
+    EffectType.SLIT_SCAN -> slitScan(m, ctx, c)
+    EffectType.FEEDBACK -> feedback(m, ctx, c)
+    EffectType.POLAR -> polar(m, ctx, c)
+    EffectType.PERSPECTIVE -> perspective(m, ctx, c)
+    EffectType.ROLLING_SHUTTER -> rollingShutter(m, ctx, c)
+    EffectType.TILE -> tile(m, ctx, c)
+    EffectType.DISPLACE -> displace(m, ctx, c)
     // light & weather
-    ModType.GOD_RAYS -> godRays(m, ctx, c)
-    ModType.LIGHTNING -> lightning(m, ctx, c)
-    ModType.FLAME_OUTLINE -> flameOutline(m, ctx, c)
-    ModType.FROST -> frost(m, ctx, c)
-    ModType.SLIME -> slime(m, ctx, c)
-    ModType.WEATHER -> weather(m, ctx, c)
-    ModType.REFLECTION -> reflection(m, ctx, c)
-    ModType.CAUSTICS -> caustics(m, ctx, c)
-    ModType.STARFIELD -> starfield(m, ctx, c)
+    EffectType.GOD_RAYS -> godRays(m, ctx, c)
+    EffectType.LIGHTNING -> lightning(m, ctx, c)
+    EffectType.FLAME_OUTLINE -> flameOutline(m, ctx, c)
+    EffectType.FROST -> frost(m, ctx, c)
+    EffectType.SLIME -> slime(m, ctx, c)
+    EffectType.WEATHER -> weather(m, ctx, c)
+    EffectType.REFLECTION -> reflection(m, ctx, c)
+    EffectType.CAUSTICS -> caustics(m, ctx, c)
+    EffectType.STARFIELD -> starfield(m, ctx, c)
     // camera
-    ModType.CAMERA_MOVE -> cameraMove(m, ctx, c)
-    ModType.FOCUS_PULL -> focusPull(m, ctx, c)
-    ModType.SCREEN_SHAKE -> screenShake(m, ctx, c)
-    ModType.FILM_DAMAGE -> filmDamage(m, ctx, c)
-    ModType.VHS -> vhs(m, ctx, c)
-    ModType.LIGHT_LEAK -> lightLeak(m, ctx, c)
-    ModType.KEN_BURNS -> kenBurns(m, ctx, c)
+    EffectType.CAMERA_MOVE -> cameraMove(m, ctx, c)
+    EffectType.FOCUS_PULL -> focusPull(m, ctx, c)
+    EffectType.SCREEN_SHAKE -> screenShake(m, ctx, c)
+    EffectType.FILM_DAMAGE -> filmDamage(m, ctx, c)
+    EffectType.VHS -> vhs(m, ctx, c)
+    EffectType.LIGHT_LEAK -> lightLeak(m, ctx, c)
+    EffectType.KEN_BURNS -> kenBurns(m, ctx, c)
     // reactions & memes
-    ModType.EMOTION_MARK -> emotionMark(m, ctx, c)
-    ModType.SYMBOL_POP -> symbolPop(m, ctx, c)
-    ModType.DIZZY -> dizzy(m, ctx, c)
-    ModType.STEAM -> steam(m, ctx, c)
-    ModType.IMPACT_FRAME -> impactFrame(m, ctx, c)
-    ModType.ACTION_BURST -> actionBurst(m, ctx, c)
-    ModType.SUNGLASSES -> sunglasses(m, ctx, c)
-    ModType.LASER_EYES -> laserEyes(m, ctx, c)
-    ModType.BASS_BOOST -> bassBoost(m, ctx, c)
-    ModType.THUMB_SHOCK -> thumbShock(m, ctx, c)
-    ModType.CURSED -> cursed(m, ctx, c)
-    ModType.LOW_RES -> lowRes(m, ctx, c)
-    ModType.BIG_EYES -> bigEyes(m, ctx, c)
-    ModType.REC_FRAME -> recFrame(m, ctx, c)
-    ModType.PHOTO_FRAME -> photoFrame(m, ctx, c)
-    ModType.NODE_FX -> drawNodeFx(m, ctx, c)
-    ModType.GRAB_PASS -> drawGrabPass(m, ctx, c)
-    ModType.MASK -> drawMask(m, ctx, c)
-    ModType.SHADER_FX -> drawShaderFx(m, ctx, c)
+    EffectType.EMOTION_MARK -> emotionMark(m, ctx, c)
+    EffectType.SYMBOL_POP -> symbolPop(m, ctx, c)
+    EffectType.DIZZY -> dizzy(m, ctx, c)
+    EffectType.STEAM -> steam(m, ctx, c)
+    EffectType.IMPACT_FRAME -> impactFrame(m, ctx, c)
+    EffectType.ACTION_BURST -> actionBurst(m, ctx, c)
+    EffectType.SUNGLASSES -> sunglasses(m, ctx, c)
+    EffectType.LASER_EYES -> laserEyes(m, ctx, c)
+    EffectType.BASS_BOOST -> bassBoost(m, ctx, c)
+    EffectType.THUMB_SHOCK -> thumbShock(m, ctx, c)
+    EffectType.CURSED -> cursed(m, ctx, c)
+    EffectType.LOW_RES -> lowRes(m, ctx, c)
+    EffectType.BIG_EYES -> bigEyes(m, ctx, c)
+    EffectType.REC_FRAME -> recFrame(m, ctx, c)
+    EffectType.PHOTO_FRAME -> photoFrame(m, ctx, c)
+    EffectType.NODE_FX -> drawNodeFx(m, ctx, c)
+    EffectType.GRAB_PASS -> drawGrabPass(m, ctx, c)
+    EffectType.MASK -> drawMask(m, ctx, c)
+    EffectType.SHADER_FX -> drawShaderFx(m, ctx, c)
     // text effects work on the letters (TextFx), not here; the fourth set runs on its own engine (GenFxCore.kt)
     else -> drawGen(m, ctx, c)
 }
@@ -109,7 +109,7 @@ fun Effects.drawMore(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out = wh
  * A pixel effect: [op] reads the layer's pixels (straight ARGB, w × h) and writes the result into
  * the second array (starts transparent), which is drawn as the effect's result.
  */
-inline fun Effects.pixelOp(ctx: ModContext, c: Canvas, out: Effects.Out = Effects.Out.DRAWN, op: (src: IntArray, dst: IntArray) -> Unit): Effects.Out {
+inline fun Effects.pixelOp(ctx: EffectContext, c: Canvas, out: Effects.Out = Effects.Out.DRAWN, op: (src: IntArray, dst: IntArray) -> Unit): Effects.Out {
     // borrowed from the [ScratchPool] and given back: the op must not keep them
     val src = readPixels(ctx.layer, ScratchPool.ints(w * h))
     val dst = ScratchPool.ints(w * h).also { it.fill(0) }
@@ -127,7 +127,7 @@ inline fun Effects.pixelOp(ctx: ModContext, c: Canvas, out: Effects.Out = Effect
  * comes back in a bitmap of its own (no frame arrays on the Java heap). Null = not done (run the
  * Kotlin pass instead).
  */
-fun Effects.nativePass(ctx: ModContext, c: Canvas, f: NativePass): Effects.Out? {
+fun Effects.nativePass(ctx: EffectContext, c: Canvas, f: NativePass): Effects.Out? {
     val layer = readBitmap(ctx.layer) ?: return null.also { NativeCore.passMisses.incrementAndGet() }
     val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     if (!NativeCore.runPass(f.id, f.ints, f.floats, layer, out)) {
@@ -291,6 +291,6 @@ fun revealOf(t: Float, speed: Int, hold: Float): Pair<Float, Boolean> {
 fun colorArgb(c: Int, alpha: Float): Int = Color.argb((Color.alpha(c) * alpha.coerceIn(0f, 1f)).roundToInt(), Color.red(c), Color.green(c), Color.blue(c))
 
 /** The effect's anchor, or the top center of the element (where reactions go by default). */
-fun Effects.topAnchor(ctx: ModContext, m: VisualMod, down: Float = 0f): android.graphics.PointF =
+fun Effects.topAnchor(ctx: EffectContext, m: Effect, down: Float = 0f): android.graphics.PointF =
     if (m.anchor.mode == com.subspace.stickerlab.data.AnchorMode.DEFAULT) android.graphics.PointF(ctx.center.x, ctx.bounds.top + ctx.bounds.height() * down)
     else ctx.anchor(m.anchor) ?: android.graphics.PointF(ctx.center.x, ctx.bounds.top)

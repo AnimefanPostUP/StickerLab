@@ -3,7 +3,7 @@ package com.subspace.stickerlab.anim
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /**
  * Ports for [GpuRecolors]: the camera filters of GenFx18.kt. All share one body, [CamLooks.grade]
@@ -52,5 +52,5 @@ uniform float4 G;  // vignette, grain, grain size
         f4("G", CamLooks.vignette(g), CamLooks.grain(g), CamLooks.grainSize(g).toFloat())
     }
 
-    val RECOLORS: Map<ModType, Port> by lazy { CamLooks.LOOKS.mapValues { (_, L) -> port(L) } }
+    val RECOLORS: Map<EffectType, Port> by lazy { CamLooks.LOOKS.mapValues { (_, L) -> port(L) } }
 }

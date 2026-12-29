@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.TrackHint
@@ -179,10 +179,10 @@ internal fun Gx.k6Terry(): FloatArray {
 }
 
 internal fun GenReg.batch6AFx() {
-    val M = ModGroup.MATERIAL
+    val M = EffectGroup.MATERIAL
 
     fx(
-        ModType.COLOR_ECHO, "Color echo", ModGroup.COLOR,
+        EffectType.COLOR_ECHO, "Color echo", EffectGroup.COLOR,
         "Each channel is delayed differently in time, leaving color trails on motion.",
         listOf(amount(def = 1f), f("delay", "Delay", 0f, 1f, 0.45f), f("drift", "Own drift", 0f, 1f, 0.5f), ch("path", "Drift path", 0, "Figure eight", "Straight", "Circle"), ang(label = "Drift angle", def = 0f), speed("Drifts / loop", 0, 4, 1)),
         pass {
@@ -206,7 +206,7 @@ internal fun GenReg.batch6AFx() {
     )
 
     fx(
-        ModType.STAINED_TINT, "Stained tint", ModGroup.COLOR,
+        EffectType.STAINED_TINT, "Stained tint", EffectGroup.COLOR,
         "A translucent color wash with irregular blotchy edges.",
         listOf(amount(def = 0.85f), size("Blotch size", 0.4f), f("cover", "Cover", 0f, 1f, 0.5f), soft(0f), f("rim", "Dark rims", 0f, 2f, 1f), speed("Seeps / loop", 0, 3, 1), seed()),
         recolor {
@@ -240,7 +240,7 @@ internal fun GenReg.batch6AFx() {
     )
 
     fx(
-        ModType.SCREEN_DOOR, "Screen door effect", ModGroup.FILTER,
+        EffectType.SCREEN_DOOR, "Screen door effect", EffectGroup.FILTER,
         "A fine visible grid between pixels, like a low-res VR headset (Head moves: the picture slides under the fixed grid).",
         listOf(amount(def = 1f), size("Pixel size", 0.35f), f("gap", "Grid width", 0f, 1f, 0.45f, TrackHint.WIDTH), ch("shape", "Pixel shape", 0, "Squares", "Dots", "Columns", "Rows"), speed("Head moves / loop", 0, 4, 1)),
         pass {
@@ -274,7 +274,7 @@ internal fun GenReg.batch6AFx() {
     )
 
     fx(
-        ModType.SUBPIXEL_STRIPES, "Subpixel stripes", ModGroup.FILTER,
+        EffectType.SUBPIXEL_STRIPES, "Subpixel stripes", EffectGroup.FILTER,
         "Each pixel shown as red, green and blue vertical stripes (Refreshes: a bright refresh band rolls down).",
         listOf(amount(def = 1f), size("Pixel size", 0.35f), ch("layout", "Layout", 0, "Columns", "Rows", "Shifted rows", "Diagonal"), f("lines", "Dark gaps", 0f, 1f, 1f), speed("Refreshes / loop", 0, 4, 1)),
         pass {
@@ -310,7 +310,7 @@ internal fun GenReg.batch6AFx() {
     )
 
     fx(
-        ModType.OLED_GHOST, "Oled burn ghost", ModGroup.FILTER,
+        EffectType.OLED_GHOST, "Oled burn ghost", EffectGroup.FILTER,
         "A faint stuck copy of the picture, shifted and discolored, remains over it (Refreshes: a panel refresh line tries to clear it).",
         listOf(amount("Ghosting", 0.65f), f("shift", "Offset", 0f, 1f, 0.45f), ang(label = "Offset angle", def = 0f), speed("Refreshes / loop", 0, 3, 1)),
         pass {
@@ -345,7 +345,7 @@ internal fun GenReg.batch6AFx() {
     )
 
     fx(
-        ModType.OVERCOMPRESSED, "Over-compressed stream", ModGroup.FILTER,
+        EffectType.OVERCOMPRESSED, "Over-compressed stream", EffectGroup.FILTER,
         "Blocky smoothing and color smear, like a low-bitrate stream (Bitrate drops: the quality sags and recovers).",
         listOf(
             amount(def = 1f), size("Block size", 0.4f), f("smear", "Color smear", 0f, 1f, 0.6f), f("crush", "Banding", 0f, 1f, 0.7f),
@@ -386,7 +386,7 @@ internal fun GenReg.batch6AFx() {
     )
 
     fx(
-        ModType.VELVET, "Velvet", M,
+        EffectType.VELVET, "Velvet", M,
         "Deep soft cloth with edge-bright rim light (Light turns: the lit side travels round).",
         k6Params("Rim width", 0.45f, 0.3f, "Light turns / loop", f("rim", "Rim light", 0f, 1f, 0.9f), ang("light", "Light angle", 0f), f("crush", "Crushed pile", 0f, 2f, 1f), b("own", "Own rim color", false)),
         pass {
@@ -415,7 +415,7 @@ internal fun GenReg.batch6AFx() {
     )
 
     fx(
-        ModType.SATIN, "Satin", M,
+        EffectType.SATIN, "Satin", M,
         "Smooth fabric with long flowing sheen.",
         listOf(
             amount(def = 1f), size("Fold size", 0.4f), f("keep", "Picture colors", 0f, 1f, 0.45f, TrackHint.SATURATION),
@@ -439,7 +439,7 @@ internal fun GenReg.batch6AFx() {
     )
 
     fx(
-        ModType.CORDUROY, "Corduroy", M,
+        EffectType.CORDUROY, "Corduroy", M,
         "Vertical ridged fabric with soft shading.",
         k6Params("Ridge size", 0.4f, 0.4f, "Sheens / loop", turnSpec(), f("gap", "Furrow width", 0f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("wave", "Waviness", 0f, 4f, 1f, format = "×%.2f")),
         recolor {
@@ -463,7 +463,7 @@ internal fun GenReg.batch6AFx() {
     )
 
     fx(
-        ModType.BURLAP, "Burlap", M,
+        EffectType.BURLAP, "Burlap", M,
         "Coarse woven sack texture with loose threads (Stirs: the stray threads twitch).",
         k6Params("Thread size", 0.4f, 0.2f, "Stirs / loop", f("gaps", "Gaps", 0f, 1f, 0.6f, TrackHint.WIDTH), f("stray", "Loose threads", 0f, 1f, 0.6f), turnSpec()),
         recolor {
@@ -510,7 +510,7 @@ internal fun GenReg.batch6AFx() {
     )
 
     fx(
-        ModType.WOOL_YARN, "Wool yarn", M,
+        EffectType.WOOL_YARN, "Wool yarn", M,
         "Fuzzy twisted threads following the shape (Twists: the plies crawl along the yarn).",
         k6Params("Yarn size", 0.4f, 0.6f, "Twists / loop", f("fuzz", "Fuzz", 0f, 2f, 1f, format = "×%.2f"), ch("stripe", "Stripes", 0, "None", "Every other thread", "Every third thread")),
         pass {
@@ -541,7 +541,7 @@ internal fun GenReg.batch6AFx() {
     )
 
     fx(
-        ModType.CROCHET, "Crochet", M,
+        EffectType.CROCHET, "Crochet", M,
         "Looped yarn stitches in rows with little gaps (Shimmers: light runs over the loops).",
         k6Params("Stitch size", 0.4f, 0.2f, "Shimmers / loop", f("gaps", "Gaps", 0f, 1f, 0.7f, TrackHint.WIDTH), turnSpec(), ch("stripe", "Stripes", 0, "None", "Every other row", "Every third row")),
         recolor {
@@ -581,7 +581,7 @@ internal fun GenReg.batch6AFx() {
     )
 
     fx(
-        ModType.TERRY_TOWEL, "Terry towel", M,
+        EffectType.TERRY_TOWEL, "Terry towel", M,
         "Loops of cotton with soft shadow between them, with a flat woven band (Ruffles: the loops sway).",
         k6Params("Loop size", 0.4f, 0.12f, "Ruffles / loop", b("band", "Woven band", true), ParamSpec("pos", "Band position", 0f, 1f, 0.76f, visible = { k -> k("band") > 0.5f }), ParamSpec("own", "Own band color", 0f, 1f, 0f, ParamKind.BOOL, visible = { k -> k("band") > 0.5f }), turnSpec()),
         recolor {

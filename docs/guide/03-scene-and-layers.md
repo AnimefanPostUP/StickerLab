@@ -12,10 +12,12 @@ A project is a **scene**: several elements in a hierarchy, seen through a **came
 
 1. Open the **Layers** tab, view **Hierarchy**.
 2. Tap **+ New** and pick what to add:
-   - **Sticker from Gallery / Files**: another picture.
-   - **Text** and **Shape** (rectangle, circle, star, heart…): drawn like a sticker.
-   - **Particles…**: a particle system from a preset (confetti, snow…).
-   - **Panel**: a scene background that fills the frame (its look comes from effects, FX tab › Backgrounds).
+   - **Image** from Gallery / Files: another picture.
+   - **Text** and **Shape** (rectangle, circle, star, heart…): drawn like an image.
+   - **Texture**: a drawing of your own out of shapes, paths and painted layers, made in the Texture Editor. A Shape can be
+     turned into one: *Element › Shape › Turn into a Texture*.
+   - **Particle…**: a particle system from a preset (confetti, snow…).
+   - **Panel**: a scene background that fills the frame (its look comes from effects, Effects tab › Backgrounds).
    - **Folder**: only organises; hiding or fading it affects its content.
    - **Empty**: an invisible handle with its own position and motion. Put elements inside it to
      move them together.
@@ -25,6 +27,7 @@ A project is a **scene**: several elements in a hierarchy, seen through a **came
      motion blur appear, particles are left behind.
    - **Fake time** / **Global time**: its content (or the whole scene) runs on its own time
      curve instead of the normal loop time.
+   - **Force fields** (Attract, Push away, Swirl, Wind, Turbulence): move particles and floppy bones near them.
 
 ## Step 2: arrange the hierarchy
 
@@ -53,6 +56,13 @@ Open **Layers › Depth**. Every element is a colored line: left = near, right =
 set its depth. Tap **Turn on depth** to give the camera a field of view: far elements then look
 smaller and move less when the camera moves.
 
+Next to it you choose how depth is shown:
+
+- **Depth**: far elements look smaller and move less with the camera.
+- **Parallax**: every element keeps its size, only how far it moves depends on its depth. **Invert** turns that round:
+  the further away, the more it moves.
+- **Zero at**: the depth that keeps its size and moves exactly with the camera, a **Fixed** value or that of an element.
+
 While **Depth** is open, the lower half of the preview shows the layers as **planes** seen from the
 side, near on the left, far on the right:
 
@@ -72,6 +82,9 @@ bushes, each sliding by at its own speed when the camera moves. A panel always f
 Open **Layers › Timeline**. Fold out an element to see its curves over one loop: the speed
 curves of its motions, animated effects and value curves. Tap a curve to edit it. Curves can be
 copied, pasted and linked so several share one global curve.
+
+The buttons above it go **one frame** back or on and **jump** further; how far (2, 5, 10, 25 frames or from marker to marker) is
+picked beside them. The bones' timeline has them too.
 
 ## Debug view
 

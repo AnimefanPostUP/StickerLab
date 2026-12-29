@@ -5,8 +5,8 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -139,11 +139,11 @@ internal fun Gx.b10Love(): FloatArray {
 }
 
 internal fun GenReg.batch10BFx() {
-    val C = ModGroup.CAMERA
-    val R = ModGroup.REACTION
+    val C = EffectGroup.CAMERA
+    val R = EffectGroup.REACTION
 
     fx(
-        ModType.FACE_DETECT_BOX, "Face detect box", C,
+        EffectType.FACE_DETECT_BOX, "Face detect box", C,
         "A yellow tracking square follows and snaps to the element.",
         listOf(amount(def = 1f), size("Box padding", 0.3f), speed("Searches / loop", 1, 4, 1), lineW(), lineSoft(),
             ch("shape", "Frame", 0, "Full box", "Corners only", "Round"), b("label", "Label", true), f("wander", "Search range", 0f, 2f, 1f),
@@ -193,7 +193,7 @@ internal fun GenReg.batch10BFx() {
     )
 
     fx(
-        ModType.SLOWMO_SMEAR, "Slow motion smear", C,
+        EffectType.SLOWMO_SMEAR, "Slow motion smear", C,
         "The element glides from side to side, trailing a smooth smear.",
         listOf(amount(def = 0.85f), f("travel", "Travel", 0f, 1f, 0.4f, TrackHint.WIDTH), f("trail", "Trail length", 0f, 1f, 0.55f, TrackHint.WIDTH), ang(def = 0f), speed("Glides / loop", 1, 4, 1),
             ch("path", "Path", 0, "Side to side", "Circle", "Figure 8"),
@@ -221,7 +221,7 @@ internal fun GenReg.batch10BFx() {
     )
 
     fx(
-        ModType.BULLET_FREEZE, "Bullet freeze", C,
+        EffectType.BULLET_FREEZE, "Bullet freeze", C,
         "Time stops while a bullet crosses, leaving ripples in the air.",
         listOf(amount(def = 0.8f), ang(def = -8f), f("freeze", "Frozen tint", 0f, 1f, 0.6f), speed("Shots / loop", 1, 4, 1),
             n("rings", "Ripples", 0, 5, 5, TrackHint.PLAIN), f("size", "Bullet size", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"),
@@ -278,7 +278,7 @@ internal fun GenReg.batch10BFx() {
     )
 
     fx(
-        ModType.REVERSE_ECHO, "Reverse echo", C,
+        EffectType.REVERSE_ECHO, "Reverse echo", C,
         "Ghost copies rewind from outside and collapse into the element.",
         listOf(amount(def = 0.85f), f("spread", "Spread", 0f, 1f, 0.55f, TrackHint.WIDTH), f("spin", "Unwinding", 0f, 1f, 0.5f), ang(def = -150f), speed("Rewinds / loop", 0, 4, 1),
             ch("way", "Ghosts", 0, "Collapse inward", "Fly outward"), f("lines", "Scan lines", 0f, 1f, 1f, TrackHint.OPACITY), f("tint", "Ghost color strength", 0f, 1f, 1f),
@@ -318,7 +318,7 @@ internal fun GenReg.batch10BFx() {
     )
 
     fx(
-        ModType.DIOPTER_BLUR, "Split diopter blur", C,
+        EffectType.DIOPTER_BLUR, "Split diopter blur", C,
         "A soft diagonal boundary with sharp and blurred sides.",
         listOf(amount(def = 0.8f), ang(def = 25f), f("offset", "Position", 0f, 1f, 0.5f), soft(0.25f), speed("Drifts / loop", 0, 4, 1),
             ch("mode", "Blurred part", 0, "One side", "Both sides", "Middle"),
@@ -354,7 +354,7 @@ internal fun GenReg.batch10BFx() {
     )
 
     fx(
-        ModType.SHOCK_JAW_DROP, "Shocked jaw drop", R,
+        EffectType.SHOCK_JAW_DROP, "Shocked jaw drop", R,
         "The element stretches downward as lines shake out.",
         listOf(amount(def = 0.85f), speed("Shocks / loop", 1, 4, 1), seed(),
             f("split", "Jaw line", 0.2f, 0.85f, 0.55f, TrackHint.HEIGHT), f("shake", "Shake", 0f, 4f, 1f), f("lines", "Line length", 0.3f, 2.5f, 1f, TrackHint.WIDTH), ch("around", "Lines", 0, "Over the top", "All around"),
@@ -402,7 +402,7 @@ internal fun GenReg.batch10BFx() {
     )
 
     fx(
-        ModType.BLUSH_STEAM, "Blushing steam", R,
+        EffectType.BLUSH_STEAM, "Blushing steam", R,
         "Pink cheeks and little steam puffs rising.",
         listOf(amount(def = 0.9f), size("Cheek size", 0.5f), speed("Puffs / loop", 1, 4, 2), seed(),
             f("height", "Cheek height", 0.2f, 0.9f, 0.63f, TrackHint.HEIGHT), f("spread", "Cheek distance", 0.3f, 1.8f, 1f, TrackHint.WIDTH), b("lines", "Blush lines", true), n("puffs", "Steam puffs", 0, 8, 4, TrackHint.PLAIN),
@@ -445,7 +445,7 @@ internal fun GenReg.batch10BFx() {
     )
 
     fx(
-        ModType.RAGE_VEINS, "Rage veins", R,
+        EffectType.RAGE_VEINS, "Rage veins", R,
         "Red tint, throbbing marks and puff clouds.",
         listOf(amount(def = 0.85f), speed("Fuming / loop", 1, 4, 1),
             n("marks", "Anger marks", 0, 2, 2, TrackHint.PLAIN), f("size", "Mark size", 0.4f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), b("puffs", "Steam puffs", true),
@@ -512,7 +512,7 @@ internal fun GenReg.batch10BFx() {
     )
 
     fx(
-        ModType.JOY_TEARS, "Tears of joy spray", R,
+        EffectType.JOY_TEARS, "Tears of joy spray", R,
         "Streams of tears shooting sideways.",
         listOf(amount(def = 0.9f), size("Reach", 0.5f), speed("Gushes / loop", 1, 4, 2), seed(),
             f("height", "Eye height", 0.1f, 0.9f, 0.44f, TrackHint.HEIGHT), f("gap", "Eye distance", 0f, 0.5f, 0.2f, TrackHint.WIDTH), f("thick", "Stream width", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), n("drops", "Drops", 0, 16, 6, TrackHint.PLAIN),
@@ -567,7 +567,7 @@ internal fun GenReg.batch10BFx() {
     )
 
     fx(
-        ModType.SWEAT_FLOOD, "Nervous sweat flood", R,
+        EffectType.SWEAT_FLOOD, "Nervous sweat flood", R,
         "Many drops sliding down with a shake.",
         listOf(amount(def = 0.9f), n("count", "Drops", 4, 40, 16, TrackHint.PLAIN), speed("Slides / loop", 1, 4, 1), seed(),
             f("size", "Drop size", 0.4f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("trail", "Wet trail", 0f, 3f, 1f, TrackHint.WIDTH), f("shake", "Shake", 0f, 4f, 1f), b("marks", "Tremble marks", true),
@@ -614,7 +614,7 @@ internal fun GenReg.batch10BFx() {
     )
 
     fx(
-        ModType.HEARTBREAK_CRACK, "Heartbroken crack", R,
+        EffectType.HEARTBREAK_CRACK, "Heartbroken crack", R,
         "A crack runs through a heart over the element.",
         listOf(amount(def = 0.9f), size("Heart size", 0.5f), speed("Breaks / loop", 1, 4, 1),
             ch("end", "After the break", 0, "Falls apart", "Mends again"), f("gap", "Split distance", 0f, 4f, 1f, TrackHint.WIDTH), n("shards", "Shards", 0, 16, 6, TrackHint.PLAIN),
@@ -680,7 +680,7 @@ internal fun GenReg.batch10BFx() {
     )
 
     fx(
-        ModType.LOVESTRUCK_BOUNCE, "Lovestruck bounce", R,
+        EffectType.LOVESTRUCK_BOUNCE, "Lovestruck bounce", R,
         "Hearts rise as the element bounces.",
         listOf(amount(def = 0.85f), speed("Bounce pairs / loop", 1, 4, 1), seed(),
             n("hearts", "Hearts", 0, 7, 7, TrackHint.PLAIN), f("size", "Heart size", 0.4f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("spread", "Heart spread", 0f, 2f, 1f, TrackHint.WIDTH), f("hop", "Bounce height", 0f, 2.5f, 1f, TrackHint.HEIGHT),

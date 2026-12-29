@@ -8,7 +8,7 @@ import com.subspace.stickerlab.anim.LayerCache
 import com.subspace.stickerlab.anim.LayerHistory
 import com.subspace.stickerlab.anim.MeshMap
 import com.subspace.stickerlab.anim.ParallelFrames
-import com.subspace.stickerlab.anim.StickerCache
+import com.subspace.stickerlab.anim.ImageCache
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.DraftPreview
 import com.subspace.stickerlab.data.LabStore
@@ -51,7 +51,7 @@ class ProjectBench(private val dirs: List<File>, private val maxFrames: Int = 24
         )
     }
 
-    private class Project(val doc: AnimDoc, val src: StickerCache, val size: Int, val frames: List<Int>)
+    private class Project(val doc: AnimDoc, val src: ImageCache, val size: Int, val frames: List<Int>)
 
     /** The project being measured (its pictures are let go with the next one). */
     private var open: Pair<File, Project>? = null
@@ -63,7 +63,7 @@ class ProjectBench(private val dirs: List<File>, private val maxFrames: Int = 24
         val names = (LabStore.images(d) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
         val images = names.mapNotNull { n -> runCatching { n to LabStore.loadImage(d, n) }.getOrNull() }.toMap()
         val size = doc.editorSize.coerceIn(LOW, HIGH)
-        val src = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+        val src = ImageCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
         val n = doc.output.frames.coerceAtLeast(1)
         val some = minOf(n, maxFrames)
         return Project(doc, src, size, List(some) { it * n / some }).also { open = d to it }

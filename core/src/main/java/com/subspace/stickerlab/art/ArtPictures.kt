@@ -1,11 +1,11 @@
 package com.subspace.stickerlab.art
 
 import android.graphics.Bitmap
-import com.subspace.stickerlab.anim.PreparedSticker
+import com.subspace.stickerlab.anim.PreparedImage
 import kotlin.math.max
 
 /**
- * The one place where the scene meets the Shape Builder: a drawing as the picture of its element.
+ * The one place where the scene meets the Texture Editor: a drawing as the picture of its element.
  * A drawing that stands still is one picture for the whole loop; one with animated effects or
  * moving parallax gets a picture per moment. Pictures are only drawn when they are really used
  * (the renderer also looks at many moments just to know where things are).
@@ -30,7 +30,7 @@ object ArtPictures {
     private val traits = object : LinkedHashMap<Same, Traits>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Same, Traits>?) = size > 64
     }
-    private val kept = LinkedHashMap<Key, PreparedSticker>(64, 0.75f, true)
+    private val kept = LinkedHashMap<Key, PreparedImage>(64, 0.75f, true)
     private val idle = ArrayList<ArtRenderer>()
 
     /**
@@ -38,7 +38,7 @@ object ArtPictures {
      * the scene's camera has moved what it films, in shares of this picture (asked only when a part
      * sits at a depth).
      */
-    fun get(doc: ArtDoc, edge: Int, t: Float, camera: () -> Pair<Float, Float>?): PreparedSticker? {
+    fun get(doc: ArtDoc, edge: Int, t: Float, camera: () -> Pair<Float, Float>?): PreparedImage? {
         if (doc.nodes.isEmpty()) return null
         val tr = traitsOf(doc)
         val cam = if (tr.deep && doc.parallax.camera != 0f) camera() else null
@@ -51,7 +51,7 @@ object ArtPictures {
             kept[k]?.let { return it }
             val scale = e / doc.long.toFloat()
             val shot = ArtRenderer.Shot(scale, if (tr.animated) t else 0f, cx / 2048f, cy / 2048f, moves = tr.animated && ArtView.moves(doc.parallax) || cx != 0 || cy != 0)
-            val p = PreparedSticker(max(1, Math.round(doc.w * scale)), max(1, Math.round(doc.h * scale)), e) { draw(doc, shot) }
+            val p = PreparedImage(max(1, Math.round(doc.w * scale)), max(1, Math.round(doc.h * scale)), e) { draw(doc, shot) }
             kept[k] = p
             trim()
             return p

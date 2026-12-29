@@ -2,7 +2,7 @@ package com.subspace.stickerlab.anim
 
 /*
  * Nodes that read the scene instead of the picture: how far a pixel is from the element's edge, what a
- * bone of the element's rig does (its place, bend, movement, the skin weight and distance per pixel), and
+ * bone of the element's bone system does (its place, bend, movement, the skin weight and distance per pixel), and
  * what a particle system or one of its particles does. Edge distance is plain IR (the same on the CPU and
  * the GPU). The others hand per-frame numbers to the plan ([InSrc.Data], worked out in [NodeData]) and
  * build the per-pixel parts from them with IR operations.
@@ -79,7 +79,7 @@ object DataNodes {
             },
             NodeDef(
                 BONE, "Bone data", NodeCat.INPUT,
-                "A bone of this element's rig (Edit bones) as it is now, following the element's Bones effect. Start / End: its ends (element units from the anchor). Angle: where it points, in degrees (0 = right, 90 = down). " +
+                "A bone of this element (Edit bones) as it is now, following the element's Bones effect. Start / End: its ends (element units from the anchor). Angle: where it points, in degrees (0 = right, 90 = down). " +
                     "Bend: how far it is turned from its rest pose. Stretch: its length against rest, −1.. . Move / Speed / Spin: how its tip and angle changed over the Window. " +
                     "Weight: the skin weight of the bone at this pixel (painted weights when on). Distance / Along / Reach: from this pixel to the bone, where along it (0 root … 1 tip), and 1 on it → 0 at Reach.",
                 listOf(fIn("reach", "Reach", 0.15f, 0.001f, 4f)),

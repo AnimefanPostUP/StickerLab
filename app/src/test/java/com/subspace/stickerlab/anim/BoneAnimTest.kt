@@ -4,8 +4,8 @@ import com.subspace.stickerlab.data.Bone
 import com.subspace.stickerlab.data.BoneKey
 import com.subspace.stickerlab.data.Joint
 import com.subspace.stickerlab.data.KeyEase
-import com.subspace.stickerlab.data.Rig
-import com.subspace.stickerlab.data.RigAnim
+import com.subspace.stickerlab.data.BoneSystem
+import com.subspace.stickerlab.data.BoneAnim
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,7 +22,7 @@ import kotlin.math.hypot
 @Config(sdk = [35])
 class BoneAnimTest {
     private fun keys(vararg k: Triple<Float, Float, KeyEase>) = k.map { (t, v, e) -> BoneKey(time = t, angle = v, left = e, right = e) }
-    private fun at(keys: List<BoneKey>, t: Float, loop: Boolean = true) = RigAnim.channel(keys, t, loop) { it.angle }
+    private fun at(keys: List<BoneKey>, t: Float, loop: Boolean = true) = BoneAnim.channel(keys, t, loop) { it.angle }
 
     @Test
     fun linearKeysBlendInAStraightLineAndHitTheirValues() {
@@ -60,7 +60,7 @@ class BoneAnimTest {
 
     @Test
     fun firstKeyBringsARestKeyAtZero() {
-        val a = RigAnim().withKey("b", 0.5f, 30f, 0f)
+        val a = BoneAnim().withKey("b", 0.5f, 30f, 0f)
         assertEquals(2, a.track("b")!!.keys.size)
         assertEquals(0f, a.track("b")!!.keys.first().angle, 0f)
         // a second change at the same time changes that key
@@ -69,7 +69,7 @@ class BoneAnimTest {
         assertEquals(45f, b.keyAt("b", 0.5f)!!.angle, 0f)
     }
 
-    private val chain = Rig(
+    private val chain = BoneSystem(
         joints = listOf(Joint("a", 0f, 0f), Joint("b", 0.2f, 0f), Joint("c", 0.4f, 0f)),
         bones = listOf(Bone("1", "a", "b"), Bone("2", "b", "c")),
     )
@@ -105,11 +105,11 @@ class BoneAnimTest {
         assertEquals(90f, Math.toDegrees(Math.atan2(tip[1].toDouble(), tip[0].toDouble())).toFloat(), 1f)
     }
 
-    private fun scene(rig: Rig): com.subspace.stickerlab.data.AnimDoc {
+    private fun scene(boneSystem: BoneSystem): com.subspace.stickerlab.data.AnimDoc {
         val parent = com.subspace.stickerlab.data.Element(
-            id = "p", kind = com.subspace.stickerlab.data.ElementKind.SHAPE, rig = rig,
+            id = "p", kind = com.subspace.stickerlab.data.ElementKind.SHAPE, boneSystem = boneSystem,
             transform = com.subspace.stickerlab.data.Transform(x = 0.5f, y = 0.5f, size = 0.4f),
-            mods = listOf(com.subspace.stickerlab.data.VisualMod.create(com.subspace.stickerlab.data.ModType.BEND)),
+            mods = listOf(com.subspace.stickerlab.data.Effect.create(com.subspace.stickerlab.data.EffectType.BEND)),
         )
         val child = com.subspace.stickerlab.data.Element(
             id = "c", kind = com.subspace.stickerlab.data.ElementKind.SHAPE, parentId = "p", parentBone = "2",
@@ -120,9 +120,9 @@ class BoneAnimTest {
 
     @Test
     fun keyframesMoveAnElementOnTheBoneAndLoopSeamlessly() {
-        val anim = RigAnim().withKey("2", 0.5f, 90f, 0f)
+        val anim = BoneAnim().withKey("2", 0.5f, 90f, 0f)
         val d = scene(chain.copy(anim = anim))
-        val src = StickerSource { null }
+        val src = ImageSource { null }
         fun center(t: Float) = SceneEval(d, t, 200, src).center("c")!!
         val rest = center(0f)
         val bent = center(0.5f)
@@ -138,14 +138,14 @@ class BoneAnimTest {
 
     @Test
     fun theAnimationIsSavedAndLoadedAgain() {
-        val rig = chain.copy(anim = RigAnim().withKey("1", 0.3f, 20f, 0.2f).let { a ->
+        val boneSystem = chain.copy(anim = BoneAnim().withKey("1", 0.3f, 20f, 0.2f).let { a ->
             a.edit("1") { ks -> ks.map { it.copy(left = KeyEase.CONSTANT, right = KeyEase.LINEAR) } }.copy(loop = false)
         })
         val json = kotlinx.serialization.json.Json { encodeDefaults = true }
-        val back = json.decodeFromString(com.subspace.stickerlab.data.AnimDoc.serializer(), json.encodeToString(com.subspace.stickerlab.data.AnimDoc.serializer(), scene(rig)))
-        assertEquals(rig.anim, back.element("p")!!.rig.anim)
+        val back = json.decodeFromString(com.subspace.stickerlab.data.AnimDoc.serializer(), json.encodeToString(com.subspace.stickerlab.data.AnimDoc.serializer(), scene(boneSystem)))
+        assertEquals(boneSystem.anim, back.element("p")!!.boneSystem.anim)
         // projects saved before the rename: the markers were "keyframes"
-        val old = json.encodeToString(com.subspace.stickerlab.data.AnimDoc.serializer(), scene(rig).copy(markers = listOf(com.subspace.stickerlab.data.TimeMarker(name = "A"))))
+        val old = json.encodeToString(com.subspace.stickerlab.data.AnimDoc.serializer(), scene(boneSystem).copy(markers = listOf(com.subspace.stickerlab.data.TimeMarker(name = "A"))))
         assertTrue(old.contains("\"keyframes\""))
         assertEquals("A", json.decodeFromString(com.subspace.stickerlab.data.AnimDoc.serializer(), old).markers.single().name)
     }

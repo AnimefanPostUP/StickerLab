@@ -1,8 +1,8 @@
 # Effect ideas: 1103 new, unique effects
 
 A backlog of effects that are not in StickerLab yet. Every `ENUM_NAME` was checked against the current
-`ModType` enum (about 1,490 names) and against the other files here: no name is used twice.
-Backgrounds have no enum name; they are new style names for `ModType.BACKGROUND`.
+`EffectType` enum (about 1,490 names) and against the other files here: no name is used twice.
+Backgrounds have no enum name; they are new style names for `EffectType.BACKGROUND`.
 
 | File | Groups | Count |
 |---|---|---|
@@ -17,7 +17,7 @@ Backgrounds have no enum name; they are new style names for `ModType.BACKGROUND`
 
 Each entry reads **Title** · `ENUM_NAME` · kernel kind — description. The kernel kind (recolor, warp, mask, field, pass,
 draw) is a suggestion for the builder in `docs/adding-effects.md`. To build one: append the enum name to the `// ---- ext`
-block in `data/ModSpecs.kt`, add a file in `anim/ext/`, and register it in `ExtRegistry.kt`.
+block in `data/EffectSpecs.kt`, add a file in `anim/ext/`, and register it in `ExtRegistry.kt`.
 
 A ✅ before an entry marks an idea that is built (in `anim/ext/`, with its GPU port). "→ TYPE › Variant" after it: it became that
 variant of an effect several ideas share (no variant: the effect as it is added); "was there": an older effect already did it. Ideas

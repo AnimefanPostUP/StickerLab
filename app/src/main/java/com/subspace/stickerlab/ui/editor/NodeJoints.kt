@@ -6,7 +6,7 @@ import com.subspace.stickerlab.anim.ST
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /**
  * Items [items] of [v]'s graph gone as with [deleteItems], but each node that had a wire in and a
@@ -14,7 +14,7 @@ import com.subspace.stickerlab.data.VisualMod
  * it gave, else the first that converts) goes on to everything it fed. Deleted nodes in a row leave
  * one joint. Junctions, Jumps and group cards leave none.
  */
-internal fun deleteLeavingJoints(m: VisualMod, v: ScopeView, items: Set<String>): VisualMod {
+internal fun deleteLeavingJoints(m: Effect, v: ScopeView, items: Set<String>): Effect {
     var g = v.g
     val boxes = v.boxes()
     val made = LinkedHashSet<String>()

@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -47,14 +47,14 @@ private val DIGITS = intArrayOf(
 )
 
 fun GenReg.stylize1Fx() {
-    val S = ModGroup.STYLIZE
+    val S = EffectGroup.STYLIZE
     /** How much of something a look has (×1 = as made). */
     fun of(key: String, label: String, max: Float = 4f, min: Float = 0f) = f(key, label, min, max, 1f, TrackHint.PLAIN, "×%.2f")
     fun own() = b("own", "Element's colors", false)
 
     // 1 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.CHARCOAL_SMUDGE, "Charcoal smudge", S,
+        EffectType.CHARCOAL_SMUDGE, "Charcoal smudge", S,
         "Soft black charcoal strokes with smudged edges and paper tooth (Drift: the grain shimmers).",
         listOf(amount("Darkness", 0.7f), f("smudge", "Smudge", 0f, 1f, 0.5f), f("tooth", "Paper tooth", 0f, 1f, 0.5f), ang(def = 30f), speed("Drift / loop", 0, 6, 1), of("edges", "Outlines"), of("grain", "Grain size", 6f, 0.3f), seed()),
         pass {
@@ -81,7 +81,7 @@ fun GenReg.stylize1Fx() {
 
     // 2 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.PASTEL_CHALK, "Pastel chalk", S,
+        EffectType.PASTEL_CHALK, "Pastel chalk", S,
         "Dusty powder strokes with a grainy paper texture, the paper showing through the color.",
         listOf(amount("Chalk", 0.65f), f("grain", "Grain", 0.2f, 3f, 1f), ang(def = 35f), of("length", "Stroke length", 5f, 0.2f), f("dust", "Dustiness", 0f, 1f, 0.22f), speed("Redraws / loop", 0, 12, 0), seed()),
         pass {
@@ -105,7 +105,7 @@ fun GenReg.stylize1Fx() {
 
     // 3 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.WATERCOLOR_BLOOM, "Watercolor bloom", S,
+        EffectType.WATERCOLOR_BLOOM, "Watercolor bloom", S,
         "Pigment pools at the edges of color regions, with wet blooms spreading inside (Flow: the wash drifts).",
         listOf(amount("Pigment", 0.7f), f("bloom", "Wet blooms", 0f, 1f, 0.5f), f("wobble", "Edge wobble", 0f, 1f, 0.4f), of("size", "Bloom size", 4f, 0.3f), speed("Flow / loop", 0, 4, 1), seed()),
         pass {
@@ -134,7 +134,7 @@ fun GenReg.stylize1Fx() {
 
     // 4 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.GOUACHE_FLAT, "Gouache flat", S,
+        EffectType.GOUACHE_FLAT, "Gouache flat", S,
         "Opaque flat color fields with slight brush ridges.",
         listOf(n("levels", "Color steps", 2, 10, 5, TrackHint.PLAIN), f("ridges", "Brush ridges", 0f, 1f, 0.4f), ang(def = 20f), of("brush", "Brush size", 6f, 0.3f), of("satur", "Color strength", 2f), seed()),
         pass {
@@ -153,7 +153,7 @@ fun GenReg.stylize1Fx() {
 
     // 5 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.ACRYLIC_IMPASTO, "Acrylic impasto", S,
+        EffectType.ACRYLIC_IMPASTO, "Acrylic impasto", S,
         "Thick directional paint with visible ridge highlights.",
         listOf(amount("Thickness", 0.6f), f("brush", "Brush size", 0.1f, 1f, 0.4f), ang("angle", "Brush angle", 25f), ang("light", "Light angle", -60f), of("length", "Stroke length", 4f, 0.2f), of("gloss", "Gloss", 5f), seed()),
         pass {
@@ -180,7 +180,7 @@ fun GenReg.stylize1Fx() {
 
     // 6 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.PALETTE_KNIFE, "Palette knife", S,
+        EffectType.PALETTE_KNIFE, "Palette knife", S,
         "Broad flat smears of color with sharp scraped edges.",
         listOf(amount("Scrape", 0.6f), f("size", "Smear length", 0f, 1f, 0.5f), f("band", "Stroke width", 0f, 1f, 0.5f), ang(def = -20f), of("vary", "Color variation", 6f), f("bare", "Bare patches", 0f, 1f, 0f), seed()),
         pass {
@@ -207,7 +207,7 @@ fun GenReg.stylize1Fx() {
 
     // 7 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.PEN_INK_STIPPLE, "Pen and ink stipple", S,
+        EffectType.PEN_INK_STIPPLE, "Pen and ink stipple", S,
         "Dense black dots building up tone, with fine linework (Redraws: the dots are placed again).",
         listOf(amount("Density", 0.7f), f("dot", "Dot size", 0f, 1f, 0.5f), f("lines", "Linework", 0f, 1f, 0.5f), ch("shape", "Dots", 0, "Round", "Square", "Diamond"), own(), speed("Redraws / loop", 0, 12, 0), seed()),
         pass {
@@ -241,7 +241,7 @@ fun GenReg.stylize1Fx() {
 
     // 8 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.BALLPOINT_SCRIBBLE, "Ballpoint scribble", S,
+        EffectType.BALLPOINT_SCRIBBLE, "Ballpoint scribble", S,
         "Blue ballpoint hatching that follows the brightness, darker areas getting more crossing layers.",
         listOf(amount("Density", 0.6f), f("spacing", "Line spacing", 0f, 1f, 0.4f), ang(def = 40f), f("wobble", "Wobble", 0f, 1f, 0.5f), of("thick", "Pen width", 3f, 0.3f), n("layers", "Crossing layers", 1, 3, 3, TrackHint.PLAIN), own(), speed("Redraws / loop", 0, 12, 0), seed()),
         pass {
@@ -276,7 +276,7 @@ fun GenReg.stylize1Fx() {
 
     // 9 ------------------------------------------------------------------------------------------------
     fx(
-        ModType.MARKER_BLEED, "Marker bleed", S,
+        EffectType.MARKER_BLEED, "Marker bleed", S,
         "Fat marker fills with overlap streaks and edges that soak darker.",
         listOf(n("levels", "Color steps", 2, 8, 4, TrackHint.PLAIN), f("bleed", "Bleed", 0f, 1f, 0.5f), f("streak", "Overlap streaks", 0f, 1f, 0.5f), ang(def = 0f), of("wide", "Streak width", 6f, 0.3f), of("edge", "Dark edges"), seed()),
         pass {
@@ -302,7 +302,7 @@ fun GenReg.stylize1Fx() {
 
     // 10 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.CRAYON_WAX, "Crayon wax", S,
+        EffectType.CRAYON_WAX, "Crayon wax", S,
         "Waxy rough color with the paper showing through (Redraws: the grain is laid again).",
         listOf(amount("Wax", 0.7f), f("grain", "Paper grain", 0f, 1f, 0.6f), ang(def = 35f), of("size", "Grain size", 6f, 0.3f), of("length", "Stroke length", 5f, 0.2f), speed("Redraws / loop", 0, 12, 0), seed()),
         pass {
@@ -326,7 +326,7 @@ fun GenReg.stylize1Fx() {
 
     // 11 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.SPRAY_PAINT_FADE, "Spray paint fade", S,
+        EffectType.SPRAY_PAINT_FADE, "Spray paint fade", S,
         "Soft-edged spray color with drips and overspray dots (Drips: the drips run and retract).",
         listOf(f("soft", "Spray softness", 0f, 1f, 0.5f), f("drip", "Drips", 0f, 1f, 0.4f), f("dots", "Overspray", 0f, 1f, 0.5f), speed("Drips / loop", 0, 4, 1), ang("angle", "Drips run", 0f), of("wide", "Drip width", 6f, 0.4f), of("size", "Dot size", 8f, 0.5f), seed()),
         pass {
@@ -379,7 +379,7 @@ fun GenReg.stylize1Fx() {
 
     // 12 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.LINOCUT_PRINT, "Linocut print", S,
+        EffectType.LINOCUT_PRINT, "Linocut print", S,
         "Two-tone carved relief shapes with rough edges, gouge lines and worn ink.",
         listOf(f("level", "Carve level", 0f, 1f, 0.5f), f("rough", "Roughness", 0f, 1f, 0.5f), f("wear", "Ink wear", 0f, 1f, 0.3f), ang(def = 30f), of("carve", "Gouge lines", 2f), of("spacing", "Gouge spacing", 5f, 0.4f), b("invert", "Swap ink and paper", false), seed()),
         pass {
@@ -408,7 +408,7 @@ fun GenReg.stylize1Fx() {
 
     // 13 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.ETCHING_PLATE, "Etching plate", S,
+        EffectType.ETCHING_PLATE, "Etching plate", S,
         "Fine cross-hatched engraved lines in dark ink on cream, bending with the tones.",
         listOf(amount("Ink", 0.7f), f("spacing", "Line spacing", 0f, 1f, 0.3f), f("bend", "Line bend", 0f, 1f, 0.5f), ang(def = 35f), of("thick", "Line thickness", 3f, 0.3f), n("layers", "Crossing layers", 1, 3, 3, TrackHint.PLAIN), seed()),
         pass {
@@ -441,7 +441,7 @@ fun GenReg.stylize1Fx() {
 
     // 14 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.UKIYOE_PRINT, "Ukiyo-e print", S,
+        EffectType.UKIYOE_PRINT, "Ukiyo-e print", S,
         "Flat color areas, bold outlines and a muted woodblock palette with wood grain and a slight misprint.",
         listOf(n("levels", "Color steps", 2, 7, 4, TrackHint.PLAIN), f("outline", "Outline", 0f, 1f, 0.6f), f("muted", "Muted palette", 0f, 1f, 0.6f), f("shift", "Misregistration", 0f, 1f, 0.3f), of("grain", "Wood grain", 6f), f("bokashi", "Shade from the top", 0f, 1f, 0f), seed()),
         pass {
@@ -470,7 +470,7 @@ fun GenReg.stylize1Fx() {
 
     // 15 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.FRESCO_PLASTER, "Fresco plaster", S,
+        EffectType.FRESCO_PLASTER, "Fresco plaster", S,
         "Faded pigments on cracked, mottled plaster with chipped patches.",
         listOf(amount("Fade", 0.6f), f("cracks", "Cracks", 0f, 1f, 0.5f), f("scale", "Crack scale", 0f, 1f, 0.4f), f("chips", "Chips", 0f, 1f, 0.3f), of("crackW", "Crack width", 10f), of("mottle", "Mottling", 5f), seed()),
         pass {
@@ -497,7 +497,7 @@ fun GenReg.stylize1Fx() {
 
     // 16 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.MOSAIC_TESSERAE, "Mosaic tesserae", S,
+        EffectType.MOSAIC_TESSERAE, "Mosaic tesserae", S,
         "Irregular colored stone tiles with gaps and grout.",
         listOf(f("size", "Tile size", 0f, 1f, 0.4f), f("grout", "Grout", 0f, 1f, 0.4f), f("vary", "Tile variation", 0f, 1f, 0.5f), f("regular", "In rows", 0f, 1f, 0f), of("bulge", "Bulge", 6f), seed()),
         pass {
@@ -528,7 +528,7 @@ fun GenReg.stylize1Fx() {
 
     // 17 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.PIXEL_STAIN, "Pixel stain", S,
+        EffectType.PIXEL_STAIN, "Pixel stain", S,
         "Color soaks into a coarse pixel grid like dye in cloth, over a faint weave.",
         listOf(f("size", "Cell size", 0f, 1f, 0.4f), f("bleed", "Dye bleed", 0f, 1f, 0.5f), f("weave", "Cloth weave", 0f, 1f, 0.5f), of("thread", "Weave size", 6f, 0.5f), f("wash", "Washed out", 0f, 1f, 0f), seed()),
         pass {
@@ -565,7 +565,7 @@ fun GenReg.stylize1Fx() {
 
     // 18 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.PAINT_BY_NUMBERS, "Paint by numbers", S,
+        EffectType.PAINT_BY_NUMBERS, "Paint by numbers", S,
         "Flat color regions outlined, with small numerals printed in them.",
         listOf(n("levels", "Colors", 2, 6, 3, TrackHint.PLAIN), f("fill", "Painted", 0f, 1f, 0.7f), f("num", "Numerals", 0f, 1f, 0.6f), of("numSize", "Numeral size", 2f, 0.5f), of("thick", "Line thickness", 8f), seed()),
         pass {
@@ -602,7 +602,7 @@ fun GenReg.stylize1Fx() {
 
     // 19 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.SKETCH_LAYERS, "Blueprint sketch layers", S,
+        EffectType.SKETCH_LAYERS, "Blueprint sketch layers", S,
         "Rough doubled construction lines first, then clean lines drawn on top, on blueprint paper (Redraws: sketched again).",
         listOf(f("rough", "Roughness", 0f, 1f, 0.5f), f("construct", "Construction lines", 0f, 1f, 0.7f), of("wave", "Wobble size", 5f, 0.3f), f("grid", "Blueprint grid", 0f, 1f, 0f), speed("Redraws / loop", 0, 8, 1), seed()),
         pass {
@@ -637,7 +637,7 @@ fun GenReg.stylize1Fx() {
 
     // 20 -----------------------------------------------------------------------------------------------
     fx(
-        ModType.CEL_SHADE_HARD, "Hard cel shade", S,
+        EffectType.CEL_SHADE_HARD, "Hard cel shade", S,
         "Exactly two tone steps with a thick ink outline.",
         listOf(f("thresh", "Shadow level", 0f, 1f, 0.5f), f("shadow", "Shadow depth", 0f, 1f, 0.4f), f("outline", "Outline", 0f, 1f, 0.6f), f("soft", "Soft step", 0f, 1f, 0f, TrackHint.SOFTNESS), f("shine", "Highlight", 0f, 1f, 0f), seed()),
         pass {

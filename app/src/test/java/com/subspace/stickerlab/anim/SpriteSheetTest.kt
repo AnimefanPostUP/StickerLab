@@ -59,21 +59,21 @@ class SpriteSheetTest {
             drawRect(0f, 0f, 32f, 32f, android.graphics.Paint().apply { color = Color.RED })
             drawRect(32f, 0f, 64f, 32f, android.graphics.Paint().apply { color = Color.BLUE })
         }
-        val prep = PreparedSticker(sheet, null)
+        val prep = PreparedImage(sheet, null)
         val el = Element(
-            id = "s", kind = ElementKind.STICKER, image = "x.png", transform = Transform(x = 0.5f, y = 0.5f, size = 0.6f),
+            id = "s", kind = ElementKind.IMAGE, image = "x.png", transform = Transform(x = 0.5f, y = 0.5f, size = 0.6f),
             sheet = SpriteSheet(on = true, cols = 2, rows = 1),
         )
         val doc = AnimDoc(version = com.subspace.stickerlab.data.Migration.VERSION, elements = listOf(el))
         val r = FrameRenderer(64, allowGpu = false)
-        val a = r.render(StickerSource { prep }, doc, 2, 10, false).getPixel(32, 32)
-        val b = r.render(StickerSource { prep }, doc, 7, 10, false).getPixel(32, 32)
+        val a = r.render(ImageSource { prep }, doc, 2, 10, false).getPixel(32, 32)
+        val b = r.render(ImageSource { prep }, doc, 7, 10, false).getPixel(32, 32)
         assertTrue("first half red: ${Integer.toHexString(a)}", Color.red(a) > 200 && Color.blue(a) < 50)
         assertTrue("second half blue: ${Integer.toHexString(b)}", Color.blue(b) > 200 && Color.red(b) < 50)
         // square cells: the frame is drawn square, not as wide as the sheet
-        val st = SceneEval(doc, 0.1f, 64, StickerSource { prep }).state("s")!!
-        assertEquals(32, st.sticker!!.sticker.width)
-        assertEquals(sheet, st.sticker!!.sheetOf!!.sticker)
+        val st = SceneEval(doc, 0.1f, 64, ImageSource { prep }).state("s")!!
+        assertEquals(32, st.picture!!.bitmap.width)
+        assertEquals(sheet, st.picture!!.sheetOf!!.bitmap)
         assertTrue(KeySettings().on.not())
     }
 
@@ -85,17 +85,17 @@ class SpriteSheetTest {
             drawRect(0f, 0f, 32f, 32f, android.graphics.Paint().apply { color = Color.RED })
             drawRect(32f, 0f, 64f, 32f, android.graphics.Paint().apply { color = Color.BLUE })
         }
-        val prep = PreparedSticker(sheet, null)
-        val spr = Element(id = "s", kind = ElementKind.STICKER, image = "x.png", visible = false, sheet = SpriteSheet(on = true, cols = 2, rows = 1))
+        val prep = PreparedImage(sheet, null)
+        val spr = Element(id = "s", kind = ElementKind.IMAGE, image = "x.png", visible = false, sheet = SpriteSheet(on = true, cols = 2, rows = 1))
         val ps = Element(
             id = "p", kind = ElementKind.PARTICLES, particleSprite = "s", transform = Transform(x = 0.5f, y = 0.5f),
             particles = mapOf(
-                "shape" to ParticleSpecs.SHAPE_STICKER.toFloat(), "count" to 40f, "emitter" to 5f, "speed" to 0f, "noise" to 0f,
+                "shape" to ParticleSpecs.SHAPE_IMAGE.toFloat(), "count" to 40f, "emitter" to 5f, "speed" to 0f, "noise" to 0f,
                 "size" to 0.06f, "fadeIn" to 0f, "fadeOut" to 0f, "sizeEnd" to 1f, "sheetMode" to SpriteSheets.MODE_RANDOM.toFloat(),
             ),
         )
         val doc = AnimDoc(version = com.subspace.stickerlab.data.Migration.VERSION, elements = listOf(spr, ps))
-        val b = FrameRenderer(96, allowGpu = false).render(StickerSource { prep }, doc, 0, 10, false)
+        val b = FrameRenderer(96, allowGpu = false).render(ImageSource { prep }, doc, 0, 10, false)
         var red = 0; var blue = 0
         for (y in 0 until 96) for (x in 0 until 96) {
             val c = b.getPixel(x, y)

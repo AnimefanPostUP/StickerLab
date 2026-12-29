@@ -23,6 +23,9 @@ interface Layer {
      */
     val area: Rect? get() = null
 
+    /** The picture that is all there is in the layer; null = there is more, or it is not known. */
+    val plain: PlainPicture? get() = null
+
     /** Draws the layer with its top left at [x] / [y]. */
     fun draw(c: Canvas, x: Float, y: Float, paint: Paint?)
 
@@ -160,6 +163,7 @@ class BitmapSurface(val bitmap: Bitmap) : Surface {
 class NodeLayer(val node: RenderNode, val w: Int, val h: Int) : Layer {
     /** (Whoever drew the layer sets it; a node's clip also bounds what its shader or blur is worked out for.) */
     override var area: Rect? = null
+    override var plain: PlainPicture? = null
 
     private inline fun painted(c: Canvas, paint: Paint?, block: () -> Unit) {
         if (GpuFast.areas && Areas.keepsClear(paint)) area?.let { c.clipRect(it) }
@@ -207,9 +211,10 @@ class NodeLayer(val node: RenderNode, val w: Int, val h: Int) : Layer {
 }
 
 /**
- * The [RenderNode]s of one GPU frame, reused from frame to frame (their GPU textures are freed
- * after every frame, see [GpuFx]). Handed out in order while a frame is recorded; [reset] after the
- * frame is drawn. Not shared between threads.
+ * The [RenderNode]s of one GPU frame, handed out in order while it is recorded; [reset] after the
+ * frame is drawn. Each frame gets new ones: Android keeps what a node's effect gave and did not always
+ * notice that a node used again showed something else (seen with Stencil graffiti in software, from the
+ * second frame on). Not shared between threads.
  */
 class NodePool {
     private val nodes = ArrayList<RenderNode>()
@@ -267,6 +272,7 @@ class NodePool {
             if (open[i]) { runCatching { nodes[i].endRecording() }; open[i] = false }
             nodes[i].discardDisplayList()
         }
+        nodes.clear(); open.clear()
         used = 0
         pending = 0L
         depths.clear()

@@ -5,9 +5,9 @@ import com.subspace.stickerlab.data.AnchorMode
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeDefaults
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 
 /**
@@ -17,15 +17,15 @@ import kotlin.math.abs
  * know (particles, moving backdrops, letters, physics, grabs, links…) has the period N.
  */
 object LoopPeriod {
-    private val byName = ModType.entries.associateBy { it.name }
+    private val byName = EffectType.entries.associateBy { it.name }
 
     /** "NAME:key,key …" as effects and the settings that must stay as added. */
-    private fun listed(names: String): Map<ModType, List<String>> = names.split(Regex("\\s+")).mapNotNull { entry ->
+    private fun listed(names: String): Map<EffectType, List<String>> = names.split(Regex("\\s+")).mapNotNull { entry ->
         val type = byName[entry.substringBefore(':')] ?: return@mapNotNull null
         type to entry.substringAfter(':', "").split(',').filter { it.isNotEmpty() }
     }.toMap()
 
-    private fun holds(m: VisualMod, list: Map<ModType, List<String>>): Boolean {
+    private fun holds(m: Effect, list: Map<EffectType, List<String>>): Boolean {
         val keys = list[m.type] ?: return false
         return keys.all { k -> m.spec.param(k)?.let { m.p(k) == it.default } ?: true }
     }
@@ -34,7 +34,7 @@ object LoopPeriod {
      * Effect [m] draws the same at every moment of the loop with the element in the same place, as far
      * as is known: one of [TIMELESS], and nothing of it that the list was not made with. (A Node effect: [NodePlans.still].)
      */
-    fun timeless(m: VisualMod): Boolean =
+    fun timeless(m: Effect): Boolean =
         !com.subspace.stickerlab.data.SharedFx.used(m) && !com.subspace.stickerlab.data.ExtraSpecs.used(m) &&
             m.anchor.mode == AnchorMode.DEFAULT && m.timing.isLinear && m.cutElement == null &&
             (!BorderFill.on(m) || m.i("flow") == 0) && (m.spec.param("speed") == null || m.i("speed") == 0) && holds(m, TIMELESS)
@@ -56,23 +56,23 @@ object LoopPeriod {
      * Effects with a "speed" that look the same again after 1 / speed of the loop, and the settings
      * that must stay as added for that.
      */
-    val LOOPING_WITH: Map<ModType, List<String>> = listed(LOOPING_NAMES)
-    val LOOPING: Set<ModType> get() = LOOPING_WITH.keys
+    val LOOPING_WITH: Map<EffectType, List<String>> = listed(LOOPING_NAMES)
+    val LOOPING: Set<EffectType> get() = LOOPING_WITH.keys
 
     /**
      * Effects that do not change over time (those with a "speed": at speed 0), and the settings that
      * must stay as added for that (a rainbow or a flicker moves without a speed).
      */
-    val TIMELESS: Map<ModType, List<String>> = listed(TIMELESS_NAMES)
+    val TIMELESS: Map<EffectType, List<String>> = listed(TIMELESS_NAMES)
 
 
-    private class Cached(val doc: AnimDoc, val size: Int, val src: StickerSource, val generation: Int, val info: Info)
+    private class Cached(val doc: AnimDoc, val size: Int, val src: ImageSource, val generation: Int, val info: Info)
 
     private val cache = ArrayDeque<Cached>()
 
     /** [of], remembered for the last few documents (asked for every layer of every frame). */
-    fun cached(doc: AnimDoc, size: Int, src: StickerSource): Info {
-        val gen = (src as? StickerCache)?.generation ?: 0
+    fun cached(doc: AnimDoc, size: Int, src: ImageSource): Info {
+        val gen = (src as? ImageCache)?.generation ?: 0
         synchronized(cache) {
             cache.firstOrNull { it.doc === doc && it.size == size && it.src === src && it.generation == gen }?.let { return it.info }
         }
@@ -84,14 +84,14 @@ object LoopPeriod {
         return info
     }
 
-    fun of(doc: AnimDoc, size: Int, src: StickerSource): Info {
+    fun of(doc: AnimDoc, size: Int, src: ImageSource): Info {
         val n = doc.output.frames
         val none = Info(n, n, emptyMap())
         if (!enabled || n < 2) return none
         return runCatching { compute(doc, n, size, src) }.getOrDefault(none)
     }
 
-    private fun compute(doc: AnimDoc, n: Int, size: Int, src: StickerSource): Info {
+    private fun compute(doc: AnimDoc, n: Int, size: Int, src: ImageSource): Info {
         val none = Info(n, n, emptyMap())
         if (doc.livePose != null || doc.links.isNotEmpty()) return none
         if (doc.elements.any { it.kind == ElementKind.FAKE_TIME || it.kind == ElementKind.FAKE_MOTION }) return none
@@ -160,7 +160,7 @@ object LoopPeriod {
 
     /** What must hold for period p besides the element's place; null = it never repeats. */
     private fun drawnChecks(el: Element, n: Int, size: Int): List<(Int) -> Boolean>? {
-        if (el.kind != ElementKind.STICKER && el.kind != ElementKind.TEXT && el.kind != ElementKind.SHAPE) return null
+        if (!el.kind.pictured) return null
         if (el.parentBone != null || el.sheet.active || el.art?.let { com.subspace.stickerlab.art.ArtPictures.changes(it) } == true || FrameRenderer.textMods(el).isNotEmpty()) return null
         if (el.motion.on && "bones" in el.motion.components() && el.motion.isOn("bones")) return null
         return modChecks(el, n, size)
@@ -173,7 +173,7 @@ object LoopPeriod {
             // (a rhythm, a moving gradient, and the later settings: not worked out)
             if (com.subspace.stickerlab.data.SharedFx.used(m) || com.subspace.stickerlab.data.ExtraSpecs.used(m)) return null
             if (m.anchor.mode != AnchorMode.DEFAULT || !m.timing.isLinear || m.cutElement != null) return null
-            if (m.type == ModType.NODE_FX) { out += nodeCheck(m, n, size) ?: return null; continue }
+            if (m.type == EffectType.NODE_FX) { out += nodeCheck(m, n, size) ?: return null; continue }
             // a flowing gradient fill moves on its own
             val flow = if (BorderFill.on(m)) abs(m.i("flow")) else 0
             if (flow != 0) out += { p -> (flow.toLong() * p) % n == 0L }
@@ -181,7 +181,7 @@ object LoopPeriod {
             if (speed == 0) { if (holds(m, TIMELESS)) continue else return null }
             if (!holds(m, LOOPING_WITH)) return null
             out += { p -> (speed.toLong() * p) % n == 0L }
-            if (m.type == ModType.SPARKLES) {
+            if (m.type == EffectType.SPARKLES) {
                 // their orbit and their color cycle run over the whole loop
                 val orbit = abs(m.i("orbit"))
                 if (orbit != 0) out += { p -> (orbit.toLong() * p) % n == 0L }
@@ -195,7 +195,7 @@ object LoopPeriod {
      * A Node effect repeats when the values its graph works out once per frame do: everything that
      * depends on time goes through them. Graphs that read other pictures or live data never count.
      */
-    private fun nodeCheck(m: VisualMod, n: Int, size: Int): ((Int) -> Boolean)? {
+    private fun nodeCheck(m: Effect, n: Int, size: Int): ((Int) -> Boolean)? {
         val g = m.graph ?: NodeDefaults.graph
         val plan = NodePlans.of(g, m)
         val ir = plan.ir

@@ -37,7 +37,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h900dp-port-xhdpi", application = android.app.Application::class)
 class DirectionRowTest {
-    private var m by mutableStateOf(VisualMod.create(ModType.DRIP))
+    private var m by mutableStateOf(Effect.create(EffectType.DRIP))
     private lateinit var root: View
 
     private fun idle() = repeat(6) { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32)) }
@@ -64,10 +64,10 @@ class DirectionRowTest {
     }
 
     @Test fun arrowsInOneRow() {
-        fun spec(t: ModType, k: String) = ModSpecs.spec(t).param(k)!!
+        fun spec(t: EffectType, k: String) = EffectSpecs.spec(t).param(k)!!
         show {
             for (k in listOf("dir", FreeDirection.ANGLE)) { val p = m.spec.param(k)!!; if (p.visible?.invoke { q -> m.p(q) } != false) ParamControl(p, m.p(k), { v -> m = m.copy(params = m.params + (k to v)) }, {}, null) }
-            for ((t, k) in listOf(ModType.HEAT_HAZE to "axis", ModType.TEXT_JUMP to "order", ModType.PEEL_CORNER to "corner", ModType.BORDER_LINE to "where", ModType.FINGER_ON_LENS to "corner", ModType.PASSPORT_PHOTO to "place"))
+            for ((t, k) in listOf(EffectType.HEAT_HAZE to "axis", EffectType.TEXT_JUMP to "order", EffectType.PEEL_CORNER to "corner", EffectType.BORDER_LINE to "where", EffectType.FINGER_ON_LENS to "corner", EffectType.PASSPORT_PHOTO to "place"))
                 ParamControl(spec(t, k), if (k == "axis") 1f else 0f, {}, {}, null)
         }
         val all = listOf("Down", "Up", "Left", "Right", "Free").map { t -> nodes().first { names(it) == listOf(t) && SemanticsProperties.Selected in it.config }.boundsInRoot }
@@ -78,7 +78,7 @@ class DirectionRowTest {
     }
 
     @Test fun whereAndWhen() {
-        m = VisualMod.create(ModType.OUTLINE)
+        m = Effect.create(EffectType.OUTLINE)
         show { sharedRows(m, false, { m = it }, {}, { null }, {}).forEach { it.body() } }
         keep("where-when-0.png")
         click("From one side"); click("Bottom right"); click("Everywhere else"); click("Bursts"); keep("where-when.png")

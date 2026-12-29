@@ -21,7 +21,7 @@ class ShUni(val name: String, val kind: Int, val idx: IntArray) {
  * colors; a toggle or choice is a setting), and the result is an image (and its color at this
  * pixel). The shader runs as a stage of its own ([NodeStage.Shader]), on the GPU only.
  *
- * Like Math stacks and Effect stacks, the node's definition is made per node from its source
+ * Like Math stacks and Effects nodes, the node's definition is made per node from its source
  * ([def], [NodeLib.of]); a node without a shader ([base]) passes its picture on.
  */
 object ShaderNode {

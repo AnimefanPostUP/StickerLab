@@ -67,7 +67,7 @@ internal class SockField(
 internal fun sockFields(v: ScopeView, item: String): List<SockField> {
     val g = v.g
     v.node(item)?.let { l ->
-        // an Effect stack's settings that are not on screen (another tab, folded, scrolled away)
+        // an Effects node's settings that are not on screen (another tab, folded, scrolled away)
         // are left out, wired or not
         val shown = l.ins.filter { s ->
             !(l.n.type == NodeLib.EFFECTS && NodeStack.isDriveSock(s.key)) ||

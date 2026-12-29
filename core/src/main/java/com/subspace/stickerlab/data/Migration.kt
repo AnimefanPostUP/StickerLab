@@ -1,19 +1,27 @@
 package com.subspace.stickerlab.data
 
-/** Upgrades version 1 documents (one sticker, fixed color effects) to the scene format. */
+/** Upgrades version 1 documents (one image, fixed color effects) to the scene format. */
 object Migration {
     const val VERSION = 2
     const val FIRST_ELEMENT = "sticker1"
 
     fun upgrade(doc: AnimDoc, image: String = LabStore.STICKER): AnimDoc {
-        if (doc.version >= VERSION) return patternsToEffects(backdropToElement(keysToEffects(doc)))
-        return patternsToEffects(backdropToElement(keysToEffects(upgradeV1(doc, image))))
+        if (doc.version >= VERSION) return drawingsToTextures(patternsToEffects(backdropToElement(keysToEffects(doc))))
+        return drawingsToTextures(patternsToEffects(backdropToElement(keysToEffects(upgradeV1(doc, image)))))
     }
+
+    /** Shapes with a drawing of their own (before the drawing was a kind of its own) become Textures. */
+    fun drawingsToTextures(doc: AnimDoc): AnimDoc =
+        if (doc.elements.none(::isOldTexture)) doc else doc.copy(elements = doc.elements.map(::drawingToTexture))
+
+    fun drawingToTexture(e: Element): Element = if (isOldTexture(e)) e.copy(kind = ElementKind.TEXTURE) else e
+
+    private fun isOldTexture(e: Element) = e.kind == ElementKind.SHAPE && e.art != null
 
     /**
      * Background elements with a pattern of their own (before backgrounds were effects): it
      * becomes their first effect, a Background effect of the matching basic variation (same id
-     * every time, as this also runs on every frame drawn). Links and input fields of its values move along.
+     * every time, as this also runs on every frame drawn). Links and global values of its values move along.
      */
     fun patternsToEffects(doc: AnimDoc): AnimDoc {
         if (doc.elements.none { it.kind == ElementKind.BACKGROUND && it.pattern.on }) return doc
@@ -33,13 +41,13 @@ object Migration {
         return doc.copy(
             elements = elements,
             links = doc.links.map { it.copy(source = mv(it.source), target = mv(it.target)) },
-            inputs = doc.inputs.map { it.copy(path = mv(it.path)) },
+            globals = doc.globals.map { it.copy(path = mv(it.path)) },
         )
     }
 
     /** Pattern [b] as a Background effect (its basic variation, colors, speed, size, angle, opacity). */
-    fun backgroundMod(b: BackdropSettings, id: String = Ids.new("fx")) = VisualMod(
-        id = id, type = ModType.BACKGROUND, label = b.pattern.label, opacity = b.opacity,
+    fun backgroundMod(b: BackdropSettings, id: String = Ids.new("fx")) = Effect(
+        id = id, type = EffectType.BACKGROUND, label = b.pattern.label, opacity = b.opacity,
         params = mapOf(
             "style" to (com.subspace.stickerlab.anim.BgStyles.BASICS + b.pattern.ordinal).toFloat(),
             "speed" to b.speed.toFloat(), "scale" to b.scale, "angle" to b.angle,
@@ -49,7 +57,7 @@ object Migration {
 
     /** Background [e] restyled to pattern [b]: its first Background effect replaced (else one added first). */
     fun withPattern(e: Element, b: BackdropSettings): Element {
-        val i = e.mods.indexOfFirst { it.type == ModType.BACKGROUND }
+        val i = e.mods.indexOfFirst { it.type == EffectType.BACKGROUND }
         if (i < 0) return e.copy(mods = listOf(backgroundMod(b)) + e.mods, pattern = BackdropSettings())
         val m = backgroundMod(b, e.mods[i].id)
         return e.copy(mods = e.mods.toMutableList().also { it[i] = m }, pattern = BackdropSettings())
@@ -57,7 +65,7 @@ object Migration {
 
     /**
      * The old scene backdrop (behind everything) becomes a Background element at the bottom; links
-     * and input fields of its values move along.
+     * and global values of its values move along.
      */
     fun backdropToElement(doc: AnimDoc): AnimDoc {
         val bd = doc.backdrop
@@ -73,7 +81,7 @@ object Migration {
             elements = listOf(el) + doc.elements,
             backdrop = BackdropSettings(),
             links = doc.links.map { it.copy(source = mv(it.source), target = mv(it.target)) },
-            inputs = doc.inputs.map { it.copy(path = mv(it.path)) },
+            globals = doc.globals.map { it.copy(path = mv(it.path)) },
         )
     }
 
@@ -87,8 +95,8 @@ object Migration {
         )
     }
 
-    fun keyMod(k: KeySettings) = VisualMod(
-        id = Ids.new("fx"), type = ModType.COLOR_KEY,
+    fun keyMod(k: KeySettings) = Effect(
+        id = Ids.new("fx"), type = EffectType.COLOR_KEY,
         params = mapOf(
             "tolerance" to k.tolerance, "softness" to k.softness,
             "contiguous" to if (k.contiguous) 1f else 0f, "invert" to if (k.invert) 1f else 0f,
@@ -106,8 +114,8 @@ object Migration {
         }
         val el = Element(
             id = FIRST_ELEMENT,
-            name = "Sticker",
-            kind = ElementKind.STICKER,
+            name = "Image",
+            kind = ElementKind.IMAGE,
             image = image,
             transform = Transform(size = doc.output.stickerScale),
             motion = doc.motion,
@@ -126,25 +134,25 @@ object Migration {
     }
 
     /** The fixed color effects of version 1 as a stack of effects (same order as the old renderer). */
-    fun colorMods(c: ColorSettings): List<VisualMod> {
-        val out = ArrayList<VisualMod>()
-        fun add(type: ModType, on: Boolean, params: Map<String, Float>, colors: Map<String, Int> = emptyMap()) {
-            out += VisualMod(id = Ids.new("fx"), type = type, on = on && c.on, params = params, colors = colors)
+    fun colorMods(c: ColorSettings): List<Effect> {
+        val out = ArrayList<Effect>()
+        fun add(type: EffectType, on: Boolean, params: Map<String, Float>, colors: Map<String, Int> = emptyMap()) {
+            out += Effect(id = Ids.new("fx"), type = type, on = on && c.on, params = params, colors = colors)
         }
         if (c.saturation != 0f || c.contrast != 0f || c.brightness != 0f) {
-            add(ModType.ADJUST, true, mapOf("brightness" to c.brightness, "contrast" to c.contrast, "saturation" to c.saturation))
+            add(EffectType.ADJUST, true, mapOf("brightness" to c.brightness, "contrast" to c.contrast, "saturation" to c.saturation))
         }
-        if (c.hueCycle.on) add(ModType.HUE_CYCLE, true, mapOf("amount" to c.hueCycle.amount, "speed" to c.hueCycle.speed.toFloat()))
-        if (c.strobe.on) add(ModType.STROBE, true, mapOf("amount" to c.strobe.amount, "speed" to c.strobe.speed.toFloat()))
-        if (c.invert.on) add(ModType.INVERT_FLASH, true, mapOf("amount" to c.invert.amount, "speed" to c.invert.speed.toFloat()))
+        if (c.hueCycle.on) add(EffectType.HUE_CYCLE, true, mapOf("amount" to c.hueCycle.amount, "speed" to c.hueCycle.speed.toFloat()))
+        if (c.strobe.on) add(EffectType.STROBE, true, mapOf("amount" to c.strobe.amount, "speed" to c.strobe.speed.toFloat()))
+        if (c.invert.on) add(EffectType.INVERT_FLASH, true, mapOf("amount" to c.invert.amount, "speed" to c.invert.speed.toFloat()))
         if (c.rainbow.on) {
-            add(ModType.RAINBOW, true, mapOf("amount" to c.rainbow.amount, "speed" to c.rainbow.speed.toFloat(), "width" to c.rainbow.extra, "angle" to c.rainbowAngle))
+            add(EffectType.RAINBOW, true, mapOf("amount" to c.rainbow.amount, "speed" to c.rainbow.speed.toFloat(), "width" to c.rainbow.extra, "angle" to c.rainbowAngle))
         }
-        if (c.tint.on) add(ModType.TINT_PULSE, true, mapOf("amount" to c.tint.amount, "speed" to c.tint.speed.toFloat()), mapOf("color" to c.tintArgb))
+        if (c.tint.on) add(EffectType.TINT_PULSE, true, mapOf("amount" to c.tint.amount, "speed" to c.tint.speed.toFloat()), mapOf("color" to c.tintArgb))
         return out
     }
 
-    fun patternMod(bd: BackdropSettings, keyed: Boolean): VisualMod {
+    fun patternMod(bd: BackdropSettings, keyed: Boolean): Effect {
         val blend = when (bd.blend) {
             PatternBlend.NORMAL -> ModBlend.OVER
             PatternBlend.COLOR -> ModBlend.COLOR
@@ -152,8 +160,8 @@ object Migration {
             PatternBlend.SCREEN -> ModBlend.SCREEN
             PatternBlend.OVERLAY -> ModBlend.OVERLAY
         }
-        return VisualMod(
-            id = Ids.new("fx"), type = ModType.PATTERN,
+        return Effect(
+            id = Ids.new("fx"), type = EffectType.PATTERN,
             blend = if (keyed) ModBlend.BEHIND else blend,
             opacity = bd.opacity, clip = !keyed,
             params = mapOf(

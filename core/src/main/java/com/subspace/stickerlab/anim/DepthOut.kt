@@ -5,9 +5,9 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModSpace
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectSpace
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 
 /**
  * The Depth output node ([NodeLib.DEPTH_OUT]): what an element draws into the scene's depth picture
@@ -25,14 +25,14 @@ object DepthOut {
             else m.graph!!.nodes.filter { it.type == NodeLib.DEPTH_OUT && !it.muted }.map { n ->
                 val only = m.copy(
                     opacity = 1f, clip = false, screen = false, blend = ModBlend.REPLACE,
-                    space = if (m.space == ModSpace.PER_PARTICLE) ModSpace.SYSTEM else m.space, graph = m.graph.copy(view = n.id),
+                    space = if (m.space == EffectSpace.PER_PARTICLE) EffectSpace.SYSTEM else m.space, graph = m.graph.copy(view = n.id),
                 )
                 Drawn(el.copy(mods = el.mods.subList(0, i) + only), NodePlans.prop(m, n.id, "add") == 1)
             }
         }
     }
 
-    private fun has(m: VisualMod) = m.on && m.type == ModType.NODE_FX && m.graph?.nodes?.any { it.type == NodeLib.DEPTH_OUT && !it.muted } == true
+    private fun has(m: Effect) = m.on && m.type == EffectType.NODE_FX && m.graph?.nodes?.any { it.type == NodeLib.DEPTH_OUT && !it.muted } == true
 
     /** Moves grays by how far the layer's depth [layer] (0..1) is from the middle. */
     fun addedTo(layer: Float): ColorFilter = ((layer - 0.5f) * 255f).let { d ->

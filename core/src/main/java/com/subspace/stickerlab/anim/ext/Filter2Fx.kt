@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -197,11 +197,11 @@ internal fun Gx.capAt(k: Int): FloatArray = when (k) {
 }
 
 fun GenReg.filter2Fx() {
-    val F = ModGroup.FILTER
+    val F = EffectGroup.FILTER
 
     // ---- phone camera looks ------------------------------------------------------------------------------
     fx(
-        ModType.NIGHT_MODE_MUSH, "Night mode mush", F,
+        EffectType.NIGHT_MODE_MUSH, "Night mode mush", F,
         "Lifted shadows with smeared detail, like a phone's night mode working too hard.",
         listOf(amount("Strength", 0.7f), f("smear", "Smear", 0f, 1f, 0.5f, TrackHint.WIDTH), f("lift", "Shadow lift", 0f, 1f, 0.6f), f("warm", "Cooler ↔ warmer", -1f, 1f, 0f), f("noise", "Noise left over", 0f, 1f, 0f, TrackHint.NOISE)),
         pass {
@@ -225,7 +225,7 @@ fun GenReg.filter2Fx() {
         },
     )
     fx(
-        ModType.PORTRAIT_MODE_FAKE, "Portrait mode cutout", F,
+        EffectType.PORTRAIT_MODE_FAKE, "Portrait mode cutout", F,
         "Blurs the surroundings around a central subject, with a slightly wrong, wobbly edge.",
         listOf(amount("Blur", 0.7f), size("Subject size", 0.45f), f("err", "Edge error", 0f, 1f, 0.4f), soft(0.3f), seed(), ch("shape", "Subject shape", 0, "Oval", "Box", "Head and shoulders"), b("swap", "Blur the subject instead", false), f("dark", "Darker where blurred", 0f, 1f, 0f)),
         pass {
@@ -246,7 +246,7 @@ fun GenReg.filter2Fx() {
         },
     )
     fx(
-        ModType.BEAUTY_SMOOTH, "Beauty smoothing", F,
+        EffectType.BEAUTY_SMOOTH, "Beauty smoothing", F,
         "Detail-preserving softening that goes a little too far: flat areas turn waxy and glowing, edges stay.",
         listOf(amount("Smoothing", 0.7f), f("over", "Overdo", 0f, 1f, 0.5f), f("glow", "Glow", 0f, 1f, 0.3f), f("rosy", "Rosy skin", 0f, 1f, 0f)),
         pass {
@@ -271,7 +271,7 @@ fun GenReg.filter2Fx() {
         colors = listOf(col("glowC", "Glow color", 0xFFFFFFFF)),
     )
     fx(
-        ModType.AUTO_SHARPEN_CRUNCH, "Auto sharpen crunch", F,
+        EffectType.AUTO_SHARPEN_CRUNCH, "Auto sharpen crunch", F,
         "Over-sharpened edges with ringing halos and a crunchy contrast boost.",
         listOf(amount("Sharpen", 0.7f), f("halo", "Halo width", 0f, 1f, 0.4f, TrackHint.WIDTH), f("crunch", "Crunch", 0f, 1f, 0.4f), ch("side", "Halos", 0, "Light and dark", "Only light", "Only dark"), b("luma", "Only the brightness (no color fringes)", false)),
         pass {
@@ -293,7 +293,7 @@ fun GenReg.filter2Fx() {
         },
     )
     fx(
-        ModType.DIGITAL_MUSH, "Digital zoom mush", F,
+        EffectType.DIGITAL_MUSH, "Digital zoom mush", F,
         "Watercolor-like smearing with flat paint-patch colors, as if zoomed past the sensor's limit (Wobbles: the smear slowly crawls).",
         listOf(amount("Mush", 0.7f), size("Blob size", 0.4f), n("levels", "Paint levels", 2, 16, 6, TrackHint.PLAIN), speed("Wobbles / loop", 0, 6, 1), seed(), ch("dir", "Smears", 0, "All ways", "Sideways", "Up and down"), f("sat", "Saturation", 0f, 3f, 1f)),
         pass {
@@ -326,7 +326,7 @@ fun GenReg.filter2Fx() {
 
     // ---- sensor flaws ---------------------------------------------------------------------------------------
     fx(
-        ModType.LOW_LIGHT_GRAIN, "Low light grain", F,
+        EffectType.LOW_LIGHT_GRAIN, "Low light grain", F,
         "Colored sensor noise concentrated in the dark parts (Refresh: the grain changes that many times per loop, 0 = frozen).",
         listOf(amount("Strength", 0.6f), size("Grain size", 0.3f), f("color", "Color noise", 0f, 1f, 0.6f), speed("Refresh / loop", 0, 24, 12), seed(), f("bright", "In bright parts too", 0f, 1f, 0f), ch("shape", "Grain shape", 0, "Squares", "Lying streaks", "Standing streaks")),
         recolor {
@@ -344,7 +344,7 @@ fun GenReg.filter2Fx() {
         },
     )
     fx(
-        ModType.HOT_PIXEL_FIELD, "Hot pixel field", F,
+        EffectType.HOT_PIXEL_FIELD, "Hot pixel field", F,
         "Darkens the image and lets a few stuck bright pixels flicker (Flicker: how often they change per loop, 0 = steady).",
         listOf(amount("Darkening", 0.5f), f("density", "Hot pixels", 0f, 1f, 0.3f), size("Pixel size", 0.2f), speed("Flicker / loop", 0, 24, 6), seed(), ch("colors", "Pixel colors", 0, "One color", "Red, green or blue", "Any color"), f("lines", "Dead columns", 0f, 1f, 0f)),
         recolor {
@@ -366,7 +366,7 @@ fun GenReg.filter2Fx() {
         colors = listOf(col("hot", "Hot pixel", 0xFFFFF4F0)),
     )
     fx(
-        ModType.ROLLING_BANDING, "Rolling banding", F,
+        EffectType.ROLLING_BANDING, "Rolling banding", F,
         "Slow dark horizontal bands that roll through the picture, like a screen filmed at the wrong shutter speed.",
         listOf(amount("Darkness", 0.6f), n("bands", "Bands", 1, 12, 4, TrackHint.PLAIN), speed("Rolls / loop", -6, 6, 1), soft(0.5f), f("tilt", "Tilt", -1f, 1f, 0f), ch("dir", "Bands", 0, "Level", "Upright")),
         recolor {
@@ -384,7 +384,7 @@ fun GenReg.filter2Fx() {
         colors = listOf(col("band", "Band color", 0xFF000000)),
     )
     fx(
-        ModType.SENSOR_DUST, "Sensor dust spots", F,
+        EffectType.SENSOR_DUST, "Sensor dust spots", F,
         "Soft dark blobs that hold their position and show up mostly in the bright areas.",
         listOf(amount("Visibility", 0.6f), n("count", "Spots", 1, 30, 10, TrackHint.PLAIN), size("Spot size", 0.3f), soft(0.6f), seed(), ch("kind", "Dust", 0, "Round spots", "Rings", "Fibers")),
         recolor {
@@ -421,7 +421,7 @@ fun GenReg.filter2Fx() {
         colors = listOf(col("dust", "Dust color", 0xFF000000)),
     )
     fx(
-        ModType.LENS_CAP_PEEK, "Lens cap peek", F,
+        EffectType.LENS_CAP_PEEK, "Lens cap peek", F,
         "A dark arc creeps in from a corner as the lens cap slips, then slides away (Slips: times per loop, 0 = parked).",
         listOf(
             amount("Darkness", 0.95f), size("Coverage", 0.5f), ch("corner", "Comes from", 0, "Top left", "Top right", "Bottom left", "Bottom right", "Above", "Below", "The left", "The right"),
@@ -444,7 +444,7 @@ fun GenReg.filter2Fx() {
         colors = listOf(col("cap", "Cap color", 0xFF000000)),
     )
     fx(
-        ModType.FLASH_FALLOFF, "Flash falloff", F,
+        EffectType.FLASH_FALLOFF, "Flash falloff", F,
         "A direct flash: bright, washed center and a dark, flat background (Flashes: pops per loop, 0 = steady).",
         listOf(amount("Strength", 0.7f), size("Flash radius", 0.4f), f("bg", "Background dark", 0f, 1f, 0.6f), speed("Flashes / loop", 0, 6, 0), ch("timing", "Flash", 0, "Swells", "Pops").copy(visible = { k -> Math.round(k("speed")) != 0 })),
         recolor {
@@ -463,7 +463,7 @@ fun GenReg.filter2Fx() {
         colors = listOf(col("flash", "Flash color", 0xFFFFFFFF)),
     )
     fx(
-        ModType.RED_EYE_FLASH, "Red eye flash", F,
+        EffectType.RED_EYE_FLASH, "Red eye flash", F,
         "Small bright red reflections pop in the lightest round spots (Flashes: pops per loop, 0 = steady).",
         listOf(amount("Strength", 0.8f), f("thresh", "Threshold", 0f, 1f, 0.5f), size("Eye size", 0.3f), speed("Flashes / loop", 0, 6, 0), f("floor", "Only where brighter than", 0f, 0.8f, 0.35f), ch("timing", "Flash", 0, "Swells", "Pops").copy(visible = { k -> Math.round(k("speed")) != 0 })),
         pass {
@@ -486,7 +486,7 @@ fun GenReg.filter2Fx() {
         colors = listOf(col("red", "Eye color", 0xFFFF1A1A)),
     )
     fx(
-        ModType.BURST_TINT, "Burst mode tint", F,
+        EffectType.BURST_TINT, "Burst mode tint", F,
         "Exposure steps through under, normal and over, like bracketing, with a cool or warm tint on the outer shots.",
         listOf(f("stops", "Stops", 0f, 3f, 1f), f("tint", "Tint", 0f, 1f, 0.5f), speed("Brackets / loop", 1, 8, 1), ch("order", "Order", 0, "Under, normal, over", "Over, normal, under", "Up and back down"), ch("colors", "Tint colors", 0, "Cool / warm", "Green / magenta", "Cyan / red")),
         recolor {
@@ -498,7 +498,7 @@ fun GenReg.filter2Fx() {
         },
     )
     fx(
-        ModType.PANORAMA_SEAM, "Panorama seam", F,
+        EffectType.PANORAMA_SEAM, "Panorama seam", F,
         "A vertical stitched seam: the right side sits slightly off and a little brighter or darker (Drift: the mismatch breathes).",
         listOf(f("seam", "Seam position", 0f, 1f, 0.5f), f("offset", "Offset mismatch", 0f, 1f, 0.4f), f("expo", "Exposure mismatch", 0f, 1f, 0.4f), speed("Drift / loop", 0, 4, 0), ch("dir", "Seam", 0, "Upright", "Level"), b("line", "Dark line at the seam", true)),
         warp {
@@ -516,7 +516,7 @@ fun GenReg.filter2Fx() {
         },
     )
     fx(
-        ModType.TIMELAPSE_FLICKER, "Time-lapse flicker", F,
+        EffectType.TIMELAPSE_FLICKER, "Time-lapse flicker", F,
         "Rapid unevenness in exposure from frame to frame, with a top-to-bottom tilt that changes too.",
         listOf(amount("Flicker", 0.5f), speed("Frames / loop", 2, 48, 12), f("tilt", "Uneven top/bottom", 0f, 1f, 0.4f), seed(), ch("dir", "Uneven across", 0, "Top and bottom", "Left and right"), f("color", "Color flicker", 0f, 1f, 0.1f)),
         recolor {
@@ -533,7 +533,7 @@ fun GenReg.filter2Fx() {
 
     // ---- retro hardware ---------------------------------------------------------------------------------------
     fx(
-        ModType.GB_GREEN, "Game Boy green", F,
+        EffectType.GB_GREEN, "Game Boy green", F,
         "Four greens, a coarse LCD grid and a faint ghosting trail.",
         listOf(size("Pixel size", 0.3f), f("grid", "Pixel grid", 0f, 1f, 0.5f), f("ghost", "Ghosting", 0f, 1f, 0.4f), f("contrast", "Contrast", 0f, 1f, 0.5f), f("bright", "Brightness", -1f, 1f, 0f), f("dither", "Dither", 0f, 1f, 0f), b("invert", "Inverted", false)),
         pass {
@@ -543,7 +543,7 @@ fun GenReg.filter2Fx() {
         colors = listOf(col("c0", "Darkest", 0xFF0F380F), col("c1", "Dark", 0xFF306230), col("c2", "Light", 0xFF8BAC0F), col("c3", "Lightest", 0xFF9BBC0F)),
     )
     fx(
-        ModType.GB_POCKET, "Game Boy Pocket gray", F,
+        EffectType.GB_POCKET, "Game Boy Pocket gray", F,
         "Four neutral grays with a cleaner, sharper LCD feel.",
         listOf(size("Pixel size", 0.25f), f("grid", "Pixel grid", 0f, 1f, 0.25f), f("ghost", "Ghosting", 0f, 1f, 0.1f), f("contrast", "Contrast", 0f, 1f, 0.5f), f("bright", "Brightness", -1f, 1f, 0f), f("dither", "Dither", 0f, 1f, 0f), b("invert", "Inverted", false)),
         pass {
@@ -553,19 +553,19 @@ fun GenReg.filter2Fx() {
         colors = listOf(col("c0", "Darkest", 0xFF1A1C1A), col("c1", "Dark", 0xFF565A56), col("c2", "Light", 0xFFA2A6A0), col("c3", "Lightest", 0xFFE8ECE6)),
     )
     fx(
-        ModType.NES_PALETTE, "NES palette", F,
+        EffectType.NES_PALETTE, "NES palette", F,
         "Snaps every color to an NES-like palette, with optional ordered dithering.",
         listOf(amount("Strength", 1f), f("dither", "Dither", 0f, 1f, 0.4f), size("Dither size", 0f), f("bright", "Brightness", -1f, 1f, 0f), f("sat", "Saturation first", 0f, 3f, 1f)),
         recolor { palettePix(NES_PAL, p("dither"), amt) },
     )
     fx(
-        ModType.C64_PALETTE, "C64 palette", F,
+        EffectType.C64_PALETTE, "C64 palette", F,
         "The distinctive muddy 16 colors of the early home computer, with optional ordered dithering.",
         listOf(amount("Strength", 1f), f("dither", "Dither", 0f, 1f, 0.5f), size("Dither size", 0f), f("bright", "Brightness", -1f, 1f, 0f), f("sat", "Saturation first", 0f, 3f, 1f)),
         recolor { palettePix(C64_PAL, p("dither"), amt) },
     )
     fx(
-        ModType.ZX_CLASH, "ZX Spectrum clash", F,
+        EffectType.ZX_CLASH, "ZX Spectrum clash", F,
         "Only two colors per block, with the bright flag bleeding across the whole block.",
         listOf(amount("Strength", 0.95f), size("Block size", 0.3f), f("bright", "Bright flag", 0f, 1f, 0.6f), ch("shape", "Block shape", 0, "Square", "Wide", "Tall"), f("dither", "Dither", 0f, 1f, 0f)),
         pass {

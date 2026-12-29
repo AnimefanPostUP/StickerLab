@@ -7,12 +7,12 @@ import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Joint
 import com.subspace.stickerlab.data.LivePose
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.ShapeSpecs
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -29,7 +29,7 @@ import kotlin.math.abs
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class BonesTest {
-    private val chain = Rig(
+    private val chain = BoneSystem(
         joints = listOf(Joint("a", 0f, 0f), Joint("b", 0.2f, 0f), Joint("c", 0.4f, 0f)),
         bones = listOf(Bone("1", "a", "b", stiffness = 0.2f, spring = 0.6f, stretch = 1f), Bone("2", "b", "c", stiffness = 0.2f, spring = 0.6f)),
     )
@@ -141,9 +141,9 @@ class BonesTest {
     private fun scene(): AnimDoc {
         val parent = Element(
             id = "p", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
-            transform = Transform(x = 0.5f, y = 0.5f, size = 0.4f), rig = chain,
+            transform = Transform(x = 0.5f, y = 0.5f, size = 0.4f), boneSystem = chain,
             motion = MotionSettings().added("bounce"),
-            mods = listOf(VisualMod.create(ModType.BEND)),
+            mods = listOf(Effect.create(EffectType.BEND)),
         )
         val child = Element(
             id = "c", kind = ElementKind.SHAPE, parentId = "p", parentBone = "2",
@@ -155,9 +155,9 @@ class BonesTest {
 
     @Test
     fun anElementOnABoneSwingsWithIt() {
-        val src = StickerSource { null }
+        val src = ImageSource { null }
         val d = scene()
-        val tree = d.element("p")!!.rig.tree()
+        val tree = d.element("p")!!.boneSystem.tree()
         // a live pose: the second bone turned 90°: the child at its tip goes around its root
         val turned = d.copy(livePose = LivePose("p", floatArrayOf(0f, 90f), floatArrayOf(0f, 0f)))
         val still = d.copy(livePose = LivePose("p", FloatArray(tree.size), FloatArray(tree.size)))
@@ -175,7 +175,7 @@ class BonesTest {
     fun soloDrawsOnlyTheChosenElements() {
         val d = scene()
         val r = FrameRenderer(96, allowGpu = false)
-        val src = StickerSource { null }
+        val src = ImageSource { null }
         fun alphaAt(doc: AnimDoc, x: Int, y: Int) = (r.render(src, doc, 0, 1, false).getPixel(x, y) ushr 24)
         // "o" sits at 0.1 / 0.1: drawn in the scene, gone when the star is shown alone
         assertTrue(alphaAt(d, 10, 10) > 0)

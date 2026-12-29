@@ -33,9 +33,9 @@ class StackTabSocketsTest {
 
     @Test fun anotherTabsSocketsAreGone() {
         val act = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        val fx = VisualMod.create(ModType.GLOW)
+        val fx = Effect.create(EffectType.GLOW)
         val node = GNode("tabs", NodeLib.EFFECTS, mods = listOf(fx))
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = NodeGraph(nodes = listOf(node), links = emptyList()))
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = NodeGraph(nodes = listOf(node), links = emptyList()))
         val doc = AnimDoc(version = 2, elements = listOf(Element(id = "a", kind = ElementKind.SHAPE, mods = listOf(m))))
         val tab = "nodetab/${fx.type}"
         act.setContent {

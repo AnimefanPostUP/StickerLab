@@ -3,10 +3,10 @@ package com.subspace.stickerlab.anim
 import android.graphics.RuntimeShader
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.ShaderDef
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -42,16 +42,16 @@ class ShaderNodeTest {
         """
     }
 
-    private fun plan(def: ShaderDef?, extra: List<GNode> = emptyList(), links: List<GLink> = emptyList(), params: Map<String, Float> = emptyMap()): Pair<NodePlan, VisualMod> {
+    private fun plan(def: ShaderDef?, extra: List<GNode> = emptyList(), links: List<GLink> = emptyList(), params: Map<String, Float> = emptyMap()): Pair<NodePlan, Effect> {
         val g = NodeGraph(
             nodes = listOf(GNode("s", ShaderNode.TYPE, shader = def), GNode("o", NodeLib.OUTPUT, 400f, 0f)) + extra,
             links = listOf(GLink("s", "image", "o", "color")) + links,
         )
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params)
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g, params = params)
         return NodeCompiler.compile(g) { node, k -> NodePlans.prop(m, node, k) } to m
     }
 
-    private fun values(p: NodePlan, m: VisualMod): FloatArray {
+    private fun values(p: NodePlan, m: Effect): FloatArray {
         val ins = FloatArray(p.ir.inputs.size) { i ->
             when (val s = p.ir.inputs[i]) {
                 is InSrc.Param -> m.params[s.key] ?: s.def

@@ -96,7 +96,7 @@ object VideoExport {
         val size = edge(o.size)
         val fps = o.fps.roundToInt().coerceIn(1, com.subspace.stickerlab.data.OutputSettings.MAX_FREE_FPS)
         val frameUs = Math.round(1_000_000.0 / o.fps)
-        val prepared = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
+        val prepared = ImageCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
 
         val format = format(size, fps).apply { setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible) }
         file.parentFile?.mkdirs()
@@ -205,7 +205,7 @@ object VideoExport {
         val o = doc.output
         val size = edge(o.size)
         val frameUs = Math.round(1_000_000.0 / o.fps)
-        val prepared = StickerCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
+        val prepared = ImageCache({ images }) { el -> ceil(size * el.transform.size * el.transform.maxScale * 1.3f).toInt() }
         val fps = o.fps.roundToInt().coerceIn(1, com.subspace.stickerlab.data.OutputSettings.MAX_FREE_FPS)
         val back = o.matteArgb or (0xFF shl 24)
         file.parentFile?.mkdirs()

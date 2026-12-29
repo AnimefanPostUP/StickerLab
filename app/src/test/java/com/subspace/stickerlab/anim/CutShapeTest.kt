@@ -7,11 +7,11 @@ import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementBlend
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModSpecs
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectSpecs
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -27,16 +27,16 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class CutShapeTest {
     private val s = 120
-    private val src = StickerSource { null }
+    private val src = ImageSource { null }
 
     private fun bg(cut: Int, element: String? = null, shape: Int = 2, size: Float = 0.9f, turn: Float = 0f, blend: ModBlend = ModBlend.BEHIND, color: Int = Color.RED) =
-        VisualMod.create(ModType.BACKGROUND).copy(id = "m",
+        Effect.create(EffectType.BACKGROUND).copy(id = "m",
             blend = blend, cutElement = element,
             params = mapOf("cutout" to cut.toFloat(), "cutShape" to shape.toFloat(), "cutSize" to size, "cutTurn" to turn, "speed" to 0f),
             colors = mapOf("c1" to color, "c2" to color, "c3" to color),
         )
 
-    private fun back(m: VisualMod, id: String = "bg") = Element(id = id, kind = ElementKind.BACKGROUND, mods = listOf(m))
+    private fun back(m: Effect, id: String = "bg") = Element(id = id, kind = ElementKind.BACKGROUND, mods = listOf(m))
 
     /** Particles: the one kind that needs no picture of its own to be loaded here. */
     private fun other(x: Float, id: String = "el_other") = Element(
@@ -53,15 +53,15 @@ class CutShapeTest {
         val whole = s * s
         assertEquals(whole, filled(draw(back(bg(0)))))
         for (k in ParticleSpecs.SHAPES.indices) {
-            if (k == ParticleSpecs.SHAPE_STICKER) continue
-            val b = draw(back(bg(ModSpecs.CUT_PARTICLE, shape = k)))
+            if (k == ParticleSpecs.SHAPE_IMAGE) continue
+            val b = draw(back(bg(EffectSpecs.CUT_PARTICLE, shape = k)))
             val visible = (0 until s).sumOf { y -> (0 until s).count { x -> Color.alpha(b.getPixel(x, y)) > 10 } }
             assertTrue("${ParticleSpecs.SHAPES[k]}: $visible of $whole", visible in 30 until whole)
         }
     }
 
     @Test fun aTrailCuts() {
-        val b = draw(back(bg(ModSpecs.CUT_TRAIL)))
+        val b = draw(back(bg(EffectSpecs.CUT_TRAIL)))
         val visible = (0 until s).sumOf { y -> (0 until s).count { x -> Color.alpha(b.getPixel(x, y)) > 10 } }
         // a band across the middle: the top of the frame is gone
         assertTrue("$visible", visible in 30 until s * s / 2)
@@ -69,10 +69,10 @@ class CutShapeTest {
     }
 
     @Test fun sizeAndTurnWork() {
-        fun n(size: Float) = filled(draw(back(bg(ModSpecs.CUT_PARTICLE, shape = 1, size = size))))
+        fun n(size: Float) = filled(draw(back(bg(EffectSpecs.CUT_PARTICLE, shape = 1, size = size))))
         assertTrue(n(0.4f) * 3 < n(0.8f))
         // a square on its corner reaches farther to the side, also the fixed shapes turn
-        for (cut in listOf(ModSpecs.CUT_PARTICLE, 2)) {
+        for (cut in listOf(EffectSpecs.CUT_PARTICLE, 2)) {
             val straight = draw(back(bg(cut, shape = 1, size = 0.6f))); val turned = draw(back(bg(cut, shape = 1, size = 0.6f, turn = 45f)))
             assertEquals("$cut", 0, Color.alpha(straight.getPixel(s / 2 + 40, s / 2)))
             assertNotEquals("$cut", 0, Color.alpha(turned.getPixel(s / 2 + 40, s / 2)))
@@ -80,8 +80,8 @@ class CutShapeTest {
     }
 
     @Test fun anElementCutsWhereItIs() {
-        val left = draw(back(bg(ModSpecs.CUT_ELEMENT, "el_other")), other(0.25f))
-        val right = draw(back(bg(ModSpecs.CUT_ELEMENT, "el_other")), other(0.75f))
+        val left = draw(back(bg(EffectSpecs.CUT_ELEMENT, "el_other")), other(0.25f))
+        val right = draw(back(bg(EffectSpecs.CUT_ELEMENT, "el_other")), other(0.75f))
         assertTrue("${filled(left)}", filled(left) in 50 until s * s / 2)
         assertTrue(filled(left, 0, s / 2) > 4 * filled(left, s / 2, s))
         assertTrue(filled(right, s / 2, s) > 4 * filled(right, 0, s / 2))
@@ -92,16 +92,16 @@ class CutShapeTest {
 
     @Test fun aGroupCutsWithAllInIt() {
         val g = Element(id = "g", kind = ElementKind.GROUP, transform = Transform(x = 0.5f, y = 0.5f))
-        val b = draw(back(bg(ModSpecs.CUT_ELEMENT, "g")), g, other(0.25f, "a").copy(parentId = "g"), other(0.75f, "b").copy(parentId = "g"))
+        val b = draw(back(bg(EffectSpecs.CUT_ELEMENT, "g")), g, other(0.25f, "a").copy(parentId = "g"), other(0.75f, "b").copy(parentId = "g"))
         assertTrue(filled(b, 0, s / 2) > 50 && filled(b, s / 2, s) > 50 && filled(b) < s * s)
     }
 
     @Test fun withoutAnElementItIsWhole() {
-        for (id in listOf(null, "gone", "bg")) assertEquals("$id", s * s, filled(draw(back(bg(ModSpecs.CUT_ELEMENT, id)), other(0.25f))))
+        for (id in listOf(null, "gone", "bg")) assertEquals("$id", s * s, filled(draw(back(bg(EffectSpecs.CUT_ELEMENT, id)), other(0.25f))))
     }
 
     @Test fun keptLayersFollowTheElement() {
-        fun key(o: Element, cut: String?) = ElementKeys(AnimDoc(elements = listOf(back(bg(ModSpecs.CUT_ELEMENT, cut)), o))).key("bg")
+        fun key(o: Element, cut: String?) = ElementKeys(AnimDoc(elements = listOf(back(bg(EffectSpecs.CUT_ELEMENT, cut)), o))).key("bg")
         val o = other(0.25f)
         // how it looks counts, not only where it is
         val look = o.copy(particles = o.particles + ("shape" to 3f))

@@ -222,13 +222,13 @@ class ShaderEffectDataTest {
             "sh_1", "Waves",
             "uniform float uAmp; // @range 0 2 1 \"Amplitude\"\nuniform vec3 uTint; // @color 00FF00\nvoid mainImage(out vec4 o, in vec2 p){ o = vec4(uTint * uAmp * fract(p.x * 0.01 + iTime), 1.0); }",
         )
-        val m = com.subspace.stickerlab.data.VisualMod.create(com.subspace.stickerlab.data.ModType.SHADER_FX).copy(shader = def)
+        val m = com.subspace.stickerlab.data.Effect.create(com.subspace.stickerlab.data.EffectType.SHADER_FX).copy(shader = def)
         assertEquals("Waves", m.spec.label)
         assertEquals(1f, m.p("uAmp"), 0f)
         assertEquals(0xFF00FF00.toInt(), m.c("uTint"))
         assertTrue(m.spec.params.any { it.key == ShaderImport.LOOP })
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
-        val back = json.decodeFromString(com.subspace.stickerlab.data.VisualMod.serializer(), json.encodeToString(com.subspace.stickerlab.data.VisualMod.serializer(), m))
+        val back = json.decodeFromString(com.subspace.stickerlab.data.Effect.serializer(), json.encodeToString(com.subspace.stickerlab.data.Effect.serializer(), m))
         assertEquals(def, back.shader)
     }
 }

@@ -2,8 +2,8 @@ package com.subspace.stickerlab.anim
 
 import android.graphics.Canvas
 import android.graphics.Paint
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -43,13 +43,13 @@ private fun Gx.drawCopies(c: Canvas, p: Paint, list: List<Cp>, fog: Int, fogK: F
 private fun pk(z: Float, k: Float) = 1f / (1f + z * k)
 
 fun GenReg.seventeenthFxA() {
-    val D = ModGroup.DISTORT
+    val D = EffectGroup.DISTORT
     fun fog() = col("fog", "Distance color", 0xFFB8C6D9)
     fun fogAmt(def: Float = 0.5f) = f("fogK", "Distance fade", 0f, 1f, def, TrackHint.OPACITY)
     fun depth(def: Float = 0.5f) = f("depth", "Depth", 0f, 1f, def, TrackHint.WIDTH)
 
     fx(
-        ModType.DEPTH_QUEUE, "Queue into the distance", D,
+        EffectType.DEPTH_QUEUE, "Queue into the distance", D,
         "A line of copies stands behind the element, each smaller and paler going back toward the horizon, stepping forward in turn.",
         listOf(n("count", "Copies", 2, 24, 8, TrackHint.PLAIN), depth(), f("angle", "Line angle", -60f, 60f, 20f, TrackHint.ANGLE, "%.0f°"), fogAmt(), speed("Steps / loop", 0, 6, 1), f("horizon", "Horizon", 0f, 1f, 0.25f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -68,7 +68,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(fog()), clip = false,
     )
     fx(
-        ModType.PYRAMID_STACK, "Cheer pyramid", D,
+        EffectType.PYRAMID_STACK, "Cheer pyramid", D,
         "Copies stack into a human pyramid under the element, row on row, bouncing as they hold it up.",
         listOf(n("rows", "Rows", 2, 6, 3, TrackHint.PLAIN), size("Copy size", 0.55f), speed("Bounces / loop", 0, 6, 2), f("gap", "Spacing", 0f, 1f, 0.5f, TrackHint.WIDTH), b("mirror", "Mirror every other", false)),
         draw { c, p ->
@@ -87,7 +87,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.ARMY_RANKS, "Marching ranks", D,
+        EffectType.ARMY_RANKS, "Marching ranks", D,
         "Rows and rows of copies march in step on a ground that runs to the horizon, the far ranks small and hazy.",
         listOf(n("cols", "Per row", 1, 9, 5, TrackHint.PLAIN), n("rows", "Rows", 1, 10, 5, TrackHint.PLAIN), depth(0.6f), fogAmt(0.6f), speed("Steps / loop", 0, 8, 4), f("horizon", "Horizon", 0f, 1f, 0.3f, TrackHint.HEIGHT), f("gap", "Spacing", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -105,7 +105,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(fog()), clip = false,
     )
     fx(
-        ModType.CHORUS_LINE, "Chorus line", D,
+        EffectType.CHORUS_LINE, "Chorus line", D,
         "A row of copies beside the element kicks and sways in a wave that runs down the line.",
         listOf(n("count", "Copies / side", 1, 6, 3, TrackHint.PLAIN), size("Copy size", 0.7f), f("gap", "Spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Waves / loop", 1, 6, 2), b("mirror", "Mirror the left side", false)),
         draw { c, p ->
@@ -121,7 +121,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.CROWD_SEA, "Crowd", D,
+        EffectType.CROWD_SEA, "Crowd", D,
         "A whole crowd of copies fills the ground in front of a stage, jumping at their own beat, smaller toward the back.",
         listOf(n("count", "People", 5, 80, 30, TrackHint.PLAIN), f("horizon", "Crowd top", 0f, 1f, 0.45f, TrackHint.HEIGHT), fogAmt(0.4f), speed("Jumps / loop", 0, 8, 4), seed(), size("Copy size", 0.5f), b("mirror", "Some mirrored", false)),
         draw { c, p ->
@@ -138,7 +138,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(fog()), clip = false,
     )
     fx(
-        ModType.ORBIT_COPIES, "Orbiting copies", D,
+        EffectType.ORBIT_COPIES, "Orbiting copies", D,
         "Small copies circle the element on a tilted ring: behind it they shrink and darken, in front they pass over it.",
         listOf(n("count", "Copies", 1, 12, 4, TrackHint.PLAIN), size("Copy size", 0.35f), f("tilt", "Tilt", 0f, 1f, 0.35f, TrackHint.ANGLE), f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Orbits / loop", -4, 4, 1), ang(label = "Ring angle", def = 0f)),
         draw { c, p ->
@@ -158,7 +158,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.CAROUSEL_COPIES, "Carousel", D,
+        EffectType.CAROUSEL_COPIES, "Carousel", D,
         "A big ring of copies turns around the element like a carousel seen from the side, far ones small and dim.",
         listOf(n("count", "Copies", 3, 16, 8, TrackHint.PLAIN), f("dist", "Ring size", 0f, 1f, 0.6f, TrackHint.WIDTH), f("tilt", "Height", 0f, 1f, 0.25f, TrackHint.HEIGHT), fogAmt(0.5f), speed("Turns / loop", -4, 4, 1), size("Copy size", 0.5f)),
         draw { c, p ->
@@ -178,7 +178,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(fog()), clip = false,
     )
     fx(
-        ModType.TUNNEL_COPIES, "Copy tunnel", D,
+        EffectType.TUNNEL_COPIES, "Copy tunnel", D,
         "Copies nest inside each other down an endless tunnel, flying toward you one after another.",
         listOf(n("count", "Copies", 3, 16, 8, TrackHint.PLAIN), f("turn", "Twist", -1f, 1f, 0.2f, TrackHint.ANGLE), fogAmt(0.7f), speed("Rings / loop", -4, 4, 1), size("Copy size", 0.5f)),
         draw { c, p ->
@@ -193,7 +193,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(col("fog", "Distance color", 0xFF101020)), clip = false,
     )
     fx(
-        ModType.STAIRWAY_COPIES, "Stairway", D,
+        EffectType.STAIRWAY_COPIES, "Stairway", D,
         "Copies climb a staircase that runs up and back into the distance, one step at a time.",
         listOf(n("count", "Copies", 2, 14, 6, TrackHint.PLAIN), f("rise", "Step height", 0f, 1f, 0.4f, TrackHint.HEIGHT), fogAmt(0.5f), speed("Steps / loop", 0, 6, 1), ch("side", "Climbs to", 0, "The right", "The left"), f("run", "Step length", 0.3f, 1.2f, 0.55f, TrackHint.WIDTH), b("up", "Walking up and away", false)),
         draw { c, p ->
@@ -219,7 +219,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(col("stairs", "Stairs", 0xFFCFC6B8), fog()), clip = false,
     )
     fx(
-        ModType.DOMINO_ROW, "Domino copies", D,
+        EffectType.DOMINO_ROW, "Domino copies", D,
         "A row of copies going back into the distance topples one after another like dominoes, then springs back up.",
         listOf(n("count", "Copies", 3, 16, 8, TrackHint.PLAIN), depth(0.5f), fogAmt(0.5f), speed("Topples / loop", 1, 4, 1), ch("side", "Goes to", 0, "The right", "The left")),
         draw { c, p ->
@@ -237,7 +237,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(fog()), clip = false,
     )
     fx(
-        ModType.FLOCK_COPIES, "Flock of copies", D,
+        EffectType.FLOCK_COPIES, "Flock of copies", D,
         "Copies fly in a V formation away into the sky, getting smaller as they go, and come back around.",
         listOf(n("count", "Copies", 3, 15, 7, TrackHint.PLAIN), size("Copy size", 0.35f), fogAmt(0.5f), speed("Flights / loop", 1, 4, 1), ch("side", "Flies", 0, "To the right", "To the left")),
         draw { c, p ->
@@ -257,7 +257,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(fog()), clip = false,
     )
     fx(
-        ModType.GALAXY_COPIES, "Copy galaxy", D,
+        EffectType.GALAXY_COPIES, "Copy galaxy", D,
         "Copies sit along the arms of a turning spiral galaxy, tiny at the rim and bigger toward the middle.",
         listOf(n("count", "Copies", 6, 60, 24, TrackHint.PLAIN), n("arms", "Arms", 1, 5, 2, TrackHint.PLAIN), f("twist", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Turns / loop", -3, 3, 1), size("Copy size", 0.5f), f("tilt", "Disk shape", 0.15f, 1f, 0.7f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -274,7 +274,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.WAVE_GRID, "Wave field", D,
+        EffectType.WAVE_GRID, "Wave field", D,
         "A field of copies in perspective rises and falls in rolling waves, like wind over a crowd.",
         listOf(n("cols", "Across", 2, 10, 6, TrackHint.PLAIN), n("rows", "Rows", 2, 10, 6, TrackHint.PLAIN), f("height", "Wave height", 0f, 1f, 0.4f, TrackHint.HEIGHT), fogAmt(0.5f), speed("Waves / loop", 1, 6, 1), f("horizon", "Horizon", 0f, 1f, 0.3f, TrackHint.HEIGHT), ch("dir", "Waves run", 0, "Diagonally", "Sideways", "Toward you", "Out from the middle")),
         draw { c, p ->
@@ -292,7 +292,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(fog()), clip = false,
     )
     fx(
-        ModType.STADIUM_WAVE, "Stadium wave", D,
+        EffectType.STADIUM_WAVE, "Stadium wave", D,
         "Rows of copies sit in the stands; a wave runs through them as each one jumps up, arms high, in turn.",
         listOf(n("cols", "Seats", 3, 14, 8, TrackHint.PLAIN), n("rows", "Rows", 1, 6, 3, TrackHint.PLAIN), speed("Waves / loop", 1, 4, 1), ch("order", "Wave runs", 0, "Left to right", "Right to left", "Out from the middle"), size("Fan size", 0.5f)),
         draw { c, p ->
@@ -318,7 +318,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(col("stands", "Stands", 0xFF4A5268)), clip = false,
     )
     fx(
-        ModType.HELIX_COPIES, "Double helix", D,
+        EffectType.HELIX_COPIES, "Double helix", D,
         "Copies wind up and down two strands of a turning helix, shrinking and dimming on the far side.",
         listOf(n("count", "Per strand", 3, 14, 7, TrackHint.PLAIN), f("width", "Width", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Turns / loop", -4, 4, 1), n("strands", "Strands", 1, 4, 2, TrackHint.PLAIN), f("coil", "Coils", 0.5f, 3f, 1.5f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -335,7 +335,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.COPY_RAIN, "Copy rain", D,
+        EffectType.COPY_RAIN, "Copy rain", D,
         "Copies fall like rain in layers: big and fast close up, small, slow and faded far back.",
         listOf(n("count", "Copies", 4, 60, 20, TrackHint.PLAIN), size("Copy size", 0.4f), fogAmt(0.5f), speed("Falls / loop", 1, 6, 1), seed(), f("slant", "Slant", -1f, 1f, 0f, TrackHint.ANGLE), b("tumble", "Tumbling", true)),
         draw { c, p ->
@@ -352,7 +352,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(fog()), clip = false,
     )
     fx(
-        ModType.FLOATING_COPIES, "Floating copies", D,
+        EffectType.FLOATING_COPIES, "Floating copies", D,
         "Copies drift up behind the element like balloons, swaying, far ones small and hazy.",
         listOf(n("count", "Copies", 3, 40, 12, TrackHint.PLAIN), size("Copy size", 0.35f), fogAmt(0.5f), speed("Rises / loop", 1, 4, 1), seed(), ch("dir", "Drifting", 0, "Up", "Down")),
         draw { c, p ->
@@ -369,7 +369,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(fog()), clip = false,
     )
     fx(
-        ModType.CONGA_LINE, "Conga line", D,
+        EffectType.CONGA_LINE, "Conga line", D,
         "Copies follow the element in a winding conga line that snakes back across the frame, each one a beat behind.",
         listOf(n("count", "Copies", 2, 14, 6, TrackHint.PLAIN), f("curve", "Winding", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("shrink", "Smaller behind", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Dances / loop", 1, 6, 2), ch("side", "Trails to", 0, "The left", "The right"), f("gap", "Spacing", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -386,7 +386,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.TOTEM_STACK, "Totem stack", D,
+        EffectType.TOTEM_STACK, "Totem stack", D,
         "Copies stack on top of each other above the element in a wobbly tower that sways from the bottom up.",
         listOf(n("count", "Copies", 1, 8, 3, TrackHint.PLAIN), f("shrink", "Smaller up", 0f, 1f, 0.3f, TrackHint.WIDTH), f("sway", "Sway", 0f, 1f, 0.4f, TrackHint.ANGLE), speed("Sways / loop", 0, 6, 1), b("mirror", "Mirror every other", false)),
         draw { c, p ->
@@ -404,7 +404,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.SIZE_LINEUP, "Size line-up", D,
+        EffectType.SIZE_LINEUP, "Size line-up", D,
         "Copies line up beside the element from big to tiny, like a family photo, each giving a little hop in turn.",
         listOf(n("count", "Copies", 1, 10, 4, TrackHint.PLAIN), f("shrink", "Step", 0f, 1f, 0.35f, TrackHint.WIDTH), ch("side", "Side", 0, "Right", "Left", "Both"), speed("Hops / loop", 0, 6, 1), f("gap", "Space between", -0.5f, 1f, 0f, TrackHint.WIDTH), f("fade", "Fades out", 0f, 1f, 0f, TrackHint.OPACITY), ch("move", "Movement", 0, "Hop", "Sway", "Stretch")),
         draw { c, p ->
@@ -429,7 +429,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.INFINITE_MIRRORS, "Infinite mirrors", D,
+        EffectType.INFINITE_MIRRORS, "Infinite mirrors", D,
         "Two mirrors face each other: the element repeats left and right forever, every other one flipped, fading into green glass.",
         listOf(n("count", "Reflections", 2, 12, 6, TrackHint.PLAIN), f("shrink", "Shrink", 0f, 1f, 0.3f, TrackHint.WIDTH), fogAmt(0.6f), speed("Sways / loop", 0, 4, 1), ch("axis", "Mirrors", 0, "Left and right", "Above and below", "All four")),
         draw { c, p ->
@@ -454,7 +454,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(col("fog", "Glass color", 0xFF2F6B55)), clip = false,
     )
     fx(
-        ModType.CLONE_BURST, "Clone burst", D,
+        EffectType.CLONE_BURST, "Clone burst", D,
         "Copies burst out of the element in every direction, spinning, then get pulled back in.",
         listOf(n("count", "Copies", 3, 20, 8, TrackHint.PLAIN), f("dist", "Distance", 0f, 1f, 0.6f, TrackHint.WIDTH), speed("Bursts / loop", 1, 4, 1), f("twist", "Twist", -1f, 1f, 0f, TrackHint.ANGLE), size("Copy size", 0.5f)),
         draw { c, p ->
@@ -469,7 +469,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.FERRIS_WHEEL, "Ferris wheel", D,
+        EffectType.FERRIS_WHEEL, "Ferris wheel", D,
         "Copies ride the gondolas of a big turning wheel behind the element, always staying upright.",
         listOf(n("count", "Gondolas", 4, 16, 8, TrackHint.PLAIN), f("dist", "Wheel size", 0f, 1f, 0.6f, TrackHint.WIDTH), speed("Turns / loop", -3, 3, 1), lineW(), lineSoft(), size("Gondola size", 0.5f)),
         draw { c, p ->
@@ -491,7 +491,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(col("wheel", "Wheel", 0xFFFFFFFF)), clip = false,
     )
     fx(
-        ModType.STARBURST_COPIES, "Copy starburst", D,
+        EffectType.STARBURST_COPIES, "Copy starburst", D,
         "Lines of copies shoot out from the element like rays of a star, shrinking toward the tips and turning slowly.",
         listOf(n("rays", "Rays", 3, 12, 6, TrackHint.PLAIN), n("count", "Per ray", 1, 6, 3, TrackHint.PLAIN), speed("Turns / loop", -3, 3, 1), size("Copy size", 0.5f), f("twist", "Twist", -1f, 1f, 0f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -507,7 +507,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.HEX_COPIES, "Hex grid copies", D,
+        EffectType.HEX_COPIES, "Hex grid copies", D,
         "Copies tile the frame in a honeycomb, each pulsing in a ripple that spreads out from the element.",
         listOf(size("Copy size", 0.35f), f("pulse", "Pulse", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Ripples / loop", 0, 6, 1), f("gap", "Spacing", 0f, 1f, 0.5f, TrackHint.WIDTH), ch("dir", "Ripples", 0, "Outward", "Across", "Downward")),
         draw { c, p ->
@@ -526,7 +526,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.CHECKER_COPIES, "Checker copies", D,
+        EffectType.CHECKER_COPIES, "Checker copies", D,
         "The frame fills with a checkerboard of copies: plain ones and flipped, tinted ones, sliding diagonally.",
         listOf(size("Copy size", 0.35f), speed("Slides / loop", -4, 4, 1), ch("dir", "Slides", 0, "Diagonally", "Sideways", "Up and down")),
         draw { c, p ->
@@ -546,7 +546,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(col("tint", "Tint", 0xFFFF5FA2)), clip = false,
     )
     fx(
-        ModType.DEPTH_SCATTER, "Depth field", D,
+        EffectType.DEPTH_SCATTER, "Depth field", D,
         "Copies float at all depths around the element and slowly drift toward you, growing as they come close and fading past.",
         listOf(n("count", "Copies", 4, 50, 18, TrackHint.PLAIN), fogAmt(0.6f), speed("Drifts / loop", 1, 4, 1), seed(), ch("dir", "Drifting", 0, "Toward you", "Away")),
         draw { c, p ->
@@ -563,7 +563,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(fog()), clip = false,
     )
     fx(
-        ModType.HYPER_FLYBY, "Hyper flyby", D,
+        EffectType.HYPER_FLYBY, "Hyper flyby", D,
         "Copies stream out of the middle and rush past on all sides, like stars at warp speed.",
         listOf(n("count", "Copies", 4, 50, 20, TrackHint.PLAIN), speed("Streams / loop", 1, 6, 2), seed(), ch("dir", "Streams", 0, "Outward", "Inward"), f("swirl", "Swirl", -1f, 1f, 0f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -579,7 +579,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.FORMATION_MORPH, "Formation change", D,
+        EffectType.FORMATION_MORPH, "Formation change", D,
         "A troupe of copies glides from a circle into a line, into a grid and back, like a marching band forming shapes.",
         listOf(n("count", "Copies", 4, 25, 12, TrackHint.PLAIN), size("Copy size", 0.3f), speed("Changes / loop", 1, 4, 1), ch("set", "Shapes", 0, "Circle, line, grid", "Heart, star, V")),
         draw { c, p ->
@@ -613,7 +613,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.ECHO_LADDER, "Echo ladder", D,
+        EffectType.ECHO_LADDER, "Echo ladder", D,
         "Copies step back and up behind the element, each one showing it a moment earlier, smaller further back.",
         listOf(n("count", "Copies", 1, 10, 5, TrackHint.PLAIN), f("lag", "Delay", 0f, 1f, 0.3f, TrackHint.WIDTH), f("offset", "Step", 0f, 1f, 0.4f, TrackHint.WIDTH), fogAmt(0.5f), ch("side", "Steps", 0, "Up and right", "Up and left", "Down and right", "Down and left")),
         draw { c, p ->
@@ -633,7 +633,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(fog()), clip = false,
     )
     fx(
-        ModType.TIME_RING, "Time ring", D,
+        EffectType.TIME_RING, "Time ring", D,
         "Small copies circle the element, each showing it at another moment of the loop, so its motion runs around the ring.",
         listOf(n("count", "Copies", 3, 16, 8, TrackHint.PLAIN), size("Copy size", 0.3f), f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Turns / loop", -3, 3, 1), f("tilt", "Tilt", 0f, 1f, 0f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -652,7 +652,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.SHADOW_CLONES, "Shadow clones", D,
+        EffectType.SHADOW_CLONES, "Shadow clones", D,
         "Dark copies pop up on both sides of the element, flicker in and out and swap places, like ninja shadow clones.",
         listOf(n("count", "Clones / side", 1, 4, 2, TrackHint.PLAIN), f("gap", "Spacing", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Flickers / loop", 1, 8, 2), seed(), b("mirror", "Mirror the left side", false)),
         draw { c, p ->
@@ -667,7 +667,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(col("color", "Shadow color", 0xFF2A1F3D)), clip = false,
     )
     fx(
-        ModType.RAINBOW_COPIES, "Rainbow copies", D,
+        EffectType.RAINBOW_COPIES, "Rainbow copies", D,
         "A row of copies in every color of the rainbow, the colors running down the line while they bob.",
         listOf(n("count", "Copies", 2, 12, 6, TrackHint.PLAIN), size("Copy size", 0.45f), speed("Cycles / loop", 0, 4, 1), f("lift", "Height", 0f, 1f, 0.15f, TrackHint.HEIGHT), f("wave", "Bob height", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -683,7 +683,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.SNAKE_CHAIN, "Snake chain", D,
+        EffectType.SNAKE_CHAIN, "Snake chain", D,
         "A chain of ever smaller copies follows the element's path around a loop, like the tail of a snake.",
         listOf(n("count", "Copies", 2, 20, 8, TrackHint.PLAIN), ch("path", "Path", 0, "Circle", "Figure 8", "Wave", "Square", "Heart"), f("dist", "Path size", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Laps / loop", -3, 3, 1), f("gap", "Spacing", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -703,7 +703,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.COPY_FLOOR, "Copy floor", D,
+        EffectType.COPY_FLOOR, "Copy floor", D,
         "The ground is tiled with copies lying flat in perspective, running toward the horizon and scrolling under the element.",
         listOf(f("horizon", "Horizon", 0f, 1f, 0.45f, TrackHint.HEIGHT), n("cols", "Across", 2, 10, 5, TrackHint.PLAIN), fogAmt(0.6f), speed("Scrolls / loop", -4, 4, 1), f("flat", "Copy height", 0.1f, 1f, 0.35f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -724,7 +724,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(fog()), clip = false,
     )
     fx(
-        ModType.COPY_WALL, "Copy wall", D,
+        EffectType.COPY_WALL, "Copy wall", D,
         "A wall papered with copies runs off into the distance beside the element, scrolling past like a hallway.",
         listOf(n("rows", "Rows", 1, 6, 3, TrackHint.PLAIN), ch("side", "Side", 1, "Left", "Right", "Both"), fogAmt(0.6f), speed("Scrolls / loop", -4, 4, 1)),
         draw { c, p ->
@@ -744,7 +744,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(fog()), clip = false,
     )
     fx(
-        ModType.BOUNCE_HOUSE, "Bounce house", D,
+        EffectType.BOUNCE_HOUSE, "Bounce house", D,
         "Copies bounce all over the floor at their own rhythm, squashing as they land, near ones big, far ones small.",
         listOf(n("count", "Copies", 2, 30, 10, TrackHint.PLAIN), f("height", "Bounce height", 0f, 1f, 0.5f, TrackHint.HEIGHT), fogAmt(0.4f), speed("Bounces / loop", 1, 8, 3), seed(), f("size", "Copy size", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("lean", "Lean in the air", 0f, 1f, 0f, TrackHint.ANGLE), b("rainbow", "Every copy its own color", false)),
         draw { c, p ->
@@ -760,7 +760,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(fog()), clip = false,
     )
     fx(
-        ModType.CIRCLE_DANCE, "Circle dance", D,
+        EffectType.CIRCLE_DANCE, "Circle dance", D,
         "Copies hold hands in a ring around the element on the ground and dance around it, hopping as they go.",
         listOf(n("count", "Dancers", 3, 14, 6, TrackHint.PLAIN), f("dist", "Ring size", 0f, 1f, 0.5f, TrackHint.WIDTH), size("Dancer size", 0.45f), speed("Turns / loop", -3, 3, 1), f("tilt", "Tilt", 0.05f, 0.9f, 0.28f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -778,7 +778,7 @@ fun GenReg.seventeenthFxA() {
         clip = false,
     )
     fx(
-        ModType.ESCALATOR, "Escalators", D,
+        EffectType.ESCALATOR, "Escalators", D,
         "Two escalators cross behind the element: copies ride one up and the other down, smaller toward the top.",
         listOf(n("count", "Per escalator", 2, 10, 5, TrackHint.PLAIN), size("Copy size", 0.35f), speed("Rides / loop", 1, 4, 1), lineW(), lineSoft(), ch("way", "Riding", 0, "Up and down", "All up", "All down"), f("top", "Upper end", 0f, 0.8f, 0.25f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -797,7 +797,7 @@ fun GenReg.seventeenthFxA() {
         colors = listOf(col("rail", "Rails", 0xFF5C6270), fog()), clip = false,
     )
     fx(
-        ModType.TUMBLE_COPIES, "Tumbling copies", D,
+        EffectType.TUMBLE_COPIES, "Tumbling copies", D,
         "Copies tumble end over end across the frame at different depths, the near ones big and quick.",
         listOf(n("count", "Copies", 2, 30, 9, TrackHint.PLAIN), ch("dir", "Going", 0, "Right", "Left", "Down", "Up"), fogAmt(0.5f), speed("Passes / loop", 1, 4, 1), seed()),
         draw { c, p ->

@@ -5,6 +5,7 @@ import android.graphics.Color
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.Fx
+import com.subspace.stickerlab.data.LabStore
 import com.subspace.stickerlab.data.MotionSettings
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -35,5 +36,48 @@ class PreviewGifsTest {
         assertTrue("frames: $frames", frames in 2..PreviewGifs.MAX_FRAMES)
         assertTrue(dir.listFiles()!!.none { it.name.endsWith(".tmp") })
         dir.deleteRecursively()
+    }
+
+    private fun project(time: Long): File {
+        val d = File(System.getProperty("java.io.tmpdir"), "previewproj_" + System.nanoTime()).apply { mkdirs() }
+        val pic = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        File(d, LabStore.STICKER).outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(d, LabStore.STICKER).setLastModified(time - 5000)
+        LabStore.saveDoc(d, AnimDoc.NEW); File(d, LabStore.DOC).setLastModified(time)
+        return d
+    }
+    private fun waitFor(what: String, f: () -> Boolean) { repeat(600) { if (f()) return; Thread.sleep(50) }; error("not: $what") }
+
+    @Test fun redrawnWhenTheProjectChanged() {
+        val t = System.currentTimeMillis() / 1000 * 1000 - 60_000
+        val d = project(t); val gif = File(d, LabStore.PREVIEW_GIF)
+        assertTrue(PreviewGifs.stale(d))
+        PreviewGifs.ensure(listOf(d)); waitFor("drawn") { !PreviewGifs.stale(d) }
+        waitFor("counted") { PreviewGifs.stamp(d) != t * 31 }
+        assertEquals(t, gif.lastModified()); val first = PreviewGifs.stamp(d)
+        // one drawn of an older state, but finished after the save: not taken for a new one
+        File(d, LabStore.DOC).setLastModified(t + 10_000); gif.setLastModified(t + 20_000)
+        assertTrue(PreviewGifs.stale(d))
+        PreviewGifs.ensure(listOf(d)); waitFor("redrawn") { !PreviewGifs.stale(d) }
+        waitFor("another stamp") { PreviewGifs.stamp(d) != first && gif.lastModified() == t + 10_000 }
+        // only a picture changed
+        File(d, LabStore.STICKER).setLastModified(t + 30_000); assertTrue(PreviewGifs.stale(d))
+        d.deleteRecursively()
+    }
+
+    @Test fun madeOnTheHomeScreenWithAnEditorOpenBehindIt() {
+        val d = project(System.currentTimeMillis() / 1000 * 1000 - 60_000)
+        try {
+            PreviewGifs.pause(true); PreviewGifs.ensure(listOf(d)); Thread.sleep(700); assertTrue(PreviewGifs.stale(d))
+            PreviewGifs.show(true); waitFor("drawn") { !PreviewGifs.stale(d) }
+        } finally { PreviewGifs.show(false); PreviewGifs.pause(false); d.deleteRecursively() }
+    }
+
+    @Test fun whatTheEditorCannotGiveIsReadFromTheFiles() {
+        val d = project(System.currentTimeMillis() / 1000 * 1000 - 60_000)
+        val gone = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { recycle() }
+        PreviewGifs.schedule(d, com.subspace.stickerlab.data.Migration.upgrade(AnimDoc.NEW), mapOf(LabStore.STICKER to gone), wait = 0L)
+        waitFor("drawn") { !PreviewGifs.stale(d) }
+        d.deleteRecursively()
     }
 }

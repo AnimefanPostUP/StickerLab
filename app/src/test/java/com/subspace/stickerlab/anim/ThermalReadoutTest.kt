@@ -18,7 +18,7 @@ import org.robolectric.annotation.GraphicsMode
 class ThermalReadoutTest {
     private val n = 400
     private fun draw(gpu: Boolean, clip: Boolean, amount: Float = 1f): Bitmap {
-        val m = VisualMod.create(ModType.THERMAL_CAMERA_PAL).let { it.copy(clip = clip, params = it.params + mapOf("amount" to amount)) }
+        val m = Effect.create(EffectType.THERMAL_CAMERA_PAL).let { it.copy(clip = clip, params = it.params + mapOf("amount" to amount)) }
         val e = Element(id = "a", kind = ElementKind.TEXT, text = TextSettings("I I"), transform = Transform(size = 0.7f), mods = listOf(m))
         val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         FrameRenderer(n, allowGpu = gpu).render({ null }, AnimDoc(version = 2, elements = listOf(e)), 0.1f, b, cameraView = true)
@@ -27,7 +27,7 @@ class ThermalReadoutTest {
     private fun px(b: Bitmap) = IntArray(n * n).also { b.getPixels(it, 0, n, 0, 0, n, n) }
 
     @Test fun theReadoutIsWholeOutsideTheShape() {
-        assertTrue("not cut to the shape at first", !VisualMod.create(ModType.THERMAL_CAMERA_PAL).clip)
+        assertTrue("not cut to the shape at first", !Effect.create(EffectType.THERMAL_CAMERA_PAL).clip)
         for (gpu in listOf(false, true)) {
             val open = px(draw(gpu, false)); val cut = px(draw(gpu, true))
             val shape = cut.count { Color.alpha(it) > 0 }

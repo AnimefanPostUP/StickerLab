@@ -8,16 +8,16 @@ import android.graphics.PointF
 import android.graphics.RectF
 import androidx.compose.ui.geometry.Offset
 import com.subspace.stickerlab.anim.BitmapLayer
-import com.subspace.stickerlab.anim.ModContext
-import com.subspace.stickerlab.anim.ModRenderer
+import com.subspace.stickerlab.anim.EffectContext
+import com.subspace.stickerlab.anim.EffectRenderer
 import com.subspace.stickerlab.anim.NodeLib
 import com.subspace.stickerlab.anim.NodePlans
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeDefaults
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -39,21 +39,21 @@ import org.robolectric.annotation.GraphicsMode
 class NodeGroupsTest {
     private val size = 96
 
-    private fun render(m: VisualMod): IntArray {
+    private fun render(m: Effect): IntArray {
         val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         Canvas(b).drawOval(14f, 18f, 82f, 80f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 140, 40) })
-        val ctx = ModContext(size, size, 0.3f, 66f, BitmapLayer(b), PointF(48f, 49f), 34f, RectF(14f, 18f, 82f, 80f))
+        val ctx = EffectContext(size, size, 0.3f, 66f, BitmapLayer(b), PointF(48f, 49f), 34f, RectF(14f, 18f, 82f, 80f))
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+        EffectRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
         return IntArray(size * size).also { out.getPixels(it, 0, size, 0, 0, size, size) }
     }
 
-    private fun base() = VisualMod.create(ModType.NODE_FX).copy(id = "fx", graph = NodeDefaults.shimmerGraph, params = NodeDefaults.shimmerParams, colors = NodeDefaults.shimmerColors)
-    private fun prop(m: VisualMod) = { n: String, k: String -> NodePlans.prop(m, n, k) }
-    private fun view(m: VisualMod, scope: String? = null) = ScopeView(m.graph!!, scope, { NodeLayout.of(it, prop(m)) }, { Offset.Zero })
+    private fun base() = Effect.create(EffectType.NODE_FX).copy(id = "fx", graph = NodeDefaults.shimmerGraph, params = NodeDefaults.shimmerParams, colors = NodeDefaults.shimmerColors)
+    private fun prop(m: Effect) = { n: String, k: String -> NodePlans.prop(m, n, k) }
+    private fun view(m: Effect, scope: String? = null) = ScopeView(m.graph!!, scope, { NodeLayout.of(it, prop(m)) }, { Offset.Zero })
 
     /** The default graph with Noise texture and Color ramp packed into one group. */
-    private fun packed(m: VisualMod = base()): VisualMod = m.copy(graph = m.graph!!.pack("g1", "Group 1", setOf("n2", "n3"), emptySet(), null, 20f, 170f, 0f to 0f, 400f to 0f))
+    private fun packed(m: Effect = base()): Effect = m.copy(graph = m.graph!!.pack("g1", "Group 1", setOf("n2", "n3"), emptySet(), null, 20f, 170f, 0f to 0f, 400f to 0f))
 
     @Test
     fun packingKeepsWhatTheEffectDrawsAndMakesPorts() {
@@ -202,6 +202,36 @@ class NodeGroupsTest {
         assertEquals(listOf(b, a), wireCorners(b, a, null, NodeGraph.WIRE_STRAIGHT))
         assertEquals(Offset(100f, 50f), polyMiddle(listOf(a, b)))
         assertEquals(2, wireCorners(a, b, null, NodeGraph.WIRE_CURVED).size)
+        // diagonal: straight while it is short, flat enough and free; else a curve, past the card in its way
+        val r = com.subspace.stickerlab.data.NodeSides.RIGHT; val le = com.subspace.stickerlab.data.NodeSides.LEFT
+        fun look(p: Offset, q: Offset, vararg cards: androidx.compose.ui.geometry.Rect) = diagonal(p, q, r, le, cards.toList(), emptyList())
+        val o = Offset.Zero
+        assertEquals(NodeGraph.WIRE_STRAIGHT to listOf(o, Offset(120f, 100f)), look(o, Offset(120f, 100f)))
+        assertEquals("too steep", NodeGraph.WIRE_CURVED, look(o, Offset(40f, 200f)).first)
+        assertEquals("too far", NodeGraph.WIRE_CURVED, look(o, Offset(500f, 40f)).first)
+        assertEquals("backward", NodeGraph.WIRE_CURVED, look(o, Offset(-200f, 40f)).first)
+        // a rounded one goes the same short way, level for a 25th at each end
+        val sh = directCorners(o, Offset(80f, 60f), r, le)
+        assertEquals(listOf(o, Offset(4f, 0f), Offset(76f, 60f), Offset(80f, 60f)), sh)
+        assertTrue(reaches(o, Offset(60f, 200f), r, le, emptyList()) && !reaches(o, Offset(-80f, 60f), r, le, emptyList()))
+        val card = androidx.compose.ui.geometry.Rect(100f, -40f, 200f, 60f)
+        val (how, round) = look(o, Offset(300f, 0f), card)
+        assertEquals(NodeGraph.WIRE_CURVED, how)
+        assertTrue("goes around", wirePolyline(round, how).none { card.contains(it) })
+        assertTrue(wirePolyline(bent(o, Offset(300f, 0f), r, le, listOf(card), emptyList()), NodeGraph.WIRE_CURVED).none { card.contains(it) })
+        // orthogonal: the short side of the card, out and in as its sockets face; also with two cards in the way, and going back
+        val way = around(o, Offset(300f, 0f), r, le, listOf(card))!!
+        assertTrue("$way", isFree(way, listOf(card)) && way.minOf { it.y } < -40f && way.maxOf { it.y } <= 0f)
+        assertTrue(way.zipWithNext().all { (p, q) -> p.x == q.x || p.y == q.y } && way[1].x > 0f && way[way.size - 2].x < 300f)
+        val two = listOf(card, androidx.compose.ui.geometry.Rect(90f, -200f, 210f, -50f))
+        assertTrue(isFree(around(o, Offset(300f, 0f), r, le, two)!!, two))
+        assertTrue(isFree(around(Offset(300f, 0f), o, r, le, listOf(card))!!, listOf(card)))
+        // three wires crossing in one place: their handles side by side, each on its wire
+        val lines = listOf(listOf(o, Offset(200f, 0f)), listOf(Offset(100f, -100f), Offset(100f, 100f)), listOf(Offset(0f, -100f), Offset(200f, 100f)))
+        val hs = spreadHandles(lines, emptyList())
+        assertEquals(Offset(100f, 0f), hs[0])
+        for (i in hs.indices) { assertTrue(distanceTo(lines[i], hs[i]) < 0.01f); for (j in 0 until i) assertTrue("$hs", (hs[i] - hs[j]).getDistance() >= HANDLE_GAP) }
+        assertTrue(spreadHandles(lines.take(1), listOf(androidx.compose.ui.geometry.Rect(90f, -10f, 112f, 10f))).single().x !in 90f..112f)
         assertTrue(distanceTo(c, Offset(100f, 50f)) < 0.01f)
         assertNotNull(crossing(c, listOf(Offset(50f, -10f), Offset(150f, 10f))))
         assertTrue(insideLasso(listOf(Offset(0f, 0f), Offset(10f, 0f), Offset(10f, 10f), Offset(0f, 10f)), Offset(5f, 5f)))
@@ -218,19 +248,19 @@ class NodeGroupsTest {
         assertTrue(old.groups.isEmpty() && old.lineStyle == NodeGraph.WIRE_ROUNDED)
     }
 
-    /** A pasted Effect stack gets its own copies of the effects (new ids: their values' paths are by id). */
+    /** A pasted Effects node gets its own copies of the effects (new ids: their values' paths are by id). */
     @Test
     fun pastedStackGetsNewEffectIds() {
-        val glow = VisualMod.create(ModType.GLOW).copy(id = "g1")
+        val glow = Effect.create(EffectType.GLOW).copy(id = "g1")
         val g0 = NodeGraph(listOf(GNode("x", NodeLib.EFFECTS, mods = listOf(glow)), GNode("o", NodeLib.OUTPUT)), listOf(GLink("x", "image", "o", "color")))
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g0, params = emptyMap(), colors = emptyMap())
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g0, params = emptyMap(), colors = emptyMap())
         val c = copyItems(view(m), m, setOf("x"))!!
         val (q, _) = pasteNodes(m, g0, c, null, Offset(300f, 300f))
         val stacks = q.graph!!.nodes.filter { it.type == NodeLib.EFFECTS }
         assertEquals(2, stacks.size)
         val ids = stacks.map { it.mods.single().id }
         assertTrue(ids[0] != ids[1])
-        assertEquals(ModType.GLOW, stacks.last().mods.single().type)
+        assertEquals(EffectType.GLOW, stacks.last().mods.single().type)
     }
 
     /** A new wire whose upright would lie on an existing one runs parallel beside it; one from the same output shares its lane. */
@@ -240,8 +270,9 @@ class NodeGroupsTest {
         val g0 = NodeGraph(
             listOf(GNode("a", r, 0f, 0f), GNode("b", r, 0f, 40f), GNode("c", r, 300f, 100f), GNode("d", r, 300f, 140f), GNode("e", r, 300f, 180f), GNode("o", NodeLib.OUTPUT, 600f, 0f)),
             listOf(GLink("a", "out", "c", "in")),
+            wireSlope = 0f, // (upright wires: close sloped ones go the short way, without a lane)
         )
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g0, params = emptyMap(), colors = emptyMap())
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g0, params = emptyMap(), colors = emptyMap())
         val v = view(m)
         val g1 = spaceNewLinks(v, g0, g0.withLink(GLink("b", "out", "d", "in")))
         val lane = g1.links.first { it.from == "b" }.lane
@@ -252,6 +283,9 @@ class NodeGroupsTest {
         assertNull(g1.links.first { it.from == "a" }.lane)
         val g2 = spaceNewLinks(v, g1, g1.withLink(GLink("a", "out", "e", "in")))
         assertNull(g2.links.first { it.to == "e" }.lane)
+        // sloped: the short way, no lane
+        val s0 = g0.copy(wireSlope = 20f)
+        assertNull(spaceNewLinks(view(m.copy(graph = s0)), s0, s0.withLink(GLink("b", "out", "d", "in"))).links.first { it.from == "b" }.lane)
     }
 
     /** Inset: the wire runs through the node (moved onto it); the old wire is gone. */

@@ -3,14 +3,14 @@ package com.subspace.stickerlab.anim
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.max
 import kotlin.math.sin
 
 /** Batch 5: ports of the other stylize passes. */
 object GpuBatch5_Stylize2 {
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.DICE_MOSAIC to port5("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.DICE_MOSAIC to port5("""
     float4 s = here(p);
     float c = A.x; float tint = A.y; float beat = A.z;
     float px = x + 0.5 - ctr.x; float py = y + 0.5 - ctr.y;
@@ -45,7 +45,7 @@ object GpuBatch5_Stylize2 {
     return mx(s, o);""") { g ->
             f4("A", g.cell5(6f, 0.08f, 0.08f), g.p("tint"), (if (g.sp == 0) 0 else g.step(g.n * 4)).toFloat())
         },
-        ModType.ORIGAMI_FACETS to port5("""
+        EffectType.ORIGAMI_FACETS to port5("""
     float4 s = here(p);
     float c = A.x; float fold = A.y;
     float2 tq = tn5(float2(x + 0.5, y + 0.5) - ctr); float px = tq.x; float py = tq.y;
@@ -70,7 +70,7 @@ object GpuBatch5_Stylize2 {
     return mx(s, o);""") { g ->
             f4("A", g.cell5(6f, 0.1f, 0.14f), g.p("fold"), -2.2f + TAU * g.sp * g.t)
         },
-        ModType.RIBBON_WEAVE to port5("""
+        EffectType.RIBBON_WEAVE to port5("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float c = A.x; float el = el5();
@@ -95,7 +95,7 @@ object GpuBatch5_Stylize2 {
     return mx(s, float4(cc.rgb * k + sheen, s.a));""") { g ->
             f4("A", g.cell5(5f, 0.07f, 0.1f))
         },
-        ModType.WIREFRAME_MESH to port5("""
+        EffectType.WIREFRAME_MESH to port5("""
     float4 s = here(p);
     float c = A.x;
     float px = x + 0.5; float py = y + 0.5;
@@ -122,7 +122,7 @@ object GpuBatch5_Stylize2 {
             f4("A", c, g.p("bend") * c * 1.7f * (0.75f + 0.25f * sin(TAU * g.sp * g.t)), max(0.55f, c * 0.045f) * g.p("thick"))
             color4("lc", g.col("line"))
         },
-        ModType.CONTOUR_CARDS to port5("""
+        EffectType.CONTOUR_CARDS to port5("""
     float4 s0 = here(p);
     float lv = A.x; float d = A.y;
     float px = x + 0.5; float py = y + 0.5;
@@ -166,7 +166,7 @@ bool card(float x, float y, float k) {
 """) { g ->
             f4("A", g.i("levels").toFloat(), max(1.2f, g.el5 * (0.012f + 0.038f * g.p("size"))))
         },
-        ModType.FRIDGE_MAGNETS to port5("""
+        EffectType.FRIDGE_MAGNETS to port5("""
     float4 s = here(p);
     float c = A.x;
     float px = x + 0.5 - ctr.x; float py = y + 0.5 - ctr.y;
@@ -220,7 +220,7 @@ float letter(float k, float2 q) {
 """) { g ->
             f4("A", g.cell5(8f, 0.1f, 0.09f))
         },
-        ModType.STAMP_COLLAGE to port5("""
+        EffectType.STAMP_COLLAGE to port5("""
     float4 s0 = here(p);
     float c = A.x;
     float px = x + 0.5 - ctr.x; float py = y + 0.5 - ctr.y;
@@ -265,7 +265,7 @@ float letter(float k, float2 q) {
     return mx(s0, o);""") { g ->
             f4("A", g.cell5(10f, 0.16f, 0.13f))
         },
-        ModType.RECORD_GROOVES to port5("""
+        EffectType.RECORD_GROOVES to port5("""
     float4 s0 = here(p);
     float rr = A.x; float pitch = A.y; float ca = A.z; float sa = A.w;
     float dx = x + 0.5 - B.x; float dy = y + 0.5 - B.y;

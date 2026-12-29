@@ -182,9 +182,9 @@ class SettingsFilterExtTest {
     private fun detailed(table: String) {
         val bad = ArrayList<String>()
         for (line in table.trimIndent().lines().map { it.trim() }.filter { it.isNotEmpty() }) {
-            val type = ModType.valueOf(line.substringBefore(' '))
+            val type = EffectType.valueOf(line.substringBefore(' '))
             val rest = line.substringAfter(' ')
-            val base = words(rest.substringBefore('|', "")).fold(VisualMod.create(type)) { m, w -> with(m, w, bad) }
+            val base = words(rest.substringBefore('|', "")).fold(Effect.create(type)) { m, w -> with(m, w, bad) }
             val plain = shots(base)
             for (w in words(rest.substringAfter('|'))) {
                 val m = with(base, w, bad)
@@ -198,7 +198,7 @@ class SettingsFilterExtTest {
 
     private fun words(s: String) = s.split(' ').filter { it.isNotEmpty() }
 
-    private fun with(m: VisualMod, word: String, bad: MutableList<String>): VisualMod {
+    private fun with(m: Effect, word: String, bad: MutableList<String>): Effect {
         if (word.startsWith("@")) {
             val key = word.drop(1)
             if (m.spec.color(key) == null) bad += "${m.type} has no color $key"
@@ -210,7 +210,7 @@ class SettingsFilterExtTest {
         return m.copy(params = m.params + (key to v))
     }
 
-    private fun shots(m: VisualMod): List<IntArray> = fills.flatMap { fill ->
+    private fun shots(m: Effect): List<IntArray> = fills.flatMap { fill ->
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 12), elements = listOf(
             Element(
                 id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat(), "stroke" to 0.5f), shapeColors = mapOf("fill" to fill),
@@ -218,7 +218,7 @@ class SettingsFilterExtTest {
             ),
         ))
         listOf(0, 1, 4, 7).map { f ->
-            val b = FrameRenderer(112, allowGpu = false).render(StickerSource { null }, d, f, 12)
+            val b = FrameRenderer(112, allowGpu = false).render(ImageSource { null }, d, f, 12)
             IntArray(112 * 112).also { b.getPixels(it, 0, 112, 0, 0, 112, 112) }
         }
     }

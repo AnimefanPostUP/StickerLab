@@ -59,11 +59,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -95,6 +92,7 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -134,9 +132,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -146,14 +142,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.subspace.stickerlab.data.AppPrefs
-import com.subspace.stickerlab.data.AppSettings
 import com.subspace.stickerlab.data.LabMeta
 import com.subspace.stickerlab.data.LabStore
-import com.subspace.stickerlab.ui.common.CompactSlider
-import com.subspace.stickerlab.ui.common.CompactToggle
-import com.subspace.stickerlab.ui.common.HoldHintSetting
 import com.subspace.stickerlab.ui.common.HoverPanel
-import com.subspace.stickerlab.ui.common.Tracks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -210,6 +201,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     var settingsOpen by remember { mutableStateOf(false) }
     var settingsTab by rememberSaveable { mutableIntStateOf(0) }
     var faqOpen by remember { mutableStateOf(false) }
+    // the hover panel with the images saved in StickerCreator
+    var creatorOpen by remember { mutableStateOf(false) }
     // folders: the one shown (null = top level), all that exist and their looks
     var folders by remember { mutableStateOf<List<String>>(emptyList()) }
     var folderLooks by remember { mutableStateOf<Map<String, FolderLook>>(emptyMap()) }
@@ -238,24 +231,40 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
     LaunchedEffect(folder, viewAll) { endSelect() }
     fun toggle(p: LabItem) { selection = if (p.id in selection) selection - p.id else selection + p.id }
-    BackHandler(enabled = settingsOpen || faqOpen) { settingsOpen = false; faqOpen = false }
-    BackHandler(enabled = !settingsOpen && !faqOpen && folder != null) { folder = null }
-    BackHandler(enabled = !settingsOpen && !faqOpen && searching) { query = "" }
-    BackHandler(enabled = !settingsOpen && !faqOpen && selecting) { endSelect() }
+    BackHandler(enabled = settingsOpen || faqOpen || creatorOpen) { settingsOpen = false; faqOpen = false; creatorOpen = false }
+    BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && folder != null) { folder = null }
+    BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && searching) { query = "" }
+    BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && selecting) { endSelect() }
 
-    LifecycleResumeEffect(Unit) { reload++; onPauseOrDispose { } }
+    LifecycleResumeEffect(Unit) {
+        com.subspace.stickerlab.anim.PreviewGifs.show(true)
+        reload++
+        onPauseOrDispose { com.subspace.stickerlab.anim.PreviewGifs.show(false) }
+    }
     LaunchedEffect(Unit) { LabStore.listChanged.drop(1).collectLatest { reload++ } }
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { LabStore.purgeTrash(ctx) } } }
-    // new animated previews: shown once a few are done (not one reload per project)
+    // new animated previews: only what is new of them is read again, however many come one after another
+    val listed by androidx.compose.runtime.rememberUpdatedState(items)
     LaunchedEffect(Unit) {
-        com.subspace.stickerlab.anim.PreviewGifs.changed.drop(1).collectLatest { kotlinx.coroutines.delay(400); reload++ }
+        com.subspace.stickerlab.anim.PreviewGifs.changed.collect {
+            val fresh = withContext(Dispatchers.IO) {
+                listed.mapNotNull { p ->
+                    val d = LabStore.dir(ctx, p.id)
+                    val stamp = com.subspace.stickerlab.anim.PreviewGifs.stamp(d)
+                    if (stamp == 0L || stamp == p.gifStamp) null else p.id to LabItem(p.id, p.meta, LabStore.loadThumb(d, 320), java.io.File(d, LabStore.PREVIEW_GIF), stamp)
+                }.toMap()
+            }
+            if (fresh.isNotEmpty()) items = items.map { p -> fresh[p.id]?.let { LabItem(p.id, p.meta, it.thumb, it.gif, it.gifStamp) } ?: p }
+            kotlinx.coroutines.delay(300)
+        }
     }
     LaunchedEffect(reload) {
         val (list, all, looks) = withContext(Dispatchers.IO) {
             val dirs = LabStore.list(ctx)
             val list = dirs.map { d ->
+                val stamp = com.subspace.stickerlab.anim.PreviewGifs.stamp(d)
                 val gif = java.io.File(d, LabStore.PREVIEW_GIF).takeIf { it.exists() }
-                LabItem(d.name, LabStore.meta(d), LabStore.loadThumb(d, 320), gif, gif?.lastModified() ?: 0L)
+                LabItem(d.name, LabStore.meta(d), LabStore.loadThumb(d, 320), gif, stamp)
             }.sortedByDescending { it.meta.changedAt }
             // animated previews that are missing or older than their project: drawn in the background
             com.subspace.stickerlab.anim.PreviewGifs.ensure(dirs)
@@ -301,7 +310,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
         }
     }
 
-    // ---- project files in / out, GIFs out in bulk ----
+    // ---- project files in / out, animations out in bulk ----
     var ioMenu by remember { mutableStateOf(false) }
     var selExportMenu by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf<String?>(null) } // a project file being read / written
@@ -386,14 +395,17 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
         }
         batchKind = kind
     }
-    fun startBatch(kind: BatchKind, chosen: BatchScope, oneFile: Boolean) {
+    fun startBatch(kind: BatchKind, chosen: BatchScope, oneFile: Boolean, options: BatchOptions) {
         val tree = exportTree ?: return
         batchKind = null
-        batch = BatchProgress(kind, chosen.entries.size, location = treeLabel ?: "the chosen folder")
+        if (kind == BatchKind.ANIMATIONS) options.save(ctx)
+        batch = BatchProgress(
+            kind, chosen.entries.size, location = treeLabel ?: "the chosen folder", noun = if (kind == BatchKind.ANIMATIONS) options.noun else kind.noun,
+        )
         batchJob = scope.launch {
             val failed = runCatching {
                 withContext(Dispatchers.Default) {
-                    runBatch(ctx, kind, chosen.entries, tree, oneFile) { d, c, part, f ->
+                    runBatch(ctx, kind, chosen.entries, tree, oneFile, options) { d, c, part, f ->
                         batch = batch?.copy(done = d, current = c, part = part, failures = f)
                     }
                 }
@@ -421,6 +433,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     }
     Scaffold(
         topBar = {
+            // HomeHeader: Home Top Bar (while picking projects: the selection's)
             if (selecting) {
                 val chosen = items.filter { it.id in selection }
                 TopAppBar(
@@ -438,7 +451,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             }
                             DropdownMenu(expanded = selExportMenu, onDismissRequest = { selExportMenu = false }) {
                                 MenuItem(Icons.Filled.Archive, "Export project files…") { selExportMenu = false; openBatch(BatchKind.PROJECTS) }
-                                MenuItem(Icons.Filled.Gif, "Export GIFs…") { selExportMenu = false; openBatch(BatchKind.GIFS) }
+                                MenuItem(Icons.Filled.Gif, "Export animations…") { selExportMenu = false; openBatch(BatchKind.ANIMATIONS) }
                             }
                         }
                         IconButton(onClick = { moving = chosen }, enabled = chosen.isNotEmpty()) {
@@ -477,7 +490,11 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             Text("New", fontSize = 13.sp)
                         }
                     }
-                    // project files in / out, GIFs out in bulk
+                    // the images saved in StickerCreator, in a hover panel
+                    androidx.compose.material3.FilledTonalIconButton(
+                        onClick = { creatorOpen = !creatorOpen; settingsOpen = false; faqOpen = false }, modifier = Modifier.padding(start = 6.dp).size(36.dp),
+                    ) { Icon(Icons.Filled.EmojiEmotions, "Stickers from StickerCreator", Modifier.size(20.dp)) }
+                    // project files in / out, animations out in bulk
                     Box {
                         IconButton(onClick = { ioMenu = true }) { Icon(Icons.Filled.ImportExport, "Import / export") }
                         DropdownMenu(expanded = ioMenu, onDismissRequest = { ioMenu = false }) {
@@ -487,11 +504,11 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             }
                             MenuItem(Icons.Filled.Archive, "Export project files…") { ioMenu = false; openBatch(BatchKind.PROJECTS) }
                             HorizontalDivider()
-                            MenuItem(Icons.Filled.Gif, "Export GIFs…") { ioMenu = false; openBatch(BatchKind.GIFS) }
+                            MenuItem(Icons.Filled.Gif, "Export animations…") { ioMenu = false; openBatch(BatchKind.ANIMATIONS) }
                         }
                     }
-                    IconButton(onClick = { settingsOpen = !settingsOpen; faqOpen = false }) { Icon(Icons.Filled.Settings, "Settings") }
-                    IconButton(onClick = { faqOpen = !faqOpen; settingsOpen = false }) { Icon(Icons.AutoMirrored.Filled.HelpOutline, "Help / FAQ") }
+                    IconButton(onClick = { settingsOpen = !settingsOpen; faqOpen = false; creatorOpen = false }) { Icon(Icons.Filled.Settings, "Settings") }
+                    IconButton(onClick = { faqOpen = !faqOpen; settingsOpen = false; creatorOpen = false }) { Icon(Icons.AutoMirrored.Filled.HelpOutline, "Help / FAQ") }
                 },
             )
         },
@@ -499,8 +516,6 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
         Box(Modifier.fillMaxSize().padding(pad).onGloballyPositioned { rootOrigin = it.positionInWindow() }) {
             Column(Modifier.fillMaxSize()) {
                 TopDropPanel(open = newOpen, onOpenChange = { v -> appPrefs.update { it.copy(newOpen = v) } }) {
-                    Text("From StickerCreator", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 2.dp))
-                    CreatorStickerStrip(onPick = { onImport(it, importTo) })
                     Text("Import", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 2.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ModeButton(Icons.Filled.PhotoLibrary, "Gallery", "Any picture", Modifier.weight(1f)) {
@@ -538,7 +553,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                                 Text(open, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             }
                         } else {
-                            com.subspace.stickerlab.ui.common.NavTabs(
+                            com.subspace.stickerlab.ui.common.SubNavbar(
                                 listOf("Folders", "All"), if (viewAll) 1 else 0, Modifier.weight(1f).padding(end = 4.dp), height = 38.dp, icons = listOf(Icons.Filled.Folder, Icons.Filled.Apps),
                             ) { setViewAll(it == 1) }
                         }
@@ -595,7 +610,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                                 Icon(Icons.Filled.Movie, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.outline)
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "Pick a sticker above to make a GIF: bounce it, spin it, squeeze it, give it a rainbow.\n" +
+                                    "Pick an image (New or the smiley above) to make a GIF: bounce it, spin it, squeeze it, give it a rainbow.\n" +
                                         "Tip: in StickerCreator, \"Share\" a sticker and choose Sticker Lab.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -689,7 +704,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 "This folder is empty. Drag animations onto the folder (long-press, then move) or use " +
-                                    "Move to folder; stickers imported while it is open go in here.",
+                                    "Move to folder; images imported while it is open go in here.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 24.dp, horizontal = 8.dp),
@@ -701,17 +716,26 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
             // landscape: at the side, as in the editor
             val wide = com.subspace.stickerlab.ui.editor.isLandscape(prefs.screenLayout)
             HoverPanel(
+                visible = creatorOpen,
+                onClose = { creatorOpen = false },
+                modifier = if (wide) Modifier.align(Alignment.BottomEnd).width(com.subspace.stickerlab.ui.editor.sidePanelWidth(prefs)) else Modifier.align(Alignment.BottomCenter),
+                maxContentHeight = 430.dp,
+                header = { Text("From StickerCreator", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
+            ) {
+                CreatorStickerGrid(onPick = { creatorOpen = false; onImport(it, importTo) })
+            }
+            val settingsEdge = if (wide) Modifier.sidePanelResize(appPrefs) else null
+            Box(if (wide) Modifier.align(Alignment.BottomEnd).width(com.subspace.stickerlab.ui.editor.sidePanelWidth(prefs)) else Modifier.align(Alignment.BottomCenter)) { com.subspace.stickerlab.ui.common.DeviceSize { HoverPanel(
                 visible = settingsOpen,
                 onClose = { settingsOpen = false },
-                modifier = if (wide) Modifier.align(Alignment.BottomEnd).width(com.subspace.stickerlab.ui.editor.sidePanelWidth(prefs)) else Modifier.align(Alignment.BottomCenter),
                 height = com.subspace.stickerlab.ui.editor.settingsHeight(prefs, wide),
                 onHeight = { com.subspace.stickerlab.ui.editor.keepSettingsHeight(appPrefs, wide, it) },
-                edge = if (wide) Modifier.sidePanelResize(appPrefs) else null,
-                header = { Text("Settings", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
+                edge = settingsEdge,
+                header = { SettingsHeader(settingsTab) },
                 subHeader = { SettingsTabs(settingsTab) { settingsTab = it } },
             ) {
                 SettingsContent(settingsTab, prefs, appPrefs)
-            }
+            } } }
             HoverPanel(
                 visible = faqOpen,
                 onClose = { faqOpen = false },
@@ -781,7 +805,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
             kind, scopes, batchInitial, treeLabel,
             onPickTree = { treePicker.launch(exportTree) },
             onCancel = { batchKind = null },
-            onStart = { sc, one -> startBatch(kind, sc, one) },
+            saved = remember { BatchOptions.saved(ctx) },
+            onStart = { sc, one, o -> startBatch(kind, sc, one, o) },
         )
     }
     batch?.let { b ->
@@ -937,6 +962,9 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     }
 }
 
+/** The corners of the home screen's pictures: nearly square. */
+internal val TILE_SHAPE = RoundedCornerShape(4.dp)
+
 @Composable
 private fun ProjectTile(
     p: LabItem,
@@ -954,9 +982,9 @@ private fun ProjectTile(
 ) {
     val primary = MaterialTheme.colorScheme.primary
     Box(
-        Modifier.alpha(if (dragged) 0.35f else 1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+        Modifier.alpha(if (dragged) 0.35f else 1f).aspectRatio(1f).clip(TILE_SHAPE)
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
-            .then(if (selected) Modifier.border(3.dp, primary, RoundedCornerShape(12.dp)) else Modifier)
+            .then(if (selected) Modifier.border(3.dp, primary, TILE_SHAPE) else Modifier)
             .clickable(onClick = onOpen)
             .then(gesture)
             .holdHint(holdMark, inset = 4.dp),
@@ -969,7 +997,7 @@ private fun ProjectTile(
                 label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = Color.White,
                 modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
-                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
             )
         }
         if (selecting) SelectMark(selected, Modifier.align(Alignment.TopEnd).padding(4.dp))

@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuBatch1.pk
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /**
  * The GPU ports of `ext/Batch7AFx.kt` and `ext/Batch7BFx.kt` (the CPU kernels are the reference).
@@ -12,11 +12,11 @@ import com.subspace.stickerlab.data.ModType
  * bevel), B = (normal step, strength, speed, P1), C = (P2..P5).
  */
 object GpuBatch7 {
-    val RECOLORS: Map<ModType, Port> = emptyMap()
-    val MASKS: Map<ModType, Port> = emptyMap()
-    val WARPS: Map<ModType, Port> by lazy { GpuBatch7_A.WARPS }
-    val PASS: Map<ModType, Port> by lazy { GpuBatch7_A.PASS + GpuBatch7_B.PASS }
-    val DIST: Map<ModType, DistPort> by lazy { GpuBatch7_A.DIST + GpuBatch7_B.DIST }
+    val RECOLORS: Map<EffectType, Port> = emptyMap()
+    val MASKS: Map<EffectType, Port> = emptyMap()
+    val WARPS: Map<EffectType, Port> by lazy { GpuBatch7_A.WARPS }
+    val PASS: Map<EffectType, Port> by lazy { GpuBatch7_A.PASS + GpuBatch7_B.PASS }
+    val DIST: Map<EffectType, DistPort> by lazy { GpuBatch7_A.DIST + GpuBatch7_B.DIST }
 
     private const val DECL = """
 float cl(float v) { return clamp(v, 0.0, 1.0); }

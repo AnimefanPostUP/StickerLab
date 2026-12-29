@@ -26,10 +26,10 @@ class PuffSmoothTest {
         Canvas(b).drawPath(p, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD8A030.toInt() })
     }
 
-    private val prep by lazy { PreparedSticker(blob(), null) }
+    private val prep by lazy { PreparedImage(blob(), null) }
 
-    private fun draw(type: ModType, smooth: Float): Bitmap {
-        val m = VisualMod.create(type).let { it.copy(params = it.params + ("smooth" to smooth)) }
+    private fun draw(type: EffectType, smooth: Float): Bitmap {
+        val m = Effect.create(type).let { it.copy(params = it.params + ("smooth" to smooth)) }
         val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         val el = Element(id = "a", mods = listOf(m), transform = Transform(size = 1f))
         FrameRenderer(n, allowGpu = false).render({ prep }, AnimDoc(version = 2, elements = listOf(el)), 0f, out)
@@ -45,7 +45,7 @@ class PuffSmoothTest {
 
     @Test fun noFoldsFromTheOutline() {
         val sheet = Bitmap.createBitmap(n * 4, n, Bitmap.Config.ARGB_8888); sheet.eraseColor(Color.DKGRAY)
-        for ((i, t) in listOf(ModType.PUFFY, ModType.INFLATE_BEVEL).withIndex()) {
+        for ((i, t) in listOf(EffectType.PUFFY, EffectType.INFLATE_BEVEL).withIndex()) {
             val before = draw(t, 0.17f); val now = draw(t, 0.5f)
             Canvas(sheet).drawBitmap(before, n * 2f * i, 0f, null); Canvas(sheet).drawBitmap(now, n * (2f * i + 1), 0f, null)
             println("$t ${folds(before)} ${folds(now)}")

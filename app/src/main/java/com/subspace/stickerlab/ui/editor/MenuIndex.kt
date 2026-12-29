@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.BgStyles
 import com.subspace.stickerlab.data.FxCat
 import com.subspace.stickerlab.data.FxTab
 import com.subspace.stickerlab.data.FxVariants
-import com.subspace.stickerlab.data.ModSpec
+import com.subspace.stickerlab.data.EffectSpec
 import com.subspace.stickerlab.data.MotionCat
 import com.subspace.stickerlab.data.MotionCategories
 import com.subspace.stickerlab.data.ParticlePresets
@@ -19,7 +19,7 @@ internal object MenuIndex {
     )
 
     /** Every effect in each of its categories. */
-    val effects: SearchIndex<Pair<FxCat, ModSpec>> by lazy {
+    val effects: SearchIndex<Pair<FxCat, EffectSpec>> by lazy {
         SearchIndex(
             menuCats(null).flatMap { (c, l) -> l.map { c to it } },
             { (c, s) -> listOf(s.label, c.label, c.page.label, TAB_NAMES[c.tab].orEmpty()) + FxVariants.namesOf(s.type) },

@@ -72,6 +72,47 @@ object LabTracks {
         drawPath(p, accent.copy(alpha = 0.8f), style = Stroke(1.6f * density))
     }
 
+    /** What a camera sees: a cone that opens to the right, from a slit to wide. */
+    val ViewAngle = SliderTrack(dim = false) { s, _, _, accent ->
+        drawRect(accent.copy(alpha = 0.10f), size = s)
+        val cy = s.height / 2f; val n = 7
+        val e = s.width / n
+        for (i in 0 until n) {
+            val x = e * (i + 0.18f); val w = e * 0.62f; val h = s.height * (0.06f + 0.44f * i / (n - 1f))
+            drawPath(Path().apply { moveTo(x, cy); lineTo(x + w, cy - h); lineTo(x + w, cy + h); close() }, Brush.horizontalGradient(listOf(Color(0xFFFFD54F), Color(0x66FFD54F)), x, x + w))
+            drawCircle(accent, 1.6f * density, Offset(x, cy))
+        }
+    }
+
+    /** Sheets one behind the other, close together on the left, far apart on the right. */
+    val Layers = SliderTrack(dim = false) { s, _, _, accent ->
+        drawRect(accent.copy(alpha = 0.10f), size = s)
+        var x = 3f * density; var i = 0
+        val lean = s.height * 0.35f
+        while (x < s.width) {
+            val c = rainbow[i % 6]
+            drawPath(
+                Path().apply { moveTo(x, s.height * 0.95f); lineTo(x, s.height * 0.3f); lineTo(x + lean, s.height * 0.05f); lineTo(x + lean, s.height * 0.7f); close() },
+                c.copy(alpha = 0.75f),
+            )
+            x += (3f + 26f * x / s.width) * density; i++
+        }
+    }
+
+    /** From near to far: frames running back into the distance, smaller and fainter, between the edges of a tunnel. */
+    val Depth = SliderTrack(dim = false) { s, _, _, accent ->
+        drawRect(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.4f), accent.copy(alpha = 0.06f)), 0f, s.width), size = s)
+        val cy = s.height / 2f
+        fun half(f: Float) = s.height * (0.48f - 0.4f * f)
+        for (k in listOf(-1f, 1f)) drawLine(accent.copy(alpha = 0.7f), Offset(0f, cy + k * half(0f)), Offset(s.width, cy + k * half(1f)), 1.2f * density)
+        // closer together the further away
+        val n = 14
+        for (i in 0..n) {
+            val f = 1f - (1f - i / (n + 1f)).let { it * it }
+            drawLine(accent.copy(alpha = 1f - 0.65f * f), Offset(f * s.width, cy - half(f)), Offset(f * s.width, cy + half(f)), (2.2f - 1.4f * f) * density)
+        }
+    }
+
     /** A rotated line fan: angles. */
     val Angle = SliderTrack { s, _, _, accent ->
         drawRect(accent.copy(alpha = 0.10f), size = s)

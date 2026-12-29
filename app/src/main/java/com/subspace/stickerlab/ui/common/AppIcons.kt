@@ -67,7 +67,7 @@ object AppIcons {
         }
     }
 
-    /** A deformed circle (sticker shape) with a lighter outer border around it. */
+    /** A deformed circle (image shape) with a lighter outer border around it. */
     val BorderBlob: ImageVector by lazy {
         // closed cubic blob: start point, then (c1, c2, end) triples
         val start = 12f to 6.5f

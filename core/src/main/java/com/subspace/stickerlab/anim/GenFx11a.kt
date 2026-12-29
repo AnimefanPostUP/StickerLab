@@ -7,8 +7,8 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -45,8 +45,15 @@ private const val NP_SILHOUETTE = 315
 
 // ---- helpers shared by the eleventh set ---------------------------------------------------------------
 
-/** The straight ARGB pixels (w × h) of a picture drawn by [draw]; allocated once per frame, in a maker. */
-fun Gx.picture(draw: (Canvas, Paint) -> Unit): IntArray {
+/** The layer's own straight ARGB pixels (w × h), in a new array (nothing where [lay] draws nothing). */
+fun Gx.layerPixels(): IntArray = if (own(0)) fx.readPixels(ctx.layer, null) else IntArray(w * h)
+
+/**
+ * The straight ARGB pixels (w × h) of a picture drawn by [draw]; allocated once per frame, in a maker.
+ * [layers]: it draws the element, which on the GPU only a GPU canvas takes ([GpuEffects.picture]).
+ */
+fun Gx.picture(layers: Boolean = true, draw: (Canvas, Paint) -> Unit): IntArray {
+    if (layers && fx is GpuEffects) return fx.picture(ctx.layer, draw)
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     draw(Canvas(bmp), p)
@@ -144,14 +151,14 @@ internal fun antiqueTone(k: Int): FloatArray = when (k) {
 }
 
 fun GenReg.eleventhFxA() {
-    val S = ModGroup.STYLIZE
-    val F = ModGroup.FILTER
-    val M = ModGroup.MATERIAL
-    val L = ModGroup.LIGHT
+    val S = EffectGroup.STYLIZE
+    val F = EffectGroup.FILTER
+    val M = EffectGroup.MATERIAL
+    val L = EffectGroup.LIGHT
 
     // ---- print and retro media -----------------------------------------------------------------------
     fx(
-        ModType.RISOGRAPH, "Risograph", S,
+        EffectType.RISOGRAPH, "Risograph", S,
         "Printed in two bright spot inks that never quite line up, with grainy ink and paper showing through (Shifts: the inks jump on each print).",
         listOf(f("offset", "Misregistration", 0f, 1f, 0.4f, TrackHint.WIDTH), f("grain", "Grain", 0f, 1f, 0.5f), speed("Shifts / loop", 0, 12, 4), seed(),
             f("ink", "Ink amount", 0.3f, 2f, 1f, TrackHint.OPACITY, "×%.2f"), f("grainSize", "Grain size", 0.5f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), b("dots", "Halftone dots", false)),
@@ -192,7 +199,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("ink1", "Warm ink", 0xFFFF48B0), col("ink2", "Cool ink", 0xFF0078BF), col("paper", "Paper", 0xFFF7F1E3)),
     )
     fx(
-        ModType.PHOTOCOPY, "Photocopy", F,
+        EffectType.PHOTOCOPY, "Photocopy", F,
         "A copy of a copy: crushed blacks, toner specks, dark edges and a little skew (Copies: a new copy each time).",
         listOf(amount("Generations", 0.5f), f("toner", "Toner specks", 0f, 1f, 0.4f), speed("Copies / loop", 0, 12, 4), seed(),
             f("skew", "Skew", 0f, 6f, 1f, TrackHint.ANGLE, "×%.2f"), f("bright", "Exposure", -0.4f, 0.4f, 0f, TrackHint.EXPOSURE), b("own", "Own colors", false)),
@@ -221,7 +228,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("ink", "Toner", 0xFF1B2A6B), col("paper", "Paper", 0xFFFFF3C9)),
     )
     fx(
-        ModType.RECEIPT_PRINT, "Receipt print", F,
+        EffectType.RECEIPT_PRINT, "Receipt print", F,
         "Printed on a thermal receipt: dithered dots in faded ink on curling paper (Prints: the receipt prints out line by line).",
         listOf(size("Dot size", 0.3f), f("fade", "Faded", 0f, 1f, 0.35f), speed("Prints / loop", 0, 4, 0), seed(),
             ch("dither", "Dots", 0, "Ordered", "Lines", "Random"), f("bright", "Brightness", -0.5f, 0.5f, 0f, TrackHint.EXPOSURE)),
@@ -249,7 +256,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("ink", "Ink", 0xFF2B2B2E), col("paper", "Paper", 0xFFFBFAF6)),
     )
     fx(
-        ModType.E_INK, "E-ink screen", F,
+        EffectType.E_INK, "E-ink screen", F,
         "Shown on an e-reader: a few dithered grays, ghosts of the last picture, and a black flash at each full refresh.",
         listOf(n("levels", "Grays", 2, 16, 4, TrackHint.PLAIN), amount("Ghosting", 0.4f), speed("Refreshes / loop", 0, 8, 2),
             ch("flash", "Refresh", 0, "Black flash", "White flash", "No flash"), n("dots", "Dither size", 1, 8, 1, TrackHint.WIDTH)),
@@ -279,7 +286,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("ink", "Ink", 0xFF262624), col("paper", "Screen", 0xFFDCDAD2)),
     )
     fx(
-        ModType.OSCILLOSCOPE, "Oscilloscope", F,
+        EffectType.OSCILLOSCOPE, "Oscilloscope", F,
         "Redrawn as a glowing beam trace, like a vector display, fading behind the sweeping beam.",
         listOf(amount("Brightness", 0.85f), f("width", "Glow", 0f, 1f, 0.4f, TrackHint.WIDTH), speed("Sweeps / loop", 0, 8, 2), b("screen", "Dark screen", false),
             ch("beam", "Beam sweeps", 0, "Around", "Left to right", "Top to bottom").copy(visible = { k -> k("speed") > 0f }), f("decay", "Beam fades", 1f, 15f, 4f, TrackHint.SOFTNESS, "%.1f").copy(visible = { k -> k("speed") > 0f })),
@@ -310,7 +317,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("color", "Beam", 0xFF6CFF8A), col("back", "Screen", 0xFF06140A)), clip = false,
     )
     fx(
-        ModType.INTERLACE, "Interlace", F,
+        EffectType.INTERLACE, "Interlace", F,
         "Old interlaced video: every other line is from a moment earlier, so moving parts look combed.",
         listOf(f("lines", "Line height", 0f, 1f, 0.2f, TrackHint.WIDTH), f("lag", "Field lag", 0f, 1f, 0.4f), amount("Comb", 0.5f),
             ch("dir", "Lines", 0, "Level", "Upright"), f("shade", "Other lines", 0.2f, 1.2f, 0.92f, TrackHint.EXPOSURE)),
@@ -341,7 +348,7 @@ fun GenReg.eleventhFxA() {
         clip = false,
     )
     fx(
-        ModType.MOIRE, "Moiré", S,
+        EffectType.MOIRE, "Moiré", S,
         "Two fine line screens over the element, one turning a little, so their interference shimmers.",
         listOf(f("lines", "Line spacing", 0f, 1f, 0.3f, TrackHint.WIDTH), amount(def = 0.6f), ang(def = 20f), speed("Turns", -6, 6, 1), ch("pattern", "Screens", 0, "Lines", "Rings")),
         recolor {
@@ -363,7 +370,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("color", "Lines", 0xFF101018)),
     )
     fx(
-        ModType.ANTIQUE_PHOTO, "Antique photo", F,
+        EffectType.ANTIQUE_PHOTO, "Antique photo", F,
         "A very old photo process: a silvery tintype with dark edges, or an autochrome made of colored starch grains.",
         listOf(ch("style", "Process", 0, "Tintype", "Autochrome"), amount("Age", 0.6f), speed("Flicker", 0, 8, 2), seed(),
             ch("tone", "Tone", 0, "As made", "Cold blue", "Sepia", "Green"), f("vignette", "Dark edges", 0f, 1.5f, 1f, TrackHint.OPACITY, "×%.2f")),
@@ -396,7 +403,7 @@ fun GenReg.eleventhFxA() {
 
     // ---- generated art styles --------------------------------------------------------------------------
     fx(
-        ModType.CIRCLE_PACK, "Circle packing", S,
+        EffectType.CIRCLE_PACK, "Circle packing", S,
         "Rebuilt from packed circles: big ones where the color is even, smaller ones for the details (Breathes: they swell a little).",
         listOf(size("Biggest circle", 0.4f), n("levels", "Sizes", 1, 4, 3, TrackHint.PLAIN), f("gap", "Gap", 0f, 1f, 0.25f), speed("Breathes", 0, 8, 1), seed(),
             ch("shape", "Shape", 0, "Circles", "Squares", "Diamonds", "Hexagons"), f("hollow", "Hollow", 0f, 0.9f, 0f, TrackHint.WIDTH), f("jitter", "Unevenness", 0f, 0.5f, 0.12f, TrackHint.NOISE)),
@@ -454,14 +461,14 @@ fun GenReg.eleventhFxA() {
         },
     )
     fx(
-        ModType.STRING_ART, "String art", S,
+        EffectType.STRING_ART, "String art", S,
         "Thread wound between nails around the element, denser where it is dark (Weaves: the threads go on one by one, then come off).",
         listOf(
             n("nails", "Nails", 24, 240, 120, TrackHint.PLAIN), n("threads", "Threads", 50, 1500, 600, TrackHint.PLAIN),
             f("width", "Thread width", 0f, 1f, 0.3f, TrackHint.WIDTH), b("board", "Board", true), speed("Weaves / loop", 0, 4, 0), seed(), ch("frame", "Nails on", 0, "Oval", "Square", "Diamond"),
         ),
         draw { c, p ->
-            val px = picture { cc, pp -> lay(cc, pp) }
+            val px = layerPixels()
             val gw = 96; val gx0 = bounds.left; val gy0 = bounds.top
             val cw = max(1f, bounds.width() / gw); val chh = max(1f, bounds.height() / gw)
             val dark = FloatArray(gw * gw) { k ->
@@ -517,7 +524,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("thread", "Thread", 0xFF1A1A22), col("nails", "Nails", 0xFFB08D57), col("board", "Board", 0xFFF3EBDD)), clip = false,
     )
     fx(
-        ModType.RIDGELINES, "Ridgelines", S,
+        EffectType.RIDGELINES, "Ridgelines", S,
         "Stacked lines pushed up where the element is bright, like a mountain-ridge plot (Scroll: the lines move down through it).",
         listOf(
             n("lines", "Lines", 8, 80, 30, TrackHint.PLAIN), amount("Height", 0.6f), f("width", "Line width", 0f, 1f, 0.3f, TrackHint.WIDTH),
@@ -565,7 +572,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("line", "Lines", 0xFFF5F5F0), col("panel", "Panel", 0xFF0E0E12)), clip = false,
     )
     fx(
-        ModType.GUILLOCHE, "Guilloche", S,
+        EffectType.GUILLOCHE, "Guilloche", S,
         "Engraved like a banknote: woven rosette lines that get thicker where the element is dark (Turns: the rosette turns).",
         listOf(
             n("petals", "Petals", 3, 24, 9, TrackHint.PLAIN), f("lines", "Line spacing", 0f, 1f, 0.35f, TrackHint.WIDTH),
@@ -589,7 +596,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("ink", "Ink", 0xFF1E4D3A), col("paper", "Paper", 0xFFF1EEDC)),
     )
     fx(
-        ModType.FLOW_LINES, "Flow lines", S,
+        EffectType.FLOW_LINES, "Flow lines", S,
         "Brushed into strokes that follow the shapes' contours, flowing along them (Flows: how often they run along).",
         listOf(f("length", "Stroke length", 0f, 1f, 0.5f, TrackHint.WIDTH), size("Stroke width", 0.3f), amount("Contrast", 0.6f), speed("Flows / loop", -6, 6, 1), ang(def = 30f), seed(),
             f("follow", "Follows the shapes", 0f, 3f, 1f, TrackHint.PLAIN, "×%.2f"), b("own", "Own stroke color", false)),
@@ -632,7 +639,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("color", "Strokes", 0xFF2A3BFF)),
     )
     fx(
-        ModType.TURING_PATTERN, "Turing pattern", S,
+        EffectType.TURING_PATTERN, "Turing pattern", S,
         "Grown like a living pattern: a maze, spots or coral, as on animal skins (Flows: the pattern creeps along).",
         listOf(ch("style", "Pattern", 0, "Maze", "Spots", "Coral"), size("Pattern size", 0.35f), amount(def = 0.75f), b("own", "Element colors", true), speed("Flows / loop", -4, 4, 1), seed(),
             f("bend", "Wildness", 0f, 5f, 2.2f, TrackHint.NOISE), f("stretch", "Stretch", -1f, 1f, 0f, TrackHint.WIDTH), ang(def = 0f).copy(visible = { k -> k("stretch") != 0f }), b("base", "Colored ground", false)),
@@ -657,11 +664,11 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("color", "Pattern", 0xFF1A1033), col("ground", "Ground", 0xFFFFC857)),
     )
     fx(
-        ModType.WORD_FILL, "Word fill", S,
+        EffectType.WORD_FILL, "Word fill", S,
         "The element rebuilt from your words, written over and over in its colors, heavier where it is dark (Scroll: the rows slide).",
         listOf(size("Text size", 0.25f), f("weight", "Weight by darkness", 0f, 1f, 0.6f), b("own", "Element colors", true), speed("Scroll", -4, 4, 1), ang("angle", "Row angle", 0f), f("spacing", "Row spacing", 0.8f, 2f, 1.05f)),
         draw { c, p ->
-            val px = picture { cc, pp -> lay(cc, pp) }
+            val px = layerPixels()
             val ts = max(4f, (0.02f + p("size") * 0.06f) * u)
             val word = m.text.ifBlank { "STICKER" } + " "
             p.reset(); p.isAntiAlias = true; p.textSize = ts; p.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
@@ -710,7 +717,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("color", "Text", 0xFF111111)), text = "STICKER",
     )
     fx(
-        ModType.FUSE_BEADS, "Fuse beads", S,
+        EffectType.FUSE_BEADS, "Fuse beads", S,
         "Made of little plastic fuse beads in a grid, snapped to bead colors (Ironed: the beads melt together).",
         listOf(size("Bead size", 0.3f), amount("Ironed", 0.25f), b("palette", "Bead colors", true),
             b("stagger", "Staggered rows", false), b("peg", "Board in the gaps", false)),
@@ -751,7 +758,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("board", "Board", 0xFFEDE8DE)),
     )
     fx(
-        ModType.EMBROIDERY, "Embroidered patch", S,
+        EffectType.EMBROIDERY, "Embroidered patch", S,
         "Stitched like an embroidered patch: satin stitches in a few thread colors and a thick overlocked border (Sheen: light runs over the thread).",
         listOf(size("Stitch length", 0.3f), f("border", "Border width", 0f, 1f, 0.4f, TrackHint.WIDTH), ang(def = 45f), speed("Sheen", 0, 4, 1),
             f("thread", "Thread width", 0.5f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), n("colors", "Color steps", 1, 10, 4, TrackHint.PLAIN), f("spread", "Direction spread", 0f, 3.1f, 1.1f, TrackHint.ANGLE)),
@@ -785,7 +792,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("border", "Border thread", 0xFF22305A)),
     )
     fx(
-        ModType.STENCIL_SPRAY, "Stencil graffiti", S,
+        EffectType.STENCIL_SPRAY, "Stencil graffiti", S,
         "Sprayed through a cut stencil: hard paint edges, a halo of overspray and drips running down (Drips: they run and dry).",
         listOf(
             f("level", "Cut level", 0f, 1f, 0.5f), f("spray", "Overspray", 0f, 1f, 0.5f, TrackHint.WIDTH), f("drips", "Drips", 0f, 1f, 0.5f),
@@ -832,7 +839,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("paint", "Paint", 0xFF111111), col("paint2", "Second paint", 0xFFE8344E)), clip = false,
     )
     fx(
-        ModType.PAPER_LAYERS, "Paper layers", S,
+        EffectType.PAPER_LAYERS, "Paper layers", S,
         "Cut from stacked sheets of paper, one per shade, each casting a soft shadow on the one below (Tilts: the light swings).",
         listOf(n("layers", "Layers", 2, 8, 5, TrackHint.PLAIN), f("depth", "Shadow depth", 0f, 1f, 0.5f, TrackHint.WIDTH), ang(def = 135f), speed("Tilts", 0, 4, 1),
             b("own", "Own paper colors", false), f("shade", "Shadow strength", 0f, 1f, 0.4f, TrackHint.OPACITY)),
@@ -866,7 +873,7 @@ fun GenReg.eleventhFxA() {
 
     // ---- materials -------------------------------------------------------------------------------------
     fx(
-        ModType.SEQUIN_FLIP, "Sequin flip", M,
+        EffectType.SEQUIN_FLIP, "Sequin flip", M,
         "Covered in two-sided sequins; a wave brushes over them and flips them to the other color, then back.",
         listOf(size("Sequin size", 0.3f), ang(def = 0f), speed("Flips / loop", 0, 6, 1), ch("shape", "Sequins", 0, "Round", "Square", "Diamond")),
         recolor {
@@ -898,7 +905,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("color", "Other side", 0xFFFFD23F)),
     )
     fx(
-        ModType.CRAQUELURE, "Craquelure", M,
+        EffectType.CRAQUELURE, "Craquelure", M,
         "Old varnished paint, yellowed and cracked into a fine web, like an aged oil painting.",
         listOf(size("Crack size", 0.35f), amount("Age", 0.6f), seed(),
             f("width", "Crack width", 0.3f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("fine", "Fine cracks", 0f, 1f, 0.55f, TrackHint.OPACITY)),
@@ -917,7 +924,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("color", "Cracks", 0xFF2A1E12), col("varnish", "Varnish", 0xFFC8A04A)),
     )
     fx(
-        ModType.SHRINK_WRAP, "Shrink wrap", M,
+        EffectType.SHRINK_WRAP, "Shrink wrap", M,
         "Sealed in crinkly clear plastic film, with highlights sliding over its creases (Passes: the light moves over).",
         listOf(f("margin", "Film margin", 0f, 1f, 0.3f, TrackHint.WIDTH), size("Crinkle size", 0.4f), amount("Shine", 0.7f), speed("Passes / loop", 0, 6, 1), seed(),
             f("crease", "Creases", 0f, 1f, 0.25f, TrackHint.OPACITY), n("haze", "Film shows", 0, 200, 46, TrackHint.OPACITY)),
@@ -946,7 +953,7 @@ fun GenReg.eleventhFxA() {
 
     // ---- light -----------------------------------------------------------------------------------------
     fx(
-        ModType.GLOW_IN_DARK, "Glow in the dark", L,
+        EffectType.GLOW_IN_DARK, "Glow in the dark", L,
         "The lights go out and the bright parts glow green, fading slowly until the lights come back on.",
         listOf(amount("Glow", 0.8f), f("dark", "Darkness", 0f, 1f, 0.85f), speed("Light cycles", 1, 6, 1),
             ch("glows", "What glows", 0, "Bright parts", "Dark parts", "Everything"), f("fade", "Glow fades", 0f, 6f, 1.8f, TrackHint.SOFTNESS)),
@@ -968,7 +975,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("color", "Glow", 0xFF7CFF6B)),
     )
     fx(
-        ModType.RELIGHT, "Relight", L,
+        EffectType.RELIGHT, "Relight", L,
         "Lit as a rounded 3D shape by a colored lamp that circles around it (Orbits: how often the lamp goes round).",
         listOf(
             f("bevel", "Roundness", 0f, 1f, 0.5f, TrackHint.WIDTH), amount("Light", 0.8f), f("ambient", "Ambient", 0f, 1f, 0.35f),
@@ -1006,7 +1013,7 @@ fun GenReg.eleventhFxA() {
         colors = listOf(col("color", "Lamp", 0xFFFFE9C4), col("color2", "Second lamp", 0xFF5A8CFF)),
     )
     fx(
-        ModType.SILHOUETTE, "Backlit silhouette", L,
+        EffectType.SILHOUETTE, "Backlit silhouette", L,
         "A dark silhouette against a low sun, with a thin bright rim where the light catches the edge (Swings: the sun moves a little).",
         listOf(f("rim", "Rim width", 0f, 1f, 0.4f, TrackHint.WIDTH), ang(def = -60f), b("sun", "Sun behind", true), speed("Swings", 0, 4, 0),
             b("all", "Rim all around", false), f("sunSize", "Sun size", 0.2f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> k("sun") > 0f }), f("away", "Sun distance", 0f, 1.5f, 0.25f, TrackHint.WIDTH).copy(visible = { k -> k("sun") > 0f })),

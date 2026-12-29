@@ -5,8 +5,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -74,11 +74,11 @@ private fun Gx.road(c: Canvas, p: Paint, fl: RectF, y: Float, col: Int, lines: B
 }
 
 fun GenReg.seventeenthFxB() {
-    val O = ModGroup.OVERLAY
+    val O = EffectGroup.OVERLAY
     fun sp1(label: String = "Scrolls / loop") = speed(label, -4, 4, 1)
 
     fx(
-        ModType.CITY_SKYLINE, "City skyline", O,
+        EffectType.CITY_SKYLINE, "City skyline", O,
         "A city skyline behind the element in three layers that scroll past at different speeds, windows lighting up here and there.",
         listOf(f("horizon", "Street level", 0f, 1f, 0.8f, TrackHint.HEIGHT), f("height", "Building height", 0f, 1f, 0.5f, TrackHint.HEIGHT), sp1(), seed(), f("lit", "Lit windows", 0f, 1f, 0.55f, TrackHint.HEIGHT), f("density", "Building density", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -95,7 +95,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.CITY_NIGHTS, "City at night", O,
+        EffectType.CITY_NIGHTS, "City at night", O,
         "A dark city under the stars and a big moon: windows flicker on and off, a red light blinks on the tallest tower.",
         listOf(f("horizon", "Street level", 0f, 1f, 0.85f, TrackHint.HEIGHT), f("lit", "Lit windows", 0f, 1f, 0.45f, TrackHint.OPACITY), sp1(), seed(), size("Moon size", 0.5f), f("moonx", "Moon across", 0f, 1f, 0.75f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -114,7 +114,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.NEON_STREET, "Neon street", O,
+        EffectType.NEON_STREET, "Neon street", O,
         "A night street of shop fronts with glowing neon signs in pink and cyan scrolls past, the signs buzzing on and off.",
         listOf(f("horizon", "Pavement", 0f, 1f, 0.8f, TrackHint.HEIGHT), sp1(), seed(), lineW(), lineSoft(), n("count", "Shops", 3, 10, 5, TrackHint.PLAIN)),
         draw { c, p ->
@@ -140,7 +140,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.HIGHWAY, "Highway", O,
+        EffectType.HIGHWAY, "Highway", O,
         "A highway behind the element with cars racing past in both lanes and a skyline beyond.",
         listOf(n("count", "Cars / lane", 1, 8, 3, TrackHint.PLAIN), f("horizon", "Road level", 0f, 1f, 0.7f, TrackHint.HEIGHT), speed("Passes / loop", 1, 6, 1), seed(), size("Car size", 0.5f)),
         draw { c, p ->
@@ -163,7 +163,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.STREET_CROSSING, "Street crossing", O,
+        EffectType.STREET_CROSSING, "Street crossing", O,
         "A zebra crossing on a busy street: little figures hurry across both ways while the light changes.",
         listOf(n("count", "People", 1, 12, 5, TrackHint.PLAIN), speed("Crossings / loop", 1, 4, 1), seed(), lineW(), lineSoft(), size("People size", 0.5f)),
         draw { c, p ->
@@ -187,7 +187,7 @@ fun GenReg.seventeenthFxB() {
         colors = listOf(col("sky", "Sky top", 0xFFB9D7EE), col("sky2", "Sky low", 0xFFE6EEF4), col("road", "Street", 0xFF44464D)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.ELEVATED_TRAIN, "Elevated train", O,
+        EffectType.ELEVATED_TRAIN, "Elevated train", O,
         "A train rattles across a bridge behind the element, in front of a skyline, its windows flashing past.",
         listOf(f("height", "Bridge height", 0f, 1f, 0.5f, TrackHint.HEIGHT), speed("Trains / loop", 1, 4, 1), ch("dir", "Train goes", 0, "Right", "Left"), n("cars", "Cars", 1, 8, 4, TrackHint.PLAIN)),
         draw { c, p ->
@@ -209,7 +209,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.ROOFTOPS, "Rooftop run", O,
+        EffectType.ROOFTOPS, "Rooftop run", O,
         "Rooftops with chimneys, antennas and water towers race past below, as if the element runs over the roofs.",
         listOf(f("horizon", "Roof level", 0f, 1f, 0.7f, TrackHint.HEIGHT), sp1("Runs / loop"), seed(), lineW(), lineSoft(), n("count", "Roofs", 3, 10, 5, TrackHint.PLAIN)),
         draw { c, p ->
@@ -233,7 +233,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.RAINY_DOWNTOWN, "Rainy downtown", O,
+        EffectType.RAINY_DOWNTOWN, "Rainy downtown", O,
         "A gray downtown in the rain: streaks pour down, lights smear in the wet street and the skyline drifts by.",
         listOf(n("count", "Rain", 20, 200, 80, TrackHint.PLAIN), sp1(), seed(), lineW(), lineSoft(), f("slant", "Rain slant", -1f, 1f, 0.15f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -254,7 +254,7 @@ fun GenReg.seventeenthFxB() {
         colors = listOf(col("rain", "Rain", 0x88D6E4F0), col("sky", "Sky top", 0xFF4E5866), col("sky2", "Sky low", 0xFF8A949E)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SUBWAY_RIDE, "Subway ride", O,
+        EffectType.SUBWAY_RIDE, "Subway ride", O,
         "Seen from inside a subway car: the tunnel's lights streak past the windows and the car rocks gently.",
         listOf(n("count", "Lights", 2, 12, 5, TrackHint.PLAIN), speed("Rushes / loop", 1, 8, 3), lineW(), lineSoft(), n("windows", "Windows", 1, 4, 2, TrackHint.PLAIN)),
         draw { c, p ->
@@ -280,7 +280,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.CITY_FLYOVER, "City from above", O,
+        EffectType.CITY_FLYOVER, "City from above", O,
         "Flying high over a city: blocks, streets, parks and roofs seen from above slide past below the element.",
         listOf(size("Block size", 0.4f), sp1("Blocks / loop"), seed(), f("parks", "Green & water", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -303,7 +303,7 @@ fun GenReg.seventeenthFxB() {
         colors = listOf(col("street", "Streets", 0xFF5A5D63)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SKYSCRAPER_CLIMB, "Skyscraper climb", O,
+        EffectType.SKYSCRAPER_CLIMB, "Skyscraper climb", O,
         "The glass front of a skyscraper slides down behind the element, floor after floor, as if it climbs the tower.",
         listOf(size("Floor size", 0.3f), speed("Floors / loop", -6, 6, 2), n("cols", "Windows across", 2, 12, 5, TrackHint.PLAIN)),
         draw { c, p ->
@@ -327,7 +327,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.CYBER_CITY, "Cyber city", O,
+        EffectType.CYBER_CITY, "Cyber city", O,
         "A synthwave city: dark towers outlined in neon over a glowing grid floor that rushes toward you, a striped sun behind.",
         listOf(f("horizon", "Horizon", 0f, 1f, 0.6f, TrackHint.HEIGHT), sp1("Rushes / loop"), lineW(), lineSoft(), size("Sun size", 0.5f)),
         draw { c, p ->
@@ -355,7 +355,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SUBURB, "Suburb street", O,
+        EffectType.SUBURB, "Suburb street", O,
         "Little houses with gardens, fences and trees roll past along a sunny suburban street.",
         listOf(f("horizon", "Street level", 0f, 1f, 0.75f, TrackHint.HEIGHT), sp1(), seed(), lineW(), lineSoft()),
         draw { c, p ->
@@ -378,7 +378,7 @@ fun GenReg.seventeenthFxB() {
         colors = listOf(col("sky", "Sky top", 0xFF8FCBF5), col("sky2", "Sky low", 0xFFDDF0FB), col("grass", "Grass", 0xFF7CC06A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.HARBOR, "Harbor city", O,
+        EffectType.HARBOR, "Harbor city", O,
         "A harbor skyline mirrored in rippling water, little boats bobbing as they cross.",
         listOf(f("horizon", "Water line", 0f, 1f, 0.6f, TrackHint.HEIGHT), n("count", "Boats", 0, 5, 2, TrackHint.PLAIN), speed("Crossings / loop", 1, 4, 1), lineW(), lineSoft(), f("tall", "City height", 0.3f, 2f, 1f, TrackHint.HEIGHT, "×%.1f"), f("size", "Boat size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.1f").copy(visible = { k -> k("count") > 0.5f })),
         draw { c, p ->
@@ -403,7 +403,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.CONSTRUCTION_SITE, "Construction site", O,
+        EffectType.CONSTRUCTION_SITE, "Construction site", O,
         "Cranes swing steel beams over half-built towers behind the element, a warning light blinking on top.",
         listOf(n("count", "Cranes", 1, 3, 2, TrackHint.PLAIN), speed("Swings / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
@@ -430,7 +430,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SUNSET_CITY, "Sunset city", O,
+        EffectType.SUNSET_CITY, "Sunset city", O,
         "A skyline in black against a burning sunset, the sun sinking and rising behind the towers, birds crossing.",
         listOf(f("horizon", "Street level", 0f, 1f, 0.8f, TrackHint.HEIGHT), speed("Sunsets / loop", 0, 2, 1), lineW(), lineSoft(), n("birds", "Birds", 0, 20, 5, TrackHint.PLAIN)),
         draw { c, p ->
@@ -449,7 +449,7 @@ fun GenReg.seventeenthFxB() {
         colors = listOf(col("sky", "Sky top", 0xFF3B2A6B), col("mid", "Sky middle", 0xFFF2645A), col("sky2", "Sky low", 0xFFFFC46B), col("sun", "Sun", 0xFFFFE9A8)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.BILLBOARDS, "Billboard wall", O,
+        EffectType.BILLBOARDS, "Billboard wall", O,
         "Walls of giant billboards and screens flash and change pictures behind the element, like a busy city square.",
         listOf(n("count", "Screens", 2, 12, 6, TrackHint.PLAIN), speed("Changes / loop", 2, 8, 4), seed(), n("rows", "Rows", 1, 4, 2, TrackHint.PLAIN)),
         draw { c, p ->
@@ -471,7 +471,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.BRIDGE_CROSSING, "Bridge crossing", O,
+        EffectType.BRIDGE_CROSSING, "Bridge crossing", O,
         "Driving over a suspension bridge: the cables and towers sweep past while the water sparkles below.",
         listOf(sp1("Towers / loop"), lineW(), lineSoft()),
         draw { c, p ->
@@ -494,7 +494,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.OLD_TOWN, "Old town", O,
+        EffectType.OLD_TOWN, "Old town", O,
         "Crooked old houses with steep roofs, timber frames and flower boxes stroll past on a cobbled lane.",
         listOf(sp1(), seed(), lineW(), lineSoft()),
         draw { c, p ->
@@ -516,7 +516,7 @@ fun GenReg.seventeenthFxB() {
         colors = listOf(col("sky", "Sky top", 0xFF9BCBEA), col("sky2", "Sky low", 0xFFF1E9D8), col("roof", "Roofs", 0xFF6B3A2A)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.OFFICE_WINDOWS, "Office windows", O,
+        EffectType.OFFICE_WINDOWS, "Office windows", O,
         "Close on an office tower at dusk: window after window switches its light on and off in patterns.",
         listOf(n("cols", "Columns", 3, 12, 6, TrackHint.PLAIN), speed("Changes / loop", 2, 8, 4), seed(), f("lit", "Lights on", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -535,7 +535,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.TAXI_RIDE, "Taxi window", O,
+        EffectType.TAXI_RIDE, "Taxi window", O,
         "The view from a taxi's back seat: the city blurs past, lamp posts flick by close up and the window frame rocks.",
         listOf(speed("Blocks / loop", 1, 6, 2), lineW(), lineSoft()),
         draw { c, p ->
@@ -554,7 +554,7 @@ fun GenReg.seventeenthFxB() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.FLYING_CARS, "Flying cars", O,
+        EffectType.FLYING_CARS, "Flying cars", O,
         "A future city of tall spires: lanes of hover cars zip past at different heights, trailing light.",
         listOf(n("count", "Cars / lane", 1, 8, 3, TrackHint.PLAIN), speed("Passes / loop", 1, 6, 1), seed()),
         draw { c, p ->

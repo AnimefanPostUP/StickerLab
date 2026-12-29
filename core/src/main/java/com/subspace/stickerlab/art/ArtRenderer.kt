@@ -226,7 +226,7 @@ class ArtRenderer(
             return keep(key(if (settled) "fx" else "fx${shot.t.toRawBits()}", listOf(n), m), make)
         }
 
-        private fun withEffects(ink: Pic, mods: List<com.subspace.stickerlab.data.VisualMod>, id: String): Pic? {
+        private fun withEffects(ink: Pic, mods: List<com.subspace.stickerlab.data.Effect>, id: String): Pic? {
             val ww = w + 2 * pad; val hh = h + 2 * pad
             val k = min(1f, shot.maxFx / max(ww, hh).toFloat())
             fun s(v: Float) = Math.round(v * k)

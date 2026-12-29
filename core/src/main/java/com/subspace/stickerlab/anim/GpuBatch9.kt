@@ -6,20 +6,20 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.max
 
 /** The GPU ports of `ext/Batch9AFx.kt` and `ext/Batch9BFx.kt` (the CPU kernels are the reference). */
 object GpuBatch9 {
-    val RECOLORS: Map<ModType, Port> = emptyMap()
-    val MASKS: Map<ModType, Port> = emptyMap()
-    val DIST: Map<ModType, DistPort> = emptyMap()
+    val RECOLORS: Map<EffectType, Port> = emptyMap()
+    val MASKS: Map<EffectType, Port> = emptyMap()
+    val DIST: Map<EffectType, DistPort> = emptyMap()
 
     /** A warp whose uniforms A, B, C are the values [v]. */
     private fun w(body: String, v: Gx.() -> FloatArray) = Port(body) { g -> pk(g.v()) }
 
-    val WARPS: Map<ModType, Port> = mapOf(
-        ModType.POP_UP_BOOK to w("""
+    val WARPS: Map<EffectType, Port> = mapOf(
+        EffectType.POP_UP_BOOK to w("""
     float dy = (A.y - y) * C.y; float den = A.z * B.x - dy * A.w;
     if (dy < -2.0 || den <= 1.0 || B.z <= 0.0) { o.z = 0.0; }
     else {
@@ -30,7 +30,7 @@ object GpuBatch9 {
         o.z = B.z;
         o.w = (sx < A.x ? B.w * 0.4 : -B.w) - B.w * max(0.0, 1.0 - side / (C.x * 0.12));
     }""") { bKPopV() },
-        ModType.SLOT_SPIN to w("""
+        EffectType.SLOT_SPIN to w("""
     float rw = A.z / B.x; float per = A.w * 1.12;
     float i = clamp(floor((x - A.x) / rw), 0.0, B.x - 1.0);
     float q = clamp(B.y * (1.0 + C.y) - (B.x > 1.0 ? i / (B.x - 1.0) : 0.0) * C.y, 0.0, 1.0);
@@ -47,7 +47,7 @@ object GpuBatch9 {
             o.w = -0.6 * yn * yn * min(1.0, k * 3.0) + 0.12 * k * max(0.0, 1.0 - yn * yn * 4.0);
         }
     }""") { bKSlotV() },
-        ModType.CYL_UNROLL to w("""
+        EffectType.CYL_UNROLL to w("""
     bool lying = B.x > 1.5; bool back = B.x > 2.5 || (B.x > 0.5 && B.x < 1.5);
     float run = lying ? x : y; float side = lying ? y : x;
     float d = (back ? 2.0 * B.y - run : run) - A.x;
@@ -61,7 +61,7 @@ object GpuBatch9 {
         o.y = lying ? to : at0;
         o.w = (0.55 * cos(ang + 0.6) - 0.32) * B.w;
     }""") { bKRollV() },
-        ModType.RUBBER_SNAP_IN to w("""
+        EffectType.RUBBER_SNAP_IN to w("""
     if (B.z <= 0.0) { o.z = 0.0; }
     else {
         bool lying = C.x > 1.5; bool back = C.x > 2.5 || (C.x > 0.5 && C.x < 1.5);
@@ -73,7 +73,7 @@ object GpuBatch9 {
         o.y = lying ? at0 : to;
         o.z = B.z; o.w = B.w;
     }""") { bKRubberV() },
-        ModType.TRAMPOLINE_RISE to w("""
+        EffectType.TRAMPOLINE_RISE to w("""
     if (B.y <= 0.0) { o.z = 0.0; }
     else {
         o.x = A.x + (x - B.z - A.x) / A.w;
@@ -122,8 +122,8 @@ float edgeAt(float px, float py, float r) {
             if ("cd" in colors) color4("cd", g.col("color2"))
         }
 
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.CUBE_TURN to pv("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.CUBE_TURN to pv("""
     bool lying = C.x > 0.5; float ux = x + 0.5 - A.x; float vy = y + 0.5 - A.y; if (lying) { float keep = ux; ux = vy; vy = keep; } float hw = A.z; float hh = A.w; float d = B.x;
     float edge = C.y;
     float4 o = float4(0.0);
@@ -145,7 +145,7 @@ float edgeAt(float px, float py, float r) {
         o.rgb *= 1.0 - C.z * abs(s);
     }
     return out4(o);""", listOf("cc")) { bKCubeV() },
-        ModType.PARACHUTE_DROP to pv("""
+        EffectType.PARACHUTE_DROP to pv("""
     float dx = x + 0.5 - A.x; float dy = y + 0.5 - A.y;
     float lx = dx * A.z + dy * A.w; float ly = -dx * A.w + dy * A.z;
     float rw = B.z; float rh = B.w; float len = C.x;
@@ -168,7 +168,7 @@ float edgeAt(float px, float py, float r) {
         o = over(o, mix(cc.rgb, cd.rgb, light) * (1.0 - 0.3 * max(0.0, nx)), C.y);
     }
     return out4(o);""", listOf("cc", "cd")) { bKChuteV() },
-        ModType.MAGNET_SNAP to p("""
+        EffectType.MAGNET_SNAP to p("""
     float n = A.x;
     float cw = max(1.0, (bnd.z - bnd.x) / n); float ch = max(1.0, (bnd.w - bnd.y) / n);
     float4 o = float4(0.0);
@@ -194,7 +194,7 @@ float edgeAt(float px, float py, float r) {
             setFloatUniform("pc", v.copyOfRange(1, v.size))
             color4("cc", g.col("color"))
         },
-        ModType.PROGRESSIVE_JPEG to pv("""
+        EffectType.PROGRESSIVE_JPEG to pv("""
     float b = y + 0.5 < B.x ? A.z : A.w;
     float4 c;
     if (b <= 1.0) c = here(p);
@@ -204,13 +204,13 @@ float edgeAt(float px, float py, float r) {
     }
     if (abs(y + 0.5 - B.x) < C.x && c.a > 0.0) c.rgb = mix(c.rgb, cc.rgb, B.w);
     return o4(c.rgb, c.a * B.y);""", listOf("cc")) { bKJpegV().let { v -> floatArrayOf(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], max(1f, elem * 0.008f)) } },
-        ModType.CHANNEL_STAGGER_IN to pv("""
+        EffectType.CHANNEL_STAGGER_IN to pv("""
     float4 r = pm(x + 0.5 - A.x, y + 0.5 - A.y);
     float4 g = pm(x + 0.5 - A.z, y + 0.5 - A.w);
     float4 b = pm(x + 0.5 - C.x, y + 0.5 - C.y);
     float a = max(r.a * B.x, max(g.a * B.y, b.a * B.z));
     return out4(float4(r.r * B.x, g.g * B.y, b.b * B.z, a));""") { bKChanV() },
-        ModType.WIRE_TO_SOLID to pv("""
+        EffectType.WIRE_TO_SOLID to pv("""
     float px = x + 0.5; float py = y + 0.5;
     float4 e = pm(px, py);
     float edge = edgeAt(px, py, A.w);
@@ -226,7 +226,7 @@ float edgeAt(float px, float py, float r) {
     o = over(o, cc.rgb, ((C.x > 0.5 ? px : py) - B.x) * C.y >= 0.0 ? max(edge, mesh) * B.z : 0.0);
     if (B.y <= 0.001) return half4(0);
     return out4(o);""", listOf("cc")) { bKWireV() },
-        ModType.HOLOGRAM_BOOT to pv("""
+        EffectType.HOLOGRAM_BOOT to pv("""
     float px = x + 0.5; float py = y + 0.5;
     float rh = A.y; float f = A.w;
     float k = floor((py - A.x) / rh);
@@ -242,7 +242,7 @@ float edgeAt(float px, float py, float r) {
     float beam = C.x * cl1(1.0 - bx * bx - by * by);
     if (beam > 0.0) o = over(o, cc.rgb, beam);
     return out4(o);""", listOf("cc")) { bKHoloV() },
-        ModType.PIXEL_SORT_RESOLVE to pv("""
+        EffectType.PIXEL_SORT_RESOLVE to pv("""
     bool lying = B.y > 1.5; bool back = B.y > 2.5 || (B.y > 0.5 && B.y < 1.5); float px = (lying ? y : x) + 0.5; float py = (lying ? x : y) + 0.5;
     float col = floor((px - A.z) / A.x);
     float len = A.y * (1.0 - B.z + B.z * ghash(col, 3.0, 0.0));
@@ -261,7 +261,7 @@ float edgeAt(float px, float py, float r) {
         if (lh >= 0.0) o = back ? mix(lo, hi, cl1((py - y0) / len)) : mix(hi, lo, cl1((py - y0) / len));
     }
     return o4(o.rgb, o.a * B.x);""") { bKSortV() },
-        ModType.VECTOR_TRACE_IN to p("""
+        EffectType.VECTOR_TRACE_IN to p("""
     float px = x + 0.5; float py = y + 0.5;
     float a = fract(turnsOf(py - A.y, px - A.x) * st.x + st.y);
     float pen = A.w; float lw = A.z;
@@ -286,7 +286,7 @@ float edgeAt(float px, float py, float r) {
             setFloatUniform("st", g.bKTraceFrom())
             color4("cc", g.col("color"))
         },
-        ModType.CUT_PAPER_ASSEMBLE to p("""
+        EffectType.CUT_PAPER_ASSEMBLE to p("""
     float ew = C.z <= 0.0 ? 0.0 : max(1.2, C.x * 0.014 * C.z); float sh = max(1.5, C.x * 0.03); float fin = C.y;
     float4 o = float4(0.0);
     for (int k = 0; k < 7; k++) {
@@ -313,7 +313,7 @@ float edgeAt(float px, float py, float r) {
             setFloatUniform("pa", a); setFloatUniform("pb", b)
             f4("C", g.elem, 1f - g.sm(0.9f, 1f, g.rev.first), g.p("rim"), g.p("shadow"))
         },
-        ModType.ZOOM_BLUR_POP to pv("""
+        EffectType.ZOOM_BLUR_POP to pv("""
     float dx = x + 0.5 - A.x; float dy = y + 0.5 - A.y;
     float4 o = float4(0.0);
     for (int i = 0; i < 20; i++) {
@@ -324,28 +324,28 @@ float edgeAt(float px, float py, float r) {
     }
     o.rgb = min(float3(o.a), o.rgb + B.y * o.a);
     return out4(o * B.x);""") { bKZoomV() },
-        ModType.RACK_FOCUS_BOUNCE to pv("""
+        EffectType.RACK_FOCUS_BOUNCE to pv("""
     float dx = x + 0.5 - A.x; float dy = y + 0.5 - A.y;
     float depth = cl1(0.5 + dx * A.z + dy * A.w);
     float r = B.y * cl1(abs(depth - B.x) * 1.7 - 0.12);
     float qx = A.x + dx / B.z; float qy = A.y + dy / B.z;
     if (r < 0.5) return out4(pm(qx, qy));
     return out4(disc(qx, qy, r, B.w));""") { bKRackV() },
-        ModType.SOFTFOCUS_PULL to pv("""
+        EffectType.SOFTFOCUS_PULL to pv("""
     float4 own = pm(x + 0.5, y + 0.5);
     if (A.y <= 0.001) return out4(own);
     float4 b = disc(x + 0.5, y + 0.5, A.x, 0.0);
     float4 m = mix(own, b, A.y * 0.65);
     m.rgb += b.rgb * cc.rgb * (1.0 - m.rgb) * A.z * A.y;
     return out4(m);""", listOf("cc")) { bKSoftV() },
-        ModType.MACRO_DEPTH to pv("""
+        EffectType.MACRO_DEPTH to pv("""
     float dx = x + 0.5 - A.x; float dy = y + 0.5 - A.y;
     float k = smoothstep(A.z, A.w, sqrt(dx * dx + dy * dy * B.w));
     if (B.x * k < 0.5) return out4(pm(x + 0.5, y + 0.5));
     float4 o = disc(x + 0.5, y + 0.5, B.x * k, B.y);
     o.rgb *= 1.0 - B.z * k;
     return out4(o);""") { bKMacroV() },
-        ModType.TILTSHIFT_MINI to pv("""
+        EffectType.TILTSHIFT_MINI to pv("""
     float r = A.w * cl1((abs((y + 0.5 - A.x) * B.w - (x + 0.5 - B.y) * B.z) - A.y) / A.z);
     float4 o = r < 0.5 ? pm(x + 0.5, y + 0.5) : disc(x + 0.5, y + 0.5, r, 0.0);
     if (o.a <= 0.002) return half4(0);
@@ -353,7 +353,7 @@ float edgeAt(float px, float py, float r) {
     float l = lum(c);
     c = clamp((l + (c - l) * B.x - 0.5) * 1.12 + 0.52, 0.0, 1.0);
     return out4(float4(c * o.a, o.a));""") { bKTiltV() },
-        ModType.SWIRLY_BOKEH to pv("""
+        EffectType.SWIRLY_BOKEH to pv("""
     float dx = x + 0.5 - A.x; float dy = y + 0.5 - A.y;
     float k = smoothstep(0.3, 1.05, sqrt(dx * dx + dy * dy) / A.z);
     if (k <= 0.001) return out4(pm(x + 0.5, y + 0.5));
@@ -370,7 +370,7 @@ float edgeAt(float px, float py, float r) {
         sum += c * wt; ws += wt;
     }
     return out4(sum / ws);""") { bKSwirlV() },
-        ModType.CATEYE_BOKEH to p("""
+        EffectType.CATEYE_BOKEH to p("""
     float px = x + 0.5; float py = y + 0.5;
     float4 o = pm(px, py);
     for (int k = 0; k < 14; k++) {
@@ -390,7 +390,7 @@ float edgeAt(float px, float py, float r) {
             setFloatUniform("pa", a); setFloatUniform("pb", b)
             setFloatUniform("rim", g.p("rim")); color4("cc", g.col("color")); color4("cd", g.col("color2"))
         },
-        ModType.ANAMORPHIC_STREAKS to pv("""
+        EffectType.ANAMORPHIC_STREAKS to pv("""
     float px = x + 0.5; float py = y + 0.5;
     float sum = 0.0;
     for (int i = 0; i <= 40; i++) {
@@ -404,7 +404,7 @@ float edgeAt(float px, float py, float r) {
     float4 o = pm(px, py);
     if (s > 0.003) o = screen(o, clamp(cc.rgb + s * s * 0.5, 0.0, 1.0), s);
     return out4(o);""", listOf("cc")) { bKAnaV() },
-        ModType.STARFILTER to p("""
+        EffectType.STARFILTER to p("""
     float px = x + 0.5; float py = y + 0.5;
     float len = A.z; float wid = B.x;
     float s = 0.0;
@@ -434,7 +434,7 @@ float edgeAt(float px, float py, float r) {
             setFloatUniform("pts", g.bKSpotsV())
             color4("cc", g.col("color"))
         },
-        ModType.DIFFUSION_FILTER to pv("""
+        EffectType.DIFFUSION_FILTER to pv("""
     float halo = 0.0;
     for (int i = 0; i < 24; i++) {
         float m = mod(float(i), 2.0) < 0.5 ? A.x : A.x * B.y;

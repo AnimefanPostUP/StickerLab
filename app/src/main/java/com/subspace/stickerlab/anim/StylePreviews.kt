@@ -18,15 +18,15 @@ import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.PathMotion
 import com.subspace.stickerlab.data.PathPoint
 import com.subspace.stickerlab.data.RecordedMotion
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModSpecs
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectSpecs
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TextSettings
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,8 +42,8 @@ import kotlin.math.ceil
 /**
  * The menu previews kept in the app's cache folder (one PNG strip per preview): every background
  * variation and text effect (on a sample text; the same in every project), and every other
- * effect and motion on the app's logo as a stand-in sticker (shown in the add menus until the
- * previews on the selected sticker are drawn). Settings can draw them all ahead
+ * effect and motion on the app's logo as a stand-in image (shown in the add menus until the
+ * previews on the selected image are drawn). Settings can draw them all ahead
  * ([precalculate]) and clear them ([clear]). A new app version takes over what the last one drew
  * (Settings: [com.subspace.stickerlab.data.AppSettings.keepPreviews]), or starts a fresh cache (the drawing may have changed).
  */
@@ -103,8 +103,8 @@ object StylePreviews {
     }
 
     private fun bgFile(ctx: Context, i: Int) = File(sized(ctx), "bg_$i.png")
-    private fun textFile(ctx: Context, t: ModType) = File(sized(ctx), "text_${t.name}.png")
-    private fun fxFile(ctx: Context, t: ModType) = File(sized(ctx), "fx_${t.name}.png")
+    private fun textFile(ctx: Context, t: EffectType) = File(sized(ctx), "text_${t.name}.png")
+    private fun fxFile(ctx: Context, t: EffectType) = File(sized(ctx), "fx_${t.name}.png")
     private fun motionFile(ctx: Context, n: String) = File(sized(ctx), "mo_$n.png")
 
     private fun particleFile(ctx: Context, n: String) = File(sized(ctx), "px_${n.replace(' ', '_')}.png")
@@ -122,7 +122,7 @@ object StylePreviews {
     private fun renderBg(i: Int, n: Int): List<Bitmap> {
         val bs = BgStyles
         val st = bs.get(i)
-        val spec = ModSpecs.spec(ModType.BACKGROUND)
+        val spec = EffectSpecs.spec(EffectType.BACKGROUND)
         fun p(k: String) = spec.param(k)?.default ?: 0f
         // into our own pixels, not through BgStyles.render: its frames sit in a shared cache
         // the editor draws from (and they must never be recycled)
@@ -141,10 +141,10 @@ object StylePreviews {
         text = TextSettings(text = "Hey!"),
         transform = Transform(x = 0.5f, y = 0.5f, size = 0.8f),
     )
-    private val noImages = StickerCache({ emptyMap() }) { 1 }
+    private val noImages = ImageCache({ emptyMap() }) { 1 }
 
-    private fun renderText(r: FrameRenderer, type: ModType): List<Bitmap> {
-        val doc = AnimDoc(version = 2, elements = listOf(sampleText.copy(mods = listOf(VisualMod.create(type)))))
+    private fun renderText(r: FrameRenderer, type: EffectType): List<Bitmap> {
+        val doc = AnimDoc(version = 2, elements = listOf(sampleText.copy(mods = listOf(Effect.create(type)))))
         return List(FRAMES) { i -> r.render(noImages, doc, i, FRAMES) }
     }
 
@@ -152,9 +152,9 @@ object StylePreviews {
     // ---- the sample elements of the add menus (shared with the editor) ---------------------
 
     /** Effects that need movement to show (trails, blur, bones...): drawn with a gentle hover. */
-    private val moving = setOf(ModType.TRAIL, ModType.MOTION_BLUR, ModType.AFTERIMAGE, ModType.BEND, ModType.SPEED_LINES)
+    private val moving = setOf(EffectType.TRAIL, EffectType.MOTION_BLUR, EffectType.AFTERIMAGE, EffectType.BEND, EffectType.SPEED_LINES)
     private val hover = MotionSettings(on = true, hover = Fx(on = true, amount = 0.5f, speed = 1, extra = 0.6f))
-    private val sampleRig = Rig(
+    private val sampleBones = BoneSystem(
         joints = listOf(Joint("j0", 0f, 0.22f), Joint("j1", 0f, 0f), Joint("j2", 0f, -0.22f)),
         bones = listOf(
             Bone("b0", "j0", "j1", stiffness = 0.35f, spring = 0.6f),
@@ -176,16 +176,16 @@ object StylePreviews {
         transform = el.transform.copy(x = 0.5f, y = 0.5f, size = size, scale = 1f, rotation = 0f, opacity = 1f),
     )
 
-    /** The sticker of the add-effect menu: [el] alone and centered, 15% of the frame free on each side. */
+    /** The image of the add-effect menu: [el] alone and centered, 15% of the frame free on each side. */
     fun effectBase(el: Element) = centered(el, 0.7f)
-    /** The sticker of the Add motion menu: smaller than for effects (room to move). */
+    /** The image of the Add motion menu: smaller than for effects (room to move). */
     fun motionBase(el: Element) = centered(el, 0.42f)
 
     /** [base] with effect [type] (not a text effect). */
-    fun effectElement(base: Element, type: ModType) = base.copy(
-        mods = listOf(VisualMod.create(type)),
+    fun effectElement(base: Element, type: EffectType) = base.copy(
+        mods = listOf(Effect.create(type)),
         motion = if (type in moving) hover else base.motion,
-        rig = if (type == ModType.BEND) sampleRig else base.rig,
+        boneSystem = if (type == EffectType.BEND) sampleBones else base.boneSystem,
     )
 
     /** [base] with motion [name]. */
@@ -197,7 +197,7 @@ object StylePreviews {
         },
     )
 
-    /** The picture name of the sample sticker. */
+    /** The picture name of the sample image. */
     private const val LOGO = "__stylepreview_logo"
     @Volatile private var sampleBmp: Bitmap? = null
 
@@ -230,20 +230,20 @@ object StylePreviews {
     }
 
     private val logoElement = Element(id = "stylepreviewlogo", name = "Logo", image = LOGO)
-    private fun logoSource(ctx: Context): StickerSource {
+    private fun logoSource(ctx: Context): ImageSource {
         val img = mapOf(LOGO to sample())
         val n = px(ctx)
-        return StickerCache({ img }) { el -> ceil(n * el.transform.size * 1.3f).toInt() }
+        return ImageCache({ img }) { el -> ceil(n * el.transform.size * 1.3f).toInt() }
     }
 
-    private fun renderEl(r: FrameRenderer, src: StickerSource, el: Element): List<Bitmap> = renderDoc(r, src, AnimDoc(version = 2, elements = listOf(el)))
+    private fun renderEl(r: FrameRenderer, src: ImageSource, el: Element): List<Bitmap> = renderDoc(r, src, AnimDoc(version = 2, elements = listOf(el)))
 
     /** Motion [name] on [base] (one in depth as the camera shows it). */
-    private fun renderMotion(r: FrameRenderer, src: StickerSource, base: Element, name: String): List<Bitmap> = motionElement(base, name).let { el ->
+    private fun renderMotion(r: FrameRenderer, src: ImageSource, base: Element, name: String): List<Bitmap> = motionElement(base, name).let { el ->
         DepthMotions.preview(name, el, base)?.let { renderDoc(r, src, it) } ?: renderEl(r, src, el)
     }
 
-    private fun renderDoc(r: FrameRenderer, src: StickerSource, doc: AnimDoc): List<Bitmap> {
+    private fun renderDoc(r: FrameRenderer, src: ImageSource, doc: AnimDoc): List<Bitmap> {
         return List(FRAMES) { i -> r.render(src, doc, i, FRAMES) }
     }
 
@@ -285,7 +285,7 @@ object StylePreviews {
     }
 
     /** Text effect [type]'s preview on a sample text: from the cache, or drawn now (and kept). */
-    fun text(ctx: Context, type: ModType): FrameStrip? {
+    fun text(ctx: Context, type: EffectType): FrameStrip? {
         val f = textFile(ctx, type)
         load(f, FRAMES)?.let { return it }
         val frames = runCatching { renderText(renderer(ctx), type) }.getOrNull() ?: return null
@@ -294,18 +294,18 @@ object StylePreviews {
     }
 
     /**
-     * Effects whose menu preview does not depend on the selected sticker: text effects (drawn on a
+     * Effects whose menu preview does not depend on the selected image: text effects (drawn on a
      * sample text) and the backgrounds / patterns (they fill the frame). Their cached preview is
-     * shown as it is, never drawn again on the sticker.
+     * shown as it is, never drawn again on the image.
      */
-    fun stickerFree(t: ModType) = t.isText || ModSpecs.spec(t).group == ModGroup.BACKGROUND
+    fun needsNoImage(t: EffectType) = t.isText || EffectSpecs.spec(t).group == EffectGroup.BACKGROUND
 
     /** The cached previews of the effects: text effects on the sample text, the others on the logo. */
-    fun cachedEffects(ctx: Context): Map<ModType, FrameStrip> =
-        ModType.entries.mapNotNull { t -> load(if (t.isText) textFile(ctx, t) else fxFile(ctx, t), FRAMES)?.let { t to it } }.toMap()
+    fun cachedEffects(ctx: Context): Map<EffectType, FrameStrip> =
+        EffectType.entries.mapNotNull { t -> load(if (t.isText) textFile(ctx, t) else fxFile(ctx, t), FRAMES)?.let { t to it } }.toMap()
 
-    /** A [stickerFree] effect's preview: from the cache, or drawn now (and kept). */
-    fun fixedEffect(ctx: Context, type: ModType): FrameStrip? {
+    /** A [needsNoImage] effect's preview: from the cache, or drawn now (and kept). */
+    fun fixedEffect(ctx: Context, type: EffectType): FrameStrip? {
         if (type.isText) return text(ctx, type)
         val f = fxFile(ctx, type)
         load(f, FRAMES)?.let { return it }
@@ -315,13 +315,13 @@ object StylePreviews {
     }
 
     /**
-     * One frame of effect [mod] as the menu's previews show effects: on the sample sticker (a
+     * One frame of effect [mod] as the menu's previews show effects: on the sample image (a
      * text effect on the sample text); a background alone, with nothing in front of it.
      */
-    fun variant(ctx: Context, mod: VisualMod): Bitmap? = runCatching {
-        val el = if (mod.type == ModType.BACKGROUND) Element(id = "fxthumbbg", name = "Background", kind = ElementKind.BACKGROUND)
+    fun variant(ctx: Context, mod: Effect): Bitmap? = runCatching {
+        val el = if (mod.type == EffectType.BACKGROUND) Element(id = "fxthumbbg", name = "Background", kind = ElementKind.BACKGROUND)
         else if (mod.type.isText) sampleText else effectElement(effectBase(logoElement), mod.type)
-        val src = if (mod.type.isText || mod.type == ModType.BACKGROUND) noImages else logoSource(ctx)
+        val src = if (mod.type.isText || mod.type == EffectType.BACKGROUND) noImages else logoSource(ctx)
         renderer(ctx).render(src, AnimDoc(version = 2, elements = listOf(el.copy(mods = listOf(mod)))), FRAMES / 3, FRAMES)
     }.getOrNull()
 
@@ -359,8 +359,8 @@ object StylePreviews {
         if (precalcJob?.isActive == true) return
         val ctx = ctx0.applicationContext
         precalcJob = scope.launch {
-            val texts = ModType.entries.filter { it.isText }
-            val effects = ModType.entries.filter { !it.isText }
+            val texts = EffectType.entries.filter { it.isText }
+            val effects = EffectType.entries.filter { !it.isText }
             val motions = MotionSettings.DEFAULT_ORDER
             val particles = com.subspace.stickerlab.data.ParticlePresets.names
             val total = BgStyles.size + texts.size + effects.size + motions.size + particles.size

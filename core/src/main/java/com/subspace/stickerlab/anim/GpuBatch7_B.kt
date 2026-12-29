@@ -6,12 +6,12 @@ import com.subspace.stickerlab.anim.GpuBatch7.dist
 import com.subspace.stickerlab.anim.GpuBatch7.flat
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The ports of `ext/Batch7BFx.kt`. */
 internal object GpuBatch7_B {
-    val DIST: Map<ModType, DistPort> = mapOf(
-        ModType.OIL_SLICK to dist("""
+    val DIST: Map<EffectType, DistPort> = mapOf(
+        EffectType.OIL_SLICK to dist("""
     float xx = qx * P2; float yy = qy * P2;
     float wx = loopN(xx, yy, 1.0) - 0.5;
     float wy = loopN(xx, yy, 9.0) - 0.5;
@@ -27,7 +27,7 @@ internal object GpuBatch7_B {
     o += cl(1.0 - abs(f1 - 0.5) * 14.0) * 0.16;
     o += specL(n, 30.0) * 0.5 + (1.0 - k) * (1.0 - k) * 0.1;""") { bkOilV() },
 
-        ModType.MILK_POUR to dist("""
+        EffectType.MILK_POUR to dist("""
     float fq = P1; float show = P2;
     float2 qr = float2(qx * cos(P3) + qy * sin(P3), qy * cos(P3) - qx * sin(P3)); qx = qr.x; qy = qr.y;
     float wr = nz2(qx * 3.0, qy * 1.6, 1.0) * 2.2;
@@ -46,7 +46,7 @@ internal object GpuBatch7_B {
     o *= 0.84 + 0.22 * difL(n);
     o += specL(n, 24.0) * 0.2;""", listOf("color")) { bkMilkV() },
 
-        ModType.CHOCOLATE_MELT to dist("""
+        EffectType.CHOCOLATE_MELT to dist("""
     float gl = P1; float show = P2;
     float wr = nz2(qx * 3.0, qy * 3.0, 1.0) - 0.5;
     float wr2 = loopN(qx * 2.5, qy * 2.5, 3.0) - 0.5;
@@ -69,7 +69,7 @@ internal object GpuBatch7_B {
     o += hi * float3(0.95, 0.72, 0.55);
     o += specL(n, 28.0) * gl * 0.7 * float3(1.0, 0.85, 0.72);""", listOf("color")) { bkChocV() },
 
-        ModType.CARAMEL_DRIP to dist("""
+        EffectType.CARAMEL_DRIP to dist("""
     float cover = P1; float dr = P2; float cw = P3;
     float2 eq = float2(px - A.y, py - A.z);
     float xx = P5 < 1.5 ? eq.x : eq.y; float yy = eq.y;
@@ -108,7 +108,7 @@ internal object GpuBatch7_B {
         o = to(o, sc, inside);
     }""", listOf("color")) { bkCaramelV() },
 
-        ModType.WAX_CANDLE to dist("""
+        EffectType.WAX_CANDLE to dist("""
     float gl = P1; float br = P2;
     float3 sum = float3(0.0); float sa = 0.0;
     for (int j = 0; j < 8; j++) {
@@ -136,7 +136,7 @@ internal object GpuBatch7_B {
     o += bead * cl(1.0 - abs(fract(qx * P4) - 0.33) * 9.0) * 0.22 * P3;
     o += specL(n, 14.0) * 0.16;""", listOf("color", "core")) { bkWaxV() },
 
-        ModType.ICE_CRACKED to dist("""
+        EffectType.ICE_CRACKED to dist("""
     float cell = P1; float bub = P2;
     float lw = max(0.8, S * 0.006 * P3);
     float bc = max(5.0, S * 0.1);
@@ -170,7 +170,7 @@ internal object GpuBatch7_B {
     float g2 = fract((qx + qy * 0.6) * 0.55 - kk * t) - 0.5;
     o += specL(n, 50.0) * 0.8 + (kk != 0.0 ? max(0.0, 1.0 - abs(g2) * 9.0) * 0.3 : 0.0);""", decl = EDGE) { bkIceV() },
 
-        ModType.SNOW_POWDER to dist("""
+        EffectType.SNOW_POWDER to dist("""
     float dep = P1; float grain = P2;
     float sky = 0.0; float ledge = 0.0;
     float l0 = lum(c.rgb);
@@ -191,7 +191,7 @@ internal object GpuBatch7_B {
     float ix = floor(gx * 0.5); float iy = floor(gy * 0.5);
     if (ghash(ix, iy, 5.0) < P5 && am > 0.3) o += pow(max(0.0, wave(kk * t + ghash(ix, iy, 6.0))), 6.0) * 0.6;""") { bkSnowV() },
 
-        ModType.CARDBOARD_CORRUGATED to dist("""
+        EffectType.CARDBOARD_CORRUGATED to dist("""
     float rw = P1; float torn = P2;
     float2 eq = float2(px - A.y, py - A.z);
     float xx = eq.x * cos(P3) + eq.y * sin(P3); float yy = eq.y * cos(P3) - eq.x * sin(P3);
@@ -222,7 +222,7 @@ internal object GpuBatch7_B {
     }
     o += (difL(n) - 0.6) * 0.2;""", listOf("color")) { bkCardV() },
 
-        ModType.BRICK_WALL to dist("""
+        EffectType.BRICK_WALL to dist("""
     float bh = P1; float tint = P2;
     float gap = max(1.0, bh * 0.1 * P5);
     float bw = bh * 2.1;
@@ -259,7 +259,7 @@ internal object GpuBatch7_B {
     if (kk != 0.0) o += max(0.0, 1.0 - abs(g2) * 3.5) * 0.14;
     o += (difL(n) - 0.6) * 0.22;""", listOf("color", "mortar")) { bkBrickV() },
 
-        ModType.TILE_FLOOR to dist("""
+        EffectType.TILE_FLOOR to dist("""
     float cell = P1; float chk = P2;
     float gap = max(1.0, cell * 0.055 * P4);
     float2 eq = float2(px - A.y, py - A.z); float tca = cos(P3); float tsa = sin(P3);
@@ -286,7 +286,7 @@ internal object GpuBatch7_B {
     if (gm > 0.0) o = to(o, c_color.rgb + (nz2(xx * 14.0, yy * 14.0, 3.0) - 0.5) * 0.2, gm);
     o += (difL(n) - 0.6) * 0.2;""", listOf("color")) { bkTileV() },
 
-        ModType.ASPHALT_ROAD to dist("""
+        EffectType.ASPHALT_ROAD to dist("""
     float gs = P1; float img = P2;
     float xx = (px - A.y) / gs; float yy = (py - A.z) / gs;
     float3 f; float2 at0;
@@ -316,8 +316,8 @@ internal object GpuBatch7_B {
     o += (difL(n) - 0.6) * 0.2;""", listOf("color"), VOR) { bkRoadV() },
     )
 
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.COTTON_CANDY to flat("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.COTTON_CANDY to flat("""
     float fl = P1;
     float fib = max(2.0, S * 0.018 * P2);
     float xx = px - A.y; float yy = py - A.z;

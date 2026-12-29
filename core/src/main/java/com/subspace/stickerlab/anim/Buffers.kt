@@ -4,9 +4,9 @@ import android.graphics.Bitmap
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModSpace
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectSpace
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 
 /**
  * The Buffer write / Buffer read nodes: pictures kept from one frame of the loop to the next, under
@@ -67,25 +67,25 @@ object Buffers {
             else m.graph!!.nodes.filter { !it.muted && (it.type == NodeLib.TRAIL || it.type == NodeLib.BUFFER_WRITE && it.ref.isNotBlank()) }.map { n ->
                 val only = m.copy(
                     opacity = 1f, clip = false, blend = ModBlend.REPLACE,
-                    space = if (m.space == ModSpace.PER_PARTICLE) ModSpace.SYSTEM else m.space, graph = m.graph.copy(view = n.id),
+                    space = if (m.space == EffectSpace.PER_PARTICLE) EffectSpace.SYSTEM else m.space, graph = m.graph.copy(view = n.id),
                 )
                 Write(if (n.type == NodeLib.TRAIL) trail(el.id, m.id, n.id) else n.ref, el.copy(mods = mods.subList(0, i) + only))
             }
         }
     }
 
-    private fun has(m: VisualMod, type: String) = m.on && m.type == ModType.NODE_FX && m.graph?.nodes?.any { it.type == type && !it.muted } == true
+    private fun has(m: Effect, type: String) = m.on && m.type == EffectType.NODE_FX && m.graph?.nodes?.any { it.type == type && !it.muted } == true
 
-    private fun writing(m: VisualMod) = has(m, NodeLib.BUFFER_WRITE) || has(m, NodeLib.TRAIL)
+    private fun writing(m: Effect) = has(m, NodeLib.BUFFER_WRITE) || has(m, NodeLib.TRAIL)
 
     /** The buffer a Trail node keeps for itself (its own per element, so a copied element has its own). */
     fun trail(element: String, mod: String, node: String) = "$TRAIL$element/$mod/$node"
     const val TRAIL = "\u0001trail:"
 
-    fun reads(mods: List<VisualMod>) = mods.any { m -> has(m, NodeLib.BUFFER_READ) || has(m, NodeLib.TRAIL) || m.on && m.type == ModType.MASK && m.i(com.subspace.stickerlab.data.Masks.SOURCE) == com.subspace.stickerlab.data.Masks.FROM_BUFFER }
+    fun reads(mods: List<Effect>) = mods.any { m -> has(m, NodeLib.BUFFER_READ) || has(m, NodeLib.TRAIL) || m.on && m.type == EffectType.MASK && m.i(com.subspace.stickerlab.data.Masks.SOURCE) == com.subspace.stickerlab.data.Masks.FROM_BUFFER }
 
     /** What these draw is new every frame, though no setting changes: no layer of it is kept. */
-    fun fresh(mods: List<VisualMod>) = reads(mods) || ElementNow.followed(mods)
+    fun fresh(mods: List<Effect>) = reads(mods) || ElementNow.followed(mods)
 
     fun used(doc: AnimDoc) = (doc.elements + doc.camera).any { el -> el.mods.any(::writing) }
 
@@ -118,14 +118,14 @@ object Buffers {
     val draftDrawn: Boolean get() = drew.get() == true
 
     /** [block] draws the frame at [t] of [doc] with its buffers as they are then. */
-    fun <T> during(renderer: FrameRenderer, src: StickerSource, doc: AnimDoc, t: Float, cameraView: Boolean, block: () -> T): T {
+    fun <T> during(renderer: FrameRenderer, src: ImageSource, doc: AnimDoc, t: Float, cameraView: Boolean, block: () -> T): T {
         // (inside another frame: that one's)
         if (reading.get() != null) return block()
         drew.set(false)
         if (!used(doc)) return block()
         val n = doc.output.frames.coerceAtLeast(1)
         val i = Math.floorMod(Math.round(t * n), n)
-        val store = synchronized(stores) { stores.getOrPut(Key(picture(doc), renderer.size, cameraView, (src as? StickerCache)?.generation ?: 0)) { Store(n) } }
+        val store = synchronized(stores) { stores.getOrPut(Key(picture(doc), renderer.size, cameraView, (src as? ImageCache)?.generation ?: 0)) { Store(n) } }
         val read = store.read.get(i) ?: if (renderer.draftBuffers) null else finished(store, i, renderer, src, doc, cameraView)
         val now = read ?: store.draft[Math.floorMod(i - 1, n)].orEmpty()
         drew.set(read == null)
@@ -138,7 +138,7 @@ object Buffers {
     }
 
     /** What frame [i] reads: waits for who runs the passes, or runs them. */
-    private fun finished(store: Store, i: Int, renderer: FrameRenderer, src: StickerSource, doc: AnimDoc, cameraView: Boolean): Map<String, Bitmap> {
+    private fun finished(store: Store, i: Int, renderer: FrameRenderer, src: ImageSource, doc: AnimDoc, cameraView: Boolean): Map<String, Bitmap> {
         val lock = store as Object
         synchronized(store) {
             while (true) {
@@ -160,7 +160,7 @@ object Buffers {
     }
 
     /** The passes: the frames before the first one ([history]), then round the loop; [publish] gets what each frame reads. */
-    private fun run(renderer: FrameRenderer, src: StickerSource, doc: AnimDoc, n: Int, cameraView: Boolean, publish: (Int, Map<String, Bitmap>) -> Unit) {
+    private fun run(renderer: FrameRenderer, src: ImageSource, doc: AnimDoc, n: Int, cameraView: Boolean, publish: (Int, Map<String, Bitmap>) -> Unit) {
         val r = renderer.forBuffers()
         val watch = renderer.buffersWatch
         val before = history(doc, n)

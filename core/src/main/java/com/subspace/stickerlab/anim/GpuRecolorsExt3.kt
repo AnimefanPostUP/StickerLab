@@ -5,7 +5,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.pow
@@ -40,8 +40,8 @@ float3 satk(float3 c, float l, float k) { return l + (c - l) * k; }
     /** three stops → `gp0..2` as uniforms */
     private const val G3 = "uniform float4 gp0; uniform float4 gp1; uniform float4 gp2;\n"
 
-    val RECOLORS: Map<ModType, Port> = mapOf(
-        ModType.KODA_MEMORY to rc("""
+    val RECOLORS: Map<EffectType, Port> = mapOf(
+        EffectType.KODA_MEMORY to rc("""
     float l = lum(c.rgb);
     float3 v = satk(c.rgb, l, A.y);
     v.r += max(0.0, v.r - max(v.g, v.b)) * 0.25;
@@ -49,7 +49,7 @@ float3 satk(float3 c, float l, float k) { return l + (c - l) * k; }
     v = f1Curve3(v, A.z);
     float sh = (1.0 - l) * (1.0 - l) * 0.09 * A.x;
     return f1Fin(c, v + float3(sh, sh * 0.35, -sh * 0.6), amt);""") { g -> f4("A", g.p("warmth"), g.p("sat"), g.p("contrast")) },
-        ModType.POLAROID_FADE to rc("""
+        EffectType.POLAROID_FADE to rc("""
     $D2
     float l = lum(c.rgb);
     float3 v = satk(c.rgb, l, 0.85);
@@ -62,7 +62,7 @@ float3 satk(float3 c, float l, float k) { return l + (c - l) * k; }
             val cs = F1_CASTS[g.i("cast").coerceIn(0, 3)]
             f4("B", cs[0], cs[1], cs[2]); f4("C", cs[3], cs[4], cs[5])
         },
-        ModType.DAGUERREOTYPE to rc("""
+        EffectType.DAGUERREOTYPE to rc("""
     float v0 = f1Curve(lum(c.rgb), 0.6);
     float sh = ((x + 0.5 - ctr.x) * A.y + (y + 0.5 - ctr.y) * A.z) / rad * 0.7 - A.x;
     float v = v0 + exp(-sh * sh * 4.0 * A.w) * 0.12;
@@ -76,7 +76,7 @@ float3 satk(float3 c, float l, float k) { return l + (c - l) * k; }
             f4("A", if (g.sp == 0) 9f * max(1f, wd) else (2f * g.fr(g.sp * g.t) - 1f) * (1f + max(0f, wd - 1f) * 2f), dir[0], dir[1], 1f / (wd * wd))
             color4("edgeC", g.col("edge"))
         },
-        ModType.TINTYPE to rc("""
+        EffectType.TINTYPE to rc("""
     $D2
     float v = f1Curve(pow(max(lum(c.rgb), 0.0), A.x), 0.7);
     v *= 1.0 - A.z * sm(0.3, 1.1, d2);
@@ -86,13 +86,13 @@ float3 satk(float3 c, float l, float k) { return l + (c - l) * k; }
             f4("A", 1f + g.p("crush") * 0.8f, g.p("grain") * 0.08f, g.p("vignette"))
             val tn = g.toneOf("tone", 0.8f, 0.82f, 0.85f); f4("B", tn[0], tn[1], tn[2])
         },
-        ModType.ALBUMEN_PRINT to rc("""
+        EffectType.ALBUMEN_PRINT to rc("""
     $D2
     float v = f1Curve(lum(c.rgb), A.x) * 0.92 + 0.04;
     v += (1.0 - v) * A.y * 0.85 * sm(0.15, 1.0, d2);
     float4 t0 = grad3(v, gp0, gp1, gp2);
     return f1Fin(c, t0.rgb, amt);""", G3) { g -> f4("A", g.p("contrast"), g.p("fade")); color4("gp0", g.col("shadow")); color4("gp1", g.col("mid")); color4("gp2", g.col("high")) },
-        ModType.AUTOCHROME to rc("""
+        EffectType.AUTOCHROME to rc("""
     float gx = floor(x / A.x); float gy = floor(y / A.x);
     float hh = ghash(gx, gy, 3.0);
     float3 d = hh * 3.0 < 1.0 ? dye1.rgb : (hh * 3.0 < 2.0 ? dye2.rgb : dye3.rgb);
@@ -105,7 +105,7 @@ float3 satk(float3 c, float l, float k) { return l + (c - l) * k; }
             val d2 = g.toneOf("dye2", 0.45f, 1f, 0.5f); f4("dye2", d2[0], d2[1], d2[2], 1f)
             val d3 = g.toneOf("dye3", 0.6f, 0.5f, 1f); f4("dye3", d3[0], d3[1], d3[2], 1f)
         },
-        ModType.TECHNICOLOR_3 to rc("""
+        EffectType.TECHNICOLOR_3 to rc("""
     float l = lum(c.rgb);
     float3 v = satk(c.rgb, l, A.x);
     if (A.y > 0.5) { float q = v.g * 0.6 + v.b * 0.4; v.g = q; v.b = q * 0.95; }
@@ -114,7 +114,7 @@ float3 satk(float3 c, float l, float k) { return l + (c - l) * k; }
     v.g += cy * 0.12; v.b += cy * 0.1;
     v.g += max(0.0, v.g - max(v.r, v.b)) * 0.2;
     return f1Fin(c, f1Curve3(v, A.w), amt);""") { g -> f4("A", 1f + 0.8f * g.p("punch"), b(g.i("strips") == 1), g.p("cyan"), g.p("contrast")) },
-        ModType.NEWSREEL_16 to rc("""
+        EffectType.NEWSREEL_16 to rc("""
     float v = f1Curve(lum(c.rgb) * A.x, 0.7) + 0.08;
     float px = x + 0.5;
     float3 h1 = abs(px - lnA.xyz); float3 h2 = abs(px - lnB.xyz);
@@ -129,7 +129,7 @@ float3 satk(float3 c, float l, float k) { return l + (c - l) * k; }
             f4("lnA", xs[0], xs[1], xs[2]); f4("lnB", xs[3], xs[4], xs[5]); f4("C", tn[0], tn[1], tn[2])
             f4("B", 0f, 0f, max(0.8f, 0.0008f * g.u), st.toFloat())
         },
-        ModType.EKTACHROME_BLUE to rc("""
+        EffectType.EKTACHROME_BLUE to rc("""
     $D2
     float l = lum(c.rgb);
     float3 v = c.rgb;
@@ -141,7 +141,7 @@ float3 satk(float3 c, float l, float k) { return l + (c - l) * k; }
     v = f1Curve3(v, A.z);
     v *= 1.0 - A.w * 0.8 * sm(0.2, 1.1, d2);
     return f1Fin(c, v, amt);""") { g -> f4("A", g.p("cool"), g.p("sat"), g.p("contrast"), g.p("vignette")) },
-        ModType.LOMO_BURN to rc("""
+        EffectType.LOMO_BURN to rc("""
     $D2
     float l = lum(c.rgb);
     float3 v = satk(c.rgb, l, A.x);
@@ -155,7 +155,7 @@ float3 satk(float3 c, float l, float k) { return l + (c - l) * k; }
             val cs = F1_LOMO[g.i("cast").coerceIn(0, 3)]; f4("B", cs[0], cs[1], cs[2])
             color4("cornerC", g.col("corner"))
         },
-        ModType.HOLGA_LEAK to rc("""
+        EffectType.HOLGA_LEAK to rc("""
     float dx = (x + 0.5 - ctr.x) / rad; float dy = (y + 0.5 - ctr.y) / rad;
     float along = dx * A.x + dy * A.y;
     if (B.w > 0.5) along = abs(along);
@@ -175,7 +175,7 @@ float3 satk(float3 c, float l, float k) { return l + (c - l) * k; }
             color4("leakC2", g.col("leak2"))
             color4("leakC", g.col("leak"))
         },
-        ModType.INSTAX_SNAP to rc("""
+        EffectType.INSTAX_SNAP to rc("""
     $D2
     float l = lum(c.rgb);
     float3 v = satk(c.rgb, l, A.y);
@@ -184,7 +184,7 @@ float3 satk(float3 c, float l, float k) { return l + (c - l) * k; }
     v += float3(hi + A.z * 0.08, hi * 0.95, hi - A.z * 0.12);
     v *= 1.0 - A.w * 0.8 * sm(0.2, 1.1, d2);
     return f1Fin(c, v, amt);""") { g -> f4("A", g.p("bloom"), g.p("sat"), g.p("warm"), g.p("vignette")) },
-        ModType.SEPIA_BURN to rc("""
+        EffectType.SEPIA_BURN to rc("""
     $D2
     float l = f1Curve(lum(c.rgb), A.w);
     float wt = A.y < 0.5 ? sm(0.6, 1.0, l) : (A.y < 1.5 ? sm(0.15, 1.0, d2) : 1.0 - sm(0.05, 0.5, l));
@@ -200,12 +200,12 @@ float3 satk(float3 c, float l, float k) { return l + (c - l) * k; }
             f4("A", g.p("scorch") * (if (g.sp == 0) 1f else 0.35f + 0.65f * g.pulse(g.n)), g.i("where").toFloat(), g.p("rough"), g.p("contrast"))
             f4("B", max(2f, g.rad * 0.35f))
         },
-        ModType.PLATINUM_PRINT to rc("""
+        EffectType.PLATINUM_PRINT to rc("""
     $D2
     float v = f1Curve(lum(c.rgb), A.x) * 0.94 + 0.03 + (ghash(x, y, 1.0) - 0.5) * A.y;
     v *= 1.0 - A.z * 0.8 * sm(0.2, 1.1, d2);
     return f1Fin(c, grad3(v, gp0, gp1, gp2).rgb, amt);""", G3) { g -> f4("A", g.p("contrast"), g.p("grain") * 0.18f, g.p("vignette")); color4("gp0", g.col("shadow")); color4("gp1", g.col("mid")); color4("gp2", g.col("high")) },
-        ModType.BLUEPRINT_FADE to rc("""
+        EffectType.BLUEPRINT_FADE to rc("""
     $D2
     float kq = A.x;
     if (A.y > 0.5) {
@@ -221,14 +221,14 @@ float3 satk(float3 c, float l, float k) { return l + (c - l) * k; }
             f4("A", if (g.sp == 0) 1f else g.sm(0f, 0.55f, ph) * (1f - g.sm(0.85f, 1f, ph)), if (g.sp == 0) 0f else g.i("way").toFloat(), ph, b(g.i("invert") != 0))
             f4("B", 1f - g.sm(0.85f, 1f, ph))
         },
-        ModType.REDSCALE_FILM to rc("""
+        EffectType.REDSCALE_FILM to rc("""
     float l = max(lum(c.rgb), 0.0);
     float le = l * A.y;
     float3 s3 = float3(pow(le, 0.65), pow(le, 1.5) * 0.75, pow(le, 3.2) * 0.35);
     float3 v = A.z < 0.5 ? s3 : (A.z < 1.5 ? s3.zyx : (A.z < 2.5 ? s3.yxz : s3.yzx));
     v += float3((c.r - l) * A.x, (c.g - l) * A.x * 0.5, 0.0);
     return f1Fin(c, v, amt);""") { g -> f4("A", g.p("keep"), 2f.pow(g.p("expo")), g.i("scale").toFloat()) },
-        ModType.CCD_COMPACT to rc("""
+        EffectType.CCD_COMPACT to rc("""
     $D2
     d2 *= A.z;
     float l = lum(c.rgb);

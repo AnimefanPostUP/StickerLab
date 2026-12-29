@@ -352,8 +352,9 @@ float ba_blobs(float x, float y, float p, float n, float size) {
         "Cotton candy" to "return flow(x * 0.3, y * 0.3, p, 0.5, 0.5, z, 3) * 1.5;",
         "Ink blots" to "return ba_con(fbm(x * 0.5, y * 0.5, z, 4), 2.0) + (sn(p) - 0.5) * 0.4 + (d - 0.5) * 0.4;",
         "Dust" to """
-    float xx = x * 3.0 + p; float yy = y * 3.0;
-    float mote = cellH(xx, yy, z) > 0.7 ? exp(-dotD(xx, yy, 0.2) * 14.0) : 0.0;
+    float xx = x * 3.0; float yy = y * 3.0;
+    float ph = fr(p + cellH(xx, yy, z + 5.0));
+    float mote = cellH(xx, yy, z) > 0.7 ? exp(-dotD(xx + ph, yy, 0.2) * 14.0) * cl(1.4 * abs(cos(ph * T / 2.0))) : 0.0;
     return max(mote, 0.3 * fbm(x * 0.5, y * 0.5, z, 2));""",
         "Frost" to "return pow(max(1.0 - abs(fbm(x * 1.5, y * 1.5, z, 5) * 2.0 - 1.0), 0.0), 3.0) + 0.08 * sn(p);",
         "Glitch blocks" to """

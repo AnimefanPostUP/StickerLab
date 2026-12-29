@@ -1,8 +1,8 @@
 package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.data.Element
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -34,12 +34,12 @@ class LayerHistoryTest {
         assertTrue(LayerHistory.settled("a", 19L, at = last + LayerHistory.MAX_SETTLE_MS))
     }
 
-    private val el = Element(id = "a", image = "a.png", mods = listOf(VisualMod("g", ModType.GLOW), VisualMod("o", ModType.OUTLINE)))
+    private val el = Element(id = "a", image = "a.png", mods = listOf(Effect("g", EffectType.GLOW), Effect("o", EffectType.OUTLINE)))
 
     @Test fun findsTheEditedEffect() {
         val later = el.copy(mods = listOf(el.mods[0], el.mods[1].copy(opacity = 0.5f)))
         assertEquals("o", LayerHistory.firstChangedEffect(el, later))
-        val added = el.copy(mods = el.mods + VisualMod("s", ModType.OUTLINE))
+        val added = el.copy(mods = el.mods + Effect("s", EffectType.OUTLINE))
         assertEquals("s", LayerHistory.firstChangedEffect(el, added))
         // the element itself changed: no single effect
         assertNull(LayerHistory.firstChangedEffect(el, el.copy(transform = el.transform.copy(x = 0.2f))))

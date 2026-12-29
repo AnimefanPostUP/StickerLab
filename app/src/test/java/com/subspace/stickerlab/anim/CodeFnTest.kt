@@ -3,10 +3,10 @@ package com.subspace.stickerlab.anim
 import android.graphics.RuntimeShader
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.ShaderDef
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -32,8 +32,8 @@ class CodeFnTest {
         """.trimIndent(),
     )
 
-    private fun compile(g: NodeGraph, params: Map<String, Float> = emptyMap()): Pair<NodePlan, VisualMod> {
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params)
+    private fun compile(g: NodeGraph, params: Map<String, Float> = emptyMap()): Pair<NodePlan, Effect> {
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g, params = params)
         return NodeCompiler.compile(g) { node, k -> NodePlans.prop(m, node, k) } to m
     }
 

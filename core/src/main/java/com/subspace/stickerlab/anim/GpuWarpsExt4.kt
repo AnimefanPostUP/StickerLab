@@ -4,7 +4,7 @@ import android.graphics.RuntimeShader
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.pow
@@ -32,8 +32,8 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
         f4("C", g.d4Turn(), g.p("slot"), b(g.i("invert") == 1), g.d4Soft())
     }
 
-    val MASKS: Map<ModType, Port> = mapOf(
-        ModType.SQUIRCLE_CROP to mk("""
+    val MASKS: Map<EffectType, Port> = mapOf(
+        EffectType.SQUIRCLE_CROP to mk("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     return inv(sm(-s, s, d4Box(dx * B.x + dy * B.y, dy * B.x - dx * B.y, A.z, A.x, A.y)));""") { g ->
             val r = g.d4Size() * 0.9f; val c0 = g.p("corner"); val e = if (g.sp == 0) 0f else g.pulse()
@@ -41,7 +41,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             f4("A", r, min(r, hw) * (c0 + (1f - c0) * e), hw)
             f4("B", cos(a), sin(a))
         },
-        ModType.HEX_CROP to mk("""
+        EffectType.HEX_CROP to mk("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float px = dx * A.y - dy * A.z; float py = dx * A.z + dy * A.y;
     float q = (px == 0.0 && py == 0.0) ? 0.0 : atan(px, py) / A.w;
@@ -50,7 +50,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             val ns = g.i("sides").coerceIn(3, 12); val a = -TAU / ns * g.sp * g.t - g.d4Turn()
             f4("A", g.d4Size() * cos(PIF / ns), cos(a), sin(a), TAU / ns)
         },
-        ModType.BURST_CROP to mk("""
+        EffectType.BURST_CROP to mk("""
     float dx = x - ctr.x; float dy = y - ctr.y; float d = length(float2(dx, dy));
     float ks = turnsOf(dy, dx) * A.y;
     float k = clamp(floor(ks), 0.0, A.y - 1.0); float f = ks - k;
@@ -63,7 +63,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             f4("A", g.d4Size(), g.i("spikes").coerceIn(3, 64).toFloat(), st.toFloat(), g.p("rough"))
             f4("B", g.p("inner"))
         },
-        ModType.TICKET_CROP to mk("""
+        EffectType.TICKET_CROP to mk("""
     float dx = x - B.x; float dy = y - B.y;
     float d = d4Box(dx, dy, A.x, A.y, A.w);
     float ex = abs(dx) - A.x; float fy = abs(dy) - A.y;
@@ -81,7 +81,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             f4("A", hw, hh, g.p("notch") * min(hw, hh) * 0.6f / nn.toFloat().pow(0.5f), g.p("corner") * min(hw, hh))
             f4("B", g.bounds.centerX(), g.bounds.centerY(), nn.toFloat(), g.i("at").toFloat())
         },
-        ModType.BLOB_MORPH_CROP to mk("""
+        EffectType.BLOB_MORPH_CROP to mk("""
     float dx = x - ctr.x; float dy = y - ctr.y; float d = length(float2(dx, dy));
     float th = atan(dy, dx) - A.z;
     float rr = A.x * (1.0 + A.y * (0.5 * sin(2.0 * th + B.x) + 0.3 * sin(3.0 * th + B.y) + A.w * sin(5.0 * th + B.z)));
@@ -90,7 +90,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             f4("A", g.d4Size(), g.amt * 0.3f, g.i("spin") * a, g.p("small"))
             f4("B", a + g.hash(1, 9) * TAU, -a + g.hash(2, 9) * TAU, 2f * a + g.hash(3, 9) * TAU)
         },
-        ModType.APERTURE_CROP to mk("""
+        EffectType.APERTURE_CROP to mk("""
     float dx = x - ctr.x; float dy = y - ctr.y; float d = length(float2(dx, dy));
     float a = atan(dy, dx) - A.w;
     float ang = (fract(a / A.z) - 0.5) * A.z;
@@ -100,7 +100,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             val rr = g.d4Size() * open
             f4("A", rr, rr * cos(PIF / nb), TAU / nb, (1f - open) * g.p("twist") + g.d4Turn())
         },
-        ModType.KEYHOLE_SHADOW to mk("""
+        EffectType.KEYHOLE_SHADOW to mk("""
     float2 q = float2(x, y) - A.xy;
     float dx = q.x * cos(C.x) + q.y * sin(C.x); float qy = A.y - q.x * sin(C.x) + q.y * cos(C.x); float ey = qy - A.z;
     float dc = A.w - length(float2(dx, ey));
@@ -114,8 +114,8 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
         },
     )
 
-    val PORTS: Map<ModType, Port> = mapOf(
-        ModType.BARBER_TWIST to Port("""
+    val PORTS: Map<EffectType, Port> = mapOf(
+        EffectType.BARBER_TWIST to Port("""
     float xn = (x - A.y) / A.z;
     if (abs(xn) < 1.0) {
         float uu = asin(xn) / (PI * 0.5);
@@ -128,7 +128,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             f4("A", bw, g.bounds.centerX(), bw * 0.5f, g.i("stripes").coerceAtLeast(1).toFloat())
             f4("B", g.amt * 0.04f * g.u, g.p("slope"))
         },
-        ModType.GRAVITY_WELL to Port("""
+        EffectType.GRAVITY_WELL to Port("""
     float dx = x - A.x; float dy = y - A.y;
     float gw = exp(-(dx * dx + dy * dy) / (A.z * A.z));
     float f = 1.0 + A.w * gw;
@@ -138,7 +138,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             f4("A", g.cx + 0.35f * g.rad * pk * roamX(route, at), g.cy + 0.35f * g.rad * pk * roamY(route, at),
                 ((0.2f + 0.6f * g.p("size")) * g.rad).coerceAtLeast(2f), g.amt * 1.5f)
         },
-        ModType.REPEL_FIELD to Port("""
+        EffectType.REPEL_FIELD to Port("""
     float dx = x - A.x; float dy = y - A.y; float r = shapeLen(dx, dy, B.x);
     float gw = exp(-r * r / (A.z * A.z));
     float rs = r - A.w * gw;
@@ -149,7 +149,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             f4("A", g.cx + 0.4f * g.rad * pk * roamX(route, a), g.cy + 0.3f * g.rad * pk * roamY(route, a), rf, g.amt * 0.7f * rf)
             f4("B", g.i("shape").toFloat())
         },
-        ModType.TUG_OF_WAR to Port("""
+        EffectType.TUG_OF_WAR to Port("""
     bool vert = B.z > 0.5;
     float pa = vert ? y : x; float pb = vert ? x : y;
     float an = (pa - A.x) / A.z;
@@ -163,7 +163,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             f4("A", ca, cb, ha, g.amt * 0.3f * ha)
             f4("B", lp, rp, b(vert), 0.3f * g.p("thin") * g.amt * (lp + rp) * 0.5f)
         },
-        ModType.CINCH_WAIST to Port("""
+        EffectType.CINCH_WAIST to Port("""
     float yn = (y - ctr.y) / A.x;
     float g0 = exp(-yn * yn);
     float sc = max(0.2, 1.0 - A.y * g0 + 0.5 * A.y * (exp(-(yn - 1.6) * (yn - 1.6)) + exp(-(yn + 1.6) * (yn + 1.6))));
@@ -171,7 +171,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
     o.w = -0.15 * A.y * g0;""") { g ->
             f4("A", ((0.15f + 0.6f * g.p("size")) * g.rad).coerceAtLeast(2f), g.amt * 0.45f * g.pulse() * (if (g.i("flip") == 1) -1f else 1f))
         },
-        ModType.VERTIGO_WARP to Port("""
+        EffectType.VERTIGO_WARP to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y; float r = shapeLen(dx, dy, A.z);
     if (r > 0.01 && r < A.x) {
         float q = r / A.x; float rs = A.x * pow(q, 1.0 + A.y);
@@ -180,7 +180,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
     }""") { g ->
             f4("A", g.rad * 1.3f * g.p("reach"), (g.amt * 0.8f * sin(TAU * g.sp * g.t)).coerceIn(-0.6f, 0.9f), g.i("shape").toFloat())
         },
-        ModType.BREATHING_GRID to Port("""
+        EffectType.BREATHING_GRID to Port("""
     float gx = (x - ctr.x) / A.x + 0.5; float gy = (y - ctr.y) / A.x + 0.5;
     float ix = floor(gx); float iy = floor(gy);
     float lx = (gx - ix) * 2.0 - 1.0; float ly = (gy - iy) * 2.0 - 1.0;
@@ -193,7 +193,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             f4("A", ((0.15f + 0.5f * g.p("size")) * g.rad).coerceAtLeast(4f),
                 g.amt * 0.9f * (if (g.sp == 0) 1f else sin(TAU * g.sp * g.t)), b(g.i("alt") == 1))
         },
-        ModType.INSIDE_OUT to Port("""
+        EffectType.INSIDE_OUT to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y; float r = shapeLen(dx, dy, A.z);
     if (r < 0.5) o.z = 0.0;
     else {
@@ -205,14 +205,14 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             val e = g.amt * g.pulse()
             f4("A", ((0.3f + 0.7f * g.p("size")) * g.rad).coerceAtLeast(2f), e, g.i("shape").toFloat(), Math.toRadians(g.p("twist").toDouble()).toFloat() * e)
         },
-        ModType.POLAR_SLIDE to Port("""
+        EffectType.POLAR_SLIDE to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y; float r = shapeLen(dx, dy, A.z);
     float ph = T * (r / A.x - A.w * sp * t);
     o.xy = turn(dx, dy, A.y * sin(ph));
     o.w = 0.1 * amt * cos(ph);""") { g ->
             f4("A", ((0.1f + 0.6f * g.p("size")) * g.rad).coerceAtLeast(2f), g.amt * 0.6f, g.i("shape").toFloat(), if (g.i("dir") == 1) -1f else 1f)
         },
-        ModType.TINY_PLANET_SPIN to Port("""
+        EffectType.TINY_PLANET_SPIN to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
     float uu = fract((turnsOf(dy, dx) + A.w) * B.x); if (B.y > 0.5) uu = 1.0 - abs(2.0 * uu - 1.0);
     float px = bnd.x + uu * A.x; float py = B.z > 0.5 ? bnd.y + r / A.z * A.y : bnd.w - r / A.z * A.y;
@@ -221,7 +221,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
                 ((0.6f + 0.8f * g.p("size")) * g.rad).coerceAtLeast(2f), g.sp * g.t + g.p("angle") / 360f)
             f4("B", g.i("repeat").coerceAtLeast(1).toFloat(), b(g.i("mirror") == 1), b(g.i("inv") == 1))
         },
-        ModType.SQUARE_CIRCLE_WARP to Port("""
+        EffectType.SQUARE_CIRCLE_WARP to Port("""
     float nx = (x - ctr.x) / A.x; float ny = (y - ctr.y) / A.y;
     float m = max(abs(nx), abs(ny));
     if (m > 0.0001) {
@@ -230,7 +230,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
     }""") { g ->
             f4("A", (g.bounds.width() * 0.5f).coerceAtLeast(1f), (g.bounds.height() * 0.5f).coerceAtLeast(1f), g.amt * g.cl(g.pulse() / (1f - g.p("hold"))), g.i("to").toFloat())
         },
-        ModType.LIQUIFY_BRUSH to Port("""
+        EffectType.LIQUIFY_BRUSH to Port("""
     float2 e0 = float2(x, y) - A.xy; float2 e1 = float2(x, y) - B.xy;
     float f0 = exp(-dot(e0, e0) * C.x); float f1 = exp(-dot(e1, e1) * C.x);
     o.xy = float2(x, y) - A.zw * f0 - B.zw * f1;""") { g ->
@@ -239,7 +239,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             f4("B", q[4], q[5], q[6], q[7])
             f4("C", q[8])
         },
-        ModType.MARIONETTE_WARP to Port("""
+        EffectType.MARIONETTE_WARP to Port("""
     float bw = max(bnd.z - bnd.x, 1.0); float bh = bnd.w - bnd.y;
     float inv = 1.0 / (B.w * B.w);
     float dy = 0.0;
@@ -264,7 +264,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             f4("B", hs[4], hs[5], ns.toFloat(), (bw / ns * 0.8f).coerceAtLeast(2f))
             f4("C", g.p("height"))
         },
-        ModType.SOFT_BODY_WOBBLE to Port("""
+        EffectType.SOFT_BODY_WOBBLE to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float rn = min(length(float2(dx, dy)) / rad, 2.0);
     float tau = t - A.y * rn;
@@ -273,7 +273,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
     o.y = y + A.x * abs(sin(PI * sp * tau));""") { g ->
             f4("A", g.amt * 0.25f * g.rad, g.p("lag") * 0.25f, g.amt * 0.12f * g.p("squash"))
         },
-        ModType.GUMMY_CORNERS to Port("""
+        EffectType.GUMMY_CORNERS to Port("""
     float inv = B.x;
     float2 p = float2(x, y);
     float2 c0 = p - bnd.xy; float2 c1 = p - bnd.zy; float2 c2 = p - bnd.zw; float2 c3 = p - bnd.xw;
@@ -292,7 +292,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
                 d4Gum(g.fr(q + if (turn) 0.5f else 0f), sn) * ll * d4Corner(which, 2), d4Gum(g.fr(q + if (turn) 0.75f else 0f), sn) * ll * d4Corner(which, 3))
             f4("B", 1f / (sg * sg), bw / dl, bh / dl)
         },
-        ModType.SCANLINE_SHEAR_BURST to Port("""
+        EffectType.SCANLINE_SHEAR_BURST to Port("""
     float gy = (y - bnd.y) / A.x; float bi = floor(gy);
     if (ghash(bi, A.z, 3.0) < B.x) {
         float dir = ghash(bi, A.z, 5.0) * 2.0 - 1.0;

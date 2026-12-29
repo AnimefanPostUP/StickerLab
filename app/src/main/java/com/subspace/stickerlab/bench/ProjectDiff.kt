@@ -5,9 +5,9 @@ import android.graphics.Bitmap
 import com.subspace.stickerlab.anim.Drawing
 import com.subspace.stickerlab.anim.FrameRenderer
 import com.subspace.stickerlab.anim.GpuFx
-import com.subspace.stickerlab.anim.StickerCache
+import com.subspace.stickerlab.anim.ImageCache
 import com.subspace.stickerlab.data.LabStore
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import java.io.File
 import kotlin.math.ceil
 
@@ -34,7 +34,7 @@ private fun compare(dir: File, name: String, px: Int, found: MutableList<Found>,
     val doc = LabStore.loadDoc(dir)
     val names = (LabStore.images(dir) + doc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
     val images = names.mapNotNull { n -> runCatching { n to LabStore.loadImage(dir, n) }.getOrNull() }.toMap()
-    val src = StickerCache({ images }) { el -> ceil(px * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
+    val src = ImageCache({ images }) { el -> ceil(px * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.25f).toInt() }
     val n = doc.output.frames.coerceAtLeast(1)
     val count = minOf(n, FRAMES)
     val was = Drawing.now()
@@ -115,7 +115,7 @@ fun projectDifferences(context: Context): List<DebugSuite.Case> {
         val times = seen.merge(title, 1, Int::plus)!!
         val name = if (times > 1) "$title ($times)" else title
         val doc = runCatching { LabStore.loadDoc(d) }.getOrNull()
-        val tendrils = doc != null && (doc.elements.filter { it.visible }.flatMap { it.mods } + doc.camera.mods).any { it.on && it.type == ModType.SHADOW_TENDRILS }
+        val tendrils = doc != null && (doc.elements.filter { it.visible }.flatMap { it.mods } + doc.camera.mods).any { it.on && it.type == EffectType.SHADOW_TENDRILS }
         SIZES.map { px -> DebugSuite.Case("$name: ${px}px") { compare(d, name, px, found) } } +
             // always on the GPU: the same in both of the lines above
             if (tendrils) SIZES.map { px -> DebugSuite.Case("Shadow tendrils, CPU and GPU, $name: ${px}px") { compare(d, name, px, found, tendrils = true) } } else emptyList()

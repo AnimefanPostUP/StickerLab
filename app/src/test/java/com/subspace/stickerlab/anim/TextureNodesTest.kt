@@ -7,9 +7,9 @@ import android.graphics.PointF
 import android.graphics.RectF
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,16 +26,16 @@ import java.io.File
 class TextureNodesTest {
     private val size = 72
 
-    private fun fx(def: NodeDef, out: Sock, params: Map<String, Float> = emptyMap(), last: String = "color") = VisualMod("m", ModType.NODE_FX, graph = NodeGraph(
+    private fun fx(def: NodeDef, out: Sock, params: Map<String, Float> = emptyMap(), last: String = "color") = Effect("m", EffectType.NODE_FX, graph = NodeGraph(
         nodes = listOf(GNode("n", def.id), GNode("o", NodeLib.OUTPUT)), links = listOf(GLink("n", out.key, "o", last)),
     ), params = params.mapKeys { "n.${it.key}" })
 
-    private fun render(m: VisualMod, t: Float, size: Int = this.size): IntArray {
+    private fun render(m: Effect, t: Float, size: Int = this.size): IntArray {
         val src = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) }
         val s = size.toFloat()
-        val ctx = ModContext(size, size, t, s, BitmapLayer(src), PointF(s / 2, s / 2), s / 2, RectF(0f, 0f, s, s))
+        val ctx = EffectContext(size, size, t, s, BitmapLayer(src), PointF(s / 2, s / 2), s / 2, RectF(0f, 0f, s, s))
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        ModRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
+        EffectRenderer(size, size).apply(listOf(m), ctx).draw(Canvas(out), 0f, 0f, null)
         return IntArray(size * size).also { out.getPixels(it, 0, size, 0, 0, size, size) }
     }
 

@@ -4,7 +4,7 @@ import android.graphics.RuntimeShader
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -33,8 +33,8 @@ float4 hexAt(float px, float py, float cs) {
         set(this, WipeViewAgsl.set(this, g))
     }
 
-    val MASKS: Map<ModType, Port> = mapOf(
-        ModType.TRIANGLE_WIPE to wipe("""
+    val MASKS: Map<EffectType, Port> = mapOf(
+        EffectType.TRIANGLE_WIPE to wipe("""
     float gx = (x - ctr.x) / B.x; float gy = (y - ctr.y) / B.x;
     float ix = floor(gx); float iy = floor(gy);
     float lx = gx - ix; float ly = gy - iy;
@@ -44,7 +44,7 @@ float4 hexAt(float px, float py, float cs) {
     float q = clamp((f - (B.y < 0.5 ? ghash(ix, jd, 0.0) : startAt(B.y, ctr.x + (ix + 0.5) * B.x, ctr.y + (iy + 0.5) * B.x)) * 0.6) / 0.4, 0.0, 1.0);
     float bary = min(lx, min(ly, 1.0 - lx - ly)) * 3.0;
     return sm(-s, s, (bary - (1.0 - q) * 1.05) * B.x * 0.3 + (wo.z > 0.5 ? s * q : 0.0));""") { g -> f4("B", (0.05f + g.p("size") * 0.25f) * g.u, g.i("order").toFloat()) },
-        ModType.HEX_BLOOM_WIPE to wipe("""
+        EffectType.HEX_BLOOM_WIPE to wipe("""
     float dx0 = x - ctr.x; float dy0 = y - ctr.y;
     float2 qr = hexAt(dx0, dy0, B.x).xy;
     float hx = B.x * 1.7320508 * (qr.x + qr.y * 0.5); float hy = B.x * 1.5 * qr.y;
@@ -53,27 +53,27 @@ float4 hexAt(float px, float py, float cs) {
     float delay = B.z < 0.5 ? clamp(length(float2(hx, hy)) / B.y, 0.0, 1.0) : (B.z > 1.5 && B.z < 2.5 ? ghash(qr.x, qr.y, 0.0) : startAt(B.z, ctr.x + hx, ctr.y + hy));
     float q = clamp(f * 1.6 - delay * 0.6, 0.0, 1.0);
     return sm(-s, s, (q * 1.05 - norm) * B.x * 0.8);""") { g -> f4("B", (0.06f + g.p("size") * 0.25f) * g.u, g.rad * 2.2f, g.i("order").toFloat()) },
-        ModType.PLUS_WIPE to wipe("""
+        EffectType.PLUS_WIPE to wipe("""
     float lx = abs(fract((x - ctr.x) / B.x) - 0.5); float ly = abs(fract((y - ctr.y) / B.x) - 0.5);
     float q = B.y < 0.5 ? f : clamp(f * 1.6 - startAt(B.y, ctr.x + (floor((x - ctr.x) / B.x) + 0.5) * B.x, ctr.y + (floor((y - ctr.y) / B.x) + 0.5) * B.x) * 0.6, 0.0, 1.0);
     return sm(-s, s, (q * 0.52 - min(lx, ly)) * B.x);""") { g -> f4("B", (0.06f + g.p("size") * 0.3f) * g.u, g.i("order").toFloat()) },
-        ModType.SLAT_CROSSFADE to wipe("""
+        EffectType.SLAT_CROSSFADE to wipe("""
     float k = floor((x - ctr.x) / B.x);
     return smoothstep(0.0, 1.0, clamp((f - (B.y < 0.5 ? ghash(k, 0.0, 0.0) : startAt(B.y, ctr.x + (k + 0.5) * B.x, ctr.y)) * (1.0 - B.z)) / B.z, 0.0, 1.0));""") { g -> f4("B", (0.03f + g.p("size") * 0.2f) * g.u, g.i("order").toFloat(), g.p("fade").coerceIn(0.05f, 1f)) },
-        ModType.RADIAL_FAN_WIPE to wipe("""
+        EffectType.RADIAL_FAN_WIPE to wipe("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float r = max(length(float2(dx, dy)), 1.0);
     float a = (B.z > 0.5 ? 1.0 - turnsOf(dy, dx) : turnsOf(dy, dx)) + B.y + (1.0 - f) * 0.15;
     float lf = fract((a + r * B.w) * B.x);
     return sm(-s, s, (f - lf) / B.x * T * r * 0.5);""") { g -> f4("B", g.i("blades").coerceAtLeast(1).toFloat(), g.p("angle") / 360f, b(g.i("spin") == 1), g.p("curve") * 0.3f / g.rad) },
-        ModType.RING_WIPE to wipe("""
+        EffectType.RING_WIPE to wipe("""
     float rw = rad * 2.2 / B.x;
     float d = shapeLen(x - ctr.x, y - ctr.y, B.y) / rw;
     float k = floor(d);
     float q = clamp(f * 1.6 - (k / B.x) * 0.6, 0.0, 1.0);
     if (q >= 0.999) return 1.0;
     return sm(-s, s, (q - (d - k)) * rw);""") { g -> f4("B", g.i("rings").coerceAtLeast(1).toFloat(), g.i("shape").toFloat()) },
-        ModType.SPIRAL_ARMS_WIPE to wipe("""
+        EffectType.SPIRAL_ARMS_WIPE to wipe("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float d = length(float2(dx, dy));
     float dn = clamp(d / B.z, 0.0, 1.0);
@@ -84,7 +84,7 @@ float4 hexAt(float px, float py, float cs) {
             f4("C", b(g.i("spin") == 1))
             f4("B", g.i("arms").coerceAtLeast(1).toFloat(), g.p("twist"), g.rad * 2.2f, (1f - g.rev.first) * g.p("swirl"))
         },
-        ModType.DIAG_STRIPE_WIPE to wipe("""
+        EffectType.DIAG_STRIPE_WIPE to wipe("""
     float al = (x - ctr.x) * B.x + (y - ctr.y) * B.y;
     float ac = -(x - ctr.x) * B.y + (y - ctr.y) * B.x;
     float k = floor(ac / B.z);
@@ -97,7 +97,7 @@ float4 hexAt(float px, float py, float cs) {
             f4("B", cos(a).toFloat(), sin(a).toFloat(), (0.05f + g.p("size") * 0.25f) * g.u, g.rad * 1.25f)
             f4("C", g.i("sides").toFloat(), g.p("stagger") * 1.5f)
         },
-        ModType.BOWTIE_WIPE to wipe("""
+        EffectType.BOWTIE_WIPE to wipe("""
     float ax = abs(B.x > 0.5 ? y - ctr.y : x - ctr.x); float ay = abs(B.x > 0.5 ? x - ctr.x : y - ctr.y);
     float r = max(length(float2(ax, ay)), 1.0);
     if (B.y > 2.5) {
@@ -105,7 +105,7 @@ float4 hexAt(float px, float py, float cs) {
         return sm(-s, s, (f * 0.5 - abs(fract(th * B.y / T + 0.5) - 0.5)) * T / B.y * r);
     }
     return sm(-s, s, (f * T * 0.25 - atan(ay, ax)) * r);""") { g -> f4("B", b(g.i("dir") == 1), g.i("wings").coerceAtLeast(2).toFloat()) },
-        ModType.LENS_IRIS_WIPE to wipe("""
+        EffectType.LENS_IRIS_WIPE to wipe("""
     float sector = T / B.x;
     float rot = B.y + (1.0 - f) * B.z;
     float dx = x - ctr.x; float dy = y - ctr.y;
@@ -115,7 +115,7 @@ float4 hexAt(float px, float py, float cs) {
     return sm(-s, s, f * rad * 1.6 - r * cos(ang));""") { g ->
             f4("B", g.i("blades").coerceAtLeast(3).toFloat(), Math.toRadians(g.p("angle").toDouble()).toFloat(), g.p("spin"))
         },
-        ModType.VENETIAN_SPIN to wipe("""
+        EffectType.VENETIAN_SPIN to wipe("""
     float iy = floor((y - ctr.y) / B.x);
     float key = ghash(iy, 0.0, 0.0);
     if (B.y > 2.5) key = f;
@@ -126,7 +126,7 @@ float4 hexAt(float px, float py, float cs) {
     float vis = sin(q * T * 0.25);
     float ly = abs(fract((y - ctr.y) / B.x) - 0.5) * 2.0;
     return sm(-s, s, (vis - ly) * B.x * 0.5);""") { g -> f4("B", (0.04f + g.p("size") * 0.25f) * g.u, g.i("order").toFloat()) },
-        ModType.STAIRCASE_WIPE to wipe("""
+        EffectType.STAIRCASE_WIPE to wipe("""
     float gx = (x - bnd.x) / B.x; float gy = (y - bnd.y) / B.x;
     float ix = floor(gx); float iy = floor(gy);
     float key = (ix + (B.y - 1.0 - iy)) / B.z;
@@ -137,17 +137,17 @@ float4 hexAt(float px, float py, float cs) {
             val ny = ceil(g.bounds.height() / cs) + 1f; val nx = ceil(g.bounds.width() / cs) + 1f
             f4("B", cs, ny, (nx + ny).coerceAtLeast(1f))
         },
-        ModType.SQUARE_FILL to wipe("""
+        EffectType.SQUARE_FILL to wipe("""
     float ix = floor((x - ctr.x) / B.x); float iy = floor((y - ctr.y) / B.x);
     float key = ghash(ix, iy, 0.0);
     if (B.y > 0.5) key = startAt(B.y, ctr.x + (ix + 0.5) * B.x, ctr.y + (iy + 0.5) * B.x) * 0.8 + key * 0.2;
     if (B.z > 0.01) return clamp((f * (1.0 + B.z) - key) / B.z, 0.0, 1.0);
     return key < f ? 1.0 : 0.0;""") { g -> f4("B", (0.04f + g.p("size") * 0.25f) * g.u, g.i("order").toFloat(), g.p("fade")) },
-        ModType.DOT_GRID_WIPE to wipe("""
+        EffectType.DOT_GRID_WIPE to wipe("""
     float lx = (fract((x - ctr.x) / B.x) - 0.5) * B.x; float ly = (fract((y - ctr.y) / B.x) - 0.5) * B.x;
     float q = B.z < 0.5 ? f : clamp(f * 1.6 - startAt(B.z, x - lx, y - ly) * 0.6, 0.0, 1.0);
     return sm(-s, s, q * 0.8 * B.x - shapeLen(lx, ly, B.y));""") { g -> f4("B", (0.05f + g.p("size") * 0.25f) * g.u, g.i("shape").toFloat(), g.i("order").toFloat()) },
-        ModType.BRICK_WIPE to wipe("""
+        EffectType.BRICK_WIPE to wipe("""
     float rb = floor((bnd.w - y) / B.x);
     float key = clamp(rb / B.z, 0.0, 1.0);
     float q = clamp(f * 1.5 - key * 0.5, 0.0, 1.0);
@@ -158,7 +158,7 @@ float4 hexAt(float px, float py, float cs) {
             val rh = (0.04f + g.p("size") * 0.2f) * g.u
             f4("B", rh, rh * g.p("long"), max(g.bounds.height() / rh, 1f))
         },
-        ModType.COMIC_PANEL_WIPE to wipe("""
+        EffectType.COMIC_PANEL_WIPE to wipe("""
     float xs = (x - ctr.x) + (y - ctr.y) * B.y + B.z * 0.5;
     float k = clamp(floor(xs / B.w), 0.0, B.x - 1.0);
     float key = k / B.x;
@@ -180,7 +180,7 @@ float4 hexAt(float px, float py, float cs) {
             f4("B", np.toFloat(), tn, width, width / np)
             f4("C", g.i("sides").toFloat(), g.p("gap"), g.i("order").toFloat())
         },
-        ModType.CRESCENT_WIPE to wipe("""
+        EffectType.CRESCENT_WIPE to wipe("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float ex = x - B.z; float ey = y - B.w;
     return sm(-s, s, min(B.x - length(float2(dx, dy)), length(float2(ex, ey)) - B.y));""") { g ->
@@ -189,11 +189,11 @@ float4 hexAt(float px, float py, float cs) {
             val ra = f * g.rad * 2.1f; val k = 1f - f; val rb = ra * g.p("bite") * k; val sh = g.p("shift")
             f4("B", ra, rb, g.cx + ca * ra * sh * k * 1.6f, g.cy + sa * ra * sh * k * 1.6f)
         },
-        ModType.SUNRISE_WIPE to wipe("""
+        EffectType.SUNRISE_WIPE to wipe("""
     float dx = x - ctr.x; float dy = y - bnd.w;
     float r = B.x * (1.0 + B.y * (1.0 - f) * cos(atan(dy, dx) * B.z));
     return sm(-s, s, r - length(float2(dx, dy)));""") { g -> f4("B", g.rev.first * g.rad * 2.3f, g.p("ray"), g.i("count").toFloat()) },
-        ModType.HEARTBEAT_WIPE to wipe("""
+        EffectType.HEARTBEAT_WIPE to wipe("""
     float r = B.x;
     if (r < 1.0) return 0.0;
     float nx = (x - ctr.x) / r * 1.2; float ny = -(y - ctr.y) / r * 1.2 + 0.15;
@@ -208,7 +208,7 @@ float4 hexAt(float px, float py, float cs) {
             val prog = g.cl((k + rise) / nb - recoil / nb * nb * 0.2f)
             f4("B", prog * g.rad * 2.1f)
         },
-        ModType.WEDGE_FAN_WIPE to wipe("""
+        EffectType.WEDGE_FAN_WIPE to wipe("""
     float dx = x - ctr.x; float dy = y - ctr.y;
     float r = max(length(float2(dx, dy)), 1.0);
     float a = (B.z > 0.5 ? 1.0 - turnsOf(dy, dx) : turnsOf(dy, dx)) + B.y;

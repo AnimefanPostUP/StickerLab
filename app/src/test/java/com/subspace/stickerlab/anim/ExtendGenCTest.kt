@@ -16,11 +16,11 @@ import kotlin.math.abs
 class ExtendGenCTest {
     private val frames = 12
 
-    private fun shot(m: VisualMod, f: Int): IntArray {
+    private fun shot(m: Effect, f: Int): IntArray {
         val d = AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = frames), elements = listOf(
             Element(id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), transform = Transform(x = 0.5f, y = 0.5f, size = 0.4f), mods = listOf(m)),
         ))
-        val b = FrameRenderer(96, allowGpu = false).render(StickerSource { null }, d, f, frames)
+        val b = FrameRenderer(96, allowGpu = false).render(ImageSource { null }, d, f, frames)
         return IntArray(96 * 96).also { b.getPixels(it, 0, 96, 0, 0, 96, 96) }
     }
 
@@ -226,9 +226,9 @@ class ExtendGenCTest {
     ) + CamLooks.TYPES.map { "${it.name}:exposure,warmth,color,grainSize" }
 
     /** The effect as added, and under each mode of its other choices and switches (some settings only count in one). */
-    private fun bases(type: ModType, key: String): List<VisualMod> {
-        val plain = VisualMod.create(type)
-        val modes = ModSpecs.spec(type).params.filter { it.key != key && (it.options.isNotEmpty() || it.key == "rainbow") }
+    private fun bases(type: EffectType, key: String): List<Effect> {
+        val plain = Effect.create(type)
+        val modes = EffectSpecs.spec(type).params.filter { it.key != key && (it.options.isNotEmpty() || it.key == "rainbow") }
         // the grain has a size once there is some
         if (key == "grainSize") return listOf(plain.copy(params = plain.params + ("grain" to 1f)))
         return listOf(plain) + modes.flatMap { p ->
@@ -237,9 +237,9 @@ class ExtendGenCTest {
         }
     }
 
-    private fun changes(base: VisualMod, key: String): List<VisualMod> {
+    private fun changes(base: Effect, key: String): List<Effect> {
         if (key.startsWith("col:")) return listOf(base.copy(colors = base.colors + (key.removePrefix("col:") to 0xFF12D36B.toInt())))
-        val p = ModSpecs.spec(base.type).param(key)!!
+        val p = EffectSpecs.spec(base.type).param(key)!!
         val values = if (p.options.isNotEmpty()) p.options.indices.map { it.toFloat() } else listOf(p.max, p.min, (p.min + p.max) / 2f)
         return values.filter { it != p.default }.map { base.copy(params = base.params + (key to it)) }
     }
@@ -248,7 +248,7 @@ class ExtendGenCTest {
         val dead = mutableListOf<String>()
         for (row in added) {
             val (name, keys) = row.split(":", limit = 2)
-            val type = ModType.valueOf(name)
+            val type = EffectType.valueOf(name)
             for (key in keys.split(",")) {
                 // black & white has no color to boost
                 if (key == "color" && CamLooks.LOOKS[type]?.mono == true) continue
@@ -264,15 +264,15 @@ class ExtendGenCTest {
     /** The choices that got more options: each one looks unlike those before it at some frame. */
     @Test fun addedOptionsDiffer() {
         val choices = listOf(
-            ModType.SPOT_WATCHTOWER to "from", ModType.SPOT_SWEEP to "dir", ModType.LASER_BLAST to "dir",
-            ModType.SNAKE_CHAIN to "path", ModType.COPY_WALL to "side", ModType.TUMBLE_COPIES to "dir",
-            ModType.FRIDGE_LIGHT to "side", ModType.AQUARIUM_GLOW to "side", ModType.DESK_LAMP to "side",
-            ModType.LED_CURTAIN to "pattern",
+            EffectType.SPOT_WATCHTOWER to "from", EffectType.SPOT_SWEEP to "dir", EffectType.LASER_BLAST to "dir",
+            EffectType.SNAKE_CHAIN to "path", EffectType.COPY_WALL to "side", EffectType.TUMBLE_COPIES to "dir",
+            EffectType.FRIDGE_LIGHT to "side", EffectType.AQUARIUM_GLOW to "side", EffectType.DESK_LAMP to "side",
+            EffectType.LED_CURTAIN to "pattern",
         )
         val same = mutableListOf<String>()
         for ((type, key) in choices) {
-            val shots = ModSpecs.spec(type).param(key)!!.options.indices.map { v ->
-                val m = VisualMod.create(type).let { it.copy(params = it.params + (key to v.toFloat())) }
+            val shots = EffectSpecs.spec(type).param(key)!!.options.indices.map { v ->
+                val m = Effect.create(type).let { it.copy(params = it.params + (key to v.toFloat())) }
                 intArrayOf(1, 3, 5, 9).flatMap { f -> shot(m, f).asList() }
             }
             for (a in shots.indices) for (b in a + 1 until shots.size) if (shots[a] == shots[b]) same += "$type.$key $a=$b"
@@ -284,8 +284,8 @@ class ExtendGenCTest {
         val broken = mutableListOf<String>()
         for (row in added) {
             val (name, keys) = row.split(":", limit = 2)
-            val type = ModType.valueOf(name)
-            var m = VisualMod.create(type)
+            val type = EffectType.valueOf(name)
+            var m = Effect.create(type)
             for (key in keys.split(",")) m = changes(m, key).firstOrNull() ?: m
             val a = shot(m, 0); val b = shot(m, frames)
             // (a whole loop later may round a pixel differently)

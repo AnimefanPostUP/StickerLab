@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * One of the shapes a particle is put together from ([Element.particleLayers], see [ParticleStack]). The one with the
- * empty [id] is the system's own shape: which one that is (its shape, spritesheet or sticker) is in the system's settings.
+ * empty [id] is the system's own shape: which one that is (its shape, spritesheet or image) is in the system's settings.
  */
 @Serializable
 data class ParticleLayer(
@@ -115,9 +115,9 @@ object ParticleStack {
 
     /** Shape [l] of [el] as one with a name of its own. */
     private fun named(el: Element, l: ParticleLayer, id: String): ParticleLayer {
-        // (the system's own shape is in its settings; a sticker's picture there is only one)
+        // (the system's own shape is in its settings; an image's picture there is only one)
         val own = l.id.isEmpty()
-        val shape = if (own) el.particle("shape").toInt().let { if (it == ParticleSpecs.SHAPE_STICKER) 0 else it } else l.shape
+        val shape = if (own) el.particle("shape").toInt().let { if (it == ParticleSpecs.SHAPE_IMAGE) 0 else it } else l.shape
         return l.copy(id = id, shape = shape, anim = if (own) el.particle("anim").toInt() else l.anim)
     }
 

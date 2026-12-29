@@ -8,7 +8,7 @@ package com.subspace.stickerlab.data
 object DraftPreview {
     /** The most moments a Motion blur averages. */
     const val BLUR_SAMPLES = 4
-    /** The most steps of a per-pixel value of an Effect stack node (its drawings: steps ^ values). */
+    /** The most steps of a per-pixel value of an Effects node (its drawings: steps ^ values). */
     const val STACK_LEVELS = 2
 
     /** [d] in draft quality; the same instance when nothing changes. */
@@ -20,24 +20,24 @@ object DraftPreview {
 
     /** Performance mode ([AppSettings.performanceMode]): the heavy effects switched off, except those in [keep] (open in the Effects tab). */
     fun withoutHeavy(d: AnimDoc, keep: Set<String> = emptySet()): AnimDoc {
-        fun skip(m: VisualMod) = m.on && m.type in ModSpecs.HEAVY && m.id !in keep
+        fun skip(m: Effect) = m.on && m.type in EffectSpecs.HEAVY && m.id !in keep
         if (d.elements.none { e -> e.mods.any(::skip) }) return d
         return d.copy(elements = d.elements.map { e -> if (e.mods.none(::skip)) e else e.copy(mods = e.mods.map { if (skip(it)) it.copy(on = false) else it }) })
     }
 
-    private fun mods(l: List<VisualMod>): List<VisualMod> {
+    private fun mods(l: List<Effect>): List<Effect> {
         val out = l.map(::mod)
         return if (out.indices.all { out[it] === l[it] }) l else out
     }
 
-    private fun mod(m: VisualMod): VisualMod = when {
+    private fun mod(m: Effect): Effect = when {
         !m.on -> m
-        m.type == ModType.MOTION_BLUR && m.i("samples") > BLUR_SAMPLES -> m.copy(params = m.params + ("samples" to BLUR_SAMPLES.toFloat()))
-        m.type == ModType.NODE_FX -> graph(m)
+        m.type == EffectType.MOTION_BLUR && m.i("samples") > BLUR_SAMPLES -> m.copy(params = m.params + ("samples" to BLUR_SAMPLES.toFloat()))
+        m.type == EffectType.NODE_FX -> graph(m)
         else -> m
     }
 
-    private fun graph(m: VisualMod): VisualMod {
+    private fun graph(m: Effect): Effect {
         val g = m.graph ?: return m
         // (their own effects may be blurs and graphs too)
         val nodes = g.nodes.map { n -> mods(n.mods).let { if (it === n.mods) n else n.copy(mods = it) } }
@@ -48,7 +48,7 @@ object DraftPreview {
         return m.copy(graph = if (same) g else g.copy(nodes = nodes), params = m.params + steps)
     }
 
-    /** The Effect stack node and its number of steps (the renderer's NodeLib.EFFECTS, EffectDrives.LEVELS). */
+    /** The Effects node and its number of steps (the renderer's NodeLib.EFFECTS, EffectDrives.LEVELS). */
     private const val STACK = "effects"
     private const val LEVELS = "levels"
 }

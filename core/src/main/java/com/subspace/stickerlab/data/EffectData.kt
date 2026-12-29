@@ -2,7 +2,7 @@ package com.subspace.stickerlab.data
 
 /**
  * The color stops of a Gradient effect, kept in its values like every other effect setting (so
- * links, curves, copy / paste and input fields work on them): "n" stops used, stop i at position
+ * links, curves, copy / paste and global values work on them): "n" stops used, stop i at position
  * "s<i>" (0..1) with color "c<i>".
  */
 object Gradients {
@@ -11,15 +11,15 @@ object Gradients {
     data class Stop(val pos: Float, val color: Int)
 
     /** The stops of [m] in the order they are stored (the editor keeps them by index). */
-    fun stops(m: VisualMod): List<Stop> = (0 until count(m)).map { i -> Stop(m.p("s$i").coerceIn(0f, 1f), m.c("c$i")) }
+    fun stops(m: Effect): List<Stop> = (0 until count(m)).map { i -> Stop(m.p("s$i").coerceIn(0f, 1f), m.c("c$i")) }
 
     /** The stops sorted by position (for drawing). */
-    fun sorted(m: VisualMod): List<Stop> = stops(m).sortedBy { it.pos }
+    fun sorted(m: Effect): List<Stop> = stops(m).sortedBy { it.pos }
 
-    fun count(m: VisualMod) = m.i("n").coerceIn(2, MAX_STOPS)
+    fun count(m: Effect) = m.i("n").coerceIn(2, MAX_STOPS)
 
     /** [m] with [stops] (at most [MAX_STOPS], at least 2). */
-    fun withStops(m: VisualMod, stops: List<Stop>): VisualMod {
+    fun withStops(m: Effect, stops: List<Stop>): Effect {
         val st = stops.take(MAX_STOPS)
         if (st.size < 2) return m
         val oldP = setOf("n") + (0 until MAX_STOPS).map { "s$it" }
@@ -80,10 +80,10 @@ object Curves {
     data class Pt(val x: Float, val y: Float)
 
     /** The points of channel [ch] in stored order. */
-    fun points(m: VisualMod, ch: String): List<Pt> =
+    fun points(m: Effect, ch: String): List<Pt> =
         (0 until m.i("${ch}n").coerceIn(2, MAX_POINTS)).map { i -> Pt(m.p("${ch}x$i").coerceIn(0f, 1f), m.p("${ch}y$i").coerceIn(0f, 1f)) }
 
-    fun withPoints(m: VisualMod, ch: String, pts: List<Pt>): VisualMod {
+    fun withPoints(m: Effect, ch: String, pts: List<Pt>): Effect {
         val p = pts.take(MAX_POINTS)
         if (p.size < 2) return m
         val old = setOf("${ch}n") + (0 until MAX_POINTS).flatMap { listOf("${ch}x$it", "${ch}y$it") }
@@ -138,7 +138,7 @@ object Curves {
      * The tables of [m] per output channel (red, green, blue): the channel's own curve after the
      * all-channel one, mixed with the unchanged value by the strength.
      */
-    fun tables(m: VisualMod): Array<IntArray> {
+    fun tables(m: Effect): Array<IntArray> {
         val master = table(points(m, "m"))
         val k = m.p("amount").coerceIn(0f, 1f)
         return Array(3) { c ->

@@ -2,22 +2,24 @@
 
 [← Placing & motion](04-placing-and-motion.md) · [Guide](README.md) · Next: [Reuse →](06-reuse.md)
 
-![FX overview](img/overview-fx.png)
+![Effects overview](img/overview-fx.png)
 
 ## Step 1: add an effect
 
 <img src="screens/fx-add.jpg" width="320">
 
-1. Select the element and open the **FX** tab.
+1. Select the element and open the **Effects** tab.
 2. Tap **+ Effect**. The picker shows every effect as a live preview on your own sticker:
    - **search** at the top,
    - **categories** (All, Color, Style, Edge, Light, Warp, Glitch, In/Out),
    - **group icons** on the left to jump to a group,
-   - **Blend** at the top right: the blend mode new effects get.
+   - **Blend** in the top bar: the blend mode new effects get.
 3. **Tap** an effect to add it. **Hold** it to only try it on the element first; tap the tried
    one to keep it.
+   With **Test mode** (in the menu's top bar) the settings of the tried one show too: under the preview, beside it or in the menu itself, right of its
+   list and of its variants, so that the preview stays whole. The button in their title goes from one place to the next; Settings › Layout has them as well.
 
-The icons across the top of the picker switch between **Effects**, **Decals** (drawn on or
+The icons in the picker's top bar switch between **Effects**, **Decals** (drawn on or
 around the element), **Backgrounds**, **Screen space** (fixed on the screen, camera moves don't
 affect them), **Borders** and, for text, **Text effects**. In Decals, Backgrounds, Screen space and
 Borders a tap tries the item; tap it again or **✓** to keep it. The grid button sets the tiles
@@ -32,14 +34,19 @@ Effects stack like layers: **number 1 is applied first**, the top card last.
 On each effect card:
 
 - **Name**: tap to fold the card, hold to fold all. The drag handle on the left reorders.
-  Drag it onto a row of the small hierarchy instead: the row lights up, and when you let go the
+  Drag it onto a row of the mini hierarchy instead: the row lights up, and when you let go the
   effect **moves to that element** (its links and keyframes go with it).
 - **Blend chip** (for example *Color ▾*): **tap = next blend mode**, **hold = menu of all modes**.
   On a **Panel**, the first effect that draws has nothing below it inside the element, so its
   chip is outlined in orange and reads *Scene: Normal ▾*: it sets how the whole Panel blends
   over the elements below it (the same as Element › Blend mode).
 - **↑ ↓**: move it in the stack (hold: all the way to the top / bottom).
-- **⋮**: copy, duplicate, pack, delete, link (see below).
+- **Animated preview** (left in the header): the effect with its current settings, playing 9 frames of the loop. A tap shows it bigger,
+  with the number of frames (1 to 36) and *Only this effect* (off: with the element's other effects).
+- **…**: a small window with copy, paste, duplicate, link, pack, favorite, delete, the variant and what was copied last (*Show all* opens the
+  rest of the clipboard). Drag its bar to move it, tap beside it to close it; the
+  button at its top right opens the whole panel. **Holding …** opens the whole panel directly.
+- What the cards show is set in the **…** of the whole list › *Shown on the effect bars*, by their icons and colors.
 - **Switch**: turn it off without deleting it.
 - **Tabs** inside the card (**Look**, **Mix · Color**, **Motion · Place**): groups of settings,
   one shown at a time. *Mix* holds the opacity, *Shape only* (keep the effect inside the
@@ -51,10 +58,23 @@ Every effect that draws lines (most decals, scenes, overlays, memes and the dood
 ends its *Look* settings with **Line thickness** (0.2× to 4×, 1× = as before) and **Line softness**
 (0 = crisp, up to a blurred glow). Both are plain sliders, so they can be animated or driven like any other.
 
+**Variants.** Many effects are families: the variant button on the effect shows its variants as pictures, and
+**Save as a variant** adds your own settings to them.
+
+**Where and When.** Under *Motion · Place*, every effect can be limited to a place (edge, middle, one side, bright or dark
+parts, one color, around a point) and to moments of the loop (once, bursts, double beat, random, 8 steps). Effects that draw
+something of their own can also take a **Gradient** in place of their colors
+(*Mix · Color*).
+
+**Directions** are arrows; the last choice is a free angle.
+
+**Mask.** The *Mask* effect (page *Special*) cuts what is drawn. *Mask source*: a layer, the children, everything below, a grab
+pass, a buffer, a particle shape, a trail or another effect. *Mask target*: the whole layer, one effect, or all after it.
+
 Blend modes are grouped: *Normal* (Replace, Over, Behind), *Darken*, *Lighten*, *Contrast*,
 *Difference* and *Color parts* (Color, Hue, Luminosity).
 
-The **⋮ menu** of an effect copies it, duplicates it, packs it into an FX Bundle, deletes it, or
+The **… panel** of an effect copies it, duplicates it, packs it into an FX Bundle, deletes it, or
 links it. Its clipboard lists recently copied effects: paste one as new, paste over, or link.
 
 Above the stack: **copy all effects**, **paste effects as new**, and **add a node system**.
@@ -80,8 +100,19 @@ On a single element they work as if the element were round: nearest in its middl
    (Input, Texture, Color, Math, Vector, Filter, Output, Layout). The **?** on each explains it.
 3. Drag from an output dot (right side of a node) to an input dot (left side) to connect.
    Tap a wire to select it; **+** then inserts a node into that wire.
-4. Whatever reaches the **Output** node is the effect's result.
-5. Use the eye to preview any node's output, **…** for node actions (including saving as a
+   **Diagonal** wires (the wire mode's **…**; new node effects start with them) run straight where the way is short, not too
+   steep and free, and curve around cards otherwise. **Rounded** ones do the same between close sockets, level only for a short bit at each
+   end (*Sloped: off* keeps them upright, with lanes to drag). Curved and straight ones are there too.
+   The wire of a **vector** is as many thin lines side by side as it has values: two, three or four.
+   A color that has its **alpha** in it has a thin gray line beside its wire: the tick at the *Alpha* output of a node (Element, Picture,
+   Sample image, Color ramp…) puts the alpha into its color, without it the color is opaque.
+   A picked wire's **…** (top right of the canvas, or its shape's menu in the bar) also makes a joint in it or a jump of it.
+   All but the straight ones go round other nodes instead of behind them where there is a way.
+4. While you drag a wire, the field it would go to is lit and named at the top left. Let go in the corner at the top right to
+   add a node there, or on the smaller eye under it to preview the output. Values marked as **Input** (tap the value; then they are settings of the effect too) have a purple frame.
+5. Whatever reaches the **Output** node is the effect's result.
+6. Use the eye to preview any node's output, **…** for a small window with copy, paste, rename and delete (hold it, or tap the button
+   at its top right, for all node actions (including saving as a
    prefab), and ✕ to close.
 
 <img src="screens/nodes-add.jpg" width="320">
@@ -93,8 +124,16 @@ It works on **any element** too: *Of* chooses the whole scene, only the layers b
 it were round. **Depth output** (Output) goes the other way: it draws into the depth without drawing
 pixels, for example an invisible wall for the fog, or a relief on a flat sticker.
 
-**Pictures from earlier frames:** a **Grab pass** (effect or node) can give back this frame, the *last frame*
-or *all previous frames*: *Picture of*. Show it with a Grab pass set to *Get* or a Grab texture node.
+**Vectors** have 2 values (X, Y) unless you change it: card menu › *Numbers and vectors* › **Vec 2**, **Vec 3** or **Vec 4** (4 on
+the nodes that work with a fourth value: Vector, Vector math, Mix vector, Separate XYZ). A color can go straight into a
+vector: red, green and blue become X, Y and Z, and the alpha becomes W where the input is set to Vec 4. To pick or
+reorder the values, put a **Swizzle** node in between.
+
+**Depth shift** on the Output moves the element nearer or further. If the value differs from pixel to pixel, the element is cut
+into layers for the camera, so a flat sticker gets real depth.
+
+**Pictures from earlier frames:** a **Grab write** (effect or node) can give back this frame, the *last frame*
+or *all previous frames*: *Picture of*. Show it with a Grab write set to *Get* or a Grab read node.
 
 **Trails and paint that stays:** **Buffer read** gives what a **Buffer write** of the same name kept in the
 frame before. Read it, make it a little fainter, put the element on top (**Alpha over**) and write it
@@ -110,6 +149,6 @@ it moves, for example to smear it only while it is fast.
 its accent color (around, down, across, diagonal or from the center; the rainbow with **Rainbow colors**).
 **Gradient flow** moves it.
 
-For the full node reference see [docs/node-system.md](../node-system.md).
+All nodes: [node list](10-node-list.md). How the system works inside: [node-system.md](../node-system.md).
 
 Next: [Reuse →](06-reuse.md)

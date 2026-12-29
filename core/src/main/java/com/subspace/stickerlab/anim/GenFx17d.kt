@@ -5,8 +5,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -56,11 +56,11 @@ private fun Gx.ring(c: Canvas, p: Paint, x: Float, y: Float, rx: Float, ry: Floa
 }
 
 fun GenReg.seventeenthFxD() {
-    val O = ModGroup.OVERLAY
+    val O = EffectGroup.OVERLAY
     fun bg() = col("space", "Space", 0xFF070818)
 
     fx(
-        ModType.RINGED_PLANET, "Ringed planet", O,
+        EffectType.RINGED_PLANET, "Ringed planet", O,
         "A big ringed planet turns slowly behind the element, its bands drifting and its ring passing in front.",
         listOf(size("Planet size", 0.5f), f("tilt", "Ring tilt", -45f, 45f, -18f, TrackHint.ANGLE, "%.0f°"), speed("Turns / loop", -4, 4, 1), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -79,7 +79,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SOLAR_SYSTEM, "Solar system", O,
+        EffectType.SOLAR_SYSTEM, "Solar system", O,
         "The element sits beside a glowing sun while planets of every size circle it on their tilted orbits.",
         listOf(n("count", "Planets", 2, 8, 5, TrackHint.PLAIN), f("tilt", "Tilt", 0f, 1f, 0.35f, TrackHint.ANGLE), speed("Orbits / loop", 1, 4, 1), lineW(), lineSoft(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -97,7 +97,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.MOON_SURFACE, "On the moon", O,
+        EffectType.MOON_SURFACE, "On the moon", O,
         "A gray cratered moonscape under a black sky, the blue Earth slowly rising and setting over the horizon.",
         listOf(f("horizon", "Ground", 0f, 1f, 0.7f, TrackHint.HEIGHT), speed("Earthrises / loop", 0, 2, 1), seed(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -114,7 +114,7 @@ fun GenReg.seventeenthFxD() {
         colors = listOf(col("earth", "Planet", 0xFF3F86D8), col("ground", "Ground", 0xFF8E8E94)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.ASTEROID_BELT, "Asteroid belt", O,
+        EffectType.ASTEROID_BELT, "Asteroid belt", O,
         "Lumpy asteroids tumble past in layers of depth, the near ones big and fast, the far ones tiny specks.",
         listOf(n("count", "Asteroids", 4, 60, 24, TrackHint.PLAIN), ch("dir", "Drifting", 0, "Left", "Right"), speed("Passes / loop", 1, 4, 1), seed(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -135,7 +135,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SPACE_DEBRIS, "Space debris", O,
+        EffectType.SPACE_DEBRIS, "Space debris", O,
         "Broken satellite panels, bolts, plates and rocks drift and spin slowly around the element in zero gravity.",
         listOf(n("count", "Pieces", 3, 40, 14, TrackHint.PLAIN), speed("Spins / loop", 1, 4, 1), seed(), lineW(), lineSoft(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -158,7 +158,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.GAS_GIANT, "Gas giant", O,
+        EffectType.GAS_GIANT, "Gas giant", O,
         "A huge striped gas giant fills the sky, its colored bands and big storm sliding along as it turns.",
         listOf(size("Planet size", 0.7f), speed("Turns / loop", -4, 4, 1), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -177,7 +177,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.PLANET_RISE, "Planet rise", O,
+        EffectType.PLANET_RISE, "Planet rise", O,
         "Standing on an alien world: a giant planet rises over the curved horizon, glowing at its rim, then sinks again.",
         listOf(speed("Rises / loop", 0, 2, 1), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -202,7 +202,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.NEBULA, "Nebula", O,
+        EffectType.NEBULA, "Nebula", O,
         "Glowing clouds of colored gas swirl slowly in deep space behind the element, stars shining through.",
         listOf(n("count", "Clouds", 3, 20, 10, TrackHint.PLAIN), speed("Drifts / loop", 1, 4, 1), seed(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -218,7 +218,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SPACE_STATION, "Space station", O,
+        EffectType.SPACE_STATION, "Space station", O,
         "A ring-shaped space station turns in orbit behind the element, its windows glowing and its lights blinking.",
         listOf(size("Size", 0.5f), speed("Turns / loop", -3, 3, 1), lineW(), lineSoft(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -239,7 +239,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.WARP_SPEED, "Warp speed", O,
+        EffectType.WARP_SPEED, "Warp speed", O,
         "Stars stretch into streaks rushing out from the middle as the element jumps to hyperspace.",
         listOf(n("count", "Stars", 20, 250, 110, TrackHint.PLAIN), f("stretch", "Streak length", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Rushes / loop", 1, 8, 2), seed(), lineW(), lineSoft(), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -256,7 +256,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.COMET_FLYBY, "Comet flyby", O,
+        EffectType.COMET_FLYBY, "Comet flyby", O,
         "A bright comet sweeps across the starry sky, its glowing tail streaming behind it.",
         listOf(size("Comet size", 0.4f), speed("Passes / loop", 1, 4, 1), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), ch("dir", "Flies", 0, "To the right", "To the left")),
         draw { c, p ->
@@ -272,7 +272,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.ACCRETION_DISK, "Accretion disk", O,
+        EffectType.ACCRETION_DISK, "Accretion disk", O,
         "A black hole behind the element with a glowing disk of matter swirling around it, the far side bent over the top.",
         listOf(size("Size", 0.5f), f("tilt", "Tilt", 0f, 1f, 0.3f, TrackHint.ANGLE), speed("Swirls / loop", -4, 4, 2), lineW(), lineSoft(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -292,7 +292,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.BINARY_STARS, "Binary stars", O,
+        EffectType.BINARY_STARS, "Binary stars", O,
         "Two glowing suns of different colors circle each other behind the element, lighting up the space around them.",
         listOf(f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Orbits / loop", -4, 4, 1), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("tilt", "Orbit tilt", 0f, 1f, 0.35f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -306,7 +306,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.MOON_ORBITS, "Orbiting moons", O,
+        EffectType.MOON_ORBITS, "Orbiting moons", O,
         "Little moons circle the element on tilted orbits, passing behind it and in front of it as they go.",
         listOf(n("count", "Moons", 1, 6, 3, TrackHint.PLAIN), size("Moon size", 0.3f), f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Orbits / loop", -4, 4, 1), f("tilt", "Orbit tilt", -90f, 90f, 0f, TrackHint.ANGLE, "%.0f°"), b("rings", "Rings", false)),
         draw { c, p ->
@@ -329,7 +329,7 @@ fun GenReg.seventeenthFxD() {
         colors = listOf(col("color", "Moons (see-through = mixed)", 0x00D8D2C4)), clip = false,
     )
     fx(
-        ModType.SATELLITES, "Satellites", O,
+        EffectType.SATELLITES, "Satellites", O,
         "Satellites with blue solar panels circle the element on crossing orbits, blinking as they pass in front.",
         listOf(n("count", "Satellites", 1, 6, 3, TrackHint.PLAIN), f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Orbits / loop", -4, 4, 1), f("size", "Satellite size", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.1f"), n("turn", "Tumbles / loop", 0, 4, 0)),
         draw { c, p ->
@@ -353,7 +353,7 @@ fun GenReg.seventeenthFxD() {
         colors = listOf(col("panel", "Panels", 0xFF2A4A9A), col("body", "Body", 0xFFD8DCE2), col("light", "Blinking light", 0xFFFF4A3A)), clip = false,
     )
     fx(
-        ModType.ROCKET_FLYBY, "Rocket flyby", O,
+        EffectType.ROCKET_FLYBY, "Rocket flyby", O,
         "Little rockets shoot across the starry sky trailing flame and puffs of exhaust.",
         listOf(n("count", "Rockets", 1, 6, 2, TrackHint.PLAIN), speed("Passes / loop", 1, 4, 1), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -376,7 +376,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.UFO_FLYBY, "UFO flyby", O,
+        EffectType.UFO_FLYBY, "UFO flyby", O,
         "Flying saucers zip across the night sky, wobbling, lights blinking around their rims and beams sweeping the ground.",
         listOf(n("count", "UFOs", 1, 5, 2, TrackHint.PLAIN), speed("Passes / loop", 1, 4, 1), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
@@ -395,7 +395,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.ALIEN_PLANET, "Alien planet", O,
+        EffectType.ALIEN_PLANET, "Alien planet", O,
         "A strange world: two suns, purple sky, glowing mushroom plants and a ringed moon, drifting past slowly.",
         listOf(speed("Scrolls / loop", -3, 3, 1), seed(), lineW(), lineSoft()),
         draw { c, p ->
@@ -416,7 +416,7 @@ fun GenReg.seventeenthFxD() {
         colors = listOf(col("sky", "Sky top", 0xFF2A0F4A), col("sky2", "Sky low", 0xFFE07AB8), col("plant", "Glow plants", 0xFF5AFFD0), col("plant2", "Glow plants 2", 0xFFFF8AE0)), blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.PULSAR, "Pulsar", O,
+        EffectType.PULSAR, "Pulsar", O,
         "A spinning neutron star behind the element sweeps two bright beams around like a cosmic lighthouse.",
         listOf(f("width", "Beam width", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Sweeps / loop", -6, 6, 2), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("tilt", "Beam tilt", 0.05f, 1f, 0.5f, TrackHint.ANGLE)),
         draw { c, p ->
@@ -433,7 +433,7 @@ fun GenReg.seventeenthFxD() {
         blend = ModBlend.BEHIND, clip = false,
     )
     fx(
-        ModType.SPIRAL_GALAXY, "Spiral galaxy", O,
+        EffectType.SPIRAL_GALAXY, "Spiral galaxy", O,
         "A spiral galaxy of countless stars turns slowly behind the element, its bright core glowing.",
         listOf(n("arms", "Arms", 2, 6, 3, TrackHint.PLAIN), n("count", "Stars", 50, 400, 220, TrackHint.PLAIN), speed("Turns / loop", -3, 3, 1), seed(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("tilt", "Disk shape", 0.15f, 1f, 0.6f, TrackHint.ANGLE), f("twist", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE)),
         draw { c, p ->

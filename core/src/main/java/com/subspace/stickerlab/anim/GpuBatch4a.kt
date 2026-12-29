@@ -1,12 +1,12 @@
 package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The shaders of `ext/Batch4AFx.kt`'s edge looks, line by line as the Kotlin. */
 internal object GpuBatch4a {
-    val DIST: Map<ModType, DistPort> = mapOf(
-        ModType.CHISEL_BEVEL to edge4("""
+    val DIST: Map<EffectType, DistPort> = mapOf(
+        EffectType.CHISEL_BEVEL to edge4("""
     float wd = A.x; float n = A.y; float d = -sd;
     if (s.a <= 0.0 || d < 0.0) return half4(s);
     float v = (turns4(x, y) + B.x) * n;
@@ -22,7 +22,7 @@ internal object GpuBatch4a {
     o = add4(o, line4(d - bev, 0.7) * (0.25 + 0.3 * lit) * B.y * amt);
     return half4(add4(o, -line4(d - 0.8, 0.6) * 0.3 * B.y * amt));""") { planChisel() },
 
-        ModType.STICKER_PEEL_EDGE to edge4("""
+        EffectType.STICKER_PEEL_EDGE to edge4("""
     float wd = A.x; float off = A.w; float lift = B.y;
     float q = ((x + 0.5 - ctr.x) * A.y + (y + 0.5 - ctr.y) * A.z) / B.x;
     float w8 = sm(0.1 - C.x, 1.1 - C.x, q);
@@ -36,7 +36,7 @@ internal object GpuBatch4a {
     float4 top = ov(s, k4(paper, wd - sd + 0.5));
     return half4(ov(top, float4(0.0, 0.0, 0.0, clamp(sh, 0.0, 1.0))));""") { planPeel() },
 
-        ModType.TORN_EDGE_SHAPE to edge4("""
+        EffectType.TORN_EDGE_SHAPE to edge4("""
     float shf = B.x;
     float n1 = gnoise(x / A.z + shf, y / A.z, 1.0); float n2 = gnoise(x / A.w, y / A.w + shf, 2.0);
     float cut = sd - A.x - A.y * ((n1 - 0.5) * 1.5 + (n2 - 0.5) * 0.7);
@@ -49,7 +49,7 @@ internal object GpuBatch4a {
     o = mixr(o, addc(c1, 0.2 - 0.3 * gnoise(x / 1.5, y / 1.5, 4.0)).rgb, fib * 1.6);
     return half4(o * cov);""") { planTorn() },
 
-        ModType.STAMP_PERF to edge4("""
+        EffectType.STAMP_PERF to edge4("""
     float wd = A.x; float r = A.y; float n = A.z; float off = B.x;
     float q = fract(turns4(x, y) * n - A.w) - 0.5;
     float arc = q / n * T * rr4(x, y);
@@ -62,7 +62,7 @@ internal object GpuBatch4a {
     float sh = sm(wd + 2.0, wd - 2.0, sdf(x - off, y - off)) * B.w;
     return half4(ov(ov(s, pp), float4(0.0, 0.0, 0.0, sh * clamp(sd + 0.5, 0.0, 1.0))));""") { planStamp() },
 
-        ModType.INNER_STROKE_PULSE to edge4("""
+        EffectType.INNER_STROKE_PULSE to edge4("""
     float d = -sd; float gap = A.x; float wd = A.y;
     if (s.a <= 0.0 || d < 0.0) return half4(s);
     float mn = clamp(d - gap + 0.5, 0.0, 1.0) * clamp(gap + wd - d + 0.5, 0.0, 1.0);
@@ -70,7 +70,7 @@ internal object GpuBatch4a {
     float dash = B.y < 0.5 ? 1.0 : clamp((0.3 - abs(fract(turns4(x, y) * B.y - B.z) - 0.5)) * T * rr4(x, y) / max(1.0, B.y) + 0.5, 0.0, 1.0);
     return half4(mixr(s, c1.rgb, max(mn, echo) * dash * amt));""") { planInner() },
 
-        ModType.SKETCHY_OUTLINE to edge4("""
+        EffectType.SKETCHY_OUTLINE to edge4("""
     float off = A.x; float amp = A.y; float wd = A.z; float f = B.x; float gr = B.y;
     float rest = 1.0;
     for (int j = 0; j < 5; j++) {
@@ -84,7 +84,7 @@ internal object GpuBatch4a {
     }
     return half4(ov(k4(c1, 1.0 - rest), s));""") { planSketch() },
 
-        ModType.GRADIENT_OUTLINE to edge4("""
+        EffectType.GRADIENT_OUTLINE to edge4("""
     float wd = A.x;
     float d = sd - B.w;
     float along = B.x < 0.5 ? turns4(x, y) : (B.x < 1.5 ? d / wd : (B.x < 2.5 ? (y + 0.5 - ctr.y) / B.y + 0.5 : (x + 0.5 - ctr.x) / B.y + 0.5));
@@ -95,7 +95,7 @@ internal object GpuBatch4a {
     if (B.w > 0.0) a *= clamp(d + 0.5, 0.0, 1.0);
     return half4(ov(s, k4(cc, a * amt)));""") { planGradient() },
 
-        ModType.OUTLINE_DASH_SPIN to edge4("""
+        EffectType.OUTLINE_DASH_SPIN to edge4("""
     float wd = A.x; float n = A.z;
     float period = T * rr4(x, y) / n;
     float arc = (fract(turns4(x, y) * n - A.w) - 0.5) * period;
@@ -105,7 +105,7 @@ internal object GpuBatch4a {
     float d = B.y < 0.5 ? length(float2(max(0.0, abs(arc) - hw), dr)) - wd * 0.5 : max(abs(arc) - hw - wd * 0.5, dr - wd * (B.y > 1.5 ? 1.0 : 0.5));
     return half4(ov(k4(c1, clamp(0.5 - d, 0.0, 1.0) * amt), s));""") { planDashes() },
 
-        ModType.DUP_OUTLINE to edge4("""
+        EffectType.DUP_OUTLINE to edge4("""
     bool filled = B.y > 0.5;
     float4 o = filled ? float4(0.0) : s;
     for (int i = 5; i >= 1; i--) {
@@ -117,7 +117,7 @@ internal object GpuBatch4a {
     }
     return half4(filled ? ov(s, o) : o);""") { planDup() },
 
-        ModType.NOTCH_OUTLINE to edge4("""
+        EffectType.NOTCH_OUTLINE to edge4("""
     float wd = A.x; float n = A.y;
     float v = turns4(x, y) * n - A.z * n / max(1.0, n);
     float idx = mod(floor(v), max(1.0, n));
@@ -128,7 +128,7 @@ internal object GpuBatch4a {
     if (ghash(idx, 2.0, 0.0) < B.y) a *= clamp(abs(arc) - period * 0.2 * amt + 0.5, 0.0, 1.0);
     return half4(ov(s, k4(c1, a)));""") { planNotch() },
 
-        ModType.BARBED_OUTLINE to edge4("""
+        EffectType.BARBED_OUTLINE to edge4("""
     float off = A.x; float len = A.y; float wd = A.z; float n = A.w;
     float ph = turns4(x, y) * n - B.x;
     float period = T * rr4(x, y) / n;
@@ -144,14 +144,14 @@ internal object GpuBatch4a {
     if (barb > max(s1, s2)) cc = addc(c1, dr < 0.0 ? -0.15 : 0.3);
     return half4(ov(k4(cc, a), s));""") { planBarbed() },
 
-        ModType.PILLOW_SHADING to edge4("""
+        EffectType.PILLOW_SHADING to edge4("""
     if (s.a <= 0.0) return half4(s);
     float k = clamp(-sd / A.x, 0.0, 1.0);
     float hh = sqrt(1.0 - (1.0 - k) * (1.0 - k));
     float v = (hh - A.y) * 2.0 + (x + 0.5 - ctr.x) * A.z + (y + 0.5 - ctr.y) * A.w;
     return half4(v < 0.0 ? mixr(s, c2.rgb, min(1.0, -v) * 0.75 * amt) : float4(clamp(s.rgb * (1.0 + 0.45 * v * amt * c1.rgb) + 0.05 * v * amt * s.a, float3(0.0), float3(s.a)), s.a));""") { planPillow() },
 
-        ModType.CUTOUT_EMBOSS to edge4("""
+        EffectType.CUTOUT_EMBOSS to edge4("""
     float bev = A.x; float off = A.y; float lx = A.z; float ly = A.w; float gr = B.x;
     float4 sheet = addc(c1, (gnoise(x / gr, y / gr, 1.0) - 0.5) * 0.09 * B.z);
     if (sd < bev && sd > -1.0) {
@@ -164,7 +164,7 @@ internal object GpuBatch4a {
     float shadow = sm(-soft, soft, sdf(x + lx * off, y + ly * off));
     return half4(ov(add4(s, -0.55 * amt * shadow), k4(addc(sheet, -B.y), 1.0)));""") { planCutout() },
 
-        ModType.LAYER_SANDWICH to edge4("""
+        EffectType.LAYER_SANDWICH to edge4("""
     float st = A.x; float k = A.y; float dy = A.z;
     float4 o = s;
     float above = sd;
@@ -181,7 +181,7 @@ internal object GpuBatch4a {
     float drop = exp(-max(0.0, sdf(x - (k + 1.5) * A.w, y - (k + 1.5) * dy) - k * st) / st) * 0.45 * amt;
     return half4(ov(o, float4(0.0, 0.0, 0.0, drop * win4(sd))));""") { planSandwich() },
 
-        ModType.NEON_TUBE_BEND to edge4("""
+        EffectType.NEON_TUBE_BEND to edge4("""
     float r = A.x; float br = A.z; float fl = A.w;
     float rr = rr4(x, y);
     float arc = abs(fract(turns4(x, y) * br + B.x) - 0.5) * T * rr / br;
@@ -205,7 +205,7 @@ internal object GpuBatch4a {
     }
     return half4(o);""") { planTube() },
 
-        ModType.CHALK_OUTLINE to edge4("""
+        EffectType.CHALK_OUTLINE to edge4("""
     float wd = A.x; float f = B.x; float gr = B.y; float shf = A.w;
     float d = sd - A.y - (gnoise(x / f, y / f, 1.0) - 0.5) * A.z * 1.6;
     float hw = wd * (0.55 + 0.9 * gnoise(x / f * 2.3, y / f * 2.3, 2.0));
@@ -216,7 +216,7 @@ internal object GpuBatch4a {
     float fil = B.z > 0.0 ? B.z * clamp(0.5 - sd, 0.0, 1.0) * (0.25 + 0.75 * sm(0.35, 0.7, gnoise((x + y) / (gr * 1.5) + shf, (x - y) / (gr * 7.0), 11.0))) : 0.0;
     return half4(ov(k4(c1, max(fil, max(body, max(dust, smear) * win4(sd)))), s));""") { planChalk() },
 
-        ModType.STITCHED_PATCH to edge4("""
+        EffectType.STITCHED_PATCH to edge4("""
     float wd = A.x; float n = A.y; float gr = B.x; float lw = B.y;
     float nz = gnoise(x / gr, y / gr, 2.0) - 0.5;
     float fuzz = gnoise(x * 0.7, y * 0.7, 5.0) - 0.5;
@@ -236,7 +236,7 @@ internal object GpuBatch4a {
     float sh = sm(wd + 3.0, wd - 3.0, sdf(x - wd * 0.3, y - wd * 0.45)) * 0.4;
     return half4(ov(body * clamp(max(cov, s.a), 0.0, 1.0), float4(0.0, 0.0, 0.0, sh)));""") { planPatch() },
 
-        ModType.BUBBLE_WRAP_EDGE to edge4("""
+        EffectType.BUBBLE_WRAP_EDGE to edge4("""
     float rb = A.x; float n = A.z;
     float dr = sd - A.y;
     if (abs(dr) > rb + 1.0) return half4(s);
@@ -261,7 +261,7 @@ internal object GpuBatch4a {
     }
     return half4(mix(s, o, cov));""") { planBubble() },
 
-        ModType.SUNKEN_PRINT to edge4("""
+        EffectType.SUNKEN_PRINT to edge4("""
     float off = A.x; float press = A.y; float lx = A.z; float ly = A.w;
     float soft = max(1.0, off * 0.6);
     if (sd <= 0.5) {

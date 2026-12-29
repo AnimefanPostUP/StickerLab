@@ -121,14 +121,27 @@ half4 main(float2 p) {
      * above the highest it covers of those drawn before it, so the sheets one over the other are the mesh as drawn.
      * The sheet per triangle; null = more than [max] sheets.
      */
-    fun sheets(verts: FloatArray, g: Int, max: Int): IntArray? {
-        val n = g * g * 2
+    fun sheets(verts: FloatArray, g: Int, max: Int): IntArray? = sheets(verts, grid(g), max)
+
+    /** Two triangles per cell of a [g]² grid of (g + 1)² points, split like drawBitmapMesh (top left to bottom right). */
+    fun grid(g: Int): ShortArray {
+        val idx = ShortArray(g * g * 6)
+        var k = 0
+        for (y in 0 until g) for (x in 0 until g) {
+            val a = y * (g + 1) + x; val b = a + 1; val c = a + g + 1; val d = c + 1
+            idx[k++] = a.toShort(); idx[k++] = c.toShort(); idx[k++] = d.toShort()
+            idx[k++] = a.toShort(); idx[k++] = d.toShort(); idx[k++] = b.toShort()
+        }
+        return idx
+    }
+
+    /** As above for the triangles [idx] (three corners each). */
+    fun sheets(verts: FloatArray, idx: ShortArray, max: Int): IntArray? {
+        val n = idx.size / 3
         val tri = FloatArray(n * 6)
         var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
         for (k in 0 until n) {
-            val cell = k / 2
-            val a = cell / g * (g + 1) + cell % g; val d = a + g + 2
-            val b = if (k % 2 == 0) d - 1 else d; val c = if (k % 2 == 0) d else a + 1
+            val a = idx[3 * k].toInt() and 0xFFFF; val b = idx[3 * k + 1].toInt() and 0xFFFF; val c = idx[3 * k + 2].toInt() and 0xFFFF
             // all turned the same way round (a folded one is seen from behind)
             val flip = (verts[2 * b] - verts[2 * a]) * (verts[2 * c + 1] - verts[2 * a + 1]) - (verts[2 * b + 1] - verts[2 * a + 1]) * (verts[2 * c] - verts[2 * a]) < 0f
             val o = k * 6

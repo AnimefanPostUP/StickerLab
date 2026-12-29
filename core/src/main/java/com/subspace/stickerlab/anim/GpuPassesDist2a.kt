@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.floor
 import kotlin.math.max
 
@@ -30,8 +30,8 @@ float4 ballP(float px, float py, float bx, float by, float r, float3 col, float 
 
     private fun c(g: Gx, k: String) = g.col(k)
 
-    val PORTS: Map<ModType, DistPort> = mapOf(
-        ModType.CRYSTAL_SPIKES to DistPort(Port("""
+    val PORTS: Map<EffectType, DistPort> = mapOf(
+        EffectType.CRYSTAL_SPIKES to DistPort(Port("""
     float4 s = float4(content.eval(p));
     float dd = dist(x, y);
     float maxL = A.x;
@@ -54,7 +54,7 @@ float4 ballP(float px, float py, float bx, float by, float r, float3 col, float 
             color4("c1", c(g, "a")); color4("c2", c(g, "b"))
         }, outside = true) { max(3f, (0.04f + p("size") * 0.25f) * u) + 2f },
 
-        ModType.PEARL_OUTLINE to DistPort(Port("""
+        EffectType.PEARL_OUTLINE to DistPort(Port("""
     float4 s = float4(content.eval(p));
     float sz = A.x; float gap = A.y; float sh = A.z;
     float px = x + 0.5; float py = y + 0.5;
@@ -86,7 +86,7 @@ float4 ballP(float px, float py, float bx, float by, float r, float3 col, float 
             val s = max(3f, (0.015f + p("size") * 0.05f) * u); p("gap") * s + s * 1.6f + (i("rows") - 1) * s
         },
 
-        ModType.ZIGZAG_OUTLINE to DistPort(Port("""
+        EffectType.ZIGZAG_OUTLINE to DistPort(Port("""
     float4 s = float4(content.eval(p));
     float dd = dist(x, y);
     if (dd <= 0.0 || dd >= A.w) return half4(s);
@@ -107,7 +107,7 @@ float4 ballP(float px, float py, float bx, float by, float r, float3 col, float 
             lw + amp * 0.3f + amp + lw + 2f + p("gap") * 0.08f * u + (if (i("two") == 1) lw * 1.6f + amp * 0.4f else 0f)
         },
 
-        ModType.STITCH_OUTLINE to DistPort(Port("""
+        EffectType.STITCH_OUTLINE to DistPort(Port("""
     float4 s = float4(content.eval(p));
     float dd = dist(x, y);
     if (dd <= 0.0) return half4(s);
@@ -130,7 +130,7 @@ float4 ballP(float px, float py, float bx, float by, float r, float3 col, float 
             inset + tw * (if (i("two") == 1) 6.5f else 3f)
         },
 
-        ModType.BRUSH_OUTLINE to DistPort(Port("""
+        EffectType.BRUSH_OUTLINE to DistPort(Port("""
     float4 s = float4(content.eval(p));
     float dd = dist(x, y) - B.x;
     float4 br = float4(0.0);
@@ -152,7 +152,7 @@ float4 ballP(float px, float py, float bx, float by, float r, float3 col, float 
             color4("c1", c(g, "color"))
         }, outside = true) { max(1.5f, (0.006f + p("size") * 0.03f) * u) * 2f + 2f + p("gap") * 0.06f * u },
 
-        ModType.RAINBOW_OUTLINE to DistPort(Port("""
+        EffectType.RAINBOW_OUTLINE to DistPort(Port("""
     float4 s = float4(content.eval(p));
     float dd = dist(x, y);
     float nb = A.x; float bw = A.y;
@@ -163,7 +163,7 @@ float4 ballP(float px, float py, float bx, float by, float r, float3 col, float 
             f4("A", g.i("count").toFloat(), max(1f, (0.004f + g.p("size") * 0.02f) * g.u), g.p("sat"), g.p("range")); f4("B", g.p("start"), g.p("fade"))
         }, outside = true) { i("count") * max(1f, (0.004f + p("size") * 0.02f) * u) + 2f },
 
-        ModType.BULB_OUTLINE to DistPort(Port("""
+        EffectType.BULB_OUTLINE to DistPort(Port("""
     float4 s = float4(content.eval(p));
     float sz = A.x; float pat = A.y; float st = A.z;
     float px = x + 0.5; float py = y + 0.5;
@@ -207,7 +207,7 @@ float4 ballP(float px, float py, float bx, float by, float r, float3 col, float 
             setFloatUniform("c2", off(16), off(8), off(0), 1f)
         }, outside = true) { max(4f, (0.02f + p("size") * 0.05f) * u) * 1.6f },
 
-        ModType.OUTLINE_RIPPLE to DistPort(Port("""
+        EffectType.OUTLINE_RIPPLE to DistPort(Port("""
     float4 s = float4(content.eval(p));
     float dd = dist(x, y);
     float reach = A.x;

@@ -134,20 +134,20 @@ class SettingsCameraExtTest {
 
     private val size = 112
     private fun Bitmap.px() = IntArray(size * size).also { getPixels(it, 0, size, 0, 0, size, size) }
-    private fun star(m: VisualMod?, fill: Int = 0xFFFFD43B.toInt(), motion: MotionSettings = MotionSettings()) = Element(
+    private fun star(m: Effect?, fill: Int = 0xFFFFD43B.toInt(), motion: MotionSettings = MotionSettings()) = Element(
         id = "a", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), shapeColors = mapOf("fill" to fill),
         transform = Transform(x = 0.5f, y = 0.5f, size = 0.55f), motion = motion, mods = listOfNotNull(m),
     )
-    private fun with(type: ModType, vararg p: Pair<String, Float>) = VisualMod.create(type).let { it.copy(params = it.params + p) }
+    private fun with(type: EffectType, vararg p: Pair<String, Float>) = Effect.create(type).let { it.copy(params = it.params + p) }
     private fun frames(e: Element) = (0 until 12).map {
-        FrameRenderer(size, allowGpu = false).render(StickerSource { null }, AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 12), elements = listOf(e)), it, 12).px()
+        FrameRenderer(size, allowGpu = false).render(ImageSource { null }, AnimDoc(version = Migration.VERSION, output = OutputSettings(frames = 12), elements = listOf(e)), it, 12).px()
     }
     private fun differ(a: List<IntArray>, b: List<IntArray>) = a.indices.any { !a[it].contentEquals(b[it]) }
 
     /** Only the dark parts have more than one layer of lines. */
     @Test fun crossingLayers() {
         val dark = 0xFF303048.toInt()
-        for (type in listOf(ModType.BALLPOINT_SCRIBBLE, ModType.ETCHING_PLATE)) {
+        for (type in listOf(EffectType.BALLPOINT_SCRIBBLE, EffectType.ETCHING_PLATE)) {
             val shots = listOf(1f, 2f, 3f).map { frames(star(with(type, "layers" to it), dark)) }
             assertTrue("$type: 1 and 2 layers", differ(shots[0], shots[1]))
             assertTrue("$type: 2 and 3 layers", differ(shots[1], shots[2]))
@@ -157,36 +157,36 @@ class SettingsCameraExtTest {
     /** Stutter plays the element's motion: it needs one. */
     @Test fun stutter() {
         val motion = MotionSettings(wobble = Fx(true, 0.8f, 2))
-        val plain = frames(star(with(ModType.STUTTER), motion = motion))
-        for (p in listOf("order" to 1f, "ghosts" to 3f)) assertTrue("STUTTER $p", differ(plain, frames(star(with(ModType.STUTTER, p), motion = motion))))
+        val plain = frames(star(with(EffectType.STUTTER), motion = motion))
+        for (p in listOf("order" to 1f, "ghosts" to 3f)) assertTrue("STUTTER $p", differ(plain, frames(star(with(EffectType.STUTTER, p), motion = motion))))
     }
 
     /** The rattle is a whole number of times faster than the test table's frames: seen between them. */
     @Test fun rattle() {
-        fun at(m: VisualMod): IntArray {
+        fun at(m: Effect): IntArray {
             val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            FrameRenderer(size, allowGpu = false).render(StickerSource { null }, AnimDoc(version = Migration.VERSION, elements = listOf(star(m))), 0.76f, out)
+            FrameRenderer(size, allowGpu = false).render(ImageSource { null }, AnimDoc(version = Migration.VERSION, elements = listOf(star(m))), 0.76f, out)
             return out.px()
         }
-        assertTrue(!at(with(ModType.COASTER_DIP)).contentEquals(at(with(ModType.COASTER_DIP, "rattle" to 5f))))
+        assertTrue(!at(with(EffectType.COASTER_DIP)).contentEquals(at(with(EffectType.COASTER_DIP, "rattle" to 5f))))
     }
 
     /** On the camera these are part of its view, by the same settings. */
     @Test fun movesOfTheView() {
-        fun view(m: VisualMod) = listOf(0.09f, 0.3f, 0.36f, 0.58f, 0.8f).map { t ->
+        fun view(m: Effect) = listOf(0.09f, 0.3f, 0.36f, 0.58f, 0.8f).map { t ->
             val cam = Element(id = AnimDoc.CAMERA_ID, kind = ElementKind.CAMERA, mods = listOf(m))
             val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             FrameRenderer(size, allowGpu = false).render({ null }, AnimDoc(version = Migration.VERSION, elements = listOf(star(null)), camera = cam), t, out, cameraView = true)
             out.px()
         }
         val tried = mapOf(
-            ModType.HANDHELD to listOf("roll" to 8f, "zoom" to 1f),
-            ModType.CRASH_ZOOM to listOf("way" to 1f, "turn" to 20f, "jolt" to 5f),
-            ModType.BARREL_ROLL to listOf("turns" to 2f, "swerve" to 0.8f),
-            ModType.SURVEILLANCE_PAN to listOf("angle" to 90f, "lean" to 20f),
-            ModType.DUTCH_SWING to listOf("lean" to 20f, "hold" to 0.7f, "zoom" to 0.6f),
-            ModType.SPIN_ZOOM to listOf("way" to 1f, "ease" to 1f),
-            ModType.WALKING_CAM to listOf("sway" to 8f, "bob" to 5f),
+            EffectType.HANDHELD to listOf("roll" to 8f, "zoom" to 1f),
+            EffectType.CRASH_ZOOM to listOf("way" to 1f, "turn" to 20f, "jolt" to 5f),
+            EffectType.BARREL_ROLL to listOf("turns" to 2f, "swerve" to 0.8f),
+            EffectType.SURVEILLANCE_PAN to listOf("angle" to 90f, "lean" to 20f),
+            EffectType.DUTCH_SWING to listOf("lean" to 20f, "hold" to 0.7f, "zoom" to 0.6f),
+            EffectType.SPIN_ZOOM to listOf("way" to 1f, "ease" to 1f),
+            EffectType.WALKING_CAM to listOf("sway" to 8f, "bob" to 5f),
         )
         for ((type, ps) in tried) {
             assertTrue("$type folds", CameraMoves.folds(with(type)))

@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -54,11 +54,11 @@ private fun Gx.d3Lump(xx: Float, yy: Float, ox: Float, oy: Float): Float =
 
 /** Distort effects, set 3: pulls, slats and tiles, jitters and textured glass. */
 fun GenReg.distort3Fx() {
-    val D = ModGroup.DISTORT
+    val D = EffectGroup.DISTORT
 
     // ---- pulls and pinches -------------------------------------------------------------------------
     fx(
-        ModType.RUBBER_SHEET, "Rubber sheet pull", D, "A point is pulled away as if on stretchy fabric, then snaps back and wobbles.",
+        EffectType.RUBBER_SHEET, "Rubber sheet pull", D, "A point is pulled away as if on stretchy fabric, then snaps back and wobbles.",
         listOf(amount(def = 0.6f), size("Reach", 0.4f), ang("angle", "Direction", -30f), speed("Pulls", 1, 6, 1),
             f("grab", "Lets go at", 0.1f, 0.9f, 0.45f), f("bounces", "Bounces", 0f, 5f, 1.25f)),
         warp {
@@ -77,7 +77,7 @@ fun GenReg.distort3Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.PIN_PUCKER, "Pull pin pucker", D, "The image gathers into creases toward a point, like cloth pinched by a pin.",
+        EffectType.PIN_PUCKER, "Pull pin pucker", D, "The image gathers into creases toward a point, like cloth pinched by a pin.",
         listOf(amount(def = 0.6f), n("creases", "Creases", 3, 16, 7, TrackHint.PLAIN), size("Reach", 0.5f), speed("Puckers", 1, 6, 1),
             ang("angle", "Turn creases", 0f), f("swirl", "Swirl", -1f, 1f, 0f), warpShade()),
         warpT {
@@ -99,7 +99,7 @@ fun GenReg.distort3Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.BOWTIE_PINCH, "Bowtie pinch", D, "Squeezes in at the middle into an hourglass shape, then lets go.",
+        EffectType.BOWTIE_PINCH, "Bowtie pinch", D, "Squeezes in at the middle into an hourglass shape, then lets go.",
         listOf(amount(def = 0.6f), size("Waist height", 0.35f), speed("Pinches", 1, 6, 1), warpTurn("Angle"), b("flip", "Bulge instead", false)),
         warpT {
             val k = amt * 0.9f * pulse(sp) * (if (i("flip") == 1) -0.7f else 1f); val hb = ((0.1f + p("size") * 0.9f) * rad).coerceAtLeast(2f)
@@ -113,7 +113,7 @@ fun GenReg.distort3Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.EGG_BULGE, "Egg shape bulge", D, "One end swells like an egg, and the swollen end turns around the center.",
+        EffectType.EGG_BULGE, "Egg shape bulge", D, "One end swells like an egg, and the swollen end turns around the center.",
         listOf(amount(def = 0.6f), size("Bulge size", 0.5f), speed("Turns", 1, 4, 1),
             ch("motion", "Swollen end", 0, "Goes around", "Swings", "Swells in place"), ang("angle", "Angle", 0f)),
         warp {
@@ -133,7 +133,7 @@ fun GenReg.distort3Fx() {
 
     // ---- slats, strips and tiles -------------------------------------------------------------------
     fx(
-        ModType.VENETIAN_SLIDE, "Venetian slide", D, "Horizontal slats tilt like blinds and slide alternately left and right.",
+        EffectType.VENETIAN_SLIDE, "Venetian slide", D, "Horizontal slats tilt like blinds and slide alternately left and right.",
         listOf(amount(def = 0.6f), n("slats", "Slats", 3, 24, 8, TrackHint.PLAIN), speed("Slides", 1, 6, 1),
             f("slide", "Slide", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), warpTurn("Angle"), warpShade()),
         warpT {
@@ -152,7 +152,7 @@ fun GenReg.distort3Fx() {
         clip = false,
     )
     fx(
-        ModType.COLUMN_DROP, "Column drop", D, "Vertical strips fall by different amounts and rise back again.",
+        EffectType.COLUMN_DROP, "Column drop", D, "Vertical strips fall by different amounts and rise back again.",
         listOf(amount(def = 0.6f), n("strips", "Strips", 3, 32, 10, TrackHint.PLAIN), speed("Drops", 1, 6, 1), seed(),
             ch("order", "Order", 0, "Random", "One after another", "From the middle out", "Every other one"), warpTurn("Direction")),
         warpT {
@@ -171,7 +171,7 @@ fun GenReg.distort3Fx() {
         clip = false,
     )
     fx(
-        ModType.STAIRCASE_SHIFT, "Staircase shift", D, "Rows shift sideways in a stepped diagonal, like a staircase.",
+        EffectType.STAIRCASE_SHIFT, "Staircase shift", D, "Rows shift sideways in a stepped diagonal, like a staircase.",
         listOf(amount(def = 0.5f), size("Step height", 0.25f), speed("Shifts", 1, 6, 1),
             ch("steps", "Steps", 0, "Diagonal", "Zigzag", "Arrow"), warpTurn("Angle")),
         warpT {
@@ -186,7 +186,7 @@ fun GenReg.distort3Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.SHATTER_DRIFT, "Shatter drift", D, "Irregular shards drift and turn slightly out of alignment, cracks showing between them.",
+        EffectType.SHATTER_DRIFT, "Shatter drift", D, "Irregular shards drift and turn slightly out of alignment, cracks showing between them.",
         listOf(amount(def = 0.5f), size("Shard size", 0.4f), speed("Drifts", 1, 6, 1), seed(),
             ch("way", "Shards go", 0, "All ways", "Up", "Down", "Left", "Right"), f("gap", "Crack width", 0.2f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), warpShade()),
         warpT {
@@ -206,7 +206,7 @@ fun GenReg.distort3Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.VORONOI_SLIDE, "Voronoi slide", D, "Irregular cells each slide back and forth in their own direction.",
+        EffectType.VORONOI_SLIDE, "Voronoi slide", D, "Irregular cells each slide back and forth in their own direction.",
         listOf(amount(def = 0.5f), size("Cell size", 0.45f), speed("Slides", 1, 6, 1), seed(),
             ch("way", "Cells slide", 0, "All ways", "Sideways", "Up and down"), f("border", "Cell borders", 0f, 1f, 0f)),
         warp {
@@ -223,7 +223,7 @@ fun GenReg.distort3Fx() {
         clip = false,
     )
     fx(
-        ModType.TILE_ROTATE, "Tile rotation", D, "The image splits into grid squares that each turn, in a wave across the grid.",
+        EffectType.TILE_ROTATE, "Tile rotation", D, "The image splits into grid squares that each turn, in a wave across the grid.",
         listOf(amount(def = 0.6f), size("Tile size", 0.35f), speed("Waves", 1, 6, 1),
             ch("order", "Order", 0, "Diagonal wave", "All together", "From the middle", "Random"), f("gap", "Gaps", 0f, 0.6f, 0f, TrackHint.WIDTH), warpShade()),
         warpT {
@@ -249,7 +249,7 @@ fun GenReg.distort3Fx() {
         clip = false,
     )
     fx(
-        ModType.BRICK_OFFSET, "Brick offset", D, "Every other row shifts by half a brick, like a brick wall, with the joints showing.",
+        EffectType.BRICK_OFFSET, "Brick offset", D, "Every other row shifts by half a brick, like a brick wall, with the joints showing.",
         listOf(amount(def = 0.6f), size("Brick size", 0.35f), speed("Shifts", 1, 6, 1),
             ch("way", "Rows move", 0, "Every other one", "Against each other"), warpTurn("Angle"), warpShade("Joints")),
         warpT {
@@ -271,7 +271,7 @@ fun GenReg.distort3Fx() {
 
     // ---- jitters and noise -------------------------------------------------------------------------
     fx(
-        ModType.PIXEL_DRIFT_UP, "Pixel drift up", D, "Little blocks of pixels slowly rise and fade, as if the image were evaporating.",
+        EffectType.PIXEL_DRIFT_UP, "Pixel drift up", D, "Little blocks of pixels slowly rise and fade, as if the image were evaporating.",
         listOf(amount(def = 0.6f), size("Pixel size", 0.2f), speed("Rises", 1, 4, 1), seed(),
             warpTurn("Direction"), f("sway", "Sway", 0f, 12f, 1f, TrackHint.PLAIN, "×%.2f")),
         warpT {
@@ -291,7 +291,7 @@ fun GenReg.distort3Fx() {
         clip = false,
     )
     fx(
-        ModType.EDGE_CRAWL, "Edge crawl", D, "The outer parts wiggle while the middle holds still, so the outline crawls on its own.",
+        EffectType.EDGE_CRAWL, "Edge crawl", D, "The outer parts wiggle while the middle holds still, so the outline crawls on its own.",
         listOf(amount(def = 0.6f), size("Edge band", 0.4f), speed("Crawls", 1, 8, 2), seed(),
             f("grain", "Wiggle size", 0.3f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), ch("band", "Still middle", 0, "Oval", "Box")),
         warp {
@@ -312,7 +312,7 @@ fun GenReg.distort3Fx() {
         clip = false,
     )
     fx(
-        ModType.NOISE_SCRUB, "Noise scrub", D, "A fine grainy warp rubbing back and forth, as if scrubbed with a rough cloth.",
+        EffectType.NOISE_SCRUB, "Noise scrub", D, "A fine grainy warp rubbing back and forth, as if scrubbed with a rough cloth.",
         listOf(amount(def = 0.5f), size("Grain", 0.3f), ang("angle", "Direction", 0f), speed("Scrubs", 1, 8, 3),
             f("streak", "Streak length", 0.5f, 16f, 4f, TrackHint.WIDTH), f("swing", "Rubbing length", 0f, 12f, 3f)),
         warp {
@@ -330,7 +330,7 @@ fun GenReg.distort3Fx() {
         clip = false,
     )
     fx(
-        ModType.HAND_TREMOR, "Hand tremor", D, "A fine, quick twitch at irregular moments, like a shaky hand holding the picture.",
+        EffectType.HAND_TREMOR, "Hand tremor", D, "A fine, quick twitch at irregular moments, like a shaky hand holding the picture.",
         listOf(amount(def = 0.5f), n("twitches", "Twitches / loop", 6, 48, 20, TrackHint.PLAIN), seed(),
             ch("axis", "Shakes", 0, "All ways", "Sideways", "Up and down"), f("twist", "Twisting", 0f, 5f, 1f, TrackHint.ANGLE, "×%.2f"), f("often", "How often it twitches", 0f, 1f, 0.65f)),
         warp {
@@ -344,7 +344,7 @@ fun GenReg.distort3Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.BOIL_RADIAL, "Boil wobble radial", D, "The outline wobbles in and out from the center, changing every few frames like hand-drawn boil.",
+        EffectType.BOIL_RADIAL, "Boil wobble radial", D, "The outline wobbles in and out from the center, changing every few frames like hand-drawn boil.",
         listOf(amount(def = 0.5f), n("boils", "Boils / loop", 2, 24, 8, TrackHint.PLAIN), size("Lumpiness", 0.4f), seed(),
             ch("way", "Wobbles", 0, "In and out", "Around", "Both"), f("still", "Still middle", 0.01f, 1.5f, 0.3f, TrackHint.WIDTH), warpShade()),
         warpT {
@@ -364,7 +364,7 @@ fun GenReg.distort3Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.CRINKLE_WARP, "Paper crinkle warp", D, "Sharp little folds, as if the picture were printed on a crumpled sheet.",
+        EffectType.CRINKLE_WARP, "Paper crinkle warp", D, "Sharp little folds, as if the picture were printed on a crumpled sheet.",
         listOf(amount(def = 0.6f), size("Fold size", 0.35f), speed("Crumples", 0, 6, 0), seed(),
             f("long", "Long folds", 1f, 8f, 1f, TrackHint.WIDTH, "×%.1f"), warpTurn("Fold angle"), warpShade()),
         warpT {
@@ -386,7 +386,7 @@ fun GenReg.distort3Fx() {
 
     // ---- flows -------------------------------------------------------------------------------------
     fx(
-        ModType.SMOKE_WARP, "Smoke warp", D, "Slow curling displacement from flowing noise, like the image seen through smoke.",
+        EffectType.SMOKE_WARP, "Smoke warp", D, "Slow curling displacement from flowing noise, like the image seen through smoke.",
         listOf(amount(def = 0.6f), size("Curl size", 0.5f), speed("Swirls", 1, 4, 1), seed(),
             f("fine", "Small curls", 0f, 1.5f, 0.5f), f("flow", "Flow", 0f, 4f, 1f, TrackHint.PLAIN, "×%.2f")),
         warp {
@@ -404,7 +404,7 @@ fun GenReg.distort3Fx() {
         clip = false,
     )
     fx(
-        ModType.OIL_SWIRL_WARP, "Oil swirl warp", D, "Marbled swirling flows that keep folding into each other, like oil on water.",
+        EffectType.OIL_SWIRL_WARP, "Oil swirl warp", D, "Marbled swirling flows that keep folding into each other, like oil on water.",
         listOf(amount(def = 0.6f), size("Swirl size", 0.5f), speed("Swirls", 1, 4, 1), seed(),
             f("fold", "Folding", 0f, 9f, 3f), f("flow", "Flow", 0f, 4f, 1f, TrackHint.PLAIN, "×%.2f"), warpShade()),
         warpT {
@@ -423,7 +423,7 @@ fun GenReg.distort3Fx() {
         clip = false,
     )
     fx(
-        ModType.UNDERWATER_WOBBLE, "Underwater wobble", D, "A slow, broad lens shimmer with soft caustic light, like looking through a pool.",
+        EffectType.UNDERWATER_WOBBLE, "Underwater wobble", D, "A slow, broad lens shimmer with soft caustic light, like looking through a pool.",
         listOf(amount(def = 0.5f), size("Wave scale", 0.5f), speed("Waves", 1, 4, 1),
             ch("axis", "Sways", 0, "All ways", "Sideways", "Up and down"), warpShade("Light ripples")),
         warpT {
@@ -446,7 +446,7 @@ fun GenReg.distort3Fx() {
 
     // ---- textured glass ----------------------------------------------------------------------------
     fx(
-        ModType.FOGGY_GLASS_WARP, "Foggy glass warp", D, "Soft frosted refraction: fine grainy offsets plus slow small waves, slightly brightened.",
+        EffectType.FOGGY_GLASS_WARP, "Foggy glass warp", D, "Soft frosted refraction: fine grainy offsets plus slow small waves, slightly brightened.",
         listOf(amount(def = 0.5f), size("Frost", 0.4f), speed("Drift", 0, 4, 1), seed(),
             f("wave", "Slow waves", 0f, 10f, 1f, TrackHint.PLAIN, "×%.2f"), f("milk", "Milkiness", -0.5f, 0.8f, 0.06f, TrackHint.EXPOSURE)),
         warp {
@@ -464,7 +464,7 @@ fun GenReg.distort3Fx() {
         clip = false,
     )
     fx(
-        ModType.REEDED_SLIDE, "Reeded glass slide", D, "Vertical glass flutes slide across, each one bending the view behind it.",
+        EffectType.REEDED_SLIDE, "Reeded glass slide", D, "Vertical glass flutes slide across, each one bending the view behind it.",
         listOf(amount(def = 0.6f), size("Flute width", 0.3f), speed("Slides", 0, 6, 1),
             ch("profile", "Flutes", 0, "Round", "Flat prisms"), warpTurn("Angle"), warpShade()),
         warpT {
@@ -478,7 +478,7 @@ fun GenReg.distort3Fx() {
         clip = false,
     )
     fx(
-        ModType.PEBBLED_GLASS, "Pebbled glass", D, "Irregular round bumps of glass magnify the scene, with a small highlight on each.",
+        EffectType.PEBBLED_GLASS, "Pebbled glass", D, "Irregular round bumps of glass magnify the scene, with a small highlight on each.",
         listOf(amount(def = 0.6f), size("Pebble size", 0.35f), speed("Sway", 0, 4, 1), seed(),
             f("fill", "Pebble fullness", 0.4f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f"), warpShade()),
         warpT {
@@ -506,7 +506,7 @@ fun GenReg.distort3Fx() {
         clip = false,
     )
     fx(
-        ModType.CATHEDRAL_WARP, "Frosted cathedral warp", D, "Old textured church glass: large rounded lumps bend the view over a fine frosted grain.",
+        EffectType.CATHEDRAL_WARP, "Frosted cathedral warp", D, "Old textured church glass: large rounded lumps bend the view over a fine frosted grain.",
         listOf(amount(def = 0.6f), size("Lump size", 0.6f), speed("Shift", 0, 4, 0), seed(),
             f("grain", "Frosted grain", 0f, 8f, 1f, TrackHint.NOISE, "×%.2f"), warpShade()),
         warpT {
@@ -525,7 +525,7 @@ fun GenReg.distort3Fx() {
         clip = false,
     )
     fx(
-        ModType.SPINNING_STRIPS, "Spinning strips", D, "Each vertical strip turns around its own axis like a rotating sign, in a wave.",
+        EffectType.SPINNING_STRIPS, "Spinning strips", D, "Each vertical strip turns around its own axis like a rotating sign, in a wave.",
         listOf(amount("Depth", 0.6f), n("strips", "Strips", 2, 24, 8, TrackHint.PLAIN), speed("Turns", 1, 4, 1), f("stagger", "Wave", 0f, 1f, 0.5f),
             ch("order", "Order", 0, "Across", "From the middle out", "Every other one"), warpTurn("Angle"), warpShade()),
         warpT {

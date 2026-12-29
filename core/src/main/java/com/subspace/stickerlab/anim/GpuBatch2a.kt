@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.anim.GpuBatch2.port
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The shaders of `ext/Batch2AFx.kt` (see [GpuBatch2]). */
 internal object GpuBatch2a {
@@ -27,7 +27,7 @@ float wordAt(float w, float x, float y, float mx, float my, float h) {
 """
 
     val PORTS = mapOf(
-        port(ModType.SPIRAL_PORTRAIT, """
+        port(EffectType.SPIRAL_PORTRAIT, """
     if (none(s)) return float4(0.0);
     float gap = A.y; float ph = A.z;
     float dx = X - ctr.x; float dy = Y - ctr.y;
@@ -42,7 +42,7 @@ float wordAt(float w, float x, float y, float mx, float my, float h) {
     float ln = cov(abs(fract(q) - 0.5) * gap - wide * 0.5);
     return float4(mix(c2.rgb, c1.rgb, ln), s.a);"""),
 
-        port(ModType.HALFTONE_TRIANGLES, """
+        port(EffectType.HALFTONE_TRIANGLES, """
     float cell = A.y; float ph = A.z;
     float i = floor((X - ctr.x) / cell); float j = floor((Y - ctr.y) / cell);
     float4 pic = avg(ctr.x + i * cell, ctr.y + j * cell, cell, cell);
@@ -61,7 +61,7 @@ float wordAt(float w, float x, float y, float mx, float my, float h) {
     float3 c = A.w > 0.5 ? mix(mul3(pic.rgb, 0.92), c1.rgb, 0.12) : c1.rgb;
     return over(float4(c, tri), o);"""),
 
-        port(ModType.TYPO_PORTRAIT, """
+        port(EffectType.TYPO_PORTRAIT, """
     if (none(s)) return float4(0.0);
     float cw = A.y; float ch = cw * 1.45;
     float i = floor((X - ctr.x) / cw); float j = floor((Y - ctr.y) / ch);
@@ -85,7 +85,7 @@ float wordAt(float w, float x, float y, float mx, float my, float h) {
     float3 c = A.w > 0.5 ? mul3(pic.rgb, 0.75) : mix(c1.rgb, mul3(pic.rgb, 0.5), 0.2);
     return over(float4(c, ink * (0.6 + 0.4 * sm(0.05, 0.4, dark))), o);"""),
 
-        port(ModType.EMOJI_MOSAIC, """
+        port(EffectType.EMOJI_MOSAIC, """
     float cell = A.y; float ph = A.z;
     float i = floor((X - ctr.x) / cell); float j = floor((Y - ctr.y) / cell);
     float4 pic = avg(ctr.x + i * cell, ctr.y + j * cell, cell, cell);
@@ -131,7 +131,7 @@ float wordAt(float w, float x, float y, float mx, float my, float h) {
     if (mark > 0.0) return over(float4(mc, mark), o);
     return o;""", "float circ(float2 q, float ox, float oy, float r) { return length(q - float2(ox, oy)) - r; }"),
 
-        port(ModType.COLOR_CHIPS, """
+        port(EffectType.COLOR_CHIPS, """
     float cw = A.y; float ch = cw * 1.3;
     float i = floor((X - ctr.x) / cw); float j = floor((Y - ctr.y) / ch);
     float4 pic = avg(ctr.x + i * cw, ctr.y + j * ch, cw, ch);
@@ -149,7 +149,7 @@ float wordAt(float w, float x, float y, float mx, float my, float h) {
     if ((ly > 0.23 && ly < 0.29 && lx > -0.34 && lx < 0.18) || (ly > 0.34 && ly < 0.39 && lx > -0.34 && lx < -0.04)) k = 0.42;
     return solid(float3(k, k, k - 0.02) * shade);"""),
 
-        port(ModType.COMIC_PANEL_SPLIT, """
+        port(EffectType.COMIC_PANEL_SPLIT, """
     float e = A.x; float gut = A.y; float ph = A.z;
     float pad = e * 0.07;
     float l = bnd.x - pad; float tp = bnd.y - pad; float r = bnd.z + pad; float bt = bnd.w + pad;
@@ -173,7 +173,7 @@ float wordAt(float w, float x, float y, float mx, float my, float h) {
     if (fract(turnsOf(dy, dx) * D.y) < 0.3 && length(float2(dx, dy)) > e * 0.16) bg = mix(bg, float3(1.0), 0.6);
     return over(pic, solid(bg));"""),
 
-        port(ModType.MANGA_TONE, """
+        port(EffectType.MANGA_TONE, """
     float e = A.x; float cell = A.y; float ph = A.z; float st = A.w; float lines = B.x;
     float edge = max(1.0, e * 0.018) * D.y;
     float4 o = float4(0.0);
@@ -200,7 +200,7 @@ float wordAt(float w, float x, float y, float mx, float my, float h) {
     if (tap(X - edge, Y).a < 0.5 || tap(X + edge, Y).a < 0.5 || tap(X, Y - edge).a < 0.5 || tap(X, Y + edge).a < 0.5) ink = 1.0;
     return over(float4(float3(0.98 - 0.93 * ink), s.a), o);"""),
 
-        port(ModType.PULP_COVER, """
+        port(EffectType.PULP_COVER, """
     float e = A.x; float cell = A.y; float off = A.z;
     float l = bnd.x - e * 0.1; float tp = bnd.y - e * 0.26; float r = bnd.z + e * 0.1; float bt = bnd.w + e * 0.13;
     if (least4(X - l, r - X, Y - tp, bt - Y) < 0.0) return float4(0.0);
@@ -233,7 +233,7 @@ float inkOf(float ch, float a, float dd) {
     return 1.0 - a + a * q2;
 }"""),
 
-        port(ModType.NEWSPAPER_DOTS, """
+        port(EffectType.NEWSPAPER_DOTS, """
     if (none(s)) return float4(0.0);
     float cell = A.y; float ph = A.z; float spread = C.x;
     float dx = X - ctr.x; float dy = Y - ctr.y;
@@ -250,7 +250,7 @@ float inkOf(float ch, float a, float dd) {
     float k = mix(g0, 0.1, ink);
     return float4(float3(k, k, k * 0.95) * c1.rgb, s.a);"""),
 
-        port(ModType.RETRO_AD, """
+        port(EffectType.RETRO_AD, """
     float e = A.x; float d = A.y; float off = A.z; float ph = A.w;
     float4 o = float4(0.0);
     if (C.x > 0.5) {
@@ -272,7 +272,7 @@ float inkOf(float ch, float a, float dd) {
     if (g > 0.3) o = over(float4(c2.rgb, sm(0.3, 0.5, g)), o);
     return o;""", "float ldAd(float x, float y) { float4 q = tap(x, y); return lum(q.rgb) * q.a + (q.a > 0.5 ? 0.35 : 0.0); }"),
 
-        port(ModType.WANTED_PRINT, """
+        port(EffectType.WANTED_PRINT, """
     float e = A.x; float light = A.y; float tear = C.x * e * 0.07;
     float l = bnd.x - e * 0.13; float tp = bnd.y - e * 0.27; float r = bnd.z + e * 0.13; float bt = bnd.w + e * 0.27;
     float nx = (X - ctr.x) / (e * 0.05); float ny = (Y - ctr.y) / (e * 0.05);
@@ -298,7 +298,7 @@ float inkOf(float ch, float a, float dd) {
     if (ink > 0.5 && gnoise(X / (e * 0.012), Y / (e * 0.012), 6.0) > 0.2) c = float3(0.2, 0.1, 0.06);
     return solid(c * max(0.0, k));""", WORDS),
 
-        port(ModType.PASSPORT_PHOTO, """
+        port(EffectType.PASSPORT_PHOTO, """
     float e = A.x; float flash = A.y; float sr = A.z;
     float sx = D.x > 0.5 && D.x < 2.5 ? bnd.x + e * 0.04 : bnd.z - e * 0.04; float sy = D.x > 1.5 && D.x < 3.5 ? bnd.y + e * 0.06 : bnd.w - e * 0.06;
     float dx = X - ctr.x; float dy = Y - ctr.y;
@@ -323,7 +323,7 @@ float inkOf(float ch, float a, float dd) {
     }
     return solid(c);""", WORDS),
 
-        port(ModType.MUGSHOT_LINES, """
+        port(EffectType.MUGSHOT_LINES, """
     float e = A.x; float gap = A.y; float sway = A.z; float num = A.w;
     float up = bnd.w - Y;
     float k = floor(up / gap + 0.5);
@@ -356,7 +356,7 @@ float inkOf(float ch, float a, float dd) {
     }
     return solid(c);"""),
 
-        port(ModType.SUN_PRINT, """
+        port(EffectType.SUN_PRINT, """
     float e = A.x; float ph = A.y; float leaves = A.z;
     float brush = pfbm((X - ctr.x) / (e * 0.3), (Y - ctr.y) / (e * 0.3), 1.0);
     float speck = gnoise(X / (e * 0.015), Y / (e * 0.015), 2.0);
@@ -390,7 +390,7 @@ float inkOf(float ch, float a, float dd) {
     }
     return solid(mix(c, float3(0.93, 0.96, 0.98), white));"""),
 
-        port(ModType.XRAY_FILM, """
+        port(EffectType.XRAY_FILM, """
     if (none(s)) return float4(0.0);
     float ph = A.y; float st = A.z; float d = A.w; float glow = C.x;
     float from = D.z > 0.5 ? bnd.x : bnd.y; float far = D.z > 0.5 ? bnd.z - bnd.x : bnd.w - bnd.y;
@@ -413,7 +413,7 @@ float inkOf(float ch, float a, float dd) {
     return float4(clamp(c + lit + grain, 0.0, 1.0), s.a * clamp(0.72 + 0.28 * bone, 0.0, 1.0));""",
             "float ldX(float x, float y) { float4 q = tap(x, y); return (1.2 - lum(q.rgb)) * q.a; }"),
 
-        port(ModType.BAYER_DITHER_WAVE, """
+        port(EffectType.BAYER_DITHER_WAVE, """
     float e = A.x; float px = A.y; float ph = A.z; float wave = A.w;
     float i = floor((X - ctr.x) / px); float j = floor((Y - ctr.y) / px);
     float mx = ctr.x + (i + 0.5) * px; float my = ctr.y + (j + 0.5) * px;
@@ -426,7 +426,7 @@ float inkOf(float ch, float a, float dd) {
     float q = clamp(floor(lv * (D.x - 1.0) + thr), 0.0, D.x - 1.0);
     return mix(c1, c2, q / (D.x - 1.0));"""),
 
-        port(ModType.BLUE_NOISE_STIPPLE, """
+        port(EffectType.BLUE_NOISE_STIPPLE, """
     if (none(s)) return float4(0.0);
     float cell = A.y; float st = A.z;
     float i = floor((X - ctr.x) / cell); float j = floor((Y - ctr.y) / cell);
@@ -450,7 +450,7 @@ float inkOf(float ch, float a, float dd) {
     if (dt > 0.0) o = over(float4(A.w > 0.5 ? mul3(best, 0.72) : c1.rgb, dt * s.a), o);
     return o;"""),
 
-        port(ModType.ONE_BIT_SHADED, """
+        port(EffectType.ONE_BIT_SHADED, """
     float e = A.x; float px = A.y; float light = A.w;
     float i = floor((X - ctr.x) / px); float j = floor((Y - ctr.y) / px);
     float mx = ctr.x + (i + 0.5) * px; float my = ctr.y + (j + 0.5) * px;
@@ -468,7 +468,7 @@ float inkOf(float ch, float a, float dd) {
     else if (lv > 0.12) black = !(mod(i, 2.0) < 0.5 && mod(j, 2.0) < 0.5);
     return black ? c1 : c2;"""),
 
-        port(ModType.TWO_BIT_GRAY, """
+        port(EffectType.TWO_BIT_GRAY, """
     float cell = A.y; float ph = A.z;
     float i = floor((X - ctr.x) / cell); float j = floor((Y - ctr.y) / cell);
     float4 pic = avg(ctr.x + i * cell, ctr.y + j * cell, cell, cell);
@@ -480,7 +480,7 @@ float inkOf(float ch, float a, float dd) {
     if (D.w > 0.5) return float4(c, cov(length(float2(X - ctr.x - (i + 0.5) * cell, Y - ctr.y - (j + 0.5) * cell)) - cell * 0.47));
     return solid(c);"""),
 
-        port(ModType.ATARI_RASTER_BARS, """
+        port(EffectType.ATARI_RASTER_BARS, """
     float e = A.x; float cell = A.y; float ph = A.z;
     float i = floor((X - ctr.x) / cell); float j = floor((Y - ctr.y) / cell);
     float4 pic = avg(ctr.x + i * cell, ctr.y + j * cell, cell, cell);

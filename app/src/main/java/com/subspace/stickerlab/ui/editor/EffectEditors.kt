@@ -56,7 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.Curves
 import com.subspace.stickerlab.data.Gradients
 import com.subspace.stickerlab.data.Props
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 
 private fun gradientBrush(stops: List<Gradients.Stop>): Brush {
@@ -70,7 +70,7 @@ private fun gradientBrush(stops: List<Gradients.Stop>): Brush {
  * picker on the effect's own color values.
  */
 @Composable
-fun GradientEditor(m: VisualMod, elId: String, set: (VisualMod, Boolean) -> Unit, commit: () -> Unit, onColor: ColorOpener) {
+fun GradientEditor(m: Effect, elId: String, set: (Effect, Boolean) -> Unit, commit: () -> Unit, onColor: ColorOpener) {
     val cur by rememberUpdatedState(m)
     GradientStopsEditor(
         m.id, Gradients.stops(m), { st, live -> set(Gradients.withStops(cur, st), live) }, commit,
@@ -176,10 +176,10 @@ fun GradientStopsEditor(
                         .clickable { onColor(title(sel), colorPath(sel), PATTERN_COLORS) },
                 )
                 Text("Stop ${sel + 1} · ${Math.round(s.pos * 100)} %", fontSize = 12.sp)
-                // copy / paste / link / input field for the stop's color and place
+                // copy / paste / link / global value for the stop's color and place
                 com.subspace.stickerlab.ui.common.LocalPropHost.current?.let { host ->
-                    MiniButton(Icons.Filled.Palette, "Stop color: copy, link or input field") { host.open(colorPath(sel)) }
-                    if (placePath != null) MiniButton(Icons.Filled.MoreVert, "Stop place: copy, link or input field") { host.open(placePath(sel)) }
+                    MiniButton(Icons.Filled.Palette, "Stop color: copy, link or global") { host.open(colorPath(sel)) }
+                    if (placePath != null) MiniButton(Icons.Filled.MoreVert, "Stop place: copy, link or global") { host.open(placePath(sel)) }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -246,20 +246,18 @@ fun GradientSwatch(stops: List<Gradients.Stop>, modifier: Modifier = Modifier) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CurvesEditor(m: VisualMod, set: (VisualMod, Boolean) -> Unit, commit: () -> Unit) {
+fun CurvesEditor(m: Effect, set: (Effect, Boolean) -> Unit, commit: () -> Unit) {
     var chIndex by rememberSaveable(m.id) { mutableIntStateOf(0) }
     val ch = Curves.CHANNELS[chIndex]
     val pts = Curves.points(m, ch)
     val cur by rememberUpdatedState(m)
     var sel by remember(m.id, ch) { mutableIntStateOf(-1) }
     val pointR = with(LocalDensity.current) { 7.dp.toPx() }
-    val curveColor = when (ch) { "r" -> Color(0xFFFF5A5A); "g" -> Color(0xFF51CF66); "b" -> Color(0xFF4DABF7); else -> Color.White }
+    val curveColor = CHANNEL_COLORS[chIndex] ?: Color.White
     val grid = MaterialTheme.colorScheme.outlineVariant
     val accent = MaterialTheme.colorScheme.primary
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        com.subspace.stickerlab.ui.common.NavTabs(
-            Curves.CHANNEL_LABELS.mapIndexed { i, l -> l + if (!Curves.isIdentity(Curves.points(m, Curves.CHANNELS[i]))) " •" else "" }, chIndex, Modifier.padding(bottom = 4.dp),
-        ) { chIndex = it }
+        ChannelButtons(chIndex, { !Curves.isIdentity(Curves.points(m, Curves.CHANNELS[it])) }, Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 8.dp, vertical = 4.dp)) { chIndex = it }
         fun nearest(st: List<Curves.Pt>, o: Offset, w: Float, h: Float, reach: Float): Int =
             st.indices.minByOrNull { val dx = st[it].x * w - o.x; val dy = (1 - st[it].y) * h - o.y; dx * dx + dy * dy }
                 ?.takeIf { val dx = st[it].x * w - o.x; val dy = (1 - st[it].y) * h - o.y; dx * dx + dy * dy < reach * reach } ?: -1
@@ -310,21 +308,21 @@ fun CurvesEditor(m: VisualMod, set: (VisualMod, Boolean) -> Unit, commit: () -> 
                     drawLine(grid, Offset(0f, h * k / 4), Offset(w, h * k / 4), 1f)
                 }
                 drawLine(grid, Offset(0f, h), Offset(w, 0f), 1.5f)
-                // the other channels faintly, for reference
+                // the other channels in their colors, for reference
                 Curves.CHANNELS.forEach { other ->
                     if (other == ch) return@forEach
                     val op = Curves.points(m, other)
                     if (Curves.isIdentity(op)) return@forEach
                     val f = Curves.spline(op)
-                    val c = when (other) { "r" -> Color(0x66FF5A5A); "g" -> Color(0x6651CF66); "b" -> Color(0x664DABF7); else -> Color(0x66FFFFFF) }
+                    val c = (CHANNEL_COLORS[Curves.CHANNELS.indexOf(other)] ?: Color.White).copy(alpha = 0.6f)
                     val p = Path()
                     for (i in 0..64) { val x = i / 64f; val px = x * w; val py = (1 - f(x)) * h; if (i == 0) p.moveTo(px, py) else p.lineTo(px, py) }
-                    drawPath(p, c, style = Stroke(1.5f))
+                    drawPath(p, c, style = Stroke(1.2f.dp.toPx()))
                 }
                 val f = Curves.spline(pts)
                 val p = Path()
                 for (i in 0..96) { val x = i / 96f; val px = x * w; val py = (1 - f(x)) * h; if (i == 0) p.moveTo(px, py) else p.lineTo(px, py) }
-                drawPath(p, curveColor, style = Stroke(2.5f))
+                drawPath(p, curveColor, style = Stroke(2.dp.toPx()))
                 pts.forEachIndexed { i, q ->
                     val o = Offset(q.x * w, (1 - q.y) * h)
                     drawCircle(if (i == sel) accent else Color.White, pointR, o)

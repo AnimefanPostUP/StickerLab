@@ -11,22 +11,22 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The colors of an Effect stack's effects have sockets: a wire gives the color. */
+/** The colors of an Effects node's effects have sockets: a wire gives the color. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class ColorDrivesTest {
-    private val bg = VisualMod.create(ModType.BACKGROUND).let {
+    private val bg = Effect.create(EffectType.BACKGROUND).let {
         it.copy(id = "b", blend = ModBlend.OVER, params = it.params + ("style" to BgStyles.styles.indexOfFirst { s -> s.name == "Solid" }.toFloat()), colors = mapOf("c1" to 0xFF00FF00.toInt()))
     }
     private val sock = EffectDrives.Drive("b", EffectDrives.colorKey("c1")).sock
 
-    private fun mod(src: GNode, out: String) = VisualMod.create(ModType.NODE_FX).copy(
+    private fun mod(src: GNode, out: String) = Effect.create(EffectType.NODE_FX).copy(
         graph = NodeGraph(listOf(src, GNode("s", NodeLib.EFFECTS, mods = listOf(bg)), GNode("o", NodeLib.OUTPUT)), listOf(GLink(src.id, out, "s", sock), GLink("s", "image", "o", "color"))),
         colors = mapOf("c.color" to 0xFF2040E0.toInt()),
     )
 
-    private fun middle(gpu: Boolean, m: VisualMod): Int {
+    private fun middle(gpu: Boolean, m: Effect): Int {
         val out = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
         FrameRenderer(64, allowGpu = gpu).render({ null }, AnimDoc(version = 2, elements = listOf(Element(id = "a", kind = ElementKind.SHAPE, mods = listOf(m)))), 0f, out, cameraView = true)
         return out.getPixel(32, 32)
@@ -52,10 +52,10 @@ class ColorDrivesTest {
     private fun copies(gpu: Boolean, src: GNode, out: String, wires: List<GLink>, params: Map<String, Float> = emptyMap(), colors: Map<String, Int> = emptyMap(), blend: ModBlend = ModBlend.OVER): Pair<Int, Int> {
         val rep = GNode("r", ExtraNodes.REPEAT)
         val g = NodeGraph(
-            listOfNotNull(rep, src.takeIf { it.id != "r" }, GNode("s", NodeLib.EFFECTS, mods = listOf(VisualMod.create(ModType.GRADIENT_MAP).copy(id = "b"))), GNode("o", NodeLib.OUTPUT)),
-            wires + ModSpecs.spec(ModType.GRADIENT_MAP).colors.filter { !it.hidden }.map { GLink(src.id, out, "s", EffectDrives.Drive("b", EffectDrives.colorKey(it.key)).sock) } + listOf(GLink("r", "fraction", "s", "offx"), GLink("s", "image", "o", "color")),
+            listOfNotNull(rep, src.takeIf { it.id != "r" }, GNode("s", NodeLib.EFFECTS, mods = listOf(Effect.create(EffectType.GRADIENT_MAP).copy(id = "b"))), GNode("o", NodeLib.OUTPUT)),
+            wires + EffectSpecs.spec(EffectType.GRADIENT_MAP).colors.filter { !it.hidden }.map { GLink(src.id, out, "s", EffectDrives.Drive("b", EffectDrives.colorKey(it.key)).sock) } + listOf(GLink("r", "fraction", "s", "offx"), GLink("s", "image", "o", "color")),
         )
-        val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, params = mapOf("r.count" to 2f) + params, colors = colors, blend = blend)
+        val m = Effect.create(EffectType.NODE_FX).copy(graph = g, params = mapOf("r.count" to 2f) + params, colors = colors, blend = blend)
         assertTrue(NodePlans.of(g, m).errors.toString(), NodePlans.of(g, m).errors.isEmpty())
         val bmp = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
         val e = Element(id = "a", kind = ElementKind.SHAPE, transform = Transform(x = 0.3f, size = 0.3f), mods = listOf(m))
@@ -82,13 +82,13 @@ class ColorDrivesTest {
     /** Copies of a pattern that fills the frame (Flower of life, two sizes) in two colors. */
     @Test fun aPatternsCopiesToo() {
         val style = BgStyles.styles.indexOfFirst { it.name == "Flower of life" }
-        val spec = ModSpecs.spec(ModType.BACKGROUND)
+        val spec = EffectSpecs.spec(EffectType.BACKGROUND)
         for (gpu in listOf(false, true)) for (key in spec.colors.filter { !it.hidden }.map { it.key }.filter { it != "c1" }) for (blend in listOf(ModBlend.OVER, ModBlend.ADD)) {
             fun draw(): List<Int> {
-                val fx = VisualMod.create(ModType.BACKGROUND).let { it.copy(id = "b", blend = blend, params = it.params + mapOf("style" to style.toFloat(), "speed" to 0f, "clear" to 1f), colors = it.colors + mapOf("c1" to 0xFF000000.toInt(), "c2" to 0xFFFFFFFF.toInt(), "c3" to 0xFFFFFFFF.toInt())) }
+                val fx = Effect.create(EffectType.BACKGROUND).let { it.copy(id = "b", blend = blend, params = it.params + mapOf("style" to style.toFloat(), "speed" to 0f, "clear" to 1f), colors = it.colors + mapOf("c1" to 0xFF000000.toInt(), "c2" to 0xFFFFFFFF.toInt(), "c3" to 0xFFFFFFFF.toInt())) }
                 val g = NodeGraph(listOf(GNode("r", ExtraNodes.REPEAT), GNode("s", NodeLib.EFFECTS, mods = listOf(fx)), GNode("o", NodeLib.OUTPUT)),
                     listOf(GLink("r", "fraction", "s", EffectDrives.Drive("b", "scale").sock), GLink("s", "image", "o", "color"), GLink("r", "color", "s", EffectDrives.Drive("b", EffectDrives.colorKey(key)).sock)))
-                val m = VisualMod.create(ModType.NODE_FX).copy(graph = g, params = mapOf("r.count" to 2f), colors = mapOf("r.first" to 0xFFFF0000.toInt(), "r.last" to 0xFF0000FF.toInt()))
+                val m = Effect.create(EffectType.NODE_FX).copy(graph = g, params = mapOf("r.count" to 2f), colors = mapOf("r.first" to 0xFFFF0000.toInt(), "r.last" to 0xFF0000FF.toInt()))
                 val bmp = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
                 FrameRenderer(160, allowGpu = gpu).render({ null }, AnimDoc(version = 2, elements = listOf(Element(id = "a", kind = ElementKind.BACKGROUND, mods = listOf(m)))), 0f, bmp, cameraView = true)
                 return IntArray(160 * 160).also { bmp.getPixels(it, 0, 160, 0, 0, 160, 160) }.toList()

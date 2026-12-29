@@ -1,14 +1,14 @@
 package com.subspace.stickerlab.ui.editor
 
 import com.subspace.stickerlab.anim.FrameRenderer
-import com.subspace.stickerlab.anim.StickerSource
+import com.subspace.stickerlab.anim.ImageSource
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementBlend
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,10 +18,10 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class SceneBlendPreviewTest : RealEditor() {
     private fun back(id: String, color: Int, blend: ModBlend = ModBlend.BEHIND) = Element(id = id, kind = ElementKind.BACKGROUND, mods = listOf(
-        VisualMod.create(ModType.BACKGROUND).copy(id = "m$id", blend = blend, params = mapOf("speed" to 0f), colors = mapOf("c1" to color, "c2" to color, "c3" to color)),
+        Effect.create(EffectType.BACKGROUND).copy(id = "m$id", blend = blend, params = mapOf("speed" to 0f), colors = mapOf("c1" to color, "c2" to color, "c3" to color)),
     ))
     private val yellow = 0xFFFFFF00.toInt(); private val cyan = 0xFF00FFFF.toInt()
-    private fun mid(d: AnimDoc) = FrameRenderer(40, allowGpu = false).render(StickerSource { null }, d, 0).getPixel(20, 20)
+    private fun mid(d: AnimDoc) = FrameRenderer(40, allowGpu = false).render(ImageSource { null }, d, 0).getPixel(20, 20)
 
     @Test fun everyModeLooksAsItWillBe() {
         for (own in listOf(ModBlend.BEHIND, ModBlend.MULTIPLY)) {

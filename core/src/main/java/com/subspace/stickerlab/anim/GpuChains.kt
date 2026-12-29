@@ -12,7 +12,7 @@ import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.common
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
@@ -44,15 +44,46 @@ object GpuChains {
     private const val TILE = 16
     private const val BLOBS = 16
 
-    private const val LIB = GpuGen.UNIFORMS + "uniform float2 wh;\nuniform float4 Q;\nuniform float4 c1;\nuniform float4 c2;\n" + GpuGen.LIB + GpuPasses.PLIB + GpuDistance.CODE + """
-// a number 0..1 in the three colors' bytes (alpha 1: nothing is premultiplied away)
+    /**
+     * A number 0..1 in the three colors' bytes (alpha 1: nothing is premultiplied away), byte by byte. As one whole
+     * number of 24 bits ([WHOLE]) it came back wrong on a phone (Adreno 750) though not in software, seemingly for its
+     * constants past 65504, the most a half float holds: none here. [numbersOff] measures both.
+     */
+    private const val NUMBERS = """
+half4 enc(float v) {
+    float q = clamp(v, 0.0, 1.0) * 255.0; float hi = floor(q);
+    q = (q - hi) * 256.0; float mid = min(floor(q), 255.0);
+    return half4(float4(hi, mid, floor(clamp(q - mid, 0.0, 1.0) * 255.0 + 0.5), 255.0) / 255.0);
+}
+float dec(float4 c) { float3 b = floor(c.rgb * 255.0 + 0.5); return (b.x + (b.y + b.z / 255.0) / 256.0) / 255.0; }
+"""
+    private const val WHOLE = """
 half4 enc(float v) {
     float q = floor(clamp(v, 0.0, 1.0) * 16777200.0 + 0.5);
     float hi = floor(q / 65536.0); q -= hi * 65536.0; float mid = floor(q / 256.0);
     return half4(float4(hi, mid, q - mid * 256.0, 255.0) / 255.0);
 }
 float dec(float4 c) { return dot(floor(c.rgb * 255.0 + 0.5), float3(65536.0, 256.0, 1.0)) / 16777200.0; }
-// region k at a pixel, clamped to it
+"""
+
+    /** How far off (of 1) 256 numbers from 0 to 1 are after a way through a picture on the graphics chip, at worst; [whole]: as numbers of 24 bits. Null = not drawn. */
+    fun numbersOff(whole: Boolean): Float? {
+        val numbers = if (whole) WHOLE else NUMBERS
+        val pool = NodePool()
+        try {
+            val fx = GpuEffects(256, 4, pool)
+            val write = GpuPorts.make("numbers", "uniform shader content;\n$numbers\nhalf4 main(float2 p) { return enc(floor(p.x) / 255.0); }") {} ?: return null
+            // (what is off, in steps of 1/255: a byte shows it well enough)
+            val read = GpuPorts.make("numbers read", "uniform shader content;\n$numbers\nhalf4 main(float2 p) { float d = dec(float4(content.eval(p))) - floor(p.x) / 255.0; return half4(half3(half(d >= 0.0 && d < 2.0 ? d : (d < 0.0 ? -d : 1.0))), 1.0); }") {} ?: return null
+            val s = fx.nodeSurface(256, 4); s.canvas.drawColor(-1)
+            val out = GpuDistance.pass(fx, GpuDistance.pass(fx, s.finish() as NodeLayer, write), read)
+            val b = GpuFx.render(256, 4) { c -> out.draw(c, 0f, 0f, null) } ?: return null
+            return (0 until 256).maxOf { (b.getPixel(it, 1) shr 8) and 255 } / 255f
+        } finally { pool.reset() }
+    }
+
+    private const val LIB = GpuGen.UNIFORMS + "uniform float2 wh;\nuniform float4 Q;\nuniform float4 c1;\nuniform float4 c2;\n" + GpuGen.LIB + GpuPasses.PLIB + GpuDistance.CODE + """
+$NUMBERS// region k at a pixel, clamped to it
 float4 reg(float x, float y, float k) { return float4(content.eval(float2(clamp(x, 0.0, wh.x - 1.0) + 0.5 + wh.x * k, clamp(y, 0.0, wh.y - 1.0) + 0.5))); }
 float fld(float x, float y) { return dec(reg(x, y, 1.0)); }
 bool shape(float4 c) { return c.a * 255.0 > 128.5; }
@@ -706,7 +737,7 @@ float lines(float x, float y, float k) {
     private val PLAIN = Port("")
 
     /** [type] drawn into [c] by its chain; [Effects.Out.NONE] = it changes nothing now; null = not here, or its shaders do not compile. */
-    fun draw(fx: GpuEffects, type: ModType, g: Gx, c: Canvas): Effects.Out? {
+    fun draw(fx: GpuEffects, type: EffectType, g: Gx, c: Canvas): Effects.Out? {
         val l = try { run(Nodes(fx), type, g) ?: return null } catch (_: Nothing) { return Effects.Out.NONE }
         c.save(); c.clipRect(0, 0, g.w, g.h)
         l.draw(c, 0f, 0f, null)
@@ -732,8 +763,8 @@ float lines(float x, float y, float k) {
     }
 
     /** The last sheet of [type] (its region 0 = the result); null = not here. */
-    fun run(st: Stage, type: ModType, g: Gx): Layer? = when (type) {
-        ModType.E_INK -> {
+    fun run(st: Stage, type: EffectType, g: Gx): Layer? = when (type) {
+        EffectType.E_INK -> {
             val q = if (g.sp == 0) 0.5f else g.fr(g.n * g.t)
             val ghost = g.sp != 0 && g.amt > 0f
             val r = Run(st, g) {
@@ -746,7 +777,7 @@ float lines(float x, float y, float k) {
             r.pass(E_INK); r.sheet
         }
 
-        ModType.INTERLACE -> {
+        EffectType.INTERLACE -> {
             var moved = false
             val r = Run(st, g) {
                 f4("A", max(1, ((0.002f + g.p("lines") * 0.012f) * g.u).toInt()).toFloat(), g.amt * 0.012f * g.u + (if (moved) 0f else g.amt * 0.01f * g.u), b(g.i("dir") == 1), g.p("shade"))
@@ -755,14 +786,14 @@ float lines(float x, float y, float k) {
             r.pass(INTERLACE); r.sheet
         }
 
-        ModType.INFLATE -> {
+        EffectType.INFLATE -> {
             val k = g.amt * g.pulse(g.sp); if (k <= 0.001f) throw Nothing()
             val rb = max(2f, (0.03f + g.p("round") * 0.1f) * g.u)
             val r = Run(st, g) { f4("A", k, rb, k * rb * rb * 1.2f, b(g.p("shine") > 0.5f)); val lv = g.inflateLight(); f4("B", lv[0], lv[1], g.p("gloss")) }
             r.start(2); r.blur(BLUR_ALPHA, max(1, (rb * 0.5f).toInt())); r.pass(INFLATE); r.sheet
         }
 
-        ModType.FLOW_LINES -> {
+        EffectType.FLOW_LINES -> {
             val len = (0.015f + g.p("length") * 0.08f) * g.u; val a = Math.toRadians(g.p("angle").toDouble()).toFloat()
             val r = Run(st, g) {
                 f4("A", len, len / 10f, max(1f, (0.002f + g.p("size") * 0.008f) * g.u), 1f + g.amt * 4f)
@@ -771,13 +802,13 @@ float lines(float x, float y, float k) {
             r.start(2); r.blur(BLUR_TONE, max(1, (g.u * 0.01f).toInt())); r.pass(FLOW_WAY); r.pass(FLOW_LINES); r.sheet
         }
 
-        ModType.OSCILLOSCOPE -> {
+        EffectType.OSCILLOSCOPE -> {
             val gr = max(1, ((0.004f + g.p("width") * 0.02f) * g.u).toInt())
             val r = Run(st, g) { f4("A", g.fr(g.n * g.t), b(g.p("screen") > 0.5f), gr * 3f, g.i("beam").toFloat()); f4("B", g.p("decay")); color4("c1", g.col("color")); color4("c2", g.col("back")) }
             r.start(2); r.pass(SCOPE_TRACE); r.blur(BLUR, gr); r.pass(OSCILLOSCOPE); r.sheet
         }
 
-        ModType.PAPER_LAYERS -> if (g.h < TILE * 8) null else {
+        EffectType.PAPER_LAYERS -> if (g.h < TILE * 8) null else {
             val a = Math.toRadians((g.p("angle") + (if (g.sp == 0) 0f else 25f * g.osc(g.sp))).toDouble()).toFloat()
             val dp = (0.003f + g.p("depth") * 0.012f) * g.u
             val r = Run(st, g) { f4("A", g.i("layers").toFloat(), -cos(a) * dp, -sin(a) * dp); f4("B", b(g.i("own") == 1), g.p("shade")); color4("c1", g.col("low")); color4("c2", g.col("high")) }
@@ -785,7 +816,7 @@ float lines(float x, float y, float k) {
             r.pass(PAPER_GATHER); r.pass(PAPER_AVERAGE); r.pass(PAPER_LAYERS); r.sheet
         }
 
-        ModType.GOOEY -> if (g.h < TILE * 2 || g.i("count") > BLOBS) null else {
+        EffectType.GOOEY -> if (g.h < TILE * 2 || g.i("count") > BLOBS) null else {
             val nb = g.i("count"); val size = g.rad * (0.05f + g.p("size") * 0.12f); val reach = g.p("reach") * g.rad * 0.7f
             val blobs = FloatArray(BLOBS * 4)
             for (k in 0 until nb) {
@@ -798,7 +829,7 @@ float lines(float x, float y, float k) {
             goo = true; r.pass(GOO_REACH); r.pass(GOO_COLOR); r.pass(GOOEY); r.sheet
         }
 
-        ModType.MORPH_SHAPE -> if (g.h < TILE) null else {
+        EffectType.MORPH_SHAPE -> if (g.h < TILE) null else {
             val k0 = g.amt * (if (g.sp == 0) 1f else g.pulse(g.sp)); if (k0 <= 0.001f) throw Nothing()
             val cap = min(g.rad * 2f, 2000f)
             val r = Run(st, g) { f4("A", k0 * k0 * (3f - 2f * k0), b(g.p("fill") > 0.5f), cap); color4("c1", g.col("color")) }
@@ -810,7 +841,7 @@ float lines(float x, float y, float k) {
             }
         }
 
-        ModType.SNOW_PILE -> {
+        EffectType.SNOW_PILE -> {
             val depth = max(2f, (0.015f + g.p("size") * 0.08f) * g.u); val reach = depth * (1f + g.p("lumps") * 0.7f) * (1f + g.p("hang")) + 2f
             val snow = g.col("snow")
             val r = Run(st, g) {
@@ -821,7 +852,7 @@ float lines(float x, float y, float k) {
             r.start(2); r.climb(SNOW_EDGES, reach); r.pass(SNOW_PILE); r.sheet
         }
 
-        ModType.FRAYED_EDGES -> {
+        EffectType.FRAYED_EDGES -> {
             val len = max(2f, (0.01f + g.p("length") * 0.08f) * g.u); val amp = max(1f, g.u * 0.006f) * g.p("wave")
             val r = Run(st, g) { f4("A", len, 0.15f + 0.6f * g.p("dense"), amp, if (g.sp == 0) 0.5f else amp + 1f); f4("B", g.i("sides").toFloat(), b(g.i("own") == 1)); color4("c1", g.col("color")) }
             if (amp > 13f) null else {
@@ -832,7 +863,7 @@ float lines(float x, float y, float k) {
             }
         }
 
-        ModType.STENCIL_SPRAY -> {
+        EffectType.STENCIL_SPRAY -> {
             val sr = (0.004f + g.p("spray") * 0.03f) * g.u; val dr = g.p("drips"); val long = (0.05f + dr * 0.25f) * g.u
             val grow = if (g.sp == 0) 1f else 0.25f + 0.75f * (0.5f - 0.5f * cos(TAU * g.n * g.t))
             val r = Run(st, g) {
@@ -848,7 +879,7 @@ float lines(float x, float y, float k) {
             }
         }
 
-        ModType.ANAMORPHIC -> if (g.i("dir") != 0) null else {
+        EffectType.ANAMORPHIC -> if (g.i("dir") != 0) null else {
             if (g.amt <= 0f) throw Nothing()
             val len = max(2f, (0.03f + g.p("length") * 0.5f) * g.w); val dec = exp(-1f / len)
             // values summed up by the doubling steps below, weighing (1 - dec^count) / (1 - dec) together
@@ -863,7 +894,7 @@ float lines(float x, float y, float k) {
             r.pass(ANAMORPHIC); r.sheet
         }
 
-        ModType.SHAPED_BOKEH -> if (g.h < STAMP) null else {
+        EffectType.SHAPED_BOKEH -> if (g.h < STAMP) null else {
             if (g.amt <= 0f) throw Nothing()
             val cell = max(4, (g.u * 0.04f).toInt()); val size = (0.015f + g.p("size") * 0.05f) * g.u
             val r = Run(st, g) { f4("A", cell.toFloat(), size, g.p("threshold")); val ta = g.p("angle") * PIF / 180f; f4("B", cos(ta), sin(ta), g.p("white")) }
@@ -872,7 +903,7 @@ float lines(float x, float y, float k) {
             r.pass(CELLS); r.pass(SHAPED_BOKEH); r.sheet
         }
 
-        ModType.NEON_TUBE -> if (g.i("look") != 0) null else {
+        EffectType.NEON_TUBE -> if (g.i("look") != 0) null else {
             val tw = 1.5f + g.p("width") * 0.02f * g.u; val gp = 2f + g.p("glow") * 0.05f * g.u; val st0 = g.step(max(1, g.n * 4))
             val on = if (g.sp == 0) 1f else if (g.hash(st0, 1) < 0.18f) 0.15f else 0.85f + 0.15f * g.hash(st0, 2)
             val r = Run(st, g) { f4("A", tw, gp, g.p("dark"), on); color4("c1", g.col("color")) }
@@ -883,7 +914,7 @@ float lines(float x, float y, float k) {
             }
         }
 
-        ModType.PIXEL_OUTLINE -> {
+        EffectType.PIXEL_OUTLINE -> {
             val r = Run(st, g) {
                 f4("A", max(2, ((0.006f + g.p("size") * 0.025f) * g.u + 0.5f).toInt()).toFloat(), (if (g.sp == 0) 0 else g.step(g.n * 2)).toFloat(), b(g.i("double") == 1), b(g.sp != 0)); f4("B", b(g.i("corners") != 1), g.i("pattern").toFloat())
                 color4("c1", g.col("a")); color4("c2", g.col("b"))
@@ -891,7 +922,7 @@ float lines(float x, float y, float k) {
             r.start(2); r.pass(CELLS); r.pass(PIXEL_OUTLINE); r.sheet
         }
 
-        ModType.CIRCLE_PACK -> {
+        EffectType.CIRCLE_PACK -> {
             val s0 = max(4, ((0.03f + g.p("size") * 0.12f) * g.u).toInt()); val lv = g.i("levels").coerceIn(1, 4)
             val sizes = FloatArray(4) { max(2, s0 shr it).toFloat() }
             // the grids below each other
@@ -904,7 +935,7 @@ float lines(float x, float y, float k) {
             if (y > g.h || (g.w - x0) / sizes[lv - 1] > g.w) null else { r.start(2); r.pass(PACK_CELLS); r.pass(CIRCLE_PACK); r.sheet }
         }
 
-        ModType.DOWNPOUR -> {
+        EffectType.DOWNPOUR -> {
             val sr = max(2f, g.u * 0.025f * g.p("splash")); val reach = sr * 2.5f + 6f
             val rain = Run(st, g) {
                 f4("A", max(2, (g.u * 0.012f).toInt()).toFloat(), max(4f, g.u * 0.06f * g.p("length")), max(3f, g.u * 0.03f), sr)
@@ -914,7 +945,7 @@ float lines(float x, float y, float k) {
             rain.start(2); rain.climb(SNOW_EDGES, reach); rain.pass(DOWNPOUR); rain.sheet
         }
 
-        ModType.SKETCH_LAYERS -> {
+        EffectType.SKETCH_LAYERS -> {
             var end = false
             val r = Run(st, g) {
                 f4("A", max(2f, g.u * 0.05f * g.p("wave")), g.p("rough"), g.sp.toFloat(), g.p("construct"))
@@ -942,7 +973,7 @@ float lines(float x, float y, float k) {
         return g.drawAt(c, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG), t)
     }
 
-    /** What [ModType.MORPH_SHAPE] turns into. */
+    /** What [EffectType.MORPH_SHAPE] turns into. */
     private fun target(g: Gx): Path {
         val cx = g.cx; val cy = g.cy; val r = g.rad * (0.6f + g.p("size") * 0.8f)
         return Path().also { path ->

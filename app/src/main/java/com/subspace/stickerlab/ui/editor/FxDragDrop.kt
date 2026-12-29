@@ -8,10 +8,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 
 /**
- * Dragging an effect from the Effects tab onto another element's row in the small hierarchy
+ * Dragging an effect from the Effects tab onto another element's row in the mini hierarchy
  * ([MiniHierarchy]): the effect being dragged, where the finger is (root coordinates), and where
  * the hierarchy's rows are. The row under the finger that can take the effect is [hover]; a drop
- * there moves the effect to that element ([EditorViewModel.moveModToElement]).
+ * there moves the effect to that element ([EditorViewModel.moveEffectToElement]).
  */
 object FxDragDrop {
     /** The element the dragged effect belongs to and the effect (null = no drag). */
@@ -22,7 +22,7 @@ object FxDragDrop {
     /** The finger, in root coordinates. */
     var pos by mutableStateOf<Offset?>(null)
 
-    /** The small hierarchy's rows by element id (root coordinates), and whether each can take the dragged effect. */
+    /** The mini hierarchy's rows by element id (root coordinates), and whether each can take the dragged effect. */
     val rows = SnapshotStateMap<String, Rect>()
     /** Which elements can take the dragged effect (set when the drag starts). */
     private var takers: (String) -> Boolean = { false }
@@ -45,7 +45,7 @@ object FxDragDrop {
             return id.takeIf { it != from && takers(it) }
         }
 
-    /** The finger is over the small hierarchy (the effect list does not reorder then). */
+    /** The finger is over the mini hierarchy (the effect list does not reorder then). */
     val overRows: Boolean
         get() { val p = pos ?: return false; return rows.values.any { it.contains(p) } }
 }

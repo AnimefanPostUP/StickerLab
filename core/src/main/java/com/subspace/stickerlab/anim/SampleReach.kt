@@ -3,9 +3,9 @@ package com.subspace.stickerlab.anim
 import android.graphics.Bitmap
 import android.graphics.PointF
 import android.graphics.RectF
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -39,7 +39,7 @@ object SampleReach {
         companion object {
             fun frame(seed: Int) = Area(0.5f, 0.5f, 0.5f, RectF(0f, 0f, 1f, 1f), seed)
 
-            fun of(ctx: ModContext): Area {
+            fun of(ctx: EffectContext): Area {
                 val f = ctx.frame
                 val s = f.width().coerceAtLeast(1f)
                 return Area(
@@ -55,13 +55,13 @@ object SampleReach {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, Float>?) = size > 256
     }
 
-    private fun may(m: VisualMod): Boolean {
+    private fun may(m: Effect): Boolean {
         if (!m.on || m.opacity <= 0f) return false
         when (m.type) {
-            ModType.FISHEYE, ModType.TWIRL, ModType.RIPPLE, ModType.WAVE, ModType.RGB_SPLIT, ModType.KALEIDOSCOPE -> return true
+            EffectType.FISHEYE, EffectType.TWIRL, EffectType.RIPPLE, EffectType.WAVE, EffectType.RGB_SPLIT, EffectType.KALEIDOSCOPE -> return true
             else -> {}
         }
-        if (m.spec.group == ModGroup.TRANSITION) return false
+        if (m.spec.group == EffectGroup.TRANSITION) return false
         val k = GenFx.kernel(m.type)
         return k is GenK.Warp || k is GenK.Pass
     }
@@ -71,7 +71,7 @@ object SampleReach {
      * a stack whose result has to reach [from]; [margins].last is how far the picture under the
      * stack has to. Null = no effect needs anything past the frame.
      */
-    fun margins(mods: List<VisualMod>, area: () -> Area, from: Float = 0f): FloatArray? {
+    fun margins(mods: List<Effect>, area: () -> Area, from: Float = 0f): FloatArray? {
         if (!enabled || from <= 0f && mods.none(::may)) return null
         val a = area()
         val out = FloatArray(mods.size + 1)
@@ -86,10 +86,10 @@ object SampleReach {
     }
 
     /** How far past the frame what lies under [mods] has to be drawn (shares of the frame). */
-    fun of(mods: List<VisualMod>, area: () -> Area, from: Float = 0f): Float = margins(mods, area, from)?.last() ?: from
+    fun of(mods: List<Effect>, area: () -> Area, from: Float = 0f): Float = margins(mods, area, from)?.last() ?: from
 
     /** How far past the frame [m] reads when its result covers [margin] past it. */
-    private fun reads(m: VisualMod, exact: Area, margin: Float): Float {
+    private fun reads(m: Effect, exact: Area, margin: Float): Float {
         // rounded, and asked with the rounded values: the answer never depends on what was asked before
         fun q(v: Float) = (v * 16f).roundToInt() / 16f
         val box = exact.box
@@ -105,9 +105,9 @@ object SampleReach {
         return far
     }
 
-    private val probes = ThreadLocal<HashMap<Int, ModRenderer>>()
+    private val probes = ThreadLocal<HashMap<Int, EffectRenderer>>()
 
-    private fun at(m: VisualMod, a: Area, margin: Float, t: Float): Float {
+    private fun at(m: Effect, a: Area, margin: Float, t: Float): Float {
         val pad = ceil(margin * N).toInt()
         val size = N + 2 * pad
         val o = pad.toFloat()
@@ -119,10 +119,10 @@ object SampleReach {
         }
         fun pt(x: Float, y: Float) = PointF(o + x * N, o + y * N)
         val box = RectF(o + a.box.left * N, o + a.box.top * N, o + a.box.right * N, o + a.box.bottom * N)
-        val renderers = probes.get() ?: HashMap<Int, ModRenderer>().also { probes.set(it) }
-        val fx = renderers.getOrPut(size) { ModRenderer(size, size) }
+        val renderers = probes.get() ?: HashMap<Int, EffectRenderer>().also { probes.set(it) }
+        val fx = renderers.getOrPut(size) { EffectRenderer(size, size) }
         val blank = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val ctx = ModContext(
+        val ctx = EffectContext(
             size, size, t, N.toFloat(), BitmapLayer(blank), pt(a.cx, a.cy), a.radius * N, box,
             anchor = { ref -> a.anchor(ref)?.let { pt((it.x * 16f).roundToInt() / 16f, (it.y * 16f).roundToInt() / 16f) } },
             seed = a.seed, frame = RectF(o, o, o + N, o + N),
@@ -139,25 +139,25 @@ object SampleReach {
         }
         val src = FloatArray(4)
         when (m.type) {
-            ModType.FISHEYE, ModType.TWIRL, ModType.RIPPLE -> {
+            EffectType.FISHEYE, EffectType.TWIRL, EffectType.RIPPLE -> {
                 val c = fx.anchorOr(ctx, m, ctx.center)
                 val r = max(2f, m.p("radius") * ctx.radius)
                 val kind: Int; val p0: Float; val p1: Float; val p2: Float
                 when (m.type) {
-                    ModType.FISHEYE -> { val k = CoreMore.bulge(m, t); kind = Warp.BULGE; p0 = if (k >= 0f) 1f + 1.5f * k else 1f / (1f - 1.5f * k); p1 = 0f; p2 = 0f }
-                    ModType.TWIRL -> { kind = Warp.TWIRL; p0 = CoreMore.twist(m, t); p1 = 0f; p2 = 0f }
+                    EffectType.FISHEYE -> { val k = CoreMore.bulge(m, t); kind = Warp.BULGE; p0 = if (k >= 0f) 1f + 1.5f * k else 1f / (1f - 1.5f * k); p1 = 0f; p2 = 0f }
+                    EffectType.TWIRL -> { kind = Warp.TWIRL; p0 = CoreMore.twist(m, t); p1 = 0f; p2 = 0f }
                     else -> { kind = Warp.RIPPLE; p0 = m.p("amount") * 0.03f * N; p1 = max(2f, m.p("length") * N); p2 = m.i("speed") * t + m.p("phase") }
                 }
                 over(2f) { x, y -> if (Warp.source(kind, x, y, c.x, c.y, r, p0, p1, p2, src)) note(src[0], src[1]) }
             }
             // wedges turned around the middle: what is as far from it as the result's corner is
-            ModType.KALEIDOSCOPE -> {
+            EffectType.KALEIDOSCOPE -> {
                 val c = fx.anchorOr(ctx, m, ctx.center)
                 val corner = kotlin.math.hypot(max(c.x - lo, hi - c.x), max(c.y - lo, hi - c.y)) / (m.p("zoom").coerceAtLeast(0.05f) * (1f - 0.4f * m.p("breathe"))) + (max(abs(m.p("shift")), abs(m.p("shiftY"))) + 0.35f * m.p("wander")) * ctx.radius
                 note(c.x - corner, c.y); note(c.x + corner, c.y); note(c.x, c.y - corner); note(c.x, c.y + corner)
             }
-            ModType.WAVE -> far = margin * N + m.p("amount") * 0.06f * N * (1f + 0.6f * m.p("second"))
-            ModType.RGB_SPLIT -> far = margin * N + m.p("amount") * 0.04f * N * 1.2f
+            EffectType.WAVE -> far = margin * N + m.p("amount") * 0.06f * N * (1f + 0.6f * m.p("second"))
+            EffectType.RGB_SPLIT -> far = margin * N + m.p("amount") * 0.04f * N * 1.2f
             else -> {
                 val g = Gx(fx, m, ctx)
                 when (val k = GenFx.kernel(m.type)) {

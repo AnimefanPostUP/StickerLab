@@ -5,7 +5,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.max
 
 /**
@@ -33,12 +33,12 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
     private const val COL = "uniform float4 cc;\n"
     private const val TWO = "uniform float4 c1;\nuniform float4 c2;\n"
 
-    val RECOLORS: Map<ModType, Port> = emptyMap()
-    val MASKS: Map<ModType, Port> = emptyMap()
-    val WARPS: Map<ModType, Port> = emptyMap()
+    val RECOLORS: Map<EffectType, Port> = emptyMap()
+    val MASKS: Map<EffectType, Port> = emptyMap()
+    val WARPS: Map<EffectType, Port> = emptyMap()
 
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.STACKED_SHADOWS to p("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.STACKED_SHADOWS to p("""
     float3 sum = float3(0.0); float sa = 0.0;
     for (int k = 1; k <= 6; k++) {
         float fk = float(k);
@@ -54,7 +54,7 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
             f4("A", v[0], v[1], v[2], v[3]); f4("B", v[4], v[5])
             color4("c1", g.col("near")); color4("c2", g.col("far"))
         },
-        ModType.CUTOUT_SHADOW to p("""
+        EffectType.CUTOUT_SHADOW to p("""
     float2 d0 = float2(x + 0.5, y + 0.5) - A.xy;
     float2 q = abs(float2(d0.x * C.x + d0.y * C.y, d0.y * C.x - d0.x * C.y)) - (A.zw - B.w);
     float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - B.w;
@@ -66,7 +66,7 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
             f4("A", v[0], v[1], v[2], v[3]); f4("B", v[4], v[5], v[6], v[7]); f4("C", v[8], v[9])
             color4("c1", g.col("panel")); color4("c2", g.col("color"))
         },
-        ModType.CONTACT_SHADOW to p("""
+        EffectType.CONTACT_SHADOW to p("""
     float d = (y + 0.5 - A.x - B.y) / A.w;
     if (abs(d) > 3.5) return half4(0);
     float sum = 0.0; float ws = 0.0;
@@ -83,7 +83,7 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
             f4("A", v[0], v[1], v[2], v[3]); f4("B", v[4], v[5], v[6])
             color4("cc", g.col("color"))
         },
-        ModType.FLOATING_SHADOW to p("""
+        EffectType.FLOATING_SHADOW to p("""
     float qx = B.y + (x + 0.5 - B.w - B.y) / A.y;
     float qy = B.z + (y + 0.5 - A.z) / (C.x * A.y);
     float sh = 0.0;
@@ -95,7 +95,7 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
             f4("A", v[0], v[1], v[2], v[3]); f4("B", v[4], v[5], v[6], v[7]); f4("C", v[8])
             color4("cc", g.col("color"))
         },
-        ModType.COLOR_SHADOW to p("""
+        EffectType.COLOR_SHADOW to p("""
     float4 sum = float4(0.0);
     for (int i = 0; i < 24; i++) {
         float2 q = tap(i) * A.z;
@@ -109,7 +109,7 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
             f4("A", v[0], v[1], v[2], v[3]); f4("B", v[4], v[5], v[6])
             color4("cc", g.col("color"))
         },
-        ModType.PIXEL_SHADOW to p("""
+        EffectType.PIXEL_SHADOW to p("""
     float bx = floor((x + 0.5 - A.y) / A.x); float by = floor((y + 0.5 - A.z) / A.x);
     for (int k = 1; k <= 16; k++) {
         float fk = float(k);
@@ -124,7 +124,7 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
             f4("A", v[0], v[1], v[2], v[3]); f4("B", v[4], v[5], v[6]); f4("C", v[7], v[8])
             color4("cc", g.col("color")); color4("c2", g.col("far"))
         },
-        ModType.DASHED_SHADOW to p("""
+        EffectType.DASHED_SHADOW to p("""
     float qx = x + 0.5 - A.x; float qy = y + 0.5 - A.y; float lw = A.z; float spc = B.x;
     if (al(qx, qy) < 0.5) return half4(0);
     bool edge = al(qx + lw, qy) < 0.5 || al(qx - lw, qy) < 0.5 || al(qx, qy + lw) < 0.5 || al(qx, qy - lw) < 0.5;
@@ -145,7 +145,7 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
             f4("A", v[0], v[1], v[2], v[3]); f4("B", v[4], v[5], v[6], v[7]); f4("C", v[8])
             color4("cc", g.col("color"))
         },
-        ModType.HATCHED_SHADOW to p("""
+        EffectType.HATCHED_SHADOW to p("""
     float s = al(x + 0.5 - A.x, y + 0.5 - A.y);
     if (s <= 0.0) return half4(0);
     float spc = A.z;
@@ -157,7 +157,7 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
             f4("A", v[0], v[1], v[2], v[3]); f4("B", v[4], v[5], v[6], v[7]); f4("C", v[8], v[9])
             color4("cc", g.col("color"))
         },
-        ModType.FAKE_AO to p("""
+        EffectType.FAKE_AO to p("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float sa = 0.0; float sl = 0.0;
@@ -174,7 +174,7 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
             f4("A", v[0], v[1], v[2], v[3]); f4("B", v[4], v[5])
             color4("cc", g.col("color"))
         },
-        ModType.LIGHT_WRAP to p("""
+        EffectType.LIGHT_WRAP to p("""
     float4 s = here(p);
     float cov = soft(x + 0.5, y + 0.5, A.x);
     if (none(s) && cov <= 0.01) return half4(0);
@@ -190,7 +190,7 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
             f4("A", v[0], v[1], v[2], v[3]); f4("B", g.elem, g.p("spill"), g.p("onto"), g.p("around"))
             color4("c1", g.col("color")); color4("c2", g.col("other"))
         },
-        ModType.SOFT_PENUMBRA to p("""
+        EffectType.SOFT_PENUMBRA to p("""
     float px = x + 0.5; float py = y + 0.5; float len = A.y;
     float reach = len * 1.05;
     if (px < bnd.x - reach || px > bnd.z + reach || py < bnd.y - reach || py > bnd.w + reach) return half4(0);
@@ -209,7 +209,7 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
             f4("A", v[0], v[1], v[2], v[3]); f4("B", v[4])
             color4("cc", g.col("color"))
         },
-        ModType.CAST_WALL to p("""
+        EffectType.CAST_WALL to p("""
     float px = x + 0.5; float py = y + 0.5;
     float2 q = (float2(px, py) - C.yz) / B.z;
     float rr = dot(q, q);
@@ -223,7 +223,7 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
             f4("A", v[0], v[1], v[2], v[3]); f4("B", v[4], v[5], v[6], v[7]); f4("C", v[8], v[9], v[10])
             color4("c1", g.col("light")); color4("c2", g.col("color"))
         },
-        ModType.FLOOR_REFLECT_BLUR to p("""
+        EffectType.FLOOR_REFLECT_BLUR to p("""
     float d = y + 0.5 - B.z;
     if (d < 0.0 || d >= A.y) return half4(0);
     float k = d / A.y;
@@ -243,8 +243,8 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
         },
     )
 
-    val DIST: Map<ModType, DistPort> = mapOf(
-        ModType.INFLATE_BEVEL to DistPort(Port("""
+    val DIST: Map<EffectType, DistPort> = mapOf(
+        EffectType.INFLATE_BEVEL to DistPort(Port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float3 nv = nrmAt(x, y, A.x, A.y);
@@ -259,7 +259,7 @@ half4 tinted(float4 c, float k) { float a = clamp(k * c.a, 0.0, 1.0); return hal
             f4("A", v[0], v[1], v[2], v[3]); f4("B", g.p("tight"), g.p("gloss"))
             color4("cc", g.col("color"))
         }, outside = false, soft = { puffSoft() }) { inflateV()[0] * 1.5f + 2f },
-        ModType.BIOLUME_WAKE to DistPort(Port("""
+        EffectType.BIOLUME_WAKE to DistPort(Port("""
     if (float(content.eval(p).a) >= 0.5) return half4(0);
     float dd = dist(x, y);
     float reach = A.x; float cell = A.y;

@@ -8,8 +8,8 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -61,13 +61,13 @@ private fun Gx.o1Bolt(path: Path, x0: Float, y0: Float, x1: Float, y1: Float, hs
 
 /** Overlay effects, weather and sky: all drawn over the frame and looping. */
 fun GenReg.overlay1Fx() {
-    val O = ModGroup.OVERLAY
+    val O = EffectGroup.OVERLAY
     /** How much of something an effect has (×1 = as made). */
     fun of(key: String, label: String, max: Float, min: Float = 0f) = f(key, label, min, max, 1f, TrackHint.PLAIN, "×%.2f")
     fun cnt(def: Int, mx: Int = 80) = n("count", "Amount", 1, mx, def, TrackHint.PLAIN)
 
     fx(
-        ModType.SLEET, "Sleet", O, "Slanted icy rain mixed with small white pellets.",
+        EffectType.SLEET, "Sleet", O, "Slanted icy rain mixed with small white pellets.",
         listOf(cnt(70, 250), size("Streak length", 0.4f), speed("Falls / loop", 1, 6, 2), ang("angle", "Slant", 20f), of("pellets", "Pellets", 3f), lineW(), seed()),
         draw { c, p ->
             val fr0 = frame; val L = (0.03f + p("size") * 0.08f) * u; val s = o1Slope()
@@ -91,7 +91,7 @@ fun GenReg.overlay1Fx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.HAILSTORM, "Hailstorm", O, "White hail bouncing and shattering on impact.",
+        EffectType.HAILSTORM, "Hailstorm", O, "White hail bouncing and shattering on impact.",
         listOf(cnt(40, 150), size("Hail size", 0.4f), speed("Falls / loop", 1, 6, 2), ang("angle", "Slant", 0f), n("shards", "Shards", 0, 12, 5, TrackHint.PLAIN), seed()),
         draw { c, p ->
             val fr0 = frame; val r = (0.004f + p("size") * 0.01f) * u; val s = o1Slope(); val ice = col("ice"); val shards = i("shards")
@@ -129,7 +129,7 @@ fun GenReg.overlay1Fx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.BLIZZARD, "Blizzard whiteout", O, "Heavy fast snow with wind streaks and low contrast.",
+        EffectType.BLIZZARD, "Blizzard whiteout", O, "Heavy fast snow with wind streaks and low contrast.",
         listOf(cnt(110, 300), amount("Whiteout", 0.5f), speed("Falls / loop", 1, 6, 3), ang("angle", "Wind", 55f), of("flake", "Flake size", 5f, 0.3f), seed()),
         draw { c, p ->
             val fr0 = frame; val s = o1Slope(); val snow = col("snow"); val fs = p("flake")
@@ -154,7 +154,7 @@ fun GenReg.overlay1Fx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FORK_SKY, "Lightning fork sky", O, "Branching bolts across the frame with sky flashes.",
+        EffectType.FORK_SKY, "Lightning fork sky", O, "Branching bolts across the frame with sky flashes.",
         listOf(amount("Sky flash", 0.6f), speed("Flashes / loop", 1, 6, 2), n("bolts", "Bolts", 1, 5, 1, TrackHint.PLAIN), f("fork", "Forks", 0f, 0.6f, 0.25f), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fr0 = frame; val fl = n * t; val idx = floor(fl).toInt().coerceIn(0, n - 1); val lo = fl - floor(fl)
@@ -180,7 +180,7 @@ fun GenReg.overlay1Fx() {
         blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.RAINBOW_AFTER, "Rainbow after rain", O, "A faint rainbow fading in through a clearing mist.",
+        EffectType.RAINBOW_AFTER, "Rainbow after rain", O, "A faint rainbow fading in through a clearing mist.",
         listOf(amount("Rainbow", 0.6f), size("Width", 0.4f), f("mist", "Mist", 0f, 1f, 0.5f, TrackHint.OPACITY), speed("Times / loop", 1, 4, 1), of("arc", "Bow size", 1.6f, 0.4f),
             ch("order", "Colors", 0, "Red outside", "Red inside"), b("double", "Second bow", false), seed()),
         draw { c, p ->
@@ -208,7 +208,7 @@ fun GenReg.overlay1Fx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.FOG_ROLLING, "Fog rolling", O, "Low fog banks drifting slowly through the frame.",
+        EffectType.FOG_ROLLING, "Fog rolling", O, "Low fog banks drifting slowly through the frame.",
         listOf(cnt(5, 14), amount("Density", 0.5f), size("Bank size", 0.5f), speed("Drifts / loop", 1, 4, 1), ch("way", "Drifts to", 0, "Right", "Left"),
             f("level", "Height", -0.5f, 1f, 0f), f("flat", "Bank height", 0.1f, 1f, 0.38f), seed()),
         draw { c, p ->
@@ -234,7 +234,7 @@ fun GenReg.overlay1Fx() {
         colors = listOf(col("fog", "Fog", 0xFFDCE4EC)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.DUST_DEVIL, "Dust devil", O, "A small spinning column of dust crossing.",
+        EffectType.DUST_DEVIL, "Dust devil", O, "A small spinning column of dust crossing.",
         listOf(cnt(90, 300), size("Height", 0.5f), speed("Crossings / loop", 1, 3, 1), ch("way", "Crosses to", 0, "Right", "Left"),
             ch("shape", "Shape", 0, "Column", "Funnel"), of("wide", "Width", 4f, 0.3f), f("lean", "Lean", -1f, 1f, 0f), seed()),
         draw { c, p ->
@@ -257,7 +257,7 @@ fun GenReg.overlay1Fx() {
         colors = listOf(col("dust", "Dust", 0xFFC8A878)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.MONSOON_STREAKS, "Monsoon streaks", O, "Dense heavy rain with splashes at the bottom edge.",
+        EffectType.MONSOON_STREAKS, "Monsoon streaks", O, "Dense heavy rain with splashes at the bottom edge.",
         listOf(cnt(150, 400), size("Streak length", 0.5f), speed("Falls / loop", 1, 6, 3), ang("angle", "Slant", 8f), of("splash", "Splashes", 4f), lineW(), seed()),
         draw { c, p ->
             val fr0 = frame; val L = (0.05f + p("size") * 0.1f) * u; val s = o1Slope()
@@ -287,7 +287,7 @@ fun GenReg.overlay1Fx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.BLOSSOM_FALL, "Cherry blossom fall", O, "Pink petals drifting down on wind.",
+        EffectType.BLOSSOM_FALL, "Cherry blossom fall", O, "Pink petals drifting down on wind.",
         listOf(cnt(30, 120), size("Petal size", 0.4f), speed("Falls / loop", 1, 4, 1), f("wind", "Wind", -1f, 1f, 0.4f),
             ch("shape", "Shape", 0, "Petal", "Flower", "Round petal"), n("spin", "Tumbling", 0, 4, 1), seed()),
         draw { c, p ->
@@ -317,7 +317,7 @@ fun GenReg.overlay1Fx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.AUTUMN_DRIFT, "Autumn leaves drift", O, "Orange and red leaves tumbling across.",
+        EffectType.AUTUMN_DRIFT, "Autumn leaves drift", O, "Orange and red leaves tumbling across.",
         listOf(cnt(22, 80), size("Leaf size", 0.4f), speed("Crossings / loop", 1, 4, 1), ch("shape", "Leaf", 0, "Pointed", "Maple", "Round"),
             ch("way", "Drifts to", 0, "Right", "Left"), f("fall", "Falls by", 0f, 1f, 0.25f), seed()),
         draw { c, p ->
@@ -353,7 +353,7 @@ fun GenReg.overlay1Fx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.POLLEN_HAZE, "Pollen haze", O, "Yellow floating specks with soft glow.",
+        EffectType.POLLEN_HAZE, "Pollen haze", O, "Yellow floating specks with soft glow.",
         listOf(cnt(40, 150), amount("Haze", 0.4f), size("Glow size", 0.4f), speed("Rises / loop", 1, 3, 1), ch("way", "Drifts", 0, "Up", "Down"), of("sway", "Sway", 6f), seed()),
         draw { c, p ->
             val fr0 = frame; val cc = col("pollen"); val s = (0.004f + p("size") * 0.012f) * u; val down = i("way") == 1; val sway = p("sway")
@@ -372,7 +372,7 @@ fun GenReg.overlay1Fx() {
         colors = listOf(col("pollen", "Pollen", 0xFFFFE04A)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.FROST_CRYSTALS, "Frost crystals fall", O, "Tiny hexagonal snow crystals twinkling as they drift.",
+        EffectType.FROST_CRYSTALS, "Frost crystals fall", O, "Tiny hexagonal snow crystals twinkling as they drift.",
         listOf(cnt(26, 90), size("Crystal size", 0.4f), speed("Falls / loop", 1, 4, 1), n("arms", "Arms", 3, 12, 6, TrackHint.PLAIN),
             ch("style", "Crystal", 0, "Barbed", "Plain star", "Feathered"), f("wind", "Wind", -1f, 1f, 0f), seed(), lineW(), lineSoft()),
         draw { c, p ->
@@ -404,7 +404,7 @@ fun GenReg.overlay1Fx() {
         colors = listOf(col("ice", "Crystal", 0xFFD8F0FF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.AURORA_CURTAINS, "Aurora curtains", O, "Green and violet ribbons waving at the top.",
+        EffectType.AURORA_CURTAINS, "Aurora curtains", O, "Green and violet ribbons waving at the top.",
         listOf(amount("Brightness", 0.8f), size("Height", 0.5f), speed("Waves / loop", 0, 4, 1), ch("edge", "Hangs from", 0, "Top", "Bottom"), of("waves", "Folds", 4f, 0.3f), seed()),
         draw { c, p ->
             val fr0 = frame; val W = fr0.width(); val hh = fr0.height() * (0.3f + p("size") * 0.5f)
@@ -433,7 +433,7 @@ fun GenReg.overlay1Fx() {
         blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.STARRY_SWIRL, "Starry night swirl", O, "Swirling blue sky with bright star halos.",
+        EffectType.STARRY_SWIRL, "Starry night swirl", O, "Swirling blue sky with bright star halos.",
         listOf(cnt(14, 40), amount("Swirl", 0.6f), speed("Turns / loop", 1, 3, 1), n("arcs", "Strokes per ring", 1, 8, 3, TrackHint.PLAIN), of("star", "Star size", 4f, 0.3f), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fr0 = frame; val cxx = fr0.centerX(); val cyy = fr0.centerY(); val R = max(fr0.width(), fr0.height()) * 0.6f
@@ -459,7 +459,7 @@ fun GenReg.overlay1Fx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.ECLIPSE_CORONA, "Eclipse corona", O, "A dark disc with a flaring ring around it.",
+        EffectType.ECLIPSE_CORONA, "Eclipse corona", O, "A dark disc with a flaring ring around it.",
         listOf(size("Disc size", 0.4f), amount("Glow", 0.8f), speed("Flare turns", 0, 4, 1), n("rays", "Rays", 0, 80, 28, TrackHint.PLAIN), f("bead", "Flare", 0f, 1f, 1f), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val r = (0.15f + p("size") * 0.4f) * rad; val x = cx; val y = cy; val cc = col("corona")
@@ -482,7 +482,7 @@ fun GenReg.overlay1Fx() {
         colors = listOf(col("corona", "Corona", 0xFFFFC878), col("disc", "Disc", 0xFF000000)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.SOLAR_FLARE_ARC, "Solar flare arc", O, "Looped plasma arcs rising from an edge.",
+        EffectType.SOLAR_FLARE_ARC, "Solar flare arc", O, "Looped plasma arcs rising from an edge.",
         listOf(cnt(4, 12), size("Arc height", 0.5f), speed("Flares / loop", 1, 4, 1), ch("edge", "Edge", 0, "Bottom", "Top", "Left", "Right"), of("wide", "Arc width", 4f, 0.3f), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fr0 = frame; val path = Path(); val hot = col("hot"); val cool = col("cool")
@@ -511,7 +511,7 @@ fun GenReg.overlay1Fx() {
         blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.TWIN_MOONS, "Twin moons", O, "Two moons crossing the sky at different speeds.",
+        EffectType.TWIN_MOONS, "Twin moons", O, "Two moons crossing the sky at different speeds.",
         listOf(size("Moon size", 0.4f), speed("Crossings / loop", 1, 3, 1), f("phase", "Phase", 0.1f, 1f, 1f), f("level", "Height", -0.7f, 0.3f, 0f), of("halo", "Halo", 2.5f), seed()),
         draw { c, p ->
             val fr0 = frame; val s = (0.04f + p("size") * 0.08f) * u
@@ -542,7 +542,7 @@ fun GenReg.overlay1Fx() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.WISH_STARS, "Falling stars wish", O, "Slow bright stars drifting down with sparkle tails.",
+        EffectType.WISH_STARS, "Falling stars wish", O, "Slow bright stars drifting down with sparkle tails.",
         listOf(cnt(8, 30), size("Star size", 0.4f), speed("Falls / loop", 1, 3, 1), f("slant", "Slant", -1f, 1f, -0.2f),
             n("points", "Points", 3, 10, 4, TrackHint.PLAIN), of("tail", "Tail length", 4f, 0.2f), seed()),
         draw { c, p ->
@@ -572,7 +572,7 @@ fun GenReg.overlay1Fx() {
         colors = listOf(col("star", "Star", 0xFFFFE890)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.RUNES_FLOAT, "Magic runes float", O, "Glowing symbols drifting up and fading.",
+        EffectType.RUNES_FLOAT, "Magic runes float", O, "Glowing symbols drifting up and fading.",
         listOf(cnt(8, 30), size("Rune size", 0.4f), speed("Rises / loop", 1, 3, 1), ch("way", "Drift", 0, "Up", "Down"), n("strokes", "Strokes", 1, 6, 3, TrackHint.PLAIN),
             ch("ring", "Around it", 0, "Nothing", "Circle", "Diamond"), seed(), lineW(), lineSoft()),
         draw { c, p ->
@@ -599,7 +599,7 @@ fun GenReg.overlay1Fx() {
         colors = listOf(col("rune", "Rune", 0xFF60C8FF)), blend = ModBlend.ADD, clip = false,
     )
     fx(
-        ModType.SOUL_WISPS, "Soul wisps", O, "Pale blue flames wandering with tails.",
+        EffectType.SOUL_WISPS, "Soul wisps", O, "Pale blue flames wandering with tails.",
         listOf(cnt(5, 20), size("Flame size", 0.4f), speed("Loops / loop", 1, 3, 1), of("wander", "Wandering", 3f), of("tail", "Tail length", 4f, 0.2f), seed()),
         draw { c, p ->
             val fr0 = frame; val s = (0.01f + p("size") * 0.02f) * u; val cc = col("flame"); val path = Path(); val core = col("core"); val wander = p("wander"); val tail = p("tail")

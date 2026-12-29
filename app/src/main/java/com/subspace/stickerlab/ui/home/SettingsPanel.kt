@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.home
 
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,6 +21,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -34,6 +38,7 @@ import com.subspace.stickerlab.ui.common.CompactToggle
 import com.subspace.stickerlab.ui.common.HoldHintSetting
 import com.subspace.stickerlab.ui.common.SegmentedBar
 import com.subspace.stickerlab.ui.common.Tracks
+import com.subspace.stickerlab.ui.common.UiScale
 import com.subspace.stickerlab.ui.editor.Foldout
 import kotlin.math.roundToInt
 
@@ -44,12 +49,38 @@ val SETTINGS_TABS = listOf("Visual", "Interaction", "Performance", "Caching", "B
 @Composable
 fun SettingsTabs(tab: Int, onTab: (Int) -> Unit) {
     val debug = showsDebugTab(androidx.compose.ui.platform.LocalContext.current)
-    com.subspace.stickerlab.ui.common.NavTabs(if (debug) SETTINGS_TABS + "Debug" else SETTINGS_TABS, tab, Modifier.padding(bottom = 6.dp), height = 32.dp, onSelect = onTab)
+    com.subspace.stickerlab.ui.common.SubNavbar(if (debug) SETTINGS_TABS + "Debug" else SETTINGS_TABS, tab, Modifier.padding(bottom = 6.dp), height = 32.dp, onSelect = onTab)
+}
+
+/** The foldouts of each tab, for the button that folds them all. */
+private val SETTINGS_FOLDS = listOf(
+    listOf("layout", "background", "hierarchy", "holdhints"), listOf("sliders", "touch"),
+    listOf("rendering", "ram", "previewres", "nodeeditor", "nodepreviews"), listOf("precalc", "cachedonly"), listOf("backup", "saves", "trash"),
+    listOf("projectbench", "debugchoose", "debugrun"),
+).map { l -> l.map { "settings/$it" } }
+
+/** The settings' top bar: its title, and the button that folds or unfolds all groups of [tab]. */
+@Composable
+fun androidx.compose.foundation.layout.RowScope.SettingsHeader(tab: Int) {
+    Text("Settings", Modifier.weight(1f), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+    val folds = com.subspace.stickerlab.ui.common.Folds
+    folds.Init()
+    val keys = SETTINGS_FOLDS.getOrElse(tab) { emptyList() }
+    val open = keys.any { folds.isOpen(it, default = it != "settings/debugchoose") }
+    com.subspace.stickerlab.ui.editor.MiniButton(
+        if (open) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown, if (open) "Fold all settings" else "Unfold all settings",
+    ) { com.subspace.stickerlab.ui.common.setFolds(keys, !open) }
 }
 
 /** The settings of tab [tab] ([SETTINGS_TABS]), each group a foldout. */
 @Composable
-fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs) {
+fun ColumnScope.SettingsContent(
+    tab: Int, prefs: AppSettings, appPrefs: AppPrefs,
+    /** The project's edge color, shown by the background that is it. */
+    matte: Int = prefs.defaultOutput.matteArgb,
+    /** Picks the preview background's own color (null: not here). */
+    onBackgroundColor: (() -> Unit)? = null,
+) {
     fun set(f: (AppSettings) -> AppSettings) = appPrefs.update(f)
     when (tab) {
         0 -> {
@@ -59,12 +90,23 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     set { it.copy(screenLayout = ScreenLayout.entries[i]) }
                 }
                 Note("Landscape: the editor's preview is on the left, its tabs and panels on the right. Auto: turns with the device.")
+                // (set when the finger lets go: the screen around them is laid out anew)
+                var uiSize by remember(prefs.uiScale) { mutableStateOf(prefs.uiScale) }
+                CompactSlider(
+                    "UI element size", uiSize, UiScale.MIN_UI..UiScale.MAX_UI, 1f, { uiSize = it }, { set { it.copy(uiScale = uiSize) } }, "%.2f×", track = Tracks.Width,
+                )
+                var fontSize by remember(prefs.fontScale) { mutableStateOf(prefs.fontScale) }
+                CompactSlider(
+                    "Font size", fontSize, UiScale.MIN_FONT..UiScale.MAX_FONT, 1f, { fontSize = it }, { set { it.copy(fontScale = fontSize) } }, "%.2f×", track = Tracks.Width,
+                )
+                Note("How large everything and its texts are, in the whole app but these settings.")
                 CompactSlider(
                     "Panel height", prefs.panelHeightDp.toFloat(),
                     AppSettings.MIN_PANEL_HEIGHT.toFloat()..AppSettings.maxPanelHeight(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp).toFloat(), AppSettings().panelHeightDp.toFloat(),
                     { v -> set { it.copy(panelHeightDp = v.roundToInt()) } }, {}, "%.0f", track = Tracks.Width,
                 )
-                val windowWidth = com.subspace.stickerlab.ui.editor.windowWidthDp()
+                // (in the dp of the screen, not of these settings)
+                val windowWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
                 if (com.subspace.stickerlab.ui.editor.isLandscape(prefs.screenLayout) && AppSettings.maxSidePanelWidth(windowWidth) > AppSettings.MIN_SIDE_PANEL_WIDTH) CompactSlider(
                     "Panel width (landscape)", AppSettings.sidePanelWidth(prefs.sidePanelWidthDp, windowWidth).toFloat(),
                     AppSettings.MIN_SIDE_PANEL_WIDTH.toFloat()..AppSettings.maxSidePanelWidth(windowWidth).toFloat(), AppSettings().sidePanelWidthDp.toFloat(),
@@ -86,12 +128,17 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "The add-effect menu shows on each effect how many variants it has, your saved ones included", prefs.fxVariantCounts, title = "Number of variants",
                 ) { v -> set { it.copy(fxVariantCounts = v) } }
                 CompactToggle(
-                    "Effect and motion menus: favorites in a section of their own at the top (off: only marked with a star where they are)", prefs.favoritesFirst, title = "Favorites first",
+                    "Effect and motion menus: favorites in a section of their own at the top, in the effect menu those of the category shown (off: only marked with a star where they are)", prefs.favoritesFirst, title = "Favorites first",
                 ) { v -> set { it.copy(favoritesFirst = v) } }
                 CompactToggle(
-                    "The preview's buttons (lock, eye, background …) go in a column down the right side and the transform tools down the left, instead of a row along the top",
+                    "The preview's buttons (lock, eye …) go in a column down the right side and the transform tools down the left, instead of a row along the top",
                     prefs.previewToolsSide, title = "Tools on the sides",
                 ) { v -> set { it.copy(previewToolsSide = v) } }
+                Text("Test settings of the add menus", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+                SegmentedBar(listOf("Under preview", "Beside it", "In the menu"), if (prefs.testInMenu) 2 else if (prefs.testSide) 1 else 0, Modifier.fillMaxWidth()) { i ->
+                    set { it.copy(testInMenu = i == 2, testSide = i == 1, testSplit = true) }
+                }
+                Note("Where the settings of the effect or motion being tried show. In the menu: right of its list at the bottom of the screen, the preview stays whole.")
                 Text("Effect & motion settings", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
                 SegmentedBar(listOf("Containers", "Foldouts"), if (prefs.bundleTabs) 0 else 1, Modifier.fillMaxWidth()) { i ->
                     set { it.copy(bundleTabs = i == 0) }
@@ -101,16 +148,23 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                         "on top of them; the picked one shows. Foldouts: every group is its own box that folds, all below each other.",
                 )
             }
+            Foldout("settings/background", "Preview background", Icons.Filled.GridView) {
+                com.subspace.stickerlab.ui.editor.BackgroundGrid(
+                    prefs.background, androidx.compose.ui.graphics.Color(prefs.customBackgroundArgb), androidx.compose.ui.graphics.Color(matte),
+                    onSelect = { b -> set { it.copy(background = b) } }, onEditCustom = onBackgroundColor,
+                )
+                Note("Behind the picture in the editor, only for viewing: the export is transparent or has the background set in the Output tab.")
+            }
             Foldout("settings/hierarchy", "Hierarchy", Icons.Filled.ViewDay) {
                 CompactToggle(
-                    "The small hierarchy beside the other tabs", prefs.miniHierarchy, title = "Small hierarchy",
+                    "The mini hierarchy beside the other tabs", prefs.miniHierarchy, title = "Mini hierarchy",
                 ) { v -> set { it.copy(miniHierarchy = v) } }
                 CompactToggle(
                     "In Layers, the hierarchy's rows scrolled past the top of the panel stay visible above it, faded over the preview (only to look at: taps there reach the preview)",
                     prefs.hierarchyTall, title = "Tall hierarchy",
                 ) { v -> set { it.copy(hierarchyTall = v) } }
                 CompactToggle(
-                    "Anchors listed under the element they are on (also in Resources › Anchors)", prefs.anchorsInHierarchy, title = "Anchors in the hierarchy",
+                    "Anchors listed under the element they are on (also in Library › Anchors)", prefs.anchorsInHierarchy, title = "Anchors in the hierarchy",
                 ) { v -> set { it.copy(anchorsInHierarchy = v) } }
                 CompactToggle(
                     "The forward / backward arrows on each row (dragging still reorders)", prefs.layerArrows, title = "Arrow buttons",
@@ -151,6 +205,11 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
         }
         2 -> {
             Foldout("settings/rendering", "Rendering", Icons.Filled.Bolt) {
+                Text("Playback frames (editor only)", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+                SegmentedBar(
+                    AppSettings.PLAY_DIVISORS.map { d -> if (d == 1) "All" else "÷$d" }, AppSettings.PLAY_DIVISORS.indexOf(prefs.playEvery).coerceAtLeast(0), Modifier.fillMaxWidth(),
+                ) { i -> set { it.copy(playEvery = AppSettings.PLAY_DIVISORS[i]) } }
+                Note("÷2 and ÷4: the editor plays and draws ahead only every 2nd or 4th frame, at the same speed. Less to draw and less memory while working; exports have every frame.")
                 CompactToggle(
                     "Preview and exports drawn on the graphics chip (off = CPU, slower)", prefs.gpuEffects, title = "GPU rendering",
                 ) { v ->
@@ -163,10 +222,10 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "While paused, the editor draws only the frame shown; the rest of the loop is drawn once it plays (the first round can stutter)", prefs.powerSave, title = "Power save",
                 ) { v -> set { it.copy(powerSave = v) } }
                 CompactToggle(
-                    "Skip blurs and other heavy effects in the editor's preview (unless open in the FX tab; exports draw everything)", prefs.performanceMode, title = "Performance mode",
+                    "Skip blurs and other heavy effects in the editor's preview (unless open in the Effects tab; exports draw everything)", prefs.performanceMode, title = "Performance mode",
                 ) { v -> set { it.copy(performanceMode = v) } }
                 CompactToggle(
-                    "Motion blur with fewer copies, and per-pixel values in Effect stack nodes with fewer steps, in the editor's preview: faster, a bit coarser (exports draw everything)", prefs.draftPreview, title = "Draft preview",
+                    "Motion blur with fewer copies, and per-pixel values in Effects nodes with fewer steps, in the editor's preview: faster, a bit coarser (exports draw everything)", prefs.draftPreview, title = "Draft preview",
                 ) { v -> set { it.copy(draftPreview = v) } }
                 CompactToggle(
                     "Finished frames stay on the graphics chip (video exports too, straight into the encoder), and what does not change is drawn once. Looks exactly the same; Debug > Speedups compares", prefs.fastGpu, title = "Fast GPU paths",
@@ -175,7 +234,7 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
                     "Glare, Bones, material looks, large Node effects and some 20 others (Neon edges, Gooey, Inflate…) take shorter ways that can differ faintly (mostly on edges and glows), in the editor and in exports", prefs.fastApproximate, title = "Fast approximate effects",
                 ) { v -> set { it.copy(fastApproximate = v) } }
                 CompactToggle(
-                    "Stickers under warps drawn in the preview as exports draw them: sharper, no cut edges (slower; exports always do)", prefs.exactPreview, title = "Exact distortions",
+                    "Images under warps drawn in the preview as exports draw them: sharper, no cut edges (slower; exports always do)", prefs.exactPreview, title = "Exact distortions",
                 ) { v -> set { it.copy(exactPreview = v) } }
                 CompactToggle(
                     "While you edit an element, the elements below and above it are kept merged into one picture each, so a change redraws only it (Normal blend only; uses some GPU memory)", prefs.combineAround, title = "Layer Pre Merging",
@@ -249,7 +308,7 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
             }
             Foldout("settings/previewres", "Menu preview resolution", Icons.Filled.Image) {
                 PreviewPxSlider("Effect previews (px)", prefs.livePreview) { n -> set { it.copy(livePreviewPx = n) } }
-                Note("The live previews in the add-effect and add-motion menus, drawn on your sticker. Lower = drawn faster, less memory.")
+                Note("The live previews in the add-effect and add-motion menus, drawn on your image. Lower = drawn faster, less memory.")
                 Text("Preview frames", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
                 SegmentedBar(
                     AppSettings.PREVIEW_FRAME_DIVISORS.map { d -> if (d == 1) "All" else "÷$d" },
@@ -333,12 +392,12 @@ fun ColumnScope.SettingsContent(tab: Int, prefs: AppSettings, appPrefs: AppPrefs
             }
             Foldout("settings/cachedonly", "Cached previews only", Icons.Filled.Speed) {
                 CompactToggle(
-                    "Effect menu: previews drawn on your sticker (off: on a sample picture, faster)", prefs.effectPreviewsOnSticker, title = "Effect previews on my sticker",
+                    "Effect menu: previews drawn on your image (off: on a sample picture, faster)", prefs.effectPreviewsOnImage, title = "Effect previews on my image",
                 ) { v ->
-                    set { it.copy(effectPreviewsOnSticker = v) }
+                    set { it.copy(effectPreviewsOnImage = v) }
                 }
                 CompactToggle(
-                    "Motion menu: previews on the app logo only (nothing drawn on your sticker, faster)", prefs.cachedMotionPreviews, title = "Cached motion previews",
+                    "Motion menu: previews on the app logo only (nothing drawn on your image, faster)", prefs.cachedMotionPreviews, title = "Cached motion previews",
                 ) { v ->
                     set { it.copy(cachedMotionPreviews = v) }
                 }

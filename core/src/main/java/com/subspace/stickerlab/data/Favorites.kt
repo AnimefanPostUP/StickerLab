@@ -7,7 +7,7 @@ import com.subspace.stickerlab.anim.BgStyles
  * stay the same when the menus' order changes.
  */
 object Favorites {
-    fun fx(type: ModType): String = "fx:${type.name}"
+    fun fx(type: EffectType): String = "fx:${type.name}"
 
     /** Background variation [i] ([BgStyles.styles]). */
     fun bg(i: Int): String = "bg:${BgStyles.get(i).name}"
@@ -18,9 +18,9 @@ object Favorites {
     fun particles(name: String): String = "px:$name"
 
     /** The key of an effect on an element: a Background's is its variation, the Bones' the motion menu's. */
-    fun of(mod: VisualMod): String = when (mod.type) {
-        ModType.BACKGROUND -> bg(mod.i("style"))
-        ModType.BEND -> motion("bones")
+    fun of(mod: Effect): String = when (mod.type) {
+        EffectType.BACKGROUND -> bg(mod.i("style"))
+        EffectType.BEND -> motion("bones")
         else -> fx(mod.type)
     }
 

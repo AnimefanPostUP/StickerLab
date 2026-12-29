@@ -5,8 +5,8 @@ import androidx.compose.ui.semantics.getOrNull
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
-import com.subspace.stickerlab.data.ModType
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class KeptLayoutTest : RealEditor() {
     @Test fun nodeSplit() {
-        open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(VisualMod.create(ModType.NODE_FX))))))
+        open(AnimDoc(elements = listOf(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(Effect.create(EffectType.NODE_FX))))))
         prefs.update { it.copy(panelHeightDp = 400) }; idle()
         settings()
         click("Edit nodes"); click("Split preview: ")

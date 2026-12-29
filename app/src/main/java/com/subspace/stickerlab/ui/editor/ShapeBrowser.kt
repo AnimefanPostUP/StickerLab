@@ -63,7 +63,7 @@ private fun nameOf(pick: ParamPick, id: Int) = (if (pick == ParamPick.SHAPE) Par
 
 @Composable
 private fun PickGrid(page: LookPage, pick: ParamPick, cur: Int, was: Int?, columns: Int, onPick: (Int) -> Unit) =
-    if (pick == ParamPick.SHAPE) ParticleShapeGrid(page, cur, was, columns, sticker = false, onPick) else TrailTextureGrid(page, cur, was, columns, onPick)
+    if (pick == ParamPick.SHAPE) ParticleShapeGrid(page, cur, was, columns, image = false, onPick) else TrailTextureGrid(page, cur, was, columns, onPick)
 
 /** The browser as a panel, like the one of the particles: a tap tries, ✓ or closing keeps, ✕ puts back what was there. */
 @Composable

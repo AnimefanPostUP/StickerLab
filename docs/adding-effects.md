@@ -6,13 +6,13 @@ older `GenFx*.kt` sets.
 
 ## 3 steps
 
-1. **Name** — append `MY_EFFECT,` to the `// ---- ext` block at the end of `enum class ModType`
-   (`data/ModSpecs.kt`). Names are saved in projects: never rename or remove one.
+1. **Name** — append `MY_EFFECT,` to the `// ---- ext` block at the end of `enum class EffectType`
+   (`data/EffectSpecs.kt`). Names are saved in projects: never rename or remove one.
 2. **File** — create `anim/ext/MyEffectFx.kt` (template below), one `internal fun GenReg.myEffectFx()`
    per file; several `fx(...)` calls per file are fine.
 3. **Register** — add `myEffectFx()` to `GenReg.extFx()` in `anim/ext/ExtRegistry.kt`.
 
-The effect then shows up in the add menu under its group's section (`ModGroup`: COLOR, FILTER,
+The effect then shows up in the add menu under its group's section (`EffectGroup`: COLOR, FILTER,
 STYLIZE, MATERIAL, LIGHT, DISTORT, TRANSITION, OVERLAY, CAMERA, REACTION, MEME). Optional: list it in
 `data/MenuCategories.kt` (`put(FxCat.X, ...)`) to place it in a specific section, and in
 `ScreenSpace.TYPES` to put it on the screen (frame) instead of the element.
@@ -22,12 +22,12 @@ STYLIZE, MATERIAL, LIGHT, DISTORT, TRANSITION, OVERLAY, CAMERA, REACTION, MEME).
 ```kotlin
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 
 internal fun GenReg.myEffectFx() {
     fx(
-        ModType.MY_EFFECT, "Example tint", ModGroup.COLOR,
+        EffectType.MY_EFFECT, "Example tint", EffectGroup.COLOR,
         "Pulses the element toward a color, a few times per loop.",       // shown in the menu
         listOf(amount("Strength", 0.6f), speed("Pulses / loop", 1, 6, 2)), // settings (sliders)
         recolor {                                                          // kernel: runs once per frame
@@ -83,7 +83,7 @@ Drawing: `fill stroke star heart cloud text`. Helpers from older sets are `inter
 export JAVA_HOME="/c/Program Files/Eclipse Adoptium/jdk-17.0.21.10002-hotspot"
 ./gradlew :app:testDebugUnitTest --tests "*MoreEffectsTest*" --tests "*RenderCheckTest*"
 ```
-`newEffectsHaveSpecs` / `everyNewEffectDraws` cover new `ModType`s automatically. Skip `:desktop`.
+`newEffectsHaveSpecs` / `everyNewEffectDraws` cover new `EffectType`s automatically. Skip `:desktop`.
 
 ## Preview it: FX Tester (Windows)
 
@@ -96,7 +96,7 @@ load your own picture. Errors thrown by an effect show under the preview.
 - `./gradlew :fxtester:run -PfxAll` skips the dialog (all files).
 - `./gradlew :fxtester:run -PfxAll "-PappArgs=--shot out.png"` renders each selected effect once into a PNG and exits (no window; good for agents).
 - CPU path only (the reference implementation); GPU ports are not tested here. Effect colors use their defaults.
-- The `ModType` name from step 1 must exist in the enum even for files you leave unticked.
+- The `EffectType` name from step 1 must exist in the enum even for files you leave unticked.
 
 ## Importing shaders instead
 

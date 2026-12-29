@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -345,14 +345,14 @@ fun Gx.rx1Gulp(): FloatArray {
 // ---- the effects -----------------------------------------------------------------------------------
 
 fun GenReg.reaction1Fx() {
-    val K = ModGroup.CAMERA
-    val R = ModGroup.REACTION
+    val K = EffectGroup.CAMERA
+    val R = EffectGroup.REACTION
     /** How much of something an effect has (×1 = as made). */
     fun of(key: String, label: String, max: Float = 4f, min: Float = 0f) = f(key, label, min, max, 1f, TrackHint.PLAIN, "×%.2f")
 
     // ---- camera ----
     fx(
-        ModType.FALLING_CAM, "Falling cam", K, "The camera drops: the view tumbles away faster and faster, smearing as it goes, then starts over.",
+        EffectType.FALLING_CAM, "Falling cam", K, "The camera drops: the view tumbles away faster and faster, smearing as it goes, then starts over.",
         listOf(amount(def = 0.6f), speed("Falls / loop", 1, 4, 1), f("spin", "Tumble (turns)", 0f, 2f, 0.5f), ang("angle", "Direction", 0f), of("smear", "Smear")),
         warp {
             val v = rx1Falling(); val m = Rx1M(v); val bl = v[6]; val al = v[7]; val bx = v[8]; val by = v[9]
@@ -366,7 +366,7 @@ fun GenReg.reaction1Fx() {
         anchor = "Turn center", clip = false,
     )
     fx(
-        ModType.PINHOLE_WIGGLE, "Pinhole wiggle", K, "A small, off-center camera shake seen through a dark pinhole vignette.",
+        EffectType.PINHOLE_WIGGLE, "Pinhole wiggle", K, "A small, off-center camera shake seen through a dark pinhole vignette.",
         listOf(amount(def = 0.5f), speed("Wiggles", 1, 8, 3), f("vignette", "Vignette", 0f, 1f, 0.6f), of("size", "Hole size", 3f, 0.3f), f("zoom", "Zoom in", 0f, 1f, 0f), seed()),
         warp {
             val v = rx1Pinhole(); val m = Rx1M(v); val vx = v[6]; val vy = v[7]; val ir = v[8]; val vg = v[9]
@@ -379,13 +379,13 @@ fun GenReg.reaction1Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.STOPMOTION_JITTER, "Stop-motion jitter", K, "The frame moves in choppy steps, each pose a little off in place, turn, size and exposure.",
+        EffectType.STOPMOTION_JITTER, "Stop-motion jitter", K, "The frame moves in choppy steps, each pose a little off in place, turn, size and exposure.",
         listOf(amount(def = 0.5f), n("speed", "Poses / loop", 2, 24, 12), of("turn", "Turn", 8f), of("flicker", "Exposure flicker", 8f), seed()),
         warp { rx1PoseFn(rx1Stop()) },
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.BULLET_TIME, "Time slice bullet", K, "The camera whips around the frozen element: slow, then a fast orbit, then slow again.",
+        EffectType.BULLET_TIME, "Time slice bullet", K, "The camera whips around the frozen element: slow, then a fast orbit, then slow again.",
         listOf(amount("Perspective", 0.6f), speed("Orbits (±)", -4, 4, 1), ch("axis", "Goes around", 0, "Side to side", "Over and under"), of("shade", "Shade")),
         warp {
             if (sp == 0) return@warp null
@@ -406,7 +406,7 @@ fun GenReg.reaction1Fx() {
         anchor = "Orbit center", clip = false,
     )
     fx(
-        ModType.VERTIGO_SPIRAL, "Vertigo spiral", K, "Zooms in while the middle twists into a spiral, then unwinds back out.",
+        EffectType.VERTIGO_SPIRAL, "Vertigo spiral", K, "Zooms in while the middle twists into a spiral, then unwinds back out.",
         listOf(amount(def = 0.6f), speed("Spirals (±)", -4, 4, 1), ch("way", "Zoom goes", 0, "In", "Out"), of("reach", "Spiral size", 3f, 0.2f)),
         warp {
             if (sp == 0) return@warp null
@@ -424,7 +424,7 @@ fun GenReg.reaction1Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.LENS_BREATHING, "Lens breathing", K, "As the focus is pulled the picture grows a little and bends at the edges, holds, and settles back.",
+        EffectType.LENS_BREATHING, "Lens breathing", K, "As the focus is pulled the picture grows a little and bends at the edges, holds, and settles back.",
         listOf(amount(def = 0.5f), speed("Focus pulls", 1, 4, 1), ch("way", "Picture", 0, "Grows", "Shrinks"), of("bend", "Edge bend", 6f)),
         warp {
             val v = rx1Breath(); val s = v[0]; val br = v[1]; val ir = v[2]; val l = v[3]
@@ -437,7 +437,7 @@ fun GenReg.reaction1Fx() {
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.PAUSE_FREEZE, "Record pause freeze", K, "Like a paused tape: the picture holds and shakes, a torn band runs along the bottom, then it plays on.",
+        EffectType.PAUSE_FREEZE, "Record pause freeze", K, "Like a paused tape: the picture holds and shakes, a torn band runs along the bottom, then it plays on.",
         listOf(amount(def = 0.6f), speed("Pauses", 1, 4, 1), f("hold", "Pause length", 0.1f, 0.9f, 0.45f, TrackHint.WIDTH),
             ch("edge", "Torn band", 0, "Bottom", "Top"), f("band", "Band height", 0.05f, 1f, 0.14f, TrackHint.WIDTH), seed()),
         warp {
@@ -458,7 +458,7 @@ fun GenReg.reaction1Fx() {
         clip = false,
     )
     fx(
-        ModType.REWIND_SCRUB, "Rewind scrub", K, "Running back on tape: the picture jerks and wobbles while tracking lines crawl up through it.",
+        EffectType.REWIND_SCRUB, "Rewind scrub", K, "Running back on tape: the picture jerks and wobbles while tracking lines crawl up through it.",
         listOf(amount(def = 0.6f), speed("Rewinds", 1, 4, 1), n("lines", "Tracking lines", 1, 4, 2, TrackHint.PLAIN),
             of("band", "Line height", 6f, 0.3f), ch("way", "Lines crawl", 0, "Up", "Down"), seed()),
         warp {
@@ -481,7 +481,7 @@ fun GenReg.reaction1Fx() {
         clip = false,
     )
     fx(
-        ModType.FASTFORWARD_SKIM, "Fast forward skim", K, "Skipping ahead: the picture jumps forward in hops, a tracking band runs down and a ▶▶ blinks on it.",
+        EffectType.FASTFORWARD_SKIM, "Fast forward skim", K, "Skipping ahead: the picture jumps forward in hops, a tracking band runs down and a ▶▶ blinks on it.",
         listOf(amount(def = 0.6f), speed("Skims", 1, 4, 2), b("arrow", "Arrow", true),
             ch("place", "Arrow at", 0, "Top right", "Top left", "Bottom right", "Bottom left", "Middle").copy(visible = { k -> k("arrow") > 0.5f }),
             of("size", "Arrow size", 5f, 0.3f).copy(visible = { k -> k("arrow") > 0.5f }), seed()),
@@ -505,25 +505,25 @@ fun GenReg.reaction1Fx() {
         clip = false,
     )
     fx(
-        ModType.JUMP_CUT_PAIR, "Jump cut pair", K, "Cuts back and forth between two framings: the normal one and a closer one a little off to the side.",
+        EffectType.JUMP_CUT_PAIR, "Jump cut pair", K, "Cuts back and forth between two framings: the normal one and a closer one a little off to the side.",
         listOf(amount(def = 0.5f), speed("Cut pairs", 1, 6, 2), ch("way", "Cuts to", 0, "Closer", "Wider"), f("tilt", "Tilt", 0f, 45f, 0f, TrackHint.ANGLE, "%.0f°"), seed()),
         warp { rx1PoseFn(rx1JumpCut()) },
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.MATCH_CUT_SPIN, "Match cut spin", K, "Holds, then spins a full turn with a zoom bump and lands exactly where it started.",
+        EffectType.MATCH_CUT_SPIN, "Match cut spin", K, "Holds, then spins a full turn with a zoom bump and lands exactly where it started.",
         listOf(amount("Zoom", 0.5f), speed("Spins (±)", -4, 4, 1), hold(0.4f), n("turns", "Turns per spin", 1, 4, 1), ch("way", "Zoom goes", 0, "In", "Out")),
         warp { if (sp == 0) null else rx1PoseFn(rx1MatchSpin()) },
         anchor = "Turn center", clip = false,
     )
     fx(
-        ModType.SELFIE_STICK_SWAY, "Selfie stick sway", K, "A close-up held at arm's length, circling and bobbing a little.",
+        EffectType.SELFIE_STICK_SWAY, "Selfie stick sway", K, "A close-up held at arm's length, circling and bobbing a little.",
         listOf(amount(def = 0.5f), speed("Circles", 1, 6, 1), f("zoom", "Close-up", 0f, 1f, 0.5f), of("roll", "Roll", 6f), of("bob", "Bob", 8f)),
         warp { rx1PoseFn(rx1Selfie()) },
         anchor = "Center", clip = false,
     )
     fx(
-        ModType.BODYCAM_PULSE, "Body cam pulse", K, "A chest camera: a breathing bob, a bump on every step and a wide, bent lens.",
+        EffectType.BODYCAM_PULSE, "Body cam pulse", K, "A chest camera: a breathing bob, a bump on every step and a wide, bent lens.",
         listOf(amount(def = 0.5f), speed("Breaths", 1, 4, 1), n("steps", "Bumps / loop", 0, 16, 6), f("lens", "Wide lens", 0f, 1f, 0.5f),
             of("kick", "Bump size", 5f).copy(visible = { k -> k("steps") > 0f }), f("sway", "Side sway", 0f, 1f, 0f)),
         warp {
@@ -542,7 +542,7 @@ fun GenReg.reaction1Fx() {
 
     // ---- reactions ----
     fx(
-        ModType.CRINGE_WINCE, "Cringe wince", R, "Recoils away in little jerks, shrinking and leaning back, its outline shivering.",
+        EffectType.CRINGE_WINCE, "Cringe wince", R, "Recoils away in little jerks, shrinking and leaning back, its outline shivering.",
         listOf(amount(def = 0.6f), speed("Winces", 1, 4, 1), ch("dir", "Recoil", 0, "Left", "Right"), of("shake", "Jerks", 5f), of("shiver", "Shiver", 5f)),
         warp {
             val v = rx1Cringe(); val m = Rx1M(v); val sa = v[6]; val il = v[7]; val ph = v[8]
@@ -553,7 +553,7 @@ fun GenReg.reaction1Fx() {
         anchor = "Pivot", clip = false,
     )
     fx(
-        ModType.SHRUG_BOUNCE, "Shrug bounce", R, "The shoulders lift up around the head, hold, and drop with a little bounce.",
+        EffectType.SHRUG_BOUNCE, "Shrug bounce", R, "The shoulders lift up around the head, hold, and drop with a little bounce.",
         listOf(amount(def = 0.6f), speed("Shrugs", 1, 4, 1), ch("side", "Shoulders", 0, "Both", "Left", "Right"), of("head", "Head sinks", 5f)),
         warp {
             val v = rx1Shrug(); val m = Rx1M(v); val lift = v[6]; val sink = v[7]; val ibw = v[8]; val ibh = v[9]
@@ -570,7 +570,7 @@ fun GenReg.reaction1Fx() {
         anchor = "Pivot", clip = false,
     )
     fx(
-        ModType.NOD_YES_BEAT, "Nod yes beat", R, "A quick nod down on every beat, the top dipping and shading as it tips.",
+        EffectType.NOD_YES_BEAT, "Nod yes beat", R, "A quick nod down on every beat, the top dipping and shading as it tips.",
         listOf(amount(def = 0.6f), speed("Nods", 1, 8, 4), f("tilt", "Tilt", -30f, 30f, 0f, TrackHint.ANGLE, "%.0f°"), of("shade", "Shade", 5f)),
         warp {
             val v = rx1Nod(); val m = Rx1M(v); val dr = v[6]; val dk = v[7]; val ibh = v[8]; val tp = bounds.top
@@ -583,13 +583,13 @@ fun GenReg.reaction1Fx() {
         anchor = "Pivot", clip = false,
     )
     fx(
-        ModType.SHAKE_NO, "Shake no", R, "Shakes its head side to side, snapping to a stop at each side.",
+        EffectType.SHAKE_NO, "Shake no", R, "Shakes its head side to side, snapping to a stop at each side.",
         listOf(amount(def = 0.6f), speed("Shakes", 1, 6, 2), of("turn", "Turns away", 8f), of("tilt", "Tilt", 6f)),
         warp { rx1PoseFn(rx1ShakeNo()) },
         anchor = "Pivot", clip = false,
     )
     fx(
-        ModType.BOW_DOWN, "Bow down", R, "Bends forward in a bow (toward you or to a side), holds it and straightens up.",
+        EffectType.BOW_DOWN, "Bow down", R, "Bends forward in a bow (toward you or to a side), holds it and straightens up.",
         listOf(amount(def = 0.6f), speed("Bows", 1, 4, 1), ch("style", "Bow", 0, "Toward you", "Lean left", "Lean right"),
             of("persp", "Perspective", 5f).copy(visible = { k -> Math.round(k("style")) == 0 }), of("shade", "Shade", 5f)),
         warp {
@@ -604,14 +604,14 @@ fun GenReg.reaction1Fx() {
         anchor = "Pivot", clip = false,
     )
     fx(
-        ModType.DAB_SNAP, "Dab pose snap", R, "Snaps into a sudden lean with a flash, holds the pose, and comes back.",
+        EffectType.DAB_SNAP, "Dab pose snap", R, "Snaps into a sudden lean with a flash, holds the pose, and comes back.",
         listOf(amount(def = 0.6f), speed("Dabs", 1, 4, 1), ch("dir", "Lean", 0, "Left", "Right"), f("flash", "Flash", 0f, 1f, 0.6f),
             of("slide", "Slide", 6f), f("tremble", "Tremble", 0f, 1f, 0f)),
         warp { rx1PoseFn(rx1Dab()) },
         anchor = "Pivot", clip = false,
     )
     fx(
-        ModType.JUMP_JOY, "Jump for joy", R, "Hops up stretching, sparkles twinkling on it in the air, and lands in a big squash.",
+        EffectType.JUMP_JOY, "Jump for joy", R, "Hops up stretching, sparkles twinkling on it in the air, and lands in a big squash.",
         listOf(amount(def = 0.6f), speed("Hops", 1, 6, 2), b("stars", "Sparkles", true), of("size", "Sparkle size", 3f, 0.3f).copy(visible = { k -> k("stars") > 0.5f }),
             n("flips", "Flips in the air", -3, 3, 0, TrackHint.PLAIN), seed()),
         warp {
@@ -634,7 +634,7 @@ fun GenReg.reaction1Fx() {
         anchor = "Pivot", clip = false,
     )
     fx(
-        ModType.COLLAPSE_SLUMP, "Collapse slump", R, "Sags, leans and slides down in a heap, its middle bulging, then pulls itself back up.",
+        EffectType.COLLAPSE_SLUMP, "Collapse slump", R, "Sags, leans and slides down in a heap, its middle bulging, then pulls itself back up.",
         listOf(amount(def = 0.6f), speed("Slumps", 1, 4, 1), ch("dir", "Leans", 0, "Right", "Left"), of("bulge", "Bulge", 5f)),
         warp {
             val v = rx1Slump(); val m = Rx1M(v); val bg = v[6]; val l = v[7]; val ibh = v[8]; val px = v[9]; val tp = bounds.top
@@ -647,7 +647,7 @@ fun GenReg.reaction1Fx() {
         anchor = "Pivot", clip = false,
     )
     fx(
-        ModType.PEEKABOO_REACT, "Peek-a-boo", R, "Hides behind the edge of its box, peeks once, pops out with a bounce and ducks away again.",
+        EffectType.PEEKABOO_REACT, "Peek-a-boo", R, "Hides behind the edge of its box, peeks once, pops out with a bounce and ducks away again.",
         listOf(amount("Pop", 0.6f), speed("Peeks", 1, 4, 1), ch("side", "Hide behind", 0, "Bottom", "Left", "Right", "Top"), f("tease", "First peek", 0f, 1f, 0.3f)),
         warp {
             val v = rx1Peek(); val m = Rx1M(v); val side = v[6].toInt(); val cut = v[7]
@@ -659,7 +659,7 @@ fun GenReg.reaction1Fx() {
         anchor = "Pivot", clip = false,
     )
     fx(
-        ModType.CONFUSED_SPIN, "Spin of confusion", R, "Turns all the way around, hesitating and wobbling, its head tilting and swimming.",
+        EffectType.CONFUSED_SPIN, "Spin of confusion", R, "Turns all the way around, hesitating and wobbling, its head tilting and swimming.",
         listOf(amount(def = 0.6f), speed("Turns", 1, 4, 1), of("tilt", "Head tilt", 5f), of("swim", "Swimming", 6f)),
         warp {
             val v = rx1Confused(); val m = Rx1M(v); val wa = v[6]; val il = v[7]; val ph = v[8]; val l = v[9]
@@ -670,13 +670,13 @@ fun GenReg.reaction1Fx() {
         anchor = "Turn center", clip = false,
     )
     fx(
-        ModType.CHILL_SWAY, "Chill sway", R, "A relaxed lean from side to side with a soft bob, like vibing to music.",
+        EffectType.CHILL_SWAY, "Chill sway", R, "A relaxed lean from side to side with a soft bob, like vibing to music.",
         listOf(amount(def = 0.5f), speed("Sways", 1, 4, 1), of("lean", "Lean", 4f), of("bob", "Bob", 10f)),
         warp { rx1PoseFn(rx1Chill()) },
         anchor = "Pivot", clip = false,
     )
     fx(
-        ModType.GULP_BEAT, "Gulp beat", R, "A nervous gulp: it lifts a little, then a swallow bulge travels down through it.",
+        EffectType.GULP_BEAT, "Gulp beat", R, "A nervous gulp: it lifts a little, then a swallow bulge travels down through it.",
         listOf(amount(def = 0.6f), speed("Gulps", 1, 4, 2), size("Bulge size", 0.4f), ch("way", "Travels", 0, "Down", "Up"), of("shine", "Shine", 5f)),
         warp {
             val v = rx1Gulp(); val m = Rx1M(v); val amp = v[6]; val yb = v[7]; val iw = v[8]; val px = v[9]; val la = v[10]

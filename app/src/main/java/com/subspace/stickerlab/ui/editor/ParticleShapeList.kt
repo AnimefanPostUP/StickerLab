@@ -91,7 +91,7 @@ internal fun ParticleShapeList(el: Element, doc: AnimDoc, vm: EditorViewModel, i
     val nowKind by rememberUpdatedState(kind)
     // the finished particle: 1.6 radii to each side
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-    // (narrow, beside the small hierarchy: the settings keep the larger half)
+    // (narrow, beside the mini hierarchy: the settings keep the larger half)
     val side = minOf(172.dp, maxWidth * 0.45f)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val whole = remember(made, kind) { made.of(color, 128, kind = kind) }
@@ -221,7 +221,7 @@ private fun ShapeSettings(el: Element, vm: EditorViewModel, l: ParticleLayer, on
     slide("Rotation", l.turn, -180f..180f, 0f, "%.0f°", LabTracks.Angle) { x, n -> x.copy(turn = n) }
     slide("Opacity", l.opacity, 0f..1f, 1f, "%.2f", Tracks.Overlay) { x, n -> x.copy(opacity = n) }
     // (a picture keeps its own colors)
-    if (anim(el, l) > 0 || (l.id.isEmpty() && el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_STICKER)) return
+    if (anim(el, l) > 0 || (l.id.isEmpty() && el.particle("shape").roundToInt() == ParticleSpecs.SHAPE_IMAGE)) return
     val colorKey = ParticleStack.colorKey(l.id)
     com.subspace.stickerlab.ui.common.SegmentedBar(listOf("System color", "Own"), if (l.ownColor) 1 else 0, Modifier.fillMaxWidth()) { i ->
         vm.editSel { e ->

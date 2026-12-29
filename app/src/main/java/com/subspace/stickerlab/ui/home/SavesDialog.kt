@@ -44,8 +44,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.anim.FrameRenderer
-import com.subspace.stickerlab.anim.StickerCache
-import com.subspace.stickerlab.anim.StickerPrep
+import com.subspace.stickerlab.anim.ImageCache
+import com.subspace.stickerlab.anim.ImagePrep
 import com.subspace.stickerlab.data.LabStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -64,8 +64,8 @@ private val drawing = Mutex()
 /** Save [v] of project [d] as a small picture; [images]: the project's pictures loaded so far. */
 private fun picture(d: File, v: File, images: HashMap<String, Bitmap>): Bitmap {
     val doc = LabStore.readVersion(v)
-    for (n in doc.elements.map { it.image }) if (n.isNotEmpty() && n !in images) runCatching { StickerPrep.scaleTo(LabStore.loadImage(d, n), PIC * 2) }.onSuccess { images[n] = it }
-    val src = StickerCache({ images }) { el -> ceil(PIC * el.transform.size * 1.3f).toInt() }
+    for (n in doc.elements.map { it.image }) if (n.isNotEmpty() && n !in images) runCatching { ImagePrep.scaleTo(LabStore.loadImage(d, n), PIC * 2) }.onSuccess { images[n] = it }
+    val src = ImageCache({ images }) { el -> ceil(PIC * el.transform.size * 1.3f).toInt() }
     return FrameRenderer(PIC, allowGpu = false).render(src, doc, doc.output.frames / 4, doc.output.frames)
 }
 

@@ -1,6 +1,6 @@
 # The Node system: how it works
 
-An orientation to the Node effect (`ModType.NODE_FX`): what the parts are, where they live, how a
+An orientation to the Node effect (`EffectType.NODE_FX`): what the parts are, where they live, how a
 graph becomes pixels, and how the editor is put together. Read this first when you change anything
 node-related. The original design and the full list of the first nodes are in
 [node-effects.md](node-effects.md) (§3 there goes deeper into the GPU dispatch). The editor's look
@@ -13,7 +13,7 @@ Paths below are relative to `core/src/main/java/com/subspace/stickerlab/` (`anim
 ## 1. The big picture
 
 ```
-VisualMod (NODE_FX)
+Effect (NODE_FX)
  ├─ graph: NodeGraph ── nodes (GNode), links (GLink), groups, view, exposed, wire style
  ├─ params: "node.key" → Float   (socket values, node settings, curve points)
  └─ colors: "node.key" → Int     (color socket values)
@@ -43,7 +43,7 @@ operation, stack steps…) builds a new plan once, which is then cached.
 | Type | What it holds |
 |---|---|
 | `NodeGraph` | `nodes`, `links`, `groups`, `view` (the node shown instead of the Output: the Preview node), `exposed` (value keys shown in the Effects tab), `lineStyle`, `wireSlope`, `plainWires` |
-| `GNode` | `id`, `type` (a `NodeDef.id`), `x`/`y`, `collapsed`, `muted`, `ref` (Picture's element, Jump name), `mods` (Effect stack's effects), `group`, `ports` (legacy alt sockets), `ints`, `steps` (Math / Vector math stack), `sides` (which edges hold sockets), `motion` (Motion stack's `MotionSettings`), `name` (the user's own title, shown instead of the kind's; set from the card menu's Name button), `drive` (Effect stack's driven values, `"<effect id>~<value key>"`) |
+| `GNode` | `id`, `type` (a `NodeDef.id`), `x`/`y`, `collapsed`, `muted`, `ref` (Picture's element, Jump name), `mods` (Effects node's effects), `group`, `ports` (legacy alt sockets), `ints`, `steps` (Math / Vector math stack), `sides` (which edges hold sockets), `motion` (Motions node's `MotionSettings`), `name` (the user's own title, shown instead of the kind's; set from the card menu's Name button), `drive` (Effects node's driven values, `"<effect id>~<value key>"`) |
 | `GLink` | `from`/`out` → `to`/`input`, `lane` (the wire's upright x), `outBottom` / `inTop` (on the alternate edge sockets) |
 | `GGroup` / `GPort` / `GRef` | packed groups: a card standing for its nodes, ports mapping to the inner sockets |
 | `NodeSides` | the `sides` string "top,left,bottom" as `i`/`o`/`-`; the right edge always has the outputs |
@@ -83,9 +83,9 @@ Where definitions live:
 |---|---|
 | `NodeLib.kt` | `NodeLib` registry (`def(type)`, `of(node)`, `all`), `NB`, `NodeDsl` (`fIn`, `vOut`, `choice`…), input, texture nodes |
 | `NodeLib2.kt` | color, converter (Math, Vector math, Map range, Separate/Combine…), vector, filter nodes; `MATH_*`/`VMATH*` operation tables |
-| `EffectDrives.kt` | Effect stack driven values: the per-node definition with their sockets, `Override`s, `apply` (see §4) |
-| `ExtraNodes.kt` | Vector, Random value, Switch, Compare, Boolean math, Exposure, Blackbody, Color to vector, Repeat |
-| `MotionNodes.kt` | Motion stack (`motion_stack`: vector → vector + matrix), Transform matrix |
+| `EffectDrives.kt` | Effects node driven values: the per-node definition with their sockets, `Override`s, `apply` (see §4) |
+| `ExtraNodes.kt` | Vector, Random value, Switch, Compare, Boolean math, Exposure, Blackbody, Swizzle (and Color to vector, which it replaced: `NodeDef.old`, kept for graphs that have it), Repeat |
+| `MotionNodes.kt` | Motions node (`motion_stack`: vector → vector + matrix), Transform matrix |
 | `FloatCurve.kt` | Float curve (up to 8 points in hidden inputs `px0..7`/`py0..7`; linear or monotone cubic) |
 | `MathStack.kt` | Math / Vector math as stacks of steps (`GNode.steps`) |
 | `CodeFn.kt` | Code function node: one function as a node; chains of them compile into one `NodeStage.Shader` (see [shader-import.md](shader-import.md)) |
@@ -96,14 +96,14 @@ Where definitions live:
 **Per-node definitions.** `NodeLib.def(type)` is the static definition. `NodeLib.of(node)` is the
 one to use almost everywhere: for a Math / Vector math node with `steps` it returns a definition
 built for that node (`MathStack.def`, cached by steps), whose sockets are per step (`b~id`,
-`c~id`…). The first step keeps the plain keys, so old graphs read the same. For an Effect stack
+`c~id`…). The first step keeps the plain keys, so old graphs read the same. For an Effects node
 with `drive` it returns `EffectDrives.def`: the image input plus one factor socket per driven value
 (`d~<fx>~<key>`), a hidden "to" input each (`t~<fx>~<key>`) and the Levels setting.
 
 A **Shader node** with `GNode.shader` gets `ShaderNode.def(shader)`: image inputs `ch0..3`, one socket per uniform of the shader.
 
 Special node types: `OUTPUT`, `VIEWER` (Preview), `REROUTE`, `JUMP_IN`/`JUMP_OUT` (wireless pair by
-`ref`), `EFFECTS` (Effect stack), `motion_stack`.
+`ref`), `EFFECTS` (Effects node), `motion_stack`.
 
 ### Adding a node
 
@@ -124,7 +124,7 @@ Special node types: `OUTPUT`, `VIEWER` (Preview), `REROUTE`, `JUMP_IN`/`JUMP_OUT
 
 `NodePlans.of(g, m)` (`NodeFx.kt`) strips everything that does not change the program (positions,
 groups, lanes, sides, `mods`, `motion`, view-only flags). It keys the cache on that shape plus every
-setting's value (an LRU of 24), and compiles on a miss.
+setting's value (an LRU of 128), and compiles on a miss.
 
 `NodeCompiler.Build`:
 
@@ -135,8 +135,12 @@ setting's value (an LRU of 24), and compiles on a miss.
 - Reroute and Jump in pass through; Jump out finds its Jump in by `ref`. A muted node passes its
   first input of the output's type. Loops are found up front (`loopLinks`) and left out.
 - `convert(out, toType)` does the implicit conversions: Float↔Vector/Color, Color→Float
-  (luminance), Color↔Vector (rgb↔xyz), Matrix→Vector (its move), Image→field (an implicit sample
+  (luminance), Color↔Vector (rgb↔xyz, alpha↔w for vectors of 4 values), Matrix→Vector (its move), Image→field (an implicit sample
   at this pixel), field→Image (an implicit bake stage).
+- **How many values a vector has** (`NodeWidths`) follows from the wires and the card's setting (`GNode.ints`, prefixes
+  `v3:` / `v4:`; none = 2). A `V` always has four lanes, but W counts only at width 4; below that it is 1. Only the nodes
+  in `NodeWidths.WIDE`, Combine XYZ and Swizzle carry a W. A width set to 2 only hides Z: a stored or default Z still counts.
+  The editor asks `NodeWidths` for the Swizzle node's rows.
 - The Output's **Depth shift** (`depth` socket, uniform) is compiled into `NodePlan.depth` (an IR value that is the
   same everywhere; -1 = none or per pixel). `nodeDepthShift` (NodeFx.kt) evaluates it without drawing (time, settings,
   motions only) for the element and its parents; `SceneEval.cameraViewFor` adds it to the element's depth, so it moves the
@@ -149,32 +153,32 @@ value depends on the pixel. Building hash-conses equal operations and folds cons
 (`NodeMath`). A `V` is four IR indices (x, y, z, w). A float puts the same index in all four.
 
 Per-frame inputs are `Ir.inputs` (`InSrc`): `Param` (a socket value), `ColorCh`, `Builtin` (time,
-unit, anchor, element box, frame box, seed), `ImgSize`, `Motion` (a Motion stack's matrix entry), `Data` (a number of a data node, §4a).
+unit, anchor, element box, frame box, seed), `ImgSize`, `Motion` (a Motions node's matrix entry), `Data` (a number of a data node, §4a).
 `NodeEnv.inputs` fills them each frame. `NodeEnv.motion(node)` runs the stack's motions through
 `Motion.compute` and caches the result per frame.
 
 ### 4a. Data nodes (`anim/DataNodes.kt`, `anim/NodeData.kt`)
 
 Nodes that read the scene rather than the picture. Their `GNode.ref` is picked on the card (`DataRefRow` in
-`NodeCards.kt`): a bone id of this element's rig, or a particle system element.
+`NodeCards.kt`): a bone id of this element's bone system, or a particle system element.
 
 - **Edge distance** (`edge_distance`): plain IR, no new Op, so the CPU and GPU agree. Per pixel it casts *Directions* rays
   of *Steps* alpha samples out to *Range* (element units) and takes the nearest crossing of *Threshold*, interpolated
   between the two samples (so it is smooth, not banded). Outputs Distance (signed per *Side*), Ramp, Glow; a pixel on the
   side that was not asked for reads Ramp 1 / Glow 0. Cost: Directions × Steps samples per pixel.
-- **Bone data** (`bone_data`): the element's rig through `ModContext.rig` (settings of the element's own Bones effect,
-  `ModContext.rigSettings`) and `ModContext.rigAt` (the same pose at another loop time, for Move / Speed / Spin over the
+- **Bone data** (`bone_data`): the element's bone system through `EffectContext.boneSystem` (settings of the element's own Bones effect,
+  `EffectContext.boneSettings`) and `EffectContext.boneSystemAt` (the same pose at another loop time, for Move / Speed / Spin over the
   *Window*). Start / End / Angle / Bend / Stretch / Move / Speed / Spin are uniforms (`InSrc.Data`, indices in `NodeData.bone`).
   Distance / Along / Reach are IR from Start and End. **Weight** reads a 48×48 picture (`NodeData.boneWeights`, image id
   prefix `NodeData.BONE_PIC`, served by `NodeEnv.picture` like a Picture node: alpha = the bone's share, painted weights
   when on, else `Jiggle.weights`), taken at each point's *rest* place (not where it has been bent to).
-- **Particle system** (`particle_system`) and **Particle data** (`particle_data`): read `ModContext.particles(id, t)`,
+- **Particle system** (`particle_system`) and **Particle data** (`particle_data`): read `EffectContext.particles(id, t)`,
   which `FrameRenderer.particleView` fills by running the same simulation as `ParticleDrawer` (place, "leave behind",
   Fake motion) without drawing, in layer pixels. System: alive / total / origin, and per pixel the nearest of up to 48
   live particles (`Nearest of`, spread over the live ones): Distance, Edge, Glow, Color, Size. Data: one particle, picked
   by Number, or Number + the Repeat node's pass (`NodeEnv.iter`), so Repeat draws one pass per particle; Valid = 0 when there
   is none; Velocity compares with the same particle (same birth) one *Window* earlier.
-- Per-frame values are cached in `NodeEnv.cache`. A thing that is missing (no rig, bone or particle) reads as zeros.
+- Per-frame values are cached in `NodeEnv.cache`. A thing that is missing (no bone system, bone or particle) reads as zeros.
 
 **Stages** (`NodeStage`) are where the graph must be cut, because something needs a whole texture:
 
@@ -182,18 +186,18 @@ Nodes that read the scene rather than the picture. Their `GNode.ref` is picked o
 - `Blur(src, out, rx, ry)`: the platform blur on the GPU, the renderer's blur on the CPU.
 - `Shader(srcs, out, def, unis)`: a Shader node ([shader-import.md](shader-import.md)). Up to 4 pictures go into one atlas, the
   node's AGSL runs on it (`NodeGpu.shader`). GPU only: the CPU passes picture 0 on. `unis` are plan values, set as uniforms.
-- `Stack(src, out, node, ov)`: an Effect stack node. Its effects are **not** compiled. They are read
+- `Stack(src, out, node, ov)`: an Effects node. Its effects are **not** compiled. They are read
   per frame (`NodeEnv.stack`) and run by the renderer itself (`Effects.applyNested`) on a child
-  renderer, at most `MAX_NEST` (3, in `ModRenderer.kt`) levels deep. `ov` are driven values set
+  renderer, at most `MAX_NEST` (3, in `EffectRenderer.kt`) levels deep. `ov` are driven values set
   for this run (below).
-  An imported shader (`ModType.SHADER_FX`, `docs/shader-import.md`) can sit in a stack like any effect: its settings come from `VisualMod.spec` (dynamic per mod), so they get driven-value sockets too; it is picked with "Import shader…" in the stack's add dialog.
+  An imported shader (`EffectType.SHADER_FX`, `docs/shader-import.md`) can sit in a stack like any effect: its settings come from `Effect.spec` (dynamic per mod), so they get driven-value sockets too; it is picked with "Import shader…" in the stack's add dialog.
 
 The card shows each effect's settings behind the Effects tab's category buttons (on the right here: the sockets are on the left), two to a row (text, gradient, curves, placement,
 timing, time offset, mixing). Camera static is the whole Node effect's; "Works on" is left out, as a stack runs on
 an image. Switches have sockets too (on while the input is over 0.5): the effect's own, Effect on, Shape only and
 Repeat elements.
 
-The Effect stack and Motion stack add (green +) and paste from their title bar; a long list scrolls. A value's popup
+The Effects node and Motions node add (green +) and paste from their title bar; a long list scrolls. A value's popup
 has **Pin** (show it in the Effects tab too), also for a stacked effect's settings.
 
 Only settings that are on screen have a socket (one with a wire in keeps it, at the effect's bar).
@@ -201,7 +205,7 @@ Only settings that are on screen have a socket (one with a wire in keeps it, at 
 The node itself has **Zoom** and **Offset X / Y** inputs: its result (picture and effects) scaled around the
 anchor and moved (1 = the element's size), also per Repeat pass.
 
-**Driven effect values** (`anim/EffectDrives.kt`). Every number and switch of every effect in an Effect stack card has an input socket (no toggle; `EffectDrives.of`);
+**Driven effect values** (`anim/EffectDrives.kt`). Every number and switch of every effect in an Effects node card has an input socket (no toggle; `EffectDrives.of`);
 it only does something once wired (`EffectDrives.active`). `GNode.drive` is only read from older files. The socket is a factor
 0..1, where 0 = the effect's own value and 1 = its "to" value (a node value, shown under the effect's
 value while driven). The effects themselves are not changed.
@@ -258,7 +262,7 @@ if (!NodeGpu.run(this, plan, env, vals, c)) NodeCpu.run(this, plan, env, vals, c
   the read coordinate as an affine function of the pixel (with this pass's uniform values),
   inverts it and maps the element's box through it. It takes the most over every Repeat pass and
   8 times over the loop when something animates, and adds the reach of stage images (a blur's
-  spread, an Effect stack's effects). Non-affine reads (warps) count 0. Results are cached per
+  spread, an Effects node's effects). Non-affine reads (warps) count 0. Results are cached per
   plan and values.
 - **Uniform pass**: every value with `vary == false` is computed once per frame and handed to the
   shaders as one uniform array. That is why animation never touches shader source.
@@ -293,9 +297,9 @@ Effects tab's "Add a node system" button). It provides:
 - `SliderLook.compact` (setting `compactSliders`): every number is one bar with its name and value
   inside (`drawSliderBar`, `NodeLayout.compact`); off: rows and banks of vertical sliders.
 - `LocalPropHost`: values open the app's property popup (links, curves, slider range…).
-- `LocalStackFxMenu`: an Effect stack's "Add effect" opens the real add-effect panel
+- `LocalStackFxMenu`: an Effects node's "Add effect" opens the real add-effect panel
   (`fxStack` target; tap = try via `vm.tryStackEffect`, ✓/close = keep, ✕ = discard).
-- `LocalStackMotionMenu`: a Motion stack's "Add motion" opens the Motion tab's add panel
+- `LocalStackMotionMenu`: a Motions node's "Add motion" opens the Motion tab's add panel
   (`MotionStackReq` with `onTry(prev, name)` / `onUntry` / `onKeep`; `moTried` in the screen).
 
 Every edit goes through `NodeEd` (`NodeEditor.kt`): `change(live, f)`, `setGraph`, `setParam`,
@@ -311,10 +315,10 @@ Every edit goes through `NodeEd` (`NodeEditor.kt`): `change(live, f)`, `setGraph
 |---|---|
 | `NodeEditor.kt` | `NodeEditor` (canvas, pan/zoom, toolbar, wires drawing, drops, add menu, node action panel, preview circle), `NodeEd`, `AddReq`, `typeColor`, `ToolButton`, `AddNodePanel` |
 | `NodeCards.kt` | `NodeLayout` (all card geometry: `HEAD 28`, `ROW 24`, `PROP 28`, `FOOT 6`; socket positions; widths), `NodeCard`, `SocketDot` (drag = wire, tap), `NodeAction` + `ActionsBody` (the settings panel), `NumField`, `OpPicker`/`OpMenu` |
-| `NodeView.kt` | `ScopeView` (the laid-out scope: nodes, groups, sockets, link ends; **hides the Preview node**), `connect`, `insetNode`, `junction`, `cutLinks`, `autoSpace`, `spaceNewLinks`, wire routing (`wireCorners`, `sideCorners`, `wirePolyline`, slopes), socket copy/paste |
-| `NodeStackCard.kt` | Effect stack card (the Effects tab's list inside a node); `StackRows` measures where its rows are (driven values' sockets) |
+| `NodeView.kt` | `ScopeView` (the laid-out scope: nodes, groups, sockets, link ends; **hides the Preview node**), `connect`, `insetNode`, `junction`, `cutLinks`, `autoSpace`, `spaceNewLinks`, wire routing (`wireCorners`, `sideCorners`, `wirePolyline`, slopes; `ScopeView.route` picks what a wire is drawn as: `diagonal` turns `WIRE_DIAGONAL` into straight or curved; `around` / `bent` take rounded / curved wires round cards), socket copy/paste |
+| `NodeStackCard.kt` | Effects node card (the Effects tab's list inside a node); `StackRows` measures where its rows are (driven values' sockets) |
 | `NodeMathStack.kt` | Math / Vector math step list (add, duplicate, move, delete; per-step op picker) |
-| `NodeMotionStack.kt` | Motion stack card (`NodeMotion` sizes and params, `MotionList`, `MotionItem`, fallback `MotionPicker`) |
+| `NodeMotionStack.kt` | Motions node card (`NodeMotion` sizes and params, `MotionList`, `MotionItem`, fallback `MotionPicker`) |
 | `NodeCurveEditor.kt` | Float curve in-card builder (Joint box, trash, drag joints; card-local coordinates because cards are zoomed with a `graphicsLayer`) |
 | `NodeSidePicker.kt` | Sockets box in the settings panel (arrow in = inputs, arrow out = outputs, ⊘ = none, per top/left/bottom edge) |
 | `NodeGroupCards.kt` | group and scope port cards |
@@ -325,8 +329,8 @@ Every edit goes through `NodeEd` (`NodeEditor.kt`): `change(live, f)`, `setGraph
 
 - **Wires**: drag from a socket. A drop near an input links it (`connect`), and a fresh wire on
   the top-left corner opens the add menu linked to it, the usual nodes for its type on top
-  (`recommendedNodes`, a Joint first). Color → Vector inserts a **Color to vector** node
-  (`colorToVector` in `drop`). A selected wire puts an orange dot on Add, and the picked node is
+  (`recommendedNodes`, a Wire joint first). A color goes straight into a vector
+  (`convert`), without a node in between. A selected wire puts an orange dot on Add, and the picked node is
   inset into it.
 - **Sockets**: tap an output of the selected node to preview it. Dragging an output into the
   top-right corner (shown only while dragging) previews it too. Tap an input to pick it for copy/paste.

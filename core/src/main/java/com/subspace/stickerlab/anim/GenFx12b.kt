@@ -10,8 +10,8 @@ import android.graphics.RectF
 import android.graphics.SweepGradient
 import android.graphics.Typeface
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.cos
 import kotlin.math.exp
@@ -58,10 +58,10 @@ private fun roundPath(r: RectF, rad: Float) = Path().apply { addRoundRect(r, rad
 private const val NP_PEEPHOLE = 413
 
 fun GenReg.twelfthFxB() {
-    val K = ModGroup.CAMERA
+    val K = EffectGroup.CAMERA
 
     fx(
-        ModType.FILM_LEADER, "Film leader", K,
+        EffectType.FILM_LEADER, "Film leader", K,
         "The countdown before an old movie: big numbers under a sweeping clock hand, then the picture.",
         listOf(n("count", "Start at", 3, 9, 5, TrackHint.PLAIN), f("length", "Countdown part", 0.2f, 0.9f, 0.5f, TrackHint.WIDTH), speed("Times / loop", 1, 2, 1), lineW(), lineSoft()),
         draw { c, p ->
@@ -85,7 +85,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("color", "Leader", 0xFF9C9C9C), col("ink", "Numbers", 0xFF111111)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.VIEWFINDER, "Camera viewfinder", K,
+        EffectType.VIEWFINDER, "Camera viewfinder", K,
         "A photo camera's screen: thirds grid, focus brackets that snap onto the element and turn green, battery and settings.",
         listOf(b("grid", "Thirds grid", true), b("info", "Readouts", true), speed("Focuses / loop", 0, 4, 1), lineW(), lineSoft(), n("divide", "Grid fields", 2, 6, 3, TrackHint.PLAIN)),
         draw { c, p ->
@@ -127,7 +127,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("color", "Readouts", 0xFFFFFFFF), col("lock", "Focused", 0xFF4CFF6A)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.VIDEO_CALL, "Video call", K,
+        EffectType.VIDEO_CALL, "Video call", K,
         "The view as a video call: a name tag, call timer, a small self view, and mute, camera and red hang-up buttons.",
         listOf(b("self", "Self view", true), b("buttons", "Call buttons", true), speed("Speaking pulses", 0, 8, 2), lineW(), lineSoft()),
         draw { c, p ->
@@ -168,7 +168,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("ring", "Speaking ring", 0xFF3BD16F)), blend = ModBlend.OVER, clip = false, text = "Alex",
     )
     fx(
-        ModType.STORY_BARS, "Story", K,
+        EffectType.STORY_BARS, "Story", K,
         "The view as a social media story: progress bars filling at the top, a round profile picture and name, and a reply bar.",
         listOf(n("count", "Segments", 1, 8, 3, TrackHint.PLAIN), b("reply", "Reply bar", true), speed("Times / loop", 1, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
@@ -208,7 +208,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("bar", "Progress", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false, text = "your_story",
     )
     fx(
-        ModType.LIVE_STREAM, "Live stream", K,
+        EffectType.LIVE_STREAM, "Live stream", K,
         "A live stream: a red LIVE badge and viewer count, chat messages scrolling up and hearts floating up the side.",
         listOf(b("chat", "Chat", true), b("hearts", "Floating hearts", true), speed("Messages / loop", 1, 12, 4), seed(), lineW(), lineSoft()),
         draw { c, p ->
@@ -253,7 +253,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("badge", "LIVE badge", 0xFFE8263B)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.GAME_HUD, "Game HUD", K,
+        EffectType.GAME_HUD, "Game HUD", K,
         "A video game overlay: a score that ticks up, lives, a radar minimap, an ammo counter and an XP bar.",
         listOf(b("map", "Minimap", true), n("lives", "Lives", 0, 5, 3, TrackHint.PLAIN), b("xp", "XP bar", true), speed("Score ticks", 1, 16, 4), lineW(), lineSoft()),
         draw { c, p ->
@@ -297,7 +297,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("accent", "Labels", 0xFFFFD23F)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.TELESCOPE, "Telescope", K,
+        EffectType.TELESCOPE, "Telescope", K,
         "Looking through a telescope: one round, magnified view with a reticle, drifting over the scene, dark all around.",
         listOf(size("View size", 0.6f), f("zoom", "Zoom", 1f, 3f, 1.6f), b("reticle", "Reticle", true), speed("Drifts", 0, 4, 1), lineW(), lineSoft(), ch("look", "Reticle style", 0, "Marks", "Plain cross", "Red dot")),
         draw { c, p ->
@@ -330,7 +330,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("color", "Around", 0xFF000000)), clip = false,
     )
     fx(
-        ModType.OLD_TV, "Old TV set", K,
+        EffectType.OLD_TV, "Old TV set", K,
         "The view inside a chunky old TV set: rounded screen, cabinet, knobs and a speaker grille, with glare on the glass.",
         listOf(size("Cabinet", 0.4f), ch("look", "Cabinet", 0, "Wood", "Cream plastic", "Silver", "Black"), b("glare", "Glass glare", true), lineW(), lineSoft()),
         draw { c, p ->
@@ -371,7 +371,7 @@ fun GenReg.twelfthFxB() {
         blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.PHONE_FRAME, "Phone screen", K,
+        EffectType.PHONE_FRAME, "Phone screen", K,
         "The view on a phone: a bezel with rounded corners, a camera notch or hole, a status bar with time, signal and battery, and a home bar.",
         listOf(size("Bezel", 0.3f), ch("camera", "Camera", 0, "Notch", "Hole", "None", "Pill"), b("status", "Status bar", true), lineW(), lineSoft()),
         draw { c, p ->
@@ -412,7 +412,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("color", "Bezel", 0xFF0B0B0C)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.APP_WINDOW, "App window", K,
+        EffectType.APP_WINDOW, "App window", K,
         "The view in a desktop app window: a title bar with buttons and a file name, and a mouse pointer wandering around.",
         listOf(ch("look", "Style", 0, "Light", "Dark", "Retro"), b("cursor", "Mouse pointer", true), speed("Pointer moves", 1, 4, 1), lineW(), lineSoft(),
             f("barSize", "Title bar height", 0.5f, 2.5f, 1f, TrackHint.HEIGHT, "×%.2f"), f("pointer", "Pointer size", 0.5f, 4f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { k -> k("cursor") > 0f }), b("own", "Own bar color", false)),
@@ -458,7 +458,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("bar", "Title bar", 0xFF7C5CFF)),
     )
     fx(
-        ModType.SLIDE_PROJECTOR, "Slide projector", K,
+        EffectType.SLIDE_PROJECTOR, "Slide projector", K,
         "A projected slide: warm bulb light, dim edges and a plastic slide mount; now and then it clunks out and the next slide drops in.",
         listOf(amount("Warm light", 0.6f), b("mount", "Slide mount", true), speed("Slide changes", 0, 4, 1), lineW(), lineSoft()),
         draw { c, p ->
@@ -484,7 +484,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("mount", "Mount", 0xFFEDE8DC)), clip = false,
     )
     fx(
-        ModType.PILLARBOX_BLUR, "Phone video bars", K,
+        EffectType.PILLARBOX_BLUR, "Phone video bars", K,
         "The vertical phone video look: the picture as a tall strip in the middle, with blurred, zoomed copies filling the sides.",
         listOf(f("width", "Strip width", 0.3f, 0.9f, 0.56f, TrackHint.WIDTH), amount("Blur", 0.6f), f("dim", "Darken sides", 0f, 1f, 0.35f), f("zoom", "Side zoom", 1f, 2f, 1.35f)),
         draw { c, p ->
@@ -501,7 +501,7 @@ fun GenReg.twelfthFxB() {
         clip = false,
     )
     fx(
-        ModType.PICTURE_IN_PICTURE, "Picture in picture", K,
+        EffectType.PICTURE_IN_PICTURE, "Picture in picture", K,
         "A small inset of the view in a corner, zoomed in on the element, like a replay or a streamer's camera.",
         listOf(
             size("Inset size", 0.35f), ch("corner", "Corner", 1, "Top left", "Top right", "Bottom left", "Bottom right"),
@@ -532,7 +532,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("color", "Border", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.INSTANT_REPLAY, "Instant replay", K,
+        EffectType.INSTANT_REPLAY, "Instant replay", K,
         "Sports replay graphics: a striped banner wipes across with the word, then a corner badge and slow-motion bars stay.",
         listOf(b("badge", "Corner badge", true), b("bars", "Slow-motion bars", true), speed("Replays / loop", 1, 4, 1), lineW(), lineSoft(), ang("slant", "Banner slant", -15f)),
         draw { c, p ->
@@ -563,7 +563,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("color", "Banner", 0xFF1F6FFF), col("accent", "Stripes", 0xFFFFD21F)), blend = ModBlend.OVER, clip = false, text = "REPLAY",
     )
     fx(
-        ModType.VCR_OSD, "VCR display", K,
+        EffectType.VCR_OSD, "VCR display", K,
         "A video recorder's on-screen display: PLAY with a tape counter and SP, with a rewind or fast-forward search now and then.",
         listOf(b("counter", "Tape counter", true), b("blue", "Blue screen at start", false), speed("Searches / loop", 0, 4, 1)),
         draw { c, p ->
@@ -600,7 +600,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("color", "Display", 0xFFF5F5F5)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.VIDEO_PLAYER, "Video player", K,
+        EffectType.VIDEO_PLAYER, "Video player", K,
         "A video player's controls over the view: a progress bar with a moving playhead, pause, volume, time and fullscreen buttons.",
         listOf(b("hide", "Hide now and then", false), speed("Plays / loop", 1, 4, 1), lineW(), lineSoft(),
             n("secs", "Video length", 5, 3600, 15, TrackHint.PLAIN), f("size", "Controls size", 0.5f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), b("big", "Big play button", false)),
@@ -642,7 +642,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("color", "Progress", 0xFFFF2D2D)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.ARCADE_SCREEN, "Arcade screen", K,
+        EffectType.ARCADE_SCREEN, "Arcade screen", K,
         "An arcade cabinet screen: 1UP and HI-SCORE at the top, a blinking INSERT COIN, credits, and a neon bezel.",
         listOf(b("bezel", "Neon bezel", true), speed("Blinks / loop", 1, 16, 4), lineW(), lineSoft()),
         draw { c, p ->
@@ -667,7 +667,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("color", "Neon", 0xFFFF2BD6), col("prompt", "Prompt", 0xFFFFE14D)), blend = ModBlend.OVER, clip = false, text = "INSERT COIN",
     )
     fx(
-        ModType.AUDIENCE, "Cinema audience", K,
+        EffectType.AUDIENCE, "Cinema audience", K,
         "Dark silhouettes of the people in the front rows at the bottom of the screen; someone shifts, a hand reaches for popcorn.",
         listOf(n("count", "Heads", 3, 14, 7, TrackHint.PLAIN), size("Head size", 0.5f), b("popcorn", "Popcorn grab", true), speed("Fidgets / loop", 1, 8, 2), seed(), n("rows", "Rows", 1, 3, 2, TrackHint.PLAIN)),
         draw { c, p ->
@@ -713,7 +713,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("color", "Silhouettes", 0xFF0B0B0F)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.PLANE_WINDOW, "Plane window", K,
+        EffectType.PLANE_WINDOW, "Plane window", K,
         "Looking out of an airplane window: the rounded window in the cabin wall, with a shade that slides down and up.",
         listOf(size("Window size", 0.6f), b("shade", "Window shade", true), speed("Shade moves", 0, 4, 1), lineW(), lineSoft(), f("tall", "Window height", 0.8f, 1.8f, 1.35f, TrackHint.HEIGHT)),
         draw { c, p ->
@@ -741,7 +741,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("color", "Cabin wall", 0xFFE6E2D8)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.REARVIEW_MIRROR, "Rear-view mirror", K,
+        EffectType.REARVIEW_MIRROR, "Rear-view mirror", K,
         "A car's rear-view mirror hangs at the top of the screen, showing the view mirrored, swaying a little; fuzzy dice optional.",
         listOf(size("Mirror size", 0.5f), b("flip", "Mirrored", true), b("dice", "Fuzzy dice", false), speed("Sways", 0, 4, 1), lineW(), lineSoft(),
             ch("shape", "Shape", 0, "Rounded", "Oval ends", "Square"), ch("at", "Hangs", 0, "Middle", "Left", "Right"), f("zoom", "Zoom", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f")),
@@ -777,7 +777,7 @@ fun GenReg.twelfthFxB() {
         colors = listOf(col("color", "Mirror frame", 0xFF1C1C1E), col("dieColor", "Dice", 0xFFFF6FAE)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.PEEPHOLE, "Door peephole", K,
+        EffectType.PEEPHOLE, "Door peephole", K,
         "Seen through a door's peephole: a bulging round fisheye view with darkness all around.",
         listOf(size("Hole size", 0.6f), amount("Bulge", 0.7f), speed("Wobbles", 0, 4, 0),
             f("rimW", "Ring width", 0f, 0.6f, 0.07f, TrackHint.WIDTH), f("dark", "Dark edges", 0f, 1.4f, 0.7f, TrackHint.OPACITY)),

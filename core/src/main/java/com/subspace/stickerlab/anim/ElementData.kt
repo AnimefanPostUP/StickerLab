@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
 import android.graphics.Matrix
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.atan2
 import kotlin.math.hypot
 
@@ -32,7 +32,7 @@ class ElementNow(val id: String, val index: Int = 0, val count: Int = 0, val at:
         }
 
         /** Whether these effects draw something that follows the element from frame to frame by these nodes. */
-        fun followed(mods: List<VisualMod>) = mods.any { m ->
+        fun followed(mods: List<Effect>) = mods.any { m ->
             val g = m.graph
             m.on && g != null && (g.nodes.any { it.type == MOTION && !it.muted } ||
                 g.links.any { l -> l.out in INFO_DATA && g.node(l.from)?.type == INFO })

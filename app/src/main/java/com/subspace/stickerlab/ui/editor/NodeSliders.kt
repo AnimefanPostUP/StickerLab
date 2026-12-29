@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import com.subspace.stickerlab.anim.NodeWidths
 import com.subspace.stickerlab.anim.ST
 import com.subspace.stickerlab.anim.Implicit
 import androidx.compose.ui.draw.scale
@@ -61,7 +62,7 @@ import com.subspace.stickerlab.anim.Sock
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.Props
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import com.subspace.stickerlab.ui.common.LocalPropHost
 import com.subspace.stickerlab.ui.common.freeLeast
 import com.subspace.stickerlab.ui.common.freeRate
@@ -104,7 +105,7 @@ private const val TRACK_X = (NodeLayout.COL_W - TRACK_W - TICKS_W) / 2
  * its slider's track.
  */
 @Composable
-internal fun SliderBank(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<String>) {
+internal fun SliderBank(lay: NodeLayout, ed: NodeEd, m: Effect, linked: Set<String>) {
     val n = lay.n
     val exposed = ed.graph().exposed
     Box(Modifier.fillMaxWidth().height(lay.bankH.dp)) {
@@ -126,7 +127,7 @@ internal fun SliderBank(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<S
 
 /** A card's numbers as horizontal slider rows ([NodeLayout.hsliders]: few of them, a bank would waste room). */
 @Composable
-internal fun SliderRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<String>) {
+internal fun SliderRows(lay: NodeLayout, ed: NodeEd, m: Effect, linked: Set<String>) {
     val exposed = ed.graph().exposed
     Column(Modifier.fillMaxWidth().height(lay.hH.dp)) {
         for (s in lay.hsliders) NodeSlider(lay.n, s, ed, m, s.key in linked, exposed, Modifier, horizontal = true)
@@ -160,12 +161,12 @@ internal fun Modifier.doubleTapReset(onReset: (Offset) -> Unit): Modifier {
 /**
  * One number as a slider: vertical (its value on top, the track with its icon and a scale, its
  * name under it) or [horizontal] (a row: icon, name and value over the track). Drag along the
- * track, double tap it to reset; the value: tap for the property popup (as on the Effects sliders), double tap to reset,
+ * track, double tap it to reset; the value: tap for the property panel (as on the Effects sliders), double tap to reset,
  * hold to type a number. A linked input shows the link instead of its value.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Boolean, exposed: List<String>, modifier: Modifier, horizontal: Boolean = false) {
+private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: Effect, linked: Boolean, exposed: List<String>, modifier: Modifier, horizontal: Boolean = false) {
     val key = NodeGraph.key(n.id, s.key)
     val value = m.params[key] ?: s.def[0]
     val def = s.def[0]
@@ -186,7 +187,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
     // a range to fill: the input's own, else one around the default (kept while dragging)
     val bounded = s.max - s.min <= 1000f && s.max > s.min
     var held by remember { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
-    // a range set in the property popup (Range) comes first
+    // a range set in the property panel (Range) comes first
     val own = host?.range(path)
     val range = when {
         own != null && own.endInclusive > own.start -> own
@@ -222,10 +223,10 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
         // whole numbers: one down / one up beside the value
         if (int && !horizontal) IntStep(-1) { ed.setParam(key, cur - 1f, false) }
         Text(
-            fmt(value, step) + if (linkedHere) "∿" else "", fontSize = if (compact) 10.sp else 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = textStyle,
+            fmt(value, shownStep(step, s.step)) + if (linkedHere) "∿" else "", fontSize = if (compact) 10.sp else 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = textStyle,
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
             color = when { bounded && (value < s.min || value > s.max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
-            // only the value takes taps: tap: the property popup, double tap: reset, hold: type a number
+            // only the value takes taps: tap: the property panel, double tap: reset, hold: type a number
             // (the track drags, and resets with a double tap; compact: over the bar's whole height)
             modifier = Modifier.then(if (compact) Modifier.fillMaxHeight() else Modifier).combinedClickable(
                 onDoubleClick = { ed.setParam(key, def, false) },
@@ -283,7 +284,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
             }
         }
         .border(1.dp, border, shape)
-        .pinMark(shown)
+        .inputMark(shown)
         .then(
             if (linked) Modifier else Modifier.claimsCanvas().doubleTapReset { ed.setParam(key, def, false) }.pointerInput(key, step, horizontal) {
                 // one finger moves it almost straight away (half the slop, so a tap's wobble moves nothing; the canvas does not get the move)
@@ -315,7 +316,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
                         } else v = (v + (if (horizontal) d.x / size.width else -d.y / size.height) * span).coerceIn(rg.start, rg.endInclusive)
                         val shown = if (snapping && span > 0f) (rg.start + ((v - rg.start) / span * 10f).roundToInt() / 10f * span).coerceIn(rg.start, rg.endInclusive)
                         else if (free && step < 1f) freeTidy(v, rate)
-                        else if (step > 0f) (v / step).roundToInt() * step else v
+                        else if (step >= 1f) (v / step).roundToInt() * step else slideTidy(v, span)
                         ed.setParam(key, shown, true)
                     }
                     held = null; snapping = false
@@ -380,7 +381,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: VisualMod, linked: Bool
 
 /** A card's min / max pairs as range sliders ([NodeLayout.pairs]): one track, two handles. */
 @Composable
-internal fun RangeRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<String>) {
+internal fun RangeRows(lay: NodeLayout, ed: NodeEd, m: Effect, linked: Set<String>) {
     Column(Modifier.fillMaxWidth().height(lay.pairH.dp)) {
         for ((a, b) in lay.pairs) RangeSlider(lay.n, a, b, ed, m, a.key in linked, b.key in linked)
     }
@@ -388,12 +389,12 @@ internal fun RangeRows(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<St
 
 /**
  * Min [a] and max [b] on one track: drag near a handle to move it, double tap near it to reset it. Each value on its own: tap for
- * the property popup, double tap to reset, hold to type a number. A linked one shows its link and
+ * the property panel, double tap to reset, hold to type a number. A linked one shows its link and
  * has no handle.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aLinked: Boolean, bLinked: Boolean) {
+private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: Effect, aLinked: Boolean, bLinked: Boolean) {
     val ka = NodeGraph.key(n.id, a.key); val kb = NodeGraph.key(n.id, b.key)
     val va = m.params[ka] ?: a.def[0]
     val vb = m.params[kb] ?: b.def[0]
@@ -404,7 +405,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
     // the range shown: the inputs' own, else one around both values (kept while dragging)
     var held by remember { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
     val lo0 = minOf(a.min, b.min); val hi0 = maxOf(a.max, b.max)
-    // ranges set in the property popup (Range) for either value: both together
+    // ranges set in the property panel (Range) for either value: both together
     val owns = listOfNotNull(host?.range(Props.modParam(ed.elId, m.id, ka)), host?.range(Props.modParam(ed.elId, m.id, kb))).filter { it.endInclusive > it.start }
     val range = when {
         owns.isNotEmpty() -> owns.minOf { it.start }..owns.maxOf { it.endInclusive }
@@ -431,7 +432,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
         val linkedHere = host?.linked(path) == true || host?.driven(path) == true
         if (isLinked) Icon(Icons.Filled.Link, "Linked", Modifier.size(11.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         else Text(
-            fmt(v, if (s === a) stepA else stepB) + if (linkedHere) "∿" else "", fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = TightText,
+            fmt(v, shownStep(if (s === a) stepA else stepB, s.step)) + if (linkedHere) "∿" else "", fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = TightText,
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
             color = when { v < s.min || v > s.max -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; v != s.def[0] -> primary; else -> MaterialTheme.colorScheme.onSurface },
             modifier = Modifier.combinedClickable(
@@ -518,7 +519,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: VisualMod, aL
                             if (d == Offset.Zero) continue
                             ch.consume(); moved = true
                             v = (v + d.x / size.width * span).coerceIn(rg.start, rg.endInclusive)
-                            ed.setParam(key, (v / st).roundToInt() * st, true)
+                            ed.setParam(key, if (st >= 1f) (v / st).roundToInt() * st else slideTidy(v, span), true)
                         }
                         held = null
                         if (moved) ed.commit()
@@ -542,8 +543,17 @@ internal fun intRange(min: Float, max: Float, value: Float): ClosedFloatingPoint
     return if (hi > lo) lo..hi else min..max
 }
 
-/** Float sliders snap to this when dragged (the input's own step when that is coarser). */
+/** What the numbers with a step of their own under this move by when stepped (the input's own step when that is coarser); dragged they are not snapped ([slideTidy]). */
 internal const val FLOAT_SNAP = 0.05f
+
+/** A dragged value [v] on a slider over [span] as a tidy number, finer than the finger can tell: it does not jump from step to step. */
+internal fun slideTidy(v: Float, span: Float): Float {
+    val q = Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(span.coerceAtLeast(1e-6f) / 400.0)))
+    return (Math.round(v / q) * q).toFloat()
+}
+
+/** The step the value of a slider that moves by [step] is written with: fractions with two places at least, more for an input whose [own] step is finer. */
+internal fun shownStep(step: Float, own: Float = 0.01f): Float = if (step >= 1f) step else minOf(own, 0.01f)
 
 /** Input [s] of [n] is set in whole numbers: as switched on the card ([GNode.ints]), else by its own step. */
 internal fun isInt(n: GNode, s: Sock): Boolean = n.ints[s.key] ?: (s.step >= 1f)
@@ -557,8 +567,26 @@ internal fun toggleSingle(ed: NodeEd, n: GNode, s: Sock) {
     val key = NodeGraph.key(n.id, s.key)
     ed.change(false) { m, g ->
         val x = m.params["$key.x"] ?: s.def[0]
-        val params = if (one) m.params else m.params + ("$key.y" to x) + ("$key.z" to x)
+        val params = if (one) m.params else m.params + VEC_PARTS.drop(1).take(maxOf(2, NodeWidths.set(n, s.key) - 1)).map { "$key.$it" to x }
         m.copy(graph = g.copy(nodes = g.nodes.map { nn -> if (nn.id == n.id) nn.copy(ints = nn.ints + (NodeGraph.SINGLE + s.key to one)) else nn }), params = params)
+    }
+}
+
+/** The names of a vector's values, as in their keys. */
+internal val VEC_PARTS = listOf("x", "y", "z", "w")
+
+/** Vector input [s] of [n] set to [count] values (2, 3 or 4): those it no longer has go back to their defaults. */
+internal fun setVec(ed: NodeEd, n: GNode, s: Sock, count: Int) {
+    val key = NodeGraph.key(n.id, s.key)
+    val gone = VEC_PARTS.drop(count).map { "$key.$it" }.toSet()
+    ed.change(false) { m, g ->
+        m.copy(
+            graph = g.copy(
+                nodes = g.nodes.map { nn -> if (nn.id == n.id) nn.copy(ints = nn.ints - (NodeGraph.VEC3 + s.key) - (NodeGraph.VEC4 + s.key) + (if (count == 4) mapOf(NodeGraph.VEC4 + s.key to true) else if (count == 3) mapOf(NodeGraph.VEC3 + s.key to true) else emptyMap())) else nn },
+                exposed = g.exposed.filterNot { it in gone },
+            ),
+            params = m.params - gone,
+        )
     }
 }
 
@@ -574,7 +602,7 @@ internal fun toggleInt(ed: NodeEd, n: GNode, socks: List<Sock>, keys: List<Strin
     }
 }
 
-/** The settings panel's list of number inputs of node [id]: a switch each, whole numbers or fractions ("#" marks whole numbers on the card). */
+/** The settings panel's list of number inputs of node [id]: a switch each, whole numbers or fractions ("#" marks whole numbers on the card); vectors: how many values they have, and one number for all of them. */
 @Composable
 internal fun IntTogglesPanel(ed: NodeEd, id: String, socks: List<Sock>) {
     val n = ed.graph().node(id) ?: return
@@ -582,13 +610,19 @@ internal fun IntTogglesPanel(ed: NodeEd, id: String, socks: List<Sock>) {
         Text("WHOLE NUMBERS", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ButtonRows(socks) { s, m ->
             val key = NodeGraph.key(n.id, s.key)
-            val keys = if (s.type == ST.VECTOR) listOf("$key.x", "$key.y", "$key.z") else listOf(key)
+            val keys = if (s.type == ST.VECTOR) VEC_PARTS.map { "$key.$it" } else listOf(key)
             ToggleButton(s.label, isInt(n, s), m) { toggleInt(ed, n, listOf(s), keys) }
         }
         // vectors: set as one number (a float, or whole with the switch above) instead of x and y
         val vecs = socks.filter { it.type == ST.VECTOR && it.implicit == Implicit.NONE }
         if (vecs.isNotEmpty()) {
-            Text("ONE VALUE (X = Y = Z)", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            Text("VALUES", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            // (4 only where the node does something with a fourth value)
+            for (s in vecs) Row(Modifier.fillMaxWidth().height(28.dp).padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(s.label, Modifier.weight(1f), fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                for (c in if (n.type in NodeWidths.WIDE) 2..4 else 2..3) ToggleButton("Vec $c", NodeWidths.set(n, s.key) == c, Modifier.weight(1f)) { setVec(ed, n, s, c) }
+            }
+            Text("ONE NUMBER FOR ALL", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
             ButtonRows(vecs) { s, m -> ToggleButton(s.label, isSingle(n, s), m) { toggleSingle(ed, n, s) } }
         }
     }

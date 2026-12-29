@@ -39,7 +39,7 @@ private val FPS = ParamSpec("fps", "Frames / second", 1f, 60f, 12f, ParamKind.FL
 private val OFFSET = ParamSpec("offset", "Start frame", 0f, 1f, 0f, ParamKind.FLOAT, track = TrackHint.WIDTH, format = "%.2f")
 
 /**
- * Element › Spritesheet: the sticker's picture as a grid of animation frames ([SpriteSheet]), and
+ * Element › Spritesheet: the image's picture as a grid of animation frames ([SpriteSheet]), and
  * an import that keeps a picture whole (a GIF is packed into a grid by itself).
  */
 @Composable
@@ -79,6 +79,6 @@ fun SheetSection(el: Element, vm: EditorViewModel) {
             vm.edit { it.copy(output = it.output.copy(fitSheets = v)) }
         }
         if (sh.cells <= 1) Hint("Set the columns and rows of the grid: the picture is cut into that many frames.")
-        else Hint("Effects, motion and particles that use this sticker see one frame at a time. Particles can also pick their own frame (Particles › Visual › Shape).")
+        else Hint("Effects, motion and particles that use this image see one frame at a time. Particles can also pick their own frame (Particles › Visual › Shape).")
     }
 }

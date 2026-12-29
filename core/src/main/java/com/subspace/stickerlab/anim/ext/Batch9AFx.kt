@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.asin
@@ -234,10 +234,10 @@ internal fun Gx.bKSortV(): FloatArray {
 }
 
 internal fun GenReg.batch9AFx() {
-    val T = ModGroup.TRANSITION
+    val T = EffectGroup.TRANSITION
 
     fx(
-        ModType.POP_UP_BOOK, "Pop-up book", T, "The element unfolds upright like a pop-up page.",
+        EffectType.POP_UP_BOOK, "Pop-up book", T, "The element unfolds upright like a pop-up page.",
         reveal(amount("Fold"), ch("from", "Hinge at", 0, "Bottom", "Top"), f("mid", "Fold position", -0.4f, 0.4f, 0f), f("bend", "Page bend", 0f, 2.5f, 1f, format = "×%.2f")),
         warp {
             val f = rev.first
@@ -261,7 +261,7 @@ internal fun GenReg.batch9AFx() {
     )
 
     fx(
-        ModType.SLOT_SPIN, "Slot machine spin", T, "Vertical reels spin and stop on the image.",
+        EffectType.SLOT_SPIN, "Slot machine spin", T, "Vertical reels spin and stop on the image.",
         reveal(amount("Spins", 0.5f), n("reels", "Reels", 1, 8, 3, TrackHint.PLAIN), ch("dir", "Reels run", 0, "Down", "Up"), f("stagger", "Stop one by one", 0f, 1.5f, 0.6f), f("gap", "Gap", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
         warp {
             val f = rev.first
@@ -292,7 +292,7 @@ internal fun GenReg.batch9AFx() {
     )
 
     fx(
-        ModType.CUBE_TURN, "Cube turn", T, "The element appears on the next face of a rotating cube.",
+        EffectType.CUBE_TURN, "Cube turn", T, "The element appears on the next face of a rotating cube.",
         reveal(amount("Depth", 0.6f), ch("dir", "Turns", 0, "To the left", "To the right", "Upward", "Downward"), f("edge", "Edge width", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("shade", "Shade", 0f, 1f, 0.55f)),
         pass {
             val f = rev.first
@@ -336,7 +336,7 @@ internal fun GenReg.batch9AFx() {
     )
 
     fx(
-        ModType.CYL_UNROLL, "Cylinder unroll", T, "The picture unrolls like a scroll.",
+        EffectType.CYL_UNROLL, "Cylinder unroll", T, "The picture unrolls like a scroll.",
         reveal(amount("Roll size", 0.6f), ch("to", "Unrolls", 0, "Down", "Up", "To the right", "To the left"), f("wide", "Roll sticks out", 1f, 1.4f, 1.06f), f("shade", "Shade", 0f, 2f, 1f, format = "×%.2f")),
         warp {
             val f = rev.first
@@ -361,7 +361,7 @@ internal fun GenReg.batch9AFx() {
     )
 
     fx(
-        ModType.RUBBER_SNAP_IN, "Rubber band snap in", T, "Stretches in from the side and snaps into place.",
+        EffectType.RUBBER_SNAP_IN, "Rubber band snap in", T, "Stretches in from the side and snaps into place.",
         reveal(amount("Stretch", 0.6f), ch("from", "Comes from", 0, "Left", "Right", "Top", "Bottom"), f("wobble", "Wobble", 2f, 30f, 10f, format = "%.0f"), f("gloss", "Stretch shine", 0f, 4f, 1f, format = "×%.2f")),
         warp {
             val f = rev.first
@@ -385,7 +385,7 @@ internal fun GenReg.batch9AFx() {
     )
 
     fx(
-        ModType.TRAMPOLINE_RISE, "Trampoline rise", T, "Bounces up from below with decreasing hops.",
+        EffectType.TRAMPOLINE_RISE, "Trampoline rise", T, "Bounces up from below with decreasing hops.",
         reveal(amount("Bounce", 0.6f), n("hops", "Hops", 1, 7, 3, TrackHint.PLAIN), f("squash", "Squash", 0f, 2f, 1f, format = "×%.2f"), f("side", "Comes from the side", -1.5f, 1.5f, 0f)),
         warp {
             val f = rev.first
@@ -403,7 +403,7 @@ internal fun GenReg.batch9AFx() {
     )
 
     fx(
-        ModType.PARACHUTE_DROP, "Parachute drop", T, "Floats down with a sway and settles.",
+        EffectType.PARACHUTE_DROP, "Parachute drop", T, "Floats down with a sway and settles.",
         reveal(amount("Sway", 0.6f), n("swings", "Swings", 1, 9, 3, TrackHint.PLAIN), f("chute", "Chute size", 0.4f, 1.8f, 1f, TrackHint.WIDTH, "×%.2f"), n("stripes", "Stripes", 1, 14, 5, TrackHint.PLAIN)),
         pass {
             val f = rev.first
@@ -443,7 +443,7 @@ internal fun GenReg.batch9AFx() {
     )
 
     fx(
-        ModType.MAGNET_SNAP, "Magnet snap", T, "Pieces fly together from all sides.",
+        EffectType.MAGNET_SNAP, "Magnet snap", T, "Pieces fly together from all sides.",
         reveal(amount("Distance", 0.6f), n("pieces", "Pieces per side", 2, 6, 4, TrackHint.PLAIN), ch("from", "Pieces come from", 0, "All sides", "Above", "Below", "Left", "Right"), f("apart", "One after another", 0f, 0.4f, 0.35f, format = "%.2f"), f("flash", "Flash", 0f, 1f, 0.55f), seed()),
         pass {
             val f = rev.first
@@ -474,7 +474,7 @@ internal fun GenReg.batch9AFx() {
     )
 
     fx(
-        ModType.PROGRESSIVE_JPEG, "Progressive jpeg", T, "The image sharpens from huge blocks to full detail.",
+        EffectType.PROGRESSIVE_JPEG, "Progressive jpeg", T, "The image sharpens from huge blocks to full detail.",
         reveal(amount("Block size", 0.6f), n("passes", "Passes", 1, 7, 4, TrackHint.PLAIN), n("steps", "Color steps", 1, 32, 5, TrackHint.PLAIN), f("line", "Scan line", 0f, 1f, 0.7f)),
         pass {
             val f = rev.first
@@ -504,7 +504,7 @@ internal fun GenReg.batch9AFx() {
     )
 
     fx(
-        ModType.CHANNEL_STAGGER_IN, "Channel stagger in", T, "Red, green and blue appear at different moments.",
+        EffectType.CHANNEL_STAGGER_IN, "Channel stagger in", T, "Red, green and blue appear at different moments.",
         reveal(amount("Offset", 0.6f), ch("order", "Order", 0, "Red, green, blue", "Blue, green, red", "Green, red, blue", "All together"), ang("angle", "Angle", 0f)),
         pass {
             val f = rev.first
@@ -524,7 +524,7 @@ internal fun GenReg.batch9AFx() {
     )
 
     fx(
-        ModType.WIRE_TO_SOLID, "Wireframe to solid", T, "Outline lines appear first and then fill with color.",
+        EffectType.WIRE_TO_SOLID, "Wireframe to solid", T, "Outline lines appear first and then fill with color.",
         reveal(amount("Lines", 0.8f), size("Triangle size", 0.3f), ch("mesh", "Wires", 0, "Triangles", "Squares", "Outlines only"), f("line", "Line width", 0.4f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), ch("from", "Lines start at", 0, "Bottom", "Top", "Right", "Left"), seed()),
         pass {
             val f = rev.first
@@ -559,7 +559,7 @@ internal fun GenReg.batch9AFx() {
     )
 
     fx(
-        ModType.HOLOGRAM_BOOT, "Hologram boot", T, "Flickering cyan lines assemble into the picture.",
+        EffectType.HOLOGRAM_BOOT, "Hologram boot", T, "Flickering cyan lines assemble into the picture.",
         reveal(amount("Slide", 0.6f), ch("from", "Lines come from", 0, "Both sides", "Right", "Left"), f("rows", "Line height", 0.4f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("flicker", "Flicker", 0f, 1f, 0.22f), f("beam", "Floor light", 0f, 1f, 1f), seed()),
         pass {
             val f = rev.first
@@ -596,7 +596,7 @@ internal fun GenReg.batch9AFx() {
     )
 
     fx(
-        ModType.PIXEL_SORT_RESOLVE, "Pixel sort resolve", T, "Sorted streaks gradually return to the original.",
+        EffectType.PIXEL_SORT_RESOLVE, "Pixel sort resolve", T, "Sorted streaks gradually return to the original.",
         reveal(amount("Streak length", 0.6f), ch("dir", "Bright side", 0, "Top", "Bottom", "Left", "Right"), f("wide", "Streak width", 0.5f, 8f, 1f, TrackHint.WIDTH, "×%.2f"), f("uneven", "Uneven lengths", 0f, 1f, 0.75f), seed()),
         pass {
             val f = rev.first

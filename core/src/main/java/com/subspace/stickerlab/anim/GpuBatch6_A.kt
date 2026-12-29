@@ -7,13 +7,13 @@ import com.subspace.stickerlab.anim.GpuBatch6.mat
 import com.subspace.stickerlab.anim.GpuBatch6.turned
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.max
 
 /** The ports of `ext/Batch6AFx.kt`; A, B, C hold the values of each effect's k6... function. */
 internal object GpuBatch6_A {
-    val RECOLORS: Map<ModType, Port> = mapOf(
-        ModType.STAINED_TINT to port("""
+    val RECOLORS: Map<EffectType, Port> = mapOf(
+        EffectType.STAINED_TINT to port("""
     float3 o = c.rgb;
     for (int j = 0; j < 2; j++) {
         float fj = float(j);
@@ -31,7 +31,7 @@ internal object GpuBatch6_A {
     }
     return float4(o, c.a);""", listOf("color", "color2"), OUT) { k6Stain() },
 
-        ModType.SATIN to mat("""
+        EffectType.SATIN to mat("""
     float a = (x * B.x + y * B.y) / A.x; float b = (y * B.x - x * B.y) / A.x;
     float ph = A.z;
     float bend = (0.22 * sin(T * (a * 0.55 + ph)) + 0.11 * sin(T * (a * 1.3 - ph + 0.3))) * A.w;
@@ -42,7 +42,7 @@ internal object GpuBatch6_A {
     return out6(c, c_color.rgb, A.y, 0.6 + 0.45 * s + 0.1 * s2, (shine * 0.5 + s2 * s2 * s2 * s2 * 0.08) * B.z, 1.0);""",
             listOf("color")) { k6Satin() },
 
-        ModType.CORDUROY to mat("""
+        EffectType.CORDUROY to mat("""
     float dy = (y + 0.5 - B.x) / B.y;
     float px = x + 0.5 + sin(dy * 1.4) * A.x * 0.5 * C.y;
     float q = fract(px / A.x) * 2.0 - 1.0;
@@ -53,7 +53,7 @@ internal object GpuBatch6_A {
     float k = 0.25 + 0.85 * wale - 0.22 * q * wale + fuzz * 0.35 * wale;
     return out6(c, c_color.rgb, A.y, k, sheen * wale * 0.16, 1.0);""", listOf("color")) { k6Cord() }.turned(),
 
-        ModType.BURLAP to mat("""
+        EffectType.BURLAP to mat("""
     float px = x + 0.5; float py = y + 0.5; float th = A.x;
     float gx = px / th + (gnoise(px / (th * 5.0), py / (th * 2.0), 1.0) - 0.5) * 0.9;
     float gy = py / th + (gnoise(px / (th * 2.0), py / (th * 5.0), 2.0) - 0.5) * 0.9;
@@ -85,7 +85,7 @@ internal object GpuBatch6_A {
     }
     return out6(c, c_color.rgb, A.y, k, 0.0, al);""", listOf("color")) { k6Burlap() }.turned(),
 
-        ModType.CROCHET to mat("""
+        EffectType.CROCHET to mat("""
     float px = x + 0.5; float py = y + 0.5;
     float sw = A.x; float rh = sw * 0.78;
     float j0 = floor(py / rh);
@@ -116,7 +116,7 @@ internal object GpuBatch6_A {
     return out6(c, dye, A.y, 0.45 + 0.65 * min(1.0, best) + tone * 0.22, sheen * best * 0.25, 1.0);""",
             listOf("color", "color2")) { k6Crochet() }.turned(),
 
-        ModType.TERRY_TOWEL to mat("""
+        EffectType.TERRY_TOWEL to mat("""
     float px = x + 0.5; float py = y + 0.5; float lp = A.x;
     if (abs(py - A.w) < B.x / 2.0) {
         float tw = fract((px + py) / max(3.0, lp * 0.55));
@@ -144,8 +144,8 @@ internal object GpuBatch6_A {
     return out6(c, c_color.rgb, A.y, 0.6 + 0.45 * sh + 0.35 * lit, 0.07 * sh, 1.0);""", listOf("color", "color2")) { k6Terry() }.turned(),
     )
 
-    val PASS: Map<ModType, Port> = mapOf(
-        ModType.COLOR_ECHO to port("""
+    val PASS: Map<EffectType, Port> = mapOf(
+        EffectType.COLOR_ECHO to port("""
     float px = x + 0.5; float py = y + 0.5;
     float4 s = here(p);
     float4 r = smp(A.x * px + A.y * py + A.z, A.w * px + B.x * py + B.y);
@@ -156,7 +156,7 @@ internal object GpuBatch6_A {
     o = mix(s, o, clamp(amt, 0.0, 1.0));
     return o4(o.rgb, o.a);""") { k6Echo() },
 
-        ModType.SCREEN_DOOR to port("""
+        EffectType.SCREEN_DOOR to port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float cell = A.x; float gap = A.y;
@@ -175,7 +175,7 @@ internal object GpuBatch6_A {
     float3 o = mix(s.rgb, clamp(q.rgb * b + c_color.rgb * line, 0.0, 1.0), clamp(amt, 0.0, 1.0));
     return o4(o, s.a);""", listOf("color")) { k6Door() },
 
-        ModType.SUBPIXEL_STRIPES to port("""
+        EffectType.SUBPIXEL_STRIPES to port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float cell = A.x;
@@ -198,7 +198,7 @@ internal object GpuBatch6_A {
     o = mix(s.rgb, clamp(o, 0.0, 1.0), clamp(amt, 0.0, 1.0));
     return o4(o, s.a);""") { k6Stripes() },
 
-        ModType.OLED_GHOST to port("""
+        EffectType.OLED_GHOST to port("""
     float4 s = here(p);
     float4 g = smp(x + 0.5 - A.x, y + 0.5 - A.y);
     float wipe = clamp(1.0 - abs((y + 0.5 - A.z) / A.w), 0.0, 1.0);
@@ -213,7 +213,7 @@ internal object GpuBatch6_A {
     }
     return o4(c_color.rgb, wear * 150.0 / 255.0);""", listOf("color")) { k6Oled() },
 
-        ModType.OVERCOMPRESSED to port("""
+        EffectType.OVERCOMPRESSED to port("""
     float4 s = here(p);
     if (none(s)) return half4(0);
     float bl = A.x; float lv = max(3.0, A.z);
@@ -236,7 +236,7 @@ internal object GpuBatch6_A {
     o = mix(s.rgb, clamp(o, 0.0, 1.0), clamp(amt, 0.0, 1.0));
     return o4(o, s.a);""") { k6Comp() },
 
-        ModType.VELVET to port("""
+        EffectType.VELVET to port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float3 o = rim6(x, y, A.x);
@@ -252,8 +252,8 @@ internal object GpuBatch6_A {
     return o4(res, c.a);""", listOf("color", "color2"), OUT + RIM) { k6Velvet() },
     )
 
-    val DIST: Map<ModType, DistPort> = mapOf(
-        ModType.WOOL_YARN to DistPort(port("""
+    val DIST: Map<EffectType, DistPort> = mapOf(
+        EffectType.WOOL_YARN to DistPort(port("""
     float4 raw = float4(content.eval(p));
     if (raw.a < 0.5 / 255.0) return half4(0);
     float4 c = float4(clamp(raw.rgb / raw.a, 0.0, 1.0), raw.a);

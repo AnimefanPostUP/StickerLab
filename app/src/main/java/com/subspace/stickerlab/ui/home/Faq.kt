@@ -36,7 +36,7 @@ private val FAQ = listOf(
             "(Move to folder, Select…), or long-press and drag it onto a folder tile or onto a folder in the bar that " +
             "appears at the top. The checklist button selects several at once. Long-press a folder to rename or remove " +
             "it (its animations move back to the top level) or to give it a picture and a color (Icon & color). " +
-            "Stickers imported while a folder is open go into it; \"All\" lists every animation.",
+            "Images imported while a folder is open go into it; \"All\" lists every animation.",
     "How do I back up a project or send it to someone?" to
         "Long-press an animation › Share project file (to a messenger, mail, Drive…) or Save project file…. A project " +
             "file (.stickerlab.zip) holds everything: pictures, animation, title and the fonts its texts use. The " +
@@ -45,7 +45,7 @@ private val FAQ = listOf(
             "folder); a project file opened or shared from another app is imported the same way.",
     "How does the Layers list work?" to
         "Top = in front. Tap a row to select it (the other tabs edit it), the eye shows / hides it, " +
-        "the arrows move it one step in the drawing order. \"New\" adds a sticker, particles, a folder, " +
+        "the arrows move it one step in the drawing order. \"New\" adds an image, particles, a folder, " +
         "an empty or an FX Bundle; new elements go into the selected folder / empty.",
     "How do I move elements in the hierarchy?" to
         "Drag a row by its ⠿ handle (or long-press the row and drag). Drop it on the upper or lower edge of another row to put it " +
@@ -94,38 +94,38 @@ private val FAQ = listOf(
         "whose point is \"Default\" uses it instead of its own point (e.g. wobble turns about it, not the bottom). " +
         "Place it on the preview or pick Center / Bottom / Top / Left / Right; moving it does not move the element.",
     "How do I rename an element?" to
-        "Layers › ⋮ › Rename, or the name field in Element › Sticker.",
+        "Layers › ⋮ › Rename, or the name field in Element › Image.",
     "How do Bones work?" to
-        "Motion › Add motion › Bones opens the bone screen: the element alone (the scene and its children optional, " +
+        "Motion › Add motion › Bones opens the Bone Editor: the element alone (the scene and its children optional, " +
         "burger menu), still in its rest pose while locked. Tap empty room (or drag the green + out) for a joint: it is joined " +
         "to the selected one by a bone. Drag joints to move them, onto the red − to delete them. Wire › Cut swipes bones apart, " +
         "Connect joins two joints. The Brush paints Stiffness, Springiness, Stretch (green), Squish (red) (and Limit) up (+) or down (−) " +
         "or toward a value (Set); hold a value's button to paint several at once. Tune edits one bone with the upright sliders. Weight paints how much each bone carries each spot " +
         "(switch painted weights on first): Add, Set, Blur and Smear; weakening one bone strengthens its neighbors. " +
-        "Unlock the rig and drag the handle at the bottom right to shake it live; the split view plays it with a test " +
+        "Unlock the bones and drag the handle at the bottom right to shake it live; the split view plays it with a test " +
         "motion. The Bones tab holds the general settings and the list of bones (names, shown on the preview when " +
         "selected). The tree button in the bone list shows a bone in Layers: drop an element onto it there to hang it on that bone.",
     "How do I add a background?" to
         "Layers › New › Panel adds one at the bottom: an animated pattern filling the frame. Its look comes from its " +
-            "effects (FX tab › Backgrounds); blend mode and opacity work on it like on any element. " +
+            "effects (Effects tab › Backgrounds); blend mode and opacity work on it like on any element. " +
             "Prefabs › Backgrounds has ready-made ones (they restyle the selected panel or add one). " +
             "With depth on (Layers › Depth), give panels different depths for parallax layers.",
     "Where is the color key?" to
-        "It is an effect now: FX › Add › Color key. Pick the key color with the eyedropper in its color picker. " +
+        "It is an effect now: Effects › Add › Color key. Pick the key color with the eyedropper in its color picker. " +
             "It works on the picture itself, so it always applies first. Basic brightness / contrast / saturation / hue " +
-            "are in FX › Color.",
-    "What are input fields?" to
-        "Tap the value of any slider, color or text and switch on \"Input field\" (marked ✎); a sticker's picture in " +
-            "Element › Sticker › Picture. Resources › Inputs lists them all, so reusing a scene means changing only those. " +
-            "\"Same picture as\" links a sticker's picture to another sticker's.",
+            "are in Effects › Color.",
+    "What are global values?" to
+        "Tap the value of any slider, color or text and switch on \"Global\" (marked 🌐); an image's picture in " +
+            "Element › Image › Picture. Library › Globals lists them all, so reusing a scene means changing only those. " +
+            "\"Same picture as\" links an image's picture to another image's.",
     "Where are Media and Anchors?" to
-        "In the Resources tab, as two sub tabs. Media: every picture imported into the project, which stickers use " +
-            "it, and the unused ones marked in red; import pictures, add one as a sticker, or remove unused ones. " +
+        "In the Library tab, as two sub tabs. Media: every picture imported into the project, which images use " +
+            "it, and the unused ones marked in red; import pictures, add one as an image, or remove unused ones. " +
             "Anchors: named points to place effects and motions on.",
     "What is the Camera?" to
         "The fixed first row in Layers: the view the GIF / video is filmed through. Its motions (Motion tab) move " +
             "the camera, not the elements, so the scene moves the other way in the picture (panels always fill " +
-            "the frame). Its effects and color (FX tab) work on the finished picture. Tap \"View\" on its row to preview " +
+            "the frame). Its effects and color (Effects tab) work on the finished picture. Tap \"View\" on its row to preview " +
             "through the camera (edit marks are hidden then); exports always use it. The eye switches the camera off.",
     "Can I zoom into the preview?" to
         "Tap the lock button at the top right of the preview: pinch to zoom, drag to pan (with two fingers while " +
@@ -139,9 +139,9 @@ private val FAQ = listOf(
         "and the chosen one is explained below the tiles.",
     "Can particles trail behind a moving element?" to
         "Yes: particle system › Movement › \"Leave behind\". Each particle then stays where it was born instead of " +
-        "moving with the system, so a moving sticker leaves a trail of sparks.",
+        "moving with the system, so a moving image leaves a trail of sparks.",
     "Can I see an effect before adding it?" to
-        "Yes: the Add effect menu plays a live preview of every effect on the selected sticker.",
+        "Yes: the Add effect menu plays a live preview of every effect on the selected image.",
 )
 
 /** The FAQ as foldable questions. */

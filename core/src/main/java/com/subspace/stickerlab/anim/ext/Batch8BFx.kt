@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -105,11 +105,11 @@ internal fun Gx.b8LeafX() = floatArrayOf(p("crack"), p("glint"))
 internal fun Gx.b8ChinaX() = floatArrayOf(i("pattern").toFloat(), p("mesh"), p("picture"))
 
 internal fun GenReg.batch8BFx() {
-    val M = ModGroup.MATERIAL
-    val T = ModGroup.TRANSITION
+    val M = EffectGroup.MATERIAL
+    val T = EffectGroup.TRANSITION
 
     fx(
-        ModType.DEBOSSED_LEATHER, "Debossed leather", M,
+        EffectType.DEBOSSED_LEATHER, "Debossed leather", M,
         "Pressed-in image on brown leather with dark edges (Light: how often the light rocks).",
         listOf(amount(def = 1f), size("Press width", 0.5f), ang("light", "Light from", -120f), f("depth", "Press depth", 0f, 3f, 1f, format = "×%.2f"), f("pore", "Grain size", 0.5f, 4f, 1f, format = "×%.2f"), f("edge", "Dark edges", 0f, 1f, 1f), speed("Light / loop", 0, 4, 1), seed()),
         pass {
@@ -155,7 +155,7 @@ internal fun GenReg.batch8BFx() {
     )
 
     fx(
-        ModType.GOLD_LEAF, "Gold leaf", M,
+        EffectType.GOLD_LEAF, "Gold leaf", M,
         "Thin cracked gold flakes with uneven coverage (Glints: how often a shine passes over).",
         listOf(amount(def = 1f), size("Flake size", 0.4f), f("cover", "Coverage", 0f, 1f, 0.8f, TrackHint.PLAIN), f("crack", "Crack width", 0f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("glint", "Glint", 0f, 2f, 1f, format = "×%.2f"), speed("Glints / loop", -4, 4, 1), seed()),
         recolor {
@@ -188,7 +188,7 @@ internal fun GenReg.batch8BFx() {
     )
 
     fx(
-        ModType.PORCELAIN, "Porcelain", M,
+        EffectType.PORCELAIN, "Porcelain", M,
         "Smooth white glaze with fine crackle and blue painted accents (Gloss: how often the shine moves).",
         listOf(amount(def = 1f), size("Pattern size", 0.45f), f("crackle", "Crackle", 0f, 1f, 0.6f, TrackHint.NOISE), f("mesh", "Crackle size", 0.4f, 4f, 1f, format = "×%.2f"), ch("pattern", "Painted", 0, "Blossoms", "Nothing", "Vines", "Lattice"), f("picture", "Paint the picture", 0f, 1f, 0.95f), speed("Gloss / loop", -4, 4, 1), seed()),
         recolor {
@@ -234,7 +234,7 @@ internal fun GenReg.batch8BFx() {
     )
 
     fx(
-        ModType.CARD_FLIP_GRID, "Card flip grid", T, "Many small cards flip over to show the element.",
+        EffectType.CARD_FLIP_GRID, "Card flip grid", T, "Many small cards flip over to show the element.",
         reveal(n("cards", "Cards across", 2, 10, 5, TrackHint.PLAIN), ch("order", "Order", 0, "Corner to corner", "Side to side", "From the middle", "Random"), ch("flip", "Cards flip", 0, "Sideways", "Up and over"), seed()),
         pass {
             val v = b8CardV()
@@ -279,7 +279,7 @@ internal fun GenReg.batch8BFx() {
     )
 
     fx(
-        ModType.PAGE_TURN_BOOK, "Page turn book", T, "A page turns over, showing the element underneath.",
+        EffectType.PAGE_TURN_BOOK, "Page turn book", T, "A page turns over, showing the element underneath.",
         reveal(ch("spine", "Spine at", 0, "Left", "Right", "Top", "Bottom"), n("lines", "Lines of text", 0, 20, 11, TrackHint.PLAIN)),
         pass {
             val v = b8PageV(); val lines = v[8]
@@ -324,7 +324,7 @@ internal fun GenReg.batch8BFx() {
     )
 
     fx(
-        ModType.BLINDS_PULL, "Window blinds pull", T, "Roller blinds roll up with a slight swing.",
+        EffectType.BLINDS_PULL, "Window blinds pull", T, "Roller blinds roll up with a slight swing.",
         reveal(f("swing", "Swing", 0f, 1f, 0.6f, TrackHint.PLAIN), ch("to", "Rolls to", 0, "Top", "Bottom", "Left", "Right"), f("slat", "Slat height", 0.4f, 4f, 1f, TrackHint.WIDTH, "×%.2f")),
         pass {
             val v = b8BlindV()
@@ -368,7 +368,7 @@ internal fun GenReg.batch8BFx() {
     )
 
     fx(
-        ModType.GARAGE_DOOR, "Garage door", T, "Panels roll up in segments.",
+        EffectType.GARAGE_DOOR, "Garage door", T, "Panels roll up in segments.",
         reveal(n("panels", "Panels", 3, 8, 4, TrackHint.PLAIN), ch("to", "Opens to", 0, "Top", "Bottom", "Left", "Right"), n("window", "Window row", 0, 8, 2, TrackHint.PLAIN), b("frame", "Brick frame", true)),
         pass {
             val v = b8GarageV()
@@ -422,7 +422,7 @@ internal fun GenReg.batch8BFx() {
     )
 
     fx(
-        ModType.ELEVATOR_DOORS, "Elevator doors", T, "Metal doors slide apart.",
+        EffectType.ELEVATOR_DOORS, "Elevator doors", T, "Metal doors slide apart.",
         reveal(ch("doors", "Doors slide", 0, "Sideways", "Up and down"), b("frame", "Door frame", true)),
         pass {
             val v = b8LiftV()
@@ -472,7 +472,7 @@ internal fun GenReg.batch8BFx() {
     )
 
     fx(
-        ModType.SPIN_DOOR, "Theater spin door", T, "A rotating door swings the element in.",
+        EffectType.SPIN_DOOR, "Theater spin door", T, "A rotating door swings the element in.",
         reveal(n("turns", "Half turns", 1, 3, 2, TrackHint.PLAIN), ch("axis", "Turns about", 0, "Upright axis", "Lying axis"), ch("dir", "Direction", 0, "Forward", "Back")),
         pass {
             val v = b8SpinV()
@@ -528,7 +528,7 @@ internal fun GenReg.batch8BFx() {
     )
 
     fx(
-        ModType.ZOOM_THROUGH_HOLE, "Zoom through hole", T, "The camera dives through a circle into the element.",
+        EffectType.ZOOM_THROUGH_HOLE, "Zoom through hole", T, "The camera dives through a circle into the element.",
         reveal(
             ch("shape", "Hole shape", 0, "Circle", "Square", "Diamond"), n("stones", "Stones around", 4, 32, 14, TrackHint.PLAIN),
             f("x", "Hole position X", -0.15f, 0.15f, 0f, format = "%.2f"), f("y", "Hole position Y", -0.15f, 0.15f, 0f, format = "%.2f"),
@@ -568,7 +568,7 @@ internal fun GenReg.batch8BFx() {
     )
 
     fx(
-        ModType.WHIP_CUT_LEFT, "Whip cut left", T, "Blurry rapid pan reveals the element at the end.",
+        EffectType.WHIP_CUT_LEFT, "Whip cut left", T, "Blurry rapid pan reveals the element at the end.",
         reveal(f("blur", "Blur", 0f, 1f, 0.6f, TrackHint.SOFTNESS), ch("dir", "Moves", 0, "Left", "Right", "Up", "Down"), f("streaks", "Streaks", 0f, 1f, 0.95f), f("lane", "Streak width", 0.4f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), seed()),
         pass {
             val v = b8WhipV()
@@ -605,7 +605,7 @@ internal fun GenReg.batch8BFx() {
     )
 
     fx(
-        ModType.DOLLY_REVEAL, "Dolly reveal", T, "The element comes from far away with perspective growth.",
+        EffectType.DOLLY_REVEAL, "Dolly reveal", T, "The element comes from far away with perspective growth.",
         reveal(f("tilt", "Perspective", 0f, 1f, 0.6f, TrackHint.PLAIN), f("side", "Comes from the side", -1f, 1f, 0f), f("rise", "Comes from above", -1f, 1f, 0.6f), f("dark", "Dark when far", 0f, 1f, 0.35f)),
         warp {
             val v = b8DollyV()

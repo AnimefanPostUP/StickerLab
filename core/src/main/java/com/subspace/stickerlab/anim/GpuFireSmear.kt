@@ -5,7 +5,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.b
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.max
 
 /**
@@ -79,15 +79,15 @@ float bayer4(float x, float y) {
         color4("c1", g.col("c1")); color4("c2", g.col("c2")); color4("c3", g.col("c3"))
     }
 
-    val PORTS: Map<ModType, Port> = mapOf(
+    val PORTS: Map<EffectType, Port> = mapOf(
         // ---- fire & glow ----
-        ModType.BLAZE to fp("""
+        EffectType.BLAZE to fp("""
     float4 hb = hitBelow(x, y, A.x, true);
     if (hb.x <= 0.0 || hb.x > A.x) return half4(0);
     return half4(blazeAt(hb.x / A.x, flowUp(x / A.y, y / A.y, A.z, 0.0), A.w));""") { g ->
             f4("A", g.flameLen(), g.flameCell(), g.flowQ(), g.amt); sway(g.blazeSway()); fire(g)
         },
-        ModType.SPIRIT_FLAME to fp("""
+        EffectType.SPIRIT_FLAME to fp("""
     float4 hb = hitBelow(x, y, A.x, true);
     float d = hb.x;
     if (d <= 0.0 || d > A.x) return half4(0);
@@ -99,7 +99,7 @@ float bayer4(float x, float y) {
             f4("A", g.flameLen(), TAU * g.n * g.t, g.amt); sway(g.spiritSway()); f4("B", g.u / g.p("waves"))
             color4("c1", g.col("c1")); color4("c2", g.col("c2"))
         },
-        ModType.CARTOON_FIRE to fp("""
+        EffectType.CARTOON_FIRE to fp("""
     float4 hb = hitBelow(x, y, A.x, true);
     float d = hb.x;
     if (d <= 0.0 || d > A.x) return half4(0);
@@ -112,7 +112,7 @@ float bayer4(float x, float y) {
     return half4(pm(k < 0.4 ? c1.rgb : k < 0.72 ? c2.rgb : c3.rgb, 1.0));""") { g ->
             f4("A", g.flameLen(), g.tongueW(), TAU * g.n * g.t, g.cartoonOutline()); color4("B", g.col("line")); f4("C", g.p("point")); fire(g)
         },
-        ModType.PIXEL_FIRE to fp("""
+        EffectType.PIXEL_FIRE to fp("""
     float bs = A.y;
     float bx = min(floor(x / bs) * bs + floor(bs / 2.0), wh.x - 1.0);
     float by = min(floor(y / bs) * bs + floor(bs / 2.0), wh.y - 1.0);
@@ -128,7 +128,7 @@ float bayer4(float x, float y) {
             val len = g.flameLen()
             f4("A", len, g.fireBlock().toFloat(), g.pixelQ(), max(2f, len * 0.35f)); fire(g)
         },
-        ModType.BURNING_UP to fp("""
+        EffectType.BURNING_UP to fp("""
     float4 s = here(p);
     float4 hb = hitBelow(x, y, A.x, true);
     float4 fire = (hb.x > 0.0 && hb.x <= A.x) ? blazeAt(hb.x / A.x, flowUp(x / A.y, y / A.y, A.z, 0.0), 0.5) : float4(0.0);
@@ -141,7 +141,7 @@ float bayer4(float x, float y) {
             f4("A", g.flameLen(), g.flameCell(), g.flowQ(), g.amt); fire(g)
             color4("B", g.col("charColor")); f4("C", 0.06f * g.p("cracks"))
         },
-        ModType.RED_HOT to fp("""
+        EffectType.RED_HOT to fp("""
     float4 s = here(p);
     if (s.a <= 0.0) return half4(0);
     float4 hb = hitBelow(x, y, A.x * 6.0, false);
@@ -150,7 +150,7 @@ float bayer4(float x, float y) {
     return half4(pm(mix(s.rgb, hc, clamp(heat * 1.4, 0.0, 1.0) * A.z), s.a));""") { g ->
             f4("A", g.heatReach(), g.heatPulse(), g.amt); fire(g)
         },
-        ModType.RISING_GLOW to fp("""
+        EffectType.RISING_GLOW to fp("""
     float4 hb = hitBelow(x, y, A.x, true);
     float d = hb.x;
     if (d <= 0.0 || d > A.x) return half4(0);
@@ -162,7 +162,7 @@ float bayer4(float x, float y) {
     return half4(pm(c, a));""") { g ->
             f4("A", g.flameLen(), 0.08f * g.u * g.p("wavelen"), g.amt, b(g.p("own") > 0.5f)); color4("B", g.col("color")); sway(g.glowSway())
         },
-        ModType.LIGHT_BEAMS to fp("""
+        EffectType.LIGHT_BEAMS to fp("""
     float4 hb = hitBelow(x, y, A.x, true);
     float d = hb.x;
     if (d <= 0.0 || d > A.x) return half4(0);
@@ -178,7 +178,7 @@ float bayer4(float x, float y) {
             f4("A", g.flameLen(), max(3f, (0.01f + g.p("size") * 0.05f) * g.u), g.p("density"), g.amt)
             color4("B", g.col("color")); color4("c1", g.col("core")); f4("C", g.n * g.t, g.p("vary"))
         },
-        ModType.FIRE_SPARKS to fp("""
+        EffectType.FIRE_SPARKS to fp("""
     float4 hb = hitBelow(x, y, A.x, true);
     float d = hb.x;
     if (d <= 0.0 || d > A.x) return half4(0);
@@ -196,7 +196,7 @@ float bayer4(float x, float y) {
             f4("A", len, cs, g.n * g.t * nc * cs, g.p("density")); f4("B", nc.toFloat(), cs * 0.22f + 0.8f, g.amt); fire(g)
             f4("C", g.p("trail"), g.p("wobble") * 0.25f * cs, TAU * g.n * g.t)
         },
-        ModType.SMOKY_FLAME to fp("""
+        EffectType.SMOKY_FLAME to fp("""
     float4 hb = hitBelow(x, y, B.x, true);
     float d = hb.x;
     if (d <= 0.0 || d > B.x) return half4(0);
@@ -212,7 +212,7 @@ float bayer4(float x, float y) {
             sway(g.blazeSway()); fire(g)
         },
         // ---- smears ----
-        ModType.PIXEL_SMEAR to fp("""
+        EffectType.PIXEL_SMEAR to fp("""
     float4 s = float4(content.eval(p));
     float4 hb = hitBelow(x, y, A.x, true);
     if (hb.x <= 0.0 || hb.x > A.x) return half4(s);
@@ -220,7 +220,7 @@ float bayer4(float x, float y) {
     return half4(ovr(s, pm(mix(c.rgb, c1.rgb, clamp(A.z * hb.x / A.x, 0.0, 1.0)), c.a * pow(1.0 - hb.x / A.x, A.y))));""") { g ->
             f4("A", g.pulsedLen(), 0.3f + g.p("fade") * 1.7f, g.p("tint")); color4("c1", g.col("tip"))
         },
-        ModType.DRIFT_AWAY to fp("""
+        EffectType.DRIFT_AWAY to fp("""
     float4 e = at(x, y);
     if (e.a > 0.0 && A.w > 0.5 && ghash(x, y, 1.0) < A.y) e.a *= 0.4 + 0.6 * fract(A.z + ghash(x, y, 2.0));
     float4 base = pm(e.rgb, e.a);
@@ -241,7 +241,7 @@ float bayer4(float x, float y) {
             f4("A", g.driftLen(), g.amt * 0.6f, g.n * g.t, b(g.p("holes") > 0.5f))
             f4("B", g.p("tint")); color4("c1", g.col("tip"))
         },
-        ModType.WIND_STREAKS to fp("""
+        EffectType.WIND_STREAKS to fp("""
     float4 s = float4(content.eval(p));
     float hx = ghash(x, 0.0, 1.0);
     float lx = A.x * (1.0 - A.y * (1.0 - hx * hx));
@@ -255,7 +255,7 @@ float bayer4(float x, float y) {
             f4("A", g.smearLen(0.05f, 0.5f), g.p("streaks"), max(3f, 0.05f * g.u) * g.p("dash"), g.n * g.t)
             f4("B", g.p("tint")); color4("c1", g.col("tip"))
         },
-        ModType.MELT_SMEAR to fp("""
+        EffectType.MELT_SMEAR to fp("""
     float4 s = float4(content.eval(p));
     float lx = A.x * (0.15 + 0.85 * pow(gnoise((x - frameOrg.x) / A.y + A.z, 0.5 + A.w, 1.0), 1.6));
     float4 hb = hitBelow(x, y, lx, true);
@@ -268,7 +268,7 @@ float bayer4(float x, float y) {
             f4("B", g.p("tint")); color4("c1", g.col("tip"))
             f4("A", g.smearLen(0.04f, 0.4f), g.meltCell(), oc[0], oc[1])
         },
-        ModType.ECHO_SMEAR to fp("""
+        EffectType.ECHO_SMEAR to fp("""
     float4 o = float4(content.eval(p));
     for (int k = 1; k <= 8; k++) {
         float fk = float(k);
@@ -281,7 +281,7 @@ float bayer4(float x, float y) {
             f4("A", nc.toFloat(), g.smearLen() / nc * (if (g.sp == 0) 1f else 0.55f + 0.45f * g.pulse()), 0.5f + g.p("fade") * 2f)
             f4("B", g.p("sway"), g.p("tint")); color4("c1", g.col("tip"))
         },
-        ModType.CHROMA_SMEAR to fp("""
+        EffectType.CHROMA_SMEAR to fp("""
     float4 s = float4(content.eval(p));
     float4 hb = hitBelow(x, y, A.w, true);
     float d = hb.x;
@@ -297,7 +297,7 @@ float bayer4(float x, float y) {
             val l = floatArrayOf(len, len * (1f - spr * 0.4f), len * (1f - spr * 0.7f))
             f4("A", l[(3 - order) % 3], l[(4 - order) % 3], l[(5 - order) % 3], len)
         },
-        ModType.DITHER_SMEAR to fp("""
+        EffectType.DITHER_SMEAR to fp("""
     float4 s = float4(content.eval(p));
     float4 hb = hitBelow(x, y, A.x, true);
     float d = hb.x;
@@ -309,7 +309,7 @@ float bayer4(float x, float y) {
     return half4(s);""") { g ->
             f4("A", g.smearLen(), g.ditherPx().toFloat(), if (g.sp == 0) 0f else g.fr(g.n * g.t), g.i("pattern").toFloat())
         },
-        ModType.SAND_BLOW to fp("""
+        EffectType.SAND_BLOW to fp("""
     float e = A.z;
     float4 el = float4(0.0);
     float4 s0 = at(x, y);
@@ -335,7 +335,7 @@ float bayer4(float x, float y) {
             f4("A", g.driftLen(), g.sandCell(), g.erosion())
             f4("B", g.p("tint")); color4("c1", g.col("tip"))
         },
-        ModType.GLITCH_DRAG to fp("""
+        EffectType.GLITCH_DRAG to fp("""
     float4 s = float4(content.eval(p));
     float j = floor((x - frameOrg.x) / A.y);
     if (ghash(j, A.w, 1.0) >= A.z) return half4(s);
@@ -348,7 +348,7 @@ float bayer4(float x, float y) {
             f4("A", g.smearLen(0.05f, 0.5f), g.glitchBand(), g.p("density"), g.step(g.n).toFloat())
             f4("B", g.i("steps").coerceIn(1, 8).toFloat(), g.p("tint")); color4("c1", g.col("tip"))
         },
-        ModType.INK_BLEED to fp("""
+        EffectType.INK_BLEED to fp("""
     float4 s = float4(content.eval(p));
     float lx = A.x * (0.45 + 0.55 * gnoise(x / A.y, 0.5, 3.0));
     float4 hb = hitBelow(x, y, lx, true);

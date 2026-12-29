@@ -14,7 +14,7 @@ import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.AnchorMode
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-fun Effects.holoFoil(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.holoFoil(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val u = ctx.unit
     val period = u * (0.2f + m.p("width") * 1.1f)
     paint.reset(); paint.isAntiAlias = true
@@ -63,7 +63,7 @@ fun Effects.holoFoil(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN
 }
 
-fun Effects.glitter(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.glitter(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val g = max(1f, 1f + m.p("size") * 0.012f * ctx.unit)
     val density = m.p("density")
     val sp = m.i("speed")
@@ -107,7 +107,7 @@ private val CHROME_FINISHES: List<IntArray> = listOf(
     longArrayOf(0xFF061428, 0xFF1E4E86, 0xFFE2F3FF, 0xFF0A1C34, 0xFF3F7FB8, 0xFFB4DCF8),
 ).map { a -> IntArray(a.size) { a[it].toInt() } }
 
-fun Effects.chrome(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.chrome(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val bands = m.i("bands").coerceAtLeast(1)
     val shift = m.i("speed") * ctx.t
     val tint = m.c("tint")
@@ -134,7 +134,7 @@ fun Effects.chrome(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.glass(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.glass(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val refr = m.p("amount") * 0.05f * ctx.unit
     val frost = m.p("frost") * 0.012f * ctx.unit
     val clear = m.p("clear")
@@ -168,7 +168,7 @@ fun Effects.glass(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
 }
 
 /** Light direction (unit vector pointing from the light toward the element) from an angle or the anchor. */
-private fun Effects.lightDir(m: VisualMod, ctx: ModContext, deg: Float): PointF {
+private fun Effects.lightDir(m: Effect, ctx: EffectContext, deg: Float): PointF {
     if (m.anchor.mode != AnchorMode.DEFAULT) ctx.anchor(m.anchor)?.let { l ->
         val dx = ctx.center.x - l.x; val dy = ctx.center.y - l.y
         val d = hypot(dx, dy)
@@ -178,7 +178,7 @@ private fun Effects.lightDir(m: VisualMod, ctx: ModContext, deg: Float): PointF 
     return PointF(-cos(r).toFloat(), -sin(r).toFloat())
 }
 
-fun Effects.innerGlow(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.innerGlow(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val r = max(1f, m.p("radius") * 0.08f * ctx.unit)
     val shadow = m.i("kind") == 1
     val col = m.c("color")
@@ -214,7 +214,7 @@ fun Effects.innerGlow(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.rimLight(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.rimLight(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val width = max(1f, m.p("width") * 0.05f * ctx.unit)
     val col = m.c("color")
     val L = lightDir(m, ctx, m.p("angle") + 360f * m.i("speed") * ctx.t)
@@ -241,7 +241,7 @@ fun Effects.rimLight(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     }
 }
 
-fun Effects.extrude(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.extrude(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val depth = m.p("depth") * 0.1f * ctx.unit
     if (depth < 1f) return Effects.Out.NONE
     val ang = Math.toRadians((m.p("angle") + 360f * m.i("speed") * ctx.t).toDouble())
@@ -283,7 +283,7 @@ fun Effects.extrude(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.longShadow(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.longShadow(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val len = m.p("length") * 0.6f * ctx.unit
     if (len < 1f) return Effects.Out.NONE
     val ang = Math.toRadians(m.p("angle").toDouble())
@@ -304,7 +304,7 @@ fun Effects.longShadow(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.paperSticker(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.paperSticker(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val u = ctx.unit
     val border = m.p("border") * 0.03f * u
     val col = m.c("color")
@@ -344,7 +344,7 @@ fun Effects.paperSticker(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out 
     return Effects.Out.DRAWN_NO_CLIP
 }
 
-fun Effects.peelCorner(m: VisualMod, ctx: ModContext, c: Canvas): Effects.Out {
+fun Effects.peelCorner(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val b = ctx.bounds
     val sp = m.i("speed")
     val k = m.p("amount") * (if (sp == 0) 1f else 0.5f - 0.5f * cos(TAU * sp * ctx.t))

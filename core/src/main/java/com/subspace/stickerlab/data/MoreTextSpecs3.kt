@@ -24,9 +24,9 @@ object MoreTextSpecs3 {
 
     private fun come() = listOf(n("speed", "Repeats", 1, 4, 1), f("spread", "Letter delay", 0f, 1f, 0.5f, TrackHint.WIDTH), f("hold", "Hold", 0f, 0.9f, 0.4f, TrackHint.WIDTH))
 
-    val specs: List<ModSpec> = listOf(
-        ModSpec(
-            ModType.TEXT_MOVES, "Letter moves", ModGroup.TEXT,
+    val specs: List<EffectSpec> = listOf(
+        EffectSpec(
+            EffectType.TEXT_MOVES, "Letter moves", EffectGroup.TEXT,
             listOf(
                 ch("kind", "Move", MOVES), f("amount", "Strength", 0f, 1f, 0.5f, TrackHint.HEIGHT), n("speed", "Times / loop", 1, 8, 1),
                 f("spread", "Letter delay", 0f, 1f, 0.5f, TrackHint.WIDTH).on(0, 2, 4, 12, 13, 14), n("seed", "Seed", 0, 99, 1, TrackHint.PLAIN).on(2, 8),
@@ -34,20 +34,20 @@ object MoreTextSpecs3 {
             ),
             description = "The letters move among themselves: a heartbeat, a zipper, leapfrog, a Ferris wheel and more.",
         ),
-        ModSpec(
-            ModType.TEXT_ENTER, "Letter entrances", ModGroup.TEXT,
+        EffectSpec(
+            EffectType.TEXT_ENTER, "Letter entrances", EffectGroup.TEXT,
             listOf(ch("kind", "Entrance", ENTRIES), f("amount", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH)) + come() +
                 listOf(ch("to", "Toward", listOf("Middle", "Left", "Right", "Above", "Below")).on(0), b("reverse", "Other side").on(3, 4, 7), order()),
             description = "Letters come in, hold and leave: sucked into a point, through a trapdoor, peeled off, blown away, shattered, onto a heap.",
         ),
-        ModSpec(
-            ModType.TEXT_REVEAL, "Letter reveal", ModGroup.TEXT,
+        EffectSpec(
+            EffectType.TEXT_REVEAL, "Letter reveal", EffectGroup.TEXT,
             listOf(ch("kind", "Reveal", REVEALS)) + come() + listOf(f("grain", "Pattern size", 0f, 1f, 0.4f, TrackHint.WIDTH).on(0, 2, 3, 4, 5, 6, 7, 9, 11), order(), n("seed", "Seed", 0, 99, 1, TrackHint.PLAIN)),
             listOf(ColorSpec("color", "Edge", 0xFF2A3A8C.toInt()), ColorSpec("color2", "Second color", 0xFF7FA8FF.toInt())),
             description = "The letters appear as ink, fire, frost, sand or paint and vanish the same way.",
         ),
-        ModSpec(
-            ModType.TEXT_FILL, "Letter fill", ModGroup.TEXT,
+        EffectSpec(
+            EffectType.TEXT_FILL, "Letter fill", EffectGroup.TEXT,
             listOf(
                 ch("kind", "Filled with", FILLS), f("amount", "Strength", 0f, 1f, 0.6f), n("speed", "Speed", 0, 8, 1),
                 f("size", "Pattern size", 0f, 1f, 0.4f, TrackHint.WIDTH).on(0, 1, 2, 3, 4, 5, 6, 8, 9), n("seed", "Seed", 0, 99, 1, TrackHint.PLAIN).on(2, 3, 5, 6, 7, 9),
@@ -55,8 +55,8 @@ object MoreTextSpecs3 {
             listOf(ColorSpec("color", "First color", 0xFFE8202A.toInt()), ColorSpec("color2", "Second color", 0xFFFFFFFF.toInt())),
             description = "A moving material inside the letters: candy stripes, chrome, lava, stars, water, foil.",
         ),
-        ModSpec(
-            ModType.TEXT_EXTRAS, "Letter lights & props", ModGroup.TEXT,
+        EffectSpec(
+            EffectType.TEXT_EXTRAS, "Letter lights & props", EffectGroup.TEXT,
             listOf(
                 ch("kind", "Adds", EXTRAS), f("amount", "Strength", 0f, 1f, 0.6f), n("speed", "Times / loop", 1, 8, 2),
                 f("size", "Size", 0f, 1f, 0.4f, TrackHint.WIDTH), n("seed", "Seed", 0, 99, 1, TrackHint.PLAIN).on(0),

@@ -2,7 +2,7 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /**
  * Warp ports (same body format as [GpuWarps]) of the camera moves of `ext/Camera1Fx.kt`.
@@ -32,7 +32,7 @@ object GpuWarpsExt5 {
     m += float2(C.y * sin(n.y * 6.0 + C.z), C.y * 0.7 * sin(n.x * 5.0 + C.z));
     o.w = C.w * sin(n.x * 9.0 + n.y * 7.0 + C.z);"""
 
-    private fun port(type: ModType): Port {
+    private fun port(type: EffectType): Port {
         val extra = when (Cam1.extraOf(type)) {
             Cam1.HITCH -> HITCH
             Cam1.PARALLAX -> PARALLAX
@@ -48,12 +48,12 @@ object GpuWarpsExt5 {
     }
 
     private val TYPES = listOf(
-        ModType.CRANE_UP, ModType.CRANE_DOWN, ModType.ORBIT_SHOT, ModType.PUSH_IN_SLOW, ModType.PULL_BACK_REVEAL,
-        ModType.TRUCK_SHOT, ModType.PEDESTAL_RISE, ModType.TILT_UP_REVEAL, ModType.PAN_AND_SCAN, ModType.RACK_ZOOM,
-        ModType.HITCHCOCK_ZOOM, ModType.SNAP_ZOOM_PUNCH, ModType.ROLL_REVEAL, ModType.DUTCH_HOLD, ModType.HANDHELD_RUN,
-        ModType.STEADICAM_FLOAT, ModType.DRONE_RISE_SPIN, ModType.DOLLY_PARALLAX, ModType.SHOULDER_CAM, ModType.CAR_RUMBLE,
-        ModType.GIMBAL_WHIP, ModType.SLINGSHOT_CAM, ModType.COASTER_DIP, ModType.SWING_CAM, ModType.UNDERWATER_DRIFT,
+        EffectType.CRANE_UP, EffectType.CRANE_DOWN, EffectType.ORBIT_SHOT, EffectType.PUSH_IN_SLOW, EffectType.PULL_BACK_REVEAL,
+        EffectType.TRUCK_SHOT, EffectType.PEDESTAL_RISE, EffectType.TILT_UP_REVEAL, EffectType.PAN_AND_SCAN, EffectType.RACK_ZOOM,
+        EffectType.HITCHCOCK_ZOOM, EffectType.SNAP_ZOOM_PUNCH, EffectType.ROLL_REVEAL, EffectType.DUTCH_HOLD, EffectType.HANDHELD_RUN,
+        EffectType.STEADICAM_FLOAT, EffectType.DRONE_RISE_SPIN, EffectType.DOLLY_PARALLAX, EffectType.SHOULDER_CAM, EffectType.CAR_RUMBLE,
+        EffectType.GIMBAL_WHIP, EffectType.SLINGSHOT_CAM, EffectType.COASTER_DIP, EffectType.SWING_CAM, EffectType.UNDERWATER_DRIFT,
     )
 
-    val PORTS: Map<ModType, Port> = TYPES.associateWith { port(it) }
+    val PORTS: Map<EffectType, Port> = TYPES.associateWith { port(it) }
 }

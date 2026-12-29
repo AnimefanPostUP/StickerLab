@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
@@ -16,8 +16,8 @@ import kotlin.math.sin
 object GpuPassesDist2c {
     private const val TAU = 6.2831855f
 
-    val PORTS: Map<ModType, DistPort> = mapOf(
-        ModType.FEATHER_EDGES to DistPort(Port("""
+    val PORTS: Map<EffectType, DistPort> = mapOf(
+        EffectType.FEATHER_EDGES to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float nz = gnoise(x / A.z + B.x, y / A.z + B.y, 4.0);
@@ -34,7 +34,7 @@ object GpuPassesDist2c {
             if (g.sp == 0) f4("B") else f4("B", 1.2f * cos(a), 1.2f * sin(a))
         }, outside = false) { max(2f, (0.01f + p("size") * 0.12f) * u) * 1.6f + 2f },
 
-        ModType.LETTERPRESS to DistPort(Port("""
+        EffectType.LETTERPRESS to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     if (x < 1.0 || y < 1.0 || x >= wh.x - 1.0 || y >= wh.y - 1.0) return half4(0);
@@ -52,7 +52,7 @@ object GpuPassesDist2c {
             color4("c1", g.col("ink")); color4("c2", g.col("paper"))
         }, outside = false) { max(2f, u * 0.02f * p("rim")) * 2f },
 
-        ModType.COLORING_BOOK to DistPort(Port("""
+        EffectType.COLORING_BOOK to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     if (x < 1.0 || y < 1.0 || x >= wh.x - 1.0 || y >= wh.y - 1.0) return half4(0);
@@ -75,7 +75,7 @@ object GpuPassesDist2c {
             f4("B", st.toFloat(), g.i("fill").toFloat()); color4("lc", g.col("line")); color4("pc", g.col("paper"))
         }, outside = false) { max(1f, (0.003f + p("size") * 0.012f) * u) + 2f },
 
-        ModType.TORN_PAPER to DistPort(Port("""
+        EffectType.TORN_PAPER to DistPort(Port("""
     float4 c = here(p);
     if (none(c)) return half4(0);
     float tear = A.x * (0.4 + 1.2 * gfbm(x / A.y, y / A.y, 3.0));
@@ -88,7 +88,7 @@ object GpuPassesDist2c {
             color4("c1", g.col("paper"))
         }, outside = false) { max(2f, (0.008f + p("size") * 0.05f) * u) * 2f + 2f },
 
-        ModType.FUR to DistPort(Port("""
+        EffectType.FUR to DistPort(Port("""
     float4 c = here(p);
     float len = A.x;
     float turns = turnsOf(y + 0.5 - ctr.y, x + 0.5 - ctr.x);

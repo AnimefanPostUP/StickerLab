@@ -4,16 +4,16 @@ import android.graphics.RuntimeShader
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.max
 
 /** The GPU ports of `ext/Batch4AFx.kt` and `ext/Batch4BFx.kt` (the CPU kernels are the reference). */
 object GpuBatch4 {
-    val RECOLORS: Map<ModType, Port> get() = GpuBatch4b.RECOLORS
-    val MASKS: Map<ModType, Port> = emptyMap()
-    val WARPS: Map<ModType, Port> = emptyMap()
-    val PASS: Map<ModType, Port> get() = GpuBatch4b.PASS
-    val DIST: Map<ModType, DistPort> get() = GpuBatch4a.DIST + GpuBatch4b.DIST
+    val RECOLORS: Map<EffectType, Port> get() = GpuBatch4b.RECOLORS
+    val MASKS: Map<EffectType, Port> = emptyMap()
+    val WARPS: Map<EffectType, Port> = emptyMap()
+    val PASS: Map<EffectType, Port> get() = GpuBatch4b.PASS
+    val DIST: Map<EffectType, DistPort> get() = GpuBatch4a.DIST + GpuBatch4b.DIST
 }
 
 /** The plan's values as the uniforms A, B, C and c1, c2, c3. */

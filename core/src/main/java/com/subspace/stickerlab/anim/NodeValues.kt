@@ -6,21 +6,21 @@ import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.TrackHint
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /**
  * The values of a Node effect's nodes as ordinary effect values ("<node id>.<key>", a vector's
- * parts "<key>.x" / ".y" / ".z"): their defaults, names, ranges and slider looks, so property
- * paths of them (input fields, links, curves, the property popup) work as for any other effect
+ * parts "<key>.x" / ".y" / ".z" / ".w"): their defaults, names, ranges and slider looks, so property
+ * paths of them (global values, links, curves, the property panel) work as for any other effect
  * setting.
  */
 object NodeValues {
     /** A value of node [node]: input [sock] ([part] of a vector, -1 = all of it) or setting [prop]. */
     class Found(val node: GNode, val def: NodeDef, val sock: Sock?, val part: Int, val prop: Prop?)
 
-    fun graph(m: VisualMod): NodeGraph = m.graph ?: NodeDefaults.graph
+    fun graph(m: Effect): NodeGraph = m.graph ?: NodeDefaults.graph
 
-    fun find(m: VisualMod, key: String): Found? {
+    fun find(m: Effect, key: String): Found? {
         val g = graph(m)
         val n = g.node(key.substringBefore('.')) ?: return null
         val def = NodeLib.of(n) ?: return null
@@ -28,25 +28,25 @@ object NodeValues {
         if (rest.isEmpty()) return null
         def.input(rest)?.let { return Found(n, def, it, -1, null) }
         def.prop(rest)?.let { return Found(n, def, null, -1, it) }
-        val part = when (rest.substringAfterLast('.')) { "x" -> 0; "y" -> 1; "z" -> 2; else -> return null }
+        val part = when (rest.substringAfterLast('.')) { "x" -> 0; "y" -> 1; "z" -> 2; "w" -> 3; else -> return null }
         val s = def.input(rest.substringBeforeLast('.'))?.takeIf { it.type == ST.VECTOR } ?: return null
         return Found(n, def, s, part, null)
     }
 
     /** The value [key] has while the effect does not store it. */
-    fun default(m: VisualMod, key: String): Float? {
+    fun default(m: Effect, key: String): Float? {
         val f = find(m, key) ?: return null
         f.prop?.let { return it.def.toFloat() }
         val s = f.sock ?: return null
         return if (s.type == ST.COLOR) null else s.def.getOrElse(f.part.coerceAtLeast(0)) { 0f }
     }
 
-    fun defaultColor(m: VisualMod, key: String): Int? = find(m, key)?.sock?.takeIf { it.type == ST.COLOR }?.defColor
+    fun defaultColor(m: Effect, key: String): Int? = find(m, key)?.sock?.takeIf { it.type == ST.COLOR }?.defColor
 
     /** "Noise texture: Scale" (a vector's part: "Mapping: Location X"). */
-    fun label(m: VisualMod, key: String): String? {
+    fun label(m: Effect, key: String): String? {
         val f = find(m, key) ?: return null
-        val own = f.prop?.label ?: (f.sock!!.label + when (f.part) { 0 -> " X"; 1 -> " Y"; 2 -> " Z"; else -> "" })
+        val own = f.prop?.label ?: (f.sock!!.label + when (f.part) { 0 -> " X"; 1 -> " Y"; 2 -> " Z"; 3 -> " W"; else -> "" })
         return "${f.def.label}: $own"
     }
 
@@ -54,7 +54,7 @@ object NodeValues {
      * The slider of [key]: the input's own range, or (an open one) a range around [value];
      * settings as choices, whole numbers or switches. [label] = the name shown (default: [NodeValues.label]).
      */
-    fun spec(m: VisualMod, key: String, value: Float? = null, label: String? = null): ParamSpec? {
+    fun spec(m: Effect, key: String, value: Float? = null, label: String? = null): ParamSpec? {
         val f = find(m, key) ?: return null
         val name = label ?: label(m, key) ?: key
         f.prop?.let { p ->

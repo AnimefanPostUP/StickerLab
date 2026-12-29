@@ -3,7 +3,7 @@ package com.subspace.stickerlab.anim
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuGen.color4
 import com.subspace.stickerlab.anim.GpuGen.f4
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import kotlin.math.max
 
 /**
@@ -27,8 +27,8 @@ half4 overRing(float4 s, float4 c, float k) {
 }
 """
 
-    val PORTS: Map<ModType, DistPort> = mapOf(
-        ModType.DOUBLE_OUTLINE to DistPort(Port("""
+    val PORTS: Map<EffectType, DistPort> = mapOf(
+        EffectType.DOUBLE_OUTLINE to DistPort(Port("""
     float4 s = float4(content.eval(p));
     float dd = dist(x, y);
     float w1 = A.x; float w2 = A.y;
@@ -43,7 +43,7 @@ half4 overRing(float4 s, float4 c, float k) {
             color4("c1", if (swap) g.col("outer") else g.col("inner"))
             color4("c2", if (swap) g.col("inner") else g.col("outer"))
         }, outside = true) { p("width") * 0.03f * u + p("width2") * 0.03f * u + p("gap") * 0.03f * u + 3f },
-        ModType.MARCHING_ANTS to DistPort(Port("""
+        EffectType.MARCHING_ANTS to DistPort(Port("""
     float4 s = float4(content.eval(p));
     float dd = dist(x, y);
     float wd = A.x;

@@ -5,12 +5,12 @@ import com.subspace.stickerlab.data.Bone
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Joint
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
-import com.subspace.stickerlab.data.Rig
+import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.data.ShapeSpecs
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class BonesPeekTest {
-    private val rig = Rig(
+    private val boneSystem = BoneSystem(
         joints = listOf(Joint("a", 0f, 0.15f), Joint("b", 0f, 0f), Joint("c", 0f, -0.15f)),
         bones = listOf(Bone("1", "a", "b"), Bone("2", "b", "c")),
     )
@@ -36,9 +36,9 @@ class BonesPeekTest {
         elements = listOf(
             Element(
                 id = "p", kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
-                transform = Transform(x = 0.5f, y = 0.5f, size = 0.5f), rig = rig,
+                transform = Transform(x = 0.5f, y = 0.5f, size = 0.5f), boneSystem = boneSystem,
                 motion = MotionSettings().added("peek"),
-                mods = if (bones) listOf(VisualMod.create(ModType.BEND).let { it.copy(params = it.params + ("amount" to 1f)) }) else emptyList(),
+                mods = if (bones) listOf(Effect.create(EffectType.BEND).let { it.copy(params = it.params + ("amount" to 1f)) }) else emptyList(),
             ),
         ),
     )
@@ -46,7 +46,7 @@ class BonesPeekTest {
     @Test
     fun peekingBonesKeepThePictureOutsideTheFrame() {
         val r = FrameRenderer(128, allowGpu = false)
-        val src = StickerSource { null }
+        val src = ImageSource { null }
         fun coverage(d: AnimDoc, i: Int): Long {
             val b = r.render(src, d, i, 30, false)
             var a = 0L

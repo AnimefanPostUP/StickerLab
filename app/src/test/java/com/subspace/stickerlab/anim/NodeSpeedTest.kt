@@ -12,11 +12,11 @@ import com.subspace.stickerlab.data.Drivers
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.ValueDriver
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class NodeSpeedTest {
-    private fun fx(g: NodeGraph, params: Map<String, Float> = emptyMap()) = VisualMod.create(ModType.NODE_FX).copy(id = "m", graph = g, params = params)
+    private fun fx(g: NodeGraph, params: Map<String, Float> = emptyMap()) = Effect.create(EffectType.NODE_FX).copy(id = "m", graph = g, params = params)
 
     private fun picture(size: Int) = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { b ->
         val s = size / 64f
@@ -44,14 +44,14 @@ class NodeSpeedTest {
         }
     }
 
-    private fun ctx(size: Int, t: Float = 0.3f): ModContext {
+    private fun ctx(size: Int, t: Float = 0.3f): EffectContext {
         val s = size / 64f
-        return ModContext(size, size, t, 44f * s, BitmapLayer(picture(size)), PointF(32f * s, 34f * s), 22f * s, RectF(10f * s, 12f * s, 54f * s, 56f * s))
+        return EffectContext(size, size, t, 44f * s, BitmapLayer(picture(size)), PointF(32f * s, 34f * s), 22f * s, RectF(10f * s, 12f * s, 54f * s, 56f * s))
     }
 
-    private fun render(m: VisualMod, size: Int = 64): IntArray {
+    private fun render(m: Effect, size: Int = 64): IntArray {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        ModRenderer(size, size).apply(listOf(m), ctx(size)).draw(Canvas(out), 0f, 0f, null)
+        EffectRenderer(size, size).apply(listOf(m), ctx(size)).draw(Canvas(out), 0f, 0f, null)
         return IntArray(size * size).also { out.getPixels(it, 0, size, 0, 0, size, size) }
     }
 
@@ -137,7 +137,7 @@ class NodeSpeedTest {
 
         // pass by pass with nothing kept from the pass before
         val size = 64
-        val fx = ModRenderer(size, size); val cx = ctx(size)
+        val fx = EffectRenderer(size, size); val cx = ctx(size)
         fun passes(fresh: Boolean): List<IntArray> {
             var env = NodeEnv(fx, m, cx)
             return (0 until 4).map { k ->
@@ -161,7 +161,7 @@ class NodeSpeedTest {
             val g = NodeGraph(listOf(GNode("n", type), GNode("o", NodeLib.OUTPUT)), listOf(GLink("n", "fac", "o", "color")))
             val wired = NodeGraph(g.nodes + GNode("v", "value"), g.links + GLink("v", "value", "n", "distort"))
             val off = fx(g); val on = fx(g, mapOf("n.distort" to 0.8f)); val wire = fx(wired, mapOf("v.value" to 0f))
-            val noise = { m: VisualMod -> NodePlans.of(m.graph!!, m).ir.let { ir -> (0 until ir.size).count { ir.ops[it] == Op.VNOISE } } }
+            val noise = { m: Effect -> NodePlans.of(m.graph!!, m).ir.let { ir -> (0 until ir.size).count { ir.ops[it] == Op.VNOISE } } }
             assertTrue(type, noise(off) < noise(on))
             assertEquals(type, noise(on), noise(wire))
             assertArrayEquals(type, render(wire), render(off))
@@ -180,7 +180,7 @@ class NodeSpeedTest {
     }
 
     @Test fun draftPreviewOnlyLowersWhatIsHigher() {
-        val blur = VisualMod.create(ModType.MOTION_BLUR)
+        val blur = Effect.create(EffectType.MOTION_BLUR)
         val few = blur.copy(params = blur.params + ("samples" to 3f))
         val stack = fx(NodeGraph(nodes = listOf(GNode("s", NodeLib.EFFECTS, mods = listOf(blur.copy(params = blur.params + ("samples" to 12f)))), GNode("o", NodeLib.OUTPUT))))
         val doc = AnimDoc(elements = listOf(Element(id = "a", image = "a.png", mods = listOf(blur.copy(params = blur.params + ("samples" to 12f)), few, stack))))

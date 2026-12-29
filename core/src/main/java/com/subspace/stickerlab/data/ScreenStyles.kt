@@ -48,9 +48,9 @@ object ScreenStyles {
     fun style(entry: Int) = if (entry >= OVER) entry - OVER else entry
 
     /** The Background effect of menu entry [entry]: its style's name and colors; from the Screen space tab over the picture. */
-    fun mod(entry: Int): VisualMod {
+    fun mod(entry: Int): Effect {
         val i = style(entry); val st = BgStyles.get(i)
-        val m = VisualMod.create(ModType.BACKGROUND).copy(
+        val m = Effect.create(EffectType.BACKGROUND).copy(
             label = st.name, params = mapOf("style" to i.toFloat()),
             colors = mapOf("c1" to st.colors[0], "c2" to st.colors[1], "c3" to st.colors[2]),
         )
@@ -58,5 +58,5 @@ object ScreenStyles {
     }
 
     /** The menu entry [m] was added as. */
-    fun entry(m: VisualMod): Int = m.i("style") + if (m.screen == true && m.p("clear") > 0.5f) OVER else 0
+    fun entry(m: Effect): Int = m.i("style") + if (m.screen == true && m.p("clear") > 0.5f) OVER else 0
 }

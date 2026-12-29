@@ -180,12 +180,12 @@ float distIn(float x, float y) {
     private const val MOST_KEPT = 3
 
     /** [m] only repaints its layer: what was the shape (alpha of a half and more) stays it. */
-    fun keepsOutline(m: com.subspace.stickerlab.data.VisualMod, clip: Boolean): Boolean =
+    fun keepsOutline(m: com.subspace.stickerlab.data.Effect, clip: Boolean): Boolean =
         clip && m.blend != com.subspace.stickerlab.data.ModBlend.ADD && m.blend != com.subspace.stickerlab.data.ModBlend.MASK && m.type in REPAINT
 
     /** The effects that do ([OutlineKeptTest] draws them all to see). */
-    val REPAINT: Set<com.subspace.stickerlab.data.ModType> by lazy {
-        val by = com.subspace.stickerlab.data.ModType.entries.associateBy { it.name }
+    val REPAINT: Set<com.subspace.stickerlab.data.EffectType> by lazy {
+        val by = com.subspace.stickerlab.data.EffectType.entries.associateBy { it.name }
         REPAINT_NAMES.split(' ').mapNotNullTo(HashSet()) { by[it] }
     }
 

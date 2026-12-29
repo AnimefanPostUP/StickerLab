@@ -117,10 +117,10 @@ private fun RandomSection(path: String, dr: ValueDriver, doc: AnimDoc, vm: Edito
 }
 
 /**
- * Property popup: a curve that drives the value at [path] over the loop ([ValueDriver]):
+ * Property panel: a curve that drives the value at [path] over the loop ([ValueDriver]):
  * Multiply (slider value × curve) or Input (the curve across the slider's range). The curve is its
  * own or a global Curve variable (Inputs tab), shared by every value curve that uses it.
- * Switched on / off by the popup's Curve toggle; shows nothing while there is no curve.
+ * Switched on / off by the panel's Curve toggle; shows nothing while there is no curve.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -156,7 +156,7 @@ fun DriverSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     if (naming) {
         NameAndCreate(Variables.freeName(doc, VarType.CURVE), "Make global") { name -> vm.driverToVariable(path, name); naming = false }
     }
-    if (global != null) Hint("Global curve \"${global.name}\": editing it here changes every value curve that uses it (also in Resources › Inputs).")
+    if (global != null) Hint("Global curve \"${global.name}\": editing it here changes every value curve that uses it (also in Library › Globals).")
 
     com.subspace.stickerlab.ui.common.ChoiceBar(listOf(DriveMode.MULTIPLY, DriveMode.INPUT), { dr.mode == it }, { it.label }) { m -> set(false) { it.copy(mode = m) } }
     if (dr.mode == DriveMode.MULTIPLY) {

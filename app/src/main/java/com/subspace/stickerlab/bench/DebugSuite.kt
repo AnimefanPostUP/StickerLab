@@ -18,13 +18,13 @@ import com.subspace.stickerlab.anim.NodePlans
 import com.subspace.stickerlab.anim.NodeThumbs
 import com.subspace.stickerlab.anim.NodeViews
 import com.subspace.stickerlab.anim.ShaderChain
-import com.subspace.stickerlab.anim.StickerPrep
-import com.subspace.stickerlab.anim.StickerSource
+import com.subspace.stickerlab.anim.ImagePrep
+import com.subspace.stickerlab.anim.ImageSource
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Bone
 import com.subspace.stickerlab.data.Joint
-import com.subspace.stickerlab.data.Rig
-import com.subspace.stickerlab.data.RigAnim
+import com.subspace.stickerlab.data.BoneSystem
+import com.subspace.stickerlab.data.BoneAnim
 import com.subspace.stickerlab.data.DraftPreview
 import com.subspace.stickerlab.data.Drivers
 import com.subspace.stickerlab.data.Element
@@ -36,22 +36,23 @@ import com.subspace.stickerlab.data.Grabs
 import com.subspace.stickerlab.data.KeySettings
 import com.subspace.stickerlab.data.Migration
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModSpecs
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectSpecs
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.ShapeSpecs
 import com.subspace.stickerlab.data.Transform
 import com.subspace.stickerlab.data.ValueDriver
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
 /**
  * The checks and benchmarks of Settings → Debug: they run on the device, through the graphics chip
  * (which the unit tests do not have), and give lines of text to send back. Scenes are made here;
  * only the project benchmark ([projectBenchmarks]) reads the user's projects.
  */
-class DebugSuite(internal val size: Int = 400) {
+/** [rounds]: how often a comparison is timed (0 in tests, which only look at the pictures). */
+class DebugSuite(internal val size: Int = 400, internal val rounds: Int = 10) {
     /** A step (of 255) that is plainly visible: what an approximate path may only have in a few pixels. */
     private val CLEARLY = 24
 
@@ -67,28 +68,44 @@ class DebugSuite(internal val size: Int = 400) {
 
     // ---- scenes ----------------------------------------------------------------------------
 
-    internal val sticker: StickerSource by lazy {
+    internal val image: ImageSource by lazy {
         val b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.color = Color.rgb(230, 90, 60); c.drawCircle(128f, 128f, 100f, p)
         p.color = Color.rgb(60, 180, 90); c.drawRect(60f, 110f, 196f, 160f, p)
         p.color = Color.rgb(50, 90, 220); c.drawCircle(128f, 80f, 34f, p)
-        val prep = StickerPrep.prepare(b, (size * 0.9f).toInt(), KeySettings())
-        StickerSource { prep }
+        val prep = ImagePrep.prepare(b, (size * 0.9f).toInt(), KeySettings())
+        ImageSource { prep }
     }
 
-    internal fun shape(id: String, x: Float, mods: List<VisualMod> = emptyList(), visible: Boolean = true, y: Float = 0.5f, sz: Float = 0.3f, motion: MotionSettings = MotionSettings()) = Element(
+    /** The same on a dark ground with bright spots, for the effects of what shines. */
+    internal val shining: ImageSource by lazy {
+        val b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = Color.rgb(40, 45, 80); c.drawCircle(128f, 128f, 110f, p)
+        p.color = Color.rgb(60, 120, 90); c.drawRect(60f, 110f, 196f, 160f, p)
+        p.color = Color.WHITE; c.drawCircle(90f, 75f, 14f, p); c.drawRect(150f, 175f, 175f, 200f, p)
+        p.color = Color.rgb(255, 235, 150); c.drawCircle(165f, 90f, 10f, p); c.drawCircle(85f, 185f, 7f, p)
+        val prep = ImagePrep.prepare(b, (size * 0.9f).toInt(), KeySettings())
+        ImageSource { prep }
+    }
+
+    /** [t] as it is compared: Shaped bokeh's shapes large and strong enough to be seen around the spots they come from. */
+    internal fun shown(t: EffectType) = Effect.create(t).let { if (t == EffectType.SHAPED_BOKEH) it.copy(params = it.params + ("size" to 1f) + ("amount" to 1f) + ("threshold" to 0.3f)) else it }
+
+    internal fun shape(id: String, x: Float, mods: List<Effect> = emptyList(), visible: Boolean = true, y: Float = 0.5f, sz: Float = 0.3f, motion: MotionSettings = MotionSettings()) = Element(
         id = id, kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
         transform = Transform(x = x, y = y, size = sz), mods = mods, visible = visible, motion = motion,
     )
 
-    internal fun doc(vararg els: Element, camera: List<VisualMod> = emptyList()) = Migration.upgrade(
+    internal fun doc(vararg els: Element, camera: List<Effect> = emptyList()) = Migration.upgrade(
         AnimDoc(version = Migration.VERSION, elements = els.toList()).let { d -> d.copy(camera = d.camera.copy(mods = camera)) },
     )
 
     internal fun nodeFx(g: NodeGraph, params: Map<String, Float> = emptyMap()) =
-        VisualMod.create(ModType.NODE_FX).copy(graph = g, params = params, colors = emptyMap(), blend = ModBlend.REPLACE)
+        Effect.create(EffectType.NODE_FX).copy(graph = g, params = params, colors = emptyMap(), blend = ModBlend.REPLACE)
 
     private fun store(below: Boolean = false, name: String = "G") = nodeFx(
         NodeGraph(listOf(GNode("s", Grabs.STORE, ref = name), GNode("o", NodeLib.OUTPUT))),
@@ -99,11 +116,11 @@ class DebugSuite(internal val size: Int = 400) {
         NodeGraph(listOf(GNode("r", Grabs.READ, ref = name), GNode("o", NodeLib.OUTPUT)), listOf(GLink("r", "color", "o", "color"))),
     )
 
-    private fun setFx(name: String = "G") = VisualMod.create(ModType.GRAB_PASS).copy(text = name)
+    private fun setFx(name: String = "G") = Effect.create(EffectType.GRAB_PASS).copy(text = name)
 
-    private fun getFx(name: String = "G") = VisualMod.create(ModType.GRAB_PASS).copy(text = name, params = mapOf(Grabs.MODE to 1f))
+    private fun getFx(name: String = "G") = Effect.create(EffectType.GRAB_PASS).copy(text = name, params = mapOf(Grabs.MODE to 1f))
 
-    internal fun stacked(vararg mods: VisualMod) = nodeFx(
+    internal fun stacked(vararg mods: Effect) = nodeFx(
         NodeGraph(
             listOf(GNode("e", "element"), GNode("x", NodeLib.EFFECTS, mods = mods.toList()), GNode("o", NodeLib.OUTPUT)),
             listOf(GLink("e", "image", "x", "image"), GLink("x", "image", "o", "color")),
@@ -123,7 +140,7 @@ class DebugSuite(internal val size: Int = 400) {
 
     private fun shot(d: AnimDoc, gpu: Boolean, index: Int = 0): IntArray {
         fresh()
-        return pixels(renderer(gpu).render(sticker, d, index, frames))
+        return pixels(renderer(gpu).render(image, d, index, frames))
     }
 
     /** Share (%) of the pixels that differ by more than [tol] levels in any channel. */
@@ -184,18 +201,18 @@ class DebugSuite(internal val size: Int = 400) {
         var missing = 0; var worst = 0f; var total = 0
         for (loop in 0 until 4) for (i in 0 until frames) {
             val now = if (!drag) d else d.updateElement("a") { it.copy(transform = it.transform.copy(rotation = (loop * frames + i) * 3f)) }
-            val px = pixels(r.render(sticker, now, i, frames))
+            val px = pixels(r.render(image, now, i, frames))
             if (alpha(px, 0.25f) <= 200) missing++
-            if (i % 4 == 0) worst = maxOf(worst, differ(px, pixels(FrameRenderer(size, allowGpu = false).render(sticker, now, i, frames)), 40))
+            if (i % 4 == 0) worst = maxOf(worst, differ(px, pixels(FrameRenderer(size, allowGpu = false).render(image, now, i, frames)), 40))
             total++
         }
         (missing == 0 && worst <= 3f) to "$missing of $total frames without the shape, worst difference ${pct(worst)}"
     }
 
-    /** Every blend mode of [type] in an Effect stack node against the same effect on the element. */
-    private fun stackBlends(type: ModType, afterAnother: Boolean) = both { gpu ->
-        val fx = VisualMod.create(type).copy(id = "in1")
-        val before = if (afterAnother) listOf(VisualMod.create(ModType.CHANNEL_SWAP).copy(id = "in0")) else emptyList()
+    /** Every blend mode of [type] in an Effects node against the same effect on the element. */
+    private fun stackBlends(type: EffectType, afterAnother: Boolean) = both { gpu ->
+        val fx = Effect.create(type).copy(id = "in1")
+        val before = if (afterAnother) listOf(Effect.create(EffectType.CHANNEL_SWAP).copy(id = "in0")) else emptyList()
         val wrong = ArrayList<String>()
         val looks = HashSet<Int>()
         val modes = ModBlend.choices(type)
@@ -211,6 +228,26 @@ class DebugSuite(internal val size: Int = 400) {
             "${looks.size} different looks of ${modes.size} modes" + if (wrong.isEmpty()) ", stack = element" else ", stack differs: ${wrong.joinToString()}"
     }
 
+    /** One net worked out both ways: how far they are apart, and how long each takes. */
+    private fun gridPhysics(): Result {
+        val sys = BoneSystem(listOf(Joint("a", 0f, 0.14f), Joint("b", 0f, 0f), Joint("c", 0f, -0.14f)), listOf(Bone("1", "a", "b"), Bone("2", "b", "c")))
+        val bones = Effect.create(EffectType.BEND).let { it.copy(params = it.params + ("physics" to 1f)) }
+        val d = doc(shape("a", 0.5f, listOf(bones), sz = 0.6f, motion = MotionSettings().added("bounce")).copy(boneSystem = sys))
+        val px = size.toFloat()
+        fun state(t: Float) = com.subspace.stickerlab.anim.SceneEval(d, t, px.toInt(), image).state("a")!!
+        val st = state(0f)
+        val net = com.subspace.stickerlab.anim.GridPhysics.model(st, st.el.mods.first { it.type == EffectType.BEND }, com.subspace.stickerlab.anim.BoneSkin.plan(st, px), px) ?: return Result(Status.FAIL, "no net")
+        val n = com.subspace.stickerlab.anim.Jiggle.N; val rest = Array(net.nb) { FloatArray(n) }
+        val drive = com.subspace.stickerlab.anim.GridPhysics.drive(net, List(n) { state(it / n.toFloat()).felt }, px, 1f, rest, rest)
+        val t0 = System.nanoTime(); val slow = com.subspace.stickerlab.anim.GridRun.record(net, drive); val t1 = System.nanoTime()
+        com.subspace.stickerlab.anim.GridGpu.record(net, drive)
+        val t2 = System.nanoTime(); val fast = com.subspace.stickerlab.anim.GridGpu.record(net, drive); val t3 = System.nanoTime()
+        val cpu = "processor %.0f ms".format((t1 - t0) / 1e6)
+        if (fast == null) return Result(if (GpuFx.available) Status.FAIL else Status.SKIP, "not on the graphics chip: ${com.subspace.stickerlab.anim.GridGpu.why ?: "off"}; $cpu")
+        val off = slow.indices.maxOf { kotlin.math.abs(slow[it] - fast[it]) }
+        return Result(if (off < 0.003f) Status.PASS else Status.FAIL, "${net.n} points: graphics chip %.0f ms, $cpu, apart %.5f of the frame".format((t3 - t2) / 1e6, off))
+    }
+
     // ---- the test rows ---------------------------------------------------------------------
 
     fun tests(): List<Case> {
@@ -221,9 +258,10 @@ class DebugSuite(internal val size: Int = 400) {
                 else if (!GpuFx.available) Result(Status.SKIP, "not available: ${GpuFx.failReason ?: "no GPU"}")
                 else Result(Status.PASS, "kept layers: ${LayerCache.available}")
             },
+            Case("Grid physics: graphics chip = processor") { gridPhysics() },
             Case("Plain scene: GPU = CPU") { paths(doc(shape("a", a), shape("b", 0.75f))) },
             Case("Sticker with blur and glow: GPU = CPU") {
-                paths(doc(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(VisualMod.create(ModType.BLUR), VisualMod.create(ModType.GLOW)))), limit = 8f)
+                paths(doc(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(Effect.create(EffectType.BLUR), Effect.create(EffectType.GLOW)))), limit = 8f)
             },
             Case("Grab: camera reads a shown shape") { grabShows(doc(shape("a", a, listOf(store())), shape("b", 0.75f), camera = listOf(read()))) },
             Case("Grab: camera reads a hidden shape") { grabShows(doc(shape("a", a, listOf(store()), visible = false), shape("b", 0.75f), camera = listOf(read()))) },
@@ -243,12 +281,12 @@ class DebugSuite(internal val size: Int = 400) {
             },
             Case("Grab: steady while playing") { steady(doc(shape("a", a, listOf(store())), camera = listOf(read()))) },
             Case("Grab: steady with effects after the reader") {
-                steady(doc(shape("a", a, listOf(store())), camera = listOf(read(), VisualMod.create(ModType.BLUR).copy(params = mapOf("amount" to 0.1f)))))
+                steady(doc(shape("a", a, listOf(store())), camera = listOf(read(), Effect.create(EffectType.BLUR).copy(params = mapOf("amount" to 0.1f)))))
             },
             Case("Grab: steady while dragging the shape") { steady(doc(shape("a", a, listOf(store())), camera = listOf(read())), drag = true) },
-            Case("Blend modes: channel swap in an Effect stack") { stackBlends(ModType.CHANNEL_SWAP, afterAnother = false) },
-            Case("Blend modes: glow in an Effect stack") { stackBlends(ModType.GLOW, afterAnother = false) },
-            Case("Blend modes: glow second in the stack") { stackBlends(ModType.GLOW, afterAnother = true) },
+            Case("Blend modes: channel swap in an Effects node") { stackBlends(EffectType.CHANNEL_SWAP, afterAnother = false) },
+            Case("Blend modes: glow in an Effects node") { stackBlends(EffectType.GLOW, afterAnother = false) },
+            Case("Blend modes: glow second in the stack") { stackBlends(EffectType.GLOW, afterAnother = true) },
         )
     }
 
@@ -258,7 +296,7 @@ class DebugSuite(internal val size: Int = 400) {
 
     private fun loop(r: FrameRenderer, d: AnimDoc, n: Int = frames): Double {
         val t0 = System.nanoTime()
-        for (i in 0 until n) r.render(sticker, d, i, frames)
+        for (i in 0 until n) r.render(image, d, i, frames)
         return ms(System.nanoTime() - t0, n)
     }
 
@@ -267,7 +305,7 @@ class DebugSuite(internal val size: Int = 400) {
         fresh()
         val gpu = if (!GpuFx.available) null else {
             val r = renderer(true)
-            r.render(sticker, d, 0, frames) // shaders are prepared on the first frame
+            r.render(image, d, 0, frames) // shaders are prepared on the first frame
             loop(r, d)
         }
         fresh()
@@ -284,15 +322,15 @@ class DebugSuite(internal val size: Int = 400) {
 
     fun benchmarks(): List<Case> {
         val move = MotionSettings(wobble = Fx(true, 0.5f, 2), spin = Fx(true, 0.3f, 1))
-        fun three(mods: List<VisualMod> = emptyList()) = arrayOf(
+        fun three(mods: List<Effect> = emptyList()) = arrayOf(
             shape("a", 0.25f, mods, motion = move), shape("b", 0.75f, motion = move), shape("c", 0.5f, y = 0.25f, motion = move),
         )
-        val st = Element(id = "s", kind = ElementKind.STICKER, motion = move)
+        val st = Element(id = "s", kind = ElementKind.IMAGE, motion = move)
         return listOf(
             bench("3 moving shapes", doc(*three())),
-            bench("Sticker, blur + glow + shadow", doc(st.copy(mods = listOf(VisualMod.create(ModType.BLUR), VisualMod.create(ModType.GLOW), VisualMod.create(ModType.SHADOW))))),
-            bench("Sticker, default node effect", doc(st.copy(mods = listOf(VisualMod.create(ModType.NODE_FX))))),
-            bench("Sticker, effect stack of 2 with blend", doc(st.copy(mods = listOf(stacked(VisualMod.create(ModType.GLOW).copy(blend = ModBlend.ADD), VisualMod.create(ModType.CHANNEL_SWAP)))))),
+            bench("Sticker, blur + glow + shadow", doc(st.copy(mods = listOf(Effect.create(EffectType.BLUR), Effect.create(EffectType.GLOW), Effect.create(EffectType.SHADOW))))),
+            bench("Sticker, default node effect", doc(st.copy(mods = listOf(Effect.create(EffectType.NODE_FX))))),
+            bench("Sticker, effect stack of 2 with blend", doc(st.copy(mods = listOf(stacked(Effect.create(EffectType.GLOW).copy(blend = ModBlend.ADD), Effect.create(EffectType.CHANNEL_SWAP)))))),
             bench("No grab (baseline for the next three)", doc(*three())),
             bench("Grab of a shown shape (copied)", doc(*three(listOf(store())), camera = listOf(read()))),
             bench("Grab of a hidden shape (drawn apart)", doc(shape("h", 0.25f, listOf(store()), visible = false, motion = move), *three(), camera = listOf(read()))),
@@ -311,14 +349,16 @@ class DebugSuite(internal val size: Int = 400) {
      * its random parts fall elsewhere (the GPU's noise is another one), so the average color is compared.
      * [bySight]: judged like an approximate path (a blur of a smaller picture is rounded a few steps differently).
      */
-    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, bySight: Boolean = false, grain: Boolean = false, switch: (Boolean) -> Unit) = Case(name) {
+    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, bySight: Boolean = false, grain: Boolean = false,
+        pic: ImageSource? = null, after: () -> Unit = {}, switch: (Boolean) -> Unit) = Case(name) {
+        val image = pic ?: image
         if (gpu && !GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
         fresh()
         try {
             val rs = listOf(false, true).associateWith { FrameRenderer(px, allowGpu = gpu, exact = exact, onScreen = onScreen) }
             fun draw(on: Boolean, i: Int): IntArray {
                 switch(on)
-                val b = rs.getValue(on).render(sticker, d, i, frames).let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+                val b = rs.getValue(on).render(image, d, i, frames).let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
                 return IntArray(px * px).also { b.getPixels(it, 0, px, 0, 0, px, px) }
             }
             var worst = 0f; var shown = 0
@@ -328,15 +368,15 @@ class DebugSuite(internal val size: Int = 400) {
                 if (grain) tone = maxOf(tone, toneOff(a, b))
                 worst = maxOf(worst, differ(a, b, tol)); seen.offer(a, b, px); shown = maxOf(shown, b.count { (it ushr 24) > 20 })
             }
-            val best = DoubleArray(2) { Double.MAX_VALUE }
+            val best = DoubleArray(2) { if (rounds > 0) Double.MAX_VALUE else 0.0 }
             val n = if (gpu) frames else 3
             // in turns, each side first as often as the other: the phone speeds up and gets warm while it draws
-            repeat(if (gpu) 10 else 4) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
+            repeat(if (gpu) rounds else minOf(rounds, 4)) { r -> for (on in if (r % 2 == 0) listOf(false, true) else listOf(true, false)) { switch(on); val k = if (on) 1 else 0; best[k] = minOf(best[k], loop(rs.getValue(on), d, n)) } }
             if (gpu && !GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
             // an approximate path is judged by what can be seen: few pixels far off (it is for the editor only)
             val same = if (grain) tone <= 3f else if (approximate || bySight) seen.share(CLEARLY) <= 0.5f else worst <= limit
             check(same && shown > 0, (if (approximate) "approximate: " else "") + "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + (if (grain) " (its random parts fall elsewhere), the average color by ${f1(tone.toDouble())} of 255" else "") + if (shown == 0) "; NOTHING DRAWN" else "", seen)
-        } finally { switch(rest) }
+        } finally { switch(rest); after() }
     }
 
     /** How far apart the average colors of two frames are (premultiplied, the channel furthest off, 0..255). */
@@ -355,19 +395,19 @@ class DebugSuite(internal val size: Int = 400) {
      * buffer / Trail / Displace / element nodes. A row fails when some option's two pictures differ.
      */
     fun newFeatures(): List<Case> {
-        fun sticker(mod: VisualMod) = doc(Element(id = "s", kind = ElementKind.STICKER, motion = MotionSettings(wobble = Fx(true, 0.5f, 2)), mods = listOf(mod)))
+        fun image(mod: Effect) = doc(Element(id = "s", kind = ElementKind.IMAGE, motion = MotionSettings(wobble = Fx(true, 0.5f, 2)), mods = listOf(mod)))
 
         /** Each value of the settings [keys] of [type] in turn (a number: its ends), the others as they start. */
-        fun options(type: ModType, vararg keys: String, base: Map<String, Float> = emptyMap()) = Case("GPU = CPU: " + ModSpecs.spec(type).label) {
+        fun options(type: EffectType, vararg keys: String, base: Map<String, Float> = emptyMap(), limit: Float = 6f) = Case("GPU = CPU: " + EffectSpecs.spec(type).label) {
             if (!GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
-            val spec = ModSpecs.spec(type)
+            val spec = EffectSpecs.spec(type)
             val tries = keys.mapNotNull(spec::param).flatMap { p ->
                 if (p.options.isEmpty()) listOf(p to p.min, p to p.max) else p.options.indices.map { p to it.toFloat() }
             }
             var worst = 0f; var bad: Result? = null
             val wrong = ArrayList<String>()
             for ((p, value) in tries) {
-                val r = paths(sticker(VisualMod.create(type).let { it.copy(params = it.params + base + (p.key to value)) }), limit = 6f)
+                val r = paths(image(Effect.create(type).let { it.copy(params = it.params + base + (p.key to value)) }), limit = limit)
                 if (r.status != Status.FAIL) continue
                 wrong += p.label + " " + (p.options.getOrNull(value.toInt()) ?: value.toString())
                 val share = Regex("in ([0-9.,]+)%").find(r.detail)?.groupValues?.get(1)?.replace(',', '.')?.toFloatOrNull() ?: 100f
@@ -379,7 +419,7 @@ class DebugSuite(internal val size: Int = 400) {
 
         fun node(name: String, nodes: List<GNode>, links: List<GLink>, params: Map<String, Float> = emptyMap()) = Case("GPU = CPU: $name") {
             val g = NodeGraph(nodes + GNode("o", NodeLib.OUTPUT), links)
-            paths(sticker(nodeFx(g, params).copy(clip = false)), limit = 6f)
+            paths(image(nodeFx(g, params).copy(clip = false)), limit = 6f)
         }
 
         val element = GNode("e", "element")
@@ -387,24 +427,25 @@ class DebugSuite(internal val size: Int = 400) {
         val slices = nodeFx(NodeGraph(listOf(element, GNode("g", "gradient"), GNode("o", NodeLib.OUTPUT)), listOf(GLink("e", "color", "o", "color"), GLink("g", "fac", "o", "depth"))), mapOf("o.layers" to 32f)).copy(clip = false)
         val deep = AnimDoc(
             version = 2, camera = Element(id = AnimDoc.CAMERA_ID, kind = ElementKind.CAMERA, lens = mapOf("fov" to 0.8f, "panX" to 0.12f, "spread" to 0.3f)),
-            elements = List(3) { k -> Element(id = "d$k", kind = ElementKind.STICKER, motion = MotionSettings(wobble = Fx(true, 0.5f, 2)), mods = listOf(slices.copy(id = "sl$k"))) },
+            elements = List(3) { k -> Element(id = "d$k", kind = ElementKind.IMAGE, motion = MotionSettings(wobble = Fx(true, 0.5f, 2)), mods = listOf(slices.copy(id = "sl$k"))) },
         )
         return listOf(
             Case("GPU = CPU: Depth per pixel, 3 elements in slices") { paths(deep, limit = 6f) },
-            options(ModType.HALFTONE, "kind", "grid"),
-            options(ModType.DOT_MATRIX, "shape"),
-            options(ModType.DITHER, "matrix"),
-            options(ModType.CROSSHATCH, "angle", "weight"),
-            options(ModType.STAINED_GLASS, "kind"),
-            options(ModType.CIRCLE_WIPE, "shape"),
-            options(ModType.TILE_POP, "shape", "order"),
-            options(ModType.CLOCK_WIPE, "way", "start"),
-            options(ModType.BLINDS, "dir"),
-            options(ModType.BARN_DOORS, "dir"),
-            options(ModType.DISPLACE, "pattern", "angle"),
-            options(ModType.valueOf("BORDER_LINE"), "fill", base = mapOf("size" to 0.8f, "flow" to 1f)),
-            options(ModType.valueOf("BORDER_DOTS"), "fill", base = mapOf("size" to 0.8f)),
-            options(ModType.valueOf("BORDER_VIG_SOFT"), "fill"),
+            options(EffectType.HALFTONE, "kind", "grid"),
+            options(EffectType.DOT_MATRIX, "shape"),
+            options(EffectType.DITHER, "matrix"),
+            options(EffectType.CROSSHATCH, "angle", "weight"),
+            // (its cells are random, each renderer has its own)
+            options(EffectType.STAINED_GLASS, "kind", limit = 25f),
+            options(EffectType.CIRCLE_WIPE, "shape"),
+            options(EffectType.TILE_POP, "shape", "order"),
+            options(EffectType.CLOCK_WIPE, "way", "start"),
+            options(EffectType.BLINDS, "dir"),
+            options(EffectType.BARN_DOORS, "dir"),
+            options(EffectType.DISPLACE, "pattern", "angle"),
+            options(EffectType.valueOf("BORDER_LINE"), "fill", base = mapOf("size" to 0.8f, "flow" to 1f)),
+            options(EffectType.valueOf("BORDER_DOTS"), "fill", base = mapOf("size" to 0.8f)),
+            options(EffectType.valueOf("BORDER_VIG_SOFT"), "fill"),
             node(
                 "Trail node", listOf(element, GNode("t", NodeLib.TRAIL)),
                 listOf(GLink("e", "image", "t", "image"), GLink("t", "color", "o", "color")), mapOf("t.grow" to 0.05f, "t.blur" to 0.02f),
@@ -434,18 +475,24 @@ class DebugSuite(internal val size: Int = 400) {
         val move = MotionSettings(wobble = Fx(true, 0.5f, 2), spin = Fx(true, 0.3f, 1))
         // these have no random parts, or the CPU's own
         val exact = listOf(
-            ModType.INFLATE, ModType.GOOEY, ModType.MORPH_SHAPE, ModType.ANAMORPHIC, ModType.OSCILLOSCOPE, ModType.E_INK, ModType.INTERLACE, ModType.PIXEL_OUTLINE, ModType.NEON_TUBE,
+            EffectType.INFLATE, EffectType.GOOEY, EffectType.MORPH_SHAPE, EffectType.ANAMORPHIC, EffectType.OSCILLOSCOPE, EffectType.E_INK, EffectType.INTERLACE, EffectType.PIXEL_OUTLINE, EffectType.NEON_TUBE,
         )
         val grainy = listOf(
-            ModType.SMOLDER, ModType.SNOW_PILE, ModType.FRAYED_EDGES, ModType.STENCIL_SPRAY, ModType.FLOW_LINES, ModType.PAPER_LAYERS, ModType.SHAPED_BOKEH,
-            ModType.CIRCLE_PACK, ModType.DOWNPOUR, ModType.SKETCH_LAYERS,
+            EffectType.SMOLDER, EffectType.SNOW_PILE, EffectType.FRAYED_EDGES, EffectType.STENCIL_SPRAY, EffectType.FLOW_LINES, EffectType.PAPER_LAYERS, EffectType.SHAPED_BOKEH,
+            EffectType.CIRCLE_PACK, EffectType.DOWNPOUR, EffectType.SKETCH_LAYERS,
         )
-        val materials = listOf(ModType.GOLD, ModType.GUMMY, ModType.PUFFY)
-        fun row(t: ModType, px: Int = size) = shortcut(
-            ModSpecs.spec(t).label + if (px == size) "" else ", $px px", doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(VisualMod.create(t)))),
+        val materials = listOf(EffectType.GOLD, EffectType.GUMMY, EffectType.PUFFY)
+        fun row(t: EffectType, px: Int = size) = shortcut(
+            EffectSpecs.spec(t).label + (if (px == size) "" else ", $px px") + if (GpuFast.older(t, px)) " (not used, was slower)" else "", doc(Element(id = "s", kind = ElementKind.IMAGE, motion = move, mods = listOf(shown(t)))),
             px = px, tol = 6, rest = near, approximate = true, grain = t !in exact,
-        ) { GpuFast.passes = it }
-        return (exact + grainy + materials).map { row(it) } + listOf(ModType.GOOEY, ModType.MORPH_SHAPE, ModType.SNOW_PILE, ModType.GOLD).map { row(it, 1024) }
+            pic = shining.takeIf { t == EffectType.ANAMORPHIC || t == EffectType.SHAPED_BOKEH }, after = { GpuFast.always = false },
+        ) { GpuFast.passes = it; GpuFast.always = it }
+        val numbers = Case("Numbers kept in colors") {
+            if (!GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
+            val now = com.subspace.stickerlab.anim.GpuChains.numbersOff(false); val whole = com.subspace.stickerlab.anim.GpuChains.numbersOff(true)
+            Result(if (now != null && now < 0.01f) Status.PASS else Status.FAIL, "byte by byte: at most $now off, as one number of 24 bits (no longer used): $whole")
+        }
+        return listOf(numbers) + (exact + grainy + materials).map { row(it) } + listOf(EffectType.GOOEY, EffectType.MORPH_SHAPE, EffectType.SNOW_PILE, EffectType.GOLD, EffectType.GUMMY, EffectType.FRAYED_EDGES, EffectType.STENCIL_SPRAY, EffectType.ANAMORPHIC, EffectType.SHAPED_BOKEH).map { row(it, 1024) }
     }
 
     /** Element → [mid] nodes in a row → Output; a Repeat node (when [passes] > 1) brightens each pass. */
@@ -464,24 +511,24 @@ class DebugSuite(internal val size: Int = 400) {
     ), mapOf("n.detail" to 6f))), sz = 0.8f))
 
     /**
-     * Effects put on top of a selected sticker with some already ([LayerHistory.ontoKept]): the loop
+     * Effects put on top of a selected image with some already ([LayerHistory.ontoKept]): the loop
      * is drawn as the editor does, once before ([kept]: until its layers are kept), then once with
      * each of [added] on top; the time per frame of those.
      */
-    private fun adding(name: String, move: MotionSettings, kept: Boolean, vararg added: ModType) = Case(name) {
+    private fun adding(name: String, move: MotionSettings, kept: Boolean, vararg added: EffectType) = Case(name) {
         if (!GpuFx.available || !LayerCache.available) return@Case Result(Status.SKIP, "no kept layers here")
-        val before = doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(ModType.OUTLINE, ModType.RELIGHT, ModType.BLUR, ModType.SHADOW).map { VisualMod.create(it) }))
-        val after = added.map { t -> val m = VisualMod.create(t); before.updateElement("s") { it.copy(mods = it.mods + m) } }
+        val before = doc(Element(id = "s", kind = ElementKind.IMAGE, motion = move, mods = listOf(EffectType.OUTLINE, EffectType.RELIGHT, EffectType.BLUR, EffectType.SHADOW).map { Effect.create(it) }))
+        val after = added.map { t -> val m = Effect.create(t); before.updateElement("s") { it.copy(mods = it.mods + m) } }
         val focus = LayerHistory.focus
         fun run(on: Boolean): Pair<Double, IntArray> {
             LayerHistory.ontoKept = on
             fresh(); LayerHistory.focus = "s"
             val r = renderer(true, keep = true)
             // (nothing is kept of an element changed a moment ago)
-            r.render(sticker, before, 0, frames); Thread.sleep(LayerHistory.ACTIVE_MS + 50)
+            r.render(image, before, 0, frames); Thread.sleep(LayerHistory.ACTIVE_MS + 50)
             repeat(if (kept) 2 else 1) { loop(r, before) }
             val took = after.sumOf { loop(r, it) } / after.size
-            return took to pixels(r.render(sticker, after.last(), 5, frames))
+            return took to pixels(r.render(image, after.last(), 5, frames))
         }
         try {
             run(false) // shaders are prepared the first time
@@ -503,9 +550,9 @@ class DebugSuite(internal val size: Int = 400) {
             switch(on); fresh()
             val r = renderer(true, keep = true, size = px)
             // (nothing is kept of an element changed a moment ago)
-            r.render(sticker, d, 0, frames); Thread.sleep(LayerHistory.ACTIVE_MS + 50)
+            r.render(image, d, 0, frames); Thread.sleep(LayerHistory.ACTIVE_MS + 50)
             val took = loop(r, d)
-            val b = r.render(sticker, d, 5, frames).let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+            val b = r.render(image, d, 5, frames).let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
             return took to IntArray(px * px).also { b.getPixels(it, 0, px, 0, 0, px, px) }
         }
         try {
@@ -535,7 +582,7 @@ class DebugSuite(internal val size: Int = 400) {
         fun all(one: Boolean): List<IntArray> {
             val v = NodeViews("m", ids)
             return docs.map { x ->
-                val b = if (one) NodeViews.around(v) { r.render(sticker, x, 0, frames) } else r.render(sticker, x, 0, frames)
+                val b = if (one) NodeViews.around(v) { r.render(image, x, 0, frames) } else r.render(image, x, 0, frames)
                 IntArray(96 * 96).also { b.getPixels(it, 0, 96, 0, 0, 96, 96) }
             }
         }
@@ -559,35 +606,79 @@ class DebugSuite(internal val size: Int = 400) {
         Result(if (low === d) Status.FAIL else Status.INFO, "full ${f1(best[0])}, draft ${f1(best[1])} ms/frame; ${pct(off)} of the pixels look different (${if (gpu) "GPU" else "CPU"})")
     }
 
-    /** Two bones up the sticker, turned by [deg] and back over the loop. */
-    private fun boned(deg: Float) = doc(Element(
-        id = "s", kind = ElementKind.STICKER, mods = listOf(VisualMod.create(ModType.GLOW), VisualMod.create(ModType.BEND)),
-        rig = Rig(
+    /** Two bones up the image, turned by [deg] and back over the loop. */
+    private fun boned(deg: Float, first: Boolean = false) = doc(Element(
+        id = "s", kind = ElementKind.IMAGE, mods = listOf(Effect.create(EffectType.GLOW), Effect.create(EffectType.BEND)).let { if (first) it.reversed() else it },
+        boneSystem = BoneSystem(
             joints = listOf(Joint("a", 0f, 0.15f), Joint("b", 0f, -0.05f), Joint("c", 0f, -0.25f)),
             bones = listOf(Bone("1", "a", "b"), Bone("2", "b", "c")),
-            anim = RigAnim().withKey("1", 0.1f, deg, 0f).withKey("2", 0.5f, -deg, 0f),
+            anim = BoneAnim().withKey("1", 0.1f, deg, 0f).withKey("2", 0.5f, -deg, 0f),
         ),
     ))
 
+    /** [d]'s loop drawn by three threads at once, as playback and exports do: made ready in turn / before it ([GpuFx.early]). */
+    private fun together(name: String, d: AnimDoc) = Case(name) {
+        if (!GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
+        val rs = List(3) { FrameRenderer(size, onScreen = true) }
+        val best = DoubleArray(2) { Double.MAX_VALUE }
+        fun loop(): Double {
+            val next = java.util.concurrent.atomic.AtomicInteger(0)
+            val t0 = System.nanoTime()
+            rs.map { r -> kotlin.concurrent.thread { while (true) { val i = next.getAndIncrement(); if (i >= frames * 2) break; r.render(image, d, i % frames, frames) } } }.forEach { it.join() }
+            return (System.nanoTime() - t0) / 1e6 / (frames * 2)
+        }
+        try {
+            loop()
+            repeat(6) { k -> for (on in if (k % 2 == 0) listOf(false, true) else listOf(true, false)) { GpuFx.early = on; val i = if (on) 1 else 0; best[i] = minOf(best[i], loop()) } }
+        } finally { GpuFx.early = false }
+        if (!GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
+        Result(Status.INFO, "without ${f1(best[0])}, with ${f1(best[1])} ms/frame, three threads")
+    }
+
+    /**
+     * The first frame of effects not seen since the app started: their shaders are compiled then. As it is, and after
+     * [com.subspace.stickerlab.anim.ShaderWarm] drew them. Other effects each time; right after installing it is slowest,
+     * as Android keeps compiled shaders until the next update.
+     */
+    private fun firstFrames() = Case("First frame of an effect") {
+        if (!GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
+        val not = setOf(EffectType.BEND, EffectType.NODE_FX, EffectType.SHADER_FX, EffectType.GRAB_PASS, EffectType.BACKGROUND)
+        val new = EffectType.entries.filter { !it.isText && it !in not }.shuffled().map { Effect.create(it) }.filter { !com.subspace.stickerlab.anim.ShaderWarm.isDone(it) }.take(if (rounds > 0) 32 else 4)
+        fun show(m: Effect) = doc(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(m)))
+        val r = FrameRenderer(size)
+        r.render(image, doc(Element(id = "s", kind = ElementKind.IMAGE)), 0, frames)
+        fun ms(m: Effect, i: Int): Double { val d = show(m); val t0 = System.nanoTime(); r.render(image, d, i, frames); return (System.nanoTime() - t0) / 1e6 }
+        val warm = com.subspace.stickerlab.anim.ShaderWarm()
+        // (every second one prepared, in turns, so both kinds see the same phone)
+        val took = List(4) { ArrayList<Double>() }
+        new.forEachIndexed { k, m ->
+            val at = if (k % 2 == 0) 0 else 2
+            if (at == 2) warm.draw(image, show(m), m)
+            took[at] += ms(m, 1); took[at + 1] += ms(m, 2)
+        }
+        if (!GpuFx.available) return@Case Result(Status.FAIL, "the GPU failed: ${GpuFx.failReason}")
+        Result(Status.INFO, "${new.size / 2} effects each: first frame ${f1(took[0].average())} ms (longest ${f1(took[0].maxOrNull() ?: 0.0)}), the next ${f1(took[1].average())}; prepared: first ${f1(took[2].average())} ms (longest ${f1(took[2].maxOrNull() ?: 0.0)}), the next ${f1(took[3].average())}")
+    }
+
     /** The newer shortcuts, each against the way it was drawn before: same picture, and how much time it saves. */
     fun shortcuts(): List<Case> {
-        fun fxNode(vararg t: ModType) = GNode("x", NodeLib.EFFECTS, mods = t.map { VisualMod.create(it) })
+        fun fxNode(vararg t: EffectType) = GNode("x", NodeLib.EFFECTS, mods = t.map { Effect.create(it) })
         fun reuse(on: Boolean) { NodePlans.reusePasses = on }
         val blurs = passes(listOf(GNode("b", "blur"), GNode("b2", "blur")), 6)
         // an effect whose value changes every frame, before one that cannot join the chain
-        val wave = VisualMod.create(ModType.WAVE)
-        val broken = listOf(wave, VisualMod.create(ModType.GLOW), VisualMod.create(ModType.HUE_CYCLE), VisualMod.create(ModType.BLUR), VisualMod.create(ModType.SHADOW))
+        val wave = Effect.create(EffectType.WAVE)
+        val broken = listOf(wave, Effect.create(EffectType.GLOW), Effect.create(EffectType.HUE_CYCLE), Effect.create(EffectType.BLUR), Effect.create(EffectType.SHADOW))
         val move = MotionSettings(wobble = Fx(true, 1f, 2), spin = Fx(true, 0.3f, 1))
-        val driven = doc(Element(id = "s", kind = ElementKind.STICKER, mods = broken)).copy(drivers = listOf(ValueDriver(path = Props.transform("s", "size")), ValueDriver(path = Props.modParam("s", wave.id, EffectDrives.OPACITY.key))))
+        val driven = doc(Element(id = "s", kind = ElementKind.IMAGE, mods = broken)).copy(drivers = listOf(ValueDriver(path = Props.transform("s", "size")), ValueDriver(path = Props.modParam("s", wave.id, EffectDrives.OPACITY.key))))
         val stackG = NodeGraph(
-            nodes = listOf(GNode("e", "element"), GNode("n", "noise"), GNode("x", NodeLib.EFFECTS, mods = listOf(VisualMod.create(ModType.GLOW).copy(id = "g"))), GNode("o", NodeLib.OUTPUT)),
+            nodes = listOf(GNode("e", "element"), GNode("n", "noise"), GNode("x", NodeLib.EFFECTS, mods = listOf(Effect.create(EffectType.GLOW).copy(id = "g"))), GNode("o", NodeLib.OUTPUT)),
             links = listOf(GLink("e", "image", "x", "image"), GLink("n", "fac", "x", EffectDrives.Drive("g", EffectDrives.OPACITY.key).sock), GLink("x", "image", "o", "color")),
         )
         return listOf(
             shortcut("Repeat: 2 blurs shared by 6 passes", blurs, switch = ::reuse),
-            shortcut("Repeat: glow shared by 6 passes", passes(listOf(fxNode(ModType.GLOW)), 6), switch = ::reuse),
-            shortcut("Repeat: glow and blur stack", passes(listOf(fxNode(ModType.GLOW, ModType.BLUR), GNode("b", "blur")), 4), switch = ::reuse),
-            shortcut("Repeat: effects read back from the GPU", passes(listOf(fxNode(ModType.SELF_MOSAIC, ModType.GLOW)), 3), switch = ::reuse),
+            shortcut("Repeat: glow shared by 6 passes", passes(listOf(fxNode(EffectType.GLOW)), 6), switch = ::reuse),
+            shortcut("Repeat: glow and blur stack", passes(listOf(fxNode(EffectType.GLOW, EffectType.BLUR), GNode("b", "blur")), 4), switch = ::reuse),
+            shortcut("Repeat: effects read back from the GPU", passes(listOf(fxNode(EffectType.SELF_MOSAIC, EffectType.GLOW)), 3), switch = ::reuse),
             shortcut("Repeat on the CPU", blurs, gpu = false, switch = ::reuse),
             shortcut("Noise without distortion", texture("noise")) { NodePlans.trimZeros = it },
             shortcut("Wave without distortion", texture("wave")) { NodePlans.trimZeros = it },
@@ -595,13 +686,13 @@ class DebugSuite(internal val size: Int = 400) {
             shortcut("Nodes on the CPU: element copied", passes(listOf(GNode("r", "bright_contrast")), 1), gpu = false, limit = 0f) { NodeCpu.texels = it },
             shortcut("Bones: weights kept", boned(12f)) { MeshWeights.on = it },
             shortcut("Exact distortions: chain that breaks", driven, exact = true) { ShaderChain.stopEarly = it },
-            shortcut("Curves: kept documents", driven.updateElement("s") { it.copy(motion = move, mods = listOf(VisualMod.create(ModType.MOTION_BLUR), wave)) }) { Drivers.keep = it },
-            adding("Add an effect to a still sticker", MotionSettings(), true, ModType.GLOW),
-            adding("Add an effect to a moving sticker", move, true, ModType.WAVE),
-            adding("Try three effects one after the other", move, false, ModType.GLOW, ModType.WAVE, ModType.HUE_CYCLE),
+            shortcut("Curves: kept documents", driven.updateElement("s") { it.copy(motion = move, mods = listOf(Effect.create(EffectType.MOTION_BLUR), wave)) }) { Drivers.keep = it },
+            adding("Add an effect to a still sticker", MotionSettings(), true, EffectType.GLOW),
+            adding("Add an effect to a moving sticker", move, true, EffectType.WAVE),
+            adding("Try three effects one after the other", move, false, EffectType.GLOW, EffectType.WAVE, EffectType.HUE_CYCLE),
             stills(5), stills(25),
-            draft("motion blur", doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(VisualMod.create(ModType.MOTION_BLUR).let { it.copy(params = it.params + ("samples" to 16f)) })))),
-            draft("per-pixel Effect stack", doc(shape("a", 0.5f, listOf(nodeFx(stackG)), sz = 0.7f))),
+            draft("motion blur", doc(Element(id = "s", kind = ElementKind.IMAGE, motion = move, mods = listOf(Effect.create(EffectType.MOTION_BLUR).let { it.copy(params = it.params + ("samples" to 16f)) })))),
+            draft("per-pixel Effects node", doc(shape("a", 0.5f, listOf(nodeFx(stackG)), sz = 0.7f))),
         )
     }
 
@@ -610,7 +701,7 @@ class DebugSuite(internal val size: Int = 400) {
         val fast = GpuFast.on
         val near = GpuFast.approximate
         val move = MotionSettings(wobble = Fx(true, 0.5f, 2), spin = Fx(true, 0.3f, 1))
-        fun st(vararg t: ModType) = doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = t.map { VisualMod.create(it) }))
+        fun st(vararg t: EffectType) = doc(Element(id = "s", kind = ElementKind.IMAGE, motion = move, mods = t.map { Effect.create(it) }))
         fun nodes(vararg q: Pair<String, Float>): AnimDoc {
             // four pictures in one stage: the element and three blurs of it (one of another)
             val g = NodeGraph(
@@ -626,37 +717,45 @@ class DebugSuite(internal val size: Int = 400) {
         val four = nodes("b3.size" to 0.15f, "m1.fac" to 0.5f, "m2.fac" to 0.5f, "m3.fac" to 0.5f)
         // too small for four pictures: past it a stage runs on the CPU, or reads textures
         fun small(on: Boolean) { NodeGpu.maxAtlas = if (on) size else NodeGpu.MAX_ATLAS }
-        fun glare(mode: Int) = VisualMod.create(ModType.GLARE).let { g -> g.copy(params = g.params + mapOf("mode" to mode.toFloat(), "threshold" to 0.2f, "rot" to 20f)) }.let { g ->
-            doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(g)), camera = listOf(g.copy(id = "cam")))
+        fun glare(mode: Int) = Effect.create(EffectType.GLARE).let { g -> g.copy(params = g.params + mapOf("mode" to mode.toFloat(), "threshold" to 0.2f, "rot" to 20f)) }.let { g ->
+            doc(Element(id = "s", kind = ElementKind.IMAGE, motion = move, mods = listOf(g)), camera = listOf(g.copy(id = "cam")))
         }
-        val readers = st(ModType.SELF_MOSAIC, ModType.GLOW, ModType.ASCII_ART)
-        val outlined = st(ModType.GOLD, ModType.HUE_CYCLE, ModType.PUFFY, ModType.RELIGHT)
-        val colors = st(ModType.HUE_CYCLE, ModType.POSTERIZE, ModType.TINT_PULSE, ModType.ADJUST, ModType.GRADIENT_MAP, ModType.INVERT_FLASH).updateElement("s") { e ->
-            e.copy(mods = e.mods.filter { it.type != ModType.TINT_PULSE }.map { if (it.type == ModType.ADJUST) it.copy(params = it.params + ("contrast" to 0.3f)) else if (it.type == ModType.GRADIENT_MAP) it.copy(opacity = 0.5f) else it })
+        val readers = st(EffectType.SELF_MOSAIC, EffectType.GLOW, EffectType.ASCII_ART)
+        val outlined = st(EffectType.GOLD, EffectType.HUE_CYCLE, EffectType.PUFFY, EffectType.RELIGHT)
+        // the effects that kept a pass each in a real project
+        val ends = st(EffectType.EDGE_TINT, EffectType.BEAUTY_SMOOTH, EffectType.RELIGHT, EffectType.DUOTONE)
+        val colors = st(EffectType.HUE_CYCLE, EffectType.POSTERIZE, EffectType.TINT_PULSE, EffectType.ADJUST, EffectType.GRADIENT_MAP, EffectType.INVERT_FLASH).updateElement("s") { e ->
+            e.copy(mods = e.mods.filter { it.type != EffectType.TINT_PULSE }.map { if (it.type == EffectType.ADJUST) it.copy(params = it.params + ("contrast" to 0.3f)) else if (it.type == EffectType.GRADIENT_MAP) it.copy(opacity = 0.5f) else it })
         }
-        // still effects, then one that moves, on a sticker that stays in place
-        val stillStart = doc(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(ModType.OUTLINE, ModType.GLOW, ModType.SHADOW, ModType.WAVE).map { VisualMod.create(it).let { m -> if (it == ModType.WAVE) m else m.copy(params = m.params + ("speed" to 0f)) } }))
-        val stillNode = four.updateElement("a") { it.copy(mods = listOf(VisualMod.create(ModType.OUTLINE), VisualMod.create(ModType.WAVE)) + it.mods) }
+        // still effects, then one that moves, on an image that stays in place
+        val stillStart = doc(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(EffectType.OUTLINE, EffectType.GLOW, EffectType.SHADOW, EffectType.WAVE).map { Effect.create(it).let { m -> if (it == EffectType.WAVE) m else m.copy(params = m.params + ("speed" to 0f)) } }))
+        val stillNode = four.updateElement("a") { it.copy(mods = listOf(Effect.create(EffectType.OUTLINE), Effect.create(EffectType.WAVE)) + it.mods) }
         // small pictures with effects, each on a layer as big as the frame
-        val smallFx = listOf(ModType.OUTLINE, ModType.HALFTONE, ModType.HUE_CYCLE, ModType.GLOW, ModType.SHADOW).map { VisualMod.create(it) }
+        val smallFx = listOf(EffectType.OUTLINE, EffectType.HALFTONE, EffectType.HUE_CYCLE, EffectType.GLOW, EffectType.SHADOW).map { Effect.create(it) }
         val smalls = doc(*Array(6) { k -> shape("p$k", 0.2f + 0.3f * (k % 3), smallFx, y = 0.3f + 0.4f * (k / 3), sz = 0.2f, motion = move) })
         // still effects past the common ones, then one that moves
-        val stillAny = doc(Element(id = "s", kind = ElementKind.STICKER, mods = listOf(ModType.DUOTONE, ModType.CMYK_HALFTONE, ModType.EMBOSS, ModType.GOLD, ModType.WAVE).map { t ->
-            VisualMod.create(t).let { m -> if (t == ModType.WAVE || m.spec.param("speed") == null) m else m.copy(params = m.params + ("speed" to 0f)) }
+        val stillAny = doc(Element(id = "s", kind = ElementKind.IMAGE, mods = listOf(EffectType.DUOTONE, EffectType.CMYK_HALFTONE, EffectType.EMBOSS, EffectType.GOLD, EffectType.WAVE).map { t ->
+            Effect.create(t).let { m -> if (t == EffectType.WAVE || m.spec.param("speed") == null) m else m.copy(params = m.params + ("speed" to 0f)) }
         }))
-        val ringed = doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(
-            VisualMod.create(ModType.OUTLINE).let { it.copy(params = it.params + ("width" to 0.6f)) }, VisualMod.create(ModType.GLOW).let { it.copy(params = it.params + ("strength" to it.spec.param("strength")!!.max)) },
+        val ringed = doc(Element(id = "s", kind = ElementKind.IMAGE, motion = move, mods = listOf(
+            Effect.create(EffectType.OUTLINE).let { it.copy(params = it.params + ("width" to 0.6f)) }, Effect.create(EffectType.GLOW).let { it.copy(params = it.params + ("strength" to it.spec.param("strength")!!.max)) },
         )))
         // a few effects, then a depth that differs from pixel to pixel, seen by a moving camera
         val slices = nodeFx(NodeGraph(listOf(GNode("e", "element"), GNode("g", "gradient"), GNode("o", NodeLib.OUTPUT)), listOf(GLink("e", "color", "o", "color"), GLink("g", "fac", "o", "depth"))), mapOf("o.layers" to 16f)).copy(clip = false)
         val sliced = AnimDoc(
             version = 2, camera = Element(id = AnimDoc.CAMERA_ID, kind = ElementKind.CAMERA, lens = mapOf("fov" to 0.8f, "panX" to 0.12f, "spread" to 0.3f)),
-            elements = listOf(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(ModType.OUTLINE, ModType.GLOW, ModType.HUE_CYCLE, ModType.WAVE).map { VisualMod.create(it) } + slices)),
+            elements = listOf(Element(id = "s", kind = ElementKind.IMAGE, motion = move, mods = listOf(EffectType.OUTLINE, EffectType.GLOW, EffectType.HUE_CYCLE, EffectType.WAVE).map { Effect.create(it) } + slices)),
         )
-        val unseen = doc(shape("a", 0.5f), *Array(4) { k -> shape("f$k", 0.3f, smallFx).let { it.copy(transform = it.transform.copy(opacity = 0f)) } }, *Array(2) { k -> shape("o$k", 1.6f, listOf(VisualMod.create(ModType.HUE_CYCLE))) })
+        val unseen = doc(shape("a", 0.5f), *Array(4) { k -> shape("f$k", 0.3f, smallFx).let { it.copy(transform = it.transform.copy(opacity = 0f)) } }, *Array(2) { k -> shape("o$k", 1.6f, listOf(Effect.create(EffectType.HUE_CYCLE))) })
         return listOf(
             shortcut("Colors in one shader: 5 effects", colors, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
             shortcut("Colors in one shader, 1024 px", colors, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
+            shortcut("Four Node effects in one shader", nodesInARow(this), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
+            shortcut("Four Node effects in one shader, 1024 px", nodesInARow(this), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
+            shortcut("Effects put on by their own shader", ends, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.ends = it },
+            shortcut("Effects put on by their own shader, 1024 px", ends, px = 1024, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.ends = it },
+            together("Next frame prepared while the chip draws", ends),
+            firstFrames(),
             shortcut("One outline search for 3 effects", outlined, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.share = it },
             shortcut("One outline search, 1024 px", outlined, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.share = it },
             oneLoop("Still effects drawn once", stillStart, rest = fast) { GpuFast.still = it },
@@ -670,50 +769,53 @@ class DebugSuite(internal val size: Int = 400) {
             shortcut("Depth slices: effects before them drawn once", sliced, rest = fast, bySight = true) { GpuFast.starts = it },
             shortcut("Depth slices: effects before them drawn once, 1024 px", sliced, px = 1024, rest = fast, bySight = true) { GpuFast.starts = it },
             video(512, fast), video(1024, fast),
-            shortcut("Frames stay on the GPU", st(ModType.GLOW), onScreen = true, rest = fast) { GpuFast.frames = it },
-            shortcut("Frames stay on the GPU, 1024 px", st(ModType.GLOW), px = 1024, onScreen = true, rest = fast) { GpuFast.frames = it },
-            shortcut("Frame drawn straight into its buffer", st(ModType.GLOW), rest = fast) { GpuFast.flat = it },
-            shortcut("Frame drawn straight into its buffer, camera effect, 1024 px", st(ModType.GLOW).let { d -> d.copy(camera = d.camera.copy(mods = listOf(VisualMod.create(ModType.WAVE)))) }, px = 1024, onScreen = true, rest = fast) { GpuFast.flat = it },
+            shortcut("Frames stay on the GPU", st(EffectType.GLOW), onScreen = true, rest = fast) { GpuFast.frames = it },
+            shortcut("Frames stay on the GPU, 1024 px", st(EffectType.GLOW), px = 1024, onScreen = true, rest = fast) { GpuFast.frames = it },
+            shortcut("Frame drawn straight into its buffer", st(EffectType.GLOW), rest = fast) { GpuFast.flat = it },
+            shortcut("Frame drawn straight into its buffer, camera effect, 1024 px", st(EffectType.GLOW).let { d -> d.copy(camera = d.camera.copy(mods = listOf(Effect.create(EffectType.WAVE)))) }, px = 1024, onScreen = true, rest = fast) { GpuFast.flat = it },
             shortcut("Only where the picture is: 6 small stickers", smalls, limit = 0.5f, rest = fast, bySight = true) { GpuFast.areas = it },
             shortcut("Only where the picture is, 1024 px", smalls, px = 1024, limit = 0.5f, rest = fast, bySight = true) { GpuFast.areas = it },
-            shortcut("Only where the picture is: one large sticker, 1024 px", st(ModType.OUTLINE, ModType.HALFTONE, ModType.GLOW, ModType.SHADOW), px = 1024, limit = 0.5f, rest = fast, bySight = true) { GpuFast.areas = it },
+            shortcut("Only where the picture is: one large image, 1024 px", st(EffectType.OUTLINE, EffectType.HALFTONE, EffectType.GLOW, EffectType.SHADOW), px = 1024, limit = 0.5f, rest = fast, bySight = true) { GpuFast.areas = it },
             oneLoop("Only where the picture is: layers kept", smalls, rest = fast) { GpuFast.areas = it },
             shortcut("Elements that cannot be seen left out", unseen, rest = fast) { GpuFast.cull = it },
-            shortcut("Replacing effects: no extra layer", st(ModType.WAVE, ModType.HUE_CYCLE, ModType.BLUR, ModType.POSTERIZE, ModType.FISHEYE), rest = fast) { GpuFast.direct = it },
-            shortcut("Replacing effects with glow after", st(ModType.WAVE, ModType.BLUR, ModType.GLOW, ModType.PIXELATE), rest = fast) { GpuFast.direct = it },
+            shortcut("Replacing effects: no extra layer", st(EffectType.WAVE, EffectType.HUE_CYCLE, EffectType.BLUR, EffectType.POSTERIZE, EffectType.FISHEYE), rest = fast) { GpuFast.direct = it },
+            shortcut("Replacing effects with glow after", st(EffectType.WAVE, EffectType.BLUR, EffectType.GLOW, EffectType.PIXELATE), rest = fast) { GpuFast.direct = it },
             shortcut("Effects read back: no upload", readers, rest = fast) { GpuFast.reads = it },
             shortcut("Effects read back, 1024 px", readers, px = 1024, rest = fast) { GpuFast.reads = it },
             shortcut("Four pictures: textures = atlas", four, limit = 0.5f, tol = 3, rest = near, approximate = true) { small(it); GpuFast.textures = it || near },
-            shortcut("Bones inside the frame", boned(12f), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
-            shortcut("Bones inside the frame, 1024 px", boned(12f), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
-            shortcut("Bones folded over", boned(75f), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
+            shortcut("Bones inside the frame", boned(12f), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.sheets = it },
+            shortcut("Bones inside the frame, 1024 px", boned(12f), px = 1024, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.sheets = it },
+            shortcut("Bones folded over", boned(75f), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.sheets = it },
+            shortcut("Bones first: straight from the picture", boned(12f, first = true), limit = 2f, tol = 12, rest = fast, approximate = true) { GpuFast.cells = it },
+            shortcut("Bones first, 1024 px", boned(12f, first = true), px = 1024, limit = 2f, tol = 12, rest = fast, approximate = true) { GpuFast.cells = it },
+            shortcut("Bones after a glow: only what shows", boned(12f), limit = 0.5f, tol = 6, rest = fast, approximate = true) { GpuFast.cells = it },
             shortcut("Glare in one pass: bloom", glare(0), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
             shortcut("Glare in one pass: cross", glare(2), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
             shortcut("Glare in one pass: star", glare(3), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
             shortcut("Glare in one pass: star, 1024 px", glare(3), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
-            shortcut("Motion blur in one pass", st(ModType.MOTION_BLUR), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
-            shortcut("Trail in one pass", st(ModType.TRAIL), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
-            shortcut("Afterimages in one pass", st(ModType.AFTERIMAGE), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
-            shortcut("Infinite zoom in one pass", st(ModType.INFINITE_ZOOM), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
-            shortcut("Water reflection in one pass", st(ModType.REFLECTION), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
-            shortcut("Water reflection, 1024 px", st(ModType.REFLECTION), px = 1024, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
-            shortcut("Shadow tendrils on the GPU", st(ModType.SHADOW_TENDRILS), limit = 0.5f, tol = 6, approximate = true) { GpuFast.tendrils = it },
-            shortcut("Shadow tendrils, 1024 px", st(ModType.SHADOW_TENDRILS), px = 1024, limit = 0.5f, tol = 6, approximate = true) { GpuFast.tendrils = it },
+            shortcut("Motion blur in one pass", st(EffectType.MOTION_BLUR), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Trail in one pass", st(EffectType.TRAIL), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Afterimages in one pass", st(EffectType.AFTERIMAGE), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Infinite zoom in one pass", st(EffectType.INFINITE_ZOOM), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Water reflection in one pass", st(EffectType.REFLECTION), limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Water reflection, 1024 px", st(EffectType.REFLECTION), px = 1024, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.copies = it },
+            shortcut("Shadow tendrils on the GPU", st(EffectType.SHADOW_TENDRILS), limit = 0.5f, tol = 6, approximate = true) { GpuFast.tendrils = it },
+            shortcut("Shadow tendrils, 1024 px", st(EffectType.SHADOW_TENDRILS), px = 1024, limit = 0.5f, tol = 6, approximate = true) { GpuFast.tendrils = it },
             // where projects differed: after flames
-            shortcut("Shadow tendrils after Burning up", st(ModType.BURNING_UP, ModType.SHADOW_TENDRILS), limit = 0.5f, tol = 6, approximate = true) { GpuFast.tendrils = it },
-            shortcut("Neon edges on the GPU", st(ModType.NEON_EDGES), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
-            shortcut("Relight on the GPU", st(ModType.RELIGHT), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
-            shortcut("Relight, 1024 px", st(ModType.RELIGHT), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
+            shortcut("Shadow tendrils after Burning up", st(EffectType.BURNING_UP, EffectType.SHADOW_TENDRILS), limit = 0.5f, tol = 6, approximate = true) { GpuFast.tendrils = it },
+            shortcut("Neon edges on the GPU", st(EffectType.NEON_EDGES), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
+            shortcut("Relight on the GPU", st(EffectType.RELIGHT), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
+            shortcut("Relight, 1024 px", st(EffectType.RELIGHT), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.passes = it },
             // later effects that make small differences large
-            shortcut("Glare in one pass, then Neon colors", doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = listOf(glare(3).elements[0].mods[0], VisualMod.create(ModType.NEONIZE)))), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
+            shortcut("Glare in one pass, then Neon colors", doc(Element(id = "s", kind = ElementKind.IMAGE, motion = move, mods = listOf(glare(3).elements[0].mods[0], Effect.create(EffectType.NEONIZE)))), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
             // how far apart two equal runs come out: differences below that say nothing
-            shortcut("Control: the same twice", st(ModType.GLOW), rest = true) { },
+            shortcut("Control: the same twice", st(EffectType.GLOW), rest = true) { },
             Case("Four pictures: textures against the CPU") {
                 small(true)
                 try { shortcut("", four, limit = 3f, tol = 24, rest = near, approximate = true) { GpuFast.textures = it }.run() } finally { small(false) }
             },
             Case("All together") {
-                val all = doc(*four.elements.toTypedArray(), readers.elements[0].copy(id = "s2"), st(ModType.WAVE, ModType.GLOW).elements[0], camera = listOf(VisualMod.create(ModType.WAVE)))
+                val all = doc(*four.elements.toTypedArray(), readers.elements[0].copy(id = "s2"), st(EffectType.WAVE, EffectType.GLOW).elements[0], camera = listOf(Effect.create(EffectType.WAVE)))
                 try {
                     shortcut("", all, onScreen = true, rest = fast, approximate = true) { v -> GpuFast.frames = v; GpuFast.reads = v; GpuFast.direct = v; GpuFast.flat = v; GpuFast.areas = v; GpuFast.cull = v; GpuFast.textures = v; GpuFast.mesh = v; GpuFast.light = v; GpuFast.passes = v }.run()
                 } finally { GpuFast.set(fast, near) }
@@ -728,7 +830,7 @@ class DebugSuite(internal val size: Int = 400) {
     private fun video(px: Int, rest: Boolean) = Case("Video frames straight to the encoder, $px px") {
         if (!GpuFx.available || android.os.Build.VERSION.SDK_INT < 34) return@Case Result(Status.SKIP, "needs the GPU and Android 14")
         val n = 24
-        val d = doc(shape("a", 0.4f, listOf(VisualMod.create(ModType.GLOW), VisualMod.create(ModType.HUE_CYCLE)), sz = 0.6f), shape("b", 0.7f, listOf(VisualMod.create(ModType.WAVE)), y = 0.6f))
+        val d = doc(shape("a", 0.4f, listOf(Effect.create(EffectType.GLOW), Effect.create(EffectType.HUE_CYCLE)), sz = 0.6f), shape("b", 0.7f, listOf(Effect.create(EffectType.WAVE)), y = 0.6f))
             .let { it.copy(output = it.output.copy(size = px, frames = n)) }
         val gpuVideo = com.subspace.stickerlab.anim.GpuVideo
         fun used() = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
@@ -762,19 +864,19 @@ class DebugSuite(internal val size: Int = 400) {
     }
 
     /** Effects that share their name with another one. */
-    private val twins by lazy { ModType.entries.groupBy { ModSpecs.spec(it).label }.values.filter { it.size > 1 }.flatten().toSet() }
+    private val twins by lazy { EffectType.entries.groupBy { EffectSpecs.spec(it).label }.values.filter { it.size > 1 }.flatten().toSet() }
 
-    /** Every effect alone on the sticker: minutes; the report sorts them, slowest first. */
-    fun effects(): List<Case> = ModType.entries.filter { it != ModType.SHADER_FX && it != ModType.BEND && it != ModType.GRAB_PASS }.map { type ->
-        Case(ModSpecs.spec(type).label + if (type in twins) " (${type.name.lowercase()})" else "") {
-            val m = VisualMod.create(type).let { if (it.spec.text != null && it.text.isEmpty()) it.copy(text = "HELLO") else it }
-            val kind = if (type.isText) ElementKind.TEXT else ElementKind.STICKER
+    /** Every effect alone on the image: minutes; the report sorts them, slowest first. */
+    fun effects(): List<Case> = EffectType.entries.filter { it != EffectType.SHADER_FX && it != EffectType.BEND && it != EffectType.GRAB_PASS }.map { type ->
+        Case(EffectSpecs.spec(type).label + if (type in twins) " (${type.name.lowercase()})" else "") {
+            val m = Effect.create(type).let { if (it.spec.text != null && it.text.isEmpty()) it.copy(text = "HELLO") else it }
+            val kind = if (type.isText) ElementKind.TEXT else ElementKind.IMAGE
             val el = Element(id = "s", kind = kind, mods = listOf(m))
             val d = doc(el)
             fresh()
             val gpu = GpuFx.available
             val r = renderer(gpu)
-            r.render(sticker, d, 0, frames)
+            r.render(image, d, 0, frames)
             Result(Status.INFO, "%.1f ms/frame %s".format(loop(r, d, 4), if (gpu) "GPU" else "CPU"))
         }
     }

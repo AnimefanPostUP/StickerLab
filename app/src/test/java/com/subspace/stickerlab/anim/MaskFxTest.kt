@@ -16,15 +16,15 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class MaskFxTest {
-    private fun flat(color: Int, id: String = "bg") = VisualMod.create(ModType.BACKGROUND).copy(id = id, params = mapOf("speed" to 0f), colors = mapOf("c1" to color, "c2" to color, "c3" to color))
-    private fun mask(source: Int, vararg p: Pair<String, Float>) = VisualMod.create(ModType.MASK).copy(id = "k", params = mapOf(Masks.SOURCE to source.toFloat()) + p)
-    private fun red(vararg m: VisualMod) = Element(id = "r", kind = ElementKind.BACKGROUND, mods = listOf(flat(Color.RED)) + m)
-    private fun star(id: String, x: Float, visible: Boolean = true, parent: String? = null, mods: List<VisualMod> = emptyList()) = Element(
+    private fun flat(color: Int, id: String = "bg") = Effect.create(EffectType.BACKGROUND).copy(id = id, params = mapOf("speed" to 0f), colors = mapOf("c1" to color, "c2" to color, "c3" to color))
+    private fun mask(source: Int, vararg p: Pair<String, Float>) = Effect.create(EffectType.MASK).copy(id = "k", params = mapOf(Masks.SOURCE to source.toFloat()) + p)
+    private fun red(vararg m: Effect) = Element(id = "r", kind = ElementKind.BACKGROUND, mods = listOf(flat(Color.RED)) + m)
+    private fun star(id: String, x: Float, visible: Boolean = true, parent: String? = null, mods: List<Effect> = emptyList()) = Element(
         id = id, kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()), parentId = parent,
         transform = Transform(x = x, y = 0.5f, size = 0.3f), mods = mods, visible = visible,
     )
     private fun doc(vararg e: Element) = AnimDoc(version = Migration.VERSION, elements = e.toList())
-    private fun draw(d: AnimDoc): Bitmap = FrameRenderer(96, allowGpu = false).render(StickerSource { null }, d, 0, 12)
+    private fun draw(d: AnimDoc): Bitmap = FrameRenderer(96, allowGpu = false).render(ImageSource { null }, d, 0, 12)
     private fun Bitmap.a(x: Int) = Color.alpha(getPixel(x, 48))
     private fun Bitmap.isRed(x: Int) = getPixel(x, 48) == Color.RED
 
@@ -63,7 +63,7 @@ class MaskFxTest {
         assertTrue(draw(doc(white, red(by))).isRed(48)); assertEquals(0, draw(doc(black, red(by))).a(48))
         assertTrue(draw(doc(black, red(mask(Masks.FROM_BEHIND)))).isRed(48))
         // a mask that is masked itself: only where both are
-        val inner = VisualMod.create(ModType.MASK).copy(id = "k2", params = mapOf(Masks.SOURCE to 3f), cutElement = "s")
+        val inner = Effect.create(EffectType.MASK).copy(id = "k2", params = mapOf(Masks.SOURCE to 3f), cutElement = "s")
         val both = draw(doc(star("s", 0.25f), white.copy(mods = white.mods + inner), red(by)))
         assertTrue(both.isRed(24)); assertEquals(0, both.a(72))
         // half strength, grey at a level, feathered
@@ -76,12 +76,12 @@ class MaskFxTest {
     }
 
     @Test fun grabPassAndBuffer() {
-        val set = VisualMod.create(ModType.GRAB_PASS).copy(text = "G")
+        val set = Effect.create(EffectType.GRAB_PASS).copy(text = "G")
         draw(doc(star("s", 0.25f, visible = false, mods = listOf(set)), red(mask(Masks.FROM_GRAB).copy(text = "G")))).let { assertTrue(it.isRed(24)); assertEquals(0, it.a(72)) }
-        val write = VisualMod.create(ModType.NODE_FX).copy(params = emptyMap(), graph = NodeGraph(
+        val write = Effect.create(EffectType.NODE_FX).copy(params = emptyMap(), graph = NodeGraph(
             listOf(GNode("e", "element"), GNode("w", NodeLib.BUFFER_WRITE, ref = "B"), GNode("o", NodeLib.OUTPUT)), listOf(GLink("e", "image", "w", "image"), GLink("w", "image", "o", "color"))))
         draw(doc(star("s", 0.25f, mods = listOf(write)), red(mask(Masks.FROM_BUFFER).copy(text = "B")))).let { assertTrue(it.isRed(24)); assertEquals(0, it.a(72)) }
-        // renamed with its grab pass
+        // renamed with its grab write
         assertEquals("H", Grabs.rename(doc(red(mask(Masks.FROM_GRAB).copy(text = "G"))), "G", "H").element("r")!!.mods[1].text)
     }
 

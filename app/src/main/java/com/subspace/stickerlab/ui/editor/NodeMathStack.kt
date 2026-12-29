@@ -62,8 +62,11 @@ import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.NodeGraph
 import com.subspace.stickerlab.anim.NodePlans
 import androidx.compose.ui.layout.onGloballyPositioned
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 
+
+/** What a vector input has in [GNode.ints] besides whole numbers. */
+private val VEC_SETS = listOf(NodeGraph.SINGLE, NodeGraph.VEC3, NodeGraph.VEC4)
 
 /** Edits to a Math node's operations ([GNode.steps]), with their values and wires. */
 internal object MathStackEdit {
@@ -72,7 +75,7 @@ internal object MathStackEdit {
         g.copy(nodes = g.nodes.map { if (it.id == id) it.copy(steps = if (steps == listOf("")) emptyList() else steps) else it })
 
     /** [m] with operation [op] added after [after] (null: at the end) of node [n]. */
-    fun add(m: VisualMod, g: NodeGraph, n: GNode, op: Int, after: String? = null): VisualMod {
+    fun add(m: Effect, g: NodeGraph, n: GNode, op: Int, after: String? = null): Effect {
         val id = MathStack.newId(n)
         val st = MathStack.steps(n).toMutableList()
         val at = after?.let { st.indexOf(it) + 1 }?.takeIf { it > 0 } ?: st.size
@@ -85,7 +88,7 @@ internal object MathStackEdit {
     }
 
     /** [m] with operation [step] of [n] copied right after it (its settings and own values; not its wires). */
-    fun duplicate(m: VisualMod, g: NodeGraph, n: GNode, step: String): VisualMod {
+    fun duplicate(m: Effect, g: NodeGraph, n: GNode, step: String): Effect {
         val id = MathStack.newId(n)
         val st = MathStack.steps(n).toMutableList().apply { add(indexOf(step) + 1, id) }
         val from = MathStack.sfx(step); val to = MathStack.sfx(id)
@@ -93,13 +96,13 @@ internal object MathStackEdit {
         // its settings and values (a vector's parts too: key.x …)
         for ((k, v) in m.params) ownKey(n, k, step)?.let { (base, part) -> params[NodeGraph.key(n.id, base + to + part)] = v }
         val ints = n.ints.toMutableMap()
-        for (k in MathStack.extraKeys(n.type)) n.ints[k + from]?.let { ints[k + to] = it }
+        for (k in MathStack.extraKeys(n.type)) for (p in VEC_SETS + "") n.ints[p + k + from]?.let { ints[p + k + to] = it }
         val g2 = withSteps(g, n.id, st).let { gg -> gg.copy(nodes = gg.nodes.map { if (it.id == n.id) it.copy(ints = ints) else it }) }
         return m.copy(graph = g2, params = params)
     }
 
     /** [m] without operation [step] of [n] (its values and the wires into it go too). */
-    fun delete(m: VisualMod, g: NodeGraph, n: GNode, step: String): VisualMod {
+    fun delete(m: Effect, g: NodeGraph, n: GNode, step: String): Effect {
         val st = MathStack.steps(n) - step
         if (st.isEmpty()) return m
         val x = MathStack.sfx(step)
@@ -121,7 +124,7 @@ internal object MathStackEdit {
         val x = MathStack.sfx(step)
         for (base in MathStack.stepKeys(n.type)) {
             if (rest == base + x) return base to ""
-            if (rest.startsWith("$base$x.") && rest.substringAfter("$base$x.") in setOf("x", "y", "z")) return base to "." + rest.substringAfter("$base$x.")
+            if (rest.startsWith("$base$x.") && rest.substringAfter("$base$x.") in VEC_PARTS) return base to "." + rest.substringAfter("$base$x.")
         }
         return null
     }
@@ -147,7 +150,7 @@ internal object MathStackEdit {
      * vector of one number and a vector as its x). Null = it cannot (no matching operation, or the
      * last one of its node).
      */
-    fun moveAcross(m: VisualMod, g: NodeGraph, fromId: String, step: String, toId: String, at: Int): VisualMod? {
+    fun moveAcross(m: Effect, g: NodeGraph, fromId: String, step: String, toId: String, at: Int): Effect? {
         val a = g.node(fromId) ?: return null
         val b = g.node(toId) ?: return null
         if (a.id == b.id || a.type !in MathStack.TYPES || b.type !in MathStack.TYPES) return null
@@ -174,7 +177,7 @@ internal object MathStackEdit {
         for (k in MathStack.extraKeys(a.type)) {
             if (k !in toKeys) continue
             a.ints[k + x]?.let { ints[k + to] = it }
-            if (a.type == b.type) a.ints[NodeGraph.SINGLE + k + x]?.let { ints[NodeGraph.SINGLE + k + to] = it }
+            if (a.type == b.type) for (p in VEC_SETS) a.ints[p + k + x]?.let { ints[p + k + to] = it }
         }
         // a vector stack's operation without own values: one number, as a new one
         if (toVec && a.type != MathStack.VTYPE) for (k in listOf("b", "c")) ints[NodeGraph.SINGLE + k + to] = true
@@ -205,7 +208,7 @@ internal object MathStackEdit {
  * delete, as an effect's); its other inputs under it; "Add operation" at the end.
  */
 @Composable
-internal fun MathSteps(lay: NodeLayout, ed: NodeEd, m: VisualMod, linked: Set<String>) {
+internal fun MathSteps(lay: NodeLayout, ed: NodeEd, m: Effect, linked: Set<String>) {
     val n = lay.n
     val steps = MathStack.steps(n)
     val exposed = ed.graph().exposed
@@ -283,7 +286,7 @@ private fun stepLabel(key: String, label: String) = MathStack.split(key).second.
 /** One operation's bar. */
 @Composable
 private fun StepBar(
-    n: GNode, row: MathRow, steps: List<String>, lay: NodeLayout, ed: NodeEd, m: VisualMod,
+    n: GNode, row: MathRow, steps: List<String>, lay: NodeLayout, ed: NodeEd, m: Effect,
     opProp: com.subspace.stickerlab.anim.Prop, glyphs: Pair<List<String>, List<Pair<String, IntRange>>>,
     shift: Modifier, onDragStart: () -> Unit, onDrag: (androidx.compose.ui.geometry.Offset, androidx.compose.ui.geometry.Offset?) -> Unit, onDragEnd: () -> Unit,
 ) {
@@ -366,7 +369,7 @@ private fun StepMenu(n: GNode, st: String, i: Int, count: Int, clamp: Boolean, o
                 leadingIcon = { Icon(icon, null, Modifier.size(18.dp), tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else tint) },
                 onClick = { menu = false; run() }, enabled = enabled, modifier = Modifier.height(38.dp),
             )
-            fun edit(f: (VisualMod, NodeGraph, GNode) -> VisualMod) = ed.change(false) { mm, g -> g.node(n.id)?.let { f(mm.copy(graph = g), g, it) } ?: mm.copy(graph = g) }
+            fun edit(f: (Effect, NodeGraph, GNode) -> Effect) = ed.change(false) { mm, g -> g.node(n.id)?.let { f(mm.copy(graph = g), g, it) } ?: mm.copy(graph = g) }
             item("Up (done earlier)", Icons.Filled.ArrowUpward, i > 0) { ed.setGraph(false) { g -> g.node(n.id)?.let { MathStackEdit.move(g, it, st, -1) } ?: g } }
             item("Down (done later)", Icons.Filled.ArrowDownward, i < count - 1) { ed.setGraph(false) { g -> g.node(n.id)?.let { MathStackEdit.move(g, it, st, 1) } ?: g } }
             if (n.type == MathStack.TYPE) DropdownMenuItem(

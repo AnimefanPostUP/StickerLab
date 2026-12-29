@@ -8,12 +8,12 @@ import com.subspace.stickerlab.data.Curves
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Gradients
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.ShapeSpecs
 import com.subspace.stickerlab.data.TextSettings
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -30,14 +30,14 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 class ShapesTextFxTest {
     private val size = 160
-    private val blank = PreparedSticker(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), null)
+    private val blank = PreparedImage(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), null)
 
-    private fun shape(kind: Int, mods: List<VisualMod> = emptyList()) = Element(
+    private fun shape(kind: Int, mods: List<Effect> = emptyList()) = Element(
         id = "s", name = "Shape", kind = ElementKind.SHAPE, shape = mapOf("shape" to kind.toFloat()),
         transform = Transform(x = 0.5f, y = 0.5f, size = 0.6f), mods = mods,
     )
 
-    private fun text(mods: List<VisualMod> = emptyList()) = Element(
+    private fun text(mods: List<Effect> = emptyList()) = Element(
         id = "t", name = "Text", kind = ElementKind.TEXT, text = TextSettings(text = "Hello"),
         transform = Transform(x = 0.5f, y = 0.5f, size = 0.8f), mods = mods,
     )
@@ -81,13 +81,13 @@ class ShapesTextFxTest {
     @Test
     fun shapesWithStillEffectsAreStill() {
         assertTrue(FrameRenderer.still(shape(0), emptyList()))
-        val g = VisualMod("g", ModType.GRADIENT)
+        val g = Effect("g", EffectType.GRADIENT)
         assertTrue(FrameRenderer.still(shape(0, listOf(g)), listOf(g)))
     }
 
     @Test
     fun textEffectsMoveTheLetters() {
-        val wave = VisualMod("w", ModType.TEXT_WAVE, params = mapOf("speed" to 1f))
+        val wave = Effect("w", EffectType.TEXT_WAVE, params = mapOf("speed" to 1f))
         val el = text(listOf(wave))
         assertFalse(FrameRenderer.still(el, emptyList()))
         val a = frame(el, 0f)
@@ -100,7 +100,7 @@ class ShapesTextFxTest {
 
     @Test
     fun typewriterShowsMoreLettersLater() {
-        val type = VisualMod("ty", ModType.TEXT_TYPE, params = mapOf("speed" to 1f, "hold" to 0.2f, "erase" to 0f, "cursor" to 0f))
+        val type = Effect("ty", EffectType.TEXT_TYPE, params = mapOf("speed" to 1f, "hold" to 0.2f, "erase" to 0f, "cursor" to 0f))
         val early = covered(frame(text(listOf(type)), 0.1f))
         val late = covered(frame(text(listOf(type)), 0.85f))
         assertTrue("$early < $late", early < late)
@@ -110,19 +110,19 @@ class ShapesTextFxTest {
     fun moreTextEffectsChangeTheLetters() {
         val plain = frame(text(), 0.2f)
         val kinds = listOf(
-            ModType.TEXT_FADE, ModType.TEXT_SPIN, ModType.TEXT_SWING, ModType.TEXT_SCATTER,
-            ModType.TEXT_FLICKER, ModType.TEXT_GRADIENT, ModType.TEXT_DROP,
+            EffectType.TEXT_FADE, EffectType.TEXT_SPIN, EffectType.TEXT_SWING, EffectType.TEXT_SCATTER,
+            EffectType.TEXT_FLICKER, EffectType.TEXT_GRADIENT, EffectType.TEXT_DROP,
         )
         for (t in kinds) {
-            val m = VisualMod("m", t, params = if (t == ModType.TEXT_FLICKER) mapOf("amount" to 1f) else emptyMap())
+            val m = Effect("m", t, params = if (t == EffectType.TEXT_FLICKER) mapOf("amount" to 1f) else emptyMap())
             val el = text(listOf(m))
             // somewhere in the loop the letters look different than plain
             val differs = listOf(0.05f, 0.2f, 0.45f, 0.8f).any { tt -> !same(frame(el, tt), frame(text(), tt)) }
             assertTrue("$t changes the letters", differs)
         }
         // they settle: fade, scatter and drop stand still while holding, with all letters there
-        for (t in listOf(ModType.TEXT_FADE, ModType.TEXT_SCATTER, ModType.TEXT_DROP)) {
-            val el = text(listOf(VisualMod("m", t, params = mapOf("hold" to 0.6f))))
+        for (t in listOf(EffectType.TEXT_FADE, EffectType.TEXT_SCATTER, EffectType.TEXT_DROP)) {
+            val el = text(listOf(Effect("m", t, params = mapOf("hold" to 0.6f))))
             val a = frame(el, 0.35f); val b = frame(el, 0.65f)
             assertTrue("$t holds still", same(a, b))
             assertEquals("$t shows all letters", covered(frame(text(), 0.5f)).toFloat(), covered(a).toFloat(), covered(a) * 0.05f)
@@ -132,20 +132,20 @@ class ShapesTextFxTest {
 
     @Test
     fun textEffectsOnOtherElementsDoNothing() {
-        val wave = VisualMod("w", ModType.TEXT_WAVE, params = mapOf("speed" to 1f))
+        val wave = Effect("w", EffectType.TEXT_WAVE, params = mapOf("speed" to 1f))
         assertTrue(same(frame(shape(0, listOf(wave)), 0f), frame(shape(0), 0f)))
     }
 
     @Test
     fun newEffectsRender() {
         val base = frame(shape(ShapeSpecs.RECT))
-        for (t in listOf(ModType.GRADIENT, ModType.NOISE, ModType.GLARE, ModType.LENS_FLARE, ModType.PHOTO_FILTER, ModType.THRESHOLD)) {
-            val m = VisualMod("m", t).let { if (t == ModType.GLARE) it.copy(params = mapOf("threshold" to 0.3f)) else it }
+        for (t in listOf(EffectType.GRADIENT, EffectType.NOISE, EffectType.GLARE, EffectType.LENS_FLARE, EffectType.PHOTO_FILTER, EffectType.THRESHOLD)) {
+            val m = Effect("m", t).let { if (t == EffectType.GLARE) it.copy(params = mapOf("threshold" to 0.3f)) else it }
             val f = frame(shape(ShapeSpecs.RECT, listOf(m)))
             assertFalse("$t changes the picture", same(base, f))
         }
         // a straight curve changes nothing, an inverted one does
-        val straight = VisualMod("c", ModType.CURVES)
+        val straight = Effect("c", EffectType.CURVES)
         assertTrue(same(base, frame(shape(ShapeSpecs.RECT, listOf(straight)))))
         val inv = Curves.withPoints(straight, "m", listOf(Curves.Pt(0f, 1f), Curves.Pt(1f, 0f)))
         val f = frame(shape(ShapeSpecs.RECT, listOf(inv)))
@@ -156,7 +156,7 @@ class ShapesTextFxTest {
 
     @Test
     fun gradientStopsRoundTrip() {
-        val m = VisualMod("g", ModType.GRADIENT)
+        val m = Effect("g", EffectType.GRADIENT)
         val stops = listOf(Gradients.Stop(0f, Color.RED), Gradients.Stop(0.5f, Color.GREEN), Gradients.Stop(1f, Color.BLUE))
         val m2 = Gradients.withStops(m, stops)
         assertEquals(stops, Gradients.stops(m2))
@@ -193,7 +193,7 @@ class ShapesTextFxTest {
         assertEquals(5, l.glyphs.size) // the space is not a letter
         assertNotEquals(l.glyphs[0].x, l.glyphs[1].x)
         val b = Bitmap.createBitmap(l.w, l.h, Bitmap.Config.ARGB_8888)
-        TextFx.draw(Canvas(b), l, listOf(VisualMod("r", ModType.TEXT_RAINBOW, params = mapOf("speed" to 1f))), 0.3f)
+        TextFx.draw(Canvas(b), l, listOf(Effect("r", EffectType.TEXT_RAINBOW, params = mapOf("speed" to 1f))), 0.3f)
         assertTrue(covered(b) > 20)
     }
 }

@@ -1,7 +1,7 @@
 package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -620,124 +620,124 @@ private fun Gx.sunken(pl: Plan4) = Look4 { e, s, x, y, sd ->
 // ---- registration -----------------------------------------------------------------------------------
 
 internal fun GenReg.batch4AFx() {
-    val L = ModGroup.LIGHT
+    val L = EffectGroup.LIGHT
     val on: Gx.() -> Boolean = { amt > 0f }
 
     fx(
-        ModType.CHISEL_BEVEL, "Chisel bevel", L, "Sharp angled edge facets with hard highlights.",
+        EffectType.CHISEL_BEVEL, "Chisel bevel", L, "Sharp angled edge facets with hard highlights.",
         listOf(amount(def = 0.85f), size("Bevel width", 0.5f), n("facets", "Facets", 3, 16, 8, TrackHint.PLAIN), ang("angle", "Light from", -135f), speed("Light turns", -4, 4, 1), ang("turn", "Turn facets", 0f), scaleBy("crease", "Crease lines", 0f, 2f)),
         pass { if (!on()) null else planChisel().let { edgePass(it, chisel(it)) } },
         colors = listOf(col("color", "Highlight", 0xFFFFFFFF)),
     )
     fx(
-        ModType.STICKER_PEEL_EDGE, "Sticker peel edge", L, "A white die-cut border with a lifted corner shading.",
+        EffectType.STICKER_PEEL_EDGE, "Sticker peel edge", L, "A white die-cut border with a lifted corner shading.",
         listOf(amount("Lift", 0.8f), size("Border", 0.45f), ang("angle", "Lifted corner", 45f), speed("Lifts / loop", 0, 4, 1), f("part", "How much is lifted", -0.6f, 1f, 0f), scaleBy("shadow", "Shadow", 0f, 2f), f("line", "Cut line", 0f, 1f, 0.6f)),
         pass { planPeel().let { edgePass(it, peel(it)) } },
         colors = listOf(col("paper", "Paper", 0xFFFFFFFF)), clip = false,
     )
     fx(
-        ModType.TORN_EDGE_SHAPE, "Torn edge", L, "The outline becomes ragged like torn paper (Tears: how often it is torn anew).",
+        EffectType.TORN_EDGE_SHAPE, "Torn edge", L, "The outline becomes ragged like torn paper (Tears: how often it is torn anew).",
         listOf(amount("Raggedness", 0.75f), size("Paper margin", 0.45f), speed("Tears / loop", 0, 12, 3), seed(), scaleBy("scale", "Tear size", 0.4f, 3f), scaleBy("fibers", "Torn fibers", 0f, 4f)),
         pass { planTorn().let { edgePass(it, torn(it)) } },
         colors = listOf(col("paper", "Paper", 0xFFF3EEE2)), clip = false,
     )
     fx(
-        ModType.STAMP_PERF, "Stamp perforation", L, "Postage-stamp scalloped holes along the edge.",
+        EffectType.STAMP_PERF, "Stamp perforation", L, "Postage-stamp scalloped holes along the edge.",
         listOf(amount("Hole size", 0.85f), size("Margin", 0.45f), n("count", "Holes", 8, 80, 30, TrackHint.PLAIN), speed("Holes moved", -8, 8, 1), ch("shape", "Hole shape", 0, "Round", "Square", "Diamond"), f("line", "Frame line", 0f, 1f, 0.7f), f("shadow", "Shadow", 0f, 1f, 0.4f)),
         pass { planStamp().let { edgePass(it, stamp(it)) } },
         colors = listOf(col("paper", "Paper", 0xFFFDF8EA)), clip = false,
     )
     fx(
-        ModType.INNER_STROKE_PULSE, "Inner stroke pulse", L, "A stroke inside the edge that breathes in thickness.",
+        EffectType.INNER_STROKE_PULSE, "Inner stroke pulse", L, "A stroke inside the edge that breathes in thickness.",
         listOf(amount(def = 1f), size("Thickness", 0.45f), speed("Breaths / loop", 0, 8, 2), scaleBy("gap", "Distance from the edge", 0f, 6f), f("echo", "Echo line", 0f, 1f, 0.55f), n("dashes", "Dashes (0 = solid)", 0, 60, 0, TrackHint.PLAIN)),
         pass { if (!on()) null else planInner().let { edgePass(it, inner(it)) } },
         colors = listOf(col("color", "Stroke", 0xFF2BF0D0)),
     )
     fx(
-        ModType.SKETCHY_OUTLINE, "Sketchy outline wobble", L, "A hand-drawn double outline that redraws each beat.",
+        EffectType.SKETCHY_OUTLINE, "Sketchy outline wobble", L, "A hand-drawn double outline that redraws each beat.",
         listOf(amount("Wobble", 0.7f), size("Distance", 0.35f), speed("Redraws / loop", 0, 16, 6), lineW(), seed(), n("lines", "Strokes", 1, 5, 2, TrackHint.PLAIN), scaleBy("scale", "Wobble length", 0.3f, 3f), f("grain", "Pencil grain", 0f, 1f, 0.4f, TrackHint.NOISE)),
         pass { planSketch().let { edgePass(it, sketch(it)) } },
         colors = listOf(col("color", "Ink", 0xFF14141C)), clip = false,
     )
     fx(
-        ModType.GRADIENT_OUTLINE, "Gradient outline", L, "Outline color blends around the shape through a gradient.",
+        EffectType.GRADIENT_OUTLINE, "Gradient outline", L, "Outline color blends around the shape through a gradient.",
         listOf(amount(def = 1f), size("Width", 0.45f), n("cycles", "Color cycles", 1, 6, 1, TrackHint.PLAIN), speed("Turns", -4, 4, 1), ch("flow", "Colors run", 0, "Around", "Outward", "Top to bottom", "Left to right"), f("gap", "Gap", 0f, 1f, 0f), f("glow", "Glow", 0f, 1f, 0.45f)),
         pass { if (!on()) null else planGradient().let { edgePass(it, gradientOl(it)) } },
         colors = listOf(col("a", "Color 1", 0xFFFF2E88), col("b", "Color 2", 0xFFFFD23A), col("c", "Color 3", 0xFF23C8FF)), clip = false,
     )
     fx(
-        ModType.OUTLINE_DASH_SPIN, "Outline gap dashes", L, "Dashes marching around the contour.",
+        EffectType.OUTLINE_DASH_SPIN, "Outline gap dashes", L, "Dashes marching around the contour.",
         listOf(amount(def = 1f), size("Thickness", 0.5f), n("count", "Dashes", 5, 60, 16, TrackHint.PLAIN), speed("Dashes moved", -8, 8, 2), ch("ends", "Dash shape", 0, "Round", "Square", "Arrows"), f("dash", "Dash length", 0.1f, 0.95f, 0.62f), scaleBy("away", "Distance", 0f, 4f)),
         pass { if (!on()) null else planDashes().let { edgePass(it, dashes(it)) } },
         colors = listOf(col("color", "Dashes", 0xFFFFFFFF)), clip = false,
     )
     fx(
-        ModType.DUP_OUTLINE, "Offset duplicate outline", L, "A second outline drawn off to the side in another color.",
+        EffectType.DUP_OUTLINE, "Offset duplicate outline", L, "A second outline drawn off to the side in another color.",
         listOf(amount("Offset", 0.65f), size("Thickness", 0.4f), ang("angle", "Toward", 35f), speed("Orbits", -4, 4, 1), n("copies", "Copies", 1, 5, 1, TrackHint.PLAIN), ch("style", "Style", 0, "Line", "Filled shape behind")),
         pass { if (!on()) null else planDup().let { edgePass(it, dup(it)) } },
         colors = listOf(col("color", "Line", 0xFF39FF7A), col("far", "Last copy", 0xFFFF3DB0)), clip = false,
     )
     fx(
-        ModType.NOTCH_OUTLINE, "Notched outline", L, "Bites and gaps cut into the outline.",
+        EffectType.NOTCH_OUTLINE, "Notched outline", L, "Bites and gaps cut into the outline.",
         listOf(amount("Bite depth", 0.85f), size("Width", 0.55f), n("count", "Notches", 5, 48, 14, TrackHint.PLAIN), speed("Turns", -4, 4, 1), seed(), f("steep", "Bite steepness", 0.3f, 5f, 1.5f), f("gaps", "Full gaps", 0f, 1f, 0.3f)),
         pass { planNotch().let { edgePass(it, notch(it)) } },
         colors = listOf(col("color", "Outline", 0xFFFFE14A)), clip = false,
     )
     fx(
-        ModType.BARBED_OUTLINE, "Barbed outline", L, "Small spikes along the contour like barbed wire.",
+        EffectType.BARBED_OUTLINE, "Barbed outline", L, "Small spikes along the contour like barbed wire.",
         listOf(amount(def = 1f), size("Barb size", 0.5f), n("count", "Barbs", 6, 40, 15, TrackHint.PLAIN), speed("Crawl", -8, 8, 1), scaleBy("wire", "Wire thickness", 0.6f, 4f), n("twist", "Twists per barb", 0, 6, 2, TrackHint.PLAIN), scaleBy("away", "Distance", 0f, 3f)),
         pass { if (!on()) null else planBarbed().let { edgePass(it, barbed(it)) } },
         colors = listOf(col("color", "Wire", 0xFF5A5F6B)), clip = false,
     )
     fx(
-        ModType.PILLOW_SHADING, "Pillow shading", L, "Brightness rising smoothly toward the shape's center.",
+        EffectType.PILLOW_SHADING, "Pillow shading", L, "Brightness rising smoothly toward the shape's center.",
         listOf(amount(def = 0.85f), size("Depth", 0.55f), speed("Breaths / loop", 0, 6, 1), f("mid", "Shade reaches", 0.2f, 1f, 0.6f), f("side", "Light from one side", 0f, 1f, 0f), ang("angle", "Light from", -120f).shownWhen { it("side") > 0f }),
         pass { if (!on()) null else planPillow().let { edgePass(it, pillow(it)) } },
         colors = listOf(col("light", "Center", 0xFFFFF8D8), col("shade", "Edge", 0xFF2A1450)),
     )
     fx(
-        ModType.CUTOUT_EMBOSS, "Cutout emboss", L, "The shape appears punched through a thick sheet.",
+        EffectType.CUTOUT_EMBOSS, "Cutout emboss", L, "The shape appears punched through a thick sheet.",
         listOf(amount("Depth", 0.8f), size("Bevel", 0.45f), ang("angle", "Light from", -120f), speed("Light swings", 0, 4, 1), scaleBy("swing", "Swing width", 0f, 5f).shownWhen { it("speed") > 0f }, f("hole", "Cut-out darkness", 0f, 0.6f, 0.25f), scaleBy("grain", "Sheet grain", 0f, 6f)),
         pass { if (!on()) null else planCutout().let { edgePass(it, cutout(it)) } },
         colors = listOf(col("sheet", "Sheet", 0xFF8C93A6)), clip = false,
     )
     fx(
-        ModType.LAYER_SANDWICH, "Layer sandwich", L, "Several grown outlines stacked as paper layers.",
+        EffectType.LAYER_SANDWICH, "Layer sandwich", L, "Several grown outlines stacked as paper layers.",
         listOf(amount("Shadow", 0.7f), size("Layer step", 0.5f), n("layers", "Layers", 2, 6, 4, TrackHint.PLAIN), speed("Breaths / loop", 0, 4, 1), f("shift", "Shift sideways", -1.5f, 1.5f, 0f), f("drop", "Shift down", -4f, 4f, 1f), f("stripes", "Every other darker", 0f, 0.5f, 0.1f)),
         pass { planSandwich().let { edgePass(it, sandwich(it)) } },
         colors = listOf(col("a", "Top paper", 0xFFFFD66B), col("b", "Bottom paper", 0xFF5B3FA8)), clip = false,
     )
     fx(
-        ModType.NEON_TUBE_BEND, "Neon tube bend", L, "Outline drawn as bent glass tube with end caps (Flickers: how often it stutters).",
+        EffectType.NEON_TUBE_BEND, "Neon tube bend", L, "Outline drawn as bent glass tube with end caps (Flickers: how often it stutters).",
         listOf(amount("Glow", 0.85f), size("Thickness", 0.45f), n("breaks", "Breaks", 1, 4, 2, TrackHint.PLAIN), speed("Flickers", 0, 12, 3), f("start", "Where it breaks", 0f, 1f, 0.2f), f("core", "White core", 0f, 1f, 0.75f), scaleBy("away", "Distance", 0f, 5f)),
         pass { planTube().let { edgePass(it, tube(it)) } },
         colors = listOf(col("color", "Gas", 0xFFFF3FD0)), clip = false,
     )
     fx(
-        ModType.CHALK_OUTLINE, "Chalk outline body", L, "Dusty white outline as if drawn on the ground.",
+        EffectType.CHALK_OUTLINE, "Chalk outline body", L, "Dusty white outline as if drawn on the ground.",
         listOf(amount("Dust", 0.75f), size("Width", 0.45f), speed("Grain changes", 0, 8, 2), seed(), f("fill", "Chalk inside", 0f, 1f, 0f), scaleBy("wobble", "Wobble", 0f, 3f), scaleBy("away", "Distance", 0f, 3f)),
         pass { planChalk().let { edgePass(it, chalk(it)) } },
         colors = listOf(col("color", "Chalk", 0xFFF4F4EC)), clip = false,
     )
     fx(
-        ModType.STITCHED_PATCH, "Stitched patch", L, "A felt-patch look with a stitched border.",
+        EffectType.STITCHED_PATCH, "Stitched patch", L, "A felt-patch look with a stitched border.",
         listOf(amount("Felt texture", 0.6f), size("Border", 0.5f), n("count", "Stitches", 8, 60, 24, TrackHint.PLAIN), speed("Stitches moved", -8, 8, 1), f("place", "Stitch position", 0.1f, 0.65f, 0.4f), f("dash", "Stitch length", 0.1f, 0.5f, 0.34f), f("rim", "Sewn rim", 0f, 1f, 1f)),
         pass { planPatch().let { edgePass(it, patch(it)) } },
         colors = listOf(col("felt", "Felt", 0xFF2E6E62), col("thread", "Thread", 0xFFFFE3A0)), clip = false,
     )
     fx(
-        ModType.BUBBLE_WRAP_EDGE, "Bubble wrap edge", L, "Inflated blisters lined along the edge, popping in turn.",
+        EffectType.BUBBLE_WRAP_EDGE, "Bubble wrap edge", L, "Inflated blisters lined along the edge, popping in turn.",
         listOf(amount("Shine", 0.9f), size("Bubble size", 0.5f), speed("Pops / loop", 0, 6, 1), seed(), f("place", "Position", -1f, 1.5f, 0.55f), f("solid", "Plastic density", 0f, 1f, 0.28f), f("popped", "Popped share", 0f, 1f, 0.16f).shownWhen { it("speed") > 0f }),
         pass { planBubble().let { edgePass(it, bubble(it)) } },
         colors = listOf(col("tint", "Plastic", 0xFFBFE6FF)), clip = false,
     )
     fx(
-        ModType.MELTED_EDGE, "Melted edge", L, "The lower edge sags in drips that retract.",
+        EffectType.MELTED_EDGE, "Melted edge", L, "The lower edge sags in drips that retract.",
         listOf(amount("Drip length", 0.75f), size("Drip width", 0.4f), speed("Sags / loop", 0, 6, 1), seed(), ch("way", "Drips", 0, "Down", "Up"), scaleBy("gloss", "Gloss", 0f, 3f), f("tint", "Drip tint", 0f, 1f, 0f)),
         pass { if (!on()) null else melt(planMelt()) }, colors = listOf(col("color", "Drip color", 0xFFFF7A1A)), clip = false,
     )
     fx(
-        ModType.SUNKEN_PRINT, "Sunken print", L, "The image looks pressed into the surface.",
+        EffectType.SUNKEN_PRINT, "Sunken print", L, "The image looks pressed into the surface.",
         listOf(amount("Depth", 0.85f), size("Edge", 0.45f), ang("angle", "Light from", -120f), speed("Presses / loop", 0, 4, 1), f("wall", "Lip around it", 0f, 1f, 0.75f), scaleBy("dark", "Inner shadow", 0f, 1.7f), f("swing", "Light swings", 0f, 180f, 0f, TrackHint.ANGLE, "%.0f°").shownWhen { it("speed") > 0f }),
         pass { if (!on()) null else planSunken().let { edgePass(it, sunken(it)) } }, clip = false,
     )

@@ -9,9 +9,9 @@ import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Migration
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.Transform
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -96,7 +96,7 @@ class ArtRenderTest {
     }
 
     @Test fun keptPicturesLookTheSameAsDrawnAnew() {
-        val fx = VisualMod(id = "f", type = ModType.OUTLINE)
+        val fx = Effect(id = "f", type = EffectType.OUTLINE)
         val a = rect(30f, 40f, 40f, 40f, red, "a"); val b = rect(60f, 60f, 40f, 40f, blue, "b").copy(blend = ArtBlend.SCREEN, opacity = 0.7f)
         val c = rect(50f, 30f, 20f, 20f, Color.GREEN, "c").copy(fx = listOf(fx))
         val d = ArtNode(id = "d", kind = ArtKind.PIXELS, pixels = pixels(0x80FFFFFF.toInt(), 30, 30, 5f, 60f))
@@ -112,7 +112,7 @@ class ArtRenderTest {
     }
 
     @Test fun effectsWorkOnOnePartOnly() {
-        val fx = VisualMod(id = "f", type = ModType.OUTLINE)
+        val fx = Effect(id = "f", type = EffectType.OUTLINE)
         val a = rect(30f, 50f, 20f, 20f, red); val b = rect(70f, 50f, 20f, 20f, blue)
         val without = draw(doc(a, b)); val with = draw(doc(a.copy(fx = listOf(fx)), b))
         assertTrue("something around the first part", (15..45).any { x -> without.getPixel(x, 50) != with.getPixel(x, 50) } )
@@ -137,7 +137,7 @@ class ArtRenderTest {
     private fun scene(el: Element) = AnimDoc(version = Migration.VERSION, elements = listOf(el))
     private fun frame(el: Element, t: Float = 0f, size: Int = 160): Bitmap {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        FrameRenderer(size, allowGpu = false).render(com.subspace.stickerlab.anim.StickerSource { null }, scene(el), t, out)
+        FrameRenderer(size, allowGpu = false).render(com.subspace.stickerlab.anim.ImageSource { null }, scene(el), t, out)
         return out
     }
 
@@ -177,17 +177,17 @@ class ArtRenderTest {
         assertFalse(ArtPictures.changes(still))
         val sway = doc(rect(50f, 50f, 40f, 40f, red).copy(depth = 1f), p = ArtParallax(sway = ArtSway.SIDE, amount = 0.3f))
         assertTrue(ArtPictures.changes(sway))
-        val a = ArtPictures.get(sway, 100, 0f) { null }!!.sticker; val b = ArtPictures.get(sway, 100, 0.25f) { null }!!.sticker
+        val a = ArtPictures.get(sway, 100, 0f) { null }!!.bitmap; val b = ArtPictures.get(sway, 100, 0.25f) { null }!!.bitmap
         assertTrue(worst(a, b) > 100)
         // the loop closes
-        assertEquals(0, worst(a, ArtPictures.get(sway, 100, 1f) { null }!!.sticker).coerceAtMost(1) / 2)
+        assertEquals(0, worst(a, ArtPictures.get(sway, 100, 1f) { null }!!.bitmap).coerceAtMost(1) / 2)
         val el = Element(id = "s", kind = ElementKind.SHAPE, art = sway)
         assertTrue("the scene moves with it", worst(frame(el, 0f), frame(el, 0.25f)) > 100)
         assertEquals("the scene stands still", 0, worst(frame(el.copy(art = still), 0f), frame(el.copy(art = still), 0.25f)))
     }
 
     @Test fun drawingsAreSavedWithTheirElement() {
-        val d = doc(rect(50f, 50f, 40f, 40f, red).copy(mask = ArtMask(pixels(-1, 10, 10)), fx = listOf(VisualMod(id = "f", type = ModType.OUTLINE))), ArtNode(kind = ArtKind.PIXELS, pixels = pixels(blue, 20, 20)))
+        val d = doc(rect(50f, 50f, 40f, 40f, red).copy(mask = ArtMask(pixels(-1, 10, 10)), fx = listOf(Effect(id = "f", type = EffectType.OUTLINE))), ArtNode(kind = ArtKind.PIXELS, pixels = pixels(blue, 20, 20)))
         val el = Element(id = "s", kind = ElementKind.SHAPE, art = d)
         val json = Json { ignoreUnknownKeys = true }
         val back = json.decodeFromString<AnimDoc>(json.encodeToString(scene(el)))

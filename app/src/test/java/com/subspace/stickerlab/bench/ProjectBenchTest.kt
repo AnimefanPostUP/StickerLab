@@ -6,10 +6,10 @@ import com.subspace.stickerlab.anim.Drawing
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.LabStore
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.ValueDriver
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,7 +27,7 @@ class ProjectBenchTest {
     @Test fun everySettingDrawsAProject() {
         val ctx = RuntimeEnvironment.getApplication()
         val doc = AnimDoc(
-            elements = listOf(Element(id = "a", image = LabStore.STICKER, mods = listOf(VisualMod.create(ModType.NODE_FX), VisualMod.create(ModType.MOTION_BLUR), VisualMod.create(ModType.GLOW)))),
+            elements = listOf(Element(id = "a", image = LabStore.STICKER, mods = listOf(Effect.create(EffectType.NODE_FX), Effect.create(EffectType.MOTION_BLUR), Effect.create(EffectType.GLOW)))),
             drivers = listOf(ValueDriver(path = Props.transform("a", "size"))), editorSize = 128,
         )
         val id = LabStore.create(ctx, Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.RED) }, doc, "Test")

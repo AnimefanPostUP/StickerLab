@@ -2,15 +2,15 @@ package com.subspace.stickerlab.anim
 
 import com.subspace.stickerlab.anim.GpuGen.Port
 import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 
 /** The GPU ports of `ext/Batch10AFx.kt` and `ext/Batch10BFx.kt` (the CPU kernels are the reference). */
 object GpuBatch10 {
-    val RECOLORS: Map<ModType, Port> = emptyMap()
-    val MASKS: Map<ModType, Port> = emptyMap()
-    val WARPS: Map<ModType, Port> = emptyMap()
-    val PASS: Map<ModType, Port> by lazy { GpuBatch10_A.PASS + GpuBatch10_B.PASS }
-    val DIST: Map<ModType, DistPort> = emptyMap()
+    val RECOLORS: Map<EffectType, Port> = emptyMap()
+    val MASKS: Map<EffectType, Port> = emptyMap()
+    val WARPS: Map<EffectType, Port> = emptyMap()
+    val PASS: Map<EffectType, Port> by lazy { GpuBatch10_A.PASS + GpuBatch10_B.PASS }
+    val DIST: Map<EffectType, DistPort> = emptyMap()
 
     /** Premultiplied sums and the edge-repeating sample of the passes. */
     internal const val HELP = """

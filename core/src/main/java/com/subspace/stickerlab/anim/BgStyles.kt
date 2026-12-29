@@ -760,8 +760,10 @@ object BgStyles {
         s("Cotton candy", CYCLE, 0xFFFFC8DD, 0xFFBDE0FE, 0xFFCDB4DB) { x, y, p, d, z -> flow(x * 0.3f, y * 0.3f, p, 0.5f, 0.5f, z, 3) * 1.5f }
         s("Ink blots", TWO, W, 0xFF111111, W) { x, y, p, d, z -> con(fbm(x * 0.5f, y * 0.5f, z, 4), 2f) + (sn(p) - 0.5f) * 0.4f + (d - 0.5f) * 0.4f }
         s("Dust", GLOW, 0xFF1A1423, 0xFF8E7DBE, 0xFFF1E3F3) { x, y, p, d, z ->
-            val xx = x * 3f + p; val yy = y * 3f
-            val mote = if (cellH(xx, yy, z) > 0.7f) exp(-dotD(xx, yy, 0.2f) * 14f) else 0f
+            // each mote drifts through its own cell and is faded where it comes in again (the next cell's is another one)
+            val xx = x * 3f; val yy = y * 3f
+            val ph = fr(p + cellH(xx, yy, z + 5))
+            val mote = if (cellH(xx, yy, z) > 0.7f) exp(-dotD(xx + ph, yy, 0.2f) * 14f) * cl(1.4f * abs(cos(ph * T / 2f))) else 0f
             max(mote, 0.3f * fbm(x * 0.5f, y * 0.5f, z, 2))
         }
         s("Frost", GRAD, 0xFF0B2545, 0xFF8DA9C4, 0xFFEEF4ED) { x, y, p, d, z -> (1f - abs(fbm(x * 1.5f, y * 1.5f, z, 5) * 2f - 1f)).pow(3) + 0.08f * sn(p) }

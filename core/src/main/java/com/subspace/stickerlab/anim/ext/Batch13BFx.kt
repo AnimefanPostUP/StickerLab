@@ -11,8 +11,8 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModGroup
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectGroup
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.cos
@@ -47,11 +47,11 @@ private class BKSpot(color: Int) {
 }
 
 internal fun GenReg.batch13BFx() {
-    val O = ModGroup.OVERLAY
-    val X = ModGroup.REACTION
+    val O = EffectGroup.OVERLAY
+    val X = EffectGroup.REACTION
     val R = ModBlend.REPLACE
     fx(
-        ModType.DIGITAL_RAIN_HEAVY, "Digital rain heavy", O,
+        EffectType.DIGITAL_RAIN_HEAVY, "Digital rain heavy", O,
         "Dense falling glyph streams with bright heads.",
         listOf(size("Glyph size", 0.35f), amount("Darken", 0.5f), speed("Falls / loop", 1, 5, 2), seed(),
             ch("way", "Falls", 0, "Down", "Up"), ch("glyphs", "Signs", 0, "Mixed", "0 and 1", "Numbers", "Letters"), f("len", "Stream length", 0.3f, 1.4f, 1f, TrackHint.HEIGHT, "×%.2f"),
@@ -96,7 +96,7 @@ internal fun GenReg.batch13BFx() {
         colors = listOf(col("color", "Code", 0xFF29F26B), col("head", "Bright heads", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.HEX_SHIELD_BUBBLE, "Hex shield bubble", O,
+        EffectType.HEX_SHIELD_BUBBLE, "Hex shield bubble", O,
         "A hex-cell dome that flashes where hit.",
         listOf(amount(), size("Bubble size", 0.45f), n("hits", "Hits / loop", 1, 10, 4), f("cell", "Cell size", 0f, 1f, 0.3f, TrackHint.WIDTH), seed(), lineW(),
             ch("shape", "Cells", 0, "Hexagons", "Circles", "Diamonds"), f("glass", "Glass", 0f, 1.7f, 1f, TrackHint.OPACITY, "×%.2f"), f("bulge", "Bulge", 0f, 3f, 1f, TrackHint.WIDTH, "×%.2f"),
@@ -160,7 +160,7 @@ internal fun GenReg.batch13BFx() {
         colors = listOf(col("color", "Shield", 0xFF3FC8FF), col("hit", "Hits", 0xFFFFFFFF)), blend = R, clip = false,
     )
     fx(
-        ModType.SAT_RING, "Orbiting satellites ring", O,
+        EffectType.SAT_RING, "Orbiting satellites ring", O,
         "Small satellites passing in rings.",
         listOf(n("count", "Satellites", 1, 12, 6), size("Size", 0.5f), speed("Orbits / loop", 1, 4, 1), ang("angle", "Ring tilt", -18f),
             n("rings", "Rings", 1, 4, 2, TrackHint.PLAIN), f("open", "Ring openness", 0.1f, 2.8f, 1f, TrackHint.HEIGHT, "×%.2f"), f("reach", "Ring size", 0.6f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f"),
@@ -213,7 +213,7 @@ internal fun GenReg.batch13BFx() {
         colors = listOf(col("color", "Orbit line", 0xFF9FD8FF), col("panel", "Solar panels", 0xFF2456C8), col("body", "Satellite", 0xFFE9ECF2)), blend = R, clip = false,
     )
     fx(
-        ModType.GRAVITY_RINGS, "Gravity rings", O,
+        EffectType.GRAVITY_RINGS, "Gravity rings", O,
         "Warped grid rings around a mass.",
         listOf(amount("Well depth", 0.6f), size("Grid size", 0.5f), speed("Waves / loop", 1, 5, 1), lineW(),
             n("rings", "Rings", 3, 20, 9, TrackHint.PLAIN), n("spokes", "Spokes", 0, 48, 20, TrackHint.PLAIN), f("flat", "Seen from above", 0.1f, 0.9f, 0.36f), b("reverse", "Rings flow outward", false),
@@ -272,7 +272,7 @@ internal fun GenReg.batch13BFx() {
         colors = listOf(col("color", "Grid", 0xFF4A7CFF), col("core", "Near the mass", 0xFFFF5FD0)), blend = R, clip = false,
     )
     fx(
-        ModType.WORMHOLE_EDGE, "Wormhole tunnel edge", O,
+        EffectType.WORMHOLE_EDGE, "Wormhole tunnel edge", O,
         "Swirling tunnel bands around the element.",
         listOf(amount(), n("arms", "Arms", 2, 10, 5), f("twist", "Twist", -2f, 2f, 0.9f), speed("Turns / loop", 1, 5, 1),
             f("size", "Throat size", 0.4f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f"), n("rings", "Falling rings", 0, 14, 5, TrackHint.PLAIN), b("out", "Rings come out", false),
@@ -329,7 +329,7 @@ internal fun GenReg.batch13BFx() {
         colors = listOf(col("c1", "Outer bands", 0xFF3D7BFF), col("c2", "Throat", 0xFFC64BFF), col("dark", "Depth", 0xFF08021A)), blend = R, clip = false, anchor = "Tunnel center",
     )
     fx(
-        ModType.COSMIC_LANE, "Cosmic dust lane", O,
+        EffectType.COSMIC_LANE, "Cosmic dust lane", O,
         "A diagonal band of glittering dust.",
         listOf(amount(), size("Band width", 0.4f), n("count", "Grains", 40, 500, 220), speed("Drifts / loop", 1, 4, 1), seed(),
             b("flip", "Other diagonal", false), f("haze", "Haze", 0f, 1.8f, 1f, TrackHint.OPACITY, "×%.2f"), f("clouds", "Dark clouds", 0f, 3f, 1f, TrackHint.OPACITY, "×%.2f"), f("grain", "Grain size", 0.5f, 4f, 1f, TrackHint.WIDTH, "×%.2f"),
@@ -347,17 +347,22 @@ internal fun GenReg.batch13BFx() {
             val s1 = BKSpot(c1); val s2 = BKSpot(c2); val dark = BKSpot(0xFF0A0418.toInt())
             val drift = fr(sp * t)
             val blobs = 14
-            for (k in 0 until blobs) {
-                val s = fr(k / blobs.toFloat() + drift / blobs * 2f)
-                val off = (hash(k, 1) - 0.5f) * wide * 0.8f + sin(TAU * s) * wide * 0.25f
+            // (always drawn along the band, so they lie over each other the same way all through the loop)
+            val passed = floor(drift * 2f).toInt()
+            // (and on past both corners: none comes or goes in sight)
+            for (j in -5 until blobs + 5) {
+                val k = Math.floorMod(j - passed, blobs)
+                val s = (j + drift * 2f - passed) / blobs
+                // (by the place, not the blob: at the loop's end each one is where another was at its start)
+                val off = sin(TAU * (3 * s + 0.37f * (k % 2))) * wide * 0.3f + sin(TAU * s) * wide * 0.25f
                 val x = f.left + s * fw + nx * off; val y = f.bottom - s * fh + ny * off
                 val r = wide * (0.7f + 0.3f * sin(TAU * (2 * s + 0.2f)))
                 (if (k % 2 == 0) s1 else s2).draw(c, p, x, y, r, r, 0.55f * a * haze)
             }
-            for (k in 0 until blobs) {
-                val s = fr((k + 0.5f) / blobs + drift / blobs)
+            for (k in -3 until blobs + 3) {
+                val s = (k + 0.5f + drift) / blobs
                 val off = sin(TAU * (3 * s)) * wide * 0.2f
-                val r = wide * (0.18f + 0.16f * hash(k, 2))
+                val r = wide * (0.26f + 0.08f * sin(TAU * (5 * s + 0.3f)))
                 dark.draw(c, p, f.left + s * fw + nx * off, f.bottom - s * fh + ny * off, r, r, 0.3f * a * clouds)
             }
             val path = Path()
@@ -378,7 +383,7 @@ internal fun GenReg.batch13BFx() {
         colors = listOf(col("c1", "Dust", 0xFF8A5CFF), col("c2", "Glow", 0xFFFF9A5C)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.COMET_PAIR, "Comet pair crossing", O,
+        EffectType.COMET_PAIR, "Comet pair crossing", O,
         "Two bright comets passing in opposite directions.",
         listOf(size("Comet size", 0.5f), f("len", "Tail length", 0.1f, 1f, 0.6f), speed("Passes / loop", 1, 5, 1), ang("angle", "Slope", 14f), seed(),
             ch("pair", "Comets", 0, "In opposite directions", "Side by side", "Only one"), f("gap", "Distance", 0f, 0.4f, 0.2f, TrackHint.HEIGHT), n("sparks", "Sparks", 0, 40, 14, TrackHint.PLAIN),
@@ -433,7 +438,7 @@ internal fun GenReg.batch13BFx() {
         colors = listOf(col("c1", "First comet", 0xFF5FD6FF), col("c2", "Second comet", 0xFFFF9B3D)), blend = ModBlend.SCREEN, clip = false,
     )
     fx(
-        ModType.AWKWARD_SILENCE, "Awkward silence", X,
+        EffectType.AWKWARD_SILENCE, "Awkward silence", X,
         "Dots and a crickets-style tumbleweed pass by.",
         listOf(size("Size", 0.5f), speed("Times / loop", 1, 4, 1), amount("Dull", 0.4f), seed(),
             n("dots", "Dots", 0, 6, 3, TrackHint.PLAIN), b("reverse", "Weed from the right", false), f("hop", "Weed bounce", 0f, 4f, 1f, TrackHint.HEIGHT, "×%.2f"), b("chirps", "Chirps", true),
@@ -493,7 +498,7 @@ internal fun GenReg.batch13BFx() {
         colors = listOf(col("color", "Tumbleweed", 0xFFC79A4B), col("dot", "Dots", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false,
     )
     fx(
-        ModType.EVIL_GRIN_AURA, "Evil grin aura", X,
+        EffectType.EVIL_GRIN_AURA, "Evil grin aura", X,
         "A dark purple glow with sharp eyes flashes.",
         listOf(amount(), speed("Flashes / loop", 1, 6, 2), f("face", "Face height", 0f, 1f, 0.2f), seed(),
             ch("eye", "Eyes", 0, "Slanted", "Round", "Slit pupils"), ch("mouth", "Mouth", 0, "Teeth", "Thin smile", "None"), n("teeth", "Teeth", 2, 16, 7, TrackHint.PLAIN), f("flames", "Flames", 0f, 2.5f, 1f, TrackHint.HEIGHT, "×%.2f"),
@@ -577,7 +582,7 @@ internal fun GenReg.batch13BFx() {
         colors = listOf(col("aura", "Aura", 0xFF7A18C8), col("eyes", "Eyes", 0xFFFF2E6A)), blend = R, clip = false,
     )
     fx(
-        ModType.COLD_SHOULDER_FROST, "Cold shoulder frost", X,
+        EffectType.COLD_SHOULDER_FROST, "Cold shoulder frost", X,
         "Frost creeps in from the edges with a shiver.",
         listOf(amount("Frost"), f("shiver", "Shiver", 0f, 1f, 0.5f), speed("Chills / loop", 1, 4, 1), seed(),
             n("ferns", "Ice ferns", 0, 40, 18, TrackHint.PLAIN), f("ice", "Icicles", 0f, 3f, 1f, TrackHint.HEIGHT, "×%.2f"), n("flakes", "Snowflakes", 0, 30, 9, TrackHint.PLAIN), b("arcs", "Shiver lines", true),
@@ -658,7 +663,7 @@ internal fun GenReg.batch13BFx() {
         colors = listOf(col("color", "Frost", 0xFF7FD2FF)), blend = R, clip = false,
     )
     fx(
-        ModType.BRAIN_FOG, "Brain fog", X,
+        EffectType.BRAIN_FOG, "Brain fog", X,
         "Soft clouds swirl around the element, dimming it.",
         listOf(amount("Fog"), f("dim", "Dimming", 0f, 1f, 0.55f), speed("Swirls / loop", 1, 4, 1), seed(),
             n("count", "Clouds", 1, 30, 11, TrackHint.PLAIN), f("height", "Height", 0f, 1f, 0.3f, TrackHint.HEIGHT), f("spread", "Spread", 0.4f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), n("swirls", "Little swirls", 0, 8, 3, TrackHint.PLAIN),
@@ -713,7 +718,7 @@ internal fun GenReg.batch13BFx() {
         colors = listOf(col("color", "Fog", 0xFFC4C2D8), col("ink", "Swirls", 0xFF2A2840)), blend = R, clip = false,
     )
     fx(
-        ModType.EUREKA_SPARK, "Eureka spark", X,
+        EffectType.EUREKA_SPARK, "Eureka spark", X,
         "A flash with radiating lines and a ringing glint.",
         listOf(amount(), size("Spark size", 0.5f), speed("Ideas / loop", 1, 5, 2), n("rays", "Lines", 5, 24, 11), lineW(),
             ch("mark", "In the middle", 0, "Glint", "Light bulb", "!", "Star"), f("long", "Line length", 0f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), n("rings", "Rings", 0, 4, 2, TrackHint.PLAIN), f("glow", "Glow", 0f, 3f, 1f, TrackHint.WIDTH, "×%.2f"),

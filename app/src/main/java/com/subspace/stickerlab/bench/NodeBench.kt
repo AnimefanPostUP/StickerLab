@@ -17,14 +17,14 @@ import com.subspace.stickerlab.data.Fx
 import com.subspace.stickerlab.data.GLink
 import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.ModBlend
-import com.subspace.stickerlab.data.ModType
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.MotionSettings
 import com.subspace.stickerlab.data.NodeGraph
-import com.subspace.stickerlab.data.VisualMod
+import com.subspace.stickerlab.data.Effect
 import kotlin.math.roundToInt
 
 /*
- * Settings → Debug → Node effects: the same sticker under graphs of different shapes (to time what a
+ * Settings → Debug → Node effects: the same image under graphs of different shapes (to time what a
  * node, a stage, a pass or a pixel costs) and the pipeline's own work beside the drawing (compile,
  * look-up, per-frame values). The names are the keys of a kept baseline: keep them when changing a row.
  */
@@ -96,8 +96,8 @@ private val shaderGraph = graph(
 
 private val move = MotionSettings(wobble = Fx(true, 0.5f, 2), spin = Fx(true, 0.3f, 1))
 
-private fun stickerDoc(suite: DebugSuite, vararg mods: VisualMod) =
-    suite.doc(Element(id = "s", kind = ElementKind.STICKER, motion = move, mods = mods.toList()))
+private fun stickerDoc(suite: DebugSuite, vararg mods: Effect) =
+    suite.doc(Element(id = "s", kind = ElementKind.IMAGE, motion = move, mods = mods.toList()))
 
 private fun median(v: DoubleArray): Double = v.sorted().let { if (it.size % 2 == 1) it[it.size / 2] else (it[it.size / 2 - 1] + it[it.size / 2]) / 2 }
 
@@ -116,7 +116,7 @@ private fun micros(times: Int, samples: Int = 7, body: (Int) -> Unit): Double {
 private fun shape(d: AnimDoc): String {
     var stages = 0
     var ops = 0
-    for (m in d.elements.flatMap { it.mods }.filter { it.type == ModType.NODE_FX }) {
+    for (m in d.elements.flatMap { it.mods }.filter { it.type == EffectType.NODE_FX }) {
         val g = m.graph ?: continue
         val p = NodePlans.of(g, m)
         val fields = p.stages.filterIsInstance<NodeStage.Field>().map { it.v } + if (p.outImg < 0) listOf(p.out) else emptyList()
@@ -132,7 +132,7 @@ private fun DebugSuite.drawing(name: String, size: Int = this.size, make: () -> 
     val d = make()
     fun times(r: com.subspace.stickerlab.anim.FrameRenderer, n: Int) = median(DoubleArray(n) { i ->
         val t0 = System.nanoTime()
-        r.render(sticker, d, i, frames)
+        r.render(image, d, i, frames)
         (System.nanoTime() - t0) / 1e6
     })
     var gpu: Double? = null
@@ -140,16 +140,18 @@ private fun DebugSuite.drawing(name: String, size: Int = this.size, make: () -> 
     if (GpuFx.available) {
         fresh()
         val r = renderer(true, size = size)
-        r.render(sticker, d, 0, frames) // shaders are prepared on the first frame
+        r.render(image, d, 0, frames) // shaders are prepared on the first frame
         gpu = times(r, frames)
         fresh()
         val kept = renderer(true, keep = true, size = size)
+        // (an element seen for the first time counts as being edited for a moment, and nothing of it is kept)
+        times(kept, 1); if (rounds > 0) Thread.sleep(com.subspace.stickerlab.anim.LayerHistory.ACTIVE_MS + 50)
         times(kept, frames); times(kept, frames)
         editor = times(kept, frames)
     }
     fresh()
     val cpuR = renderer(false, size = size)
-    cpuR.render(sticker, d, 0, frames)
+    cpuR.render(image, d, 0, frames)
     val cpu = times(cpuR, 3)
     fun f(v: Double?) = v?.let { "%.1f".format(it) } ?: "–"
     DebugSuite.Result(DebugSuite.Status.INFO, "GPU ${f(gpu)} · editor ${f(editor)} · CPU ${f(cpu)} ms/frame · ${shape(d)}")
@@ -158,9 +160,9 @@ private fun DebugSuite.drawing(name: String, size: Int = this.size, make: () -> 
 private fun DebugSuite.info(name: String, body: () -> String) = DebugSuite.Case(name) { DebugSuite.Result(DebugSuite.Status.INFO, body()) }
 
 /** The pipeline's own work, without drawing (the same on GPU and CPU). */
-private fun DebugSuite.overhead(label: String, make: () -> VisualMod): List<DebugSuite.Case> {
-    fun planOf(m: VisualMod): NodePlan = NodePlans.of(m.graph!!, m)
-    fun build(m: VisualMod) = NodeCompiler.compile(m.graph!!) { n, k -> NodePlans.prop(m, n, k) }
+private fun DebugSuite.overhead(label: String, make: () -> Effect): List<DebugSuite.Case> {
+    fun planOf(m: Effect): NodePlan = NodePlans.of(m.graph!!, m)
+    fun build(m: Effect) = NodeCompiler.compile(m.graph!!) { n, k -> NodePlans.prop(m, n, k) }
     return listOf(
         info("$label: plan look-up (every frame)") {
             val m = make()
@@ -190,11 +192,17 @@ private fun DebugSuite.overhead(label: String, make: () -> VisualMod): List<Debu
     )
 }
 
+/** Four Node effects in a row on a moving sticker, each only recoloring, for "Node effects in one shader". */
+internal fun nodesInARow(suite: DebugSuite): AnimDoc {
+    fun math(n: Int) = mathChain(n).let { (g, p) -> suite.nodeFx(g, p) }
+    return stickerDoc(suite, math(10), suite.nodeFx(oneColorNode), math(6).copy(opacity = 0.6f), math(20))
+}
+
 /** The rows of Settings → Debug → Node effects. */
 fun DebugSuite.nodeBenchmarks(): List<DebugSuite.Case> {
     fun mod(g: NodeGraph, p: Map<String, Float> = emptyMap()) = nodeFx(g, p)
     fun mod(g: Pair<NodeGraph, Map<String, Float>>) = nodeFx(g.first, g.second)
-    fun one(name: String, m: () -> VisualMod) = drawing(name) { stickerDoc(this, m()) }
+    fun one(name: String, m: () -> Effect) = drawing(name) { stickerDoc(this, m()) }
 
     val drawn = listOf(
         drawing("Sticker without nodes (reference)") { stickerDoc(this) },
@@ -207,8 +215,8 @@ fun DebugSuite.nodeBenchmarks(): List<DebugSuite.Case> {
         one("Four reads of the element") { mod(fourReads) },
         one("One blur") { mod(blurs(1)) },
         one("Three blurs in a row") { mod(blurs(3)) },
-        one("Effect stack node (glow, channel swap)") {
-            stacked(VisualMod.create(ModType.GLOW).copy(blend = ModBlend.ADD), VisualMod.create(ModType.CHANNEL_SWAP))
+        one("Effects node (glow, channel swap)") {
+            stacked(Effect.create(EffectType.GLOW).copy(blend = ModBlend.ADD), Effect.create(EffectType.CHANNEL_SWAP))
         },
         one("Shader node (CPU: passes the picture on)") { mod(shaderGraph) },
         one("Repeat 1 × blur") { mod(repeated, mapOf("r.count" to 1f)) },

@@ -57,7 +57,7 @@ internal class CardDrag {
 /**
  * Card [id] of element [from]'s list: [content] puts the modifier it gets on the card's grip. Dragging that reorders the
  * list ([list]: the cards as shown, top to bottom; [onSwap]: true = one down) or drops the card on another element's row in
- * the small hierarchy ([canTake]). [onDrop]: let go, over that element or null.
+ * the mini hierarchy ([canTake]). [onDrop]: let go, over that element or null.
  */
 @Composable
 internal fun DragCard(
@@ -69,7 +69,7 @@ internal fun DragCard(
     val haptic = LocalHapticFeedback.current
     val listNow by rememberUpdatedState(list)
     val take by rememberUpdatedState(canTake); val swap by rememberUpdatedState(onSwap); val drop by rememberUpdatedState(onDrop)
-    // where the grip is on the screen: the finger's place for a drop on the small hierarchy
+    // where the grip is on the screen: the finger's place for a drop on the mini hierarchy
     var gripAt by remember { mutableStateOf(Offset.Zero) }
     // the finger where the drag began (root) and how far it went since (the card moves under it, so not from its position)
     var began by remember { mutableStateOf<Offset?>(null) }
@@ -93,7 +93,7 @@ internal fun DragCard(
             val now = FxDragDrop.hover
             if (now != null && now != before) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             cards.by(amount.y)
-            // over the small hierarchy: dropping onto an element, not reordering here
+            // over the mini hierarchy: dropping onto an element, not reordering here
             if (!FxDragDrop.overRows) cards.swap(listNow) { swap(it) }
         }
     }
