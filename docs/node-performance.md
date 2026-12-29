@@ -11,27 +11,36 @@ the change's effect; phone heat moves the numbers, so compare runs made under si
 
 nubia NX769J (SM8650), Android 16, preview app 0.16.0, 400 px, heat 0, one run. ms/frame.
 
-| Scene | GPU | editor | CPU |
-|---|---|---|---|
-| Sticker without nodes | 2.1 | 1.9 | 1.4 |
-| Element → Output | 2.5 | 2.7 | 3.3 |
-| One color node | 3.9 | 2.7 | 20 |
-| Math chain of 10 / of 80 | 3.0 / 4.0 | 3.1 / 6.1 | 23 / 27 |
-| Noise texture, detail 4 | 3.5 | 4.3 | 172 |
-| Voronoi texture | 3.1 | 4.1 | 84 |
-| Four reads of the element | 4.5 | 5.6 | 154 |
-| One blur / three blurs | 5.0 / 7.9 | 6.0 / 8.8 | 21 / 78 |
-| Repeat 1 × / 8 × a blur | 4.5 / 10.4 | 6.1 / 11.5 | 21 / 152 |
-| Four Node effects on one sticker | 4.5 | 4.5 | 85 |
-| Six shapes with the same graph | 7.7 | 9.9 | 132 |
-| Math chain of 10 at 256 / 512 / 1024 px | 2.4 / 4.2 / 9.5 | 3.9 / 5.4 / 9.7 | 10 / 37 / 145 |
+Build `4a76185`, 29 December 2026; in brackets the first run, 22 December. The editor's column is left out: until then
+the rows were over before the editor keeps anything (an element seen for the first time counts as being edited for
+0.4 s), so it measured drawing without kept layers once more. It waits now; fill it in from the next run.
 
-Plan look-up 3 µs (small graph), 142 µs (80 nodes); 30 graphs in turn 170 µs against 16 µs for 20.
+| Scene | GPU | CPU |
+|---|---|---|
+| Sticker without nodes | 2.2 (2.1) | 3.0 (1.4) |
+| Element → Output | 2.3 (2.5) | 3.9 (3.3) |
+| One color node | 2.6 (3.9) | 7.1 (20) |
+| Math chain of 10 | 2.1 (3.0) | 7.7 (23) |
+| Math chain of 80 | 2.9 (4.0) | 8.8 (27) |
+| Noise texture, detail 4 | 2.8 (3.5) | 26.3 (172) |
+| Voronoi texture | 2.3 (3.1) | 15.8 (84) |
+| Four reads of the element | 2.6 (4.5) | 28.1 (154) |
+| One blur | 3.2 (5.0) | 20.3 (21) |
+| Three blurs | 7.5 (7.9) | 33.2 (78) |
+| Repeat 1 × a blur | 5.1 (4.5) | 15.9 (21) |
+| Repeat 8 × a blur | 4.6 (10.4) | 23.0 (152) |
+| Four Node effects on one sticker | 3.9 (4.5) | 23.5 (85) |
+| Six shapes with the same graph | 7.0 (7.7) | 30.3 (132) |
+| Math chain of 10 at 256 px | 1.8 (2.4) | 3.8 (10) |
+| Math chain of 10 at 512 px | 2.6 (4.2) | 8.7 (37) |
+| Math chain of 10 at 1024 px | 8.0 (9.5) | 34.7 (145) |
+
+Plan look-up 0.1 µs for a small graph, for 80 nodes and for 30 graphs in turn (3, 142 and 170 µs).
 
 What it says:
 
 - **Per-pixel work is cheap on the GPU.** Extra blurs (about 1.5 ms each) and Repeat passes (about
-  0.85 ms each) cost the most. Items 7 and 8 below can save little: four Node effects are only 1.5 ms
+  0.85 ms each) cost the most. At 400 px items 7 and 8 below can save little: four Node effects are only 1.5 ms
   above one.
 - **The CPU items (1–3) matter only where the CPU draws**: the desktop app, fallbacks and tried effects.
 - **To look into first:** *Grab with layers below* (Benchmarks section) takes 4.9 ms with nothing
@@ -72,9 +81,10 @@ numbers**, and there is no GPU here.
 
 ## GPU path (from reading the code, not measured)
 
-7. Every Node effect, and every stage in it, is a render node of its own; Node effects never join
-   `ShaderChain`, unlike many built-in effects. A graph that is one field stage over the layer could
-   be chained, and several in a row would then draw in one go.
+7. Done for graphs that only recolor (one field, reading nothing but the element's own pixel, at most 160
+   operations): several in a row, and color effects between them, go into one shader (`NodeGpu.pixelCode`,
+   `GpuFuse`, at most 6), with the setting of the slightly different paths. Rows in Debug > Speedups; not measured on
+   a phone yet. Every other Node effect, and every stage in it, is a render node of its own.
 8. A stage that reads several images copies each into an atlas every frame, even when they are
    the same as last frame (pictures of other elements, the element of a still sticker).
 9. Done: `EdgeClamp.source` keeps the rewritten shader text per source.

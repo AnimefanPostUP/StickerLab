@@ -442,9 +442,9 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         val t0 = System.nanoTime()
         val sh = GpuFuse.shader(steps) ?: return null
         val l = shaded(ctx.layer, sh)
-        // each only recolors what is there: nothing is added around it
-        if (GpuFast.areas) (l as? NodeLayer)?.area = ctx.layer.area
         val run = mods.subList(i, end).filter { it.on && it.opacity > 0f }
+        // each only recolors what is there: nothing is added around it (a Node effect not cut to the layer may fill it all)
+        if (GpuFast.areas && run.all { it.clip || it.type != com.subspace.stickerlab.data.EffectType.NODE_FX }) (l as? NodeLayer)?.area = ctx.layer.area
         if (run.all { GpuDistance.keepsOutline(it, it.clip) }) sameOutline(ctx.layer, l, run.size)
         FramePerf.add("fx colors in one", System.nanoTime() - t0)
         return l to end

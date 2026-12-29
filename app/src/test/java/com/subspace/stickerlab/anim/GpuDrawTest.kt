@@ -7,7 +7,10 @@ import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.Fx
+import com.subspace.stickerlab.data.GLink
+import com.subspace.stickerlab.data.GNode
 import com.subspace.stickerlab.data.MotionSettings
+import com.subspace.stickerlab.data.NodeGraph
 import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -93,6 +96,23 @@ class GpuDrawTest {
             println("$t: ${differ(bare, now)} shown, ${differ(old, now)} off")
             assertTrue("$t shows nothing", differ(bare, now) > 0.5f)
             assertTrue("$t", differ(old, now) < 1f)
+        }
+    }
+
+    /** Node effects in a row that only recolor are one shader, and show the same as one after the other; also one that fills the whole layer. */
+    @Test fun nodeEffectsInOneShader() {
+        val d = com.subspace.stickerlab.bench.nodesInARow(suite)
+        val fill = suite.nodeFx(NodeGraph(listOf(GNode("n", "noise"), GNode("o", NodeLib.OUTPUT)), listOf(GLink("n", "color", "o", "color")))).copy(clip = false)
+        // (the invert flash and what is after it go onto the frame, not into the element's layer: two each frame)
+        for ((doc, each) in listOf(d to 1, d.updateElement("s") { it.copy(mods = listOf(fill) + it.mods) } to 1, d.updateElement("s") { it.copy(mods = it.mods + Effect.create(EffectType.INVERT_FLASH) + fill) } to 2)) {
+            fun draw(on: Boolean): List<Bitmap> { GpuFast.set(true, false); GpuFast.fuse = on; return FrameRenderer(px, allowGpu = true).let { r -> listOf(0, 5, 9).map { r.render(suite.image, doc, it, 12) } } }
+            val was = draw(false)
+            val before = GpuFuse.drawn; val refused = GpuFuse.refused
+            val now = draw(true)
+            assertEquals("refused", refused, GpuFuse.refused)
+            println("shaders of several: ${GpuFuse.drawn - before} in 3 frames, off ${was.indices.map { differ(was[it], now[it]) }}")
+            assertEquals(3 * each, GpuFuse.drawn - before)
+            assertTrue(GpuFx.available && was.indices.all { differ(was[it], now[it]) <= 0.5f })
         }
     }
 

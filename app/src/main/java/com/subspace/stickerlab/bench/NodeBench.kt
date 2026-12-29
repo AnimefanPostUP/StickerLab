@@ -144,6 +144,8 @@ private fun DebugSuite.drawing(name: String, size: Int = this.size, make: () -> 
         gpu = times(r, frames)
         fresh()
         val kept = renderer(true, keep = true, size = size)
+        // (an element seen for the first time counts as being edited for a moment, and nothing of it is kept)
+        times(kept, 1); if (rounds > 0) Thread.sleep(com.subspace.stickerlab.anim.LayerHistory.ACTIVE_MS + 50)
         times(kept, frames); times(kept, frames)
         editor = times(kept, frames)
     }
@@ -188,6 +190,12 @@ private fun DebugSuite.overhead(label: String, make: () -> Effect): List<DebugSu
             "%.0f µs".format(micros(20) { NodeReach.compute(plan, m, size.toFloat(), size * 0.45f) })
         },
     )
+}
+
+/** Four Node effects in a row on a moving sticker, each only recoloring, for "Node effects in one shader". */
+internal fun nodesInARow(suite: DebugSuite): AnimDoc {
+    fun math(n: Int) = mathChain(n).let { (g, p) -> suite.nodeFx(g, p) }
+    return stickerDoc(suite, math(10), suite.nodeFx(oneColorNode), math(6).copy(opacity = 0.6f), math(20))
 }
 
 /** The rows of Settings → Debug → Node effects. */

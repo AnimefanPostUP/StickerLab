@@ -52,7 +52,7 @@ import com.subspace.stickerlab.data.Effect
  * only the project benchmark ([projectBenchmarks]) reads the user's projects.
  */
 /** [rounds]: how often a comparison is timed (0 in tests, which only look at the pictures). */
-class DebugSuite(internal val size: Int = 400, private val rounds: Int = 10) {
+class DebugSuite(internal val size: Int = 400, internal val rounds: Int = 10) {
     /** A step (of 255) that is plainly visible: what an approximate path may only have in a few pixels. */
     private val CLEARLY = 24
 
@@ -750,6 +750,8 @@ class DebugSuite(internal val size: Int = 400, private val rounds: Int = 10) {
         return listOf(
             shortcut("Colors in one shader: 5 effects", colors, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
             shortcut("Colors in one shader, 1024 px", colors, px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
+            shortcut("Four Node effects in one shader", nodesInARow(this), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
+            shortcut("Four Node effects in one shader, 1024 px", nodesInARow(this), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.fuse = it },
             shortcut("Effects put on by their own shader", ends, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.ends = it },
             shortcut("Effects put on by their own shader, 1024 px", ends, px = 1024, limit = 0.5f, tol = 6, rest = false, approximate = true) { GpuFast.ends = it },
             together("Next frame prepared while the chip draws", ends),

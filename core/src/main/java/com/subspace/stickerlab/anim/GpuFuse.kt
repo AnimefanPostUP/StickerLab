@@ -12,7 +12,7 @@ import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.Effect
 
 /**
- * Color effects one after the other as one shader ([GpuFast.fuse]). Each only turns a pixel's own
+ * Color effects one after the other, and Node effects that only recolor, as one shader ([GpuFast.fuse]). Each only turns a pixel's own
  * color into another, so a run of them needs one picture instead of up to three for each (its
  * result, cut to the layer, put onto the layer). Their sources are put into one ([Fused]): every
  * global gets the number of its effect behind its name, and each reads the color the one before
@@ -44,7 +44,7 @@ object GpuFuse {
         (m.type != EffectType.STROBE || (m.p("random") == 0f && android.graphics.Color.alpha(m.c("color")) == 0)) &&
         // (these two look at one color channel, or at all three together, in a pass of their own)
         (m.type != EffectType.THRESHOLD || m.i("by") == 0) && (m.type != EffectType.POSTERIZE || m.i("by") == 0) &&
-        (m.type in COLORS || GenFx.kernel(m.type).let { it is GenK.Recolor || it is GenK.Mask })
+        (m.type in COLORS || (if (m.type == EffectType.NODE_FX) NodeGpu.pixelOnly(m) else GenFx.kernel(m.type).let { it is GenK.Recolor || it is GenK.Mask }))
 
     /** Stands in for the layer while an effect gives its [Part]: one that looks at the picture cannot be in a run. */
     object Unread : Layer {
@@ -133,7 +133,10 @@ half4 main(float2 p) {
         }
     }
 
-    private val numbered = HashMap<Pair<String, Int>, String>()
+    // (Node effects bring a new source with every edit of their graph)
+    private val numbered = object : LinkedHashMap<Pair<String, Int>, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, Int>, String>?) = size > 256
+    }
 
     /** The one shader of [steps]; null = one of them reads more than its own pixel. */
     fun source(steps: List<Step>): String? {
@@ -173,6 +176,11 @@ half4 main(float2 p) {
     /** Sources that do not compile here. Guarded by itself. */
     private val failed = HashSet<String>()
 
+    /** How many shaders of several were drawn, and how many were refused, since the app started (for tests). */
+    @Volatile var drawn = 0
+        private set
+    val refused: Int get() = synchronized(failed) { failed.size }
+
     /** [steps] as one shader over the layer (`content`); null = not in one here. */
     fun shader(steps: List<Step>): RuntimeShader? {
         val src = source(steps) ?: return null
@@ -181,6 +189,7 @@ half4 main(float2 p) {
             (ShaderPool.get(src, ::Fused) as Fused).apply {
                 for ((k, st) in steps.withIndex()) { part = k; st.part.set(this); setFloatUniform("op", Math.round(st.opacity.coerceIn(0f, 1f) * 255) / 255f) }
                 part = -1
+                drawn++
             }
         } catch (e: RuntimeException) {
             synchronized(failed) { failed += src }

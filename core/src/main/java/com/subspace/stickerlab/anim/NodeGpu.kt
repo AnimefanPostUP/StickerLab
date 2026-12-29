@@ -29,9 +29,37 @@ object NodeGpu {
 
     private val empty: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
 
+    private val pixelShaders = java.util.WeakHashMap<StageCode, NodeShader>()
+
+    /** A graph with more to work out than this keeps a shader of its own: those of several in one grow, and are compiled anew with every edit. */
+    private const val PIXEL_OPS = 160
+
+    /** [plan]'s result when it is one field that reads nothing but the element's own pixel (color and math nodes); null = it is more than that. */
+    fun pixelCode(plan: NodePlan): StageCode? {
+        if (plan.repeat >= 0 || plan.outImg >= 0 || plan.sliced != null || plan.grabs.isNotEmpty() || plan.run(false).isNotEmpty()) return null
+        val code = plan.code(plan.out); val ir = plan.ir
+        return code.takeIf {
+            it.list.size <= PIXEL_OPS && it.images.all { i -> ir.images[i] == ImgSrc.Layer } &&
+                it.list.all { id -> ir.ops[id] != Op.SAMPLE || (ir.ops[ir.args[id][0]] == Op.X && ir.ops[ir.args[id][1]] == Op.Y) }
+        }
+    }
+
+    /** Node effect [m] may go into one shader with the effects beside it ([GpuFuse]). */
+    fun pixelOnly(m: com.subspace.stickerlab.data.Effect): Boolean = NodeViews.current.get() == null && NodeRanges.current.get() == null && !NodeCopies.marked(m) &&
+        pixelCode(NodePlans.of(m.graph ?: com.subspace.stickerlab.data.NodeDefaults.graph, m)) != null
+
+    private fun part(plan: NodePlan, env: NodeEnv, vals: FloatArray): GpuFuse.Part? {
+        val code = pixelCode(plan) ?: return null
+        val ns = synchronized(pixelShaders) { pixelShaders.getOrPut(code) { NodeAgsl.pixel(plan, code) } }
+        val u = FloatArray(ns.vec4s * 4)
+        for (k in ns.uniforms.indices) u[k] = vals[ns.uniforms[k]]
+        return GpuFuse.Part(ns.src) { setFloatUniform("U", u) }
+    }
+
     /** Draws [plan] into [c]; false = not on the GPU here (draw it on the CPU). */
     fun run(fx: Effects, plan: NodePlan, env: NodeEnv, vals: FloatArray, c: Canvas): Boolean {
         val g = fx as? GpuEffects ?: return false
+        if (g.collecting) { g.gives(part(plan, env, vals)); return true }
         // the layers of a Repeat node's earlier passes, but not once this thread drew on the GPU on its
         // own (an effect read back): that leaves the recorded layers empty ([GpuFx.drawn])
         val drawn = GpuFx.drawn.get()!![0]
