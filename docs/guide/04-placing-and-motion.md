@@ -145,6 +145,9 @@ the bones hold: it bounces, squishes and holds together like skin. The net is dr
 - **Bones** – how much the swinging picture turns the bones. Bones with keyframes are never turned by it; they only move the net.
 - **Coarse / Medium / Fine** – how many points; more take longer to work out.
 
+These sliders are for all bones. In **Tune**, each bone has the same five for itself in the lower rows (while Grid is on):
+they are added to those of the Grid tool, so +20% is more than the others and -20% less. At 0 (switched off) the bone does as all do.
+
 The **?** at the sliders explains them too.
 
 Unlock the bones and drag the physics handle to feel it. Cuts part the net.

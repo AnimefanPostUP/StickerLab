@@ -452,14 +452,27 @@ fun withBoneValue(b: Bone, channel: BrushChannel, v: Float): Bone = when (channe
  * [base] with [channel] of the bones [ids] at [v]; with [spread] the bones that hang together with them move by a part of what
  * [shown] (the one the slider shows) did ([SPREAD]).
  */
-fun tuned(base: BoneSystem, ids: Set<String>, shown: String?, channel: BrushChannel, v: Float, spread: Boolean): BoneSystem {
-    val by = if (!spread) 0f else base.bone(shown)?.let { boneValue(it, channel) }?.let { v - it } ?: 0f
+fun tuned(base: BoneSystem, ids: Set<String>, shown: String?, channel: BrushChannel, v: Float, spread: Boolean): BoneSystem =
+    tuned(base, ids, shown, v, spread, (if (channel == BrushChannel.LIMIT) 0.05f else 0f)..1f, { boneValue(it, channel) }) { b, x -> withBoneValue(b, channel, x) }
+
+/** What a bone adds to the Grid physics' own values. */
+enum class BoneGrid(val get: (Bone) -> Float, val set: (Bone, Float) -> Bone) {
+    SOLID({ it.gridHold }, { b, v -> b.copy(gridHold = v) }),
+    EDGE({ it.gridSkin }, { b, v -> b.copy(gridSkin = v) }),
+    PULL({ it.gridPull }, { b, v -> b.copy(gridPull = v) }),
+    SQUISH({ it.gridSquish }, { b, v -> b.copy(gridSquish = v) }),
+    BOUNCE({ it.gridBounce }, { b, v -> b.copy(gridBounce = v) }),
+}
+
+/** The same for any value of a bone, kept within [range]. */
+fun tuned(base: BoneSystem, ids: Set<String>, shown: String?, v: Float, spread: Boolean, range: ClosedFloatingPointRange<Float>, get: (Bone) -> Float?, set: (Bone, Float) -> Bone): BoneSystem {
+    val by = if (!spread) 0f else base.bone(shown)?.let(get)?.let { v - it } ?: 0f
     val steps = if (by == 0f) emptyMap() else base.stepsFrom(ids)
     return base.copy(bones = base.bones.map { b ->
-        if (b.id in ids) return@map withBoneValue(b, channel, v)
+        if (b.id in ids) return@map set(b, v)
         val share = steps[b.id]?.let { SPREAD.getOrNull(it - 1) } ?: return@map b
-        val was = boneValue(b, channel) ?: return@map b
-        withBoneValue(b, channel, (was + by * share).coerceIn(if (channel == BrushChannel.LIMIT) 0.05f else 0f, 1f))
+        val was = get(b) ?: return@map b
+        set(b, (was + by * share).coerceIn(range))
     })
 }
 
@@ -3290,11 +3303,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The bones as they were when a Tune slider was touched: what is spread is worked out from there, not from step to step. */
     private var tuneFrom: BoneSystem? = null
     /** Tune: [channel] of the picked bones at [v] while its slider is dragged; [tuneDone] when it is let go. */
-    fun tuneBones(channel: BrushChannel, v: Float) {
+    fun tuneBones(channel: BrushChannel, v: Float) = tuneBones { base, tool, ids -> tuned(base, ids, tool.bone, channel, v, tool.spread) }
+
+    /** The same for what they add to the Grid physics. */
+    fun tuneBones(of: BoneGrid, v: Float) = tuneBones { base, tool, ids -> tuned(base, ids, tool.bone, v, tool.spread, -1f..1f, of.get, of.set) }
+
+    private fun tuneBones(f: (BoneSystem, BoneTool, Set<String>) -> BoneSystem) {
         val tool = _ui.value.boneTool ?: return
         val ids = tool.bones.ifEmpty { null } ?: return
         val base = tuneFrom ?: _ui.value.doc.element(tool.elementId)?.boneSystem?.also { tuneFrom = it } ?: return
-        val next = tuned(base, ids, tool.bone, channel, v, tool.spread)
+        val next = f(base, tool, ids)
         editBones(live = true) { it.copy(bones = next.bones) }
     }
     fun tuneDone() { tuneFrom = null; commit() }

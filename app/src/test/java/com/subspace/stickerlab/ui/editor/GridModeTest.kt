@@ -40,6 +40,11 @@ class GridModeTest : RealEditor() {
         assertTrue(marks().net!!.hold.size > 100); shot("grid-mode")
         click("Fine"); idle(20); assertEquals(2, bend().i("gridRes"))
         vm.setGrid(id, "gridHold", 0.9f, live = true); vm.commit(); idle(20); assertEquals(0.9f, bend().p("gridHold"))
+        // a bone's own: lower rows in Tune, added to those of the net
+        vm.setBoneTool { it.copy(mode = BoneMode.WIRE, selectedBone = "1") }; idle(20); find("Solid is off"); find("Edge is off"); find("Bones is off")
+        vm.tuneBones(BoneGrid.SOLID, 0.4f); vm.tuneDone(); idle(20); assertEquals(0.4f, vm.ui.value.doc.element(id)!!.boneSystem.bones[0].gridHold)
+        find("Bounce is off").boundsInRoot.let { assertTrue("$it", it.bottom <= root.height) }; shot("grid-tune")
+        click("Solid is on"); idle(20); assertEquals(0f, vm.ui.value.doc.element(id)!!.boneSystem.bones[0].gridHold)
         // the area's outer skin
         vm.setBoneTool { it.copy(mode = BoneMode.PARTS, selectedPart = "p") }; idle(20); find("Edge")
         vm.bonePart { it.copy(skin = 1f) }; vm.commit(); idle(20)

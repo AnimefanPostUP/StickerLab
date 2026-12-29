@@ -547,19 +547,22 @@ private fun BoneRail(
     // the mode's sliders, upright: two per row, rows added as needed (see [railRows]); the on / off buttons lie between the rows
     val list = sliderSet(tool, boneSystem, limit, vm, onSizePreview, el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.EffectType.BEND })
     val sliders: @Composable (Modifier) -> Unit = { m ->
-        val rows = railRows(list.size)
+        val own = list.count { !it.ofGrid }
+        // (a bone's values and what it adds to the net: three per row, each from a new row on)
+        val rows = if (own == list.size) railRows(own) else list.indices.toList().let { it.take(own).chunked(3) + it.drop(own).chunked(3) }
         val cols = rows.maxOf { it.size }.coerceAtLeast(2)
         Column(m.fillMaxWidth().padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // what they set (and what the names mean)
             Row(verticalAlignment = Alignment.CenterVertically) { Text(
-                when (tool.mode) {
+                when (if (tool.picksBones) BoneMode.WIRE else tool.mode) {
                     BoneMode.BRUSH, BoneMode.WEIGHT -> "Brush settings"; BoneMode.PARTS -> if (tool.areaMotion) "Area motion" else "Area settings"
-                    BoneMode.GRID -> "Net physics"; BoneMode.WIRE -> "Bone settings"; else -> "Settings"
+                    BoneMode.GRID -> "All bones"; BoneMode.WIRE -> "Bone settings"; else -> "Settings"
                 },
                 fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, color = MaterialTheme.colorScheme.onSurface,
             )
-            if (tool.mode == BoneMode.GRID) com.subspace.stickerlab.ui.common.InfoButton(NET_INFO, size = 22.dp) }
+            if (tool.mode == BoneMode.GRID || list.any { it.ofGrid }) com.subspace.stickerlab.ui.common.InfoButton(NET_INFO, size = 22.dp) }
             rows.forEachIndexed { r, row ->
+                if (row.first() == own) Text("Net, this bone", fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, color = MaterialTheme.colorScheme.onSurface)
                 val below = r == 0 && rows.size > 1
                 val buttons = row.any { list[it].on != null }
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -587,7 +590,7 @@ private fun BoneRail(
         sliders(Modifier.weight(1f).fillMaxHeight())
     } else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.width(RAIL).then(rail)) {
         // the sliders get what the options leave, most of the height; under the areas always half of it
-        val most = if (list.isEmpty()) maxHeight else maxHeight * (if (tool.mode == BoneMode.WIRE || tool.multi) 0.5f else 0.42f)
+        val most = if (list.isEmpty()) maxHeight else maxHeight * (if (list.any { it.ofGrid }) 0.3f else if (tool.mode == BoneMode.WIRE || tool.multi) 0.5f else 0.42f)
         val half = maxHeight * 0.5f
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             tools(if (tool.mode == BoneMode.PARTS) Modifier.height(half) else Modifier.heightIn(max = most))
@@ -647,9 +650,11 @@ private class RailSlider(
     val on: Boolean? = null, val onToggle: () -> Unit = {},
     /** Faint, as it does nothing right now (moving it makes it count); not [enabled]: there is nothing it could set. */
     val idle: Boolean = false, val enabled: Boolean = true,
+    /** What a bone adds to the Grid physics: in rows of their own. */
+    val ofGrid: Boolean = false,
 ) {
     fun with(on: Boolean? = this.on, onToggle: () -> Unit = this.onToggle, idle: Boolean = this.idle, enabled: Boolean = this.enabled) =
-        RailSlider(label, value, range, color, onChange, onDone, text, pic, others, on, onToggle, idle, enabled)
+        RailSlider(label, value, range, color, onChange, onDone, text, pic, others, on, onToggle, idle, enabled, ofGrid)
 }
 
 private fun pct(v: Float) = "%.0f%%".format(v * 100)
@@ -718,7 +723,16 @@ private fun sliderSet(tool: BoneTool, boneSystem: BoneSystem, limit: Float?, vm:
                 if (limit == null) null else slider(BrushChannel.LIMIT, 0.05f).with(
                     on = own, idle = !own, onToggle = { vm.editOneBone(live = false) { it.copy(limit = if (own) null else it.limit ?: limit) } },
                 ),
-            )
+            ) + (if (!grid) emptyList() else listOf(
+                // more or less than the Grid tool's sliders say (off: just that)
+                Triple("Solid", BoneGrid.SOLID, SliderPic.NET to NET_BLUE), Triple("Edge", BoneGrid.EDGE, SliderPic.SKIN to SKIN_PINK), Triple("Bones", BoneGrid.PULL, SliderPic.FLOPPY to accent),
+                Triple("Squish", BoneGrid.SQUISH, SliderPic.SQUISH to channelColor(BrushChannel.SQUISH)), Triple("Bounce", BoneGrid.BOUNCE, SliderPic.SPRING to channelColor(BrushChannel.SPRING)),
+            ).map { (label, g, look) ->
+                RailSlider(
+                    label, g.get(at), -1f..1f, look.second, { v -> vm.tuneBones(g, v) }, vm::tuneDone, { v -> "%+.0f%%".format(v * 100) },
+                    look.first, picked.filter { it.id != at.id }.map(g.get), enabled = b != null, ofGrid = true,
+                ).switched("net/${at.id}", 0f, 0.3f)
+            })
         }
         BoneMode.ANIMATE -> {
             val idx by vm.index.collectAsStateWithLifecycle()
@@ -774,7 +788,7 @@ internal const val NET_INFO = "The picture is a net of points. The bones carry i
     "Squish: how far the picture falls behind its bones.\n\n" +
     "Bounce: how long it goes on swinging.\n\n" +
     "Bones: how much the swinging picture turns the bones. Off: they ignore it. High: long hair or a tail drags its bone along. Bones with keyframes never follow.\n\n" +
-    "An area can have its own Edge, and more or less Solid (Lasso, Motion)."
+    "The Grid tool sets them for all bones. In Tune, a bone's own ones, in the lower rows, are added to that: +20% is more than the others, -20% less. An area can have its own Edge, and more or less Solid (Lasso, Motion)."
 
 private val NET_BLUE = Color(0xFF29B6F6)
 private val SKIN_PINK = Color(0xFFFF80AB)

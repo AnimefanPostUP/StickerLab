@@ -29,6 +29,8 @@ data class Bone(
     val inHierarchy: Boolean = false,
     /** It carries nothing of the picture: it only joins other bones, which move with it. */
     val weightless: Boolean = false,
+    /** Grid physics, on top of the effect's own values (-1..1, 0 = as they are): how firmly what it carries holds together, its outline, how much the net turns it, how far that falls behind and how long it swings. */
+    val gridHold: Float = 0f, val gridSkin: Float = 0f, val gridPull: Float = 0f, val gridSquish: Float = 0f, val gridBounce: Float = 0f,
 )
 
 /** How much [this] bone squishes (0..1): its own value, or its stretch when it has none. */

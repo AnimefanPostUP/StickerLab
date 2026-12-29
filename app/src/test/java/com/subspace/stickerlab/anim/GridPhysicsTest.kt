@@ -102,6 +102,30 @@ class GridPhysicsTest {
         assertTrue("$firm of $loose", firm < loose * 0.6f)
     }
 
+    @Test fun aBonesOwnValuesAreAddedToTheNets() {
+        val base = grid + ("gridHold" to 0.1f) + ("gridSkin" to 0f) + ("gridPull" to 0f) + ("gridSquish" to 0.8f)
+        fun with(f: (Bone) -> Bone) = chain.copy(bones = chain.bones.map { if (it.id == "2") f(it) else it })
+        // the picture of the upper bone (y < 0) keeps its shape, that of the lower one goes on as it was
+        fun strain(d: AnimDoc, y0: Float) = (0 until 12).maxOf { k -> (0 until 6).maxOf { i -> (0 until 2).maxOf { j ->
+            val x = -0.15f + 0.06f * i; val y = y0 + 0.05f * j; val p = at(d, k / 12f, x, y); val q = at(d, k / 12f, x, y + 0.03f); abs(hypot(q.first - p.first, q.second - p.second) / 0.03f - 1f)
+        } } }
+        val plain = doc(chain, base); val held = doc(with { it.copy(gridHold = 0.8f) }, base)
+        println("up ${strain(plain, -0.24f)} -> ${strain(held, -0.24f)}, down ${strain(plain, 0.18f)} -> ${strain(held, 0.18f)}")
+        assertTrue(strain(held, -0.24f) < strain(plain, -0.24f) * 0.7f)
+        assertTrue(strain(held, 0.18f) > strain(plain, 0.18f) * 0.7f)
+        // turned by the net though the others are not
+        fun turns(d: AnimDoc) = (0 until 24).maxOf { t -> now(d, t / 24f).bones.maxOf { b -> FloatArray(9).also { b.getValues(it) }.let { abs(Math.toDegrees(kotlin.math.atan2(it[3], it[0]).toDouble()).toFloat()) } } }
+        val pulled = doc(with { it.copy(gridPull = 1f) }, base)
+        assertTrue("${turns(plain)} ${turns(pulled)}", turns(pulled) != turns(plain))
+        // its own swing: further behind than the others
+        fun far(d: AnimDoc) = (0 until 24).maxOf { t -> now(d, t / 24f).grid!!.let { g -> (0 until g.model.n / 3).maxOf { hypot(g.d[it * 2], g.d[it * 2 + 1]) } } }
+        val calm = base + ("gridSquish" to 0.2f); val soft = doc(with { it.copy(gridSquish = 0.8f, gridBounce = 0.4f) }, calm)
+        assertTrue("${far(doc(chain, calm))} ${far(soft)}", far(soft) > far(doc(chain, calm)) * 1.3f)
+        // an edge of its own while the net has none; taken off again where the net has one
+        assertTrue(now(doc(with { it.copy(gridSkin = 0.8f) }, base), 0.2f).grid!!.model.skin.any { it })
+        assertTrue(now(doc(chain.copy(bones = chain.bones.map { it.copy(gridSkin = -1f) }), base + ("gridSkin" to 0.5f)), 0.2f).grid!!.model.let { m -> m.skin.count { it } < m.n / 8 })
+    }
+
     @Test fun theNetMovesTheBonesButNotAnimatedOnes() {
         val still = MotionSettings()
         // the lower bone turns by its keys; the upper one has none
