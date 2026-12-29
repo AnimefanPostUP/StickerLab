@@ -17,6 +17,14 @@ import kotlin.math.min
  * not listed carry nothing far (colors, filters, overlays drawn in place): 0.
  */
 object EffectReach {
+    /** How far (shares of the frame) the effects that push the picture about push it at most; null = [m] is none of them. */
+    fun push(m: Effect): Float? = when (m.type) {
+        EffectType.WAVE -> m.p("amount") * 0.06f * (1f + 0.6f * m.p("second"))
+        // waves, noise and cells push along both axes at once, the others along one; the fine detail comes on top
+        EffectType.DISPLACE -> m.p("amount") * 0.05f * ((if (m.i("pattern") in intArrayOf(0, 1, 5)) 1.42f else 1f) + 1.42f * m.p("detail")) * (1f + 0.7f * m.p("split"))
+        else -> null
+    }
+
     /** The reach of effect [m] on a frame of [s] pixels; [half] = half the element's box. */
     fun of(m: Effect, s: Float, half: Float = s / 2): Float {
         if (!m.on || m.opacity <= 0f) return 0f
@@ -52,6 +60,7 @@ object EffectReach {
                 m.graph?.nodes.orEmpty().filter { !it.muted && it.mods.isNotEmpty() }.maxOfOrNull { of(it.mods, s, half) } ?: 0f,
                 NodeReach.of(m, s, half),
             )
+            EffectType.WAVE, EffectType.DISPLACE -> (push(m) ?: 0f) * s
             EffectType.GRAB_PASS, EffectType.MASK -> of(com.subspace.stickerlab.data.Grabs.nodes(m), s, half)
             else -> 0f
         }

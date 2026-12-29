@@ -58,7 +58,7 @@ object SampleReach {
     private fun may(m: Effect): Boolean {
         if (!m.on || m.opacity <= 0f) return false
         when (m.type) {
-            EffectType.FISHEYE, EffectType.TWIRL, EffectType.RIPPLE, EffectType.WAVE, EffectType.RGB_SPLIT, EffectType.KALEIDOSCOPE -> return true
+            EffectType.FISHEYE, EffectType.TWIRL, EffectType.RIPPLE, EffectType.WAVE, EffectType.DISPLACE, EffectType.RGB_SPLIT, EffectType.KALEIDOSCOPE -> return true
             else -> {}
         }
         if (m.spec.group == EffectGroup.TRANSITION) return false
@@ -90,6 +90,8 @@ object SampleReach {
 
     /** How far past the frame [m] reads when its result covers [margin] past it. */
     private fun reads(m: Effect, exact: Area, margin: Float): Float {
+        // (known without asking, a weak one too: its edge would show as a thin gap; a little more, for the pixels smoothed there)
+        EffectReach.push(m)?.let { return if (it < 0.0005f) margin else min(margin + it + 0.01f, MOST) }
         // rounded, and asked with the rounded values: the answer never depends on what was asked before
         fun q(v: Float) = (v * 16f).roundToInt() / 16f
         val box = exact.box
@@ -156,7 +158,6 @@ object SampleReach {
                 val corner = kotlin.math.hypot(max(c.x - lo, hi - c.x), max(c.y - lo, hi - c.y)) / (m.p("zoom").coerceAtLeast(0.05f) * (1f - 0.4f * m.p("breathe"))) + (max(abs(m.p("shift")), abs(m.p("shiftY"))) + 0.35f * m.p("wander")) * ctx.radius
                 note(c.x - corner, c.y); note(c.x + corner, c.y); note(c.x, c.y - corner); note(c.x, c.y + corner)
             }
-            EffectType.WAVE -> far = margin * N + m.p("amount") * 0.06f * N * (1f + 0.6f * m.p("second"))
             EffectType.RGB_SPLIT -> far = margin * N + m.p("amount") * 0.04f * N * 1.2f
             else -> {
                 val g = Gx(fx, m, ctx)
