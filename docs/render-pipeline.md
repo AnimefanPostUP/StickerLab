@@ -161,6 +161,10 @@ are drawn once.
 it, cutting it and blending it in pictures of their own. A new effect gets this by going through `GpuEffects.whole`. Off:
 it was no faster on an Adreno 750 (`GpuFast.ends`, Settings → Debug compares it).
 
+**Not everywhere** (`GpuFast.older`): Gold, Gummy jelly, Frayed edges and Stencil graffiti, and Anamorphic streaks in frames
+under 700 px, were slower with the passes of *Fast approximate effects* and keep the way before. Settings → Debug still
+measures both ("not used, was slower").
+
 **Taking turns** (`GpuFx.drawInto`): one frame is on the chip at a time, but the next ones are prepared up to their turn,
 also while the frame on screen is being drawn (`liveOnChip`). Off as well, for the same reason (`GpuFx.early`).
 

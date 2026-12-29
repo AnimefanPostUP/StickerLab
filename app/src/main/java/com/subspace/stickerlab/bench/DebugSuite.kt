@@ -79,6 +79,22 @@ class DebugSuite(internal val size: Int = 400, private val rounds: Int = 10) {
         ImageSource { prep }
     }
 
+    /** The same on a dark ground with bright spots, for the effects of what shines. */
+    internal val shining: ImageSource by lazy {
+        val b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = Color.rgb(40, 45, 80); c.drawCircle(128f, 128f, 110f, p)
+        p.color = Color.rgb(60, 120, 90); c.drawRect(60f, 110f, 196f, 160f, p)
+        p.color = Color.WHITE; c.drawCircle(90f, 75f, 14f, p); c.drawRect(150f, 175f, 175f, 200f, p)
+        p.color = Color.rgb(255, 235, 150); c.drawCircle(165f, 90f, 10f, p); c.drawCircle(85f, 185f, 7f, p)
+        val prep = ImagePrep.prepare(b, (size * 0.9f).toInt(), KeySettings())
+        ImageSource { prep }
+    }
+
+    /** [t] as it is compared: Shaped bokeh's shapes large and strong enough to be seen around the spots they come from. */
+    internal fun shown(t: EffectType) = Effect.create(t).let { if (t == EffectType.SHAPED_BOKEH) it.copy(params = it.params + ("size" to 1f) + ("amount" to 1f) + ("threshold" to 0.3f)) else it }
+
     internal fun shape(id: String, x: Float, mods: List<Effect> = emptyList(), visible: Boolean = true, y: Float = 0.5f, sz: Float = 0.3f, motion: MotionSettings = MotionSettings()) = Element(
         id = id, kind = ElementKind.SHAPE, shape = mapOf("shape" to ShapeSpecs.STAR.toFloat()),
         transform = Transform(x = x, y = y, size = sz), mods = mods, visible = visible, motion = motion,
@@ -333,7 +349,9 @@ class DebugSuite(internal val size: Int = 400, private val rounds: Int = 10) {
      * its random parts fall elsewhere (the GPU's noise is another one), so the average color is compared.
      * [bySight]: judged like an approximate path (a blur of a smaller picture is rounded a few steps differently).
      */
-    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, bySight: Boolean = false, grain: Boolean = false, switch: (Boolean) -> Unit) = Case(name) {
+    private fun shortcut(name: String, d: AnimDoc, gpu: Boolean = true, exact: Boolean = false, px: Int = size, limit: Float = 0.05f, tol: Int = 2, onScreen: Boolean = false, rest: Boolean = true, approximate: Boolean = false, bySight: Boolean = false, grain: Boolean = false,
+        pic: ImageSource? = null, after: () -> Unit = {}, switch: (Boolean) -> Unit) = Case(name) {
+        val image = pic ?: image
         if (gpu && !GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
         fresh()
         try {
@@ -358,7 +376,7 @@ class DebugSuite(internal val size: Int = 400, private val rounds: Int = 10) {
             // an approximate path is judged by what can be seen: few pixels far off (it is for the editor only)
             val same = if (grain) tone <= 3f else if (approximate || bySight) seen.share(CLEARLY) <= 0.5f else worst <= limit
             check(same && shown > 0, (if (approximate) "approximate: " else "") + "without ${f1(best[0])}, with ${f1(best[1])} ms/frame; ${pct(worst)} of the pixels differ" + (if (grain) " (its random parts fall elsewhere), the average color by ${f1(tone.toDouble())} of 255" else "") + if (shown == 0) "; NOTHING DRAWN" else "", seen)
-        } finally { switch(rest) }
+        } finally { switch(rest); after() }
     }
 
     /** How far apart the average colors of two frames are (premultiplied, the channel furthest off, 0..255). */
@@ -465,15 +483,16 @@ class DebugSuite(internal val size: Int = 400, private val rounds: Int = 10) {
         )
         val materials = listOf(EffectType.GOLD, EffectType.GUMMY, EffectType.PUFFY)
         fun row(t: EffectType, px: Int = size) = shortcut(
-            EffectSpecs.spec(t).label + if (px == size) "" else ", $px px", doc(Element(id = "s", kind = ElementKind.IMAGE, motion = move, mods = listOf(Effect.create(t)))),
+            EffectSpecs.spec(t).label + (if (px == size) "" else ", $px px") + if (GpuFast.older(t, px)) " (not used, was slower)" else "", doc(Element(id = "s", kind = ElementKind.IMAGE, motion = move, mods = listOf(shown(t)))),
             px = px, tol = 6, rest = near, approximate = true, grain = t !in exact,
-        ) { GpuFast.passes = it }
+            pic = shining.takeIf { t == EffectType.ANAMORPHIC || t == EffectType.SHAPED_BOKEH }, after = { GpuFast.always = false },
+        ) { GpuFast.passes = it; GpuFast.always = it }
         val numbers = Case("Numbers kept in colors") {
             if (!GpuFx.available) return@Case Result(Status.SKIP, "no GPU here")
             val now = com.subspace.stickerlab.anim.GpuChains.numbersOff(false); val whole = com.subspace.stickerlab.anim.GpuChains.numbersOff(true)
             Result(if (now != null && now < 0.01f) Status.PASS else Status.FAIL, "byte by byte: at most $now off, as one number of 24 bits (no longer used): $whole")
         }
-        return listOf(numbers) + (exact + grainy + materials).map { row(it) } + listOf(EffectType.GOOEY, EffectType.MORPH_SHAPE, EffectType.SNOW_PILE, EffectType.GOLD).map { row(it, 1024) }
+        return listOf(numbers) + (exact + grainy + materials).map { row(it) } + listOf(EffectType.GOOEY, EffectType.MORPH_SHAPE, EffectType.SNOW_PILE, EffectType.GOLD, EffectType.GUMMY, EffectType.FRAYED_EDGES, EffectType.STENCIL_SPRAY, EffectType.ANAMORPHIC, EffectType.SHAPED_BOKEH).map { row(it, 1024) }
     }
 
     /** Element → [mid] nodes in a row → Output; a Repeat node (when [passes] > 1) brightens each pass. */

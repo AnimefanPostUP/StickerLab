@@ -29,7 +29,7 @@ class GpuDrawTest {
     private val suite = DebugSuite(px, rounds = 0)
 
     @Before fun on() { GpuFx.inTests(true); GpuFast.set(false, false); LayerCache.clear() }
-    @After fun off() { GpuFx.inTests(false); GpuFast.set(false, false); FrameRenderer.minGpu = FrameRenderer.MIN_GPU }
+    @After fun off() { GpuFx.inTests(false); GpuFast.set(false, false); GpuFast.always = false; FrameRenderer.minGpu = FrameRenderer.MIN_GPU }
 
     private fun doc(t: EffectType) = suite.doc(
         Element(id = "s", kind = ElementKind.IMAGE, motion = MotionSettings(wobble = Fx(true, 0.5f, 2), spin = Fx(true, 0.3f, 1)), mods = listOf(Effect.create(t))),
@@ -66,10 +66,34 @@ class GpuDrawTest {
     }
 
     @Test fun effectsOfSeveralPasses() {
-        GpuFast.set(true, true)
+        GpuFast.set(true, true); GpuFast.always = true
         // (Felt, Leather and the drips have a grain of their own there)
         for (t in listOf(EffectType.ENAMEL_PIN, EffectType.SNOW_PILE, EffectType.INFLATE, EffectType.GOOEY)) same(t)
         for (t in listOf(EffectType.FELT, EffectType.STENCIL_SPRAY, EffectType.LEATHER)) same(t, 7f)
+    }
+
+    /** What is slower with the passes is drawn as without them. */
+    @Test fun theFasterWayIsKept() {
+        for (t in listOf(EffectType.GOLD, EffectType.GUMMY, EffectType.FRAYED_EDGES, EffectType.STENCIL_SPRAY, EffectType.ANAMORPHIC)) {
+            GpuFast.set(true, false); val old = frames(t, true)
+            GpuFast.set(true, true); val now = frames(t, true)
+            for (i in old.indices) assertTrue("$t", old[i].sameAs(now[i]))
+        }
+        assertTrue(GpuFast.passesFor(EffectType.ANAMORPHIC, 1024) && GpuFast.passesFor(EffectType.SNOW_PILE, 200))
+    }
+
+    /** The picture with bright spots makes something shine, the same on both ways (but for the bokeh's random twinkling). */
+    @Test fun whatShines() {
+        for (t in listOf(EffectType.ANAMORPHIC, EffectType.SHAPED_BOKEH)) {
+            val d0 = doc(t).updateElement("s") { it.copy(mods = listOf(suite.shown(t))) }
+            fun draw(d: com.subspace.stickerlab.data.AnimDoc) = FrameRenderer(px).render(suite.shining, d, 5, 12)
+            GpuFast.set(true, false); val old = draw(d0); val bare = draw(d0.updateElement("s") { it.copy(mods = emptyList()) })
+            GpuFast.set(true, true); GpuFast.always = true; val now = draw(d0); GpuFast.always = false
+            System.getenv("SHEET_DIR")?.let { dir -> listOf("bare" to bare, "old" to old, "now" to now).forEach { (n, b) -> java.io.File(dir, "shine_${t}_$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
+            println("$t: ${differ(bare, now)} shown, ${differ(old, now)} off")
+            assertTrue("$t shows nothing", differ(bare, now) > 0.5f)
+            assertTrue("$t", differ(old, now) < 1f)
+        }
     }
 
     @Test fun numbersKeptInColors() {
@@ -99,7 +123,7 @@ class GpuDrawTest {
     /** An effect that fails is left out of the frame without a word. */
     @Test fun noEffectFails() {
         FrameRenderer.minGpu = 48
-        GpuFast.set(true, true); GpuFast.ends = true
+        GpuFast.set(true, true); GpuFast.ends = true; GpuFast.always = true
         val wrong = ArrayList<String>()
         val r = FrameRenderer(48)
         for (t in EffectType.entries) {

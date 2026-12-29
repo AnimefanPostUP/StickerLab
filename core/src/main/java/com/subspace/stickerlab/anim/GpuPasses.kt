@@ -117,7 +117,7 @@ float blurLum(float x, float y, float r, float wtd) {
                 return Effects.Out.DRAWN
             }
             GpuPassesEdges.OUTLINED[type]?.let { return drawDist(fx, type, it, g, c) }
-            EXTRA_DIST[type]?.let { d -> drawRelief(fx, type, d, g, c)?.let { return it } }
+            if (GpuFast.passesFor(type, maxOf(g.w, g.h))) EXTRA_DIST[type]?.let { d -> drawRelief(fx, type, d, g, c)?.let { return it } }
         }
         // (too wide a smoothing for the taps of one pass)
         else EXTRA_DIST[type]?.takeIf { it.soft != null }?.let { d -> drawRelief(fx, type, d, g, c)?.let { return it } }

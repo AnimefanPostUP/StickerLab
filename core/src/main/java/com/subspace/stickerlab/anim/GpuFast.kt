@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.anim
 
+import com.subspace.stickerlab.data.EffectType
+
 /**
  * Newer, shorter ways through the graphics chip. Off until switched on in Settings; Settings →
  * Debug › Speedups compares each with and without, whatever the settings. Two settings,
@@ -39,6 +41,20 @@ object GpuFast {
     @Volatile var copies = false
     /** Neon edges, Relight and the effects of [GpuChains] are drawn by shaders instead of on the CPU, and the materials get a finer surface ([GpuPassesEdges]). */
     @Volatile var passes = false
+    /** [passes] also where the way before it is the faster one ([older]). Only to compare them (Settings → Debug). */
+    @Volatile var always = false
+
+    /**
+     * Effects a phone (Adreno 750) drew slower with [passes] in every comparison, or nearly: Gold 31 → 37 ms at 1024 px,
+     * Frayed edges 6.7 → 8.4 at 400. At every size, though only Gold was measured at 1024 px: the random parts of two of
+     * them fall elsewhere each way, so a preview would not show what an export draws.
+     */
+    private val OLDER = setOf(EffectType.GOLD, EffectType.GUMMY, EffectType.FRAYED_EDGES, EffectType.STENCIL_SPRAY)
+
+    /** Is [type] drawn the way before [passes] in a picture [px] wide? (Anamorphic streaks, the same picture either way, only in small ones.) */
+    fun older(type: EffectType, px: Int) = type in OLDER || type == EffectType.ANAMORPHIC && px < 700
+
+    fun passesFor(type: EffectType, px: Int) = passes && (always || !older(type, px))
     /** Color effects one after the other are drawn by one shader ([GpuFuse]). */
     @Volatile var fuse = false
     /** A distance search is used again by later effects of a stack as long as the outline stays ([GpuDistance.pack]). */
@@ -71,5 +87,5 @@ object GpuFast {
     }
 
     /** Behind a kept layer's key: a layer drawn one way is not taken for the other. */
-    val keyMark get() = (if (textures || mesh || sheets || light || copies || passes || fuse || share || ends) "|approx" else "") + if (tendrils) "" else "|cpu"
+    val keyMark get() = (if (textures || mesh || sheets || light || copies || passes || fuse || share || ends) (if (always) "|always" else "|approx") else "") + if (tendrils) "" else "|cpu"
 }
