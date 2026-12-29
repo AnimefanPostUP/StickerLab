@@ -5,6 +5,8 @@ import com.subspace.stickerlab.data.squishNow
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Grid4x4
 import androidx.compose.material.icons.filled.Tune
@@ -30,11 +32,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,6 +77,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -98,8 +101,8 @@ import com.subspace.stickerlab.data.MotionSpecs
 import com.subspace.stickerlab.data.BoneSystem
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.CompactToggle
+import com.subspace.stickerlab.ui.common.EditorSquare
 import com.subspace.stickerlab.ui.common.HoverPanel
-import com.subspace.stickerlab.ui.common.SegmentedBar
 import kotlin.math.roundToInt
 
 /** The test animations of the split view ("own" = the element's own motion). */
@@ -113,8 +116,8 @@ private val PLUS_YELLOW = Color(0xFFF9A825)
 private val MINUS_RED = Color(0xFFC62828)
 
 /**
- * The Bone Editor: the element with the bones on its own (the scene optional), still. The tools sit in a
- * narrow rail on one side (modes on top, then the mode's tools, then its sliders, upright);
+ * The Bone Editor: the element with the bones on its own (the scene optional), still. The tools are at the left, a color per
+ * group ([BoneToolBar]); what the picked one can be set to sits in a narrow rail at the right (its options, then its sliders, upright);
  * lock, bones and settings at the top right; with the bone system unlocked a handle at the bottom
  * right drags the element and lets its bones swing (live physics, back when let go). The
  * split view plays the element with a test motion above the bone system (own zoom and pan each).
@@ -160,6 +163,7 @@ fun BoneEditor(
     val landscape = LocalLandscape.current
     Box(modifier.fillMaxSize().onGloballyPositioned { rootPos = it.positionInRoot() }) {
         Row(Modifier.fillMaxSize()) {
+            BoneToolBar(tool, vm)
             val rail: @Composable () -> Unit = {
                 BoneRail(
                     tool, el, limit, trashHot, vm,
@@ -181,7 +185,6 @@ fun BoneEditor(
                     onSizePreview = { sizeHeld = it },
                 )
             }
-            if (!prefs.boneToolsRight) rail()
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 val animating = tool.mode == BoneMode.ANIMATE
                 val split = prefs.boneSplit && !animating
@@ -211,6 +214,7 @@ fun BoneEditor(
                         },
                         onFrameRect = { frameRoot = it },
                         showBones = bonesShown(prefs, tool.mode),
+                        boneOpacity = prefs.boneEditorOpacity,
                         unlocked = true, view = editView, onView = { editView = it },
                         onTap = {}, onPick = { _, _ -> },
                         shift = physShift,
@@ -235,7 +239,7 @@ fun BoneEditor(
                 }
                 if (animating) BoneTimeline(tool, el, ui.doc, vm)
             }
-            if (prefs.boneToolsRight) rail()
+            rail()
         }
         jointGhost?.let { g ->
             Box(
@@ -325,11 +329,11 @@ private fun PhysicsKnob(vm: EditorViewModel, frameWidth: Float, modifier: Modifi
 @Composable
 private fun ModeHint(tool: BoneTool, boneSystem: BoneSystem, modifier: Modifier) {
     val text = when (tool.mode.takeUnless { tool.multi && tool.picks }) {
-        null -> if (tool.mode == BoneMode.PARTS) "Tap areas to pick them or let them go. The sliders set all picked ones." else "Tap bones to pick them or let them go. The sliders set all picked ones."
+        null -> if (tool.mode == BoneMode.PARTS) "Tap areas to pick them or let them go. The sliders set all picked ones." else "Tap bones to pick them or let them go; hold one and drag along connected ones to pick them all."
         BoneMode.BONES -> "Tap empty room for a joint (joined to the selected one). Touch a joint and drag to nudge it (slower than the finger); onto − to delete it. Hold a bone to pick several."
         BoneMode.CUT -> if (tool.connect) "Drag from joint to joint (or tap one, then the other) for a new bone." else "Swipe across bones to cut them."
         BoneMode.BRUSH -> if (tool.lasso) "Draw a line around bones to change them all at once." else "Paint over the bones."
-        BoneMode.WIRE -> if (tool.bone == null) "Tap a bone to edit it; hold one to pick several." else "Set the bone's values on the side."
+        BoneMode.WIRE -> if (tool.bone == null) "Tap a bone to edit it. Hold one to pick several, and drag on along connected ones." else "Set the bone's values on the side."
         BoneMode.WEIGHT -> if (!boneSystem.weightsOn) "Painted weights are off: switch them on at the side."
         else if (tool.lasso) when (tool.lassoOp) {
             com.subspace.stickerlab.anim.LassoOp.PIECE -> "Draw around a part to make it stiff: it moves as one piece with the bone that carries most of it."
@@ -338,7 +342,8 @@ private fun ModeHint(tool: BoneTool, boneSystem: BoneSystem, modifier: Modifier)
         }
         else "Tap a bone to pick it, then paint where it carries the picture."
         BoneMode.PARTS -> when {
-            tool.areaDraw == AreaDraw.NEW || (tool.areaDraw == AreaDraw.ADD && tool.part == null) -> "Draw around a part that should be less soft. Tap an area to pick it, hold it to pick several."
+            (tool.areaDraw == AreaDraw.NEW && (tool.multi || tool.part == null)) || (tool.areaDraw == AreaDraw.ADD && tool.part == null) -> "Draw around a part that should be less soft. Tap an area to pick it, hold it to pick several."
+            tool.areaDraw == AreaDraw.NEW && !tool.multi && tool.part != null -> "Drag the outline's points and the two handles of the picked one. Or draw around another part."
             tool.part == null -> "Tap an area to pick it, then draw around what to take away."
             tool.areaDraw == AreaDraw.ADD -> "Draw around what else belongs to the picked area."
             else -> "Draw around what to take away from the picked area."
@@ -415,10 +420,10 @@ private fun ColumnScope.BoneSettings(prefs: AppSettings, vm: EditorViewModel, do
     CompactToggle("Show the scene around it", prefs.boneShowScene) { v -> vm.appPrefs.update { it.copy(boneShowScene = v) } }
     CompactToggle("Hide its children", prefs.boneHideChildren) { v -> vm.appPrefs.update { it.copy(boneHideChildren = v) } }
     CompactToggle("Show the bones (in Bones mode they always show)", prefs.boneShowBones) { v -> vm.appPrefs.update { it.copy(boneShowBones = v) } }
-    Text("Tools", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
-    SegmentedBar(listOf("Left side", "Right side"), if (prefs.boneToolsRight) 1 else 0, Modifier.fillMaxWidth()) { i ->
-        vm.appPrefs.update { it.copy(boneToolsRight = i == 1) }
-    }
+    CompactSlider(
+        "Bones opacity in this editor", prefs.boneEditorOpacity, 0.1f..1f, 1f, { v -> vm.appPrefs.update { it.copy(boneEditorOpacity = v) } }, {},
+        valueText = ::pct,
+    )
     CompactSlider(
         "Playback speed", prefs.boneSpeed, 0.25f..3f, 1f, { v -> vm.appPrefs.update { it.copy(boneSpeed = v) } }, {},
         valueText = { v -> "×%.2f".format(v) },
@@ -439,6 +444,42 @@ private fun ColumnScope.BoneSettings(prefs: AppSettings, vm: EditorViewModel, do
 /** Width of the side rail (like the mini hierarchy). */
 private val RAIL = 96.dp
 
+/** The tools of the bar, by what they are for: the bones themselves, their values, the picture on them, physics. */
+private val TOOL_GROUPS = listOf(
+    Color(0xFFFFB300) to listOf(BoneMode.BONES, BoneMode.CUT),
+    Color(0xFF66BB6A) to listOf(BoneMode.BRUSH, BoneMode.WIRE),
+    Color(0xFFEC6BB0) to listOf(BoneMode.PARTS, BoneMode.SPLIT, BoneMode.WEIGHT),
+    Color(0xFF29B6F6) to listOf(BoneMode.GRID),
+)
+
+/** The tools, one below the other (they scroll where height is short); Animate, an editor of its own, on top. */
+@Composable
+private fun BoneToolBar(tool: BoneTool, vm: EditorViewModel) {
+    Column(
+        Modifier.width(52.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .verticalScroll(rememberScrollState()).padding(horizontal = 2.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        EditorSquare(BoneMode.ANIMATE.label, Icons.Filled.Animation, tool.mode == BoneMode.ANIMATE) { vm.setBoneTool { it.copy(mode = BoneMode.ANIMATE) } }
+        TOOL_GROUPS.forEach { (color, group) ->
+            Column(
+                Modifier.clip(RoundedCornerShape(16.dp)).background(color.copy(alpha = 0.10f)).border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(16.dp)).padding(3.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                group.forEach { m -> ModeButton(modeIcon(m), m.label, tool.mode == m, color) { vm.setBoneTool { it.copy(mode = m) } } }
+            }
+        }
+    }
+}
+
+private fun modeIcon(m: BoneMode): ImageVector = when (m) {
+    BoneMode.BONES -> Icons.Filled.AccountTree; BoneMode.CUT -> Icons.Filled.Cable
+    BoneMode.BRUSH -> Icons.Filled.Brush; BoneMode.WIRE -> Icons.Filled.Tune
+    BoneMode.WEIGHT -> Icons.Filled.Gradient; BoneMode.ANIMATE -> Icons.Filled.Animation
+    BoneMode.PARTS -> Icons.Filled.Gesture; BoneMode.SPLIT -> Icons.Filled.ContentCut
+    BoneMode.GRID -> Icons.Filled.Grid4x4
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BoneRail(
@@ -455,40 +496,25 @@ private fun BoneRail(
 ) {
     val onTool: ((BoneTool) -> BoneTool) -> Unit = vm::setBoneTool
     val boneSystem = el.boneSystem
-    val modes: @Composable () -> Unit = {
-        // building the bone system (Bones, Wire) | setting it up and moving it (two a row: an odd one out costs the tools a row)
-        listOf(listOf(BoneMode.BONES, BoneMode.CUT), listOf(BoneMode.BRUSH, BoneMode.WIRE, BoneMode.PARTS, BoneMode.SPLIT, BoneMode.WEIGHT, BoneMode.ANIMATE, BoneMode.GRID)).forEachIndexed { gi, group ->
-            if (gi > 0) HorizontalDivider(Modifier.padding(vertical = 2.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxItemsInEachRow = 2) {
-                group.forEach { m ->
-                    ModeButton(
-                        when (m) {
-                            BoneMode.BONES -> Icons.Filled.AccountTree; BoneMode.CUT -> Icons.Filled.Cable
-                            BoneMode.BRUSH -> Icons.Filled.Brush; BoneMode.WIRE -> Icons.Filled.Tune
-                            BoneMode.WEIGHT -> Icons.Filled.Gradient; BoneMode.ANIMATE -> Icons.Filled.Animation
-                            BoneMode.PARTS -> Icons.Filled.Gesture; BoneMode.SPLIT -> Icons.Filled.ContentCut
-                            BoneMode.GRID -> Icons.Filled.Grid4x4
-                        },
-                        m.label, tool.mode == m,
-                    ) { onTool { it.copy(mode = m) } }
-                }
-            }
+    val tools: @Composable (Modifier) -> Unit = { m ->
+        // (the areas scroll on their own, what is above them stays)
+        if (tool.mode == BoneMode.PARTS) Column(m.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            PartTools(tool, el, vm)
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) { AreaList(tool, el, vm) }
         }
-    }
-    val tools: @Composable ColumnScope.() -> Unit = {
         // the mode's tools (scroll when they do not fit)
-        Column(
-            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+        else Column(
+            m.fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             when (tool.mode) {
-                BoneMode.BONES -> if (tool.multi) WireTools(tool, boneSystem, limit, vm) else {
+                BoneMode.BONES -> if (tool.multi) WireTools(tool, boneSystem, vm) else {
                     BonesTools(tool, trashHot, vm, onJointDrag, onJointDrop, onJointTap, onTrashRect)
                     RailChoice("Show pull", Icons.Filled.Gradient, tool.showPull) { onTool { it.copy(showPull = !it.showPull) } }
                     GapsChoice(el, vm)
                 }
-                BoneMode.PARTS -> PartTools(tool, el, vm)
+                BoneMode.PARTS -> {}
                 BoneMode.SPLIT -> CutTools(tool, el, vm)
                 BoneMode.GRID -> GridTools(el, vm)
                 BoneMode.CUT -> {
@@ -497,65 +523,84 @@ private fun BoneRail(
                 }
                 BoneMode.BRUSH -> {
                     BrushOrLasso(tool, vm)
-                    val channels = BrushChannel.entries.filter { it != BrushChannel.LIMIT || limit != null }
+                    // (which values are painted: the buttons at their sliders)
                     val painted = tool.brushChannels(limit != null)
-                    // tap = paint only this value; hold = paint it too (or not any more)
-                    channels.forEach { c ->
-                        RailChoice(
-                            c.label, null, c in painted, color = channelColor(c), holdMark = c == channels.first(),
-                            onLongClick = { onTool { it.toggleChannel(c, limit != null) } },
-                        ) { onTool { it.pickChannel(c) } }
-                    }
-                    if (painted.size > 1) Text("${painted.size} at once", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OpRow(BrushOp.entries.map { it.label }, tool.op.ordinal) { i -> onTool { it.copy(op = BrushOp.entries[i]) } }
                     if (tool.op == BrushOp.RELATIVE) PlusMinus(tool.more, if (painted == listOf(BrushChannel.SPRING)) PLUS_YELLOW else PLUS_GREEN) { v -> onTool { it.copy(more = v) } }
                 }
-                BoneMode.WIRE -> WireTools(tool, boneSystem, limit, vm)
+                BoneMode.WIRE -> WireTools(tool, boneSystem, vm)
                 BoneMode.WEIGHT -> WeightTools(tool, el, vm)
                 BoneMode.ANIMATE -> AnimateTools(tool, boneSystem, vm)
             }
         }
-        // the mode's sliders, upright: two per row, rows added as needed (see [railRows])
-        val sliders = sliderSet(tool, boneSystem, limit, vm, onSizePreview, el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.EffectType.BEND })
-        if (sliders.isNotEmpty()) {
-            val rows = railRows(sliders.size)
-            val cols = rows.maxOf { it.size }.coerceAtLeast(2)
-            Column(
-                Modifier.fillMaxWidth().weight(if (rows.size > 1) 2f else 1.3f).padding(top = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                rows.forEach { row ->
-                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        row.forEach { i ->
-                            val sp = sliders[i]
-                            VerticalSlider(sp.label, sp.value, sp.range, sp.color, sp.onChange, sp.onDone, Modifier.weight(1f).fillMaxHeight(), sp.pic, sp.others, sp.text)
+    }
+    // the mode's sliders, upright: two per row, rows added as needed (see [railRows]); the on / off buttons lie between the rows
+    val list = sliderSet(tool, boneSystem, limit, vm, onSizePreview, el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.EffectType.BEND })
+    val sliders: @Composable (Modifier) -> Unit = { m ->
+        val rows = railRows(list.size)
+        val cols = rows.maxOf { it.size }.coerceAtLeast(2)
+        Column(m.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            rows.forEachIndexed { r, row ->
+                val below = r == 0 && rows.size > 1
+                val buttons = row.any { list[it].on != null }
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    row.forEach { i ->
+                        val sp = list[i]
+                        Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (buttons && !below) SliderSwitch(sp)
+                            VerticalSlider(
+                                sp.label, sp.value, sp.range, sp.color, sp.onChange, sp.onDone,
+                                Modifier.weight(1f).fillMaxWidth().alpha(if (!sp.enabled) 0.3f else if (sp.idle) 0.5f else 1f), sp.pic, sp.others, sp.enabled, sp.text,
+                            )
+                            if (buttons && below) SliderSwitch(sp)
                         }
-                        // empty slots keep the columns where they are
-                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                     }
+                    // empty slots keep the columns where they are
+                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
     }
     val rail = Modifier.fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 4.dp, vertical = 6.dp)
-    // the modes on top; in landscape, where height is short, beside the tools
-    if (LocalLandscape.current) Row(Modifier.width(RAIL * 2).then(rail), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(
-            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) { modes() }
-        Column(
-            Modifier.weight(1f).fillMaxHeight(),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp), content = tools,
-        )
-    } else Column(
-        Modifier.width(RAIL).then(rail),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    // the options on top; in landscape, where height is short, beside the sliders
+    if (LocalLandscape.current && list.isNotEmpty()) Row(Modifier.width(RAIL * 2).then(rail), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        tools(Modifier.weight(1f).fillMaxHeight())
+        sliders(Modifier.weight(1f).fillMaxHeight())
+    } else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.width(RAIL).then(rail)) {
+        // the sliders get what the options leave, most of the height; under the areas always half of it
+        val most = if (list.isEmpty()) maxHeight else maxHeight * 0.42f
+        val half = maxHeight * 0.5f
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            tools(if (tool.mode == BoneMode.PARTS) Modifier.height(half) else Modifier.heightIn(max = most))
+            if (list.isNotEmpty()) sliders(Modifier.weight(1f))
+        }
+    }
+}
+
+/** How much of its column a slider of the rail and its button take. */
+private const val SLIM = 0.7f
+
+/** The on / off button at a slider, in its color; nothing (but its room) at one that is always on. */
+@Composable
+private fun SliderSwitch(s: RailSlider) {
+    val on = s.on
+    Box(
+        Modifier.fillMaxWidth().height(24.dp)
+            .then(if (on == null) Modifier else Modifier.clickable(enabled = s.enabled, onClickLabel = "${s.label} ${if (on) "off" else "on"}", onClick = s.onToggle)),
+        contentAlignment = Alignment.Center,
     ) {
-        modes()
-        HorizontalDivider(Modifier.padding(vertical = 2.dp))
-        tools()
+        if (on == null) return@Box
+        val shape = RoundedCornerShape(6.dp)
+        Box(
+            Modifier.fillMaxWidth(SLIM).height(18.dp).alpha(if (s.enabled) 1f else 0.3f).clip(shape)
+                .background(if (on) s.color else Color.Transparent).border(1.dp, if (on) s.color else MaterialTheme.colorScheme.outline, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.PowerSettingsNew, "${s.label} is ${if (on) "on" else "off"}", Modifier.size(12.dp),
+                tint = if (!on) MaterialTheme.colorScheme.onSurfaceVariant else if (s.color.luminance() > 0.4f) Color.Black else Color.White,
+            )
+        }
     }
 }
 
@@ -579,7 +624,14 @@ private class RailSlider(
     val onChange: (Float) -> Unit, val onDone: () -> Unit, val text: (Float) -> String,
     /** What it does, drawn inside; the values of the others picked with it. */
     val pic: SliderPic, val others: List<Float> = emptyList(),
-)
+    /** Its button: on or off (null = none), and what a tap on it does. */
+    val on: Boolean? = null, val onToggle: () -> Unit = {},
+    /** Faint, as it does nothing right now (moving it makes it count); not [enabled]: there is nothing it could set. */
+    val idle: Boolean = false, val enabled: Boolean = true,
+) {
+    fun with(on: Boolean? = this.on, onToggle: () -> Unit = this.onToggle, idle: Boolean = this.idle, enabled: Boolean = this.enabled) =
+        RailSlider(label, value, range, color, onChange, onDone, text, pic, others, on, onToggle, idle, enabled)
+}
 
 private fun pct(v: Float) = "%.0f%%".format(v * 100)
 
@@ -590,90 +642,106 @@ private fun sliderSet(tool: BoneTool, boneSystem: BoneSystem, limit: Float?, vm:
     val grid = com.subspace.stickerlab.anim.GridPhysics.on(bend)
     val onTool: ((BoneTool) -> BoneTool) -> Unit = vm::setBoneTool
     val accent = MaterialTheme.colorScheme.primary
-    // Set: the value painted, named and colored as what it is
-    fun brush(target: Boolean, targetLo: Float, name: String, color: Color, extra: List<RailSlider> = emptyList()) = listOfNotNull(
-        RailSlider("Str", tool.strength, 0.05f..1f, accent, { v -> onTool { it.copy(strength = v) } }, {}, ::pct, SliderPic.STRENGTH),
-        if (tool.lasso) null else RailSlider(
-            "Size", tool.radius, 0.02f..0.25f, Color(0xFF26A69A),
-            { v -> onSizePreview(true); onTool { it.copy(radius = v) } }, { onSizePreview(false) },
-            { v -> "%.0f".format(v * 100) }, SliderPic.SIZE,
-        ),
-        if (target) RailSlider(name, tool.target, targetLo..1f, color, { v -> onTool { it.copy(target = v) } }, {}, ::pct, SliderPic.SHARE) else null,
-    ) + extra
+    // off = [none], the value at which it does nothing; on again = what it was before ([back] when that is not known)
+    val kept = remember { HashMap<String, Float>() }
+    fun RailSlider.switched(of: String, none: Float, back: Float): RailSlider {
+        val on = kotlin.math.abs(value - none) > 1e-3f
+        val key = "$of/$label"
+        return with(on = on, onToggle = { if (on) { kept[key] = value; onChange(none) } else onChange(kept[key] ?: back); onDone() })
+    }
+    val strength = RailSlider("Str", tool.strength, 0.05f..1f, accent, { v -> onTool { it.copy(strength = v) } }, {}, ::pct, SliderPic.STRENGTH)
+    val brushSize = RailSlider(
+        "Size", tool.radius, 0.02f..0.25f, Color(0xFF26A69A),
+        { v -> onSizePreview(true); onTool { it.copy(radius = v) } }, { onSizePreview(false) },
+        { v -> "%.0f".format(v * 100) }, SliderPic.SIZE,
+        // (a lasso has none)
+        enabled = !tool.lasso,
+    )
     return when (if (tool.picksBones) BoneMode.WIRE else tool.mode) {
         BoneMode.BRUSH -> {
-            val chs = tool.brushChannels(limit != null)
-            // Set: one target slider per painted value, named and colored as that value
-            val targets = if (tool.op != BrushOp.SET) emptyList() else chs.map { c ->
+            val painted = tool.brushChannels(limit != null)
+            // every value of a bone: painted or not by its button; where to, once it is set (moving it means that)
+            listOf(strength, brushSize) + BrushChannel.entries.filter { it != BrushChannel.LIMIT || limit != null }.map { c ->
                 RailSlider(
                     channelShort(c), tool.targetOf(c), (if (c == BrushChannel.LIMIT) 0.05f else 0f)..1f, channelColor(c),
-                    { v -> onTool { it.copy(targets = it.targets + (c to v)) } }, {}, ::pct, channelPic(c),
+                    { v -> onTool { it.copy(targets = it.targets + (c to v), op = BrushOp.SET) } }, {}, ::pct, channelPic(c),
+                    on = c in painted, onToggle = { onTool { it.toggleChannel(c, limit != null) } }, idle = tool.op != BrushOp.SET || c !in painted,
                 )
             }
-            brush(false, 0f, "", Color.Unspecified, targets)
         }
-        BoneMode.WEIGHT -> if (boneSystem.weightsOn) {
-            val bone = boneSystem.carrier(tool.weightBone) ?: ""
-            val cut = if (!tool.visibleOnly) emptyList() else listOf(RailSlider("Alpha", tool.cutAt, 0.02f..0.95f, Color(0xFFAB47BC), { v -> onTool { it.copy(cutAt = v) } }, {}, ::pct, SliderPic.ALPHA))
-            if (tool.lasso) listOf(RailSlider("Amount", tool.lassoAmount, 0.05f..1f, accent, { v -> onTool { it.copy(lassoAmount = v) } }, {}, ::pct, SliderPic.SHARE)) + cut
-            else brush(tool.weightOp == WeightOp.SET, 0f, "Weight", Color(boneSystem.colorOf(bone)), cut)
-        } else emptyList()
-        BoneMode.WIRE -> {
-            val b = boneSystem.bone(tool.bone) ?: return emptyList()
-            val picked = boneSystem.bones.filter { it.id in tool.bones }
-            fun slider(c: BrushChannel, from: Float, get: (com.subspace.stickerlab.data.Bone) -> Float?, set: (com.subspace.stickerlab.data.Bone, Float) -> com.subspace.stickerlab.data.Bone) = RailSlider(
-                channelShort(c), get(b) ?: limit ?: 1f, from..1f, channelColor(c), { v -> vm.editOneBone { set(it, v) } }, vm::commit, ::pct,
-                channelPic(c), picked.filter { it.id != b.id }.mapNotNull(get),
+        BoneMode.WEIGHT -> {
+            val alpha = RailSlider(
+                "Alpha", tool.cutAt, 0.02f..0.95f, Color(0xFFAB47BC), { v -> onTool { it.copy(cutAt = v) } }, {}, ::pct, SliderPic.ALPHA,
+                on = tool.visibleOnly, onToggle = { onTool { it.copy(visibleOnly = !it.visibleOnly) } }, idle = !tool.visibleOnly,
             )
-            listOfNotNull(
-                slider(BrushChannel.STIFFNESS, 0f, { it.stiffness }) { x, v -> x.copy(stiffness = v) },
-                slider(BrushChannel.SPRING, 0f, { it.spring }) { x, v -> x.copy(spring = v) },
-                slider(BrushChannel.STRETCH, 0f, { it.stretch }) { x, v -> x.copy(stretch = v, squish = x.squishNow) },
-                slider(BrushChannel.SQUISH, 0f, { it.squishNow }) { x, v -> x.copy(squish = v) },
-                // (only when all of them have a limit of their own)
-                if (limit != null && picked.all { it.limit != null }) slider(BrushChannel.LIMIT, 0.05f, { it.limit }) { x, v -> x.copy(limit = v) } else null,
+            val how = if (tool.lasso) listOf(RailSlider("Amount", tool.lassoAmount, 0.05f..1f, accent, { v -> onTool { it.copy(lassoAmount = v) } }, {}, ::pct, SliderPic.SHARE))
+            else listOf(
+                strength, brushSize,
+                RailSlider(
+                    "Weight", tool.target, 0f..1f, Color(boneSystem.colorOf(boneSystem.carrier(tool.weightBone) ?: "")),
+                    { v -> onTool { it.copy(target = v, weightOp = WeightOp.SET) } }, {}, ::pct, SliderPic.SHARE, idle = tool.weightOp != WeightOp.SET,
+                ),
+            )
+            (how + alpha).map { if (boneSystem.weightsOn) it else it.with(enabled = false) }
+        }
+        BoneMode.WIRE -> {
+            // (none picked: they show what a new bone has)
+            val b = boneSystem.bone(tool.bone)
+            val at = b ?: com.subspace.stickerlab.data.Bone("", "", "")
+            val picked = boneSystem.bones.filter { it.id in tool.bones }
+            fun slider(c: BrushChannel, from: Float) = RailSlider(
+                channelShort(c), boneValue(at, c) ?: limit ?: 1f, from..1f, channelColor(c), { v -> vm.tuneBones(c, v) }, vm::tuneDone, ::pct,
+                channelPic(c), picked.filter { it.id != at.id }.mapNotNull { boneValue(it, c) }, enabled = b != null,
+            )
+            val own = picked.isNotEmpty() && picked.all { it.limit != null }
+            listOf(BrushChannel.STIFFNESS, BrushChannel.SPRING, BrushChannel.STRETCH, BrushChannel.SQUISH).map { slider(it, 0f).switched(at.id, 0f, 0.5f) } + listOfNotNull(
+                // (off: the effect's limit holds)
+                if (limit == null) null else slider(BrushChannel.LIMIT, 0.05f).with(
+                    on = own, idle = !own, onToggle = { vm.editOneBone(live = false) { it.copy(limit = if (own) null else it.limit ?: limit) } },
+                ),
             )
         }
         BoneMode.ANIMATE -> {
-            val b = boneSystem.bone(tool.selectedBone) ?: return emptyList()
             val idx by vm.index.collectAsStateWithLifecycle()
             val tree = boneSystem.tree()
-            val i = tree.indexOfFirst { it.bone.id == b.id }
-            if (i < 0) return emptyList()
+            val id = boneSystem.bone(tool.selectedBone)?.id
+            val i = tree.indexOfFirst { it.bone.id == id }
             val t = vm.playTime(idx)
+            fun now(v: FloatArray) = v.getOrElse(i) { 0f }
             listOf(
-                RailSlider("Turn", boneSystem.anim.angles(tree, t)[i], -180f..180f, accent, { v -> vm.animSetHere(b.id, angle = v) }, vm::commit, { v -> "%.0f°".format(v) }, SliderPic.TURN),
-                RailSlider("Stretch", boneSystem.anim.stretches(tree, t)[i], com.subspace.stickerlab.anim.BoneDrag.MIN_STRETCH..com.subspace.stickerlab.anim.BoneDrag.MAX_STRETCH, Color(0xFF00C853), { v -> vm.animSetHere(b.id, stretch = v) }, vm::commit, ::pct, SliderPic.STRETCH),
+                RailSlider("Turn", now(boneSystem.anim.angles(tree, t)), -180f..180f, accent, { v -> id?.let { vm.animSetHere(it, angle = v) } }, vm::commit, { v -> "%.0f°".format(v) }, SliderPic.TURN, enabled = i >= 0),
+                RailSlider("Stretch", now(boneSystem.anim.stretches(tree, t)), com.subspace.stickerlab.anim.BoneDrag.MIN_STRETCH..com.subspace.stickerlab.anim.BoneDrag.MAX_STRETCH, Color(0xFF00C853), { v -> id?.let { vm.animSetHere(it, stretch = v) } }, vm::commit, ::pct, SliderPic.STRETCH, enabled = i >= 0),
             )
         }
         BoneMode.PARTS -> (boneSystem.parts.firstOrNull { it.id == tool.part } ?: tool.nextPart).let { at ->
             val rest = boneSystem.parts.filter { it.id in tool.parts && it.id != at.id }
-            fun slider(label: String, pic: SliderPic, get: (com.subspace.stickerlab.data.StiffPart) -> Float, range: ClosedFloatingPointRange<Float>, color: Color, text: (Float) -> String, set: (com.subspace.stickerlab.data.StiffPart, Float) -> com.subspace.stickerlab.data.StiffPart) =
-                RailSlider(label, get(at), range, color, { n -> vm.bonePart { p -> set(p, n) } }, vm::commit, text, pic, rest.map(get))
+            fun slider(label: String, pic: SliderPic, get: (com.subspace.stickerlab.data.StiffPart) -> Float, range: ClosedFloatingPointRange<Float>, color: Color, text: (Float) -> String, none: Float, back: Float, set: (com.subspace.stickerlab.data.StiffPart, Float) -> com.subspace.stickerlab.data.StiffPart) =
+                RailSlider(label, get(at), range, color, { n -> vm.bonePart { p -> set(p, n) } }, vm::commit, text, pic, rest.map(get)).switched(at.id, none, back)
             val shift = { v: Float -> "%+.2f".format(v) }
             if (tool.areaMotion) listOfNotNull(
-                slider("Floppy", SliderPic.FLOPPY, { it.floppy }, 0f..2f, accent, { "%.2f".format(it) }) { p, v -> p.copy(floppy = v) },
-                slider("Stiff", SliderPic.STIFF, { it.stiff }, -0.5f..0.5f, channelColor(BrushChannel.STIFFNESS), shift) { p, v -> p.copy(stiff = v) },
-                slider("Spring", SliderPic.SPRING, { it.spring }, -0.5f..0.5f, channelColor(BrushChannel.SPRING), shift) { p, v -> p.copy(spring = v) },
-                slider("Limit", SliderPic.LIMIT, { it.turn }, 0.05f..1f, channelColor(BrushChannel.LIMIT), ::pct) { p, v -> p.copy(turn = v) },
-                if (grid) slider("Hold", SliderPic.NET, { it.hold }, -0.5f..0.5f, NET_BLUE, shift) { p, v -> p.copy(hold = v) } else null,
+                slider("Floppy", SliderPic.FLOPPY, { it.floppy }, 0f..2f, accent, { "%.2f".format(it) }, 1f, 1.5f) { p, v -> p.copy(floppy = v) },
+                slider("Stiff", SliderPic.STIFF, { it.stiff }, -0.5f..0.5f, channelColor(BrushChannel.STIFFNESS), shift, 0f, 0.25f) { p, v -> p.copy(stiff = v) },
+                slider("Spring", SliderPic.SPRING, { it.spring }, -0.5f..0.5f, channelColor(BrushChannel.SPRING), shift, 0f, 0.25f) { p, v -> p.copy(spring = v) },
+                slider("Limit", SliderPic.LIMIT, { it.turn }, 0.05f..1f, channelColor(BrushChannel.LIMIT), ::pct, 1f, 0.5f) { p, v -> p.copy(turn = v) },
+                if (grid) slider("Hold", SliderPic.NET, { it.hold }, -0.5f..0.5f, NET_BLUE, shift, 0f, 0.25f) { p, v -> p.copy(hold = v) } else null,
             ) else listOfNotNull(
-                slider("Rigid", SliderPic.RIGID, { it.amount }, 0f..1f, channelColor(BrushChannel.STIFFNESS), ::pct) { p, v -> p.copy(amount = v) },
-                slider("Blend", SliderPic.BLEND, { it.blend }, 0f..1f, accent, ::pct) { p, v -> p.copy(blend = v) },
-                slider("Skin", SliderPic.SKIN, { it.skin }, 0f..1f, SKIN_PINK, ::pct) { p, v -> p.copy(skin = v) },
-                // (painted weights have no Smooth skin)
-                if (boneSystem.weightsOn) null else slider("Smooth", SliderPic.SMOOTH, { it.smooth ?: bendSmooth }, 0f..1f, channelColor(BrushChannel.STRETCH), ::pct) { p, v -> p.copy(smooth = v) },
+                slider("Rigid", SliderPic.RIGID, { it.amount }, 0f..1f, channelColor(BrushChannel.STIFFNESS), ::pct, 0f, 1f) { p, v -> p.copy(amount = v) },
+                slider("Blend", SliderPic.BLEND, { it.blend }, 0f..1f, accent, ::pct, 0f, com.subspace.stickerlab.data.StiffPart.BLEND) { p, v -> p.copy(blend = v) },
+                slider("Skin", SliderPic.SKIN, { it.skin }, 0f..1f, SKIN_PINK, ::pct, 0f, 0.5f) { p, v -> p.copy(skin = v) },
+                // (painted weights have no Smooth skin; off: the effect's)
+                if (boneSystem.weightsOn) null else slider("Smooth", SliderPic.SMOOTH, { it.smooth ?: bendSmooth }, 0f..1f, channelColor(BrushChannel.STRETCH), ::pct, 0f, 0.5f) { p, v -> p.copy(smooth = v) }
+                    .with(on = at.smooth != null, idle = at.smooth == null, onToggle = { vm.bonePart(live = false) { p -> p.copy(smooth = if (at.smooth != null) null else bendSmooth) } }),
             )
         }
-        BoneMode.GRID -> if (bend == null || !grid) emptyList() else {
-            fun slider(label: String, key: String, pic: SliderPic, color: Color) =
-                RailSlider(label, bend.p(key), 0f..1f, color, { v -> vm.setGrid(tool.elementId, key, v, live = true) }, vm::commit, ::pct, pic)
+        BoneMode.GRID -> if (bend == null) emptyList() else {
+            fun slider(label: String, key: String, pic: SliderPic, color: Color, back: Float) =
+                RailSlider(label, bend.p(key), 0f..1f, color, { v -> vm.setGrid(tool.elementId, key, v, live = true) }, vm::commit, ::pct, pic, enabled = grid).switched(tool.elementId, 0f, back)
             listOf(
-                slider("Hold", "gridHold", SliderPic.NET, NET_BLUE),
-                slider("Skin", "gridSkin", SliderPic.SKIN, SKIN_PINK),
-                slider("Squish", "gridSquish", SliderPic.SQUISH, channelColor(BrushChannel.SQUISH)),
-                slider("Bounce", "gridBounce", SliderPic.SPRING, channelColor(BrushChannel.SPRING)),
-                slider("Pull", "gridPull", SliderPic.FLOPPY, accent),
+                slider("Hold", "gridHold", SliderPic.NET, NET_BLUE, 0.4f),
+                slider("Skin", "gridSkin", SliderPic.SKIN, SKIN_PINK, 0.4f),
+                slider("Squish", "gridSquish", SliderPic.SQUISH, channelColor(BrushChannel.SQUISH), 0.5f),
+                slider("Bounce", "gridBounce", SliderPic.SPRING, channelColor(BrushChannel.SPRING), 0.6f),
+                slider("Pull", "gridPull", SliderPic.FLOPPY, accent, 0.5f),
             )
         }
         else -> emptyList()
@@ -710,17 +778,17 @@ private fun channelColor(c: BrushChannel) = when (c) {
     BrushChannel.LIMIT -> Color(0xFF26C6DA)
 }
 
-/** A mode switch: rounded, icon over a small label; filled while picked. */
+/** A tool of the bar: rounded, icon over a small label, in its group's [color]; filled while picked. */
 @Composable
-private fun ModeButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+private fun ModeButton(icon: ImageVector, label: String, selected: Boolean, color: Color, onClick: () -> Unit) {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val icons = if (selected) Color.Black.copy(alpha = 0.85f) else androidx.compose.ui.graphics.lerp(color, if (dark) Color.White else Color.Black, if (dark) 0.2f else 0.45f)
     Column(
-        Modifier.width(42.dp).height(44.dp).clip(RoundedCornerShape(14.dp)).background(bg).clickable(onClick = onClick),
+        Modifier.width(42.dp).height(44.dp).clip(RoundedCornerShape(13.dp)).background(if (selected) color else color.copy(alpha = 0.14f)).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, label, Modifier.size(18.dp), tint = fg)
-        Text(label, fontSize = 8.sp, lineHeight = 9.sp, color = fg, maxLines = 1)
+        Icon(icon, label, Modifier.size(18.dp), tint = icons)
+        Text(label, fontSize = 8.sp, lineHeight = 9.sp, color = if (selected) icons else MaterialTheme.colorScheme.onSurface, maxLines = 1)
     }
 }
 
@@ -867,8 +935,7 @@ private fun GapsChoice(el: Element, vm: EditorViewModel) {
     RailChoice("Cut at gaps", Icons.Filled.ContentCut, on) { vm.setBoneGaps(el.id, !on) }
 }
 
-/** Lasso mode: what a line does (new area / add / remove), then the areas in their colors; the picked one's stiffness is the slider below. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+/** Lasso mode: what a line does (new area / add / remove), which sliders show, what is done to all the picked ones. */
 @Composable
 private fun PartTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
     val scheme = MaterialTheme.colorScheme
@@ -911,11 +978,18 @@ private fun PartTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
         if (tool.parts.isNotEmpty()) RailChoice("${tool.parts.size}", Icons.Filled.Delete, false, says = "Delete ${tool.parts.size} areas", modifier = Modifier.weight(1f)) { vm.deleteBoneParts(tool.parts) }
     }
     Text(if (el.boneSystem.parts.isEmpty()) "No areas yet" else "Areas", fontSize = 9.sp, color = scheme.onSurfaceVariant)
+}
+
+/** The areas in their colors: a tap picks one, holding it several. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun AreaList(tool: BoneTool, el: Element, vm: EditorViewModel) {
+    val scheme = MaterialTheme.colorScheme
     el.boneSystem.parts.forEach { p ->
         val on = p.id in tool.parts
         val color = Color(p.color)
         Row(
-            Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(8.dp)).background(if (on) color.copy(alpha = 0.3f) else Color.Transparent)
+            Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(8.dp)).background(if (on) color.copy(alpha = 0.3f) else Color.Transparent)
                 .border(if (on) 2.5.dp else 1.5.dp, color, RoundedCornerShape(8.dp))
                 // tap: this one (or not any more); hold: several
                 .combinedClickable(
@@ -972,10 +1046,11 @@ private fun CutTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
 @Composable
 private fun PickAll(all: Boolean, onPick: (Boolean) -> Unit) = RailChoice(if (all) "Pick none" else "Pick all", null, false) { onPick(!all) }
 
-/** Tune mode: the picked bones (their sliders are below), cut them, limits of their own. */
+/** Tune mode: the picked bones (their sliders are below), cut them, whether those joined to them follow ([BoneTool.spread]). */
 @Composable
-private fun WireTools(tool: BoneTool, boneSystem: BoneSystem, limit: Float?, vm: EditorViewModel) {
+private fun WireTools(tool: BoneTool, boneSystem: BoneSystem, vm: EditorViewModel) {
     if (tool.multi) PickAll(boneSystem.bones.isNotEmpty() && tool.bones.size == boneSystem.bones.size) { all -> vm.setBoneTool { it.copy(pickedBones = if (all) boneSystem.bones.map { b -> b.id }.toSet() else emptySet()) } }
+    RailChoice("Spread", Icons.Filled.Hub, tool.spread, says = "The bones connected to it change in part too") { vm.setBoneTool { it.copy(spread = !it.spread) } }
     val b = boneSystem.bone(tool.bone)
     if (b == null) { Text(if (tool.multi) "Tap bones" else "Tap a bone", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center); return }
     val picked = boneSystem.bones.filter { it.id in tool.bones }
@@ -984,12 +1059,6 @@ private fun WireTools(tool: BoneTool, boneSystem: BoneSystem, limit: Float?, vm:
     val free = picked.all { it.weightless }
     RailChoice("Weightless", null, free, says = if (free) "Weightless: only joins other bones" else "Make it only join other bones, without carrying the picture") {
         vm.setWeightless(tool.elementId, tool.bones, !free)
-    }
-    if (limit != null) {
-        val own = picked.all { it.limit != null }
-        RailChoice(if (own) "Own limit" else "Effect limit", null, own) {
-            vm.editOneBone(live = false) { it.copy(limit = if (own) null else it.limit ?: limit) }
-        }
     }
 }
 
@@ -1067,7 +1136,6 @@ private fun WeightTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
         Text("Falloff", Modifier.padding(start = 5.dp), fontSize = 10.sp, maxLines = 1, color = ink)
     }
     if (!tool.lasso && tool.weightOp == WeightOp.ADD) PlusMinus(tool.more, PLUS_GREEN) { v -> vm.setBoneTool { it.copy(more = v) } }
-    RailChoice("Stop at alpha", null, tool.visibleOnly) { vm.setBoneTool { it.copy(visibleOnly = !it.visibleOnly) } }
     RailChoice("Bone colors", null, tool.boneColors) { vm.setBoneTool { it.copy(boneColors = !it.boneColors) } }
     RailChoice("Cut at gaps", Icons.Filled.ContentCut, false) { vm.cutWeightsAtGaps() }
     // the bone painted: the body first, then every bone in its color
@@ -1107,6 +1175,7 @@ fun VerticalSlider(
     modifier: Modifier = Modifier,
     /** What it does, shown inside it ([sliderInside]); null = plain. [others] = values marked beside its own. */
     pic: SliderPic? = null, others: List<Float> = emptyList(),
+    enabled: Boolean = true,
     valueText: (Float) -> String = { "%.2f".format(it) },
 ) {
     val change by rememberUpdatedState(onChange)
@@ -1115,11 +1184,11 @@ fun VerticalSlider(
     val frac = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, fontSize = 9.sp, maxLines = 1, softWrap = false, letterSpacing = (-0.2).sp, overflow = androidx.compose.ui.text.style.TextOverflow.Visible, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // (touched anywhere in its column, also beside a slim one)
         Box(
-            Modifier.weight(1f).then(if (pic == null) Modifier.width(22.dp) else Modifier.fillMaxWidth().widthIn(max = 34.dp)).padding(vertical = 2.dp).clip(RoundedCornerShape(if (pic == null) 11.dp else 8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .then(if (pic == null) Modifier else Modifier.border(1.dp, androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.outlineVariant, color, 0.5f), RoundedCornerShape(8.dp)))
-                .pointerInput(Unit) {
+            Modifier.weight(1f).then(if (pic == null) Modifier.width(22.dp) else Modifier.fillMaxWidth()).padding(vertical = 2.dp)
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
                     fun set(y: Float) {
                         val f = (1f - y / size.height).coerceIn(0f, 1f)
                         change(r.start + (r.endInclusive - r.start) * f)
@@ -1138,13 +1207,20 @@ fun VerticalSlider(
                         done()
                     }
                 },
+            contentAlignment = Alignment.Center,
         ) {
-            if (pic == null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(frac).background(color.copy(alpha = 0.85f)))
-            else {
-                val dim = MaterialTheme.colorScheme.surface; val mark = MaterialTheme.colorScheme.onSurface
-                fun part(v: Float) = ((v - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    sliderInside(pic, frac, if (range.start < 0f) part(0f) else 0f, color, others.map(::part), dim, mark)
+            val shape = RoundedCornerShape(if (pic == null) 11.dp else 7.dp)
+            Box(
+                Modifier.fillMaxHeight().fillMaxWidth(if (pic == null) 1f else SLIM).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+                    .then(if (pic == null) Modifier else Modifier.border(1.dp, androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.outlineVariant, color, 0.5f), shape)),
+            ) {
+                if (pic == null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(frac).background(color.copy(alpha = 0.85f)))
+                else {
+                    val dim = MaterialTheme.colorScheme.surface; val mark = MaterialTheme.colorScheme.onSurface
+                    fun part(v: Float) = ((v - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        sliderInside(pic, frac, if (range.start < 0f) part(0f) else 0f, color, others.map(::part), dim, mark)
+                    }
                 }
             }
         }

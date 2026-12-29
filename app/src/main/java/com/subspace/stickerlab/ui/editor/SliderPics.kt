@@ -18,7 +18,7 @@ import kotlin.math.sin
 enum class SliderPic {
     /** A brush's strength (faint to solid) and size (a wedge). */
     STRENGTH, SIZE,
-    /** A bone: swaying to straight, straight to a coil, short dashes to long ones, slim blocks to flat ones, a fan opening, a hand turning. */
+    /** A bone: swaying to straight, straight to a coil, a rubber band pulled thin, slim blocks to flat ones, a fan opening, a hand turning. */
     STIFF, SPRING, STRETCH, SQUISH, LIMIT, TURN,
     /** A share of something (weight, amount): filled from the side; an opacity over the checkerboard. */
     SHARE, ALPHA,
@@ -56,12 +56,14 @@ private fun DrawScope.track(pic: SliderPic, accent: Color) {
         }
         SliderPic.SPRING -> drawPath(up { f -> f * 0.95f * sin(f * len / 11f * TAU) }, ink, style = pen)
         SliderPic.STRETCH -> {
-            var at = 0f
-            while (at < tall) {
-                val f = at / tall; val long = (3f + 24f * f) * d
-                drawLine(ink, Offset(mid, tall - at - 2f * d), Offset(mid, tall - at - long), (6f - 3f * f) * d, StrokeCap.Round)
-                at += long + 5f * d
-            }
+            // a rubber band pulled long: wide where it is held, thin in the middle
+            fun half(f: Float) = mid * (0.07f + 0.7f * abs(2f * f - 1f).let { it * it * it })
+            val n = (tall / (1.5f * d)).toInt().coerceAtLeast(8)
+            drawPath(Path().apply {
+                for (i in 0..n) (i / n.toFloat()).let { f -> if (i == 0) moveTo(mid - half(f), y(f)) else lineTo(mid - half(f), y(f)) }
+                for (i in n downTo 0) (i / n.toFloat()).let { f -> lineTo(mid + half(f), y(f)) }
+                close()
+            }, ink)
         }
         SliderPic.SQUISH -> {
             var at = 1.5f * d

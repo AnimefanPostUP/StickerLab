@@ -212,6 +212,9 @@ enum class AreaDraw(val label: String) { NEW("New"), ADD("Add"), REMOVE("Remove"
 /** An area marked with the lasso as it is drawn over the preview (frame 0..1): its lines (adding or cutting) and color. */
 class AreaMark(val lines: List<Pair<List<Pair<Float, Float>>, Boolean>>, val color: Int, val selected: Boolean, val strong: Boolean = false)
 
+/** A point of the picked area's outline that can be dragged (frame 0..1): point [index] of its line [line]; [selected] = its two handles show. */
+class CurveMark(val line: Int, val index: Int, val at: com.subspace.stickerlab.anim.CurvePoint, val selected: Boolean)
+
 /** The bone tool on the preview (Bend / Jiggle): editing [elementId]'s joints and bones. */
 data class BoneTool(
     val elementId: String,
@@ -260,6 +263,10 @@ data class BoneTool(
     /** Lasso mode: the stiff part being edited. */
     val selectedPart: String? = null,
     val areaDraw: AreaDraw = AreaDraw.NEW,
+    /** Lasso mode: the point of the picked area's outline whose handles show (its line, its place in it). */
+    val curvePoint: Pair<Int, Int> = 0 to 0,
+    /** Tune: the bones joined to the picked ones follow what is set, in part ([tuned]). */
+    val spread: Boolean = false,
     /** Cuts mode: the cut picked, and whether the next one is straight from where the finger goes down to where it is let go. */
     val selectedCut: String? = null,
     val straightCut: Boolean = false,
@@ -294,7 +301,7 @@ data class BoneTool(
     /** Everything let go, one at a time again. */
     fun discardPicks() = copy(multi = false, pickedBones = emptySet(), pickedParts = emptySet(), selectedBone = null, selectedPart = null)
     fun tapBone(id: String?) = if (!multi) copy(selectedBone = id) else if (id == null) this else copy(pickedBones = if (id in pickedBones) pickedBones - id else pickedBones + id)
-    fun tapPart(id: String?) = if (!multi) copy(selectedPart = id) else if (id == null) this else copy(pickedParts = if (id in pickedParts) pickedParts - id else pickedParts + id)
+    fun tapPart(id: String?) = if (!multi) copy(selectedPart = id, curvePoint = if (id == selectedPart) curvePoint else 0 to 0) else if (id == null) this else copy(pickedParts = if (id in pickedParts) pickedParts - id else pickedParts + id)
 }
 
 /** [CANCEL]: a second finger came (to zoom or pan): what the stroke did is taken back, a tap does nothing. */
@@ -324,6 +331,8 @@ data class BoneMarks(
     /** Grid physics: the net over the picture. */
     val net: NetMark? = null,
     val lassoColor: Int? = null,
+    /** The points of the picked area's outline ([BoneTool.curvePoint]). */
+    val curve: List<CurveMark> = emptyList(),
     /** The lasso being drawn. */
     val lasso: List<Pair<Float, Float>> = emptyList(),
     /** It is a cut being drawn (an open line). */
@@ -372,6 +381,8 @@ data class AnchorMark(val id: String, val name: String, val x: Float, val y: Flo
 
 /** Bone tool: joint hit radius, brush radius (frame units) and brush strength per touch event. */
 const val HIT = 0.05f
+/** Bones mode: a tap this far from every joint makes a new one (a drag still grabs one from [HIT] away). */
+const val JOINT_ROOM = 0.03f
 
 /** How long a finger rests on a bone or an area until several can be picked. */
 private const val HOLD_MS = 450L
@@ -405,6 +416,41 @@ fun lassoBone(b: Bone, channel: BrushChannel, tool: BoneTool, globalLimit: Float
     // (one full brush step of that size)
     return if (tool.op == BrushOp.SET) brushBone(b, channel, tool.copy(strength = 2f * k), 1f, globalLimit)
     else brushBone(b, channel, tool.copy(strength = 0.5f * k / BRUSH_STEP), 1f, globalLimit)
+}
+
+/** How much of a change to a bone reaches the bones one joint further, two…, while [BoneTool.spread] is on. */
+val SPREAD = floatArrayOf(0.5f, 0.25f)
+
+/** [channel] of [b] as its slider has it (null: it has no limit of its own). */
+fun boneValue(b: Bone, channel: BrushChannel): Float? = when (channel) {
+    BrushChannel.STIFFNESS -> b.stiffness
+    BrushChannel.SPRING -> b.spring
+    BrushChannel.STRETCH -> b.stretch
+    BrushChannel.SQUISH -> b.squishNow
+    BrushChannel.LIMIT -> b.limit
+}
+
+fun withBoneValue(b: Bone, channel: BrushChannel, v: Float): Bone = when (channel) {
+    BrushChannel.STIFFNESS -> b.copy(stiffness = v)
+    BrushChannel.SPRING -> b.copy(spring = v)
+    BrushChannel.STRETCH -> b.copy(stretch = v, squish = b.squishNow)
+    BrushChannel.SQUISH -> b.copy(squish = v)
+    BrushChannel.LIMIT -> b.copy(limit = v)
+}
+
+/**
+ * [base] with [channel] of the bones [ids] at [v]; with [spread] the bones that hang together with them move by a part of what
+ * [shown] (the one the slider shows) did ([SPREAD]).
+ */
+fun tuned(base: BoneSystem, ids: Set<String>, shown: String?, channel: BrushChannel, v: Float, spread: Boolean): BoneSystem {
+    val by = if (!spread) 0f else base.bone(shown)?.let { boneValue(it, channel) }?.let { v - it } ?: 0f
+    val steps = if (by == 0f) emptyMap() else base.stepsFrom(ids)
+    return base.copy(bones = base.bones.map { b ->
+        if (b.id in ids) return@map withBoneValue(b, channel, v)
+        val share = steps[b.id]?.let { SPREAD.getOrNull(it - 1) } ?: return@map b
+        val was = boneValue(b, channel) ?: return@map b
+        withBoneValue(b, channel, (was + by * share).coerceIn(if (channel == BrushChannel.LIMIT) 0.05f else 0f, 1f))
+    })
 }
 
 /** Samples of a recorded movement (evenly over its time). */
@@ -2316,6 +2362,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The finger is up: was it a hold (done already)? */
     private fun wasHeld(): Boolean { holdJob?.cancel(); holdJob = null; return boneHeld.also { boneHeld = false } }
 
+    /** Held and then dragged on: the bone under the finger is picked too when it hangs together with those that are, and what lies between. */
+    private fun sweepBones(p: Pair<Float, Float>, pts: Map<String, Pair<Float, Float>>, boneSystem: BoneSystem) {
+        val picked = _ui.value.boneTool?.pickedBones ?: return
+        val hit = boneAt(p, pts, boneSystem)?.takeIf { it !in picked } ?: return
+        val chain = if (picked.isEmpty()) setOf(hit) else boneSystem.chainTo(picked, hit)
+        // (the one under the finger last: its values show)
+        if (chain.isNotEmpty()) setBoneTool { it.copy(pickedBones = it.pickedBones + (chain - hit) + hit) }
+    }
+
     /** The bone at [p] (frame 0..1) of [boneSystem], its joints at [pts]. */
     private fun boneAt(p: Pair<Float, Float>, pts: Map<String, Pair<Float, Float>>, boneSystem: BoneSystem): String? = boneSystem.bones.mapNotNull { b ->
         val a = pts[b.a] ?: return@mapNotNull null
@@ -2338,7 +2393,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeBoneEditor() {
-        commit(); boneFinger = null; boneLoop = emptyList(); dragJoint = null; boneLinkFrom = null
+        commit(); tuneFrom = null; curveDrag = null; boneFinger = null; boneLoop = emptyList(); dragJoint = null; boneLinkFrom = null
         ghostOf = null; ghostImage = null
         holdJob?.cancel(); holdJob = null; boneHeld = false
         physJob?.cancel(); physJob = null; physTarget = null; _physShift.value = 0f to 0f
@@ -2771,8 +2826,50 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _overlay.value = o.copy(boneSystem = r.copy(weights = weightGhost(el, st, work.map), finger = boneFinger))
     }
 
+    /** What of the picked area's outline is being dragged. */
+    private class CurveDrag(val line: Int, val index: Int, /** 0 = the point, −1 / 1 = its handle before / after. */ val part: Int, val points: List<com.subspace.stickerlab.anim.CurvePoint>, val from: Pair<Float, Float>)
+    private var curveDrag: CurveDrag? = null
+
+    /** The outline of the picked area can be edited: one area, and no line is to be added to it or cut from it. */
+    private fun curveOf(tool: BoneTool, boneSystem: BoneSystem): com.subspace.stickerlab.data.StiffPart? =
+        if (tool.mode != BoneMode.PARTS || tool.multi || tool.areaDraw != AreaDraw.NEW) null else boneSystem.parts.firstOrNull { it.id == tool.part }
+
+    /** Lasso mode: the picked area's outline is a Bezier curve; its points and the two handles of the selected one are dragged. True = this touch was one of them. */
+    private fun curveGesture(ev: BoneEvent, p: Pair<Float, Float>, tool: BoneTool, boneSystem: BoneSystem): Boolean {
+        val part = curveOf(tool, boneSystem) ?: return false
+        if (ev == BoneEvent.DOWN) {
+            curveDrag = null
+            val marks = _overlay.value.boneSystem?.curve.orEmpty()
+            val hits = marks.flatMap { m ->
+                val a = m.at
+                listOf(Triple(m, 0, dist2(p, a.x to a.y))) + if (!m.selected) emptyList() else listOf(Triple(m, -1, dist2(p, a.inX to a.inY)), Triple(m, 1, dist2(p, a.outX to a.outY)))
+            }
+            val hit = hits.minByOrNull { it.third }?.takeIf { it.third < (HIT * 0.7f).let { h -> h * h } } ?: return false
+            val points = part.lines.getOrNull(hit.first.line)?.curvePoints()?.takeIf { hit.first.index in it.indices } ?: return false
+            val from = boneLocal(p.first, p.second) ?: return false
+            holdJob?.cancel(); boneHeld = false; boneMoved = false; boneLast = p
+            curveDrag = CurveDrag(hit.first.line, hit.first.index, hit.second, points, from)
+            setBoneTool { it.copy(curvePoint = hit.first.line to hit.first.index) }
+            return true
+        }
+        val d = curveDrag ?: return false
+        if (ev == BoneEvent.MOVE) {
+            if (!boneMoved && boneLast?.let { dist2(it, p) > (HIT * 0.2f).let { h -> h * h } } == false) return true
+            boneMoved = true
+            val at = boneLocal(p.first, p.second) ?: return true
+            val dx = at.first - d.from.first; val dy = at.second - d.from.second
+            val c = d.points[d.index]
+            // (by the finger's way: nothing jumps when it is touched beside its middle)
+            val now = when (d.part) { 0 -> c.movedTo(c.x + dx, c.y + dy); 1 -> c.withHandle(true, c.outX + dx, c.outY + dy); else -> c.withHandle(false, c.inX + dx, c.inY + dy) }
+            val points = d.points.toMutableList().also { it[d.index] = now }
+            editBones(live = true) { r -> r.copy(parts = r.parts.map { a -> if (a.id != part.id) a else a.copy(lines = a.lines.mapIndexed { i, l -> if (i == d.line) l.along(points) else l }) }) }
+        } else { curveDrag = null; if (boneMoved) commit() }
+        return true
+    }
+
     /** Lasso mode: a line drawn around a part marks it stiff; a tap picks a marked one. */
     private fun partGesture(ev: BoneEvent, p: Pair<Float, Float>, tool: BoneTool, boneSystem: BoneSystem) {
+        if (curveGesture(ev, p, tool, boneSystem)) return
         when (ev) {
             BoneEvent.DOWN -> {
                 boneMoved = false; boneLast = p; boneFinger = p; boneLoop = listOf(p)
@@ -2802,6 +2899,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val step = max(1, ceil(loop.size / 64f).toInt())
                 val line = loop.filterIndexed { i, _ -> i % step == 0 }.map { boneLocal(it.first, it.second) ?: return }
                 val drawn = com.subspace.stickerlab.data.AreaLine(line.flatMap { listOf(it.first, it.second) }, tool.areaDraw != AreaDraw.REMOVE)
+                    // (a Bezier curve from the start: what is seen does not jump when it is edited)
+                    .let { l -> l.along(l.curvePoints()) }
                 val picked = boneSystem.parts.filter { it.id in tool.parts }
                 when {
                     tool.areaDraw == AreaDraw.REMOVE && picked.isEmpty() -> showMessage("Pick an area first")
@@ -3034,6 +3133,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         editBones(live) { r -> r.copy(bones = r.bones.map { if (it.id in ids) f(it) else it }) }
     }
 
+    /** The bones as they were when a Tune slider was touched: what is spread is worked out from there, not from step to step. */
+    private var tuneFrom: BoneSystem? = null
+    /** Tune: [channel] of the picked bones at [v] while its slider is dragged; [tuneDone] when it is let go. */
+    fun tuneBones(channel: BrushChannel, v: Float) {
+        val tool = _ui.value.boneTool ?: return
+        val ids = tool.bones.ifEmpty { null } ?: return
+        val base = tuneFrom ?: _ui.value.doc.element(tool.elementId)?.boneSystem?.also { tuneFrom = it } ?: return
+        val next = tuned(base, ids, tool.bone, channel, v, tool.spread)
+        editBones(live = true) { it.copy(bones = next.bones) }
+    }
+    fun tuneDone() { tuneFrom = null; commit() }
+
     /** The bones [ids] of [elId] carry nothing of the picture (they only join others), or do again. */
     fun setWeightless(elId: String, ids: Set<String>, on: Boolean) {
         if (ids.isEmpty()) return
@@ -3101,6 +3212,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Joint drag: undoes the swing of the bone carrying the dragged joint (as it was when the drag began). */
     private var boneDragUnpose: android.graphics.Matrix? = null
+    /** The finger went down beside the joint, not on it ([JOINT_ROOM]): not known yet whether it is dragged. */
+    private var jointLoose = false
     /** Joint drag: where the joint was and where the finger went down (unposed local frame units). */
     private var boneDragFrom: Pair<Pair<Float, Float>, Pair<Float, Float>>? = null
 
@@ -3150,7 +3263,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun boneTakeBack() {
         val held = wasHeld()
         boneMoved = true; boneLinkFrom = null; bonePendingTap = false; boneLoop = emptyList(); boneLast = null; boneFinger = null
-        dragJoint = null; boneDragFrom = null; animGrab = null; weightWork = null; weightPaint = null
+        dragJoint = null; boneDragFrom = null; curveDrag = null; tuneFrom = null; animGrab = null; weightWork = null; weightPaint = null
         val was = boneBefore ?: return
         boneBefore = null
         if (_ui.value.doc.element(was.elId)?.boneSystem != was.boneSystem) update { d -> d.updateElement(was.elId) { it.copy(boneSystem = was.boneSystem) } }
@@ -3197,9 +3310,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 when (ev) {
                     BoneEvent.DOWN -> {
                         boneMoved = false; boneLast = p; holdJob?.cancel()
-                        if (!tool.multi) boneAt(p, pts, boneSystem)?.let { id -> watchHold { it.copy(pickedBones = it.pickedBones + id) } }
+                        boneHeld = false
+                        boneAt(p, pts, boneSystem)?.let { id -> watchHold { it.copy(pickedBones = it.pickedBones + id) } }
                     }
-                    BoneEvent.MOVE -> if (boneLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) boneMoved = true
+                    BoneEvent.MOVE -> if (boneHeld) sweepBones(p, pts, boneSystem)
+                    else if (boneLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) boneMoved = true
                     // (several: a pinch or a slip changes nothing)
                     else -> if (!wasHeld() && !(tool.multi && boneMoved)) setBoneTool { it.tapBone(boneAt(p, pts, boneSystem)) }
                 }
@@ -3216,7 +3331,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     val hit = near?.takeIf { dist2(it.value, p) < HIT * HIT }?.key
                     dragJoint = hit
                     boneDragUnpose = hit?.let { id -> currentEval(previewDoc(_ui.value)).also { it.quick = true }.boneNow(tool.elementId)?.carrying(id)?.let { MatrixMath.inverse(it) } }
-                    if (hit != null) setBoneTool { it.copy(selectedJoint = hit) }
+                    // (beside it: only once it is dragged, a tap there makes a new joint)
+                    jointLoose = near != null && dist2(near.value, p) >= JOINT_ROOM * JOINT_ROOM
+                    if (hit != null && !jointLoose) setBoneTool { it.copy(selectedJoint = hit) }
                     // resting on a bone (not on a joint): bones are picked from then on
                     holdJob?.cancel(); boneHeld = false
                     if (hit == null) boneAt(p, pts, boneSystem)?.let { id -> watchHold { it.copy(pickedBones = it.pickedBones + id) } }
@@ -3231,6 +3348,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     // more than a little way from where it went down: not a tap
                     if (boneLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) boneMoved = true
                     val id = dragJoint ?: return
+                    if (jointLoose) { if (!boneMoved) return; jointLoose = false; setBoneTool { it.copy(selectedJoint = id) } }
                     val (fx, fy) = boneDragLocal(nx, ny) ?: return
                     val from = boneDragFrom ?: return
                     val k = appPrefs.settings.value.boneJointSpeed.coerceIn(0.05f, 1f)
@@ -3240,9 +3358,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 BoneEvent.UP, BoneEvent.CANCEL -> {
                     if (wasHeld()) return
-                    if (dragJoint != null) commit()
+                    if (dragJoint != null && !jointLoose) commit()
                     // a tap on empty room: a new joint there (joined to the selected one)
-                    else if (!boneMoved && jointAt() == null) addJointAt(nx, ny)
+                    else if (!boneMoved && pts.values.none { dist2(it, p) < JOINT_ROOM * JOINT_ROOM }) addJointAt(nx, ny)
                     dragJoint = null
                 }
             }
@@ -4929,6 +5047,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 else -> null
             },
             net = if (tool?.mode == BoneMode.GRID || tool?.mode == BoneMode.PARTS) ev.state(el.id)?.let { net(ev, it, size.toFloat(), u) } else null,
+            curve = tool?.let { t -> curveOf(t, el.boneSystem) }?.let { part -> ev.state(el.id)?.world?.let { w ->
+                fun at(x: Float, y: Float) = MatrixMath.map(w, x * size, y * size).let { it.x / size to it.y / size }
+                part.lines.flatMapIndexed { li, l -> l.curvePoints().mapIndexed { i, c ->
+                    val a = at(c.x, c.y); val b = at(c.inX, c.inY); val o = at(c.outX, c.outY)
+                    CurveMark(li, i, com.subspace.stickerlab.anim.CurvePoint(a.first, a.second, b.first, b.second, o.first, o.second), tool.curvePoint == li to i)
+                } }
+            } }.orEmpty(),
             parts = if (tool?.mode != BoneMode.PARTS) emptyList() else ev.state(el.id)?.world?.let { w ->
                 el.boneSystem.parts.map { p -> 
                     AreaMark(p.lines.map { l -> l.points.map { (x, y) -> MatrixMath.map(w, x * size, y * size).let { it.x / size to it.y / size } } to l.add }, p.color, p.id in tool.parts, tool.multi)

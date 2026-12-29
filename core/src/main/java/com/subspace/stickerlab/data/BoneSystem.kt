@@ -56,8 +56,19 @@ data class WeightMap(
 
 /** A closed line (x, y, x, y… in local frame units, like the joints) that adds to an area or ([add] false) cuts from it. */
 @Serializable
-data class AreaLine(val loop: List<Float>, val add: Boolean = true) {
+data class AreaLine(val loop: List<Float>, val add: Boolean = true,
+    /** The Bezier curve [loop] runs along ([com.subspace.stickerlab.anim.AreaCurve.pack]); empty = only the line (older projects). */
+    val curve: List<Float> = emptyList(),
+) {
     val points: List<Pair<Float, Float>> get() = loop.chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }
+
+    /** Its curve's points; made to fit the line when it has none. */
+    fun curvePoints(): List<com.subspace.stickerlab.anim.CurvePoint> =
+        if (curve.isNotEmpty()) com.subspace.stickerlab.anim.AreaCurve.unpack(curve) else com.subspace.stickerlab.anim.AreaCurve.fit(points)
+
+    /** Along the curve [c] instead. */
+    fun along(c: List<com.subspace.stickerlab.anim.CurvePoint>): AreaLine = if (c.size < 2) this else
+        copy(loop = com.subspace.stickerlab.anim.AreaCurve.line(c).flatMap { listOf(it.first, it.second) }, curve = com.subspace.stickerlab.anim.AreaCurve.pack(c))
 }
 
 /**
@@ -146,6 +157,33 @@ data class BoneSystem(
     fun carrier(id: String?): String? = id?.takeIf { it.isEmpty() || bone(it)?.weightless == false } ?: bones.firstOrNull { !it.weightless }?.id
 
     fun bone(id: String?) = bones.firstOrNull { it.id == id }
+
+    /** How many joints away from the bones [ids] each other bone is that hangs together with them (1 = joined to one of them). */
+    fun stepsFrom(ids: Set<String>): Map<String, Int> {
+        val out = LinkedHashMap<String, Int>()
+        var at = bones.filter { it.id in ids }
+        var step = 0
+        while (at.isNotEmpty()) {
+            step++
+            val joints = at.flatMap { listOf(it.a, it.b) }.toSet()
+            at = bones.filter { it.id !in ids && it.id !in out && (it.a in joints || it.b in joints) }
+            at.forEach { out[it.id] = step }
+        }
+        return out
+    }
+
+    /** The bones from the ones [ids] to [to], [to] too (the shortest way over the joints); empty when they do not hang together. */
+    fun chainTo(ids: Set<String>, to: String): Set<String> {
+        val steps = stepsFrom(ids)
+        var at = bone(to)?.takeIf { it.id in steps } ?: return emptySet()
+        val out = linkedSetOf(at.id)
+        while (steps.getValue(at.id) > 1) {
+            val b = at
+            at = bones.first { steps[it.id] == steps.getValue(b.id) - 1 && (it.a == b.a || it.a == b.b || it.b == b.a || it.b == b.b) }
+            out += at.id
+        }
+        return out
+    }
 
     /** The painted weights when they are in use. */
     val painted: WeightMap? get() = weights?.takeIf { weightsOn }

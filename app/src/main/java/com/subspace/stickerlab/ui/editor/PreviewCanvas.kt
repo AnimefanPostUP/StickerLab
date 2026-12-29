@@ -148,6 +148,8 @@ fun PreviewCanvas(
     onFrameRect: (Rect) -> Unit = {},
     /** Show the bones of the bone system (else hidden, also while editing). */
     showBones: Boolean = true,
+    /** How strongly the bones show; null = as the preview's setting has it. */
+    boneOpacity: Float? = null,
     /** Unlocked view: pinch to zoom, two fingers (or one, when nothing else uses the touch) to pan. */
     unlocked: Boolean = false,
     view: PreviewView = PreviewView(),
@@ -362,7 +364,7 @@ fun PreviewCanvas(
         )
         val box = overlay.box?.takeIf { boxOn && !eyedrop }
         // (bones hidden: cuts being drawn still show)
-        if (!eyedrop) drawOverlay((if (showBones) overlay else overlay.copy(boneSystem = overlay.boneSystem?.takeIf { it.cutting }?.copy(joints = emptyList(), bones = emptyList(), weights = null))).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing, prefs.boneOpacity, prefs.boneOthersOpacity)
+        if (!eyedrop) drawOverlay((if (showBones) overlay else overlay.copy(boneSystem = overlay.boneSystem?.takeIf { it.cutting }?.copy(joints = emptyList(), bones = emptyList(), weights = null))).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing, boneOpacity ?: prefs.boneOpacity, prefs.boneOthersOpacity)
         if (box != null) drawTransformBox(BoxOnScreen(box, r, size, density), accent)
         if (emitter != EmitterEdit.NONE && !eyedrop) overlay.emitter?.let { drawEmitter(EmitterOnScreen(it, emitter, r, density)) }
     }
@@ -604,6 +606,17 @@ private fun DrawScope.drawBones(
         if (area.selected && area.strong) drawPath(path, PICKED, style = Stroke(9.dp.toPx()))
         drawPath(path, Color.Black.copy(alpha = 0.55f), style = Stroke((if (area.selected) 5.5f else 4f).dp.toPx()))
         drawPath(path, col, style = Stroke((if (area.selected) 3.5f else 2f).dp.toPx()))
+    }
+    // the picked area's outline: its points, the selected one with its two handles
+    for (m in boneSystem.curve.sortedBy { it.selected }) {
+        val p = pt(m.at.x, m.at.y); val r = (if (m.selected) 6.5f else 5f).dp.toPx()
+        if (m.selected) for (h in listOf(pt(m.at.inX, m.at.inY), pt(m.at.outX, m.at.outY))) {
+            drawLine(Color.Black.copy(alpha = 0.5f), p, h, 3.dp.toPx())
+            drawLine(PICKED, p, h, 1.5.dp.toPx())
+            drawCircle(Color.Black.copy(alpha = 0.5f), 6.5.dp.toPx(), h); drawCircle(PICKED, 5.dp.toPx(), h)
+        }
+        fun box(half: Float, c: Color) = drawRect(c, Offset(p.x - half, p.y - half), Size(2 * half, 2 * half))
+        box(r + 1.5.dp.toPx(), Color.Black.copy(alpha = 0.6f)); box(r, if (m.selected) PICKED else Color.White)
     }
     fun open(line: List<Pair<Float, Float>>) = Path().apply { line.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
     // the cuts in the picture: strong while they are drawn, else a hint

@@ -117,19 +117,23 @@ Bones make parts of a sticker swing and react to motion (ears, antennas, tails, 
 3. Tap **Edit bones** for the **Bone Editor**:
    - the top half shows the element with a test motion and live physics,
    - the bottom half is where you edit,
-   - the side rail has the modes: **Bones** (green + / red − joints), **Wire** (one bone),
-     **Brush** (paint stiffness, springiness, stretch, limits), **Tune**, **Lasso**, **Cuts**, **Weight** (paint
-     which bone moves which part), **Animate** (keyframes, see below), **Grid** (Grid physics),
+   - the tools are at the left: **Animate** on top (keyframes, see below), then in a color per group
+     **Bones** (green + / red − joints) and **Wire** (cut, connect), **Brush** (paint values) and **Tune** (set them),
+     **Lasso**, **Cuts** and **Weight** (paint which bone moves which part), **Grid** (Grid physics),
+   - at the right are the picked tool's options and its sliders. The button at a slider switches its value off and on again;
+     with the **Brush** it says whether that value is painted,
+   - its menu has a **bones opacity** of its own,
    - **✓** at the top right finishes.
 
-**Parts that are less soft (Lasso).** Pick **Lasso** in the side rail and draw around a part, for example a head. Each area has a
+**Parts that are less soft (Lasso).** Pick **Lasso** and draw around a part, for example a head. Each area has a
 color in the list and its own floppiness, stiffness, springiness, angle limit and **Blend** (how softly it goes over into the
-rest). **New**, **Add** and **Remove** say what the next line does.
+rest). **New**, **Add** and **Remove** say what the next line does. The line becomes a smooth curve: with **New** on and one area picked,
+drag its points, and the two handles of the point touched last.
 
 **Outer skin.** An area's **Skin** slider says how strongly its outline holds together: what bends it no longer dents it, the outline
 stays round and the inside follows.
 
-**Grid physics.** Pick **Grid** in the side rail (or the **Grid** switch of the Bones tab). The picture becomes a net of points that
+**Grid physics.** Pick **Grid** (or the **Grid** switch of the Bones tab). The picture becomes a net of points that
 the bones hold: it bounces, squishes and holds together like skin. The net is drawn over the picture, the firmer the stronger.
 - **Hold** – how firmly the points hold together; an area can have more or less of it (**Motion › Hold**), and its **Rigid** counts too.
 - **Skin** – the same for the picture's outline only.
@@ -152,6 +156,9 @@ Switch it on with **Weightless** in **Tune** (also for several picked bones), or
 thin line. With painted weights its share goes to the other bones; switched off again it starts empty (*Weigh new* or paint it).
 
 **Several at once.** Hold a bone or area, or tap the checklist button at the top. The sliders then set all picked ones.
+Keep holding and drag along connected bones to pick the whole chain.
+
+**Spread.** With **Spread** on in **Tune**, the bones joined to the picked one change too: half as much, and a quarter one joint further.
 
 **Weight brush.** *Brush falloff* chooses how the brush fades to its rim; *Alpha* stops it at transparent places.
 A second finger moves the view and takes back the stroke it began with.
@@ -161,7 +168,7 @@ The split view makes room for a timeline under the bone view and the bone system
 - Tap a bone to pick it. Press **● Record**, then grab a bone and move it: every bone that moves gets a keyframe at the
   playhead (a red frame shows that recording is on; bones can only be grabbed while recording). The first keyframe of a
   bone brings a rest pose key at the start with it.
-- **Move** tools (side rail): **Locked** (the bone keeps its length and turns about its root), **Free** (the tip follows
+- **Move** tools (at the right): **Locked** (the bone keeps its length and turns about its root), **Free** (the tip follows
   the finger: it turns and stretches), **Spread** (the bone keeps its length; it and the bones it hangs on turn in equal shares).
 - **Rest pose** puts every animated bone back to rest at the playhead (as a keyframe). The **Turn** and **Stretch**
   sliders set the picked bone's values at the playhead exactly.

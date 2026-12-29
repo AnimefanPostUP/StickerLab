@@ -55,13 +55,13 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 
 - Joints and bones with floppiness, stiffness, springiness, stretch and angle limit
 - **Weightless bones** that only join others
-- **Lasso areas:** parts with settings of their own and a soft blend to their neighbors
+- **Lasso areas:** parts with settings of their own and a soft blend to their neighbors; outlines are Bezier curves with handles
 - **Outer skin** of areas: their outline is not dented by what bends it
 - **Grid physics:** the picture as a net held by the bones that bounces and squishes, and pulls on the bones; worked out on the graphics chip
 - Bones stop at transparent gaps (*Cut at gaps*)
 - **Cuts:** lines drawn into the picture that act like a gap; the sides come apart
 - Painted weights: add, set, blur, smear; brush falloff curve; stops at transparency; brush or lasso
-- Several bones or areas picked at once
+- Several bones or areas picked at once, a chain of bones by holding and dragging; changes can spread to connected bones
 - Keyframes with recording and blending; force fields; elements can hang on a bone
 
 ## Effects

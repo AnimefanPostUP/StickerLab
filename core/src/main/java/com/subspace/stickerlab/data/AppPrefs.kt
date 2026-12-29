@@ -143,7 +143,7 @@ data class AppSettings(
     val fxArrows: Boolean = true,
     /** Hierarchy rows: the rename button (rename stays in ⋮). */
     val layerRename: Boolean = true,
-    /** Bone Editor: its tools on the right side (else the left). */
+    /** Texture Editor: its tools on the right side (else the left). */
     val boneToolsRight: Boolean = true,
     /** Bone Editor: split view (the element animated on top, the bone system below). */
     val boneSplit: Boolean = false,
@@ -203,6 +203,8 @@ data class AppSettings(
     /** Preview: how strongly the bones are drawn, and those that are not picked while one is. */
     val boneOpacity: Float = 1f,
     val boneOthersOpacity: Float = 1f,
+    /** The Bone Editor has its own instead of [boneOpacity]. */
+    val boneEditorOpacity: Float = 1f,
     /** Power save: the editor renders the loop's frames ahead only while it plays; paused, only the frame shown. */
     val powerSave: Boolean = false,
     /** Earlier versions each project keeps ([LabStore.keepVersions]). */
