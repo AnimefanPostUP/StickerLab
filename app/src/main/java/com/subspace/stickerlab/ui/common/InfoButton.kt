@@ -20,20 +20,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** A small "?" button: tapped, it shows [text] (an explanation kept out of the panel) in a popup. */
 @Composable
-fun InfoButton(text: String, modifier: Modifier = Modifier) {
+fun InfoButton(text: String, modifier: Modifier = Modifier, size: Dp = 28.dp) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         Box(
-            Modifier.size(28.dp).clip(CircleShape).clickable { open = true },
+            Modifier.size(size).clip(CircleShape).clickable { open = true },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.HelpOutline, "What is this?", Modifier.size(18.dp),
+                Icons.AutoMirrored.Filled.HelpOutline, "What is this?", Modifier.size(size * 0.64f),
                 tint = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

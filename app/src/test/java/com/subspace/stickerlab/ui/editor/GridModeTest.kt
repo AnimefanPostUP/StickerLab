@@ -36,14 +36,14 @@ class GridModeTest : RealEditor() {
         fun bend() = vm.ui.value.doc.element(id)!!.mods.first { it.type == EffectType.BEND }
         fun marks() = vm.overlay.value.boneSystem!!
         click("Grid"); idle(20); assertEquals(BoneMode.GRID, vm.ui.value.boneTool!!.mode)
-        click("Grid off"); idle(20); assertEquals(1f, bend().p("physics")); find("Bounce"); find("Pull")
+        click("Grid off"); idle(20); assertEquals(1f, bend().p("physics")); find("Bounce"); find("Heavy"); find("What is this?")
         assertTrue(marks().net!!.hold.size > 100); shot("grid-mode")
         click("Fine"); idle(20); assertEquals(2, bend().i("gridRes"))
         vm.setGrid(id, "gridHold", 0.9f, live = true); vm.commit(); idle(20); assertEquals(0.9f, bend().p("gridHold"))
         // the area's outer skin
-        vm.setBoneTool { it.copy(mode = BoneMode.PARTS, selectedPart = "p") }; idle(20); find("Skin")
+        vm.setBoneTool { it.copy(mode = BoneMode.PARTS, selectedPart = "p") }; idle(20); find("Edge")
         vm.bonePart { it.copy(skin = 1f) }; vm.commit(); idle(20)
         assertEquals(1f, vm.ui.value.doc.element(id)!!.boneSystem.parts[0].skin); assertNotNull(marks().net); assertTrue(marks().net!!.skin.any { it }); shot("grid-area")
-        click("Motion"); idle(20); find("Hold")
+        click("Motion"); idle(20); find("Firm")
     }
 }

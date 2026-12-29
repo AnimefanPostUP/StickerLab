@@ -57,7 +57,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - Joints and bones with floppiness, stiffness, springiness, stretch and angle limit
 - **Weightless bones** that only join others
 - **Lasso areas:** parts with settings of their own and a soft blend to their neighbors; outlines are Bezier curves with handles
-- **Outer skin** of areas: their outline is not dented by what bends it
+- **Firm edge** of areas: their outline is not dented by what bends it
 - **Grid physics:** the picture as a net held by the bones that bounces and squishes, and pulls on the bones; worked out on the graphics chip
 - Bones stop at transparent gaps (*Cut at gaps*)
 - **Cuts:** lines drawn into the picture that act like a gap; the sides come apart

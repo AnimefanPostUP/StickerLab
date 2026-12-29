@@ -134,16 +134,18 @@ color in the list and its own floppiness, stiffness, springiness, angle limit an
 rest). **New**, **Add** and **Remove** say what the next line does. The line becomes a smooth curve: with **New** on and one area picked,
 drag its points, and the two handles of the point touched last.
 
-**Outer skin.** An area's **Skin** slider says how strongly its outline holds together: what bends it no longer dents it, the outline
+**Firm edge.** An area's **Edge** slider says how strongly its outline holds together: what bends it no longer dents it, the outline
 stays round and the inside follows.
 
 **Grid physics.** Pick **Grid** (or the **Grid** switch of the Bones tab). The picture becomes a net of points that
 the bones hold: it bounces, squishes and holds together like skin. The net is drawn over the picture, the firmer the stronger.
-- **Hold** – how firmly the points hold together; an area can have more or less of it (**Motion › Hold**), and its **Rigid** counts too.
-- **Skin** – the same for the picture's outline only.
+- **Firm** – how strongly the points hold on to each other: low like jelly, high like rubber. An area can have more or less of it (**Motion › Firm**), and its **Rigid** counts too.
+- **Edge** – the same for the picture's outline only, like a firm skin around a soft inside. It shows once it is well above **Firm**.
 - **Squish** – how far it gets behind its bones. **Bounce** – how long it goes on swinging.
-- **Pull** – how much the net turns the bones. Bones with keyframes are never turned by it; they only move the net.
+- **Heavy** – how much the swinging picture turns the bones back. Bones with keyframes are never turned by it; they only move the net.
 - **Coarse / Medium / Fine** – how many points; more take longer to work out.
+
+The **?** at the sliders explains them too.
 
 Unlock the bones and drag the physics handle to feel it. Cuts part the net.
 

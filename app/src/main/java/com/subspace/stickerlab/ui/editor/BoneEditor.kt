@@ -550,14 +550,15 @@ private fun BoneRail(
         val rows = railRows(list.size)
         val cols = rows.maxOf { it.size }.coerceAtLeast(2)
         Column(m.fillMaxWidth().padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // what they set
-            Text(
+            // what they set (and what the names mean)
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(
                 when (tool.mode) {
                     BoneMode.BRUSH, BoneMode.WEIGHT -> "Brush settings"; BoneMode.PARTS -> if (tool.areaMotion) "Area motion" else "Area settings"
                     BoneMode.GRID -> "Net physics"; BoneMode.WIRE -> "Bone settings"; else -> "Settings"
                 },
                 fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, color = MaterialTheme.colorScheme.onSurface,
             )
+            if (tool.mode == BoneMode.GRID) com.subspace.stickerlab.ui.common.InfoButton(NET_INFO, size = 22.dp) }
             rows.forEachIndexed { r, row ->
                 val below = r == 0 && rows.size > 1
                 val buttons = row.any { list[it].on != null }
@@ -741,11 +742,11 @@ private fun sliderSet(tool: BoneTool, boneSystem: BoneSystem, limit: Float?, vm:
                 slider("Stiff", SliderPic.STIFF, { it.stiff }, -0.5f..0.5f, channelColor(BrushChannel.STIFFNESS), shift, 0f, 0.25f) { p, v -> p.copy(stiff = v) },
                 slider("Spring", SliderPic.SPRING, { it.spring }, -0.5f..0.5f, channelColor(BrushChannel.SPRING), shift, 0f, 0.25f) { p, v -> p.copy(spring = v) },
                 slider("Limit", SliderPic.LIMIT, { it.turn }, 0.05f..1f, channelColor(BrushChannel.LIMIT), ::pct, 1f, 0.5f) { p, v -> p.copy(turn = v) },
-                if (grid) slider("Hold", SliderPic.NET, { it.hold }, -0.5f..0.5f, NET_BLUE, shift, 0f, 0.25f) { p, v -> p.copy(hold = v) } else null,
+                if (grid) slider("Firm", SliderPic.NET, { it.hold }, -0.5f..0.5f, NET_BLUE, shift, 0f, 0.25f) { p, v -> p.copy(hold = v) } else null,
             ) else listOfNotNull(
                 slider("Rigid", SliderPic.RIGID, { it.amount }, 0f..1f, channelColor(BrushChannel.STIFFNESS), ::pct, 0f, 1f) { p, v -> p.copy(amount = v) },
                 slider("Blend", SliderPic.BLEND, { it.blend }, 0f..1f, accent, ::pct, 0f, com.subspace.stickerlab.data.StiffPart.BLEND) { p, v -> p.copy(blend = v) },
-                slider("Skin", SliderPic.SKIN, { it.skin }, 0f..1f, SKIN_PINK, ::pct, 0f, 0.5f) { p, v -> p.copy(skin = v) },
+                slider("Edge", SliderPic.SKIN, { it.skin }, 0f..1f, SKIN_PINK, ::pct, 0f, 0.5f) { p, v -> p.copy(skin = v) },
                 // (painted weights have no Smooth skin; off: the effect's)
                 if (boneSystem.weightsOn) null else slider("Smooth", SliderPic.SMOOTH, { it.smooth ?: bendSmooth }, 0f..1f, channelColor(BrushChannel.STRETCH), ::pct, 0f, 0.5f) { p, v -> p.copy(smooth = v) }
                     .with(on = at.smooth != null, idle = at.smooth == null, onToggle = { vm.bonePart(live = false) { p -> p.copy(smooth = if (at.smooth != null) null else bendSmooth) } }),
@@ -755,16 +756,25 @@ private fun sliderSet(tool: BoneTool, boneSystem: BoneSystem, limit: Float?, vm:
             fun slider(label: String, key: String, pic: SliderPic, color: Color, back: Float) =
                 RailSlider(label, bend.p(key), 0f..1f, color, { v -> vm.setGrid(tool.elementId, key, v, live = true) }, vm::commit, ::pct, pic, enabled = grid).switched(tool.elementId, 0f, back)
             listOf(
-                slider("Hold", "gridHold", SliderPic.NET, NET_BLUE, 0.4f),
-                slider("Skin", "gridSkin", SliderPic.SKIN, SKIN_PINK, 0.4f),
+                slider("Firm", "gridHold", SliderPic.NET, NET_BLUE, 0.4f),
+                slider("Edge", "gridSkin", SliderPic.SKIN, SKIN_PINK, 0.4f),
                 slider("Squish", "gridSquish", SliderPic.SQUISH, channelColor(BrushChannel.SQUISH), 0.5f),
                 slider("Bounce", "gridBounce", SliderPic.SPRING, channelColor(BrushChannel.SPRING), 0.6f),
-                slider("Pull", "gridPull", SliderPic.FLOPPY, accent, 0.5f),
+                slider("Heavy", "gridPull", SliderPic.FLOPPY, accent, 0.5f),
             )
         }
         else -> emptyList()
     }
 }
+
+/** What the sliders of the Grid physics do. */
+internal const val NET_INFO = "The picture is a net of points. The bones carry it, and it swings along.\n\n" +
+    "Firm: how strongly the points hold on to each other. Low: like jelly, every spot moves on its own. High: like rubber, it moves as one piece.\n\n" +
+    "Edge: the same for the picture's outline only, like a firm skin around a soft inside. It shows once it is well above Firm.\n\n" +
+    "Squish: how far the picture falls behind its bones.\n\n" +
+    "Bounce: how long it goes on swinging.\n\n" +
+    "Heavy: how much the swinging picture turns the bones back. Off: the bones ignore it. High: a heavy part tugs its bone along. Bones with keyframes never follow.\n\n" +
+    "An area can have its own Edge, and more or less Firm (Lasso, Motion)."
 
 private val NET_BLUE = Color(0xFF29B6F6)
 private val SKIN_PINK = Color(0xFFFF80AB)

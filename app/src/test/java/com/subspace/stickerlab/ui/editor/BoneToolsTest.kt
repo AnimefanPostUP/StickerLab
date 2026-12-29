@@ -202,7 +202,7 @@ abstract class BoneEditorOnPhone(private val name: String) : RealEditor() {
             parts = List(12) { i -> com.subspace.stickerlab.data.StiffPart("p$i", listOf(AreaLine(listOf(-0.2f + 0.03f * i, -0.2f, -0.18f + 0.03f * i, -0.2f, -0.18f + 0.03f * i, 0f))), slot = i) })
         vm.edit { d: AnimDoc -> d.updateElement(id) { it.copy(boneSystem = sys, mods = listOf(Effect.create(EffectType.BEND))) } }
         vm.openBoneEditor(id); idle(20)
-        for ((mode, slider) in listOf(BoneMode.WIRE to "Squish is off", BoneMode.BRUSH to "Squish is off", BoneMode.PARTS to "Skin is off", BoneMode.WEIGHT to "Alpha is on", BoneMode.GRID to "Bounce is on")) {
+        for ((mode, slider) in listOf(BoneMode.WIRE to "Squish is off", BoneMode.BRUSH to "Squish is off", BoneMode.PARTS to "Edge is off", BoneMode.WEIGHT to "Alpha is on", BoneMode.GRID to "Bounce is on")) {
             // (lying, the last tools are further down the bar)
             if (nodes().any { text(it) == mode.label && !it.boundsInRoot.isEmpty }) click(mode.label) else vm.setBoneTool { it.copy(mode = mode) }
             idle(10); assertEquals(mode, vm.ui.value.boneTool!!.mode)

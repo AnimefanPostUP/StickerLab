@@ -126,8 +126,12 @@ fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
     }
     // the picture as a net held by the bones
     if (m.on && gridOn) Foldout("bones/grid", "Grid physics", Icons.Filled.Grid4x4) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Hint("The picture swings, bounces and squishes as a net the bones hold.")
+            Spacer(Modifier.weight(1f))
+            com.subspace.stickerlab.ui.common.InfoButton(NET_INFO)
+        }
         params { it.startsWith("grid") }
-        Hint("The picture swings, bounces and squishes as a net the bones hold. What pulls on it turns bones without keyframes; animated ones only move it.")
     }
     // force fields: what the floppy bones lean into (they only work while the bones do)
     if (m.on) Foldout("bones/fields", "Force fields" + if (el.forceFields.isEmpty()) "" else " (${el.forceFields.size})", Icons.Filled.Air, defaultOpen = false) {
