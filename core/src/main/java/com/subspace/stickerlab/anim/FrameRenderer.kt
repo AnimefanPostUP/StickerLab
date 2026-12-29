@@ -2776,7 +2776,11 @@ class FrameRenderer(
         }
         val drawnBase = surface.finish()
         // a picture (its letters not moving on their own) lies within its box
-        if (GpuFast.areas && el.kind.pictured && textMods(el).isEmpty()) (drawnBase as? NodeLayer)?.area = Areas.of(RectF(ev.bounds(st)).apply { offset(o, o) })
+        if (GpuFast.areas && el.kind.pictured && textMods(el).isEmpty()) (drawnBase as? NodeLayer)?.let { l ->
+            l.area = Areas.of(RectF(ev.bounds(st)).apply { offset(o, o) })
+            // (the mesh of the bones asks)
+            if (GpuFast.cells && active.firstOrNull()?.type == com.subspace.stickerlab.data.EffectType.BEND) l.plain = st.picture?.let { p -> st.content?.let { m -> PlainPicture(p.bitmap, Matrix(m).apply { postTranslate(o, o) }) } }
+        }
         val base = if (!chainTry) drawnBase else when (el.kind) {
             // the picture itself, placed in the frame: later effects read it straight from the image
             ElementKind.IMAGE, ElementKind.TEXT, ElementKind.SHAPE, ElementKind.TEXTURE -> {

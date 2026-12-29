@@ -134,10 +134,10 @@ private fun DebugSuite.afterEdits(p: CostProject): DebugSuite.Result {
 private fun DebugSuite.sizes(at: (Int) -> CostProject, full: Int): DebugSuite.Result {
     val sizes = listOf(TINY, 256, full).distinct().sorted()
     val all = sizes.map { px -> px to at(px).let { took(it.src, it.doc, px, keep = false, count = 24) } }
-    val kept = at(TINY).let { took(it.src, it.doc, TINY, keep = true, count = 24) }
+    val kept = listOf(TINY, full).distinct().map { px -> px to at(px).let { took(it.src, it.doc, px, keep = true, count = 24) } }
     val small = all.first().second; val big = all.last().second
     return info(
-        all.joinToString(" · ") { (px, t) -> "$px px: ${t.text()}" } + " · $TINY px with kept layers: ${kept.text()}" +
+        all.joinToString(" · ") { (px, t) -> "$px px: ${t.text()}" } + kept.joinToString("") { (px, t) -> " · $px px with kept layers: ${t.text()}, longest steps ${t.stepText(6)}" } +
             " · ${(small.ms * 100 / big.ms).toInt().coerceAtMost(100)}% of a ${all.last().first} px frame does not depend on its size",
     )
 }

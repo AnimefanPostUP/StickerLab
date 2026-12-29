@@ -157,6 +157,14 @@ are drawn once.
 | MP4 (H.264) | the loop is encoded once; more loops are copies of the encoded data |
 | PNG | one frame |
 
+**Bones** (`MeshCells`, `MeshMap`): a mesh costs by its triangles, not by the size of the frame. Triangles with nothing of the
+picture in them are left out (`Spots` knows where it is clear). If Bones is the element's first effect, the mesh is drawn
+straight from the picture, in one go; after other effects it takes the way through the maps of `MeshMap`. So Bones first is
+the fastest order.
+
+**Grid physics** (`GridPhysics.settle`): worked out on the processor; the graphics chip is tried only when that is slow, and
+used if it is faster there.
+
 **Video on Android 14+** (`GpuVideo`): frames stay on the graphics chip and are drawn into the encoder's own buffers. No
 frame is read back, and none waits on the Java heap. The first video of a size is checked against its first frame. If
 it looks wrong or anything fails, videos take the way through the CPU until the app is started again.

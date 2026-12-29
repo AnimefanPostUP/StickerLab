@@ -24,6 +24,8 @@ object GpuFast {
     @Volatile var textures = false
     /** Bones are drawn inside the frame instead of stopping it to have the layer drawn first ([MeshMap]). */
     @Volatile var mesh = false
+    /** Only the triangles of a mesh (Bones) that show something are drawn ([MeshCells]). */
+    @Volatile var cells = false
     /** Glare's streaks are added up by one shader instead of picture by picture ([OnePass]). */
     @Volatile var light = false
     /** The copies of motion blur, trails, afterimages and infinite zoom, and the water reflection's strips, are put together by one shader ([MovedCopies]).
@@ -57,7 +59,7 @@ object GpuFast {
     fun set(same: Boolean, approximately: Boolean) {
         on = same; approximate = approximately
         frames = same; reads = same; direct = same; still = same; flat = same; areas = same; cull = same
-        rings = same; timeless = same; starts = same; encoder = same
+        rings = same; timeless = same; starts = same; encoder = same; cells = same
         textures = approximately; mesh = approximately; light = approximately; passes = approximately
         fuse = approximately; share = approximately
     }

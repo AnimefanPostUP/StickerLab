@@ -581,8 +581,8 @@ class DebugSuite(internal val size: Int = 400) {
     }
 
     /** Two bones up the image, turned by [deg] and back over the loop. */
-    private fun boned(deg: Float) = doc(Element(
-        id = "s", kind = ElementKind.IMAGE, mods = listOf(Effect.create(EffectType.GLOW), Effect.create(EffectType.BEND)),
+    private fun boned(deg: Float, first: Boolean = false) = doc(Element(
+        id = "s", kind = ElementKind.IMAGE, mods = listOf(Effect.create(EffectType.GLOW), Effect.create(EffectType.BEND)).let { if (first) it.reversed() else it },
         boneSystem = BoneSystem(
             joints = listOf(Joint("a", 0f, 0.15f), Joint("b", 0f, -0.05f), Joint("c", 0f, -0.25f)),
             bones = listOf(Bone("1", "a", "b"), Bone("2", "b", "c")),
@@ -708,6 +708,9 @@ class DebugSuite(internal val size: Int = 400) {
             shortcut("Bones inside the frame", boned(12f), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
             shortcut("Bones inside the frame, 1024 px", boned(12f), px = 1024, limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
             shortcut("Bones folded over", boned(75f), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.mesh = it },
+            shortcut("Bones first: straight from the picture", boned(12f, first = true), limit = 2f, tol = 12, rest = fast, approximate = true) { GpuFast.cells = it },
+            shortcut("Bones first, 1024 px", boned(12f, first = true), px = 1024, limit = 2f, tol = 12, rest = fast, approximate = true) { GpuFast.cells = it },
+            shortcut("Bones after a glow: only what shows", boned(12f), limit = 0.5f, tol = 6, rest = fast, approximate = true) { GpuFast.cells = it },
             shortcut("Glare in one pass: bloom", glare(0), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
             shortcut("Glare in one pass: cross", glare(2), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },
             shortcut("Glare in one pass: star", glare(3), limit = 0.5f, tol = 6, rest = near, approximate = true) { GpuFast.light = it },

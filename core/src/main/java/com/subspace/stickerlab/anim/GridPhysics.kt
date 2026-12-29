@@ -355,7 +355,7 @@ class GridRun(val m: GridModel) {
  * the outer skin of areas ([com.subspace.stickerlab.data.StiffPart.skin]), which works without it.
  */
 object GridPhysics {
-    /** Debug switch: every net on the processor. */
+    /** Off (debug switch): every net on the processor. On: the graphics chip where it is the faster one ([chipPays]). */
     @Volatile var gpu = true
     /** What the last net was worked out on, and how long it took (ms). */
     @Volatile var last: String = ""
@@ -654,13 +654,29 @@ object GridPhysics {
 
     private fun resting(m: GridModel) = FloatArray(m.n * 2).let { d -> GridSway(m, Array(Jiggle.N) { d }) } to Array(m.nb) { FloatArray(Jiggle.N) }
 
+    /** The shortest a point's step took on either so far (ns). */
+    @Volatile private var processor = Double.MAX_VALUE
+    @Volatile private var chip = Double.MAX_VALUE
+
+    /**
+     * A net is small for the chip, and it is waited for after every loop: on a phone one took almost a second there. So
+     * the processor goes first; the chip is tried once that turns out to be slow, and used if it is faster.
+     */
+    private fun chipPays(m: GridModel): Boolean = when {
+        processor == Double.MAX_VALUE -> false
+        chip == Double.MAX_VALUE -> processor * m.n * m.steps * GridRun.LOOPS > SLOW
+        else -> chip < processor
+    }
+    private const val SLOW = 800e6
+
     /** Works the net out; the kept loops run into each other, so the end meets the start. */
     private fun settle(m: GridModel, drive: FloatArray): Pair<GridSway, Array<FloatArray>> {
         val t0 = System.nanoTime()
         runs++
-        val fast = if (gpu) GridGpu.record(m, drive) else null
+        val fast = if (gpu && chipPays(m)) GridGpu.record(m, drive) else null
         val raw = fast ?: GridRun.record(m, drive)
         last = "%s, %d points, %d × %d steps, %.0f ms".format(java.util.Locale.US, if (fast != null) "graphics chip" else "processor", m.n, GridRun.loops, m.steps, (System.nanoTime() - t0) / 1e6)
+        ((System.nanoTime() - t0).toDouble() / (m.n.toDouble() * m.steps * GridRun.loops)).let { r -> if (fast != null) chip = min(chip, r) else processor = min(processor, r) }
         val n = Jiggle.N; val row = GridRun.row(m)
         fun v(k: Int, i: Int): Float {
             val f = k / n.toFloat(); val w = f * f * (3 - 2 * f)

@@ -23,6 +23,9 @@ interface Layer {
      */
     val area: Rect? get() = null
 
+    /** The picture that is all there is in the layer; null = there is more, or it is not known. */
+    val plain: PlainPicture? get() = null
+
     /** Draws the layer with its top left at [x] / [y]. */
     fun draw(c: Canvas, x: Float, y: Float, paint: Paint?)
 
@@ -160,6 +163,7 @@ class BitmapSurface(val bitmap: Bitmap) : Surface {
 class NodeLayer(val node: RenderNode, val w: Int, val h: Int) : Layer {
     /** (Whoever drew the layer sets it; a node's clip also bounds what its shader or blur is worked out for.) */
     override var area: Rect? = null
+    override var plain: PlainPicture? = null
 
     private inline fun painted(c: Canvas, paint: Paint?, block: () -> Unit) {
         if (GpuFast.areas && Areas.keepsClear(paint)) area?.let { c.clipRect(it) }

@@ -548,12 +548,16 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
      * back (Bend / Jiggle only), then drawn through the mesh in the frame.
      */
     override fun drawMesh(c: Canvas, layer: Layer, x0: Int, y0: Int, x1: Int, y1: Int, g: Int, verts: FloatArray, torn: TornMesh?) {
-        val idx = torn?.idx ?: meshIndices(g)
         val texs = torn?.from ?: meshPlaces(x0, y0, x1, y1, g)
+        val idx = (torn?.idx ?: meshIndices(g)).let { if (GpuFast.cells) MeshCells.shown(texs, it, layer) else it }
+        if (idx.isEmpty()) return
+        // (all of it lies between its corners: the effects after it need not look elsewhere)
+        if (GpuFast.cells && GpuFast.areas && c === result?.canvas) drewIn = MeshCells.bounds(verts, idx)
+        if (GpuFast.cells && GpuFast.mesh) layer.plain?.let { MeshCells.draw(c, it, verts, texs, idx); MeshMap.inFrame.incrementAndGet(); return }
         val sheets = if (GpuFast.mesh) MeshMap.sheets(verts, idx, MeshMap.SHEETS) else null
         if (sheets != null) {
-            val parts = List(sheets.max() + 1) { MeshMap.part(idx, sheets, it) }
-            MeshMap.warp(this, layer, parts.size) { mc, i, p -> mc.drawVertices(Canvas.VertexMode.TRIANGLES, verts.size, verts, 0, texs, 0, null, 0, parts[i], 0, parts[i].size, p) }?.let {
+            val parts = List(sheets.max() + 1) { k -> MeshMap.part(idx, sheets, k).let { if (GpuFast.cells) MeshCells.part(verts, texs, it) else MeshCells.Part(verts, texs, it) } }
+            MeshMap.warp(this, layer, parts.size) { mc, i, p -> parts[i].let { mc.drawVertices(Canvas.VertexMode.TRIANGLES, it.verts.size, it.verts, 0, it.texs, 0, null, 0, it.idx, 0, it.idx.size, p) } }?.let {
                 it.draw(c, 0f, 0f, null)
                 MeshMap.inFrame.incrementAndGet()
                 return
