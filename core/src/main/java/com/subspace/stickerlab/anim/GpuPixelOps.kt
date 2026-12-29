@@ -252,10 +252,11 @@ half4 main(float2 p) {
 uniform float2 amp;
 uniform float f;
 uniform float ph;
+uniform float2 org;
 half4 main(float2 p) {
-    float x = floor(p.x); float y = floor(p.y);
-    float dx = amp.x * sin(y * f + ph + 1.7 * sin(x * f * 0.37 - ph));
-    float dy = amp.y * 0.6 * sin(x * f * 0.8 - ph + 0.9 * sin(y * f * 0.53 + ph));
+    float x = floor(p.x); float y = floor(p.y); float u = x - org.x; float v = y - org.y;
+    float dx = amp.x * sin(v * f + ph + 1.7 * sin(u * f * 0.37 - ph));
+    float dy = amp.y * 0.6 * sin(u * f * 0.8 - ph + 0.9 * sin(v * f * 0.53 + ph));
     return outp(smp(x + 0.5 + dx, y + 0.5 + dy));
 }"""
 
@@ -294,12 +295,14 @@ uniform float jello;
 uniform float cy;
 uniform float cols;
 uniform float waves;
+uniform float from;
+uniform float lines;
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
-    float l = cols > 0.5 ? x : y; float lines = cols > 0.5 ? size.x : size.y;
+    float l = cols > 0.5 ? x : y;
     float rel = (l - cy) / lines;
     float dx = amp * rel * sin(ph);
-    if (jello > 0.5) dx += amp * 0.25 * sin(T * waves * l / lines + 2.0 * ph);
+    if (jello > 0.5) dx += amp * 0.25 * sin(T * waves * (l - from) / lines + 2.0 * ph);
     return outp(cols > 0.5 ? smp(x + 0.5, y + 0.5 - dx) : smp(x + 0.5 - dx, y + 0.5));
 }"""
 
@@ -992,7 +995,8 @@ half4 main(float2 p) {
         setFloatUniform("barY", barY); setFloatUniform("barH", barH); setFloatUniform("stp", GpuPorts.seedF(step))
     }
 
-    fun heatHaze(ax: Float, ay: Float, f: Float, ph: Float, w: Int, h: Int) = mk("heat haze", w, h) {
+    fun heatHaze(ax: Float, ay: Float, f: Float, ph: Float, w: Int, h: Int, ox: Float, oy: Float) = mk("heat haze", w, h) {
+        setFloatUniform("org", ox, oy)
         setFloatUniform("amp", ax, ay); setFloatUniform("f", f); setFloatUniform("ph", ph)
     }
 
@@ -1002,7 +1006,8 @@ half4 main(float2 p) {
         setFloatUniform("rad", rad); setFloatUniform("rot", rot); setFloatUniform("ctr", cx, cy)
     }
 
-    fun rollingShutter(a: Float, ph: Float, jello: Boolean, cy: Float, cols: Boolean, waves: Float, w: Int, h: Int) = mk("rolling shutter", w, h) {
+    fun rollingShutter(a: Float, ph: Float, jello: Boolean, cy: Float, cols: Boolean, waves: Float, w: Int, h: Int, from: Float, long: Float) = mk("rolling shutter", w, h) {
+        setFloatUniform("from", from); setFloatUniform("lines", long)
         setFloatUniform("cols", b(cols)); setFloatUniform("waves", waves)
         setFloatUniform("amp", a); setFloatUniform("ph", ph); setFloatUniform("jello", b(jello)); setFloatUniform("cy", cy)
     }

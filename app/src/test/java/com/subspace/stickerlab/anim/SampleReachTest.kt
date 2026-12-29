@@ -72,6 +72,16 @@ class SampleReachTest {
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
 
+    @Test fun theOtherDistortionsToo() {
+        val left = EffectType.entries.filter { EffectSpecs.spec(it).group == EffectGroup.DISTORT || GenFx.kernel(it) is GenK.Warp && EffectSpecs.spec(it).group != EffectGroup.TRANSITION }
+            .mapNotNull { type -> listOf(0f, 0.27f, 0.6f).maxOf { bigHoles(Effect.create(type), it) }.takeIf { it > 0 }?.let { "$type ${it * 100f / (n * n)}" } }
+        println("ZZ big image, empty: " + left.joinToString())
+        // (others make their gaps themselves, or move the picture further than it sticks out)
+        val whole = setOf("FISHEYE", "TWIRL", "RIPPLE", "WAVE", "DISPLACE", "HEAT_HAZE", "ROLLING_SHUTTER", "GLITCH", "PERSPECTIVE", "JELLO", "TAFFY", "FUNHOUSE", "SQUASH_WAVE", "WAVING_FLAG",
+            "LIQUID_WOBBLE", "LINE_BOIL", "SPIRAL_WARP", "PINCH_PULSE", "RIBBON_TWIST", "SEASICK_SWAY", "STANDING_WAVE", "RUBBER_SHEET", "ANAMORPHIC_SQUEEZE")
+        assertTrue(left.joinToString(), left.none { it.substringBefore(' ') in whole })
+    }
+
     /** Every distorting effect over the wallpaper: what is left empty (transitions aside). */
     @Test fun allDistortions() {
         val bad = ArrayList<String>()

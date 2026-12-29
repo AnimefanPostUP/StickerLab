@@ -69,11 +69,12 @@ fun Effects.heatHaze(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val ph = TAU * m.i("speed") * ctx.t
     val axis = m.i("axis")
     val ax = if (axis == 2) 0f else amp; val ay = if (axis == 1) 0f else amp
-    if (this is GpuEffects) GpuPixelOps.heatHaze(ax, ay, f, ph, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
+    if (this is GpuEffects) GpuPixelOps.heatHaze(ax, ay, f, ph, w, h, ctx.frame.left, ctx.frame.top)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         for (y in 0 until h) for (x in 0 until w) {
-            val dx = ax * sin(y * f + ph + 1.7f * sin(x * f * 0.37f - ph))
-            val dy = ay * 0.6f * sin(x * f * 0.8f - ph + 0.9f * sin(y * f * 0.53f + ph))
+            val u = x - ctx.frame.left; val v = y - ctx.frame.top
+            val dx = ax * sin(v * f + ph + 1.7f * sin(u * f * 0.37f - ph))
+            val dy = ay * 0.6f * sin(u * f * 0.8f - ph + 0.9f * sin(v * f * 0.53f + ph))
             dst[y * w + x] = Px.sample(src, w, h, x + 0.5f + dx, y + 0.5f + dy)
         }
     }
@@ -284,13 +285,14 @@ fun Effects.rollingShutter(m: Effect, ctx: EffectContext, c: Canvas): Effects.Ou
     val cols = m.i("axis") == 1
     val waves = m.i("waves").toFloat()
     val cy = if (cols) ctx.center.x else ctx.center.y
-    if (this is GpuEffects) GpuPixelOps.rollingShutter(a, ph, jello, cy, cols, waves, w, h)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
+    val from = if (cols) ctx.frame.left else ctx.frame.top; val long = max(1f, if (cols) ctx.frame.width() else ctx.frame.height())
+    if (this is GpuEffects) GpuPixelOps.rollingShutter(a, ph, jello, cy, cols, waves, w, h, from, long)?.let { drawShader(ctx.layer, it, c); return Effects.Out.DRAWN_NO_CLIP }
     return pixelOp(ctx, c, Effects.Out.DRAWN_NO_CLIP) { src, dst ->
         val lines = if (cols) w else h
         for (l in 0 until lines) {
-            val rel = (l - cy) / lines
+            val rel = (l - cy) / long
             var d = a * rel * sin(ph)
-            if (jello) d += a * 0.25f * sin(TAU * waves * l / lines + 2f * ph)
+            if (jello) d += a * 0.25f * sin(TAU * waves * (l - from) / long + 2f * ph)
             if (cols) for (y in 0 until h) dst[y * w + l] = Px.sample(src, w, h, l + 0.5f, y + 0.5f - d)
             else for (x in 0 until w) dst[l * w + x] = Px.sample(src, w, h, x + 0.5f - d, l + 0.5f)
         }

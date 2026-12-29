@@ -26,7 +26,7 @@ object SampleReach {
     private const val N = 64
     /** Times over the loop a moving effect is asked at. */
     private const val TIMES = 8
-    /** Less than this share of the frame: not worth a bigger layer. */
+    /** Less than this share of the frame: only the pixels beside one, which a [GenK.Pass] reads on the coarse probe. */
     private const val LEAST = 0.02f
     /** The most room, in frames on each side. */
     const val MOST = 0.5f
@@ -58,8 +58,8 @@ object SampleReach {
     private fun may(m: Effect): Boolean {
         if (!m.on || m.opacity <= 0f) return false
         when (m.type) {
-            EffectType.FISHEYE, EffectType.TWIRL, EffectType.RIPPLE, EffectType.WAVE, EffectType.DISPLACE, EffectType.RGB_SPLIT, EffectType.KALEIDOSCOPE -> return true
-            else -> {}
+            EffectType.FISHEYE, EffectType.TWIRL, EffectType.RIPPLE, EffectType.RGB_SPLIT, EffectType.KALEIDOSCOPE -> return true
+            else -> if (EffectReach.push(m) != null) return true
         }
         if (m.spec.group == EffectGroup.TRANSITION) return false
         val k = GenFx.kernel(m.type)
@@ -101,7 +101,9 @@ object SampleReach {
         synchronized(cache) { cache[key] }?.let { return it }
         var far = 0f
         for (k in 0 until TIMES) far = max(far, runCatching { at(m, a, margin, k / TIMES.toFloat()) }.getOrDefault(0f))
-        if (far < margin + LEAST) far = if (far < LEAST) 0f else min(far, margin)
+        val least = if (GenFx.kernel(m.type) is GenK.Pass) LEAST else 0.0005f
+        // (a little more, for the pixels smoothed at its edge)
+        if (far < margin + least) far = if (far < least) 0f else min(far, margin) else far += 0.01f
         far = min(far, MOST)
         synchronized(cache) { cache[key] = far }
         return far

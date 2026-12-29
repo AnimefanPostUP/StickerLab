@@ -1024,11 +1024,13 @@ class FrameRenderer(
      * the frame that they spread or move into it ([EffectReach]): no further out than it sticks
      * out, nor than they reach. 0 = they bring nothing in (inside the frame, or effects in place).
      */
-    private fun spreadRoom(active: List<com.subspace.stickerlab.data.Effect>, b: RectF): Int {
+    private fun spreadRoom(active: List<com.subspace.stickerlab.data.Effect>, b: RectF, seed: Int): Int {
         val out = stickOut(b)
         if (out <= 0f) return 0
         val s = size.toFloat()
-        val r = kotlin.math.min(out, EffectReach.of(active, s, max(b.width(), b.height()) / 2))
+        // (what they spread, and what those that bend and move the picture read)
+        val read = SampleReach.of(active, { SampleReach.Area(b.centerX() / s, b.centerY() / s, max(b.width(), b.height()) / 2 / s, RectF(b.left / s, b.top / s, b.right / s, b.bottom / s), seed) })
+        val r = kotlin.math.min(out, EffectReach.of(active, s, max(b.width(), b.height()) / 2) + read * s)
         // under a pixel: nothing to see
         return if (r < 1f) 0 else ceil(r + 1f).toInt()
     }
@@ -2723,7 +2725,7 @@ class FrameRenderer(
         val bgRoom = !chainTry && (bgMoves || camRoom > 0)
         val copies = !chainTry && el.kind.pictured && (EffectReach.deep(active).any { it.on && it.type in COPIES } || bendsPastFrame(el, active, ev.bounds(st)))
         // picture past the frame edge that a blur, glow, shadow… spreads into the frame
-        val spread = if (chainTry || isBg || !el.kind.pictured || copies) 0 else spreadRoom(active, ev.bounds(st))
+        val spread = if (chainTry || isBg || !el.kind.pictured || copies) 0 else spreadRoom(active, ev.bounds(st), el.id.hashCode())
         // particles fly anywhere: what their effects pull in from past what the camera sees
         val camSpread = if (bgRoom && !isBg) ceil(EffectReach.of(active, size.toFloat())).toInt() else 0
         // what its effects (and its screen effects above them) read past the frame: drawn too
