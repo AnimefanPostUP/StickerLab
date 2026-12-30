@@ -220,7 +220,14 @@ fun EffectMenu(
 ) {
     if (ui.several.isNotEmpty()) return MultiEffectMenu(ui, vm, onColor, onPlace, onTiming, onPopupOf)
     val el = ui.selected ?: return NoElement()
-    if (!el.kind.draws && el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) { Hint("${el.kind.label}s hold no picture: add effects to the elements inside, or put an FX Bundle in it."); return }
+    if (!el.kind.draws && el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA) {
+        if (!com.subspace.stickerlab.data.RenderSteps.has(el.kind)) { Hint("A ${el.kind.label} holds no picture: add effects to the elements it acts on."); return }
+        if (el.renderStep == com.subspace.stickerlab.data.RenderStep.OWN) {
+            Hint("${el.kind.label}s hold no picture. Their effects can go over everything inside, drawn into one picture first. (Or add effects to the elements inside, or put an FX Bundle in it for one on each.)")
+            androidx.compose.material3.FilledTonalButton(onClick = { vm.editSel { it.copy(renderStep = com.subspace.stickerlab.data.RenderStep.CHILDREN) } }, modifier = Modifier.fillMaxWidth()) { Text("Effects over its children", fontSize = 12.sp) }
+            return
+        }
+    }
     val host = LocalPropHost.current
     // the master switch (tap the Effects tab again): each effect keeps its own on / off meanwhile
     if (!el.fxOn) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -759,6 +766,7 @@ internal fun EffectCard(
             if (com.subspace.stickerlab.anim.SceneReach.hasElements(m.type) && !isCameraStatic(m, ui.doc.element(elId))) {
                 CompactToggle("Repeat elements", m.repeat) { v -> set(m.copy(repeat = v), false) }
             }
+            ui.doc.element(elId)?.let { owner -> RenderAnchorRow(owner, ui.doc, m) { st -> set(m.copy(renderStep = st), false) } }
             if (mixInfo) androidx.compose.material3.AlertDialog(
                 onDismissRequest = { mixInfo = false },
                 title = { Text("Mixing options") },

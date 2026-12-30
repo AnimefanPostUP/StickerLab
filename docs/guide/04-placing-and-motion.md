@@ -9,7 +9,7 @@
 <img src="screens/element.jpg" width="300">
 
 1. Select the element (Layers, or the mini hierarchy at the left of the panel).
-2. Open the **Element** tab. Fold out **Transform** for X / Y, scale, rotation.
+2. Open the **Element** tab. **Rendering › Transform** has X / Y, scale, rotation; **Order** the Z offset, the depth and how it draws with its children; **Blending** the opacity and the blend mode.
 3. Or use the **transform tools** on the preview (top left: Free, Move, Rotate, Scale) and drag.
 
 The other foldouts depend on the kind of element: the picture of an image, the font of a text,

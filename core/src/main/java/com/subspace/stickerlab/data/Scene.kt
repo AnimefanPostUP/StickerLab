@@ -362,6 +362,10 @@ data class Element(
     val zOffset: Int = 1,
     /** Legacy (before [zOffset]): drawn behind the parent. Read through [z] only. */
     val behindParent: Boolean = false,
+    /** Drawn after its children, so on top of all of them, whatever their [zOffset]. */
+    val drawsAfter: Boolean = false,
+    /** What its effects work on, unless they say so themselves ([Effect.renderStep], see [RenderSteps]). */
+    val renderStep: RenderStep = RenderStep.OWN,
     /** Joints and bones for the Bones (floppiness) effect. */
     @SerialName("rig") val boneSystem: BoneSystem = BoneSystem(),
     /** Hangs on this bone of its parent's bone system: turns, moves and stretches with it as it swings (null = on the parent itself). */
@@ -583,6 +587,8 @@ data class Effect(
     val cutElement: String? = null,
     /** On the screen: drawn after the camera, not moved or zoomed by it ([ScreenSpace]); null = as its type is by default. */
     val screen: Boolean? = null,
+    /** Its render anchor: the step of the element's drawing it works at ([RenderSteps]); null = the element's. */
+    val renderStep: RenderStep? = null,
     /** Its things (stars, rocks, balloons) repeat over all the camera sees ([com.subspace.stickerlab.anim.SceneReach.hasElements]). */
     val repeat: Boolean = false,
     /** Node effect ([EffectType.NODE_FX]): its graph (null = [NodeDefaults.graph]); its values are in [params] / [colors]. */

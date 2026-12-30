@@ -23,6 +23,7 @@
     `ElementHeader`, NodeEditorHeader, `TextureEditorHeader`.
   - **ViewButtons** float over a view: `TransformViewButtons` (preview, left), `previewViewButtons` (preview, right),
     `NodeViewButton` (node canvas), `BoneViewButtons`.
+  - **Rendering** is the Element tab's first view (Transform / Order / Blending); an effect's **Render anchor** (`RenderStep`) says at which step it draws: own picture, children, together.
   - Of a node's values, **Input** = also a setting of the effect; **Pin** (before: Global value; in code `GlobalField`) = listed in Library › Globals.
     A **Global** (before: variable; in code `GlobalVariable`) = a value of its own that pins can follow.
   - Element kinds: **Image** (before: Sticker), **Shape** (parametric), **Texture** (a drawing of its own). Projects still store the old

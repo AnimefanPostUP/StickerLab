@@ -38,6 +38,8 @@ object FrameReuse {
         if ((d.elements + d.camera).any { Grabs.read(it.mods).isNotEmpty() || DepthPicture.readsScene(it.mods) || Moments.watchesScene(it.mods) }) return null
         }
         val changed = changed(a, b) ?: return null
+        // effects over children reach further than the one they are on
+        if (com.subspace.stickerlab.data.RenderSteps.used(a) || com.subspace.stickerlab.data.RenderSteps.used(b)) return null
         for (d in listOf(a, b)) for (id in changed) d.element(id)?.let { if (!plain(it)) return null }
         // the element the camera takes as zero depth moves how all others are seen
         if (listOf(a, b).any { it.camera.zeroAt in changed }) return null

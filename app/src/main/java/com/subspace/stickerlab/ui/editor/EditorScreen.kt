@@ -249,8 +249,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     var resourceTab by rememberSaveable { mutableStateOf(0) }
     /** Layers tab's view: 0 = Hierarchy, 1 = Depth, 2 = Timeline. */
     var layersMode by rememberSaveable { mutableIntStateOf(0) }
-    /** Element tab's view ([ELEMENT_TRANSFORM]…). */
-    var elementPage by rememberSaveable { mutableIntStateOf(ELEMENT_TRANSFORM) }
+    /** Element tab's view ([ELEMENT_RENDERING]…). */
+    var elementPage by rememberSaveable { mutableIntStateOf(ELEMENT_RENDERING) }
     // a particle system's own settings: the part of them shown
     var particlePage by rememberSaveable { mutableIntStateOf(0) }
     // the Depth view previews through the camera (depth only shows there); leaving it, the view is as it was left
@@ -939,7 +939,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 // are drawn again above it, faded out toward the top: a picture only (drawn, never
                 // laid out there), so taps on it reach the preview below
                 val ghostOn = tab == EditorTab.LAYERS && layersMode == 0 && prefs.hierarchyTall && !landscape
-                val panelScroll = key(tab, if (tab == EditorTab.ELEMENT) Triple(elementPage, particlePage, ParticlePage.entries.getOrNull(particlePage)?.group) else 0) { rememberScrollState() }
+                val panelScroll = key(tab, if (tab == EditorTab.ELEMENT) Triple(elementPage, particlePage, if (elementPage == ELEMENT_RENDERING) RenderPage.shown else ParticlePage.entries.getOrNull(particlePage)?.group) else 0) { rememberScrollState() }
                 val listLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
                 var ghostRoom by remember { mutableFloatStateOf(0f) }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -949,10 +949,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
                         if (el.kind == ElementKind.PARTICLES) {
                             val own = ParticlePage.entries
-                            val at = when (elementPage) { ELEMENT_TRANSFORM -> 0; ELEMENT_OWN -> 1 + particlePage; else -> own.size + 1 }
+                            val at = when (elementPage) { ELEMENT_RENDERING -> 0; ELEMENT_OWN -> 1 + particlePage; else -> own.size + 1 }
                             ParticleSubNavbar(own, at) { i ->
                                 if (i in 1..own.size) particlePage = i - 1
-                                elementPage = if (i == 0) ELEMENT_TRANSFORM else if (i > own.size) ELEMENT_ANCHOR else ELEMENT_OWN
+                                elementPage = if (i == 0) ELEMENT_RENDERING else if (i > own.size) ELEMENT_ANCHOR else ELEMENT_OWN
                             }
                             // under the icons: the part's groups, or its name when it has none
                             own.getOrNull(at - 1)?.let { if (it.groups.size > 1) Spacer(Modifier.height(4.dp)) else Text(it.label, Modifier.padding(start = 2.dp, bottom = 2.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = it.color); ParticleGroupBar(it) }
@@ -960,6 +960,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                             val names = elementViews(el)
                             EditorSubNavbar(names, elementPage.coerceAtMost(names.lastIndex)) { elementPage = it }
                         }
+                        if (elementPage == ELEMENT_RENDERING) RenderPageBar()
                         if (landscape) androidx.compose.material3.HorizontalDivider()
                     }
                 }
@@ -1784,9 +1785,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabDivider(color: C
 
 /** The Element tab's views of [el]: a panel and a folder have no anchor of their own. */
 private fun elementViews(el: com.subspace.stickerlab.data.Element) =
-    listOfNotNull("Transform", el.kind.label, "Anchor".takeIf { !el.kind.folderLike && el.kind != ElementKind.BACKGROUND })
+    listOfNotNull("Rendering", el.kind.label, "Anchor".takeIf { !el.kind.folderLike && el.kind != ElementKind.BACKGROUND })
 
-/** A particle system's views: Transform and Anchor by name, its own parts ([own]) as icons in their colors between them. */
+/** A particle system's views: Rendering and Anchor by name, its own parts ([own]) as icons in their colors between them. */
 @Composable
 private fun ParticleSubNavbar(own: List<ParticlePage>, selected: Int, onSelect: (Int) -> Unit) {
     val line = MaterialTheme.colorScheme.outlineVariant
@@ -1806,7 +1807,7 @@ private fun ParticleSubNavbar(own: List<ParticlePage>, selected: Int, onSelect: 
             ) {
                 if (page != null) Icon(page.icon, page.label, Modifier.size(20.dp), tint = color)
                 else Text(
-                    if (i == 0) "Transform" else "Anchor", fontSize = 11.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    if (i == 0) "Rendering" else "Anchor", fontSize = 11.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (on) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1814,7 +1815,7 @@ private fun ParticleSubNavbar(own: List<ParticlePage>, selected: Int, onSelect: 
     }
 }
 
-/** The SubNavbar of a tab (Layers: Hierarchy, Depth…; Element: Transform…): its views as a row of tabs in the style of the main ones. */
+/** The SubNavbar of a tab (Layers: Hierarchy, Depth…; Element: Rendering…): its views as a row of tabs in the style of the main ones. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditorSubNavbar(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {

@@ -47,6 +47,13 @@ Each row is one element. From left to right:
 - **⋮ menu**: rename, duplicate, *Create linked element* (a live copy that only has its own
   position), copy / paste effects, copy motion, delete.
 
+**Parent and children.** Normally a parent draws first and its children on top of it. *Element › Rendering › Order* changes that:
+
+- **Draws**: *Before its children* or *After its children* (on top of all of them).
+- **Its effects work on**: its *Own picture*, its *Children* (drawn into one picture first), or both *Together*.
+  An Empty or a Folder has no picture: set it to *Children* and give it effects in the Effects tab.
+- One effect can go its own way with its **Render anchor** (*Effects › Mix · Color*): *Auto* (as the element), *Own*, *Children*, *Together*.
+
 **Nesting.** An element inside another one moves, turns, scales and fades with it. Moving an
 element into another one keeps it where it is on screen.
 

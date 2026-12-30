@@ -3893,7 +3893,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Element [to] can take effect [m] (it holds a picture or passes effects on; text effects only on Text). */
     fun canTakeMod(to: Element, m: Effect): Boolean =
-        (to.kind.draws || to.kind == ElementKind.FX_BUNDLE || to.kind == ElementKind.CAMERA) &&
+        (to.kind.draws || to.kind == ElementKind.FX_BUNDLE || to.kind == ElementKind.CAMERA || (to.renderStep != com.subspace.stickerlab.data.RenderStep.OWN && com.subspace.stickerlab.data.RenderSteps.has(to.kind))) &&
             (!m.type.isText || to.kind == ElementKind.TEXT) && (m.type != EffectType.BEND || to.kind.pictured)
 
     /** [d] with the value paths in its links, inputs, curves, ranges and time keys that match [re] replaced. */

@@ -1968,13 +1968,23 @@ class FrameRenderer(
         val drawn = ArrayList<ElementState>()
         // layers that are only there as masks
         val masks = com.subspace.stickerlab.data.Masks.hidden(doc)
-        for (el in ev.layered()) {
+        // (elements whose effects work on their children: those are drawn into one picture first)
+        val steps = RenderGroups.of(ev, bare)
+        val layered = ev.layered()
+        val groups = java.util.IdentityHashMap<ElementState, DrawItem>()
+        val pieces = if (steps == null) layered else steps.pieces(if (until == null) layered else layered.takeWhile { it.id != until }, emptySet())
+        for (pc in pieces) {
+            if (pc is RenderGroups.Group) {
+                groupItem(ev, steps!!, pc, cameraView, null, null)?.let { drawn += it.st; groups[it.st] = it }
+                continue
+            }
+            val el = pc as Element
             if (el.id == until) break
             if (!el.kind.draws || !doc.shown(el) || el.id in masks) continue
             // shown alone: the others only place their children
             if (solo != null && el.id !in solo) continue
             val st = ev.state(el.id) ?: continue
-            drawn += if (el.id == bare) st.drawnAs(st.el.copy(mods = emptyList())) else st
+            drawn += if (el.id == bare) st.drawnAs(st.el.copy(mods = emptyList())) else steps?.own(st) ?: st
         }
         // through the camera: every element at its depth; backgrounds at the very back, drawn
         // with room around the frame so they still fill it as the camera moves
@@ -1982,6 +1992,7 @@ class FrameRenderer(
         // the copies that go in among the other elements by their depth: whose, from which item on, how far away each
         val among = ArrayList<Triple<Element, Int, List<Float>>>()
         for (st in drawn) {
+            groups[st]?.let { items += it; continue }
             val el = st.el
             val view = widened(if (cameraView) ev.filmedView(el.id) else null)
             // inside a Fake time container: drawn at its own time
@@ -1992,7 +2003,7 @@ class FrameRenderer(
             // nothing of it to see (kept when asked for: the frame debugger, grab writes that take what is below it)
             if (GpuFast.cull && debugTimes == null && debugUpTo == null && el.id !in cuts &&
                 (if (copies == null) unseen(ev, st, view, (doc.opacityOf(el) * st.fade * 255).toInt()) else (doc.opacityOf(el) * st.fade * 255).toInt() <= 0)) continue
-            val settled = bundling && el.id !in cuts && screenMods(el).isEmpty() && !cutsBelow(el) && el.mods.none { it.on && com.subspace.stickerlab.data.Grabs.bends(it) } && FramePerf.time("bundle check") { settled(ev, el) }
+            val settled = bundling && steps?.has(el.id) != true && el.id !in cuts && screenMods(el).isEmpty() && !cutsBelow(el) && el.mods.none { it.on && com.subspace.stickerlab.data.Grabs.bends(it) } && FramePerf.time("bundle check") { settled(ev, el) }
             for (k in 0 until (copies?.size ?: 1)) items += DrawItem(
                 copies?.let { st.drawnAs(it[k].el) } ?: st, (doc.opacityOf(el) * st.fade * (copies?.get(k)?.alpha ?: 1f) * 255).toInt(), copies?.get(k)?.blend ?: ontoScene(el),
                 view = copies?.let { widened(ev.filmedView(el.id, it[k].shift)) } ?: view,
@@ -2024,17 +2035,18 @@ class FrameRenderer(
             // ones below it in the run, so only plain (normal blend) elements may join, unless the
             // run is at the very bottom (then nothing else is below them anyway)
             val bottom = i == 0 && !behind
-            if (items[i].st.el.id in cuts && items.getOrNull(i - 1)?.st?.el?.id != items[i].st.el.id) {
+            val reading = if (cuts.isEmpty()) emptyList() else items[i].group?.ids?.filter { it in cuts } ?: listOf(items[i].st.el.id).filter { it in cuts }
+            if (reading.isNotEmpty() && (items[i].group != null || items.getOrNull(i - 1)?.st?.el?.id != items[i].st.el.id)) {
                 val done = piece
                 if (done != null) {
                     // the scene so far is one layer: the grab's, and what the rest is drawn onto
                     val below = done.finish()
-                    grabs?.takeBelow(items[i].st.el.id, below)
+                    reading.forEach { grabs?.takeBelow(it, below) }
                     val next = nodes.surface(size, size)
                     below.draw(next.canvas, 0f, 0f, null)
                     piece = next
                     oc = next.canvas
-                } else target?.let { grabs?.takeBelow(items[i].st.el.id, BitmapLayer(it.copy(Bitmap.Config.ARGB_8888, false))) }
+                } else target?.let { val below = BitmapLayer(it.copy(Bitmap.Config.ARGB_8888, false)); reading.forEach { id -> grabs?.takeBelow(id, below) } }
             }
             var j = i
             while (j < items.size && items[j].settled && (bottom || items[j].blend == com.subspace.stickerlab.data.ElementBlend.NORMAL)) j++
@@ -2050,7 +2062,7 @@ class FrameRenderer(
                 drawItem(oc, ev, items[i], t, gpu, keep = true, below = i > 0 || behind)
                 if (dbg != null) dbg[id] = (if (items.getOrNull(i - 1)?.st?.el?.id == id) dbg[id] ?: 0L else 0L) + System.nanoTime() - t0
                 // the frame debugger: drawn up to this element
-                if (debugUpTo == id && items.getOrNull(i + 1)?.st?.el?.id != id) break
+                if ((debugUpTo == id || items[i].group?.ids?.contains(debugUpTo) == true) && items.getOrNull(i + 1)?.st?.el?.id != id) break
                 i++
             }
         }
@@ -2223,7 +2235,7 @@ class FrameRenderer(
 
     /** [el]'s screen space effects ([com.subspace.stickerlab.data.ScreenSpace]), in their order. */
     private fun screenMods(el: Element): List<com.subspace.stickerlab.data.Effect> =
-        com.subspace.stickerlab.data.Masks.paired(el.mods.filter { it.on && ScreenDefault.on(it, el) })
+        com.subspace.stickerlab.data.Masks.paired(el.mods.filter { it.on && ScreenDefault.on(it, el) && com.subspace.stickerlab.data.RenderSteps.of(el, it) == com.subspace.stickerlab.data.RenderStep.OWN })
 
     /** CPU: the element as the camera shows it, for its screen space effects. */
     private val screenBitmap by lazy { Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) }
@@ -2404,7 +2416,153 @@ class FrameRenderer(
         val t: Float? = null,
         /** How far away it is (0..1, [SceneEval.depthShade]), for the depth picture. */
         val depth: Float = 0f,
+        /** Several elements drawn into one picture, with the effects of [st]'s element on it; null = just that element. */
+        val group: GroupNow? = null,
+        /** What of the frame its layer needs to hold, when that is more than the [view] shows (inside a [group]). */
+        val room: Matrix? = null,
     )
+
+    /**
+     * The elements of a [RenderGroups.Group] at one moment: [items] in the space of its owner (the camera comes
+     * after), [box] = where they are, [spread] = how far past the frame its effects read them, [own] = the owner itself.
+     */
+    private class GroupNow(val group: RenderGroups.Group, val steps: RenderGroups, val own: ElementState, val items: List<DrawItem>, val box: RectF, val spread: Int, val seen: Matrix?, val filmed: Boolean) {
+        val ids: Set<String> get() = group.members.mapTo(HashSet()) { it.id }
+    }
+
+    /**
+     * Group [g] as one item of the scene, or of the group around it: seen through [outer] there, whose
+     * effects need [wide] more of it than the frame shows. null = nothing in it to see.
+     */
+    private fun groupItem(ev: SceneEval, steps: RenderGroups, g: RenderGroups.Group, filmed: Boolean, outer: Matrix?, wide: Matrix?): DrawItem? {
+        val own = ev.state(g.owner.id) ?: return null
+        val el = steps.content(own.el, g)
+        val s = size.toFloat()
+        val view = widened(if (filmed) ev.filmedView(g.owner.id) else null)
+        val fills = g.members.any { it.kind == ElementKind.BACKGROUND }
+        // (a panel fills the frame: its edges are drawn on instead of more of it)
+        val spread = if (fills) 0 else ceil(EffectReach.of(activeMods(el) + screenMods(el), s)).toInt().coerceIn(0, size / 2)
+        val more = if (spread == 0) wide else Matrix().apply { (s / (s + 2 * spread)).let { setScale(it, it, s / 2, s / 2) }; wide?.let { postConcat(it) } }
+        val items = groupItems(ev, steps, g, filmed, view, more)
+        if (items.isEmpty()) return null
+        val box = RectF()
+        for (it in items) {
+            val b = if (it.group != null) RectF(it.group.box) else if (it.st.el.kind == ElementKind.BACKGROUND || it.st.el.kind == ElementKind.PARTICLES) RectF(0f, 0f, s, s) else ev.bounds(it.st)
+            it.view?.mapRect(b)
+            if (box.isEmpty) box.set(b) else box.union(b)
+        }
+        val at = Matrix().apply { setTranslate(box.centerX(), box.centerY()) }
+        val st = ElementState(el, at, Matrix(), at, 0f, box.width() / 2, box.height() / 2, null, null, at, own.pan, own.depth, 1f)
+        val tl = ev.localTime(g.owner)
+        return DrawItem(
+            st, 255, if (g.step == com.subspace.stickerlab.data.RenderStep.TOGETHER) g.owner.blend else com.subspace.stickerlab.data.ElementBlend.NORMAL,
+            seenFrom(view, outer), settled = false, ev = if (tl != ev.t) ev.sub(tl) else null, t = if (tl != ev.t) tl else null,
+            depth = if (g.owner.kind.draws) ev.depthShade(g.owner) else 0.5f, group = GroupNow(g, steps, own, items, box, spread, view, filmed),
+            room = if (wide == null) view else Matrix(wide).apply { view?.let { preConcat(it) } },
+        )
+    }
+
+    /** The members of [g] at the time of [ev], back to front, seen from the group's own [view]. */
+    private fun groupItems(ev: SceneEval, steps: RenderGroups, g: RenderGroups.Group, filmed: Boolean, view: Matrix?, wide: Matrix?): List<DrawItem> {
+        val doc = ev.doc
+        val masks = com.subspace.stickerlab.data.Masks.hidden(doc)
+        val solo = ev.base.solo
+        val out = ArrayList<DrawItem>()
+        for (pc in steps.pieces(g.members, g.opened)) {
+            if (pc is RenderGroups.Group) { groupItem(ev, steps, pc, filmed, view, wide)?.let { out += it }; continue }
+            val el = pc as Element
+            if (!el.kind.draws || !doc.shown(el) || el.id in masks || (solo != null && el.id !in solo)) continue
+            val st0 = ev.state(el.id) ?: continue
+            val st = if (el.id == bare) st0.drawnAs(st0.el.copy(mods = emptyList())) else steps.own(st0) ?: st0
+            val alpha = (doc.opacityOf(el) * st.fade * 255).toInt()
+            if (alpha <= 0) continue
+            val v = widened(if (filmed) ev.filmedView(el.id) else null)
+            val tl = ev.localTime(el)
+            // (the owner of the whole is put in plainly: how it blends is up to the finished picture)
+            val whole = g.step == com.subspace.stickerlab.data.RenderStep.TOGETHER && el.id == g.owner.id
+            out += DrawItem(
+                st, alpha, if (whole) com.subspace.stickerlab.data.ElementBlend.NORMAL else ontoScene(st.el), seenFrom(v, view), settled = false,
+                ev = if (tl != ev.t) ev.sub(tl) else ev, t = tl,
+                room = if (wide == null || el.kind == ElementKind.BACKGROUND) v else Matrix(wide).apply { v?.let { preConcat(it) } },
+            )
+        }
+        return out
+    }
+
+    /** [view] (space → picture) as it is before [outer] is applied on top of it; null = the same. */
+    private fun seenFrom(view: Matrix?, outer: Matrix?): Matrix? {
+        if (outer == null) return view
+        if (view == outer) return null
+        return Matrix(view ?: Matrix()).apply { postConcat(MatrixMath.inverse(outer)) }
+    }
+
+    /** CPU: the layers of groups, one per depth of groups in groups. */
+    private val groupLayers = ArrayList<Pair<Bitmap, EffectRenderer>>()
+    private var groupDepth = 0
+
+    /** [item]'s group put together on a layer of its own, with the effects on it ([drawElementNow]). */
+    private fun drawGroup(ev: SceneEval, item: DrawItem, t: Float, gpu: Boolean): Pair<Layer, Float> {
+        val g = item.group!!
+        val st = item.st
+        val el = st.el
+        val s = size.toFloat()
+        val fills = g.group.members.any { it.kind == ElementKind.BACKGROUND }
+        bgView = item.room; bgViewParticles = true
+        val need = try { camRoom() } finally { bgView = null }
+        val screen = screenMods(el)
+        val screenNeed = screenReach(el, screen)
+        val active = activeMods(el)
+        val sampled = SampleReach.of(active, { SampleReach.Area(g.box.centerX() / s, g.box.centerY() / s, max(g.box.width(), g.box.height()) / 2 / s, RectF(g.box.left / s, g.box.top / s, g.box.right / s, g.box.bottom / s), el.id.hashCode()) }, screenNeed / inner.toFloat())
+        val want = need + max(g.spread, if (fills) 0 else ceil(sampled * size).toInt().coerceAtMost(size / 2))
+        val pad = if (want <= 0) 0 else if (gpu) gpuPad(want) else roomFor(want, size)
+        val edge = size + 2 * pad
+        val o = pad.toFloat()
+        // (what is drawn into it has its depth as a whole)
+        val outer = depthInto
+        depthInto = null
+        val level = groupDepth++
+        try {
+            val cpu = if (gpu) null else {
+                val had = groupLayers.getOrNull(level)
+                if (had != null && had.first.width == edge) had
+                else (Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888) to EffectRenderer(edge, edge)).also { if (level < groupLayers.size) groupLayers[level] = it else groupLayers += it }
+            }
+            val surface: Surface = if (cpu == null) nodes.surface(edge, edge) else BitmapSurface(cpu.first.also { it.eraseColor(0) })
+            surface.canvas.translate(o, o)
+            fun put(c: Canvas, at: SceneEval, items: List<DrawItem>, tt: Float, keep: Boolean) = items.forEachIndexed { i, it -> drawItem(c, at, it, tt, gpu, keep, below = i > 0) }
+            put(surface.canvas, ev, g.items, t, true)
+            val base = surface.finish()
+            if (active.isEmpty()) return base to o
+            fun pt(p: PointF) = PointF(p.x + o, p.y + o)
+            val own = g.own
+            val lb = RectF(g.box).apply { offset(o, o) }
+            val ctx = EffectContext(
+                edge, edge, t, s, base, PointF(lb.centerX(), lb.centerY()), max(lb.width(), lb.height()) / 2, lb,
+                anchor = { ref -> ev.refWorld(own.el, ref)?.let(::pt) },
+                // the same elements at another moment
+                drawBase = { tt, c, paint ->
+                    val then = if (ev.warped) ev.sub(tt) else evalAt(ev.base, ev.source, tt, ev)
+                    val n = c.saveLayer(null, paint)
+                    c.translate(o, o)
+                    put(c, then, groupItems(then, g.steps, g.group, g.filmed, widened(if (g.filmed) then.filmedView(own.el.id) else null), null), tt, false)
+                    c.restoreToCount(n)
+                },
+                seed = el.id.hashCode(),
+                pivot = if (own.el.pivot.on) pt(MatrixMath.map(own.world, own.el.pivot.x * s, own.el.pivot.y * s)) else null,
+                particles = { id, tt -> particleView(ev, id, tt, o) },
+                frame = RectF(o, o, o + s, o + s),
+                view = g.seen?.let { v -> RectF(0f, 0f, s, s).also { MatrixMath.inverse(v).mapRect(it); it.offset(o, o) } },
+            )
+            ctx.element = elementNow(ev, own.el)
+            ctx.need = screenNeed / inner.toFloat()
+            ctx.sceneDepth = { below -> depthOnce(ev, el, below, gpu, edge, o) }
+            ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, o) }
+            ctx.otherBox = { id -> shapeBox(ev, id, el.id, o) }
+            ctx.movers = { react, chosen -> moversOf(ev, el.id, react, chosen) }
+            ctx.moments = { of, chosen -> momentsOf(ev, el.id, of, chosen) }
+            return EdgeClamp.around(edge, edge, fills) { (if (cpu == null) gpuEffects(edge).apply(active, ctx) else cpu.second.apply(active, ctx)) } to o
+        } finally { groupDepth = level; depthInto = outer }
+    }
 
     /** [item]'s finished layer put into [oc] (through the camera's view when it has one). */
     private fun drawItem(oc: Canvas, ev0: SceneEval, item: DrawItem, t0: Float, gpu: Boolean, keep: Boolean, below: Boolean = false) {
@@ -2414,9 +2572,16 @@ class FrameRenderer(
         val st = item.st
         val s = size.toFloat()
         // before the element is drawn: its mask uses the same effect renderer as its layer
+        if (item.group != null) {
+            if (below) cutBelow(oc, ev, item, t, gpu)
+            // (its members by the scene as a whole: each knows its own time)
+            val (drawn, pad) = FramePerf.time("group ${st.el.name}") { drawGroup(ev, item, t, gpu) }
+            drawItem(oc, ev, item, drawn, pad, t, gpu)
+            return
+        }
         if (below) { cutBelow(oc, ev, item, t, gpu); cutForLens(oc, ev, item, t, gpu) }
         val direct = filmedDirect(st, item.view)
-        bgView = if (filmedWithRoom(st.el)) item.view else null
+        bgView = if (filmedWithRoom(st.el)) item.room ?: item.view else null
         bgViewParticles = st.el.kind == ElementKind.PARTICLES
         particleView = if (direct) item.view else null
         val got = try { drawElement(ev, st, t, gpu, keep) } finally { bgView = null; particleView = null }
@@ -2464,7 +2629,7 @@ class FrameRenderer(
         val view = item.view
         val through = view != null
         if (through) { oc.save(); oc.concat(view) }
-        lens(item)?.let { m ->
+        if (item.group == null) lens(item)?.let { m ->
             // its picture instead of what is below: each as much as the element is to be seen
             if (!m.clip) { lensPaint.alpha = item.alpha; oc.drawRect(-drawnPad, -drawnPad, s + drawnPad, s + drawnPad, lensPaint) }
             layerPaint.blendMode = android.graphics.BlendMode.PLUS
@@ -2659,7 +2824,7 @@ class FrameRenderer(
     private fun activeMods(el: Element): List<com.subspace.stickerlab.data.Effect> {
         // screen space effects come after the camera ([drawOnScreen])
         val mods = el.mods.filter {
-            it.on && !it.type.isText && !ScreenDefault.on(it, el) &&
+            it.on && !it.type.isText && !ScreenDefault.on(it, el) && com.subspace.stickerlab.data.RenderSteps.of(el, it) == com.subspace.stickerlab.data.RenderStep.OWN &&
                 (el.kind != ElementKind.PARTICLES || it.space != EffectSpace.PER_PARTICLE)
         }
         val adj = el.adjustMod() ?: return com.subspace.stickerlab.data.Masks.paired(mods)
@@ -2688,9 +2853,13 @@ class FrameRenderer(
         return active.count { a -> (if (a.id == "adjust") adjAt else at(a.id).toFloat()) < h }
     }
 
+    /** Which of the element's effects are on its own picture, when some work on its children ([RenderGroups]). */
+    private fun stepMark(ev: SceneEval, el: Element): String =
+        if (ev.doc.element(el.id)?.let(com.subspace.stickerlab.data.RenderSteps::used) != true) "" else "|own" + activeMods(el).joinToString(",") { it.id }
+
     /** The [LayerCache] key of [st]'s finished layer at loop time [t] of [ev]. */
     private fun elementKey(ev: SceneEval, st: ElementState): String =
-        "${keysOf(ev.doc).key(st.el.id)}|${keyTail(ev, st)}" + keyEnd(ev, st) + screenReach(st.el, screenMods(st.el)).let { if (it == 0) "" else "|read$it" }
+        "${keysOf(ev.doc).key(st.el.id)}${stepMark(ev, st.el)}|${keyTail(ev, st)}" + keyEnd(ev, st) + screenReach(st.el, screenMods(st.el)).let { if (it == 0) "" else "|read$it" }
 
     /** The end of an [elementKey]: the room for the camera, the view it is drawn through, a live pose. */
     private fun keyEnd(ev: SceneEval, st: ElementState): String =

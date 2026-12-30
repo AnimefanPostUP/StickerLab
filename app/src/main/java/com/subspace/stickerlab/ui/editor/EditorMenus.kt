@@ -213,7 +213,7 @@ typealias ColorOpener = (title: String, path: String, swatches: List<Color>) -> 
 
 /** Z offset from the parent: − / + step over 0 (negative = behind the parent, positive = in front). */
 @Composable
-private fun ZOffsetRow(z: Int, parentName: String, onChange: (Int) -> Unit) {
+internal fun ZOffsetRow(z: Int, parentName: String, onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Z offset", fontSize = 12.sp)
@@ -844,12 +844,12 @@ val TRANSFORM_TOOLS = listOf(
 )
 
 
-/** Transform tab ([onHooked]: the element was hooked onto an anchor, its motion is the next to set): where the element sits (X / Y, scale, rotation), edited by sliders or on the preview. */
+/** The Rendering view of the Element tab, and its Anchor ([onHooked]: the element was hooked onto an anchor, its motion is the next to set): where the element sits (X / Y, scale, rotation), edited by sliders or on the preview. */
 @Composable
 fun TransformMenu(
     ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Unit, onHooked: () -> Unit = {},
-    /** The Element tab's view shown: [ELEMENT_TRANSFORM], [ELEMENT_OWN] ([middle]) or [ELEMENT_ANCHOR]. */
-    page: Int = ELEMENT_TRANSFORM,
+    /** The Element tab's view shown: [ELEMENT_RENDERING], [ELEMENT_OWN] ([middle]) or [ELEMENT_ANCHOR]. */
+    page: Int = ELEMENT_RENDERING,
     middle: @Composable () -> Unit = {},
 ) {
     val el = ui.selected ?: return NoElement()
@@ -857,6 +857,7 @@ fun TransformMenu(
     val parent = doc.element(el.parentId)
     val space = doc.spaceParent(el)
     if (page == ELEMENT_OWN) { middle(); return }
+    if (page == ELEMENT_RENDERING && RenderPage.entries[RenderPage.shown] != RenderPage.TRANSFORM) return RenderMenu(el, doc, vm, RenderPage.entries[RenderPage.shown])
     if (page == ELEMENT_ANCHOR) {
         Foldout("pivot", "Anchor" + if (el.pivot.on) " (own)" else "", Icons.Filled.MyLocation) {
             HookRow(el, doc, vm, onHooked)
@@ -866,10 +867,6 @@ fun TransformMenu(
     }
     if (el.kind == ElementKind.BACKGROUND) {
         Hint("A panel always fills the whole frame: it has no position. It starts empty: give it its look with effects (Effects tab › Backgrounds).")
-        Foldout("depth", "Depth", Icons.Filled.Layers) {
-            Hint("With the camera's field of view on (Layers › Depth), panels sit at the back. Give each its own depth: far ones look smaller and move less with the camera, so panels at different depths make parallax layers.")
-            ElementDepthControl(el, doc, vm)
-        }
     } else if (el.kind.folderLike) {
         Hint(
             "A folder only organizes: it has no position of its own; its content keeps the coordinate system of " +
@@ -896,7 +893,7 @@ fun TransformMenu(
             }
         }
     }
-    if (parent != null) {
+    if (parent != null && space != null && !el.kind.folderLike) {
         Foldout("parent", "Parent: ${parent.name.ifBlank { parent.kind.label }}", Icons.Filled.Layers) {
             if (space != null && !el.kind.folderLike) {
                 Hint(
@@ -909,13 +906,12 @@ fun TransformMenu(
                     vm.editSel { it.copy(transform = it.transform.copy(followMove = mv, followScale = sc, followRotate = rt)) }
                 }
             }
-            ZOffsetRow(el.z, parent.name.ifBlank { parent.kind.label }) { vm.setZ(el.id, it) }
         }
     }
 }
 
 /** The Element tab's views ([TransformMenu]). */
-const val ELEMENT_TRANSFORM = 0
+const val ELEMENT_RENDERING = 0
 const val ELEMENT_OWN = 1
 const val ELEMENT_ANCHOR = 2
 
@@ -1009,12 +1005,11 @@ fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Imag
     if (el.kind == ElementKind.PARTICLES) ParticleHeader(el, vm)
     // (a Collider has no look: only its own settings)
     if (el.kind != ElementKind.COLLIDER) Foldout("element", el.kind.label, Icons.Filled.Tune) {
-        Props.transformSpecs.filter { it.key !in TRANSFORM_KEYS }.forEach { spec ->
+        Props.transformSpecs.filter { it.key !in TRANSFORM_KEYS && it.key != "opacity" }.forEach { spec ->
             if (spec.key == "size" && !el.kind.pictured) return@forEach
             val path = Props.transform(el.id, spec.key)
             ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
         }
-        ElementDepthControl(el, doc, vm)
         if (el.kind.pictured) {
             // the picture only: children, motion and anchors stay as they are
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1030,12 +1025,6 @@ fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Imag
                     leadingIcon = { Icon(Icons.Filled.Flip, "Flip vertically", Modifier.size(16.dp).rotate(90f)) },
                     modifier = Modifier.weight(1f).height(32.dp),
                 )
-            }
-        }
-        // (a particle system's: with its colors, on the Visual page)
-        if (el.kind.draws && el.kind != ElementKind.PARTICLES) {
-            Foldout("blend", "Blend mode: ${el.blend.label}", Icons.Filled.Layers, defaultOpen = false) {
-                BlendTiles(el.blend) { b -> vm.editSel { it.copy(blend = b) } }
             }
         }
         if (el.placeholder) Hint("Placeholder from a prefab: pick a picture below (or add an image in Layers).")
@@ -1106,8 +1095,6 @@ fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Imag
     if (el.kind == ElementKind.GROUP) {
         Hint("An Empty is an invisible placeholder: everything inside it moves, turns, scales and fades with it, its motion included. Shown as a cross on the preview while selected.")
     }
-    if (el.kind == ElementKind.FORCE_FIELD) Hint("Opacity fades the field's strength (and everything inside).")
-    else if (!el.kind.draws && el.kind != ElementKind.COLLIDER) Hint("Opacity multiplies into everything inside.")
 }
 
 /** A Text element: its text, font, alignment, colors, outline and spacing. */

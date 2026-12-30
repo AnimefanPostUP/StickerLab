@@ -85,6 +85,6 @@ class ParticleTabsTest : RealEditor() {
         assertTrue("$browse", nodes().none { text(it) == "Random color" && it.boundsInRoot.top == browse.top && !it.boundsInRoot.isEmpty })
         shot("ptabs-scrolled.png")
         click("Anchor"); find("Anchor", 1)
-        click("Transform"); find("Scale X")
+        click("Rendering"); click("Transform"); find("Scale X")
     }
 }

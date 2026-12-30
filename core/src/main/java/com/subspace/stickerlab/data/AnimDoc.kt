@@ -761,7 +761,7 @@ data class AnimDoc(
     }
 
     /** Parent of [el] if it exists and is no cycle. */
-    private fun validParent(el: Element): Element? =
+    internal fun validParent(el: Element): Element? =
         element(el.parentId)?.takeIf { it.id != el.id && !isInside(it.id, el.id) }
 
     /** Opacity of [el] times that of all its parents. */
@@ -796,7 +796,7 @@ data class AnimDoc(
     /**
      * Drawing order, back to front, following the hierarchy: siblings in list order, every
      * element together with its children, ordered by their [Element.z] (negative = behind it,
-     * positive = in front; the same z keeps list order).
+     * positive = in front; the same z keeps list order), or before it ([Element.drawsAfter]).
      */
     fun drawOrder(): List<Element> = order
 
@@ -806,6 +806,7 @@ data class AnimDoc(
         fun add(e: Element, depth: Int) {
             if (!seen.add(e.id)) return
             val kids = if (depth < 32) siblings(e.id).sortedBy { it.z } else emptyList()
+            if (e.drawsAfter) { kids.forEach { add(it, depth + 1) }; out += e; return }
             kids.filter { it.z < 0 }.forEach { add(it, depth + 1) }
             out += e
             kids.filter { it.z > 0 }.forEach { add(it, depth + 1) }
