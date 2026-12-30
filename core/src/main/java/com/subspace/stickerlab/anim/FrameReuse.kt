@@ -69,7 +69,7 @@ object FrameReuse {
     /** [d] without the elements [ids] and their curves, and without what is only for the editor. */
     private fun without(d: AnimDoc, ids: Set<String>) = d.copy(
         elements = d.elements.filter { it.id !in ids }, drivers = d.drivers.filter { Props.elementOf(it.path) !in ids },
-        output = OutputSettings(frames = d.output.frames), ranges = emptyList(), freeSlides = emptyList(), steps = emptyList(), markers = emptyList(), globals = emptyList(),
+        output = OutputSettings(frames = d.output.frames), ranges = emptyList(), freeSlides = emptyList(), steps = emptyList(), wholes = d.wholes.filter { p -> d.drivers.any { it.path == p } || d.links.any { it.target == p } }, markers = emptyList(), globals = emptyList(),
     )
 
     /** Drawn onto what is below it and nothing more: no container, nothing cut out of the frame or drawn after the camera. */

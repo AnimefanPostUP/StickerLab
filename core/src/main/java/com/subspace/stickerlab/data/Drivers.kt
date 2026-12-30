@@ -55,6 +55,8 @@ data class ValueDriver(
     val hi: Float = 1f,
     val values: Int = 8,
     val seed: Int = 1,
+    /** The settings of the other kind (a curve's while this is random, or the other way round), kept for going back to it. */
+    val other: ValueDriver? = null,
 ) {
     /** The random value (between [lo] and [hi]) at loop time [t]; the last one of the loop runs into the first. */
     fun random(t: Float): Float = lo + (hi - lo) * eval(randomPoints(), shape, frac(t - offset))
@@ -126,7 +128,53 @@ data class ValueDriver(
     }
 }
 
+/** What sets a number: only its slider, random values over the loop (or for every particle), or a curve. */
+enum class ValueMode(val label: String) { VALUE("Value"), RANDOM("Random"), CURVE("Curve") }
+
+/** Some value is set by a curve or random values (one that is switched off sets nothing). */
+val AnimDoc.moves: Boolean get() = drivers.any { it.on }
+
 object Drivers {
+    /** The particle system and setting of [path], if every particle can have its own random value of it. */
+    fun perParticle(doc: AnimDoc, path: String): Pair<Element, String>? {
+        val p = path.split('/')
+        val key = p.getOrNull(3)?.takeIf { p.size == 4 && p[2] == "p" && it in ParticleSpecs.RANDOM_FIELDS } ?: return null
+        return doc.element(Props.elementOf(path))?.let { it to key }
+    }
+
+    fun mode(doc: AnimDoc, path: String): ValueMode {
+        perParticle(doc, path)?.let { (el, key) -> if (ParticleSpecs.randomField(el, key) != null) return ValueMode.RANDOM }
+        val dr = of(doc, path)?.takeIf { it.on } ?: return ValueMode.VALUE
+        return if (dr.mode == DriveMode.RANDOM) ValueMode.RANDOM else ValueMode.CURVE
+    }
+
+    /** [doc] with the value at [path] set by [m]; the settings of what set it before are kept for going back. */
+    fun withMode(doc: AnimDoc, path: String, m: ValueMode): AnimDoc {
+        if (m == mode(doc, path)) return doc
+        val old = of(doc, path)
+        fun with(dr: ValueDriver?) = doc.copy(drivers = doc.drivers.filter { it.path != path } + listOfNotNull(dr))
+        val particle = perParticle(doc, path)
+        if (particle != null && (m == ValueMode.RANDOM || ParticleSpecs.randomField(particle.first, particle.second) != null)) {
+            // (its range goes with it: it is a setting of the particles themselves)
+            val d = doc.updateElement(particle.first.id) { ParticleSpecs.setRandom(it, particle.second, m == ValueMode.RANDOM) }
+            return if (m == ValueMode.RANDOM) d.copy(drivers = d.drivers.map { if (it.path == path) it.copy(on = false) else it }) else withMode(d, path, m)
+        }
+        if (m == ValueMode.VALUE) return with(old?.copy(on = false))
+        val random = m == ValueMode.RANDOM
+        if (old != null && (old.mode == DriveMode.RANDOM) == random) return with(old.copy(on = true))
+        val next = old?.other?.copy(path = path, on = true) ?: if (random) randomAround(doc, path) else ValueDriver(path = path)
+        return with(next.copy(other = old?.copy(other = null)))
+    }
+
+    /** Random around what the value at [path] is now. */
+    fun randomAround(doc: AnimDoc, path: String): ValueDriver {
+        val v = Props.number(doc, path) ?: 0f
+        val spec = Props.spec(doc, path)
+        val by = if (spec != null) (spec.max - spec.min) * 0.15f else maxOf(0.1f, kotlin.math.abs(v) * 0.25f)
+        val lo = (v - by).coerceAtLeast(minOf(v, spec?.min ?: -Float.MAX_VALUE)); val hi = (v + by).coerceAtMost(maxOf(v, spec?.max ?: Float.MAX_VALUE))
+        return ValueDriver(path = path, mode = DriveMode.RANDOM, lo = lo, hi = hi)
+    }
+
     /**
      * Values that can have a curve: numbers, except whole "speed" counts (repeats per loop: a
      * value between two would break the loop).
@@ -145,7 +193,7 @@ object Drivers {
      * no drivers left (applying it again changes nothing).
      */
     fun apply(doc: AnimDoc, t: Float): AnimDoc {
-        if (doc.drivers.isEmpty()) return doc
+        if (!doc.moves) return doc
         // the same moment of the same document is asked for again and again (each render thread, the
         // blur and trail copies of every frame): one result, so what is kept per document instance
         // (layer keys, evaluations) is reused
@@ -185,7 +233,7 @@ object Drivers {
                 DriveMode.RANDOM -> dr.random(t)
                 DriveMode.INPUT -> if (spec != null) spec.min + c * (spec.max - spec.min) else c
             }
-            d = Props.setNumber(d, dr.path, v)
+            d = Props.setNumber(d, dr.path, doc.wholeAt(dr.path, v))
             any = true
         }
         if (any && (d.links.isNotEmpty() || d.elements.any { it.linkedTo != null })) d = Links.apply(d)

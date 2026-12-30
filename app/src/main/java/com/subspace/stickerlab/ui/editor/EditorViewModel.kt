@@ -1492,7 +1492,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val rest = d.copy(steps = d.steps.filter { it.path != path })
         if (step == null) return@edit rest
         val now = com.subspace.stickerlab.data.Props.number(d, path)
-        val int = com.subspace.stickerlab.data.Props.spec(d, path)?.kind == com.subspace.stickerlab.data.ParamKind.INT
+        val int = com.subspace.stickerlab.data.Props.spec(d, path)?.kind == com.subspace.stickerlab.data.ParamKind.INT || path in d.wholes
         rest.copy(steps = rest.steps + com.subspace.stickerlab.data.FieldStep(path, step))
             .let { x -> if (now == null) x else com.subspace.stickerlab.data.Props.setNumber(x, path, com.subspace.stickerlab.data.Steps.fit(now, step, int, lo, hi)) }
     }
@@ -3899,12 +3899,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** [d] with the value paths in its links, inputs, curves, ranges and time keys that match [re] replaced. */
     private fun repathed(d: AnimDoc, re: Regex, with: (MatchResult) -> String): AnimDoc {
         val js = LabStore.json
-        val part = AnimDoc(links = d.links, globals = d.globals, drivers = d.drivers, ranges = d.ranges, freeSlides = d.freeSlides, steps = d.steps, markers = d.markers)
+        val part = AnimDoc(links = d.links, globals = d.globals, drivers = d.drivers, ranges = d.ranges, freeSlides = d.freeSlides, steps = d.steps, wholes = d.wholes, markers = d.markers)
         val text = js.encodeToString(AnimDoc.serializer(), part)
         val fixed = re.replace(text, with)
         if (fixed == text) return d
         val p = js.decodeFromString(AnimDoc.serializer(), fixed)
-        return d.copy(links = p.links, globals = p.globals, drivers = p.drivers, ranges = p.ranges, freeSlides = p.freeSlides, steps = p.steps, markers = p.markers)
+        return d.copy(links = p.links, globals = p.globals, drivers = p.drivers, ranges = p.ranges, freeSlides = p.freeSlides, steps = p.steps, wholes = p.wholes, markers = p.markers)
     }
 
     /** [to] can take over motion [name]: it moves at all, the motion does something on it, and it has none of that kind yet. */
@@ -4636,21 +4636,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         edit { d -> d.copy(links = d.links.filter { it.id != id }) }
     }
 
-    /** Adds ([on]) or removes the curve that drives the value at [path] over time. */
-    fun setDriver(path: String, on: Boolean) = edit { d ->
-        val rest = d.drivers.filter { it.path != path }
-        d.copy(drivers = if (on) rest + com.subspace.stickerlab.data.ValueDriver(path = path) else rest)
+    /** Removes the curve (or random values) that drives the value at [path] over time, with its settings. */
+    fun removeDriver(path: String) = edit { d -> d.copy(drivers = d.drivers.filter { it.path != path }) }
+
+    /** What sets the number at [path]; what set it before keeps its settings. */
+    fun setValueMode(path: String, m: com.subspace.stickerlab.data.ValueMode) = edit { d -> com.subspace.stickerlab.data.Drivers.withMode(d, path, m) }
+
+    /** The number at [path] as it is without having been touched: its default, no curve and no random values. */
+    fun resetValue(path: String) = edit { d ->
+        val e = com.subspace.stickerlab.data.Drivers.withMode(d, path, com.subspace.stickerlab.data.ValueMode.VALUE).let { x -> x.copy(drivers = x.drivers.filter { it.path != path }) }
+        Props.spec(e, path)?.let { Props.setNumber(e, path, it.default) } ?: e
     }
 
-    /** The number at [path] random over the loop (around what it is now), or as set again. */
-    fun setRandom(path: String, on: Boolean) = edit { d ->
-        val rest = d.drivers.filter { it.path != path }
-        if (!on) return@edit d.copy(drivers = rest)
-        val v = Props.number(d, path) ?: 0f
-        val spec = Props.spec(d, path)
-        val by = if (spec != null) (spec.max - spec.min) * 0.15f else maxOf(0.1f, kotlin.math.abs(v) * 0.25f)
-        val lo = (v - by).coerceAtLeast(minOf(v, spec?.min ?: -Float.MAX_VALUE)); val hi = (v + by).coerceAtMost(maxOf(v, spec?.max ?: Float.MAX_VALUE))
-        d.copy(drivers = rest + com.subspace.stickerlab.data.ValueDriver(path = path, mode = com.subspace.stickerlab.data.DriveMode.RANDOM, lo = lo, hi = hi))
+    /** The number at [path] is held to whole numbers (now too), or no more. */
+    fun setWhole(path: String, on: Boolean) = edit { d ->
+        val e = d.copy(wholes = d.wholes - path + if (on) listOf(path) else emptyList())
+        val now = Props.number(e, path)
+        if (on && now != null) Props.setNumber(e, path, Math.round(now).toFloat()) else e
     }
 
     /** The handles of the emitter on the preview: [values] of the particle settings as dragged. */

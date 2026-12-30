@@ -188,7 +188,7 @@ fun TimelineMenu(
     }
     Hint(
         "Fold an element out for its curves (bone keyframes too: tap one to open it in the Bone Editor). Tap a curve to edit it; ⧉ copies it, ⋮ pastes, links (value curves share " +
-            "one global curve) or uses it for all. Value curves are added from a value's property panel (tap its label › ∿ Curve).",
+            "one global curve) or uses it for all. Value curves are added from a value's property panel (tap its number › Curve).",
     )
 }
 
@@ -420,7 +420,7 @@ private fun TrackRow(
                                 vm.driverToVariable(t.path, Variables.freeName(doc, VarType.CURVE))
                             }
                             item(if (t.on) "Switch off" else "Switch on") { vm.updateDriver(t.path) { it.copy(on = !t.on) } }
-                            item("Remove curve", Icons.Filled.Delete, danger = true) { vm.setDriver(t.path, false) }
+                            item("Remove curve", Icons.Filled.Delete, danger = true) { vm.removeDriver(t.path) }
                         }
                         is BoneAnimTrack -> if (el != null) {
                             item(if (t.on) "Switch the bone animation off" else "Switch the bone animation on") { vm.setAnimOn(el.id, !t.on) }

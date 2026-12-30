@@ -56,7 +56,7 @@ class Moments(private val key: String, private val draw: (t: Float) -> Bitmap) {
         fun keyOf(part: AnimDoc, pictures: String): String {
             val keys = ElementKeys(part)
             return ElementKeys.hash(buildString {
-                append(pictures).append('|').append(part.drivers).append(part.links)
+                append(pictures).append('|').append(part.drivers).append(part.links).append(part.wholes)
                 // (what they refer to is in their keys; in the order they are drawn)
                 for (e in part.drawOrder()) if (e.id in part.solo.orEmpty()) append('|').append(keys.key(e.id)).append(part.opacityOf(e)).append(e.blend).append(part.shown(e))
             })

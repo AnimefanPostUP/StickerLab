@@ -153,6 +153,7 @@ import com.subspace.stickerlab.data.Prefab
 import com.subspace.stickerlab.data.ClipKind
 import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.Props
+import com.subspace.stickerlab.data.stepOf
 import com.subspace.stickerlab.ui.common.LocalPropHost
 import com.subspace.stickerlab.ui.common.PropHost
 import com.subspace.stickerlab.ui.common.AppIcons
@@ -514,7 +515,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             override fun driven(path: String) = doc.drivers.any { it.path == path && it.on }
             override fun rotate(path: String) { rotatePath = path }
             override fun range(path: String) = doc.ranges.lastOrNull { it.path == path }?.let { minOf(it.min, it.max)..maxOf(it.max, it.min + 1e-3f) }
-            override fun step(path: String) = doc.steps.lastOrNull { it.path == path }?.step?.takeIf { com.subspace.stickerlab.data.Variables.boundTo(doc, path) == null }
+            override fun step(path: String) = doc.stepOf(path)?.takeIf { com.subspace.stickerlab.data.Variables.boundTo(doc, path) == null }
             override fun free(path: String) = path in doc.freeSlides || com.subspace.stickerlab.data.Variables.boundTo(doc, path)?.free == true
         }
     }
@@ -1498,6 +1499,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         propPath?.let { Props.label(doc, it) } ?: "", fontSize = 14.sp, fontWeight = FontWeight.Medium,
                         maxLines = 2, modifier = Modifier.weight(1f),
                     )
+                    // (only of a value: the others show their links below)
+                    propPath?.takeIf { Props.type(it) in VALUE_TYPES && Props.exists(doc, it) }?.let { LinkStatus(doc, it) }
                 },
             ) {
                 propPath?.let { p -> PropertyPanel(p, ui, vm, slots, onClose = { propPath = null }) }

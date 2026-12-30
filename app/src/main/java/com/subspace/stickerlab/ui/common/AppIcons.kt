@@ -39,6 +39,15 @@ object AppIcons {
         }
     }
 
+    /** A curve over time: one wave. */
+    val Wave: ImageVector by lazy {
+        icon("Wave") {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round) {
+                moveTo(3f, 18f); curveTo(8f, 18f, 8f, 5f, 12f, 5f); curveTo(16f, 5f, 16f, 18f, 21f, 18f)
+            }
+        }
+    }
+
     /** Snapping: a horseshoe magnet, its two tips lighter and apart. */
     val Magnet: ImageVector by lazy {
         icon("Magnet") {

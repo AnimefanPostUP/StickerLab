@@ -686,6 +686,8 @@ data class AnimDoc(
     val freeSlides: List<String> = emptyList(),
     /** Values whose sliders go in steps. */
     val steps: List<FieldStep> = emptyList(),
+    /** Decimal values (property paths) held to whole numbers: their sliders, and what curves, random values and links make of them. */
+    val wholes: List<String> = emptyList(),
     /** Markers on moments of the loop (Timeline, curve editors), in no particular order. (Saved as "keyframes": older projects.) */
     @kotlinx.serialization.SerialName("keyframes") val markers: List<TimeMarker> = emptyList(),
     /**

@@ -28,11 +28,22 @@ class RandomPopupTest : RealEditor() {
         fun modes() = vm.ui.value.doc.drivers.map { it.mode }
         find("Element").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
         click("Emission"); click("Emitter"); click("0.30"); idle(10)
-        click("Random"); idle(10); find("Between"); shot("rnd-popup.png")
+        click("Mode Random"); idle(10); find("Random values over the loop"); shot("rnd-popup.png")
         assertEquals(listOf(DriveMode.RANDOM), modes())
-        click("∿ Curve"); idle(10); assertEquals(listOf(DriveMode.MULTIPLY), modes())
-        click("Random"); idle(10); assertEquals(listOf(DriveMode.RANDOM), modes())
-        click("Random"); idle(10); assertTrue(modes().isEmpty())
+        fun dr() = vm.ui.value.doc.drivers.single()
+        // its rows: one end dragged, new values, the way between them
+        val r = dr()
+        click("Max higher by 0.1"); assertEquals(r.hi + 0.1f, dr().hi, 1e-4f); assertEquals(r.lo, dr().lo, 0f)
+        find("Random slider").boundsInRoot.let { b -> drag(b.right - 4f, b.center.y, -b.width / 3, 0f) }; assertTrue(dr().hi < r.hi + 0.1f); assertEquals(r.lo, dr().lo, 0f)
+        click("New random values"); assertTrue(dr().seed != r.seed); click("Jumps"); assertEquals(com.subspace.stickerlab.data.CurveShape.STEPS, dr().shape)
+        click("Hide the curve"); assertTrue(nodes().none { text(it).startsWith("Random values over") }); click("Show the curve")
+        val random = dr()
+        // a curve, and back: each keeps its settings; switched to the plain value, nothing moves
+        click("Mode Curve"); idle(10); assertEquals(listOf(DriveMode.MULTIPLY), modes()); click("Input"); assertEquals(DriveMode.INPUT, dr().mode); shot("curve-popup.png")
+        click("Mode Random"); idle(10); assertEquals(listOf(DriveMode.RANDOM), modes()); assertEquals(random.copy(other = null), dr().copy(other = null))
+        click("Mode Curve"); idle(10); assertEquals(DriveMode.INPUT, dr().mode)
+        click("Mode Value"); idle(10); assertTrue(!dr().on); find("Free")
+        click("Reset: "); idle(10); assertTrue(modes().isEmpty())
     }
 
     @Test fun modesOfAParticleSetting() {

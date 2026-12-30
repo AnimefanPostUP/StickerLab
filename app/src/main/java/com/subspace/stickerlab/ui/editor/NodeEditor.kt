@@ -84,6 +84,7 @@ import com.subspace.stickerlab.anim.Implicit
 import com.subspace.stickerlab.anim.Sock
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.Props
+import com.subspace.stickerlab.data.stepOf
 import com.subspace.stickerlab.ui.common.navTab
 import com.subspace.stickerlab.ui.common.HueRow
 import androidx.compose.foundation.rememberScrollState
@@ -200,9 +201,9 @@ internal class NodeEd(
     /** [live]: dragged, in the steps set for it, if any. */
     fun setParam(key: String, v: Float, live: Boolean) {
         val path = Props.modParam(elId, mod().id, key)
-        val x = if (!live) v else doc.steps.lastOrNull { it.path == path }?.let { s ->
+        val x = if (!live) v else doc.stepOf(path)?.let { step ->
             val r = doc.ranges.lastOrNull { it.path == path }
-            com.subspace.stickerlab.data.Steps.fit(v, s.step, false, r?.min ?: -Float.MAX_VALUE, r?.max ?: Float.MAX_VALUE)
+            com.subspace.stickerlab.data.Steps.fit(v, step, false, r?.min ?: -Float.MAX_VALUE, r?.max ?: Float.MAX_VALUE)
         } ?: v
         change(live) { m, g -> m.copy(graph = g, params = m.params + (key to x)) }
     }

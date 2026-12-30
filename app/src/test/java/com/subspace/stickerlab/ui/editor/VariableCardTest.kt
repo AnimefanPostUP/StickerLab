@@ -53,14 +53,17 @@ class VariableCardTest : RealEditor() {
         click("Range in decimals"); assertEquals(1.5f, v().max, 0f); click("Max higher by 5"); assertEquals(7f, v().max, 0f); click("Max higher by 1"); assertEquals(8f, v().max, 0f)
         assertEquals(at, v().value, 0f); assertEquals(VarType.FLOAT, v().type)
         click("Range in whole numbers"); find("Range in decimals")
-        click("Snap on"); click("Free off"); assertTrue(v().free); click("Fine off"); idle(10); shot("vars-fine.png")
-        // the wheel is as wide as the slider and right under it
-        val sl = find("Number slider").boundsInRoot; val half = find("Halve the range").boundsInRoot; val reset = find("Reset the range").boundsInRoot
-        near(sl.left, half.left, 1f); near(sl.right, reset.right, 1f); assertTrue(half.top - sl.bottom > 26f)
+        click("Snap on"); click("Free off"); assertTrue(v().free)
+        // the wheel takes the slider's place
+        val sl = find("Number slider").boundsInRoot
+        click("Fine off"); idle(10); shot("vars-fine.png"); assertEquals(sl, find("Fine wheel").boundsInRoot); val half = find("Halve the range").boundsInRoot; val reset = find("Reset the range").boundsInRoot
+        near(sl.left, half.left, 8f); near(sl.right, reset.right, 8f); near(sl.bottom, half.top, 1f)
+        // whole numbers only: the range too, and it says so no more
+        click("Value in decimals"); assertTrue(v().whole); assertEquals(0f, v().value % 1f, 0f); assertEquals(0, count("Range in")); click("Value in whole numbers"); assertTrue(!v().whole)
         near(find("Min field").boundsInRoot.right, find("Min lower by 0.1").boundsInRoot.right, 1f); near(find("Max field").boundsInRoot.left, find("Max higher by 0.1").boundsInRoot.left, 1f)
         click("What do these do?"); idle(20); inMenu { find("Snap:"); shot("vars-help.png") }
         // an integer's range starts in whole numbers
-        click("Range off"); idle(10); find("Range in whole numbers"); shot("vars-int.png")
+        click("Range off"); idle(10); assertEquals(1, count("Range in")); click("Max higher by 5"); assertEquals(17f, v("i").max, 0f); shot("vars-int.png")
         // its menu
         click("Global options"); idle(20); inMenu { click("Rename") }; idle(20); shot("vars-name.png")
         assertEquals("Glow size", v().name)

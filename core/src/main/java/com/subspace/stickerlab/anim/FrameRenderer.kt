@@ -17,6 +17,7 @@ import com.subspace.stickerlab.data.Migration
 import com.subspace.stickerlab.data.EffectSpace
 import com.subspace.stickerlab.data.MotionTarget
 import com.subspace.stickerlab.data.PatternPlace
+import com.subspace.stickerlab.data.moves
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -1273,7 +1274,7 @@ class FrameRenderer(
     }
 
     /** The camera's effects, if they apply (as at [t]: the scene's evaluation there, which drawing it uses again). */
-    private fun cameraFx(src: ImageSource, doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (doc.drivers.isEmpty()) doc.camera else evalAt(doc, src, t).doc.camera).let { cam ->
+    private fun cameraFx(src: ImageSource, doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (!doc.moves) doc.camera else evalAt(doc, src, t).doc.camera).let { cam ->
         if (!cameraFx || !cam.visible) emptyList() else com.subspace.stickerlab.data.Masks.paired(listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on && cam.fxOn && !CameraMoves.folds(it) })
     }
 
@@ -3200,7 +3201,7 @@ class FrameRenderer(
     private fun drift(ev: SceneEval, id: String, tt: Float): PointF? {
         val d = loopDiff(tt, ev.t)
         if (d == 0f) return null
-        if (ev.base.drivers.isEmpty()) return ev.state(id)?.pan?.let { PointF(it.x * d, it.y * d) }
+        if (!ev.base.moves) return ev.state(id)?.pan?.let { PointF(it.x * d, it.y * d) }
         val table = synchronized(panTables) {
             if (panDoc !== ev.base) { panDoc = ev.base; panTables.clear() }
             panTables.getOrPut(id) {

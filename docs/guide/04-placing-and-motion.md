@@ -61,15 +61,18 @@ over its life, a random still frame, or looping from its own start.
 
 **Tap an underlined value** (its label or number) to open its popup:
 
-- slide it, or type an exact value or range end into the fields beside the slider, or **Reset** it,
-- **Free** (a drag changes it by a share of what it is), **Fine** (a slow wheel), **Range** (other ends for the slider), **Snap** (the
-  slider goes in steps); **?** explains them all,
+- the icons on top: **pin** it (into Library › Globals, so you find it quickly, see [Reuse](06-reuse.md)), **copy**, **paste** and
+  **link** it to the last copied value, and the red arrow **resets** it (its default, no curve, no random),
+- beside the ✕: whether it is **linked**, and to what. Tap it for the link's settings (factor, offset, curve, unlink),
+- **Value**: slide it, or tap the number or a range end to type it. **Free** (a drag changes it by a share of what it is), **Range**
+  (other ends for the slider), **Snap** (the slider goes in steps); **?** explains them all. The ◎ over the number puts a slow wheel in
+  the slider's place,
 - with **Range** on: − lowers *Min*, + raises *Max* (hold one for the other way), ÷2 and ×2, the red arrow for the usual range, and
-  **0.0 | 1**: whether the ends go in decimals (0.1, 0.5) or whole numbers (1, 5),
-- **Copy** it, and paste it into another value later,
-- **Curve**: animate the value over the loop,
-- **Pin**: put it into Library › Globals so you find it quickly (see [Reuse](06-reuse.md)),
-- **link** it to another value (with a factor, offset, curve or range) so it follows it.
+  in the fade **.0 / 1**: whether the ends go in decimals (0.1, 0.5) or whole numbers (1, 5),
+- **.0 / 1** hanging on the number: whether the value takes decimals or only whole numbers, also from a curve, random values or a link,
+- **Random**: values between a lowest and a highest one over the loop (a particle setting: every particle its own); the die picks new ones,
+- **Curve**: animate the value over the loop. **Multiply** scales the slider's value, **Input** takes its place. The ∿ over the number
+  folds the curve away; going back to another mode keeps all settings.
 
 Numbers, colors, texts, anchors, motions and particle systems each have their own clipboard.
 

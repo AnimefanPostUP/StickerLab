@@ -46,7 +46,12 @@ data class GlobalVariable(
     /** INT / FLOAT: it only takes multiples of [step], and so do the values bound to it. */
     val snap: Boolean = false,
     val step: Float = 0.1f,
+    /** FLOAT: held to whole numbers, and so are the values bound to it. */
+    val whole: Boolean = false,
 ) {
+    /** It only takes whole numbers. */
+    val isWhole: Boolean get() = whole || type == VarType.INT
+
     /** GRADIENT: the stops as the renderer uses them (at least two). */
     val gradient: List<Gradients.Stop>
         get() = stops.take(Gradients.MAX_STOPS).map { Gradients.Stop(it.pos.coerceIn(0f, 1f), it.color) }
@@ -60,10 +65,10 @@ data class GlobalVariable(
     /** The number as it is written into bound values (whole for INT). */
     val number: Float get() = fit(value)
 
-    /** [x] as this variable takes it: whole for INT, the next multiple of [step] with [snap] (the last one inside its range, for an [x] in it). */
+    /** [x] as this variable takes it: whole for INT (or [whole]), the next multiple of [step] with [snap] (the last one inside its range, for an [x] in it). */
     fun fit(x: Float): Float {
-        val whole = if (type == VarType.INT) Math.round(x).toFloat() else x
-        return if (snap) Steps.fit(whole, step, type == VarType.INT, minOf(min, max), maxOf(min, max)) else whole
+        val v = if (isWhole) Math.round(x).toFloat() else x
+        return if (snap) Steps.fit(v, step, isWhole, minOf(min, max), maxOf(min, max)) else v
     }
 
     /** CURVE: the curve (0..1) at loop time [t], shifted later by [offset]. */

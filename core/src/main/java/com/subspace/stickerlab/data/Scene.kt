@@ -650,6 +650,15 @@ data class FieldRange(val path: String, val min: Float, val max: Float)
 @Serializable
 data class FieldStep(val path: String, val step: Float)
 
+/** The steps the slider of the value at [path] goes in: its own, whole ones for a value held to whole numbers; null = none. */
+fun AnimDoc.stepOf(path: String): Float? {
+    val own = steps.lastOrNull { it.path == path }?.step
+    return if (path in wholes) maxOf(1f, Math.round(own ?: 1f).toFloat()) else own
+}
+
+/** [x] as the value at [path] takes it from a curve or a link: whole if it is held to that. */
+fun AnimDoc.wholeAt(path: String, x: Float): Float = if (path in wholes) Math.round(x).toFloat() else x
+
 /** Numbers in steps. */
 object Steps {
     /** [x] (whole with [int]) as the next multiple of [step]; for an [x] in [lo]..[hi] the last one inside it. */

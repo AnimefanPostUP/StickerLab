@@ -53,7 +53,7 @@ class PinCardTest : RealEditor() {
         // one row each
         click("One row off"); idle(20); shot("globals-line.png")
         assertEquals(0, count("Fine")); assertTrue(find("Turned").boundsInRoot.top - find("Big").boundsInRoot.top < 45f)
-        click("Big"); idle(20); find("Fine"); click("Big"); idle(20); assertEquals(0, count("Fine"))
+        click("Big"); idle(20); find("Fine off"); click("Big"); idle(20); assertEquals(0, count("Fine"))
         // filters
         click("Filter off"); click("Filter Text"); idle(20); assertEquals(0, count("Big")); find("Title"); shot("globals-filter.png")
         click("Filter Text on"); click("Filter Not used"); idle(20); assertEquals(0, count("Shift")); find("Title")
@@ -61,7 +61,9 @@ class PinCardTest : RealEditor() {
         // the panel of a value: the same rows
         vm.setFieldStep(size, 0.5f, 0f, 4f); idle(20)
         click("Big"); idle(20); click("Pin options"); idle(20); inMenu { click("Its panel") }; idle(30); shot("value-panel.png")
-        find("Snap on")
+        find("Snap on"); find("Mode Value on"); find("Copy")
+        // the link: its state in the header opens its settings
+        find("Not linked"); click("Link status"); click("Link status")
         com.subspace.stickerlab.ui.common.Folds.set(GLOBALS_ONE_ROW, false)
     }
 
