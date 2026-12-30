@@ -72,6 +72,11 @@ something of their own can also take a **Gradient** in place of their colors
 **Mask.** The *Mask* effect (page *Special*) cuts what is drawn. *Mask source*: a layer, the children, everything below, a grab
 pass, a buffer, a particle shape, a trail or another effect. *Mask target*: the whole layer, one effect, or all after it.
 
+**Water, smoke & waves** (page *Special*) are worked out from one moment to the next. *Water surface* bends the element
+like real water, *Waves* draws the water itself (as water, lines, stripes or glowing crests), *Flowing smoke* rises and curls
+into eddies, *Black & white flow* makes stripes and spots that split and join. They run for a while before the loop
+starts, so the loop has no seam. After a change of most settings they are worked out anew, which takes a moment.
+
 Blend modes are grouped: *Normal* (Replace, Over, Behind), *Darken*, *Lighten*, *Contrast*,
 *Difference* and *Color parts* (Color, Hue, Luminosity).
 

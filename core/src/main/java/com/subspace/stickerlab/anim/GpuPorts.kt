@@ -134,6 +134,7 @@ half4 main(float2 p) {
                 setFloatUniform("frameOrg", g.orgX.toFloat(), g.orgY.toFloat())
             }
         }
+        EffectType.SIM_WATER -> SimShaders.water(g)
         else -> GpuWarps.shader(type, g)
     }
 

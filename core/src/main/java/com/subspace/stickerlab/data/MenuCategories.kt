@@ -191,6 +191,8 @@ enum class FxCat(val label: String, val page: FxPage) {
     DEPTH_MOVE("Moving in depth", FxPage.FX_DEPTH),
     // Effects › Special
     SPECIAL("Nodes, grabs & masks", FxPage.FX_SPECIAL),
+    /** Worked out from one moment to the next ([com.subspace.stickerlab.anim.LoopSim]). */
+    SIMULATION("Water, smoke & waves", FxPage.FX_SPECIAL),
 
     // Decals tab: things drawn on their own (props, marks, badges) that do not fill the frame
     DECAL_FACE("Face & eyes", FxPage.DC_WEAR),
@@ -388,6 +390,7 @@ object FxCategories {
             LASER_HALO, LASER_BLAST, LASER_CUTTER, LASER_FLOOR, LASER_STARS, LASER_LIQUID_SKY, LASER_STROBE,
             LASER_WEB, LASER_CROWN, LASER_TRACER,
         )
+        put(FxCat.SIMULATION, SIM_WATER, SIM_WAVES, SIM_SMOKE, SIM_INK)
         put(
             FxCat.WARP,
             WAVE, FISHEYE, TWIRL, RIPPLE, PINCH_PULSE, VORTEX_RINGS, SHOCKWAVE, SPIRAL_WARP, BLACK_HOLE, RING_ROTATE,

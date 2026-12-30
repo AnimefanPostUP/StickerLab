@@ -865,6 +865,8 @@ enum class EffectType {
     // the last of docs/effect-ideas, merged into effects with kinds (MoreTextSpecs3, ext/Gags*Fx.kt)
     TEXT_MOVES, TEXT_ENTER, TEXT_REVEAL, TEXT_FILL, TEXT_EXTRAS,
     BODY_GAG, SPLIT_GAG, HAND_GAG, BREATH_STREAM, STATUS_AURA, FLYING_PROP, UI_POPUP, CRASH_SCREEN, STONKS, MEME_FORMAT, GAG_RAIN,
+    // worked out from one moment to the next (ext/SimFx.kt, anim/LoopSim.kt)
+    SIM_WATER, SIM_WAVES, SIM_SMOKE, SIM_INK,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([EffectGroup.TEXT]). */

@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.Water
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.TextFields
@@ -930,6 +931,7 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.COLOR_SHIFT -> Icons.Filled.Gradient
     FxCat.COLOR -> Icons.Filled.Palette
     FxCat.SPECIAL -> Icons.Filled.AccountTree
+    FxCat.SIMULATION -> Icons.Filled.Water
     FxCat.FILTER -> Icons.Filled.FilterVintage
     FxCat.CAM_FILTER -> Icons.Filled.CameraAlt
     FxCat.RETRO -> Icons.Filled.Tv

@@ -5,6 +5,7 @@ package com.subspace.stickerlab.anim
  * `fun GenReg.xxxFx()` that registers its effects with `fx(...)`; add its call here.
  */
 fun GenReg.extFx() {
+    simFx()
     color1Fx()
     color2Fx()
     color3Fx()

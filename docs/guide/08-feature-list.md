@@ -77,6 +77,8 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - **Where:** everywhere, edge, middle, one side, bright or dark parts, one color, around a point
 - **When:** always, once, bursts, double beat, random moments, 8 steps
 - **Gradient** in place of an effect's colors
+- **Water, smoke & waves:** simulations that loop without a seam: water that bends the picture, waves, smoke, self-made
+  black and white patterns
 - **Mask:** by a layer, children, everything below, a grab write, a buffer, a shape, a trail or another effect; cuts the
   layer, one effect or all after it
 - Direction settings as arrows, with a free direction
