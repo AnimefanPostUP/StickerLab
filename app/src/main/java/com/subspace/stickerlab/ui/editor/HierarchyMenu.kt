@@ -710,7 +710,12 @@ private fun DuplicatePill(ui: EditorUi, vm: EditorViewModel, modifier: Modifier)
 private fun MoreMenu(open: Boolean, onDismiss: () -> Unit, ui: EditorUi, vm: EditorViewModel) {
     var renaming by remember { mutableStateOf<Element?>(null) }
     renaming?.let { RenameDialog(it, vm) { renaming = null } }
-    if (!open) return
+    if (open) com.subspace.stickerlab.ui.common.CategoryMenu(true, onDismiss, moreEntries(ui, vm) { renaming = it }, perRow = 2)
+}
+
+/** What is in the [MoreMenu]; [onRename] asks for a new name. */
+@Composable
+internal fun moreEntries(ui: EditorUi, vm: EditorViewModel, onRename: (Element) -> Unit): List<Triple<String, Color, List<com.subspace.stickerlab.ui.common.CategoryEntry>>> {
     val doc = ui.doc
     val slots by vm.clipboard.slots.collectAsState()
     // (the Camera only has effects and motions)
@@ -724,7 +729,7 @@ private fun MoreMenu(open: Boolean, onDismiss: () -> Unit, ui: EditorUi, vm: Edi
     val single = if (ui.picked == null) sel else one
     val shown = ids.any { doc.element(it)?.visible == true }
     fun e(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, onClick: () -> Unit) = com.subspace.stickerlab.ui.common.CategoryEntry(label, icon, enabled, onClick)
-    com.subspace.stickerlab.ui.common.CategoryMenu(open, onDismiss, listOf(
+    return listOf(
         Triple("Clipboard", ACT_COPY, listOf(
             e("Cut", Icons.Filled.ContentCut, any) { vm.cutElements(ids) },
             e("Copy", Icons.Filled.ContentCopy, any) { vm.copyElements(ids) },
@@ -735,7 +740,7 @@ private fun MoreMenu(open: Boolean, onDismiss: () -> Unit, ui: EditorUi, vm: Edi
             e("Duplicate", Icons.Filled.ControlPointDuplicate, any) { if (ui.picked != null) vm.duplicatePicked() else el?.let { vm.duplicateElement(it.id) } },
             e("Linked copy", Icons.Filled.Link, one != null) { vm.createLinkedElement(one!!.id) },
             e("Put in folder", Icons.Filled.CreateNewFolder, any) { vm.folderOf(ids) },
-            e("Rename", Icons.Filled.Edit, one != null) { renaming = one },
+            e("Rename", Icons.Filled.Edit, one != null) { onRename(one!!) },
         )),
         Triple("Effects, motion", Color(0xFFB05FC8), listOf(
             e("Copy effects", Icons.Filled.AutoAwesome, single?.mods?.isNotEmpty() == true) { vm.copyAllEffects(single!!.id) },
@@ -759,7 +764,7 @@ private fun MoreMenu(open: Boolean, onDismiss: () -> Unit, ui: EditorUi, vm: Edi
             e(if (inside) "Keep content" else "Delete", Icons.Filled.Delete, any) { vm.deleteElements(ids, withContent = false) },
             if (inside) e("With content", Icons.Filled.DeleteSweep, true) { vm.deleteElements(ids, withContent = true) } else null,
         )),
-    ), perRow = 2)
+    )
 }
 
 /**

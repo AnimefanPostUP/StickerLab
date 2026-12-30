@@ -382,26 +382,30 @@ class CategoryEntry(val label: String, val icon: androidx.compose.ui.graphics.ve
  */
 @Composable
 fun CategoryMenu(open: Boolean, onDismiss: () -> Unit, categories: List<Triple<String, Color, List<CategoryEntry>>>, width: androidx.compose.ui.unit.Dp = 340.dp, perRow: Int = ((categories.size + 1) / 2).coerceAtLeast(1)) {
-    DropdownMenu(open, onDismiss, modifier = Modifier.width(width)) {
-        Column(Modifier.padding(horizontal = 8.dp)) {
-            for (rowCats in categories.chunked(perRow)) {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((name, tint, entries) in rowCats) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(name.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = tint, maxLines = 1)
-                            Box(Modifier.fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(tint))
-                            for (e in entries) Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                    .clickable(enabled = e.enabled) { onDismiss(); e.onClick() }.alpha(if (e.enabled) 1f else 0.38f).padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                e.icon?.let { androidx.compose.material3.Icon(it, null, Modifier.size(14.dp), tint = tint); Spacer(Modifier.width(6.dp)) }
-                                Text(e.label, fontSize = 12.sp, maxLines = 1)
-                            }
+    DropdownMenu(open, onDismiss, modifier = Modifier.width(width)) { CategoryColumns(categories, perRow, onDismiss) }
+}
+
+/** What is in a [CategoryMenu]. */
+@Composable
+internal fun CategoryColumns(categories: List<Triple<String, Color, List<CategoryEntry>>>, perRow: Int, onDismiss: () -> Unit) {
+    Column(Modifier.padding(horizontal = 8.dp)) {
+        for (rowCats in categories.chunked(perRow)) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((name, tint, entries) in rowCats) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(name.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = tint, maxLines = 1)
+                        Box(Modifier.fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(tint))
+                        for (e in entries) Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .clickable(enabled = e.enabled) { onDismiss(); e.onClick() }.alpha(if (e.enabled) 1f else 0.38f).padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            e.icon?.let { androidx.compose.material3.Icon(it, null, Modifier.size(14.dp), tint = tint); Spacer(Modifier.width(6.dp)) }
+                            Text(e.label, fontSize = 12.sp, maxLines = 1)
                         }
                     }
-                    repeat(perRow - rowCats.size) { Spacer(Modifier.weight(1f)) }
                 }
+                repeat(perRow - rowCats.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

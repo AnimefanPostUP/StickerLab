@@ -1,5 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.ui.unit.dp
 import com.subspace.stickerlab.data.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -29,7 +32,7 @@ class MiniHierarchyMenuTest : RealEditor() {
         }
         fun menu(what: String) { click("More for the selected"); idle(10); inMenu { click(what) }; idle(10) }
         click("Element"); idle(20); vm.select("Star"); idle(5); shot("mini-bar", root)
-        click("More for the selected"); idle(10); inMenu { repeat(3) { root.draw(android.graphics.Canvas(sheet)); idle(5) }; shot("mini-menu", root); click("Copy") }; idle(5)
+        click("More for the selected"); idle(10); inMenu { click("Copy") }; idle(5)
         // beside it: with its content, where it was, by new names
         menu("Paste"); assertEquals(5, doc().elements.size)
         val star = vm.ui.value.selected!!
@@ -50,5 +53,11 @@ class MiniHierarchyMenuTest : RealEditor() {
         // effects onto another
         vm.pickSeveral(false); vm.select("Star"); idle(5); menu("Copy effects"); vm.select("Moon"); idle(5); menu("Paste effects"); assertEquals(1, doc().element("Moon")!!.mods.size)
         menu("Rename"); assertNotNull(inMenu { find("Name") })
+        // (the menu's window is not drawn here: what is in it, on the screen)
+        System.getenv("SHEET_DIR")?.let {
+            vm.select("Star")
+            c.setContent { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.requiredWidth(340.dp)) { com.subspace.stickerlab.ui.common.CategoryColumns(moreEntries(vm.ui.value, vm) {}, 2) {} } } } }
+            idle(20); shot("mini-menu", root)
+        }
     }
 }
