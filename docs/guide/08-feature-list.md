@@ -128,4 +128,4 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - Preview through the camera, focus on the selected element, helper drawings, preview backgrounds, zoom and lock kept per project
 - Timeline with step and jump buttons (frames or markers)
 - Playback of every 2nd or 4th frame while editing, performance mode, power save, RAM saver, performance overlay
-- Frame debugger: the frame up to an element, the path with repeats, the drawing order, every step as a picture, all links
+- Frame debugger: the frame up to an element, the path with wires to what is rerendered, the drawing order, every step as a picture, all links

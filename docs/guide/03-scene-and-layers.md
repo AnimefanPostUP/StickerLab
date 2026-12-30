@@ -113,8 +113,8 @@ picked beside them. The bones' timeline has them too.
 how long each element takes to draw. Use it to find what makes a scene slow. The bar on top switches between:
 
 - **Frame**: the frame drawn up to the selected element or effect, with times.
-- **Path**: what draws what. Copies, elements drawn again at other moments (afterimages, trails) and pictures drawn once more because an
-  effect reads them are marked.
+- **Path**: what draws what. **Wires** run from an effect (dot) to every layer and effect it makes draw once more (arrow), each effect in
+  its own color; dashed = as it is at other moments (afterimages, trails). Tap a row to light up its wires. Copies are marked with ×.
 - **Order**: every step in the order it is drawn, what it is blended onto, and the step from which it is in the frame.
 - **Steps**: a row of pictures for each picture that is put together, with the blend mode on the arrows. Tap one to see it large in the
   preview, with its details and buttons to the element or effect.

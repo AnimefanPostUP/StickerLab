@@ -70,7 +70,7 @@ internal fun FrameDebugMenu(ui: EditorUi, vm: EditorViewModel, index: State<Int>
     val look = remember(prefs.debugHidden) { DebugLook(prefs.debugHidden) }
     var settings by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        com.subspace.stickerlab.ui.common.SegmentedBar(DebugView.entries.map { it.label }, view, Modifier.weight(1f)) { vm.pickDebugStep(null); vm.debugView.value = it }
+        com.subspace.stickerlab.ui.common.SubNavbar(DebugView.entries.map { it.label }, view, Modifier.weight(1f)) { vm.pickDebugStep(null); vm.debugView.value = it }
         MiniButton(Icons.Filled.Tune, "What the lists show", tint = if (settings) MaterialTheme.colorScheme.primary else Color.Unspecified) { settings = !settings }
     }
     if (settings) DebugSettings(look, vm)

@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +51,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,7 +71,7 @@ internal enum class DebugView(val label: String) { FRAME("Frame"), PATH("Path"),
 
 /** What the frame debugger's lists show beside the names; those switched off are kept in the app settings by name. */
 internal enum class DebugInfo(val label: String) {
-    TIME("Times"), BLEND("Blend mode"), OPACITY("Opacity"), NUMBER("Step numbers"), REPEATS("Repeats"), ANCHOR("Render anchor"), PICTURES("Pictures"), SWITCH("On / off button"), JUMP("Jump button"),
+    TIME("Times"), BLEND("Blend mode"), OPACITY("Opacity"), NUMBER("Step numbers"), REPEATS("Repeats"), WIRES("Wires"), ANCHOR("Render anchor"), PICTURES("Pictures"), SWITCH("On / off button"), JUMP("Jump button"),
 }
 
 /** What of [DebugInfo] is on. */
@@ -144,18 +147,24 @@ internal fun DebugSettings(look: DebugLook, vm: EditorViewModel) = FlowRow(Modif
 }
 
 private const val MOST_ROWS = 300
+private const val MOST_LANES = 6
 
 /** A node of the path with how many of the same come right after another. */
 internal class PathRow(val node: FrameTrace.Node, val depth: Int, val times: Int)
 
-/** The path of a frame: [FrameTrace.all], with copies of one element that follow each other as one row. */
-internal fun pathRows(trace: FrameTrace): List<PathRow> {
+/**
+ * The path of a frame: [FrameTrace.all], with copies of one element that follow each other as one row. With [wires], what is in
+ * a picture that is drawn again is left out where a wire shows it.
+ */
+internal fun pathRows(trace: FrameTrace, wires: PathWires? = null): List<PathRow> {
     val out = ArrayList<PathRow>()
     fun go(n: FrameTrace.Node, d: Int, times: Int) {
+        val again = PathWires.chain(n).any { with(PathWires) { it.again } }
         out += PathRow(n, d, times)
         var i = 0
         while (i < n.children.size) {
             val c = n.children[i]
+            if (wires != null && again && !wires.shows(c)) { i++; continue }
             var j = i + 1
             if (c.kind != FrameTrace.Kind.EFFECT) while (j < n.children.size && n.children[j].let { it.kind == c.kind && it.elementId == c.elementId && it.renderStep == c.renderStep }) j++
             go(c, d + 1, j - i)
@@ -170,51 +179,73 @@ internal fun pathRows(trace: FrameTrace): List<PathRow> {
 @Composable
 internal fun DebugPath(doc: AnimDoc, trace: FrameTrace, look: DebugLook, vm: EditorViewModel, onJump: (DebugJump) -> Unit) {
     val c = MaterialTheme.colorScheme
-    val rows = remember(trace) { pathRows(trace) }
+    val wired = look.has(DebugInfo.WIRES)
+    val plan = remember(trace) { PathWires(trace) }
+    val all = remember(plan, wired) { pathRows(trace, plan.takeIf { wired }) }
+    val rows = remember(all) { all.take(MOST_ROWS) }
+    val picked by vm.debugStep.collectAsState()
+    val pickedNode = picked?.let { no -> trace.steps.getOrNull(no - 1) }?.let { it.from ?: it.row }
+    val place = remember(rows) { java.util.IdentityHashMap<FrameTrace.Node, Int>().apply { rows.forEachIndexed { i, r -> put(r.node, i) } } }
+    val parents = remember(rows) { rows.map { r -> r.node.parent?.let { place[it] } ?: -1 } }
+    val at = remember(rows) { mutableStateMapOf<Int, Float>() }
+    val drawn = remember(rows, plan, pickedNode, wired) {
+        val readers = if (!wired) emptyList() else plan.byReader.mapNotNull { (n, w) ->
+            val from = place[n] ?: return@mapNotNull null
+            val ends = w.mapNotNull { e -> place[e.target]?.let { DrawnWire.End(it, e.moments, pickedNode != null && (n === pickedNode || e.target === pickedNode)) } }
+            if (ends.isEmpty()) null else from to ends
+        }
+        val lanes = PathWires.lanes(readers.map { (f, e) -> minOf(f, e.minOf { it.row })..maxOf(f, e.maxOf { it.row }) }, MOST_LANES)
+        readers.mapIndexed { i, (f, e) -> DrawnWire(f, lanes[i], PathWires.ink(i), e) }
+    }
+    val lanes = (drawn.maxOfOrNull { it.lane } ?: -1) + 1
     val draws = remember(trace) { trace.draws() }
     Text(
         "${trace.steps.size} steps · ${draws.size} elements, drawn ${draws.values.sum()} times" + if (trace.cut) " (more than is listed)" else "",
         fontSize = 11.sp, color = c.primary, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 4.dp),
     )
-    rows.take(MOST_ROWS).forEach { r ->
-        val n = r.node
-        val again = n.kind in listOf(FrameTrace.Kind.GRAB, FrameTrace.Kind.SCENE, FrameTrace.Kind.DEPTH)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 24.dp).clip(RoundedCornerShape(4.dp))
-                .background(if (again) c.tertiaryContainer.copy(alpha = 0.35f) else Color.Transparent)
-                .clickable { trace.stepOf(n)?.let { vm.pickDebugStep(it.no) } }
-                .padding(start = (2 + r.depth.coerceAtMost(12) * 9).dp, end = 2.dp).alpha(if (n.nothing) 0.45f else 1f),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(iconOf(doc, n), null, Modifier.size(12.dp), tint = if (n.kind == FrameTrace.Kind.EFFECT) c.tertiary else c.onSurfaceVariant)
-            Spacer(Modifier.width(3.dp))
-            Column(Modifier.weight(1f)) {
-                Text(nameOf(doc, n), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val total = n.elementId?.takeIf { n.kind == FrameTrace.Kind.ELEMENT }?.let { draws[it] } ?: 0
-                val notes = if (!look.has(DebugInfo.REPEATS)) emptyList() else listOfNotNull(
-                    "×${r.times} copies".takeIf { r.times > 1 },
-                    "×${n.redraws} from other moments".takeIf { n.redraws > 0 },
-                    "$total times in this frame".takeIf { total > r.times },
-                    n.time?.takeIf { n.kind != FrameTrace.Kind.ELEMENT || r.times == 1 }?.let { "at ${percentOf(it)} of the loop" }?.takeIf { n.kind != FrameTrace.Kind.GROUP },
-                    "drew nothing".takeIf { n.nothing },
-                )
-                if (notes.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (r.times > 1 || n.redraws > 0 || total > r.times) { Icon(Icons.Filled.Repeat, null, Modifier.size(9.dp), tint = c.primary); Spacer(Modifier.width(2.dp)) }
-                    Text(notes.joinToString(" · "), fontSize = 9.sp, color = c.primary, maxLines = 2, lineHeight = 11.sp)
+    Column(Modifier.fillMaxWidth().pathWires(drawn, lanes, rows.map { it.depth.coerceAtMost(12) }, parents, at, c.outline.copy(alpha = 0.55f), pickedNode != null)) {
+        rows.forEachIndexed { i, r ->
+            val n = r.node
+            val again = with(PathWires) { n.again }
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 24.dp).onPlaced { at[i] = it.positionInParent().y + it.size.height / 2f }.clip(RoundedCornerShape(4.dp))
+                    .background(if (n === pickedNode) c.primary.copy(alpha = 0.18f) else if (again) c.tertiaryContainer.copy(alpha = 0.35f) else Color.Transparent)
+                    .clickable { trace.stepOf(n)?.let { vm.pickDebugStep(it.no) } }
+                    .padding(start = (lanes * PATH_LANE + r.depth.coerceAtMost(12) * PATH_INDENT).dp, end = 2.dp).alpha(if (n.nothing) 0.45f else 1f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(iconOf(doc, n), null, Modifier.size(12.dp), tint = if (n.kind == FrameTrace.Kind.EFFECT) c.tertiary else c.onSurfaceVariant)
+                Spacer(Modifier.width(3.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(nameOf(doc, n), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val total = n.elementId?.takeIf { n.kind == FrameTrace.Kind.ELEMENT }?.let { draws[it] } ?: 0
+                    val notes = if (!look.has(DebugInfo.REPEATS)) emptyList() else listOfNotNull(
+                        "×${r.times} copies".takeIf { r.times > 1 },
+                        "×${n.redraws} from other moments".takeIf { n.redraws > 0 },
+                        "$total times in this frame".takeIf { total > r.times },
+                        n.time?.takeIf { n.kind != FrameTrace.Kind.ELEMENT || r.times == 1 }?.let { "at ${percentOf(it)} of the loop" }?.takeIf { n.kind != FrameTrace.Kind.GROUP },
+                        if (wired) plan.to(n).filter { !it.moments }.takeIf { it.isNotEmpty() }?.let { w -> (if (PathWires.chain(n).any { with(PathWires) { it.again } }) "only drawn for " else "rerendered by ") + w.map { nameOf(doc, it.reader) }.distinct().joinToString(", ") } else null,
+                        "drew nothing".takeIf { n.nothing },
+                    )
+                    if (notes.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (r.times > 1 || n.redraws > 0 || total > r.times) { Icon(Icons.Filled.Repeat, null, Modifier.size(9.dp), tint = c.primary); Spacer(Modifier.width(2.dp)) }
+                        Text(notes.joinToString(" · "), fontSize = 9.sp, color = c.primary, maxLines = 2, lineHeight = 11.sp)
+                    }
                 }
+                trace.stepOf(n)?.let { s ->
+                    BlendText(look, s.blend, s.opacity)
+                    if (look.has(DebugInfo.NUMBER)) StepNumber(s.no)
+                }
+                if (look.has(DebugInfo.TIME)) Text("%.1f".format(n.ns / 1e6), fontSize = 9.sp, color = c.onSurfaceVariant, textAlign = TextAlign.End, modifier = Modifier.width(30.dp))
+                RowButtons(look, doc, vm, jumpOf(doc, n), onJump)
             }
-            trace.stepOf(n)?.let { s ->
-                BlendText(look, s.blend, s.opacity)
-                if (look.has(DebugInfo.NUMBER)) StepNumber(s.no)
-            }
-            if (look.has(DebugInfo.TIME)) Text("%.1f".format(n.ns / 1e6), fontSize = 9.sp, color = c.onSurfaceVariant, textAlign = TextAlign.End, modifier = Modifier.width(30.dp))
-            RowButtons(look, doc, vm, jumpOf(doc, n), onJump)
         }
     }
-    if (rows.size > MOST_ROWS) Hint("${rows.size - MOST_ROWS} more.")
+    if (all.size > MOST_ROWS) Hint("${all.size - MOST_ROWS} more.")
     Hint(
         "What is drawn for this frame, each with what it needs inside it. ×: copies right after one another; from other moments: an effect puts the element in again as it is at other times " +
-            "(afterimages, trails); colored rows are pictures that are drawn once more because an effect reads them. Tap one to see the frame at that step. Drawn on the CPU with nothing kept: " +
+            "(afterimages, trails); colored rows are pictures that are drawn once more because an effect reads them. " +
+            "Wires go from an effect (dot) to every layer and effect it makes draw again (arrow); dashed: as it is at other moments. Tap one to see the frame at that step. Drawn on the CPU with nothing kept: " +
             "the preview takes from its memory what did not change.",
     )
 }
@@ -398,6 +429,11 @@ internal fun DebugStepDetails(doc: AnimDoc, trace: FrameTrace, no: Int, look: De
     line("Took", "%.1f ms".format(n.ns / 1e6) + if (n.children.isEmpty()) "" else " with ${n.children.size} inside it")
     if (n.redraws > 0) line("Redrawn", "${n.redraws} times at other moments of the loop")
     n.elementId?.let { id -> trace.draws()[id]?.takeIf { it > 1 } }?.let { line("Element drawn", "$it times in this frame") }
+    PathWires(trace).let { w ->
+        fun names(l: List<PathWires.Wire>, of: (PathWires.Wire) -> FrameTrace.Node) = l.filter { !it.moments }.groupBy({ nameOf(doc, of(it)) }, { it.times }).entries.joinToString(", ") { (k, v) -> if (v.sum() > 1) "$k ×${v.sum()}" else k }
+        names(w.from(n)) { it.target }.let { if (it.isNotEmpty()) line("Rerenders", it) }
+        names(w.to(n)) { it.reader }.let { if (it.isNotEmpty()) line("Rerendered by", it) }
+    }
     n.time?.let { line("Moment", "${percentOf(it)} of the loop") }
     n.elementId?.let { id ->
         val l = SceneLinks.of(doc)
