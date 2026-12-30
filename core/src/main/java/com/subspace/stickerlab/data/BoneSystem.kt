@@ -90,15 +90,17 @@ data class StiffPart(val id: String, val lines: List<AreaLine>, val amount: Floa
     val skin: Float = 0f,
     /** Grid physics: added to how firmly its points hold together. */
     val hold: Float = 0f,
+    /** Grid physics: how loose and springy its inside is (0..1): not at its edge, more and more towards its middle. */
+    val jiggle: Float = 0f,
 ) {
     /** It moves other than the rest does. */
     val moves: Boolean get() = floppy != 1f || stiff != 0f || spring != 0f || turn != 1f
 
     /** Some value of it is set: without, it is only an outline and changes nothing. (Its Blend alone does nothing.) */
-    val works: Boolean get() = moves || amount > 0f || skin > 0f || hold != 0f || smooth != null
+    val works: Boolean get() = moves || amount > 0f || skin > 0f || hold != 0f || jiggle > 0f || smooth != null
 
     /** As it is, but moving like the rest again. */
-    fun still(): StiffPart = copy(floppy = 1f, stiff = 0f, spring = 0f, turn = 1f, hold = 0f)
+    fun still(): StiffPart = copy(floppy = 1f, stiff = 0f, spring = 0f, turn = 1f, hold = 0f, jiggle = 0f)
 
     /** Most of the bone from [a] to [b] lies in it. */
     fun holds(a: Joint, b: Joint): Boolean = (0..8).count { i -> holds(a.x + (b.x - a.x) * i / 8f, a.y + (b.y - a.y) * i / 8f) } >= 5

@@ -210,7 +210,7 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
     var many by remember(el.id) { mutableStateOf<Set<String>?>(null) }
     many?.let { m ->
         val ids = m.filterTo(LinkedHashSet()) { boneSystem.bone(it) != null }
-        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp).clip(shape).background(com.subspace.stickerlab.ui.common.headerColor(true)), verticalAlignment = Alignment.CenterVertically) {
             Text("${ids.size} picked", Modifier.weight(1f).padding(start = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             TextButton(onClick = { many = if (ids.size == boneSystem.bones.size) emptySet() else boneSystem.bones.map { it.id }.toSet() }) { Text(if (ids.size == boneSystem.bones.size) "None" else "All", fontSize = 12.sp) }
             TextButton(onClick = { renaming = ids }, enabled = ids.isNotEmpty()) { Text("Rename", fontSize = 12.sp) }

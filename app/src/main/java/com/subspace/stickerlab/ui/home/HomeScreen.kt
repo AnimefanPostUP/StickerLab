@@ -492,7 +492,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
             if (selecting) {
                 val chosen = items.filter { it.id in selection }
                 TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = com.subspace.stickerlab.ui.common.headerColor(true)),
                     navigationIcon = { IconButton(onClick = ::endSelect) { Icon(Icons.Filled.Close, "End selection") } },
                     title = { Text(if (selection.isEmpty()) "Tap to select" else "${selection.size} selected") },
                     actions = {

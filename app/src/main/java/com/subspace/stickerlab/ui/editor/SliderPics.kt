@@ -25,8 +25,8 @@ enum class SliderPic {
     SHARE, ALPHA,
     /** An area: wobbly to solid, a hard edge to a soft one, zigzag to smooth bends, still to swinging wide. */
     RIGID, BLEND, SMOOTH, FLOPPY,
-    /** An outline, dented to round and thick; a net, wide and thin to close and strong. */
-    SKIN, NET,
+    /** An outline, dented to round and thick; a net, wide and thin to close and strong; still edges around a middle that wobbles more and more. */
+    SKIN, NET, JIGGLE,
     /** A force field: blown one way, still, blown the other way. */
     FIELD,
 }
@@ -140,6 +140,9 @@ private fun DrawScope.track(pic: SliderPic, accent: Color) {
                 at += step
             }
         }
+        SliderPic.JIGGLE -> for (k in listOf(-1f, 1f, -0.5f, 0.5f, 0f)) drawPath(up { f ->
+            k * 0.86f + (1f - k * k) * f * 0.42f * sin(f * len / 17f * TAU)
+        }, if (abs(k) == 1f) ink else accent.copy(alpha = 0.6f), style = Stroke((if (abs(k) == 1f) 2.2f else 1.4f) * d, cap = StrokeCap.Round))
         SliderPic.FIELD -> {
             // arrows, longer the further from the middle, to the side they push to
             val step = 11f * d; val n = (tall / step).toInt().coerceAtLeast(3) or 1

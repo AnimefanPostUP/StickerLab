@@ -28,6 +28,10 @@ class MultiElementTest : RealEditor() {
         }
         vm.select("Sun"); click("Layers"); idle(10); click("Select several elements"); idle(5); click("Star"); click("Moon")
         assertEquals(setOf("Sun", "Star", "Moon"), vm.ui.value.picked); shot("hierarchy")
+        // the header is in the color of a selection
+        fun bar() = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888).let { root.draw(android.graphics.Canvas(it)); it.getPixel(root.width / 5, 8) }
+        val teal = bar()
+        assertTrue(android.graphics.Color.green(teal) > android.graphics.Color.red(teal) + 40)
         click("Moon"); assertEquals(setOf("Sun", "Star"), vm.ui.value.picked); assertTrue(vm.ui.value.selectedId in setOf("Sun", "Star")); click("Moon")
         click("Hide the selected"); assertTrue(listOf("Sun", "Star", "Moon").none { now(it).visible }); click("Show the selected")
         // the Element tab: about their middle, then each about itself; one undo step each

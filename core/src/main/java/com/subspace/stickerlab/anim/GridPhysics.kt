@@ -503,6 +503,7 @@ object GridPhysics {
         if (!still && (m.p("gridSkin") > 0f || edge.any { it > 0f })) rim(solid).forEachIndexed { i, on -> if (on) skin[i] = (m.p("gridSkin") + edge[i]).coerceIn(0f, 1f) }
         // (what an area leaves alone stays as an area below it, or the effect, has it)
         val firmer = FloatArray(n); val rigid = FloatArray(n)
+        val loose = FloatArray(n)
         for (p in sys.working) {
             // (the area reaches into the point's cell: what lies along its edge is in it too)
             val within = BooleanArray(n) { solid[it] && IN_CELL.any { (x, y) -> p.holds(gx(it) + x * cell, gy(it) + y * cell) } }
@@ -512,12 +513,16 @@ object GridPhysics {
                 if (p.floppy != 1f) soft[i] = p.floppy
                 tight[i] = max(firm(m.p("gridHold") + more[i] + firmer[i]), rigid[i])
             }
+            if (!still && p.jiggle > 0f) deep(within, nx, ny).forEachIndexed { i, d -> if (within[i]) loose[i] = p.jiggle * d }
             if (still && p.skin > 0f) for (i in 0 until n) if (within[i]) soft[i] = 1f - p.skin * 0.7f
             if (p.skin > 0f) {
                 val rim = rim(within)
                 for (i in 0 until n) if (rim[i]) skin[i] = max(skin[i], p.skin) else if (still && within[i]) tight[i] = max(tight[i], p.skin * 0.6f)
             }
         }
+
+        // (jelly: held less by what is around it, but not by its skin)
+        for (i in 0 until n) if (loose[i] > 0f) tight[i] += (min(tight[i], JELLY) - tight[i]) * loose[i]
 
         val lines = pieces(sys.cuts)
         val pts = FloatArray(n * GridModel.POINT)
@@ -547,15 +552,16 @@ object GridPhysics {
                 if (solid[i]) { var on = b; while (on >= 0) { val r = plan.tree[on].from; inertia[on] += w * ((px - r.x) * (px - r.x) + (py - r.y) * (py - r.y)); on = plan.tree[on].parent } }
             }
             val free = gaps && !solid[i]
-            val cycles: Float; val zeta: Float
+            val cycles: Float; var zeta: Float
             when {
                 // (no picture there: it goes along with the points around it)
                 free -> { cycles = 1.5f; zeta = 2f }
                 still -> { cycles = 8f * soft[i]; zeta = 1f }
                 else -> {
-                    val q = 1f - (squish.coerceIn(0f, 1f) * soft[i]).coerceIn(0f, 1f)
+                    val q = (1f - (squish.coerceIn(0f, 1f) * soft[i]).coerceIn(0f, 1f)) * (1f - 0.8f * loose[i])
                     cycles = (1.2f + 10f * q * q) * (0.5f + (stiff + m.p("stiffness")).coerceIn(0f, 1f))
                     zeta = (0.95f - 0.9f * (bounce.coerceIn(0f, 1f) + (spring - 0.5f + m.p("spring")) * 0.6f)).coerceIn(0.06f, 1.2f)
+                    zeta += (min(zeta, 0.16f) - zeta) * loose[i]
                 }
             }
             val w0 = 2f * PI.toFloat() * cycles
@@ -596,6 +602,27 @@ object GridPhysics {
         }
         return GridModel(nx, ny, x0, y0, cell, cell, pts, bones, steps, still, solid, BooleanArray(n) { skin[it] > 0f }, sys.cuts, cover)
             .let { new -> synchronized(models) { made(key) ?: new.also { models[key] = it } } }
+    }
+
+    /** How firmly the points in the middle of a [com.subspace.stickerlab.data.StiffPart.jiggle] of 1 hold together. */
+    private const val JELLY = 0.2f
+
+    /** How deep in [inside] each point of an [nx] × [ny] net lies: about 0 at its edge, 1 where it is furthest from it, softly in between. */
+    fun deep(inside: BooleanArray, nx: Int, ny: Int): FloatArray {
+        // the nearest point outside is beside one that is inside: only those (and what lies around the net) are looked at
+        val rim = ArrayList<Int>()
+        for (y in -1..ny) for (x in -1..nx) {
+            fun of(a: Int, b: Int) = a in 0 until nx && b in 0 until ny && inside[b * nx + a]
+            if (!of(x, y) && (of(x - 1, y) || of(x + 1, y) || of(x, y - 1) || of(x, y + 1))) { rim += x; rim += y }
+        }
+        val far = FloatArray(inside.size)
+        for (i in inside.indices) if (inside[i]) {
+            var d = Int.MAX_VALUE
+            for (k in rim.indices step 2) { val a = rim[k] - i % nx; val b = rim[k + 1] - i / nx; d = min(d, a * a + b * b) }
+            far[i] = sqrt(d.toFloat())
+        }
+        val most = far.max()
+        return FloatArray(far.size) { i -> if (!inside[i]) 0f else ((far[i] - 0.5f) / (most - 0.5f)).let { it * it * (3f - 2f * it) } }
     }
 
     /** Places in a point's cell, the middle first. */

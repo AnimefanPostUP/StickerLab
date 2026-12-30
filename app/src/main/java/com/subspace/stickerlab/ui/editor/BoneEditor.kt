@@ -762,6 +762,7 @@ private fun sliderSet(tool: BoneTool, boneSystem: BoneSystem, limit: Float?, vm:
                 slider("Spring", SliderPic.SPRING, { it.spring }, -0.5f..0.5f, channelColor(BrushChannel.SPRING), shift, 0f, 0.25f) { p, v -> p.copy(spring = v) },
                 slider("Limit", SliderPic.LIMIT, { it.turn }, 0.05f..1f, channelColor(BrushChannel.LIMIT), ::pct, 1f, 0.5f) { p, v -> p.copy(turn = v) },
                 if (grid) slider("Solid", SliderPic.NET, { it.hold }, -0.5f..0.5f, NET_BLUE, shift, 0f, 0.25f) { p, v -> p.copy(hold = v) } else null,
+                if (grid) slider("Jiggle", SliderPic.JIGGLE, { it.jiggle }, 0f..1f, SKIN_PINK, ::pct, 0f, 0.6f) { p, v -> p.copy(jiggle = v) } else null,
             ) else listOfNotNull(
                 slider("Rigid", SliderPic.RIGID, { it.amount }, 0f..1f, channelColor(BrushChannel.STIFFNESS), ::pct, 0f, 1f) { p, v -> p.copy(amount = v) },
                 slider("Blend", SliderPic.BLEND, { it.blend }, 0f..1f, accent, ::pct, 0f, com.subspace.stickerlab.data.StiffPart.BLEND) { p, v -> p.copy(blend = v) },
@@ -793,7 +794,7 @@ internal const val NET_INFO = "The picture is a net of points. The bones carry i
     "Squish: how far the picture falls behind its bones.\n\n" +
     "Bounce: how long it goes on swinging.\n\n" +
     "Bones: how much the swinging picture turns the bones. Off: they ignore it. High: long hair or a tail drags its bone along. Bones with keyframes never follow.\n\n" +
-    "The Grid tool sets them for all bones. In Tune, a bone's own ones, in the lower rows, are added to that: +20% is more than the others, -20% less. An area can have its own Edge, and more or less Solid (Area, Motion)."
+    "The Grid tool sets them for all bones. In Tune, a bone's own ones, in the lower rows, are added to that: +20% is more than the others, -20% less. An area can have its own Edge, and more or less Solid (Area, Motion). Its Jiggle makes the inside loose and springy: nothing at the area's edge, the most in its middle."
 
 private val NET_BLUE = Color(0xFF29B6F6)
 private val SKIN_PINK = Color(0xFFFF80AB)
@@ -1009,7 +1010,7 @@ private fun PartTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
             ) { Text(label, fontSize = 9.sp, maxLines = 1, color = if (on) scheme.onPrimary else scheme.onSurfaceVariant) }
         }
     }
-    if (tool.areaMotion && (at ?: tool.nextPart).let { it.moves || it.hold != 0f }) RailChoice("Reset", null, false) { vm.bonePart(live = false) { it.still() } }
+    if (tool.areaMotion && (at ?: tool.nextPart).let { it.moves || it.hold != 0f || it.jiggle > 0f }) RailChoice("Reset", null, false) { vm.bonePart(live = false) { it.still() } }
     }
     GapsChoice(el, vm)
     if (tool.multi && el.boneSystem.parts.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {

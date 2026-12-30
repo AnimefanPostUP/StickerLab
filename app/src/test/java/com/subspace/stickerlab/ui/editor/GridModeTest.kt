@@ -50,5 +50,9 @@ class GridModeTest : RealEditor() {
         vm.bonePart { it.copy(skin = 1f) }; vm.commit(); idle(20)
         assertEquals(1f, vm.ui.value.doc.element(id)!!.boneSystem.parts[0].skin); assertNotNull(marks().net); assertTrue(marks().net!!.skin.any { it }); shot("grid-area")
         click("Motion"); idle(20); find("Solid")
+        // an area's jiggly inside: its button, and what a new area gets
+        click("Jiggle is off"); idle(20); find("Jiggle is on")
+        assertTrue((vm.ui.value.doc.element(id)!!.boneSystem.parts.map { it.jiggle } + vm.ui.value.boneTool!!.nextPart.jiggle).any { it > 0f })
+        System.getenv("SHEET_DIR")?.let { dir -> root.draw(android.graphics.Canvas(sheet)); java.io.File(dir, "jiggle-ui.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
     }
 }

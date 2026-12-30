@@ -563,7 +563,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             !overPreview -> Modifier
             else -> Modifier.width(((room - 16.dp) / 6).coerceIn(30.dp, 48.dp))
         }
+        // (another color while a tap adds to a selection: elements, or bones and areas in the Bone Editor)
+        val bar = com.subspace.stickerlab.ui.common.headerColor(ui.boneTool?.let { it.multi && it.picks } ?: (ui.picked != null))
         CenterAlignedTopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = bar, scrolledContainerColor = bar),
             windowInsets = if (overPreview) WindowInsets(0) else insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             // low in landscape, where height is short
             expandedHeight = if (landscape) 44.dp else TopAppBarDefaults.TopAppBarExpandedHeight,

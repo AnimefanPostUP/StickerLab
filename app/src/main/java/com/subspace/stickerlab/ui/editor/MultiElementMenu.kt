@@ -91,7 +91,7 @@ private fun nameOf(e: Element) = e.name.ifBlank { e.kind.label }
 internal fun PickedBar(ui: EditorUi, vm: EditorViewModel, picked: Set<String>) {
     val els = ui.doc.elements.filter { it.id in picked }
     val c = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(top = 5.dp).clip(RoundedCornerShape(10.dp)).background(c.primaryContainer.copy(alpha = 0.45f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 5.dp).clip(RoundedCornerShape(10.dp)).background(com.subspace.stickerlab.ui.common.headerColor(true)).padding(horizontal = 6.dp, vertical = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (els.isEmpty()) "Tap elements" else "${els.size} selected", Modifier.weight(1f).padding(start = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             val all = els.size == ui.doc.elements.size

@@ -165,6 +165,7 @@ stays round and the inside follows.
 **Grid physics.** Pick **Grid** (or the **Grid** switch of the Bones tab). The picture becomes a net of points that
 the bones hold: it bounces, squishes and holds together like skin. The net is drawn over the picture, the firmer the stronger.
 - **Solid** – how strongly the points hold on to each other: low like jelly, high like rubber. An area can have more or less of it (**Motion › Solid**), and its **Rigid** counts too.
+- **Jiggle** (of an area, **Motion**) – makes the inside of the area loose and springy like jelly: nothing at its edge, the most in its middle.
 - **Edge** – the same for the picture's outline only, like a firm skin around a soft inside. It shows once it is well above **Solid**.
 - **Squish** – how far it gets behind its bones. **Bounce** – how long it goes on swinging.
 - **Bones** – how much the swinging picture turns the bones. Bones with keyframes are never turned by it; they only move the net.

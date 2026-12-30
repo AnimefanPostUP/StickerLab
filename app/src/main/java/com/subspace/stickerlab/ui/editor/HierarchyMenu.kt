@@ -743,7 +743,7 @@ fun MiniHierarchy(
         Modifier.fillMaxWidth().padding(top = 2.dp).height(24.dp)
             .onGloballyPositioned { FxDragDrop.rows[doc.camera.id] = it.boundsInRoot() }
             .then(if (camHover) Modifier.border(1.5.dp, MaterialTheme.colorScheme.tertiary, RoundedCornerShape(4.dp)) else Modifier)
-            .background(if (camHover) MaterialTheme.colorScheme.tertiaryContainer else if (camSel) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .background(if (camHover) MaterialTheme.colorScheme.tertiaryContainer else if (camSel) MaterialTheme.colorScheme.primaryContainer else if (ui.picked != null) com.subspace.stickerlab.ui.common.headerColor(true) else androidx.compose.ui.graphics.Color.Transparent)
             .clickable {
                 if (camSel) vm.setCameraView(!ui.cameraView)
                 else { vm.select(doc.camera.id); onPicked(doc.camera) }

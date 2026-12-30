@@ -282,4 +282,33 @@ class GridPhysicsTest {
         // and a new bone's Stiff and Spring are where their buttons say off
         assertEquals(0.5f, Bone("", "", "").stiffness); assertEquals(0.5f, Bone("", "", "").spring)
     }
+
+    /** Jiggle: the inside of an area swings further than without it, the more the deeper in it lies; its edge and the rest stay about as they were. */
+    @Test fun anAreasInsideJiggles() {
+        val line = listOf(AreaLine(List(24) { k -> val a = k / 24.0 * 2 * Math.PI; listOf((0.2 * kotlin.math.cos(a)).toFloat(), (0.2 * kotlin.math.sin(a)).toFloat()) }.flatten(), true))
+        for (res in 0..2) {
+            fun d(j: Float) = doc(chain.copy(parts = listOf(StiffPart.NEW.copy(id = "p", lines = line, jiggle = j))), grid + ("gridRes" to res.toFloat()))
+            // how far from where the bones put it, at most, by the way from the middle
+            fun off(j: Float, r: Float) = d(j).let { doc -> (0 until 48).maxOf { k -> val g = now(doc, k / 48f).grid!!
+                (0 until 8).maxOf { a -> FloatArray(2).also { o -> g.shift(r * s * kotlin.math.cos(a * 0.7854f), r * s * kotlin.math.sin(a * 0.7854f), s.toFloat(), o) }.let { hypot(it[0], it[1]) / s } } } }
+            val rows = listOf(0f, 0.5f, 1f).map { j -> listOf(0f, 0.1f, 0.19f, 0.27f).map { r -> off(j, r) } }
+            // even at its most the picture does not fold over itself: how much of a small spot's area is left
+            val left = (0 until 48).minOf { k -> val g = now(d(1f), k / 48f).grid!!; val e = 0.02f
+                fun p(x: Float, y: Float) = FloatArray(2).also { g.shift(x * s, y * s, s.toFloat(), it) }.let { x + it[0] / s to y + it[1] / s }
+                (0 until 400).minOf { q -> val x = -0.2f + q % 20 * 0.021f; val y = -0.2f + q / 20 * 0.021f; val o = p(x, y); val a = p(x + e, y); val b = p(x, y + e)
+                    ((a.first - o.first) * (b.second - o.second) - (a.second - o.second) * (b.first - o.first)) / (e * e) } }
+            println("res $res left $left")
+            assertTrue("$left", left > 0.1f)
+            println("res $res " + rows.joinToString { r -> r.joinToString(" ") { "%.4f".format(it) } })
+            assertTrue(rows[1][0] > rows[0][0] * 1.1f && rows[2][0] > rows[1][0] * 1.1f)
+            assertTrue("most in the middle", rows[2][0] - rows[0][0] > (rows[2][2] - rows[0][2]) * 2f)
+            // it comes round: no jump at the loop's end
+            val way = (0..96).map { now(d(1f), it / 96f % 1f).grid!!.d }
+            val steps = way.zipWithNext { a, b -> a.indices.maxOf { abs(a[it] - b[it]) } }
+            assertTrue("${steps.last()} of ${steps.max()}", steps.last() <= steps.dropLast(1).max() * 1.2f)
+            if (res == 1) sheet("grid-jiggle", d(0f), d(0.5f), d(1f))
+        }
+        val e = GridPhysics.deep(BooleanArray(81) { hypot(it % 9 - 4f, it / 9 - 4f) <= 3.2f }, 9, 9)
+        assertEquals(1f, e[40], 1e-5f); assertTrue(e[41] in 0.5f..0.99f && e[43] < 0.2f && e[43] > 0f && e[44] == 0f)
+    }
 }
