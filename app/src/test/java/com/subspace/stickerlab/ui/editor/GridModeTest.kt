@@ -10,6 +10,7 @@ import com.subspace.stickerlab.data.Joint
 import com.subspace.stickerlab.data.StiffPart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +39,15 @@ class GridModeTest : RealEditor() {
         click("Grid"); idle(20); assertEquals(BoneMode.GRID, vm.ui.value.boneTool!!.mode)
         click("Grid off"); idle(20); assertEquals(1f, bend().p("physics")); find("Bounce"); find("Bones is on"); find("What is this?")
         assertTrue(marks().net!!.hold.size > 100); shot("grid-mode")
+        // each of its values is on the net; the one being dragged stands out until it is let go
+        for ((name, key, part) in listOf(Triple("Solid", "gridHold", NetPart.SOLID), Triple("Edge", "gridSkin", NetPart.EDGE), Triple("Squish", "gridSquish", NetPart.SQUISH), Triple("Bounce", "gridBounce", NetPart.BOUNCE), Triple("Bones", "gridPull", NetPart.BONES))) {
+            fun shown() = marks().net!!.let { n -> when (part) { NetPart.SOLID -> n.hold.average(); NetPart.EDGE -> n.skin.max().toDouble(); NetPart.SQUISH -> n.give.average(); NetPart.BOUNCE -> n.swing.average(); NetPart.BONES -> n.pull.values.max().toDouble() } }
+            fun at(v: Float) { vm.setBoneTool { it.copy(netPart = part) }; vm.setGrid(id, key, v, live = true); idle(15) }
+            val was = bend().p(key); at(0.1f); val low = shown(); at(0.9f); assertEquals(part, marks().netPart); shot("net-$name")
+            assertTrue("$name $low ${shown()}", shown() > low + 0.1); at(was); vm.commit()
+        }
+        vm.setBoneTool { it.copy(netPart = null) }; idle(5)
+        find("Solid", 0).boundsInRoot.let { drag(it.center.x, it.bottom + 60f, 0f, 0f) }; assertNull(vm.ui.value.boneTool!!.netPart); vm.undo(); idle(5)
         click("Fine"); idle(20); assertEquals(2, bend().i("gridRes"))
         vm.setGrid(id, "gridHold", 0.9f, live = true); vm.commit(); idle(20); assertEquals(0.9f, bend().p("gridHold"))
         // a bone's own: lower rows in Tune, added to those of the net
@@ -48,8 +58,11 @@ class GridModeTest : RealEditor() {
         // the area's outer skin
         vm.setBoneTool { it.copy(mode = BoneMode.PARTS, selectedPart = "p") }; idle(20); find("Edge")
         vm.bonePart { it.copy(skin = 1f) }; vm.commit(); idle(20)
-        assertEquals(1f, vm.ui.value.doc.element(id)!!.boneSystem.parts[0].skin); assertNotNull(marks().net); assertTrue(marks().net!!.skin.any { it }); shot("grid-area")
+        assertEquals(1f, vm.ui.value.doc.element(id)!!.boneSystem.parts[0].skin); assertNotNull(marks().net); assertTrue(marks().net!!.skin.any { it > 0f }); shot("grid-area")
         click("Motion"); idle(20); find("Solid")
+        // dragged, it brings out the dots: larger toward the middle
+        vm.setBoneTool { it.copy(netPart = NetPart.SQUISH) }; vm.bonePart { it.copy(jiggle = 1f, skin = 0f) }; idle(20); shot("net-Jiggle")
+        assertTrue(marks().net!!.give.let { it.max() > it.min() + 0.2f }); vm.bonePart { it.copy(jiggle = 0f) }; vm.setBoneTool { it.copy(netPart = null) }; vm.commit(); idle(10)
         // an area's jiggly inside: its button, and what a new area gets
         click("Jiggle is off"); idle(20); find("Jiggle is on")
         assertTrue((vm.ui.value.doc.element(id)!!.boneSystem.parts.map { it.jiggle } + vm.ui.value.boneTool!!.nextPart.jiggle).any { it > 0f })

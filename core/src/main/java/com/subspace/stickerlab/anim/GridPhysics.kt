@@ -33,6 +33,8 @@ class GridModel(
     val cuts: List<CutLine>,
     /** Some of the picture is in one of the four cells around the point: with these the net reaches around all of it. */
     val cover: BooleanArray = solid,
+    /** To show, per point (0..1): how firm its skin is, how far it falls behind the bones, how long it swings. */
+    val firm: FloatArray = FloatArray(nx * ny), val give: FloatArray = FloatArray(nx * ny), val swing: FloatArray = FloatArray(nx * ny),
 ) {
     val n: Int get() = nx * ny
     val nb: Int get() = bones.size / BONE
@@ -534,6 +536,7 @@ object GridPhysics {
         fun pull(b: com.subspace.stickerlab.data.Bone) = (m.p("gridPull") + b.gridPull).coerceIn(0f, 1f)
         val pullMost = plan.tree.maxOf { pull(it.bone) }
         var need = 0f
+        val give = FloatArray(n); val swing = FloatArray(n)
         for (i in 0 until n) {
             val o = i * GridModel.POINT
             val px = gx(i); val py = gy(i)
@@ -562,6 +565,7 @@ object GridPhysics {
                     cycles = (1.2f + 10f * q * q) * (0.5f + (stiff + m.p("stiffness")).coerceIn(0f, 1f))
                     zeta = (0.95f - 0.9f * (bounce.coerceIn(0f, 1f) + (spring - 0.5f + m.p("spring")) * 0.6f)).coerceIn(0.06f, 1.2f)
                     zeta += (min(zeta, 0.16f) - zeta) * loose[i]
+                    give[i] = 1f - q; swing[i] = ((0.95f - zeta) / 0.8f).coerceIn(0f, 1f)
                 }
             }
             val w0 = 2f * PI.toFloat() * cycles
@@ -600,7 +604,7 @@ object GridPhysics {
             bones[o + 7] = 2f * w0 * (0.8f - 0.6f * (tb.bone.spring + m.p("spring")).coerceIn(0f, 1f))
             bones[o + 8] = if (still || plan.of(i) in keyed) 0f else pull(tb.bone)
         }
-        return GridModel(nx, ny, x0, y0, cell, cell, pts, bones, steps, still, solid, BooleanArray(n) { skin[it] > 0f }, sys.cuts, cover)
+        return GridModel(nx, ny, x0, y0, cell, cell, pts, bones, steps, still, solid, BooleanArray(n) { skin[it] > 0f }, sys.cuts, cover, skin, give, swing)
             .let { new -> synchronized(models) { made(key) ?: new.also { models[key] = it } } }
     }
 

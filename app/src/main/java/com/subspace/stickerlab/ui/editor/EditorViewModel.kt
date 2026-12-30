@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.ui.graphics.Color
 import com.subspace.stickerlab.data.squishNow
 import android.graphics.Matrix
 import android.graphics.PointF
@@ -269,6 +270,8 @@ data class BoneTool(
     val spread: Boolean = false,
     /** How many joints far. */
     val spreadReach: Int = 2,
+    /** The part of the Grid physics whose slider is being dragged. */
+    val netPart: NetPart? = null,
     /** Picking bones with a line drawn around them ([pickDraw]: instead of the ones picked, or them too, or not them); [pickWhole] = both joints have to be inside, else one is enough. */
     val pickLasso: Boolean = false,
     val pickDraw: AreaDraw = AreaDraw.NEW,
@@ -329,8 +332,21 @@ data class BoneTool(
 /** [CANCEL]: a second finger came (to zoom or pan): what the stroke did is taken back, a tap does nothing. */
 enum class BoneEvent { DOWN, MOVE, UP, CANCEL }
 
-/** A net drawn over the preview: its [lines] (from x, y to x, y, frame 0..1), how firmly each holds (0..1), and those of an outer skin. */
-class NetMark(val lines: FloatArray, val hold: FloatArray, val skin: BooleanArray)
+/** What of the Grid physics is shown on the net, each in the color of its slider. */
+enum class NetPart(val color: Color?) {
+    /** The lines, the outline, the dots, the rings around them, a glow around the bones (null: the theme's color). */
+    SOLID(Color(0xFF29B6F6)), EDGE(Color(0xFFFF80AB)), SQUISH(Color(0xFFFF1744)), BOUNCE(Color(0xFFF9A825)), BONES(null),
+}
+
+/**
+ * A net drawn over the preview (frame 0..1): its [lines] (from x, y to x, y), how firmly each holds and how firm an outer skin it is
+ * part of (0 = none); its [points] (x, y), how far each falls behind ([give]) and how long it swings; how far apart they are
+ * ([step]); how much it turns each bone, by id. Values 0..1.
+ */
+class NetMark(
+    val lines: FloatArray, val hold: FloatArray, val skin: FloatArray, val points: FloatArray, val give: FloatArray, val swing: FloatArray, val step: Float,
+    val pull: Map<String, Float>,
+)
 
 /** The bone system drawn over the preview (frame 0..1). */
 data class BoneMarks(
@@ -352,6 +368,8 @@ data class BoneMarks(
     val parts: List<AreaMark> = emptyList(),
     /** Grid physics: the net over the picture. */
     val net: NetMark? = null,
+    /** Of it, what is being set right now: the rest is faint. */
+    val netPart: NetPart? = null,
     val lassoColor: Int? = null,
     /** The points of the picked area's outline ([BoneTool.curvePoint]). */
     val curve: List<CurveMark> = emptyList(),
@@ -5468,7 +5486,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 tool?.mode == BoneMode.PARTS || tool?.mode == BoneMode.SPLIT || tool?.showPull == true -> ev.state(el.id)?.let { st -> weightGhost(el, st, com.subspace.stickerlab.anim.BoneSkin.shares(st, size.toFloat(), always = true)?.map, painting = false) }
                 else -> null
             },
-            net = if (tool?.mode == BoneMode.GRID || tool?.mode == BoneMode.PARTS) ev.state(el.id)?.let { net(ev, it, size.toFloat(), u) } else null,
+            netPart = tool?.netPart,
+            net = if (tool?.mode == BoneMode.GRID || tool?.mode == BoneMode.PARTS || tool?.mode == BoneMode.WIRE) ev.state(el.id)?.let { net(ev, it, size.toFloat(), u) } else null,
             curve = tool?.let { t -> curveOf(t, el.boneSystem) }?.let { part -> ev.state(el.id)?.world?.let { w ->
                 fun at(x: Float, y: Float) = MatrixMath.map(w, x * size, y * size).let { it.x / size to it.y / size }
                 part.lines.flatMapIndexed { li, l -> l.curvePoints().mapIndexed { i, c ->
@@ -5492,12 +5511,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val at = FloatArray(g.n * 2) { i -> if (i % 2 == 0) (g.x0 + i / 2 % g.nx * g.cw) * s else (g.y0 + i / 2 / g.nx * g.ch) * s }
         for (i in 0 until g.n) if (g.cover[i]) ev.onBone(st.el.id, at[i * 2], at[i * 2 + 1])?.let { at[i * 2] = it.x; at[i * 2 + 1] = it.y }
         st.world.mapPoints(at)
-        val lines = ArrayList<Float>(); val hold = ArrayList<Float>(); val skin = ArrayList<Boolean>()
+        val lines = ArrayList<Float>(); val hold = ArrayList<Float>(); val skin = ArrayList<Float>()
         g.shown { i, j, h ->
             lines += at[i * 2] / s; lines += at[i * 2 + 1] / s; lines += at[j * 2] / s; lines += at[j * 2 + 1] / s
-            hold += h.coerceAtMost(1f); skin += g.skin[i] && g.skin[j]
+            hold += h.coerceAtMost(1f); skin += minOf(g.firm[i], g.firm[j])
         }
-        return NetMark(lines.toFloatArray(), hold.toFloatArray(), skin.toBooleanArray())
+        // (a fine net: every other point, they would run into each other)
+        val some = if (g.still) emptyList() else (0 until g.n).filter { g.solid[it] && (g.nx <= 30 || (it % g.nx + it / g.nx) % 2 == 0) }
+        val plan = com.subspace.stickerlab.anim.BoneSkin.plan(st, s)
+        val pull = HashMap<String, Float>()
+        for (b in 0 until g.nb) { val id = plan.of(b); pull[id] = maxOf(pull[id] ?: 0f, g.bones[b * com.subspace.stickerlab.anim.GridModel.BONE + 8]) }
+        return NetMark(
+            lines.toFloatArray(), hold.toFloatArray(), skin.toFloatArray(), FloatArray(some.size * 2) { at[some[it / 2] * 2 + it % 2] / s },
+            FloatArray(some.size) { g.give[some[it]] }, FloatArray(some.size) { g.swing[some[it]] }, st.world.mapRadius(g.cw), pull,
+        )
     }
 
     /** The element with the bones's picture and where it is in the frame, for drawing it outside the frame. */

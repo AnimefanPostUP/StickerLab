@@ -163,7 +163,10 @@ picking: pick areas and bones in the list, or switch to **Free**.
 stays round and the inside follows.
 
 **Grid physics.** Pick **Grid** (or the **Grid** switch of the Bones tab). The picture becomes a net of points that
-the bones hold: it bounces, squishes and holds together like skin. The net is drawn over the picture, the firmer the stronger.
+the bones hold: it bounces, squishes and holds together like skin. The net is drawn over the picture and shows
+every value where it works, in the colors of the sliders: thick blue lines are solid, the pink outline is the edge, a big red dot falls
+far behind, a wide yellow ring around it swings for long, and a glow lies around the bones that get turned. While you drag a slider, its
+part stands out. **Tune** and **Area** show the net too, with what a bone or an area changes.
 - **Solid** – how strongly the points hold on to each other: low like jelly, high like rubber. An area can have more or less of it (**Motion › Solid**), and its **Rigid** counts too.
 - **Jiggle** (of an area, **Motion**) – makes the inside of the area loose and springy like jelly: nothing at its edge, the most in its middle.
 - **Edge** – the same for the picture's outline only, like a firm skin around a soft inside. It shows once it is well above **Solid**.

@@ -455,6 +455,49 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
 }
 
 /**
+ * The net of the Grid physics under the bones, everything it does where it does it, in the colors of the sliders: lines, the firmer the
+ * thicker; an outer skin; at every point a dot, larger the further it falls behind, with a ring, wider the longer it swings; a glow
+ * around the bones it turns. What is being set stands out ([BoneMarks.netPart]).
+ */
+private fun DrawScope.drawNet(net: NetMark, marks: BoneMarks, pt: (Float, Float) -> Offset, accent: Color) {
+    val only = marks.netPart
+    val k = when { only != null || marks.mode == BoneMode.GRID -> 1f; marks.mode == BoneMode.WIRE -> 0.4f; else -> 0.6f }
+    fun seen(p: NetPart) = if (only == null) k else if (only == p) 1f else 0.18f
+    val black = Color.Black
+    // the bones first: the glow lies under the net
+    val glow = seen(NetPart.BONES)
+    for (b in marks.bones) {
+        val v = net.pull[b.id] ?: 0f
+        if (v <= 0.01f) continue
+        val p = pt(b.x1, b.y1); val q = pt(b.x2, b.y2); val wide = (14f + 26f * v).dp.toPx()
+        // (a light edge: it shows on any picture)
+        drawLine(Color.White.copy(alpha = 0.6f * glow), p, q, wide + 2.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(accent.copy(alpha = 0.6f * glow), p, q, wide, cap = StrokeCap.Round)
+    }
+    val solid = NetPart.SOLID.color!!; val edge = NetPart.EDGE.color!!
+    val pale = androidx.compose.ui.graphics.lerp(solid, Color.White, 0.6f)
+    for (i in net.hold.indices) {
+        val p = pt(net.lines[i * 4], net.lines[i * 4 + 1]); val q = pt(net.lines[i * 4 + 2], net.lines[i * 4 + 3])
+        val skin = net.skin[i]; val h = net.hold[i]
+        val a = seen(if (skin > 0f) NetPart.EDGE else NetPart.SOLID)
+        val wide = (if (skin > 0f) 1.2f + 3.2f * skin else 0.6f + 2.6f * h * h).dp.toPx()
+        drawLine(black.copy(alpha = 0.3f * a), p, q, wide + 1.dp.toPx())
+        drawLine((if (skin > 0f) edge else androidx.compose.ui.graphics.lerp(pale, solid, h)).copy(alpha = (if (skin > 0f) 0.95f else 0.5f + 0.5f * h) * a), p, q, wide)
+    }
+    val cell = net.step * (pt(1f, 0f) - pt(0f, 0f)).getDistance()
+    val dot = seen(NetPart.SQUISH); val ring = seen(NetPart.BOUNCE)
+    for (i in net.give.indices) {
+        val p = pt(net.points[i * 2], net.points[i * 2 + 1])
+        val r = net.give[i] * 0.24f * cell; val w = (0.02f + 0.16f * net.swing[i]) * cell
+        if (net.swing[i] > 0.02f) drawCircle(NetPart.BOUNCE.color!!.copy(alpha = 0.9f * ring), r + w / 2f, p, style = Stroke(w))
+        if (net.give[i] > 0.02f) {
+            if (only == NetPart.SQUISH) drawCircle(Color.White, r + 1.dp.toPx(), p)
+            drawCircle(NetPart.SQUISH.color!!.copy(alpha = dot), r, p)
+        }
+    }
+}
+
+/**
  * The bones. Bones mode: bones from thin and dotted (floppy) to thick (stiff), wavy the springier they are. Everywhere else
  * triangles from root to tip, outlined so they show on any color; Brush and Tune draw the line on top (it shows what is
  * edited there). Joints as rings (the selected one filled). A bit see-through while the bone tool is closed.
@@ -470,6 +513,7 @@ private fun DrawScope.drawBones(
     val faint = full * if (boneSystem.bones.any { it.selected }) others else 1f
     val triangles = !boneSystem.editing || boneSystem.mode != BoneMode.BONES
     val lines = !triangles || boneSystem.mode == BoneMode.BRUSH || boneSystem.mode == BoneMode.WIRE
+    boneSystem.net?.let { drawNet(it, boneSystem, pt, accent) }
     val boneColor = Color(0xFFFFB300)
     val stretchGreen = Color(0xFF00E676)
     val squishRed = Color(0xFFFF1744)
@@ -576,16 +620,6 @@ private fun DrawScope.drawBones(
         drawCircle(Color.Black.copy(alpha = 0.5f * a), r + 1.5.dp.toPx(), p)
         drawCircle(if (j.selected) accent.copy(alpha = a) else Color.White.copy(alpha = a), r, p)
         drawCircle(boneColor.copy(alpha = a), r, p, style = Stroke(2.dp.toPx()))
-    }
-    // Grid physics: the net, the firmer the stronger; an outer skin in its own color
-    boneSystem.net?.let { net ->
-        val k = if (boneSystem.mode == BoneMode.GRID) 1f else 0.6f
-        for (i in net.hold.indices) {
-            val p = pt(net.lines[i * 4], net.lines[i * 4 + 1]); val q = pt(net.lines[i * 4 + 2], net.lines[i * 4 + 3])
-            val h = net.hold[i]; val wide = (0.8f + 1.2f * h).dp.toPx()
-            drawLine(Color.Black.copy(alpha = 0.3f * k), p, q, wide + 1.dp.toPx())
-            drawLine((if (net.skin[i]) Color(0xFFFF80AB) else Color(0xFF81D4FA)).copy(alpha = (0.45f + 0.5f * h) * k), p, q, wide)
-        }
     }
     // Connect: the new bone being pulled from a joint
     boneSystem.link?.let { (a, b) ->
