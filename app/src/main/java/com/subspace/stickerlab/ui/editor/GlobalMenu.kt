@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -91,21 +92,41 @@ fun GlobalMenu(
     val index by vm.index.collectAsState()
     val t = index / doc.output.frames.coerceAtLeast(1).toFloat()
 
-    // ---- global values ----
     val fields = doc.globals.filter { Props.exists(doc, it.path) }
-    Foldout("inputs/fields", "Global values" + if (fields.isEmpty()) "" else " (${fields.size})", Icons.Filled.Public) {
+    var query by remember { mutableStateOf("") }
+    var kinds by remember { mutableStateOf(emptySet<GlobalKind>()) }
+    var unused by remember { mutableStateOf(false) }
+    com.subspace.stickerlab.ui.common.Folds.Init()
+    val line = com.subspace.stickerlab.ui.common.Folds.isOpen(GLOBALS_ONE_ROW, false)
+    if (fields.isNotEmpty() || doc.variables.isNotEmpty()) GlobalFilterBar(
+        query, { query = it }, line,
+        remember(doc) { (fields.map { GlobalKind.of(doc, it.path) } + doc.variables.map { GlobalKind.of(it.type) }).toSet() }, kinds, { kinds = it }, unused, { unused = it },
+    )
+    // what the search and the filters leave, each with its place in the whole list
+    fun has(vararg texts: String) = query.isBlank() || query.trim().split(' ').all { w -> texts.any { it.contains(w, ignoreCase = true) } }
+    val fieldsShown = fields.withIndex().filter { (_, f) ->
+        (kinds.isEmpty() || GlobalKind.of(doc, f.path) in kinds) && !unused &&
+            has(f.label, Props.label(doc, f.path), Variables.of(doc, f.variable)?.name.orEmpty(), if (Props.type(f.path) == Props.Type.TEXT) Props.text(doc, f.path).orEmpty() else "")
+    }
+    val varsShown = doc.variables.withIndex().filter { (_, v) ->
+        (kinds.isEmpty() || GlobalKind.of(v.type) in kinds) && (!unused || Variables.usages(doc, v.id).isEmpty()) && has(v.name, v.type.label, v.text)
+    }
+    fun counted(shown: Int, all: Int) = if (all == 0) "" else if (shown == all) " ($all)" else " ($shown of $all)"
+
+    // ---- global values ----
+    Foldout("inputs/fields", "Global values" + counted(fieldsShown.size, fields.size), Icons.Filled.Public) {
         if (fields.isEmpty()) {
             Hint(
                 "No global values yet. Tap the value of any slider, color or text (e.g. a caption) and switch on \"Global\"; " +
                     "for an image's picture use Element › Image › Picture › Global. They are then all edited here.",
             )
         }
-        fields.forEachIndexed { i, f -> GlobalRow(f, i, fields.size, ui, vm, imageThumbs, onColor, onImport) }
+        fieldsShown.forEach { (i, f) -> androidx.compose.runtime.key(f.id) { GlobalCard(f, i, fields.size, ui, vm, line, imageThumbs, onColor, onImport) } }
     }
 
     // ---- global variables ----
-    Foldout("inputs/vars", "Variables" + if (doc.variables.isEmpty()) "" else " (${doc.variables.size})", Icons.Filled.Public) {
-        doc.variables.forEachIndexed { i, v -> VariableCard(v, i, doc.variables.size, doc, vm, t, onColor) }
+    Foldout("inputs/vars", "Variables" + counted(varsShown.size, doc.variables.size), Icons.Filled.Public) {
+        varsShown.forEach { (i, v) -> androidx.compose.runtime.key(v.id) { VariableCard(v, i, doc.variables.size, doc, vm, t, line, onColor) } }
         if (doc.variables.isEmpty()) Hint("No variables yet: add one below.")
     }
     Foldout("inputs/addvar", "Add a variable", Icons.Filled.Add, defaultOpen = false) {
@@ -125,21 +146,6 @@ fun GlobalMenu(
                 "A Curve variable can drive many value curves (∿) at once; a Gradient variable colors many Gradient effects and particle systems.",
         )
         Hint("🌐 marks global values in the other tabs. One driven by a link follows its source.")
-    }
-}
-
-/** Switches a number's slider to sliding freely: by a share of the value at the drag's start. */
-@Composable
-private fun FreeSlideChip(on: Boolean, onToggle: () -> Unit) =
-    FilterChip(on, onToggle, label = { Text("⇢ Free slide", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-
-/** Min / max of a slider's range as two number fields. */
-@Composable
-fun RangeRow(min: Float, max: Float, int: Boolean, onChange: (Float, Float) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Range", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
-        NumberBox("Min", min, int, Modifier.weight(1f)) { onChange(it, max) }
-        NumberBox("Max", max, int, Modifier.weight(1f)) { onChange(min, it) }
     }
 }
 
@@ -181,105 +187,6 @@ fun GlobalBindingSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     }
     if (naming) NameAndCreate(Variables.freeName(doc, type), "Create") { name -> vm.bindNewVariable(path, name); naming = false }
     if (bound != null) Hint("Follows \"${bound.name}\": changing it here or in Library › Globals changes every value bound to it.")
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun GlobalRow(
-    f: GlobalField,
-    index: Int,
-    count: Int,
-    ui: EditorUi,
-    vm: EditorViewModel,
-    imageThumbs: Map<String, ImageBitmap>,
-    onColor: ColorOpener,
-    onImport: MediaImporter,
-) {
-    val doc = ui.doc
-    val path = f.path
-    val title = f.label.ifBlank { Props.label(doc, path) }
-    val bound = Variables.of(doc, f.variable)
-    var renaming by remember(f.id) { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 6.dp, vertical = 4.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (renaming) {
-                var text by remember(f.id) { mutableStateOf(f.label.ifBlank { title }) }
-                val rename: (String) -> Unit = { text = it; vm.renameGlobal(f.id, it) }
-                OutlinedTextField(
-                    text, rename, singleLine = true,
-                    label = { Text("Name") }, textStyle = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) vm.commit() }
-                        .typeAboveKeyboard("Name of the global value", text, rename, onDone = vm::commit),
-                )
-            } else {
-                Column(Modifier.weight(1f).clickable { renaming = true }) {
-                    Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (f.label.isNotBlank()) Text(Props.label(doc, path), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (bound != null) Text("🌐 follows " + bound.name, fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            MiniButton(Icons.Filled.Edit, "Rename") { if (renaming) vm.commit(); renaming = !renaming }
-            MiniButton(Icons.Filled.ArrowUpward, "Up", enabled = index > 0) { vm.moveGlobal(f.id, -1) }
-            MiniButton(Icons.Filled.ArrowDownward, "Down", enabled = index < count - 1) { vm.moveGlobal(f.id, 1) }
-            MiniButton(Icons.Filled.Close, "No longer global", tint = DANGER) { vm.toggleGlobal(path) }
-        }
-        val link = Links.into(doc, path)
-        if (link != null) Hint("Linked: follows " + Props.label(doc, link.source) + ".")
-        when (Props.type(path)) {
-            Props.Type.NUMBER -> {
-                val spec0 = Props.spec(doc, path) ?: ParamSpec(path.substringAfterLast('/'), "Value", 0f, 1f, 0f)
-                // the slider's range: the variable's, a custom one, or the value's usual one
-                val custom = bound == null && (f.min != null || f.max != null)
-                val lo = bound?.min ?: f.min ?: spec0.min
-                val hi = (bound?.max ?: f.max ?: spec0.max).let { if (it <= lo) lo + 1f else it }
-                val spec = if (spec0.kind == ParamKind.FLOAT || spec0.kind == ParamKind.INT) spec0.copy(min = lo, max = hi, default = spec0.default.coerceIn(lo, hi)) else spec0
-                ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path, ownRange = !custom && bound == null)
-                if (bound == null && (spec0.kind == ParamKind.FLOAT || spec0.kind == ParamKind.INT)) {
-                    var open by remember(f.id) { mutableStateOf(custom) }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FilterChip(open, { open = !open }, label = { Text("Slider range", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-                        FreeSlideChip(path in doc.freeSlides) { vm.toggleFreeSlide(path) }
-                        if (custom) TextButton(onClick = { vm.setGlobalRange(f.id, null, null) }) { Text("Usual range", fontSize = 11.sp) }
-                    }
-                    if (open) {
-                        RangeRow(lo, hi, spec0.kind == ParamKind.INT) { mn, mx -> vm.setGlobalRange(f.id, mn, mx) }
-                        Hint("Usual range: " + (spec0.format ?: "%.2f").format(spec0.min) + " … " + (spec0.format ?: "%.2f").format(spec0.max) + ". The slider here runs over your range instead.")
-                    }
-                } else if (bound != null) {
-                    Hint("The range and Free slide are the variable's (set them above).")
-                }
-            }
-            Props.Type.COLOR -> {
-                val c = Props.color(doc, path) ?: -1
-                Row(
-                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { onColor(title, path, PATTERN_COLORS) }.padding(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).background(Color(c)).border(1.dp, Color.Gray, RoundedCornerShape(6.dp)))
-                    Spacer(Modifier.width(8.dp))
-                    Text("#%08X · tap to change".format(c), fontSize = 12.sp)
-                }
-            }
-            Props.Type.TEXT -> {
-                val type: (String) -> Unit = { t -> vm.update { Props.setText(it, path, t) } }
-                OutlinedTextField(
-                    Props.text(doc, path).orEmpty(), type,
-                    textStyle = MaterialTheme.typography.bodyMedium, enabled = link == null,
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) vm.commit() }
-                        .typeAboveKeyboard(title, Props.text(doc, path).orEmpty(), type, singleLine = false, onDone = vm::commit),
-                )
-            }
-            Props.Type.IMAGE -> PicturePicker(
-                Props.image(doc, path).orEmpty(), imageThumbs, enabled = link == null || link.kind != LinkKind.IMAGE,
-                onPick = { n -> vm.edit { Props.setImage(it, path, n) } },
-                onImport = { onImport { n -> vm.edit { Props.setImage(it, path, n) } } },
-            )
-            else -> Hint("This kind of value cannot be edited here.")
-        }
-    }
 }
 
 /** A row of the project's pictures to pick from, and a tile to import a new one. */

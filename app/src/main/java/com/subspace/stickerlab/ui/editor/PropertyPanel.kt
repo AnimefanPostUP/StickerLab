@@ -184,15 +184,22 @@ private fun PropertyPanelContent(
         if (cur.isNotEmpty()) Text("Now: $cur", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
     }
     // a number typed in: any value, also past the slider's range
-    if (type == Props.Type.NUMBER) Props.number(doc, path)?.let { now -> ValueRow(path, now, Props.spec(doc, path), vm) }
-    // copy, and the switches of what else this value has: a curve over time, a global value, its own slider range
+    if (type == Props.Type.NUMBER) Props.number(doc, path)?.let { now ->
+        val of = Props.spec(doc, path)
+        if (of != null && (of.kind == ParamKind.FLOAT || of.kind == ParamKind.INT)) {
+            Spacer(Modifier.height(4.dp))
+            // (the slider's own range holds wherever this value is shown as a slider)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ValueNumber("pp/number", path, of, doc.ranges.lastOrNull { it.path == path }?.let { it.min to it.max }, doc, vm) { r, live -> vm.setFieldRange(path, r?.first, r?.second, live) }
+            }
+            Recommended(path, now, of, vm)
+        } else ValueRow(path, now, of, vm)
+    }
+    // copy, and the switches of what else this value has: a curve over time, a global value
     val drivable = Drivers.drivable(doc, path)
     val driver = Drivers.of(doc, path)
     val canInput = type in Props.INPUT_TYPES
     val field = doc.globals.firstOrNull { it.path == path }
-    val spec = Props.spec(doc, path)
-    val ranged = type == Props.Type.NUMBER && spec != null && (spec.kind == ParamKind.FLOAT || spec.kind == ParamKind.INT)
-    val range = doc.ranges.lastOrNull { it.path == path }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier.padding(vertical = 4.dp),
@@ -244,17 +251,6 @@ private fun PropertyPanelContent(
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.Input, "Input: a setting of the effect, also in the Effects tab", Modifier.size(16.dp)) },
             )
         }
-        if (ranged) FilterChip(
-            range != null, {
-                if (range != null) vm.setFieldRange(path, null, null)
-                else { vm.setFieldRange(path, spec!!.min, spec.max); com.subspace.stickerlab.ui.common.Folds.set("pp/range", true) }
-            },
-            label = { Text("↔ Range", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-        )
-        if (ranged) FilterChip(
-            path in doc.freeSlides || com.subspace.stickerlab.data.Variables.boundTo(doc, path)?.free == true, { vm.toggleFreeSlide(path) },
-            label = { Text("⇢ Free slide", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-        )
         // an effect or a motion: a favorite of the add menus (starred there)
         val favorite = when {
             path.split('/').size != 4 -> null
@@ -298,18 +294,6 @@ private fun PropertyPanelContent(
     // the global value: which variable it follows
     if (field != null) Foldout("pp/input", "Global", Icons.Filled.Public) {
         GlobalBindingSection(path, doc, vm)
-    }
-    // the slider's own range (wherever this value is shown as a slider)
-    if (range != null && spec != null) Foldout("pp/range", "Slider range ↔", Icons.Filled.SwapHoriz) {
-        RangeRow(range.min, range.max, spec.kind == ParamKind.INT) { mn, mx -> vm.setFieldRange(path, mn, mx) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Hint(
-                "Usual range: " + (spec.format ?: "%.2f").format(spec.min) + " … " + (spec.format ?: "%.2f").format(spec.max) +
-                    ". The slider runs over your range instead; the value itself is not cut to it.",
-            )
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { vm.setFieldRange(path, null, null) }, colors = DangerText()) { Text("Remove", fontSize = 12.sp) }
-        }
     }
     // paste / link from the slot
     val entries = slot?.let { slots[it] }.orEmpty()
@@ -524,8 +508,13 @@ private fun ValueRow(path: String, now: Float, spec: com.subspace.stickerlab.dat
             TextButton(onClick = { vm.setNumber(path, spec.default) }, enabled = now != spec.default) { Text("Reset", fontSize = 12.sp) }
         }
     }
-    if (spec != null) {
-        val f = spec.format ?: if (int) "%.0f" else "%.2f"
+    if (spec != null) Recommended(null, now, spec, vm)
+}
+
+/** The usual range and default of a number, marked when [now] is past it; with a [path] a button that resets it. */
+@Composable
+private fun Recommended(path: String?, now: Float, spec: com.subspace.stickerlab.data.ParamSpec, vm: EditorViewModel) = Row(verticalAlignment = Alignment.CenterVertically) {
+        val f = spec.format ?: if (spec.kind == ParamKind.INT) "%.0f" else "%.2f"
         val out = now < spec.min || now > spec.max
         Text(
             "Recommended: " + f.format(spec.min) + " … " + f.format(spec.max) + " · default " + f.format(spec.default) +
@@ -534,5 +523,8 @@ private fun ValueRow(path: String, now: Float, spec: com.subspace.stickerlab.dat
             color = if (out) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
         )
-    }
+        if (path != null && now != spec.default) {
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { vm.setNumber(path, spec.default) }, Modifier.height(30.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) { Text("Reset", fontSize = 12.sp) }
+        }
 }

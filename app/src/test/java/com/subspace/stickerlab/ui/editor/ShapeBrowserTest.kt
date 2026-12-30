@@ -41,13 +41,27 @@ class ShapeBrowserTest : RealEditor() {
         click("Pentagon"); click("Keep")
         click("Pentagon ▾")
         assertTrue(shown("Hexagon") && !shown(basic))
+        // the search goes over all categories
+        click("Search"); type("hexa"); find("Hexagon"); shot("shape-search.png")
+        assertTrue(!shown("Pentagon ✓"))
+        type("zzzz"); find("Nothing found")
+        click("Close the search"); find("Pentagon"); shot("shape-cats.png")
         click("Close without keeping")
-        click("$trail ▾")
+        click("$trail ▾"); shot("trail-cats.png")
         click("Dashes & dots")
         assertTrue(shown("Dashes") && !shown("Soft line"))
         click("Lines")
         find("All", 1).config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!(); idle()
         // all of them, each under its name (tiles far below the screen are made when scrolled to)
         assertTrue(shown("Soft line") && nodes().count { text(it).equals("Dashes & dots", ignoreCase = true) } >= 2)
+    }
+
+    private fun type(t: String) {
+        val f = nodes().last { androidx.compose.ui.semantics.SemanticsActions.SetText in it.config }
+        f.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(androidx.compose.ui.text.AnnotatedString(t)); idle(20)
+    }
+
+    private fun shot(name: String) = System.getenv("SHEET_DIR")?.let { dir ->
+        root.draw(android.graphics.Canvas(sheet)); java.io.File(dir, name).outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

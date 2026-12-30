@@ -379,8 +379,17 @@ interface PropHost {
     fun rotate(path: String) {}
     /** The slider's own range for [path] (property panel › Range); null = the value's usual range. */
     fun range(path: String): ClosedFloatingPointRange<Float>? = null
-    /** The slider of [path] slides freely (property panel › Free slide): marked with ⇢. */
+    /** The slider of [path] slides freely (property panel › Free): marked with ⇢. */
     fun free(path: String): Boolean = false
+    /** The slider of [path] goes in multiples of this (property panel › Snap). */
+    fun step(path: String): Float? = null
+}
+
+/** [onChange] of a slider's drag, in the steps set for the value at [path], if any. */
+@Composable
+private fun inSteps(path: String?, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit): (Float) -> Unit {
+    val step = path?.let { LocalPropHost.current?.step(it) } ?: return onChange
+    return { v -> onChange(com.subspace.stickerlab.data.Steps.fit(v, step, false, range.start, range.endInclusive)) }
 }
 
 val LocalPropHost = compositionLocalOf<PropHost?> { null }
@@ -425,6 +434,7 @@ fun CompactSlider(
     /** The color of its bar and picture, as of what the value belongs to; null = its [kind]'s. */
     tint: Color? = null,
 ) {
+    val drag = inSteps(propPath, range, onChange)
     val track = remember(track, whole, range) { if (whole) track.whole(range) else track }
     val sk = kind ?: remember(label, format) { sliderKindOf(label, format) }
     val hue = tint ?: sk.tint
@@ -471,7 +481,7 @@ fun CompactSlider(
                 }
                 .border(1.dp, hue?.let { androidx.compose.ui.graphics.lerp(c.outlineVariant, it, 0.35f) } ?: c.outlineVariant.copy(alpha = 0.6f), shape)
                 .pointerInput(doubleTap) { if (doubleTap) detectTapGestures(onDoubleTap = { resetNow() }) }
-                .slideBy(value, range, { v -> if (!enabled) onToggle?.invoke(true); onChange(v) }, onCommit, slides, limited = !free),
+                .slideBy(value, range, { v -> if (!enabled) onToggle?.invoke(true); drag(v) }, onCommit, slides, limited = !free),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // the name (a button where it switches or marks something)
@@ -575,7 +585,7 @@ fun CompactSlider(
             }
             FillSlider(
                 value, range,
-                { v -> if (!enabled) onToggle?.invoke(true); onChange(v) },
+                { v -> if (!enabled) onToggle?.invoke(true); drag(v) },
                 onCommit, track, Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 3.dp, bottom = 1.dp).height(28.dp).alpha(dim),
                 onDoubleTap = if (doubleTap) reset else null,
                 trackDp = 14f, relative = true, free = slides, limited = !free,
@@ -610,7 +620,7 @@ fun MiniSlider(
     Row(
         modifier
             .pointerInput(doubleTap) { detectTapGestures(onTap = { tap() }, onDoubleTap = if (doubleTap) ({ reset() }) else null) }
-            .slideBy(value, range, onChange, onCommit, propPath != null && host?.free(propPath) == true),
+            .slideBy(value, range, inSteps(propPath, range, onChange), onCommit, propPath != null && host?.free(propPath) == true),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, label, Modifier.size(11.dp), tint = c.onSurfaceVariant)

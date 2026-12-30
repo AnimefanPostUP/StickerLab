@@ -634,6 +634,26 @@ data class GlobalField(
 @Serializable
 data class FieldRange(val path: String, val min: Float, val max: Float)
 
+/** The slider of the value at [path] goes in multiples of [step] (property panel › Snap); a number typed in stays as it is. */
+@Serializable
+data class FieldStep(val path: String, val step: Float)
+
+/** Numbers in steps. */
+object Steps {
+    /** [x] (whole with [int]) as the next multiple of [step]; for an [x] in [lo]..[hi] the last one inside it. */
+    fun fit(x: Float, step: Float, int: Boolean, lo: Float, hi: Float): Float {
+        val st = if (int) Math.round(step).toFloat() else step
+        if (st <= 0f) return if (int) Math.round(x).toFloat() else x
+        // in decimals: 3 × 0.1 is 0.3
+        val d = java.math.BigDecimal(st.toString())
+        fun at(k: Long) = d.multiply(java.math.BigDecimal(k)).toFloat()
+        val k = Math.round(x.toDouble() / d.toDouble())
+        val v = at(k)
+        if (x !in lo..hi || v in lo..hi) return v
+        return at(if (v > hi) k - 1 else k + 1).let { if (it in lo..hi) it else v }
+    }
+}
+
 // ---- property links ----------------------------------------------------------------------------
 
 @Serializable

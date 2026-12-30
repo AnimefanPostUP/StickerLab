@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +30,11 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Reorder
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +56,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -66,7 +72,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.GlobalField
 import com.subspace.stickerlab.data.GlobalVariable
+import com.subspace.stickerlab.data.LinkKind
+import com.subspace.stickerlab.data.Links
+import com.subspace.stickerlab.data.ParamKind
+import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.ValueDriver
 import com.subspace.stickerlab.data.VarType
@@ -125,20 +136,28 @@ private fun stepFor(span: Float, int: Boolean): Float {
 
 /**
  * A global variable, in as few rows as it needs: its name, the value (a number between its range's ends),
- * its options (Fine, Free, Snap, Range: each in its color, with a row of its own while on).
+ * its options (Fine, Free, Snap, Range: each in its color, with a row of its own while on). [line]: all in one row, until its name is tapped.
  */
 @Composable
-internal fun VariableCard(v: GlobalVariable, index: Int, count: Int, doc: AnimDoc, vm: EditorViewModel, t: Float, onColor: ColorOpener) {
+internal fun VariableCard(v: GlobalVariable, index: Int, count: Int, doc: AnimDoc, vm: EditorViewModel, t: Float, line: Boolean, onColor: ColorOpener) {
     var renaming by remember(v.id) { mutableStateOf(false) }
     var menu by remember(v.id) { mutableStateOf(false) }
     // each variable folds on its own (kept, like the sections)
     Folds.Init()
-    val foldKey = "inputs/var/${v.id}"
-    val open = Folds.isOpen(foldKey, true)
+    val foldKey = "inputs/var/${v.id}" + if (line) "/full" else ""
+    val open = Folds.isOpen(foldKey, !line)
     val tint = v.type.tint
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val uses = remember(doc, v.id) { Variables.usages(doc, v.id) }
     val number = v.type == VarType.INT || v.type == VarType.FLOAT
+    if (line && !open && !renaming) {
+        GlobalLine(v.name, tint, { Folds.set(foldKey, true) }) {
+            if (number) VariableNumber(v, vm, line = true)
+            else if (v.type == VarType.TEXT && '\n' !in v.text) TextBox(v.name.ifBlank { "Text" }, v.text, tint, Modifier.fillMaxWidth(), one = true, onDone = vm::commit) { s -> vm.updateVariable(v.id, live = true) { it.copy(text = s) } }
+            else Box(Modifier.fillMaxWidth().height(ROW).clickable { Folds.set(foldKey, true) }, contentAlignment = Alignment.CenterEnd) { Glimpse(v, tint) }
+        }
+        return
+    }
     Column(
         Modifier.fillMaxWidth().padding(vertical = 3.dp).brackets(tint, MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 7.dp, vertical = 5.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -191,7 +210,7 @@ internal fun VariableCard(v: GlobalVariable, index: Int, count: Int, doc: AnimDo
             }
         }
         if (!open) return@Column
-        if (number) { NumberRows(v, vm, tint); return@Column }
+        if (number) { VariableNumber(v, vm); return@Column }
         when (v.type) {
             VarType.TEXT -> TextBox(v.name.ifBlank { "Text" }, v.text, tint, Modifier.fillMaxWidth(), onDone = vm::commit) { s -> vm.updateVariable(v.id, live = true) { it.copy(text = s) } }
             VarType.CURVE -> {
@@ -230,53 +249,100 @@ private fun Glimpse(v: GlobalVariable, tint: Color) {
     }
 }
 
-/** A number: min | slider | max | value, then its options and the row of each that is on. */
+/** Variable [v]'s number. */
 @Composable
-private fun NumberRows(v: GlobalVariable, vm: EditorViewModel, tint: Color) {
+internal fun VariableNumber(v: GlobalVariable, vm: EditorViewModel, line: Boolean = false) {
     val int = v.type == VarType.INT
     val lo = minOf(v.min, v.max); val hi = maxOf(v.min, v.max).let { if (it <= lo) lo + 1f else it }
-    val value = v.number
-    val set = { x: Float -> vm.updateVariable(v.id, live = true) { it.copy(value = it.fit(x)) } }
+    NumberRows(
+        "inputs/var/${v.id}", v.number, v.min, v.max, int, v.type.tint, v.free, if (v.snap) v.step else null, rest = lo,
+        says = "Snap: only multiples of the step, also for the values that follow it.",
+        onValue = { x -> vm.updateVariable(v.id, live = true) { it.copy(value = it.fit(x)) } }, onTyped = { x -> vm.updateVariable(v.id) { it.copy(value = it.fit(x)) } }, onCommit = vm::commit,
+        onRange = { a, b, live -> vm.updateVariable(v.id, live) { it.copy(min = a, max = b) } },
+        onFree = { vm.updateVariable(v.id) { it.copy(free = !it.free) } },
+        onStep = { st -> vm.updateVariable(v.id) { x ->
+            // (a first step that fits its range; one of its own is kept while it is off)
+            val y = if (st == null) x.copy(snap = false) else x.copy(snap = true, step = if (!x.snap && x.step != 0.1f) x.step else st)
+            y.copy(value = y.number)
+        } }, line = line,
+    )
+}
+
+/**
+ * The number at [path] of the project: the same rows as a variable has. [own]: its range here instead of the [spec]'s, [onRange] sets it
+ * (null = the usual one again). Following a variable: the variable's.
+ */
+@Composable
+internal fun ValueNumber(key: String, path: String, spec: ParamSpec, own: Pair<Float, Float>?, doc: AnimDoc, vm: EditorViewModel, line: Boolean = false, onRange: (Pair<Float, Float>?, Boolean) -> Unit) {
+    Variables.boundTo(doc, path)?.let { v -> VariableNumber(v, vm, line); if (!line) Hint("Of the variable \"${v.name}\": all that follow it change too."); return }
+    val int = spec.kind == ParamKind.INT
+    val lo = own?.first ?: spec.min; val hi = own?.second ?: spec.max
+    val step = doc.steps.lastOrNull { it.path == path }?.step
+    fun fit(x: Float) = if (step != null) com.subspace.stickerlab.data.Steps.fit(x, step, int, minOf(lo, hi), maxOf(lo, hi)) else if (int) Math.round(x).toFloat() else x
+    NumberRows(
+        key, Props.number(doc, path) ?: spec.default, lo, hi, int, (if (int) VarType.INT else VarType.FLOAT).tint, path in doc.freeSlides, step, rest = spec.default,
+        says = "Snap: the slider goes in multiples of the step, wherever this value has one. A number typed in stays as it is.",
+        onValue = { x -> vm.update { Props.setNumber(it, path, fit(x)) } }, onTyped = { vm.setNumber(path, it) }, onCommit = vm::commit,
+        onRange = { a, b, live -> onRange(a to b, live) }, onFree = { vm.toggleFreeSlide(path) }, onStep = { vm.setFieldStep(path, it, minOf(lo, hi), maxOf(lo, hi)) },
+        usual = if (own == null) null else ({ onRange(null, false) }), line = line,
+    )
+}
+
+/**
+ * A number: min | slider | max | value, then its options and the row of each that is on. [key]: where it is remembered which are open;
+ * [rest]: what a double tap on the slider sets; [step]: null = not in steps; [usual]: sets its usual range again (null = it has it);
+ * [line]: only the slider and the value.
+ */
+@Composable
+private fun NumberRows(
+    key: String, value: Float, min: Float, max: Float, int: Boolean, tint: Color, free: Boolean, step: Float?, rest: Float, says: String,
+    onValue: (Float) -> Unit, onTyped: (Float) -> Unit, onCommit: () -> Unit, onRange: (Float, Float, Boolean) -> Unit, onFree: () -> Unit, onStep: (Float?) -> Unit,
+    usual: (() -> Unit)? = null, line: Boolean = false,
+) {
+    Folds.Init()
+    val lo = minOf(min, max); val hi = maxOf(min, max).let { if (it <= lo) lo + 1f else it }
     fun range(a: Float, b: Float, live: Boolean = false) {
         val x = if (int) Math.round(a).toFloat() else a
         val y = if (int) Math.round(b).toFloat() else b
-        vm.updateVariable(v.id, live) { it.copy(min = x, max = if (y > x) y else if (int) x + 1f else y) }
+        onRange(x, if (y > x) y else if (int) x + 1f else y, live)
     }
-    val fineKey = "inputs/var/${v.id}/fine"; val fine = Folds.isOpen(fineKey, false)
-    val rangeKey = "inputs/var/${v.id}/range"; val ranging = Folds.isOpen(rangeKey, false)
+    val valueTint = if (value < lo || value > hi) MaterialTheme.colorScheme.error else tint
+    if (line) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            VarSlider(value, lo..hi, tint, step, free, rest, Modifier.weight(1f), onValue, onCommit)
+            NumberField("Value", value, int, valueTint, width = 50.dp) { onTyped(it) }
+        }
+        return
+    }
+    val fineKey = "$key/fine"; val fine = Folds.isOpen(fineKey, false)
+    val rangeKey = "$key/range"; val ranging = Folds.isOpen(rangeKey, false)
     /** The option whose explanation shows (held). */
-    var told by remember(v.id) { mutableStateOf<String?>(null) }
+    var told by remember(key) { mutableStateOf<String?>(null) }
 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         // the two ends never pass each other while dragged
         val gap = if (int) 1f else (hi - lo) * 0.01f
-        NumberField("Min", v.min, int, if (ranging) RANGE else null, grip = ranging, span = hi - lo, left = true, onDrag = { range(minOf(it, hi - gap), hi, live = true) }, onDone = vm::commit) { range(it, maxOf(v.max, it)) }
-        VarSlider(value, lo..hi, tint, if (v.snap) v.step else null, v.free, Modifier.weight(1f), set, vm::commit)
-        NumberField("Max", v.max, int, if (ranging) RANGE else null, grip = ranging, span = hi - lo, left = false, onDrag = { range(lo, maxOf(it, lo + gap), live = true) }, onDone = vm::commit) { range(minOf(v.min, it), it) }
-        NumberField("Value", value, int, if (value < lo || value > hi) MaterialTheme.colorScheme.error else tint, width = 50.dp) { x -> vm.updateVariable(v.id) { it.copy(value = it.fit(x)) } }
+        NumberField("Min", min, int, if (ranging) RANGE else null, grip = ranging, span = hi - lo, left = true, onDrag = { range(minOf(it, hi - gap), hi, live = true) }, onDone = onCommit) { range(it, maxOf(max, it)) }
+        VarSlider(value, lo..hi, tint, step, free, rest, Modifier.weight(1f), onValue, onCommit)
+        NumberField("Max", max, int, if (ranging) RANGE else null, grip = ranging, span = hi - lo, left = false, onDrag = { range(lo, maxOf(it, lo + gap), live = true) }, onDone = onCommit) { range(minOf(min, it), it) }
+        NumberField("Value", value, int, valueTint, width = 50.dp) { onTyped(it) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         @Composable
         fun Option(label: String, icon: ImageVector, c: Color, on: Boolean, says: String, onClick: () -> Unit) =
             Option(label, icon, c, on, Modifier.weight(1f), { told = if (told == says) null else says }, onClick)
         Option("Fine", Icons.Filled.Adjust, FINE, fine, "Fine: a wheel that moves the value a tenth as far as the slider.") { Folds.set(fineKey, !fine) }
-        Option("Free", Icons.AutoMirrored.Filled.TrendingUp, FREE, v.free, "Free: a drag changes the value by a share of what it is, small numbers a little, big ones a lot, past the range too.") { vm.updateVariable(v.id) { it.copy(free = !it.free) } }
-        Option("Snap", Icons.Filled.GridOn, SNAP, v.snap, "Snap: only multiples of the step, also for the values that follow it.") {
-            vm.updateVariable(v.id) { x ->
-                // a first step that fits its range
-                val y = x.copy(snap = !x.snap, step = if (!x.snap && x.step == 0.1f) stepFor(hi - lo, int) else x.step)
-                y.copy(value = y.number)
-            }
-        }
+        Option("Free", Icons.AutoMirrored.Filled.TrendingUp, FREE, free, "Free: a drag changes the value by a share of what it is, small numbers a little, big ones a lot, past the range too.") { onFree() }
+        Option("Snap", Icons.Filled.GridOn, SNAP, step != null, says) { onStep(if (step != null) null else stepFor(hi - lo, int)) }
         Option("Range", Icons.Filled.SettingsEthernet, RANGE, ranging, "Range: drag the Min and Max fields sideways, or use the buttons.") { Folds.set(rangeKey, !ranging) }
     }
     told?.let { Text(it, fontSize = 10.sp, lineHeight = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clickable { told = null }) }
-    if (fine) FineWheel(value, hi - lo, set, vm::commit, range = lo..hi)
-    if (v.snap) OptionRow(SNAP) {
-        fun step(x: Float) = vm.updateVariable(v.id) { val y = it.copy(step = if (int) Math.round(x).coerceAtLeast(1).toFloat() else x.coerceAtLeast(0.0001f)); y.copy(value = y.number) }
+    if (fine) FineWheel(value, hi - lo, onValue, onCommit, range = lo..hi)
+    if (step != null) OptionRow(SNAP) {
+        fun step(x: Float) = onStep(if (int) Math.round(x).coerceAtLeast(1).toFloat() else x.coerceAtLeast(0.0001f))
         Text("Step", fontSize = 10.sp, color = ink(SNAP))
-        NumberField("Step", v.step, int, SNAP, width = 42.dp) { step(it) }
-        for (x in if (int) listOf(2f, 5f, 10f, 25f, 100f) else listOf(0.01f, 0.05f, 0.1f, 0.25f, 0.5f, 1f)) Quick(show(x, int), "Step " + show(x, int), SNAP, v.step == x) { step(x) }
+        NumberField("Step", step, int, SNAP, width = 42.dp) { step(it) }
+        for (x in if (int) listOf(2f, 5f, 10f, 25f, 100f) else listOf(0.01f, 0.05f, 0.1f, 0.25f, 0.5f, 1f)) Quick(show(x, int), "Step " + show(x, int), SNAP, step == x) { step(x) }
     }
     if (ranging) OptionRow(RANGE) {
         val span = hi - lo
@@ -287,20 +353,21 @@ private fun NumberRows(v: GlobalVariable, vm: EditorViewModel, tint: Color) {
         else Quick("0…1", "Range 0 to 1", RANGE, lo == 0f && hi == 1f) { range(0f, 1f) }
         Quick("− … +", "Range as far below 0 as above", RANGE, lo == -hi) { val m = maxOf(kotlin.math.abs(lo), kotlin.math.abs(hi)); range(-m, m) }
         Quick("Center", "Range around the value", RANGE) { range(value - span / 2, value + span / 2) }
+        if (usual != null) Quick("Usual", "The usual range again", RANGE, onClick = usual)
     }
 }
 
 /** The value between its range's ends: a drag goes on from where it is. [step]: its marks. */
 @Composable
 private fun VarSlider(
-    value: Float, range: ClosedFloatingPointRange<Float>, tint: Color, step: Float?, free: Boolean, modifier: Modifier,
+    value: Float, range: ClosedFloatingPointRange<Float>, tint: Color, step: Float?, free: Boolean, rest: Float, modifier: Modifier,
     onChange: (Float) -> Unit, onCommit: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
     val doubleTap = LocalDoubleTapReset.current
-    val reset by rememberUpdatedState { onChange(range.start); onCommit() }
+    val reset by rememberUpdatedState { onChange(rest); onCommit() }
     Box(
-        modifier.height(ROW).semantics { contentDescription = "Variable slider" }.border(1.dp, lerp(c.outlineVariant, tint, 0.4f))
+        modifier.height(ROW).semantics { contentDescription = "Number slider" }.border(1.dp, lerp(c.outlineVariant, tint, 0.4f))
             .drawBehind {
                 val span = range.endInclusive - range.start
                 fun x(a: Float) = ((a - range.start) / span).coerceIn(0f, 1f) * size.width
@@ -411,4 +478,175 @@ private fun TextBox(
             .onFocusChanged { if (it.isFocused) had = true else if (had && !hasTypingBar) onDone() }
             .typeAboveKeyboard(label, value, type, singleLine = one, onDone = onDone),
     )
+}
+
+/** Remembered: every global value and variable in one row. */
+internal const val GLOBALS_ONE_ROW = "inputs/oneRow"
+
+/** What a global value or a variable holds, to filter by. */
+internal enum class GlobalKind(val label: String, val tint: Color) {
+    FLOAT("Float", VarType.FLOAT.tint), INT("Int", VarType.INT.tint), CHOICE("Choice", Color(0xFF8C93A8)), TEXT("Text", VarType.TEXT.tint),
+    COLOR("Color", Color(0xFFD9B32E)), IMAGE("Image", Color(0xFF4FAE62)), CURVE("Curve", VarType.CURVE.tint), GRADIENT("Gradient", VarType.GRADIENT.tint);
+
+    companion object {
+        fun of(t: VarType) = when (t) { VarType.TEXT -> TEXT; VarType.INT -> INT; VarType.FLOAT -> FLOAT; VarType.CURVE -> CURVE; VarType.GRADIENT -> GRADIENT }
+        fun of(doc: AnimDoc, path: String) = when (Props.type(path)) {
+            Props.Type.NUMBER -> when (Props.spec(doc, path)?.kind) { ParamKind.INT -> INT; ParamKind.BOOL, ParamKind.CHOICE -> CHOICE; else -> FLOAT }
+            Props.Type.COLOR -> COLOR
+            Props.Type.TEXT -> TEXT
+            Props.Type.IMAGE -> IMAGE
+            else -> CHOICE
+        }
+    }
+}
+
+/** The search over the globals, the filters (a row of their own, of the kinds [there] are) and the switch to one row each. */
+@Composable
+internal fun GlobalFilterBar(
+    query: String, onQuery: (String) -> Unit, line: Boolean, there: Set<GlobalKind>, kinds: Set<GlobalKind>, onKinds: (Set<GlobalKind>) -> Unit,
+    unused: Boolean, onUnused: (Boolean) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val accent = MaterialTheme.colorScheme.primary
+    val filtered = kinds.isNotEmpty() || unused
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        MenuSearchField(query, onQuery, "Search globals", Modifier.weight(1f))
+        Option("Filter", Icons.Filled.FilterList, accent, filtered, Modifier.width(70.dp), {}) { open = !open }
+        Option("One row", Icons.Filled.Reorder, accent, line, Modifier.width(80.dp), {}) { Folds.set(GLOBALS_ONE_ROW, !line) }
+    }
+    // (what filters stays in sight)
+    if (open || filtered) FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (k in GlobalKind.entries) if (k in there || k in kinds) FilterTag(k.label, k.tint, k in kinds) { onKinds(if (k in kinds) kinds - k else kinds + k) }
+        FilterTag("Not used", RANGE, unused) { onUnused(!unused) }
+        if (filtered) FilterTag("All", MaterialTheme.colorScheme.outline, false) { onKinds(emptySet()); onUnused(false) }
+    }
+}
+
+@Composable
+private fun FilterTag(label: String, c: Color, on: Boolean, onClick: () -> Unit) = Box(
+    Modifier.height(ROW).background(c.copy(alpha = if (on) 1f else 0.13f)).border(1.dp, c.copy(alpha = if (on) 1f else 0.4f)).clickable(onClick = onClick)
+        .semantics { contentDescription = "Filter $label" + if (on) " on" else " off" }.padding(horizontal = 9.dp),
+    contentAlignment = Alignment.Center,
+) {
+    Text(label, fontSize = 11.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (!on) ink(c) else if (c.luminance() > 0.22f) Color(0xFF17141A) else Color.White)
+}
+
+/** One global in one row: its [name] (a tap: all of it) and what sets it. */
+@Composable
+private fun GlobalLine(name: String, tint: Color, onOpen: () -> Unit, content: @Composable () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(vertical = 1.dp).brackets(tint, MaterialTheme.colorScheme.surfaceContainerHigh, arm = 5.dp).padding(horizontal = 6.dp, vertical = 3.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+) {
+    Row(Modifier.weight(0.6f).height(ROW).clickable(onClickLabel = "Unfold", onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { content() }
+}
+
+/** A value marked as global, as a variable's card ([VariableCard]). */
+@Composable
+internal fun GlobalCard(
+    f: GlobalField, index: Int, count: Int, ui: EditorUi, vm: EditorViewModel, line: Boolean,
+    imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener, onImport: MediaImporter,
+) {
+    val doc = ui.doc
+    val path = f.path
+    val own = Props.label(doc, path)
+    val title = f.label.ifBlank { own }
+    val bound = Variables.of(doc, f.variable)
+    val link = Links.into(doc, path)
+    val kind = GlobalKind.of(doc, path)
+    val tint = kind.tint
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    var renaming by remember(f.id) { mutableStateOf(false) }
+    var menu by remember(f.id) { mutableStateOf(false) }
+    Folds.Init()
+    val foldKey = "inputs/field/${f.id}" + if (line) "/full" else ""
+    val open = Folds.isOpen(foldKey, !line)
+
+    /** What sets it; [small]: in one row. */
+    @Composable
+    fun Value(small: Boolean) {
+        when (Props.type(path)) {
+            Props.Type.NUMBER -> {
+                val spec = Props.spec(doc, path) ?: ParamSpec(path.substringAfterLast('/'), "Value", 0f, 1f, 0f)
+                if (kind == GlobalKind.CHOICE) ParamControl(
+                    if (small) spec.copy(label = "", menu = true) else spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path,
+                ) else {
+                    // its range: one for here, else the one set for its slider, else the usual one
+                    val r = doc.ranges.lastOrNull { it.path == path }
+                    val range = if (f.min == null && f.max == null && r == null) null else (f.min ?: r?.min ?: spec.min) to (f.max ?: r?.max ?: spec.max)
+                    ValueNumber("inputs/field/${f.id}", path, spec, range, doc, vm, small) { x, live ->
+                        if (x == null && f.min == null && f.max == null) vm.setFieldRange(path, null, null) else vm.setGlobalRange(f.id, x?.first, x?.second, live)
+                    }
+                }
+            }
+            Props.Type.COLOR -> {
+                val c = Props.color(doc, path) ?: -1
+                Row(
+                    Modifier.fillMaxWidth().height(ROW).clickable { onColor(title, path, PATTERN_COLORS) },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.weight(1f).height(ROW).background(Color(c)).border(1.dp, MaterialTheme.colorScheme.outlineVariant))
+                    Text("#%08X".format(c), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                }
+            }
+            Props.Type.TEXT -> {
+                val text = Props.text(doc, path).orEmpty()
+                if (link != null || small && '\n' in text) Text(text.lineSequence().firstOrNull().orEmpty(), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = quiet)
+                else TextBox(title, text, tint, Modifier.fillMaxWidth(), one = small, onDone = vm::commit) { t -> vm.update { Props.setText(it, path, t) } }
+            }
+            Props.Type.IMAGE -> if (small) {
+                val now = Props.image(doc, path).orEmpty()
+                Row(Modifier.fillMaxWidth().height(ROW).clickable { Folds.set(foldKey, true) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
+                    Text(now, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = quiet, modifier = Modifier.weight(1f, fill = false))
+                    imageThumbs[now]?.let { androidx.compose.foundation.Image(it, null, Modifier.size(ROW)) }
+                }
+            } else PicturePicker(
+                Props.image(doc, path).orEmpty(), imageThumbs, enabled = link == null || link.kind != LinkKind.IMAGE,
+                onPick = { n -> vm.edit { Props.setImage(it, path, n) } },
+                onImport = { onImport { n -> vm.edit { Props.setImage(it, path, n) } } },
+            )
+            else -> Hint("This kind of value cannot be edited here.")
+        }
+    }
+
+    if (line && !open && !renaming) { GlobalLine(title, tint, { Folds.set(foldKey, true) }) { Value(true) }; return }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).brackets(tint, MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 7.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(
+                Modifier.weight(1f).heightIn(min = ROW).clickable(enabled = !renaming) { Folds.set(foldKey, !open) },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, if (open) "Fold" else "Unfold", Modifier.size(18.dp), tint = quiet)
+                if (renaming) {
+                    val focus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { focus.requestFocus() }
+                    TextBox("Name of the global value", f.label.ifBlank { own }, tint, Modifier.weight(1f), one = true, focus = focus, onDone = { vm.commit(); renaming = false }) { vm.renameGlobal(f.id, it) }
+                } else Column(Modifier.weight(1f)) {
+                    Text(title, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val more = listOfNotNull(own.takeIf { f.label.isNotBlank() }, bound?.let { "🌐 follows " + it.name }, link?.let { "follows " + Props.label(doc, it.source) })
+                    if (more.isNotEmpty()) Text(more.joinToString(" · "), fontSize = 10.sp, lineHeight = 12.sp, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Box {
+                Box(Modifier.size(ROW).clickable { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.MoreHoriz, "Global value options", Modifier.size(18.dp), tint = quiet) }
+                val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
+                if (menu) ActionsMenu(
+                    listOfNotNull(
+                        NodeAction("Rename", Icons.Filled.Edit, enabled = !renaming) { renaming = true },
+                        NodeAction("Up", Icons.Filled.ArrowUpward, enabled = index > 0) { vm.moveGlobal(f.id, -1) },
+                        NodeAction("Down", Icons.Filled.ArrowDownward, enabled = index < count - 1) { vm.moveGlobal(f.id, 1) },
+                        if (host == null) null else NodeAction("Its panel", Icons.Filled.Tune) { host.open(path) },
+                        NodeAction("Not global", Icons.Filled.Close, DANGER) { vm.toggleGlobal(path) },
+                    ),
+                    { menu = false }, columns = 2,
+                )
+            }
+        }
+        if (open) Value(false)
+    }
 }

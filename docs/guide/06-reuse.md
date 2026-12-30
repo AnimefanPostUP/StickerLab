@@ -40,6 +40,9 @@ The switches show anchors on the preview and list them in the hierarchy under th
   **Fine** (a wheel a tenth as fast), **Free** (a drag changes it by a share of what it is, past the range too), **Snap** (only multiples of
   a step, also for the values that follow it) and **Range** (drag the *Min* and *Max* fields sideways, or halve, double and center the range).
   **…** has renaming, moving, deleting and what uses it.
+  Global values have the same rows, and so has every value in its own panel (tap its number).
+- At the top: **Search**, **Filter** (by kind, or variables that are not used) and **One row** (each global as its name, slider and
+  value only; tap a name for all of it, tap it again to close it).
 
 ## Prefabs
 

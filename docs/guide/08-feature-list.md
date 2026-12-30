@@ -103,7 +103,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 ## Reuse
 
 - Copy, paste and link numbers, colors, texts, anchors, motions, effects, particles and curves
-- Inputs and variables (in steps, with ranges set by dragging), value curves, random values over the loop
+- Global values and variables (in steps, with ranges set by dragging, searched, filtered, one row each), value curves, random values over the loop
 - Prefabs: FX Bundles, scenes, groups, particles, backgrounds, node effects
 
 ## Export

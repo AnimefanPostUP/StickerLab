@@ -1487,6 +1487,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (live) update(g) else edit(g)
     }
 
+    /** The slider of the value at [path] goes in steps of [step] (its value now too, within [lo]..[hi]); null = no more. */
+    fun setFieldStep(path: String, step: Float?, lo: Float, hi: Float) = edit { d ->
+        val rest = d.copy(steps = d.steps.filter { it.path != path })
+        if (step == null) return@edit rest
+        val now = com.subspace.stickerlab.data.Props.number(d, path)
+        val int = com.subspace.stickerlab.data.Props.spec(d, path)?.kind == com.subspace.stickerlab.data.ParamKind.INT
+        rest.copy(steps = rest.steps + com.subspace.stickerlab.data.FieldStep(path, step))
+            .let { x -> if (now == null) x else com.subspace.stickerlab.data.Props.setNumber(x, path, com.subspace.stickerlab.data.Steps.fit(now, step, int, lo, hi)) }
+    }
+
     // ---- global input variables -----------------------------------------------------------
 
     /** A new variable of [type] (named "<type> n" unless [name] is given); returns its id. */
@@ -3870,12 +3880,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** [d] with the value paths in its links, inputs, curves, ranges and time keys that match [re] replaced. */
     private fun repathed(d: AnimDoc, re: Regex, with: (MatchResult) -> String): AnimDoc {
         val js = LabStore.json
-        val part = AnimDoc(links = d.links, globals = d.globals, drivers = d.drivers, ranges = d.ranges, freeSlides = d.freeSlides, markers = d.markers)
+        val part = AnimDoc(links = d.links, globals = d.globals, drivers = d.drivers, ranges = d.ranges, freeSlides = d.freeSlides, steps = d.steps, markers = d.markers)
         val text = js.encodeToString(AnimDoc.serializer(), part)
         val fixed = re.replace(text, with)
         if (fixed == text) return d
         val p = js.decodeFromString(AnimDoc.serializer(), fixed)
-        return d.copy(links = p.links, globals = p.globals, drivers = p.drivers, ranges = p.ranges, freeSlides = p.freeSlides, markers = p.markers)
+        return d.copy(links = p.links, globals = p.globals, drivers = p.drivers, ranges = p.ranges, freeSlides = p.freeSlides, steps = p.steps, markers = p.markers)
     }
 
     /** [to] can take over motion [name]: it moves at all, the motion does something on it, and it has none of that kind yet. */

@@ -1153,8 +1153,12 @@ private fun ShapeMenu(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor: C
     val kind = Math.round(el.shapeValue("shape"))
     val accent = MaterialTheme.colorScheme.primary
     val ink = MaterialTheme.colorScheme.onSurface
+    var query by remember { mutableStateOf("") }
+    MenuSearchField(query, { query = it }, "Search shapes", Modifier.fillMaxWidth().padding(bottom = 6.dp))
+    if (S.SHAPES.none { it.contains(query.trim(), ignoreCase = true) }) Hint("Nothing found.")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         S.SHAPES.forEachIndexed { i, name ->
+            if (!name.contains(query.trim(), ignoreCase = true)) return@forEachIndexed
             val path = remember(i) {
                 val p = com.subspace.stickerlab.anim.ShapePictures.path(Element(id = "", name = "", kind = ElementKind.SHAPE, shape = mapOf("shape" to i.toFloat())))
                 val b = android.graphics.RectF(); p.computeBounds(b, true)

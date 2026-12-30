@@ -61,11 +61,12 @@ over its life, a random still frame, or looping from its own start.
 
 **Tap an underlined value** (its label or number) to open its popup:
 
-- type an exact **Value**, or **Reset** it,
+- slide it, or type an exact value or range end into the fields beside the slider, or **Reset** it,
+- **Fine** (a slow wheel), **Free** (a drag changes it by a share of what it is), **Snap** (the slider goes in steps), **Range** (other
+  ends for the slider: dragged, halved, doubled, centered, **Usual** for the old ones again); hold one for its explanation,
 - **Copy** it, and paste it into another value later,
 - **Curve**: animate the value over the loop,
 - **Input**: put it into the Inputs list so you find it quickly (see [Reuse](06-reuse.md)),
-- **Range**: remap it to another range,
 - **link** it to another value (with a factor, offset, curve or range) so it follows it.
 
 Numbers, colors, texts, anchors, motions and particle systems each have their own clipboard.

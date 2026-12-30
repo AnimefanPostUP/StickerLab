@@ -197,7 +197,15 @@ internal class NodeEd(
 ) {
     fun graph() = mod().graph ?: NodeDefaults.graph
     fun prop(node: String, key: String) = NodePlans.prop(mod(), node, key)
-    fun setParam(key: String, v: Float, live: Boolean) = change(live) { m, g -> m.copy(graph = g, params = m.params + (key to v)) }
+    /** [live]: dragged, in the steps set for it, if any. */
+    fun setParam(key: String, v: Float, live: Boolean) {
+        val path = Props.modParam(elId, mod().id, key)
+        val x = if (!live) v else doc.steps.lastOrNull { it.path == path }?.let { s ->
+            val r = doc.ranges.lastOrNull { it.path == path }
+            com.subspace.stickerlab.data.Steps.fit(v, s.step, false, r?.min ?: -Float.MAX_VALUE, r?.max ?: Float.MAX_VALUE)
+        } ?: v
+        change(live) { m, g -> m.copy(graph = g, params = m.params + (key to x)) }
+    }
     fun setColor(key: String, v: Int, live: Boolean) = change(live) { m, g -> m.copy(graph = g, colors = m.colors + (key to v)) }
     fun setGraph(live: Boolean, f: (NodeGraph) -> NodeGraph) = change(live) { m, g -> m.copy(graph = f(g)) }
 }
