@@ -102,6 +102,8 @@ class Gx(
     val only: Int? = m.params[NodeCopies.PASS]?.toInt()
     /** False for the copies of layer [k] while another layer is drawn. */
     fun own(k: Int) = only == null || only == k
+    /** The element itself is drawn: not among its copies, and not when only those are to be seen ([CopyDepth.HIDE]). */
+    val itself = own(0) && !CopyDepth.hides(m)
 
     val w = fx.w
     val h = fx.h

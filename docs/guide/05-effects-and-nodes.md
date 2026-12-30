@@ -97,6 +97,10 @@ scene below its element: both **bend** what is behind them, without showing it t
 The camera lenses (Lens & film › *Lens distortion*: *Liquid lens*, *Wide-angle lens*…) have *Chromatic aberration* and its colors too.
 A depth effect (fog, focus…) placed after such a lens follows the bent picture.
 
+**Copies** (Deform › *Crowds & formations*): *Copy formation* puts copies in a grid, ring, heart, star, spiral, wave and more. *Each one*
+sets how they move, *One after the other* and *Delay* in which order, *Colors*, *Facing* and *Sizes* how they look; its 60 variants are
+ready mixes. **Hide the original** on the effects with copies draws only the copies, without the element they are made of.
+
 *Light up changes* (on an element) and *Changes light up* (over the scene behind) let every pixel glow that has just changed, by
 movement, bones, particles or color; *Afterglow* sets for how long, *Lit squares* draws it as a wall of pixels.
 

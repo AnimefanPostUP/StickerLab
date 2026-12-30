@@ -541,7 +541,7 @@ internal fun GenReg.batch10AFx() {
                         b = lerp(lerp(bf(c), bf(tint), ts), bf(fc), fl) * al + b * (1f - al)
                         a = al + a * (1f - al)
                     }
-                    val s = src[y * w + x]; val al = if (own(0)) A(s) / 255f else 0f
+                    val s = src[y * w + x]; val al = if (itself) A(s) / 255f else 0f
                     dst[y * w + x] = b10Out(rf(s) * al + r * (1f - al), gf(s) * al + g * (1f - al), bf(s) * al + b * (1f - al), al + a * (1f - al))
                 }
             }

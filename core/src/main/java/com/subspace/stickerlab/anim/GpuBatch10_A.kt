@@ -155,7 +155,7 @@ internal object GpuBatch10_A {
             setFloatUniform("copies", v.copyOf(32))
             setIntUniform("count", v[32].toInt())
             setFloatUniform("turns", g.b10StrobeTurn(v[32].toInt()))
-            f4("B", if (g.p("turn") != 0f || g.p("grow") != 1f) 1f else 0f, g.p("tint"), if (g.own(0)) 1f else 0f, 0f)
+            f4("B", if (g.p("turn") != 0f || g.p("grow") != 1f) 1f else 0f, g.p("tint"), if (g.itself) 1f else 0f, 0f)
             color4("c_color", g.col("color")); color4("c_flash", g.col("flash"))
         },
     )

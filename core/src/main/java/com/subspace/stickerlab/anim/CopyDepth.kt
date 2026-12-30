@@ -88,7 +88,7 @@ object CopyDepth {
         })
         for (t in listOf(EffectType.CROWD_SEA, EffectType.FLOATING_COPIES, EffectType.BOUNCE_HOUSE, EffectType.GALAXY_COPIES)) put(t, back(BINS))
         for (t in listOf(EffectType.COPY_RAIN, EffectType.TUMBLE_COPIES)) put(t, back(3))
-        for (t in listOf(EffectType.RAINBOW_COPIES, EffectType.CLONE_BURST, EffectType.FERRIS_WHEEL, EffectType.FORMATION_MORPH, EffectType.STICKER_BOMB)) put(t, flat { min(count(it), BINS) })
+        for (t in listOf(EffectType.RAINBOW_COPIES, EffectType.CLONE_BURST, EffectType.FERRIS_WHEEL, EffectType.FORMATION_MORPH, EffectType.STICKER_BOMB, EffectType.COPY_FORMATION)) put(t, flat { min(count(it), BINS) })
         for (t in listOf(EffectType.MANDALA_COPIES, EffectType.HEX_COPIES, EffectType.CHECKER_COPIES, EffectType.PARADE)) put(t, flat())
     }
 
@@ -98,13 +98,28 @@ object CopyDepth {
         return FloatArray(4) { fr(it / 4f - (if (m.i("way") == 1) -sp else sp) * t + 0.06f) }.also { it.sortDescending() }
     }
 
+    /** 1 = only the copies are drawn, not the element they are made of. */
+    const val HIDE = "hideOwn"
+    /** Those that never draw the element where it is, or ask for it in a setting of their own. */
+    private val WITHOUT = setOf(
+        EffectType.CROWD_SEA, EffectType.WAVE_GRID, EffectType.STADIUM_WAVE, EffectType.BOUNCE_HOUSE, EffectType.SNAKE_CHAIN, EffectType.INFINITE_ZOOM,
+    )
+    private val hiding: Set<EffectType> by lazy { kinds.keys - WITHOUT + setOf(EffectType.CLONE_RING, EffectType.STACK_COPIES, EffectType.ESCALATOR) }
+    /** The effects with that switch. */
+    val hideable: Set<EffectType> get() = hiding
+
+    fun hides(m: Effect) = (m.params[HIDE] ?: 0f) > 0.5f && m.type in hiding
+    /** [m] as it is drawn: hiding the element, its copies take the element's place instead of going behind it, over it… */
+    fun alone(m: Effect) = if (hides(m)) m.copy(blend = com.subspace.stickerlab.data.ModBlend.REPLACE) else m
+
     val types: Set<EffectType> get() = kinds.keys
 
     /** [s] with the depth settings of its copies. */
     fun extend(s: EffectSpec): EffectSpec {
-        val k = kinds[s.type] ?: return s
+        val hide = if (s.type in hiding) listOf(ParamSpec(HIDE, "Hide the original", 0f, 1f, 0f, com.subspace.stickerlab.data.ParamKind.BOOL)) else emptyList()
+        val k = kinds[s.type] ?: return if (hide.isEmpty()) s else s.copy(params = s.params + hide)
         val r = if (k.steps) 0.5f else 2f
-        return s.copy(params = s.params + listOfNotNull(
+        return s.copy(params = s.params + hide + listOfNotNull(
             ParamSpec(KEY, k.label, -r, r, 0f, format = "%+.2f"),
             if (k.random) ParamSpec(RANDOM, "Random depth", 0f, 1f, 0f, format = "%.2f") else null,
         ))

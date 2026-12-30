@@ -41,6 +41,7 @@ private fun Gx.over(a: Int, b: Int): Int {
 
 /** The layer drawn through a color matrix ([v] = 20 values, null = as is), moved by [mx] if given, [alpha] strong. */
 private fun Gx.layerDraw(c: Canvas, p: Paint, v: FloatArray? = null, mx: Matrix? = null, alpha: Float = 1f) {
+    if (v == null && mx == null && !itself) return
     p.reset(); p.isFilterBitmap = true; p.isAntiAlias = true
     p.alpha = (cl(alpha) * 255).toInt()
     if (v != null) p.colorFilter = ColorMatrixColorFilter(ColorMatrix(v))

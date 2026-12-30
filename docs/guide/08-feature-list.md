@@ -72,6 +72,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - Any number per element: order, blend mode, opacity, on / off
 - Tabs: Effects, Decals, Backgrounds, Screen space, Borders, Text
 - Variants of an effect, and your own saved ones
+- Copies in formations, trails and crowds, with or without the original
 - Effects, motions and nodes: copy, paste, link, variants in a small window that can be moved
 - Animated preview of every effect in its header, 1 to 36 frames of the loop
 - **Where:** everywhere, edge, middle, one side, bright or dark parts, one color, around a point

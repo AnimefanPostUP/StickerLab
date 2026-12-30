@@ -29,7 +29,7 @@ private fun bin(d: Float) = 1 + (d * CopyDepth.BINS).toInt().coerceIn(0, CopyDep
 private fun Gx.drawCopies(c: Canvas, p: Paint, list: List<Cp>, fog: Int, fogK: Float, shadow: Boolean = false) {
     val zMax = list.maxOfOrNull { it.z }?.takeIf { it > 0f } ?: 1f
     for (q in list.sortedByDescending { it.z }) {
-        if (!own(q.layer)) continue
+        if (if (q.layer == 0) !itself else !own(q.layer)) continue
         val d = cl(q.z / zMax)
         val cm = if (q.hue != 0f) hueCm(q.hue) else depthCm(fog, d, fogK)
         if (q.feet) {

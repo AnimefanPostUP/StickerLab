@@ -7,7 +7,7 @@ variants too: many entries are not tiles of their own but variants of a similar 
 
 ## Effects by tab
 
-### Effects (1,372)
+### Effects (1,373)
 
 | Page | Category | | Examples |
 |---|---|---|---|
@@ -32,7 +32,7 @@ variants too: many entries are not tiles of their own but variants of a similar 
 |  | Squish & stretch | 17 | Jello wobble, Squash wave, Taffy stretch, Funhouse mirror, Liquid wobble, Wind blow… |
 |  | Mirror & repeat | 19 | Mirror, Kaleidoscope, Tile / repeat, Tile shuffle, Infinite zoom, Tiny planet… |
 |  | Smear & fade | 17 | Pixel smear, Drift away, Wind streaks, Melt smear, Echo smear, Chroma smear… |
-|  | Crowds & formations | 40 | Queue into the distance, Cheer pyramid, Marching ranks, Chorus line, Crowd, Orbiting copies… |
+|  | Crowds & formations | 41 | Copy formation, Queue into the distance, Cheer pyramid, Marching ranks, Chorus line, Crowd, Orbiting copies… |
 | Glitch | Glitch | 20 | Glitch, RGB split, Block glitch, Slice shift, Screen tear, Signal loss… |
 |  | Blur & echoes | 18 | Blur, Zoom blur, Spin blur, Motion blur, Soft focus, Focus pull… |
 | Transitions | Wipes & reveals | 93 | Wipe reveal, Shape wipe, Heart wipe, Star wipe, Diamond wipe, Tile wipe… |

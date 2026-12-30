@@ -23,7 +23,7 @@ object OwnShape {
     private val now = ThreadLocal<Now?>()
 
     /** [mods] with every picked shape turned into what the effects can draw. */
-    fun ready(mods: List<Effect>): List<Effect> = if (mods.none { picked(it) != null }) mods else mods.map(::ready)
+    fun ready(mods: List<Effect>): List<Effect> = if (mods.none { picked(it) != null || CopyDepth.hides(it) }) mods else mods.map { ready(CopyDepth.alone(it)) }
 
     private fun picked(m: Effect): Int? {
         // (cheap for the many effects without: nothing is looked up unless a value is that large)
