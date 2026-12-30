@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Adjust
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -510,7 +511,7 @@ internal fun GlobalFilterBar(
     val accent = MaterialTheme.colorScheme.primary
     val filtered = kinds.isNotEmpty() || unused
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        MenuSearchField(query, onQuery, "Search pins and globals", Modifier.weight(1f))
+        MenuSearchField(query, onQuery, "Search", Modifier.weight(1f))
         Option("Filter", Icons.Filled.FilterList, accent, filtered, Modifier.width(70.dp), {}) { open = !open }
         Option("One row", Icons.Filled.Reorder, accent, line, Modifier.width(80.dp), {}) { Folds.set(GLOBALS_ONE_ROW, !line) }
     }
@@ -641,6 +642,7 @@ internal fun GlobalCard(
                         NodeAction("Up", Icons.Filled.ArrowUpward, enabled = index > 0) { vm.moveGlobal(f.id, -1) },
                         NodeAction("Down", Icons.Filled.ArrowDownward, enabled = index < count - 1) { vm.moveGlobal(f.id, 1) },
                         if (host == null) null else NodeAction("Its panel", Icons.Filled.Tune) { host.open(path) },
+                        if (host == null || Props.spec(doc, path)?.track != com.subspace.stickerlab.data.TrackHint.ANGLE) null else NodeAction("Turn it", Icons.AutoMirrored.Filled.RotateRight) { host.rotate(path) },
                         NodeAction("Unpin", Icons.Filled.Close, DANGER) { vm.toggleGlobal(path) },
                     ),
                     { menu = false }, columns = 2,

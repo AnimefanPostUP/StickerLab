@@ -52,15 +52,15 @@ class PinCardTest : RealEditor() {
         // one row each
         click("One row off"); idle(20); shot("globals-line.png")
         assertEquals(0, count("Fine")); assertTrue(find("Turned").boundsInRoot.top - find("Big").boundsInRoot.top < 45f)
-        click("Big"); idle(20); assertEquals(1, count("Fine")); click("Big"); idle(20); assertEquals(0, count("Fine"))
+        click("Big"); idle(20); find("Fine"); click("Big"); idle(20); assertEquals(0, count("Fine"))
         // filters
-        click("Filter off"); click("Filter Text"); idle(20); assertEquals(0, count("Big")); assertEquals(1, count("Title")); shot("globals-filter.png")
-        click("Filter Text on"); click("Filter Not used"); idle(20); assertEquals(0, count("Shift")); assertEquals(1, count("Title"))
-        click("Filter All"); idle(20); assertEquals(1, count("Big"))
+        click("Filter off"); click("Filter Text"); idle(20); assertEquals(0, count("Big")); find("Title"); shot("globals-filter.png")
+        click("Filter Text on"); click("Filter Not used"); idle(20); assertEquals(0, count("Shift")); find("Title")
+        click("Filter All"); idle(20); find("Big")
         // the panel of a value: the same rows
         vm.setFieldStep(size, 0.5f, 0f, 4f); idle(20)
         click("Big"); idle(20); click("Pin options"); idle(20); inMenu { click("Its panel") }; idle(30); shot("value-panel.png")
-        assertTrue(count("Snap on") >= 1)
+        find("Snap on")
         com.subspace.stickerlab.ui.common.Folds.set(GLOBALS_ONE_ROW, false)
     }
 
