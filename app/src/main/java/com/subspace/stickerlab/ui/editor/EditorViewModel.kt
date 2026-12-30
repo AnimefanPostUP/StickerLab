@@ -1513,6 +1513,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return v.id
     }
 
+    /** The range [v] goes back to: the one of the first value that follows it, else a new one's. */
+    fun usualRange(v: com.subspace.stickerlab.data.GlobalVariable): Pair<Float, Float> {
+        val d = _ui.value.doc
+        val spec = d.globals.firstNotNullOfOrNull { g -> if (g.variable == v.id) Props.spec(d, g.path) else null }
+        return if (spec != null) spec.min to spec.max else 0f to if (v.type == com.subspace.stickerlab.data.VarType.INT) 10f else 1f
+    }
+
     fun updateVariable(id: String, live: Boolean = false, f: (com.subspace.stickerlab.data.GlobalVariable) -> com.subspace.stickerlab.data.GlobalVariable) {
         val g: (AnimDoc) -> AnimDoc = { d -> d.copy(variables = d.variables.map { if (it.id == id) f(it) else it }) }
         if (live) update(g) else edit(g)

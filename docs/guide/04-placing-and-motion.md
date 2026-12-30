@@ -62,8 +62,10 @@ over its life, a random still frame, or looping from its own start.
 **Tap an underlined value** (its label or number) to open its popup:
 
 - slide it, or type an exact value or range end into the fields beside the slider, or **Reset** it,
-- **Fine** (a slow wheel), **Free** (a drag changes it by a share of what it is), **Snap** (the slider goes in steps), **Range** (other
-  ends for the slider: dragged, halved, doubled, centered, **Usual** for the old ones again); hold one for its explanation,
+- **Free** (a drag changes it by a share of what it is), **Fine** (a slow wheel), **Range** (other ends for the slider), **Snap** (the
+  slider goes in steps); **?** explains them all,
+- with **Range** on: − lowers *Min*, + raises *Max* (hold one for the other way), ÷2 and ×2, the red arrow for the usual range, and
+  **0.0 | 1**: whether the ends go in decimals (0.1, 0.5) or whole numbers (1, 5),
 - **Copy** it, and paste it into another value later,
 - **Curve**: animate the value over the loop,
 - **Pin**: put it into Library › Globals so you find it quickly (see [Reuse](06-reuse.md)),

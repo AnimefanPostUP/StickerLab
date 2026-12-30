@@ -38,9 +38,10 @@ Both are in **Library › Globals**.
 - **Globals** are one value for many. Bind any number or text to one (tap the value › Pin ›
   pick the global) and all of them follow it. A *Curve* global can drive many value curves at
   once; a *Gradient* global colors many gradient effects and particle systems.
-  A number stands between the two ends of its range; tap any of the fields to type. Its options, held for an explanation:
-  **Fine** (a wheel a tenth as fast), **Free** (a drag changes it by a share of what it is, past the range too), **Snap** (only multiples of
-  a step, also for the values that follow it) and **Range** (drag the *Min* and *Max* fields sideways, or halve, double and center the range).
+  A number stands between the two ends of its range; tap any of the fields to type. Its options (**?** explains them):
+  **Free** (a drag changes it by a share of what it is, past the range too), **Fine** (a wheel a tenth as fast), **Range** (− lowers *Min*,
+  + raises *Max*, in decimals or whole numbers; or drag the two fields, halve, double and reset it) and **Snap** (only multiples of a step,
+  also for the values that follow it).
   **…** has renaming, moving, deleting and what uses it.
   Pins have the same rows, and so has every value in its own panel (tap its number).
 - At the top: **Search**, **Filter** (by kind, or globals that are not used) and **One row** (each as its name, slider and

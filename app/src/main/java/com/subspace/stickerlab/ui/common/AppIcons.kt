@@ -39,6 +39,18 @@ object AppIcons {
         }
     }
 
+    /** Snapping: a horseshoe magnet, its two tips lighter and apart. */
+    val Magnet: ImageVector by lazy {
+        icon("Magnet") {
+            val ink = SolidColor(Color.Black)
+            path(fill = ink) {
+                moveTo(3f, 9.5f); lineTo(8.5f, 9.5f); lineTo(8.5f, 13f); arcTo(3.5f, 3.5f, 0f, false, false, 15.5f, 13f); lineTo(15.5f, 9.5f)
+                lineTo(21f, 9.5f); lineTo(21f, 13f); arcTo(9f, 9f, 0f, false, true, 3f, 13f); close()
+            }
+            for (x in floatArrayOf(3f, 15.5f)) path(fill = ink, fillAlpha = 0.6f) { moveTo(x, 3f); lineTo(x + 5.5f, 3f); lineTo(x + 5.5f, 8f); lineTo(x, 8f); close() }
+        }
+    }
+
     /** The bones on toward the body: a line of joints with an arrow up into it. */
     val AlongToBody: ImageVector by lazy { along("AlongToBody", toBody = true) }
 

@@ -43,15 +43,33 @@ class VariableCardTest : RealEditor() {
         val m = find("Max field").boundsInRoot.center
         drag(m.x, m.y, 100f, 0f); near(2.9f, v().max, 0.2f); assertEquals(0f, v().min, 0f)
         click("Halve the range"); near(1.45f, v().max, 0.1f)
-        click("Range 0 to 1"); assertEquals(1f, v().max, 0f)
-        click("Range as far"); assertEquals(-1f, v().min, 0f)
-        click("Snap on"); click("Free off"); assertTrue(v().free); click("Fine off"); shot("vars-fine.png")
+        // two steps on each side, aligned to the ends; held: the other way
+        click("Reset the range"); assertEquals(1f, v().max, 0f); assertEquals(0f, v().min, 0f)
+        click("Min lower by 0.5"); click("Min lower by 0.1"); assertEquals(-0.6f, v().min, 0f)
+        click("Max higher by 0.5"); click("Max higher by 0.1"); assertEquals(1.6f, v().max, 0f)
+        hold("Max higher by 0.1"); assertEquals(1.5f, v().max, 0f); hold("Min lower by 0.5"); assertEquals(-0.1f, v().min, 0f)
+        // whole numbers: only the range
+        val at = v().value
+        click("Range in decimals"); assertEquals(1.5f, v().max, 0f); click("Max higher by 5"); assertEquals(7f, v().max, 0f); click("Max higher by 1"); assertEquals(8f, v().max, 0f)
+        assertEquals(at, v().value, 0f); assertEquals(VarType.FLOAT, v().type)
+        click("Range in whole numbers"); find("Range in decimals")
+        click("Snap on"); click("Free off"); assertTrue(v().free); click("Fine off"); idle(10); shot("vars-fine.png")
+        // the wheel is as wide as the slider and right under it
+        val sl = find("Number slider").boundsInRoot; val half = find("Halve the range").boundsInRoot; val reset = find("Reset the range").boundsInRoot
+        near(sl.left, half.left, 1f); near(sl.right, reset.right, 1f); assertTrue(half.top - sl.bottom > 26f)
+        near(find("Min field").boundsInRoot.right, find("Min lower by 0.1").boundsInRoot.right, 1f); near(find("Max field").boundsInRoot.left, find("Max higher by 0.1").boundsInRoot.left, 1f)
+        click("What do these do?"); idle(20); inMenu { find("Snap:"); shot("vars-help.png") }
+        // an integer's range starts in whole numbers
+        click("Range off"); idle(10); find("Range in whole numbers"); shot("vars-int.png")
         // its menu
         click("Global options"); idle(20); inMenu { click("Rename") }; idle(20); shot("vars-name.png")
         assertEquals("Glow size", v().name)
         click("Done"); idle(20); assertEquals(0, count("Done"))
         click("Global options"); idle(20); inMenu { click("Delete") }; assertEquals(4, vm.ui.value.doc.variables.size)
     }
+
+    /** What holding the button [t] does. */
+    private fun hold(t: String) { find(t).config[androidx.compose.ui.semantics.SemanticsActions.OnLongClick].action!!(); idle() }
 
     private fun shot(name: String) = System.getenv("SHEET_DIR")?.let { dir ->
         root.draw(android.graphics.Canvas(sheet)); java.io.File(dir, name).outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }

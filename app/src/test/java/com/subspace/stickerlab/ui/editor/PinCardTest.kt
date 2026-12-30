@@ -42,8 +42,9 @@ class PinCardTest : RealEditor() {
         val was = now()
         // Range on changes nothing by itself
         click("Range off"); assertTrue(doc().ranges.isEmpty() && doc().globals[0].max == null)
-        click("Range 0 to 1"); assertEquals(1f, doc().globals[0].max); assertEquals(was, now(), 0f)
-        click("The usual range"); assertEquals(null, doc().globals[0].max)
+        val top = Props.spec(doc(), size)!!.max
+        click("Max higher by 0.5"); near(top + 0.5f, doc().globals[0].max!!, 1e-4f); assertEquals(was, now(), 0f)
+        click("Reset the range"); assertEquals(null, doc().globals[0].max)
         click("Snap off"); click("Step 0.25"); assertEquals(0.25f, doc().steps.single().step, 0f); assertEquals(size, doc().steps.single().path)
         val s = find("Number slider").boundsInRoot
         drag(s.center.x, s.center.y, 50f, 0f); assertTrue("${now()}", now() > was + 0.2f); assertEquals(0f, now() % 0.25f, 0f)
