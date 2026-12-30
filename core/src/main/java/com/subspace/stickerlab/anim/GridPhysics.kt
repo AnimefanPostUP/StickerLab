@@ -31,12 +31,30 @@ class GridModel(
     /** The point lies on the picture; it is part of an outer skin. */
     val solid: BooleanArray, val skin: BooleanArray,
     val cuts: List<CutLine>,
+    /** Some of the picture is in one of the four cells around the point: with these the net reaches around all of it. */
+    val cover: BooleanArray = solid,
 ) {
     val n: Int get() = nx * ny
     val nb: Int get() = bones.size / BONE
 
     /** Point [i] and its [k]th neighbor hold together (0..1). */
     fun tie(i: Int, k: Int): Float = sqrt(pts[i * POINT + LINKS + k] / if (k < 8) NEAR else FAR)
+
+    /** The ties to show, two points and how firm, every one once: also those to the points just outside the picture, so all of it lies in the net. */
+    fun shown(tie: (i: Int, j: Int, hold: Float) -> Unit) {
+        val lines = GridPhysics.pieces(cuts)
+        fun beside(i: Int, k: Int): Int { val x = i % nx + DX[k]; val y = i / nx + DY[k]; return if (x in 0 until nx && y in 0 until ny) y * nx + x else -1 }
+        fun open(i: Int, j: Int) = lines.isEmpty() || !GridPhysics.crossed(lines, pts[i * POINT], pts[i * POINT + 1], pts[j * POINT], pts[j * POINT + 1])
+        // how firm the picture's own points are held; those outside go with the firmest beside them
+        val own = FloatArray(n) { i -> if (solid[i]) (0 until 8).maxOf { tie(i, it) } else 0f }
+        val at = FloatArray(n) { i -> if (solid[i] || !cover[i]) own[i] else (0 until 8).maxOf { k -> beside(i, k).let { j -> if (j >= 0 && open(i, j)) own[j] else 0f } } }
+        for (i in 0 until n) for (k in intArrayOf(0, 2)) {
+            val j = beside(i, k)
+            if (j < 0 || !cover[i] || !cover[j]) continue
+            val h = if (solid[i] && solid[j]) tie(i, k) else if (open(i, j)) min(at[i], at[j]) else 0f
+            if (h > 0f) tie(i, j, h)
+        }
+    }
 
     companion object {
         /** Per point: x, y, hold², damping, field x, field y, 4 × (bone, share), then its 16 [LINKS]. */
@@ -454,14 +472,15 @@ object GridPhysics {
         fun near(i: Int, k: Int): Int { val x = i % nx + GridModel.DX[k]; val y = i / nx + GridModel.DY[k]; return if (x in 0 until nx && y in 0 until ny) y * nx + x else -1 }
 
         // where the picture is: some of it lies in the point's cell
-        val solid = BooleanArray(n) { i ->
+        fun around(room: Float) = BooleanArray(n) { i ->
             val (box, mask) = pic ?: return@BooleanArray true
             val fx = mask.n / (box[2] - box[0]); val fy = mask.n / (box[3] - box[1])
-            val ax = ((gx(i) - cell * 0.5f - box[0]) * fx).toInt(); val bx = ((gx(i) + cell * 0.5f - box[0]) * fx).toInt()
-            val ay = ((gy(i) - cell * 0.5f - box[1]) * fy).toInt(); val by = ((gy(i) + cell * 0.5f - box[1]) * fy).toInt()
+            val ax = ((gx(i) - room - box[0]) * fx).toInt(); val bx = ((gx(i) + room - box[0]) * fx).toInt()
+            val ay = ((gy(i) - room - box[1]) * fy).toInt(); val by = ((gy(i) + room - box[1]) * fy).toInt()
             (ay..by).any { y -> (ax..bx).any { x -> mask.at(x, y) } }
         }
-        if (solid.none { it }) solid.fill(true)
+        val solid = around(cell * 0.5f); val cover = around(cell)
+        if (solid.none { it }) { solid.fill(true); cover.fill(true) }
 
         // the outer skin of what [inside] says: its edge, two points thick
         fun rim(inside: BooleanArray): BooleanArray {
@@ -483,7 +502,8 @@ object GridPhysics {
         val skin = FloatArray(n); val soft = FloatArray(n) { 1f }
         if (!still && (m.p("gridSkin") > 0f || edge.any { it > 0f })) rim(solid).forEachIndexed { i, on -> if (on) skin[i] = (m.p("gridSkin") + edge[i]).coerceIn(0f, 1f) }
         for (p in sys.parts) {
-            val within = BooleanArray(n) { solid[it] && p.holds(gx(it), gy(it)) }
+            // (the area reaches into the point's cell: what lies along its edge is in it too)
+            val within = BooleanArray(n) { solid[it] && IN_CELL.any { (x, y) -> p.holds(gx(it) + x * cell, gy(it) + y * cell) } }
             if (!still) for (i in 0 until n) if (within[i]) { tight[i] = max(firm(m.p("gridHold") + more[i] + p.hold), p.amount * 0.9f); soft[i] = p.floppy }
             if (still && p.skin > 0f) for (i in 0 until n) if (within[i]) soft[i] = 1f - p.skin * 0.7f
             if (p.skin > 0f) {
@@ -567,9 +587,12 @@ object GridPhysics {
             bones[o + 7] = 2f * w0 * (0.8f - 0.6f * (tb.bone.spring + m.p("spring")).coerceIn(0f, 1f))
             bones[o + 8] = if (still || plan.of(i) in keyed) 0f else pull(tb.bone)
         }
-        return GridModel(nx, ny, x0, y0, cell, cell, pts, bones, steps, still, solid, BooleanArray(n) { skin[it] > 0f }, sys.cuts)
+        return GridModel(nx, ny, x0, y0, cell, cell, pts, bones, steps, still, solid, BooleanArray(n) { skin[it] > 0f }, sys.cuts, cover)
             .let { new -> synchronized(models) { made(key) ?: new.also { models[key] = it } } }
     }
+
+    /** Places in a point's cell, the middle first. */
+    private val IN_CELL = listOf(0f to 0f) + (-2..2).flatMap { y -> (-2..2).map { x -> x * 0.24f to y * 0.24f } }
 
     /** Steps per loop that a spring pulling with [pull] and damped by [damp] (that of the ties: a point's own always holds) can be worked out in: it blows up where pull / steps² + 2 damp / steps gets to 4. */
     private fun calm(pull: Float, damp: Float): Float = (damp + sqrt(damp * damp + 2.2f * pull)) / 2.2f

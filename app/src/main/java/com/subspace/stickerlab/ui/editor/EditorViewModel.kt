@@ -5482,15 +5482,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val m = u.doc.element(st.el.id)?.mods?.firstOrNull { it.type == EffectType.BEND } ?: return null
         val g = com.subspace.stickerlab.anim.GridPhysics.model(st, m, com.subspace.stickerlab.anim.BoneSkin.plan(st, s), s) ?: return null
         val at = FloatArray(g.n * 2) { i -> if (i % 2 == 0) (g.x0 + i / 2 % g.nx * g.cw) * s else (g.y0 + i / 2 / g.nx * g.ch) * s }
-        for (i in 0 until g.n) if (g.solid[i]) ev.onBone(st.el.id, at[i * 2], at[i * 2 + 1])?.let { at[i * 2] = it.x; at[i * 2 + 1] = it.y }
+        for (i in 0 until g.n) if (g.cover[i]) ev.onBone(st.el.id, at[i * 2], at[i * 2 + 1])?.let { at[i * 2] = it.x; at[i * 2 + 1] = it.y }
         st.world.mapPoints(at)
         val lines = ArrayList<Float>(); val hold = ArrayList<Float>(); val skin = ArrayList<Boolean>()
-        // (to the right and down: every tie once)
-        for (i in 0 until g.n) for (k in intArrayOf(0, 2)) {
-            val x = i % g.nx + com.subspace.stickerlab.anim.GridModel.DX[k]; val y = i / g.nx + com.subspace.stickerlab.anim.GridModel.DY[k]
-            if (x >= g.nx || y >= g.ny) continue
-            val j = y * g.nx + x; val h = g.tie(i, k)
-            if (!g.solid[i] || !g.solid[j] || h <= 0f) continue
+        g.shown { i, j, h ->
             lines += at[i * 2] / s; lines += at[i * 2 + 1] / s; lines += at[j * 2] / s; lines += at[j * 2 + 1] / s
             hold += h.coerceAtMost(1f); skin += g.skin[i] && g.skin[j]
         }

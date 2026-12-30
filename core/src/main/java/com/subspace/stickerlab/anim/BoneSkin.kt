@@ -68,7 +68,8 @@ object BoneSkin {
     }
     private val kept = lru<Any, Shares>(24)
     private val walled = lru<Any, PictureMask>(4)
-    private class Pic(val box: FloatArray, val alpha: ByteArray, val whole: Boolean) { val masks = lru<Any, PictureMask>(4) }
+    /** [most]: as [alpha], but the most opaque pixel of each field instead of the one in its middle: thin parts are never missed. */
+    private class Pic(val box: FloatArray, val alpha: ByteArray, val most: ByteArray, val whole: Boolean) { val masks = lru<Any, PictureMask>(4) }
     private val pics = java.util.WeakHashMap<Bitmap, LinkedHashMap<List<Int>, Pic>>()
 
     /** The channel and bone of a part that swings on its own. */
@@ -148,10 +149,10 @@ object BoneSkin {
         }
     }
 
-    /** Where [st]'s picture is: the box (local frame units) and what of it counts as picture, from [at] on; null = all over, or not known. */
+    /** Where [st]'s picture is: the box (local frame units) and the fields with any of it in them, as opaque as [at] or more; null = all over, or not known. */
     fun where(st: ElementState, s: Float, at: Float): Pair<FloatArray, PictureMask>? {
         val pic = picture(st, s)?.takeIf { !it.whole } ?: return null
-        return synchronized(this) { pic.masks.getOrPut(at) { PictureMask(MASK, pic.alpha, at) } }.takeIf { !it.empty }?.let { pic.box to it }
+        return synchronized(this) { pic.masks.getOrPut("most" to at) { PictureMask(MASK, pic.most, at) } }.takeIf { !it.empty }?.let { pic.box to it }
     }
 
     /** The element's half size [hw], [hh] and its joints, with some room. */
@@ -184,7 +185,15 @@ object BoneSkin {
         val px = IntArray(pic.width * pic.height).also { pic.getPixels(it, 0, pic.width, 0, 0, pic.width, pic.height) }
         val alpha = PictureMask.sample(px, pic.width, pic.height, v, box, MASK)
         val whole = px.all { (it ushr 24) >= 250 }
-        return Pic(box, alpha, whole).also { p ->
+        val most = alpha.copyOf(); val b = FloatArray(9).also { back.getValues(it) }
+        val fx = MASK / (box[2] - box[0]); val fy = MASK / (box[3] - box[1])
+        for (y in 0 until pic.height) for (x in 0 until pic.width) {
+            val a = px[y * pic.width + x] ushr 24
+            if (a == 0) continue
+            val u = ((b[0] * (x + 0.5f) + b[1] * (y + 0.5f) + b[2] - box[0]) * fx).toInt(); val v = ((b[3] * (x + 0.5f) + b[4] * (y + 0.5f) + b[5] - box[1]) * fy).toInt()
+            if (u in 0 until MASK && v in 0 until MASK && a > (most[v * MASK + u].toInt() and 255)) most[v * MASK + u] = a.toByte()
+        }
+        return Pic(box, alpha, most, whole).also { p ->
             synchronized(pics) { pics.getOrPut(pic) { LinkedHashMap() }.let { if (it.size > 8) it.clear(); it[key] = p } }
         }
     }
