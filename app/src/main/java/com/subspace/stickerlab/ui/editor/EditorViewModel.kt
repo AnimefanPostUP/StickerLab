@@ -4645,7 +4645,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun com.subspace.stickerlab.data.ValueDriver.isOf(path: String, random: Boolean) = this.path == path && (mode == com.subspace.stickerlab.data.DriveMode.RANDOM) == random
 
     /** [parts] ([com.subspace.stickerlab.data.MenuParts]) of the settings of the value at [path] also show in the menus, or no more. */
-    fun setMenuParts(path: String, parts: List<String>, on: Boolean) = edit { d -> com.subspace.stickerlab.data.MenuParts.set(d, path, parts, on) }
+    fun setMenuParts(path: String, parts: List<String>, on: Boolean) {
+        // a node's value has a menu only as an Input of its effect: it becomes one
+        val node = if (on) nodeExposable(_ui.value.doc, path) else null
+        var new = false
+        edit { d ->
+            val e = com.subspace.stickerlab.data.MenuParts.set(d, path, parts, on)
+            if (node == null) e else e.updateElement(node.first) { el -> el.updateMod(node.second) { m ->
+                val g = m.graph ?: com.subspace.stickerlab.data.NodeDefaults.graph
+                if (node.third in g.exposed) m else { new = true; m.copy(graph = g.withExposed(node.third, true)) }
+            } }
+        }
+        if (new) showMessage("Now also an Input: it shows in the effect's settings")
+    }
 
     /** The number at [path] as it is without having been touched: its default, no curve and no random values. */
     fun resetValue(path: String) = edit { d ->

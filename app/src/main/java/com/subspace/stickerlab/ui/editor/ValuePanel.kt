@@ -303,7 +303,8 @@ private const val IN_MENUS = "In the menus: "
 internal fun menuExtras(doc: AnimDoc, path: String, vm: EditorViewModel): MenuExtras? {
     val parts = doc.menuParts[path] ?: return null
     if (Props.type(path) != Props.Type.NUMBER) return null
-    val spec = Props.spec(doc, path)?.takeIf { it.kind == ParamKind.FLOAT || it.kind == ParamKind.INT } ?: return null
+    // (a node's value may have no range of its own)
+    val spec = (Props.spec(doc, path) ?: Props.number(doc, path)?.let { ownSpec(path, it) })?.takeIf { it.kind == ParamKind.FLOAT || it.kind == ParamKind.INT } ?: return null
     val moves = Drivers.drivable(doc, path)
     val random = if (moves && Drivers.randomOn(doc, path)) randomParts(doc, path).filter { it in parts } else emptyList()
     val curve = if (moves && Drivers.curveOn(doc, path)) MenuParts.CURVE.filter { it in parts } else emptyList()
@@ -334,6 +335,9 @@ internal fun menuExtras(doc: AnimDoc, path: String, vm: EditorViewModel): MenuEx
         }
     }
 }
+
+/** For a value without a range of its own: room around what it is [now]. */
+internal fun ownSpec(path: String, now: Float): ParamSpec { val r = maxOf(1f, 2f * kotlin.math.abs(now)); return ParamSpec(path, "", -r, r, now) }
 
 /** Where the loop is now (0..1). */
 @Composable

@@ -29,12 +29,14 @@ class RandomPopupTest : RealEditor() {
         fun dr() = drivers().first { it.mode == DriveMode.RANDOM }
         find("Element").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
         click("Emission"); click("Emitter"); click("0.30"); idle(10); shot("boxes.png")
+        click("Value settings"); idle(10)
         click("Random off"); idle(10); find("Random values over the loop"); shot("rnd-popup.png")
         // its rows: one end dragged, new values, the way between them
         val r = dr()
         click("Max higher by 0.1"); assertEquals(r.hi + 0.1f, dr().hi, 1e-4f); assertEquals(r.lo, dr().lo, 0f)
         find("Random slider").boundsInRoot.let { b -> drag(b.right - 4f, b.center.y, -b.width / 3, 0f) }; assertTrue(dr().hi < r.hi + 0.1f); assertEquals(r.lo, dr().lo, 0f)
         click("New random values"); assertTrue(dr().seed != r.seed); click("Jumps"); assertEquals(com.subspace.stickerlab.data.CurveShape.STEPS, dr().shape); click("Smooth")
+        find("Halve the range").boundsInRoot.center.let { drag(it.x, it.y, 0f, -130f) }; idle(20); shot("rnd-graph.png")
         // the high curve: a joint put into it, dragged, dragged out again
         find("Random values over the loop").boundsInRoot.let { b ->
             drag(b.left + b.width * 0.2f, b.center.y, 0f, b.height * 0.2f); assertEquals(2, dr().high.size); assertEquals(0.2f, dr().high[0].x, 0.05f); assertTrue(dr().high[0].y in 0.1f..0.45f)
@@ -52,7 +54,7 @@ class RandomPopupTest : RealEditor() {
         click("In the menus: lowest and highest"); assertEquals(listOf("slider", "random.ends"), parts())
         click("In the menus: all of it", 2); assertTrue(parts().containsAll(com.subspace.stickerlab.data.MenuParts.CURVE))
         click("In the menus: the low and high curves"); click("In the menus: the steps"); idle(10)
-        click("Close"); idle(20); find("More of Emitter width"); shot("menu-parts.png")
+        click("Close", 1); idle(40); find("More of Emitter width"); shot("menu-parts.png")
         val hi = dr().hi; click("Min lower by 0.1"); assertEquals(random.lo - 0.1f, dr().lo, 1e-4f); assertEquals(hi, dr().hi, 0f)
     }
 

@@ -281,7 +281,7 @@ private fun ValuePanelContent(path: String, doc: AnimDoc, vm: EditorViewModel, s
     if (type == Props.Type.NUMBER) Props.number(doc, path)?.let { now ->
         val of = Props.spec(doc, path)
         // (one without a range of its own: room around what it was as the panel opened)
-        val spec = of ?: androidx.compose.runtime.remember(path) { val r = maxOf(1f, 2f * kotlin.math.abs(now)); com.subspace.stickerlab.data.ParamSpec(path, "", minOf(0f, -r), r, now) }
+        val spec = of ?: androidx.compose.runtime.remember(path) { ownSpec(path, now) }
         if (spec.kind == ParamKind.FLOAT || spec.kind == ParamKind.INT) ValueBoxes(path, now, spec, doc, vm)
         else ValueRow(path, now, of, vm)
     }

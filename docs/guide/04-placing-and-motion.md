@@ -78,7 +78,7 @@ over its life, a random still frame, or looping from its own start.
 
 Each of these is a box. The icons in its header choose what **the menus show** with the value's slider: the box icon all of it, those in
 the brackets single parts (range, steps, the curves, distribution…). Yellow = shown there. Without the slider's own icon only the name and
-the number are left in the menu.
+the number are left in the menu. The same for the value of a node: it becomes an **Input**, and its parts show in the settings of the effect.
 
 Numbers, colors, texts, anchors, motions and particle systems each have their own clipboard.
 
