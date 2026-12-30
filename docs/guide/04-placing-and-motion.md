@@ -67,7 +67,7 @@ over its life, a random still frame, or looping from its own start.
 - **Value**: slide it, or tap the number or a range end to type it. **Free** (a drag changes it by a share of what it is), **Range**
   (other ends for the slider), **Snap** (the slider goes in steps); **?** explains them all. The ◎ over the number puts a slow wheel in
   the slider's place,
-- with **Range** on: − lowers *Min*, + raises *Max* (hold one for the other way), ÷2 and ×2, the red arrow for the usual range, and
+- with **Range** on: − + ÷2 ×2 change the picked end: tap *Min* (green) or *Max* (yellow, picked at first), tap it again to type it. **⇄** changes both the same way, tapped once more both mirrored (+ widens, − narrows). A drag on a field begins sideways, then up and down count too. The red arrow is for the usual range, and
   in the fade **.0 / 1**: whether the ends go in decimals (0.1, 0.5) or whole numbers (1, 5),
 - **.0 / 1** hanging on the number: whether the value takes decimals or only whole numbers, also from a curve, random values or a link,
 - **Random** (switch): values between a lowest and a highest one over the loop take the slider's place; the die picks new ones. Draw a

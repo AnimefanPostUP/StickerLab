@@ -73,6 +73,12 @@ abstract class RealEditor {
         if (dx != 0f || dy != 0f) for (k in 1..20) send(MotionEvent.ACTION_MOVE, k)
         send(MotionEvent.ACTION_UP, 20); idle()
     }
+    /** Sideways by [dx], then up or down by [dy], in one touch. */
+    protected fun dragCorner(x: Float, y: Float, dx: Float, dy: Float) {
+        val t = SystemClock.uptimeMillis()
+        fun send(a: Int, k: Int) { val e = MotionEvent.obtain(t, t + k * 16L, a, x + dx * minOf(k, 10) / 10, y + dy * maxOf(k - 10, 0) / 10, 0); root.dispatchTouchEvent(e); e.recycle(); idle(1) }
+        send(MotionEvent.ACTION_DOWN, 0); for (k in 1..20) send(MotionEvent.ACTION_MOVE, k); send(MotionEvent.ACTION_UP, 20); idle()
+    }
     protected fun top(t: String) = find(t).boundsInRoot.top
     protected fun near(want: Float, got: Float, by: Float = 24f) = assertTrue("$got, wanted about $want", kotlin.math.abs(got - want) <= by)
 
@@ -85,7 +91,9 @@ abstract class RealEditor {
         prefs.update { com.subspace.stickerlab.data.AppSettings() }
         val pic = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.RED) }
         val id = LabStore.create(a, pic, doc, "Test")
-        a.setContent { EditorScreen(id, {}) }
+        // (tests at night: in the app's dark theme)
+        val night = a.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        a.setContent { if (night) com.subspace.stickerlab.ui.theme.StickerTheme { EditorScreen(id, {}) } else EditorScreen(id, {}) }
         idle(60); root = a.window.decorView
         find("Effects").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
     }

@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner
 
 /** A value's popup: random over the loop, or a curve, or neither; a particle setting random for every particle. */
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [35], qualifiers = "w860dp-h892dp-port-night-mdpi", application = android.app.Application::class)
 class RandomPopupTest : RealEditor() {
     private fun shot(name: String) = System.getenv("SHEET_DIR")?.let { dir ->
         val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
@@ -36,7 +37,7 @@ class RandomPopupTest : RealEditor() {
         click("Max higher by 0.1"); assertEquals(r.hi + 0.1f, dr().hi, 1e-4f); assertEquals(r.lo, dr().lo, 0f)
         find("Random slider").boundsInRoot.let { b -> drag(b.right - 4f, b.center.y, -b.width / 3, 0f) }; assertTrue(dr().hi < r.hi + 0.1f); assertEquals(r.lo, dr().lo, 0f)
         click("New random values"); assertTrue(dr().seed != r.seed); click("Jumps"); assertEquals(com.subspace.stickerlab.data.CurveShape.STEPS, dr().shape); click("Smooth")
-        find("Halve the range").boundsInRoot.center.let { drag(it.x, it.y, 0f, -130f) }; idle(20); shot("rnd-graph.png")
+        find("Halve Max").boundsInRoot.center.let { drag(it.x, it.y, 0f, -130f) }; idle(20); shot("rnd-graph.png")
         // the high curve: a joint put into it, dragged, dragged out again
         find("Random values over the loop").boundsInRoot.let { b ->
             drag(b.left + b.width * 0.2f, b.center.y, 0f, b.height * 0.2f); assertEquals(2, dr().high.size); assertEquals(0.2f, dr().high[0].x, 0.05f); assertTrue(dr().high[0].y in 0.1f..0.45f)
@@ -55,7 +56,7 @@ class RandomPopupTest : RealEditor() {
         click("In the menus: all of it", 2); assertTrue(parts().containsAll(com.subspace.stickerlab.data.MenuParts.CURVE))
         click("In the menus: the low and high curves"); click("In the menus: the steps"); idle(10)
         click("Close", 1); idle(40); find("More of Emitter width"); shot("menu-parts.png")
-        val hi = dr().hi; click("Min lower by 0.1"); assertEquals(random.lo - 0.1f, dr().lo, 1e-4f); assertEquals(hi, dr().hi, 0f)
+        val hi = dr().hi; click("Lowest field"); click("Min lower by 0.1"); assertEquals(random.lo - 0.1f, dr().lo, 1e-4f); assertEquals(hi, dr().hi, 0f)
     }
 
     @Test fun modesOfAParticleSetting() {

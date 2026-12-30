@@ -39,8 +39,8 @@ Both are in **Library › Globals**.
   pick the global) and all of them follow it. A *Curve* global can drive many value curves at
   once; a *Gradient* global colors many gradient effects and particle systems.
   A number stands between the two ends of its range; tap any of the fields to type. Its options (**?** explains them):
-  **Free** (a drag changes it by a share of what it is, past the range too), the ◎ (a wheel a tenth as fast in the slider's place), **Range** (− lowers *Min*,
-  + raises *Max*, in decimals or whole numbers; or drag the two fields, halve, double and reset it) and **Snap** (only multiples of a step,
+  **Free** (a drag changes it by a share of what it is, past the range too), the ◎ (a wheel a tenth as fast in the slider's place), **Range** (tap *Min* or *Max*,
+  then − + ÷2 ×2 change it, **⇄** changes both; in decimals or whole numbers; or drag the two fields, halve, double and reset it) and **Snap** (only multiples of a step,
   also for the values that follow it).
   **…** has renaming, moving, deleting and what uses it.
   Pins have the same rows, and so has every value in its own panel (tap its number).

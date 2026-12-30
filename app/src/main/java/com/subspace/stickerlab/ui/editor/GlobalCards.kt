@@ -288,7 +288,7 @@ private fun TextBox(
         value, type, singleLine = one, maxLines = if (one) 1 else 6,
         textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp, color = c.onSurface),
         cursorBrush = SolidColor(tint),
-        modifier = modifier.heightIn(min = CARD_ROW).background(c.surface).border(1.dp, lerp(c.outlineVariant, tint, 0.4f)).padding(horizontal = 7.dp, vertical = 5.dp)
+        modifier = modifier.heightIn(min = CARD_ROW).background(fieldPlate()).border(1.dp, lerp(c.outlineVariant, tint, 0.4f)).padding(horizontal = 7.dp, vertical = 5.dp)
             .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             // without a bar above the keyboard to type in: done as it loses the focus
             .onFocusChanged { if (it.isFocused) had = true else if (had && !hasTypingBar) onDone() }

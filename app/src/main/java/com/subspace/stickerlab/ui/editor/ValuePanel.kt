@@ -389,15 +389,14 @@ private fun RandomEnds(path: String, spec: ParamSpec, doc: AnimDoc, vm: EditorVi
     val scale: (Float) -> Unit = { k -> val m = (lo + hi) / 2f; ends(m - (m - lo) * k, m + (hi - m) * k, false) }
     // (around the value of the slider again)
     val usual: () -> Unit = { Drivers.randomAround(doc, path).let { ends(it.lo, it.hi, false) } }
+    val keys = rangeKeys("random/$path/ends")
     if (menu) {
-        TwoEndSlider(lo, hi, bounds, RANDOM_TINT, Modifier.fillMaxWidth(), {}, { x, y -> ends(x, y) }, vm::commit)
-        RangeLine("Lowest" to "Highest", RANDOM_TINT, lo, hi, whole, { x, y -> ends(x, y, false) }, scale, usual, { x, high -> if (high) ends(lo, maxOf(x, lo)) else ends(minOf(x, hi), hi) }, vm::commit)
+        TwoEndSlider(lo, hi, bounds, RANDOM_TINT, Modifier.fillMaxWidth(), keys, { keys.high = it }, { x, y -> ends(x, y) }, vm::commit)
+        RangeLine("Lowest" to "Highest", RANDOM_TINT, lo, hi, whole, keys, { x, y -> ends(x, y, false) }, scale, usual, { x, high -> if (high) ends(lo, maxOf(x, lo)) else ends(minOf(x, hi), hi) }, vm::commit)
         return
     }
     val fine = Folds.isOpen("pp/random/fine", false)
     val graph = Folds.isOpen(RANDOM_GRAPH, true)
-    /** The end the wheel moves: the one touched last. */
-    var high by remember(path) { mutableStateOf(true) }
     val t = loopTime(doc, vm)
     Column {
         SwitchRow(fine, { Folds.set("pp/random/fine", !fine) }, if (own == null) graph else null, RANDOM_TINT, { Folds.set(RANDOM_GRAPH, !graph) }) {
@@ -410,13 +409,13 @@ private fun RandomEnds(path: String, spec: ParamSpec, doc: AnimDoc, vm: EditorVi
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            NumberField("Lowest", lo, whole, RANDOM_TINT, 58.dp, grip = true, span = bounds.endInclusive - bounds.start, left = true, flat = true, bracket = true, onDrag = { high = false; ends(minOf(it, hi), hi) }, onDone = vm::commit) { ends(it, maxOf(hi, it), false) }
-            if (fine) FineSlider(if (high) hi else lo, bounds, { v -> if (high) ends(lo, maxOf(lo, v)) else ends(minOf(hi, v), hi) }, vm::commit, Modifier.weight(1f))
-            else TwoEndSlider(lo, hi, bounds, RANDOM_TINT, Modifier.weight(1f), { high = it }, { x, y -> ends(x, y) }, vm::commit)
-            NumberField("Highest", hi, whole, RANDOM_TINT, 58.dp, grip = true, span = bounds.endInclusive - bounds.start, left = false, flat = true, bracket = true, onDrag = { high = true; ends(lo, maxOf(it, lo)) }, onDone = vm::commit) { ends(minOf(lo, it), it, false) }
+            NumberField("Lowest", lo, whole, keys.tint(false, RANDOM_TINT), 58.dp, grip = true, span = bounds.endInclusive - bounds.start, left = true, flat = true, bracket = true, picked = keys.has(false), onPick = { keys.high = false }, onDrag = { ends(minOf(it, hi), hi) }, onDone = vm::commit) { ends(it, maxOf(hi, it), false) }
+            if (fine) FineSlider(if (keys.high) hi else lo, bounds, { v -> if (keys.high) ends(lo, maxOf(lo, v)) else ends(minOf(hi, v), hi) }, vm::commit, Modifier.weight(1f))
+            else TwoEndSlider(lo, hi, bounds, RANDOM_TINT, Modifier.weight(1f), keys, { keys.high = it }, { x, y -> ends(x, y) }, vm::commit)
+            NumberField("Highest", hi, whole, keys.tint(true, RANDOM_TINT), 58.dp, grip = true, span = bounds.endInclusive - bounds.start, left = false, flat = true, bracket = true, picked = keys.has(true), onPick = { keys.high = true }, onDrag = { ends(lo, maxOf(it, lo)) }, onDone = vm::commit) { ends(minOf(lo, it), it, false) }
             ValueBox(if (dr != null && own == null) doc.wholeAt(path, dr.random(t)) else (lo + hi) / 2f, int, RANDOM_TINT, true, null)
         }
-        RangeButtons(58.dp, RANDOM_TINT, lo, hi, whole, { x, y -> ends(x, y, false) }, scale, usual, if (int) null else ({ Folds.set(wholeKey, !whole) })) {
+        RangeButtons(58.dp, RANDOM_TINT, lo, hi, whole, keys, { x, y -> ends(x, y, false) }, scale, usual, if (int) null else ({ Folds.set(wholeKey, !whole) })) {
             WholeTab(int, if (spec.kind == ParamKind.INT || own != null) null else ({ vm.setWhole(path, path !in doc.wholes) }))
         }
     }
@@ -466,7 +465,7 @@ private fun RandomLines(path: String, dr: ValueDriver, doc: AnimDoc, vm: EditorV
 private val GRAPH_EDGE = 9.dp
 
 @Composable
-private fun Modifier.plate(): Modifier { val shape = RoundedCornerShape(9.dp); return clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape) }
+private fun Modifier.plate(): Modifier { val shape = RoundedCornerShape(9.dp); return clip(shape).background(fieldPlate()).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape) }
 
 /** The band of the random values of [dr] over the loop, and where it is now ([t]); [high]: which of its two curves is drawn on (null = neither). */
 @Composable

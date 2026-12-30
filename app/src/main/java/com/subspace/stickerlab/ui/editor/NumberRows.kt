@@ -6,7 +6,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +47,7 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Reorder
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SettingsEthernet
+import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
@@ -75,6 +80,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -115,6 +121,50 @@ private val MORE = FREE_TINT
 internal val TIMES_TINT = Color(0xFF3F86E8)
 
 private val ROUND = 9.dp
+
+/** Behind fields, cells and graphs: white in the light theme, in the dark one the gray of the app's other controls. */
+@Composable
+internal fun fieldPlate(): Color = MaterialTheme.colorScheme.let { if (it.surface.luminance() > 0.5f) it.surface else it.surfaceContainerHighest }
+
+/** The low (left) and the high (right) end of a range. */
+private val LOW_TINT = Color(0xFF43B04A)
+private val HIGH_TINT = Color(0xFFF2C230)
+
+/** Which end of a range its buttons change. */
+internal enum class RangeEnd(val says: String) {
+    LOW("Min"), HIGH("Max"), /** Both the same way. */ BOTH("Both ends"), /** Both, away from each other or toward each other. */ MIRROR("Range");
+
+    /** [lo] and [hi] with this end [by] more; they never pass each other ([least] apart). */
+    fun moved(lo: Float, hi: Float, by: Float, least: Float): Pair<Float, Float> = when (this) {
+        LOW -> minOf(plus(lo, by), maxOf(lo, plus(hi, -least))) to hi
+        HIGH -> lo to maxOf(plus(hi, by), minOf(hi, plus(lo, least)))
+        BOTH -> plus(lo, by) to plus(hi, by)
+        MIRROR -> if (hi - lo + 2 * by < least) lo to hi else plus(lo, -by) to plus(hi, by)
+    }
+
+    /** Only this end [k] times as large. */
+    fun scaled(lo: Float, hi: Float, k: Float, least: Float): Pair<Float, Float> = if (this == LOW) minOf(lo * k, maxOf(lo, hi - least)) to hi else lo to maxOf(hi * k, minOf(hi, lo + least))
+}
+
+/** The end of the range [key] picked last (tap on its field; at first the high one), and whether both change together ([RangeKeys.sync]). */
+internal class RangeKeys(private val key: String, private val picked: androidx.compose.runtime.MutableState<Boolean>) {
+    var high: Boolean by picked
+    /** 0 = one end, 1 = both the same way, 2 = both mirrored. */
+    private val link get() = Folds.openIndex("$key/link")
+    val both get() = link > 0
+    val end get() = when (link) { 1 -> RangeEnd.BOTH; 2 -> RangeEnd.MIRROR; else -> if (high) RangeEnd.HIGH else RangeEnd.LOW }
+    fun sync() = Folds.setIndex("$key/link", (link + 1) % 3)
+
+    /** The color of an end: its own while it is picked alone, [c] when both change together. */
+    fun tint(high: Boolean, c: Color) = if (both) c else if (high) HIGH_TINT else LOW_TINT
+
+    /** The color of what changes the picked end. */
+    fun tint(c: Color) = tint(high, c)
+    fun has(high: Boolean) = both || high == this.high
+}
+
+@Composable
+internal fun rangeKeys(key: String): RangeKeys { val picked = remember(key) { mutableStateOf(true) }; return remember(key) { RangeKeys(key, picked) } }
 /** The column at the right: small switches, the value, how it counts. */
 internal val VALUE_WIDTH = 66.dp
 private val SMALL = 10.sp
@@ -196,9 +246,10 @@ private fun NumberRows(
     }
     val gap = if (whole) 1f else (hi - lo) * 0.01f
     val scale: (Float) -> Unit = { k -> if (lo < 0f && hi > 0f) range(lo * k, hi * k) else range(lo, lo + (hi - lo) * k) }
+    val keys = rangeKeys("$key/ends")
     if (only != null) {
         if (com.subspace.stickerlab.data.MenuParts.RANGE in only) RangeLine(
-            "Min" to "Max", RANGE_TINT, lo, hi, whole, { a, b -> range(a, b) }, scale, usual,
+            "Min" to "Max", RANGE_TINT, lo, hi, whole, keys, { a, b -> range(a, b) }, scale, usual,
             { x, high -> if (high) range(lo, maxOf(x, lo + gap), live = true) else range(minOf(x, hi - gap), hi, live = true) }, onCommit,
         )
         if (com.subspace.stickerlab.data.MenuParts.SNAP in only) SnapRow(step, int, off = true, onStep = onStep)
@@ -224,14 +275,14 @@ private fun NumberRows(
         val ends = if (ranging) 58.dp else 40.dp
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             // the two ends never pass each other while dragged
-            NumberField("Min", min, whole, if (ranging) RANGE_TINT else null, ends, grip = ranging, span = hi - lo, left = true, flat = ranging, bracket = true, onDrag = { range(minOf(it, hi - gap), hi, live = true) }, onDone = onCommit) { range(it, maxOf(max, it)) }
+            NumberField("Min", min, whole, if (ranging) keys.tint(false, RANGE_TINT) else null, ends, grip = ranging, span = hi - lo, left = true, flat = ranging, bracket = true, picked = if (ranging) keys.has(false) else null, onPick = { keys.high = false }, onDrag = { range(minOf(it, hi - gap), hi, live = true) }, onDone = onCommit) { range(it, maxOf(max, it)) }
             if (fine) FineSlider(value, lo..hi, onValue, onCommit, Modifier.weight(1f))
             else VarSlider(value, lo..hi, tint, step, free, rest, Modifier.weight(1f), onValue, onCommit)
-            NumberField("Max", max, whole, if (ranging) RANGE_TINT else null, ends, grip = ranging, span = hi - lo, left = false, flat = ranging, bracket = true, onDrag = { range(lo, maxOf(it, lo + gap), live = true) }, onDone = onCommit) { range(minOf(min, it), it) }
+            NumberField("Max", max, whole, if (ranging) keys.tint(true, RANGE_TINT) else null, ends, grip = ranging, span = hi - lo, left = false, flat = ranging, bracket = true, picked = if (ranging) keys.has(true) else null, onPick = { keys.high = true }, onDrag = { range(lo, maxOf(it, lo + gap), live = true) }, onDone = onCommit) { range(minOf(min, it), it) }
             ValueBox(value, int, valueTint, under) { onTyped(it) }
         }
         if (ranging) RangeButtons(
-            ends, RANGE_TINT, lo, hi, whole, { a, b -> range(a, b) },
+            ends, RANGE_TINT, lo, hi, whole, keys, { a, b -> range(a, b) },
             scale, usual, if (int) null else ({ Folds.set(wholeKey, !whole) }),
         ) { WholeTab(int, onWhole) }
         else if (below) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -261,7 +312,7 @@ private fun SnapRow(step: Float?, int: Boolean, off: Boolean = false, onStep: (F
 @Composable
 internal fun Joined(modifier: Modifier, height: Dp = 28.dp, content: @Composable RowScope.() -> Unit) {
     val shape = RoundedCornerShape(ROUND); val c = MaterialTheme.colorScheme
-    Row(modifier.height(height).clip(shape).background(c.surface).border(1.dp, c.outlineVariant, shape), content = content)
+    Row(modifier.height(height).clip(shape).background(fieldPlate()).border(1.dp, c.outlineVariant, shape), content = content)
 }
 
 /** One of a [Joined] bar in its color [c]: filled while [on]; [quiet]: no wash of its color while it is off. */
@@ -289,7 +340,7 @@ internal fun RowScope.Cell(label: String, icon: ImageVector?, c: Color, on: Bool
 internal fun SwitchRow(fine: Boolean, onFine: () -> Unit, curve: Boolean? = null, curveTint: Color = RANGE_TINT, onCurve: () -> Unit = {}, content: @Composable RowScope.() -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = content)
     val shape = RoundedCornerShape(topStart = ROUND, topEnd = ROUND); val c = MaterialTheme.colorScheme
-    Row(Modifier.width(VALUE_WIDTH).height(33.dp).clip(shape).background(c.surface).border(1.dp, c.outlineVariant, shape)) {
+    Row(Modifier.width(VALUE_WIDTH).height(33.dp).clip(shape).background(fieldPlate()).border(1.dp, c.outlineVariant, shape)) {
         LightSwitch(Icons.Filled.Adjust, if (fine) "Fine on" else "Fine off", FINE_TINT, fine, onFine)
         if (curve != null) LightSwitch(AppIcons.Wave, if (curve) "Hide the curve" else "Show the curve", curveTint, curve, onCurve)
     }
@@ -315,7 +366,7 @@ internal fun ValueBox(value: Float, int: Boolean, tint: Color, joined: Boolean, 
     val c = MaterialTheme.colorScheme; val text = numberText(value, int); val ink = cardInk(tint)
     val shape = RoundedCornerShape(bottomStart = if (joined) 0.dp else ROUND, bottomEnd = if (joined) 0.dp else ROUND)
     Box(
-        Modifier.width(VALUE_WIDTH).height(CARD_ROW).clip(shape).background(c.surface).border(1.dp, c.outlineVariant, shape)
+        Modifier.width(VALUE_WIDTH).height(CARD_ROW).clip(shape).background(fieldPlate()).border(1.dp, c.outlineVariant, shape)
             .drawBehind {
                 val half = size.width * 0.33f; val w = 1.dp.toPx()
                 for (up in 4..6 step 2) drawLine(ink, Offset(size.width / 2 - half, size.height - up.dp.toPx()), Offset(size.width / 2 + half, size.height - up.dp.toPx()), w)
@@ -331,7 +382,7 @@ internal fun ValueBox(value: Float, int: Boolean, tint: Color, joined: Boolean, 
 internal fun WholeTab(whole: Boolean, onClick: (() -> Unit)?) {
     val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(bottomStart = ROUND, bottomEnd = ROUND)
     Box(
-        Modifier.width(VALUE_WIDTH / 2).height(CARD_ROW - 2.dp).clip(shape).background(c.surface).border(1.dp, c.outlineVariant, shape)
+        Modifier.width(VALUE_WIDTH / 2).height(CARD_ROW - 2.dp).clip(shape).background(fieldPlate()).border(1.dp, c.outlineVariant, shape)
             .clickable(enabled = onClick != null) { onClick?.invoke() }.semantics { contentDescription = if (whole) "Value in whole numbers" else "Value in decimals" },
         contentAlignment = Alignment.Center,
     ) { Text(if (whole) "1" else ".0", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cardInk(TIMES_TINT).copy(alpha = if (onClick != null) 1f else 0.45f)) }
@@ -341,10 +392,9 @@ internal fun WholeTab(whole: Boolean, onClick: (() -> Unit)?) {
 private fun Modifier.hang(c: Color) = background(Brush.verticalGradient(0f to c.copy(alpha = 0.42f), 0.5f to c.copy(alpha = 0.2f), 1f to c.copy(alpha = 0f)))
 
 /** One button in a fade: only its label, in its color. */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RowScope.HangKey(label: String, says: String, c: Color, onHold: (() -> Unit)? = null, onClick: () -> Unit) = Box(
-    Modifier.weight(1f).fillMaxHeight().combinedClickable(onClick = onClick, onLongClick = onHold).semantics { contentDescription = says }, contentAlignment = Alignment.Center,
+private fun RowScope.HangKey(label: String, says: String, c: Color, onClick: () -> Unit) = Box(
+    Modifier.weight(1f).fillMaxHeight().clickable(onClick = onClick).semantics { contentDescription = says }, contentAlignment = Alignment.Center,
 ) { Text(label, fontSize = SMALL, maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold, color = cardInk(c)) }
 
 /** [x] and [by] more, without the crumbs of adding decimals. */
@@ -353,40 +403,57 @@ private fun small(x: Float) = numberText(x, false).removePrefix("0")
 private fun leastBy(whole: Boolean) = if (whole) 1f else 0.1f
 private fun moreBy(whole: Boolean) = if (whole) 5f else 0.5f
 
-/** − : lowers the low end of a range (held: the other way). */
+/** − : lowers the picked end of a range (both with [RangeKeys.both]). */
 @Composable
-private fun RowScope.LessKeys(lo: Float, hi: Float, whole: Boolean, onRange: (Float, Float) -> Unit) {
-    val least = leastBy(whole)
-    for (by in listOf(moreBy(whole), least)) HangKey("−" + small(by), "Min lower by " + numberText(by, whole), LESS, { onRange(minOf(plus(lo, by), plus(hi, -least).coerceAtLeast(lo)), hi) }) { onRange(plus(lo, -by), hi) }
+private fun RowScope.LessKeys(lo: Float, hi: Float, whole: Boolean, keys: RangeKeys, onRange: (Float, Float) -> Unit) {
+    for (by in listOf(moreBy(whole), leastBy(whole))) HangKey("−" + small(by), keys.end.says + " lower by " + numberText(by, whole), LESS) { keys.end.moved(lo, hi, -by, leastBy(whole)).let { (a, b) -> onRange(a, b) } }
 }
 
-/** + : raises its high end (held: the other way). */
+/** + : raises it. */
 @Composable
-private fun RowScope.MoreKeys(lo: Float, hi: Float, whole: Boolean, onRange: (Float, Float) -> Unit) {
-    val least = leastBy(whole)
-    for (by in listOf(least, moreBy(whole))) HangKey("+" + small(by), "Max higher by " + numberText(by, whole), MORE, { onRange(lo, maxOf(plus(hi, -by), plus(lo, least).coerceAtMost(hi))) }) { onRange(lo, plus(hi, by)) }
+private fun RowScope.MoreKeys(lo: Float, hi: Float, whole: Boolean, keys: RangeKeys, onRange: (Float, Float) -> Unit) {
+    for (by in listOf(leastBy(whole), moreBy(whole))) HangKey("+" + small(by), keys.end.says + " higher by " + numberText(by, whole), MORE) { keys.end.moved(lo, hi, by, leastBy(whole)).let { (a, b) -> onRange(a, b) } }
 }
 
-/** ÷2, ×2 and the range's reset. */
+/** ÷2, ×2 of the picked end ([onScale]: of the whole range, with both), the switch for both, and the range's reset. */
 @Composable
-private fun RowScope.ScaleKeys(onScale: (Float) -> Unit, usual: (() -> Unit)?) {
-    HangKey("÷ 2", "Halve the range", TIMES_TINT) { onScale(0.5f) }
-    HangKey("× 2", "Double the range", TIMES_TINT) { onScale(2f) }
+private fun RowScope.ScaleKeys(lo: Float, hi: Float, whole: Boolean, keys: RangeKeys, onRange: (Float, Float) -> Unit, onScale: (Float) -> Unit, usual: (() -> Unit)?) {
+    val what = if (keys.both) "the range" else keys.end.says
+    fun by(k: Float) = if (keys.both) onScale(k) else keys.end.scaled(lo, hi, k, leastBy(whole)).let { (a, b) -> onRange(a, b) }
+    HangKey("÷2", "Halve $what", TIMES_TINT) { by(0.5f) }
+    HangKey("×2", "Double $what", TIMES_TINT) { by(2f) }
+    SyncKey(keys)
     Box(Modifier.weight(1f).fillMaxHeight().clickable(enabled = usual != null) { usual?.invoke() }.semantics { contentDescription = "Reset the range" }, contentAlignment = Alignment.Center) {
         Icon(Icons.Filled.RestartAlt, null, Modifier.size(15.dp), tint = cardInk(LESS).copy(alpha = if (usual != null) 1f else 0.35f))
     }
 }
 
+/** Tapped on: only the picked end, both the same way, both mirrored. */
+@Composable
+private fun RowScope.SyncKey(keys: RangeKeys) {
+    val on = keys.both; val mirror = keys.end == RangeEnd.MIRROR
+    Box(
+        Modifier.weight(1f).fillMaxHeight().clickable { keys.sync() }.semantics { contentDescription = if (mirror) "Both ends mirrored" else if (on) "Both ends together" else "One end only" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (mirror) Icons.Filled.SettingsEthernet else Icons.Filled.SyncAlt, null,
+            Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (on) RANGE_TINT else Color.Transparent).padding(3.dp),
+            tint = if (on) cardInkOn(RANGE_TINT) else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 /**
- * What hangs on the two ends of a range and the slider between them, in the fade of [c]: − lowers the low end, + raises the high one (held: the
- * other way), ÷2 ×2 ([onScale]) and its reset ([usual]; null = nothing to reset). [onWhole]: switches the range's own steps between decimals and
+ * What hangs on the two ends of a range and the slider between them, in the fade of [c]: − and + change the
+ * end picked in [keys], ÷2 ×2 too ([onScale]: both), then the switch for both and its reset ([usual]; null = nothing to reset). [onWhole]: switches the range's own steps between decimals and
  * whole numbers (null = they are whole anyway). [last]: under the value.
  */
 @Composable
-internal fun RangeButtons(ends: Dp, c: Color, lo: Float, hi: Float, whole: Boolean, onRange: (Float, Float) -> Unit, onScale: (Float) -> Unit, usual: (() -> Unit)?, onWhole: (() -> Unit)?, last: @Composable () -> Unit) = Row {
-    Row(Modifier.width(ends).height(CARD_ROW).hang(c)) { LessKeys(lo, hi, whole, onRange) }
-    Row(Modifier.weight(1f).padding(horizontal = 4.dp).height(CARD_ROW).padding(horizontal = ROUND - 4.dp).hang(c)) { ScaleKeys(onScale, usual) }
-    Row(Modifier.width(ends).height(CARD_ROW).hang(c)) { MoreKeys(lo, hi, whole, onRange) }
+internal fun RangeButtons(ends: Dp, c: Color, lo: Float, hi: Float, whole: Boolean, keys: RangeKeys, onRange: (Float, Float) -> Unit, onScale: (Float) -> Unit, usual: (() -> Unit)?, onWhole: (() -> Unit)?, last: @Composable () -> Unit) = Row {
+    Row(Modifier.width(ends).height(CARD_ROW).hang(keys.tint(c))) { LessKeys(lo, hi, whole, keys, onRange) }
+    Row(Modifier.weight(1f).padding(horizontal = 4.dp).height(CARD_ROW).padding(horizontal = ROUND - 4.dp).hang(keys.tint(c))) { ScaleKeys(lo, hi, whole, keys, onRange, onScale, usual) }
+    Row(Modifier.width(ends).height(CARD_ROW).hang(keys.tint(c))) { MoreKeys(lo, hi, whole, keys, onRange) }
     Row(Modifier.width(VALUE_WIDTH / 2 + 4.dp).height(CARD_ROW).hang(c)) {
         if (onWhole != null) HangKey(if (whole) "1" else ".0", if (whole) "Range in whole numbers" else "Range in decimals", c, onClick = onWhole)
     }
@@ -396,19 +463,19 @@ internal fun RangeButtons(ends: Dp, c: Color, lo: Float, hi: Float, whole: Boole
 /** In a menu, under the slider, which has the whole width: the two ends ([names]) and between them the buttons of the range, as many as there is room for. */
 @Composable
 internal fun RangeLine(
-    names: Pair<String, String>, c: Color, lo: Float, hi: Float, whole: Boolean, onRange: (Float, Float) -> Unit, onScale: (Float) -> Unit, usual: (() -> Unit)?,
+    names: Pair<String, String>, c: Color, lo: Float, hi: Float, whole: Boolean, keys: RangeKeys, onRange: (Float, Float) -> Unit, onScale: (Float) -> Unit, usual: (() -> Unit)?,
     onDrag: (Float, Boolean) -> Unit, onDone: () -> Unit,
 ) {
     var room by remember { mutableStateOf(1000) }
     val dp = with(androidx.compose.ui.platform.LocalDensity.current) { room.toDp() }
     Row(Modifier.fillMaxWidth().onSizeChanged { room = it.width }, verticalAlignment = Alignment.CenterVertically) {
-        NumberField(names.first, lo, whole, c, 52.dp, grip = true, span = hi - lo, left = true, flat = true, bracket = true, onDrag = { onDrag(it, false) }, onDone = onDone) { onRange(it, maxOf(hi, it)) }
-        Row(Modifier.weight(1f).height(CARD_ROW).padding(horizontal = 9.dp).hang(c)) {
-            LessKeys(lo, hi, whole, onRange)
-            if (dp > 260.dp) ScaleKeys(onScale, usual)
-            MoreKeys(lo, hi, whole, onRange)
+        NumberField(names.first, lo, whole, keys.tint(false, c), 52.dp, grip = true, span = hi - lo, left = true, flat = true, bracket = true, picked = keys.has(false), onPick = { keys.high = false }, onDrag = { onDrag(it, false) }, onDone = onDone) { onRange(it, maxOf(hi, it)) }
+        Row(Modifier.weight(1f).height(CARD_ROW).padding(horizontal = 9.dp).hang(keys.tint(c))) {
+            LessKeys(lo, hi, whole, keys, onRange)
+            if (dp > 260.dp) ScaleKeys(lo, hi, whole, keys, onRange, onScale, usual) else SyncKey(keys)
+            MoreKeys(lo, hi, whole, keys, onRange)
         }
-        NumberField(names.second, hi, whole, c, 52.dp, grip = true, span = hi - lo, left = false, flat = true, bracket = true, onDrag = { onDrag(it, true) }, onDone = onDone) { onRange(minOf(lo, it), it) }
+        NumberField(names.second, hi, whole, keys.tint(true, c), 52.dp, grip = true, span = hi - lo, left = false, flat = true, bracket = true, picked = keys.has(true), onPick = { keys.high = true }, onDrag = { onDrag(it, true) }, onDone = onDone) { onRange(minOf(lo, it), it) }
     }
 }
 
@@ -465,9 +532,9 @@ internal fun FineSlider(value: Float, range: ClosedFloatingPointRange<Float>, on
     }
 }
 
-/** A slider with two ends, [lo] and [hi], in [bounds]: a drag moves the one next to the finger ([onEnd]: which it took, true = the high one). */
+/** A slider with two ends, [lo] and [hi], in [bounds]: a drag moves the one next to the finger ([onEnd]: which it took, true = the high one), a tap picks it for the buttons ([keys]). */
 @Composable
-internal fun TwoEndSlider(lo: Float, hi: Float, bounds: ClosedFloatingPointRange<Float>, tint: Color, modifier: Modifier, onEnd: (Boolean) -> Unit, onChange: (Float, Float) -> Unit, onCommit: () -> Unit) {
+internal fun TwoEndSlider(lo: Float, hi: Float, bounds: ClosedFloatingPointRange<Float>, tint: Color, modifier: Modifier, keys: RangeKeys, onEnd: (Boolean) -> Unit, onChange: (Float, Float) -> Unit, onCommit: () -> Unit) {
     val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(ROUND)
     val a by rememberUpdatedState(lo); val b by rememberUpdatedState(hi); val room by rememberUpdatedState(bounds)
     val change by rememberUpdatedState(onChange); val done by rememberUpdatedState(onCommit); val took by rememberUpdatedState(onEnd)
@@ -476,7 +543,13 @@ internal fun TwoEndSlider(lo: Float, hi: Float, bounds: ClosedFloatingPointRange
             .drawBehind {
                 fun x(v: Float) = ((v - bounds.start) / (bounds.endInclusive - bounds.start)).coerceIn(0f, 1f) * size.width
                 drawRect(tint.copy(alpha = 0.12f)); drawRect(tint.copy(alpha = 0.45f), Offset(x(lo), 0f), Size(x(hi) - x(lo), size.height))
-                handle(x(lo), c.onSurface, c.surface); handle(x(hi), c.onSurface, c.surface)
+                for (high in listOf(false, true)) handle(x(if (high) hi else lo), if (keys.both) c.onSurface else lerp(keys.tint(high, tint), c.onSurface, if (keys.has(high)) 0f else 0.5f), c.surface)
+            }
+            .pointerInput(Unit) {
+                detectTapGestures { p ->
+                    val v = room.start + p.x * (room.endInclusive - room.start) / size.width.coerceAtLeast(1)
+                    took(if (a == b) v > a else kotlin.math.abs(v - b) < kotlin.math.abs(v - a))
+                }
             }
             .pointerInput(Unit) {
                 var high = false; var at = 0f; var per = 0f; var least = 0f; var most = 0f
@@ -498,7 +571,7 @@ internal fun TwoEndSlider(lo: Float, hi: Float, bounds: ClosedFloatingPointRange
 
 private const val FREE_SAYS = "Free: a drag changes the value by a share of what it is, small numbers a little, big ones a lot, past the range too."
 private const val FINE_SAYS = "Fine: a wheel in the slider's place that moves the value a tenth as far."
-private const val RANGE_SAYS = "Range: where the slider ends. − moves Min down, + moves Max up; hold one for the other way, or drag the Min and Max fields sideways."
+private const val RANGE_SAYS = "Range: where the slider ends. Tap Min or Max to pick it: − + ÷2 ×2 change that one (tap again: type it). ⇄: both the same way, once more: mirrored (+ widens, − narrows). Or drag the fields: sideways first, then up and down too."
 
 /** The ? of a number's options: what each does. */
 @Composable
@@ -519,7 +592,7 @@ internal fun NumberHelp(snap: String, modes: Boolean = false) {
                     Text(says, Modifier.weight(1f), fontSize = 11.sp, lineHeight = 15.sp, color = c.onSurface)
                 }
                 if (modes) {
-                    Line(Icons.Filled.Casino, "", RANDOM_TINT, "Random: values between the lowest and the highest over the loop, in the slider's place. − lowers the lowest, + raises the highest, the die picks new ones.")
+                    Line(Icons.Filled.Casino, "", RANDOM_TINT, "Random: values between the lowest and the highest over the loop, in the slider's place. Tap an end: the buttons change that one. The die picks new ones.")
                     Line(AppIcons.TwoCurves, "", RANDOM_TINT, "Low and High: where the lowest and the highest value are over the loop. Distribution: which values between them come more often.")
                     Line(AppIcons.Wave, "", CURVE_TINT, "Curve: over the loop. × multiplies the value (or the random ones), → Input takes its place (random ones lie around it).")
                     Line(AppIcons.MenuBox, "", MENU_TINT, "In the menus: the box shows all of a part under the value's slider there, the icons beside it single pieces. Yellow = shown.")
@@ -541,16 +614,17 @@ internal fun NumberHelp(snap: String, modes: Boolean = false) {
  * A small number: a tap types it. [grip]: dragging it sideways moves it ([onDrag], then [onDone]),
  * by [span] over about 200 dp; [left]: its grip is on that side.
  * [flat]: something hangs under it; [bracket]: a bracket on its inner side opens toward the slider, which reaches half into it.
+ * [picked]: the range's buttons change it; if not, a tap picks it first ([onPick]), the next one types. null = there are none.
  */
 @Composable
 internal fun NumberField(
     label: String, value: Float, int: Boolean, tint: Color?, width: Dp = 40.dp, grip: Boolean = false, span: Float = 1f, left: Boolean = false, flat: Boolean = false, bracket: Boolean = false,
-    onDrag: (Float) -> Unit = {}, onDone: () -> Unit = {}, onValue: (Float) -> Unit,
+    picked: Boolean? = null, onPick: () -> Unit = {}, onDrag: (Float) -> Unit = {}, onDone: () -> Unit = {}, onValue: (Float) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
     var typing by remember { mutableStateOf(false) }
     val cur by rememberUpdatedState(value); val spanNow by rememberUpdatedState(span)
-    val drag by rememberUpdatedState(onDrag); val done by rememberUpdatedState(onDone)
+    val move by rememberUpdatedState(onDrag); val done by rememberUpdatedState(onDone); val pick by rememberUpdatedState(onPick)
     val round = if (flat) 0.dp else ROUND; val inner = if (bracket) 0.dp else ROUND
     val shape = if (!bracket) RoundedCornerShape(ROUND) else if (left) RoundedCornerShape(ROUND, inner, inner, round) else RoundedCornerShape(inner, ROUND, round, inner)
     val mark = tint ?: c.outline
@@ -561,7 +635,7 @@ internal fun NumberField(
             val arm = 8.dp.toPx(); val w = 2.dp.toPx(); val x = if (left) size.width else -arm
             for (y in floatArrayOf(0f, size.height - w)) drawRect(mark, Offset(x, y), Size(arm, w))
         }.semantics { contentDescription = "$label field" }
-            .clip(shape).background(c.surface).border(1.dp, if (bracket) c.outlineVariant else tint ?: c.outlineVariant, shape)
+            .clip(shape).background(fieldPlate()).background(if (picked == true) mark.copy(alpha = 0.32f) else Color.Transparent).border(1.dp, if (picked == true) mark else if (bracket) c.outlineVariant else tint ?: c.outlineVariant, shape)
             .drawBehind {
                 if (bracket) drawRect(mark, Offset(if (left) size.width - 2.dp.toPx() else 0f, 0f), Size(2.dp.toPx(), size.height))
                 if (!grip) return@drawBehind
@@ -569,15 +643,21 @@ internal fun NumberField(
                 for (i in 0..2) drawRect(mark, Offset(x + i * 2.5.dp.toPx(), size.height * 0.28f), Size(1.dp.toPx(), size.height * 0.44f))
             }
             .then(if (!grip) Modifier else Modifier.pointerInput(Unit) {
-                var v = 0f; var per = 0f
-                detectHorizontalDragGestures(onDragStart = { v = cur; per = spanNow / 200.dp.toPx() }, onDragEnd = { done() }, onDragCancel = { done() }) { ch, dx ->
-                    ch.consume(); v += dx * per
-                    // a tidy number: about a hundredth of the range fine
-                    val q = Math.pow(10.0, Math.floor(Math.log10((per * 200.dp.toPx()).toDouble().coerceAtLeast(1e-6)) + 1e-4) - 2)
-                    drag(java.math.BigDecimal(Math.round(v / q)).multiply(java.math.BigDecimal(q).round(java.math.MathContext(3))).toFloat())
+                // it begins sideways (up and down scrolls the panel); from then on up and down counts as well
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val start = awaitHorizontalTouchSlopOrCancellation(down.id) { ch, _ -> ch.consume() } ?: return@awaitEachGesture
+                    pick(); var v = cur; val per = spanNow / 200.dp.toPx()
+                    drag(start.id) { ch ->
+                        val d = ch.positionChange(); ch.consume(); v += (d.x - d.y) * per
+                        // a tidy number: about a hundredth of the range fine
+                        val q = Math.pow(10.0, Math.floor(Math.log10((per * 200.dp.toPx()).toDouble().coerceAtLeast(1e-6)) + 1e-4) - 2)
+                        move(java.math.BigDecimal(Math.round(v / q)).multiply(java.math.BigDecimal(q).round(java.math.MathContext(3))).toFloat())
+                    }
+                    done()
                 }
             })
-            .clickable { typing = true }.padding(start = if (grip && left) 10.dp else 2.dp, end = if (grip && !left) 10.dp else 2.dp),
+            .clickable { if (picked == false) onPick() else typing = true }.padding(start = if (grip && left) 10.dp else 2.dp, end = if (grip && !left) 10.dp else 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(numberText(value, int), fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, color = if (tint != null) cardInk(tint) else c.onSurface)
