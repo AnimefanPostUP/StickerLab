@@ -17,6 +17,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class PreviewGifsTest {
     @Test
@@ -39,7 +40,10 @@ class PreviewGifsTest {
     }
 
     /** As the editor draws it: also what runs on the GPU only, and with pictures the editor had not read yet. */
-    @Test fun drawnAsTheEditorDrawsIt() {
+    @Test fun drawnAsTheEditorDrawsIt() = asDrawn()
+    /** On the GPU: larger, then made smaller. */
+    @Test fun drawnOnTheGpu() { GpuFx.inTests(true); try { assertTrue(GpuFx.available); asDrawn(); assertTrue(GpuFx.failReason.orEmpty(), GpuFx.available) } finally { GpuFx.inTests(false) } }
+    private fun asDrawn() {
         val d = project(System.currentTimeMillis() / 1000 * 1000 - 60_000)
         val doc = com.subspace.stickerlab.data.Migration.upgrade(AnimDoc(elements = listOf(Element(id = "a", image = LabStore.STICKER))))
         LabStore.saveDoc(d, doc)

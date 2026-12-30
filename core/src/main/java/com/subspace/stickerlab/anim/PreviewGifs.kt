@@ -100,7 +100,7 @@ object PreviewGifs {
 
     /**
      * Writes [d]'s preview of [doc] with its pictures [images] after [wait] ms; a newer call for the
-     * same project replaces one not done yet. Pictures not in [images] are loaded from the project folder.
+     * same project replaces one not done yet. Pictures not in [images] (or recycled) are loaded from the project folder.
      */
     @Synchronized
     fun schedule(d: File, doc: AnimDoc? = null, images: Map<String, Bitmap>? = null, wait: Long = 1_500L) {
@@ -115,7 +115,9 @@ object PreviewGifs {
                 // (before it is read: saved again meanwhile, this preview is out of date)
                 if (given == null) time = docTime(d)
                 val dc = given ?: LabStore.loadDoc(d)
-                val imgs = pictures.orEmpty() + (LabStore.images(d) + dc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct().filter { it !in pictures.orEmpty() }
+                // (one let go of meanwhile must not be drawn: it can take the app down)
+                val held = pictures.orEmpty().filterValues { !it.isRecycled }
+                val imgs = held + (LabStore.images(d) + dc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct().filter { it !in held }
                     .mapNotNull { n -> runCatching { n to LabStore.loadImage(d, n) }.getOrNull() }.toMap()
                 write(dc, imgs, File(d, LabStore.PREVIEW_GIF), time)
             }.onFailure { e -> if (e is kotlinx.coroutines.CancellationException) throw e else Log.w(TAG, "preview GIF of ${d.name} failed", e) }.isSuccess
