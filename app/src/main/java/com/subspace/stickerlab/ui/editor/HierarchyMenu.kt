@@ -109,6 +109,8 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -476,14 +478,15 @@ private fun LayerRow(
                     el.name.ifBlank { el.kind.label }, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (pictured) FontWeight.Bold else FontWeight.Normal,
                     color = if (pictured) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                ZBadge(doc, el, 10.sp)
             }
             val info = buildList {
                 add(el.kind.label)
                 if (container) add("${doc.siblings(el.id).size} inside")
                 if (el.kind == ElementKind.FX_BUNDLE) add("→ " + el.bundle.target.label.lowercase())
                 if (el.placeholder) add("placeholder")
-                if (doc.element(el.parentId) != null) add("z " + if (el.z > 0) "+${el.z}" else "${el.z}")
                 doc.element(el.linkedTo)?.let { s -> add("⛓ " + s.name.ifBlank { s.kind.label } + if (el.unlinked.isEmpty()) "" else " (${el.unlinked.size} own)") }
                 if (el.mods.isNotEmpty()) add("${el.mods.count { it.on }} fx")
                 if (el.motion.anyOn) add("moves")
@@ -550,6 +553,19 @@ private fun LayerRow(
             dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
         )
     }
+}
+
+/** The Z offset of [el] from its parent, at its name in the hierarchies: only when it is not 0. */
+@Composable
+private fun ZBadge(doc: AnimDoc, el: Element, size: androidx.compose.ui.unit.TextUnit) {
+    if (el.z == 0 || doc.element(el.parentId) == null) return
+    val says = "Z offset: ${kotlin.math.abs(el.z)} ${if (el.z > 0) "in front of" else "behind"} its parent"
+    Text(
+        "z" + (if (el.z > 0) "+" else "\u2212") + kotlin.math.abs(el.z), fontSize = size, lineHeight = size, maxLines = 1, softWrap = false,
+        color = MaterialTheme.colorScheme.tertiary,
+        modifier = Modifier.padding(start = 4.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 3.dp, vertical = 1.dp).semantics { contentDescription = says },
+    )
 }
 
 /**
@@ -832,7 +848,9 @@ fun MiniHierarchy(
                     el.name.ifBlank { el.kind.label }, fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                     textDecoration = if (el.visible) null else androidx.compose.ui.text.style.TextDecoration.LineThrough,
+                    modifier = Modifier.weight(1f),
                 )
+                ZBadge(doc, el, 8.sp)
             }
         }
     }

@@ -43,6 +43,7 @@ Each row is one element. From left to right:
 - **Drag handle**: drag the row to reorder it, or drop it onto another element to put it inside.
 - **Fold arrow** (when it has children): show or hide its content.
 - **Thumbnail, name, kind** and a short summary (for example *3 fx*, *1 motion*).
+- **z+1 / z−1** at the name: its Z offset from its parent (only shown when it is not 0; also in the narrow hierarchy).
 - **Pencil**: rename. **Eye**: hide / show. **↑ ↓**: move among its siblings.
 - **⋮ menu**: rename, duplicate, *Create linked element* (a live copy that only has its own
   position), copy / paste effects, copy motion, delete.

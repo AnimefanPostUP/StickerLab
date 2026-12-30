@@ -36,6 +36,11 @@ class RenderMenuTest : RealEditor() {
         click("Children"); assertEquals(RenderStep.CHILDREN, el().renderStep); click("Together"); assertEquals(RenderStep.TOGETHER, el().renderStep); shot("render-order2.png")
         click("Blending"); idle(10); find("Opacity"); find("Blend mode"); shot("render-blending.png")
         vm.select("c"); idle(10); click("Order"); idle(10); find("Z offset"); click("Further back"); assertEquals(-1, el("c").z); shot("render-child.png")
+        // shown at its row, in the narrow hierarchy and in Layers; gone at 0
+        find("z−1"); click("Layers"); idle(10); find("z−1"); shot("render-layers.png")
+        vm.setZ("c", 2); idle(10); find("z+2"); vm.setZ("c", 0); idle(10)
+        assertTrue(runCatching { find("z+2") }.isFailure)
+
         // the effect's own
         vm.select("p"); idle(10); click("Effects"); idle(10); settings(); idle(10); click("Mix · Color"); idle(20)
         drag(250f, 800f, 0f, -200f); find("Render anchor"); shot("render-anchor.png")
