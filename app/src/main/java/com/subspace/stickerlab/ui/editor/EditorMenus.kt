@@ -1045,8 +1045,8 @@ fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Imag
                 ?.let { doc.element(Props.elementOf(it.source)) }
             val setImage: (String) -> Unit = { n -> vm.setElementImage(el.id, n) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Picture" + if (isInput) " 🌐" else "", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp).weight(1f))
-                FilterChip(isInput, { vm.toggleGlobal(imgPath) }, label = { Text("Global", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+                Text("Picture" + if (isInput) " 📌" else "", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp).weight(1f))
+                FilterChip(isInput, { vm.toggleGlobal(imgPath) }, label = { Text("Pin", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
             }
             PicturePicker(el.image, imageThumbs, enabled = linkFrom == null, onPick = setImage, onImport = { onImport(setImage) })
             val others = doc.elements.filter { it.isImage && it.id != el.id }
@@ -1123,11 +1123,11 @@ private fun TextMenu(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor: Co
         val type: (String) -> Unit = { value = it; set(live = true) { s -> s.copy(text = it) } }
         OutlinedTextField(
             value, type,
-            label = { Text("Text (new line = ↵)" + if (host?.input(textPath) == true) " 🌐" else "") },
+            label = { Text("Text (new line = ↵)" + if (host?.input(textPath) == true) " 📌" else "") },
             modifier = Modifier.weight(1f).typeAboveKeyboard("Text of ${el.name.ifBlank { "the element" }}", value, type, singleLine = false, onDone = vm::commit),
             textStyle = MaterialTheme.typography.bodyMedium, maxLines = 6,
         )
-        if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / global value") { host.open(textPath) }
+        if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / pin") { host.open(textPath) }
     }
     FontPicker(t) { font, file -> set { it.copy(font = font, fontFile = file) } }
     if (t.text.contains('\n')) {
@@ -1598,7 +1598,7 @@ private fun ParticleGradientPicker(doc: AnimDoc, vm: EditorViewModel, onColor: C
         }
         FilterChip(false, { onPick(null, true) }, label = { Text("+ New gradient", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
     }
-    if (cur == null) Hint("Pick or make a Gradient variable; until then color 1 → 2 is used.")
+    if (cur == null) Hint("Pick or make a Gradient global; until then color 1 → 2 is used.")
     else GradientStopsEditor(
         cur.id, cur.gradient,
         { st, live -> vm.updateVariable(cur.id, live) { it.copy(stops = com.subspace.stickerlab.data.GlobalVariable.stopsOf(st)) } }, vm::commit,

@@ -30,6 +30,6 @@ class TextureMenuTest : RealEditor() {
         find("Texture Editor"); shot("texture-menu.png")
         click("Back to the shape"); assertEquals(ElementKind.SHAPE, kind())
         // the globals' tab
-        click("Library"); click("Globals"); find("Global values"); shot("globals.png")
+        click("Library"); click("Globals"); find("Pins"); shot("globals.png")
     }
 }

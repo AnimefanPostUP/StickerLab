@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -74,9 +75,9 @@ import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.Props
 
 /**
- * Globals tab: variables (Text, Int, Float, Curve: one value that drives every value
- * bound to it, "global drivers") and the values marked as global, in one place, so a scene is
- * reused by changing only these. Mark a value by tapping its number / color / text › "Global"
+ * Globals tab: the Globals ([GlobalVariable]; Text, Int, Float, Curve: one value that drives every value
+ * bound to it) and the Pins ([GlobalField]: values pinned here), in one place, so a scene is
+ * reused by changing only these. Pin a value by tapping its number / color / text › "Pin"
  * (and pick or create a variable there); an image's picture in Element › Image › Picture.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -114,22 +115,22 @@ fun GlobalMenu(
     fun counted(shown: Int, all: Int) = if (all == 0) "" else if (shown == all) " ($all)" else " ($shown of $all)"
 
     // ---- global values ----
-    Foldout("inputs/fields", "Global values" + counted(fieldsShown.size, fields.size), Icons.Filled.Public) {
+    Foldout("inputs/fields", "Pins" + counted(fieldsShown.size, fields.size), Icons.Filled.PushPin) {
         if (fields.isEmpty()) {
             Hint(
-                "No global values yet. Tap the value of any slider, color or text (e.g. a caption) and switch on \"Global\"; " +
-                    "for an image's picture use Element › Image › Picture › Global. They are then all edited here.",
+                "Nothing pinned yet. Tap the value of any slider, color or text (e.g. a caption) and switch on \"Pin\"; " +
+                    "for an image's picture use Element › Image › Picture › Pin. They are then all edited here.",
             )
         }
         fieldsShown.forEach { (i, f) -> androidx.compose.runtime.key(f.id) { GlobalCard(f, i, fields.size, ui, vm, line, imageThumbs, onColor, onImport) } }
     }
 
     // ---- global variables ----
-    Foldout("inputs/vars", "Variables" + counted(varsShown.size, doc.variables.size), Icons.Filled.Public) {
+    Foldout("inputs/vars", "Globals" + counted(varsShown.size, doc.variables.size), Icons.Filled.Public) {
         varsShown.forEach { (i, v) -> androidx.compose.runtime.key(v.id) { VariableCard(v, i, doc.variables.size, doc, vm, t, line, onColor) } }
-        if (doc.variables.isEmpty()) Hint("No variables yet: add one below.")
+        if (doc.variables.isEmpty()) Hint("No globals yet: add one below.")
     }
-    Foldout("inputs/addvar", "Add a variable", Icons.Filled.Add, defaultOpen = false) {
+    Foldout("inputs/addvar", "Add a global", Icons.Filled.Add, defaultOpen = false) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             VarType.entries.forEach { type ->
                 AssistChip(
@@ -139,13 +140,13 @@ fun GlobalMenu(
             }
         }
     }
-    Foldout("inputs/help", "How globals and variables work", Icons.Filled.Info, defaultOpen = false) {
+    Foldout("inputs/help", "How pins and globals work", Icons.Filled.Info, defaultOpen = false) {
         Hint(
-            "Global values: the ones you change often, collected here (tap a value › Global). A variable is one value for many: " +
-                "bind any number or text to one (tap the value › Global › pick the variable) and all of them follow it. " +
-                "A Curve variable can drive many value curves (∿) at once; a Gradient variable colors many Gradient effects and particle systems.",
+            "Pins: settings you change often, collected here (tap a value › Pin). A global is one value for many: " +
+                "bind any number or text to one (tap the value › Pin › pick the global) and all of them follow it. " +
+                "A Curve global can drive many value curves (∿) at once; a Gradient global colors many Gradient effects and particle systems.",
         )
-        Hint("🌐 marks global values in the other tabs. One driven by a link follows its source.")
+        Hint("📌 marks pinned values in the other tabs. One driven by a link follows its source.")
     }
 }
 
@@ -173,17 +174,17 @@ fun NumberBox(label: String, value: Float, int: Boolean, modifier: Modifier = Mo
 @Composable
 fun GlobalBindingSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     val field = doc.globals.firstOrNull { it.path == path } ?: return
-    Hint("Edited in Library › Globals, with the scene's other global values.")
+    Hint("Edited in Library › Globals too, with the scene's other pins.")
     val type = Variables.typeFor(doc, path) ?: return
     val bound = Variables.of(doc, field.variable)
     var naming by remember(path) { mutableStateOf(false) }
-    Text("Variable (${type.label})", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+    Text("Follow a global (${type.label})", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         FilterChip(bound == null, { vm.bindGlobal(path, null) }, label = { Text("Own value", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
         doc.variables.filter { it.type == type }.forEach { v ->
             FilterChip(bound?.id == v.id, { vm.bindGlobal(path, v.id) }, label = { Text("🌐 " + v.name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
         }
-        FilterChip(naming, { naming = !naming }, label = { Text("+ New variable", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        FilterChip(naming, { naming = !naming }, label = { Text("+ New global", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
     }
     if (naming) NameAndCreate(Variables.freeName(doc, type), "Create") { name -> vm.bindNewVariable(path, name); naming = false }
     if (bound != null) Hint("Follows \"${bound.name}\": changing it here or in Library › Globals changes every value bound to it.")

@@ -12,7 +12,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.automirrored.filled.Input
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -239,8 +239,8 @@ private fun PropertyPanelContent(
                 vm.toggleGlobal(path)
                 if (field == null) com.subspace.stickerlab.ui.common.Folds.set("pp/input", true)
             },
-            label = { Text("Global", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-            leadingIcon = { Icon(Icons.Filled.Public, "Global: also in Library › Globals", Modifier.size(16.dp)) },
+            label = { Text("Pin", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+            leadingIcon = { Icon(Icons.Filled.PushPin, "Pin: also in Library › Globals", Modifier.size(16.dp)) },
         )
         // a value of a Node effect's node: also one of the effect's own settings (the Effects tab, under Edit nodes)
         nodeExposable(doc, path)?.let { (elId, modId, key) ->
@@ -292,7 +292,7 @@ private fun PropertyPanelContent(
     // (the effects': only in the ⋮ of the whole list, not in each effect's menu)
     if (type == Props.Type.EFFECT && path.split('/').size == 3 || type == Props.Type.MOTION) BarItems(type == Props.Type.EFFECT, vm)
     // the global value: which variable it follows
-    if (field != null) Foldout("pp/input", "Global", Icons.Filled.Public) {
+    if (field != null) Foldout("pp/input", "Pinned", Icons.Filled.PushPin) {
         GlobalBindingSection(path, doc, vm)
     }
     // paste / link from the slot

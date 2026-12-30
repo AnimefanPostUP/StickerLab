@@ -171,7 +171,7 @@ internal fun VariableCard(v: GlobalVariable, index: Int, count: Int, doc: AnimDo
                 if (renaming) {
                     val focus = remember { FocusRequester() }
                     LaunchedEffect(Unit) { focus.requestFocus() }
-                    TextBox("Variable name", v.name, tint, Modifier.weight(1f), one = true, focus = focus, onDone = { vm.commit(); renaming = false }) { n ->
+                    TextBox("Global name", v.name, tint, Modifier.weight(1f), one = true, focus = focus, onDone = { vm.commit(); renaming = false }) { n ->
                         vm.updateVariable(v.id, live = true) { it.copy(name = n) }
                     }
                 } else Text(v.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -187,7 +187,7 @@ internal fun VariableCard(v: GlobalVariable, index: Int, count: Int, doc: AnimDo
                 fontSize = 10.sp, color = quiet, maxLines = 1, modifier = Modifier.clickable { menu = true }.padding(vertical = 5.dp),
             )
             Box {
-                Box(Modifier.size(ROW).clickable { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.MoreHoriz, "Variable options", Modifier.size(18.dp), tint = quiet) }
+                Box(Modifier.size(ROW).clickable { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.MoreHoriz, "Global options", Modifier.size(18.dp), tint = quiet) }
                 if (menu) ActionsMenu(
                     listOf(
                         NodeAction("Rename", Icons.Filled.Edit, enabled = !renaming) { renaming = true },
@@ -201,7 +201,7 @@ internal fun VariableCard(v: GlobalVariable, index: Int, count: Int, doc: AnimDo
                             else when (v.type) {
                                 VarType.CURVE -> "Not used yet: open a value's curve (∿) and pick it under Curve."
                                 VarType.GRADIENT -> "Not used yet: pick it in a Gradient effect (Gradient › Global) or a particle system's Color (gradient modes)."
-                                else -> "Not used yet: tap a value › Global › pick \"${v.name}\"."
+                                else -> "Not used yet: tap a value › Pin › pick \"${v.name}\"."
                             } + " Values bound to it keep their value when it is deleted.",
                             fontSize = 10.sp, lineHeight = 13.sp, color = quiet, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         )
@@ -274,7 +274,7 @@ internal fun VariableNumber(v: GlobalVariable, vm: EditorViewModel, line: Boolea
  */
 @Composable
 internal fun ValueNumber(key: String, path: String, spec: ParamSpec, own: Pair<Float, Float>?, doc: AnimDoc, vm: EditorViewModel, line: Boolean = false, onRange: (Pair<Float, Float>?, Boolean) -> Unit) {
-    Variables.boundTo(doc, path)?.let { v -> VariableNumber(v, vm, line); if (!line) Hint("Of the variable \"${v.name}\": all that follow it change too."); return }
+    Variables.boundTo(doc, path)?.let { v -> VariableNumber(v, vm, line); if (!line) Hint("Of the global \"${v.name}\": all that follow it change too."); return }
     val int = spec.kind == ParamKind.INT
     val lo = own?.first ?: spec.min; val hi = own?.second ?: spec.max
     val step = doc.steps.lastOrNull { it.path == path }?.step
@@ -480,7 +480,7 @@ private fun TextBox(
     )
 }
 
-/** Remembered: every global value and variable in one row. */
+/** Remembered: every pin and global in one row. */
 internal const val GLOBALS_ONE_ROW = "inputs/oneRow"
 
 /** What a global value or a variable holds, to filter by. */
@@ -510,7 +510,7 @@ internal fun GlobalFilterBar(
     val accent = MaterialTheme.colorScheme.primary
     val filtered = kinds.isNotEmpty() || unused
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        MenuSearchField(query, onQuery, "Search globals", Modifier.weight(1f))
+        MenuSearchField(query, onQuery, "Search pins and globals", Modifier.weight(1f))
         Option("Filter", Icons.Filled.FilterList, accent, filtered, Modifier.width(70.dp), {}) { open = !open }
         Option("One row", Icons.Filled.Reorder, accent, line, Modifier.width(80.dp), {}) { Folds.set(GLOBALS_ONE_ROW, !line) }
     }
@@ -543,7 +543,7 @@ private fun GlobalLine(name: String, tint: Color, onOpen: () -> Unit, content: @
     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { content() }
 }
 
-/** A value marked as global, as a variable's card ([VariableCard]). */
+/** A pinned value, as a variable's card ([VariableCard]). */
 @Composable
 internal fun GlobalCard(
     f: GlobalField, index: Int, count: Int, ui: EditorUi, vm: EditorViewModel, line: Boolean,
@@ -625,7 +625,7 @@ internal fun GlobalCard(
                 if (renaming) {
                     val focus = remember { FocusRequester() }
                     LaunchedEffect(Unit) { focus.requestFocus() }
-                    TextBox("Name of the global value", f.label.ifBlank { own }, tint, Modifier.weight(1f), one = true, focus = focus, onDone = { vm.commit(); renaming = false }) { vm.renameGlobal(f.id, it) }
+                    TextBox("Name of the pin", f.label.ifBlank { own }, tint, Modifier.weight(1f), one = true, focus = focus, onDone = { vm.commit(); renaming = false }) { vm.renameGlobal(f.id, it) }
                 } else Column(Modifier.weight(1f)) {
                     Text(title, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val more = listOfNotNull(own.takeIf { f.label.isNotBlank() }, bound?.let { "🌐 follows " + it.name }, link?.let { "follows " + Props.label(doc, it.source) })
@@ -633,7 +633,7 @@ internal fun GlobalCard(
                 }
             }
             Box {
-                Box(Modifier.size(ROW).clickable { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.MoreHoriz, "Global value options", Modifier.size(18.dp), tint = quiet) }
+                Box(Modifier.size(ROW).clickable { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.MoreHoriz, "Pin options", Modifier.size(18.dp), tint = quiet) }
                 val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
                 if (menu) ActionsMenu(
                     listOfNotNull(
@@ -641,7 +641,7 @@ internal fun GlobalCard(
                         NodeAction("Up", Icons.Filled.ArrowUpward, enabled = index > 0) { vm.moveGlobal(f.id, -1) },
                         NodeAction("Down", Icons.Filled.ArrowDownward, enabled = index < count - 1) { vm.moveGlobal(f.id, 1) },
                         if (host == null) null else NodeAction("Its panel", Icons.Filled.Tune) { host.open(path) },
-                        NodeAction("Not global", Icons.Filled.Close, DANGER) { vm.toggleGlobal(path) },
+                        NodeAction("Unpin", Icons.Filled.Close, DANGER) { vm.toggleGlobal(path) },
                     ),
                     { menu = false }, columns = 2,
                 )

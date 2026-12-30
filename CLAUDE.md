@@ -23,7 +23,8 @@
     `ElementHeader`, NodeEditorHeader, `TextureEditorHeader`.
   - **ViewButtons** float over a view: `TransformViewButtons` (preview, left), `previewViewButtons` (preview, right),
     `NodeViewButton` (node canvas), `BoneViewButtons`.
-  - Of a node's values, **Input** = also a setting of the effect; **Global** (globe) = listed in Library › Globals and can follow a variable.
+  - Of a node's values, **Input** = also a setting of the effect; **Pin** (before: Global value; in code `GlobalField`) = listed in Library › Globals.
+    A **Global** (before: variable; in code `GlobalVariable`) = a value of its own that pins can follow.
   - Element kinds: **Image** (before: Sticker), **Shape** (parametric), **Texture** (a drawing of its own). Projects still store the old
     names (`@SerialName`): never change those.
   - **EffectCard** is an effect in the list of the EffectMenu; the **MiniHierarchy** is the narrow one beside the bottom panel;

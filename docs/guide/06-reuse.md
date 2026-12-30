@@ -27,21 +27,23 @@ Anchors are named points that motion and effects can turn around or start from.
 
 The switches show anchors on the preview and list them in the hierarchy under their element.
 
-## Globals and variables
+## Pins and globals
 
 <img src="screens/inputs.jpg" width="300">
 
-- **Global values** collect what you change often in one place: tap any value, then **Global** in
-  its property panel. They are marked 🌐 in the other tabs.
-- **Variables** are one value for many. Bind any number or text to one (tap the value › Global ›
-  pick the variable) and all of them follow it. A *Curve* variable can drive many value curves at
-  once; a *Gradient* variable colors many gradient effects and particle systems.
+Both are in **Library › Globals**.
+
+- **Pins** collect what you change often in one place: tap any value, then **Pin** in
+  its property panel. They are marked 📌 in the other tabs.
+- **Globals** are one value for many. Bind any number or text to one (tap the value › Pin ›
+  pick the global) and all of them follow it. A *Curve* global can drive many value curves at
+  once; a *Gradient* global colors many gradient effects and particle systems.
   A number stands between the two ends of its range; tap any of the fields to type. Its options, held for an explanation:
   **Fine** (a wheel a tenth as fast), **Free** (a drag changes it by a share of what it is, past the range too), **Snap** (only multiples of
   a step, also for the values that follow it) and **Range** (drag the *Min* and *Max* fields sideways, or halve, double and center the range).
   **…** has renaming, moving, deleting and what uses it.
-  Global values have the same rows, and so has every value in its own panel (tap its number).
-- At the top: **Search**, **Filter** (by kind, or variables that are not used) and **One row** (each global as its name, slider and
+  Pins have the same rows, and so has every value in its own panel (tap its number).
+- At the top: **Search**, **Filter** (by kind, or globals that are not used) and **One row** (each as its name, slider and
   value only; tap a name for all of it, tap it again to close it).
 
 ## Prefabs

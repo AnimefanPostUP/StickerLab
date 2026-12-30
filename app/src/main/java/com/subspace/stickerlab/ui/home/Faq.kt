@@ -114,9 +114,10 @@ private val FAQ = listOf(
         "It is an effect now: Effects › Add › Color key. Pick the key color with the eyedropper in its color picker. " +
             "It works on the picture itself, so it always applies first. Basic brightness / contrast / saturation / hue " +
             "are in Effects › Color.",
-    "What are global values?" to
-        "Tap the value of any slider, color or text and switch on \"Global\" (marked 🌐); an image's picture in " +
+    "What are pins and globals?" to
+        "Tap the value of any slider, color or text and switch on \"Pin\" (marked 📌); an image's picture in " +
             "Element › Image › Picture. Library › Globals lists them all, so reusing a scene means changing only those. " +
+            "A global is a value of its own that many settings follow: make one there, then pick it in the panel of each pinned value. " +
             "\"Same picture as\" links an image's picture to another image's.",
     "Where are Media and Anchors?" to
         "In the Library tab, as two sub tabs. Media: every picture imported into the project, which images use " +

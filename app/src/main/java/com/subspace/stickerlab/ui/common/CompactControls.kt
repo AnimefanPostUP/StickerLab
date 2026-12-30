@@ -371,7 +371,7 @@ val LocalDoubleTapReset = compositionLocalOf { false }
 interface PropHost {
     fun linked(path: String): Boolean
     fun open(path: String)
-    /** True when [path] is a global value (Globals tab): marked with 🌐. */
+    /** True when [path] is pinned (Globals tab): marked with 📌. */
     fun input(path: String): Boolean = false
     /** True when [path] is driven over time by a curve: marked with ∿. */
     fun driven(path: String): Boolean = false
@@ -494,7 +494,7 @@ fun CompactSlider(
                 Icon(image, null, Modifier.size(14.dp), tint = if (marked || (onToggle != null && enabled)) c.primary else c.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.45f))
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    label + (if (isDriven) " ∿" else "") + (if (isInput) " 🌐" else "") + if (slides) " ⇢" else "", fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1,
+                    label + (if (isDriven) " ∿" else "") + (if (isInput) " 📌" else "") + if (slides) " ⇢" else "", fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
                     color = if (marked) c.primary else c.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
                     textDecoration = if (enabled) null else TextDecoration.LineThrough, modifier = Modifier.weight(1f, fill = false), style = halo,
@@ -549,7 +549,7 @@ fun CompactSlider(
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(
-                    label + (if (isDriven) " ∿" else "") + (if (isInput) " 🌐" else "") + if (slides) " ⇢" else "", fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1,
+                    label + (if (isDriven) " ∿" else "") + (if (isInput) " 📌" else "") + if (slides) " ⇢" else "", fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1,
                     color = if (marked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
                     textDecoration = if (enabled) null else TextDecoration.LineThrough,
                     modifier = Modifier.weight(1f, fill = false),

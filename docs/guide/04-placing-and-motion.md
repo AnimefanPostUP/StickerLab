@@ -66,7 +66,7 @@ over its life, a random still frame, or looping from its own start.
   ends for the slider: dragged, halved, doubled, centered, **Usual** for the old ones again); hold one for its explanation,
 - **Copy** it, and paste it into another value later,
 - **Curve**: animate the value over the loop,
-- **Input**: put it into the Inputs list so you find it quickly (see [Reuse](06-reuse.md)),
+- **Pin**: put it into Library › Globals so you find it quickly (see [Reuse](06-reuse.md)),
 - **link** it to another value (with a factor, offset, curve or range) so it follows it.
 
 Numbers, colors, texts, anchors, motions and particle systems each have their own clipboard.
