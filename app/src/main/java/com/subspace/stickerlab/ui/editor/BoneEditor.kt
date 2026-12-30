@@ -430,19 +430,19 @@ private fun ColumnScope.BoneSettings(prefs: AppSettings, vm: EditorViewModel, do
     CompactToggle("Show the bones (in Bones mode they always show)", prefs.boneShowBones) { v -> vm.appPrefs.update { it.copy(boneShowBones = v) } }
     CompactSlider(
         "Bones opacity in this editor", prefs.boneEditorOpacity, 0.1f..1f, 1f, { v -> vm.appPrefs.update { it.copy(boneEditorOpacity = v) } }, {},
-        valueText = ::pct,
+        valueText = ::pct, track = com.subspace.stickerlab.ui.common.Tracks.Overlay,
     )
     CompactSlider(
         "Playback speed", prefs.boneSpeed, 0.25f..3f, 1f, { v -> vm.appPrefs.update { it.copy(boneSpeed = v) } }, {},
-        valueText = { v -> "×%.2f".format(v) },
+        valueText = { v -> "×%.2f".format(v) }, track = com.subspace.stickerlab.ui.common.LabTracks.Speed,
     )
     CompactSlider(
         "Frame count", prefs.boneFrames, 0.5f..4f, 1f, { v -> vm.appPrefs.update { it.copy(boneFrames = v) } }, {},
-        valueText = { v -> "×%.2f (%d frames)".format(v, (doc.output.frames * v).roundToInt().coerceIn(4, 240)) },
+        valueText = { v -> "×%.2f (%d frames)".format(v, (doc.output.frames * v).roundToInt().coerceIn(4, 240)) }, track = com.subspace.stickerlab.ui.common.LabTracks.Layers,
     )
     CompactSlider(
         "Joint drag", prefs.boneJointSpeed, 0.1f..1f, 0.25f, { v -> vm.appPrefs.update { it.copy(boneJointSpeed = v) } }, {},
-        valueText = { v -> "%.0f%% of the finger".format(v * 100) },
+        valueText = { v -> "%.0f%% of the finger".format(v * 100) }, track = lying(SliderPic.SHARE),
     )
     Hint("Speed and frames only change the split view's test animation and the physics handle, not the export. Joint drag: a dragged joint moves by this share of your finger's way, for fine placing.")
 }

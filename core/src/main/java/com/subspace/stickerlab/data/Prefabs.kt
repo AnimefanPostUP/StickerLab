@@ -36,8 +36,15 @@ data class Prefab(
     val backdrop: BackdropSettings? = null,
     val builtIn: Boolean = false,
     val description: String = "",
+    /** The user's words to find it by. */
+    val tags: List<String> = emptyList(),
 ) {
     val placeholders get() = elements.count { it.placeholder }
+
+    companion object {
+        /** The tags in [text], with commas between them (each once, a "#" before one is left out). */
+        fun tagsOf(text: String): List<String> = text.split(',', '\n').map { it.trim().trimStart('#').trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+    }
 }
 
 object Prefabs {
@@ -404,8 +411,22 @@ class PrefabRepository private constructor(context: Context) {
 
     private fun user() = _prefabs.value.filter { !it.builtIn }
 
-    /** Saves [p] (replaces a user prefab of the same kind and name). */
-    fun save(p: Prefab) = store(user().filter { !(it.name == p.name && it.kind == p.kind) } + p.copy(builtIn = false))
+    /** Saves [p]; it replaces a user prefab of the same kind and name, and takes over its id and the notes it has none of. */
+    @Synchronized
+    fun save(p: Prefab): Prefab {
+        val was = user().firstOrNull { it.name == p.name && it.kind == p.kind }
+        val now = p.copy(
+            id = was?.id ?: p.id, builtIn = false,
+            description = p.description.ifBlank { was?.description.orEmpty() }, tags = p.tags.ifEmpty { was?.tags.orEmpty() },
+        )
+        store(user().filter { it.id != now.id } + now)
+        return now
+    }
+
+    /** Another name, description and tags for the user's prefab [id]; it keeps its place. */
+    @Synchronized
+    fun describe(id: String, name: String, description: String, tags: List<String>) =
+        store(user().map { if (it.id == id) it.copy(name = name, description = description, tags = tags) else it })
 
     fun delete(p: Prefab) = store(user().filter { it.id != p.id })
 

@@ -125,7 +125,7 @@ object BgStyles {
     // ---- dots and lines a particle shape or a trail texture can take the place of ([BgPicks]) ----
 
     /** What the dots ([shape]) and lines ([trail], [wide] times as wide) of the style being computed are drawn as; null = as they are. */
-    internal class Look(shapeId: Int?, trailId: Int?, val wide: Float) {
+    internal class Look(shapeId: Int?, trailId: Int?, val wide: Float, /** Amount and shape of the sparkles ([BgPicks.hasSparkles]); null = as they always were. */ val sparks: FloatArray? = null) {
         val shape = shapeId?.let { ShapeField.field(it) }
         val trail = trailId?.let { ShapeField.trail(it) }
     }
@@ -142,6 +142,10 @@ object BgStyles {
 
     private fun shapeNow() = if (looks.get() == 0) null else look.get()?.shape
     private fun trailNow() = if (looks.get() == 0) null else look.get()?.takeIf { it.trail != null }
+
+    /** Its dots are drawn as a picked shape. */
+    internal fun shaped() = shapeNow() != null
+    internal fun sparksNow() = if (looks.get() == 0) null else look.get()?.sparks
 
     /** Distance to the middle of a dot of radius [r] ([lx], [ly] from it): below [r] inside it, also when it is a shape. */
     fun dotAt(lx: Float, ly: Float, r: Float): Float { val f = shapeNow() ?: return len(lx, ly); return r + ShapeField.sd(f, lx, ly, r) }
@@ -325,10 +329,10 @@ object BgStyles {
     fun render(
         st: BgStyle, w: Int, h: Int, cx: Float, cy: Float, unit: Float, t: Float, speed: Int,
         scale: Float, angle: Float, detail: Float, soft: Float, seed: Int, c1: Int, c2: Int, c3: Int,
-        shape: Int? = null, trail: Int? = null, wide: Float = 1f,
+        shape: Int? = null, trail: Int? = null, wide: Float = 1f, sparks: FloatArray? = null,
     ): Bitmap {
         // the same frame again (the loop plays on): kept, not computed again
-        val key = "${st.name}|$w|$h|$cx|$cy|$unit|${if (speed == 0) 0f else t}|$speed|$scale|$angle|$detail|$soft|$seed|$c1|$c2|$c3|$shape|$trail|$wide"
+        val key = "${st.name}|$w|$h|$cx|$cy|$unit|${if (speed == 0) 0f else t}|$speed|$scale|$angle|$detail|$soft|$seed|$c1|$c2|$c3|$shape|$trail|$wide|${sparks?.joinToString()}"
         frames.get(key)?.let { return it }
         // one color: one pixel, stretched over the frame
         if (st.flat) {
@@ -337,7 +341,7 @@ object BgStyles {
             return Bitmap.createBitmap(px, 1, 1, Bitmap.Config.ARGB_8888).also { frames.put(key, it) }
         }
         val px = IntArray(w * h)
-        renderInto(px, st, w, h, cx, cy, unit, t, speed, scale, angle, detail, soft, seed, c1, c2, c3, shape, trail, wide)
+        renderInto(px, st, w, h, cx, cy, unit, t, speed, scale, angle, detail, soft, seed, c1, c2, c3, shape, trail, wide, sparks)
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).also { frames.put(key, it) }
     }
 
@@ -354,9 +358,9 @@ object BgStyles {
     fun renderInto(
         px: IntArray, st: BgStyle, w: Int, h: Int, cx: Float, cy: Float, unit: Float, t: Float, speed: Int,
         scale: Float, angle: Float, detail: Float, soft: Float, seed: Int, c1: Int, c2: Int, c3: Int,
-        shape: Int? = null, trail: Int? = null, wide: Float = 1f,
+        shape: Int? = null, trail: Int? = null, wide: Float = 1f, sparks: FloatArray? = null,
     ) {
-        val lk = if (shape == null && trail == null) null else Look(shape, trail, wide)
+        val lk = if (shape == null && trail == null && sparks == null) null else Look(shape, trail, wide, sparks)
         // cells across the frame's short side: 12 (small) … 1 (large)
         val k = 12f * exp(-2.5f * scale.coerceIn(0f, 1f)) / unit.coerceAtLeast(1f)
         val p = t * speed

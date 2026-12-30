@@ -35,6 +35,9 @@ Video has no transparency. A GIF without it cuts at 50 %.
 
 **Save frame** in the same window saves the frame on screen as a PNG. For video you choose how many **loops** it plays.
 
+**Save project as duplicate** in the same window (and in the Output tab) keeps a variant of the project: it asks for a suffix and saves
+everything as it is now as a project of its own. You keep working in the one that is open; it does not change.
+
 **Video on Android 14 and newer** is drawn straight into the encoder, without using the app's Java memory for the frames. If
 that does not work on a phone, the app switches to the older way by itself.
 

@@ -42,8 +42,7 @@ fun CameraMenu(ui: EditorUi, vm: EditorViewModel) {
     Foldout("cameralens", "Lens" + if (changed) " (set)" else "", Icons.Filled.PhotoCamera) {
         LensSpecs.PARAMS.forEach { spec ->
             if (spec.visible?.invoke { cam.lensValue(it) } == false) return@forEach
-            if (spec.key == "fov" && cam.lensValue("fov") > 0f) DepthModeControls(doc, vm)
-            LensControl(spec, doc, vm)
+            if (spec.key == "fov") { DepthModeRow(doc, vm); if (cam.lensValue("fov") > 0f) DepthModeControls(doc, vm) } else LensControl(spec, doc, vm)
         }
         val lensInfo = (
             if (cam.lensValue("fov") > 0f) {
@@ -73,17 +72,39 @@ fun CameraMenu(ui: EditorUi, vm: EditorViewModel) {
 fun LensControl(spec: ParamSpec, doc: AnimDoc, vm: EditorViewModel) {
     val cam = doc.camera
     if (spec.key == "focus" && doc.element(cam.zeroAt) != null) return
-    val parallax = LensSpecs.parallax(cam.lens)
-    val shown = when {
-        spec.key == "fov" && parallax -> spec.copy(label = "Parallax strength")
-        spec.key == "focus" -> spec.copy(label = "Zero depth")
-        else -> spec
-    }
+    val shown = if (spec.key == "focus") spec.copy(label = "Zero depth") else spec
     val path = Props.lens(cam.id, spec.key)
     ParamControl(shown, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
 }
 
-/** Depth or parallax, and what counts as zero depth: a fixed value or an element's depth. */
+/** What the camera makes of depth: none, depth or parallax; beside it how strong (kept, and gray, while there is none). */
+@Composable
+fun DepthModeRow(doc: AnimDoc, vm: EditorViewModel) {
+    val cam = doc.camera
+    val mode = if (cam.visible) LensSpecs.mode(cam.lens) else LensSpecs.DepthMode.NONE
+    val on = mode != LensSpecs.DepthMode.NONE
+    val key = LensSpecs.strengthKey(doc); val path = Props.lens(cam.id, key)
+    val spec = LensSpecs.param(key)!!.copy(label = if (LensSpecs.parallax(cam.lens)) "Strength" else "FOV", default = if (key == "fov") 0.5f else LensSpecs.FULL_DEGREES / 2f)
+    val range = com.subspace.stickerlab.ui.common.LocalPropHost.current?.range(path) ?: (spec.min..spec.max)
+    Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).padding(end = 6.dp)) {
+            com.subspace.stickerlab.ui.common.CompactSlider(
+                spec.label, Props.number(doc, path) ?: 0f, range, spec.default,
+                // (slid down to nothing it stays on)
+                { v -> vm.update { d -> Props.setNumber(d, path, v).updateElement(AnimDoc.CAMERA_ID) { it.copy(lens = it.lens + (LensSpecs.OFF to 0f)) } } }, vm::commit, spec.format ?: "%.2f",
+                track = trackOf(spec.track), enabled = on, propPath = path.takeIf { on },
+            )
+        }
+        val modes = LensSpecs.DepthMode.entries
+        SegmentedCells(modes.size, { modes[it] == mode }, Modifier, equal = false, height = 30.dp, onClick = { i ->
+            vm.edit { d -> d.updateElement(AnimDoc.CAMERA_ID) { it.copy(visible = it.visible || i > 0, lens = LensSpecs.withMode(it.lens, modes[i])) } }
+            // it only shows through the camera
+            if (i > 0) vm.setCameraView(true)
+        }) { i, lit -> Text(modes[i].label, fontSize = 11.sp, maxLines = 1, color = if (lit) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+/** For parallax its way round, and for both what counts as zero depth: a fixed value or an element's depth. */
 @Composable
 fun DepthModeControls(doc: AnimDoc, vm: EditorViewModel) {
     val cam = doc.camera
@@ -101,13 +122,12 @@ fun DepthModeControls(doc: AnimDoc, vm: EditorViewModel) {
     }
     // all in one row (beside a mini hierarchy it is scrolled sideways)
     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-        pair(parallax, listOf("Depth", "Parallax")) { i -> edit { it.copy(lens = if (i == 0) it.lens - LensSpecs.PARALLAX else it.lens + (LensSpecs.PARALLAX to 1f)) } }
-        if (parallax) SegmentedCells(1, { LensSpecs.inverted(cam.lens) }, Modifier.padding(start = 6.dp), equal = false, height = 30.dp, onClick = {
+        if (parallax) SegmentedCells(1, { LensSpecs.inverted(cam.lens) }, Modifier.padding(end = 6.dp), equal = false, height = 30.dp, onClick = {
             edit { it.copy(lens = if (LensSpecs.inverted(it.lens)) it.lens - LensSpecs.INVERT else it.lens + (LensSpecs.INVERT to 1f)) }
         }) { _, on ->
             Text("Invert", fontSize = 11.sp, maxLines = 1, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text("Zero at", fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp))
+        Text("Zero at", fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp))
         Box {
             pair(chosen != null, listOf("Fixed", (chosen?.let { it.name.ifBlank { it.kind.label } } ?: "Element") + " ▾")) { i -> if (i == 0) edit { it.copy(zeroAt = null) } else open = true }
             DropdownMenu(open, { open = false }) {

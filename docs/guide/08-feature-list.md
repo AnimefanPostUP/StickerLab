@@ -41,7 +41,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 ## Camera and depth
 
 - Camera with motion and effects of its own, zoom, stretch, framing and roll
-- Depth (size and movement) or Parallax (movement only), which can be inverted
+- None, Depth (size and movement, field of view in degrees) or Parallax (movement only), which can be inverted
 - Zero depth as a fixed value or taken from an element
 - Plane view: the layers from the side, to drag them nearer or further
 - 41 depth effects, 9 depth motions, Depth nodes
@@ -77,6 +77,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - **Where:** everywhere, edge, middle, one side, bright or dark parts, one color, around a point
 - **When:** always, once, bursts, double beat, random moments, 8 steps
 - **Gradient** in place of an effect's colors
+- **Gem sparkles** background with an amount and a shape (glint, star, rays, diamond, cut gem, round or any particle shape)
 - **Living backgrounds:** water, mist and stripes behind the scene that the elements' movement stirs
 - **Water glass / Water over what's behind:** bends what is behind an element (or a chosen element) like real water
 - **Light up changes:** pixels that change start to glow and fade again
@@ -109,7 +110,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 
 - Copy, paste and link numbers, colors, texts, anchors, motions, effects, particles and curves
 - Pins and globals (in steps, with ranges set by dragging, searched, filtered, one row each), value curves, random values over the loop
-- Prefabs: FX Bundles, scenes, groups, particles, backgrounds, node effects
+- Prefabs: FX Bundles, scenes, groups, particles, backgrounds, node effects; a menu for each kind to try them in, with search, favorites, names, descriptions and tags
 
 ## Export
 
@@ -118,6 +119,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - Frame count fitted to spritesheets, shown as *30 (+2)*; the length stays
 - Transparency with edge color and alpha clip, 16 to 256 colors, dither, WebP quality
 - Video with several loops
+- Saving a variant of the project under a suffix while working on
 - Many projects at once as GIF, WebP or MP4, with doubled frame rate if wanted (all, or only those below a set rate)
 
 ## Editor
@@ -125,4 +127,5 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - Portrait and landscape, panels of adjustable size
 - Preview through the camera, focus on the selected element, helper drawings, preview backgrounds, zoom and lock kept per project
 - Timeline with step and jump buttons (frames or markers)
-- Playback of every 2nd or 4th frame while editing, performance mode, power save, RAM saver, performance overlay, frame debugger
+- Playback of every 2nd or 4th frame while editing, performance mode, power save, RAM saver, performance overlay
+- Frame debugger: the frame up to an element, the path with repeats, the drawing order, every step as a picture, all links

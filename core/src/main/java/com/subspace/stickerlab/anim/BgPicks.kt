@@ -8,7 +8,7 @@ object BgPicks {
         "Pop art split", "Phased array", "Soft polka", "Moiré dots", "Pop targets", "Dots & stripes", "Pulsing rings", "Ripple dots", "Wave halftone", 
         "LED matrix", "Wave dots", "Circuit board", "Mandala dot rings", "Soda fizz", "Bubble tea", "Strawberry seeds", "Snow swirl", "Hailstorm", "Crystal lattice",
         "Circuit pulses", "Hermann grid", "Wrapping paper", "Sequins", "String lights", "Pepperoni", "Dotted circles", "Bokeh", "Bubbles", "Snowfall", "Fireflies",
-        "Constellations", "Drizzle ripples", "Blizzard", "Glow orbs", "Snow squall", "Rising bubbles", "Bubble pop", "Bubble float", "Flower meadow",
+        "Constellations", "Drizzle ripples", "Blizzard", "Glow orbs", "Snow squall", "Rising bubbles", "Bubble pop", "Bubble float", "Flower meadow", "Gem sparkles",
     )
     private val LINES = setOf(
         "Pinstripes", "Cross hatch", "Speed streaks", "Grid lines", "Blueprint", "Harlequin", "Radar", "Clock face", "Sine lines", "Crossing waves", "Retro grid",
@@ -21,6 +21,13 @@ object BgPicks {
     )
     private val dots by lazy { BgStyles.styles.indices.filter { BgStyles.styles[it].name in DOTS }.toSet() }
     private val lines by lazy { BgStyles.styles.indices.filter { BgStyles.styles[it].name in LINES }.toSet() }
+
+    /** The shapes of the styles whose sparkles can be chosen ([hasSparkles]): the first is as they always were. */
+    val SPARKLES = arrayOf("Glint", "Star", "Eight rays", "Diamond", "Cut gem", "Round")
+    private val sparkle by lazy { BgStyles.indexOf("Gem sparkles") }
+
+    /** Its sparkles have an amount and a shape of their own ("sparkAmount", "sparkShape"). */
+    fun hasSparkles(style: Int) = style == sparkle
 
     fun hasDots(style: Int) = style in dots
     fun hasLines(style: Int) = style in lines

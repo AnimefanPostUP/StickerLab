@@ -451,6 +451,8 @@ abstract class Effects(val w: Int, val h: Int) {
         val mods = OwnShape.ready(mods0)
         var cur = ctx
         var next0 = 0
+        val trace = FrameTrace.now.get()
+        trace?.base(ctx.layer, ctx.frame)
         // what an effect reads past the frame, the ones before it draw ([SampleReach]); only where
         // the layer has room for it
         val margins = if (depth == 0 && (ctx.frame.left > 0f || ctx.need > 0f)) SampleReach.margins(mods, { SampleReach.Area.of(ctx) }, ctx.need) else null
@@ -478,10 +480,11 @@ abstract class Effects(val w: Int, val h: Int) {
             // and its time offset (later in the loop)
             val mc = ownTime(m, cur)
             val t0 = System.nanoTime()
+            val traced = trace?.beginFx(m)
             val o = runCatching { OwnShape.during(m) { drawInView(m, mc, rc) } }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
                 // (one layer of copies that draws nothing now: not the element instead, [CopyDepth])
                 .let { if (it == Out.NONE && m.type != EffectType.NODE_FX && (m.params[NodeCopies.PASS] ?: 0f) > 0f) Out.DRAWN_NO_CLIP else it }
-            if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); debugFx.get()?.invoke(m, System.nanoTime() - t0); continue }
+            if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); debugFx.get()?.invoke(m, System.nanoTime() - t0); traced?.let { trace.endFx(it, null, cur.frame, "", 0f) }; continue }
             if (shared && com.subspace.stickerlab.data.SharedFx.gradient(m) != 0) { resultAsPicture(); SharedDraw.recolor(this, m, mc, rc) }
             // a border draws the element itself (cut to its edge) and applies its blend to the border alone
             val blend = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) ModBlend.REPLACE else blendFor(m)
@@ -492,6 +495,7 @@ abstract class Effects(val w: Int, val h: Int) {
             if (area != null && before != null) next = laid(cur.layer, SharedDraw.mixed(this, m, before, next, area))
             FramePerf.add("fx ${m.type}", System.nanoTime() - t0)
             debugFx.get()?.invoke(m, System.nanoTime() - t0)
+            traced?.let { trace.endFx(it, next, cur.frame, blendFor(m).label, m.opacity * beat) }
             // an effect that cannot join the chain: the element is drawn again as a picture, whatever
             // comes after it ([FrameRenderer]); those effects need not be recorded for nothing (not in an
             // Effects node's effects: a grab write may keep their result)

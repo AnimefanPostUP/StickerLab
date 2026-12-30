@@ -62,6 +62,32 @@ private fun capsD(x: Float, y: Float, a: Float, l: Float): Float {
     return sqrt((u - k) * (u - k) + v * v)
 }
 
+/** One sparkle of [BgPicks.SPARKLES] ([look]; −1 = the picked particle shape) at ([x], [y]) from its middle, [tw] = how bright it is now. */
+private fun BgStyles.sparkle(look: Int, x: Float, y: Float, d: Float, tw: Float): Float {
+    val ax = abs(x); val ay = abs(y); val k = 4f - 2f * d
+    if (look == 0) return (exp(-ax * 30f - ay * k) + exp(-ay * 30f - ax * k)) * tw
+    val r = (0.1f + 0.1f * d) * (0.5f + 0.5f * tw)
+    fun full(dist: Float) = cl(0.5f + (r - dist) * 20f)
+    return tw * when (look) {
+        -1 -> full(dotAt(x, y, r))
+        1 -> full((sqrt(ax) + sqrt(ay)).let { it * it } * 0.8f)
+        2 -> {
+            val u = abs(x + y) * 0.7071f; val w = abs(x - y) * 0.7071f
+            exp(-ax * 30f - ay * k) + exp(-ay * 30f - ax * k) + 0.6f * (exp(-u * 40f - w * 2f * k) + exp(-w * 40f - u * 2f * k))
+        }
+        3 -> full(ax * 1.3f + ay)
+        4 -> {
+            // the table on top, the crown beside it, the pavilion running down to the point
+            val q = y / r; val u = ax / r
+            val body = if (q < -0.35f) u * 0.75f - (q + 0.35f) * 0.6f else u * 0.75f + (q + 0.35f) * 0.6f
+            val edge = max(body, -q - 0.6f)
+            val face = if (q < -0.35f) (if (u < 0.55f) 1f else 0.75f) else if (u < 0.4f * (1f - q)) 0.85f else 0.55f
+            cl(0.5f + (0.75f - edge) * 20f * r) * face
+        }
+        else -> full(len(x, y))
+    }
+}
+
 fun BgStyles.extraStyles() {
     cat = 20; kaleido()
     cat = 21; fluid()
@@ -450,10 +476,19 @@ private fun BgStyles.crystals() {
         max(arm, br)
     }
     s("Gem sparkles", GLOW, 0xFF0B090A, 0xFF4361EE, 0xFFFFFFFF) { x, y, p, d, z ->
-        val ix = floor(x * 1.2f).toInt(); val iy = floor(y * 1.2f).toInt(); val hh = h(ix, iy, z)
-        val lx = fr(x * 1.2f) - 0.2f - 0.6f * hh; val ly = fr(y * 1.2f) - 0.2f - 0.6f * h(ix, iy, z + 2)
-        val tw = sn(p * (1f + floor(hh * 3f)) + hh).pow(3)
-        (exp(-abs(lx) * 30f - abs(ly) * (4f - 2f * d)) + exp(-abs(ly) * 30f - abs(lx) * (4f - 2f * d))) * tw
+        val set = sparksNow(); val amount = set?.get(0) ?: 1f; val look = if (shaped()) -1 else set?.get(1)?.toInt() ?: 0
+        var v = 0f
+        // one layer of cells per whole amount, of the last one only that share of its cells
+        for (l in 0 until 4) {
+            if (amount <= l) break
+            val gx = x * 1.2f + l * 7.31f; val gy = y * 1.2f + l * 3.57f
+            val ix = floor(gx).toInt(); val iy = floor(gy).toInt(); val hh = h(ix, iy, z + l * 11)
+            if (amount < l + 1f && h(ix, iy, z + 5 + l * 11) >= amount - l) continue
+            val lx = fr(gx) - 0.2f - 0.6f * hh; val ly = fr(gy) - 0.2f - 0.6f * h(ix, iy, z + 2 + l * 11)
+            val tw = sn(p * (1f + floor(hh * 3f)) + hh).pow(3)
+            v = max(v, sparkle(look, lx, ly, d, tw))
+        }
+        v
     }
     s("Triangle facets", GRAD, 0xFF003049, 0xFF669BBC, 0xFFFDF0D5) { x, y, p, d, z ->
         val k = 0.8f + 0.8f * d

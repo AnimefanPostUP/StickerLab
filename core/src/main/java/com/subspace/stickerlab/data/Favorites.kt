@@ -17,6 +17,9 @@ object Favorites {
     /** Ready-made particle system [name] ([ParticlePresets]). */
     fun particles(name: String): String = "px:$name"
 
+    /** A prefab: a ready-made one by its name (its id is new with each start), your own by its id (it can be renamed). */
+    fun prefab(p: Prefab): String = if (p.builtIn) "pf:${p.kind.name}/${p.name}" else "pf:${p.id}"
+
     /** The key of an effect on an element: a Background's is its variation, the Bones' the motion menu's. */
     fun of(mod: Effect): String = when (mod.type) {
         EffectType.BACKGROUND -> bg(mod.i("style"))

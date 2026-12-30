@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -26,6 +27,8 @@ enum class SliderPic {
     RIGID, BLEND, SMOOTH, FLOPPY,
     /** An outline, dented to round and thick; a net, wide and thin to close and strong. */
     SKIN, NET,
+    /** A force field: blown one way, still, blown the other way. */
+    FIELD,
 }
 
 private const val TAU = 2f * PI.toFloat()
@@ -137,6 +140,20 @@ private fun DrawScope.track(pic: SliderPic, accent: Color) {
                 at += step
             }
         }
+        SliderPic.FIELD -> {
+            // arrows, longer the further from the middle, to the side they push to
+            val step = 11f * d; val n = (tall / step).toInt().coerceAtLeast(3) or 1
+            for (i in 0 until n) {
+                val f = (i + 0.5f) / n; val v = 2f * f - 1f; val at = y(f); val reach = v * tall / n * 0.42f
+                for (k in listOf(-0.5f, 0.5f)) {
+                    val x = mid + k * mid; val tip = at - reach
+                    if (abs(v) < 0.12f) { drawCircle(ink, 1.3f * d, Offset(x, at)); continue }
+                    val h = (if (v > 0f) 1f else -1f) * 3f * d
+                    drawLine(ink, Offset(x, at + reach), Offset(x, tip), 1.5f * d, StrokeCap.Round)
+                    for (s in listOf(-1f, 1f)) drawLine(ink, Offset(x, tip), Offset(x + s * 2.6f * d, tip + h), 1.5f * d, StrokeCap.Round)
+                }
+            }
+        }
         SliderPic.FLOPPY -> for (k in listOf(-1f, 1f, -0.45f, 0.45f, 0f)) drawPath(up { f -> k * f * 0.95f }, if (k == 0f) ink else accent.copy(alpha = 0.5f), style = Stroke(1.5f * d, cap = StrokeCap.Round))
     }
 }
@@ -157,4 +174,34 @@ internal fun DrawScope.sliderInside(pic: SliderPic, t: Float, zeroT: Float, acce
     for (o in others) for (x in listOf(0f, w - 7f * density)) drawLine(mark, Offset(x, at(o)), Offset(x + 7f * density, at(o)), 2f * density)
     drawLine(Color.Black.copy(alpha = 0.45f), Offset(0f, at(t)), Offset(w, at(t)), 5f * density)
     drawLine(Color.White, Offset(0f, at(t)), Offset(w, at(t)), 2.5f * density)
+}
+
+/** [pic] as the inside of a lying slider: the same picture on its side, the least on the left. */
+internal fun lying(pic: SliderPic) = lyingTracks.getValue(pic)
+
+private val lyingTracks = SliderPic.entries.associateWith { pic ->
+    com.subspace.stickerlab.ui.common.SliderTrack { s, _, _, accent ->
+        val own = drawContext.size
+        withTransform({ translate(s.width, 0f); rotate(90f, Offset.Zero) }) {
+            drawContext.size = Size(s.height, s.width)
+            track(pic, accent)
+            drawContext.size = own
+        }
+    }
+}
+
+/** What the sliders of the Bones menu show, by the setting's name. */
+internal fun bonePic(key: String): SliderPic? = when (key) {
+    "amount" -> SliderPic.FLOPPY
+    "stiffness" -> SliderPic.STIFF
+    "spring", "gridBounce" -> SliderPic.SPRING
+    "fieldPull" -> SliderPic.FIELD
+    "smooth" -> SliderPic.SMOOTH
+    "gapAt" -> SliderPic.ALPHA
+    "limit" -> SliderPic.LIMIT
+    "gridHold" -> SliderPic.NET
+    "gridSkin" -> SliderPic.SKIN
+    "gridSquish" -> SliderPic.SQUISH
+    "gridPull" -> SliderPic.TURN
+    else -> null
 }

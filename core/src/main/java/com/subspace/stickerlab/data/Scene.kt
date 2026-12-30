@@ -402,7 +402,7 @@ data class Element(
     val unlinked: Set<String> = emptySet(),
 ) {
     /** CAMERA: lens value [key] (or its default). */
-    fun lensValue(key: String): Float = lens[key] ?: LensSpecs.param(key)?.default ?: 0f
+    fun lensValue(key: String): Float = if (key == "fov" && LensSpecs.off(lens)) 0f else LensSpecs.value(lens, key)
     /** SHAPE: value [key] (or its default). */
     fun shapeValue(key: String): Float = shape[key] ?: ShapeSpecs.param(key)?.default ?: 0f
     fun shapeColor(key: String): Int = shapeColors[key] ?: ShapeSpecs.color(key)?.default ?: -1

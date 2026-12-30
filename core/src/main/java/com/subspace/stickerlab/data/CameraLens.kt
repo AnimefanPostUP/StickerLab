@@ -22,10 +22,50 @@ object LensSpecs {
         ParamSpec("focus", "Focus depth", -2f, 2f, 0f, track = TrackHint.DEPTH, format = "%+.2f", visible = { it("fov") > 0f }),
     )
 
+    /** The field of view as degrees; the lens itself keeps it as 0..1 ("fov"). Its own name, so curves, links and pins of older projects keep their numbers. */
+    const val FOV_DEGREES = "fovDeg"
+    const val FULL_DEGREES = 90f
+    val DEGREES = ParamSpec(FOV_DEGREES, "Field of view", 0f, FULL_DEGREES, 0f, track = TrackHint.VIEW_ANGLE, format = "%.0f°")
+
+    /** Lens key: 1 = no depth, its strength kept for later; 0 = on, whatever the strength; not there = on with a strength. */
+    const val OFF = "depthOff"
+
+    fun off(lens: Map<String, Float>) = (lens[OFF] ?: 0f) > 0.5f
+
+    /** What the camera makes of depth. */
+    enum class DepthMode(val label: String) { NONE("None"), DEPTH("Depth"), PARALLAX("Parallax") }
+
+    fun mode(lens: Map<String, Float>): DepthMode = when {
+        off(lens) || (OFF !in lens && (lens["fov"] ?: 0f) <= 0f) -> DepthMode.NONE
+        parallax(lens) -> DepthMode.PARALLAX
+        else -> DepthMode.DEPTH
+    }
+
+    /** [lens] in [mode]; the strength stays as it is (one that never had any gets a middle one). */
+    fun withMode(lens: Map<String, Float>, mode: DepthMode): Map<String, Float> {
+        if (mode == DepthMode.NONE) return lens + (OFF to 1f)
+        val strength = lens["fov"]?.takeIf { it > 0f } ?: 0.5f
+        return lens - PARALLAX + mapOf(OFF to 0f, "fov" to strength) + if (mode == DepthMode.PARALLAX) mapOf(PARALLAX to 1f) else emptyMap()
+    }
+
+    /** The name the strength is shown and set by: in degrees, but as 0..1 for parallax, and as long as something in [doc] uses that name. */
+    fun strengthKey(doc: AnimDoc): String {
+        fun used(key: String) = Props.lens(doc.camera.id, key).let { p ->
+            doc.drivers.any { it.path == p } || doc.globals.any { it.path == p } || doc.ranges.any { it.path == p } || doc.links.any { it.target == p || it.source == p }
+        }
+        return when { used("fov") -> "fov"; used(FOV_DEGREES) -> FOV_DEGREES; parallax(doc.camera.lens) -> "fov"; else -> FOV_DEGREES }
+    }
+
+    /** The number called [key] in [lens], as it is set (also while the depth is off). */
+    fun value(lens: Map<String, Float>, key: String): Float =
+        if (key == FOV_DEGREES) (lens["fov"] ?: 0f) * FULL_DEGREES else lens[key] ?: param(key)?.default ?: 0f
+
+    fun with(lens: Map<String, Float>, key: String, v: Float): Map<String, Float> = if (key == FOV_DEGREES) lens + ("fov" to v / FULL_DEGREES) else lens + (key to v)
+
     /** Per element: how far behind (+) or in front (−) of the focus it is, added to its place in the drawing order. */
     val DEPTH = ParamSpec("depth", "Depth (camera FOV)", -2f, 2f, 0f, track = TrackHint.DEPTH, format = "%+.2f")
 
-    fun param(key: String) = PARAMS.firstOrNull { it.key == key }
+    fun param(key: String) = if (key == FOV_DEGREES) DEGREES else PARAMS.firstOrNull { it.key == key }
 
     /**
      * Lens key: 1 = parallax instead of depth. Elements keep their size; their depth only changes
@@ -44,7 +84,7 @@ object LensSpecs {
     fun scaleFor(lens: Map<String, Float>, fov: Float, depth: Float, focus: Float): Float = depthScale(if (inverted(lens)) -fov else fov, depth, focus)
 
     /** True when the lens changes nothing (no zoom, stretch, framing, roll or depth). */
-    fun isDefault(lens: Map<String, Float>) = PARAMS.all { p -> p.key in DEPTH_ONLY || (lens[p.key] ?: p.default) == p.default }
+    fun isDefault(lens: Map<String, Float>) = PARAMS.all { p -> p.key in DEPTH_ONLY || (p.key == "fov" && off(lens)) || (lens[p.key] ?: p.default) == p.default }
 
     /** Settings that only matter with a field of view. */
     private val DEPTH_ONLY = setOf("spread", "focus")

@@ -292,6 +292,8 @@ data class AppSettings(
     val favorites: Set<String> = emptySet(),
     /** Add menus: the favorites are listed first, in a section of their own (off: only marked). */
     val favoritesFirst: Boolean = false,
+    /** The frame debugger: infos and buttons its lists leave out, by name. */
+    val debugHidden: Set<String> = emptySet(),
     /** Several elements selected: how their effects are matched ([SharedEffects]). */
     val sharedFromBottom: Boolean = false,
     val sharedSameCount: Boolean = false,

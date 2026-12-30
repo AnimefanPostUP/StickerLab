@@ -75,12 +75,11 @@ effects. Tap **View** on it to preview through the camera.
 <img src="screens/layers-depth.jpg" width="320">
 
 Open **Layers › Depth**. Every element is a colored line: left = near, right = far. Drag a line to
-set its depth. Tap **Turn on depth** to give the camera a field of view: far elements then look
-smaller and move less when the camera moves.
+set its depth. Beside the slider you choose how depth is shown; the slider sets how strong it is
+(**None** keeps its value, so you can switch depth off and on again):
 
-Next to it you choose how depth is shown:
-
-- **Depth**: far elements look smaller and move less with the camera.
+- **None**: the picture is flat, the slider is grayed out.
+- **Depth**: far elements look smaller and move less with the camera. The slider is the camera's field of view in degrees.
 - **Parallax**: every element keeps its size, only how far it moves depends on its depth. **Invert** turns that round:
   the further away, the more it moves.
 - **Zero at**: the depth that keeps its size and moves exactly with the camera, a **Fixed** value or that of an element.
@@ -111,6 +110,16 @@ picked beside them. The bones' timeline has them too.
 ## Debug view
 
 **Layers › Debug** draws the frame step by step up to the selected element and shows roughly
-how long each element takes to draw. Use it to find what makes a scene slow.
+how long each element takes to draw. Use it to find what makes a scene slow. The bar on top switches between:
+
+- **Frame**: the frame drawn up to the selected element or effect, with times.
+- **Path**: what draws what. Copies, elements drawn again at other moments (afterimages, trails) and pictures drawn once more because an
+  effect reads them are marked.
+- **Order**: every step in the order it is drawn, what it is blended onto, and the step from which it is in the frame.
+- **Steps**: a row of pictures for each picture that is put together, with the blend mode on the arrows. Tap one to see it large in the
+  preview, with its details and buttons to the element or effect.
+- **Links**: how many things each element is the source or the target of; tap it for the list.
+
+The button beside the bar sets which infos and buttons the lists show (blend mode, opacity, times, on / off, jump…).
 
 Next: [Placing & motion →](04-placing-and-motion.md)

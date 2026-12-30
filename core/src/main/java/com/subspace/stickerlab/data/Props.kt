@@ -227,7 +227,7 @@ object Props {
             "g" -> patternNumber(el.pattern, p[3])
             "tn" -> textNumberOf(el.text, p[3])
             "sh" -> el.shapeValue(p[3])
-            "ln" -> if (LensSpecs.param(p[3]) != null) el.lensValue(p[3]) else null
+            "ln" -> if (LensSpecs.param(p[3]) != null) LensSpecs.value(el.lens, p[3]) else null
             "fk" -> when (p[3]) { "panX" -> el.fake.panX; "panY" -> el.fake.panY; else -> null }
             "co" -> el.collider.value(p[3])
             "ff" -> el.forceFields.firstOrNull { it.id == p[3] }?.let { f -> p.getOrNull(4)?.let { fieldValue(f, it) } }
@@ -276,7 +276,7 @@ object Props {
                 "g" -> el.copy(pattern = patternSet(el.pattern, p[3], v))
                 "tn" -> el.copy(text = textNumberSet(el.text, p[3], v))
                 "sh" -> el.copy(shape = el.shape + (p[3] to v))
-                "ln" -> if (LensSpecs.param(p[3]) != null) el.copy(lens = el.lens + (p[3] to v)) else el
+                "ln" -> if (LensSpecs.param(p[3]) != null) el.copy(lens = LensSpecs.with(el.lens, p[3], v)) else el
                 "fk" -> when (p[3]) { "panX" -> el.copy(fake = el.fake.copy(panX = v)); "panY" -> el.copy(fake = el.fake.copy(panY = v)); else -> el }
                 "co" -> el.copy(collider = el.collider.with(p[3], v))
                 "ff" -> p.getOrNull(4)?.let { k -> el.copy(forceFields = el.forceFields.map { if (it.id == p[3]) fieldSet(it, k, v) else it }) } ?: el

@@ -118,7 +118,7 @@ fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
     }
     @Composable fun ColumnScope.params(keep: (String) -> Boolean) = m.spec.params.forEach { p ->
         if (!keep(p.key) || p.visible?.invoke { k -> m.p(k) } == false) return@forEach
-        ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(el.id, m.id, p.key))
+        ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(el.id, m.id, p.key), track = bonePic(p.key)?.let(::lying))
     }
     // the shifts of all bones, the skin (while the bones work)
     if (m.on) Foldout("bones/global", "Global adjustments", Icons.Filled.Tune) {

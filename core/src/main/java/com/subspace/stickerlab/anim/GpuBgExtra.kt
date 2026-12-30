@@ -43,6 +43,29 @@ float ex_hexM(float x, float y) {
     float gx = abs(o.x); float gy = abs(o.y);
     return max(gx * 0.5 + gy * 0.866, gx);
 }
+uniform float2 exSparks;
+float ex_sparkle(float look, float x, float y, float d, float tw) {
+    float ax = abs(x); float ay = abs(y); float k = 4.0 - 2.0 * d;
+    float glint = exp(-ax * 30.0 - ay * k) + exp(-ay * 30.0 - ax * k);
+    if (look > -0.5 && look < 0.5) return glint * tw;
+    if (look > 1.5 && look < 2.5) {
+        float u = abs(x + y) * 0.7071; float w = abs(x - y) * 0.7071;
+        return tw * (glint + 0.6 * (exp(-u * 40.0 - w * 2.0 * k) + exp(-w * 40.0 - u * 2.0 * k)));
+    }
+    float r = (0.1 + 0.1 * d) * (0.5 + 0.5 * tw);
+    if (look > 3.5 && look < 4.5) {
+        float q = y / r; float u = ax / r;
+        float body = q < -0.35 ? u * 0.75 - (q + 0.35) * 0.6 : u * 0.75 + (q + 0.35) * 0.6;
+        float edge = max(body, -q - 0.6);
+        float face = q < -0.35 ? (u < 0.55 ? 1.0 : 0.75) : (u < 0.4 * (1.0 - q) ? 0.85 : 0.55);
+        return tw * cl(0.5 + (0.75 - edge) * 20.0 * r) * face;
+    }
+    float dist = len(x, y);
+    if (look < -0.5) dist = dotAt(x, y, r);
+    else if (look < 1.5) { float q = sqrt(ax) + sqrt(ay); dist = q * q * 0.8; }
+    else if (look < 3.5) dist = ax * 1.3 + ay;
+    return tw * cl(0.5 + (r - dist) * 20.0);
+}
 float ex_heart(float x, float y) {
     float ax = abs(x);
     if (y + ax > 1.0) return len(ax - 0.25, y - 0.75) - 0.35355;
@@ -403,10 +426,18 @@ float ex_capsD(float x, float y, float a, float l) {
     float br = ex_line(abs(ly - abs(lx - 0.25) * 0.6 + 0.05), 0.015) * ss(0.35, 0.3, lx) * ss(0.15, 0.2, lx);
     return max(arm, br);""",
         "Gem sparkles" to """
-    float ix = floor(x * 1.2); float iy = floor(y * 1.2); float hh = h(ix, iy, z);
-    float lx = fr(x * 1.2) - 0.2 - 0.6 * hh; float ly = fr(y * 1.2) - 0.2 - 0.6 * h(ix, iy, z + 2.0);
-    float s = sn(p * (1.0 + floor(hh * 3.0)) + hh); float tw = s * s * s;
-    return (exp(-abs(lx) * 30.0 - abs(ly) * (4.0 - 2.0 * d)) + exp(-abs(ly) * 30.0 - abs(lx) * (4.0 - 2.0 * d))) * tw;""",
+    float v = 0.0;
+    for (int l = 0; l < 4; l++) {
+        float fl = float(l); float amount = exSparks.x;
+        if (amount <= fl) break;
+        float gx = x * 1.2 + fl * 7.31; float gy = y * 1.2 + fl * 3.57;
+        float ix = floor(gx); float iy = floor(gy); float hh = h(ix, iy, z + fl * 11.0);
+        if (amount < fl + 1.0 && h(ix, iy, z + 5.0 + fl * 11.0) >= amount - fl) continue;
+        float lx = fr(gx) - 0.2 - 0.6 * hh; float ly = fr(gy) - 0.2 - 0.6 * h(ix, iy, z + 2.0 + fl * 11.0);
+        float s = sn(p * (1.0 + floor(hh * 3.0)) + hh); float tw = s * s * s;
+        v = max(v, ex_sparkle(DOTS_SHAPED > 0.5 ? -1.0 : exSparks.y, lx, ly, d, tw));
+    }
+    return v;""",
         "Triangle facets" to """
     float k = 0.8 + 0.8 * d;
     float u = x * k - y * k * 0.577; float v = y * k * 1.155;

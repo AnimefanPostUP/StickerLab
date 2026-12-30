@@ -617,6 +617,37 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             if (r != null) _frameDebug.value = r
         }
     }
+    /** The view open in the frame debugger (DebugView). */
+    val debugView = MutableStateFlow(0)
+
+    private val _frameTrace = MutableStateFlow<com.subspace.stickerlab.anim.FrameTrace?>(null)
+    /** How the frame shown was put together, for the frame debugger's Path, Order and Steps. */
+    val frameTrace: StateFlow<com.subspace.stickerlab.anim.FrameTrace?> = _frameTrace.asStateFlow()
+
+    private val _debugStep = MutableStateFlow<Int?>(null)
+    /** The step of [frameTrace] shown large in the preview, with its details. */
+    val debugStep: StateFlow<Int?> = _debugStep.asStateFlow()
+    fun pickDebugStep(no: Int?) { _debugStep.value = no }
+
+    /** Draws the frame shown as [runFrameDebug] does and writes down how; the preview shows it, or its step [pick]. */
+    fun runFrameTrace(pick: Int?) {
+        debugJob?.cancel()
+        debugJob = viewModelScope.launch {
+            val u = _ui.value
+            val i = _index.value
+            val size = previewSize(u.doc)
+            val trace = com.subspace.stickerlab.anim.FrameTrace(pick = pick ?: -1, pickSize = size)
+            val r = withContext(renderThread) {
+                runCatching {
+                    val rr = debugRenderer?.takeIf { it.size == size } ?: FrameRenderer(size, allowGpu = false).also { debugRenderer = it }
+                    val t0 = System.nanoTime()
+                    val bmp = rr.traceRender(previewCache, u.doc, i, u.doc.output.frames, u.cameraView, trace)
+                    FrameDebug((trace.picked ?: bmp).asImageBitmap(), emptyMap(), null, i, System.nanoTime() - t0)
+                }.getOrNull()
+            }
+            if (r != null) { _frameDebug.value = r; _frameTrace.value = trace }
+        }
+    }
     private val perfMeter = PerfMeter()
     private var perfJob: Job? = null
     /** The preview frame being drawn in the background (the loop does not wait for it). */
@@ -1005,26 +1036,65 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         sel?.takeIf { it.isImage && !it.placeholder && it.image.isNotBlank() }?.image
             ?: d.elements.firstOrNull { it.isImage && !it.placeholder && it.image.isNotBlank() }?.image
 
-    /** Uses prefab [p] (see [PrefabKind] for where it goes). */
-    fun applyPrefab(p: Prefab) {
+    // ---- the menus of prefabs, one per kind ---------------------------------------------------
+
+    private val _prefabMenu = MutableStateFlow<PrefabKind?>(null)
+    /** The kind whose menu ([PrefabAddPanel]) is open. */
+    val prefabMenu: StateFlow<PrefabKind?> = _prefabMenu.asStateFlow()
+    fun openPrefabMenu(kind: PrefabKind) { discardTry(); _prefabMenu.value = kind }
+    /** Closes it; the prefab tried stays ([keep]) or everything is as it was before it. */
+    fun closePrefabMenu(keep: Boolean) {
+        triedPrefab()?.let { p ->
+            val on = prefabTry?.selected?.let { _ui.value.doc.element(it) }
+            if (keep) { keepTry(); showMessage(keptPrefab(p, on)) } else discardTry()
+        }
+        _prefabMenu.value = null
+    }
+
+    private class PrefabTry(val prefab: Prefab, val doc: AnimDoc, val selected: String?)
+    /** The prefab being tried, the project before it and what was selected. */
+    private var prefabTry: PrefabTry? = null
+
+    fun triedPrefab(): Prefab? = prefabTry?.prefab?.takeIf { _trying.value?.second?.startsWith("pf:") == true }
+
+    /** Prefab [p] used for a look (see [PrefabKind] for where it goes); the previous one tried goes. */
+    fun tryPrefab(p: Prefab) {
+        discardTry()
         val u = _ui.value
         val sel = u.selected
         val (nd, id) = Prefabs.instantiate(u.doc, p, sel?.id, placeholderImage(u.doc, sel))
-        edit { com.subspace.stickerlab.data.Migration.upgrade(nd) }
+        prefabTry = PrefabTry(p, u.doc, sel?.id)
+        update { com.subspace.stickerlab.data.Migration.upgrade(nd) }
         select(id)
-        showMessage(
-            when (p.kind) {
-                PrefabKind.FX_BUNDLE -> "FX Bundle \"${p.name}\" added" + (sel?.let { " to ${it.name}" } ?: " to the scene")
-                PrefabKind.SCENE -> "Scene \"${p.name}\" set up (undo to go back)"
-                PrefabKind.BACKDROP -> "Panel look \"${p.name}\" (tune it in the Effects tab)"
-                PrefabKind.NODES -> "Node effect \"${p.name}\" added" + (sel?.let { " to ${it.name}" } ?: " to the scene")
-                else -> "\"${p.name}\" added"
-            },
-        )
+        _playing.value = true
+        _trying.value = id.orEmpty() to "pf:${p.id}"
     }
 
+    private fun keptPrefab(p: Prefab, on: Element?): String = when (p.kind) {
+        PrefabKind.FX_BUNDLE -> "FX Bundle \"${p.name}\" added" + (on?.let { " to ${it.name}" } ?: " to the scene")
+        PrefabKind.SCENE -> "Scene \"${p.name}\" set up (undo to go back)"
+        PrefabKind.BACKDROP -> "Panel look \"${p.name}\" (tune it in the Effects tab)"
+        PrefabKind.NODES -> "Node effect \"${p.name}\" added" + (on?.let { " to ${it.name}" } ?: " to the scene")
+        else -> "\"${p.name}\" added"
+    }
+
+    /** A copy of the ready-made prefab [p] among the user's own. */
+    fun copyPrefab(p: Prefab) {
+        val taken = prefabRepo.prefabs.value.filter { it.kind == p.kind }.map { it.name }
+        val name = generateSequence(1) { it + 1 }.map { if (it == 1) "${p.name} copy" else "${p.name} copy $it" }.first { it !in taken }
+        prefabRepo.save(p.copy(id = Ids.new("pf"), name = name))
+        showMessage("\"$name\" is one of yours now")
+    }
+
+    fun describePrefab(id: String, name: String, description: String, tags: List<String>) = prefabRepo.describe(id, name, description, tags)
+
+    /** Keeps [p]; a picture of the one it replaces is let go. */
+    private fun storePrefab(p: Prefab) { val id = prefabRepo.save(p).id; _thumbs.update { it - id } }
+
+    fun releasePrefabThumbs() { thumbJob?.cancel(); _thumbs.value = emptyMap() }
+
     /** Saves the selected element with its content ([wholeScene] = the whole scene) as prefab [name]. */
-    fun savePrefab(name: String, wholeScene: Boolean, backdrop: Boolean = false) {
+    fun savePrefab(name: String, wholeScene: Boolean, backdrop: Boolean = false, description: String = "", tags: List<String> = emptyList()) {
         val d = _ui.value.doc
         if (!wholeScene && !backdrop && _ui.value.selected?.kind == ElementKind.CAMERA) { showMessage("The Camera can't be saved on its own"); return }
         val p = when {
@@ -1033,14 +1103,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             else -> _ui.value.selected?.let { Prefabs.captureElement(d, it.id, name) }
         }
         if (p == null) { showMessage("Select an element first"); return }
-        prefabRepo.save(p)
+        storePrefab(p.copy(description = description, tags = tags))
         showMessage("Saved to ${p.kind.label}")
     }
 
     /** Saves Node effect [modId] of element [elId] as node prefab [name] (Prefabs › Node effects). */
     fun saveNodePrefab(name: String, elId: String, modId: String) {
         val m = _ui.value.doc.element(elId)?.mods?.firstOrNull { it.id == modId && it.type == EffectType.NODE_FX } ?: return
-        prefabRepo.save(Prefabs.captureNodes(m, name))
+        storePrefab(Prefabs.captureNodes(m, name))
         showMessage("Saved to ${PrefabKind.NODES.label}")
     }
 
@@ -1143,6 +1213,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The project's folder once it is open, for its list of saves. */
     val projectDir: java.io.File? get() = dir?.takeIf { _ui.value.loaded }
 
+    /** A copy of the project as it is now, called [title]; the editor stays in this one. */
+    fun launchDuplicate(title: String) { viewModelScope.launch { duplicateProject(title) } }
+
+    suspend fun duplicateProject(title: String) {
+        val d = dir ?: return
+        val made = withContext(Dispatchers.IO) {
+            runCatching {
+                saveNow()
+                LabStore.dir(getApplication(), LabStore.duplicate(getApplication(), d.name, title)).also { savePreviews(it, _ui.value.doc) }
+            }
+        }
+        made.onSuccess { LabStore.listChanged.value++; showMessage("Saved as \"$title\". You are still in \"${_ui.value.title.ifBlank { "this project" }}\".") }
+            .onFailure { e -> showMessage("Could not duplicate: ${e.message}") }
+    }
+
     /** The project as it is now is kept as a save of the user's own. */
     suspend fun keepSave() = withContext(Dispatchers.IO) { dir?.let { saveNow(); LabStore.keepNow(it) } }
 
@@ -1179,6 +1264,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
         // (opened and closed again without a change: its previews are still right)
         if (!closing || !com.subspace.stickerlab.anim.PreviewGifs.stale(d) && java.io.File(d, LabStore.THUMB).exists()) return
+        savePreviews(d, doc)
+    }
+
+    /** The home screen's pictures of [doc] in folder [d]. */
+    private fun savePreviews(d: File, doc: AnimDoc) {
         // thumbnail for the home screen (own renderer: not on the preview thread)
         runCatching {
             val r = FrameRenderer(THUMB)
@@ -2460,6 +2550,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         depthBefore = null
         com.subspace.stickerlab.anim.CpuTry.target = null
         commit()
+        if (t.second.startsWith("pf:")) { prefabTry = null; return }
         if (t.second.startsWith("px:") || t.second.startsWith("pr:")) { particleTry = null; return }
         if (t.second.startsWith("st:")) return
         if (t.second.startsWith("fx:")) com.subspace.stickerlab.ui.common.Folds.set("fx/${t.first}/${t.second.removePrefix("fx:")}", true)
@@ -2471,6 +2562,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val (elId, what) = _trying.value ?: return
         _trying.value = null
         com.subspace.stickerlab.anim.CpuTry.target = null
+        if (what.startsWith("pf:")) {
+            val was = prefabTry ?: return
+            prefabTry = null
+            _ui.update { it.copy(doc = was.doc) }
+            select(was.selected)
+            return
+        }
         if (what.startsWith("pr:")) {
             particleTry = null
             particleInto?.let { was -> update { d -> d.updateElement(elId) { it.copy(particles = was.particles, particleColors = was.particleColors, particleLayers = was.particleLayers, forceFields = was.forceFields) } } }

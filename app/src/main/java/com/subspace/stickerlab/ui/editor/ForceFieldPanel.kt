@@ -75,11 +75,11 @@ fun ColumnScope.ForceFieldSection(el: Element, vm: EditorViewModel, what: String
                     }
                     ChoiceBar((0 until ForceFields.KINDS.size).toList(), { f.kind == it }, { ForceFields.KINDS[it] }) { k -> set(false) { it.copy(kind = k) } }
                     Text(ForceFields.KIND_HINTS.getOrElse(f.kind) { "" }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
-                    CompactSlider("Strength", f.strength, -1f..1f, 0.5f, { v -> set(true) { it.copy(strength = v) } }, vm::commit, "%+.2f", propPath = com.subspace.stickerlab.data.Props.forceField(el.id, f.id, "strength"))
-                    CompactSlider("Reach", f.radius, 0.05f..1.5f, 0.4f, { v -> set(true) { it.copy(radius = v) } }, vm::commit, "%.2f", propPath = com.subspace.stickerlab.data.Props.forceField(el.id, f.id, "radius"))
-                    CompactSlider("X", f.x, -0.75f..0.75f, 0f, { v -> set(true) { it.copy(x = v) } }, vm::commit, "%+.2f", propPath = com.subspace.stickerlab.data.Props.forceField(el.id, f.id, "x"))
-                    CompactSlider("Y", f.y, -0.75f..0.75f, 0f, { v -> set(true) { it.copy(y = v) } }, vm::commit, "%+.2f", propPath = com.subspace.stickerlab.data.Props.forceField(el.id, f.id, "y"))
-                    if (f.kind == ForceFields.WIND) CompactSlider("Direction", f.angle, -180f..180f, 0f, { v -> set(true) { it.copy(angle = v) } }, vm::commit, "%.0f°", propPath = com.subspace.stickerlab.data.Props.forceField(el.id, f.id, "angle"))
+                    CompactSlider("Strength", f.strength, -1f..1f, 0.5f, { v -> set(true) { it.copy(strength = v) } }, vm::commit, "%+.2f", track = lying(SliderPic.FIELD), propPath = com.subspace.stickerlab.data.Props.forceField(el.id, f.id, "strength"))
+                    CompactSlider("Reach", f.radius, 0.05f..1.5f, 0.4f, { v -> set(true) { it.copy(radius = v) } }, vm::commit, "%.2f", track = lying(SliderPic.SIZE), propPath = com.subspace.stickerlab.data.Props.forceField(el.id, f.id, "radius"))
+                    CompactSlider("X", f.x, -0.75f..0.75f, 0f, { v -> set(true) { it.copy(x = v) } }, vm::commit, "%+.2f", track = com.subspace.stickerlab.ui.common.Tracks.Width, propPath = com.subspace.stickerlab.data.Props.forceField(el.id, f.id, "x"))
+                    CompactSlider("Y", f.y, -0.75f..0.75f, 0f, { v -> set(true) { it.copy(y = v) } }, vm::commit, "%+.2f", track = com.subspace.stickerlab.ui.common.LabTracks.Height, propPath = com.subspace.stickerlab.data.Props.forceField(el.id, f.id, "y"))
+                    if (f.kind == ForceFields.WIND) CompactSlider("Direction", f.angle, -180f..180f, 0f, { v -> set(true) { it.copy(angle = v) } }, vm::commit, "%.0f°", track = com.subspace.stickerlab.ui.common.LabTracks.Angle, propPath = com.subspace.stickerlab.data.Props.forceField(el.id, f.id, "angle"))
                     Text("Falloff", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
                     ChoiceBar((0 until ForceFields.FALLOFFS.size).toList(), { f.falloff == it }, { ForceFields.FALLOFFS[it] }) { k -> set(false) { it.copy(falloff = k) } }
                 }

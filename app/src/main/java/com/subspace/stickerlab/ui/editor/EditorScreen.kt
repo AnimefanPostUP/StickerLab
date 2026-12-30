@@ -4,6 +4,7 @@ import com.subspace.stickerlab.ui.home.SettingsHeader
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.zIndex
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.UnfoldLess
@@ -238,7 +239,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     val prefs by vm.appPrefs.settings.collectAsStateWithLifecycle()
     val perfState = vm.perf.collectAsStateWithLifecycle()
     val prefabs by vm.prefabRepo.prefabs.collectAsStateWithLifecycle()
-    val thumbs by vm.thumbs.collectAsStateWithLifecycle()
     val overlayState = vm.overlay.collectAsStateWithLifecycle()
     val imageThumbs by vm.imageThumbs.collectAsStateWithLifecycle()
     val slots by vm.clipboard.slots.collectAsStateWithLifecycle()
@@ -344,12 +344,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
         )
     }
     var saveDialog by remember { mutableStateOf(false) }
+    var duplicating by remember { mutableStateOf(false) }
     /** Save dialog: GIF, animated WebP or MP4, and how many loops the video plays. */
     var exportFormat by rememberSaveable { mutableStateOf(ExportFormat.GIF) }
     val exportVideo = exportFormat.video
     var videoLoops by remember(ui.doc.output.frames, ui.doc.output.fps) { mutableStateOf(com.subspace.stickerlab.anim.VideoExport.autoLoops(ui.doc)) }
     var savePresetDialog by remember { mutableStateOf(false) }
-    var deletePreset by remember { mutableStateOf<Prefab?>(null) }
     val doc = ui.doc
 
     // color picker (hovering panel) and the eyedropper (tap the image)
@@ -506,6 +506,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             addMotionOpen -> if (moStack != null) closeMotions(true) else addMotionOpen = false
             ui.placing != null -> vm.startPlacing(null)
         }
+    }
+    // from the frame debugger to an element's or an effect's own menu
+    val debugJump: (DebugJump) -> Unit = { to ->
+        vm.pickDebugStep(null)
+        vm.select(to.elementId)
+        val m = to.modId?.let { doc.element(to.elementId)?.mod(it) ?: doc.camera.mod(it) }
+        if (m != null) com.subspace.stickerlab.ui.common.Folds.set("fx/${to.elementId}/${m.id}", true)
+        tab = when { m == null -> EditorTab.ELEMENT; m.type == com.subspace.stickerlab.data.EffectType.BEND && hasBones -> EditorTab.BONES; else -> EditorTab.EFFECTS }
     }
     val propHost = remember(doc) {
         object : PropHost {
@@ -1017,7 +1025,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                 if (landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 4.dp))
                                 when (layersMode) {
                                     1 -> DepthMenu(ui, vm)
-                                    3 -> FrameDebugMenu(ui, vm, indexState)
+                                    3 -> FrameDebugMenu(ui, vm, indexState, debugJump)
                                     2 -> TimelineMenu(ui, vm, indexState, slots, onTiming = { curveFor = it })
                                     else -> HierarchyMenu(
                                         ui, vm, imageThumbs, slots,
@@ -1078,12 +1086,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                     1 -> AnchorMenu(ui, vm, slots[ClipKind.ANCHOR].orEmpty(), onPlace = vm::startPlacing)
                                     2 -> GlobalMenu(ui, vm, imageThumbs, openPathColor, importMedia)
                                     else -> PrefabMenu(
-                                        prefabs, thumbs, ui.selected?.name,
-                                        onNeedThumbs = { if (ui.loaded) vm.requestThumbs(it) },
-                                        onApply = vm::applyPrefab,
-                                        onDelete = { deletePreset = it },
-                                        columns = prefs.pickerColumns,
-                                        onColumns = { c -> vm.appPrefs.update { it.copy(pickerColumns = c) } },
+                                        prefabs,
+                                        onOpen = vm::openPrefabMenu,
                                         onSave = { savePresetDialog = true },
                                         onSaveNodes = {
                                             val sel = ui.selected
@@ -1100,6 +1104,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                     vm.appPrefs.update { it.copy(defaultOutput = doc.output) }
                                     vm.showMessage("New projects start with these output settings")
                                 },
+                                onDuplicate = { duplicating = true },
                             )
                         }
                         com.subspace.stickerlab.ui.common.Folds.scope = null
@@ -1462,6 +1467,27 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 )
                 androidx.activity.compose.BackHandler(enabled = particlesOpen) { vm.closeParticleMenu(keep = false) }
             }
+            // the frame debugger: the step picked, shown in the preview, and its details
+            run {
+                val step by vm.debugStep.collectAsStateWithLifecycle()
+                val trace by vm.frameTrace.collectAsStateWithLifecycle()
+                val on = step != null && tab == EditorTab.LAYERS && layersMode == 3
+                LaunchedEffect(tab, layersMode) { if (tab != EditorTab.LAYERS || layersMode != 3) vm.pickDebugStep(null) }
+                HoverPanel(
+                    visible = on && trace != null, onClose = { vm.pickDebugStep(null) }, modifier = panelPlace, maxContentHeight = 240.dp,
+                    header = { Text("Step ${step ?: ""}: " + (trace?.steps?.getOrNull((step ?: 0) - 1)?.let { nameOf(doc, it.from ?: it.row) } ?: ""), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f)) },
+                ) { trace?.let { t -> step?.let { DebugStepDetails(doc, t, it, DebugLook(prefs.debugHidden), vm, { v -> vm.debugView.value = v.ordinal }, debugJump) } } }
+                BackHandler(enabled = on) { vm.pickDebugStep(null) }
+            }
+            // the menu of the prefabs of one kind (try, ✓ keeps, ✕ puts back)
+            run {
+                val prefabKind by vm.prefabMenu.collectAsStateWithLifecycle()
+                PrefabAddPanel(
+                    vm, prefabKind, prefs.pickerColumns, columnsSetter, panelPlace, height = addMenuHeight, onHeight = dockOnHeight,
+                    edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
+                )
+                androidx.activity.compose.BackHandler(enabled = prefabKind != null) { vm.closePrefabMenu(keep = false) }
+            }
             // the particle shape / trail texture menu (try, ✓ keeps, ✕ puts back)
             run {
                 val shapeTab by vm.shapeMenu.collectAsStateWithLifecycle()
@@ -1538,6 +1564,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     textureEditor?.let { TextureEditorHost(it, ui, vm, prefs) { textureEditor = null } }
     }
 
+    if (duplicating) DuplicateProjectDialog(ui.title, vm) { duplicating = false }
     if (saveDialog) {
         val o = doc.output
         val opaque = !o.transparent || (doc.backdrop.on && doc.backdrop.place == PatternPlace.BEHIND && doc.backdrop.opacity >= 1f)
@@ -1616,6 +1643,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         }, Modifier.weight(1f), enabled = last != null && !ui.snapping, contentPadding = pads) {
                             Icon(Icons.Filled.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Share last", fontSize = 13.sp, maxLines = 1)
                         }
+                    }
+                    TextButton({ saveDialog = false; duplicating = true }, Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Save project as duplicate…", fontSize = 13.sp, maxLines = 1)
                     }
                     // (the message about it is behind this window)
                     val before = remember { ui.exportedUri }
@@ -1697,6 +1727,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
         var name by remember { mutableStateOf(ui.selected?.name.orEmpty()) }
         var whole by remember { mutableStateOf(ui.selected == null) }
         var saveBackdrop by remember { mutableStateOf(false) }
+        var about by remember { mutableStateOf("") }
+        var tags by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { savePresetDialog = false },
             title = { Text("Save as prefab") },
@@ -1721,20 +1753,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     )
                     Text("Images become placeholders: your image fills them when the prefab is used.", style = MaterialTheme.typography.bodySmall)
                     com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, label = { Text("Name") })
+                    PrefabNotes(about, { about = it }, tags, { tags = it }, prefabs)
                 }
             },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = { vm.savePrefab(name, whole, saveBackdrop); savePresetDialog = false }) { Text("Save") }
+                TextButton(enabled = name.isNotBlank(), onClick = { vm.savePrefab(name, whole, saveBackdrop, about.trim(), Prefab.tagsOf(tags)); savePresetDialog = false }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { savePresetDialog = false }) { Text("Cancel") } },
-        )
-    }
-    deletePreset?.let { p ->
-        AlertDialog(
-            onDismissRequest = { deletePreset = null },
-            title = { Text("Delete prefab \"${p.name}\"?") },
-            confirmButton = { TextButton(onClick = { vm.deletePrefab(p); deletePreset = null }, colors = DangerText()) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { deletePreset = null }) { Text("Cancel") } },
         )
     }
 }

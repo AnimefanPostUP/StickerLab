@@ -1312,6 +1312,11 @@ class FrameRenderer(
         val oc = Canvas(into)
         oc.drawColor(0, PorterDuff.Mode.CLEAR)
         wantDepth = into === scene && DepthFx.wanted(camFx)
+        val trace = FrameTrace.now.get()
+        // (the frame itself, or the whole scene once more for an effect)
+        val traced = if (trace == null || trace.steps.isEmpty() && trace.root.children.isEmpty()) null else trace.begin(FrameTrace.Kind.SCENE, null, time = t)
+        trace?.onto(into, if (into === scene) RectF(over.toFloat(), over.toFloat(), (over + inner).toFloat(), (over + inner).toFloat()) else RectF(0f, 0f, into.width.toFloat(), into.height.toFloat()))
+        try {
         val ev = drawScene(oc, src, doc, t, cameraView, gpu = false, target = into.takeIf { it.width == size && it.height == size })
         shrinkRoom()
         if (into === scene) {
@@ -1329,6 +1334,7 @@ class FrameRenderer(
             fc.drawColor(0, PorterDuff.Mode.CLEAR)
             fc.drawBitmap(scene, -over.toFloat(), -over.toFloat(), null)
         }
+        } finally { traced?.let { trace?.end(it) } }
         }
     }
 
@@ -1456,7 +1462,7 @@ class FrameRenderer(
                 r.wantDepth = true
                 r.bare = id
                 val sf = surface(size)
-                r.drawScene(sf.canvas, ev.source, ev.base, scope.time, scope.filmed, gpu, until = if (below) id else null)
+                FrameTrace.now.get().part(FrameTrace.Kind.DEPTH, null) { r.drawScene(sf.canvas, ev.source, ev.base, scope.time, scope.filmed, gpu, until = if (below) id else null) }
                 sf.finish()
                 r.shrinkRoom()
                 r.depthLayer?.first.also { r.depthLayer = null }
@@ -1861,7 +1867,11 @@ class FrameRenderer(
     private fun drawBelow(ev: SceneEval, id: String?, cameraView: Boolean, gpu: Boolean): Layer {
         val bmp = if (gpu) null else Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val sf: Surface = if (bmp == null) nodes.surface(size, size) else BitmapSurface(bmp)
-        drawScene(sf.canvas, ev.source, ev.base, ev.t, cameraView, gpu, until = id)
+        val trace = FrameTrace.now.get()
+        trace.part(FrameTrace.Kind.SCENE, null, time = ev.t) {
+            if (bmp != null) trace?.onto(bmp, RectF(0f, 0f, size.toFloat(), size.toFloat()))
+            drawScene(sf.canvas, ev.source, ev.base, ev.t, cameraView, gpu, until = id)
+        }
         return sf.finish()
     }
 
@@ -1902,7 +1912,7 @@ class FrameRenderer(
         val view = if (cameraView) ev0.grabView(el.id) else null
         bgView = if (filmedWithRoom(el)) view else null
         bgViewParticles = el.kind == ElementKind.PARTICLES
-        val got = try { drawElementNow(ev, only, ev.t, gpu) } finally { bgView = null; shrinkRoom() }
+        val got = try { FrameTrace.now.get().part(FrameTrace.Kind.GRAB, el.id, time = ev.t) { drawElementNow(ev, only, ev.t, gpu) } } finally { bgView = null; shrinkRoom() }
         val (layer, pad) = got ?: return null
         return wrap(ev, st, layer, pad)
     }
@@ -2187,6 +2197,12 @@ class FrameRenderer(
             Effects.debugFx.set(null)
         }
         return out to times
+    }
+
+    /** Frame [index] of [frames] drawn as [debugRender] does, with all that happens written into [trace]; the frame. */
+    fun traceRender(src: ImageSource, doc: AnimDoc, index: Int, frames: Int, cameraView: Boolean, trace: FrameTrace): Bitmap {
+        FrameTrace.now.set(trace)
+        try { return debugRender(src, doc, index, frames, null, cameraView).first.also { trace.end(trace.root) } } finally { FrameTrace.now.set(null) }
     }
 
     /**
@@ -2529,10 +2545,11 @@ class FrameRenderer(
             }
             val surface: Surface = if (cpu == null) nodes.surface(edge, edge) else BitmapSurface(cpu.first.also { it.eraseColor(0) })
             surface.canvas.translate(o, o)
+            if (cpu != null) FrameTrace.now.get()?.onto(cpu.first, RectF(o, o, o + s, o + s))
             fun put(c: Canvas, at: SceneEval, items: List<DrawItem>, tt: Float, keep: Boolean) = items.forEachIndexed { i, it -> drawItem(c, at, it, tt, gpu, keep, below = i > 0) }
             put(surface.canvas, ev, g.items, t, true)
             val base = surface.finish()
-            if (active.isEmpty()) return base to o
+            if (active.isEmpty()) { FrameTrace.now.get()?.base(base, RectF(o, o, o + s, o + s)); return base to o }
             fun pt(p: PointF) = PointF(p.x + o, p.y + o)
             val own = g.own
             val lb = RectF(g.box).apply { offset(o, o) }
@@ -2541,6 +2558,7 @@ class FrameRenderer(
                 anchor = { ref -> ev.refWorld(own.el, ref)?.let(::pt) },
                 // the same elements at another moment
                 drawBase = { tt, c, paint ->
+                    FrameTrace.now.get()?.again(tt)
                     val then = if (ev.warped) ev.sub(tt) else evalAt(ev.base, ev.source, tt, ev)
                     val n = c.saveLayer(null, paint)
                     c.translate(o, o)
@@ -2572,14 +2590,30 @@ class FrameRenderer(
         val st = item.st
         val s = size.toFloat()
         // before the element is drawn: its mask uses the same effect renderer as its layer
+        val trace = FrameTrace.now.get()
         if (item.group != null) {
-            if (below) cutBelow(oc, ev, item, t, gpu)
+            if (below) trace.part(FrameTrace.Kind.CUT, st.el.id) { cutBelow(oc, ev, item, t, gpu) }
             // (its members by the scene as a whole: each knows its own time)
-            val (drawn, pad) = FramePerf.time("group ${st.el.name}") { drawGroup(ev, item, t, gpu) }
-            drawItem(oc, ev, item, drawn, pad, t, gpu)
+            trace.part(FrameTrace.Kind.GROUP, st.el.id, item.group.group.step, item.t, { trace?.put(it, item.blend.label, item.alpha / 255f) }) {
+                val (drawn, pad) = FramePerf.time("group ${st.el.name}") { drawGroup(ev, item, t, gpu) }
+                drawItem(oc, ev, item, drawn, pad, t, gpu)
+            }
             return
         }
-        if (below) { cutBelow(oc, ev, item, t, gpu); cutForLens(oc, ev, item, t, gpu) }
+        if (below) trace.part(FrameTrace.Kind.CUT, st.el.id) { cutBelow(oc, ev, item, t, gpu); cutForLens(oc, ev, item, t, gpu) }
+        trace.part(FrameTrace.Kind.ELEMENT, st.el.id, null, item.t, { trace?.put(it, item.blend.label, item.alpha / 255f) }) { drawAlone(oc, ev, item, t, gpu, keep) }
+    }
+
+    /** What the frame debugger's [FrameTrace] (if one is written) notes as a part of the picture: all that [block] draws; [then] when it is done. */
+    private inline fun <T> FrameTrace?.part(kind: FrameTrace.Kind, id: String?, step: com.subspace.stickerlab.data.RenderStep? = null, time: Float? = null, then: (FrameTrace.Node) -> Unit = {}, block: () -> T): T {
+        if (this == null) return block()
+        val n = begin(kind, id, step, time)
+        try { return block() } finally { end(n, dropEmpty = kind != FrameTrace.Kind.ELEMENT); then(n) }
+    }
+
+    /** [item], a single element, drawn and put into [oc]. */
+    private fun drawAlone(oc: Canvas, ev: SceneEval, item: DrawItem, t: Float, gpu: Boolean, keep: Boolean) {
+        val st = item.st
         val direct = filmedDirect(st, item.view)
         bgView = if (filmedWithRoom(st.el)) item.room ?: item.view else null
         bgViewParticles = st.el.kind == ElementKind.PARTICLES
@@ -2596,10 +2630,10 @@ class FrameRenderer(
     private fun depthOut(dc: Canvas, ev: SceneEval, item: DrawItem, t: Float, gpu: Boolean) {
         val st = item.st
         val s = size.toFloat()
-        for (d in DepthOut.of(st.el)) {
+        for (d in DepthOut.of(st.el)) FrameTrace.now.get().part(FrameTrace.Kind.DEPTH, st.el.id) {
             bgView = if (filmedWithRoom(st.el)) item.view else null
             bgViewParticles = st.el.kind == ElementKind.PARTICLES
-            val (layer, pad) = (try { drawElementNow(ev, st.drawnAs(d.el), t, gpu) } finally { bgView = null }) ?: continue
+            val (layer, pad) = (try { drawElementNow(ev, st.drawnAs(d.el), t, gpu) } finally { bgView = null }) ?: return@part
             depthPaint.alpha = item.alpha
             depthPaint.colorFilter = if (d.added) DepthOut.addedTo(item.depth) else null
             val n = dc.save()
@@ -3019,7 +3053,7 @@ class FrameRenderer(
             }
             else -> ShaderLayer(null)
         }
-        if (active.isEmpty()) return base to o
+        if (active.isEmpty()) { FrameTrace.now.get()?.base(base, RectF(o, o, o + s, o + s)); return base to o }
         val global = el.kind == ElementKind.PARTICLES
         val sysCenter = MatrixMath.map(st.world, 0f, 0f)
         // a background fills the frame: its effects work on the whole frame
@@ -3049,7 +3083,7 @@ class FrameRenderer(
             boneSettings = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.EffectType.BEND }
                 ?.let { floatArrayOf(it.p("amount"), it.p("stiffness"), it.p("spring"), if (it.p("limits") > 0.5f) it.p("limit") / 100f else -1f) }
                 ?: floatArrayOf(1f, 0f, 0f, -1f),
-            moveTo = if (el.kind.pictured) { tt -> moveTo(ev, st, tt)?.apply { preTranslate(-o, -o); postTranslate(o, o) } } else null,
+            moveTo = if (el.kind.pictured) { tt -> FrameTrace.now.get()?.again(tt); moveTo(ev, st, tt)?.apply { preTranslate(-o, -o); postTranslate(o, o) } } else null,
             frame = RectF(o, o, o + s, o + s),
             // seen through a moving / zooming camera: what it sees (layer pixels)
             view = if (isBg || (camRoom > 0 && el.kind.pictured)) bgView?.let { v -> RectF(0f, 0f, s, s).also { MatrixMath.inverse(v).mapRect(it); it.offset(o, o) } } else null,
@@ -3470,6 +3504,7 @@ class FrameRenderer(
     }
 
     private fun drawBase(doc: AnimDoc, id: String, tt: Float, c: Canvas, paint: Paint, ev: SceneEval) {
+        FrameTrace.now.get()?.again(tt)
         val e2 = evalAt(doc, ev.source, tt, ev)
         val st = e2.state(id) ?: return
         // the layer is drawn shifted by the current roll (wrap) offset, so a ghost only moves by the

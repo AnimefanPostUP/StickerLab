@@ -2,6 +2,7 @@ package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.SportsBaseball
 import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.Edit
@@ -1626,7 +1627,7 @@ private val FREE_FPS_TRACK = com.subspace.stickerlab.ui.common.timelineTrack(Out
 private val DELAY_TRACK = com.subspace.stickerlab.ui.common.timelineTrack(0f..(OutputSettings.MAX_DELAY_CS - OutputSettings.MIN_DELAY_CS).toFloat())
 
 @Composable
-fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDefault: () -> Unit) {
+fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDefault: () -> Unit, onDuplicate: () -> Unit = {}) {
     val o = doc.output
     val set: (OutputSettings.() -> OutputSettings) -> Unit = { f -> vm.update { it.copy(output = it.output.f()) } }
     val commit = vm::commit
@@ -1770,7 +1771,12 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
     CompactSlider("Colors", o.colors.toFloat(), 16f..256f, DEF_OUTPUT.colors.toFloat(), { v -> set { copy(colors = v.roundToInt()) } }, commit, "%.0f", icon = Icons.Filled.Palette, track = Tracks.Levels)
     CompactToggle("Dither (smoother gradients, larger file)", o.dither) { v -> vm.edit { it.copy(output = it.output.copy(dither = v)) } }
     }
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
+        FilledTonalButton(onClick = onDuplicate, modifier = Modifier.height(34.dp)) {
+            Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Save as duplicate", fontSize = 12.sp)
+        }
         FilledTonalButton(onClick = onMakeDefault, modifier = Modifier.height(34.dp)) {
             Icon(Icons.Filled.SettingsBackupRestore, null, Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))

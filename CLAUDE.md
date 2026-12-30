@@ -34,5 +34,5 @@
   - Nodes: **Effects**, **Motions** (before: … stack), **Grab write** / **Grab read** (Grab pass / texture), **Wire joint** (Joint).
 - A **HoverPanel** is a panel that slides in over the bottom of the screen
   (`ui/common/HoverPanel.kt`). The ones to pick effects, motions, particles and shapes from
-  (`addEffectOpen` / `addMotionOpen` in `EditorScreen.kt`, `ParticleAddPanel`, `ParticleShapePanel`,
+  (`addEffectOpen` / `addMotionOpen` in `EditorScreen.kt`, `ParticleAddPanel`, `PrefabAddPanel`, `ParticleShapePanel`,
   `ShapeBrowserPanel`) are called a **Selector HoverPanel**.

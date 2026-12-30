@@ -985,6 +985,9 @@ object EffectSpecs {
                 hidden("cutTrail", 0f, 9999f, 0f, ParamKind.INT),
                 hidden("cutShape", 0f, 9999f, 6f, ParamKind.INT),
                 f("cutSize", "Shape size", 0.2f, 1.5f, 0.9f, TrackHint.WIDTH).copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
+                f("sparkAmount", "Amount of sparkles", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { com.subspace.stickerlab.anim.BgPicks.hasSparkles(it("style").toInt()) }),
+                ch("sparkShape", "Sparkle shape", 0, *com.subspace.stickerlab.anim.BgPicks.SPARKLES)
+                    .copy(visible = { com.subspace.stickerlab.anim.BgPicks.hasSparkles(it("style").toInt()) && ParamPick.of(it("dotShape")) == null }),
                 *(ShapePicks.dots { com.subspace.stickerlab.anim.BgPicks.hasDots(it("style").toInt()) } +
                     ShapePicks.lines { com.subspace.stickerlab.anim.BgPicks.hasLines(it("style").toInt()) }).toTypedArray(),
                 f("cutTurn", "Shape turn", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°").copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),

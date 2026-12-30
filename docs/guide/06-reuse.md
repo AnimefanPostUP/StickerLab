@@ -52,7 +52,7 @@ Both are in **Library › Globals**.
 <img src="screens/prefabs.jpg" width="300">
 
 Prefabs are saved pieces you can drop into any project. Their thumbnails play with **your own
-sticker**. The icon row switches between:
+sticker**. **Library › Prefabs** has a button for each kind; it opens that kind's menu:
 
 | Kind | What happens when you pick one |
 |---|---|
@@ -63,7 +63,11 @@ sticker**. The icon row switches between:
 | **Backgrounds** | Restyles the selected background, or adds one at the bottom |
 | **Node effects** | A node graph, added to the selected element |
 
-**+ Save** stores the selected element with its content, or the whole scene. Images in it
+In the menu, tap a prefab to **try** it in the scene (orange). Tap it again or ✓ to keep it, ✕ to go back to what you had. The search looks
+through names, tags and descriptions, the star makes the one being tried a favorite. **Hold** a prefab of your own to rename it, describe it,
+give it **tags** (each tag gets a page in the menu) or delete it; a ready-made one can be copied first.
+
+**+ Save as prefab** stores the selected element with its content, or the whole scene. Images in it
 become placeholders, so the prefab works with any image.
 
 ## Copy, paste and link anywhere

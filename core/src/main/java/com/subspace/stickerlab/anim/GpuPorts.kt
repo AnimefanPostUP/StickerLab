@@ -243,7 +243,7 @@ float flow(float x, float y, float p, float dx, float dy, float s, int oct) {
 """
 
     /** The dots and lines of [BgStyles] ([BgStyles.dotAt] and on) as they are; or [shape]: as a particle shape, [trail]: as a trail texture. */
-    private fun looks(shape: Boolean, trail: Boolean) =
+    private fun looks(shape: Boolean, trail: Boolean) = "const float DOTS_SHAPED = ${if (shape) "1.0" else "0.0"};\n" +
         (if (shape) ShapeField.AGSL_SHAPE + "float dotAt(float x, float y, float r) { return r + ownCell(x, y, r); }\n"
         else "float dotAt(float x, float y, float r) { return len(x, y); }\n") + """
 float dotD(float x, float y, float r) { return dotAt(fr(x) - 0.5, fr(y) - 0.5, r); }
@@ -365,7 +365,7 @@ half4 main(float2 q) {
     fun shader(
         style: Int, cx: Float, cy: Float, unit: Float, t: Float, speed: Int,
         scale: Float, angle: Float, detail: Float, soft: Float, seed: Int, c1: Int, c2: Int, c3: Int,
-        shape: Int? = null, trail: Int? = null, wide: Float = 1f,
+        shape: Int? = null, trail: Int? = null, wide: Float = 1f, sparks: FloatArray? = null,
     ): RuntimeShader? {
         val src = (if (shape == null && trail == null) sources[style] else pickedSource(style, shape != null, trail != null)) ?: return null
         val st = BgStyles.get(style)
@@ -373,6 +373,7 @@ half4 main(float2 q) {
         val rad = Math.toRadians(angle.toDouble())
         return GpuPorts.make("background ${st.name}", src) {
             if (shape != null) ShapeField.setShape(this, shape)
+            if (BgPicks.hasSparkles(style)) setFloatUniform("exSparks", sparks?.get(0) ?: 1f, sparks?.get(1) ?: 0f)
             if (trail != null) { ShapeField.setTrail(this, trail); setFloatUniform("trailWide", wide) }
             setFloatUniform("center", cx, cy)
             // cells across the frame's short side: 12 (small) … 1 (large), as in renderInto
