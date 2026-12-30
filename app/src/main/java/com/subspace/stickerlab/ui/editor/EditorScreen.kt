@@ -522,6 +522,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             override fun input(path: String) = doc.globals.any { it.path == path }
             override fun driven(path: String) = doc.drivers.any { it.path == path && it.on }
             override fun rotate(path: String) { rotatePath = path }
+            // (reads the playhead only for a value that has a curve: only those are drawn again with every frame)
+            override fun output(path: String) = if (!driven(path)) null else com.subspace.stickerlab.data.Drivers.output(doc, path, indexState.value / doc.output.frames.coerceAtLeast(1).toFloat())
             override fun range(path: String) = doc.ranges.lastOrNull { it.path == path }?.let { minOf(it.min, it.max)..maxOf(it.max, it.min + 1e-3f) }
             override fun step(path: String) = doc.stepOf(path)?.takeIf { com.subspace.stickerlab.data.Variables.boundTo(doc, path) == null }
             override fun extras(path: String) = menuExtras(doc, path, vm)

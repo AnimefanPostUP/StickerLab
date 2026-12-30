@@ -1409,6 +1409,81 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         pickSeveral(false)
     }
 
+    /** Elements [ids] with what is in them onto the clipboard, to paste here or in another project. */
+    fun copyElements(ids: Set<String>) {
+        val e = com.subspace.stickerlab.data.ElementClips.copy(_ui.value.doc, ids, projectId) ?: return showMessage("Nothing to copy")
+        clipboard.put(e)
+        showMessage("Copied: ${e.label}")
+    }
+
+    /** The same, and they go from here. */
+    fun cutElements(ids: Set<String>) {
+        copyElements(ids)
+        val roots = com.subspace.stickerlab.data.ElementClips.roots(_ui.value.doc, ids)
+        asOne { roots.forEach { deleteElement(it.id, withContent = true) } }
+        pickSeveral(false)
+    }
+
+    /** The elements copied in [e] pasted right in front of the selected one, or [into] it; they are selected then. */
+    fun pasteElements(e: ClipEntry, into: Boolean = false) {
+        val from = LabStore.dir(ctx, e.projectId); val to = dir ?: return
+        val names = e.elements.filter { it.isImage && it.image.isNotEmpty() }.map { it.image }.toSet()
+        if (e.projectId == projectId || names.isEmpty()) { putPasted(e, into); if (names.isNotEmpty()) bringImages(_ui.value.doc); return }
+        if (_ui.value.importing) return
+        // the pictures of another project come along (there they may have the names of others here)
+        _ui.update { it.copy(importing = true) }
+        viewModelScope.launch {
+            val got = withContext(Dispatchers.IO) {
+                names.mapNotNull { n -> runCatching { LabStore.copyImage(from, n, to)?.let { m -> Triple(n, m, LabStore.loadImage(to, m)) } }.getOrNull() }
+            }
+            if (got.isNotEmpty()) withContext(renderThread) { setImages(images + got.associate { it.second to it.third }) }
+            _ui.update { it.copy(importing = false) }
+            val now = got.associate { it.first to it.second }
+            putPasted(e.copy(elements = e.elements.map { x -> if (x.image !in names || !x.isImage) x else now[x.image]?.let { x.copy(image = it) } ?: x.copy(image = "", placeholder = true) }), into)
+            if (now.size < names.size) showMessage("Pasted ${e.label}, but ${names.size - now.size} of its pictures are gone")
+        }
+    }
+
+    private fun putPasted(e: ClipEntry, into: Boolean) {
+        val sel = _ui.value.selected?.id?.takeIf { it != AnimDoc.CAMERA_ID }
+        val (doc, ids) = com.subspace.stickerlab.data.ElementClips.paste(_ui.value.doc, e, sel, into)
+        if (ids.isEmpty()) return
+        edit { com.subspace.stickerlab.data.Migration.upgrade(doc) }
+        _ui.update { it.copy(picked = null) }
+        select(ids.last())
+        if (ids.size > 1) _ui.update { it.copy(picked = ids) }
+        updateSourceImage()
+        showMessage("Pasted ${e.label}")
+    }
+
+    /** Elements [ids] into a new folder where the frontmost of them is; they stay where they are on screen. */
+    fun folderOf(ids: Set<String>) {
+        val roots = com.subspace.stickerlab.data.ElementClips.roots(_ui.value.doc, ids).ifEmpty { return }
+        val top = roots.last()
+        val fo = Element(id = Ids.new("fo"), name = "Folder", kind = ElementKind.FOLDER, parentId = top.parentId, parentBone = top.parentBone).withZ(top.z)
+        asOne {
+            edit { d -> d.copy(elements = d.elements.flatMap { if (it.id == top.id) listOf(it) + com.subspace.stickerlab.data.NewElements.named(d, listOf(fo)) else listOf(it) }) }
+            roots.forEach { setParent(it.id, fo.id) }
+        }
+        pickSeveral(false); select(fo.id)
+    }
+
+    /** The effects or the motion copied in [e] onto each of [ids], as one step: effects are added, the motion takes the place of theirs. */
+    fun pasteOnto(e: ClipEntry, ids: Set<String>) {
+        asOne { ids.forEach { if (e.kind == ClipKind.EFFECT) pasteEffectsAsNew(e, it) else paste(e, Props.motionAll(it)) } }
+        showMessage("Pasted ${e.label}" + if (ids.size > 1) " onto ${ids.size} elements" else "")
+    }
+
+    fun showElements(ids: Set<String>, on: Boolean) = edit { d -> ids.fold(d) { a, id -> a.updateElement(id) { it.copy(visible = on) } } }
+
+    fun deleteElements(ids: Set<String>, withContent: Boolean) {
+        asOne { ids.forEach { deleteElement(it, withContent) } }
+        pickSeveral(false)
+    }
+
+    /** Folds or unfolds every element that has something in it. */
+    fun foldAll(on: Boolean) = edit { d -> d.copy(elements = d.elements.map { e -> if (e.collapsed != on && d.siblings(e.id).isNotEmpty()) e.copy(collapsed = on) else e }) }
+
     /** The effects [refs] deleted, each from its element. */
     fun deleteEffects(refs: List<com.subspace.stickerlab.data.EffectRef>) = edit { d ->
         Links.prune(refs.fold(d) { a, r -> a.updateElement(r.element) { e -> e.copy(mods = e.mods.filter { it.id != r.effect }) } })
@@ -1595,7 +1670,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setFieldRange(path: String, min: Float?, max: Float?, live: Boolean = false) {
         val g: (AnimDoc) -> AnimDoc = { d ->
             val rest = d.ranges.filter { it.path != path }
-            d.copy(ranges = if (min == null || max == null) rest else rest + com.subspace.stickerlab.data.FieldRange(path, min, max))
+            d.copy(ranges = if (min == null || max == null) rest else rest + com.subspace.stickerlab.data.FieldRange(path, min, max, curve = true))
         }
         if (live) update(g) else edit(g)
     }
@@ -4699,7 +4774,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 edit { it.updateElement(elId) { el -> el.copy(particles = e.particles, particleColors = e.particleColors, particleLayers = e.particleLayers) } }
             }
             ClipKind.LINK -> pasteLink(e, path)
-            ClipKind.CURVE -> {}
+            ClipKind.CURVE, ClipKind.ELEMENT -> {}
             ClipKind.VALUE_CURVE -> pasteDriver(e, path, linked = false)
         }
         if (d != _ui.value.doc) showMessage("Pasted ${e.label}")

@@ -86,6 +86,41 @@ class FakeMotionTest {
     }
 
     @Test
+    fun bonesBendBackInAPanning() {
+        fun tip(x: Float, y: Float = 0f, grid: Boolean = false): android.graphics.PointF {
+            val d0 = doc(ElementKind.FAKE_MOTION, moving = false)
+            val star = d0.elements[1].let { if (grid) it.copy(mods = it.mods.map { m -> m.copy(params = m.params + ("grid" to 1f)) }) else it }
+            return ev(d0.copy(elements = listOf(d0.elements[0].copy(fake = com.subspace.stickerlab.data.FakeMotionSettings(panX = x, panY = y)), star)), 0.3f).anchorWorld("a")!!.let { android.graphics.PointF(it.x, it.y) }
+        }
+        for (grid in listOf(false, true)) {
+            val rest = tip(0f, grid = grid); val right = tip(1f, grid = grid); val left = tip(-1f, grid = grid)
+            // the bone (30 px, upward) trails behind, the other way for the other way; more for more
+            assertTrue(right.x < rest.x - 3f); assertEquals(rest.x - right.x, left.x - rest.x, 0.5f)
+            assertTrue(tip(0.3f, grid = grid).x.let { it < rest.x - 0.5f && it > right.x })
+        }
+    }
+
+    /** A curve on the panning: it comes and goes, and the bones swing with it. */
+    @Test
+    fun bonesSwingWithACurveOnThePanning() {
+        val d0 = doc(ElementKind.FAKE_MOTION, moving = false)
+        val path = com.subspace.stickerlab.data.Props.fake("box", "panX")
+        fun swing(mode: com.subspace.stickerlab.data.DriveMode, ranges: List<com.subspace.stickerlab.data.FieldRange> = emptyList()): Float {
+            val d = d0.copy(
+                elements = listOf(d0.elements[0].copy(fake = com.subspace.stickerlab.data.FakeMotionSettings(panX = 1f)), d0.elements[1]), ranges = ranges,
+                drivers = listOf(com.subspace.stickerlab.data.ValueDriver(path = path, mode = mode)),
+            )
+            val x = (0 until 24).map { ev(d, it / 24f).anchorWorld("a")!!.x }
+            return x.max() - x.min()
+        }
+        val whole = swing(com.subspace.stickerlab.data.DriveMode.INPUT)
+        assertTrue(swing(com.subspace.stickerlab.data.DriveMode.MULTIPLY) > 2f); assertTrue(whole > 2f)
+        // a range of its own holds for the curve too (not in projects that had one before)
+        assertTrue(swing(com.subspace.stickerlab.data.DriveMode.INPUT, listOf(com.subspace.stickerlab.data.FieldRange(path, 0f, 0.2f, curve = true))) < whole * 0.5f)
+        assertEquals(whole, swing(com.subspace.stickerlab.data.DriveMode.INPUT, listOf(com.subspace.stickerlab.data.FieldRange(path, 0f, 0.2f))), 1e-3f)
+    }
+
+    @Test
     fun panningIsFeltByTheContentAndAddsUpWhenNested() {
         val d0 = doc(ElementKind.FAKE_MOTION, moving = false)
         val box = d0.elements[0].copy(fake = com.subspace.stickerlab.data.FakeMotionSettings(panX = 0.5f, panY = -0.25f))

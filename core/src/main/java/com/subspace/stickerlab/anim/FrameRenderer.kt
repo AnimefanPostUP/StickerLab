@@ -71,22 +71,36 @@ object BoneSolver {
         busy.set(true)
         var rough = false
         val sol = try {
-            val worlds = List(Jiggle.N) { k ->
+            val states = List(Jiggle.N) { k ->
                 val tt = k / Jiggle.N.toFloat()
-                (if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev)).state(el.id)?.felt ?: Matrix()
+                (if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev)).state(el.id)
             }
+            val worlds = states.map { it?.felt ?: Matrix() }
+            val drift = driftOf(states)
             val lim = plan.limits(limit)
             val scene = SceneFields.onBones(ev, el) { tt -> if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev) }
             Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, lim, el.forceFields,
-                keyedPhysics?.let { plan.posed(it, ev.s) }, plan.amounts, plan.like, scene?.fields)
+                keyedPhysics?.let { plan.posed(it, ev.s) }, plan.amounts, plan.like, scene?.fields, drift)
                 .let { held(it, el, plan, scene, ev.s, stiff, spring) }
-                .let { sol -> ev.state(el.id)?.let { GridPhysics.extend(sol, it, ev.base.bones(el.id) ?: m, amount, plan, lim, worlds, ev.s, if (ev.quick) ({ rough = true }) else null) } ?: sol }
+                .let { sol -> ev.state(el.id)?.let { GridPhysics.extend(sol, it, ev.base.bones(el.id) ?: m, amount, plan, lim, worlds, ev.s, if (ev.quick) ({ rough = true }) else null, drift) } ?: sol }
                 .let { if (it.grid == null) it else held(it, el, plan, scene, ev.s, stiff, spring) }
         } finally {
             busy.set(false)
         }
         if (!rough) synchronized(this) { cacheOf(moves)[key] = sol }
         return sol
+    }
+
+    /**
+     * What the drift felt over the loop ([ElementState.pan]) does to the bones, as the acceleration it is like: the air holds them back
+     * ([Jiggle.DRIFT_K]), and when it changes (a curve on the panning) it speeds up or slows down as well. Null = none.
+     */
+    internal fun driftOf(states: List<ElementState?>): List<PointF>? {
+        val n = states.size
+        fun x(k: Int): Float = states[(k + n) % n]?.pan?.x ?: 0f
+        fun y(k: Int): Float = states[(k + n) % n]?.pan?.y ?: 0f
+        if ((0 until n).all { x(it) == 0f && y(it) == 0f }) return null
+        return List(n) { k -> PointF(x(k) * Jiggle.DRIFT_K + (x(k + 1) - x(k - 1)) * n / 2f, y(k) * Jiggle.DRIFT_K + (y(k + 1) - y(k - 1)) * n / 2f) }
     }
 
     /** [sol] with the bones held out of the scene's Colliders. */
@@ -3323,16 +3337,15 @@ class FrameRenderer(
         val keyedPhysics = el.boneSystem.anim.takeIf { it.active && it.physics }
         val key = "${el.id}/$amount/$stiff/$spring/$limit/${el.forceFields.hashCode()}/${keyedPhysics?.hashCode()}/${plan.key}"
         val sol = jiggleCache.getOrPut(key) { SharedWork.solution(moves, ev.source, size, key) {
-            val worlds = List(Jiggle.N) { k ->
-                if (k == 0 && ev.t == 0f) st.felt
-                else evalAt(ev.base, ev.source, k / Jiggle.N.toFloat(), ev).state(el.id)?.felt ?: st.felt
-            }
+            val states = List(Jiggle.N) { k -> if (k == 0 && ev.t == 0f) st else evalAt(ev.base, ev.source, k / Jiggle.N.toFloat(), ev).state(el.id) }
+            val worlds = states.map { it?.felt ?: st.felt }
+            val drift = BoneSolver.driftOf(states)
             val lim = plan.limits(limit)
             val scene = SceneFields.onBones(ev, el) { tt -> if (tt == ev.t) ev else evalAt(ev.base, ev.source, tt, ev) }
             Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, lim, el.forceFields,
-                keyedPhysics?.let { plan.posed(it, s) }, plan.amounts, plan.like, scene?.fields)
+                keyedPhysics?.let { plan.posed(it, s) }, plan.amounts, plan.like, scene?.fields, drift)
                 .let { BoneSolver.held(it, el, plan, scene, s, stiff, spring) }
-                .let { GridPhysics.extend(it, st0, ev.base.bones(el.id), amount, plan, lim, worlds, s) }
+                .let { GridPhysics.extend(it, st0, ev.base.bones(el.id), amount, plan, lim, worlds, s, drift = drift) }
                 .let { if (it.grid == null) it else BoneSolver.held(it, el, plan, scene, s, stiff, spring) }
         } }
         // the keyframes of the bones (Bone Editor › Animate) on top of the solved swing

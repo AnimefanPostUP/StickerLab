@@ -286,6 +286,17 @@ object LabStore {
         return Imported(name, title, gif?.sheet, gif?.seconds ?: 0f)
     }
 
+    /** Picture [name] of project [from] in project [to] too: its name there (a new one unless the same picture is there already); null when it is gone. */
+    fun copyImage(from: File, name: String, to: File): String? {
+        val f = File(from, name).takeIf { it.isFile } ?: File(File(from, REMOVED), name).takeIf { it.isFile } ?: return null
+        val bytes = f.readBytes()
+        to.listFiles { x -> x.name.startsWith("sticker") && x.name.endsWith(".png") && x.length() == f.length() }?.firstOrNull { it.readBytes().contentEquals(bytes) }?.let { return it.name }
+        var n = 2
+        while (File(to, "sticker_$n.png").exists() || File(File(to, REMOVED), "sticker_$n.png").exists()) n++
+        SafeFile.write(File(to, "sticker_$n.png")) { it.write(bytes) }
+        return "sticker_$n.png"
+    }
+
     /** An animated GIF packed into one picture: its frames in a grid ([sheet]), [seconds] long. */
     class GifSheet(val bitmap: Bitmap, val sheet: SpriteSheet, val seconds: Float)
 

@@ -8,7 +8,7 @@ import kotlin.math.floor
 enum class DriveMode(val label: String) {
     /** The value set with the slider × the curve (× [ValueDriver.gain]). */
     MULTIPLY("Multiply"),
-    /** The curve is the value: bottom = the slider's minimum, top = its maximum. */
+    /** The curve is the value: bottom = the slider's minimum, top = its maximum ([Drivers.ends]). */
     INPUT("Input"),
     /** A random value between [ValueDriver.lo] and [ValueDriver.hi], a new one [ValueDriver.values] times per loop. */
     RANDOM("Random"),
@@ -228,6 +228,34 @@ object Drivers {
     private var keptOf: java.lang.ref.WeakReference<AnimDoc>? = null
     private const val MAX_KEPT = 256
 
+    /** What a curve that is the value ([DriveMode.INPUT]) runs from and to: the range set for it, else its usual one. */
+    fun ends(doc: AnimDoc, path: String, spec: ParamSpec? = Props.spec(doc, path)): Pair<Float, Float> =
+        doc.ranges.lastOrNull { it.path == path && it.curve }?.let { minOf(it.min, it.max) to maxOf(it.min, it.max) } ?: if (spec != null) spec.min to spec.max else 0f to 1f
+
+    /** The number a driven value has at a moment, and if that is the slider's own times a curve ([times]) or something in its place. */
+    class Output(val value: Float, val times: Boolean)
+
+    /** What the curve and the random values of the value at [path] make of it at loop time [t]; null = nothing drives it (or each particle has its own). */
+    fun output(doc: AnimDoc, path: String, t: Float): Output? {
+        val curve = curve(doc, path)?.takeIf { it.on }; val random = random(doc, path)?.takeIf { it.on }
+        if (curve == null && random == null) return null
+        if (perParticle(doc, path)?.let { (el, key) -> ParticleSpecs.randomField(el, key) } != null) return null
+        val base = Props.number(doc, path) ?: return null
+        val spec = Props.spec(doc, path); val c = curve?.resolved(doc)?.curve(t) ?: 1f
+        val input = ends(doc, path, spec).let { (a, b) -> a + c * (b - a) }
+        return Output(doc.wholeAt(path, value(base, spec, curve, random, c, input, t)), random == null && curve?.mode == DriveMode.MULTIPLY)
+    }
+
+    /** The driven value: [base] × [curve] (at [c]), [input] in its place, or [random] values with either. */
+    private fun value(base: Float, spec: ParamSpec?, curve: ValueDriver?, random: ValueDriver?, c: Float, input: Float, t: Float): Float {
+        val times = curve == null || curve.mode == DriveMode.MULTIPLY; val by = c * (curve?.gain ?: 1f)
+        return when {
+            random == null -> if (times) base * by else input
+            times -> random.random(t) * by
+            else -> (input + random.random(t) - (random.lo + random.hi) / 2f).let { x -> if (spec != null) x.coerceIn(minOf(minOf(spec.min, input), random.lo, random.hi), maxOf(maxOf(spec.max, input), random.lo, random.hi)) else x }
+        }
+    }
+
     private fun driven(doc: AnimDoc, t: Float): AnimDoc {
         var d = doc.copy(drivers = emptyList())
         var any = false
@@ -243,7 +271,7 @@ object Drivers {
             val c = curve?.resolved(doc)?.curve(t) ?: 1f
             val times = curve == null || curve.mode == DriveMode.MULTIPLY
             val by = c * (curve?.gain ?: 1f)
-            val input = if (spec != null) spec.min + c * (spec.max - spec.min) else c
+            val input = ends(doc, path, spec).let { (a, b) -> a + c * (b - a) }
             // every particle has its own random value: the curve moves the range they come from
             val own = if (curve == null) null else perParticle(doc, path)?.let { (el, key) -> ParticleSpecs.randomField(el, key)?.let { el to it } }
             if (own != null) {
@@ -254,12 +282,7 @@ object Drivers {
                 any = true
                 continue
             }
-            val v = when {
-                random == null -> if (times) base * by else input
-                times -> random.random(t) * by
-                else -> (input + random.random(t) - (random.lo + random.hi) / 2f).let { x -> if (spec != null) x.coerceIn(minOf(spec.min, random.lo, random.hi), maxOf(spec.max, random.lo, random.hi)) else x }
-            }
-            d = Props.setNumber(d, path, doc.wholeAt(path, v))
+            d = Props.setNumber(d, path, doc.wholeAt(path, value(base, spec, curve, random, c, input, t)))
             any = true
         }
         if (any && (d.links.isNotEmpty() || d.elements.any { it.linkedTo != null })) d = Links.apply(d)

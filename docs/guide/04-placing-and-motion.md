@@ -79,6 +79,8 @@ over its life, a random still frame, or looping from its own start.
   shows it all: the band between the two curves, darker where more values come. (A particle setting: every particle has its own value.)
 - **Curve** (switch): animate the value over the loop. **Multiply** scales the slider's value, **Input** takes its place. With Random on
   too, Multiply scales the random values, and with Input they lie around the curve. What is switched off keeps its settings.
+  The number at the slider shows what the curve makes of it right now: with Input in its place, with Multiply in brackets behind it.
+  With a **Range** of its own, an Input curve runs from its minimum to its maximum.
 
 Each of these is a box. The icons in its header choose what **the menus show** with the value's slider: the box icon all of it, those in
 the brackets single parts (range, steps, the curves, distribution…). Yellow = shown there. Without the slider's own icon only the name and

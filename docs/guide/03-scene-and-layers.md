@@ -24,7 +24,8 @@ A project is a **scene**: several elements in a hierarchy, seen through a **came
    - **FX Bundle**: a container of effects and motion that acts on its parent, its content or
      the elements below it (like an adjustment layer).
    - **Fake motion**: its content stays in place but *feels* motion: bones swing, trails and
-     motion blur appear, particles are left behind.
+     motion blur appear, particles are left behind. Its **Panning** is a steady drift: trails and particles stream out behind,
+     bones bend back as in the wind.
    - **Fake time** / **Global time**: its content (or the whole scene) runs on its own time
      curve instead of the normal loop time.
    - **Force fields** (Attract, Push away, Swirl, Wind, Turbulence): move the particles and floppy bones near them.
@@ -58,7 +59,7 @@ Each row is one element. From left to right:
 **Nesting.** An element inside another one moves, turns, scales and fades with it. Moving an
 element into another one keeps it where it is on screen.
 
-**Several elements at once.** Tap the checklist button (above the list, or under the mini hierarchy), then the elements.
+**Several elements at once.** Tap the checklist button above the list (in the mini hierarchy: **…** › *Select several*), then the elements.
 - The bar above the list shows or hides them, switches their effects or motions off and on, duplicates or deletes them.
 - **Element** moves, turns and scales them: **Global** about the middle between them, **Local** each about itself. Dragging one
   on the preview takes the others along.

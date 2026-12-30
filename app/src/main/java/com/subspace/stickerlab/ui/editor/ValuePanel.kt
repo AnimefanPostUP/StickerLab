@@ -581,7 +581,7 @@ private fun CurveMode(path: String, dr0: ValueDriver, random: Boolean, spec: Par
         if (times) Box(Modifier.weight(1.2f)) { CompactSlider("Gain", dr.gain, 0f..4f, 1f, { v -> set(true) { it.copy(gain = v) } }, vm::commit, "×%.2f", track = LabTracks.Speed) }
     }
     val by = dr.curve(t) * dr.gain; val int = spec.kind == ParamKind.INT || path in doc.wholes
-    val input = numberText(doc.wholeAt(path, spec.min + dr.curve(t) * (spec.max - spec.min)), int)
+    val input = numberText(doc.wholeAt(path, Drivers.ends(doc, path, spec).let { (a, b) -> a + dr.curve(t) * (b - a) }), int)
     Text(
         when {
             times && random -> "Now ×" + "%.2f".format(by) + ": it scales the random values."
@@ -619,12 +619,13 @@ private fun CurveLine(path: String, dr0: ValueDriver, spec: ParamSpec, doc: Anim
     if (naming) NameAndCreate(Variables.freeName(doc, VarType.CURVE), "Make global") { name -> vm.driverToVariable(path, name); naming = false }
     if (global != null) Hint("\"${global.name}\" is shared: a change here changes every value curve that uses it.")
     val times = dr.mode == DriveMode.MULTIPLY; val f = spec.format ?: "%.2f"; val base = Props.number(doc, path) ?: spec.default
+    val (lo, hi) = Drivers.ends(doc, path, spec)
     ValueCurveGraph(
-        dr.points, dr.shape, dr.repeats, t - dr.offset, if (times) "×%.2f".format(dr.gain) else f.format(spec.max), if (times) "×0" else f.format(spec.min),
+        dr.points, dr.shape, dr.repeats, t - dr.offset, if (times) "×%.2f".format(dr.gain) else f.format(hi), if (times) "×0" else f.format(lo),
         keys = doc.markers,
         keyX = { k -> ((k - dr.offset) * dr.repeats.coerceAtLeast(1)).let { it - kotlin.math.floor(it) } },
         // what the value is where the curve is at height c (0..1)
-        valueText = { c -> f.format(if (times) base * c * dr.gain else spec.min + c * (spec.max - spec.min)) },
+        valueText = { c -> f.format(if (times) base * c * dr.gain else lo + c * (hi - lo)) },
         onAddMarker = { vm.addMarker() }, onMarker = { id, on -> vm.updateMarker(id) { it.copy(on = on) } },
         onShape = { s -> set(false) { it.copy(shape = s) } }, loop = dr.loop, onLoop = { l -> set(false) { it.copy(loop = l) } },
     ) { pts, live -> set(live) { it.copy(points = pts) } }

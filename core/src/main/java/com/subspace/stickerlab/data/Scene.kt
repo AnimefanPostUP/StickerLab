@@ -181,7 +181,7 @@ data class FakeMotionSettings(
     /**
      * A steady drift its content feels (on top of its motion): frame widths ([panX], + = right)
      * and heights ([panY], + = down) per loop. Motion blur, trails and particles left behind
-     * stream out behind it; nothing moves.
+     * stream out behind it, floppy bones bend back as in the wind; the element stays where it is.
      */
     val panX: Float = 0f,
     val panY: Float = 0f,
@@ -649,10 +649,11 @@ data class GlobalField(
 
 /**
  * A slider's own range instead of its value's usual one (property panel › Range), wherever the
- * value is shown as a slider. Only the slider changes: the value itself is not clamped to it.
+ * value is shown as a slider. The value itself is not clamped to it. [curve]: a curve that is the value ([DriveMode.INPUT]) runs over
+ * it too (off in projects from before that: they stay as they were until the range is set again).
  */
 @Serializable
-data class FieldRange(val path: String, val min: Float, val max: Float)
+data class FieldRange(val path: String, val min: Float, val max: Float, val curve: Boolean = false)
 
 /** The slider of the value at [path] goes in multiples of [step] (property panel › Snap); a number typed in stays as it is. */
 @Serializable

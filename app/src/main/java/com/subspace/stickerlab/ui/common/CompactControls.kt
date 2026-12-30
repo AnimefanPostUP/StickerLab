@@ -375,6 +375,8 @@ interface PropHost {
     fun input(path: String): Boolean = false
     /** True when [path] is driven over time by a curve: marked with ∿. */
     fun driven(path: String): Boolean = false
+    /** What its curve (or random values) makes of the value at [path] right now; null = nothing does. Follows the playhead. */
+    fun output(path: String): com.subspace.stickerlab.data.Drivers.Output? = null
     /** Opens the rotation panel (dial, snapping, steps) for the angle at [path]. */
     fun rotate(path: String) {}
     /** The slider's own range for [path] (property panel › Range); null = the value's usual range. */
@@ -398,6 +400,17 @@ private fun inSteps(path: String?, range: ClosedFloatingPointRange<Float>, onCha
 }
 
 val LocalPropHost = compositionLocalOf<PropHost?> { null }
+
+/** [value] as [text] says it; with a curve what that makes of it now: in its place, or in brackets when it is the value times the curve. */
+@Composable
+internal fun withOutput(path: String?, value: Float, text: (Float) -> String): String {
+    val o = path?.let { LocalPropHost.current?.output(it) } ?: return text(value)
+    return if (o.times) text(value) + " (" + text(o.value) + ")" else text(o.value)
+}
+
+/** The range set for the value at [path] (property panel › Range); null = its usual one. */
+@Composable
+private fun setRange(path: String?): ClosedFloatingPointRange<Float>? = path?.let { LocalPropHost.current?.range(it) }
 
 /**
  * One parameter as a slider: a single bar with icon, label and value in it ([SliderLook.compact]), or
@@ -437,7 +450,10 @@ fun CompactSlider(
     whole: Boolean = false,
     /** The color of its bar and picture, as of what the value belongs to; null = its [kind]'s. */
     tint: Color? = null,
+    /** Runs over the range set for [propPath] (property panel › Range), when there is one. */
+    ownRange: Boolean = true,
 ) {
+    val range = (if (ownRange) setRange(propPath) else null) ?: range
     // more of its settings with it: they take the whole width, not half of a row
     val extra = propPath?.let { LocalPropHost.current?.extras(it) }
     if (extra == null) { SliderBar(label, value, range, default, onChange, onCommit, format, icon, track, enabled, onToggle, valueText, propPath, marked, onMark, kind, free, whole, tint); return }
@@ -449,7 +465,7 @@ fun CompactSlider(
             Row(Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(8.dp)).clickable { host?.open(propPath) }.padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon ?: remember(label) { com.subspace.stickerlab.ui.editor.paramIcon("", label) }, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(label, Modifier.padding(start = 4.dp).weight(1f), fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.Medium)
-                Text(valueText?.invoke(value) ?: format.format(value), fontSize = 12.sp, maxLines = 1, color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
+                Text(withOutput(propPath, value) { valueText?.invoke(it) ?: format.format(it) }, fontSize = 12.sp, maxLines = 1, color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
             }
         }
         extra.rows?.invoke()
@@ -557,7 +573,7 @@ private fun SliderBar(
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Text(
-                    valueText?.invoke(value) ?: format.format(value), fontSize = 12.sp, lineHeight = 13.sp, maxLines = 1, fontWeight = FontWeight.Medium,
+                    withOutput(propPath, value) { valueText?.invoke(it) ?: format.format(it) }, fontSize = 12.sp, lineHeight = 13.sp, maxLines = 1, fontWeight = FontWeight.Medium,
                     color = valueColor, textDecoration = if (propPath != null && host != null) TextDecoration.Underline else null, modifier = Modifier.alpha(dim), style = halo,
                 )
             }
@@ -622,7 +638,7 @@ private fun SliderBar(
                     onLongClick = { typing = true },
                 )
                 Text(
-                    valueText?.invoke(value) ?: format.format(value), fontSize = 11.sp, lineHeight = 12.sp, textAlign = TextAlign.End, maxLines = 1,
+                    withOutput(propPath, value) { valueText?.invoke(it) ?: format.format(it) }, fontSize = 11.sp, lineHeight = 12.sp, textAlign = TextAlign.End, maxLines = 1,
                     modifier = valueMod.alpha(dim).padding(start = 6.dp),
                     color = valueColor,
                     textDecoration = if (propPath != null && host != null) TextDecoration.Underline else null,
@@ -655,6 +671,7 @@ fun MiniSlider(
     icon: ImageVector?, valueText: (Float) -> String, propPath: String? = null, modifier: Modifier = Modifier, track: SliderTrack = Tracks.Plain,
 ) {
     val host = LocalPropHost.current
+    val range = setRange(propPath) ?: range
     val c = MaterialTheme.colorScheme
     var typing by remember { mutableStateOf(false) }
     val tap by rememberUpdatedState({ if (propPath != null && host != null) host.open(propPath) else typing = true })
@@ -677,7 +694,7 @@ fun MiniSlider(
             val linked = propPath != null && host?.linked(propPath) == true
             // (on the track's picture and the handle: with a dark or light edge around it)
             Text(
-                valueText(value) + if (propPath != null && host?.driven(propPath) == true) " ∿" else "", maxLines = 1, softWrap = false,
+                withOutput(propPath, value, valueText) + if (propPath != null && host?.driven(propPath) == true) " ∿" else "", maxLines = 1, softWrap = false,
                 color = if (linked) c.tertiary else c.onSurface,
                 style = androidx.compose.ui.text.TextStyle(
                     fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold,

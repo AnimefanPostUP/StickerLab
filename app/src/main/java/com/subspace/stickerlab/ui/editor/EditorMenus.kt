@@ -1090,7 +1090,7 @@ fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Imag
             vm.editSel(live = true) { it.copy(fake = f(it.fake)) }
         CompactSlider("Panning X", fk.panX, -3f..3f, 0f, { v -> setFake { it.copy(panX = v) } }, vm::commit, "%+.2f", propPath = com.subspace.stickerlab.data.Props.fake(el.id, "panX"))
         CompactSlider("Panning Y", fk.panY, -3f..3f, 0f, { v -> setFake { it.copy(panY = v) } }, vm::commit, "%+.2f", propPath = com.subspace.stickerlab.data.Props.fake(el.id, "panY"))
-        Hint("Panning: a steady drift the content feels, in frame widths per loop (+X right, +Y down). Motion blur, trails and particles left behind stream out behind it; nothing moves.")
+        Hint("Panning: a steady drift the content feels, in frame widths per loop (+X right, +Y down). Motion blur, trails and particles left behind stream out behind it, and floppy bones bend back as in the wind; the content stays in place.")
         Hint("Fake motion: give it a motion (Motion tab). Everything inside stays where it is, but feels that motion: Jiggle and floppy bones swing, motion blur and trails smear, particles are left behind as if it moved. The cross on the preview shows the motion felt.")
     }
     if (el.kind == ElementKind.FAKE_TIME) FakeTimeSection(el, doc, vm)

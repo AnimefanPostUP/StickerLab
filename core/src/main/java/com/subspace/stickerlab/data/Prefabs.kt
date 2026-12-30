@@ -55,7 +55,9 @@ object Prefabs {
     fun fresh(p: Prefab): Prefab {
         val map = HashMap<String, String>()
         fun nid(old: String) = map.getOrPut(old) { Ids.new(old.substringBefore('_').ifBlank { "id" }) }
-        p.elements.forEach { e -> nid(e.id); e.mods.forEach { nid(it.id) } }
+        p.elements.forEach { e -> nid(e.id) }
+        // (a linked element has the effect ids of the one it follows: when that one stays outside, they stay)
+        p.elements.forEach { e -> if (e.linkedTo == null || e.linkedTo in map) e.mods.forEach { nid(it.id) } }
         p.anchors.forEach { nid(it.id) }
         fun m(id: String?) = id?.let { map[it] ?: it }
         fun ref(r: AnchorRef) = if (r.mode == AnchorMode.NAMED) r.copy(anchorId = m(r.anchorId) ?: r.anchorId) else r
@@ -67,9 +69,10 @@ object Prefabs {
                 e.copy(
                     id = map.getValue(e.id),
                     parentId = m(e.parentId),
+                    linkedTo = m(e.linkedTo),
                     particleSprite = if (e.particleSprite.isBlank()) "" else m(e.particleSprite)!!,
                     particleEmitter = if (e.particleEmitter.isBlank()) "" else m(e.particleEmitter)!!,
-                    mods = e.mods.map { it.copy(id = map.getValue(it.id), anchor = ref(it.anchor)) },
+                    mods = e.mods.map { it.copy(id = m(it.id)!!, anchor = ref(it.anchor), cutElement = m(it.cutElement)) },
                     motion = mo,
                 )
             },

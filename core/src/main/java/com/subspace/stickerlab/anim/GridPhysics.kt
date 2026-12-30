@@ -643,7 +643,10 @@ object GridPhysics {
     }
 
     /** What drives [m] over the loop, step by step ([GridRun.step]): the element's way ([worlds], local → frame, [s] pixels) and its bones' turns and stretches. */
-    fun drive(m: GridModel, worlds: List<Matrix>, s: Float, amount: Float, angles: Array<FloatArray>, stretch: Array<FloatArray>): FloatArray {
+    fun drive(m: GridModel, worlds: List<Matrix>, s: Float, amount: Float, angles: Array<FloatArray>, stretch: Array<FloatArray>,
+        /** What a felt drift is like at each sample (as for [Jiggle.solveFull]). */
+        drift: List<android.graphics.PointF>? = null,
+    ): FloatArray {
         val n = Jiggle.N; val one = 6 + m.nb * 3; val per = m.steps / n
         val acc = Array(6) { FloatArray(n) }
         if (!m.still) {
@@ -655,7 +658,9 @@ object GridPhysics {
                 val a = w[(k + n - 1) % n]; val c = w[(k + 1) % n]
                 fun dd(i: Int) = (a[i] - 2 * b[i] + c[i]) * n * n * amount
                 for (i in 0 until 3) {
-                    val x = dd(i); val y = dd(3 + i); val most = 400f
+                    // (held back by a drift: as if it sped up that way all the time)
+                    val go = if (i == 2) drift?.get(k) else null
+                    val x = dd(i) + (go?.x ?: 0f) / s * amount; val y = dd(3 + i) + (go?.y ?: 0f) / s * amount; val most = 400f
                     acc[i][k] = ((b[4] * x - b[1] * y) / det).coerceIn(-most, most); acc[3 + i][k] = ((b[0] * y - b[3] * x) / det).coerceIn(-most, most)
                 }
             }
@@ -677,7 +682,7 @@ object GridPhysics {
      * without what changes over the loop. [worlds] = where the element is at each of the [Jiggle.N] samples.
      * [rough] = nobody waits: a net not worked out yet sways as the element's last one did, and [rough] is told.
      */
-    fun extend(sol: JiggleSol, st: ElementState, m: Effect?, amount: Float, plan: BonePlan, limits: List<Pair<Float, Float>?>?, worlds: List<Matrix>, s: Float, rough: (() -> Unit)? = null): JiggleSol {
+    fun extend(sol: JiggleSol, st: ElementState, m: Effect?, amount: Float, plan: BonePlan, limits: List<Pair<Float, Float>?>?, worlds: List<Matrix>, s: Float, rough: (() -> Unit)? = null, drift: List<android.graphics.PointF>? = null): JiggleSol {
         if (m == null) return sol
         val made = modelOf(st, m, plan, s, onlyMade = rough != null)
         if (made == null && (rough == null || !needed(st.el, m) || plan.tree.isEmpty())) return sol
@@ -690,7 +695,7 @@ object GridPhysics {
             val a = plan.angles(keyed, k / n.toFloat()); val e = plan.stretches(keyed, k / n.toFloat())
             for (b in 0 until nb) { angles[b][k] += a[b]; stretch[b][k] += e[b] }
         }
-        val drive = drive(model, worlds, s, amount, angles, stretch)
+        val drive = drive(model, worlds, s, amount, angles, stretch, drift)
         val key = Key(model, IntArray(drive.size) { (drive[it] * if (it % (6 + nb * 3) < 6) 50f else 2000f).roundToInt() })
         // (nets do not wait for each other, only for the same one being worked out already)
         val slot = synchronized(solved) {

@@ -60,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.semantics.semantics
@@ -373,17 +374,16 @@ fun PictureMenu(
 }
 
 /** One entry of a [CategoryMenu]. */
-class CategoryEntry(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null, val onClick: () -> Unit)
+class CategoryEntry(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null, val enabled: Boolean = true, val onClick: () -> Unit)
 
 /**
  * A menu laid out like [BlendMenu]: every category ([title], color, entries) is a vertical column with
  * its colored name and line on top, the columns in two horizontal rows.
  */
 @Composable
-fun CategoryMenu(open: Boolean, onDismiss: () -> Unit, categories: List<Triple<String, Color, List<CategoryEntry>>>, width: androidx.compose.ui.unit.Dp = 340.dp) {
+fun CategoryMenu(open: Boolean, onDismiss: () -> Unit, categories: List<Triple<String, Color, List<CategoryEntry>>>, width: androidx.compose.ui.unit.Dp = 340.dp, perRow: Int = ((categories.size + 1) / 2).coerceAtLeast(1)) {
     DropdownMenu(open, onDismiss, modifier = Modifier.width(width)) {
         Column(Modifier.padding(horizontal = 8.dp)) {
-            val perRow = ((categories.size + 1) / 2).coerceAtLeast(1)
             for (rowCats in categories.chunked(perRow)) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((name, tint, entries) in rowCats) {
@@ -392,7 +392,7 @@ fun CategoryMenu(open: Boolean, onDismiss: () -> Unit, categories: List<Triple<S
                             Box(Modifier.fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(tint))
                             for (e in entries) Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                    .clickable { onDismiss(); e.onClick() }.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    .clickable(enabled = e.enabled) { onDismiss(); e.onClick() }.alpha(if (e.enabled) 1f else 0.38f).padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 e.icon?.let { androidx.compose.material3.Icon(it, null, Modifier.size(14.dp), tint = tint); Spacer(Modifier.width(6.dp)) }

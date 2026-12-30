@@ -67,6 +67,9 @@ between them for the width.
 On most tabs a **mini hierarchy** sits at the left edge of the panel: tap an entry to edit
 that element without going back to Layers. The **focus** button beside the camera (here and in Layers) shows only the
 selected element in the preview; the rows of the hidden ones get yellow stripes. The green **+** under it adds a new element.
+The **…** beside it has everything else for the selected element, or for all that are selected together: cut, copy and paste
+(beside the selected one or inside it, also into another project), duplicate, linked copy, put in a folder, copy and paste effects or
+motion, forward and backward, select several, fold all, delete.
 
 **Settings › Performance › Playback frames** makes the editor play and draw only every 2nd (÷2) or 4th (÷4) frame, at the
 same speed. Exports always have every frame. The arrows at the top of the settings fold or unfold all groups.
