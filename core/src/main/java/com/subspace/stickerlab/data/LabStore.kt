@@ -103,6 +103,9 @@ object LabStore {
         val d = dir(ctx, nid)
         src.copyRecursively(d)
         File(d, EditHistory.UNDO).delete()
+        // (one being written just then)
+        d.listFiles { f -> f.name.endsWith(".tmp") }?.forEach { it.delete() }
+        com.subspace.stickerlab.anim.PreviewGifs.copied(src, d)
         val m = meta(d)
         val now = System.currentTimeMillis()
         saveMeta(d, m.copy(title = title ?: if (m.title.isEmpty()) "Copy" else m.title + " (copy)", createdAt = now, changedAt = now))

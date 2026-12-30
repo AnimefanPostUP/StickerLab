@@ -34,8 +34,10 @@ Tip: the panel with *Gallery* and *Files* folds away: tap the handle under it or
   Saves…, Share project file, Save project file…, Delete*.
 - The **magnifier** left of the sorting finds a project by its name: the field sits right above the keyboard, and only the results show until you end it.
 - The **grid button** sets how many are in a row.
-- **Hold and drag** a project onto a folder to move it there.
-- The number on a folder's tab is how many projects it holds.
+- **Hold and drag** a project onto a folder to move it there, or onto **another project** to make a folder of both
+  (named after that project, with its preview as the picture).
+- **Folders can hold folders**: hold and drag one onto another, or open a folder and add a new one there.
+- The number on a folder's tab is how many projects it holds, those in its folders too.
 - **Hold a folder** to rename it, give it an icon and color, or remove it.
 
 ## Step 3: back up and move projects

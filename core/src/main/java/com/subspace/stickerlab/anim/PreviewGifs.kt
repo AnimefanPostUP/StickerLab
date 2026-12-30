@@ -51,6 +51,11 @@ object PreviewGifs {
     /** How many previews were written, by project folder (guarded by `this`): see [stamp]. */
     private val written = HashMap<String, Int>()
 
+    /** The time of the last changed project whose preview is still to be made: the others let it go first. */
+    private val front = MutableStateFlow(0L)
+    /** (called while `this` is held) */
+    private fun reorder() { front.value = jobs.values.maxOfOrNull { it.docTime } ?: 0L }
+
     private val _paused = MutableStateFlow(false)
 
     /**
@@ -72,8 +77,10 @@ object PreviewGifs {
     @Volatile private var shown = false
     @Volatile private var exports = 0
 
-    /** Waits while [pause]d. */
-    private suspend fun whilePaused() { if (_paused.value) _paused.first { !it } }
+    /** Waits while [pause]d, and while a project changed after [mine] is waiting. */
+    private suspend fun myTurn(mine: Long) {
+        while (_paused.value || front.value > mine) { _paused.first { !it }; front.first { it <= mine } }
+    }
 
     private val _changed = MutableStateFlow(0)
     /** Counts previews written (the home screen shows the new ones). */
@@ -96,7 +103,22 @@ object PreviewGifs {
 
     /** Another number for every preview written for [d]; 0 = it has none. */
     @Synchronized
-    fun stamp(d: File): Long = File(d, LabStore.PREVIEW_GIF).lastModified().let { if (it == 0L) 0L else it * 31 + (written[d.absolutePath] ?: 0) }
+    fun stamp(d: File): Long = File(d, LabStore.PREVIEW_GIF).lastModified() * 31 + (written[d.absolutePath] ?: 0)
+
+    /** The animated preview to show for [d]; null = none, or the still picture is of a later state than it. */
+    fun shown(d: File): File? = File(d, LabStore.PREVIEW_GIF).takeIf { it.exists() && !(stale(d) && File(d, LabStore.THUMB).lastModified() == docTime(d)) }
+
+    /** [d]'s preview is not of its latest state, and a new one is on its way. */
+    fun waiting(d: File): Boolean = stale(d) && docTime(d).let { time -> synchronized(this) { failed[d.absolutePath].let { it == null || it.first != time || it.second < TRIES } } }
+
+    /** [copy] is a copy of [d] just made: its previews are right as long as [d]'s are, only the times of its files are new. */
+    fun copied(d: File, copy: File) {
+        if (stale(d)) return
+        val time = docTime(copy)
+        for (n in listOf(LabStore.PREVIEW_GIF, LabStore.THUMB)) File(copy, n).setLastModified(time)
+    }
+
+    private fun shownAnew(key: String) { synchronized(this) { written[key] = (written[key] ?: 0) + 1 }; _changed.value++ }
 
     /**
      * Writes [d]'s preview of [doc] with its pictures [images] after [wait] ms; a newer call for the
@@ -109,7 +131,7 @@ object PreviewGifs {
         val asked = docTime(d)
         val job = scope.launch {
             delay(wait)
-            whilePaused()
+            myTurn(asked)
             var time = asked
             suspend fun attempt(given: AnimDoc?, pictures: Map<String, Bitmap>?): Boolean = runCatching {
                 // (before it is read: saved again meanwhile, this preview is out of date)
@@ -119,18 +141,18 @@ object PreviewGifs {
                 val held = pictures.orEmpty().filterValues { !it.isRecycled }
                 val imgs = held + (LabStore.images(d) + dc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct().filter { it !in held }
                     .mapNotNull { n -> runCatching { n to LabStore.loadImage(d, n) }.getOrNull() }.toMap()
-                write(dc, imgs, File(d, LabStore.PREVIEW_GIF), time)
+                write(dc, imgs, File(d, LabStore.PREVIEW_GIF), time, asked) { shownAnew(key) }
             }.onFailure { e -> if (e is kotlinx.coroutines.CancellationException) throw e else Log.w(TAG, "preview GIF of ${d.name} failed", e) }.isSuccess
             // (what the editor handed over does not draw: from the files)
             val ok = attempt(doc, images) || (doc != null && attempt(null, null))
             synchronized(this@PreviewGifs) {
-                if (ok) { failed.remove(key); written[key] = (written[key] ?: 0) + 1 }
+                if (ok) failed.remove(key)
                 else failed[key] = time to 1 + (failed[key]?.takeIf { it.first == time }?.second ?: 0)
             }
-            if (ok) _changed.value++
+            shownAnew(key)
         }
-        jobs[key] = Making(job, asked)
-        job.invokeOnCompletion { synchronized(this) { if (jobs[key]?.job === job) jobs.remove(key) } }
+        jobs[key] = Making(job, asked); reorder()
+        job.invokeOnCompletion { synchronized(this) { if (jobs[key]?.job === job) jobs.remove(key); reorder() } }
     }
 
     /** Previews of the projects in [dirs] that are missing or out of date, the last changed one first. */
@@ -146,9 +168,10 @@ object PreviewGifs {
 
     /**
      * Renders the loop of [doc0] and writes it at [EDGE]² to [file] (through a temporary file: never half written), with the
-     * time [docTime] ([stale]), and one frame of it as the still picture beside it.
+     * time [docTime] ([stale]). One frame of it is the still picture beside it: written first ([onStill]), so a change is seen at once.
+     * [turn]: see [myTurn].
      */
-    suspend fun write(doc0: AnimDoc, images: Map<String, Bitmap>, file: File, docTime: Long = 0L) {
+    suspend fun write(doc0: AnimDoc, images: Map<String, Bitmap>, file: File, docTime: Long = 0L, turn: Long = Long.MAX_VALUE, onStill: () -> Unit = {}) {
         val doc = Migration.upgrade(doc0)
         val o = doc.output
         val n = o.frames.coerceAtLeast(1)
@@ -157,20 +180,27 @@ object PreviewGifs {
         val src = ImageCache({ images }) { el -> ceil(drawn * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.3f).toInt() }
         val renderer = FrameRenderer(drawn)
         val full = if (drawn == EDGE) null else Bitmap.createBitmap(drawn, drawn, Bitmap.Config.ARGB_8888)
-        // (frame 0 is often the plain rest position)
-        var still: Bitmap? = null
         val frame = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
         val px = IntArray(EDGE * EDGE)
         val tmp = File(file.parentFile, file.name + ".tmp")
+        fun draw(i: Int) {
+            renderer.render(src, doc, i / n.toFloat(), full ?: frame)
+            if (full != null) { frame.eraseColor(0); android.graphics.Canvas(frame).drawBitmap(full, null, android.graphics.Rect(0, 0, EDGE, EDGE), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)) }
+        }
         try {
+            // (frame 0 is often the plain rest position)
+            draw((0 until n step step).let { all -> all.firstOrNull { it >= n / 4 } ?: all.last })
+            file.parentFile?.let { d ->
+                LabStore.saveThumb(d, frame)
+                if (docTime > 0L) File(d, LabStore.THUMB).setLastModified(docTime)
+            }
+            onStill()
             tmp.outputStream().buffered(1 shl 15).use { os ->
                 val gif = GifEncoder(os, EDGE, EDGE)
                 for (i in 0 until n step step) {
                     coroutineContext.ensureActive()
-                    whilePaused()
-                    renderer.render(src, doc, i / n.toFloat(), full ?: frame)
-                    if (full != null) { frame.eraseColor(0); android.graphics.Canvas(frame).drawBitmap(full, null, android.graphics.Rect(0, 0, EDGE, EDGE), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)) }
-                    if (still == null && (i >= n / 4 || i + step >= n)) still = frame.copy(Bitmap.Config.ARGB_8888, false)
+                    myTurn(turn)
+                    draw(i)
                     frame.getPixels(px, 0, EDGE, 0, 0, EDGE, EDGE)
                     // transparent, so the tile shows through like on the static thumbnail
                     val indexed = Quantizer.quantize(px, EDGE, o.colors, true, o.matteArgb, false)
@@ -179,12 +209,11 @@ object PreviewGifs {
                 gif.finish()
             }
             coroutineContext.ensureActive()
-            still?.let { b -> file.parentFile?.let { LabStore.saveThumb(it, b) } }
             if (docTime > 0L) tmp.setLastModified(docTime)
             if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
         } finally {
             tmp.delete()
-            frame.recycle(); full?.recycle(); still?.recycle()
+            frame.recycle(); full?.recycle()
         }
     }
 }

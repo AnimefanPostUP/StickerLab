@@ -3,6 +3,8 @@ package com.subspace.stickerlab.ui.home
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.layout.imePadding
@@ -171,13 +173,20 @@ private enum class ProjectSort(val label: String, val icon: ImageVector, val com
     }
 }
 
-/** [gif]: the animated preview, if written yet ([gifStamp]: its time, so a newer one is shown). */
-private class LabItem(val id: String, val meta: LabMeta, val thumb: Bitmap?, val gif: java.io.File? = null, val gifStamp: Long = 0L)
+/** [gif]: the animated preview, if written yet ([gifStamp]: its time, so a newer one is shown). [waiting]: a new one is being made. */
+private class LabItem(val id: String, val meta: LabMeta, val thumb: Bitmap?, val gif: java.io.File? = null, val gifStamp: Long = 0L, val waiting: Boolean = false)
+
+/** Project [d] with its pictures as they are now. */
+private fun readItem(d: java.io.File, meta: LabMeta): LabItem {
+    // (the number first: what is written while the pictures are read is then seen as new)
+    val stamp = com.subspace.stickerlab.anim.PreviewGifs.stamp(d)
+    return LabItem(d.name, meta, LabStore.loadThumb(d, 320), com.subspace.stickerlab.anim.PreviewGifs.shown(d), stamp, com.subspace.stickerlab.anim.PreviewGifs.waiting(d))
+}
 
 private val COLUMN_MODES = 2..4
 
-/** New folder ([rename] null) or rename; a new folder can take [moveProjects] right away. */
-private class FolderInput(val rename: String? = null, val moveProjects: List<String> = emptyList())
+/** New folder ([rename] null) in [parent], or rename; a new folder can take [moveProjects] or [moveFolder] right away. */
+private class FolderInput(val rename: String? = null, val moveProjects: List<String> = emptyList(), val moveFolder: String? = null, val parent: String? = null)
 
 /** A picture being placed into [folder]'s icon; [newSource]: not stored yet. */
 private class IconEdit(val folder: String, val source: Bitmap, val initial: IconFrame?, val newSource: Boolean)
@@ -188,7 +197,7 @@ private const val MASS_DELETE_PHRASE = "YES Delete"
 /**
  * The projects, in folders as in StickerCreator: Folders view (folder tiles, then the projects of
  * the top level; tap a folder to open it) or All. Hold a project for its menu, hold and drag it
- * onto a folder to move it; the checklist button selects several. Imports go into the open folder.
+ * onto a folder to move it, or onto another project to make a folder of both. Folders can be in folders; the checklist button selects several. Imports go into the open folder.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -211,6 +220,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     var creatorOpen by remember { mutableStateOf(false) }
     // folders: the one shown (null = top level), all that exist and their looks
     var folders by remember { mutableStateOf<List<String>>(emptyList()) }
+    /** The folder each folder is in ([LabFolders.parents]); [folders] has every folder right before those inside it. */
+    var parents by remember { mutableStateOf<Map<String, String?>>(emptyMap()) }
     var folderLooks by remember { mutableStateOf<Map<String, FolderLook>>(emptyMap()) }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -227,6 +238,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     var folderInput by remember { mutableStateOf<FolderInput?>(null) }
     var confirmDeleteFolder by remember { mutableStateOf<String?>(null) }
     var moving by remember { mutableStateOf<List<LabItem>?>(null) }
+    var movingFolder by remember { mutableStateOf<String?>(null) }
     var styling by remember { mutableStateOf<String?>(null) } // folder whose icon & color are edited
     var iconFor by remember { mutableStateOf<String?>(null) } // folder waiting for a picked picture
     var iconEdit by remember { mutableStateOf<IconEdit?>(null) }
@@ -241,7 +253,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     LaunchedEffect(folder, viewAll) { endSelect() }
     fun toggle(p: LabItem) { selection = if (p.id in selection) selection - p.id else selection + p.id }
     BackHandler(enabled = settingsOpen || faqOpen || creatorOpen) { settingsOpen = false; faqOpen = false; creatorOpen = false }
-    BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && folder != null) { folder = null }
+    BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && folder != null) { folder = parents[folder] }
     BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && searchOpen) { endSearch() }
     BackHandler(enabled = !settingsOpen && !faqOpen && !creatorOpen && selecting) { endSelect() }
 
@@ -254,27 +266,24 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { LabStore.purgeTrash(ctx) } } }
     // new animated previews: only what is new of them is read again, however many come one after another
     val listed by androidx.compose.runtime.rememberUpdatedState(items)
-    LaunchedEffect(Unit) {
+    var lists by remember { mutableStateOf(0) }
+    LaunchedEffect(lists) {
         com.subspace.stickerlab.anim.PreviewGifs.changed.collect {
             val fresh = withContext(Dispatchers.IO) {
                 listed.mapNotNull { p ->
                     val d = LabStore.dir(ctx, p.id)
                     val stamp = com.subspace.stickerlab.anim.PreviewGifs.stamp(d)
-                    if (stamp == 0L || stamp == p.gifStamp) null else p.id to LabItem(p.id, p.meta, LabStore.loadThumb(d, 320), java.io.File(d, LabStore.PREVIEW_GIF), stamp)
+                    if (stamp == p.gifStamp) null else p.id to readItem(d, p.meta)
                 }.toMap()
             }
-            if (fresh.isNotEmpty()) items = items.map { p -> fresh[p.id]?.let { LabItem(p.id, p.meta, it.thumb, it.gif, it.gifStamp) } ?: p }
+            if (fresh.isNotEmpty()) items = items.map { p -> fresh[p.id]?.let { LabItem(p.id, p.meta, it.thumb, it.gif, it.gifStamp, it.waiting) } ?: p }
             kotlinx.coroutines.delay(300)
         }
     }
     LaunchedEffect(reload) {
         val (list, all, looks) = withContext(Dispatchers.IO) {
             val dirs = LabStore.list(ctx)
-            val list = dirs.map { d ->
-                val stamp = com.subspace.stickerlab.anim.PreviewGifs.stamp(d)
-                val gif = java.io.File(d, LabStore.PREVIEW_GIF).takeIf { it.exists() }
-                LabItem(d.name, LabStore.meta(d), LabStore.loadThumb(d, 320), gif, stamp)
-            }.sortedByDescending { it.meta.changedAt }
+            val list = dirs.map { d -> readItem(d, LabStore.meta(d)) }.sortedByDescending { it.meta.changedAt }
             // animated previews that are missing or older than their project: drawn in the background
             com.subspace.stickerlab.anim.PreviewGifs.ensure(dirs)
             val infos = LabFolders.infos(ctx)
@@ -284,10 +293,18 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                     LabFolders.iconFile(ctx, fi)?.let { runCatching { LabStore.decodeFile(it, 256) }.getOrNull() },
                 )
             }
-            Triple(list, (infos.map { it.name } + list.mapNotNull { it.meta.folder }).distinct().sortedBy { it.lowercase() }, looks)
+            val known = infos.map { it.name }.toSet()
+            val into = LabFolders.parents(infos + list.mapNotNull { it.meta.folder }.distinct().filter { it !in known }.map { com.subspace.stickerlab.data.FolderInfo(it) })
+            Triple(list, into, looks)
         }
         items = list
-        folders = all
+        // (previews finished while it was read are looked for once more)
+        lists++
+        parents = all
+        folders = buildList {
+            fun put(at: String?) { all.keys.filter { all[it] == at }.sortedBy { it.lowercase() }.forEach { add(it); put(it) } }
+            put(null)
+        }
         folderLooks = looks
         selection = selection.filterTo(HashSet()) { n -> list.any { it.id == n } }
         if (folder != null && folder !in all) folder = null
@@ -302,6 +319,35 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                 val what = if (moved.size == 1) "1 animation" else "${moved.size} animations"
                 Toast.makeText(ctx, "Moved $what to ${to ?: "the top level"}", Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+    fun moveFolder(name: String, to: String?) {
+        if (parents[name] == to) return
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { LabFolders.moveFolder(ctx, name, to) }
+            reload++
+            Toast.makeText(ctx, if (ok) "Moved “$name” to ${to ?: "the top level"}" else "A folder cannot go into itself", Toast.LENGTH_SHORT).show()
+        }
+    }
+    /** Projects dropped onto another one: all of them in a new folder with that one's preview. */
+    fun folderOf(ids: List<String>, onto: String) {
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { LabFolders.fromProjects(ctx, ids, onto) } }
+            endSelect()
+            reload++
+            Toast.makeText(ctx, r.fold({ "Made the folder “$it”. Hold it to rename it" }, { "Could not make the folder: ${it.message}" }), Toast.LENGTH_LONG).show()
+        }
+    }
+    fun drop() {
+        val t = drag.hover
+        val ids = drag.ids; val dragged = drag.folder
+        drag.end()
+        when {
+            t == null -> {}
+            t.newFolder -> folderInput = FolderInput(moveProjects = ids, moveFolder = dragged, parent = folder.takeIf { !viewAll })
+            dragged != null -> moveFolder(dragged, t.folder)
+            t.project != null -> folderOf(ids, t.project)
+            else -> moveProjects(ids, t.folder)
         }
     }
     // new projects go into the open folder
@@ -437,8 +483,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
     }
     val shownFolders = when {
         searching -> folders.filter { found(query, it) }
-        viewAll || folder != null -> emptyList()
-        else -> folders
+        viewAll -> emptyList()
+        else -> folders.filter { parents[it] == folder }
     }
     Scaffold(
         topBar = {
@@ -547,19 +593,19 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                     ) {
                         val open = folder
                         if (open != null) {
-                            // arrow + name: one big back button (up to the folders)
+                            // arrow + name: one big back button (up to the folder it is in)
                             Row(
                                 Modifier.weight(1f).padding(start = 4.dp, end = 8.dp).height(44.dp)
                                     .clip(RoundedCornerShape(22.dp))
                                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp))
-                                    .clickable(onClickLabel = "Back to all folders") { folder = null }
+                                    .clickable(onClickLabel = parents[open]?.let { "Back to $it" } ?: "Back to all folders") { folder = parents[open] }
                                     .padding(end = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.padding(horizontal = 10.dp))
                                 FolderGlyph(folderLooks[open], 24.dp, MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.width(6.dp))
-                                Text(open, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(LabFolders.path(parents, open).joinToString(" › "), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.StartEllipsis, modifier = Modifier.weight(1f))
                             }
                         } else {
                             com.subspace.stickerlab.ui.common.SubNavbar(
@@ -584,8 +630,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                         IconButton(onClick = { if (selecting) endSelect() else selecting = true }) {
                             Icon(Icons.Filled.Checklist, "Select animations", tint = if (selecting) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                         }
-                        if (open == null && !viewAll) {
-                            IconButton(onClick = { folderInput = FolderInput() }) { PlusGlyph(Icons.Filled.Folder, "New folder") }
+                        if (!viewAll) {
+                            IconButton(onClick = { folderInput = FolderInput(parent = open) }) { PlusGlyph(Icons.Filled.Folder, "New folder") }
                         }
                         ColumnsButton(columns, range = COLUMN_MODES) { n -> appPrefs.update { it.copy(columns = n) } }
                         Spacer(Modifier.width(8.dp))
@@ -613,17 +659,28 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                         }
                     }
                     items(shownFolders, key = { "folder:$it" }) { f ->
-                        val count = items.count { it.meta.folder == f }
+                        val count = LabFolders.under(parents, f).let { all -> items.count { it.meta.folder in all } }
                         val target = DropTarget(f)
                         Box(Modifier.dropTarget(drag, "tile:$f", target)) {
                             FolderEntry(
                                 f, count, columns, folderLooks[f], hovered = drag.active && drag.hover == target,
                                 onOpen = { endSearch(); folder = f }, onMenu = { folderMenu = f },
                                 holdMark = f == shownFolders.first(),
+                                // hold: its menu; hold and drag: into another folder
+                                gesture = Modifier.longPressDrag(
+                                    key = f, onLongPress = { folderMenu = f }, onRelease = {},
+                                    onDragStart = {
+                                        folderMenu = null
+                                        val own = LabFolders.under(parents, f)
+                                        drag.start(emptyList(), folderLooks[f]?.icon, folder = f) { t -> t.project == null && t.folder !in own }
+                                    },
+                                    onDrag = drag::moveTo, onDrop = ::drop, onCancel = drag::end,
+                                ),
                             )
                             DropdownMenu(expanded = folderMenu == f, onDismissRequest = { folderMenu = null }) {
                                 MenuItem(Icons.Filled.Edit, "Rename") { folderMenu = null; folderInput = FolderInput(rename = f) }
                                 MenuItem(Icons.Filled.Palette, "Icon & color") { folderMenu = null; styling = f }
+                                MenuItem(Icons.AutoMirrored.Filled.DriveFileMove, "Move to folder") { folderMenu = null; movingFolder = f }
                                 HorizontalDivider()
                                 MenuItem(Icons.Filled.FolderOff, "Remove folder", MaterialTheme.colorScheme.error) { folderMenu = null; confirmDeleteFolder = f }
                             }
@@ -631,7 +688,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                     }
                     items(shown, key = { it.id }) { p ->
                         // tap: open (selecting: select). Hold: menu (selecting: select on release);
-                        // hold and drag: move it (or the whole selection) onto a folder
+                        // hold and drag: move it (or the whole selection) onto a folder, or onto a project: a folder of both
                         val gesture = Modifier.longPressDrag(
                             key = p.id,
                             onLongPress = { if (!selecting) menuFor = p.id },
@@ -639,27 +696,19 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             onDragStart = {
                                 menuFor = null
                                 val ids = if (p.id in selection) shown.filter { it.id in selection }.map { it.id } else listOf(p.id)
-                                drag.start(ids, p.thumb)
+                                drag.start(ids, p.thumb) { t -> t.project !in ids }
                             },
                             onDrag = drag::moveTo,
-                            onDrop = {
-                                val t = drag.hover
-                                val ids = drag.ids
-                                drag.end()
-                                when {
-                                    t == null -> {}
-                                    t.newFolder -> folderInput = FolderInput(moveProjects = ids)
-                                    else -> moveProjects(ids, t.folder)
-                                }
-                            },
+                            onDrop = ::drop,
                             onCancel = drag::end,
                         )
-                        Box {
+                        val here = DropTarget(null, project = p.id)
+                        Box(Modifier.dropTarget(drag, "project:${p.id}", here)) {
                             ProjectTile(
                                 p, folderLabel = p.meta.folder.takeIf { viewAll || searching },
                                 holdMark = p === shown.first(),
                                 selected = p.id in selection, selecting = selecting,
-                                dragged = drag.active && p.id in drag.ids, gesture = gesture,
+                                dragged = drag.active && p.id in drag.ids, hovered = drag.active && drag.hover == here, gesture = gesture,
                                 onOpen = { if (selecting) toggle(p) else onOpen(p.id) },
                             )
                             DropdownMenu(expanded = menuFor == p.id, onDismissRequest = { menuFor = null }) {
@@ -694,7 +743,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             )
                         }
                     }
-                    if (!searching && folder != null && shown.isEmpty()) {
+                    if (!searching && folder != null && shown.isEmpty() && shownFolders.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 "This folder is empty. Drag animations onto the folder (long-press, then move) or use " +
@@ -760,12 +809,15 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                 DropBar(
                     drag,
                     targets = buildList {
-                        if (from.any { it != null }) add(DropTarget(null))
-                        folders.filter { f -> from != setOf(f) }.forEach { add(DropTarget(it)) }
+                        val dragged = drag.folder
+                        if (if (dragged != null) parents[dragged] != null else from.any { it != null }) add(DropTarget(null))
+                        val own = dragged?.let { LabFolders.under(parents, it) }.orEmpty()
+                        folders.filter { f -> f !in own && (if (dragged != null) parents[dragged] != f else from != setOf(f)) }.forEach { add(DropTarget(it)) }
                         add(DropTarget(null, newFolder = true))
                     },
                     count = drag.ids.size,
                     modifier = Modifier.align(Alignment.TopCenter),
+                    label = { f -> LabFolders.path(parents, f).joinToString(" › ") },
                 )
                 DragPreview(drag, rootOrigin)
             }
@@ -794,7 +846,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                 if (selection.isNotEmpty()) add(BatchScope("sel", "Selected", entries(items.filter { it.id in selection })))
                 add(BatchScope("all", "All", entries(items)))
                 add(BatchScope("top", "Not in a folder", entries(items.filter { it.meta.folder == null })))
-                folders.forEach { f -> add(BatchScope("f:$f", f, entries(items.filter { it.meta.folder == f }))) }
+                folders.forEach { f -> val all = LabFolders.under(parents, f); add(BatchScope("f:$f", LabFolders.path(parents, f).joinToString(" › "), entries(items.filter { it.meta.folder in all }))) }
             }.filter { it.key == "all" || it.entries.isNotEmpty() } // (nothing to export: not offered)
         }
         BatchExportDialog(
@@ -825,13 +877,21 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
         val ids = list.map { it.id }
         MoveToFolderDialog(
             folders, list.map { it.meta.folder }.distinct().singleOrNull(),
-            count = list.size,
+            count = list.size, depth = { LabFolders.path(parents, it).size - 1 },
             onDismiss = { moving = null },
-            onNewFolder = { moving = null; folderInput = FolderInput(moveProjects = ids) },
+            onNewFolder = { moving = null; folderInput = FolderInput(moveProjects = ids, parent = folder.takeIf { !viewAll }) },
         ) { f ->
             moving = null
             moveProjects(ids, f)
         }
+    }
+    movingFolder?.let { f ->
+        val own = LabFolders.under(parents, f)
+        MoveToFolderDialog(
+            folders.filter { it !in own }, parents[f], depth = { LabFolders.path(parents, it).size - 1 }, title = "Move “$f” to",
+            onDismiss = { movingFolder = null },
+            onNewFolder = { movingFolder = null; folderInput = FolderInput(moveFolder = f, parent = parents[f]) },
+        ) { to -> movingFolder = null; moveFolder(f, to) }
     }
     folderInput?.let { fi ->
         val old = fi.rename
@@ -844,10 +904,11 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
             folderInput = null
             scope.launch {
                 val renamed = withContext(Dispatchers.IO) {
-                    if (old != null) n != old && LabFolders.rename(ctx, old, n) else { LabFolders.create(ctx, n); false }
+                    if (old != null) n != old && LabFolders.rename(ctx, old, n) else { LabFolders.create(ctx, n, fi.parent); false }
                 }
                 if (renamed && folder == old) folder = n
                 if (old == null && fi.moveProjects.isNotEmpty()) moveProjects(fi.moveProjects, n)
+                if (old == null && fi.moveFolder != null) moveFolder(fi.moveFolder, n)
                 reload++
             }
         }
@@ -889,7 +950,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
         AlertDialog(
             onDismissRequest = { confirmDeleteFolder = null },
             title = { Text("Remove folder “$f”?") },
-            text = { Text("Its animations are not deleted: they move back to the top level.") },
+            text = { Text("What is in it is not deleted: it moves to ${parents[f]?.let { "“$it”" } ?: "the top level"}.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDeleteFolder = null
@@ -974,6 +1035,8 @@ private fun ProjectTile(
     selecting: Boolean,
     /** Being dragged: shown faded. */
     dragged: Boolean,
+    /** Projects are held over it: they would go into a folder with it. */
+    hovered: Boolean,
     /** Long-press / drag handling ([longPressDrag]), placed after the click handling. */
     gesture: Modifier,
     onOpen: () -> Unit,
@@ -982,13 +1045,18 @@ private fun ProjectTile(
     Box(
         Modifier.alpha(if (dragged) 0.35f else 1f).aspectRatio(1f).clip(TILE_SHAPE)
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
-            .then(if (selected) Modifier.border(3.dp, primary, TILE_SHAPE) else Modifier)
+            .then(if (selected || hovered) Modifier.border(3.dp, primary, TILE_SHAPE) else Modifier)
             .clickable(onClick = onOpen)
             .then(gesture)
             .holdHint(holdMark, inset = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         AnimatedThumb(p.gif, p.gifStamp, p.thumb, Modifier.fillMaxSize().padding(if (selected) 10.dp else 6.dp))
+        // (what is shown is of an earlier state, or does not move yet)
+        if (p.waiting) Icon(
+            Icons.Filled.Autorenew, "Preview is being updated",
+            Modifier.align(Alignment.BottomEnd).padding(4.dp).size(16.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(2.dp), tint = Color.White,
+        )
         val label = listOfNotNull(p.meta.title.takeIf { it.isNotEmpty() }, folderLabel?.let { "📁 $it" }).joinToString(" · ")
         if (label.isNotEmpty()) {
             Text(
@@ -997,6 +1065,9 @@ private fun ProjectTile(
                 modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
                     .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
             )
+        }
+        if (hovered) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.CreateNewFolder, "Makes a folder", Modifier.size(34.dp), tint = Color.White)
         }
         if (selecting) SelectMark(selected, Modifier.align(Alignment.TopEnd).padding(4.dp))
     }
