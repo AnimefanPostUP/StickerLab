@@ -366,7 +366,7 @@ fun TextInputDialog(
         title = { Text(title) },
         text = {
             com.subspace.stickerlab.ui.common.SelectAllField(
-                text, { text = it }, open = true, label = { Text(label) },
+                text, { text = it }, open = true, label = { Text(label) }, onSubmit = { if (ok) onConfirm(text.trim()) },
                 isError = error != null, supportingText = error?.let { { Text(it) } },
             )
         },

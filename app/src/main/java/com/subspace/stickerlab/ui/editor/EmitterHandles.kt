@@ -33,20 +33,38 @@ data class EmitterMark(
     val onFrame: Boolean,
     /** [distance] for a speed setting of 1 ([ParticleSpecs.farPerSpeed]). */
     val perSpeed: Float = 1f,
+    /** A shape or picture: places of its outer skin where particles are let out, along [ax] / [ay] from the center. */
+    val skin: List<Pair<Float, Float>> = emptyList(),
+    /** It has a size of its own to drag (a picture where it is in the scene has not). */
+    val sized: Boolean = true,
 ) {
-    val hasWidth get() = kind in 1..4
-    val hasHeight get() = kind in 2..4
+    val mapped get() = kind == ParticleSpecs.EMITTER_SHAPE || kind == ParticleSpecs.EMITTER_PICTURE
+    val hasWidth get() = kind in 1..4 || mapped && sized
+    val hasHeight get() = kind in 2..4 || mapped && sized
 
     companion object {
-        fun of(el: Element, center: Pair<Float, Float>, ax: Pair<Float, Float>, ay: Pair<Float, Float>): EmitterMark {
+        fun of(el: Element, center: Pair<Float, Float>, ax: Pair<Float, Float>, ay: Pair<Float, Float>, skin: List<Pair<Float, Float>> = emptyList()): EmitterMark {
             val space = el.particle("dirSpace").roundToInt()
             // a random direction: the middle of its range
             val dir = ParticleSpecs.randomField(el, "direction")?.range(el)?.let { (a, b) -> (a + b) / 2f } ?: el.particle("direction")
             val per = ParticleSpecs.farPerSpeed(el)
             return EmitterMark(
                 el.particle("emitter").roundToInt(), center, ax, ay, el.particle("emitW"), el.particle("emitH"),
-                dir.takeIf { space != ParticleSpecs.SPACE_ANCHOR }, el.particle("spread"), el.particle("speed") * per, space == ParticleSpecs.SPACE_GLOBAL, per,
+                dir.takeIf { space != ParticleSpecs.SPACE_ANCHOR && space != ParticleSpecs.SPACE_SKIN }, el.particle("spread"), el.particle("speed") * per, space == ParticleSpecs.SPACE_GLOBAL, per,
+                skin, el.particle("emitter").roundToInt() != ParticleSpecs.EMITTER_PICTURE || el.particle("emitOn") < 0.5f,
             )
+        }
+
+        /** The skin of [el]'s shape or [picture], laid out as its particles are ([com.subspace.stickerlab.anim.ParticleSystem]); [size] = the frame's px. */
+        fun skinOf(el: Element, picture: com.subspace.stickerlab.anim.EmitterPicture?, size: Float): List<Pair<Float, Float>> {
+            val map = com.subspace.stickerlab.anim.EmitterMap.of(el, picture?.bitmap) ?: return emptyList()
+            val all = map.skin(el, 220)
+            val isPicture = el.particle("emitter").roundToInt() == ParticleSpecs.EMITTER_PICTURE
+            val on = picture?.on
+            if (isPicture && on != null) return all.map { (x, y) -> floatArrayOf(x * picture.bitmap.width, y * picture.bitmap.height).also(on::mapPoints).let { it[0] / size to it[1] / size } }
+            val w = el.particle("emitW").let { if (isPicture) minOf(it, el.particle("emitH") * map.aspect) else it }
+            val h = if (isPicture) w / map.aspect else el.particle("emitH")
+            return all.map { (x, y) -> (x - 0.5f) * w to (y - 0.5f) * h }
         }
     }
 }
@@ -175,6 +193,10 @@ fun DrawScope.drawEmitter(b: EmitterOnScreen) {
     }
     if (m.kind == 2 || m.kind == 3) drawPath(outline, EMIT.copy(alpha = 0.14f))
     drawPath(outline, shade, style = Stroke(3.5.dp.toPx())); drawPath(outline, EMIT, style = Stroke(1.8.dp.toPx()))
+    if (m.mapped) {
+        val at = m.skin.map { (x, y) -> b.center + b.ax * x + b.ay * y }
+        drawPoints(at, androidx.compose.ui.graphics.PointMode.Points, shade, 3.6.dp.toPx(), StrokeCap.Round); drawPoints(at, androidx.compose.ui.graphics.PointMode.Points, EMIT, 2.2.dp.toPx(), StrokeCap.Round)
+    }
     drawCircle(shade, 4.dp.toPx(), b.center); drawCircle(EMIT, 3.dp.toPx(), b.center)
     val tip = b.tip
     if (b.edit == EmitterEdit.DIRECTION && tip != null) {

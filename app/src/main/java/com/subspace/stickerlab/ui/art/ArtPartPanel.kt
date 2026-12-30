@@ -173,7 +173,7 @@ private fun RenameDialog(now: String, onDismiss: () -> Unit, onName: (String) ->
     var text by remember { mutableStateOf(now) }
     AlertDialog(
         onDismissRequest = onDismiss, title = { Text("Name of the part") },
-        text = { OutlinedTextField(text, { text = it }, singleLine = true) },
+        text = { OutlinedTextField(text, { text = it }, singleLine = true, keyboardOptions = com.subspace.stickerlab.ui.common.submitOptions(), keyboardActions = com.subspace.stickerlab.ui.common.submitActions({ onName(text.trim()); onDismiss() })) },
         confirmButton = { TextButton({ onName(text.trim()); onDismiss() }) { Text("OK") } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
     )

@@ -1242,8 +1242,8 @@ private fun FontPicker(t: com.subspace.stickerlab.data.TextSettings, onPick: (co
         var query by remember { mutableStateOf("") }
         val system = remember { Fonts.system }
         OutlinedTextField(
-            query, { query = it }, label = { Text("Search fonts") }, singleLine = true, textStyle = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.fillMaxWidth().typeAboveKeyboard("Search fonts", query, { query = it }),
+            query, { query = it }, label = { Text("Search fonts") }, singleLine = true, keyboardOptions = com.subspace.stickerlab.ui.common.submitOptions(search = true), keyboardActions = com.subspace.stickerlab.ui.common.submitActions(), textStyle = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.fillMaxWidth().typeAboveKeyboard("Search fonts", query, { query = it }, keyboardOptions = com.subspace.stickerlab.ui.common.submitOptions(search = true)),
         )
         @Composable
         fun list(title: String, refs: List<String>) {
@@ -1325,7 +1325,7 @@ private fun ParticleParam(k: String, el: Element, doc: AnimDoc, vm: EditorViewMo
         k == "colorMode" -> ParticleColorPicker(el, doc, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
         k == "trailBlend" -> TrailBlendPicker(el, doc, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
         k == "trailColor" -> TrailColorPicker(el, doc, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
-        k == "emitter" -> EmitterPicker(el, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
+        k == "emitter" -> EmitterPicker(el, spec.label, path) { i -> vm.editSel { withEmitter(doc, it, i) } }
         rz != null -> RandomizerControl(el, rz, vm)
         else -> Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -1357,7 +1357,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
     fun params(vararg keys: String) {
         val em = el.particle("emitter").roundToInt()
         // (each its own group, and no leaving the loop early: a setting that turned random broke the composition)
-        for (k in keys) if (!((k == "emitW" || k == "emitH") && (em == 0 || em == 5 || (k == "emitH" && em == 1)))) androidx.compose.runtime.key(k) { ParticleParam(k, el, doc, vm, imageThumbs) }
+        for (k in keys) if (!((k == "emitW" || k == "emitH") && (em == 0 || em == 5 || (k == "emitH" && em == 1) || (em == ParticleSpecs.EMITTER_PICTURE && el.particle("emitOn") > 0.5f)))) androidx.compose.runtime.key(k) { ParticleParam(k, el, doc, vm, imageThumbs) }
     }
     @Composable
     fun random(key: String) = ParticleSpecs.randomizer(key)?.let { RandomizerControl(el, it, vm) }
@@ -1392,6 +1392,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                 }
                 if (doc.anchors.isEmpty()) Hint("No anchors yet: add one (Anchors tab) to point at a place of the scene; until then the emitter's center counts.")
             }
+            ParticleSpecs.SPACE_SKIN -> Hint("Skin: $what is measured from the outer side of the emitter where each one is born: -90° = straight off it, 90° = into it, 0° = along it.")
             else -> Hint("Local: $what turns with the system.")
         }
     }
@@ -1404,14 +1405,17 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                 box("loop", "Loop", Icons.Filled.Loop) { params("cycles", "seed") }
             },
             "Emitter" to { box("emitter", "Where they are born", Icons.Filled.CropFree) {
-                params("emitter", "emitW", "emitH")
-                if (el.particle("emitter").roundToInt() in 1..4) Hint("On the preview: drag the handles to make it larger or smaller (while paused).")
+                params("emitter")
+                ShapeEmitterSettings(el, doc, vm, imageThumbs) { keys -> params(*keys.toTypedArray()) }
+                params("emitW", "emitH")
+                val em = el.particle("emitter").roundToInt()
+                if (em in 1..4 || em == ParticleSpecs.EMITTER_SHAPE || em == ParticleSpecs.EMITTER_PICTURE && el.particle("emitOn") < 0.5f) Hint("On the preview: drag the handles to make it larger or smaller (while paused).")
             } },
             "Direction" to {
                 box("direction", "Direction and spread", Icons.Filled.Explore) {
                     DirectionDials(el, vm)
                     params("dirSpace"); spaceInfo("dirSpace", "Direction")
-                    if (el.particle("dirSpace").roundToInt() != ParticleSpecs.SPACE_ANCHOR) Hint("On the preview: the arrow sets the direction and how far they fly, the two dots the spread (while paused).")
+                    if (el.particle("dirSpace").roundToInt() < ParticleSpecs.SPACE_ANCHOR) Hint("On the preview: the arrow sets the direction and how far they fly, the two dots the spread (while paused).")
                 }
             },
         ),

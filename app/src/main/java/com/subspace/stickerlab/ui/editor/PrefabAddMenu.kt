@@ -184,6 +184,7 @@ private fun PrefabDetailsDialog(p: Prefab, among: List<Prefab>, vm: EditorViewMo
     var tags by remember(p.id) { mutableStateOf(p.tags.joinToString(", ")) }
     var delete by remember(p.id) { mutableStateOf(false) }
     val taken = among.any { !it.builtIn && it.id != p.id && it.name == name.trim() }
+    fun save() { if (name.isNotBlank() && !taken) { vm.describePrefab(p.id, name.trim(), about.trim(), Prefab.tagsOf(tags)); onClose() } }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(if (delete) "Delete prefab \"${p.name}\"?" else p.kind.label) },
@@ -195,7 +196,7 @@ private fun PrefabDetailsDialog(p: Prefab, among: List<Prefab>, vm: EditorViewMo
                     Text("A ready-made one stays as it is. Make a copy to give it a name, a description and tags of your own.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     SelectAllField(name, { name = it }, label = { Text("Name") }, isError = taken, supportingText = if (taken) ({ Text("Another one has this name") }) else null)
-                    PrefabNotes(about, { about = it }, tags, { tags = it }, among)
+                    PrefabNotes(about, { about = it }, tags, { tags = it }, among, ::save)
                 }
             }
         },
@@ -203,9 +204,7 @@ private fun PrefabDetailsDialog(p: Prefab, among: List<Prefab>, vm: EditorViewMo
             when {
                 delete -> TextButton(onClick = { if (vm.triedPrefab()?.id == p.id) vm.discardTry(); vm.deletePrefab(p); onClose() }, colors = DangerText()) { Text("Delete") }
                 p.builtIn -> TextButton(onClick = { vm.copyPrefab(p); onClose() }) { Text("Make a copy") }
-                else -> TextButton(enabled = name.isNotBlank() && !taken, onClick = {
-                    vm.describePrefab(p.id, name.trim(), about.trim(), Prefab.tagsOf(tags)); onClose()
-                }) { Text("Save") }
+                else -> TextButton(enabled = name.isNotBlank() && !taken, onClick = ::save) { Text("Save") }
             }
         },
         dismissButton = {
@@ -219,9 +218,9 @@ private fun PrefabDetailsDialog(p: Prefab, among: List<Prefab>, vm: EditorViewMo
 
 /** The fields for a prefab's description and its tags; those used in [among] can be tapped. */
 @Composable
-internal fun PrefabNotes(about: String, onAbout: (String) -> Unit, tags: String, onTags: (String) -> Unit, among: List<Prefab>) {
+internal fun PrefabNotes(about: String, onAbout: (String) -> Unit, tags: String, onTags: (String) -> Unit, among: List<Prefab>, onSubmit: () -> Unit) {
     SelectAllField(about, onAbout, label = { Text("Description") })
-    SelectAllField(tags, onTags, label = { Text("Tags (with commas between)") })
+    SelectAllField(tags, onTags, label = { Text("Tags (with commas between)") }, onSubmit = onSubmit)
     val have = Prefab.tagsOf(tags)
     val known = among.flatMap { it.tags }.distinctBy { it.lowercase() }.sorted()
     if (known.isNotEmpty()) PrefabTagChips(known, have) { t ->

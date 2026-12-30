@@ -917,7 +917,9 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                     Text("Type $MASS_DELETE_PHRASE to confirm:", fontWeight = FontWeight.Medium)
                     OutlinedTextField(
                         typed, { typed = it }, singleLine = true, placeholder = { Text(MASS_DELETE_PHRASE) },
-                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None),
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
+                        // (only the red button deletes)
+                        keyboardActions = com.subspace.stickerlab.ui.common.submitActions(),
                     )
                 }
             },

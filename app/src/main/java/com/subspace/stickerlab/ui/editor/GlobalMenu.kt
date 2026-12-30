@@ -160,7 +160,7 @@ fun NumberBox(label: String, value: Float, int: Boolean, modifier: Modifier = Mo
     OutlinedTextField(
         text, type,
         singleLine = true, label = { Text(label, fontSize = 10.sp) }, textStyle = MaterialTheme.typography.bodySmall,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done), keyboardActions = com.subspace.stickerlab.ui.common.submitActions(),
         modifier = modifier.typeAboveKeyboard(label, text, type, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)),
     )
 }

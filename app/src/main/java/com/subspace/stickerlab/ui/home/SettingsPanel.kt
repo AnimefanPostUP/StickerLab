@@ -265,7 +265,8 @@ fun ColumnScope.SettingsContent(
                         label = { Text("Custom count") },
                         supportingText = { Text("Any number from 1, no upper limit (the slider goes to ${AppSettings.MAX_WORKERS})") },
                         singleLine = true,
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                        keyboardActions = com.subspace.stickerlab.ui.common.submitActions(),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     )
                     Note(

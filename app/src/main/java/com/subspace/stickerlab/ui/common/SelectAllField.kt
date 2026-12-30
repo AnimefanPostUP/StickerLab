@@ -34,6 +34,8 @@ fun SelectAllField(
     placeholder: (@Composable () -> Unit)? = null,
     supportingText: (@Composable () -> Unit)? = null,
     isError: Boolean = false,
+    /** The keyboard's action key: as the dialog's button (null = on to the next field). */
+    onSubmit: (() -> Unit)? = null,
 ) {
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     // changed from outside
@@ -52,6 +54,8 @@ fun SelectAllField(
                 if (changed) onValueChange(v.text)
             }
         },
+        keyboardOptions = if (onSubmit != null) submitOptions() else androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Next),
+        keyboardActions = if (onSubmit != null) submitActions(onSubmit) else androidx.compose.foundation.text.KeyboardActions.Default,
         singleLine = true, label = label, placeholder = placeholder, supportingText = supportingText, isError = isError,
         modifier = modifier.focusRequester(requester).onFocusChanged { f ->
             if (f.isFocused && !focused) { fresh = SystemClock.uptimeMillis(); field = allSelected(field.text) }

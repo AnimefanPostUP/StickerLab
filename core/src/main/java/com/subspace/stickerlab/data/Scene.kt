@@ -332,6 +332,8 @@ data class Element(
     val particleColors: Map<String, Int> = emptyMap(),
     /** PARTICLES: an image element whose picture is used as the particle (empty = the shape). */
     val particleSprite: String = "",
+    /** PARTICLES: the element whose picture the "Picture" emitter is (empty = none). */
+    val particleEmitter: String = "",
     /** PARTICLES: the shapes a particle is put together from ([ParticleStack]); empty = just the system's own. */
     val particleLayers: List<ParticleLayer> = emptyList(),
     /** PARTICLES: the anchor that direction / gravity in "Anchor" space point away from / toward (empty = the emitter's center). */

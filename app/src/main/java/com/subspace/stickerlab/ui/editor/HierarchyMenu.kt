@@ -548,7 +548,7 @@ private fun LayerRow(
         AlertDialog(
             onDismissRequest = { renaming = false },
             title = { Text("Name") },
-            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, placeholder = { Text(el.kind.label) }) },
+            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, onSubmit = { renaming = false; vm.rename(el.id, name) }, placeholder = { Text(el.kind.label) }) },
             confirmButton = { TextButton(onClick = { renaming = false; vm.rename(el.id, name) }) { Text("OK") } },
             dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
         )

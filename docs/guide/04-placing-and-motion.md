@@ -33,6 +33,10 @@ parts of its settings:
 - **Blending:** *Visual › Color* has both: how the particles blend over each other, and how the whole system blends over the scene.
 - **Several particles in one system:** add more in *Visual › Shape*. Each has a **Share** in % and is made of one or more
   shapes that can be moved, turned and blended.
+- **A shape or picture as the emitter:** *Emission › Emitter › Shape* or *Picture* (another element's). *Born* everywhere on it or
+  on its outer skin; *Skin facing* leaves only the sides that face one way. A picture can sit where its element is
+  (*On the picture*), let out more where it is bright or dark, and give the particles the colors of its pixels.
+  *Direction › Direction space › Skin* lets them fly straight off it.
 - **The die** beside a value makes it random per particle. Set the range and which values come more often.
 - **Animated particles:** the shape menu also has spritesheets (fire, smoke, sparks, magic…).
 

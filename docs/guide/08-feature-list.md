@@ -102,6 +102,8 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 
 - Up to 16 different particles per system, each with its share in % and made of several blended shapes
 - Emitters by picture, set with handles on the preview; direction and spread on circles
+- A shape or the picture of another element as the emitter: all of it or its outer skin, only sides facing one way, bright or
+  dark parts, in the colors of its pixels; particles fly straight off the skin
 - Distance, or speed and lifetime; gravity, drag, noise (with an overlay), spin, force fields
 - Random values per particle with a distribution curve
 - Color over life; trails with texture, color, opacity and blending of their own

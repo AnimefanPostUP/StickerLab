@@ -1717,7 +1717,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = vm::cancelExport) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = vm::cancelExport, enabled = !ui.exportStopping) { Text(if (ui.exportStopping) "Stopping…" else "Cancel") } },
         )
     }
     saveNodes?.let { (el, mod) ->
@@ -1753,7 +1753,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     )
                     Text("Images become placeholders: your image fills them when the prefab is used.", style = MaterialTheme.typography.bodySmall)
                     com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, label = { Text("Name") })
-                    PrefabNotes(about, { about = it }, tags, { tags = it }, prefabs)
+                    PrefabNotes(about, { about = it }, tags, { tags = it }, prefabs) { if (name.isNotBlank()) { vm.savePrefab(name, whole, saveBackdrop, about.trim(), Prefab.tagsOf(tags)); savePresetDialog = false } }
                 }
             },
             confirmButton = {
@@ -1797,7 +1797,7 @@ private fun ElementHeader(sel: com.subspace.stickerlab.data.Element, doc: AnimDo
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { renaming = false },
             title = { Text("Name") },
-            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, placeholder = { Text(sel.kind.label) }) },
+            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, onSubmit = { renaming = false; vm.rename(sel.id, name) }, placeholder = { Text(sel.kind.label) }) },
             confirmButton = { TextButton(onClick = { renaming = false; vm.rename(sel.id, name) }) { Text("OK") } },
             dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
         )

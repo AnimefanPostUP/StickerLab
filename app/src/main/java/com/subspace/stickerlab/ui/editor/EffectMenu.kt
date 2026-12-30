@@ -663,7 +663,11 @@ internal fun EffectCard(
         val hasMotion = motion.isNotEmpty() || timing
         @Composable
         fun params(list: List<com.subspace.stickerlab.data.ParamSpec>) = list.forEach { p ->
-            ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(elId, m.id, p.key))
+            val path = Props.modParam(elId, m.id, p.key)
+            val onChange = { v: Float -> set(m.copy(params = m.params + (p.key to v)), true) }
+            if (LinkModes.has(m, p.key)) ModeRow(p, m.p(p.key), path, { onChange(it); vm.commit() }, if (!LinkModes.picks(m, p.key)) null else ({ LinkedElementPick(m, elId, ui.doc) { set(it, false) } }))
+            else if (ModePictures.shows(m.type, spec.group, p)) ModeTiles(p, m, vm, path, onChange, vm::commit)
+            else ParamControl(p, m.p(p.key), onChange, vm::commit, path)
         }
         val textPart = if (spec.text == null) null else SettingPart(boxKey("text"), "Text") {
             val host = LocalPropHost.current
@@ -694,7 +698,8 @@ internal fun EffectCard(
         val maskPart = if (m.type != EffectType.MASK) null else SettingPart(boxKey("mask"), "Mask") {
             MaskSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         }
-        val linkPart = com.subspace.stickerlab.data.ExtraSpecs.link(m)?.let { label ->
+        // (one picked beside its mode is not asked for again)
+        val linkPart = com.subspace.stickerlab.data.ExtraSpecs.link(m)?.takeIf { shownParams.none { p -> LinkModes.picks(m, p.key) } }?.let { label ->
             SettingPart(boxKey("link"), "Other element") { LinkedElementRow(label, m, elId, ui.doc) { set(it, false) } }
         }
         val nodesPart = if (m.type != EffectType.NODE_FX) null else SettingPart(boxKey("nodes"), "Nodes") {
@@ -856,34 +861,23 @@ private fun GrabSettings(m: Effect, elId: String, doc: com.subspace.stickerlab.d
     var open by remember(m.id, gets) { mutableStateOf(false) }
     m.spec.params.forEach { p ->
         if (p.visible?.invoke { k -> m.p(k) } == false) return@forEach
-        ParamControl(
-            p, m.p(p.key),
-            { v -> set(if (p.key == com.subspace.stickerlab.data.Grabs.MODE) com.subspace.stickerlab.data.Grabs.withMode(doc, m, v) else m.copy(params = m.params + (p.key to v)), true) },
-            vm::commit, Props.modParam(elId, m.id, p.key),
-        )
-        if (p.key == com.subspace.stickerlab.data.Grabs.MODE) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (gets) "Show" else "Name", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
-            Box(Modifier.weight(1f)) {
-                Text(
-                    when { !gets -> m.text.ifBlank { "Name it" }; m.text.isBlank() -> "Pick a grab ▾"; else -> m.text + (if (missing) " (missing)" else "") + " ▾" },
-                    fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    color = if (missing) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .clickable { open = true }.padding(horizontal = 10.dp, vertical = 8.dp),
-                )
-                if (gets) androidx.compose.material3.DropdownMenu(open, { open = false }) {
-                    if (names.isEmpty()) Text("Nothing is stored yet: add a Grab write effect (Set) or a Grab write node", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
-                    names.distinctBy { it.node.ref }.forEach { s ->
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(s.node.ref, fontSize = 13.sp)
-                                    Text(s.el.name.ifBlank { s.el.kind.label }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            },
-                            onClick = { set(m.copy(text = s.node.ref), false); open = false },
-                        )
-                    }
+        val path = Props.modParam(elId, m.id, p.key)
+        if (p.key != com.subspace.stickerlab.data.Grabs.MODE) { ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, path); return@forEach }
+        // (its name, or which one is shown, to the right of the mode)
+        ModeRow(p, m.p(p.key), path, { v -> set(com.subspace.stickerlab.data.Grabs.withMode(doc, m, v), true); vm.commit() }) {
+            PickBox(when { !gets -> m.text.ifBlank { "Name it" }; m.text.isBlank() -> "Pick a grab"; else -> m.text + if (missing) " (missing)" else "" }, missing, if (gets) "Show" else "Name") { open = true }
+            if (gets) androidx.compose.material3.DropdownMenu(open, { open = false }) {
+                if (names.isEmpty()) Text("Nothing is stored yet: add a Grab write effect (Set) or a Grab write node", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                names.distinctBy { it.node.ref }.forEach { s ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(s.node.ref, fontSize = 13.sp)
+                                Text(s.el.name.ifBlank { s.el.kind.label }, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                        onClick = { set(m.copy(text = s.node.ref), false); open = false },
+                    )
                 }
             }
         }
@@ -1031,6 +1025,7 @@ fun pageIcon(p: FxPage): ImageVector = when (p) {
     FxPage.FX_GLITCH -> Icons.Filled.BrokenImage
     FxPage.FX_MOMENTS -> Icons.Filled.SwapHoriz
     FxPage.FX_DEPTH -> Icons.Filled.Layers
+    FxPage.FX_FLUID, FxPage.BG_FLUID -> Icons.Filled.Water
     FxPage.FX_SPECIAL -> Icons.Filled.AccountTree
     FxPage.DC_WEAR -> Icons.Filled.Face
     FxPage.DC_AROUND -> Icons.Filled.AutoAwesome
@@ -1438,9 +1433,10 @@ fun MenuSearchField(
             if (query.isEmpty()) Text(placeholder, fontSize = 11.sp, color = ink.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 query, onQuery, singleLine = true,
+                keyboardOptions = com.subspace.stickerlab.ui.common.submitOptions(search = true), keyboardActions = com.subspace.stickerlab.ui.common.submitActions(onDone),
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxWidth().focusRequester(focuser).typeAboveKeyboard(placeholder, query, onQuery, onDone = onDone),
+                modifier = Modifier.fillMaxWidth().focusRequester(focuser).typeAboveKeyboard(placeholder, query, onQuery, keyboardOptions = com.subspace.stickerlab.ui.common.submitOptions(search = true), onDone = onDone),
             )
         }
         if (query.isNotEmpty()) {

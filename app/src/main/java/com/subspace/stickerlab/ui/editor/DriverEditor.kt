@@ -80,9 +80,9 @@ fun NameAndCreate(suggested: String, button: String, onCreate: (String) -> Unit)
     var name by remember(suggested) { mutableStateOf(suggested) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
-            name, { name = it }, singleLine = true, label = { Text("Name") },
+            name, { name = it }, singleLine = true, keyboardOptions = com.subspace.stickerlab.ui.common.submitOptions(), keyboardActions = com.subspace.stickerlab.ui.common.submitActions({ onCreate(name.trim()) }), label = { Text("Name") },
             textStyle = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.weight(1f).typeAboveKeyboard("Name", name, { name = it }),
+            modifier = Modifier.weight(1f).typeAboveKeyboard("Name", name, { name = it }, onSubmit = { onCreate(name.trim()) }),
         )
         TextButton(onClick = { onCreate(name.trim()) }) { Text(button, fontSize = 12.sp) }
     }

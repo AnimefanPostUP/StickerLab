@@ -26,13 +26,16 @@ import kotlin.math.max
 
 /**
  * Small animated previews of the projects for the home screen ([LabStore.PREVIEW_GIF], [EDGE]²):
- * the whole loop, drawn on the CPU (frames this small do not pay for the GPU), one project at a
- * time in the background. They outlive the editor, so leaving it right after an edit still ends
+ * the whole loop, drawn as the editor draws it (its size, on the GPU: some effects run only there, or look
+ * another way without) and made smaller, one project at a time in the background; with it the still picture
+ * ([LabStore.THUMB]). They outlive the editor, so leaving it right after an edit still ends
  * with an up-to-date preview.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 object PreviewGifs {
-    const val EDGE = 128
+    const val EDGE = 200
+    /** What the frames are drawn at (the editor's preview) before they are made smaller; without a GPU at [EDGE]. */
+    private const val DRAWN = 400
     /** Longer loops keep every n-th frame (with a longer delay), so the file stays small. */
     const val MAX_FRAMES = 48
     private const val TAG = "StickerLab"
@@ -54,13 +57,20 @@ object PreviewGifs {
      * While the editor is open no preview is made (it would compete with the editor's own
      * rendering for the CPU at every save); waiting ones go on once it closes.
      */
-    fun pause(on: Boolean) { editing = on; _paused.value = editing && !shown }
+    fun pause(on: Boolean) { editing = on; held() }
 
     /** The home screen is in front: its previews are made, also with an editor open somewhere behind it (another window of the app). */
-    fun show(on: Boolean) { shown = on; _paused.value = editing && !shown }
+    fun show(on: Boolean) { shown = on; held() }
+
+    /** An export starts or is done: none is made meanwhile, wherever the app is. */
+    @Synchronized
+    fun export(on: Boolean) { exports = (exports + if (on) 1 else -1).coerceAtLeast(0); held() }
+
+    private fun held() { _paused.value = exports > 0 || editing && !shown }
 
     @Volatile private var editing = false
     @Volatile private var shown = false
+    @Volatile private var exports = 0
 
     /** Waits while [pause]d. */
     private suspend fun whilePaused() { if (_paused.value) _paused.first { !it } }
@@ -78,8 +88,11 @@ object PreviewGifs {
      */
     fun stale(d: File): Boolean {
         val gif = File(d, LabStore.PREVIEW_GIF)
-        return !gif.exists() || gif.lastModified() != docTime(d)
+        return !gif.exists() || gif.lastModified() != docTime(d) || edge(gif) != EDGE
     }
+
+    /** The size [gif] was made at: those of earlier versions of the app are made anew. */
+    private fun edge(gif: File): Int = runCatching { gif.inputStream().use { s -> val b = ByteArray(8); s.read(b); (b[6].toInt() and 0xFF) or ((b[7].toInt() and 0xFF) shl 8) } }.getOrDefault(0)
 
     /** Another number for every preview written for [d]; 0 = it has none. */
     @Synchronized
@@ -87,7 +100,7 @@ object PreviewGifs {
 
     /**
      * Writes [d]'s preview of [doc] with its pictures [images] after [wait] ms; a newer call for the
-     * same project replaces one not done yet. [images] null = loaded from the project folder.
+     * same project replaces one not done yet. Pictures not in [images] are loaded from the project folder.
      */
     @Synchronized
     fun schedule(d: File, doc: AnimDoc? = null, images: Map<String, Bitmap>? = null, wait: Long = 1_500L) {
@@ -102,7 +115,7 @@ object PreviewGifs {
                 // (before it is read: saved again meanwhile, this preview is out of date)
                 if (given == null) time = docTime(d)
                 val dc = given ?: LabStore.loadDoc(d)
-                val imgs = pictures ?: (LabStore.images(d) + dc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct()
+                val imgs = pictures.orEmpty() + (LabStore.images(d) + dc.elements.map { it.image }.filter { it.isNotEmpty() }).distinct().filter { it !in pictures.orEmpty() }
                     .mapNotNull { n -> runCatching { n to LabStore.loadImage(d, n) }.getOrNull() }.toMap()
                 write(dc, imgs, File(d, LabStore.PREVIEW_GIF), time)
             }.onFailure { e -> if (e is kotlinx.coroutines.CancellationException) throw e else Log.w(TAG, "preview GIF of ${d.name} failed", e) }.isSuccess
@@ -129,14 +142,21 @@ object PreviewGifs {
         }
     }
 
-    /** Renders the loop of [doc0] at [EDGE]² and writes it to [file] (through a temporary file: never half written), with the time [docTime] ([stale]). */
+    /**
+     * Renders the loop of [doc0] and writes it at [EDGE]² to [file] (through a temporary file: never half written), with the
+     * time [docTime] ([stale]), and one frame of it as the still picture beside it.
+     */
     suspend fun write(doc0: AnimDoc, images: Map<String, Bitmap>, file: File, docTime: Long = 0L) {
         val doc = Migration.upgrade(doc0)
         val o = doc.output
         val n = o.frames.coerceAtLeast(1)
         val step = ceil(n / MAX_FRAMES.toFloat()).toInt().coerceAtLeast(1)
-        val src = ImageCache({ images }) { el -> ceil(EDGE * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.3f).toInt() }
-        val renderer = FrameRenderer(EDGE)
+        val drawn = if (GpuFx.available) DRAWN else EDGE
+        val src = ImageCache({ images }) { el -> ceil(drawn * el.transform.size * el.transform.maxScale.coerceAtMost(2.5f) * 1.3f).toInt() }
+        val renderer = FrameRenderer(drawn)
+        val full = if (drawn == EDGE) null else Bitmap.createBitmap(drawn, drawn, Bitmap.Config.ARGB_8888)
+        // (frame 0 is often the plain rest position)
+        var still: Bitmap? = null
         val frame = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
         val px = IntArray(EDGE * EDGE)
         val tmp = File(file.parentFile, file.name + ".tmp")
@@ -146,7 +166,9 @@ object PreviewGifs {
                 for (i in 0 until n step step) {
                     coroutineContext.ensureActive()
                     whilePaused()
-                    renderer.render(src, doc, i / n.toFloat(), frame)
+                    renderer.render(src, doc, i / n.toFloat(), full ?: frame)
+                    if (full != null) { frame.eraseColor(0); android.graphics.Canvas(frame).drawBitmap(full, null, android.graphics.Rect(0, 0, EDGE, EDGE), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)) }
+                    if (still == null && (i >= n / 4 || i + step >= n)) still = frame.copy(Bitmap.Config.ARGB_8888, false)
                     frame.getPixels(px, 0, EDGE, 0, 0, EDGE, EDGE)
                     // transparent, so the tile shows through like on the static thumbnail
                     val indexed = Quantizer.quantize(px, EDGE, o.colors, true, o.matteArgb, false)
@@ -155,11 +177,12 @@ object PreviewGifs {
                 gif.finish()
             }
             coroutineContext.ensureActive()
+            still?.let { b -> file.parentFile?.let { LabStore.saveThumb(it, b) } }
             if (docTime > 0L) tmp.setLastModified(docTime)
             if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
         } finally {
             tmp.delete()
-            frame.recycle()
+            frame.recycle(); full?.recycle(); still?.recycle()
         }
     }
 }

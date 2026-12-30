@@ -151,7 +151,7 @@ internal fun ShaderImportDialog(
                         }
                     }
                     OutlinedTextField(
-                        name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        name, { name = it }, label = { Text("Name") }, singleLine = true, keyboardOptions = com.subspace.stickerlab.ui.common.submitOptions(), keyboardActions = com.subspace.stickerlab.ui.common.submitActions(), modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         leadingIcon = { Icon(Icons.Filled.Code, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) },
                         textStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium),

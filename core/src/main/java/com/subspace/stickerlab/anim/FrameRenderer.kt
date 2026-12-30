@@ -2792,13 +2792,14 @@ class FrameRenderer(
      */
     private fun keyTail(ev: SceneEval, st: ElementState, mods: List<com.subspace.stickerlab.data.Effect> = activeMods(st.el), grabbedBy: Set<String> = emptySet(), time: String = timePart(ev, st, mods)): String {
         val sprite = ev.doc.element(st.el.particleSprite)?.let { ev.state(it.id)?.picture }
+        val born = if (st.el.particleEmitter.isEmpty()) "" else "|e" + (EmitterPictures.of(ev, st)?.let { "${ElementKeys.serial(it.bitmap)}/${it.on?.toShortString()}" } ?: "")
         // (the pictures a Background is cut to)
         val cut = EffectReach.deep(mods).mapNotNull { it.cutElement }.flatMap { CutShapes.elements(ev.doc, it, st.el.id) }
             .joinToString("") { "|c" + ElementKeys.serial(ev.state(it.id)?.picture) }
         // (the pictures of what an effect is moved by)
         val moved = EffectReach.deep(mods).filter(Movers::used).flatMap { Movers.elements(ev.doc, st.el.id, it) }
             .joinToString("") { "|m" + ElementKeys.serial(ev.state(it.id)?.picture) }
-        return "$size|$fixedPad${GpuFast.keyMark}${NodeCopies.mark(mods)}|$time|${ElementKeys.serial(st.picture)}|${ElementKeys.serial(sprite)}$cut$moved" + grabKeys(ev, st.el, mods, grabbedBy)
+        return "$size|$fixedPad${GpuFast.keyMark}${NodeCopies.mark(mods)}|$time|${ElementKeys.serial(st.picture)}|${ElementKeys.serial(sprite)}$cut$moved$born" + grabKeys(ev, st.el, mods, grabbedBy)
     }
 
     /**
@@ -3270,7 +3271,7 @@ class FrameRenderer(
         }
         particles.draw(
             c, el, st.felt, t, sprite, behind, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient), sheet, ev.doc.output.seconds, fieldsOf(ev, st),
-            com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.trailGradient), wallsOf(ev, st, if (el.particle("leaveBehind") > 0.5f) behind else null),
+            com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.trailGradient), wallsOf(ev, st, if (el.particle("leaveBehind") > 0.5f) behind else null), EmitterPictures.of(ev, st),
         )
         c.restoreToCount(n)
     }
@@ -3370,7 +3371,7 @@ class FrameRenderer(
             val rot0 = MatrixMath.rotation(st.felt)
             val ps = particleQuery.simulate(el, tt, { tb -> if (behind) MatrixMath.rotation(sysAt(tb)) else rot0 }, anchor,
                 com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient),
-                fieldsOf(ev, st)?.let { f -> { tb -> f(if (behind) sysAt(tb) else st.felt) } }, wallsOf(ev, st, if (behind) ::sysAt else null))
+                fieldsOf(ev, st)?.let { f -> { tb -> f(if (behind) sysAt(tb) else st.felt) } }, wallsOf(ev, st, if (behind) ::sysAt else null), EmitterPictures.of(ev, st))
             // in a Fake motion container: simulated where the system feels it is, then shown where it is
             val shown = if (st.felt !== st.world) MatrixMath.inverse(st.felt).apply { postConcat(st.world) } else null
             val pt = FloatArray(2)

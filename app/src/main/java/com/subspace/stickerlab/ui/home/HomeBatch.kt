@@ -172,12 +172,21 @@ private inline fun writeInTree(ctx: Context, tree: Uri, name: String, mime: Stri
  * ("name: reason"). Animations are drawn with each project's own output settings, as [options] say. Cancellable.
  */
 internal suspend fun runBatch(
+    ctx: Context, kind: BatchKind, entries: List<BatchEntry>, tree: Uri, oneFile: Boolean = false, options: BatchOptions = BatchOptions(),
+    onProgress: (done: Int, current: String, part: Float, failures: List<String>) -> Unit,
+): List<String> {
+    // (no project previews are drawn meanwhile)
+    com.subspace.stickerlab.anim.PreviewGifs.export(true)
+    try { return writeAll(ctx, kind, entries, tree, oneFile, options, onProgress) } finally { com.subspace.stickerlab.anim.PreviewGifs.export(false) }
+}
+
+private suspend fun writeAll(
     ctx: Context,
     kind: BatchKind,
     entries: List<BatchEntry>,
     tree: Uri,
-    oneFile: Boolean = false,
-    options: BatchOptions = BatchOptions(),
+    oneFile: Boolean,
+    options: BatchOptions,
     onProgress: (done: Int, current: String, part: Float, failures: List<String>) -> Unit,
 ): List<String> {
     val failures = ArrayList<String>()

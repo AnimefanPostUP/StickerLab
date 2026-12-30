@@ -1668,7 +1668,7 @@ internal fun RenameDialog(name: String, title: String = "Rename group", hint: St
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { onDone(null) },
         title = { Text(title, fontSize = 16.sp) },
-        text = { com.subspace.stickerlab.ui.common.SelectAllField(text, { text = it }, open = true, label = { Text("Name") }, supportingText = hint?.let { { Text(it) } }) },
+        text = { com.subspace.stickerlab.ui.common.SelectAllField(text, { text = it }, open = true, onSubmit = { onDone(text) }, label = { Text("Name") }, supportingText = hint?.let { { Text(it) } }) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { onDone(text) }) { Text("OK") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
     )
@@ -1716,7 +1716,7 @@ internal fun SaveNodesDialog(onSave: (String) -> Unit, onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Saved under Prefabs › Node effects: the graph with all its values. Use it on any element.", fontSize = 12.sp)
-                OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
+                OutlinedTextField(name, { name = it }, singleLine = true, keyboardOptions = com.subspace.stickerlab.ui.common.submitOptions(), keyboardActions = com.subspace.stickerlab.ui.common.submitActions({ if (name.isNotBlank()) onSave(name) }), label = { Text("Name") })
             }
         },
         confirmButton = { androidx.compose.material3.TextButton(enabled = name.isNotBlank(), onClick = { onSave(name) }) { Text("Save") } },

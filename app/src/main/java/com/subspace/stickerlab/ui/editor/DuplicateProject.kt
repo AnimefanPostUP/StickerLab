@@ -27,7 +27,7 @@ internal fun DuplicateProjectDialog(title: String, vm: EditorViewModel, onClose:
         title = { Text("Save as duplicate") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                com.subspace.stickerlab.ui.common.SelectAllField(suffix, { suffix = it }, open = true, placeholder = { Text("Suffix of the variant") })
+                com.subspace.stickerlab.ui.common.SelectAllField(suffix, { suffix = it }, open = true, onSubmit = { onClose(); vm.launchDuplicate(name) }, placeholder = { Text("Suffix of the variant") })
                 Text("Saved as \"$name\"", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                 Text(
                     "A project of its own with everything as it is now. You keep working in this one, and it does not change.",

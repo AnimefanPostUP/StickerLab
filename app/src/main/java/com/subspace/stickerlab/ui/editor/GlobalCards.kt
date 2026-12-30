@@ -286,6 +286,7 @@ private fun TextBox(
     val hasTypingBar = com.subspace.stickerlab.ui.common.LocalTypingHost.current != null
     BasicTextField(
         value, type, singleLine = one, maxLines = if (one) 1 else 6,
+        keyboardOptions = if (one) com.subspace.stickerlab.ui.common.submitOptions() else androidx.compose.foundation.text.KeyboardOptions.Default, keyboardActions = com.subspace.stickerlab.ui.common.submitActions(),
         textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp, color = c.onSurface),
         cursorBrush = SolidColor(tint),
         modifier = modifier.heightIn(min = CARD_ROW).background(fieldPlate()).border(1.dp, lerp(c.outlineVariant, tint, 0.4f)).padding(horizontal = 7.dp, vertical = 5.dp)

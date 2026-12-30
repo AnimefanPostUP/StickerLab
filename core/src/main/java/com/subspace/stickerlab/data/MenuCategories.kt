@@ -99,6 +99,8 @@ enum class FxPage(val label: String, val tab: Int, val short: String = label) {
     FX_GLITCH("Glitch", FxTab.EFFECTS),
     FX_MOMENTS("Transitions", FxTab.EFFECTS, "In/Out"),
     FX_DEPTH("Depth", FxTab.EFFECTS),
+    /** What is simulated: worked out from one moment to the next ([com.subspace.stickerlab.anim.LoopSim]). */
+    FX_FLUID("Fluid", FxTab.EFFECTS),
     /** Tools that work with pictures (nodes, grab writes, masks) rather than looks of their own. */
     FX_SPECIAL("Special", FxTab.EFFECTS),
 
@@ -114,6 +116,8 @@ enum class FxPage(val label: String, val tab: Int, val short: String = label) {
     BG_PATTERNS("Patterns", FxTab.BACKGROUNDS, "Tiles"),
     BG_CIRCLES("Circles", FxTab.BACKGROUNDS, "Rings"),
     BG_NOISE("Noise", FxTab.BACKGROUNDS),
+    /** The simulated ones ([FX_FLUID]) that fill the frame. */
+    BG_FLUID("Fluid", FxTab.BACKGROUNDS),
     BG_CUTE("Cute", FxTab.BACKGROUNDS),
     BG_THEMES("Themes", FxTab.BACKGROUNDS, "Theme"),
     BG_OVERLAYS("Scenes & overlays", FxTab.BACKGROUNDS, "Scene"),
@@ -192,7 +196,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     // Effects › Special
     SPECIAL("Nodes, grabs & masks", FxPage.FX_SPECIAL),
     /** Worked out from one moment to the next ([com.subspace.stickerlab.anim.LoopSim]). */
-    SIMULATION("Water, smoke & waves", FxPage.FX_SPECIAL),
+    SIMULATION("Water, smoke & waves", FxPage.FX_FLUID),
 
     // Decals tab: things drawn on their own (props, marks, badges) that do not fill the frame
     DECAL_FACE("Face & eyes", FxPage.DC_WEAR),
@@ -217,7 +221,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     SCENE_SPACE("Planets & space", FxPage.BG_OVERLAYS),
     SCENE_SMOKE("Smoke & fire", FxPage.BG_OVERLAYS),
     /** Worked out from one moment to the next, and moved by the elements ([com.subspace.stickerlab.anim.Movers]). */
-    SCENE_SIM("Living water & smoke", FxPage.BG_NOISE),
+    SCENE_SIM("Living water & smoke", FxPage.BG_FLUID),
     SCENE_DEBRIS("Debris & objects", FxPage.BG_OVERLAYS),
 
     // Screen space tab ([ScreenSpace]): on the screen, not in the scene

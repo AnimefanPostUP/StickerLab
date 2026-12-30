@@ -35,6 +35,7 @@ object SceneLinks {
         for (e in all) {
             doc.element(e.linkedTo)?.let { out += Link("Linked element", at(it), at(e)) }
             doc.element(e.particleSprite.ifBlank { null })?.let { out += Link("Particle picture", at(it), at(e)) }
+            if (e.particle("emitter").toInt() == ParticleSpecs.EMITTER_PICTURE) doc.element(e.particleEmitter.ifBlank { null })?.let { out += Link("Emitter picture", at(it), at(e)) }
             if (e.kind == ElementKind.FX_BUNDLE && e.bundle.target == BundleTarget.PARENT) doc.element(e.parentId)?.let { out += Link("FX Bundle", at(e), at(it), "${e.mods.count { m -> m.on }} effects") }
             for (n in MotionSettings.FX_NAMES) e.motion.fx(n).let { fx -> if (fx.on) anchored(fx.anchor, End(e.id, null, "${name(e)} › Motion › ${MotionSpecs.spec(n)?.label ?: n}")) }
             for (m in e.mods) {

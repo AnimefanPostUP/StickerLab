@@ -71,7 +71,7 @@ class MenuCategoriesTest {
         val fxTabs = listOf(FxTab.EFFECTS, FxTab.DECALS, FxTab.BACKGROUNDS, FxTab.SCREEN, FxTab.BORDERS, FxTab.TEXT)
         for (tab in fxTabs) {
             val pages = FxPage.of(tab)
-            assertTrue("tab $tab: ${pages.size} pages", pages.size in 2..9)
+            assertTrue("tab $tab: ${pages.size} pages", pages.size in 2..10)
             for (p in pages) {
                 val cats = FxCat.entries.filter { it.page == p && !FxCategories.byCat[it].isNullOrEmpty() }
                 val sections = cats.size + BgPages.of(p).size + if (p == FxPage.SC_OVER) com.subspace.stickerlab.data.ScreenStyles.GROUPS.size else 0
@@ -80,6 +80,14 @@ class MenuCategoriesTest {
         }
         // every category is on a page of its own tab and has effects
         for (c in FxCat.entries) assertTrue("$c is empty", !FxCategories.byCat[c].isNullOrEmpty())
+    }
+
+    /** Every simulated effect is on a Fluid page, in the tab it was in, and nothing else is. */
+    @Test fun simulatedOnesAreOnTheFluidPages() {
+        val sims = EffectType.entries.filter { it.name.startsWith("SIM_") || it.name.startsWith("CHANGE_GLOW") }
+        assertEquals(11, sims.size)
+        for (t in sims) assertEquals(t.name, if (t.name.endsWith("_BG")) FxPage.BG_FLUID else FxPage.FX_FLUID, FxCategories.of(t).page)
+        assertEquals(sims.toSet(), FxCategories.byCat.filterKeys { it.page == FxPage.BG_FLUID || it.page == FxPage.FX_FLUID }.values.flatten().map { it.type }.toSet())
     }
 
     @Test fun similarEffectsSitTogether() {

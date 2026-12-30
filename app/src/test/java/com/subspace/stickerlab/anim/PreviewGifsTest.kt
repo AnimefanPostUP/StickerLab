@@ -28,7 +28,7 @@ class PreviewGifsTest {
         runBlocking { PreviewGifs.write(doc, mapOf("a.png" to pic), f) }
         val b = f.readBytes()
         assertEquals("GIF89a", String(b, 0, 6))
-        // logical screen size: 128 × 128
+        // logical screen size
         assertEquals(PreviewGifs.EDGE, (b[6].toInt() and 0xFF) or ((b[7].toInt() and 0xFF) shl 8))
         assertEquals(PreviewGifs.EDGE, (b[8].toInt() and 0xFF) or ((b[9].toInt() and 0xFF) shl 8))
         // one image descriptor per frame (the loop, at most MAX_FRAMES)
@@ -36,6 +36,19 @@ class PreviewGifsTest {
         assertTrue("frames: $frames", frames in 2..PreviewGifs.MAX_FRAMES)
         assertTrue(dir.listFiles()!!.none { it.name.endsWith(".tmp") })
         dir.deleteRecursively()
+    }
+
+    /** As the editor draws it: also what runs on the GPU only, and with pictures the editor had not read yet. */
+    @Test fun drawnAsTheEditorDrawsIt() {
+        val d = project(System.currentTimeMillis() / 1000 * 1000 - 60_000)
+        val doc = com.subspace.stickerlab.data.Migration.upgrade(AnimDoc(elements = listOf(Element(id = "a", image = LabStore.STICKER))))
+        LabStore.saveDoc(d, doc)
+        PreviewGifs.schedule(d, doc, emptyMap(), wait = 0L); waitFor("drawn") { !PreviewGifs.stale(d) && File(d, LabStore.THUMB).exists() }
+        val still = android.graphics.BitmapFactory.decodeFile(File(d, LabStore.THUMB).path)
+        assertEquals(PreviewGifs.EDGE, still.width); assertEquals(Color.RED, still.getPixel(still.width / 2, still.height / 2))
+        // one of an earlier version of the app (another size): drawn anew
+        val gif = File(d, LabStore.PREVIEW_GIF); val at = gif.lastModified(); gif.writeBytes(gif.readBytes().also { it[6] = 128.toByte(); it[7] = 0 }); gif.setLastModified(at)
+        assertTrue(PreviewGifs.stale(d)); d.deleteRecursively()
     }
 
     private fun project(time: Long): File {

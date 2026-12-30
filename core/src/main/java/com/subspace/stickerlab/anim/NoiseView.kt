@@ -34,7 +34,7 @@ object NoiseView {
         val out = ArrayList<NoiseTrack>()
         ParticleSystem(ev.s).simulate(
             el, ev.t, { MatrixMath.rotation(sys(it)) }, anchor, null, fields?.let { f -> { tb: Float -> f(sys(tb).let { m -> if (shown == null) m else Matrix(m).apply { postConcat(shown) } }) } },
-            SceneFields.walls(ev, st, if (!behind) null else { tb -> sys(tb).let { m -> if (shown == null) m else Matrix(m).apply { postConcat(shown) } } }, at),
+            SceneFields.walls(ev, st, if (!behind) null else { tb -> sys(tb).let { m -> if (shown == null) m else Matrix(m).apply { postConcat(shown) } } }, at), EmitterPictures.of(ev, st),
         ) { i, a, tb, pos ->
             if (i % step != 0) return@simulate
             val m = Matrix(sys(tb)).apply { shown?.let { postConcat(it) } }

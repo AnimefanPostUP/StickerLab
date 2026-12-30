@@ -69,16 +69,19 @@ something of their own can also take a **Gradient** in place of their colors
 
 **Directions** are arrows; the last choice is a free angle.
 
+**Modes.** What an effect is built of (the LEDs of *LED panel*, the dots of *Halftone*…) is picked by pictures. Where a mode needs
+another element or a grab (*Mask*, *Grab write*, *Moved by*…), the mode is a list and what it uses is picked to its right.
+
 **Mask.** The *Mask* effect (page *Special*) cuts what is drawn. *Mask source*: a layer, the children, everything below, a grab
 pass, a buffer, a particle shape, a trail or another effect. *Mask target*: the whole layer, one effect, or all after it.
 
-**Water, smoke & waves** (page *Special*) are worked out from one moment to the next. *Water surface* bends the element
+**Water, smoke & waves** (page *Fluid*) are worked out from one moment to the next. *Water surface* bends the element
 like real water, *Waves* draws the water itself (as water, lines, stripes or glowing crests), *Flowing smoke* rises and curls
 into eddies, *Black & white flow* makes stripes and spots that split and join. They run for a while before the loop
 starts, so the loop has no seam. After a change of most settings they are worked out anew, which takes a moment.
 
 With *Fills* › *The whole frame* they stand still in the frame, and *Moved by* lets elements move them: all, only their own
-or only the others. The **Living water & smoke** backgrounds (Backgrounds › *Noise*) always do: *Living water* gets waves and a
+or only the others. The **Living water & smoke** backgrounds (Backgrounds › *Fluid*) always do: *Living water* gets waves and a
 wake, *Stirred mist* parts and closes again, *Living stripes* are dragged along. *How strongly* sets how much; the source
 *Nothing (only what moves)* leaves only the wake, *What moves* makes smoke trails. An element pushes by its picture's shape,
 place, turn and size; its limbs moved by bones do not count.
@@ -87,7 +90,7 @@ place, turn and size; its limbs moved by bones do not count.
 *Shape of the object* sends waves in the outline of what moves: they keep its shape while they run outward; *Waves in its shape / loop*
 sets how many (variants *Shape waves*, *Shape echoes*, *Shape in the water*).
 
-*Water glass* turns the element into moving glass, *Water over what's behind* (Backgrounds › *Noise*) lies over the whole
+*Water glass* turns the element into moving glass, *Water over what's behind* (Backgrounds › *Fluid*) lies over the whole
 scene below its element: both **bend** what is behind them, without showing it twice.
 
 *Light up changes* (on an element) and *Changes light up* (over the scene behind) let every pixel glow that has just changed, by

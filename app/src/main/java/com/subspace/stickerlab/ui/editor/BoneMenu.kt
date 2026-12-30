@@ -270,7 +270,7 @@ internal fun BoneNameDialog(boneSystem: com.subspace.stickerlab.data.BoneSystem,
         title = { Text(if (one != null) "Bone name" else "Name ${ids.size} bones") },
         text = {
             Column {
-                com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, placeholder = { Text(if (one != null) boneSystem.nameOf(one.copy(name = "")) else "Arm") })
+                com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, onSubmit = { onDone(); onNames(names) }, placeholder = { Text(if (one != null) boneSystem.nameOf(one.copy(name = "")) else "Arm") })
                 if (one == null) {
                     CompactToggle("Keep their numbers", keep) { keep = it }
                     val list = names.values.toList()

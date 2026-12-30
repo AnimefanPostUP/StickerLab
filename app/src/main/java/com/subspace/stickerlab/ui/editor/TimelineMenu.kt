@@ -546,7 +546,7 @@ private fun KeysRow(doc: AnimDoc, index: State<Int>, frames: Int, vm: EditorView
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text("Marker name") },
-            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true) },
+            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, onSubmit = { renaming = null; vm.updateMarker(k.id) { it.copy(name = name.ifBlank { k.name }) } }) },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { renaming = null; vm.updateMarker(k.id) { it.copy(name = name.ifBlank { k.name }) } }) { Text("OK") } },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { renaming = null }) { Text("Cancel") } },
         )

@@ -68,6 +68,7 @@ object Prefabs {
                     id = map.getValue(e.id),
                     parentId = m(e.parentId),
                     particleSprite = if (e.particleSprite.isBlank()) "" else m(e.particleSprite)!!,
+                    particleEmitter = if (e.particleEmitter.isBlank()) "" else m(e.particleEmitter)!!,
                     mods = e.mods.map { it.copy(id = map.getValue(it.id), anchor = ref(it.anchor)) },
                     motion = mo,
                 )
@@ -113,7 +114,7 @@ object Prefabs {
         val ids = inside.map { it.id }.toSet()
         val elements = inside.map { e ->
             val base = if (e.id == rootId) e.copy(parentId = null, transform = e.transform.copy(x = 0.5f, y = 0.5f)) else e
-            placeholderize(base).copy(particleSprite = base.particleSprite.takeIf { it in ids } ?: "")
+            placeholderize(base).copy(particleSprite = base.particleSprite.takeIf { it in ids } ?: "", particleEmitter = base.particleEmitter.takeIf { it in ids } ?: "")
         }
         val kind = when (root.kind) {
             ElementKind.FX_BUNDLE -> PrefabKind.FX_BUNDLE
