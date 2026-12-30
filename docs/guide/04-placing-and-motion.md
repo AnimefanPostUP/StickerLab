@@ -129,7 +129,7 @@ Bones make parts of a sticker swing and react to motion (ears, antennas, tails, 
 
 1. Add them as a motion: **Motion › + Add motion › Bones**. A **Bones** tab appears.
 2. In the **Bones** tab set the global feel: **floppiness**, **stiffness**, **springiness**,
-   **smooth** skin, angle limits, painted weights on / off. The bone list is below:
+   **smooth** skin, angle limits (on for new bones), painted weights on / off. The bone list is below:
    connected bones are joined by wires and stand one after the other. Where bones branch off, each strand gets a letter
    (*Bone A1, A2 … B1*). **Hold** a bone in the list to pick several and rename them at once; they keep their numbers.
    Two opacity sliders set how strongly the bones (and those not selected) are drawn over the preview;
@@ -152,7 +152,7 @@ drag its points, and the two handles of the point touched last. **Smooth** makes
 whose two handles move separately; **All alike** gives every point of the area the same.
 
 A new area changes nothing yet: all its sliders are off. The button of a slider, or moving it, switches it on; **Rigid** makes the area
-one stiff piece. What is off leaves bones and Grid physics as they are, and the same goes for the sliders of a bone.
+one stiff piece. What is off is gray and leaves bones and Grid physics as they are, and the same goes for the sliders of a bone.
 
 **Lassos with points.** Every lasso (areas, picking bones, Brush, Weight) can be drawn in one go (**Free**) or with **Points**: tap to set
 them one by one, drag one to move it, **Undo** takes the last one back. A tap on the first point (green) or **Close** finishes it. An area made
@@ -197,7 +197,8 @@ Keep holding and drag along connected bones to pick the whole chain.
 - **To tip / To body**: on from the picked bones to the tip (always the straightest way) or back toward the body. **Stop at branch** makes it stop where bones branch off.
 - **Invert**: all the others. **Rename**: names the picked bones, keeping their numbers.
 
-**Spread.** With **Spread** on in **Tune**, the bones joined to the picked one change too: half as much, and a quarter one joint further.
+**Spread.** With **Spread** on in **Tune**, the bones joined to the picked one change too, less and less with every joint. The **Distance** slider under it
+says how many joints far; at 2 it is half as much for the next bone and a quarter for the one after.
 
 **Weight brush.** *Brush falloff* chooses how the brush fades to its rim; *Alpha* stops it at transparent places.
 A second finger moves the view and takes back the stroke it began with.

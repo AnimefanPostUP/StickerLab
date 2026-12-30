@@ -55,6 +55,11 @@ class BoneToolsTest : RealEditor() {
         assertEquals(listOf(0.9f, 0.5f, 0.5f, 0.5f, 0.5f), stiff(tuned(sys, setOf("1"), "1", BrushChannel.STIFFNESS, 0.9f, false)))
         val got = stiff(tuned(sys, setOf("1"), "1", BrushChannel.STIFFNESS, 0.9f, true))
         listOf(0.9f, 0.7f, 0.6f, 0.5f, 0.5f).forEachIndexed { i, v -> assertEquals(v, got[i], 1e-5f) }
+        // further: the last one reached still gets a quarter, the one after nothing
+        val far = stiff(tuned(sys, setOf("1"), "1", BrushChannel.STIFFNESS, 0.9f, true, 3))
+        listOf(0.9f, 0.5f + 0.4f * 0.63f, 0.5f + 0.4f * 0.397f, 0.6f, 0.5f).forEachIndexed { i, v -> assertEquals(v, far[i], 1e-3f) }
+        assertEquals(listOf(0.7f, 0.5f), stiff(tuned(sys, setOf("1"), "1", BrushChannel.STIFFNESS, 0.9f, true, 1)).subList(1, 3))
+        assertEquals("new bones have angle limits, those of old projects stay without", listOf(1f, 0f), listOf(newBones(), Effect.create(EffectType.BEND)).map { it.p("limits") })
         // bones without a limit of their own keep the effect's
         assertEquals(listOf(0.4f, null, null, null, null), tuned(sys.copy(bones = sys.bones.map { if (it.id == "1") it.copy(limit = 0.8f) else it }), setOf("1"), "1", BrushChannel.LIMIT, 0.4f, true).bones.map { it.limit })
         assertEquals(setOf("2", "3", "4"), sys.chainTo(setOf("1"), "4")); assertTrue(sys.chainTo(setOf("1"), "9").isEmpty())
@@ -99,6 +104,7 @@ class BoneToolsTest : RealEditor() {
         vm.boneGesture(BoneEvent.CANCEL, z.first, z.second)
         // spread, there and back in one drag: worked out from where it started
         vm.setBoneTool { it.copy(selectedBone = "1") }; click("Spread"); assertTrue(tool().spread)
+        val line = find("Distance 2").boundsInRoot; drag(line.center.x, line.center.y, 90f, 0f); assertEquals(10, tool().spreadReach); vm.setBoneTool { it.copy(spreadReach = 2) }; idle(5)
         vm.tuneBones(BrushChannel.SPRING, 1f); vm.tuneBones(BrushChannel.SPRING, 0f); vm.tuneBones(BrushChannel.SPRING, 0.9f); vm.tuneDone(); idle(5)
         listOf(0.9f, 0.7f, 0.6f, 0.5f, 0.5f).forEachIndexed { i, v -> assertEquals(v, now().bones[i].spring, 1e-5f) }
         shot("tune"); vm.undo(); idle(5); assertEquals(sys.bones, now().bones)
