@@ -151,6 +151,9 @@ rest). **New**, **Add** and **Remove** say what the next line does. The line bec
 drag its points, and the two handles of the point touched last. **Smooth** makes that point round (a dot), **Sharp** a corner (a square)
 whose two handles move separately; **All alike** gives every point of the area the same.
 
+A new area changes nothing yet: all its sliders are off. The button of a slider, or moving it, switches it on; **Rigid** makes the area
+one stiff piece. What is off leaves bones and Grid physics as they are, and the same goes for the sliders of a bone.
+
 **Lassos with points.** Every lasso (areas, picking bones, Brush, Weight) can be drawn in one go (**Free**) or with **Points**: tap to set
 them one by one, drag one to move it, **Undo** takes the last one back. A tap on the first point (green) or **Close** finishes it. An area made
 this way has exactly these points and straight sides; its handles bend them. While **Points** is on, a tap sets a point instead of

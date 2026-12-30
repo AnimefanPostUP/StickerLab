@@ -98,6 +98,7 @@ movement, bones, particles or color; *Afterglow* sets for how long, *Lit squares
 
 **One chosen element**: *Moved by*, *Bends* and *Watches* each offer *A chosen element*. Pick it under *Other element*: any element
 or group, also one that is drawn after the effect or is hidden. A bent one is shown only bent unless *Show it only bent* is off.
+**Panels** can be bent and watched too; water that bends a Panel is moved by all other elements, as a Panel itself stands still.
 Particle systems can be bent and watched, but do not push water, mist or stripes.
 
 Blend modes are grouped: *Normal* (Replace, Over, Behind), *Darken*, *Lighten*, *Contrast*,

@@ -28,6 +28,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.anim.CutShapes
+import com.subspace.stickerlab.anim.Moments
+import com.subspace.stickerlab.data.Grabs
+import com.subspace.stickerlab.data.Masks
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.ColorSpec
 import com.subspace.stickerlab.data.Element
@@ -78,7 +81,11 @@ internal fun LinkedElementRow(label: String, m: Effect, elId: String, doc: AnimD
 internal fun LinkedElementPick(m: Effect, elId: String, doc: AnimDoc, set: (Effect) -> Unit) {
     var open by remember(m.id) { mutableStateOf(false) }
     // front to back, as in Layers
-    val all = remember(doc, elId) { CutShapes.choices(doc, elId).asReversed() }
+    val all = run {
+        // whose picture is bent or watched: Panels too; the others need a shape or a movement
+        val whole = Grabs.bendsChosen(m) || Moments.watches(m)
+        remember(doc, elId, whole) { (if (whole) Masks.choices(doc, elId) else CutShapes.choices(doc, elId)).asReversed() }
+    }
     val now = all.firstOrNull { it.id == m.cutElement }
     fun name(e: Element) = e.name.ifBlank { e.kind.label }
     Box {

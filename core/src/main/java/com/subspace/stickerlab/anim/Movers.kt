@@ -38,8 +38,10 @@ class Movers(val list: List<Mover>, val key: String) {
         /** The elements an effect on [reader] is moved by. */
         fun elements(doc: AnimDoc, reader: String, react: Int, chosen: String? = null): List<Element> = if (react <= 0) emptyList() else doc.elements.filter {
             (it.kind == ElementKind.IMAGE || it.kind == ElementKind.TEXT || it.kind == ElementKind.SHAPE || it.kind == ElementKind.TEXTURE) &&
-                if (react == CHOSEN) chosen != null && (it.id == chosen || doc.isInside(it.id, chosen)) else doc.shown(it) && (react == ALL || (react == OWN) == (it.id == reader))
+                // (a chosen Panel, one that is bent, stands still: the others move what lies over it)
+                if (react == CHOSEN && !doc.panel(chosen)) chosen != null && (it.id == chosen || doc.isInside(it.id, chosen)) else doc.shown(it) && (react == ALL || react == CHOSEN || (react == OWN) == (it.id == reader))
         }
+        private fun AnimDoc.panel(id: String?) = element(id)?.kind == ElementKind.BACKGROUND
         fun elements(doc: AnimDoc, reader: String, m: Effect) = elements(doc, reader, m.i(REACT), m.cutElement)
 
         private class Kept(val base: WeakReference<Any>, val id: String, val movers: Movers?)

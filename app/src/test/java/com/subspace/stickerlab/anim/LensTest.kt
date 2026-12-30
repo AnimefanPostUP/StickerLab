@@ -90,6 +90,31 @@ class LensTest {
         }
     }
 
+    /** A Panel as the chosen element: it is bent, wherever it is drawn, and shows only in the water. */
+    @Test fun aChosenPanelIsBent() {
+        fun panel(id: String, motion: MotionSettings = MotionSettings(), c: Long = 0xFF30A060) = Element(id = id, kind = ElementKind.BACKGROUND, motion = motion,
+            mods = listOf(fx(EffectType.BACKGROUND, mapOf("speed" to 0f)).copy(id = "p$id", colors = mapOf("c1" to c.toInt(), "c2" to 0xFFFFFFFF.toInt()))))
+        val moved = far(px(AnimDoc(elements = listOf(panel("a")))), px(AnimDoc(elements = listOf(panel("a", orbit)))))
+        println("a Panel with a motion: $moved")
+        // it stands still: water over it is moved by the others
+        assertTrue(moved == 0f)
+        val d = AnimDoc(elements = listOf(panel("a"), el("b", "logo.png", 0.4f), over(fx(EffectType.SIM_LENS_BG))))
+        assertTrue(Movers.elements(d, "bg", Movers.CHOSEN, "a").map { it.id } == listOf("b"))
+        assertTrue(com.subspace.stickerlab.data.Masks.choices(d, "bg").map { it.id } == listOf("a", "b"))
+        val glass = el("g", "disc.png", 0.8f, 1f, motion = orbit)
+        for (t in listOf(EffectType.SIM_LENS, EffectType.SIM_LENS_BG)) for (first in listOf(true, false)) {
+            fun show(set: Map<String, Float>, chosen: String?) = fx(t, set + ("bent" to 1f)).copy(cutElement = chosen).let { m ->
+                val water = if (t == EffectType.SIM_LENS) glass.copy(mods = listOf(m)) else over(m)
+                px(AnimDoc(elements = if (first) listOf(panel("a"), water) else listOf(water, panel("a"))))
+            }
+            val plain = px(AnimDoc(elements = listOf(panel("a")))); val calm = show(flat, "a"); val wavy = show(flat + ("amount" to 1f), "a"); val none = show(flat, null)
+            println("$t first $first: calm ${far(plain, calm)}, wavy ${far(calm, wavy)}, nothing chosen ${far(calm, none)}")
+            // (over the whole frame flat water shows it as it is)
+            if (t == EffectType.SIM_LENS_BG) assertTrue(far(plain, calm) < 0.6f)
+            assertTrue(far(calm, wavy) > 0.3f)
+        }
+    }
+
     /** A chosen element that is drawn after the water is seen in it, and only there; its own picture comes back when it is to be shown too. */
     @Test fun aChosenElementIsBentWhereverItIsDrawn() {
         val m = fx(EffectType.SIM_LENS_BG, flat + ("bent" to 1f)).copy(cutElement = "a")

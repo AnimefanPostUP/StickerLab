@@ -501,10 +501,17 @@ object GridPhysics {
         val tight = FloatArray(n) { if (still) 0f else firm(m.p("gridHold") + more[it]) }
         val skin = FloatArray(n); val soft = FloatArray(n) { 1f }
         if (!still && (m.p("gridSkin") > 0f || edge.any { it > 0f })) rim(solid).forEachIndexed { i, on -> if (on) skin[i] = (m.p("gridSkin") + edge[i]).coerceIn(0f, 1f) }
-        for (p in sys.parts) {
+        // (what an area leaves alone stays as an area below it, or the effect, has it)
+        val firmer = FloatArray(n); val rigid = FloatArray(n)
+        for (p in sys.working) {
             // (the area reaches into the point's cell: what lies along its edge is in it too)
             val within = BooleanArray(n) { solid[it] && IN_CELL.any { (x, y) -> p.holds(gx(it) + x * cell, gy(it) + y * cell) } }
-            if (!still) for (i in 0 until n) if (within[i]) { tight[i] = max(firm(m.p("gridHold") + more[i] + p.hold), p.amount * 0.9f); soft[i] = p.floppy }
+            if (!still) for (i in 0 until n) if (within[i]) {
+                if (p.hold != 0f) firmer[i] = p.hold
+                if (p.amount > 0f) rigid[i] = p.amount * 0.9f
+                if (p.floppy != 1f) soft[i] = p.floppy
+                tight[i] = max(firm(m.p("gridHold") + more[i] + firmer[i]), rigid[i])
+            }
             if (still && p.skin > 0f) for (i in 0 until n) if (within[i]) soft[i] = 1f - p.skin * 0.7f
             if (p.skin > 0f) {
                 val rim = rim(within)

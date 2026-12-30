@@ -94,6 +94,9 @@ data class StiffPart(val id: String, val lines: List<AreaLine>, val amount: Floa
     /** It moves other than the rest does. */
     val moves: Boolean get() = floppy != 1f || stiff != 0f || spring != 0f || turn != 1f
 
+    /** Some value of it is set: without, it is only an outline and changes nothing. (Its Blend alone does nothing.) */
+    val works: Boolean get() = moves || amount > 0f || skin > 0f || hold != 0f || smooth != null
+
     /** As it is, but moving like the rest again. */
     fun still(): StiffPart = copy(floppy = 1f, stiff = 0f, spring = 0f, turn = 1f, hold = 0f)
 
@@ -108,6 +111,9 @@ data class StiffPart(val id: String, val lines: List<AreaLine>, val amount: Floa
 
     companion object {
         const val BLEND = 0.3f
+
+        /** What a new one starts from: nothing set yet. */
+        val NEW = StiffPart("", emptyList(), amount = 0f, blend = 0f)
 
         fun holds(lines: List<Pair<List<Pair<Float, Float>>, Boolean>>, x: Float, y: Float): Boolean {
             var got = false
@@ -154,6 +160,9 @@ data class BoneSystem(
     /** Cuts drawn into the picture. */
     val cuts: List<CutLine> = emptyList(),
 ) {
+    /** The [parts] that do something. */
+    val working: List<StiffPart> by lazy { parts.filter { it.works } }
+
     fun joint(id: String?) = joints.firstOrNull { it.id == id }
     /** What is painted on when [id] is picked: itself or the body (""), else (none, or a weightless bone) the first that carries something. */
     fun carrier(id: String?): String? = id?.takeIf { it.isEmpty() || bone(it)?.weightless == false } ?: bones.firstOrNull { !it.weightless }?.id

@@ -720,7 +720,10 @@ private fun sliderSet(tool: BoneTool, boneSystem: BoneSystem, limit: Float?, vm:
                 channelPic(c), picked.filter { it.id != at.id }.mapNotNull { boneValue(it, c) }, enabled = b != null,
             )
             val own = picked.isNotEmpty() && picked.all { it.limit != null }
-            listOf(BrushChannel.STIFFNESS, BrushChannel.SPRING, BrushChannel.STRETCH, BrushChannel.SQUISH).map { slider(it, 0f).switched(at.id, 0f, 0.5f) } + listOfNotNull(
+            listOf(BrushChannel.STIFFNESS, BrushChannel.SPRING, BrushChannel.STRETCH, BrushChannel.SQUISH).map {
+                // (off: the middle for Stiff and Spring, as a new bone has it; none for the others)
+                if (it == BrushChannel.STIFFNESS || it == BrushChannel.SPRING) slider(it, 0f).switched(at.id, 0.5f, 0.75f) else slider(it, 0f).switched(at.id, 0f, 0.5f)
+            } + listOfNotNull(
                 // (off: the effect's limit holds)
                 if (limit == null) null else slider(BrushChannel.LIMIT, 0.05f).with(
                     on = own, idle = !own, onToggle = { vm.editOneBone(live = false) { it.copy(limit = if (own) null else it.limit ?: limit) } },

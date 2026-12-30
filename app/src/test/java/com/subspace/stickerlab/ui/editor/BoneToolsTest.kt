@@ -104,7 +104,7 @@ class BoneToolsTest : RealEditor() {
         shot("tune"); vm.undo(); idle(5); assertEquals(sys.bones, now().bones)
         // a slider's button: off, and on again as it was
         click("Spread"); vm.tuneBones(BrushChannel.SPRING, 0.8f); vm.tuneDone(); idle(5)
-        click("Spring is on"); idle(5); assertEquals(0f, now().bones[0].spring, 0f)
+        click("Spring is on"); idle(5); assertEquals("off is what a new bone has", 0.5f, now().bones[0].spring, 0f)
         click("Spring is off"); idle(5); assertEquals(0.8f, now().bones[0].spring, 0f)
         // the brush: every value has its slider, painted or not by the button
         click("Brush"); idle(5); click("Stretch is off"); idle(5)

@@ -80,12 +80,12 @@ object BoneSkin {
         val boneSystem = st.el.boneSystem
         val tree = boneSystem.tree()
         if (tree.isEmpty()) return BonePlan(tree, null)
-        val moving = boneSystem.parts.filter { it.moves }
+        val moving = boneSystem.working.filter { it.moves }
         // the last area that holds a bone says how it moves; an area that holds none swings on its own
         val within = tree.map { tb -> moving.lastOrNull { it.holds(tb.from, tb.to) } }
         val own = moving.filter { p -> tree.none { p.holds(it.from, it.to) } }
         val painted = boneSystem.painted
-        val sh = if (painted != null && boneSystem.parts.isEmpty()) null else shares(st, s, own = own)
+        val sh = if (painted != null && boneSystem.working.isEmpty()) null else shares(st, s, own = own)
         val all = ArrayList<TreeBone>(); val like = ArrayList<Int>(); val by = ArrayList<StiffPart?>()
         fun add(i: Int, p: StiffPart?, id: String) {
             val b = tree[i].bone
@@ -109,7 +109,7 @@ object BoneSkin {
     fun shares(st: ElementState, s: Float, always: Boolean = false, parts: Boolean = true, own: List<StiffPart> = emptyList()): Shares? {
         val boneSystem = st.el.boneSystem
         if (boneSystem.bones.isEmpty()) return null
-        val stiff = if (parts) boneSystem.parts else emptyList()
+        val stiff = if (parts) boneSystem.working else emptyList()
         val painted = boneSystem.painted
         val m = st.el.mods.firstOrNull { it.type == EffectType.BEND }
         val smooth = m?.p("smooth") ?: 0.5f

@@ -262,4 +262,24 @@ class GridPhysicsTest {
         java.io.File(dir, "shader.glsl").writeText(GridGpu.SHADER)
         java.io.File(dir, "size").writeText("${m.nx} ${m.ny} ${m.nb} ${m.steps} ${GridRun.LOOPS} ${GridGpu.room(m)} ${(System.nanoTime() - t) / 1000000}")
     }
+
+    /** An area with every value off is only an outline: net, weights and picture are as without it, also on top of another one. */
+    @Test fun anAreaWithNothingSetChangesNothing() {
+        val line = listOf(AreaLine(listOf(-0.2f, -0.2f, 0.2f, -0.2f, 0.2f, 0.2f, -0.2f, 0.2f), true))
+        val none = StiffPart.NEW.copy(id = "n", lines = line)
+        val set = StiffPart("s", line, amount = 0.6f, floppy = 0.4f, hold = 0.3f, skin = 0.5f)
+        fun net(sys: BoneSystem, on: Map<String, Float>): GridModel? { val d = doc(sys, on); val st = SceneEval(d, 0f, s, source).state("e")!!
+            return GridPhysics.model(st, st.el.mods.single(), BoneSkin.plan(st, s.toFloat()), s.toFloat()) }
+        fun picture(sys: BoneSystem, on: Map<String, Float>) = FrameRenderer(s, allowGpu = false).render(source, doc(sys, on), 3, 8).let { b -> IntArray(s * s).also { b.getPixels(it, 0, s, 0, 0, s, s) } }
+        assertNull(net(chain.copy(parts = listOf(none)), emptyMap()))
+        for (on in listOf(emptyMap(), grid)) for (below in listOf(emptyList(), listOf(set))) {
+            val a = chain.copy(parts = below); val b = chain.copy(parts = below + none)
+            org.junit.Assert.assertArrayEquals(picture(a, on), picture(b, on))
+            val x = net(a, on); val y = net(b, on)
+            assertEquals(x == null, y == null)
+            if (x != null) org.junit.Assert.assertArrayEquals(x.pts, y!!.pts, 0f)
+        }
+        // and a new bone's Stiff and Spring are where their buttons say off
+        assertEquals(0.5f, Bone("", "", "").stiffness); assertEquals(0.5f, Bone("", "", "").spring)
+    }
 }
