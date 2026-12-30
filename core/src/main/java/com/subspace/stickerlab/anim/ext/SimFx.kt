@@ -19,6 +19,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -266,6 +267,7 @@ private fun Gx.waterPicture(even: Boolean = false, caustic: Boolean = false): Si
     val n = WATER_N
     val by = movers()
     val faster = if (by == null) 0f else cl(p("faster"))
+    val shape = if (by == null) 0f else cl(p("shaped")); val echoes = if (shape > 0f) i("echoes").coerceIn(1, 24) else 8
     val key = listOf("water", i("source"), i("count"), i("speed"), p("calm"), p("size"), i("edge"), p("angle"), i("seed"), area, by?.key, p("push"), faster)
     val sim = LoopSim.of(key) {
         WaterRun(n, i("source"), i("count").coerceAtLeast(1), i("speed"), p("calm"), p("size"), i("edge") == 1, Math.toRadians(p("angle").toDouble()).toFloat(), i("seed") * 7919 + 17, n / 2f / area, by, p("push"), faster)
@@ -277,8 +279,11 @@ private fun Gx.waterPicture(even: Boolean = false, caustic: Boolean = false): Si
     val level = if (by == null) sim.level else lerp(max(sim.level, QUIET), LIVELY, faster)
     val k = 0.75f / level
     val steep = if (by == null) sim.steep else lerp(max(sim.steep, QUIET * 0.2f), LIVELY * sim.steep / sim.level, faster)
-    val up = SLOPE * if (even) (0.16f / (steep * k)).coerceIn(0.7f, 8f) else 1f
-    for (q in h.indices) { val v = h[q] * k; h[q] = v / sqrt(1f + v * v) }
+    val up = SLOPE * if (even) (0.16f / max(steep * k, shape * 0.35f / (1.3f + 3f * p("size")))).coerceIn(0.7f, 8f) else 1f
+    val wide = 1.3f + 3f * p("size")
+    val rings = if (shape > 0f) outlines(by!!, n, n / area, echoes, wide, i("speed"), p("calm"), faster) else null
+    val less = 1f - 0.6f * shape
+    for (q in h.indices) { val v = if (rings == null) h[q] * k else h[q] * k * less + rings[q] * shape; h[q] = v / sqrt(1f + v * v) }
     val dx = FloatArray(n * n); val dy = FloatArray(n * n); val z = FloatArray(n * n)
     val rim = 5f
     simRows(n) { y ->
@@ -384,6 +389,51 @@ private fun Gx.smokePicture(): SimPicture {
 
 private fun smooth(a: Float, b: Float, v: Float): Float { val k = ((v - a) / (b - a)).coerceIn(0f, 1f); return k * k * (3f - 2f * k) }
 
+/**
+ * Waves in the outline of what moves, on [n] × [n] cells ([scale] per frame): [count] times per loop one leaves it where it is
+ * then, and grows without losing its shape (real water makes everything round before long). About −1..1.
+ */
+private fun Gx.outlines(by: Movers, n: Int, scale: Float, count: Int, wide: Float, speed: Int, calm: Float, faster: Float): FloatArray {
+    val out = FloatArray(n * n)
+    val mid = (n - 1) / 2f
+    // cells it goes per loop, and until it is gone
+    val go = scale * 0.6f * speed.coerceIn(1, 8)
+    val far = min(scale * (1.1f - 0.75f * calm), go * (MOST_OUTLINES - 1) / count)
+    val now = t - floor(t)
+    val newest = floor(now * count).toInt()
+    val pose = FloatArray(6); val next = FloatArray(6)
+    for (e in by.list.filter { it.moves }.take(4)) for (j in 0 until min(MOST_OUTLINES, ceil(far / go * count).toInt() + 1)) {
+        val born = (newest - j) / count.toFloat()
+        val way = (now - born) * go
+        if (way >= far) break
+        e.at(born, scale, mid, pose)
+        val det = pose[0] * pose[4] - pose[1] * pose[3]
+        val r = e.radius(pose)
+        if (abs(det) < 0.5f || r < 0.5f) continue
+        var amp = cl(way / (2 * wide)) * (1f - way / far).pow(1.2f) * 1.1f
+        if (faster > 0f) { e.at(born + 0.01f, scale, mid, next); amp *= lerp(1f, (hypot(next[2] - pose[2], next[5] - pose[5]) / scale / 0.01f / 1.6f).pow(1.2f).coerceAtMost(1.6f), faster) }
+        val grown = 1f + way / r
+        val mx = e.x(pose); val my = e.y(pose)
+        val most = e.reach(pose) * grown + 4 * wide
+        val top = max(0, floor(my - most).toInt()); val end = min(n, ceil(my + most).toInt() + 1)
+        val first = max(0, floor(mx - most).toInt()); val last = min(n, ceil(mx + most).toInt() + 1)
+        if (end > top && last > first) simRows(end - top) { row ->
+            val y = row + top
+            for (x in first until last) {
+                val dx = x - mx; val dy = y - my
+                // how often its outline has to be made larger to go through here
+                val rho = e.outline((dx * pose[4] - dy * pose[1]) / det, (dy * pose[0] - dx * pose[3]) / det)
+                val d = sqrt(dx * dx + dy * dy)
+                val q = if (rho < 1e-3f) -grown * r / wide else (rho - grown) * d / rho / wide
+                if (q > -4f && q < 4f) out[y * n + x] += amp * (1f - q * q) * exp(-q * q / 2)
+            }
+        }
+    }
+    return out
+}
+
+private const val MOST_OUTLINES = 24
+
 /** The light on what changes, of the pictures of [Moments]: every pixel that is another one than a moment before is lit, and fades. */
 private fun Gx.changes(): SimPicture? {
     val of = ctx.moments?.invoke(i(Moments.OF), m.cutElement) ?: return null
@@ -483,6 +533,8 @@ private fun GenReg.moved(background: Boolean, waves: Boolean = false) = listOfNo
     ParamSpec(Movers.REACT, "Moved by", 0f, 4f, 1f, ParamKind.CHOICE, listOf("Nothing", "All elements", "Only this element", "Only the others", "A chosen element"), visible = { k -> background || Math.round(k(Movers.FILL)) == 1 }),
     ParamSpec("push", "How strongly", 0f, 1f, 0.6f, ParamKind.FLOAT, visible = { k -> (background || Math.round(k(Movers.FILL)) == 1) && k(Movers.REACT) > 0.5f }),
     if (!waves) null else ParamSpec("faster", "Stronger when faster", 0f, 1f, 0f, ParamKind.FLOAT, visible = { k -> (background || Math.round(k(Movers.FILL)) == 1) && k(Movers.REACT) > 0.5f }),
+    if (!waves) null else ParamSpec("shaped", "Shape of the object", 0f, 1f, 0f, ParamKind.FLOAT, visible = { k -> (background || Math.round(k(Movers.FILL)) == 1) && k(Movers.REACT) > 0.5f }),
+    if (!waves) null else ParamSpec("echoes", "Waves in its shape / loop", 1f, 24f, 8f, ParamKind.INT, format = "%.0f", visible = { k -> (background || Math.round(k(Movers.FILL)) == 1) && k(Movers.REACT) > 0.5f && k("shaped") > 0.001f }),
 )
 
 internal fun GenReg.simFx() {

@@ -31,6 +31,7 @@ internal val simVariants: List<FxFamily> = listOf(
         v("Rain on the scene", SIM_LENS_BG, "count" to 20, "size" to 0.1f, "calm" to 0.5f),
         v("Heat haze", SIM_LENS_BG, "source" to 3, "angle" to -90, "count" to 8, "speed" to 3, "size" to 0.25f, "calm" to 0, "amount" to 0.35f, "light" to 0),
         v("The faster, the stronger", SIM_LENS_BG, "source" to 6, "push" to 1, "faster" to 1, "amount" to 0.8f),
+        v("Shape in the water", SIM_LENS_BG, "source" to 6, "push" to 1, "shaped" to 1, "size" to 0.5f, "calm" to 0.4f, "amount" to 0.7f),
         v("Shock wave", SIM_LENS_BG, "source" to 1, "count" to 1, "speed" to 3, "size" to 0.6f, "amount" to 1, "react" to 0),
     ),
     family(
@@ -78,6 +79,8 @@ internal val simVariants: List<FxFamily> = listOf(
     family(
         SIM_WAVES_BG,
         v("Speed waves", SIM_WAVES_BG, "source" to 6, "push" to 1, "faster" to 1),
+        v("Shape waves", SIM_WAVES_BG, "source" to 6, "push" to 1, "shaped" to 1, "size" to 0.2f, "calm" to 0.5f),
+        v("Shape echoes", SIM_WAVES_BG, "style" to 3, "source" to 6, "push" to 1, "shaped" to 1, "echoes" to 6, "size" to 0.2f, "calm" to 0.5f, colors = mapOf("deep" to 0xFF0A0A1E, "crest" to 0xFFB030FF, "foamC" to 0xFF5CF2FF)),
         v("Speed lines", SIM_WAVES_BG, "style" to 1, "source" to 6, "push" to 1, "faster" to 1, "bands" to 8, colors = mapOf("deep" to 0xFF0A0A1E)),
         v("Only the wake", SIM_WAVES_BG, "source" to 6, "push" to 0.8f, "calm" to 0.15f),
         v("Pool floor", SIM_WAVES_BG, "style" to 4, "push" to 1, "count" to 8, "size" to 0.2f, "edge" to 1, "area" to 1, "calm" to 0.1f, colors = mapOf("deep" to 0xFF1593B5, "crest" to 0xFF45C9DA)),

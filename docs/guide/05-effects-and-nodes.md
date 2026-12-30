@@ -84,6 +84,9 @@ wake, *Stirred mist* parts and closes again, *Living stripes* are dragged along.
 place, turn and size; its limbs moved by bones do not count.
 *Stronger when faster* lets the wave grow with the speed of the movement (variants *Speed waves*, *The faster, the stronger*).
 
+*Shape of the object* sends waves in the outline of what moves: they keep its shape while they run outward; *Waves in its shape / loop*
+sets how many (variants *Shape waves*, *Shape echoes*, *Shape in the water*).
+
 *Water glass* turns the element into moving glass, *Water over what's behind* (Backgrounds › *Noise*) lies over the whole
 scene below its element: both **bend** what is behind them, without showing it twice.
 

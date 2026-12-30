@@ -115,6 +115,28 @@ class Mover(private val poses: Array<FloatArray>, private val mask: FloatArray) 
         return abs(a[2] - b[2]) < JUMP && abs(a[5] - b[5]) < JUMP
     }
 
+    /** How far its outline is from its middle in [WAYS] directions (−1..1 is its box). */
+    private val edge: FloatArray by lazy {
+        val raw = FloatArray(WAYS) { k ->
+            val a = TAU * k / WAYS; val cx = kotlin.math.cos(a); val cy = kotlin.math.sin(a)
+            var r = 2.8f
+            while (r > 0.06f && solidAt(mu + cx * r, mv + cy * r) < 0.4f) r -= 0.03f
+            r
+        }
+        FloatArray(WAYS) { (raw[(it + WAYS - 1) % WAYS] + 2 * raw[it] + raw[(it + 1) % WAYS]) / 4 }
+    }
+
+    /** How often its outline has to be made larger around its middle to go through that + ([u], [v]). */
+    fun outline(u: Float, v: Float): Float {
+        val a = kotlin.math.atan2(v, u) / TAU * WAYS + WAYS
+        val i = floor(a).toInt(); val f = a - i
+        val r = edge[i % WAYS]
+        return sqrt(u * u + v * v) / (r + (edge[(i + 1) % WAYS] - r) * f)
+    }
+
+    /** The farthest its outline is from its middle (cells). */
+    fun reach(p: FloatArray): Float = edge.max() * (sqrt(p[0] * p[0] + p[3] * p[3]) + sqrt(p[1] * p[1] + p[4] * p[4]))
+
     fun x(p: FloatArray) = p[0] * mu + p[1] * mv + p[2]
     fun y(p: FloatArray) = p[3] * mu + p[4] * mv + p[5]
     /** How large it is (cells): the radius of a circle as large as what is solid of it. */
@@ -143,6 +165,8 @@ class Mover(private val poses: Array<FloatArray>, private val mask: FloatArray) 
 
     companion object {
         const val M = 24
+        /** Directions its outline is known in. */
+        private const val WAYS = 144
         /** Moments of the loop it is looked at. */
         const val POSES = 64
         /** Farther than this (frames) between two of them is no movement but a jump. */
