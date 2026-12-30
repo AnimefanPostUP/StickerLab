@@ -78,6 +78,8 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - **When:** always, once, bursts, double beat, random moments, 8 steps
 - **Gradient** in place of an effect's colors
 - **Living backgrounds:** water, mist and stripes behind the scene that the elements' movement stirs
+- **Water glass / Water over what's behind:** bends what is behind an element (or a chosen element) like real water
+- **Light up changes:** pixels that change start to glow and fade again
 - **Water, smoke & waves:** simulations that loop without a seam: water that bends the picture, waves, smoke, self-made
   black and white patterns
 - **Mask:** by a layer, children, everything below, a grab write, a buffer, a shape, a trail or another effect; cuts the

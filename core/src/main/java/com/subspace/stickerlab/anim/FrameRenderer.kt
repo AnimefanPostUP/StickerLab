@@ -1910,7 +1910,8 @@ class FrameRenderer(
     private fun grabKeys(ev: SceneEval, el: Element, mods: List<com.subspace.stickerlab.data.Effect>, seen: Set<String> = emptySet()): String {
         val names = com.subspace.stickerlab.data.Grabs.read(mods)
         val deep = DepthPicture.readsScene(mods)
-        if (names.isEmpty() && !deep) return ""
+        val watched = Moments.watchesScene(mods)
+        if (names.isEmpty() && !deep && !watched) return ""
         val scope = GrabPass.current.get() as? GrabScope
         fun StringBuilder.matrix(m: Matrix?) { if (m != null) { val v = FloatArray(9); m.getValues(v); for (x in v) append(x.toRawBits()).append(',') }; append(';') }
         // any change of the scene counts
@@ -1920,6 +1921,7 @@ class FrameRenderer(
             append("|seen ").append(scope?.filmed == true)
             matrix(scope?.viewOf(el.id))
             if (deep) { append("|depth"); scene() }
+            if (watched) { append("|watched"); scene() }
             if (com.subspace.stickerlab.data.Grabs.BEFORE in names) { append("|before"); scene() }
             for (n in names) if (n != com.subspace.stickerlab.data.Grabs.BEFORE) for (s in com.subspace.stickerlab.data.Grabs.finds(ev.doc, n, el.id).ifEmpty { listOf(null) }) {
                 append("|grab ").append(n).append('=')
@@ -1989,7 +1991,7 @@ class FrameRenderer(
             // nothing of it to see (kept when asked for: the frame debugger, grab writes that take what is below it)
             if (GpuFast.cull && debugTimes == null && debugUpTo == null && el.id !in cuts &&
                 (if (copies == null) unseen(ev, st, view, (doc.opacityOf(el) * st.fade * 255).toInt()) else (doc.opacityOf(el) * st.fade * 255).toInt() <= 0)) continue
-            val settled = bundling && el.id !in cuts && screenMods(el).isEmpty() && !cutsBelow(el) && FramePerf.time("bundle check") { settled(ev, el) }
+            val settled = bundling && el.id !in cuts && screenMods(el).isEmpty() && !cutsBelow(el) && el.mods.none { it.on && com.subspace.stickerlab.data.Grabs.bends(it) } && FramePerf.time("bundle check") { settled(ev, el) }
             for (k in 0 until (copies?.size ?: 1)) items += DrawItem(
                 copies?.let { st.drawnAs(it[k].el) } ?: st, (doc.opacityOf(el) * st.fade * (copies?.get(k)?.alpha ?: 1f) * 255).toInt(), copies?.get(k)?.blend ?: ontoScene(el),
                 view = copies?.let { widened(ev.filmedView(el.id, it[k].shift)) } ?: view,
@@ -2278,6 +2280,8 @@ class FrameRenderer(
         ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, q.toFloat()) }
         ctx.otherBox = { id -> shapeBox(ev, id, el.id, q.toFloat()) }
         ctx.sceneDepth = { below -> depthOnce(ev, el, below, gpu, edge, q.toFloat(), onScreen = true) }
+        ctx.movers = { react, chosen -> moversOf(ev, el.id, react, chosen) }
+        ctx.moments = { of, chosen -> momentsOf(ev, el.id, of, chosen) }
         val grabs = GrabPass.current.get() as? GrabScope
         val before = grabs?.onScreen
         grabs?.onScreen = true
@@ -2356,6 +2360,36 @@ class FrameRenderer(
         oc.restoreToCount(n)
     }
 
+    /**
+     * The effect of [item]'s element that shows what is below it bent ([com.subspace.stickerlab.data.Grabs.bends]) in its place, so
+     * that has to go: else see-through scenes would show it twice. null = there is none, or something changes its picture after it.
+     */
+    private fun lens(item: DrawItem): com.subspace.stickerlab.data.Effect? {
+        val el = item.st.el
+        if (el.mods.none { it.on && com.subspace.stickerlab.data.Grabs.bends(it) }) return null
+        if (el.kind == ElementKind.PARTICLES || item.blend != com.subspace.stickerlab.data.ElementBlend.NORMAL || item.st.wrapX != 0f || screenMods(el).isNotEmpty()) return null
+        return activeMods(el).lastOrNull()?.takeIf { m ->
+            com.subspace.stickerlab.data.Grabs.bends(m) && !com.subspace.stickerlab.data.Grabs.bendsChosen(m) && m.opacity >= 1f &&
+                (if (m.clip) m.blend == com.subspace.stickerlab.data.ModBlend.REPLACE else m.blend == com.subspace.stickerlab.data.ModBlend.REPLACE || m.blend == com.subspace.stickerlab.data.ModBlend.OVER || m.blend == com.subspace.stickerlab.data.ModBlend.BEHIND)
+        }
+    }
+
+    private val lensPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { blendMode = android.graphics.BlendMode.DST_OUT }
+
+    /** Takes what is below [item] away in the shape of its element, for a [lens] that shows it bent there (one that fills the layer: [drawItem]). */
+    private fun cutForLens(oc: Canvas, ev: SceneEval, item: DrawItem, t: Float, gpu: Boolean) {
+        val m = lens(item)?.takeIf { it.clip } ?: return
+        val st = item.st
+        bgView = if (filmedWithRoom(st.el)) item.view else null
+        bgViewParticles = false
+        val (layer, pad) = (try { drawElementNow(ev, st.drawnAs(st.el.copy(mods = st.el.mods.filter { it.id != m.id })), t, gpu) } finally { bgView = null }) ?: return
+        lensPaint.alpha = item.alpha
+        val n = oc.save()
+        item.view?.let { oc.concat(it) }
+        layer.draw(oc, -pad, -pad, lensPaint)
+        oc.restoreToCount(n)
+    }
+
     /** An element to put into the frame, and how. [settled] = may be bundled ([LayerHistory]). */
     private class DrawItem(
         val st: ElementState,
@@ -2379,7 +2413,7 @@ class FrameRenderer(
         val st = item.st
         val s = size.toFloat()
         // before the element is drawn: its mask uses the same effect renderer as its layer
-        if (below) cutBelow(oc, ev, item, t, gpu)
+        if (below) { cutBelow(oc, ev, item, t, gpu); cutForLens(oc, ev, item, t, gpu) }
         val direct = filmedDirect(st, item.view)
         bgView = if (filmedWithRoom(st.el)) item.view else null
         bgViewParticles = st.el.kind == ElementKind.PARTICLES
@@ -2429,6 +2463,11 @@ class FrameRenderer(
         val view = item.view
         val through = view != null
         if (through) { oc.save(); oc.concat(view) }
+        lens(item)?.let { m ->
+            // its picture instead of what is below: each as much as the element is to be seen
+            if (!m.clip) { lensPaint.alpha = item.alpha; oc.drawRect(-drawnPad, -drawnPad, s + drawnPad, s + drawnPad, lensPaint) }
+            layerPaint.blendMode = android.graphics.BlendMode.PLUS
+        }
         drawn.draw(oc, st.wrapX - drawnPad, -drawnPad, layerPaint)
         if (st.wrapX != 0f) drawn.draw(oc, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, layerPaint)
         if (through) oc.restore()
@@ -2557,7 +2596,7 @@ class FrameRenderer(
         val cut = EffectReach.deep(mods).mapNotNull { it.cutElement }.flatMap { CutShapes.elements(ev.doc, it, st.el.id) }
             .joinToString("") { "|c" + ElementKeys.serial(ev.state(it.id)?.picture) }
         // (the pictures of what an effect is moved by)
-        val moved = EffectReach.deep(mods).filter(Movers::used).flatMap { Movers.elements(ev.doc, st.el.id, it.i(Movers.REACT)) }
+        val moved = EffectReach.deep(mods).filter(Movers::used).flatMap { Movers.elements(ev.doc, st.el.id, it) }
             .joinToString("") { "|m" + ElementKeys.serial(ev.state(it.id)?.picture) }
         return "$size|$fixedPad${GpuFast.keyMark}${NodeCopies.mark(mods)}|$time|${ElementKeys.serial(st.picture)}|${ElementKeys.serial(sprite)}$cut$moved" + grabKeys(ev, st.el, mods, grabbedBy)
     }
@@ -2850,7 +2889,8 @@ class FrameRenderer(
         ctx.sceneDepth = { below -> depthOnce(ev, el, below, gpu, edge, o) }
         ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, o) }
         ctx.otherBox = { id -> shapeBox(ev, id, el.id, o) }
-        ctx.movers = { react -> moversOf(ev, el.id, react) }
+        ctx.movers = { react, chosen -> moversOf(ev, el.id, react, chosen) }
+        ctx.moments = { of, chosen -> momentsOf(ev, el.id, of, chosen) }
         // what the camera sees of the layer, for the key of effects that look at it
         fun seen(mods: List<com.subspace.stickerlab.data.Effect>): String =
             ctx.view?.takeIf { EffectReach.deep(mods).any(EffectNeeds::view) }?.let { v ->
@@ -3201,8 +3241,22 @@ class FrameRenderer(
 
     /** The element without effects at loop time [tt] (for the motion trail). */
     /** How the elements an effect on [reader] is moved by move over the loop; null = none do. */
-    private fun moversOf(ev: SceneEval, reader: String, react: Int): Movers? = Movers.cached(ev.base, "$reader|$react|${(ev.source as? ImageCache)?.generation}") {
-        val ids = Movers.elements(ev.base, reader, react).map { it.id }
+    /** Draws the small pictures of [Moments]. */
+    private val small by lazy { FrameRenderer(Moments.N, allowGpu = false) }
+    private var watched: Triple<AnimDoc, String, Moments?>? = null
+
+    private fun momentsOf(ev: SceneEval, reader: String, of: Int, chosen: String?): Moments? {
+        val id = "$reader|$of|$chosen|${(ev.source as? ImageCache)?.generation}"
+        watched?.takeIf { it.first === ev.base && it.second == id }?.let { return it.third }
+        val src = ev.source
+        val part = Moments.part(ev.base, reader, of, chosen)
+        return part?.let { d -> Moments(Moments.keyOf(d, "${(src as? ImageCache)?.generation}" + ElementKeys.serial(src))) { t ->
+            Bitmap.createBitmap(Moments.N, Moments.N, Bitmap.Config.ARGB_8888).also { small.render(src, d, t, it, cameraView = false) }
+        } }.also { watched = Triple(ev.base, id, it) }
+    }
+
+    private fun moversOf(ev: SceneEval, reader: String, react: Int, chosen: String?): Movers? = Movers.cached(ev.base, "$reader|$react|$chosen|${(ev.source as? ImageCache)?.generation}") {
+        val ids = Movers.elements(ev.base, reader, react, chosen).map { it.id }
         val s = size.toFloat()
         val evs = (0 until Mover.POSES).map { val tt = it / Mover.POSES.toFloat(); if (tt == ev.t) ev else SceneEval(ev.base, tt, size, ev.source, ev, ev.warped) }
         Movers.of(ids.mapNotNull { id ->

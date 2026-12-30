@@ -197,7 +197,18 @@ object ExtraSpecs {
     )
 
     /** The label of the pick of another element for [m]; null = it has no use for one now. */
-    fun link(m: Effect): String? = links[m.type]?.takeIf { m.type != LIGHTNING || m.i("path") == 5 }
+    fun link(m: Effect): String? = links[m.type]?.takeIf { m.type != LIGHTNING || m.i("path") == 5 } ?: simulated(m)
+
+    /** As [link], for the effects worked out from one moment to the next (ext/SimFx.kt). */
+    private fun simulated(m: Effect): String? {
+        val moved = m.i(com.subspace.stickerlab.anim.Movers.REACT) == com.subspace.stickerlab.anim.Movers.CHOSEN && com.subspace.stickerlab.anim.Movers.used(m.copy(on = true))
+        return when {
+            Grabs.bendsChosen(m) -> if (moved) "Bends and is moved by" else "Bends"
+            com.subspace.stickerlab.anim.Moments.watches(m) -> if (m.i(com.subspace.stickerlab.anim.Moments.OF) == com.subspace.stickerlab.anim.Moments.CHOSEN) "Watches" else null
+            moved -> "Moved by"
+            else -> null
+        }
+    }
 
     val types: Set<EffectType> get() = params.keys
 

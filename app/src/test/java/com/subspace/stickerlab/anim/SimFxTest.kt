@@ -20,7 +20,7 @@ import kotlin.math.abs
 @Config(sdk = [35])
 class SimFxTest {
     private val s = 240
-    private val types = listOf(EffectType.SIM_WATER, EffectType.SIM_WAVES, EffectType.SIM_SMOKE, EffectType.SIM_INK, EffectType.SIM_WAVES_BG, EffectType.SIM_SMOKE_BG, EffectType.SIM_INK_BG)
+    private val types = listOf(EffectType.SIM_WATER, EffectType.SIM_LENS, EffectType.SIM_LENS_BG, EffectType.SIM_WAVES, EffectType.SIM_SMOKE, EffectType.SIM_INK, EffectType.SIM_WAVES_BG, EffectType.SIM_SMOKE_BG, EffectType.SIM_INK_BG)
     private val shape = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888).also { b ->
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val c = Canvas(b)
@@ -30,7 +30,7 @@ class SimFxTest {
         for (k in 1..7) { c.drawLine(40f + 20 * k, 40f, 40f + 20 * k, 200f, p); c.drawLine(40f, 40f + 20 * k, 200f, 40f + 20 * k, p) }
     }
 
-    private fun ctx(t: Float) = EffectContext(s, s, t, s.toFloat(), BitmapLayer(shape.copy(Bitmap.Config.ARGB_8888, true)), PointF(120f, 120f), 80f, RectF(40f, 40f, 200f, 200f), seed = 5).also { it.movers = { round } }
+    private fun ctx(t: Float) = EffectContext(s, s, t, s.toFloat(), BitmapLayer(shape.copy(Bitmap.Config.ARGB_8888, true)), PointF(120f, 120f), 80f, RectF(40f, 40f, 200f, 200f), seed = 5).also { it.movers = { _, _ -> round } }
     /** Something round that circles. */
     private val round = Movers.of(listOf(Mover(
         Array(Mover.POSES) { val a = TAU * it / Mover.POSES; floatArrayOf(0.12f, 0f, 0.5f + 0.27f * kotlin.math.cos(a), 0f, 0.12f, 0.5f + 0.27f * kotlin.math.sin(a)) },
@@ -47,7 +47,8 @@ class SimFxTest {
     }
 
     private fun all(): List<Pair<String, Effect>> = types.flatMap { t ->
-        val m = Effect.create(t).copy(id = "m")
+        // (with no scene here it bends the element: seen instead of it, not behind it)
+        val m = Effect.create(t).copy(id = "m").let { if (t == EffectType.SIM_LENS_BG) it.copy(blend = com.subspace.stickerlab.data.ModBlend.REPLACE) else it }
         listOf(m.spec.label to m) + FxVariants.of(t, emptyList()).drop(1).map { it.name to FxVariants.apply(m, it) }
     }
 

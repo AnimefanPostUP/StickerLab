@@ -63,6 +63,29 @@ class MoversTest {
         assertTrue("$little $much", little < much / 3 && much > 1f)
     }
 
+    /** A chosen element moves it, also one that is hidden; the others do not. */
+    @Test fun aChosenElementMovesIt() {
+        val m = Effect.create(EffectType.SIM_WAVES_BG).copy(id = "m", params = mapOf("source" to 6f, "react" to Movers.CHOSEN.toFloat()))
+        fun by(chosen: String?, a: MotionSettings, b: MotionSettings, on: Boolean = true) =
+            px(draw(AnimDoc(elements = listOf(back(m.copy(cutElement = chosen))) + listOf(el(a), el(b, "b")).map { it.copy(transform = it.transform.copy(opacity = 0f), visible = on) }), 7))
+        val flat = by("a", MotionSettings(), MotionSettings())
+        assertTrue(far(flat, by("a", orbit, MotionSettings())) > 1f)
+        assertTrue(far(flat, by("a", orbit, MotionSettings(), on = false)) > 1f)
+        assertArrayEquals(flat, by("b", orbit, MotionSettings()))
+        assertArrayEquals(flat, by(null, orbit, MotionSettings()))
+    }
+
+    /** "Stronger when faster": the wave grows with the way and with the speed, more than the movement does. */
+    @Test fun fasterMakesStrongerWaves() {
+        fun by(way: Float, turns: Int, faster: Float) = Effect.create(EffectType.SIM_WAVES_BG).copy(params = mapOf("source" to 6f, "push" to 1f, "faster" to faster)).let { m ->
+            (0..3).map { f -> far(px(draw(doc(m, MotionSettings()), 0)), px(draw(doc(m, MotionSettings(orbit = Fx(true, way, turns, 1f))), f * 6))) }.average()
+        }
+        val near = by(0.2f, 1, 1f); val wide = by(0.6f, 1, 1f); val quick = by(0.2f, 3, 1f)
+        val plain = by(0.2f, 1, 0f); val plainWide = by(0.6f, 1, 0f)
+        println("faster: near $near, wide $wide, quick $quick; off: near $plain, wide $plainWide")
+        assertTrue(wide > 2 * near && quick > 2 * near && wide / near > 1.3f * plainWide / plain)
+    }
+
     @Test fun theLoopCloses() {
         for ((name, m) in variants().filter { it.first in setOf("Only the wake", "Stirred mist", "Dust trail", "Dragged stripes") }) {
             val d = doc(m, orbit); val n = d.output.frames

@@ -133,10 +133,21 @@ object Grabs {
     val WHOLE by lazy { Effect(id = "\u0001whole", type = EffectType.NODE_FX) }
     private val WHOLE_NODE = GNode("w", STORE)
 
+    /** [m] bends the picture of what is drawn below its element ([BEFORE]; ext/SimFx.kt). */
+    fun bends(m: Effect) = m.type == EffectType.SIM_LENS || m.type == EffectType.SIM_LENS_BG
+
+    /** The setting of what it bends: 0 = what is behind, 1 = a chosen element ([Effect.cutElement]), wherever that is drawn; and whether that is hidden itself. */
+    const val BENT = "bent"
+    const val BENT_HIDE = "bentHide"
+    fun bendsChosen(m: Effect) = bends(m) && m.i(BENT) == 1
+    /** The name of the picture [m] bends; "" = nothing chosen. */
+    fun bent(m: Effect): String = if (!bendsChosen(m)) BEFORE else m.cutElement?.let { Masks.PICKED + it } ?: ""
+
     /** The names the Node effects among [mods] read, those inside their Effects nodes too. */
     fun read(mods: List<Effect>, depth: Int = 0): Set<String> {
         var out: LinkedHashSet<String>? = null
         for (m0 in mods) {
+            if (m0.on && bends(m0)) bent(m0).takeIf { it.isNotEmpty() }?.let { r -> out = (out ?: LinkedHashSet()).also { it += r } }
             val m = nodes(m0)
             if (!m.on || m.type != EffectType.NODE_FX) continue
             for (n in m.graph?.nodes.orEmpty()) {

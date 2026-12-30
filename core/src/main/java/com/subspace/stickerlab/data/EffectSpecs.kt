@@ -868,6 +868,8 @@ enum class EffectType {
     // worked out from one moment to the next (ext/SimFx.kt, anim/LoopSim.kt)
     SIM_WATER, SIM_WAVES, SIM_SMOKE, SIM_INK,
     SIM_WAVES_BG, SIM_SMOKE_BG, SIM_INK_BG,
+    SIM_LENS, SIM_LENS_BG,
+    CHANGE_GLOW, CHANGE_GLOW_BG,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([EffectGroup.TEXT]). */

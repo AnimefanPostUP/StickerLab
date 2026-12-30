@@ -35,7 +35,7 @@ object FrameReuse {
             // (the camera's depth effects: every element's depth goes by how many there are)
             if (DepthFx.wanted(d.camera.mods)) return null
             if (Buffers.used(d)) return null
-        if ((d.elements + d.camera).any { Grabs.read(it.mods).isNotEmpty() || DepthPicture.readsScene(it.mods) }) return null
+        if ((d.elements + d.camera).any { Grabs.read(it.mods).isNotEmpty() || DepthPicture.readsScene(it.mods) || Moments.watchesScene(it.mods) }) return null
         }
         val changed = changed(a, b) ?: return null
         for (d in listOf(a, b)) for (id in changed) d.element(id)?.let { if (!plain(it)) return null }

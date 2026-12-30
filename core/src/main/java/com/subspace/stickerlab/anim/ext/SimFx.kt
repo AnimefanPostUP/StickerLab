@@ -3,6 +3,7 @@ package com.subspace.stickerlab.anim
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.RuntimeShader
@@ -21,6 +22,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -82,7 +84,7 @@ class SimPicture(val n: Int, val r: FloatArray, val g: FloatArray, val b: FloatA
     }
 
     /** Draws it over the whole layer: [color] (straight ARGB) of the three planes; [outside] = the planes past the grid (null = nothing there). */
-    fun draw(g: Gx, c: Canvas, src: String, outside: FloatArray?, setup: RuntimeShader.() -> Unit, color: (FloatArray) -> Int): Boolean {
+    fun draw(g: Gx, c: Canvas, src: String, outside: FloatArray?, setup: RuntimeShader.() -> Unit, snap: Float = 0f, color: (FloatArray) -> Int): Boolean {
         val all = RectF(0f, 0f, g.w.toFloat(), g.h.toFloat())
         val on = if (tiled || outside != null) all else RectF(left, top, left + n / cells, top + n / cells).apply { if (!intersect(all)) return false }
         if (g.fx is GpuEffects || asShader) GpuPorts.make("simulation", src) { set(this); setFloatUniform("past", if (outside != null) 1f else 0f); setup() }?.let { sh ->
@@ -95,7 +97,15 @@ class SimPicture(val n: Int, val r: FloatArray, val g: FloatArray, val b: FloatA
         simRows(sh) { j ->
             val o = FloatArray(3)
             for (i in 0 until sw) {
-                if (!at(on.left + (i + 0.5f) * st, on.top + (j + 0.5f) * st, o)) { if (outside == null) continue; outside.copyInto(o) }
+                var x = on.left + (i + 0.5f) * st; var y = on.top + (j + 0.5f) * st; var on1 = 1f
+                if (snap > 0f) {
+                    // the middle of the square it is in, dark between them
+                    val a = (x - left) / snap; val b = (y - top) / snap
+                    on1 = 1f - smooth(0.40f, 0.48f, max(abs(a - floor(a) - 0.5f), abs(b - floor(b) - 0.5f)))
+                    x = left + (floor(a) + 0.5f) * snap; y = top + (floor(b) + 0.5f) * snap
+                }
+                if (!at(x, y, o)) { if (outside == null) continue; outside.copyInto(o) }
+                if (on1 < 1f) for (q in 0..2) o[q] *= on1
                 px[j * sw + i] = color(o)
             }
         }
@@ -137,6 +147,23 @@ half4 main(float2 p) {
     float l = clamp((d.x + d.y) * 0.7071, -1.0, 1.0);
     float o = k.y * (l * 0.35 + pow(max(l, 0.0), 3.0) * 1.3);
     s.rgb = clamp(s.rgb / s.a + o, 0.0, 1.0) * s.a;
+    return half4(s);
+}"""
+
+    /** What is below the element: `back` leads from the layer's pixels to that picture's, `edge` = how wide it is. */
+    const val LENS = "uniform shader content;$LIB" + """
+uniform float3x3 back;
+uniform float edge;
+uniform float2 k;
+uniform float4 c1;
+half4 main(float2 p) {
+    float2 d = inside(p) ? fld(p).xy * 2.0 - 1.0 : float2(0.0);
+    float3 q = back * float3(p + d * k.x, 1.0);
+    float4 s = float4(content.eval(clamp(q.xy / q.z, float2(0.5), float2(edge - 0.5))));
+    s = s * (1.0 - c1.a) + float4(c1.rgb * c1.a, c1.a);
+    float l = clamp((d.x + d.y) * 0.7071, -1.0, 1.0);
+    float o = k.y * (l * 0.35 + pow(max(l, 0.0), 3.0) * 1.3);
+    s.rgb = clamp(s.rgb + o * s.a, 0.0, s.a);
     return half4(s);
 }"""
 
@@ -189,10 +216,25 @@ half4 main(float2 p) {
     return pm(c);
 }"""
 
+    /** k = how large the lit squares are (pixels; 0 = none), how bright. */
+    const val CHANGES = LIB + COLORS + """
+half4 main(float2 p) {
+    float on1 = 1.0;
+    if (k.x > 0.0) {
+        float2 b = (p - area.xy) / k.x;
+        float2 f = abs(fract(b) - 0.5);
+        on1 = 1.0 - sm(0.40, 0.48, max(f.x, f.y));
+        p = area.xy + (floor(b) + 0.5) * k.x;
+    }
+    if (!inside(p)) return half4(0);
+    float3 v = clamp(fld(p) * on1 * k.y, 0.0, 1.0);
+    return half4(v, max(v.r, max(v.g, v.b)));
+}"""
+
     const val INK = LIB + COLORS + """
 half4 main(float2 p) { return pm(mix(c1, c2, sm(0.5 - k.x, 0.5 + k.x, fld(p).x))); }"""
 
-    fun sources() = mapOf("sim water" to WATER, "sim waves" to WAVES, "sim smoke" to SMOKE, "sim ink" to INK)
+    fun sources() = mapOf("sim water" to WATER, "sim lens" to LENS, "sim waves" to WAVES, "sim smoke" to SMOKE, "sim ink" to INK, "changes" to CHANGES)
 
     fun RuntimeShader.color(name: String, c: Int) = setFloatUniform(name, ((c shr 16) and 255) / 255f, ((c shr 8) and 255) / 255f, (c and 255) / 255f, (c ushr 24) / 255f)
 
@@ -205,6 +247,8 @@ half4 main(float2 p) { return pm(mix(c1, c2, sm(0.5 - k.x, 0.5 + k.x, fld(p).x))
 
 /** Waves lower than this stay low when only movement makes them. */
 private const val QUIET = 0.1f
+/** How high the waves of a brisk movement are. */
+private const val LIVELY = 0.22f
 
 /** How far (shares of the frame) the steepest water moves the picture. */
 private const val WATER_PUSH = 0.07f
@@ -212,7 +256,7 @@ private const val WATER_PUSH = 0.07f
 /** The effect fills the frame and stands still in it, whatever the element does. */
 private val Gx.framed get() = m.spec.param(Movers.FILL) == null || i(Movers.FILL) == 1
 /** What moves it ([Movers.REACT]); null = nothing. */
-private fun Gx.movers(): Movers? = if (Movers.used(m) && p("push") > 0f) ctx.movers?.invoke(i(Movers.REACT)) else null
+private fun Gx.movers(): Movers? = if (Movers.used(m) && p("push") > 0f) ctx.movers?.invoke(i(Movers.REACT), m.cutElement) else null
 /** Middle of the grid and half its width, in pixels. */
 private fun Gx.place(area: Float): FloatArray = if (framed) floatArrayOf(frame.centerX(), frame.centerY(), area * frame.width() / 2) else floatArrayOf(cx, cy, area * rad)
 
@@ -221,16 +265,18 @@ private fun Gx.waterPicture(even: Boolean = false, caustic: Boolean = false): Si
     val area = p("area").coerceIn(1f, 4f)
     val n = WATER_N
     val by = movers()
-    val key = listOf("water", i("source"), i("count"), i("speed"), p("calm"), p("size"), i("edge"), p("angle"), i("seed"), area, by?.key, p("push"))
+    val faster = if (by == null) 0f else cl(p("faster"))
+    val key = listOf("water", i("source"), i("count"), i("speed"), p("calm"), p("size"), i("edge"), p("angle"), i("seed"), area, by?.key, p("push"), faster)
     val sim = LoopSim.of(key) {
-        WaterRun(n, i("source"), i("count").coerceAtLeast(1), i("speed"), p("calm"), p("size"), i("edge") == 1, Math.toRadians(p("angle").toDouble()).toFloat(), i("seed") * 7919 + 17, n / 2f / area, by, p("push"))
+        WaterRun(n, i("source"), i("count").coerceAtLeast(1), i("speed"), p("calm"), p("size"), i("edge") == 1, Math.toRadians(p("angle").toDouble()).toFloat(), i("seed") * 7919 + 17, n / 2f / area, by, p("push"), faster)
     }
     val h = sim.at(t)
     // the few strongest places (right at a drop) are held back, or everything else would hardly show
     // (little movement makes little waves: they are not made larger than they are)
-    val level = if (by == null) sim.level else max(sim.level, QUIET)
+    // (stronger when faster: measured against waves that are the same for all movements)
+    val level = if (by == null) sim.level else lerp(max(sim.level, QUIET), LIVELY, faster)
     val k = 0.75f / level
-    val steep = if (by == null) sim.steep else max(sim.steep, QUIET * 0.2f)
+    val steep = if (by == null) sim.steep else lerp(max(sim.steep, QUIET * 0.2f), LIVELY * sim.steep / sim.level, faster)
     val up = SLOPE * if (even) (0.16f / (steep * k)).coerceIn(0.7f, 8f) else 1f
     for (q in h.indices) { val v = h[q] * k; h[q] = v / sqrt(1f + v * v) }
     val dx = FloatArray(n * n); val dy = FloatArray(n * n); val z = FloatArray(n * n)
@@ -251,6 +297,64 @@ private fun Gx.waterPicture(even: Boolean = false, caustic: Boolean = false): Si
     }
     val (mx, my, half) = place(area)
     return SimPicture(n, dx, dy, z, mx - half, my - half, n / (2 * half))
+}
+
+/** What is drawn below the element, seen through the water ([SimShaders.LENS]). With no element below it is the element itself. */
+private fun Gx.bendBelow(c: Canvas): Boolean {
+    val pic = waterPicture(even = true) ?: return false
+    val l = GrabPass.current.get()
+    val chosen = com.subspace.stickerlab.data.Grabs.bendsChosen(m)
+    val name = com.subspace.stickerlab.data.Grabs.bent(m)
+    if (name.isEmpty()) return false
+    val below = l?.grab(name, ctx.seed, false)
+    val own = !chosen && (l == null || !l.has(name, ctx.seed))
+    val n = frame.width().roundToInt().coerceAtLeast(1)
+    // from the layer to the picture of the frame, as the camera shows it
+    val back = Matrix().apply { setTranslate(-frame.left, -frame.top) }
+    if (l != null && !l.onScreen) l.readerView(ctx.seed)?.let { back.postConcat(MatrixMath.inverse(it)) }
+    fun paint(to: Canvas) {
+        below?.inFrame(to, n.toFloat(), true, Paint(Paint.FILTER_BITMAP_FLAG))
+        if (own) { to.concat(back); ctx.layer.draw(to, 0f, 0f, null) }
+    }
+    val m9 = FloatArray(9).also { back.getValues(it) }
+    val push = amt * WATER_PUSH * u; val light = p("light")
+    val tint = col("tint"); val cover = cl(p("tinted")) * A(tint) / 255f
+    fun setup(sh: RuntimeShader) {
+        pic.set(sh)
+        sh.setFloatUniform("back", floatArrayOf(m9[0], m9[3], m9[6], m9[1], m9[4], m9[7], m9[2], m9[5], m9[8]))
+        sh.setFloatUniform("edge", n.toFloat()); sh.setFloatUniform("k", push, light)
+        with(SimShaders) { sh.color("c1", withA(tint, (cover * 255f + 0.5f).toInt())) }
+    }
+    val gpu = fx as? GpuEffects
+    if (gpu != null) GpuPorts.make("sim lens", SimShaders.LENS) { setup(this) }?.let { sh -> gpu.drawThrough(max(n, max(w, h)), sh, c, ::paint); return true }
+    val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+    // (pictures recorded for the GPU cannot be drawn here)
+    if (l?.gpu == true) return false
+    paint(Canvas(bmp))
+    if (SimPicture.asShader) GpuPorts.make("sim lens", SimShaders.LENS) { setup(this); setInputShader("content", BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR }) }?.let { sh ->
+        c.drawPaint(Paint().apply { shader = sh })
+        return true
+    }
+    val src = IntArray(n * n).also { bmp.getPixels(it, 0, n, 0, 0, n, n) }
+    val px = IntArray(w * h)
+    simRows(h) { j ->
+        val o = FloatArray(3)
+        for (i in 0 until w) {
+            val x = i + 0.5f; val y = j + 0.5f
+            var dx = 0f; var dy = 0f
+            if (pic.at(x, y, o)) { dx = o[0] * 2 - 1; dy = o[1] * 2 - 1 }
+            val qx = x + dx * push; val qy = y + dy * push
+            val z = m9[6] * qx + m9[7] * qy + m9[8]
+            val s = Px.sample(src, n, n, ((m9[0] * qx + m9[1] * qy + m9[2]) / z).coerceIn(0.5f, n - 0.5f), ((m9[3] * qx + m9[4] * qy + m9[5]) / z).coerceIn(0.5f, n - 0.5f))
+            val a = A(s) / 255f; val e = a * (1f - cover) + cover
+            if (e <= 0f) continue
+            val lit = ((dx + dy) * 0.7071f).coerceIn(-1f, 1f).let { light * (it * 0.35f + max(it, 0f).pow(3) * 1.3f) }
+            fun one(v: Float, t: Float) = (v * a * (1f - cover) + t * cover) / e + lit
+            px[j * w + i] = rgb((e * 255f + 0.5f).toInt(), one(rf(s), rf(tint)), one(gf(s), gf(tint)), one(bf(s), bf(tint)))
+        }
+    }
+    c.drawBitmap(Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888), 0f, 0f, null)
+    return true
 }
 
 private fun Gx.smokePicture(): SimPicture {
@@ -279,6 +383,67 @@ private fun Gx.smokePicture(): SimPicture {
 }
 
 private fun smooth(a: Float, b: Float, v: Float): Float { val k = ((v - a) / (b - a)).coerceIn(0f, 1f); return k * k * (3f - 2f * k) }
+
+/** The light on what changes, of the pictures of [Moments]: every pixel that is another one than a moment before is lit, and fades. */
+private fun Gx.changes(): SimPicture? {
+    val of = ctx.moments?.invoke(i(Moments.OF), m.cutElement) ?: return null
+    val n = Moments.N
+    val now = (t - floor(t)) * Moments.COUNT
+    val last = floor(now).toInt(); val frac = now - last
+    val trail = cl(p("trail"))
+    // moments until a third of the light is left
+    val fades = 0.6f + 7f * trail * trail
+    val old = min(ceil(fades * 3.2f).toInt() + 1, 24)
+    val least = 0.008f + 0.4f * (1f - cl(p("sense"))).pow(3)
+    val own = cl(p("own")); val hot = col("hot"); val cold = col("cold")
+    val heat = FloatArray(n * n); val from = IntArray(n * n)
+    var next = of.at(last + 1)
+    for (age in 0..old) {
+        val before = of.at(last - age)
+        // the newest one comes in while the next moment comes near
+        val a = age + frac
+        val w = if (a < 1f) a else exp(-(a - 1f) / fades) * (1f - cl((a - old) / 1f))
+        val after = next
+        if (w > 0.004f) simRows(n) { y ->
+            for (q in y * n until (y + 1) * n) {
+                val b = after[q]; val c = before[q]
+                if (b == c) continue
+                val ba = b ushr 24; val ca = c ushr 24
+                val d = max(abs(ba - ca) * 255, max(abs(((b shr 16) and 255) * ba - ((c shr 16) and 255) * ca), max(abs(((b shr 8) and 255) * ba - ((c shr 8) and 255) * ca), abs((b and 255) * ba - (c and 255) * ca)))) / 65025f
+                val v = w * smooth(least, 2 * least + 0.05f, d)
+                if (v > heat[q]) { heat[q] = v; from[q] = if (ba >= ca) b else c }
+            }
+        }
+        next = before
+    }
+    val r = FloatArray(n * n); val g = FloatArray(n * n); val b = FloatArray(n * n)
+    for (q in heat.indices) {
+        val v = heat[q]; if (v <= 0f) continue
+        val c = from[q]
+        // its own color as light: as bright as it gets
+        val m = max(rf(c), max(gf(c), bf(c))).coerceAtLeast(0.25f)
+        r[q] = v * lerp(lerp(rf(cold), rf(hot), v), rf(c) / m, own); g[q] = v * lerp(lerp(gf(cold), gf(hot), v), gf(c) / m, own); b[q] = v * lerp(lerp(bf(cold), bf(hot), v), bf(c) / m, own)
+    }
+    val glow = p("glow")
+    if (glow > 0f) {
+        val wide = 1 + (glow * 7f).toInt()
+        for (v in listOf(r, g, b)) {
+            var s = v.copyOf()
+            repeat(3) { s = boxed(s, n, wide) }
+            val k = 0.8f + 1.2f * glow
+            for (q in v.indices) v[q] = v[q] * 0.85f + s[q] * k
+        }
+    }
+    return SimPicture(n, r, g, b, frame.left, frame.top, n / frame.width())
+}
+
+/** The mean of the cells up to [r] away, both ways. */
+private fun boxed(v: FloatArray, n: Int, r: Int): FloatArray {
+    val h = FloatArray(n * n); val o = FloatArray(n * n); val k = 1f / (2 * r + 1)
+    simRows(n) { y -> var s = 0f; val row = y * n; for (x in -r until n + r) { if (x + r < n && x + r >= 0) s += v[row + x + r]; if (x - r - 1 >= 0) s -= v[row + x - r - 1]; if (x in 0 until n) h[row + x] = s * k } }
+    simRows(n) { x -> var s = 0f; for (y in -r until n + r) { if (y + r < n && y + r >= 0) s += h[(y + r) * n + x]; if (y - r - 1 >= 0) s -= h[(y - r - 1) * n + x]; if (y in 0 until n) o[y * n + x] = s * k } }
+    return o
+}
 
 /** [Gx.mix] of straight colors and alpha both, as `mix` in a shader. */
 private fun Gx.blend4(a: Int, b: Int, f: Float) = rgb((A(a) + (A(b) - A(a)) * f + 0.5f).toInt(), lerp(rf(a), rf(b), f), lerp(gf(a), gf(b), f), lerp(bf(a), bf(b), f))
@@ -313,10 +478,11 @@ private fun Gx.waveColor(o: FloatArray, style: Int, bands: Float, shine: Float, 
 }
 
 /** The settings of all of them that say where they are and what moves them. */
-private fun GenReg.moved(background: Boolean) = listOfNotNull(
+private fun GenReg.moved(background: Boolean, waves: Boolean = false) = listOfNotNull(
     if (background) null else ch(Movers.FILL, "Fills", 0, "The element", "The whole frame"),
-    ParamSpec(Movers.REACT, "Moved by", 0f, 3f, 1f, ParamKind.CHOICE, listOf("Nothing", "All elements", "Only this element", "Only the others"), visible = { k -> background || Math.round(k(Movers.FILL)) == 1 }),
+    ParamSpec(Movers.REACT, "Moved by", 0f, 4f, 1f, ParamKind.CHOICE, listOf("Nothing", "All elements", "Only this element", "Only the others", "A chosen element"), visible = { k -> background || Math.round(k(Movers.FILL)) == 1 }),
     ParamSpec("push", "How strongly", 0f, 1f, 0.6f, ParamKind.FLOAT, visible = { k -> (background || Math.round(k(Movers.FILL)) == 1) && k(Movers.REACT) > 0.5f }),
+    if (!waves) null else ParamSpec("faster", "Stronger when faster", 0f, 1f, 0f, ParamKind.FLOAT, visible = { k -> (background || Math.round(k(Movers.FILL)) == 1) && k(Movers.REACT) > 0.5f }),
 )
 
 internal fun GenReg.simFx() {
@@ -334,7 +500,7 @@ internal fun GenReg.simFx() {
     fx(
         EffectType.SIM_WATER, "Water surface", EffectGroup.DISTORT,
         "The element seen through real water: drops fall in, the waves spread, meet and bounce back.",
-        listOf(amount("Strength", 0.5f), f("light", "Light on the waves", 0f, 1f, 0.5f)) + water(6, 0, 2) + moved(false),
+        listOf(amount("Strength", 0.5f), f("light", "Light on the waves", 0f, 1f, 0.5f)) + water(6, 0, 2) + moved(false, waves = true),
         warp {
             if (amt <= 0f && p("light") <= 0f) return@warp null
             val pic = waterPicture(even = true) ?: return@warp null
@@ -349,6 +515,22 @@ internal fun GenReg.simFx() {
             }
         },
         anchor = "Middle of the water",
+    )
+    val lens = draw { c, _ -> bendBelow(c) }
+    fun lenses(count: Int, area: Float, tinted: Float) = listOf(
+        ch(com.subspace.stickerlab.data.Grabs.BENT, "Bends", 0, "What is behind it", "A chosen element"),
+        ParamSpec(com.subspace.stickerlab.data.Grabs.BENT_HIDE, "Show it only bent", 0f, 1f, 1f, ParamKind.BOOL, visible = { k -> k(com.subspace.stickerlab.data.Grabs.BENT) > 0.5f }),
+        amount("Strength", 0.5f), f("light", "Light on the waves", 0f, 1f, 0.5f), f("tinted", "Color of the water", 0f, 1f, tinted)) + water(count, 0, 2, area)
+    fun lensColors() = listOf(col("tint", "Water", 0xFF2FA6DE))
+    fx(
+        EffectType.SIM_LENS, "Water glass", EffectGroup.STYLIZE,
+        "The element turns into moving water or glass: what lies below it shows through, bent by the waves (refraction).",
+        lenses(4, 1.5f, 0.12f) + moved(false, waves = true), lens, colors = lensColors(), blend = ModBlend.REPLACE, anchor = "Middle of the water",
+    )
+    fx(
+        EffectType.SIM_LENS_BG, "Water over what's behind", EffectGroup.BACKGROUND,
+        "Bends the whole scene behind this element as if under water: every element that moves makes waves in it (distortion, refraction).",
+        moved(true, waves = true) + lenses(3, 1.25f, 0f), lens, colors = lensColors(), blend = ModBlend.BEHIND, clip = false,
     )
     val waves = draw { c, _ ->
         val style = i("style")
@@ -370,12 +552,42 @@ internal fun GenReg.simFx() {
     fx(
         EffectType.SIM_WAVES, "Waves", EffectGroup.STYLIZE,
         "A surface of waves that spread, cross and add up, drawn as water, lines, stripes or glowing crests.",
-        looks(0) + water(6, 0, 2) + moved(false), waves, colors = waveColors(), blend = ModBlend.OVER, anchor = "Middle of the waves",
+        looks(0) + water(6, 0, 2) + moved(false, waves = true), waves, colors = waveColors(), blend = ModBlend.OVER, anchor = "Middle of the waves",
     )
     fx(
         EffectType.SIM_WAVES_BG, "Living water", EffectGroup.BACKGROUND,
         "Water behind the scene: every element that moves makes waves and leaves a wake.",
-        moved(true) + looks(0) + water(3, 0, 2, 1.25f), waves, colors = waveColors(), blend = ModBlend.BEHIND, clip = false,
+        moved(true, waves = true) + looks(0) + water(3, 0, 2, 1.25f), waves, colors = waveColors(), blend = ModBlend.BEHIND, clip = false,
+    )
+    val changes = draw { c, _ ->
+        val bright = p("bright") * 2f
+        val pic = (if (bright > 0f) changes() else null) ?: return@draw false
+        val snap = if (i("squares") < 4) 0f else frame.width() / i("squares")
+        pic.draw(this, c, SimShaders.CHANGES, null, {
+            with(SimShaders) { color("c1", 0); color("c2", 0); color("c3", 0) }
+            setFloatUniform("k", snap, bright, 0f, 0f)
+        }, snap) { o ->
+            val r = cl(o[0] * bright); val g = cl(o[1] * bright); val b = cl(o[2] * bright); val a = max(r, max(g, b))
+            if (a <= 0f) 0 else rgb((a * 255f + 0.5f).toInt(), r / a, g / a, b / a)
+        }
+    }
+    fun glows(of: Int) = listOf(
+        ch(Moments.OF, "Watches", of, "This element", "What is behind it", "Both", "A chosen element"),
+        f("bright", "Brightness", 0f, 1f, 0.6f), f("trail", "Afterglow", 0f, 1f, 0.5f),
+        f("glow", "Glow around it", 0f, 1f, 0.4f, TrackHint.SOFTNESS), f("sense", "Small changes count", 0f, 1f, 0.7f),
+        f("own", "In its own color", 0f, 1f, 0.25f),
+        n("squares", "Lit squares (0 = none)", 0, 96, 0),
+    )
+    fun glowColors() = listOf(col("hot", "Just changed", 0xFFE8FBFF), col("cold", "Afterglow", 0xFF1E8BFF))
+    fx(
+        EffectType.CHANGE_GLOW, "Light up changes", EffectGroup.LIGHT,
+        "Pixels that change start to glow and fade again: whatever moves, turns or changes its color lights up.",
+        glows(0), changes, colors = glowColors(), blend = ModBlend.OVER, clip = false,
+    )
+    fx(
+        EffectType.CHANGE_GLOW_BG, "Changes light up", EffectGroup.BACKGROUND,
+        "Over the scene behind this element: every pixel that changes there starts to glow and fades again.",
+        glows(1), changes, colors = glowColors(), blend = ModBlend.BEHIND, clip = false,
     )
     val smoke = draw { c, _ ->
         val thick = p("thick"); if (thick <= 0f) return@draw false

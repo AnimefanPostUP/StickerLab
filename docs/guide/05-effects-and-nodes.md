@@ -82,6 +82,17 @@ or only the others. The **Living water & smoke** backgrounds (Backgrounds › *N
 wake, *Stirred mist* parts and closes again, *Living stripes* are dragged along. *How strongly* sets how much; the source
 *Nothing (only what moves)* leaves only the wake, *What moves* makes smoke trails. An element pushes by its picture's shape,
 place, turn and size; its limbs moved by bones do not count.
+*Stronger when faster* lets the wave grow with the speed of the movement (variants *Speed waves*, *The faster, the stronger*).
+
+*Water glass* turns the element into moving glass, *Water over what's behind* (Backgrounds › *Noise*) lies over the whole
+scene below its element: both **bend** what is behind them, without showing it twice.
+
+*Light up changes* (on an element) and *Changes light up* (over the scene behind) let every pixel glow that has just changed, by
+movement, bones, particles or color; *Afterglow* sets for how long, *Lit squares* draws it as a wall of pixels.
+
+**One chosen element**: *Moved by*, *Bends* and *Watches* each offer *A chosen element*. Pick it under *Other element*: any element
+or group, also one that is drawn after the effect or is hidden. A bent one is shown only bent unless *Show it only bent* is off.
+Particle systems can be bent and watched, but do not push water, mist or stripes.
 
 Blend modes are grouped: *Normal* (Replace, Over, Behind), *Darken*, *Lighten*, *Contrast*,
 *Difference* and *Color parts* (Color, Hue, Luminosity).

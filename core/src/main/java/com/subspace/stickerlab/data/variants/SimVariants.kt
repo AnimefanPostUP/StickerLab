@@ -18,6 +18,22 @@ internal val simVariants: List<FxFamily> = listOf(
         v("Wading through", SIM_WATER, "fill" to 1, "source" to 6, "push" to 1, "area" to 1.25f),
     ),
     family(
+        SIM_LENS,
+        v("Wavy glass", SIM_LENS, "source" to 4, "count" to 1, "speed" to 1, "size" to 1, "calm" to 0, "light" to 0.8f, "amount" to 0.8f),
+        v("Single drop", SIM_LENS, "source" to 1, "count" to 1, "size" to 0.8f, "amount" to 0.9f, "tinted" to 0.1f),
+        v("Tinted glass", SIM_LENS, "count" to 3, "tinted" to 0.4f, "amount" to 0.6f, colors = mapOf("tint" to 0xFFFF7AB8)),
+        v("Water in its shape", SIM_LENS, "fill" to 1, "source" to 6, "push" to 1, "area" to 1.25f, "tinted" to 0.25f),
+    ),
+    family(
+        SIM_LENS_BG,
+        v("Only the wake bends", SIM_LENS_BG, "source" to 6, "push" to 1),
+        v("Under water", SIM_LENS_BG, "source" to 5, "count" to 1, "size" to 0.8f, "tinted" to 0.35f, "amount" to 0.7f),
+        v("Rain on the scene", SIM_LENS_BG, "count" to 20, "size" to 0.1f, "calm" to 0.5f),
+        v("Heat haze", SIM_LENS_BG, "source" to 3, "angle" to -90, "count" to 8, "speed" to 3, "size" to 0.25f, "calm" to 0, "amount" to 0.35f, "light" to 0),
+        v("The faster, the stronger", SIM_LENS_BG, "source" to 6, "push" to 1, "faster" to 1, "amount" to 0.8f),
+        v("Shock wave", SIM_LENS_BG, "source" to 1, "count" to 1, "speed" to 3, "size" to 0.6f, "amount" to 1, "react" to 0),
+    ),
+    family(
         SIM_WAVES,
         v("Rain rings", SIM_WAVES, "style" to 1, "count" to 8, "bands" to 4, colors = mapOf("deep" to 0x00000000)),
         v("Black & white waves", SIM_WAVES, "style" to 2, "source" to 4, "count" to 6, "calm" to 0, "bands" to 2, colors = mapOf("deep" to 0xFF000000, "crest" to 0xFFFFFFFF)),
@@ -26,6 +42,20 @@ internal val simVariants: List<FxFamily> = listOf(
         v("Contour map", SIM_WAVES, "style" to 1, "size" to 0.8f, "bands" to 9, "foam" to 0.2f, colors = mapOf("deep" to 0xFF10212E, "crest" to 0xFF3FA9C9, "foamC" to 0xFFFFFFFF)),
         v("Shore", SIM_WAVES, "source" to 3, "angle" to 90, "count" to 4, "foam" to 1, "calm" to 0.1f),
         v("Window to the sea", SIM_WAVES, "fill" to 1, "source" to 0, "count" to 3, "area" to 1.25f),
+    ),
+    family(
+        CHANGE_GLOW,
+        v("Lit pixels", CHANGE_GLOW, "squares" to 40, "glow" to 0.1f, "trail" to 0.55f),
+        v("Glowing edges", CHANGE_GLOW, "trail" to 0.15f, "glow" to 0.15f, "bright" to 0.8f),
+        v("Heat trail", CHANGE_GLOW, "trail" to 0.9f, "own" to 0, colors = mapOf("hot" to 0xFFFFF2B0, "cold" to 0xFFFF3D0A)),
+        v("In its own colors", CHANGE_GLOW, "own" to 1, "trail" to 0.7f, "glow" to 0.6f),
+    ),
+    family(
+        CHANGE_GLOW_BG,
+        v("Pixel wall", CHANGE_GLOW_BG, "squares" to 32, "glow" to 0.1f, "trail" to 0.6f),
+        v("Motion detector", CHANGE_GLOW_BG, "squares" to 64, "glow" to 0, "trail" to 0.45f, "bright" to 1, "own" to 0, colors = mapOf("hot" to 0xFF9CFF6B, "cold" to 0xFF0E8F2C)),
+        v("Embers", CHANGE_GLOW_BG, "trail" to 0.9f, "own" to 0, colors = mapOf("hot" to 0xFFFFF2B0, "cold" to 0xFFFF3D0A)),
+        v("Light of its own", CHANGE_GLOW_BG, "own" to 1, "trail" to 0.7f, "glow" to 0.8f),
     ),
     family(
         SIM_SMOKE,
@@ -47,6 +77,8 @@ internal val simVariants: List<FxFamily> = listOf(
     // ---- backgrounds, moved by the elements ----
     family(
         SIM_WAVES_BG,
+        v("Speed waves", SIM_WAVES_BG, "source" to 6, "push" to 1, "faster" to 1),
+        v("Speed lines", SIM_WAVES_BG, "style" to 1, "source" to 6, "push" to 1, "faster" to 1, "bands" to 8, colors = mapOf("deep" to 0xFF0A0A1E)),
         v("Only the wake", SIM_WAVES_BG, "source" to 6, "push" to 0.8f, "calm" to 0.15f),
         v("Pool floor", SIM_WAVES_BG, "style" to 4, "push" to 1, "count" to 8, "size" to 0.2f, "edge" to 1, "area" to 1, "calm" to 0.1f, colors = mapOf("deep" to 0xFF1593B5, "crest" to 0xFF45C9DA)),
         v("Neon wake", SIM_WAVES_BG, "style" to 1, "source" to 6, "bands" to 6, "push" to 1, colors = mapOf("deep" to 0xFF0A0B1E, "crest" to 0xFFFF2BD6, "foamC" to 0xFF2BE8FF)),

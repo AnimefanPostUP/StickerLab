@@ -27,6 +27,8 @@ class Movers(val list: List<Mover>, val key: String) {
         /** The settings that turn it on: [REACT] (0 = off), only for effects that fill the frame. */
         const val REACT = "react"; const val FILL = "fill"
         const val ALL = 1; const val OWN = 2; const val OTHERS = 3
+        /** Only [Effect.cutElement], or all in it: also one that is hidden or drawn later. */
+        const val CHOSEN = 4
         /** Elements looked at (the largest). */
         const val MOST = 8
 
@@ -34,10 +36,11 @@ class Movers(val list: List<Mover>, val key: String) {
         fun used(m: Effect): Boolean = m.on && m.spec.param(REACT) != null && m.i(REACT) > 0 && (m.spec.param(FILL) == null || m.i(FILL) == 1)
 
         /** The elements an effect on [reader] is moved by. */
-        fun elements(doc: AnimDoc, reader: String, react: Int): List<Element> = if (react <= 0) emptyList() else doc.elements.filter {
-            (it.kind == ElementKind.IMAGE || it.kind == ElementKind.TEXT || it.kind == ElementKind.SHAPE || it.kind == ElementKind.TEXTURE) && doc.shown(it) &&
-                (react == ALL || (react == OWN) == (it.id == reader))
+        fun elements(doc: AnimDoc, reader: String, react: Int, chosen: String? = null): List<Element> = if (react <= 0) emptyList() else doc.elements.filter {
+            (it.kind == ElementKind.IMAGE || it.kind == ElementKind.TEXT || it.kind == ElementKind.SHAPE || it.kind == ElementKind.TEXTURE) &&
+                if (react == CHOSEN) chosen != null && (it.id == chosen || doc.isInside(it.id, chosen)) else doc.shown(it) && (react == ALL || (react == OWN) == (it.id == reader))
         }
+        fun elements(doc: AnimDoc, reader: String, m: Effect) = elements(doc, reader, m.i(REACT), m.cutElement)
 
         private class Kept(val base: WeakReference<Any>, val id: String, val movers: Movers?)
         private val kept = ArrayDeque<Kept>()

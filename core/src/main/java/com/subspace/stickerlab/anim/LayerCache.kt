@@ -540,7 +540,7 @@ class ElementKeys(private val doc: AnimDoc) {
             // cut to another element's shape: that one's whole look counts, not only where it is
             if (full) for (m in EffectReach.deep(el.mods)) m.cutElement?.let { cut -> CutShapes.elements(doc, cut, eid).forEach { visit(it.id, true) } }
             // moved by other elements: where those are all loop long counts
-            if (full) for (m in EffectReach.deep(el.mods)) if (Movers.used(m)) Movers.elements(doc, id, m.i(Movers.REACT)).forEach { visit(it.id, false) }
+            if (full) for (m in EffectReach.deep(el.mods)) if (Movers.used(m)) Movers.elements(doc, id, m).forEach { visit(it.id, false) }
             val t = text(eid, el)
             for (o in t.refs) if (o != eid && o in allIds) visit(o, false)
             for (aid in t.refs) {

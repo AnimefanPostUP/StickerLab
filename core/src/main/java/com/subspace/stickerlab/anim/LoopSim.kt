@@ -8,6 +8,7 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -187,6 +188,8 @@ internal class WaterRun(
     /** The element's radius in cells. */
     private val rim: Float,
     private val movers: Movers? = null, private val push: Float = 0f,
+    /** How much more a quick movement pushes than a slow one (0 = as it comes). */
+    private val faster: Float = 0f,
 ) : SimRun(n, 1) {
     override val steps = 96 * speed.coerceIn(1, 8)
     override val frames = steps / (if (speed <= 3) speed.coerceAtLeast(1) else if (speed <= 6) 3 else 4)
@@ -273,8 +276,14 @@ internal class WaterRun(
             if (!e.moves) continue
             if (!e.at(u, 2 * rim, mid, now) or !e.at(u - 1f / steps, 2 * rim, mid, was)) continue
             any = true
-            e.cells(now, n) { i, s -> lift[i] += s }
-            e.cells(was, n) { i, s -> lift[i] -= s }
+            var by = 1f
+            if (faster > 0f) {
+                // frames it would go in one loop at this speed (its turning counts at its rim)
+                val go = (sqrt(sq(now[2] - was[2]) + sq(now[5] - was[5])) + 0.5f * (abs(now[0] - was[0]) + abs(now[1] - was[1]) + abs(now[3] - was[3]) + abs(now[4] - was[4]))) * steps / (2 * rim)
+                by = 1f + faster * ((go / BRISK).pow(0.7f).coerceAtMost(3f) - 1f)
+            }
+            e.cells(now, n) { i, s -> lift[i] += s * by }
+            e.cells(was, n) { i, s -> lift[i] -= s * by }
         }
         if (!any) return
         repeat(3) {
@@ -298,6 +307,8 @@ internal class WaterRun(
     companion object {
         const val RAIN = 0; const val MIDDLE = 1; const val RIM = 2; const val SIDE = 3; const val TWO = 4; const val CIRCLING = 5; const val NONE = 6
         private const val PULL = 0.32f
+        /** A movement that pushes as much with [faster] as without: frames per loop. */
+        private const val BRISK = 1.6f
         /** Cells a wave goes per step. */
         private val SPEED = sqrt(PULL)
     }

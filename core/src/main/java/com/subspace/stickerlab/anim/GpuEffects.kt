@@ -105,6 +105,15 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     /** [src] through [shader] (its `content` = the layer) drawn into [c]: a CPU pixel effect ported to the GPU ([GpuPorts]). */
     fun drawShader(src: Layer, shader: RuntimeShader, c: Canvas) = shaded(src, shader).draw(c, 0f, 0f, null)
 
+    /** What [paint] draws, [n] pixels wide and high, through [shader] (its `content`) into [c]. */
+    fun drawThrough(n: Int, shader: RuntimeShader, c: Canvas, paint: (Canvas) -> Unit) {
+        val s = nodes.surface(n, n)
+        paint(s.canvas)
+        val l = s.finish() as NodeLayer
+        l.node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
+        l.draw(c, 0f, 0f, null)
+    }
+
     /**
      * [src] through [shader] into [c], or, while [ShaderChain.active] and [src] is a
      * [ShaderLayer], [shader] plugged onto it as this effect's result (no picture drawn). Only

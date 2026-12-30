@@ -236,7 +236,13 @@ object StylePreviews {
         return ImageCache({ img }) { el -> ceil(n * el.transform.size * 1.3f).toInt() }
     }
 
-    private fun renderEl(r: FrameRenderer, src: ImageSource, el: Element): List<Bitmap> = renderDoc(r, src, AnimDoc(version = 2, elements = listOf(el)))
+    private fun renderEl(r: FrameRenderer, src: ImageSource, el: Element): List<Bitmap> = renderDoc(r, src, AnimDoc(version = 2, elements = shown(el)))
+
+    /** [el] as it is shown for its effect: one that bends the scene behind an element gets [el] as that scene. */
+    private fun shown(el: Element): List<Element> {
+        val m = el.mods.firstOrNull { it.type == EffectType.SIM_LENS_BG } ?: return listOf(el)
+        return listOf(el.copy(id = "\u0001behind", mods = emptyList()), Element(id = el.id, name = el.name, kind = ElementKind.BACKGROUND, mods = listOf(m)))
+    }
 
     /** Motion [name] on [base] (one in depth as the camera shows it). */
     private fun renderMotion(r: FrameRenderer, src: ImageSource, base: Element, name: String): List<Bitmap> = motionElement(base, name).let { el ->
@@ -322,7 +328,7 @@ object StylePreviews {
         val el = if (mod.type == EffectType.BACKGROUND) Element(id = "fxthumbbg", name = "Background", kind = ElementKind.BACKGROUND)
         else if (mod.type.isText) sampleText else effectElement(effectBase(logoElement), mod.type)
         val src = if (mod.type.isText || mod.type == EffectType.BACKGROUND) noImages else logoSource(ctx)
-        renderer(ctx).render(src, AnimDoc(version = 2, elements = listOf(el.copy(mods = listOf(mod)))), FRAMES / 3, FRAMES)
+        renderer(ctx).render(src, AnimDoc(version = 2, elements = shown(el.copy(mods = listOf(mod)))), FRAMES / 3, FRAMES)
     }.getOrNull()
 
     /** Motion [name]'s preview on the logo: from the cache, or drawn now (and kept). */
