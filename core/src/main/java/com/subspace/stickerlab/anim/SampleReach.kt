@@ -31,6 +31,9 @@ object SampleReach {
     /** The most room, in frames on each side. */
     const val MOST = 0.5f
 
+    /** Answers kept: more than the effects of one scene, or each pushes out the next before it is asked again. */
+    private const val KEPT = 4096
+
     /** Off: nothing is drawn past the frame for effects that read it (tests compare). */
     @Volatile var enabled = true
 
@@ -52,7 +55,7 @@ object SampleReach {
     }
 
     private val cache = object : LinkedHashMap<Any, Float>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, Float>?) = size > 256
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, Float>?) = size > KEPT
     }
 
     private fun may(m: Effect): Boolean {
@@ -78,7 +81,8 @@ object SampleReach {
         var need = from
         for (i in mods.indices.reversed()) {
             out[i] = need
-            if (may(mods[i])) need = max(need, reads(mods[i], a, need))
+            // (with the most room there is, no effect can ask for more)
+            if (need < MOST && may(mods[i])) need = max(need, reads(mods[i], a, need))
         }
         out[mods.size] = need
         // (the picture under the stack is what the first effect reads)
