@@ -7,7 +7,7 @@ variants too: many entries are not tiles of their own but variants of a similar 
 
 ## Effects by tab
 
-### Effects (1,360)
+### Effects (1,362)
 
 | Page | Category | | Examples |
 |---|---|---|---|
@@ -44,13 +44,14 @@ variants too: many entries are not tiles of their own but variants of a similar 
 |  | Looks by distance | 12 | Depth view, Near & far colors, Depth outline, Hatched distance, Color at one depth, Pixels in the distance… |
 |  | Moving in depth | 8 | 3D wiggle, Dolly zoom, Depth twist, Depth reveal, Distance burns away, Speed rush… |
 | Special | Nodes, grabs & masks | 3 | Node effect, Mask, Grab write |
-|  | Water, smoke & waves | 27 | Water surface, Waves, Flowing smoke, Black & white flow, Dripping tap, Smoke aura… |
+|  | Water, smoke & waves | 29 | Water surface, Waves, Flowing smoke, Black & white flow, Dripping tap, Smoke aura… |
 
-### Backgrounds and scenes (187)
+### Backgrounds and scenes (206)
 
 | Page | Category | | Examples |
 |---|---|---|---|
 | Basics | Patterns & backdrops | 9 | Pattern, Speed lines, Frame, Silhouette wallpaper, Word wallpaper, Shape ripples… |
+| Noise | Living water & smoke | 19 | Living water, Stirred mist, Living stripes, Only the wake, Dust trail, Dragged stripes… |
 | Scenes & overlays | Weather & sky | 15 | Rain, Fog / smoke, Snow / leaves / petals, Starfield, Drifting clouds, Shooting stars… |
 |  | Floating & party | 53 | Confetti, Soap bubbles, Fireflies, Embers, Dust in the light, Bokeh lights… |
 |  | City & streets | 22 | City skyline, City at night, Neon street, Highway, Street crossing, Elevated train… |

@@ -2,6 +2,7 @@ package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.SportsBaseball
 import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.Edit
 import com.subspace.stickerlab.ui.common.EditorButton
@@ -1006,7 +1007,8 @@ fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Imag
     val doc = ui.doc
     if (el.kind == ElementKind.PARTICLES && particles != ParticlePage.GENERAL) return ParticlesSection(el, doc, vm, imageThumbs, onColor, particles)
     if (el.kind == ElementKind.PARTICLES) ParticleHeader(el, vm)
-    Foldout("element", el.kind.label, Icons.Filled.Tune) {
+    // (a Collider has no look: only its own settings)
+    if (el.kind != ElementKind.COLLIDER) Foldout("element", el.kind.label, Icons.Filled.Tune) {
         Props.transformSpecs.filter { it.key !in TRANSFORM_KEYS }.forEach { spec ->
             if (spec.key == "size" && !el.kind.pictured) return@forEach
             val path = Props.transform(el.id, spec.key)
@@ -1100,11 +1102,12 @@ fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Imag
     }
     if (el.kind == ElementKind.FAKE_TIME) FakeTimeSection(el, doc, vm)
     if (el.kind == ElementKind.FORCE_FIELD) Foldout("field", "Fields", Icons.Filled.Air) { FieldElementSection(el, doc, vm) }
+    if (el.kind == ElementKind.COLLIDER) Foldout("collider", "Collider", Icons.Filled.SportsBaseball) { ColliderSection(el, doc, vm) }
     if (el.kind == ElementKind.GROUP) {
         Hint("An Empty is an invisible placeholder: everything inside it moves, turns, scales and fades with it, its motion included. Shown as a cross on the preview while selected.")
     }
     if (el.kind == ElementKind.FORCE_FIELD) Hint("Opacity fades the field's strength (and everything inside).")
-    else if (!el.kind.draws) Hint("Opacity multiplies into everything inside.")
+    else if (!el.kind.draws && el.kind != ElementKind.COLLIDER) Hint("Opacity multiplies into everything inside.")
 }
 
 /** A Text element: its text, font, alignment, colors, outline and spacing. */

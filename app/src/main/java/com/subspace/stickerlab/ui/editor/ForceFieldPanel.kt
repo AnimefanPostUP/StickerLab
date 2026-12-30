@@ -102,22 +102,70 @@ fun ColumnScope.ForceFieldSection(el: Element, vm: EditorViewModel, what: String
 @Composable
 fun ColumnScope.FieldElementSection(el: Element, doc: com.subspace.stickerlab.data.AnimDoc, vm: EditorViewModel) {
     CompactToggle("Only what is inside its parent (off: the whole scene)", el.fieldLocal) { v -> vm.editSel { it.copy(fieldLocal = v) } }
-    val hit = doc.elements.filter { it.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES && el in com.subspace.stickerlab.anim.SceneFields.reaching(doc, it) }
+    AffectsBar(el, vm)
+    Reached(el, doc, "It moves", com.subspace.stickerlab.anim.SceneFields::reaching)
+    ForceFieldSection(el, vm, "of this element act on the scene's particles and bones")
+}
+
+/** What a Force field or Collider element acts on. */
+@Composable
+private fun ColumnScope.AffectsBar(el: Element, vm: EditorViewModel) {
+    val names = com.subspace.stickerlab.data.Affects.LABELS
+    Text("Acts on", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+    ChoiceBar(names.indices.toList(), { el.affects == it }, { names[it] }) { k -> vm.editSel { it.copy(affects = k) } }
+}
+
+/** Which systems of the scene [el] reaches ([by] = what reaches one). */
+@Composable
+private fun ColumnScope.Reached(el: Element, doc: com.subspace.stickerlab.data.AnimDoc, does: String, by: (com.subspace.stickerlab.data.AnimDoc, Element) -> List<Element>) {
+    val hit = doc.elements.filter { el in by(doc, it) }
+    val (systems, boned) = hit.partition { it.kind == com.subspace.stickerlab.data.ElementKind.PARTICLES }
+    fun names(l: List<Element>, pull: (Element) -> Float) = l.joinToString(", ") { p -> p.name.ifBlank { "unnamed" } + pull(p).let { if (it != 1f && el.kind == com.subspace.stickerlab.data.ElementKind.FORCE_FIELD) " (×%.2f)".format(it) else "" } }
     Hint(
         when {
-            !el.visible -> "Hidden: it moves nothing."
-            hit.isEmpty() -> "It reaches no particle system yet: add one to the scene."
-            else -> "Moves the particles of " + hit.joinToString(", ") { p ->
-                val k = p.particle("fieldPull")
-                p.name.ifBlank { "Particles" } + if (k != 1f) " (×%.2f)".format(k) else ""
-            } + ". How much each one feels it: its Movement › Fields."
+            !el.visible -> "Hidden: it does nothing."
+            hit.isEmpty() -> "It reaches nothing yet: add " + (when (el.affects) { 0 -> "a particle system"; 1 -> "an element with bones (Bones switched on)"; else -> "a particle system, or an element with bones (Bones switched on)" }) + "."
+            else -> "$does " + listOfNotNull(
+                systems.takeIf { it.isNotEmpty() }?.let { l -> "the particles of " + names(l) { it.particle("fieldPull") } },
+                boned.takeIf { it.isNotEmpty() }?.let { l -> "the bones of " + names(l) { e -> e.mods.first { it.on && it.type == com.subspace.stickerlab.data.EffectType.BEND }.p("fieldPull") } },
+            ).joinToString(" and ") + "."
         },
     )
-    ForceFieldSection(el, vm, "of this element act on the scene's particle systems")
+}
+
+/** A Collider element ([com.subspace.stickerlab.data.ElementKind.COLLIDER]): what meets it, its shape, and what happens at it. */
+@Composable
+fun ColumnScope.ColliderSection(el: Element, doc: com.subspace.stickerlab.data.AnimDoc, vm: EditorViewModel) {
+    val c = el.collider
+    fun set(live: Boolean, f: (com.subspace.stickerlab.data.ColliderSettings) -> com.subspace.stickerlab.data.ColliderSettings) = vm.editSel(live = live) { it.copy(collider = f(it.collider)) }
+    @Composable fun number(key: String) {
+        val p = com.subspace.stickerlab.data.ColliderSettings.SPECS.first { it.key == key }
+        CompactSlider(p.label, c.value(key)!!, p.min..p.max, p.default, { v -> set(true) { it.with(key, v) } }, vm::commit, "%.2f", propPath = com.subspace.stickerlab.data.Props.collider(el.id, key))
+    }
+    val box = c.shape == com.subspace.stickerlab.data.ColliderSettings.BOX; val ground = c.shape == com.subspace.stickerlab.data.ColliderSettings.GROUND
+    AffectsBar(el, vm)
+    CompactToggle("Only what is inside its parent (off: the whole scene)", el.fieldLocal) { v -> vm.editSel { it.copy(fieldLocal = v) } }
+    Reached(el, doc, "It stops", com.subspace.stickerlab.anim.SceneFields::colliders)
+    val shapes = com.subspace.stickerlab.data.ColliderSettings.SHAPES
+    Text("Shape", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+    ChoiceBar(shapes.indices.toList(), { c.shape == it }, { shapes[it] }) { k -> set(false) { it.copy(shape = k) } }
+    if (!ground) number("width")
+    if (box) { number("height"); number("round") }
+    if (!ground) CompactToggle("Container (keeps things inside)", c.hollow) { v -> set(false) { it.copy(hollow = v) } }
+    if (com.subspace.stickerlab.data.Affects.particles(el.affects)) {
+        val contacts = com.subspace.stickerlab.data.ColliderSettings.CONTACTS
+        Text("Particles", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+        ChoiceBar(contacts.indices.toList(), { c.contact == it }, { contacts[it] }) { k -> set(false) { it.copy(contact = k) } }
+        if (c.contact == com.subspace.stickerlab.data.ColliderSettings.BOUNCE) { number("bounce"); number("friction") }
+    }
+    if (com.subspace.stickerlab.data.Affects.bones(el.affects)) {
+        number("gap")
+        Hint("Bones that would go into it are bent around it and swing back when they are free. It can move: animate it, or put it into an element.")
+    }
 }
 
 /**
- * On a particle system ([el]): how much the hierarchy's force fields move it ([amount] = the slider),
+ * On a particle system or an element with bones ([el]): how much the hierarchy's force fields move it ([amount] = the slider),
  * and which ones reach it; a tap on one selects it.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -126,10 +174,10 @@ fun ColumnScope.SceneFieldList(el: Element, doc: com.subspace.stickerlab.data.An
     amount()
     val fields = com.subspace.stickerlab.anim.SceneFields.reaching(doc, el)
     if (fields.isEmpty()) {
-        Hint("No Force field in the hierarchy reaches this system. Add one with + › Force field: it moves every particle system of the scene.")
+        Hint("No Force field in the hierarchy reaches this. Add one with + › Force field: it moves the particles and bones of the scene, as its \"Acts on\" says.")
         return
     }
-    Hint("Force fields of the hierarchy: 1 = as they are, 0 = this system ignores them, below 0 = the other way round.")
+    Hint("Force fields of the hierarchy: 1 = as they are, 0 = they are ignored here, below 0 = the other way round.")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         fields.forEach { f ->
             FilterChip(

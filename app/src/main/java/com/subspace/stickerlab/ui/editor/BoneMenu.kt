@@ -122,7 +122,7 @@ fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
     }
     // the shifts of all bones, the skin (while the bones work)
     if (m.on) Foldout("bones/global", "Global adjustments", Icons.Filled.Tune) {
-        params { it != "limits" && it != "limit" && it != "physics" && !it.startsWith("grid") }
+        params { it != "fieldPull" && it != "limits" && it != "limit" && it != "physics" && !it.startsWith("grid") }
     }
     // the picture as a net held by the bones
     if (m.on && gridOn) Foldout("bones/grid", "Grid physics", Icons.Filled.Grid4x4) {
@@ -135,6 +135,7 @@ fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
     }
     // force fields: what the floppy bones lean into (they only work while the bones do)
     if (m.on) Foldout("bones/fields", "Force fields" + if (el.forceFields.isEmpty()) "" else " (${el.forceFields.size})", Icons.Filled.Air, defaultOpen = false) {
+        SceneFieldList(el, ui.doc, vm) { params { it == "fieldPull" } }
         ForceFieldSection(el, vm, "pull on the floppy bones: each leans toward or away from them")
     }
     if (limitOn) Foldout("bones/limit", "Angle Limit", Icons.Filled.Straighten) {

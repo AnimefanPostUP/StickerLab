@@ -70,6 +70,12 @@ enum class ElementKind(val label: String) {
      * moved like an Empty; how much a system feels it is the system's setting ("fieldPull").
      */
     FORCE_FIELD("Force field"),
+
+    /**
+     * Collider: an invisible shape ([Element.collider]) the scene's particles bounce off and its
+     * bones bend around ([Element.affects] says which; [Element.fieldLocal]: only its parent's).
+     */
+    COLLIDER("Collider"),
     ;
 
     /** Only groups elements (no space of its own: its content keeps its parent's coordinate system). */
@@ -82,7 +88,9 @@ enum class ElementKind(val label: String) {
     /** Has a coordinate system for its children (position, rotation, scale). */
     val hasSpace get() = !folderLike
     /** Holds other elements without a picture of its own (new ones go into it). */
-    val isContainer get() = !draws && this != CAMERA && this != FORCE_FIELD
+    val isContainer get() = !draws && this != CAMERA && !acts
+    /** Invisible, and acts on the particles and bones of the scene. */
+    val acts get() = this == FORCE_FIELD || this == COLLIDER
 }
 
 /** Fonts of a Text element (system fonts, available everywhere; [TextSettings.fontFile] picks any other). */
@@ -339,7 +347,11 @@ data class Element(
     val particleDist: Map<String, List<CurvePoint>> = emptyMap(),
     /** Force fields that pull / push / swirl this element's particles and bones (see [ForceFields]). */
     val forceFields: List<ForceField> = emptyList(),
-    /** FORCE_FIELD: it only acts on what is inside its own parent (off, or without a parent: the whole scene). */
+    /** FORCE_FIELD, COLLIDER: what it acts on ([Affects]). */
+    val affects: Int = Affects.PARTICLES,
+    /** COLLIDER: its shape, and what happens at it. */
+    val collider: ColliderSettings = ColliderSettings(),
+    /** FORCE_FIELD, COLLIDER: it only acts on what is inside its own parent (off, or without a parent: the whole scene). */
     val fieldLocal: Boolean = false,
     /** Hierarchy list: children folded. */
     val collapsed: Boolean = false,

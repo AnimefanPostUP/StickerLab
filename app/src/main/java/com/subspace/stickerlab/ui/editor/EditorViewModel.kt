@@ -1203,7 +1203,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ),
             )
             el.kind.draws -> listOf(base)
-            el.kind == ElementKind.FAKE_MOTION || el.kind == ElementKind.FAKE_TIME || el.kind == ElementKind.CAMERA || el.kind == ElementKind.FORCE_FIELD -> return null
+            el.kind == ElementKind.FAKE_MOTION || el.kind == ElementKind.FAKE_TIME || el.kind == ElementKind.CAMERA || el.kind.acts -> return null
             // containers: with everything inside them, where it sits in the frame
             else -> {
                 val inside = doc.elements.filter { it.id != el.id && doc.isInside(it.id, el.id) }
@@ -1640,16 +1640,28 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** A Fake motion container ([ElementKind.FAKE_MOTION]): its motion is felt by its content, which stays in place. */
     fun addFakeMotion() = insertElement(Element(id = Ids.new("fm"), name = "Fake motion", kind = ElementKind.FAKE_MOTION))
 
-    /** A force field of [kind] standing in the hierarchy ([ElementKind.FORCE_FIELD]): it moves the particles of the whole scene. */
+    /** A force field of [kind] standing in the hierarchy ([ElementKind.FORCE_FIELD]): it moves the particles and the bones of the whole scene. */
     fun addFieldElement(kind: Int) {
         val wind = kind == com.subspace.stickerlab.data.ForceFields.WIND
         insertElement(Element(
             id = Ids.new("fo"), name = com.subspace.stickerlab.data.ForceFields.KINDS.getOrElse(kind) { "Force field" }, kind = ElementKind.FORCE_FIELD,
+            affects = com.subspace.stickerlab.data.Affects.BOTH,
             forceFields = listOf(com.subspace.stickerlab.data.ForceField(
                 kind = kind, strength = if (kind == com.subspace.stickerlab.data.ForceFields.TURBULENCE) 0.3f else 0.5f,
                 // wind blows evenly over the whole frame, the others around their place
                 radius = if (wind) 1.5f else 0.6f, falloff = if (wind) 2 else 1,
             )),
+        ))
+    }
+
+    /** A Collider ([ElementKind.COLLIDER]) of [shape]: particles bounce off it, bones bend around it. */
+    fun addCollider(shape: Int, hollow: Boolean = false) {
+        val ground = shape == com.subspace.stickerlab.data.ColliderSettings.GROUND
+        insertElement(Element(
+            id = Ids.new("co"), name = if (hollow) "Container" else com.subspace.stickerlab.data.ColliderSettings.SHAPES.getOrElse(shape) { "Collider" }, kind = ElementKind.COLLIDER,
+            affects = com.subspace.stickerlab.data.Affects.BOTH,
+            collider = com.subspace.stickerlab.data.ColliderSettings(shape = shape, hollow = hollow, width = if (hollow) 0.8f else 0.3f, height = if (hollow) 0.8f else 0.2f),
+            transform = com.subspace.stickerlab.data.Transform(x = 0.5f, y = if (ground) 0.85f else 0.5f),
         ))
     }
 
@@ -5369,7 +5381,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val s = size.toFloat()
         val sel = u.selected
         val corners = sel?.let { el ->
-            if (el.kind == ElementKind.GROUP || el.kind == ElementKind.FX_BUNDLE || el.kind == ElementKind.FAKE_MOTION || el.kind == ElementKind.FORCE_FIELD) return@let emptyList<Pair<Float, Float>>()
+            if (el.kind == ElementKind.GROUP || el.kind == ElementKind.FX_BUNDLE || el.kind == ElementKind.FAKE_MOTION || el.kind.acts) return@let emptyList<Pair<Float, Float>>()
             if (el.kind.folderLike) {
                 // a folder: the box around everything inside it
                 val r = android.graphics.RectF()
@@ -5383,7 +5395,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }.orEmpty()
         val center = sel?.takeIf { it.kind.hasSpace }?.let { ev.center(it.id) }?.let { it.x / s to it.y / s }
         val axis = s * 0.06f
-        val empties = doc.elements.filter { (it.kind == ElementKind.GROUP || it.kind == ElementKind.FX_BUNDLE || it.kind == ElementKind.FAKE_MOTION || it.kind == ElementKind.FORCE_FIELD) && doc.shown(it) }.mapNotNull { e ->
+        val empties = doc.elements.filter { (it.kind == ElementKind.GROUP || it.kind == ElementKind.FX_BUNDLE || it.kind == ElementKind.FAKE_MOTION || it.kind.acts) && doc.shown(it) }.mapNotNull { e ->
             val st = ev.state(e.id) ?: return@mapNotNull null
             // a Fake motion container's cross shows the motion its content feels
             val wm = if (e.kind == ElementKind.FAKE_MOTION) st.felt else st.world
@@ -5443,6 +5455,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val a = Math.toRadians(f.angle.toDouble())
             val l = 0.16f
             listOf(ring, listOf(at(a, 0f), at(a, l), at(a + 0.25, l * 0.75f), at(a, l), at(a - 0.25, l * 0.75f)))
+        }.orEmpty() + sel?.takeIf { it.kind == ElementKind.COLLIDER }?.let { c ->
+            // a Collider's outline
+            ev.state(c.id)?.world?.let { w -> listOf(c.collider.outline().map { (x, y) -> MatrixMath.map(w, x * s, y * s).let { it.x / s to it.y / s } }) }
         }.orEmpty()
         val emitter = sel?.takeIf { it.kind == ElementKind.PARTICLES }?.let { el ->
             val w = ev.state(el.id)?.world ?: return@let null

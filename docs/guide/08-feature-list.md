@@ -32,7 +32,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 
 - Images, text (18 fonts), shapes, textures, particle systems, Panels (backgrounds), folders, Empties
 - **FX Bundle:** effects and motion for its parent, its content or everything below
-- **Fake motion**, **Fake time**, **Force field**
+- **Fake motion**, **Fake time**, **Force field** (for particles, bones or both), **Collider** (particles bounce off it, bones bend around it)
 - Nesting with position, rotation, scale and opacity taken over; linked copies
 - 12 blend modes between elements
 - Several elements selected at once: moved, turned and scaled as one or each for itself, shared effects edited together
@@ -77,6 +77,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - **Where:** everywhere, edge, middle, one side, bright or dark parts, one color, around a point
 - **When:** always, once, bursts, double beat, random moments, 8 steps
 - **Gradient** in place of an effect's colors
+- **Living backgrounds:** water, mist and stripes behind the scene that the elements' movement stirs
 - **Water, smoke & waves:** simulations that loop without a seam: water that bends the picture, waves, smoke, self-made
   black and white patterns
 - **Mask:** by a layer, children, everything below, a grab write, a buffer, a shape, a trail or another effect; cuts the

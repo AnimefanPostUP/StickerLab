@@ -27,7 +27,12 @@ A project is a **scene**: several elements in a hierarchy, seen through a **came
      motion blur appear, particles are left behind.
    - **Fake time** / **Global time**: its content (or the whole scene) runs on its own time
      curve instead of the normal loop time.
-   - **Force fields** (Attract, Push away, Swirl, Wind, Turbulence): move particles and floppy bones near them.
+   - **Force fields** (Attract, Push away, Swirl, Wind, Turbulence): move the particles and floppy bones near them.
+     *Acts on* says which: *Particles*, *Bones* or *Both*. A particle system (Movement › Fields) and an element's bones
+     (Bones › Force fields) each have *Scene force fields*: how much they feel them (0 = not at all).
+   - **Collider** (Circle, Box, Ground, Container): an invisible shape. Particles *bounce* off it, *stick* to it or *vanish*
+     at it; bones bend around it and swing back. *Acts on* chooses between particles and bones; a *Container* keeps
+     things inside. It can move, and be a child of another element. With *Grid* physics the net goes along with the bones.
 
 ## Step 2: arrange the hierarchy
 

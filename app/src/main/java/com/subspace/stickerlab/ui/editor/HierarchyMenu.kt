@@ -1,5 +1,10 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.HorizontalRule
+import androidx.compose.material.icons.filled.Rectangle
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.SportsBaseball
 import androidx.compose.material.icons.filled.Deselect
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -172,6 +177,7 @@ internal fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
     ElementKind.FAKE_MOTION -> Icons.Filled.Vibration
     ElementKind.FAKE_TIME -> Icons.Filled.HourglassEmpty
     ElementKind.FORCE_FIELD -> Icons.Filled.Cyclone
+    ElementKind.COLLIDER -> Icons.Filled.SportsBaseball
 }
 
 /** The icon of a force field of [kind] ([com.subspace.stickerlab.data.ForceFields.KINDS]). */
@@ -626,6 +632,12 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
         )),
         Triple("Force field", androidx.compose.ui.graphics.Color(0xFF26C6DA),
             com.subspace.stickerlab.data.ForceFields.KINDS.mapIndexed { k, name -> e(name, fieldIcon(k)) { vm.addFieldElement(k) } }),
+        Triple("Collider", androidx.compose.ui.graphics.Color(0xFFE57373), listOf(
+            e("Circle", Icons.Filled.Circle) { vm.addCollider(com.subspace.stickerlab.data.ColliderSettings.CIRCLE) },
+            e("Box", Icons.Filled.Rectangle) { vm.addCollider(com.subspace.stickerlab.data.ColliderSettings.BOX) },
+            e("Ground", Icons.Filled.HorizontalRule) { vm.addCollider(com.subspace.stickerlab.data.ColliderSettings.GROUND) },
+            e("Container", Icons.Filled.CheckBoxOutlineBlank) { vm.addCollider(com.subspace.stickerlab.data.ColliderSettings.BOX, hollow = true) },
+        )),
     )
     com.subspace.stickerlab.ui.common.CategoryMenu(expanded, onDismiss, cats)
     // the source of an Image

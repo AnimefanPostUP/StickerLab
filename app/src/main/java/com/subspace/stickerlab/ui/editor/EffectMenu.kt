@@ -931,6 +931,7 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.COLOR_SHIFT -> Icons.Filled.Gradient
     FxCat.COLOR -> Icons.Filled.Palette
     FxCat.SPECIAL -> Icons.Filled.AccountTree
+    FxCat.SCENE_SIM -> Icons.Filled.Water
     FxCat.SIMULATION -> Icons.Filled.Water
     FxCat.FILTER -> Icons.Filled.FilterVintage
     FxCat.CAM_FILTER -> Icons.Filled.CameraAlt

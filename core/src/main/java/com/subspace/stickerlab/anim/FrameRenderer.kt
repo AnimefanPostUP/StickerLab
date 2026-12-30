@@ -75,14 +75,27 @@ object BoneSolver {
                 (if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev)).state(el.id)?.felt ?: Matrix()
             }
             val lim = plan.limits(limit)
+            val scene = SceneFields.onBones(ev, el) { tt -> if (tt == ev.t) ev else SceneEval(ev.base, tt, ev.size, ev.source, ev) }
             Jiggle.solveFull(tree, worlds, ev.s, amount, stiff, spring, lim, el.forceFields,
-                keyedPhysics?.let { plan.posed(it, ev.s) }, plan.amounts, plan.like)
+                keyedPhysics?.let { plan.posed(it, ev.s) }, plan.amounts, plan.like, scene?.fields)
+                .let { held(it, el, plan, scene, ev.s, stiff, spring) }
                 .let { sol -> ev.state(el.id)?.let { GridPhysics.extend(sol, it, ev.base.bones(el.id) ?: m, amount, plan, lim, worlds, ev.s, if (ev.quick) ({ rough = true }) else null) } ?: sol }
+                .let { if (it.grid == null) it else held(it, el, plan, scene, ev.s, stiff, spring) }
         } finally {
             busy.set(false)
         }
         if (!rough) synchronized(this) { cacheOf(moves)[key] = sol }
         return sol
+    }
+
+    /** [sol] with the bones held out of the scene's Colliders. */
+    internal fun held(sol: JiggleSol, el: Element, plan: BonePlan, scene: SceneFields.OnBones?, s: Float, stiff: Float, spring: Float): JiggleSol {
+        if (scene == null || scene.walls.isEmpty()) return sol
+        val keyed = el.boneSystem.anim.takeIf { it.active }
+        return BoneColliders.hold(
+            sol, plan.tree, scene.places, scene.walls, s, stiff, spring,
+            keyed?.let { a -> { k -> plan.angles(a, k / Jiggle.N.toFloat()) } }, keyed?.let { a -> { k -> plan.stretches(a, k / Jiggle.N.toFloat()) } },
+        )
     }
 
     /** Index of the tree bone closest to local point ([x], [y]) (pixels; joints are relative to [s]). */
@@ -252,7 +265,7 @@ class SceneEval(
                 }
                 ElementKind.PARTICLES -> { hw = el.particle("emitW") * s / 2; hh = el.particle("emitH") * s / 2 }
                 ElementKind.BACKGROUND, ElementKind.CAMERA -> { hw = s / 2; hh = s / 2 }
-                ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD -> {}
+                ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD, ElementKind.COLLIDER -> {}
             }
             val rest = rest(el)
             val restInv = MatrixMath.inverse(rest)
@@ -2543,7 +2556,10 @@ class FrameRenderer(
         // (the pictures a Background is cut to)
         val cut = EffectReach.deep(mods).mapNotNull { it.cutElement }.flatMap { CutShapes.elements(ev.doc, it, st.el.id) }
             .joinToString("") { "|c" + ElementKeys.serial(ev.state(it.id)?.picture) }
-        return "$size|$fixedPad${GpuFast.keyMark}${NodeCopies.mark(mods)}|$time|${ElementKeys.serial(st.picture)}|${ElementKeys.serial(sprite)}$cut" + grabKeys(ev, st.el, mods, grabbedBy)
+        // (the pictures of what an effect is moved by)
+        val moved = EffectReach.deep(mods).filter(Movers::used).flatMap { Movers.elements(ev.doc, st.el.id, it.i(Movers.REACT)) }
+            .joinToString("") { "|m" + ElementKeys.serial(ev.state(it.id)?.picture) }
+        return "$size|$fixedPad${GpuFast.keyMark}${NodeCopies.mark(mods)}|$time|${ElementKeys.serial(st.picture)}|${ElementKeys.serial(sprite)}$cut$moved" + grabKeys(ev, st.el, mods, grabbedBy)
     }
 
     /**
@@ -2709,7 +2725,7 @@ class FrameRenderer(
         }
         when (el.kind) {
             ElementKind.IMAGE, ElementKind.TEXT, ElementKind.SHAPE, ElementKind.TEXTURE -> if (st.picture == null) return null
-            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD, ElementKind.CAMERA -> return null
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD, ElementKind.COLLIDER, ElementKind.CAMERA -> return null
             ElementKind.PARTICLES, ElementKind.BACKGROUND -> {}
         }
         val active = activeMods(el)
@@ -2774,7 +2790,7 @@ class FrameRenderer(
             ElementKind.PARTICLES -> drawParticles(ev, st, t, lc)
             // (old documents: its own pattern, now a Background effect, see Migration.patternsToEffects)
             ElementKind.BACKGROUND -> if (el.pattern.on) lc.drawRect(-o, -o, s + o, s + o, Patterns.paint(el.pattern, size, t, patternPaint))
-            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD, ElementKind.CAMERA -> {}
+            ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD, ElementKind.COLLIDER, ElementKind.CAMERA -> {}
         }
         val drawnBase = surface.finish()
         // a picture (its letters not moving on their own) lies within its box
@@ -2834,6 +2850,7 @@ class FrameRenderer(
         ctx.sceneDepth = { below -> depthOnce(ev, el, below, gpu, edge, o) }
         ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, o) }
         ctx.otherBox = { id -> shapeBox(ev, id, el.id, o) }
+        ctx.movers = { react -> moversOf(ev, el.id, react) }
         // what the camera sees of the layer, for the key of effects that look at it
         fun seen(mods: List<com.subspace.stickerlab.data.Effect>): String =
             ctx.view?.takeIf { EffectReach.deep(mods).any(EffectNeeds::view) }?.let { v ->
@@ -2975,6 +2992,12 @@ class FrameRenderer(
         return { m -> f(made.getOrPut(m) { Matrix(m).apply { postConcat(shown) } }) }
     }
 
+    /** The Colliders the system [st] meets, [born] = where it was at a particle's birth (as felt). */
+    private fun wallsOf(ev: SceneEval, st: ElementState, born: ((Float) -> Matrix)?): Colliders? {
+        val shown = if (st.felt !== st.world) MatrixMath.inverse(st.felt).apply { postConcat(st.world) } else null
+        return SceneFields.walls(ev, st, born?.let { f -> { tb -> f(tb).let { m -> if (shown == null) m else Matrix(m).apply { postConcat(shown) } } } }) { tt -> if (tt == ev.t) ev else evalAt(ev.base, ev.source, tt, ev) }
+    }
+
     private fun drawParticles(ev: SceneEval, st: ElementState, t: Float, c: Canvas) {
         val el = st.el
         val spriteEl = ev.doc.element(el.particleSprite)?.takeIf { it.kind.pictured }
@@ -2992,7 +3015,7 @@ class FrameRenderer(
         // seen through the camera without effects of its own: drawn through its view ([filmedDirect])
         particleView?.let { c.concat(it) }
         if (st.felt !== st.world) c.concat(MatrixMath.inverse(st.felt).apply { postConcat(st.world) })
-        particles.draw(c, el, st.felt, t, sprite, { tb ->
+        val behind = { tb: Float ->
             val k = (tb * BIRTH_STEPS).roundToInt().mod(BIRTH_STEPS)
             at.getOrPut(k) {
                 val tk = k / BIRTH_STEPS.toFloat()
@@ -3000,7 +3023,11 @@ class FrameRenderer(
                 // a felt drift: where it was then, the short way round the loop
                 drift(ev, el.id, tk)?.let { p -> Matrix(m).apply { postTranslate(p.x, p.y) } } ?: m
             }
-        }, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient), sheet, ev.doc.output.seconds, fieldsOf(ev, st), com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.trailGradient))
+        }
+        particles.draw(
+            c, el, st.felt, t, sprite, behind, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient), sheet, ev.doc.output.seconds, fieldsOf(ev, st),
+            com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.trailGradient), wallsOf(ev, st, if (el.particle("leaveBehind") > 0.5f) behind else null),
+        )
         c.restoreToCount(n)
     }
 
@@ -3056,9 +3083,12 @@ class FrameRenderer(
                 else evalAt(ev.base, ev.source, k / Jiggle.N.toFloat(), ev).state(el.id)?.felt ?: st.felt
             }
             val lim = plan.limits(limit)
+            val scene = SceneFields.onBones(ev, el) { tt -> if (tt == ev.t) ev else evalAt(ev.base, ev.source, tt, ev) }
             Jiggle.solveFull(tree, worlds, s, amount, stiff, spring, lim, el.forceFields,
-                keyedPhysics?.let { plan.posed(it, s) }, plan.amounts, plan.like)
+                keyedPhysics?.let { plan.posed(it, s) }, plan.amounts, plan.like, scene?.fields)
+                .let { BoneSolver.held(it, el, plan, scene, s, stiff, spring) }
                 .let { GridPhysics.extend(it, st0, ev.base.bones(el.id), amount, plan, lim, worlds, s) }
+                .let { if (it.grid == null) it else BoneSolver.held(it, el, plan, scene, s, stiff, spring) }
         } }
         // the keyframes of the bones (Bone Editor › Animate) on top of the solved swing
         val keyed = el.boneSystem.anim.takeIf { it.active }
@@ -3096,7 +3126,7 @@ class FrameRenderer(
             val rot0 = MatrixMath.rotation(st.felt)
             val ps = particleQuery.simulate(el, tt, { tb -> if (behind) MatrixMath.rotation(sysAt(tb)) else rot0 }, anchor,
                 com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient),
-                fieldsOf(ev, st)?.let { f -> { tb -> f(if (behind) sysAt(tb) else st.felt) } })
+                fieldsOf(ev, st)?.let { f -> { tb -> f(if (behind) sysAt(tb) else st.felt) } }, wallsOf(ev, st, if (behind) ::sysAt else null))
             // in a Fake motion container: simulated where the system feels it is, then shown where it is
             val shown = if (st.felt !== st.world) MatrixMath.inverse(st.felt).apply { postConcat(st.world) } else null
             val pt = FloatArray(2)
@@ -3170,6 +3200,18 @@ class FrameRenderer(
     }
 
     /** The element without effects at loop time [tt] (for the motion trail). */
+    /** How the elements an effect on [reader] is moved by move over the loop; null = none do. */
+    private fun moversOf(ev: SceneEval, reader: String, react: Int): Movers? = Movers.cached(ev.base, "$reader|$react|${(ev.source as? ImageCache)?.generation}") {
+        val ids = Movers.elements(ev.base, reader, react).map { it.id }
+        val s = size.toFloat()
+        val evs = (0 until Mover.POSES).map { val tt = it / Mover.POSES.toFloat(); if (tt == ev.t) ev else SceneEval(ev.base, tt, size, ev.source, ev, ev.warped) }
+        Movers.of(ids.mapNotNull { id ->
+            val pic = evs[0].state(id)?.picture ?: return@mapNotNull null
+            val poses = evs.map { e -> e.state(id)?.let { st -> val b = st.picture?.bitmap ?: return@let null; st.content?.let { Mover.pose(it, b.width, b.height, s) } } ?: return@mapNotNull null }
+            Mover(poses.toTypedArray(), Movers.mask(pic.bitmap))
+        }.filter { it.moves }.sortedByDescending { it.room }.take(Movers.MOST))
+    }
+
     /** The box around what [drawShapeOf] draws; null = nothing. */
     private fun shapeBox(ev: SceneEval, id: String, reader: String, o: Float): RectF? {
         val boxes = CutShapes.elements(ev.doc, id, reader).mapNotNull { e -> ev.state(e.id)?.let { ev.bounds(it) } }
@@ -3234,7 +3276,7 @@ class FrameRenderer(
                 else c.drawBitmap(tmp, Matrix(fake).apply { postTranslate(dx, 0f) }, paint)
             }
             // ghosts of a background: it is the same everywhere, nothing to trail
-            ElementKind.BACKGROUND, ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD, ElementKind.CAMERA -> {}
+            ElementKind.BACKGROUND, ElementKind.GROUP, ElementKind.FOLDER, ElementKind.FX_BUNDLE, ElementKind.FAKE_MOTION, ElementKind.FAKE_TIME, ElementKind.FORCE_FIELD, ElementKind.COLLIDER, ElementKind.CAMERA -> {}
         }
     }
 

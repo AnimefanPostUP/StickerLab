@@ -105,6 +105,8 @@ class ParticleSystem(private val frame: Float) {
     companion object {
         /** Steps along a particle's life that its force fields are integrated in. */
         const val FIELD_STEPS = 16
+        /** Which way it flies is seen this much of its life later. */
+        private const val AHEAD = 0.02f
     }
 
     /** One particle in one frame. */
@@ -139,6 +141,8 @@ class ParticleSystem(private val frame: Float) {
         gradient: List<com.subspace.stickerlab.data.Gradients.Stop>? = null,
         /** More fields than the system's own, for a particle born at a loop time ([SceneFields]). */
         more: ((Float) -> List<com.subspace.stickerlab.data.ForceField>)? = null,
+        /** The Colliders it meets ([SceneFields.walls]). */
+        walls: Colliders? = null,
         /** Told of every particle there is: its number, its age (0..1), its birth in the loop, and where it is at an age (true = without the noise). */
         trace: ((Int, Float, Float, (Float, Boolean) -> PointF) -> Unit)? = null,
     ): List<P> {
@@ -263,7 +267,37 @@ class ParticleSystem(private val frame: Float) {
             // force fields: the way it flies as above, plus what the fields push it into (integrated along its life,
             // from where it is: the same for a given particle and age in every frame, so the loop still closes)
             val fo = FloatArray(2)
+            val sized = size * sizeR(r(10))
+            /** It vanished at a Collider, at this age. */
+            var gone = Float.MAX_VALUE
+            // past Colliders: in steps at the same ages in every frame; where it is at age [aa], and a bit later into [then]
+            fun pass(w: Colliders, aa: Float, then: PointF?): PointF {
+                val way = w.Way(born, life / cycles)
+                val h = 1f / Colliders.STEPS
+                val at = FloatArray(4); val vel = FloatArray(2); val was = FloatArray(2)
+                base(0f, bo); at[0] = bo[0]; at[1] = bo[1]
+                fun go(way: Colliders.Way, a0: Float, a1: Float, p: FloatArray, v: FloatArray) {
+                    base(a0, was); base(a1, bo)
+                    if (fields.isNotEmpty()) { ForceFields.total(fields, p[0], p[1], s, i * 7 + seed * 131 + k, fo); v[0] += fo[0] * (a1 - a0); v[1] += fo[1] * (a1 - a0) }
+                    p[2] = p[0] + bo[0] - was[0] + v[0] * (a1 - a0); p[3] = p[1] + bo[1] - was[1] + v[1] * (a1 - a0)
+                    way.step(a0, a1, p, v, 0.4f * sized * (s0 + (s1 - s0) * a1))
+                    p[0] = p[2]; p[1] = p[3]
+                }
+                /** From the step at [a0] on to an age before the next one. */
+                fun part(a0: Float, a1: Float): PointF { val p = at.copyOf(); go(way.copy(), a0, a1, p, vel.copyOf()); return PointF(p[0], p[1]) }
+                // (one born in a collider is put to its edge)
+                go(way, 0f, 1e-4f, at, vel)
+                var j = 0; var here: PointF? = null
+                while (true) {
+                    val a0 = max(j * h, 1e-4f); val a1 = (j + 1) * h
+                    if (here == null && aa <= a1) { here = part(a0, max(aa, a0 + 1e-6f)); if (then == null) return here }
+                    if (here != null && then != null && aa + AHEAD <= a1) { then.set(part(a0, aa + AHEAD)); return here }
+                    go(way, a0, a1, at, vel); j++
+                    if (way.gone && gone == Float.MAX_VALUE) gone = a1
+                }
+            }
             fun pos(aa: Float): PointF {
+                if (walls != null) return pass(walls, aa, null)
                 base(aa, bo)
                 if (fields.isEmpty() || aa <= 0f) return PointF(bo[0], bo[1])
                 val steps = FIELD_STEPS
@@ -278,16 +312,17 @@ class ParticleSystem(private val frame: Float) {
                 return PointF(bo[0] + dx, bo[1] + dy)
             }
             trace?.invoke(i, a, born) { aa, still -> calm = still; pos(aa).also { calm = false } }
-            val p = pos(a)
-            val q = pos((a + 0.02f).coerceAtMost(1.02f))
+            val q = PointF()
+            val p = if (walls != null) pass(walls, a, q) else pos(a).also { q.set(pos((a + AHEAD).coerceAtMost(1f + AHEAD))) }
             val vx = q.x - p.x; val vy = q.y - p.y
             val speedNow = sqrt(vx * vx + vy * vy) / (0.02f * s).coerceAtLeast(1e-3f)
             var rot = angleR(r(8)) + spin * spinR(r(9)) * 360f * cycles * life * ParticleSpecs.slowed(spinDragF?.invoke(r(33)) ?: spinDrag, a)
             if (align) rot = Math.toDegrees(atan2(vy, vx).toDouble()).toFloat()
-            val sz = size * sizeR(r(10)) * (s0 + (s1 - s0) * a)
+            val sz = sized * (s0 + (s1 - s0) * a)
             var al = opacity
             if (fadeIn > 0f) al *= shape((a / fadeIn).coerceIn(0f, 1f))
             if (fadeOut > 0f) al *= shape(((1f - a) / fadeOut).coerceIn(0f, 1f))
+            if (a > gone) al *= (1f - (a - gone) / 0.08f).coerceIn(0f, 1f)
             val col = colors.at(a, r(11), r(12))
             val st = if (stretchK > 0f) 1f + stretchK * 3f * speedNow.coerceAtMost(3f) else 1f
             if (sz <= 0.05f || al <= 0.003f) continue
@@ -327,6 +362,8 @@ class ParticleDrawer(private val frame: Float) {
         fields: ((Matrix) -> List<com.subspace.stickerlab.data.ForceField>)? = null,
         /** The stops of the trails' own gradient variable. */
         trailGradient: List<com.subspace.stickerlab.data.Gradients.Stop>? = null,
+        /** The Colliders its particles meet ([SceneFields.walls]). */
+        walls: Colliders? = null,
     ) {
         // a built-in animation stands in for the shape and the sprite, with its own colors
         val anim = el.particle("anim").roundToInt().coerceIn(0, AnimSheets.defs.size)
@@ -344,10 +381,10 @@ class ParticleDrawer(private val frame: Float) {
         val rot0 = MatrixMath.rotation(system)
         val rotAt = { tb: Float -> if (behind0) MatrixMath.rotation(systemAt!!(tb)) else rot0 }
         val more = fields?.let { f -> { tb: Float -> f(if (behind0) systemAt!!(tb) else system) } }
-        val ps = sim.simulate(el, t, rotAt, anchor, gradient, more)
+        val ps = sim.simulate(el, t, rotAt, anchor, gradient, more, walls)
         if (ps.isEmpty()) return
         if (el.particle("trail") > 0.5f) {
-            drawTrails(c, el, ps, t, rotAt, anchor, gradient, system, if (behind0) systemAt else null, com.subspace.stickerlab.data.PARTICLE_BLENDS[com.subspace.stickerlab.data.trailBlendIndex(el)].second, more, TrailColors(el, trailGradient))
+            drawTrails(c, el, ps, t, rotAt, anchor, gradient, system, if (behind0) systemAt else null, com.subspace.stickerlab.data.PARTICLE_BLENDS[com.subspace.stickerlab.data.trailBlendIndex(el)].second, more, TrailColors(el, trailGradient), walls)
             paint.reset()
         }
         val shape = if (anim > 0) ParticleSpecs.SHAPE_IMAGE else el.particle("shape").roundToInt()
@@ -429,7 +466,7 @@ class ParticleDrawer(private val frame: Float) {
     private fun drawTrails(
         c: Canvas, el: Element, ps: List<ParticleSystem.P>, t: Float, rotAt: (Float) -> Float, anchor: PointF?,
         gradient: List<com.subspace.stickerlab.data.Gradients.Stop>?, system: Matrix, systemAt: ((Float) -> Matrix)?, blend: BlendMode?,
-        more: ((Float) -> List<com.subspace.stickerlab.data.ForceField>)?, colors: TrailColors,
+        more: ((Float) -> List<com.subspace.stickerlab.data.ForceField>)?, colors: TrailColors, walls: Colliders?,
     ) {
         val len = el.particle("trailLen"); val steps = el.particle("trailSteps").roundToInt().coerceIn(3, 40)
         val widthK = el.particle("trailWidth"); val taper = el.particle("trailTaper"); val fade = el.particle("trailFade")
@@ -445,7 +482,7 @@ class ParticleDrawer(private val frame: Float) {
         for ((k, p) in ps.withIndex()) { slot[p.index] = k; hx[k][0] = p.x; hy[k][0] = p.y }
         for (j in 1..steps) {
             val tj = frac(t - len * j / steps)
-            for (q in sim.simulate(el, tj, rotAt, anchor, gradient, more)) {
+            for (q in sim.simulate(el, tj, rotAt, anchor, gradient, more, walls)) {
                 val k = slot[q.index] ?: continue
                 if (cnt[k] != j) continue
                 // (one repeat per loop: its life before looks like the same one, by its birth time)

@@ -1,7 +1,9 @@
 package com.subspace.stickerlab.anim
 
 import android.graphics.Matrix
+import com.subspace.stickerlab.data.Affects
 import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.Element
 import com.subspace.stickerlab.data.ElementKind
 import com.subspace.stickerlab.data.ForceField
@@ -12,19 +14,29 @@ import kotlin.math.sin
 
 /**
  * The force fields that stand in the hierarchy ([ElementKind.FORCE_FIELD]): they act on every
- * particle system of the scene (or, [Element.fieldLocal], only on those beside them), each as
- * strongly as the system lets them ("fieldPull": 0 = not at all, negative = the other way round).
+ * particle system and / or bone system of the scene ([Element.affects]; or, [Element.fieldLocal], only on
+ * those beside them), each as strongly as that one lets them ("fieldPull": 0 = not at all, negative = the
+ * other way round). The Colliders ([ElementKind.COLLIDER]) reach them the same way.
  */
 object SceneFields {
-    /** The shown field elements that reach system [el], whatever its own setting says. */
-    fun reaching(doc: AnimDoc, el: Element): List<Element> = doc.elements.filter { f ->
-        f.kind == ElementKind.FORCE_FIELD && f.forceFields.isNotEmpty() && doc.shown(f) &&
+    private fun bones(el: Element) = if (el.boneSystem.bones.isEmpty()) null else el.mods.firstOrNull { it.on && it.type == EffectType.BEND }
+
+    /** The shown field elements that reach system [el] (or its bones), whatever its own setting says. */
+    fun reaching(doc: AnimDoc, el: Element): List<Element> = reaching(doc, el, ElementKind.FORCE_FIELD).filter { it.forceFields.isNotEmpty() }
+
+    /** The Colliders the particles or bones of [el] meet. */
+    fun colliders(doc: AnimDoc, el: Element): List<Element> = reaching(doc, el, ElementKind.COLLIDER)
+
+    private fun reaching(doc: AnimDoc, el: Element, kind: ElementKind): List<Element> = if (el.kind != ElementKind.PARTICLES && bones(el) == null) emptyList() else doc.elements.filter { f ->
+        f.kind == kind && doc.shown(f) && (if (el.kind == ElementKind.PARTICLES) Affects.particles(f.affects) else Affects.bones(f.affects)) &&
             (!f.fieldLocal || f.parentId.let { p -> p == null || doc.element(p) == null || doc.isInside(el.id, p) })
     }
 
-    /** The field elements that move the particles of [el]. */
+    /** The field elements that move the particles or bones of [el]. */
     fun acting(doc: AnimDoc, el: Element): List<Element> =
-        if (el.kind != ElementKind.PARTICLES || el.particle("fieldPull") == 0f) emptyList() else reaching(doc, el)
+        if (pull(el) == 0f) emptyList() else reaching(doc, el)
+
+    private fun pull(el: Element) = if (el.kind == ElementKind.PARTICLES) el.particle("fieldPull") else bones(el)?.p("fieldPull") ?: 0f
 
     /**
      * The fields acting on system [el] now, for a particle whose place in the system is brought
@@ -32,9 +44,18 @@ object SceneFields {
      * fields). Null = none act on it.
      */
     fun of(ev: SceneEval, el: Element): ((Matrix) -> List<ForceField>)? {
-        val from = acting(ev.doc, el).ifEmpty { return null }
+        if (el.kind != ElementKind.PARTICLES) return null
         val s = ev.s
-        val pull = el.particle("fieldPull")
+        val fields = now(ev, el).ifEmpty { return null }
+        val made = java.util.IdentityHashMap<Matrix, List<ForceField>>()
+        return { m -> made.getOrPut(m) { into(m, fields, s) } }
+    }
+
+    /** The fields acting on [el] as they are in the frame now. */
+    private fun now(ev: SceneEval, el: Element): List<ForceField> {
+        val from = acting(ev.doc, el).ifEmpty { return emptyList() }
+        val s = ev.s
+        val pull = pull(el)
         // where each one is in the frame: center, reach, strength and the way it blows
         val fields = ArrayList<ForceField>()
         for (e in from) {
@@ -47,9 +68,35 @@ object SceneFields {
                 fields += f.copy(x = c.x / s, y = c.y / s, radius = f.radius * k, strength = f.strength * strength, angle = f.angle + turn)
             }
         }
-        if (fields.isEmpty()) return null
-        val made = java.util.IdentityHashMap<Matrix, List<ForceField>>()
-        return { m -> made.getOrPut(m) { into(m, fields, s) } }
+        return fields
+    }
+
+    /** What the scene does to the bones of an element at each of the [Jiggle.N] samples: the fields in the frame ([fields]; null = none), and the Colliders with where it is ([places]). */
+    class OnBones(val fields: List<List<ForceField>>?, val walls: List<Collider>, val places: List<Matrix>)
+
+    /** [OnBones] for [el]; [at] = the scene at another loop time. Null = nothing acts on them. */
+    fun onBones(ev: SceneEval, el: Element, at: (Float) -> SceneEval): OnBones? {
+        val met = colliders(ev.doc, el)
+        val blown = acting(ev.doc, el).isNotEmpty()
+        if (met.isEmpty() && !blown) return null
+        val all = List(Jiggle.N) { at(it / Jiggle.N.toFloat()) }
+        val fields = if (blown) all.map { now(it, it.doc.element(el.id) ?: el) } else null
+        return OnBones(fields, walls(met, all, ev.s), if (met.isEmpty()) emptyList() else all.map { it.state(el.id)?.world ?: Matrix() })
+    }
+
+    private fun walls(met: List<Element>, all: List<SceneEval>, s: Float): List<Collider> = met.mapNotNull { w ->
+        val shape = all[0].doc.element(w.id)?.collider ?: return@mapNotNull null
+        Collider(shape, PlaceTrack(all.map { it.state(w.id)?.world ?: return@mapNotNull null }, s))
+    }
+
+    /**
+     * The Colliders the particles of [st] meet; null = none. [born] = where the system was (shown)
+     * at a particle's birth, for one that leaves them behind.
+     */
+    fun walls(ev: SceneEval, st: ElementState, born: ((Float) -> Matrix)?, at: (Float) -> SceneEval): Colliders? {
+        val met = colliders(ev.doc, st.el).ifEmpty { return null }
+        val all = List(Jiggle.N) { at(it / Jiggle.N.toFloat()) }
+        return Colliders(walls(met, all, ev.s), PlaceTrack(if (born == null) all.map { it.state(st.el.id)?.world ?: st.world } else listOf(st.world), ev.s), born, ev.s)
     }
 
     /** [fields] (in the frame) in the coordinates [m] brings into the frame. */

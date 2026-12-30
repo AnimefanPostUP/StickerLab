@@ -77,6 +77,12 @@ like real water, *Waves* draws the water itself (as water, lines, stripes or glo
 into eddies, *Black & white flow* makes stripes and spots that split and join. They run for a while before the loop
 starts, so the loop has no seam. After a change of most settings they are worked out anew, which takes a moment.
 
+With *Fills* › *The whole frame* they stand still in the frame, and *Moved by* lets elements move them: all, only their own
+or only the others. The **Living water & smoke** backgrounds (Backgrounds › *Noise*) always do: *Living water* gets waves and a
+wake, *Stirred mist* parts and closes again, *Living stripes* are dragged along. *How strongly* sets how much; the source
+*Nothing (only what moves)* leaves only the wake, *What moves* makes smoke trails. An element pushes by its picture's shape,
+place, turn and size; its limbs moved by bones do not count.
+
 Blend modes are grouped: *Normal* (Replace, Over, Behind), *Darken*, *Lighten*, *Contrast*,
 *Difference* and *Color parts* (Color, Hue, Luminosity).
 

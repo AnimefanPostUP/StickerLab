@@ -216,6 +216,8 @@ enum class FxCat(val label: String, val page: FxPage) {
     SCENE_LAND("Landscapes", FxPage.BG_OVERLAYS),
     SCENE_SPACE("Planets & space", FxPage.BG_OVERLAYS),
     SCENE_SMOKE("Smoke & fire", FxPage.BG_OVERLAYS),
+    /** Worked out from one moment to the next, and moved by the elements ([com.subspace.stickerlab.anim.Movers]). */
+    SCENE_SIM("Living water & smoke", FxPage.BG_NOISE),
     SCENE_DEBRIS("Debris & objects", FxPage.BG_OVERLAYS),
 
     // Screen space tab ([ScreenSpace]): on the screen, not in the scene
@@ -390,6 +392,7 @@ object FxCategories {
             LASER_HALO, LASER_BLAST, LASER_CUTTER, LASER_FLOOR, LASER_STARS, LASER_LIQUID_SKY, LASER_STROBE,
             LASER_WEB, LASER_CROWN, LASER_TRACER,
         )
+        put(FxCat.SCENE_SIM, SIM_WAVES_BG, SIM_SMOKE_BG, SIM_INK_BG)
         put(FxCat.SIMULATION, SIM_WATER, SIM_WAVES, SIM_SMOKE, SIM_INK)
         put(
             FxCat.WARP,

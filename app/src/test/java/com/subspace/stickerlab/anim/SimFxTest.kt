@@ -20,7 +20,7 @@ import kotlin.math.abs
 @Config(sdk = [35])
 class SimFxTest {
     private val s = 240
-    private val types = listOf(EffectType.SIM_WATER, EffectType.SIM_WAVES, EffectType.SIM_SMOKE, EffectType.SIM_INK)
+    private val types = listOf(EffectType.SIM_WATER, EffectType.SIM_WAVES, EffectType.SIM_SMOKE, EffectType.SIM_INK, EffectType.SIM_WAVES_BG, EffectType.SIM_SMOKE_BG, EffectType.SIM_INK_BG)
     private val shape = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888).also { b ->
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val c = Canvas(b)
@@ -30,7 +30,12 @@ class SimFxTest {
         for (k in 1..7) { c.drawLine(40f + 20 * k, 40f, 40f + 20 * k, 200f, p); c.drawLine(40f, 40f + 20 * k, 200f, 40f + 20 * k, p) }
     }
 
-    private fun ctx(t: Float) = EffectContext(s, s, t, s.toFloat(), BitmapLayer(shape.copy(Bitmap.Config.ARGB_8888, true)), PointF(120f, 120f), 80f, RectF(40f, 40f, 200f, 200f), seed = 5)
+    private fun ctx(t: Float) = EffectContext(s, s, t, s.toFloat(), BitmapLayer(shape.copy(Bitmap.Config.ARGB_8888, true)), PointF(120f, 120f), 80f, RectF(40f, 40f, 200f, 200f), seed = 5).also { it.movers = { round } }
+    /** Something round that circles. */
+    private val round = Movers.of(listOf(Mover(
+        Array(Mover.POSES) { val a = TAU * it / Mover.POSES; floatArrayOf(0.12f, 0f, 0.5f + 0.27f * kotlin.math.cos(a), 0f, 0.12f, 0.5f + 0.27f * kotlin.math.sin(a)) },
+        FloatArray(Mover.M * Mover.M) { val x = it % Mover.M - 11.5f; val y = it / Mover.M - 11.5f; if (x * x + y * y < 132f) 1f else 0f },
+    )))
     private fun draw(m: Effect, t: Float) = (EffectRenderer(s, s).apply(listOf(m), ctx(t)) as BitmapLayer).bitmap
     private fun px(b: Bitmap) = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
     /** How much two pictures differ (mean of a channel, 0..255). */

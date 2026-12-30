@@ -186,6 +186,7 @@ internal class WaterRun(
     private val angle: Float, private val seed: Int,
     /** The element's radius in cells. */
     private val rim: Float,
+    private val movers: Movers? = null, private val push: Float = 0f,
 ) : SimRun(n, 1) {
     override val steps = 96 * speed.coerceIn(1, 8)
     override val frames = steps / (if (speed <= 3) speed.coerceAtLeast(1) else if (speed <= 6) 3 else 4)
@@ -247,11 +248,41 @@ internal class WaterRun(
                 val q = dt * steps / 5f
                 if (abs(q) < 3.5f) push(o, spot(d, 2), spot(d, 3), -0.5f * q * kotlin.math.exp(-q * q / 2) * (0.5f + 0.8f * hash01(d, 4, seed)))
             }
+            NONE -> {}
             MIDDLE -> push(o, mid, mid, beat(u))
             CIRCLING -> { val w = TAU * u * count; push(o, mid + rim * 0.62f * cos(w + angle), mid + rim * 0.62f * sin(w + angle), 0.12f) }
             else -> { val v = 0.25f * beat(u); if (abs(v) > 1e-5f) { val s = still!!; for (i in s.indices) o[i] += v * s[i] } }
         }
+        movers?.let { stir(it, u, o, a) }
         old = a; h = o; next = b
+    }
+
+    private val now = FloatArray(6); private val was = FloatArray(6)
+
+    private val lift = if (movers == null) FloatArray(0) else FloatArray(n * n)
+    private val tmp = FloatArray(lift.size)
+
+    /**
+     * What moves pushes the water up where it comes to and leaves a hollow where it was: on [o] (now) and
+     * mostly on [b] (before) too, so it is lifted more than thrown. Smoothed: sharp edges would leave ripples as fine as the grid.
+     */
+    private fun stir(m: Movers, u: Float, o: FloatArray, b: FloatArray) {
+        lift.fill(0f)
+        var any = false
+        for (e in m.list) {
+            if (!e.moves) continue
+            if (!e.at(u, 2 * rim, mid, now) or !e.at(u - 1f / steps, 2 * rim, mid, was)) continue
+            any = true
+            e.cells(now, n) { i, s -> lift[i] += s }
+            e.cells(was, n) { i, s -> lift[i] -= s }
+        }
+        if (!any) return
+        repeat(3) {
+            simRows(n) { y -> for (x in 0 until n) { val i = y * n + x; tmp[i] = (lift[if (x > 0) i - 1 else i] + 2 * lift[i] + lift[if (x < n - 1) i + 1 else i]) / 4 } }
+            simRows(n) { y -> for (x in 0 until n) { val i = y * n + x; lift[i] = (tmp[if (y > 0) i - n else i] + 2 * tmp[i] + tmp[if (y < n - 1) i + n else i]) / 4 } }
+        }
+        val k = 1.9f * push
+        for (i in lift.indices) { val v = k * lift[i]; o[i] += v; b[i] += v * 0.94f }
     }
 
     /** [count] pushes per loop, each up and down again: as short as the waves are to be, but no closer than the next one lets them. */
@@ -265,7 +296,7 @@ internal class WaterRun(
     private fun spot(d: Int, s: Int) = mid + (hash01(d, s, seed) * 2f - 1f) * min(rim * 1.1f, mid * 0.9f)
 
     companion object {
-        const val RAIN = 0; const val MIDDLE = 1; const val RIM = 2; const val SIDE = 3; const val TWO = 4; const val CIRCLING = 5
+        const val RAIN = 0; const val MIDDLE = 1; const val RIM = 2; const val SIDE = 3; const val TWO = 4; const val CIRCLING = 5; const val NONE = 6
         private const val PULL = 0.32f
         /** Cells a wave goes per step. */
         private val SPEED = sqrt(PULL)
@@ -276,6 +307,7 @@ internal class WaterRun(
 internal class SmokeRun(
     n: Int, private val source: Int, speed: Int, length: Float, private val curl: Float, curlSize: Float, private val spread: Float,
     private val puffs: Int, private val width: Float, private val angle: Float, private val seed: Int, private val rim: Float,
+    private val movers: Movers? = null, private val push: Float = 0f,
 ) : SimRun(n, 2) {
     private val far = speed.coerceIn(1, 8) * 0.32f * n
     override val steps = 2 * ceil(far / 2.6f).toInt().coerceIn(32, 110)
@@ -286,6 +318,7 @@ internal class SmokeRun(
     private val keep = kotlin.math.exp(-1f / life); private val fresh = kotlin.math.exp(-3f / life)
     private val ux = cos(angle); private val uy = sin(angle)
     private val eddies = SimEddies(n, seed, 0.12f + 0.5f * curlSize, ux * far * 0.6f, uy * far * 0.6f)
+    private val stirred = movers?.let { MoverFlow(n, it, 2 * rim, steps, push) }
     private var now = FloatArray(n * n * 2); private var next = FloatArray(n * n * 2)
     override val state get() = now
     private val soft = simRim(n, n / 7, 0.72f)
@@ -299,14 +332,16 @@ internal class SmokeRun(
             LINE -> { val r = max(0f, abs(side) - rim * (0.25f + 0.7f * width)); sqrt(r * r + (along + rim * 0.95f).let { a -> a * a }) / (1.5f + rim * 0.09f) }
             RING -> abs(sqrt(x * x + y * y) - rim * 0.92f) / (1.5f + rim * width * 0.2f)
             ALL -> max(0f, sqrt(x * x + y * y) - rim * 0.8f) / 4f
+            EVERYWHERE -> 0f
+            MOVERS -> 9f
             else -> sqrt(x * x + y * y) / w
         }
-        kotlin.math.exp(-d * d) * (if (source == ALL) 0.25f else 1f)
+        kotlin.math.exp(-d * d) * (if (source == ALL) 0.25f else if (source == EVERYWHERE) 0.045f else 1f)
     }
 
     override fun step(k: Int) {
         val u = k.toFloat() / steps
-        eddies.set(u)
+        eddies.set(u); stirred?.set(u)
         val a = now; val o = next; val nn = n * n
         val beat = if (puffs <= 0) 1f else (0.5f - 0.5f * cos(TAU * puffs * u)).let { it * it * 2.2f }
         val wob = curl * rise * 1.5f
@@ -317,9 +352,10 @@ internal class SmokeRun(
                 val px = x - mid; val py = y - mid
                 // calmer right at the source, more and more torn further up
                 val away = ((px * ux + py * uy) / rim + 1f).coerceIn(0f, 2f)
-                val w = if (source == RING || source == ALL) wob else wob * (0.3f + 0.6f * away)
+                val w = if (source != POINT && source != LINE) wob else wob * (0.3f + 0.6f * away)
                 val pr = spread * rise * 1.1f / max(4f, sqrt(px * px + py * py))
                 var sx = x - (ux * rise + eddies.x(x, y) * w + px * pr); var sy = y - (uy * rise + eddies.y(x, y) * w + py * pr)
+                stirred?.let { sx -= it.x(x, y); sy -= it.y(x, y) }
                 sx = sx.coerceIn(0f, most); sy = sy.coerceIn(0f, most)
                 val ix = sx.toInt(); val iy = sy.toInt(); val fx = sx - ix; val fy = sy - iy
                 // (a little steeper than straight between the cells: else it blurs away while it is carried)
@@ -342,10 +378,33 @@ internal class SmokeRun(
                 o[i] = d; o[nn + i] = f
             }
         }
+        if (source == MOVERS) movers?.let { trail(it, u, o, beat) } else movers?.let { part(it, u, o) }
         now = o; next = a
     }
 
-    companion object { const val POINT = 0; const val LINE = 1; const val RING = 2; const val ALL = 3; private const val LUMP = 0.8f }
+    private val at = FloatArray(6); private val was = FloatArray(6)
+
+    /** What moves takes the smoke's place: a clear way stays behind it for a while. */
+    private fun part(m: Movers, u: Float, o: FloatArray) {
+        for (e in m.list) {
+            if (!e.moves || !e.at(u, 2 * rim, mid, at) or !e.at(u - 1f / steps, 2 * rim, mid, was)) continue
+            val dx = e.x(at) - e.x(was); val dy = e.y(at) - e.y(was)
+            val k = min(0.9f, sqrt(dx * dx + dy * dy) * 0.5f) * push
+            if (k > 0.001f) e.cells(at, n) { i, s -> o[i] *= 1f - k * s; o[n * n + i] *= 1f - k * s }
+        }
+    }
+
+    /** Smoke from what moves, the more the faster it is. */
+    private fun trail(m: Movers, u: Float, o: FloatArray, beat: Float) {
+        for (e in m.list) {
+            if (!e.moves || !e.at(u, 2 * rim, mid, at) or !e.at(u - 1f / steps, 2 * rim, mid, was)) continue
+            val dx = e.x(at) - e.x(was); val dy = e.y(at) - e.y(was)
+            val k = min(1f, sqrt(dx * dx + dy * dy) / 1.2f) * beat * 0.16f
+            if (k > 0.001f) e.cells(at, n) { i, s -> o[i] += k * s; o[n * n + i] += k * s }
+        }
+    }
+
+    companion object { const val POINT = 0; const val LINE = 1; const val RING = 2; const val ALL = 3; const val EVERYWHERE = 4; const val MOVERS = 5; private const val LUMP = 0.8f }
 }
 
 /**
@@ -353,7 +412,7 @@ internal class SmokeRun(
  * and a lot, the difference made strong again, and it is moved on a bit. It never comes back to the
  * same picture on its own, so the end of the loop is led back to the beginning.
  */
-internal class InkRun(n: Int, pattern: Int, size: Float, private val moves: Int, private val speed: Int, private val angle: Float, private val seed: Int) : SimRun(n, 1) {
+internal class InkRun(n: Int, pattern: Int, size: Float, private val moves: Int, private val speed: Int, private val angle: Float, private val seed: Int, movers: Movers? = null, push: Float = 0f, scale: Float = n / 1.5f) : SimRun(n, 1) {
     override val steps = 48 * speed.coerceIn(1, 4)
     override val frames = if (speed <= 2) steps else steps / 2
     override val warm = 2
@@ -364,6 +423,7 @@ internal class InkRun(n: Int, pattern: Int, size: Float, private val moves: Int,
     private val a = FloatArray(n * n); private val b = FloatArray(n * n); private val tmp = FloatArray(n * n)
     override val state get() = f
     private val eddies = if (moves == FLOW) SimEddies(n, seed, 0.75f, 0f, 0f) else null
+    private val stirred = movers?.let { MoverFlow(n, it, scale, steps, push) }
     private val mid = (n - 1) / 2f
 
     init {
@@ -391,7 +451,7 @@ internal class InkRun(n: Int, pattern: Int, size: Float, private val moves: Int,
     override fun step(k: Int) {
         val u = k.toFloat() / steps
         val per = speed.coerceIn(1, 4).toFloat() / steps
-        eddies?.set(u)
+        eddies?.set(u); stirred?.set(u)
         val zoom = when (moves) { GROW -> Math.pow(0.62, per.toDouble()).toFloat(); SHRINK -> Math.pow(1 / 0.62, per.toDouble()).toFloat(); else -> 1f }
         val turn = if (moves == TURN) -0.9f * per else 0f
         val ca = cos(turn) * zoom; val sa = sin(turn) * zoom
@@ -402,6 +462,7 @@ internal class InkRun(n: Int, pattern: Int, size: Float, private val moves: Int,
                 val px = x - mid; val py = y - mid
                 var sx = mid + px * ca - py * sa - dx; var sy = mid + px * sa + py * ca - dy
                 eddies?.let { sx -= it.x(x, y) * 0.3f * n * per; sy -= it.y(x, y) * 0.3f * n * per }
+                stirred?.let { sx -= it.x(x, y); sy -= it.y(x, y) }
                 val lx = floor(sx); val ly = floor(sy); val fx = sx - lx; val fy = sy - ly
                 val ix = Math.floorMod(lx.toInt(), n); val iy = Math.floorMod(ly.toInt(), n) * n
                 val jx = if (ix == n - 1) 0 else ix + 1; val jy = if (iy == (n - 1) * n) 0 else iy + n
@@ -413,5 +474,5 @@ internal class InkRun(n: Int, pattern: Int, size: Float, private val moves: Int,
         shape()
     }
 
-    companion object { const val FLOW = 0; const val GROW = 1; const val SHRINK = 2; const val TURN = 3; const val DRIFT = 4 }
+    companion object { const val FLOW = 0; const val GROW = 1; const val SHRINK = 2; const val TURN = 3; const val DRIFT = 4; const val STILL = 5 }
 }

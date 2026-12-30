@@ -10,6 +10,8 @@ import android.graphics.Shader
 import com.subspace.stickerlab.data.EffectGroup
 import com.subspace.stickerlab.data.EffectType
 import com.subspace.stickerlab.data.ModBlend
+import com.subspace.stickerlab.data.ParamKind
+import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.TrackHint
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -168,6 +170,10 @@ half4 main(float2 p) {
         float e = clamp(3.14159265 * k.y * 0.5 * slope * 0.3, 0.03, 0.8);
         return pm(mix(c1, c2, sm(-e, e, a)));
     }
+    if (k.x > 3.5) {
+        float4 c = mix(c1, c2, clamp(0.4 + 0.5 * h, 0.0, 1.0));
+        return pm(mix(c, float4(c3.rgb, max(c3.a, c.a)), pow(clamp(h, 0.0, 1.0), 1.6) * k.z * c3.a));
+    }
     float w = pow(clamp(h, 0.0, 1.0), 1.5);
     float4 c = mix(c2, c3, w);
     return pm(float4(mix(c1.rgb, c.rgb, c1.a <= 0.0 ? 1.0 : clamp(w * 2.0, 0.0, 1.0)), mix(c1.a, c.a, clamp(w * 2.0, 0.0, 1.0))));
@@ -197,21 +203,35 @@ half4 main(float2 p) { return pm(mix(c1, c2, sm(0.5 - k.x, 0.5 + k.x, fld(p).x))
     }
 }
 
+/** Waves lower than this stay low when only movement makes them. */
+private const val QUIET = 0.1f
+
 /** How far (shares of the frame) the steepest water moves the picture. */
 private const val WATER_PUSH = 0.07f
 
-/** The water around the effect's point now; null = nothing to see. [even]: long, flat waves are held as steeply as short ones (they bend the picture as much). */
-private fun Gx.waterPicture(even: Boolean = false): SimPicture? {
+/** The effect fills the frame and stands still in it, whatever the element does. */
+private val Gx.framed get() = m.spec.param(Movers.FILL) == null || i(Movers.FILL) == 1
+/** What moves it ([Movers.REACT]); null = nothing. */
+private fun Gx.movers(): Movers? = if (Movers.used(m) && p("push") > 0f) ctx.movers?.invoke(i(Movers.REACT)) else null
+/** Middle of the grid and half its width, in pixels. */
+private fun Gx.place(area: Float): FloatArray = if (framed) floatArrayOf(frame.centerX(), frame.centerY(), area * frame.width() / 2) else floatArrayOf(cx, cy, area * rad)
+
+/** The water around the effect's point now; null = nothing to see. [even]: long, flat waves are held as steeply as short ones (they bend the picture as much). [caustic]: light on the ground instead of the height. */
+private fun Gx.waterPicture(even: Boolean = false, caustic: Boolean = false): SimPicture? {
     val area = p("area").coerceIn(1f, 4f)
     val n = WATER_N
-    val key = listOf("water", i("source"), i("count"), i("speed"), p("calm"), p("size"), i("edge"), p("angle"), i("seed"), area)
+    val by = movers()
+    val key = listOf("water", i("source"), i("count"), i("speed"), p("calm"), p("size"), i("edge"), p("angle"), i("seed"), area, by?.key, p("push"))
     val sim = LoopSim.of(key) {
-        WaterRun(n, i("source"), i("count").coerceAtLeast(1), i("speed"), p("calm"), p("size"), i("edge") == 1, Math.toRadians(p("angle").toDouble()).toFloat(), i("seed") * 7919 + 17, n / 2f / area)
+        WaterRun(n, i("source"), i("count").coerceAtLeast(1), i("speed"), p("calm"), p("size"), i("edge") == 1, Math.toRadians(p("angle").toDouble()).toFloat(), i("seed") * 7919 + 17, n / 2f / area, by, p("push"))
     }
     val h = sim.at(t)
     // the few strongest places (right at a drop) are held back, or everything else would hardly show
-    val k = 0.75f / sim.level
-    val up = SLOPE * if (even) (0.16f / (sim.steep * k)).coerceIn(0.7f, 8f) else 1f
+    // (little movement makes little waves: they are not made larger than they are)
+    val level = if (by == null) sim.level else max(sim.level, QUIET)
+    val k = 0.75f / level
+    val steep = if (by == null) sim.steep else max(sim.steep, QUIET * 0.2f)
+    val up = SLOPE * if (even) (0.16f / (steep * k)).coerceIn(0.7f, 8f) else 1f
     for (q in h.indices) { val v = h[q] * k; h[q] = v / sqrt(1f + v * v) }
     val dx = FloatArray(n * n); val dy = FloatArray(n * n); val z = FloatArray(n * n)
     val rim = 5f
@@ -221,19 +241,25 @@ private fun Gx.waterPicture(even: Boolean = false): SimPicture? {
             val f = min(1f, (min(min(x, n - 1 - x), min(y, n - 1 - y)) + 0.0f) / rim)
             val sx = h[y * n + min(n - 1, x + 1)] - h[y * n + max(0, x - 1)]; val sy = h[min(n - 1, y + 1) * n + x] - h[max(0, y - 1) * n + x]
             dx[q] = (0.5f + sx * 0.25f * up * f).coerceIn(0f, 1f); dy[q] = (0.5f + sy * 0.25f * up * f).coerceIn(0f, 1f)
-            z[q] = 0.5f + 0.5f * h[q] * f
+            z[q] = if (!caustic) 0.5f + 0.5f * h[q] * f else {
+                // light gathers where the water is bent like a lens
+                val r = y * n; val l = h[r + max(0, x - 1)] + h[r + min(n - 1, x + 1)] + h[max(0, y - 1) * n + x] + h[min(n - 1, y + 1) * n + x] - 4 * h[q]
+                val v = -l / (steep * k) * 0.9f
+                0.5f + 0.5f * f * v / sqrt(1f + v * v)
+            }
         }
     }
-    val half = area * rad
-    return SimPicture(n, dx, dy, z, cx - half, cy - half, n / (2 * half))
+    val (mx, my, half) = place(area)
+    return SimPicture(n, dx, dy, z, mx - half, my - half, n / (2 * half))
 }
 
 private fun Gx.smokePicture(): SimPicture {
     val area = p("area").coerceIn(1f, 5f)
     val n = SMOKE_N; val nn = n * n
-    val key = listOf("smoke", i("source"), i("speed"), p("length"), p("curl"), p("curlSize"), p("spread"), i("puffs"), p("width"), p("angle"), i("seed"), area)
+    val by = movers()
+    val key = listOf("smoke", i("source"), i("speed"), p("length"), p("curl"), p("curlSize"), p("spread"), i("puffs"), p("width"), p("angle"), i("seed"), area, by?.key, p("push"))
     val sim = LoopSim.of(key) {
-        SmokeRun(n, i("source"), i("speed"), p("length"), p("curl"), p("curlSize"), p("spread"), i("puffs"), p("width"), Math.toRadians(p("angle").toDouble()).toFloat(), i("seed") * 7919 + 17, n / 2f / area)
+        SmokeRun(n, i("source"), i("speed"), p("length"), p("curl"), p("curlSize"), p("spread"), i("puffs"), p("width"), Math.toRadians(p("angle").toDouble()).toFloat(), i("seed") * 7919 + 17, n / 2f / area, by, p("push"))
     }
     val s = sim.at(t)
     val a = FloatArray(nn); val f = FloatArray(nn); val l = FloatArray(nn)
@@ -248,8 +274,8 @@ private fun Gx.smokePicture(): SimPicture {
             l[q] = 0.5f + 0.5f * ((w - u) / (0.35f + d)).coerceIn(-1f, 1f)
         }
     }
-    val half = area * rad
-    return SimPicture(n, a, f, l, cx - half, cy - half, n / (2 * half))
+    val (mx, my, half) = place(area)
+    return SimPicture(n, a, f, l, mx - half, my - half, n / (2 * half))
 }
 
 private fun smooth(a: Float, b: Float, v: Float): Float { val k = ((v - a) / (b - a)).coerceIn(0f, 1f); return k * k * (3f - 2f * k) }
@@ -281,26 +307,34 @@ private fun Gx.waveColor(o: FloatArray, style: Int, bands: Float, shine: Float, 
             val e = (PIF * bands * 0.5f * slope * 0.3f).coerceIn(0.03f, 0.8f)
             blend4(c1, c2, smooth(-e, e, v))
         }
+        4 -> blend4(blend4(c1, c2, cl(0.4f + 0.5f * h)), withA(c3, max(A(c3), A(blend4(c1, c2, cl(0.4f + 0.5f * h))))), cl(h).pow(1.6f) * shine * A(c3) / 255f)
         else -> { val w = cl(h).pow(1.5f); onto(c1, blend4(c2, c3, w), cl(w * 2)) }
     }
 }
 
+/** The settings of all of them that say where they are and what moves them. */
+private fun GenReg.moved(background: Boolean) = listOfNotNull(
+    if (background) null else ch(Movers.FILL, "Fills", 0, "The element", "The whole frame"),
+    ParamSpec(Movers.REACT, "Moved by", 0f, 3f, 1f, ParamKind.CHOICE, listOf("Nothing", "All elements", "Only this element", "Only the others"), visible = { k -> background || Math.round(k(Movers.FILL)) == 1 }),
+    ParamSpec("push", "How strongly", 0f, 1f, 0.6f, ParamKind.FLOAT, visible = { k -> (background || Math.round(k(Movers.FILL)) == 1) && k(Movers.REACT) > 0.5f }),
+)
+
 internal fun GenReg.simFx() {
-    val sources = arrayOf("Drops anywhere", "From the middle", "From the rim inward", "From one side", "Two points", "Something circling")
-    fun water(count: Int, from: Int, speed: Int) = listOf(
+    val sources = arrayOf("Drops anywhere", "From the middle", "From the rim inward", "From one side", "Two points", "Something circling", "Nothing (only what moves)")
+    fun water(count: Int, from: Int, speed: Int, area: Float = 1.5f) = listOf(
         ch("source", "Waves come from", from, *sources),
         n("count", "Drops / waves per loop", 1, 24, count),
         n("speed", "How fast they run", 1, 8, speed),
         f("size", "Wave size", 0f, 1f, 0.3f, TrackHint.WIDTH),
         f("calm", "Calms down", 0f, 1f, 0.3f),
         ch("edge", "At the edge", 0, "Run out", "Bounce back"),
-        f("area", "Area", 1f, 4f, 1.5f, TrackHint.WIDTH, "×%.1f"),
+        f("area", "Area", 1f, 4f, area, TrackHint.WIDTH, "×%.1f"),
         ang(def = 0f), seed(),
     )
     fx(
         EffectType.SIM_WATER, "Water surface", EffectGroup.DISTORT,
         "The element seen through real water: drops fall in, the waves spread, meet and bounce back.",
-        listOf(amount("Strength", 0.5f), f("light", "Light on the waves", 0f, 1f, 0.5f)) + water(6, 0, 2),
+        listOf(amount("Strength", 0.5f), f("light", "Light on the waves", 0f, 1f, 0.5f)) + water(6, 0, 2) + moved(false),
         warp {
             if (amt <= 0f && p("light") <= 0f) return@warp null
             val pic = waterPicture(even = true) ?: return@warp null
@@ -316,78 +350,95 @@ internal fun GenReg.simFx() {
         },
         anchor = "Middle of the water",
     )
+    val waves = draw { c, _ ->
+        val style = i("style")
+        val pic = waterPicture(caustic = style == 4) ?: return@draw false
+        val bands = p("bands"); val shine = p("shine")
+        val extra = if (style == 1) 0.2f + 1.6f * p("foam") else p("foam")
+        val c1 = col("deep"); val c2 = col("crest"); val c3 = col("foamC")
+        pic.draw(this, c, SimShaders.WAVES, floatArrayOf(0.5f, 0.5f, 0.5f), {
+            with(SimShaders) { color("c1", c1); color("c2", c2); color("c3", c3) }
+            setFloatUniform("k", style.toFloat(), bands, shine, extra)
+        }) { o -> waveColor(o, style, bands, shine, extra, c1, c2, c3) }
+    }
+    fun looks(style: Int) = listOf(
+        ch("style", "Drawn as", style, "Water", "Lines", "Stripes", "Glowing crests", "Light on a pool floor"),
+        f("bands", "Lines / stripes", 1f, 16f, 5f, TrackHint.PLAIN, "%.1f"),
+        f("shine", "Light", 0f, 1f, 0.7f), f("foam", "Foam / line width", 0f, 1f, 0.4f),
+    )
+    fun waveColors() = listOf(col("deep", "Deep", 0xFF0B4F8A), col("crest", "Crest", 0xFF39B7E6), col("foamC", "Foam & light", 0xFFF2FCFF))
     fx(
         EffectType.SIM_WAVES, "Waves", EffectGroup.STYLIZE,
         "A surface of waves that spread, cross and add up, drawn as water, lines, stripes or glowing crests.",
-        listOf(
-            ch("style", "Drawn as", 0, "Water", "Lines", "Stripes", "Glowing crests"),
-            f("bands", "Lines / stripes", 1f, 16f, 5f, TrackHint.PLAIN, "%.1f"),
-            f("shine", "Light", 0f, 1f, 0.7f), f("foam", "Foam / line width", 0f, 1f, 0.4f),
-        ) + water(6, 0, 2),
-        draw { c, _ ->
-            val pic = waterPicture() ?: return@draw false
-            val style = i("style"); val bands = p("bands"); val shine = p("shine")
-            val extra = if (style == 1) 0.2f + 1.6f * p("foam") else p("foam")
-            val c1 = col("deep"); val c2 = col("crest"); val c3 = col("foamC")
-            pic.draw(this, c, SimShaders.WAVES, floatArrayOf(0.5f, 0.5f, 0.5f), {
-                with(SimShaders) { color("c1", c1); color("c2", c2); color("c3", c3) }
-                setFloatUniform("k", style.toFloat(), bands, shine, extra)
-            }) { o -> waveColor(o, style, bands, shine, extra, c1, c2, c3) }
-        },
-        colors = listOf(col("deep", "Deep", 0xFF0B4F8A), col("crest", "Crest", 0xFF39B7E6), col("foamC", "Foam & light", 0xFFF2FCFF)),
-        blend = ModBlend.OVER, anchor = "Middle of the waves",
+        looks(0) + water(6, 0, 2) + moved(false), waves, colors = waveColors(), blend = ModBlend.OVER, anchor = "Middle of the waves",
     )
+    fx(
+        EffectType.SIM_WAVES_BG, "Living water", EffectGroup.BACKGROUND,
+        "Water behind the scene: every element that moves makes waves and leaves a wake.",
+        moved(true) + looks(0) + water(3, 0, 2, 1.25f), waves, colors = waveColors(), blend = ModBlend.BEHIND, clip = false,
+    )
+    val smoke = draw { c, _ ->
+        val thick = p("thick"); if (thick <= 0f) return@draw false
+        val k = 0.3f + 5f * thick * thick; val shade = p("shade") * 0.7f
+        val c1 = col("color"); val c2 = col("fresh")
+        smokePicture().draw(this, c, SimShaders.SMOKE, null, {
+            with(SimShaders) { color("c1", c1); color("c2", c2); color("c3", 0) }
+            setFloatUniform("k", k, shade, 0f, 0f)
+        }) { o ->
+            val a = 1f - (1f - o[0].coerceIn(0f, 0.999f)).pow(k)
+            fade(lit(blend4(c1, c2, cl(o[1])), 1f + (o[2] * 2 - 1) * shade), a)
+        }
+    }
+    fun smokes(from: Int, whole: String, thick: Float, speed: Int, area: Float) = listOf(
+        ch("source", "Comes from", from, "One point", "Along the bottom", "Around the $whole", "The whole $whole", "Everywhere", "What moves"),
+        f("thick", "Density", 0f, 1f, thick), f("length", "How far it gets", 0f, 1f, 0.5f),
+        n("speed", "Speed", 1, 8, speed),
+        f("curl", "Eddies", 0f, 1f, 0.5f), f("curlSize", "Eddy size", 0f, 1f, 0.4f),
+        f("spread", "Spreads out", -1f, 1f, if (from == 4) 0f else 0.15f), f("width", "Source width", 0f, 1f, 0.5f, TrackHint.WIDTH),
+        n("puffs", "Puffs / loop (0 = steady)", 0, 8, 0), f("shade", "Light and shade", 0f, 1f, 0.5f),
+        f("area", "Area", 1f, 5f, area, TrackHint.WIDTH, "×%.1f"),
+        ang(label = "Direction", def = -90f), seed(),
+    )
+    fun smokeColors() = listOf(col("color", "Smoke", 0xFFC9CDD6), col("fresh", "Fresh smoke", 0xFFFFFFFF))
     fx(
         EffectType.SIM_SMOKE, "Flowing smoke", EffectGroup.LIGHT,
         "Smoke that is really carried along: it rises, curls into eddies, thins out and is gone.",
-        listOf(
-            ch("source", "Comes from", 1, "One point", "Along the bottom", "Around the element", "The whole element"),
-            f("thick", "Density", 0f, 1f, 0.5f), f("length", "How far it gets", 0f, 1f, 0.5f),
-            n("speed", "Speed", 1, 8, 2),
-            f("curl", "Eddies", 0f, 1f, 0.5f), f("curlSize", "Eddy size", 0f, 1f, 0.4f),
-            f("spread", "Spreads out", -1f, 1f, 0.15f), f("width", "Source width", 0f, 1f, 0.5f, TrackHint.WIDTH),
-            n("puffs", "Puffs / loop (0 = steady)", 0, 8, 0), f("shade", "Light and shade", 0f, 1f, 0.5f),
-            f("area", "Area", 1f, 5f, 2.4f, TrackHint.WIDTH, "×%.1f"),
-            ang(label = "Direction", def = -90f), seed(),
-        ),
-        draw { c, _ ->
-            val thick = p("thick"); if (thick <= 0f) return@draw false
-            val k = 0.3f + 5f * thick * thick; val shade = p("shade") * 0.7f
-            val c1 = col("color"); val c2 = col("fresh")
-            smokePicture().draw(this, c, SimShaders.SMOKE, null, {
-                with(SimShaders) { color("c1", c1); color("c2", c2); color("c3", 0) }
-                setFloatUniform("k", k, shade, 0f, 0f)
-            }) { o ->
-                val a = 1f - (1f - o[0].coerceIn(0f, 0.999f)).pow(k)
-                fade(lit(blend4(c1, c2, cl(o[1])), 1f + (o[2] * 2 - 1) * shade), a)
-            }
-        },
-        colors = listOf(col("color", "Smoke", 0xFFC9CDD6), col("fresh", "Fresh smoke", 0xFFFFFFFF)),
-        blend = ModBlend.OVER, clip = false, anchor = "Where it comes from",
+        smokes(1, "element", 0.5f, 2, 2.4f) + moved(false), smoke, colors = smokeColors(), blend = ModBlend.OVER, clip = false, anchor = "Where it comes from",
     )
+    fx(
+        EffectType.SIM_SMOKE_BG, "Stirred mist", EffectGroup.BACKGROUND,
+        "Mist behind the scene: elements that move push it aside, and it closes again behind them.",
+        moved(true) + smokes(4, "frame", 0.5f, 1, 1.4f), smoke, colors = smokeColors(), blend = ModBlend.BEHIND, clip = false,
+    )
+    val ink = draw { c, _ ->
+        val n = INK_N
+        val by = movers(); val full = framed; val area = if (full) 1.2f else 1.5f
+        val sim = LoopSim.of(listOf("ink", i("pattern"), p("size"), i("moves"), i("speed"), p("angle"), i("seed"), by?.key, p("push"), full)) {
+            InkRun(n, i("pattern"), p("size"), i("moves"), i("speed"), Math.toRadians(p("angle").toDouble()).toFloat(), i("seed") * 7919 + 17, by, p("push"), n / area)
+        }
+        val v = sim.at(t); val mid = if (full) place(area) else floatArrayOf(cx, cy, area * rad); val half = mid[2]
+        val k = 0.1f + 0.4f * p("soft"); val c1 = col("dark"); val c2 = col("bright")
+        SimPicture(n, v, v, v, mid[0] - half, mid[1] - half, n / (2 * half), tiled = true).draw(this, c, SimShaders.INK, null, {
+            with(SimShaders) { color("c1", c1); color("c2", c2); color("c3", 0) }
+            setFloatUniform("k", k, 0f, 0f, 0f)
+        }) { o -> blend4(c1, c2, smooth(0.5f - k, 0.5f + k, o[0])) }
+    }
+    fun inks(moves: Int) = listOf(
+        ch("pattern", "Pattern", 0, "Stripes", "Spots", "Holes"),
+        f("size", "Pattern size", 0f, 1f, 0.35f, TrackHint.WIDTH),
+        ch("moves", "Moves", moves, "Flows", "Grows out of the middle", "Runs into the middle", "Turns", "Drifts", "Stands still"),
+        n("speed", "Speed", 1, 4, 1), f("soft", "Soft edges", 0f, 1f, 0.1f, TrackHint.SOFTNESS),
+        ang(def = 0f), seed(),
+    )
+    fun inkColors() = listOf(col("dark", "Dark", 0xFF000000), col("bright", "Bright", 0xFFFFFFFF))
     fx(
         EffectType.SIM_INK, "Black & white flow", EffectGroup.STYLIZE,
         "Stripes and spots that make themselves, split, join and flow around, in two colors.",
-        listOf(
-            ch("pattern", "Pattern", 0, "Stripes", "Spots", "Holes"),
-            f("size", "Pattern size", 0f, 1f, 0.35f, TrackHint.WIDTH),
-            ch("moves", "Moves", 0, "Flows", "Grows out of the middle", "Runs into the middle", "Turns", "Drifts"),
-            n("speed", "Speed", 1, 4, 1), f("soft", "Soft edges", 0f, 1f, 0.1f, TrackHint.SOFTNESS),
-            ang(def = 0f), seed(),
-        ),
-        draw { c, _ ->
-            val n = INK_N
-            val sim = LoopSim.of(listOf("ink", i("pattern"), p("size"), i("moves"), i("speed"), p("angle"), i("seed"))) {
-                InkRun(n, i("pattern"), p("size"), i("moves"), i("speed"), Math.toRadians(p("angle").toDouble()).toFloat(), i("seed") * 7919 + 17)
-            }
-            val v = sim.at(t); val half = 1.5f * rad
-            val k = 0.1f + 0.4f * p("soft"); val c1 = col("dark"); val c2 = col("bright")
-            SimPicture(n, v, v, v, cx - half, cy - half, n / (2 * half), tiled = true).draw(this, c, SimShaders.INK, null, {
-                with(SimShaders) { color("c1", c1); color("c2", c2); color("c3", 0) }
-                setFloatUniform("k", k, 0f, 0f, 0f)
-            }) { o -> blend4(c1, c2, smooth(0.5f - k, 0.5f + k, o[0])) }
-        },
-        colors = listOf(col("dark", "Dark", 0xFF000000), col("bright", "Bright", 0xFFFFFFFF)),
-        blend = ModBlend.OVER, anchor = "Middle",
+        inks(0) + moved(false), ink, colors = inkColors(), blend = ModBlend.OVER, anchor = "Middle",
+    )
+    fx(
+        EffectType.SIM_INK_BG, "Living stripes", EffectGroup.BACKGROUND,
+        "Black and white stripes behind the scene that make themselves: elements that move drag them along.",
+        moved(true) + inks(0), ink, colors = inkColors(), blend = ModBlend.BEHIND, clip = false,
     )
 }

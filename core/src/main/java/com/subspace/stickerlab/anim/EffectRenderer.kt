@@ -106,10 +106,13 @@ class EffectContext(
     /** The box of what [drawOther] draws, in layer pixels; null = there is none. */
     var otherBox: ((id: String) -> RectF?)? = null
 
+    /** How the elements move over the loop (as [Movers.REACT] says which), for effects moved by them; null = not known. */
+    var movers: ((react: Int) -> Movers?)? = null
+
     /** How far past the frame (shares of it) the result of the effects has to reach for what comes after them ([SampleReach]). */
     var need = 0f
 
-    private fun deep(from: EffectContext): EffectContext { depth = from.depth; sceneDepth = from.sceneDepth; need = from.need; element = from.element; drawOther = from.drawOther; otherBox = from.otherBox; return this }
+    private fun deep(from: EffectContext): EffectContext { depth = from.depth; sceneDepth = from.sceneDepth; need = from.need; element = from.element; drawOther = from.drawOther; otherBox = from.otherBox; movers = from.movers; return this }
 
     /** The same context for effects whose result has to reach [margin] past the frame: they see at least that much, as far as the layer goes. */
     fun seeing(margin: Float): EffectContext {

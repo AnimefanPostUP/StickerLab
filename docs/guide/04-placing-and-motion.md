@@ -205,6 +205,7 @@ The time marks of the timeline (the flags under the ruler) are called **markers*
 **Force fields** (Bones tab › Force fields) pull the floppy bones toward a place, push them away, swirl them or
 blow them along. Add a field, pick its kind, set strength, reach and falloff, and **Place** it by tapping the
 preview (cyan marks). Particles have the same fields: Particles › Movement › Fields.
+Force fields and Colliders of the hierarchy act on bones too, if *Acts on* says so (see [Scene and layers](03-scene-and-layers.md)).
 
 Other elements can hang on a bone: in Layers › Bones, drop an element onto a bone.
 

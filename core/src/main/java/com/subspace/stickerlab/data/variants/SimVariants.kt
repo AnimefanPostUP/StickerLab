@@ -15,6 +15,7 @@ internal val simVariants: List<FxFamily> = listOf(
         v("Swell", SIM_WATER, "source" to 3, "count" to 3, "size" to 1, "amount" to 0.9f, "calm" to 0),
         v("Crossing waves", SIM_WATER, "source" to 4, "count" to 8, "size" to 0.2f),
         v("Closing in", SIM_WATER, "source" to 2, "count" to 5, "speed" to 3),
+        v("Wading through", SIM_WATER, "fill" to 1, "source" to 6, "push" to 1, "area" to 1.25f),
     ),
     family(
         SIM_WAVES,
@@ -24,6 +25,7 @@ internal val simVariants: List<FxFamily> = listOf(
         v("Lava", SIM_WAVES, "source" to 5, "count" to 1, "size" to 0.7f, colors = mapOf("deep" to 0xFF4A0A05, "crest" to 0xFFFF5A14, "foamC" to 0xFFFFE27A)),
         v("Contour map", SIM_WAVES, "style" to 1, "size" to 0.8f, "bands" to 9, "foam" to 0.2f, colors = mapOf("deep" to 0xFF10212E, "crest" to 0xFF3FA9C9, "foamC" to 0xFFFFFFFF)),
         v("Shore", SIM_WAVES, "source" to 3, "angle" to 90, "count" to 4, "foam" to 1, "calm" to 0.1f),
+        v("Window to the sea", SIM_WAVES, "fill" to 1, "source" to 0, "count" to 3, "area" to 1.25f),
     ),
     family(
         SIM_SMOKE,
@@ -41,5 +43,31 @@ internal val simVariants: List<FxFamily> = listOf(
         v("Ink spots", SIM_INK, "pattern" to 1, "moves" to 3),
         v("Zebra", SIM_INK, "size" to 0.7f, "moves" to 0),
         v("Coral", SIM_INK, "size" to 0.3f, "soft" to 0.6f, colors = mapOf("dark" to 0xFF7A1030, "bright" to 0xFFFFB39A)),
+    ),
+    // ---- backgrounds, moved by the elements ----
+    family(
+        SIM_WAVES_BG,
+        v("Only the wake", SIM_WAVES_BG, "source" to 6, "push" to 0.8f, "calm" to 0.15f),
+        v("Pool floor", SIM_WAVES_BG, "style" to 4, "push" to 1, "count" to 8, "size" to 0.2f, "edge" to 1, "area" to 1, "calm" to 0.1f, colors = mapOf("deep" to 0xFF1593B5, "crest" to 0xFF45C9DA)),
+        v("Neon wake", SIM_WAVES_BG, "style" to 1, "source" to 6, "bands" to 6, "push" to 1, colors = mapOf("deep" to 0xFF0A0B1E, "crest" to 0xFFFF2BD6, "foamC" to 0xFF2BE8FF)),
+        v("Black & white wake", SIM_WAVES_BG, "style" to 2, "bands" to 3, "count" to 2, colors = mapOf("deep" to 0xFF000000, "crest" to 0xFFFFFFFF)),
+        v("Rainy lake", SIM_WAVES_BG, "count" to 20, "size" to 0.1f, colors = mapOf("deep" to 0xFF26343F, "crest" to 0xFF6E8794)),
+        v("Lava sea", SIM_WAVES_BG, "size" to 0.7f, "count" to 4, colors = mapOf("deep" to 0xFF4A0A05, "crest" to 0xFFFF5A14, "foamC" to 0xFFFFE27A)),
+    ),
+    family(
+        SIM_SMOKE_BG,
+        v("Dust trail", SIM_SMOKE_BG, "source" to 5, "speed" to 1, "length" to 0.5f, "thick" to 0.7f, "curl" to 0.4f, colors = mapOf("color" to 0xFFB79A72, "fresh" to 0xFFE6CFA6)),
+        v("Rising smoke", SIM_SMOKE_BG, "source" to 1, "speed" to 2, "length" to 0.8f, "width" to 1),
+        v("Magic trail", SIM_SMOKE_BG, "source" to 5, "speed" to 1, "thick" to 0.8f, "length" to 0.7f, "curl" to 0.7f, colors = mapOf("color" to 0xFF5A2BE0, "fresh" to 0xFF7DF3FF)),
+        v("Poison fog", SIM_SMOKE_BG, "thick" to 0.7f, colors = mapOf("color" to 0xFF2F6E18, "fresh" to 0xFFB6F03C)),
+        v("Night mist", SIM_SMOKE_BG, "thick" to 0.35f, "push" to 1, colors = mapOf("color" to 0xFF5B6FA8, "fresh" to 0xFFA9B9E8)),
+    ),
+    family(
+        SIM_INK_BG,
+        v("Dragged stripes", SIM_INK_BG, "moves" to 5, "push" to 1),
+        v("Moved spots", SIM_INK_BG, "pattern" to 1, "moves" to 5, "push" to 1, "size" to 0.25f),
+        v("Fine stripes", SIM_INK_BG, "size" to 0.1f, "push" to 0.8f),
+        v("Soft camouflage", SIM_INK_BG, "size" to 0.9f, "soft" to 0.3f, colors = mapOf("dark" to 0xFF3C4A2B, "bright" to 0xFF9AA66B)),
+        v("Candy stripes", SIM_INK_BG, "moves" to 1, "soft" to 0.2f, colors = mapOf("dark" to 0xFFFF5FA2, "bright" to 0xFFFFE9F3)),
     ),
 )
