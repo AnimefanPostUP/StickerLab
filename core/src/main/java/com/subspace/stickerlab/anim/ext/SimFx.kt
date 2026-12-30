@@ -139,11 +139,15 @@ half4 pm(float4 c) { float a = clamp(c.a, 0.0, 1.0); return half4(clamp(c.rgb, 0
 """
 
     const val WATER = "uniform shader content;$LIB" + """
-uniform float2 k;
+uniform float3 k;
 half4 main(float2 p) {
     if (!inside(p)) return content.eval(p);
     float2 d = fld(p).xy * 2.0 - 1.0;
     float4 s = float4(content.eval(p + d * k.x));
+    if (k.z > 0.0) {
+        float4 r = float4(content.eval(p + d * k.x * (1.0 - k.z))); float4 b = float4(content.eval(p + d * k.x * (1.0 + k.z)));
+        s = float4(r.r, s.g, b.b, max(s.a, max(r.a, b.a)));
+    }
     if (s.a < 0.5 / 255.0) return half4(0);
     float l = clamp((d.x + d.y) * 0.7071, -1.0, 1.0);
     float o = k.y * (l * 0.35 + pow(max(l, 0.0), 3.0) * 1.3);
@@ -155,12 +159,19 @@ half4 main(float2 p) {
     const val LENS = "uniform shader content;$LIB" + """
 uniform float3x3 back;
 uniform float edge;
-uniform float2 k;
+uniform float3 k;
 uniform float4 c1;
+float4 seen(float2 p) {
+    float3 q = back * float3(p, 1.0);
+    return float4(content.eval(clamp(q.xy / q.z, float2(0.5), float2(edge - 0.5))));
+}
 half4 main(float2 p) {
     float2 d = inside(p) ? fld(p).xy * 2.0 - 1.0 : float2(0.0);
-    float3 q = back * float3(p + d * k.x, 1.0);
-    float4 s = float4(content.eval(clamp(q.xy / q.z, float2(0.5), float2(edge - 0.5))));
+    float4 s = seen(p + d * k.x);
+    if (k.z > 0.0) {
+        float4 r = seen(p + d * k.x * (1.0 - k.z)); float4 b = seen(p + d * k.x * (1.0 + k.z));
+        s = float4(r.r, s.g, b.b, max(s.a, max(r.a, b.a)));
+    }
     s = s * (1.0 - c1.a) + float4(c1.rgb * c1.a, c1.a);
     float l = clamp((d.x + d.y) * 0.7071, -1.0, 1.0);
     float o = k.y * (l * 0.35 + pow(max(l, 0.0), 3.0) * 1.3);
@@ -242,7 +253,7 @@ half4 main(float2 p) { return pm(mix(c1, c2, sm(0.5 - k.x, 0.5 + k.x, fld(p).x))
     /** Water surface as a shader over the layer ([GpuPorts.warp]). */
     fun water(g: Gx): RuntimeShader? {
         val pic = g.waterPicture(even = true) ?: return null
-        return GpuPorts.make("sim water", WATER) { pic.set(this, g.orgX.toFloat(), g.orgY.toFloat()); setFloatUniform("k", g.amt * WATER_PUSH * g.u, g.p("light")) }
+        return GpuPorts.make("sim water", WATER) { pic.set(this, g.orgX.toFloat(), g.orgY.toFloat()); setFloatUniform("k", g.amt * WATER_PUSH * g.u, g.p("light"), g.p("fringe") * 0.5f) }
     }
 }
 
@@ -322,12 +333,12 @@ private fun Gx.bendBelow(c: Canvas): Boolean {
         if (own) { to.concat(back); ctx.layer.draw(to, 0f, 0f, null) }
     }
     val m9 = FloatArray(9).also { back.getValues(it) }
-    val push = amt * WATER_PUSH * u; val light = p("light")
+    val push = amt * WATER_PUSH * u; val light = p("light"); val fringe = p("fringe") * 0.5f
     val tint = col("tint"); val cover = cl(p("tinted")) * A(tint) / 255f
     fun setup(sh: RuntimeShader) {
         pic.set(sh)
         sh.setFloatUniform("back", floatArrayOf(m9[0], m9[3], m9[6], m9[1], m9[4], m9[7], m9[2], m9[5], m9[8]))
-        sh.setFloatUniform("edge", n.toFloat()); sh.setFloatUniform("k", push, light)
+        sh.setFloatUniform("edge", n.toFloat()); sh.setFloatUniform("k", push, light, fringe)
         with(SimShaders) { sh.color("c1", withA(tint, (cover * 255f + 0.5f).toInt())) }
     }
     val gpu = fx as? GpuEffects
@@ -348,9 +359,12 @@ private fun Gx.bendBelow(c: Canvas): Boolean {
             val x = i + 0.5f; val y = j + 0.5f
             var dx = 0f; var dy = 0f
             if (pic.at(x, y, o)) { dx = o[0] * 2 - 1; dy = o[1] * 2 - 1 }
-            val qx = x + dx * push; val qy = y + dy * push
-            val z = m9[6] * qx + m9[7] * qy + m9[8]
-            val s = Px.sample(src, n, n, ((m9[0] * qx + m9[1] * qy + m9[2]) / z).coerceIn(0.5f, n - 0.5f), ((m9[3] * qx + m9[4] * qy + m9[5]) / z).coerceIn(0.5f, n - 0.5f))
+            fun seen(k: Float): Int {
+                val qx = x + dx * push * k; val qy = y + dy * push * k
+                val z = m9[6] * qx + m9[7] * qy + m9[8]
+                return Px.sample(src, n, n, ((m9[0] * qx + m9[1] * qy + m9[2]) / z).coerceIn(0.5f, n - 0.5f), ((m9[3] * qx + m9[4] * qy + m9[5]) / z).coerceIn(0.5f, n - 0.5f))
+            }
+            val s = if (fringe > 0f && (dx != 0f || dy != 0f)) split(seen(1f - fringe), seen(1f), seen(1f + fringe)) else seen(1f)
             val a = A(s) / 255f; val e = a * (1f - cover) + cover
             if (e <= 0f) continue
             val lit = ((dx + dy) * 0.7071f).coerceIn(-1f, 1f).let { light * (it * 0.35f + max(it, 0f).pow(3) * 1.3f) }
@@ -539,6 +553,7 @@ private fun GenReg.moved(background: Boolean, waves: Boolean = false) = listOfNo
 
 internal fun GenReg.simFx() {
     val sources = arrayOf("Drops anywhere", "From the middle", "From the rim inward", "From one side", "Two points", "Something circling", "Nothing (only what moves)")
+    fun aberration() = f("fringe", "Chromatic aberration", 0f, 2f, 0f, TrackHint.RAINBOW)
     fun water(count: Int, from: Int, speed: Int, area: Float = 1.5f) = listOf(
         ch("source", "Waves come from", from, *sources),
         n("count", "Drops / waves per loop", 1, 24, count),
@@ -552,15 +567,16 @@ internal fun GenReg.simFx() {
     fx(
         EffectType.SIM_WATER, "Water surface", EffectGroup.DISTORT,
         "The element seen through real water: drops fall in, the waves spread, meet and bounce back.",
-        listOf(amount("Strength", 0.5f), f("light", "Light on the waves", 0f, 1f, 0.5f)) + water(6, 0, 2) + moved(false, waves = true),
+        listOf(amount("Strength", 0.5f), aberration(), f("light", "Light on the waves", 0f, 1f, 0.5f)) + water(6, 0, 2) + moved(false, waves = true),
         warp {
             if (amt <= 0f && p("light") <= 0f) return@warp null
             val pic = waterPicture(even = true) ?: return@warp null
-            val push = amt * WATER_PUSH * u; val light = p("light"); val v = FloatArray(3)
+            val push = amt * WATER_PUSH * u; val light = p("light"); val fringe = p("fringe") * 0.5f; val v = FloatArray(3)
             WarpFn { x, y, o ->
                 if (pic.at(x, y, v)) {
                     val dx = v[0] * 2 - 1; val dy = v[1] * 2 - 1
                     o[0] = x + dx * push; o[1] = y + dy * push
+                    if (o.size > 5) { o[4] = dx * push * fringe; o[5] = dy * push * fringe }
                     val l = ((dx + dy) * 0.7071f).coerceIn(-1f, 1f)
                     o[3] = light * (l * 0.35f + max(l, 0f).pow(3) * 1.3f)
                 }
@@ -572,7 +588,7 @@ internal fun GenReg.simFx() {
     fun lenses(count: Int, area: Float, tinted: Float) = listOf(
         ch(com.subspace.stickerlab.data.Grabs.BENT, "Bends", 0, "What is behind it", "A chosen element"),
         ParamSpec(com.subspace.stickerlab.data.Grabs.BENT_HIDE, "Show it only bent", 0f, 1f, 1f, ParamKind.BOOL, visible = { k -> k(com.subspace.stickerlab.data.Grabs.BENT) > 0.5f }),
-        amount("Strength", 0.5f), f("light", "Light on the waves", 0f, 1f, 0.5f), f("tinted", "Color of the water", 0f, 1f, tinted)) + water(count, 0, 2, area)
+        amount("Strength", 0.5f), aberration(), f("light", "Light on the waves", 0f, 1f, 0.5f), f("tinted", "Color of the water", 0f, 1f, tinted)) + water(count, 0, 2, area)
     fun lensColors() = listOf(col("tint", "Water", 0xFF2FA6DE))
     fx(
         EffectType.SIM_LENS, "Water glass", EffectGroup.STYLIZE,

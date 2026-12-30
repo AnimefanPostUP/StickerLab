@@ -92,6 +92,10 @@ sets how many (variants *Shape waves*, *Shape echoes*, *Shape in the water*).
 
 *Water glass* turns the element into moving glass, *Water over what's behind* (Backgrounds › *Fluid*) lies over the whole
 scene below its element: both **bend** what is behind them, without showing it twice.
+*Chromatic aberration* on them and on *Water surface* splits the colors where the water bends (0 = off).
+
+The camera lenses (Lens & film › *Lens distortion*: *Liquid lens*, *Wide-angle lens*…) have *Chromatic aberration* and its colors too.
+A depth effect (fog, focus…) placed after such a lens follows the bent picture.
 
 *Light up changes* (on an element) and *Changes light up* (over the scene behind) let every pixel glow that has just changed, by
 movement, bones, particles or color; *Afterglow* sets for how long, *Lit squares* draws it as a wall of pixels.

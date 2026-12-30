@@ -414,6 +414,28 @@ abstract class Effects(val w: Int, val h: Int) {
      */
     fun applyNested(mods: List<Effect>, ctx: EffectContext): Layer? = child?.apply(mods, ctx)
 
+    /** Draws the depth pictures seen through a lens ([bendDepth]): of its own, since an effect of the [child] may ask for one. */
+    private val bender: Effects? by lazy { makeChild()?.also { it.depth = depth + 1 } }
+
+    /** After the lens [m] (at [i] of [mods]) the effects behind it that read the scene's depth find it bent like the picture. */
+    private fun bendDepth(m: Effect, mods: List<Effect>, i: Int, cur: EffectContext): EffectContext {
+        if (m.type !in Lenses.BY_TYPE || !DepthFx.readsAny(mods.subList(i + 1, mods.size))) return cur
+        // (the depth is not one of the pictures the debugger shows as steps of the frame)
+        fun bent(l: Layer): Layer? {
+            val trace = FrameTrace.now.get()
+            FrameTrace.now.set(null)
+            try {
+                // on the CPU a layer is changed in place, and this one is kept for others
+                val own = if (l is BitmapLayer && l.bitmap.config != Bitmap.Config.HARDWARE) BitmapLayer(Bitmap.createBitmap(cur.w, cur.h, Bitmap.Config.ARGB_8888).also { l.draw(Canvas(it), 0f, 0f, null) }) else l
+                return bender?.apply(listOf(Lenses.forDepth(m)), cur.withLayer(own))
+            } finally { FrameTrace.now.set(trace) }
+        }
+        return cur.withLayer(cur.layer).also { c ->
+            cur.depth?.let { was -> c.depth = { was()?.let(::bent) } }
+            cur.sceneDepth?.let { was -> c.sceneDepth = { below -> was(below)?.let(::bent) } }
+        }
+    }
+
     /** The sheet being drawn (one effect in many blend modes); null = a frame as usual. */
     var sheet: BlendSheet? = null
 
@@ -458,7 +480,7 @@ abstract class Effects(val w: Int, val h: Int) {
         val margins = if (depth == 0 && (ctx.frame.left > 0f || ctx.need > 0f)) SampleReach.margins(mods, { SampleReach.Area.of(ctx) }, ctx.need) else null
         for ((i, m) in mods.withIndex()) {
             if (i < next0 || !m.on || m.opacity <= 0f) continue
-            if (margins != null) cur = ctx.seeing(margins[i]).withLayer(cur.layer)
+            if (margins != null) cur = ctx.seeing(margins[i]).withLayer(cur.layer).also { it.depth = cur.depth; it.sceneDepth = cur.sceneDepth }
             // several at once (not while each is timed or kept for other cells)
             if (sheet == null && debugFx.get() == null) together(mods, i, cur)?.let { (l, end) -> cur = cur.withLayer(l); next0 = end }
             if (i < next0) continue
@@ -466,7 +488,7 @@ abstract class Effects(val w: Int, val h: Int) {
             val shared = com.subspace.stickerlab.data.SharedFx.used(m)
             val sh = sheet?.takeIf { !shared && it.sameResult && it.modId == m.id && !com.subspace.stickerlab.data.BorderSets.isBorder(m.type) }
             val drawn = sh?.result(cur.layer, m, cur.t)
-            if (drawn != null) { cur = cur.withLayer(putResult(cur.layer, drawn, blendFor(m), m.opacity)); continue }
+            if (drawn != null) { cur = cur.withLayer(putResult(cur.layer, drawn, blendFor(m), m.opacity)); cur = bendDepth(m, mods, i, cur); continue }
             val beat = if (shared) com.subspace.stickerlab.data.SharedFx.strength(m, shifted(cur.t, m.offset)) else 1f
             if (beat <= 0.002f) continue
             // where it applies, and the picture as it was for everywhere else (the CPU changes the layer in place)
@@ -501,6 +523,8 @@ abstract class Effects(val w: Int, val h: Int) {
             // Effects node's effects: a grab write may keep their result)
             if (ShaderChain.stopEarly && depth == 0 && ShaderChain.active && cur.layer is ShaderLayer && next !is ShaderLayer) return next
             if (next !== cur.layer) { put(m, clip, cur.layer, next); cur = cur.withLayer(next) }
+            // (on the CPU the layer is still the same one, changed)
+            cur = bendDepth(m, mods, i, cur)
         }
         return cur.layer
     }

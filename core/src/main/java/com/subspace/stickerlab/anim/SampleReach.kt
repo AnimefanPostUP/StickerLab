@@ -145,7 +145,7 @@ object SampleReach {
                 y += step
             }
         }
-        val src = FloatArray(4)
+        val src = FloatArray(6)
         when (m.type) {
             EffectType.FISHEYE, EffectType.TWIRL, EffectType.RIPPLE -> {
                 val c = fx.anchorOr(ctx, m, ctx.center)
@@ -172,9 +172,9 @@ object SampleReach {
                         val warp = k.make(g) ?: return 0f
                         over(1.5f) { x, y ->
                             val px = x - g.orgX + g.orgX; val py = y - g.orgY + g.orgY
-                            src[0] = px; src[1] = py; src[2] = 1f; src[3] = 0f
+                            src[0] = px; src[1] = py; src[2] = 1f; src[3] = 0f; src[4] = 0f; src[5] = 0f
                             warp.at(px, py, src)
-                            if (src[2] > 0.05f && src[3] > -0.95f) note(src[0], src[1])
+                            if (src[2] > 0.05f && src[3] > -0.95f) note(src[0] + src[4], src[1] + src[5])
                         }
                     }
                     is GenK.Pass -> {

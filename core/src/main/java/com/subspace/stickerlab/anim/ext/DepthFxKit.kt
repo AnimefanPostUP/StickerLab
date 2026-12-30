@@ -208,6 +208,9 @@ object DepthFx {
     /** [mods] read the scene's depth (Node effects: a Depth node, or an effect of an Effects node). */
     fun wanted(mods: List<Effect>): Boolean = mods.any { m -> m.on && (m.type in TYPES || m.graph?.nodes?.any { n -> !n.muted && (n.type == NodeLib.DEPTH || wanted(n.mods)) } == true) }
 
+    /** The same for an element's effects too, which read it when their Depth node asks for the scene's. */
+    fun readsAny(mods: List<Effect>): Boolean = wanted(mods) || DepthPicture.readsScene(mods)
+
     private const val LIB = """
 uniform float4 c1;
 uniform float4 c2;

@@ -477,12 +477,18 @@ object Lenses {
 
     /** The settings every lens has after its own. */
     fun shared(l: Lens): List<ParamSpec> = r.run { listOf(
-        f("fringe", "Color fringe", 0f, 1f, l.fringe, TrackHint.RAINBOW), on("fringe", ch("colors", "Fringe colors", if (l.rainbow) 2 else 0, "Red and blue", "Purple and green", "Whole rainbow")),
+        f("fringe", "Chromatic aberration", 0f, 2f, l.fringe, TrackHint.RAINBOW), on("fringe", ch("colors", "Aberration colors", if (l.rainbow) 2 else 0, "Red and blue", "Purple and green", "Whole rainbow")),
         f("dark", "Dark corners", 0f, 1f, 0f, TrackHint.OPACITY), f("x", "Across", 0f, 1f, 0.5f), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT),
         ch("past", "Past the edge", 0, "Mirrored", "What is there", "Repeated", "Edge stretched", "Black"),
     ) }
 
     val BY_TYPE = ALL.associateBy { it.type }
+
+    /** In the numbers of a lens: it only moves what it shows, without colors, light and dark. */
+    internal const val BARE = "\u0001bare"
+
+    /** The lens [m] for the depth picture: every pixel's depth goes where the pixel itself went. */
+    fun forDepth(m: com.subspace.stickerlab.data.Effect) = m.copy(params = m.params + mapOf("fringe" to 0f, "dark" to 0f, BARE to 1f), clip = false)
 }
 
 /** What a lens needs besides its own twelve numbers. */
@@ -495,6 +501,8 @@ private class LensSetup(g: Gx, lens: Lens) {
     val fringe = g.p("fringe") * 0.5f; val colors = g.i("colors")
     /** How many colors are looked up. */
     val taps = when { fringe <= 0f || k == 0f -> 1; colors == 0 -> 3; colors == 1 -> 2; else -> 9 }
+    /** For the depth picture ([Lenses.forDepth]): what is past the edge is far away, not black. */
+    val bare = (g.m.params[Lenses.BARE] ?: 0f) > 0.5f
     val dark = g.p("dark"); val past = g.i("past")
     val images = lens.images(g).coerceIn(1, 4); val second = lens.second(g).coerceIn(0f, 1f)
 }
@@ -525,7 +533,7 @@ private fun GenReg.lensPass(lens: Lens) = pass {
                 var ar = 0f
                 for (j in 0 until s.taps) {
                     lens.at.at(qx, qy, s.k * (1f + at[j] * s.fringe), im, s.own, o)
-                    if (j == s.taps / 2) light += o[2] * share
+                    if (j == s.taps / 2 && !s.bare) light += o[2] * share
                     var px = s.x + o[0] * s.unit; var py = s.y + o[1] * s.unit
                     var out = false
                     if (s.past != 1) {
@@ -537,7 +545,7 @@ private fun GenReg.lensPass(lens: Lens) = pass {
                         }
                         px = (r.left + fx * rw).coerceIn(r.left + 0.5f, r.right - 0.5f); py = (r.top + fy * rh).coerceIn(r.top + 0.5f, r.bottom - 0.5f)
                     }
-                    val c = if (out) 0xFF000000.toInt() else sample(src, px, py)
+                    val c = if (out) (if (s.bare) 0xFFFFFFFF else 0xFF000000).toInt() else sample(src, px, py)
                     val a = A(c) / 255f
                     rr += rf(c) * a * wr[j] / sr * share; gg += gf(c) * a * wg[j] / sg * share; bb += bf(c) * a * wb[j] / sb * share
                     ar = max(ar, a)
@@ -583,7 +591,7 @@ $LIB"""
             else if (taps > 2.5) wt = float3(fj < 0.5 ? 1.0 : 0.0, abs(fj - 1.0) < 0.5 ? 1.0 : 0.0, fj > 1.5 ? 1.0 : 0.0);
             else if (taps > 1.5) wt = fj < 0.5 ? float3(1.0, 0.0, 1.0) : float3(0.0, 1.0, 0.0);
             float3 o = lens(q.x, q.y, lensAt.w * (1.0 + l * lensHow.x), im);
-            if (abs(fj - mid) < 0.5) light += o.z * share;
+            if (abs(fj - mid) < 0.5 && lensPics.z < 0.5) light += o.z * share;
             float2 s = lensAt.xy + o.xy * lensAt.z;
             bool gone = false;
             if (abs(lensHow.w - 1.0) > 0.5) {
@@ -593,7 +601,7 @@ $LIB"""
                 else if (lensHow.w > 3.5) gone = f.x < 0.0 || f.y < 0.0 || f.x > 1.0 || f.y > 1.0;
                 s = clamp(lensRect.xy + f * lensRect.zw, lensRect.xy + 0.5, lensRect.xy + lensRect.zw - 0.5);
             }
-            float4 c = gone ? float4(0.0, 0.0, 0.0, 1.0) : float4(content.eval(s));
+            float4 c = gone ? float4(float3(lensPics.z), 1.0) : float4(content.eval(s));
             part += c.rgb * wt; all += wt; ar = max(ar, c.a);
         }
         sum += part / all * share; al += ar * share;
@@ -612,7 +620,7 @@ $LIB"""
             val s = LensSetup(g, l); val P = s.own
             f4("A", P[0], P[1], P[2], P[3]); f4("B", P[4], P[5], P[6], P[7]); f4("C", P[8], P[9], P[10], P[11])
             f4("lensAt", s.x, s.y, s.unit, s.k); f4("lensRect", s.rect.left, s.rect.top, s.rect.width(), s.rect.height())
-            f4("lensHow", s.fringe, s.taps.toFloat(), s.dark, s.past.toFloat()); f4("lensPics", s.images.toFloat(), s.second)
+            f4("lensHow", s.fringe, s.taps.toFloat(), s.dark, s.past.toFloat()); f4("lensPics", s.images.toFloat(), s.second, if (s.bare) 1f else 0f)
         }
     }
 }

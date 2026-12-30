@@ -22,7 +22,7 @@ object EffectReach {
         EffectType.WAVE -> m.p("amount") * 0.06f * (1f + 0.6f * m.p("second"))
         // waves, noise and cells push along both axes at once, the others along one; the fine detail comes on top
         EffectType.DISPLACE -> m.p("amount") * 0.05f * ((if (m.i("pattern") in intArrayOf(0, 1, 5)) 1.42f else 1f) + 1.42f * m.p("detail")) * (1f + 0.7f * m.p("split"))
-        EffectType.SIM_WATER -> m.p("amount") * 0.07f * 1.42f
+        EffectType.SIM_WATER -> m.p("amount") * 0.07f * 1.42f * (1f + 0.5f * m.p("fringe"))
         EffectType.HEAT_HAZE -> m.p("amount") * 0.015f
         // (the further from the element's middle, the more: at most about across the frame)
         EffectType.ROLLING_SHUTTER -> m.p("amount") * 0.12f * ((if (m.i("speed") == 0) 0f else 0.75f) + if (m.p("jello") > 0.5f) 0.25f else 0f)

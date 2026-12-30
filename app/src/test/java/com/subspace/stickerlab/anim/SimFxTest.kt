@@ -94,8 +94,21 @@ class SimFxTest {
         }
     }
 
+    /** Those that bend can split the colors, and do not unless asked to. */
+    private val split = listOf(EffectType.SIM_WATER, EffectType.SIM_LENS, EffectType.SIM_LENS_BG).map { t ->
+        "$t split" to Effect.create(t).copy(id = "m").let { it.copy(params = it.params + mapOf("fringe" to 2f, "amount" to 1f)) }
+    }
+
+    @Test fun theColorsAreSplit() {
+        for ((name, m) in split) {
+            val by = far(px(draw(m, 0.3f)), px(draw(m.copy(params = m.params - "fringe"), 0.3f)))
+            println("$name: $by")
+            assertTrue("$name: $by", by > 0.3f)
+        }
+    }
+
     @Test fun theShadersDrawTheSame() {
-        for ((name, m) in all().distinctBy { it.first }) {
+        for ((name, m) in all().distinctBy { it.first } + split) {
             val t = 0.3f
             val g = Gx(EffectRenderer(s, s), m, ctx(t))
             val out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)

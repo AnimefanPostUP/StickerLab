@@ -490,6 +490,12 @@ class GenReg {
     fun draw(f: Gx.(c: Canvas, p: Paint) -> Boolean) = GenK.Draw(f)
 }
 
+/** Red of [r], green of [g] and blue of [b] in one, as much as each covers. */
+internal fun Gx.split(r: Int, g: Int, b: Int): Int {
+    val a = maxOf(A(r), A(g), A(b))
+    return if (a == 0) 0 else rgb(a, rf(r) * A(r) / a, gf(g) * A(g) / a, bf(b) * A(b) / a)
+}
+
 /** Runs a generated effect (null-safe: an unknown type draws nothing). */
 fun Effects.drawGen(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val k = GenFx.kernel(m.type) ?: return Effects.Out.NONE
@@ -525,14 +531,16 @@ fun Effects.drawGen(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
             // ported to the GPU: no copy of the layer back to the CPU
             if (this is GpuEffects) GpuPorts.warp(m.type, g)?.let { drawLinked(ctx.layer, it, c, cut = true); return Effects.Out.DRAWN }
             pixelOp(ctx, c) { src, dst ->
-                val o = FloatArray(4)
+                // (o[4], o[5]: how much further blue is looked up, and red less far)
+                val o = FloatArray(6)
                 for (y in 0 until h) {
                     val row = y * w
                     for (x in 0 until w) {
-                        o[0] = x - kx + 0.5f; o[1] = y - ky + 0.5f; o[2] = 1f; o[3] = 0f
+                        o[0] = x - kx + 0.5f; o[1] = y - ky + 0.5f; o[2] = 1f; o[3] = 0f; o[4] = 0f; o[5] = 0f
                         f.at(x - kx + 0.5f, y - ky + 0.5f, o)
                         if (o[2] <= 0f) continue
                         var s = Px.sample(src, w, h, o[0] + kx, o[1] + ky)
+                        if (o[4] != 0f || o[5] != 0f) s = g.split(Px.sample(src, w, h, o[0] - o[4] + kx, o[1] - o[5] + ky), s, Px.sample(src, w, h, o[0] + o[4] + kx, o[1] + o[5] + ky))
                         if (s ushr 24 == 0) continue
                         if (o[3] != 0f) s = g.rgb(s ushr 24, g.rf(s) + o[3], g.gf(s) + o[3], g.bf(s) + o[3])
                         dst[row + x] = if (o[2] < 1f) g.fade(s, o[2]) else s
