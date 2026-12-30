@@ -955,20 +955,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 if (tab == EditorTab.ELEMENT && ui.several.isEmpty()) ui.selected?.takeIf { it.kind != ElementKind.CAMERA }?.let { el ->
                     Column(Modifier.padding(horizontal = 12.dp).padding(top = 6.dp)) {
                         if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
-                        if (el.kind == ElementKind.PARTICLES) {
-                            val own = ParticlePage.entries
-                            val at = when (elementPage) { ELEMENT_RENDERING -> 0; ELEMENT_OWN -> 1 + particlePage; else -> own.size + 1 }
-                            ParticleSubNavbar(own, at) { i ->
-                                if (i in 1..own.size) particlePage = i - 1
-                                elementPage = if (i == 0) ELEMENT_RENDERING else if (i > own.size) ELEMENT_ANCHOR else ELEMENT_OWN
-                            }
-                            // under the icons: the part's groups, or its name when it has none
-                            own.getOrNull(at - 1)?.let { if (it.groups.size > 1) Spacer(Modifier.height(4.dp)) else Text(it.label, Modifier.padding(start = 2.dp, bottom = 2.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = it.color); ParticleGroupBar(it) }
-                        } else {
-                            val names = elementViews(el)
-                            EditorSubNavbar(names, elementPage.coerceAtMost(names.lastIndex)) { elementPage = it }
-                        }
-                        if (elementPage == ELEMENT_RENDERING) RenderPageBar()
+                        val views = ElementViews.of(el, ui.doc)
+                        ElementNavbar(views, ElementViews.shown(views, elementPage, particlePage)) { v -> elementPage = v.page; v.particles?.let { particlePage = it.ordinal } }
                         if (landscape) androidx.compose.material3.HorizontalDivider()
                     }
                 }
@@ -1059,8 +1047,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                 CameraMenu(ui, vm)
                             } else {
                                 val el = ui.selected
-                                val page = if (el == null) elementPage else elementPage.coerceAtMost(elementViews(el).lastIndex)
-                                TransformMenu(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }, page = page) {
+                                val view = el?.let { ElementViews.shown(ElementViews.of(it, ui.doc), elementPage, particlePage) }
+                                TransformMenu(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }, page = view?.page ?: elementPage, part = view?.render ?: RenderPage.TRANSFORM) {
                                     if (el != null) ElementHeader(el, doc, vm)
                                     ElementMenu(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia, onTextureEditor = { textureEditor = it }, particles = ParticlePage.entries[particlePage])
                                 }
@@ -1808,39 +1796,7 @@ private fun ElementHeader(sel: com.subspace.stickerlab.data.Element, doc: AnimDo
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabDivider(color: Color) =
     drawLine(color, Offset(0f, size.height), Offset(0f, size.height * 0.4f), 1.dp.toPx())
 
-/** The Element tab's views of [el]: a panel and a folder have no anchor of their own. */
-private fun elementViews(el: com.subspace.stickerlab.data.Element) =
-    listOfNotNull("Rendering", el.kind.label, "Anchor".takeIf { !el.kind.folderLike && el.kind != ElementKind.BACKGROUND })
-
-/** A particle system's views: Rendering and Anchor by name, its own parts ([own]) as icons in their colors between them. */
-@Composable
-private fun ParticleSubNavbar(own: List<ParticlePage>, selected: Int, onSelect: (Int) -> Unit) {
-    val line = MaterialTheme.colorScheme.outlineVariant
-    val accent = MaterialTheme.colorScheme.primary
-    Row(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
-        for (i in 0..own.size + 1) {
-            val on = i == selected
-            val page = own.getOrNull(i - 1)
-            val color = page?.color ?: accent
-            Box(
-                Modifier.weight(if (page == null) 1.7f else 1f).height(32.dp)
-                    .drawBehind {
-                        if (i > 0) tabDivider(line)
-                        if (on) { drawRect(color.copy(alpha = 0.14f)); drawRect(color, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }
-                    }.clickable { onSelect(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (page != null) Icon(page.icon, page.label, Modifier.size(20.dp), tint = color)
-                else Text(
-                    if (i == 0) "Rendering" else "Anchor", fontSize = 11.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (on) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-/** The SubNavbar of a tab (Layers: Hierarchy, Depth…; Element: Rendering…): its views as a row of tabs in the style of the main ones. */
+/** The SubNavbar of a tab (Layers: Hierarchy, Depth…): its views as a row of tabs in the style of the main ones. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditorSubNavbar(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {

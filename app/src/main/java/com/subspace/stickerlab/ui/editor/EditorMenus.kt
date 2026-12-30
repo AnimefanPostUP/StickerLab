@@ -845,20 +845,30 @@ val TRANSFORM_TOOLS = listOf(
 )
 
 
-/** The Rendering view of the Element tab, and its Anchor ([onHooked]: the element was hooked onto an anchor, its motion is the next to set): where the element sits (X / Y, scale, rotation), edited by sliders or on the preview. */
+/** Transform, Order and Blending ([part]) in the Element tab, and its Anchor ([onHooked]: the element was hooked onto an anchor, its motion is the next to set): where the element sits (X / Y, scale, rotation), edited by sliders or on the preview. */
 @Composable
-fun TransformMenu(
+internal fun TransformMenu(
     ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Unit, onHooked: () -> Unit = {},
     /** The Element tab's view shown: [ELEMENT_RENDERING], [ELEMENT_OWN] ([middle]) or [ELEMENT_ANCHOR]. */
     page: Int = ELEMENT_RENDERING,
+    /** Which part of [ELEMENT_RENDERING]. */
+    part: RenderPage = RenderPage.TRANSFORM,
     middle: @Composable () -> Unit = {},
 ) {
     val el = ui.selected ?: return NoElement()
     val doc = ui.doc
     val parent = doc.element(el.parentId)
     val space = doc.spaceParent(el)
-    if (page == ELEMENT_OWN) { middle(); return }
-    if (page == ELEMENT_RENDERING && RenderPage.entries[RenderPage.shown] != RenderPage.TRANSFORM) return RenderMenu(el, doc, vm, RenderPage.entries[RenderPage.shown])
+    if (page == ELEMENT_OWN) {
+        // (these have no Transform to say it in)
+        if (el.kind == ElementKind.BACKGROUND) Hint("A panel always fills the whole frame: it has no position. It starts empty: give it its look with effects (Effects tab › Backgrounds).")
+        else if (el.kind.folderLike) Hint(
+            "A folder only organizes: it has no position of its own; its content keeps the coordinate system of " +
+                (space?.let { "\"${it.name}\"" } ?: "the frame") + ". To move things together, use an Empty instead (drag the elements onto it in Layers).",
+        )
+        middle(); return
+    }
+    if (page == ELEMENT_RENDERING && part != RenderPage.TRANSFORM) return RenderMenu(el, doc, vm, part)
     if (page == ELEMENT_ANCHOR) {
         Foldout("pivot", "Anchor" + if (el.pivot.on) " (own)" else "", Icons.Filled.MyLocation) {
             HookRow(el, doc, vm, onHooked)
@@ -866,14 +876,7 @@ fun TransformMenu(
         }
         return
     }
-    if (el.kind == ElementKind.BACKGROUND) {
-        Hint("A panel always fills the whole frame: it has no position. It starts empty: give it its look with effects (Effects tab › Backgrounds).")
-    } else if (el.kind.folderLike) {
-        Hint(
-            "A folder only organizes: it has no position of its own; its content keeps the coordinate system of " +
-                (space?.let { "\"${it.name}\"" } ?: "the frame") + ". To move things together, use an Empty instead (drag the elements onto it in Layers).",
-        )
-    } else {
+    if (el.kind != ElementKind.BACKGROUND && !el.kind.folderLike) {
         Foldout("transform", "Transform", Icons.Filled.OpenWith) {
             val active = ui.placing?.takeIf { it.id == el.id && it.kind.isElement }?.kind
             Hint(if (active == null) "Transform on the paused preview: drag the box to move it, its top handle to turn it, a corner to scale it, a side to stretch it. The tool bar at the top left has the other tools (Free, Move, Rotate, Scale; tap the lit one again for the box)." else transformHint(active))
@@ -1004,8 +1007,8 @@ fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Imag
     val doc = ui.doc
     if (el.kind == ElementKind.PARTICLES && particles != ParticlePage.GENERAL) return ParticlesSection(el, doc, vm, imageThumbs, onColor, particles)
     if (el.kind == ElementKind.PARTICLES) ParticleHeader(el, vm)
-    // (a Collider has no look: only its own settings)
-    if (el.kind != ElementKind.COLLIDER) Foldout("element", el.kind.label, Icons.Filled.Tune) {
+    // (only what has a picture has something in it)
+    if (el.kind.pictured || el.placeholder) Foldout("element", el.kind.label, Icons.Filled.Tune) {
         Props.transformSpecs.filter { it.key !in TRANSFORM_KEYS && it.key != "opacity" }.forEach { spec ->
             if (spec.key == "size" && !el.kind.pictured) return@forEach
             val path = Props.transform(el.id, spec.key)
@@ -1289,11 +1292,16 @@ private fun BundleSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
     Hint("Hide the bundle (Layers) to switch it off. Duplicate it or save it as a prefab to reuse it.")
 }
 
+private fun navLooks(vararg l: Pair<ImageVector, Long>) = l.map { (i, c) -> com.subspace.stickerlab.ui.common.NavLook(i, Color(c)) }
+
 /** The parts of a particle system's settings, each an icon in the bar on top of the Element tab. */
-enum class ParticlePage(val label: String, val icon: ImageVector, val color: Color, /** Its groups of settings, one shown at a time. */ val groups: List<String> = emptyList()) {
-    GENERAL("General", Icons.Filled.Tune, Color(0xFF5C7CFA)), EMISSION("Emission", Icons.Filled.Grain, Color(0xFFF57C00), listOf("Emission", "Emitter", "Direction")),
-    VISUAL("Visual", Icons.Filled.Palette, Color(0xFFE0407B), listOf("Shape", "Color", "Fade", "Size")),
-    MOVEMENT("Movement", Icons.Filled.Air, Color(0xFF00A3B4), listOf("Distance", "Forces", "Behavior", "Fields", "Spin")),
+enum class ParticlePage(val label: String, val icon: ImageVector, val color: Color, /** Its groups of settings, one shown at a time. */ val groups: List<String> = emptyList(), /** How they look in their bar. */ val looks: List<com.subspace.stickerlab.ui.common.NavLook> = emptyList()) {
+    GENERAL("General", Icons.Filled.Tune, Color(0xFF5C7CFA)), EMISSION("Emission", Icons.Filled.Grain, Color(0xFFF57C00), listOf("Emission", "Emitter", "Direction"),
+        navLooks(Icons.Filled.Grain to 0xFFF57C00, Icons.Filled.CenterFocusStrong to 0xFFD9A51E, Icons.Filled.Explore to 0xFF5C9DFF)),
+    VISUAL("Visual", Icons.Filled.Palette, Color(0xFFE0407B), listOf("Shape", "Color", "Fade", "Size"),
+        navLooks(Icons.Filled.Category to 0xFF9179F2, Icons.Filled.Palette to 0xFFE0407B, Icons.Filled.BlurOn to 0xFF6F9DB8, Icons.Filled.PhotoSizeSelectLarge to 0xFF43A047)),
+    MOVEMENT("Movement", Icons.Filled.Air, Color(0xFF00A3B4), listOf("Distance", "Forces", "Behavior", "Fields", "Spin"),
+        navLooks(Icons.Filled.Straighten to 0xFF00A3B4, Icons.Filled.ArrowDownward to 0xFFF57C00, Icons.Filled.Route to 0xFFB57BEE, Icons.Filled.Waves to 0xFF5C9DFF, Icons.AutoMirrored.Filled.RotateRight to 0xFF43A047)),
     TRAIL("Trail", Icons.Filled.Timeline, Color(0xFF43A047));
 
     private val key = "ps/nav/" + name.lowercase()
@@ -1307,7 +1315,7 @@ enum class ParticlePage(val label: String, val icon: ImageVector, val color: Col
 @Composable
 internal fun ParticleGroupBar(page: ParticlePage) {
     com.subspace.stickerlab.ui.common.Folds.Init()
-    if (page.groups.size > 1) com.subspace.stickerlab.ui.common.SubNavbar(page.groups, page.group, Modifier.padding(bottom = 4.dp)) { page.group = it }
+    if (page.groups.size > 1) com.subspace.stickerlab.ui.common.SubNavbar(page.groups, page.group, Modifier.padding(bottom = 4.dp), looks = page.looks) { page.group = it }
 }
 
 /** One setting of the particles: a slider, or a choice by pictures; one that can be random has the die, or its range. */

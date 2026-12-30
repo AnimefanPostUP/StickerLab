@@ -30,7 +30,7 @@ class RenderMenuTest : RealEditor() {
         fun el(id: String = "p") = vm.ui.value.doc.element(id)!!
         vm.select("p"); prefs.update { it.copy(panelHeightDp = 560) }; idle(20)
         find("Element").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
-        click("Rendering"); find("Scale X"); shot("render-transform.png")
+        click("Transform"); find("Scale X"); shot("render-transform.png")
         click("Order"); idle(10); shot("render-order.png")
         click("After its children"); assertTrue(el().drawsAfter); click("Before its children"); assertTrue(!el().drawsAfter)
         click("Children"); assertEquals(RenderStep.CHILDREN, el().renderStep); click("Together"); assertEquals(RenderStep.TOGETHER, el().renderStep); shot("render-order2.png")

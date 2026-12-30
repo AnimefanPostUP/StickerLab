@@ -563,7 +563,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onImport: (Uri, String?) -> Unit, impor
                             }
                         } else {
                             com.subspace.stickerlab.ui.common.SubNavbar(
-                                listOf("Folders", "All"), if (viewAll) 1 else 0, Modifier.weight(1f).padding(end = 4.dp), height = 38.dp, icons = listOf(Icons.Filled.Folder, Icons.Filled.Apps),
+                                listOf("Folders", "All"), if (viewAll) 1 else 0, Modifier.weight(1f).padding(end = 4.dp), height = 38.dp, looks = listOf(Icons.Filled.Folder, Icons.Filled.Apps).mapIndexed { i, icon -> com.subspace.stickerlab.ui.common.NavLook(icon, MaterialTheme.colorScheme.run { if (viewAll == (i == 1)) primary else onSurfaceVariant }) },
                             ) { setViewAll(it == 1) }
                         }
                         if (items.isNotEmpty()) IconButton(onClick = { searchOpen = true }) { Icon(Icons.Filled.Search, "Search projects") }

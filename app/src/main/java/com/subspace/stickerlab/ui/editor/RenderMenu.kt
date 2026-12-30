@@ -5,10 +5,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Opacity
+import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.AnimDoc
@@ -19,12 +22,14 @@ import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.RenderStep
 import com.subspace.stickerlab.data.RenderSteps
 import com.subspace.stickerlab.ui.common.Folds
+import com.subspace.stickerlab.ui.common.NavLook
 import com.subspace.stickerlab.ui.common.SegmentedBar
-import com.subspace.stickerlab.ui.common.SubNavbar
 
-/** The parts of the Element tab's Rendering view: where it is, in which order it is drawn, how it is mixed in. */
-internal enum class RenderPage(val label: String) {
-    TRANSFORM("Transform"), ORDER("Order"), BLENDING("Blending");
+/** The Element tab's first views: where it is, in which order it is drawn, how it is mixed in. */
+internal enum class RenderPage(val label: String, icon: ImageVector, color: Color) {
+    TRANSFORM("Transform", Icons.Filled.Transform, Color(0xFF5C9DFF)), ORDER("Order", Icons.Filled.Layers, Color(0xFF2FB6A3)), BLENDING("Blending", Icons.Filled.Opacity, Color(0xFFE0609A));
+
+    val look = NavLook(icon, color)
 
     companion object {
         private const val KEY = "el/nav/rendering"
@@ -35,35 +40,25 @@ internal enum class RenderPage(val label: String) {
     }
 }
 
-/** The bar of the Rendering view's parts, under the Element tab's own: both stay while the settings scroll. */
-@Composable
-internal fun RenderPageBar() {
-    Folds.Init()
-    SubNavbar(RenderPage.entries.map { it.label }, RenderPage.shown, Modifier.padding(bottom = 4.dp)) { RenderPage.shown = it }
-}
-
-/** Rendering › Order and Blending of [el] (its Transform: [TransformMenu]). */
+/** Order and Blending of [el] (its Transform: [TransformMenu]). */
 @Composable
 internal fun RenderMenu(el: Element, doc: AnimDoc, vm: EditorViewModel, page: RenderPage) {
     if (page == RenderPage.BLENDING) return BlendingMenu(el, doc, vm)
     val children = doc.elements.any { it.id != el.id && doc.isInside(it.id, el.id) }
     val parent = doc.element(el.parentId)
-    Foldout("render/order", "Order and depth", Icons.Filled.Layers) {
+    if (hasPlaceInDepth(el, doc)) Foldout("render/order", "Order and depth", Icons.Filled.Layers) {
         if (parent != null) {
             ZOffsetRow(el.z, parent.name.ifBlank { parent.kind.label }) { vm.setZ(el.id, it) }
             if (parent.drawsAfter) Hint("\"${parent.name.ifBlank { parent.kind.label }}\" draws after its children: it is in front of all of them. Their Z offset only sorts them among each other.")
         } else Hint("Its place among the others is its place in Layers. Inside another element it also has a Z offset from that one.")
-        val fov = doc.camera.visible && doc.camera.lensValue("fov") > 0f
+        val fov = seesDepth(doc)
         if (fov) ElementDepthControl(el, doc, vm)
         if (el.kind == ElementKind.BACKGROUND) Hint("With the camera's field of view on (Layers › Depth), panels sit at the back. Far ones look smaller and move less with the camera, so panels at different depths make parallax layers.")
         else if (!fov && !el.kind.folderLike) Hint("Depth: switch the camera's field of view on (Layers › Depth) to put elements nearer or further away.")
     }
-    if (!RenderSteps.has(el.kind)) return
+    if (!ordersChildren(el, doc)) return
     Foldout("render/children", "Parent and children", Icons.Filled.AccountTree) {
-        if (!children) {
-            Hint("Nothing is inside it yet. With children, you pick here whether it draws before or after them, and whether its effects go over them.")
-            if (!el.drawsAfter && el.renderStep == RenderStep.OWN) return@Foldout
-        }
+        if (!children) Hint("Nothing is inside it any more: this has no effect until something is.")
         if (el.kind.draws) {
             Label("Draws")
             SegmentedBar(listOf("Before its children", "After its children"), if (el.drawsAfter) 1 else 0) { i -> vm.editSel { it.copy(drawsAfter = i == 1) } }
@@ -83,7 +78,7 @@ internal fun RenderMenu(el: Element, doc: AnimDoc, vm: EditorViewModel, page: Re
     }
 }
 
-/** Rendering › Blending: how much of it is seen, and how it goes onto what is below. */
+/** Blending: how much of it is seen, and how it goes onto what is below. */
 @Composable
 private fun BlendingMenu(el: Element, doc: AnimDoc, vm: EditorViewModel) {
     if (el.kind == ElementKind.COLLIDER) return Hint("A Collider is not drawn: there is nothing to blend.")
@@ -112,7 +107,7 @@ internal fun RenderAnchorRow(el: Element, doc: AnimDoc, m: Effect, onPick: (Rend
             RenderStep.OWN -> "Draws on the element's own picture, before its children come on top."
             RenderStep.CHILDREN -> "Draws on the picture its children make together."
             RenderStep.TOGETHER -> "Draws last, over the element and its children in one picture."
-        } + if (m.renderStep == null) " (Auto: as set in Element › Rendering › Order.)" else "",
+        } + if (m.renderStep == null) " (Auto: as set in Element › Order.)" else "",
     )
 }
 

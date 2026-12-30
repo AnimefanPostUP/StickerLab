@@ -25,8 +25,7 @@ class ParticleTabsTest : RealEditor() {
         vm.select(id); prefs.update { it.copy(panelHeightDp = 560) }; idle(20)
         find("Element").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
         click("General"); find("Browse"); shot("ptabs-general.png")
-        // the name stands under the bar of icons; how particles blend is picked by pictures
-        assertTrue(find("General", 1).boundsInRoot.top >= find("General").boundsInRoot.bottom)
+        // (how particles blend is picked by pictures)
         vm.editSel { it.copy(particles = it.particles + ("shape" to com.subspace.stickerlab.data.ParticleSpecs.SHAPES.indexOf("Heart").coerceAtLeast(1).toFloat())) }; idle(20)
         // (how they blend is among the colors)
         click("Visual"); click("Color"); find("Blending of the particles")
@@ -85,6 +84,6 @@ class ParticleTabsTest : RealEditor() {
         assertTrue("$browse", nodes().none { text(it) == "Random color" && it.boundsInRoot.top == browse.top && !it.boundsInRoot.isEmpty })
         shot("ptabs-scrolled.png")
         click("Anchor"); find("Anchor", 1)
-        click("Rendering"); click("Transform"); find("Scale X")
+        click("Transform"); find("Scale X")
     }
 }
