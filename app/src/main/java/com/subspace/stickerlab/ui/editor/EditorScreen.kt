@@ -629,8 +629,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     LiveScope {
                         // a particle system's Emitter / Direction settings: their handles on the preview instead of the transform box
                         val emitterEdit = if (playing || ui.placing != null || ui.boneTool != null || eyedrop != null || tab != EditorTab.ELEMENT || elementPage != ELEMENT_OWN ||
-                            ui.selected?.kind != com.subspace.stickerlab.data.ElementKind.PARTICLES || particlePage != ParticlePage.EMISSION.ordinal) EmitterEdit.NONE
-                        else when (ParticlePage.EMISSION.group) { 1 -> EmitterEdit.SIZE; 2 -> EmitterEdit.DIRECTION; else -> EmitterEdit.NONE }
+                            ui.selected?.kind != com.subspace.stickerlab.data.ElementKind.PARTICLES) EmitterEdit.NONE
+                        // (the arrow sets the direction and how far they fly)
+                        else when (ParticlePage.entries.getOrNull(particlePage)?.let { it.groups.getOrNull(it.group) }) { "Emitter" -> EmitterEdit.SIZE; "Direction", "Distance" -> EmitterEdit.DIRECTION; else -> EmitterEdit.NONE }
                         PreviewCanvas(
                             // Layers › Debug: the frame debugger's picture (drawn up to the picked element / effect)
                             frame = (if (tab == EditorTab.LAYERS && layersMode == 3) frameDebugState.value?.image else null) ?: frameState.value, source = source, eyedrop = eyedrop != null,

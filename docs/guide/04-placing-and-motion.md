@@ -25,9 +25,9 @@ parts of its settings:
 | Part | What is in it |
 |---|---|
 | **General** | blending, cutting at the frame |
-| **Emission** | how many, where they are born (handles on the preview), direction and spread, distance or speed + lifetime |
+| **Emission** | how many, where they are born (handles on the preview), direction and spread |
 | **Visual** | shapes, color over life, fading, size |
-| **Movement** | gravity, drag, noise (can be shown on the preview), force fields, spin |
+| **Movement** | how far they fly (distance, or speed + lifetime and drag), gravity, noise (can be shown on the preview), force fields, spin |
 | **Trail** | texture, color, opacity and blending of the trail |
 
 - **Blending:** *Visual › Color* has both: how the particles blend over each other, and how the whole system blends over the scene.

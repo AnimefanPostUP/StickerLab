@@ -1305,7 +1305,7 @@ private fun BundleSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
 enum class ParticlePage(val label: String, val icon: ImageVector, val color: Color, /** Its groups of settings, one shown at a time. */ val groups: List<String> = emptyList()) {
     GENERAL("General", Icons.Filled.Tune, Color(0xFF5C7CFA)), EMISSION("Emission", Icons.Filled.Grain, Color(0xFFF57C00), listOf("Emission", "Emitter", "Direction")),
     VISUAL("Visual", Icons.Filled.Palette, Color(0xFFE0407B), listOf("Shape", "Color", "Fade", "Size")),
-    MOVEMENT("Movement", Icons.Filled.Air, Color(0xFF00A3B4), listOf("Forces", "Behavior", "Fields", "Spin")),
+    MOVEMENT("Movement", Icons.Filled.Air, Color(0xFF00A3B4), listOf("Distance", "Forces", "Behavior", "Fields", "Spin")),
     TRAIL("Trail", Icons.Filled.Timeline, Color(0xFF43A047));
 
     private val key = "ps/nav/" + name.lowercase()
@@ -1425,6 +1425,12 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                     params("dirSpace"); spaceInfo("dirSpace", "Direction")
                     if (el.particle("dirSpace").roundToInt() != ParticleSpecs.SPACE_ANCHOR) Hint("On the preview: the arrow sets the direction and how far they fly, the two dots the spread (while paused).")
                 }
+            },
+        ),
+    )
+    ParticlePage.MOVEMENT -> menu(
+        mapOf(
+            "Distance" to {
                 val bySpeed = el.particle("flyMode") > 0.5f
                 box("speed", if (bySpeed) "Speed and lifetime" else "Distance", if (bySpeed) Icons.Filled.Speed else Icons.Filled.Straighten) {
                     com.subspace.stickerlab.ui.common.SegmentedBar(listOf("Distance", "Speed + lifetime"), if (bySpeed) 1 else 0) { i ->
@@ -1440,10 +1446,6 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                     Hint(if (bySpeed) "Speed 1 = one frame's width in a loop: the longer they live, the farther they get; drag takes from it." else "How far they get in their life, whatever drag and repeats are.")
                 }
             },
-        ),
-    )
-    ParticlePage.MOVEMENT -> menu(
-        mapOf(
             "Forces" to {
                 box("gravity", "Gravity", Icons.Filled.Download) {
                     params("gravity")
