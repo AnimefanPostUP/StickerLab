@@ -173,7 +173,7 @@ internal fun DistributionButton(el: Element, key: String, vm: EditorViewModel, m
 }
 
 /** The curve of [p], and at the side how many values come out where. */
-private fun DrawScope.distribution(p: List<CurvePoint>, color: Color) {
+internal fun DrawScope.distribution(p: List<CurvePoint>, color: Color) {
     val pad = 3.dp.toPx(); val w = size.width - 2 * pad; val h = size.height - 2 * pad
     val shares = spreadOver(p, 12)
     shares.forEachIndexed { i, v -> drawRect(color.copy(alpha = 0.3f), Offset(pad, pad + h * (11 - i) / 12f), androidx.compose.ui.geometry.Size(w * 0.45f * v, h / 12f - 0.5f)) }

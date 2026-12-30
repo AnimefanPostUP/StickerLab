@@ -258,7 +258,7 @@ internal val VALUE_TYPES = setOf(Props.Type.NUMBER, Props.Type.COLOR, Props.Type
 
 /**
  * What the panel of one value holds: its link's settings (shown by the state in the header, [LinkStatus]), what can be done with it, for a
- * number what sets it ([ValueModes]), then what it follows as a pin, and the clipboard.
+ * number what sets it ([ValueBoxes]), then what it follows as a pin, and the clipboard.
  */
 @Composable
 private fun ValuePanelContent(path: String, doc: AnimDoc, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>) {
@@ -282,7 +282,7 @@ private fun ValuePanelContent(path: String, doc: AnimDoc, vm: EditorViewModel, s
         val of = Props.spec(doc, path)
         // (one without a range of its own: room around what it was as the panel opened)
         val spec = of ?: androidx.compose.runtime.remember(path) { val r = maxOf(1f, 2f * kotlin.math.abs(now)); com.subspace.stickerlab.data.ParamSpec(path, "", minOf(0f, -r), r, now) }
-        if (spec.kind == ParamKind.FLOAT || spec.kind == ParamKind.INT) ValueModes(path, now, spec, doc, vm)
+        if (spec.kind == ParamKind.FLOAT || spec.kind == ParamKind.INT) ValueBoxes(path, now, spec, doc, vm)
         else ValueRow(path, now, of, vm)
     }
     // the global value: which variable it follows

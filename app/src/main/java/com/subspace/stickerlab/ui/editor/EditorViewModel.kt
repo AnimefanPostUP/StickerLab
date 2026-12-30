@@ -1569,7 +1569,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setDriverVariable(path: String, varId: String?) = edit { d ->
         d.copy(
             drivers = d.drivers.map { dr ->
-                if (dr.path != path) dr
+                if (!dr.isOf(path, false)) dr
                 else if (varId == null) dr.resolved(d).copy(variable = null)
                 else dr.copy(variable = varId)
             },
@@ -1608,13 +1608,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** A new global curve named [name] from the value curve of [path] (which then uses it). */
     fun driverToVariable(path: String, name: String) {
         val d0 = _ui.value.doc
-        val dr = d0.drivers.firstOrNull { it.path == path } ?: return
+        val dr = com.subspace.stickerlab.data.Drivers.curve(d0, path) ?: return
         val type = com.subspace.stickerlab.data.VarType.CURVE
         val v = com.subspace.stickerlab.data.GlobalVariable(
             name = name.ifBlank { com.subspace.stickerlab.data.Variables.freeName(d0, type) }, type = type,
             points = dr.points, shape = dr.shape, repeats = dr.repeats,
         )
-        edit { d -> d.copy(variables = d.variables + v, drivers = d.drivers.map { if (it.path == path) it.copy(variable = v.id) else it }) }
+        edit { d -> d.copy(variables = d.variables + v, drivers = d.drivers.map { if (it.isOf(path, false)) it.copy(variable = v.id) else it }) }
     }
 
     fun moveGlobal(id: String, delta: Int) = edit { d ->
@@ -3899,12 +3899,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** [d] with the value paths in its links, inputs, curves, ranges and time keys that match [re] replaced. */
     private fun repathed(d: AnimDoc, re: Regex, with: (MatchResult) -> String): AnimDoc {
         val js = LabStore.json
-        val part = AnimDoc(links = d.links, globals = d.globals, drivers = d.drivers, ranges = d.ranges, freeSlides = d.freeSlides, steps = d.steps, wholes = d.wholes, markers = d.markers)
+        val part = AnimDoc(links = d.links, globals = d.globals, drivers = d.drivers, ranges = d.ranges, freeSlides = d.freeSlides, steps = d.steps, wholes = d.wholes, menuParts = d.menuParts, markers = d.markers)
         val text = js.encodeToString(AnimDoc.serializer(), part)
         val fixed = re.replace(text, with)
         if (fixed == text) return d
         val p = js.decodeFromString(AnimDoc.serializer(), fixed)
-        return d.copy(links = p.links, globals = p.globals, drivers = p.drivers, ranges = p.ranges, freeSlides = p.freeSlides, steps = p.steps, wholes = p.wholes, markers = p.markers)
+        return d.copy(links = p.links, globals = p.globals, drivers = p.drivers, ranges = p.ranges, freeSlides = p.freeSlides, steps = p.steps, wholes = p.wholes, menuParts = p.menuParts, markers = p.markers)
     }
 
     /** [to] can take over motion [name]: it moves at all, the motion does something on it, and it has none of that kind yet. */
@@ -4636,15 +4636,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         edit { d -> d.copy(links = d.links.filter { it.id != id }) }
     }
 
-    /** Removes the curve (or random values) that drives the value at [path] over time, with its settings. */
-    fun removeDriver(path: String) = edit { d -> d.copy(drivers = d.drivers.filter { it.path != path }) }
+    /** Removes the curve ([random]: the random values) of the value at [path], with its settings. */
+    fun removeDriver(path: String, random: Boolean = false) = edit { d -> d.copy(drivers = d.drivers.filter { !it.isOf(path, random) }) }
 
-    /** What sets the number at [path]; what set it before keeps its settings. */
-    fun setValueMode(path: String, m: com.subspace.stickerlab.data.ValueMode) = edit { d -> com.subspace.stickerlab.data.Drivers.withMode(d, path, m) }
+    /** Random values over the loop ([random]) or a curve for the number at [path]: switched on or off, its settings are kept. */
+    fun switchDriver(path: String, random: Boolean, on: Boolean) = edit { d -> com.subspace.stickerlab.data.Drivers.switched(d, path, random, on) }
+
+    private fun com.subspace.stickerlab.data.ValueDriver.isOf(path: String, random: Boolean) = this.path == path && (mode == com.subspace.stickerlab.data.DriveMode.RANDOM) == random
+
+    /** [parts] ([com.subspace.stickerlab.data.MenuParts]) of the settings of the value at [path] also show in the menus, or no more. */
+    fun setMenuParts(path: String, parts: List<String>, on: Boolean) = edit { d -> com.subspace.stickerlab.data.MenuParts.set(d, path, parts, on) }
 
     /** The number at [path] as it is without having been touched: its default, no curve and no random values. */
     fun resetValue(path: String) = edit { d ->
-        val e = com.subspace.stickerlab.data.Drivers.withMode(d, path, com.subspace.stickerlab.data.ValueMode.VALUE).let { x -> x.copy(drivers = x.drivers.filter { it.path != path }) }
+        val e = com.subspace.stickerlab.data.Drivers.switched(d, path, random = true, on = false).let { x -> x.copy(drivers = x.drivers.filter { it.path != path }) }
         Props.spec(e, path)?.let { Props.setNumber(e, path, it.default) } ?: e
     }
 
@@ -4669,9 +4674,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Copies the curve over time of [path] (Layers › Timeline). */
-    fun copyDriver(path: String) {
+    fun copyDriver(path: String, random: Boolean = false) {
         val d = _ui.value.doc
-        val dr = com.subspace.stickerlab.data.Drivers.of(d, path)?.resolved(d) ?: return
+        val dr = com.subspace.stickerlab.data.Drivers.run { if (random) random(d, path) else curve(d, path) }?.resolved(d) ?: return
         clipboard.put(ClipEntry(ClipKind.VALUE_CURVE, "${label(path)} curve", path, projectId, driver = dr))
         showMessage("Value curve copied")
     }
@@ -4698,18 +4703,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             vars = vars + v
             varId = v.id
             // the source uses it too (when it is still here)
-            if (sameProject) drivers = drivers.map { if (it.path == e.sourcePath) it.copy(variable = v.id) else it }
+            if (sameProject) drivers = drivers.map { if (it.isOf(e.sourcePath, false)) it.copy(variable = v.id) else it }
         }
         val pasted = src.copy(
             id = com.subspace.stickerlab.data.Ids.new("dr"), path = path,
             variable = if (linked || (sameProject && src.variable != null)) varId else null,
         ).let { if (it.variable == null) it.copy(points = src.points, shape = src.shape, repeats = src.repeats) else it }
-        edit { d -> d.copy(variables = vars, drivers = drivers.filter { it.path != path } + pasted) }
+        edit { d -> d.copy(variables = vars, drivers = drivers.filter { !it.isOf(path, pasted.mode == com.subspace.stickerlab.data.DriveMode.RANDOM) } + pasted) }
         showMessage(if (linked) "Value curve pasted, linked (one global curve)" else "Value curve pasted")
     }
 
-    fun updateDriver(path: String, live: Boolean = false, f: (com.subspace.stickerlab.data.ValueDriver) -> com.subspace.stickerlab.data.ValueDriver) {
-        val g: (AnimDoc) -> AnimDoc = { d -> d.copy(drivers = d.drivers.map { if (it.path == path) f(it) else it }) }
+    fun updateDriver(path: String, live: Boolean = false, random: Boolean = false, f: (com.subspace.stickerlab.data.ValueDriver) -> com.subspace.stickerlab.data.ValueDriver) {
+        val g: (AnimDoc) -> AnimDoc = { d -> d.copy(drivers = d.drivers.map { if (it.isOf(path, random)) f(it) else it }) }
         if (live) update(g) else edit(g)
     }
 

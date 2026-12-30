@@ -516,6 +516,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             override fun rotate(path: String) { rotatePath = path }
             override fun range(path: String) = doc.ranges.lastOrNull { it.path == path }?.let { minOf(it.min, it.max)..maxOf(it.max, it.min + 1e-3f) }
             override fun step(path: String) = doc.stepOf(path)?.takeIf { com.subspace.stickerlab.data.Variables.boundTo(doc, path) == null }
+            override fun extras(path: String) = menuExtras(doc, path, vm)
             override fun free(path: String) = path in doc.freeSlides || com.subspace.stickerlab.data.Variables.boundTo(doc, path)?.free == true
         }
     }

@@ -383,7 +383,12 @@ interface PropHost {
     fun free(path: String): Boolean = false
     /** The slider of [path] goes in multiples of this (property panel › Snap). */
     fun step(path: String): Float? = null
+    /** What more shows with the slider of [path] in the menus (property panel › the boxes' yellow icons); null = only the slider. */
+    fun extras(path: String): MenuExtras? = null
 }
+
+/** In the menus: whether the value has its [slider] there, and the [rows] under it. */
+class MenuExtras(val slider: Boolean, val rows: (@Composable () -> Unit)?)
 
 /** [onChange] of a slider's drag, in the steps set for the value at [path], if any. */
 @Composable
@@ -404,7 +409,6 @@ val LocalPropHost = compositionLocalOf<PropHost?> { null }
  * With [onMark], tapping icon + label marks this slider ([marked]: shown with a lock), e.g. as
  * the value that stays put while related ones change.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CompactSlider(
     label: String,
@@ -433,6 +437,47 @@ fun CompactSlider(
     whole: Boolean = false,
     /** The color of its bar and picture, as of what the value belongs to; null = its [kind]'s. */
     tint: Color? = null,
+) {
+    // more of its settings with it: they take the whole width, not half of a row
+    val extra = propPath?.let { LocalPropHost.current?.extras(it) }
+    if (extra == null) { SliderBar(label, value, range, default, onChange, onCommit, format, icon, track, enabled, onToggle, valueText, propPath, marked, onMark, kind, free, whole, tint); return }
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
+        if (extra.slider) SliderBar(label, value, range, default, onChange, onCommit, format, icon, track, enabled, onToggle, valueText, propPath, marked, onMark, kind, free, whole, tint)
+        else {
+            // its slider is not wanted here: its name and value, still the way to its panel
+            val host = LocalPropHost.current
+            Row(Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(8.dp)).clickable { host?.open(propPath) }.padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon ?: remember(label) { com.subspace.stickerlab.ui.editor.paramIcon("", label) }, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(label, Modifier.padding(start = 4.dp).weight(1f), fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.Medium)
+                Text(valueText?.invoke(value) ?: format.format(value), fontSize = 12.sp, maxLines = 1, color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
+            }
+        }
+        extra.rows?.invoke()
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun SliderBar(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    default: Float,
+    onChange: (Float) -> Unit,
+    onCommit: () -> Unit,
+    format: String,
+    icon: ImageVector?,
+    track: SliderTrack,
+    enabled: Boolean,
+    onToggle: ((Boolean) -> Unit)?,
+    valueText: ((Float) -> String)?,
+    propPath: String?,
+    marked: Boolean,
+    onMark: (() -> Unit)?,
+    kind: SliderKind?,
+    free: Boolean,
+    whole: Boolean,
+    tint: Color?,
 ) {
     val drag = inSteps(propPath, range, onChange)
     val track = remember(track, whole, range) { if (whole) track.whole(range) else track }

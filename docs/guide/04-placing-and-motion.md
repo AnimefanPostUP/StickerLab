@@ -70,9 +70,15 @@ over its life, a random still frame, or looping from its own start.
 - with **Range** on: − lowers *Min*, + raises *Max* (hold one for the other way), ÷2 and ×2, the red arrow for the usual range, and
   in the fade **.0 / 1**: whether the ends go in decimals (0.1, 0.5) or whole numbers (1, 5),
 - **.0 / 1** hanging on the number: whether the value takes decimals or only whole numbers, also from a curve, random values or a link,
-- **Random**: values between a lowest and a highest one over the loop (a particle setting: every particle its own); the die picks new ones,
-- **Curve**: animate the value over the loop. **Multiply** scales the slider's value, **Input** takes its place. The ∿ over the number
-  folds the curve away; going back to another mode keeps all settings.
+- **Random** (switch): values between a lowest and a highest one over the loop take the slider's place; the die picks new ones. Draw a
+  **Low** and a **High** curve to move those two over the loop, and pick a **Distribution**: which values come more often. The picture
+  shows it all: the band between the two curves, darker where more values come. (A particle setting: every particle has its own value.)
+- **Curve** (switch): animate the value over the loop. **Multiply** scales the slider's value, **Input** takes its place. With Random on
+  too, Multiply scales the random values, and with Input they lie around the curve. What is switched off keeps its settings.
+
+Each of these is a box. The icons in its header choose what **the menus show** with the value's slider: the box icon all of it, those in
+the brackets single parts (range, steps, the curves, distribution…). Yellow = shown there. Without the slider's own icon only the name and
+the number are left in the menu.
 
 Numbers, colors, texts, anchors, motions and particle systems each have their own clipboard.
 

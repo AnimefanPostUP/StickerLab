@@ -61,7 +61,7 @@ class PinCardTest : RealEditor() {
         // the panel of a value: the same rows
         vm.setFieldStep(size, 0.5f, 0f, 4f); idle(20)
         click("Big"); idle(20); click("Pin options"); idle(20); inMenu { click("Its panel") }; idle(30); shot("value-panel.png")
-        find("Snap on"); find("Mode Value on"); find("Copy")
+        find("Snap on"); find("Value settings"); find("Copy")
         // the link: its state in the header opens its settings
         find("Not linked"); click("Link status"); click("Link status")
         com.subspace.stickerlab.ui.common.Folds.set(GLOBALS_ONE_ROW, false)

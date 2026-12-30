@@ -127,7 +127,7 @@ fun ParamControl(
     val spec = spec0OrRanged(spec0, path, host, ownRange)
     // angles: a button opens the rotation panel (dial, snapping, ±5 / ±20, 90°)
     if (spec.kind == ParamKind.FLOAT && spec.track == com.subspace.stickerlab.data.TrackHint.ANGLE && path != null && host != null) {
-        Row(Modifier.then(if (com.subspace.stickerlab.ui.common.LocalSqueezed.current) Modifier.packable() else Modifier), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.then(if (com.subspace.stickerlab.ui.common.LocalSqueezed.current && host.extras(path) == null) Modifier.packable() else Modifier), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 CompactSlider(
                     spec.label, value, spec.min..spec.max, spec.default,

@@ -91,6 +91,39 @@ object AppIcons {
         }
     }
 
+    /** A box of settings that also shows in the menus. */
+    val MenuBox: ImageVector by lazy {
+        icon("MenuBox") {
+            val ink = SolidColor(Color.Black)
+            path(stroke = ink, strokeLineWidth = 1.9f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) {
+                moveTo(4f, 4f); lineTo(20f, 4f); lineTo(20f, 20f); lineTo(4f, 20f); close(); moveTo(4f, 9.5f); lineTo(20f, 9.5f)
+            }
+        }
+    }
+
+    /** A slider: its line and its handle. */
+    val SliderLine: ImageVector by lazy {
+        icon("SliderLine") {
+            val ink = SolidColor(Color.Black)
+            path(stroke = ink, strokeLineWidth = 1.9f) { moveTo(3f, 12f); lineTo(21f, 12f) }
+            path(stroke = ink, strokeLineWidth = 3.6f) { moveTo(14f, 6.5f); lineTo(14f, 17.5f) }
+        }
+    }
+
+    /** The lowest and the highest value over the loop: two curves. */
+    val TwoCurves: ImageVector by lazy {
+        icon("TwoCurves") {
+            for (y in floatArrayOf(4f, 14f)) path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.9f) { moveTo(3f, y + 5f); curveTo(8f, y + 5f, 8f, y, 12f, y); curveTo(16f, y, 16f, y + 5f, 21f, y + 5f) }
+        }
+    }
+
+    /** How values spread over a range: a hill on its side. */
+    val Spread: ImageVector by lazy {
+        icon("Spread") {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.9f) { moveTo(5f, 3f); lineTo(5f, 21f); moveTo(5f, 5f); curveTo(8f, 7.5f, 19f, 9f, 19f, 12f); curveTo(19f, 15f, 8f, 16.5f, 5f, 19f) }
+        }
+    }
+
     /** Settings beside a picture: a frame with sliders down its right side, the rest of it lighter. */
     val SideSettings: ImageVector by lazy {
         icon("SideSettings") {

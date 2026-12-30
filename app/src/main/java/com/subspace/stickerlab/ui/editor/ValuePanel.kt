@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +32,9 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -41,18 +45,23 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -70,7 +79,10 @@ import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.Props
 import com.subspace.stickerlab.data.TrackHint
 import com.subspace.stickerlab.data.ValueDriver
-import com.subspace.stickerlab.data.ValueMode
+import com.subspace.stickerlab.data.CurvePoint
+import com.subspace.stickerlab.data.Element
+import com.subspace.stickerlab.data.MenuParts
+import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.data.VarType
 import com.subspace.stickerlab.data.Variables
 import com.subspace.stickerlab.data.wholeAt
@@ -78,18 +90,22 @@ import com.subspace.stickerlab.ui.common.AppIcons
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.Folds
 import com.subspace.stickerlab.ui.common.LabTracks
+import com.subspace.stickerlab.ui.common.MenuExtras
 import com.subspace.stickerlab.ui.common.Tracks
 
 /*
  * The parts of a value's panel ([VarPropertyPanel]): the link's state in its header, its actions, and for a number
- * the three modes ([ValueMode]) that set it, each with its own rows.
+ * three boxes: the value, its random values, its curve. Of each box, any part can also show in the menus ([MenuParts]).
  */
 
 internal val RANDOM_TINT = Color(0xFFD9608F)
 internal val CURVE_TINT = Color(0xFF9466E8)
 private val LINK_TINT = Color(0xFF2FA79A)
 
-private fun tintOf(m: ValueMode) = when (m) { ValueMode.VALUE -> TIMES_TINT; ValueMode.RANDOM -> RANDOM_TINT; ValueMode.CURVE -> CURVE_TINT }
+/** What also shows in the menus: yellow. */
+internal val MENU_TINT = Color(0xFFFFC857)
+private val LOW_TINT = Color(0xFF4F86EE)
+private val HIGH_TINT = Color(0xFFE5534B)
 
 /** Remembered: the link's settings show, right under the header. */
 internal const val LINKS_OPEN = "pp/links"
@@ -139,7 +155,7 @@ internal fun ValueActions(path: String, doc: AnimDoc, vm: EditorViewModel, entri
         }
         if (Props.type(path) == Props.Type.NUMBER) {
             val spec = Props.spec(doc, path)
-            val changed = spec != null && Props.number(doc, path) != spec.default || Drivers.mode(doc, path) != ValueMode.VALUE
+            val changed = spec != null && Props.number(doc, path) != spec.default || Drivers.randomOn(doc, path) || Drivers.curveOn(doc, path)
             ActionGroup(DANGER, 1f) { ActionIcon(Icons.Filled.RestartAlt, "Reset: its default, no curve, no random", cardInk(DANGER), enabled = changed) { vm.resetValue(path) } }
         }
     }
@@ -164,39 +180,157 @@ private fun RowScope.ActionIcon(icon: ImageVector, says: String, tint: Color, en
     contentAlignment = Alignment.Center,
 ) { Icon(icon, null, Modifier.size(20.dp), tint = tint.copy(alpha = if (enabled) 1f else 0.3f)) }
 
-/** The number at [path] (a decimal or a whole one, [spec]): which of the modes sets it, and that one's rows. */
+/** The number at [path] (a decimal or a whole one, [spec]) in boxes: what its slider says, random values, a curve. */
 @Composable
-internal fun ValueModes(path: String, now: Float, spec: ParamSpec, doc: AnimDoc, vm: EditorViewModel) {
-    val modes = Drivers.drivable(doc, path)
-    val mode = if (modes) Drivers.mode(doc, path) else ValueMode.VALUE
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        if (modes) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            val line = MaterialTheme.colorScheme.outlineVariant; val c = MaterialTheme.colorScheme
-            for (m in ValueMode.entries) {
-                val on = m == mode; val tint = tintOf(m); val ink = if (on) cardInk(tint) else c.onSurface
-                Row(
-                    Modifier.weight(1f).height(32.dp).drawBehind {
-                        val h = (if (on) 3.dp else 1.dp).toPx(); val more = 4.dp.toPx()
-                        drawRect(if (on) tint else line, Offset(0f, size.height - h), Size(size.width + if (on) 0f else more, h))
-                    }.clickable { if (!on) vm.setValueMode(path, m) }.semantics { contentDescription = "Mode " + m.label + if (on) " on" else "" },
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                ) {
-                    Icon(when (m) { ValueMode.VALUE -> Icons.Filled.Tune; ValueMode.RANDOM -> Icons.Filled.Casino; ValueMode.CURVE -> AppIcons.Wave }, null, Modifier.size(14.dp), tint = ink)
-                    Text(m.label, fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = ink, maxLines = 1)
-                }
-            }
-            NumberHelp("Snap: the slider goes in multiples of the step.", modes = true)
+internal fun ValueBoxes(path: String, now: Float, spec: ParamSpec, doc: AnimDoc, vm: EditorViewModel) {
+    val moves = Drivers.drivable(doc, path)
+    val random = moves && Drivers.randomOn(doc, path); val curve = moves && Drivers.curveOn(doc, path)
+    val input = curve && Drivers.curve(doc, path)?.mode == DriveMode.INPUT
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PartBox("Value", AppIcons.SliderLine, TIMES_TINT, "pp/value", path, MenuParts.VALUE, doc, vm, help = moves) {
+            val f = spec.format ?: if (spec.kind == ParamKind.INT) "%.0f" else "%.2f"
+            ValueNumber(
+                "pp/number", path, spec, doc.ranges.lastOrNull { it.path == path }?.let { it.min to it.max }, doc, vm, help = !moves, below = true,
+                note = when {
+                    input -> "The curve takes its place (Curve › Input)."
+                    random -> "Random values take its place."
+                    else -> "Usual: " + f.format(spec.min) + " … " + f.format(spec.max) + " · default " + f.format(spec.default) + if (now < spec.min || now > spec.max) " · past the usual range" else ""
+                },
+            ) { r, live -> vm.setFieldRange(path, r?.first, r?.second, live) }
         }
-        when (mode) {
-            ValueMode.VALUE -> {
-                val f = spec.format ?: if (spec.kind == ParamKind.INT) "%.0f" else "%.2f"
-                ValueNumber(
-                    "pp/number", path, spec, doc.ranges.lastOrNull { it.path == path }?.let { it.min to it.max }, doc, vm, help = !modes, below = true,
-                    note = "Usual: " + f.format(spec.min) + " … " + f.format(spec.max) + " · default " + f.format(spec.default) + if (now < spec.min || now > spec.max) " · past the usual range" else "",
-                ) { r, live -> vm.setFieldRange(path, r?.first, r?.second, live) }
+        if (!moves) return@Column
+        PartBox("Random", Icons.Filled.Casino, RANDOM_TINT, "pp/random", path, randomParts(doc, path), doc, vm, random, { vm.switchDriver(path, random = true, on = it) }) { RandomBox(path, spec, doc, vm) }
+        PartBox("Curve", AppIcons.Wave, CURVE_TINT, "pp/curve", path, MenuParts.CURVE, doc, vm, curve, { vm.switchDriver(path, random = false, on = it) }) {
+            Drivers.curve(doc, path)?.let { CurveMode(path, it, random, spec, doc, vm); CurveLine(path, it, spec, doc, vm); CurveTimes(path, it, doc, vm) }
+        }
+    }
+}
+
+/** The parts the random values of [path] have: those of particles differ by particle, not over the loop. */
+private fun randomParts(doc: AnimDoc, path: String) = if (ownRandom(doc, path) != null || Drivers.random(doc, path) == null && Drivers.perParticle(doc, path) != null) listOf(MenuParts.ENDS, MenuParts.SPREAD) else MenuParts.RANDOM
+
+/** The random range every particle takes its own value of [path] from. */
+private fun ownRandom(doc: AnimDoc, path: String): Pair<Element, ParticleSpecs.Randomizer>? = Drivers.perParticle(doc, path)?.let { (el, key) -> ParticleSpecs.randomField(el, key)?.let { el to it } }
+
+/**
+ * What belongs together, in a box: its name (a tap folds it), which of its [parts] the menus show too, and if it can be off its switch
+ * ([onSwitch]): off, only this line is left.
+ */
+@Composable
+private fun PartBox(
+    name: String, icon: ImageVector, tint: Color, fold: String, path: String, parts: List<String>, doc: AnimDoc, vm: EditorViewModel, on: Boolean = true, onSwitch: ((Boolean) -> Unit)? = null, help: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(12.dp)
+    val open = on && Folds.isOpen(fold, true)
+    val ink = if (on) cardInk(tint) else c.onSurfaceVariant
+    Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, if (on) tint.copy(alpha = 0.6f) else c.outlineVariant, shape)) {
+        Row(Modifier.fillMaxWidth().height(36.dp).background(if (on) tint.copy(alpha = 0.16f) else Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).fillMaxHeight().clickable { if (on) Folds.set(fold, !open) else { Folds.set(fold, true); onSwitch?.invoke(true) } }.semantics { contentDescription = "$name settings" }.padding(start = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(icon, null, Modifier.size(16.dp), tint = ink)
+                Text(name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) c.onSurface else c.onSurfaceVariant, maxLines = 1)
+                if (on && !open) Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(16.dp), tint = c.onSurfaceVariant)
             }
-            ValueMode.RANDOM -> RandomRows(path, spec, doc, vm)
-            ValueMode.CURVE -> CurveRows(path, spec, doc, vm)
+            if (help) NumberHelp("Snap: the slider goes in multiples of the step.", modes = true)
+            MenuPartsBar(path, parts, doc, vm)
+            if (onSwitch != null) MiniSwitch(on, tint, "$name " + if (on) "on" else "off") { if (!on) Folds.set(fold, true); onSwitch(!on) } else Spacer(Modifier.width(6.dp))
+        }
+        if (open) Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) { content() }
+    }
+}
+
+@Composable
+private fun MiniSwitch(on: Boolean, tint: Color, says: String, onClick: () -> Unit) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Box(Modifier.width(50.dp).fillMaxHeight().clickable(onClick = onClick).semantics { contentDescription = says }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(32.dp, 18.dp)) {
+            val r = size.height / 2
+            drawRoundRect(if (on) tint else quiet.copy(alpha = 0.35f), cornerRadius = CornerRadius(r))
+            drawCircle(if (on) Color.White else quiet, r - 3.dp.toPx(), Offset(if (on) size.width - r else r, r))
+        }
+    }
+}
+
+/** What the icon of a part in the [MenuPartsBar] is and says. */
+private fun menuPart(part: String): Pair<ImageVector, String> = when (part) {
+    MenuParts.SLIDER -> AppIcons.SliderLine to "the slider"
+    MenuParts.RANGE -> Icons.Filled.SettingsEthernet to "the range"
+    MenuParts.SNAP -> AppIcons.Magnet to "the steps"
+    MenuParts.ENDS -> Icons.Filled.SettingsEthernet to "lowest and highest"
+    MenuParts.LINES -> AppIcons.TwoCurves to "the low and high curves"
+    MenuParts.SPREAD -> AppIcons.Spread to "the distribution"
+    MenuParts.PACE -> Icons.Filled.Schedule to "how many values, offset"
+    MenuParts.MODE -> Icons.Filled.Close to "multiply or input"
+    MenuParts.LINE -> AppIcons.Wave to "the curve"
+    else -> Icons.Filled.Schedule to "repeats, offset"
+}
+
+/** A box that shows all of [parts] in the menus (or none), and in brackets each of them: yellow = shown there. */
+@Composable
+private fun MenuPartsBar(path: String, parts: List<String>, doc: AnimDoc, vm: EditorViewModel) {
+    val c = MaterialTheme.colorScheme
+    val lit = if (c.surface.luminance() > 0.5f) Color(0xFFB07400) else MENU_TINT
+    val quiet = c.onSurfaceVariant.copy(alpha = 0.6f)
+    val shown = MenuParts.of(doc, path)
+    val all = shown.containsAll(parts); val some = parts.any { it in shown }
+    Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+        @Composable
+        fun key(icon: ImageVector, says: String, tint: Color, size: Int, onClick: () -> Unit) = Box(Modifier.width(27.dp).fillMaxHeight().clickable(onClick = onClick).semantics { contentDescription = says }, contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(size.dp), tint = tint)
+        }
+        key(AppIcons.MenuBox, IN_MENUS + (if (all) "all of it (shown)" else "all of it"), if (all) lit else if (some) lit.copy(alpha = 0.6f) else quiet, 18) { vm.setMenuParts(path, parts, !all) }
+        Row(
+            Modifier.fillMaxHeight().drawBehind {
+                val w = 1.5.dp.toPx(); val arm = 4.dp.toPx(); val y0 = 7.dp.toPx(); val y1 = size.height - y0
+                for (right in listOf(false, true)) {
+                    val x = if (right) size.width - w else 0f
+                    drawRect(c.outline, Offset(x, y0), Size(w, y1 - y0))
+                    for (y in floatArrayOf(y0, y1 - w)) drawRect(c.outline, Offset(if (right) size.width - arm else 0f, y), Size(arm, w))
+                }
+            }.padding(horizontal = 3.dp),
+        ) {
+            for (part in parts) { val (icon, says) = menuPart(part); val on = part in shown; key(icon, IN_MENUS + says + if (on) " (shown)" else "", if (on) lit else quiet, 16) { vm.setMenuParts(path, listOf(part), !on) } }
+        }
+    }
+}
+
+private const val IN_MENUS = "In the menus: "
+
+/** What the menus show with the slider of [path] (yellow in its boxes); null = only the slider. */
+internal fun menuExtras(doc: AnimDoc, path: String, vm: EditorViewModel): MenuExtras? {
+    val parts = doc.menuParts[path] ?: return null
+    if (Props.type(path) != Props.Type.NUMBER) return null
+    val spec = Props.spec(doc, path)?.takeIf { it.kind == ParamKind.FLOAT || it.kind == ParamKind.INT } ?: return null
+    val moves = Drivers.drivable(doc, path)
+    val random = if (moves && Drivers.randomOn(doc, path)) randomParts(doc, path).filter { it in parts } else emptyList()
+    val curve = if (moves && Drivers.curveOn(doc, path)) MenuParts.CURVE.filter { it in parts } else emptyList()
+    val value = listOf(MenuParts.RANGE, MenuParts.SNAP).filter { it in parts }
+    val slider = MenuParts.SLIDER in parts
+    if (value.isEmpty() && random.isEmpty() && curve.isEmpty()) return if (slider) null else MenuExtras(false, null)
+    return MenuExtras(slider) {
+        val line = MENU_TINT.copy(alpha = 0.7f)
+        Column(
+            Modifier.fillMaxWidth().drawBehind { drawRect(line, Offset(2.dp.toPx(), 0f), Size(2.dp.toPx(), size.height)) }.padding(start = 8.dp, bottom = 2.dp).semantics { contentDescription = "More of " + spec.label },
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (value.isNotEmpty()) ValueNumber("menu/$path", path, spec, doc.ranges.lastOrNull { it.path == path }?.let { it.min to it.max }, doc, vm, only = value) { r, live -> vm.setFieldRange(path, r?.first, r?.second, live) }
+            if (random.isNotEmpty()) {
+                if (MenuParts.ENDS in random) RandomEnds(path, spec, doc, vm, menu = true)
+                Drivers.random(doc, path)?.takeIf { ownRandom(doc, path) == null }?.let { dr ->
+                    if (MenuParts.LINES in random) RandomLines(path, dr, doc, vm, spread = false)
+                    if (MenuParts.SPREAD in random) SpreadPicker(dr.dist, { p, live -> vm.updateDriver(path, live, random = true) { it.copy(dist = p) } }, vm::commit)
+                    if (MenuParts.PACE in random) RandomPace(path, dr, vm)
+                }
+                ownRandom(doc, path)?.takeIf { MenuParts.SPREAD in random }?.let { (el, rz) -> OwnSpread(el, rz, vm) }
+            }
+            Drivers.curve(doc, path)?.takeIf { curve.isNotEmpty() }?.let { dr ->
+                if (MenuParts.MODE in curve) CurveMode(path, dr, Drivers.randomOn(doc, path), spec, doc, vm)
+                if (MenuParts.LINE in curve) CurveLine(path, dr, spec, doc, vm)
+                if (MenuParts.TIMES in curve) CurveTimes(path, dr, doc, vm)
+            }
         }
     }
 }
@@ -210,141 +344,264 @@ private fun loopTime(doc: AnimDoc, vm: EditorViewModel): Float {
 
 /** Random: between which two values, how it gets from one to the next, the course of it. Of a particle setting: every particle its own. */
 @Composable
-private fun RandomRows(path: String, spec: ParamSpec, doc: AnimDoc, vm: EditorViewModel) {
-    val particle = Drivers.perParticle(doc, path)
-    val dr = Drivers.of(doc, path)
-    val rz = particle?.let { (el, key) -> com.subspace.stickerlab.data.ParticleSpecs.randomField(el, key) }
-    if (rz == null && dr == null) return
-    val (a, b) = if (rz != null) rz.range(particle.first) else dr!!.lo to dr.hi
+private fun RandomBox(path: String, spec: ParamSpec, doc: AnimDoc, vm: EditorViewModel) {
+    RandomEnds(path, spec, doc, vm)
+    ownRandom(doc, path)?.let { (el, rz) -> OwnSpread(el, rz, vm); return }
+    val dr = Drivers.random(doc, path) ?: return
+    if (!Folds.isOpen(RANDOM_GRAPH, true)) return
+    if (spec.track == TrackHint.ANGLE) AngleDial(
+        "Range", Modifier.size(104.dp), Props.number(doc, path), from = minOf(dr.lo, dr.hi), to = maxOf(dr.lo, dr.hi), onDone = vm::commit,
+        onRange = { x, y -> vm.updateDriver(path, true, random = true) { it.copy(lo = x, hi = y) } },
+    )
+    RandomLines(path, dr, doc, vm, spread = true)
+    RandomPace(path, dr, vm)
+}
+
+private const val RANDOM_GRAPH = "pp/random/curve"
+
+/** The lowest and the highest random value; [menu]: only the slider over the whole width and its buttons, for under a value's slider in a menu. */
+@Composable
+private fun RandomEnds(path: String, spec: ParamSpec, doc: AnimDoc, vm: EditorViewModel, menu: Boolean = false) {
+    val own = ownRandom(doc, path)
+    val dr = Drivers.random(doc, path)
+    if (own == null && dr == null) return
+    val (a, b) = if (own != null) own.second.range(own.first) else dr!!.lo to dr.hi
     val lo = minOf(a, b); val hi = maxOf(a, b)
     val int = spec.kind == ParamKind.INT || path in doc.wholes
     val wholeKey = "range/$path/whole"
     val whole = int || Folds.isOpen(wholeKey, false)
-    fun set(live: Boolean, f: (ValueDriver) -> ValueDriver) = vm.updateDriver(path, live, f)
+    fun set(live: Boolean, f: (ValueDriver) -> ValueDriver) = vm.updateDriver(path, live, random = true, f = f)
     fun ends(x: Float, y: Float, live: Boolean = true) {
         fun r(v: Float) = if (whole) Math.round(v).toFloat() else v
         val p = r(minOf(x, y)); val q = r(maxOf(x, y))
-        if (rz != null) {
-            val f: (AnimDoc) -> AnimDoc = { d -> d.updateElement(particle.first.id) { it.copy(particles = it.particles + (rz.loKey to p.coerceIn(rz.min, rz.max)) + (rz.hiKey to q.coerceIn(rz.min, rz.max))) } }
+        if (own != null) {
+            val (el, rz) = own
+            val f: (AnimDoc) -> AnimDoc = { d -> d.updateElement(el.id) { it.copy(particles = it.particles + (rz.loKey to p.coerceIn(rz.min, rz.max)) + (rz.hiKey to q.coerceIn(rz.min, rz.max))) } }
             if (live) vm.update(f) else vm.edit(f)
         } else set(live) { it.copy(lo = p, hi = q) }
     }
+    // the whole range of the setting; a value past it: room for it
+    val bounds = minOf(spec.min, lo)..maxOf(spec.max, hi)
+    val scale: (Float) -> Unit = { k -> val m = (lo + hi) / 2f; ends(m - (m - lo) * k, m + (hi - m) * k, false) }
+    // (around the value of the slider again)
+    val usual: () -> Unit = { Drivers.randomAround(doc, path).let { ends(it.lo, it.hi, false) } }
+    if (menu) {
+        TwoEndSlider(lo, hi, bounds, RANDOM_TINT, Modifier.fillMaxWidth(), {}, { x, y -> ends(x, y) }, vm::commit)
+        RangeLine("Lowest" to "Highest", RANDOM_TINT, lo, hi, whole, { x, y -> ends(x, y, false) }, scale, usual, { x, high -> if (high) ends(lo, maxOf(x, lo)) else ends(minOf(x, hi), hi) }, vm::commit)
+        return
+    }
     val fine = Folds.isOpen("pp/random/fine", false)
-    val curve = Folds.isOpen("pp/random/curve", true)
+    val graph = Folds.isOpen(RANDOM_GRAPH, true)
     /** The end the wheel moves: the one touched last. */
     var high by remember(path) { mutableStateOf(true) }
     val t = loopTime(doc, vm)
     Column {
-        SwitchRow(fine, { Folds.set("pp/random/fine", !fine) }, if (rz == null) curve else null, RANDOM_TINT, { Folds.set("pp/random/curve", !curve) }) {
-            if (rz != null) Text("Every particle gets a value of its own.", Modifier.weight(1f).padding(start = 4.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else if (dr != null) {
-                Joined(Modifier.weight(1f)) {
-                    for (s in listOf(CurveShape.SMOOTH, CurveShape.LINEAR, CurveShape.STEPS)) {
-                        val label = if (s == CurveShape.STEPS) "Jumps" else s.label
-                        Cell(label, null, RANDOM_TINT, dr.shape == s, says = label, quiet = true) { set(false) { it.copy(shape = s) } }
-                    }
-                }
-                Joined(Modifier.width(34.dp)) {
-                    Box(Modifier.weight(1f).fillMaxHeight().background(RANDOM_TINT.copy(alpha = 0.13f)).clickable { set(false) { it.copy(seed = (it.seed + 1) % 1000) } }.semantics { contentDescription = "New random values" }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Casino, null, Modifier.size(16.dp), tint = cardInk(RANDOM_TINT))
-                    }
+        SwitchRow(fine, { Folds.set("pp/random/fine", !fine) }, if (own == null) graph else null, RANDOM_TINT, { Folds.set(RANDOM_GRAPH, !graph) }) {
+            if (own != null) Text("Every particle gets a value of its own.", Modifier.weight(1f).padding(start = 4.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else if (dr != null) Joined(Modifier.weight(1f)) {
+                for (s in listOf(CurveShape.SMOOTH, CurveShape.LINEAR, CurveShape.STEPS)) {
+                    val label = if (s == CurveShape.STEPS) "Jumps" else s.label
+                    Cell(label, null, RANDOM_TINT, dr.shape == s, says = label, quiet = true) { set(false) { it.copy(shape = s) } }
                 }
             }
         }
-        // the whole range of the setting; a value past it: room for it
-        val bounds = minOf(spec.min, lo)..maxOf(spec.max, hi)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             NumberField("Lowest", lo, whole, RANDOM_TINT, 58.dp, grip = true, span = bounds.endInclusive - bounds.start, left = true, flat = true, bracket = true, onDrag = { high = false; ends(minOf(it, hi), hi) }, onDone = vm::commit) { ends(it, maxOf(hi, it), false) }
             if (fine) FineSlider(if (high) hi else lo, bounds, { v -> if (high) ends(lo, maxOf(lo, v)) else ends(minOf(hi, v), hi) }, vm::commit, Modifier.weight(1f))
             else TwoEndSlider(lo, hi, bounds, RANDOM_TINT, Modifier.weight(1f), { high = it }, { x, y -> ends(x, y) }, vm::commit)
             NumberField("Highest", hi, whole, RANDOM_TINT, 58.dp, grip = true, span = bounds.endInclusive - bounds.start, left = false, flat = true, bracket = true, onDrag = { high = true; ends(lo, maxOf(it, lo)) }, onDone = vm::commit) { ends(minOf(lo, it), it, false) }
-            ValueBox(if (dr != null && rz == null) doc.wholeAt(path, dr.random(t)) else (lo + hi) / 2f, int, RANDOM_TINT, true, null)
+            ValueBox(if (dr != null && own == null) doc.wholeAt(path, dr.random(t)) else (lo + hi) / 2f, int, RANDOM_TINT, true, null)
         }
-        RangeButtons(
-            58.dp, RANDOM_TINT, lo, hi, whole, { x, y -> ends(x, y, false) }, { k -> val m = (lo + hi) / 2f; ends(m - (m - lo) * k, m + (hi - m) * k, false) },
-            // (around the value of the slider again)
-            { Drivers.randomAround(doc, path).let { ends(it.lo, it.hi, false) } }, if (int) null else ({ Folds.set(wholeKey, !whole) }),
-        ) { WholeTab(int, if (spec.kind == ParamKind.INT || rz != null) null else ({ vm.setWhole(path, path !in doc.wholes) })) }
-    }
-    if (rz != null || dr == null || !curve) return
-    if (spec.track == TrackHint.ANGLE) AngleDial("Range", Modifier.size(104.dp), Props.number(doc, path), from = lo, to = hi, onDone = vm::commit, onRange = { x, y -> set(true) { it.copy(lo = x, hi = y) } })
-    RandomGraph(dr, t)
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.weight(1f)) { CompactSlider("New values", dr.values.toFloat(), 2f..32f, 8f, { v -> set(true) { it.copy(values = Math.round(v)) } }, vm::commit, "%.0f / loop", track = LabTracks.Speed, whole = true) }
-        Box(Modifier.weight(1f)) { CompactSlider("Offset", dr.offset, 0f..1f, 0f, { v -> set(true) { it.copy(offset = v) } }, vm::commit, "%.2f", track = Tracks.Plain) }
+        RangeButtons(58.dp, RANDOM_TINT, lo, hi, whole, { x, y -> ends(x, y, false) }, scale, usual, if (int) null else ({ Folds.set(wholeKey, !whole) })) {
+            WholeTab(int, if (spec.kind == ParamKind.INT || own != null) null else ({ vm.setWhole(path, path !in doc.wholes) }))
+        }
     }
 }
 
-/** The random values over the loop, and where it is now ([t]). */
+/** How many values the loop has, and where it begins. */
 @Composable
-private fun RandomGraph(dr: ValueDriver, t: Float) {
-    val grid = MaterialTheme.colorScheme.outlineVariant; val now = MaterialTheme.colorScheme.onSurface; val shape = RoundedCornerShape(9.dp)
-    Canvas(Modifier.fillMaxWidth().height(84.dp).clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, grid, shape).semantics { contentDescription = "Random values over the loop" }) {
-        val span = (dr.hi - dr.lo).let { if (kotlin.math.abs(it) < 1e-6f) 1f else it }; val edge = 7.dp.toPx(); val tall = size.height - 2 * edge
-        for (g in 0..2) drawLine(grid, Offset(0f, edge + tall * g / 2f), Offset(size.width, edge + tall * g / 2f), 1f)
-        for (g in 1..3) drawLine(grid, Offset(size.width * g / 4f, 0f), Offset(size.width * g / 4f, size.height), 1f)
-        val p = Path()
-        for (i in 0..200) { val u = i / 200f; val y = edge + tall * (1f - (dr.random(u.coerceAtMost(0.9999f)) - dr.lo) / span); if (i == 0) p.moveTo(0f, y) else p.lineTo(u * size.width, y) }
-        drawPath(p, RANDOM_TINT, style = Stroke(2.dp.toPx()))
-        drawLine(now, Offset(t * size.width, 0f), Offset(t * size.width, size.height), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
-    }
+private fun RandomPace(path: String, dr: ValueDriver, vm: EditorViewModel) = Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    fun set(f: (ValueDriver) -> ValueDriver) = vm.updateDriver(path, true, random = true, f = f)
+    Box(Modifier.weight(1f)) { CompactSlider("New values", dr.values.toFloat(), 2f..32f, 8f, { v -> set { it.copy(values = Math.round(v)) } }, vm::commit, "%.0f / loop", track = LabTracks.Speed, whole = true) }
+    Box(Modifier.weight(1f)) { CompactSlider("Offset", dr.offset, 0f..1f, 0f, { v -> set { it.copy(offset = v) } }, vm::commit, "%.2f", track = Tracks.Plain) }
 }
 
 /**
- * Curve: it multiplies the slider's value or takes its place ([DriveMode]); the slider and the value stay on top. The curve is its own or a
- * global one, shared by every value curve that uses it.
+ * The lowest and the highest random value over the loop, each a curve to draw, with the values between them; the darker, the more of them come
+ * there. [spread]: at the right how they lie now, and how they spread can be picked too ([SpreadPicker]).
  */
 @Composable
-private fun CurveRows(path: String, spec: ParamSpec, doc: AnimDoc, vm: EditorViewModel) {
-    val dr0 = Drivers.of(doc, path) ?: return
-    val global = Variables.of(doc, dr0.variable)?.takeIf { it.type == VarType.CURVE }
-    val dr = dr0.resolved(doc)
+private fun RandomLines(path: String, dr: ValueDriver, doc: AnimDoc, vm: EditorViewModel, spread: Boolean) {
+    var sel by remember(path) { mutableStateOf(1) }
     val t = loopTime(doc, vm)
-    fun set(live: Boolean, f: (ValueDriver) -> ValueDriver) = vm.updateDriver(path, live, f)
-    val times = dr.mode == DriveMode.MULTIPLY
-    val fine = Folds.isOpen("pp/curve/fine", false)
-    val open = Folds.isOpen("pp/curve", true)
-    val int = spec.kind == ParamKind.INT || path in doc.wholes
-    val own = doc.ranges.lastOrNull { it.path == path }
-    val lo = own?.let { minOf(it.min, it.max) } ?: spec.min; val hi = (own?.let { maxOf(it.min, it.max) } ?: spec.max).let { if (it <= lo) lo + 1f else it }
-    val base = Props.number(doc, path) ?: spec.default
-    val shown = doc.wholeAt(path, if (times) base * dr.curve(t) * dr.gain else spec.min + dr.curve(t) * (spec.max - spec.min))
-    fun fit(x: Float) = if (int) Math.round(x).toFloat() else x
-    Column {
-        SwitchRow(fine, { Folds.set("pp/curve/fine", !fine) }, open, CURVE_TINT, { Folds.set("pp/curve", !open) }) {
-            Joined(Modifier.weight(1.7f)) {
-                Cell("× Multiply", null, CURVE_TINT, times, says = "Multiply", quiet = true) { set(false) { it.copy(mode = DriveMode.MULTIPLY) } }
-                Cell("→ Input", null, CURVE_TINT, !times, says = "Input", quiet = true) { set(false) { it.copy(mode = DriveMode.INPUT) } }
+    fun set(live: Boolean, f: (ValueDriver) -> ValueDriver) = vm.updateDriver(path, live, random = true, f = f)
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Joined(Modifier.weight(1f)) {
+            Cell("Low", null, LOW_TINT, sel == 0, says = "Low curve", quiet = true) { sel = 0 }
+            Cell("High", null, HIGH_TINT, sel == 1, says = "High curve", quiet = true) { sel = 1 }
+            if (spread) Cell("Distribution", null, RANDOM_TINT, sel == 2, says = "Distribution", quiet = true, weight = 1.3f) { sel = 2 }
+        }
+        Joined(Modifier.width(34.dp)) {
+            Box(Modifier.weight(1f).fillMaxHeight().background(RANDOM_TINT.copy(alpha = 0.13f)).clickable { set(false) { it.copy(seed = (it.seed + 1) % 1000) } }.semantics { contentDescription = "New random values" }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Casino, null, Modifier.size(16.dp), tint = cardInk(RANDOM_TINT))
             }
-            if (times) Box(Modifier.weight(1.2f)) { CompactSlider("Gain", dr.gain, 0f..4f, 1f, { v -> set(true) { it.copy(gain = v) } }, vm::commit, "×%.2f", track = LabTracks.Speed) }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            fun range(a: Float, b: Float) = vm.setFieldRange(path, a, b)
-            NumberField("Min", lo, int, null, 40.dp, left = true, bracket = true) { range(it, maxOf(hi, it)) }
-            val change: (Float) -> Unit = { x -> vm.update { Props.setNumber(it, path, fit(x)) } }
-            if (times && fine) FineSlider(base, lo..hi, change, vm::commit, Modifier.weight(1f))
-            else VarSlider(if (times) base else shown, lo..hi, if (times) TIMES_TINT else MaterialTheme.colorScheme.outline, null, false, spec.default, Modifier.weight(1f), change, vm::commit, live = times)
-            NumberField("Max", hi, int, null, 40.dp, left = false, bracket = true) { range(minOf(lo, it), it) }
-            ValueBox(if (times) base else shown, int, if (times) TIMES_TINT else CURVE_TINT, true, if (times) ({ x: Float -> vm.setNumber(path, x) }) else null)
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (times) "Now " + numberText(shown, int) + ": the value × the curve" else "The curve is the value; the slider's own waits.",
-                Modifier.weight(1f).padding(start = 4.dp), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            WholeTab(int, if (spec.kind == ParamKind.INT) null else ({ vm.setWhole(path, path !in doc.wholes) }))
         }
     }
-    if (open) CurveBody(path, dr, global, spec, base, t, doc, vm)
+    val shares = remember(dr.dist) { spreadOver(dr.dist.takeIf { it.size >= 2 }, 12) }
+    Row(Modifier.height(132.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        RandomGraph(dr, t, shares, if (sel < 2) sel == 1 else null, Modifier.weight(1f)) { pts, live -> set(live) { if (sel == 1) it.copy(high = pts) else it.copy(low = pts) } }
+        if (spread) SpreadHill(dr, t, shares, Modifier.width(48.dp).clickable { sel = 2 })
+    }
+    if (sel == 2 && spread) SpreadPicker(dr.dist, { p, live -> set(live) { it.copy(dist = p) } }, vm::commit)
+    else Text(
+        "Tap the picture to put a joint into the ${if (sel == 1) "high" else "low"} curve, drag it; dragged out of the picture it is gone.",
+        Modifier.padding(start = 4.dp), fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
-/** Whose curve it is, the curve, and its settings. */
+private val GRAPH_EDGE = 9.dp
+
 @Composable
-private fun CurveBody(path: String, dr: ValueDriver, global: com.subspace.stickerlab.data.GlobalVariable?, spec: ParamSpec, base: Float, t: Float, doc: AnimDoc, vm: EditorViewModel) {
-    // the curve itself (points, shape, repeats): the driver's own or the global's
-    fun set(live: Boolean, f: (ValueDriver) -> ValueDriver) = vm.updateDriver(path, live, f)
-    fun setCurve(live: Boolean, f: (ValueDriver) -> ValueDriver) =
-        if (global != null) vm.updateVariable(global.id, live) { v -> val n = f(dr); v.copy(points = n.points, shape = n.shape, repeats = n.repeats, loop = n.loop) } else set(live, f)
+private fun Modifier.plate(): Modifier { val shape = RoundedCornerShape(9.dp); return clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape) }
+
+/** The band of the random values of [dr] over the loop, and where it is now ([t]); [high]: which of its two curves is drawn on (null = neither). */
+@Composable
+private fun RandomGraph(dr: ValueDriver, t: Float, shares: FloatArray, high: Boolean?, modifier: Modifier, onPoints: (List<CurvePoint>, Boolean) -> Unit) {
+    val grid = MaterialTheme.colorScheme.outlineVariant; val ink = MaterialTheme.colorScheme.onSurface
+    /** One that stays at its end: a joint there to take hold of. */
+    val points = when (high) { null -> emptyList(); true -> dr.high.ifEmpty { listOf(CurvePoint(0.5f, 1f)) }; false -> dr.low.ifEmpty { listOf(CurvePoint(0.5f, 0f)) } }
+    val cur by rememberUpdatedState(points); val change by rememberUpdatedState(onPoints)
+    val edge = with(LocalDensity.current) { GRAPH_EDGE.toPx() }; val hit = with(LocalDensity.current) { 26.dp.toPx() }
+    Canvas(
+        modifier.fillMaxHeight().plate().semantics { contentDescription = "Random values over the loop" }
+            .then(if (high == null) Modifier else Modifier.pointerInput(high) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(); down.consume()
+                    fun at(o: Offset) = CurvePoint((o.x / size.width).coerceIn(0f, 0.995f), (1f - (o.y - edge) / (size.height - 2 * edge)).coerceIn(0f, 1f))
+                    fun far(p: CurvePoint) = (Offset(p.x * size.width, edge + (1f - p.y) * (size.height - 2 * edge)) - down.position).getDistance()
+                    // the joint under the finger, or a new one there
+                    var work = cur; var i = work.indices.minByOrNull { far(work[it]) } ?: -1
+                    if (i < 0 || far(work[i]) > hit) { if (work.size >= 12) return@awaitEachGesture; work = work + at(down.position); i = work.lastIndex; change(work.sortedBy { it.x }, true) }
+                    var out = false; var moved = work !== cur
+                    while (true) {
+                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        ch.consume()
+                        if (!ch.pressed) break
+                        if (ch.position == ch.previousPosition) continue
+                        moved = true
+                        out = ch.position.y < -hit || ch.position.y > size.height + hit
+                        work = work.mapIndexed { k, p -> if (k == i) at(ch.position) else p }
+                        change(work.filterIndexed { k, _ -> k != i || !out }.sortedBy { it.x }, true)
+                    }
+                    if (moved) change(work.filterIndexed { k, _ -> k != i || !out }.sortedBy { it.x }, false)
+                }
+            }),
+    ) {
+        val span = (dr.hi - dr.lo).let { if (kotlin.math.abs(it) < 1e-6f) 1f else it }; val tall = size.height - 2 * edge
+        fun y(v: Float) = edge + tall * (1f - (v - dr.lo) / span)
+        for (g in 0..2) drawLine(grid, Offset(0f, edge + tall * g / 2f), Offset(size.width, edge + tall * g / 2f), 1f)
+        val n = 80
+        val low = FloatArray(n + 1) { y(dr.lowAt(it / n.toFloat())) }; val top = FloatArray(n + 1) { y(dr.highAt(it / n.toFloat())) }
+        // the band in strips from the low to the high curve
+        for (k in shares.indices) {
+            val a = k / shares.size.toFloat(); val b = (k + 1f) / shares.size
+            val strip = Path()
+            for (i in 0..n) { val x = i / n.toFloat() * size.width; val yy = low[i] + (top[i] - low[i]) * b; if (i == 0) strip.moveTo(x, yy) else strip.lineTo(x, yy) }
+            for (i in n downTo 0) strip.lineTo(i / n.toFloat() * size.width, low[i] + (top[i] - low[i]) * a)
+            strip.close(); drawPath(strip, RANDOM_TINT.copy(alpha = 0.05f + 0.45f * shares[k]))
+        }
+        fun line(v: (Int) -> Float, steps: Int, c: Color, w: Float) { val p = Path(); for (i in 0..steps) { val x = i / steps.toFloat() * size.width; if (i == 0) p.moveTo(x, v(i)) else p.lineTo(x, v(i)) }; drawPath(p, c, style = Stroke(w)) }
+        line({ y(dr.random((it / 200f).coerceAtMost(0.9999f))) }, 200, ink, 1.6.dp.toPx())
+        line({ low[it] }, n, LOW_TINT, (if (high == false) 2.6 else 1.4).dp.toPx())
+        line({ top[it] }, n, HIGH_TINT, (if (high == true) 2.6 else 1.4).dp.toPx())
+        for (p in points) drawJoint(Offset(p.x * size.width, edge + (1f - p.y) * tall))
+        drawLine(ink, Offset(t * size.width, 0f), Offset(t * size.width, size.height), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
+    }
+}
+
+/** Beside the band, on its height: how the values lie between the lowest and the highest at [t]: the wider, the more come there. */
+@Composable
+private fun SpreadHill(dr: ValueDriver, t: Float, shares: FloatArray, modifier: Modifier) = Canvas(modifier.fillMaxHeight().plate().semantics { contentDescription = "How the values lie now" }) {
+    val span = (dr.hi - dr.lo).let { if (kotlin.math.abs(it) < 1e-6f) 1f else it }; val edge = GRAPH_EDGE.toPx(); val tall = size.height - 2 * edge
+    fun y(v: Float) = edge + tall * (1f - (v - dr.lo) / span)
+    val a = y(dr.lowAt(t)); val b = y(dr.highAt(t))
+    val hill = Path().apply {
+        moveTo(0f, a)
+        for (k in shares.indices) lineTo((shares[k] * 0.85f + 0.03f) * size.width, a + (b - a) * (k + 0.5f) / shares.size)
+        lineTo(0f, b); close()
+    }
+    drawPath(hill, RANDOM_TINT.copy(alpha = 0.4f)); drawPath(hill, RANDOM_TINT, style = Stroke(1.5.dp.toPx()))
+    drawLine(LOW_TINT, Offset(0f, a), Offset(size.width, a), 1.4.dp.toPx()); drawLine(HIGH_TINT, Offset(0f, b), Offset(size.width, b), 1.4.dp.toPx())
+}
+
+/** Which values of the range come more often: ready ones, and a curve to draw by hand. */
+@Composable
+private fun SpreadPicker(dist: List<CurvePoint>, onDist: (List<CurvePoint>, Boolean) -> Unit, commit: () -> Unit) {
+    val even = ParticleSpecs.DISTRIBUTIONS[0].second
+    val now = dist.takeIf { it.size >= 2 } ?: even
+    val at = ParticleSpecs.DISTRIBUTIONS.indexOfFirst { it.second == now }
+    val drawn = at < 0 || Folds.isOpen("pp/spread/own", false)
+    val ink = cardInk(RANDOM_TINT)
+    Joined(Modifier.fillMaxWidth(), 44.dp) {
+        @Composable
+        fun cell(name: String, pts: List<CurvePoint>, on: Boolean, onClick: () -> Unit) = Column(
+            Modifier.weight(1f).fillMaxHeight().background(if (on) RANDOM_TINT.copy(alpha = 0.3f) else Color.Transparent).clickable(onClick = onClick).semantics { contentDescription = "Distribution: $name" },
+            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Canvas(Modifier.size(34.dp, 24.dp)) { distribution(pts, ink) }
+            Text(name, fontSize = 8.sp, lineHeight = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+        }
+        ParticleSpecs.DISTRIBUTIONS.forEachIndexed { i, (name, pts) -> cell(name, pts, !drawn && i == at) { Folds.set("pp/spread/own", false); onDist(if (i == 0) emptyList() else pts, false) } }
+        cell("Own", now, drawn) { Folds.set("pp/spread/own", true) }
+    }
+    if (drawn) DistributionGraph(now, onDist, commit)
+}
+
+/** [SpreadPicker] of a random particle setting. */
+@Composable
+private fun OwnSpread(el: Element, rz: ParticleSpecs.Randomizer, vm: EditorViewModel) = SpreadPicker(el.particleDist[rz.key].orEmpty(), { p, live ->
+    val f: (AnimDoc) -> AnimDoc = { d -> d.updateElement(el.id) { it.copy(particleDist = if (p.isEmpty()) it.particleDist - rz.key else it.particleDist + (rz.key to p)) } }
+    if (live) vm.update(f) else vm.edit(f)
+}, vm::commit)
+
+/** What the curve does with the value ([DriveMode]): it multiplies it (or its random values, [random]) or takes its place. */
+@Composable
+private fun CurveMode(path: String, dr0: ValueDriver, random: Boolean, spec: ParamSpec, doc: AnimDoc, vm: EditorViewModel) {
+    val dr = dr0.resolved(doc); val t = loopTime(doc, vm)
+    fun set(live: Boolean, f: (ValueDriver) -> ValueDriver) = vm.updateDriver(path, live, f = f)
+    val times = dr.mode == DriveMode.MULTIPLY
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Joined(Modifier.weight(1.4f)) {
+            Cell("× Multiply", null, CURVE_TINT, times, says = "Multiply", quiet = true) { set(false) { it.copy(mode = DriveMode.MULTIPLY) } }
+            Cell("→ Input", null, CURVE_TINT, !times, says = "Input", quiet = true) { set(false) { it.copy(mode = DriveMode.INPUT) } }
+        }
+        if (times) Box(Modifier.weight(1.2f)) { CompactSlider("Gain", dr.gain, 0f..4f, 1f, { v -> set(true) { it.copy(gain = v) } }, vm::commit, "×%.2f", track = LabTracks.Speed) }
+    }
+    val by = dr.curve(t) * dr.gain; val int = spec.kind == ParamKind.INT || path in doc.wholes
+    val input = numberText(doc.wholeAt(path, spec.min + dr.curve(t) * (spec.max - spec.min)), int)
+    Text(
+        when {
+            times && random -> "Now ×" + "%.2f".format(by) + ": it scales the random values."
+            times -> "Now " + numberText(doc.wholeAt(path, (Props.number(doc, path) ?: spec.default) * by), int) + ": the value × the curve."
+            random -> "Now $input: the random values lie around it."
+            else -> "Now $input: the curve is the value, the slider's own waits."
+        },
+        Modifier.padding(start = 4.dp), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Changes the curve itself (points, shape, repeats): that of [dr0], or the global one it uses. */
+private fun setCurve(path: String, dr0: ValueDriver, doc: AnimDoc, vm: EditorViewModel, live: Boolean, f: (ValueDriver) -> ValueDriver) {
+    val global = Variables.of(doc, dr0.variable)?.takeIf { it.type == VarType.CURVE }
+    if (global != null) vm.updateVariable(global.id, live) { v -> val n = f(dr0.resolved(doc)); v.copy(points = n.points, shape = n.shape, repeats = n.repeats, loop = n.loop) } else vm.updateDriver(path, live, f = f)
+}
+
+/** Whose curve it is (its own, or a global one shared by every value curve that uses it), and the curve. */
+@Composable
+private fun CurveLine(path: String, dr0: ValueDriver, spec: ParamSpec, doc: AnimDoc, vm: EditorViewModel) {
+    val global = Variables.of(doc, dr0.variable)?.takeIf { it.type == VarType.CURVE }
+    val dr = dr0.resolved(doc); val t = loopTime(doc, vm)
+    fun set(live: Boolean, f: (ValueDriver) -> ValueDriver) = setCurve(path, dr0, doc, vm, live, f)
     var naming by remember(path) { mutableStateOf(false) }
     val curves = doc.variables.filter { it.type == VarType.CURVE }
     // (many globals: the bar goes on sideways)
@@ -358,8 +615,7 @@ private fun CurveBody(path: String, dr: ValueDriver, global: com.subspace.sticke
     }
     if (naming) NameAndCreate(Variables.freeName(doc, VarType.CURVE), "Make global") { name -> vm.driverToVariable(path, name); naming = false }
     if (global != null) Hint("\"${global.name}\" is shared: a change here changes every value curve that uses it.")
-    val times = dr.mode == DriveMode.MULTIPLY
-    val f = spec.format ?: "%.2f"
+    val times = dr.mode == DriveMode.MULTIPLY; val f = spec.format ?: "%.2f"; val base = Props.number(doc, path) ?: spec.default
     ValueCurveGraph(
         dr.points, dr.shape, dr.repeats, t - dr.offset, if (times) "×%.2f".format(dr.gain) else f.format(spec.max), if (times) "×0" else f.format(spec.min),
         keys = doc.markers,
@@ -367,17 +623,20 @@ private fun CurveBody(path: String, dr: ValueDriver, global: com.subspace.sticke
         // what the value is where the curve is at height c (0..1)
         valueText = { c -> f.format(if (times) base * c * dr.gain else spec.min + c * (spec.max - spec.min)) },
         onAddMarker = { vm.addMarker() }, onMarker = { id, on -> vm.updateMarker(id) { it.copy(on = on) } },
-        onShape = { s -> setCurve(false) { it.copy(shape = s) } }, loop = dr.loop, onLoop = { l -> setCurve(false) { it.copy(loop = l) } },
-    ) { pts, live -> setCurve(live) { it.copy(points = pts) } }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box {
-            var menu by remember { mutableStateOf(false) }
-            Joined(Modifier.width(86.dp)) { Cell("Presets", Icons.Filled.KeyboardArrowDown, CURVE_TINT, false, says = "Curve presets", quiet = true) { menu = true } }
-            DropdownMenu(menu, { menu = false }) {
-                for ((name, pts) in ValueDriver.PRESETS) DropdownMenuItem({ Text((if (dr.points == pts) "✓ " else "") + name, fontSize = 13.sp) }, { menu = false; setCurve(false) { it.copy(points = pts) } })
-            }
+        onShape = { s -> set(false) { it.copy(shape = s) } }, loop = dr.loop, onLoop = { l -> set(false) { it.copy(loop = l) } },
+    ) { pts, live -> set(live) { it.copy(points = pts) } }
+    Box {
+        var menu by remember { mutableStateOf(false) }
+        Joined(Modifier.width(86.dp)) { Cell("Presets", Icons.Filled.KeyboardArrowDown, CURVE_TINT, false, says = "Curve presets", quiet = true) { menu = true } }
+        DropdownMenu(menu, { menu = false }) {
+            for ((name, pts) in ValueDriver.PRESETS) DropdownMenuItem({ Text((if (dr.points == pts) "✓ " else "") + name, fontSize = 13.sp) }, { menu = false; set(false) { it.copy(points = pts) } })
         }
-        Box(Modifier.weight(1f)) { CompactSlider("Repeats", dr.repeats.toFloat(), 1f..8f, 1f, { v -> setCurve(true) { it.copy(repeats = Math.round(v)) } }, vm::commit, "%.0f×", track = Tracks.Plain, whole = true) }
-        Box(Modifier.weight(1f)) { CompactSlider("Offset", dr.offset, 0f..1f, 0f, { v -> set(true) { it.copy(offset = v) } }, vm::commit, "%.2f", track = Tracks.Plain) }
     }
+}
+
+/** How often the curve plays in the loop, and where it begins. */
+@Composable
+private fun CurveTimes(path: String, dr0: ValueDriver, doc: AnimDoc, vm: EditorViewModel) = Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Box(Modifier.weight(1f)) { CompactSlider("Repeats", dr0.resolved(doc).repeats.toFloat(), 1f..8f, 1f, { v -> setCurve(path, dr0, doc, vm, true) { it.copy(repeats = Math.round(v)) } }, vm::commit, "%.0f×", track = Tracks.Plain, whole = true) }
+    Box(Modifier.weight(1f)) { CompactSlider("Offset", dr0.offset, 0f..1f, 0f, { v -> vm.updateDriver(path, true) { it.copy(offset = v) } }, vm::commit, "%.2f", track = Tracks.Plain) }
 }

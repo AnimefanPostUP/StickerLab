@@ -688,6 +688,8 @@ data class AnimDoc(
     val steps: List<FieldStep> = emptyList(),
     /** Decimal values (property paths) held to whole numbers: their sliders, and what curves, random values and links make of them. */
     val wholes: List<String> = emptyList(),
+    /** By property path: which parts of a value's settings the menus show with its slider ([MenuParts]). */
+    val menuParts: Map<String, List<String>> = emptyMap(),
     /** Markers on moments of the loop (Timeline, curve editors), in no particular order. (Saved as "keyframes": older projects.) */
     @kotlinx.serialization.SerialName("keyframes") val markers: List<TimeMarker> = emptyList(),
     /**

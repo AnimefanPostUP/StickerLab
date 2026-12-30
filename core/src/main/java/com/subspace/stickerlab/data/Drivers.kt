@@ -55,19 +55,30 @@ data class ValueDriver(
     val hi: Float = 1f,
     val values: Int = 8,
     val seed: Int = 1,
-    /** The settings of the other kind (a curve's while this is random, or the other way round), kept for going back to it. */
-    val other: ValueDriver? = null,
+    /** Where the lowest and the highest random value are over the loop (0 = at [lo], 1 = at [hi]); empty = they stay at [lo] and [hi]. */
+    val low: List<CurvePoint> = emptyList(),
+    val high: List<CurvePoint> = emptyList(),
+    /** Which values of the range come more often, as the particles' ([ParticleSpecs.DISTRIBUTIONS]); empty = all alike. */
+    val dist: List<CurvePoint> = emptyList(),
 ) {
-    /** The random value (between [lo] and [hi]) at loop time [t]; the last one of the loop runs into the first. */
-    fun random(t: Float): Float = lo + (hi - lo) * eval(randomPoints(), shape, frac(t - offset))
+    /** The lowest random value there can be at loop time [t]. */
+    fun lowAt(t: Float): Float = if (low.isEmpty()) lo else lo + (hi - lo) * eval(low, CurveShape.SMOOTH, frac(t))
+
+    /** The highest. */
+    fun highAt(t: Float): Float = if (high.isEmpty()) hi else lo + (hi - lo) * eval(high, CurveShape.SMOOTH, frac(t))
+
+    /** The random value (between [lowAt] and [highAt]) at loop time [t]; the last one of the loop runs into the first. */
+    fun random(t: Float): Float { val a = lowAt(t); return a + (highAt(t) - a) * eval(randomPoints(), shape, frac(t - offset)) }
 
     private fun randomPoints(): List<CurvePoint> {
         val n = values.coerceIn(2, 64)
+        val spread = if (dist.size < 2) null else Curves.spline(dist.map { Curves.Pt(it.x, it.y) })
         return List(n) { i ->
             var h = i * 374761393 + seed * 668265263
             h = (h xor (h ushr 13)) * 1274126177
             h = h xor (h ushr 16)
-            CurvePoint(i / n.toFloat(), (h and 0xFFFFFF) / 16777215f)
+            val y = (h and 0xFFFFFF) / 16777215f
+            CurvePoint(i / n.toFloat(), if (spread == null) y else spread(y).coerceIn(0f, 1f))
         }
     }
 
@@ -128,9 +139,6 @@ data class ValueDriver(
     }
 }
 
-/** What sets a number: only its slider, random values over the loop (or for every particle), or a curve. */
-enum class ValueMode(val label: String) { VALUE("Value"), RANDOM("Random"), CURVE("Curve") }
-
 /** Some value is set by a curve or random values (one that is switched off sets nothing). */
 val AnimDoc.moves: Boolean get() = drivers.any { it.on }
 
@@ -142,28 +150,29 @@ object Drivers {
         return doc.element(Props.elementOf(path))?.let { it to key }
     }
 
-    fun mode(doc: AnimDoc, path: String): ValueMode {
-        perParticle(doc, path)?.let { (el, key) -> if (ParticleSpecs.randomField(el, key) != null) return ValueMode.RANDOM }
-        val dr = of(doc, path)?.takeIf { it.on } ?: return ValueMode.VALUE
-        return if (dr.mode == DriveMode.RANDOM) ValueMode.RANDOM else ValueMode.CURVE
-    }
+    /** The curve of the value at [path] (it may be switched off). */
+    fun curve(doc: AnimDoc, path: String): ValueDriver? = doc.drivers.firstOrNull { it.path == path && it.mode != DriveMode.RANDOM }
 
-    /** [doc] with the value at [path] set by [m]; the settings of what set it before are kept for going back. */
-    fun withMode(doc: AnimDoc, path: String, m: ValueMode): AnimDoc {
-        if (m == mode(doc, path)) return doc
-        val old = of(doc, path)
-        fun with(dr: ValueDriver?) = doc.copy(drivers = doc.drivers.filter { it.path != path } + listOfNotNull(dr))
-        val particle = perParticle(doc, path)
-        if (particle != null && (m == ValueMode.RANDOM || ParticleSpecs.randomField(particle.first, particle.second) != null)) {
-            // (its range goes with it: it is a setting of the particles themselves)
-            val d = doc.updateElement(particle.first.id) { ParticleSpecs.setRandom(it, particle.second, m == ValueMode.RANDOM) }
-            return if (m == ValueMode.RANDOM) d.copy(drivers = d.drivers.map { if (it.path == path) it.copy(on = false) else it }) else withMode(d, path, m)
+    /** Its random values over the loop. */
+    fun random(doc: AnimDoc, path: String): ValueDriver? = doc.drivers.firstOrNull { it.path == path && it.mode == DriveMode.RANDOM }
+
+    /** Random values set it: over the loop, or for every particle its own. */
+    fun randomOn(doc: AnimDoc, path: String): Boolean =
+        random(doc, path)?.on == true || perParticle(doc, path)?.let { (el, key) -> ParticleSpecs.randomField(el, key) != null } == true
+
+    fun curveOn(doc: AnimDoc, path: String): Boolean = curve(doc, path)?.on == true
+
+    /** [doc] with the random values ([random]) or the curve of the value at [path] switched on or off; what is off keeps its settings. */
+    fun switched(doc: AnimDoc, path: String, random: Boolean, on: Boolean): AnimDoc {
+        if (on == if (random) randomOn(doc, path) else curveOn(doc, path)) return doc
+        // (of a particle setting it is a range of the particles themselves)
+        if (random) perParticle(doc, path)?.let { (el, key) ->
+            val d = if (ParticleSpecs.randomField(el, key) != null || on) doc.updateElement(el.id) { ParticleSpecs.setRandom(it, key, on) } else doc
+            return d.copy(drivers = d.drivers.filter { it.path != path || it.mode != DriveMode.RANDOM })
         }
-        if (m == ValueMode.VALUE) return with(old?.copy(on = false))
-        val random = m == ValueMode.RANDOM
-        if (old != null && (old.mode == DriveMode.RANDOM) == random) return with(old.copy(on = true))
-        val next = old?.other?.copy(path = path, on = true) ?: if (random) randomAround(doc, path) else ValueDriver(path = path)
-        return with(next.copy(other = old?.copy(other = null)))
+        val old = if (random) random(doc, path) else curve(doc, path)
+        return if (old != null) doc.copy(drivers = doc.drivers.map { if (it === old) it.copy(on = on) else it })
+        else doc.copy(drivers = doc.drivers + if (random) randomAround(doc, path) else ValueDriver(path = path))
     }
 
     /** Random around what the value at [path] is now. */
@@ -185,11 +194,10 @@ object Drivers {
         return !(spec.kind == ParamKind.INT && spec.key == "speed") && spec.kind != ParamKind.BOOL && spec.kind != ParamKind.CHOICE
     }
 
-    fun of(doc: AnimDoc, path: String): ValueDriver? = doc.drivers.firstOrNull { it.path == path }
-
     /**
      * [doc] at loop time [t]: every driven value set from its curve (the slider values are the
-     * base), then the links run again so values linked to a driven one follow it. The result has
+     * base) or its random values; with both, a multiplying curve scales the random values and an [DriveMode.INPUT] one is
+     * the middle they lie around. Then the links run again so values linked to a driven one follow it. The result has
      * no drivers left (applying it again changes nothing).
      */
     fun apply(doc: AnimDoc, t: Float): AnimDoc {
@@ -223,20 +231,63 @@ object Drivers {
     private fun driven(doc: AnimDoc, t: Float): AnimDoc {
         var d = doc.copy(drivers = emptyList())
         var any = false
+        val done = HashSet<String>()
         for (dr in doc.drivers) {
             if (!dr.on || !Props.exists(doc, dr.path)) continue
-            val base = Props.number(doc, dr.path) ?: continue
-            val spec = Props.spec(doc, dr.path)
-            val c = dr.resolved(doc).curve(t)
-            val v = when (dr.mode) {
-                DriveMode.MULTIPLY -> base * c * dr.gain
-                DriveMode.RANDOM -> dr.random(t)
-                DriveMode.INPUT -> if (spec != null) spec.min + c * (spec.max - spec.min) else c
+            val path = dr.path
+            val base = Props.number(doc, path) ?: continue
+            if (!done.add(path)) continue
+            val spec = Props.spec(doc, path)
+            val random = doc.drivers.firstOrNull { it.on && it.path == path && it.mode == DriveMode.RANDOM }
+            val curve = doc.drivers.firstOrNull { it.on && it.path == path && it.mode != DriveMode.RANDOM }
+            val c = curve?.resolved(doc)?.curve(t) ?: 1f
+            val times = curve == null || curve.mode == DriveMode.MULTIPLY
+            val by = c * (curve?.gain ?: 1f)
+            val input = if (spec != null) spec.min + c * (spec.max - spec.min) else c
+            // every particle has its own random value: the curve moves the range they come from
+            val own = if (curve == null) null else perParticle(doc, path)?.let { (el, key) -> ParticleSpecs.randomField(el, key)?.let { el to it } }
+            if (own != null) {
+                val (el, rz) = own
+                val (a, b) = rz.range(el)
+                fun at(x: Float) = (if (times) x * by else input + x - (a + b) / 2f).coerceIn(rz.min, rz.max)
+                d = d.updateElement(el.id) { it.copy(particles = it.particles + (rz.loKey to at(a)) + (rz.hiKey to at(b))) }
+                any = true
+                continue
             }
-            d = Props.setNumber(d, dr.path, doc.wholeAt(dr.path, v))
+            val v = when {
+                random == null -> if (times) base * by else input
+                times -> random.random(t) * by
+                else -> (input + random.random(t) - (random.lo + random.hi) / 2f).let { x -> if (spec != null) x.coerceIn(minOf(spec.min, random.lo, random.hi), maxOf(spec.max, random.lo, random.hi)) else x }
+            }
+            d = Props.setNumber(d, path, doc.wholeAt(path, v))
             any = true
         }
         if (any && (d.links.isNotEmpty() || d.elements.any { it.linkedTo != null })) d = Links.apply(d)
         return d
+    }
+}
+
+/**
+ * The parts of a value's settings that also show in the menus, right under its slider there ([AnimDoc.menuParts]): those of the value
+ * itself, and of its random values and its curve while they are on.
+ */
+object MenuParts {
+    const val SLIDER = "slider"; const val RANGE = "range"; const val SNAP = "snap"
+    const val ENDS = "random.ends"; const val LINES = "random.lines"; const val SPREAD = "random.spread"; const val PACE = "random.pace"
+    const val MODE = "curve.mode"; const val LINE = "curve.line"; const val TIMES = "curve.times"
+
+    val VALUE = listOf(SLIDER, RANGE, SNAP)
+    val RANDOM = listOf(ENDS, LINES, SPREAD, PACE)
+    val CURVE = listOf(MODE, LINE, TIMES)
+    private val USUAL = listOf(SLIDER)
+
+    /** Those of the value at [path]; not set: only its slider. */
+    fun of(doc: AnimDoc, path: String): List<String> = doc.menuParts[path] ?: USUAL
+
+    /** [doc] with [parts] of [path] shown there, or no more. */
+    fun set(doc: AnimDoc, path: String, parts: List<String>, on: Boolean): AnimDoc {
+        val now = of(doc, path)
+        val next = if (on) now + (parts - now.toSet()) else now - parts.toSet()
+        return doc.copy(menuParts = if (next == USUAL) doc.menuParts - path else doc.menuParts + (path to next))
     }
 }

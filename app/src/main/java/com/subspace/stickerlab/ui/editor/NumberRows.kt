@@ -82,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -120,7 +121,7 @@ private val SMALL = 10.sp
 
 /** Variable [v]'s number. */
 @Composable
-internal fun VariableNumber(v: GlobalVariable, vm: EditorViewModel, line: Boolean = false, help: Boolean = true, below: Boolean = false) {
+internal fun VariableNumber(v: GlobalVariable, vm: EditorViewModel, line: Boolean = false, help: Boolean = true, below: Boolean = false, only: List<String>? = null) {
     val int = v.isWhole
     val lo = minOf(v.min, v.max)
     NumberRows(
@@ -136,7 +137,7 @@ internal fun VariableNumber(v: GlobalVariable, vm: EditorViewModel, line: Boolea
         } },
         // the range of the value it was made for or that follows it, else a new one's
         usual = vm.usualRange(v).let { (a, b) -> if (a == v.min && b == v.max) null else ({ vm.updateVariable(v.id) { it.copy(min = a, max = b) } }) }, line = line,
-        onWhole = if (v.type == VarType.INT) null else ({ vm.updateVariable(v.id) { x -> x.copy(whole = !x.whole).let { it.copy(value = it.number) } } }), help = help, below = below,
+        onWhole = if (v.type == VarType.INT) null else ({ vm.updateVariable(v.id) { x -> x.copy(whole = !x.whole).let { it.copy(value = it.number) } } }), help = help, below = below, only = only,
     )
 }
 
@@ -146,10 +147,10 @@ internal fun VariableNumber(v: GlobalVariable, vm: EditorViewModel, line: Boolea
  */
 @Composable
 internal fun ValueNumber(
-    key: String, path: String, spec: ParamSpec, own: Pair<Float, Float>?, doc: AnimDoc, vm: EditorViewModel, line: Boolean = false, help: Boolean = true, below: Boolean = false, note: String = "",
+    key: String, path: String, spec: ParamSpec, own: Pair<Float, Float>?, doc: AnimDoc, vm: EditorViewModel, line: Boolean = false, help: Boolean = true, below: Boolean = false, note: String = "", only: List<String>? = null,
     onRange: (Pair<Float, Float>?, Boolean) -> Unit,
 ) {
-    Variables.boundTo(doc, path)?.let { v -> VariableNumber(v, vm, line, help, below); if (!line) Hint("Of the global \"${v.name}\": all that follow it change too."); return }
+    Variables.boundTo(doc, path)?.let { v -> VariableNumber(v, vm, line, help, below, only); if (!line && only == null) Hint("Of the global \"${v.name}\": all that follow it change too."); return }
     val int = spec.kind == ParamKind.INT || path in doc.wholes
     val lo = own?.first ?: spec.min; val hi = own?.second ?: spec.max
     val step = if (doc.steps.any { it.path == path }) doc.stepOf(path) else null
@@ -160,7 +161,7 @@ internal fun ValueNumber(
         onValue = { x -> vm.update { Props.setNumber(it, path, fit(x)) } }, onTyped = { vm.setNumber(path, it) }, onCommit = vm::commit,
         onRange = { a, b, live -> onRange(a to b, live) }, onFree = { vm.toggleFreeSlide(path) }, onStep = { vm.setFieldStep(path, it, minOf(lo, hi), maxOf(lo, hi)) },
         usual = if (own == null) null else ({ onRange(null, false) }), line = line,
-        onWhole = if (spec.kind == ParamKind.INT) null else ({ vm.setWhole(path, path !in doc.wholes) }), help = help, below = below, note = note,
+        onWhole = if (spec.kind == ParamKind.INT) null else ({ vm.setWhole(path, path !in doc.wholes) }), help = help, below = below, note = note, only = only,
     )
 }
 
@@ -168,13 +169,13 @@ internal fun ValueNumber(
  * A number: its options, min | slider | max | value, then what each option that is on brings. [key]: where it is remembered which are open,
  * [wholeKey]: whether its range goes in whole numbers; [rest]: what a double tap on the slider sets; [step]: null = not in steps;
  * [usual]: sets its usual range again (null = it has it); [onWhole]: holds it to whole numbers or no more (null = it only is one);
- * [line]: only the slider and the value; [below]: the row under the value also shows without Range ([note] beside it).
+ * [line]: only the slider and the value; [only]: only these of its [com.subspace.stickerlab.data.MenuParts], for under its slider in a menu; [below]: the row under the value also shows without Range ([note] beside it).
  */
 @Composable
 private fun NumberRows(
     key: String, wholeKey: String, value: Float, min: Float, max: Float, int: Boolean, tint: Color, free: Boolean, step: Float?, rest: Float, says: String,
     onValue: (Float) -> Unit, onTyped: (Float) -> Unit, onCommit: () -> Unit, onRange: (Float, Float, Boolean) -> Unit, onFree: () -> Unit, onStep: (Float?) -> Unit,
-    usual: (() -> Unit)? = null, line: Boolean = false, onWhole: (() -> Unit)? = null, help: Boolean = true, below: Boolean = false, note: String = "",
+    usual: (() -> Unit)? = null, line: Boolean = false, onWhole: (() -> Unit)? = null, help: Boolean = true, below: Boolean = false, note: String = "", only: List<String>? = null,
 ) {
     Folds.Init()
     val lo = minOf(min, max); val hi = maxOf(min, max).let { if (it <= lo) lo + 1f else it }
@@ -191,6 +192,16 @@ private fun NumberRows(
             VarSlider(value, lo..hi, tint, step, free, rest, Modifier.weight(1f), onValue, onCommit)
             NumberField("Value", value, int, valueTint, width = 50.dp) { onTyped(it) }
         }
+        return
+    }
+    val gap = if (whole) 1f else (hi - lo) * 0.01f
+    val scale: (Float) -> Unit = { k -> if (lo < 0f && hi > 0f) range(lo * k, hi * k) else range(lo, lo + (hi - lo) * k) }
+    if (only != null) {
+        if (com.subspace.stickerlab.data.MenuParts.RANGE in only) RangeLine(
+            "Min" to "Max", RANGE_TINT, lo, hi, whole, { a, b -> range(a, b) }, scale, usual,
+            { x, high -> if (high) range(lo, maxOf(x, lo + gap), live = true) else range(minOf(x, hi - gap), hi, live = true) }, onCommit,
+        )
+        if (com.subspace.stickerlab.data.MenuParts.SNAP in only) SnapRow(step, int, off = true, onStep = onStep)
         return
     }
     val fineKey = "$key/fine"; val fine = Folds.isOpen(fineKey, false)
@@ -213,7 +224,6 @@ private fun NumberRows(
         val ends = if (ranging) 58.dp else 40.dp
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             // the two ends never pass each other while dragged
-            val gap = if (whole) 1f else (hi - lo) * 0.01f
             NumberField("Min", min, whole, if (ranging) RANGE_TINT else null, ends, grip = ranging, span = hi - lo, left = true, flat = ranging, bracket = true, onDrag = { range(minOf(it, hi - gap), hi, live = true) }, onDone = onCommit) { range(it, maxOf(max, it)) }
             if (fine) FineSlider(value, lo..hi, onValue, onCommit, Modifier.weight(1f))
             else VarSlider(value, lo..hi, tint, step, free, rest, Modifier.weight(1f), onValue, onCommit)
@@ -222,7 +232,7 @@ private fun NumberRows(
         }
         if (ranging) RangeButtons(
             ends, RANGE_TINT, lo, hi, whole, { a, b -> range(a, b) },
-            { k -> if (lo < 0f && hi > 0f) range(lo * k, hi * k) else range(lo, lo + (hi - lo) * k) }, usual, if (int) null else ({ Folds.set(wholeKey, !whole) }),
+            scale, usual, if (int) null else ({ Folds.set(wholeKey, !whole) }),
         ) { WholeTab(int, onWhole) }
         else if (below) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(note, Modifier.weight(1f).padding(start = 4.dp), fontSize = SMALL, lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -230,16 +240,20 @@ private fun NumberRows(
         }
     }
     told?.let { Text(it, fontSize = 10.sp, lineHeight = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clickable { told = null }) }
-    if (step != null) Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(ROUND)).background(SNAP_TINT.copy(alpha = 0.1f)).padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        fun step(x: Float) = onStep(if (int) Math.round(x).coerceAtLeast(1).toFloat() else x.coerceAtLeast(0.0001f))
-        Text("Step", fontSize = 10.sp, color = cardInk(SNAP_TINT))
-        NumberField("Step", step, int, SNAP_TINT, width = 42.dp) { step(it) }
-        Joined(Modifier.weight(1f), CARD_ROW) {
-            for (x in if (int) listOf(2f, 5f, 10f, 25f, 100f) else listOf(0.01f, 0.05f, 0.1f, 0.25f, 0.5f, 1f)) Cell(numberText(x, int), null, SNAP_TINT, step == x, says = "Step " + numberText(x, int)) { step(x) }
-        }
+    if (step != null) SnapRow(step, int, onStep = onStep)
+}
+
+/** The steps the slider goes in; [off]: a tap on the one that is set switches them off. */
+@Composable
+private fun SnapRow(step: Float?, int: Boolean, off: Boolean = false, onStep: (Float?) -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(ROUND)).background(SNAP_TINT.copy(alpha = 0.1f)).padding(4.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+) {
+    fun step(x: Float) = onStep(if (int) Math.round(x).coerceAtLeast(1).toFloat() else x.coerceAtLeast(0.0001f))
+    Text("Step", fontSize = 10.sp, color = cardInk(SNAP_TINT))
+    if (step != null) NumberField("Step", step, int, SNAP_TINT, width = 42.dp) { step(it) }
+    Joined(Modifier.weight(1f), CARD_ROW) {
+        for (x in if (int) listOf(2f, 5f, 10f, 25f, 100f) else listOf(0.01f, 0.05f, 0.1f, 0.25f, 0.5f, 1f)) Cell(numberText(x, int), null, SNAP_TINT, step == x, says = "Step " + numberText(x, int)) { if (off && step == x) onStep(null) else step(x) }
     }
 }
 
@@ -333,35 +347,68 @@ private fun RowScope.HangKey(label: String, says: String, c: Color, onHold: (() 
     Modifier.weight(1f).fillMaxHeight().combinedClickable(onClick = onClick, onLongClick = onHold).semantics { contentDescription = says }, contentAlignment = Alignment.Center,
 ) { Text(label, fontSize = SMALL, maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold, color = cardInk(c)) }
 
+/** [x] and [by] more, without the crumbs of adding decimals. */
+private fun plus(x: Float, by: Float) = java.math.BigDecimal(x.toString()).add(java.math.BigDecimal(by.toString())).toFloat()
+private fun small(x: Float) = numberText(x, false).removePrefix("0")
+private fun leastBy(whole: Boolean) = if (whole) 1f else 0.1f
+private fun moreBy(whole: Boolean) = if (whole) 5f else 0.5f
+
+/** − : lowers the low end of a range (held: the other way). */
+@Composable
+private fun RowScope.LessKeys(lo: Float, hi: Float, whole: Boolean, onRange: (Float, Float) -> Unit) {
+    val least = leastBy(whole)
+    for (by in listOf(moreBy(whole), least)) HangKey("−" + small(by), "Min lower by " + numberText(by, whole), LESS, { onRange(minOf(plus(lo, by), plus(hi, -least).coerceAtLeast(lo)), hi) }) { onRange(plus(lo, -by), hi) }
+}
+
+/** + : raises its high end (held: the other way). */
+@Composable
+private fun RowScope.MoreKeys(lo: Float, hi: Float, whole: Boolean, onRange: (Float, Float) -> Unit) {
+    val least = leastBy(whole)
+    for (by in listOf(least, moreBy(whole))) HangKey("+" + small(by), "Max higher by " + numberText(by, whole), MORE, { onRange(lo, maxOf(plus(hi, -by), plus(lo, least).coerceAtMost(hi))) }) { onRange(lo, plus(hi, by)) }
+}
+
+/** ÷2, ×2 and the range's reset. */
+@Composable
+private fun RowScope.ScaleKeys(onScale: (Float) -> Unit, usual: (() -> Unit)?) {
+    HangKey("÷ 2", "Halve the range", TIMES_TINT) { onScale(0.5f) }
+    HangKey("× 2", "Double the range", TIMES_TINT) { onScale(2f) }
+    Box(Modifier.weight(1f).fillMaxHeight().clickable(enabled = usual != null) { usual?.invoke() }.semantics { contentDescription = "Reset the range" }, contentAlignment = Alignment.Center) {
+        Icon(Icons.Filled.RestartAlt, null, Modifier.size(15.dp), tint = cardInk(LESS).copy(alpha = if (usual != null) 1f else 0.35f))
+    }
+}
+
 /**
  * What hangs on the two ends of a range and the slider between them, in the fade of [c]: − lowers the low end, + raises the high one (held: the
  * other way), ÷2 ×2 ([onScale]) and its reset ([usual]; null = nothing to reset). [onWhole]: switches the range's own steps between decimals and
  * whole numbers (null = they are whole anyway). [last]: under the value.
  */
 @Composable
-internal fun RangeButtons(ends: Dp, c: Color, lo: Float, hi: Float, whole: Boolean, onRange: (Float, Float) -> Unit, onScale: (Float) -> Unit, usual: (() -> Unit)?, onWhole: (() -> Unit)?, last: @Composable () -> Unit) {
-    /** [x] and [by] more, without the crumbs of adding decimals. */
-    fun plus(x: Float, by: Float) = java.math.BigDecimal(x.toString()).add(java.math.BigDecimal(by.toString())).toFloat()
-    fun small(x: Float) = numberText(x, false).removePrefix("0")
-    val least = if (whole) 1f else 0.1f; val more = if (whole) 5f else 0.5f
-    Row {
-        Row(Modifier.width(ends).height(CARD_ROW).hang(c)) {
-            for (by in listOf(more, least)) HangKey("−" + small(by), "Min lower by " + numberText(by, whole), LESS, { onRange(minOf(plus(lo, by), plus(hi, -least).coerceAtLeast(lo)), hi) }) { onRange(plus(lo, -by), hi) }
+internal fun RangeButtons(ends: Dp, c: Color, lo: Float, hi: Float, whole: Boolean, onRange: (Float, Float) -> Unit, onScale: (Float) -> Unit, usual: (() -> Unit)?, onWhole: (() -> Unit)?, last: @Composable () -> Unit) = Row {
+    Row(Modifier.width(ends).height(CARD_ROW).hang(c)) { LessKeys(lo, hi, whole, onRange) }
+    Row(Modifier.weight(1f).padding(horizontal = 4.dp).height(CARD_ROW).padding(horizontal = ROUND - 4.dp).hang(c)) { ScaleKeys(onScale, usual) }
+    Row(Modifier.width(ends).height(CARD_ROW).hang(c)) { MoreKeys(lo, hi, whole, onRange) }
+    Row(Modifier.width(VALUE_WIDTH / 2 + 4.dp).height(CARD_ROW).hang(c)) {
+        if (onWhole != null) HangKey(if (whole) "1" else ".0", if (whole) "Range in whole numbers" else "Range in decimals", c, onClick = onWhole)
+    }
+    last()
+}
+
+/** In a menu, under the slider, which has the whole width: the two ends ([names]) and between them the buttons of the range, as many as there is room for. */
+@Composable
+internal fun RangeLine(
+    names: Pair<String, String>, c: Color, lo: Float, hi: Float, whole: Boolean, onRange: (Float, Float) -> Unit, onScale: (Float) -> Unit, usual: (() -> Unit)?,
+    onDrag: (Float, Boolean) -> Unit, onDone: () -> Unit,
+) {
+    var room by remember { mutableStateOf(1000) }
+    val dp = with(androidx.compose.ui.platform.LocalDensity.current) { room.toDp() }
+    Row(Modifier.fillMaxWidth().onSizeChanged { room = it.width }, verticalAlignment = Alignment.CenterVertically) {
+        NumberField(names.first, lo, whole, c, 52.dp, grip = true, span = hi - lo, left = true, flat = true, bracket = true, onDrag = { onDrag(it, false) }, onDone = onDone) { onRange(it, maxOf(hi, it)) }
+        Row(Modifier.weight(1f).height(CARD_ROW).padding(horizontal = 9.dp).hang(c)) {
+            LessKeys(lo, hi, whole, onRange)
+            if (dp > 260.dp) ScaleKeys(onScale, usual)
+            MoreKeys(lo, hi, whole, onRange)
         }
-        Row(Modifier.weight(1f).padding(horizontal = 4.dp).height(CARD_ROW).padding(horizontal = ROUND - 4.dp).hang(c)) {
-            HangKey("÷ 2", "Halve the range", TIMES_TINT) { onScale(0.5f) }
-            HangKey("× 2", "Double the range", TIMES_TINT) { onScale(2f) }
-            Box(Modifier.weight(1f).fillMaxHeight().clickable(enabled = usual != null) { usual?.invoke() }.semantics { contentDescription = "Reset the range" }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.RestartAlt, null, Modifier.size(15.dp), tint = cardInk(LESS).copy(alpha = if (usual != null) 1f else 0.35f))
-            }
-        }
-        Row(Modifier.width(ends).height(CARD_ROW).hang(c)) {
-            for (by in listOf(least, more)) HangKey("+" + small(by), "Max higher by " + numberText(by, whole), MORE, { onRange(lo, maxOf(plus(hi, -by), plus(lo, least).coerceAtMost(hi))) }) { onRange(lo, plus(hi, by)) }
-        }
-        Row(Modifier.width(VALUE_WIDTH / 2 + 4.dp).height(CARD_ROW).hang(c)) {
-            if (onWhole != null) HangKey(if (whole) "1" else ".0", if (whole) "Range in whole numbers" else "Range in decimals", c, onClick = onWhole)
-        }
-        last()
+        NumberField(names.second, hi, whole, c, 52.dp, grip = true, span = hi - lo, left = false, flat = true, bracket = true, onDrag = { onDrag(it, true) }, onDone = onDone) { onRange(minOf(lo, it), it) }
     }
 }
 
@@ -472,9 +519,10 @@ internal fun NumberHelp(snap: String, modes: Boolean = false) {
                     Text(says, Modifier.weight(1f), fontSize = 11.sp, lineHeight = 15.sp, color = c.onSurface)
                 }
                 if (modes) {
-                    Line(null, "—", TIMES_TINT, "Value: what the slider says.")
-                    Line(Icons.Filled.Casino, "", RANDOM_TINT, "Random: values between the lowest and the highest over the loop. − lowers the lowest, + raises the highest, the die picks new ones.")
-                    Line(AppIcons.Wave, "", CURVE_TINT, "Curve: over the loop. × multiplies the value, → Input takes its place. Going back to another one keeps the settings.")
+                    Line(Icons.Filled.Casino, "", RANDOM_TINT, "Random: values between the lowest and the highest over the loop, in the slider's place. − lowers the lowest, + raises the highest, the die picks new ones.")
+                    Line(AppIcons.TwoCurves, "", RANDOM_TINT, "Low and High: where the lowest and the highest value are over the loop. Distribution: which values between them come more often.")
+                    Line(AppIcons.Wave, "", CURVE_TINT, "Curve: over the loop. × multiplies the value (or the random ones), → Input takes its place (random ones lie around it).")
+                    Line(AppIcons.MenuBox, "", MENU_TINT, "In the menus: the box shows all of a part under the value's slider there, the icons beside it single pieces. Yellow = shown.")
                 }
                 Line(Icons.AutoMirrored.Filled.TrendingUp, "", FREE_TINT, FREE_SAYS)
                 Line(Icons.Filled.Adjust, "", FINE_TINT, FINE_SAYS)
