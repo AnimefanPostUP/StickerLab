@@ -6,6 +6,7 @@ package com.subspace.stickerlab.anim
  */
 fun GenReg.extFx() {
     simFx()
+    lensFx()
     color1Fx()
     color2Fx()
     color3Fx()

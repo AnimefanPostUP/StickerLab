@@ -58,6 +58,9 @@ object ScreenSpace {
         EffectType.SILENT_CARD, EffectType.INCOMING_CALL, EffectType.NAVIGATION, EffectType.RETRO_COMPUTER, EffectType.TAPE_LOADING,
         EffectType.PHOTO_CAROUSEL, EffectType.FEED_POST, EffectType.SHORT_VIDEO, EffectType.SWIPE_CARD, EffectType.KISS_CAM, EffectType.TRAIL_CAMERA,
         EffectType.DOORBELL_CAM, EffectType.BABY_MONITOR,
+        // lenses in front of the camera (ext/LensFx.kt)
+        EffectType.LENS_WIDE, EffectType.LENS_FRESNEL, EffectType.LENS_ROD, EffectType.LENS_PANO, EffectType.LENS_BIFOCAL,
+        EffectType.LENS_LIQUID, EffectType.LENS_CONE, EffectType.LENS_RING, EffectType.LENS_CALCITE, EffectType.LENS_PRISM,
         // ext batch two
         EffectType.RACK_FOCUS_BOUNCE, EffectType.SOFTFOCUS_PULL, EffectType.MACRO_DEPTH, EffectType.TILTSHIFT_MINI, EffectType.SWIRLY_BOKEH,
         EffectType.CATEYE_BOKEH, EffectType.ANAMORPHIC_STREAKS, EffectType.STARFILTER, EffectType.DIFFUSION_FILTER, EffectType.PROMIST_BLOOM,
@@ -226,6 +229,7 @@ enum class FxCat(val label: String, val page: FxPage) {
 
     // Screen space tab ([ScreenSpace]): on the screen, not in the scene
     SCREEN_LENS("On the lens", FxPage.SC_LENS),
+    SCREEN_BEND("Lens distortion", FxPage.SC_LENS),
     SCREEN_FILM("Film, tape & pixels", FxPage.SC_LENS),
     SCREEN_EYES("Eyes & vision", FxPage.SC_LENS),
     SCREEN_LIGHT("Party & stage", FxPage.SC_LIGHTS),
@@ -519,6 +523,7 @@ object FxCategories {
             FROSTY_LENS, WINDSHIELD_WIPER, FINGER_ON_LENS, LENS_BUG, LENS_SPLAT, UNDERWATER_VIEW, WATERLINE, SPLIT_DIOPTER,
             SPLIT_PRISM, POLARIZER,
         )
+        put(FxCat.SCREEN_BEND, LENS_WIDE, LENS_FRESNEL, LENS_ROD, LENS_PANO, LENS_BIFOCAL, LENS_LIQUID, LENS_CONE, LENS_RING, LENS_CALCITE, LENS_PRISM)
         put(
             FxCat.SCREEN_FILM,
             FILM_DAMAGE, VHS, LIGHT_LEAK, FILM_BURN, CUE_MARKS, GATE_HAIR, FILM_SPLICE, CRT_CURVE, AUTO_EXPOSURE, HIGH_ISO,

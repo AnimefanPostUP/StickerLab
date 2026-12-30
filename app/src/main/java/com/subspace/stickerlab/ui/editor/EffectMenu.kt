@@ -1,6 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PanoramaFishEye
 import androidx.compose.material.icons.filled.FilterAlt
 import com.subspace.stickerlab.ui.common.EditorButton
 import androidx.compose.foundation.layout.offset
@@ -988,6 +989,7 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.SCREEN_LENS -> Icons.Filled.Videocam
     FxCat.SCREEN_FILM -> Icons.Filled.Movie
     FxCat.SCREEN_EYES -> Icons.Filled.Visibility
+    FxCat.SCREEN_BEND -> Icons.Filled.PanoramaFishEye
     FxCat.SCREEN_LIGHT -> Icons.Filled.Celebration
     FxCat.SCREEN_LAMP -> Icons.Filled.Lightbulb
     FxCat.SCREEN_OUTSIDE -> Icons.Filled.WbSunny

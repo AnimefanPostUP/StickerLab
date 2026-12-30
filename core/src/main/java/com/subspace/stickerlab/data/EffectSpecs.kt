@@ -870,6 +870,8 @@ enum class EffectType {
     SIM_WAVES_BG, SIM_SMOKE_BG, SIM_INK_BG,
     SIM_LENS, SIM_LENS_BG,
     CHANGE_GLOW, CHANGE_GLOW_BG,
+    // lenses in front of the camera (ext/LensFx.kt)
+    LENS_WIDE, LENS_FRESNEL, LENS_ROD, LENS_PANO, LENS_BIFOCAL, LENS_LIQUID, LENS_CONE, LENS_RING, LENS_CALCITE, LENS_PRISM,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([EffectGroup.TEXT]). */

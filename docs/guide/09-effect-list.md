@@ -86,11 +86,12 @@ variants too: many entries are not tiles of their own but variants of a similar 
 |  | Props & objects | 23 | Balloon, Coffee cup, Ice cream, Pizza slice, Donut, Microphone… |
 |  | Symbols & icons | 18 | Peace sign, Yin yang, Infinity, Map pin, Hashtag, Music note… |
 
-### Screen space (235)
+### Screen space (245)
 
 | Page | Category | | Examples |
 |---|---|---|---|
 | Lens & film | On the lens | 18 | Lens flare, Anamorphic streaks, Shaped bokeh, Lens fringe, Lens dirt, Raindrops on lens… |
+|  | Lens distortion | 10 | Wide-angle lens, Fresnel lens, Glass rods, Stitched panorama, Bifocal lens, Liquid lens… |
 |  | Film, tape & pixels | 18 | Old film, VHS, Light leak, Film burn, Cue marks, Hair in the gate… |
 |  | Eyes & vision | 12 | No glasses, Teary eyes, Color blindness, Migraine aura, Eye floaters, Sun spot… |
 | Lights | Party & stage | 23 | Party mode, Searchlights, Laser show, Stage wash, Mirror ball, Gobo light… |
