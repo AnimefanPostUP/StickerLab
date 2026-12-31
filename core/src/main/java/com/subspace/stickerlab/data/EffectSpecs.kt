@@ -28,7 +28,10 @@ data class ParamSpec(
     val menu: Boolean = false,
     /** Of a choice's [options] only the first ones are offered; the others are still drawn where they are set. */
     val offered: Int = Int.MAX_VALUE,
+    /** A height counted from the top down (0 = at the top): its box slides and fills the other way round, so that up is up. */
+    val fromTop: Boolean = false,
 ) {
+    fun down() = copy(fromTop = true)
     val span get() = (max - min).takeIf { it != 0f } ?: 1f
     fun clamp(v: Float): Float {
         if (pick != null && ParamPick.of(v) != null) return Math.round(v).toFloat()

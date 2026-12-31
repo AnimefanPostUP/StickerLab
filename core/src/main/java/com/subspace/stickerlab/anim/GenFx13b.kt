@@ -132,7 +132,7 @@ fun GenReg.thirteenthFxB() {
         EffectType.WATERLINE, "Half underwater", F,
         "An over-under shot: below a bobbing waterline the picture turns blue-green, wavy and refracted, with a bright meniscus and drops above.",
         listOf(
-            f("level", "Water level", 0f, 1f, 0.55f), amount("Wobble", 0.5f), f("tint", "Tint", 0f, 1f, 0.6f),
+            f("level", "Water level", 0f, 1f, 0.55f).down(), amount("Wobble", 0.5f), f("tint", "Tint", 0f, 1f, 0.6f),
             b("drops", "Drops on the lens", true), speed("Bobs / loop", 1, 6, 1), seed(), f("wave", "Wave height", 0f, 4f, 1f, TrackHint.HEIGHT),
         ),
         pass {
@@ -311,7 +311,7 @@ fun GenReg.thirteenthFxB() {
     fx(
         EffectType.SPLIT_PRISM, "Split-prism focus", F,
         "A rangefinder's focusing screen: in the center circle the top half is shifted against the bottom half until it snaps into focus, ringed by microprisms.",
-        listOf(size("Circle size", 0.4f), amount("Out of focus", 0.6f), b("ring", "Microprism ring", true), speed("Focuses / loop", 1, 4, 1), f("x", "Across", 0f, 1f, 0.5f), f("y", "Height", 0f, 1f, 0.5f)),
+        listOf(size("Circle size", 0.4f), amount("Out of focus", 0.6f), b("ring", "Microprism ring", true), speed("Focuses / loop", 1, 4, 1), f("x", "Across", 0f, 1f, 0.5f), f("y", "Height", 0f, 1f, 0.5f).down()),
         pass {
             val r = scr(); val mn = min(r.width(), r.height()); val rad = (0.08f + p("size") * 0.2f) * mn
             val ox = r.centerX() + (p("x") - 0.5f) * r.width(); val oy = r.centerY() + (p("y") - 0.5f) * r.height(); val q = fr(n * t)
@@ -610,7 +610,7 @@ fun GenReg.thirteenthFxB() {
     fx(
         EffectType.CRYSTAL_BALL, "Crystal ball", F,
         "A glass sphere in the middle of the view shows the scene upside down and bent; around it everything is blurred and darker.",
-        listOf(size("Ball size", 0.5f), amount("Blur around", 0.6f), b("dim", "Darken around", true), speed("Swirls", 0, 4, 1), f("x", "Across", 0f, 1f, 0.5f), f("y", "Height", 0f, 1f, 0.5f)),
+        listOf(size("Ball size", 0.5f), amount("Blur around", 0.6f), b("dim", "Darken around", true), speed("Swirls", 0, 4, 1), f("x", "Across", 0f, 1f, 0.5f), f("y", "Height", 0f, 1f, 0.5f).down()),
         pass {
             val r = scr(); val mn = min(r.width(), r.height()); val rad = (0.2f + 0.25f * p("size")) * mn
             val ox = r.centerX() + (p("x") - 0.5f) * r.width(); val oy = r.centerY() + (p("y") - 0.5f) * r.height(); val cs = max(2, ((0.008f + amt * 0.04f) * u).toInt()); val dim = if (p("dim") > 0.5f) 0.3f else 0f
@@ -683,7 +683,7 @@ fun GenReg.thirteenthFxB() {
     fx(
         EffectType.POLARIZER, "Polarizer", F,
         "A turning polarizing filter: a band across the picture darkens and grows richer in color as it rotates, bright glare dims.",
-        listOf(amount(def = 0.6f), size("Band width", 0.5f), speed("Turns / loop", 1, 4, 1), f("x", "Across", -0.5f, 0.5f, 0f), f("y", "Up / down", -0.5f, 0.5f, 0f)),
+        listOf(amount(def = 0.6f), size("Band width", 0.5f), speed("Turns / loop", 1, 4, 1), f("x", "Across", -0.5f, 0.5f, 0f), f("y", "Up / down", -0.5f, 0.5f, 0f).down()),
         pass {
             val r = scr(); val th = PIF * n * t; val ca = cos(th); val sa = sin(th)
             val bw = (0.15f + 0.5f * p("size")) * min(r.width(), r.height()); val ox = r.centerX() + p("x") * r.width(); val oy = r.centerY() + p("y") * r.height()
@@ -703,7 +703,7 @@ fun GenReg.thirteenthFxB() {
     fx(
         EffectType.SCREEN_GLARE, "Sun on the screen", F,
         "A phone screen in sunlight: the picture washed out, with the bright reflection of a window sliding across the glass.",
-        listOf(amount("Wash out", 0.5f), f("glare", "Reflection", 0f, 1f, 0.6f), size("Window size", 0.5f), speed("Moves / loop", 1, 4, 1), f("height", "Window height", 0f, 1f, 0.15f, TrackHint.HEIGHT)),
+        listOf(amount("Wash out", 0.5f), f("glare", "Reflection", 0f, 1f, 0.6f), size("Window size", 0.5f), speed("Moves / loop", 1, 4, 1), f("height", "Window height", 0f, 1f, 0.15f, TrackHint.HEIGHT).down()),
         pass {
             val r = scr(); val ww = (0.25f + 0.4f * p("size")) * r.width(); val wh = ww * 1.1f; val q = fr(n * t)
             val wx = lerp(r.left - ww * 0.6f, r.right + ww * 0.6f, q) - ww / 2f; val wy = r.top + r.height() * p("height") + sin(TAU * q) * r.height() * 0.05f

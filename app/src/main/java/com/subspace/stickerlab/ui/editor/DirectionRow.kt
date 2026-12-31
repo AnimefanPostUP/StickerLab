@@ -63,7 +63,7 @@ internal fun ArrowCells(signs: List<DirSign>, names: List<String>, on: (Int) -> 
 }
 
 @Composable
-private fun SignGlyph(s: DirSign, color: Color, modifier: Modifier) = Canvas(modifier) {
+internal fun SignGlyph(s: DirSign, color: Color, modifier: Modifier) = Canvas(modifier) {
     val r = size.minDimension / 2f
     when (s) {
         is DirSign.Arrow -> arrow(s.deg, -r * 0.85f, r * 0.85f, color)

@@ -36,3 +36,8 @@
   (`ui/common/HoverPanel.kt`). The ones to pick effects, motions, particles and shapes from
   (`addEffectOpen` / `addMotionOpen` in `EditorScreen.kt`, `ParticleAddPanel`, `PrefabAddPanel`, `ParticleShapePanel`,
   `ShapeBrowserPanel`) are called a **Selector HoverPanel**.
+- **Boxes** (`ui/common/BubbleSlider.kt`, in code "bubble"): sliders slid up and down. They stand on a grid (`PackedColumn.kt`): what is only
+  tapped or slid sideways goes to the right of them (`Modifier.side`, `Modifier.slim`), so a finger at the right edge always scrolls.
+  Their colors are fixed by what they change (`BoxKind`): cyan = size, place, form; pink = color, light, texture; amber = time; gray = amounts;
+  their pictures are white with one light tone of it. A box has no ground and no outline, only its light (`drawFill`). A height counted from the top gets
+  `ParamSpec.down()`, so that sliding up moves it up.

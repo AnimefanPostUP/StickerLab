@@ -527,10 +527,13 @@ private fun SliderBar(
     val squeezed = LocalSqueezed.current
     if (LocalBubbles.current && !squeezed && enabled && onToggle == null && onMark == null && !extended) {
         val c = MaterialTheme.colorScheme
+        val picFormat = if (valueText != null) "" else format
+        val down = LocalFromTop.current
+        val pic = remember(label, picFormat, whole, down) { boxPic(label, picFormat, whole, range.start < 0f).let { if (down && it == BubblePic.HEIGHT) BubblePic.AT_HEIGHT else it } }
         BubbleSlider(
             label, value, range, default, drag, onCommit, { valueText?.invoke(it) ?: format.format(it) }, if (valueText != null) "" else format,
-            tint ?: hue?.let { androidx.compose.ui.graphics.lerp(c.primary, it, maxOf(mix, 0.7f)) } ?: androidx.compose.ui.graphics.lerp(c.onSurfaceVariant, c.primary, 0.25f),
-            propPath, slides, !free, whole, Modifier.bubble(),
+            tint ?: BoxKind.of(pic, label).color,
+            propPath, slides, !free, whole, Modifier.bubble(), pic,
         )
         return
     }
@@ -873,7 +876,7 @@ fun FillSlider(
 
 @Composable
 fun CompactToggle(label: String, value: Boolean, icon: ImageVector? = null, title: String? = null, onChange: (Boolean) -> Unit) {
-    if (LocalBubbles.current && title == null) return PictureToggle(label, value, icon ?: remember(label) { com.subspace.stickerlab.ui.editor.paramIcon("", label) }, (if (label.length <= 16) Modifier.packable() else Modifier).fillMaxWidth(), onChange = onChange)
+    if (LocalBubbles.current && title == null) return SideToggle(label, value, icon ?: remember(label) { com.subspace.stickerlab.ui.editor.paramIcon("", label) }, onChange)
     // the whole row is a button (tap anywhere), the switch on the right shows the state
     val shape = RoundedCornerShape(10.dp)
     val squeezed = LocalSqueezed.current && title == null

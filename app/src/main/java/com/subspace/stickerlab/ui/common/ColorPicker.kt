@@ -618,20 +618,18 @@ fun HueRow(label: String, selected: Int, onChange: (Int) -> Unit, onCommit: () -
     val h = moved.hue
     if (LocalBubbles.current) {
         val c = MaterialTheme.colorScheme
-        // the swatch in a piece grown onto the bubble's side
+        // the color itself as a button grown onto the box's side
         Row(Modifier.bubble(1.75f), verticalAlignment = Alignment.Top) {
             Box {
-                Row(Modifier.drawBehind {
-                    val x = BUBBLE.toPx() / 2; val r = 10.dp.toPx()
-                    drawRoundRect(c.primary.copy(alpha = 0.3f), androidx.compose.ui.geometry.Offset(x, 6.dp.toPx()), androidx.compose.ui.geometry.Size(size.width - x, 44.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(r))
-                }) {
+                Row {
                     BubbleSlider(
                         label, h, 0f..360f, h, { v -> moved.hue = v; moved.made = withHue(moved.from, v); onChange(moved.made) }, onCommit, { "%.0f°".format(it) }, "%.0f°",
                         Color.hsv(h.coerceIn(0f, 360f) % 360f, 0.85f, 0.95f), propPath, free = false, limited = true, whole = false, modifier = Modifier.width(BUBBLE), pic = BubblePic.HUE,
                     )
-                    Box(Modifier.size(width = 32.dp, height = BUBBLE).clickable(onClickLabel = "Choose $label", onClick = onCustom), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(24.dp).clip(CircleShape).checker(selected).background(Color(selected)).border(1.5.dp, c.onSurface, CircleShape))
-                    }
+                    Box(
+                        Modifier.padding(vertical = 5.dp).size(width = 30.dp, height = BUBBLE - 10.dp).clip(RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp)).checker(selected).background(Color(selected))
+                            .clickable(onClickLabel = "Choose $label", onClick = onCustom),
+                    )
                 }
             }
         }

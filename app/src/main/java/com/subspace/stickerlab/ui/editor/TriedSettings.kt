@@ -95,7 +95,7 @@ internal fun TriedSettings(
                 TestPlaceButton(if (inMenu) 2 else if (side) 1 else 0, onLayout)
             }
             }
-            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) { androidx.compose.runtime.CompositionLocalProvider(LocalThumbs provides vm) {
                 when {
                     el == null || what.isEmpty() -> Hint("Tap an effect or a motion in the menu to try it: its settings show here to test it out on the preview.")
                     mod != null -> {
@@ -119,7 +119,7 @@ internal fun TriedSettings(
                     what.startsWith("st:") -> Hint("Tap an effect in the menu to try it in the stack: its settings show here.")
                     else -> Hint("Tap an effect or a motion in the menu to try it.")
                 }
-            }
+            } }
         }
         }
     }
@@ -164,31 +164,38 @@ private fun TriedBoxes(
     @Composable
     fun color(key: String, label: String) = HueRow(label, m.c(key), { v -> setColor(key, v) }, {}, onCustom = { onColor(triedColor(m, key, now, onColor, setColor)) })
     @Composable
-    fun params(list: List<com.subspace.stickerlab.data.ParamSpec>) = bubbleOrder(list).forEach { p -> ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v))) }, {}, null) }
+    fun params(list: List<com.subspace.stickerlab.data.ParamSpec>) {
+        val vm = LocalThumbs.current
+        // (their own place each: an open menu stays while what it sets shows or hides others)
+        for (p in bubbleOrder(list)) androidx.compose.runtime.key(p.key) {
+            val change = { v: Float -> set(m.copy(params = m.params + (p.key to v))) }
+            if (vm != null && ModePictures.pops(m.type, spec.group, p)) ModePop(p, m, vm, null, change) else ParamControl(p, m.p(p.key), change, {}, null)
+        }
+    }
     val by = shown.groupBy { fxSection(it.key, it.label) }
     val colors = spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }
     fun shared(gradient: Boolean) = sharedRows(m, gradient, set, {}, { null }) { cs -> color(cs.key, cs.label) }
     val whereRows = shared(false); val whenAt = whereRows.indexOfFirst { it.key == com.subspace.stickerlab.data.SharedFx.BEAT }.let { if (it < 0) whereRows.size else it }
     val gradRows = shared(true)
     fun part(title: String, list: List<com.subspace.stickerlab.data.ParamSpec>, tint: androidx.compose.ui.graphics.Color? = null) =
-        if (list.isEmpty()) null else SettingPart("tried/$title", title, tint = tint, units = bubbleUnits(list)) { params(list) }
-    fun rows(title: String, list: List<SharedRow>) = if (list.isEmpty()) null else SettingPart("tried/$title", title, tint = GROUP_PLACE, units = rowUnits(list)) { list.forEach { it.body() } }
+        if (list.isEmpty()) null else SettingPart("tried/$title", title, tint = tint) { params(list) }
+    fun rows(title: String, list: List<SharedRow>, tint: androidx.compose.ui.graphics.Color) = if (list.isEmpty()) null else SettingPart("tried/$title", title, tint = tint) { list.forEach { it.body() } }
     EffectBoxes(m) {
         BubbleGroups(listOfNotNull(
             by[FxSection.LOOK].orEmpty().let { list ->
                 val numbers = list.filter { it.kind == ParamKind.FLOAT || it.kind == ParamKind.INT }
-                SettingPart("tried/Look", "Look", units = bubbleUnits(list).let { if (it == 0f && list.isNotEmpty()) it else it + 1 }) {
+                SettingPart("tried/Look", "Look") {
                     params(numbers)
                     CompactSlider("Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v)) }, {}, icon = Icons.Filled.Opacity, track = Tracks.Overlay)
                     params(list - numbers.toSet())
                 }
             },
-            by[FxSection.COLOR].orEmpty().let { list -> if (list.isEmpty() && colors.isEmpty()) null else SettingPart("tried/Colors", "Colors", tint = GROUP_PLACE, units = bubbleUnits(list, colors.size)) { params(list); colors.forEach { color(it.key, it.label) } } },
-            if (gradRows.isEmpty()) null else SettingPart("tried/Gradient", "Gradient", tint = GROUP_PLACE) { gradRows.forEach { it.body() } },
+            by[FxSection.COLOR].orEmpty().let { list -> if (list.isEmpty() && colors.isEmpty()) null else SettingPart("tried/Colors", "Colors", tint = GROUP_LOOKS) { params(list); colors.forEach { color(it.key, it.label) } } },
+            if (gradRows.isEmpty()) null else SettingPart("tried/Gradient", "Gradient", tint = GROUP_LOOKS) { gradRows.forEach { it.body() } },
             part("Place", by[FxSection.PLACE].orEmpty(), GROUP_PLACE),
             part("Motion", by[FxSection.MOTION].orEmpty(), GROUP_MOTION),
             part("Variation", by[FxSection.VARIATION].orEmpty()),
-            rows("Where", whereRows.take(whenAt)), rows("When", whereRows.drop(whenAt)),
+            rows("Where", whereRows.take(whenAt), GROUP_PLACE), rows("When", whereRows.drop(whenAt), GROUP_MOTION),
         ))
     }
 }

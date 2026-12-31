@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Gradient
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.RotateRight
@@ -56,26 +58,20 @@ import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.SharedFx
 import com.subspace.stickerlab.ui.common.GroupEnd
 import com.subspace.stickerlab.ui.common.PictureToggle
+import com.subspace.stickerlab.ui.common.BoxKind
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 /** The colors of the bubbles' groups by what is in them. */
-internal val GROUP_PLACE = Color(0xFF6F9BFF)
-internal val GROUP_MOTION = Color(0xFFE3B83A)
-internal val GROUP_PLAIN = Color(0xFFA9ADBD)
-
-/** How many bubbles' room [list] and [colors] need in a row, 0 with a choice among them (the whole width) ([com.subspace.stickerlab.ui.common.SettingPart.units]). */
-internal fun bubbleUnits(list: List<ParamSpec>, colors: Int = 0): Float = when {
-    list.any { it.kind == ParamKind.CHOICE } -> 0f
-    // (a switch has its name beside its picture)
-    list.any { it.kind == ParamKind.BOOL } -> maxOf(3.3f, list.count { it.kind != ParamKind.BOOL } + colors * 1.75f)
-    else -> list.size + colors * 1.75f
-}
+internal val GROUP_PLACE = BoxKind.TRANSFORM.color
+internal val GROUP_LOOKS = BoxKind.COLOR.color
+internal val GROUP_MOTION = BoxKind.TIME.color
+internal val GROUP_PLAIN = BoxKind.AMOUNT.color
 
 private fun starPath() = Path().apply {
     for (k in 0 until 10) {
-        val r = if (k % 2 == 0) 10.5f else 5f; val a = (PI * (k / 5.0 - 0.5)).toFloat()
+        val r = if (k % 2 == 0) 9.5f else 4.4f; val a = (PI * (k / 5.0 - 0.5)).toFloat()
         val x = 12f + r * cos(a); val y = 12.4f + r * sin(a)
         if (k == 0) moveTo(x, y) else lineTo(x, y)
     }
@@ -85,6 +81,9 @@ private fun starPath() = Path().apply {
 /** A drawing of 24 x 24. */
 @Composable
 private fun Pic(size: Int = 20, draw: DrawScope.() -> Unit) = Canvas(Modifier.size(size.dp)) { scale(this.size.width / 24f, this.size.height / 24f, Offset.Zero) { draw() } }
+
+/** What is cut away. */
+private val CUT_AWAY = Color(0xFFFF8A1E)
 
 private val LINE = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
@@ -100,11 +99,15 @@ internal fun MixToggles(clip: Boolean, still: Boolean, onClip: (Boolean) -> Unit
         ) else {
             // the drawings show what is on now
             PictureToggle("Shape only", clip, null, Modifier.weight(1f), draw = { ink ->
-                Pic {
-                    val star = starPath()
-                    fun lines() = clipRect(0f, 0f, 24f, 24f) { for (k in 0..4) drawLine(ink.copy(alpha = 0.6f), Offset(-6f + k * 8f, 18f), Offset(10f + k * 8f, 2f), 1.75f) }
-                    if (clip) clipPath(star) { lines() } else lines()
-                    drawPath(star, ink, style = Stroke(1.8f, join = StrokeJoin.Round))
+                // on: the shape stays, what is around it (orange stripes) is cut away; off: it covers everything
+                Pic(24) {
+                    val star = starPath(); val all = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0.5f, 0.5f, 23.5f, 23.5f, androidx.compose.ui.geometry.CornerRadius(4f))) }
+                    if (clip) {
+                        clipPath(all) { for (k in 0..6) drawLine(CUT_AWAY, Offset(-14f + k * 6f, 25f), Offset(12f + k * 6f, -1f), 2.4f) }
+                        drawPath(star, ink); drawPath(star, ink, style = Stroke(1.5f, join = StrokeJoin.Round))
+                    } else {
+                        drawPath(all, ink.copy(alpha = 0.35f)); drawPath(star, ink, style = Stroke(1.6f, join = StrokeJoin.Round))
+                    }
                 }
             }, onChange = onClip)
             PictureToggle("Camera static", still, null, Modifier.weight(1f), draw = { ink ->
@@ -165,20 +168,21 @@ internal fun ChoiceEnd(spec: ParamSpec, value: Float, open: Boolean, onOpen: () 
 private val GRAD_NAMES = listOf("Own", "Across", "Middle", "Around", "Stripes", "Wheel")
 private val RAINBOW = listOf(0xFFFF4D4D, 0xFFFFD84D, 0xFF4DFF7A, 0xFF4DD8FF, 0xFF8A5CFF, 0xFFFF4DB8, 0xFFFF4D4D).map { Color(it) }
 
-/** The gradient [kind] ([SharedFx.GRAD]) of [m] as a circle in its colors. */
+/** The gradient [kind] ([SharedFx.GRAD]) of [m], to fill a button with ([filled]). */
 @Composable
-private fun GradientDot(m: Effect, kind: Int, size: Int) {
+private fun gradientFill(m: Effect, kind: Int): (Size, Color) -> Brush {
     val own = Color(m.c((m.spec.colors.firstOrNull { !it.hidden } ?: SharedFx.gradColors[0]).key))
     val from = Color(m.c("@g1")); val to = Color(m.c("@g3")); val mid = Color(m.c("@g2")).takeIf { it.alpha > 0.05f }
     val cols = listOfNotNull(from, mid, to)
-    Canvas(Modifier.size(size.dp).clip(CircleShape).border(1.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape)) {
+    return { s, _ ->
+        val at = Offset(s.width / 2, s.height / 2)
         when (kind) {
-            0 -> drawRect(own)
-            1 -> drawRect(Brush.horizontalGradient(cols))
-            2 -> drawRect(Brush.radialGradient(cols, radius = this.size.width / 2))
-            3 -> drawRect(Brush.sweepGradient(cols + cols.first()))
-            4 -> drawRect(Brush.horizontalGradient(RAINBOW))
-            else -> drawRect(Brush.sweepGradient(RAINBOW))
+            0 -> androidx.compose.ui.graphics.SolidColor(own)
+            1 -> Brush.horizontalGradient(cols)
+            2 -> Brush.radialGradient(cols, at, s.maxDimension / 2)
+            3 -> Brush.sweepGradient(cols + cols.first(), at)
+            4 -> Brush.horizontalGradient(RAINBOW)
+            else -> Brush.sweepGradient(RAINBOW, at)
         }
     }
 }
@@ -187,7 +191,10 @@ private fun GradientDot(m: Effect, kind: Int, size: Int) {
 @Composable
 internal fun GradientEnd(m: Effect, open: Boolean, onOpen: () -> Unit) =
     GroupEnd("Gradient: ${SharedFx.param(SharedFx.GRAD)!!.options.getOrElse(m.i(SharedFx.GRAD)) { "" }}", open, onOpen) { ink ->
-        if (open) Icon(Icons.Filled.Close, null, Modifier.size(18.dp), tint = ink) else GradientDot(m, m.i(SharedFx.GRAD), 24)
+        if (open) Icon(Icons.Filled.Close, null, Modifier.size(18.dp), tint = ink)
+        // (its own colors stand beside it already)
+        else if (m.i(SharedFx.GRAD) == 0) Icon(Icons.Filled.Gradient, null, Modifier.size(20.dp), tint = ink)
+        else Box(Modifier.fillMaxSize().filled(gradientFill(m, m.i(SharedFx.GRAD)), false))
     }
 
 /** The gradients to pick from, in the place of the colors. */
@@ -195,16 +202,15 @@ internal fun GradientEnd(m: Effect, open: Boolean, onOpen: () -> Unit) =
 internal fun GradientPicks(m: Effect, onPick: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
     val names = SharedFx.param(SharedFx.GRAD)!!.options
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         GRAD_NAMES.forEachIndexed { i, short ->
             val on = m.i(SharedFx.GRAD) == i
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (on) c.primary.copy(alpha = 0.35f) else Color.Transparent)
-                    .clickable(onClickLabel = names[i]) { onPick(i) }.semantics { selected = on; contentDescription = "Gradient: ${names[i]}" }.padding(vertical = 4.dp),
+                Modifier.weight(1f).clickable(onClickLabel = names[i]) { onPick(i) }.semantics { selected = on; contentDescription = "Gradient: ${names[i]}" },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                GradientDot(m, i, 26)
-                Text(short, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Clip, softWrap = false, color = c.onSurface)
+                Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).filled(gradientFill(m, i), on))
+                Text(short, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Clip, softWrap = false, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = c.onSurface)
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.slim
 import com.subspace.stickerlab.data.CurveShapes
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.DropdownMenuItem
@@ -550,15 +551,15 @@ internal fun TimeOffsetRow(value: Float, onChange: (Float) -> Unit, onCommit: ()
 @Composable
 fun TimingRow(curve: TimeCurve, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpen).padding(start = 2.dp, end = 6.dp),
+        Modifier.slim(150, 34).fillMaxWidth().height(34.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpen).padding(start = 2.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.ShowChart, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(6.dp))
-        Text("Speed curve", fontSize = 12.sp, modifier = Modifier.weight(1f))
+        // (the curve itself is at its end)
+        if (!com.subspace.stickerlab.ui.common.LocalBubbles.current) { Icon(Icons.Filled.ShowChart, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(6.dp)) }
+        Text("Speed curve", fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
         Text(
             (curve.presetName ?: "Own curve") + if (!curve.isLinear && !curve.perCycle) " · whole loop" else "",
-            fontSize = 11.sp, color = if (curve.isLinear) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp), fontSize = 11.sp, color = if (curve.isLinear) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.width(6.dp))
         CurveIcon(

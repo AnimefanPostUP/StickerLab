@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.ui.common.slim
 import com.subspace.stickerlab.anim.Moments
 import com.subspace.stickerlab.anim.Movers
 import com.subspace.stickerlab.data.Effect
@@ -57,7 +58,7 @@ internal fun ModeRow(spec: ParamSpec, value: Float, path: String?, onPick: (Floa
     val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
     var open by remember { mutableStateOf(false) }
     val at = Math.round(value)
-    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    Column(Modifier.slim(if (right == null) 120 else 230, 56).fillMaxWidth().padding(vertical = 3.dp)) {
         Text(
             spec.label, fontSize = 12.sp,
             modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)

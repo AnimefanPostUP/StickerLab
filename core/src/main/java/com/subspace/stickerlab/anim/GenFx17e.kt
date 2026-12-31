@@ -199,7 +199,7 @@ fun GenReg.seventeenthFxE() {
     fx(
         EffectType.TORCHES, "Wall torches", F,
         "A burning torch on each side of the element flickers and throws a warm, wavering light.",
-        listOf(f("gap", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), f("glow", "Glow", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Flickers / loop", 1, 12, 6), f("y", "Height", 0f, 1f, 0.3f, TrackHint.HEIGHT)),
+        listOf(f("gap", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), f("glow", "Glow", 0f, 1f, 0.6f, TrackHint.OPACITY), speed("Flickers / loop", 1, 12, 6), f("y", "Height", 0f, 1f, 0.3f, TrackHint.HEIGHT).down()),
         draw { c, p ->
             val d = rad * (1f + p("gap") * 1.2f); val ty = bounds.top + bounds.height() * p("y")
             for (side in intArrayOf(-1, 1)) {
@@ -529,7 +529,7 @@ fun GenReg.seventeenthFxE() {
     fx(
         EffectType.SHIPS_SAILING, "Sailing ships", O,
         "Sailboats and a big ship cross the horizon of a calm sea behind the element, rocking on the waves.",
-        listOf(cnt("Ships", 1, 6, 3), f("horizon", "Horizon", 0f, 1f, 0.55f, TrackHint.HEIGHT), speed("Crossings / loop", 1, 4, 1), f("size", "Ship size", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.1f"), f("rock", "Rocking", 0f, 20f, 4f, TrackHint.ANGLE, "%.0f°")),
+        listOf(cnt("Ships", 1, 6, 3), f("horizon", "Horizon", 0f, 1f, 0.55f, TrackHint.HEIGHT).down(), speed("Crossings / loop", 1, 4, 1), f("size", "Ship size", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.1f"), f("rock", "Rocking", 0f, 20f, 4f, TrackHint.ANGLE, "%.0f°")),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * (0.3f + 0.5f * p("horizon"))
             sky(c, p, RectF(fl.left, fl.top, fl.right, hy), col("sky"), if (col("sky") == 0xFF8FC8F0.toInt()) 0xFFE8F5FC.toInt() else mix(col("sky"), -1, 0.75f))

@@ -54,8 +54,8 @@ import com.subspace.stickerlab.ui.common.BUBBLE
 import com.subspace.stickerlab.ui.common.LocalBubbles
 import com.subspace.stickerlab.ui.common.LocalPropHost
 import com.subspace.stickerlab.ui.common.PictureMenu
-import com.subspace.stickerlab.ui.common.PictureToggle
-import com.subspace.stickerlab.ui.common.bubble
+import com.subspace.stickerlab.ui.common.BoxKind
+import com.subspace.stickerlab.ui.common.side
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -69,8 +69,8 @@ private fun Effect.put(k: String, v: Float) = copy(params = params + (k to v))
 internal fun WhereRow(spec: ParamSpec, m: Effect, path: String?, pick: (Effect) -> Unit) {
     val at = m.i(SharedFx.WHERE)
     if (LocalBubbles.current) {
-        PickBubble("Where", WHERE_NAMES, spec.options, 4, at, path, { pick(m.put(SharedFx.WHERE, it.toFloat())) }) { i, lit, dim -> part(i, m, i == at, lit, dim) }
-        if (at != 0) PictureToggle("All but there", m.p("@flip") > 0.5f, Icons.Filled.FlipToBack, Modifier.fillMaxWidth()) { pick(m.put("@flip", if (it) 1f else 0f)) }
+        PickBubble("Where", BoxKind.TRANSFORM.color, WHERE_NAMES, spec.options, 4, at, path, { pick(m.put(SharedFx.WHERE, it.toFloat())) }) { i, lit, dim -> part(i, m, i == at, lit, dim) }
+        if (at != 0) com.subspace.stickerlab.ui.common.SideToggle("All but there", m.p("@flip") > 0.5f, Icons.Filled.FlipToBack) { pick(m.put("@flip", if (it) 1f else 0f)) }
         return
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
@@ -86,8 +86,8 @@ internal fun WhereRow(spec: ParamSpec, m: Effect, path: String?, pick: (Effect) 
 internal fun WhenRow(spec: ParamSpec, m: Effect, path: String?, pick: (Effect) -> Unit) {
     val at = m.i(SharedFx.BEAT)
     if (LocalBubbles.current) {
-        PickBubble("When", WHEN_NAMES, spec.options, 3, at, path, { pick(m.put(SharedFx.BEAT, it.toFloat())) }) { i, lit, dim -> curve(m.put(SharedFx.BEAT, i.toFloat()), 60, lit, dim) }
-        if (at == 4) PictureToggle("Other moments", false, Icons.Filled.Casino, Modifier.fillMaxWidth()) { pick(m.put("@pick", ((m.i("@pick") + 1) % 100).toFloat())) }
+        PickBubble("When", BoxKind.TIME.color, WHEN_NAMES, spec.options, 3, at, path, { pick(m.put(SharedFx.BEAT, it.toFloat())) }) { i, lit, dim -> curve(m.put(SharedFx.BEAT, i.toFloat()), 60, lit, dim) }
+        if (at == 4) com.subspace.stickerlab.ui.common.SideToggle("Other moments", false, Icons.Filled.Casino) { pick(m.put("@pick", ((m.i("@pick") + 1) % 100).toFloat())) }
         return
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
@@ -109,9 +109,6 @@ internal fun WhenRow(spec: ParamSpec, m: Effect, path: String?, pick: (Effect) -
     }
 }
 
-/** The room of a [PickBubble]. */
-internal const val PICK_UNITS = 1.2f
-
 /**
  * A choice made by pictures as a bubble among others: the picked one with its name under it. A tap opens the pictures in a menu
  * that works like the blend modes' ([PictureMenu]: stays open while trying, ends with ×, a tap on the chosen one or outside); held: its panel.
@@ -119,29 +116,29 @@ internal const val PICK_UNITS = 1.2f
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PickBubble(
-    title: String, names: List<String>, full: List<String>, perRow: Int, at: Int, path: String?, onPick: (Int) -> Unit, draw: DrawScope.(Int, Color, Color) -> Unit,
+    title: String, tint: Color, names: List<String>, full: List<String>, perRow: Int, at: Int, path: String?, onPick: (Int) -> Unit, draw: DrawScope.(Int, Color, Color) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme; val host = LocalPropHost.current
     var open by remember { mutableStateOf(false) }
     val says = "$title: ${full.getOrElse(at) { "" }}"
     Column(
-        Modifier.bubble(PICK_UNITS).clip(RoundedCornerShape(10.dp))
+        Modifier.side(76).clip(RoundedCornerShape(10.dp))
             .combinedClickable(onClickLabel = "Choose", onLongClickLabel = "Property panel", onLongClick = { if (path != null) host?.open(path) }) { open = true }
             .semantics(mergeDescendants = true) { contentDescription = says },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Canvas(
-            Modifier.widthIn(max = 80.dp).fillMaxWidth().padding(horizontal = 1.dp).height(BUBBLE).clip(BOX_SHAPE).background(com.subspace.stickerlab.ui.common.boxGround(c.primary)).border(1.dp, if (at != 0) c.primary else c.outline, BOX_SHAPE)
-                .padding(8.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
-        ) { draw(at, if (at != 0) c.primary else c.onSurfaceVariant, c.outlineVariant) }
+            Modifier.fillMaxWidth().padding(horizontal = 1.dp).height(BUBBLE).clip(BOX_SHAPE).background(com.subspace.stickerlab.ui.common.boxGround(tint))
+                .padding(5.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+        ) { draw(at, if (at != 0) tint else c.onSurfaceVariant, c.outlineVariant) }
         Text(
-            names.getOrElse(at) { "" } + " ▾", fontSize = 10.5.sp, lineHeight = 11.5.sp, maxLines = 1, fontWeight = if (at != 0) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (at != 0) c.primary else c.onSurfaceVariant, modifier = Modifier.padding(vertical = 3.dp),
+            names.getOrElse(at) { "" } + " ▾", fontSize = 9.5.sp, lineHeight = 11.5.sp, maxLines = 1, fontWeight = if (at != 0) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (at != 0) tint else c.onSurfaceVariant, modifier = Modifier.padding(vertical = 3.dp),
         )
         PictureMenu(open, { open = false }, names, at, says, columns = perRow, closeButton = true, draw = { i ->
             // (a layer of its own: the pictures cut parts out of each other)
             drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), androidx.compose.ui.graphics.Paint())
-            val gap = 5.dp.toPx(); inset(gap, gap) { draw(i, if (i == at) c.primary else c.onSurfaceVariant, c.outlineVariant) }
+            val gap = 5.dp.toPx(); inset(gap, gap) { draw(i, if (i == at) tint else c.onSurfaceVariant, c.outlineVariant) }
             drawContext.canvas.restore()
         }, onPick = onPick)
     }

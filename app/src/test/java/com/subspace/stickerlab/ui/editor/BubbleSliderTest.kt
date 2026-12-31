@@ -81,24 +81,35 @@ class BubbleSliderTest : RealEditor() {
         // (its strip goes)
         inMenu { root.dispatchKeyEvent(android.view.KeyEvent(0, android.view.KeyEvent.KEYCODE_BACK)); root.dispatchKeyEvent(android.view.KeyEvent(1, android.view.KeyEvent.KEYCODE_BACK)) }; idle(10)
         // up: 200 dp are the whole range (here 2 px a dp)
-        drag(at.x, at.y, 0f, -80f)
+        drag(at.x, at.y, 0f, -80f, 150)
         near(0.63f, state("Darkness").toFloat(), 0.04f)
         val was = state("Darkness")
         // the switch over the list leaves room for the list's ⋮
         find("Image: all effects").boundsInRoot.let { assertTrue("$it", it.width > 34f && it.right <= root.width) }
         // what stands over it meanwhile, higher where the finger goes up to it
         fun touch(a: Int, dx: Float, dy: Float, t: Long) { val e = android.view.MotionEvent.obtain(0L, t, a, at.x + dx, at.y + dy, 0); root.dispatchTouchEvent(e); e.recycle(); idle(6) }
-        touch(0, 0f, 0f, 0); for (i in 1..8) touch(2, 0f, -i * 8f, i * 16L); inMenu { find("0.00"); find("1.00"); strip("fast") }; shot("held")
+        touch(0, 0f, 0f, 0); for (i in 1..8) touch(2, 0f, -i * 8f, 150 + i * 16L); inMenu { find("0.00"); find("1.00"); strip("fast") }; shot("held")
         assertTrue(state("Darkness").toFloat() > was.toFloat() + 0.05f)
         // on sideways, in the same touch: hundredths
         val up = state("Darkness").toFloat()
-        for (i in 1..20) touch(2, i * 8f, -64f, 200L + i * 16L); inMenu { find("↔"); strip("fine") }
-        touch(1, 160f, -64f, 600); near(up + 0.025f, state("Darkness").toFloat(), 0.016f)
+        for (i in 1..20) touch(2, i * 8f, -64f, 300L + i * 16L); inMenu { find("↔"); strip("fine") }
+        touch(1, 160f, -64f, 700); near(up + 0.025f, state("Darkness").toFloat(), 0.016f)
         // down to the end: not past the limit
-        drag(at.x, at.y, 0f, 500f); assertEquals("0.00", state("Darkness"))
+        drag(at.x, at.y, 0f, 500f, 150); assertEquals("0.00", state("Darkness"))
+        // a quick swipe is not for the box, one that rested on it only shortly is undone
+        fun swipe(rest: Long, dy: Float, steps: Int) { val t = android.os.SystemClock.uptimeMillis(); fun e(a: Int, k: Int) { val e = android.view.MotionEvent.obtain(t, t + if (k == 0) 0 else rest + k * 12L, a, at.x, at.y + dy * k / steps, 0); root.dispatchTouchEvent(e); e.recycle(); idle(1) }; e(0, 0); for (k in 1..steps) e(2, k); e(1, steps); idle() }
+        val low = find("Darkness").boundsInRoot.top
+        swipe(0, -60f, 5); assertEquals("0.00", state("Darkness")); swipe(150, -60f, 5); assertEquals("0.00", state("Darkness"))
+        assertEquals(low, find("Darkness").boundsInRoot.top, 0.5f)
         // a double tap: as it was to start with
         repeat(2) { val t = android.os.SystemClock.uptimeMillis(); for (a in 0..1) { val e = android.view.MotionEvent.obtain(t, t + a * 20, a, at.x, at.y, 0); root.dispatchTouchEvent(e); e.recycle(); idle(1) } }
         idle(); assertEquals("0.50", state("Darkness"))
+        // where the menu can scroll, a quick swipe over a box does that
+        prefs.update { it.copy(panelHeightDp = 220) }; idle(20)
+        val y = find("Darkness").boundsInRoot.center.y
+        val t = android.os.SystemClock.uptimeMillis(); for (k in 0..6) { val e = android.view.MotionEvent.obtain(t, t + k * 12L, if (k == 0) 0 else if (k == 6) 1 else 2, at.x, y - 20f * k, 0); root.dispatchTouchEvent(e); e.recycle(); idle(1) }; idle(20)
+        assertTrue("${find("Darkness").boundsInRoot.center.y} of $y", find("Darkness").boundsInRoot.center.y < y - 30f); assertEquals("0.50", state("Darkness"))
+        prefs.update { it.copy(panelHeightDp = 1200) }; idle(20)
         tabs()
     }
 
@@ -121,7 +132,7 @@ class BubbleSliderTest : RealEditor() {
         assertEquals(BubblePic.TURNS, bubblePicOf("Light turns / loop")); assertEquals(BubblePic.PLAIN, bubblePicOf("Something else"))
         assertEquals("0.25", com.subspace.stickerlab.ui.common.inDisc("0.25 loop")); assertEquals("0.30\n(0.55)", com.subspace.stickerlab.ui.common.inDisc("0.30 (0.55)"))
         for ((name, pic) in listOf(
-            "Offset X" to BubblePic.MOVE_X, "Offset Y" to BubblePic.MOVE_Y, "Squash" to BubblePic.SQUISH, "Glow" to BubblePic.HALO, "Flash length" to BubblePic.SPAN, "Line width" to BubblePic.LINE, "Points" to BubblePic.POINTS,
+            "Round corners" to BubblePic.CORNERS, "Reach" to BubblePic.REACH, "Shadow reach" to BubblePic.RUNOUT, "Horizon" to BubblePic.HORIZON, "Wider at the bottom" to BubblePic.FOOT, "Stronger on one side" to BubblePic.ONE_SIDE, "Red, green, blue one after another" to BubblePic.RGB_TURNS, "Offset X" to BubblePic.MOVE_X, "Offset Y" to BubblePic.MOVE_Y, "Squash" to BubblePic.SQUISH, "Glow" to BubblePic.HALO, "Flash length" to BubblePic.SPAN, "Line width" to BubblePic.LINE, "Points" to BubblePic.POINTS,
             "Point depth" to BubblePic.DEPTH, "Shadow" to BubblePic.SHADOW, "Shadow size" to BubblePic.SIZE, "Saturation" to BubblePic.VIVID, "Wave height" to BubblePic.WAVE, "Jaggedness" to BubblePic.SHAKE, "Speed" to BubblePic.SPEED,
             "Height" to BubblePic.HEIGHT, "Width" to BubblePic.WIDTH, "Tilt" to BubblePic.TILT, "Twist" to BubblePic.TWIST, "Contrast" to BubblePic.CONTRAST, "Density" to BubblePic.DENSITY, "Grain size" to BubblePic.GRAIN,
             "Dark corners" to BubblePic.VIGNETTE, "Roundness" to BubblePic.CORNERS, "Trail length" to BubblePic.TRAIL, "Dash length" to BubblePic.DASHES, "Letter delay" to BubblePic.TIME, "Bounce" to BubblePic.BOUNCE,
@@ -134,7 +145,7 @@ class BubbleSliderTest : RealEditor() {
         System.getenv("SHEET_DIR")?.let { dir -> java.io.File(dir, "names.tsv").writeText(names.groupingBy { listOf(it.label, it.format ?: "", if (it.kind == com.subspace.stickerlab.data.ParamKind.INT) "n" else "").joinToString("\t") }.eachCount().entries.joinToString("\n") { "${it.value}\t${it.key}" }) }
         System.getenv("SHEET_DIR")?.let { dir -> java.io.File(dir, "pics.txt").writeText(pics.entries.sortedByDescending { it.value.size }.joinToString("\n") { (k, v) -> "$k ${v.size}: " + v.groupingBy { it.label }.eachCount().entries.sortedByDescending { it.value }.take(if (k == BubblePic.PLAIN) 200 else 45).joinToString("|") { "${it.key}*${it.value}" } }) }
         assertTrue("${pics[BubblePic.PLAIN]?.size} of ${names.size}", (pics[BubblePic.PLAIN]?.size ?: 0) < names.size / 40)
-        for ((name, pic) in listOf("Birds" to BubblePic.COPIES, "Drops" to BubblePic.COPIES, "Cut into pieces" to BubblePic.CUT, "Branches" to BubblePic.BRANCH, "Twitches" to BubblePic.CYCLES)) assertEquals(name, pic, bubblePicOf(name, "", true))
+        for ((name, pic) in listOf("Birds" to BubblePic.COPIES, "Drops" to BubblePic.COPIES, "Cut into pieces" to BubblePic.CUT, "Branches" to BubblePic.BRANCH, "Twitches" to BubblePic.CYCLES, "Bands" to BubblePic.BANDS, "Spiral arms" to BubblePic.ARMS, "Rays" to BubblePic.RAYS, "Rings" to BubblePic.RINGS, "Band rolls / loop" to BubblePic.CYCLES, "Dashes (0 = solid)" to BubblePic.DASHES)) assertEquals(name, pic, bubblePicOf(name, "", true))
          pictures()
         assertEquals(BubblePic.PER_TURN, bubblePicOf("Turn per copy", "%.0f°"))
         // a window with two handles: they keep apart, together they keep their length; one may run on over the loop's end
@@ -148,9 +159,28 @@ class BubbleSliderTest : RealEditor() {
         // a clip on the timeline: over the end it comes in again at the start
         listOf(1.25f to 0.25f, -0.25f to 0.75f, 1f to 0f, 0.999f to 0f, 0.4f to 0.4f).forEach { (v, want) -> assertEquals(want, com.subspace.stickerlab.ui.common.wrapped(v), 1e-4f) }
         // groups: beside each other while they fit, one without a width takes a row
-        assertEquals(listOf(listOf(0, 1), listOf(2), listOf(3, 4)), com.subspace.stickerlab.ui.common.groupRows(listOf(100, 90, null, 100, 100), 210, 4))
+val all = com.subspace.stickerlab.ui.common.ALL
+        // (each needs an area: the narrower the higher)
+        fun rows(least: List<Int>, area: List<Int>) = com.subspace.stickerlab.ui.common.groupRows(least, least.map { 10 }, 330, 4, 8, { i, w -> maxOf(40, area[i] / w) }, { _, _ -> 0 }).map { r -> r.wide.indices.map { it + r.from } }
+        assertEquals(listOf(listOf(0, 1), listOf(2), listOf(3)), rows(listOf(50, 150, all, 200), listOf(4000, 13000, 9000, 60000)))
+        // boxes, tiles and low rows on the grid: nothing slid up and down where the tiles are, a timeline beside a single box
+        fun grid(n: Int, sides: List<Int>, slim: Boolean, width: Float) = com.subspace.stickerlab.ui.common.gridPlan(List(n) { 1f }, sides, if (slim) listOf(com.subspace.stickerlab.ui.common.SlimData(130, 72)) else emptyList(), width)
+        grid(1, emptyList(), true, 270f).let { assertTrue(it.beside >= 130f && it.boxes >= 45f) }; grid(8, emptyList(), true, 270f).let { assertEquals(0f, it.beside, 0f) }
+        grid(5, listOf(54, 54), false, 270f).let { p -> assertEquals(2, p.rows.size); assertEquals(1, p.lanes.size); assertEquals(222f, p.boxes, 0.1f) }
+        grid(2, List(4) { 54 }, false, 270f).let { p -> assertEquals(2, p.lanes.size); assertEquals((0..3).toList(), p.lanes.flatten().sorted()) }
+        val kind = com.subspace.stickerlab.ui.common.BoxKind.Companion
+        // waves that also run the other way are not how high they are
+        assertEquals(listOf(BubblePic.CYCLES, BubblePic.WAVE), listOf(true, false).map { com.subspace.stickerlab.ui.common.boxPic("Waves", "", it, it) })
+        assertEquals(listOf("TRANSFORM", "COLOR", "TIME", "AMOUNT"), listOf("Size", "Saturation", "Speed", "Copies").map { kind.of(bubblePicOf(it)).name })
         assertEquals(1f, bubbleStep("%.0f", 5f, true)); assertEquals(0.01f, bubbleStep("%.2f", 1f, false), 1e-6f); assertEquals(0.0005f, bubbleStep("%.2f", 0.1f, false), 1e-6f)
         assertEquals(false, bubbleFine(null, 9f, 3f)); assertEquals(false, bubbleFine(false, 9f, 12f)); assertEquals(true, bubbleFine(false, 5f, 20f)); assertEquals(false, bubbleFine(true, 20f, 5f))
         assertEquals(listOf(listOf(0, 1, 2), listOf(3, 4)), bubbleSplit(List(5) { 1f }, 4f)); assertEquals(1, bubbleSplit(List(4) { 1f }, 4f).size)
+    }
+
+    /** Directions stand where they point. */
+    @Test fun directionRows() {
+        fun rows(vararg o: String) = com.subspace.stickerlab.data.Directions.signs(com.subspace.stickerlab.data.ParamSpec("d", "Held at", 0f, 1f, 0f, com.subspace.stickerlab.data.ParamKind.CHOICE, o.toList())).let { s -> signRows(s).map { r -> r.map { o[it] } } }
+        org.junit.Assert.assertEquals(listOf(listOf("Top"), listOf("Left", "Right"), listOf("Bottom"), listOf("Nowhere")), rows("Nowhere", "Left", "Right", "Top", "Bottom"))
+        org.junit.Assert.assertEquals(listOf(listOf("Left", "Right"), listOf("Both")), rows("Both", "Right", "Left"))
     }
 }

@@ -21,14 +21,19 @@ class BubbleEffectsTest : RealEditor() {
 
     @Test fun severalEffects() {
         SliderLook.bubbles = true
-        val types = listOf(EffectType.GLOW, EffectType.OUTLINE, EffectType.SHINE, EffectType.LIGHTNING)
+        val types = listOf(EffectType.GLOW, EffectType.OUTLINE, EffectType.SHINE, EffectType.LIGHTNING, EffectType.WAVE, EffectType.PHOTO_FRAME)
         open(Migration.upgrade(AnimDoc.NEW).let { d -> d.updateElement(d.elements.first().id) { it.copy(mods = types.map { t -> Effect.create(t).let { m -> if (t == EffectType.SHINE) m.copy(offset = 0.2f, params = m.params + ("speed" to 3f)) else if (t == EffectType.OUTLINE) m.copy(params = m.params + (com.subspace.stickerlab.data.SharedFx.BEAT to 1f) + ("@from" to 0.8f)) else m } }, motion = com.subspace.stickerlab.data.MotionSettings().added("bounce")) } })
         prefs.update { it.copy(panelHeightDp = 2000) }; idle(20)
         if (nodes().none { text(it) == "Look" }) click("Unfold all effects")
         for (tab in listOf("Look", "Mix · Color", "Motion · Place")) {
-            nodes().count { text(it) == tab }.let { n -> for (i in 0 until n) click(tab, i) }
+            tabs(tab)
             shot(tab)
         }
+        // the kinds of frame as pictures in a menu that stays open while trying
+        fun kind() = editor.ui.value.doc.elements.first().mods.first { it.type == EffectType.PHOTO_FRAME }.i("kind")
+        tabs("Look"); idle(30)
+        click("Frame: Polaroid"); idle(10); root.draw(android.graphics.Canvas(sheet)); idle(60)
+        inMenu { strip("pop"); click("Phone"); idle(5); org.junit.Assert.assertEquals(2, kind()); click("Close") }; idle(20); find("Frame: Phone"); shot("Frame")
         find("Motion").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
         if (nodes().none { (text(it) ?: "").startsWith("Fold all motions") }) click("Unfold all motions"); shot("Set"); click("Timing"); shot("Tim")
         // start and end of a motion on one slider, with the poses and the fade in its picture
@@ -47,9 +52,19 @@ class BubbleEffectsTest : RealEditor() {
         prefs.update { it.copy(panelHeightDp = 1400, testSplit = true, testInMenu = true, testShareMenu = 0.7f) }; click("Effects"); click("Add an effect"); idle(20)
         editor.tryEffect(EffectType.SHADOW); idle(30); shot("add")
         listOf("Blur", "Distance", "Opacity").forEach { find(it) }
-        drag(find("Darkness").boundsInRoot.center.x, find("Darkness").boundsInRoot.center.y, 0f, -60f)
+        drag(find("Darkness").boundsInRoot.center.x, find("Darkness").boundsInRoot.center.y, 0f, -60f, 150)
         org.junit.Assert.assertTrue(editor.ui.value.doc.elements.first().mods.last().let { it.type == EffectType.SHADOW && it.p("strength") > 0.55f })
     }
 
     private fun shot(tab: String) { idle(10); System.getenv("SHEET_DIR")?.let { dir -> root.draw(android.graphics.Canvas(sheet)); java.io.File(dir, "fx-${tab.take(3)}.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } }
+
+    /** Every card's tab [name] (a group's title may be called the same). */
+    private fun tabs(name: String) {
+        val tap = androidx.compose.ui.semantics.SemanticsActions.OnClick
+        nodes().filter { text(it) == name }.mapNotNull { n -> listOfNotNull(n, n.parent).firstOrNull { it.config.contains(tap) }?.config?.get(tap)?.action }.forEach { it(); idle() }
+    }
+
+    private fun strip(name: String) { System.getenv("SHEET_DIR")?.let { dir ->
+        val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888); root.draw(android.graphics.Canvas(b)); java.io.File(dir, "$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    } }
 }

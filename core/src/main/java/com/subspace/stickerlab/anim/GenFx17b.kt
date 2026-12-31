@@ -80,7 +80,7 @@ fun GenReg.seventeenthFxB() {
     fx(
         EffectType.CITY_SKYLINE, "City skyline", O,
         "A city skyline behind the element in three layers that scroll past at different speeds, windows lighting up here and there.",
-        listOf(f("horizon", "Street level", 0f, 1f, 0.8f, TrackHint.HEIGHT), f("height", "Building height", 0f, 1f, 0.5f, TrackHint.HEIGHT), sp1(), seed(), f("lit", "Lit windows", 0f, 1f, 0.55f, TrackHint.HEIGHT), f("density", "Building density", 0f, 1f, 0.5f, TrackHint.WIDTH)),
+        listOf(f("horizon", "Street level", 0f, 1f, 0.8f, TrackHint.HEIGHT).down(), f("height", "Building height", 0f, 1f, 0.5f, TrackHint.HEIGHT), sp1(), seed(), f("lit", "Lit windows", 0f, 1f, 0.55f, TrackHint.HEIGHT), f("density", "Building density", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
             val fl = frame; val g = fl.top + fl.height() * (0.5f + 0.5f * p("horizon")); val hh = fl.height() * (0.2f + p("height") * 0.5f)
             val dense = 0.5f + p("density"); fun some(m: Int) = Math.round(m * dense).coerceAtLeast(2)
@@ -97,7 +97,7 @@ fun GenReg.seventeenthFxB() {
     fx(
         EffectType.CITY_NIGHTS, "City at night", O,
         "A dark city under the stars and a big moon: windows flicker on and off, a red light blinks on the tallest tower.",
-        listOf(f("horizon", "Street level", 0f, 1f, 0.85f, TrackHint.HEIGHT), f("lit", "Lit windows", 0f, 1f, 0.45f, TrackHint.OPACITY), sp1(), seed(), size("Moon size", 0.5f), f("moonx", "Moon across", 0f, 1f, 0.75f, TrackHint.WIDTH)),
+        listOf(f("horizon", "Street level", 0f, 1f, 0.85f, TrackHint.HEIGHT).down(), f("lit", "Lit windows", 0f, 1f, 0.45f, TrackHint.OPACITY), sp1(), seed(), size("Moon size", 0.5f), f("moonx", "Moon across", 0f, 1f, 0.75f, TrackHint.WIDTH)),
         draw { c, p ->
             val fl = frame; val g = fl.top + fl.height() * (0.5f + 0.5f * p("horizon"))
             sky(c, p, fl, col("sky"), mix(col("sky"), 0xFF6A3E8C.toInt(), 0.5f))
@@ -142,7 +142,7 @@ fun GenReg.seventeenthFxB() {
     fx(
         EffectType.HIGHWAY, "Highway", O,
         "A highway behind the element with cars racing past in both lanes and a skyline beyond.",
-        listOf(n("count", "Cars / lane", 1, 8, 3, TrackHint.PLAIN), f("horizon", "Road level", 0f, 1f, 0.7f, TrackHint.HEIGHT), speed("Passes / loop", 1, 6, 1), seed(), size("Car size", 0.5f)),
+        listOf(n("count", "Cars / lane", 1, 8, 3, TrackHint.PLAIN), f("horizon", "Road level", 0f, 1f, 0.7f, TrackHint.HEIGHT).down(), speed("Passes / loop", 1, 6, 1), seed(), size("Car size", 0.5f)),
         draw { c, p ->
             val fl = frame; val g = fl.top + fl.height() * (0.4f + 0.45f * p("horizon")); val per = fl.width() * 1.5f
             sky(c, p, fl, col("sky"), mix(col("sky"), -1, 0.5f))
@@ -211,7 +211,7 @@ fun GenReg.seventeenthFxB() {
     fx(
         EffectType.ROOFTOPS, "Rooftop run", O,
         "Rooftops with chimneys, antennas and water towers race past below, as if the element runs over the roofs.",
-        listOf(f("horizon", "Roof level", 0f, 1f, 0.7f, TrackHint.HEIGHT), sp1("Runs / loop"), seed(), lineW(), lineSoft(), n("count", "Roofs", 3, 10, 5, TrackHint.PLAIN)),
+        listOf(f("horizon", "Roof level", 0f, 1f, 0.7f, TrackHint.HEIGHT).down(), sp1("Runs / loop"), seed(), lineW(), lineSoft(), n("count", "Roofs", 3, 10, 5, TrackHint.PLAIN)),
         draw { c, p ->
             val fl = frame; val base = fl.top + fl.height() * (0.45f + 0.4f * p("horizon")); val per = fl.width() * 1.8f; val m = i("count")
             sky(c, p, fl, col("sky"), mix(col("sky"), 0xFFFFD9A8.toInt(), 0.6f))
@@ -329,7 +329,7 @@ fun GenReg.seventeenthFxB() {
     fx(
         EffectType.CYBER_CITY, "Cyber city", O,
         "A synthwave city: dark towers outlined in neon over a glowing grid floor that rushes toward you, a striped sun behind.",
-        listOf(f("horizon", "Horizon", 0f, 1f, 0.6f, TrackHint.HEIGHT), sp1("Rushes / loop"), lineW(), lineSoft(), size("Sun size", 0.5f)),
+        listOf(f("horizon", "Horizon", 0f, 1f, 0.6f, TrackHint.HEIGHT).down(), sp1("Rushes / loop"), lineW(), lineSoft(), size("Sun size", 0.5f)),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * (0.35f + 0.4f * p("horizon")); val ne = col("neon")
             sky(c, p, RectF(fl.left, fl.top, fl.right, hy), col("sky"), col("sky2"))
@@ -357,7 +357,7 @@ fun GenReg.seventeenthFxB() {
     fx(
         EffectType.SUBURB, "Suburb street", O,
         "Little houses with gardens, fences and trees roll past along a sunny suburban street.",
-        listOf(f("horizon", "Street level", 0f, 1f, 0.75f, TrackHint.HEIGHT), sp1(), seed(), lineW(), lineSoft()),
+        listOf(f("horizon", "Street level", 0f, 1f, 0.75f, TrackHint.HEIGHT).down(), sp1(), seed(), lineW(), lineSoft()),
         draw { c, p ->
             val fl = frame; val g = fl.top + fl.height() * (0.45f + 0.45f * p("horizon")); val per = fl.width() * 1.6f; val m = 4
             sky(c, p, fl, col("sky"), col("sky2"))
@@ -380,7 +380,7 @@ fun GenReg.seventeenthFxB() {
     fx(
         EffectType.HARBOR, "Harbor city", O,
         "A harbor skyline mirrored in rippling water, little boats bobbing as they cross.",
-        listOf(f("horizon", "Water line", 0f, 1f, 0.6f, TrackHint.HEIGHT), n("count", "Boats", 0, 5, 2, TrackHint.PLAIN), speed("Crossings / loop", 1, 4, 1), lineW(), lineSoft(), f("tall", "City height", 0.3f, 2f, 1f, TrackHint.HEIGHT, "×%.1f"), f("size", "Boat size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.1f").copy(visible = { k -> k("count") > 0.5f })),
+        listOf(f("horizon", "Water line", 0f, 1f, 0.6f, TrackHint.HEIGHT).down(), n("count", "Boats", 0, 5, 2, TrackHint.PLAIN), speed("Crossings / loop", 1, 4, 1), lineW(), lineSoft(), f("tall", "City height", 0.3f, 2f, 1f, TrackHint.HEIGHT, "×%.1f"), f("size", "Boat size", 0.3f, 3f, 1f, TrackHint.WIDTH, "×%.1f").copy(visible = { k -> k("count") > 0.5f })),
         draw { c, p ->
             val fl = frame; val tall = p("tall"); val city = col("city"); val wl = fl.top + fl.height() * (0.35f + 0.4f * p("horizon"))
             sky(c, p, RectF(fl.left, fl.top, fl.right, wl), col("sky"), mix(col("sky"), 0xFFFFE0B0.toInt(), 0.6f))
@@ -432,7 +432,7 @@ fun GenReg.seventeenthFxB() {
     fx(
         EffectType.SUNSET_CITY, "Sunset city", O,
         "A skyline in black against a burning sunset, the sun sinking and rising behind the towers, birds crossing.",
-        listOf(f("horizon", "Street level", 0f, 1f, 0.8f, TrackHint.HEIGHT), speed("Sunsets / loop", 0, 2, 1), lineW(), lineSoft(), n("birds", "Birds", 0, 20, 5, TrackHint.PLAIN)),
+        listOf(f("horizon", "Street level", 0f, 1f, 0.8f, TrackHint.HEIGHT).down(), speed("Sunsets / loop", 0, 2, 1), lineW(), lineSoft(), n("birds", "Birds", 0, 20, 5, TrackHint.PLAIN)),
         draw { c, p ->
             val fl = frame; val g = fl.top + fl.height() * (0.5f + 0.5f * p("horizon"))
             sky(c, p, fl, col("sky"), col("sky2"), col("mid"))

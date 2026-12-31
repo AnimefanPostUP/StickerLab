@@ -170,7 +170,7 @@ fun GenReg.twelfthFxA() {
     fx(
         EffectType.CAR_HEADLIGHTS, "Passing car", L,
         "Night: a car drives past, its two headlights sweeping across the screen and lighting up the scene.",
-        listOf(amount("Darkness", 0.6f), size("Light size", 0.5f), b("glare", "Lens glare", true), speed("Cars / loop", 1, 6, 1), ch("way", "Drives", 0, "Left to right", "Right to left"), f("road", "Light height", 0f, 1f, 0.62f, TrackHint.HEIGHT)),
+        listOf(amount("Darkness", 0.6f), size("Light size", 0.5f), b("glare", "Lens glare", true), speed("Cars / loop", 1, 6, 1), ch("way", "Drives", 0, "Left to right", "Right to left"), f("road", "Light height", 0f, 1f, 0.62f, TrackHint.HEIGHT).down()),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val lc = col("color"); val dark = 1f - amt * 0.8f
             val x = lerp(r.left - r.width() * 0.6f, r.right + r.width() * 0.6f, if (i("way") == 1) 1f - q else q)
@@ -197,7 +197,7 @@ fun GenReg.twelfthFxA() {
         EffectType.LIGHTHOUSE, "Lighthouse", L,
         "A far lighthouse lamp turns: its beam sweeps across the screen and flashes bright when it faces you.",
         listOf(
-            amount(def = 0.8f), size("Beam width", 0.4f), f("x", "Lamp across", 0f, 1f, 0.75f), f("y", "Lamp height", 0f, 1f, 0.35f),
+            amount(def = 0.8f), size("Beam width", 0.4f), f("x", "Lamp across", 0f, 1f, 0.75f), f("y", "Lamp height", 0f, 1f, 0.35f).down(),
             speed("Turns / loop", 1, 6, 1), n("beams", "Beams", 1, 4, 1, TrackHint.PLAIN),
         ),
         draw { c, p ->

@@ -83,14 +83,18 @@ internal object ChoiceWords {
     private val MADE = setOf("own colors", "gradient around", "gradient down", "gradient across", "gradient diagonal", "gradient from center", "rainbow around", "rainbow across", "one color", "two colors", "three in turn", "none", "what is there", "keyed area", "a chosen element", "brightness")
 
     private fun icon(v: ImageVector) = ChoiceIcon { Icon(v, null, Modifier.size(20.dp), tint = it) }
-    private fun box(brush: DrawScope.(Color) -> Brush) = canvas { c -> drawRoundRect(brush(c), Offset(3f, 3f), Size(18f, 18f), androidx.compose.ui.geometry.CornerRadius(3f)) }
-    private fun pie(colors: List<Color>?, share: (Int) -> Float = { 1f }, n: Int = colors?.size ?: 1) = canvas { c ->
+    /** A gradient over the whole button. */
+    private fun box(brush: (Size, Color) -> Brush) = canvas(brush) { c -> drawRoundRect(brush(size, c), Offset(3f, 3f), Size(18f, 18f), androidx.compose.ui.geometry.CornerRadius(3f)) }
+    private fun middle(s: Size) = Offset(s.width / 2, s.height / 2)
+    /** [colors] beside each other with hard edges. */
+    private fun side(colors: List<Color>) = { _: Size, _: Color -> Brush.horizontalGradient(*colors.flatMapIndexed { i, c -> listOf(i / colors.size.toFloat() to c, (i + 1) / colors.size.toFloat() to c) }.toTypedArray()) }
+    private fun pie(colors: List<Color>?, share: (Int) -> Float = { 1f }, n: Int = colors?.size ?: 1) = canvas(colors?.let(::side)) { c ->
         for (i in 0 until n) drawArc(colors?.get(i) ?: c.copy(alpha = c.alpha * share(i)), (if (n == 2) 90f else -90f) + 360f * i / n, 360f / n, true, Offset(3.5f, 3.5f), Size(17f, 17f))
         // (seen on every button, black on black too)
         if (colors != null) drawCircle(c.copy(alpha = c.alpha * 0.45f), 8.9f, Offset(12f, 12f), style = Stroke(1f))
     }
 
-    private fun canvas(draw: DrawScope.(Color) -> Unit) = ChoiceIcon { c -> Canvas(Modifier.size(24.dp)) { val k = size.width / 24f; withTransform({ scale(k, k, Offset.Zero) }) { draw(c) } } }
+    private fun canvas(fill: ((Size, Color) -> Brush)? = null, draw: DrawScope.(Color) -> Unit) = ChoiceIcon(fill) { c -> Canvas(Modifier.size(24.dp)) { val k = size.width / 24f; withTransform({ scale(k, k, Offset.Zero) }) { draw(c) } } }
 
     private fun draw(name: String): ChoiceIcon {
         if (name.startsWith("!")) return pie(color(name.drop(1)))
@@ -102,13 +106,13 @@ internal object ChoiceWords {
             "keyed area" -> icon(Icons.Filled.Colorize)
             "a chosen element" -> icon(Icons.Filled.TouchApp)
             "brightness" -> icon(Icons.Filled.Brightness6)
-            "gradient around" -> box { c -> Brush.sweepGradient(listOf(c, faint(c), c), Offset(12f, 12f)) }
-            "gradient down" -> box { c -> Brush.verticalGradient(listOf(c, faint(c)), 3f, 21f) }
-            "gradient across" -> box { c -> Brush.horizontalGradient(listOf(c, faint(c)), 3f, 21f) }
-            "gradient diagonal" -> box { c -> Brush.linearGradient(listOf(c, faint(c)), Offset(3f, 3f), Offset(21f, 21f)) }
-            "gradient from center" -> box { c -> Brush.radialGradient(listOf(c, faint(c)), Offset(12f, 12f), 11f) }
-            "rainbow around" -> box { Brush.sweepGradient(HUES, Offset(12f, 12f)) }
-            "rainbow across" -> box { Brush.horizontalGradient(HUES, 3f, 21f) }
+            "gradient around" -> box { s, c -> Brush.sweepGradient(listOf(c, faint(c), c), middle(s)) }
+            "gradient down" -> box { _, c -> Brush.verticalGradient(listOf(c, faint(c))) }
+            "gradient across" -> box { _, c -> Brush.horizontalGradient(listOf(c, faint(c))) }
+            "gradient diagonal" -> box { _, c -> Brush.linearGradient(listOf(c, faint(c))) }
+            "gradient from center" -> box { s, c -> Brush.radialGradient(listOf(c, faint(c)), middle(s), s.maxDimension / 2) }
+            "rainbow around" -> box { s, _ -> Brush.sweepGradient(HUES, middle(s)) }
+            "rainbow across" -> box { _, _ -> Brush.horizontalGradient(HUES) }
             "one color" -> pie(null)
             "two colors" -> pie(null, { if (it == 0) 1f else 0.35f }, 2)
             "three in turn" -> pie(null, { 1f - 0.36f * it }, 3)

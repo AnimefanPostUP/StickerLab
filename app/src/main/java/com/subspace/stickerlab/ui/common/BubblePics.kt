@@ -31,6 +31,14 @@ enum class BubblePic { PLAIN, BLUR, OPACITY, SIZE, COPIES, SOFTER, SHRINKS, DIST
     HEIGHT, WIDTH, TILT, TWIST, CONTRAST, DENSITY, GRAIN, VIGNETTE, CORNERS, TRAIL, DASHES, TIME, BOUNCE, SPACING, FADE, COLORS, SPARKLE, LEVEL, FALL, SEED, CYCLES, STEPS, CELLS, LAYERS, SPREAD, SHADE, BEND, RUNOUT, HALO, LINE, LINE_LONG, SPAN, REST,
     // what an effect does to the picture
     CUT, GLITCH, CHROMA, TINT, GRAYOUT, WARM, DROPS, FLAME, FROST, NIGHT, LAMP, SHEEN, MIRROR, PERSPECTIVE, FOLD, BRANCH, FILL, GROW, BUMPS, MARGIN, OPEN, WORN, BARS, DAMP,
+    // so many of them, as many as the number says
+    BANDS, ARMS, RAYS, PETALS, RINGS, SIDES,
+    // red, green and blue at different times
+    RGB_TURNS,
+    // larger at one side only
+    FOOT, NARROWS, ONE_SIDE,
+    // how far it reaches around, where it stands, where the ground ends
+    REACH, AT_HEIGHT, HORIZON,
     // what changes from one copy (ghost, row) to the next: [series]
     PER_SIZE, PER_SMALLER, PER_BLUR, PER_FADE, PER_TURN, PER_STEP, PER_DEPTH }
 
@@ -38,6 +46,11 @@ private val TILTED = Regex("tilt|slant|^lean$|^rocking$|^fan$")
 
 // (the first that fits is taken)
 private val PIC_WORDS = listOf(
+    BubblePic.REACH to Regex("^((lamp|pull|heat|highlight|droplet|frost|depth|second layer|glow) )?reach(es)?( out)?$"),
+    BubblePic.HORIZON to Regex("horizon$|^floor line$|(street|road|roof) level|water ?line$|^ground$"),
+    BubblePic.FOOT to Regex("(wider|thicker|larger|higher) at the bottom"), BubblePic.NARROWS to Regex("narrower at the bottom"), BubblePic.ONE_SIDE to Regex("stronger (on one side|to the left)"),
+    BubblePic.CORNERS to Regex("round(ed)? corners|corner round|^rounding$"),
+    BubblePic.RGB_TURNS to Regex("red, green, blue one after|(red|blue|colors|channels) lag"),
     BubblePic.SHRINKS to Regex("shrinks while"),
     BubblePic.PER_SMALLER to Regex("thinner|thick to thin|taper|^narrows$"),
     BubblePic.SOFTER to Regex("softer further"),
@@ -150,6 +163,13 @@ private val PIC_WORDS = listOf(
 
 /** Where the rules by what a word is about begin in [PIC_WORDS]; for whole numbers only these of them count. */
 private val LOOSE = PIC_WORDS.indexOfLast { it.first == BubblePic.COPIES } + 1
+/** Numbers of things that stand in one figure: shown as that figure with so many of them. */
+private val SO_MANY = listOf(
+    BubblePic.BANDS to Regex("\\bbands$|\\bstripes$|stripe count|^striped"), BubblePic.ARMS to Regex("\\barms$|\\bswirls$|^tentacles$"), BubblePic.RAYS to Regex("\\brays$|^spokes$|^spikes$"),
+    BubblePic.PETALS to Regex("^petals$|\\bblades$|\\blobes$"), BubblePic.RINGS to Regex("\\brings$|rings at once|^rings per"), BubblePic.SIDES to Regex("^sides$|^star sides$|^flat sides|^corners$"), BubblePic.DASHES to Regex("^dashes( \\(|$)"),
+)
+private val MOVING = Regex("/ loop|/ flash|\\b(moves?|moved|turns?|turning|runs?|crawls?|marche?s?|swings?|falling)\\b")
+
 private val COUNTED = setOf(BubblePic.SPEED, BubblePic.CYCLES, BubblePic.TURNS, BubblePic.CUT, BubblePic.FOLD, BubblePic.BRANCH)
 
 private val PER = Regex("per (copy|ghost|step|row|layer)|each copy|smaller on the way|(depth|blur) of the copies")
@@ -170,13 +190,14 @@ private fun perPic(l: String): BubblePic? = when {
 /** The picture for a value, by its name and how its number is written; [whole] numbers without one of their own count something. */
 fun bubblePicOf(label: String, format: String = "", whole: Boolean = false): BubblePic {
     val l = label.trim().lowercase()
+    if (whole && !MOVING.containsMatchIn(l)) SO_MANY.firstOrNull { it.second.containsMatchIn(l) }?.let { return it.first }
     perPic(l)?.let { return it }
     if (format.contains("°")) return if (Regex("\\bhue\\b").containsMatchIn(l)) BubblePic.HUE else if (TILTED.containsMatchIn(l)) BubblePic.TILT else BubblePic.ANGLE
     if (l.startsWith("time ")) return BubblePic.PLAIN
     return PIC_WORDS.withIndex().firstOrNull { (i, w) -> (!whole || i < LOOSE || w.first in COUNTED) && w.second.containsMatchIn(l) }?.value?.first ?: if (whole) BubblePic.COPIES else BubblePic.PLAIN
 }
 
-private val SHORT = mapOf(
+private val SHORT = mapOf("Red, green, blue one after another" to "RGB in turn", "Red and blue lag apart" to "RGB lag apart", 
     "Stop-motion poses / loop (0 = smooth)" to "Stop-motion", "Fade in and out over the loop" to "Fade", "Fades in and out" to "Fade",
     "Shadow size" to "Size", "Softer further away" to "Softer", "Shrinks while the element is up" to "Shrinks", "Light turns / loop" to "Turns",
     "Bends up a wall" to "Up a wall", "Pattern size" to "Pattern", "Shadow color" to "Shadow", "Last shadow's color (see-through = same)" to "Last one",
@@ -196,6 +217,9 @@ private val HALO_IN = Color(0xFFFFE066)
 private val HALO_OUT = Color(0xFFA64DFF)
 
 private fun up(k: BubbleLook) = if (k.t > 0f) k.lift else 0.5f
+/** The number of [k] itself within [least]..[most]; one that is not whole: by where it is in its range. */
+private fun many(k: BubbleLook, least: Int, most: Int): Int = (if (k.whole) abs(k.v.roundToInt()) else 1 + (k.t * 6).roundToInt()).coerceIn(least, most)
+
 /** So many planes stand for a count: itself up to 8, beyond that slowly more. */
 private fun copies(k: BubbleLook): Float = if (k.whole) abs(k.v).let { if (it <= 8f) it else 8f + 6f * k.t.coerceIn(0f, 1f) } else 1f + 7f * k.t.coerceIn(0f, 1f)
 
@@ -258,39 +282,36 @@ private fun DrawScope.series(pic: BubblePic, by: Float, front: Color, ink: Color
 
 private val DASHES = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
 
-/** The box as the slider: filled in [accent] from its bottom (from 0 where the range has one in it) up to [t], with a bright edge there. */
+/** The slider itself: a light in [accent], strong in the middle and gone at both sides, from its bottom (from 0 where the range has one in it) up to [t]. Nothing around it. */
 internal fun DrawScope.drawFill(t: Float, zero: Float, accent: Color, hue: Boolean) {
-    val h = size.height; val y = h * (1f - t); val z = h * (1f - zero); val edge = 2.dp.toPx()
-    if (hue) drawRect(Brush.verticalGradient((0..6).map { Color.hsv((360f - it * 60f) % 360f, 0.7f, 0.75f) }))
-    else {
-        drawRect(accent.copy(alpha = 0.5f), Offset(0f, min(y, z)), Size(size.width, abs(y - z)))
-        if (zero > 0f) drawLine(accent.copy(alpha = 0.7f), Offset(0f, z), Offset(size.width, z), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
+    val h = size.height
+    fun sides(c: Color, a: Float) = Brush.horizontalGradient(0f to c.copy(alpha = 0f), 0.22f to c.copy(alpha = a * 0.55f), 0.5f to c.copy(alpha = a), 0.78f to c.copy(alpha = a * 0.55f), 1f to c.copy(alpha = 0f))
+    if (hue) {
+        val y = h * (1f - t); val edge = 2.dp.toPx(); val all = androidx.compose.ui.geometry.Rect(Offset.Zero, size)
+        drawContext.canvas.saveLayer(all, androidx.compose.ui.graphics.Paint())
+        drawRect(Brush.verticalGradient((0..6).map { Color.hsv((360f - it * 60f) % 360f, 0.7f, 0.85f) }))
+        drawRect(Color.White, Offset(0f, (y - edge / 2).coerceIn(0f, h - edge)), Size(size.width, edge))
+        drawRect(sides(Color.Black, 1f), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        drawContext.canvas.restore()
+        return
     }
-    drawRect(if (hue) Color.White else accent, Offset(0f, (y - edge / 2).coerceIn(0f, h - edge)), Size(size.width, edge))
+    // (never nothing: a slider at its start still shows where it is)
+    val least = 3.dp.toPx(); val y = h * (1f - t); val z = h * (1f - zero); val high = maxOf(abs(y - z), least)
+    drawRect(sides(accent, 0.85f), Offset(0f, (if (abs(y - z) < least) z - least / 2 else min(y, z)).coerceIn(0f, h - high)), Size(size.width, high))
+    if (zero > 0f) drawRect(sides(Color.White, 0.6f), Offset(0f, z - 0.5.dp.toPx()), Size(size.width, 1.dp.toPx()))
 }
 
-private val LIGHT_TONES = Color(0xFFFFD95E) to Color(0xFFFF9A3D)
-private val MOTION_TONES = Color(0xFFFFB26B) to Color(0xFFFF6F91)
-private val SIZE_TONES = Color(0xFF82C8FF) to Color(0xFFFFD35C)
-private val FORM_TONES = Color(0xFF74E6B6) to Color(0xFF5FB0FF)
-private val SOFT_TONES = Color(0xFFA5EAF7) to Color(0xFFB79CFF)
-private val WATER_TONES = Color(0xFF8FD9FF) to Color(0xFF3D8BFF)
-private val COUNT_TONES = Color(0xFFD9BEFF) to Color(0xFFFF7FC8)
+/** The things themselves in the pictures. */
+private val WHITE = Color(0xFFF3F5FA)
 
-/** The two colors of a picture by what it is about: light, movement, size, form, softness, how many. Null: gray (a thing with its shadow, clouds, a die, brightness itself). */
+/** The two colors of a picture: white, and the light tone of what the setting changes. Null: gray (a thing with its shadow, clouds, brightness itself) or colors of its own. */
 private fun tonesOf(pic: BubblePic): Pair<Color, Color>? = when (pic) {
-    BubblePic.GLOW, BubblePic.SPARKLE, BubblePic.LEVEL, BubblePic.PLAIN -> LIGHT_TONES
-    BubblePic.SPEED, BubblePic.TURNS, BubblePic.CYCLES, BubblePic.BOUNCE, BubblePic.FALL, BubblePic.TIME, BubblePic.SHAKE, BubblePic.REST, BubblePic.TRAIL -> MOTION_TONES
-    BubblePic.SIZE, BubblePic.WIDTH, BubblePic.HEIGHT, BubblePic.LINE, BubblePic.LINE_LONG, BubblePic.SPACING, BubblePic.MOVE_X, BubblePic.MOVE_Y, BubblePic.PER_SIZE, BubblePic.PER_SMALLER, BubblePic.PER_STEP -> SIZE_TONES
-    BubblePic.BEND, BubblePic.TWIST, BubblePic.WAVE, BubblePic.SQUISH, BubblePic.TILT, BubblePic.CORNERS, BubblePic.POINTS, BubblePic.DEPTH, BubblePic.OUTLINE, BubblePic.ANGLE, BubblePic.PER_TURN, BubblePic.PER_DEPTH, BubblePic.LAYERS -> FORM_TONES
-    BubblePic.BLUR, BubblePic.OPACITY, BubblePic.FADE, BubblePic.RUNOUT, BubblePic.PER_BLUR, BubblePic.PER_FADE -> SOFT_TONES
-    BubblePic.COPIES, BubblePic.DENSITY, BubblePic.CELLS, BubblePic.DASHES, BubblePic.STEPS, BubblePic.GRAIN -> COUNT_TONES
-    BubblePic.CUT, BubblePic.WORN, BubblePic.FOLD, BubblePic.OPEN -> COUNT_TONES
-    BubblePic.BRANCH, BubblePic.PERSPECTIVE, BubblePic.BUMPS, BubblePic.MARGIN -> FORM_TONES
-    BubblePic.SHEEN, BubblePic.MIRROR, BubblePic.GROW -> SIZE_TONES
-    BubblePic.DAMP, BubblePic.BARS, BubblePic.LAMP -> LIGHT_TONES
-    BubblePic.FROST, BubblePic.DROPS, BubblePic.FILL -> WATER_TONES
-    else -> null
+    // (colors of their own)
+    BubblePic.RGB_TURNS, BubblePic.CHROMA, BubblePic.GLITCH, BubblePic.TINT, BubblePic.GRAYOUT, BubblePic.WARM, BubblePic.NIGHT, BubblePic.FLAME, BubblePic.HUE, BubblePic.VIVID, BubblePic.COLORS, BubblePic.HALO, BubblePic.SHADE,
+    BubblePic.CONTRAST, BubblePic.SHADOW, BubblePic.VIGNETTE -> null
+    // (water and ice)
+    BubblePic.FROST, BubblePic.DROPS, BubblePic.FILL -> WHITE to BoxKind.TRANSFORM.mark
+    else -> WHITE to BoxKind.of(pic).mark
 }
 
 /** The picture of [pic] in the middle of the canvas: the element with a line in [line] around it, its shadow in [ink]; [plain]: what has no color of its own ([tonesOf]). */
@@ -438,7 +459,7 @@ internal fun DrawScope.drawBubble(pic: BubblePic, k: BubbleLook, plain: Color, i
             // two halves that open
             BubblePic.OPEN -> {
                 val w = 41f * (1f - 0.86f * t)
-                drawRoundRect(SUN, Offset(9f, 14f), Size(82f, 72f), CornerRadius(8f))
+                drawRoundRect(mark, Offset(9f, 14f), Size(82f, 72f), CornerRadius(8f))
                 drawRoundRect(front, Offset(9f, 14f), Size(w, 72f), CornerRadius(5f)); drawRoundRect(front, Offset(91f - w, 14f), Size(w, 72f), CornerRadius(5f))
                 for (q in 1..3) { drawLine(mark, Offset(9f + w * q / 4, 18f), Offset(9f + w * q / 4, 82f), 2.5f); drawLine(mark, Offset(91f - w * q / 4, 18f), Offset(91f - w * q / 4, 82f), 2.5f) }
             }
@@ -530,7 +551,7 @@ internal fun DrawScope.drawBubble(pic: BubblePic, k: BubbleLook, plain: Color, i
                 val part = abs(k.v).coerceIn(0f, 1f); val x = 8f + 84f * part; val now = (k.time * 0.5f).let { it - kotlin.math.floor(it) }; val on = now < part
                 drawRoundRect(front.copy(alpha = 0.22f), Offset(8f, 44f), Size(84f, 30f), CornerRadius(5f))
                 if (part > 0.005f) {
-                    drawRoundRect(SUN, Offset(8f, 44f), Size(x - 8f, 30f), CornerRadius(minOf(5f, (x - 8f) / 2)), alpha = if (on) 1f else 0.75f)
+                    drawRoundRect(front, Offset(8f, 44f), Size(x - 8f, 30f), CornerRadius(minOf(5f, (x - 8f) / 2)), alpha = if (on) 1f else 0.75f)
                     // its length, measured above it
                     for (e in listOf(8f, x)) drawLine(front, Offset(e, 22f), Offset(e, 36f), 4f, StrokeCap.Round)
                     drawLine(front, Offset(8f, 29f), Offset(x, 29f), 4f, StrokeCap.Round)
@@ -608,7 +629,14 @@ internal fun DrawScope.drawBubble(pic: BubblePic, k: BubbleLook, plain: Color, i
             BubblePic.DENSITY -> for (q in 0 until (2 + 23 * t).roundToInt()) { val n = q * 7 % 25; drawCircle(if (n % 2 == 0) front else mark, 7f, Offset(14f + 18f * (n % 5), 14f + 18f * (n / 5))) }
             BubblePic.GRAIN -> { drawRoundRect(front.copy(alpha = 0.25f), Offset(10f, 10f), Size(80f, 80f), CornerRadius(14f)); for (q in 0 until (4 + 86 * t).roundToInt()) { val x = q * 0.754878f % 1f * 72f; val y = q * 0.569840f % 1f * 71f; drawRect(if (q % 3 == 0) mark else front, Offset(13f + x, 14f + y), Size(5f, 5f)) } }
             BubblePic.VIGNETTE -> drawRoundRect(Brush.radialGradient(0f to front, (0.95f - 0.75f * t) to front, 1f to androidx.compose.ui.graphics.lerp(front, Color.Black, 0.9f * t), center = Offset(50f, 50f), radius = 54f), Offset(10f, 10f), Size(80f, 80f), CornerRadius(12f))
-            BubblePic.CORNERS -> { drawRect(mark.copy(alpha = 0.8f), Offset(12f, 12f), Size(76f, 76f), style = Stroke(3f, pathEffect = DASHES)); drawRoundRect(front, Offset(12f, 12f), Size(76f, 76f), CornerRadius(38f * t)) }
+            // one corner close by: the sharp one dashed, the round one with its radius
+            BubblePic.CORNERS -> {
+                val r = 4f + 66f * t; val x = 86f; val y = 14f
+                drawPath(Path().apply { moveTo(6f, y); lineTo(x - r, y); quadraticTo(x, y, x, y + r); lineTo(x, 94f); lineTo(6f, 94f); close() }, front.copy(alpha = 0.3f))
+                drawPath(Path().apply { moveTo(x - r, y); lineTo(x, y); lineTo(x, y + r) }, mark, style = Stroke(3f, pathEffect = DASHES))
+                drawPath(Path().apply { moveTo(6f, y); lineTo(x - r, y); quadraticTo(x, y, x, y + r); lineTo(x, 94f) }, front, style = Stroke(9f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                val at = Offset(x - r, y + r); drawLine(mark, at, Offset(x - 0.29f * r, y + 0.29f * r), 4f, StrokeCap.Round); drawCircle(mark, 6f, at)
+            }
             // solid at its start, then a gradient that runs out further the longer it is
             BubblePic.RUNOUT -> {
                 val far = 26f + 66f * k.t.coerceIn(0f, 1f)
@@ -620,7 +648,91 @@ internal fun DrawScope.drawBubble(pic: BubblePic, k: BubbleLook, plain: Color, i
                 val far = 64f * t
                 drawPath(Path().apply { moveTo(74f - far, 50f); lineTo(74f, 32f); lineTo(74f, 68f); close() }, Brush.horizontalGradient(listOf(mark.copy(alpha = 0f), mark.copy(alpha = 0.9f)), startX = 73f - far, endX = 74f)); drawCircle(front, 18f, Offset(74f, 50f))
             }
-            BubblePic.DASHES -> { val on = 5f + 17f * t; for (y in listOf(26f, 50f, 74f)) { var x = 8f; while (x < 92f) { drawLine(if (y == 50f) mark else front, Offset(x, y), Offset(min(92f, x + on), y), 10f); x += on + 9f } } }
+            // as many as the number says; not a number: as long as it says
+            BubblePic.DASHES -> {
+                val n = if (k.whole) abs(k.v.roundToInt()).coerceIn(0, 14) else 0
+                val gap = if (n > 0) min(9f, 30f / n) else 9f; val on = if (n > 0) (84f - gap * (n - 1)) / n else 5f + 17f * t
+                for (y in listOf(26f, 50f, 74f)) {
+                    if (k.whole && n == 0) { drawLine(if (y == 50f) mark else front, Offset(8f, y), Offset(92f, y), 10f); continue }
+                    var x = 8f; while (x < 91.5f) { drawLine(if (y == 50f) mark else front, Offset(x, y), Offset(min(92f, x + on), y), 10f); x += on + gap }
+                }
+            }
+            // the middle, and how far it gets around it
+            BubblePic.REACH -> {
+                val o = Offset(50f, 50f); val r = 13f + 32f * t
+                drawCircle(mark.copy(alpha = 0.6f), 45f, o, style = Stroke(2.5f, pathEffect = DASHES))
+                drawCircle(front.copy(alpha = 0.25f), r, o); drawCircle(front, r, o, style = Stroke(5f)); drawCircle(mark, 11f, o)
+            }
+            // a dot as high as it stands in the picture
+            BubblePic.AT_HEIGHT -> {
+                val y = 82f - 64f * t
+                drawRoundRect(front.copy(alpha = 0.22f), Offset(16f, 8f), Size(68f, 84f), CornerRadius(8f)); drawRoundRect(front, Offset(16f, 8f), Size(68f, 84f), CornerRadius(8f), style = Stroke(3f))
+                drawLine(mark, Offset(50f, 88f), Offset(50f, y), 3f, pathEffect = DASHES); drawLine(mark, Offset(20f, y), Offset(80f, y), 4f, StrokeCap.Round); drawCircle(front, 10f, Offset(50f, y)); drawCircle(line, 10f, Offset(50f, y), style = Stroke(2.5f))
+            }
+            // the ground, and the sun behind it
+            BubblePic.HORIZON -> {
+                val y = 88f - 70f * t; val all = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(8f, 8f, 92f, 92f, CornerRadius(8f))) }
+                clipPath(all) {
+                    drawRect(mark.copy(alpha = 0.25f), Offset(8f, 8f), Size(84f, 84f)); drawCircle(mark, 15f, Offset(50f, y))
+                    drawRect(front, Offset(8f, y), Size(84f, 92f - y))
+                    for (q in -2..2) drawLine(line.copy(alpha = 0.5f), Offset(50f + 9f * q, y), Offset(50f + 34f * q, 92f), 2f)
+                }
+                drawPath(all, front, style = Stroke(3f))
+            }
+            // a frame whose lower part grows
+            BubblePic.FOOT -> {
+                val low = 9f + 32f * t; val top = 10f; val end = 58f + low
+                drawPath(Path().apply { fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd; addRect(androidx.compose.ui.geometry.Rect(16f, top, 84f, end)); addRect(androidx.compose.ui.geometry.Rect(25f, top + 9f, 75f, 58f)) }, front)
+                if (t > 0.03f) { drawRect(mark, Offset(16f, 67f), Size(68f, end - 67f)); if (low > 20f) { drawLine(line, Offset(50f, 65f), Offset(50f, end - 6f), 4f, StrokeCap.Round); for (q in listOf(-1f, 1f)) drawLine(line, Offset(50f, end - 5f), Offset(50f + 8f * q, end - 13f), 4f, StrokeCap.Round) } }
+            }
+            // drawn in at the bottom
+            BubblePic.NARROWS -> {
+                val by = 28f * t
+                drawRect(mark.copy(alpha = 0.7f), Offset(16f, 14f), Size(68f, 72f), style = Stroke(3f, pathEffect = DASHES))
+                drawPath(Path().apply { moveTo(16f, 14f); lineTo(84f, 14f); lineTo(84f - by, 86f); lineTo(16f + by, 86f); close() }, front)
+                if (t > 0.15f) for (q in listOf(-1f, 1f)) { val x = 50f + q * (32f - by); drawLine(mark, Offset(50f + q * 38f, 78f), Offset(x + q * 5f, 78f), 4f, StrokeCap.Round) }
+            }
+            // bars that get higher toward one side, the other one below 0
+            BubblePic.ONE_SIDE -> {
+                val by = ((k.t - k.zero) / maxOf(k.zero, 1f - k.zero)).coerceIn(-1f, 1f)
+                for (q in 0..4) { val lean = (q - 2) / 2f * by; val h = 40f * (1f + 0.85f * lean); drawRoundRect(androidx.compose.ui.graphics.lerp(mark, front, (0.5f + 0.5f * lean).coerceIn(0f, 1f)), Offset(10f + 17f * q, 88f - h), Size(12f, h), CornerRadius(4f)) }
+                if (abs(by) > 0.03f) { val d = sign(by); drawLine(mark, Offset(50f - 22f * d, 7f), Offset(50f + 22f * d, 7f), 5f, StrokeCap.Round); for (w in listOf(-1f, 1f)) drawLine(mark, Offset(50f + 24f * d, 8f), Offset(50f + 14f * d, 8f + 7f * w), 5f, StrokeCap.Round) }
+            }
+            // three waves on top of each other (white together) that come apart: green after red, blue after green
+            BubblePic.RGB_TURNS -> for ((q, c) in listOf(Color(0xFFFF3030), Color(0xFF20E040), Color(0xFF3C60FF)).withIndex()) {
+                val p = Path(); for (i in 0..40) { val x = 6f + 88f * i / 40; val y = 50f - 30f * sin((i / 40f * 1.5f - q * t / 3f) * 2 * PI.toFloat()); if (i == 0) p.moveTo(x, y) else p.lineTo(x, y) }
+                drawPath(p, c, style = Stroke(8f, cap = StrokeCap.Round, join = StrokeJoin.Round), alpha = if (day) 0.75f else 1f, blendMode = if (day) BlendMode.SrcOver else BlendMode.Plus)
+            }
+            BubblePic.BANDS -> {
+                val n = many(k, 1, 14); val h = 80f / n
+                for (q in 0 until n) drawRect(androidx.compose.ui.graphics.lerp(if (q % 2 == 0) front else mark, line, if (n > 1) 0.45f * q / (n - 1) else 0f), Offset(14f, 10f + q * h), Size(72f, h - (if (n > 9) 1.5f else 2.5f)))
+            }
+            // a circle that gets one more curved arm (ray, petal) each time
+            BubblePic.ARMS -> {
+                val n = many(k, 1, 12); drawCircle(mark.copy(alpha = 0.35f), 41f, Offset(50f, 50f), style = Stroke(3f))
+                for (q in 0 until n) {
+                    val p = Path(); for (i in 0..14) { val r = 7f + 31f * i / 14; val b = (q * 360f / n - 90f + 105f * i / 14) * RAD; val x = 50f + r * cos(b); val y = 50f + r * sin(b); if (i == 0) p.moveTo(x, y) else p.lineTo(x, y) }
+                    drawPath(p, if (q % 2 == 0) front else mark, style = Stroke(if (n > 7) 4.5f else 6.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+                drawCircle(front, 9f, Offset(50f, 50f))
+            }
+            BubblePic.RAYS -> {
+                val n = many(k, 0, 24); drawCircle(front, 14f, Offset(50f, 50f))
+                for (q in 0 until n) { val b = (q * 360f / n - 90f) * RAD; drawLine(if (q % 2 == 0) front else mark, Offset(50f + 21f * cos(b), 50f + 21f * sin(b)), Offset(50f + 41f * cos(b), 50f + 41f * sin(b)), if (n > 12) 3.5f else 6f, StrokeCap.Round) }
+            }
+            BubblePic.PETALS -> {
+                val n = many(k, 1, 16); val w = min(15f, 90f / n)
+                for (q in 0 until n) rotate(q * 360f / n, Offset(50f, 50f)) { drawOval(if (q % 2 == 0) front else mark, Offset(50f - w, 9f), Size(2 * w, 34f)); drawOval(line, Offset(50f - w, 9f), Size(2 * w, 34f), style = Stroke(1.5f)) }
+                drawCircle(plain, 9f, Offset(50f, 50f))
+            }
+            BubblePic.RINGS -> { val n = many(k, 1, 10); for (q in 0 until n) drawCircle(if (q % 2 == 0) front else mark, 41f * (q + 1) / n, Offset(50f, 50f), style = Stroke(min(7f, 24f / n))) }
+            // a figure with so many corners
+            BubblePic.SIDES -> {
+                val n = many(k, 2, 16); val r = if (n == 2) 40f else 38f
+                fun at(q: Int): Offset { val b = (q * 360f / n - 90f) * RAD; return Offset(50f + r * cos(b), 52f + r * sin(b)) }
+                if (n == 2) drawCircle(front, r, Offset(50f, 52f), style = Stroke(7f))
+                else { drawPath(Path().apply { for (q in 0 until n) at(q).let { if (q == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) }; close() }, front, style = Stroke(7f, join = StrokeJoin.Round)); for (q in 0 until n) drawCircle(mark, if (n > 9) 4f else 6.5f, at(q)) }
+            }
             BubblePic.TIME -> { drawCircle(front, 38f, Offset(50f, 50f), style = Stroke(6f)); val b = (k.t * 360f - 90f) * RAD; if (t > 0.005f) drawArc(mark, -90f, 360f * t, true, Offset(21f, 21f), Size(58f, 58f), alpha = 0.8f); drawLine(front, Offset(50f, 50f), Offset(50f + 27f * cos(b), 50f + 27f * sin(b)), 7f, StrokeCap.Round) }
             BubblePic.BOUNCE -> {
                 val h = 62f * t
@@ -658,8 +770,9 @@ internal fun DrawScope.drawBubble(pic: BubblePic, k: BubbleLook, plain: Color, i
                 }
             }
             // once around, with a beat for each time
-            BubblePic.CYCLES -> {
-                val n = (if (k.whole) abs(k.v.roundToInt()) else (t * 8).roundToInt()).coerceIn(0, 12)
+            // (below 0: the other way round)
+            BubblePic.CYCLES -> scale(if (k.zero > 0f && k.v < 0f) -1f else 1f, 1f, Offset(50f, 50f)) {
+                val n = (if (k.whole) abs(k.v.roundToInt()) else (abs(t - k.zero) / maxOf(k.zero, 1f - k.zero) * 8).roundToInt()).coerceIn(0, 12)
                 drawArc(front, -60f, 300f, false, Offset(10f, 10f), Size(80f, 80f), style = Stroke(6f, cap = StrokeCap.Round))
                 val tip = Offset(50f + 40f * cos(240f * RAD), 50f + 40f * sin(240f * RAD))
                 drawPath(Path().apply { moveTo(tip.x + 17f, tip.y - 3f); lineTo(tip.x - 6f, tip.y - 11f); lineTo(tip.x + 3f, tip.y + 13f); close() }, front)

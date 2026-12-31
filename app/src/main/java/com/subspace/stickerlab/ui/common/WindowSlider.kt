@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.geometry.CornerRadius
@@ -78,9 +79,9 @@ internal fun WindowSlider(
     var held by remember { mutableIntStateOf(-1) }
     var typing by remember { mutableStateOf<Int?>(null) }
     val pad = 9.dp
-    Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
+    Column(Modifier.slim(170, 68).fillMaxWidth().padding(horizontal = 2.dp)) {
         Canvas(
-            Modifier.fillMaxWidth().height(76.dp).clip(BOX_SHAPE).background(boxGround(c.primary)).border(1.dp, if (held >= 0) c.primary else c.outline, BOX_SHAPE)
+            Modifier.fillMaxWidth().height(48.dp).clip(BOX_SHAPE).background(if (held >= 0) BoxKind.TIME.color.copy(alpha = 0.1f) else Color.Transparent)
                 .semantics { contentDescription = label; stateDescription = "%.2f – %.2f".format(start, end) }
                 .pointerInput(wraps, least) {
                     var lastTap = -1000L
@@ -120,15 +121,15 @@ internal fun WindowSlider(
             fun x(q: Float) = edge + wide * q
             val last = if (end > 1f) end - 1f else end
             // the part it is on
-            val tint = c.primary.copy(alpha = 0.16f)
+            val tint = BoxKind.TIME.color.copy(alpha = 0.16f)
             if (end > 1f) { drawRect(tint, Offset(x(start), 0f), Size(x(1f) - x(start), size.height)); drawRect(tint, Offset(x(0f), 0f), Size(x(last) - x(0f), size.height)) }
             else drawRect(tint, Offset(x(start), 0f), Size((x(end) - x(start)).coerceAtLeast(0f), size.height))
-            inset(edge, 6.dp.toPx(), edge, 6.dp.toPx()) { draw(c.onSurface, c.primary) }
+            inset(edge, 4.dp.toPx(), edge, 4.dp.toPx()) { draw(c.onSurface, BoxKind.TIME.color) }
             for ((n, at) in listOf(start, last).withIndex()) {
                 val col = if (n == 0) LIMIT_LOW else LIMIT_HIGH; val w = (if (held == n || held == 2) 4 else 3).dp.toPx()
                 drawLine(col, Offset(x(at), 3.dp.toPx()), Offset(x(at), size.height - 3.dp.toPx()), w, StrokeCap.Round)
                 // the grip: at the top for the start, at the bottom for the end, so both show on one spot
-                val g = Size(12.dp.toPx(), 18.dp.toPx())
+                val g = Size(11.dp.toPx(), 14.dp.toPx())
                 drawRoundRect(col, Offset(x(at) - g.width / 2, if (n == 0) 3.dp.toPx() else size.height - 3.dp.toPx() - g.height), g, CornerRadius(4.dp.toPx()))
             }
         }
@@ -136,7 +137,7 @@ internal fun WindowSlider(
             @Composable
             fun number(n: Int, name: String, value: String, path: String?, tint: Color) = Row(
                 Modifier.clip(RoundedCornerShape(6.dp)).combinedClickable(onClickLabel = "Type a number", onLongClickLabel = "Property panel", onLongClick = { if (path != null) host?.open(path) }) { typing = n }
-                    .semantics(mergeDescendants = true) { contentDescription = "$name $value" }.padding(horizontal = 4.dp, vertical = 4.dp),
+                    .semantics(mergeDescendants = true) { contentDescription = "$name $value" }.padding(horizontal = 4.dp, vertical = 2.dp),
             ) {
                 Text("$name ", fontSize = 10.5.sp, lineHeight = 13.sp, color = c.onSurfaceVariant)
                 Text(value, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, color = tint)
@@ -173,9 +174,9 @@ internal fun ClipSlider(label: String, value: Float, clip: Clip, path: String?, 
     val c = MaterialTheme.colorScheme; val host = LocalPropHost.current
     val now by rememberUpdatedState(value); val change by rememberUpdatedState(onChange); val commit by rememberUpdatedState(onCommit)
     var held by remember { mutableStateOf(false) }; var typing by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
+    Column(Modifier.slim(130, 52).fillMaxWidth().padding(horizontal = 2.dp)) {
         Canvas(
-            Modifier.fillMaxWidth().height(54.dp).clip(BOX_SHAPE).background(boxGround(c.primary)).border(1.dp, if (held) c.primary else c.outline, BOX_SHAPE)
+            Modifier.fillMaxWidth().height(34.dp).clip(BOX_SHAPE).background(if (held) BoxKind.TIME.color.copy(alpha = 0.1f) else Color.Transparent)
                 .semantics { contentDescription = label; stateDescription = "%.2f loop".format(value) }
                 .pointerInput(Unit) {
                     var lastTap = -1000L
@@ -204,15 +205,15 @@ internal fun ClipSlider(label: String, value: Float, clip: Clip, path: String?, 
                     }
                 },
         ) {
-            val top = 11.dp.toPx(); val high = size.height - top - 4.dp.toPx(); val w = size.width
+            val top = 8.dp.toPx(); val high = size.height - top - 2.dp.toPx(); val w = size.width
             // the ruler: eighths of the loop, quarters longer
-            for (i in 1..7) drawLine(c.onSurfaceVariant.copy(alpha = 0.6f), Offset(w * i / 8, 0f), Offset(w * i / 8, (if (i % 2 == 0) 8 else 4).dp.toPx()), 1.dp.toPx())
+            for (i in 1..7) drawLine(c.onSurfaceVariant.copy(alpha = 0.6f), Offset(w * i / 8, 0f), Offset(w * i / 8, (if (i % 2 == 0) 6 else 3).dp.toPx()), 1.dp.toPx())
             val long = (clip.end - clip.start) / clip.parts; val gap = minOf(1.5.dp.toPx(), w * long * 0.15f); val round = CornerRadius(5.dp.toPx())
             // the loop before and the one after show at the ends
             for (loop in -2..1) for (i in 0 until clip.parts) {
                 val t0 = clip.start + i * long; val x0 = (t0 + value + loop) * w + gap; val wide = w * long - 2 * gap
                 if (x0 >= w || x0 + wide <= 0f) continue
-                drawRoundRect(c.primary.copy(alpha = if (i == 0) 0.5f else 0.28f), Offset(x0, top), Size(wide, high), round)
+                drawRoundRect(BoxKind.TIME.color.copy(alpha = if (i == 0) 0.5f else 0.28f), Offset(x0, top), Size(wide, high), round)
                 val line = androidx.compose.ui.graphics.Path()
                 val n = maxOf(12, (wide / 3.dp.toPx()).toInt())
                 for (q in 0..n) {
@@ -220,7 +221,7 @@ internal fun ClipSlider(label: String, value: Float, clip: Clip, path: String?, 
                     if (q == 0) line.moveTo(x, y) else line.lineTo(x, y)
                 }
                 drawPath(line, c.onSurface.copy(alpha = 0.85f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.4.dp.toPx()))
-                drawRoundRect(c.primary, Offset(x0, top), Size(wide, high), round, style = androidx.compose.ui.graphics.drawscope.Stroke((if (held) 2 else 1).dp.toPx()))
+                drawRoundRect(BoxKind.TIME.color, Offset(x0, top), Size(wide, high), round, style = androidx.compose.ui.graphics.drawscope.Stroke((if (held) 2 else 1).dp.toPx()))
                 if (i == 0) {
                     drawLine(LIMIT_LOW, Offset(x0, 2.dp.toPx()), Offset(x0, top + high), 2.dp.toPx())
                     drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(x0, 1.dp.toPx()); lineTo(x0 + 9.dp.toPx(), 5.dp.toPx()); lineTo(x0, 9.dp.toPx()); close() }, LIMIT_LOW)
@@ -229,7 +230,7 @@ internal fun ClipSlider(label: String, value: Float, clip: Clip, path: String?, 
         }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).combinedClickable(onClickLabel = "Type a number", onLongClickLabel = "Property panel", onLongClick = { if (path != null) host?.open(path) }) { typing = true }
-                .semantics(mergeDescendants = true) { contentDescription = "$label, number" }.padding(horizontal = 4.dp, vertical = 4.dp),
+                .semantics(mergeDescendants = true) { contentDescription = "$label, number" }.padding(horizontal = 4.dp, vertical = 2.dp),
         ) {
             Text(label, fontSize = 10.5.sp, lineHeight = 13.sp, color = c.onSurfaceVariant)
             Spacer(Modifier.weight(1f))

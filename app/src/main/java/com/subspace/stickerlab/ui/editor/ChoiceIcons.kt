@@ -27,7 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
@@ -57,7 +59,24 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** What stands on the button of an option: a drawing, 24 x 24, in the button's color. */
-internal class ChoiceIcon(val draw: @Composable (Color) -> Unit)
+internal class ChoiceIcon(
+    /** Set for colors and gradients: what fills the whole button instead of standing on it, for its size and the color of what is drawn. */
+    val fill: ((Size, Color) -> androidx.compose.ui.graphics.Brush)? = null,
+    val draw: @Composable (Color) -> Unit,
+)
+
+/** A button filled with [fill], with a ring in it while it is picked ([on]). */
+@Composable
+internal fun Modifier.filled(fill: (Size, Color) -> androidx.compose.ui.graphics.Brush, on: Boolean, round: Int = 8): Modifier {
+    val c = MaterialTheme.colorScheme
+    return drawBehind {
+        drawRect(fill(size, c.onSurface))
+        if (on) for ((w, ink) in listOf(4.5f to Color.Black, 2.5f to Color.White)) {
+            val gap = 3.5.dp.toPx(); val r = (round - 2).dp.toPx().coerceAtLeast(0f)
+            drawRoundRect(ink, Offset(gap, gap), Size(size.width - 2 * gap, size.height - 2 * gap), androidx.compose.ui.geometry.CornerRadius(r), style = Stroke(w.dp.toPx()))
+        }
+    }
+}
 
 /** The options that are shapes, grids, lines, formations or among [ChoiceWords] have icons instead of their names. */
 internal object ChoiceIcons {
@@ -166,13 +185,13 @@ internal object ChoiceIcons {
 
 /** One button of a [ChoiceIconRow]. */
 @Composable
-private fun ChoiceTile(name: String, on: Boolean, onClick: () -> Unit, content: @Composable (Color) -> Unit) {
+internal fun ChoiceTile(name: String, on: Boolean, onClick: () -> Unit, icon: ChoiceIcon? = null, content: @Composable (Color) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Box(
-        Modifier.height(TILE).widthIn(min = TILE).clip(RoundedCornerShape(8.dp)).background(if (on) scheme.primary else scheme.surfaceContainerHighest)
+        Modifier.height(TILE).widthIn(min = TILE).clip(RoundedCornerShape(8.dp)).then(icon?.fill?.let { Modifier.filled(it, on) } ?: Modifier.background(if (on) scheme.primary else scheme.surfaceContainerHighest))
             .clickable(onClick = onClick).semantics { selected = on; contentDescription = name },
         contentAlignment = Alignment.Center,
-    ) { content(if (on) scheme.onPrimary else scheme.onSurface) }
+    ) { if (icon?.fill == null) content(if (on) scheme.onPrimary else scheme.onSurface) }
 }
 
 /** The choice [spec] by [icons] (an option without one by its name), and behind them what else can be picked. */
@@ -183,7 +202,7 @@ internal fun ChoiceIconRow(spec: ParamSpec, icons: List<ChoiceIcon?>, value: Flo
     FlowRow(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         spec.options.forEachIndexed { i, name ->
             // (one that is no longer offered is still there where it is set)
-            if (i < spec.offered || i == at) ChoiceTile(name, i == at, { if (i != at) { onChange(i.toFloat()); onCommit() } }) { ink ->
+            if (i < spec.offered || i == at) ChoiceTile(name, i == at, { if (i != at) { onChange(i.toFloat()); onCommit() } }, icons[i]) { ink ->
                 icons[i]?.draw?.invoke(ink) ?: Text(name, Modifier.padding(horizontal = 9.dp), fontSize = 12.sp, maxLines = 1, color = ink)
             }
         }

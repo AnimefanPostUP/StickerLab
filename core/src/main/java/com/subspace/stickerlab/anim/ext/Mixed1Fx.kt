@@ -256,7 +256,7 @@ fun GenReg.mixed1Fx() {
     fx(
         EffectType.YOU_DIED, "You died fade", REA,
         "A dark vignette closes in, a dark band settles across and red \"YOU DIED\" text slowly fades in.",
-        listOf(amount("Darkness", 0.8f), size("Text size", 0.5f), speed("Times / loop", 1, 4, 1), b("showText", "Show text", true), ch("msg", "Message", 0, "YOU DIED", "GAME OVER", "WASTED").copy(visible = { k -> k("showText") > 0.5f }), f("pos", "Text height", -1f, 1f, 0f).copy(visible = { k -> k("showText") > 0.5f })),
+        listOf(amount("Darkness", 0.8f), size("Text size", 0.5f), speed("Times / loop", 1, 4, 1), b("showText", "Show text", true), ch("msg", "Message", 0, "YOU DIED", "GAME OVER", "WASTED").copy(visible = { k -> k("showText") > 0.5f }), f("pos", "Text height", -1f, 1f, 0f).down().copy(visible = { k -> k("showText") > 0.5f })),
         recolor {
             val ph = fr(t * n)
             val out = 1f - sm(0.88f, 1f, ph)

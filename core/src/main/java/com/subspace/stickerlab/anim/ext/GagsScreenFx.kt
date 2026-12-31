@@ -57,7 +57,7 @@ internal val FORMATS = arrayOf(
 internal fun GenReg.gagsScreenFx() {
     fx(
         EffectType.UI_POPUP, "App pop-up", EffectGroup.MEME, "A message from an app or game: an achievement, a cookie banner, unread messages, a robot check, a boss intro and more.",
-        listOf(ch("kind", "Pop-up", 0, *POPUPS), size("Size", 0.5f), speed("Times / loop", 1, 4, 1), f("y", "Height", 0f, 1f, 0.12f, TrackHint.HEIGHT), b("dark", "Dark mode", false)),
+        listOf(ch("kind", "Pop-up", 0, *POPUPS), size("Size", 0.5f), speed("Times / loop", 1, 4, 1), f("y", "Height", 0f, 1f, 0.12f, TrackHint.HEIGHT).down(), b("dark", "Dark mode", false)),
         draw { c, p ->
             val fr0 = frame; val w = fr0.width() * (0.45f + 0.5f * this.p("size")); val s = w * 0.2f; val q = fr(n * t); val kind = i("kind")
             val dark = this.p("dark") > 0.5f; val card = if (dark) 0xFF20232B.toInt() else WHITE; val ink = if (dark) 0xFFF1F3F7.toInt() else INK; val acc = ownCol("color", longArrayOf(0xFF3BB54A, 0xFFE8A93A, 0xFF2E7DFF, 0xFFC98A4B, 0xFF34C759, 0xFFE62117, 0xFFFF3B30, 0xFF2E7DFF, 0xFFFF3B30, 0xFF2E7DFF, 0xFF2BA24C, 0xFF9AA3B5, 0xFFFF3B30, 0xFF2E7DFF, 0xFFC8102E, 0xFFFFC83D, 0xFF2E7DFF)[kind])

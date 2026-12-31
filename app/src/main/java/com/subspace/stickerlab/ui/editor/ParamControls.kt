@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.slim
 import com.subspace.stickerlab.ui.common.packable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -141,13 +142,15 @@ fun ParamControl(
         return
     }
     when (spec.kind) {
-        ParamKind.FLOAT, ParamKind.INT -> CompactSlider(
+        ParamKind.FLOAT, ParamKind.INT -> androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalFromTop provides spec.fromTop) { CompactSlider(
             spec.label, value, spec.min..spec.max, spec.default,
             { v -> onChange(spec.clamp(v)) }, onCommit, fmt(spec),
             icon = icon, track = track ?: trackOf(spec.track), propPath = path, whole = spec.kind == ParamKind.INT, tint = tint, ownRange = ownRange,
-        )
+        ) }
         ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f) { v -> onChange(if (v) 1f else 0f); onCommit() }
-        ParamKind.CHOICE -> if (Directions.signs(spec).isNotEmpty()) {
+        ParamKind.CHOICE -> if (com.subspace.stickerlab.ui.common.LocalBubbles.current) {
+            SideChoice(spec, value, if (path != null && host != null) ({ host.open(path) }) else null, onChange, onCommit); PickHint(spec, value)
+        } else if (Directions.signs(spec).isNotEmpty()) {
             DirectionRow(spec, value, Directions.signs(spec), if (path != null && host != null) ({ host.open(path) }) else null) { onChange(it); onCommit() }
         } else if (spec.menu) ChoiceMenuRow(spec, value, if (path != null && host != null) ({ host.open(path) }) else null) { onChange(it); onCommit() } else {
             val icons = remember(spec) { ChoiceIcons.of(spec) }
@@ -273,7 +276,7 @@ fun AnchorRow(
         AnchorMode.CUSTOM -> "Own point"
     }
     val bubbles = com.subspace.stickerlab.ui.common.LocalBubbles.current
-    Row(Modifier.fillMaxWidth().height(if (bubbles) 44.dp else 34.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.slim(if (ref.mode == AnchorMode.NAMED) 130 else 230, 44).fillMaxWidth().height(if (bubbles) 44.dp else 34.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!bubbles) Icon(
             Icons.Filled.PushPin, null, Modifier.size(15.dp),
             tint = if (ref.mode == AnchorMode.DEFAULT) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,

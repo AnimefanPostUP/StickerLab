@@ -670,13 +670,15 @@ internal fun EffectCard(
         val hasPlace = place.isNotEmpty() || spec.anchorLabel != null
         val hasMotion = motion.isNotEmpty() || timing
         @Composable
-        fun params(list: List<com.subspace.stickerlab.data.ParamSpec>) = (if (!bubbles) list else bubbleOrder(list)).forEach { p ->
+        fun params(list: List<com.subspace.stickerlab.data.ParamSpec>) = (if (!bubbles) list else bubbleOrder(list)).forEach { p -> androidx.compose.runtime.key(p.key) {
+            // (its own place each: an open menu stays while what it sets shows or hides others)
             val path = Props.modParam(elId, m.id, p.key)
             val onChange = { v: Float -> set(m.copy(params = m.params + (p.key to v)), true) }
             if (LinkModes.has(m, p.key)) ModeRow(p, m.p(p.key), path, { onChange(it); vm.commit() }, if (!LinkModes.picks(m, p.key)) null else ({ LinkedElementPick(m, elId, ui.doc) { set(it, false) } }))
             else if (ModePictures.shows(m.type, spec.group, p)) ModeTiles(p, m, vm, path, onChange, vm::commit)
+            else if (bubbles && ModePictures.pops(m.type, spec.group, p)) ModePop(p, m, vm, path) { onChange(it); vm.commit() }
             else ParamControl(p, m.p(p.key), onChange, vm::commit, path)
-        }
+        } }
         val textPart = if (spec.text == null) null else SettingPart(boxKey("text"), "Text", bars = true) {
             val host = LocalPropHost.current
             val textPath = Props.modText(elId, m.id)
@@ -695,11 +697,11 @@ internal fun EffectCard(
             val several = look.filter { it.key in SHADOW_SEVERAL }
             val style = look.firstOrNull { it.key == "style" }; val fill = look.firstOrNull { it.key == "fill" }
             listOf(
-                SettingPart(boxKey("look"), "Shadow", tint = GROUP_PLACE, units = bubbleUnits(look.filter { it !== style && it !== fill && it !in several }), end = style?.let { { GroundEnd(m.p("style") > 0.5f) { on -> num("style", if (on) 1f else 0f) } } }) {
+                SettingPart(boxKey("look"), "Shadow", tint = GROUP_PLAIN, end = style?.let { { GroundEnd(m.p("style") > 0.5f) { on -> num("style", if (on) 1f else 0f) } } }) {
                     params(look.filter { it !== style && it !== fill && it !in several })
                 },
-                SettingPart(boxKey("several"), "Several", tint = GROUP_PLAIN, units = if (fills) 0f else bubbleUnits(several), end = fill?.let { { ChoiceEnd(it, m.p("fill"), fills) { fills = !fills } } }) {
-                    if (fills && fill != null) ParamControl(fill, m.p("fill"), { num("fill", it); fills = false }, vm::commit, Props.modParam(elId, m.id, "fill")) else params(several)
+                SettingPart(boxKey("several"), "Several", tint = GROUP_PLAIN, end = fill?.let { { ChoiceEnd(it, m.p("fill"), fills) { fills = !fills } } }) {
+                    if (fills && fill != null) androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalBubbles provides false) { ParamControl(fill, m.p("fill"), { num("fill", it); fills = false }, vm::commit, Props.modParam(elId, m.id, "fill")) } else params(several)
                 },
             )
         }
@@ -730,7 +732,7 @@ internal fun EffectCard(
         val gradEnd = bubbles && hasColors && SharedFx.gradientFor(m.spec)
         var grads by remember { mutableStateOf(false) }
         val colorsPart = if (!hasColors) null else SettingPart(
-            boxKey("colors"), "Colors", colorParams.size + colorRows.size, tint = GROUP_PLACE, units = if (grads) 0f else bubbleUnits(colorParams, colorRows.size), end = if (gradEnd) ({ GradientEnd(m, grads) { grads = !grads } }) else null,
+            boxKey("colors"), "Colors", colorParams.size + colorRows.size, tint = GROUP_LOOKS, end = if (gradEnd) ({ GradientEnd(m, grads) { grads = !grads } }) else null,
         ) {
             if (gradEnd && grads) { GradientPicks(m) { k -> grads = false; set(m.copy(params = m.params + (SharedFx.GRAD to k.toFloat())), true); vm.commit() }; return@SettingPart }
             params(colorParams)
@@ -757,12 +759,12 @@ internal fun EffectCard(
             }
         }
         val placePart = if (!hasPlace || bubbles && place.isEmpty()) null else SettingPart(
-            boxKey("place"), "Placement", place.size + if (spec.anchorLabel != null) 1 else 0, short = "Place", tint = GROUP_PLACE, units = bubbleUnits(place),
+            boxKey("place"), "Placement", place.size + if (spec.anchorLabel != null) 1 else 0, short = "Place", tint = GROUP_PLACE,
         ) { params(place); if (!bubbles) anchorRow() }
-        val anchorPart = if (!bubbles || spec.anchorLabel == null) null else SettingPart(boxKey("anchor"), spec.anchorLabel!!, short = spec.anchorLabel!!.substringBefore(' ').take(8), tint = GROUP_PLACE, units = 4.7f) { anchorRow() }
+        val anchorPart = if (!bubbles || spec.anchorLabel == null) null else SettingPart(boxKey("anchor"), spec.anchorLabel!!, short = spec.anchorLabel!!.substringBefore(' ').take(8), tint = GROUP_PLACE) { anchorRow() }
         val variation = bySection[FxSection.VARIATION].orEmpty()
-        val variationPart = if (variation.isEmpty()) null else SettingPart(boxKey("variation"), "Variation", variation.size, units = bubbleUnits(variation)) { params(variation) }
-        val motionPart = if (!hasMotion) null else SettingPart(boxKey("motion"), "Motion", motion.size + if (timing) 2 else 0, tint = GROUP_MOTION, units = bubbleUnits(motion).let { if (!timing || it == 0f && motion.isNotEmpty()) it else maxOf(4.7f, it) }) {
+        val variationPart = if (variation.isEmpty()) null else SettingPart(boxKey("variation"), "Variation", variation.size) { params(variation) }
+        val motionPart = if (!hasMotion) null else SettingPart(boxKey("motion"), "Motion", motion.size + if (timing) 2 else 0, tint = GROUP_MOTION) {
             params(motion)
             // animated effects: how the timing of each cycle runs
             if (timing) {
@@ -777,11 +779,11 @@ internal fun EffectCard(
             HueRow(cs.label, m.c(cs.key), { v -> set(m.copy(colors = m.colors + (cs.key to v)), true) }, vm::commit, onCustom = { onColor("${m.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path)
         }
         val gradRows = shared(true).filterNot { gradEnd && it.key == SharedFx.GRAD }; val whereRows = shared(false)
-        val ownGradientPart = if (gradRows.isEmpty()) null else SettingPart(boxKey("owngradient"), "Gradient colors", gradRows.size, short = "Gradient") { gradRows.forEach { it.body() } }
+        val ownGradientPart = if (gradRows.isEmpty()) null else SettingPart(boxKey("owngradient"), "Gradient colors", gradRows.size, short = "Gradient", tint = GROUP_LOOKS) { gradRows.forEach { it.body() } }
         val whenAt = whereRows.indexOfFirst { it.key == SharedFx.BEAT }
         val whereParts = if (!bubbles || whenAt < 0) null else listOf(
-            SettingPart(boxKey("where"), "Where", tint = GROUP_PLACE, units = rowUnits(whereRows.take(whenAt))) { whereRows.take(whenAt).forEach { it.body() } },
-            SettingPart(boxKey("when"), "When", tint = GROUP_PLACE, units = rowUnits(whereRows.drop(whenAt))) { whereRows.drop(whenAt).forEach { it.body() } },
+            SettingPart(boxKey("where"), "Where", tint = GROUP_PLACE) { whereRows.take(whenAt).forEach { it.body() } },
+            SettingPart(boxKey("when"), "When", tint = GROUP_MOTION) { whereRows.drop(whenAt).forEach { it.body() } },
         ).filterIndexed { i, _ -> i > 0 || whenAt > 0 }
         val wherePart = if (whereRows.isEmpty()) null else SettingPart(boxKey("where"), "Where and when", whereRows.size) { whereRows.forEach { it.body() } }
         // how it is combined with the picture
@@ -937,6 +939,8 @@ private fun GrabSettings(m: Effect, elId: String, doc: com.subspace.stickerlab.d
 internal fun fxSection(key: String, label: String): FxSection {
     // (what all effects of its kind have: a part of its own)
     if (key.startsWith(com.subspace.stickerlab.data.GroupFx.MARK)) return FxSection.VARIATION
+    // (held by a tape or a pin, not for how long)
+    if (label.startsWith("Held")) return FxSection.LOOK
     when (key) {
         in COLOR_KEYS -> return FxSection.COLOR
         in PLACE_KEYS -> return FxSection.PLACE

@@ -2546,13 +2546,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The pictures of [ModeTiles]: a sample effect each, kept while the editor is open (the oldest go). */
     private val modeThumbs = object : LinkedHashMap<Pair<Any, Any>, ImageBitmap>(32, 0.75f, true) { override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<Any, Any>, ImageBitmap>?) = size > 96 }
 
-    /** [mod] on the sample picture, its middle (what the picture shows is how the effect builds it, not the whole of it). */
-    suspend fun modeThumb(mod: Effect): ImageBitmap? {
-        val key = (mod.type to mod.params) to mod.colors
+    /** [mod] on the sample picture, its middle (what the picture shows is how the effect builds it, not the whole of it); [whole]: all of it, as for a frame. */
+    suspend fun modeThumb(mod: Effect, whole: Boolean = false): ImageBitmap? {
+        val key = (mod.type to mod.params) to (mod.colors to whole)
         synchronized(modeThumbs) { modeThumbs[key] }?.let { return it }
         return withContext(thumbThread) {
             here()
             com.subspace.stickerlab.anim.StylePreviews.variant(ctx, mod)?.let { b ->
+                if (whole) return@let b.asImageBitmap()
                 val w = b.width * 5 / 8; val h = b.height * 5 / 8
                 android.graphics.Bitmap.createBitmap(b, (b.width - w) / 2, (b.height - h) / 2, w, h).asImageBitmap()
             }?.also { synchronized(modeThumbs) { modeThumbs[key] = it } }

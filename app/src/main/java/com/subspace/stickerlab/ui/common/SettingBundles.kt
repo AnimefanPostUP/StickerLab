@@ -52,8 +52,6 @@ class SettingPart(
     /** Its title there, when another; it stands upright, so about ten letters. */
     val short: String? = null,
     val tint: androidx.compose.ui.graphics.Color? = null,
-    /** So many bubbles' room it needs: may share a row with others where they fit. 0 = keeps a row of its own. */
-    val units: Float = 0f,
     /** Without a ground and title. */
     val bare: Boolean = false,
     /** Its sliders stay bars (an editor of its own). */

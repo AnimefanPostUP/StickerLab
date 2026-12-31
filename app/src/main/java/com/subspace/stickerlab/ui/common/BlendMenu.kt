@@ -332,6 +332,8 @@ fun BlendMenu(
 @Composable
 fun PictureMenu(
     open: Boolean, onDismiss: () -> Unit, labels: List<String>, current: Int, title: String, columns: Int = 2, note: String? = null, closeButton: Boolean = false,
+    /** How high a picture is. */
+    high: androidx.compose.ui.unit.Dp = 46.dp,
     draw: androidx.compose.ui.graphics.drawscope.DrawScope.(Int) -> Unit, onPick: (Int) -> Unit,
 ) {
     val width = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 12.dp).coerceIn(300.dp, 460.dp)
@@ -360,7 +362,7 @@ fun PictureMenu(
                                     .clickable { if (on) onDismiss() else onPick(i) }.padding(3.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF2A2A2E))) { draw(i) }
+                                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(high).clip(RoundedCornerShape(5.dp)).background(Color(0xFF2A2A2E))) { draw(i) }
                                 Text(
                                     labels[i], Modifier.padding(top = 2.dp), fontSize = 10.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
