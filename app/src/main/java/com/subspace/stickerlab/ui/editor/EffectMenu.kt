@@ -1,7 +1,5 @@
 package com.subspace.stickerlab.ui.editor
 
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PanoramaFishEye
 import androidx.compose.material.icons.filled.FilterAlt
@@ -1144,8 +1142,8 @@ fun <P> swipePage(pages: List<P>, shown: P, all: Boolean, dir: Int): Pair<Boolea
 }
 
 /**
- * Grid of effect types to add, by group, [columns] per row. Tap = add; hold = try it on the element
- * ([onTry], marked [tried]); tap the tried one = keep it.
+ * Grid of effect types to add, by group, [columns] per row. Tap = add, or try it on the element
+ * ([onTry], marked [tried]) and tap the tried one = keep it; hold = all its variants ([onVariants]).
  */
 @Composable
 fun AddEffectGrid(
@@ -1172,9 +1170,11 @@ fun AddEffectGrid(
     allPages: Boolean = false,
     /** Search text: not blank = the matches of every tab (by name or category). */
     query: String = "",
+    /** A tile is held: all variants of the effect, or of the background, are to be shown instead ([VariantsPage]); null = not here. */
+    onVariants: ((EffectType) -> Unit)? = null,
+    onBgVariants: ((Int) -> Unit)? = null,
     onPick: (EffectType) -> Unit,
 ) {
-    var singlesOpen by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
     val bs = com.subspace.stickerlab.anim.BgStyles
@@ -1196,7 +1196,7 @@ fun AddEffectGrid(
         PickerTile(
             st.name, favorite = com.subspace.stickerlab.data.Favorites.bg(i) in marks, named = look.names || bgPreviews[i] == null, preview = entry == triedBg, dim = false, picture = Color(st.colors[0]),
             onClick = { if (onTryBg == null || entry == triedBg) onPickBg?.invoke(entry) else onTryBg(entry) },
-            onHold = null,
+            onHold = onBgVariants?.let { { it(entry) } },
         ) {
             val frames = bgPreviews[i]
             if (frames == null) {
@@ -1212,7 +1212,7 @@ fun AddEffectGrid(
         if (fx.isEmpty() && bg.isEmpty()) return
         PickerSection(0, FAVORITES_TITLE, nav) {
             if (bg.isNotEmpty()) bgTiles(bg)
-            if (fx.isNotEmpty()) EffectTiles(fx, columns, previews, tick, tried, onTry, onPick)
+            if (fx.isNotEmpty()) EffectTiles(fx, columns, previews, tick, tried, onTry, onVariants, onPick)
         }
     }
     fun liftFx(l: List<Pair<FxCat, List<com.subspace.stickerlab.data.EffectSpec>>>) =
@@ -1248,13 +1248,13 @@ fun AddEffectGrid(
         }
         favoriteSection(favFx, favBg)
         fx.forEachIndexed { i, (c, specs) ->
-            PickerSection(at + i, found(c), nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
+            PickerSection(at + i, found(c), nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onVariants, onPick) }
         }
         bgs.forEachIndexed { i, (ci, list) ->
             PickerSection(at + fx.size + i, bs.CATEGORIES[ci], nav) { bgTiles(list) }
         }
         overHits.forEachIndexed { i, (t, list) -> PickerSection(at + fx.size + bgs.size + i, "Screen space › $t", nav) { bgTiles(list) } }
-        if (told.isNotEmpty()) PickerSection(at + fx.size + bgs.size + overHits.size, TOLD_TITLE, nav) { EffectTiles(told, columns, previews, tick, tried, onTry, onPick) }
+        if (told.isNotEmpty()) PickerSection(at + fx.size + bgs.size + overHits.size, TOLD_TITLE, nav) { EffectTiles(told, columns, previews, tick, tried, onTry, onVariants, onPick) }
         if (fxHits.isEmpty() && bgHits.isEmpty() && overHits.isEmpty() && told.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
         return
     }
@@ -1271,36 +1271,28 @@ fun AddEffectGrid(
         val favFx = liftFx(fills)
         val favBg = liftBg(cats.flatMap { ci -> bs.styles.indices.filter { bs.styles[it].cat == ci } })
         val at = if (favFx.isEmpty() && favBg.isEmpty()) 0 else 1
-        val variations = com.subspace.stickerlab.data.Favorites.without(cats.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci } }, favBg)
+        val variations = com.subspace.stickerlab.data.Favorites.without(cats.map { ci ->
+            // (shapes on a grid are Shape pattern's variants of the same name: a favorite stays listed)
+            ci to bs.styles.indices.filter { bs.styles[it].cat == ci && (!com.subspace.stickerlab.data.variants.PatternStyles.isSimple(it) || com.subspace.stickerlab.data.Favorites.bg(it) in marks) }
+        }.filter { it.second.isNotEmpty() }, favBg)
         val own = com.subspace.stickerlab.data.Favorites.without(fills, favFx)
-        // the Cute page: its two main effects first; the single drawings are variants of them, folded away below
+        // the Cute page: its two main effects first
         val main = !allPages && pg == FxPage.BG_CUTE
-        val single = !main || singlesOpen
-        val mine = if (main) own else emptyList(); val after = if (main) emptyList() else own; val shown = if (single) variations else emptyList()
+        val mine = if (main) own else emptyList(); val after = if (main) emptyList() else own; val shown = variations
         if (nav != null) androidx.compose.runtime.SideEffect {
             nav.groups = favoriteGroup.take(at) + (mine.map { (c, _) -> c.label to catIcon(c) }) + shown.map { (i, _) -> bs.CATEGORIES[i] to bgCategoryIcon(i) } + after.map { (c, _) -> c.label to catIcon(c) }
         }
         favoriteSection(favFx, favBg)
         mine.forEachIndexed { i, (c, specs) ->
-            PickerSection(at + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
-        }
-        if (main) {
-            Hint("Try one, then pick a variant beside it (the cards button on top), or change its shapes, grid, motion and colors yourself.")
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { singlesOpen = !singlesOpen }.padding(horizontal = 6.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("All single backgrounds (${variations.sumOf { it.second.size }})", Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                Icon(if (singlesOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (singlesOpen) "Hide them" else "Show them", Modifier.size(18.dp))
-            }
+            PickerSection(at + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onVariants, onPick) }
         }
         shown.forEachIndexed { i, (ci, list) ->
             PickerSection(at + mine.size + i, bs.CATEGORIES[ci], nav) { bgTiles(list) }
         }
         after.forEachIndexed { i, (c, specs) ->
-            PickerSection(at + shown.size + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
+            PickerSection(at + shown.size + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onVariants, onPick) }
         }
-        Hint("Backgrounds fill the frame behind the element (Blend: Over lays them on top). Tap one to try it; tap it again or ✓ to keep it.")
+        Hint("Backgrounds fill the frame behind the element (Blend: Over lays them on top). Tap one to try it; tap it again or ✓ to keep it." + if (onVariants != null) " Hold it to see all its variants." else "")
         return
     }
     // Bones are added from the Motion tab; backgrounds, decals and text effects have their own tabs
@@ -1324,13 +1316,13 @@ fun AddEffectGrid(
     favoriteSection(favs, emptyList())
     if (overs.isNotEmpty()) LaunchedEffect(Unit) { onBackgrounds() }
     groups.forEachIndexed { i, (c, specs) ->
-        PickerSection(at + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
+        PickerSection(at + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onVariants, onPick) }
     }
     overs.forEachIndexed { i, (t, list) -> PickerSection(at + groups.size + i, t, nav) { bgTiles(list) } }
-    if (borderTab) Hint("Borders are drawn around the frame and cut off the element outside them (turn off Cut off outside to keep it). Their blend mode applies to the border itself. Tap one to try it; tap it again or ✓ to keep it.")
-    else if (screenTab) Hint("Screen space effects sit on the screen, not in the scene: camera moves and zooms do not move or cut them. Tap one to try it; tap it again or ✓ to keep it.")
-    else if (decalTab) Hint("Decals are drawn on or around the element (move them with the anchor). Tap one to try it; tap it again or ✓ to keep it.")
-    else Hint("Tap an effect to try it on the element (orange); tap it again or ✓ to keep it, X to drop it.")
+    if (borderTab) Hint("Borders are drawn around the frame and cut off the element outside them (turn off Cut off outside to keep it). Their blend mode applies to the border itself. Tap one to try it; tap it again or ✓ to keep it." + if (onVariants != null) " Hold it to see all its variants." else "")
+    else if (screenTab) Hint("Screen space effects sit on the screen, not in the scene: camera moves and zooms do not move or cut them. Tap one to try it; tap it again or ✓ to keep it." + if (onVariants != null) " Hold it to see all its variants." else "")
+    else if (decalTab) Hint("Decals are drawn on or around the element (move them with the anchor). Tap one to try it; tap it again or ✓ to keep it." + if (onVariants != null) " Hold it to see all its variants." else "")
+    else Hint("Tap an effect to try it on the element (orange); tap it again or ✓ to keep it, X to drop it." + if (onVariants != null) " Hold it to see all its variants." else "")
 }
 
 const val FX_TAB_EFFECTS = FxTab.EFFECTS
@@ -1523,7 +1515,7 @@ private const val TOLD_MOST = 90
 private fun EffectTiles(
     specs: List<com.subspace.stickerlab.data.EffectSpec>, columns: Int,
     previews: Map<EffectType, com.subspace.stickerlab.anim.FrameStrip>, tick: Int,
-    tried: EffectType?, onTry: ((EffectType) -> Unit)?, onPick: (EffectType) -> Unit,
+    tried: EffectType?, onTry: ((EffectType) -> Unit)?, onVariants: ((EffectType) -> Unit)?, onPick: (EffectType) -> Unit,
 ) = ColumnGrid(specs, columns) { s ->
     val look = LocalFxTileLook.current
     val tile = LocalEffectTile.current
@@ -1533,9 +1525,9 @@ private fun EffectTiles(
         // (without a picture the name is all there is to go by)
         named = look.names || previews[s.type] == null,
         favorite = com.subspace.stickerlab.data.Favorites.fx(s.type) in LocalFavorites.current, preview = s.type == tried, dim = false, picture = Color.Transparent,
-        // tap = try it (tap it again = keep it); holding does nothing
+        // tap = try it (tap it again = keep it); hold = all its variants
         onClick = { if (onTry == null || s.type == tried) onPick(s.type) else onTry(s.type) },
-        onHold = null,
+        onHold = onVariants?.let { { it(s.type) } },
     ) {
         Box(Modifier.fillMaxSize().background(CheckerBrush), contentAlignment = Alignment.Center) {
             val frames = previews[s.type]

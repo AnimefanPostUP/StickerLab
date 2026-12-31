@@ -137,26 +137,16 @@ internal val patternVariants: List<FxFamily> by lazy {
     )
 }
 
-/** The Background styles that are variants of Shape pattern and Line pattern: they stay the drawings they are. */
+/**
+ * The backgrounds of the Cute page that are nothing but a shape on a grid: Shape pattern has a variant of the same name for each,
+ * so the menu lists only that. All others are drawings of their own and stay effects of their own.
+ */
 object PatternStyles {
-    private val lineNames = listOf(
-        "Constellations", "Hex network", "Circuit traces", "Circuit board", "Circuit pulses", "String lights", "Truchet arcs", "Truchet maze", "Truchet tubes", "Neural net", "Molecules",
-        "Zigzag lines", "Grid lines", "Wavy stripes", "Stitches", "Sine lines", "Wavy grid", "Breathing grid", "Warped grid", "Graph paper", "Cable bundles", "Yarn tangle", "Laser floor",
-    )
-    private fun variant(i: Int) = BgStyles.get(i).let { st ->
-        FxVariant(st.name, EffectType.BACKGROUND, mapOf("style" to i.toFloat()), mapOf("c1" to st.colors[0], "c2" to st.colors[1], "c3" to st.colors[2]))
-    }
-    private val byHead: Map<EffectType, List<FxVariant>> by lazy {
-        val cute = BgPages.of(FxPage.BG_CUTE)
-        mapOf(SHAPE_PATTERN to BgStyles.styles.indices.filter { BgStyles.get(it).cat in cute }.map(::variant), LINE_PATTERN to lineNames.map { BgStyles.indexOf(it) }.filter { it >= 0 }.map(::variant))
+    private val simple: Set<Int> by lazy {
+        val cute = BgPages.of(FxPage.BG_CUTE); val built = patternVariants.first { it.head == SHAPE_PATTERN }.variants.map { it.name }.toSet()
+        BgStyles.styles.indices.filter { BgStyles.get(it).cat in cute && BgStyles.get(it).name in built }.toSet()
     }
 
-    /** The styles that are variants of [head]: the ones it has a setting of that name for are only listed as that. */
-    fun of(head: EffectType): List<FxVariant> {
-        val built = patternVariants.firstOrNull { it.head == head }?.variants.orEmpty().map { it.name }.toSet()
-        return byHead[head].orEmpty().filter { it.name !in built }
-    }
-
-    /** The main effect Background style [i] is a variant of; null = of none. */
-    fun head(i: Int): EffectType? = byHead.entries.firstOrNull { (_, l) -> l.any { it.params["style"] == i.toFloat() } }?.key
+    /** Whether Background style [i] is one of them. */
+    fun isSimple(i: Int) = i in simple
 }

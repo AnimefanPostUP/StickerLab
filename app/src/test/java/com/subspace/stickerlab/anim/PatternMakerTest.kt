@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import com.subspace.stickerlab.data.*
+import com.subspace.stickerlab.data.variants.PatternStyles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,18 +72,15 @@ class PatternMakerTest {
             val seen = f.variants.map { it.name to px(FxVariants.apply(head, it), 0.3f) }
             for (i in seen.indices) for (j in 0 until i) if (off(seen[i].second, seen[j].second) < 0.6f) wrong += "${seen[i].first} looks as ${seen[j].first}"
         }
-        // no background of the Cute page is lost: by its name among the variants, and as it was
-        val names = FxVariants.of(EffectType.SHAPE_PATTERN, emptyList()).map { it.name }.toSet(); val cute = BgPages.of(FxPage.BG_CUTE)
-        for (st in BgStyles.styles) if (st.cat in cute && st.name !in names) wrong += "${st.name} is no variant"
-        val old = FxVariants.of(EffectType.SHAPE_PATTERN, emptyList()).first { it.name == "Noodles" }; val made = FxVariants.apply(Effect.create(EffectType.SHAPE_PATTERN), old)
-        assertEquals(EffectType.BACKGROUND, made.type); assertEquals(BgStyles.indexOf("Noodles"), made.i("style")); assertTrue(FxVariants.isAt(made, old))
-        val st = BgStyles.get(made.i("style"))
-        val plain = Effect.create(EffectType.BACKGROUND).copy(params = mapOf("style" to made.p("style")), colors = mapOf("c1" to st.colors[0], "c2" to st.colors[1], "c3" to st.colors[2]))
-        assertEquals(0f, off(px(plain, 0.3f), px(made, 0.3f)), 0f)
-        // and from there back to the main effect
-        val back = FxVariants.of(made, emptyList()); assertEquals(back.size, back.map { it.name }.toSet().size)
-        assertEquals(EffectType.SHAPE_PATTERN, FxVariants.apply(made, back.first { it.name == "Shape pattern" }).type); assertTrue(back.any { it.name == "Cat parade" })
-        assertTrue(EffectType.BACKGROUND !in FxVariants.merged)
+        // only what is a shape on a grid is grouped: a variant of the same name; the drawings stay backgrounds of their own
+        val names = FxVariants.of(EffectType.SHAPE_PATTERN, emptyList()).map { it.name }.toSet(); val simple = BgStyles.styles.indices.filter { PatternStyles.isSimple(it) }
+        assertEquals(32, simple.size); assertTrue(simple.all { BgStyles.get(it).name in names })
+        for (n in listOf("Noodles", "Layer cake", "Googly eyes")) assertTrue(n, n !in names && !PatternStyles.isSimple(BgStyles.indexOf(n)))
+        assertTrue(FxVariants.of(EffectType.SHAPE_PATTERN, emptyList()).all { it.type == EffectType.SHAPE_PATTERN })
+        fun bg(name: String) = FxVariants.of(Effect.create(EffectType.BACKGROUND).let { it.copy(params = it.params + ("style" to BgStyles.indexOf(name).toFloat())) }, emptyList())
+        assertTrue(bg("Noodles").none { it.type == EffectType.SHAPE_PATTERN })
+        // an old project's Hearts can go on to them
+        val back = bg("Hearts"); assertEquals(back.size, back.map { it.name }.toSet().size); assertTrue(back.any { it.name == "Shape pattern" && it.type == EffectType.SHAPE_PATTERN })
         assertEquals(wrong.joinToString("\n"), 0, wrong.size)
     }
 

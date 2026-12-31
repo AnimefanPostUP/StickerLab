@@ -1188,6 +1188,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             val moAll = remember { androidx.compose.runtime.mutableStateMapOf<Int, Boolean>() }
             // search in the add-effect menu (the field under its title row), and the blend it adds effects with
             var fxQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+            // a tile held: the menu shows all variants of this effect instead of the effects, and where the list was then
+            var fxVariantsOf by remember { mutableStateOf<com.subspace.stickerlab.data.Effect?>(null) }
+            var fxListAt by remember { mutableIntStateOf(0) }
+            LaunchedEffect(addEffectOpen, fxQuery, ui.selected?.id) { fxVariantsOf = null }
             var moQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
             // the search fields, opened from the menus' title rows (they stay while something is typed in)
             var fxSearch by remember { mutableStateOf(false) }
@@ -1317,10 +1321,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     }
                 }
             }
-            // the add-effect menu's columns, with the variants beside them
-            val fxCols = if (testInMenu && variantsOpen && tryingNow != null) (menuCols - 1).coerceAtLeast(2) else menuCols
+            // the add-effect menu's columns, with the variants beside them (not while it shows nothing but variants)
+            val fxCols = if (testInMenu && variantsOpen && fxVariantsOf == null && tryingNow != null) (menuCols - 1).coerceAtLeast(2) else menuCols
             // the variants of the effect being tried
-            val variantStrip: (@Composable (androidx.compose.ui.unit.Dp) -> Unit)? = tryingNow?.takeIf { (e, w) -> variantsOpen &&  e == ui.selected?.id && (w.startsWith("fx:") || w.startsWith("st:")) }?.let { t ->
+            val variantStrip: (@Composable (androidx.compose.ui.unit.Dp) -> Unit)? = tryingNow?.takeIf { (e, w) -> variantsOpen && fxVariantsOf == null && e == ui.selected?.id && (w.startsWith("fx:") || w.startsWith("st:")) }?.let { t ->
                 val tried = if (t.second.startsWith("fx:")) ui.doc.element(t.first)?.mods?.firstOrNull { it.id == t.second.removePrefix("fx:") } else vm.triedStackFx()
                 tried?.let { m ->
                     { row ->
@@ -1342,7 +1346,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 header = {
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) { val room = maxWidth; Row(verticalAlignment = Alignment.CenterVertically) {
                     // the main categories (dragged up / down the row sizes the panel, as the motion menu's title); one picked ends the search in all
-                    FxTabRow(fxKind, fxTab, lit = fxQuery.isBlank(), most = room - FX_BAR_REST, Modifier.panelResize(vm.appPrefs, ADD_MENU_MIN - TAB_ROW_H)) { fxTab = it; fxQuery = ""; fxSearch = false }
+                    FxTabRow(fxKind, fxTab, lit = fxQuery.isBlank(), most = room - FX_BAR_REST, Modifier.panelResize(vm.appPrefs, ADD_MENU_MIN - TAB_ROW_H)) { fxTab = it; fxQuery = ""; fxSearch = false; fxVariantsOf = null }
                     // with an effect being tried: its previews in every mode, as in the effects' own blend menus
                     androidx.compose.runtime.CompositionLocalProvider(LocalBlendPreviews provides vm) {
                         FxBlendButton(
@@ -1363,11 +1367,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 // down the right side: the variants of the effect being tried, then its settings
                 end = if (testInMenu) ({ row -> variantStrip?.invoke(row); menuSettings(row) }) else variantStrip,
                 pageAt = shownFxTab(fxTab, fxKind).let { t ->
-                    if (fxQuery.isNotBlank()) null else t * 100 + if (fxAll[t] == true) 0 else com.subspace.stickerlab.data.FxPage.of(t).indexOf(shownFxPage(t, fxPages[t])) + 1
+                    if (fxVariantsOf != null) Int.MAX_VALUE else if (fxQuery.isNotBlank()) null else t * 100 + if (fxAll[t] == true) 0 else com.subspace.stickerlab.data.FxPage.of(t).indexOf(shownFxPage(t, fxPages[t])) + 1
                 },
                 // swipe sideways: the next / previous page of the sub navbar (not while searching)
                 onSwipe = { dir ->
-                    if (fxQuery.isBlank()) {
+                    if (fxVariantsOf != null) { if (dir < 0) fxVariantsOf = null }
+                    else if (fxQuery.isBlank()) {
                         val t = shownFxTab(fxTab, fxKind)
                         if (com.subspace.stickerlab.data.FxPage.of(t).size > 1) {
                             val (all, pg) = swipeFxPage(t, shownFxPage(t, fxPages[t]), fxAll[t] == true, dir)
@@ -1384,17 +1389,17 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 contentHeader = {
                     // the sub navbar: the kinds of effects of the category shown (hidden while searching every one)
                     PickerListHeader(
-                        fxQuery.isNotBlank(), prefs.pickerColumns, columnsSetter,
+                        fxQuery.isNotBlank() && fxVariantsOf == null, prefs.pickerColumns, columnsSetter,
                         favorite = trying?.let { vm.triedBackground()?.let { i -> com.subspace.stickerlab.data.Favorites.bg(com.subspace.stickerlab.data.ScreenStyles.style(i)) } ?: vm.triedEffectType()?.let { t -> com.subspace.stickerlab.data.Favorites.fx(t) } },
                         onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst,
-                        extra = { VariantsButton(variantsOpen) { variantsOpen = !variantsOpen } },
+                        extra = if (fxVariantsOf != null) null else ({ VariantsButton(variantsOpen) { variantsOpen = !variantsOpen } }),
                         looks = listOf(
                             TileToggle("Effect names", prefs.fxNames) { vm.appPrefs.update { it.copy(fxNames = !it.fxNames) } },
                             TileToggle("Number of variants", prefs.fxVariantCounts) { vm.appPrefs.update { it.copy(fxVariantCounts = !it.fxVariantCounts) } },
                         ),
                         tabs = { Spacer(Modifier.width(8.dp)) }) {
                         val t = shownFxTab(fxTab, fxKind)
-                        FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }, arrow = false) { fxAll[t] = false; fxPages[t] = it }
+                        fxVariantsOf?.let { VariantsBar(vm, it) { fxVariantsOf = null } } ?: FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }, arrow = false) { fxAll[t] = false; fxPages[t] = it }
                     }
                 },
             ) {
@@ -1406,8 +1411,20 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 val bgPreviews by vm.bgThumbs.collectAsStateWithLifecycle()
                 val triedBg = trying?.let { vm.triedBackground() }
                 androidx.compose.runtime.CompositionLocalProvider(
-                    LocalHoldMarks provides rememberHoldMarks(shownFxTab(fxTab, fxKind), fxQuery.isNotBlank(), fxQuery, fxKind),
-                ) { AddEffectGrid(
+                    LocalHoldMarks provides rememberHoldMarks(shownFxTab(fxTab, fxKind), fxQuery.isNotBlank(), fxQuery, fxKind, fxVariantsOf?.id),
+                ) {
+                    // back from the variants: the list where it was
+                    val showing = fxVariantsOf
+                    LaunchedEffect(showing == null) {
+                        if (showing != null) fxNav.scroll.scrollTo(0)
+                        else if (fxListAt > 0) { val to = fxListAt; fxListAt = 0; androidx.compose.runtime.snapshotFlow { fxNav.scroll.maxValue }.let { f -> kotlinx.coroutines.withTimeoutOrNull(400) { f.collect { fxNav.scroll.scrollTo(to) } } } }
+                    }
+                    fun showVariants(m: com.subspace.stickerlab.data.Effect?) { if (m != null) { fxListAt = fxNav.scroll.value; fxVariantsOf = m } }
+                    if (showing != null) VariantsPage(
+                        vm, ui.selected?.id.orEmpty(), showing, tryingNow?.let { vm.triedFx() }, menuCols, fxNav,
+                        onTry = { v -> vm.tryVariant(showing, v, fxStack) },
+                        onKeep = { vm.keepTry(); addEffectOpen = false; fxStack = null },
+                    ) else AddEffectGrid(
                     fxPreviews, ui.selected?.kind, if (variantStrip != null) fxCols else menuCols, fxNav, tried,
                     onTry = { t -> fxStack?.let { vm.tryStackEffect(it, t) } ?: vm.tryEffect(t) },
                     bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = { i -> fxStack?.let { vm.tryStackBackground(it, i) } ?: vm.tryBackground(i) },
@@ -1417,6 +1434,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         addEffectOpen = false; fxStack = null
                     },
                     onBackgrounds = vm::requestBgThumbs,
+                    onVariants = { showVariants(vm.variantsBase(it, fxStack)) }, onBgVariants = { showVariants(vm.variantsBaseOf(it)) },
                     tab = shownFxTab(fxTab, fxKind),
                     page = fxPages[shownFxTab(fxTab, fxKind)],
                     allPages = fxAll[shownFxTab(fxTab, fxKind)] == true,
@@ -1427,6 +1445,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     addEffectOpen = false; fxStack = null
                 } }
             } }
+            BackHandler(enabled = addEffectOpen && fxVariantsOf != null && colorReq == null && eyedrop == null && propPath == null) { fxVariantsOf = null }
             // the Test split: the settings of what is tried, between the preview (upper half) and the add menu
             if (splitPanelTop != null && splitMid != null) {
                 val gap = with(density) { 6.dp.toPx() }

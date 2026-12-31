@@ -2478,6 +2478,40 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (_trying.value == elId to "fx:$modId") update(f) else edit(f)
     }
 
+    /** The effect whose variants the add menu shows when [type]'s tile is held: a new one, [stack] = for that Effects node; null (it says why) = there is nothing to show. */
+    fun variantsBase(type: EffectType, stack: StackTarget?): Effect? {
+        if (com.subspace.stickerlab.data.FxVariants.count(type, savedFx.value) == 0) { showMessage("${com.subspace.stickerlab.data.EffectSpecs.spec(type).label} has no variants yet. Save one from its … menu."); return null }
+        if (stack != null && type in NodeStack.NOT_IN_STACK) { showMessage("Node effects, Grab write effects and Bones can't go in an Effects node."); return null }
+        return if (stack != null) NodeStack.create(type) else placed(newFx(type))
+    }
+
+    /** The same for the background of menu entry [style]. */
+    fun variantsBaseOf(style: Int): Effect? = backgroundMod(style).takeIf { com.subspace.stickerlab.data.FxVariants.of(it, savedFx.value).size > 1 }
+        ?: run { showMessage("This background has no variants yet. Save one from its … menu."); null }
+
+    /** [m] acting on the whole of a particle system, if that is what is selected. */
+    private fun placed(m: Effect) = if (_ui.value.selected?.kind == ElementKind.PARTICLES) m.copy(space = com.subspace.stickerlab.data.EffectSpace.SYSTEM) else m
+
+    /** The effect being tried, on the element or in an Effects node. */
+    fun triedFx(): Effect? = _trying.value?.let { (e, w) -> if (w.startsWith("fx:")) _ui.value.doc.element(e)?.mod(w.removePrefix("fx:")) else triedStackFx() }
+
+    /** Variant [to] of [base] ([variantsBase]) tried for a look, on the selected element or in Effects node [stack] (the one tried before goes). */
+    fun tryVariant(base: Effect, to: com.subspace.stickerlab.data.FxVariant, stack: StackTarget?) {
+        discardTry()
+        val fx = withNewBlend(com.subspace.stickerlab.data.FxVariants.apply(base, to).copy(id = com.subspace.stickerlab.data.Ids.new("fx")))
+        if (stack != null) {
+            com.subspace.stickerlab.ui.common.Folds.set(NodeStack.foldKey(fx), true)
+            update(stackEdit(stack) { it + fx })
+            _trying.value = stack.elId to "st:${stack.modId}/${stack.node}/${fx.id}"
+            return
+        }
+        val el = _ui.value.selected ?: return
+        com.subspace.stickerlab.anim.CpuTry.target = el.id to fx.id
+        update { d -> d.updateElement(el.id) { it.copy(mods = withMod(it.mods, fx)) } }
+        _trying.value = el.id to "fx:${fx.id}"
+        warm(WARM_TRIED_MS) { listOf(warmDoc(fx) to fx) }
+    }
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val thumbThread = Dispatchers.Default.limitedParallelism(1)
 
@@ -2489,7 +2523,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         // (a background always alone: the image would hide most of it)
         if (cachedEffectsOnly || com.subspace.stickerlab.anim.StylePreviews.ownGround(made.type)) { here(); return@withContext com.subspace.stickerlab.anim.StylePreviews.variant(ctx, made)?.asImageBitmap() }
         val el = doc.element(elId) ?: return@withContext null
-        val mods = if (el.mods.any { it.id == mod.id }) el.mods.map { if (it.id == mod.id) made else it } else el.mods + made
+        // (without another one that is only being tried)
+        val tried = _trying.value?.takeIf { it.first == elId }?.second?.removePrefix("fx:")
+        val mods = if (el.mods.any { it.id == mod.id }) el.mods.map { if (it.id == mod.id) made else it } else el.mods.filter { it.id != tried } + made
         val shown = doc.updateElement(elId) { it.copy(mods = mods) }
         here()
         runCatching {

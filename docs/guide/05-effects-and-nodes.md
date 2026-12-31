@@ -14,8 +14,9 @@
    - **categories** (All, Color, Style, Edge, Light, Warp, Glitch, In/Out),
    - **group icons** on the left to jump to a group,
    - **Blend** in the top bar: the blend mode new effects get.
-3. **Tap** an effect to add it. **Hold** it to only try it on the element first; tap the tried
-   one to keep it.
+3. **Tap** an effect to try it on the element; tap the tried one again or **✓** to keep it.
+   **Hold** it to see all its variants in place of the effects (your saved ones first): tap to try, tap again to keep. **Back** at the
+   left of the row over them, or a swipe to the right, returns to the list where it was.
    With **Test mode** (in the menu's top bar) the settings of the tried one show too: under the preview, beside it or in the menu itself, right of its
    list and of its variants, so that the preview stays whole. The button in their title goes from one place to the next; Settings › Layout has them as well.
 
@@ -113,8 +114,8 @@ second one (hearts, stars, animals, any particle shape, trail or element) with f
 honeycomb, diamond, rings, spiral, scattered); and *Motion*, *Scaling*, *Rotation* and *Colors*, with *Timing* and *Delay* for who goes
 first. *Line pattern* joins the places of the same grids: rows, nets, honeycomb, nearest ones, one long path, circuit…, straight, curved,
 wavy or as a garland, with dashes, lights running along or lines that draw themselves, and any shape on the joints. Both always loop.
-The single backgrounds of the Cute page are **variants** of *Shape pattern* (and some line ones of *Line pattern*): the plain ones made
-from settings, the others as the drawings they were. *All single backgrounds* on that page unfolds the original ones.
+The backgrounds that were nothing but a shape on a grid (*Hearts*, *Stars*, *Ghosts*…) are now **variants** of *Shape pattern*; the
+drawn ones (*Noodles*, *Layer cake*, *Googly eyes*…) stay backgrounds of their own on the same page.
 
 *Light up changes* (on an element) and *Changes light up* (over the scene behind) let every pixel glow that has just changed, by
 movement, bones, particles or color; *Afterglow* sets for how long, *Lit squares* draws it as a wall of pixels.
