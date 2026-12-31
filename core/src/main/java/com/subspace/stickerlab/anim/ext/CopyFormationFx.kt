@@ -131,7 +131,7 @@ private fun byFormula(shape: Int, u: Float, k: Int, o: FloatArray) {
 }
 
 /** Where copy [k] of [nk] stands in the shapes that are no line. */
-private fun Gx.inPlace(shape: Int, k: Int, nk: Int, o: FloatArray) {
+private inline fun inPlace(shape: Int, k: Int, nk: Int, o: FloatArray, hash: (Int, Int) -> Float) {
     when (shape) {
         GRID, HONEYCOMB -> {
             val cols = ceil(sqrt(nk.toFloat())).toInt().coerceAtLeast(1); val rows = (nk + cols - 1) / cols
@@ -162,6 +162,19 @@ private fun Gx.inPlace(shape: Int, k: Int, nk: Int, o: FloatArray) {
             val g = 2f / rows; o[0] = (k - from - r / 2f) * g; o[1] = (r - (rows - 1) / 2f) * g
         }
         else -> { o[0] = hash(k, 1) * 2f - 1f; o[1] = hash(k, 2) * 2f - 1f }
+    }
+}
+
+/** The formations as they are drawn, for their icons. */
+object CopyFormations {
+    /** Where [n] copies stand in formation [shape]: x, y, x, y… of -1..1. */
+    fun places(shape: Int, n: Int): FloatArray {
+        val out = FloatArray(n * 2); val o = FloatArray(2)
+        for (k in 0 until n) {
+            if (closed(shape)) onLine(shape, k.toFloat() / n, k, o) else if (open(shape)) onLine(shape, (k + 0.5f) / n, k, o) else inPlace(shape, k, n, o) { a, b -> hash01(a, b, 5) }
+            out[2 * k] = o[0]; out[2 * k + 1] = o[1]
+        }
+        return out
     }
 }
 
@@ -207,7 +220,7 @@ internal fun GenReg.copyFormationFx() {
                     onLine(shape, if (ring) fr(u + 0.01f) else u + 0.01f, k, ahead)
                     way = Math.toDegrees(atan2(ahead[1] - o[1], ahead[0] - o[0]).toDouble()).toFloat()
                 } else {
-                    inPlace(shape, k, nk, o)
+                    inPlace(shape, k, nk, o) { a, b -> hash(a, b) }
                     if (shape == TWO_RINGS || shape == MANY_RINGS) way = Math.toDegrees(atan2(o[0], -o[1]).toDouble()).toFloat()
                     // (what is no line goes by sideways)
                     if (move == ALONG) { val q = fr((o[0] + 1.15f) / 2.3f + run); o[0] = q * 2.3f - 1.15f; seen *= cl(min(q, 1f - q) * 10f) }

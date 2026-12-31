@@ -205,13 +205,13 @@ For Panels (*Effects › Backgrounds*); 81 of them can also lie over the picture
 | Comic & memes | Smileys, Question marks, Alarm marks, Skulls, Ghosts, Bats, Paw steps, Impact burst, Ink splats, Pixel hearts |
 | Debris & space | Explosion debris, Glass shards, Asteroid drift, Warp stars, Twinkling stars, Shooting stars, Galaxy, Black hole, Saucers, Dust cloud, Ice shards |
 
-## Particle shapes (744)
+## Particle shapes (944)
 
-Geometric (28), Stars & gears (18), Nature (25), Symbols (18), Glows & light (15), Smoke & fire (12), Dust & paint (12), Pixels & patterns (16), Animals (16), Plants (12), Food (12), Weather & space (12), Objects (16), Faces & signs (16), Magic & energy (16), Discs (25), Rings (25), Round glows (25), Dot circles (25), Spirals & swirls (25), Round bursts (25), Round patterns (25), Balls & buttons (25), Polygons (25), Rounded (25), Frames (25), Shapes in shapes (25), Cut shapes (25), Arcs & pieces (25), Star shapes (25), Waves & lobes (25), Crosses & bars (25), Arrows & angles (25), Line figures (25), Tiles & grids (25).
+Geometric (28), Stars & gears (18), Nature (25), Symbols (18), Glows & light (15), Smoke & fire (12), Dust & paint (12), Pixels & patterns (16), Animals (16), Plants (12), Food (12), Weather & space (12), Objects (16), Faces & signs (16), Magic & energy (16), Discs (25), Rings (25), Round glows (25), Dot circles (25), Spirals & swirls (25), Round bursts (25), Round patterns (25), Balls & buttons (25), Polygons (25), Rounded (25), Frames (25), Shapes in shapes (25), Cut shapes (25), Arcs & pieces (25), Star shapes (25), Waves & lobes (25), Crosses & bars (25), Arrows & angles (25), Line figures (25), Tiles & grids (25), Misty / Bevelled / Edge-lit / Haloed / Contoured / Gradient / Cushioned / Grainy shapes (12 each), Light flares (26), Shaded balls (26), Soft clouds (26), Ripples & petals (26).
 
-## Trail textures (437)
+## Trail textures (637)
 
-Lines (24), Dashes & dots (20), Patterns (29), Energy & fire (22), Shapes along (30), Brushes (12), Plain lines (25), Tapered lines (25), Fading lines (25), Dash patterns (25), Dot patterns (25), Wave patterns (25), Zigzags & steps (25), Rows of shapes (25), Rows of outlines (25), Hatches & nets (25), Edged lines (25), Loops & coils (25).
+Lines (24), Dashes & dots (20), Patterns (29), Energy & fire (22), Shapes along (30), Brushes (12), Plain lines (25), Tapered lines (25), Fading lines (25), Dash patterns (25), Dot patterns (25), Wave patterns (25), Zigzags & steps (25), Rows of shapes (25), Rows of outlines (25), Hatches & nets (25), Edged lines (25), Loops & coils (25), Soft lines (25), Shaded bands (25), Soft dots & dashes (25), Glowing waves (25), Soft textures (25), Light trails (25), Smoke trails (25), Fine strokes (25).
 
 ## Animated spritesheets (77)
 

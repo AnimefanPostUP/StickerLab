@@ -21,12 +21,18 @@ class ChoiceIconsTest : RealEditor() {
         assertNull(ChoiceIcons.of(EffectSpecs.spec(EffectType.SHAPE_PATTERN).param("colors")!!))
     }
 
+    @Test fun everyFormationHasAnIcon() {
+        val all = EffectType.entries.flatMap { t -> EffectSpecs.spec(t).params.filter { it.label == "Formation" }.map { t to it } }
+        assertEquals(3, all.size)
+        for ((t, p) in all) assertEquals("$t", emptyList<String>(), ChoiceIcons.of(p)!!.let { icons -> p.options.filterIndexed { i, _ -> icons[i] == null } })
+    }
+
     @Test fun aTapPicksIt() {
         val a = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
         val shape = EffectSpecs.spec(EffectType.SHAPE_PATTERN).param("shape")!!
         val at = androidx.compose.runtime.mutableFloatStateOf(1f)
         val others = listOf(EffectType.SHAPE_PATTERN to "shape2", EffectType.SHAPE_PATTERN to "grid", EffectType.LINE_PATTERN to "connect", EffectType.LINE_PATTERN to "form", EffectType.LINE_PATTERN to "lineStyle",
-            EffectType.LINE_PATTERN to "joint", EffectType.BACKGROUND to "dotShape", EffectType.CONFETTI to "shape", EffectType.SPARKLES to "shape", EffectType.BORDER_DOTS to "shape", EffectType.MEDAL to "emblem", EffectType.PINCH_PULSE to "shape")
+            EffectType.LINE_PATTERN to "joint", EffectType.COPY_FORMATION to "shape", EffectType.PLANE_SQUADRON to "form", EffectType.BACKGROUND to "dotShape", EffectType.CONFETTI to "shape", EffectType.SPARKLES to "shape", EffectType.BORDER_DOTS to "shape", EffectType.MEDAL to "emblem", EffectType.PINCH_PULSE to "shape")
             .map { (t, k) -> EffectSpecs.spec(t).param(k)!! }
         a.setContentView(androidx.compose.ui.platform.ComposeView(a).apply {
             setContent {

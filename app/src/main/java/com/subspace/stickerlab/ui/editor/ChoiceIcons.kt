@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.anim.CopyFormations
 import com.subspace.stickerlab.anim.PatternShapes
 import com.subspace.stickerlab.anim.TrailTextures
 import com.subspace.stickerlab.data.ParamKind
@@ -58,7 +59,7 @@ import kotlin.math.sqrt
 /** What stands on the button of an option: a drawing, 24 x 24, in the button's color. */
 internal class ChoiceIcon(val draw: @Composable (Color) -> Unit)
 
-/** The options that are shapes, grids and lines have icons instead of their names. */
+/** The options that are shapes, grids, lines and formations have icons instead of their names. */
 internal object ChoiceIcons {
     /** An icon for each of [p]'s options, null for one that has none (it keeps its name); null = the choice is not one of shapes. */
     fun of(p: ParamSpec): List<ChoiceIcon?>? {
@@ -102,8 +103,21 @@ internal object ChoiceIcons {
         p.key == "connect" && "Circuit" in p.options -> p.options.map { JOINED[it]?.let(::stroked) }
         p.key == "form" && "Garland" in p.options -> p.options.map { FORMS[it]?.let(::stroked) }
         p.key == "lineStyle" && "Tapered" in p.options -> p.options.map(::look)
+        p.label == "Formation" -> if ("Sunflower" in p.options) p.options.indices.map(::formation) else p.options.map { FLYING[it]?.let(::dots) }
         else -> null
     }
+
+    /** Copy formation's [shape], drawn by the effect's own places; as many dots as make it clear. */
+    private fun formation(shape: Int): ChoiceIcon {
+        val at = CopyFormations.places(shape, FORMATION_DOTS[shape] ?: 9)
+        fun middle(of: Int) = at.filterIndexed { i, _ -> i % 2 == of }.let { (it.min() + it.max()) / 2f }
+        val mx = middle(0); val my = middle(1); var far = 0.01f
+        for (i in at.indices step 2) far = maxOf(far, kotlin.math.abs(at[i] - mx), kotlin.math.abs(at[i + 1] - my))
+        val r = if (at.size > 26) 1.35f else 1.7f
+        return drawn { c -> for (i in at.indices step 2) drawCircle(c, r, Offset(12f + (at[i] - mx) / far * 9.8f, 12f + (at[i + 1] - my) / far * 9.8f)) }
+    }
+    // (by the number of the formation: honeycomb 1, two rings 3, rings in rings 4 …)
+    private val FORMATION_DOTS = mapOf(1 to 9, 2 to 10, 3 to 15, 4 to 19, 5 to 16, 6 to 19, 7 to 16, 8 to 20, 9 to 12, 10 to 12, 11 to 12, 12 to 20, 13 to 16, 14 to 7, 15 to 8, 16 to 8, 17 to 12, 18 to 12, 19 to 5, 20 to 5, 21 to 5, 22 to 9, 23 to 10)
 
     private fun dots(at: List<Offset>) = drawn { c -> for (o in at) drawCircle(c, 1.9f, o) }
     private fun stroked(d: String): ChoiceIcon {
@@ -120,6 +134,12 @@ internal object ChoiceIcons {
         "Rings" to listOf(Offset(12f, 12f)) + List(8) { val a = it * 0.7854f; Offset(12f + 8.5f * cos(a), 12f + 8.5f * sin(a)) },
         "Spiral" to List(9) { val a = it * 1.05f; val r = 0.5f + 1.15f * it; Offset(12f + r * cos(a), 12f + r * sin(a)) },
         "Scattered" to listOf(Offset(4f, 6f), Offset(11f, 3.5f), Offset(19.5f, 7f), Offset(8f, 11.5f), Offset(15f, 13f), Offset(3.5f, 18f), Offset(12f, 20f), Offset(20.5f, 18.5f)),
+    )
+    /** The formations of what flies by, to the right. */
+    private val FLYING: Map<String, List<Offset>> = mapOf(
+        "V" to listOf(Offset(20f, 12f), Offset(14.5f, 8f), Offset(14.5f, 16f), Offset(9f, 4f), Offset(9f, 20f)),
+        "Line" to List(4) { Offset(3f + 6f * it, 12f) }, "One behind the other" to List(4) { Offset(3f + 6f * it, 12f) }, "Side by side" to List(4) { Offset(12f, 3f + 6f * it) },
+        "Slanted line" to List(4) { Offset(20f - 5.3f * it, 4f + 5.3f * it) }, "Scattered" to GRIDS.getValue("Scattered"),
     )
     private val JOINED = mapOf(
         "Rows" to "M3 5H21M3 12H21M3 19H21", "Columns" to "M5 3V21M12 3V21M19 3V21", "Rows and columns" to "M3 8H21M3 16H21M8 3V21M16 3V21",
