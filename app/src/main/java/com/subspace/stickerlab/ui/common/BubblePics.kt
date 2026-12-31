@@ -27,7 +27,9 @@ import kotlin.math.sin
 
 /** What the picture in a [BubbleSlider]'s box shows: what the value does to a small element. */
 enum class BubblePic { PLAIN, BLUR, OPACITY, SIZE, COPIES, SOFTER, SHRINKS, DISTANCE, ANGLE, TURNS, HUE, MOVE_X, MOVE_Y, SQUISH, GLOW, OUTLINE, POINTS, DEPTH, SHADOW, VIVID, WAVE, SHAKE, SPEED,
-    HEIGHT, WIDTH, TILT, TWIST, CONTRAST, DENSITY, GRAIN, VIGNETTE, CORNERS, TRAIL, DASHES, TIME, BOUNCE, SPACING, FADE, COLORS, SPARKLE, LEVEL, FALL, SEED, CYCLES, STEPS, CELLS, LAYERS, SPREAD, SHADE, BEND }
+    HEIGHT, WIDTH, TILT, TWIST, CONTRAST, DENSITY, GRAIN, VIGNETTE, CORNERS, TRAIL, DASHES, TIME, BOUNCE, SPACING, FADE, COLORS, SPARKLE, LEVEL, FALL, SEED, CYCLES, STEPS, CELLS, LAYERS, SPREAD, SHADE, BEND,
+    // what changes from one copy (ghost, row) to the next: [series]
+    PER_SIZE, PER_SMALLER, PER_BLUR, PER_FADE, PER_TURN, PER_STEP, PER_DEPTH }
 
 private val TILTED = Regex("tilt|slant|^lean$|^rocking$|^fan$")
 
@@ -84,9 +86,25 @@ private val PIC_WORDS = listOf(
     BubblePic.COPIES to Regex("repeats|^(stripes|rows|beams|drops|dots|pieces|sparks|lights|arms|bubbles|flowers|hearts|puffs|folds|edge lines|columns|cracks|flowers|balls|leaves)$"),
 )
 
+private val PER = Regex("per (copy|ghost|step|row|layer)|each copy|smaller on the way|(depth|blur) of the copies")
+
+/** The picture of a value that adds up from copy to copy. */
+private fun perPic(l: String): BubblePic? = when {
+    !PER.containsMatchIn(l) -> null
+    l.startsWith("smaller") || l.startsWith("shrink") -> BubblePic.PER_SMALLER
+    Regex("^(size|grow|scale)").containsMatchIn(l) -> BubblePic.PER_SIZE
+    Regex("blur|soft").containsMatchIn(l) -> BubblePic.PER_BLUR
+    Regex("fade|opacity|strength").containsMatchIn(l) -> BubblePic.PER_FADE
+    Regex("turn|tilt|rotat|angle").containsMatchIn(l) -> BubblePic.PER_TURN
+    Regex("^(offset|step|shift|distance|spacing)").containsMatchIn(l) -> BubblePic.PER_STEP
+    l.startsWith("depth") -> BubblePic.PER_DEPTH
+    else -> null
+}
+
 /** The picture for a value, by its name and how its number is written; [whole] numbers without one of their own count something. */
 fun bubblePicOf(label: String, format: String = "", whole: Boolean = false): BubblePic {
     val l = label.trim().lowercase()
+    perPic(l)?.let { return it }
     if (format.contains("°")) return if (Regex("\\bhue\\b").containsMatchIn(l)) BubblePic.HUE else if (TILTED.containsMatchIn(l)) BubblePic.TILT else BubblePic.ANGLE
     if (l.startsWith("time ")) return BubblePic.PLAIN
     return PIC_WORDS.firstOrNull { it.second.containsMatchIn(l) }?.first ?: if (whole) BubblePic.COPIES else BubblePic.PLAIN
@@ -146,6 +164,27 @@ private fun cloud(x: Float, y: Float) = Path().apply {
     fun puff(dx: Float, dy: Float, r: Float) = addOval(androidx.compose.ui.geometry.Rect(Offset(x + dx, y + dy), r))
     puff(-14f, 5f, 11f); puff(-3f, -5f, 14f); puff(13f, 3f, 12f)
     addRoundRect(androidx.compose.ui.geometry.RoundRect(x - 25f, y + 1f, x + 25f, y + 16f, CornerRadius(7.5f)))
+}
+
+/** Four copies behind each other, seen from the side with the first in front at the left: every step back gets more of what [pic] is about, [by] -1..1. */
+private fun DrawScope.series(pic: BubblePic, by: Float, front: Color, ink: Color, line: Color) {
+    val grow = when (pic) { BubblePic.PER_SIZE -> by; BubblePic.PER_SMALLER -> -by; else -> 0f }
+    val gap = if (pic == BubblePic.PER_STEP) 3f + 17f * abs(by) else 16f
+    val r0 = when { grow > 0f -> 20f - 9f * grow; pic == BubblePic.PER_TURN -> 16f; else -> 20f }
+    val left = 50f - 1.5f * gap
+    for (q in 3 downTo 0) {
+        val x = left + q * gap; val c = androidx.compose.ui.graphics.lerp(front, ink, 0.2f * q)
+        val r = (r0 * (1f + 0.25f * grow * q) * (if (grow > 0f) 1f + 0.12f * grow * q else 1f) * (if (pic == BubblePic.PER_DEPTH) 1f - 0.13f * by * q else 1f)).coerceAtLeast(2f)
+        val y = if (pic == BubblePic.PER_DEPTH) 50f - (q - 1.5f) * 13f * by else 50f
+        when (pic) {
+            BubblePic.PER_BLUR -> soft(x, y, r, (q * 0.34f * abs(by)).coerceIn(0f, 1f), 0.95f, c)
+            BubblePic.PER_TURN -> rotate(q * 28f * by, Offset(x, y)) { piece(x, y, r, c, line) }
+            else -> {
+                val a = if (pic == BubblePic.PER_FADE) 1f - 0.31f * q * abs(by) else 1f
+                drawCircle(c, r, Offset(x, y), alpha = a); drawCircle(line, r, Offset(x, y), style = Stroke(3f), alpha = a)
+            }
+        }
+    }
 }
 
 private val DASHES = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
@@ -348,6 +387,8 @@ internal fun DrawScope.drawBubble(pic: BubblePic, k: BubbleLook, front: Color, i
                     drawPath(Path().apply { moveTo(x, 8f); quadraticTo(x + q * out, 50f, x, 92f) }, front, style = Stroke(9f, cap = StrokeCap.Round))
                 }
             }
+            BubblePic.PER_SIZE, BubblePic.PER_SMALLER, BubblePic.PER_BLUR, BubblePic.PER_FADE, BubblePic.PER_TURN, BubblePic.PER_STEP, BubblePic.PER_DEPTH ->
+                series(pic, (k.t - k.zero) / maxOf(k.zero, 1f - k.zero), front, ink, line)
             // sheets above each other
             BubblePic.LAYERS -> for (q in 2 downTo 0) {
                 val y = 50f + (q - 1) * (5f + 21f * abs(k.t))
