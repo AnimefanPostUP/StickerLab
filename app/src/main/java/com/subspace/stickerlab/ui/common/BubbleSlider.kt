@@ -146,7 +146,7 @@ internal val BOX_SHAPE = RoundedCornerShape(10.dp)
 internal fun BubbleSlider(
     label: String, value: Float, range: ClosedFloatingPointRange<Float>, default: Float, onChange: (Float) -> Unit, onCommit: () -> Unit,
     text: (Float) -> String, format: String, accent: Color, propPath: String?, free: Boolean, limited: Boolean, whole: Boolean,
-    modifier: Modifier = Modifier, pic: BubblePic = remember(label, format) { bubblePicOf(label, format) },
+    modifier: Modifier = Modifier, pic: BubblePic = remember(label, format, whole) { bubblePicOf(label, format, whole) },
 ) {
     val c = MaterialTheme.colorScheme
     val host = LocalPropHost.current
@@ -173,7 +173,7 @@ internal fun BubbleSlider(
     val swing by animateFloatAsState(t, spring(dampingRatio = 0.45f, stiffness = 380f), label = "box")
     // what moves by itself (turns, up and down) does so while it is held and a moment longer
     var time by remember { mutableFloatStateOf(0f) }
-    val moves = pic == BubblePic.TURNS || pic == BubblePic.SHRINKS
+    val moves = pic == BubblePic.TURNS || pic == BubblePic.SHRINKS || pic == BubblePic.SPREAD
     if (moves) LaunchedEffect(value, held) {
         val from = withFrameNanos { it }; var last = from
         while (true) { val now = withFrameNanos { it }; time += (now - last) / 1e9f; last = now; if (!held && now - from > 2_000_000_000L) break }
@@ -260,7 +260,7 @@ internal fun BubbleSlider(
             ) {
                 val moment = time
                 val far = if (t == swing) value else range.start + span * swing
-                val look = BubbleLook(swing, if (whole) value else far, zero, whole, if (pic == BubblePic.ANGLE) far else angle ?: 40f, moment, if (moves && moment > 0f) (1f - kotlin.math.cos(moment * 3f)) / 2f else 0.8f, sun)
+                val look = BubbleLook(swing, far, zero, whole, if (pic == BubblePic.ANGLE) far else angle ?: 40f, moment, if (moves && moment > 0f) (1f - kotlin.math.cos(moment * 3f)) / 2f else 0.8f, sun)
                 drawFill(t, zero, accent, pic == BubblePic.HUE)
                 // the picture above, the number below it: as large as the box lets it (what a curve makes of it under it)
                 val m = measurer.measure(inDisc(shown), androidx.compose.ui.text.TextStyle(color = numberColor, fontSize = 13.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center))
