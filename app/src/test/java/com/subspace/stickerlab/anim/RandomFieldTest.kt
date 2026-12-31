@@ -44,6 +44,31 @@ class RandomFieldTest {
         }
     }
 
+    /** A curve on the count says how many are born: the ones that fly go on to the end of their life. */
+    @Test fun aLowerCountLetsThemFlyOn() {
+        val e = el.copy(particles = el.particles + mapOf("count" to 60f, "cycles" to 1f, "life" to 0.4f, "noise" to 0f))
+        val still = AnimDoc(elements = listOf(e))
+        // half the loop all of them, then none
+        val doc = still.copy(drivers = listOf(ValueDriver(path = "e/p/p/count", points = ValueDriver.PRESETS.first { it.first == "On / off" }.second)))
+        fun at(d: AnimDoc, t: Float) = ParticleSystem(100f).simulate(Drivers.apply(d, t).elements[0], t).associateBy { it.index }
+        val steps = 100
+        val runs = (0 until steps).map { at(doc, it / steps.toFloat()) }
+        for (k in 0 until steps) for ((i, p) in runs[k]) {
+            // where it would be without the curve, and still there a moment later unless its life is over
+            val q = at(still, k / steps.toFloat()).getValue(i); assertEquals(q.x, p.x, 0.001f); assertEquals(q.y, p.y, 0.001f)
+            if (p.age < 0.95f) assertTrue("$k $i ${p.age}", i in runs[(k + 1) % steps])
+        }
+        assertTrue(runs[45].size > 18); assertTrue("${runs[60].size}", runs[60].size in 5 until runs[45].size); assertEquals(0, runs[95].size)
+        // half of them all the time: half as many, and a system without a curve stays as it is
+        val half = still.copy(drivers = listOf(ValueDriver(path = "e/p/p/count", points = listOf(com.subspace.stickerlab.data.CurvePoint(0f, 0.5f), com.subspace.stickerlab.data.CurvePoint(0.5f, 0.5f)))))
+        assertEquals(at(still, 0.3f).size / 2f, at(half, 0.3f).size.toFloat(), 2f)
+        assertEquals(e, Drivers.apply(still, 0.3f).elements[0])
+        // a count linked to it runs the same way
+        val two = doc.copy(elements = doc.elements + e.copy(id = "q"), links = listOf(com.subspace.stickerlab.data.PropLink(source = "e/p/p/count", target = "e/q/p/count")))
+        val (a, b) = Drivers.apply(two, 0.6f).elements.map { x -> ParticleSystem(100f).simulate(x, 0.6f).map { it.index } }
+        assertTrue(a.isNotEmpty()); assertEquals(a, b)
+    }
+
     @Test fun bySpeedAndLifetime() {
         val e = el.copy(particles = el.particles + mapOf("spread" to 0f, "noise" to 0f, "direction" to 0f, "speed" to 0.6f, "life" to 0.5f, "drag" to 0.4f, "distRLo" to 1f, "distRHi" to 1f))
         fun far(x: Element) = ParticleSystem(100f).simulate(x, 0.3f).maxOf { it.x }

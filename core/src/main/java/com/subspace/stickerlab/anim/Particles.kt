@@ -150,7 +150,15 @@ class ParticleSystem(private val frame: Float) {
         trace: ((Int, Float, Float, (Float, Boolean) -> PointF) -> Unit)? = null,
     ): List<P> {
         val s = frame
-        val n = v(el, "count").roundToInt().coerceIn(0, 1000)
+        // a count that changes over the loop says how many are born: places for the most there are, each taken or left free at its birth
+        val births = ParticleSpecs.births(el)
+        val n = (births?.max() ?: v(el, "count")).roundToInt().coerceIn(0, 1000)
+        fun isBorn(i: Int, at: Float): Boolean {
+            val x = frac(at) * births!!.size; val j = x.toInt()
+            val c = births[j % births.size].let { it + (births[(j + 1) % births.size] - it) * (x - j) }
+            // (golden steps would go with the kinds, [ParticleLayers.kindAt])
+            return ((i + 0.5) * 0.41421356237309515) % 1.0 < c / n
+        }
         val cycles = v(el, "cycles").roundToInt().coerceAtLeast(1)
         val life = v(el, "life").coerceIn(0.02f, 1f)
         val seed = v(el, "seed").roundToInt()
@@ -212,7 +220,7 @@ class ParticleSystem(private val frame: Float) {
             val age = frac(u)
             fun r(j: Int) = hash01(i * 7 + seed * 131, k, j)
             @Suppress("NAME_SHADOWING") val life = lifeF?.invoke(r(20))?.coerceIn(0.02f, 1f) ?: life
-            if (age > life) continue
+            if (age > life || births != null && !isBorn(i, t - age / cycles)) continue
             val a = age / life
             @Suppress("NAME_SHADOWING") val dirDeg = dirF?.invoke(r(21)) ?: dirDeg
             @Suppress("NAME_SHADOWING") val gravity = gravF?.let { it(r(22)) * s * 0.8f } ?: gravity

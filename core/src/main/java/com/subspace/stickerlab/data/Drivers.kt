@@ -205,13 +205,13 @@ object Drivers {
         // the same moment of the same document is asked for again and again (each render thread, the
         // blur and trail copies of every frame): one result, so what is kept per document instance
         // (layer keys, evaluations) is reused
-        if (!keep) return driven(doc, t)
+        if (!keep) return withBirths(doc, driven(doc, t))
         val k = t.toRawBits()
         synchronized(kept) {
             if (keptOf?.get() !== doc) { kept.clear(); keptOf = java.lang.ref.WeakReference(doc) }
             kept[k]?.let { return it }
         }
-        val out = driven(doc, t)
+        val out = withBirths(doc, driven(doc, t))
         synchronized(kept) {
             if (keptOf?.get() !== doc) return out
             return kept.getOrPut(k) { out }
@@ -227,6 +227,27 @@ object Drivers {
     }
     private var keptOf: java.lang.ref.WeakReference<AnimDoc>? = null
     private const val MAX_KEPT = 256
+
+    /** Counts over the loop of the particle systems whose count changes in it ([ParticleSpecs.birthKey]), for the document asked for last. */
+    private var births: Pair<java.lang.ref.WeakReference<AnimDoc>, Map<String, Map<String, Float>>>? = null
+
+    /**
+     * [now] = [doc] at a moment, its particle systems told how their count runs over the whole loop: a curve on it says how
+     * many are born, and those that fly already live on.
+     */
+    private fun withBirths(doc: AnimDoc, now: AnimDoc): AnimDoc {
+        fun count(path: String) = path.endsWith("/p/count")
+        if (doc.drivers.none { it.on && count(it.path) } && doc.links.none { it.enabled && count(it.target) }) return now
+        val all = synchronized(this) { births?.takeIf { it.first.get() === doc }?.second } ?: run {
+            val n = ParticleSpecs.BIRTH_STEPS
+            val runs = HashMap<String, FloatArray>()
+            for (k in 0 until n) for (el in driven(doc, k / n.toFloat()).elements) if (el.kind == ElementKind.PARTICLES) runs.getOrPut(el.id) { FloatArray(n) }[k] = el.particle("count")
+            runs.filterValues { r -> r.any { it != r[0] } }.mapValues { (_, r) -> r.indices.associate { ParticleSpecs.birthKey(it) to r[it] } }
+                .also { synchronized(this) { births = java.lang.ref.WeakReference(doc) to it } }
+        }
+        if (all.isEmpty()) return now
+        return now.copy(elements = now.elements.map { el -> all[el.id]?.let { el.copy(particles = el.particles + it) } ?: el })
+    }
 
     /** What a curve that is the value ([DriveMode.INPUT]) runs from and to: the range set for it, else its usual one. */
     fun ends(doc: AnimDoc, path: String, spec: ParamSpec? = Props.spec(doc, path)): Pair<Float, Float> =

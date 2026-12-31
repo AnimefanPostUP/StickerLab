@@ -1702,6 +1702,15 @@ object ParticleSpecs {
 
     fun randomizer(key: String) = RANDOMIZERS.firstOrNull { it.key == key } ?: fieldRandomizer(key)
 
+    /** Steps of the loop a changing count is kept at. */
+    const val BIRTH_STEPS = 64
+
+    /** Where a system's count at step [k] of the loop is kept while it is drawn (never stored in a project). */
+    fun birthKey(k: Int) = "@count$k"
+
+    /** The counts of [el] over the loop, if a curve changes them ([Drivers]). */
+    fun births(el: Element): FloatArray? = if (birthKey(0) !in el.particles) null else FloatArray(BIRTH_STEPS) { el.particles[birthKey(it)] ?: 0f }
+
     /** Settings that can be another random value for every particle, instead of one for all ([randomField]). */
     val RANDOM_FIELDS = listOf("life", "direction", "gravity", "gravityDir", "drag", "noise", "noiseFreq", "stretch", "sizeStart", "sizeEnd", "fadeIn", "fadeOut", "opacity", "spinDrag")
     private val fieldRandomizers = HashMap<String, Randomizer>()
