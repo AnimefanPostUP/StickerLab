@@ -184,7 +184,7 @@ internal fun Gx.planInner(): Plan4 {
     val base = max(2f, (0.02f + p("size") * 0.08f) * e)
     val br = if (sp == 0) 0f else sin(TAU * sp * t)
     val wd = max(0.8f, base * (1f + 0.75f * br))
-    return Plan4(3f, gap + wd + base * 2f + 4f, v4(gap, wd, base), v4(p("echo"), i("dashes").toFloat(), fr(sp * t)), c1 = col("color"))
+    return Plan4(3f, gap + wd + base * 2f + 4f, v4(gap, wd, base), v4(p("echo"), i("dashes").toFloat(), fr(sp * t)), v4(p("fade")), c1 = col("color"))
 }
 
 private fun Gx.inner(pl: Plan4) = Look4 { _, s, x, y, sd ->
@@ -194,7 +194,8 @@ private fun Gx.inner(pl: Plan4) = Look4 { _, s, x, y, sd ->
         val echo = line4(d - gap - wd - pl.a[2] * 0.7f, 0.6f) * pl.b[0]
         val n = pl.b[1]
         val dash = if (n < 0.5f) 1f else cl((0.3f - abs(fr(turns4(x, y) * n - pl.b[2]) - 0.5f)) * TAU * rr4(x, y) / n + 0.5f)
-        mixRgb(s, pl.c1, max(main, echo) * dash * amt)
+        val inward = 1f - pl.c[0] * cl((d - gap) / wd)
+        mixRgb(s, pl.c1, max(main * inward, echo) * dash * amt)
     }
 }
 
@@ -227,7 +228,7 @@ private fun Gx.sketch(pl: Plan4) = Look4 { _, s, x, y, sd ->
 internal fun Gx.planGradient(): Plan4 {
     val wd = max(2f, (0.02f + p("size") * 0.1f) * size4)
     val gap = p("gap") * 0.2f * size4
-    return Plan4(wd * 4f + 3f + gap, 3f, v4(wd, i("cycles").toFloat(), fr(sp * t)), v4(i("flow").toFloat(), size4, p("glow"), gap), c1 = col("a"), c2 = col("b"), c3 = col("c"))
+    return Plan4(wd * 4f + 3f + gap, 3f, v4(wd, i("cycles").toFloat(), fr(sp * t)), v4(i("flow").toFloat(), size4, p("glow"), gap), v4(i("dashes").toFloat(), fr(i("run") * t), p("cover") * 0.5f), c1 = col("a"), c2 = col("b"), c3 = col("c"))
 }
 
 private fun Gx.gradientOl(pl: Plan4) = Look4 { _, s, x, y, sd ->
@@ -244,6 +245,7 @@ private fun Gx.gradientOl(pl: Plan4) = Look4 { _, s, x, y, sd ->
     var a = cl(wd - d + 0.5f)
     if (d > wd) a = max(a, exp(-(d - wd) / (wd * 0.7f)) * pl.b[2] * win4(pl, sd))
     if (pl.b[3] > 0f) a *= cl(d + 0.5f)
+    if (pl.c[0] > 0.5f) a *= cl((pl.c[2] - abs(fr(turns4(x, y) * pl.c[0] - pl.c[1]) - 0.5f)) * TAU * rr4(x, y) / pl.c[0] + 0.5f)
     overPx(s, k4(cc, a * amt))
 }
 
@@ -649,7 +651,7 @@ internal fun GenReg.batch4AFx() {
     )
     fx(
         EffectType.INNER_STROKE_PULSE, "Inner stroke pulse", L, "A stroke inside the edge that breathes in thickness.",
-        listOf(amount(def = 1f), size("Thickness", 0.45f), speed("Breaths / loop", 0, 8, 2), scaleBy("gap", "Distance from the edge", 0f, 6f), f("echo", "Echo line", 0f, 1f, 0.55f), n("dashes", "Dashes (0 = solid)", 0, 60, 0, TrackHint.PLAIN)),
+        listOf(amount(def = 1f), size("Thickness", 0.45f), speed("Breaths / loop", 0, 8, 2), scaleBy("gap", "Distance from the edge", 0f, 6f), f("echo", "Echo line", 0f, 1f, 0.55f), n("dashes", "Dashes (0 = solid)", 0, 60, 0, TrackHint.PLAIN), f("fade", "Fades inward", 0f, 1f, 0f, TrackHint.SOFTNESS)),
         pass { if (!on()) null else planInner().let { edgePass(it, inner(it)) } },
         colors = listOf(col("color", "Stroke", 0xFF2BF0D0)),
     )
@@ -661,7 +663,8 @@ internal fun GenReg.batch4AFx() {
     )
     fx(
         EffectType.GRADIENT_OUTLINE, "Gradient outline", L, "Outline color blends around the shape through a gradient.",
-        listOf(amount(def = 1f), size("Width", 0.45f), n("cycles", "Color cycles", 1, 6, 1, TrackHint.PLAIN), speed("Turns", -4, 4, 1), ch("flow", "Colors run", 0, "Around", "Outward", "Top to bottom", "Left to right"), f("gap", "Gap", 0f, 1f, 0f), f("glow", "Glow", 0f, 1f, 0.45f)),
+        listOf(amount(def = 1f), size("Width", 0.45f), n("cycles", "Color cycles", 1, 6, 1, TrackHint.PLAIN), speed("Turns", -4, 4, 1), ch("flow", "Colors run", 0, "Around", "Outward", "Top to bottom", "Left to right"), f("gap", "Gap", 0f, 1f, 0f), f("glow", "Glow", 0f, 1f, 0.45f),
+            n("dashes", "Dashes (0 = solid)", 0, 60, 0, TrackHint.PLAIN), f("cover", "Dash length", 0.1f, 0.95f, 0.6f, TrackHint.WIDTH).shownWhen { it("dashes") > 0f }, n("run", "Dashes run", -8, 8, 1).shownWhen { it("dashes") > 0f }),
         pass { if (!on()) null else planGradient().let { edgePass(it, gradientOl(it)) } },
         colors = listOf(col("a", "Color 1", 0xFFFF2E88), col("b", "Color 2", 0xFFFFD23A), col("c", "Color 3", 0xFF23C8FF)), clip = false,
     )

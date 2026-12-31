@@ -880,6 +880,10 @@ enum class EffectType {
     COPY_FORMATION,
     // backgrounds put together from settings (ext/PatternMakerFx.kt)
     SHAPE_PATTERN, LINE_PATTERN,
+    // outlines along the element's real edge (ext/EdgeLineFx.kt)
+    EDGE_SHAPES, EDGE_TRAIL, EDGE_TEXT, EDGE_ROPE, EDGE_VINE, EDGE_ARCS, EDGE_FUR, EDGE_BURST, EDGE_COMETS, EDGE_PULSE,
+    EDGE_ZIPPER, EDGE_RIBBON, EDGE_HANDLES, EDGE_NUMBERS, EDGE_TICKS, EDGE_FOAM, EDGE_GEAR, EDGE_STARS, EDGE_LACE, EDGE_WARNING,
+    EDGE_ANTS, EDGE_PETALS, EDGE_HATCH, EDGE_CHAIN, EDGE_SCISSORS,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([EffectGroup.TEXT]). */

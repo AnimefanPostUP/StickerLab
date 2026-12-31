@@ -109,9 +109,10 @@ class SettingsBatchCTest {
         STICKER_PEEL_EDGE | part=0.8 shadow=0 line=0
         TORN_EDGE_SHAPE | scale=2.5 fibers=4
         STAMP_PERF | shape=1 shape=2 line=0 shadow=1
-        INNER_STROKE_PULSE | gap=5 echo=0 dashes=20
+        INNER_STROKE_PULSE | gap=5 echo=0 dashes=20 fade=1
         SKETCHY_OUTLINE | lines=1 lines=5 scale=2.5 grain=1
-        GRADIENT_OUTLINE | flow=1 flow=2 flow=3 gap=0.8 glow=1
+        GRADIENT_OUTLINE | flow=1 flow=2 flow=3 gap=0.8 glow=1 dashes=20
+        GRADIENT_OUTLINE dashes=20 | cover=0.2 run=4
         OUTLINE_DASH_SPIN | ends=1 ends=2 dash=0.3 away=3
         DUP_OUTLINE | copies=4 style=1
         DUP_OUTLINE copies=4 | @far

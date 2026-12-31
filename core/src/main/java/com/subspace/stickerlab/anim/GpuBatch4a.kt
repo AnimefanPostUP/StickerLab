@@ -4,7 +4,7 @@ import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
 import com.subspace.stickerlab.data.EffectType
 
 /** The shaders of `ext/Batch4AFx.kt`'s edge looks, line by line as the Kotlin. */
-internal object GpuBatch4a {
+object GpuBatch4a {
     val DIST: Map<EffectType, DistPort> = mapOf(
         EffectType.CHISEL_BEVEL to edge4("""
     float wd = A.x; float n = A.y; float d = -sd;
@@ -68,7 +68,7 @@ internal object GpuBatch4a {
     float mn = clamp(d - gap + 0.5, 0.0, 1.0) * clamp(gap + wd - d + 0.5, 0.0, 1.0);
     float echo = line4(d - gap - wd - A.z * 0.7, 0.6) * B.x;
     float dash = B.y < 0.5 ? 1.0 : clamp((0.3 - abs(fract(turns4(x, y) * B.y - B.z) - 0.5)) * T * rr4(x, y) / max(1.0, B.y) + 0.5, 0.0, 1.0);
-    return half4(mixr(s, c1.rgb, max(mn, echo) * dash * amt));""") { planInner() },
+    return half4(mixr(s, c1.rgb, max(mn * (1.0 - C.x * clamp((d - gap) / wd, 0.0, 1.0)), echo) * dash * amt));""") { planInner() },
 
         EffectType.SKETCHY_OUTLINE to edge4("""
     float off = A.x; float amp = A.y; float wd = A.z; float f = B.x; float gr = B.y;
@@ -93,6 +93,7 @@ internal object GpuBatch4a {
     float a = clamp(wd - d + 0.5, 0.0, 1.0);
     if (d > wd) a = max(a, exp(-(d - wd) / (wd * 0.7)) * B.z * win4(sd));
     if (B.w > 0.0) a *= clamp(d + 0.5, 0.0, 1.0);
+    if (C.x > 0.5) a *= clamp((C.z - abs(fract(turns4(x, y) * C.x - C.y) - 0.5)) * T * rr4(x, y) / C.x + 0.5, 0.0, 1.0);
     return half4(ov(s, k4(cc, a * amt)));""") { planGradient() },
 
         EffectType.OUTLINE_DASH_SPIN to edge4("""

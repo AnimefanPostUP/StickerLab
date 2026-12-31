@@ -137,7 +137,8 @@ private fun unitDir(deg: Float): PointF { val a = Math.toRadians(deg.toDouble())
 
 private fun Effects.outlineExtra(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val u = ctx.unit
-    val wd = m.p("width") * 0.04f * u
+    val breath = 1f - m.p("pulse") * (0.5f + 0.5f * cos(TAU * m.i("pulses").coerceAtLeast(1) * ctx.t))
+    val wd = m.p("width") * 0.04f * u * breath
     val second = m.p("second") * 0.04f * u
     if (wd < 0.3f && second < 0.3f) return Effects.Out.NONE
     val style = m.i("style"); val sp = m.i("speed")

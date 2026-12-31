@@ -168,6 +168,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     STYLE_CRAFT("Crafts & mosaics", FxPage.FX_STYLE),
     // Effects › Outline: around the shape, on its border
     OUTLINE("Outlines", FxPage.FX_OUTLINE),
+    EDGE_LINES("Along the edge", FxPage.FX_OUTLINE),
     OUTLINE_GLOW("Glow & shadow", FxPage.FX_OUTLINE),
     FIRE("Fire & smoke", FxPage.FX_OUTLINE),
     ELEMENTAL("Ice, goo & energy", FxPage.FX_OUTLINE),
@@ -354,6 +355,12 @@ object FxCategories {
             FxCat.OUTLINE,
             OUTLINE, DOUBLE_OUTLINE, OFFSET_OUTLINE, MARCHING_ANTS, PAPER_STICKER, DRAW_ON, NEON_EDGES, PRISM_EDGES, EXTRUDE,
             PEARL_OUTLINE, ZIGZAG_OUTLINE, STITCH_OUTLINE, BRUSH_OUTLINE, RAINBOW_OUTLINE, PIXEL_OUTLINE, BULB_OUTLINE, OUTLINE_RIPPLE,
+        )
+        put(
+            FxCat.EDGE_LINES,
+            EDGE_SHAPES, EDGE_TRAIL, EDGE_TEXT, EDGE_ROPE, EDGE_VINE, EDGE_ARCS, EDGE_FUR, EDGE_BURST, EDGE_COMETS, EDGE_PULSE,
+            EDGE_ZIPPER, EDGE_RIBBON, EDGE_HANDLES, EDGE_NUMBERS, EDGE_TICKS, EDGE_FOAM, EDGE_GEAR, EDGE_STARS, EDGE_LACE, EDGE_WARNING,
+            EDGE_ANTS, EDGE_PETALS, EDGE_HATCH, EDGE_CHAIN, EDGE_SCISSORS,
         )
         put(
             FxCat.OUTLINE_GLOW,

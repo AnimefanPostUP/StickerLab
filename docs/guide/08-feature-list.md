@@ -80,6 +80,9 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - **Gradient** in place of an effect's colors
 - **Shapes of patterns**: a particle shape, a trail or another element as the shape of about 125 Backgrounds, of Pattern, Halftone, LED panel, Dot matrix and most
   effects with a shape to choose; the shape's size and the grid's width and height set separately
+- 25 outlines that run along the real edge of the element, also around holes: shapes, any particle line, text, rope, vine, fur, chain, zipper, comets…
+- Patterned borders follow the frame or the outline of the element
+- Choices of sides, directions, orders, motions, fills, colors and patterns are picked by icons
 - **Shape pattern** and **Line pattern**: backgrounds from settings (shapes, 7 grids, 10 motions, scaling, rotation, colors, timing; 12 ways to join with lines), with 68 ready-made variants
 - **Gem sparkles** background with an amount and a shape (glint, star, rays, diamond, cut gem, round or any particle shape)
 - **Living backgrounds:** water, mist and stripes behind the scene that the elements' movement stirs

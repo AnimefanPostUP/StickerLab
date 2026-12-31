@@ -546,6 +546,8 @@ half4 main(float2 p) {
         if (r > 0.5 && r < 2.5 && (r < 1.5 || A.z > 0.5) && (ring < 0.5 || r < ring) && solid(i + float(di), j + float(dj))) ring = r;
     }
     if (ring < 0.5) return half4(s);
+    float2 q = float2(x - i * A.x, y - j * A.x);
+    if (min(q.x, q.y) < B.z || max(q.x, q.y) >= A.x - B.z) return half4(s);
     float4 c = ring > 1.5 || (A.w > 0.5 && mod((B.y < 0.5 ? i + j : (B.y < 1.5 ? 0.0 : j)) + A.y, 2.0) < 0.5) ? c2 : c1;
     return half4(s + float4(c.rgb, 1.0) * c.a * (1.0 - s.a));""", """
 bool solid(float i, float j) { return i >= 0.0 && j >= 0.0 && i * A.x < wh.x && j * A.x < wh.y && a8(reg(i, j, 1.0)) > 100.0; }
@@ -916,7 +918,7 @@ float lines(float x, float y, float k) {
 
         EffectType.PIXEL_OUTLINE -> {
             val r = Run(st, g) {
-                f4("A", max(2, ((0.006f + g.p("size") * 0.025f) * g.u + 0.5f).toInt()).toFloat(), (if (g.sp == 0) 0 else g.step(g.n * 2)).toFloat(), b(g.i("double") == 1), b(g.sp != 0)); f4("B", b(g.i("corners") != 1), g.i("pattern").toFloat())
+                f4("A", max(2, ((0.006f + g.p("size") * 0.025f) * g.u + 0.5f).toInt()).toFloat(), (if (g.sp == 0) 0 else g.step(g.n * 2)).toFloat(), b(g.i("double") == 1), b(g.sp != 0)); f4("B", b(g.i("corners") != 1), g.i("pattern").toFloat(), (g.p("loose") * 0.5f * max(2, ((0.006f + g.p("size") * 0.025f) * g.u + 0.5f).toInt()) + 0.5f).toInt().toFloat())
                 color4("c1", g.col("a")); color4("c2", g.col("b"))
             }
             r.start(2); r.pass(CELLS); r.pass(PIXEL_OUTLINE); r.sheet

@@ -92,6 +92,8 @@ class Gx(
     /** Borders: the cut the border drawn last made, for the one who draws the element apart ([gradientBorder]). */
     var cutDone: android.graphics.Path? = null
     var cutLayer = -1
+    /** Whose outline is followed ([contours]) when this draws over nothing ([gradientBorder]); null = the layer's own. */
+    var outlined: Layer? = null
 
     fun giveBack() {
         for (a in lent) when (a) { is IntArray -> ScratchPool.give(a); is FloatArray -> ScratchPool.give(a) }

@@ -20,6 +20,7 @@ variants too: many entries are not tiles of their own but variants of a similar 
 |  | Print & paper | 49 | Halftone, CMYK halftone, Woodcut, Engraving, Guilloche, Rubber stamp… |
 |  | Crafts & mosaics | 34 | Cross-stitch, Knitted, Embroidered patch, Toy bricks, Fuse beads, Stained glass / mosaic… |
 | Outline | Outlines | 44 | Outline, Double outline, Misprint outline, Marching ants, Paper sticker, Draw-on… |
+|  | Along the edge | 25 | Shapes along the edge, Line along the edge, Text along the edge, Twisted rope edge, Vine edge, Crackling edge… |
 |  | Glow & shadow | 39 | Glow, Rainbow glow, Inner glow / shadow, Rim light, Rising glow, Light beams… |
 |  | Fire & smoke | 15 | Flame outline, Blaze, Spirit flame, Cartoon fire, Pixel fire, Burning up… |
 |  | Ice, goo & energy | 16 | Lightning arcs, Electrocuted, Power-up aura, Frost / freeze, Frozen in ice, Slime drip… |

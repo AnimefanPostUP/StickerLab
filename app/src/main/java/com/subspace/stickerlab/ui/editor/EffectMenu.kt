@@ -127,6 +127,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.BorderStyle
+import androidx.compose.material.icons.filled.Polyline
 import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.BlurOn
@@ -948,6 +949,7 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.WARP_SQUISH -> Icons.Filled.Compress
     FxCat.TRANSITION_BREAK -> Icons.Filled.Grain
     FxCat.OUTLINE -> Icons.Filled.BorderStyle
+    FxCat.EDGE_LINES -> Icons.Filled.Polyline
     FxCat.MATERIAL -> Icons.Filled.Texture
     FxCat.LIGHT -> Icons.Filled.LightMode
     FxCat.SPOTLIGHTS -> Icons.Filled.Highlight

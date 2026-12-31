@@ -1,5 +1,9 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -16,9 +20,37 @@ class ChoiceIconsTest : RealEditor() {
             assertEquals("$t $k", emptyList<String>(), p.options.filterIndexed { i, _ -> icons[i] == null })
         }
         assertEquals(6, EffectSpecs.spec(EffectType.SHAPE_PATTERN).param("shape")!!.offered)
+        for (k in listOf("move", "order", "grow", "spin", "style", "face", "colors", "back")) assertNotNull(k, ChoiceIcons.of(EffectSpecs.spec(EffectType.SHAPE_PATTERN).param(k)!!))
         // words stay words
-        assertNull(ChoiceIcons.of(EffectSpecs.spec(EffectType.SHAPE_PATTERN).param("move")!!))
-        assertNull(ChoiceIcons.of(EffectSpecs.spec(EffectType.SHAPE_PATTERN).param("colors")!!))
+        for ((t, k) in listOf(EffectType.CAPTION to "anim", EffectType.PHOTO_FILTER to "look", EffectType.SYMBOL_POP to "symbol")) assertNull("$t $k", ChoiceIcons.of(EffectSpecs.spec(t).param(k)!!))
+    }
+
+    /** How many choices of the effects have icons, and a sheet of all of them with their words. */
+    @Test fun mostChoicesOfWordsHaveIcons() {
+        val sets = LinkedHashMap<List<String>, MutableList<String>>(); var all = 0; var with = 0; val icons = HashMap<List<String>, List<ChoiceIcon?>>(); val left = ArrayList<String>()
+        for (t in EffectType.entries) for (p in EffectSpecs.spec(t).params) if (p.kind == ParamKind.CHOICE && !p.menu && p.options.size > 1) {
+            all++; val i = ChoiceIcons.of(p)
+            if (i == null) { left += "$t ${p.key}: ${p.options}"; continue }
+            with++; assertEquals("$t ${p.key}", p.options.size, i.size)
+            if (ChoiceWords.of(p.key, p.options) != null && icons.put(p.options, i) == null) sets[p.options] = mutableListOf("$t ${p.key}")
+        }
+        println("$with of $all choices have icons")
+        assertTrue("$with of $all", with > all * 0.6f)
+        val dir = System.getenv("SHEET_DIR") ?: return
+        java.io.File(dir, "choices-left.txt").writeText(left.joinToString("\n"))
+        val a = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
+        // (one of each word, with it underneath)
+        val seen = LinkedHashMap<String, ChoiceIcon>(); for ((o, i) in icons) for (k in o.indices) i[k]?.let { seen.putIfAbsent(o[k].lowercase(), it) }
+        val page = androidx.compose.runtime.mutableIntStateOf(0)
+        a.setContentView(androidx.compose.ui.platform.ComposeView(a).apply { setContent {
+            androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface { androidx.compose.foundation.layout.Column {
+                for (row in seen.entries.drop(page.intValue * 112).take(112).chunked(8)) androidx.compose.foundation.layout.Row { for ((w, i) in row) androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.width(50.dp).padding(bottom = 6.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                    i.draw(androidx.compose.ui.graphics.Color.White); androidx.compose.material3.Text(w, fontSize = 7.sp, lineHeight = 8.sp, maxLines = 2, minLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                } }
+            } } }
+        } })
+        root = a.window.decorView; idle(10)
+        for (k in 0..(seen.size - 1) / 112) { page.intValue = k; idle(10); val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888); root.draw(android.graphics.Canvas(b)); java.io.File(dir, "choice-words$k.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
     }
 
     @Test fun everyFormationHasAnIcon() {

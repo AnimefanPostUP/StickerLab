@@ -63,6 +63,43 @@ internal val outlineVariants: List<FxFamily> = listOf(
         v("Sonar", OUTLINE_RIPPLE, "count" to 2, "speed" to 2, colors = mapOf("color" to 0xFF3DFF8A)),
     ),
     family(
+        EDGE_SHAPES,
+        v("Stars", EDGE_SHAPES, "shape" to 2, "face" to 1, "spin" to 1, colors = mapOf("color" to 0xFFFFD34D)),
+        v("Rainbow dots", EDGE_SHAPES, "shape" to 0, "colors" to 3, "spacing" to 0.15f),
+        v("Candy dots", EDGE_SHAPES, "shape" to 0, "colors" to 1, "rows" to 2, "size" to 0.25f),
+        v("Diamonds", EDGE_SHAPES, "shape" to 3, "line" to 0.5f, colors = mapOf("color" to 0xFF5CE1FF)),
+        v("Pennants", EDGE_SHAPES, "shape" to 5, "turn" to 180, "spacing" to 0.05f, "colors" to 1),
+        v("Bobbing hearts", EDGE_SHAPES, "bob" to 1.2f, "pulse" to 0.4f, "mixed" to 0.6f),
+    ),
+    family(
+        EDGE_FUR,
+        v("Grass", EDGE_FUR, "thick" to 1.4f, "comb" to 0, "fall" to 0, "size" to 0.35f, colors = mapOf("color" to 0xFF8ED64A, "color2" to 0xFF2F7A3A)),
+        v("Long hair", EDGE_FUR, "size" to 1, "fall" to 0.9f, "mess" to 0.3f, "dense" to 1.8f, colors = mapOf("color" to 0xFF6B4530, "color2" to 0xFF2A1A12)),
+        v("Snowy fluff", EDGE_FUR, "dense" to 2.2f, "size" to 0.25f, "mess" to 0.7f, colors = mapOf("color" to 0xFFFFFFFF, "color2" to 0xFFC8D6E8)),
+    ),
+    family(
+        EDGE_PETALS,
+        v("Feathers", EDGE_PETALS, "form" to 2, "rows" to 3, colors = mapOf("color" to 0xFFFFFFFF, "color2" to 0xFFB8C6DC, "edge" to 0xFF7C8AA0)),
+        v("Lotus", EDGE_PETALS, "form" to 1, "rows" to 3, "wide" to 1.5f, colors = mapOf("color" to 0xFFFFB3D4, "color2" to 0xFFE0559A, "edge" to 0xFF9C2F68)),
+        v("Hearts", EDGE_PETALS, "form" to 3, "rows" to 1, colors = mapOf("color" to 0xFFFF6B8E, "color2" to 0xFFD42E5C, "edge" to 0xFF7A1435)),
+    ),
+    family(
+        EDGE_PULSE,
+        v("Sound wave", EDGE_PULSE, "wave" to 1, "beats" to 6, colors = mapOf("color" to 0xFF35C8FF)),
+        v("Spring", EDGE_PULSE, "wave" to 3, "beats" to 12, "amount" to 0.3f, colors = mapOf("color" to 0xFFD5DAE2)),
+        v("Running light", EDGE_PULSE, "trail" to 1, "beats" to 6),
+    ),
+    family(
+        EDGE_WARNING,
+        v("Barber pole", EDGE_WARNING, "speed" to 3, "shade" to 0.6f, colors = mapOf("color" to 0xFFFFFFFF, "color2" to 0xFFE0324B)),
+        v("Police line", EDGE_WARNING, "slant" to 0, "long" to 2, colors = mapOf("color" to 0xFFFFFFFF, "color2" to 0xFF1E4FD8)),
+    ),
+    family(
+        EDGE_CHAIN,
+        v("Steel chain", EDGE_CHAIN, "thick" to 1.4f, colors = mapOf("color" to 0xFFB9C2CE)),
+        v("Fine necklace", EDGE_CHAIN, "size" to 0.08f, "glint" to 2),
+    ),
+    family(
         PAPER_STICKER,
         v("Peeling", STICKER_PEEL_EDGE),
         v("Torn edge", TORN_EDGE_SHAPE),

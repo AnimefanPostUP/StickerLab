@@ -31,7 +31,7 @@ object ExtraSpecs {
     private val params: Map<EffectType, List<ParamSpec>> = mapOf(
         // ---- edges and light
         OUTLINE to listOf(
-            ch("place", "Line lies", "Outside", "On the edge", "Inside"), f("space", "Gap to the shape", 0f, 1f, 0f, TrackHint.WIDTH),
+            s("pulse", "Breathes", TrackHint.HEIGHT), n("pulses", "Breaths / loop", 1, 8, 2, over("pulse")), ch("place", "Line lies", "Outside", "On the edge", "Inside"), f("space", "Gap to the shape", 0f, 1f, 0f, TrackHint.WIDTH),
             ch("corner", "Corners", "Round", "Square", "Cut"), n("lines", "Lines", 1, 4, 1), f("between", "Space between lines", 0f, 1f, 0.3f, TrackHint.WIDTH, on = over("lines", 1f)),
             s("uneven", "Thick to thin (brush)", TrackHint.WIDTH), ang("nib", "Brush angle", 45f, over("uneven")), s("wobble", "Wobbly line", TrackHint.NOISE),
             n("cuts", "Cut into pieces", 0, 60, 0), f("cutGap", "Gap between pieces", 0.05f, 0.9f, 0.4f, TrackHint.WIDTH, on = over("cuts")), f("slant", "Slanted cuts (rope)", -2f, 2f, 0f, TrackHint.ANGLE, on = over("cuts")),

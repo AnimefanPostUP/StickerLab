@@ -59,19 +59,21 @@ import kotlin.math.sqrt
 /** What stands on the button of an option: a drawing, 24 x 24, in the button's color. */
 internal class ChoiceIcon(val draw: @Composable (Color) -> Unit)
 
-/** The options that are shapes, grids, lines and formations have icons instead of their names. */
+/** The options that are shapes, grids, lines, formations or among [ChoiceWords] have icons instead of their names. */
 internal object ChoiceIcons {
-    /** An icon for each of [p]'s options, null for one that has none (it keeps its name); null = the choice is not one of shapes. */
+    /** An icon for each of [p]'s options, null for one that has none (it keeps its name); null = too few of them have one. */
     fun of(p: ParamSpec): List<ChoiceIcon?>? {
         if (p.kind != ParamKind.CHOICE || p.menu) return null
         lines(p)?.let { return it }
         val keys = p.options.map(::keyOf)
         // (two that would look the same: the second one keeps its name)
-        val icons = keys.mapIndexed { i, k -> k?.takeIf { keys.indexOf(k) == i }?.let(::icon) }
+        val icons = keys.mapIndexed { i, k -> k?.takeIf { keys.indexOf(k) == i }?.let(::icon) ?: ChoiceWords.random.takeIf { p.options[i] in RANDOM } }
         return icons.takeIf { p.pick == ParamPick.SHAPE || p.options.size > 1 && it.all { i -> i != null } }
+            ?: ChoiceWords.of(p.key, p.options) { keyOf(it)?.let(::icon) }
     }
 
     private const val NONE = "none"
+    private val RANDOM = setOf("Mixed", "All kinds", "Random")
     private val SAME = mapOf(
         "round" to "circle", "dot" to "circle", "ball" to "circle", "box" to "square", "cross" to "plus", "crosses" to "plus", "hoop" to "ring", "raindrop" to "drop",
         "glint" to "sparkle", "four-point" to "sparkle", "4-point star" to "sparkle", "five-point star" to "star", "6-point star" to "six-point star", "nothing" to NONE,

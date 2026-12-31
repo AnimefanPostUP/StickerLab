@@ -353,24 +353,26 @@ fun GenReg.fifthFx() {
     fx(
         EffectType.DOUBLE_OUTLINE, "Double outline", L, "Two borders around the shape, one inside the other (Swaps: the colors trade places).",
         listOf(f("width", "Inner width", 0f, 1f, 0.3f, TrackHint.WIDTH), f("width2", "Outer width", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Swaps", 0, 8, 0),
-            f("gap", "Gap", 0f, 1f, 0f, TrackHint.WIDTH), f("soft", "Soft outer edge", 0f, 1f, 0f, TrackHint.SOFTNESS)),
+            f("gap", "Gap", 0f, 1f, 0f, TrackHint.WIDTH), f("soft", "Soft outer edge", 0f, 1f, 0f, TrackHint.SOFTNESS),
+            f("away", "Distance to the shape", 0f, 1f, 0f, TrackHint.WIDTH), n("dashes", "Dashes (0 = solid)", 0, 80, 0, TrackHint.PLAIN), n("run", "Dashes run", -8, 8, 1).copy(visible = { k -> k("dashes") > 0f })),
         pass {
             val w1 = p("width") * 0.03f * u; val w2 = p("width2") * 0.03f * u
-            val gp = p("gap") * 0.03f * u; val end = w1 + gp + w2; val sf = 1f + p("soft") * w2
+            val gp = p("gap") * 0.03f * u; val end = w1 + gp + w2; val sf = 1f + p("soft") * w2; val aw = p("away") * 0.06f * u; val nd = i("dashes"); val run = i("run") * t
             if (w1 + w2 < 0.3f) return@pass null
             val swap = sp != 0 && step(n * 2) % 2 == 1
             val c1 = if (swap) col("outer") else col("inner"); val c2 = if (swap) col("inner") else col("outer")
             PassFn { src, dst ->
-                val d = Px.distance(src, w, h, outside = true, cap = end + 3f)
+                val d = Px.distance(src, w, h, outside = true, cap = end + 3f + aw)
                 for (i in src.indices) {
-                    val dd = d[i]
+                    val dd = d[i] - aw
                     val ring = when {
                         dd <= w1 -> c1
                         gp > 0f && dd <= w1 + 0.5f * gp -> fade(c1, cl(w1 + 1f - dd))
                         dd <= end + 0.5f -> fade(c2, cl((end + 1f - dd) / sf) * (if (gp > 0f) cl(dd - w1 - gp + 1f) else 1f))
                         else -> 0
                     }
-                    dst[i] = over(src[i], ring)
+                    val k = (if (aw > 0f) cl(dd + 1f) else 1f) * (if (nd > 0) dashes14(i % w + 0.5f, i / w + 0.5f, nd, run) else 1f)
+                    dst[i] = over(src[i], if (k < 1f) fade(ring, k) else ring)
                 }
             }
         },
@@ -378,17 +380,18 @@ fun GenReg.fifthFx() {
     )
     fx(
         EffectType.MARCHING_ANTS, "Marching ants", L, "A dashed selection border running around the shape.",
-        listOf(f("width", "Width", 0f, 1f, 0.2f, TrackHint.WIDTH), size("Dash length", 0.3f), speed("Marches", -8, 8, 2), f("duty", "Dash share", 0.1f, 0.9f, 0.5f)),
+        listOf(f("width", "Width", 0f, 1f, 0.2f, TrackHint.WIDTH), size("Dash length", 0.3f), speed("Marches", -8, 8, 2), f("duty", "Dash share", 0.1f, 0.9f, 0.5f),
+            f("away", "Distance to the shape", 0f, 1f, 0f, TrackHint.WIDTH), ch("way", "Dashes", 0, "Slanted stripes", "Around the shape")),
         pass {
             val wd = max(0.8f, p("width") * 0.025f * u); val per = (0.02f + p("size") * 0.08f) * u
-            val c1 = col("a"); val c2 = col("b"); val duty = p("duty")
+            val c1 = col("a"); val c2 = col("b"); val duty = p("duty"); val aw = p("away") * 0.08f * u; val na = if (i("way") == 1) max(3f, floor(TAU * rad / per)) else 0f
             PassFn { src, dst ->
-                val d = Px.distance(src, w, h, outside = true, cap = wd + 3f)
+                val d = Px.distance(src, w, h, outside = true, cap = wd + 3f + aw)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x
-                    val dd = d[i]
+                    val dd = d[i] - aw
                     val ring = if (dd > 0f && dd <= wd + 0.5f) {
-                        val q = fr((x + y) / per - sp * t)
+                        val q = if (na > 0f) fr(turn14(x + 0.5f, y + 0.5f) * na - sp * t) else fr((x + y) / per - sp * t)
                         fade(if (q < duty) c1 else c2, cl(wd + 1f - dd))
                     } else 0
                     dst[i] = over(src[i], ring)
@@ -400,17 +403,18 @@ fun GenReg.fifthFx() {
     fx(
         EffectType.OFFSET_OUTLINE, "Misprint outline", L, "Two colored silhouettes slipped out of register behind the element, like a cheap print (Jitters: they jump).",
         listOf(f("distance", "Offset", 0f, 1f, 0.35f, TrackHint.WIDTH), ang(def = 45f), speed("Jitters", 0, 12, 0),
-            n("copies", "Copies on each side", 1, 5, 1, TrackHint.PLAIN), ang("between", "Angle between", 180f)),
+            n("copies", "Copies on each side", 1, 5, 1, TrackHint.PLAIN), ang("between", "Angle between", 180f),
+            f("fade", "Further ones fade", 0f, 1f, 0f, TrackHint.OPACITY), n("orbit", "Circles / loop", -4, 4, 0)),
         draw { c, p ->
             val d = p("distance") * 0.04f * u
-            val a = Math.toRadians(p("angle").toDouble())
+            val a = Math.toRadians(p("angle").toDouble() + 360.0 * i("orbit") * t)
             var dx = cos(a).toFloat() * d; var dy = sin(a).toFloat() * d
             if (sp != 0) { val st = step(n * 2); dx *= 0.5f + hash(st, 1); dy *= 0.5f + hash(st, 2) }
             val nc = i("copies"); val th = (p("between") - 180f) * PIF / 180f; val tc = cos(th); val ts = sin(th)
             val mk = fx.alphaMask(ctx.layer, 0f)
             for (k in nc downTo 1) {
-                fx.drawTinted(c, mk, -dx * k, -dy * k, col("a"), A(col("a")))
-                fx.drawTinted(c, mk, (dx * tc - dy * ts) * k, (dx * ts + dy * tc) * k, col("b"), A(col("b")))
+                fx.drawTinted(c, mk, -dx * k, -dy * k, col("a"), (A(col("a")) * (1f - p("fade") * (k - 0.5f) / nc)).toInt())
+                fx.drawTinted(c, mk, (dx * tc - dy * ts) * k, (dx * ts + dy * tc) * k, col("b"), (A(col("b")) * (1f - p("fade") * (k - 0.5f) / nc)).toInt())
             }
             layerDraw(c, p); true
         },

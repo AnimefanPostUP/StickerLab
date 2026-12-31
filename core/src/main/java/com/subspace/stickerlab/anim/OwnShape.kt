@@ -149,8 +149,20 @@ object OwnShape {
         return trace(a, SIZE, SIZE, level) { v -> (v + 0.5f - SIZE / 2f) / r }
     }
 
-    /** The edge of where [a] ([w] × [h]) is at least [level], as closed lines with the inside on their left; [at] = a place in the picture → in the path. */
+    /** The edge of where [a] ([w] × [h]) is at least [level] as a path; [at] = a place in the picture → in the path. */
     private fun trace(a: FloatArray, w: Int, h: Int, level: Float, at: (Float) -> Float): Path {
+        val out = Path()
+        edges(a, w, h, level) { xs, ys ->
+            val keep = simpler(xs, ys)
+            out.moveTo(at(xs[keep[0]]), at(ys[keep[0]]))
+            for (k in 1 until keep.size) out.lineTo(at(xs[keep[k]]), at(ys[keep[k]]))
+            out.close()
+        }
+        return out
+    }
+
+    /** The edge of where [a] ([w] × [h]) is at least [level], as closed lines with the inside on their left, each given to [line]. */
+    internal fun edges(a: FloatArray, w: Int, h: Int, level: Float, line: (List<Float>, List<Float>) -> Unit) {
         // a point lies on the side between two neighbors: (x, y)–(x + 1, y) = 2i, (x, y)–(x, y + 1) = 2i + 1
         val next = IntArray(w * h * 2) { -1 }
         for (y in 0 until h - 1) for (x in 0 until w - 1) {
@@ -166,7 +178,6 @@ object OwnShape {
                 10 -> { next[t] = rt; next[b] = l }
             }
         }
-        val out = Path()
         for (s in next.indices) {
             if (next[s] < 0) continue
             val xs = ArrayList<Float>(); val ys = ArrayList<Float>()
@@ -178,13 +189,8 @@ object OwnShape {
                 val n = next[e]; next[e] = -1; e = n
             }
             // (specks of a pixel or two: not worth a line)
-            if (xs.size < 8) continue
-            val keep = simpler(xs, ys)
-            out.moveTo(at(xs[keep[0]]), at(ys[keep[0]]))
-            for (k in 1 until keep.size) out.lineTo(at(xs[keep[k]]), at(ys[keep[k]]))
-            out.close()
+            if (xs.size >= 8) line(xs, ys)
         }
-        return out
     }
 
     /** Which points of a closed line are enough for it to stay within a fifth of a pixel. */
