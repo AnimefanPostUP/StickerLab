@@ -140,6 +140,18 @@ class BubbleSliderTest : RealEditor() {
         click("Box sliders: on"); assertEquals(false, prefs.settings.value.bubbleSliders)
     }
 
+    /** The clip that runs out at the end of the time offset's timeline stays large, the one that comes in grows slowly. */
+    @Test fun aClipAtTheEndStaysLarge() {
+        for (long in listOf(1f, 0.5f, 0.25f)) {
+            fun shown(gone: Float) = (1f - long + long * gone).let { 1f - com.subspace.stickerlab.ui.common.clipLane(it, long)(it) } / long
+            assertEquals(1f, shown(0f), 0.001f); assertEquals(0.8f, shown(0.45f), 0.001f); assertEquals(0.6f, shown(0.9f), 0.001f); assertTrue(shown(0.99f) < 0.1f)
+            for (i in 1..19) assertTrue(shown(i / 20f) <= shown((i - 1) / 20f))
+            for (i in 0..19) com.subspace.stickerlab.ui.common.clipLane(i / 20f, long).let { l ->
+                assertEquals(0f, l(0f), 0.001f); assertEquals(1f, l(1f), 0.001f); for (q in 1..10) assertTrue(l(q / 10f) > l((q - 1) / 10f))
+            }
+        }
+    }
+
     @Test fun rules() {
         assertEquals(BubblePic.OPACITY, bubblePicOf("Darkness")); assertEquals(BubblePic.ANGLE, bubblePicOf("Angle", "%.0f°"))
         assertEquals(BubblePic.TURNS, bubblePicOf("Light turns / loop")); assertEquals(BubblePic.PLAIN, bubblePicOf("Something else"))
@@ -158,6 +170,8 @@ class BubbleSliderTest : RealEditor() {
         System.getenv("SHEET_DIR")?.let { dir -> java.io.File(dir, "names.tsv").writeText(names.groupingBy { listOf(it.label, it.format ?: "", if (it.kind == com.subspace.stickerlab.data.ParamKind.INT) "n" else "").joinToString("\t") }.eachCount().entries.joinToString("\n") { "${it.value}\t${it.key}" }) }
         System.getenv("SHEET_DIR")?.let { dir -> java.io.File(dir, "pics.txt").writeText(pics.entries.sortedByDescending { it.value.size }.joinToString("\n") { (k, v) -> "$k ${v.size}: " + v.groupingBy { it.label }.eachCount().entries.sortedByDescending { it.value }.take(if (k == BubblePic.PLAIN) 200 else 45).joinToString("|") { "${it.key}*${it.value}" } }) }
         assertTrue("${pics[BubblePic.PLAIN]?.size} of ${names.size}", (pics[BubblePic.PLAIN]?.size ?: 0) < names.size / 40)
+        // every one of them that a menu shows (the grid's own numbers, s0, mx1…, have none)
+        assertEquals(emptyList<String>(), pics[BubblePic.PLAIN].orEmpty().map { it.label }.filter { !Regex("s\\d|[mrgb][xy]\\d").matches(it) }.distinct())
         for ((name, pic) in listOf("Birds" to BubblePic.COPIES, "Drops" to BubblePic.COPIES, "Cut into pieces" to BubblePic.CUT, "Branches" to BubblePic.BRANCH, "Twitches" to BubblePic.CYCLES, "Bands" to BubblePic.BANDS, "Spiral arms" to BubblePic.ARMS, "Rays" to BubblePic.RAYS, "Rings" to BubblePic.RINGS, "Band rolls / loop" to BubblePic.CYCLES, "Dashes (0 = solid)" to BubblePic.DASHES)) assertEquals(name, pic, bubblePicOf(name, "", true))
          pictures()
         assertEquals(BubblePic.PER_TURN, bubblePicOf("Turn per copy", "%.0f°"))

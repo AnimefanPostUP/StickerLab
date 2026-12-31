@@ -47,6 +47,16 @@ class BubbleEffectsTest : RealEditor() {
         val clip = find("Time offset").boundsInRoot
         drag(clip.center.x, clip.center.y, clip.width * 0.25f, 0f); near(0.25f, fx().offset, 0.06f); shot("wc")
         drag(clip.center.x, clip.center.y, -clip.width * 0.35f, 0f); near(0.9f, fx().offset, 0.09f)
+        // over the whole loop: the clip with the flag stays large while the next one comes in
+        for ((i, o) in listOf(0f, 0.1f, 0.5f, 0.9f, 0.97f).withIndex()) {
+            editor.update { d -> d.updateElement(d.elements.first().id) { it.copy(motion = it.motion.withFx("bounce", fx().withP("win0", 0f).withP("win1", 1f).copy(offset = o))) } }; idle(10); shot("o$i")
+        }
+        // its number: held it is typed, with a way on to the property panel
+        find("Time offset, number").config[androidx.compose.ui.semantics.SemanticsActions.OnLongClick].action!!(); idle(20)
+        inMenu { find("Copy this value"); strip("typed"); click("Properties") }; idle(20); find("Link to the last copied"); shot("pro")
+        // (tapped: the panel at once)
+        close(); org.junit.Assert.assertTrue(nodes().none { text(it) == "Link to the last copied" })
+        click("Time offset, number"); idle(20); find("Link to the last copied"); close()
         click("Pivot · Mix"); shot("Piv")
         // the same in the add menu, where one is tried first
         prefs.update { it.copy(panelHeightDp = 1400, testSplit = true, testInMenu = true, testShareMenu = 0.7f) }; click("Effects"); click("Add an effect"); idle(20)
@@ -56,6 +66,11 @@ class BubbleEffectsTest : RealEditor() {
         org.junit.Assert.assertTrue(editor.ui.value.doc.elements.first().mods.last().let { it.type == EffectType.SHADOW && it.p("strength") > 0.55f })
     }
 
+    private fun close() {
+        var c = root.findViewById<android.view.View>(android.R.id.content).context
+        while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
+        c.onBackPressedDispatcher.onBackPressed(); idle(20)
+    }
     private fun shot(tab: String) { idle(10); System.getenv("SHEET_DIR")?.let { dir -> root.draw(android.graphics.Canvas(sheet)); java.io.File(dir, "fx-${tab.take(3)}.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } }
 
     /** Every card's tab [name] (a group's title may be called the same). */

@@ -793,7 +793,10 @@ fun NumberEntryDialog(label: String, value: Float, recommended: ClosedFloatingPo
                     )
                 }
                 ClipRow(propPath, Modifier.padding(top = 10.dp)) { onDone(null) }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
+                Row(Modifier.fillMaxWidth()) {
+                    val host = LocalPropHost.current
+                    if (propPath != null && host != null) androidx.compose.material3.TextButton(onClick = { onDone(null); host.open(propPath) }) { Text("Properties") }
+                    Spacer(Modifier.weight(1f))
                     androidx.compose.material3.TextButton(onClick = { onDone(null) }) { Text("Cancel") }
                     androidx.compose.material3.TextButton(onClick = { done() }) { Text("OK") }
                 }

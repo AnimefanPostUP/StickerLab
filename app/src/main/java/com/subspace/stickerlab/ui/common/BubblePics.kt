@@ -187,12 +187,42 @@ private fun perPic(l: String): BubblePic? = when {
     else -> null
 }
 
+// names no word above fits: the picture nearest to what they do
+private val BY_NAME: Map<String, BubblePic> = listOf(
+    BubblePic.MOVE_X to "slides along the element|impact x|steering|divider|highlights from|zone|turning point",
+    BubblePic.MOVE_Y to "impact y|dip|swoop|down to|upper end|crowd top|stays low|nodding|pumping|head down",
+    BubblePic.SPAN to "from|to|area|search area|only while it moves fast|second one lasts|blades take|time dark",
+    BubblePic.GLOW to "white core|unlit ones|more highlights|spark|second flash|polarized|translucency|flickering|pulse ring|dimness",
+    BubblePic.SPREAD to "angle spread|direction spread|petal fan|air",
+    BubblePic.SPACING to "step|layer step|in rows|in neat rows|even lengths|row by row",
+    BubblePic.REST to "stops|rest|pause at the ends|total stops|waiting points|stop one by one",
+    BubblePic.POINTS to "tongues|spikiness|tongue point|blunt tip|teeth|notches|peak marks|ribbon ends",
+    BubblePic.SQUISH to "wider ↔ taller|flatness|pressed in|do not fit",
+    BubblePic.TIME to "time inverted|time spread|time of day at the start|player 2 later|phase|second beat|numerals",
+    BubblePic.SEED to "panes differ|length variation|dice re-rolled|mixed stalks|generations",
+    BubblePic.ANGLE to "follows a direction|straight front",
+    BubblePic.TURNS to "blade turn|blades turn|pieces turn over in 3d|tumble|turns away|handles move",
+    BubblePic.TILT to "tip over|tips over|sloped|held in the hand|pen swing|fling",
+    BubblePic.BANDS to "scan stripes|stripe mix",
+    BubblePic.BUMPS to "comb|combed|ironed|dry brush|keep the shading|pavement|pyrite|board",
+    BubblePic.SHAKE to "scribble|choppiness|sickness",
+    BubblePic.BEND to "bones|sides turn in|arc",
+    BubblePic.TINT to "pigment|body|cabinet|tones run together|dapples|back of the page",
+    BubblePic.OUTLINE to "boldness|roll sticks out|more in than out",
+    BubblePic.LAYERS to "on the element|picture on the paper|how close|first peek|carry something",
+    BubblePic.COPIES to "trees|cacti|joints|postmarks|streamers|fewer notes",
+    BubblePic.SPARKLE to "small stars",
+    BubblePic.LEVEL to "mute flat areas",
+    BubblePic.DAMP to "solid",
+).flatMap { (pic, names) -> names.split('|').map { it to pic } }.toMap()
+
 /** The picture for a value, by its name and how its number is written; [whole] numbers without one of their own count something. */
 fun bubblePicOf(label: String, format: String = "", whole: Boolean = false): BubblePic {
     val l = label.trim().lowercase()
     if (whole && !MOVING.containsMatchIn(l)) SO_MANY.firstOrNull { it.second.containsMatchIn(l) }?.let { return it.first }
     perPic(l)?.let { return it }
     if (format.contains("°")) return if (Regex("\\bhue\\b").containsMatchIn(l)) BubblePic.HUE else if (TILTED.containsMatchIn(l)) BubblePic.TILT else BubblePic.ANGLE
+    BY_NAME[l.substringBefore(" (")]?.let { return it }
     if (l.startsWith("time ")) return BubblePic.PLAIN
     return PIC_WORDS.withIndex().firstOrNull { (i, w) -> (!whole || i < LOOSE || w.first in COUNTED) && w.second.containsMatchIn(l) }?.value?.first ?: if (whole) BubblePic.COPIES else BubblePic.PLAIN
 }

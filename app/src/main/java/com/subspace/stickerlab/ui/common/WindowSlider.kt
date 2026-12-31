@@ -136,7 +136,7 @@ internal fun WindowSlider(
         Row(Modifier.fillMaxWidth().padding(top = 1.dp)) {
             @Composable
             fun number(n: Int, name: String, value: String, path: String?, tint: Color) = Row(
-                Modifier.clip(RoundedCornerShape(6.dp)).combinedClickable(onClickLabel = "Type a number", onLongClickLabel = "Property panel", onLongClick = { if (path != null) host?.open(path) }) { typing = n }
+                Modifier.clip(RoundedCornerShape(6.dp)).combinedClickable(onClickLabel = "Property panel", onLongClickLabel = "Type a number", onLongClick = { typing = n }) { if (path != null && host != null) host.open(path) else typing = n }
                     .semantics(mergeDescendants = true) { contentDescription = "$name $value" }.padding(horizontal = 4.dp, vertical = 2.dp),
             ) {
                 Text("$name ", fontSize = 10.5.sp, lineHeight = 13.sp, color = c.onSurfaceVariant)
@@ -148,7 +148,7 @@ internal fun WindowSlider(
         }
     }
     typing?.let { n ->
-        NumberEntryDialog(if (n == 0) "Starts at" else endName, if (n == 0) start else typedBack(typed, start, end), recommended = 0f..1f) { v ->
+        NumberEntryDialog(if (n == 0) "Starts at" else endName, if (n == 0) start else typedBack(typed, start, end), recommended = 0f..1f, propPath = if (n == 0) startPath else endPath) { v ->
             typing = null
             if (v != null) { val (a, b) = if (n == 0) moveWindow(start, end, 0, v - start, least, wraps) else moveWindow(start, end, 1, typed(start, v) - end, least, wraps); change(a, b); commit() }
         }
@@ -165,8 +165,22 @@ internal class Clip(val start: Float = 0f, val end: Float = 1f, val parts: Int =
 internal fun wrapped(v: Float): Float { val r = Math.round(v * 100f) / 100f; return (r - kotlin.math.floor(r)).let { if (it > 0.995f) 0f else it } }
 
 /**
+ * Where on the timeline (0..1) the loop's time is drawn, for a clip as long as [long] that starts at [start]: while it runs out at the end, the time
+ * after its start is drawn wider, so that the clip stays large ([KEPT] of it with 9/10 of it gone) and the one that comes in at the front grows slowly.
+ */
+internal fun clipLane(start: Float, long: Float): (Float) -> Float {
+    val gone = (start - (1f - long)) / long
+    if (gone <= 0f || start <= 0f || start >= 1f) return { it }
+    val kept = long * if (gone < 0.9f) 1f - (1f - KEPT) * gone / 0.9f else KEPT * (1f - gone) / 0.1f
+    val before = (1f - kept) / start; val after = kept / (1f - start)
+    return { t -> if (t <= start) t * before else 1f - (1f - t) * after }
+}
+
+private const val KEPT = 0.6f
+
+/**
  * When in the loop something runs, as a clip on a timeline: dragged sideways, it runs later or earlier. What goes out at one end comes
- * in at the other, as the loop does. The first repeat has the flag. A double tap puts it back, a tap on the number types it.
+ * in at the other, as the loop does. The first repeat has the flag. A double tap puts it back, a tap on the number opens its property panel, holding it types it.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -207,17 +221,18 @@ internal fun ClipSlider(label: String, value: Float, clip: Clip, path: String?, 
         ) {
             val top = 8.dp.toPx(); val high = size.height - top - 2.dp.toPx(); val w = size.width
             // the ruler: eighths of the loop, quarters longer
-            for (i in 1..7) drawLine(c.onSurfaceVariant.copy(alpha = 0.6f), Offset(w * i / 8, 0f), Offset(w * i / 8, (if (i % 2 == 0) 6 else 3).dp.toPx()), 1.dp.toPx())
-            val long = (clip.end - clip.start) / clip.parts; val gap = minOf(1.5.dp.toPx(), w * long * 0.15f); val round = CornerRadius(5.dp.toPx())
+            val long = (clip.end - clip.start) / clip.parts; val lane = clipLane((clip.start + value).let { it - kotlin.math.floor(it) }, long)
+            for (i in 1..7) drawLine(c.onSurfaceVariant.copy(alpha = 0.6f), Offset(w * lane(i / 8f), 0f), Offset(w * lane(i / 8f), (if (i % 2 == 0) 6 else 3).dp.toPx()), 1.dp.toPx())
+            val gap = minOf(1.5.dp.toPx(), w * long * 0.15f); val round = CornerRadius(5.dp.toPx())
             // the loop before and the one after show at the ends
             for (loop in -2..1) for (i in 0 until clip.parts) {
-                val t0 = clip.start + i * long; val x0 = (t0 + value + loop) * w + gap; val wide = w * long - 2 * gap
+                val t0 = clip.start + i * long; val at = t0 + value + loop; val x0 = lane(at) * w + gap; val wide = lane(at + long) * w - gap - x0
                 if (x0 >= w || x0 + wide <= 0f) continue
                 drawRoundRect(BoxKind.TIME.color.copy(alpha = if (i == 0) 0.5f else 0.28f), Offset(x0, top), Size(wide, high), round)
                 val line = androidx.compose.ui.graphics.Path()
                 val n = maxOf(12, (wide / 3.dp.toPx()).toInt())
                 for (q in 0..n) {
-                    val x = x0 + wide * q / n; val y = top + high - 3.dp.toPx() - (high - 7.dp.toPx()) * clip.curve((t0 + long * (q / n.toFloat()).coerceAtMost(0.999f)).let { if (it >= 1f) it - 1f else it }.coerceIn(0f, 0.9999f)).coerceIn(0f, 1f)
+                    val x = (lane(at + long * q / n) * w).coerceIn(x0, x0 + wide); val y = top + high - 3.dp.toPx() - (high - 7.dp.toPx()) * clip.curve((t0 + long * (q / n.toFloat()).coerceAtMost(0.999f)).let { if (it >= 1f) it - 1f else it }.coerceIn(0f, 0.9999f)).coerceIn(0f, 1f)
                     if (q == 0) line.moveTo(x, y) else line.lineTo(x, y)
                 }
                 drawPath(line, c.onSurface.copy(alpha = 0.85f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.4.dp.toPx()))
@@ -229,7 +244,7 @@ internal fun ClipSlider(label: String, value: Float, clip: Clip, path: String?, 
             }
         }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).combinedClickable(onClickLabel = "Type a number", onLongClickLabel = "Property panel", onLongClick = { if (path != null) host?.open(path) }) { typing = true }
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).combinedClickable(onClickLabel = "Property panel", onLongClickLabel = "Type a number", onLongClick = { typing = true }) { if (path != null && host != null) host.open(path) else typing = true }
                 .semantics(mergeDescendants = true) { contentDescription = "$label, number" }.padding(horizontal = 4.dp, vertical = 2.dp),
         ) {
             Text(label, fontSize = 10.5.sp, lineHeight = 13.sp, color = c.onSurfaceVariant)
