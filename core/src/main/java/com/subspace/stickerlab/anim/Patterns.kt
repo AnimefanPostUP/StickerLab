@@ -12,6 +12,7 @@ import android.graphics.SweepGradient
 import com.subspace.stickerlab.data.BackdropSettings
 import com.subspace.stickerlab.data.Pattern
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -25,7 +26,7 @@ val RAINBOW = IntArray(13) { i -> Color.HSVToColor(floatArrayOf((i * 30f) % 360f
  */
 object Patterns {
     /** A paint whose shader draws pattern [b] at loop time [t] over a [size]² frame. */
-    fun paint(b: BackdropSettings, size: Int, t: Float, paint: Paint = Paint(Paint.ANTI_ALIAS_FLAG), dotShape: Int? = null, line: Int? = null, wide: Float = 1f): Paint {
+    fun paint(b: BackdropSettings, size: Int, t: Float, paint: Paint = Paint(Paint.ANTI_ALIAS_FLAG), dotShape: Int? = null, line: Int? = null, wide: Float = 1f, grid: BgStyles.Grid = BgStyles.Grid.PLAIN): Paint {
         paint.reset()
         paint.isAntiAlias = true
         paint.isFilterBitmap = true
@@ -69,8 +70,11 @@ object Patterns {
                 sweep.setLocalMatrix(Matrix().apply { setRotate(rot, s / 2, s / 2) })
                 paint.shader = sweep
             }
-            Pattern.CHECKER -> paint.shader = tile(cached("c", b) { checkerTile(b.colorA, b.colorB) }, s * (0.04f + b.scale * 0.2f) * 2, b, t)
-            Pattern.DOTS -> paint.shader = tile(cached("d$dotShape/", b) { dotsTile(b.colorA, b.colorB, dotShape) }, s * (0.06f + b.scale * 0.3f), b, t)
+            Pattern.CHECKER -> paint.shader = tile(
+                if (dotShape == null && grid.size == 1f) cached("c", b) { checkerTile(b.colorA, b.colorB) }
+                else cached("c$dotShape/$grid/", b) { dotsTile(b.colorA, b.colorB, dotShape, grid, true) }, s * (0.04f + b.scale * 0.2f) * 2, b, t, grid,
+            )
+            Pattern.DOTS -> paint.shader = tile(cached("d$dotShape/$grid/", b) { dotsTile(b.colorA, b.colorB, dotShape, grid) }, s * (0.06f + b.scale * 0.3f), b, t, grid)
         }
         paint.alpha = (paint.alpha * alpha / 255f).roundToInt()
         return paint
@@ -112,7 +116,7 @@ object Patterns {
         return sh
     }
 
-    private fun tile(tile: Bitmap, cell: Float, b: BackdropSettings, t: Float): Shader {
+    private fun tile(tile: Bitmap, cell: Float, b: BackdropSettings, t: Float, grid: BgStyles.Grid = BgStyles.Grid.PLAIN): Shader {
         val sh = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
         val sc = cell / tile.width
         // one whole tile per speed step, along the angle snapped to the nearest of the 8 grid
@@ -121,8 +125,8 @@ object Patterns {
         val rad = Math.toRadians(b.angle.toDouble())
         fun step(c: Double) = if (c > 0.38) 1f else if (c < -0.38) -1f else 0f
         sh.setLocalMatrix(Matrix().apply {
-            setScale(sc, sc)
-            postTranslate(d * step(cos(rad)), d * step(kotlin.math.sin(rad)))
+            setScale(sc * grid.x, sc * grid.y)
+            postTranslate(d * step(cos(rad)) * grid.x, d * step(kotlin.math.sin(rad)) * grid.y)
         })
         return sh
     }
@@ -146,21 +150,32 @@ object Patterns {
         return bmp
     }
 
-    private fun dotsTile(a: Int, b: Int, shape: Int?): Bitmap {
-        val n = if (shape == null) 64 else 256
+    /**
+     * Two dots, or shapes [shape], on a tile twice as wide as they are apart; [tiles]: squares as on a checkerboard instead of dots. The
+     * tile is stretched to [grid]'s cells: what is drawn on it is as much narrower. What reaches past its edge comes in on the other side.
+     */
+    private fun dotsTile(a: Int, b: Int, shape: Int?, grid: BgStyles.Grid, tiles: Boolean = false): Bitmap {
+        val n = if (shape == null && grid == BgStyles.Grid.PLAIN) 64 else 256
         val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(a)
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = b }
+        val path = android.graphics.Path()
         if (shape != null) {
-            val path = android.graphics.Path(OwnShape.outline(shape)); val bb = android.graphics.RectF().also { path.computeBounds(it, true) }
-            val k = n * 0.2f * 2f / max(bb.width(), bb.height()).coerceAtLeast(1e-3f)
-            path.transform(Matrix().apply { setTranslate(-bb.centerX(), -bb.centerY()); postScale(k, k); postTranslate(n / 4f, n / 4f) })
-            c.drawPath(path, p); c.translate(n / 2f, n / 2f); c.drawPath(path, p)
-            return bmp
+            path.addPath(OwnShape.outline(shape)); val bb = android.graphics.RectF().also { path.computeBounds(it, true) }
+            val k = n * (if (tiles) 0.23f else 0.2f) * 2f / max(bb.width(), bb.height()).coerceAtLeast(1e-3f)
+            path.transform(Matrix().apply { setTranslate(-bb.centerX(), -bb.centerY()); postScale(k, k) })
+        } else if (tiles) path.addRect(-n / 4f, -n / 4f, n / 4f, n / 4f, android.graphics.Path.Direction.CW)
+        else path.addCircle(0f, 0f, n * 0.16f, android.graphics.Path.Direction.CW)
+        // (whole squares fill their cells, whatever those are like)
+        if (tiles && shape == null) path.transform(Matrix().apply { setScale(grid.size, grid.size) })
+        else path.transform(Matrix().apply { setScale(1f / grid.fitX, 1f / grid.fitY) })
+        val at = path.let { android.graphics.RectF().also { r -> it.computeBounds(r, true) } }
+        val far = max(max(-at.left, at.right), max(-at.top, at.bottom)).let { ceil((it / n - 0.25f).coerceAtLeast(0f)).toInt() }
+        for (j in -far..far) for (i in -far..far) for (q in 0..1) {
+            c.save(); c.translate(n * (if (q == 0) 0.25f else 0.75f) + i * n, n * (if ((q == 0) != tiles) 0.25f else 0.75f) + j * n)
+            c.drawPath(path, p); c.restore()
         }
-        c.drawCircle(n / 4f, n / 4f, n * 0.16f, p)
-        c.drawCircle(n * 3 / 4f, n * 3 / 4f, n * 0.16f, p)
         return bmp
     }
 

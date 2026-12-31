@@ -2,6 +2,7 @@ package com.subspace.stickerlab.anim
 
 import kotlin.math.atan2
 import com.subspace.stickerlab.data.ParamPick
+import com.subspace.stickerlab.data.ShapePicks
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
@@ -33,6 +34,8 @@ fun Effects.halftone(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val baseAng = m.p("angle") + 360f * m.i("speed") * ctx.t
     val cx = ctx.center.x; val cy = ctx.center.y
     val grid = m.i("grid")
+    // cells wider or higher than they are; the dots in them as they were
+    val gx = m.p(ShapePicks.GRID_X).coerceAtLeast(0.05f); val gy = m.p(ShapePicks.GRID_Y).coerceAtLeast(0.05f)
     // kinds 3..10 are the cell shapes, 11 wavy lines, 12 concentric circles
     val shape = if (kind in 3..10) kind - 2 else if (kind >= ParamPick.BASE) kind else CellShapes.CIRCLE
     val offsetRows = grid == 1 && kind != 1 && kind != 2 && (kind < 11 || kind >= ParamPick.BASE)
@@ -40,18 +43,21 @@ fun Effects.halftone(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val line = if (kind == 1 || kind == 11 || kind == 12) ParamPick.of(m.p("lineLook")) else null
     val trail = line?.let { ShapeField.trail(it) }; val wide = m.p("lineWide")
     val gain = m.p("gain"); val flip = m.p("flip") > 0.5f
-    if (this is GpuEffects) GpuPixelOps.halftone(cs, kind, keep, ink, paper, baseAng, cx, cy, grid, gain, flip, line, wide, w, h)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
+    if (this is GpuEffects) GpuPixelOps.halftone(cs, kind, keep, ink, paper, baseAng, cx, cy, grid, gain, flip, line, wide, w, h, gx, gy)?.let { drawOnIt(ctx.layer, it, c); return Effects.Out.DRAWN }
     return pixelOp(ctx, c) { src, dst ->
         // coverage 0..1 of a screen at [ang] for darkness [dark] at the pixel
         fun cover(x: Float, y: Float, ang: Float, darkOf: (Float, Float) -> Float): Float {
             fun darkAt(px: Float, py: Float) = darkOf(px, py) * gain
             val r = Math.toRadians(ang.toDouble()); val co = cos(r).toFloat(); val si = sin(r).toFloat()
-            val u = ((x - cx) * co + (y - cy) * si) / cs; val v = (-(x - cx) * si + (y - cy) * co) / cs
+            val u = ((x - cx) * co + (y - cy) * si) / cs / gx; val v = (-(x - cx) * si + (y - cy) * co) / cs / gy
+            // the middle of a cell back in the picture
+            fun sx(a: Float, b: Float) = cx + (a * gx * co - b * gy * si) * cs
+            fun sy(a: Float, b: Float) = cy + (a * gx * si + b * gy * co) * cs
             if (kind == 12) {
                 val ru = sqrt(u * u + v * v)
                 val cr = floor(ru) + 0.5f
                 val k = if (ru > 0f) cr / ru else 0f
-                val dark = darkAt(cx + (u * k * co - v * k * si) * cs, cy + (u * k * si + v * k * co) * cs)
+                val dark = darkAt(sx(u * k, v * k), sy(u * k, v * k))
                 if (trail != null) return onTrail(trail, dark, ru - cr, atan2(v, u) / TAU * maxOf(1f, floor(cr * 1.5f)), wide)
                 return ((dark * 0.5f - abs(ru - cr)) * cs + 0.5f).coerceIn(0f, 1f)
             }
@@ -59,9 +65,9 @@ fun Effects.halftone(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
                 val v2 = v - 0.3f * sin(u * 1.5707964f)
                 val cu = floor(u) + 0.5f; val cv = floor(v2) + 0.5f
                 val vv = cv + 0.3f * sin(cu * 1.5707964f)
-                val dark = darkAt(cx + (cu * co - vv * si) * cs, cy + (cu * si + vv * co) * cs)
+                val dark = darkAt(sx(cu, vv), sy(cu, vv))
                 if (trail != null) return onTrail(trail, dark, v2 - cv, u * 0.25f, wide)
-                return ((dark * 0.5f - abs(v2 - cv)) * cs + 0.5f).coerceIn(0f, 1f)
+                return ((dark * 0.5f - abs(v2 - cv)) * cs * gy + 0.5f).coerceIn(0f, 1f)
             }
             var cu = floor(u) + 0.5f; var cv = floor(v) + 0.5f
             if (offsetRows) {
@@ -70,16 +76,16 @@ fun Effects.halftone(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
                 cu = floor(u - off) + 0.5f + off; cv = (row + 0.5f) * 0.866f
             }
             // the cell's center back in the picture
-            val px = cx + (cu * co - cv * si) * cs; val py = cy + (cu * si + cv * co) * cs
+            val px = sx(cu, cv); val py = sy(cu, cv)
             val dark = darkAt(px, py)
             return if (kind == 1 && trail != null) onTrail(trail, dark, v - cv, u * 0.25f, wide)
             else if (kind == 1) {
                 val half = dark * 0.5f
-                ((half - abs(v - cv)) * cs + 0.5f).coerceIn(0f, 1f)
+                ((half - abs(v - cv)) * cs * gy + 0.5f).coerceIn(0f, 1f)
             } else {
                 val rad = sqrt(dark) * 0.71f
                 if (shape != CellShapes.CIRCLE && rad < 0.02f) 0f
-                else (-CellShapes.sdOf(shape, u - cu, v - cv, rad) * cs + 0.5f).coerceIn(0f, 1f)
+                else (-CellShapes.sdOf(shape, (u - cu) * gx, (v - cv) * gy, rad) * cs + 0.5f).coerceIn(0f, 1f)
             }
         }
         for (y in 0 until h) for (x in 0 until w) {

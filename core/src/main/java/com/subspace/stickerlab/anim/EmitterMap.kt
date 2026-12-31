@@ -20,9 +20,9 @@ class EmitterPicture(val bitmap: Bitmap, val on: Matrix? = null)
  * Where particles are born on a shape or a picture: every place of it (a pixel of a small copy) with how many are born there,
  * which way its outer skin faces there (that of the nearest edge) and its color.
  */
-class EmitterMap private constructor(private val base: Base, private val at: IntArray, private val upTo: FloatArray) {
+class EmitterMap private constructor(private val base: Base, private val at: IntArray, private val upTo: FloatArray, /** Born on the edge line itself, not in the pixels along it. */ private val line: Boolean) {
     /** The shape itself: the same for all settings of who is born where. */
-    internal class Base(val w: Int, val h: Int, val alpha: FloatArray, val rgb: IntArray, /** Outer edge pixels. */ val edge: IntArray, /** Of each pixel inside: the nearest of [edge], and how far that is (px). */ val near: IntArray, val far: FloatArray, /** Which way each of [edge] faces. */ val nx: FloatArray, val ny: FloatArray)
+    internal class Base(val w: Int, val h: Int, val alpha: FloatArray, val rgb: IntArray, /** Outer edge pixels. */ val edge: IntArray, /** Of each pixel inside: the nearest of [edge], and how far that is (px). */ val near: IntArray, val far: FloatArray, /** Which way each of [edge] faces. */ val nx: FloatArray, val ny: FloatArray, /** How far from the middle of each of [edge] its outline runs, the way it faces (px). */ val off: FloatArray)
 
     /** Nothing of it lets particles out. */
     val empty: Boolean get() = at.isEmpty()
@@ -37,6 +37,11 @@ class EmitterMap private constructor(private val base: Base, private val at: Int
         val i = at[lo]
         out[0] = (i % base.w + ju) / base.w; out[1] = (i / base.w + jv) / base.h
         val e = base.near[i]
+        if (line) {
+            // along the outline where it passes this pixel: no steps of the pixels
+            val nx = base.nx[e]; val ny = base.ny[e]; val l = (ju - 0.5f) * along(nx, ny)
+            out[0] = (i % base.w + 0.5f + nx * base.off[e] - ny * l) / base.w; out[1] = (i / base.w + 0.5f + ny * base.off[e] + nx * l) / base.h
+        }
         out[2] = base.nx[e]; out[3] = base.ny[e]
         return base.rgb[i]
     }
@@ -45,7 +50,9 @@ class EmitterMap private constructor(private val base: Base, private val at: Int
     fun skin(el: Element, most: Int): List<Pair<Float, Float>> {
         val l = base.edge.indices.filter { faces(el, base, it) }
         val step = (l.size / most.toFloat()).coerceAtLeast(1f)
-        return List(min(l.size, most)) { k -> base.edge[l[(k * step).toInt().coerceAtMost(l.lastIndex)]].let { i -> (i % base.w + 0.5f) / base.w to (i / base.w + 0.5f) / base.h } }
+        return List(min(l.size, most)) { k -> base.edge[l[(k * step).toInt().coerceAtMost(l.lastIndex)]].let { i ->
+            val e = base.near[i]; (i % base.w + 0.5f + base.nx[e] * base.off[e]) / base.w to (i / base.w + 0.5f + base.ny[e] * base.off[e]) / base.h
+        } }
     }
 
     companion object {
@@ -72,6 +79,9 @@ class EmitterMap private constructor(private val base: Base, private val at: Int
             return made.getOrPut(key) { weigh(el, base) }
         }
 
+        /** How much of an outline facing this way is in each of its pixels: more of a slanted one. */
+        private fun along(nx: Float, ny: Float) = 1f / max(abs(nx), abs(ny)).coerceAtLeast(0.5f)
+
         private fun faces(el: Element, b: Base, e: Int): Boolean {
             val wide = el.particle("skinWidth"); if (wide >= 359.5f) return true
             val a = Math.toDegrees(atan2(b.ny[e], b.nx[e]).toDouble()).toFloat()
@@ -81,18 +91,19 @@ class EmitterMap private constructor(private val base: Base, private val at: Int
         private fun weigh(el: Element, b: Base): EmitterMap {
             val skin = el.particle("emitFrom") > 0.5f
             val deep = el.particle("emitDepth") * min(b.w, b.h)
+            val line = skin && deep < 1f
             val by = el.particle("emitBy").roundToInt()
             val ok = BooleanArray(b.edge.size) { faces(el, b, it) }
             val at = ArrayList<Int>(); val sum = ArrayList<Float>(); var s = 0f
             for (i in b.alpha.indices) {
                 val e = b.near[i]
-                if (e < 0 || !ok[e] || (skin && b.far[i] > deep)) continue
+                if (e < 0 || !ok[e] || (line && b.far[i] > 0f) || (skin && b.far[i] > deep)) continue
                 val light = b.rgb[i].let { (0.299f * Color.red(it) + 0.587f * Color.green(it) + 0.114f * Color.blue(it)) / 255f }
-                val k = b.alpha[i] * when (by) { 1 -> light * light; 2 -> (1f - light) * (1f - light); else -> 1f }
+                val k = (if (line) along(b.nx[e], b.ny[e]) else b.alpha[i]) * when (by) { 1 -> light * light; 2 -> (1f - light) * (1f - light); else -> 1f }
                 if (k < 0.004f) continue
                 s += k; at += i; sum += s
             }
-            return EmitterMap(b, at.toIntArray(), sum.toFloatArray())
+            return EmitterMap(b, at.toIntArray(), sum.toFloatArray(), line)
         }
 
         private fun read(src: Bitmap): Base {
@@ -133,13 +144,26 @@ class EmitterMap private constructor(private val base: Base, private val at: Int
                 val l = sqrt(sx * sx + sy * sy)
                 if (l > 0.01f) { nx[e] = sx / l; ny[e] = sy / l } else ny[e] = -1f
             }
+            // the outline between the pixels: where it gets as clear as what counts as outside
+            val level = max(solid, 0.02f)
+            fun soft(x: Float, y: Float): Float {
+                val x0 = kotlin.math.floor(x).toInt(); val y0 = kotlin.math.floor(y).toInt(); val a = x - x0; val b = y - y0
+                fun at(xx: Int, yy: Int) = if (xx in 0 until iw && yy in 0 until ih) alpha[yy * iw + xx] else 0f
+                return (at(x0, y0) * (1 - a) + at(x0 + 1, y0) * a) * (1 - b) + (at(x0, y0 + 1) * (1 - a) + at(x0 + 1, y0 + 1) * a) * b
+            }
+            val off = FloatArray(edge.size) { e ->
+                val x = (edge[e] % iw).toFloat(); val y = (edge[e] / iw).toFloat()
+                var was = soft(x, y); var o = 0f
+                while (o < 1.5f) { val now = soft(x + nx[e] * (o + 0.25f), y + ny[e] * (o + 0.25f)); if (now <= level) { o += 0.25f * ((was - level) / (was - now).coerceAtLeast(1e-4f)).coerceIn(0f, 1f); break }; was = now; o += 0.25f }
+                o
+            }
             val near = IntArray(n) { -1 }; val far = FloatArray(n)
             for (i in 0 until n) if (alpha[i] > 0.02f && edge.isNotEmpty()) {
                 val x = i % iw; val y = i / iw; var best = Int.MAX_VALUE
                 for (e in edge.indices) { val dx = edge[e] % iw - x; val dy = edge[e] / iw - y; val d = dx * dx + dy * dy; if (d < best) { best = d; near[i] = e } }
                 far[i] = sqrt(best.toFloat())
             }
-            return Base(iw, ih, alpha, rgb, edge.toIntArray(), near, far, nx, ny)
+            return Base(iw, ih, alpha, rgb, edge.toIntArray(), near, far, nx, ny, off)
         }
 
         private val SIDES = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)

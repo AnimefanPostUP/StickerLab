@@ -21,6 +21,7 @@ import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.graphics.Typeface
 import com.subspace.stickerlab.data.ParamPick
+import com.subspace.stickerlab.data.ShapePicks
 import com.subspace.stickerlab.data.Curves
 import com.subspace.stickerlab.data.Gradients
 import com.subspace.stickerlab.data.AnchorMode
@@ -342,7 +343,7 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     /** [src] in square blocks of [block] pixels (pixelate). */
-    abstract fun blocks(src: Layer, c: Canvas, block: Float)
+    abstract fun blocks(src: Layer, c: Canvas, block: Float, high: Float = block)
 
     /** Posterize: [n] levels per channel. */
     abstract fun posterize(ctx: EffectContext, c: Canvas, n: Int): Out
@@ -470,7 +471,7 @@ abstract class Effects(val w: Int, val h: Int) {
 
     /** Applies [mods] to [ctx]'s layer, in order; returns the finished layer. */
     fun apply(mods0: List<Effect>, ctx: EffectContext): Layer {
-        val mods = OwnShape.ready(mods0)
+        val mods = OwnShape.ready(with(OwnShape) { withElements(mods0, ctx) })
         var cur = ctx
         var next0 = 0
         val trace = FrameTrace.now.get()
@@ -1336,8 +1337,8 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     /** Cells of [block] px as the [blocks] backend draws them: (cell width, cell height). */
-    private fun cellOf(block: Float): Pair<Float, Float> {
-        val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / block).roundToInt())
+    private fun cellOf(block: Float, high: Float = block): Pair<Float, Float> {
+        val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / high).roundToInt())
         return w / sw.toFloat() to h / sh.toFloat()
     }
 
@@ -1348,7 +1349,8 @@ abstract class Effects(val w: Int, val h: Int) {
 
     private fun led(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val block = max(3f, (2f + m.p("cell") * 0.06f * ctx.unit))
-        val (cw, ch) = cellOf(block)
+        val gx = m.p(ShapePicks.GRID_X); val gy = m.p(ShapePicks.GRID_Y)
+        val (cw, ch) = cellOf(max(3f, block * gx), max(3f, block * gy))
         val sp = m.i("speed")
         val bright = (if (sp == 0) 1f else 0.82f + 0.18f * jitter(ctx.t, sp, 3.1f)) * m.p("bright")
         // the panel
@@ -1356,9 +1358,9 @@ abstract class Effects(val w: Int, val h: Int) {
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         // one light per cell, shaped by the dot tile
         val ls = tempSurface()
-        blocks(if (Color.alpha(m.c("on")) == 0) ctx.layer else recolored(ctx.layer, CoreMore.oneColor(m.c("on"))), ls.canvas, block)
+        blocks(if (Color.alpha(m.c("on")) == 0) ctx.layer else recolored(ctx.layer, CoreMore.oneColor(m.c("on"))), ls.canvas, max(3f, block * gx), max(3f, block * gy))
         p2.reset(); p2.isFilterBitmap = true
-        p2.shader = tiled(Screens.ledTile(m.i("look"), m.p("dot")), cw, ch)
+        p2.shader = tiled(Screens.ledTile(m.i("look"), m.p("dot"), gx, gy), cw, ch)
         p2.blendMode = BlendMode.MODULATE
         ls.canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p2)
         p2.shader = null
@@ -1547,7 +1549,8 @@ abstract class Effects(val w: Int, val h: Int) {
             on = true, pattern = pat, colorA = m.c("a"), colorB = m.c("b"),
             speed = m.i("speed"), scale = m.p("scale"), angle = m.p("angle"), opacity = 1f,
         )
-        Patterns.paint(bd, ctx.unit.roundToInt().coerceAtLeast(1), ctx.t, paint, ParamPick.of(m.p("dotShape")), ParamPick.of(m.p("lineLook")), m.p("lineWide"))
+        Patterns.paint(bd, ctx.unit.roundToInt().coerceAtLeast(1), ctx.t, paint, ParamPick.of(m.p("dotShape")), ParamPick.of(m.p("lineLook")), m.p("lineWide"),
+            BgStyles.Grid(m.p(ShapePicks.GRID_X).coerceAtLeast(0.05f), m.p(ShapePicks.GRID_Y).coerceAtLeast(0.05f), m.p(ShapePicks.SHAPE_SIZE).coerceAtLeast(0.05f)))
         val ctr = anchorOr(ctx, m, PointF(w / 2f, h / 2f))
         shiftShader(paint, ctr.x - w / 2f, ctr.y - h / 2f)
         val turn = m.p("turn"); val stretch = m.p("stretch")
@@ -2527,8 +2530,8 @@ class EffectRenderer(w: Int, h: Int) : Effects(w, h) {
         return out
     }
 
-    override fun blocks(src: Layer, c: Canvas, block: Float) {
-        val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / block).roundToInt())
+    override fun blocks(src: Layer, c: Canvas, block: Float, high: Float) {
+        val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / high).roundToInt())
         val small = Bitmap.createScaledBitmap(src.bitmap, sw, sh, true)
         paint.reset(); paint.isFilterBitmap = false; paint.isAntiAlias = false
         c.drawBitmap(small, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), paint)

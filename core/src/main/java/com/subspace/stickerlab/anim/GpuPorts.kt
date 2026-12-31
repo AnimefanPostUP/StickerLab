@@ -244,8 +244,25 @@ float flow(float x, float y, float p, float dx, float dy, float s, int oct) {
 
     /** The dots and lines of [BgStyles] ([BgStyles.dotAt] and on) as they are; or [shape]: as a particle shape, [trail]: as a trail texture. */
     private fun looks(shape: Boolean, trail: Boolean) = "const float DOTS_SHAPED = ${if (shape) "1.0" else "0.0"};\n" +
-        (if (shape) ShapeField.AGSL_SHAPE + "float dotAt(float x, float y, float r) { return r + ownCell(x, y, r); }\n"
-        else "float dotAt(float x, float y, float r) { return len(x, y); }\n") + """
+        FIT + (if (shape) ShapeField.AGSL_SHAPE + "float dotAt(float x, float y, float r) { return r + ownCell(fitX(x), fitY(y), r); }\n" +
+            "float shp(float u, float v, float size, float r, float own) { return r + ownCell(u, v, size); }\n"
+        else "float dotAt(float x, float y, float r) { return len(fitX(x), fitY(y)); }\nfloat shp(float u, float v, float size, float r, float own) { return own; }\n") + """
+float bare() { return 1.0 - DOTS_SHAPED; }
+float ptIn(float dist) { return cl(0.5 - dist * 6.0); }
+float diaM(float lx, float ly, float r) { float u = fitX(lx); float v = fitY(ly); return shp(u, v, r, r, abs(u) + abs(v)); }
+float boxM(float lx, float ly, float r) { float u = fitX(lx); float v = fitY(ly); return shp(u, v, r, r, max(abs(u), abs(v))); }
+bool whole() { return DOTS_SHAPED < 0.5 && shpFit.z == 1.0; }
+float tileOn(float x, float y) { return mod(floor(x) + floor(y), 2.0); }
+float tileIn(float cu, float cv, float lx, float ly) {
+    if (DOTS_SHAPED > 0.5) return ptIn(shp(fitX(lx), fitY(ly), 0.42, 0.0, 0.0));
+    return cl(0.5 + (0.5 - max(abs(cu), abs(cv)) / shpFit.z) * 24.0);
+}
+float tileAt(float x, float y) { float u = fr(x) - 0.5; float v = fr(y) - 0.5; return tileIn(u, v, u, v); }
+float tileAtD(float x, float y) { float u = fr(x) - 0.5; float v = fr(y) - 0.5; return tileIn(u, v, (u + v) * 0.7071, (u - v) * 0.7071); }
+float chkr(float x, float y) { float on = tileOn(x, y); return on < 0.5 || whole() ? on : tileAt(x, y); }
+float chkd(float x, float y) { float on = tileOn(x, y); return on < 0.5 || whole() ? on : tileAtD(x, y); }
+float chke(float x, float y, float own) { if (whole()) return own; return tileOn(x, y) > 0.5 ? 0.0 : tileAt(x, y); }
+float chkde(float x, float y, float own) { if (whole()) return own; return tileOn(x, y) > 0.5 ? 0.0 : tileAtD(x, y); }
 float dotD(float x, float y, float r) { return dotAt(fr(x) - 0.5, fr(y) - 0.5, r); }
 float dotIn(float x, float y, float r) { return cl(0.5 + (r - dotD(x, y, r)) * 6.0); }
 """ + (if (trail) ShapeField.AGSL_TRAIL + """
@@ -261,6 +278,13 @@ float lineC(float u, float w, float along) { return cl(0.5 + (w - (0.5 - abs(fr(
 float lineG(float s, float k, float along) { return exp(-abs(s) * k); }
 float band(float u, float along) { return sn(u); }
 """)
+
+    /** [BgStyles.Grid]: what a place in a cell is multiplied by for the shape in it, and that shape's size. */
+    private const val FIT = """
+uniform float3 shpFit;
+float fitX(float v) { return v * shpFit.x; }
+float fitY(float v) { return v * shpFit.y; }
+"""
 
     /** The palettes of [BgStyles.color]: value 0..1 → straight color. */
     private const val PALETTE = """
@@ -292,12 +316,13 @@ float4 paint(float v) {
 uniform float2 center;
 uniform float kcell;
 uniform float2 rot;
+uniform float2 gridBy;
 uniform float phase;
 uniform float detail;
 uniform float zseed;
 half4 main(float2 q) {
     float dx = (q.x - center.x) * kcell; float dy = (q.y - center.y) * kcell;
-    float v = field(dx * rot.x + dy * rot.y, -dx * rot.y + dy * rot.x, phase, detail, zseed);
+    float v = field((dx * rot.x + dy * rot.y) / gridBy.x, (-dx * rot.y + dy * rot.x) / gridBy.y, phase, detail, zseed);
     float4 c = paint(cl(v));
     return half4(c.rgb * c.a, c.a);
 }"""
@@ -365,7 +390,7 @@ half4 main(float2 q) {
     fun shader(
         style: Int, cx: Float, cy: Float, unit: Float, t: Float, speed: Int,
         scale: Float, angle: Float, detail: Float, soft: Float, seed: Int, c1: Int, c2: Int, c3: Int,
-        shape: Int? = null, trail: Int? = null, wide: Float = 1f, sparks: FloatArray? = null,
+        shape: Int? = null, trail: Int? = null, wide: Float = 1f, sparks: FloatArray? = null, grid: BgStyles.Grid = BgStyles.Grid.PLAIN,
     ): RuntimeShader? {
         val src = (if (shape == null && trail == null) sources[style] else pickedSource(style, shape != null, trail != null)) ?: return null
         val st = BgStyles.get(style)
@@ -376,6 +401,7 @@ half4 main(float2 q) {
             if (BgPicks.hasSparkles(style)) setFloatUniform("exSparks", sparks?.get(0) ?: 1f, sparks?.get(1) ?: 0f)
             if (trail != null) { ShapeField.setTrail(this, trail); setFloatUniform("trailWide", wide) }
             setFloatUniform("center", cx, cy)
+            setFloatUniform("gridBy", grid.x, grid.y); setFloatUniform("shpFit", grid.fitX, grid.fitY, grid.size)
             // cells across the frame's short side: 12 (small) … 1 (large), as in renderInto
             setFloatUniform("kcell", 12f * kotlin.math.exp(-2.5f * scale.coerceIn(0f, 1f)) / unit.coerceAtLeast(1f))
             setFloatUniform("rot", cos(rad).toFloat(), sin(rad).toFloat())

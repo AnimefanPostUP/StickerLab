@@ -124,10 +124,23 @@ object BgStyles {
 
     // ---- dots and lines a particle shape or a trail texture can take the place of ([BgPicks]) ----
 
+    /**
+     * The grid of a style: its cells [x] times as wide and [y] times as high, the shapes in them [size] times as big. Those keep their
+     * proportions whatever the cells', unless [stretched] with them.
+     */
+    data class Grid(val x: Float = 1f, val y: Float = 1f, val size: Float = 1f, val stretched: Boolean = false) {
+        /** What a place in a cell is multiplied by for the shape in it. */
+        val fitX get() = (if (stretched) 1f else x) / size
+        val fitY get() = (if (stretched) 1f else y) / size
+
+        companion object { val PLAIN = Grid() }
+    }
+
     /** What the dots ([shape]) and lines ([trail], [wide] times as wide) of the style being computed are drawn as; null = as they are. */
-    internal class Look(shapeId: Int?, trailId: Int?, val wide: Float, /** Amount and shape of the sparkles ([BgPicks.hasSparkles]); null = as they always were. */ val sparks: FloatArray? = null) {
+    internal class Look(shapeId: Int?, trailId: Int?, val wide: Float, /** Amount and shape of the sparkles ([BgPicks.hasSparkles]); null = as they always were. */ val sparks: FloatArray? = null, val grid: Grid = Grid.PLAIN) {
         val shape = shapeId?.let { ShapeField.field(it) }
         val trail = trailId?.let { ShapeField.trail(it) }
+        val fitX = grid.fitX; val fitY = grid.fitY
     }
 
     private val look = ThreadLocal<Look?>()
@@ -141,6 +154,7 @@ object BgStyles {
     }
 
     private fun shapeNow() = if (looks.get() == 0) null else look.get()?.shape
+    private fun now() = if (looks.get() == 0) null else look.get()
     private fun trailNow() = if (looks.get() == 0) null else look.get()?.takeIf { it.trail != null }
 
     /** Its dots are drawn as a picked shape. */
@@ -148,7 +162,36 @@ object BgStyles {
     internal fun sparksNow() = if (looks.get() == 0) null else look.get()?.sparks
 
     /** Distance to the middle of a dot of radius [r] ([lx], [ly] from it): below [r] inside it, also when it is a shape. */
-    fun dotAt(lx: Float, ly: Float, r: Float): Float { val f = shapeNow() ?: return len(lx, ly); return r + ShapeField.sd(f, lx, ly, r) }
+    fun dotAt(lx: Float, ly: Float, r: Float): Float {
+        val l = now() ?: return len(lx, ly); val x = lx * l.fitX; val y = ly * l.fitY
+        return if (l.shape == null) len(x, y) else r + ShapeField.sd(l.shape, x, y, r)
+    }
+    /** A place in a cell, across and down from its middle, as the shape there sees it ([Grid]). */
+    fun fitX(lx: Float): Float { val l = now() ?: return lx; return lx * l.fitX }
+    fun fitY(ly: Float): Float { val l = now() ?: return ly; return ly * l.fitY }
+    /** 1 where the style draws its own shape, 0 where a picked one: for its eyes, centers and the like. */
+    fun bare() = if (shapeNow() == null) 1f else 0f
+    /** The distance [own] of the style's shape, below [r] inside it; or that of the picked shape as big as a dot of radius [size] ([u], [v] of [fitX], [fitY]). */
+    fun shp(u: Float, v: Float, size: Float, r: Float, own: Float): Float { val f = shapeNow() ?: return own; return r + ShapeField.sd(f, u, v, size) }
+    /** A diamond and a square of half width [r], [lx], [ly] from their middle. */
+    fun diaM(lx: Float, ly: Float, r: Float): Float { val u = fitX(lx); val v = fitY(ly); return shp(u, v, r, r, abs(u) + abs(v)) }
+    fun boxM(lx: Float, ly: Float, r: Float): Float { val u = fitX(lx); val v = fitY(ly); return shp(u, v, r, r, max(abs(u), abs(v))) }
+
+    /** Its tiles fill their cells: no shape in them, not another size. */
+    private fun whole(): Boolean { val l = now() ?: return true; return l.shape == null && l.grid.size == 1f }
+    /** What of a tile is left in its cell ([cu], [cv] from its middle; [lx], [ly] the same upright): all of it, a smaller one, a picked shape. */
+    private fun tileIn(cu: Float, cv: Float, lx: Float, ly: Float): Float {
+        val l = now() ?: return 1f
+        if (l.shape != null) return inside(ShapeField.sd(l.shape, lx * l.fitX, ly * l.fitY, 0.42f), 0f)
+        return cl(0.5f + (0.5f - max(abs(cu), abs(cv)) / l.grid.size) * 24f)
+    }
+    /** [par], its tiles in the size and shape set; [chkd] for a board standing on its corner. */
+    fun chkr(x: Float, y: Float): Float { val on = par(x, y); if (on < 0.5f || whole()) return on; val u = fr(x) - 0.5f; val v = fr(y) - 0.5f; return tileIn(u, v, u, v) }
+    fun chkd(x: Float, y: Float): Float { val on = par(x, y); if (on < 0.5f || whole()) return on; val u = fr(x) - 0.5f; val v = fr(y) - 0.5f; return tileIn(u, v, (u + v) * 0.7071f, (u - v) * 0.7071f) }
+    /** The same for a soft board ([own] = how it is drawn otherwise), whose other tiles are the filled ones. */
+    fun chke(x: Float, y: Float, own: Float): Float { if (whole()) return own; if (par(x, y) > 0.5f) return 0f; val u = fr(x) - 0.5f; val v = fr(y) - 0.5f; return tileIn(u, v, u, v) }
+    fun chkde(x: Float, y: Float, own: Float): Float { if (whole()) return own; if (par(x, y) > 0.5f) return 0f; val u = fr(x) - 0.5f; val v = fr(y) - 0.5f; return tileIn(u, v, (u + v) * 0.7071f, (u - v) * 0.7071f) }
+
     /** [dotAt] for a dot in the middle of each cell. */
     fun dotD(x: Float, y: Float, r: Float) = dotAt(fr(x) - 0.5f, fr(y) - 0.5f, r)
     /** Inside the dot of radius [r] in the middle of each cell. */
@@ -235,11 +278,14 @@ object BgStyles {
     private fun md(v: Float, m: Float) = v - floor(v / m) * m
 
     /** Hexagon grid: 0 at a cell's center … 0.5 at its edge. */
-    fun hexM(x: Float, y: Float): Float {
+    /** How far out in its hexagon (0.5 at the edges); a picked shape is as big as one of [r]. */
+    fun hexM(x: Float, y: Float, r: Float = 0.4f): Float {
         val ax = md(x, 1f) - 0.5f; val ay = md(y, 1.732f) - 0.866f
         val bx = md(x - 0.5f, 1f) - 0.5f; val by = md(y - 0.866f, 1.732f) - 0.866f
         val a = ax * ax + ay * ay < bx * bx + by * by
-        val gx = abs(if (a) ax else bx); val gy = abs(if (a) ay else by)
+        val gx = abs(fitX(if (a) ax else bx)); val gy = abs(fitY(if (a) ay else by))
+        val f = shapeNow()
+        if (f != null) return (if (r == 0.4f) 0.5f else r) + ShapeField.sd(f, fitX(if (a) ax else bx), fitY(if (a) ay else by), r)
         return max(gx * 0.5f + gy * 0.866f, gx)
     }
 
@@ -261,16 +307,18 @@ object BgStyles {
     }
 
     /** A heart of [size] in a cell ([lx], [ly] from its middle, y down). */
-    fun heartIn(lx: Float, ly: Float, size: Float) = inside(heart(lx / size, -ly / size + 0.5f) * size, 0f)
+    fun heartIn(lx: Float, ly: Float, size: Float) = if (shaped()) inside(shp(lx, ly, size * 0.5f, 0f, 0f), 0f) else inside(heart(lx / size, -ly / size + 0.5f) * size, 0f)
 
     /** A star with [n] points, inner radius [inner] (share of the outer one), outer radius [size]. */
     fun starIn(lx: Float, ly: Float, n: Int, inner: Float, size: Float): Float {
+        if (shaped()) return inside(shp(lx, ly, size * 0.83f, 0f, 0f), 0f)
         val k = abs(fr((ang(lx, ly) - 0.25f) * n) - 0.5f) * 2f
         return inside(len(lx, ly), size * (inner + (1f - inner) * k * k))
     }
 
     /** A regular polygon with [n] sides, inner radius [r]. */
     fun polyIn(lx: Float, ly: Float, n: Int, r: Float): Float {
+        if (shaped()) return inside(shp(lx, ly, r * 1.1f, 0f, 0f), 0f)
         val a = atan2(ly, lx); val seg = T / n
         return inside(len(lx, ly) * cos(floor(0.5f + a / seg) * seg - a), r)
     }
@@ -329,10 +377,10 @@ object BgStyles {
     fun render(
         st: BgStyle, w: Int, h: Int, cx: Float, cy: Float, unit: Float, t: Float, speed: Int,
         scale: Float, angle: Float, detail: Float, soft: Float, seed: Int, c1: Int, c2: Int, c3: Int,
-        shape: Int? = null, trail: Int? = null, wide: Float = 1f, sparks: FloatArray? = null,
+        shape: Int? = null, trail: Int? = null, wide: Float = 1f, sparks: FloatArray? = null, grid: Grid = Grid.PLAIN,
     ): Bitmap {
         // the same frame again (the loop plays on): kept, not computed again
-        val key = "${st.name}|$w|$h|$cx|$cy|$unit|${if (speed == 0) 0f else t}|$speed|$scale|$angle|$detail|$soft|$seed|$c1|$c2|$c3|$shape|$trail|$wide|${sparks?.joinToString()}"
+        val key = "${st.name}|$w|$h|$cx|$cy|$unit|${if (speed == 0) 0f else t}|$speed|$scale|$angle|$detail|$soft|$seed|$c1|$c2|$c3|$shape|$trail|$wide|${sparks?.joinToString()}|$grid"
         frames.get(key)?.let { return it }
         // one color: one pixel, stretched over the frame
         if (st.flat) {
@@ -341,7 +389,7 @@ object BgStyles {
             return Bitmap.createBitmap(px, 1, 1, Bitmap.Config.ARGB_8888).also { frames.put(key, it) }
         }
         val px = IntArray(w * h)
-        renderInto(px, st, w, h, cx, cy, unit, t, speed, scale, angle, detail, soft, seed, c1, c2, c3, shape, trail, wide, sparks)
+        renderInto(px, st, w, h, cx, cy, unit, t, speed, scale, angle, detail, soft, seed, c1, c2, c3, shape, trail, wide, sparks, grid)
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).also { frames.put(key, it) }
     }
 
@@ -358,9 +406,9 @@ object BgStyles {
     fun renderInto(
         px: IntArray, st: BgStyle, w: Int, h: Int, cx: Float, cy: Float, unit: Float, t: Float, speed: Int,
         scale: Float, angle: Float, detail: Float, soft: Float, seed: Int, c1: Int, c2: Int, c3: Int,
-        shape: Int? = null, trail: Int? = null, wide: Float = 1f, sparks: FloatArray? = null,
+        shape: Int? = null, trail: Int? = null, wide: Float = 1f, sparks: FloatArray? = null, grid: Grid = Grid.PLAIN,
     ) {
-        val lk = if (shape == null && trail == null && sparks == null) null else Look(shape, trail, wide, sparks)
+        val lk = if (shape == null && trail == null && sparks == null && grid.fitX == 1f && grid.fitY == 1f) null else Look(shape, trail, wide, sparks, grid)
         // cells across the frame's short side: 12 (small) … 1 (large)
         val k = 12f * exp(-2.5f * scale.coerceIn(0f, 1f)) / unit.coerceAtLeast(1f)
         val p = t * speed
@@ -377,7 +425,7 @@ object BgStyles {
                 val row = j * w
                 for (i in 0 until w) {
                     val dx = (i + 0.5f - cx) * k
-                    val v = f.v(dx * ca + dy * sa, -dx * sa + dy * ca, p, d, z)
+                    val v = f.v((dx * ca + dy * sa) / grid.x, (-dx * sa + dy * ca) / grid.y, p, d, z)
                     px[row + i] = color(st.pal, if (v.isNaN()) 0f else cl(v), e, c1, c2, c3)
                 }
             }
@@ -410,7 +458,7 @@ object BgStyles {
         s("Stripes", TWO, 0xFFFFD43B, 0xFFFF4D8D, W) { x, y, p, d, z -> band(x * 0.5f + p + 0.25f, y * 0.5f) }
         s("Rays", TWO, 0xFFFFD43B, 0xFFFF922B, W) { x, y, p, d, z -> sn(ang(x, y) * (4 + (d * 16f).roundToInt()) + p) }
         s("Checker", TWO, 0xFFFFD43B, 0xFFFF4D8D, W) { x, y, p, d, z ->
-            cl(0.5f + 4f * sin(3.1415927f * (x + p)) * sin(3.1415927f * (y + p)))
+            chke(x + p, y + p, cl(0.5f + 4f * sin(3.1415927f * (x + p)) * sin(3.1415927f * (y + p))))
         }
         s("Dots", TWO, 0xFFFFD43B, 0xFFFF4D8D, W) { x, y, p, d, z -> dotIn(x + p, y, 0.15f + 0.25f * d) }
         flat("Flash", GRAD, 0xFFFFD43B, 0xFFFF4D8D, W) { _, _, p, _, _ -> 0.5f * ss(0f, 1f, 0.5f - 0.5f * cos(T * p)) }
@@ -560,14 +608,14 @@ object BgStyles {
     }
 
     private fun grids() {
-        s("Checkerboard", TWO, 0xFF000000, W, W) { x, y, p, d, z -> par(x + p, y + p) }
+        s("Checkerboard", TWO, 0xFF000000, W, W) { x, y, p, d, z -> chkr(x + p, y + p) }
         s("Soft checker", GRAD, 0xFFFFC8DD, W, 0xFFBDE0FE) { x, y, p, d, z -> 0.5f + 0.5f * sin(T * (x * 0.5f + p)) * sin(T * y * 0.5f) }
         s("Grid lines", TWO, 0xFF0F172A, 0xFF38BDF8, W) { x, y, p, d, z -> max(lineC(x + p, 0.02f + 0.06f * d, y), lineC(y, 0.02f + 0.06f * d, x + p)) }
         s("Blueprint", THREE, 0xFF0A3D91, 0xFF4F7CC4, 0xFFE6F0FF) { x, y, p, d, z ->
             max(0.5f * max(lineC(x * 4f + 4f * p, 0.04f, y * 4f), lineC(y * 4f, 0.04f, x * 4f + 4f * p)), max(lineC(x + p, 0.02f, y), lineC(y, 0.02f, x + p)))
         }
         s("Tiles", THREE, 0xFF2B2B2B, 0xFFE9E3D5, 0xFFC9BBA2) { x, y, p, d, z ->
-            val inT = inside(max(abs(fr(x) - 0.5f), abs(fr(y) - 0.5f)), 0.44f - 0.12f * d)
+            val inT = inside(boxM(fr(x) - 0.5f, fr(y) - 0.5f, 0.44f - 0.12f * d), 0.44f - 0.12f * d)
             inT * (if (fr(cellH(x, y, z) + p) > 0.5f) 0.5f else 1f)
         }
         s("Bricks", TWO, 0xFFDDD5C7, 0xFFA23E2A, W) { x, y, p, d, z ->
@@ -575,19 +623,19 @@ object BgStyles {
             val xx = x + 0.5f * (floor(yy).toInt() and 1) + p
             1f - line(min(di(xx), di(yy) * 0.5f), 0.02f + 0.04f * d)
         }
-        s("Hexagons", TWO, 0xFF1A1A2E, 0xFFE94560, W) { x, y, p, d, z -> inside(hexM(x + p, y), 0.4f - 0.15f * d) }
-        s("Honeycomb glow", GLOW, 0xFF1B1300, 0xFFFFB703, 0xFFFFF3C4) { x, y, p, d, z -> exp(-(0.5f - hexM(x + p, y)) * (16f - 10f * d)) }
+        s("Hexagons", TWO, 0xFF1A1A2E, 0xFFE94560, W) { x, y, p, d, z -> (0.4f - 0.15f * d).let { r -> inside(hexM(x + p, y, r), r) } }
+        s("Honeycomb glow", GLOW, 0xFF1B1300, 0xFFFFB703, 0xFFFFF3C4) { x, y, p, d, z -> exp(-abs(0.5f - hexM(x + p, y)) * (16f - 10f * d)) }
         s("Hex mosaic", CYCLE, 0xFF06D6A0, 0xFF118AB2, 0xFFEF476F) { x, y, p, d, z -> fr(hexId(x, y, z) + p) * inside(hexM(x, y), 0.46f) }
         s("Triangles", THREE, 0xFF003049, 0xFFF77F00, 0xFFFCBF49) { x, y, p, d, z ->
             val u = x - y * 0.57735f; val w = y * 1.1547f
             val up = if (fr(u) + fr(w) > 1f) 1 else 0
             fr(h(floor(u).toInt() * 2 + up, floor(w).toInt(), z) + p)
         }
-        s("Diamonds", TWO, 0xFF6A040F, 0xFFFFBA08, W) { x, y, p, d, z -> inside(abs(fr(x + p) - 0.5f) + abs(fr(y) - 0.5f), 0.3f + 0.15f * d) }
+        s("Diamonds", TWO, 0xFF6A040F, 0xFFFFBA08, W) { x, y, p, d, z -> inside(diaM(fr(x + p) - 0.5f, fr(y) - 0.5f, 0.3f + 0.15f * d), 0.3f + 0.15f * d) }
         s("Harlequin", THREE, 0xFF240046, 0xFFFFD60A, 0xFFE63946) { x, y, p, d, z ->
             val u = (x + y) * 0.7071f + 2f * p; val w = (x - y) * 0.7071f
             val ln = max(lineC(u, 0.025f, w), lineC(w, 0.025f, u))
-            par(u, w) * (1f - ln) + 0.5f * ln
+            chkd(u, w) * (1f - ln) + 0.5f * ln
         }
         s("Basketweave", TWO, 0xFF7F5539, 0xFFEDE0D4, W) { x, y, p, d, z ->
             val xx = x + 4f * p
@@ -635,7 +683,7 @@ object BgStyles {
             sn(ang(x, y) * 2f + ln(r + 0.1f) * 1.2f - p) * exp(-r * 0.45f) * 1.2f + exp(-r * 2.5f)
         }
         s("Vortex", GRAD, 0xFF001219, 0xFF0A9396, 0xFFE9D8A6) { x, y, p, d, z -> sn(ang(x, y) * 6f + 2.5f / (len(x, y) + 0.4f) + p) }
-        s("Checker tunnel", TWO, 0xFF000000, W, W) { x, y, p, d, z -> par(2f / (len(x, y) + 0.05f) + 2f * p, ang(x, y) * 16f) }
+        s("Checker tunnel", TWO, 0xFF000000, W, W) { x, y, p, d, z -> chkr(2f / (len(x, y) + 0.05f) + 2f * p, ang(x, y) * 16f) }
         s("Warp tunnel", GLOW, 0xFF000814, 0xFF00B4D8, W) { x, y, p, d, z ->
             val r = len(x, y) + 0.02f
             val hh = h(floor(ang(x, y) * 64f).toInt(), 1, z)
@@ -669,7 +717,7 @@ object BgStyles {
         s("Twirl checker", TWO, 0xFF000000, W, W) { x, y, p, d, z ->
             val q = len(x, y) * (0.2f + 0.5f * d) + T * p
             val c = cos(q); val sq = sin(q)
-            par(x * c - y * sq, x * sq + y * c)
+            chkr(x * c - y * sq, x * sq + y * c)
         }
         s("Ripple rays", GRAD, 0xFF370617, 0xFFDC2F02, 0xFFFFBA08) { x, y, p, d, z -> (sn(ang(x, y) * 10f + p) + sn(len(x, y) - p)) * 0.5f }
     }
@@ -698,7 +746,7 @@ object BgStyles {
         s("Lava flow", THREE, 0xFF370617, 0xFFE85D04, 0xFFFFBA08) { x, y, p, d, z -> con(flow(x * 0.5f, y * 0.5f, p, 0f, -1f, z, 4), 1.8f) }
         s("Marble", GRAD, 0xFF2B2D42, 0xFFEDF2F4, W) { x, y, p, d, z -> sn(x * 0.3f + flow(x * 0.5f, y * 0.5f, p, 0.5f, 0.5f, z, 5) * (1.5f + 2f * d)) }
         s("Wavy checker", TWO, 0xFF3A0CA3, 0xFFF72585, W) { x, y, p, d, z ->
-            par(x + 0.3f * sin(T * (y * 0.5f + p)), y + 0.3f * sin(T * (x * 0.5f + p)))
+            chkr(x + 0.3f * sin(T * (y * 0.5f + p)), y + 0.3f * sin(T * (x * 0.5f + p)))
         }
         s("Caustics", GLOW, 0xFF023047, 0xFF219EBC, 0xFFE0FBFC) { x, y, p, d, z -> exp(-vor(x, y, p, z, 1) * (10f - 5f * d)) }
         s("Flow lines", TWO, 0xFF101010, 0xFFF0F0F0, W) { x, y, p, d, z -> line(di(flow(x * 0.4f, y * 0.4f, p, 1f, 0f, z, 3) * 8f), 0.06f) }
@@ -831,76 +879,76 @@ object BgStyles {
     }
 
     private fun shapes() {
-        s("Hearts", TWO, 0xFFFFE5EC, 0xFFFF4D6D, W) { x, y, p, d, z -> heartIn(fr(x + p) - 0.5f, fr(y) - 0.5f, 0.5f + 0.3f * d) }
+        s("Hearts", TWO, 0xFFFFE5EC, 0xFFFF4D6D, W) { x, y, p, d, z -> heartIn(fitX(fr(x + p) - 0.5f), fitY(fr(y) - 0.5f), 0.5f + 0.3f * d) }
         s("Floating hearts", TWO, 0xFFFFC2D1, 0xFFE5383B, W) { x, y, p, d, z ->
             val xx = x * 0.8f; val yy = y * 0.8f; val hh = cellH(xx, yy, z); val q = fr(p + hh)
             val size = (0.25f + 0.15f * h(floor(xx).toInt(), floor(yy).toInt(), z + 4)) * sin(q * 3.1416f)
-            if (size < 0.02f) 0f else heartIn(fr(xx) - 0.5f + 0.1f * sin(T * (2f * p + hh)), fr(yy) - 0.5f - 0.25f + 0.5f * q, size)
+            if (size < 0.02f) 0f else heartIn(fitX(fr(xx) - 0.5f + 0.1f * sin(T * (2f * p + hh))), fitY(fr(yy) - 0.5f - 0.25f + 0.5f * q), size)
         }
-        s("Stars", TWO, 0xFF14213D, 0xFFFCA311, W) { x, y, p, d, z -> starIn(fr(x + p) - 0.5f, fr(y) - 0.5f, 5, 0.45f, 0.3f + 0.15f * d) }
+        s("Stars", TWO, 0xFF14213D, 0xFFFCA311, W) { x, y, p, d, z -> starIn(fitX(fr(x + p) - 0.5f), fitY(fr(y) - 0.5f), 5, 0.45f, 0.3f + 0.15f * d) }
         s("Twinkling stars", GLOW, 0xFF0B0C2A, 0xFFFFD60A, W) { x, y, p, d, z ->
-            starIn(fr(x) - 0.5f, fr(y) - 0.5f, 4, 0.25f, 0.1f + 0.3f * sn(p + cellH(x, y, z)))
+            starIn(fitX(fr(x) - 0.5f), fitY(fr(y) - 0.5f), 4, 0.25f, 0.1f + 0.3f * sn(p + cellH(x, y, z)))
         }
         s("Spinning stars", TWO, 0xFF3C096C, 0xFFFF9E00, W) { x, y, p, d, z ->
-            val lx = fr(x) - 0.5f; val ly = fr(y) - 0.5f
+            val lx = fitX(fr(x) - 0.5f); val ly = fitY(fr(y) - 0.5f)
             val q = T * p * (if (par(x, y) > 0.5f) 1f else -1f)
             starIn(lx * cos(q) - ly * sin(q), lx * sin(q) + ly * cos(q), 5, 0.45f, 0.35f)
         }
         s("Triangles pop", TWO, 0xFF006D77, 0xFFFFDDD2, W) { x, y, p, d, z ->
-            val hh = cellH(x, y, z); val lx = fr(x) - 0.5f; val ly = fr(y) - 0.5f
+            val hh = cellH(x, y, z); val lx = fitX(fr(x) - 0.5f); val ly = fitY(fr(y) - 0.5f)
             val q = T * (p + hh) / 3f
             polyIn(lx * cos(q) - ly * sin(q), lx * sin(q) + ly * cos(q), 3, 0.12f + 0.12f * sn(p + hh))
         }
         s("Hex outlines", TWO, 0xFF1D3557, 0xFFA8DADC, W) { x, y, p, d, z ->
-            val lx = fr(x + p) - 0.5f; val ly = fr(y) - 0.5f
+            val lx = fitX(fr(x + p) - 0.5f); val ly = fitY(fr(y) - 0.5f)
             val a = atan2(ly, lx); val seg = T / 6f
-            line(abs(len(lx, ly) * cos(floor(0.5f + a / seg) * seg - a) - 0.3f), 0.02f + 0.04f * d)
+            line(abs(shp(lx, ly, 0.28f, 0.3f, len(lx, ly) * cos(floor(0.5f + a / seg) * seg - a)) - 0.3f), 0.02f + 0.04f * d)
         }
         s("Plus signs", TWO, W, 0xFF4361EE, W) { x, y, p, d, z ->
-            val lx = abs(fr(x + p) - 0.5f); val ly = abs(fr(y) - 0.5f)
-            inside(max(min(lx, ly) - (0.06f + 0.06f * d), max(lx, ly) - 0.3f), 0f)
+            val ux = fitX(fr(x + p) - 0.5f); val uy = fitY(fr(y) - 0.5f); val lx = abs(ux); val ly = abs(uy)
+            inside(shp(ux, uy, 0.2f + 0.12f * d, 0f, max(min(lx, ly) - (0.06f + 0.06f * d), max(lx, ly) - 0.3f)), 0f)
         }
         s("Crosses", TWO, 0xFF2B2D42, 0xFFEF233C, W) { x, y, p, d, z ->
-            val u = fr(x + p) - 0.5f; val v = fr(y) - 0.5f
+            val u = fitX(fr(x + p) - 0.5f); val v = fitY(fr(y) - 0.5f)
             val a = abs(u + v) * 0.7071f; val b = abs(u - v) * 0.7071f
-            inside(max(min(a, b) - (0.04f + 0.05f * d), max(abs(u), abs(v)) - 0.28f), 0f)
+            inside(shp(u, v, 0.2f + 0.12f * d, 0f, max(min(a, b) - (0.04f + 0.05f * d), max(abs(u), abs(v)) - 0.28f)), 0f)
         }
         s("Diamond sparkle", GLOW, 0xFF10002B, 0xFF7B2CBF, W) { x, y, p, d, z ->
-            exp(-(abs(fr(x) - 0.5f) + abs(fr(y) - 0.5f)) * 8f) * (0.4f + 0.6f * sn(p + cellH(x, y, z)))
+            exp(-max(diaM(fr(x) - 0.5f, fr(y) - 0.5f, 0.15f), 0f) * 8f) * (0.4f + 0.6f * sn(p + cellH(x, y, z)))
         }
         s("Moons", TWO, 0xFF03045E, 0xFFFFE066, W) { x, y, p, d, z ->
-            val lx = fr(x + p) - 0.5f; val ly = fr(y) - 0.5f; val r = 0.22f + 0.1f * d
-            min(inside(len(lx, ly), r), 1f - inside(len(lx - r * 0.5f, ly - r * 0.25f), r * 0.85f))
+            val lx = fitX(fr(x + p) - 0.5f); val ly = fitY(fr(y) - 0.5f); val r = 0.22f + 0.1f * d
+            min(inside(shp(lx, ly, r, r, len(lx, ly)), r), 1f - bare() * inside(len(lx - r * 0.5f, ly - r * 0.25f), r * 0.85f))
         }
         s("Flowers", THREE, 0xFFD8F3DC, 0xFFFF8FAB, 0xFFFFD60A) { x, y, p, d, z ->
-            val lx = fr(x) - 0.5f; val ly = fr(y) - 0.5f; val r = len(lx, ly)
+            val lx = fitX(fr(x) - 0.5f); val ly = fitY(fr(y) - 0.5f); val r = len(lx, ly)
             val a = atan2(ly, lx) + T * (p + cellH(x, y, z)) / 5f
-            if (r < 0.08f) 1f else inside(r, 0.2f + 0.15f * abs(cos(2.5f * a))) * 0.5f
+            if (r < 0.08f * bare()) 1f else inside(shp(lx, ly, 0.3f, 0.2f + 0.15f * abs(cos(2.5f * a)), r), 0.2f + 0.15f * abs(cos(2.5f * a))) * 0.5f
         }
         s("Smileys", THREE, 0xFF4CC9F0, 0xFFFFD60A, 0xFF1B1B1B) { x, y, p, d, z ->
-            val lx = fr(x + p) - 0.5f; val ly = fr(y) - 0.5f
-            val face = inside(len(lx, ly), 0.32f)
+            val lx = fitX(fr(x + p) - 0.5f); val ly = fitY(fr(y) - 0.5f)
+            val face = inside(shp(lx, ly, 0.32f, 0.32f, len(lx, ly)), 0.32f)
             val eye = max(inside(len(lx - 0.11f, ly + 0.08f), 0.045f), inside(len(lx + 0.11f, ly + 0.08f), 0.045f))
             val mouth = if (ly > 0.02f) line(abs(len(lx, ly + 0.02f) - 0.17f), 0.022f) else 0f
             max(face * 0.5f, max(eye, mouth) * face)
         }
         s("Spinning squares", TWO, 0xFFF8F9FA, 0xFF7209B7, W) { x, y, p, d, z ->
-            val lx = fr(x) - 0.5f; val ly = fr(y) - 0.5f
+            val lx = fitX(fr(x) - 0.5f); val ly = fitY(fr(y) - 0.5f)
             val q = T * p / 4f * (if (par(x, y) > 0.5f) 1f else -1f)
-            inside(max(abs(lx * cos(q) - ly * sin(q)), abs(lx * sin(q) + ly * cos(q))), 0.18f + 0.12f * d)
+            inside(shp(lx * cos(q) - ly * sin(q), lx * sin(q) + ly * cos(q), 0.2f + 0.12f * d, 0.18f + 0.12f * d, max(abs(lx * cos(q) - ly * sin(q)), abs(lx * sin(q) + ly * cos(q)))), 0.18f + 0.12f * d)
         }
         s("Rings", TWO, 0xFF0B090A, 0xFFF5CB5C, W) { x, y, p, d, z -> line(abs(dotD(x, y, 0.1f + 0.25f * sn(p + cellH(x, y, z))) - (0.1f + 0.25f * sn(p + cellH(x, y, z)))), 0.03f) }
         s("Clovers", TWO, 0xFFE9F5DB, 0xFF2D6A4F, W) { x, y, p, d, z ->
-            inside(len(abs(fr(x + p) - 0.5f) - 0.1f, abs(fr(y) - 0.5f) - 0.1f), 0.11f + 0.05f * d)
+            inside(shp(fitX(fr(x + p) - 0.5f), fitY(fr(y) - 0.5f), 0.2f + 0.08f * d, 0.11f + 0.05f * d, len(abs(fitX(fr(x + p) - 0.5f)) - 0.1f, abs(fitY(fr(y) - 0.5f)) - 0.1f)), 0.11f + 0.05f * d)
         }
         s("Arrows", TWO, 0xFF023047, 0xFFFFB703, W) { x, y, p, d, z ->
-            val lx = fr(x * 1.2f + p) - 0.5f; val ly = fr(y * 1.2f) - 0.5f
-            line(abs(lx + abs(ly) * 0.9f), 0.06f + 0.04f * d) * (if (abs(ly) < 0.3f) 1f else 0f)
+            val lx = fitX(fr(x * 1.2f + p) - 0.5f); val ly = fitY(fr(y * 1.2f) - 0.5f)
+            bare() * line(abs(lx + abs(ly) * 0.9f), 0.06f + 0.04f * d) * (if (abs(ly) < 0.3f) 1f else 0f) + (1f - bare()) * inside(shp(lx, ly, 0.2f + 0.12f * d, 0f, 0f), 0f)
         }
         s("Raindrops", TWO, 0xFF22223B, 0xFF9AD1D4, W) { x, y, p, d, z ->
             val yy = y - 2f * p
-            val lx = fr(x + 0.5f * (floor(yy).toInt() and 1)) - 0.5f; val ly = fr(yy) - 0.5f
-            inside(if (ly >= 0f) len(lx, ly) else abs(lx) - ly * 0.4f, 0.13f + 0.05f * d)
+            val lx = fitX(fr(x + 0.5f * (floor(yy).toInt() and 1)) - 0.5f); val ly = fitY(fr(yy) - 0.5f)
+            inside(shp(lx, ly, 0.2f + 0.06f * d, 0.13f + 0.05f * d, if (ly >= 0f) len(lx, ly) else abs(lx) - ly * 0.4f), 0.13f + 0.05f * d)
         }
         s("Sparkles", GLOW, 0xFF0D1321, 0xFF748CAB, 0xFFF0EBD8) { x, y, p, d, z ->
             val hh = cellH(x, y, z)
@@ -909,10 +957,10 @@ object BgStyles {
         }
         s("Mixed shapes", CYCLE, 0xFFFF595E, 0xFFFFCA3A, 0xFF1982C4) { x, y, p, d, z ->
             val hh = cellH(x, y, z)
-            val lx = fr(x) - 0.5f; val ly = fr(y) - 0.5f
+            val lx = fitX(fr(x) - 0.5f); val ly = fitY(fr(y) - 0.5f)
             val m = when ((hh * 4f).toInt()) {
-                0 -> inside(len(lx, ly), 0.25f)
-                1 -> inside(max(abs(lx), abs(ly)), 0.2f)
+                0 -> inside(shp(lx, ly, 0.25f, 0.25f, len(lx, ly)), 0.25f)
+                1 -> inside(shp(lx, ly, 0.2f, 0.2f, max(abs(lx), abs(ly))), 0.2f)
                 2 -> starIn(lx, ly, 5, 0.45f, 0.3f)
                 else -> heartIn(lx, ly, 0.55f)
             }
@@ -977,7 +1025,7 @@ object BgStyles {
         }
         s("Color bars", CYCLE, 0xFFFF0000, 0xFF00FF00, 0xFF0000FF) { x, y, p, d, z -> floor(fr(x * 0.3f + p) * 6f) / 6f }
         s("Comic star", TWO, 0xFF00BBF9, 0xFFFEE440, W) { x, y, p, d, z ->
-            starIn(x * 0.25f, y * 0.25f, 12 + (d * 8f).toInt(), 0.6f + 0.1f * sin(T * p), 0.6f)
+            starIn(fitX(x * 0.25f), fitY(y * 0.25f), 12 + (d * 8f).toInt(), 0.6f + 0.1f * sin(T * p), 0.6f)
         }
         s("Neon sweep", GLOW, 0xFF0A001A, 0xFF00F0FF, W) { x, y, p, d, z ->
             max(exp(-di(y * 0.5f - p) * 20f), 0.25f * exp(-abs(fr(y * 2f) - 0.5f) * 30f))

@@ -332,11 +332,11 @@ class Gx(
     }
 
     /** The average color (alpha weighted) of the [s] × [s] block at ([x0], [y0]); alpha = coverage. */
-    fun blockAvg(src: IntArray, x0: Int, y0: Int, s: Int): Int {
+    fun blockAvg(src: IntArray, x0: Int, y0: Int, s: Int, high: Int = s): Int {
         var sa = 0f; var sr = 0f; var sg = 0f; var sb = 0f; var cnt = 0
-        val st = max(1, s / 6)
+        val st = max(1, s / 6); val su = max(1, high / 6)
         var yy = y0
-        while (yy < min(h, y0 + s)) {
+        while (yy < min(h, y0 + high)) {
             var xx = x0
             while (xx < min(w, x0 + s)) {
                 if (xx >= 0 && yy >= 0) {
@@ -346,7 +346,7 @@ class Gx(
                 cnt++
                 xx += st
             }
-            yy += st
+            yy += su
         }
         if (sa <= 0.5f || cnt == 0) return 0
         return (((sa / cnt).roundToInt().coerceIn(0, 255)) shl 24) or ((sr / sa).roundToInt().coerceIn(0, 255) shl 16) or

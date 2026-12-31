@@ -59,11 +59,11 @@ private fun Gx.tintCm(col: Int, k: Float): FloatArray {
     )
 }
 
-/** The average colors of the [s] px cells of [src] (cells across × down, row by row). */
-private fun Gx.cells(src: IntArray, s: Int): Triple<IntArray, Int, Int> {
-    val cw = ceil(w / s.toFloat()).toInt().coerceAtLeast(1); val chh = ceil(h / s.toFloat()).toInt().coerceAtLeast(1)
+/** The average colors of the [s] px cells of [src], [sy] px high (cells across × down, row by row). */
+private fun Gx.cells(src: IntArray, s: Int, sy: Int = s): Triple<IntArray, Int, Int> {
+    val cw = ceil(w / s.toFloat()).toInt().coerceAtLeast(1); val chh = ceil(h / sy.toFloat()).toInt().coerceAtLeast(1)
     val out = IntArray(cw * chh)
-    for (j in 0 until chh) for (i in 0 until cw) out[j * cw + i] = blockAvg(src, i * s, j * s, s)
+    for (j in 0 until chh) for (i in 0 until cw) out[j * cw + i] = blockAvg(src, i * s, j * sy, s, sy)
     return Triple(out, cw, chh)
 }
 
@@ -326,17 +326,19 @@ fun GenReg.fifthFx() {
     fx(
         EffectType.DOT_MATRIX, "Dot matrix", S, "A board of round dots: brighter = bigger, each in its own color (or one color).",
         listOf(size("Dot spacing", 0.3f), ch("look", "Dots", 0, "Own colors", "One color"), b("dark", "Dark board", true), ch("shape", "Shape", 0, "Round", "Square", "Diamond", "Hexagon", "Cross", "Ring", "Star", "Heart", "Triangle"),
-            f("dot", "Dot size", 0.4f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f"), b("stagger", "Staggered rows", false)),
+            f("dot", "Dot size", 0.4f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f"), b("stagger", "Staggered rows", false)) + com.subspace.stickerlab.data.ShapePicks.grid(),
         pass {
             val s = (3f + p("size") * 0.04f * u).toInt().coerceAtLeast(3); val one = i("look") == 1; val dk = i("dark") == 1
+            val sx = (s * p("gridX")).toInt().coerceAtLeast(3); val sy = (s * p("gridY")).toInt().coerceAtLeast(3)
             val dc = col("color"); val board = col("board"); val ds = p("dot"); val stag = i("stagger") == 1; val shape = i("shape")
             PassFn { src, dst ->
-                val (cellv, cw, _) = cells(src, s)
+                val (cellv, cw, _) = cells(src, sx, sy)
                 for (y in 0 until h) for (x in 0 until w) {
-                    val x1 = if (stag && (y / s) % 2 == 1) min(w - 1, x + s / 2) else x
-                    val v = cellv[(y / s) * cw + x1 / s]
+                    val x1 = if (stag && (y / sy) % 2 == 1) min(w - 1, x + sx / 2) else x
+                    val v = cellv[(y / sy) * cw + x1 / sx]
                     if (A(v) < 60) continue
-                    val lx = (x1 % s + 0.5f) / s - 0.5f; val ly = (y % s + 0.5f) / s - 0.5f
+                    // (as shares of the dots' own spacing, whatever the grid's)
+                    val lx = (x1 % sx + 0.5f - sx * 0.5f) / s; val ly = (y % sy + 0.5f - sy * 0.5f) / s
                     val rr = (0.08f + 0.42f * sqrt(lum(v))) * ds
                     val e = sm(0.06f, -0.06f, CellShapes.sdOf(shape, lx, ly, rr))
                     val dot = if (one) dc else withA(sat(v, 1.25f), 255)

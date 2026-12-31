@@ -419,8 +419,8 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         }
     }
 
-    override fun blocks(src: Layer, c: Canvas, block: Float) {
-        drawInPlace(src, GpuShaders.blocks(w, h, block, 0), c)
+    override fun blocks(src: Layer, c: Canvas, block: Float, high: Float) {
+        drawInPlace(src, GpuShaders.blocks(w, h, block, 0, high), c)
     }
 
     /** This frame's distance searches ([GpuDistance.pack]). */
@@ -680,8 +680,8 @@ half4 main(float2 p) {
     return half4(clamp(s, 0.0, 1.0) * c.a, c.a);
 }"""
 
-    fun blocks(w: Int, h: Int, block: Float, levels: Int): RuntimeShader {
-        val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / block).roundToInt())
+    fun blocks(w: Int, h: Int, block: Float, levels: Int, high: Float = block): RuntimeShader {
+        val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / high).roundToInt())
         return EdgeClamp.shader(BLOCKS).apply {
             setFloatUniform("size", w.toFloat(), h.toFloat())
             if (block > 0f) setFloatUniform("cell", w / sw.toFloat(), h / sh.toFloat()) else setFloatUniform("cell", 0f, 0f)

@@ -21,7 +21,7 @@ object ExtraSpecs {
         ParamSpec(key, label, 0f, o.size - 1f, 0f, ParamKind.CHOICE, o.toList(), visible = on, menu = o.size > 4)
     private fun b(key: String, label: String, on: On? = null) = ParamSpec(key, label, 0f, 1f, 0f, ParamKind.BOOL, visible = on)
     /** Any particle shape; option 0 = [none]. */
-    private fun shape(key: String, label: String, none: String, on: On? = null) = ParamSpec(key, label, 0f, 0f, 0f, ParamKind.CHOICE, listOf(none), visible = on, pick = ParamPick.SHAPE)
+    private fun shape(key: String, label: String, none: String, on: On? = null) = ParamSpec(key, label, 0f, 0f, 0f, ParamKind.CHOICE, listOf(none), visible = on, pick = ParamPick.SHAPE, wide = true)
     private fun col(key: String, label: String, v: Long) = ColorSpec(key, label, v.toInt())
     private fun over(key: String, v: Float = 0f): On = { k -> k(key) > v }
     private fun isOne(key: String, vararg of: Int): On = { k -> Math.round(k(key)) in of }
@@ -197,7 +197,7 @@ object ExtraSpecs {
     )
 
     /** The label of the pick of another element for [m]; null = it has no use for one now. */
-    fun link(m: Effect): String? = links[m.type]?.takeIf { m.type != LIGHTNING || m.i("path") == 5 } ?: simulated(m)
+    fun link(m: Effect): String? = links[m.type]?.takeIf { m.type != LIGHTNING || m.i("path") == 5 } ?: (if (ParamPick.byElement(m)) "The shape is" else null) ?: simulated(m)
 
     /** As [link], for the effects worked out from one moment to the next (ext/SimFx.kt). */
     private fun simulated(m: Effect): String? {

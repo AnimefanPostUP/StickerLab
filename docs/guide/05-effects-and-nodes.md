@@ -69,6 +69,13 @@ something of their own can also take a **Gradient** in place of their colors
 
 **Directions** are arrows; the last choice is a free angle.
 
+**Shapes and their grid.** The dots, hearts, stars, hexagons and tiles that patterns are made of (*Background*, *Pattern*, *Halftone*,
+*LED panel*, *Dot matrix*, the halftone border) can be any shape: under the choice of the shape are *Particle shapes*, *Particle
+trails* (the trail's outline) and *Element* (the outline of another element as it looks at that moment, picked under *Other
+element*). *Shape size* (*Dot size* in dot screens) is how big the shapes are, *Grid width* and *Grid height* how far apart they
+are across and down: each on its own, a shape stays as it is when its cells get wider. In a *Background*, *Shapes stretch with the
+grid* turns that off. A shape larger than its cell is cut off at the cell's edge there: make the grid larger as well.
+
 **Modes.** What an effect is built of (the LEDs of *LED panel*, the dots of *Halftone*…) is picked by pictures. Where a mode needs
 another element or a grab (*Mask*, *Grab write*, *Moved by*…), the mode is a list and what it uses is picked to its right.
 

@@ -78,6 +78,8 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - **Where:** everywhere, edge, middle, one side, bright or dark parts, one color, around a point
 - **When:** always, once, bursts, double beat, random moments, 8 steps
 - **Gradient** in place of an effect's colors
+- **Shapes of patterns**: a particle shape, a trail or another element as the shape of about 125 Backgrounds, of Pattern, Halftone, LED panel, Dot matrix and most
+  effects with a shape to choose; the shape's size and the grid's width and height set separately
 - **Gem sparkles** background with an amount and a shape (glint, star, rays, diamond, cut gem, round or any particle shape)
 - **Living backgrounds:** water, mist and stripes behind the scene that the elements' movement stirs
 - **Water glass / Water over what's behind:** bends what is behind an element (or a chosen element) like real water

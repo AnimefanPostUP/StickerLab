@@ -331,18 +331,19 @@ bool opf(float ix, float iy, float s) {
             color4("ink", g.col("ink")); color4("paper", g.col("paper"))
         },
         EffectType.DOT_MATRIX to Port("""
-    float s = A.x; if (C.y > 0.5 && mod(floor(y / s), 2.0) > 0.5) x = min(wh.x - 1.0, x + floor(s / 2.0));
-    float4 v = blockAvg(floor(x / s) * s, floor(y / s) * s, s);
+    float s = A.x; float2 g = C.zw; if (C.y > 0.5 && mod(floor(y / g.y), 2.0) > 0.5) x = min(wh.x - 1.0, x + floor(g.x / 2.0));
+    float4 v = blockAvg2(floor(x / g.x) * g.x, floor(y / g.y) * g.y, g.x, g.y);
     if (a8(v) < 60.0) return half4(0);
-    float lx = (mod(x, s) + 0.5) / s - 0.5; float ly = (mod(y, s) + 0.5) / s - 0.5;
+    float lx = (mod(x, g.x) + 0.5 - g.x * 0.5) / s; float ly = (mod(y, g.y) + 0.5 - g.y * 0.5) / s;
     float rr = (0.08 + 0.42 * sqrt(lum(v.rgb))) * C.x;
     float e = sm(0.06, -0.06, cellSdOf(A.w, lx, ly, rr));
     float4 dt = A.y > 0.5 ? B : float4(sat(v.rgb, 1.25), 1.0);
     if (A.z > 0.5) return o4(mix(board.rgb, dt.rgb, e), mix(board.a, dt.a, e));
     return o4(dt.rgb, floor(dt.a * 255.0 * clamp(e, 0.0, 1.0) + 0.5) / 255.0);""", CellShapes.AGSL_OF + "uniform float4 board;\n") { g ->
             ShapeField.setShape(this, com.subspace.stickerlab.data.ParamPick.of(g.p("shape")))
-            f4("A", (3f + g.p("size") * 0.04f * g.u).toInt().coerceAtLeast(3).toFloat(), b(g.i("look") == 1), b(g.i("dark") == 1), g.i("shape").toFloat())
-            f4("C", g.p("dot"), b(g.i("stagger") == 1))
+            val s = (3f + g.p("size") * 0.04f * g.u).toInt().coerceAtLeast(3)
+            f4("A", s.toFloat(), b(g.i("look") == 1), b(g.i("dark") == 1), g.i("shape").toFloat())
+            f4("C", g.p("dot"), b(g.i("stagger") == 1), (s * g.p("gridX")).toInt().coerceAtLeast(3).toFloat(), (s * g.p("gridY")).toInt().coerceAtLeast(3).toFloat())
             color4("B", g.col("color")); color4("board", g.col("board"))
         },
         EffectType.SPIN_BLUR to Port("""

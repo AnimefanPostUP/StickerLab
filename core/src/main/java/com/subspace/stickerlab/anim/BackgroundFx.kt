@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import com.subspace.stickerlab.data.EffectSpecs
 import com.subspace.stickerlab.data.ParamPick
+import com.subspace.stickerlab.data.ShapePicks
 import com.subspace.stickerlab.data.Effect
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -29,6 +30,10 @@ fun Effects.backgroundFx(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out 
     val trail = if (BgPicks.hasLines(style)) ParamPick.of(m.p("lineLook")) else null
     val wide = m.p("lineWide")
     val sparks = if (BgPicks.hasSparkles(style)) floatArrayOf(m.p("sparkAmount"), m.p("sparkShape")) else null
+    val grid = BgStyles.Grid(
+        m.p(ShapePicks.GRID_X).coerceAtLeast(0.05f), m.p(ShapePicks.GRID_Y).coerceAtLeast(0.05f),
+        if (BgPicks.hasDots(style)) m.p(ShapePicks.SHAPE_SIZE).coerceAtLeast(0.05f) else 1f, m.p("shapeFit") > 0.5f,
+    )
     // see-through where color 1 would be: color 2 fading out, so its edges get no other color
     val c1 = if (m.i("clear") == 1) m.c("c2") and 0xFFFFFF else m.c("c1")
     val fr = ctx.frame
@@ -44,7 +49,7 @@ fun Effects.backgroundFx(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out 
     // ported to the GPU: computed there for every pixel at full size, no picture made on the CPU
     val gpu = if (this is GpuEffects) GpuBgStyles.shader(
         m.i("style").coerceIn(0, BgStyles.size - 1), ctr.x, ctr.y, unit, ctx.t, m.i("speed"),
-        m.p("scale"), m.p("angle"), m.p("detail"), m.p("soft"), m.i("seed"), c1, m.c("c2"), m.c("c3"), shape, trail, wide, sparks,
+        m.p("scale"), m.p("angle"), m.p("detail"), m.p("soft"), m.i("seed"), c1, m.c("c2"), m.c("c3"), shape, trail, wide, sparks, grid,
     ) else null
     val cutout = m.i("cutout")
     // exact distortions: the pattern itself is the result, computed wherever later effects look
@@ -56,7 +61,7 @@ fun Effects.backgroundFx(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out 
     } else {
         val bmp = BgStyles.render(
             st, rw, rh, ctr.x * k, ctr.y * k, res, ctx.t, m.i("speed"),
-            m.p("scale"), m.p("angle"), m.p("detail"), m.p("soft"), m.i("seed"), c1, m.c("c2"), m.c("c3"), shape, trail, wide, sparks,
+            m.p("scale"), m.p("angle"), m.p("detail"), m.p("soft"), m.i("seed"), c1, m.c("c2"), m.c("c3"), shape, trail, wide, sparks, grid,
         )
         paint.reset(); paint.isFilterBitmap = true; paint.isAntiAlias = true
         c.drawBitmap(bmp, null, all, paint)

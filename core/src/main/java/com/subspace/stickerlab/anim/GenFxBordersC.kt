@@ -408,7 +408,7 @@ fun GenReg.borderFxC() {
             ang("angle", "Grid angle", 45f), f("backing", "Backing", 0f, 1f, 0.35f), seed(),
             ch("shape", "Dot shape", 0, "Round", "Squares", "Diamonds", "Line screen", "Rings"), f("fade", "Fade to accent", 0f, 1f, 0f),
             n("speed", "Drift", -8, 8, 0),
-        ),
+        ) + com.subspace.stickerlab.data.ShapePicks.grid(2f),
     ) { c, p, z ->
         val minD = min(frame.width(), frame.height())
         val fw = frame.width(); val fh = frame.height()
@@ -434,9 +434,11 @@ fun GenReg.borderFxC() {
         val toAccent = p("fade")
         val own = com.subspace.stickerlab.data.ParamPick.of(p("shape"))
         // drifting moves whole grid pitches per loop, along the grid
-        val off = if (sp == 0) 0f else fr(sp * t) * pit
+        val off = if (sp == 0) 0f else fr(sp * t) * pit * p("gridX")
         val diamond = Path()
-        var ga = if (off > 0f) -half - pit + off else -half
+        // (the dots keep their size)
+        val pa = pit * p("gridX"); val pb = pit * p("gridY")
+        var ga = if (off > 0f) -half - pa + off else -half
         while (ga <= half) {
             var gb = -half
             while (gb <= half) {
@@ -459,15 +461,15 @@ fun GenReg.borderFxC() {
                             when (shape) {
                                 1 -> c.drawRect(-r * 0.88f, -r * 0.88f, r * 0.88f, r * 0.88f, p)
                                 2 -> { diamond.reset(); diamond.moveTo(0f, -r * 1.25f); diamond.lineTo(r * 1.25f, 0f); diamond.lineTo(0f, r * 1.25f); diamond.lineTo(-r * 1.25f, 0f); diamond.close(); c.drawPath(diamond, p) }
-                                else -> { val hw = min(r * 0.75f, pit * 0.48f); c.drawRect(-pit * 0.52f, -hw, pit * 0.52f, hw, p) }
+                                else -> { val hw = min(r * 0.75f, pit * 0.48f); c.drawRect(-pa * 0.52f, -hw, pa * 0.52f, hw, p) }
                             }
                             c.restoreToCount(s)
                         }
                     }
                 }
-                gb += pit
+                gb += pb
             }
-            ga += pit
+            ga += pa
         }
     }
 

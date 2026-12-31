@@ -48,6 +48,17 @@ class ShapeEmitterTest {
         assertTrue("nothing faces up for 0 degrees around an odd angle, or it does: no crash", ps(system(ParticleSpecs.EMITTER_PICTURE, "skinWidth" to 0f)).size >= 0)
     }
 
+    /** The outline is a line, not the steps of the small copy's pixels, and as many are born everywhere along it. */
+    @Test fun noStepsOnTheSkin() {
+        // (without steps of its own)
+        val smooth = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888).also { android.graphics.Canvas(it).drawCircle(240f, 240f, 220f, android.graphics.Paint(1).apply { color = Color.RED }) }
+        val l = ps(system(ParticleSpecs.EMITTER_PICTURE, "emitFrom" to 1f, "count" to 3000f), EmitterPicture(smooth)); val r = l.map(::far)
+        assertTrue("${r.min()} ${r.max()}", r.max() - r.min() < 0.012f)
+        assertEquals(55f / 60f, r.average().toFloat(), 0.012f)
+        val eighth = IntArray(16); l.forEach { eighth[((kotlin.math.atan2(it.y, it.x) / 6.2831855f + 1f) * 16f + 0.5f).toInt() % 16]++ }
+        assertTrue(eighth.joinToString(), eighth.min() > l.size / 16 * 0.75f && eighth.max() < l.size / 16 * 1.25f)
+    }
+
     @Test fun straightOffTheSkin() {
         for (kind in listOf(ParticleSpecs.EMITTER_PICTURE, 2, 4)) {
             val at = ps(system(kind, "emitFrom" to 1f)).associateBy { it.index }
@@ -78,6 +89,20 @@ class ShapeEmitterTest {
         // (a star's corners of its box are empty)
         assertTrue(l.none { it.x > 0.35f * frame && it.y > 0.44f * frame })
         val map = EmitterMap.of(el, null)!!; assertTrue(map.skin(el, 100).size in 50..100)
+    }
+
+    /** For eyes: where they are born and which way they fly, everywhere on the shape and on its skin. */
+    @Test fun sheet() {
+        val dir = System.getenv("SHEET_DIR") ?: return
+        val names = listOf("Circle", "Star", "Heart", "Ring", "Triangle", "Snowflake", "Smoke puff", "Square")
+        val n = 300; val out = Bitmap.createBitmap(names.size * n, 3 * n, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(out); c.drawColor(Color.BLACK)
+        val p = android.graphics.Paint(1).apply { color = Color.WHITE }
+        names.forEachIndexed { x, nm -> for (row in 0..2) {
+            val set = listOf("count" to 1500f, "emitW" to 0.7f, "emitH" to 0.7f, "emitShape" to (ParamPick.BASE + ParticleSpecs.SHAPES.indexOf(nm)).toFloat()) + (if (row > 0) listOf("emitFrom" to 1f) else emptyList()) +
+                if (row == 2) listOf("speed" to 0.12f, "speedVar" to 0f, "dirSpace" to ParticleSpecs.SPACE_SKIN.toFloat()) else emptyList()
+            ParticleSystem(n.toFloat()).simulate(system(ParticleSpecs.EMITTER_SHAPE, *set.toTypedArray()), 0.5f).forEach { c.drawCircle(x * n + n / 2f + it.x, row * n + n / 2f + it.y, 0.8f, p) }
+        } }
+        java.io.File(dir, "emit.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test fun oldSystemsStay() {

@@ -22,6 +22,8 @@ data class ParamSpec(
     val format: String? = null,
     /** A choice that also takes any of the particles' shapes or trail textures (values from [ParamPick.BASE] on). */
     val pick: ParamPick? = null,
+    /** With [ParamPick.SHAPE]: also a trail texture's outline ([ParamPick.TRAILS]) or another element's ([ParamPick.ELEMENT]). */
+    val wide: Boolean = false,
     /** A choice shown as one row that opens a list, instead of a button for every option. */
     val menu: Boolean = false,
 ) {
@@ -988,13 +990,16 @@ object EffectSpecs {
                 ch("cutout", "Cut to a shape", 0, "No", "Circle", "Rounded square", "Star", "Heart", "Hexagon", "Particle shape", "Element", "Trail shape").copy(menu = true, visible = { false }),
                 hidden("cutTrail", 0f, 9999f, 0f, ParamKind.INT),
                 hidden("cutShape", 0f, 9999f, 6f, ParamKind.INT),
-                f("cutSize", "Shape size", 0.2f, 1.5f, 0.9f, TrackHint.WIDTH).copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
+                f("cutSize", "Size of the cut", 0.2f, 1.5f, 0.9f, TrackHint.WIDTH).copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
                 f("sparkAmount", "Amount of sparkles", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { com.subspace.stickerlab.anim.BgPicks.hasSparkles(it("style").toInt()) }),
                 ch("sparkShape", "Sparkle shape", 0, *com.subspace.stickerlab.anim.BgPicks.SPARKLES)
                     .copy(visible = { com.subspace.stickerlab.anim.BgPicks.hasSparkles(it("style").toInt()) && ParamPick.of(it("dotShape")) == null }),
                 *(ShapePicks.dots { com.subspace.stickerlab.anim.BgPicks.hasDots(it("style").toInt()) } +
+                    ShapePicks.size { com.subspace.stickerlab.anim.BgPicks.hasDots(it("style").toInt()) } +
+                    ShapePicks.grid(4f) { com.subspace.stickerlab.anim.BgPicks.hasGrid(it("style").toInt()) } +
+                    b("shapeFit", "Shapes stretch with the grid", false).copy(visible = { com.subspace.stickerlab.anim.BgPicks.hasDots(it("style").toInt()) && it(ShapePicks.GRID_X) != it(ShapePicks.GRID_Y) }) +
                     ShapePicks.lines { com.subspace.stickerlab.anim.BgPicks.hasLines(it("style").toInt()) }).toTypedArray(),
-                f("cutTurn", "Shape turn", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°").copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
+                f("cutTurn", "Turn of the cut", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°").copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
             ),
             listOf(col("c1", "Color 1", 0xFF1B1B3A), col("c2", "Color 2", 0xFFFF4D8D), col("c3", "Color 3", 0xFFFFFFFF)),
             blend = ModBlend.BEHIND, clip = true, anchorLabel = "Center",

@@ -101,7 +101,7 @@ private fun BgStyles.zigzags() {
         }
         1f - v
     }
-    s("Zigzag checker", TWO, BK, WH, WH) { x, y, p, d, z -> chk(x * 1.5f, y * 1.5f + (0.5f + d) * tri(x * 0.75f) + 2f * p) }
+    s("Zigzag checker", TWO, BK, WH, WH) { x, y, p, d, z -> chke(x * 1.5f, y * 1.5f + (0.5f + d) * tri(x * 0.75f) + 2f * p, chk(x * 1.5f, y * 1.5f + (0.5f + d) * tri(x * 0.75f) + 2f * p)) }
     s("Chevron rainbow", CYCLE, 0xFFFF006E, 0xFFFFBE0B, 0xFF3A86FF) { x, y, p, d, z -> fr(y * 0.4f + abs(fr(x * 0.5f) - 0.5f) * (0.6f + d) + p) }
     s("Stitches", TWO, 0xFFFFE5EC, 0xFFFB6F92, WH) { x, y, p, d, z ->
         lineC(y * 1.2f + 0.5f * tri(x * 2f), 0.03f + 0.04f * d, x * 2f) * ss(0.35f, 0.65f, sn(x * 4f - 4f * p))
@@ -136,11 +136,11 @@ private fun BgStyles.geometric() {
     }
     s("Diamond lattice", TWO, 0xFF14213D, 0xFFFCA311, WH) { x, y, p, d, z ->
         val lx = fr(x + p) - 0.5f; val ly = fr(y) - 0.5f
-        inside(abs(lx) + abs(ly), 0.2f + 0.25f * d)
+        inside(diaM(lx, ly, 0.2f + 0.25f * d), 0.2f + 0.25f * d)
     }
     s("Argyle", THREE, 0xFF22333B, 0xFFC6AC8F, 0xFFEAE0D5) { x, y, p, d, z ->
         val u = (x + y) * 0.9f; val w = (x - y) * 0.9f
-        val base = chk(u + 2f * p, w) * 0.6f
+        val base = chkde(u + 2f * p, w, chk(u + 2f * p, w)) * 0.6f
         max(base, max(lineC(u + 2f * p + 0.5f, 0.015f + 0.02f * d, w + 0.5f), lineC(w + 0.5f, 0.015f + 0.02f * d, u + 2f * p + 0.5f)))
     }
     s("Tumbling blocks", THREE, 0xFF2B2D42, 0xFF8D99AE, 0xFFEDF2F4) { x, y, p, d, z ->
@@ -158,11 +158,11 @@ private fun BgStyles.geometric() {
         val r = len(lx, ly)
         line(abs(r - (0.28f + 0.08f * d) * (0.75f + 0.25f * abs(cos(2f * atan2(ly, lx))))), 0.025f)
     }
-    s("Star tiles", TWO, 0xFF03045E, 0xFFFFD60A, WH) { x, y, p, d, z -> starIn(fr(x + p) - 0.5f, fr(y) - 0.5f, 5, 0.4f + 0.2f * d, 0.38f) }
+    s("Star tiles", TWO, 0xFF03045E, 0xFFFFD60A, WH) { x, y, p, d, z -> starIn(fitX(fr(x + p) - 0.5f), fitY(fr(y) - 0.5f), 5, 0.4f + 0.2f * d, 0.38f) }
     s("Swiss crosses", TWO, 0xFFD90429, WH, WH) { x, y, p, d, z ->
-        val lx = abs(fr(x + p) - 0.5f); val ly = abs(fr(y + p) - 0.5f)
+        val ux = fitX(fr(x + p) - 0.5f); val uy = fitY(fr(y + p) - 0.5f); val lx = abs(ux); val ly = abs(uy)
         val w = 0.07f + 0.06f * d
-        max(sharp(max(lx - w, ly - 0.25f)), sharp(max(ly - w, lx - 0.25f)))
+        sharp(shp(ux, uy, 0.13f + w, 0f, min(max(lx - w, ly - 0.25f), max(ly - w, lx - 0.25f))))
     }
     s("Truchet triangles", TWO, 0xFF2EC4B6, 0xFF011627, WH) { x, y, p, d, z ->
         val ix = floor(x).toInt(); val iy = floor(y).toInt()
@@ -174,9 +174,9 @@ private fun BgStyles.geometric() {
     s("Square tunnel", TWO, BK, WH, WH) { x, y, p, d, z -> sn(max(abs(x), abs(y)) * (1f + d) - p) }
     s("Diamond tunnel", CYCLE, 0xFF7209B7, 0xFF3A0CA3, 0xFF4CC9F0) { x, y, p, d, z -> fr((abs(x) + abs(y)) * (0.3f + 0.4f * d) - p) }
     s("Octagons", THREE, 0xFF1B263B, 0xFF778DA9, 0xFFE0E1DD) { x, y, p, d, z ->
-        val lx = abs(fr(x + p) - 0.5f); val ly = abs(fr(y) - 0.5f)
-        val oct = max(max(lx, ly), (lx + ly) * 0.7071f)
+        val ux = fitX(fr(x + p) - 0.5f); val uy = fitY(fr(y) - 0.5f); val lx = abs(ux); val ly = abs(uy)
         val r = 0.42f - 0.1f * d
+        val oct = shp(ux, uy, r * 0.9f, r, max(max(lx, ly), (lx + ly) * 0.7071f))
         0.5f * sharp(oct - r) + (1f - sharp(oct - r)) * sharp(oct - r - 0.04f)
     }
     s("Fish scales", TWO, 0xFF006D77, 0xFF83C5BE, WH) { x, y, p, d, z ->
@@ -191,12 +191,12 @@ private fun BgStyles.geometric() {
         fr((side + floor(fr(p) * 4f)) / 4f)
     }
     s("Spinning triangles", TWO, 0xFFFFCDB2, 0xFFE5989B, WH) { x, y, p, d, z ->
-        val lx = fr(x) - 0.5f; val ly = fr(y) - 0.5f
+        val lx = fitX(fr(x) - 0.5f); val ly = fitY(fr(y) - 0.5f)
         val a = T * p / 3f * (if (((floor(x) + floor(y)).toInt() and 1) == 0) 1f else -1f)
         polyIn(rx(lx, ly, a), ry(lx, ly, a), 3, 0.15f + 0.1f * d)
     }
     s("Turning tiles", TWO, 0xFF283D3B, 0xFFEDDDD4, WH) { x, y, p, d, z ->
-        val lx = fr(x) - 0.5f; val ly = fr(y) - 0.5f
+        val lx = fitX(fr(x) - 0.5f); val ly = fitY(fr(y) - 0.5f)
         val a = T * p / 4f * (if (((floor(x) + floor(y)).toInt() and 1) == 0) 1f else -1f)
         polyIn(rx(lx, ly, a), ry(lx, ly, a), 4, 0.2f + 0.12f * d)
     }
@@ -226,7 +226,7 @@ private fun BgStyles.opArt() {
     s("Bulge checker", TWO, BK, WH, WH) { x, y, p, d, z ->
         val r = len(x, y)
         val k = 1f - (0.3f + 0.4f * d) * exp(-r * r * 0.5f) * (0.6f + 0.4f * sin(T * p))
-        chk(x * k * 2f, y * k * 2f)
+        chke(x * k * 2f, y * k * 2f, chk(x * k * 2f, y * k * 2f))
     }
     s("Pinch grid", GLOW, 0xFF0B090A, 0xFFE5383B, WH) { x, y, p, d, z ->
         val r = len(x, y)
@@ -235,11 +235,11 @@ private fun BgStyles.opArt() {
     }
     s("Swaying checker", TWO, 0xFF240046, 0xFFFF9E00, WH) { x, y, p, d, z ->
         val a = sin(T * p) * (1f + 2f * d) * exp(-len(x, y) * 0.5f)
-        chk(rx(x, y, a) * 2f, ry(x, y, a) * 2f)
+        chke(rx(x, y, a) * 2f, ry(x, y, a) * 2f, chk(rx(x, y, a) * 2f, ry(x, y, a) * 2f))
     }
     s("Infinite tunnel", CYCLE, 0xFF3A0CA3, 0xFFF72585, 0xFF4CC9F0) { x, y, p, d, z -> fr((0.4f + 0.4f * d) / (len(x, y) + 0.05f) + p) }
     s("Checker vortex", TWO, BK, WH, WH) { x, y, p, d, z ->
-        chk(2f / (len(x, y) + 0.05f) + 2f * p, ang(x, y) * (8f + 8f * (d * 2f).roundToInt()))
+        chke(2f / (len(x, y) + 0.05f) + 2f * p, ang(x, y) * (8f + 8f * (d * 2f).roundToInt()), chk(2f / (len(x, y) + 0.05f) + 2f * p, ang(x, y) * (8f + 8f * (d * 2f).roundToInt())))
     }
     s("Café wall", THREE, BK, 0xFF808080, WH) { x, y, p, d, z ->
         val yy = y * 2f
@@ -279,7 +279,7 @@ private fun BgStyles.opArt() {
     }
     s("Pulse squares", TWO, BK, WH, WH) { x, y, p, d, z ->
         val k = 2f + (0.5f + d) * sin(T * (p + len(x, y) * 0.2f))
-        chk(x * k, y * k)
+        chke(x * k, y * k, chk(x * k, y * k))
     }
 }
 
@@ -417,7 +417,7 @@ private fun BgStyles.funny() {
         val xx = x * 1.2f
         val hh = h(floor(xx).toInt(), 8, z)
         val hop = abs(sin(PI * (p + hh)))
-        val lx = fr(xx) - 0.5f; val ly = fr(y * 1.2f) - 0.5f - (0.15f - hop * (0.3f + 0.15f * d))
+        val lx = fitX(fr(xx) - 0.5f); val ly = fitY(fr(y * 1.2f) - 0.5f - (0.15f - hop * (0.3f + 0.15f * d)))
         val a = T * p / 5f
         starIn(rx(lx, ly, a), ry(lx, ly, a), 5, 0.45f, 0.18f)
     }
@@ -556,15 +556,15 @@ private fun BgStyles.nature() {
         val ix = floor(xx).toInt(); val iy = floor(yy).toInt()
         val hh = ph(ix, iy, z, 3)
         val a = T * (hh + p * (if (hh > 0.5f) 1f else -1f))
-        val lx0 = fr(xx) - 0.5f + 0.15f * sin(T * (p + hh)); val ly0 = fr(yy) - 0.5f
-        inside(len(rx(lx0, ly0, a), ry(lx0, ly0, a) * 2.2f), 0.18f + 0.1f * d) * (if (hh > 0.5f) 1f else 0.5f)
+        val lx0 = fitX(fr(xx) - 0.5f + 0.15f * sin(T * (p + hh))); val ly0 = fitY(fr(yy) - 0.5f)
+        inside(shp(rx(lx0, ly0, a), ry(lx0, ly0, a), 0.18f + 0.1f * d, 0.18f + 0.1f * d, len(rx(lx0, ly0, a), ry(lx0, ly0, a) * 2.2f)), 0.18f + 0.1f * d) * (if (hh > 0.5f) 1f else 0.5f)
     }
     s("Daisies", THREE, 0xFF95D5B2, WH, 0xFFFFC300) { x, y, p, d, z ->
-        val lx = fr(x) - 0.5f; val ly = fr(y) - 0.5f
+        val lx = fitX(fr(x) - 0.5f); val ly = fitY(fr(y) - 0.5f)
         val r = len(lx, ly)
         val n = 6 + (d * 4f).roundToInt()
-        val petals = inside(r, 0.2f + 0.14f * abs(cos(PI * (ang(lx, ly) * n + p))))
-        max(petals * 0.5f, inside(r, 0.09f))
+        val petals = inside(shp(lx, ly, 0.32f, 0.2f + 0.14f * abs(cos(PI * (ang(lx, ly) * n + p))), r), 0.2f + 0.14f * abs(cos(PI * (ang(lx, ly) * n + p))))
+        max(petals * 0.5f, bare() * inside(r, 0.09f))
     }
     s("Tree rings", GRAD, 0xFF6F4518, 0xFFA47148, 0xFFE6CCB2) { x, y, p, d, z -> sn(len(x, y) * (1.5f + d) + fbm(x * 0.6f, y * 0.6f, z, 3) * 1.5f - p) }
     s("Swirled marble", GRAD, 0xFF2B2D42, 0xFF8D99AE, 0xFFEDF2F4) { x, y, p, d, z -> sn(x * 0.4f + y * 0.2f + flow(x * 0.5f, y * 0.5f, p, 0.5f, 0.3f, z, 5) * (2f + 2f * d)) }
@@ -618,9 +618,9 @@ private fun BgStyles.nature() {
         val xx = x * 1.6f; val yy = y * 1.6f - 2f * p
         val hh = ph(floor(xx).toInt(), floor(yy).toInt(), z, 2)
         if (hh < 0.5f - 0.4f * d) 0f else {
-            val lx = fr(xx) - 0.5f + 0.12f * sin(T * (p + hh)); val ly = fr(yy) - 0.5f
+            val lx = fitX(fr(xx) - 0.5f + 0.12f * sin(T * (p + hh))); val ly = fitY(fr(yy) - 0.5f)
             val r = len(lx, ly)
-            max(inside(r, 0.12f + 0.12f * abs(cos(PI * (ang(lx, ly) * 5f + p + hh)))) * 0.5f, inside(r, 0.05f))
+            max(inside(shp(lx, ly, 0.22f, 0.12f + 0.12f * abs(cos(PI * (ang(lx, ly) * 5f + p + hh))), r), 0.12f + 0.12f * abs(cos(PI * (ang(lx, ly) * 5f + p + hh)))) * 0.5f, bare() * inside(r, 0.05f))
         }
     }
     s("Waterfall", GRAD, 0xFF023E8A, 0xFF0096C7, WH) { x, y, p, d, z -> cl(con(flow(x * 3f, y * 0.25f, p, 0f, -3f, z, 3), 2f + 2f * d) * 0.9f + 0.1f * sn(x * 2f)) }
@@ -671,7 +671,7 @@ private fun BgStyles.tech() {
     }
     s("Hex network", GLOW, 0xFF03071E, 0xFF4361EE, 0xFFB5E2FA) { x, y, p, d, z ->
         val hm = hexM(x * 1.2f, y * 1.2f)
-        exp(-(0.5f - hm) * (30f - 15f * d)) * (0.4f + 0.6f * sn(p + hexId(x * 1.2f, y * 1.2f, z)).pow(4))
+        exp(-abs(0.5f - hm) * (30f - 15f * d)) * (0.4f + 0.6f * sn(p + hexId(x * 1.2f, y * 1.2f, z)).pow(4))
     }
     s("LED matrix", GLOW, 0xFF0A0A0A, 0xFFFF4D00, 0xFFFFE066) { x, y, p, d, z ->
         dotIn(x * 4f, y * 4f, 0.3f) * (0.15f + 0.85f * sn(x * 0.25f + y * 0.15f - p).pow(2 + (d * 4f).toInt()))
@@ -926,7 +926,7 @@ private fun BgStyles.party() {
     }
     s("Heartbeat", TWO, 0xFFFFCCD5, 0xFFC9184A, WH) { x, y, p, d, z ->
         val beat = 1f + 0.15f * max(0f, sin(T * p * 2f)).pow(8) * (1f + d)
-        heartIn((fr(x) - 0.5f) / beat, (fr(y) - 0.5f) / beat, 0.3f)
+        heartIn((fitX(fr(x) - 0.5f)) / beat, (fitY(fr(y) - 0.5f)) / beat, 0.3f)
     }
     s("Lanterns", GLOW, 0xFF0B0C10, 0xFFE85D04, 0xFFFFD166) { x, y, p, d, z ->
         val xx = x * 1.2f; val yy = y * 1.2f + 3f * p

@@ -34,12 +34,12 @@ float pfbm(float x, float y, float s) {
     return gnoise(x, y, s) * 0.57 + gnoise(x * 2.03, y * 2.03, s + 7.0) * 0.29 + gnoise(x * 4.1, y * 4.1, s + 13.0) * 0.14;
 }
 // average color (alpha weighted, straight) of the s x s block at (x0, y0); alpha = coverage
-float4 blockAvg(float x0, float y0, float s) {
-    float st = max(1.0, floor(s / 6.0));
-    float xe = min(wh.x, x0 + s); float ye = min(wh.y, y0 + s);
+float4 blockAvg2(float x0, float y0, float sw, float sh) {
+    float st = max(1.0, floor(sw / 6.0)); float su = max(1.0, floor(sh / 6.0));
+    float xe = min(wh.x, x0 + sw); float ye = min(wh.y, y0 + sh);
     float sa = 0.0; float3 sc = float3(0.0); float cnt = 0.0;
     for (int j = 0; j < 12; j++) {
-        float yy = y0 + float(j) * st;
+        float yy = y0 + float(j) * su;
         if (yy >= ye) break;
         for (int i = 0; i < 12; i++) {
             float xx = x0 + float(i) * st;
@@ -52,6 +52,7 @@ float4 blockAvg(float x0, float y0, float s) {
     if (sa * 255.0 <= 0.5 || cnt < 0.5) return float4(0.0);
     return float4(clamp(sc / sa, 0.0, 1.0), sa / cnt);
 }
+float4 blockAvg(float x0, float y0, float s) { return blockAvg2(x0, y0, s, s); }
 float lw(float x, float y) { float4 v = atc(x, y); return lum(v.rgb) * v.a; }
 float sobel(float x, float y) {
     float gx = lw(x + 1.0, y - 1.0) + 2.0 * lw(x + 1.0, y) + lw(x + 1.0, y + 1.0) - lw(x - 1.0, y - 1.0) - 2.0 * lw(x - 1.0, y) - lw(x - 1.0, y + 1.0);
