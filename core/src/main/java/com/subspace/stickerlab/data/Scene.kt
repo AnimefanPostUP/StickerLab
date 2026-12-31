@@ -598,6 +598,8 @@ data class Effect(
     val screen: Boolean? = null,
     /** Its render anchor: the step of the element's drawing it works at ([RenderSteps]); null = the element's. */
     val renderStep: RenderStep? = null,
+    /** What it draws is in the scene's depth picture (at its element's depth); off: that shows the element as if it were not there. */
+    val writesDepth: Boolean = true,
     /** Its things (stars, rocks, balloons) repeat over all the camera sees ([com.subspace.stickerlab.anim.SceneReach.hasElements]). */
     val repeat: Boolean = false,
     /** Node effect ([EffectType.NODE_FX]): its graph (null = [NodeDefaults.graph]); its values are in [params] / [colors]. */

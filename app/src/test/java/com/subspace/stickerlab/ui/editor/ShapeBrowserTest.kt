@@ -54,7 +54,7 @@ class ShapeBrowserTest : RealEditor() {
         click("Particle trails"); shot("trail-cats.png")
         click("Dashes")
         assertTrue(shown("Dashes & dots") && !shown("Soft line"))
-        click("All", 1)
+        find("All"); click("All", nodes().filter { text(it).startsWith("All") && !it.boundsInRoot.isEmpty }.indexOfLast { text(it) == "All" })
         // all of them, each category under its name (tiles far below the screen are made when scrolled to)
         assertTrue(shown("Soft line") && nodes().any { text(it) == "Brushes" }); shot("trail-all.png")
     }

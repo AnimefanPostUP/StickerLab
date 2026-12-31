@@ -57,7 +57,7 @@ class EffectMaskBoxesTest : MaskTab() {
                 Element(id = "s", name = "My star", kind = ElementKind.SHAPE),
                 Element(id = "r", name = "Top", kind = ElementKind.SHAPE, mods = listOf(Effect.create(EffectType.WAVE_GRADIENT).copy(id = "k"))),
             )))
-            val vm = model(); vm.select("r"); prefs.update { it.copy(panelHeightDp = 560) }; idle(20); settings(); shot("box-look.png")
+            val vm = model(); vm.select("r"); prefs.update { it.copy(panelHeightDp = 560) }; idle(20); settings(); shot("box-look.png"); click("Mix"); idle(20); click("Writes depth"); idle(5); assertTrue(!vm.ui.value.doc.element("r")!!.mods.single().writesDepth); shot("box-depth.png"); click("Writes depth")
             fun m() = vm.ui.value.doc.element("r")!!.mods.single()
             click("Mask", nodes().filter { text(it) == "Mask" }.withIndex().minBy { it.value.boundsInRoot.top }.index); idle(20); shot("box-mask.png"); click("Mask presets"); idle(5); shot("box-presets.png"); click("Close the mask presets")
             find("Strength"); find("Feather")

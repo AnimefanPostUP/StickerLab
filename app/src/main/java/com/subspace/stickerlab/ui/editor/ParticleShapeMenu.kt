@@ -217,6 +217,8 @@ internal fun rememberLookPage(pick: ParamPick, key: Any?, cur: Int?): LookPage {
             androidx.compose.runtime.snapshotFlow { page.nav.y[from]?.takeIf { page.scroll.maxValue in 1 until Int.MAX_VALUE } }.first { it != null }?.let { page.scroll.scrollTo(it.roundToInt()) }
         }
     }
+    // what is found starts at its top as well
+    LaunchedEffect(page, page.query) { if (page.query.isNotBlank()) page.scroll.scrollTo(0) }
     return page
 }
 

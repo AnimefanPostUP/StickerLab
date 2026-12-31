@@ -95,7 +95,7 @@ private val LINE = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
  * [repeat]: also the one for things that repeat past the frame (null = has none). Holding one tells what they mean ([onHelp]).
  */
 @Composable
-internal fun MixToggles(clip: Boolean, still: Boolean, repeat: Boolean?, onClip: (Boolean) -> Unit, onStill: (Boolean) -> Unit, onRepeat: (Boolean) -> Unit, onHelp: () -> Unit) {
+internal fun MixToggles(clip: Boolean, still: Boolean, repeat: Boolean?, depth: Boolean?, onClip: (Boolean) -> Unit, onStill: (Boolean) -> Unit, onRepeat: (Boolean) -> Unit, onDepth: (Boolean) -> Unit, onHelp: () -> Unit) {
     // the drawings show what is on now
     SquareToggle("Mask", "Mask", clip, onHelp, onClip) { ink ->
         // on: the shape stays, what is around it (orange stripes) is cut away; off: it covers everything
@@ -125,6 +125,13 @@ internal fun MixToggles(clip: Boolean, still: Boolean, repeat: Boolean?, onClip:
             drawRoundRect(ink, Offset(6.5f, 4f), Size(11f, 16f), androidx.compose.ui.geometry.CornerRadius(2f), style = Stroke(1.4f))
             drawCircle(ink, 2.6f, Offset(12f, 12f))
             for (x in listOf(2.5f, 21.5f)) if (repeat) drawCircle(ink, 2.2f, Offset(x, 12f)) else drawCircle(ink.copy(alpha = 0.45f), 1.8f, Offset(x, 12f), style = Stroke(0.9f))
+        }
+    }
+    if (depth != null) SquareToggle("Writes depth", "Depth", depth, onHelp, onDepth) { ink ->
+        // panes one behind the other, fainter the further away; off: crossed out
+        Pic(20) {
+            for (k in 2 downTo 0) drawRoundRect(ink.copy(alpha = if (depth) 1f - k * 0.3f else 0.4f), Offset(2f + k * 5f, 9f - k * 3.5f), Size(10f, 12f), androidx.compose.ui.geometry.CornerRadius(2f), style = if (k == 0 && depth) androidx.compose.ui.graphics.drawscope.Fill else Stroke(1.4f))
+            if (!depth) drawLine(ink, Offset(3f, 3f), Offset(21f, 21f), 2f, StrokeCap.Round)
         }
     }
 }

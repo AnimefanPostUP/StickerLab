@@ -102,7 +102,9 @@ fun GradientStopsEditor(
     var sel by rememberSaveable(key) { mutableIntStateOf(0) }
     if (sel >= stops.size) sel = stops.size - 1
     val cur by rememberUpdatedState(stops)
+    // (how near a finger has to be, and how wide the grip is drawn)
     val handleR = with(LocalDensity.current) { 9.dp.toPx() }
+    val gripR = with(LocalDensity.current) { 5.5.dp.toPx() }
     val outline = MaterialTheme.colorScheme.outline
     val accent = MaterialTheme.colorScheme.primary
     fun with(st: List<Gradients.Stop>) = st.take(Gradients.MAX_STOPS)
@@ -161,12 +163,12 @@ fun GradientStopsEditor(
                 stops.forEachIndexed { i, s ->
                     val x = s.pos * size.width
                     // a tall handle: a stem from the bar down to a long grip with the stop's color
-                    val top = barH + 7.dp.toPx()
+                    val top = barH + 4.dp.toPx()
                     val tall = size.height - top - 1.dp.toPx()
                     val color = if (i == sel) accent else Color.White
-                    drawLine(color, Offset(x, barH - 5.dp.toPx()), Offset(x, top), 3.dp.toPx())
-                    drawRoundRect(color, Offset(x - handleR, top), Size(handleR * 2, tall), androidx.compose.ui.geometry.CornerRadius(handleR))
-                    drawRoundRect(Color(s.color).copy(alpha = 1f), Offset(x - handleR * 0.68f, top + handleR * 0.32f), Size(handleR * 1.36f, tall - handleR * 0.64f), androidx.compose.ui.geometry.CornerRadius(handleR * 0.68f))
+                    drawLine(color, Offset(x, barH - 4.dp.toPx()), Offset(x, top), 2.dp.toPx())
+                    drawRoundRect(color, Offset(x - gripR, top), Size(gripR * 2, tall), androidx.compose.ui.geometry.CornerRadius(gripR))
+                    drawRoundRect(Color(s.color).copy(alpha = 1f), Offset(x - gripR * 0.68f, top + gripR * 0.32f), Size(gripR * 1.36f, tall - gripR * 0.64f), androidx.compose.ui.geometry.CornerRadius(gripR * 0.68f))
                 }
             }
         }
@@ -237,8 +239,8 @@ fun GradientStopsEditor(
 }
 
 /** The stop editor's gradient bar, and its whole height with the handles below. */
-private val GRADIENT_BAR = 31.dp
-private val GRADIENT_H = 80.dp
+private val GRADIENT_BAR = 24.dp
+private val GRADIENT_H = GRADIENT_BAR + 23.dp
 
 /** A small strip of [stops] (lists, chips). */
 @Composable

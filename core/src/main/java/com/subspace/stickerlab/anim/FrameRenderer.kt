@@ -2514,6 +2514,7 @@ class FrameRenderer(
             out += DrawItem(
                 st, alpha, if (whole) com.subspace.stickerlab.data.ElementBlend.NORMAL else ontoScene(st.el), seenFrom(v, view), settled = false,
                 ev = if (tl != ev.t) ev.sub(tl) else ev, t = tl,
+                depth = ev.depthShade(el),
                 room = if (wide == null || el.kind == ElementKind.BACKGROUND) v else Matrix(wide).apply { v?.let { preConcat(it) } },
             )
         }
@@ -2610,10 +2611,12 @@ class FrameRenderer(
         if (item.group != null) {
             if (below) trace.part(FrameTrace.Kind.CUT, st.el.id) { cutBelow(oc, ev, item, t, gpu) }
             // (its members by the scene as a whole: each knows its own time)
+            val plain = if (depthInto != null) DepthOut.without(st.el) else null
             trace.part(FrameTrace.Kind.GROUP, st.el.id, item.group.group.step, item.t, { trace?.put(it, item.blend.label, item.alpha / 255f) }) {
                 val (drawn, pad) = FramePerf.time("group ${st.el.name}") { drawGroup(ev, item, t, gpu) }
-                drawItem(oc, ev, item, drawn, pad, t, gpu)
+                drawItem(oc, ev, item, drawn, pad, t, gpu, deep = plain == null)
             }
+            if (plain != null) trace.part(FrameTrace.Kind.DEPTH, st.el.id) { onlyDepth(depthInto!!, ev, item, t, gpu) }
             return
         }
         if (below) trace.part(FrameTrace.Kind.CUT, st.el.id) { cutBelow(oc, ev, item, t, gpu); cutForLens(oc, ev, item, t, gpu) }
@@ -2630,16 +2633,54 @@ class FrameRenderer(
     /** [item], a single element, drawn and put into [oc]. */
     private fun drawAlone(oc: Canvas, ev: SceneEval, item: DrawItem, t: Float, gpu: Boolean, keep: Boolean) {
         val st = item.st
+        // (the depth picture without the effects that do not write there: drawn once more for it)
+        val plain = if (depthInto != null) DepthOut.without(st.el) else null
+        layerOf(ev, item, st, t, gpu, keep)?.let { (it, drawn, pad) -> drawItem(oc, ev, it, drawn, pad, t, gpu, deep = plain == null) } ?: if (plain == null) return else Unit
+        if (plain != null) FrameTrace.now.get().part(FrameTrace.Kind.DEPTH, st.el.id) { onlyDepth(depthInto!!, ev, item, t, gpu) }
+        depthInto?.let { depthOut(it, ev, item, t, gpu) }
+    }
+
+    /** The finished layer of [st] (the element of [item], or as it is drawn for something else), its room, and how it is put in. */
+    private fun layerOf(ev: SceneEval, item: DrawItem, st: ElementState, t: Float, gpu: Boolean, keep: Boolean): Triple<DrawItem, Layer, Float>? {
         val direct = filmedDirect(st, item.view)
         bgView = if (filmedWithRoom(st.el)) item.room ?: item.view else null
         bgViewParticles = st.el.kind == ElementKind.PARTICLES
         particleView = if (direct) item.view else null
-        val got = try { drawElement(ev, st, t, gpu, keep) } finally { bgView = null; particleView = null }
-        val (drawn, drawnPad) = got ?: return
+        val (drawn, pad) = (try { drawElement(ev, st, t, gpu, keep) } finally { bgView = null; particleView = null }) ?: return null
         // drawn through the camera already: put in as it is
-        if (direct) drawItem(oc, ev, DrawItem(st, item.alpha, item.blend, null, item.settled, item.ev, item.t, item.depth), drawn, drawnPad, t, gpu)
-        else drawItem(oc, ev, item, drawn, drawnPad, t, gpu)
-        depthInto?.let { depthOut(it, ev, item, t, gpu) }
+        return Triple(if (direct) DrawItem(st, item.alpha, item.blend, null, item.settled, item.ev, item.t, item.depth) else item, drawn, pad)
+    }
+
+    /**
+     * [item] drawn into the depth picture [dc] alone, without the effects that do not write there ([DepthOut.without]). Of a group
+     * whose effects are all like that, each member with its own depth, as if they were not drawn together.
+     */
+    private fun onlyDepth(dc: Canvas, ev0: SceneEval, item: DrawItem, t0: Float, gpu: Boolean) {
+        val ev = item.ev ?: ev0; val t = item.t ?: t0
+        val st = DepthOut.without(item.st.el)?.let(item.st::drawnAs) ?: item.st
+        val g = item.group
+        if (g == null) { layerOf(ev, item, st, t, gpu, false)?.let { (it, drawn, pad) -> putDepth(dc, it, drawn, pad) }; return }
+        if (st.el.mods.none { it.on }) {
+            val n = dc.save()
+            item.view?.let { dc.concat(it) }
+            g.items.forEach { onlyDepth(dc, ev, it, t, gpu) }
+            dc.restoreToCount(n)
+            return
+        }
+        val p = DrawItem(st, item.alpha, item.blend, item.view, item.settled, item.ev, item.t, item.depth, g, item.room)
+        val (drawn, pad) = drawGroup(ev, p, t, gpu)
+        putDepth(dc, p, drawn, pad)
+    }
+
+    /** [item]'s layer [drawn] filled with its depth, into the depth picture [dc]. */
+    private fun putDepth(dc: Canvas, item: DrawItem, drawn: Layer, drawnPad: Float) {
+        val st = item.st; val s = size.toFloat()
+        depthPaint.alpha = item.alpha
+        depthPaint.colorFilter = android.graphics.PorterDuffColorFilter(DepthPicture.gray(item.depth), PorterDuff.Mode.SRC_IN)
+        item.view?.let { dc.save(); dc.concat(it) }
+        drawn.draw(dc, st.wrapX - drawnPad, -drawnPad, depthPaint)
+        if (st.wrapX != 0f) drawn.draw(dc, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, depthPaint)
+        if (item.view != null) dc.restore()
     }
 
     /** What [item]'s Depth output nodes draw, into the depth picture [dc] over the element's own depth. */
@@ -2661,17 +2702,10 @@ class FrameRenderer(
     }
 
     /** [item]'s finished layer [drawn] (with [drawnPad] room) put into [oc]. */
-    private fun drawItem(oc: Canvas, ev: SceneEval, item: DrawItem, drawn: Layer, drawnPad: Float, t: Float, gpu: Boolean) {
+    private fun drawItem(oc: Canvas, ev: SceneEval, item: DrawItem, drawn: Layer, drawnPad: Float, t: Float, gpu: Boolean, deep: Boolean = true) {
         val st = item.st
         val s = size.toFloat()
-        depthInto?.let { dc ->
-            depthPaint.alpha = item.alpha
-            depthPaint.colorFilter = android.graphics.PorterDuffColorFilter(DepthPicture.gray(item.depth), PorterDuff.Mode.SRC_IN)
-            item.view?.let { dc.save(); dc.concat(it) }
-            drawn.draw(dc, st.wrapX - drawnPad, -drawnPad, depthPaint)
-            if (st.wrapX != 0f) drawn.draw(dc, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, depthPaint)
-            if (item.view != null) dc.restore()
-        }
+        if (deep) depthInto?.let { putDepth(it, item, drawn, drawnPad) }
         val screen = screenMods(st.el)
         if (screen.isNotEmpty()) { drawOnScreen(oc, ev, item, drawn, drawnPad, screen, t, gpu); return }
         layerPaint.alpha = item.alpha

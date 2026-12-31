@@ -806,10 +806,12 @@ internal fun EffectCard(
             )
             var mixInfo by remember { mutableStateOf(false) }
             val repeats = com.subspace.stickerlab.anim.SceneReach.hasElements(m.type) && !isCameraStatic(m, ui.doc.element(elId))
+            // (the camera's own effects, those on the screen and what is no picture never write there)
+            val deep = ui.doc.element(elId).let { el -> el != null && el.kind != ElementKind.CAMERA && !isCameraStatic(m, el) && m.type != com.subspace.stickerlab.data.EffectType.BEND }
             if (bubbles) ui.doc.element(elId).let { el ->
                 MixToggles(
-                    com.subspace.stickerlab.data.EffectMask.on(m), isCameraStatic(m, el), m.repeat.takeIf { repeats },
-                    { v -> set(com.subspace.stickerlab.data.EffectMask.with(m, v), false) }, { v -> set(withCameraStatic(m, el, v), false) }, { v -> set(m.copy(repeat = v), false) }, { mixInfo = true },
+                    com.subspace.stickerlab.data.EffectMask.on(m), isCameraStatic(m, el), m.repeat.takeIf { repeats }, m.writesDepth.takeIf { deep },
+                    { v -> set(com.subspace.stickerlab.data.EffectMask.with(m, v), false) }, { v -> set(withCameraStatic(m, el, v), false) }, { v -> set(m.copy(repeat = v), false) }, { v -> set(m.copy(writesDepth = v), false) }, { mixInfo = true },
                 )
             } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.weight(1f)) { CompactToggle("Mask", com.subspace.stickerlab.data.EffectMask.on(m)) { v -> set(com.subspace.stickerlab.data.EffectMask.with(m, v), false) } }
@@ -822,6 +824,7 @@ internal fun EffectCard(
             if (!bubbles && repeats) {
                 CompactToggle("Repeat elements", m.repeat) { v -> set(m.copy(repeat = v), false) }
             }
+            if (!bubbles && deep) CompactToggle("Writes depth", m.writesDepth) { v -> set(m.copy(writesDepth = v), false) }
             ui.doc.element(elId)?.let { owner -> RenderAnchorRow(owner, ui.doc, m) { st -> set(m.copy(renderStep = st), false) } }
             if (mixInfo) androidx.compose.material3.AlertDialog(
                 onDismissRequest = { mixInfo = false },
@@ -830,7 +833,8 @@ internal fun EffectCard(
                     Text(
                         "Mask: the effect shows only where the mask is. At first that is the element's own shape, so it does not spill past its edges. The Mask tab has more: the brightness of the picture so far, the effect before it, another layer…\n\n" +
                             "Camera static: the effect sits on the screen. The camera does not move, zoom or cut it.\n\n" +
-                            "Repeat elements: when the camera sees past the frame, the effect's things (stars, rocks, balloons) repeat there too.",
+                            "Repeat elements: when the camera sees past the frame, the effect's things (stars, rocks, balloons) repeat there too.\n\n" +
+                            "Writes depth: what the effect draws counts for effects that go by depth (focus blur, fog, Depth nodes). Off, they see the element as if this effect were not there: good for glows, smoke and light.",
                     )
                 },
                 confirmButton = { androidx.compose.material3.TextButton(onClick = { mixInfo = false }) { Text("OK") } },
