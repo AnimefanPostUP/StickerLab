@@ -742,6 +742,8 @@ data class AnimDoc(
     @kotlinx.serialization.Transient val solo: Set<String>? = null,
     /** Preview only (never saved): a bone system's pose from the live physics, instead of the solved one. */
     @kotlinx.serialization.Transient val livePose: LivePose? = null,
+    /** Preview only (never saved): the mask of this effect (element, effect) is shown in place of its element ([Masks.resolve]). */
+    @kotlinx.serialization.Transient val maskView: Pair<String, String>? = null,
 ) {
     /*
      * Lookups built once per document (on first use; a document never changes, an edit makes a

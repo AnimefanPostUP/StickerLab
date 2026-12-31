@@ -15,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,16 +74,35 @@ private fun spark(x: Float, y: Float, r: Float) = Path().apply {
     moveTo(x, y - r); lineTo(x + k, y - k); lineTo(x + r, y); lineTo(x + k, y + k); lineTo(x, y + r); lineTo(x - k, y + k); lineTo(x - r, y); lineTo(x - k, y - k); close()
 }
 
+/** One effect of three in a row, the Mask's place at the end or at the start: the one next to it. */
+private fun DrawScope.beside(ink: Color, after: Boolean) {
+    val x = if (after) 16f else 8f
+    drawPath(spark(x, 12f, 7.5f), ink)
+    drawLine(ink, Offset(if (after) 4f else 20f, 3f), Offset(if (after) 4f else 20f, 21f), 2f, StrokeCap.Round, alpha = FAINT + 0.2f)
+}
+
+/** What a Mask effect cuts: the effects in a row, the Mask between them as a line; what is solid is cut. */
+internal val CUTS_TILES: List<MaskPic> = listOf(
+    Triple(0, "All before", listOf(0, 1)), Triple(Masks.CUTS_EFFECT_BEFORE, "Before", listOf(1)), Triple(Masks.CUTS_EFFECT, "After", listOf(2)), Triple(Masks.CUTS_AFTER, "All after", listOf(2, 3)),
+).map { (source, short, cut) ->
+    MaskPic(source, short) { ink ->
+        drawLine(ink, Offset(12f, 3f), Offset(12f, 21f), 1.8f, StrokeCap.Round)
+        for ((k, x) in listOf(2.2f, 7.6f, 16.4f, 21.8f).withIndex()) if (k in cut) drawCircle(ink, 2.4f, Offset(x, 12f)) else drawCircle(ink, 1.8f, Offset(x, 12f), style = Stroke(1.1f), alpha = FAINT + 0.2f)
+    }
+}
+
+/** Five a row: of the element and its effects, of whole layers, the rest. */
 internal val MASK_TILES: List<MaskPic> = listOf(
     MaskPic(EffectMask.SO_FAR, "So far") { ink -> scale(0.82f, 0.82f, Offset(2f, 22f)) { drawPath(starPath(), ink) }; drawPath(spark(19f, 5f, 4.5f), ink) },
     MaskPic(EffectMask.ELEMENT, "Alone") { ink -> drawPath(starPath(), ink) },
-    MaskPic(EffectMask.EFFECT_BEFORE, "Before") { ink ->
-        drawPath(spark(8f, 12f, 8f), ink); drawPath(spark(19f, 12f, 4.5f), ink, style = Stroke(1.2f, join = StrokeJoin.Round), alpha = FAINT + 0.2f)
-    },
-    MaskPic(EffectMask.FIRST + Masks.FROM_EFFECT, "Effect") { ink -> drawPath(spark(9f, 14f, 8.5f), ink); drawPath(spark(19f, 6f, 4.5f), ink) },
-    MaskPic(EffectMask.FIRST + Masks.FROM_PICKED, "Layer") { ink -> plane(ink, 6f, false); plane(ink, 12f, true); plane(ink, 18f, false) },
+    MaskPic(EffectMask.EFFECT_BEFORE, "Fx before") { ink -> beside(ink, false) },
+    MaskPic(EffectMask.EFFECT_AFTER, "Fx after") { ink -> beside(ink, true) },
+    MaskPic(EffectMask.FIRST + Masks.FROM_EFFECT, "Pick fx") { ink -> drawPath(spark(9f, 14f, 8.5f), ink); drawPath(spark(19f, 6f, 4.5f), ink) },
     MaskPic(EffectMask.FIRST + Masks.FROM_BEHIND, "Behind") { ink -> card(ink, 8f, 3f, 14f, 13f, true); card(ink, 2f, 8f, 14f, 13f, false) },
-    MaskPic(EffectMask.FIRST + Masks.FROM_BELOW, "Below") { ink -> plane(ink, 5.5f, false); plane(ink, 13f, true); plane(ink, 18.5f, true) },
+    MaskPic(EffectMask.fromMasks(Masks.FROM_FRONT), "In front") { ink -> card(ink, 8f, 3f, 14f, 13f, false); card(ink, 2f, 8f, 14f, 13f, true) },
+    MaskPic(EffectMask.FIRST + Masks.FROM_BELOW, "All below") { ink -> plane(ink, 5.5f, false); plane(ink, 13f, true); plane(ink, 18.5f, true) },
+    MaskPic(EffectMask.fromMasks(Masks.FROM_ABOVE), "All above") { ink -> plane(ink, 5.5f, true); plane(ink, 11f, true); plane(ink, 18.5f, false) },
+    MaskPic(EffectMask.FIRST + Masks.FROM_PICKED, "Pick layer") { ink -> plane(ink, 6f, false); plane(ink, 12f, true); plane(ink, 18f, false) },
     MaskPic(EffectMask.FIRST + Masks.FROM_CHILDREN, "Children") { ink ->
         card(ink, 8f, 2f, 8f, 6f, false)
         drawPath(Path().apply { moveTo(12f, 8f); lineTo(12f, 12f); moveTo(6f, 15f); lineTo(6f, 12f); lineTo(18f, 12f); lineTo(18f, 15f) }, ink, style = THIN, alpha = FAINT + 0.2f)
@@ -102,7 +123,7 @@ internal val MASK_TILES: List<MaskPic> = listOf(
     },
 )
 
-/** One source: its picture over a short name; held, the property panel of [path]. */
+/** One source (or what is cut): its picture over a short name, [name] in full; held, the property panel of [path]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MaskTile(t: MaskPic, name: String, on: Boolean, modifier: Modifier, path: String, onPick: () -> Unit) {
@@ -111,7 +132,7 @@ internal fun MaskTile(t: MaskPic, name: String, on: Boolean, modifier: Modifier,
     Column(
         modifier.height(42.dp).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape)
             .combinedClickable(onLongClick = host?.let { { it.open(path) } }, onClick = onPick)
-            .semantics(mergeDescendants = true) { contentDescription = "Mask from: $name"; role = Role.RadioButton; selected = on },
+            .semantics(mergeDescendants = true) { contentDescription = name; role = Role.RadioButton; selected = on },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Pic(20) { t.draw(this, ink) }
@@ -140,6 +161,9 @@ private fun DrawScope.presetPic(name: String, ink: Color) {
         "Last effect" -> tile(EffectMask.EFFECT_BEFORE)
         "Around last" -> drawPath(without(spark(12f, 12f, 9f)), ink)
         "Layer behind" -> tile(EffectMask.FIRST + Masks.FROM_BEHIND)
+        "Next effect" -> tile(EffectMask.EFFECT_AFTER)
+        "In front" -> tile(EffectMask.fromMasks(Masks.FROM_FRONT))
+        "All above" -> tile(EffectMask.fromMasks(Masks.FROM_ABOVE))
         "All below" -> tile(EffectMask.FIRST + Masks.FROM_BELOW)
         "Children" -> tile(EffectMask.FIRST + Masks.FROM_CHILDREN)
         "Circle" -> drawCircle(ink, 9.5f, Offset(12f, 12f))
@@ -149,9 +173,12 @@ private fun DrawScope.presetPic(name: String, ink: Color) {
     }
 }
 
-/** On top of a mask's settings: copy them, paste them onto this one ([set]), or take a preset (shown in the bar's place below it while open). */
+/**
+ * On top of a mask's settings: copy them, paste them onto this one ([set]), take a preset (shown in the bar's place below it while open), or
+ * have the preview show the mask itself ([view], [onView]).
+ */
 @Composable
-internal fun MaskBar(m: Effect, elId: String, set: (Effect) -> Unit) {
+internal fun MaskBar(m: Effect, elId: String, view: Boolean, onView: () -> Unit, set: (Effect) -> Unit) {
     val c = MaterialTheme.colorScheme
     var presets by remember(m.id) { mutableStateOf(false) }
     val now = MaskSetup.of(m)
@@ -172,10 +199,11 @@ internal fun MaskBar(m: Effect, elId: String, set: (Effect) -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             // (lit: what is copied is what it is set to)
             button("Copy", "Copy the mask", Icons.Filled.ContentCopy, copied == now, true, Modifier.weight(1f)) { MaskClipboard.copied = now }
-            button("Paste", "Paste the mask", Icons.Filled.ContentPaste, false, copied != null && copied != now && copied.fits(m), Modifier.weight(1f)) { MaskClipboard.copied?.let { set(it.on(m, elId)) } }
+            button("Paste", "Paste the mask", Icons.Filled.ContentPaste, false, copied != null && copied != now, Modifier.weight(1f)) { MaskClipboard.copied?.let { set(it.on(m, elId)) } }
             button("Presets", if (presets) "Close the mask presets" else "Mask presets", Icons.Filled.Style, presets, true, Modifier.weight(1f)) { presets = !presets }
+            button("Show", if (view) "Show the scene again" else "Show the mask in the preview", if (view) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, view, true, Modifier.weight(1f), onView)
         }
-        if (presets) MaskSetup.PRESETS.filter { it.second.fits(m) }.chunked(5).forEach { row ->
+        if (presets) MaskSetup.PRESETS.chunked(5).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEach { (name, p) ->
                     val on = p == now; val shape = RoundedCornerShape(8.dp); val ink = if (on) c.onPrimary else c.onSurfaceVariant

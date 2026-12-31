@@ -121,4 +121,73 @@ class MaskFxTest {
         // no effect picked: nothing is cut
         assertEquals(Color.GREEN, draw(doc(red(m.copy(text = ""), green))).getPixel(4, 48))
     }
+
+    private fun Bitmap.is_(x: Int, c: Int) = getPixel(x, 48) == c
+
+    /** The layer in front, all above, and what the element shows itself as the mask. */
+    @Test fun layersInFrontAndItself() {
+        val front = doc(red(mask(Masks.FROM_FRONT)), star("a", 0.25f), star("b", 0.75f))
+        draw(front).let { assertTrue(it.isRed(24) && it.a(72) > 200 && !it.isRed(72)); assertEquals(0, it.a(48)) }
+        assertEquals(setOf("a"), Masks.hidden(front))
+        val above = doc(star("c", 0.5f), red(mask(Masks.FROM_ABOVE)), star("a", 0.25f), star("b", 0.75f))
+        assertEquals(listOf("a", "b"), Masks.layers(above, Masks.ABOVE, "r")!!.map { it.id })
+        assertEquals(listOf("a"), Masks.layers(above, Masks.FRONT, "r")!!.map { it.id })
+        // by brightness of its own picture; nothing in front: whole
+        assertTrue(draw(doc(red(mask(Masks.FROM_SELF, "by" to 2f)))).isRed(48)); assertEquals(0, draw(doc(red(mask(Masks.FROM_SELF, "by" to 3f)))).a(48))
+        assertTrue(draw(doc(star("a", 0.25f), red(mask(Masks.FROM_FRONT)))).isRed(48))
+    }
+
+    /** The effect before or after the Mask as what it is cut to, and as what is cut. */
+    @Test fun effectsBeforeAndAfter() {
+        val circle = flat(Color.WHITE, "shape").copy(blend = ModBlend.OVER, params = mapOf("speed" to 0f, "cutout" to 1f, "cutSize" to 0.5f))
+        // as the mask of the element, not drawn itself
+        draw(doc(red(circle, mask(Masks.FROM_EFFECT_BEFORE)))).let { assertTrue(it.isRed(48)); assertEquals(0, it.a(4)) }
+        draw(doc(red(mask(Masks.FROM_EFFECT_AFTER), circle))).let { assertTrue(it.isRed(48)); assertEquals(0, it.a(4)) }
+        // none there: nothing is cut
+        assertTrue(draw(doc(red(mask(Masks.FROM_EFFECT_AFTER)))).isRed(4))
+        // only the effect before the Mask is cut
+        val green = flat(Color.GREEN, "g").copy(blend = ModBlend.OVER)
+        val b = draw(doc(star("s", 0.25f), red(green, mask(Masks.FROM_BEHIND, Masks.CUTS to 3f))))
+        assertTrue(b.is_(24, Color.GREEN) && b.isRed(72))
+        // the element alone: what the effects drew does not count
+        // (a yellow star has little blue, so little of the white over it stays)
+        val white = flat(Color.WHITE, "w").copy(blend = ModBlend.OVER)
+        assertTrue(draw(doc(star("r", 0.5f, mods = listOf(white, mask(Masks.FROM_ALONE, "by" to 2f))))).is_(48, Color.WHITE))
+        assertTrue(draw(doc(star("r", 0.5f, mods = listOf(white, mask(Masks.FROM_ALONE, "by" to 4f))))).a(48) in 40..80)
+        // (a Panel's first Backgrounds are its picture)
+        assertTrue(draw(doc(red(green, mask(Masks.FROM_ALONE, "by" to 3f)))).is_(48, Color.GREEN))
+        assertEquals(0, draw(doc(red(green, mask(Masks.FROM_ALONE, "by" to 2f)))).a(48))
+        // an effect's own mask: by the one after it
+        val own = green.copy(clip = true, params = green.params + (EffectMask.SOURCE to EffectMask.EFFECT_AFTER.toFloat()) + (EffectMask.key(Masks.HIDE) to 1f))
+        draw(doc(red(own, circle))).let { assertTrue(it.is_(48, Color.GREEN) && it.isRed(4)) }
+    }
+
+    /** The two lists of sources are the same ones in another order. */
+    @Test fun sourcesOfBoth() {
+        val all = Masks.spec.param(Masks.SOURCE)!!.options
+        for (i in all.indices) { assertEquals(i, EffectMask.toMasks(EffectMask.fromMasks(i))); assertEquals(all[i], EffectMask.param(EffectMask.SOURCE)!!.options[EffectMask.fromMasks(i)]) }
+        // (saved numbers)
+        assertEquals(listOf("Element so far", "Element alone", "Effect before it", "Layer behind", "Children", "All below", "Pick a layer", "Grab write", "Buffer", "Particle shape", "Trail", "An effect"), EffectMask.param(EffectMask.SOURCE)!!.options.take(12))
+    }
+
+    /** The mask by itself: white where it keeps, black everywhere else. */
+    @Test fun theMaskAsAPicture() {
+        fun view(d: AnimDoc, id: String = "k") = draw(d.copy(maskView = "r" to id, solo = setOf("r")))
+        fun check(name: String, b: Bitmap, white: List<Int>, black: List<Int>) { white.forEach { assertTrue("$name $it ${Integer.toHexString(b.getPixel(it, 48))}", b.is_(it, Color.WHITE)) }; black.forEach { assertTrue("$name $it ${Integer.toHexString(b.getPixel(it, 48))}", b.is_(it, Color.BLACK)) } }
+        val green = flat(Color.GREEN, "g").copy(blend = ModBlend.OVER)
+        val circle = flat(Color.WHITE, "shape").copy(blend = ModBlend.OVER, params = mapOf("speed" to 0f, "cutout" to 1f, "cutSize" to 0.5f))
+        for (cuts in 0..3) check("cuts $cuts", view(doc(star("s", 0.25f), red(mask(Masks.FROM_BEHIND, Masks.CUTS to cuts.toFloat()), green))), listOf(24), listOf(48, 72))
+        check("outside", view(doc(star("s", 0.25f), red(mask(Masks.FROM_BEHIND, "keep" to 1f), green))), listOf(48, 72), listOf(24))
+        check("effect after", view(doc(red(mask(Masks.FROM_EFFECT_AFTER, Masks.HIDE to 0f), circle, green))), listOf(48), listOf(4))
+        check("effect before", view(doc(red(green, circle, mask(Masks.FROM_EFFECT_BEFORE)))), listOf(48), listOf(4))
+        // an effect's own; of an element that is not the whole frame, faint and off
+        val own = green.copy(clip = true)
+        val small = star("r", 0.25f, mods = listOf(own)).let { it.copy(transform = it.transform.copy(opacity = 0.3f)) }
+        check("its shape", view(doc(small), "g"), listOf(24), listOf(48, 72))
+        check("picked", view(doc(star("s", 0.75f), red(own.copy(maskElement = "s", params = own.params + (EffectMask.SOURCE to 6f)))), "g"), listOf(72), listOf(24, 48))
+        check("nothing there", view(doc(red(mask(Masks.FROM_FRONT)))), listOf(4, 48), emptyList())
+        // the camera's
+        val cam = doc(star("s", 0.25f)).let { it.copy(camera = it.camera.copy(mods = listOf(mask(Masks.FROM_SELF)))) }
+        check("camera", draw(cam.copy(maskView = cam.camera.id to "k")), listOf(24), listOf(48, 72))
+    }
 }

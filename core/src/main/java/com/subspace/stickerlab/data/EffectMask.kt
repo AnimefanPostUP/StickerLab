@@ -15,8 +15,16 @@ object EffectMask {
     const val ELEMENT = 1
     /** What the effect before this one draws. */
     const val EFFECT_BEFORE = 2
-    /** From here on: the sources of [Masks], in their order. */
+    /** From here on: the first sources of [Masks] (up to an effect), in their order. */
     const val FIRST = 3
+    /** What the effect after this one draws. */
+    const val EFFECT_AFTER = 14
+
+    /** The [Masks] source behind each of these. */
+    private val SOURCES = listOf(Masks.FROM_SELF, Masks.FROM_ALONE, Masks.FROM_EFFECT_BEFORE) + (0..Masks.FROM_EFFECT) + listOf(Masks.FROM_FRONT, Masks.FROM_ABOVE, Masks.FROM_EFFECT_AFTER)
+    /** Source [own] of an effect's mask as one of [Masks], and back. */
+    fun toMasks(own: Int): Int = SOURCES[own.coerceIn(0, SOURCES.size - 1)]
+    fun fromMasks(source: Int): Int = SOURCES.indexOf(source).coerceAtLeast(0)
 
     private const val PRE = "@mask"
     /** The Mask effect's setting behind [key]. */
@@ -47,17 +55,15 @@ object EffectMask {
     val params: List<ParamSpec> by lazy {
         fun shown(key: String): ((String) -> Float) -> Boolean {
             val was = Masks.spec.param(key)!!.visible
-            return { k -> was == null || was { s -> if (s == Masks.SOURCE) (k(SOURCE) - FIRST).let { if (it < 0f) Masks.FROM_EFFECT.toFloat() else it } else k(of(s)) } }
+            return { k -> was == null || was { s -> if (s == Masks.SOURCE) toMasks(Math.round(k(SOURCE))).toFloat() else k(of(s)) } }
         }
-        listOf(ParamSpec(SOURCE, "Mask from", 0f, FIRST + 8f, 0f, ParamKind.CHOICE, listOf("Element so far", "Element alone", "Effect before it") + Masks.spec.param(Masks.SOURCE)!!.options, menu = true)) +
+        listOf(ParamSpec(SOURCE, "Mask from", 0f, SOURCES.size - 1f, 0f, ParamKind.CHOICE, SOURCES.map { Masks.spec.param(Masks.SOURCE)!!.options[it] }, menu = true)) +
             Masks.spec.params.filter { it.key != Masks.SOURCE && it.key != Masks.CUTS }.map { p ->
                 p.copy(
                     key = of(p.key), default = if (p.key == Masks.HIDE) 0f else p.default,
                     visible = when (p.key) {
-                        Masks.HIDE -> { k -> k(SOURCE) >= FIRST && shown(p.key)(k) }
-                        "place" -> { k -> k(SOURCE) >= FIRST && shown(p.key)(k) }
-                        // (what an effect draws is not blurred, [Masks.nodes])
-                        "feather" -> { k -> Math.round(k(SOURCE)).let { it != EFFECT_BEFORE && it - FIRST !in listOf(Masks.FROM_EFFECT, Masks.FROM_SHAPE, Masks.FROM_TRAIL) } }
+                        // (the effect before is always drawn, too)
+                        Masks.HIDE -> { k -> Math.round(k(SOURCE)) != EFFECT_BEFORE && shown(p.key)(k) }
                         else -> shown(p.key)
                     },
                 )
@@ -78,7 +84,7 @@ object EffectMask {
         return m.copy(
             type = EffectType.MASK, colors = emptyMap(), text = m.maskText, cutElement = m.maskElement, opacity = 1f, blend = ModBlend.REPLACE, clip = false,
             timing = TimeCurve(), offset = 0f, gradientVar = null, graph = null, shader = null, anchor = AnchorRef(),
-            params = Masks.spec.params.associate { p -> p.key to if (p.key == Masks.SOURCE) (if (at < FIRST) Masks.FROM_EFFECT else at - FIRST).toFloat() else if (p.key == Masks.CUTS) 0f else m.p(of(p.key)) },
+            params = Masks.spec.params.associate { p -> p.key to if (p.key == Masks.SOURCE) toMasks(at).toFloat() else if (p.key == Masks.CUTS) 0f else m.p(of(p.key)) },
         )
     }
 
@@ -88,26 +94,45 @@ object EffectMask {
         params = m.params + mask.params.filterKeys { it != Masks.CUTS && it != Masks.SOURCE && it in Masks.spec.params.map { p -> p.key } }.mapKeys { of(it.key) },
     )
 
+    /** What [m] draws can be the mask of the effect beside it. */
+    fun canBe(m: Effect) = m.on && m.opacity > 0f && offered(m)
+
+    /** A Mask effect whose source goes by where it stands on its element. */
+    private fun placed(m: Effect) = m.type == EffectType.MASK && m.i(Masks.SOURCE).let { it == Masks.FROM_EFFECT_BEFORE || it == Masks.FROM_EFFECT_AFTER || it == Masks.FROM_ALONE }
+
+    /** [m] is another effect, or several, as it is drawn ([spread]). */
+    fun works(m: Effect) = used(m) || placed(m)
+
     /** [doc] with the mask of every effect that has one as a Mask effect of its own in front of it. */
     fun spread(doc: AnimDoc): AnimDoc {
-        if (doc.elements.none { e -> e.mods.any(::used) } && doc.camera.mods.none(::used)) return doc
+        if (doc.elements.none { e -> e.mods.any(::works) } && doc.camera.mods.none(::works)) return doc
         return doc.copy(elements = doc.elements.map(::spread), camera = spread(doc.camera))
     }
 
     private fun spread(e: Element): Element {
-        if (e.mods.none(::used)) return e
+        if (e.mods.none(::works)) return e
+        fun beside(k: Int, after: Boolean) = (if (after) e.mods.drop(k + 1).firstOrNull(::canBe) else e.mods.take(k).lastOrNull(::canBe))?.let { Props.mod(e.id, it.id) } ?: ""
+        /** [mask], at place [k], with what stands beside it or the element alone as its source. */
+        fun sourced(mask: Effect, k: Int): Effect {
+            fun from(source: Int, text: String) = mask.copy(text = text, params = mask.params + (Masks.SOURCE to source.toFloat()))
+            return when (mask.i(Masks.SOURCE)) {
+                Masks.FROM_EFFECT_BEFORE -> from(Masks.FROM_EFFECT, beside(k, false))
+                Masks.FROM_EFFECT_AFTER -> from(Masks.FROM_EFFECT, beside(k, true))
+                Masks.FROM_ALONE -> from(Masks.FROM_GRAB, OWN)
+                else -> mask
+            }
+        }
         val out = ArrayList<Effect>()
         var alone = false
         for ((k, m) in e.mods.withIndex()) {
+            if (placed(m)) { if (m.i(Masks.SOURCE) == Masks.FROM_ALONE) alone = true; out += sourced(m, k); continue }
             if (!used(m)) { out += m; continue }
             // (both at the place and step the effect would have had)
             val screen = ScreenDefault.on(m, e); val step = RenderSteps.of(e, m)
             var mask = asMask(m).copy(id = m.id + MARK, screen = screen, renderStep = step).let { it.copy(params = it.params + (Masks.CUTS to Masks.CUTS_EFFECT.toFloat())) }
-            when (m.i(SOURCE)) {
-                SO_FAR -> mask = mask.copy(params = mask.params + (Masks.SOURCE to Masks.FROM_SELF.toFloat()))
-                ELEMENT -> { alone = true; mask = mask.copy(text = OWN, params = mask.params + (Masks.SOURCE to Masks.FROM_GRAB.toFloat())) }
-                EFFECT_BEFORE -> mask = mask.copy(text = e.mods.subList(0, k).lastOrNull { it.on && it.opacity > 0f && offered(it) }?.let { Props.mod(e.id, it.id) } ?: "", params = mask.params + (Masks.SOURCE to Masks.FROM_EFFECT.toFloat()) + (Masks.HIDE to 0f))
-            }
+            if (m.i(SOURCE) == ELEMENT) alone = true
+            if (m.i(SOURCE) == EFFECT_BEFORE) mask = mask.copy(params = mask.params + (Masks.HIDE to 0f))
+            mask = sourced(mask, k)
             out += mask; out += m.copy(clip = false, screen = screen, renderStep = step)
         }
         if (alone) {

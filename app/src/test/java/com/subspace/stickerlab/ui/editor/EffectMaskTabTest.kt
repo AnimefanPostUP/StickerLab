@@ -50,6 +50,8 @@ class EffectMaskTabTest : MaskTab() {
 @RunWith(RobolectricTestRunner::class)
 @org.robolectric.annotation.Config(sdk = [35], qualifiers = "w411dp-h892dp-port-night-mdpi", application = android.app.Application::class)
 class EffectMaskBoxesTest : MaskTab() {
+    private fun described(n: androidx.compose.ui.semantics.SemanticsNode, what: String) = n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { emptyList() }.any { it == what }
+
     @Test fun asBoxes() {
         com.subspace.stickerlab.ui.common.SliderLook.bubbles = true
         try {
@@ -69,6 +71,19 @@ class EffectMaskBoxesTest : MaskTab() {
                 if (nodes().none { text(it) == "Look" }) settings()
                 shot("box-new$i.png")
             }
+            // the Mask effect: the same as its first tab, with what it cuts
+            vm.edit { d -> d.updateElement("r") { e -> e.copy(mods = listOf(Effect.create(EffectType.WAVE_GRADIENT).copy(id = "a"), Effect.create(EffectType.MASK).copy(id = "k"))) } }; idle(20)
+            fun k() = vm.ui.value.doc.element("r")!!.mods.last()
+            settings(); if (nodes().none { described(it, "Mask from: Layer behind") }) click("Open the settings"); idle(20)
+            find("My star"); shot("box-effect.png")
+            click("Mask from: Effect before it"); idle(10); assertEquals(Masks.FROM_EFFECT_BEFORE, k().i(Masks.SOURCE)); shot("box-effect2.png")
+            click("Mask from: Layer in front"); idle(10); assertEquals(Masks.FROM_FRONT, k().i(Masks.SOURCE)); find("There is no layer in front of it: nothing is cut")
+            click("Cuts: Effect before"); idle(10); assertEquals(Masks.CUTS_EFFECT_BEFORE, k().i(Masks.CUTS))
+            click("Mask presets"); idle(5); click("Mask preset: Bright parts"); assertEquals(MaskSetup.PRESETS.toMap()["Bright parts"], MaskSetup.of(k())); assertEquals(Masks.CUTS_EFFECT_BEFORE, k().i(Masks.CUTS)); click("Close the mask presets"); idle(5)
+            // the mask in the preview, and back
+            click("Show the mask in the preview"); idle(20); assertEquals("r" to "k", vm.previewDoc(vm.ui.value).maskView); assertEquals(null, vm.ui.value.doc.maskView); shot("box-show.png")
+            click("The preview shows a mask: back to the scene"); idle(10); assertEquals(null, vm.previewDoc(vm.ui.value).maskView)
+            click("Show the mask in the preview"); idle(5); vm.select("s"); idle(10); assertEquals(null, vm.ui.value.maskView)
         } finally { com.subspace.stickerlab.ui.common.SliderLook.bubbles = false }
     }
 }

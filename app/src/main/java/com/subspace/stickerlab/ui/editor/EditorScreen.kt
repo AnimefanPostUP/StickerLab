@@ -4,6 +4,7 @@ import com.subspace.stickerlab.ui.home.SettingsHeader
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.zIndex
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.UnfoldMore
@@ -736,7 +737,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     }
                     val side = prefs.previewToolsSide
                     // ViewButtons, top right of the preview
+                    val masked = vm.maskShown(ui) != null
+                    LaunchedEffect(masked, ui.maskView) { if (!masked) vm.hideMask() }
                     val previewViewButtons: @Composable () -> Unit = {
+                        if (masked) ViewButton(Icons.Filled.ContentCut, "The preview shows a mask: back to the scene", true, onClick = { vm.hideMask() }, narrow = side)
                         if (!previewView.isDefault) {
                             ViewButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() }, narrow = side)
                         }

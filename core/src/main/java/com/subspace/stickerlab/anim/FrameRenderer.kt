@@ -1287,7 +1287,7 @@ class FrameRenderer(
     }
 
     /** The camera's effects, if they apply (as at [t]: the scene's evaluation there, which drawing it uses again). */
-    private fun cameraFx(src: ImageSource, doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (!doc.moves) doc.camera else evalAt(doc, src, t).doc.camera).let { cam ->
+    private fun cameraFx(src: ImageSource, doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (!doc.moves && !com.subspace.stickerlab.data.Masks.onCamera(doc)) doc.camera else evalAt(doc, src, t).doc.camera).let { cam ->
         if (!cameraFx || !cam.visible) emptyList() else com.subspace.stickerlab.data.Masks.paired(listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on && cam.fxOn && !CameraMoves.folds(it) })
     }
 
@@ -1976,6 +1976,8 @@ class FrameRenderer(
         var piece: Surface? = null
         var oc = oc0
         val ev = FramePerf.time("evaluate scene") { evalAt(doc0, src, t) }
+        // (a mask by itself: white on black; the camera's is of the scene, which stays clear)
+        if (doc0.maskView?.first.let { it != null && it != doc0.camera.id } && until == null) oc0.drawColor(android.graphics.Color.BLACK)
         // values driven by curves: as they are at this moment
         val doc = ev.doc
         val bd = doc.backdrop

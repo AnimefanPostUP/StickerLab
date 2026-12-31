@@ -1603,7 +1603,7 @@ private fun GrabRow(n: GNode, ed: NodeEd) {
     // this graph as it is being edited, and the rest of the scene
     val names = remember(ed.doc, n.ref) { com.subspace.stickerlab.data.Grabs.sources(ed.doc) }
     val masks = com.subspace.stickerlab.data.Masks
-    val layers = listOf(masks.BEHIND, masks.CHILDREN, masks.BELOW)
+    val layers = listOf(masks.BEHIND, masks.FRONT, masks.CHILDREN, masks.BELOW, masks.ABOVE)
     val found = store || names.any { it.node.ref == n.ref } || n.ref in layers
     val rename = LocalGrabRename.current
     Box(Modifier.fillMaxWidth().height(NodeLayout.PROP.dp).padding(horizontal = 8.dp, vertical = 3.dp)) {

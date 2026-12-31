@@ -723,10 +723,6 @@ internal fun EffectCard(
         val grabPart = if (m.type != EffectType.GRAB_PASS) null else SettingPart(boxKey("grab"), "Grab write", bars = true) {
             GrabSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         }
-        val maskPart = if (m.type != EffectType.MASK) null else SettingPart(boxKey("mask"), "Mask", bars = true) {
-            MaskBar(m, elId) { set(it, false) }
-            MaskSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
-        }
         // (one picked beside its mode is not asked for again)
         val linkPart = com.subspace.stickerlab.data.ExtraSpecs.link(m)?.takeIf { shownParams.none { p -> LinkModes.picks(m, p.key) } }?.let { label ->
             SettingPart(boxKey("link"), "Other element", short = "Element", bars = true) { LinkedElementRow(label, m, elId, ui.doc) { set(it, false) } }
@@ -845,24 +841,30 @@ internal fun EffectCard(
             }
         }
         val ownMask = com.subspace.stickerlab.data.EffectMask.on(m) && com.subspace.stickerlab.data.EffectMask.offered(m)
-        val ownMaskParts = if (!ownMask) emptyList() else if (bubbles) listOf(
-            SettingPart(boxKey("maskbar"), "Copy, paste, presets", bare = true) { MaskBar(m, elId) { set(it, false) } },
+        // the Mask effect: the same tab, with what it cuts
+        val isMask = m.type == EffectType.MASK
+        val maskBar: @Composable () -> Unit = { MaskBar(m, elId, vm.maskShown(ui) == elId to m.id, { vm.showMask(elId, m.id) }) { set(it, false) } }
+        val ownMaskParts = if (!ownMask && !isMask) emptyList() else if (bubbles) listOfNotNull(
+            SettingPart(boxKey("maskbar"), "Copy, paste, presets", bare = true) { maskBar() },
+            if (!isMask) null else SettingPart(boxKey("maskcuts"), "What it cuts", short = "Cuts", tint = GROUP_PLACE) { MaskCutsTiles(m, elId, ui.doc, vm) { nm, live -> set(nm, live) } },
             SettingPart(boxKey("maskfrom"), "Mask from", short = "From", tint = GROUP_PLAIN) { MaskFromTiles(m, elId, ui.doc, vm) { nm, live -> set(nm, live) } },
             SettingPart(boxKey("maskcut"), "Cut", tint = GROUP_LOOKS) { MaskCutBoxes(m, elId, vm) { nm, live -> set(nm, live) } },
         ) else listOf(SettingPart(boxKey("ownmask"), "Mask", bars = true) {
-            MaskBar(m, elId) { set(it, false) }
-            EffectMaskSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
+            maskBar()
+            if (isMask) MaskSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) } else EffectMaskSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         })
         // as boxes: its square buttons stand beside the colors; without colors they need no tab of their own
-        val mixInLook = bubbles && colorsPart == null && ownGradientPart == null
+        val mixInLook = bubbles && !isMask && colorsPart == null && ownGradientPart == null
         // the boxes in bundles behind category buttons on top of them (or all as foldouts: app setting)
+        val maskBundle = SettingBundle("Mask", Icons.Filled.ContentCut, ownMaskParts)
         EffectBoxes(m) { SettingBundles(
             "fxtab/${m.type.name}",
-            listOf(
-                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, gradientPart, lookPart) + shadowParts.orEmpty() + listOfNotNull(linkPart, curvesPart, mixPart.takeIf { mixInLook })),
+            // (the Mask effect's first)
+            (if (isMask) listOf(maskBundle) else emptyList()) + listOf(
+                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, nodesPart, textPart, gradientPart, lookPart) + shadowParts.orEmpty() + listOfNotNull(linkPart, curvesPart, mixPart.takeIf { mixInLook })),
                 SettingBundle("Mix · Color", Icons.Filled.Palette, if (bubbles) listOfNotNull(colorsPart, ownGradientPart, mixPart.takeIf { !mixInLook }) else listOfNotNull(mixPart, colorsPart, ownGradientPart)),
                 SettingBundle("Motion · Place", Icons.Filled.OpenWith, if (bubbles) listOfNotNull(placePart, motionPart, anchorPart) + (whereParts ?: listOfNotNull(wherePart)) else listOfNotNull(motionPart, placePart, wherePart)),
-                SettingBundle("Mask", Icons.Filled.ContentCut, ownMaskParts),
+                if (isMask) SettingBundle("Mask", Icons.Filled.ContentCut, emptyList()) else maskBundle,
                 SettingBundle("Variation", Icons.Filled.Style, listOfNotNull(variationPart)),
             ),
         ) }
