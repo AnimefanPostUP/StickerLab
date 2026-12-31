@@ -73,7 +73,7 @@ SPIN_IN, PARACHUTE_DROP, TRAMPOLINE_RISE, WHIP_CUT_LEFT, ZOOM_THROUGH_HOLE DOLLY
 GARAGE_DOOR BLINDS_PULL
 """
 
-internal val variantsApart: List<List<EffectType>> by lazy {
+val variantsApart: List<List<EffectType>> by lazy {
     APART.split(',').map { l -> l.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.map { EffectType.valueOf(it) } }.filter { it.isNotEmpty() }
 }
 
