@@ -1755,15 +1755,17 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
         onPick = { v -> vm.edit { it.copy(output = it.output.copy(matteArgb = v)) } },
         onCustom = onMatte,
     )
+    if (o.transparent) GifSoftSettings(o, { v -> vm.edit { it.copy(output = v) } }, { v -> set { v } }, commit)
     }
     Foldout("out/clip", "Alpha clip", Icons.Filled.ContentCut) {
     // per format: semi-transparent pixels cut to fully on / off at "Cut at"
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.weight(1f)) { CompactToggle("GIF", o.clipGif) { v -> vm.edit { it.copy(output = it.output.copy(clipGif = v)) } } }
+        // (a GIF with soft transparency has the dots in place of the clip)
+        if (!o.gifSoft) Box(Modifier.weight(1f)) { CompactToggle("GIF", o.clipGif) { v -> vm.edit { it.copy(output = it.output.copy(clipGif = v)) } } }
         Box(Modifier.weight(1f)) { CompactToggle("WebP", o.clipWebp) { v -> vm.edit { it.copy(output = it.output.copy(clipWebp = v)) } } }
         Box(Modifier.weight(1f)) { CompactToggle("PNG frame", o.clipPng) { v -> vm.edit { it.copy(output = it.output.copy(clipPng = v)) } } }
     }
-    if (o.clipGif || o.clipWebp || o.clipPng) {
+    if ((o.clipGif && !o.gifSoft) || o.clipWebp || o.clipPng) {
         CompactSlider(
             "Cut at", o.clipAt, 0.02f..1f, DEF_OUTPUT.clipAt, { v -> set { copy(clipAt = v) } }, commit,
             icon = Icons.Filled.ContentCut, track = Tracks.Overlay, valueText = { v -> "%.0f%% alpha".format(v * 100) },
@@ -1796,7 +1798,7 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
         }
     }
     Hint(
-        "GIF transparency is on / off per pixel: soft edges are blended with the edge color. Pick the " +
+        "GIF transparency is on / off per pixel: soft edges are blended with the edge color (or dotted, with Soft transparency). Pick the " +
             "background the GIF will be seen on (white or dark chat) for clean edges. Fewer colors and frames = smaller file.",
     )
 }

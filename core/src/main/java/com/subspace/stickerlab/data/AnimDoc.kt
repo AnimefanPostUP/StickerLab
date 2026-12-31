@@ -432,6 +432,11 @@ data class OutputSettings(
      * GIF: off = its own fixed cut at 50 %.
      */
     val clipGif: Boolean = true,
+    /** GIF: half transparent parts become a pattern of solid and empty pixels (instead of the alpha clip). */
+    val gifSoft: Boolean = false,
+    val gifDots: com.subspace.stickerlab.gif.DotPattern = com.subspace.stickerlab.gif.DotPattern.FINE,
+    /** Pixels per dot of [gifDots] (1..4). */
+    val gifDotSize: Int = 1,
     val clipWebp: Boolean = false,
     val clipPng: Boolean = false,
     /** Alpha where the clip cuts (0..1). */

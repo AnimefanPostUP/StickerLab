@@ -23,6 +23,11 @@ The header sums it up, for example *512 × 512 px export · 400 px editor · 73 
 
 Video has no transparency. A GIF without it cuts at 50 %.
 
+**Soft transparency (GIF)**, under *Background*: a GIF pixel is either solid or empty. With this on, glows,
+shadows and fades become a pattern of solid and empty pixels that looks see-through: *Fine grid*, *Round dots*
+or *Grain*, with a dot size of 1 to 4 px. Hard edges stay clean, the file gets larger, and it takes the place
+of the alpha clip for GIFs.
+
 ## Step 2: save or share
 
 <img src="screens/editor-export.jpg" width="320">

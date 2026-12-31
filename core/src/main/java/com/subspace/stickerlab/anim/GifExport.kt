@@ -18,6 +18,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.subspace.stickerlab.gif.AlphaDots
 import kotlin.coroutines.coroutineContext
 import kotlin.math.ceil
 
@@ -41,17 +42,19 @@ object GifExport {
         file.parentFile?.mkdirs()
         file.outputStream().buffered(1 shl 16).use { os ->
             val gif = GifEncoder(os, o.size, o.size)
+            // half transparency as a pattern of solid and empty pixels, in place of the alpha clip
+            val dots = if (o.transparent && o.gifSoft) AlphaDots.tile(o.gifDots, o.gifDotSize) else null
             if (NativeCore.gifAvailable) {
                 // the native core quantizes and compresses each frame on its worker, from the
                 // bitmap's own pixels: no frame-sized arrays on the Java heap, only the finished
                 // (compressed) frames wait to be written
-                val clip = if (o.transparent && o.clipGif) o.alphaClipMap() else null
+                val clip = if (dots == null && o.transparent && o.clipGif) o.alphaClipMap() else null
                 ParallelFrames.run(
                     o.frames, o.size, ParallelFrames.workers(o.size, export = true),
                     draw = { r, i, out -> r.render(prepared, doc, i / o.frames.toFloat(), out) },
                     state = { },
                     finish = { _, frame ->
-                        NativeCore.encodeGifFrame(frame, clip, o.colors, o.transparent, o.matteArgb, o.dither, o.delayCs)
+                        NativeCore.encodeGifFrame(frame, clip, dots, o.colors, o.transparent, o.matteArgb, o.dither, o.delayCs)
                             ?: throw IllegalStateException("native GIF frame failed")
                     },
                     use = { i, bytes ->
@@ -71,7 +74,7 @@ object GifExport {
                 state = { IntArray(o.size * o.size) },
                 finish = { px, frame ->
                     frame.getPixels(px, 0, o.size, 0, 0, o.size, o.size)
-                    if (o.transparent && o.clipGif) o.alphaClip(px)
+                    if (dots != null) AlphaDots.apply(px, o.size, dots) else if (o.transparent && o.clipGif) o.alphaClip(px)
                     // px is this worker's own: flattened in place, no second copy
                     Quantizer.quantize(px, o.size, o.colors, o.transparent, o.matteArgb, o.dither, inPlace = true)
                 },

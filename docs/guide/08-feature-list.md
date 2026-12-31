@@ -124,6 +124,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 ## Export
 
 - GIF, animated WebP, MP4 and a single PNG frame; saving to the gallery or sharing
+- Soft transparency for GIFs: glows and fades as a fine grid, round dots or grain
 - Up to 128 frames, unlocked up to 1200 frames and 120 fps (WebP and video)
 - Frame count fitted to spritesheets, shown as *30 (+2)*; the length stays
 - Transparency with edge color and alpha clip, 16 to 256 colors, dither, WebP quality

@@ -72,10 +72,11 @@ object NativeCore {
     /**
      * One complete GIF frame of [frame] (ARGB_8888) as [com.subspace.stickerlab.gif.GifEncoder.addFrame]
      * writes it (Quantizer + Lzw, same bytes), done on the calling worker with native memory:
-     * [alphaMap] = the alpha clip per alpha value (256) or null. Null = not done.
+     * [alphaMap] = the alpha clip per alpha value (256) or null,
+     * [dots] = the thresholds of [com.subspace.stickerlab.gif.AlphaDots] or null. Null = not done.
      */
     @JvmStatic external fun encodeGifFrame(
-        frame: Bitmap, alphaMap: IntArray?, maxColors: Int, transparent: Boolean, matte: Int, dither: Boolean, delayCs: Int,
+        frame: Bitmap, alphaMap: IntArray?, dots: IntArray?, maxColors: Int, transparent: Boolean, matte: Int, dither: Boolean, delayCs: Int,
     ): ByteArray?
 
     /**
