@@ -91,7 +91,7 @@ internal object GpuBatch10_B {
                 u[j * 4 + 2] = v[j * 4 + 2]; u[j * 4 + 3] = v[j * 4 + 3]
             }
             setFloatUniform("ghosts", u)
-            f4("A", v[16], v[17], v[18], v[19]); f4("B", v[20], v[21], if (g.own(0)) 1f else 0f, 0f)
+            f4("A", v[16], v[17], v[18], v[19]); f4("B", v[20], v[21], if (g.itself) 1f else 0f, 0f)
             color4("c_color", g.col("color"))
         },
 

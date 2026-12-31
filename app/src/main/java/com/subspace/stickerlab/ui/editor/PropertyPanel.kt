@@ -12,8 +12,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.automirrored.filled.Input
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Inventory2
@@ -39,7 +37,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
@@ -64,7 +61,6 @@ import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.ClipEntry
 import com.subspace.stickerlab.data.ClipKind
-import com.subspace.stickerlab.data.Drivers
 import com.subspace.stickerlab.data.LinkCurve
 import com.subspace.stickerlab.data.LinkKind
 import com.subspace.stickerlab.data.Links
@@ -101,6 +97,7 @@ private fun preview(e: ClipEntry): String = when (e.kind) {
     ClipKind.CURVE -> e.curve?.let { (it.presetName ?: "${it.points.size} joints") + if (it.perCycle) " · each cycle" else " · whole loop" } ?: ""
     ClipKind.VALUE_CURVE -> e.driver?.let { "${it.points.size} joints · ${it.shape.label} · ${it.repeats}×" } ?: ""
     ClipKind.PARTICLES -> "${e.particles.size} values"
+    ClipKind.ELEMENT -> "${e.elements.size} elements"
     ClipKind.LINK -> e.link?.let { "${it.kind.label} · ${it.curve.label} · ×%.2f %+.2f".format(it.factor, it.offset) } ?: ""
 }
 
@@ -119,7 +116,7 @@ private fun currentText(doc: AnimDoc, path: String): String = when (Props.type(p
 /**
  * The property panel (a HoverPanel) of the value, effect, motion… at [path]. By what it is of, it is called
  * [VarPropertyPanel], [EffectPropertyPanel], [MotionPropertyPanel], [ParticlePropertyPanel] or [AnchorPropertyPanel]; they share
- * [PropertyPanelContent]. (Its small floating variant for an effect is the [EffectPropertyPopup], for a node the [NodePropertyPopup].)
+ * [PropertyPanelContent]. (Its small floating variant for an effect is the [EffectPropertyPopup], for a motion the [MotionPropertyPopup], for a node the [NodePropertyPopup].)
  */
 @Composable
 fun PropertyPanel(path: String, ui: EditorUi, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>, onClose: () -> Unit) = when (Props.type(path)) {
@@ -173,26 +170,14 @@ private fun PropertyPanelContent(
     if (!Props.exists(doc, path)) { Hint("This value no longer exists."); return }
     val type = Props.type(path)
     val slot = slotFor(path)
+    if (type in VALUE_TYPES) { ValuePanelContent(path, doc, vm, slots); return }
     val cur = currentText(doc, path)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (type == Props.Type.COLOR) {
-            Props.color(doc, path)?.let { c ->
-                Box(Modifier.size(18.dp).background(Color(c), RoundedCornerShape(4.dp)).border(1.dp, Color.Gray, RoundedCornerShape(4.dp)))
-                Spacer(Modifier.width(6.dp))
-            }
-        }
         if (cur.isNotEmpty()) Text("Now: $cur", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
     }
-    // a number typed in: any value, also past the slider's range
-    if (type == Props.Type.NUMBER) Props.number(doc, path)?.let { now -> ValueRow(path, now, Props.spec(doc, path), vm) }
-    // copy, and the switches of what else this value has: a curve over time, a global value, its own slider range
-    val drivable = Drivers.drivable(doc, path)
-    val driver = Drivers.of(doc, path)
+    // copy, and the switches of what else it has
     val canInput = type in Props.INPUT_TYPES
     val field = doc.globals.firstOrNull { it.path == path }
-    val spec = Props.spec(doc, path)
-    val ranged = type == Props.Type.NUMBER && spec != null && (spec.kind == ParamKind.FLOAT || spec.kind == ParamKind.INT)
-    val range = doc.ranges.lastOrNull { it.path == path }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier.padding(vertical = 4.dp),
@@ -205,55 +190,13 @@ private fun PropertyPanelContent(
         ) {
             Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Copy", fontSize = 12.sp)
         }
-        if (drivable) FilterChip(
-            driver != null && driver.mode != com.subspace.stickerlab.data.DriveMode.RANDOM, {
-                val add = driver == null || driver.mode == com.subspace.stickerlab.data.DriveMode.RANDOM
-                vm.setDriver(path, add)
-                if (add) com.subspace.stickerlab.ui.common.Folds.set("pp/curve", true)
-            },
-            label = { Text("∿ Curve", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-        )
-        // random: over the loop, or (a particle setting that can be) for every particle its own
-        val pk = path.split('/').let { p -> p.getOrNull(3)?.takeIf { p.size == 4 && p[2] == "p" && it in com.subspace.stickerlab.data.ParticleSpecs.RANDOM_FIELDS } }
-        val pel = pk?.let { doc.element(Props.elementOf(path)) }
-        if (drivable) {
-            val on = if (pel != null) com.subspace.stickerlab.data.ParticleSpecs.randomField(pel, pk!!) != null else driver?.mode == com.subspace.stickerlab.data.DriveMode.RANDOM
-            FilterChip(
-                on, {
-                    if (pel != null) vm.edit { d -> d.updateElement(pel.id) { com.subspace.stickerlab.data.ParticleSpecs.setRandom(it, pk!!, !on) } }
-                    else { vm.setRandom(path, !on); if (!on) com.subspace.stickerlab.ui.common.Folds.set("pp/curve", true) }
-                },
-                label = { Text(if (pel != null) "Random per particle" else "Random", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-                leadingIcon = { Icon(Icons.Filled.Casino, null, Modifier.size(16.dp)) },
-            )
-        }
         if (canInput) FilterChip(
             field != null, {
                 vm.toggleGlobal(path)
                 if (field == null) com.subspace.stickerlab.ui.common.Folds.set("pp/input", true)
             },
-            label = { Text("Global", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-            leadingIcon = { Icon(Icons.Filled.Public, "Global: also in Library › Globals", Modifier.size(16.dp)) },
-        )
-        // a value of a Node effect's node: also one of the effect's own settings (the Effects tab, under Edit nodes)
-        nodeExposable(doc, path)?.let { (elId, modId, key) ->
-            val on = doc.element(elId)?.mod(modId)?.graph?.exposed?.contains(key) == true
-            FilterChip(
-                on, { vm.toggleNodeExposed(elId, modId, key) },
-                label = { Text("Input", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-                leadingIcon = { Icon(Icons.AutoMirrored.Filled.Input, "Input: a setting of the effect, also in the Effects tab", Modifier.size(16.dp)) },
-            )
-        }
-        if (ranged) FilterChip(
-            range != null, {
-                if (range != null) vm.setFieldRange(path, null, null)
-                else { vm.setFieldRange(path, spec!!.min, spec.max); com.subspace.stickerlab.ui.common.Folds.set("pp/range", true) }
-            },
-            label = { Text("↔ Range", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
-        )
-        if (ranged) FilterChip(
-            path in doc.freeSlides || com.subspace.stickerlab.data.Variables.boundTo(doc, path)?.free == true, { vm.toggleFreeSlide(path) },
-            label = { Text("⇢ Free slide", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+            label = { Text("Pin", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+            leadingIcon = { Icon(Icons.Filled.PushPin, "Pin: also in Library › Globals", Modifier.size(16.dp)) },
         )
         // an effect or a motion: a favorite of the add menus (starred there)
         val favorite = when {
@@ -296,20 +239,8 @@ private fun PropertyPanelContent(
     // (the effects': only in the ⋮ of the whole list, not in each effect's menu)
     if (type == Props.Type.EFFECT && path.split('/').size == 3 || type == Props.Type.MOTION) BarItems(type == Props.Type.EFFECT, vm)
     // the global value: which variable it follows
-    if (field != null) Foldout("pp/input", "Global", Icons.Filled.Public) {
+    if (field != null) Foldout("pp/input", "Pinned", Icons.Filled.PushPin) {
         GlobalBindingSection(path, doc, vm)
-    }
-    // the slider's own range (wherever this value is shown as a slider)
-    if (range != null && spec != null) Foldout("pp/range", "Slider range ↔", Icons.Filled.SwapHoriz) {
-        RangeRow(range.min, range.max, spec.kind == ParamKind.INT) { mn, mx -> vm.setFieldRange(path, mn, mx) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Hint(
-                "Usual range: " + (spec.format ?: "%.2f").format(spec.min) + " … " + (spec.format ?: "%.2f").format(spec.max) +
-                    ". The slider runs over your range instead; the value itself is not cut to it.",
-            )
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { vm.setFieldRange(path, null, null) }, colors = DangerText()) { Text("Remove", fontSize = 12.sp) }
-        }
     }
     // paste / link from the slot
     val entries = slot?.let { slots[it] }.orEmpty()
@@ -319,12 +250,53 @@ private fun PropertyPanelContent(
             ClipboardRow(e, path, doc, vm)
         }
     }
-    // a curve over time
-    if (driver != null) Foldout("pp/curve", (if (driver.mode == com.subspace.stickerlab.data.DriveMode.RANDOM) "Random over time" else "Curve over time ∿") + if (driver.on) "" else " (off)", Icons.Filled.Timeline) {
-        DriverSection(path, doc, vm)
-    }
-    // links
     SectionDivider()
+    LinksPart(path, doc, vm, slots)
+}
+
+/** What has a panel of its own look ([ValuePanelContent]). */
+internal val VALUE_TYPES = setOf(Props.Type.NUMBER, Props.Type.COLOR, Props.Type.TEXT, Props.Type.IMAGE)
+
+/**
+ * What the panel of one value holds: its link's settings (shown by the state in the header, [LinkStatus]), what can be done with it, for a
+ * number what sets it ([ValueBoxes]), then what it follows as a pin, and the clipboard.
+ */
+@Composable
+private fun ValuePanelContent(path: String, doc: AnimDoc, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>) {
+    com.subspace.stickerlab.ui.common.Folds.Init()
+    val type = Props.type(path)
+    val slot = slotFor(path)
+    val entries = slot?.let { slots[it] }.orEmpty()
+    if (com.subspace.stickerlab.ui.common.Folds.isOpen(LINKS_OPEN, false)) Column(
+        Modifier.fillMaxWidth().padding(bottom = 6.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(9.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+    ) { LinksPart(path, doc, vm, slots) }
+    ValueActions(path, doc, vm, entries)
+    if (type != Props.Type.NUMBER) Row(verticalAlignment = Alignment.CenterVertically) {
+        Props.color(doc, path)?.takeIf { type == Props.Type.COLOR }?.let { c ->
+            Box(Modifier.size(18.dp).background(Color(c), RoundedCornerShape(4.dp)).border(1.dp, Color.Gray, RoundedCornerShape(4.dp)))
+            Spacer(Modifier.width(6.dp))
+        }
+        val cur = currentText(doc, path)
+        if (cur.isNotEmpty()) Text("Now: $cur", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+    }
+    if (type == Props.Type.NUMBER) Props.number(doc, path)?.let { now ->
+        val of = Props.spec(doc, path)
+        // (one without a range of its own: room around what it was as the panel opened)
+        val spec = of ?: androidx.compose.runtime.remember(path) { ownSpec(path, now) }
+        if (spec.kind == ParamKind.FLOAT || spec.kind == ParamKind.INT) ValueBoxes(path, now, spec, doc, vm)
+        else ValueRow(path, now, of, vm)
+    }
+    // the global value: which variable it follows
+    if (doc.globals.any { it.path == path }) Foldout("pp/input", "Pinned", Icons.Filled.PushPin) { GlobalBindingSection(path, doc, vm) }
+    if (slot != null) Foldout("pp/clip", "Clipboard: ${slot.label}" + if (entries.isEmpty()) " (empty)" else " (${entries.size})", Icons.Filled.ContentPaste, defaultOpen = false) {
+        if (entries.isEmpty()) Hint("Empty: copy a ${slot.label.lowercase().trimEnd('s')} first.")
+        entries.forEach { e -> ClipboardRow(e, path, doc, vm) }
+    }
+}
+
+/** What the value, effect… at [path] is linked to, with the link's settings, and what it drives itself. */
+@Composable
+private fun LinksPart(path: String, doc: AnimDoc, vm: EditorViewModel, slots: Map<ClipKind, List<ClipEntry>>) {
     val incoming = Links.into(doc, path)
     // a linked element's setting kept its own: can follow the source again
     val linkedOwner = doc.element(Props.elementOf(path))?.takeIf { e -> e.linkedTo != null && doc.element(e.linkedTo) != null }
@@ -441,8 +413,9 @@ private fun barLook(i: com.subspace.stickerlab.data.MotionBarItem): Pair<ImageVe
     com.subspace.stickerlab.data.MotionBarItem.AMOUNT -> Icons.Filled.LinearScale to Color.Unspecified
     com.subspace.stickerlab.data.MotionBarItem.BLEND -> Icons.Filled.Layers to MaterialTheme.colorScheme.primary
     com.subspace.stickerlab.data.MotionBarItem.ARROWS -> Icons.Filled.SwapVert to Color.Unspecified
-    com.subspace.stickerlab.data.MotionBarItem.SWITCH -> Icons.Filled.Visibility to Color.Unspecified
+    com.subspace.stickerlab.data.MotionBarItem.SWITCH -> Icons.Filled.ToggleOn to MaterialTheme.colorScheme.primary
     com.subspace.stickerlab.data.MotionBarItem.DELETE -> Icons.Filled.Delete to Color.Unspecified
+    com.subspace.stickerlab.data.MotionBarItem.FRAMES -> Icons.Filled.Movie to Color.Unspecified
 }
 
 /** Chips for what every effect's ([fx]) or motion's bar shows; the name and the menu always stay. */
@@ -523,15 +496,16 @@ private fun ValueRow(path: String, now: Float, spec: com.subspace.stickerlab.dat
             TextButton(onClick = { vm.setNumber(path, spec.default) }, enabled = now != spec.default) { Text("Reset", fontSize = 12.sp) }
         }
     }
-    if (spec != null) {
-        val f = spec.format ?: if (int) "%.0f" else "%.2f"
-        val out = now < spec.min || now > spec.max
-        Text(
-            "Recommended: " + f.format(spec.min) + " … " + f.format(spec.max) + " · default " + f.format(spec.default) +
-                if (out) " · past the recommended range" else "",
-            fontSize = 11.sp,
-            color = if (out) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
-        )
-    }
+    if (spec != null) Recommended(now, spec)
+}
+
+/** The usual range and default of a number, marked when [now] is past it. */
+@Composable
+private fun Recommended(now: Float, spec: com.subspace.stickerlab.data.ParamSpec) {
+    val f = spec.format ?: if (spec.kind == ParamKind.INT) "%.0f" else "%.2f"
+    val out = now < spec.min || now > spec.max
+    Text(
+        "Recommended: " + f.format(spec.min) + " … " + f.format(spec.max) + " · default " + f.format(spec.default) + if (out) " · past the recommended range" else "",
+        fontSize = 11.sp, color = if (out) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+    )
 }

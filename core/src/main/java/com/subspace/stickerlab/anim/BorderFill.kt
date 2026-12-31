@@ -102,7 +102,7 @@ internal fun gradientBorder(g: Gx, k: GenK.Draw, c: Canvas, p: Paint): Boolean {
     ctx.layer.draw(c, 0f, 0f, null)
     val own = c.saveLayer(null, if (mode == ModBlend.OVER || mode == ModBlend.REPLACE || mode == ModBlend.MASK) null else Paint().apply { blendMode = Effects.blendModeOf(mode) })
     // (the border drawn over nothing; its blend mode is this layer's)
-    val alone = Gx(g.fx, g.m.copy(blend = ModBlend.OVER), ctx.withLayer(BorderFill.nothing), g.orgX, g.orgY)
+    val alone = Gx(g.fx, g.m.copy(blend = ModBlend.OVER), ctx.withLayer(BorderFill.nothing), g.orgX, g.orgY).also { it.outlined = ctx.layer }
     val drawn = try { k.f(alone, c, p) } finally { alone.giveBack() }
     c.drawPaint(Paint().apply {
         shader = BorderFill.shader(g, g.p("fill").toInt(), g.p("flow").toInt())

@@ -70,6 +70,12 @@ enum class ElementKind(val label: String) {
      * moved like an Empty; how much a system feels it is the system's setting ("fieldPull").
      */
     FORCE_FIELD("Force field"),
+
+    /**
+     * Collider: an invisible shape ([Element.collider]) the scene's particles bounce off and its
+     * bones bend around ([Element.affects] says which; [Element.fieldLocal]: only its parent's).
+     */
+    COLLIDER("Collider"),
     ;
 
     /** Only groups elements (no space of its own: its content keeps its parent's coordinate system). */
@@ -82,7 +88,9 @@ enum class ElementKind(val label: String) {
     /** Has a coordinate system for its children (position, rotation, scale). */
     val hasSpace get() = !folderLike
     /** Holds other elements without a picture of its own (new ones go into it). */
-    val isContainer get() = !draws && this != CAMERA && this != FORCE_FIELD
+    val isContainer get() = !draws && this != CAMERA && !acts
+    /** Invisible, and acts on the particles and bones of the scene. */
+    val acts get() = this == FORCE_FIELD || this == COLLIDER
 }
 
 /** Fonts of a Text element (system fonts, available everywhere; [TextSettings.fontFile] picks any other). */
@@ -173,7 +181,7 @@ data class FakeMotionSettings(
     /**
      * A steady drift its content feels (on top of its motion): frame widths ([panX], + = right)
      * and heights ([panY], + = down) per loop. Motion blur, trails and particles left behind
-     * stream out behind it; nothing moves.
+     * stream out behind it, floppy bones bend back as in the wind; the element stays where it is.
      */
     val panX: Float = 0f,
     val panY: Float = 0f,
@@ -324,6 +332,8 @@ data class Element(
     val particleColors: Map<String, Int> = emptyMap(),
     /** PARTICLES: an image element whose picture is used as the particle (empty = the shape). */
     val particleSprite: String = "",
+    /** PARTICLES: the element whose picture the "Picture" emitter is (empty = none). */
+    val particleEmitter: String = "",
     /** PARTICLES: the shapes a particle is put together from ([ParticleStack]); empty = just the system's own. */
     val particleLayers: List<ParticleLayer> = emptyList(),
     /** PARTICLES: the anchor that direction / gravity in "Anchor" space point away from / toward (empty = the emitter's center). */
@@ -339,7 +349,11 @@ data class Element(
     val particleDist: Map<String, List<CurvePoint>> = emptyMap(),
     /** Force fields that pull / push / swirl this element's particles and bones (see [ForceFields]). */
     val forceFields: List<ForceField> = emptyList(),
-    /** FORCE_FIELD: it only acts on what is inside its own parent (off, or without a parent: the whole scene). */
+    /** FORCE_FIELD, COLLIDER: what it acts on ([Affects]). */
+    val affects: Int = Affects.PARTICLES,
+    /** COLLIDER: its shape, and what happens at it. */
+    val collider: ColliderSettings = ColliderSettings(),
+    /** FORCE_FIELD, COLLIDER: it only acts on what is inside its own parent (off, or without a parent: the whole scene). */
     val fieldLocal: Boolean = false,
     /** Hierarchy list: children folded. */
     val collapsed: Boolean = false,
@@ -350,6 +364,10 @@ data class Element(
     val zOffset: Int = 1,
     /** Legacy (before [zOffset]): drawn behind the parent. Read through [z] only. */
     val behindParent: Boolean = false,
+    /** Drawn after its children, so on top of all of them, whatever their [zOffset]. */
+    val drawsAfter: Boolean = false,
+    /** What its effects work on, unless they say so themselves ([Effect.renderStep], see [RenderSteps]). */
+    val renderStep: RenderStep = RenderStep.OWN,
     /** Joints and bones for the Bones (floppiness) effect. */
     @SerialName("rig") val boneSystem: BoneSystem = BoneSystem(),
     /** Hangs on this bone of its parent's bone system: turns, moves and stretches with it as it swings (null = on the parent itself). */
@@ -386,7 +404,7 @@ data class Element(
     val unlinked: Set<String> = emptySet(),
 ) {
     /** CAMERA: lens value [key] (or its default). */
-    fun lensValue(key: String): Float = lens[key] ?: LensSpecs.param(key)?.default ?: 0f
+    fun lensValue(key: String): Float = if (key == "fov" && LensSpecs.off(lens)) 0f else LensSpecs.value(lens, key)
     /** SHAPE: value [key] (or its default). */
     fun shapeValue(key: String): Float = shape[key] ?: ShapeSpecs.param(key)?.default ?: 0f
     fun shapeColor(key: String): Int = shapeColors[key] ?: ShapeSpecs.color(key)?.default ?: -1
@@ -571,6 +589,8 @@ data class Effect(
     val cutElement: String? = null,
     /** On the screen: drawn after the camera, not moved or zoomed by it ([ScreenSpace]); null = as its type is by default. */
     val screen: Boolean? = null,
+    /** Its render anchor: the step of the element's drawing it works at ([RenderSteps]); null = the element's. */
+    val renderStep: RenderStep? = null,
     /** Its things (stars, rocks, balloons) repeat over all the camera sees ([com.subspace.stickerlab.anim.SceneReach.hasElements]). */
     val repeat: Boolean = false,
     /** Node effect ([EffectType.NODE_FX]): its graph (null = [NodeDefaults.graph]); its values are in [params] / [colors]. */
@@ -629,10 +649,40 @@ data class GlobalField(
 
 /**
  * A slider's own range instead of its value's usual one (property panel › Range), wherever the
- * value is shown as a slider. Only the slider changes: the value itself is not clamped to it.
+ * value is shown as a slider. The value itself is not clamped to it. [curve]: a curve that is the value ([DriveMode.INPUT]) runs over
+ * it too (off in projects from before that: they stay as they were until the range is set again).
  */
 @Serializable
-data class FieldRange(val path: String, val min: Float, val max: Float)
+data class FieldRange(val path: String, val min: Float, val max: Float, val curve: Boolean = false)
+
+/** The slider of the value at [path] goes in multiples of [step] (property panel › Snap); a number typed in stays as it is. */
+@Serializable
+data class FieldStep(val path: String, val step: Float)
+
+/** The steps the slider of the value at [path] goes in: its own, whole ones for a value held to whole numbers; null = none. */
+fun AnimDoc.stepOf(path: String): Float? {
+    val own = steps.lastOrNull { it.path == path }?.step
+    return if (path in wholes) maxOf(1f, Math.round(own ?: 1f).toFloat()) else own
+}
+
+/** [x] as the value at [path] takes it from a curve or a link: whole if it is held to that. */
+fun AnimDoc.wholeAt(path: String, x: Float): Float = if (path in wholes) Math.round(x).toFloat() else x
+
+/** Numbers in steps. */
+object Steps {
+    /** [x] (whole with [int]) as the next multiple of [step]; for an [x] in [lo]..[hi] the last one inside it. */
+    fun fit(x: Float, step: Float, int: Boolean, lo: Float, hi: Float): Float {
+        val st = if (int) Math.round(step).toFloat() else step
+        if (st <= 0f) return if (int) Math.round(x).toFloat() else x
+        // in decimals: 3 × 0.1 is 0.3
+        val d = java.math.BigDecimal(st.toString())
+        fun at(k: Long) = d.multiply(java.math.BigDecimal(k)).toFloat()
+        val k = Math.round(x.toDouble() / d.toDouble())
+        val v = at(k)
+        if (x !in lo..hi || v in lo..hi) return v
+        return at(if (v > hi) k - 1 else k + 1).let { if (it in lo..hi) it else v }
+    }
+}
 
 // ---- property links ----------------------------------------------------------------------------
 

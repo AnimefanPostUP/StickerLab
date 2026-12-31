@@ -4,6 +4,7 @@ import com.subspace.stickerlab.ui.home.SettingsHeader
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.zIndex
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.UnfoldLess
@@ -153,6 +154,7 @@ import com.subspace.stickerlab.data.Prefab
 import com.subspace.stickerlab.data.ClipKind
 import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.Props
+import com.subspace.stickerlab.data.stepOf
 import com.subspace.stickerlab.ui.common.LocalPropHost
 import com.subspace.stickerlab.ui.common.PropHost
 import com.subspace.stickerlab.ui.common.AppIcons
@@ -237,7 +239,6 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     val prefs by vm.appPrefs.settings.collectAsStateWithLifecycle()
     val perfState = vm.perf.collectAsStateWithLifecycle()
     val prefabs by vm.prefabRepo.prefabs.collectAsStateWithLifecycle()
-    val thumbs by vm.thumbs.collectAsStateWithLifecycle()
     val overlayState = vm.overlay.collectAsStateWithLifecycle()
     val imageThumbs by vm.imageThumbs.collectAsStateWithLifecycle()
     val slots by vm.clipboard.slots.collectAsStateWithLifecycle()
@@ -248,8 +249,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     var resourceTab by rememberSaveable { mutableStateOf(0) }
     /** Layers tab's view: 0 = Hierarchy, 1 = Depth, 2 = Timeline. */
     var layersMode by rememberSaveable { mutableIntStateOf(0) }
-    /** Element tab's view ([ELEMENT_TRANSFORM]…). */
-    var elementPage by rememberSaveable { mutableIntStateOf(ELEMENT_TRANSFORM) }
+    /** Element tab's view ([ELEMENT_RENDERING]…). */
+    var elementPage by rememberSaveable { mutableIntStateOf(ELEMENT_RENDERING) }
     // a particle system's own settings: the part of them shown
     var particlePage by rememberSaveable { mutableIntStateOf(0) }
     // the Depth view previews through the camera (depth only shows there); leaving it, the view is as it was left
@@ -343,12 +344,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
         )
     }
     var saveDialog by remember { mutableStateOf(false) }
+    var duplicating by remember { mutableStateOf(false) }
     /** Save dialog: GIF, animated WebP or MP4, and how many loops the video plays. */
     var exportFormat by rememberSaveable { mutableStateOf(ExportFormat.GIF) }
     val exportVideo = exportFormat.video
     var videoLoops by remember(ui.doc.output.frames, ui.doc.output.fps) { mutableStateOf(com.subspace.stickerlab.anim.VideoExport.autoLoops(ui.doc)) }
     var savePresetDialog by remember { mutableStateOf(false) }
-    var deletePreset by remember { mutableStateOf<Prefab?>(null) }
     val doc = ui.doc
 
     // color picker (hovering panel) and the eyedropper (tap the image)
@@ -485,9 +486,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     LaunchedEffect(hasBones) { if (!hasBones && tab == EditorTab.BONES) tab = EditorTab.MOTION }
     // the effect whose settings are in the compact popup: its element and it
     var effectPopup by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // the same of a motion: its element and name
+    var motionPopup by remember { mutableStateOf<Pair<String, String>?>(null) }
     /** The button it was opened from. */
     var effectPopupFrom by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    // several elements: back from one effect to all, then to one element
+    BackHandler(enabled = ui.picked != null && ui.boneTool == null) { if (ui.fxOnly != null) vm.setFxOnly(null) else vm.pickSeveral(false) }
     BackHandler(enabled = effectPopup != null) { effectPopup = null }
+    BackHandler(enabled = motionPopup != null) { motionPopup = null }
     BackHandler(enabled = curveFor != null) { curveFor = null }
     BackHandler(enabled = rotatePath != null) { vm.commit(); rotatePath = null }
     BackHandler(enabled = nodeEdit != null) { nodeEdit = null }
@@ -501,6 +507,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             ui.placing != null -> vm.startPlacing(null)
         }
     }
+    // from the frame debugger to an element's or an effect's own menu
+    val debugJump: (DebugJump) -> Unit = { to ->
+        vm.pickDebugStep(null)
+        vm.select(to.elementId)
+        val m = to.modId?.let { doc.element(to.elementId)?.mod(it) ?: doc.camera.mod(it) }
+        if (m != null) com.subspace.stickerlab.ui.common.Folds.set("fx/${to.elementId}/${m.id}", true)
+        tab = when { m == null -> EditorTab.ELEMENT; m.type == com.subspace.stickerlab.data.EffectType.BEND && hasBones -> EditorTab.BONES; else -> EditorTab.EFFECTS }
+    }
     val propHost = remember(doc) {
         object : PropHost {
             override fun linked(path: String) = Links.into(doc, path) != null
@@ -508,7 +522,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             override fun input(path: String) = doc.globals.any { it.path == path }
             override fun driven(path: String) = doc.drivers.any { it.path == path && it.on }
             override fun rotate(path: String) { rotatePath = path }
+            // (reads the playhead only for a value that has a curve: only those are drawn again with every frame)
+            override fun output(path: String) = if (!driven(path)) null else com.subspace.stickerlab.data.Drivers.output(doc, path, indexState.value / doc.output.frames.coerceAtLeast(1).toFloat())
             override fun range(path: String) = doc.ranges.lastOrNull { it.path == path }?.let { minOf(it.min, it.max)..maxOf(it.max, it.min + 1e-3f) }
+            override fun step(path: String) = doc.stepOf(path)?.takeIf { com.subspace.stickerlab.data.Variables.boundTo(doc, path) == null }
+            override fun extras(path: String) = menuExtras(doc, path, vm)
             override fun free(path: String) = path in doc.freeSlides || com.subspace.stickerlab.data.Variables.boundTo(doc, path)?.free == true
         }
     }
@@ -547,7 +565,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             !overPreview -> Modifier
             else -> Modifier.width(((room - 16.dp) / 6).coerceIn(30.dp, 48.dp))
         }
+        // (another color while a tap adds to a selection: elements, or bones and areas in the Bone Editor)
+        val bar = com.subspace.stickerlab.ui.common.headerColor(ui.boneTool?.let { it.multi && it.picks } ?: (ui.picked != null))
         CenterAlignedTopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = bar, scrolledContainerColor = bar),
             windowInsets = if (overPreview) WindowInsets(0) else insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             // low in landscape, where height is short
             expandedHeight = if (landscape) 44.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
@@ -621,8 +642,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     LiveScope {
                         // a particle system's Emitter / Direction settings: their handles on the preview instead of the transform box
                         val emitterEdit = if (playing || ui.placing != null || ui.boneTool != null || eyedrop != null || tab != EditorTab.ELEMENT || elementPage != ELEMENT_OWN ||
-                            ui.selected?.kind != com.subspace.stickerlab.data.ElementKind.PARTICLES || particlePage != ParticlePage.EMISSION.ordinal) EmitterEdit.NONE
-                        else when (ParticlePage.EMISSION.group) { 1 -> EmitterEdit.SIZE; 2 -> EmitterEdit.DIRECTION; else -> EmitterEdit.NONE }
+                            ui.selected?.kind != com.subspace.stickerlab.data.ElementKind.PARTICLES) EmitterEdit.NONE
+                        // (the arrow sets the direction and how far they fly)
+                        else when (ParticlePage.entries.getOrNull(particlePage)?.let { it.groups.getOrNull(it.group) }) { "Emitter" -> EmitterEdit.SIZE; "Direction", "Distance" -> EmitterEdit.DIRECTION; else -> EmitterEdit.NONE }
                         PreviewCanvas(
                             // Layers › Debug: the frame debugger's picture (drawn up to the picked element / effect)
                             frame = (if (tab == EditorTab.LAYERS && layersMode == 3) frameDebugState.value?.image else null) ?: frameState.value, source = source, eyedrop = eyedrop != null,
@@ -862,7 +884,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                             .combinedClickable(
                                 onClick = {
                                     val tg = t.toggle
-                                    if (selected && tg != null) vm.edit { tg(it, ui.selected?.id, !groupOn) } else tab = t
+                                    if (selected && tg != null) vm.edit { d -> ui.several.map { it.id }.ifEmpty { listOf(ui.selected?.id) }.fold(d) { a, id -> tg(a, id, !groupOn) } } else tab = t
                                 },
                                 onLongClick = {
                                     tab = t
@@ -930,27 +952,16 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 // are drawn again above it, faded out toward the top: a picture only (drawn, never
                 // laid out there), so taps on it reach the preview below
                 val ghostOn = tab == EditorTab.LAYERS && layersMode == 0 && prefs.hierarchyTall && !landscape
-                val panelScroll = key(tab, if (tab == EditorTab.ELEMENT) Triple(elementPage, particlePage, ParticlePage.entries.getOrNull(particlePage)?.group) else 0) { rememberScrollState() }
+                val panelScroll = key(tab, if (tab == EditorTab.ELEMENT) Triple(elementPage, particlePage, if (elementPage == ELEMENT_RENDERING) RenderPage.shown else ParticlePage.entries.getOrNull(particlePage)?.group) else 0) { rememberScrollState() }
                 val listLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
                 var ghostRoom by remember { mutableFloatStateOf(0f) }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                 // the Element tab's views stay on top while the settings scroll
-                if (tab == EditorTab.ELEMENT) ui.selected?.takeIf { it.kind != ElementKind.CAMERA }?.let { el ->
+                if (tab == EditorTab.ELEMENT && ui.several.isEmpty()) ui.selected?.takeIf { it.kind != ElementKind.CAMERA }?.let { el ->
                     Column(Modifier.padding(horizontal = 12.dp).padding(top = 6.dp)) {
                         if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
-                        if (el.kind == ElementKind.PARTICLES) {
-                            val own = ParticlePage.entries
-                            val at = when (elementPage) { ELEMENT_TRANSFORM -> 0; ELEMENT_OWN -> 1 + particlePage; else -> own.size + 1 }
-                            ParticleSubNavbar(own, at) { i ->
-                                if (i in 1..own.size) particlePage = i - 1
-                                elementPage = if (i == 0) ELEMENT_TRANSFORM else if (i > own.size) ELEMENT_ANCHOR else ELEMENT_OWN
-                            }
-                            // under the icons: the part's groups, or its name when it has none
-                            own.getOrNull(at - 1)?.let { if (it.groups.size > 1) Spacer(Modifier.height(4.dp)) else Text(it.label, Modifier.padding(start = 2.dp, bottom = 2.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = it.color); ParticleGroupBar(it) }
-                        } else {
-                            val names = elementViews(el)
-                            EditorSubNavbar(names, elementPage.coerceAtMost(names.lastIndex)) { elementPage = it }
-                        }
+                        val views = ElementViews.of(el, ui.doc)
+                        ElementNavbar(views, ElementViews.shown(views, elementPage, particlePage)) { v -> elementPage = v.page; v.particles?.let { particlePage = it.ordinal } }
                         if (landscape) androidx.compose.material3.HorizontalDivider()
                     }
                 }
@@ -1007,7 +1018,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                 if (landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 4.dp))
                                 when (layersMode) {
                                     1 -> DepthMenu(ui, vm)
-                                    3 -> FrameDebugMenu(ui, vm, indexState)
+                                    3 -> FrameDebugMenu(ui, vm, indexState, debugJump)
                                     2 -> TimelineMenu(ui, vm, indexState, slots, onTiming = { curveFor = it })
                                     else -> HierarchyMenu(
                                         ui, vm, imageThumbs, slots,
@@ -1032,7 +1043,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                     }
                                 }
                             }
-                            EditorTab.ELEMENT -> if (ui.selected?.kind == ElementKind.CAMERA) {
+                            EditorTab.ELEMENT -> if (ui.several.isNotEmpty()) MultiTransformMenu(ui, vm) else if (ui.selected?.kind == ElementKind.CAMERA) {
                                 Hint(
                                     "The Camera is the view of the export: it is not placed or drawn. Its motion (Motion tab) moves the " +
                                         "camera, so the scene moves the other way in the picture; its effects (Effects tab) work on the " +
@@ -1041,22 +1052,24 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                 CameraMenu(ui, vm)
                             } else {
                                 val el = ui.selected
-                                val page = if (el == null) elementPage else elementPage.coerceAtMost(elementViews(el).lastIndex)
-                                TransformMenu(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }, page = page) {
+                                val view = el?.let { ElementViews.shown(ElementViews.of(it, ui.doc), elementPage, particlePage) }
+                                TransformMenu(ui, vm, onPlace = vm::startPlacing, onHooked = { tab = EditorTab.MOTION }, page = view?.page ?: elementPage, part = view?.render ?: RenderPage.TRANSFORM) {
                                     if (el != null) ElementHeader(el, doc, vm)
                                     ElementMenu(ui, vm, imageThumbs, openPathColor, onPlace = vm::startPlacing, onImport = importMedia, onTextureEditor = { textureEditor = it }, particles = ParticlePage.entries[particlePage])
                                 }
                             }
-                            EditorTab.MOTION -> MotionMenu(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true }, onBones = { tab = EditorTab.BONES })
+                            EditorTab.MOTION -> MotionMenu(ui, vm, onPlace = vm::startPlacing, onTiming = { curveFor = it }, onAdd = { addMotionOpen = true }, onBones = { tab = EditorTab.BONES },
+                                onPopup = { name, from -> ui.selected?.let { e -> effectPopupFrom = from; motionPopup = (e.id to name).takeIf { it != motionPopup } } })
                             EditorTab.BONES -> BoneMenu(ui, vm)
                             EditorTab.EFFECTS -> {
-                                ColorAdjustSection(ui, vm)
+                                if (ui.several.isEmpty()) ColorAdjustSection(ui, vm)
                                 EffectMenu(
                                     ui, vm, slots[ClipKind.EFFECT].orEmpty(),
                                     onAdd = { addEffectOpen = true }, onColor = openPathColor, onPlace = vm::startPlacing,
                                     onTiming = { curveFor = it },
                                     // (again on the same one: closed)
                                     onPopup = { id, from -> ui.selected?.let { e -> effectPopupFrom = from; effectPopup = (e.id to id).takeIf { it != effectPopup } } },
+                                    onPopupOf = { e, id, from -> vm.select(e); effectPopupFrom = from; effectPopup = (e to id).takeIf { it != effectPopup } },
                                 )
                             }
                             EditorTab.LIBRARY -> {
@@ -1066,12 +1079,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                     1 -> AnchorMenu(ui, vm, slots[ClipKind.ANCHOR].orEmpty(), onPlace = vm::startPlacing)
                                     2 -> GlobalMenu(ui, vm, imageThumbs, openPathColor, importMedia)
                                     else -> PrefabMenu(
-                                        prefabs, thumbs, ui.selected?.name,
-                                        onNeedThumbs = { if (ui.loaded) vm.requestThumbs(it) },
-                                        onApply = vm::applyPrefab,
-                                        onDelete = { deletePreset = it },
-                                        columns = prefs.pickerColumns,
-                                        onColumns = { c -> vm.appPrefs.update { it.copy(pickerColumns = c) } },
+                                        prefabs,
+                                        onOpen = vm::openPrefabMenu,
                                         onSave = { savePresetDialog = true },
                                         onSaveNodes = {
                                             val sel = ui.selected
@@ -1088,6 +1097,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                     vm.appPrefs.update { it.copy(defaultOutput = doc.output) }
                                     vm.showMessage("New projects start with these output settings")
                                 },
+                                onDuplicate = { duplicating = true },
                             )
                         }
                         com.subspace.stickerlab.ui.common.Folds.scope = null
@@ -1101,6 +1111,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 EffectPropertyPopup(
                     elId, modId, ui, vm, slots, landscape,
                     onOpenPanel = { propPath = Props.mod(elId, modId); effectPopup = null }, onClose = { effectPopup = null }, from = effectPopupFrom,
+                )
+            }
+            motionPopup?.takeIf { ui.boneTool == null }?.let { (elId, name) ->
+                MotionPropertyPopup(
+                    elId, name, ui, vm, slots, landscape,
+                    onOpenPanel = { propPath = Props.motionFx(elId, name); motionPopup = null }, onClose = { motionPopup = null }, from = effectPopupFrom,
                 )
             }
             // where the panels hover: over the bottom, in landscape over the panels on the right
@@ -1172,6 +1188,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             val moAll = remember { androidx.compose.runtime.mutableStateMapOf<Int, Boolean>() }
             // search in the add-effect menu (the field under its title row), and the blend it adds effects with
             var fxQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+            // a tile held: the menu shows all variants of this effect instead of the effects, and where the list was then
+            var fxVariantsOf by remember { mutableStateOf<com.subspace.stickerlab.data.Effect?>(null) }
+            var fxListAt by remember { mutableIntStateOf(0) }
+            LaunchedEffect(addEffectOpen, fxQuery, ui.selected?.id) { fxVariantsOf = null }
             var moQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
             // the search fields, opened from the menus' title rows (they stay while something is typed in)
             var fxSearch by remember { mutableStateOf(false) }
@@ -1301,10 +1321,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     }
                 }
             }
-            // the add-effect menu's columns, with the variants beside them
-            val fxCols = if (testInMenu && variantsOpen && tryingNow != null) (menuCols - 1).coerceAtLeast(2) else menuCols
+            // the add-effect menu's columns, with the variants beside them (not while it shows nothing but variants)
+            val fxCols = if (testInMenu && variantsOpen && fxVariantsOf == null && tryingNow != null) (menuCols - 1).coerceAtLeast(2) else menuCols
             // the variants of the effect being tried
-            val variantStrip: (@Composable (androidx.compose.ui.unit.Dp) -> Unit)? = tryingNow?.takeIf { (e, w) -> variantsOpen &&  e == ui.selected?.id && (w.startsWith("fx:") || w.startsWith("st:")) }?.let { t ->
+            val variantStrip: (@Composable (androidx.compose.ui.unit.Dp) -> Unit)? = tryingNow?.takeIf { (e, w) -> variantsOpen && fxVariantsOf == null && e == ui.selected?.id && (w.startsWith("fx:") || w.startsWith("st:")) }?.let { t ->
                 val tried = if (t.second.startsWith("fx:")) ui.doc.element(t.first)?.mods?.firstOrNull { it.id == t.second.removePrefix("fx:") } else vm.triedStackFx()
                 tried?.let { m ->
                     { row ->
@@ -1326,7 +1346,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 header = {
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) { val room = maxWidth; Row(verticalAlignment = Alignment.CenterVertically) {
                     // the main categories (dragged up / down the row sizes the panel, as the motion menu's title); one picked ends the search in all
-                    FxTabRow(fxKind, fxTab, lit = fxQuery.isBlank(), most = room - FX_BAR_REST, Modifier.panelResize(vm.appPrefs, ADD_MENU_MIN - TAB_ROW_H)) { fxTab = it; fxQuery = ""; fxSearch = false }
+                    FxTabRow(fxKind, fxTab, lit = fxQuery.isBlank(), most = room - FX_BAR_REST, Modifier.panelResize(vm.appPrefs, ADD_MENU_MIN - TAB_ROW_H)) { fxTab = it; fxQuery = ""; fxSearch = false; fxVariantsOf = null }
                     // with an effect being tried: its previews in every mode, as in the effects' own blend menus
                     androidx.compose.runtime.CompositionLocalProvider(LocalBlendPreviews provides vm) {
                         FxBlendButton(
@@ -1347,11 +1367,12 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 // down the right side: the variants of the effect being tried, then its settings
                 end = if (testInMenu) ({ row -> variantStrip?.invoke(row); menuSettings(row) }) else variantStrip,
                 pageAt = shownFxTab(fxTab, fxKind).let { t ->
-                    if (fxQuery.isNotBlank()) null else t * 100 + if (fxAll[t] == true) 0 else com.subspace.stickerlab.data.FxPage.of(t).indexOf(shownFxPage(t, fxPages[t])) + 1
+                    if (fxVariantsOf != null) Int.MAX_VALUE else if (fxQuery.isNotBlank()) null else t * 100 + if (fxAll[t] == true) 0 else com.subspace.stickerlab.data.FxPage.of(t).indexOf(shownFxPage(t, fxPages[t])) + 1
                 },
                 // swipe sideways: the next / previous page of the sub navbar (not while searching)
                 onSwipe = { dir ->
-                    if (fxQuery.isBlank()) {
+                    if (fxVariantsOf != null) { if (dir < 0) fxVariantsOf = null }
+                    else if (fxQuery.isBlank()) {
                         val t = shownFxTab(fxTab, fxKind)
                         if (com.subspace.stickerlab.data.FxPage.of(t).size > 1) {
                             val (all, pg) = swipeFxPage(t, shownFxPage(t, fxPages[t]), fxAll[t] == true, dir)
@@ -1368,17 +1389,21 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 contentHeader = {
                     // the sub navbar: the kinds of effects of the category shown (hidden while searching every one)
                     PickerListHeader(
-                        fxQuery.isNotBlank(), prefs.pickerColumns, columnsSetter,
+                        fxQuery.isNotBlank() && fxVariantsOf == null, prefs.pickerColumns, columnsSetter,
                         favorite = trying?.let { vm.triedBackground()?.let { i -> com.subspace.stickerlab.data.Favorites.bg(com.subspace.stickerlab.data.ScreenStyles.style(i)) } ?: vm.triedEffectType()?.let { t -> com.subspace.stickerlab.data.Favorites.fx(t) } },
                         onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst,
-                        extra = { VariantsButton(variantsOpen) { variantsOpen = !variantsOpen } },
+                        extra = if (fxVariantsOf != null) null else ({
+                            AllVariantsButton(prefs.fxAllVariants) { vm.appPrefs.update { it.copy(fxAllVariants = !it.fxAllVariants) } }
+                            Spacer(Modifier.width(2.dp))
+                            VariantsButton(variantsOpen) { variantsOpen = !variantsOpen }
+                        }),
                         looks = listOf(
                             TileToggle("Effect names", prefs.fxNames) { vm.appPrefs.update { it.copy(fxNames = !it.fxNames) } },
                             TileToggle("Number of variants", prefs.fxVariantCounts) { vm.appPrefs.update { it.copy(fxVariantCounts = !it.fxVariantCounts) } },
                         ),
                         tabs = { Spacer(Modifier.width(8.dp)) }) {
                         val t = shownFxTab(fxTab, fxKind)
-                        FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }, arrow = false) { fxAll[t] = false; fxPages[t] = it }
+                        fxVariantsOf?.let { VariantsBar(vm, it) { fxVariantsOf = null } } ?: FxPageBar(t, shownFxPage(t, fxPages[t]), all = fxAll[t] == true, onAll = { fxAll[t] = true }, arrow = false) { fxAll[t] = false; fxPages[t] = it }
                     }
                 },
             ) {
@@ -1390,27 +1415,47 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 val bgPreviews by vm.bgThumbs.collectAsStateWithLifecycle()
                 val triedBg = trying?.let { vm.triedBackground() }
                 androidx.compose.runtime.CompositionLocalProvider(
-                    LocalHoldMarks provides rememberHoldMarks(shownFxTab(fxTab, fxKind), fxQuery.isNotBlank(), fxQuery, fxKind),
-                ) { AddEffectGrid(
+                    LocalHoldMarks provides rememberHoldMarks(shownFxTab(fxTab, fxKind), fxQuery.isNotBlank(), fxQuery, fxKind, fxVariantsOf?.id),
+                ) {
+                    // back from the variants: the list where it was
+                    val showing = fxVariantsOf
+                    LaunchedEffect(showing == null) {
+                        if (showing != null) fxNav.scroll.scrollTo(0)
+                        else if (fxListAt > 0) { val to = fxListAt; fxListAt = 0; androidx.compose.runtime.snapshotFlow { fxNav.scroll.maxValue }.let { f -> kotlinx.coroutines.withTimeoutOrNull(400) { f.collect { fxNav.scroll.scrollTo(to) } } } }
+                    }
+                    fun triedIsVariant() = prefs.fxAllVariants && vm.triedFx()?.let { com.subspace.stickerlab.data.VariantPlaces.isVariant(it, vm.savedFx.value) } == true
+                    fun showVariants(m: com.subspace.stickerlab.data.Effect?) { if (m != null) { fxListAt = fxNav.scroll.value; fxVariantsOf = m } }
+                    if (showing != null) VariantsPage(
+                        vm, ui.selected?.id.orEmpty(), showing, tryingNow?.let { vm.triedFx() }, menuCols, fxNav,
+                        onTry = { v -> vm.tryVariant(showing, v, fxStack) },
+                        onKeep = { vm.keepTry(); addEffectOpen = false; fxStack = null },
+                    ) else AddEffectGrid(
                     fxPreviews, ui.selected?.kind, if (variantStrip != null) fxCols else menuCols, fxNav, tried,
                     onTry = { t -> fxStack?.let { vm.tryStackEffect(it, t) } ?: vm.tryEffect(t) },
                     bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = { i -> fxStack?.let { vm.tryStackBackground(it, i) } ?: vm.tryBackground(i) },
                     onPickBg = { i ->
                         val st = fxStack
-                        if (i == triedBg) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackBackground(st, i) else vm.addBackground(i) }
+                        if (i == triedBg && !triedIsVariant()) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackBackground(st, i) else vm.addBackground(i) }
                         addEffectOpen = false; fxStack = null
                     },
                     onBackgrounds = vm::requestBgThumbs,
+                    variants = if (!prefs.fxAllVariants) null else variantTiles(
+                        vm, ui.selected?.id.orEmpty(), tryingNow?.let { vm.triedFx() },
+                        onTry = { base, v -> (if (base.type == com.subspace.stickerlab.data.EffectType.BACKGROUND) base else vm.variantsBase(base.type, fxStack))?.let { vm.tryVariant(it, v, fxStack) } },
+                        onKeep = { vm.keepTry(); addEffectOpen = false; fxStack = null },
+                    ),
+                    onVariants = { showVariants(vm.variantsBase(it, fxStack)) }, onBgVariants = { showVariants(vm.variantsBaseOf(it)) },
                     tab = shownFxTab(fxTab, fxKind),
                     page = fxPages[shownFxTab(fxTab, fxKind)],
                     allPages = fxAll[shownFxTab(fxTab, fxKind)] == true,
                     query = fxQuery,
                 ) { type ->
                     val st = fxStack
-                    if (type == tried) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackEffect(st, type) else vm.addMod(type) }
+                    if (type == tried && !triedIsVariant()) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackEffect(st, type) else vm.addMod(type) }
                     addEffectOpen = false; fxStack = null
                 } }
             } }
+            BackHandler(enabled = addEffectOpen && fxVariantsOf != null && colorReq == null && eyedrop == null && propPath == null) { fxVariantsOf = null }
             // the Test split: the settings of what is tried, between the preview (upper half) and the add menu
             if (splitPanelTop != null && splitMid != null) {
                 val gap = with(density) { 6.dp.toPx() }
@@ -1443,6 +1488,27 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
                 )
                 androidx.activity.compose.BackHandler(enabled = particlesOpen) { vm.closeParticleMenu(keep = false) }
+            }
+            // the frame debugger: the step picked, shown in the preview, and its details
+            run {
+                val step by vm.debugStep.collectAsStateWithLifecycle()
+                val trace by vm.frameTrace.collectAsStateWithLifecycle()
+                val on = step != null && tab == EditorTab.LAYERS && layersMode == 3
+                LaunchedEffect(tab, layersMode) { if (tab != EditorTab.LAYERS || layersMode != 3) vm.pickDebugStep(null) }
+                HoverPanel(
+                    visible = on && trace != null, onClose = { vm.pickDebugStep(null) }, modifier = panelPlace, maxContentHeight = 240.dp,
+                    header = { Text("Step ${step ?: ""}: " + (trace?.steps?.getOrNull((step ?: 0) - 1)?.let { nameOf(doc, it.from ?: it.row) } ?: ""), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f)) },
+                ) { trace?.let { t -> step?.let { DebugStepDetails(doc, t, it, DebugLook(prefs.debugHidden), vm, { v -> vm.debugView.value = v.ordinal }, debugJump) } } }
+                BackHandler(enabled = on) { vm.pickDebugStep(null) }
+            }
+            // the menu of the prefabs of one kind (try, ✓ keeps, ✕ puts back)
+            run {
+                val prefabKind by vm.prefabMenu.collectAsStateWithLifecycle()
+                PrefabAddPanel(
+                    vm, prefabKind, prefs.pickerColumns, columnsSetter, panelPlace, height = addMenuHeight, onHeight = dockOnHeight,
+                    edge = if (landscape) Modifier.sidePanelResize(vm.appPrefs) else null,
+                )
+                androidx.activity.compose.BackHandler(enabled = prefabKind != null) { vm.closePrefabMenu(keep = false) }
             }
             // the particle shape / trail texture menu (try, ✓ keeps, ✕ puts back)
             run {
@@ -1484,6 +1550,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         propPath?.let { Props.label(doc, it) } ?: "", fontSize = 14.sp, fontWeight = FontWeight.Medium,
                         maxLines = 2, modifier = Modifier.weight(1f),
                     )
+                    // (only of a value: the others show their links below)
+                    propPath?.takeIf { Props.type(it) in VALUE_TYPES && Props.exists(doc, it) }?.let { LinkStatus(doc, it) }
                 },
             ) {
                 propPath?.let { p -> PropertyPanel(p, ui, vm, slots, onClose = { propPath = null }) }
@@ -1518,6 +1586,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     textureEditor?.let { TextureEditorHost(it, ui, vm, prefs) { textureEditor = null } }
     }
 
+    if (duplicating) DuplicateProjectDialog(ui.title, vm) { duplicating = false }
     if (saveDialog) {
         val o = doc.output
         val opaque = !o.transparent || (doc.backdrop.on && doc.backdrop.place == PatternPlace.BEHIND && doc.backdrop.opacity >= 1f)
@@ -1597,6 +1666,9 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                             Icon(Icons.Filled.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Share last", fontSize = 13.sp, maxLines = 1)
                         }
                     }
+                    TextButton({ saveDialog = false; duplicating = true }, Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Save project as duplicate…", fontSize = 13.sp, maxLines = 1)
+                    }
                     // (the message about it is behind this window)
                     val before = remember { ui.exportedUri }
                     if (ui.exportedUri != before) Text(
@@ -1667,7 +1739,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = vm::cancelExport) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = vm::cancelExport, enabled = !ui.exportStopping) { Text(if (ui.exportStopping) "Stopping…" else "Cancel") } },
         )
     }
     saveNodes?.let { (el, mod) ->
@@ -1677,6 +1749,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
         var name by remember { mutableStateOf(ui.selected?.name.orEmpty()) }
         var whole by remember { mutableStateOf(ui.selected == null) }
         var saveBackdrop by remember { mutableStateOf(false) }
+        var about by remember { mutableStateOf("") }
+        var tags by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { savePresetDialog = false },
             title = { Text("Save as prefab") },
@@ -1701,20 +1775,13 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     )
                     Text("Images become placeholders: your image fills them when the prefab is used.", style = MaterialTheme.typography.bodySmall)
                     com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, label = { Text("Name") })
+                    PrefabNotes(about, { about = it }, tags, { tags = it }, prefabs) { if (name.isNotBlank()) { vm.savePrefab(name, whole, saveBackdrop, about.trim(), Prefab.tagsOf(tags)); savePresetDialog = false } }
                 }
             },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = { vm.savePrefab(name, whole, saveBackdrop); savePresetDialog = false }) { Text("Save") }
+                TextButton(enabled = name.isNotBlank(), onClick = { vm.savePrefab(name, whole, saveBackdrop, about.trim(), Prefab.tagsOf(tags)); savePresetDialog = false }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { savePresetDialog = false }) { Text("Cancel") } },
-        )
-    }
-    deletePreset?.let { p ->
-        AlertDialog(
-            onDismissRequest = { deletePreset = null },
-            title = { Text("Delete prefab \"${p.name}\"?") },
-            confirmButton = { TextButton(onClick = { vm.deletePrefab(p); deletePreset = null }, colors = DangerText()) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { deletePreset = null }) { Text("Cancel") } },
         )
     }
 }
@@ -1752,7 +1819,7 @@ private fun ElementHeader(sel: com.subspace.stickerlab.data.Element, doc: AnimDo
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { renaming = false },
             title = { Text("Name") },
-            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, placeholder = { Text(sel.kind.label) }) },
+            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, onSubmit = { renaming = false; vm.rename(sel.id, name) }, placeholder = { Text(sel.kind.label) }) },
             confirmButton = { TextButton(onClick = { renaming = false; vm.rename(sel.id, name) }) { Text("OK") } },
             dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
         )
@@ -1763,39 +1830,7 @@ private fun ElementHeader(sel: com.subspace.stickerlab.data.Element, doc: AnimDo
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabDivider(color: Color) =
     drawLine(color, Offset(0f, size.height), Offset(0f, size.height * 0.4f), 1.dp.toPx())
 
-/** The Element tab's views of [el]: a panel and a folder have no anchor of their own. */
-private fun elementViews(el: com.subspace.stickerlab.data.Element) =
-    listOfNotNull("Transform", el.kind.label, "Anchor".takeIf { !el.kind.folderLike && el.kind != ElementKind.BACKGROUND })
-
-/** A particle system's views: Transform and Anchor by name, its own parts ([own]) as icons in their colors between them. */
-@Composable
-private fun ParticleSubNavbar(own: List<ParticlePage>, selected: Int, onSelect: (Int) -> Unit) {
-    val line = MaterialTheme.colorScheme.outlineVariant
-    val accent = MaterialTheme.colorScheme.primary
-    Row(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
-        for (i in 0..own.size + 1) {
-            val on = i == selected
-            val page = own.getOrNull(i - 1)
-            val color = page?.color ?: accent
-            Box(
-                Modifier.weight(if (page == null) 1.7f else 1f).height(32.dp)
-                    .drawBehind {
-                        if (i > 0) tabDivider(line)
-                        if (on) { drawRect(color.copy(alpha = 0.14f)); drawRect(color, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }
-                    }.clickable { onSelect(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (page != null) Icon(page.icon, page.label, Modifier.size(20.dp), tint = color)
-                else Text(
-                    if (i == 0) "Transform" else "Anchor", fontSize = 11.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (on) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-/** The SubNavbar of a tab (Layers: Hierarchy, Depth…; Element: Transform…): its views as a row of tabs in the style of the main ones. */
+/** The SubNavbar of a tab (Layers: Hierarchy, Depth…): its views as a row of tabs in the style of the main ones. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditorSubNavbar(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {

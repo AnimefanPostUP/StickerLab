@@ -60,7 +60,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -235,13 +239,21 @@ private fun LowMenu(open: Boolean, onDismiss: () -> Unit, width: androidx.compos
     }
 }
 
+/** A small dot in the bottom right corner: the choice as it was when the menu opened. */
+private fun Modifier.wasDot() = drawWithContent {
+    drawContent()
+    val at = Offset(size.width - 6.dp.toPx(), size.height - 6.dp.toPx())
+    drawCircle(Color.Black.copy(alpha = 0.6f), 3.5.dp.toPx(), at)
+    drawCircle(Color.White, 2.5.dp.toPx(), at)
+}.semantics { stateDescription = "Before" }
+
 /**
  * The blend modes [labels] to pick from, packed as compact buttons (no headings) that flow over the
  * menu's width in the order of [BLEND_GROUPS]; each button's gradient carries its kind's color, like the
  * nodes of the add menu, with the mode's icon ([blendIcon]). [current]: the index chosen (-1: none, or [first] when that is given).
  * [first]: an extra choice before the modes (e.g. "Auto"), picked as -1 (its picture: [previews] at -1).
  * Picking keeps the menu open (◀ ▶ step through the modes in that order); it closes on a tap outside
- * or on the mode already chosen (that one is taken). It stays under the picture ([LowMenu]), the modes scroll when there are too many.
+ * or on the mode already chosen (that one is taken). A dot marks the mode that was set when it opened. It stays under the picture ([LowMenu]), the modes scroll when there are too many.
  * [previews] (by index; shown while [showPreviews]): a small picture of each mode; [onShowPreviews]
  * set = the switch for them in the menu.
  */
@@ -255,6 +267,8 @@ fun BlendMenu(
     // with pictures as wide as the screen allows: more in a row, less to scroll
     val width = if (showPreviews) (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 12.dp).coerceIn(300.dp, 460.dp) else 300.dp
     LowMenu(open, onDismiss, width) {
+        // what was chosen when the menu opened: keeps a dot while others are tried
+        val before = androidx.compose.runtime.remember { current }
         Column(Modifier.padding(8.dp)) {
             // the order shown: by kind; ◀ ▶ step through it
             val order = (if (first != null) listOf(-1) else emptyList()) + labels.indices.sortedBy { blendGroup(labels[it]) }
@@ -274,11 +288,12 @@ fun BlendMenu(
             }
             val base = MaterialTheme.colorScheme.surfaceContainerHighest
             @Composable
-            fun chip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, tint: Color, pic: androidx.compose.ui.graphics.painter.Painter?, wait: Boolean = true, pick: () -> Unit) {
+            fun chip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, was: Boolean, tint: Color, pic: androidx.compose.ui.graphics.painter.Painter?, wait: Boolean = true, pick: () -> Unit) {
                 val shape = RoundedCornerShape(7.dp)
                 val bg = Modifier.clip(shape)
                     .background(Brush.linearGradient(0f to base, 0.3f to base, 1f to tint.copy(alpha = if (on) 0.95f else 0.38f), start = Offset.Zero, end = Offset.Infinite))
                     .border(1.dp, if (on) tint else Color.Transparent, shape)
+                    .then(if (was) Modifier.wasDot() else Modifier)
                     .clickable { if (on) onDismiss() else pick() }
                 val ink = if (on) Color.White else MaterialTheme.colorScheme.onSurface
                 if (showPreviews) Column(bg.width(68.dp).padding(3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -302,8 +317,8 @@ fun BlendMenu(
             }
             FlowRow(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 for (i in order) {
-                    if (i < 0) chip(first!!, Icons.Filled.AutoAwesome, current < 0, MaterialTheme.colorScheme.primary, previews?.get(-1), wait = false) { onPick(-1) }
-                    else chip(labels[i], blendIcon(labels[i]), i == current, BLEND_GROUPS[blendGroup(labels[i])].second, previews?.get(i)) { onPick(i) }
+                    if (i < 0) chip(first!!, Icons.Filled.AutoAwesome, current < 0, before < 0, MaterialTheme.colorScheme.primary, previews?.get(-1), wait = false) { onPick(-1) }
+                    else chip(labels[i], blendIcon(labels[i]), i == current, i == before, BLEND_GROUPS[blendGroup(labels[i])].second, previews?.get(i)) { onPick(i) }
                 }
             }
         }
@@ -359,35 +374,38 @@ fun PictureMenu(
 }
 
 /** One entry of a [CategoryMenu]. */
-class CategoryEntry(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null, val onClick: () -> Unit)
+class CategoryEntry(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null, val enabled: Boolean = true, val onClick: () -> Unit)
 
 /**
  * A menu laid out like [BlendMenu]: every category ([title], color, entries) is a vertical column with
  * its colored name and line on top, the columns in two horizontal rows.
  */
 @Composable
-fun CategoryMenu(open: Boolean, onDismiss: () -> Unit, categories: List<Triple<String, Color, List<CategoryEntry>>>, width: androidx.compose.ui.unit.Dp = 340.dp) {
-    DropdownMenu(open, onDismiss, modifier = Modifier.width(width)) {
-        Column(Modifier.padding(horizontal = 8.dp)) {
-            val perRow = ((categories.size + 1) / 2).coerceAtLeast(1)
-            for (rowCats in categories.chunked(perRow)) {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((name, tint, entries) in rowCats) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(name.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = tint, maxLines = 1)
-                            Box(Modifier.fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(tint))
-                            for (e in entries) Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                    .clickable { onDismiss(); e.onClick() }.padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                e.icon?.let { androidx.compose.material3.Icon(it, null, Modifier.size(14.dp), tint = tint); Spacer(Modifier.width(6.dp)) }
-                                Text(e.label, fontSize = 12.sp, maxLines = 1)
-                            }
+fun CategoryMenu(open: Boolean, onDismiss: () -> Unit, categories: List<Triple<String, Color, List<CategoryEntry>>>, width: androidx.compose.ui.unit.Dp = 340.dp, perRow: Int = ((categories.size + 1) / 2).coerceAtLeast(1)) {
+    DropdownMenu(open, onDismiss, modifier = Modifier.width(width)) { CategoryColumns(categories, perRow, onDismiss) }
+}
+
+/** What is in a [CategoryMenu]. */
+@Composable
+internal fun CategoryColumns(categories: List<Triple<String, Color, List<CategoryEntry>>>, perRow: Int, onDismiss: () -> Unit) {
+    Column(Modifier.padding(horizontal = 8.dp)) {
+        for (rowCats in categories.chunked(perRow)) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((name, tint, entries) in rowCats) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(name.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = tint, maxLines = 1)
+                        Box(Modifier.fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(tint))
+                        for (e in entries) Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .clickable(enabled = e.enabled) { onDismiss(); e.onClick() }.alpha(if (e.enabled) 1f else 0.38f).padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            e.icon?.let { androidx.compose.material3.Icon(it, null, Modifier.size(14.dp), tint = tint); Spacer(Modifier.width(6.dp)) }
+                            Text(e.label, fontSize = 12.sp, maxLines = 1)
                         }
                     }
-                    repeat(perRow - rowCats.size) { Spacer(Modifier.weight(1f)) }
                 }
+                repeat(perRow - rowCats.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

@@ -17,6 +17,19 @@ import kotlin.math.min
  * not listed carry nothing far (colors, filters, overlays drawn in place): 0.
  */
 object EffectReach {
+    /** How far (shares of the frame) the effects that push the picture about push it at most; null = [m] is none of them. */
+    fun push(m: Effect): Float? = when (m.type) {
+        EffectType.WAVE -> m.p("amount") * 0.06f * (1f + 0.6f * m.p("second"))
+        // waves, noise and cells push along both axes at once, the others along one; the fine detail comes on top
+        EffectType.DISPLACE -> m.p("amount") * 0.05f * ((if (m.i("pattern") in intArrayOf(0, 1, 5)) 1.42f else 1f) + 1.42f * m.p("detail")) * (1f + 0.7f * m.p("split"))
+        EffectType.SIM_WATER -> m.p("amount") * 0.07f * 1.42f * (1f + 0.5f * m.p("fringe"))
+        EffectType.HEAT_HAZE -> m.p("amount") * 0.015f
+        // (the further from the element's middle, the more: at most about across the frame)
+        EffectType.ROLLING_SHUTTER -> m.p("amount") * 0.12f * ((if (m.i("speed") == 0) 0f else 0.75f) + if (m.p("jello") > 0.5f) 0.25f else 0f)
+        EffectType.GLITCH -> m.p("amount") * 0.15f + m.p("split") * 0.06f
+        else -> null
+    }
+
     /** The reach of effect [m] on a frame of [s] pixels; [half] = half the element's box. */
     fun of(m: Effect, s: Float, half: Float = s / 2): Float {
         if (!m.on || m.opacity <= 0f) return 0f
@@ -32,6 +45,8 @@ object EffectReach {
             EffectType.RGB_SPLIT -> m.p("amount") * 0.04f * s * (if (m.i("speed") > 0) 1.2f else 1f)
             // scaled up to 1 + amount / 4 around its center: the far side of the frame moves most
             EffectType.ZOOM_BLUR -> m.p("amount") * 0.25f * s + abs(m.p("twist")) * 0.75f * half
+            // tilted: its far side narrows and flattens toward the middle
+            EffectType.PERSPECTIVE -> m.p("amount").let(::abs) * max(0.6f * m.p("taper"), 0.5f * m.p("flat")) * half
             EffectType.EXTRUDE -> m.p("depth") * 0.1f * s
             EffectType.LONG_SHADOW -> m.p("length") * 0.6f * s
             EffectType.FLAME_OUTLINE -> m.p("height") * 0.12f * s
@@ -49,7 +64,7 @@ object EffectReach {
             // its Effects nodes (the farthest one), and how far the graph itself moves the picture
             // (offsets, Repeat copies… see NodeReach)
             EffectType.NODE_FX -> max(
-                m.graph?.nodes.orEmpty().filter { !it.muted && it.mods.isNotEmpty() }.maxOfOrNull { of(it.mods, s, half) } ?: 0f,
+                m.graph?.nodes.orEmpty().filter { !it.muted && it.mods.isNotEmpty() }.maxOfOrNull { of(it.mods, s, half) + SampleReach.of(it.mods, { SampleReach.Area.frame(0) }) * s } ?: 0f,
                 NodeReach.of(m, s, half),
             )
             EffectType.GRAB_PASS, EffectType.MASK -> of(com.subspace.stickerlab.data.Grabs.nodes(m), s, half)

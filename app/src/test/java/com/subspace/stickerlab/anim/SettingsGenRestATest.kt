@@ -29,8 +29,9 @@ class SettingsGenRestATest {
         PAPER_CUTOUT | sat=0
         PAPER_CUTOUT grain=1 | grainSize=8
         DOT_MATRIX | dot=1.6 stagger=1 @board
-        DOUBLE_OUTLINE | gap=1 soft=1
-        OFFSET_OUTLINE | copies=5 between=60
+        DOUBLE_OUTLINE | gap=1 soft=1 away=1 dashes=20
+        MARCHING_ANTS | away=1 way=1
+        OFFSET_OUTLINE | copies=5 between=60 fade=1 orbit=1
         SPIN_BLUR | inner=1 side=1 side=2
         SIGNAL_LOSS | thick=4 dir=1 static=1 static=2
         BIT_CRUSH | dither=1 channels=1 channels=2 channels=3 channels=4
@@ -129,17 +130,18 @@ class SettingsGenRestATest {
         COMET_TAIL | full=2 gaps=2
         PEARL_OUTLINE | rows=4 tint=1 two=1
         PEARL_OUTLINE two=1 | @color2
-        ZIGZAG_OUTLINE | gap=1 shape=1 shape=2 two=1
+        ZIGZAG_OUTLINE | gap=1 shape=1 shape=2 two=1 mess=1 filled=1
+        ZIGZAG_OUTLINE filled=1 | @fill
         ZIGZAG_OUTLINE two=1 | @color2
-        STITCH_OUTLINE | thick=5 cover=0.2 two=1
+        STITCH_OUTLINE | thick=5 cover=0.2 two=1 kind=1 kind=2 kind=3 groove=1
         BRUSH_OUTLINE | swell=0 gap=1 two=1
         BRUSH_OUTLINE two=1 | @color2
-        RAINBOW_OUTLINE | start=0.4 range=0 fade=1
+        RAINBOW_OUTLINE | start=0.4 range=0 fade=1 gap=1 blend=1 wavy=1
         PIXEL_OUTLINE speed=4 | pattern=1 pattern=2
-        PIXEL_OUTLINE | corners=0
-        BULB_OUTLINE | glow=2 two=1
+        PIXEL_OUTLINE | corners=0 loose=0.8
+        BULB_OUTLINE | glow=2 two=1 dim=1 gap=1
         BULB_OUTLINE two=1 | @color2
-        OUTLINE_RIPPLE | dashes=30 way=1 two=1
+        OUTLINE_RIPPLE | dashes=30 way=1 two=1 gap=1 wobble=1 thin=1
         OUTLINE_RIPPLE two=1 | @color2
         MOSS | soft=0.3 fuzz=3 grow=1 grow=2
         DENIM | flecks=0.6 @thread

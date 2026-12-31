@@ -40,8 +40,32 @@ float2 ex_hexXY(float x, float y) {
 }
 float ex_hexM(float x, float y) {
     float2 o = ex_hexXY(x, y);
-    float gx = abs(o.x); float gy = abs(o.y);
-    return max(gx * 0.5 + gy * 0.866, gx);
+    float qx = fitX(o.x); float qy = fitY(o.y); float gx = abs(qx); float gy = abs(qy);
+    return shp(qx, qy, 0.4, 0.5, max(gx * 0.5 + gy * 0.866, gx));
+}
+uniform float2 exSparks;
+float ex_sparkle(float look, float x, float y, float d, float tw) {
+    if (look > -0.5) { x = fitX(x); y = fitY(y); }
+    float ax = abs(x); float ay = abs(y); float k = 4.0 - 2.0 * d;
+    float glint = exp(-ax * 30.0 - ay * k) + exp(-ay * 30.0 - ax * k);
+    if (look > -0.5 && look < 0.5) return glint * tw;
+    if (look > 1.5 && look < 2.5) {
+        float u = abs(x + y) * 0.7071; float w = abs(x - y) * 0.7071;
+        return tw * (glint + 0.6 * (exp(-u * 40.0 - w * 2.0 * k) + exp(-w * 40.0 - u * 2.0 * k)));
+    }
+    float r = (0.1 + 0.1 * d) * (0.5 + 0.5 * tw);
+    if (look > 3.5 && look < 4.5) {
+        float q = y / r; float u = ax / r;
+        float body = q < -0.35 ? u * 0.75 - (q + 0.35) * 0.6 : u * 0.75 + (q + 0.35) * 0.6;
+        float edge = max(body, -q - 0.6);
+        float face = q < -0.35 ? (u < 0.55 ? 1.0 : 0.75) : (u < 0.4 * (1.0 - q) ? 0.85 : 0.55);
+        return tw * cl(0.5 + (0.75 - edge) * 20.0 * r) * face;
+    }
+    float dist = len(x, y);
+    if (look < -0.5) dist = dotAt(x, y, r);
+    else if (look < 1.5) { float q = sqrt(ax) + sqrt(ay); dist = q * q * 0.8; }
+    else if (look < 3.5) dist = ax * 1.3 + ay;
+    return tw * cl(0.5 + (r - dist) * 20.0);
 }
 float ex_heart(float x, float y) {
     float ax = abs(x);
@@ -49,12 +73,14 @@ float ex_heart(float x, float y) {
     float m = max(ax + y, 0.0) * 0.5;
     return sqrt(min(ax * ax + (y - 1.0) * (y - 1.0), (ax - m) * (ax - m) + (y - m) * (y - m))) * sign(ax - y);
 }
-float ex_heartIn(float lx, float ly, float size) { return ex_inside(ex_heart(lx / size, -ly / size + 0.5) * size, 0.0); }
+float ex_heartIn(float lx, float ly, float size) { if (DOTS_SHAPED > 0.5) return ptIn(shp(lx, ly, size * 0.5, 0.0, 0.0)); return ex_inside(ex_heart(lx / size, -ly / size + 0.5) * size, 0.0); }
 float ex_starIn(float lx, float ly, float n, float inner, float size) {
+    if (DOTS_SHAPED > 0.5) return ptIn(shp(lx, ly, size * 0.83, 0.0, 0.0));
     float k = abs(fr((ex_ang(lx, ly) - 0.25) * n) - 0.5) * 2.0;
     return ex_inside(len(lx, ly), size * (inner + (1.0 - inner) * k * k));
 }
 float ex_polyIn(float lx, float ly, float n, float r) {
+    if (DOTS_SHAPED > 0.5) return ptIn(shp(lx, ly, r * 1.1, 0.0, 0.0));
     float a = atan(ly, lx); float seg = T / n;
     return ex_inside(len(lx, ly) * cos(floor(0.5 + a / seg) * seg - a), r);
 }
@@ -151,7 +177,7 @@ float ex_capsD(float x, float y, float a, float l) {
     return sn(ly * (2.0 + 2.0 * d) + 0.3 * sin(T * lx));""",
         "Kaleido checker" to """
     float r = len(x, y); float w = ex_wedge(atan(y, x), 6.0 + 2.0 * floor(d * 3.0));
-    return ex_par(r * cos(w) * 2.0 - 2.0 * p, r * sin(w) * 2.0);""",
+    return chkr(r * cos(w) * 2.0 - 2.0 * p, r * sin(w) * 2.0);""",
         "Ornament rings" to """
     float n = 8.0 + floor(d * 8.0);
     return lineC(len(x, y) * 1.5 - p, 0.12, ang(x, y) * 12.0) * (0.6 + 0.4 * cos(n * atan(y, x)));""",
@@ -232,8 +258,8 @@ float ex_capsD(float x, float y, float a, float l) {
     float bx = x * 1.5; float by = y * 1.5;
     float ix = floor(bx); float iy = floor(by);
     float a = h(ix, iy, z) * T + T * p * (h(ix, iy, z + 3.0) < 0.5 ? 1.0 : -1.0);
-    float c = ex_capsD(fr(bx) - 0.5, fr(by) - 0.5, a, 0.18 + 0.1 * d);
-    return ex_inside(c, 0.07) * (0.4 + 0.6 * h(ix, iy, z + 9.0));""",
+    float c = ex_capsD(fitX(fr(bx) - 0.5), fitY(fr(by) - 0.5), a, 0.18 + 0.1 * d);
+    return ex_inside(shp(fitX(fr(bx) - 0.5) * cos(a) + fitY(fr(by) - 0.5) * sin(a), fitY(fr(by) - 0.5) * cos(a) - fitX(fr(bx) - 0.5) * sin(a), 0.2 + 0.1 * d, 0.07, c), 0.07) * (0.4 + 0.6 * h(ix, iy, z + 9.0));""",
         "Licorice swirls" to """
     float lx = fr(x * 0.7) - 0.5; float ly = fr(y * 0.7) - 0.5;
     return sn(ex_ang(lx, ly) + len(lx, ly) * (3.0 + 3.0 * d) - p) * ex_inside(len(lx, ly), 0.45);""",
@@ -345,9 +371,9 @@ float ex_capsD(float x, float y, float a, float l) {
     float head = fr(u * 0.15 - (1.0 + floor(hh * 2.0)) * p + hh);
     return exp(-abs(fr(v * 0.8) - 0.5) * 40.0) * pow(max(head, 0.0), 12.0 - 8.0 * d);""",
         "Moon phases" to """
-    float cx = floor(x * 0.8); float lx = (fr(x * 0.8) - 0.5) * 1.25; float ly = (fr(y * 0.8) - 0.5) * 1.25;
+    float cx = floor(x * 0.8); float lx = (fitX(fr(x * 0.8) - 0.5)) * 1.25; float ly = (fitY(fr(y * 0.8) - 0.5)) * 1.25;
     float ph = fr(cx * 0.125 + p);
-    float moon = ex_inside(len(lx, ly), 0.35 + 0.1 * d);
+    float moon = ex_inside(shp(lx, ly, 0.35 + 0.1 * d, 0.35 + 0.1 * d, len(lx, ly)), 0.35 + 0.1 * d);
     float shadow = ex_inside(len(lx - (ph * 2.0 - 1.0) * 0.8, ly), 0.36 + 0.1 * d);
     return moon * (1.0 - shadow);""",
         "Fog banks" to """
@@ -403,10 +429,18 @@ float ex_capsD(float x, float y, float a, float l) {
     float br = ex_line(abs(ly - abs(lx - 0.25) * 0.6 + 0.05), 0.015) * ss(0.35, 0.3, lx) * ss(0.15, 0.2, lx);
     return max(arm, br);""",
         "Gem sparkles" to """
-    float ix = floor(x * 1.2); float iy = floor(y * 1.2); float hh = h(ix, iy, z);
-    float lx = fr(x * 1.2) - 0.2 - 0.6 * hh; float ly = fr(y * 1.2) - 0.2 - 0.6 * h(ix, iy, z + 2.0);
-    float s = sn(p * (1.0 + floor(hh * 3.0)) + hh); float tw = s * s * s;
-    return (exp(-abs(lx) * 30.0 - abs(ly) * (4.0 - 2.0 * d)) + exp(-abs(ly) * 30.0 - abs(lx) * (4.0 - 2.0 * d))) * tw;""",
+    float v = 0.0;
+    for (int l = 0; l < 4; l++) {
+        float fl = float(l); float amount = exSparks.x;
+        if (amount <= fl) break;
+        float gx = x * 1.2 + fl * 7.31; float gy = y * 1.2 + fl * 3.57;
+        float ix = floor(gx); float iy = floor(gy); float hh = h(ix, iy, z + fl * 11.0);
+        if (amount < fl + 1.0 && h(ix, iy, z + 5.0 + fl * 11.0) >= amount - fl) continue;
+        float lx = fr(gx) - 0.2 - 0.6 * hh; float ly = fr(gy) - 0.2 - 0.6 * h(ix, iy, z + 2.0 + fl * 11.0);
+        float s = sn(p * (1.0 + floor(hh * 3.0)) + hh); float tw = s * s * s;
+        v = max(v, ex_sparkle(DOTS_SHAPED > 0.5 ? -1.0 : exSparks.y, lx, ly, d, tw));
+    }
+    return v;""",
         "Triangle facets" to """
     float k = 0.8 + 0.8 * d;
     float u = x * k - y * k * 0.577; float v = y * k * 1.155;
@@ -437,7 +471,7 @@ float ex_capsD(float x, float y, float a, float l) {
         "Salt crystals" to """
     float ix = floor(x * 1.2); float iy = floor(y * 1.2); float hh = h(ix, iy, z);
     float a = hh * T + T * p * (hh < 0.5 ? 1.0 : -1.0);
-    float lx = fr(x * 1.2) - 0.5; float ly = fr(y * 1.2) - 0.5;
+    float lx = fitX(fr(x * 1.2) - 0.5); float ly = fitY(fr(y * 1.2) - 0.5);
     return ex_polyIn(lx * cos(a) - ly * sin(a), lx * sin(a) + ly * cos(a), 4.0, (0.15 + 0.15 * h(ix, iy, z + 4.0)) * (0.7 + 0.5 * d));""",
         "Prism stripes" to """
     return fr(x * 0.5 + floor(y * (1.0 + d)) * 0.33 - p);""",
@@ -496,7 +530,7 @@ float ex_capsD(float x, float y, float a, float l) {
     return lineC(x * 1.5 + (0.2 + 0.3 * d) * ex_tri(y * 2.0 - 2.0 * p), 0.06, y);""",
         "Pow bursts" to """
     float ix = floor(x * 0.7); float iy = floor(y * 0.7); float hh = h(ix, iy, z);
-    float lx = fr(x * 0.7) - 0.5; float ly = fr(y * 0.7) - 0.5;
+    float lx = fitX(fr(x * 0.7) - 0.5); float ly = fitY(fr(y * 0.7) - 0.5);
     float sz = (0.3 + 0.1 * d) * (0.8 + 0.2 * sn(2.0 * p + hh));
     return max(ex_starIn(lx, ly, 10.0, 0.6, sz) * 0.5, ex_starIn(lx, ly, 10.0, 0.6, sz * 0.6));""",
         "Gloom lines" to """
@@ -528,7 +562,7 @@ float ex_capsD(float x, float y, float a, float l) {
     float a = T * p;
     return dotIn(x * 2.0, y * 2.0, 0.12 + 0.1 * d) * (0.2 + 0.8 * exp(-abs(fr((x * cos(a) + y * sin(a)) * 0.3 - 2.0 * p) - 0.5) * 10.0));""",
         "Hex shield" to """
-    return exp(-(0.5 - ex_hexM(x, y)) * (30.0 - 15.0 * d)) * (0.4 + 0.6 * sn(len(x, y) * 0.3 - p));""",
+    return exp(-abs(0.5 - ex_hexM(x, y)) * (30.0 - 15.0 * d)) * (0.4 + 0.6 * sn(len(x, y) * 0.3 - p));""",
         "Circuit pulses" to """
     float ix = floor(x * 1.5); float iy = floor(y * 1.5);
     float lx = fr(x * 1.5) - 0.5; float ly = fr(y * 1.5) - 0.5;
@@ -590,7 +624,7 @@ float ex_capsD(float x, float y, float a, float l) {
     return fr(ex_ang(x, y) * 2.0 + (0.3 + 0.4 * d) / (len(x, y) + 0.2) - p);""",
         "Force field" to """
     float wv = 0.15 * (0.5 + d) * sin(T * (len(x, y) * 0.4 - p));
-    return exp(-(0.5 - ex_hexM(x + wv, y + wv)) * 20.0);""",
+    return exp(-abs(0.5 - ex_hexM(x + wv, y + wv)) * 20.0);""",
         "Binary blocks" to """
     float c = h(floor(x * 3.0), floor(y * 3.0) + ex_frameOf(p, 8.0) * 977.0, z);
     return ss(0.6 - 0.3 * d, 0.62 - 0.3 * d, c) * ex_line(max(abs(fr(x * 3.0) - 0.5), abs(fr(y * 3.0) - 0.5)), 0.38);""",
@@ -614,7 +648,7 @@ float ex_capsD(float x, float y, float a, float l) {
         float k = 0.5 + fl * 0.4;
         float bx = x * k - 3.0 * (1.0 + fl) * p; float by = y * k;
         float ix = ex_md(floor(bx), 3.0); float iy = floor(by); float hh = h(ix, iy, z + fl * 11.0);
-        v += ex_polyIn(fr(bx) - 0.3 - 0.4 * hh, fr(by) - 0.3 - 0.4 * h(ix, iy, z + fl * 11.0 + 1.0), 6.0, 0.15 + 0.08 * d) * (0.3 + 0.4 * hh);
+        v += ex_polyIn(fitX(fr(bx) - 0.3 - 0.4 * hh), fitY(fr(by) - 0.3 - 0.4 * h(ix, iy, z + fl * 11.0 + 1.0)), 6.0, 0.15 + 0.08 * d) * (0.3 + 0.4 * hh);
     }
     return v;""",
         "Pastel blobs" to """
@@ -637,10 +671,10 @@ float ex_capsD(float x, float y, float a, float l) {
         "Heartbeat grid" to """
     float ix = floor(x); float iy = floor(y);
     float beat = sn(p - (ix + iy) * (0.05 + 0.1 * d));
-    return ex_heartIn(fr(x) - 0.5, fr(y) - 0.5, 0.2 + 0.12 * beat) * (0.5 + 0.5 * beat);""",
+    return ex_heartIn(fitX(fr(x) - 0.5), fitY(fr(y) - 0.5), 0.2 + 0.12 * beat) * (0.5 + 0.5 * beat);""",
         "Soft stars" to """
     float ix = floor(x); float iy = floor(y); float hh = h(ix, iy, z);
-    return ex_starIn(fr(x) - 0.5, fr(y) - 0.5, 5.0, 0.45, (0.2 + 0.1 * d) * (0.7 + 0.3 * sn(p + hh))) * (0.5 + 0.5 * hh);""",
+    return ex_starIn(fitX(fr(x) - 0.5), fitY(fr(y) - 0.5), 5.0, 0.45, (0.2 + 0.1 * d) * (0.7 + 0.3 * sn(p + hh))) * (0.5 + 0.5 * hh);""",
         "Bubble float" to """
     float bx = x; float by = y + 2.0 * p;
     float ix = floor(bx); float iy = floor(by); float hh = ex_rowH(ix, iy, z, 2.0);
@@ -648,7 +682,7 @@ float ex_capsD(float x, float y, float a, float l) {
     return ex_line(abs(r - (0.15 + 0.2 * hh) * (0.7 + 0.5 * d)), 0.02) + 0.3 * ex_inside(r, 0.05);""",
         "Marshmallow tiles" to """
     float ix = floor(x); float iy = floor(y);
-    return ex_inside(ex_boxD(fr(x) - 0.5, fr(y) - 0.5, 0.38, 0.38, 0.1 + 0.15 * d), 0.0) * (0.4 + 0.6 * ex_tri(h(ix, iy, z) + p));""",
+    return ex_inside(shp(fitX(fr(x) - 0.5), fitY(fr(y) - 0.5), 0.36, 0.0, ex_boxD(fitX(fr(x) - 0.5), fitY(fr(y) - 0.5), 0.38, 0.38, 0.1 + 0.15 * d)), 0.0) * (0.4 + 0.6 * ex_tri(h(ix, iy, z) + p));""",
         "Pastel rainbow" to """
     return fr(y * 0.3 + (0.05 + 0.15 * d) * sin(T * (x * 0.3 + p)));""",
         "Cloud pillows" to """
@@ -656,14 +690,14 @@ float ex_capsD(float x, float y, float a, float l) {
     return sn(y * 0.5 - (0.4 + 0.6 * d) * sqrt(max(0.0, 0.25 - sc * sc)) - p);""",
         "Pastel argyle" to """
     float u = (x + y) * 0.7; float v = (x - y) * 0.7 - 2.0 * p;
-    return ex_par(u, v) * 0.5 + max(lineC((x + y) * 0.7, 0.02 + 0.03 * d, (x - y) * 0.7), lineC((x - y) * 0.7, 0.02 + 0.03 * d, (x + y) * 0.7)) * 0.5;""",
+    return chkd(u, v) * 0.5 + max(lineC((x + y) * 0.7, 0.02 + 0.03 * d, (x - y) * 0.7), lineC((x - y) * 0.7, 0.02 + 0.03 * d, (x + y) * 0.7)) * 0.5;""",
         "Falling petals" to """
     float bx = x * 1.2; float by = y * 1.2 - 3.0 * p;
     float ix = floor(bx); float iy = floor(by); float hh = ex_rowH(ix, iy, z, 3.0);
     float a = hh * T + T * p * (hh < 0.5 ? 1.0 : -1.0);
-    float lx = fr(bx) - 0.5; float ly = fr(by) - 0.5;
+    float lx = fitX(fr(bx) - 0.5); float ly = fitY(fr(by) - 0.5);
     float u = lx * cos(a) + ly * sin(a); float v = -lx * sin(a) + ly * cos(a);
-    return ex_inside(len(u, v * 2.0), 0.15 + 0.08 * d);""",
+    return ex_inside(shp(u, v, 0.18 + 0.08 * d, 0.15 + 0.08 * d, len(u, v * 2.0)), 0.15 + 0.08 * d);""",
         "Soft halos" to """
     return sn(len(x, y) * (0.3 + 0.4 * d) - p) * exp(-len(x, y) * 0.15);""",
         "Lavender haze" to """
@@ -737,7 +771,7 @@ float ex_capsD(float x, float y, float a, float l) {
         "Glitch checker" to """
     float row = floor(y);
     float off = h(row, ex_frameOf(p, 8.0), z) > 0.7 - 0.4 * d ? 0.5 : 0.0;
-    return ex_par(x + off, y);""",
+    return chkr(x + off, y);""",
         "Beat pattern" to """
     float k = 0.6 + 0.8 * d;
     return 0.5 + 0.25 * sin(T * (x * k - p)) + 0.25 * sin(T * (x * k * 1.125 + y * 0.1 + p));""",
@@ -755,12 +789,12 @@ float ex_capsD(float x, float y, float a, float l) {
         "Memphis mix" to """
     float ix = floor(x * 0.8); float iy = floor(y * 0.8); float hh = h(ix, iy, z);
     float a = hh * T + T * p * (hh < 0.5 ? 1.0 : -1.0);
-    float lx = fr(x * 0.8) - 0.5; float ly = fr(y * 0.8) - 0.5;
+    float lx = fitX(fr(x * 0.8) - 0.5); float ly = fitY(fr(y * 0.8) - 0.5);
     float u = lx * cos(a) + ly * sin(a); float v = -lx * sin(a) + ly * cos(a);
     float w = 0.03 + 0.02 * d;
     float sel = floor(h(ix, iy, z + 1.0) * 3.0);
     float shape = 0.0;
-    if (sel < 0.5) shape = ex_line(abs(len(u, v) - 0.18), w);
+    if (sel < 0.5) shape = ex_line(abs(shp(u, v, 0.18, 0.18, len(u, v)) - 0.18), w);
     else if (sel < 1.5) shape = ex_polyIn(u, v, 3.0, 0.16) * (1.0 - ex_polyIn(u, v, 3.0, 0.16 - w * 1.5));
     else shape = ex_line(abs(v - 0.08 * sin(T * u * 3.0)), w) * ss(0.3, 0.26, abs(u));
     return shape * (h(ix, iy, z + 2.0) < 0.5 ? 0.5 : 1.0);""",
@@ -809,8 +843,8 @@ float ex_capsD(float x, float y, float a, float l) {
         "Half moons" to """
     float ix = floor(x); float iy = floor(y);
     float a = T * (ex_md(ix + iy, 4.0) / 4.0 + p);
-    float lx = fr(x) - 0.5; float ly = fr(y) - 0.5;
-    return ex_inside(len(lx, ly), 0.35 + 0.1 * d) * (lx * cos(a) + ly * sin(a) > 0.0 ? 1.0 : 0.0);""",
+    float lx = fitX(fr(x) - 0.5); float ly = fitY(fr(y) - 0.5);
+    return ex_inside(shp(lx, ly, 0.35 + 0.1 * d, 0.35 + 0.1 * d, len(lx, ly)), 0.35 + 0.1 * d) * (lx * cos(a) + ly * sin(a) > 0.0 ? 1.0 : 0.0);""",
         "Polar checker" to """
     return ex_par(ex_ang(x, y) * (8.0 + 4.0 * floor(d * 3.0)) + 2.0 * p, len(x, y) * 1.2 - 2.0 * p);""",
         "Dots & stripes" to """

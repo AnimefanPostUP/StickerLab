@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -37,5 +39,20 @@ fun EditorButton(label: String, icon: ImageVector, modifier: Modifier = Modifier
     ) {
         Icon(icon, null, Modifier.size(16.dp), tint = c)
         Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/** The same as a square with its [label] under the icon, for a bar of tools; filled while its editor is the one open. */
+@Composable
+fun EditorSquare(label: String, icon: ImageVector, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme.primary
+    val ink = if (selected) MaterialTheme.colorScheme.onPrimary else c
+    Column(
+        modifier.size(46.dp).clickable(role = Role.Button, onClick = onClick)
+            .border(1.dp, c).padding(3.dp).background(if (selected) c else c.copy(alpha = 0.12f)).border(1.dp, c.copy(alpha = 0.7f)).fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, label, Modifier.size(18.dp), tint = ink)
+        Text(label, fontSize = 8.sp, lineHeight = 9.sp, maxLines = 1, color = ink)
     }
 }

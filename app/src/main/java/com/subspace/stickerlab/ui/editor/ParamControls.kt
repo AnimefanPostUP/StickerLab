@@ -127,12 +127,12 @@ fun ParamControl(
     val spec = spec0OrRanged(spec0, path, host, ownRange)
     // angles: a button opens the rotation panel (dial, snapping, ±5 / ±20, 90°)
     if (spec.kind == ParamKind.FLOAT && spec.track == com.subspace.stickerlab.data.TrackHint.ANGLE && path != null && host != null) {
-        Row(Modifier.then(if (com.subspace.stickerlab.ui.common.LocalSqueezed.current) Modifier.packable() else Modifier), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.then(if (com.subspace.stickerlab.ui.common.LocalSqueezed.current && host.extras(path) == null) Modifier.packable() else Modifier), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 CompactSlider(
                     spec.label, value, spec.min..spec.max, spec.default,
                     { v -> onChange(spec.clamp(v)) }, onCommit, fmt(spec),
-                    icon = icon, track = track ?: trackOf(spec.track), propPath = path,
+                    icon = icon, track = track ?: trackOf(spec.track), propPath = path, ownRange = ownRange,
                 )
             }
             MiniDial(value, "Rotation panel") { host.rotate(path) }
@@ -143,19 +143,22 @@ fun ParamControl(
         ParamKind.FLOAT, ParamKind.INT -> CompactSlider(
             spec.label, value, spec.min..spec.max, spec.default,
             { v -> onChange(spec.clamp(v)) }, onCommit, fmt(spec),
-            icon = icon, track = track ?: trackOf(spec.track), propPath = path, whole = spec.kind == ParamKind.INT, tint = tint,
+            icon = icon, track = track ?: trackOf(spec.track), propPath = path, whole = spec.kind == ParamKind.INT, tint = tint, ownRange = ownRange,
         )
         ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f) { v -> onChange(if (v) 1f else 0f); onCommit() }
         ParamKind.CHOICE -> if (Directions.signs(spec).isNotEmpty()) {
             DirectionRow(spec, value, Directions.signs(spec), if (path != null && host != null) ({ host.open(path) }) else null) { onChange(it); onCommit() }
         } else if (spec.menu) ChoiceMenuRow(spec, value, if (path != null && host != null) ({ host.open(path) }) else null) { onChange(it); onCommit() } else {
+            val icons = remember(spec) { ChoiceIcons.of(spec) }
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     spec.label, fontSize = 12.sp,
                     modifier = Modifier.padding(start = 4.dp, end = 6.dp)
                         .then(if (path != null && host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(path) } else Modifier),
                 )
+                if (icons != null) Text(pickedName(spec, value), fontSize = 11.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (icons != null) { ChoiceIconRow(spec, icons, value, onChange, onCommit); PickHint(spec, value); return }
             com.subspace.stickerlab.ui.common.ChoiceBar(
                 spec.options.indices.toList(), { Math.round(value) == it }, { spec.options[it] },
             ) { onChange(it.toFloat()); onCommit() }

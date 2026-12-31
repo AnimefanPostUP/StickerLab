@@ -64,6 +64,7 @@ enum class MotionBarItem(val label: String, val on: Boolean = true) {
     ARROWS("Arrows"),
     SWITCH("On / off"),
     DELETE("Remove"),
+    FRAMES("Animated preview"),
 }
 
 /** App-wide settings (not per project). */
@@ -143,7 +144,7 @@ data class AppSettings(
     val fxArrows: Boolean = true,
     /** Hierarchy rows: the rename button (rename stays in ⋮). */
     val layerRename: Boolean = true,
-    /** Bone Editor: its tools on the right side (else the left). */
+    /** Texture Editor: its tools on the right side (else the left). */
     val boneToolsRight: Boolean = true,
     /** Bone Editor: split view (the element animated on top, the bone system below). */
     val boneSplit: Boolean = false,
@@ -203,6 +204,8 @@ data class AppSettings(
     /** Preview: how strongly the bones are drawn, and those that are not picked while one is. */
     val boneOpacity: Float = 1f,
     val boneOthersOpacity: Float = 1f,
+    /** The Bone Editor has its own instead of [boneOpacity]. */
+    val boneEditorOpacity: Float = 1f,
     /** Power save: the editor renders the loop's frames ahead only while it plays; paused, only the frame shown. */
     val powerSave: Boolean = false,
     /** Earlier versions each project keeps ([LabStore.keepVersions]). */
@@ -246,6 +249,8 @@ data class AppSettings(
     val fxNames: Boolean = true,
     /** The add-effect menu's tiles have the number of the effect's variants. */
     val fxVariantCounts: Boolean = false,
+    /** The add-effect menu lists all variants among the effects, each in its category. */
+    val fxAllVariants: Boolean = false,
     /**
      * Effect and motion cards: their settings bundled behind one row of category buttons, the
      * picked bundle in a container (false = every group a foldout box, all below each other).
@@ -289,6 +294,14 @@ data class AppSettings(
     val favorites: Set<String> = emptySet(),
     /** Add menus: the favorites are listed first, in a section of their own (off: only marked). */
     val favoritesFirst: Boolean = false,
+    /** The frame debugger: infos and buttons its lists leave out, by name. */
+    val debugHidden: Set<String> = emptySet(),
+    /** Several elements selected: how their effects are matched ([SharedEffects]). */
+    val sharedFromBottom: Boolean = false,
+    val sharedSameCount: Boolean = false,
+    val sharedSingle: Boolean = false,
+    /** Several elements selected: turned and scaled each about itself, not about the middle of all. */
+    val pickedEachOwn: Boolean = false,
     /** What the effects' bars show, where it differs from the default ([FxBarItem] by name). */
     val fxBar: Map<String, Boolean> = emptyMap(),
     /** The same for the motions' bars ([MotionBarItem] by name). */

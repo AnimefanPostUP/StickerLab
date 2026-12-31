@@ -34,12 +34,12 @@ float pfbm(float x, float y, float s) {
     return gnoise(x, y, s) * 0.57 + gnoise(x * 2.03, y * 2.03, s + 7.0) * 0.29 + gnoise(x * 4.1, y * 4.1, s + 13.0) * 0.14;
 }
 // average color (alpha weighted, straight) of the s x s block at (x0, y0); alpha = coverage
-float4 blockAvg(float x0, float y0, float s) {
-    float st = max(1.0, floor(s / 6.0));
-    float xe = min(wh.x, x0 + s); float ye = min(wh.y, y0 + s);
+float4 blockAvg2(float x0, float y0, float sw, float sh) {
+    float st = max(1.0, floor(sw / 6.0)); float su = max(1.0, floor(sh / 6.0));
+    float xe = min(wh.x, x0 + sw); float ye = min(wh.y, y0 + sh);
     float sa = 0.0; float3 sc = float3(0.0); float cnt = 0.0;
     for (int j = 0; j < 12; j++) {
-        float yy = y0 + float(j) * st;
+        float yy = y0 + float(j) * su;
         if (yy >= ye) break;
         for (int i = 0; i < 12; i++) {
             float xx = x0 + float(i) * st;
@@ -52,6 +52,7 @@ float4 blockAvg(float x0, float y0, float s) {
     if (sa * 255.0 <= 0.5 || cnt < 0.5) return float4(0.0);
     return float4(clamp(sc / sa, 0.0, 1.0), sa / cnt);
 }
+float4 blockAvg(float x0, float y0, float s) { return blockAvg2(x0, y0, s, s); }
 float lw(float x, float y) { float4 v = atc(x, y); return lum(v.rgb) * v.a; }
 float sobel(float x, float y) {
     float gx = lw(x + 1.0, y - 1.0) + 2.0 * lw(x + 1.0, y) + lw(x + 1.0, y + 1.0) - lw(x - 1.0, y - 1.0) - 2.0 * lw(x - 1.0, y) - lw(x - 1.0, y + 1.0);
@@ -91,7 +92,7 @@ float blurLum(float x, float y, float r, float wtd) {
     /** Every pass shader source by name (for [GpuGen.selfCheck]). */
     /** Ports added per effect file (each object is one file's ports; see the files). */
     private val EXTRA: Map<EffectType, Port> by lazy {
-        GpuPasses11.PORTS + GpuPasses12.PORTS + GpuPasses13.PORTS + GpuPasses14a.PORTS + GpuPasses14bc.PORTS + GpuPasses15.PORTS + GpuPassesExt1.PORTS + GpuPassesExt2.PORTS + GpuPassesExt3.PORTS_PLAIN + GpuPassesExt4.PORTS + GpuExtMisc.PASS + GpuPassesExt5.PORTS + GpuBatch1.PASS + GpuBatch2.PASS + GpuBatch3.PASS + GpuBatch4.PASS + GpuBatch5.PASS + GpuBatch6.PASS + GpuBatch7.PASS + GpuBatch8.PASS + GpuBatch9.PASS + GpuBatch10.PASS + GpuBatch11.PASS + GpuBatch12.PASS + GpuBatch13.PASS
+        GpuPasses11.PORTS + GpuPasses12.PORTS + GpuPasses13.PORTS + GpuPasses14a.PORTS + GpuPasses14bc.PORTS + GpuPasses15.PORTS + GpuPassesExt1.PORTS + GpuPassesExt2.PORTS + GpuPassesExt3.PORTS_PLAIN + GpuPassesExt4.PORTS + GpuExtMisc.PASS + GpuPassesExt5.PORTS + GpuBatch1.PASS + GpuBatch2.PASS + GpuBatch3.PASS + GpuBatch4.PASS + GpuBatch5.PASS + GpuBatch6.PASS + GpuBatch7.PASS + GpuBatch8.PASS + GpuBatch9.PASS + GpuBatch10.PASS + GpuBatch11.PASS + GpuBatch12.PASS + GpuBatch13.PASS + LensShaders.PORTS
     }
     private val EXTRA_DIST: Map<EffectType, GpuPassesDist.DistPort> by lazy { GpuPassesStyle.PORTS + GpuPassesDist2a.PORTS + GpuPassesDist2b.PORTS + GpuPassesDist2c.PORTS + GpuPassesExt2.DIST + GpuPassesExt3.PORTS + GpuPassesExt4.DIST + GpuPassesExt5.DIST + GpuBatch1.DIST + GpuBatch2.DIST + GpuBatch3.DIST + GpuBatch4.DIST + GpuBatch5.DIST + GpuBatch6.DIST + GpuBatch7.DIST + GpuBatch8.DIST + GpuBatch9.DIST + GpuBatch10.DIST + GpuBatch11.DIST + GpuBatch12.DIST + GpuBatch13.DIST }
 

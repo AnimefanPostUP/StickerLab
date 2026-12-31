@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,14 +59,47 @@ private fun upToFor(doc: AnimDoc, el: Element?, order: List<Element>): String? {
 }
 
 /**
- * Layers › Debug, the frame debugger: the frame shown drawn up to the selected element (it and
+ * Layers › Debug, the frame debugger. Frame: the frame drawn up to an element or effect, with times ([DrawnUpTo]);
+ * Path, Order and Steps: how it is put together ([FrameTrace]); Links: what takes something from what. The gear: which
+ * infos and buttons the lists show. [onJump] opens an element or effect in its own menu.
+ */
+@Composable
+internal fun FrameDebugMenu(ui: EditorUi, vm: EditorViewModel, index: State<Int>, onJump: (DebugJump) -> Unit) {
+    val view by vm.debugView.collectAsState()
+    val prefs by vm.appPrefs.settings.collectAsState()
+    val look = remember(prefs.debugHidden) { DebugLook(prefs.debugHidden) }
+    var settings by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        com.subspace.stickerlab.ui.common.SubNavbar(DebugView.entries.map { it.label }, view, Modifier.weight(1f)) { vm.pickDebugStep(null); vm.debugView.value = it }
+        MiniButton(Icons.Filled.Tune, "What the lists show", tint = if (settings) MaterialTheme.colorScheme.primary else Color.Unspecified) { settings = !settings }
+    }
+    if (settings) DebugSettings(look, vm)
+    val shown = DebugView.entries[view]
+    if (shown == DebugView.FRAME) { DrawnUpTo(ui, vm, index, look, onJump); return }
+    val step by vm.debugStep.collectAsState()
+    LaunchedEffect(ui.doc, index.value, step, ui.cameraView) {
+        kotlinx.coroutines.delay(120)
+        vm.runFrameTrace(step)
+    }
+    if (shown == DebugView.LINKS) { DebugLinks(ui.doc, look, vm, onJump); return }
+    val trace = vm.frameTrace.collectAsState().value
+    if (trace == null) { Hint("Drawing the frame…"); return }
+    when (shown) {
+        DebugView.PATH -> DebugPath(ui.doc, trace, look, vm, onJump)
+        DebugView.ORDER -> DebugOrder(ui.doc, trace, look, vm, onJump)
+        else -> DebugSteps(ui.doc, trace, look, vm, onJump)
+    }
+}
+
+/**
+ * The frame shown drawn up to the selected element (it and
  * everything below it; none selected or Whole frame = all, with the camera's effects), and the
  * hierarchy with roughly how long each element took to draw (on the CPU, nothing kept, so
  * every element's own cost; containers: what is inside them). Up / Down step the selection
  * through the drawing order to watch the frame build up.
  */
 @Composable
-fun FrameDebugMenu(ui: EditorUi, vm: EditorViewModel, index: State<Int>) {
+private fun DrawnUpTo(ui: EditorUi, vm: EditorViewModel, index: State<Int>, look: DebugLook, onJump: (DebugJump) -> Unit) {
     val doc = ui.doc
     val c = MaterialTheme.colorScheme
     val order = remember(doc) { drawnOrder(doc) }
@@ -133,7 +167,8 @@ fun FrameDebugMenu(ui: EditorUi, vm: EditorViewModel, index: State<Int>) {
                         el.name.ifBlank { el.kind.label }, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f),
                     )
-                    if (ns != null) {
+                    if (el.kind.draws) BlendText(look, el.blend.label, doc.opacityOf(el))
+                    if (!look.has(DebugInfo.TIME)) Unit else if (ns != null) {
                         // a bar: its share of the slowest element
                         Box(Modifier.width(36.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.surfaceVariant)) {
                             Box(
@@ -143,6 +178,7 @@ fun FrameDebugMenu(ui: EditorUi, vm: EditorViewModel, index: State<Int>) {
                         }
                         Text("%.1f".format(ns / 1e6), fontSize = 9.sp, color = c.onSurfaceVariant, modifier = Modifier.width(30.dp).padding(start = 3.dp))
                     } else Spacer(Modifier.width(66.dp))
+                    if (sel) RowButtons(look, doc, vm, DebugJump(el.id), onJump)
                 }
                 // its effects (the ones on), each with its own time; picked: drawn up to it
                 if (el.kind.draws) el.mods.filter { it.on }.forEach { m ->
@@ -162,7 +198,8 @@ fun FrameDebugMenu(ui: EditorUi, vm: EditorViewModel, index: State<Int>) {
                             com.subspace.stickerlab.data.EffectSpecs.spec(m.type).label, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             fontWeight = if (fsel) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f),
                         )
-                        if (fns != null) {
+                        BlendText(look, m.blend.label, m.opacity)
+                        if (!look.has(DebugInfo.TIME)) Unit else if (fns != null) {
                             Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.surfaceVariant)) {
                                 Box(
                                     Modifier.fillMaxHeight().fillMaxWidth((fns.toFloat() / most).coerceIn(0.02f, 1f)).clip(RoundedCornerShape(2.dp))
@@ -171,6 +208,7 @@ fun FrameDebugMenu(ui: EditorUi, vm: EditorViewModel, index: State<Int>) {
                             }
                             Text("%.1f".format(fns / 1e6), fontSize = 9.sp, color = c.onSurfaceVariant, modifier = Modifier.width(30.dp).padding(start = 3.dp))
                         } else Spacer(Modifier.width(66.dp))
+                        if (fsel) RowButtons(look, doc, vm, DebugJump(el.id, m.id), onJump)
                     }
                 }
             }

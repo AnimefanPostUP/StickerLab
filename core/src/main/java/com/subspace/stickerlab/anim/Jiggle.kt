@@ -90,7 +90,12 @@ object Jiggle {
         posed: List<Array<Matrix>>? = null,
         /** Per bone: its own share of [amount], and the bone it stands for ([BonePlan]). */
         amounts: FloatArray? = null, like: IntArray? = null,
+        /** The hierarchy's force fields in the frame, at each sample ([SceneFields.onBones]). */
+        scene: List<List<ForceField>>? = null,
+        /** What a felt drift is like at each sample ([BoneSolver.driftOf], frame pixels per loop squared). */
+        drift: List<android.graphics.PointF>? = null,
     ): JiggleSol {
+        val blown = scene != null || drift != null
         val n = worlds.size
         val pts = FloatArray(4)
         val fv = FloatArray(2)
@@ -101,6 +106,8 @@ object Jiggle {
             val fx = tb.from.x * s; val fy = tb.from.y * s
             val dx = (tb.to.x - tb.from.x) * s; val dy = (tb.to.y - tb.from.y) * s
             val len = hypot(dx, dy).coerceAtLeast(1f)
+            // the scene's fields on the tip, where it is in the frame at every sample
+            val gx = DoubleArray(if (blown) n else 0); val gy = DoubleArray(gx.size)
             // root position and bone angle in the frame at every sample
             val px = DoubleArray(n); val py = DoubleArray(n); val ang = DoubleArray(n)
             for (k in 0 until n) {
@@ -109,6 +116,13 @@ object Jiggle {
                 worlds[k].mapPoints(pts)
                 px[k] = pts[0].toDouble(); py[k] = pts[1].toDouble()
                 ang[k] = atan2((pts[3] - pts[1]).toDouble(), (pts[2] - pts[0]).toDouble())
+                if (blown) {
+                    fv[0] = 0f; fv[1] = 0f
+                    if (scene != null) ForceFields.total(scene[k], pts[2], pts[3], s, like?.getOrNull(i) ?: i, fv)
+                    drift?.get(k)?.let { fv[0] -= it.x / FIELD_K; fv[1] -= it.y / FIELD_K }
+                    val l = hypot(pts[2] - pts[0], pts[3] - pts[1]).coerceAtLeast(1f)
+                    gx[k] = (fv[0] * FIELD_K / l).toDouble(); gy[k] = (fv[1] * FIELD_K / l).toDouble()
+                }
             }
             // unwrap the angle over the loop (a full spin adds 2π per loop: keep the steps short)
             val step = DoubleArray(n) { k ->
@@ -146,6 +160,7 @@ object Jiggle {
                     worlds[k].mapVectors(fv)
                     drive += (cx * fv[1] - cy * fv[0]) / len
                 }
+                if (blown) drive += cx * gy[k] - cy * gx[k]
                 drive
             }
             val (w0, zeta) = spring(tb.bone.stiffness + stiff, tb.bone.spring + spring)
@@ -162,6 +177,7 @@ object Jiggle {
                         worlds[k].mapVectors(fv)
                         vv += (cos(ang[k]) * fv[0] + sin(ang[k]) * fv[1]) / len
                     }
+                    if (blown) vv += cos(ang[k]) * gx[k] + sin(ang[k]) * gy[k]
                     vv
                 }
                 val e = steadyState(v, w0, zeta)
@@ -179,6 +195,9 @@ object Jiggle {
 
     /** Force of a field on a bone against the motion's accelerations (frame pixels per loop squared per share of the frame). */
     const val FIELD_K = 40f
+
+    /** How hard a steady drift holds back what goes with it: like an acceleration of so many times its way in a loop (a frame a loop turns a floppy bone by about 40°). */
+    const val DRIFT_K = 8f
 
     /** Most a bone stretches or squashes (share of its length). */
     private const val MAX_STRETCH = 0.6f

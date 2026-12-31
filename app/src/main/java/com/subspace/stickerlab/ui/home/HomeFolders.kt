@@ -2,12 +2,10 @@ package com.subspace.stickerlab.ui.home
 
 import com.subspace.stickerlab.ui.common.holdHint
 import android.graphics.Bitmap
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -98,16 +96,20 @@ internal fun SelectMark(selected: Boolean, modifier: Modifier = Modifier) {
 /** Bar of drop targets shown at the top while projects are dragged. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DropBar(drag: DragState, targets: List<DropTarget>, count: Int, modifier: Modifier) {
+internal fun DropBar(drag: DragState, targets: List<DropTarget>, count: Int, modifier: Modifier, label: (String) -> String = { it }) {
     Surface(
-        modifier.fillMaxWidth().padding(8.dp),
+        modifier.fillMaxWidth().padding(8.dp).dropTarget(drag, DragState.BAR, null),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         shadowElevation = 10.dp,
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                if (count == 1) "Drop on a folder to move the project" else "Drop on a folder to move $count projects",
+                when {
+                    drag.folder != null -> "Drop on a folder to put “${drag.folder}” into it"
+                    count == 1 -> "Drop on a folder to move the project, or on another project to make a folder of both"
+                    else -> "Drop on a folder to move $count projects, or on another project to make a folder of all"
+                },
                 style = MaterialTheme.typography.labelLarge,
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -138,7 +140,7 @@ internal fun DropBar(drag: DragState, targets: List<DropTarget>, count: Int, mod
                                 when {
                                     t.newFolder -> "New folder"
                                     t.folder == null -> "Top level"
-                                    else -> t.folder
+                                    else -> label(t.folder)
                                 },
                                 fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
@@ -150,7 +152,7 @@ internal fun DropBar(drag: DragState, targets: List<DropTarget>, count: Int, mod
     }
 }
 
-/** The dragged project's thumbnail under the finger (with the number of projects moved). */
+/** The dragged project's (or folder's) picture under the finger (with the number of projects moved). */
 @Composable
 internal fun DragPreview(drag: DragState, rootOrigin: Offset) {
     val half = with(LocalDensity.current) { 36.dp.toPx() }
@@ -160,7 +162,9 @@ internal fun DragPreview(drag: DragState, rootOrigin: Offset) {
             .size(72.dp),
     ) {
         Surface(shape = RoundedCornerShape(12.dp), shadowElevation = 12.dp, color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxSize()) {
-            drag.thumb?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp)) }
+            val pic = drag.thumb
+            if (drag.folder != null) FolderGlyph(FolderLook(null, pic), MaterialTheme.colorScheme.primary, Modifier.fillMaxSize().padding(4.dp))
+            else pic?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp)) }
         }
         if (drag.ids.size > 1) {
             Text(
@@ -214,7 +218,6 @@ internal fun FolderGlyph(look: FolderLook?, tint: Color, modifier: Modifier, cou
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FolderEntry(
     name: String,
@@ -226,6 +229,8 @@ internal fun FolderEntry(
     onMenu: () -> Unit,
     /** The first folder: shows that folders can be held. */
     holdMark: Boolean = true,
+    /** Holding and dragging ([longPressDrag]). */
+    gesture: Modifier = Modifier,
 ) {
     val glow = if (hovered) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)) else Modifier
     val c = look?.color
@@ -242,7 +247,7 @@ internal fun FolderEntry(
         Box(
             Modifier.aspectRatio(1f).then(glow).clip(RoundedCornerShape(10.dp))
                 .background(if (hovered) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
-                .combinedClickable(onClick = onOpen, onLongClick = onMenu).holdHint(holdMark, inset = 3.5.dp),
+                .clickable(onClick = onOpen).then(gesture).holdHint(holdMark, inset = 3.5.dp),
         ) {
             val folderColor = when {
                 hovered -> MaterialTheme.colorScheme.primary
@@ -262,7 +267,7 @@ internal fun FolderEntry(
         Card(
             Modifier.fillMaxWidth()
                 .then(if (hovered) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CardDefaults.shape) else Modifier)
-                .clip(CardDefaults.shape).combinedClickable(onClick = onOpen, onLongClick = onMenu).holdHint(holdMark, inset = 4.dp),
+                .clip(CardDefaults.shape).clickable(onClick = onOpen).then(gesture).holdHint(holdMark, inset = 4.dp),
             colors = CardDefaults.cardColors(containerColor = container, contentColor = onContainer),
         ) {
             Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -366,7 +371,7 @@ fun TextInputDialog(
         title = { Text(title) },
         text = {
             com.subspace.stickerlab.ui.common.SelectAllField(
-                text, { text = it }, open = true, label = { Text(label) },
+                text, { text = it }, open = true, label = { Text(label) }, onSubmit = { if (ok) onConfirm(text.trim()) },
                 isError = error != null, supportingText = error?.let { { Text(it) } },
             )
         },
@@ -375,24 +380,26 @@ fun TextInputDialog(
     )
 }
 
-/** Choose a folder for a project (null = no folder), or ask for a new one. */
+/** Choose a folder for a project (null = no folder), or ask for a new one. [depth]: how deep each folder is in others. */
 @Composable
 fun MoveToFolderDialog(
     folders: List<String>,
     current: String?,
     count: Int = 1,
+    depth: (String) -> Int = { 0 },
+    title: String = if (count == 1) "Move to folder" else "Move $count projects to",
     onDismiss: () -> Unit,
     onNewFolder: () -> Unit,
     onMove: (String?) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (count == 1) "Move to folder" else "Move $count projects to") },
+        title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 FolderRow(Icons.Filled.FolderOff, "No folder", current == null) { onMove(null) }
-                folders.forEach { f -> FolderRow(Icons.Filled.Folder, f, current == f) { onMove(f) } }
-                FolderRow(Icons.Filled.Add, "New folder…", false, onNewFolder)
+                folders.forEach { f -> FolderRow(Icons.Filled.Folder, f, current == f, depth(f)) { onMove(f) } }
+                FolderRow(Icons.Filled.Add, "New folder…", false, onClick = onNewFolder)
             }
         },
         confirmButton = {},
@@ -401,9 +408,9 @@ fun MoveToFolderDialog(
 }
 
 @Composable
-private fun FolderRow(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, selected: Boolean, onClick: () -> Unit) {
+private fun FolderRow(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, selected: Boolean, depth: Int = 0, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 4.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 4.dp + 18.dp * depth.coerceAtMost(6), end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(22.dp))

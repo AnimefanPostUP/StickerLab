@@ -424,7 +424,7 @@ private fun ChooseRuns(context: Context) {
             }
             // (a long list: found by name, not all of it drawn at once)
             if (open == title && names.size > LISTED) androidx.compose.material3.OutlinedTextField(
-                find, { find = it }, label = { Text("Find by name", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                find, { find = it }, label = { Text("Find by name", fontSize = 12.sp) }, singleLine = true, keyboardOptions = com.subspace.stickerlab.ui.common.submitOptions(search = true), keyboardActions = com.subspace.stickerlab.ui.common.submitActions(), modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             )
             val found = if (open != title) emptyList() else keys.zip(names).filter { names.size <= LISTED || it.second.contains(find.trim(), ignoreCase = true) }
             for ((k, name) in found.take(LISTED)) Row(

@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
@@ -184,6 +185,20 @@ private fun DrawScope.emitterPicture(kind: Int) {
         2 -> { drawOval(line, c - Offset(w, h), Size(2 * w, 2 * h), style = pen); for (i in 0 until 22) drawCircle(dot, r, at(u(i, 1) * turn, kotlin.math.sqrt(u(i, 2)) * 0.92f)) }
         3 -> { drawRect(line, c - Offset(w, h), Size(2 * w, 2 * h), style = pen); for (i in 0 until 22) drawCircle(dot, r, c + Offset(w * 0.92f * (2 * u(i, 3) - 1f), h * 0.9f * (2 * u(i, 4) - 1f))) }
         4 -> { drawOval(line, c - Offset(w, h), Size(2 * w, 2 * h), style = pen); for (i in 0 until 14) drawCircle(dot, r, at(i / 14f * turn, 1f)) }
+        ParticleSpecs.EMITTER_SHAPE, ParticleSpecs.EMITTER_PICTURE -> {
+            // (a star; a picture: hills in a frame, the particles in their own colors)
+            val star = kind == ParticleSpecs.EMITTER_SHAPE
+            val k = h * 1.15f
+            val shape = androidx.compose.ui.graphics.Path().apply {
+                if (star) for (i in 0 until 10) { val a = (i / 10f - 0.25f) * turn; val f = if (i % 2 == 0) k else k * 0.45f; (c + Offset(kotlin.math.cos(a), kotlin.math.sin(a)) * f).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
+                else { moveTo(c.x - w, c.y + h); lineTo(c.x - w * 0.35f, c.y - h * 0.45f); lineTo(c.x + w * 0.1f, c.y + h * 0.3f); lineTo(c.x + w * 0.45f, c.y - h * 0.1f); lineTo(c.x + w, c.y + h) }
+                close()
+            }
+            if (!star) drawRect(line, c - Offset(w, h), Size(2 * w, 2 * h), style = pen)
+            drawPath(shape, line.copy(alpha = 0.25f)); drawPath(shape, line, style = pen)
+            val m = android.graphics.Region().apply { setPath(android.graphics.Path(shape.asAndroidPath()), android.graphics.Region(0, 0, size.width.toInt() + 1, size.height.toInt() + 1)) }
+            for (i in 0 until 90) { val p = c + Offset(w * (2 * u(i, 7) - 1f), k * (2 * u(i, 8) - 1f)); if (m.contains(p.x.toInt(), p.y.toInt())) drawCircle(if (star || i % 2 == 0) dot else Color(0xFF7FD1AE), r, p) }
+        }
         else -> { val p = 1.5.dp.toPx(); drawRect(line, Offset(p, p), Size(size.width - 2 * p, size.height - 2 * p), style = pen); for (i in 0 until 30) drawCircle(dot, r, Offset(size.width * (0.05f + 0.9f * u(i, 5)), size.height * (0.1f + 0.8f * u(i, 6)))) }
     }
 }

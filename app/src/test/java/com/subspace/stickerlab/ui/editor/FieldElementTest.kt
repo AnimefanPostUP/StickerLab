@@ -30,7 +30,7 @@ class FieldElementTest : RealEditor() {
         vm.select(f.id); idle()
         click("Element"); click("Force field"); idle()
         shot("field")
-        assertTrue(nodes().joinToString { text(it) }, nodes().any { "Moves the particles of Snow" in text(it) })
+        assertTrue(nodes().joinToString { text(it) }, nodes().any { "It moves the particles of Snow" in text(it) })
         vm.select("p"); idle()
         click("Movement")
         // down to the Movement foldout

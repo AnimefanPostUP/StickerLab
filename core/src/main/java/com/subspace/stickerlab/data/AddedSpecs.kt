@@ -17,6 +17,9 @@ object AddedSpecs {
     /** The letter order choice of the text effects that go letter by letter. */
     val ORDER = ch("order", "Letter order", 0, "Left → right", "Right → left", "Center out", "Random")
 
+    /** A Pattern made of dots or tiles. */
+    private fun tiled(k: (String) -> Float) = Math.round(k("pattern")) in listOf(Pattern.DOTS.ordinal, Pattern.CHECKER.ordinal)
+
     private val params: Map<EffectType, List<ParamSpec>> = mapOf(
         EffectType.ADJUST to listOf(
             f("exposure", "Exposure", -2f, 2f, 0f, TrackHint.EXPOSURE, "%.1f EV"),
@@ -39,7 +42,7 @@ object AddedSpecs {
             f("share", "Time inverted", 0.05f, 0.95f, 0.5f, TrackHint.STROBE),
             ch("kind", "Inverts", 0, "All colors", "Only light and dark (keeps the hues)"),
         ),
-        EffectType.PATTERN to listOf(f("turn", "Turn the pattern", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"), f("stretch", "Stretch", 0.2f, 5f, 1f, TrackHint.WIDTH, "×%.1f")) + ShapePicks.dots { k -> Math.round(k("pattern")) == Pattern.DOTS.ordinal } + ShapePicks.lines { k -> Math.round(k("pattern")) == Pattern.STRIPES.ordinal },
+        EffectType.PATTERN to listOf(f("turn", "Turn the pattern", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"), f("stretch", "Stretch", 0.2f, 5f, 1f, TrackHint.WIDTH, "×%.1f")) + ShapePicks.dots(::tiled) + ShapePicks.size(::tiled) + ShapePicks.grid(where = ::tiled) + ShapePicks.lines { k -> Math.round(k("pattern")) == Pattern.STRIPES.ordinal },
         EffectType.POSTERIZE to listOf(
             f("bias", "Darker ↔ lighter steps", -1f, 1f, 0f, TrackHint.EXPOSURE),
             ch("by", "Steps in", 0, "Every color", "Brightness (keeps the hues)"),
@@ -56,7 +59,7 @@ object AddedSpecs {
         EffectType.NOISE to listOf(f("stretch", "Stretched grain", 1f, 20f, 1f, TrackHint.WIDTH, "×%.1f"), f("angle", "Stretch angle", -90f, 90f, 0f, TrackHint.ANGLE, "%.0f°").copy(visible = { k -> k("stretch") != 1f })),
         EffectType.GLARE to listOf(n("rays", "Star rays", 1, 9, 4).copy(visible = { k -> Math.round(k("mode")) == 3 }), f("core", "Glow around the lights", 0f, 4f, 1f, TrackHint.SOFTNESS, "×%.1f").copy(visible = { k -> Math.round(k("mode")) != 0 })),
         EffectType.PHOTO_FILTER to listOf(f("contrast", "Contrast", -1f, 1f, 0f, TrackHint.CONTRAST), f("fade", "Faded blacks", 0f, 1f, 0f, TrackHint.EXPOSURE)),
-        EffectType.LED to listOf(f("bright", "Brightness", 0.2f, 3f, 1f, TrackHint.EXPOSURE, "×%.1f")),
+        EffectType.LED to listOf(f("bright", "Brightness", 0.2f, 3f, 1f, TrackHint.EXPOSURE, "×%.1f")) + ShapePicks.grid(),
         EffectType.SCREEN to listOf(
             f("glow", "Glow", 0f, 2.5f, 1f, TrackHint.SOFTNESS, "×%.1f").copy(visible = { k -> Math.round(k("kind")) != 0 }),
             f("corners", "Dark corners", 0f, 1f, 0f, TrackHint.EXPOSURE), f("bar", "Rolling bar", 0f, 4f, 1f, TrackHint.HEIGHT, "×%.1f").copy(visible = { k -> k("speed") != 0f }),
@@ -67,7 +70,7 @@ object AddedSpecs {
         EffectType.RIPPLE to listOf(f("phase", "Rings start at", 0f, 1f, 0f, TrackHint.PLAIN)),
         EffectType.INFINITE_ZOOM to listOf(f("size", "Size", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("dim", "Smaller ones fade", 0f, 1f, 0f, TrackHint.OPACITY)),
         // ---- stylize and the others of the second set
-        EffectType.HALFTONE to listOf(f("gain", "Dot size", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), b("flip", "Ink on the light parts", false).copy(visible = { k -> Math.round(k("kind")) != 2 })) + ShapePicks.lines { k -> Math.round(k("kind")) in listOf(1, 11, 12) },
+        EffectType.HALFTONE to listOf(f("gain", "Dot size", 0.3f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), b("flip", "Ink on the light parts", false).copy(visible = { k -> Math.round(k("kind")) != 2 })) + ShapePicks.grid() + ShapePicks.lines { k -> Math.round(k("kind")) in listOf(1, 11, 12) },
         EffectType.DITHER to listOf(f("strength", "Dither strength", 0f, 2f, 1f, TrackHint.NOISE, "×%.1f"), f("bias", "Darker ↔ lighter", -0.5f, 0.5f, 0f, TrackHint.EXPOSURE)),
         EffectType.RETRO_PALETTE to listOf(f("strength", "Dither strength", 0.2f, 4f, 1f, TrackHint.NOISE, "×%.1f").copy(visible = { k -> k("dither") > 0.5f })),
         EffectType.EMBOSS to listOf(ch("profile", "Bevel edge", 0, "Round", "Straight", "Hollow").copy(visible = { k -> Math.round(k("kind")) == 1 })),

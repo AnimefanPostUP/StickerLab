@@ -46,7 +46,12 @@ data class GlobalVariable(
     /** INT / FLOAT: it only takes multiples of [step], and so do the values bound to it. */
     val snap: Boolean = false,
     val step: Float = 0.1f,
+    /** FLOAT: held to whole numbers, and so are the values bound to it. */
+    val whole: Boolean = false,
 ) {
+    /** It only takes whole numbers. */
+    val isWhole: Boolean get() = whole || type == VarType.INT
+
     /** GRADIENT: the stops as the renderer uses them (at least two). */
     val gradient: List<Gradients.Stop>
         get() = stops.take(Gradients.MAX_STOPS).map { Gradients.Stop(it.pos.coerceIn(0f, 1f), it.color) }
@@ -60,19 +65,10 @@ data class GlobalVariable(
     /** The number as it is written into bound values (whole for INT). */
     val number: Float get() = fit(value)
 
-    /** [x] as this variable takes it: whole for INT, the next multiple of [step] with [snap] (the last one inside its range, for an [x] in it). */
+    /** [x] as this variable takes it: whole for INT (or [whole]), the next multiple of [step] with [snap] (the last one inside its range, for an [x] in it). */
     fun fit(x: Float): Float {
-        val whole = if (type == VarType.INT) Math.round(x).toFloat() else x
-        val st = if (type == VarType.INT) Math.round(step).toFloat() else step
-        if (!snap || st <= 0f) return whole
-        // in decimals: 3 × 0.1 is 0.3
-        val d = java.math.BigDecimal(st.toString())
-        fun at(k: Long) = d.multiply(java.math.BigDecimal(k)).toFloat()
-        val lo = minOf(min, max); val hi = maxOf(min, max)
-        val k = Math.round(x.toDouble() / d.toDouble())
-        val v = at(k)
-        if (x !in lo..hi || v in lo..hi) return v
-        return at(if (v > hi) k - 1 else k + 1).let { if (it in lo..hi) it else v }
+        val v = if (isWhole) Math.round(x).toFloat() else x
+        return if (snap) Steps.fit(v, step, isWhole, minOf(min, max), maxOf(min, max)) else v
     }
 
     /** CURVE: the curve (0..1) at loop time [t], shifted later by [offset]. */

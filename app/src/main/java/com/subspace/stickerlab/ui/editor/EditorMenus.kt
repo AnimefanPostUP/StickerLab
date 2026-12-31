@@ -2,6 +2,8 @@ package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.SportsBaseball
 import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.Edit
 import com.subspace.stickerlab.ui.common.EditorButton
@@ -21,6 +23,9 @@ import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -209,7 +214,7 @@ typealias ColorOpener = (title: String, path: String, swatches: List<Color>) -> 
 
 /** Z offset from the parent: − / + step over 0 (negative = behind the parent, positive = in front). */
 @Composable
-private fun ZOffsetRow(z: Int, parentName: String, onChange: (Int) -> Unit) {
+internal fun ZOffsetRow(z: Int, parentName: String, onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Z offset", fontSize = 12.sp)
@@ -299,7 +304,10 @@ private fun fxSet(fx: Fx, which: String, v: Float) = when (which) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MotionMenu(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit = {}, onAdd: () -> Unit = {}, onBones: () -> Unit = {}) {
+fun MotionMenu(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit = {}, onAdd: () -> Unit = {}, onBones: () -> Unit = {},
+    /** Opens (or closes) the small variant of a motion's property panel ([MotionPropertyPopup]). */
+    onPopup: (String, androidx.compose.ui.geometry.Rect?) -> Unit = { _, _ -> },
+) {
     val el = ui.selected ?: return NoElement()
     if (el.kind == ElementKind.FOLDER) { Hint("Folders don't move. Drag the elements into an Empty (Layers) to animate them together."); return }
     if (el.kind == ElementKind.FAKE_TIME) { Hint("A Fake time container doesn't move: it turns the time of its content (Element tab › Fake time). Drag elements into an Empty to animate them together."); return }
@@ -311,6 +319,13 @@ fun MotionMenu(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, on
         // what the motion moves sits where the "Motions" label was (the camera and bundles have no target)
         if (el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA && el.kind != ElementKind.FAKE_MOTION) MotionTargetDropdown(el, doc, vm, Modifier.weight(1f))
         else Spacer(Modifier.weight(1f))
+        // folds all cards, or unfolds them when all are folded already (as in the Effects tab)
+        com.subspace.stickerlab.ui.common.Folds.Init()
+        val cardKeys = comps.map { "mo/${el.id}/$it" }
+        val anyOpen = cardKeys.any { com.subspace.stickerlab.ui.common.Folds.isOpen(it, default = false) }
+        MiniButton(if (anyOpen) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown, if (anyOpen) "Fold all motions" else "Unfold all motions", enabled = cardKeys.isNotEmpty()) {
+            com.subspace.stickerlab.ui.common.setFolds(cardKeys, !anyOpen)
+        }
         // what this tab's motion does, behind "?"
         com.subspace.stickerlab.ui.common.InfoButton(
             when (el.kind) {
@@ -361,7 +376,7 @@ fun MotionMenu(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, on
                 onSwap = { down -> vm.moveMotion(name, up = !down, live = true) },
                 onDrop = { to -> if (to != null) vm.moveMotionToElement(el.id, name, to) else vm.commit() },
             ) { handle ->
-                MotionCard(name, i, comps.size, el, doc, vm, ui.placing, onPlace, onTiming, handle)
+                MotionCard(name, i, comps.size, el, doc, vm, ui.placing, onPlace, onTiming, handle, { onPopup(name, it) })
             }
         }
     }
@@ -447,6 +462,7 @@ internal fun MotionBlendToggle(over: Boolean, onChange: (Boolean) -> Unit) =
 private fun MotionCard(
     name: String, index: Int, count: Int, el: Element, doc: AnimDoc, vm: EditorViewModel,
     placing: Placing?, onPlace: (Placing) -> Unit, onTiming: (String) -> Unit, dragHandle: Modifier = Modifier,
+    onPopup: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
 ) {
     val m = el.motion
     val on = when (name) { "path" -> m.path.on; "recorded" -> m.recorded.on; else -> m.fx(name).on }
@@ -462,6 +478,8 @@ private fun MotionCard(
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
+        // what the bar shows (chosen in the motions' menus)
+        val bar = vm.appPrefs.settings.collectAsState().value
         Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Filled.DragIndicator, "Drag to reorder",
@@ -471,14 +489,14 @@ private fun MotionCard(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
                 Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable { toggle() },
             )
+            // the element with this motion, playing
+            if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.FRAMES)) MotionHeaderPreview(doc, el.id, name, motionLabel(name), bar, vm, Modifier.padding(end = 5.dp))
             Icon(motionIcon(name), null, Modifier.size(16.dp), tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(6.dp))
             Text(
                 "${index + 1}. ${motionLabel(name)}", Modifier.weight(1f).clickable { toggle() },
                 fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            // what the bar shows (chosen in the motions' menus)
-            val bar = vm.appPrefs.settings.collectAsState().value
             // how strong it is: its main setting
             val amount = if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.AMOUNT)) MotionSpecs.spec(name)?.main?.takeIf { it.kind == ParamKind.FLOAT || it.kind == ParamKind.INT } else null
             if (amount != null) {
@@ -496,9 +514,12 @@ private fun MotionCard(
                 MiniButton(Icons.Filled.ArrowUpward, "Earlier (hold: first)", enabled = index > 0, onLongClick = { vm.moveMotionToEnd(name, up = true) }) { vm.moveMotion(name, up = true) }
                 MiniButton(Icons.Filled.ArrowDownward, "Later (hold: last)", enabled = index < count - 1, onLongClick = { vm.moveMotionToEnd(name, up = false) }) { vm.moveMotion(name, up = false) }
             }
-            if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.SWITCH)) MiniButton(if (on) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (on) "Switch off" else "Switch on") { vm.switchMotion(name, !on) }
+            if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.SWITCH)) androidx.compose.material3.Switch(on, { vm.switchMotion(name, it) }, Modifier.size(width = 36.dp, height = 26.dp).wrapContentSize(unbounded = true).scale(0.65f).height(32.dp))
             if (bar.shows(com.subspace.stickerlab.data.MotionBarItem.DELETE)) MiniButton(Icons.Filled.Delete, "Remove") { vm.removeMotion(name) }
-            LocalPropHost.current?.let { h -> MiniButton(Icons.Filled.MoreVert, "Copy / paste this motion") { h.open(Props.motionFx(el.id, name)) } }
+            LocalPropHost.current?.let { h ->
+                val at = remember { ButtonPlace() }
+                Box(at.mark) { MiniButton(Icons.Filled.MoreHoriz, "Copy / paste this motion (hold: the whole panel)", onLongClick = { h.open(Props.motionFx(el.id, name)) }) { onPopup(at.now()) } }
+            }
         }
         if (open) Column(Modifier.padding(start = 4.dp, bottom = 4.dp)) {
             MotionBlendToggle(blend == com.subspace.stickerlab.data.MotionBlend.OVERWRITE) { v -> vm.setMotionBlend(name, if (v) com.subspace.stickerlab.data.MotionBlend.OVERWRITE else com.subspace.stickerlab.data.MotionBlend.ADD) }
@@ -824,19 +845,30 @@ val TRANSFORM_TOOLS = listOf(
 )
 
 
-/** Transform tab ([onHooked]: the element was hooked onto an anchor, its motion is the next to set): where the element sits (X / Y, scale, rotation), edited by sliders or on the preview. */
+/** Transform, Order and Blending ([part]) in the Element tab, and its Anchor ([onHooked]: the element was hooked onto an anchor, its motion is the next to set): where the element sits (X / Y, scale, rotation), edited by sliders or on the preview. */
 @Composable
-fun TransformMenu(
+internal fun TransformMenu(
     ui: EditorUi, vm: EditorViewModel, onPlace: (Placing?) -> Unit, onHooked: () -> Unit = {},
-    /** The Element tab's view shown: [ELEMENT_TRANSFORM], [ELEMENT_OWN] ([middle]) or [ELEMENT_ANCHOR]. */
-    page: Int = ELEMENT_TRANSFORM,
+    /** The Element tab's view shown: [ELEMENT_RENDERING], [ELEMENT_OWN] ([middle]) or [ELEMENT_ANCHOR]. */
+    page: Int = ELEMENT_RENDERING,
+    /** Which part of [ELEMENT_RENDERING]. */
+    part: RenderPage = RenderPage.TRANSFORM,
     middle: @Composable () -> Unit = {},
 ) {
     val el = ui.selected ?: return NoElement()
     val doc = ui.doc
     val parent = doc.element(el.parentId)
     val space = doc.spaceParent(el)
-    if (page == ELEMENT_OWN) { middle(); return }
+    if (page == ELEMENT_OWN) {
+        // (these have no Transform to say it in)
+        if (el.kind == ElementKind.BACKGROUND) Hint("A panel always fills the whole frame: it has no position. It starts empty: give it its look with effects (Effects tab › Backgrounds).")
+        else if (el.kind.folderLike) Hint(
+            "A folder only organizes: it has no position of its own; its content keeps the coordinate system of " +
+                (space?.let { "\"${it.name}\"" } ?: "the frame") + ". To move things together, use an Empty instead (drag the elements onto it in Layers).",
+        )
+        middle(); return
+    }
+    if (page == ELEMENT_RENDERING && part != RenderPage.TRANSFORM) return RenderMenu(el, doc, vm, part)
     if (page == ELEMENT_ANCHOR) {
         Foldout("pivot", "Anchor" + if (el.pivot.on) " (own)" else "", Icons.Filled.MyLocation) {
             HookRow(el, doc, vm, onHooked)
@@ -844,18 +876,7 @@ fun TransformMenu(
         }
         return
     }
-    if (el.kind == ElementKind.BACKGROUND) {
-        Hint("A panel always fills the whole frame: it has no position. It starts empty: give it its look with effects (Effects tab › Backgrounds).")
-        Foldout("depth", "Depth", Icons.Filled.Layers) {
-            Hint("With the camera's field of view on (Layers › Depth), panels sit at the back. Give each its own depth: far ones look smaller and move less with the camera, so panels at different depths make parallax layers.")
-            ElementDepthControl(el, doc, vm)
-        }
-    } else if (el.kind.folderLike) {
-        Hint(
-            "A folder only organizes: it has no position of its own; its content keeps the coordinate system of " +
-                (space?.let { "\"${it.name}\"" } ?: "the frame") + ". To move things together, use an Empty instead (drag the elements onto it in Layers).",
-        )
-    } else {
+    if (el.kind != ElementKind.BACKGROUND && !el.kind.folderLike) {
         Foldout("transform", "Transform", Icons.Filled.OpenWith) {
             val active = ui.placing?.takeIf { it.id == el.id && it.kind.isElement }?.kind
             Hint(if (active == null) "Transform on the paused preview: drag the box to move it, its top handle to turn it, a corner to scale it, a side to stretch it. The tool bar at the top left has the other tools (Free, Move, Rotate, Scale; tap the lit one again for the box)." else transformHint(active))
@@ -876,7 +897,7 @@ fun TransformMenu(
             }
         }
     }
-    if (parent != null) {
+    if (parent != null && space != null && !el.kind.folderLike) {
         Foldout("parent", "Parent: ${parent.name.ifBlank { parent.kind.label }}", Icons.Filled.Layers) {
             if (space != null && !el.kind.folderLike) {
                 Hint(
@@ -889,13 +910,12 @@ fun TransformMenu(
                     vm.editSel { it.copy(transform = it.transform.copy(followMove = mv, followScale = sc, followRotate = rt)) }
                 }
             }
-            ZOffsetRow(el.z, parent.name.ifBlank { parent.kind.label }) { vm.setZ(el.id, it) }
         }
     }
 }
 
 /** The Element tab's views ([TransformMenu]). */
-const val ELEMENT_TRANSFORM = 0
+const val ELEMENT_RENDERING = 0
 const val ELEMENT_OWN = 1
 const val ELEMENT_ANCHOR = 2
 
@@ -987,13 +1007,13 @@ fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Imag
     val doc = ui.doc
     if (el.kind == ElementKind.PARTICLES && particles != ParticlePage.GENERAL) return ParticlesSection(el, doc, vm, imageThumbs, onColor, particles)
     if (el.kind == ElementKind.PARTICLES) ParticleHeader(el, vm)
-    Foldout("element", el.kind.label, Icons.Filled.Tune) {
-        Props.transformSpecs.filter { it.key !in TRANSFORM_KEYS }.forEach { spec ->
+    // (only what has a picture has something in it)
+    if (el.kind.pictured || el.placeholder) Foldout("element", el.kind.label, Icons.Filled.Tune) {
+        Props.transformSpecs.filter { it.key !in TRANSFORM_KEYS && it.key != "opacity" }.forEach { spec ->
             if (spec.key == "size" && !el.kind.pictured) return@forEach
             val path = Props.transform(el.id, spec.key)
             ParamControl(spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path)
         }
-        ElementDepthControl(el, doc, vm)
         if (el.kind.pictured) {
             // the picture only: children, motion and anchors stay as they are
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1011,12 +1031,6 @@ fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Imag
                 )
             }
         }
-        // (a particle system's: with its colors, on the Visual page)
-        if (el.kind.draws && el.kind != ElementKind.PARTICLES) {
-            Foldout("blend", "Blend mode: ${el.blend.label}", Icons.Filled.Layers, defaultOpen = false) {
-                BlendTiles(el.blend) { b -> vm.editSel { it.copy(blend = b) } }
-            }
-        }
         if (el.placeholder) Hint("Placeholder from a prefab: pick a picture below (or add an image in Layers).")
         if (el.kind == ElementKind.IMAGE) {
             SectionDivider()
@@ -1026,8 +1040,8 @@ fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Imag
                 ?.let { doc.element(Props.elementOf(it.source)) }
             val setImage: (String) -> Unit = { n -> vm.setElementImage(el.id, n) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Picture" + if (isInput) " 🌐" else "", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp).weight(1f))
-                FilterChip(isInput, { vm.toggleGlobal(imgPath) }, label = { Text("Global", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+                Text("Picture" + if (isInput) " 📌" else "", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp).weight(1f))
+                FilterChip(isInput, { vm.toggleGlobal(imgPath) }, label = { Text("Pin", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
             }
             PicturePicker(el.image, imageThumbs, enabled = linkFrom == null, onPick = setImage, onImport = { onImport(setImage) })
             val others = doc.elements.filter { it.isImage && it.id != el.id }
@@ -1076,16 +1090,15 @@ fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Imag
             vm.editSel(live = true) { it.copy(fake = f(it.fake)) }
         CompactSlider("Panning X", fk.panX, -3f..3f, 0f, { v -> setFake { it.copy(panX = v) } }, vm::commit, "%+.2f", propPath = com.subspace.stickerlab.data.Props.fake(el.id, "panX"))
         CompactSlider("Panning Y", fk.panY, -3f..3f, 0f, { v -> setFake { it.copy(panY = v) } }, vm::commit, "%+.2f", propPath = com.subspace.stickerlab.data.Props.fake(el.id, "panY"))
-        Hint("Panning: a steady drift the content feels, in frame widths per loop (+X right, +Y down). Motion blur, trails and particles left behind stream out behind it; nothing moves.")
+        Hint("Panning: a steady drift the content feels, in frame widths per loop (+X right, +Y down). Motion blur, trails and particles left behind stream out behind it, and floppy bones bend back as in the wind; the content stays in place.")
         Hint("Fake motion: give it a motion (Motion tab). Everything inside stays where it is, but feels that motion: Jiggle and floppy bones swing, motion blur and trails smear, particles are left behind as if it moved. The cross on the preview shows the motion felt.")
     }
     if (el.kind == ElementKind.FAKE_TIME) FakeTimeSection(el, doc, vm)
     if (el.kind == ElementKind.FORCE_FIELD) Foldout("field", "Fields", Icons.Filled.Air) { FieldElementSection(el, doc, vm) }
+    if (el.kind == ElementKind.COLLIDER) Foldout("collider", "Collider", Icons.Filled.SportsBaseball) { ColliderSection(el, doc, vm) }
     if (el.kind == ElementKind.GROUP) {
         Hint("An Empty is an invisible placeholder: everything inside it moves, turns, scales and fades with it, its motion included. Shown as a cross on the preview while selected.")
     }
-    if (el.kind == ElementKind.FORCE_FIELD) Hint("Opacity fades the field's strength (and everything inside).")
-    else if (!el.kind.draws) Hint("Opacity multiplies into everything inside.")
 }
 
 /** A Text element: its text, font, alignment, colors, outline and spacing. */
@@ -1104,11 +1117,11 @@ private fun TextMenu(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor: Co
         val type: (String) -> Unit = { value = it; set(live = true) { s -> s.copy(text = it) } }
         OutlinedTextField(
             value, type,
-            label = { Text("Text (new line = ↵)" + if (host?.input(textPath) == true) " 🌐" else "") },
+            label = { Text("Text (new line = ↵)" + if (host?.input(textPath) == true) " 📌" else "") },
             modifier = Modifier.weight(1f).typeAboveKeyboard("Text of ${el.name.ifBlank { "the element" }}", value, type, singleLine = false, onDone = vm::commit),
             textStyle = MaterialTheme.typography.bodyMedium, maxLines = 6,
         )
-        if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / global value") { host.open(textPath) }
+        if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link / pin") { host.open(textPath) }
     }
     FontPicker(t) { font, file -> set { it.copy(font = font, fontFile = file) } }
     if (t.text.contains('\n')) {
@@ -1134,8 +1147,12 @@ private fun ShapeMenu(el: Element, doc: AnimDoc, vm: EditorViewModel, onColor: C
     val kind = Math.round(el.shapeValue("shape"))
     val accent = MaterialTheme.colorScheme.primary
     val ink = MaterialTheme.colorScheme.onSurface
+    var query by remember { mutableStateOf("") }
+    MenuSearchField(query, { query = it }, "Search shapes", Modifier.fillMaxWidth().padding(bottom = 6.dp))
+    if (S.SHAPES.none { it.contains(query.trim(), ignoreCase = true) }) Hint("Nothing found.")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         S.SHAPES.forEachIndexed { i, name ->
+            if (!name.contains(query.trim(), ignoreCase = true)) return@forEachIndexed
             val path = remember(i) {
                 val p = com.subspace.stickerlab.anim.ShapePictures.path(Element(id = "", name = "", kind = ElementKind.SHAPE, shape = mapOf("shape" to i.toFloat())))
                 val b = android.graphics.RectF(); p.computeBounds(b, true)
@@ -1228,8 +1245,8 @@ private fun FontPicker(t: com.subspace.stickerlab.data.TextSettings, onPick: (co
         var query by remember { mutableStateOf("") }
         val system = remember { Fonts.system }
         OutlinedTextField(
-            query, { query = it }, label = { Text("Search fonts") }, singleLine = true, textStyle = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.fillMaxWidth().typeAboveKeyboard("Search fonts", query, { query = it }),
+            query, { query = it }, label = { Text("Search fonts") }, singleLine = true, keyboardOptions = com.subspace.stickerlab.ui.common.submitOptions(search = true), keyboardActions = com.subspace.stickerlab.ui.common.submitActions(), textStyle = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.fillMaxWidth().typeAboveKeyboard("Search fonts", query, { query = it }, keyboardOptions = com.subspace.stickerlab.ui.common.submitOptions(search = true)),
         )
         @Composable
         fun list(title: String, refs: List<String>) {
@@ -1275,11 +1292,16 @@ private fun BundleSection(el: Element, doc: AnimDoc, vm: EditorViewModel) {
     Hint("Hide the bundle (Layers) to switch it off. Duplicate it or save it as a prefab to reuse it.")
 }
 
+private fun navLooks(vararg l: Pair<ImageVector, Long>) = l.map { (i, c) -> com.subspace.stickerlab.ui.common.NavLook(i, Color(c)) }
+
 /** The parts of a particle system's settings, each an icon in the bar on top of the Element tab. */
-enum class ParticlePage(val label: String, val icon: ImageVector, val color: Color, /** Its groups of settings, one shown at a time. */ val groups: List<String> = emptyList()) {
-    GENERAL("General", Icons.Filled.Tune, Color(0xFF5C7CFA)), EMISSION("Emission", Icons.Filled.Grain, Color(0xFFF57C00), listOf("Emission", "Emitter", "Direction")),
-    VISUAL("Visual", Icons.Filled.Palette, Color(0xFFE0407B), listOf("Shape", "Color", "Fade", "Size")),
-    MOVEMENT("Movement", Icons.Filled.Air, Color(0xFF00A3B4), listOf("Forces", "Behavior", "Fields", "Spin")),
+enum class ParticlePage(val label: String, val icon: ImageVector, val color: Color, /** Its groups of settings, one shown at a time. */ val groups: List<String> = emptyList(), /** How they look in their bar. */ val looks: List<com.subspace.stickerlab.ui.common.NavLook> = emptyList()) {
+    GENERAL("General", Icons.Filled.Tune, Color(0xFF5C7CFA)), EMISSION("Emission", Icons.Filled.Grain, Color(0xFFF57C00), listOf("Emission", "Emitter", "Direction"),
+        navLooks(Icons.Filled.Grain to 0xFFF57C00, Icons.Filled.CenterFocusStrong to 0xFFD9A51E, Icons.Filled.Explore to 0xFF5C9DFF)),
+    VISUAL("Visual", Icons.Filled.Palette, Color(0xFFE0407B), listOf("Shape", "Color", "Fade", "Size"),
+        navLooks(Icons.Filled.Category to 0xFF9179F2, Icons.Filled.Palette to 0xFFE0407B, Icons.Filled.BlurOn to 0xFF6F9DB8, Icons.Filled.PhotoSizeSelectLarge to 0xFF43A047)),
+    MOVEMENT("Movement", Icons.Filled.Air, Color(0xFF00A3B4), listOf("Distance", "Forces", "Behavior", "Fields", "Spin"),
+        navLooks(Icons.Filled.Straighten to 0xFF00A3B4, Icons.Filled.ArrowDownward to 0xFFF57C00, Icons.Filled.Route to 0xFFB57BEE, Icons.Filled.Waves to 0xFF5C9DFF, Icons.AutoMirrored.Filled.RotateRight to 0xFF43A047)),
     TRAIL("Trail", Icons.Filled.Timeline, Color(0xFF43A047));
 
     private val key = "ps/nav/" + name.lowercase()
@@ -1293,7 +1315,7 @@ enum class ParticlePage(val label: String, val icon: ImageVector, val color: Col
 @Composable
 internal fun ParticleGroupBar(page: ParticlePage) {
     com.subspace.stickerlab.ui.common.Folds.Init()
-    if (page.groups.size > 1) com.subspace.stickerlab.ui.common.SubNavbar(page.groups, page.group, Modifier.padding(bottom = 4.dp)) { page.group = it }
+    if (page.groups.size > 1) com.subspace.stickerlab.ui.common.SubNavbar(page.groups, page.group, Modifier.padding(bottom = 4.dp), looks = page.looks) { page.group = it }
 }
 
 /** One setting of the particles: a slider, or a choice by pictures; one that can be random has the die, or its range. */
@@ -1311,7 +1333,7 @@ private fun ParticleParam(k: String, el: Element, doc: AnimDoc, vm: EditorViewMo
         k == "colorMode" -> ParticleColorPicker(el, doc, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
         k == "trailBlend" -> TrailBlendPicker(el, doc, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
         k == "trailColor" -> TrailColorPicker(el, doc, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
-        k == "emitter" -> EmitterPicker(el, spec.label, path) { i -> vm.editSel { it.copy(particles = it.particles + (k to i.toFloat())) } }
+        k == "emitter" -> EmitterPicker(el, spec.label, path) { i -> vm.editSel { withEmitter(doc, it, i) } }
         rz != null -> RandomizerControl(el, rz, vm)
         else -> Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -1343,7 +1365,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
     fun params(vararg keys: String) {
         val em = el.particle("emitter").roundToInt()
         // (each its own group, and no leaving the loop early: a setting that turned random broke the composition)
-        for (k in keys) if (!((k == "emitW" || k == "emitH") && (em == 0 || em == 5 || (k == "emitH" && em == 1)))) androidx.compose.runtime.key(k) { ParticleParam(k, el, doc, vm, imageThumbs) }
+        for (k in keys) if (!((k == "emitW" || k == "emitH") && (em == 0 || em == 5 || (k == "emitH" && em == 1) || (em == ParticleSpecs.EMITTER_PICTURE && el.particle("emitOn") > 0.5f)))) androidx.compose.runtime.key(k) { ParticleParam(k, el, doc, vm, imageThumbs) }
     }
     @Composable
     fun random(key: String) = ParticleSpecs.randomizer(key)?.let { RandomizerControl(el, it, vm) }
@@ -1378,6 +1400,7 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                 }
                 if (doc.anchors.isEmpty()) Hint("No anchors yet: add one (Anchors tab) to point at a place of the scene; until then the emitter's center counts.")
             }
+            ParticleSpecs.SPACE_SKIN -> Hint("Skin: $what is measured from the outer side of the emitter where each one is born: -90° = straight off it, 90° = into it, 0° = along it.")
             else -> Hint("Local: $what turns with the system.")
         }
     }
@@ -1390,15 +1413,24 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                 box("loop", "Loop", Icons.Filled.Loop) { params("cycles", "seed") }
             },
             "Emitter" to { box("emitter", "Where they are born", Icons.Filled.CropFree) {
-                params("emitter", "emitW", "emitH")
-                if (el.particle("emitter").roundToInt() in 1..4) Hint("On the preview: drag the handles to make it larger or smaller (while paused).")
+                params("emitter")
+                ShapeEmitterSettings(el, doc, vm, imageThumbs) { keys -> params(*keys.toTypedArray()) }
+                params("emitW", "emitH")
+                val em = el.particle("emitter").roundToInt()
+                if (em in 1..4 || em == ParticleSpecs.EMITTER_SHAPE || em == ParticleSpecs.EMITTER_PICTURE && el.particle("emitOn") < 0.5f) Hint("On the preview: drag the handles to make it larger or smaller (while paused).")
             } },
             "Direction" to {
                 box("direction", "Direction and spread", Icons.Filled.Explore) {
                     DirectionDials(el, vm)
                     params("dirSpace"); spaceInfo("dirSpace", "Direction")
-                    if (el.particle("dirSpace").roundToInt() != ParticleSpecs.SPACE_ANCHOR) Hint("On the preview: the arrow sets the direction and how far they fly, the two dots the spread (while paused).")
+                    if (el.particle("dirSpace").roundToInt() < ParticleSpecs.SPACE_ANCHOR) Hint("On the preview: the arrow sets the direction and how far they fly, the two dots the spread (while paused).")
                 }
+            },
+        ),
+    )
+    ParticlePage.MOVEMENT -> menu(
+        mapOf(
+            "Distance" to {
                 val bySpeed = el.particle("flyMode") > 0.5f
                 box("speed", if (bySpeed) "Speed and lifetime" else "Distance", if (bySpeed) Icons.Filled.Speed else Icons.Filled.Straighten) {
                     com.subspace.stickerlab.ui.common.SegmentedBar(listOf("Distance", "Speed + lifetime"), if (bySpeed) 1 else 0) { i ->
@@ -1414,10 +1446,6 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                     Hint(if (bySpeed) "Speed 1 = one frame's width in a loop: the longer they live, the farther they get; drag takes from it." else "How far they get in their life, whatever drag and repeats are.")
                 }
             },
-        ),
-    )
-    ParticlePage.MOVEMENT -> menu(
-        mapOf(
             "Forces" to {
                 box("gravity", "Gravity", Icons.Filled.Download) {
                     params("gravity")
@@ -1575,7 +1603,7 @@ private fun ParticleGradientPicker(doc: AnimDoc, vm: EditorViewModel, onColor: C
         }
         FilterChip(false, { onPick(null, true) }, label = { Text("+ New gradient", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
     }
-    if (cur == null) Hint("Pick or make a Gradient variable; until then color 1 → 2 is used.")
+    if (cur == null) Hint("Pick or make a Gradient global; until then color 1 → 2 is used.")
     else GradientStopsEditor(
         cur.id, cur.gradient,
         { st, live -> vm.updateVariable(cur.id, live) { it.copy(stops = com.subspace.stickerlab.data.GlobalVariable.stopsOf(st)) } }, vm::commit,
@@ -1606,8 +1634,12 @@ fun BackgroundMenu(el: Element, vm: EditorViewModel, onColor: ColorOpener) {
 
 // ---- Output ---------------------------------------------------------------------------------
 
+/** The frame rate's timeline: unlocked in frames a second, else in the steps of a GIF's delay. */
+private val FREE_FPS_TRACK = com.subspace.stickerlab.ui.common.timelineTrack(OutputSettings.MIN_FREE_FPS.toFloat()..OutputSettings.MAX_FREE_FPS.toFloat())
+private val DELAY_TRACK = com.subspace.stickerlab.ui.common.timelineTrack(0f..(OutputSettings.MAX_DELAY_CS - OutputSettings.MIN_DELAY_CS).toFloat())
+
 @Composable
-fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDefault: () -> Unit) {
+fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDefault: () -> Unit, onDuplicate: () -> Unit = {}) {
     val o = doc.output
     val set: (OutputSettings.() -> OutputSettings) -> Unit = { f -> vm.update { it.copy(output = it.output.f()) } }
     val commit = vm::commit
@@ -1636,12 +1668,14 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
     }
     Foldout("out/timing", "Timing", Icons.Filled.Timer) {
     // tap a label to lock that value: changing one of the other two then changes the third
+    val frameRange = OutputSettings.MIN_FRAMES.toFloat()..o.maxFrames.toFloat()
+    val frameTrack = remember(frameRange) { com.subspace.stickerlab.ui.common.timelineTrack(frameRange) }
     val mark: (TimingLock) -> Unit = { l -> vm.edit { it.copy(output = it.output.locked(l)) } }
     CompactSlider(
-        "Frames", o.ownFrames.toFloat(), OutputSettings.MIN_FRAMES.toFloat()..o.maxFrames.toFloat(), DEF_OUTPUT.frames.toFloat(),
+        "Frames", o.ownFrames.toFloat(), frameRange, DEF_OUTPUT.frames.toFloat(),
         { v -> set { withFrames(v.roundToInt()) } }, commit,
         // (what the fit adds shows in brackets)
-        valueText = { v -> v.roundToInt().let { n -> if (n == o.ownFrames) framesText(o) else "$n" } }, icon = Icons.Filled.Layers, track = LabTracks.Speed,
+        valueText = { v -> v.roundToInt().let { n -> if (n == o.ownFrames) framesText(o) else "$n" } }, icon = Icons.Filled.Layers, track = frameTrack,
         marked = o.lock == TimingLock.FRAMES, onMark = { mark(TimingLock.FRAMES) }, whole = true,
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1652,7 +1686,7 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
                     "Frame rate", o.freeFps.toFloat(), OutputSettings.MIN_FREE_FPS.toFloat()..OutputSettings.MAX_FREE_FPS.toFloat(),
                     60f,
                     { v -> set { withFps(v.roundToInt()) } }, commit,
-                    icon = Icons.Filled.ShutterSpeed, track = LabTracks.Speed,
+                    icon = Icons.Filled.ShutterSpeed, track = FREE_FPS_TRACK,
                     valueText = { v -> "%d fps".format(v.roundToInt()) },
                     marked = o.lock == TimingLock.RATE, onMark = { mark(TimingLock.RATE) }, whole = true,
                 )
@@ -1663,7 +1697,7 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
                     "Frame rate", (OutputSettings.MAX_DELAY_CS - o.delayCs).toFloat(), 0f..(OutputSettings.MAX_DELAY_CS - OutputSettings.MIN_DELAY_CS).toFloat(),
                     (OutputSettings.MAX_DELAY_CS - DEF_OUTPUT.delayCs).toFloat(),
                     { v -> set { withDelay(delayAt(v)) } }, commit,
-                    icon = Icons.Filled.ShutterSpeed, track = LabTracks.Speed,
+                    icon = Icons.Filled.ShutterSpeed, track = DELAY_TRACK,
                     valueText = { v -> fpsText(delayAt(v).coerceIn(OutputSettings.MIN_DELAY_CS, OutputSettings.MAX_DELAY_CS)) },
                     marked = o.lock == TimingLock.RATE, onMark = { mark(TimingLock.RATE) },
                 )
@@ -1721,15 +1755,17 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
         onPick = { v -> vm.edit { it.copy(output = it.output.copy(matteArgb = v)) } },
         onCustom = onMatte,
     )
+    if (o.transparent) GifSoftSettings(o, { v -> vm.edit { it.copy(output = v) } }, { v -> set { v } }, commit)
     }
     Foldout("out/clip", "Alpha clip", Icons.Filled.ContentCut) {
     // per format: semi-transparent pixels cut to fully on / off at "Cut at"
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.weight(1f)) { CompactToggle("GIF", o.clipGif) { v -> vm.edit { it.copy(output = it.output.copy(clipGif = v)) } } }
+        // (a GIF with soft transparency has the dots in place of the clip)
+        if (!o.gifSoft) Box(Modifier.weight(1f)) { CompactToggle("GIF", o.clipGif) { v -> vm.edit { it.copy(output = it.output.copy(clipGif = v)) } } }
         Box(Modifier.weight(1f)) { CompactToggle("WebP", o.clipWebp) { v -> vm.edit { it.copy(output = it.output.copy(clipWebp = v)) } } }
         Box(Modifier.weight(1f)) { CompactToggle("PNG frame", o.clipPng) { v -> vm.edit { it.copy(output = it.output.copy(clipPng = v)) } } }
     }
-    if (o.clipGif || o.clipWebp || o.clipPng) {
+    if ((o.clipGif && !o.gifSoft) || o.clipWebp || o.clipPng) {
         CompactSlider(
             "Cut at", o.clipAt, 0.02f..1f, DEF_OUTPUT.clipAt, { v -> set { copy(clipAt = v) } }, commit,
             icon = Icons.Filled.ContentCut, track = Tracks.Overlay, valueText = { v -> "%.0f%% alpha".format(v * 100) },
@@ -1749,7 +1785,12 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
     CompactSlider("Colors", o.colors.toFloat(), 16f..256f, DEF_OUTPUT.colors.toFloat(), { v -> set { copy(colors = v.roundToInt()) } }, commit, "%.0f", icon = Icons.Filled.Palette, track = Tracks.Levels)
     CompactToggle("Dither (smoother gradients, larger file)", o.dither) { v -> vm.edit { it.copy(output = it.output.copy(dither = v)) } }
     }
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
+        FilledTonalButton(onClick = onDuplicate, modifier = Modifier.height(34.dp)) {
+            Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Save as duplicate", fontSize = 12.sp)
+        }
         FilledTonalButton(onClick = onMakeDefault, modifier = Modifier.height(34.dp)) {
             Icon(Icons.Filled.SettingsBackupRestore, null, Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
@@ -1757,7 +1798,7 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
         }
     }
     Hint(
-        "GIF transparency is on / off per pixel: soft edges are blended with the edge color. Pick the " +
+        "GIF transparency is on / off per pixel: soft edges are blended with the edge color (or dotted, with Soft transparency). Pick the " +
             "background the GIF will be seen on (white or dark chat) for clean edges. Fewer colors and frames = smaller file.",
     )
 }

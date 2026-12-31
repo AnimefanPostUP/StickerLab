@@ -21,7 +21,7 @@ data class Bone(
     val stretch: Float = 0f,
     /** How much it squishes (gets shorter) as it is pushed (0..1); null = as [stretch] (older projects: one value for both). */
     val squish: Float? = null,
-    /** Its name (Bones tab; empty = "Bone n"). */
+    /** Its name (Bones tab; empty = an automatic one, [BoneSystem.nameOf]). */
     val name: String = "",
     /** The name is shown on the preview while the bone is selected. */
     val showName: Boolean = false,
@@ -29,6 +29,8 @@ data class Bone(
     val inHierarchy: Boolean = false,
     /** It carries nothing of the picture: it only joins other bones, which move with it. */
     val weightless: Boolean = false,
+    /** Grid physics, on top of the effect's own values (-1..1, 0 = as they are): how firmly what it carries holds together, its outline, how much the net turns it, how far that falls behind and how long it swings. */
+    val gridHold: Float = 0f, val gridSkin: Float = 0f, val gridPull: Float = 0f, val gridSquish: Float = 0f, val gridBounce: Float = 0f,
 )
 
 /** How much [this] bone squishes (0..1): its own value, or its stretch when it has none. */
@@ -56,8 +58,19 @@ data class WeightMap(
 
 /** A closed line (x, y, x, y… in local frame units, like the joints) that adds to an area or ([add] false) cuts from it. */
 @Serializable
-data class AreaLine(val loop: List<Float>, val add: Boolean = true) {
+data class AreaLine(val loop: List<Float>, val add: Boolean = true,
+    /** The Bezier curve [loop] runs along ([com.subspace.stickerlab.anim.AreaCurve.pack]); empty = only the line (older projects). */
+    val curve: List<Float> = emptyList(),
+) {
     val points: List<Pair<Float, Float>> get() = loop.chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }
+
+    /** Its curve's points; made to fit the line when it has none. */
+    fun curvePoints(): List<com.subspace.stickerlab.anim.CurvePoint> =
+        if (curve.isNotEmpty()) com.subspace.stickerlab.anim.AreaCurve.unpack(curve) else com.subspace.stickerlab.anim.AreaCurve.fit(points)
+
+    /** Along the curve [c] instead. */
+    fun along(c: List<com.subspace.stickerlab.anim.CurvePoint>): AreaLine = if (c.size < 2) this else
+        copy(loop = com.subspace.stickerlab.anim.AreaCurve.line(c).flatMap { listOf(it.first, it.second) }, curve = com.subspace.stickerlab.anim.AreaCurve.pack(c))
 }
 
 /**
@@ -77,12 +90,17 @@ data class StiffPart(val id: String, val lines: List<AreaLine>, val amount: Floa
     val skin: Float = 0f,
     /** Grid physics: added to how firmly its points hold together. */
     val hold: Float = 0f,
+    /** Grid physics: how loose and springy its inside is (0..1): not at its edge, more and more towards its middle. */
+    val jiggle: Float = 0f,
 ) {
     /** It moves other than the rest does. */
     val moves: Boolean get() = floppy != 1f || stiff != 0f || spring != 0f || turn != 1f
 
+    /** Some value of it is set: without, it is only an outline and changes nothing. (Its Blend alone does nothing.) */
+    val works: Boolean get() = moves || amount > 0f || skin > 0f || hold != 0f || jiggle > 0f || smooth != null
+
     /** As it is, but moving like the rest again. */
-    fun still(): StiffPart = copy(floppy = 1f, stiff = 0f, spring = 0f, turn = 1f, hold = 0f)
+    fun still(): StiffPart = copy(floppy = 1f, stiff = 0f, spring = 0f, turn = 1f, hold = 0f, jiggle = 0f)
 
     /** Most of the bone from [a] to [b] lies in it. */
     fun holds(a: Joint, b: Joint): Boolean = (0..8).count { i -> holds(a.x + (b.x - a.x) * i / 8f, a.y + (b.y - a.y) * i / 8f) } >= 5
@@ -95,6 +113,9 @@ data class StiffPart(val id: String, val lines: List<AreaLine>, val amount: Floa
 
     companion object {
         const val BLEND = 0.3f
+
+        /** What a new one starts from: nothing set yet. */
+        val NEW = StiffPart("", emptyList(), amount = 0f, blend = 0f)
 
         fun holds(lines: List<Pair<List<Pair<Float, Float>>, Boolean>>, x: Float, y: Float): Boolean {
             var got = false
@@ -141,17 +162,61 @@ data class BoneSystem(
     /** Cuts drawn into the picture. */
     val cuts: List<CutLine> = emptyList(),
 ) {
+    /** The [parts] that do something. */
+    val working: List<StiffPart> by lazy { parts.filter { it.works } }
+
     fun joint(id: String?) = joints.firstOrNull { it.id == id }
     /** What is painted on when [id] is picked: itself or the body (""), else (none, or a weightless bone) the first that carries something. */
     fun carrier(id: String?): String? = id?.takeIf { it.isEmpty() || bone(it)?.weightless == false } ?: bones.firstOrNull { !it.weightless }?.id
 
     fun bone(id: String?) = bones.firstOrNull { it.id == id }
 
+    /** How many joints away from the bones [ids] each other bone is that hangs together with them (1 = joined to one of them). */
+    fun stepsFrom(ids: Set<String>): Map<String, Int> {
+        val out = LinkedHashMap<String, Int>()
+        var at = bones.filter { it.id in ids }
+        var step = 0
+        while (at.isNotEmpty()) {
+            step++
+            val joints = at.flatMap { listOf(it.a, it.b) }.toSet()
+            at = bones.filter { it.id !in ids && it.id !in out && (it.a in joints || it.b in joints) }
+            at.forEach { out[it.id] = step }
+        }
+        return out
+    }
+
+    /** The bones from the ones [ids] to [to], [to] too (the shortest way over the joints); empty when they do not hang together. */
+    fun chainTo(ids: Set<String>, to: String): Set<String> {
+        val steps = stepsFrom(ids)
+        var at = bone(to)?.takeIf { it.id in steps } ?: return emptySet()
+        val out = linkedSetOf(at.id)
+        while (steps.getValue(at.id) > 1) {
+            val b = at
+            at = bones.first { steps[it.id] == steps.getValue(b.id) - 1 && (it.a == b.a || it.a == b.b || it.b == b.a || it.b == b.b) }
+            out += at.id
+        }
+        return out
+    }
+
     /** The painted weights when they are in use. */
     val painted: WeightMap? get() = weights?.takeIf { weightsOn }
 
-    /** Display name of [b]: its own, else "Bone n" by its place in the list. */
-    fun nameOf(b: Bone): String = b.name.ifBlank { "Bone ${bones.indexOfFirst { it.id == b.id } + 1}" }
+    /** The bones by how they hang together, worked out once. */
+    val strands: BoneStrands by lazy { BoneStrands(this) }
+
+    /** Display name of [b]: its own, else "Bone n" in its strand, "Bone Bn" with the strand's letter when there are several. */
+    fun nameOf(b: Bone): String = b.name.ifBlank { "Bone " + (strands.marks[b.id] ?: "${bones.size + 1}") }
+
+    /** The bone area [part] belongs to: the one that lies in it most, else the nearest to its middle. */
+    fun boneOf(part: StiffPart): Bone? {
+        fun ends(b: Bone) = joint(b.a)?.let { a -> joint(b.b)?.let { a to it } }
+        fun along(b: Bone) = ends(b)?.let { (a, c) -> (0..8).map { a.x + (c.x - a.x) * it / 8f to a.y + (c.y - a.y) * it / 8f } }.orEmpty()
+        val inside = bones.associateWith { b -> along(b).count { part.holds(it.first, it.second) } }
+        bones.maxByOrNull { inside.getValue(it) }?.takeIf { inside.getValue(it) > 0 }?.let { return it }
+        val line = part.lines.firstOrNull()?.points.orEmpty().ifEmpty { return null }
+        val x = line.sumOf { it.first.toDouble() } / line.size; val y = line.sumOf { it.second.toDouble() } / line.size
+        return bones.minByOrNull { b -> along(b).minOfOrNull { kotlin.math.hypot(it.first - x, it.second - y) } ?: Double.MAX_VALUE }
+    }
 
     /** The color of bone [id] (weights, list, preview); the body is gray. */
     fun colorOf(id: String): Int = if (id.isEmpty()) BODY_COLOR else boneColor(bones.indexOfFirst { it.id == id }.coerceAtLeast(0))

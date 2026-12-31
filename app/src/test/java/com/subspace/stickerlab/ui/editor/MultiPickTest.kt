@@ -46,7 +46,7 @@ class MultiPickTest : RealEditor() {
         tap(0.4f, 0.4f); assertEquals(setOf("1", "2"), tool().bones)
         tap(0.05f, 0.05f); assertEquals("beside them: as they were", setOf("1", "2"), tool().bones)
         assertEquals(setOf("1", "2"), vm.overlay.value.boneSystem!!.let { idle(20); vm.overlay.value.boneSystem!! }.bones.filter { it.selected && it.strong }.map { it.id }.toSet())
-        find("2 selected"); find("2 bones"); shot("multi-bones")
+        find("2 selected"); find("Edit 2 bones"); shot("multi-bones")
         vm.editOneBone { it.copy(spring = 0.7f) }; vm.commit()
         assertEquals(listOf(0.7f, 0.7f, 0.5f), boneNow().bones.map { it.spring })
         tap(0.5f, 0.62f); assertEquals(setOf("2"), tool().bones)
@@ -60,7 +60,7 @@ class MultiPickTest : RealEditor() {
         assertEquals(3, boneNow().bones.size)
         click("Discard the selection")
         // areas: a hold, a tap; set, cut into and removed together
-        click("Lasso"); tap(0.31f, 0.31f, rest = 20); assertEquals(setOf("p0"), tool().parts)
+        click("Area"); tap(0.31f, 0.31f, rest = 20); assertEquals(setOf("p0"), tool().parts)
         tap(0.66f, 0.31f); assertEquals(setOf("p0", "p1"), tool().parts); shot("multi-areas")
         vm.bonePart { it.copy(amount = 0.4f) }; vm.commit(); assertEquals(listOf(0.4f, 0.4f, 1f), boneNow().parts.map { it.amount })
         click("Motion"); shot("multi-motion")

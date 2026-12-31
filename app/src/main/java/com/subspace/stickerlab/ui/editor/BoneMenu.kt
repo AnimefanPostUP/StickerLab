@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.EffectType
+import com.subspace.stickerlab.data.batchNames
 import com.subspace.stickerlab.data.Props
 
 /**
@@ -116,19 +118,24 @@ fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
     }
     @Composable fun ColumnScope.params(keep: (String) -> Boolean) = m.spec.params.forEach { p ->
         if (!keep(p.key) || p.visible?.invoke { k -> m.p(k) } == false) return@forEach
-        ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(el.id, m.id, p.key))
+        ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(el.id, m.id, p.key), track = bonePic(p.key)?.let(::lying))
     }
     // the shifts of all bones, the skin (while the bones work)
     if (m.on) Foldout("bones/global", "Global adjustments", Icons.Filled.Tune) {
-        params { it != "limits" && it != "limit" && it != "physics" && !it.startsWith("grid") }
+        params { it != "fieldPull" && it != "limits" && it != "limit" && it != "physics" && !it.startsWith("grid") }
     }
     // the picture as a net held by the bones
     if (m.on && gridOn) Foldout("bones/grid", "Grid physics", Icons.Filled.Grid4x4) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Hint("The picture swings, bounces and squishes as a net the bones hold.")
+            Spacer(Modifier.weight(1f))
+            com.subspace.stickerlab.ui.common.InfoButton(NET_INFO)
+        }
         params { it.startsWith("grid") }
-        Hint("The picture swings, bounces and squishes as a net the bones hold. What pulls on it turns bones without keyframes; animated ones only move it.")
     }
     // force fields: what the floppy bones lean into (they only work while the bones do)
     if (m.on) Foldout("bones/fields", "Force fields" + if (el.forceFields.isEmpty()) "" else " (${el.forceFields.size})", Icons.Filled.Air, defaultOpen = false) {
+        SceneFieldList(el, ui.doc, vm) { params { it == "fieldPull" } }
         ForceFieldSection(el, vm, "pull on the floppy bones: each leans toward or away from them")
     }
     if (limitOn) Foldout("bones/limit", "Angle Limit", Icons.Filled.Straighten) {
@@ -196,33 +203,22 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
     CompactToggle("Show all names on the bones", prefs.boneAllNames) { v -> vm.appPrefs.update { it.copy(boneAllNames = v) } }
     // how strongly they are drawn over the picture (only to look at)
     BoneOpacity(prefs, vm)
-    var renaming by remember { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf<Set<String>?>(null) }
     val sources = remember(boneSystem) { boneSystem.sourceBones() }
-    // compact: the bones in three columns (dot + name); the selected one's values and buttons in one row below
     val shape = RoundedCornerShape(10.dp)
-    boneSystem.bones.chunked(3).forEach { pair ->
-        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            pair.forEach { b ->
-                val sel = ui.selectedBone == b.id
-                Row(
-                    Modifier.weight(1f).height(32.dp).clip(shape)
-                        .background(if (sel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        .border(if (sel) 2.dp else 0.dp, if (sel) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
-                        .clickable { vm.selectBone(el.id, if (sel) null else b.id) }
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(12.dp).clip(CircleShape).background(Color(boneSystem.colorOf(b.id))).border(1.dp, Color.Black.copy(alpha = 0.3f), CircleShape))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        boneSystem.nameOf(b), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (b.name.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-            repeat(3 - pair.size) { Spacer(Modifier.weight(1f)) }
+    // several, to name them at once (null: a tap selects one)
+    var many by remember(el.id) { mutableStateOf<Set<String>?>(null) }
+    many?.let { m ->
+        val ids = m.filterTo(LinkedHashSet()) { boneSystem.bone(it) != null }
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp).clip(shape).background(com.subspace.stickerlab.ui.common.headerColor(true)), verticalAlignment = Alignment.CenterVertically) {
+            Text("${ids.size} picked", Modifier.weight(1f).padding(start = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            TextButton(onClick = { many = if (ids.size == boneSystem.bones.size) emptySet() else boneSystem.bones.map { it.id }.toSet() }) { Text(if (ids.size == boneSystem.bones.size) "None" else "All", fontSize = 12.sp) }
+            TextButton(onClick = { renaming = ids }, enabled = ids.isNotEmpty()) { Text("Rename", fontSize = 12.sp) }
+            MiniButton(Icons.Filled.Check, "Done picking") { many = null }
         }
+    }
+    WiredBones(boneSystem, many ?: setOfNotNull(ui.selectedBone), onHold = { id -> many = (many ?: emptySet()) + id }) { id ->
+        many?.let { m -> many = if (id in m) m - id else m + id } ?: vm.selectBone(el.id, if (ui.selectedBone == id) null else id)
     }
     boneSystem.bones.firstOrNull { it.id == ui.selectedBone }?.let { b ->
         val hung = ui.doc.elements.count { it.parentId == el.id && it.parentBone == b.id }
@@ -254,20 +250,38 @@ private fun ColumnScope.BoneList(ui: EditorUi, vm: EditorViewModel, el: com.subs
                 enabled = hung == 0,
                 tint = if (listed) MaterialTheme.colorScheme.primary else Color.Unspecified,
             ) { vm.setBoneInHierarchy(el.id, b.id, !b.inHierarchy) }
-            MiniButton(Icons.Filled.Edit, "Rename ${boneSystem.nameOf(b)}") { renaming = b.id }
+            MiniButton(Icons.Filled.Edit, "Rename ${boneSystem.nameOf(b)}") { renaming = setOf(b.id) }
         }
         CompactToggle("Weightless (only joins other bones)", b.weightless) { v -> vm.setWeightless(el.id, setOf(b.id), v) }
     }
-    Hint("Values: stiffness / springiness / stretch / squish (%). Tap a bone here or on the preview to select it; elements can hang on a bone (tree button: shown in Layers, drop an element onto it). Anchor: the source bone, which hangs on the body; the others hang on it (tap again to flip its ends).")
-    val bone = boneSystem.bone(renaming)
-    if (bone != null) {
-        var name by remember(bone.id) { mutableStateOf(bone.name) }
-        AlertDialog(
-            onDismissRequest = { renaming = null },
-            title = { Text("Bone name") },
-            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, placeholder = { Text(boneSystem.nameOf(bone.copy(name = ""))) }) },
-            confirmButton = { TextButton(onClick = { renaming = null; vm.setBoneName(el.id, bone.id, name.trim()) }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
-        )
-    }
+    Hint("Values: stiffness / springiness / stretch / squish (%). Tap a bone here or on the preview to select it, hold one to pick several and name them at once; elements can hang on a bone (tree button: shown in Layers, drop an element onto it). Anchor: the source bone, which hangs on the body; the others hang on it (tap again to flip its ends).")
+    renaming?.let { ids -> BoneNameDialog(boneSystem, ids, { renaming = null }) { vm.setBoneNames(el.id, it); many = null } }
+}
+
+/** Names the bones [ids]: one by itself, several alike with their numbers. */
+@Composable
+internal fun BoneNameDialog(boneSystem: com.subspace.stickerlab.data.BoneSystem, ids: Set<String>, onDone: () -> Unit, onNames: (Map<String, String>) -> Unit) {
+    val one = ids.singleOrNull()?.let { boneSystem.bone(it) }
+    var name by remember { mutableStateOf(one?.name.orEmpty()) }
+    var keep by remember { mutableStateOf(true) }
+    val names = if (one != null) mapOf(one.id to name.trim()) else boneSystem.batchNames(ids, name, keep)
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(if (one != null) "Bone name" else "Name ${ids.size} bones") },
+        text = {
+            Column {
+                com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, onSubmit = { onDone(); onNames(names) }, placeholder = { Text(if (one != null) boneSystem.nameOf(one.copy(name = "")) else "Arm") })
+                if (one == null) {
+                    CompactToggle("Keep their numbers", keep) { keep = it }
+                    val list = names.values.toList()
+                    Text(
+                        if (name.isBlank()) "Empty: their automatic names again." else (if (list.size > 4) list.take(3) + "…" + list.last() else list).joinToString(", ") + "\nA # is where the number goes.",
+                        fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDone(); onNames(names) }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
+    )
 }

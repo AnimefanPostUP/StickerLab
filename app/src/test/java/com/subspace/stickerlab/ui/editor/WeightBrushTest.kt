@@ -26,7 +26,7 @@ class WeightBrushTest : RealEditor() {
         val boneSystem = BoneSystem(listOf(Joint("a", 0f, 0.2f), Joint("b", 0f, 0f), Joint("c", 0f, -0.2f)), listOf(Bone("1", "a", "b"), Bone("2", "b", "c")))
         vm.edit { d: AnimDoc -> d.updateElement(id) { it.copy(boneSystem = boneSystem, mods = listOf(Effect.create(EffectType.BEND))) } }
         vm.setWeightsOn(id, true); vm.openBoneEditor(id); vm.setBoneTool { it.copy(mode = BoneMode.WEIGHT, weightBone = "2") }; idle(30)
-        find("Stop at alpha")
+        find("Alpha")
         fun map() = vm.ui.value.doc.element(id)!!.boneSystem.weights!!
         // a second finger (panning): what was drawn so far is taken back, in every mode
         val old = vm.ui.value.doc; val start = vm.ui.value.boneTool!!

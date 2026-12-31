@@ -92,6 +92,8 @@ class Gx(
     /** Borders: the cut the border drawn last made, for the one who draws the element apart ([gradientBorder]). */
     var cutDone: android.graphics.Path? = null
     var cutLayer = -1
+    /** Whose outline is followed ([contours]) when this draws over nothing ([gradientBorder]); null = the layer's own. */
+    var outlined: Layer? = null
 
     fun giveBack() {
         for (a in lent) when (a) { is IntArray -> ScratchPool.give(a); is FloatArray -> ScratchPool.give(a) }
@@ -102,6 +104,8 @@ class Gx(
     val only: Int? = m.params[NodeCopies.PASS]?.toInt()
     /** False for the copies of layer [k] while another layer is drawn. */
     fun own(k: Int) = only == null || only == k
+    /** The element itself is drawn: not among its copies, and not when only those are to be seen ([CopyDepth.HIDE]). */
+    val itself = own(0) && !CopyDepth.hides(m)
 
     val w = fx.w
     val h = fx.h
@@ -330,11 +334,11 @@ class Gx(
     }
 
     /** The average color (alpha weighted) of the [s] × [s] block at ([x0], [y0]); alpha = coverage. */
-    fun blockAvg(src: IntArray, x0: Int, y0: Int, s: Int): Int {
+    fun blockAvg(src: IntArray, x0: Int, y0: Int, s: Int, high: Int = s): Int {
         var sa = 0f; var sr = 0f; var sg = 0f; var sb = 0f; var cnt = 0
-        val st = max(1, s / 6)
+        val st = max(1, s / 6); val su = max(1, high / 6)
         var yy = y0
-        while (yy < min(h, y0 + s)) {
+        while (yy < min(h, y0 + high)) {
             var xx = x0
             while (xx < min(w, x0 + s)) {
                 if (xx >= 0 && yy >= 0) {
@@ -344,7 +348,7 @@ class Gx(
                 cnt++
                 xx += st
             }
-            yy += st
+            yy += su
         }
         if (sa <= 0.5f || cnt == 0) return 0
         return (((sa / cnt).roundToInt().coerceIn(0, 255)) shl 24) or ((sr / sa).roundToInt().coerceIn(0, 255) shl 16) or
@@ -490,6 +494,12 @@ class GenReg {
     fun draw(f: Gx.(c: Canvas, p: Paint) -> Boolean) = GenK.Draw(f)
 }
 
+/** Red of [r], green of [g] and blue of [b] in one, as much as each covers. */
+internal fun Gx.split(r: Int, g: Int, b: Int): Int {
+    val a = maxOf(A(r), A(g), A(b))
+    return if (a == 0) 0 else rgb(a, rf(r) * A(r) / a, gf(g) * A(g) / a, bf(b) * A(b) / a)
+}
+
 /** Runs a generated effect (null-safe: an unknown type draws nothing). */
 fun Effects.drawGen(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val k = GenFx.kernel(m.type) ?: return Effects.Out.NONE
@@ -525,14 +535,16 @@ fun Effects.drawGen(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
             // ported to the GPU: no copy of the layer back to the CPU
             if (this is GpuEffects) GpuPorts.warp(m.type, g)?.let { drawLinked(ctx.layer, it, c, cut = true); return Effects.Out.DRAWN }
             pixelOp(ctx, c) { src, dst ->
-                val o = FloatArray(4)
+                // (o[4], o[5]: how much further blue is looked up, and red less far)
+                val o = FloatArray(6)
                 for (y in 0 until h) {
                     val row = y * w
                     for (x in 0 until w) {
-                        o[0] = x - kx + 0.5f; o[1] = y - ky + 0.5f; o[2] = 1f; o[3] = 0f
+                        o[0] = x - kx + 0.5f; o[1] = y - ky + 0.5f; o[2] = 1f; o[3] = 0f; o[4] = 0f; o[5] = 0f
                         f.at(x - kx + 0.5f, y - ky + 0.5f, o)
                         if (o[2] <= 0f) continue
                         var s = Px.sample(src, w, h, o[0] + kx, o[1] + ky)
+                        if (o[4] != 0f || o[5] != 0f) s = g.split(Px.sample(src, w, h, o[0] - o[4] + kx, o[1] - o[5] + ky), s, Px.sample(src, w, h, o[0] + o[4] + kx, o[1] + o[5] + ky))
                         if (s ushr 24 == 0) continue
                         if (o[3] != 0f) s = g.rgb(s ushr 24, g.rf(s) + o[3], g.gf(s) + o[3], g.bf(s) + o[3])
                         dst[row + x] = if (o[2] < 1f) g.fade(s, o[2]) else s
@@ -582,7 +594,7 @@ fun Effects.drawGen(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
         is GenK.Draw -> {
             val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             val drawn = if (BorderFill.on(m)) gradientBorder(g, k, c, p) else k.f(g, c, p)
-            if (drawn) Effects.Out.DRAWN else Effects.Out.NONE
+            if (!drawn) Effects.Out.NONE else if (m.type in PatternMakers.TYPES) with(PatternMakers) { kept(m, ctx, c) } else Effects.Out.DRAWN
         }
     }
 }

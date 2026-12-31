@@ -156,6 +156,38 @@ class FastShadersTest {
         }
     }
 
+    /** Share of [a]'s pixels that are nowhere in [b] within [r] px (the CPU's distances are up to a pixel off further out; what it did before is up to 0.8 % off itself). */
+    private fun misplaced(a: Bitmap, b: Bitmap, r: Int = 2): Float {
+        fun px(m: Bitmap) = IntArray(s * s).also { m.getPixels(it, 0, s, 0, 0, s, s) }.map { v -> val o = v ushr 24; intArrayOf(o, ((v shr 16) and 255) * o / 255, ((v shr 8) and 255) * o / 255, (v and 255) * o / 255) }
+        val p = px(a); val q = px(b); var n = 0
+        for (y in 0 until s) for (x in 0 until s) {
+            val v = p[y * s + x]
+            if ((-r..r).none { dy -> (-r..r).any { dx -> val xx = x + dx; val yy = y + dy; xx in 0 until s && yy in 0 until s && q[yy * s + xx].let { w -> (0..3).all { abs(w[it] - v[it]) <= 40 } } } }) n++
+        }
+        return n * 100f / (s * s)
+    }
+
+    /** The settings the outlines got later: the shader draws what the CPU does. */
+    @Test fun outlines() = bothPictures {
+        val wrong = ArrayList<String>()
+        fun one(type: EffectType, vararg p: Pair<String, Float>) {
+            val g = gx(type, mapOf(*p), 0.3f); val d = GpuPassesDist.PORTS[type] ?: GpuPassesDist2a.PORTS[type] ?: GpuBatch4a.DIST.getValue(type)
+            val old = onCpu(g); val new = onDistances(type, g, d); val off = maxOf(misplaced(old, new), misplaced(new, old))
+            println("$type ${p.toList()}: $off % misplaced, ${differ(old, new, 24)} % differ, the picture itself ${differ(old, picture, 24)} %")
+            if (off > 0.9f) wrong += "$type ${p.toList()}: $off"
+            assertTrue("$type changes nothing", differ(old, picture, 24) > 1f)
+        }
+        one(EffectType.DOUBLE_OUTLINE); one(EffectType.DOUBLE_OUTLINE, "away" to 0.6f, "dashes" to 20f, "gap" to 0.5f)
+        one(EffectType.MARCHING_ANTS, "away" to 0.5f, "way" to 1f, "width" to 1f)
+        one(EffectType.ZIGZAG_OUTLINE, "mess" to 0.8f, "filled" to 0.8f, "size" to 1f)
+        for (k in 0..3) one(EffectType.STITCH_OUTLINE, "kind" to k.toFloat(), "two" to 1f, "groove" to 0.8f, "thick" to 2f)
+        one(EffectType.RAINBOW_OUTLINE); for (q in listOf("gap" to 0.5f, "blend" to 1f, "wavy" to 0.7f)) one(EffectType.RAINBOW_OUTLINE, "size" to 1f, "count" to 5f, q)
+        one(EffectType.BULB_OUTLINE, "gap" to 0.4f, "dim" to 0.8f)
+        one(EffectType.OUTLINE_RIPPLE); one(EffectType.OUTLINE_RIPPLE, "gap" to 0.3f, "wobble" to 1f, "thin" to 0.8f, "width" to 1f)
+        one(EffectType.GRADIENT_OUTLINE, "dashes" to 14f, "cover" to 0.7f); one(EffectType.INNER_STROKE_PULSE, "fade" to 1f)
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
     private fun relit(g: Gx): Bitmap {
         var b = pack(false, GpuPassesEdges.reliefReach(g), steps8 = true)
         for (src in listOf(GpuPassesEdges.RELIGHT_ACROSS, GpuPassesEdges.RELIGHT_DOWN, GpuPassesEdges.RELIGHT_LIGHT)) {
@@ -222,7 +254,7 @@ class FastShadersTest {
     @Test fun chainStencil() = bothPictures { chain(EffectType.STENCIL_SPRAY, mapOf("drips" to 1f), 0.3f, null) }
     @Test fun chainBokeh() = bothPictures { for (k in 0..3) chain(EffectType.SHAPED_BOKEH, mapOf("shape" to k.toFloat(), "threshold" to 0.5f, "speed" to 0f), 0.3f, 5f) }
 
-    @Test fun chainPixelOutline() = bothPictures { for (d in 0..1) chain(EffectType.PIXEL_OUTLINE, mapOf("double" to d.toFloat(), "speed" to 2f), 0.3f, 0.5f) }
+    @Test fun chainPixelOutline() = bothPictures { for (d in 0..1) chain(EffectType.PIXEL_OUTLINE, mapOf("double" to d.toFloat(), "speed" to 2f, "loose" to 0.3f * d, "size" to 0.3f + 0.7f * d), 0.3f, 0.5f) }
     @Test fun chainCircles() = bothPictures { for (n in listOf(1f, 3f)) chain(EffectType.CIRCLE_PACK, mapOf("levels" to n), 0.3f, null) }
     @Test fun chainDownpour() = bothPictures { chain(EffectType.DOWNPOUR, mapOf("dense" to 1f), 0.05f, null) }
     @Test fun chainSketch() = bothPictures { chain(EffectType.SKETCH_LAYERS, mapOf("rough" to 0f, "speed" to 0f), 0.3f, 2f); chain(EffectType.SKETCH_LAYERS, emptyMap(), 0.4f, null) }

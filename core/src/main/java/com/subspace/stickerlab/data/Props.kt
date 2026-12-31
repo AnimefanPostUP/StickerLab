@@ -57,6 +57,8 @@ object Props {
     fun fake(el: String, key: String) = "e/$el/fk/$key"
     /** A force field's number ("strength", "radius", "x", "y", "angle") of field [field] on [el]. */
     fun forceField(el: String, field: String, key: String) = "e/$el/ff/$field/$key"
+    /** A Collider's number ([ColliderSettings.SPECS]). */
+    fun collider(el: String, key: String) = "e/$el/co/$key"
     private val FIELD_SPECS = listOf(
         ParamSpec("strength", "Strength", -1f, 1f, 0.5f, track = TrackHint.PLAIN, format = "%+.2f"),
         ParamSpec("radius", "Reach", 0.05f, 1.5f, 0.4f, track = TrackHint.WIDTH),
@@ -112,7 +114,7 @@ object Props {
             p[2] == "tn" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
             p[2] == "g" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
             p[2] == "gc" -> Type.COLOR
-            p[2] == "sh" || p[2] == "ln" || p[2] == "fk" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
+            p[2] == "sh" || p[2] == "ln" || p[2] == "fk" || p[2] == "co" -> if (p.size >= 4) Type.NUMBER else Type.OTHER
             p[2] == "ff" -> if (p.size >= 5) Type.NUMBER else Type.OTHER
             p[2] == "shc" -> Type.COLOR
             p[2] == "kc" || p[2] == "xc" || p[2] == "pc" -> Type.COLOR
@@ -187,6 +189,7 @@ object Props {
             "t" -> TRANSFORM_SPECS.firstOrNull { it.key == p[3] } ?: LensSpecs.DEPTH.takeIf { p[3] == "depth" }
             "ln" -> LensSpecs.param(p[3])
             "fk" -> FAKE_SPECS.firstOrNull { it.key == p[3] }
+            "co" -> ColliderSettings.SPECS.firstOrNull { it.key == p[3] }
             "ff" -> FIELD_SPECS.firstOrNull { it.key == p.getOrNull(4) }
             "k" -> KEY_SPECS.firstOrNull { it.key == p[3] }
             "c" -> ADJUST_SPECS.firstOrNull { it.key == p[3] }
@@ -224,8 +227,9 @@ object Props {
             "g" -> patternNumber(el.pattern, p[3])
             "tn" -> textNumberOf(el.text, p[3])
             "sh" -> el.shapeValue(p[3])
-            "ln" -> if (LensSpecs.param(p[3]) != null) el.lensValue(p[3]) else null
+            "ln" -> if (LensSpecs.param(p[3]) != null) LensSpecs.value(el.lens, p[3]) else null
             "fk" -> when (p[3]) { "panX" -> el.fake.panX; "panY" -> el.fake.panY; else -> null }
+            "co" -> el.collider.value(p[3])
             "ff" -> el.forceFields.firstOrNull { it.id == p[3] }?.let { f -> p.getOrNull(4)?.let { fieldValue(f, it) } }
             "m" -> if (p.size >= 5) {
                 val fx = el.motion.fx(p[3])
@@ -272,8 +276,9 @@ object Props {
                 "g" -> el.copy(pattern = patternSet(el.pattern, p[3], v))
                 "tn" -> el.copy(text = textNumberSet(el.text, p[3], v))
                 "sh" -> el.copy(shape = el.shape + (p[3] to v))
-                "ln" -> if (LensSpecs.param(p[3]) != null) el.copy(lens = el.lens + (p[3] to v)) else el
+                "ln" -> if (LensSpecs.param(p[3]) != null) el.copy(lens = LensSpecs.with(el.lens, p[3], v)) else el
                 "fk" -> when (p[3]) { "panX" -> el.copy(fake = el.fake.copy(panX = v)); "panY" -> el.copy(fake = el.fake.copy(panY = v)); else -> el }
+                "co" -> el.copy(collider = el.collider.with(p[3], v))
                 "ff" -> p.getOrNull(4)?.let { k -> el.copy(forceFields = el.forceFields.map { if (it.id == p[3]) fieldSet(it, k, v) else it }) } ?: el
                 "c" -> el.copy(
                     adjust = with(el.adjust) {
@@ -470,6 +475,7 @@ object Props {
             "sh" -> "Shape › " + (ShapeSpecs.param(p.getOrNull(3).orEmpty())?.label ?: p.getOrNull(3).orEmpty())
             "shc" -> "Shape › " + (ShapeSpecs.color(p.getOrNull(3).orEmpty())?.label ?: "Color")
             "ff" -> "Force field ${el?.forceFields?.indexOfFirst { it.id == p.getOrNull(3) }?.takeIf { it >= 0 }?.let { it + 1 } ?: "(deleted)"} › " + (FIELD_SPECS.firstOrNull { it.key == p.getOrNull(4) }?.label ?: p.getOrNull(4).orEmpty())
+            "co" -> "Collider › " + (ColliderSettings.SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: p.getOrNull(3).orEmpty())
             "fk" -> "Fake motion › " + (FAKE_SPECS.firstOrNull { it.key == p.getOrNull(3) }?.label ?: p.getOrNull(3).orEmpty())
             "m" -> {
                 val ms = p.getOrNull(3)?.let { MotionSpecs.spec(it) }

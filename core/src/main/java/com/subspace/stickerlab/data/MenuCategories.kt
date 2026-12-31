@@ -58,6 +58,9 @@ object ScreenSpace {
         EffectType.SILENT_CARD, EffectType.INCOMING_CALL, EffectType.NAVIGATION, EffectType.RETRO_COMPUTER, EffectType.TAPE_LOADING,
         EffectType.PHOTO_CAROUSEL, EffectType.FEED_POST, EffectType.SHORT_VIDEO, EffectType.SWIPE_CARD, EffectType.KISS_CAM, EffectType.TRAIL_CAMERA,
         EffectType.DOORBELL_CAM, EffectType.BABY_MONITOR,
+        // lenses in front of the camera (ext/LensFx.kt)
+        EffectType.LENS_WIDE, EffectType.LENS_FRESNEL, EffectType.LENS_ROD, EffectType.LENS_PANO, EffectType.LENS_BIFOCAL,
+        EffectType.LENS_LIQUID, EffectType.LENS_CONE, EffectType.LENS_RING, EffectType.LENS_CALCITE, EffectType.LENS_PRISM,
         // ext batch two
         EffectType.RACK_FOCUS_BOUNCE, EffectType.SOFTFOCUS_PULL, EffectType.MACRO_DEPTH, EffectType.TILTSHIFT_MINI, EffectType.SWIRLY_BOKEH,
         EffectType.CATEYE_BOKEH, EffectType.ANAMORPHIC_STREAKS, EffectType.STARFILTER, EffectType.DIFFUSION_FILTER, EffectType.PROMIST_BLOOM,
@@ -99,6 +102,8 @@ enum class FxPage(val label: String, val tab: Int, val short: String = label) {
     FX_GLITCH("Glitch", FxTab.EFFECTS),
     FX_MOMENTS("Transitions", FxTab.EFFECTS, "In/Out"),
     FX_DEPTH("Depth", FxTab.EFFECTS),
+    /** What is simulated: worked out from one moment to the next ([com.subspace.stickerlab.anim.LoopSim]). */
+    FX_FLUID("Fluid", FxTab.EFFECTS),
     /** Tools that work with pictures (nodes, grab writes, masks) rather than looks of their own. */
     FX_SPECIAL("Special", FxTab.EFFECTS),
 
@@ -114,6 +119,8 @@ enum class FxPage(val label: String, val tab: Int, val short: String = label) {
     BG_PATTERNS("Patterns", FxTab.BACKGROUNDS, "Tiles"),
     BG_CIRCLES("Circles", FxTab.BACKGROUNDS, "Rings"),
     BG_NOISE("Noise", FxTab.BACKGROUNDS),
+    /** The simulated ones ([FX_FLUID]) that fill the frame. */
+    BG_FLUID("Fluid", FxTab.BACKGROUNDS),
     BG_CUTE("Cute", FxTab.BACKGROUNDS),
     BG_THEMES("Themes", FxTab.BACKGROUNDS, "Theme"),
     BG_OVERLAYS("Scenes & overlays", FxTab.BACKGROUNDS, "Scene"),
@@ -161,6 +168,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     STYLE_CRAFT("Crafts & mosaics", FxPage.FX_STYLE),
     // Effects › Outline: around the shape, on its border
     OUTLINE("Outlines", FxPage.FX_OUTLINE),
+    EDGE_LINES("Along the edge", FxPage.FX_OUTLINE),
     OUTLINE_GLOW("Glow & shadow", FxPage.FX_OUTLINE),
     FIRE("Fire & smoke", FxPage.FX_OUTLINE),
     ELEMENTAL("Ice, goo & energy", FxPage.FX_OUTLINE),
@@ -191,6 +199,8 @@ enum class FxCat(val label: String, val page: FxPage) {
     DEPTH_MOVE("Moving in depth", FxPage.FX_DEPTH),
     // Effects › Special
     SPECIAL("Nodes, grabs & masks", FxPage.FX_SPECIAL),
+    /** Worked out from one moment to the next ([com.subspace.stickerlab.anim.LoopSim]). */
+    SIMULATION("Water, smoke & waves", FxPage.FX_FLUID),
 
     // Decals tab: things drawn on their own (props, marks, badges) that do not fill the frame
     DECAL_FACE("Face & eyes", FxPage.DC_WEAR),
@@ -208,16 +218,21 @@ enum class FxCat(val label: String, val page: FxPage) {
 
     // Backgrounds tab: effects that fill the whole frame (the Background variations are on [BgPages])
     PATTERNS("Patterns & backdrops", FxPage.BG_BASICS),
+    /** Put together from settings; the single drawings of the page ([BgPages]) are their variants. */
+    PATTERN_MAKERS("Shape & line patterns", FxPage.BG_CUTE),
     WEATHER("Weather & sky", FxPage.BG_OVERLAYS),
     PARTICLES("Floating & party", FxPage.BG_OVERLAYS),
     SCENE_CITY("City & streets", FxPage.BG_OVERLAYS),
     SCENE_LAND("Landscapes", FxPage.BG_OVERLAYS),
     SCENE_SPACE("Planets & space", FxPage.BG_OVERLAYS),
     SCENE_SMOKE("Smoke & fire", FxPage.BG_OVERLAYS),
+    /** Worked out from one moment to the next, and moved by the elements ([com.subspace.stickerlab.anim.Movers]). */
+    SCENE_SIM("Living water & smoke", FxPage.BG_FLUID),
     SCENE_DEBRIS("Debris & objects", FxPage.BG_OVERLAYS),
 
     // Screen space tab ([ScreenSpace]): on the screen, not in the scene
     SCREEN_LENS("On the lens", FxPage.SC_LENS),
+    SCREEN_BEND("Lens distortion", FxPage.SC_LENS),
     SCREEN_FILM("Film, tape & pixels", FxPage.SC_LENS),
     SCREEN_EYES("Eyes & vision", FxPage.SC_LENS),
     SCREEN_LIGHT("Party & stage", FxPage.SC_LIGHTS),
@@ -342,6 +357,12 @@ object FxCategories {
             PEARL_OUTLINE, ZIGZAG_OUTLINE, STITCH_OUTLINE, BRUSH_OUTLINE, RAINBOW_OUTLINE, PIXEL_OUTLINE, BULB_OUTLINE, OUTLINE_RIPPLE,
         )
         put(
+            FxCat.EDGE_LINES,
+            EDGE_SHAPES, EDGE_TRAIL, EDGE_TEXT, EDGE_ROPE, EDGE_VINE, EDGE_ARCS, EDGE_FUR, EDGE_BURST, EDGE_COMETS, EDGE_PULSE,
+            EDGE_ZIPPER, EDGE_RIBBON, EDGE_HANDLES, EDGE_NUMBERS, EDGE_TICKS, EDGE_FOAM, EDGE_GEAR, EDGE_STARS, EDGE_LACE, EDGE_WARNING,
+            EDGE_ANTS, EDGE_PETALS, EDGE_HATCH, EDGE_CHAIN, EDGE_SCISSORS,
+        )
+        put(
             FxCat.OUTLINE_GLOW,
             GLOW, RAINBOW_GLOW, INNER_GLOW, RIM_LIGHT, RISING_GLOW, LIGHT_BEAMS, AURA, SHADOW, LONG_SHADOW, HALFTONE_SHADOW,
             SWING_SHADOW, REFLECTION,
@@ -388,6 +409,8 @@ object FxCategories {
             LASER_HALO, LASER_BLAST, LASER_CUTTER, LASER_FLOOR, LASER_STARS, LASER_LIQUID_SKY, LASER_STROBE,
             LASER_WEB, LASER_CROWN, LASER_TRACER,
         )
+        put(FxCat.SCENE_SIM, SIM_WAVES_BG, SIM_LENS_BG, CHANGE_GLOW_BG, SIM_SMOKE_BG, SIM_INK_BG)
+        put(FxCat.SIMULATION, SIM_WATER, SIM_LENS, SIM_WAVES, SIM_SMOKE, SIM_INK, CHANGE_GLOW)
         put(
             FxCat.WARP,
             WAVE, FISHEYE, TWIRL, RIPPLE, PINCH_PULSE, VORTEX_RINGS, SHOCKWAVE, SPIRAL_WARP, BLACK_HOLE, RING_ROTATE,
@@ -413,7 +436,7 @@ object FxCategories {
         )
         put(
             FxCat.CROWD,
-            DEPTH_QUEUE, PYRAMID_STACK, ARMY_RANKS, CHORUS_LINE, CROWD_SEA, ORBIT_COPIES, CAROUSEL_COPIES,
+            COPY_FORMATION, DEPTH_QUEUE, PYRAMID_STACK, ARMY_RANKS, CHORUS_LINE, CROWD_SEA, ORBIT_COPIES, CAROUSEL_COPIES,
             TUNNEL_COPIES, STAIRWAY_COPIES, DOMINO_ROW, FLOCK_COPIES, GALAXY_COPIES, WAVE_GRID, STADIUM_WAVE,
             HELIX_COPIES, COPY_RAIN, FLOATING_COPIES, CONGA_LINE, TOTEM_STACK, SIZE_LINEUP, INFINITE_MIRRORS,
             CLONE_BURST, FERRIS_WHEEL, STARBURST_COPIES, HEX_COPIES, CHECKER_COPIES, DEPTH_SCATTER, HYPER_FLYBY,
@@ -454,6 +477,10 @@ object FxCategories {
             SUBTITLES, OUT_OF_BOUNDS, SNOW_GLOBE, TRACTOR_BEAM, BODY_GAG, SPLIT_GAG, MEME_FORMAT, CRASH_SCREEN, STONKS, GAG_RAIN,
         )
         // ---- Backgrounds tab (effects that fill the frame) ------------------------------------
+        put(
+            FxCat.PATTERN_MAKERS,
+            SHAPE_PATTERN, LINE_PATTERN,
+        )
         put(
             FxCat.PATTERNS,
             PATTERN, BACKGROUND, SPEED_LINES, PHOTO_FRAME,
@@ -509,6 +536,7 @@ object FxCategories {
             FROSTY_LENS, WINDSHIELD_WIPER, FINGER_ON_LENS, LENS_BUG, LENS_SPLAT, UNDERWATER_VIEW, WATERLINE, SPLIT_DIOPTER,
             SPLIT_PRISM, POLARIZER,
         )
+        put(FxCat.SCREEN_BEND, LENS_WIDE, LENS_FRESNEL, LENS_ROD, LENS_PANO, LENS_BIFOCAL, LENS_LIQUID, LENS_CONE, LENS_RING, LENS_CALCITE, LENS_PRISM)
         put(
             FxCat.SCREEN_FILM,
             FILM_DAMAGE, VHS, LIGHT_LEAK, FILM_BURN, CUE_MARKS, GATE_HAIR, FILM_SPLICE, CRT_CURVE, AUTO_EXPOSURE, HIGH_ISO,

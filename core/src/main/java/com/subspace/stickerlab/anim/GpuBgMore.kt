@@ -26,8 +26,8 @@ float2 mo_hexL(float x, float y) {
 }
 float mo_hexM(float x, float y) {
     float2 o = mo_hexL(x, y);
-    float gx = abs(o.x); float gy = abs(o.y);
-    return max(gx * 0.5 + gy * 0.866, gx);
+    float qx = fitX(o.x); float qy = fitY(o.y); float gx = abs(qx); float gy = abs(qy);
+    return shp(qx, qy, 0.4, 0.5, max(gx * 0.5 + gy * 0.866, gx));
 }
 float mo_hexId(float x, float y, float s) {
     float2 o = mo_hexL(x, y);
@@ -40,12 +40,14 @@ float mo_heart(float x, float y) {
     float m = max(ax + y, 0.0) * 0.5;
     return sqrt(min(ax * ax + (y - 1.0) * (y - 1.0), (ax - m) * (ax - m) + (y - m) * (y - m))) * sign(ax - y);
 }
-float mo_heartIn(float lx, float ly, float size) { return mo_in(mo_heart(lx / size, -ly / size + 0.5) * size, 0.0); }
+float mo_heartIn(float lx, float ly, float size) { if (DOTS_SHAPED > 0.5) return ptIn(shp(lx, ly, size * 0.5, 0.0, 0.0)); return mo_in(mo_heart(lx / size, -ly / size + 0.5) * size, 0.0); }
 float mo_starIn(float lx, float ly, float n, float inner, float size) {
+    if (DOTS_SHAPED > 0.5) return ptIn(shp(lx, ly, size * 0.83, 0.0, 0.0));
     float k = abs(fr((mo_ang(lx, ly) - 0.25) * n) - 0.5) * 2.0;
     return mo_in(len(lx, ly), size * (inner + (1.0 - inner) * k * k));
 }
 float mo_polyIn(float lx, float ly, float n, float r) {
+    if (DOTS_SHAPED > 0.5) return ptIn(shp(lx, ly, r * 1.1, 0.0, 0.0));
     float a = atan(ly, lx); float sg = T / n;
     return mo_in(len(lx, ly) * cos(floor(0.5 + a / sg) * sg - a), r);
 }
@@ -98,7 +100,7 @@ private val MO_ZIG = mapOf(
         v += ss(-0.03, 0.03, y - top) * 0.33;
     }
     return 1.0 - v;""",
-    "Zigzag checker" to "return mo_chk(x * 1.5, y * 1.5 + (0.5 + d) * mo_tri(x * 0.75) + 2.0 * p);",
+    "Zigzag checker" to "return chke(x * 1.5, y * 1.5 + (0.5 + d) * mo_tri(x * 0.75) + 2.0 * p, mo_chk(x * 1.5, y * 1.5 + (0.5 + d) * mo_tri(x * 0.75) + 2.0 * p));",
     "Chevron rainbow" to "return fr(y * 0.4 + abs(fr(x * 0.5) - 0.5) * (0.6 + d) + p);",
     "Stitches" to "return lineC(y * 1.2 + 0.5 * mo_tri(x * 2.0), 0.03 + 0.04 * d, x * 2.0) * ss(0.35, 0.65, sn(x * 4.0 - 4.0 * p));",
     "Sound zigzag" to """
@@ -126,10 +128,10 @@ private val MO_GEO = mapOf(
     return fr(h(floor(a) * 2.0 + up, floor(b), z) + p * (d > 0.5 ? 2.0 : 1.0));""",
     "Diamond lattice" to """
     float lx = fr(x + p) - 0.5; float ly = fr(y) - 0.5;
-    return mo_in(abs(lx) + abs(ly), 0.2 + 0.25 * d);""",
+    return mo_in(diaM(lx, ly, 0.2 + 0.25 * d), 0.2 + 0.25 * d);""",
     "Argyle" to """
     float u = (x + y) * 0.9; float w = (x - y) * 0.9;
-    float base = mo_chk(u + 2.0 * p, w) * 0.6;
+    float base = chkde(u + 2.0 * p, w, mo_chk(u + 2.0 * p, w)) * 0.6;
     return max(base, max(lineC(u + 2.0 * p + 0.5, 0.015 + 0.02 * d, w + 0.5), lineC(w + 0.5, 0.015 + 0.02 * d, u + 2.0 * p + 0.5)));""",
     "Tumbling blocks" to """
     float2 o = mo_hexL(x * 1.2, y * 1.2);
@@ -147,11 +149,11 @@ private val MO_GEO = mapOf(
     float lx = fr(x + p) - 0.5; float ly = fr(y) - 0.5;
     float r = len(lx, ly);
     return mo_line(abs(r - (0.28 + 0.08 * d) * (0.75 + 0.25 * abs(cos(2.0 * atan(ly, lx))))), 0.025);""",
-    "Star tiles" to "return mo_starIn(fr(x + p) - 0.5, fr(y) - 0.5, 5.0, 0.4 + 0.2 * d, 0.38);",
+    "Star tiles" to "return mo_starIn(fitX(fr(x + p) - 0.5), fitY(fr(y) - 0.5), 5.0, 0.4 + 0.2 * d, 0.38);",
     "Swiss crosses" to """
-    float lx = abs(fr(x + p) - 0.5); float ly = abs(fr(y + p) - 0.5);
+    float ux = fitX(fr(x + p) - 0.5); float uy = fitY(fr(y + p) - 0.5); float lx = abs(ux); float ly = abs(uy);
     float w = 0.07 + 0.06 * d;
-    return max(mo_sharp(max(lx - w, ly - 0.25)), mo_sharp(max(ly - w, lx - 0.25)));""",
+    return mo_sharp(shp(ux, uy, 0.13 + w, 0.0, min(max(lx - w, ly - 0.25), max(ly - w, lx - 0.25))));""",
     "Truchet triangles" to """
     float ix = floor(x); float iy = floor(y);
     float lx = fr(x); float ly = fr(y);
@@ -161,9 +163,9 @@ private val MO_GEO = mapOf(
     "Square tunnel" to "return sn(max(abs(x), abs(y)) * (1.0 + d) - p);",
     "Diamond tunnel" to "return fr((abs(x) + abs(y)) * (0.3 + 0.4 * d) - p);",
     "Octagons" to """
-    float lx = abs(fr(x + p) - 0.5); float ly = abs(fr(y) - 0.5);
-    float oc = max(max(lx, ly), (lx + ly) * 0.7071);
+    float ux = fitX(fr(x + p) - 0.5); float uy = fitY(fr(y) - 0.5); float lx = abs(ux); float ly = abs(uy);
     float r = 0.42 - 0.1 * d;
+    float oc = shp(ux, uy, r * 0.9, r, max(max(lx, ly), (lx + ly) * 0.7071));
     return 0.5 * mo_sharp(oc - r) + (1.0 - mo_sharp(oc - r)) * mo_sharp(oc - r - 0.04);""",
     "Fish scales" to """
     float yy = y * 1.6 + 2.0 * p;
@@ -175,11 +177,11 @@ private val MO_GEO = mapOf(
     float side = abs(lx) > abs(ly) ? (lx > 0.0 ? 0.0 : 2.0) : (ly > 0.0 ? 1.0 : 3.0);
     return fr((side + floor(fr(p) * 4.0)) / 4.0);""",
     "Spinning triangles" to """
-    float lx = fr(x) - 0.5; float ly = fr(y) - 0.5;
+    float lx = fitX(fr(x) - 0.5); float ly = fitY(fr(y) - 0.5);
     float a = T * p / 3.0 * (mo_par(x, y) < 0.5 ? 1.0 : -1.0);
     return mo_polyIn(mo_rx(lx, ly, a), mo_ry(lx, ly, a), 3.0, 0.15 + 0.1 * d);""",
     "Turning tiles" to """
-    float lx = fr(x) - 0.5; float ly = fr(y) - 0.5;
+    float lx = fitX(fr(x) - 0.5); float ly = fitY(fr(y) - 0.5);
     float a = T * p / 4.0 * (mo_par(x, y) < 0.5 ? 1.0 : -1.0);
     return mo_polyIn(mo_rx(lx, ly, a), mo_ry(lx, ly, a), 4.0, 0.2 + 0.12 * d);""",
     "Pulsing rings" to "return mo_line(abs(dotD(x, y, 0.2) - (0.22 + 0.1 * sin(T * (p + 0.3 * (floor(x) + floor(y)))))), 0.03 + 0.03 * d);",
@@ -201,16 +203,16 @@ private val MO_OP = mapOf(
     "Bulge checker" to """
     float r = len(x, y);
     float k = 1.0 - (0.3 + 0.4 * d) * exp(-r * r * 0.5) * (0.6 + 0.4 * sin(T * p));
-    return mo_chk(x * k * 2.0, y * k * 2.0);""",
+    return chke(x * k * 2.0, y * k * 2.0, mo_chk(x * k * 2.0, y * k * 2.0));""",
     "Pinch grid" to """
     float r = len(x, y);
     float k = 1.0 + (0.5 + 0.8 * d) * exp(-r * r * 0.4) * (0.5 + 0.5 * sin(T * p));
     return exp(-min(mo_di(x * k * 1.5), mo_di(y * k * 1.5)) * 25.0);""",
     "Swaying checker" to """
     float a = sin(T * p) * (1.0 + 2.0 * d) * exp(-len(x, y) * 0.5);
-    return mo_chk(mo_rx(x, y, a) * 2.0, mo_ry(x, y, a) * 2.0);""",
+    return chke(mo_rx(x, y, a) * 2.0, mo_ry(x, y, a) * 2.0, mo_chk(mo_rx(x, y, a) * 2.0, mo_ry(x, y, a) * 2.0));""",
     "Infinite tunnel" to "return fr((0.4 + 0.4 * d) / (len(x, y) + 0.05) + p);",
-    "Checker vortex" to "return mo_chk(2.0 / (len(x, y) + 0.05) + 2.0 * p, mo_ang(x, y) * (8.0 + 8.0 * floor(d * 2.0 + 0.5)));",
+    "Checker vortex" to "return chke(2.0 / (len(x, y) + 0.05) + 2.0 * p, mo_ang(x, y) * (8.0 + 8.0 * floor(d * 2.0 + 0.5)), mo_chk(2.0 / (len(x, y) + 0.05) + 2.0 * p, mo_ang(x, y) * (8.0 + 8.0 * floor(d * 2.0 + 0.5))));",
     "Café wall" to """
     float yy = y * 2.0;
     float mortar = mo_line(mo_di(yy), 0.03 + 0.03 * d);
@@ -240,7 +242,7 @@ private val MO_OP = mapOf(
     return max(l * 0.5, dt);""",
     "Pulse squares" to """
     float k = 2.0 + (0.5 + d) * sin(T * (p + len(x, y) * 0.2));
-    return mo_chk(x * k, y * k);""",
+    return chke(x * k, y * k, mo_chk(x * k, y * k));""",
 )
 
 private val MO_FUN = mapOf(
@@ -363,7 +365,7 @@ private val MO_FUN = mapOf(
     float xx = x * 1.2;
     float hh = h(floor(xx), 8.0, z);
     float hop = abs(sin(mo_PI * (p + hh)));
-    float lx = fr(xx) - 0.5; float ly = fr(y * 1.2) - 0.5 - (0.15 - hop * (0.3 + 0.15 * d));
+    float lx = fitX(fr(xx) - 0.5); float ly = fitY(fr(y * 1.2) - 0.5 - (0.15 - hop * (0.3 + 0.15 * d)));
     float a = T * p / 5.0;
     return mo_starIn(mo_rx(lx, ly, a), mo_ry(lx, ly, a), 5.0, 0.45, 0.18);""",
     "Wiggly worms" to """
@@ -475,14 +477,14 @@ private val MO_NAT = mapOf(
     float ix = floor(xx); float iy = floor(yy);
     float hh = mo_ph(ix, iy, z, 3.0);
     float a = T * (hh + p * (hh > 0.5 ? 1.0 : -1.0));
-    float lx0 = fr(xx) - 0.5 + 0.15 * sin(T * (p + hh)); float ly0 = fr(yy) - 0.5;
-    return mo_in(len(mo_rx(lx0, ly0, a), mo_ry(lx0, ly0, a) * 2.2), 0.18 + 0.1 * d) * (hh > 0.5 ? 1.0 : 0.5);""",
+    float lx0 = fitX(fr(xx) - 0.5 + 0.15 * sin(T * (p + hh))); float ly0 = fitY(fr(yy) - 0.5);
+    return mo_in(shp(mo_rx(lx0, ly0, a), mo_ry(lx0, ly0, a), 0.18 + 0.1 * d, 0.18 + 0.1 * d, len(mo_rx(lx0, ly0, a), mo_ry(lx0, ly0, a) * 2.2)), 0.18 + 0.1 * d) * (hh > 0.5 ? 1.0 : 0.5);""",
     "Daisies" to """
-    float lx = fr(x) - 0.5; float ly = fr(y) - 0.5;
+    float lx = fitX(fr(x) - 0.5); float ly = fitY(fr(y) - 0.5);
     float r = len(lx, ly);
     float n = 6.0 + floor(d * 4.0 + 0.5);
-    float petals = mo_in(r, 0.2 + 0.14 * abs(cos(mo_PI * (mo_ang(lx, ly) * n + p))));
-    return max(petals * 0.5, mo_in(r, 0.09));""",
+    float petals = mo_in(shp(lx, ly, 0.32, 0.2 + 0.14 * abs(cos(mo_PI * (mo_ang(lx, ly) * n + p))), r), 0.2 + 0.14 * abs(cos(mo_PI * (mo_ang(lx, ly) * n + p))));
+    return max(petals * 0.5, bare() * mo_in(r, 0.09));""",
     "Tree rings" to "return sn(len(x, y) * (1.5 + d) + fbm(x * 0.6, y * 0.6, z, 3) * 1.5 - p);",
     "Swirled marble" to "return sn(x * 0.4 + y * 0.2 + flow(x * 0.5, y * 0.5, p, 0.5, 0.3, z, 5) * (2.0 + 2.0 * d));",
     "River stones" to """
@@ -526,9 +528,9 @@ private val MO_NAT = mapOf(
     float xx = x * 1.6; float yy = y * 1.6 - 2.0 * p;
     float hh = mo_ph(floor(xx), floor(yy), z, 2.0);
     if (hh < 0.5 - 0.4 * d) return 0.0;
-    float lx = fr(xx) - 0.5 + 0.12 * sin(T * (p + hh)); float ly = fr(yy) - 0.5;
+    float lx = fitX(fr(xx) - 0.5 + 0.12 * sin(T * (p + hh))); float ly = fitY(fr(yy) - 0.5);
     float r = len(lx, ly);
-    return max(mo_in(r, 0.12 + 0.12 * abs(cos(mo_PI * (mo_ang(lx, ly) * 5.0 + p + hh)))) * 0.5, mo_in(r, 0.05));""",
+    return max(mo_in(shp(lx, ly, 0.22, 0.12 + 0.12 * abs(cos(mo_PI * (mo_ang(lx, ly) * 5.0 + p + hh))), r), 0.12 + 0.12 * abs(cos(mo_PI * (mo_ang(lx, ly) * 5.0 + p + hh)))) * 0.5, bare() * mo_in(r, 0.05));""",
     "Waterfall" to "return cl(mo_con(flow(x * 3.0, y * 0.25, p, 0.0, -3.0, z, 3), 2.0 + 2.0 * d) * 0.9 + 0.1 * sn(x * 2.0));",
 )
 
@@ -572,7 +574,7 @@ private val MO_TECH = mapOf(
     return max(lineG(y - wv, 12.0, x), 0.15 * max(lineC(x, 0.01, y), lineC(y, 0.01, x)));""",
     "Hex network" to """
     float hm = mo_hexM(x * 1.2, y * 1.2);
-    return exp(-(0.5 - hm) * (30.0 - 15.0 * d)) * (0.4 + 0.6 * pow(sn(p + mo_hexId(x * 1.2, y * 1.2, z)), 4.0));""",
+    return exp(-abs(0.5 - hm) * (30.0 - 15.0 * d)) * (0.4 + 0.6 * pow(sn(p + mo_hexId(x * 1.2, y * 1.2, z)), 4.0));""",
     "LED matrix" to "return dotIn(x * 4.0, y * 4.0, 0.3) * (0.15 + 0.85 * pow(sn(x * 0.25 + y * 0.15 - p), 2.0 + floor(d * 4.0)));",
     "Scan grid" to """
     float g = max(lineC(x * 2.0, 0.03, y * 2.0), lineC(y * 2.0, 0.03, x * 2.0));
@@ -794,7 +796,7 @@ private val MO_PARTY = mapOf(
     return mo_line(abs(ly - top), 0.012) * 0.5;""",
     "Heartbeat" to """
     float beat = 1.0 + 0.15 * pow(max(0.0, sin(T * p * 2.0)), 8.0) * (1.0 + d);
-    return mo_heartIn((fr(x) - 0.5) / beat, (fr(y) - 0.5) / beat, 0.3);""",
+    return mo_heartIn((fitX(fr(x) - 0.5)) / beat, (fitY(fr(y) - 0.5)) / beat, 0.3);""",
     "Lanterns" to """
     float xx = x * 1.2; float yy = y * 1.2 + 3.0 * p;
     float hh = mo_ph(floor(xx), floor(yy), z, 3.0);

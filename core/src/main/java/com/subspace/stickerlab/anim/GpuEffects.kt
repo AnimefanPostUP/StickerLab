@@ -105,6 +105,15 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     /** [src] through [shader] (its `content` = the layer) drawn into [c]: a CPU pixel effect ported to the GPU ([GpuPorts]). */
     fun drawShader(src: Layer, shader: RuntimeShader, c: Canvas) = shaded(src, shader).draw(c, 0f, 0f, null)
 
+    /** What [paint] draws, [n] pixels wide and high, through [shader] (its `content`) into [c]. */
+    fun drawThrough(n: Int, shader: RuntimeShader, c: Canvas, paint: (Canvas) -> Unit) {
+        val s = nodes.surface(n, n)
+        paint(s.canvas)
+        val l = s.finish() as NodeLayer
+        l.node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
+        l.draw(c, 0f, 0f, null)
+    }
+
     /**
      * [src] through [shader] into [c], or, while [ShaderChain.active] and [src] is a
      * [ShaderLayer], [shader] plugged onto it as this effect's result (no picture drawn). Only
@@ -410,8 +419,8 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
         }
     }
 
-    override fun blocks(src: Layer, c: Canvas, block: Float) {
-        drawInPlace(src, GpuShaders.blocks(w, h, block, 0), c)
+    override fun blocks(src: Layer, c: Canvas, block: Float, high: Float) {
+        drawInPlace(src, GpuShaders.blocks(w, h, block, 0, high), c)
     }
 
     /** This frame's distance searches ([GpuDistance.pack]). */
@@ -671,8 +680,8 @@ half4 main(float2 p) {
     return half4(clamp(s, 0.0, 1.0) * c.a, c.a);
 }"""
 
-    fun blocks(w: Int, h: Int, block: Float, levels: Int): RuntimeShader {
-        val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / block).roundToInt())
+    fun blocks(w: Int, h: Int, block: Float, levels: Int, high: Float = block): RuntimeShader {
+        val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / high).roundToInt())
         return EdgeClamp.shader(BLOCKS).apply {
             setFloatUniform("size", w.toFloat(), h.toFloat())
             if (block > 0f) setFloatUniform("cell", w / sw.toFloat(), h / sh.toFloat()) else setFloatUniform("cell", 0f, 0f)

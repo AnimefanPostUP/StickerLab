@@ -3,6 +3,8 @@ package com.subspace.stickerlab.ui.editor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,10 +86,11 @@ internal fun ShapeBrowserPanel(
     HoverPanel(
         visible = ask != null, onClose = { browser.finish(true) }, onCancel = { browser.finish(false) }, modifier = modifier,
         height = height, onHeight = onHeight, edge = edge,
-        subHeader = { LookCategories(page) }, onSwipe = { page.next(it) }, pageAt = page.at, scroll = page.scroll,
+        subHeader = { androidx.compose.foundation.layout.Column { LookSearch(page); LookCategories(page) } }, onSwipe = { page.next(it) }, pageAt = page.at, scroll = page.scroll,
         header = {
             if (appPrefs != null) AddMenuGrip(last?.title.orEmpty(), appPrefs, Modifier.weight(1f))
             else Text(last?.title.orEmpty(), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            LookSearchButton(page)
             ColumnsButton(columns, onChange = onColumns)
         },
     ) {
@@ -126,18 +132,19 @@ internal fun PickRow(
     }
     if (dialog) AlertDialog(
         onDismissRequest = { dialog = false }, confirmButton = { TextButton({ dialog = false }) { Text("Close") } }, title = { Text(title, fontSize = 16.sp) },
-        text = { val page = rememberLookPage(pick, Unit, cur); Column { LookCategories(page); Column(Modifier.heightIn(max = 420.dp).verticalScroll(page.scroll)) { PickGrid(page, pick, cur ?: -1, cur, 4) { set(it); commit(); dialog = false } } } },
+        text = { val page = rememberLookPage(pick, Unit, cur); Column { Row(verticalAlignment = Alignment.CenterVertically) { LookCategories(page, Modifier.weight(1f)); LookSearchButton(page) }; LookSearch(page); Column(Modifier.heightIn(max = 420.dp).verticalScroll(page.scroll)) { PickGrid(page, pick, cur ?: -1, cur, 4) { set(it); commit(); dialog = false } } } },
     )
 }
 
-/** Under a choice that also takes particle shapes or trails ([ParamSpec.pick]). */
+/** Under a choice that also takes particle shapes or trails ([ParamSpec.pick]); with [ParamSpec.wide] both, and another element's outline. */
 @Composable
 internal fun PickRow(spec: ParamSpec, value: Float, onChange: (Float) -> Unit, onCommit: () -> Unit) {
-    val pick = spec.pick ?: return
-    // (before the first try: what ✕ goes back to)
-    val from = remember { floatArrayOf(value) }
-    PickRow(
-        spec.label, pick, ParamPick.of(value), onOpen = { from[0] = value },
-        onSet = { id -> onChange(if (id == null) from[0] else (ParamPick.BASE + id).toFloat()) }, onCommit = onCommit,
-    )
+    if (spec.pick == null) return
+    Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { PickTiles(spec, value, onChange, onCommit) }
+    PickHint(spec, value)
+}
+
+@Composable
+internal fun PickHint(spec: ParamSpec, value: Float) {
+    if (spec.wide && ParamPick.of(value) == ParamPick.ELEMENT) Hint("Which element: under Other element. Its outline as it looks at each moment.")
 }

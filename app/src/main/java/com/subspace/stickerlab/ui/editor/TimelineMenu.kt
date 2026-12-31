@@ -95,7 +95,8 @@ private data class SpeedTrack(
 private data class ValueTrack(
     val path: String, override val label: String, val driver: ValueDriver, val global: String?, override val on: Boolean,
 ) : TlTrack {
-    override val key get() = "v:$path"
+    val random get() = driver.mode == com.subspace.stickerlab.data.DriveMode.RANDOM
+    override val key get() = "v:$path" + if (random) ":r" else ""
 }
 
 /** A bone's keyframes ([com.subspace.stickerlab.data.BoneAnim]): its turn over the loop, drawn through the keys. */
@@ -188,7 +189,7 @@ fun TimelineMenu(
     }
     Hint(
         "Fold an element out for its curves (bone keyframes too: tap one to open it in the Bone Editor). Tap a curve to edit it; ⧉ copies it, ⋮ pastes, links (value curves share " +
-            "one global curve) or uses it for all. Value curves are added from a value's property panel (tap its label › ∿ Curve).",
+            "one global curve) or uses it for all. Value curves are added from a value's property panel (tap its number › Curve).",
     )
 }
 
@@ -306,7 +307,7 @@ private fun DrawScope.drawTrack(t: TlTrack, color: Color, width: Float) {
                 val f = if (i == n) 1f else v - floor(v)
                 t.curve.eval(f)
             }
-            is ValueTrack -> t.driver.curve(u)
+            is ValueTrack -> if (!t.random) t.driver.curve(u) else t.driver.run { (random(if (i == n) 0f else u) - lo) / (hi - lo).let { if (it == 0f) 1f else it } }
             is BoneAnimTrack -> bone?.get(i) ?: 0.5f
         }
         val px = u * size.width
@@ -332,7 +333,7 @@ private fun TrackRow(
             is SpeedTrack -> if (el != null) { vm.select(el.id); onTiming(t.which) }
             is ValueTrack -> {
                 el?.let { vm.select(it.id) }
-                Folds.set("pp/curve", true)
+                Folds.set(if (t.random) "pp/random" else "pp/curve", true)
                 host?.open(t.path)
             }
             is BoneAnimTrack -> if (el != null) vm.openBoneAnim(el.id, t.boneId)
@@ -346,7 +347,7 @@ private fun TrackRow(
             Text(t.label, fontSize = 10.sp, lineHeight = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = c.onSurface)
             val sub = when (t) {
                 is SpeedTrack -> "speed · " + (t.curve.presetName ?: "own") + if (t.curve.perCycle && t.cycles > 1) " · ${t.cycles}×" else ""
-                is ValueTrack -> (t.global?.let { "🌐 $it" } ?: "value ∿") + if (t.driver.repeats > 1) " · ${t.driver.repeats}×" else ""
+                is ValueTrack -> (t.global?.let { "🌐 $it" } ?: if (t.random) "random" else "value ∿") + if (t.driver.repeats > 1) " · ${t.driver.repeats}×" else ""
                 is BoneAnimTrack -> "keyframes · ${t.keys.size}" + if (t.anim.loop) " · loop" else ""
             }
             Text(sub, fontSize = 8.sp, lineHeight = 9.sp, maxLines = 1, color = if (t is ValueTrack && t.global != null) c.tertiary else c.onSurfaceVariant)
@@ -378,7 +379,7 @@ private fun TrackRow(
             if (t !is BoneAnimTrack) MiniButton(Icons.Filled.ContentCopy, "Copy the curve") {
                 when (t) {
                     is SpeedTrack -> if (el != null) vm.copyCurve(el, t.which)
-                    is ValueTrack -> vm.copyDriver(t.path)
+                    is ValueTrack -> vm.copyDriver(t.path, t.random)
                     is BoneAnimTrack -> {}
                 }
             }
@@ -406,21 +407,21 @@ private fun TrackRow(
                             if (!t.curve.isLinear) item("Reset to linear") { vm.setCurve(el.id, t.which, TimeCurve(perCycle = t.curve.perCycle), live = false) }
                         }
                         is ValueTrack -> {
-                            slots[ClipKind.VALUE_CURVE]?.firstOrNull()?.takeIf { it.sourcePath != t.path }?.let { e ->
+                            if (!t.random) slots[ClipKind.VALUE_CURVE]?.firstOrNull()?.takeIf { it.sourcePath != t.path }?.let { e ->
                                 item("Paste: ${e.label}", Icons.Filled.ContentPaste) { vm.pasteDriver(e, t.path, linked = false) }
                                 item("Paste linked (shared curve)", Icons.Filled.Link) { vm.pasteDriver(e, t.path, linked = true) }
                             }
                             HorizontalDivider()
-                            val dr = doc.drivers.firstOrNull { it.path == t.path }
-                            doc.variables.filter { it.type == VarType.CURVE && it.id != dr?.variable }.forEach { v ->
+                            val dr = com.subspace.stickerlab.data.Drivers.curve(doc, t.path)
+                            if (!t.random) doc.variables.filter { it.type == VarType.CURVE && it.id != dr?.variable }.forEach { v ->
                                 item("Link to 🌐 ${v.name}", Icons.Filled.Link) { vm.setDriverVariable(t.path, v.id) }
                             }
-                            if (dr?.variable != null) item("Unlink (own copy of the curve)", Icons.Filled.LinkOff) { vm.setDriverVariable(t.path, null) }
+                            if (t.random) {} else if (dr?.variable != null) item("Unlink (own copy of the curve)", Icons.Filled.LinkOff) { vm.setDriverVariable(t.path, null) }
                             else item("Make global (to link others)", Icons.Filled.Link) {
                                 vm.driverToVariable(t.path, Variables.freeName(doc, VarType.CURVE))
                             }
-                            item(if (t.on) "Switch off" else "Switch on") { vm.updateDriver(t.path) { it.copy(on = !t.on) } }
-                            item("Remove curve", Icons.Filled.Delete, danger = true) { vm.setDriver(t.path, false) }
+                            item(if (t.on) "Switch off" else "Switch on") { vm.updateDriver(t.path, random = t.random) { it.copy(on = !t.on) } }
+                            item(if (t.random) "Remove random" else "Remove curve", Icons.Filled.Delete, danger = true) { vm.removeDriver(t.path, t.random) }
                         }
                         is BoneAnimTrack -> if (el != null) {
                             item(if (t.on) "Switch the bone animation off" else "Switch the bone animation on") { vm.setAnimOn(el.id, !t.on) }
@@ -545,7 +546,7 @@ private fun KeysRow(doc: AnimDoc, index: State<Int>, frames: Int, vm: EditorView
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text("Marker name") },
-            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true) },
+            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, onSubmit = { renaming = null; vm.updateMarker(k.id) { it.copy(name = name.ifBlank { k.name }) } }) },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { renaming = null; vm.updateMarker(k.id) { it.copy(name = name.ifBlank { k.name }) } }) { Text("OK") } },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { renaming = null }) { Text("Cancel") } },
         )

@@ -77,6 +77,9 @@ Results are remembered per moment (up to 256), because trails and motion blur as
 - **Depth copies and slices.** With a field of view, a Repeat node whose passes have different depths becomes one item
   per pass. A Depth shift that differs per pixel cuts the element into slices (`DepthSlices`): up to 32 per picture,
   about 96 layers in a frame, then fewer slices per element. Slices can go in between other elements.
+- **Render steps.** Effects can work on the children of their element, or on both together (`RenderSteps`). Those elements
+  become one item (`RenderGroups`): they are drawn into one layer in the space of their parent, the camera's view of each
+  counted against the parent's, then the effects run on that layer (`drawGroup`). Groups can be in groups. The layer is not kept between frames, its members are.
 - **Bundles.** Neighbors that have not changed for a while are drawn into one kept layer
   (*Layer Pre Merging*, `LayerHistory`), so an edit redraws one element and not the scene.
 - **Pieces.** A frame of many big layers would need more graphics memory than a phone has. After about 384 MB of

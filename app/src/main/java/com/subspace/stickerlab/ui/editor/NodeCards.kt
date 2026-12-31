@@ -1320,7 +1320,7 @@ internal fun NumField(
             if (step >= 1f) { IntStep(-1) { ed.setParam(key, cur - step, false) }; Spacer(Modifier.width(4.dp)) }
             Text(label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = halo, modifier = Modifier.weight(1f).then(if (onLabel != null) Modifier.clickable(onClick = onLabel) else Modifier))
             Text(
-                fmt(value, shownStep(step)) + if (linkedHere) " ∿" else "", fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = halo,
+                com.subspace.stickerlab.ui.common.withOutput(path, value) { fmt(it, shownStep(step)) } + if (linkedHere) " ∿" else "", fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = halo,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 color = when { max - min <= 1000f && (value < min || value > max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
                 textDecoration = TextDecoration.Underline,

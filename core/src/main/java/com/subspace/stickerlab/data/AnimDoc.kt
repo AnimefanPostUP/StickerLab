@@ -432,6 +432,11 @@ data class OutputSettings(
      * GIF: off = its own fixed cut at 50 %.
      */
     val clipGif: Boolean = true,
+    /** GIF: half transparent parts become a pattern of solid and empty pixels (instead of the alpha clip). */
+    val gifSoft: Boolean = false,
+    val gifDots: com.subspace.stickerlab.gif.DotPattern = com.subspace.stickerlab.gif.DotPattern.FINE,
+    /** Pixels per dot of [gifDots] (1..4). */
+    val gifDotSize: Int = 1,
     val clipWebp: Boolean = false,
     val clipPng: Boolean = false,
     /** Alpha where the clip cuts (0..1). */
@@ -684,6 +689,12 @@ data class AnimDoc(
     val ranges: List<FieldRange> = emptyList(),
     /** Values (property paths) whose sliders slide freely: a drag changes them by a share of what they were at its start. */
     val freeSlides: List<String> = emptyList(),
+    /** Values whose sliders go in steps. */
+    val steps: List<FieldStep> = emptyList(),
+    /** Decimal values (property paths) held to whole numbers: their sliders, and what curves, random values and links make of them. */
+    val wholes: List<String> = emptyList(),
+    /** By property path: which parts of a value's settings the menus show with its slider ([MenuParts]). */
+    val menuParts: Map<String, List<String>> = emptyMap(),
     /** Markers on moments of the loop (Timeline, curve editors), in no particular order. (Saved as "keyframes": older projects.) */
     @kotlinx.serialization.SerialName("keyframes") val markers: List<TimeMarker> = emptyList(),
     /**
@@ -755,7 +766,7 @@ data class AnimDoc(
     }
 
     /** Parent of [el] if it exists and is no cycle. */
-    private fun validParent(el: Element): Element? =
+    internal fun validParent(el: Element): Element? =
         element(el.parentId)?.takeIf { it.id != el.id && !isInside(it.id, el.id) }
 
     /** Opacity of [el] times that of all its parents. */
@@ -790,7 +801,7 @@ data class AnimDoc(
     /**
      * Drawing order, back to front, following the hierarchy: siblings in list order, every
      * element together with its children, ordered by their [Element.z] (negative = behind it,
-     * positive = in front; the same z keeps list order).
+     * positive = in front; the same z keeps list order), or before it ([Element.drawsAfter]).
      */
     fun drawOrder(): List<Element> = order
 
@@ -800,6 +811,7 @@ data class AnimDoc(
         fun add(e: Element, depth: Int) {
             if (!seen.add(e.id)) return
             val kids = if (depth < 32) siblings(e.id).sortedBy { it.z } else emptyList()
+            if (e.drawsAfter) { kids.forEach { add(it, depth + 1) }; out += e; return }
             kids.filter { it.z < 0 }.forEach { add(it, depth + 1) }
             out += e
             kids.filter { it.z > 0 }.forEach { add(it, depth + 1) }

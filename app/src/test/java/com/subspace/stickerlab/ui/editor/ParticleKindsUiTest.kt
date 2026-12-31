@@ -41,7 +41,7 @@ class ParticleKindsUiTest : RealEditor() {
         assertEquals(listOf("", second), ParticleStack.kinds(el()))
         // the first one is picked now
         find("= 80%"); vm.editSel { it.copy(particles = it.particles + ("noise" to 0.6f) + ("noiseFreq" to 0.3f) + ("speed" to 0.9f)) }
-        click("Movement"); idle(5); click("Show on the preview"); idle(20)
+        click("Movement"); idle(5); click("Forces"); idle(5); click("Show on the preview"); idle(20)
         assertEquals(true, prefs.settings.value.noiseOverlay); find("White, dashed")
         repeat(60) { if (vm.overlay.value.noise.isEmpty()) idle(5) }
         assertEquals(false, vm.overlay.value.noise.isEmpty()); shot("noise-overlay.png")

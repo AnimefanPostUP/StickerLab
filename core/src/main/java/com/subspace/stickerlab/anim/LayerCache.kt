@@ -539,6 +539,8 @@ class ElementKeys(private val doc: AnimDoc) {
             val el = doc.element(eid) ?: return
             // cut to another element's shape: that one's whole look counts, not only where it is
             if (full) for (m in EffectReach.deep(el.mods)) m.cutElement?.let { cut -> CutShapes.elements(doc, cut, eid).forEach { visit(it.id, true) } }
+            // moved by other elements: where those are all loop long counts
+            if (full) for (m in EffectReach.deep(el.mods)) if (Movers.used(m)) Movers.elements(doc, id, m).forEach { visit(it.id, false) }
             val t = text(eid, el)
             for (o in t.refs) if (o != eid && o in allIds) visit(o, false)
             for (aid in t.refs) {
@@ -551,8 +553,8 @@ class ElementKeys(private val doc: AnimDoc) {
             bundles.effects[eid]?.forEach { visit(it.id, eid == id) }
             bundles.motion[eid]?.forEach { visit(it.id, false) }
             motionFrom[eid]?.forEach { visit(it.id, false) }
-            // the force fields of the hierarchy that move its particles
-            SceneFields.acting(doc, el).forEach { fields.add(it.id); visit(it.id, false) }
+            // the force fields and Colliders of the hierarchy that move its particles or bones
+            (SceneFields.acting(doc, el) + SceneFields.colliders(doc, el)).forEach { fields.add(it.id); visit(it.id, false) }
         }
         visit(id, true)
         return buildString {

@@ -138,7 +138,7 @@ private fun AnchorItem(a: Anchor, ui: EditorUi, vm: EditorViewModel, onPlace: (P
         val rename: (String) -> Unit = { name = it; vm.update { d -> d.updateAnchor(a.id) { an -> an.copy(name = it) } } }
         OutlinedTextField(
             name, rename,
-            singleLine = true, label = { Text("Name") }, textStyle = MaterialTheme.typography.bodyMedium,
+            singleLine = true, keyboardOptions = com.subspace.stickerlab.ui.common.submitOptions(), keyboardActions = com.subspace.stickerlab.ui.common.submitActions(vm::commit), label = { Text("Name") }, textStyle = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.fillMaxWidth().typeAboveKeyboard("Anchor name", name, rename, onDone = vm::commit),
         )
         Text("Attached to", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))

@@ -26,9 +26,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.UnfoldLess
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -71,28 +74,114 @@ internal fun VariantStrip(vm: EditorViewModel, elId: String, mod: Effect, width:
     AsTiles(columns) {
         LazyColumn(Modifier.padding(start = 4.dp).width(width).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(tileGap(columns))) {
             items(variants, key = { it.saved?.id ?: it.name }) { v ->
-                // drawn again when the scene's effect changes in what the variant keeps
-                val pic by produceState<ImageBitmap?>(null, v, elId, mod.id, mod.opacity, mod.blend) { value = vm.variantThumb(elId, mod, v) }
-                // a saved one: marked with a dot, held to delete it
-                PickerTile(
-                    if (v.saved != null) "• ${v.name}" else v.name, preview = FxVariants.isAt(mod, v), dim = false, picture = Color.Transparent,
-                    onClick = { onPick(v) }, onHold = if (v.saved != null) ({ deleting = v }) else null,
-                ) {
-                    Box(Modifier.fillMaxSize().background(CheckerBrush), contentAlignment = Alignment.Center) {
-                        val p = pic
-                        if (p != null) Image(p, null, Modifier.fillMaxSize()) else Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+                VariantTile(vm, elId, mod, v, FxVariants.isAt(mod, v), onDelete = { deleting = v }) { onPick(v) }
             }
         }
     }
-    deleting?.let { v ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text("Delete “${v.name}”?") },
-            confirmButton = { TextButton({ v.saved?.let { vm.removeVariant(it.id) }; deleting = null }) { Text("Delete") } },
-            dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
+    deleting?.let { v -> DeleteVariantDialog(vm, v) { deleting = null } }
+}
+
+/** Variant [v] of effect [mod] as a tile; a saved one is marked with a dot and held to delete it. */
+@Composable
+private fun VariantTile(vm: EditorViewModel, elId: String, mod: Effect, v: FxVariant, lit: Boolean, named: Boolean = true, onDelete: () -> Unit, onPick: () -> Unit) {
+    // drawn again when the scene's effect changes in what the variant keeps
+    val pic by produceState<ImageBitmap?>(null, v, elId, mod.id, mod.opacity, mod.blend) { value = vm.variantThumb(elId, mod, v) }
+    PickerTile(
+        if (v.saved != null) "• ${v.name}" else v.name, preview = lit, dim = false, picture = Color.Transparent,
+        named = named || pic == null,
+        onClick = onPick, onHold = if (v.saved != null) onDelete else null,
+    ) {
+        Box(Modifier.fillMaxSize().background(CheckerBrush), contentAlignment = Alignment.Center) {
+            val p = pic
+            if (p != null) Image(p, null, Modifier.fillMaxSize()) else Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun DeleteVariantDialog(vm: EditorViewModel, v: FxVariant, onDone: () -> Unit) = AlertDialog(
+    onDismissRequest = onDone,
+    title = { Text("Delete “${v.name}”?") },
+    confirmButton = { TextButton({ v.saved?.let { vm.removeVariant(it.id) }; onDone() }) { Text("Delete") } },
+    dismissButton = { TextButton(onDone) { Text("Cancel") } },
+)
+
+/** What a page of variants is called: the effect's name, a Background's by its style. */
+internal fun variantsTitle(base: Effect) =
+    if (base.type == com.subspace.stickerlab.data.EffectType.BACKGROUND) com.subspace.stickerlab.anim.BgStyles.get(bgStyle(base)).name else com.subspace.stickerlab.data.EffectSpecs.spec(base.type).label
+
+/**
+ * The add-effect menu showing all variants of [base] in place of its effects (a tile held there), [columns] per row.
+ * Tap = try it ([onTry]), tap the one tried ([tried]) = keep it ([onKeep]).
+ */
+@Composable
+internal fun VariantsPage(vm: EditorViewModel, elId: String, base: Effect, tried: Effect?, columns: Int, nav: PickerNav, onTry: (FxVariant) -> Unit, onKeep: () -> Unit) {
+    val saved by vm.savedFx.collectAsState()
+    val variants = remember(base.type, bgStyle(base), saved) { FxVariants.of(base, saved) }
+    // the user's own ones first: they are what is looked for most
+    val groups = remember(variants) { listOf("Saved by you" to variants.filter { it.saved != null }, "Variants" to variants.filter { it.saved == null }).filter { it.second.isNotEmpty() } }
+    var deleting by remember { mutableStateOf<FxVariant?>(null) }
+    androidx.compose.runtime.SideEffect { nav.groups = groups.map { (n, _) -> n to Icons.Filled.Style } }
+    groups.forEachIndexed { i, (name, list) ->
+        PickerSection(i, name, nav) {
+            ColumnGrid(list, columns) { v ->
+                val lit = tried != null && FxVariants.isAt(tried, v)
+                VariantTile(vm, elId, base, v, lit, onDelete = { deleting = v }) { if (lit) onKeep() else onTry(v) }
+            }
+        }
+    }
+    Hint("Tap a variant to try it; tap it again or ✓ to keep it.")
+    deleting?.let { v -> DeleteVariantDialog(vm, v) { deleting = null } }
+}
+
+/** What the add-effect menu lists the variants among the effects with: the effect being [tried], and the [tile] of a variant of an effect. */
+class VariantTiles(val tried: Effect?, val tile: @Composable (Effect, FxVariant) -> Unit)
+
+/** The [VariantTiles] of the add-effect menu; [onTry]: try variant of base effect, [onKeep]: keep the one tried. */
+@Composable
+internal fun variantTiles(vm: EditorViewModel, elId: String, tried: Effect?, onTry: (Effect, FxVariant) -> Unit, onKeep: () -> Unit): VariantTiles {
+    var deleting by remember { mutableStateOf<FxVariant?>(null) }
+    deleting?.let { v -> DeleteVariantDialog(vm, v) { deleting = null } }
+    val names = LocalFxTileLook.current.names
+    return VariantTiles(tried) { base, v ->
+        val lit = tried != null && FxVariants.isAt(tried, v)
+        VariantTile(vm, elId, base, v, lit, named = names, onDelete = { deleting = v }) { if (lit) onKeep() else onTry(base, v) }
+    }
+}
+
+/** Lists all variants among the effects of the add menu, or only the effects; lit while on. */
+@Composable
+internal fun AllVariantsButton(on: Boolean, onToggle: () -> Unit) {
+    Box(
+        Modifier.size(30.dp).clip(CircleShape)
+            .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (on) Icons.Filled.UnfoldLess else Icons.Filled.UnfoldMore, if (on) "List only the effects" else "List all variants among the effects", Modifier.size(17.dp),
+            tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** The add-effect menu's row over its list while it shows the variants of [base]: back to the effects, whose they are. */
+@Composable
+internal fun VariantsBar(vm: EditorViewModel, base: Effect, onBack: () -> Unit) {
+    val saved by vm.savedFx.collectAsState()
+    val n = remember(base.type, bgStyle(base), saved) { FxVariants.of(base, saved).size - 1 } // (as the number on its tile: without the default)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.height(28.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.primaryContainer)
+                .clickable(onClickLabel = "Back to the effects", onClick = onBack).padding(start = 6.dp, end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to the effects", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Spacer(Modifier.width(4.dp))
+            Text("Back", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, softWrap = false)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text("${variantsTitle(base)} ($n)", fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

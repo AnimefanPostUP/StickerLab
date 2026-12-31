@@ -21,7 +21,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.Icon
@@ -92,6 +99,7 @@ fun ParticleShapePanel(
         subHeader = {
             androidx.compose.foundation.layout.Column {
                 com.subspace.stickerlab.ui.common.SubNavbar(listOf("Shapes", "Trails", "Sheets"), tab, height = 32.dp, onSelect = onTab)
+                LookSearch(page)
                 LookCategories(page)
             }
         }, onSwipe = { page.next(it) }, pageAt = page.at,
@@ -100,6 +108,7 @@ fun ParticleShapePanel(
         modifier = modifier, height = height, onHeight = onHeight, edge = edge,
         header = {
             AddMenuGrip("Particle look", vm.appPrefs, Modifier.weight(1f))
+            LookSearchButton(page)
             ColumnsButton(columns, onChange = onColumns)
         },
     ) {
@@ -151,7 +160,13 @@ internal class LookPage(val pick: ParamPick, start: Int) {
         private set
     val scroll = ScrollState(0)
 
-    fun show(i: Int) { at = i.coerceIn(ALL, names.size - 1); last[pick] = at }
+    /** Set while searching: what of all categories has it in its name (nothing typed yet: the category). */
+    var query by mutableStateOf("")
+    var searching by mutableStateOf(false)
+        private set
+
+    fun search(on: Boolean) { searching = on; query = "" }
+    fun show(i: Int) { search(false); at = i.coerceIn(ALL, names.size - 1); last[pick] = at }
     fun next(by: Int) = show(at + by)
 
     companion object {
@@ -193,23 +208,70 @@ internal fun LookCategories(page: LookPage, modifier: Modifier = Modifier) {
                 )
             }
         }
+        val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        val firsts = remember(page.pick) { lookGroups(page.pick).map { it.second.first() } }
         LazyRow(state = row, modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
             items(page.names.size + 1) { k ->
-                val i = k - 1; val on = i == page.at
-                Text(
-                    if (i < 0) "All" else page.names[i], fontSize = 12.sp, maxLines = 1,
-                    color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
-                    modifier = Modifier.navTab(on, k == 0, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.primary)
-                        .clickable { page.show(i) }.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
+                val i = k - 1; val on = i == page.at && !page.searching
+                val ink = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Row(
+                    Modifier.navTab(on, k == 0, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.primary)
+                        .clickable(onClickLabel = if (i < 0) "All" else page.names[i]) { page.show(i) }.height(32.dp).padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (i < 0) Icon(Icons.Filled.Apps, if (on) null else "All", Modifier.size(19.dp), tint = ink) else LookIcon(page.pick, firsts[i], if (on) null else page.names[i], ink, light)
+                    // the one shown says its name
+                    if (on) Text(if (i < 0) "All" else page.names[i], fontSize = 12.sp, maxLines = 1, color = ink, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                }
             }
         }
     }
 }
 
+/** A category's sign: its first shape, trail or spritesheet ([id]). */
+@Composable
+private fun LookIcon(pick: ParamPick, id: Int, name: String?, ink: Color, light: Boolean) {
+    val said = if (name == null) Modifier else Modifier.semantics { contentDescription = name }
+    when (pick) {
+        ParamPick.TRAIL -> Image(remember(id) { TrailTextures.bitmap(id).asImageBitmap() }, null, said.size(34.dp, 11.dp), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(ink))
+        ParamPick.SHEET -> {
+            val made by androidx.compose.runtime.produceState<ImageBitmap?>(null, id) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { AnimSheets.bitmap(id) }.asImageBitmap()
+            }
+            // a frame from its middle, on the tiles' dark
+            Canvas(said.size(22.dp).clip(RoundedCornerShape(5.dp)).then(if (light) Modifier.background(Color(0xFF2E2E38)) else Modifier)) {
+                val img = made ?: return@Canvas
+                val cell = img.width / AnimSheets.COLS; val f = AnimSheets.FRAMES / 2
+                drawImage(img, srcOffset = IntOffset(f % AnimSheets.COLS * cell, f / AnimSheets.COLS * cell), srcSize = IntSize(cell, cell), dstSize = IntSize(size.width.toInt(), size.height.toInt()))
+            }
+        }
+        else -> Image(shapeImage(id), null, said.size(19.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(ink))
+    }
+}
+
+/** The search over all categories of [page], under a selector's title while [LookPage.searching]. */
+@Composable
+internal fun LookSearch(page: LookPage) {
+    if (page.searching) com.subspace.stickerlab.ui.common.MenuBar {
+        MenuSearchField(page.query, { page.query = it }, when (page.pick) { ParamPick.TRAIL -> "Search trails"; ParamPick.SHEET -> "Search sheets"; else -> "Search shapes" }, Modifier.weight(1f), focus = page.query.isEmpty()) {
+            if (page.query.isBlank()) page.search(false)
+        }
+    }
+}
+
+/** The magnifier of a selector's title. */
+@Composable
+internal fun LookSearchButton(page: LookPage) = MenuSearchButton(page.searching) { page.search(!page.searching) }
+
 /** What [page] shows of all [groups], each under its name when there are several. */
 @Composable
-private fun LookGrid(page: LookPage, groups: List<Pair<String, List<Int>>>, columns: Int, tile: @Composable (Int) -> Unit) {
+private fun LookGrid(page: LookPage, groups: List<Pair<String, List<Int>>>, columns: Int, name: (Int) -> String, tile: @Composable (Int) -> Unit) {
+    if (page.query.isNotBlank()) {
+        // (a category's name finds all of it)
+        val found = groups.flatMap { (title, ids) -> ids.filter { id -> page.query.trim().split(' ').all { w -> name(id).contains(w, true) || title.contains(w, true) } } }
+        if (found.isEmpty()) Hint("Nothing found.") else ColumnGrid(found, columns) { tile(it) }
+        return
+    }
     groups.forEachIndexed { i, (title, ids) ->
         if (page.at != LookPage.ALL && page.at != i) return@forEachIndexed
         if (page.at == LookPage.ALL) PickerGroupTitle(title)
@@ -221,7 +283,7 @@ private fun LookGrid(page: LookPage, groups: List<Pair<String, List<Int>>>, colu
 @Composable
 internal fun TrailTextureGrid(page: LookPage, cur: Int, was: Int?, columns: Int, onPick: (Int) -> Unit) {
     val images = remember { HashMap<Int, ImageBitmap>() }
-    LookGrid(page, TrailTextures.categories, columns) { id ->
+    LookGrid(page, TrailTextures.categories, columns, { TrailTextures.defs[it].name }) { id ->
         PickerTile(
             TrailTextures.defs[id].name + if (id == cur && id == was) " ✓" else "", preview = id == cur && id != was, dim = false, picture = Color(0xFF2E2E38),
             onClick = { onPick(id) }, onHold = null,
@@ -237,7 +299,7 @@ internal fun TrailTextureGrid(page: LookPage, cur: Int, was: Int?, columns: Int,
 internal fun AnimSheetGrid(page: LookPage, cur: Int, was: Int, columns: Int, onPick: (Int) -> Unit) {
     var frame by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(80); frame = (frame + 1) % AnimSheets.FRAMES } }
-    LookGrid(page, AnimSheets.categories, columns) { id ->
+    LookGrid(page, AnimSheets.categories, columns, { AnimSheets.defs[it].name }) { id ->
         PickerTile(
             AnimSheets.defs[id].name + if (id == cur && id == was) " ✓" else "", preview = id == cur && id != was, dim = false, picture = Color(0xFF2E2E38),
             onClick = { onPick(id) }, onHold = null,
@@ -263,7 +325,7 @@ internal fun AnimSheetGrid(page: LookPage, cur: Int, was: Int, columns: Int, onP
 @Composable
 internal fun ParticleShapeGrid(page: LookPage, cur: Int, was: Int?, columns: Int, image: Boolean, onPick: (Int) -> Unit) {
     val groups = remember(image) { lookGroups(ParamPick.SHAPE, image) }
-    LookGrid(page, groups, columns) { id ->
+    LookGrid(page, groups, columns, { ParticleSpecs.SHAPES.getOrElse(it) { "?" } }) { id ->
         PickerTile(
             ParticleSpecs.SHAPES.getOrElse(id) { "?" } + if (id == cur && id == was) " ✓" else "", preview = id == cur && id != was, dim = false, picture = Color(0xFF2E2E38),
             onClick = { onPick(id) }, onHold = null,

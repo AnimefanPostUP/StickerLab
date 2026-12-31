@@ -31,12 +31,32 @@ class GridModel(
     /** The point lies on the picture; it is part of an outer skin. */
     val solid: BooleanArray, val skin: BooleanArray,
     val cuts: List<CutLine>,
+    /** Some of the picture is in one of the four cells around the point: with these the net reaches around all of it. */
+    val cover: BooleanArray = solid,
+    /** To show, per point (0..1): how firm its skin is, how far it falls behind the bones, how long it swings. */
+    val firm: FloatArray = FloatArray(nx * ny), val give: FloatArray = FloatArray(nx * ny), val swing: FloatArray = FloatArray(nx * ny),
 ) {
     val n: Int get() = nx * ny
     val nb: Int get() = bones.size / BONE
 
     /** Point [i] and its [k]th neighbor hold together (0..1). */
     fun tie(i: Int, k: Int): Float = sqrt(pts[i * POINT + LINKS + k] / if (k < 8) NEAR else FAR)
+
+    /** The ties to show, two points and how firm, every one once: also those to the points just outside the picture, so all of it lies in the net. */
+    fun shown(tie: (i: Int, j: Int, hold: Float) -> Unit) {
+        val lines = GridPhysics.pieces(cuts)
+        fun beside(i: Int, k: Int): Int { val x = i % nx + DX[k]; val y = i / nx + DY[k]; return if (x in 0 until nx && y in 0 until ny) y * nx + x else -1 }
+        fun open(i: Int, j: Int) = lines.isEmpty() || !GridPhysics.crossed(lines, pts[i * POINT], pts[i * POINT + 1], pts[j * POINT], pts[j * POINT + 1])
+        // how firm the picture's own points are held; those outside go with the firmest beside them
+        val own = FloatArray(n) { i -> if (solid[i]) (0 until 8).maxOf { tie(i, it) } else 0f }
+        val at = FloatArray(n) { i -> if (solid[i] || !cover[i]) own[i] else (0 until 8).maxOf { k -> beside(i, k).let { j -> if (j >= 0 && open(i, j)) own[j] else 0f } } }
+        for (i in 0 until n) for (k in intArrayOf(0, 2)) {
+            val j = beside(i, k)
+            if (j < 0 || !cover[i] || !cover[j]) continue
+            val h = if (solid[i] && solid[j]) tie(i, k) else if (open(i, j)) min(at[i], at[j]) else 0f
+            if (h > 0f) tie(i, j, h)
+        }
+    }
 
     companion object {
         /** Per point: x, y, hold², damping, field x, field y, 4 × (bone, share), then its 16 [LINKS]. */
@@ -454,14 +474,15 @@ object GridPhysics {
         fun near(i: Int, k: Int): Int { val x = i % nx + GridModel.DX[k]; val y = i / nx + GridModel.DY[k]; return if (x in 0 until nx && y in 0 until ny) y * nx + x else -1 }
 
         // where the picture is: some of it lies in the point's cell
-        val solid = BooleanArray(n) { i ->
+        fun around(room: Float) = BooleanArray(n) { i ->
             val (box, mask) = pic ?: return@BooleanArray true
             val fx = mask.n / (box[2] - box[0]); val fy = mask.n / (box[3] - box[1])
-            val ax = ((gx(i) - cell * 0.5f - box[0]) * fx).toInt(); val bx = ((gx(i) + cell * 0.5f - box[0]) * fx).toInt()
-            val ay = ((gy(i) - cell * 0.5f - box[1]) * fy).toInt(); val by = ((gy(i) + cell * 0.5f - box[1]) * fy).toInt()
+            val ax = ((gx(i) - room - box[0]) * fx).toInt(); val bx = ((gx(i) + room - box[0]) * fx).toInt()
+            val ay = ((gy(i) - room - box[1]) * fy).toInt(); val by = ((gy(i) + room - box[1]) * fy).toInt()
             (ay..by).any { y -> (ax..bx).any { x -> mask.at(x, y) } }
         }
-        if (solid.none { it }) solid.fill(true)
+        val solid = around(cell * 0.5f); val cover = around(cell)
+        if (solid.none { it }) { solid.fill(true); cover.fill(true) }
 
         // the outer skin of what [inside] says: its edge, two points thick
         fun rim(inside: BooleanArray): BooleanArray {
@@ -470,18 +491,40 @@ object GridPhysics {
         }
         // (never quite loose: it would fall apart into points)
         fun firm(v: Float) = 0.15f + 0.85f * v.coerceIn(0f, 1f)
-        val tight = FloatArray(n) { if (still) 0f else firm(m.p("gridHold")) }
+        // what the bones add to the net's own values where they carry it, by their share
+        val more = FloatArray(n); val edge = FloatArray(n)
+        if (!still && plan.tree.any { it.bone.gridHold != 0f || it.bone.gridSkin != 0f }) {
+            val w = FloatArray(nb + 1)
+            for (i in 0 until n) {
+                if (plan.skin != null) plan.skin.weights(gx(i) * s, gy(i) * s, w) else Jiggle.weights(plan.tree, gx(i) * s, gy(i) * s, s, m.p("smooth"), w)
+                for (b in 0 until nb) { more[i] += w[b] * plan.tree[b].bone.gridHold; edge[i] += w[b] * plan.tree[b].bone.gridSkin }
+            }
+        }
+        val tight = FloatArray(n) { if (still) 0f else firm(m.p("gridHold") + more[it]) }
         val skin = FloatArray(n); val soft = FloatArray(n) { 1f }
-        if (!still && m.p("gridSkin") > 0f) rim(solid).forEachIndexed { i, on -> if (on) skin[i] = m.p("gridSkin") }
-        for (p in sys.parts) {
-            val within = BooleanArray(n) { solid[it] && p.holds(gx(it), gy(it)) }
-            if (!still) for (i in 0 until n) if (within[i]) { tight[i] = max(firm(m.p("gridHold") + p.hold), p.amount * 0.9f); soft[i] = p.floppy }
+        if (!still && (m.p("gridSkin") > 0f || edge.any { it > 0f })) rim(solid).forEachIndexed { i, on -> if (on) skin[i] = (m.p("gridSkin") + edge[i]).coerceIn(0f, 1f) }
+        // (what an area leaves alone stays as an area below it, or the effect, has it)
+        val firmer = FloatArray(n); val rigid = FloatArray(n)
+        val loose = FloatArray(n)
+        for (p in sys.working) {
+            // (the area reaches into the point's cell: what lies along its edge is in it too)
+            val within = BooleanArray(n) { solid[it] && IN_CELL.any { (x, y) -> p.holds(gx(it) + x * cell, gy(it) + y * cell) } }
+            if (!still) for (i in 0 until n) if (within[i]) {
+                if (p.hold != 0f) firmer[i] = p.hold
+                if (p.amount > 0f) rigid[i] = p.amount * 0.9f
+                if (p.floppy != 1f) soft[i] = p.floppy
+                tight[i] = max(firm(m.p("gridHold") + more[i] + firmer[i]), rigid[i])
+            }
+            if (!still && p.jiggle > 0f) deep(within, nx, ny).forEachIndexed { i, d -> if (within[i]) loose[i] = p.jiggle * d }
             if (still && p.skin > 0f) for (i in 0 until n) if (within[i]) soft[i] = 1f - p.skin * 0.7f
             if (p.skin > 0f) {
                 val rim = rim(within)
                 for (i in 0 until n) if (rim[i]) skin[i] = max(skin[i], p.skin) else if (still && within[i]) tight[i] = max(tight[i], p.skin * 0.6f)
             }
         }
+
+        // (jelly: held less by what is around it, but not by its skin)
+        for (i in 0 until n) if (loose[i] > 0f) tight[i] += (min(tight[i], JELLY) - tight[i]) * loose[i]
 
         val lines = pieces(sys.cuts)
         val pts = FloatArray(n * GridModel.POINT)
@@ -490,14 +533,18 @@ object GridPhysics {
         // (a tie across a finer grid stands for less: as strong for the same picture, as far as the steps carry)
         val fine = (res / 24f) * (res / 24f)
         val most = if (res > 30) 768 else 480
+        fun pull(b: com.subspace.stickerlab.data.Bone) = (m.p("gridPull") + b.gridPull).coerceIn(0f, 1f)
+        val pullMost = plan.tree.maxOf { pull(it.bone) }
         var need = 0f
+        val give = FloatArray(n); val swing = FloatArray(n)
         for (i in 0 until n) {
             val o = i * GridModel.POINT
             val px = gx(i); val py = gy(i)
             pts[o] = px; pts[o + 1] = py
             if (plan.skin != null) plan.skin.weights(px * s, py * s, wt) else Jiggle.weights(plan.tree, px * s, py * s, s, m.p("smooth"), wt)
             var stiff = wt[nb] * 0.5f; var spring = wt[nb] * 0.5f
-            for (b in 0 until nb) { stiff += wt[b] * plan.tree[b].bone.stiffness; spring += wt[b] * plan.tree[b].bone.spring }
+            var squish = m.p("gridSquish"); var bounce = m.p("gridBounce")
+            for (b in 0 until nb) plan.tree[b].bone.let { stiff += wt[b] * it.stiffness; spring += wt[b] * it.spring; squish += wt[b] * it.gridSquish; bounce += wt[b] * it.gridBounce }
             // the four that carry it most, with all of the bones' share
             val all = 1f - wt[nb]
             val carry = (0 until nb).filter { wt[it] > 0f }.sortedByDescending { wt[it] }.take(4)
@@ -508,15 +555,17 @@ object GridPhysics {
                 if (solid[i]) { var on = b; while (on >= 0) { val r = plan.tree[on].from; inertia[on] += w * ((px - r.x) * (px - r.x) + (py - r.y) * (py - r.y)); on = plan.tree[on].parent } }
             }
             val free = gaps && !solid[i]
-            val cycles: Float; val zeta: Float
+            val cycles: Float; var zeta: Float
             when {
                 // (no picture there: it goes along with the points around it)
                 free -> { cycles = 1.5f; zeta = 2f }
                 still -> { cycles = 8f * soft[i]; zeta = 1f }
                 else -> {
-                    val q = 1f - (m.p("gridSquish") * soft[i]).coerceIn(0f, 1f)
+                    val q = (1f - (squish.coerceIn(0f, 1f) * soft[i]).coerceIn(0f, 1f)) * (1f - 0.8f * loose[i])
                     cycles = (1.2f + 10f * q * q) * (0.5f + (stiff + m.p("stiffness")).coerceIn(0f, 1f))
-                    zeta = (0.95f - 0.9f * (m.p("gridBounce") + (spring - 0.5f + m.p("spring")) * 0.6f)).coerceIn(0.06f, 1.2f)
+                    zeta = (0.95f - 0.9f * (bounce.coerceIn(0f, 1f) + (spring - 0.5f + m.p("spring")) * 0.6f)).coerceIn(0.06f, 1.2f)
+                    zeta += (min(zeta, 0.16f) - zeta) * loose[i]
+                    give[i] = 1f - q; swing[i] = ((0.95f - zeta) / 0.8f).coerceIn(0f, 1f)
                 }
             }
             val w0 = 2f * PI.toFloat() * cycles
@@ -540,7 +589,7 @@ object GridPhysics {
             var ties = 0f
             for (k in 0 until 16) ties += 2f * pts[o + GridModel.LINKS + k]
             // (a bone the net turns gives some of the pull back)
-            need = max(need, calm(pts[o + 2] * (1f + m.p("gridPull")) + ties, GridModel.TIE_DAMP * ties))
+            need = max(need, calm(pts[o + 2] * (1f + pullMost) + ties, GridModel.TIE_DAMP * ties))
         }
         // as many steps as this net needs to stay calm, not those of the firmest one there is
         val steps = (ceil(need / Jiggle.N).toInt() * Jiggle.N).coerceIn(4 * Jiggle.N, most)
@@ -553,11 +602,35 @@ object GridPhysics {
             bones[o] = tb.parent.toFloat(); bones[o + 1] = tb.from.x; bones[o + 2] = tb.from.y; bones[o + 3] = dx / len; bones[o + 4] = dy / len
             bones[o + 5] = max(inertia[i], 1e-3f); bones[o + 6] = w0 * w0
             bones[o + 7] = 2f * w0 * (0.8f - 0.6f * (tb.bone.spring + m.p("spring")).coerceIn(0f, 1f))
-            bones[o + 8] = if (still || plan.of(i) in keyed) 0f else m.p("gridPull")
+            bones[o + 8] = if (still || plan.of(i) in keyed) 0f else pull(tb.bone)
         }
-        return GridModel(nx, ny, x0, y0, cell, cell, pts, bones, steps, still, solid, BooleanArray(n) { skin[it] > 0f }, sys.cuts)
+        return GridModel(nx, ny, x0, y0, cell, cell, pts, bones, steps, still, solid, BooleanArray(n) { skin[it] > 0f }, sys.cuts, cover, skin, give, swing)
             .let { new -> synchronized(models) { made(key) ?: new.also { models[key] = it } } }
     }
+
+    /** How firmly the points in the middle of a [com.subspace.stickerlab.data.StiffPart.jiggle] of 1 hold together. */
+    private const val JELLY = 0.2f
+
+    /** How deep in [inside] each point of an [nx] × [ny] net lies: about 0 at its edge, 1 where it is furthest from it, softly in between. */
+    fun deep(inside: BooleanArray, nx: Int, ny: Int): FloatArray {
+        // the nearest point outside is beside one that is inside: only those (and what lies around the net) are looked at
+        val rim = ArrayList<Int>()
+        for (y in -1..ny) for (x in -1..nx) {
+            fun of(a: Int, b: Int) = a in 0 until nx && b in 0 until ny && inside[b * nx + a]
+            if (!of(x, y) && (of(x - 1, y) || of(x + 1, y) || of(x, y - 1) || of(x, y + 1))) { rim += x; rim += y }
+        }
+        val far = FloatArray(inside.size)
+        for (i in inside.indices) if (inside[i]) {
+            var d = Int.MAX_VALUE
+            for (k in rim.indices step 2) { val a = rim[k] - i % nx; val b = rim[k + 1] - i / nx; d = min(d, a * a + b * b) }
+            far[i] = sqrt(d.toFloat())
+        }
+        val most = far.max()
+        return FloatArray(far.size) { i -> if (!inside[i]) 0f else ((far[i] - 0.5f) / (most - 0.5f)).let { it * it * (3f - 2f * it) } }
+    }
+
+    /** Places in a point's cell, the middle first. */
+    private val IN_CELL = listOf(0f to 0f) + (-2..2).flatMap { y -> (-2..2).map { x -> x * 0.24f to y * 0.24f } }
 
     /** Steps per loop that a spring pulling with [pull] and damped by [damp] (that of the ties: a point's own always holds) can be worked out in: it blows up where pull / steps² + 2 damp / steps gets to 4. */
     private fun calm(pull: Float, damp: Float): Float = (damp + sqrt(damp * damp + 2.2f * pull)) / 2.2f
@@ -570,7 +643,10 @@ object GridPhysics {
     }
 
     /** What drives [m] over the loop, step by step ([GridRun.step]): the element's way ([worlds], local → frame, [s] pixels) and its bones' turns and stretches. */
-    fun drive(m: GridModel, worlds: List<Matrix>, s: Float, amount: Float, angles: Array<FloatArray>, stretch: Array<FloatArray>): FloatArray {
+    fun drive(m: GridModel, worlds: List<Matrix>, s: Float, amount: Float, angles: Array<FloatArray>, stretch: Array<FloatArray>,
+        /** What a felt drift is like at each sample (as for [Jiggle.solveFull]). */
+        drift: List<android.graphics.PointF>? = null,
+    ): FloatArray {
         val n = Jiggle.N; val one = 6 + m.nb * 3; val per = m.steps / n
         val acc = Array(6) { FloatArray(n) }
         if (!m.still) {
@@ -582,7 +658,9 @@ object GridPhysics {
                 val a = w[(k + n - 1) % n]; val c = w[(k + 1) % n]
                 fun dd(i: Int) = (a[i] - 2 * b[i] + c[i]) * n * n * amount
                 for (i in 0 until 3) {
-                    val x = dd(i); val y = dd(3 + i); val most = 400f
+                    // (held back by a drift: as if it sped up that way all the time)
+                    val go = if (i == 2) drift?.get(k) else null
+                    val x = dd(i) + (go?.x ?: 0f) / s * amount; val y = dd(3 + i) + (go?.y ?: 0f) / s * amount; val most = 400f
                     acc[i][k] = ((b[4] * x - b[1] * y) / det).coerceIn(-most, most); acc[3 + i][k] = ((b[0] * y - b[3] * x) / det).coerceIn(-most, most)
                 }
             }
@@ -604,7 +682,7 @@ object GridPhysics {
      * without what changes over the loop. [worlds] = where the element is at each of the [Jiggle.N] samples.
      * [rough] = nobody waits: a net not worked out yet sways as the element's last one did, and [rough] is told.
      */
-    fun extend(sol: JiggleSol, st: ElementState, m: Effect?, amount: Float, plan: BonePlan, limits: List<Pair<Float, Float>?>?, worlds: List<Matrix>, s: Float, rough: (() -> Unit)? = null): JiggleSol {
+    fun extend(sol: JiggleSol, st: ElementState, m: Effect?, amount: Float, plan: BonePlan, limits: List<Pair<Float, Float>?>?, worlds: List<Matrix>, s: Float, rough: (() -> Unit)? = null, drift: List<android.graphics.PointF>? = null): JiggleSol {
         if (m == null) return sol
         val made = modelOf(st, m, plan, s, onlyMade = rough != null)
         if (made == null && (rough == null || !needed(st.el, m) || plan.tree.isEmpty())) return sol
@@ -617,7 +695,7 @@ object GridPhysics {
             val a = plan.angles(keyed, k / n.toFloat()); val e = plan.stretches(keyed, k / n.toFloat())
             for (b in 0 until nb) { angles[b][k] += a[b]; stretch[b][k] += e[b] }
         }
-        val drive = drive(model, worlds, s, amount, angles, stretch)
+        val drive = drive(model, worlds, s, amount, angles, stretch, drift)
         val key = Key(model, IntArray(drive.size) { (drive[it] * if (it % (6 + nb * 3) < 6) 50f else 2000f).roundToInt() })
         // (nets do not wait for each other, only for the same one being worked out already)
         val slot = synchronized(solved) {

@@ -47,20 +47,19 @@ internal fun MaskSettings(m: Effect, elId: String, doc: AnimDoc, vm: EditorViewM
         HorizontalDivider(Modifier.padding(vertical = 2.dp))
         params.forEach { p ->
             if (p.visible?.invoke { k -> m.p(k) } == false) return@forEach
-            ParamControl(
-                p, m.p(p.key),
-                { v ->
-                    val n = m.copy(params = m.params + (p.key to v))
-                    // a name of the other kind means nothing here
-                    set(if (p.key != Masks.SOURCE || n.i(p.key) == m.i(p.key)) n else n.copy(
-                        text = names(doc, m, n.i(p.key)).singleOrNull()?.first ?: "",
-                        // an effect as the mask cuts what comes after the Mask
-                        params = if (n.i(p.key) == Masks.FROM_EFFECT && n.i(Masks.CUTS) == 0) n.params + (Masks.CUTS to Masks.CUTS_AFTER.toFloat()) else n.params,
-                    ), true)
-                },
-                vm::commit, Props.modParam(elId, m.id, p.key),
-            )
-            if (p.key == Masks.SOURCE) SourceRow(m, elId, doc, set, vm::commit)
+            val onChange = { v: Float ->
+                val n = m.copy(params = m.params + (p.key to v))
+                // a name of the other kind means nothing here
+                set(if (p.key != Masks.SOURCE || n.i(p.key) == m.i(p.key)) n else n.copy(
+                    text = names(doc, m, n.i(p.key)).singleOrNull()?.first ?: "",
+                    // an effect as the mask cuts what comes after the Mask
+                    params = if (n.i(p.key) == Masks.FROM_EFFECT && n.i(Masks.CUTS) == 0) n.params + (Masks.CUTS to Masks.CUTS_AFTER.toFloat()) else n.params,
+                ), true)
+            }
+            val path = Props.modParam(elId, m.id, p.key)
+            // (what it is to the right of where it is from)
+            if (p.key == Masks.SOURCE) ModeRow(p, m.p(p.key), path, { onChange(it); vm.commit() }) { SourcePick(m, elId, doc, set, vm::commit) }
+            else ParamControl(p, m.p(p.key), onChange, vm::commit, path)
             if (p.key == Masks.CUTS && m.i(Masks.CUTS) == Masks.CUTS_EFFECT) {
                 val next = doc.element(elId)?.mods.orEmpty().let { l -> l.drop(l.indexOfFirst { it.id == m.id } + 1) }.firstOrNull { it.on && it.opacity > 0f }
                 Hint(if (next == null) "There is no effect after this Mask: nothing is cut" else "Cuts ${next.title}, the effect drawn right after this Mask")
@@ -84,7 +83,7 @@ private fun names(doc: AnimDoc, m: Effect, source: Int): List<Pair<String, Strin
 
 /** Which layer it is now, or the pick of a layer, a grab write or a buffer. */
 @Composable
-private fun SourceRow(m: Effect, elId: String, doc: AnimDoc, set: (Effect, Boolean) -> Unit, commit: () -> Unit) {
+private fun SourcePick(m: Effect, elId: String, doc: AnimDoc, set: (Effect, Boolean) -> Unit, commit: () -> Unit) {
     val source = m.i(Masks.SOURCE)
     if (source == Masks.FROM_SHAPE || source == Masks.FROM_TRAIL) {
         val trail = source == Masks.FROM_TRAIL
@@ -103,7 +102,7 @@ private fun SourceRow(m: Effect, elId: String, doc: AnimDoc, set: (Effect, Boole
             if (on.isEmpty()) (if (source == Masks.FROM_CHILDREN) "It has no children yet: nothing is cut" else "There is no layer behind it: nothing is cut")
             else on.reversed().take(4).joinToString { it.name.ifBlank { it.kind.label } } + if (on.size > 4) " and ${on.size - 4} more" else "",
             fontSize = 11.sp, color = if (on.isEmpty()) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp),
         )
         return
     }
@@ -117,34 +116,27 @@ private fun SourceRow(m: Effect, elId: String, doc: AnimDoc, set: (Effect, Boole
     val now = if (source == Masks.FROM_PICKED) m.cutElement.orEmpty() else m.text
     val found = all.firstOrNull { it.first == now }
     val what = when (source) { Masks.FROM_PICKED -> "a layer"; Masks.FROM_GRAB -> "a grab write"; Masks.FROM_EFFECT -> "an effect"; else -> "a buffer" }
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            Text(
-                (found?.second ?: if (now.isEmpty()) "Pick $what" else "Missing: pick $what") + " ▾", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (found == null) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .clickable { open = true }.padding(horizontal = 10.dp, vertical = 8.dp),
+    Box {
+        PickBox(found?.second ?: if (now.isEmpty()) "Pick $what" else "Missing: pick $what", found == null) { open = true }
+        DropdownMenu(open, { open = false }) {
+            if (all.isEmpty()) Text(
+                when (source) {
+                    Masks.FROM_PICKED -> "There is no other layer yet"
+                    Masks.FROM_EFFECT -> "Add an effect to use as the mask"
+                    Masks.FROM_GRAB -> "Nothing is stored yet: add a Grab write effect (Set) or a Grab write node"
+                    else -> "No Buffer write node in the scene yet"
+                }, fontSize = 12.sp, modifier = Modifier.padding(12.dp),
             )
-            DropdownMenu(open, { open = false }) {
-                if (all.isEmpty()) Text(
-                    when (source) {
-                        Masks.FROM_PICKED -> "There is no other layer yet"
-                        Masks.FROM_EFFECT -> "Add an effect to use as the mask"
-                        Masks.FROM_GRAB -> "Nothing is stored yet: add a Grab write effect (Set) or a Grab write node"
-                        else -> "No Buffer write node in the scene yet"
-                    }, fontSize = 12.sp, modifier = Modifier.padding(12.dp),
+            all.forEach { (key, name, kind) ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(name + if (key == now) " ✓" else "", fontSize = 13.sp)
+                            Text(kind, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    onClick = { set(if (source == Masks.FROM_PICKED) m.copy(cutElement = key) else m.copy(text = key), false); open = false },
                 )
-                all.forEach { (key, name, kind) ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(name + if (key == now) " ✓" else "", fontSize = 13.sp)
-                                Text(kind, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                        onClick = { set(if (source == Masks.FROM_PICKED) m.copy(cutElement = key) else m.copy(text = key), false); open = false },
-                    )
-                }
             }
         }
     }

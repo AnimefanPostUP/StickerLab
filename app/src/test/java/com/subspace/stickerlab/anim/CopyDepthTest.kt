@@ -87,4 +87,38 @@ class CopyDepthTest {
         assertEquals(ElementBlend.ADD, add.first().blend)
         assertNull(add.last().blend)
     }
+
+    private val hide = CopyDepth.HIDE to 1f
+
+    /** [e] without its effects. */
+    private fun bare(e: Element) = e.copy(mods = emptyList())
+
+    @Test fun `hiding the original leaves only the copies`() {
+        val times = listOf(0.13f, 0.62f); val wrong = ArrayList<String>()
+        for (type in CopyDepth.hideable) {
+            for (gpu in listOf(false, true)) {
+                // the element's layer alone: with it there, without it gone
+                val shown = times.map { draw(el(type, "glow" to 0f, NodeCopies.PASS to 0f), it, gpu) }
+                val gone = times.map { draw(el(type, "glow" to 0f, NodeCopies.PASS to 0f, hide), it, gpu) }
+                if (times.indices.all { off(shown[it], gone[it]) < 2f } && type in CopyDepth.types) wrong += "$type gpu $gpu: the original stays"
+                val all = times.map { draw(el(type, "glow" to 0f), it, gpu) }; val only = times.map { draw(el(type, "glow" to 0f, hide), it, gpu) }
+                if (times.indices.all { off(all[it], only[it]) < 0.3f }) wrong += "$type gpu $gpu: nothing changed"
+                if (only.all { px -> px.none { it ushr 24 > 20 } }) wrong += "$type gpu $gpu: no copies left"
+            }
+            if (type in CopyDepth.types) for (t in times) {
+                val d = off(draw(el(type, "glow" to 0f, hide), t), draw(el(type, "glow" to 0f, hide, CopyDepth.KEY to 1e-5f), t))
+                if (d > 0.6f) wrong += "$type at $t: with a depth $d"
+            }
+        }
+        assertEquals(wrong.joinToString("\n"), 0, wrong.size)
+    }
+
+    @Test fun `what goes behind the element shows whole when that is hidden`() {
+        // copies in the very place of the element: hidden behind it before
+        val still = { type: EffectType -> el(type).copy(motion = MotionSettings()) }
+        for (type in listOf(EffectType.TRAIL, EffectType.AFTERIMAGE)) {
+            val e = still(type); val only = draw(e.copy(mods = e.mods.map { it.copy(params = it.params + hide) }), 0.3f)
+            assertTrue("$type", off(only, draw(bare(e), 0.3f)) > 0.5f)
+        }
+    }
 }

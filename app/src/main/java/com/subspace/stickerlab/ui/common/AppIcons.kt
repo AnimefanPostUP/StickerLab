@@ -39,6 +39,46 @@ object AppIcons {
         }
     }
 
+    /** A curve over time: one wave. */
+    val Wave: ImageVector by lazy {
+        icon("Wave") {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round) {
+                moveTo(3f, 18f); curveTo(8f, 18f, 8f, 5f, 12f, 5f); curveTo(16f, 5f, 16f, 18f, 21f, 18f)
+            }
+        }
+    }
+
+    /** Snapping: a horseshoe magnet, its two tips lighter and apart. */
+    val Magnet: ImageVector by lazy {
+        icon("Magnet") {
+            val ink = SolidColor(Color.Black)
+            path(fill = ink) {
+                moveTo(3f, 9.5f); lineTo(8.5f, 9.5f); lineTo(8.5f, 13f); arcTo(3.5f, 3.5f, 0f, false, false, 15.5f, 13f); lineTo(15.5f, 9.5f)
+                lineTo(21f, 9.5f); lineTo(21f, 13f); arcTo(9f, 9f, 0f, false, true, 3f, 13f); close()
+            }
+            for (x in floatArrayOf(3f, 15.5f)) path(fill = ink, fillAlpha = 0.6f) { moveTo(x, 3f); lineTo(x + 5.5f, 3f); lineTo(x + 5.5f, 8f); lineTo(x, 8f); close() }
+        }
+    }
+
+    /** The bones on toward the body: a line of joints with an arrow up into it. */
+    val AlongToBody: ImageVector by lazy { along("AlongToBody", toBody = true) }
+
+    /** The bones on toward the tip: a line of joints with an arrow down, away from the body. */
+    val AlongToTip: ImageVector by lazy { along("AlongToTip", toBody = false) }
+
+    private fun along(name: String, toBody: Boolean) = icon(name) {
+        val ink = SolidColor(Color.Black)
+        fun PathBuilder.dot(y: Float, r: Float) { moveTo(12f - r, y); arcTo(r, r, 0f, true, true, 12f + r, y); arcTo(r, r, 0f, true, true, 12f - r, y); close() }
+        // the body
+        path(fill = ink, fillAlpha = if (toBody) 1f else 0.45f) { moveTo(5f, 1.5f); lineTo(19f, 1.5f); quadTo(19f, 6f, 12f, 6f); quadTo(5f, 6f, 5f, 1.5f); close() }
+        // the picked joint it starts from, the way, its arrow
+        path(fill = ink) { dot(if (toBody) 20f else 9.5f, 2.5f) }
+        path(stroke = ink, strokeLineWidth = 2f, strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) {
+            if (toBody) { moveTo(12f, 18f); lineTo(12f, 9f); moveTo(7.5f, 13f); lineTo(12f, 8.5f); lineTo(16.5f, 13f) }
+            else { moveTo(12f, 11f); lineTo(12f, 22f); moveTo(7.5f, 18f); lineTo(12f, 22.5f); lineTo(16.5f, 18f) }
+        }
+    }
+
     /** Adding under a card: the card on top, the new one with a plus under it. */
     val AddUnder: ImageVector by lazy {
         icon("AddUnder") {
@@ -48,6 +88,39 @@ object AppIcons {
             path(stroke = ink, strokeLineWidth = 1.5f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) { box(2.75f, 9.75f, 21.25f, 21.75f) }
             path(fill = ink) { box(11f, 12f, 13f, 19.5f) }
             path(fill = ink) { box(8.25f, 14.75f, 15.75f, 16.75f) }
+        }
+    }
+
+    /** A box of settings that also shows in the menus. */
+    val MenuBox: ImageVector by lazy {
+        icon("MenuBox") {
+            val ink = SolidColor(Color.Black)
+            path(stroke = ink, strokeLineWidth = 1.9f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) {
+                moveTo(4f, 4f); lineTo(20f, 4f); lineTo(20f, 20f); lineTo(4f, 20f); close(); moveTo(4f, 9.5f); lineTo(20f, 9.5f)
+            }
+        }
+    }
+
+    /** A slider: its line and its handle. */
+    val SliderLine: ImageVector by lazy {
+        icon("SliderLine") {
+            val ink = SolidColor(Color.Black)
+            path(stroke = ink, strokeLineWidth = 1.9f) { moveTo(3f, 12f); lineTo(21f, 12f) }
+            path(stroke = ink, strokeLineWidth = 3.6f) { moveTo(14f, 6.5f); lineTo(14f, 17.5f) }
+        }
+    }
+
+    /** The lowest and the highest value over the loop: two curves. */
+    val TwoCurves: ImageVector by lazy {
+        icon("TwoCurves") {
+            for (y in floatArrayOf(4f, 14f)) path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.9f) { moveTo(3f, y + 5f); curveTo(8f, y + 5f, 8f, y, 12f, y); curveTo(16f, y, 16f, y + 5f, 21f, y + 5f) }
+        }
+    }
+
+    /** How values spread over a range: a hill on its side. */
+    val Spread: ImageVector by lazy {
+        icon("Spread") {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.9f) { moveTo(5f, 3f); lineTo(5f, 21f); moveTo(5f, 5f); curveTo(8f, 7.5f, 19f, 9f, 19f, 12f); curveTo(19f, 15f, 8f, 16.5f, 5f, 19f) }
         }
     }
 

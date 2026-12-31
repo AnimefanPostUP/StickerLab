@@ -109,21 +109,58 @@ fun Modifier.navTab(on: Boolean, first: Boolean, line: Color, mark: Color): Modi
     if (on) drawRect(mark, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx()))
 }
 
-/** What is shown of several views, as a row of tabs of the same width ([navTab]); [icons]: one in front of each name. */
+/** The icon of a tab in a [SubNavbar] and its color: the picked one is lit in it. */
+class NavLook(val icon: ImageVector, val color: Color)
+
+/** A tab lit in its own [color] ([navTab] with a tint behind it). */
+fun Modifier.navTabLit(on: Boolean, first: Boolean, line: Color, color: Color): Modifier =
+    (if (on) drawBehind { drawRect(color.copy(alpha = 0.14f)) } else this).navTab(on, first, line, color)
+
+/** The words of a tab of color [color]: a little toward the text's color, so they can be read in the light and the dark. */
 @Composable
-fun SubNavbar(names: List<String>, selected: Int, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 28.dp, icons: List<ImageVector>? = null, onSelect: (Int) -> Unit) {
+fun navInk(on: Boolean, color: Color): Color = if (on) androidx.compose.ui.graphics.lerp(color, MaterialTheme.colorScheme.onSurface, 0.3f) else MaterialTheme.colorScheme.onSurfaceVariant
+
+/**
+ * What is shown of several views, as a row of tabs of the same width ([navTab]). [looks]: an icon in its color for each, beside the
+ * names, or above them where they do not fit so; where not even that fits, only the picked one has its name.
+ */
+@Composable
+fun SubNavbar(names: List<String>, selected: Int, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 28.dp, looks: List<NavLook>? = null, onSelect: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
-    Row(modifier.fillMaxWidth()) {
-        names.forEachIndexed { i, name ->
-            val on = i == selected
-            val ink = if (on) c.primary else c.onSurfaceVariant
-            Row(
-                Modifier.weight(1f).height(height).navTab(on, i == 0, c.outlineVariant, c.primary).clickable { onSelect(i) }.padding(horizontal = 3.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-            ) {
-                icons?.getOrNull(i)?.let { Icon(it, null, Modifier.padding(end = 4.dp).size(14.dp), tint = ink) }
-                Text(name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = ink)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        fun wide(name: String, size: androidx.compose.ui.unit.TextUnit) = with(density) { measurer.measure(name, androidx.compose.ui.text.TextStyle(fontSize = size, fontWeight = FontWeight.SemiBold), maxLines = 1).size.width.toDp() }
+        val whole = maxWidth
+        val each = whole / names.size.coerceAtLeast(1)
+        val stacked = looks != null && names.maxOf { wide(it, 12.sp) } + (ICON + 4.dp + 6.dp) > each
+        val alone = stacked && names.maxOf { wide(it, SMALL) } + 4.dp > each
+        // (alone: the picked one as wide as its name needs, the others share the rest)
+        val lit = if (alone && names.size > 1) names.getOrNull(selected)?.let { maxOf(wide(it, SMALL) + 8.dp, each) } else null
+        Row(Modifier.fillMaxWidth()) {
+            names.forEachIndexed { i, name ->
+                val on = i == selected
+                val look = looks?.getOrNull(i)
+                val share = if (lit == null) 1f else if (on) lit.value else ((whole - lit) / (names.size - 1)).value
+                val tab = Modifier.weight(share.coerceAtLeast(1f)).height(if (stacked) maxOf(height, 34.dp) else height)
+                    .then(if (look != null) Modifier.navTabLit(on, i == 0, c.outlineVariant, look.color) else Modifier.navTab(on, i == 0, c.outlineVariant, c.primary))
+                    .clickable { onSelect(i) }
+                if (stacked && look != null) Box(tab, contentAlignment = Alignment.Center) {
+                    if (alone && !on) Icon(look.icon, name, Modifier.size(19.dp), tint = look.color)
+                    else androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(look.icon, null, Modifier.size(16.dp), tint = look.color)
+                        Text(name, fontSize = SMALL, lineHeight = 12.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = navInk(on, look.color))
+                    }
+                }
+                else Row(tab.padding(horizontal = 3.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    if (look != null) Icon(look.icon, null, Modifier.padding(end = 4.dp).size(ICON), tint = look.color)
+                    val ink = if (look != null) navInk(on, look.color) else if (on) c.primary else c.onSurfaceVariant
+                    Text(name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = ink)
+                }
             }
         }
     }
 }
+
+private val ICON = 15.dp
+private val SMALL = 9.5.sp

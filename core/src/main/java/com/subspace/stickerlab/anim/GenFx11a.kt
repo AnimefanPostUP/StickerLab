@@ -46,7 +46,7 @@ private const val NP_SILHOUETTE = 315
 // ---- helpers shared by the eleventh set ---------------------------------------------------------------
 
 /** The layer's own straight ARGB pixels (w × h), in a new array (nothing where [lay] draws nothing). */
-fun Gx.layerPixels(): IntArray = if (own(0)) fx.readPixels(ctx.layer, null) else IntArray(w * h)
+fun Gx.layerPixels(): IntArray = if (itself) fx.readPixels(ctx.layer, null) else IntArray(w * h)
 
 /**
  * The straight ARGB pixels (w × h) of a picture drawn by [draw]; allocated once per frame, in a maker.
@@ -66,7 +66,7 @@ fun Gx.picture(layers: Boolean = true, draw: (Canvas, Paint) -> Unit): IntArray 
 /** The layer drawn with [p] reset: moved by [mx] (null = in place), [alpha] strong, through [cm] (null = as is). */
 fun Gx.lay(c: Canvas, p: Paint, mx: Matrix? = null, alpha: Float = 1f, cm: ColorMatrix? = null) {
     // (the element itself: not among its copies, [CopyDepth])
-    if (mx == null && cm == null && !own(0)) return
+    if (mx == null && cm == null && !itself) return
     p.reset(); p.isFilterBitmap = true; p.isAntiAlias = true
     p.alpha = (cl(alpha) * 255f + 0.5f).toInt()
     if (cm != null) p.colorFilter = ColorMatrixColorFilter(cm)

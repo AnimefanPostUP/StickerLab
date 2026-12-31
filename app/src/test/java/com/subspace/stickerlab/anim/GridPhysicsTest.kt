@@ -102,6 +102,30 @@ class GridPhysicsTest {
         assertTrue("$firm of $loose", firm < loose * 0.6f)
     }
 
+    @Test fun aBonesOwnValuesAreAddedToTheNets() {
+        val base = grid + ("gridHold" to 0.1f) + ("gridSkin" to 0f) + ("gridPull" to 0f) + ("gridSquish" to 0.8f)
+        fun with(f: (Bone) -> Bone) = chain.copy(bones = chain.bones.map { if (it.id == "2") f(it) else it })
+        // the picture of the upper bone (y < 0) keeps its shape, that of the lower one goes on as it was
+        fun strain(d: AnimDoc, y0: Float) = (0 until 12).maxOf { k -> (0 until 6).maxOf { i -> (0 until 2).maxOf { j ->
+            val x = -0.15f + 0.06f * i; val y = y0 + 0.05f * j; val p = at(d, k / 12f, x, y); val q = at(d, k / 12f, x, y + 0.03f); abs(hypot(q.first - p.first, q.second - p.second) / 0.03f - 1f)
+        } } }
+        val plain = doc(chain, base); val held = doc(with { it.copy(gridHold = 0.8f) }, base)
+        println("up ${strain(plain, -0.24f)} -> ${strain(held, -0.24f)}, down ${strain(plain, 0.18f)} -> ${strain(held, 0.18f)}")
+        assertTrue(strain(held, -0.24f) < strain(plain, -0.24f) * 0.7f)
+        assertTrue(strain(held, 0.18f) > strain(plain, 0.18f) * 0.7f)
+        // turned by the net though the others are not
+        fun turns(d: AnimDoc) = (0 until 24).maxOf { t -> now(d, t / 24f).bones.maxOf { b -> FloatArray(9).also { b.getValues(it) }.let { abs(Math.toDegrees(kotlin.math.atan2(it[3], it[0]).toDouble()).toFloat()) } } }
+        val pulled = doc(with { it.copy(gridPull = 1f) }, base)
+        assertTrue("${turns(plain)} ${turns(pulled)}", turns(pulled) != turns(plain))
+        // its own swing: further behind than the others
+        fun far(d: AnimDoc) = (0 until 24).maxOf { t -> now(d, t / 24f).grid!!.let { g -> (0 until g.model.n / 3).maxOf { hypot(g.d[it * 2], g.d[it * 2 + 1]) } } }
+        val calm = base + ("gridSquish" to 0.2f); val soft = doc(with { it.copy(gridSquish = 0.8f, gridBounce = 0.4f) }, calm)
+        assertTrue("${far(doc(chain, calm))} ${far(soft)}", far(soft) > far(doc(chain, calm)) * 1.3f)
+        // an edge of its own while the net has none; taken off again where the net has one
+        assertTrue(now(doc(with { it.copy(gridSkin = 0.8f) }, base), 0.2f).grid!!.model.skin.any { it })
+        assertTrue(now(doc(chain.copy(bones = chain.bones.map { it.copy(gridSkin = -1f) }), base + ("gridSkin" to 0.5f)), 0.2f).grid!!.model.let { m -> m.skin.count { it } < m.n / 8 })
+    }
+
     @Test fun theNetMovesTheBonesButNotAnimatedOnes() {
         val still = MotionSettings()
         // the lower bone turns by its keys; the upper one has none
@@ -237,5 +261,54 @@ class GridPhysicsTest {
         put("pts", m.pts); put("bones", m.bones); put("drive", drive); put("out", out)
         java.io.File(dir, "shader.glsl").writeText(GridGpu.SHADER)
         java.io.File(dir, "size").writeText("${m.nx} ${m.ny} ${m.nb} ${m.steps} ${GridRun.LOOPS} ${GridGpu.room(m)} ${(System.nanoTime() - t) / 1000000}")
+    }
+
+    /** An area with every value off is only an outline: net, weights and picture are as without it, also on top of another one. */
+    @Test fun anAreaWithNothingSetChangesNothing() {
+        val line = listOf(AreaLine(listOf(-0.2f, -0.2f, 0.2f, -0.2f, 0.2f, 0.2f, -0.2f, 0.2f), true))
+        val none = StiffPart.NEW.copy(id = "n", lines = line)
+        val set = StiffPart("s", line, amount = 0.6f, floppy = 0.4f, hold = 0.3f, skin = 0.5f)
+        fun net(sys: BoneSystem, on: Map<String, Float>): GridModel? { val d = doc(sys, on); val st = SceneEval(d, 0f, s, source).state("e")!!
+            return GridPhysics.model(st, st.el.mods.single(), BoneSkin.plan(st, s.toFloat()), s.toFloat()) }
+        fun picture(sys: BoneSystem, on: Map<String, Float>) = FrameRenderer(s, allowGpu = false).render(source, doc(sys, on), 3, 8).let { b -> IntArray(s * s).also { b.getPixels(it, 0, s, 0, 0, s, s) } }
+        assertNull(net(chain.copy(parts = listOf(none)), emptyMap()))
+        for (on in listOf(emptyMap(), grid)) for (below in listOf(emptyList(), listOf(set))) {
+            val a = chain.copy(parts = below); val b = chain.copy(parts = below + none)
+            org.junit.Assert.assertArrayEquals(picture(a, on), picture(b, on))
+            val x = net(a, on); val y = net(b, on)
+            assertEquals(x == null, y == null)
+            if (x != null) org.junit.Assert.assertArrayEquals(x.pts, y!!.pts, 0f)
+        }
+        // and a new bone's Stiff and Spring are where their buttons say off
+        assertEquals(0.5f, Bone("", "", "").stiffness); assertEquals(0.5f, Bone("", "", "").spring)
+    }
+
+    /** Jiggle: the inside of an area swings further than without it, the more the deeper in it lies; its edge and the rest stay about as they were. */
+    @Test fun anAreasInsideJiggles() {
+        val line = listOf(AreaLine(List(24) { k -> val a = k / 24.0 * 2 * Math.PI; listOf((0.2 * kotlin.math.cos(a)).toFloat(), (0.2 * kotlin.math.sin(a)).toFloat()) }.flatten(), true))
+        for (res in 0..2) {
+            fun d(j: Float) = doc(chain.copy(parts = listOf(StiffPart.NEW.copy(id = "p", lines = line, jiggle = j))), grid + ("gridRes" to res.toFloat()))
+            // how far from where the bones put it, at most, by the way from the middle
+            fun off(j: Float, r: Float) = d(j).let { doc -> (0 until 48).maxOf { k -> val g = now(doc, k / 48f).grid!!
+                (0 until 8).maxOf { a -> FloatArray(2).also { o -> g.shift(r * s * kotlin.math.cos(a * 0.7854f), r * s * kotlin.math.sin(a * 0.7854f), s.toFloat(), o) }.let { hypot(it[0], it[1]) / s } } } }
+            val rows = listOf(0f, 0.5f, 1f).map { j -> listOf(0f, 0.1f, 0.19f, 0.27f).map { r -> off(j, r) } }
+            // even at its most the picture does not fold over itself: how much of a small spot's area is left
+            val left = (0 until 48).minOf { k -> val g = now(d(1f), k / 48f).grid!!; val e = 0.02f
+                fun p(x: Float, y: Float) = FloatArray(2).also { g.shift(x * s, y * s, s.toFloat(), it) }.let { x + it[0] / s to y + it[1] / s }
+                (0 until 400).minOf { q -> val x = -0.2f + q % 20 * 0.021f; val y = -0.2f + q / 20 * 0.021f; val o = p(x, y); val a = p(x + e, y); val b = p(x, y + e)
+                    ((a.first - o.first) * (b.second - o.second) - (a.second - o.second) * (b.first - o.first)) / (e * e) } }
+            println("res $res left $left")
+            assertTrue("$left", left > 0.1f)
+            println("res $res " + rows.joinToString { r -> r.joinToString(" ") { "%.4f".format(it) } })
+            assertTrue(rows[1][0] > rows[0][0] * 1.1f && rows[2][0] > rows[1][0] * 1.1f)
+            assertTrue("most in the middle", rows[2][0] - rows[0][0] > (rows[2][2] - rows[0][2]) * 2f)
+            // it comes round: no jump at the loop's end
+            val way = (0..96).map { now(d(1f), it / 96f % 1f).grid!!.d }
+            val steps = way.zipWithNext { a, b -> a.indices.maxOf { abs(a[it] - b[it]) } }
+            assertTrue("${steps.last()} of ${steps.max()}", steps.last() <= steps.dropLast(1).max() * 1.2f)
+            if (res == 1) sheet("grid-jiggle", d(0f), d(0.5f), d(1f))
+        }
+        val e = GridPhysics.deep(BooleanArray(81) { hypot(it % 9 - 4f, it / 9 - 4f) <= 3.2f }, 9, 9)
+        assertEquals(1f, e[40], 1e-5f); assertTrue(e[41] in 0.5f..0.99f && e[43] < 0.2f && e[43] > 0f && e[44] == 0f)
     }
 }

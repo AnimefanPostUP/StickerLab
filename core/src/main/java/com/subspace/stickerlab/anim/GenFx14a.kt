@@ -67,6 +67,9 @@ fun Gx.ball14(dst: IntArray, bx: Float, by: Float, r: Float, col: Int, alpha: Fl
 /** Angle around the center ([cx], [cy]) in turns 0..1. */
 fun Gx.turn14(x: Float, y: Float) = turnsOf(y - cy, x - cx)
 
+/** [k] dashes around the middle, moved on by [run] of them: 1 on a dash, 0 between. */
+internal fun Gx.dashes14(x: Float, y: Float, k: Int, run: Float) = cl((0.3f - abs(fr(turn14(x, y) * k - run) - 0.5f)) * TAU * hypot(x - cx, y - cy) / k + 0.5f)
+
 fun GenReg.fourteenthFxA() {
     val L = EffectGroup.LIGHT
     val M = EffectGroup.MATERIAL
@@ -532,11 +535,12 @@ fun GenReg.fourteenthFxA() {
         EffectType.ZIGZAG_OUTLINE, "Zigzag outline", L,
         "A sharp zigzag line runs all around the shape like a comic shock border, its teeth marching along.",
         listOf(n("count", "Teeth", 8, 120, 48, TrackHint.PLAIN), size("Tooth height", 0.35f), f("width", "Line width", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Marches / loop", -6, 6, 1),
-            ch("shape", "Line", 0, "Zigzag", "Waves", "Scallops"), f("gap", "Gap", 0f, 1f, 0f, TrackHint.WIDTH), b("two", "Second line", false)),
+            ch("shape", "Line", 0, "Zigzag", "Waves", "Scallops"), f("gap", "Gap", 0f, 1f, 0f, TrackHint.WIDTH), b("two", "Second line", false),
+            f("mess", "Uneven teeth", 0f, 1f, 0f, TrackHint.NOISE), f("filled", "Filled up to it", 0f, 1f, 0f, TrackHint.OPACITY)),
         pass {
             val k = i("count"); val amp = max(1f, (0.006f + p("size") * 0.04f) * u); val lw = max(1f, (0.003f + p("width") * 0.012f) * u)
             val shape = i("shape"); val two = i("two") == 1; val c2 = col("color2"); val step2 = lw * 1.6f + amp * 0.4f
-            val base = lw + amp * 0.3f + p("gap") * 0.08f * u; val cc = col("color")
+            val base = lw + amp * 0.3f + p("gap") * 0.08f * u; val cc = col("color"); val mess = p("mess"); val filled = p("filled"); val cf = col("fill")
             PassFn { src, dst ->
                 val maxD = base + amp + lw + 2f + (if (two) step2 else 0f)
                 val d = outDist14(src, maxD)
@@ -544,8 +548,10 @@ fun GenReg.fourteenthFxA() {
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val dd = d[i]
                     if (dd <= 0f || dd >= maxD) continue
-                    val s = fr(turn14(x + 0.5f, y + 0.5f) * k - sp * t)
-                    val o = base + amp * (when (shape) { 0 -> 1f - abs(s * 2f - 1f); 1 -> 0.5f - 0.5f * cos(TAU * s); else -> sin(PIF * s) })
+                    val place = turn14(x + 0.5f, y + 0.5f); val s = fr(place * k - sp * t)
+                    val big = if (mess > 0f) 1f - mess * (0.5f + 0.5f * sin(TAU * 11f * place) * cos(TAU * 4f * place)) else 1f
+                    val o = base + amp * big * (when (shape) { 0 -> 1f - abs(s * 2f - 1f); 1 -> 0.5f - 0.5f * cos(TAU * s); else -> sin(PIF * s) })
+                    if (filled > 0f) { val af = cl(o - dd + 0.5f) * filled; if (af > 0f) over14(dst, i, withA(cf, ink(af))) }
                     val a = cl(lw * 0.5f + 0.5f - abs(dd - o))
                     if (a > 0f) over14(dst, i, withA(cc, ink(a)))
                     if (two) {
@@ -555,30 +561,35 @@ fun GenReg.fourteenthFxA() {
                 }
             }
         },
-        colors = listOf(col("color", "Line", 0xFF111111), col("color2", "Second line", 0xFFFF4D6D)), clip = false,
+        colors = listOf(col("color", "Line", 0xFF111111), col("color2", "Second line", 0xFFFF4D6D), col("fill", "Filling", 0xFFFFD21F)), clip = false,
     )
     fx(
         EffectType.STITCH_OUTLINE, "Stitched edge", L,
         "A row of sewing stitches runs just inside the edge, like a sewn patch.",
         listOf(size("Stitch length", 0.35f), f("inset", "Inset", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Runs / loop", -6, 6, 0),
-            f("thick", "Thread thickness", 0.4f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("cover", "Stitch to gap", 0.2f, 0.95f, 0.62f, TrackHint.WIDTH), b("two", "Two rows", false)),
+            f("thick", "Thread thickness", 0.4f, 5f, 1f, TrackHint.WIDTH, "×%.2f"), f("cover", "Stitch to gap", 0.2f, 0.95f, 0.62f, TrackHint.WIDTH), b("two", "Two rows", false),
+            ch("kind", "Stitches", 0, "Straight", "Slanted", "Crossed", "Zigzag"), f("groove", "Pressed in", 0f, 1f, 0.25f, TrackHint.OPACITY)),
         pass {
             val sl = max(2f, (0.01f + p("size") * 0.04f) * u); val inset = max(2f, (0.008f + p("inset") * 0.04f) * u)
-            val tw = max(1f, u * 0.005f * p("thick")); val cov = p("cover"); val two = i("two") == 1; val in2 = inset + tw * 3.5f; val per = TAU * rad / (sl * 1.7f)
+            val tw = max(1f, u * 0.005f * p("thick")); val cov = p("cover"); val two = i("two") == 1; val per = TAU * rad / (sl * 1.7f)
             val nper = max(4f, floor(per)); val th = col("color")
+            val kind = i("kind"); val hh = if (kind == 0) 0f else sl * 0.35f; val groove = p("groove"); val rowUp = if (kind == 0) tw * 3.5f else tw * 2.5f + hh * 2f
             PassFn { src, dst ->
-                val d = inDist14(src, (if (two) in2 else inset) + tw * 3f)
+                val d = inDist14(src, (if (two) inset + rowUp else inset) + tw * 3f + hh)
                 System.arraycopy(src, 0, dst, 0, src.size)
                 for (y in 0 until h) for (x in 0 until w) {
                     val i = y * w + x; val dd = d[i]
                     if (dd <= 0f) continue
-                    val off = if (two) min(abs(dd - inset), abs(dd - in2)) else abs(dd - inset)
-                    if (off > tw * 1.6f) continue
+                    val rel = if (two && dd > inset + rowUp * 0.5f) dd - inset - rowUp else dd - inset
+                    if (abs(rel) > tw * 1.6f + hh) continue
                     val s = fr(turn14(x + 0.5f, y + 0.5f) * nper - sp * t * 2f)
-                    if (s > cov) continue
-                    val a = cl(tw * 0.5f + 0.5f - off) * cl(min(s, cov - s) * 12f)
+                    if (kind != 3 && s > cov) continue
+                    val q = hh * (s / cov * 2f - 1f)
+                    val off = when (kind) { 0 -> abs(rel); 1 -> abs(rel - q) * 0.85f; 2 -> min(abs(rel - q), abs(rel + q)) * 0.85f; else -> abs(rel - hh * (abs(s * 2f - 1f) * 2f - 1f)) * 0.75f }
+                    if (off > tw * 1.6f) continue
+                    val a = cl(tw * 0.5f + 0.5f - off) * (if (kind == 3) 1f else cl(min(s, cov - s) * 12f))
                     if (a <= 0f) {
-                        if (off < tw * 1.6f && s < cov) over14(dst, i, withA(0xFF000000.toInt(), ink(0.25f * (1f - off / (tw * 1.6f)))))
+                        over14(dst, i, withA(0xFF000000.toInt(), ink(groove * (1f - off / (tw * 1.6f)))))
                         continue
                     }
                     over14(dst, i, withA(shade14(th, 0.85f + 0.3f * (1f - off / tw)), ink(a)))
@@ -615,18 +626,20 @@ fun GenReg.fourteenthFxA() {
         EffectType.RAINBOW_OUTLINE, "Rainbow layers", L,
         "Several outlines stacked around the shape, each a color of the rainbow, the colors cycling outward.",
         listOf(n("count", "Layers", 2, 8, 5, TrackHint.PLAIN), size("Layer width", 0.3f), f("sat", "Saturation", 0f, 1f, 0.75f, TrackHint.SATURATION), speed("Cycles / loop", -6, 6, 1),
-            f("start", "First hue", 0f, 1f, 0f, TrackHint.HUE), f("range", "Hue range", 0f, 1f, 1f, TrackHint.HUE), f("fade", "Fades outward", 0f, 1f, 0f, TrackHint.OPACITY)),
+            f("start", "First hue", 0f, 1f, 0f, TrackHint.HUE), f("range", "Hue range", 0f, 1f, 1f, TrackHint.HUE), f("fade", "Fades outward", 0f, 1f, 0f, TrackHint.OPACITY),
+            f("gap", "Gap", 0f, 1f, 0f, TrackHint.WIDTH), f("blend", "Colors flow together", 0f, 1f, 0f, TrackHint.SOFTNESS), f("wavy", "Wavy", 0f, 1f, 0f, TrackHint.HEIGHT)),
         pass {
-            val nb = i("count"); val bw = max(1f, (0.004f + p("size") * 0.02f) * u); val s = p("sat"); val h0 = p("start"); val hr = p("range"); val fd = p("fade")
+            val nb = i("count"); val bw = max(1f, (0.004f + p("size") * 0.02f) * u); val s = p("sat"); val h0 = p("start"); val hr = p("range"); val fd = p("fade"); val gap = p("gap") * 0.08f * u; val bl = p("blend"); val wv = p("wavy") * 0.02f * u
             PassFn { src, dst ->
-                val d = outDist14(src, nb * bw + 2f)
+                val d = outDist14(src, nb * bw + 2f + gap + wv)
                 System.arraycopy(src, 0, dst, 0, src.size)
                 for (i in src.indices) {
-                    val dd = d[i]
+                    if (d[i] <= 0f) continue
+                    val dd = d[i] - gap - (if (wv > 0f) wv * (0.5f + 0.5f * sin(TAU * (turn14(i % w + 0.5f, i / w + 0.5f) * 14f + sp * t))) else 0f)
                     if (dd <= 0f || dd > nb * bw + 0.5f) continue
                     val idx = min(nb - 1, ((dd - 0.01f) / bw).toInt())
                     val a = cl(nb * bw + 0.5f - dd) * (1f - fd * idx / nb)
-                    over14(dst, i, fromHsv(fr(idx.toFloat() / nb * hr - sp * t + h0), s, 1f, ink(a)))
+                    over14(dst, i, fromHsv(fr((idx + bl * (dd / bw - idx - 0.5f)) / nb * hr - sp * t + h0), s, 1f, ink(a)))
                 }
             }
         },
@@ -636,10 +649,10 @@ fun GenReg.fourteenthFxA() {
         EffectType.PIXEL_OUTLINE, "Pixel outline", L,
         "A chunky 8-bit outline made of square pixels, with an optional flashing two-color pattern.",
         listOf(size("Pixel size", 0.3f), b("double", "Second ring", false), speed("Flashes / loop", 0, 12, 0),
-            b("corners", "Fill the corners", true), ch("pattern", "Flashing", 0, "Checkered", "All at once", "In rows").copy(visible = { k -> k("speed") > 0f })),
+            b("corners", "Fill the corners", true), f("loose", "Gaps between pixels", 0f, 0.8f, 0f, TrackHint.WIDTH), ch("pattern", "Flashing", 0, "Checkered", "All at once", "In rows").copy(visible = { k -> k("speed") > 0f })),
         pass {
             val s = max(2, ((0.006f + p("size") * 0.025f) * u + 0.5f).toInt()); val dbl = i("double") == 1
-            val full = i("corners") == 1; val pat = i("pattern"); val c1 = col("a"); val c2 = col("b"); val st = if (sp == 0) 0 else step(n * 2)
+            val full = i("corners") == 1; val pat = i("pattern"); val c1 = col("a"); val c2 = col("b"); val lo = (p("loose") * 0.5f * s + 0.5f).toInt(); val st = if (sp == 0) 0 else step(n * 2)
             PassFn { src, dst ->
                 val g = cellGrid(src, s)
                 fun solid(i: Int, j: Int) = A(g.at(i, j)) > 100
@@ -652,7 +665,7 @@ fun GenReg.fourteenthFxA() {
                     val ring = if (near(ii, j, 1)) 1 else if (dbl && near(ii, j, 2)) 2 else 0
                     if (ring == 0) continue
                     val cc = if (ring == 2) c2 else if (sp != 0 && ((when (pat) { 0 -> ii + j; 1 -> 0; else -> j }) + st) % 2 == 0) c2 else c1
-                    for (y in j * s until min(h, (j + 1) * s)) for (x in ii * s until min(w, (ii + 1) * s)) dst[y * w + x] = cc
+                    for (y in j * s + lo until min(h, (j + 1) * s - lo)) for (x in ii * s + lo until min(w, (ii + 1) * s - lo)) dst[y * w + x] = cc
                 }
                 for (i in src.indices) if ((src[i] ushr 24) > 0) dst[i] = overPx(src[i], dst[i])
             }
@@ -663,13 +676,14 @@ fun GenReg.fourteenthFxA() {
         EffectType.BULB_OUTLINE, "Bulb outline", L,
         "Little glowing light bulbs all around the shape, chasing on and off like a theater sign.",
         listOf(size("Bulb size", 0.35f), n("pattern", "Chase every", 2, 5, 3, TrackHint.PLAIN), speed("Chases / loop", 0, 12, 4),
-            f("glow", "Glow", 0f, 2f, 1f, TrackHint.OPACITY, "×%.2f"), b("two", "Two colors in turn", false)),
+            f("glow", "Glow", 0f, 2f, 1f, TrackHint.OPACITY, "×%.2f"), b("two", "Two colors in turn", false),
+            f("dim", "Unlit ones", 0f, 1f, 0.45f, TrackHint.EXPOSURE), f("gap", "Gap", 0f, 1f, 0f, TrackHint.WIDTH)),
         pass {
             val s = max(4f, (0.02f + p("size") * 0.05f) * u); val pat = i("pattern"); val st = if (sp == 0) 0 else step(n * pat)
-            val onA = col("color"); val offA = shade14(sat(onA, 0.4f), 0.45f); val glow = 0.5f * p("glow")
-            val onB = if (i("two") == 1) col("color2") else onA; val offB = shade14(sat(onB, 0.4f), 0.45f)
+            val onA = col("color"); val dim = p("dim"); val gap = p("gap") * 0.1f * u; val offA = shade14(sat(onA, 0.4f), dim); val glow = 0.5f * p("glow")
+            val onB = if (i("two") == 1) col("color2") else onA; val offB = shade14(sat(onB, 0.4f), dim)
             PassFn { src, dst ->
-                val d = outDist14(src, s * 1.6f)
+                val d = outDist14(src, s * 1.6f + gap)
                 System.arraycopy(src, 0, dst, 0, src.size)
                 val rows = (h / s).toInt() + 1; val cols = (w / s).toInt() + 2
                 for (j in 0 until rows) for (ii in -1 until cols) {
@@ -677,7 +691,7 @@ fun GenReg.fourteenthFxA() {
                     val xi = bx.toInt(); val yi = by.toInt()
                     if (xi !in 0 until w || yi !in 0 until h) continue
                     val dc = d[yi * w + xi]
-                    if (dc < s * 0.35f || dc > s * 1.2f) continue
+                    if (dc < s * 0.35f + gap || dc > s * 1.2f + gap) continue
                     val on = if ((ii and 1) == 0) onA else onB; val off = if ((ii and 1) == 0) offA else offB
                     val lit = sp == 0 || (ii + j + st) % pat != 0
                     if (lit) {
@@ -699,21 +713,25 @@ fun GenReg.fourteenthFxA() {
         EffectType.OUTLINE_RIPPLE, "Outline ripples", L,
         "Copies of the outline ripple outward from the shape and fade, like rings on water.",
         listOf(size("Reach", 0.5f), n("count", "Rings", 1, 8, 3, TrackHint.PLAIN), size("Line width", 0.3f).copy(key = "width"), speed("Ripples / loop", 1, 6, 1),
-            ch("way", "Ripples run", 0, "Outward", "Inward"), n("dashes", "Dashes", 0, 80, 0, TrackHint.PLAIN), b("two", "Own outer color", false)),
+            ch("way", "Ripples run", 0, "Outward", "Inward"), n("dashes", "Dashes", 0, 80, 0, TrackHint.PLAIN), b("two", "Own outer color", false),
+            f("gap", "Starts at", 0f, 1f, 0f, TrackHint.WIDTH), f("wobble", "Wobbly rings", 0f, 1f, 0f, TrackHint.NOISE), f("thin", "Thinner outward", 0f, 1f, 0f, TrackHint.WIDTH)),
         pass {
             val reach = max(4f, (0.05f + p("size") * 0.35f) * u); val nr = i("count"); val lw = max(1f, (0.003f + p("width") * 0.012f) * u)
             val cc = col("color"); val c2 = if (i("two") == 1) col("color2") else cc; val sg = if (i("way") == 1) -1f else 1f; val ds = i("dashes"); val per = reach / nr
+            val gap = p("gap") * 0.15f * u; val wob = p("wobble") * per * 0.35f; val thin = p("thin")
             PassFn { src, dst ->
-                val d = outDist14(src, reach + 2f)
+                val d = outDist14(src, reach + 2f + gap + wob)
                 System.arraycopy(src, 0, dst, 0, src.size)
                 for (i in src.indices) {
-                    val dd = d[i]
+                    if (d[i] <= 0f) continue
+                    var dd = d[i] - gap
+                    if (wob > 0f) { val a = TAU * turn14(i % w + 0.5f, i / w + 0.5f); dd += wob * sin(5f * a) * cos(3f * a + TAU * n * t) }
                     if (dd <= 0f || dd > reach) continue
                     val ph = fr(dd / per - sg * n * t)
                     val off = min(ph, 1f - ph) * per
                     if (ds > 0 && fr(turn14(i % w + 0.5f, i / w + 0.5f) * ds) > 0.6f) continue
                     val co = if (c2 == cc) cc else mix(cc, c2, dd / reach)
-                    val a = cl(lw * 0.5f + 0.5f - off) * (1f - dd / reach)
+                    val a = cl(lw * (1f - thin * dd / reach) * 0.5f + 0.5f - off) * (1f - dd / reach)
                     if (a > 0f) over14(dst, i, withA(co, ink(a * (A(co) / 255f))))
                 }
             }

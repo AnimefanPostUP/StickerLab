@@ -36,8 +36,15 @@ data class Prefab(
     val backdrop: BackdropSettings? = null,
     val builtIn: Boolean = false,
     val description: String = "",
+    /** The user's words to find it by. */
+    val tags: List<String> = emptyList(),
 ) {
     val placeholders get() = elements.count { it.placeholder }
+
+    companion object {
+        /** The tags in [text], with commas between them (each once, a "#" before one is left out). */
+        fun tagsOf(text: String): List<String> = text.split(',', '\n').map { it.trim().trimStart('#').trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+    }
 }
 
 object Prefabs {
@@ -48,7 +55,9 @@ object Prefabs {
     fun fresh(p: Prefab): Prefab {
         val map = HashMap<String, String>()
         fun nid(old: String) = map.getOrPut(old) { Ids.new(old.substringBefore('_').ifBlank { "id" }) }
-        p.elements.forEach { e -> nid(e.id); e.mods.forEach { nid(it.id) } }
+        p.elements.forEach { e -> nid(e.id) }
+        // (a linked element has the effect ids of the one it follows: when that one stays outside, they stay)
+        p.elements.forEach { e -> if (e.linkedTo == null || e.linkedTo in map) e.mods.forEach { nid(it.id) } }
         p.anchors.forEach { nid(it.id) }
         fun m(id: String?) = id?.let { map[it] ?: it }
         fun ref(r: AnchorRef) = if (r.mode == AnchorMode.NAMED) r.copy(anchorId = m(r.anchorId) ?: r.anchorId) else r
@@ -60,8 +69,10 @@ object Prefabs {
                 e.copy(
                     id = map.getValue(e.id),
                     parentId = m(e.parentId),
+                    linkedTo = m(e.linkedTo),
                     particleSprite = if (e.particleSprite.isBlank()) "" else m(e.particleSprite)!!,
-                    mods = e.mods.map { it.copy(id = map.getValue(it.id), anchor = ref(it.anchor)) },
+                    particleEmitter = if (e.particleEmitter.isBlank()) "" else m(e.particleEmitter)!!,
+                    mods = e.mods.map { it.copy(id = m(it.id)!!, anchor = ref(it.anchor), cutElement = m(it.cutElement)) },
                     motion = mo,
                 )
             },
@@ -106,7 +117,7 @@ object Prefabs {
         val ids = inside.map { it.id }.toSet()
         val elements = inside.map { e ->
             val base = if (e.id == rootId) e.copy(parentId = null, transform = e.transform.copy(x = 0.5f, y = 0.5f)) else e
-            placeholderize(base).copy(particleSprite = base.particleSprite.takeIf { it in ids } ?: "")
+            placeholderize(base).copy(particleSprite = base.particleSprite.takeIf { it in ids } ?: "", particleEmitter = base.particleEmitter.takeIf { it in ids } ?: "")
         }
         val kind = when (root.kind) {
             ElementKind.FX_BUNDLE -> PrefabKind.FX_BUNDLE
@@ -404,8 +415,22 @@ class PrefabRepository private constructor(context: Context) {
 
     private fun user() = _prefabs.value.filter { !it.builtIn }
 
-    /** Saves [p] (replaces a user prefab of the same kind and name). */
-    fun save(p: Prefab) = store(user().filter { !(it.name == p.name && it.kind == p.kind) } + p.copy(builtIn = false))
+    /** Saves [p]; it replaces a user prefab of the same kind and name, and takes over its id and the notes it has none of. */
+    @Synchronized
+    fun save(p: Prefab): Prefab {
+        val was = user().firstOrNull { it.name == p.name && it.kind == p.kind }
+        val now = p.copy(
+            id = was?.id ?: p.id, builtIn = false,
+            description = p.description.ifBlank { was?.description.orEmpty() }, tags = p.tags.ifEmpty { was?.tags.orEmpty() },
+        )
+        store(user().filter { it.id != now.id } + now)
+        return now
+    }
+
+    /** Another name, description and tags for the user's prefab [id]; it keeps its place. */
+    @Synchronized
+    fun describe(id: String, name: String, description: String, tags: List<String>) =
+        store(user().map { if (it.id == id) it.copy(name = name, description = description, tags = tags) else it })
 
     fun delete(p: Prefab) = store(user().filter { it.id != p.id })
 

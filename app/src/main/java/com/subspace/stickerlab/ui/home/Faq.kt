@@ -33,9 +33,10 @@ private val FAQ = listOf(
             "instead, or turns it off once you know them.",
     "How do I sort animations into folders?" to
         "Create a folder with the folder button next to Folders / All. Long-press an animation for its menu " +
-            "(Move to folder, Select…), or long-press and drag it onto a folder tile or onto a folder in the bar that " +
+            "(Move to folder, Select…), or long-press and drag it onto another animation (makes a folder of both), onto a folder tile or onto a folder in the bar that " +
             "appears at the top. The checklist button selects several at once. Long-press a folder to rename or remove " +
-            "it (its animations move back to the top level) or to give it a picture and a color (Icon & color). " +
+            "it (what is in it moves to where the folder was) or to give it a picture and a color (Icon & color). " +
+            "Folders can hold folders: drag one onto another, or add one while a folder is open. " +
             "Images imported while a folder is open go into it; \"All\" lists every animation.",
     "How do I back up a project or send it to someone?" to
         "Long-press an animation › Share project file (to a messenger, mail, Drive…) or Save project file…. A project " +
@@ -98,7 +99,7 @@ private val FAQ = listOf(
     "How do Bones work?" to
         "Motion › Add motion › Bones opens the Bone Editor: the element alone (the scene and its children optional, " +
         "burger menu), still in its rest pose while locked. Tap empty room (or drag the green + out) for a joint: it is joined " +
-        "to the selected one by a bone. Drag joints to move them, onto the red − to delete them. Wire › Cut swipes bones apart, " +
+        "to the selected one by a bone. Drag joints to move them, onto the red − to delete them. Wire › Cut cuts the bones you draw a line across, " +
         "Connect joins two joints. The Brush paints Stiffness, Springiness, Stretch (green), Squish (red) (and Limit) up (+) or down (−) " +
         "or toward a value (Set); hold a value's button to paint several at once. Tune edits one bone with the upright sliders. Weight paints how much each bone carries each spot " +
         "(switch painted weights on first): Add, Set, Blur and Smear; weakening one bone strengthens its neighbors. " +
@@ -114,9 +115,10 @@ private val FAQ = listOf(
         "It is an effect now: Effects › Add › Color key. Pick the key color with the eyedropper in its color picker. " +
             "It works on the picture itself, so it always applies first. Basic brightness / contrast / saturation / hue " +
             "are in Effects › Color.",
-    "What are global values?" to
-        "Tap the value of any slider, color or text and switch on \"Global\" (marked 🌐); an image's picture in " +
+    "What are pins and globals?" to
+        "Tap the value of any slider, color or text and switch on \"Pin\" (marked 📌); an image's picture in " +
             "Element › Image › Picture. Library › Globals lists them all, so reusing a scene means changing only those. " +
+            "A global is a value of its own that many settings follow: make one there, then pick it in the panel of each pinned value. " +
             "\"Same picture as\" links an image's picture to another image's.",
     "Where are Media and Anchors?" to
         "In the Library tab, as two sub tabs. Media: every picture imported into the project, which images use " +

@@ -207,7 +207,7 @@ object DepthMotions {
         val cam = doc.camera
         if (cam.visible && cam.lensValue("fov") > 0f) return doc
         val spread = if (name == "parallaxSway") 0.5f else 0f
-        return doc.updateElement(AnimDoc.CAMERA_ID) { it.copy(visible = true, lens = it.lens + mapOf("fov" to FOV, "spread" to spread)) }
+        return doc.updateElement(AnimDoc.CAMERA_ID) { it.copy(visible = true, lens = it.lens - com.subspace.stickerlab.data.LensSpecs.OFF + mapOf("fov" to FOV, "spread" to spread)) }
     }
 
     /** A document showing motion [name] on [moved] ([plain] = the same element without it), for the menus' previews; null = not a depth motion. */

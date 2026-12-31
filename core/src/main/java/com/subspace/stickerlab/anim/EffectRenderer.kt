@@ -21,6 +21,7 @@ import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.graphics.Typeface
 import com.subspace.stickerlab.data.ParamPick
+import com.subspace.stickerlab.data.ShapePicks
 import com.subspace.stickerlab.data.Curves
 import com.subspace.stickerlab.data.Gradients
 import com.subspace.stickerlab.data.AnchorMode
@@ -106,10 +107,16 @@ class EffectContext(
     /** The box of what [drawOther] draws, in layer pixels; null = there is none. */
     var otherBox: ((id: String) -> RectF?)? = null
 
+    /** How the elements move over the loop (as [Movers.REACT] says which), for effects moved by them; null = not known. */
+    var movers: ((react: Int, chosen: String?) -> Movers?)? = null
+
+    /** Small pictures of the scene at other moments, for effects that light up what changes; null = not known. */
+    var moments: ((of: Int, chosen: String?) -> Moments?)? = null
+
     /** How far past the frame (shares of it) the result of the effects has to reach for what comes after them ([SampleReach]). */
     var need = 0f
 
-    private fun deep(from: EffectContext): EffectContext { depth = from.depth; sceneDepth = from.sceneDepth; need = from.need; element = from.element; drawOther = from.drawOther; otherBox = from.otherBox; return this }
+    private fun deep(from: EffectContext): EffectContext { depth = from.depth; sceneDepth = from.sceneDepth; need = from.need; element = from.element; drawOther = from.drawOther; otherBox = from.otherBox; movers = from.movers; moments = from.moments; return this }
 
     /** The same context for effects whose result has to reach [margin] past the frame: they see at least that much, as far as the layer goes. */
     fun seeing(margin: Float): EffectContext {
@@ -336,7 +343,7 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     /** [src] in square blocks of [block] pixels (pixelate). */
-    abstract fun blocks(src: Layer, c: Canvas, block: Float)
+    abstract fun blocks(src: Layer, c: Canvas, block: Float, high: Float = block)
 
     /** Posterize: [n] levels per channel. */
     abstract fun posterize(ctx: EffectContext, c: Canvas, n: Int): Out
@@ -408,6 +415,28 @@ abstract class Effects(val w: Int, val h: Int) {
      */
     fun applyNested(mods: List<Effect>, ctx: EffectContext): Layer? = child?.apply(mods, ctx)
 
+    /** Draws the depth pictures seen through a lens ([bendDepth]): of its own, since an effect of the [child] may ask for one. */
+    private val bender: Effects? by lazy { makeChild()?.also { it.depth = depth + 1 } }
+
+    /** After the lens [m] (at [i] of [mods]) the effects behind it that read the scene's depth find it bent like the picture. */
+    private fun bendDepth(m: Effect, mods: List<Effect>, i: Int, cur: EffectContext): EffectContext {
+        if (m.type !in Lenses.BY_TYPE || !DepthFx.readsAny(mods.subList(i + 1, mods.size))) return cur
+        // (the depth is not one of the pictures the debugger shows as steps of the frame)
+        fun bent(l: Layer): Layer? {
+            val trace = FrameTrace.now.get()
+            FrameTrace.now.set(null)
+            try {
+                // on the CPU a layer is changed in place, and this one is kept for others
+                val own = if (l is BitmapLayer && l.bitmap.config != Bitmap.Config.HARDWARE) BitmapLayer(Bitmap.createBitmap(cur.w, cur.h, Bitmap.Config.ARGB_8888).also { l.draw(Canvas(it), 0f, 0f, null) }) else l
+                return bender?.apply(listOf(Lenses.forDepth(m)), cur.withLayer(own))
+            } finally { FrameTrace.now.set(trace) }
+        }
+        return cur.withLayer(cur.layer).also { c ->
+            cur.depth?.let { was -> c.depth = { was()?.let(::bent) } }
+            cur.sceneDepth?.let { was -> c.sceneDepth = { below -> was(below)?.let(::bent) } }
+        }
+    }
+
     /** The sheet being drawn (one effect in many blend modes); null = a frame as usual. */
     var sheet: BlendSheet? = null
 
@@ -442,15 +471,17 @@ abstract class Effects(val w: Int, val h: Int) {
 
     /** Applies [mods] to [ctx]'s layer, in order; returns the finished layer. */
     fun apply(mods0: List<Effect>, ctx: EffectContext): Layer {
-        val mods = OwnShape.ready(mods0)
+        val mods = OwnShape.ready(with(OwnShape) { withElements(mods0, ctx) })
         var cur = ctx
         var next0 = 0
+        val trace = FrameTrace.now.get()
+        trace?.base(ctx.layer, ctx.frame)
         // what an effect reads past the frame, the ones before it draw ([SampleReach]); only where
         // the layer has room for it
         val margins = if (depth == 0 && (ctx.frame.left > 0f || ctx.need > 0f)) SampleReach.margins(mods, { SampleReach.Area.of(ctx) }, ctx.need) else null
         for ((i, m) in mods.withIndex()) {
             if (i < next0 || !m.on || m.opacity <= 0f) continue
-            if (margins != null) cur = ctx.seeing(margins[i]).withLayer(cur.layer)
+            if (margins != null) cur = ctx.seeing(margins[i]).withLayer(cur.layer).also { it.depth = cur.depth; it.sceneDepth = cur.sceneDepth }
             // several at once (not while each is timed or kept for other cells)
             if (sheet == null && debugFx.get() == null) together(mods, i, cur)?.let { (l, end) -> cur = cur.withLayer(l); next0 = end }
             if (i < next0) continue
@@ -458,7 +489,7 @@ abstract class Effects(val w: Int, val h: Int) {
             val shared = com.subspace.stickerlab.data.SharedFx.used(m)
             val sh = sheet?.takeIf { !shared && it.sameResult && it.modId == m.id && !com.subspace.stickerlab.data.BorderSets.isBorder(m.type) }
             val drawn = sh?.result(cur.layer, m, cur.t)
-            if (drawn != null) { cur = cur.withLayer(putResult(cur.layer, drawn, blendFor(m), m.opacity)); continue }
+            if (drawn != null) { cur = cur.withLayer(putResult(cur.layer, drawn, blendFor(m), m.opacity)); cur = bendDepth(m, mods, i, cur); continue }
             val beat = if (shared) com.subspace.stickerlab.data.SharedFx.strength(m, shifted(cur.t, m.offset)) else 1f
             if (beat <= 0.002f) continue
             // where it applies, and the picture as it was for everywhere else (the CPU changes the layer in place)
@@ -472,10 +503,11 @@ abstract class Effects(val w: Int, val h: Int) {
             // and its time offset (later in the loop)
             val mc = ownTime(m, cur)
             val t0 = System.nanoTime()
+            val traced = trace?.beginFx(m)
             val o = runCatching { OwnShape.during(m) { drawInView(m, mc, rc) } }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
                 // (one layer of copies that draws nothing now: not the element instead, [CopyDepth])
                 .let { if (it == Out.NONE && m.type != EffectType.NODE_FX && (m.params[NodeCopies.PASS] ?: 0f) > 0f) Out.DRAWN_NO_CLIP else it }
-            if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); debugFx.get()?.invoke(m, System.nanoTime() - t0); continue }
+            if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); debugFx.get()?.invoke(m, System.nanoTime() - t0); traced?.let { trace.endFx(it, null, cur.frame, "", 0f) }; continue }
             if (shared && com.subspace.stickerlab.data.SharedFx.gradient(m) != 0) { resultAsPicture(); SharedDraw.recolor(this, m, mc, rc) }
             // a border draws the element itself (cut to its edge) and applies its blend to the border alone
             val blend = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) ModBlend.REPLACE else blendFor(m)
@@ -486,11 +518,14 @@ abstract class Effects(val w: Int, val h: Int) {
             if (area != null && before != null) next = laid(cur.layer, SharedDraw.mixed(this, m, before, next, area))
             FramePerf.add("fx ${m.type}", System.nanoTime() - t0)
             debugFx.get()?.invoke(m, System.nanoTime() - t0)
+            traced?.let { trace.endFx(it, next, cur.frame, blendFor(m).label, m.opacity * beat) }
             // an effect that cannot join the chain: the element is drawn again as a picture, whatever
             // comes after it ([FrameRenderer]); those effects need not be recorded for nothing (not in an
             // Effects node's effects: a grab write may keep their result)
             if (ShaderChain.stopEarly && depth == 0 && ShaderChain.active && cur.layer is ShaderLayer && next !is ShaderLayer) return next
             if (next !== cur.layer) { put(m, clip, cur.layer, next); cur = cur.withLayer(next) }
+            // (on the CPU the layer is still the same one, changed)
+            cur = bendDepth(m, mods, i, cur)
         }
         return cur.layer
     }
@@ -1302,8 +1337,8 @@ abstract class Effects(val w: Int, val h: Int) {
     }
 
     /** Cells of [block] px as the [blocks] backend draws them: (cell width, cell height). */
-    private fun cellOf(block: Float): Pair<Float, Float> {
-        val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / block).roundToInt())
+    private fun cellOf(block: Float, high: Float = block): Pair<Float, Float> {
+        val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / high).roundToInt())
         return w / sw.toFloat() to h / sh.toFloat()
     }
 
@@ -1314,7 +1349,8 @@ abstract class Effects(val w: Int, val h: Int) {
 
     private fun led(m: Effect, ctx: EffectContext, c: Canvas): Out {
         val block = max(3f, (2f + m.p("cell") * 0.06f * ctx.unit))
-        val (cw, ch) = cellOf(block)
+        val gx = m.p(ShapePicks.GRID_X); val gy = m.p(ShapePicks.GRID_Y)
+        val (cw, ch) = cellOf(max(3f, block * gx), max(3f, block * gy))
         val sp = m.i("speed")
         val bright = (if (sp == 0) 1f else 0.82f + 0.18f * jitter(ctx.t, sp, 3.1f)) * m.p("bright")
         // the panel
@@ -1322,9 +1358,9 @@ abstract class Effects(val w: Int, val h: Int) {
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         // one light per cell, shaped by the dot tile
         val ls = tempSurface()
-        blocks(if (Color.alpha(m.c("on")) == 0) ctx.layer else recolored(ctx.layer, CoreMore.oneColor(m.c("on"))), ls.canvas, block)
+        blocks(if (Color.alpha(m.c("on")) == 0) ctx.layer else recolored(ctx.layer, CoreMore.oneColor(m.c("on"))), ls.canvas, max(3f, block * gx), max(3f, block * gy))
         p2.reset(); p2.isFilterBitmap = true
-        p2.shader = tiled(Screens.ledTile(m.i("look"), m.p("dot")), cw, ch)
+        p2.shader = tiled(Screens.ledTile(m.i("look"), m.p("dot"), gx, gy), cw, ch)
         p2.blendMode = BlendMode.MODULATE
         ls.canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p2)
         p2.shader = null
@@ -1513,7 +1549,8 @@ abstract class Effects(val w: Int, val h: Int) {
             on = true, pattern = pat, colorA = m.c("a"), colorB = m.c("b"),
             speed = m.i("speed"), scale = m.p("scale"), angle = m.p("angle"), opacity = 1f,
         )
-        Patterns.paint(bd, ctx.unit.roundToInt().coerceAtLeast(1), ctx.t, paint, ParamPick.of(m.p("dotShape")), ParamPick.of(m.p("lineLook")), m.p("lineWide"))
+        Patterns.paint(bd, ctx.unit.roundToInt().coerceAtLeast(1), ctx.t, paint, ParamPick.of(m.p("dotShape")), ParamPick.of(m.p("lineLook")), m.p("lineWide"),
+            BgStyles.Grid(m.p(ShapePicks.GRID_X).coerceAtLeast(0.05f), m.p(ShapePicks.GRID_Y).coerceAtLeast(0.05f), m.p(ShapePicks.SHAPE_SIZE).coerceAtLeast(0.05f)))
         val ctr = anchorOr(ctx, m, PointF(w / 2f, h / 2f))
         shiftShader(paint, ctr.x - w / 2f, ctr.y - h / 2f)
         val turn = m.p("turn"); val stretch = m.p("stretch")
@@ -2493,8 +2530,8 @@ class EffectRenderer(w: Int, h: Int) : Effects(w, h) {
         return out
     }
 
-    override fun blocks(src: Layer, c: Canvas, block: Float) {
-        val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / block).roundToInt())
+    override fun blocks(src: Layer, c: Canvas, block: Float, high: Float) {
+        val sw = max(1, (w / block).roundToInt()); val sh = max(1, (h / high).roundToInt())
         val small = Bitmap.createScaledBitmap(src.bitmap, sw, sh, true)
         paint.reset(); paint.isFilterBitmap = false; paint.isAntiAlias = false
         c.drawBitmap(small, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), paint)

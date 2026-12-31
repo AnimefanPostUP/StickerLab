@@ -146,11 +146,19 @@ object Warp {
 object Screens {
     private val tiles = HashMap<String, Bitmap>()
 
-    private fun cached(key: String, make: () -> Bitmap): Bitmap = synchronized(tiles) { tiles.getOrPut(key, make) }
+    private fun cached(key: String, make: () -> Bitmap): Bitmap = synchronized(tiles) { if (tiles.size > 200) tiles.clear(); tiles.getOrPut(key, make) }
 
     /** One LED cell (48 px): a round or square light, or red / green / blue bars; transparent around. */
-    fun ledTile(look: Int, dot: Float): Bitmap {
+    fun ledTile(look: Int, dot: Float, gx: Float = 1f, gy: Float = 1f): Bitmap {
         val d = (dot.coerceIn(0.2f, 1f) * 20).toInt() / 20f
+        // in cells that are not as wide as high: the light at its own size and proportions, the cell around it
+        if (gx != 1f || gy != 1f) return cached("led$look/$d/$gx/$gy") {
+            val light = ledTile(look, dot); val b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(b).drawBitmap(
+                light, null, android.graphics.RectF(48f - 48f / gx, 48f - 48f / gy, 48f + 48f / gx, 48f + 48f / gy), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG),
+            )
+            b
+        }
         return cached("led$look/$d") {
             val n = 48
             val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)

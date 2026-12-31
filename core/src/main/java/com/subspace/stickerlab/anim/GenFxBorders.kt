@@ -48,7 +48,7 @@ fun GenReg.borderFx() {
                 ch("motion", "Motion", 0, *BorderSets.MOTIONS.toTypedArray()),
                 n("speed", "Speed", -8, 8, 1),
                 b("colorful", "Rainbow colors", false),
-                b("cut", "Cut off outside", true),
+                b("cut", "Cut off outside", true).copy(visible = { k -> k("follow") < 0.5f }),
                 seed(),
                 ch("where", "Sides", 0, *BORDER_WHERE.toTypedArray()),
             ) + buildList {
@@ -65,6 +65,10 @@ fun GenReg.borderFx() {
                 if (key in LINE_BORDERS) add(ch("dash", "Line style", 0, "Solid", "Dashed", "Dotted"))
                 if (key == "DOUBLE" || key == "TRIPLE") add(f("gap", "Line gap", 0.3f, 3f, 1f, TrackHint.WIDTH))
                 if (key in POINTED_BORDERS) add(b("flip", "Point outward", false))
+                if (key in FOLLOWERS) {
+                    add(ch("follow", "Follows", 0, "The frame", "The element's outline"))
+                    add(b("holes", "Around holes too", true).copy(visible = { k -> k("follow") > 0.5f }))
+                }
                 when (key) {
                     "DASH" -> { add(f("len", "Dash length", 0.2f, 1.3f, 1f, TrackHint.WIDTH)); add(f("weight", "Thickness", 0.25f, 3f, 1f, TrackHint.WIDTH)) }
                     "TICKS" -> add(n("major", "Long tick every", 2, 10, 2, TrackHint.PLAIN))
@@ -135,16 +139,48 @@ fun Gx.drawElement(c: Canvas, cut: RectF?, rad: Float) {
     c.restoreToCount(n)
 }
 
+/** A closed line a border runs along: the frame's rounded rectangle, or one of the element's outlines. */
+private interface Round {
+    val len: Float
+    fun at(s0: Float, o: FloatArray)
+}
+
+private class Traced(val l: Contour) : Round {
+    override val len = l.len
+    override fun at(s0: Float, o: FloatArray) = l.at(s0, o)
+    val path = Path().also { l.addTo(it) }
+}
+
+/** The borders that can also run along the element's outline ("Follows"). */
+private val FOLLOWERS = BorderSets.PATTERNS.map { it.key }.toSet() - setOf("GLOW", "BRACKETS")
+
+/** The border along the element's own outlines, outside them. */
+private fun Gx.followBorder(c: Canvas, p: Paint, key: String, r: Float, line: Float, amp: Float, ext: Float, pitch: Float, motion: Int, colorful: Boolean, c1: Int, c2: Int) {
+    val n = content(c, null, 0f)
+    try {
+        val stamps = key in STAMP_BORDERS; val step = r * 2.2f + (if (stamps) p("stagger") * r else 0f)
+        val clip = c.save()
+        if (i("where") > 0) c.clipPath(sidesPath(RectF(bounds).apply { inset(-width() * 0.2f - ext, -height() * 0.2f - ext) }, i("where")))
+        for (k in 0 until if (stamps) i("rows").coerceIn(1, 3) else 1) {
+            for (l in contours(ext + p("inset") * 0.08f * u + k * step, p("round") * 0.1f * u, i("holes") == 1)) {
+                if (l.len < pitch * 2.5f) continue
+                pattern(c, p, key, bounds, Traced(l), r, line, amp, ext, pitch, motion, colorful, c1, c2, k * 0.5f)
+            }
+        }
+        c.restoreToCount(clip)
+    } finally { endBlend(c, n) }
+}
+
 /** A rounded rectangle walked clockwise by arc length: position and unit tangent. */
-private class Per(val x0: Float, val y0: Float, val x1: Float, val y1: Float, r0: Float) {
+private class Per(val x0: Float, val y0: Float, val x1: Float, val y1: Float, r0: Float) : Round {
     val r = r0.coerceIn(0f, max(0f, min(x1 - x0, y1 - y0) / 2f))
     private val sw = x1 - x0 - 2f * r
     private val sh = y1 - y0 - 2f * r
     private val arc = PIF * r / 2f
-    val len = 2f * sw + 2f * sh + 4f * arc
+    override val len = 2f * sw + 2f * sh + 4f * arc
 
     /** Fills [o] with x, y, tx, ty at arc length [s0] (wraps). The inward normal is (−ty, tx). */
-    fun at(s0: Float, o: FloatArray) {
+    override fun at(s0: Float, o: FloatArray) {
         var s = s0 % len
         if (s < 0f) s += len
         for (k in 0 until 8) {
@@ -223,6 +259,7 @@ private fun Gx.drawBorder(c: Canvas, p: Paint, key: String) {
     // room for units moved off the middle line
     if (stamps) ext += p("stagger") * r * 0.5f
     if (key == "CHECKER") ext = pitch * i("checks") / 2f
+    if (key in FOLLOWERS && i("follow") == 1) { followBorder(c, p, key, r, line, amp, ext, pitch, motion, colorful, c1, c2); return }
     val rect = RectF(fr0.left + insetPx + ext, fr0.top + insetPx + ext, fr0.right - insetPx - ext, fr0.bottom - insetPx - ext)
     if (rect.width() < r * 4f || rect.height() < r * 4f) { drawElement(c, null, 0f); return }
     val rr = max(p("round") * 0.25f * minD, ext)
@@ -245,17 +282,19 @@ private fun Gx.drawBorder(c: Canvas, p: Paint, key: String) {
 }
 
 private fun Gx.pattern(
-    c: Canvas, p: Paint, key: String, rect: RectF, per: Per, r: Float, line: Float, amp: Float, ext: Float, pitch: Float,
+    c: Canvas, p: Paint, key: String, rect: RectF, per: Round, r: Float, line: Float, amp: Float, ext: Float, pitch: Float,
     motion: Int, colorful: Boolean, c1: Int, c2: Int, phase: Float = 0f,
 ) {
-    if (key == "BRACKETS") { brackets(c, p, rect, per.r, r, line * 1.4f, motion, colorful, c1, c2); return }
+    if (key == "BRACKETS") { brackets(c, p, rect, (per as Per).r, r, line * 1.4f, motion, colorful, c1, c2); return }
+    if (key == "NEON" && per is Traced) { neon(c, p, rect, per.path, r, motion, colorful, c1, c2); return }
     if (key == "NEON") {
+        per as Per
         for (k in 0 until i("tubes")) {
             val step = k * r * 3.2f
             val inner = RectF(rect.left + step, rect.top + step, rect.right - step, rect.bottom - step)
             if (inner.width() < r * 4f || inner.height() < r * 4f) break
             val swap = k % 2 == 1
-            neon(c, p, inner, max(0f, per.r - step), r, motion, colorful, if (swap) c2 else c1, if (swap) c1 else c2)
+            neon(c, p, inner, Path().apply { val q = max(0f, per.r - step); addRoundRect(inner, q, q, Path.Direction.CW) }, r, motion, colorful, if (swap) c2 else c1, if (swap) c1 else c2)
         }
         return
     }
@@ -355,7 +394,7 @@ private fun Gx.pattern(
 
     if (key == "FILM") {
         stroke(p, fade(c1, if (motion == 2) 0.35f + 0.65f * pulse(sp) else 1f), ext * 2f)
-        c.drawRoundRect(rect, per.r, per.r, p)
+        if (per is Per) c.drawRoundRect(rect, per.r, per.r, p) else c.drawPath((per as Traced).path, p)
     }
     val shape = if (key in STAMP_BORDERS) i("shape") else 0
     val stamps = key in STAMP_BORDERS
@@ -556,23 +595,23 @@ private fun Gx.glow(c: Canvas, p: Paint, base: RectF, r: Float, motion: Int, col
     p.shader = null
 }
 
-private fun Gx.neon(c: Canvas, p: Paint, rect: RectF, rr: Float, r: Float, motion: Int, colorful: Boolean, c1: Int, c2: Int) {
+private fun Gx.neon(c: Canvas, p: Paint, rect: RectF, line: Path, r: Float, motion: Int, colorful: Boolean, c1: Int, c2: Int) {
     val f = flicker(motion)
     val cols = sweepColors(motion, colorful, c1, c2)
     val sh: Shader? = cols?.let { sweep(rect, it, if (motion == 1 || motion == 4) sp else 0) }
     // a halo of the accent color, then the tube, then its hot core
-    stroke(p, c2, r * 3f); p.alpha = (A(c2) * 0.12f * f).toInt().coerceIn(0, 255); c.drawRoundRect(rect, rr, rr, p)
+    stroke(p, c2, r * 3f); p.alpha = (A(c2) * 0.12f * f).toInt().coerceIn(0, 255); c.drawPath(line, p)
     val layers = floatArrayOf(1.9f, 1.3f, 0.85f)
     val alphas = floatArrayOf(0.18f, 0.35f, 0.7f)
     for (k in layers.indices) {
         stroke(p, c1, r * layers[k])
         if (sh != null) p.shader = sh
         p.alpha = (A(c1) * alphas[k] * f).toInt().coerceIn(0, 255)
-        c.drawRoundRect(rect, rr, rr, p)
+        c.drawPath(line, p)
     }
     p.shader = null
     stroke(p, mix(c1, -1, 0.8f), r * 0.32f); p.alpha = (255 * f).toInt().coerceIn(0, 255)
-    c.drawRoundRect(rect, rr, rr, p)
+    c.drawPath(line, p)
 }
 
 private fun Gx.brackets(c: Canvas, p: Paint, rect: RectF, rr: Float, r: Float, line: Float, motion: Int, colorful: Boolean, c1: Int, c2: Int) {

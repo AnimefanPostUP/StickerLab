@@ -129,7 +129,7 @@ private fun FxSettings(fx: Effect, set: (Effect, Boolean) -> Unit, studio: ArtSt
     fun now() = ArtTree.all(studio.doc.nodes).flatMap { it.fx }.firstOrNull { it.id == fx.id } ?: fx
     if (spec.text != null) {
         var text by remember(fx.id) { mutableStateOf(fx.text) }
-        OutlinedTextField(text, { text = it; set(fx.copy(text = it), true) }, label = { Text("Text") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(text, { text = it; set(fx.copy(text = it), true) }, label = { Text("Text") }, singleLine = true, keyboardOptions = com.subspace.stickerlab.ui.common.submitOptions(), keyboardActions = com.subspace.stickerlab.ui.common.submitActions(), modifier = Modifier.fillMaxWidth())
         LaunchedEffect(text) { kotlinx.coroutines.delay(800); studio.commit() }
     }
     spec.params.filter { p -> p.visible?.invoke { k -> fx.p(k) } != false }.forEach { p ->

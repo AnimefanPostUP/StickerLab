@@ -223,7 +223,7 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: Effect, linked: Boolean
         // whole numbers: one down / one up beside the value
         if (int && !horizontal) IntStep(-1) { ed.setParam(key, cur - 1f, false) }
         Text(
-            fmt(value, shownStep(step, s.step)) + if (linkedHere) "∿" else "", fontSize = if (compact) 10.sp else 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = textStyle,
+            com.subspace.stickerlab.ui.common.withOutput(path, value) { fmt(it, shownStep(step, s.step)) } + if (linkedHere) "∿" else "", fontSize = if (compact) 10.sp else 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = textStyle,
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
             color = when { bounded && (value < s.min || value > s.max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
             // only the value takes taps: tap: the property panel, double tap: reset, hold: type a number
@@ -432,7 +432,7 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: Effect, aLink
         val linkedHere = host?.linked(path) == true || host?.driven(path) == true
         if (isLinked) Icon(Icons.Filled.Link, "Linked", Modifier.size(11.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         else Text(
-            fmt(v, shownStep(if (s === a) stepA else stepB, s.step)) + if (linkedHere) "∿" else "", fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = TightText,
+            com.subspace.stickerlab.ui.common.withOutput(path, v) { fmt(it, shownStep(if (s === a) stepA else stepB, s.step)) } + if (linkedHere) "∿" else "", fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = TightText,
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
             color = when { v < s.min || v > s.max -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; v != s.def[0] -> primary; else -> MaterialTheme.colorScheme.onSurface },
             modifier = Modifier.combinedClickable(

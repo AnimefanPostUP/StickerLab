@@ -23,7 +23,9 @@
     `ElementHeader`, NodeEditorHeader, `TextureEditorHeader`.
   - **ViewButtons** float over a view: `TransformViewButtons` (preview, left), `previewViewButtons` (preview, right),
     `NodeViewButton` (node canvas), `BoneViewButtons`.
-  - Of a node's values, **Input** = also a setting of the effect; **Global** (globe) = listed in Library › Globals and can follow a variable.
+  - The **ElementNavbar** is the Element tab's SubNavbar: Transform, Order, Blending, the element's own parts, Anchor; tabs with nothing to set are left out; an effect's **Render anchor** (`RenderStep`) says at which step it draws: own picture, children, together.
+  - Of a node's values, **Input** = also a setting of the effect; **Pin** (before: Global value; in code `GlobalField`) = listed in Library › Globals.
+    A **Global** (before: variable; in code `GlobalVariable`) = a value of its own that pins can follow.
   - Element kinds: **Image** (before: Sticker), **Shape** (parametric), **Texture** (a drawing of its own). Projects still store the old
     names (`@SerialName`): never change those.
   - **EffectCard** is an effect in the list of the EffectMenu; the **MiniHierarchy** is the narrow one beside the bottom panel;
@@ -32,5 +34,5 @@
   - Nodes: **Effects**, **Motions** (before: … stack), **Grab write** / **Grab read** (Grab pass / texture), **Wire joint** (Joint).
 - A **HoverPanel** is a panel that slides in over the bottom of the screen
   (`ui/common/HoverPanel.kt`). The ones to pick effects, motions, particles and shapes from
-  (`addEffectOpen` / `addMotionOpen` in `EditorScreen.kt`, `ParticleAddPanel`, `ParticleShapePanel`,
+  (`addEffectOpen` / `addMotionOpen` in `EditorScreen.kt`, `ParticleAddPanel`, `PrefabAddPanel`, `ParticleShapePanel`,
   `ShapeBrowserPanel`) are called a **Selector HoverPanel**.

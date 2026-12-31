@@ -148,6 +148,8 @@ fun PreviewCanvas(
     onFrameRect: (Rect) -> Unit = {},
     /** Show the bones of the bone system (else hidden, also while editing). */
     showBones: Boolean = true,
+    /** How strongly the bones show; null = as the preview's setting has it. */
+    boneOpacity: Float? = null,
     /** Unlocked view: pinch to zoom, two fingers (or one, when nothing else uses the touch) to pan. */
     unlocked: Boolean = false,
     view: PreviewView = PreviewView(),
@@ -362,7 +364,7 @@ fun PreviewCanvas(
         )
         val box = overlay.box?.takeIf { boxOn && !eyedrop }
         // (bones hidden: cuts being drawn still show)
-        if (!eyedrop) drawOverlay((if (showBones) overlay else overlay.copy(boneSystem = overlay.boneSystem?.takeIf { it.cutting }?.copy(joints = emptyList(), bones = emptyList(), weights = null))).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing, prefs.boneOpacity, prefs.boneOthersOpacity)
+        if (!eyedrop) drawOverlay((if (showBones) overlay else overlay.copy(boneSystem = overlay.boneSystem?.takeIf { it.cutting }?.copy(joints = emptyList(), bones = emptyList(), weights = null))).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing, boneOpacity ?: prefs.boneOpacity, prefs.boneOthersOpacity)
         if (box != null) drawTransformBox(BoxOnScreen(box, r, size, density), accent)
         if (emitter != EmitterEdit.NONE && !eyedrop) overlay.emitter?.let { drawEmitter(EmitterOnScreen(it, emitter, r, density)) }
     }
@@ -453,6 +455,49 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
 }
 
 /**
+ * The net of the Grid physics under the bones, everything it does where it does it, in the colors of the sliders: lines, the firmer the
+ * thicker; an outer skin; at every point a dot, larger the further it falls behind, with a ring, wider the longer it swings; a glow
+ * around the bones it turns. What is being set stands out ([BoneMarks.netPart]).
+ */
+private fun DrawScope.drawNet(net: NetMark, marks: BoneMarks, pt: (Float, Float) -> Offset, accent: Color) {
+    val only = marks.netPart
+    val k = when { only != null || marks.mode == BoneMode.GRID -> 1f; marks.mode == BoneMode.WIRE -> 0.4f; else -> 0.6f }
+    fun seen(p: NetPart) = if (only == null) k else if (only == p) 1f else 0.18f
+    val black = Color.Black
+    // the bones first: the glow lies under the net
+    val glow = seen(NetPart.BONES)
+    for (b in marks.bones) {
+        val v = net.pull[b.id] ?: 0f
+        if (v <= 0.01f) continue
+        val p = pt(b.x1, b.y1); val q = pt(b.x2, b.y2); val wide = (14f + 26f * v).dp.toPx()
+        // (a light edge: it shows on any picture)
+        drawLine(Color.White.copy(alpha = 0.6f * glow), p, q, wide + 2.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(accent.copy(alpha = 0.6f * glow), p, q, wide, cap = StrokeCap.Round)
+    }
+    val solid = NetPart.SOLID.color!!; val edge = NetPart.EDGE.color!!
+    val pale = androidx.compose.ui.graphics.lerp(solid, Color.White, 0.6f)
+    for (i in net.hold.indices) {
+        val p = pt(net.lines[i * 4], net.lines[i * 4 + 1]); val q = pt(net.lines[i * 4 + 2], net.lines[i * 4 + 3])
+        val skin = net.skin[i]; val h = net.hold[i]
+        val a = seen(if (skin > 0f) NetPart.EDGE else NetPart.SOLID)
+        val wide = (if (skin > 0f) 1.2f + 3.2f * skin else 0.6f + 2.6f * h * h).dp.toPx()
+        drawLine(black.copy(alpha = 0.3f * a), p, q, wide + 1.dp.toPx())
+        drawLine((if (skin > 0f) edge else androidx.compose.ui.graphics.lerp(pale, solid, h)).copy(alpha = (if (skin > 0f) 0.95f else 0.5f + 0.5f * h) * a), p, q, wide)
+    }
+    val cell = net.step * (pt(1f, 0f) - pt(0f, 0f)).getDistance()
+    val dot = seen(NetPart.SQUISH); val ring = seen(NetPart.BOUNCE)
+    for (i in net.give.indices) {
+        val p = pt(net.points[i * 2], net.points[i * 2 + 1])
+        val r = net.give[i] * 0.24f * cell; val w = (0.02f + 0.16f * net.swing[i]) * cell
+        if (net.swing[i] > 0.02f) drawCircle(NetPart.BOUNCE.color!!.copy(alpha = 0.9f * ring), r + w / 2f, p, style = Stroke(w))
+        if (net.give[i] > 0.02f) {
+            if (only == NetPart.SQUISH) drawCircle(Color.White, r + 1.dp.toPx(), p)
+            drawCircle(NetPart.SQUISH.color!!.copy(alpha = dot), r, p)
+        }
+    }
+}
+
+/**
  * The bones. Bones mode: bones from thin and dotted (floppy) to thick (stiff), wavy the springier they are. Everywhere else
  * triangles from root to tip, outlined so they show on any color; Brush and Tune draw the line on top (it shows what is
  * edited there). Joints as rings (the selected one filled). A bit see-through while the bone tool is closed.
@@ -468,6 +513,7 @@ private fun DrawScope.drawBones(
     val faint = full * if (boneSystem.bones.any { it.selected }) others else 1f
     val triangles = !boneSystem.editing || boneSystem.mode != BoneMode.BONES
     val lines = !triangles || boneSystem.mode == BoneMode.BRUSH || boneSystem.mode == BoneMode.WIRE
+    boneSystem.net?.let { drawNet(it, boneSystem, pt, accent) }
     val boneColor = Color(0xFFFFB300)
     val stretchGreen = Color(0xFF00E676)
     val squishRed = Color(0xFFFF1744)
@@ -575,16 +621,6 @@ private fun DrawScope.drawBones(
         drawCircle(if (j.selected) accent.copy(alpha = a) else Color.White.copy(alpha = a), r, p)
         drawCircle(boneColor.copy(alpha = a), r, p, style = Stroke(2.dp.toPx()))
     }
-    // Grid physics: the net, the firmer the stronger; an outer skin in its own color
-    boneSystem.net?.let { net ->
-        val k = if (boneSystem.mode == BoneMode.GRID) 1f else 0.6f
-        for (i in net.hold.indices) {
-            val p = pt(net.lines[i * 4], net.lines[i * 4 + 1]); val q = pt(net.lines[i * 4 + 2], net.lines[i * 4 + 3])
-            val h = net.hold[i]; val wide = (0.8f + 1.2f * h).dp.toPx()
-            drawLine(Color.Black.copy(alpha = 0.3f * k), p, q, wide + 1.dp.toPx())
-            drawLine((if (net.skin[i]) Color(0xFFFF80AB) else Color(0xFF81D4FA)).copy(alpha = (0.45f + 0.5f * h) * k), p, q, wide)
-        }
-    }
     // Connect: the new bone being pulled from a joint
     boneSystem.link?.let { (a, b) ->
         val p = pt(a.first, a.second); val q = pt(b.first, b.second)
@@ -605,29 +641,49 @@ private fun DrawScope.drawBones(
         drawPath(path, Color.Black.copy(alpha = 0.55f), style = Stroke((if (area.selected) 5.5f else 4f).dp.toPx()))
         drawPath(path, col, style = Stroke((if (area.selected) 3.5f else 2f).dp.toPx()))
     }
+    // the picked area's outline: its points, the selected one with its two handles
+    for (m in boneSystem.curve.sortedBy { it.selected }) {
+        val p = pt(m.at.x, m.at.y); val r = (if (m.selected) 6.5f else 5f).dp.toPx()
+        if (m.selected) for (h in listOf(pt(m.at.inX, m.at.inY), pt(m.at.outX, m.at.outY))) {
+            drawLine(Color.Black.copy(alpha = 0.5f), p, h, 3.dp.toPx())
+            drawLine(PICKED, p, h, 1.5.dp.toPx())
+            drawCircle(Color.Black.copy(alpha = 0.5f), 6.5.dp.toPx(), h); drawCircle(PICKED, 5.dp.toPx(), h)
+        }
+        fun box(half: Float, c: Color) = drawRect(c, Offset(p.x - half, p.y - half), Size(2 * half, 2 * half))
+        // (a sharp corner is a square, a round one a dot)
+        val fill = if (m.selected) PICKED else Color.White
+        if (m.at.smooth) { drawCircle(Color.Black.copy(alpha = 0.6f), r + 1.5.dp.toPx(), p); drawCircle(fill, r, p) }
+        else { box(r + 1.5.dp.toPx(), Color.Black.copy(alpha = 0.6f)); box(r, fill) }
+    }
     fun open(line: List<Pair<Float, Float>>) = Path().apply { line.forEachIndexed { i, (x, y) -> pt(x, y).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
     // the cuts in the picture: strong while they are drawn, else a hint
     val strong = boneSystem.mode == BoneMode.SPLIT
     val dashes = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx()))
-    fun cut(line: List<Pair<Float, Float>>, picked: Boolean) {
+    fun cut(line: List<Pair<Float, Float>>, picked: Boolean, k: Float = if (strong) 1f else 0.6f) {
         val path = open(line)
-        val k = if (strong) 1f else 0.6f
         if (picked) drawPath(path, PICKED, style = Stroke(7.dp.toPx(), cap = StrokeCap.Round))
         drawPath(path, Color.Black.copy(alpha = 0.6f * k), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
         drawPath(path, Color(0xFFFF5252).copy(alpha = k), style = Stroke(2.dp.toPx(), pathEffect = dashes))
     }
     boneSystem.cuts.forEach { (line, picked) -> cut(line, picked) }
-    if (boneSystem.cutting) { if (boneSystem.lasso.size > 1) cut(boneSystem.lasso, false) }
+    if (boneSystem.cutting) { if (boneSystem.lasso.size > 1) cut(boneSystem.lasso, false, 1f) }
     else if (boneSystem.lasso.size > 1) {
         val path = closed(boneSystem.lasso)
         drawPath(path, (boneSystem.lassoColor?.let { Color(it) } ?: accent).copy(alpha = 0.25f))
         drawPath(path, Color.Black.copy(alpha = 0.5f), style = Stroke(3.5.dp.toPx()))
         drawPath(path, Color.White, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
     }
+    // the corners set so far: the first closes the line once there are three
+    if (boneSystem.lassoCorners) boneSystem.lasso.forEachIndexed { i, (x, y) ->
+        val p = pt(x, y); val closes = i == 0 && boneSystem.lasso.size >= 3
+        val r = (if (closes) 7.5f else 5f).dp.toPx()
+        drawCircle(Color.Black.copy(alpha = 0.6f), r + 1.5.dp.toPx(), p)
+        drawCircle(if (closes) Color(0xFF69F0AE) else Color.White, r, p)
+    }
     boneSystem.finger?.let { (x, y) ->
         val p = pt(x, y)
         val r = boneSystem.radius * (pt(1f, 0f).x - pt(0f, 0f).x)
-        val c = if (boneSystem.mode == BoneMode.CUT) Color(0xFFFF5252) else Color.White
+        val c = Color.White
         drawCircle(Color.Black.copy(alpha = 0.4f), r, p, style = Stroke(3.dp.toPx()))
         drawCircle(c, r, p, style = Stroke(1.5.dp.toPx()))
     }

@@ -96,17 +96,29 @@ object LabStore {
         return id
     }
 
-    fun duplicate(ctx: Context, id: String): String {
+    /** A copy of project [id] beside it, called [title] (null = "… (copy)"); returns its id. */
+    fun duplicate(ctx: Context, id: String, title: String? = null): String {
         val src = dir(ctx, id)
         val nid = "lab_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().take(4)
         val d = dir(ctx, nid)
         src.copyRecursively(d)
         File(d, EditHistory.UNDO).delete()
+        // (one being written just then)
+        d.listFiles { f -> f.name.endsWith(".tmp") }?.forEach { it.delete() }
+        com.subspace.stickerlab.anim.PreviewGifs.copied(src, d)
         val m = meta(d)
         val now = System.currentTimeMillis()
-        saveMeta(d, m.copy(title = if (m.title.isEmpty()) "Copy" else m.title + " (copy)", createdAt = now, changedAt = now))
+        saveMeta(d, m.copy(title = title ?: if (m.title.isEmpty()) "Copy" else m.title + " (copy)", createdAt = now, changedAt = now))
         return nid
     }
+
+    /** The first number no variant of project [title] has yet ("[title] 2", "[title] 3"…). */
+    fun freeSuffix(ctx: Context, title: String): String {
+        val names = list(ctx).mapTo(HashSet()) { meta(it).title }
+        return generateSequence(2) { it + 1 }.first { variantName(title, "$it") !in names }.toString()
+    }
+
+    fun variantName(title: String, suffix: String) = listOf(title.ifBlank { "Untitled" }, suffix.trim()).filter { it.isNotEmpty() }.joinToString(" ")
 
     /** Moves project [id] to the trash, where it stays for [TRASH_DAYS] days. */
     fun delete(ctx: Context, id: String) {
@@ -272,6 +284,17 @@ object LabStore {
         val name = "sticker_$n.png"
         SafeFile.write(File(d, name)) { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return Imported(name, title, gif?.sheet, gif?.seconds ?: 0f)
+    }
+
+    /** Picture [name] of project [from] in project [to] too: its name there (a new one unless the same picture is there already); null when it is gone. */
+    fun copyImage(from: File, name: String, to: File): String? {
+        val f = File(from, name).takeIf { it.isFile } ?: File(File(from, REMOVED), name).takeIf { it.isFile } ?: return null
+        val bytes = f.readBytes()
+        to.listFiles { x -> x.name.startsWith("sticker") && x.name.endsWith(".png") && x.length() == f.length() }?.firstOrNull { it.readBytes().contentEquals(bytes) }?.let { return it.name }
+        var n = 2
+        while (File(to, "sticker_$n.png").exists() || File(File(to, REMOVED), "sticker_$n.png").exists()) n++
+        SafeFile.write(File(to, "sticker_$n.png")) { it.write(bytes) }
+        return "sticker_$n.png"
     }
 
     /** An animated GIF packed into one picture: its frames in a grid ([sheet]), [seconds] long. */

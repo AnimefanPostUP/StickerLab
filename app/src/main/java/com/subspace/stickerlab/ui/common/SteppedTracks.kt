@@ -79,6 +79,36 @@ private fun pulses(n: Int) = SliderTrack { s, _, z, accent ->
     drawPath(p, accent.copy(alpha = 0.8f), style = Stroke(1.6f * density))
 }
 
+/** How many whole numbers apart the thin and the thick lines of a [timelineTrack] are with [px] per number ([least] = the closest thin lines may stand). */
+internal fun timelineLines(px: Float, least: Float): Pair<Int, Int> {
+    var fine = 5
+    while (fine * px < least) fine *= if (fine.toString().startsWith("5")) 2 else 5
+    return fine to fine * 2
+}
+
+/**
+ * Frames, or frames a second, over [range] as on a timeline: a stripe for each, every other one brighter,
+ * a line at every 5th and a thicker one at every 10th. Too many for that: at every 50th and 100th.
+ */
+fun timelineTrack(range: ClosedFloatingPointRange<Float>) = SliderTrack { s, _, _, accent ->
+    val from = range.start.roundToInt(); val to = range.endInclusive.roundToInt()
+    val px = s.width / (to - from).coerceAtLeast(1)
+    val (thin, thick) = timelineLines(px, 7f * density)
+    // (the stripes only where they can be told apart; else one for every thin line)
+    val per = if (px >= 1.5f * density) 1 else thin
+    drawRect(accent.copy(alpha = 0.14f), size = s)
+    for (k in from / per..to / per) if (k % 2 == 0) {
+        val a = ((k * per - from) * px).coerceIn(0f, s.width); val b = ((k * per + per - from) * px).coerceIn(0f, s.width)
+        drawRect(accent.copy(alpha = 0.38f), Offset(a, 0f), Size(b - a, s.height))
+    }
+    for (k in from / thin..to / thin) {
+        val x = (k * thin - from) * px
+        if (x <= 0f || x >= s.width) continue
+        val big = k * thin % thick == 0
+        drawLine(accent.copy(alpha = if (big) 1f else 0.9f), Offset(x, if (big) 0f else s.height * 0.3f), Offset(x, s.height), (if (big) 4f else 2.2f) * density)
+    }
+}
+
 /** Heights: a line up in stairs. */
 private fun stairLine(n: Int) = SliderTrack { s, _, _, accent ->
     drawRect(accent.copy(alpha = 0.10f), size = s)

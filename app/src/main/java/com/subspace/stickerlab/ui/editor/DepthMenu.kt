@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,24 +67,11 @@ fun DepthMenu(ui: EditorUi, vm: EditorViewModel) {
     val doc = ui.doc
     val cam = doc.camera
     val fov = if (cam.visible) cam.lensValue("fov") else 0f
-    if (fov <= 0f) {
-        Hint(
-            "Depth works through the camera's field of view (fake perspective): far elements look smaller and move " +
-                "less when the camera moves. It is off now.",
-        )
-        FilledTonalButton(
-            onClick = {
-                vm.edit { d -> d.updateElement(AnimDoc.CAMERA_ID) { it.copy(visible = true, lens = it.lens + ("fov" to 0.5f)) } }
-                vm.setCameraView(true)
-            },
-            modifier = Modifier.height(34.dp),
-        ) { Text("Turn on depth (field of view)", fontSize = 12.sp) }
-    }
-    listOf("fov", "spread", "focus").forEach { key ->
-        val spec = LensSpecs.param(key) ?: return@forEach
-        if (key != "fov" && fov <= 0f) return@forEach
-        if (key == "fov" && fov > 0f) DepthModeControls(doc, vm)
-        LensControl(spec, doc, vm)
+    DepthModeRow(doc, vm)
+    if (fov <= 0f) Hint("Depth: far elements look smaller and move less when the camera moves. Parallax: they keep their size and only move less. None: flat; what is set here is kept.")
+    else {
+        DepthModeControls(doc, vm)
+        listOf("spread", "focus").forEach { key -> LensSpecs.param(key)?.let { LensControl(it, doc, vm) } }
     }
     val sel = ui.selected?.takeIf { it.kind != ElementKind.CAMERA && !it.kind.folderLike }
     if (sel != null && fov > 0f) {

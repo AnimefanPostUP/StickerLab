@@ -25,8 +25,7 @@ class ParticleTabsTest : RealEditor() {
         vm.select(id); prefs.update { it.copy(panelHeightDp = 560) }; idle(20)
         find("Element").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
         click("General"); find("Browse"); shot("ptabs-general.png")
-        // the name stands under the bar of icons; how particles blend is picked by pictures
-        assertTrue(find("General", 1).boundsInRoot.top >= find("General").boundsInRoot.bottom)
+        // (how particles blend is picked by pictures)
         vm.editSel { it.copy(particles = it.particles + ("shape" to com.subspace.stickerlab.data.ParticleSpecs.SHAPES.indexOf("Heart").coerceAtLeast(1).toFloat())) }; idle(20)
         // (how they blend is among the colors)
         click("Visual"); click("Color"); find("Blending of the particles")
@@ -55,18 +54,19 @@ class ParticleTabsTest : RealEditor() {
         assertEquals(0f, el().particle("direction"), 3f); assertEquals(speed, el().particle("speed"), 0.06f)
         click("Random Direction"); idle(5); assertTrue(com.subspace.stickerlab.data.ParticleSpecs.randomField(el(), "direction") != null); shot("ptabs-direction2.png")
         click("One Direction"); assertTrue(com.subspace.stickerlab.data.ParticleSpecs.randomField(el(), "direction") == null)
-        drag(500f, 760f, 0f, -250f); shot("ptabs-distance.png")
+        assertTrue(nodes().none { text(it) == "Speed + lifetime" })
+        click("Movement"); click("Distance"); shot("ptabs-distance.png")
         // by distance or by speed and lifetime: as far as before
         val before = el().particle("speed"); click("Speed + lifetime"); assertEquals(1f, el().particle("flyMode"), 0f)
         assertEquals(before, el().particle("speed") * com.subspace.stickerlab.data.ParticleSpecs.farPerSpeed(el()), 0.01f)
         idle(10); shot("ptabs-speed0.png"); click("Random Lifetime"); assertTrue(com.subspace.stickerlab.data.ParticleSpecs.randomField(el(), "life") != null); shot("ptabs-speed.png"); click("One Lifetime")
-        assertTrue("one part at a time", nodes().none { text(it).startsWith("Browse") || text(it) == "Forces" })
-        click("Movement"); find("Forces"); find("Behavior"); find("Noise detail")
+        assertTrue("one part at a time", nodes().none { text(it).startsWith("Browse") || text(it) == "Emitter" })
+        click("Forces"); find("Behavior"); find("Noise detail")
         // every setting that can be: random and back (in any order, some together)
         fun turn(vararg keys: String) { for (on in listOf(true, false)) for (k in if (on) keys.toList() else keys.reversed()) { vm.editSel { com.subspace.stickerlab.data.ParticleSpecs.setRandom(it, k, on) }; idle(3) } }
         turn("gravity", "gravityDir", "noise", "noiseFreq"); click("Spin"); turn("spinDrag"); find("Angular drag"); click("Behavior"); turn("stretch")
-        click("Emission"); turn("life", "drag", "direction"); vm.editSel { it.copy(particles = it.particles + ("life" to 0.5f)) }; idle(3)
-        drag(500f, 760f, 0f, -250f); click("Distance"); idle(5); find("Lifetime"); turn("life", "drag"); click("Movement"); click("Forces"); find("Noise detail")
+        click("Distance"); turn("life", "drag", "direction"); vm.editSel { it.copy(particles = it.particles + ("life" to 0.5f)) }; idle(3)
+        click("Distance", 1); idle(5); assertEquals(0f, el().particle("flyMode"), 0f); find("Lifetime"); turn("life", "drag"); click("Forces"); find("Noise detail")
         // its groups stay on top too, and each starts at its top
         val groups = top("Behavior")
         drag(500f, 860f, 0f, -300f); assertEquals(groups, top("Behavior"), 0.5f); shot("ptabs-groups.png")

@@ -49,6 +49,39 @@ class SampleReachTest {
             }
     }
 
+    /** An image larger than the frame, pushed about: what is past the edge comes in, however weak the push, in the frame and by the camera. */
+    private fun bigHoles(fx: Effect, t: Float): Int {
+        val pic = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(-0x10000) }
+        val el = Element(id = "i", kind = ElementKind.IMAGE, image = "x.png", transform = Transform(x = 0.5f, y = 0.5f, size = 1.6f), mods = listOf(fx))
+        val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        FrameRenderer(n, allowGpu = false).render(ImageSource { PreparedImage(pic, null) }, AnimDoc(version = Migration.VERSION, elements = listOf(el)), t, out, cameraView = true)
+        val p = IntArray(n * n); out.getPixels(p, 0, n, 0, 0, n, n)
+        return p.count { it ushr 24 < 250 }
+    }
+
+    @Test fun wavesAndPatternsPushThePictureInFromPastTheFrame() {
+        val sets = listOf(EffectType.WAVE to mapOf("amount" to 0.15f), EffectType.WAVE to mapOf("amount" to 1f), EffectType.WAVE to mapOf("amount" to 0.6f, "second" to 1f)) +
+            (0..6).map { EffectType.DISPLACE to mapOf("pattern" to it.toFloat()) } +
+            listOf(mapOf("amount" to 0.15f), mapOf("amount" to 1f, "detail" to 1f, "split" to 1f), mapOf("amount" to 1f, "push" to 2f)).map { EffectType.DISPLACE to it }
+        val bad = ArrayList<String>()
+        for ((type, params) in sets) for (t in listOf(0f, 0.3f)) {
+            val fx = Effect.create(type).let { it.copy(params = it.params + params) }
+            val image = bigHoles(fx, t); val wallpaper = holes(wall, fx, false, t); val camera = holes(wall, fx, true, t)
+            if (image > 0 || wallpaper > 0.001f || camera > 0.001f) bad += "$type $params at $t: image $image px, wallpaper $wallpaper, camera $camera"
+        }
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
+    }
+
+    @Test fun theOtherDistortionsToo() {
+        val left = EffectType.entries.filter { EffectSpecs.spec(it).group == EffectGroup.DISTORT || GenFx.kernel(it) is GenK.Warp && EffectSpecs.spec(it).group != EffectGroup.TRANSITION }
+            .mapNotNull { type -> listOf(0f, 0.27f, 0.6f).maxOf { bigHoles(Effect.create(type), it) }.takeIf { it > 0 }?.let { "$type ${it * 100f / (n * n)}" } }
+        println("ZZ big image, empty: " + left.joinToString())
+        // (others make their gaps themselves, or move the picture further than it sticks out)
+        val whole = setOf("FISHEYE", "TWIRL", "RIPPLE", "WAVE", "DISPLACE", "HEAT_HAZE", "ROLLING_SHUTTER", "GLITCH", "PERSPECTIVE", "JELLO", "TAFFY", "FUNHOUSE", "SQUASH_WAVE", "WAVING_FLAG",
+            "LIQUID_WOBBLE", "LINE_BOIL", "SPIRAL_WARP", "PINCH_PULSE", "RIBBON_TWIST", "SEASICK_SWAY", "STANDING_WAVE", "RUBBER_SHEET", "ANAMORPHIC_SQUEEZE")
+        assertTrue(left.joinToString(), left.none { it.substringBefore(' ') in whole })
+    }
+
     /** Every distorting effect over the wallpaper: what is left empty (transitions aside). */
     @Test fun allDistortions() {
         val bad = ArrayList<String>()

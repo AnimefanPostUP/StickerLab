@@ -22,6 +22,8 @@ enum class ClipKind(val label: String) {
     CURVE("Speed curves"),
     /** A value's curve over time ([ValueDriver]). */
     VALUE_CURVE("Value curves"),
+    /** Whole elements with their content ([ElementClips]). */
+    ELEMENT("Elements"),
 }
 
 /**
@@ -60,6 +62,10 @@ data class ClipEntry(
     val particleLayers: List<ParticleLayer> = emptyList(),
     /** LINK: the link with its settings (target is replaced when pasted). */
     val link: PropLink? = null,
+    /** ELEMENT: the elements with what is in them, the anchors on them and the links among them. */
+    val elements: List<Element> = emptyList(),
+    val anchors: List<Anchor> = emptyList(),
+    val links: List<PropLink> = emptyList(),
     val time: Long = System.currentTimeMillis(),
 )
 

@@ -22,7 +22,7 @@ object Links {
     private fun applyOne(d: AnimDoc, l: PropLink): AnimDoc = when (l.kind) {
         LinkKind.VALUE -> {
             val src = Props.number(d, l.source)
-            if (src == null) d else Props.setNumber(d, l.target, mapValue(d, l, src))
+            if (src == null) d else Props.setNumber(d, l.target, d.wholeAt(l.target, mapValue(d, l, src)))
         }
         LinkKind.COLOR -> Props.color(d, l.source)?.let { Props.setColor(d, l.target, it) } ?: d
         LinkKind.TEXT -> Props.text(d, l.source)?.let { Props.setText(d, l.target, it) } ?: d
@@ -64,7 +64,7 @@ object Links {
         LinkKind.PARTICLES -> {
             val s = d.element(Props.elementOf(l.source)); val te = Props.elementOf(l.target)
             if (s == null || te == null) d
-            else d.updateElement(te) { it.copy(particles = s.particles, particleColors = s.particleColors, particleSprite = s.particleSprite, particleLayers = s.particleLayers) }
+            else d.updateElement(te) { it.copy(particles = s.particles, particleColors = s.particleColors, particleSprite = s.particleSprite, particleEmitter = s.particleEmitter, particleLayers = s.particleLayers) }
         }
     }
 

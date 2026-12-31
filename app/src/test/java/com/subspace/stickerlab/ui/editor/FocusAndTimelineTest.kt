@@ -37,7 +37,9 @@ class FocusAndTimelineTest : RealEditor() {
         nodes().first { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "How far the jump buttons go" }.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!(); idle(10) ; inMenu { click("10 frames") }; click("Jump back: 10 frames"); assertEquals((4 - 10).mod(n), vm.index.value)
         // the settings: all groups folded at once, the preview's background among them
         click("Settings"); idle(20); click("Fold all settings"); idle(10); find("Preview background"); shot("settings-folded.png")
-        assertTrue(nodes().none { text(it).startsWith("Tools on the sides") && !it.boundsInRoot.isEmpty })
-        click("Unfold all settings"); find("Tools on the sides")
+        assertTrue(nodes().none { text(it).startsWith("Tools on the sides") })
+        click("Unfold all settings"); idle(10)
+        // (it may be further down than the panel shows)
+        assertTrue(nodes().any { text(it).startsWith("Tools on the sides") })
     }
 }

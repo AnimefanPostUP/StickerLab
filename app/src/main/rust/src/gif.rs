@@ -24,6 +24,40 @@ pub fn encode_frame(argb: &mut [i32], width: usize, height: usize, o: &Options, 
     add_frame(out, width, height, &indices, &palette, transparent, o.delay_cs);
 }
 
+/// Every pixel solid or empty by the thresholds of a square `tile`, as AlphaDots.apply.
+pub fn alpha_dots(px: &mut [i32], w: usize, tile: &[i32]) {
+    const MARGIN: u8 = 8;
+    let n = (tile.len() as f64).sqrt().round() as usize;
+    if n == 0 || w == 0 {
+        return;
+    }
+    let h = px.len() / w;
+    let alpha: Vec<u8> = px.iter().map(|&c| ((c as u32) >> 24) as u8).collect();
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            let a = alpha[i];
+            if a == 255 {
+                continue;
+            }
+            if a == 0 {
+                px[i] = 0;
+                continue;
+            }
+            let (mut lo, mut hi) = (255u8, 0u8);
+            for v in y.saturating_sub(1)..=(y + 1).min(h - 1) {
+                for &b in &alpha[v * w + x.saturating_sub(1)..=v * w + (x + 1).min(w - 1)] {
+                    lo = lo.min(b);
+                    hi = hi.max(b);
+                }
+            }
+            let rim = lo < MARGIN && hi > 255 - MARGIN;
+            let t = if rim { 128 } else { tile[y % n * n + x % n] };
+            px[i] = if a as i32 >= t { (0xFFu32 << 24) as i32 | (px[i] & 0xFFFFFF) } else { 0 };
+        }
+    }
+}
+
 /// (indices, palette, transparent index or -1), as Quantizer.quantize (inPlace).
 fn quantize(rgb: &mut [i32], width: usize, max_colors: i32, transparent: bool, matte: i32, dither: bool) -> (Vec<u8>, Vec<i32>, i32) {
     let n = rgb.len();
@@ -456,4 +490,23 @@ impl<'a> Lzw<'a> {
         }
         self.flush_block();
     }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The same picture, tile and sum as AlphaDotsTest.nativeCoreMatches (Kotlin).
+    #[test]
+    fn alpha_dots_as_kotlin() {
+        let w = 97usize;
+        let mut px: Vec<i32> = (0..w * 61).map(|i| {
+            let (x, y) = (i % w, i / w);
+            let a = if x < 20 { 0 } else if x == 20 { 140 } else if x < 40 { 255 } else { (x * 3 + y * 2) % 256 };
+            ((a as u32) << 24) as i32 | (i as i32 * 37 & 0xFFFFFF)
+        }).collect();
+        let tile: Vec<i32> = (0..49).map(|i| 8 + i * 29 % 49 * 5).collect();
+        super::alpha_dots(&mut px, w, &tile);
+        let sum = px.iter().fold(7i32, |s, &c| s.wrapping_mul(31).wrapping_add(c));
+        assert_eq!(sum, SUM);
+    }
+    const SUM: i32 = 1468270265;
 }

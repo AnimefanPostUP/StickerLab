@@ -21,7 +21,7 @@ object ExtraSpecs {
         ParamSpec(key, label, 0f, o.size - 1f, 0f, ParamKind.CHOICE, o.toList(), visible = on, menu = o.size > 4)
     private fun b(key: String, label: String, on: On? = null) = ParamSpec(key, label, 0f, 1f, 0f, ParamKind.BOOL, visible = on)
     /** Any particle shape; option 0 = [none]. */
-    private fun shape(key: String, label: String, none: String, on: On? = null) = ParamSpec(key, label, 0f, 0f, 0f, ParamKind.CHOICE, listOf(none), visible = on, pick = ParamPick.SHAPE)
+    private fun shape(key: String, label: String, none: String, on: On? = null) = ParamSpec(key, label, 0f, 0f, 0f, ParamKind.CHOICE, listOf(none), visible = on, pick = ParamPick.SHAPE, wide = true)
     private fun col(key: String, label: String, v: Long) = ColorSpec(key, label, v.toInt())
     private fun over(key: String, v: Float = 0f): On = { k -> k(key) > v }
     private fun isOne(key: String, vararg of: Int): On = { k -> Math.round(k(key)) in of }
@@ -31,7 +31,7 @@ object ExtraSpecs {
     private val params: Map<EffectType, List<ParamSpec>> = mapOf(
         // ---- edges and light
         OUTLINE to listOf(
-            ch("place", "Line lies", "Outside", "On the edge", "Inside"), f("space", "Gap to the shape", 0f, 1f, 0f, TrackHint.WIDTH),
+            s("pulse", "Breathes", TrackHint.HEIGHT), n("pulses", "Breaths / loop", 1, 8, 2, over("pulse")), ch("place", "Line lies", "Outside", "On the edge", "Inside"), f("space", "Gap to the shape", 0f, 1f, 0f, TrackHint.WIDTH),
             ch("corner", "Corners", "Round", "Square", "Cut"), n("lines", "Lines", 1, 4, 1), f("between", "Space between lines", 0f, 1f, 0.3f, TrackHint.WIDTH, on = over("lines", 1f)),
             s("uneven", "Thick to thin (brush)", TrackHint.WIDTH), ang("nib", "Brush angle", 45f, over("uneven")), s("wobble", "Wobbly line", TrackHint.NOISE),
             n("cuts", "Cut into pieces", 0, 60, 0), f("cutGap", "Gap between pieces", 0.05f, 0.9f, 0.4f, TrackHint.WIDTH, on = over("cuts")), f("slant", "Slanted cuts (rope)", -2f, 2f, 0f, TrackHint.ANGLE, on = over("cuts")),
@@ -197,7 +197,18 @@ object ExtraSpecs {
     )
 
     /** The label of the pick of another element for [m]; null = it has no use for one now. */
-    fun link(m: Effect): String? = links[m.type]?.takeIf { m.type != LIGHTNING || m.i("path") == 5 }
+    fun link(m: Effect): String? = links[m.type]?.takeIf { m.type != LIGHTNING || m.i("path") == 5 } ?: (if (ParamPick.byElement(m)) "The shape is" else null) ?: simulated(m)
+
+    /** As [link], for the effects worked out from one moment to the next (ext/SimFx.kt). */
+    private fun simulated(m: Effect): String? {
+        val moved = m.i(com.subspace.stickerlab.anim.Movers.REACT) == com.subspace.stickerlab.anim.Movers.CHOSEN && com.subspace.stickerlab.anim.Movers.used(m.copy(on = true))
+        return when {
+            Grabs.bendsChosen(m) -> if (moved) "Bends and is moved by" else "Bends"
+            com.subspace.stickerlab.anim.Moments.watches(m) -> if (m.i(com.subspace.stickerlab.anim.Moments.OF) == com.subspace.stickerlab.anim.Moments.CHOSEN) "Watches" else null
+            moved -> "Moved by"
+            else -> null
+        }
+    }
 
     val types: Set<EffectType> get() = params.keys
 

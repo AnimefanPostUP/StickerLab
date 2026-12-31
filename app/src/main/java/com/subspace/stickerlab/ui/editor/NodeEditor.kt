@@ -84,6 +84,7 @@ import com.subspace.stickerlab.anim.Implicit
 import com.subspace.stickerlab.anim.Sock
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.Props
+import com.subspace.stickerlab.data.stepOf
 import com.subspace.stickerlab.ui.common.navTab
 import com.subspace.stickerlab.ui.common.HueRow
 import androidx.compose.foundation.rememberScrollState
@@ -197,7 +198,15 @@ internal class NodeEd(
 ) {
     fun graph() = mod().graph ?: NodeDefaults.graph
     fun prop(node: String, key: String) = NodePlans.prop(mod(), node, key)
-    fun setParam(key: String, v: Float, live: Boolean) = change(live) { m, g -> m.copy(graph = g, params = m.params + (key to v)) }
+    /** [live]: dragged, in the steps set for it, if any. */
+    fun setParam(key: String, v: Float, live: Boolean) {
+        val path = Props.modParam(elId, mod().id, key)
+        val x = if (!live) v else doc.stepOf(path)?.let { step ->
+            val r = doc.ranges.lastOrNull { it.path == path }
+            com.subspace.stickerlab.data.Steps.fit(v, step, false, r?.min ?: -Float.MAX_VALUE, r?.max ?: Float.MAX_VALUE)
+        } ?: v
+        change(live) { m, g -> m.copy(graph = g, params = m.params + (key to x)) }
+    }
     fun setColor(key: String, v: Int, live: Boolean) = change(live) { m, g -> m.copy(graph = g, colors = m.colors + (key to v)) }
     fun setGraph(live: Boolean, f: (NodeGraph) -> NodeGraph) = change(live) { m, g -> m.copy(graph = f(g)) }
 }
@@ -1659,7 +1668,7 @@ internal fun RenameDialog(name: String, title: String = "Rename group", hint: St
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { onDone(null) },
         title = { Text(title, fontSize = 16.sp) },
-        text = { com.subspace.stickerlab.ui.common.SelectAllField(text, { text = it }, open = true, label = { Text("Name") }, supportingText = hint?.let { { Text(it) } }) },
+        text = { com.subspace.stickerlab.ui.common.SelectAllField(text, { text = it }, open = true, onSubmit = { onDone(text) }, label = { Text("Name") }, supportingText = hint?.let { { Text(it) } }) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { onDone(text) }) { Text("OK") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
     )
@@ -1707,7 +1716,7 @@ internal fun SaveNodesDialog(onSave: (String) -> Unit, onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Saved under Prefabs › Node effects: the graph with all its values. Use it on any element.", fontSize = 12.sp)
-                OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
+                OutlinedTextField(name, { name = it }, singleLine = true, keyboardOptions = com.subspace.stickerlab.ui.common.submitOptions(), keyboardActions = com.subspace.stickerlab.ui.common.submitActions({ if (name.isNotBlank()) onSave(name) }), label = { Text("Name") })
             }
         },
         confirmButton = { androidx.compose.material3.TextButton(enabled = name.isNotBlank(), onClick = { onSave(name) }) { Text("Save") } },

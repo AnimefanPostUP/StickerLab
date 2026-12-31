@@ -12,6 +12,16 @@ enum class ParamPick {
     companion object {
         const val BASE = 100
 
+        /** From this number on a picked shape is not a particle shape but the outline of trail texture (number - [TRAILS]). */
+        const val TRAILS = 10_000
+        /** As a shape: the outline of another element ([Effect.cutElement]). */
+        const val ELEMENT = 900_000
+        /** The value of a choice at [ELEMENT]. */
+        const val ELEMENT_VALUE = (BASE + ELEMENT).toFloat()
+
+        /** Whether one of [m]'s shapes is another element's outline. */
+        fun byElement(m: Effect) = m.params.any { it.value == ELEMENT_VALUE }
+
         /** The number picked with value [v] of a choice; null = one of its own options. */
         fun of(v: Float): Int? = Math.round(v).takeIf { it >= BASE }?.let { it - BASE }
     }
@@ -59,7 +69,24 @@ object ShapePicks {
 
     /** The shape setting of a pattern whose dots can be a particle shape; [where] = when it has dots. */
     fun dots(where: (key: (String) -> Float) -> Boolean) =
-        listOf(ParamSpec("dotShape", "Dot shape", 0f, 0f, 0f, ParamKind.CHOICE, listOf("Its own"), visible = where, pick = ParamPick.SHAPE))
+        listOf(ParamSpec("dotShape", "Shape", 0f, 0f, 0f, ParamKind.CHOICE, listOf("Its own"), visible = where, pick = ParamPick.SHAPE, wide = true))
+
+    /** Keys of how far apart the cells of a pattern are, across and down, and of how big the shapes in them are: each on its own. */
+    const val GRID_X = "gridX"
+    const val GRID_Y = "gridY"
+    const val SHAPE_SIZE = "shapeSize"
+
+    /** The settings of a pattern's grid, up to [most] times as wide or as narrow as it is; the shapes in it stay as they are. */
+    fun grid(most: Float = 3f, where: ((key: (String) -> Float) -> Boolean)? = null) = listOf(
+        ParamSpec(GRID_X, "Grid width", 1f / most, most, 1f, track = TrackHint.WIDTH, format = "×%.2f", visible = where),
+        ParamSpec(GRID_Y, "Grid height", 1f / most, most, 1f, track = TrackHint.HEIGHT, format = "×%.2f", visible = where),
+    )
+
+    fun size(where: ((key: (String) -> Float) -> Boolean)? = null) =
+        ParamSpec(SHAPE_SIZE, "Shape size", 0.1f, 2.5f, 1f, track = TrackHint.WIDTH, format = "×%.2f", visible = where)
+
+    /** Shapes that are not drawn where another element is at hand (text), or that already use one for something else. */
+    private val NO_ELEMENT = types("TEXT_SPARKLE WEATHER")
 
     private fun types(s: String) = s.split(' ').map { EffectType.valueOf(it) }.toSet()
 
@@ -93,7 +120,7 @@ object ShapePicks {
                 require(key == SHAPE_KEY) { "${s.type} has no $key" }
                 ps = ps + ParamSpec(SHAPE_KEY, "Shape", 0f, 0f, 0f, ParamKind.CHOICE, listOf(if (mark == "star") "Star" else "Heart"))
             }
-            ps = ps.map { if (it.key == key) it.copy(pick = ParamPick.SHAPE) else it }
+            ps = ps.map { if (it.key == key) it.copy(pick = ParamPick.SHAPE, wide = s.type !in NO_ELEMENT) else it }
             val via = ps.first { it.key == key }.options.indexOfFirst { it.contains(mark, ignoreCase = true) }
             require(via >= 0) { "${s.type} has no $mark" }
             picks[s.type] = Pick(key, mark, via)

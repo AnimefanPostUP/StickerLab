@@ -35,9 +35,11 @@ object FrameReuse {
             // (the camera's depth effects: every element's depth goes by how many there are)
             if (DepthFx.wanted(d.camera.mods)) return null
             if (Buffers.used(d)) return null
-        if ((d.elements + d.camera).any { Grabs.read(it.mods).isNotEmpty() || DepthPicture.readsScene(it.mods) }) return null
+        if ((d.elements + d.camera).any { Grabs.read(it.mods).isNotEmpty() || DepthPicture.readsScene(it.mods) || Moments.watchesScene(it.mods) }) return null
         }
         val changed = changed(a, b) ?: return null
+        // effects over children reach further than the one they are on
+        if (com.subspace.stickerlab.data.RenderSteps.used(a) || com.subspace.stickerlab.data.RenderSteps.used(b)) return null
         for (d in listOf(a, b)) for (id in changed) d.element(id)?.let { if (!plain(it)) return null }
         // the element the camera takes as zero depth moves how all others are seen
         if (listOf(a, b).any { it.camera.zeroAt in changed }) return null
@@ -69,7 +71,7 @@ object FrameReuse {
     /** [d] without the elements [ids] and their curves, and without what is only for the editor. */
     private fun without(d: AnimDoc, ids: Set<String>) = d.copy(
         elements = d.elements.filter { it.id !in ids }, drivers = d.drivers.filter { Props.elementOf(it.path) !in ids },
-        output = OutputSettings(frames = d.output.frames), ranges = emptyList(), freeSlides = emptyList(), markers = emptyList(), globals = emptyList(),
+        output = OutputSettings(frames = d.output.frames), ranges = emptyList(), freeSlides = emptyList(), steps = emptyList(), menuParts = emptyMap(), wholes = d.wholes.filter { p -> d.drivers.any { it.path == p } || d.links.any { it.target == p } }, markers = emptyList(), globals = emptyList(),
     )
 
     /** Drawn onto what is below it and nothing more: no container, nothing cut out of the frame or drawn after the camera. */

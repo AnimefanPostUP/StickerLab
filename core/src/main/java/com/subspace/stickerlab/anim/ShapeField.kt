@@ -33,7 +33,13 @@ object ShapeField {
     private val trails = ConcurrentHashMap<Int, FloatArray>()
 
     /** Shape [id]'s distances, -1..1 (below 0 inside), in shape radii. */
-    fun field(id: Int): FloatArray = (if (id in ParticleSpecs.SHAPES.indices) id else 0).let { k -> fields.getOrPut(k) { build(k) } }
+    fun field(id: Int): FloatArray = known(id).let { k -> fields.getOrPut(k) { build(k) } }
+
+    /** A particle shape, or an outline from elsewhere ([OwnShape.outline]). */
+    private fun known(id: Int) = if (id in ParticleSpecs.SHAPES.indices || id >= com.subspace.stickerlab.data.ParamPick.TRAILS) id else 0
+
+    /** Shape [id] is not used any more. */
+    internal fun forget(id: Int) { fields.remove(id); pictures.remove(id) }
 
     /** Distance of ([x], [y]) (y down) to the edge of the shape of [f] as big as a dot of radius [r]; below 0 inside. */
     fun sd(f: FloatArray, x: Float, y: Float, r: Float): Float {
@@ -92,7 +98,7 @@ object ShapeField {
     }
 
     /** Shape [id]'s distances as a picture: its alpha 0..1 = -1..1. */
-    private fun picture(id: Int): Bitmap = (if (id in ParticleSpecs.SHAPES.indices) id else 0).let { k ->
+    private fun picture(id: Int): Bitmap = known(id).let { k ->
         pictures.getOrPut(k) {
             val f = field(k)
             Bitmap.createBitmap(IntArray(f.size) { ((f[it] * 0.5f + 0.5f) * 255f + 0.5f).toInt().coerceIn(0, 255) shl 24 }, N, N, Bitmap.Config.ARGB_8888)

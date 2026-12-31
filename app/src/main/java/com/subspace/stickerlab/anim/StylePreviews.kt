@@ -181,8 +181,11 @@ object StylePreviews {
     /** The image of the Add motion menu: smaller than for effects (room to move). */
     fun motionBase(el: Element) = centered(el, 0.42f)
 
+    /** Effects that are the whole picture: shown without an image in front of them. */
+    fun ownGround(type: EffectType) = type == EffectType.BACKGROUND || type == EffectType.SHAPE_PATTERN || type == EffectType.LINE_PATTERN
+
     /** [base] with effect [type] (not a text effect). */
-    fun effectElement(base: Element, type: EffectType) = base.copy(
+    fun effectElement(base: Element, type: EffectType) = if (type != EffectType.BACKGROUND && ownGround(type)) Element(id = base.id, name = base.name, kind = ElementKind.BACKGROUND, mods = listOf(Effect.create(type))) else base.copy(
         mods = listOf(Effect.create(type)),
         motion = if (type in moving) hover else base.motion,
         boneSystem = if (type == EffectType.BEND) sampleBones else base.boneSystem,
@@ -236,7 +239,13 @@ object StylePreviews {
         return ImageCache({ img }) { el -> ceil(n * el.transform.size * 1.3f).toInt() }
     }
 
-    private fun renderEl(r: FrameRenderer, src: ImageSource, el: Element): List<Bitmap> = renderDoc(r, src, AnimDoc(version = 2, elements = listOf(el)))
+    private fun renderEl(r: FrameRenderer, src: ImageSource, el: Element): List<Bitmap> = renderDoc(r, src, AnimDoc(version = 2, elements = shown(el)))
+
+    /** [el] as it is shown for its effect: one that bends the scene behind an element gets [el] as that scene. */
+    private fun shown(el: Element): List<Element> {
+        val m = el.mods.firstOrNull { it.type == EffectType.SIM_LENS_BG } ?: return listOf(el)
+        return listOf(el.copy(id = "\u0001behind", mods = emptyList()), Element(id = el.id, name = el.name, kind = ElementKind.BACKGROUND, mods = listOf(m)))
+    }
 
     /** Motion [name] on [base] (one in depth as the camera shows it). */
     private fun renderMotion(r: FrameRenderer, src: ImageSource, base: Element, name: String): List<Bitmap> = motionElement(base, name).let { el ->
@@ -319,10 +328,11 @@ object StylePreviews {
      * text effect on the sample text); a background alone, with nothing in front of it.
      */
     fun variant(ctx: Context, mod: Effect): Bitmap? = runCatching {
-        val el = if (mod.type == EffectType.BACKGROUND) Element(id = "fxthumbbg", name = "Background", kind = ElementKind.BACKGROUND)
+        val alone = ownGround(mod.type)
+        val el = if (alone) Element(id = "fxthumbbg", name = "Background", kind = ElementKind.BACKGROUND)
         else if (mod.type.isText) sampleText else effectElement(effectBase(logoElement), mod.type)
-        val src = if (mod.type.isText || mod.type == EffectType.BACKGROUND) noImages else logoSource(ctx)
-        renderer(ctx).render(src, AnimDoc(version = 2, elements = listOf(el.copy(mods = listOf(mod)))), FRAMES / 3, FRAMES)
+        val src = if (mod.type.isText || alone) noImages else logoSource(ctx)
+        renderer(ctx).render(src, AnimDoc(version = 2, elements = shown(el.copy(mods = listOf(mod)))), FRAMES / 3, FRAMES)
     }.getOrNull()
 
     /** Motion [name]'s preview on the logo: from the cache, or drawn now (and kept). */

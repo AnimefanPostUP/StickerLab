@@ -178,8 +178,8 @@ fun GradientStopsEditor(
                 Text("Stop ${sel + 1} · ${Math.round(s.pos * 100)} %", fontSize = 12.sp)
                 // copy / paste / link / global value for the stop's color and place
                 com.subspace.stickerlab.ui.common.LocalPropHost.current?.let { host ->
-                    MiniButton(Icons.Filled.Palette, "Stop color: copy, link or global") { host.open(colorPath(sel)) }
-                    if (placePath != null) MiniButton(Icons.Filled.MoreVert, "Stop place: copy, link or global") { host.open(placePath(sel)) }
+                    MiniButton(Icons.Filled.Palette, "Stop color: copy, link or pin") { host.open(colorPath(sel)) }
+                    if (placePath != null) MiniButton(Icons.Filled.MoreVert, "Stop place: copy, link or pin") { host.open(placePath(sel)) }
                 }
             }
             Spacer(Modifier.weight(1f))

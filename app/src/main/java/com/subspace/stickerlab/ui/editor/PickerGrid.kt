@@ -14,6 +14,8 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import com.subspace.stickerlab.ui.common.OverMenuHead
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -69,8 +71,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -226,46 +226,72 @@ fun PickerStrip(nav: PickerNav) {
 /** A switch for what an add menu's tiles show, in the list of the [ColumnsButton]. */
 class TileToggle(val label: String, val on: Boolean, val onToggle: () -> Unit)
 
-/** The items-per-row button: tap cycles [AppSettings.MIN_PICKER_COLUMNS]..[AppSettings.MAX_PICKER_COLUMNS], hold for a list of them. */
+/** The items-per-row button: a tap opens [ColumnsBar] over the header of the menu it is in. */
 @Composable
 fun ColumnsButton(
     columns: Int,
-    /** More about how the tiles look, over the numbers in the list. */
+    /** More about how the tiles look, right of the numbers. */
     looks: List<TileToggle> = emptyList(),
     /** The numbers to choose from. */
     range: IntRange = AppSettings.MIN_PICKER_COLUMNS..AppSettings.MAX_PICKER_COLUMNS,
     onChange: (Int) -> Unit,
 ) {
-    val min = range.first
-    val max = range.last
-    val next = if (columns >= max) min else columns + 1
-    var menu by remember { mutableStateOf(false) }
-    Box {
+    var open by remember { mutableStateOf(false) }
+    Box(
+        Modifier.size(30.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClickLabel = "Choose items per row") { open = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Filled.GridView, "Items per row: $columns", Modifier.size(16.dp))
+        if (open) OverMenuHead({ open = false }) { ColumnsBar(columns, range, looks, onChange) { open = false } }
+    }
+}
+
+/** Changes the items per row by one or four at a time, between them the rows as they come out; then what else the tiles show ([looks]). */
+@Composable
+private fun ColumnsBar(columns: Int, range: IntRange, looks: List<TileToggle>, onChange: (Int) -> Unit, onDone: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    @Composable
+    fun step(by: Int) {
+        val to = (columns + by).coerceIn(range)
+        val on = to != columns
         Box(
-            Modifier.size(30.dp).holdHint().clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                .combinedClickable(
-                    onClickLabel = "$next per row", onLongClickLabel = "Choose items per row",
-                    onClick = { onChange(next) }, onLongClick = { menu = true },
-                ),
+            Modifier.size(width = 38.dp, height = 36.dp).clip(RoundedCornerShape(8.dp)).background(c.surfaceVariant.copy(alpha = if (on) 1f else 0.4f))
+                .clickable(on, if (by < 0) "${-by} fewer per row" else "$by more per row") { onChange(to) },
             contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Filled.GridView, "Items per row: $columns (tap for $next, hold to choose)", Modifier.size(16.dp))
-        }
-        DropdownMenu(menu, { menu = false }) {
-            for (t in looks) DropdownMenuItem(
-                text = { Text(t.label, fontSize = 13.sp) },
-                trailingIcon = { if (t.on) Icon(Icons.Filled.Check, "On", Modifier.size(16.dp)) },
-                onClick = t.onToggle, modifier = Modifier.height(36.dp),
-            )
-            Text("Items per row", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-            for (n in min..max) {
-                DropdownMenuItem(
-                    text = { Text("$n", fontSize = 13.sp, fontWeight = if (n == columns) FontWeight.SemiBold else FontWeight.Normal) },
-                    onClick = { onChange(n); menu = false },
-                    modifier = Modifier.height(36.dp),
-                )
-            }
-        }
+        ) { Text(if (by < 0) "−${-by}" else "+$by", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.onSurface.copy(alpha = if (on) 1f else 0.35f)) }
+    }
+    Column(Modifier.padding(horizontal = 6.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // (a range too small for steps of four has none)
+        val far = range.last - range.first >= 4
+        if (far) step(-4)
+        step(-1)
+        Canvas(Modifier.weight(1f).height(36.dp).semantics { contentDescription = "$columns per row" }) { rowsPicture(columns, c.primary) }
+        step(1)
+        if (far) step(4)
+        MiniButton(Icons.Filled.Check, "Done", tint = ADD_GREEN) { onDone() }
+    }
+    if (looks.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (t in looks) Box(
+            Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp)).background(if (t.on) c.primaryContainer else c.surfaceVariant).clickable { t.onToggle() }.padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(t.label, fontSize = 11.sp, maxLines = 1, color = if (t.on) c.onPrimaryContainer else c.onSurfaceVariant) }
+    }
+    }
+}
+
+/** Rows of [n] tiles in the middle of the picture, as many rows as fit. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.rowsPicture(n: Int, color: Color) {
+    // (few in a row: the tiles are large, as in the menu)
+    val wide = minOf(size.width, size.height * 3f)
+    val gap = (wide / n * 0.16f).coerceIn(1f * density, 3f * density)
+    val tile = (wide - gap * (n - 1)) / n
+    val left = (size.width - wide) / 2f
+    var y = 0f; var row = 0
+    while (y < size.height) {
+        val h = minOf(tile, size.height - y)
+        for (k in 0 until n) drawRoundRect(color.copy(alpha = if (row == 0) 0.9f else 0.45f), Offset(left + k * (tile + gap), y), Size(tile, h), CornerRadius(tile * 0.18f))
+        y += tile + gap; row++
     }
 }
 

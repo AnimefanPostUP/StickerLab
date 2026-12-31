@@ -75,6 +75,9 @@ Drawing: `fill stroke star heart cloud text`. Helpers from older sets are `inter
 - **Deterministic:** randomness only via `hash`/`noise`/`seed`; never `Random()` or wall-clock time.
 - **No per-pixel allocation;** allocate in the maker. Never throw; clamp and guard divisions.
 - **Never change** an existing enum name, param key or color key. New params need back-compatible defaults.
+- **Built on the frame before?** (water, smoke…) Frames are drawn in any order, so keep nothing between them: write a
+  `SimRun` and read it through `LoopSim.of(key) { … }` (`anim/LoopSim.kt`, used in `ext/SimFx.kt`). It runs loops ahead until
+  the start is forgotten, keeps one loop and closes its seam. Put only settings into the key, no places or sizes in pixels.
 - A GPU (AGSL) port is optional — the CPU kernel is the reference (`GpuPasses*.kt`/`GpuRecolors*.kt`, see §5 of the guide).
 
 ## Verify

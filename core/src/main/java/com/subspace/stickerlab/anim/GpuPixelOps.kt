@@ -252,10 +252,11 @@ half4 main(float2 p) {
 uniform float2 amp;
 uniform float f;
 uniform float ph;
+uniform float2 org;
 half4 main(float2 p) {
-    float x = floor(p.x); float y = floor(p.y);
-    float dx = amp.x * sin(y * f + ph + 1.7 * sin(x * f * 0.37 - ph));
-    float dy = amp.y * 0.6 * sin(x * f * 0.8 - ph + 0.9 * sin(y * f * 0.53 + ph));
+    float x = floor(p.x); float y = floor(p.y); float u = x - org.x; float v = y - org.y;
+    float dx = amp.x * sin(v * f + ph + 1.7 * sin(u * f * 0.37 - ph));
+    float dy = amp.y * 0.6 * sin(u * f * 0.8 - ph + 0.9 * sin(v * f * 0.53 + ph));
     return outp(smp(x + 0.5 + dx, y + 0.5 + dy));
 }"""
 
@@ -294,12 +295,14 @@ uniform float jello;
 uniform float cy;
 uniform float cols;
 uniform float waves;
+uniform float from;
+uniform float lines;
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
-    float l = cols > 0.5 ? x : y; float lines = cols > 0.5 ? size.x : size.y;
+    float l = cols > 0.5 ? x : y;
     float rel = (l - cy) / lines;
     float dx = amp * rel * sin(ph);
-    if (jello > 0.5) dx += amp * 0.25 * sin(T * waves * l / lines + 2.0 * ph);
+    if (jello > 0.5) dx += amp * 0.25 * sin(T * waves * (l - from) / lines + 2.0 * ph);
     return outp(cols > 0.5 ? smp(x + 0.5, y + 0.5 - dx) : smp(x + 0.5 - dx, y + 0.5));
 }"""
 
@@ -447,6 +450,7 @@ uniform float flip;
 """ + CellShapes.AGSL_OF + ShapeField.AGSL_TRAIL + """
 uniform float lineOn;
 uniform float lineWide;
+uniform float2 gridBy;
 float onTrail(float dk, float s, float along) { return trailAt(along, s / max(min(max(dk, 0.0) * 0.9 * lineWide, 0.5), 0.001)); }
 // darkness at a cell center: ch < 0 = 1 - brightness, 0..3 = C, M, Y, K
 float darkOf(float px, float py, float ch) {
@@ -460,14 +464,18 @@ float darkOf(float px, float py, float ch) {
 }
 float darkAt(float px, float py, float ch) { return darkOf(px, py, ch) * gain; }
 // coverage 0..1 of a screen at ang (degrees) at the pixel
+float cellDark(float a, float b, float co, float si, float ch) {
+    a *= gridBy.x; b *= gridBy.y;
+    return darkAt(ctr.x + (a * co - b * si) * cs, ctr.y + (a * si + b * co) * cs, ch);
+}
 float cover(float x, float y, float ang, float ch) {
     float r = radians(ang); float co = cos(r); float si = sin(r);
-    float u = ((x - ctr.x) * co + (y - ctr.y) * si) / cs; float v = (-(x - ctr.x) * si + (y - ctr.y) * co) / cs;
+    float u = ((x - ctr.x) * co + (y - ctr.y) * si) / cs / gridBy.x; float v = (-(x - ctr.x) * si + (y - ctr.y) * co) / cs / gridBy.y;
     if (kind > 11.5 && kind < 50.0) {
         float ru = length(float2(u, v));
         float cr = floor(ru) + 0.5;
         float k = ru > 0.0 ? cr / ru : 0.0;
-        float dk = darkAt(ctr.x + (u * k * co - v * k * si) * cs, ctr.y + (u * k * si + v * k * co) * cs, ch);
+        float dk = cellDark(u * k, v * k, co, si, ch);
         if (lineOn > 0.5) return onTrail(dk, ru - cr, (u == 0.0 && v == 0.0 ? 0.0 : atan(v, u) / 6.2831855) * max(1.0, floor(cr * 1.5)));
         return clamp((dk * 0.5 - abs(ru - cr)) * cs + 0.5, 0.0, 1.0);
     }
@@ -475,9 +483,9 @@ float cover(float x, float y, float ang, float ch) {
         float v2 = v - 0.3 * sin(u * 1.5707964);
         float wu = floor(u) + 0.5; float wv = floor(v2) + 0.5;
         float vv = wv + 0.3 * sin(wu * 1.5707964);
-        float dk = darkAt(ctr.x + (wu * co - vv * si) * cs, ctr.y + (wu * si + vv * co) * cs, ch);
+        float dk = cellDark(wu, vv, co, si, ch);
         if (lineOn > 0.5) return onTrail(dk, v2 - wv, u * 0.25);
-        return clamp((dk * 0.5 - abs(v2 - wv)) * cs + 0.5, 0.0, 1.0);
+        return clamp((dk * 0.5 - abs(v2 - wv)) * cs * gridBy.y + 0.5, 0.0, 1.0);
     }
     float cu = floor(u) + 0.5; float cv = floor(v) + 0.5;
     if (grid > 0.5 && abs(kind - 1.0) > 0.5 && abs(kind - 2.0) > 0.5) {
@@ -485,13 +493,13 @@ float cover(float x, float y, float ang, float ch) {
         float shift = mod(row, 2.0) > 0.5 ? 0.5 : 0.0;
         cu = floor(u - shift) + 0.5 + shift; cv = (row + 0.5) * 0.866;
     }
-    float dark = darkAt(ctr.x + (cu * co - cv * si) * cs, ctr.y + (cu * si + cv * co) * cs, ch);
+    float dark = cellDark(cu, cv, co, si, ch);
     if (abs(kind - 1.0) < 0.5 && lineOn > 0.5) return onTrail(dark, v - cv, u * 0.25);
-    if (abs(kind - 1.0) < 0.5) return clamp((dark * 0.5 - abs(v - cv)) * cs + 0.5, 0.0, 1.0);
+    if (abs(kind - 1.0) < 0.5) return clamp((dark * 0.5 - abs(v - cv)) * cs * gridBy.y + 0.5, 0.0, 1.0);
     float rd = sqrt(max(dark, 0.0)) * 0.71;
     float shape = kind > 50.0 ? kind : (kind > 2.5 ? kind - 2.0 : 0.0);
     if (shape > 0.5 && rd < 0.02) return 0.0;
-    return clamp(-cellSdOf(shape, u - cu, v - cv, rd) * cs + 0.5, 0.0, 1.0);
+    return clamp(-cellSdOf(shape, (u - cu) * gridBy.x, (v - cv) * gridBy.y, rd) * cs + 0.5, 0.0, 1.0);
 }
 half4 main(float2 p) {
     float x = floor(p.x); float y = floor(p.y);
@@ -992,7 +1000,8 @@ half4 main(float2 p) {
         setFloatUniform("barY", barY); setFloatUniform("barH", barH); setFloatUniform("stp", GpuPorts.seedF(step))
     }
 
-    fun heatHaze(ax: Float, ay: Float, f: Float, ph: Float, w: Int, h: Int) = mk("heat haze", w, h) {
+    fun heatHaze(ax: Float, ay: Float, f: Float, ph: Float, w: Int, h: Int, ox: Float, oy: Float) = mk("heat haze", w, h) {
+        setFloatUniform("org", ox, oy)
         setFloatUniform("amp", ax, ay); setFloatUniform("f", f); setFloatUniform("ph", ph)
     }
 
@@ -1002,7 +1011,8 @@ half4 main(float2 p) {
         setFloatUniform("rad", rad); setFloatUniform("rot", rot); setFloatUniform("ctr", cx, cy)
     }
 
-    fun rollingShutter(a: Float, ph: Float, jello: Boolean, cy: Float, cols: Boolean, waves: Float, w: Int, h: Int) = mk("rolling shutter", w, h) {
+    fun rollingShutter(a: Float, ph: Float, jello: Boolean, cy: Float, cols: Boolean, waves: Float, w: Int, h: Int, from: Float, long: Float) = mk("rolling shutter", w, h) {
+        setFloatUniform("from", from); setFloatUniform("lines", long)
         setFloatUniform("cols", b(cols)); setFloatUniform("waves", waves)
         setFloatUniform("amp", a); setFloatUniform("ph", ph); setFloatUniform("jello", b(jello)); setFloatUniform("cy", cy)
     }
@@ -1035,7 +1045,8 @@ half4 main(float2 p) {
         setFloatUniform("rad", r); setFloatUniform("ex", e)
     }
 
-    fun halftone(cs: Float, kind: Int, keep: Boolean, ink: Int, paper: Int, ang: Float, cx: Float, cy: Float, grid: Int, gain: Float, flip: Boolean, line: Int?, wide: Float, w: Int, h: Int) = mk("halftone", w, h) {
+    fun halftone(cs: Float, kind: Int, keep: Boolean, ink: Int, paper: Int, ang: Float, cx: Float, cy: Float, grid: Int, gain: Float, flip: Boolean, line: Int?, wide: Float, w: Int, h: Int, gx: Float = 1f, gy: Float = 1f) = mk("halftone", w, h) {
+        setFloatUniform("gridBy", gx, gy)
         ShapeField.setShape(this, com.subspace.stickerlab.data.ParamPick.of(kind.toFloat())); ShapeField.setTrail(this, line)
         setFloatUniform("lineOn", b(line != null)); setFloatUniform("lineWide", wide)
         setFloatUniform("gain", gain); setFloatUniform("flip", b(flip))

@@ -1,5 +1,12 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.HorizontalRule
+import androidx.compose.material.icons.filled.Rectangle
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.SportsBaseball
+import androidx.compose.material.icons.filled.Deselect
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -79,6 +86,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.material.icons.filled.Anchor
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material.icons.filled.UnfoldLess
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.ControlPointDuplicate
+import androidx.compose.material.icons.filled.ContentPasteGo
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -102,6 +118,8 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -170,6 +188,7 @@ internal fun kindIcon(k: ElementKind, open: Boolean = true) = when (k) {
     ElementKind.FAKE_MOTION -> Icons.Filled.Vibration
     ElementKind.FAKE_TIME -> Icons.Filled.HourglassEmpty
     ElementKind.FORCE_FIELD -> Icons.Filled.Cyclone
+    ElementKind.COLLIDER -> Icons.Filled.SportsBaseball
 }
 
 /** The icon of a force field of [kind] ([com.subspace.stickerlab.data.ForceFields.KINDS]). */
@@ -214,8 +233,10 @@ fun HierarchyMenu(
         AddElementMenu(addMenu, { addMenu = false }, vm, onAddFromGallery, onAddFromFiles)
     }
     DuplicatePill(ui, vm, Modifier.size(width = 42.dp, height = 34.dp))
+    PickPill(ui, vm, Modifier.size(width = 42.dp, height = 34.dp))
     CameraRow(ui, vm, Modifier.weight(1f))
     }
+    ui.picked?.let { PickedBar(ui, vm, it) }
     Spacer(Modifier.height(4.dp))
     val rows = tree(doc)
     // row bounds (top, bottom) in root coordinates, to find the row under the finger
@@ -358,7 +379,7 @@ private fun LayerRow(
 ) {
     val el = r.el
     val doc = ui.doc
-    val selected = ui.selected?.id == el.id
+    val selected = ui.picked?.contains(el.id) ?: (ui.selected?.id == el.id)
     val pictured = el.kind.pictured
     val container = !el.kind.draws
     var menu by remember { mutableStateOf(false) }
@@ -415,7 +436,7 @@ private fun LayerRow(
                 },
                 shape,
             )
-            .clickable { vm.select(el.id) }
+            .clickable { vm.tapElement(el.id) }
             .outOfFocus(vm.focusShown(ui)?.contains(el.id) == false)
             .padding(horizontal = 4.dp)
             .alpha(if (el.visible) 1f else 0.5f),
@@ -466,14 +487,15 @@ private fun LayerRow(
                     el.name.ifBlank { el.kind.label }, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (pictured) FontWeight.Bold else FontWeight.Normal,
                     color = if (pictured) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                ZBadge(doc, el, 10.sp)
             }
             val info = buildList {
                 add(el.kind.label)
                 if (container) add("${doc.siblings(el.id).size} inside")
                 if (el.kind == ElementKind.FX_BUNDLE) add("→ " + el.bundle.target.label.lowercase())
                 if (el.placeholder) add("placeholder")
-                if (doc.element(el.parentId) != null) add("z " + if (el.z > 0) "+${el.z}" else "${el.z}")
                 doc.element(el.linkedTo)?.let { s -> add("⛓ " + s.name.ifBlank { s.kind.label } + if (el.unlinked.isEmpty()) "" else " (${el.unlinked.size} own)") }
                 if (el.mods.isNotEmpty()) add("${el.mods.count { it.on }} fx")
                 if (el.motion.anyOn) add("moves")
@@ -511,6 +533,12 @@ private fun LayerRow(
                     DropdownMenuItem(text = { Text("Detach (top level)") }, leadingIcon = { Icon(Icons.Filled.LinkOff, null) }, onClick = { menu = false; vm.setParent(el.id, null) })
                 }
                 HorizontalDivider()
+                DropdownMenuItem(text = { Text("Cut") }, leadingIcon = { Icon(Icons.Filled.ContentCut, null) }, onClick = { menu = false; vm.cutElements(setOf(el.id)) })
+                DropdownMenuItem(text = { Text("Copy") }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null) }, onClick = { menu = false; vm.copyElements(setOf(el.id)) })
+                slots[ClipKind.ELEMENT]?.firstOrNull()?.let { e ->
+                    DropdownMenuItem(text = { Text("Paste here: ${e.label}", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.ContentPaste, null) }, onClick = { menu = false; vm.pickSeveral(false); vm.select(el.id); vm.pasteElements(e) })
+                }
+                HorizontalDivider()
                 DropdownMenuItem(text = { Text("Copy all effects") }, enabled = el.mods.isNotEmpty(), onClick = { menu = false; vm.copyAllEffects(el.id) })
                 slots[ClipKind.EFFECT]?.firstOrNull()?.let { e ->
                     DropdownMenuItem(text = { Text("Paste effects: ${e.label}", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.ContentPaste, null) }, onClick = { menu = false; vm.pasteEffectsAsNew(e, el.id) })
@@ -530,16 +558,33 @@ private fun LayerRow(
             }
         }
     }
-    if (renaming) {
-        var name by remember { mutableStateOf(el.name) }
-        AlertDialog(
-            onDismissRequest = { renaming = false },
-            title = { Text("Name") },
-            text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, placeholder = { Text(el.kind.label) }) },
-            confirmButton = { TextButton(onClick = { renaming = false; vm.rename(el.id, name) }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
-        )
-    }
+    if (renaming) RenameDialog(el, vm) { renaming = false }
+}
+
+/** Asks for a new name for [el]. */
+@Composable
+private fun RenameDialog(el: Element, vm: EditorViewModel, onDone: () -> Unit) {
+    var name by remember { mutableStateOf(el.name) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Name") },
+        text = { com.subspace.stickerlab.ui.common.SelectAllField(name, { name = it }, open = true, onSubmit = { onDone(); vm.rename(el.id, name) }, placeholder = { Text(el.kind.label) }) },
+        confirmButton = { TextButton(onClick = { onDone(); vm.rename(el.id, name) }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
+    )
+}
+
+/** The Z offset of [el] from its parent, at its name in the hierarchies: only when it is not 0. */
+@Composable
+private fun ZBadge(doc: AnimDoc, el: Element, size: androidx.compose.ui.unit.TextUnit) {
+    if (el.z == 0 || doc.element(el.parentId) == null) return
+    val says = "Z offset: ${kotlin.math.abs(el.z)} ${if (el.z > 0) "in front of" else "behind"} its parent"
+    Text(
+        "z" + (if (el.z > 0) "+" else "\u2212") + kotlin.math.abs(el.z), fontSize = size, lineHeight = size, maxLines = 1, softWrap = false,
+        color = MaterialTheme.colorScheme.tertiary,
+        modifier = Modifier.padding(start = 4.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 3.dp, vertical = 1.dp).semantics { contentDescription = says },
+    )
 }
 
 /**
@@ -598,7 +643,7 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
     val openTexture = LocalTextureEditor.current
     var addImage by remember { mutableStateOf(false) }
     fun e(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
-        com.subspace.stickerlab.ui.common.CategoryEntry(label, icon, onClick)
+        com.subspace.stickerlab.ui.common.CategoryEntry(label, icon, onClick = onClick)
     val cats = listOf(
         Triple("Content", androidx.compose.ui.graphics.Color(0xFF3F9BD6), listOf(
             e("Image…", Icons.Filled.PhotoLibrary) { addImage = true },
@@ -622,6 +667,12 @@ fun AddElementMenu(expanded: Boolean, onDismiss: () -> Unit, vm: EditorViewModel
         )),
         Triple("Force field", androidx.compose.ui.graphics.Color(0xFF26C6DA),
             com.subspace.stickerlab.data.ForceFields.KINDS.mapIndexed { k, name -> e(name, fieldIcon(k)) { vm.addFieldElement(k) } }),
+        Triple("Collider", androidx.compose.ui.graphics.Color(0xFFE57373), listOf(
+            e("Circle", Icons.Filled.Circle) { vm.addCollider(com.subspace.stickerlab.data.ColliderSettings.CIRCLE) },
+            e("Box", Icons.Filled.Rectangle) { vm.addCollider(com.subspace.stickerlab.data.ColliderSettings.BOX) },
+            e("Ground", Icons.Filled.HorizontalRule) { vm.addCollider(com.subspace.stickerlab.data.ColliderSettings.GROUND) },
+            e("Container", Icons.Filled.CheckBoxOutlineBlank) { vm.addCollider(com.subspace.stickerlab.data.ColliderSettings.BOX, hollow = true) },
+        )),
     )
     com.subspace.stickerlab.ui.common.CategoryMenu(expanded, onDismiss, cats)
     // the source of an Image
@@ -640,21 +691,90 @@ private fun AddPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label
     ) { Icon(icon, label, Modifier.size(22.dp), tint = color.copy(alpha = if (enabled) 1f else 0.35f)) }
 }
 
+/** Several elements at once: on / off. */
+@Composable
+private fun PickPill(ui: EditorUi, vm: EditorViewModel, modifier: Modifier) {
+    val on = ui.picked != null
+    AddPill(if (on) Icons.Filled.Deselect else Icons.Filled.Checklist, if (on) "Back to one element" else "Select several elements", true, modifier, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) { vm.pickSeveral(!on) }
+}
+
 /** Duplicates the selected element with its content (not the Camera), in the color copying has everywhere. */
 @Composable
 private fun DuplicatePill(ui: EditorUi, vm: EditorViewModel, modifier: Modifier) {
     val sel = ui.selected?.takeIf { it.id != AnimDoc.CAMERA_ID }
-    AddPill(Icons.Filled.ContentCopy, "Duplicate the selected element", sel != null, modifier, ACT_COPY) { sel?.let { vm.duplicateElement(it.id) } }
+    AddPill(Icons.Filled.ContentCopy, "Duplicate the selected element", sel != null, modifier, ACT_COPY) { if (ui.several.isNotEmpty()) vm.duplicatePicked() else sel?.let { vm.duplicateElement(it.id) } }
+}
+
+/** The … menu of the [MiniHierarchy]: what can be done with the selected element, or with all that are selected together. */
+@Composable
+private fun MoreMenu(open: Boolean, onDismiss: () -> Unit, ui: EditorUi, vm: EditorViewModel) {
+    var renaming by remember { mutableStateOf<Element?>(null) }
+    renaming?.let { RenameDialog(it, vm) { renaming = null } }
+    if (open) com.subspace.stickerlab.ui.common.CategoryMenu(true, onDismiss, moreEntries(ui, vm) { renaming = it }, perRow = 2)
+}
+
+/** What is in the [MoreMenu]; [onRename] asks for a new name. */
+@Composable
+internal fun moreEntries(ui: EditorUi, vm: EditorViewModel, onRename: (Element) -> Unit): List<Triple<String, Color, List<com.subspace.stickerlab.ui.common.CategoryEntry>>> {
+    val doc = ui.doc
+    val slots by vm.clipboard.slots.collectAsState()
+    // (the Camera only has effects and motions)
+    val sel = ui.selected
+    val el = sel?.takeIf { it.id != AnimDoc.CAMERA_ID }
+    val ids = if (ui.picked != null) ui.picked else setOfNotNull(el?.id)
+    val any = ids.isNotEmpty(); val one = if (ui.picked == null || ids.size == 1) el else null
+    val on = if (ui.picked != null) ids else setOfNotNull(sel?.id)
+    val inside = ids.any { doc.siblings(it).isNotEmpty() }
+    val cut = slots[ClipKind.ELEMENT]?.firstOrNull(); val fx = slots[ClipKind.EFFECT]?.firstOrNull(); val mo = slots[ClipKind.MOTION]?.firstOrNull { it.motion != null }
+    val single = if (ui.picked == null) sel else one
+    val shown = ids.any { doc.element(it)?.visible == true }
+    fun e(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, onClick: () -> Unit) = com.subspace.stickerlab.ui.common.CategoryEntry(label, icon, enabled, onClick)
+    return listOf(
+        Triple("Clipboard", ACT_COPY, listOf(
+            e("Cut", Icons.Filled.ContentCut, any) { vm.cutElements(ids) },
+            e("Copy", Icons.Filled.ContentCopy, any) { vm.copyElements(ids) },
+            e("Paste", Icons.Filled.ContentPaste, cut != null && !ui.importing) { vm.pasteElements(cut!!) },
+            e("Paste inside", Icons.Filled.ContentPasteGo, cut != null && one != null && !ui.importing) { vm.pasteElements(cut!!, into = true) },
+        )),
+        Triple("Element", Color(0xFF3F9BD6), listOf(
+            e("Duplicate", Icons.Filled.ControlPointDuplicate, any) { if (ui.picked != null) vm.duplicatePicked() else el?.let { vm.duplicateElement(it.id) } },
+            e("Linked copy", Icons.Filled.Link, one != null) { vm.createLinkedElement(one!!.id) },
+            e("Put in folder", Icons.Filled.CreateNewFolder, any) { vm.folderOf(ids) },
+            e("Rename", Icons.Filled.Edit, one != null) { onRename(one!!) },
+        )),
+        Triple("Effects, motion", Color(0xFFB05FC8), listOf(
+            e("Copy effects", Icons.Filled.AutoAwesome, single?.mods?.isNotEmpty() == true) { vm.copyAllEffects(single!!.id) },
+            e("Paste effects", Icons.Filled.ContentPaste, fx != null && on.isNotEmpty()) { vm.pasteOnto(fx!!, on) },
+            e("Copy motion", Icons.Filled.Animation, single != null) { vm.copy(Props.motionAll(single!!.id)) },
+            e("Paste motion", Icons.Filled.ContentPaste, mo != null && on.isNotEmpty()) { vm.pasteOnto(mo!!, on) },
+        )),
+        Triple("Order", Color(0xFFE0A23A), listOf(
+            e("Forward", Icons.Filled.ArrowUpward, one != null) { vm.moveElement(one!!.id, up = true) },
+            e("Backward", Icons.Filled.ArrowDownward, one != null) { vm.moveElement(one!!.id, up = false) },
+            e("To top level", Icons.Filled.LinkOff, one?.parentId != null) { vm.setParent(one!!.id, null) },
+            e(if (shown) "Hide" else "Show", if (shown) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, any) { vm.showElements(ids, !shown) },
+        )),
+        Triple("Select, fold", Color(0xFF26A69A), listOf(
+            e(if (ui.picked != null) "Select one" else "Select several", if (ui.picked != null) Icons.Filled.Deselect else Icons.Filled.Checklist, true) { vm.pickSeveral(ui.picked == null) },
+            e("Select all", Icons.Filled.SelectAll, doc.elements.isNotEmpty()) { vm.pickAllElements(true) },
+            e("Fold all", Icons.Filled.UnfoldLess, doc.elements.isNotEmpty()) { vm.foldAll(true) },
+            e("Unfold all", Icons.Filled.UnfoldMore, doc.elements.isNotEmpty()) { vm.foldAll(false) },
+        )),
+        Triple("Delete", DANGER, listOfNotNull(
+            e(if (inside) "Keep content" else "Delete", Icons.Filled.Delete, any) { vm.deleteElements(ids, withContent = false) },
+            if (inside) e("With content", Icons.Filled.DeleteSweep, true) { vm.deleteElements(ids, withContent = true) } else null,
+        )),
+    )
 }
 
 /**
  * A mini hierarchy beside the panel: tap a row to select its element, tap the selected one
  * again to show / hide it, hold a row to fold / unfold what is inside it; scrolls. The Camera
  * sits on top: tap it to select it, tap it again to preview through it (View) or not. The green +
- * at the bottom adds an element (the Layers tab's New menu), the button beside it duplicates the selected one. An effect dragged by its handle in
+ * at the bottom adds an element (the Layers tab's New menu), the … beside it has the rest ([MoreMenu]: duplicate, select several, cut, copy, paste…). An effect dragged by its handle in
  * the Effects tab can be dropped on a row: the row lights up, and the effect moves to that element
  * ([FxDragDrop]). A row dragged to the right is picked up: the finger's height then says where it
- * goes (upper / lower edge of a row = next to it, its middle = into it). No menus (Layers tab).
+ * goes (upper / lower edge of a row = next to it, its middle = into it).
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -674,6 +794,7 @@ fun MiniHierarchy(
     val selId = ui.selected?.id
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     var addMenu by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
     // an effect is being dragged (Effects tab): rows under the finger light up as drop places
     val dragging = FxDragDrop.modId != null
     // rows scrolled away or gone: no stale drop places
@@ -704,7 +825,7 @@ fun MiniHierarchy(
         Modifier.fillMaxWidth().padding(top = 2.dp).height(24.dp)
             .onGloballyPositioned { FxDragDrop.rows[doc.camera.id] = it.boundsInRoot() }
             .then(if (camHover) Modifier.border(1.5.dp, MaterialTheme.colorScheme.tertiary, RoundedCornerShape(4.dp)) else Modifier)
-            .background(if (camHover) MaterialTheme.colorScheme.tertiaryContainer else if (camSel) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .background(if (camHover) MaterialTheme.colorScheme.tertiaryContainer else if (camSel) MaterialTheme.colorScheme.primaryContainer else if (ui.picked != null) com.subspace.stickerlab.ui.common.headerColor(true) else androidx.compose.ui.graphics.Color.Transparent)
             .clickable {
                 if (camSel) vm.setCameraView(!ui.cameraView)
                 else { vm.select(doc.camera.id); onPicked(doc.camera) }
@@ -735,7 +856,7 @@ fun MiniHierarchy(
         items(rows.size, key = { rows[it].el.id }) { i ->
             val r = rows[i]
             val el = r.el
-            val sel = el.id == selId
+            val sel = ui.picked?.contains(el.id) ?: (el.id == selId)
             // an effect dragged from the Effects tab is over this row: dropping it moves the effect here
             val hover = dragging && FxDragDrop.hover == el.id
             val zone = drop?.takeIf { it.first == el.id }?.second
@@ -787,8 +908,9 @@ fun MiniHierarchy(
                     .holdHint(el.id == firstFold)
                     .combinedClickable(
                         onClick = {
-                            // the selected one again: on / off
-                            if (sel) vm.edit { it.updateElement(el.id) { e -> e.copy(visible = !e.visible) } }
+                            // several are being selected: joins them or leaves; the selected one again: on / off
+                            if (ui.picked != null) vm.tapElement(el.id)
+                            else if (sel) vm.edit { it.updateElement(el.id) { e -> e.copy(visible = !e.visible) } }
                             else { vm.select(el.id); onPicked(el) }
                         },
                         // hold: fold / unfold (nothing on a row without children)
@@ -808,17 +930,24 @@ fun MiniHierarchy(
                     el.name.ifBlank { el.kind.label }, fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                     textDecoration = if (el.visible) null else androidx.compose.ui.text.style.TextDecoration.LineThrough,
+                    modifier = Modifier.weight(1f),
                 )
+                ZBadge(doc, el, 8.sp)
             }
         }
     }
-    // add an element, duplicate the selected one
+    // add an element; all else that can be done with the selected one
     Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(Modifier.weight(1f)) {
             AddPill(Icons.Filled.Add, "Add an element", !ui.importing, Modifier.fillMaxWidth().height(28.dp)) { addMenu = true }
             AddElementMenu(addMenu, { addMenu = false }, vm, onAddFromGallery, onAddFromFiles)
         }
-        DuplicatePill(ui, vm, Modifier.weight(1f).height(28.dp))
+        // (while several are being selected: the way back at hand)
+        if (ui.picked != null) PickPill(ui, vm, Modifier.weight(1f).height(28.dp))
+        Box(Modifier.weight(1f)) {
+            AddPill(Icons.Filled.MoreHoriz, "More for the selected", true, Modifier.fillMaxWidth().height(28.dp), MaterialTheme.colorScheme.onSurface) { more = true }
+            MoreMenu(more, { more = false }, ui, vm)
+        }
     }
     }
 }

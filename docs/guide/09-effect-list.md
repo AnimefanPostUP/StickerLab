@@ -7,7 +7,7 @@ variants too: many entries are not tiles of their own but variants of a similar 
 
 ## Effects by tab
 
-### Effects (1,333)
+### Effects (1,373)
 
 | Page | Category | | Examples |
 |---|---|---|---|
@@ -20,6 +20,7 @@ variants too: many entries are not tiles of their own but variants of a similar 
 |  | Print & paper | 49 | Halftone, CMYK halftone, Woodcut, Engraving, Guilloche, Rubber stamp… |
 |  | Crafts & mosaics | 34 | Cross-stitch, Knitted, Embroidered patch, Toy bricks, Fuse beads, Stained glass / mosaic… |
 | Outline | Outlines | 44 | Outline, Double outline, Misprint outline, Marching ants, Paper sticker, Draw-on… |
+|  | Along the edge | 25 | Shapes along the edge, Line along the edge, Text along the edge, Twisted rope edge, Vine edge, Crackling edge… |
 |  | Glow & shadow | 39 | Glow, Rainbow glow, Inner glow / shadow, Rim light, Rising glow, Light beams… |
 |  | Fire & smoke | 15 | Flame outline, Blaze, Spirit flame, Cartoon fire, Pixel fire, Burning up… |
 |  | Ice, goo & energy | 16 | Lightning arcs, Electrocuted, Power-up aura, Frost / freeze, Frozen in ice, Slime drip… |
@@ -32,7 +33,7 @@ variants too: many entries are not tiles of their own but variants of a similar 
 |  | Squish & stretch | 17 | Jello wobble, Squash wave, Taffy stretch, Funhouse mirror, Liquid wobble, Wind blow… |
 |  | Mirror & repeat | 19 | Mirror, Kaleidoscope, Tile / repeat, Tile shuffle, Infinite zoom, Tiny planet… |
 |  | Smear & fade | 17 | Pixel smear, Drift away, Wind streaks, Melt smear, Echo smear, Chroma smear… |
-|  | Crowds & formations | 40 | Queue into the distance, Cheer pyramid, Marching ranks, Chorus line, Crowd, Orbiting copies… |
+|  | Crowds & formations | 41 | Copy formation, Queue into the distance, Cheer pyramid, Marching ranks, Chorus line, Crowd, Orbiting copies… |
 | Glitch | Glitch | 20 | Glitch, RGB split, Block glitch, Slice shift, Screen tear, Signal loss… |
 |  | Blur & echoes | 18 | Blur, Zoom blur, Spin blur, Motion blur, Soft focus, Focus pull… |
 | Transitions | Wipes & reveals | 93 | Wipe reveal, Shape wipe, Heart wipe, Star wipe, Diamond wipe, Tile wipe… |
@@ -43,13 +44,16 @@ variants too: many entries are not tiles of their own but variants of a similar 
 |  | Light between layers | 11 | Layer rim light, Contact shadow, Glow between layers, Layer shadows, Lamp through depth, Light shafts… |
 |  | Looks by distance | 12 | Depth view, Near & far colors, Depth outline, Hatched distance, Color at one depth, Pixels in the distance… |
 |  | Moving in depth | 8 | 3D wiggle, Dolly zoom, Depth twist, Depth reveal, Distance burns away, Speed rush… |
+| Fluid | Water, smoke & waves | 39 | Water surface, Waves, Flowing smoke, Black & white flow, Dripping tap, Smoke aura… |
 | Special | Nodes, grabs & masks | 3 | Node effect, Mask, Grab write |
 
-### Backgrounds and scenes (187)
+### Backgrounds and scenes (225)
 
 | Page | Category | | Examples |
 |---|---|---|---|
 | Basics | Patterns & backdrops | 9 | Pattern, Speed lines, Frame, Silhouette wallpaper, Word wallpaper, Shape ripples… |
+| Cute | Shape & line patterns | 2 | Shape pattern, Line pattern |
+| Fluid | Living water & smoke | 36 | Living water, Water over what's behind, Changes light up, Speed waves, Stirred mist, Living stripes, Only the wake, Dust trail, Dragged stripes… |
 | Scenes & overlays | Weather & sky | 15 | Rain, Fog / smoke, Snow / leaves / petals, Starfield, Drifting clouds, Shooting stars… |
 |  | Floating & party | 53 | Confetti, Soap bubbles, Fireflies, Embers, Dust in the light, Bokeh lights… |
 |  | City & streets | 22 | City skyline, City at night, Neon street, Highway, Street crossing, Elevated train… |
@@ -84,11 +88,12 @@ variants too: many entries are not tiles of their own but variants of a similar 
 |  | Props & objects | 23 | Balloon, Coffee cup, Ice cream, Pizza slice, Donut, Microphone… |
 |  | Symbols & icons | 18 | Peace sign, Yin yang, Infinity, Map pin, Hashtag, Music note… |
 
-### Screen space (235)
+### Screen space (245)
 
 | Page | Category | | Examples |
 |---|---|---|---|
 | Lens & film | On the lens | 18 | Lens flare, Anamorphic streaks, Shaped bokeh, Lens fringe, Lens dirt, Raindrops on lens… |
+|  | Lens distortion | 10 | Wide-angle lens, Fresnel lens, Glass rods, Stitched panorama, Bifocal lens, Liquid lens… |
 |  | Film, tape & pixels | 18 | Old film, VHS, Light leak, Film burn, Cue marks, Hair in the gate… |
 |  | Eyes & vision | 12 | No glasses, Teary eyes, Color blindness, Migraine aura, Eye floaters, Sun spot… |
 | Lights | Party & stage | 23 | Party mode, Searchlights, Laser show, Stage wash, Mirror ball, Gobo light… |
@@ -201,13 +206,13 @@ For Panels (*Effects › Backgrounds*); 81 of them can also lie over the picture
 | Comic & memes | Smileys, Question marks, Alarm marks, Skulls, Ghosts, Bats, Paw steps, Impact burst, Ink splats, Pixel hearts |
 | Debris & space | Explosion debris, Glass shards, Asteroid drift, Warp stars, Twinkling stars, Shooting stars, Galaxy, Black hole, Saucers, Dust cloud, Ice shards |
 
-## Particle shapes (444)
+## Particle shapes (1,144)
 
-Geometric (28), Stars & gears (18), Nature (25), Symbols (18), Glows & light (15), Smoke & fire (12), Dust & paint (12), Pixels & patterns (16), Animals (16), Plants (12), Food (12), Weather & space (12), Objects (16), Faces & signs (16), Magic & energy (16), Discs (25), Rings (25), Round glows (25), Dot circles (25), Spirals & swirls (25), Round bursts (25), Round patterns (25), Balls & buttons (25).
+Geometric (28), Stars & gears (18), Nature (25), Symbols (18), Glows & light (15), Smoke & fire (12), Dust & paint (12), Pixels & patterns (16), Animals (16), Plants (12), Food (12), Weather & space (12), Objects (16), Faces & signs (16), Magic & energy (16), Discs (25), Rings (25), Round glows (25), Dot circles (25), Spirals & swirls (25), Round bursts (25), Round patterns (25), Balls & buttons (25), Polygons (25), Rounded (25), Frames (25), Shapes in shapes (25), Cut shapes (25), Arcs & pieces (25), Star shapes (25), Waves & lobes (25), Crosses & bars (25), Arrows & angles (25), Line figures (25), Tiles & grids (25), Misty / Bevelled / Edge-lit / Haloed / Contoured / Gradient / Cushioned / Grainy shapes (12 each), Light flares (26), Shaded balls (26), Soft clouds (26), Ripples & petals (26), Star circles (25), Rune circles (25), Moon & sun circles (25), Glowing seals (25), Ring patterns (25), Ring sets (25), Soft rings (25), Living rings (25).
 
-## Trail textures (137)
+## Trail textures (637)
 
-Lines (24), Dashes & dots (20), Patterns (29), Energy & fire (22), Shapes along (30), Brushes (12).
+Lines (24), Dashes & dots (20), Patterns (29), Energy & fire (22), Shapes along (30), Brushes (12), Plain lines (25), Tapered lines (25), Fading lines (25), Dash patterns (25), Dot patterns (25), Wave patterns (25), Zigzags & steps (25), Rows of shapes (25), Rows of outlines (25), Hatches & nets (25), Edged lines (25), Loops & coils (25), Soft lines (25), Shaded bands (25), Soft dots & dashes (25), Glowing waves (25), Soft textures (25), Light trails (25), Smoke trails (25), Fine strokes (25).
 
 ## Animated spritesheets (77)
 

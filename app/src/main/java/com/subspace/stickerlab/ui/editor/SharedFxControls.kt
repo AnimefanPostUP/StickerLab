@@ -28,6 +28,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.anim.CutShapes
+import com.subspace.stickerlab.anim.Moments
+import com.subspace.stickerlab.data.Grabs
+import com.subspace.stickerlab.data.Masks
 import com.subspace.stickerlab.data.AnimDoc
 import com.subspace.stickerlab.data.ColorSpec
 import com.subspace.stickerlab.data.Element
@@ -67,25 +70,30 @@ private fun ParamSpec.isStep() = key.length == 3 && key[1] == 's' && key[2].isDi
 
 /** Which other element [m] uses, and for what ([ExtraSpecs.link]). */
 @Composable
-internal fun LinkedElementRow(label: String, m: Effect, elId: String, doc: AnimDoc, set: (Effect) -> Unit) {
-    var open by remember(m.id) { mutableStateOf(false) }
-    // front to back, as in Layers
-    val all = remember(doc, elId) { CutShapes.choices(doc, elId).asReversed() }
-    val now = all.firstOrNull { it.id == m.cutElement }
-    fun name(e: Element) = e.name.ifBlank { e.kind.label }
+internal fun LinkedElementRow(label: String, m: Effect, elId: String, doc: AnimDoc, set: (Effect) -> Unit) =
     Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
-        Box(Modifier.weight(1f)) {
-            Text(
-                (now?.let(::name) ?: if (m.cutElement != null) "Missing: pick another" else "No other element") + " ▾", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .clickable { open = true }.padding(horizontal = 10.dp, vertical = 8.dp),
-            )
-            DropdownMenu(open, { open = false }) {
-                DropdownMenuItem(text = { Text("No other element", fontSize = 13.sp) }, onClick = { set(m.copy(cutElement = null)); open = false })
-                if (all.isEmpty()) Text("There is no other layer yet", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
-                all.forEach { e -> DropdownMenuItem(text = { Text(name(e) + if (e.id == m.cutElement) " ✓" else "", fontSize = 13.sp) }, onClick = { set(m.copy(cutElement = e.id)); open = false }) }
-            }
+        Box(Modifier.weight(1f)) { LinkedElementPick(m, elId, doc, set) }
+    }
+
+/** The pick of that element alone, for beside its mode ([ModeRow]). */
+@Composable
+internal fun LinkedElementPick(m: Effect, elId: String, doc: AnimDoc, set: (Effect) -> Unit) {
+    var open by remember(m.id) { mutableStateOf(false) }
+    // front to back, as in Layers
+    val all = run {
+        // whose picture is bent or watched: Panels too; the others need a shape or a movement
+        val whole = Grabs.bendsChosen(m) || Moments.watches(m)
+        remember(doc, elId, whole) { (if (whole) Masks.choices(doc, elId) else CutShapes.choices(doc, elId)).asReversed() }
+    }
+    val now = all.firstOrNull { it.id == m.cutElement }
+    fun name(e: Element) = e.name.ifBlank { e.kind.label }
+    Box {
+        PickBox(now?.let(::name) ?: if (m.cutElement != null) "Missing: pick another" else "No other element", now == null && m.cutElement != null) { open = true }
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem(text = { Text("No other element", fontSize = 13.sp) }, onClick = { set(m.copy(cutElement = null)); open = false })
+            if (all.isEmpty()) Text("There is no other layer yet", fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+            all.forEach { e -> DropdownMenuItem(text = { Text(name(e) + if (e.id == m.cutElement) " ✓" else "", fontSize = 13.sp) }, onClick = { set(m.copy(cutElement = e.id)); open = false }) }
         }
     }
 }

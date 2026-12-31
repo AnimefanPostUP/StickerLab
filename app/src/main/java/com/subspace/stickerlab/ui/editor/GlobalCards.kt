@@ -1,0 +1,470 @@
+package com.subspace.stickerlab.ui.editor
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.Adjust
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Reorder
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.SettingsEthernet
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.GlobalField
+import com.subspace.stickerlab.data.GlobalVariable
+import com.subspace.stickerlab.data.LinkKind
+import com.subspace.stickerlab.data.Links
+import com.subspace.stickerlab.data.ParamKind
+import com.subspace.stickerlab.data.ParamSpec
+import com.subspace.stickerlab.data.Props
+import com.subspace.stickerlab.data.ValueDriver
+import com.subspace.stickerlab.data.VarType
+import com.subspace.stickerlab.data.Variables
+import com.subspace.stickerlab.ui.common.CompactSlider
+import com.subspace.stickerlab.ui.common.FineWheel
+import com.subspace.stickerlab.ui.common.AppIcons
+import com.subspace.stickerlab.ui.common.Folds
+import com.subspace.stickerlab.ui.common.LocalDoubleTapReset
+import com.subspace.stickerlab.ui.common.NumberEntryDialog
+import com.subspace.stickerlab.ui.common.holdHint
+import com.subspace.stickerlab.ui.common.slideBy
+import com.subspace.stickerlab.ui.common.typeAboveKeyboard
+
+/** The color of a kind of variable: its brackets, its tag, its slider. */
+internal val VarType.tint: Color
+    get() = when (this) {
+        VarType.TEXT -> Color(0xFFF08A4B)
+        VarType.INT -> Color(0xFF2FA79A)
+        VarType.FLOAT -> Color(0xFF5B8FF0)
+        VarType.CURVE -> Color(0xFFA46BF0)
+        VarType.GRADIENT -> Color(0xFFE85A9B)
+    }
+
+private val VarType.sign: String
+    get() = when (this) { VarType.TEXT -> "T"; VarType.INT -> "#"; VarType.FLOAT -> "0.0"; VarType.CURVE -> "∿"; VarType.GRADIENT -> "▤" }
+
+internal val FINE_TINT = Color(0xFF26AFC4)
+internal val FREE_TINT = Color(0xFF4FAE62)
+internal val SNAP_TINT = Color(0xFFE79A2B)
+internal val RANGE_TINT = Color(0xFF9A6BEB)
+
+internal val CARD_ROW = 26.dp
+
+/** [c] as a color to write in: enough contrast on light and dark. */
+@Composable
+internal fun cardInk(c: Color) = lerp(c, MaterialTheme.colorScheme.onSurface, 0.35f)
+
+/** What to write in on a plate of [c]. */
+internal fun cardInkOn(c: Color) = if (c.luminance() > 0.22f) Color(0xFF17141A) else Color.White
+
+/** A sharp plate between square brackets of color [c]. */
+private fun Modifier.brackets(c: Color, plate: Color, arm: Dp = 9.dp, line: Dp = 2.dp) = drawBehind {
+    drawRect(plate)
+    val l = line.toPx(); val a = arm.toPx()
+    for (x in floatArrayOf(0f, size.width - l)) drawRect(c, Offset(x, 0f), Size(l, size.height))
+    for (x in floatArrayOf(0f, size.width - a)) for (y in floatArrayOf(0f, size.height - l)) drawRect(c, Offset(x, y), Size(a, l))
+}
+
+internal fun numberText(x: Float, int: Boolean): String =
+    if (int) Math.round(x).toString()
+    else (if (kotlin.math.abs(x) < 0.1f) "%.4f" else if (kotlin.math.abs(x) < 100f) "%.3f" else "%.1f").format(java.util.Locale.ROOT, x)
+        .trimEnd('0').trimEnd('.').let { if (it == "-0") "0" else it }
+
+/** A round number of about a tenth of [span]: the step to begin with. */
+internal fun stepFor(span: Float, int: Boolean): Float {
+    val s = Math.pow(10.0, Math.floor(Math.log10(span.coerceAtLeast(1e-4f) / 10.0) + 1e-4))
+    return if (int) s.toFloat().coerceAtLeast(2f) else java.math.BigDecimal(s).round(java.math.MathContext(3)).toFloat()
+}
+
+/**
+ * A global variable, in as few rows as it needs: its name, the value (a number between its range's ends),
+ * its options (Fine, Free, Snap, Range: each in its color, with a row of its own while on). [line]: all in one row, until its name is tapped.
+ */
+@Composable
+internal fun VariableCard(v: GlobalVariable, index: Int, count: Int, doc: AnimDoc, vm: EditorViewModel, t: Float, line: Boolean, onColor: ColorOpener) {
+    var renaming by remember(v.id) { mutableStateOf(false) }
+    var menu by remember(v.id) { mutableStateOf(false) }
+    // each variable folds on its own (kept, like the sections)
+    Folds.Init()
+    val foldKey = "inputs/var/${v.id}" + if (line) "/full" else ""
+    val open = Folds.isOpen(foldKey, !line)
+    val tint = v.type.tint
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val uses = remember(doc, v.id) { Variables.usages(doc, v.id) }
+    val number = v.type == VarType.INT || v.type == VarType.FLOAT
+    if (line && !open && !renaming) {
+        GlobalLine(v.name, tint, { Folds.set(foldKey, true) }) {
+            if (number) VariableNumber(v, vm, line = true)
+            else if (v.type == VarType.TEXT && '\n' !in v.text) TextBox(v.name.ifBlank { "Text" }, v.text, tint, Modifier.fillMaxWidth(), one = true, onDone = vm::commit) { s -> vm.updateVariable(v.id, live = true) { it.copy(text = s) } }
+            else Box(Modifier.fillMaxWidth().height(CARD_ROW).clickable { Folds.set(foldKey, true) }, contentAlignment = Alignment.CenterEnd) { Glimpse(v, tint) }
+        }
+        return
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).brackets(tint, MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 7.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(
+                Modifier.weight(1f).height(CARD_ROW).clickable(enabled = !renaming) { Folds.set(foldKey, !open) },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, if (open) "Fold" else "Unfold", Modifier.size(18.dp), tint = quiet)
+                if (renaming) {
+                    val focus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { focus.requestFocus() }
+                    TextBox("Global name", v.name, tint, Modifier.weight(1f), one = true, focus = focus, onDone = { vm.commit(); renaming = false }) { n ->
+                        vm.updateVariable(v.id, live = true) { it.copy(name = n) }
+                    }
+                } else Text(v.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(
+                    v.type.sign + " " + v.type.label, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, color = cardInk(tint), maxLines = 1,
+                    modifier = Modifier.background(tint.copy(alpha = 0.18f)).padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+                // folded: what it holds
+                if (!open && !renaming) Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Glimpse(v, tint) }
+            }
+            Text(
+                when (uses.size) { 0 -> "not used"; 1 -> "1 use"; else -> "${uses.size} uses" },
+                fontSize = 10.sp, color = quiet, maxLines = 1, modifier = Modifier.clickable { menu = true }.padding(vertical = 5.dp),
+            )
+            Box {
+                Box(Modifier.size(CARD_ROW).clickable { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.MoreHoriz, "Global options", Modifier.size(18.dp), tint = quiet) }
+                if (menu) ActionsMenu(
+                    listOf(
+                        NodeAction("Rename", Icons.Filled.Edit, enabled = !renaming) { renaming = true },
+                        NodeAction("Up", Icons.Filled.ArrowUpward, enabled = index > 0) { vm.moveVariable(v.id, -1) },
+                        NodeAction("Down", Icons.Filled.ArrowDownward, enabled = index < count - 1) { vm.moveVariable(v.id, 1) },
+                        NodeAction("Delete", Icons.Filled.Delete, DANGER) { vm.deleteVariable(v.id) },
+                    ),
+                    { menu = false }, footer = {
+                        Text(
+                            if (uses.isNotEmpty()) "Used by: " + uses.joinToString(", ") { Props.label(doc, it) }
+                            else when (v.type) {
+                                VarType.CURVE -> "Not used yet: open a value's curve (∿) and pick it under Curve."
+                                VarType.GRADIENT -> "Not used yet: pick it in a Gradient effect (Gradient › Global) or a particle system's Color (gradient modes)."
+                                else -> "Not used yet: tap a value › Pin › pick \"${v.name}\"."
+                            } + " Values bound to it keep their value when it is deleted.",
+                            fontSize = 10.sp, lineHeight = 13.sp, color = quiet, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }, columns = 2,
+                )
+            }
+        }
+        if (!open) return@Column
+        if (number) { VariableNumber(v, vm); return@Column }
+        when (v.type) {
+            VarType.TEXT -> TextBox(v.name.ifBlank { "Text" }, v.text, tint, Modifier.fillMaxWidth(), onDone = vm::commit) { s -> vm.updateVariable(v.id, live = true) { it.copy(text = s) } }
+            VarType.CURVE -> {
+                CompactSlider(
+                    "Repeats", v.repeats.toFloat(), 1f..8f, 1f,
+                    { x -> vm.updateVariable(v.id, live = true) { it.copy(repeats = Math.round(x)) } }, vm::commit, "%.0f× / loop", whole = true,
+                )
+                ValueCurveGraph(
+                    v.points, v.shape, v.repeats, t, "1", "0",
+                    onShape = { sh -> vm.updateVariable(v.id) { it.copy(shape = sh) } },
+                    loop = v.loop, onLoop = { l -> vm.updateVariable(v.id) { it.copy(loop = l) } },
+                ) { pts, live -> vm.updateVariable(v.id, live) { it.copy(points = pts) } }
+                com.subspace.stickerlab.ui.common.ChoiceBar(ValueDriver.PRESETS, { v.points == it.second }, { it.first }) { (_, pts) -> vm.updateVariable(v.id) { it.copy(points = pts) } }
+            }
+            else -> GradientStopsEditor(
+                v.id, v.gradient, { st, live -> vm.updateVariable(v.id, live) { it.copy(stops = GlobalVariable.stopsOf(st)) } }, vm::commit,
+                colorPath = { i -> Props.varStopColor(v.id, i) },
+                title = { i -> "${v.name}: stop ${i + 1}" }, onColor = onColor,
+            )
+        }
+    }
+}
+
+/** What a folded variable holds, small. */
+@Composable
+private fun Glimpse(v: GlobalVariable, tint: Color) {
+    when (v.type) {
+        VarType.TEXT -> Text(v.text.lineSequence().firstOrNull().orEmpty(), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        VarType.INT, VarType.FLOAT -> Text(numberText(v.number, v.type == VarType.INT), fontSize = 12.sp, fontFamily = FontFamily.Monospace, maxLines = 1, color = cardInk(tint))
+        VarType.CURVE -> Box(Modifier.width(64.dp).height(16.dp).drawBehind {
+            val n = 32
+            fun at(i: Int) = Offset(size.width * i / n, size.height * (1f - v.curve((i / n.toFloat()).coerceAtMost(0.9999f))))
+            for (i in 0 until n) drawLine(tint, at(i), at(i + 1), 1.5.dp.toPx())
+        })
+        VarType.GRADIENT -> Box(Modifier.fillMaxWidth().height(12.dp).background(Brush.horizontalGradient(*v.gradient.sortedBy { it.pos }.map { it.pos to Color(it.color) }.toTypedArray())))
+    }
+}
+
+/** An option of a variable in its color [c]: filled while [on]; held: what it does (marked on the first one). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Option(label: String, icon: ImageVector, c: Color, on: Boolean, modifier: Modifier, onHold: () -> Unit, onClick: () -> Unit) {
+    val ink = if (on) cardInkOn(c) else cardInk(c)
+    Row(
+        modifier.holdHint(enabled = label == "Free").height(CARD_ROW).background(c.copy(alpha = if (on) 1f else 0.13f)).border(1.dp, c.copy(alpha = if (on) 1f else 0.4f))
+            .combinedClickable(onClick = onClick, onLongClick = onHold).semantics { contentDescription = label + if (on) " on" else " off" },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(icon, null, Modifier.size(13.dp), tint = ink)
+        Text(label, fontSize = 11.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = ink, maxLines = 1)
+    }
+}
+
+/** A text typed in place, one line high until it needs more. */
+@Composable
+private fun TextBox(
+    label: String, text: String, tint: Color, modifier: Modifier = Modifier, one: Boolean = false, focus: FocusRequester? = null,
+    onDone: () -> Unit, onText: (String) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var value by remember { mutableStateOf(text) }
+    LaunchedEffect(text) { if (value != text) value = text }
+    val type: (String) -> Unit = { value = it; onText(it) }
+    var had by remember { mutableStateOf(false) }
+    val hasTypingBar = com.subspace.stickerlab.ui.common.LocalTypingHost.current != null
+    BasicTextField(
+        value, type, singleLine = one, maxLines = if (one) 1 else 6,
+        keyboardOptions = if (one) com.subspace.stickerlab.ui.common.submitOptions() else androidx.compose.foundation.text.KeyboardOptions.Default, keyboardActions = com.subspace.stickerlab.ui.common.submitActions(),
+        textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp, color = c.onSurface),
+        cursorBrush = SolidColor(tint),
+        modifier = modifier.heightIn(min = CARD_ROW).background(fieldPlate()).border(1.dp, lerp(c.outlineVariant, tint, 0.4f)).padding(horizontal = 7.dp, vertical = 5.dp)
+            .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+            // without a bar above the keyboard to type in: done as it loses the focus
+            .onFocusChanged { if (it.isFocused) had = true else if (had && !hasTypingBar) onDone() }
+            .typeAboveKeyboard(label, value, type, singleLine = one, onDone = onDone),
+    )
+}
+
+/** Remembered: every pin and global in one row. */
+internal const val GLOBALS_ONE_ROW = "inputs/oneRow"
+
+/** What a global value or a variable holds, to filter by. */
+internal enum class GlobalKind(val label: String, val tint: Color) {
+    FLOAT("Float", VarType.FLOAT.tint), INT("Int", VarType.INT.tint), CHOICE("Choice", Color(0xFF8C93A8)), TEXT("Text", VarType.TEXT.tint),
+    COLOR("Color", Color(0xFFD9B32E)), IMAGE("Image", Color(0xFF4FAE62)), CURVE("Curve", VarType.CURVE.tint), GRADIENT("Gradient", VarType.GRADIENT.tint);
+
+    companion object {
+        fun of(t: VarType) = when (t) { VarType.TEXT -> TEXT; VarType.INT -> INT; VarType.FLOAT -> FLOAT; VarType.CURVE -> CURVE; VarType.GRADIENT -> GRADIENT }
+        fun of(doc: AnimDoc, path: String) = when (Props.type(path)) {
+            Props.Type.NUMBER -> when (Props.spec(doc, path)?.kind) { ParamKind.INT -> INT; ParamKind.BOOL, ParamKind.CHOICE -> CHOICE; else -> FLOAT }
+            Props.Type.COLOR -> COLOR
+            Props.Type.TEXT -> TEXT
+            Props.Type.IMAGE -> IMAGE
+            else -> CHOICE
+        }
+    }
+}
+
+/** The search over the globals, the filters (a row of their own, of the kinds [there] are) and the switch to one row each. */
+@Composable
+internal fun GlobalFilterBar(
+    query: String, onQuery: (String) -> Unit, line: Boolean, there: Set<GlobalKind>, kinds: Set<GlobalKind>, onKinds: (Set<GlobalKind>) -> Unit,
+    unused: Boolean, onUnused: (Boolean) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val accent = MaterialTheme.colorScheme.primary
+    val filtered = kinds.isNotEmpty() || unused
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        MenuSearchField(query, onQuery, "Search", Modifier.weight(1f))
+        Option("Filter", Icons.Filled.FilterList, accent, filtered, Modifier.width(70.dp), {}) { open = !open }
+        Option("One row", Icons.Filled.Reorder, accent, line, Modifier.width(80.dp), {}) { Folds.set(GLOBALS_ONE_ROW, !line) }
+    }
+    // (what filters stays in sight)
+    if (open || filtered) FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (k in GlobalKind.entries) if (k in there || k in kinds) FilterTag(k.label, k.tint, k in kinds) { onKinds(if (k in kinds) kinds - k else kinds + k) }
+        FilterTag("Not used", RANGE_TINT, unused) { onUnused(!unused) }
+        if (filtered) FilterTag("All", MaterialTheme.colorScheme.outline, false) { onKinds(emptySet()); onUnused(false) }
+    }
+}
+
+@Composable
+private fun FilterTag(label: String, c: Color, on: Boolean, onClick: () -> Unit) = Box(
+    Modifier.height(CARD_ROW).background(c.copy(alpha = if (on) 1f else 0.13f)).border(1.dp, c.copy(alpha = if (on) 1f else 0.4f)).clickable(onClick = onClick)
+        .semantics { contentDescription = "Filter $label" + if (on) " on" else " off" }.padding(horizontal = 9.dp),
+    contentAlignment = Alignment.Center,
+) {
+    Text(label, fontSize = 11.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (!on) cardInk(c) else if (c.luminance() > 0.22f) Color(0xFF17141A) else Color.White)
+}
+
+/** One global in one row: its [name] (a tap: all of it) and what sets it. */
+@Composable
+private fun GlobalLine(name: String, tint: Color, onOpen: () -> Unit, content: @Composable () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(vertical = 1.dp).brackets(tint, MaterialTheme.colorScheme.surfaceContainerHigh, arm = 5.dp).padding(horizontal = 6.dp, vertical = 3.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+) {
+    Row(Modifier.weight(0.6f).height(CARD_ROW).clickable(onClickLabel = "Unfold", onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { content() }
+}
+
+/** A pinned value, as a variable's card ([VariableCard]). */
+@Composable
+internal fun GlobalCard(
+    f: GlobalField, index: Int, count: Int, ui: EditorUi, vm: EditorViewModel, line: Boolean,
+    imageThumbs: Map<String, ImageBitmap>, onColor: ColorOpener, onImport: MediaImporter,
+) {
+    val doc = ui.doc
+    val path = f.path
+    val own = Props.label(doc, path)
+    val title = f.label.ifBlank { own }
+    val bound = Variables.of(doc, f.variable)
+    val link = Links.into(doc, path)
+    val kind = GlobalKind.of(doc, path)
+    val tint = kind.tint
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    var renaming by remember(f.id) { mutableStateOf(false) }
+    var menu by remember(f.id) { mutableStateOf(false) }
+    Folds.Init()
+    val foldKey = "inputs/field/${f.id}" + if (line) "/full" else ""
+    val open = Folds.isOpen(foldKey, !line)
+
+    /** What sets it; [small]: in one row. */
+    @Composable
+    fun Value(small: Boolean) {
+        when (Props.type(path)) {
+            Props.Type.NUMBER -> {
+                val spec = Props.spec(doc, path) ?: ParamSpec(path.substringAfterLast('/'), "Value", 0f, 1f, 0f)
+                if (kind == GlobalKind.CHOICE) ParamControl(
+                    if (small) spec.copy(label = "", menu = true) else spec, Props.number(doc, path) ?: spec.default, { v -> vm.update { Props.setNumber(it, path, v) } }, vm::commit, path,
+                ) else {
+                    // its range: one for here, else the one set for its slider, else the usual one
+                    val r = doc.ranges.lastOrNull { it.path == path }
+                    val range = if (f.min == null && f.max == null && r == null) null else (f.min ?: r?.min ?: spec.min) to (f.max ?: r?.max ?: spec.max)
+                    ValueNumber("inputs/field/${f.id}", path, spec, range, doc, vm, small) { x, live ->
+                        if (x == null && f.min == null && f.max == null) vm.setFieldRange(path, null, null) else vm.setGlobalRange(f.id, x?.first, x?.second, live)
+                    }
+                }
+            }
+            Props.Type.COLOR -> {
+                val c = Props.color(doc, path) ?: -1
+                Row(
+                    Modifier.fillMaxWidth().height(CARD_ROW).clickable { onColor(title, path, PATTERN_COLORS) },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.weight(1f).height(CARD_ROW).background(Color(c)).border(1.dp, MaterialTheme.colorScheme.outlineVariant))
+                    Text("#%08X".format(c), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                }
+            }
+            Props.Type.TEXT -> {
+                val text = Props.text(doc, path).orEmpty()
+                if (link != null || small && '\n' in text) Text(text.lineSequence().firstOrNull().orEmpty(), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = quiet)
+                else TextBox(title, text, tint, Modifier.fillMaxWidth(), one = small, onDone = vm::commit) { t -> vm.update { Props.setText(it, path, t) } }
+            }
+            Props.Type.IMAGE -> if (small) {
+                val now = Props.image(doc, path).orEmpty()
+                Row(Modifier.fillMaxWidth().height(CARD_ROW).clickable { Folds.set(foldKey, true) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
+                    Text(now, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = quiet, modifier = Modifier.weight(1f, fill = false))
+                    imageThumbs[now]?.let { androidx.compose.foundation.Image(it, null, Modifier.size(CARD_ROW)) }
+                }
+            } else PicturePicker(
+                Props.image(doc, path).orEmpty(), imageThumbs, enabled = link == null || link.kind != LinkKind.IMAGE,
+                onPick = { n -> vm.edit { Props.setImage(it, path, n) } },
+                onImport = { onImport { n -> vm.edit { Props.setImage(it, path, n) } } },
+            )
+            else -> Hint("This kind of value cannot be edited here.")
+        }
+    }
+
+    if (line && !open && !renaming) { GlobalLine(title, tint, { Folds.set(foldKey, true) }) { Value(true) }; return }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).brackets(tint, MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 7.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(
+                Modifier.weight(1f).heightIn(min = CARD_ROW).clickable(enabled = !renaming) { Folds.set(foldKey, !open) },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, if (open) "Fold" else "Unfold", Modifier.size(18.dp), tint = quiet)
+                if (renaming) {
+                    val focus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { focus.requestFocus() }
+                    TextBox("Name of the pin", f.label.ifBlank { own }, tint, Modifier.weight(1f), one = true, focus = focus, onDone = { vm.commit(); renaming = false }) { vm.renameGlobal(f.id, it) }
+                } else Column(Modifier.weight(1f)) {
+                    Text(title, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val more = listOfNotNull(own.takeIf { f.label.isNotBlank() }, bound?.let { "🌐 follows " + it.name }, link?.let { "follows " + Props.label(doc, it.source) })
+                    if (more.isNotEmpty()) Text(more.joinToString(" · "), fontSize = 10.sp, lineHeight = 12.sp, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Box {
+                Box(Modifier.size(CARD_ROW).clickable { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.MoreHoriz, "Pin options", Modifier.size(18.dp), tint = quiet) }
+                val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
+                if (menu) ActionsMenu(
+                    listOfNotNull(
+                        NodeAction("Rename", Icons.Filled.Edit, enabled = !renaming) { renaming = true },
+                        NodeAction("Up", Icons.Filled.ArrowUpward, enabled = index > 0) { vm.moveGlobal(f.id, -1) },
+                        NodeAction("Down", Icons.Filled.ArrowDownward, enabled = index < count - 1) { vm.moveGlobal(f.id, 1) },
+                        if (host == null) null else NodeAction("Its panel", Icons.Filled.Tune) { host.open(path) },
+                        if (host == null || Props.spec(doc, path)?.track != com.subspace.stickerlab.data.TrackHint.ANGLE) null else NodeAction("Turn it", Icons.AutoMirrored.Filled.RotateRight) { host.rotate(path) },
+                        NodeAction("Unpin", Icons.Filled.Close, DANGER) { vm.toggleGlobal(path) },
+                    ),
+                    { menu = false }, columns = 2,
+                )
+            }
+        }
+        if (open) Value(false)
+    }
+}

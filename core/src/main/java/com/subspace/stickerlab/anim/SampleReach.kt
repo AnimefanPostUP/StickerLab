@@ -26,10 +26,13 @@ object SampleReach {
     private const val N = 64
     /** Times over the loop a moving effect is asked at. */
     private const val TIMES = 8
-    /** Less than this share of the frame: not worth a bigger layer. */
+    /** Less than this share of the frame: only the pixels beside one, which a [GenK.Pass] reads on the coarse probe. */
     private const val LEAST = 0.02f
     /** The most room, in frames on each side. */
     const val MOST = 0.5f
+
+    /** Answers kept: more than the effects of one scene, or each pushes out the next before it is asked again. */
+    private const val KEPT = 4096
 
     /** Off: nothing is drawn past the frame for effects that read it (tests compare). */
     @Volatile var enabled = true
@@ -52,14 +55,14 @@ object SampleReach {
     }
 
     private val cache = object : LinkedHashMap<Any, Float>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, Float>?) = size > 256
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, Float>?) = size > KEPT
     }
 
     private fun may(m: Effect): Boolean {
         if (!m.on || m.opacity <= 0f) return false
         when (m.type) {
-            EffectType.FISHEYE, EffectType.TWIRL, EffectType.RIPPLE, EffectType.WAVE, EffectType.RGB_SPLIT, EffectType.KALEIDOSCOPE -> return true
-            else -> {}
+            EffectType.FISHEYE, EffectType.TWIRL, EffectType.RIPPLE, EffectType.RGB_SPLIT, EffectType.KALEIDOSCOPE -> return true
+            else -> if (EffectReach.push(m) != null) return true
         }
         if (m.spec.group == EffectGroup.TRANSITION) return false
         val k = GenFx.kernel(m.type)
@@ -78,7 +81,8 @@ object SampleReach {
         var need = from
         for (i in mods.indices.reversed()) {
             out[i] = need
-            if (may(mods[i])) need = max(need, reads(mods[i], a, need))
+            // (with the most room there is, no effect can ask for more)
+            if (need < MOST && may(mods[i])) need = max(need, reads(mods[i], a, need))
         }
         out[mods.size] = need
         // (the picture under the stack is what the first effect reads)
@@ -90,6 +94,8 @@ object SampleReach {
 
     /** How far past the frame [m] reads when its result covers [margin] past it. */
     private fun reads(m: Effect, exact: Area, margin: Float): Float {
+        // (known without asking, a weak one too: its edge would show as a thin gap; a little more, for the pixels smoothed there)
+        EffectReach.push(m)?.let { return if (it < 0.0005f) margin else min(margin + it + 0.01f, MOST) }
         // rounded, and asked with the rounded values: the answer never depends on what was asked before
         fun q(v: Float) = (v * 16f).roundToInt() / 16f
         val box = exact.box
@@ -99,7 +105,9 @@ object SampleReach {
         synchronized(cache) { cache[key] }?.let { return it }
         var far = 0f
         for (k in 0 until TIMES) far = max(far, runCatching { at(m, a, margin, k / TIMES.toFloat()) }.getOrDefault(0f))
-        if (far < margin + LEAST) far = if (far < LEAST) 0f else min(far, margin)
+        val least = if (GenFx.kernel(m.type) is GenK.Pass) LEAST else 0.0005f
+        // (a little more, for the pixels smoothed at its edge)
+        if (far < margin + least) far = if (far < least) 0f else min(far, margin) else far += 0.01f
         far = min(far, MOST)
         synchronized(cache) { cache[key] = far }
         return far
@@ -137,7 +145,7 @@ object SampleReach {
                 y += step
             }
         }
-        val src = FloatArray(4)
+        val src = FloatArray(6)
         when (m.type) {
             EffectType.FISHEYE, EffectType.TWIRL, EffectType.RIPPLE -> {
                 val c = fx.anchorOr(ctx, m, ctx.center)
@@ -156,7 +164,6 @@ object SampleReach {
                 val corner = kotlin.math.hypot(max(c.x - lo, hi - c.x), max(c.y - lo, hi - c.y)) / (m.p("zoom").coerceAtLeast(0.05f) * (1f - 0.4f * m.p("breathe"))) + (max(abs(m.p("shift")), abs(m.p("shiftY"))) + 0.35f * m.p("wander")) * ctx.radius
                 note(c.x - corner, c.y); note(c.x + corner, c.y); note(c.x, c.y - corner); note(c.x, c.y + corner)
             }
-            EffectType.WAVE -> far = margin * N + m.p("amount") * 0.06f * N * (1f + 0.6f * m.p("second"))
             EffectType.RGB_SPLIT -> far = margin * N + m.p("amount") * 0.04f * N * 1.2f
             else -> {
                 val g = Gx(fx, m, ctx)
@@ -165,9 +172,9 @@ object SampleReach {
                         val warp = k.make(g) ?: return 0f
                         over(1.5f) { x, y ->
                             val px = x - g.orgX + g.orgX; val py = y - g.orgY + g.orgY
-                            src[0] = px; src[1] = py; src[2] = 1f; src[3] = 0f
+                            src[0] = px; src[1] = py; src[2] = 1f; src[3] = 0f; src[4] = 0f; src[5] = 0f
                             warp.at(px, py, src)
-                            if (src[2] > 0.05f && src[3] > -0.95f) note(src[0], src[1])
+                            if (src[2] > 0.05f && src[3] > -0.95f) note(src[0] + src[4], src[1] + src[5])
                         }
                     }
                     is GenK.Pass -> {

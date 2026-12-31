@@ -208,10 +208,12 @@ object Masks {
     fun hidden(doc: AnimDoc): Set<String> {
         var out: HashSet<String>? = null
         for (el in doc.elements + doc.camera) for (m in el.mods) {
-            if (m.type != EffectType.MASK || !m.on || m.opacity <= 0f || m.p(HIDE) < 0.5f) continue
-            if (m.i(SOURCE) !in listOf(FROM_BEHIND, FROM_CHILDREN, FROM_PICKED)) continue
+            // (one that is only there to be seen bent, too)
+            val bent = m.on && m.opacity > 0f && Grabs.bendsChosen(m) && m.p(Grabs.BENT_HIDE) >= 0.5f && m.cutElement != null
+            if (!bent && (m.type != EffectType.MASK || !m.on || m.opacity <= 0f || m.p(HIDE) < 0.5f)) continue
+            if (!bent && m.i(SOURCE) !in listOf(FROM_BEHIND, FROM_CHILDREN, FROM_PICKED)) continue
             if (el.id != doc.camera.id && (!doc.shown(el) || doc.solo?.contains(el.id) == false)) continue
-            out = (out ?: HashSet()).also { s -> layers(doc, ref(m), el.id)?.forEach { s += it.id } }
+            out = (out ?: HashSet()).also { s -> layers(doc, if (bent) Grabs.bent(m) else ref(m), el.id)?.forEach { s += it.id } }
         }
         return out ?: emptySet()
     }

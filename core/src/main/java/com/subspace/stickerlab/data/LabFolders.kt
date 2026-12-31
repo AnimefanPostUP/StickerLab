@@ -12,6 +12,7 @@ import java.io.File
 /**
  * A folder of projects: its name, color ([color] ARGB, null = default) and picture: [icon] is the
  * finished icon, [iconSource] the picture it was cut from with [iconFrame] (to adjust it again).
+ * [parent]: the folder it is in, by name; null = top level.
  */
 @Serializable
 data class FolderInfo(
@@ -20,6 +21,7 @@ data class FolderInfo(
     val icon: String? = null,
     val iconSource: String? = null,
     val iconFrame: IconFrame? = null,
+    val parent: String? = null,
 )
 
 /**
@@ -36,7 +38,7 @@ const val FOLDER_ICON_ASPECT = 20f / 16f
 /**
  * Folders of the home screen (as in StickerCreator). Folders are only names: a project belongs
  * to the folder named in its [LabMeta.folder]; the list of folders (with their looks) is kept in
- * folders.json so empty folders exist too.
+ * folders.json so empty folders exist too. A name is there once, wherever in the folders it is.
  */
 object LabFolders {
     private const val FOLDERS = "folders.json"
@@ -61,11 +63,11 @@ object LabFolders {
     }
 
     /** False if the name is blank or taken. */
-    fun create(ctx: Context, name: String): Boolean {
+    fun create(ctx: Context, name: String, parent: String? = null): Boolean {
         val n = name.trim()
         val list = infos(ctx)
         if (n.isEmpty() || list.any { it.name.equals(n, ignoreCase = true) }) return false
-        save(ctx, list + FolderInfo(n))
+        save(ctx, list + FolderInfo(n, parent = parent))
         return true
     }
 
@@ -74,17 +76,70 @@ object LabFolders {
         val list = infos(ctx)
         if (n.isEmpty() || (n != old && list.any { it.name.equals(n, ignoreCase = true) && it.name != old })) return false
         update(ctx, old) { it.copy(name = n) }
+        save(ctx, infos(ctx).map { if (it.parent == old) it.copy(parent = n) else it })
         forEachProject(ctx) { d, m -> if (m.folder == old) LabStore.saveMeta(d, m.copy(folder = n)) }
         return true
     }
 
-    /** Removes the folder; its projects move to the top level (nothing is deleted). */
+    /** Removes the folder; its projects and folders move to where it was (nothing is deleted). */
     fun delete(ctx: Context, name: String) {
         val list = infos(ctx)
-        list.find { it.name == name }?.let { deleteIconFiles(ctx, it) }
-        save(ctx, list.filter { it.name != name })
-        forEachProject(ctx) { d, m -> if (m.folder == name) LabStore.saveMeta(d, m.copy(folder = null)) }
+        val gone = list.find { it.name == name }
+        gone?.let { deleteIconFiles(ctx, it) }
+        save(ctx, list.filter { it.name != name }.map { if (it.parent == name) it.copy(parent = gone?.parent) else it })
+        forEachProject(ctx) { d, m -> if (m.folder == name) LabStore.saveMeta(d, m.copy(folder = gone?.parent)) }
     }
+
+    /** Puts folder [name] with all in it into [to] (null = top level); false when that is itself or inside it. */
+    fun moveFolder(ctx: Context, name: String, to: String?): Boolean {
+        if (to != null && to in under(parents(infos(ctx)), name)) return false
+        update(ctx, name) { it.copy(parent = to) }
+        return true
+    }
+
+    /** The folder each folder is in; one that is not there any more, or a circle, counts as the top level. */
+    fun parents(list: List<FolderInfo>): Map<String, String?> {
+        val raw = list.associate { it.name to it.parent }
+        return raw.mapValues { (n, p) ->
+            var at = p; var steps = 0
+            while (at != null && at != n && steps++ <= raw.size) at = raw[at]
+            p.takeIf { it in raw && at == null }
+        }
+    }
+
+    /** [name] and every folder inside it, however deep. */
+    fun under(parents: Map<String, String?>, name: String): Set<String> {
+        val out = linkedSetOf(name)
+        while (out.addAll(parents.filter { it.value in out }.keys)) Unit
+        return out
+    }
+
+    /** The folders from the top level down to [name]. */
+    fun path(parents: Map<String, String?>, name: String): List<String> = generateSequence(name) { parents[it] }.take(parents.size + 1).toList().asReversed()
+
+    /** [wanted], or with the first number that makes it one no folder has yet. */
+    fun freeName(ctx: Context, wanted: String): String {
+        val had = infos(ctx).mapTo(HashSet()) { it.name.lowercase() }.also { s -> forEachProject(ctx) { _, m -> m.folder?.let { s += it.lowercase() } } }
+        val base = wanted.trim().ifEmpty { "New folder" }
+        return generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { it.lowercase() !in had }
+    }
+
+    /** A new folder where project [onto] is, with it and [ids] inside, called like [onto] and with its preview as the picture. Returns its name. */
+    fun fromProjects(ctx: Context, ids: List<String>, onto: String, picture: (File) -> Bitmap? = { LabStore.loadThumb(it, 512) }): String {
+        val d = LabStore.dir(ctx, onto); val m = LabStore.meta(d)
+        val name = freeName(ctx, m.title)
+        check(create(ctx, name, m.folder)) { "Could not make the folder" }
+        (listOf(onto) + ids).distinct().forEach { move(ctx, it, name) }
+        // (without a picture it is a folder all the same)
+        runCatching { picture(d)?.let { b -> setIcon(ctx, name, b, IconFrame(zoom = if (filled(b)) 1f else whole(b)), newSource = true) } }
+        return name
+    }
+
+    /** The zoom that shows all of [b] in the icon. */
+    private fun whole(b: Bitmap): Float = (ICON_W.toFloat() / b.width to ICON_H.toFloat() / b.height).let { (x, y) -> minOf(x, y) / maxOf(x, y) }
+
+    /** [b] reaches its corners (it may be cropped; anything else is shown whole). */
+    private fun filled(b: Bitmap): Boolean = listOf(0 to 0, b.width - 1 to 0, 0 to b.height - 1, b.width - 1 to b.height - 1).all { (x, y) -> b.getPixel(x, y) ushr 24 > 200 }
 
     /** Puts project [id] into [folder] (null = top level). */
     fun move(ctx: Context, id: String, folder: String?) {

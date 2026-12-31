@@ -22,8 +22,12 @@ data class ParamSpec(
     val format: String? = null,
     /** A choice that also takes any of the particles' shapes or trail textures (values from [ParamPick.BASE] on). */
     val pick: ParamPick? = null,
+    /** With [ParamPick.SHAPE]: also a trail texture's outline ([ParamPick.TRAILS]) or another element's ([ParamPick.ELEMENT]). */
+    val wide: Boolean = false,
     /** A choice shown as one row that opens a list, instead of a button for every option. */
     val menu: Boolean = false,
+    /** Of a choice's [options] only the first ones are offered; the others are still drawn where they are set. */
+    val offered: Int = Int.MAX_VALUE,
 ) {
     val span get() = (max - min).takeIf { it != 0f } ?: 1f
     fun clamp(v: Float): Float {
@@ -865,6 +869,21 @@ enum class EffectType {
     // the last of docs/effect-ideas, merged into effects with kinds (MoreTextSpecs3, ext/Gags*Fx.kt)
     TEXT_MOVES, TEXT_ENTER, TEXT_REVEAL, TEXT_FILL, TEXT_EXTRAS,
     BODY_GAG, SPLIT_GAG, HAND_GAG, BREATH_STREAM, STATUS_AURA, FLYING_PROP, UI_POPUP, CRASH_SCREEN, STONKS, MEME_FORMAT, GAG_RAIN,
+    // worked out from one moment to the next (ext/SimFx.kt, anim/LoopSim.kt)
+    SIM_WATER, SIM_WAVES, SIM_SMOKE, SIM_INK,
+    SIM_WAVES_BG, SIM_SMOKE_BG, SIM_INK_BG,
+    SIM_LENS, SIM_LENS_BG,
+    CHANGE_GLOW, CHANGE_GLOW_BG,
+    // lenses in front of the camera (ext/LensFx.kt)
+    LENS_WIDE, LENS_FRESNEL, LENS_ROD, LENS_PANO, LENS_BIFOCAL, LENS_LIQUID, LENS_CONE, LENS_RING, LENS_CALCITE, LENS_PRISM,
+    // copies in shapes (ext/CopyFormationFx.kt)
+    COPY_FORMATION,
+    // backgrounds put together from settings (ext/PatternMakerFx.kt)
+    SHAPE_PATTERN, LINE_PATTERN,
+    // outlines along the element's real edge (ext/EdgeLineFx.kt)
+    EDGE_SHAPES, EDGE_TRAIL, EDGE_TEXT, EDGE_ROPE, EDGE_VINE, EDGE_ARCS, EDGE_FUR, EDGE_BURST, EDGE_COMETS, EDGE_PULSE,
+    EDGE_ZIPPER, EDGE_RIBBON, EDGE_HANDLES, EDGE_NUMBERS, EDGE_TICKS, EDGE_FOAM, EDGE_GEAR, EDGE_STARS, EDGE_LACE, EDGE_WARNING,
+    EDGE_ANTS, EDGE_PETALS, EDGE_HATCH, EDGE_CHAIN, EDGE_SCISSORS,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([EffectGroup.TEXT]). */
@@ -979,10 +998,16 @@ object EffectSpecs {
                 ch("cutout", "Cut to a shape", 0, "No", "Circle", "Rounded square", "Star", "Heart", "Hexagon", "Particle shape", "Element", "Trail shape").copy(menu = true, visible = { false }),
                 hidden("cutTrail", 0f, 9999f, 0f, ParamKind.INT),
                 hidden("cutShape", 0f, 9999f, 6f, ParamKind.INT),
-                f("cutSize", "Shape size", 0.2f, 1.5f, 0.9f, TrackHint.WIDTH).copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
+                f("cutSize", "Size of the cut", 0.2f, 1.5f, 0.9f, TrackHint.WIDTH).copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
+                f("sparkAmount", "Amount of sparkles", 0f, 4f, 1f, TrackHint.WIDTH, "×%.2f").copy(visible = { com.subspace.stickerlab.anim.BgPicks.hasSparkles(it("style").toInt()) }),
+                ch("sparkShape", "Sparkle shape", 0, *com.subspace.stickerlab.anim.BgPicks.SPARKLES)
+                    .copy(visible = { com.subspace.stickerlab.anim.BgPicks.hasSparkles(it("style").toInt()) && ParamPick.of(it("dotShape")) == null }),
                 *(ShapePicks.dots { com.subspace.stickerlab.anim.BgPicks.hasDots(it("style").toInt()) } +
+                    ShapePicks.size { com.subspace.stickerlab.anim.BgPicks.hasDots(it("style").toInt()) } +
+                    ShapePicks.grid(4f) { com.subspace.stickerlab.anim.BgPicks.hasGrid(it("style").toInt()) } +
+                    b("shapeFit", "Shapes stretch with the grid", false).copy(visible = { com.subspace.stickerlab.anim.BgPicks.hasDots(it("style").toInt()) && it(ShapePicks.GRID_X) != it(ShapePicks.GRID_Y) }) +
                     ShapePicks.lines { com.subspace.stickerlab.anim.BgPicks.hasLines(it("style").toInt()) }).toTypedArray(),
-                f("cutTurn", "Shape turn", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°").copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
+                f("cutTurn", "Turn of the cut", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°").copy(visible = { it("cutout").toInt().let { k -> k != 0 && k != CUT_ELEMENT } }),
             ),
             listOf(col("c1", "Color 1", 0xFF1B1B3A), col("c2", "Color 2", 0xFFFF4D8D), col("c3", "Color 3", 0xFFFFFFFF)),
             blend = ModBlend.BEHIND, clip = true, anchorLabel = "Center",
@@ -1380,6 +1405,7 @@ object EffectSpecs {
                 f("amount", "Floppiness", 0f, 2f, 1f, TrackHint.WIDTH),
                 f("stiffness", "Stiffness", -0.5f, 0.5f, 0f, TrackHint.PLAIN, "%+.2f"),
                 f("spring", "Springiness", -0.5f, 0.5f, 0f, TrackHint.PLAIN, "%+.2f"),
+                f("fieldPull", "Scene force fields", -2f, 2f, 1f, TrackHint.PLAIN, "×%.2f"),
                 f("smooth", "Smooth skin", 0f, 1f, 0.5f, TrackHint.SOFTNESS),
                 b("gaps", "Cut at gaps (bones let go of parts across a transparent gap)", true),
                 ParamSpec(
@@ -1392,11 +1418,11 @@ object EffectSpecs {
                     visible = { k -> k("limits") > 0.5f },
                 ),
                 ch("physics", "Physics", 0, "Bones", "Grid"),
-                grid("gridHold", "Hold together", 0.4f),
+                grid("gridHold", "Solid (holds together)", 0.4f),
                 grid("gridSquish", "Squishiness", 0.5f),
                 grid("gridBounce", "Bounciness", 0.6f),
-                grid("gridSkin", "Outer skin", 0.4f),
-                grid("gridPull", "Moves the bones", 0.5f),
+                grid("gridSkin", "Edge (firm outline)", 0.4f),
+                grid("gridPull", "Bones (turned by the picture)", 0.5f),
                 ParamSpec(
                     "gridRes", "Grid", 0f, 2f, 1f, ParamKind.CHOICE, options = listOf("Coarse", "Medium", "Fine"),
                     visible = { k -> k("physics") > 0.5f },
@@ -1610,7 +1636,13 @@ object ParticleSpecs {
         "Smoke puff", "Flame", "Rock", "Shard", "Ember",
     ) + com.subspace.stickerlab.anim.ParticleShapes.names
     const val SHAPE_IMAGE = 11
-    val EMITTERS = listOf("Point", "Line", "Circle", "Area", "Ring", "Whole frame")
+    val EMITTERS = listOf("Point", "Line", "Circle", "Area", "Ring", "Whole frame", "Shape", "Picture")
+    /** Born on one of the particles' shapes ("emitShape"), on the picture of an element ([Element.particleEmitter]). */
+    const val EMITTER_SHAPE = 6
+    const val EMITTER_PICTURE = 7
+
+    /** The shape (of [SHAPES]) of the "Shape" emitter. */
+    fun emitterShape(el: Element): Int = (ParamPick.of(el.particle("emitShape")) ?: 2).takeIf { it in SHAPES.indices && it != SHAPE_IMAGE } ?: 0
     /** How a trail is colored: by its particle's colors, or (from [TRAIL_OWN] on) by its own ([trailColors], [Element.trailGradient]). */
     val TRAIL_COLORS = listOf(
         "Particle's", "Color 2", "Particle → Color 2",
@@ -1707,9 +1739,12 @@ object ParticleSpecs {
      * from the chosen anchor (see [Element.particleAnchor]): 90° (down) points at it, -90° (up) away.
      */
     val SPACES = listOf("Local", "Global", "Anchor")
+    /** Those of the direction: also from the emitter's outer skin where a particle is born: -90° (up) = straight off it, 90° into it, 0° along it. */
+    val DIR_SPACES = SPACES + "Skin"
     const val SPACE_LOCAL = 0
     const val SPACE_GLOBAL = 1
     const val SPACE_ANCHOR = 2
+    const val SPACE_SKIN = 3
 
     val params: List<ParamSpec> = listOf(
         n("count", "Count", 1, 300, 40, TrackHint.PLAIN),
@@ -1728,10 +1763,20 @@ object ParticleSpecs {
         ch("emitter", "Emitter", 0, *EMITTERS.toTypedArray()),
         f("emitW", "Emitter width", 0f, 1.5f, 0.3f, TrackHint.WIDTH),
         f("emitH", "Emitter height", 0f, 1.5f, 0.3f, TrackHint.HEIGHT),
+        // a shape or a picture as the emitter ([com.subspace.stickerlab.anim.EmitterMap])
+        ParamSpec("emitShape", "Emitter shape", 0f, 0f, 0f, ParamKind.CHOICE, listOf("Star"), pick = ParamPick.SHAPE),
+        ch("emitOn", "Place and size", 0, "The system's", "On the picture"),
+        ch("emitFrom", "Born", 0, "Everywhere on it", "On its outer skin"),
+        f("emitDepth", "Skin thickness", 0f, 0.5f, 0f, TrackHint.WIDTH),
+        ch("emitBy", "More where it is", 0, "Solid", "Bright", "Dark"),
+        // which way the skin has to face there (degrees, on the shape itself), and how far off that it may be, both sides together
+        f("skinAngle", "Skin facing", -180f, 180f, -90f, TrackHint.ANGLE, "%.0f°"),
+        f("skinWidth", "Facing range", 0f, 360f, 360f, TrackHint.ANGLE, "%.0f°"),
+        b("emitColor", "Colors of its pixels", false),
         // movement
         f("direction", "Direction", -180f, 180f, -90f, TrackHint.ANGLE, "%.0f°"),
         f("spread", "Spread", 0f, 360f, 40f, TrackHint.ANGLE, "%.0f°"),
-        ch("dirSpace", "Direction space", 0, *SPACES.toTypedArray()),
+        ch("dirSpace", "Direction space", 0, *DIR_SPACES.toTypedArray()),
         f("speed", "Speed", 0f, 1.5f, 0.45f, TrackHint.SPEED),
         // what "speed" is: how far a particle gets in its life, however long that is, or how fast it flies (then a longer life gets it farther)
         ch("flyMode", "Set by", 0, "Distance", "Speed + lifetime"),

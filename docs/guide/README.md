@@ -19,7 +19,7 @@ The pictures are from an older version: where they differ, the text is right. Wh
 | 3 | [Scene & layers](03-scene-and-layers.md) | Add elements, nest them, reorder, depth, timeline, camera |
 | 4 | [Placing & motion](04-placing-and-motion.md) | Move things, add motion, bones, the value popup |
 | 5 | [Effects & nodes](05-effects-and-nodes.md) | The effect stack, blend modes, the node editor |
-| 6 | [Reuse: prefabs, anchors, inputs](06-reuse.md) | Copy, paste and link, prefabs, anchors, variables |
+| 6 | [Reuse: prefabs, anchors, inputs](06-reuse.md) | Copy, paste and link, prefabs, anchors, pins, globals |
 | 7 | [Export](07-export.md) | Output settings, saving and sharing GIF / WebP / video |
 | 8 | [Feature list](08-feature-list.md) | Everything the app can do, by area |
 | 9 | [Effects, motions and particles](09-effect-list.md) | The categories with numbers and examples |

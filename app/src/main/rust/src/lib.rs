@@ -170,6 +170,7 @@ pub unsafe extern "C" fn Java_com_subspace_stickerlab_anim_NativeCore_encodeGifF
     _class: jclass,
     bitmap: jobject,
     alpha_map: jobject,
+    dots: jobject,
     max_colors: jint,
     transparent: jboolean,
     matte: jint,
@@ -181,6 +182,10 @@ pub unsafe extern "C" fn Java_com_subspace_stickerlab_anim_NativeCore_encodeGifF
     if has_clip {
         get_ints(env, alpha_map, &mut clip);
     }
+    let mut tile = vec![0i32; if dots.is_null() { 0 } else { array_length(env, dots) as usize }];
+    if !tile.is_empty() {
+        get_ints(env, dots, &mut tile);
+    }
     PIXELS.with(|px| {
         ENCODED.with(|enc| {
             let mut px = px.borrow_mut();
@@ -191,6 +196,9 @@ pub unsafe extern "C" fn Java_com_subspace_stickerlab_anim_NativeCore_encodeGifF
                     let na = clip[((*c as u32) >> 24) as usize];
                     *c = if na == 0 { 0 } else { (na << 24) | (*c & 0xFFFFFF) };
                 }
+            }
+            if !tile.is_empty() {
+                gif::alpha_dots(&mut px, w, &tile);
             }
             enc.clear();
             let o = gif::Options { max_colors, transparent: transparent != 0, matte, dither: dither != 0, delay_cs };

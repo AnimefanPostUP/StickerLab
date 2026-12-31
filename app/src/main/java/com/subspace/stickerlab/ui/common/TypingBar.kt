@@ -55,6 +55,8 @@ class TypingRequest(
     val onDone: () -> Unit,
     /** The [HoverPanel] the field is in ([LocalTypingPanel]): it moves up over the keyboard. */
     val panel: Any? = null,
+    /** The keyboard's action key or the check button was pressed (not: typing just ended); after [onDone]. */
+    val onSubmit: () -> Unit = {},
 )
 
 /** Which field is typed into right now (null = none); one per screen. */
@@ -95,12 +97,14 @@ fun Modifier.typeAboveKeyboard(
     singleLine: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     onDone: () -> Unit = {},
+    onSubmit: () -> Unit = {},
 ): Modifier = composed {
     val host = LocalTypingHost.current ?: return@composed Modifier
     val panel = LocalTypingPanel.current
     // the newest callbacks (the field's panel recomposes behind the keyboard while typing)
     val change by rememberUpdatedState(onValueChange)
     val done by rememberUpdatedState(onDone)
+    val submit by rememberUpdatedState(onSubmit)
     val current by rememberUpdatedState(value)
     var mine by remember { mutableStateOf<TypingRequest?>(null) }
     // the field goes away (other element picked…): its bar too
@@ -108,7 +112,7 @@ fun Modifier.typeAboveKeyboard(
     Modifier.onFocusChanged { f ->
         if (!f.isFocused) return@onFocusChanged
         if (host.request != null && host.request === mine) { host.refocus++; return@onFocusChanged }
-        val r = TypingRequest(label, current, singleLine, keyboardOptions, { change(it) }, { done() }, panel)
+        val r = TypingRequest(label, current, singleLine, keyboardOptions, { change(it) }, { done() }, panel) { submit() }
         host.close()
         mine = r
         host.request = r
@@ -130,6 +134,7 @@ fun TypingBar(host: TypingHost, modifier: Modifier = Modifier) {
         host.close()
         focus.clearFocus()
     }
+    fun submit() { finish(); r.onSubmit() }
     LaunchedEffect(r, host.refocus) { requester.requestFocus() }
     // the keyboard closed (back gesture, its own hide key): typing is over. Not on a short blink
     // of it while the typing moves from the field to this box.
@@ -158,12 +163,12 @@ fun TypingBar(host: TypingHost, modifier: Modifier = Modifier) {
                     label = { Text(r.label, fontSize = 11.sp, maxLines = 1) },
                     singleLine = r.singleLine, maxLines = if (r.singleLine) 1 else 4,
                     textStyle = MaterialTheme.typography.bodyMedium,
-                    keyboardOptions = r.keyboardOptions.copy(imeAction = if (r.singleLine) ImeAction.Done else ImeAction.Default),
-                    keyboardActions = KeyboardActions(onDone = { finish() }),
+                    keyboardOptions = r.keyboardOptions.copy(imeAction = if (!r.singleLine) ImeAction.Default else if (r.keyboardOptions.imeAction == ImeAction.Search) ImeAction.Search else ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submit() }, onSearch = { submit() }),
                     modifier = Modifier.fillMaxWidth().focusRequester(requester),
                 )
             }
-            FilledIconButton(onClick = { finish() }, modifier = Modifier.padding(start = 6.dp).size(40.dp)) {
+            FilledIconButton(onClick = { submit() }, modifier = Modifier.padding(start = 6.dp).size(40.dp)) {
                 Icon(Icons.Filled.Check, "Done")
             }
         }
