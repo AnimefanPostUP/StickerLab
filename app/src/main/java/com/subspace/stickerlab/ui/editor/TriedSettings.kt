@@ -184,7 +184,7 @@ private fun TriedBoxes(
                 }
             },
             by[FxSection.COLOR].orEmpty().let { list -> if (list.isEmpty() && colors.isEmpty()) null else SettingPart("tried/Colors", "Colors", tint = GROUP_PLACE, units = bubbleUnits(list, colors.size)) { params(list); colors.forEach { color(it.key, it.label) } } },
-            if (gradRows.isEmpty()) null else SettingPart("tried/Gradient", "Gradient", short = "Grad.", tint = GROUP_PLACE) { gradRows.forEach { it.body() } },
+            if (gradRows.isEmpty()) null else SettingPart("tried/Gradient", "Gradient", tint = GROUP_PLACE) { gradRows.forEach { it.body() } },
             part("Place", by[FxSection.PLACE].orEmpty(), GROUP_PLACE),
             part("Motion", by[FxSection.MOTION].orEmpty(), GROUP_MOTION),
             part("Variation", by[FxSection.VARIATION].orEmpty()),

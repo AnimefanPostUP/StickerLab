@@ -67,17 +67,17 @@ internal fun BubbleGroups(parts: List<SettingPart>) {
             parts.forEach { p ->
                 val tint = p.tint ?: c.primary
                 Box(if (p.bare) Modifier else Modifier.clip(shape).background(tint.copy(alpha = 0.09f)).border(1.dp, tint.copy(alpha = 0.35f), shape))
-                Box(if (p.bare) Modifier else Modifier.background(tint.copy(alpha = 0.2f), RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)), contentAlignment = Alignment.Center) {
-                    if (!p.bare) Text(p.short ?: p.title, Modifier.upright(), fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, color = lerp(tint, c.onSurface, 0.35f))
+                Box(contentAlignment = Alignment.Center) {
+                    if (!p.bare) Text(p.short ?: p.title, Modifier.upright(), fontSize = 5.5.sp, lineHeight = 6.5.sp, letterSpacing = 0.2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, color = lerp(tint, c.onSurface, 0.35f))
                 }
-                CompositionLocalProvider(LocalBubbles provides !p.bars) { PackedColumn(if (p.bare) Modifier else Modifier.padding(horizontal = 4.dp, vertical = 3.dp), content = p.content) }
+                CompositionLocalProvider(LocalBubbles provides !p.bars) { PackedColumn(if (p.bare) Modifier else Modifier.padding(start = 1.dp, end = 4.dp, top = 3.dp, bottom = 3.dp), content = p.content) }
                 Box(Modifier.background(if (p.end == null) Color.Transparent else tint.copy(alpha = 0.16f), RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)), propagateMinConstraints = true) { p.end?.invoke() }
             }
         },
         modifier = Modifier.fillMaxWidth(),
     ) { ms, cs ->
         val gap = 4.dp.roundToPx()
-        val sides = parts.map { if (it.bare) 0 else 20.dp.roundToPx() }
+        val sides = parts.map { if (it.bare) 0 else 9.dp.roundToPx() }
         val ends = parts.map { if (it.end != null) 40.dp.roundToPx() else 0 }
         val rows = groupRows(parts.mapIndexed { i, p -> if (p.units <= 0f || p.bare) null else sides[i] + ends[i] + (BUBBLE_ROOM.toPx() * p.units + 8.dp.toPx()).toInt() }, cs.maxWidth, gap)
         class Put(val p: androidx.compose.ui.layout.Placeable, val x: Int, val y: Int, val z: Float)
