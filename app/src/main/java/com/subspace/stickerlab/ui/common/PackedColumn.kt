@@ -61,7 +61,7 @@ fun PackedColumn(modifier: Modifier = Modifier, spacing: Dp = 2.dp, content: @Co
             if (a.parentData is BubbleData && c.hasBoundedWidth) {
                 val run = ms.subList(i, ms.size).takeWhile { it.parentData is BubbleData }
                 val units = run.map { (it.parentData as BubbleData).units }
-                val split = bubbleSplit(units, c.maxWidth / 58.dp.toPx())
+                val split = bubbleSplit(units, c.maxWidth / BUBBLE_ROOM.toPx())
                 val unit = c.maxWidth / split.maxOf { r -> r.sumOf { units[it].toDouble() } }
                 split.forEach { r -> rows.add(r.map { n -> run[n].measure(Constraints(maxWidth = (unit * units[n]).toInt(), maxHeight = Constraints.Infinity)).also { cells[it] = (unit * units[n]).toInt() } }) }
                 i += run.size

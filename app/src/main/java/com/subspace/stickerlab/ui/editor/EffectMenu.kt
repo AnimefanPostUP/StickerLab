@@ -759,10 +759,10 @@ internal fun EffectCard(
         val placePart = if (!hasPlace || bubbles && place.isEmpty()) null else SettingPart(
             boxKey("place"), "Placement", place.size + if (spec.anchorLabel != null) 1 else 0, short = "Place", tint = GROUP_PLACE, units = bubbleUnits(place),
         ) { params(place); if (!bubbles) anchorRow() }
-        val anchorPart = if (!bubbles || spec.anchorLabel == null) null else SettingPart(boxKey("anchor"), spec.anchorLabel!!, short = spec.anchorLabel!!.substringBefore(' ').take(8), tint = GROUP_PLACE, units = 3.7f) { anchorRow() }
+        val anchorPart = if (!bubbles || spec.anchorLabel == null) null else SettingPart(boxKey("anchor"), spec.anchorLabel!!, short = spec.anchorLabel!!.substringBefore(' ').take(8), tint = GROUP_PLACE, units = 4.7f) { anchorRow() }
         val variation = bySection[FxSection.VARIATION].orEmpty()
         val variationPart = if (variation.isEmpty()) null else SettingPart(boxKey("variation"), "Variation", variation.size, units = bubbleUnits(variation)) { params(variation) }
-        val motionPart = if (!hasMotion) null else SettingPart(boxKey("motion"), "Motion", motion.size + if (timing) 2 else 0, tint = GROUP_MOTION, units = bubbleUnits(motion).let { if (!timing || it == 0f && motion.isNotEmpty()) it else maxOf(3.7f, it) }) {
+        val motionPart = if (!hasMotion) null else SettingPart(boxKey("motion"), "Motion", motion.size + if (timing) 2 else 0, tint = GROUP_MOTION, units = bubbleUnits(motion).let { if (!timing || it == 0f && motion.isNotEmpty()) it else maxOf(4.7f, it) }) {
             params(motion)
             // animated effects: how the timing of each cycle runs
             if (timing) {

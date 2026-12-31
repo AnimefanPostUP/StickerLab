@@ -42,7 +42,7 @@ import com.subspace.stickerlab.data.Effect
 /** How many bubbles' room [rows] need: the picker, the values and the colors beside each other; 0 with one over the whole width. */
 internal fun rowUnits(rows: List<SharedRow>): Float =
     if (rows.any { it.wide && it.key != SharedFx.WHERE && it.key != SharedFx.BEAT }) 0f
-    else rows.sumOf { r -> (when { r.wide -> PICK_UNITS; SharedFx.color(r.key) != null -> 1.6f; else -> 1f }).toDouble() }.toFloat()
+    else rows.sumOf { r -> (when { r.wide -> PICK_UNITS; SharedFx.color(r.key) != null -> 1.75f; else -> 1f }).toDouble() }.toFloat()
 
 internal class SharedRow(val key: String, val wide: Boolean = false, val body: @Composable () -> Unit)
 

@@ -197,7 +197,7 @@ internal fun BubbleSlider(
     }
     Column(modifier.zIndex(if (held) 1f else 0f), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.widthIn(max = 92.dp).fillMaxWidth().padding(horizontal = 2.dp).height(BUBBLE).semantics {
+            Modifier.widthIn(max = 80.dp).fillMaxWidth().padding(horizontal = 1.dp).height(BUBBLE).semantics {
                 contentDescription = label; stateDescription = shown
                 progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(minOf(range.start, value), maxOf(range.endInclusive, value)), range)
                 setProgress { v -> change(v.coerceIn(rangeNow)); commit(); true }
@@ -298,8 +298,8 @@ internal fun BubbleSlider(
         }
         val name = remember(label) { bubbleName(label) }
         Text(
-            // (one long word: smaller, instead of broken)
-            name + marks, fontSize = if (name.split(' ').any { it.length > 9 }) 9.sp else 10.5.sp, lineHeight = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            // (long words: smaller, instead of broken)
+            name + marks, fontSize = name.split(' ').maxOf { it.length }.let { if (it > 9) 8.sp else if (it > 7) 9.sp else 10.sp }, lineHeight = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             fontWeight = if (value != default) FontWeight.SemiBold else FontWeight.Medium,
             color = if (isLinked) c.tertiary else if (value != default) c.primary else c.onSurfaceVariant,
             modifier = Modifier.clip(RoundedCornerShape(6.dp))
@@ -312,6 +312,9 @@ internal fun BubbleSlider(
 
 /** A bubble's picture is so large. */
 internal val BUBBLE = 58.dp
+
+/** The least width of a box with its room. */
+internal val BUBBLE_ROOM = 45.dp
 
 @Composable
 private fun StripButton(icon: ImageVector, label: String, onClick: () -> Unit) {

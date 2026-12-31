@@ -131,7 +131,7 @@ private fun PickBubble(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Canvas(
-            Modifier.widthIn(max = 92.dp).fillMaxWidth().padding(horizontal = 2.dp).height(BUBBLE).clip(BOX_SHAPE).background(com.subspace.stickerlab.ui.common.boxGround(c.primary)).border(1.dp, if (at != 0) c.primary else c.outline, BOX_SHAPE)
+            Modifier.widthIn(max = 80.dp).fillMaxWidth().padding(horizontal = 1.dp).height(BUBBLE).clip(BOX_SHAPE).background(com.subspace.stickerlab.ui.common.boxGround(c.primary)).border(1.dp, if (at != 0) c.primary else c.outline, BOX_SHAPE)
                 .padding(8.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
         ) { draw(at, if (at != 0) c.primary else c.onSurfaceVariant, c.outlineVariant) }
         Text(

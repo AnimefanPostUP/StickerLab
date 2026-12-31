@@ -619,7 +619,7 @@ fun HueRow(label: String, selected: Int, onChange: (Int) -> Unit, onCommit: () -
     if (LocalBubbles.current) {
         val c = MaterialTheme.colorScheme
         // the swatch in a piece grown onto the bubble's side
-        Row(Modifier.bubble(1.6f), verticalAlignment = Alignment.Top) {
+        Row(Modifier.bubble(1.75f), verticalAlignment = Alignment.Top) {
             Box {
                 Row(Modifier.drawBehind {
                     val x = BUBBLE.toPx() / 2; val r = 10.dp.toPx()

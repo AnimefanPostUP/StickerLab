@@ -69,8 +69,8 @@ internal val GROUP_PLAIN = Color(0xFFA9ADBD)
 internal fun bubbleUnits(list: List<ParamSpec>, colors: Int = 0): Float = when {
     list.any { it.kind == ParamKind.CHOICE } -> 0f
     // (a switch has its name beside its picture)
-    list.any { it.kind == ParamKind.BOOL } -> maxOf(2.6f, list.count { it.kind != ParamKind.BOOL } + colors * 1.6f)
-    else -> list.size + colors * 1.6f
+    list.any { it.kind == ParamKind.BOOL } -> maxOf(3.3f, list.count { it.kind != ParamKind.BOOL } + colors * 1.75f)
+    else -> list.size + colors * 1.75f
 }
 
 private fun starPath() = Path().apply {
@@ -102,7 +102,7 @@ internal fun MixToggles(clip: Boolean, still: Boolean, onClip: (Boolean) -> Unit
             PictureToggle("Shape only", clip, null, Modifier.weight(1f), draw = { ink ->
                 Pic {
                     val star = starPath()
-                    fun lines() = clipRect(0f, 0f, 24f, 24f) { for (k in 0..4) drawLine(ink.copy(alpha = 0.6f), Offset(-6f + k * 8f, 18f), Offset(10f + k * 8f, 2f), 1.6f) }
+                    fun lines() = clipRect(0f, 0f, 24f, 24f) { for (k in 0..4) drawLine(ink.copy(alpha = 0.6f), Offset(-6f + k * 8f, 18f), Offset(10f + k * 8f, 2f), 1.75f) }
                     if (clip) clipPath(star) { lines() } else lines()
                     drawPath(star, ink, style = Stroke(1.8f, join = StrokeJoin.Round))
                 }
