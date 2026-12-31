@@ -136,6 +136,10 @@ private enum class Strip { FAST, FINE, PINNED }
 /** The shape of a box that is a slider, and of what stands beside such boxes. */
 internal val BOX_SHAPE = RoundedCornerShape(10.dp)
 
+/** The ground of such a box: dark, with some of its [accent] in it. */
+@Composable
+internal fun boxGround(accent: Color): Color = lerp(lerp(MaterialTheme.colorScheme.surfaceContainerLowest, MaterialTheme.colorScheme.surfaceContainerHighest, 0.45f), accent, 0.14f)
+
 /**
  * A slider as a small box ("bubble" in code) with the name under it: slid up and down for quick changes, sideways for fine
  * ones. Its background fills from the bottom; in front of it are the number and a picture that acts out what the value does ([BubblePic]). A double tap resets it; the name: a tap for
@@ -173,7 +177,7 @@ internal fun BubbleSlider(
     val swing by animateFloatAsState(t, spring(dampingRatio = 0.45f, stiffness = 380f), label = "box")
     // what moves by itself (turns, up and down) does so while it is held and a moment longer
     var time by remember { mutableFloatStateOf(0f) }
-    val moves = pic == BubblePic.TURNS || pic == BubblePic.SHRINKS || pic == BubblePic.SPREAD
+    val moves = pic == BubblePic.TURNS || pic == BubblePic.SHRINKS || pic == BubblePic.SPREAD || pic == BubblePic.SPAN || pic == BubblePic.REST
     if (moves) LaunchedEffect(value, held) {
         val from = withFrameNanos { it }; var last = from
         while (true) { val now = withFrameNanos { it }; time += (now - last) / 1e9f; last = now; if (!held && now - from > 2_000_000_000L) break }
@@ -181,6 +185,7 @@ internal fun BubbleSlider(
     val angle = LocalBubbleValue.current("angle")
     val ink = LocalBubbleInk.current ?: lerp(accent, c.onSurface, 0.55f)
     val sun = LocalBubbleSun.current
+    val ground = boxGround(accent)
     val shown = withOutput(propPath, value, text)
     val measurer = rememberTextMeasurer(16)
     val isLinked = propPath != null && host?.linked(propPath) == true
@@ -256,7 +261,7 @@ internal fun BubbleSlider(
                 Modifier.fillMaxSize().graphicsLayer {
                     val k = if (held) 1.05f else 1f
                     scaleX = k; scaleY = k; translationX = pull.x; translationY = pull.y
-                }.clip(BOX_SHAPE).background(c.surfaceContainerLowest).border(if (held) 2.dp else 1.dp, if (held) accent else lerp(accent, c.outline, 0.4f), BOX_SHAPE),
+                }.clip(BOX_SHAPE).background(ground).border(if (held) 2.dp else 1.dp, if (held) accent else lerp(accent, c.outline, 0.4f), BOX_SHAPE),
             ) {
                 val moment = time
                 val far = if (t == swing) value else range.start + span * swing

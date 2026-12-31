@@ -80,7 +80,7 @@ internal fun WindowSlider(
     val pad = 9.dp
     Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
         Canvas(
-            Modifier.fillMaxWidth().height(76.dp).clip(BOX_SHAPE).background(c.surfaceContainerLowest).border(1.dp, if (held >= 0) c.primary else c.outline, BOX_SHAPE)
+            Modifier.fillMaxWidth().height(76.dp).clip(BOX_SHAPE).background(boxGround(c.primary)).border(1.dp, if (held >= 0) c.primary else c.outline, BOX_SHAPE)
                 .semantics { contentDescription = label; stateDescription = "%.2f – %.2f".format(start, end) }
                 .pointerInput(wraps, least) {
                     var lastTap = -1000L
@@ -175,7 +175,7 @@ internal fun ClipSlider(label: String, value: Float, clip: Clip, path: String?, 
     var held by remember { mutableStateOf(false) }; var typing by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
         Canvas(
-            Modifier.fillMaxWidth().height(54.dp).clip(BOX_SHAPE).background(c.surfaceContainerLowest).border(1.dp, if (held) c.primary else c.outline, BOX_SHAPE)
+            Modifier.fillMaxWidth().height(54.dp).clip(BOX_SHAPE).background(boxGround(c.primary)).border(1.dp, if (held) c.primary else c.outline, BOX_SHAPE)
                 .semantics { contentDescription = label; stateDescription = "%.2f loop".format(value) }
                 .pointerInput(Unit) {
                     var lastTap = -1000L
