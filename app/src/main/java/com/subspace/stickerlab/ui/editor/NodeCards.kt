@@ -189,7 +189,7 @@ internal class NodeLayout(
             // the name and value beside each other in the bar (a whole number: its − and + too)
             else maxOf(140f, hsliders.maxOfOrNull { 80f + it.label.length * 5.4f + (if (isInt(n, it)) 38f else 0f) } ?: 0f)
         val vectors = if (wide.isEmpty()) 0f else when (fields) { 4 -> FIELDS4_W; 3 -> 216f; else -> 176f }
-        val picker = if (hasNodePicker(n)) 184f else if (hasCurve(n)) 224f else 0f
+        val picker = if (hasNodePicker(n)) 224f else if (hasCurve(n)) 224f else 0f
         return maxOf(if (masked) 176f else MIN_W, title, leftW + outW + 10f, bank, rows, vectors, picker).coerceAtMost(most)
     }
 

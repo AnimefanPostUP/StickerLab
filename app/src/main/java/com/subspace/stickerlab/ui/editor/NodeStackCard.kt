@@ -168,7 +168,7 @@ internal object NodeStack {
 
     private fun estimate(n: GNode): Float = 8f + 36f + (if (n.mods.isEmpty()) 30f else 0f) + n.mods.sumOf { fx ->
         val open = Folds.isOpen(foldKey(fx), default = false)
-        (34f + if (open) 40f * (fx.spec.params.size + fx.spec.colors.count { !it.hidden } + 1) else 0f).toDouble()
+        (34f + if (open) 40f * (fx.spec.params.size + fx.spec.colors.count { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(fx, it) } + 1) else 0f).toDouble()
     }.toFloat()
 
     /** A new effect of [type] for a stack (opened). */
@@ -528,7 +528,7 @@ private fun StackSettings(n: GNode, fx: Effect, set: (Effect, Boolean) -> Unit, 
     val by = shown.filter { it !== cut }.groupBy { fxSection(it.key, it.label) }
 
     val look = buildList {
-        if (spec.text != null || fx.type == EffectType.GRADIENT || fx.type == EffectType.CURVES) add(StackCell(null, true) { StackFxContent(fx, el, set, ed, tools) })
+        if (spec.text != null || com.subspace.stickerlab.data.Gradients.has(fx.type) || fx.type == EffectType.CURVES) add(StackCell(null, true) { StackFxContent(fx, el, set, ed, tools) })
         by[FxSection.LOOK].orEmpty().forEach { add(param(it)) }
     }
     val mix = buildList {
@@ -668,7 +668,7 @@ private fun StackFxContent(fx: Effect, el: String, set: (Effect, Boolean) -> Uni
             modifier = Modifier.fillMaxWidth().typeAboveKeyboard("Text of the effect", fx.text, { set(fx.copy(text = it), true) }, singleLine = false, onDone = ed.commit),
         )
     }
-    if (fx.type == EffectType.GRADIENT) {
+    if (com.subspace.stickerlab.data.Gradients.has(fx.type)) {
         if (tools != null) GradientVariableRow(fx, el, tools.vm)
         GradientEditor(fx, el, set, ed.commit, ed.onColor)
     }

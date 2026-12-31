@@ -31,7 +31,7 @@
   - Element kinds: **Image** (before: Sticker), **Shape** (parametric), **Texture** (a drawing of its own). Projects still store the old
     names (`@SerialName`): never change those.
   - **Mask** (before: Shape only; in code `Effect.clip`, `EffectMask`) is the switch every effect has; on, the EffectCard has a **Mask tab** with what it is cut to
-    (as boxes: `MaskFromTiles`, `MaskCutBoxes`). At first that is the element's shape. Its settings are kept under keys starting with "@mask". The Mask **effect** (`Masks`) is another thing.
+    (as boxes: `MaskFromTiles`, `MaskCutBoxes`) and on top its `MaskBar` (Copy, Paste, Presets: `MaskSetup`). At first that is the element's shape. Its settings are kept under keys starting with "@mask". The Mask **effect** (`Masks`) is another thing.
   - **EffectCard** is an effect in the list of the EffectMenu; the **MiniHierarchy** is the narrow one beside the bottom panel;
     **Focus** shows only the selected element (the button beside the camera in the hierarchies).
   - In code: `Effect` / `EffectType` / `EffectSpec` (before: VisualMod / ModType / ModSpec), `BoneSystem`, `BoneMode`… (before: Rig…).

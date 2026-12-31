@@ -9,6 +9,7 @@ fun GenReg.extFx() {
     fallFx()
     flowBubblesFx()
     waveGradientFx()
+    blackWhiteFx()
     lensFx()
     copyFormationFx()
     patternMakerFx()

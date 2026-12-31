@@ -4,30 +4,57 @@ package com.subspace.stickerlab.data
  * The color stops of a Gradient effect, kept in its values like every other effect setting (so
  * links, curves, copy / paste and global values work on them): "n" stops used, stop i at position
  * "s<i>" (0..1) with color "c<i>".
+ *
+ * The gradients in waves ([WAVES]) count theirs from 1: "count" colors "c1"…, spread evenly, unless
+ * [PLACED] says for how many of them the places "s1"… were set.
  */
 object Gradients {
     const val MAX_STOPS = 8
 
+    const val PLACED = "placed"
+    private val WAVES = setOf(EffectType.WAVE_GRADIENT, EffectType.WAVE_GRADIENT_BG)
+
     data class Stop(val pos: Float, val color: Int)
 
+    /** Whether an effect of [type] has stops (and with them the Gradient Editor). */
+    fun has(type: EffectType) = type == EffectType.GRADIENT || type in WAVES
+
+    private fun first(m: Effect) = if (m.type in WAVES) 1 else 0
+
+    /** The keys of the color and the place of stop [i] of [m]. */
+    fun colorKey(m: Effect, i: Int) = "c${i + first(m)}"
+    fun placeKey(m: Effect, i: Int) = "s${i + first(m)}"
+
+    /** Whether [m] uses its color [key] now: a gradient's only up to the last of its stops. */
+    fun shows(m: Effect, key: String): Boolean {
+        if (m.type !in WAVES || key.length != 2 || key[0] != 'c') return true
+        return (key[1].digitToIntOrNull() ?: return true) <= count(m)
+    }
+
     /** The stops of [m] in the order they are stored (the editor keeps them by index). */
-    fun stops(m: Effect): List<Stop> = (0 until count(m)).map { i -> Stop(m.p("s$i").coerceIn(0f, 1f), m.c("c$i")) }
+    fun stops(m: Effect): List<Stop> {
+        val n = count(m)
+        val even = m.type in WAVES && m.i(PLACED) != n
+        return (0 until n).map { i -> Stop(if (even) i / (n - 1f) else m.p(placeKey(m, i)).coerceIn(0f, 1f), m.c(colorKey(m, i))) }
+    }
 
     /** The stops sorted by position (for drawing). */
     fun sorted(m: Effect): List<Stop> = stops(m).sortedBy { it.pos }
 
-    fun count(m: Effect) = m.i("n").coerceIn(2, MAX_STOPS)
+    fun count(m: Effect) = m.i(if (m.type in WAVES) "count" else "n").coerceIn(2, MAX_STOPS)
 
     /** [m] with [stops] (at most [MAX_STOPS], at least 2). */
     fun withStops(m: Effect, stops: List<Stop>): Effect {
         val st = stops.take(MAX_STOPS)
         if (st.size < 2) return m
-        val oldP = setOf("n") + (0 until MAX_STOPS).map { "s$it" }
-        val oldC = (0 until MAX_STOPS).map { "c$it" }.toSet()
+        val n = if (m.type in WAVES) "count" else "n"
+        val oldP = setOf(n) + (0 until MAX_STOPS).map { placeKey(m, it) }
+        val oldC = (0 until MAX_STOPS).map { colorKey(m, it) }.toSet()
         val params = m.params.filterKeys { it !in oldP }.toMutableMap()
         val colors = m.colors.filterKeys { it !in oldC }.toMutableMap()
-        params["n"] = st.size.toFloat()
-        st.forEachIndexed { i, s -> params["s$i"] = s.pos.coerceIn(0f, 1f); colors["c$i"] = s.color }
+        params[n] = st.size.toFloat()
+        if (m.type in WAVES) params[PLACED] = st.size.toFloat()
+        st.forEachIndexed { i, s -> params[placeKey(m, i)] = s.pos.coerceIn(0f, 1f); colors[colorKey(m, i)] = s.color }
         return m.copy(params = params, colors = colors)
     }
 

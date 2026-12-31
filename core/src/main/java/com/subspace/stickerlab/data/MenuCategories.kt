@@ -158,6 +158,7 @@ enum class FxPage(val label: String, val tab: Int, val short: String = label) {
 enum class FxCat(val label: String, val page: FxPage) {
     // Effects › Color: colors that move, plain color changes, ready-made photo looks
     COLOR_SHIFT("Color shifts", FxPage.FX_COLOR),
+    GRADIENTS("Gradients", FxPage.FX_COLOR),
     COLOR("Adjust & recolor", FxPage.FX_COLOR),
     FILTER("Photo & film looks", FxPage.FX_COLOR),
     CAM_FILTER("Camera filters", FxPage.FX_COLOR),
@@ -218,6 +219,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     DECAL_SYMBOL("Symbols & icons", FxPage.DC_DOODLE),
 
     // Backgrounds tab: effects that fill the whole frame (the Background variations are on [BgPages])
+    GRADIENT_BGS("Gradients", FxPage.BG_BASICS),
     PATTERNS("Patterns & backdrops", FxPage.BG_BASICS),
     /** Put together from settings; the single drawings of the page ([BgPages]) are their variants. */
     PATTERN_MAKERS("Shape & line patterns", FxPage.BG_CUTE),
@@ -310,12 +312,13 @@ object FxCategories {
         put(
             FxCat.COLOR_SHIFT,
             HUE_CYCLE, STROBE, TINT_PULSE, RAINBOW, HUE_WAVE, SAT_PULSE, TEMP_SWEEP, LUMA_RAINBOW, PALETTE_SHUFFLE,
-            DAY_NIGHT, HUE_AROUND, HUE_CHECKER, COLOR_FOCUS, HUE_CELLS, BRIGHT_WAVE, GRADIENT_SWEEP, LIGHT_INVERT,
+            DAY_NIGHT, HUE_AROUND, HUE_CHECKER, COLOR_FOCUS, HUE_CELLS, BRIGHT_WAVE, LIGHT_INVERT,
             CHANNEL_SWAP, COLOR_POP,
         )
+        put(FxCat.GRADIENTS, GRADIENT, WAVE_GRADIENT, GRADIENT_MAP, GRADIENT_SWEEP)
         put(
             FxCat.COLOR,
-            ADJUST, COLOR_KEY, CURVES, SHARPEN, POSTERIZE, HUE_STEPS, GRADIENT_MAP, GRADIENT, WAVE_GRADIENT, DUOTONE, THRESHOLD, SOLARIZE,
+            ADJUST, BLACK_WHITE, COLOR_KEY, CURVES, SHARPEN, POSTERIZE, HUE_STEPS, DUOTONE, THRESHOLD, SOLARIZE,
             SPLIT_TONE, NEONIZE, PASTELIZE, CANDY_COLORS,
         )
         put(
@@ -485,9 +488,10 @@ object FxCategories {
             FxCat.PATTERN_MAKERS,
             SHAPE_PATTERN, LINE_PATTERN,
         )
+        put(FxCat.GRADIENT_BGS, WAVE_GRADIENT_BG)
         put(
             FxCat.PATTERNS,
-            PATTERN, BACKGROUND, WAVE_GRADIENT_BG, SPEED_LINES, PHOTO_FRAME,
+            PATTERN, BACKGROUND, SPEED_LINES, PHOTO_FRAME,
             SILHOUETTE_WALLPAPER, WORD_WALLPAPER, SHAPE_RIPPLES, BLOB_BACKDROP, COLOR_BACKDROP, STUDIO_BACKDROP,
         )
         put(

@@ -250,6 +250,8 @@ enum class ElementBlend(val label: String) {
     SCREEN("Screen"),
     OVERLAY("Overlay"),
     ADD("Add"),
+    /** ([com.subspace.stickerlab.anim.MultiplyAdd]) */
+    MULTIPLY_ADD("Multiply add"),
     SOFT_LIGHT("Soft light"),
     DARKEN("Darken"),
     LIGHTEN("Lighten"),
@@ -530,6 +532,8 @@ enum class ModBlend(val label: String) {
     SCREEN("Screen"),
     OVERLAY("Overlay"),
     ADD("Add"),
+    /** Light in the colors of what it falls on ([com.subspace.stickerlab.anim.MultiplyAdd]). */
+    MULTIPLY_ADD("Multiply add"),
     SOFT_LIGHT("Soft light"),
     DIFFERENCE("Difference"),
     COLOR("Color"),
@@ -545,9 +549,9 @@ enum class ModBlend(val label: String) {
     val general: Boolean get() = this != MASK
 
     companion object {
-        /** The modes offered for an effect of [type] (borders also get [MASK]). */
+        /** The modes offered for an effect of [type] (borders also get [MASK]; mostly outside the picture, there is nothing for them to multiply with). */
         fun choices(type: EffectType): List<ModBlend> =
-            if (BorderSets.isBorder(type)) entries else entries.filter { it.general }
+            if (BorderSets.isBorder(type)) entries.filter { it != MULTIPLY_ADD } else entries.filter { it.general }
     }
 }
 

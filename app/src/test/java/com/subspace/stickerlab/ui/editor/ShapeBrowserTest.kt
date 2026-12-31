@@ -31,29 +31,32 @@ class ShapeBrowserTest : RealEditor() {
         click("Particle trails"); val trail = com.subspace.stickerlab.anim.TrailTextures.names[0]
         click(trail); click("Keep"); find(trail)
 
-        // only one category at a time; opened again it is at the category of what is picked
+        // only one page at a time, its categories one under the other; opened again it is at the category of what is picked
         fun shown(name: String) = nodes().any { text(it).removeSuffix(" ✓") == name }
         click("Particle shapes")
         val basic = ParticleSpecs.SHAPES[1]
-        assertTrue(shown(basic) && !shown("Pentagon"))
-        click("Geometric")
-        assertTrue(shown("Pentagon") && !shown(basic))
-        click("Pentagon"); click("Keep")
-        click("Particle shapes")
-        assertTrue(shown("Hexagon") && !shown(basic))
+        assertTrue(shown(basic)); shot("shape-page.png")
+        click("Nature")
+        val animal = ParticleSpecs.SHAPES[lookGroups(com.subspace.stickerlab.data.ParamPick.SHAPE).first { it.first == "Animals" }.second.first()]
+        assertTrue(shown("Leaf") && shown("Animals") && !shown(basic)); shot("shape-nature.png")
+        click("Search"); type(animal); click(animal, nodes().count { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) && text(it) == animal }); click("Keep")
+        click("Particle shapes"); idle(20)
+        // (rows are made where the grid is seen to be: a drawing or two later)
+        repeat(20) { if (shown("Leaf")) { root.draw(android.graphics.Canvas(sheet)); idle(2) } }
+        shot("shape-again.png")
+        assertTrue("$animal is there", shown(animal)); assertTrue("Leaf is not", !shown("Leaf")); assertTrue(!shown(basic))
         // the search goes over all categories
         click("Search"); type("hexa"); find("Hexagon"); shot("shape-search.png")
-        assertTrue(!shown("Pentagon ✓"))
+        assertTrue(!shown("Pentagon"))
         type("zzzz"); find("Nothing found")
-        click("Close the search"); find("Pentagon"); shot("shape-cats.png")
+        click("Close the search"); find(animal); shot("shape-cats.png")
         click("Close without keeping")
         click("Particle trails"); shot("trail-cats.png")
-        click("Dashes & dots")
-        assertTrue(shown("Dashes") && !shown("Soft line"))
-        click("Lines")
+        click("Dashes")
+        assertTrue(shown("Dashes & dots") && !shown("Soft line"))
         click("All", 1)
-        // all of them, each under its name (tiles far below the screen are made when scrolled to)
-        assertTrue(shown("Soft line") && nodes().count { text(it).equals("Dashes & dots", ignoreCase = true) } >= 2)
+        // all of them, each category under its name (tiles far below the screen are made when scrolled to)
+        assertTrue(shown("Soft line") && nodes().any { text(it) == "Brushes" }); shot("trail-all.png")
     }
 
     private fun type(t: String) {

@@ -894,6 +894,8 @@ enum class EffectType {
     SIM_BUBBLES, SIM_BUBBLES_BG,
     // gradients that run in waves (ext/WaveGradientFx.kt)
     WAVE_GRADIENT, WAVE_GRADIENT_BG,
+    // black and white in many ways (ext/BlackWhiteFx.kt)
+    BLACK_WHITE,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([EffectGroup.TEXT]). */

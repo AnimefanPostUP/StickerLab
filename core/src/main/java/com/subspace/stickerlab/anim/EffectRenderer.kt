@@ -281,6 +281,8 @@ abstract class Effects(val w: Int, val h: Int) {
             ModBlend.SCREEN -> BlendMode.SCREEN
             ModBlend.OVERLAY -> BlendMode.OVERLAY
             ModBlend.ADD -> BlendMode.PLUS
+            // (what can only take a mode: the closest there is; else MultiplyAdd)
+            ModBlend.MULTIPLY_ADD -> BlendMode.PLUS
             ModBlend.SOFT_LIGHT -> BlendMode.SOFT_LIGHT
             ModBlend.DIFFERENCE -> BlendMode.DIFFERENCE
             ModBlend.COLOR -> BlendMode.COLOR
@@ -2388,6 +2390,11 @@ class EffectRenderer(w: Int, h: Int) : Effects(w, h) {
             return
         }
         p2.alpha = a
+        if (MultiplyAdd.on(blend)) { 
+            val below = layer.copy(Bitmap.Config.ARGB_8888, false)
+            MultiplyAdd.onto(lc, p2, { lc.drawBitmap(below, 0f, 0f, it) }) { lc.drawBitmap(result, 0f, 0f, it) }
+            return
+        }
         p2.blendMode = blendModeOf(blend)
         lc.drawBitmap(result, 0f, 0f, p2)
     }

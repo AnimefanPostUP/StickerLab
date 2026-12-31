@@ -87,4 +87,26 @@ class EffectMaskTest {
         val j = kotlinx.serialization.json.Json
         assertEquals(m, j.decodeFromString(Effect.serializer(), j.encodeToString(Effect.serializer(), m)))
     }
+
+    @Test fun settingsAreCopied() {
+        val a = Effect.create(EffectType.WAVE_GRADIENT).copy(id = "a", maskElement = "s", maskText = "x", params = mapOf("height" to 0.1f, EffectMask.SOURCE to 6f, EffectMask.key("keep") to 1f, EffectMask.key("feather") to 0.1f))
+        val b = Effect.create(EffectType.BACKGROUND).copy(id = "b", clip = false, params = mapOf("speed" to 2f, EffectMask.key("amount") to 0.2f))
+        val n = MaskSetup.of(a).on(b, "e")
+        assertEquals(MaskSetup.of(a), MaskSetup.of(n)); assertEquals(2f, n.p("speed")); assertEquals(1f, n.p(EffectMask.key("amount"))); assertTrue(EffectMask.on(n)); assertEquals("s", n.maskElement)
+        // onto the Mask effect and back: what it cuts stays
+        val mask = Effect.create(EffectType.MASK).copy(id = "m", params = mapOf(Masks.CUTS to 2f))
+        val on = MaskSetup.of(a).on(mask, "e")
+        assertEquals(Masks.FROM_PICKED, on.i(Masks.SOURCE)); assertEquals(2, on.i(Masks.CUTS)); assertEquals("s", on.cutElement); assertEquals(0.1f, on.p("feather"))
+        assertEquals(MaskSetup.of(a), MaskSetup.of(on))
+        // not cut to itself
+        assertEquals("", MaskSetup(text = Props.mod("e", "b")).on(b, "e").maskText)
+    }
+
+    @Test fun presetsAreMasks() {
+        for ((name, p) in MaskSetup.PRESETS) {
+            assertTrue(name, p.values.all { (k, v) -> EffectMask.param(k)!!.let { v in it.min..it.max && v != it.default } })
+            assertEquals(name, p, MaskSetup.of(p.on(Effect.create(EffectType.WAVE_GRADIENT), "e")))
+        }
+        assertEquals(MaskSetup.PRESETS.size, MaskSetup.PRESETS.distinctBy { it.second }.size)
+    }
 }

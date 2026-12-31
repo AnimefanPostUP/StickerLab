@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Blender
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Contrast
@@ -155,7 +156,7 @@ val BLEND_GROUPS: List<Pair<String, Color>> = listOf(
 fun blendGroup(label: String): Int = when (label.lowercase()) {
     "normal", "mix", "replace" -> 0
     "over", "behind", "mask", "cut out", "inside" -> 1
-    "add", "subtract", "multiply", "divide", "difference", "exclusion", "linear dodge", "linear burn" -> 2
+    "add", "subtract", "multiply", "multiply add", "divide", "difference", "exclusion", "linear dodge", "linear burn" -> 2
     "darken", "lighten", "screen", "color dodge", "color burn", "overlay", "soft light", "hard light",
     "linear light", "vivid light", "pin light" -> 3
     "hue", "saturation", "color", "value", "luminosity" -> 4
@@ -174,6 +175,7 @@ fun blendIcon(label: String): androidx.compose.ui.graphics.vector.ImageVector = 
         "add", "linear dodge" -> Add
         "subtract", "linear burn" -> Remove
         "multiply" -> Close
+        "multiply add" -> LibraryAdd
         "divide" -> Percent
         "difference" -> Difference
         "exclusion" -> RemoveCircleOutline

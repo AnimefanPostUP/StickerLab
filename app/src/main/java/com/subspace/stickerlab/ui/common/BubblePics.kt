@@ -89,7 +89,7 @@ private val PIC_WORDS = listOf(
     BubblePic.BEND to Regex("^bends?( |$)|^bulge|^barrel|^curved?$"),
     BubblePic.SHADE to Regex("light and shad|^shad(e|ing)$|(fold|facet|edge|side) shading"),
     BubblePic.SHADOW to Regex("^shadow$|shadow strength"),
-    BubblePic.GLOW to Regex("^(shine|gloss|highlight|light|flash|brightness|exposure|shimmer|glowing edge)$"),
+    BubblePic.GLOW to Regex("^(shine|gloss|highlight|light|flash|brightness|exposure|shimmer|midtones|glowing edge)$"),
     BubblePic.OUTLINE to Regex("^outline$|(outline|border|edge|rim|brim|bezel) (width|thickness)"),
     // (how thick and how long something thin is: other pictures than for the size of a thing)
     BubblePic.LINE to Regex("line (width|thickness|weight)|(stroke|wire|band|beam|thread|crack|streak|drip|stripe|ray|vein|seam|crease|groove|rope|cord|string|hair|tube|pipe|pen|brush|ribbon|strip|arc|grout|grid|yarn|tendril|bolt|branch|scratch) (width|thickness)|^thickness$"),
@@ -233,6 +233,11 @@ private val BY_NAME: Map<String, BubblePic> = listOf(
     BubblePic.BUBBLE_WOBBLE to "bubbles wobble",
     BubblePic.GRAD_REPEAT to "repeats side by side",
     BubblePic.GRAD_SHIFT to "gradient shift",
+    BubblePic.STEPS to "gray tones (0 = all)",
+    BubblePic.SPARKLE to "light passes over",
+    BubblePic.TINT to "reds lighter|greens lighter|blues lighter",
+    BubblePic.CONTRAST to "negative|solarize",
+    BubblePic.COLORS to "hues around it|one color stays|color left",
     BubblePic.WAVE_HIGH to "height of the waves",
     BubblePic.WAVE_MANY to "waves side by side",
     BubblePic.WAVE_SECOND to "second wave|second wave on top",
@@ -257,7 +262,7 @@ private val SHORT = mapOf("Red, green, blue one after another" to "RGB in turn",
     "Bends up a wall" to "Up a wall", "Pattern size" to "Pattern", "Shadow color" to "Shadow", "Last shadow's color (see-through = same)" to "Last one",
     "Gradient from" to "From", "Gradient middle (see-through = none)" to "Middle", "Gradient to" to "To", "Gradient angle" to "Angle", "Gradient repeats" to "Repeats",
     "Gradient moves / loop" to "Moves", "Gradient strength" to "Strength",
-    "Pool at the bottom" to "Pool", "Runs over the front" to "In front", "Some pass in front" to "In front", "Light on the waves" to "Light", "Repeats side by side" to "Repeats", "Height of the waves" to "Wave height", "Waves side by side" to "Waves", "Bubbles wobble" to "Wobble", "Thick like honey" to "Honey", "Falls side by side" to "Falls", "Hide the mask source" to "Hide source", "Gradient shift" to "Shift",
+    "Pool at the bottom" to "Pool", "Runs over the front" to "In front", "Some pass in front" to "In front", "Light on the waves" to "Light", "Repeats side by side" to "Repeats", "Light passes over" to "Sweep", "Hues around it" to "Around it", "One color stays" to "One stays", "Pattern strength" to "Strength", "Color comes back / loop" to "Color back", "Height of the waves" to "Wave height", "Waves side by side" to "Waves", "Bubbles wobble" to "Wobble", "Thick like honey" to "Honey", "Falls side by side" to "Falls", "Hide the mask source" to "Hide source", "Gradient shift" to "Shift",
 )
 
 /** A name short enough for under a bubble: without what stands in brackets behind it. */

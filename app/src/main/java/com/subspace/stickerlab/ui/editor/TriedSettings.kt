@@ -145,6 +145,7 @@ private fun TriedEffectSettings(
         val rows = sharedRows(m, gradient, set, {}, { null }) { cs -> HueRow(cs.label, m.c(cs.key), { v -> setColor(cs.key, v) }, {}, onCustom = { onColor(triedColor(m, cs.key, now, onColor, setColor)) }) }
         InColumns(columns, rows.map { it.body })
     }
+    if (com.subspace.stickerlab.data.Gradients.has(m.type)) { TriedGradient(m, now, onColor, setColor, set); return }
     // the colors' sliders need the width: one per row
     spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }.forEach { cs ->
         HueRow(
@@ -173,7 +174,8 @@ private fun TriedBoxes(
         }
     }
     val by = shown.groupBy { fxSection(it.key, it.label) }
-    val colors = spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }
+    val stops = com.subspace.stickerlab.data.Gradients.has(m.type)
+    val colors = if (stops) emptyList() else spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }
     fun shared(gradient: Boolean) = sharedRows(m, gradient, set, {}, { null }) { cs -> color(cs.key, cs.label) }
     val whereRows = shared(false); val whenAt = whereRows.indexOfFirst { it.key == com.subspace.stickerlab.data.SharedFx.BEAT }.let { if (it < 0) whereRows.size else it }
     val gradRows = shared(true)
@@ -190,6 +192,7 @@ private fun TriedBoxes(
                     params(list - numbers.toSet())
                 }
             },
+            if (!stops) null else SettingPart("tried/Stops", "Gradient", bars = true) { TriedGradient(m, now, onColor, setColor, set) },
             by[FxSection.COLOR].orEmpty().let { list -> if (list.isEmpty() && colors.isEmpty()) null else SettingPart("tried/Colors", "Colors", tint = GROUP_LOOKS) { params(list); colors.forEach { color(it.key, it.label) } } },
             if (gradRows.isEmpty()) null else SettingPart("tried/Gradient", "Gradient", tint = GROUP_LOOKS) { gradRows.forEach { it.body() } },
             part("Place", by[FxSection.PLACE].orEmpty(), GROUP_PLACE),
@@ -200,12 +203,21 @@ private fun TriedBoxes(
     }
 }
 
+/** The Gradient Editor of tried effect [m]. */
+@Composable
+private fun TriedGradient(
+    m: Effect, now: () -> Effect?, onColor: (com.subspace.stickerlab.ui.common.ColorRequest) -> Unit, setColor: (key: String, argb: Int) -> Unit, set: (Effect) -> Unit,
+) = GradientStopsEditor(
+    m.id, com.subspace.stickerlab.data.Gradients.stops(m), { st, _ -> set(com.subspace.stickerlab.data.Gradients.withStops(m, st)) }, {},
+    colorPath = { com.subspace.stickerlab.data.Gradients.colorKey(m, it) }, title = { "${m.title}: stop ${it + 1}" }, onColor = { _, key, _ -> onColor(triedColor(m, key, now, onColor, setColor)) },
+)
+
 /** The picker's request for color [key] of tried effect [m]: with the effect's other colors to switch to, as for an added one. */
 internal fun triedColor(
     m: Effect, key: String, now: () -> Effect?,
     onColor: (com.subspace.stickerlab.ui.common.ColorRequest) -> Unit, setColor: (key: String, argb: Int) -> Unit,
 ): com.subspace.stickerlab.ui.common.ColorRequest {
-    val colors = m.spec.colors.filter { !it.hidden }
+    val colors = m.spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }
     val marks = com.subspace.stickerlab.data.Props.colorMarks(colors.map { it.label })
     return com.subspace.stickerlab.ui.common.ColorRequest(
         m.title + " › " + m.spec.color(key)?.label.orEmpty(), m.c(key), PATTERN_COLORS.map { it.toArgb() },

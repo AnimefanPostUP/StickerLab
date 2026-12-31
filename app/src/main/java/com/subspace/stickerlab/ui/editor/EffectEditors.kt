@@ -68,7 +68,7 @@ private fun gradientBrush(stops: List<Gradients.Stop>): Brush {
 }
 
 /**
- * The color stops of a Gradient effect (see [GradientStopsEditor]); the stop colors open the color
+ * The color stops of a Gradient or a Wave gradient (see [GradientStopsEditor]); the stop colors open the color
  * picker on the effect's own color values.
  */
 @Composable
@@ -76,8 +76,8 @@ fun GradientEditor(m: Effect, elId: String, set: (Effect, Boolean) -> Unit, comm
     val cur by rememberUpdatedState(m)
     GradientStopsEditor(
         m.id, Gradients.stops(m), { st, live -> set(Gradients.withStops(cur, st), live) }, commit,
-        colorPath = { i -> Props.modColor(elId, m.id, "c$i") }, title = { i -> "${m.title}: stop ${i + 1}" }, onColor = onColor,
-        placePath = { i -> Props.modParam(elId, m.id, "s$i") },
+        colorPath = { i -> Props.modColor(elId, m.id, Gradients.colorKey(m, i)) }, title = { i -> "${m.title}: stop ${i + 1}" }, onColor = onColor,
+        placePath = { i -> Props.modParam(elId, m.id, Gradients.placeKey(m, i)) },
     )
 }
 
@@ -171,7 +171,7 @@ fun GradientStopsEditor(
             }
         }
         val s = stops.getOrNull(sel)
-        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             if (s != null) {
                 Box(
                     Modifier.size(30.dp).clip(CircleShape).checker(s.color).background(Color(s.color)).border(2.dp, accent, CircleShape)

@@ -105,8 +105,8 @@ object GroupFx {
         return s.copy(params = s.params + more, colors = if (more.any { it.key == HUE }) s.colors + second else s.colors)
     }
 
-    /** Whether [m] offers its color [c] now: the second color only where the colors change to it. */
-    fun shows(m: Effect, c: ColorSpec) = c.key != COLOR || Math.round(m.p(HUE)) == 2
+    /** Whether [m] offers its color [c] now: the second color only where the colors change to it, a gradient's only as many as it has. */
+    fun shows(m: Effect, c: ColorSpec) = if (c.key == COLOR) Math.round(m.p(HUE)) == 2 else Gradients.shows(m, c.key)
 
     /** Whether any of them is set. Cheap: asked for every effect of every frame. */
     fun used(m: Effect): Boolean {

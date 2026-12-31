@@ -1609,8 +1609,9 @@ class FrameRenderer(
             below.draw(sf.canvas, 0f, 0f, null)
             val p = Paint(Paint.FILTER_BITMAP_FLAG)
             p.alpha = (ev.doc.opacityOf(s.el) * g.alpha * 255).toInt()
-            p.blendMode = blendOf(ontoScene(s.el))
-            g.inFrame(sf.canvas, f, true, p)
+            val mode = ontoScene(s.el)
+            p.blendMode = blendOf(mode)
+            if (MultiplyAdd.on(mode)) MultiplyAdd.draw(p) { g.inFrame(sf.canvas, f, true, it) } else g.inFrame(sf.canvas, f, true, p)
             return Grabbed(sf.finish(), 0f, RectF(0f, 0f, f, f))
         }
 
@@ -2331,7 +2332,7 @@ class FrameRenderer(
         val out = try { if (gpu) gpuEffects(edge).apply(screen, ctx) else (wide?.second ?: mods).apply(screen, ctx) } finally { if (grabs != null) grabs.onScreen = before == true }
         layerPaint.alpha = item.alpha
         layerPaint.blendMode = blendOf(item.blend)
-        out.draw(oc, -q.toFloat(), -q.toFloat(), layerPaint)
+        if (MultiplyAdd.on(item.blend)) MultiplyAdd.draw(layerPaint) { out.draw(oc, -q.toFloat(), -q.toFloat(), it) } else out.draw(oc, -q.toFloat(), -q.toFloat(), layerPaint)
     }
 
     /** [m] is a border in the Mask blend mode: it erases the layers below outside it ([cutBelow]). */
@@ -2683,8 +2684,11 @@ class FrameRenderer(
             if (!m.clip) { lensPaint.alpha = item.alpha; oc.drawRect(-drawnPad, -drawnPad, s + drawnPad, s + drawnPad, lensPaint) }
             layerPaint.blendMode = android.graphics.BlendMode.PLUS
         }
-        drawn.draw(oc, st.wrapX - drawnPad, -drawnPad, layerPaint)
-        if (st.wrapX != 0f) drawn.draw(oc, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, layerPaint)
+        fun put(p: Paint) {
+            drawn.draw(oc, st.wrapX - drawnPad, -drawnPad, p)
+            if (st.wrapX != 0f) drawn.draw(oc, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, p)
+        }
+        if (MultiplyAdd.on(item.blend)) MultiplyAdd.draw(layerPaint) { put(it) } else put(layerPaint)
         if (through) oc.restore()
     }
 
@@ -2777,7 +2781,7 @@ class FrameRenderer(
         com.subspace.stickerlab.data.ElementBlend.MULTIPLY -> android.graphics.BlendMode.MULTIPLY
         com.subspace.stickerlab.data.ElementBlend.SCREEN -> android.graphics.BlendMode.SCREEN
         com.subspace.stickerlab.data.ElementBlend.OVERLAY -> android.graphics.BlendMode.OVERLAY
-        com.subspace.stickerlab.data.ElementBlend.ADD -> android.graphics.BlendMode.PLUS
+        com.subspace.stickerlab.data.ElementBlend.ADD, com.subspace.stickerlab.data.ElementBlend.MULTIPLY_ADD -> android.graphics.BlendMode.PLUS
         com.subspace.stickerlab.data.ElementBlend.SOFT_LIGHT -> android.graphics.BlendMode.SOFT_LIGHT
         com.subspace.stickerlab.data.ElementBlend.DARKEN -> android.graphics.BlendMode.DARKEN
         com.subspace.stickerlab.data.ElementBlend.LIGHTEN -> android.graphics.BlendMode.LIGHTEN

@@ -72,6 +72,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -289,7 +294,9 @@ fun ColorPickerPanel(
             when (view) {
                 PickerView.WHEEL -> Row(verticalAlignment = Alignment.CenterVertically) {
                     HueSatWheel(h, sat, v, Modifier.size(110.dp)) { nh, ns -> setHsv(nh, ns, if (v < 0.05f) 1f else v) }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(8.dp))
+                    SaturationBar(h, sat, v, Modifier.width(24.dp).height(110.dp)) { ns -> setHsv(h, ns, if (v < 0.05f) 1f else v) }
+                    Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         val hueColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, 1f)))
                         val hues = (0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f % 360f, 1f, 1f))) }
@@ -453,6 +460,33 @@ private fun NewOld(color: Int, original: Int, onOriginal: () -> Unit) {
     Row(Modifier.size(width = 52.dp, height = 30.dp).clip(RoundedCornerShape(15.dp)).border(1.dp, Color.Gray, RoundedCornerShape(15.dp))) {
         Box(Modifier.weight(1f).height(30.dp).checker(original).background(Color(original)).clickable(onClick = onOriginal))
         Box(Modifier.weight(1f).height(30.dp).checker(color).background(Color(color)))
+    }
+}
+
+/** Beside the wheel: the saturation alone, full at the top, gray at the bottom, so that the hue stays while it changes. */
+@Composable
+internal fun SaturationBar(h: Float, s: Float, v: Float, modifier: Modifier, onChange: (Float) -> Unit) {
+    val change by rememberUpdatedState(onChange)
+    // (its knob stays inside: the ends are half a knob from the edges)
+    val end = with(LocalDensity.current) { 5.dp.toPx() }
+    fun pick(y: Float, tall: Int) = change((1f - (y - end) / (tall - 2 * end)).coerceIn(0f, 1f))
+    Canvas(
+        modifier.semantics {
+            contentDescription = "Saturation"
+            progressBarRangeInfo = ProgressBarRangeInfo(s, 0f..1f)
+            setProgress { change(it.coerceIn(0f, 1f)); true }
+        }
+            .pointerInput(Unit) { detectTapGestures { pick(it.y, size.height) } }
+            .pointerInput(Unit) { detectDragGestures(onDragStart = { pick(it.y, size.height) }) { ch, _ -> ch.consume(); pick(ch.position.y, size.height) } },
+    ) {
+        val r = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx())
+        val bright = v.coerceAtLeast(0.15f)
+        fun at(k: Float) = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, k, bright)))
+        drawRoundRect(Brush.verticalGradient(listOf(at(1f), at(0f)), end, size.height - end), cornerRadius = r)
+        drawRoundRect(Color.Gray, cornerRadius = r, style = Stroke(1f * density))
+        val y = end + (1f - s) * (size.height - 2 * end)
+        val at = Offset(0f, y - end); val knob = androidx.compose.ui.geometry.Size(size.width, 2 * end)
+        drawRoundRect(Color.Black, at, knob, r, Stroke(3f * density)); drawRoundRect(Color.White, at, knob, r, Stroke(1.5f * density))
     }
 }
 

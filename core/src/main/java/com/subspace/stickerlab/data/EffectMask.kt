@@ -21,6 +21,9 @@ object EffectMask {
     private const val PRE = "@mask"
     /** The Mask effect's setting behind [key]. */
     private fun of(key: String) = PRE + key
+    fun key(key: String) = of(key)
+    /** [key] is one of the mask's settings (not whether it is on). */
+    fun isSetting(key: String) = key.startsWith(PRE) && key != ON
 
     /** The grab write that keeps the element without effects ([ELEMENT]); never saved. */
     private const val OWN = "\u0002own"

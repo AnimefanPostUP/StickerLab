@@ -23,11 +23,13 @@ import kotlin.math.sqrt
 
 /*
  * Gradients that run in waves: a way through the picture (across, round, around…), bent by two waves, along which up to
- * five colors lie, shift and flow on. The same sum on the CPU ([WaveGradient.at]) and as a shader ([WAVES]).
+ * eight colors lie, shift and flow on. The same sum on the CPU ([WaveGradient.at]) and as a shader ([WAVES]).
  */
 
 private const val AROUND = 2; private const val SPIRAL = 5; private const val BLOBS = 6
 private const val THERE_AND_BACK = 0; private const val AGAIN = 1; private const val EDGE = 2; private const val ONCE = 3
+
+private const val MOST = com.subspace.stickerlab.data.Gradients.MAX_STOPS
 
 private fun fr(v: Float) = v - floor(v)
 
@@ -45,8 +47,11 @@ private class WaveGradient(g: Gx) {
     val swirl = 3.5f * g.p("swirl"); val turn = TAU * g.t
     val bands = g.i("bands"); val soft = max(0.03f, g.p("bandSoft")); val mild = g.p("mild")
     val light = g.p("light"); val grain = g.p("grain") * 0.35f
-    val count = g.i("count").coerceIn(2, 5)
-    val colors = FloatArray(20).also { o -> for (k in 0 until 5) { val c = g.m.c("c${k + 1}"); o[k * 4] = (c shr 16 and 255) / 255f; o[k * 4 + 1] = (c shr 8 and 255) / 255f; o[k * 4 + 2] = (c and 255) / 255f; o[k * 4 + 3] = (c ushr 24) / 255f } }
+    private val stops = com.subspace.stickerlab.data.Gradients.sorted(g.m)
+    val count = stops.size
+    /** The colors in their order and where they lie; the last one again for those there are not. */
+    val places = FloatArray(MOST) { stops[min(it, count - 1)].pos }
+    val colors = FloatArray(MOST * 4).also { o -> for (k in 0 until MOST) { val c = stops[min(k, count - 1)].color; o[k * 4] = (c shr 16 and 255) / 255f; o[k * 4 + 1] = (c shr 8 and 255) / 255f; o[k * 4 + 2] = (c and 255) / 255f; o[k * 4 + 3] = (c ushr 24) / 255f } }
     private val hue = TAU * (g.p("hue") / 360f + g.i("hueTurn") * g.t)
     val hc = cos(hue); val hs = sin(hue)
 
@@ -92,9 +97,13 @@ private class WaveGradient(g: Gx) {
             else -> fr(k)
         }
         if (bands > 1) { val m = z * bands; z = (floor(m) + st(0.5f - soft / 2, 0.5f + soft / 2, fr(m))) / bands }
-        val at = z * if (ends == AGAIN) count.toFloat() else count - 1f
-        val i = floor(at).toInt(); val f0 = at - i; val f = f0 + (f0 * f0 * (3f - 2f * f0) - f0) * mild
-        val i0 = (i % count) * 4; val i1 = (if (ends == AGAIN) (i + 1) % count else min(i + 1, count - 1)) * 4
+        // the two colors it lies between (the way back to the first one, where it comes again, is as long as one step)
+        val u = if (ends == AGAIN) z * count / (count - 1f) else z
+        var i0 = 0; var i1 = 0; var f0 = 0f
+        if (u > 1f) { i0 = count - 1; f0 = min(1f, (u - 1f) * (count - 1f)) }
+        else for (k in 0 until count - 1) if (u >= places[k]) { val d = places[k + 1] - places[k]; i0 = k; i1 = k + 1; f0 = if (d < 1e-6f) 1f else min(1f, (u - places[k]) / d) }
+        val f = f0 + (f0 * f0 * (3f - 2f * f0) - f0) * mild
+        i0 *= 4; i1 *= 4
         for (c in 0 until 4) o[c] = colors[i0 + c] + (colors[i1 + c] - colors[i0 + c]) * f
         if (hs != 0f || hc != 1f) {
             // turned around the gray axis
@@ -116,7 +125,8 @@ uniform float4 more;
 uniform float4 band;
 uniform float4 last;
 uniform float2 hue;
-uniform float4 c1; uniform float4 c2; uniform float4 c3; uniform float4 c4; uniform float4 c5;
+uniform float4 cols[8];
+uniform float places[8];
 float st(float a, float b, float x) { float k = clamp((x - a) / (b - a), 0.0, 1.0); return k * k * (3.0 - 2.0 * k); }
 float waveAt(float q) {
     float f = fract(q);
@@ -126,7 +136,6 @@ float waveAt(float q) {
     if (kinds.y < 3.5) return 2.0 * abs(sin(3.1415927 * f)) - 1.0;
     return (sin(6.2831853 * f) + 0.5 * sin(12.5663706 * f + 1.0) + 0.3 * sin(18.8495559 * f + 2.0)) * 0.62;
 }
-float4 nth(float i) { return i < 0.5 ? c1 : i < 1.5 ? c2 : i < 2.5 ? c3 : i < 3.5 ? c4 : c5; }
 half4 main(float2 xy) {
     float2 p = (xy - box.xy) / box.z;
     float r = length(p);
@@ -149,11 +158,14 @@ half4 main(float2 xy) {
     float z = kinds.z < 0.5 ? 1.0 - abs(2.0 * fract(k * 0.5) - 1.0) : kinds.z > 2.5 ? clamp(k, 0.0, 1.0) : fract(k);
     if (band.x > 1.5) { float m = z * band.x; z = (floor(m) + st(0.5 - band.y / 2.0, 0.5 + band.y / 2.0, fract(m))) / band.x; }
     bool again = kinds.z > 0.5 && kinds.z < 1.5;
-    float at = z * (again ? kinds.w : kinds.w - 1.0);
-    float i = floor(at); float f = at - i; f += (f * f * (3.0 - 2.0 * f) - f) * band.z;
-    float i0 = i >= kinds.w ? i - kinds.w : i;
-    float i1 = again ? (i0 + 1.0 >= kinds.w ? 0.0 : i0 + 1.0) : min(i + 1.0, kinds.w - 1.0);
-    float4 o = mix(nth(i0), nth(i1), f);
+    float u = again ? z * kinds.w / (kinds.w - 1.0) : z;
+    float4 from = cols[0]; float4 to = cols[0]; float f = 0.0;
+    for (int k = 0; k < 7; k++) {
+        if (float(k) < kinds.w - 1.5 && u >= places[k]) { float d = places[k + 1] - places[k]; from = cols[k]; to = cols[k + 1]; f = d < 0.000001 ? 1.0 : min(1.0, (u - places[k]) / d); }
+    }
+    if (u > 1.0) { from = cols[7]; to = cols[0]; f = min(1.0, (u - 1.0) * (kinds.w - 1.0)); }
+    f += (f * f * (3.0 - 2.0 * f) - f) * band.z;
+    float4 o = mix(from, to, f);
     float l = (o.r + o.g + o.b) / 3.0 * (1.0 - hue.x); float s = hue.y * 0.57735;
     o.rgb = o.rgb * hue.x + l + s * float3(o.b - o.g, o.r - o.b, o.g - o.r);
     o.rgb += more.x * 0.5 * (waveAt(q + 0.05) - waveAt(q - 0.05)) * wav.x * 5.0;
@@ -183,7 +195,7 @@ private fun Gx.waves(c: Canvas, whole: Boolean): Boolean {
         setFloatUniform("kinds", s.shape.toFloat(), s.wave.toFloat(), s.ends.toFloat(), s.count.toFloat()); setFloatUniform("wav", s.high, s.many, s.run, s.second)
         setFloatUniform("more", s.light, s.grain, dot, 0f); setFloatUniform("band", s.bands.toFloat(), s.soft, s.mild, 0f)
         setFloatUniform("last", s.swirl, s.turn, 0f, 0f); setFloatUniform("hue", s.hc, s.hs)
-        for (k in 0 until 5) setFloatUniform("c${k + 1}", s.colors[k * 4], s.colors[k * 4 + 1], s.colors[k * 4 + 2], s.colors[k * 4 + 3])
+        setFloatUniform("cols", s.colors); setFloatUniform("places", s.places)
     }?.let { sh -> c.drawRect(on, Paint().apply { shader = sh }); return true }
     val sw = ceil(on.width() / dot).toInt().coerceAtLeast(1); val sh = ceil(on.height() / dot).toInt().coerceAtLeast(1)
     val px = IntArray(sw * sh)
@@ -212,18 +224,20 @@ internal fun GenReg.waveGradientFx() {
         ch("wave", "Wave form", 0, "Soft", "Zigzag", "Steps", "Bumps", "Uneven"),
         f("height", "Height of the waves", 0f, 1f, 0.4f, TrackHint.HEIGHT), f("many", "Waves side by side", 0f, 1f, 0.25f, TrackHint.WIDTH), n("speed", "Waves run / loop", -6, 6, 1),
         f("second", "Second wave", 0f, 1f, 0.3f), f("swirl", "Swirl", -1f, 1f, 0f),
-        n("count", "Colors", 2, 5, 3, TrackHint.PLAIN), f("mild", "Longer color fields", 0f, 1f, 0.4f, TrackHint.SOFTNESS),
+        n("count", "Colors", 2, MOST, 3, TrackHint.PLAIN), f("mild", "Longer color fields", 0f, 1f, 0.4f, TrackHint.SOFTNESS),
         f("hue", "Color turn", -180f, 180f, 0f, TrackHint.RAINBOW, "%.0f°"), n("hueTurn", "Color turns / loop", -4, 4, 0),
         ParamSpec("bands", "Bands", 0f, 24f, 0f, ParamKind.INT, track = TrackHint.PLAIN, format = "%.0f"), f("bandSoft", "Soft bands", 0f, 1f, 0.1f, TrackHint.SOFTNESS).only { k -> k("bands") > 1.5f },
         f("light", "Light on the waves", 0f, 1f, 0f), f("grain", "Grain", 0f, 1f, 0f),
-    )
-    fun colors() = listOf(col("c1", "Color 1", 0xFF5B2BE0), col("c2", "Color 2", 0xFFFF4FA3), col("c3", "Color 3", 0xFFFFC23D), col("c4", "Color 4", 0xFF35D0FF), col("c5", "Color 5", 0xFF2EE6A8))
+        // (set in the Gradient Editor)
+        n(com.subspace.stickerlab.data.Gradients.PLACED, "Places set", 0, MOST, 0, TrackHint.PLAIN).only { false },
+    ) + (1..MOST).map { i -> f("s$i", "Place of color $i", 0f, 1f, (i - 1) / (MOST - 1f)).only { false } }
+    fun colors() = listOf(col("c1", "Color 1", 0xFF5B2BE0), col("c2", "Color 2", 0xFFFF4FA3), col("c3", "Color 3", 0xFFFFC23D), col("c4", "Color 4", 0xFF35D0FF), col("c5", "Color 5", 0xFF2EE6A8), col("c6", "Color 6", 0xFFFFFFFF), col("c7", "Color 7", 0xFF15163A), col("c8", "Color 8", 0xFFFF6D00))
     fx(
-        EffectType.WAVE_GRADIENT, "Wave gradient", EffectGroup.COLOR, "A gradient of two to five colors over the element that bends in waves, shifts and flows on.",
+        EffectType.WAVE_GRADIENT, "Wave gradient", EffectGroup.COLOR, "A gradient of two to eight colors over the element that bends in waves, shifts and flows on.",
         list(), draw { c, _ -> waves(c, false) }, colors = colors(), blend = ModBlend.OVER, anchor = "Middle",
     )
     fx(
-        EffectType.WAVE_GRADIENT_BG, "Gradient waves", EffectGroup.BACKGROUND, "A gradient of two to five colors behind the scene that bends in waves, shifts and flows on.",
+        EffectType.WAVE_GRADIENT_BG, "Gradient waves", EffectGroup.BACKGROUND, "A gradient of two to eight colors behind the scene that bends in waves, shifts and flows on.",
         list(), draw { c, _ -> waves(c, true) }, colors = colors(), blend = ModBlend.BEHIND, clip = false,
     )
 }

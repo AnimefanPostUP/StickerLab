@@ -4,6 +4,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Style
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -11,6 +23,10 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,7 +48,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.data.Effect
 import com.subspace.stickerlab.data.EffectMask
+import com.subspace.stickerlab.data.MaskSetup
 import com.subspace.stickerlab.data.Masks
 
 /** A source of an effect's mask as a picture on 24 x 24: what is solid in it is what it is cut to. */
@@ -98,5 +116,80 @@ internal fun MaskTile(t: MaskPic, name: String, on: Boolean, modifier: Modifier,
     ) {
         Pic(20) { t.draw(this, ink) }
         Text(t.short, fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.Medium, color = if (on) c.onPrimary else c.onSurface)
+    }
+}
+
+/** The mask copied last ([MaskBar]); it stays over projects while the app runs. */
+internal object MaskClipboard { var copied: MaskSetup? by mutableStateOf(null) }
+
+private fun ring(ink: Color, r: Float, w: Float, scope: DrawScope) = scope.drawCircle(ink, r, Offset(12f, 12f), style = Stroke(w))
+private fun rays(): Path = Path().apply { for (k in 0 until 8) { val a = k * (Math.PI / 4).toFloat(); val x = kotlin.math.cos(a); val y = kotlin.math.sin(a); moveTo(12f + 8f * x, 12f + 8f * y); lineTo(12f + 11f * x, 12f + 11f * y) } }
+/** All of the picture but [hole]. */
+private fun without(hole: Path) = Path().apply { fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd; addRoundRect(androidx.compose.ui.geometry.RoundRect(1f, 1f, 23f, 23f, CornerRadius(3f))); addPath(hole) }
+
+/** The pictures of [MaskSetup.PRESETS]: what is solid is kept. */
+private fun DrawScope.presetPic(name: String, ink: Color) {
+    fun tile(source: Int) = MASK_TILES.first { it.source == source }.draw(this, ink)
+    val small = Path().apply { addPath(starPath()); transform(androidx.compose.ui.graphics.Matrix().apply { translate(12f, 12f); scale(0.75f, 0.75f); translate(-12f, -12f) }) }
+    when (name) {
+        "Soft edge" -> { for (k in 0..3) scale(1f - k * 0.17f, 1f - k * 0.17f, Offset(12f, 12f)) { drawPath(starPath(), ink, alpha = 0.3f) } }
+        "Around it" -> drawPath(without(small), ink)
+        "Half strong" -> { drawPath(starPath(), ink, alpha = 0.45f); drawPath(starPath(), ink, style = Stroke(1.2f, join = StrokeJoin.Round)) }
+        "Bright parts" -> { drawCircle(ink, 5.5f, Offset(12f, 12f)); drawPath(rays(), ink, style = Stroke(2f, cap = StrokeCap.Round)) }
+        "Dark parts" -> drawPath(Path().apply { moveTo(15f, 2f); cubicTo(4f, 1f, -1f, 13f, 6f, 19f); cubicTo(11f, 24f, 20f, 22f, 22f, 15f); cubicTo(13f, 18f, 8f, 10f, 15f, 2f); close() }, ink)
+        "Last effect" -> tile(EffectMask.EFFECT_BEFORE)
+        "Around last" -> drawPath(without(spark(12f, 12f, 9f)), ink)
+        "Layer behind" -> tile(EffectMask.FIRST + Masks.FROM_BEHIND)
+        "All below" -> tile(EffectMask.FIRST + Masks.FROM_BELOW)
+        "Children" -> tile(EffectMask.FIRST + Masks.FROM_CHILDREN)
+        "Circle" -> drawCircle(ink, 9.5f, Offset(12f, 12f))
+        "Hole" -> drawPath(without(Path().apply { addOval(androidx.compose.ui.geometry.Rect(5f, 5f, 19f, 19f)) }), ink)
+        "Heart" -> tile(EffectMask.FIRST + Masks.FROM_SHAPE)
+        else -> drawPath(starPath(), ink)
+    }
+}
+
+/** On top of a mask's settings: copy them, paste them onto this one ([set]), or take a preset (shown in the bar's place below it while open). */
+@Composable
+internal fun MaskBar(m: Effect, elId: String, set: (Effect) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    var presets by remember(m.id) { mutableStateOf(false) }
+    val now = MaskSetup.of(m)
+    val copied = MaskClipboard.copied
+    @Composable
+    fun button(label: String, says: String, icon: androidx.compose.ui.graphics.vector.ImageVector, lit: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+        val shape = RoundedCornerShape(8.dp); val ink = (if (lit) c.onPrimary else c.onSurface).copy(alpha = if (enabled) 1f else 0.35f)
+        Row(
+            modifier.height(30.dp).clip(shape).background(if (lit) c.primary else c.surfaceContainerHighest).border(1.dp, if (lit) c.primary else c.outlineVariant, shape)
+                .clickable(enabled, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = says; role = Role.Button },
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, Modifier.size(15.dp), tint = ink); Spacer(Modifier.width(4.dp))
+            Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.Medium, color = ink)
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // (lit: what is copied is what it is set to)
+            button("Copy", "Copy the mask", Icons.Filled.ContentCopy, copied == now, true, Modifier.weight(1f)) { MaskClipboard.copied = now }
+            button("Paste", "Paste the mask", Icons.Filled.ContentPaste, false, copied != null && copied != now && copied.fits(m), Modifier.weight(1f)) { MaskClipboard.copied?.let { set(it.on(m, elId)) } }
+            button("Presets", if (presets) "Close the mask presets" else "Mask presets", Icons.Filled.Style, presets, true, Modifier.weight(1f)) { presets = !presets }
+        }
+        if (presets) MaskSetup.PRESETS.filter { it.second.fits(m) }.chunked(5).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { (name, p) ->
+                    val on = p == now; val shape = RoundedCornerShape(8.dp); val ink = if (on) c.onPrimary else c.onSurfaceVariant
+                    Column(
+                        Modifier.weight(1f).height(44.dp).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape)
+                            .clickable { set(p.on(m, elId)) }.semantics(mergeDescendants = true) { contentDescription = "Mask preset: $name"; role = Role.RadioButton; selected = on },
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                    ) {
+                        Pic(20) { presetPic(name, ink) }
+                        Text(name, fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.Medium, color = if (on) c.onPrimary else c.onSurface)
+                    }
+                }
+                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     }
 }

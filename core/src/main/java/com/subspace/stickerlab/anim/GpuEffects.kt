@@ -183,6 +183,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
     private fun endChained(res: Shader, layer: Layer, clip: Boolean, blend: ModBlend, opacity: Float): Layer? {
         val base = (layer as? ShaderLayer) ?: return null
         val under = base.shader
+        if (MultiplyAdd.on(blend) && under != null) return null
         val a = opacity.coerceIn(0f, 1f)
         var top = res
         if (clip) top = if (under == null) return ShaderLayer(null) else ShaderChain.composed(top, under, BlendMode.DST_IN)
@@ -254,7 +255,7 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
             p2.alpha = a
             p2.blendMode = blendModeOf(blend)
         }
-        res.draw(lc, 0f, 0f, p2)
+        if (MultiplyAdd.on(blend)) MultiplyAdd.onto(lc, p2, { layer.draw(lc, 0f, 0f, it) }) { res.draw(lc, 0f, 0f, it) } else res.draw(lc, 0f, 0f, p2)
         return s.finish().also { (it as? NodeLayer)?.area = area }
     }
 

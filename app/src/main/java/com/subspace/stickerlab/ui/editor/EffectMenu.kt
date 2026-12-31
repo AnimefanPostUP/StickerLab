@@ -659,7 +659,8 @@ internal fun EffectCard(
         // a border's "Cut off outside": with the mixing options (how it is combined with the frame)
         val cutParam = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) shownParams.firstOrNull { it.key == "cut" } else null
         val bySection = shownParams.filter { it !== cutParam }.groupBy { fxSection(it.key, it.label) }
-        val colorRows = spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }
+        // (a gradient's are in its Gradient Editor)
+        val colorRows = if (com.subspace.stickerlab.data.Gradients.has(m.type)) emptyList() else spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }
         val timing = spec.timed && m.i("speed") != 0
         val look = bySection[FxSection.LOOK].orEmpty()
         val colorParams = bySection[FxSection.COLOR].orEmpty()
@@ -712,7 +713,7 @@ internal fun EffectCard(
             params(look)
             if (m.type == EffectType.BACKGROUND) CutShapeRow(m, { set(it, true) }, vm::commit)
         }
-        val gradientPart = if (m.type != EffectType.GRADIENT) null else SettingPart(boxKey("gradient"), "Gradient", bars = true) {
+        val gradientPart = if (!com.subspace.stickerlab.data.Gradients.has(m.type)) null else SettingPart(boxKey("gradient"), "Gradient", bars = true) {
             GradientVariableRow(m, elId, vm)
             GradientEditor(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
         }
@@ -723,6 +724,7 @@ internal fun EffectCard(
             GrabSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         }
         val maskPart = if (m.type != EffectType.MASK) null else SettingPart(boxKey("mask"), "Mask", bars = true) {
+            MaskBar(m, elId) { set(it, false) }
             MaskSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         }
         // (one picked beside its mode is not asked for again)
@@ -840,9 +842,11 @@ internal fun EffectCard(
         }
         val ownMask = com.subspace.stickerlab.data.EffectMask.on(m) && com.subspace.stickerlab.data.EffectMask.offered(m)
         val ownMaskParts = if (!ownMask) emptyList() else if (bubbles) listOf(
+            SettingPart(boxKey("maskbar"), "Copy, paste, presets", bare = true) { MaskBar(m, elId) { set(it, false) } },
             SettingPart(boxKey("maskfrom"), "Mask from", short = "From", tint = GROUP_PLAIN) { MaskFromTiles(m, elId, ui.doc, vm) { nm, live -> set(nm, live) } },
             SettingPart(boxKey("maskcut"), "Cut", tint = GROUP_LOOKS) { MaskCutBoxes(m, elId, vm) { nm, live -> set(nm, live) } },
         ) else listOf(SettingPart(boxKey("ownmask"), "Mask", bars = true) {
+            MaskBar(m, elId) { set(it, false) }
             EffectMaskSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         })
         // as boxes: its square buttons stand beside the colors; without colors they need no tab of their own
@@ -851,7 +855,7 @@ internal fun EffectCard(
         EffectBoxes(m) { SettingBundles(
             "fxtab/${m.type.name}",
             listOf(
-                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, lookPart) + shadowParts.orEmpty() + listOfNotNull(linkPart, gradientPart, curvesPart, mixPart.takeIf { mixInLook })),
+                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, gradientPart, lookPart) + shadowParts.orEmpty() + listOfNotNull(linkPart, curvesPart, mixPart.takeIf { mixInLook })),
                 SettingBundle("Mix · Color", Icons.Filled.Palette, if (bubbles) listOfNotNull(colorsPart, ownGradientPart, mixPart.takeIf { !mixInLook }) else listOfNotNull(mixPart, colorsPart, ownGradientPart)),
                 SettingBundle("Motion · Place", Icons.Filled.OpenWith, if (bubbles) listOfNotNull(placePart, motionPart, anchorPart) + (whereParts ?: listOfNotNull(wherePart)) else listOfNotNull(motionPart, placePart, wherePart)),
                 SettingBundle("Mask", Icons.Filled.ContentCut, ownMaskParts),
@@ -997,7 +1001,7 @@ fun ColorAdjustSection(ui: EditorUi, vm: EditorViewModel) {
 
 /** The icon of an effect category (the jump strip of the add menu). */
 fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c) {
-    FxCat.COLOR_SHIFT -> Icons.Filled.Gradient
+    FxCat.COLOR_SHIFT, FxCat.GRADIENTS, FxCat.GRADIENT_BGS -> Icons.Filled.Gradient
     FxCat.COLOR -> Icons.Filled.Palette
     FxCat.SPECIAL -> Icons.Filled.AccountTree
     FxCat.SCENE_SIM -> Icons.Filled.Water
@@ -1373,9 +1377,9 @@ fun AddEffectGrid(
             ci to bs.styles.indices.filter { bs.styles[it].cat == ci && (!com.subspace.stickerlab.data.variants.PatternStyles.isSimple(it) || com.subspace.stickerlab.data.Favorites.bg(it) in marks) }
         }.filter { it.second.isNotEmpty() }, favBg)
         val own = com.subspace.stickerlab.data.Favorites.without(fills, favFx)
-        // the Cute page: its two main effects first
-        val main = !allPages && pg == FxPage.BG_CUTE
-        val mine = if (main) own else emptyList(); val after = if (main) emptyList() else own; val shown = variations
+        // the Cute page: its two main effects first; the Plain page: the gradients
+        val main = { c: FxCat -> !allPages && pg == FxPage.BG_CUTE || c == FxCat.GRADIENT_BGS }
+        val (mine, after) = own.partition { main(it.first) }; val shown = variations
         if (nav != null) androidx.compose.runtime.SideEffect {
             nav.groups = favoriteGroup.take(at) + (mine.map { (c, _) -> c.label to catIcon(c) }) + shown.map { (i, _) -> bs.CATEGORIES[i] to bgCategoryIcon(i) } + after.map { (c, _) -> c.label to catIcon(c) }
         }

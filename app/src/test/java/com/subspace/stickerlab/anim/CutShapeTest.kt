@@ -120,6 +120,8 @@ class CutShapeTest {
         near(100, 100, 100, over(ModBlend.OVER)); near(100, 100, 100, over(ModBlend.BEHIND)); near(100, 100, 100, over(ModBlend.REPLACE))
         near(78, 39, 20, over(ModBlend.MULTIPLY))
         near(255, 200, 150, over(ModBlend.ADD))
+        // (below × (1 + color), as near as Android's modes come)
+        near(249, 124, 62, over(ModBlend.MULTIPLY_ADD))
         near(100, 0, 50, over(ModBlend.DIFFERENCE))
         // the element's own mode goes first
         near(255, 200, 150, over(ModBlend.MULTIPLY, ElementBlend.ADD))
