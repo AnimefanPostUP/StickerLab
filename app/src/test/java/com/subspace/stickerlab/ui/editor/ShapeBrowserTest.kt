@@ -26,20 +26,20 @@ class ShapeBrowserTest : RealEditor() {
         click("Close without keeping")
         find("Particle shapes")
         click("Particle shapes"); click(name); click("Keep")
-        find("$name ▾")
+        find(name)
         // and its trail
         click("Particle trails"); val trail = com.subspace.stickerlab.anim.TrailTextures.names[0]
-        click(trail); click("Keep"); find("$trail ▾")
+        click(trail); click("Keep"); find(trail)
 
         // only one category at a time; opened again it is at the category of what is picked
         fun shown(name: String) = nodes().any { text(it).removeSuffix(" ✓") == name }
-        click("$name ▾")
+        click("Particle shapes")
         val basic = ParticleSpecs.SHAPES[1]
         assertTrue(shown(basic) && !shown("Pentagon"))
         click("Geometric")
         assertTrue(shown("Pentagon") && !shown(basic))
         click("Pentagon"); click("Keep")
-        click("Pentagon ▾")
+        click("Particle shapes")
         assertTrue(shown("Hexagon") && !shown(basic))
         // the search goes over all categories
         click("Search"); type("hexa"); find("Hexagon"); shot("shape-search.png")
@@ -47,7 +47,7 @@ class ShapeBrowserTest : RealEditor() {
         type("zzzz"); find("Nothing found")
         click("Close the search"); find("Pentagon"); shot("shape-cats.png")
         click("Close without keeping")
-        click("$trail ▾"); shot("trail-cats.png")
+        click("Particle trails"); shot("trail-cats.png")
         click("Dashes & dots")
         assertTrue(shown("Dashes") && !shown("Soft line"))
         click("Lines")

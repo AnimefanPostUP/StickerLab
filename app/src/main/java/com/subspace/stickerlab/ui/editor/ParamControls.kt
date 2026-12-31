@@ -149,13 +149,16 @@ fun ParamControl(
         ParamKind.CHOICE -> if (Directions.signs(spec).isNotEmpty()) {
             DirectionRow(spec, value, Directions.signs(spec), if (path != null && host != null) ({ host.open(path) }) else null) { onChange(it); onCommit() }
         } else if (spec.menu) ChoiceMenuRow(spec, value, if (path != null && host != null) ({ host.open(path) }) else null) { onChange(it); onCommit() } else {
+            val icons = remember(spec) { ChoiceIcons.of(spec) }
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     spec.label, fontSize = 12.sp,
                     modifier = Modifier.padding(start = 4.dp, end = 6.dp)
                         .then(if (path != null && host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(path) } else Modifier),
                 )
+                if (icons != null) Text(pickedName(spec, value), fontSize = 11.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (icons != null) { ChoiceIconRow(spec, icons, value, onChange, onCommit); PickHint(spec, value); return }
             com.subspace.stickerlab.ui.common.ChoiceBar(
                 spec.options.indices.toList(), { Math.round(value) == it }, { spec.options[it] },
             ) { onChange(it.toFloat()); onCommit() }

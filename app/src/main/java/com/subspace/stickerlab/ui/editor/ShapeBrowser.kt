@@ -139,32 +139,12 @@ internal fun PickRow(
 /** Under a choice that also takes particle shapes or trails ([ParamSpec.pick]); with [ParamSpec.wide] both, and another element's outline. */
 @Composable
 internal fun PickRow(spec: ParamSpec, value: Float, onChange: (Float) -> Unit, onCommit: () -> Unit) {
-    val pick = spec.pick ?: return
-    // (before the first try: what ✕ goes back to)
-    val from = remember { floatArrayOf(value) }
-    val at = ParamPick.of(value)
-    if (!spec.wide) {
-        PickRow(
-            spec.label, pick, at, onOpen = { from[0] = value },
-            onSet = { id -> onChange(if (id == null) from[0] else (ParamPick.BASE + id).toFloat()) }, onCommit = onCommit,
-        )
-        return
-    }
-    val element = at == ParamPick.ELEMENT
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for ((kind, first) in listOf(ParamPick.SHAPE to 0, ParamPick.TRAIL to ParamPick.TRAILS)) Box(Modifier.weight(1f)) {
-            PickRow(
-                spec.label, kind, at?.takeIf { !element && (it >= ParamPick.TRAILS) == (kind == ParamPick.TRAIL) }?.let { it - first }, onOpen = { from[0] = value },
-                onSet = { id -> onChange(if (id == null) from[0] else (ParamPick.BASE + first + id).toFloat()) }, onCommit = onCommit,
-            )
-        }
-        val scheme = MaterialTheme.colorScheme
-        Text(
-            "Element", fontSize = 12.sp, maxLines = 1, color = if (element) scheme.onPrimary else scheme.onSurface,
-            modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(8.dp)).background(if (element) scheme.primary else scheme.surfaceContainerHighest)
-                .clickable { onChange(if (element) spec.default else ParamPick.ELEMENT_VALUE); onCommit() }.padding(horizontal = 10.dp, vertical = 6.dp)
-                .semantics { selected = element; contentDescription = "Another element's shape" },
-        )
-    }
-    if (element) Hint("Which element: under Other element. Its outline as it looks at each moment.")
+    if (spec.pick == null) return
+    Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { PickTiles(spec, value, onChange, onCommit) }
+    PickHint(spec, value)
+}
+
+@Composable
+internal fun PickHint(spec: ParamSpec, value: Float) {
+    if (spec.wide && ParamPick.of(value) == ParamPick.ELEMENT) Hint("Which element: under Other element. Its outline as it looks at each moment.")
 }

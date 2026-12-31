@@ -80,6 +80,8 @@ private val MOVES = arrayOf("Still", "Drift sideways", "Fall", "Rise", "Drift sl
 private val OWN_SHAPES = arrayOf(
     "Circle", "Heart", "Star", "Flower", "Square", "Triangle", "Diamond", "Hexagon", "Plus", "Moon", "Drop", "Ring", "Cloud", "Cat", "Bear", "Bunny", "Ghost", "Paw", "Sparkle",
 )
+/** So many of them are offered as shapes; the rest is in the particles' shapes (the variants still use their own ones). */
+private const val BASIC = 6
 private val COLORS = arrayOf("One color", "Two in turn", "Three in turn", "Any of three", "Row by row", "Gradient", "Rainbow", "Color wave", "Twinkling")
 
 /** One place of the grid: which it is, where it is now, and what stands there. */
@@ -126,6 +128,13 @@ private fun shapePath(k: Int): Path = ParamPick.of(k.toFloat())?.let { OwnShape.
         else -> p.addCircle(0f, 0f, 0.9f, cw)
     }
     p
+}
+
+/** The shapes the pattern effects draw themselves, by name: the icons of shape choices are these. */
+object PatternShapes {
+    val names: List<String> get() = OWN_SHAPES.toList()
+    /** Shape [i] of [names] at radius 1 around 0,0. */
+    fun path(i: Int): Path = shapePath(i)
 }
 
 private fun mod(a: Int, n: Int) = Math.floorMod(a, n)
@@ -586,7 +595,7 @@ internal fun GenReg.patternMakerFx() {
     fun shown(key: String, vararg at: Int) = { k: (String) -> Float -> Math.round(k(key)) in at }
     fun after(key: String) = { k: (String) -> Float -> Math.round(k(key)) != 0 }
     fun shape(key: String, label: String, def: Int, none: Boolean) =
-        ch(key, label, def, *(if (none) arrayOf("None") else emptyArray()), *OWN_SHAPES).copy(pick = ParamPick.SHAPE, wide = true)
+        ch(key, label, def, *(if (none) arrayOf("None") else emptyArray()), *OWN_SHAPES).copy(pick = ParamPick.SHAPE, wide = true, offered = BASIC + if (none) 1 else 0)
     val area = ch("area", "Area", 0, "Whole frame", "Element shape", "Keyed area")
     val back = ch("back", "Ground", 0, "Plain", "See-through", "Gradient", "Stripes", "Checks", "Glow from the middle")
     val seeds = seed()

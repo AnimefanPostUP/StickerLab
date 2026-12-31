@@ -26,6 +26,8 @@ data class ParamSpec(
     val wide: Boolean = false,
     /** A choice shown as one row that opens a list, instead of a button for every option. */
     val menu: Boolean = false,
+    /** Of a choice's [options] only the first ones are offered; the others are still drawn where they are set. */
+    val offered: Int = Int.MAX_VALUE,
 ) {
     val span get() = (max - min).takeIf { it != 0f } ?: 1f
     fun clamp(v: Float): Float {

@@ -72,8 +72,8 @@ something of their own can also take a **Gradient** in place of their colors
 **Directions** are arrows; the last choice is a free angle.
 
 **Shapes and their grid.** The dots, hearts, stars, hexagons and tiles that patterns are made of (*Background*, *Pattern*, *Halftone*,
-*LED panel*, *Dot matrix*, the halftone border) can be any shape: under the choice of the shape are *Particle shapes*, *Particle
-trails* (the trail's outline) and *Element* (the outline of another element as it looks at that moment, picked under *Other
+*LED panel*, *Dot matrix*, the halftone border) can be any shape: behind the shapes' icons are the buttons for *Particle shapes*,
+*Particle trails* (the trail's outline) and *Another element* (the outline of another element as it looks at that moment, picked under *Other
 element*). *Shape size* (*Dot size* in dot screens) is how big the shapes are, *Grid width* and *Grid height* how far apart they
 are across and down: each on its own, a shape stays as it is when its cells get wider. In a *Background*, *Shapes stretch with the
 grid* turns that off. A shape larger than its cell is cut off at the cell's edge there: make the grid larger as well.
@@ -111,7 +111,7 @@ sets how they move, *One after the other* and *Delay* in which order, *Colors*, 
 ready mixes. **Hide the original** on the effects with copies draws only the copies, without the element they are made of.
 
 **Shape pattern and Line pattern** (Backgrounds › *Cute*) are backgrounds put together from settings. *Shape pattern*: a shape and a
-second one (hearts, stars, animals, any particle shape, trail or element) with faces, outline, shine and shadow; the grid (square, brick,
+second one (six basic ones as icons, any particle shape, trail or element) with faces, outline, shine and shadow; the grid (square, brick,
 honeycomb, diamond, rings, spiral, scattered); and *Motion*, *Scaling*, *Rotation* and *Colors*, with *Timing* and *Delay* for who goes
 first. *Line pattern* joins the places of the same grids: rows, nets, honeycomb, nearest ones, one long path, circuit…, straight, curved,
 wavy or as a garland, with dashes, lights running along or lines that draw themselves, and any shape on the joints. Both always loop.
