@@ -8,7 +8,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 
 | | |
 |---|---|
-| Effects | about 2,400: some 1,200 tiles in the menu, the others as variants of those |
+| Effects | about 2,400: some 1,600 tiles in the menu, the others as variants of those |
 | Background styles | 638 |
 | Motions | 228 |
 | Ready-made particle systems | 91 |

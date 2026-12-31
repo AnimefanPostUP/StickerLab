@@ -39,4 +39,13 @@ class AllVariantsTest : RealEditor() {
         for ((c, l) in all) for (p in l) assertEquals(c, FxCategories.of(p.v.type))
         assertEquals(all.values.sumOf { it.size }, all.values.flatten().map { it.head to it.v.name }.toSet().size)
     }
+
+    /** What is another effect is an entry of its own, not a variant; its own variants went with it. */
+    @Test fun otherEffectsAreApart() {
+        val heads = FxVariants.families.map { it.head }; assertEquals(heads.size, heads.toSet().size)
+        for (g in com.subspace.stickerlab.data.variants.variantsApart) {
+            assertTrue("${g[0]}", g[0] !in FxVariants.merged)
+            for (t in g.drop(1)) assertTrue("$t", FxVariants.familyOf(t)?.head == g[0] && t in FxVariants.merged)
+        }
+    }
 }
