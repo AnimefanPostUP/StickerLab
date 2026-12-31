@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.common
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -547,7 +548,7 @@ fun ColorRow(
     onPick: (Int) -> Unit,
     onCustom: () -> Unit,
     onEyedropper: (() -> Unit)? = null,
-    /** Property path: tapping the label opens the copy / paste / link popup. */
+    /** Property path: tapping the label opens its small menu (copy / paste / link), holding it the property panel. */
     propPath: String? = null,
 ) {
     val host = LocalPropHost.current
@@ -556,7 +557,7 @@ fun ColorRow(
         Text(
             label + (if (linked) " ⛓" else "") + (if (propPath != null && host?.input(propPath) == true) " 📌" else ""),
             Modifier.weight(1f).then(
-                if (propPath != null && host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(propPath) } else Modifier,
+                Modifier.clip(RoundedCornerShape(6.dp)).propTap(propPath),
             ),
             fontSize = 12.sp, maxLines = 2, lineHeight = 13.sp,
             color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
@@ -591,6 +592,13 @@ fun ColorRow(
     }
 }
 
+/** A color's swatch: a tap opens the color picker, holding it its property panel. */
+@Composable
+private fun Modifier.swatchTap(label: String, path: String?, onPick: () -> Unit): Modifier {
+    val host = LocalPropHost.current
+    return combinedClickable(onClickLabel = "Choose $label", onLongClickLabel = "Property panel", onLongClick = if (path != null && host != null) ({ host.open(path) }) else null, onClick = onPick)
+}
+
 /** [argb] turned to hue [h]: how saturated, bright and see-through it is stays (so gray, white and black stay as they are). */
 internal fun withHue(argb: Int, h: Float): Int {
     val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(argb, it) }
@@ -606,7 +614,7 @@ private val HUE_TRACK = SliderTrack(dim = false) { s, _, _, _ ->
 /**
  * A color in the effect and node menus: a hue slider, and the color itself as a swatch that opens the
  * color picker ([onCustom]: the wheel, the preset colors). [onChange] fires while the slider moves,
- * [onCommit] once when it is let go. [propPath]: a tap on the hue opens the copy / paste / link popup.
+ * [onCommit] once when it is let go. [propPath]: a tap on the hue opens its small menu, holding it or the color the property panel.
  */
 @Composable
 fun HueRow(label: String, selected: Int, onChange: (Int) -> Unit, onCommit: () -> Unit, onCustom: () -> Unit, propPath: String? = null) {
@@ -628,7 +636,7 @@ fun HueRow(label: String, selected: Int, onChange: (Int) -> Unit, onCommit: () -
                     )
                     Box(
                         Modifier.padding(vertical = 4.dp).size(width = 19.dp, height = BUBBLE - 8.dp).clip(RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)).checker(selected).background(Color(selected))
-                            .clickable(onClickLabel = "Choose $label", onClick = onCustom),
+                            .swatchTap(label, propPath, onCustom),
                     )
                 }
             }
@@ -644,7 +652,7 @@ fun HueRow(label: String, selected: Int, onChange: (Int) -> Unit, onCommit: () -
         }
         Box(
             Modifier.padding(start = 6.dp, end = 2.dp).size(26.dp).clip(CircleShape).checker(selected).background(Color(selected))
-                .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape).clickable(onClickLabel = "Choose $label", onClick = onCustom),
+                .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape).swatchTap(label, propPath, onCustom),
         )
     }
 }

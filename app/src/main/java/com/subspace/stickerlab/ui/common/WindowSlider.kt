@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.common
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -78,6 +79,8 @@ internal fun WindowSlider(
     val change by rememberUpdatedState(onChange); val commit by rememberUpdatedState(onCommit); val def by rememberUpdatedState(default)
     var held by remember { mutableIntStateOf(-1) }
     var typing by remember { mutableStateOf<Int?>(null) }
+    var small by remember { mutableStateOf<Int?>(null) }
+    fun set(n: Int, v: Float) { val (a, b) = if (n == 0) moveWindow(start, end, 0, v - start, least, wraps) else moveWindow(start, end, 1, typed(start, v) - end, least, wraps); change(a, b) }
     val pad = 9.dp
     Column(Modifier.slim(170, 58).fillMaxWidth().padding(horizontal = 2.dp)) {
         Canvas(
@@ -136,9 +139,15 @@ internal fun WindowSlider(
         Row(Modifier.fillMaxWidth().padding(top = 1.dp)) {
             @Composable
             fun number(n: Int, name: String, value: String, path: String?, tint: Color) = Row(
-                Modifier.clip(RoundedCornerShape(6.dp)).combinedClickable(onClickLabel = "Property panel", onLongClickLabel = "Type a number", onLongClick = { typing = n }) { if (path != null && host != null) host.open(path) else typing = n }
+                Modifier.clip(RoundedCornerShape(6.dp)).combinedClickable(onClickLabel = "Small menu", onLongClickLabel = "Property panel", onLongClick = { if (path != null && host != null) host.open(path) else typing = n }) { small = n }
                     .semantics(mergeDescendants = true) { contentDescription = "$name $value" }.padding(horizontal = 4.dp, vertical = 2.dp),
             ) {
+                if (small == n) Box {
+                    ValuePopup(
+                        name, if (n == 0) start else typedBack(typed, start, end), 0f..1f, if (n == 0) def.first else typedBack(typed, def.first, def.second), { "%.2f".format(it) }, "%.2f", path,
+                        { v -> set(n, v) }, commit, limited = true, accent = BoxKind.TIME.color,
+                    ) { small = null }
+                }
                 Text("$name ", fontSize = 10.5.sp, lineHeight = 13.sp, color = c.onSurfaceVariant)
                 Text(value, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, color = tint)
             }
@@ -150,7 +159,7 @@ internal fun WindowSlider(
     typing?.let { n ->
         NumberEntryDialog(if (n == 0) "Starts at" else endName, if (n == 0) start else typedBack(typed, start, end), recommended = 0f..1f, propPath = if (n == 0) startPath else endPath) { v ->
             typing = null
-            if (v != null) { val (a, b) = if (n == 0) moveWindow(start, end, 0, v - start, least, wraps) else moveWindow(start, end, 1, typed(start, v) - end, least, wraps); change(a, b); commit() }
+            if (v != null) { set(n, v); commit() }
         }
     }
 }
@@ -180,14 +189,15 @@ private const val KEPT = 0.6f
 
 /**
  * When in the loop something runs, as a clip on a timeline: dragged sideways, it runs later or earlier. What goes out at one end comes
- * in at the other, as the loop does. The first repeat has the flag. A double tap puts it back, a tap on the number opens its property panel, holding it types it.
+ * in at the other, as the loop does. The first repeat has the flag. A double tap puts it back, a tap on the number opens its small menu, holding it its property panel.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ClipSlider(label: String, value: Float, clip: Clip, path: String?, onChange: (Float) -> Unit, onCommit: () -> Unit) {
     val c = MaterialTheme.colorScheme; val host = LocalPropHost.current
     val now by rememberUpdatedState(value); val change by rememberUpdatedState(onChange); val commit by rememberUpdatedState(onCommit)
-    var held by remember { mutableStateOf(false) }; var typing by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf(false) }; var typing by remember { mutableStateOf(false) }; var small by remember { mutableStateOf(false) }
+    val large = { if (path != null && host != null) host.open(path) else typing = true }
     Column(Modifier.slim(130, 46).fillMaxWidth().padding(horizontal = 2.dp)) {
         Canvas(
             Modifier.fillMaxWidth().height(28.dp).clip(BOX_SHAPE).background(if (held) BoxKind.TIME.color.copy(alpha = 0.1f) else Color.Transparent)
@@ -244,9 +254,10 @@ internal fun ClipSlider(label: String, value: Float, clip: Clip, path: String?, 
             }
         }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).combinedClickable(onClickLabel = "Property panel", onLongClickLabel = "Type a number", onLongClick = { typing = true }) { if (path != null && host != null) host.open(path) else typing = true }
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).combinedClickable(onClickLabel = "Small menu", onLongClickLabel = "Property panel", onLongClick = { large() }) { small = true }
                 .semantics(mergeDescendants = true) { contentDescription = "$label, number" }.padding(horizontal = 4.dp, vertical = 2.dp),
         ) {
+            if (small) Box { ValuePopup(label, value, 0f..1f, 0f, { "%.2f loop".format(it) }, "%.2f", path, { change(wrapped(it)) }, commit, accent = BoxKind.TIME.color) { small = false } }
             Text(label, fontSize = 10.5.sp, lineHeight = 13.sp, color = c.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             Text(withOutput(path, value) { "%.2f loop".format(it) }, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, color = LIMIT_LOW)

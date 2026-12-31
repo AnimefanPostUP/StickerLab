@@ -86,7 +86,14 @@ class BubbleSliderTest : RealEditor() {
         inMenu { click("Paste 0.5"); idle(5) }; assertEquals("0.50", state("Blur"))
         inMenu { click("Link to the copied value"); idle(5); find("Unlink"); strip("clip2") }; assertEquals(1, links())
         inMenu { click("Unlink"); idle(5) }; assertEquals(0, links())
+        // both its scales are slid: the rail over the whole range, the ruler finely
+        inMenu { find("Blur, whole range").boundsInRoot.let { drag(it.center.x, it.center.y, it.width * 0.2f, 0f) } }; near(0.72f, state("Blur").toFloat(), 0.05f)
+        val rough = state("Blur").toFloat()
+        inMenu { find("Blur, fine").boundsInRoot.let { drag(it.center.x, it.center.y, -80f, 0f) } }; near(rough - 0.05f, state("Blur").toFloat(), 0.011f)
         inMenu { root.dispatchKeyEvent(android.view.KeyEvent(0, android.view.KeyEvent.KEYCODE_BACK)); root.dispatchKeyEvent(android.view.KeyEvent(1, android.view.KeyEvent.KEYCODE_BACK)) }; idle(10)
+        // the box itself: held without sliding the large panel, one tap the small menu
+        touch(0); idle(60); find("Link to the last copied"); touch(1); idle(5); closePanel(); assertEquals("0.50", state("Darkness"))
+        touch(0); touch(1); idle(40); root.draw(android.graphics.Canvas(sheet)); idle(10); inMenu { find("Darkness, fine"); click("Property panel") }; idle(20); find("Link to the last copied"); closePanel()
         // up: 200 dp are the whole range (here 2 px a dp)
         drag(at.x, at.y, 0f, -80f, 150)
         near(0.63f, state("Darkness").toFloat(), 0.04f)
@@ -120,10 +127,18 @@ class BubbleSliderTest : RealEditor() {
         tabs()
     }
 
-    private fun links(): Int {
+    private fun links() = androidx.lifecycle.ViewModelProvider(activity())[EditorViewModel::class.java].ui.value.doc.links.size
+
+    private fun touch(action: Int) = find("Darkness").boundsInRoot.center.let { at ->
+        val t = android.os.SystemClock.uptimeMillis(); val e = android.view.MotionEvent.obtain(t, t, action, at.x, at.y, 0); root.dispatchTouchEvent(e); e.recycle(); idle(1)
+    }
+
+    private fun closePanel() { activity().onBackPressedDispatcher.onBackPressed(); idle(20) }
+
+    private fun activity(): androidx.activity.ComponentActivity {
         var c = root.findViewById<android.view.View>(android.R.id.content).context
         while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
-        return androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java].ui.value.doc.links.size
+        return c
     }
 
     private fun tabs() {

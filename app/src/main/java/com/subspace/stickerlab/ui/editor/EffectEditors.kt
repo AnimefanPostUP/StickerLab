@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.Curves
 import com.subspace.stickerlab.data.Gradients
@@ -177,9 +179,13 @@ fun GradientStopsEditor(
                 )
                 Text("Stop ${sel + 1} · ${Math.round(s.pos * 100)} %", fontSize = 12.sp)
                 // copy / paste / link / global value for the stop's color and place
-                com.subspace.stickerlab.ui.common.LocalPropHost.current?.let { host ->
-                    MiniButton(Icons.Filled.Palette, "Stop color: copy, link or pin") { host.open(colorPath(sel)) }
-                    if (placePath != null) MiniButton(Icons.Filled.MoreVert, "Stop place: copy, link or pin") { host.open(placePath(sel)) }
+                if (com.subspace.stickerlab.ui.common.LocalPropHost.current != null) {
+                    @Composable
+                    fun more(icon: androidx.compose.ui.graphics.vector.ImageVector, says: String, path: String) = Box(Modifier.size(30.dp).clip(CircleShape).propTap(path), contentAlignment = Alignment.Center) {
+                        Icon(icon, says, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    more(Icons.Filled.Palette, "Stop color: copy, link or pin", colorPath(sel))
+                    if (placePath != null) more(Icons.Filled.MoreVert, "Stop place: copy, link or pin", placePath(sel))
                 }
             }
             Spacer(Modifier.weight(1f))

@@ -677,6 +677,8 @@ internal fun EffectCard(
             if (LinkModes.has(m, p.key)) ModeRow(p, m.p(p.key), path, { onChange(it); vm.commit() }, if (!LinkModes.picks(m, p.key)) null else ({ LinkedElementPick(m, elId, ui.doc) { set(it, false) } }))
             else if (ModePictures.shows(m.type, spec.group, p)) ModeTiles(p, m, vm, path, onChange, vm::commit)
             else if (bubbles && ModePictures.pops(m.type, spec.group, p)) ModePop(p, m, vm, path) { onChange(it); vm.commit() }
+            // (a gradient's choices in its own colors)
+            else if (m.type == EffectType.GRADIENT) androidx.compose.runtime.CompositionLocalProvider(LocalChoicePictures provides gradientPictures(m)) { ParamControl(p, m.p(p.key), onChange, vm::commit, path) }
             else ParamControl(p, m.p(p.key), onChange, vm::commit, path)
         } }
         val textPart = if (spec.text == null) null else SettingPart(boxKey("text"), "Text", bars = true) {

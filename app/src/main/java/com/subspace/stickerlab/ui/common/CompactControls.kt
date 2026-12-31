@@ -42,6 +42,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.runtime.getValue
@@ -375,7 +376,10 @@ val LocalDoubleTapReset = compositionLocalOf { false }
  */
 interface PropHost {
     fun linked(path: String): Boolean
+    /** The large menu of the value at [path]: its property panel (what holding a setting opens). */
     fun open(path: String)
+    /** Its small menu, over the spot [at] of the window (what a tap opens). */
+    fun small(path: String, at: androidx.compose.ui.unit.IntRect) = open(path)
     /** True when [path] is pinned (Globals tab): marked with 📌. */
     fun input(path: String): Boolean = false
     /** True when [path] is driven over time by a curve: marked with ∿. */
@@ -496,8 +500,7 @@ fun CompactSlider(
         if (extra.slider) SliderBar(label, value, range, default, onChange, onCommit, format, icon, track, enabled, onToggle, valueText, propPath, marked, onMark, kind, free, whole, tint, extended = true)
         else {
             // its slider is not wanted here: its name and value, still the way to its panel
-            val host = LocalPropHost.current
-            Row(Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(8.dp)).clickable { host?.open(propPath) }.padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(8.dp)).propTap(propPath).padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon ?: remember(label) { com.subspace.stickerlab.ui.editor.paramIcon("", label) }, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(label, Modifier.padding(start = 4.dp).weight(1f), fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.Medium)
                 Text(withOutput(propPath, value) { valueText?.invoke(it) ?: format.format(it) }, fontSize = 12.sp, maxLines = 1, color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
@@ -551,8 +554,15 @@ private fun SliderBar(
     var typing by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
     val changed = value != default
-    // the value: tap = the property panel, hold = type a number
-    val onValue = { if (propPath != null && host != null) host.open(propPath) else typing = true }
+    // tap = the small menu, hold = the property panel (what has none: type a number)
+    var small by remember { mutableStateOf(false) }
+    val onValue = { small = true }
+    val onLarge = { if (propPath != null && host != null) host.open(propPath) else typing = true }
+    val menu: @Composable () -> Unit = {
+        if (small) ValuePopup(
+            label, value, range, default, { valueText?.invoke(it) ?: format.format(it) }, if (valueText != null) "" else format, propPath, { v -> if (!enabled) onToggle?.invoke(true); drag(v) }, onCommit, whole, !free,
+        ) { small = false }
+    }
     val valueColor = when {
         value < range.start - 1e-4f || value > range.endInclusive + 1e-4f -> MaterialTheme.colorScheme.error
         linked -> MaterialTheme.colorScheme.tertiary
@@ -597,7 +607,7 @@ private fun SliderBar(
             // the name (a button where it switches or marks something)
             Row(
                 Modifier.weight(1f).fillMaxHeight()
-                    .then(if (onToggle != null) Modifier.clickable { onToggle(!enabled) } else if (onMark != null) Modifier.clickable { onMark() } else Modifier)
+                    .combinedClickable(onDoubleClick = if (doubleTap) resetNow else null, onLongClick = onLarge) { if (onToggle != null) onToggle(!enabled) else if (onMark != null) onMark() else onValue() }
                     .padding(start = 7.dp, bottom = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -618,9 +628,10 @@ private fun SliderBar(
             )
             // the value takes taps over the bar's whole height
             Box(
-                Modifier.fillMaxHeight().combinedClickable(onClick = onValue, onLongClick = { typing = true }).padding(start = 8.dp, end = 7.dp, bottom = 9.dp),
+                Modifier.fillMaxHeight().combinedClickable(onClick = onValue, onLongClick = onLarge).padding(start = 8.dp, end = 7.dp, bottom = 9.dp),
                 contentAlignment = Alignment.CenterEnd,
             ) {
+                menu()
                 Text(
                     withOutput(propPath, value) { valueText?.invoke(it) ?: format.format(it) }, fontSize = 12.sp, lineHeight = 13.sp, maxLines = 1, fontWeight = FontWeight.Medium,
                     color = valueColor, textDecoration = if (propPath != null && host != null) TextDecoration.Underline else null, modifier = Modifier.alpha(dim), style = halo,
@@ -642,8 +653,8 @@ private fun SliderBar(
     ) {
         run {
             val labelMod = when {
-                onToggle != null -> Modifier.clip(RoundedCornerShape(6.dp)).clickable { onToggle(!enabled) }
-                onMark != null -> Modifier.clip(RoundedCornerShape(6.dp)).clickable { onMark() }
+                onToggle != null -> Modifier.clip(RoundedCornerShape(6.dp)).combinedClickable(onLongClick = onLarge) { onToggle(!enabled) }
+                onMark != null -> Modifier.clip(RoundedCornerShape(6.dp)).combinedClickable(onLongClick = onLarge) { onMark() }
                 else -> Modifier
             }
             // title row: icon + label on the left, state icons right after the title
@@ -684,8 +695,9 @@ private fun SliderBar(
                 Spacer(Modifier.weight(1f))
                 val valueMod = Modifier.clip(RoundedCornerShape(4.dp)).combinedClickable(
                     onClick = onValue,
-                    onLongClick = { typing = true },
+                    onLongClick = onLarge,
                 )
+                Box { menu() }
                 Text(
                     withOutput(propPath, value) { valueText?.invoke(it) ?: format.format(it) }, fontSize = 11.sp, lineHeight = 12.sp, textAlign = TextAlign.End, maxLines = 1,
                     modifier = valueMod.alpha(dim).padding(start = 6.dp),
@@ -711,7 +723,7 @@ private fun SliderBar(
 
 /**
  * A small slider beside a title: [icon] (null = none: the bar starts at the edge) and a bar as high as a blend mode's button ([THIN_BUTTON]) with
- * the value in it, in a row as big as [modifier] makes it, all of it dragged like [CompactSlider]. A tap opens the property panel of [propPath] (none: types a number), a double
+ * the value in it, in a row as big as [modifier] makes it, all of it dragged like [CompactSlider]. A tap opens its small menu, holding it the property panel of [propPath] (none: types a number), a double
  * tap resets it (with that setting on).
  */
 @Composable
@@ -723,14 +735,15 @@ fun MiniSlider(
     val range = setRange(propPath) ?: range
     val c = MaterialTheme.colorScheme
     var typing by remember { mutableStateOf(false) }
-    val tap by rememberUpdatedState({ if (propPath != null && host != null) host.open(propPath) else typing = true })
+    var small by remember { mutableStateOf(false) }
+    val hold by rememberUpdatedState({ if (propPath != null && host != null) host.open(propPath) else typing = true })
     val reset by rememberUpdatedState({ onChange(default); onCommit() })
     val doubleTap = LocalDoubleTapReset.current
     val span = range.endInclusive - range.start
     val t = if (span > 0f) ((value - range.start) / span).coerceIn(0f, 1f) else 0f
     Row(
         modifier
-            .pointerInput(doubleTap) { detectTapGestures(onTap = { tap() }, onDoubleTap = if (doubleTap) ({ reset() }) else null) }
+            .pointerInput(doubleTap) { detectTapGestures(onTap = { small = true }, onLongPress = { hold() }, onDoubleTap = if (doubleTap) ({ reset() }) else null) }
             .slideBy(value, range, inSteps(propPath, range, onChange), onCommit, propPath != null && host?.free(propPath) == true),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -740,6 +753,7 @@ fun MiniSlider(
                 .drawBehind { drawSliderBar(track, t, 0f, c.primary, c.surface, c.outline, text = false) },
             contentAlignment = Alignment.Center,
         ) {
+            if (small) ValuePopup(label, value, range, default, valueText, "", propPath, onChange, onCommit) { small = false }
             val linked = propPath != null && host?.linked(propPath) == true
             // (on the track's picture and the handle: with a dark or light edge around it)
             Text(
@@ -913,9 +927,17 @@ fun FillSlider(
     }
 }
 
+/** A switch that a tap turns; held, the property panel of [path] opens. */
 @Composable
-fun CompactToggle(label: String, value: Boolean, icon: ImageVector? = null, title: String? = null, onChange: (Boolean) -> Unit) {
-    if (LocalBubbles.current && title == null) return SideToggle(label, value, icon ?: remember(label) { com.subspace.stickerlab.ui.editor.paramIcon("", label) }, onChange)
+internal fun Modifier.switchTap(on: Boolean, path: String?, onChange: (Boolean) -> Unit): Modifier {
+    val host = LocalPropHost.current
+    if (path == null || host == null) return toggleable(value = on, role = Role.Switch, onValueChange = onChange)
+    return combinedClickable(role = Role.Switch, onLongClickLabel = "Property panel", onLongClick = { host.open(path) }) { onChange(!on) }.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) }
+}
+
+@Composable
+fun CompactToggle(label: String, value: Boolean, icon: ImageVector? = null, title: String? = null, propPath: String? = null, onChange: (Boolean) -> Unit) {
+    if (LocalBubbles.current && title == null) return SideToggle(label, value, icon ?: remember(label) { com.subspace.stickerlab.ui.editor.paramIcon("", label) }, propPath, onChange)
     // the whole row is a button (tap anywhere), the switch on the right shows the state
     val shape = RoundedCornerShape(10.dp)
     val squeezed = LocalSqueezed.current && title == null
@@ -927,7 +949,7 @@ fun CompactToggle(label: String, value: Boolean, icon: ImageVector? = null, titl
                 if (value) MaterialTheme.colorScheme.secondaryContainer
                 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
             )
-            .toggleable(value = value, role = Role.Switch, onValueChange = onChange)
+            .switchTap(value, propPath, onChange)
             .then(size)
             .padding(start = 10.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,

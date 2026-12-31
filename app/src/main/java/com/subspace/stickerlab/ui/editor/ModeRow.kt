@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,14 +56,13 @@ internal fun PickBox(text: String, missing: Boolean = false, says: String? = nul
  */
 @Composable
 internal fun ModeRow(spec: ParamSpec, value: Float, path: String?, onPick: (Float) -> Unit, right: (@Composable () -> Unit)?) {
-    val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
     var open by remember { mutableStateOf(false) }
     val at = Math.round(value)
     Column(Modifier.slim(if (right == null) 120 else 230, 56).fillMaxWidth().padding(vertical = 3.dp)) {
         Text(
             spec.label, fontSize = 12.sp,
             modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
-                .then(if (host != null && path != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(path) } else Modifier),
+                .clip(RoundedCornerShape(6.dp)).propTap(path),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {

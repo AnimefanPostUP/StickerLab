@@ -101,7 +101,7 @@ internal fun preview(e: ClipEntry): String = when (e.kind) {
     ClipKind.LINK -> e.link?.let { "${it.kind.label} · ${it.curve.label} · ×%.2f %+.2f".format(it.factor, it.offset) } ?: ""
 }
 
-private fun currentText(doc: AnimDoc, path: String): String = when (Props.type(path)) {
+internal fun currentText(doc: AnimDoc, path: String): String = when (Props.type(path)) {
     Props.Type.NUMBER -> {
         val v = Props.number(doc, path)
         val spec = Props.spec(doc, path)

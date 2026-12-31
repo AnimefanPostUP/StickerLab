@@ -17,6 +17,8 @@
     `MotionMenu`, `EffectMenu`, `HierarchyMenu`, `GlobalMenu`, `MediaMenu`…
   - **{name}PropertyPanel** (`PropertyPanel.kt`) is the HoverPanel of what was tapped: `VarPropertyPanel` (a value),
     `EffectPropertyPanel`, `MotionPropertyPanel`… **{name}PropertyPopup** (`PropertyPopup.kt`: `EffectPropertyPopup`, `NodePropertyPopup`) is its small floating variant; a tap on … opens it, holding … the panel.
+  - The same for **every setting** of an element (`Modifier.propTap`): a tap opens the small menu (`ValuePopup` for numbers, `PropPopup` for the rest), holding it the large
+    `VarPropertyPanel`. Only what a tap has another job for (switches, pickers, swatches) keeps that; held it opens the panel too.
   - **MainNavbar** is the bar with Layers, Element, Bones, Motion, Effects, Library, Output; a **SubNavbar** (`ui/common/Segmented.kt`)
     is the one inside a tab (Transform…, the particles' parts, Hierarchy / Depth…).
   - **{name}Header** is the top bar of a screen, window or element, with "xxx Top Bar" in a comment there: EditorHeader, HomeHeader,

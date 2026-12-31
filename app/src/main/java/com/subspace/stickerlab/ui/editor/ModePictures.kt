@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.combinedClickable
+import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,7 +83,7 @@ internal fun ModeTiles(p: ParamSpec, m: Effect, vm: EditorViewModel, path: Strin
     val scheme = MaterialTheme.colorScheme
     val at = Math.round(m.p(p.key))
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(p.label, Modifier.padding(start = 4.dp).then(if (host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(path) } else Modifier), fontSize = 12.sp)
+        Text(p.label, Modifier.padding(start = 4.dp).clip(RoundedCornerShape(6.dp)).propTap(path), fontSize = 12.sp)
         p.options.indices.chunked(COLUMNS).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (i in row) {
@@ -126,7 +128,7 @@ internal fun ModePop(p: ParamSpec, m: Effect, vm: EditorViewModel, path: String?
     }
     Column(Modifier.side(84), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(com.subspace.stickerlab.ui.common.boxGround(kind)).clickable(onClickLabel = "Choose ${p.label}") { open = true }
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(com.subspace.stickerlab.ui.common.boxGround(kind)).combinedClickable(onClickLabel = "Choose ${p.label}", onLongClickLabel = "Property panel", onLongClick = { if (path != null) host?.open(path) }) { open = true }
                 .semantics(mergeDescendants = true) { contentDescription = "${p.label}: ${p.options.getOrElse(at) { "" }}" },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -135,7 +137,7 @@ internal fun ModePop(p: ParamSpec, m: Effect, vm: EditorViewModel, path: String?
             Text("$name ▾", Modifier.padding(horizontal = 1.dp, vertical = 2.dp), fontSize = com.subspace.stickerlab.ui.common.wordSize(name), lineHeight = 10.sp, letterSpacing = 0.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium, color = c.onSurface)
         }
         Text(
-            p.label, Modifier.clip(RoundedCornerShape(5.dp)).then(if (host != null && path != null) Modifier.clickable { host.open(path) } else Modifier).padding(top = 1.dp, bottom = 1.dp),
+            p.label, Modifier.clip(RoundedCornerShape(5.dp)).propTap(path).padding(top = 1.dp, bottom = 1.dp),
             fontSize = com.subspace.stickerlab.ui.common.wordSize(p.label), lineHeight = 10.sp, letterSpacing = 0.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, color = c.onSurfaceVariant,
         )
         com.subspace.stickerlab.ui.common.PictureMenu(

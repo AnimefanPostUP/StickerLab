@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -155,9 +156,8 @@ internal fun SideArrows(m: Effect, pick: (Effect) -> Unit) {
 
 @Composable
 private fun Header(name: String, picked: String, path: String?, end: @Composable () -> Unit) {
-    val host = LocalPropHost.current
     Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, fontSize = 12.sp, modifier = if (path != null && host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(path) } else Modifier)
+        Text(name, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(6.dp)).propTap(path))
         Text("  $picked", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         end()
     }

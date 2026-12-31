@@ -65,6 +65,33 @@ internal class ChoiceIcon(
     val draw: @Composable (Color) -> Unit,
 )
 
+/** Pictures for a choice's options that show what is set there right now (a gradient's in its own colors), instead of [ChoiceIcons]'. */
+internal val LocalChoicePictures = androidx.compose.runtime.compositionLocalOf<((ParamSpec) -> List<ChoiceIcon?>?)?> { null }
+
+/** The choices of a Gradient effect [m] in its own colors: its shape as it is turned, and what comes beyond its ends. */
+internal fun gradientPictures(m: com.subspace.stickerlab.data.Effect): (ParamSpec) -> List<ChoiceIcon?>? {
+    val stops = com.subspace.stickerlab.data.Gradients.sorted(m)
+    fun cols(at: (Float) -> Float, back: Boolean = false) = (if (back) stops.asReversed() else stops).map { at(it.pos) to androidx.compose.ui.graphics.Color(it.color) }.toTypedArray()
+    val turn = m.p("angle") * (Math.PI / 180).toFloat()
+    fun line(s: Size, by: Float, vararg c: Pair<Float, Color>, tile: androidx.compose.ui.graphics.TileMode = androidx.compose.ui.graphics.TileMode.Clamp): androidx.compose.ui.graphics.Brush {
+        val d = Offset(kotlin.math.cos(turn) * s.width, kotlin.math.sin(turn) * s.height) * (0.5f * by); val at = Offset(s.width / 2, s.height / 2)
+        return androidx.compose.ui.graphics.Brush.linearGradient(*c, start = at - d, end = at + d, tileMode = tile)
+    }
+    fun pic(f: (Size) -> androidx.compose.ui.graphics.Brush) = ChoiceIcon({ s, _ -> f(s) }) { }
+    return { p ->
+        when (p.key) {
+            "kind" -> listOf(
+                pic { s -> line(s, 1f, *cols({ it })) },
+                pic { s -> androidx.compose.ui.graphics.Brush.radialGradient(*cols({ it }), center = Offset(s.width / 2, s.height / 2), radius = s.maxDimension / 2) },
+                pic { s -> androidx.compose.ui.graphics.Brush.sweepGradient(*cols({ it }), center = Offset(s.width / 2, s.height / 2)) },
+                pic { s -> line(s, 1f, *cols({ 0.5f - it / 2 }, back = true), *cols({ 0.5f + it / 2 })) },
+            )
+            "tile" -> listOf(androidx.compose.ui.graphics.TileMode.Clamp, androidx.compose.ui.graphics.TileMode.Repeated, androidx.compose.ui.graphics.TileMode.Mirror).map { t -> pic { s -> line(s, 0.34f, *cols({ it }), tile = t) } }
+            else -> null
+        }
+    }
+}
+
 /** A button filled with [fill], with a ring in it while it is picked ([on]). */
 @Composable
 internal fun Modifier.filled(fill: (Size, Color) -> androidx.compose.ui.graphics.Brush, on: Boolean, round: Int = 8): Modifier {

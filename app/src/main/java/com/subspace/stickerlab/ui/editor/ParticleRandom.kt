@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -81,7 +82,7 @@ fun RandomizerControl(el: Element, rz: ParticleSpecs.Randomizer, vm: EditorViewM
                 Text(
                     rz.format.format(v) + marks, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary,
                     textDecoration = if (host != null) androidx.compose.ui.text.style.TextDecoration.Underline else null,
-                    modifier = if (host != null) Modifier.clip(RoundedCornerShape(4.dp)).clickable { host.open(path) }.padding(horizontal = 2.dp) else Modifier,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).propTap(path).padding(horizontal = 2.dp),
                 )
             }
             val loFirst = lo0 <= hi0
@@ -195,7 +196,7 @@ internal fun DistributionCurve(el: Element, key: String, vm: EditorViewModel) {
 private fun DialTitle(label: String, value: String, path: String) {
     val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
     val marks = (if (host?.linked(path) == true) "⛓" else "") + (if (host?.input(path) == true) "📌" else "") + (if (host?.driven(path) == true) "∿" else "")
-    Row(Modifier.clip(RoundedCornerShape(5.dp)).then(if (host != null) Modifier.clickable { host.open(path) } else Modifier).padding(horizontal = 4.dp, vertical = 1.dp)) {
+    Row(Modifier.clip(RoundedCornerShape(5.dp)).propTap(path).padding(horizontal = 4.dp, vertical = 1.dp)) {
         Text("$label ", fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Text(value + marks, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
     }

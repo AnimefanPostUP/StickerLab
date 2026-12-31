@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.Canvas
@@ -1324,16 +1325,11 @@ internal fun NumField(
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 color = when { max - min <= 1000f && (value < min || value > max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
                 textDecoration = TextDecoration.Underline,
-                // only the value takes taps (the field drags, and resets with a double tap): tap: the property panel, double tap: reset, hold: type a number
-                modifier = Modifier.onSizeChanged { valueW = it.width }.padding(start = 4.dp).combinedClickable(
-                    onDoubleClick = { ed.setParam(key, def, false) },
-                    onLongClick = { typing = true },
-                ) {
-                    if (host == null) typing = true else {
-                        if (key !in ed.mod().params) ed.setParam(key, cur, false)
-                        host.open(path)
-                    }
-                },
+                // only the value takes taps (the field drags, and resets with a double tap): tap: its small menu, double tap: reset, hold: the property panel
+                modifier = Modifier.onSizeChanged { valueW = it.width }.padding(start = 4.dp).then(
+                    if (host == null) Modifier.combinedClickable(onDoubleClick = { ed.setParam(key, def, false) }) { typing = true }
+                    else Modifier.propTap(path, onDouble = { ed.setParam(key, def, false) }) { if (key !in ed.mod().params) ed.setParam(key, cur, false) }
+                ),
             )
             if (step >= 1f) { Spacer(Modifier.width(4.dp)); IntStep(1) { ed.setParam(key, cur + step, false) } }
         }

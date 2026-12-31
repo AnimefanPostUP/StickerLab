@@ -51,12 +51,14 @@ class BubbleEffectsTest : RealEditor() {
         for ((i, o) in listOf(0f, 0.1f, 0.5f, 0.9f, 0.97f).withIndex()) {
             editor.update { d -> d.updateElement(d.elements.first().id) { it.copy(motion = it.motion.withFx("bounce", fx().withP("win0", 0f).withP("win1", 1f).copy(offset = o))) } }; idle(10); shot("o$i")
         }
-        // its number: held it is typed, with a way on to the property panel
-        find("Time offset, number").config[androidx.compose.ui.semantics.SemanticsActions.OnLongClick].action!!(); idle(20)
-        inMenu { find("Copy this value"); strip("typed"); click("Properties") }; idle(20); find("Link to the last copied"); shot("pro")
-        // (tapped: the panel at once)
+        // its number: held the large property panel, tapped the small menu, which also types it and leads on to the panel
+        find("Time offset, number").config[androidx.compose.ui.semantics.SemanticsActions.OnLongClick].action!!(); idle(20); find("Link to the last copied"); shot("pro")
         close(); org.junit.Assert.assertTrue(nodes().none { text(it) == "Link to the last copied" })
-        click("Time offset, number"); idle(20); find("Link to the last copied"); close()
+        click("Time offset, number"); idle(20); root.draw(android.graphics.Canvas(sheet)); idle(10)
+        inMenu { find("Copy this value"); strip("small"); click("Type a number") }; idle(20)
+        inMenu { find("Copy this value"); strip("typed"); click("Properties") }; idle(20); find("Link to the last copied"); close()
+        click("Starts at"); idle(20); root.draw(android.graphics.Canvas(sheet)); idle(10); inMenu { click("One step more") }; near(0.01f, fx().v("win0", 0f), 0.001f)
+        inMenu { find("Starts at, whole range").boundsInRoot.let { drag(it.left + 40f, it.center.y, it.width * 0.3f, 0f) } }; near(0.31f, fx().v("win0", 0f), 0.06f); inMenu { click("Property panel") }; idle(20); find("Link to the last copied"); close()
         click("Pivot · Mix"); shot("Piv")
         // the same in the add menu, where one is tried first
         prefs.update { it.copy(panelHeightDp = 1400, testSplit = true, testInMenu = true, testShareMenu = 0.7f) }; click("Effects"); click("Add an effect"); idle(20)

@@ -71,6 +71,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.roundToIntRect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -78,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.launch
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
 import kotlin.math.floor
@@ -183,6 +187,9 @@ internal fun BubbleSlider(
     var strip by remember { mutableStateOf<Strip?>(null) }
     var typing by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
+    // held without sliding: its property panel; one tap: the small menu (once it is clear that no second one follows, which puts it back)
+    val large by rememberUpdatedState({ if (propPath != null && host != null) host.open(propPath) else typing = true })
+    val scope = androidx.compose.runtime.rememberCoroutineScope(); val tapped = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     // how far the finger went up over the bubble: what stands there makes way, and stays there for the drag
     var lift by remember { mutableFloatStateOf(0f) }
     var pull by remember { mutableStateOf(Offset.Zero) }
@@ -222,11 +229,22 @@ internal fun BubbleSlider(
                     val from = cur
                     // until it is clear what the finger wants: a tap or a slide. One that moves right away is left to the list under
                     // it, which scrolls: the box only takes one that rested on it for a moment
+                    var seen = down.uptimeMillis
                     while (true) {
-                        val ev = awaitPointerEvent(); val ch = ev.changes.firstOrNull { it.id == down.id }
+                        val ev = withTimeoutOrNull((down.uptimeMillis + viewConfiguration.longPressTimeoutMillis - seen).coerceAtLeast(1L)) { awaitPointerEvent() }
+                        if (ev == null) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress); large()
+                            // (what the finger still does is not for the box or the list)
+                            while (true) { val e = awaitPointerEvent(); e.changes.forEach { it.consume() }; if (e.changes.none { it.pressed }) break }
+                            return@awaitEachGesture
+                        }
+                        val ch = ev.changes.firstOrNull { it.id == down.id }
                         if (ch == null || ch.isConsumed) return@awaitEachGesture
+                        seen = ch.uptimeMillis
                         if (!ch.pressed) {
-                            if (ch.uptimeMillis - lastTap < 350) { lastTap = -1000L; ch.consume(); change(defaultNow); commit() } else lastTap = ch.uptimeMillis
+                            tapped[0]?.cancel(); tapped[0] = null
+                            if (ch.uptimeMillis - lastTap < 350) { lastTap = -1000L; ch.consume(); change(defaultNow); commit() }
+                            else { lastTap = ch.uptimeMillis; tapped[0] = scope.launch { kotlinx.coroutines.delay(350); strip = Strip.PINNED } }
                             return@awaitEachGesture
                         }
                         if ((ch.position - down.position).getDistance() < slop) continue
@@ -304,21 +322,11 @@ internal fun BubbleSlider(
                 drawContext.canvas.restore()
             }
             strip?.let { s ->
-                Popup(
-                    (if (s == Strip.PINNED) 0f else lift).let { up -> remember(up) { AbovePlace(up.toInt()) } }, onDismissRequest = { if (strip == Strip.PINNED) strip = null },
-                    properties = PopupProperties(focusable = s == Strip.PINNED),
-                ) {
-                    ValueStrip(label, value, text(value), inDisc(text(range.start)), inDisc(text(range.endInclusive)), t, propPath, zero, if (span > 0f) ((default - range.start) / span).coerceIn(0f, 1f) else 0f, step, range, accent, s, BoxKind.of(pic) == BoxKind.TIME, down) {
-                        fun bump(n: Int) { change((Math.round((value / step).toDouble()) * step.toDouble() + n * step).toFloat().let { if (limited) it.coerceIn(minOf(range.start, value), maxOf(range.endInclusive, value)) else it }); commit() }
-                        StripButton(Icons.Filled.Remove, "One step less") { bump(-1) }
-                        StripButton(Icons.Filled.Add, "One step more") { bump(1) }
-                        StripButton(Icons.Filled.RestartAlt, "Reset $label") { change(default); commit() }
-                        StripButton(Icons.Filled.Keyboard, "Type a number") { strip = null; typing = true }
-                        if (propPath != null && host != null) {
-                            if (format.contains("°") && pic != BubblePic.HUE) StripButton(Icons.Filled.RotateRight, "Rotation panel") { strip = null; host.rotate(propPath) }
-                            StripButton(Icons.Filled.MoreHoriz, "Property panel: copy, paste, link, range") { strip = null; host.open(propPath) }
-                        }
-                    }
+                if (s == Strip.PINNED) ValuePopup(
+                    label, value, range, default, text, format, propPath, change, commit, whole, limited, accent, down, BoxKind.of(pic) == BoxKind.TIME,
+                ) { if (strip == Strip.PINNED) strip = null }
+                else Popup(remember(lift) { AbovePlace(lift.toInt()) }, properties = PopupProperties(focusable = false)) {
+                    ValueStrip(label, value, text(value), inDisc(text(range.start)), inDisc(text(range.endInclusive)), t, propPath, zero, if (span > 0f) ((default - range.start) / span).coerceIn(0f, 1f) else 0f, step, range, accent, s, BoxKind.of(pic) == BoxKind.TIME, down) {}
                 }
             }
         }
@@ -329,7 +337,7 @@ internal fun BubbleSlider(
             fontWeight = if (value != default) FontWeight.SemiBold else FontWeight.Medium,
             color = if (isLinked) c.tertiary else if (value != default) lerp(accent, c.onSurface, 0.25f) else c.onSurfaceVariant,
             modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                .combinedClickable(onClickLabel = "Steps, reset and more", onLongClickLabel = "Type a number", onLongClick = { typing = true }) { strip = Strip.PINNED }
+                .combinedClickable(onClickLabel = "Small menu", onLongClickLabel = if (propPath != null && host != null) "Property panel" else "Type a number", onLongClick = { large() }) { strip = Strip.PINNED }
                 .padding(vertical = 1.dp),
         )
     }
@@ -355,9 +363,13 @@ private fun StripButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 @Composable
 private fun ValueStrip(
     label: String, value: Float, text: String, low: String, high: String, t: Float, path: String?, zero: Float, defaultT: Float, step: Float, range: ClosedFloatingPointRange<Float>,
-    accent: Color, kind: Strip, turnsBack: Boolean, down: Boolean, buttons: @Composable () -> Unit,
+    accent: Color, kind: Strip, turnsBack: Boolean, down: Boolean, onSlide: (Float) -> Unit = {}, onDone: () -> Unit = {}, buttons: @Composable () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(14.dp)
+    // opened by a tap, both scales are slid themselves: the rail over the whole range, the ruler a step a mark
+    val pinned = kind == Strip.PINNED; val span = range.endInclusive - range.start
+    val rail = if (pinned) Modifier.scaleSlide("$label, whole range", value, range, step, { w -> span / (w - 16.dp.toPx()).coerceAtLeast(1f) }, onSlide, onDone) else Modifier
+    val ruler = if (pinned) Modifier.scaleSlide("$label, fine", value, range, step, { step / 8.dp.toPx() }, onSlide, onDone) else Modifier
     Column(Modifier.width(300.dp).clip(shape).background(c.surfaceContainerHigh).border(1.dp, c.outlineVariant, shape).padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(label, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = c.onSurfaceVariant)
@@ -365,7 +377,7 @@ private fun ValueStrip(
         }
         // a ruler, larger, that runs under a fixed mark; it ends at the limits
         StripRow("↔", kind != Strip.FAST) {
-            Canvas(Modifier.weight(1f).height(24.dp)) {
+            Canvas(Modifier.weight(1f).height(if (pinned) 34.dp else 24.dp).then(ruler).padding(vertical = if (pinned) 5.dp else 0.dp)) {
                 val d = density; val w = size.width
                 val px = 8f * d; val at = value / step
                 val n = (w / 2 / px).toInt(); val k0 = floor(at).toLong()
@@ -382,9 +394,9 @@ private fun ValueStrip(
                 drawLine(c.primary, Offset(w / 2, 1f * d), Offset(w / 2, size.height - 1f * d), 3f * d, StrokeCap.Round)
             }
         }
-        StripRow("↕", kind != Strip.FINE) {
+        StripRow(if (pinned) "⇔" else "↕", kind != Strip.FINE) {
             Text(low, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, fontWeight = FontWeight.SemiBold, color = LIMIT_LOW)
-            Canvas(Modifier.weight(1f).height(24.dp)) {
+            Canvas(Modifier.weight(1f).height(if (pinned) 34.dp else 24.dp).then(rail).padding(vertical = if (pinned) 5.dp else 0.dp)) {
                 val d = density; val y = size.height / 2
                 fun x(q: Float) = 8f * d + (size.width - 16f * d) * q
                 drawLine(c.outlineVariant, Offset(x(0f), y), Offset(x(1f), y), 6f * d, StrokeCap.Round)
@@ -403,6 +415,30 @@ private fun ValueStrip(
     }
 }
 
+/** Slid sideways from wherever the finger is put down: by [rate] (of the width) a pixel, in steps of [step], not past the limits. */
+@Composable
+private fun Modifier.scaleSlide(
+    name: String, value: Float, range: ClosedFloatingPointRange<Float>, step: Float, rate: androidx.compose.ui.unit.Density.(Float) -> Float, onSlide: (Float) -> Unit, onDone: () -> Unit,
+): Modifier {
+    val cur by rememberUpdatedState(value); val slide by rememberUpdatedState(onSlide); val done by rememberUpdatedState(onDone)
+    val rangeNow by rememberUpdatedState(range); val stepNow by rememberUpdatedState(step); val rateNow by rememberUpdatedState(rate)
+    return semantics { contentDescription = name }.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(); down.consume()
+            var x = down.position.x; var raw = cur; var moved = false
+            val lo = minOf(rangeNow.start, cur); val hi = maxOf(rangeNow.endInclusive, cur); val by = rateNow(size.width.toFloat())
+            while (true) {
+                val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                ch.consume(); if (!ch.pressed) break
+                if (!moved && abs(ch.position.x - x) < viewConfiguration.touchSlop / 2) continue
+                raw = (raw + (ch.position.x - x) * by).coerceIn(lo, hi); x = ch.position.x; moved = true
+                slide((Math.round((raw / stepNow).toDouble()) * stepNow.toDouble()).toFloat().coerceIn(lo, hi))
+            }
+            if (moved) done()
+        }
+    }
+}
+
 /** One of the strip's two scales after the [way] a finger moves it; faint while the other one is in use. */
 @Composable
 private fun StripRow(way: String, lit: Boolean, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) = Row(
@@ -412,8 +448,79 @@ private fun StripRow(way: String, lit: Boolean, content: @Composable androidx.co
     content()
 }
 
+/**
+ * The small menu of a number, over what it is put in: the value on its two scales, single steps, back to [default], typing it, copy / paste / link, and the way
+ * to its property panel. A tap on a setting opens it, holding the setting opens the panel ([propTap]). [place]: over something else.
+ */
+@Composable
+internal fun ValuePopup(
+    label: String, value: Float, range: ClosedFloatingPointRange<Float>, default: Float, text: (Float) -> String, format: String, path: String?,
+    onChange: (Float) -> Unit, onCommit: () -> Unit, whole: Boolean = false, limited: Boolean = false, accent: Color = MaterialTheme.colorScheme.primary,
+    down: Boolean = false, turnsBack: Boolean = false, place: PopupPositionProvider = remember { AbovePlace(0) }, onClose: () -> Unit,
+) {
+    val host = LocalPropHost.current
+    val span = range.endInclusive - range.start; val step = bubbleStep(format, span, whole)
+    var typing by remember { mutableStateOf(false) }
+    if (typing) { NumberEntryDialog(label, value, recommended = range, propPath = path) { v -> onClose(); if (v != null) { onChange(v); onCommit() } }; return }
+    fun at(v: Float) = if (span > 0f) ((v - range.start) / span).coerceIn(0f, 1f) else 0f
+    Popup(place, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
+        ValueStrip(
+            label, value, text(value), inDisc(text(range.start)), inDisc(text(range.endInclusive)), at(value), path, if (range.start < 0f && range.endInclusive > 0f) at(0f) else 0f, at(default),
+            step, range, accent, Strip.PINNED, turnsBack, down, onChange, onCommit,
+        ) {
+            fun bump(n: Int) { onChange((Math.round((value / step).toDouble()) * step.toDouble() + n * step).toFloat().let { if (limited) it.coerceIn(minOf(range.start, value), maxOf(range.endInclusive, value)) else it }); onCommit() }
+            StripButton(Icons.Filled.Remove, "One step less") { bump(-1) }
+            StripButton(Icons.Filled.Add, "One step more") { bump(1) }
+            StripButton(Icons.Filled.RestartAlt, "Reset $label") { onChange(default); onCommit() }
+            StripButton(Icons.Filled.Keyboard, "Type a number") { typing = true }
+            if (path != null && host != null) {
+                if (format.contains("°") && !label.contains("hue", true)) StripButton(Icons.Filled.RotateRight, "Rotation panel") { onClose(); host.rotate(path) }
+                StripButton(Icons.Filled.MoreHoriz, "Property panel: range, curve, random, pin") { onClose(); host.open(path) }
+            }
+        }
+    }
+}
+
+/** The small menu of a setting that is no number (a color, a choice, a text, a point): what it is now, copy / paste / link, and the way to its property panel. */
+@Composable
+internal fun PropPopup(label: String, now: String, color: Color?, path: String, place: PopupPositionProvider, onClose: () -> Unit) {
+    val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(14.dp); val host = LocalPropHost.current
+    Popup(place, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
+        Column(Modifier.width(300.dp).clip(shape).background(c.surfaceContainerHigh).border(1.dp, c.outlineVariant, shape).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = c.onSurfaceVariant)
+                    if (now.isNotEmpty()) Text(now, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, color = c.onSurface)
+                }
+                if (color != null) Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(color).border(1.dp, c.outline, RoundedCornerShape(8.dp)))
+                if (host != null) StripButton(Icons.Filled.MoreHoriz, "Property panel") { onClose(); host.open(path) }
+            }
+            ClipRow(path, Modifier.padding(top = 6.dp)) {}
+        }
+    }
+}
+
+/**
+ * The setting at [path] behind what this is on (its name, its value): a tap opens its small menu over it, holding it the large property panel. [before]: what has
+ * to be done first; [onDouble]: a double tap. Nothing without a path.
+ */
+@Composable
+internal fun Modifier.propTap(path: String?, onDouble: (() -> Unit)? = null, before: () -> Unit = {}): Modifier {
+    val host = LocalPropHost.current
+    if (path == null || host == null) return this
+    val at = remember { arrayOf(IntRect.Zero) }
+    return onGloballyPositioned { at[0] = it.boundsInWindow().roundToIntRect() }
+        .combinedClickable(onClickLabel = "Small menu", onLongClickLabel = "Property panel", onLongClick = { before(); host.open(path) }, onDoubleClick = onDouble) { before(); host.small(path, at[0]) }
+}
+
+/** As [AbovePlace], over [spot] of the window. */
+internal class OverPlace(private val spot: IntRect) : PopupPositionProvider {
+    private val above = AbovePlace(0)
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = above.calculatePosition(spot, windowSize, layoutDirection, popupContentSize)
+}
+
 /** Over what opened it ([up] px higher, over the finger), below it where there is no room; never past the window's sides. */
-private class AbovePlace(private val up: Int) : PopupPositionProvider {
+internal class AbovePlace(private val up: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val gap = anchorBounds.height / 3
         val x = (anchorBounds.left + anchorBounds.width / 2 - popupContentSize.width / 2).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))

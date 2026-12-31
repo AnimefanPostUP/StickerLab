@@ -261,6 +261,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
         wasDepthView = depthView
     }
     var propPath by remember { mutableStateOf<String?>(null) }
+    // the small menu of a setting and where it was tapped
+    var smallProp by remember { mutableStateOf<Pair<String, androidx.compose.ui.unit.IntRect>?>(null) }
     var nodeEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
     /** Where the node editor's top is (root px) while it is open: a locked preview fits above it. */
     var nodeEditorTop by remember { mutableStateOf<Float?>(null) }
@@ -518,7 +520,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     val propHost = remember(doc) {
         object : PropHost {
             override fun linked(path: String) = Links.into(doc, path) != null
-            override fun open(path: String) { propPath = path }
+            override fun open(path: String) { smallProp = null; propPath = path }
+            override fun small(path: String, at: androidx.compose.ui.unit.IntRect) { smallProp = path to at }
             override fun input(path: String) = doc.globals.any { it.path == path }
             override fun driven(path: String) = doc.drivers.any { it.path == path && it.on }
             override fun rotate(path: String) { rotatePath = path }
@@ -1114,6 +1117,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 }
                 }
             }
+            // a setting's small menu (tapped; held it is the panel)
+            smallProp?.let { (path, at) -> androidx.compose.runtime.CompositionLocalProvider(LocalPropHost provides propHost) { VarPropertyPopup(path, at, doc, vm) { smallProp = null } } }
             // the small variant of an effect's property panel (its bar's …): under the panels that open from it
             effectPopup?.takeIf { ui.boneTool == null }?.let { (elId, modId) ->
                 EffectPropertyPopup(

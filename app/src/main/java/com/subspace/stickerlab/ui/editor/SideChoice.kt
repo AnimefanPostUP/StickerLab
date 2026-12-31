@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,16 +63,16 @@ internal fun signRows(signs: List<DirSign>): List<List<Int>> {
 
 /**
  * A choice for the right lane of a group of boxes ([side]): the options below each other, directions as a small grid of arrows, many
- * options as the picked one that opens them; under them its name ([onName]: its popup).
+ * options as the picked one that opens them; under them its name (its menus: [propTap] of [path]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SideChoice(spec: ParamSpec, value: Float, onName: (() -> Unit)?, onChange: (Float) -> Unit, onCommit: () -> Unit) {
+internal fun SideChoice(spec: ParamSpec, value: Float, path: String?, onChange: (Float) -> Unit, onCommit: () -> Unit) {
     val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(9.dp)
     val at = Math.round(value)
     val signs = remember(spec) { Directions.signs(spec) }
     val rows = remember(spec) { signRows(signs) }
-    val icons = remember(spec) { ChoiceIcons.of(spec) }
+    val icons = LocalChoicePictures.current?.invoke(spec) ?: remember(spec) { ChoiceIcons.of(spec) }
     // (one that is no longer offered is still there where it is set)
     val shown = spec.options.indices.filter { it < spec.offered || it == at }
     var open by remember { mutableStateOf(false) }
@@ -139,7 +140,7 @@ internal fun SideChoice(spec: ParamSpec, value: Float, onName: (() -> Unit)?, on
         }
         // (not in the menu: what they open ends with it)
         if (spec.pick != null) FlowRow(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { PickTiles(spec, value, onChange, onCommit) }
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).then(if (onName != null) Modifier.clickable(onClick = onName) else Modifier).padding(top = 3.dp, bottom = 1.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).propTap(path).padding(top = 3.dp, bottom = 1.dp), contentAlignment = Alignment.Center) {
             name(spec.label, c.onSurfaceVariant, false)
         }
     }

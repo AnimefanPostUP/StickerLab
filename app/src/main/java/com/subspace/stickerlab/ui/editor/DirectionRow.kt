@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -40,10 +41,10 @@ private const val CELL = 32
  * go below the name.
  */
 @Composable
-internal fun DirectionRow(spec: ParamSpec, value: Float, signs: List<DirSign>, onName: (() -> Unit)?, onPick: (Float) -> Unit) {
+internal fun DirectionRow(spec: ParamSpec, value: Float, signs: List<DirSign>, path: String?, onPick: (Float) -> Unit) {
     val at = Math.round(value)
     val name: @Composable (Modifier) -> Unit = { mod ->
-        Column(mod.padding(start = 4.dp, end = 4.dp).clip(RoundedCornerShape(6.dp)).then(if (onName != null) Modifier.clickable(onClick = onName) else Modifier)) {
+        Column(mod.padding(start = 4.dp, end = 4.dp).clip(RoundedCornerShape(6.dp)).propTap(path)) {
             Text(spec.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(spec.options.getOrElse(at) { "" }, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

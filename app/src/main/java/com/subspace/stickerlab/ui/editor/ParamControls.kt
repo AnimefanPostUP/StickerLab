@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.propTap
 import com.subspace.stickerlab.ui.common.slim
 import com.subspace.stickerlab.ui.common.packable
 import androidx.compose.foundation.background
@@ -147,18 +148,18 @@ fun ParamControl(
             { v -> onChange(spec.clamp(v)) }, onCommit, fmt(spec),
             icon = icon, track = track ?: trackOf(spec.track), propPath = path, whole = spec.kind == ParamKind.INT, tint = tint, ownRange = ownRange,
         ) }
-        ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f) { v -> onChange(if (v) 1f else 0f); onCommit() }
+        ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f, propPath = path) { v -> onChange(if (v) 1f else 0f); onCommit() }
         ParamKind.CHOICE -> if (com.subspace.stickerlab.ui.common.LocalBubbles.current) {
-            SideChoice(spec, value, if (path != null && host != null) ({ host.open(path) }) else null, onChange, onCommit); PickHint(spec, value)
+            SideChoice(spec, value, path, onChange, onCommit); PickHint(spec, value)
         } else if (Directions.signs(spec).isNotEmpty()) {
-            DirectionRow(spec, value, Directions.signs(spec), if (path != null && host != null) ({ host.open(path) }) else null) { onChange(it); onCommit() }
-        } else if (spec.menu) ChoiceMenuRow(spec, value, if (path != null && host != null) ({ host.open(path) }) else null) { onChange(it); onCommit() } else {
-            val icons = remember(spec) { ChoiceIcons.of(spec) }
+            DirectionRow(spec, value, Directions.signs(spec), path) { onChange(it); onCommit() }
+        } else if (spec.menu) ChoiceMenuRow(spec, value, path) { onChange(it); onCommit() } else {
+            val icons = LocalChoicePictures.current?.invoke(spec) ?: remember(spec) { ChoiceIcons.of(spec) }
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     spec.label, fontSize = 12.sp,
                     modifier = Modifier.padding(start = 4.dp, end = 6.dp)
-                        .then(if (path != null && host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(path) } else Modifier),
+                        .clip(RoundedCornerShape(6.dp)).propTap(path),
                 )
                 if (icons != null) Text(pickedName(spec, value), fontSize = 11.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -171,16 +172,16 @@ fun ParamControl(
     }
 }
 
-/** A choice as one row: its name ([onName]: its popup) and what is picked, which opens the list of all options. */
+/** A choice as one row: its name (its menus: [propTap] of [path]) and what is picked, which opens the list of all options. */
 @Composable
-private fun ChoiceMenuRow(spec: ParamSpec, value: Float, onName: (() -> Unit)?, onPick: (Float) -> Unit) {
+private fun ChoiceMenuRow(spec: ParamSpec, value: Float, path: String?, onPick: (Float) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val at = Math.round(value)
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             spec.label, fontSize = 12.sp,
             modifier = Modifier.padding(start = 4.dp, end = 8.dp)
-                .then(if (onName != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onName) else Modifier),
+                .clip(RoundedCornerShape(6.dp)).propTap(path),
         )
         Box(Modifier.weight(1f)) {
             Row(
@@ -287,7 +288,7 @@ fun AnchorRow(
         }
         Box(Modifier.weight(1f)) {
             Row(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true }.padding(horizontal = 6.dp, vertical = 4.dp),
+                Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(onLongClickLabel = "Property panel", onLongClick = { host?.open(path) }) { open = true }.padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (bubbles) Icon(Icons.Filled.MyLocation, "$label: $current", Modifier.padding(end = 5.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
