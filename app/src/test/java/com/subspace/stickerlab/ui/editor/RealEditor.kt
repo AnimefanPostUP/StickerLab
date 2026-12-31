@@ -29,6 +29,7 @@ import java.time.Duration
 abstract class RealEditor {
     protected lateinit var root: View
     protected lateinit var prefs: AppPrefs
+    internal lateinit var editor: EditorViewModel
     protected val sheet by lazy { android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888) }
 
     protected fun idle(n: Int = 25) = repeat(n) { Thread.sleep(10); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32)) }
@@ -95,6 +96,7 @@ abstract class RealEditor {
         val night = a.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
         a.setContent { if (night) com.subspace.stickerlab.ui.theme.StickerTheme { EditorScreen(id, {}) } else EditorScreen(id, {}) }
         idle(60); root = a.window.decorView
+        editor = a.viewModelStore.let { v -> v.keys().firstNotNullOf { v[it] as? EditorViewModel } }
         find("Effects").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
     }
 

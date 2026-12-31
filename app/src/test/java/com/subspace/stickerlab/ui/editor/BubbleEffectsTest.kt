@@ -31,6 +31,12 @@ class BubbleEffectsTest : RealEditor() {
         }
         find("Motion").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
         if (nodes().none { (text(it) ?: "").startsWith("Fold all motions") }) click("Unfold all motions"); shot("Set"); click("Timing"); shot("Tim"); click("Pivot · Mix"); shot("Piv")
+        // the same in the add menu, where one is tried first
+        prefs.update { it.copy(panelHeightDp = 1400, testSplit = true, testInMenu = true, testShareMenu = 0.7f) }; click("Effects"); click("Add an effect"); idle(20)
+        editor.tryEffect(EffectType.SHADOW); idle(30); shot("add")
+        listOf("Blur", "Distance", "Opacity").forEach { find(it) }
+        drag(find("Darkness").boundsInRoot.center.x, find("Darkness").boundsInRoot.center.y, 0f, -60f)
+        org.junit.Assert.assertTrue(editor.ui.value.doc.elements.first().mods.last().let { it.type == EffectType.SHADOW && it.p("strength") > 0.55f })
     }
 
     private fun shot(tab: String) { idle(10); System.getenv("SHEET_DIR")?.let { dir -> root.draw(android.graphics.Canvas(sheet)); java.io.File(dir, "fx-${tab.take(3)}.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } }

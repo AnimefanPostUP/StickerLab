@@ -35,8 +35,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.MotionSpecs
 import com.subspace.stickerlab.data.Effect
+import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.ui.common.HueRow
+import com.subspace.stickerlab.ui.common.BubbleGroups
 import com.subspace.stickerlab.ui.common.CompactSlider
+import com.subspace.stickerlab.ui.common.SettingPart
 import com.subspace.stickerlab.ui.common.Tracks
 
 /**
@@ -132,6 +135,7 @@ private fun TriedEffectSettings(
 ) {
     val spec = m.spec
     val shown = spec.params.filter { p -> p.visible?.invoke { k -> m.p(k) } != false }
+    if (com.subspace.stickerlab.ui.common.SliderLook.bubbles) { TriedBoxes(m, shown, onColor, now, setColor, set); return }
     if (shown.isEmpty() && spec.colors.none { !it.hidden }) Hint("This effect has no settings to change.")
     // no property paths: the effect is only on the element for a look until it is kept
     val items = shown.map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> { ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v))) }, {}, null) } } +
@@ -147,6 +151,45 @@ private fun TriedEffectSettings(
             cs.label, m.c(cs.key), { v -> setColor(cs.key, v) }, {},
             onCustom = { onColor(triedColor(m, cs.key, now, onColor, setColor)) },
         )
+    }
+}
+
+/** The settings of tried effect [m] as boxes ([com.subspace.stickerlab.ui.common.BubbleSlider]), in the same groups as on its card. */
+@Composable
+private fun TriedBoxes(
+    m: Effect, shown: List<com.subspace.stickerlab.data.ParamSpec>, onColor: (com.subspace.stickerlab.ui.common.ColorRequest) -> Unit,
+    now: () -> Effect?, setColor: (key: String, argb: Int) -> Unit, set: (Effect) -> Unit,
+) {
+    val spec = m.spec
+    @Composable
+    fun color(key: String, label: String) = HueRow(label, m.c(key), { v -> setColor(key, v) }, {}, onCustom = { onColor(triedColor(m, key, now, onColor, setColor)) })
+    @Composable
+    fun params(list: List<com.subspace.stickerlab.data.ParamSpec>) = bubbleOrder(list).forEach { p -> ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v))) }, {}, null) }
+    val by = shown.groupBy { fxSection(it.key, it.label) }
+    val colors = spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }
+    fun shared(gradient: Boolean) = sharedRows(m, gradient, set, {}, { null }) { cs -> color(cs.key, cs.label) }
+    val whereRows = shared(false); val whenAt = whereRows.indexOfFirst { it.key == com.subspace.stickerlab.data.SharedFx.BEAT }.let { if (it < 0) whereRows.size else it }
+    val gradRows = shared(true)
+    fun part(title: String, list: List<com.subspace.stickerlab.data.ParamSpec>, tint: androidx.compose.ui.graphics.Color? = null) =
+        if (list.isEmpty()) null else SettingPart("tried/$title", title, tint = tint, units = bubbleUnits(list)) { params(list) }
+    fun rows(title: String, list: List<SharedRow>) = if (list.isEmpty()) null else SettingPart("tried/$title", title, tint = GROUP_PLACE, units = rowUnits(list)) { list.forEach { it.body() } }
+    EffectBoxes(m) {
+        BubbleGroups(listOfNotNull(
+            by[FxSection.LOOK].orEmpty().let { list ->
+                val numbers = list.filter { it.kind == ParamKind.FLOAT || it.kind == ParamKind.INT }
+                SettingPart("tried/Look", "Look", units = bubbleUnits(list).let { if (it == 0f && list.isNotEmpty()) it else it + 1 }) {
+                    params(numbers)
+                    CompactSlider("Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v)) }, {}, icon = Icons.Filled.Opacity, track = Tracks.Overlay)
+                    params(list - numbers.toSet())
+                }
+            },
+            by[FxSection.COLOR].orEmpty().let { list -> if (list.isEmpty() && colors.isEmpty()) null else SettingPart("tried/Colors", "Colors", tint = GROUP_PLACE, units = bubbleUnits(list, colors.size)) { params(list); colors.forEach { color(it.key, it.label) } } },
+            if (gradRows.isEmpty()) null else SettingPart("tried/Gradient", "Gradient", short = "Grad.", tint = GROUP_PLACE) { gradRows.forEach { it.body() } },
+            part("Place", by[FxSection.PLACE].orEmpty(), GROUP_PLACE),
+            part("Motion", by[FxSection.MOTION].orEmpty(), GROUP_MOTION),
+            part("Variation", by[FxSection.VARIATION].orEmpty()),
+            rows("Where", whereRows.take(whenAt)), rows("When", whereRows.drop(whenAt)),
+        ))
     }
 }
 

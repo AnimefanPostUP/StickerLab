@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,10 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.FlipToBack
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +49,7 @@ import com.subspace.stickerlab.data.DirSign
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.SharedFx
 import com.subspace.stickerlab.data.Effect
+import com.subspace.stickerlab.ui.common.BOX_SHAPE
 import com.subspace.stickerlab.ui.common.BUBBLE
 import com.subspace.stickerlab.ui.common.LocalBubbles
 import com.subspace.stickerlab.ui.common.LocalPropHost
@@ -69,7 +69,7 @@ private fun Effect.put(k: String, v: Float) = copy(params = params + (k to v))
 internal fun WhereRow(spec: ParamSpec, m: Effect, path: String?, pick: (Effect) -> Unit) {
     val at = m.i(SharedFx.WHERE)
     if (LocalBubbles.current) {
-        PickBubble("Where", WHERE_NAMES, spec.options, 4, at, path, round = true, { pick(m.put(SharedFx.WHERE, it.toFloat())) }) { i, lit, dim -> part(i, m, i == at, lit, dim) }
+        PickBubble("Where", WHERE_NAMES, spec.options, 4, at, path, { pick(m.put(SharedFx.WHERE, it.toFloat())) }) { i, lit, dim -> part(i, m, i == at, lit, dim) }
         if (at != 0) PictureToggle("All but there", m.p("@flip") > 0.5f, Icons.Filled.FlipToBack, Modifier.fillMaxWidth()) { pick(m.put("@flip", if (it) 1f else 0f)) }
         return
     }
@@ -86,7 +86,7 @@ internal fun WhereRow(spec: ParamSpec, m: Effect, path: String?, pick: (Effect) 
 internal fun WhenRow(spec: ParamSpec, m: Effect, path: String?, pick: (Effect) -> Unit) {
     val at = m.i(SharedFx.BEAT)
     if (LocalBubbles.current) {
-        PickBubble("When", WHEN_NAMES, spec.options, 3, at, path, round = false, { pick(m.put(SharedFx.BEAT, it.toFloat())) }) { i, lit, dim -> curve(m.put(SharedFx.BEAT, i.toFloat()), 60, lit, dim) }
+        PickBubble("When", WHEN_NAMES, spec.options, 3, at, path, { pick(m.put(SharedFx.BEAT, it.toFloat())) }) { i, lit, dim -> curve(m.put(SharedFx.BEAT, i.toFloat()), 60, lit, dim) }
         if (at == 4) PictureToggle("Other moments", false, Icons.Filled.Casino, Modifier.fillMaxWidth()) { pick(m.put("@pick", ((m.i("@pick") + 1) % 100).toFloat())) }
         return
     }
@@ -119,11 +119,10 @@ internal const val PICK_UNITS = 1.2f
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PickBubble(
-    title: String, names: List<String>, full: List<String>, perRow: Int, at: Int, path: String?, round: Boolean, onPick: (Int) -> Unit, draw: DrawScope.(Int, Color, Color) -> Unit,
+    title: String, names: List<String>, full: List<String>, perRow: Int, at: Int, path: String?, onPick: (Int) -> Unit, draw: DrawScope.(Int, Color, Color) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme; val host = LocalPropHost.current
     var open by remember { mutableStateOf(false) }
-    val shape = if (round) CircleShape else RoundedCornerShape(12.dp)
     val says = "$title: ${full.getOrElse(at) { "" }}"
     Column(
         Modifier.bubble(PICK_UNITS).clip(RoundedCornerShape(10.dp))
@@ -131,12 +130,10 @@ private fun PickBubble(
             .semantics(mergeDescendants = true) { contentDescription = says },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(BUBBLE), contentAlignment = Alignment.Center) {
-            Canvas(
-                Modifier.size(width = if (round) 46.dp else 54.dp, height = if (round) 46.dp else 40.dp).clip(shape).background(c.surfaceContainerLowest).border(1.5.dp, if (at != 0) c.primary else c.outline, shape)
-                    .padding(6.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
-            ) { draw(at, if (at != 0) c.primary else c.onSurfaceVariant, c.outlineVariant) }
-        }
+        Canvas(
+            Modifier.widthIn(max = 92.dp).fillMaxWidth().padding(horizontal = 2.dp).height(BUBBLE).clip(BOX_SHAPE).background(c.surfaceContainerLowest).border(1.dp, if (at != 0) c.primary else c.outline, BOX_SHAPE)
+                .padding(8.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+        ) { draw(at, if (at != 0) c.primary else c.onSurfaceVariant, c.outlineVariant) }
         Text(
             names.getOrElse(at) { "" } + " ▾", fontSize = 10.5.sp, lineHeight = 11.5.sp, maxLines = 1, fontWeight = if (at != 0) FontWeight.SemiBold else FontWeight.Medium,
             color = if (at != 0) c.primary else c.onSurfaceVariant, modifier = Modifier.padding(vertical = 3.dp),

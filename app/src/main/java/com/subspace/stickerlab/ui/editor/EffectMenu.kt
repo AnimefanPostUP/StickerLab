@@ -670,8 +670,7 @@ internal fun EffectCard(
         val hasPlace = place.isNotEmpty() || spec.anchorLabel != null
         val hasMotion = motion.isNotEmpty() || timing
         @Composable
-        // (bubbles stand together: numbers, then switches, then choices)
-        fun params(list: List<com.subspace.stickerlab.data.ParamSpec>) = (if (!bubbles) list else list.sortedBy { when (it.kind) { ParamKind.FLOAT, ParamKind.INT -> 0; ParamKind.BOOL -> 1; else -> 2 } }).forEach { p ->
+        fun params(list: List<com.subspace.stickerlab.data.ParamSpec>) = (if (!bubbles) list else bubbleOrder(list)).forEach { p ->
             val path = Props.modParam(elId, m.id, p.key)
             val onChange = { v: Float -> set(m.copy(params = m.params + (p.key to v)), true) }
             if (LinkModes.has(m, p.key)) ModeRow(p, m.p(p.key), path, { onChange(it); vm.commit() }, if (!LinkModes.picks(m, p.key)) null else ({ LinkedElementPick(m, elId, ui.doc) { set(it, false) } }))
@@ -831,11 +830,7 @@ internal fun EffectCard(
             }
         }
         // the boxes in bundles behind category buttons on top of them (or all as foldouts: app setting)
-        val ink = spec.colors.firstOrNull { !it.hidden }?.let { Color(m.c(it.key)) }?.takeIf { it.alpha > 0.5f && maxOf(it.red, it.green, it.blue) > 0.35f }?.copy(alpha = 1f)
-        androidx.compose.runtime.CompositionLocalProvider(
-            com.subspace.stickerlab.ui.common.LocalBubbleValue provides { k -> if (spec.param(k) != null) m.p(k) else null },
-            com.subspace.stickerlab.ui.common.LocalBubbleInk provides ink, com.subspace.stickerlab.ui.common.LocalBubbleSun provides (m.type == EffectType.SHADOW),
-        ) { SettingBundles(
+        EffectBoxes(m) { SettingBundles(
             "fxtab/${m.type.name}",
             listOf(
                 SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, lookPart) + shadowParts.orEmpty() + listOfNotNull(linkPart, gradientPart, curvesPart)),

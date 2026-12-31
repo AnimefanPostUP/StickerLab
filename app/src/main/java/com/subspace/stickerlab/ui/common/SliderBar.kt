@@ -22,7 +22,7 @@ import androidx.compose.ui.input.pointer.pointerInput
  */
 object SliderLook {
     var compact by mutableStateOf(true)
-    /** The "Bubble sliders" app setting: the settings of effects and motions as bubbles ([LocalBubbles]); given by the app. */
+    /** The "Box sliders" app setting: the settings of effects and motions as bubbles ([LocalBubbles]); given by the app. */
     var bubbles by mutableStateOf(false)
 }
 

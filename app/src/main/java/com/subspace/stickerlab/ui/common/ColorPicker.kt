@@ -622,7 +622,7 @@ fun HueRow(label: String, selected: Int, onChange: (Int) -> Unit, onCommit: () -
         Row(Modifier.bubble(1.6f), verticalAlignment = Alignment.Top) {
             Box {
                 Row(Modifier.drawBehind {
-                    val x = BUBBLE.toPx() / 2; val r = 14.dp.toPx()
+                    val x = BUBBLE.toPx() / 2; val r = 10.dp.toPx()
                     drawRoundRect(c.primary.copy(alpha = 0.3f), androidx.compose.ui.geometry.Offset(x, 6.dp.toPx()), androidx.compose.ui.geometry.Size(size.width - x, 44.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(r))
                 }) {
                     BubbleSlider(

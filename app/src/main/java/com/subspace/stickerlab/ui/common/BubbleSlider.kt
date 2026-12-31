@@ -1,6 +1,6 @@
 package com.subspace.stickerlab.ui.common
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -37,7 +38,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -81,7 +82,6 @@ import androidx.compose.ui.zIndex
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.pow
-import kotlinx.coroutines.launch
 
 /** Here [CompactSlider]s are bubbles ([BubbleSlider]) and switches picture buttons: inside the settings of an effect or motion card ([SettingBundles]), with [SliderLook.bubbles]. */
 val LocalBubbles = compositionLocalOf { false }
@@ -133,10 +133,12 @@ internal fun inDisc(text: String): String = text.replace(Regex("(?<=\\d) (loops?
 
 private enum class Strip { FAST, FINE, PINNED }
 
+/** The shape of a box that is a slider, and of what stands beside such boxes. */
+internal val BOX_SHAPE = RoundedCornerShape(10.dp)
+
 /**
- * A slider as a bubble with the number inside and the name under it: slid up and down for
- * quick changes, sideways for fine ones. It fills from the bottom
- * and is a small picture of what the value does ([BubblePic]). A double tap resets it; the name: a tap for
+ * A slider as a small box ("bubble" in code) with the name under it: slid up and down for quick changes, sideways for fine
+ * ones. Its background fills from the bottom; in front of it are the number and a picture that acts out what the value does ([BubblePic]). A double tap resets it; the name: a tap for
  * single steps, reset and the property panel, held to type a number.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -149,7 +151,6 @@ internal fun BubbleSlider(
     val c = MaterialTheme.colorScheme
     val host = LocalPropHost.current
     val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
     val span = range.endInclusive - range.start
     val step = bubbleStep(format, span, whole)
     val zero = if (range.start < 0f && range.endInclusive > 0f) -range.start / span else 0f
@@ -168,7 +169,8 @@ internal fun BubbleSlider(
     // how far the finger went up over the bubble: what stands there makes way, and stays there for the drag
     var lift by remember { mutableFloatStateOf(0f) }
     var pull by remember { mutableStateOf(Offset.Zero) }
-    val lean = remember { Animatable(0f) }
+    // the picture swings after the value
+    val swing by animateFloatAsState(t, spring(dampingRatio = 0.45f, stiffness = 380f), label = "box")
     // what moves by itself (turns, up and down) does so while it is held and a moment longer
     var time by remember { mutableFloatStateOf(0f) }
     val moves = pic == BubblePic.TURNS || pic == BubblePic.SHRINKS
@@ -177,7 +179,7 @@ internal fun BubbleSlider(
         while (true) { val now = withFrameNanos { it }; time += (now - last) / 1e9f; last = now; if (!held && now - from > 2_000_000_000L) break }
     }
     val angle = LocalBubbleValue.current("angle")
-    val ink = LocalBubbleInk.current ?: lerp(accent, c.onSurface, 0.15f)
+    val ink = LocalBubbleInk.current ?: lerp(accent, c.onSurface, 0.55f)
     val sun = LocalBubbleSun.current
     val shown = withOutput(propPath, value, text)
     val measurer = rememberTextMeasurer(16)
@@ -190,7 +192,7 @@ internal fun BubbleSlider(
     }
     Column(modifier.zIndex(if (held) 1f else 0f), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(BUBBLE).semantics {
+            Modifier.widthIn(max = 92.dp).fillMaxWidth().padding(horizontal = 2.dp).height(BUBBLE).semantics {
                 contentDescription = label; stateDescription = shown
                 progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(minOf(range.start, value), maxOf(range.endInclusive, value)), range)
                 setProgress { v -> change(v.coerceIn(rangeNow)); commit(); true }
@@ -243,8 +245,6 @@ internal fun BubbleSlider(
                         val g = pos - down.position; val far = 28.dp.toPx()
                         // (only a hint of the way it is pulled: it stays in its place)
                         pull = Offset(g.x.coerceIn(-far, far) * 0.1f, g.y.coerceIn(-far, far) * 0.06f)
-                        val kick = (d.x + d.y * 0.4f) / density * 9f
-                        scope.launch { lean.animateTo(0f, spring(dampingRatio = 0.25f, stiffness = 210f), (lean.velocity + kick).coerceIn(-240f, 240f)) }
                     }
                     held = false; pull = Offset.Zero; strip = null
                     commit()
@@ -252,21 +252,24 @@ internal fun BubbleSlider(
             },
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(Modifier.fillMaxSize().graphicsLayer {
-                val k = if (held) 1.12f else 1f
-                scaleX = k; scaleY = k; translationX = pull.x; translationY = pull.y
-            }) {
+            Canvas(
+                Modifier.fillMaxSize().graphicsLayer {
+                    val k = if (held) 1.05f else 1f
+                    scaleX = k; scaleY = k; translationX = pull.x; translationY = pull.y
+                }.clip(BOX_SHAPE).background(c.surfaceContainerLowest).border(if (held) 2.dp else 1.dp, if (held) accent else lerp(accent, c.outline, 0.4f), BOX_SHAPE),
+            ) {
                 val moment = time
-                val look = BubbleLook(t, value, zero, whole, if (pic == BubblePic.ANGLE) value else angle ?: 40f, moment, if (moves && moment > 0f) (1f - kotlin.math.cos(moment * 3f)) / 2f else 0.8f, sun)
-                drawBubble(pic, look, accent, ink, c.surfaceContainerLowest, lean.value.coerceIn(-17f, 17f))
-                // the number: as large as the disc lets it (what a curve makes of it under it)
-                val spot = bubbleSpot(pic, look); val s = size.minDimension / 100f
+                val far = if (t == swing) value else range.start + span * swing
+                val look = BubbleLook(swing, if (whole) value else far, zero, whole, if (pic == BubblePic.ANGLE) far else angle ?: 40f, moment, if (moves && moment > 0f) (1f - kotlin.math.cos(moment * 3f)) / 2f else 0.8f, sun)
+                drawFill(t, zero, accent, pic == BubblePic.HUE)
+                // the picture above, the number below it: as large as the box lets it (what a curve makes of it under it)
                 val m = measurer.measure(inDisc(shown), androidx.compose.ui.text.TextStyle(color = numberColor, fontSize = 13.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center))
-                val fit = minOf(1f, spot.r * 1.78f * s / m.size.width, spot.r * 1.6f * s / m.size.height)
-                val at = Offset(spot.x * s, spot.y * s)
+                val low = size.height - 3.dp.toPx(); val room = (if (m.lineCount > 1) 24.dp else 17.dp).toPx()
+                inset(0f, 4.dp.toPx(), 0f, size.height - low + room + 1.dp.toPx()) { drawBubble(pic, look, c.onSurface, ink, c.surfaceContainerLowest) }
+                val fit = minOf(1f, (size.width - 6.dp.toPx()) / m.size.width, room / m.size.height)
                 drawContext.canvas.save()
-                drawContext.transform.translate(at.x, at.y); drawContext.transform.scale(fit, fit, Offset.Zero)
-                drawText(m, topLeft = Offset(-m.size.width / 2f, -m.size.height / 2f), shadow = androidx.compose.ui.graphics.Shadow(c.surfaceContainerLowest, Offset.Zero, 5f))
+                drawContext.transform.translate(size.width / 2, low - room / 2); drawContext.transform.scale(fit, fit, Offset.Zero)
+                drawText(m, topLeft = Offset(-m.size.width / 2f, -m.size.height / 2f), shadow = androidx.compose.ui.graphics.Shadow(c.surfaceContainerLowest, Offset.Zero, 6f))
                 drawContext.canvas.restore()
             }
             strip?.let { s ->
@@ -303,7 +306,7 @@ internal fun BubbleSlider(
 }
 
 /** A bubble's picture is so large. */
-internal val BUBBLE = 56.dp
+internal val BUBBLE = 58.dp
 
 @Composable
 private fun StripButton(icon: ImageVector, label: String, onClick: () -> Unit) {

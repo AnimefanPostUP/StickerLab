@@ -217,15 +217,30 @@ internal fun BubbleSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
     val ink = if (on) c.primary else c.onSurfaceVariant
     val shape = RoundedCornerShape(8.dp)
     Column(
-        Modifier.size(width = 38.dp, height = 32.dp).clip(shape).border(1.dp, if (on) c.primary.copy(alpha = 0.6f) else c.outlineVariant, shape).clickable(onClickLabel = if (on) "Back to bars" else "Show bubbles") { onChange(!on) }
-            .semantics { selected = on; contentDescription = if (on) "Bubble sliders: on" else "Bubble sliders: off" },
+        Modifier.size(width = 38.dp, height = 32.dp).clip(shape).border(1.dp, if (on) c.primary.copy(alpha = 0.6f) else c.outlineVariant, shape).clickable(onClickLabel = if (on) "Back to bars" else "Show boxes") { onChange(!on) }
+            .semantics { selected = on; contentDescription = if (on) "Box sliders: on" else "Box sliders: off" },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Pic(16) {
-            drawCircle(ink, 9.5f, Offset(12f, 12f), style = Stroke(2f))
-            if (on) clipPath(Path().apply { addOval(androidx.compose.ui.geometry.Rect(2.5f, 2.5f, 21.5f, 21.5f)) }) { drawRect(ink, Offset(0f, 12f), Size(24f, 12f)) }
+            drawRoundRect(ink, Offset(2.5f, 2.5f), Size(19f, 19f), androidx.compose.ui.geometry.CornerRadius(4f), style = Stroke(2f))
+            if (on) drawRect(ink, Offset(3f, 12f), Size(18f, 9f))
             else for (y in listOf(8.5f, 12f, 15.5f)) drawLine(ink, Offset(7f, y), Offset(17f, y), 1.8f, StrokeCap.Round)
         }
-        Text(if (on) "Bubbles" else "Bars", fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false, color = ink)
+        Text(if (on) "Boxes" else "Bars", fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false, color = ink)
     }
+}
+
+/** Boxes stand together: numbers, then switches, then choices. */
+internal fun bubbleOrder(list: List<ParamSpec>): List<ParamSpec> = list.sortedBy { when (it.kind) { ParamKind.FLOAT, ParamKind.INT -> 0; ParamKind.BOOL -> 1; else -> 2 } }
+
+/** What the pictures in the boxes of effect [m] show of it: its other values, its color, whether its angle is where light comes from. */
+@Composable
+internal fun EffectBoxes(m: Effect, content: @Composable () -> Unit) {
+    val spec = m.spec
+    val ink = spec.colors.firstOrNull { !it.hidden }?.let { Color(m.c(it.key)) }?.takeIf { it.alpha > 0.5f && maxOf(it.red, it.green, it.blue) > 0.35f }?.copy(alpha = 1f)
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.subspace.stickerlab.ui.common.LocalBubbleValue provides { k -> if (spec.param(k) != null) m.p(k) else null },
+        com.subspace.stickerlab.ui.common.LocalBubbleInk provides ink, com.subspace.stickerlab.ui.common.LocalBubbleSun provides (m.type == com.subspace.stickerlab.data.EffectType.SHADOW),
+        content = content,
+    )
 }

@@ -9,6 +9,8 @@ import com.subspace.stickerlab.ui.common.BubblePic
 import com.subspace.stickerlab.ui.common.SliderLook
 import com.subspace.stickerlab.ui.common.bubbleFine
 import com.subspace.stickerlab.ui.common.bubblePicOf
+import com.subspace.stickerlab.ui.common.drawBubble
+import androidx.compose.ui.graphics.asImageBitmap
 import com.subspace.stickerlab.ui.common.bubbleSplit
 import com.subspace.stickerlab.ui.common.bubbleStep
 import org.junit.After
@@ -43,6 +45,25 @@ class BubbleSliderTest : RealEditor() {
         val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888); root.draw(android.graphics.Canvas(b))
         java.io.File(dir, "$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
+    /** Every picture at five values: draws without a hitch, and something else for a low and a high value. */
+    private fun pictures() {
+        val all = BubblePic.entries; val side = 100; val at = listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
+        val out = android.graphics.Bitmap.createBitmap(side * all.size, side * at.size, android.graphics.Bitmap.Config.ARGB_8888); out.eraseColor(0xFF20222A.toInt())
+        val canvas = androidx.compose.ui.graphics.Canvas(out.asImageBitmap())
+        for ((x, pic) in all.withIndex()) for ((y, t) in at.withIndex()) {
+            canvas.save(); canvas.translate(x * side.toFloat(), y * side.toFloat())
+            androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(androidx.compose.ui.unit.Density(2f), androidx.compose.ui.unit.LayoutDirection.Ltr, canvas, androidx.compose.ui.geometry.Size(side.toFloat(), side.toFloat())) {
+                with(com.subspace.stickerlab.ui.common.BubbleLook(t, if (pic == BubblePic.HUE || pic == BubblePic.ANGLE) t * 300f else t, 0f, false, if (pic == BubblePic.ANGLE) t * 300f else 40f, 0.3f, 0.8f)) { drawBubble(pic, this, androidx.compose.ui.graphics.Color.White, androidx.compose.ui.graphics.Color(0xFF7FA8FF), androidx.compose.ui.graphics.Color.Black) }
+            }
+            canvas.restore()
+        }
+        System.getenv("SHEET_DIR")?.let { dir -> java.io.File(dir, "pics.png").outputStream().use { out.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        for ((x, pic) in all.withIndex()) {
+            fun part(y: Int) = IntArray(side * side).also { out.getPixels(it, 0, side, x * side, y * side, side, side) }
+            assertTrue(pic.name, !part(0).contentEquals(part(4)))
+        }
+    }
+
     private fun state(t: String) = find(t).config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription]
 
     @Test fun aShadowInBubbles() {
@@ -92,13 +113,27 @@ class BubbleSliderTest : RealEditor() {
         find("When: Bursts"); assertTrue(nodes().none { text(it) == "Next" })
         click("Where: Everywhere"); idle(10); root.draw(android.graphics.Canvas(sheet)); idle(10); inMenu { click("Edge"); strip("where"); click("Close") }; idle(10); find("Where: Near the edge"); shot("place2")
         assertTrue(AppSettings().bubbleSliders)
-        click("Bubble sliders: on"); assertEquals(false, prefs.settings.value.bubbleSliders)
+        click("Box sliders: on"); assertEquals(false, prefs.settings.value.bubbleSliders)
     }
 
     @Test fun rules() {
         assertEquals(BubblePic.OPACITY, bubblePicOf("Darkness")); assertEquals(BubblePic.ANGLE, bubblePicOf("Angle", "%.0f°"))
-        assertEquals(BubblePic.TURNS, bubblePicOf("Light turns / loop")); assertEquals(BubblePic.PLAIN, bubblePicOf("Sparkle"))
+        assertEquals(BubblePic.TURNS, bubblePicOf("Light turns / loop")); assertEquals(BubblePic.PLAIN, bubblePicOf("Something else"))
         assertEquals("0.25", com.subspace.stickerlab.ui.common.inDisc("0.25 loop")); assertEquals("0.30\n(0.55)", com.subspace.stickerlab.ui.common.inDisc("0.30 (0.55)"))
+        for ((name, pic) in listOf(
+            "Offset X" to BubblePic.MOVE_X, "Offset Y" to BubblePic.MOVE_Y, "Squash" to BubblePic.SQUISH, "Glow" to BubblePic.GLOW, "Glow size" to BubblePic.SIZE, "Line width" to BubblePic.OUTLINE, "Points" to BubblePic.POINTS,
+            "Point depth" to BubblePic.DEPTH, "Shadow" to BubblePic.SHADOW, "Shadow size" to BubblePic.SIZE, "Saturation" to BubblePic.VIVID, "Wave height" to BubblePic.WAVE, "Jaggedness" to BubblePic.SHAKE, "Speed" to BubblePic.SPEED,
+            "Height" to BubblePic.HEIGHT, "Width" to BubblePic.WIDTH, "Tilt" to BubblePic.TILT, "Twist" to BubblePic.TWIST, "Contrast" to BubblePic.CONTRAST, "Density" to BubblePic.DENSITY, "Grain size" to BubblePic.GRAIN,
+            "Dark corners" to BubblePic.VIGNETTE, "Roundness" to BubblePic.CORNERS, "Trail length" to BubblePic.TRAIL, "Dash length" to BubblePic.DASHES, "Letter delay" to BubblePic.TIME, "Bounce" to BubblePic.BOUNCE,
+            "Spacing" to BubblePic.SPACING, "Fade out" to BubblePic.FADE, "Hue range" to BubblePic.COLORS, "Stars" to BubblePic.SPARKLE, "Threshold" to BubblePic.LEVEL, "Gravity" to BubblePic.FALL,
+            "Seed" to BubblePic.SEED, "Pulses / loop" to BubblePic.CYCLES, "Color steps" to BubblePic.STEPS, "In cells" to BubblePic.CELLS, "Depth per copy" to BubblePic.LAYERS, "Rows" to BubblePic.COPIES,
+        )) assertEquals(name, pic, bubblePicOf(name))
+        // most settings of the effects have a picture of their own
+        val names = com.subspace.stickerlab.data.EffectType.entries.flatMap { com.subspace.stickerlab.data.Effect.create(it).spec.params }.filter { it.kind == com.subspace.stickerlab.data.ParamKind.FLOAT || it.kind == com.subspace.stickerlab.data.ParamKind.INT }
+        val pics = names.groupBy { bubblePicOf(it.label, it.format ?: "") }
+        System.getenv("SHEET_DIR")?.let { dir -> java.io.File(dir, "pics.txt").writeText(pics.entries.sortedByDescending { it.value.size }.joinToString("\n") { (k, v) -> "$k ${v.size}: " + v.groupingBy { it.label }.eachCount().entries.sortedByDescending { it.value }.take(if (k == BubblePic.PLAIN) 200 else 45).joinToString("|") { "${it.key}*${it.value}" } }) }
+        assertTrue("${pics[BubblePic.PLAIN]?.size} of ${names.size}", (pics[BubblePic.PLAIN]?.size ?: 0) < names.size / 3)
+        pictures()
         // groups: beside each other while they fit, one without a width takes a row
         assertEquals(listOf(listOf(0, 1), listOf(2), listOf(3, 4)), com.subspace.stickerlab.ui.common.groupRows(listOf(100, 90, null, 100, 100), 210, 4))
         assertEquals(1f, bubbleStep("%.0f", 5f, true)); assertEquals(0.01f, bubbleStep("%.2f", 1f, false), 1e-6f); assertEquals(0.0005f, bubbleStep("%.2f", 0.1f, false), 1e-6f)
