@@ -27,7 +27,7 @@ import kotlin.math.sin
 
 /** What the picture in a [BubbleSlider]'s box shows: what the value does to a small element. */
 enum class BubblePic { PLAIN, BLUR, OPACITY, SIZE, COPIES, SOFTER, SHRINKS, DISTANCE, ANGLE, TURNS, HUE, MOVE_X, MOVE_Y, SQUISH, GLOW, OUTLINE, POINTS, DEPTH, SHADOW, VIVID, WAVE, SHAKE, SPEED,
-    HEIGHT, WIDTH, TILT, TWIST, CONTRAST, DENSITY, GRAIN, VIGNETTE, CORNERS, TRAIL, DASHES, TIME, BOUNCE, SPACING, FADE, COLORS, SPARKLE, LEVEL, FALL, SEED, CYCLES, STEPS, CELLS, LAYERS, SPREAD, SHADE, BEND,
+    HEIGHT, WIDTH, TILT, TWIST, CONTRAST, DENSITY, GRAIN, VIGNETTE, CORNERS, TRAIL, DASHES, TIME, BOUNCE, SPACING, FADE, COLORS, SPARKLE, LEVEL, FALL, SEED, CYCLES, STEPS, CELLS, LAYERS, SPREAD, SHADE, BEND, RUNOUT,
     // what changes from one copy (ghost, row) to the next: [series]
     PER_SIZE, PER_SMALLER, PER_BLUR, PER_FADE, PER_TURN, PER_STEP, PER_DEPTH }
 
@@ -41,13 +41,14 @@ private val PIC_WORDS = listOf(
     BubblePic.SPEED to Regex("^speed$|gradient flow|^wind$|^travel$|^drift$|stronger when faster|(speed|moves|scroll|flow|travel|drift).*/ loop"),
     BubblePic.SPREAD to Regex("^(?!hue|angle|time|direction).*spread|scatter|dispers|drifts? apart|^(smoke|clouds?|puffs?|wisps|fog|steam)$"),
     BubblePic.SEED to Regex("\\bseed\\b|random|shuffle|big and small|other pattern"),
-    BubblePic.STEPS to Regex("\\bsteps\\b|posteri"),
+    BubblePic.STEPS to Regex("\\bsteps\\b|posteri|stop-motion"),
     BubblePic.TIME to Regex("^rests|^time |delay|^hold$|starts at|ends at|one after another|^start frame$|time$|^duration$"),
     BubblePic.VIGNETTE to Regex("dark (corners|edges|rims?)|vignette|darken the"),
     BubblePic.CORNERS to Regex("round(ed|ness)|^corners$|^bevel$"),
     BubblePic.GRAIN to Regex("grain|dust|noise|dither|flecks|fibers|scratches|speck"),
     BubblePic.DASHES to Regex("dash|stitch|scanlines|streaks$|^bands$|banding"),
-    BubblePic.TRAIL to Regex("(trail|streak|tail|smear|ray|drip|stroke|beam|run) length|^trails?$|afterimage|^smear$"),
+    BubblePic.RUNOUT to Regex("(fade|shade|shadow|reflection|beam|ray|smear|streak|flash|sweep|stream) length|shade reaches|shadow reach"),
+    BubblePic.TRAIL to Regex("(trail|tail|drip|stroke|run) length|^trails?$|afterimage|^smear$"),
     BubblePic.SPARKLE to Regex("^stars$|sparkl|twinkl|glitter"),
     BubblePic.CONTRAST to Regex("contrast|lifted blacks|^relief$"),
     BubblePic.COLORS to Regex("hue (range|drift|spread)|color (variety|range|bands|noise|left)|first hue|cooler|rainbow|second color"),
@@ -111,6 +112,7 @@ fun bubblePicOf(label: String, format: String = "", whole: Boolean = false): Bub
 }
 
 private val SHORT = mapOf(
+    "Stop-motion poses / loop (0 = smooth)" to "Stop-motion", "Fade in and out over the loop" to "Fade", "Fades in and out" to "Fade",
     "Shadow size" to "Size", "Softer further away" to "Softer", "Shrinks while the element is up" to "Shrinks", "Light turns / loop" to "Turns",
     "Bends up a wall" to "Up a wall", "Pattern size" to "Pattern", "Shadow color" to "Shadow", "Last shadow's color (see-through = same)" to "Last one",
     "Gradient from" to "From", "Gradient middle (see-through = none)" to "Middle", "Gradient to" to "To", "Gradient angle" to "Angle", "Gradient repeats" to "Repeats",
@@ -309,6 +311,13 @@ internal fun DrawScope.drawBubble(pic: BubblePic, k: BubbleLook, front: Color, i
             BubblePic.GRAIN -> { drawRoundRect(front.copy(alpha = 0.25f), Offset(10f, 10f), Size(80f, 80f), CornerRadius(14f)); for (q in 0 until (4 + 86 * t).roundToInt()) { val x = q * 0.754878f % 1f * 72f; val y = q * 0.569840f % 1f * 71f; drawRect(if (q % 3 == 0) line else front, Offset(13f + x, 14f + y), Size(5f, 5f)) } }
             BubblePic.VIGNETTE -> drawRoundRect(Brush.radialGradient(0f to front, (0.95f - 0.75f * t) to front, 1f to androidx.compose.ui.graphics.lerp(front, Color.Black, 0.9f * t), center = Offset(50f, 50f), radius = 54f), Offset(10f, 10f), Size(80f, 80f), CornerRadius(12f))
             BubblePic.CORNERS -> { drawRect(front.copy(alpha = 0.5f), Offset(12f, 12f), Size(76f, 76f), style = Stroke(3f, pathEffect = DASHES)); drawRoundRect(front, Offset(12f, 12f), Size(76f, 76f), CornerRadius(38f * t)) }
+            // solid at its start, then a gradient that runs out further the longer it is
+            BubblePic.RUNOUT -> {
+                val far = 26f + 66f * k.t.coerceIn(0f, 1f)
+                drawRoundRect(front.copy(alpha = 0.35f), Offset(10f, 30f), Size(82f, 40f), CornerRadius(5f), style = Stroke(2f, pathEffect = DASHES))
+                drawRoundRect(Brush.horizontalGradient(0f to front, 0.12f to front, 1f to front.copy(alpha = 0f), startX = 10f, endX = far), Offset(10f, 30f), Size(far - 10f, 40f), CornerRadius(5f))
+                drawLine(front, Offset(10f, 24f), Offset(10f, 76f), 5f, StrokeCap.Round)
+            }
             BubblePic.TRAIL -> {
                 val far = 64f * t
                 drawPath(Path().apply { moveTo(74f - far, 50f); lineTo(74f, 32f); lineTo(74f, 68f); close() }, Brush.horizontalGradient(listOf(front.copy(alpha = 0f), front.copy(alpha = 0.8f)), startX = 73f - far, endX = 74f)); drawCircle(front, 18f, Offset(74f, 50f))

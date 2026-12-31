@@ -57,7 +57,10 @@ internal fun sharedRows(
     val params: List<ParamSpec> = SharedFx.params(m).filter { mine(it.key) }
     val pick = { nm: Effect -> set(nm); commit() }
     // (switched beside the names of the two pickers)
-    for (p in params.filterNot { it.isStep() || it.key == "@flip" || it.key == "@pick" }) {
+    val once = !gradient && m.i(SharedFx.BEAT) == 1 && com.subspace.stickerlab.ui.common.SliderLook.bubbles
+    for (p in params.filterNot { it.isStep() || it.key == "@flip" || it.key == "@pick" || once && it.key == "@length" }) {
+        // (when it starts and how long it is on: two handles of one slider)
+        if (once && p.key == "@from") { out += SharedRow("@window", true) { OnceWindow(m, path, set, commit) }; continue }
         if (p.key == "@turn") out += SharedRow("@arrows", true) { SideArrows(m, pick) }
         if (p.key == SharedFx.WHERE) out += SharedRow(p.key, true) { WhereRow(p, m, path(p.key), pick) }
         else if (p.key == SharedFx.BEAT) out += SharedRow(p.key, true) { WhenRow(p, m, path(p.key), pick) }

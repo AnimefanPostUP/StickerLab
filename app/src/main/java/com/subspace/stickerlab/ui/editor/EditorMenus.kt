@@ -573,7 +573,7 @@ internal fun ColumnScope.FxSettings(
     // Look at / Constrain have no cycles: nothing for a speed curve to shape
     val timingRows: @Composable ColumnScope.() -> Unit = {
         TimingRow(fx.timing) { onTiming(spec.name) }
-        TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, commit, Props.motion(el.id, spec.name, "offset"))
+        TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, commit, Props.motion(el.id, spec.name, "offset"), clipOf(fx))
     }
     val constrainRows: @Composable ColumnScope.() -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -590,8 +590,13 @@ internal fun ColumnScope.FxSettings(
     // time window, stop-motion, fade over the loop
     val gen = com.subspace.stickerlab.data.MoreMotionSpecs.GENERIC
     val timeWindow: @Composable ColumnScope.() -> Unit = {
-        InColumns(columns, gen.map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> { ParamControl(p, fx.v(p.key, p.default), { v -> set(fx.withP(p.key, v), true) }, commit, Props.motion(el.id, spec.name, p.key)) } })
-        Hint("Starts at / Ends at: the motion runs only in that part of the loop and rests outside it. Stop-motion holds each pose (choppy, hand-made look). Fade: the motion fades out toward the loop's ends.")
+        val boxes = com.subspace.stickerlab.ui.common.LocalBubbles.current
+        // start and end: two handles of one slider, which also shows what the other two do
+        if (boxes) MotionWindow(
+            fx, Props.motion(el.id, spec.name, "win0"), Props.motion(el.id, spec.name, "win1"), { a, b -> set(fx.withP("win0", a).withP("win1", b), true) }, commit,
+        )
+        InColumns(columns, gen.filter { !boxes || it.key != "win0" && it.key != "win1" }.map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> { ParamControl(p, fx.v(p.key, p.default), { v -> set(fx.withP(p.key, v), true) }, commit, Props.motion(el.id, spec.name, p.key)) } })
+        if (!boxes) Hint("Starts at / Ends at: the motion runs only in that part of the loop and rests outside it. Stop-motion holds each pose (choppy, hand-made look). Fade: the motion fades out toward the loop's ends.")
     }
     // how much of the motion's move / turn / scale is used
     val weights: @Composable ColumnScope.() -> Unit = {

@@ -537,7 +537,9 @@ fun CurveIcon(curve: TimeCurve, modifier: Modifier = Modifier, color: Color = Ma
  * so the loop stays seamless). [path] = its property path (copy / paste / link / curve), if any.
  */
 @Composable
-fun TimeOffsetRow(value: Float, onChange: (Float) -> Unit, onCommit: () -> Unit, path: String? = null) {
+internal fun TimeOffsetRow(value: Float, onChange: (Float) -> Unit, onCommit: () -> Unit, path: String? = null, clip: com.subspace.stickerlab.ui.common.Clip? = null) {
+    // as a clip on a timeline that is dragged to its place
+    if (clip != null && com.subspace.stickerlab.ui.common.LocalBubbles.current) { com.subspace.stickerlab.ui.common.ClipSlider("Time offset", value, clip, path, onChange, onCommit); return }
     com.subspace.stickerlab.ui.common.CompactSlider(
         "Time offset", value, 0f..1f, 0f, onChange, onCommit, "%.2f loop",
         icon = Icons.Filled.ShowChart, track = com.subspace.stickerlab.ui.common.Tracks.Plain, propPath = path,

@@ -126,7 +126,7 @@ class BubbleSliderTest : RealEditor() {
             "Height" to BubblePic.HEIGHT, "Width" to BubblePic.WIDTH, "Tilt" to BubblePic.TILT, "Twist" to BubblePic.TWIST, "Contrast" to BubblePic.CONTRAST, "Density" to BubblePic.DENSITY, "Grain size" to BubblePic.GRAIN,
             "Dark corners" to BubblePic.VIGNETTE, "Roundness" to BubblePic.CORNERS, "Trail length" to BubblePic.TRAIL, "Dash length" to BubblePic.DASHES, "Letter delay" to BubblePic.TIME, "Bounce" to BubblePic.BOUNCE,
             "Spacing" to BubblePic.SPACING, "Fade out" to BubblePic.FADE, "Hue range" to BubblePic.COLORS, "Stars" to BubblePic.SPARKLE, "Threshold" to BubblePic.LEVEL, "Gravity" to BubblePic.FALL,
-            "Seed" to BubblePic.SEED, "Pulses / loop" to BubblePic.CYCLES, "Color steps" to BubblePic.STEPS, "In cells" to BubblePic.CELLS, "Depth per copy" to BubblePic.PER_DEPTH, "Size per copy" to BubblePic.PER_SIZE, "Blur per ghost" to BubblePic.PER_BLUR, "Fade per copy" to BubblePic.PER_FADE, "Offset per ghost" to BubblePic.PER_STEP, "Smaller on the way" to BubblePic.PER_SMALLER, "Rows" to BubblePic.COPIES, "Spreads out" to BubblePic.SPREAD, "Spread" to BubblePic.SPREAD, "Hue spread" to BubblePic.COLORS, "Scattered" to BubblePic.SPREAD, "Light and shadow" to BubblePic.SHADE, "Shading" to BubblePic.SHADE, "Bend" to BubblePic.BEND, "Ghost count" to BubblePic.COPIES,
+            "Seed" to BubblePic.SEED, "Pulses / loop" to BubblePic.CYCLES, "Color steps" to BubblePic.STEPS, "In cells" to BubblePic.CELLS, "Depth per copy" to BubblePic.PER_DEPTH, "Size per copy" to BubblePic.PER_SIZE, "Blur per ghost" to BubblePic.PER_BLUR, "Fade per copy" to BubblePic.PER_FADE, "Offset per ghost" to BubblePic.PER_STEP, "Smaller on the way" to BubblePic.PER_SMALLER, "Rows" to BubblePic.COPIES, "Spreads out" to BubblePic.SPREAD, "Spread" to BubblePic.SPREAD, "Hue spread" to BubblePic.COLORS, "Scattered" to BubblePic.SPREAD, "Shadow length" to BubblePic.RUNOUT, "Trail length" to BubblePic.TRAIL, "Light and shadow" to BubblePic.SHADE, "Shading" to BubblePic.SHADE, "Bend" to BubblePic.BEND, "Ghost count" to BubblePic.COPIES,
         )) assertEquals(name, pic, bubblePicOf(name))
         // most settings of the effects have a picture of their own
         val names = com.subspace.stickerlab.data.EffectType.entries.flatMap { com.subspace.stickerlab.data.Effect.create(it).spec.params }.filter { it.kind == com.subspace.stickerlab.data.ParamKind.FLOAT || it.kind == com.subspace.stickerlab.data.ParamKind.INT }
@@ -135,6 +135,16 @@ class BubbleSliderTest : RealEditor() {
         assertTrue("${pics[BubblePic.PLAIN]?.size} of ${names.size}", (pics[BubblePic.PLAIN]?.size ?: 0) < names.size / 3)
         assertEquals(BubblePic.COPIES, bubblePicOf("Birds", "", true)); pictures()
         assertEquals(BubblePic.PER_TURN, bubblePicOf("Turn per copy", "%.0f°"))
+        // a window with two handles: they keep apart, together they keep their length; one may run on over the loop's end
+        fun win(want: Pair<Float, Float>, got: Pair<Float, Float>) { assertEquals(want.first, got.first, 1e-4f); assertEquals(want.second, got.second, 1e-4f) }
+        fun move(s: Float, e: Float, part: Int, by: Float, wraps: Boolean = false) = com.subspace.stickerlab.ui.common.moveWindow(s, e, part, by, 0.02f, wraps)
+        win(0.48f to 0.5f, move(0.2f, 0.5f, 0, 0.9f)); win(0.2f to 1f, move(0.2f, 0.5f, 1, 0.9f)); win(0.7f to 1f, move(0.2f, 0.5f, 2, 0.9f)); win(0f to 0.3f, move(0.2f, 0.5f, 2, -0.9f))
+        win(0.8f to 1.2f, move(0.8f, 1f, 1, 0.2f, true)); win(0.3f to 1.2f, move(0.8f, 1.2f, 0, -0.5f, true))
+        fun part(at: Float, s: Float, e: Float) = com.subspace.stickerlab.ui.common.windowPart(at, s, e, 0.08f)
+        assertEquals(listOf(0, 1, 2, 0, 1), listOf(part(0.22f, 0.2f, 0.7f), part(0.66f, 0.2f, 0.7f), part(0.45f, 0.2f, 0.7f), part(0.05f, 0.2f, 0.7f), part(0.95f, 0.2f, 0.7f)))
+        assertEquals(listOf(0, 1), listOf(part(0.3f, 0f, 1f), part(0.7f, 0f, 1f)))
+        // a clip on the timeline: over the end it comes in again at the start
+        listOf(1.25f to 0.25f, -0.25f to 0.75f, 1f to 0f, 0.999f to 0f, 0.4f to 0.4f).forEach { (v, want) -> assertEquals(want, com.subspace.stickerlab.ui.common.wrapped(v), 1e-4f) }
         // groups: beside each other while they fit, one without a width takes a row
         assertEquals(listOf(listOf(0, 1), listOf(2), listOf(3, 4)), com.subspace.stickerlab.ui.common.groupRows(listOf(100, 90, null, 100, 100), 210, 4))
         assertEquals(1f, bubbleStep("%.0f", 5f, true)); assertEquals(0.01f, bubbleStep("%.2f", 1f, false), 1e-6f); assertEquals(0.0005f, bubbleStep("%.2f", 0.1f, false), 1e-6f)

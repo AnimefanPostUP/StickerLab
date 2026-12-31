@@ -762,12 +762,12 @@ internal fun EffectCard(
         val anchorPart = if (!bubbles || spec.anchorLabel == null) null else SettingPart(boxKey("anchor"), spec.anchorLabel!!, short = spec.anchorLabel!!.substringBefore(' ').take(8), tint = GROUP_PLACE, units = 3.7f) { anchorRow() }
         val variation = bySection[FxSection.VARIATION].orEmpty()
         val variationPart = if (variation.isEmpty()) null else SettingPart(boxKey("variation"), "Variation", variation.size, units = bubbleUnits(variation)) { params(variation) }
-        val motionPart = if (!hasMotion) null else SettingPart(boxKey("motion"), "Motion", motion.size + if (timing) 2 else 0, tint = GROUP_MOTION, units = bubbleUnits(motion).let { if (!timing || it == 0f && motion.isNotEmpty()) it else maxOf(2.6f, it + 1f) }) {
+        val motionPart = if (!hasMotion) null else SettingPart(boxKey("motion"), "Motion", motion.size + if (timing) 2 else 0, tint = GROUP_MOTION, units = bubbleUnits(motion).let { if (!timing || it == 0f && motion.isNotEmpty()) it else maxOf(3.7f, it) }) {
             params(motion)
             // animated effects: how the timing of each cycle runs
             if (timing) {
                 if (!bubbles) TimingRow(m.timing, onTiming)
-                TimeOffsetRow(m.offset, { v -> set(m.copy(offset = v), true) }, vm::commit, Props.modParam(elId, m.id, "@offset"))
+                TimeOffsetRow(m.offset, { v -> set(m.copy(offset = v), true) }, vm::commit, Props.modParam(elId, m.id, "@offset"), clipOf(m))
                 if (bubbles) TimingRow(m.timing, onTiming)
             }
         }
