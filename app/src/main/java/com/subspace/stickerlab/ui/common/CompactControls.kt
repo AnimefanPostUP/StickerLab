@@ -458,7 +458,7 @@ fun CompactSlider(
     val extra = propPath?.let { LocalPropHost.current?.extras(it) }
     if (extra == null) { SliderBar(label, value, range, default, onChange, onCommit, format, icon, track, enabled, onToggle, valueText, propPath, marked, onMark, kind, free, whole, tint); return }
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
-        if (extra.slider) SliderBar(label, value, range, default, onChange, onCommit, format, icon, track, enabled, onToggle, valueText, propPath, marked, onMark, kind, free, whole, tint)
+        if (extra.slider) SliderBar(label, value, range, default, onChange, onCommit, format, icon, track, enabled, onToggle, valueText, propPath, marked, onMark, kind, free, whole, tint, extended = true)
         else {
             // its slider is not wanted here: its name and value, still the way to its panel
             val host = LocalPropHost.current
@@ -494,6 +494,8 @@ private fun SliderBar(
     free: Boolean,
     whole: Boolean,
     tint: Color?,
+    /** More of its settings stand under it: it stays a bar over the whole width. */
+    extended: Boolean = false,
 ) {
     val drag = inSteps(propPath, range, onChange)
     val track = remember(track, whole, range) { if (whole) track.whole(range) else track }
@@ -523,6 +525,15 @@ private fun SliderBar(
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val squeezed = LocalSqueezed.current
+    if (LocalBubbles.current && !squeezed && enabled && onToggle == null && onMark == null && !extended) {
+        val c = MaterialTheme.colorScheme
+        BubbleSlider(
+            label, value, range, default, drag, onCommit, { valueText?.invoke(it) ?: format.format(it) }, if (valueText != null) "" else format,
+            tint ?: hue?.let { androidx.compose.ui.graphics.lerp(c.primary, it, maxOf(mix, 0.7f)) } ?: androidx.compose.ui.graphics.lerp(c.onSurfaceVariant, c.primary, 0.25f),
+            propPath, slides, !free, whole, Modifier.bubble(),
+        )
+        return
+    }
     if (SliderLook.compact || squeezed) {
         val c = MaterialTheme.colorScheme
         val accent = hue?.let { androidx.compose.ui.graphics.lerp(c.primary, it, mix) } ?: c.primary
@@ -862,6 +873,7 @@ fun FillSlider(
 
 @Composable
 fun CompactToggle(label: String, value: Boolean, icon: ImageVector? = null, title: String? = null, onChange: (Boolean) -> Unit) {
+    if (LocalBubbles.current && title == null) return PictureToggle(label, value, icon ?: remember(label) { com.subspace.stickerlab.ui.editor.paramIcon("", label) }, (if (label.length <= 16) Modifier.packable() else Modifier).fillMaxWidth(), onChange = onChange)
     // the whole row is a button (tap anywhere), the switch on the right shows the state
     val shape = RoundedCornerShape(10.dp)
     val squeezed = LocalSqueezed.current && title == null

@@ -189,6 +189,8 @@ import com.subspace.stickerlab.data.FxCategories
 import com.subspace.stickerlab.data.FxTab
 import com.subspace.stickerlab.data.Links
 import com.subspace.stickerlab.data.ModBlend
+import com.subspace.stickerlab.data.ParamKind
+import com.subspace.stickerlab.data.SharedFx
 import com.subspace.stickerlab.ui.common.SettingBundle
 import com.subspace.stickerlab.ui.common.SettingBundles
 import com.subspace.stickerlab.ui.common.SettingPart
@@ -261,6 +263,7 @@ fun EffectMenu(
         com.subspace.stickerlab.ui.common.Folds.Init()
         val cardKeys = el.mods.filter { it.type != EffectType.BEND }.map { "fx/${el.id}/${it.id}" }
         val anyOpen = cardKeys.any { com.subspace.stickerlab.ui.common.Folds.isOpen(it, default = false) }
+        GroupButton { BubbleSwitch(com.subspace.stickerlab.ui.common.SliderLook.bubbles) { v -> vm.appPrefs.update { it.copy(bubbleSliders = v) } } }
         GroupButton {
             MiniButton(if (anyOpen) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown, if (anyOpen) "Fold all effects" else "Unfold all effects", enabled = cardKeys.isNotEmpty()) {
                 com.subspace.stickerlab.ui.common.setFolds(cardKeys, !anyOpen)
@@ -662,17 +665,20 @@ internal fun EffectCard(
         val place = bySection[FxSection.PLACE].orEmpty()
         val motion = bySection[FxSection.MOTION].orEmpty()
         val hasColors = colorParams.isNotEmpty() || colorRows.isNotEmpty()
+        // settings as bubbles: more and smaller groups, a choice as the button of one
+        val bubbles = com.subspace.stickerlab.ui.common.SliderLook.bubbles
         val hasPlace = place.isNotEmpty() || spec.anchorLabel != null
         val hasMotion = motion.isNotEmpty() || timing
         @Composable
-        fun params(list: List<com.subspace.stickerlab.data.ParamSpec>) = list.forEach { p ->
+        // (bubbles stand together: numbers, then switches, then choices)
+        fun params(list: List<com.subspace.stickerlab.data.ParamSpec>) = (if (!bubbles) list else list.sortedBy { when (it.kind) { ParamKind.FLOAT, ParamKind.INT -> 0; ParamKind.BOOL -> 1; else -> 2 } }).forEach { p ->
             val path = Props.modParam(elId, m.id, p.key)
             val onChange = { v: Float -> set(m.copy(params = m.params + (p.key to v)), true) }
             if (LinkModes.has(m, p.key)) ModeRow(p, m.p(p.key), path, { onChange(it); vm.commit() }, if (!LinkModes.picks(m, p.key)) null else ({ LinkedElementPick(m, elId, ui.doc) { set(it, false) } }))
             else if (ModePictures.shows(m.type, spec.group, p)) ModeTiles(p, m, vm, path, onChange, vm::commit)
             else ParamControl(p, m.p(p.key), onChange, vm::commit, path)
         }
-        val textPart = if (spec.text == null) null else SettingPart(boxKey("text"), "Text") {
+        val textPart = if (spec.text == null) null else SettingPart(boxKey("text"), "Text", bars = true) {
             val host = LocalPropHost.current
             val textPath = Props.modText(elId, m.id)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -684,31 +690,50 @@ internal fun EffectCard(
                 if (host != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link the text") { host.open(textPath) }
             }
         }
-        val lookPart = if (look.isEmpty()) null else SettingPart(boxKey("look"), if (hasColors || hasPlace || hasMotion) "Look" else "Settings", look.size) {
+        var fills by remember { mutableStateOf(false) }
+        val shadowParts = if (!bubbles || m.type != EffectType.SHADOW) null else {
+            fun num(key: String, v: Float) { set(m.copy(params = m.params + (key to v)), true); vm.commit() }
+            val several = look.filter { it.key in SHADOW_SEVERAL }
+            val style = look.firstOrNull { it.key == "style" }; val fill = look.firstOrNull { it.key == "fill" }
+            listOf(
+                SettingPart(boxKey("look"), "Shadow", tint = GROUP_PLACE, end = style?.let { { GroundEnd(m.p("style") > 0.5f) { on -> num("style", if (on) 1f else 0f) } } }) {
+                    params(look.filter { it !== style && it !== fill && it !in several })
+                },
+                SettingPart(boxKey("several"), "Several", tint = GROUP_PLAIN, end = fill?.let { { ChoiceEnd(it, m.p("fill"), fills) { fills = !fills } } }) {
+                    if (fills && fill != null) ParamControl(fill, m.p("fill"), { num("fill", it); fills = false }, vm::commit, Props.modParam(elId, m.id, "fill")) else params(several)
+                },
+            )
+        }
+        val lookPart = if (look.isEmpty() || shadowParts != null) null else SettingPart(boxKey("look"), if (hasColors || hasPlace || hasMotion) "Look" else "Settings", look.size) {
             params(look)
             if (m.type == EffectType.BACKGROUND) CutShapeRow(m, { set(it, true) }, vm::commit)
         }
-        val gradientPart = if (m.type != EffectType.GRADIENT) null else SettingPart(boxKey("gradient"), "Gradient") {
+        val gradientPart = if (m.type != EffectType.GRADIENT) null else SettingPart(boxKey("gradient"), "Gradient", bars = true) {
             GradientVariableRow(m, elId, vm)
             GradientEditor(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
         }
-        val curvesPart = if (m.type != EffectType.CURVES) null else SettingPart(boxKey("curves"), "Curves") {
+        val curvesPart = if (m.type != EffectType.CURVES) null else SettingPart(boxKey("curves"), "Curves", bars = true) {
             CurvesEditor(m, { nm, live -> set(nm, live) }, vm::commit)
         }
-        val grabPart = if (m.type != EffectType.GRAB_PASS) null else SettingPart(boxKey("grab"), "Grab write") {
+        val grabPart = if (m.type != EffectType.GRAB_PASS) null else SettingPart(boxKey("grab"), "Grab write", bars = true) {
             GrabSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         }
-        val maskPart = if (m.type != EffectType.MASK) null else SettingPart(boxKey("mask"), "Mask") {
+        val maskPart = if (m.type != EffectType.MASK) null else SettingPart(boxKey("mask"), "Mask", bars = true) {
             MaskSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
         }
         // (one picked beside its mode is not asked for again)
         val linkPart = com.subspace.stickerlab.data.ExtraSpecs.link(m)?.takeIf { shownParams.none { p -> LinkModes.picks(m, p.key) } }?.let { label ->
-            SettingPart(boxKey("link"), "Other element") { LinkedElementRow(label, m, elId, ui.doc) { set(it, false) } }
+            SettingPart(boxKey("link"), "Other element", short = "Element", bars = true) { LinkedElementRow(label, m, elId, ui.doc) { set(it, false) } }
         }
-        val nodesPart = if (m.type != EffectType.NODE_FX) null else SettingPart(boxKey("nodes"), "Nodes") {
+        val nodesPart = if (m.type != EffectType.NODE_FX) null else SettingPart(boxKey("nodes"), "Nodes", bars = true) {
             NodeMenu(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
         }
-        val colorsPart = if (!hasColors) null else SettingPart(boxKey("colors"), "Colors", colorParams.size + colorRows.size) {
+        val gradEnd = bubbles && hasColors && SharedFx.gradientFor(m.spec)
+        var grads by remember { mutableStateOf(false) }
+        val colorsPart = if (!hasColors) null else SettingPart(
+            boxKey("colors"), "Colors", colorParams.size + colorRows.size, tint = GROUP_PLACE, end = if (gradEnd) ({ GradientEnd(m, grads) { grads = !grads } }) else null,
+        ) {
+            if (gradEnd && grads) { GradientPicks(m) { k -> grads = false; set(m.copy(params = m.params + (SharedFx.GRAD to k.toFloat())), true); vm.commit() }; return@SettingPart }
             params(colorParams)
             colorRows.forEach { cs ->
                 val path = Props.modColor(elId, m.id, cs.key)
@@ -718,8 +743,7 @@ internal fun EffectCard(
                 )
             }
         }
-        val placePart = if (!hasPlace) null else SettingPart(boxKey("place"), "Placement", place.size + if (spec.anchorLabel != null) 1 else 0) {
-            params(place)
+        val anchorRow: @Composable () -> Unit = {
             if (spec.anchorLabel != null) {
                 val path = Props.modAnchor(elId, m.id)
                 AnchorRow(
@@ -733,14 +757,19 @@ internal fun EffectCard(
                 )
             }
         }
+        val placePart = if (!hasPlace || bubbles && place.isEmpty()) null else SettingPart(
+            boxKey("place"), "Placement", place.size + if (spec.anchorLabel != null) 1 else 0, short = "Place", tint = GROUP_PLACE, units = bubbleUnits(place),
+        ) { params(place); if (!bubbles) anchorRow() }
+        val anchorPart = if (!bubbles || spec.anchorLabel == null) null else SettingPart(boxKey("anchor"), spec.anchorLabel!!, short = spec.anchorLabel!!.substringBefore(' ').take(8), tint = GROUP_PLACE) { anchorRow() }
         val variation = bySection[FxSection.VARIATION].orEmpty()
         val variationPart = if (variation.isEmpty()) null else SettingPart(boxKey("variation"), "Variation", variation.size) { params(variation) }
-        val motionPart = if (!hasMotion) null else SettingPart(boxKey("motion"), "Motion", motion.size + if (timing) 2 else 0) {
+        val motionPart = if (!hasMotion) null else SettingPart(boxKey("motion"), "Motion", motion.size + if (timing) 2 else 0, tint = GROUP_MOTION, units = if (timing) 0f else bubbleUnits(motion)) {
             params(motion)
             // animated effects: how the timing of each cycle runs
             if (timing) {
-                TimingRow(m.timing, onTiming)
+                if (!bubbles) TimingRow(m.timing, onTiming)
                 TimeOffsetRow(m.offset, { v -> set(m.copy(offset = v), true) }, vm::commit, Props.modParam(elId, m.id, "@offset"))
+                if (bubbles) TimingRow(m.timing, onTiming)
             }
         }
         // what every effect has: where and when it applies, a gradient in place of its colors
@@ -748,12 +777,17 @@ internal fun EffectCard(
             val path = Props.modColor(elId, m.id, cs.key)
             HueRow(cs.label, m.c(cs.key), { v -> set(m.copy(colors = m.colors + (cs.key to v)), true) }, vm::commit, onCustom = { onColor("${m.title}: ${cs.label}", path, PATTERN_COLORS) }, propPath = path)
         }
-        val gradRows = shared(true); val whereRows = shared(false)
-        val ownGradientPart = if (gradRows.isEmpty()) null else SettingPart(boxKey("owngradient"), "Gradient colors", gradRows.size) { gradRows.forEach { it.body() } }
+        val gradRows = shared(true).filterNot { gradEnd && it.key == SharedFx.GRAD }; val whereRows = shared(false)
+        val ownGradientPart = if (gradRows.isEmpty()) null else SettingPart(boxKey("owngradient"), "Gradient colors", gradRows.size, short = "Gradient") { gradRows.forEach { it.body() } }
+        val whenAt = whereRows.indexOfFirst { it.key == SharedFx.BEAT }
+        val whereParts = if (!bubbles || whenAt < 0) null else listOf(
+            SettingPart(boxKey("where"), "Where", tint = GROUP_PLACE) { whereRows.take(whenAt).forEach { it.body() } },
+            SettingPart(boxKey("when"), "When", tint = GROUP_PLACE) { whereRows.drop(whenAt).forEach { it.body() } },
+        ).filterIndexed { i, _ -> i > 0 || whenAt > 0 }
         val wherePart = if (whereRows.isEmpty()) null else SettingPart(boxKey("where"), "Where and when", whereRows.size) { whereRows.forEach { it.body() } }
         // how it is combined with the picture
         // (the blend mode, the opacity and the switch: on the effect's bar; here when hidden there)
-        val mixPart = SettingPart(boxKey("mix"), "Mixing", (if (particles) 2 else 1) + (if (cutParam != null) 1 else 0)) {
+        val mixPart = SettingPart(boxKey("mix"), "Mixing", (if (particles) 2 else 1) + (if (cutParam != null) 1 else 0), bare = true) {
             cutParam?.let { params(listOf(it)) }
             if (!bar.shows(com.subspace.stickerlab.data.FxBarItem.SWITCH)) CompactToggle("Effect on", m.on) { v -> set(m.copy(on = v), false) }
             if (!bar.shows(com.subspace.stickerlab.data.FxBarItem.BLEND)) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -765,7 +799,9 @@ internal fun EffectCard(
                 track = com.subspace.stickerlab.ui.common.Tracks.Overlay, propPath = Props.modParam(elId, m.id, "@opacity"),
             )
             var mixInfo by remember { mutableStateOf(false) }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (bubbles) ui.doc.element(elId).let { el ->
+                MixToggles(m.clip, isCameraStatic(m, el), { v -> set(m.copy(clip = v), false) }, { v -> set(withCameraStatic(m, el, v), false) })
+            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.weight(1f)) { CompactToggle("Shape only", m.clip) { v -> set(m.copy(clip = v), false) } }
                 Box(Modifier.weight(1f)) {
                     val el = ui.doc.element(elId)
@@ -795,15 +831,19 @@ internal fun EffectCard(
             }
         }
         // the boxes in bundles behind category buttons on top of them (or all as foldouts: app setting)
-        SettingBundles(
+        val ink = spec.colors.firstOrNull { !it.hidden }?.let { Color(m.c(it.key)) }?.takeIf { it.alpha > 0.5f && maxOf(it.red, it.green, it.blue) > 0.35f }?.copy(alpha = 1f)
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.subspace.stickerlab.ui.common.LocalBubbleValue provides { k -> if (spec.param(k) != null) m.p(k) else null },
+            com.subspace.stickerlab.ui.common.LocalBubbleInk provides ink, com.subspace.stickerlab.ui.common.LocalBubbleSun provides (m.type == EffectType.SHADOW),
+        ) { SettingBundles(
             "fxtab/${m.type.name}",
             listOf(
-                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, lookPart, linkPart, gradientPart, curvesPart)),
+                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, lookPart) + shadowParts.orEmpty() + listOfNotNull(linkPart, gradientPart, curvesPart)),
                 SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(mixPart, colorsPart, ownGradientPart)),
-                SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(motionPart, placePart, wherePart)),
+                SettingBundle("Motion · Place", Icons.Filled.OpenWith, if (bubbles) listOfNotNull(placePart, motionPart, anchorPart) + (whereParts ?: listOfNotNull(wherePart)) else listOfNotNull(motionPart, placePart, wherePart)),
                 SettingBundle("Variation", Icons.Filled.Style, listOfNotNull(variationPart)),
             ),
-        )
+        ) }
         if (m.type == com.subspace.stickerlab.data.EffectType.BEND) {
             val boneSystem = ui.doc.element(elId)?.boneSystem
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -835,6 +875,9 @@ internal fun withCameraStatic(m: Effect, el: com.subspace.stickerlab.data.Elemen
 
 /** The boxes an effect's settings are sorted into (see [fxSection]). */
 internal enum class FxSection { LOOK, COLOR, PLACE, MOTION, VARIATION }
+
+/** A Drop shadow's settings about more than one of it, a group of their own as bubbles. */
+private val SHADOW_SEVERAL = setOf("stack", "soften", "jump")
 
 private val COLOR_KEYS = setOf(
     "tint", "hue", "hueVar", "saturation", "brightness", "contrast", "rainbow", "temperature", "vibrance", "gamma",

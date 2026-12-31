@@ -173,7 +173,7 @@ internal fun triedColor(
 /** [items] laid out in [columns] columns, row by row. */
 @Composable
 internal fun InColumns(columns: Int, items: List<@Composable () -> Unit>) {
-    if (columns <= 1) { items.forEach { it() }; return }
+    if (columns <= 1 || com.subspace.stickerlab.ui.common.LocalBubbles.current) { items.forEach { it() }; return }
     items.chunked(columns).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             row.forEach { item -> Box(Modifier.weight(1f)) { item() } }

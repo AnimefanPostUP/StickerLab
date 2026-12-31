@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 LaunchedEffect(prefs.uiScale, prefs.fontScale) { scaleUi() }
-                androidx.compose.runtime.SideEffect { com.subspace.stickerlab.ui.common.SliderLook.compact = prefs.compactSliders }
+                androidx.compose.runtime.SideEffect { com.subspace.stickerlab.ui.common.SliderLook.compact = prefs.compactSliders; com.subspace.stickerlab.ui.common.SliderLook.bubbles = prefs.bubbleSliders }
                 // here and not in the editor alone: exports from the home screen draw the same way
                 androidx.compose.runtime.LaunchedEffect(prefs.fastGpu, prefs.fastApproximate) {
                     com.subspace.stickerlab.anim.GpuFast.set(prefs.fastGpu, prefs.fastApproximate)

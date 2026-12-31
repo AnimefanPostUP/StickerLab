@@ -634,16 +634,16 @@ internal fun ColumnScope.FxSettings(
         SettingBundles(
             "motab/${spec.name}",
             listOf(
-                SettingBundle("Settings", Icons.Filled.Tune, listOf(SettingPart("mbox/settings", "Settings", 0, sliders))),
+                SettingBundle("Settings", Icons.Filled.Tune, listOf(SettingPart("mbox/settings", "Settings", content = sliders))),
                 SettingBundle(
                     "Timing", Icons.Filled.Schedule,
-                    if (untimed) emptyList() else listOf(SettingPart("mbox/timing", "Timing", 0, timingRows), SettingPart("mbox/time", "Time window", 0, timeWindow)),
+                    if (untimed) emptyList() else listOf(SettingPart("mbox/timing", "Timing", tint = GROUP_MOTION, content = timingRows), SettingPart("mbox/time", "Time window", short = "Window", tint = GROUP_MOTION, content = timeWindow)),
                 ),
                 SettingBundle(
                     "$word · Mix", Icons.Filled.MyLocation,
                     listOf(
-                        SettingPart("mbox/pivot", word, 0) { pivotHints(); pivot(); if (constrain) constrainRows() },
-                        SettingPart("mbox/weights", "Applied", 0, weights),
+                        SettingPart("mbox/pivot", word, tint = GROUP_PLACE) { pivotHints(); pivot(); if (constrain) constrainRows() },
+                        SettingPart("mbox/weights", "Applied", content = weights),
                     ),
                 ),
             ),

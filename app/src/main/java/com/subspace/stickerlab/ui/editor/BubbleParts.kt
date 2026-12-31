@@ -1,0 +1,225 @@
+package com.subspace.stickerlab.ui.editor
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.data.Effect
+import com.subspace.stickerlab.data.ParamKind
+import com.subspace.stickerlab.data.ParamSpec
+import com.subspace.stickerlab.data.SharedFx
+import com.subspace.stickerlab.ui.common.GroupEnd
+import com.subspace.stickerlab.ui.common.PictureToggle
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** The colors of the bubbles' groups by what is in them. */
+internal val GROUP_PLACE = Color(0xFF6F9BFF)
+internal val GROUP_MOTION = Color(0xFFE3B83A)
+internal val GROUP_PLAIN = Color(0xFFA9ADBD)
+
+/** How many places in a row [list] and [colors] take when they are nothing but bubbles, else 0 ([com.subspace.stickerlab.ui.common.SettingPart.units]). */
+internal fun bubbleUnits(list: List<ParamSpec>, colors: Int = 0): Float =
+    if (list.all { it.kind == ParamKind.FLOAT || it.kind == ParamKind.INT }) list.size + colors * 1.6f else 0f
+
+private fun starPath() = Path().apply {
+    for (k in 0 until 10) {
+        val r = if (k % 2 == 0) 10.5f else 5f; val a = (PI * (k / 5.0 - 0.5)).toFloat()
+        val x = 12f + r * cos(a); val y = 12.4f + r * sin(a)
+        if (k == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+/** A drawing of 24 x 24. */
+@Composable
+private fun Pic(size: Int = 20, draw: DrawScope.() -> Unit) = Canvas(Modifier.size(size.dp)) { scale(this.size.width / 24f, this.size.height / 24f, Offset.Zero) { draw() } }
+
+private val LINE = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+/** The two switches of how an effect is mixed in, and what they mean in their place. */
+@Composable
+internal fun MixToggles(clip: Boolean, still: Boolean, onClip: (Boolean) -> Unit, onStill: (Boolean) -> Unit) {
+    var why by remember { mutableStateOf(false) }
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (why) Text(
+            "Shape only: drawn only where the element is.\nCamera static: stays in place while the camera moves.",
+            Modifier.weight(1f).padding(horizontal = 4.dp), fontSize = 11.sp, lineHeight = 14.sp, color = c.onSurfaceVariant,
+        ) else {
+            // the drawings show what is on now
+            PictureToggle("Shape only", clip, null, Modifier.weight(1f), draw = { ink ->
+                Pic {
+                    val star = starPath()
+                    fun lines() = clipRect(0f, 0f, 24f, 24f) { for (k in 0..4) drawLine(ink.copy(alpha = 0.6f), Offset(-6f + k * 8f, 18f), Offset(10f + k * 8f, 2f), 1.6f) }
+                    if (clip) clipPath(star) { lines() } else lines()
+                    drawPath(star, ink, style = Stroke(1.8f, join = StrokeJoin.Round))
+                }
+            }, onChange = onClip)
+            PictureToggle("Camera static", still, null, Modifier.weight(1f), draw = { ink ->
+                Pic {
+                    drawPath(Path().apply {
+                        moveTo(1.5f, 7f); lineTo(1.5f, 2.5f); lineTo(6.5f, 2.5f); moveTo(17.5f, 2.5f); lineTo(22.5f, 2.5f); lineTo(22.5f, 7f)
+                        moveTo(22.5f, 17f); lineTo(22.5f, 21.5f); lineTo(17.5f, 21.5f); moveTo(6.5f, 21.5f); lineTo(1.5f, 21.5f); lineTo(1.5f, 17f)
+                        if (still) { moveTo(9f, 6f); lineTo(15f, 6f); moveTo(10f, 6f); lineTo(10f, 11f); lineTo(7.5f, 14f); lineTo(16.5f, 14f); lineTo(14f, 11f); lineTo(14f, 6f); moveTo(12f, 14f); lineTo(12f, 19f) }
+                        else { moveTo(6f, 12f); lineTo(18f, 12f); moveTo(8.5f, 9f); lineTo(5.5f, 12f); lineTo(8.5f, 15f); moveTo(15.5f, 9f); lineTo(18.5f, 12f); lineTo(15.5f, 15f) }
+                    }, ink, style = LINE)
+                }
+            }, onChange = onStill)
+        }
+        Box(
+            Modifier.size(width = 32.dp, height = 34.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "What do these mean?") { why = !why }.semantics { contentDescription = "What do these mean?" },
+            contentAlignment = Alignment.Center,
+        ) { if (why) Icon(Icons.Filled.Close, null, Modifier.size(16.dp)) else Text("?", fontSize = 15.sp, color = c.onSurfaceVariant) }
+    }
+}
+
+/** An anchor's three "follows the transform" switches as pictures, beside [place]: which point it is. */
+@Composable
+internal fun FollowPictures(move: Boolean, scale: Boolean, rotate: Boolean, onChange: (Boolean, Boolean, Boolean) -> Unit) {
+    @Composable
+    fun one(name: String, on: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+        val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(10.dp); val ink = if (on) c.onPrimary else c.onSurfaceVariant
+        Column(
+            Modifier.padding(start = 3.dp).size(width = 42.dp, height = 38.dp).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape)
+                .clickable(onClickLabel = "Follows: $name", onClick = onClick).semantics { selected = on },
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(icon, "Follows: $name", Modifier.size(16.dp), tint = ink)
+            Text(name, fontSize = 9.5.sp, lineHeight = 11.sp, maxLines = 1, color = ink)
+        }
+    }
+    one("Move", move, Icons.Filled.OpenWith) { onChange(!move, scale, rotate) }
+    one("Scale", scale, Icons.Filled.OpenInFull) { onChange(move, !scale, rotate) }
+    one("Rotate", rotate, Icons.Filled.RotateRight) { onChange(move, scale, !rotate) }
+}
+
+/** A Drop shadow lies on the ground instead of behind the element: the button of its first group. */
+@Composable
+internal fun GroundEnd(on: Boolean, onChange: (Boolean) -> Unit) = GroupEnd(if (on) "Shadow: on the ground" else "Shadow: drop", on, { onChange(!on) }) { ink ->
+    Pic(22) {
+        scale(0.8f, 0.8f, Offset(12f, 2f)) { drawPath(starPath(), ink, style = Stroke(2f, join = StrokeJoin.Round)) }
+        drawLine(ink, Offset(3f, 21.5f), Offset(21f, 21.5f), 2f, StrokeCap.Round)
+    }
+}
+
+/** What a choice is set to, as the button of a group; a tap shows the options in the group's place ([open]). */
+@Composable
+internal fun ChoiceEnd(spec: ParamSpec, value: Float, open: Boolean, onOpen: () -> Unit) = GroupEnd("${spec.label}: ${pickedName(spec, value)}", open, onOpen) { ink ->
+    val at = Math.round(value)
+    val icon = remember(spec) { ChoiceIcons.of(spec) }?.getOrNull(at)
+    if (open) Icon(Icons.Filled.Close, null, Modifier.size(18.dp), tint = ink) else if (icon != null && at > 0) icon.draw(ink) else Box(Modifier.size(18.dp).background(ink, CircleShape))
+}
+
+private val GRAD_NAMES = listOf("Own", "Across", "Middle", "Around", "Stripes", "Wheel")
+private val RAINBOW = listOf(0xFFFF4D4D, 0xFFFFD84D, 0xFF4DFF7A, 0xFF4DD8FF, 0xFF8A5CFF, 0xFFFF4DB8, 0xFFFF4D4D).map { Color(it) }
+
+/** The gradient [kind] ([SharedFx.GRAD]) of [m] as a circle in its colors. */
+@Composable
+private fun GradientDot(m: Effect, kind: Int, size: Int) {
+    val own = Color(m.c((m.spec.colors.firstOrNull { !it.hidden } ?: SharedFx.gradColors[0]).key))
+    val from = Color(m.c("@g1")); val to = Color(m.c("@g3")); val mid = Color(m.c("@g2")).takeIf { it.alpha > 0.05f }
+    val cols = listOfNotNull(from, mid, to)
+    Canvas(Modifier.size(size.dp).clip(CircleShape).border(1.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape)) {
+        when (kind) {
+            0 -> drawRect(own)
+            1 -> drawRect(Brush.horizontalGradient(cols))
+            2 -> drawRect(Brush.radialGradient(cols, radius = this.size.width / 2))
+            3 -> drawRect(Brush.sweepGradient(cols + cols.first()))
+            4 -> drawRect(Brush.horizontalGradient(RAINBOW))
+            else -> drawRect(Brush.sweepGradient(RAINBOW))
+        }
+    }
+}
+
+/** The gradient over an effect's colors, as the button of their group. */
+@Composable
+internal fun GradientEnd(m: Effect, open: Boolean, onOpen: () -> Unit) =
+    GroupEnd("Gradient: ${SharedFx.param(SharedFx.GRAD)!!.options.getOrElse(m.i(SharedFx.GRAD)) { "" }}", open, onOpen) { ink ->
+        if (open) Icon(Icons.Filled.Close, null, Modifier.size(18.dp), tint = ink) else GradientDot(m, m.i(SharedFx.GRAD), 24)
+    }
+
+/** The gradients to pick from, in the place of the colors. */
+@Composable
+internal fun GradientPicks(m: Effect, onPick: (Int) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val names = SharedFx.param(SharedFx.GRAD)!!.options
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        GRAD_NAMES.forEachIndexed { i, short ->
+            val on = m.i(SharedFx.GRAD) == i
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (on) c.primary.copy(alpha = 0.35f) else Color.Transparent)
+                    .clickable(onClickLabel = names[i]) { onPick(i) }.semantics { selected = on; contentDescription = "Gradient: ${names[i]}" }.padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                GradientDot(m, i, 26)
+                Text(short, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Clip, softWrap = false, color = c.onSurface)
+            }
+        }
+    }
+}
+
+/** Switches between the bars and the bubbles: beside the effects' and motions' lists, to compare them. */
+@Composable
+internal fun BubbleSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val ink = if (on) c.primary else c.onSurfaceVariant
+    Box(
+        Modifier.size(30.dp).clip(CircleShape).clickable(onClickLabel = if (on) "Back to bars" else "Show bubbles") { onChange(!on) }
+            .semantics { selected = on; contentDescription = if (on) "Bubble sliders: on" else "Bubble sliders: off" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Pic {
+            drawCircle(ink, 9.5f, Offset(12f, 12f), style = Stroke(2f))
+            if (on) clipPath(Path().apply { addOval(androidx.compose.ui.geometry.Rect(2.5f, 2.5f, 21.5f, 21.5f)) }) { drawRect(ink, Offset(0f, 12f), Size(24f, 12f)) }
+            else for (y in listOf(8.5f, 12f, 15.5f)) drawLine(ink, Offset(7f, y), Offset(17f, y), 1.8f, StrokeCap.Round)
+        }
+    }
+}

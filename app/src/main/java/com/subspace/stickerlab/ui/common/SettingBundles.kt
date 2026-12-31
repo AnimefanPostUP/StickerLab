@@ -48,6 +48,18 @@ class SettingPart(
     val key: String,
     val title: String,
     val count: Int = 0,
+    // ---- with bubbles ([BubbleGroups])
+    /** Its title there, when another; it stands upright, so about ten letters. */
+    val short: String? = null,
+    val tint: androidx.compose.ui.graphics.Color? = null,
+    /** Holds nothing but bubbles, for so many places in a row: may share it with others. 0 = keeps a row of its own. */
+    val units: Float = 0f,
+    /** Without a ground and title. */
+    val bare: Boolean = false,
+    /** Its sliders stay bars (an editor of its own). */
+    val bars: Boolean = false,
+    /** The button of the whole group ([GroupEnd]). */
+    val end: (@Composable () -> Unit)? = null,
     val content: @Composable ColumnScope.() -> Unit,
 )
 
@@ -63,8 +75,9 @@ class SettingBundle(val label: String, val icon: ImageVector, val parts: List<Se
 fun SettingBundles(navKey: String, bundles: List<SettingBundle>, buttonsRight: Boolean = false, foldable: Boolean = false) {
     val shown = bundles.filter { it.parts.isNotEmpty() }
     if (shown.isEmpty()) return
+    val bubbles = SliderLook.bubbles && !foldable && !buttonsRight
     if (!LocalBundleTabs.current) {
-        shown.forEach { b -> b.parts.forEach { p -> SectionBox(p.key, p.title, p.count, content = p.content) } }
+        shown.forEach { b -> b.parts.forEach { p -> if (bubbles) SectionBox(p.key, p.title, p.count) { BubbleGroups(listOf(p)) } else SectionBox(p.key, p.title, p.count, content = p.content) } }
         return
     }
     Folds.Init()
@@ -102,9 +115,10 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>, buttonsRight: B
     Column(
         Modifier.weight(1f).padding(end = if (shown.size > 1 && buttonsRight) 4.dp else 0.dp)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), if (joined) RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp) else shape)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .padding(horizontal = if (bubbles) 4.dp else 6.dp, vertical = 4.dp),
     ) {
-        parts.forEachIndexed { n, p ->
+        if (bubbles) BubbleGroups(parts)
+        else parts.forEachIndexed { n, p ->
             // foldable: every part has its title, a tap on it folds the part (open to start with)
             val open = !foldable || Folds.isOpen("part/${p.key}", default = true)
             if (parts.size > 1 || foldable) {

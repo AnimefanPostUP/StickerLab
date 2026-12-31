@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -93,8 +97,10 @@ internal fun SideArrows(m: Effect, pick: (Effect) -> Unit) {
 @Composable
 private fun Header(name: String, picked: String, path: String?, end: @Composable () -> Unit) {
     val host = LocalPropHost.current
-    Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, fontSize = 12.sp, modifier = if (path != null && host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(path) } else Modifier)
+    Row(Modifier.fillMaxWidth().height(if (com.subspace.stickerlab.ui.common.LocalBubbles.current) 20.dp else 28.dp).padding(horizontal = 4.dp, vertical = if (com.subspace.stickerlab.ui.common.LocalBubbles.current) 0.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (with bubbles the group says it)
+        if (com.subspace.stickerlab.ui.common.LocalBubbles.current) Icon(Icons.Filled.MoreHoriz, "$name: copy, paste, link", Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).clickable(enabled = path != null && host != null) { path?.let { host?.open(it) } }.padding(2.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        else Text(name, fontSize = 12.sp, modifier = if (path != null && host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(path) } else Modifier)
         Text("  $picked", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         end()
     }

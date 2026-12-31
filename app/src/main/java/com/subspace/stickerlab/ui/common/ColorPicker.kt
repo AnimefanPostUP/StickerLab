@@ -616,6 +616,27 @@ fun HueRow(label: String, selected: Int, onChange: (Int) -> Unit, onCommit: () -
     val moved = remember { object { var from = selected; var made = selected; var hue = hsv[0] } }
     if (selected != moved.made) { moved.from = selected; moved.made = selected; moved.hue = hsv[0] }
     val h = moved.hue
+    if (LocalBubbles.current) {
+        val c = MaterialTheme.colorScheme
+        // the swatch in a piece grown onto the bubble's side
+        Row(Modifier.bubble(1.6f), verticalAlignment = Alignment.Top) {
+            Box {
+                Row(Modifier.drawBehind {
+                    val x = BUBBLE.toPx() / 2; val r = 14.dp.toPx()
+                    drawRoundRect(c.primary.copy(alpha = 0.3f), androidx.compose.ui.geometry.Offset(x, 6.dp.toPx()), androidx.compose.ui.geometry.Size(size.width - x, 44.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(r))
+                }) {
+                    BubbleSlider(
+                        label, h, 0f..360f, h, { v -> moved.hue = v; moved.made = withHue(moved.from, v); onChange(moved.made) }, onCommit, { "%.0f°".format(it) }, "%.0f°",
+                        Color.hsv(h.coerceIn(0f, 360f) % 360f, 0.85f, 0.95f), propPath, free = false, limited = true, whole = false, modifier = Modifier.width(BUBBLE), pic = BubblePic.HUE,
+                    )
+                    Box(Modifier.size(width = 32.dp, height = BUBBLE).clickable(onClickLabel = "Choose $label", onClick = onCustom), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(24.dp).clip(CircleShape).checker(selected).background(Color(selected)).border(1.5.dp, c.onSurface, CircleShape))
+                    }
+                }
+            }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             CompactSlider(

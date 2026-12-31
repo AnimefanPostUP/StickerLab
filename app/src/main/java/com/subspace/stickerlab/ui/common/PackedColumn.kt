@@ -44,7 +44,7 @@ private object PackScope : ColumnScope {
  */
 @Composable
 fun PackedColumn(modifier: Modifier = Modifier, spacing: Dp = 2.dp, content: @Composable ColumnScope.() -> Unit) {
-    val pack = LocalPackSliders.current || LocalSqueezed.current
+    val pack = LocalPackSliders.current || LocalSqueezed.current || LocalBubbles.current
     Layout(content = { PackScope.content() }, modifier = modifier) { ms, c ->
         val gap = spacing.roundToPx()
         val side = 4.dp.roundToPx()
@@ -52,9 +52,21 @@ fun PackedColumn(modifier: Modifier = Modifier, spacing: Dp = 2.dp, content: @Co
         val loose = Constraints(maxWidth = c.maxWidth, maxHeight = Constraints.Infinity)
         val rows = ArrayList<List<androidx.compose.ui.layout.Placeable>>()
         var packedAny = false
+        // how wide a bubble's place is (it stands in the middle of it)
+        val cells = java.util.IdentityHashMap<androidx.compose.ui.layout.Placeable, Int>()
         var i = 0
         while (i < ms.size) {
             val a = ms[i]
+            // bubbles: as many beside each other as fit, spread over the width
+            if (a.parentData is BubbleData && c.hasBoundedWidth) {
+                val run = ms.subList(i, ms.size).takeWhile { it.parentData is BubbleData }
+                val units = run.map { (it.parentData as BubbleData).units }
+                val split = bubbleSplit(units, c.maxWidth / 58.dp.toPx())
+                val unit = c.maxWidth / split.maxOf { r -> r.sumOf { units[it].toDouble() } }
+                split.forEach { r -> rows.add(r.map { n -> run[n].measure(Constraints(maxWidth = (unit * units[n]).toInt(), maxHeight = Constraints.Infinity)).also { cells[it] = (unit * units[n]).toInt() } }) }
+                i += run.size
+                continue
+            }
             val b = ms.getOrNull(i + 1)
             if (canPack && b != null && a.parentData === PackData && b.parentData === PackData) {
                 val w = ((c.maxWidth - side) / 2).coerceAtLeast(0)
@@ -67,13 +79,16 @@ fun PackedColumn(modifier: Modifier = Modifier, spacing: Dp = 2.dp, content: @Co
                 i++
             }
         }
-        val width = (if (packedAny) c.maxWidth else rows.maxOfOrNull { r -> r.maxOf { it.width } } ?: 0).coerceIn(c.minWidth, c.maxWidth)
+        val width = (if (packedAny || cells.isNotEmpty()) c.maxWidth else rows.maxOfOrNull { r -> r.maxOf { it.width } } ?: 0).coerceIn(c.minWidth, c.maxWidth)
         val heights = rows.map { r -> r.maxOf { it.height } }
         val height = (heights.sum() + gap * (rows.size - 1).coerceAtLeast(0)).coerceIn(c.minHeight, c.maxHeight)
         layout(width, height) {
             var y = 0
             rows.forEachIndexed { n, r ->
-                if (r.size == 2) {
+                if (r[0] in cells) {
+                    var x = 0
+                    r.forEach { p -> val w = cells.getValue(p); p.placeRelative(x + (w - p.width) / 2, y); x += w }
+                } else if (r.size == 2) {
                     r[0].placeRelative(0, y)
                     r[1].placeRelative(r[0].width + side, y)
                 } else r[0].placeRelative(0, y)
@@ -81,4 +96,18 @@ fun PackedColumn(modifier: Modifier = Modifier, spacing: Dp = 2.dp, content: @Co
             }
         }
     }
+}
+
+/** Which of the bubbles [units] stand in which row of [most] units: as few rows as there can be, about equally full. */
+internal fun bubbleSplit(units: List<Float>, most: Float): List<List<Int>> {
+    fun fill(cap: Float): List<List<Int>> {
+        val rows = ArrayList<ArrayList<Int>>(); var sum = 0f
+        units.forEachIndexed { i, u -> if (rows.isEmpty() || sum + u > cap + 0.01f) { rows.add(arrayListOf(i)); sum = u } else { rows.last().add(i); sum += u } }
+        return rows
+    }
+    val best = fill(most)
+    if (best.size <= 1) return best
+    var cap = units.sum() / best.size
+    while (cap < most) { fill(cap).let { if (it.size == best.size) return it }; cap += 0.2f }
+    return best
 }
