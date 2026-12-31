@@ -308,7 +308,7 @@ internal fun BubbleSlider(
                     (if (s == Strip.PINNED) 0f else lift).let { up -> remember(up) { AbovePlace(up.toInt()) } }, onDismissRequest = { if (strip == Strip.PINNED) strip = null },
                     properties = PopupProperties(focusable = s == Strip.PINNED),
                 ) {
-                    ValueStrip(label, value, text(value), inDisc(text(range.start)), inDisc(text(range.endInclusive)), t, zero, if (span > 0f) ((default - range.start) / span).coerceIn(0f, 1f) else 0f, step, range, accent, s, BoxKind.of(pic) == BoxKind.TIME, down) {
+                    ValueStrip(label, value, text(value), inDisc(text(range.start)), inDisc(text(range.endInclusive)), t, propPath, zero, if (span > 0f) ((default - range.start) / span).coerceIn(0f, 1f) else 0f, step, range, accent, s, BoxKind.of(pic) == BoxKind.TIME, down) {
                         fun bump(n: Int) { change((Math.round((value / step).toDouble()) * step.toDouble() + n * step).toFloat().let { if (limited) it.coerceIn(minOf(range.start, value), maxOf(range.endInclusive, value)) else it }); commit() }
                         StripButton(Icons.Filled.Remove, "One step less") { bump(-1) }
                         StripButton(Icons.Filled.Add, "One step more") { bump(1) }
@@ -333,7 +333,7 @@ internal fun BubbleSlider(
                 .padding(vertical = 1.dp),
         )
     }
-    if (typing) NumberEntryDialog(label, value, recommended = range) { v -> typing = false; if (v != null) { change(v); commit() } }
+    if (typing) NumberEntryDialog(label, value, recommended = range, propPath = propPath) { v -> typing = false; if (v != null) { change(v); commit() } }
 }
 
 /** A bubble's picture is so large. */
@@ -354,7 +354,7 @@ private fun StripButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 /** What shows over a bubble while it is held: the number large, a ruler for the fine way and under it a rail over the whole range with its limits [low] and [high] at the ends (the one in use lit); opened by its name: [buttons] too. */
 @Composable
 private fun ValueStrip(
-    label: String, value: Float, text: String, low: String, high: String, t: Float, zero: Float, defaultT: Float, step: Float, range: ClosedFloatingPointRange<Float>,
+    label: String, value: Float, text: String, low: String, high: String, t: Float, path: String?, zero: Float, defaultT: Float, step: Float, range: ClosedFloatingPointRange<Float>,
     accent: Color, kind: Strip, turnsBack: Boolean, down: Boolean, buttons: @Composable () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(14.dp)
@@ -399,6 +399,7 @@ private fun ValueStrip(
         if (range.start < 0f && turnsBack) Text("Below 0: the other way round", Modifier.padding(top = 4.dp), fontSize = 11.sp, lineHeight = 13.sp, color = if (value < 0f) accent else c.onSurfaceVariant)
         if (down) Text("Counted from the top: ${low.trim()} is the highest", Modifier.padding(top = 4.dp), fontSize = 11.sp, lineHeight = 13.sp, color = c.onSurfaceVariant)
         if (kind == Strip.PINNED) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) { buttons() }
+        if (kind == Strip.PINNED) ClipRow(path, Modifier.padding(top = 5.dp)) {}
     }
 }
 

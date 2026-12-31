@@ -78,7 +78,14 @@ class BubbleSliderTest : RealEditor() {
         inMenu { find("One step more"); strip("strip"); click("One step more") }
         assertEquals("0.51", state("Darkness"))
         inMenu { click("Reset Darkness") }; assertEquals("0.50", state("Darkness"))
+        // copied there, pasted and linked on another one: by its name, or held
+        inMenu { click("Copy this value"); idle(5); strip("clip") }
         // (its strip goes)
+        inMenu { root.dispatchKeyEvent(android.view.KeyEvent(0, android.view.KeyEvent.KEYCODE_BACK)); root.dispatchKeyEvent(android.view.KeyEvent(1, android.view.KeyEvent.KEYCODE_BACK)) }; idle(10)
+        click("Blur", 1); idle(10); root.draw(android.graphics.Canvas(sheet)); idle(10)
+        inMenu { click("Paste 0.5"); idle(5) }; assertEquals("0.50", state("Blur"))
+        inMenu { click("Link to the copied value"); idle(5); find("Unlink"); strip("clip2") }; assertEquals(1, links())
+        inMenu { click("Unlink"); idle(5) }; assertEquals(0, links())
         inMenu { root.dispatchKeyEvent(android.view.KeyEvent(0, android.view.KeyEvent.KEYCODE_BACK)); root.dispatchKeyEvent(android.view.KeyEvent(1, android.view.KeyEvent.KEYCODE_BACK)) }; idle(10)
         // up: 200 dp are the whole range (here 2 px a dp)
         drag(at.x, at.y, 0f, -80f, 150)
@@ -111,6 +118,12 @@ class BubbleSliderTest : RealEditor() {
         assertTrue("${find("Darkness").boundsInRoot.center.y} of $y", find("Darkness").boundsInRoot.center.y < y - 30f); assertEquals("0.50", state("Darkness"))
         prefs.update { it.copy(panelHeightDp = 1200) }; idle(20)
         tabs()
+    }
+
+    private fun links(): Int {
+        var c = root.findViewById<android.view.View>(android.R.id.content).context
+        while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
+        return androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java].ui.value.doc.links.size
     }
 
     private fun tabs() {

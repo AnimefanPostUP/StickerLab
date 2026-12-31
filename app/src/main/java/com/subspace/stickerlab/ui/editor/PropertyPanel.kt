@@ -87,7 +87,7 @@ fun slotFor(path: String): ClipKind? = when (Props.type(path)) {
 }
 
 /** Short text of what an entry holds. */
-private fun preview(e: ClipEntry): String = when (e.kind) {
+internal fun preview(e: ClipEntry): String = when (e.kind) {
     ClipKind.NUMBER -> "%.3f".format(e.number).trimEnd('0').trimEnd('.')
     ClipKind.COLOR -> "#%08X".format(e.color)
     ClipKind.TEXT -> "\"${e.text.take(24)}\""

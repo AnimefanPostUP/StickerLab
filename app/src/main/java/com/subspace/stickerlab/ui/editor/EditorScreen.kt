@@ -527,6 +527,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             override fun range(path: String) = doc.ranges.lastOrNull { it.path == path }?.let { minOf(it.min, it.max)..maxOf(it.max, it.min + 1e-3f) }
             override fun step(path: String) = doc.stepOf(path)?.takeIf { com.subspace.stickerlab.data.Variables.boundTo(doc, path) == null }
             override fun extras(path: String) = menuExtras(doc, path, vm)
+            override fun clip(path: String): com.subspace.stickerlab.ui.common.ValueClip? {
+                val slot = slotFor(path)?.takeIf { Props.exists(doc, path) } ?: return null
+                val last = slots[slot]?.firstOrNull(); val from = Links.into(doc, path)
+                val can = last != null && last.sourcePath.isNotEmpty() && last.sourcePath != path && Props.exists(doc, last.sourcePath) && Links.compatible(last.sourcePath, path)
+                return com.subspace.stickerlab.ui.common.ValueClip(
+                    last?.let { preview(it) }, { vm.copy(path) }, { last?.let { vm.paste(it, path) } }, if (can) ({ vm.linkFrom(last!!, path) }) else null, from?.let { l -> { vm.removeLink(l.id) } },
+                )
+            }
             override fun free(path: String) = path in doc.freeSlides || com.subspace.stickerlab.data.Variables.boundTo(doc, path)?.free == true
         }
     }

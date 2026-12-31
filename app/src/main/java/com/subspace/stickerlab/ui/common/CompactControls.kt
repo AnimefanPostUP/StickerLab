@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.HorizontalDivider
@@ -37,6 +40,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.runtime.getValue
@@ -387,7 +392,37 @@ interface PropHost {
     fun step(path: String): Float? = null
     /** What more shows with the slider of [path] in the menus (property panel › the boxes' yellow icons); null = only the slider. */
     fun extras(path: String): MenuExtras? = null
+    /** What can be copied, pasted and linked at [path] right now; null = nothing. */
+    fun clip(path: String): ValueClip? = null
 }
+
+/** Copying, pasting and linking one value: [pasted] is what was copied last (null = nothing yet), [link] null = it can't be linked to that; [unlink] set = it follows another value now. */
+class ValueClip(val pasted: String?, val copy: () -> Unit, val paste: () -> Unit, val link: (() -> Unit)?, val unlink: (() -> Unit)?)
+
+/** Copy, Paste and Link for the value at [path], in the menus that open over it; [onDone]: something else is set there now. */
+@Composable
+internal fun ClipRow(path: String?, modifier: Modifier = Modifier, onDone: () -> Unit) {
+    val clip = path?.let { LocalPropHost.current?.clip(it) } ?: return
+    val c = MaterialTheme.colorScheme
+    @Composable
+    fun androidx.compose.foundation.layout.RowScope.one(icon: ImageVector, text: String, says: String, on: Boolean, tint: Color, act: () -> Unit) = Row(
+        Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceContainerHighest).clickable(enabled = on, onClickLabel = says, onClick = act)
+            .semantics(mergeDescendants = true) { contentDescription = says }.alpha(if (on) 1f else 0.38f).padding(horizontal = 6.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(16.dp), tint = tint)
+        Text(text, Modifier.padding(start = 5.dp), fontSize = 12.sp, maxLines = 1, softWrap = false, color = c.onSurface)
+    }
+    Row(modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp)) {
+        one(androidx.compose.material.icons.Icons.Filled.ContentCopy, "Copy", "Copy this value", true, CLIP_TINT) { clip.copy() }
+        one(androidx.compose.material.icons.Icons.Filled.ContentPaste, "Paste", "Paste" + (clip.pasted?.let { " $it" } ?: ""), clip.pasted != null, CLIP_TINT) { clip.paste(); onDone() }
+        if (clip.unlink != null) one(androidx.compose.material.icons.Icons.Filled.LinkOff, "Unlink", "Unlink: a value of its own again", true, CLIP_LINK) { clip.unlink.invoke(); onDone() }
+        else one(androidx.compose.material.icons.Icons.Filled.Link, "Link", "Link to the copied value: follows it", clip.link != null, CLIP_LINK) { clip.link?.invoke(); onDone() }
+    }
+}
+
+private val CLIP_TINT = Color(0xFF60A5FA)
+private val CLIP_LINK = Color(0xFF5CC07C)
 
 /** In the menus: whether the value has its [slider] there, and the [rows] under it. */
 class MenuExtras(val slider: Boolean, val rows: (@Composable () -> Unit)?)
@@ -668,7 +703,7 @@ private fun SliderBar(
             )
         }
     }
-    if (typing) NumberEntryDialog(label, value, recommended = range) { v ->
+    if (typing) NumberEntryDialog(label, value, recommended = range, propPath = propPath) { v ->
         typing = false
         if (v != null) { if (!enabled) onToggle?.invoke(true); onChange(v); onCommit() }
     }
@@ -718,7 +753,7 @@ fun MiniSlider(
             )
         }
     }
-    if (typing) NumberEntryDialog(label, value, recommended = range) { v ->
+    if (typing) NumberEntryDialog(label, value, recommended = range, propPath = propPath) { v ->
         typing = false
         if (v != null) { onChange(v); onCommit() }
     }
@@ -729,7 +764,7 @@ fun MiniSlider(
  * the keyboard's Done gives it ([onDone] null = cancelled).
  */
 @Composable
-fun NumberEntryDialog(label: String, value: Float, recommended: ClosedFloatingPointRange<Float>? = null, onDone: (Float?) -> Unit) {
+fun NumberEntryDialog(label: String, value: Float, recommended: ClosedFloatingPointRange<Float>? = null, propPath: String? = null, onDone: (Float?) -> Unit) {
     val start = remember { if (value == Math.round(value).toFloat()) Math.round(value).toString() else "%.4f".format(java.util.Locale.ROOT, value).trimEnd('0').trimEnd('.') }
     var text by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(start, androidx.compose.ui.text.TextRange(0, start.length))) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -757,6 +792,7 @@ fun NumberEntryDialog(label: String, value: Float, recommended: ClosedFloatingPo
                         fontSize = 11.sp, color = if (out) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                ClipRow(propPath, Modifier.padding(top = 10.dp)) { onDone(null) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
                     androidx.compose.material3.TextButton(onClick = { onDone(null) }) { Text("Cancel") }
                     androidx.compose.material3.TextButton(onClick = { done() }) { Text("OK") }

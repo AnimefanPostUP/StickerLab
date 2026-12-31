@@ -237,5 +237,5 @@ internal fun ClipSlider(label: String, value: Float, clip: Clip, path: String?, 
             Text(withOutput(path, value) { "%.2f loop".format(it) }, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, color = LIMIT_LOW)
         }
     }
-    if (typing) NumberEntryDialog(label, value, recommended = 0f..1f) { v -> typing = false; if (v != null) { change(wrapped(v)); commit() } }
+    if (typing) NumberEntryDialog(label, value, recommended = 0f..1f, propPath = path) { v -> typing = false; if (v != null) { change(wrapped(v)); commit() } }
 }
