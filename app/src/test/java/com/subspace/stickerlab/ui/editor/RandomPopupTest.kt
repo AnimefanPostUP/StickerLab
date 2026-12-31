@@ -59,6 +59,31 @@ class RandomPopupTest : RealEditor() {
         val hi = dr().hi; click("Lowest field"); click("Min lower by 0.1"); assertEquals(random.lo - 0.1f, dr().lo, 1e-4f); assertEquals(hi, dr().hi, 0f)
     }
 
+    /** A value's curve shown in the menu: over the whole width, what adds and deletes joints under it. */
+    @Test @org.robolectric.annotation.Config(qualifiers = "w411dp-h891dp-port-night-mdpi") fun curveInTheMenu() {
+        val path = com.subspace.stickerlab.data.Props.particle("p", "count")
+        val curve = com.subspace.stickerlab.data.ValueDriver(path = path, points = listOf(com.subspace.stickerlab.data.CurvePoint(0.1f, 0.2f)), mode = DriveMode.MULTIPLY)
+        open(com.subspace.stickerlab.data.AnimDoc(
+            elements = listOf(com.subspace.stickerlab.data.Element(id = "p", kind = ElementKind.PARTICLES, name = "Dust")),
+            drivers = listOf(curve), menuParts = mapOf(path to listOf(com.subspace.stickerlab.data.MenuParts.SLIDER, com.subspace.stickerlab.data.MenuParts.LINE)),
+        ))
+        var c = root.findViewById<android.view.View>(android.R.id.content).context
+        while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
+        val vm = androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java]
+        vm.select("p"); prefs.update { it.copy(panelHeightDp = 560) }; idle(20)
+        find("Element").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }; click("Emission"); idle(20)
+        shot("menu-curve.png")
+        fun points() = vm.ui.value.doc.drivers.first { it.path == path }.points
+        val joint = find("Joint").boundsInRoot; val trash = find("Trash").boundsInRoot
+        // side by side, on one line
+        assertEquals(joint.center.y, trash.center.y, 2f); assertTrue(trash.left > joint.right)
+        // one out of the box onto the graph above it; then picked, and away with the trash
+        drag(joint.center.x, joint.center.y, 60f, -90f); idle(10); assertEquals(2, points().size); shot("menu-curve2.png")
+        find("Trash").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }; idle(10); assertEquals(curve.points, points())
+        // one put onto the graph and dragged down onto the trash
+        drag(trash.center.x, trash.center.y - 90f, 0f, 90f); idle(10); assertEquals(curve.points, points())
+    }
+
     @Test fun modesOfAParticleSetting() {
         val el = com.subspace.stickerlab.data.Element(id = "p", kind = ElementKind.PARTICLES)
         assertTrue(ParticleSpecs.randomField(ParticleSpecs.setRandom(el, "opacity", true), "opacity") != null)
