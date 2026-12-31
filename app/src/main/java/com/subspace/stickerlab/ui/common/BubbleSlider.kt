@@ -132,7 +132,7 @@ internal fun bubbleFine(now: Boolean?, fast: Float, slow: Float): Boolean = when
 internal fun inDisc(text: String): String = text.replace(Regex("(?<=\\d) (loops?|frames?|px|dp|s|x)\\b"), "").replace(" (", "\n(")
 
 /** So long a finger rests on a box before the box follows it. */
-internal const val SLIDE_WAIT_MS = 110L
+internal const val SLIDE_WAIT_MS = 66L
 
 /** A touch of [ms] over [dp] is a swipe that went over a box, not a change of its value. */
 internal fun isFlick(ms: Long, dp: Float): Boolean = ms < 280 && dp < 90f
