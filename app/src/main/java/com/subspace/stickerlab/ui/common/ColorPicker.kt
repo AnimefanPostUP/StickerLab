@@ -619,15 +619,15 @@ fun HueRow(label: String, selected: Int, onChange: (Int) -> Unit, onCommit: () -
     if (LocalBubbles.current) {
         val c = MaterialTheme.colorScheme
         // the color itself as a button grown onto the box's side
-        Row(Modifier.bubble(1.75f), verticalAlignment = Alignment.Top) {
+        Row(Modifier.bubble(1.55f), verticalAlignment = Alignment.Top) {
             Box {
                 Row {
                     BubbleSlider(
                         label, h, 0f..360f, h, { v -> moved.hue = v; moved.made = withHue(moved.from, v); onChange(moved.made) }, onCommit, { "%.0f°".format(it) }, "%.0f°",
-                        Color.hsv(h.coerceIn(0f, 360f) % 360f, 0.85f, 0.95f), propPath, free = false, limited = true, whole = false, modifier = Modifier.width(BUBBLE), pic = BubblePic.HUE,
+                        Color.hsv(h.coerceIn(0f, 360f) % 360f, 0.85f, 0.95f), propPath, free = false, limited = true, whole = false, modifier = Modifier.width(BUBBLE - 2.dp), pic = BubblePic.HUE,
                     )
                     Box(
-                        Modifier.padding(vertical = 5.dp).size(width = 30.dp, height = BUBBLE - 10.dp).clip(RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp)).checker(selected).background(Color(selected))
+                        Modifier.padding(vertical = 4.dp).size(width = 19.dp, height = BUBBLE - 8.dp).clip(RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)).checker(selected).background(Color(selected))
                             .clickable(onClickLabel = "Choose $label", onClick = onCustom),
                     )
                 }

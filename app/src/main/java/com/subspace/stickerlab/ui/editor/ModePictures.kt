@@ -124,7 +124,7 @@ internal fun ModePop(p: ParamSpec, m: Effect, vm: EditorViewModel, path: String?
     androidx.compose.runtime.LaunchedEffect(pics, at, open) {
         for (i in listOf(at) + if (open) shown else emptyList()) if (i !in pics) vm.modeThumb(ModePictures.whole(m, p.key, i), whole = true)?.let { pics[i] = it }
     }
-    Column(Modifier.side(92), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.side(84), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(com.subspace.stickerlab.ui.common.boxGround(kind)).clickable(onClickLabel = "Choose ${p.label}") { open = true }
                 .semantics(mergeDescendants = true) { contentDescription = "${p.label}: ${p.options.getOrElse(at) { "" }}" },
@@ -135,7 +135,7 @@ internal fun ModePop(p: ParamSpec, m: Effect, vm: EditorViewModel, path: String?
             Text("$name ▾", Modifier.padding(horizontal = 1.dp, vertical = 2.dp), fontSize = com.subspace.stickerlab.ui.common.wordSize(name), lineHeight = 10.sp, letterSpacing = 0.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium, color = c.onSurface)
         }
         Text(
-            p.label, Modifier.clip(RoundedCornerShape(5.dp)).then(if (host != null && path != null) Modifier.clickable { host.open(path) } else Modifier).padding(top = 3.dp, bottom = 1.dp),
+            p.label, Modifier.clip(RoundedCornerShape(5.dp)).then(if (host != null && path != null) Modifier.clickable { host.open(path) } else Modifier).padding(top = 1.dp, bottom = 1.dp),
             fontSize = com.subspace.stickerlab.ui.common.wordSize(p.label), lineHeight = 10.sp, letterSpacing = 0.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, color = c.onSurfaceVariant,
         )
         com.subspace.stickerlab.ui.common.PictureMenu(

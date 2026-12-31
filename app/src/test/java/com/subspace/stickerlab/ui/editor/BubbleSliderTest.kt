@@ -165,9 +165,9 @@ val all = com.subspace.stickerlab.ui.common.ALL
         assertEquals(listOf(listOf(0, 1), listOf(2), listOf(3)), rows(listOf(50, 150, all, 200), listOf(4000, 13000, 9000, 60000)))
         // boxes, tiles and low rows on the grid: nothing slid up and down where the tiles are, a timeline beside a single box
         fun grid(n: Int, sides: List<Int>, slim: Boolean, width: Float) = com.subspace.stickerlab.ui.common.gridPlan(List(n) { 1f }, sides, if (slim) listOf(com.subspace.stickerlab.ui.common.SlimData(130, 72)) else emptyList(), width)
-        grid(1, emptyList(), true, 270f).let { assertTrue(it.beside >= 130f && it.boxes >= 45f) }; grid(8, emptyList(), true, 270f).let { assertEquals(0f, it.beside, 0f) }
-        grid(5, listOf(54, 54), false, 270f).let { p -> assertEquals(2, p.rows.size); assertEquals(1, p.lanes.size); assertEquals(222f, p.boxes, 0.1f) }
-        grid(2, List(4) { 54 }, false, 270f).let { p -> assertEquals(2, p.lanes.size); assertEquals((0..3).toList(), p.lanes.flatten().sorted()) }
+        grid(1, emptyList(), true, 270f).let { assertTrue(it.beside >= 130f && it.boxes >= 42f) }; grid(8, emptyList(), true, 250f).let { assertEquals(0f, it.beside, 0f) }
+        grid(5, listOf(54, 54), false, 250f).let { p -> assertEquals(2, p.rows.size); assertEquals(1, p.lanes.size); assertEquals(208f, p.boxes, 0.1f) }
+        grid(2, List(4) { 54 }, false, 250f).let { p -> assertEquals(2, p.lanes.size); assertEquals((0..3).toList(), p.lanes.flatten().sorted()) }
         val kind = com.subspace.stickerlab.ui.common.BoxKind.Companion
         // waves that also run the other way are not how high they are
         assertEquals(listOf(BubblePic.CYCLES, BubblePic.WAVE), listOf(true, false).map { com.subspace.stickerlab.ui.common.boxPic("Waves", "", it, it) })

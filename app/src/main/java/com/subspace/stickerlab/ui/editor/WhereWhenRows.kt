@@ -122,18 +122,18 @@ private fun PickBubble(
     var open by remember { mutableStateOf(false) }
     val says = "$title: ${full.getOrElse(at) { "" }}"
     Column(
-        Modifier.side(76).clip(RoundedCornerShape(10.dp))
+        Modifier.side(62).clip(RoundedCornerShape(10.dp))
             .combinedClickable(onClickLabel = "Choose", onLongClickLabel = "Property panel", onLongClick = { if (path != null) host?.open(path) }) { open = true }
             .semantics(mergeDescendants = true) { contentDescription = says },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Canvas(
             Modifier.fillMaxWidth().padding(horizontal = 1.dp).height(BUBBLE).clip(BOX_SHAPE).background(com.subspace.stickerlab.ui.common.boxGround(tint))
-                .padding(5.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+                .padding(4.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
         ) { draw(at, if (at != 0) tint else c.onSurfaceVariant, c.outlineVariant) }
         Text(
             names.getOrElse(at) { "" } + " ▾", fontSize = 9.5.sp, lineHeight = 11.5.sp, maxLines = 1, fontWeight = if (at != 0) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (at != 0) tint else c.onSurfaceVariant, modifier = Modifier.padding(vertical = 3.dp),
+            color = if (at != 0) tint else c.onSurfaceVariant, modifier = Modifier.padding(vertical = 1.dp),
         )
         PictureMenu(open, { open = false }, names, at, says, columns = perRow, closeButton = true, draw = { i ->
             // (a layer of its own: the pictures cut parts out of each other)

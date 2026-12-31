@@ -79,9 +79,9 @@ internal fun WindowSlider(
     var held by remember { mutableIntStateOf(-1) }
     var typing by remember { mutableStateOf<Int?>(null) }
     val pad = 9.dp
-    Column(Modifier.slim(170, 68).fillMaxWidth().padding(horizontal = 2.dp)) {
+    Column(Modifier.slim(170, 58).fillMaxWidth().padding(horizontal = 2.dp)) {
         Canvas(
-            Modifier.fillMaxWidth().height(48.dp).clip(BOX_SHAPE).background(if (held >= 0) BoxKind.TIME.color.copy(alpha = 0.1f) else Color.Transparent)
+            Modifier.fillMaxWidth().height(38.dp).clip(BOX_SHAPE).background(if (held >= 0) BoxKind.TIME.color.copy(alpha = 0.1f) else Color.Transparent)
                 .semantics { contentDescription = label; stateDescription = "%.2f – %.2f".format(start, end) }
                 .pointerInput(wraps, least) {
                     var lastTap = -1000L
@@ -129,7 +129,7 @@ internal fun WindowSlider(
                 val col = if (n == 0) LIMIT_LOW else LIMIT_HIGH; val w = (if (held == n || held == 2) 4 else 3).dp.toPx()
                 drawLine(col, Offset(x(at), 3.dp.toPx()), Offset(x(at), size.height - 3.dp.toPx()), w, StrokeCap.Round)
                 // the grip: at the top for the start, at the bottom for the end, so both show on one spot
-                val g = Size(11.dp.toPx(), 14.dp.toPx())
+                val g = Size(9.dp.toPx(), 11.dp.toPx())
                 drawRoundRect(col, Offset(x(at) - g.width / 2, if (n == 0) 3.dp.toPx() else size.height - 3.dp.toPx() - g.height), g, CornerRadius(4.dp.toPx()))
             }
         }
@@ -174,9 +174,9 @@ internal fun ClipSlider(label: String, value: Float, clip: Clip, path: String?, 
     val c = MaterialTheme.colorScheme; val host = LocalPropHost.current
     val now by rememberUpdatedState(value); val change by rememberUpdatedState(onChange); val commit by rememberUpdatedState(onCommit)
     var held by remember { mutableStateOf(false) }; var typing by remember { mutableStateOf(false) }
-    Column(Modifier.slim(130, 52).fillMaxWidth().padding(horizontal = 2.dp)) {
+    Column(Modifier.slim(130, 46).fillMaxWidth().padding(horizontal = 2.dp)) {
         Canvas(
-            Modifier.fillMaxWidth().height(34.dp).clip(BOX_SHAPE).background(if (held) BoxKind.TIME.color.copy(alpha = 0.1f) else Color.Transparent)
+            Modifier.fillMaxWidth().height(28.dp).clip(BOX_SHAPE).background(if (held) BoxKind.TIME.color.copy(alpha = 0.1f) else Color.Transparent)
                 .semantics { contentDescription = label; stateDescription = "%.2f loop".format(value) }
                 .pointerInput(Unit) {
                     var lastTap = -1000L

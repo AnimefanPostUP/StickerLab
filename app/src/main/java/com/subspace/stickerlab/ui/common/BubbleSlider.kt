@@ -140,7 +140,7 @@ internal fun isFlick(ms: Long, dp: Float): Boolean = ms < 280 && dp < 90f
 private enum class Strip { FAST, FINE, PINNED }
 
 /** The shape of a box that is a slider, and of what stands beside such boxes. */
-internal val BOX_SHAPE = RoundedCornerShape(10.dp)
+internal val BOX_SHAPE = RoundedCornerShape(8.dp)
 
 /** The ground of such a box: dark, with some of its [accent] in it. */
 @Composable
@@ -209,7 +209,7 @@ internal fun BubbleSlider(
     }
     Column(modifier.zIndex(if (held) 1f else 0f), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.widthIn(max = 110.dp).fillMaxWidth().padding(horizontal = 1.dp).height(BUBBLE).semantics {
+            Modifier.widthIn(max = 76.dp).fillMaxWidth().padding(horizontal = 1.dp).height(BUBBLE).semantics {
                 contentDescription = label; stateDescription = shown
                 progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(minOf(range.start, value), maxOf(range.endInclusive, value)), range)
                 setProgress { v -> change(v.coerceIn(rangeNow)); commit(); true }
@@ -294,10 +294,10 @@ internal fun BubbleSlider(
                     drawText(z, topLeft = Offset(size.width - z.size.width - 3.dp.toPx(), size.height * (1f - zeroHigh) - z.size.height))
                 }
                 // the picture above, the number below it: as large as the box lets it (what a curve makes of it under it)
-                val m = measurer.measure(inDisc(shown), androidx.compose.ui.text.TextStyle(color = numberColor, fontSize = 13.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center))
-                val low = size.height - 3.dp.toPx(); val room = (if (m.lineCount > 1) 24.dp else 17.dp).toPx()
+                val m = measurer.measure(inDisc(shown), androidx.compose.ui.text.TextStyle(color = numberColor, fontSize = 11.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center))
+                val low = size.height - 2.dp.toPx(); val room = (if (m.lineCount > 1) 20.dp else 14.dp).toPx()
                 inset(0f, 2.dp.toPx(), 0f, size.height - low + room - 2.dp.toPx()) { drawBubble(pic, look, c.onSurface, ink, c.surfaceContainerLowest) }
-                val fit = minOf(1f, (size.width - 6.dp.toPx()) / m.size.width, room / m.size.height)
+                val fit = minOf(1f, (size.width - 4.dp.toPx()) / m.size.width, room / m.size.height)
                 drawContext.canvas.save()
                 drawContext.transform.translate(size.width / 2, low - room / 2); drawContext.transform.scale(fit, fit, Offset.Zero)
                 drawText(m, topLeft = Offset(-m.size.width / 2f, -m.size.height / 2f), shadow = androidx.compose.ui.graphics.Shadow(c.surfaceContainerLowest, Offset.Zero, 6f))
@@ -325,22 +325,22 @@ internal fun BubbleSlider(
         val name = remember(label) { bubbleName(label) }
         Text(
             // (long words: smaller, instead of broken)
-            name + marks, fontSize = name.split(' ').maxOf { it.length }.let { if (it > 10) 7.5.sp else if (it > 9) 8.sp else if (it > 7) 9.sp else 10.sp }, lineHeight = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            name + marks, fontSize = name.split(' ').maxOf { it.length }.let { if (it > 10) 7.5.sp else if (it > 9) 8.sp else if (it > 7) 9.sp else 10.sp }, lineHeight = 11.sp, letterSpacing = 0.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             fontWeight = if (value != default) FontWeight.SemiBold else FontWeight.Medium,
             color = if (isLinked) c.tertiary else if (value != default) lerp(accent, c.onSurface, 0.25f) else c.onSurfaceVariant,
             modifier = Modifier.clip(RoundedCornerShape(6.dp))
                 .combinedClickable(onClickLabel = "Steps, reset and more", onLongClickLabel = "Type a number", onLongClick = { typing = true }) { strip = Strip.PINNED }
-                .padding(horizontal = 1.dp, vertical = 3.dp),
+                .padding(vertical = 1.dp),
         )
     }
     if (typing) NumberEntryDialog(label, value, recommended = range) { v -> typing = false; if (v != null) { change(v); commit() } }
 }
 
 /** A bubble's picture is so large. */
-internal val BUBBLE = 62.dp
+internal val BUBBLE = 48.dp
 
 /** The least width of a box with its room. */
-internal val BUBBLE_ROOM = 45.dp
+internal val BUBBLE_ROOM = 42.dp
 
 @Composable
 private fun StripButton(icon: ImageVector, label: String, onClick: () -> Unit) {

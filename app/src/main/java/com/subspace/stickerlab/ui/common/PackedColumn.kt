@@ -36,7 +36,7 @@ private object PackModifier : ParentDataModifier {
 }
 
 /** The width of the cells what is only tapped has in the grid ([side]). */
-internal val SIDE_ROOM = 48.dp
+internal val SIDE_ROOM = 42.dp
 
 /** What stands in the right part of the grid: about [high] dp high there. */
 internal class SideData(val high: Int)
@@ -82,7 +82,7 @@ fun PackedColumn(modifier: Modifier = Modifier, spacing: Dp = 2.dp, content: @Co
 internal const val ALL = 100_000
 
 /** About the height of a row of boxes with their names, in dp. */
-private const val ROW_HIGH = 88
+private const val ROW_HIGH = 70
 
 /** How a stretch of boxes [units] wide, tiles [sides] high and low rows [slims] (least width, height) stands in a width, all in dp. */
 internal class GridPlan(
@@ -98,7 +98,7 @@ internal class GridPlan(
 )
 
 /** The plan that needs the least height; boxes go to the left, what is only tapped or slid sideways to the right of them. */
-internal fun gridPlan(units: List<Float>, sides: List<Int>, slims: List<SlimData>, width: Float, room: Float = 45f, side: Float = 48f, gap: Float = 3f): GridPlan {
+internal fun gridPlan(units: List<Float>, sides: List<Int>, slims: List<SlimData>, width: Float, room: Float = 42f, side: Float = 42f, gap: Float = 3f): GridPlan {
     val low = slims.maxOfOrNull { it.least }?.toFloat() ?: 0f; val slimHigh = slims.sumOf { it.high } + gap * (slims.size - 1).coerceAtLeast(0)
     var best: GridPlan? = null
     fun offer(p: GridPlan) { if (best.let { it == null || p.high < it.high - 1f }) best = p }

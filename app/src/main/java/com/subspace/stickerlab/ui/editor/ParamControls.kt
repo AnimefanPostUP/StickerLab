@@ -276,7 +276,7 @@ fun AnchorRow(
         AnchorMode.CUSTOM -> "Own point"
     }
     val bubbles = com.subspace.stickerlab.ui.common.LocalBubbles.current
-    Row(Modifier.slim(if (ref.mode == AnchorMode.NAMED) 130 else 230, 44).fillMaxWidth().height(if (bubbles) 44.dp else 34.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.slim(if (ref.mode == AnchorMode.NAMED) 130 else 230, 36).fillMaxWidth().height(if (bubbles) 36.dp else 34.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!bubbles) Icon(
             Icons.Filled.PushPin, null, Modifier.size(15.dp),
             tint = if (ref.mode == AnchorMode.DEFAULT) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,

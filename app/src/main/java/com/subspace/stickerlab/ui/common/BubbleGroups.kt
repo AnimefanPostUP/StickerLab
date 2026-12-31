@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** So much of the right side of the settings is never slid up and down: a finger there scrolls. */
-private val CALM = 44.dp
+private val CALM = 38.dp
 
 /** Which groups stand in a row and how wide the inside of each is ([BubbleGroups]). */
 internal class GroupRow(val from: Int, val wide: List<Int>)
@@ -113,17 +113,17 @@ internal fun BubbleGroups(parts: List<SettingPart>) {
         },
         modifier = Modifier.fillMaxWidth(),
     ) { ms, cs ->
-        val gap = 3.dp.roundToPx()
+        val gap = 2.dp.roundToPx()
         val alone = parts.size == 1
         val slim = 8.dp.roundToPx()
-        val ends = parts.map { if (it.end != null) 40.dp.roundToPx() else 0 }
+        val ends = parts.map { if (it.end != null) 28.dp.roundToPx() else 0 }
         val body = { i: Int -> ms[i * 4 + 2] }
         val around = parts.mapIndexed { i, p -> if (p.bare) 0 else ends[i] + if (alone) 0 else slim }
         // (more room at the title of what ends a row, where a box would be there otherwise)
         fun strip(i: Int, wide: Int): Int = if (parts[i].bare) 0 else (CALM.roundToPx() - around[i] - body(i).minIntrinsicWidth(wide)).coerceAtLeast(0)
         val rows = groupRows(
-            parts.mapIndexed { i, p -> if (p.bare || p.bars) ALL else body(i).maxIntrinsicWidth(Constraints.Infinity) }, around, cs.maxWidth, gap, 8.dp.roundToPx(),
-            { i, w -> maxOf(body(i).minIntrinsicHeight(w), 40.dp.roundToPx()) }, ::strip,
+            parts.mapIndexed { i, p -> if (p.bars) ALL else body(i).maxIntrinsicWidth(Constraints.Infinity) }, around, cs.maxWidth, gap, 2.dp.roundToPx(),
+            { i, w -> maxOf(body(i).minIntrinsicHeight(w), 32.dp.roundToPx()) }, ::strip,
         )
         class Put(val p: androidx.compose.ui.layout.Placeable, val x: Int, val y: Int, val z: Float)
         val put = ArrayList<Put>()
@@ -135,7 +135,7 @@ internal fun BubbleGroups(parts: List<SettingPart>) {
             val need = strip(to, inner.last())
             if (spare > need) inner[inner.lastIndex] += spare - need
             val bodies = inner.mapIndexed { n, w -> body(at + n).measure(Constraints.fixedWidth(w)) }
-            val h = maxOf(bodies.maxOf { it.height }, if (parts[at].bare) 0 else 40.dp.roundToPx())
+            val h = maxOf(bodies.maxOf { it.height }, if (parts[at].bare) 0 else 32.dp.roundToPx())
             var x = 0
             inner.indices.forEach { n ->
                 val i = at + n
@@ -170,38 +170,23 @@ internal fun GroupEnd(label: String, on: Boolean, onClick: () -> Unit, content: 
     ) { content(if (on) c.onPrimary else c.onSurface) }
 }
 
-/** A [PictureToggle] for the right lane ([side]): its picture over its name. */
+/** A switch for the right lane ([side]): its picture over its name. */
 @Composable
 internal fun SideToggle(label: String, on: Boolean, icon: ImageVector, onChange: (Boolean) -> Unit) {
     val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(10.dp); val kind = remember(label) { kindOf(label) }.color
     androidx.compose.foundation.layout.Column(
-        Modifier.side(if (label.length > 18) 54 else 44).heightIn(min = 40.dp).clip(shape).background(if (on) kind else boxGround(kind))
-            .toggleable(value = on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 1.dp, vertical = 3.dp),
+        Modifier.side(if (label.length > 18) 50 else 40).heightIn(min = 34.dp).clip(shape).background(if (on) kind else boxGround(kind))
+            .toggleable(value = on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 1.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
-        Icon(icon, null, Modifier.size(16.dp), tint = if (on) BoxKind.INK else c.onSurfaceVariant)
+        Icon(icon, null, Modifier.size(14.dp), tint = if (on) BoxKind.INK else c.onSurfaceVariant)
         Text(label, fontSize = wordSize(label), lineHeight = 10.sp, letterSpacing = 0.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium, color = if (on) BoxKind.INK else c.onSurface)
-    }
-}
-
-/** A switch as a button with a picture ([draw], else [icon]): filled while it is on. */
-@Composable
-internal fun PictureToggle(label: String, on: Boolean, icon: ImageVector?, modifier: Modifier = Modifier, draw: (@Composable (Color) -> Unit)? = null, onChange: (Boolean) -> Unit) {
-    val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(10.dp)
-    val ink = if (on) c.onPrimary else c.onSurfaceVariant
-    Row(
-        modifier.height(34.dp).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape)
-            .toggleable(value = on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (draw != null) draw(ink) else if (icon != null) Icon(icon, null, Modifier.size(17.dp), tint = ink)
-        Text(label, Modifier.weight(1f).padding(start = 6.dp), fontSize = 11.5.sp, lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start, fontWeight = FontWeight.Medium, color = if (on) c.onPrimary else c.onSurface)
     }
 }
 
 /** A group's frame: a line in [tint] that glows a little way inward; nothing behind what is in it. */
 private fun Modifier.frame(tint: Color): Modifier = drawBehind {
-    val line = 1.dp.toPx(); val round = 12.dp.toPx(); val n = 9
+    val line = 1.dp.toPx(); val round = 10.dp.toPx(); val n = 9
     fun ring(k: Int, a: Float) { val by = line * (k + 0.5f); drawRoundRect(tint.copy(alpha = a), Offset(by, by), Size(size.width - 2 * by, size.height - 2 * by), CornerRadius((round - by).coerceAtLeast(1f)), style = Stroke(line)) }
     ring(0, 0.55f)
     for (k in 1..n) { val q = 1f - k / (n + 1f); ring(k, 0.16f * q * q) }

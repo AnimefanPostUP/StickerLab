@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,8 +47,10 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,7 +60,7 @@ import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.SharedFx
 import com.subspace.stickerlab.ui.common.GroupEnd
-import com.subspace.stickerlab.ui.common.PictureToggle
+import com.subspace.stickerlab.ui.common.side
 import com.subspace.stickerlab.ui.common.BoxKind
 import kotlin.math.PI
 import kotlin.math.cos
@@ -87,44 +90,63 @@ private val CUT_AWAY = Color(0xFFFF8A1E)
 
 private val LINE = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-/** The two switches of how an effect is mixed in, and what they mean in their place. */
+/**
+ * The switches of how an effect is mixed in, as square buttons of a box's size, each a tile of the grid ([side]) that stands where there is room.
+ * [repeat]: also the one for things that repeat past the frame (null = has none). Holding one tells what they mean ([onHelp]).
+ */
 @Composable
-internal fun MixToggles(clip: Boolean, still: Boolean, onClip: (Boolean) -> Unit, onStill: (Boolean) -> Unit) {
-    var why by remember { mutableStateOf(false) }
-    val c = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (why) Text(
-            "Shape only: drawn only where the element is.\nCamera static: stays in place while the camera moves.",
-            Modifier.weight(1f).padding(horizontal = 4.dp), fontSize = 11.sp, lineHeight = 14.sp, color = c.onSurfaceVariant,
-        ) else {
-            // the drawings show what is on now
-            PictureToggle("Shape only", clip, null, Modifier.weight(1f), draw = { ink ->
-                // on: the shape stays, what is around it (orange stripes) is cut away; off: it covers everything
-                Pic(24) {
-                    val star = starPath(); val all = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0.5f, 0.5f, 23.5f, 23.5f, androidx.compose.ui.geometry.CornerRadius(4f))) }
-                    if (clip) {
-                        clipPath(all) { for (k in 0..6) drawLine(CUT_AWAY, Offset(-14f + k * 6f, 25f), Offset(12f + k * 6f, -1f), 2.4f) }
-                        drawPath(star, ink); drawPath(star, ink, style = Stroke(1.5f, join = StrokeJoin.Round))
-                    } else {
-                        drawPath(all, ink.copy(alpha = 0.35f)); drawPath(star, ink, style = Stroke(1.6f, join = StrokeJoin.Round))
-                    }
-                }
-            }, onChange = onClip)
-            PictureToggle("Camera static", still, null, Modifier.weight(1f), draw = { ink ->
-                Pic {
-                    drawPath(Path().apply {
-                        moveTo(1.5f, 7f); lineTo(1.5f, 2.5f); lineTo(6.5f, 2.5f); moveTo(17.5f, 2.5f); lineTo(22.5f, 2.5f); lineTo(22.5f, 7f)
-                        moveTo(22.5f, 17f); lineTo(22.5f, 21.5f); lineTo(17.5f, 21.5f); moveTo(6.5f, 21.5f); lineTo(1.5f, 21.5f); lineTo(1.5f, 17f)
-                        if (still) { moveTo(9f, 6f); lineTo(15f, 6f); moveTo(10f, 6f); lineTo(10f, 11f); lineTo(7.5f, 14f); lineTo(16.5f, 14f); lineTo(14f, 11f); lineTo(14f, 6f); moveTo(12f, 14f); lineTo(12f, 19f) }
-                        else { moveTo(6f, 12f); lineTo(18f, 12f); moveTo(8.5f, 9f); lineTo(5.5f, 12f); lineTo(8.5f, 15f); moveTo(15.5f, 9f); lineTo(18.5f, 12f); lineTo(15.5f, 15f) }
-                    }, ink, style = LINE)
-                }
-            }, onChange = onStill)
+internal fun MixToggles(clip: Boolean, still: Boolean, repeat: Boolean?, onClip: (Boolean) -> Unit, onStill: (Boolean) -> Unit, onRepeat: (Boolean) -> Unit, onHelp: () -> Unit) {
+    // the drawings show what is on now
+    SquareToggle("Shape only", clip, onHelp, onClip) { ink ->
+        // on: the shape stays, what is around it (orange stripes) is cut away; off: it covers everything
+        Pic(32) {
+            val star = starPath(); val all = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0.5f, 0.5f, 23.5f, 23.5f, androidx.compose.ui.geometry.CornerRadius(4f))) }
+            if (clip) {
+                clipPath(all) { for (k in 0..6) drawLine(CUT_AWAY, Offset(-14f + k * 6f, 25f), Offset(12f + k * 6f, -1f), 2.4f) }
+                drawPath(star, ink); drawPath(star, ink, style = Stroke(1.5f, join = StrokeJoin.Round))
+            } else {
+                drawPath(all, ink.copy(alpha = 0.35f)); drawPath(star, ink, style = Stroke(1.3f, join = StrokeJoin.Round))
+            }
         }
+    }
+    SquareToggle("Camera static", still, onHelp, onStill) { ink ->
+        Pic(29) {
+            drawPath(Path().apply {
+                moveTo(1.5f, 7f); lineTo(1.5f, 2.5f); lineTo(6.5f, 2.5f); moveTo(17.5f, 2.5f); lineTo(22.5f, 2.5f); lineTo(22.5f, 7f)
+                moveTo(22.5f, 17f); lineTo(22.5f, 21.5f); lineTo(17.5f, 21.5f); moveTo(6.5f, 21.5f); lineTo(1.5f, 21.5f); lineTo(1.5f, 17f)
+                if (still) { moveTo(9f, 6f); lineTo(15f, 6f); moveTo(10f, 6f); lineTo(10f, 11f); lineTo(7.5f, 14f); lineTo(16.5f, 14f); lineTo(14f, 11f); lineTo(14f, 6f); moveTo(12f, 14f); lineTo(12f, 19f) }
+                else { moveTo(6f, 12f); lineTo(18f, 12f); moveTo(8.5f, 9f); lineTo(5.5f, 12f); lineTo(8.5f, 15f); moveTo(15.5f, 9f); lineTo(18.5f, 12f); lineTo(15.5f, 15f) }
+            }, ink, style = Stroke(1.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+    if (repeat != null) SquareToggle("Repeat elements", repeat, onHelp, onRepeat) { ink ->
+        // the frame, and what is in it once more on each side of it
+        Pic(32) {
+            drawRoundRect(ink, Offset(6.5f, 4f), Size(11f, 16f), androidx.compose.ui.geometry.CornerRadius(2f), style = Stroke(1.4f))
+            drawCircle(ink, 2.6f, Offset(12f, 12f))
+            for (x in listOf(2.5f, 21.5f)) if (repeat) drawCircle(ink, 2.2f, Offset(x, 12f)) else drawCircle(ink.copy(alpha = 0.45f), 1.8f, Offset(x, 12f), style = Stroke(0.9f))
+        }
+    }
+}
+
+/** A switch of a box's size: its picture fills it, its name stands below; filled while it is on. */
+@Composable
+private fun SquareToggle(label: String, on: Boolean, onHelp: () -> Unit, onChange: (Boolean) -> Unit, draw: @Composable (Color) -> Unit) {
+    val c = MaterialTheme.colorScheme; val shape = com.subspace.stickerlab.ui.common.BOX_SHAPE
+    Column(
+        Modifier.side(70).widthIn(max = 48.dp).fillMaxWidth().clip(shape)
+            .combinedClickable(onClickLabel = label, onLongClickLabel = "What do these mean?", onLongClick = onHelp) { onChange(!on) }
+            .semantics(mergeDescendants = true) { role = androidx.compose.ui.semantics.Role.Switch; toggleableState = androidx.compose.ui.state.ToggleableState(on) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Box(
-            Modifier.size(width = 32.dp, height = 34.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "What do these mean?") { why = !why }.semantics { contentDescription = "What do these mean?" },
+            Modifier.fillMaxWidth().height(com.subspace.stickerlab.ui.common.BUBBLE).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape),
             contentAlignment = Alignment.Center,
-        ) { if (why) Icon(Icons.Filled.Close, null, Modifier.size(16.dp)) else Text("?", fontSize = 15.sp, color = c.onSurfaceVariant) }
+        ) { draw(if (on) c.onPrimary else c.onSurfaceVariant) }
+        Text(
+            label, Modifier.padding(horizontal = 1.dp, vertical = 1.dp), fontSize = 9.sp, lineHeight = 10.sp, letterSpacing = 0.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = if (on) c.onSurface else c.onSurfaceVariant,
+        )
     }
 }
 

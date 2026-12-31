@@ -113,7 +113,7 @@ fun SettingBundles(navKey: String, bundles: List<SettingBundle>, buttonsRight: B
     Column(
         Modifier.weight(1f).padding(end = if (shown.size > 1 && buttonsRight) 4.dp else 0.dp)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), if (joined) RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp) else shape)
-            .padding(horizontal = if (bubbles) 4.dp else 6.dp, vertical = 4.dp),
+            .padding(horizontal = if (bubbles) 3.dp else 6.dp, vertical = if (bubbles) 3.dp else 4.dp),
     ) {
         if (bubbles) BubbleGroups(parts)
         else parts.forEachIndexed { n, p ->

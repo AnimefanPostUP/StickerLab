@@ -800,8 +800,12 @@ internal fun EffectCard(
                 track = com.subspace.stickerlab.ui.common.Tracks.Overlay, propPath = Props.modParam(elId, m.id, "@opacity"),
             )
             var mixInfo by remember { mutableStateOf(false) }
+            val repeats = com.subspace.stickerlab.anim.SceneReach.hasElements(m.type) && !isCameraStatic(m, ui.doc.element(elId))
             if (bubbles) ui.doc.element(elId).let { el ->
-                MixToggles(m.clip, isCameraStatic(m, el), { v -> set(m.copy(clip = v), false) }, { v -> set(withCameraStatic(m, el, v), false) })
+                MixToggles(
+                    m.clip, isCameraStatic(m, el), m.repeat.takeIf { repeats },
+                    { v -> set(m.copy(clip = v), false) }, { v -> set(withCameraStatic(m, el, v), false) }, { v -> set(m.copy(repeat = v), false) }, { mixInfo = true },
+                )
             } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.weight(1f)) { CompactToggle("Shape only", m.clip) { v -> set(m.copy(clip = v), false) } }
                 Box(Modifier.weight(1f)) {
@@ -810,7 +814,7 @@ internal fun EffectCard(
                 }
                 MiniButton(Icons.AutoMirrored.Filled.HelpOutline, "What do these mean?") { mixInfo = true }
             }
-            if (com.subspace.stickerlab.anim.SceneReach.hasElements(m.type) && !isCameraStatic(m, ui.doc.element(elId))) {
+            if (!bubbles && repeats) {
                 CompactToggle("Repeat elements", m.repeat) { v -> set(m.copy(repeat = v), false) }
             }
             ui.doc.element(elId)?.let { owner -> RenderAnchorRow(owner, ui.doc, m) { st -> set(m.copy(renderStep = st), false) } }
@@ -831,12 +835,14 @@ internal fun EffectCard(
                 com.subspace.stickerlab.ui.common.ChoiceBar(EffectSpace.entries.toList(), { it == m.space }, { it.label }) { sp -> set(m.copy(space = sp), false) }
             }
         }
+        // as boxes: its square buttons stand beside the colors; without colors they need no tab of their own
+        val mixInLook = bubbles && colorsPart == null && ownGradientPart == null
         // the boxes in bundles behind category buttons on top of them (or all as foldouts: app setting)
         EffectBoxes(m) { SettingBundles(
             "fxtab/${m.type.name}",
             listOf(
-                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, lookPart) + shadowParts.orEmpty() + listOfNotNull(linkPart, gradientPart, curvesPart)),
-                SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(mixPart, colorsPart, ownGradientPart)),
+                SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, lookPart) + shadowParts.orEmpty() + listOfNotNull(linkPart, gradientPart, curvesPart, mixPart.takeIf { mixInLook })),
+                SettingBundle("Mix · Color", Icons.Filled.Palette, if (bubbles) listOfNotNull(colorsPart, ownGradientPart, mixPart.takeIf { !mixInLook }) else listOfNotNull(mixPart, colorsPart, ownGradientPart)),
                 SettingBundle("Motion · Place", Icons.Filled.OpenWith, if (bubbles) listOfNotNull(placePart, motionPart, anchorPart) + (whereParts ?: listOfNotNull(wherePart)) else listOfNotNull(motionPart, placePart, wherePart)),
                 SettingBundle("Variation", Icons.Filled.Style, listOfNotNull(variationPart)),
             ),

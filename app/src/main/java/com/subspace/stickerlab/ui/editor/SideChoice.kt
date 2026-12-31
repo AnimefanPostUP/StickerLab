@@ -82,7 +82,7 @@ internal fun SideChoice(spec: ParamSpec, value: Float, onName: (() -> Unit)?, on
         fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium, color = ink,
     )
     val kind = remember(spec) { kindOf(spec.label) }.color
-    val high = 14 + when { signs.isNotEmpty() -> 26 * rows.size; shown.size <= SHOWN -> 27 * shown.size; else -> 44 } + if (spec.pick == null) 0 else if (spec.wide) 108 else 37
+    val high = 13 + when { signs.isNotEmpty() -> 22 * rows.size; shown.size <= SHOWN -> 23 * shown.size; else -> 37 } + if (spec.pick == null) 0 else if (spec.wide) 108 else 37
     Column(Modifier.side(high), horizontalAlignment = Alignment.CenterHorizontally) {
         val frame = Modifier.fillMaxWidth().clip(shape).background(boxGround(kind))
         when {
@@ -92,9 +92,9 @@ internal fun SideChoice(spec: ParamSpec, value: Float, onName: (() -> Unit)?, on
                         row.forEach { i ->
                             val on = i == at
                             Box(
-                                Modifier.weight(1f).heightIn(min = 26.dp).background(if (on) kind else Color.Transparent).clickable { pick(i) }.semantics { contentDescription = spec.options[i]; selected = on },
+                                Modifier.weight(1f).heightIn(min = 22.dp).background(if (on) kind else Color.Transparent).clickable { pick(i) }.semantics { contentDescription = spec.options[i]; selected = on },
                                 contentAlignment = Alignment.Center,
-                            ) { SignGlyph(signs[i], if (on) BoxKind.INK else c.onSurfaceVariant, Modifier.size(16.dp)) }
+                            ) { SignGlyph(signs[i], if (on) BoxKind.INK else c.onSurfaceVariant, Modifier.size(14.dp)) }
                         }
                     }
                 }
@@ -105,8 +105,8 @@ internal fun SideChoice(spec: ParamSpec, value: Float, onName: (() -> Unit)?, on
                     if (n > 0) HorizontalDivider(color = c.outlineVariant)
                     val fill = icons?.get(i)?.fill
                     Box(
-                        Modifier.fillMaxWidth().heightIn(min = 26.dp).then(if (fill != null) Modifier.filled(fill, on, 6) else Modifier.background(if (on) kind else Color.Transparent)).clickable { pick(i) }
-                            .semantics { contentDescription = spec.options[i]; selected = on }.padding(horizontal = 1.dp, vertical = 2.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 22.dp).then(if (fill != null) Modifier.filled(fill, on, 6) else Modifier.background(if (on) kind else Color.Transparent)).clickable { pick(i) }
+                            .semantics { contentDescription = spec.options[i]; selected = on }.padding(horizontal = 1.dp, vertical = 1.dp),
                         contentAlignment = Alignment.Center,
                     ) { if (fill == null) icons?.get(i)?.draw?.invoke(ink) ?: name(spec.options[i], ink, on) }
                 }
@@ -115,7 +115,7 @@ internal fun SideChoice(spec: ParamSpec, value: Float, onName: (() -> Unit)?, on
                 val lit = at != Math.round(spec.default); val ink = if (lit) androidx.compose.ui.graphics.lerp(kind, c.onSurface, 0.2f) else c.onSurface
                 val fill = icons?.getOrNull(at)?.fill
                 Column(
-                    frame.heightIn(min = 40.dp).then(fill?.let { Modifier.filled(it, false) } ?: Modifier).clickable(onClickLabel = "Choose ${spec.label}") { open = true }.semantics(mergeDescendants = true) { contentDescription = "${spec.label}: ${pickedName(spec, value)}" }.padding(3.dp),
+                    frame.heightIn(min = 34.dp).then(fill?.let { Modifier.filled(it, false) } ?: Modifier).clickable(onClickLabel = "Choose ${spec.label}") { open = true }.semantics(mergeDescendants = true) { contentDescription = "${spec.label}: ${pickedName(spec, value)}" }.padding(2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     if (fill == null) icons?.getOrNull(at)?.draw?.invoke(ink)
