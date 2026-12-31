@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -28,6 +29,8 @@ import kotlin.math.sin
 /** What the picture in a [BubbleSlider]'s box shows: what the value does to a small element. */
 enum class BubblePic { PLAIN, BLUR, OPACITY, SIZE, COPIES, SOFTER, SHRINKS, DISTANCE, ANGLE, TURNS, HUE, MOVE_X, MOVE_Y, SQUISH, GLOW, OUTLINE, POINTS, DEPTH, SHADOW, VIVID, WAVE, SHAKE, SPEED,
     HEIGHT, WIDTH, TILT, TWIST, CONTRAST, DENSITY, GRAIN, VIGNETTE, CORNERS, TRAIL, DASHES, TIME, BOUNCE, SPACING, FADE, COLORS, SPARKLE, LEVEL, FALL, SEED, CYCLES, STEPS, CELLS, LAYERS, SPREAD, SHADE, BEND, RUNOUT, HALO, LINE, LINE_LONG, SPAN, REST,
+    // what an effect does to the picture
+    CUT, GLITCH, CHROMA, TINT, GRAYOUT, WARM, DROPS, FLAME, FROST, NIGHT, LAMP, SHEEN, MIRROR, PERSPECTIVE, FOLD, BRANCH, FILL, GROW, BUMPS, MARGIN, OPEN, WORN, BARS, DAMP,
     // what changes from one copy (ghost, row) to the next: [series]
     PER_SIZE, PER_SMALLER, PER_BLUR, PER_FADE, PER_TURN, PER_STEP, PER_DEPTH }
 
@@ -36,6 +39,7 @@ private val TILTED = Regex("tilt|slant|^lean$|^rocking$|^fan$")
 // (the first that fits is taken)
 private val PIC_WORDS = listOf(
     BubblePic.SHRINKS to Regex("shrinks while"),
+    BubblePic.PER_SMALLER to Regex("thinner|thick to thin|taper|^narrows$"),
     BubblePic.SOFTER to Regex("softer further"),
     BubblePic.TURNS to Regex("(turn|spin|rotat|orbit|circle).*/ loop|^spin$|^tumble$"),
     BubblePic.SPEED to Regex("^speed$|gradient flow|^wind$|^travel$|^drift$|stronger when faster|(speed|moves|scroll|flow|travel|drift).*/ loop"),
@@ -91,8 +95,62 @@ private val PIC_WORDS = listOf(
     BubblePic.CELLS to Regex("\\bcells?\\b|\\bgrid\\b|mosaic"),
     // (what counts something in the loop, then what counts things)
     BubblePic.CYCLES to Regex("loop$|per loop|^times|^(pulses|breaths|breathes|beats|flickers|flashes|blinks|flips|sweeps|swings|rounds|laps|turns|spins|slides|jumps|shimmers|glints|wiggles|bobs|drifts|passes|rises|flutters|runs round|orbit)$"),
-    BubblePic.COPIES to Regex("repeats|^(stripes|rows|beams|drops|dots|pieces|sparks|lights|arms|bubbles|flowers|hearts|puffs|folds|edge lines|columns|cracks|flowers|balls|leaves)$"),
+    BubblePic.COPIES to Regex("repeats|^(stripes|rows|beams|drops|dots|pieces|sparks|lights|arms|bubbles|flowers|hearts|puffs|edge lines|columns|flowers|balls|leaves)$"),
+    // (the rest by what the word is about; a number of such things is shown as so many planes: [COUNTED])
+    BubblePic.TRAIL to Regex("trail"),
+    BubblePic.SHADOW to Regex("(inner|drop|lift|fold|floor|hatched) shadows?|shadow falls"),
+    BubblePic.SPEED to Regex("(speed|rate)$|^rate$|how fast|^(flow|flows|scroll|march|marches|crawl|creeping|motion|movement|sweep|slides?|line (flow|moves|rolls|travel)|sun travel|beam travel|blob travel|own drift|gusts of wind|wind stretch)$|moves$|drifts$"),
+    BubblePic.CYCLES to Regex("^(swaps|shines|pulls|pulses|loops|twitches|pops|zaps|pans|whips|nods|morphs|gusts|bursts|crossings|flights|glides|rattles|chatters|crackles|scans|washes|boils?|swells|throbs|quakes|hits|flops|wags|tugs|dips|peeks|bows|flings|scrubs|crawls|gulps|sniffs|honks|winks|gasps|pokes|swallows|redraws|jiggles|settles|climbs|pumps|reps|kneads|unrolls|opens|zips|vibrations?|pauses|rewinds|skims|shrugs|slumps|winces|dabs|pinches|crumples|cinches|spring-backs|focus pulls|looks( around)?|variation|cycles|heartbeat|pulsing|pulse|blinking|breathe|throb|rounds of the light|moves round|walk round|slider runs|picked point runs|sound changes|channel changes|color changes|slide changes|button presses|laps in race|flips .*|bobs .*|flaps.*|blinks .*)$|(cycles|passes|sweeps|breathes|swings|sways)$"),
+    BubblePic.TURNS to Regex("\\(±\\)|^(turn|turning|rotate|rotation|rotor flicker|tumbling|goes round|unwinding|windings|arm winding|curls?|roll|rolls|orbits|spirals)$|turns$|turns (per|round|back|while|on)|spin on the way|roll on the way|ray turning|turns of the spiral"),
+    BubblePic.CHROMA to Regex("colou?rs? (come apart|split|fringe|bleed|smear|run together|flow together)|colors run together|misregist|misprint|out of place|channel skew|convergence|pools apart|images apart|double vision|split$|second ink|moiré"),
+    BubblePic.GLITCH to Regex("glitch|out of line|tracking|interlac|scramble|jumble|wrong-colored|faults|data|corrupt|picture jump|slip$|lines hit|blockiness|block (edges|borders)|dropouts|drop-outs|gate weave|dead (lines|columns|dots)|swapped|visible block|failing|swipe smears"),
+    BubblePic.CUT to Regex("\\bcuts?\\b|slices?|shard|\\btear|torn|tatters|\\bsplits?\\b|\\bbreaks?\\b|peeled|bite|into pieces|strips|segments|crumbs|in bundles|dismantl|loose|blinds|slats|chips|dismant|shatter|openings|seams?\\b"),
+    BubblePic.FOLD to Regex("\\bfold|crease|crumpl|crinkl|wrinkl|pleat|pucker|accordion|page bend|frills|puckers|zigzag"),
+    BubblePic.BRANCH to Regex("branch|\\bvein|\\bcrack|\\bfork|tendril|roots|filament|ferns|vines|threads?\\b|strands?|hairs?$|\\blashes|crystal edges|fibers?|squiggles"),
+    BubblePic.FROST to Regex("frost|\\bice|icicle|snow|frozen|\\bcold\\b|\\bflakes"),
+    BubblePic.FLAME to Regex("flame|\\bfire|\\bheat|burn|scorch|\\bchar|ember|\\blava|\\bhot\\b|erupt|\\bash$|\\bfry\\b|blast|smok|rage|candle|sizzle"),
+    BubblePic.DROPS to Regex("drop(let|s|$)|\\bdrip|\\bwet|splash|splat|melt|slime|\\bgoo|\\bdew|slosh|\\bink (amount|tint)|overspray|spray|\\bwater|bleed|blot|blob|liquid|pour|leak|\\bwax|honey|spill|trickle|stain|sweat|running"),
+    BubblePic.NIGHT to Regex("\\bnight|\\bmoon(?!.*(across|position))|dusk|dimm|^dim\\b|\\bdim\\b|stars at|city lights|lit windows"),
+    BubblePic.WARM to Regex("temperature|\\bwarm|\\bcool|orange cast|golden|\\bcast$|morning|\\bflag$|magenta or green|tint \\(|color balance|temp"),
+    BubblePic.GRAYOUT to Regex("\\bgray|sepia|faded|washed|wash out|muted|dull|bleach|drain|yellowing|milk|black and white|whiten|whites|only one color|lift(s|ed)? black|\\bold\\b|pastel|murky|crush"),
+    BubblePic.TINT to Regex("tint|colou?r|\\bhue|painted|\\bpaint|dye|\\bred$|\\bgreen$|\\bblue$|\\b(red|blue|cyan|pink|sky|skin)( |$)|vibrance|gamma|lightness|\\btone$|\\blush|\\brosy"),
+    BubblePic.MIRROR to Regex("reflect|mirror|kaleid|symmetr"),
+    BubblePic.LAMP to Regex("\\blamps?|\\blights?\\b|sunlight|\\bspot(s|light)?\\b|\\bbeams?\\b|bright|projector|flare|backlight|shafts?|torch|moonlight|\\blit\\b|\\bsun\\b|ambient"),
+    BubblePic.SHEEN to Regex("glint|sheen|shin[ye]|glare|metal|polish|glass|pearl|holo|gloss|varnish|glaze|facet|reflex|lacquer"),
+    BubblePic.PERSPECTIVE to Regex("perspective|vanish|keystone|seen from|field of view|projection|\\bpole|look down|in the air|closer|toward the back|far(ther|side)?\\b|center across|visor|lens|askew|near and|narrow|tapers?|floor|road|ground|wide lens|\\baim\\b|refraction|magnif"),
+    BubblePic.MARGIN to Regex("margin|padding|inset|\\bborder|\\bframe|bezel|\\bbox\\b|crop|protect|free middle|clear (middle|center|up)|\\bbacking|\\bmargins|black bars?|space beside|gap|still middle|middle kept|hollow|stays free"),
+    BubblePic.OUTLINE to Regex("\\bedges?\\b|\\brims?\\b|outlines?|outer line|inner (line|lip|edge)|contour|line(s|work)?\\b|\\blip\\b"),
+    BubblePic.OPEN to Regex("\\bopen|shutter|aperture|curtain|\\blids|mouth|\\bjaw|covers?$|closes|\\bdoor|zip"),
+    BubblePic.FILL to Regex("\\bfill|\\bfull|level|filled|countdown|share|how much|segment|\\bpart$|progress|\\bhp\\b|charge|rating|limit|as strong"),
+    BubblePic.GROW to Regex("grow|swell|swoll|\\bpop|reach|bigger|biggest|shrink|smaller|smallest|flatten|puff|inflat|expand|stretch|bloom|outward|inward|swallow|erupt|spill|close-up|\\bhead|\\bgets"),
+    BubblePic.BUMPS to Regex("bump|relief|ridge|groove|weave|texture|emboss|\\bdent|\\bpits?\\b|\\bpore|lump|cloth|knit|felt|bevel|raise|lift|brick|tile|pebble|smooth|coarse|rough|hatch|pencil|chalk|crust|detail|tooth|fluff|fur"),
+    BubblePic.WORN to Regex("worn|\\bwear|\\bage\\b|\\bdirt|smudge|smear|grime|rust|patina|patch|lichen|mottl|scrape|spots?$|specks?|\\bpits|tatter|moss|mud|irregular|fingerprint|sloppi|lost|leave out|holes?|missing|share"),
+    BubblePic.DAMP to Regex("overshoot|spring|stiff|flopp|calms|settle|decay|\\blag\\b|recoil|snap|jolt|elastic|bounce|dies down|recover|damp|shiver|trembl|rattle|flutter|rumble|jerk|nervous|vibrat|dizz|banking|swerve|flex|soft landing|kick|whip|stagger|buzz|wiggle|head sway"),
+    BubblePic.BARS to Regex("power|pressure|boost|punch|force|strong|harder|sensitiv|compress|visib|damage|crit|combo|overdo|sharp|crisp|clip|energy|loud|fierce|wild|chance|cursed|\\bshare\\b|\\bfine|dense|amount|\\bthin|\\brange|turbul"),
+    BubblePic.MOVE_X to Regex("\\bacross|position|\\bpan\\b|\\bslide\\b|\\bside$|to side|from the side|aside|left|wanders?|wandering|roaming|side(ways)?\\b|sways?|pulls?\\b|starts?\\b|hops|\\bat$|place|where"),
+    BubblePic.MOVE_Y to Regex("\\brise|\\bbob\\b|float|\\bhigher|\\blower|lowest|highest|droop|hang|\\bsink|climb|\\babove|\\bbelow|up and down|hover|jump|falls?\\b|\\bup\\b|pile|snowfall"),
+    BubblePic.BEND to Regex("\\bbent|bends?\\b|curv|\\bbow|\\barch|warp|distort|weav|skew|curl|oval|round|shape|morph|swim"),
+    BubblePic.GRAIN to Regex("grit|sugar|powder|sand|crackle|film|print|wash|dots|beads|pellet|crystal|pixel"),
+    BubblePic.TRAIL to Regex("tail|streak|trail|smear|drag|ghost|frames (behind|back)|frames"),
+    BubblePic.WAVE to Regex("billow|undul|rock(ing|s)|current|edd(y|ies)|flow"),
+    BubblePic.SHADOW to Regex("shadow"),
+    BubblePic.SHADE to Regex("\\bshade|depth"),
+    BubblePic.CONTRAST to Regex("dark|black|exposure"),
+    BubblePic.BLUR to Regex("focus|haze|\\bmush"),
+    BubblePic.TWIST to Regex("spiral|coil|wind"),
+    BubblePic.LINE_LONG to Regex("length$"),
+    BubblePic.CORNERS to Regex("corner"),
+    BubblePic.LAYERS to Regex("picture behind|show picture|second layer|overlap|also in front|background"),
+    BubblePic.CELLS to Regex("pattern|squares|checker|mesh|mortar|grout|\\bnet$|\\bblocks$|solder"),
+    BubblePic.FADE to Regex("fad(es|ing)"),
+    BubblePic.DASHES to Regex("\\bbands?\\b|\\bbar\\b"),
+    BubblePic.CYCLES to Regex("in bursts|how often"),
+    BubblePic.GRAYOUT to Regex("whiteout"),
 )
+
+/** Where the rules by what a word is about begin in [PIC_WORDS]; for whole numbers only these of them count. */
+private val LOOSE = PIC_WORDS.indexOfLast { it.first == BubblePic.COPIES } + 1
+private val COUNTED = setOf(BubblePic.SPEED, BubblePic.CYCLES, BubblePic.TURNS, BubblePic.CUT, BubblePic.FOLD, BubblePic.BRANCH)
 
 private val PER = Regex("per (copy|ghost|step|row|layer)|each copy|smaller on the way|(depth|blur) of the copies")
 
@@ -115,7 +173,7 @@ fun bubblePicOf(label: String, format: String = "", whole: Boolean = false): Bub
     perPic(l)?.let { return it }
     if (format.contains("°")) return if (Regex("\\bhue\\b").containsMatchIn(l)) BubblePic.HUE else if (TILTED.containsMatchIn(l)) BubblePic.TILT else BubblePic.ANGLE
     if (l.startsWith("time ")) return BubblePic.PLAIN
-    return PIC_WORDS.firstOrNull { it.second.containsMatchIn(l) }?.first ?: if (whole) BubblePic.COPIES else BubblePic.PLAIN
+    return PIC_WORDS.withIndex().firstOrNull { (i, w) -> (!whole || i < LOOSE || w.first in COUNTED) && w.second.containsMatchIn(l) }?.value?.first ?: if (whole) BubblePic.COPIES else BubblePic.PLAIN
 }
 
 private val SHORT = mapOf(
@@ -216,6 +274,7 @@ private val MOTION_TONES = Color(0xFFFFB26B) to Color(0xFFFF6F91)
 private val SIZE_TONES = Color(0xFF82C8FF) to Color(0xFFFFD35C)
 private val FORM_TONES = Color(0xFF74E6B6) to Color(0xFF5FB0FF)
 private val SOFT_TONES = Color(0xFFA5EAF7) to Color(0xFFB79CFF)
+private val WATER_TONES = Color(0xFF8FD9FF) to Color(0xFF3D8BFF)
 private val COUNT_TONES = Color(0xFFD9BEFF) to Color(0xFFFF7FC8)
 
 /** The two colors of a picture by what it is about: light, movement, size, form, softness, how many. Null: gray (a thing with its shadow, clouds, a die, brightness itself). */
@@ -226,6 +285,11 @@ private fun tonesOf(pic: BubblePic): Pair<Color, Color>? = when (pic) {
     BubblePic.BEND, BubblePic.TWIST, BubblePic.WAVE, BubblePic.SQUISH, BubblePic.TILT, BubblePic.CORNERS, BubblePic.POINTS, BubblePic.DEPTH, BubblePic.OUTLINE, BubblePic.ANGLE, BubblePic.PER_TURN, BubblePic.PER_DEPTH, BubblePic.LAYERS -> FORM_TONES
     BubblePic.BLUR, BubblePic.OPACITY, BubblePic.FADE, BubblePic.RUNOUT, BubblePic.PER_BLUR, BubblePic.PER_FADE -> SOFT_TONES
     BubblePic.COPIES, BubblePic.DENSITY, BubblePic.CELLS, BubblePic.DASHES, BubblePic.STEPS, BubblePic.GRAIN -> COUNT_TONES
+    BubblePic.CUT, BubblePic.WORN, BubblePic.FOLD, BubblePic.OPEN -> COUNT_TONES
+    BubblePic.BRANCH, BubblePic.PERSPECTIVE, BubblePic.BUMPS, BubblePic.MARGIN -> FORM_TONES
+    BubblePic.SHEEN, BubblePic.MIRROR, BubblePic.GROW -> SIZE_TONES
+    BubblePic.DAMP, BubblePic.BARS, BubblePic.LAMP -> LIGHT_TONES
+    BubblePic.FROST, BubblePic.DROPS, BubblePic.FILL -> WATER_TONES
     else -> null
 }
 
@@ -239,6 +303,163 @@ internal fun DrawScope.drawBubble(pic: BubblePic, k: BubbleLook, plain: Color, i
     translate((size.width - 100f * s) / 2, (size.height - 100f * s) / 2) { scale(s, s, Offset.Zero) {
         val a = k.angle * RAD; val t = k.t.coerceIn(0f, 1f)
         when (pic) {
+            // cut from top to bottom, the pieces apart: as many as the number says, or further apart
+            BubblePic.CUT -> {
+                val n = if (k.whole) abs(k.v.roundToInt()).coerceIn(1, 9) else 4; val far = if (k.whole) min(8f, 26f / n) else 9f * t
+                val w = 58f / n; val left = 50f - (58f + far * (n - 1)) / 2
+                for (q in 0 until n) {
+                    val x = left + q * (w + far); val y = 20f + (if (n == 1) 0f else (if (q % 2 == 0) -1f else 1f) * 0.8f * far)
+                    // (slanted cuts)
+                    val a0 = if (q == 0) 0f else 3f; val a1 = if (q == n - 1) 0f else 3f
+                    val body = Path().apply { moveTo(x + a0, y); lineTo(x + w + a1, y); lineTo(x + w - a1, y + 60f); lineTo(x - a0, y + 60f); close() }
+                    drawPath(body, if (q % 2 == 0) front else mark); if (far > 0.5f) drawPath(body, line, style = Stroke(2f, join = StrokeJoin.Round))
+                }
+            }
+            // rows of it pushed out of place, with colors at their ends
+            BubblePic.GLITCH -> for ((q, by) in listOf(-0.3f, 0.9f, -1f, 0.5f, -0.6f).withIndex()) {
+                val y = 16f + q * 14f; val x = 24f + by * 20f * t
+                if (t > 0.01f) { drawRect(Color(0xFFFF3D6E), Offset(x - 7f * t, y), Size(52f, 12.5f)); drawRect(Color(0xFF2FE6FF), Offset(x + 7f * t, y), Size(52f, 12.5f)) }
+                drawRect(plain, Offset(x, y), Size(52f, if (t > 0.01f) 12.5f else 14.2f))
+            }
+            // red, green and blue come apart
+            BubblePic.CHROMA -> for ((q, c) in listOf(Color(0xFFFF2020), Color(0xFF20FF20), Color(0xFF3040FF)).withIndex()) {
+                val b = (q * 120f - 90f) * RAD; drawCircle(c, 26f, Offset(50f + 17f * t * cos(b), 50f + 17f * t * sin(b)), alpha = if (day) 0.6f else 1f, blendMode = if (day) BlendMode.SrcOver else BlendMode.Plus)
+            }
+            // a gray thing painted over from the left
+            BubblePic.TINT -> {
+                drawRoundRect(Color(0xFFA9ABB4), Offset(16f, 18f), Size(68f, 64f), CornerRadius(12f))
+                drawRoundRect(Brush.linearGradient(listOf(Color(0xFFFF5FA2), Color(0xFFFFA23D), Color(0xFF7C6BFF)), Offset(16f, 18f), Offset(84f, 82f)), Offset(16f, 18f), Size(68f, 64f), CornerRadius(12f), alpha = t)
+                drawRoundRect(plain, Offset(16f, 18f), Size(68f, 64f), CornerRadius(12f), style = Stroke(3.5f))
+            }
+            // stripes that lose their color
+            BubblePic.GRAYOUT -> for ((q, c) in listOf(Color(0xFFFF5F6E), Color(0xFFFFC83D), Color(0xFF46D17F), Color(0xFF4C9BFF)).withIndex()) {
+                val gray = Color(0xFFB4B6BE); drawRoundRect(androidx.compose.ui.graphics.lerp(c, gray, t), Offset(14f + 18.5f * q, 16f), Size(16.5f, 68f), CornerRadius(4f))
+            }
+            // a thermometer: blue, then red
+            BubblePic.WARM -> {
+                val c = androidx.compose.ui.graphics.lerp(Color(0xFF3D9BFF), Color(0xFFFF5A36), t)
+                drawLine(plain, Offset(50f, 14f), Offset(50f, 70f), 22f, StrokeCap.Round); drawCircle(plain, 20f, Offset(50f, 76f))
+                drawLine(line, Offset(50f, 14f), Offset(50f, 70f), 15f, StrokeCap.Round); drawCircle(c, 15f, Offset(50f, 76f)); drawLine(c, Offset(50f, 70f), Offset(50f, 62f - 46f * t), 11f, StrokeCap.Round)
+                for (q in 0..3) drawLine(plain, Offset(68f, 18f + 14f * q), Offset(76f, 18f + 14f * q), 4f, StrokeCap.Round)
+            }
+            BubblePic.DROPS -> {
+                fun drop(x: Float, y: Float, r: Float, c: Color) { if (r > 1f) { drawPath(Path().apply { moveTo(x, y - 1.9f * r); cubicTo(x + 0.35f * r, y - r, x + r, y - 0.55f * r, x + r, y + 0.1f * r); arcTo(androidx.compose.ui.geometry.Rect(x - r, y - 0.9f * r, x + r, y + 1.1f * r), 0f, 180f, false); cubicTo(x - r, y - 0.55f * r, x - 0.35f * r, y - r, x, y - 1.9f * r); close() }, c); drawCircle(Color.White, r * 0.2f, Offset(x - 0.42f * r, y + 0.2f * r), alpha = 0.8f) } }
+                drop(24f, 40f, 15f * ((t - 0.25f) / 0.6f).coerceIn(0f, 1f), mark); drop(80f, 34f, 13f * ((t - 0.5f) / 0.5f).coerceIn(0f, 1f), mark); drop(52f, 60f, 10f + 22f * t, front)
+            }
+            BubblePic.FLAME -> {
+                fun flame(q: Float, c: Color) = drawPath(Path().apply { moveTo(50f, 92f - 86f * q); cubicTo(56f, 92f - 60f * q, 50f + 34f * q, 92f - 48f * q, 50f + 31f * q, 92f - 24f * q); cubicTo(50f + 28f * q, 92f - 6f * q, 50f + 14f * q, 92f, 50f, 92f); cubicTo(50f - 16f * q, 92f, 50f - 30f * q, 92f - 8f * q, 50f - 31f * q, 92f - 28f * q); cubicTo(50f - 31f * q, 92f - 42f * q, 50f - 20f * q, 92f - 48f * q, 50f - 16f * q, 92f - 58f * q); cubicTo(50f - 8f * q, 92f - 52f * q, 47f, 92f - 66f * q, 50f, 92f - 86f * q); close() }, c)
+                val q = 0.3f + 0.7f * t; flame(q, Color(0xFFFF6A2B)); flame(q * 0.66f, Color(0xFFFFB42E)); flame(q * 0.36f, Color(0xFFFFF0A0))
+            }
+            BubblePic.FROST -> for (q in 0 until 6) rotate(q * 60f, Offset(50f, 50f)) {
+                val r = 14f + 30f * t; drawLine(front, Offset(50f, 50f), Offset(50f, 50f - r), 5f, StrokeCap.Round)
+                for ((far, w) in listOf(0.45f to 11f, 0.75f to 9f)) { val y = 50f - r * far; for (x in listOf(-1f, 1f)) drawLine(mark, Offset(50f, y), Offset(50f + x * w * t, y - w * 0.8f * t), 4f, StrokeCap.Round) }
+            }
+            // the sky gets dark, the moon and the stars come out
+            BubblePic.NIGHT -> {
+                drawRoundRect(androidx.compose.ui.graphics.lerp(Color(0xFF7CC8FF), Color(0xFF141C48), t), Offset(8f, 12f), Size(84f, 76f), CornerRadius(12f))
+                val moon = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(46f, 50f), 24f)) }; val bite = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(46f + 6f + 14f * t, 50f - 8f * t - 2f), 21f)) }
+                if (t < 0.05f) drawPath(moon, SUN) else drawPath(Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, moon, bite), androidx.compose.ui.graphics.lerp(SUN, Color(0xFFFFF6CF), t))
+                for ((q, at) in listOf(Offset(78f, 26f), Offset(20f, 24f), Offset(80f, 72f), Offset(66f, 40f)).withIndex()) drawCircle(Color.White, 3.2f, at, alpha = (t * 4f - q).coerceIn(0f, 1f))
+            }
+            // a lamp and what it lights
+            BubblePic.LAMP -> {
+                val w = 12f + 30f * t
+                drawPath(Path().apply { moveTo(43f, 30f); lineTo(57f, 30f); lineTo(50f + w, 86f); lineTo(50f - w, 86f); close() }, Brush.verticalGradient(listOf(front, front.copy(alpha = 0.15f)), startY = 28f, endY = 88f), alpha = 0.15f + 0.8f * t)
+                drawOval(front, Offset(50f - w, 80f), Size(2 * w, 12f), alpha = 0.15f + 0.75f * t)
+                drawPath(Path().apply { moveTo(42f, 10f); lineTo(58f, 10f); lineTo(66f, 30f); lineTo(34f, 30f); close() }, mark); drawLine(mark, Offset(50f, 2f), Offset(50f, 10f), 5f)
+            }
+            // a band of light over it
+            BubblePic.SHEEN -> {
+                val body = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(16f, 16f, 84f, 84f, CornerRadius(14f))) }
+                drawPath(body, androidx.compose.ui.graphics.lerp(front, Color.Black, 0.25f))
+                val w = 8f + 20f * t
+                clipPath(body) { for ((x, q) in listOf(50f to w, 50f + w * 0.9f + 6f to w * 0.3f)) drawPath(Path().apply { moveTo(x + 22f - q / 2, 12f); lineTo(x + 22f + q / 2, 12f); lineTo(x - 22f + q / 2, 88f); lineTo(x - 22f - q / 2, 88f); close() }, Color.White, alpha = min(1f, 0.1f + 1.1f * t)) }
+            }
+            BubblePic.MIRROR -> {
+                fun top(up: Boolean) = Path().apply { val d = if (up) -1f else 1f; moveTo(28f, 50f + 5f * d); lineTo(72f, 50f + 5f * d); lineTo(38f, 50f + 42f * d); close() }
+                drawPath(top(true), front); drawPath(top(false), Brush.verticalGradient(listOf(front, front.copy(alpha = 0.25f)), startY = 55f, endY = 92f), alpha = t)
+                drawLine(mark, Offset(8f, 50f), Offset(92f, 50f), 4f, StrokeCap.Round)
+            }
+            // a plane that tips away: its far side gets narrow (below 0: its near side)
+            BubblePic.PERSPECTIVE -> {
+                val by = (k.t - k.zero) / maxOf(k.zero, 1f - k.zero); val w0 = 40f - 28f * by.coerceIn(0f, 1f); val w1 = 40f - 28f * (-by).coerceIn(0f, 1f); val y0 = 14f + 14f * abs(by).coerceAtMost(1f); val y1 = 100f - y0
+                fun x(u: Float, v: Float) = 50f + (u - 0.5f) * 2f * (w0 + (w1 - w0) * v)
+                drawPath(Path().apply { moveTo(x(0f, 0f), y0); lineTo(x(1f, 0f), y0); lineTo(x(1f, 1f), y1); lineTo(x(0f, 1f), y1); close() }, front)
+                for (q in 1..3) {
+                    drawLine(line, Offset(x(q / 4f, 0f), y0), Offset(x(q / 4f, 1f), y1), 3f)
+                    // (rows get closer toward the narrow side)
+                    val v = (q / 4f).let { i -> (i / w1) / (i / w1 + (1f - i) / w0) }.let { 1f - it }; drawLine(line, Offset(x(0f, v), y0 + (y1 - y0) * v), Offset(x(1f, v), y0 + (y1 - y0) * v), 3f)
+                }
+            }
+            // a sheet folded like a fan: as often as the number says, or deeper
+            BubblePic.FOLD -> {
+                val n = if (k.whole) abs(k.v.roundToInt()).coerceIn(1, 10) else 6; val deep = if (k.whole) (if (n > 1) 9f else 0f) else 15f * t; val w = 84f / n
+                for (q in 0 until n) {
+                    val a0 = if (q % 2 == 0) deep / 2 else -deep / 2; val x = 8f + q * w
+                    drawPath(Path().apply { moveTo(x, 26f + a0); lineTo(x + w + 0.4f, 26f - a0); lineTo(x + w + 0.4f, 74f - a0); lineTo(x, 74f + a0); close() }, if (q % 2 == 0) front else androidx.compose.ui.graphics.lerp(front, mark, if (deep > 0f) 0.35f + 0.65f * min(1f, deep / 9f) else 0f))
+                }
+            }
+            // a stem with its branches: as many as the number says
+            BubblePic.BRANCH -> {
+                val many = if (k.whole) abs(k.v).coerceAtMost(9f) else 8f * t; val n = kotlin.math.ceil(many - 0.02f).toInt()
+                drawLine(front, Offset(50f, 94f), Offset(50f, 10f), 6f, StrokeCap.Round)
+                for (q in 0 until n) {
+                    val part = (many - q).coerceIn(0f, 1f); val y = 82f - q * (if (n > 1) 60f / maxOf(4, n - 1) else 0f); val d = if (q % 2 == 0) 1f else -1f; val r = (34f - 2.2f * q) * part
+                    val tip = Offset(50f + d * r * 0.85f, y - r * 0.6f)
+                    drawLine(mark, Offset(50f, y), tip, 5f, StrokeCap.Round); if (r > 14f) drawLine(mark, Offset(50f + d * r * 0.42f, y - r * 0.3f), Offset(50f + d * r * 0.5f, y - r * 0.85f), 3.5f, StrokeCap.Round)
+                }
+            }
+            // a glass that fills up
+            BubblePic.FILL -> {
+                val y = 88f - 70f * t; val glass = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(24f, 12f, 76f, 90f, CornerRadius(10f))) }
+                drawPath(glass, front.copy(alpha = 0.18f))
+                if (t > 0.005f) clipPath(glass) { drawPath(Path().apply { moveTo(20f, y); quadraticTo(35f, y - 6f, 50f, y); quadraticTo(65f, y + 6f, 80f, y); lineTo(80f, 94f); lineTo(20f, 94f); close() }, mark) }
+                drawPath(glass, front, style = Stroke(5f))
+            }
+            // from the small dashed one outward
+            BubblePic.GROW -> {
+                val r = 9f + 27f * t
+                for (q in 0 until 4) rotate(45f + q * 90f, Offset(50f, 50f)) { val y = 50f - r - 3f; drawLine(mark, Offset(50f, y), Offset(50f, y - 11f), 4f, StrokeCap.Round); for (x in listOf(-1f, 1f)) drawLine(mark, Offset(50f, y - 11f), Offset(50f + 5f * x, y - 6f), 4f, StrokeCap.Round) }
+                drawCircle(front, r, Offset(50f, 50f)); drawCircle(line, 9f, Offset(50f, 50f), style = Stroke(2.5f, pathEffect = DASHES))
+            }
+            // a flat ground that gets bumps
+            BubblePic.BUMPS -> {
+                fun y(x: Float) = 56f - 26f * t * abs(sin(x / 84f * 4f * PI.toFloat())) * (0.75f + 0.25f * sin(x * 0.9f))
+                val top = (0..84).map { Offset(8f + it, y(it.toFloat())) }
+                drawPath(Path().apply { moveTo(8f, 88f); top.forEach { lineTo(it.x, it.y) }; lineTo(92f, 88f); close() }, front)
+                drawPath(Path().apply { top.forEachIndexed { q, o -> if (q == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }, mark, style = Stroke(6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            // the room left free around the content
+            BubblePic.MARGIN -> {
+                val q = 4f + 25f * t
+                drawRoundRect(mark.copy(alpha = 0.35f), Offset(8f, 8f), Size(84f, 84f), CornerRadius(10f)); drawRoundRect(mark, Offset(8f, 8f), Size(84f, 84f), CornerRadius(10f), style = Stroke(4f))
+                drawRoundRect(front, Offset(8f + q, 8f + q), Size(84f - 2 * q, 84f - 2 * q), CornerRadius(5f))
+            }
+            // two halves that open
+            BubblePic.OPEN -> {
+                val w = 41f * (1f - 0.86f * t)
+                drawRoundRect(SUN, Offset(9f, 14f), Size(82f, 72f), CornerRadius(8f))
+                drawRoundRect(front, Offset(9f, 14f), Size(w, 72f), CornerRadius(5f)); drawRoundRect(front, Offset(91f - w, 14f), Size(w, 72f), CornerRadius(5f))
+                for (q in 1..3) { drawLine(mark, Offset(9f + w * q / 4, 18f), Offset(9f + w * q / 4, 82f), 2.5f); drawLine(mark, Offset(91f - w * q / 4, 18f), Offset(91f - w * q / 4, 82f), 2.5f) }
+            }
+            // stains and missing bits
+            BubblePic.WORN -> {
+                drawRoundRect(front, Offset(14f, 14f), Size(72f, 72f), CornerRadius(12f))
+                for ((q, b) in listOf(Triple(30f, 32f, 9f), Triple(68f, 62f, 12f), Triple(62f, 26f, 6f), Triple(34f, 70f, 8f), Triple(48f, 48f, 7f), Triple(80f, 40f, 7f), Triple(20f, 52f, 6f), Triple(52f, 82f, 7f)).withIndex()) {
+                    val r = b.third * (t * 8f - q).coerceIn(0f, 1f); if (r > 0f) { drawOval(if (q % 3 == 1) line else mark, Offset(b.first - r, b.second - r * 0.8f), Size(2 * r, 1.6f * r)); drawCircle(if (q % 3 == 1) line else mark, r * 0.45f, Offset(b.first + r, b.second - r * 0.5f)) }
+                }
+            }
+            // like the bars of a signal
+            BubblePic.BARS -> for (q in 0 until 5) {
+                val h = 18f + 15f * q; val x = 9f + 17f * q; val on = (t * 5f - q).coerceIn(0f, 1f)
+                drawRoundRect(front.copy(alpha = 0.22f), Offset(x, 90f - h), Size(13f, h), CornerRadius(4f)); if (on > 0f) drawRoundRect(androidx.compose.ui.graphics.lerp(front, mark, q / 4f), Offset(x, 90f - h * on), Size(13f, h * on), CornerRadius(4f))
+            }
+            // it swings out and comes to rest: wider and longer the more there is
+            BubblePic.DAMP -> {
+                drawLine(mark.copy(alpha = 0.7f), Offset(6f, 50f), Offset(94f, 50f), 3f, pathEffect = DASHES)
+                fun y(q: Float) = 50f - 38f * t * kotlin.math.exp(-2.6f * q) * sin(q * 6f * PI.toFloat())
+                drawPath(Path().apply { for (q in 0..88) { val v = y(q / 88f); if (q == 0) moveTo(6f, v) else lineTo(6f + q, v) } }, front, style = Stroke(6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
             // a dial
             BubblePic.PLAIN -> {
                 val box = Offset(14f, 18f); val wide = Size(72f, 72f); val turn = 270f
