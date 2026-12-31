@@ -1,5 +1,10 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.Touch
+import com.subspace.stickerlab.ui.common.dragOn
+import com.subspace.stickerlab.ui.common.restFirst
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -8,7 +13,6 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -287,24 +291,29 @@ fun DistributionGraph(points: List<CurvePoint>, onPoints: (List<CurvePoint>, Boo
                 )
             }
             .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { o -> drag = near(cur, o, size.width.toFloat(), size.height.toFloat()) },
-                    onDragEnd = { if (drag >= 0) commit(); drag = -1 },
-                    onDragCancel = { if (drag >= 0) commit(); drag = -1 },
-                ) { ch, _ ->
-                    val p = cur.toMutableList()
-                    val i = drag
-                    if (i !in p.indices) return@detectDragGestures
-                    ch.consume()
-                    val y = (1f - ch.position.y / size.height).coerceIn(0f, 1f)
-                    // the ends stay at the left and right edge; the others between their neighbors
-                    val x = when (i) {
-                        0 -> 0f
-                        p.lastIndex -> 1f
-                        else -> (ch.position.x / size.width).coerceIn(p[i - 1].x + 0.01f, p[i + 1].x - 0.01f)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val before = cur
+                    val i = near(before, down.position, size.width.toFloat(), size.height.toFloat())
+                    if (i < 0 || restFirst(down) != Touch.DRAG) return@awaitEachGesture
+                    drag = i
+                    val swiped = dragOn(down) { at ->
+                        val p = cur.toMutableList()
+                        if (i !in p.indices) return@dragOn
+                        val y = (1f - at.y / size.height).coerceIn(0f, 1f)
+                        // the ends stay at the left and right edge; the others between their neighbors
+                        val x = when (i) {
+                            0 -> 0f
+                            p.lastIndex -> 1f
+                            else -> (at.x / size.width).coerceIn(p[i - 1].x + 0.01f, p[i + 1].x - 0.01f)
+                        }
+                        p[i] = CurvePoint(x, y)
+                        onPoints(p, true)
                     }
-                    p[i] = CurvePoint(x, y)
-                    onPoints(p, true)
+                    drag = -1
+                    // (a quick short swipe was meant for the list: as it was)
+                    if (swiped) onPoints(before, true)
+                    commit()
                 }
             },
     ) {

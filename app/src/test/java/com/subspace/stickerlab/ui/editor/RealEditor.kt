@@ -66,10 +66,10 @@ abstract class RealEditor {
         val views = g.javaClass.getDeclaredField("mViews").apply { isAccessible = true }.get(g) as List<View>
         try { root = views.last(); return f() } finally { root = main }
     }
-    /** [rest]: so long the finger lies still before it moves. */
-    protected fun drag(x: Float, y: Float, dx: Float, dy: Float, rest: Long = 0) {
+    /** [rest]: so long the finger lies still before it moves; [step]: ms from one of its 20 places to the next. */
+    protected fun drag(x: Float, y: Float, dx: Float, dy: Float, rest: Long = 0, step: Long = 16) {
         val t = SystemClock.uptimeMillis()
-        fun send(a: Int, k: Int) { val e = MotionEvent.obtain(t, t + k * 16L + if (k > 0) rest else 0, a, x + dx * k / 20, y + dy * k / 20, 0); root.dispatchTouchEvent(e); e.recycle(); idle(1) }
+        fun send(a: Int, k: Int) { val e = MotionEvent.obtain(t, t + k * step + if (k > 0) rest else 0, a, x + dx * k / 20, y + dy * k / 20, 0); root.dispatchTouchEvent(e); e.recycle(); idle(1) }
         send(MotionEvent.ACTION_DOWN, 0)
         // (no way = a tap, short of a long press)
         if (dx != 0f || dy != 0f) for (k in 1..20) send(MotionEvent.ACTION_MOVE, k)

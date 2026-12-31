@@ -1,5 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.Touch
+import com.subspace.stickerlab.ui.common.dragOn
+import com.subspace.stickerlab.ui.common.restFirst
 import com.subspace.stickerlab.ui.common.slim
 import com.subspace.stickerlab.data.CurveShapes
 import androidx.compose.runtime.mutableIntStateOf
@@ -13,7 +16,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -135,10 +137,12 @@ fun CurveEditor(
                         .onGloballyPositioned { graphRoot = it.boundsInRoot() }
                         .pointerInput(Unit) {
                             awaitEachGesture {
-                                val down = awaitFirstDown()
-                                down.consume()
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val touch = restFirst(down)
+                                if (touch == Touch.LEFT) return@awaitEachGesture
                                 val m = GraphMap(size.width.toFloat(), size.height.toFloat(), insetPx)
                                 fun toPt(o: Offset) = CurvePoint(m.u(o.x).coerceIn(0.02f, 0.98f), m.v(o.y).coerceIn(0f, 1f))
+                                val before = cur
                                 var work = cur.points
                                 // grab the joint under the finger, or put a new one there
                                 var idx = m.nearest(work, down.position, hitPx)
@@ -149,21 +153,15 @@ fun CurveEditor(
                                     work = work + toPt(down.position); idx = work.lastIndex
                                     change(cur.copy(points = work), true)
                                 }
-                                var moved = false
-                                while (true) {
-                                    val e = awaitPointerEvent()
-                                    val ch = e.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!ch.pressed) { ch.consume(); break }
-                                    if (ch.position != ch.previousPosition) {
-                                        moved = true
-                                        work = work.toMutableList().also { it[idx] = toPt(ch.position).copy(type = it[idx].type, fall = it[idx].fall) }
-                                        change(cur.copy(points = work), true)
-                                        trashHot = trashRoot.contains(graphRoot.topLeft + ch.position)
-                                    }
-                                    ch.consume()
+                                val swiped = touch == Touch.DRAG && dragOn(down) { at ->
+                                    work = work.toMutableList().also { it[idx] = toPt(at).copy(type = it[idx].type, fall = it[idx].fall) }
+                                    change(cur.copy(points = work), true)
+                                    trashHot = trashRoot.contains(graphRoot.topLeft + at)
                                 }
-                                val touched = if (trashHot && moved) null else work[idx]
-                                if (trashHot && moved) work = work.filterIndexed { i, _ -> i != idx }
+                                // a quick short swipe was meant for the list: as it was
+                                if (swiped && !trashHot) { change(before, false); return@awaitEachGesture }
+                                val touched = if (trashHot) null else work[idx]
+                                if (trashHot) work = work.filterIndexed { i, _ -> i != idx }
                                 trashHot = false
                                 val next = work.sortedBy { it.x }
                                 sel = next.indexOf(touched)
@@ -463,7 +461,6 @@ internal fun JointTrashRow(
     val ghost by rememberUpdatedState(onGhost)
     val drop by rememberUpdatedState(onDrop)
     var boxPos by remember { mutableStateOf(Offset.Zero) }
-    var pos by remember { mutableStateOf(Offset.Zero) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -471,11 +468,12 @@ internal fun JointTrashRow(
                 .background(MaterialTheme.colorScheme.secondaryContainer)
                 .onGloballyPositioned { boxPos = it.positionInRoot() }
                 .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragStart = { o -> pos = boxPos + o; ghost(pos) },
-                        onDragEnd = { drop(pos); ghost(null) },
-                        onDragCancel = { ghost(null) },
-                    ) { ch, d -> ch.consume(); pos += d; ghost(pos) }
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (restFirst(down) != Touch.DRAG) return@awaitEachGesture
+                        var pos = boxPos + down.position
+                        try { ghost(pos); if (!dragOn(down) { pos = boxPos + it; ghost(pos) }) drop(pos) } finally { ghost(null) }
+                    }
                 },
         ) {
             Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White).border(3.dp, JOINT, CircleShape))

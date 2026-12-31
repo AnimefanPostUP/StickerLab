@@ -1,5 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.Touch
+import com.subspace.stickerlab.ui.common.dragOn
+import com.subspace.stickerlab.ui.common.restFirst
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -144,10 +147,12 @@ fun ValueCurveGraph(
                         .onGloballyPositioned { graphRoot = it.boundsInRoot() }
                         .pointerInput(Unit) {
                             awaitEachGesture {
-                                val down = awaitFirstDown()
-                                down.consume()
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val touch = restFirst(down)
+                                if (touch == Touch.LEFT) return@awaitEachGesture
                                 val m = GraphMap(size.width.toFloat(), size.height.toFloat(), insetPx)
                                 fun toPt(o: Offset) = CurvePoint(m.u(o.x).coerceIn(0f, 0.995f), m.v(o.y).coerceIn(0f, 1f))
+                                val before = cur
                                 var work = cur
                                 // grab the joint under the finger, or put a new one there
                                 var idx = m.nearest(work, down.position, hitPx)
@@ -155,21 +160,15 @@ fun ValueCurveGraph(
                                     work = work + toPt(down.position); idx = work.lastIndex
                                     change(work, true)
                                 }
-                                var moved = false
-                                while (true) {
-                                    val e = awaitPointerEvent()
-                                    val ch = e.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!ch.pressed) { ch.consume(); break }
-                                    if (ch.position != ch.previousPosition) {
-                                        moved = true
-                                        work = work.toMutableList().also { it[idx] = toPt(ch.position).copy(type = it[idx].type, fall = it[idx].fall) }
-                                        change(work, true)
-                                        trashHot = trashRoot.contains(graphRoot.topLeft + ch.position)
-                                    }
-                                    ch.consume()
+                                val swiped = touch == Touch.DRAG && dragOn(down) { at ->
+                                    work = work.toMutableList().also { it[idx] = toPt(at).copy(type = it[idx].type, fall = it[idx].fall) }
+                                    change(work, true)
+                                    trashHot = trashRoot.contains(graphRoot.topLeft + at)
                                 }
+                                // a quick short swipe was meant for the list: as it was
+                                if (swiped && !trashHot) { change(before, false); return@awaitEachGesture }
                                 // dropped on the trash: gone (one joint always stays)
-                                val gone = trashHot && moved && work.size > 1
+                                val gone = trashHot && work.size > 1
                                 val touched = if (gone) null else work[idx]
                                 if (gone) work = work.filterIndexed { i, _ -> i != idx }
                                 trashHot = false

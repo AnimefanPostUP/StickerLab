@@ -40,9 +40,9 @@ class RandomPopupTest : RealEditor() {
         find("Halve Max").boundsInRoot.center.let { drag(it.x, it.y, 0f, -130f) }; idle(20); shot("rnd-graph.png")
         // the high curve: a joint put into it, dragged, dragged out again
         find("Random values over the loop").boundsInRoot.let { b ->
-            drag(b.left + b.width * 0.2f, b.center.y, 0f, b.height * 0.2f); assertEquals(2, dr().high.size); assertEquals(0.2f, dr().high[0].x, 0.05f); assertTrue(dr().high[0].y in 0.1f..0.45f)
+            drag(b.left + b.width * 0.2f, b.center.y, 0f, b.height * 0.2f, rest = 100); assertEquals(2, dr().high.size); assertEquals(0.2f, dr().high[0].x, 0.05f); assertTrue(dr().high[0].y in 0.1f..0.45f)
         }
-        click("Low curve"); find("Random values over the loop").boundsInRoot.let { b -> drag(b.center.x, b.bottom - 10f, 0f, -b.height * 0.2f) }; assertEquals(1, dr().low.size)
+        click("Low curve"); find("Random values over the loop").boundsInRoot.let { b -> drag(b.center.x, b.bottom - 10f, 0f, -b.height * 0.2f, rest = 100) }; assertEquals(1, dr().low.size)
         click("Distribution"); idle(10); click("Distribution: Middle"); assertEquals(4, dr().dist.size); shot("rnd-dist.png")
         click("Hide the curve"); assertTrue(nodes().none { text(it).startsWith("Random values over") }); click("Show the curve")
         // a curve as well: both are on; what is switched off keeps its settings
@@ -78,10 +78,18 @@ class RandomPopupTest : RealEditor() {
         // side by side, on one line
         assertEquals(joint.center.y, trash.center.y, 2f); assertTrue(trash.left > joint.right)
         // one out of the box onto the graph above it; then picked, and away with the trash
-        drag(joint.center.x, joint.center.y, 60f, -90f); idle(10); assertEquals(2, points().size); shot("menu-curve2.png")
+        drag(joint.center.x, joint.center.y, 60f, -90f, rest = 100); idle(10); assertEquals(2, points().size); shot("menu-curve2.png")
         find("Trash").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }; idle(10); assertEquals(curve.points, points())
         // one put onto the graph and dragged down onto the trash
-        drag(trash.center.x, trash.center.y - 90f, 0f, 90f); idle(10); assertEquals(curve.points, points())
+        drag(trash.center.x, trash.center.y - 90f, 0f, 90f, rest = 100); idle(10); assertEquals(curve.points, points())
+        // as with the boxes: a quick short swipe across changes nothing, a tap puts one there
+        drag(trash.center.x, trash.center.y - 90f, -50f, 0f, step = 9); idle(10); assertEquals(curve.points, points())
+        drag(trash.center.x, trash.center.y - 90f, 0f, 0f); idle(10); assertEquals(2, points().size)
+        val two = points()
+        // a finger that moves up right away scrolls the menu, over the graph and over the Joint button
+        drag(trash.center.x, trash.center.y - 90f, 0f, -140f); idle(40); assertEquals(two, points())
+        val up = find("Joint").boundsInRoot; assertTrue("$up, was $joint", up.top < joint.top - 30f)
+        drag(up.center.x, up.center.y, 0f, -140f); idle(40); assertEquals(two, points())
     }
 
     @Test fun modesOfAParticleSetting() {
