@@ -1702,14 +1702,23 @@ object ParticleSpecs {
 
     fun randomizer(key: String) = RANDOMIZERS.firstOrNull { it.key == key } ?: fieldRandomizer(key)
 
-    /** Steps of the loop a changing count is kept at. */
+    /** Settings that count at a particle's birth: how many are born, and how long they live (one value, or its random range). */
+    val BIRTH_KEYS = listOf("count", "life", "lifeLo", "lifeHi")
+
+    /** Steps of the loop a changing one of them is kept at. */
     const val BIRTH_STEPS = 64
 
-    /** Where a system's count at step [k] of the loop is kept while it is drawn (never stored in a project). */
-    fun birthKey(k: Int) = "@count$k"
+    /** Where [key] at step [k] of the loop is kept while the system is drawn (never stored in a project). */
+    fun birthKey(key: String, k: Int) = "@$key$k"
 
-    /** The counts of [el] over the loop, if a curve changes them ([Drivers]). */
-    fun births(el: Element): FloatArray? = if (birthKey(0) !in el.particles) null else FloatArray(BIRTH_STEPS) { el.particles[birthKey(it)] ?: 0f }
+    /** [key] of [el] over the loop, if a curve changes it ([Drivers]). */
+    fun births(el: Element, key: String): FloatArray? = if (birthKey(key, 0) !in el.particles) null else FloatArray(BIRTH_STEPS) { el.particles[birthKey(key, it)] ?: 0f }
+
+    /** One of [births] at loop time [t]. */
+    fun birthAt(of: FloatArray, t: Float): Float {
+        val x = (t - kotlin.math.floor(t)) * of.size; val j = x.toInt(); val a = of[j % of.size]
+        return a + (of[(j + 1) % of.size] - a) * (x - j)
+    }
 
     /** Settings that can be another random value for every particle, instead of one for all ([randomField]). */
     val RANDOM_FIELDS = listOf("life", "direction", "gravity", "gravityDir", "drag", "noise", "noiseFreq", "stretch", "sizeStart", "sizeEnd", "fadeIn", "fadeOut", "opacity", "spinDrag")

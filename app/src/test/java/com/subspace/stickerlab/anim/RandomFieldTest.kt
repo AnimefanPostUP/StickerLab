@@ -69,6 +69,25 @@ class RandomFieldTest {
         assertTrue(a.isNotEmpty()); assertEquals(a, b)
     }
 
+    /** A curve on the lifetime: each lives as long as it was given at its birth, with one lifetime for all and with random ones. */
+    @Test fun aShorterLifetimeIsForNewOnes() {
+        val one = el.copy(particles = el.particles + mapOf("count" to 60f, "cycles" to 1f, "life" to 0.4f, "noise" to 0f))
+        val steps = 100
+        for (e in listOf(one, ParticleSpecs.setRandom(one, "life", true))) {
+            val doc = AnimDoc(elements = listOf(e), drivers = listOf(ValueDriver(path = "e/p/p/life", points = ValueDriver.PRESETS.first { it.first == "On / off" }.second)))
+            val runs = (0 until steps).map { k -> val t = k / steps.toFloat(); ParticleSystem(100f).simulate(Drivers.apply(doc, t).elements[0], t).associateBy { it.index } }
+            var ended = 0
+            for (k in 0 until steps) for ((i, p) in runs[k]) {
+                val q = runs[(k + 1) % steps][i]
+                // gone only at the end of its life; else as long a life as before, and older
+                if (q == null || q.age < p.age) { ended++; assertTrue("$k $i ${p.age} ${p.life}", p.age + 0.011f / p.life >= 1f) } else assertEquals("$k $i", p.life, q.life, 0.002f)
+            }
+            assertTrue("$ended", ended >= 30)
+            // born in the first half: long lives, still some of them after the curve went down
+            assertTrue(runs[60].values.any { it.life > 0.2f && it.born < 0.49f }); assertTrue(runs[90].values.none { it.born in 0.52f..0.98f && it.life > 0.1f })
+        }
+    }
+
     @Test fun bySpeedAndLifetime() {
         val e = el.copy(particles = el.particles + mapOf("spread" to 0f, "noise" to 0f, "direction" to 0f, "speed" to 0.6f, "life" to 0.5f, "drag" to 0.4f, "distRLo" to 1f, "distRHi" to 1f))
         fun far(x: Element) = ParticleSystem(100f).simulate(x, 0.3f).maxOf { it.x }

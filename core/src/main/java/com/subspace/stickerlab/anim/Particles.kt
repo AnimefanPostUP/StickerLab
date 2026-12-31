@@ -151,13 +151,11 @@ class ParticleSystem(private val frame: Float) {
     ): List<P> {
         val s = frame
         // a count that changes over the loop says how many are born: places for the most there are, each taken or left free at its birth
-        val births = ParticleSpecs.births(el)
+        val births = ParticleSpecs.births(el, "count")
         val n = (births?.max() ?: v(el, "count")).roundToInt().coerceIn(0, 1000)
         fun isBorn(i: Int, at: Float): Boolean {
-            val x = frac(at) * births!!.size; val j = x.toInt()
-            val c = births[j % births.size].let { it + (births[(j + 1) % births.size] - it) * (x - j) }
             // (golden steps would go with the kinds, [ParticleLayers.kindAt])
-            return ((i + 0.5) * 0.41421356237309515) % 1.0 < c / n
+            return ((i + 0.5) * 0.41421356237309515) % 1.0 < ParticleSpecs.birthAt(births!!, at) / n
         }
         val cycles = v(el, "cycles").roundToInt().coerceAtLeast(1)
         val life = v(el, "life").coerceIn(0.02f, 1f)
@@ -192,6 +190,18 @@ class ParticleSystem(private val frame: Float) {
         val angleR = rnd.getValue("angleR")
         val colors = ParticleColors(el, gradient)
         // settings that are random for every particle: their functions (null = one value for all)
+        // (a lifetime that changes over the loop: the one at its birth)
+        val lives = ParticleSpecs.births(el, "life")
+        val livesLo = ParticleSpecs.births(el, "lifeLo"); val livesHi = ParticleSpecs.births(el, "lifeHi")
+        val lifeRange = ParticleSpecs.randomField(el, "life")?.range(el); val lifeDist = distOf(el, "life")
+        fun lifeOf(r: Float, at: Float): Float? = when {
+            lifeRange != null && (livesLo != null || livesHi != null) -> {
+                val a = livesLo?.let { ParticleSpecs.birthAt(it, at) } ?: lifeRange.first; val b = livesHi?.let { ParticleSpecs.birthAt(it, at) } ?: lifeRange.second
+                a + (b - a) * (lifeDist?.invoke(r) ?: r)
+            }
+            lifeRange == null && lives != null -> ParticleSpecs.birthAt(lives, at)
+            else -> null
+        }
         fun rf(k: String) = ParticleSpecs.randomField(el, k)?.let { randomOf(el, it) }
         val lifeF = rf("life"); val dirF = rf("direction"); val gravF = rf("gravity"); val gDirF = rf("gravityDir"); val dragF = rf("drag")
         val noiseR = rf("noise"); val noiseFreqF = rf("noiseFreq"); val stretchF = rf("stretch"); val s0F = rf("sizeStart"); val s1F = rf("sizeEnd")
@@ -219,7 +229,7 @@ class ParticleSystem(private val frame: Float) {
             val k = floor(u).toInt().mod(cycles)
             val age = frac(u)
             fun r(j: Int) = hash01(i * 7 + seed * 131, k, j)
-            @Suppress("NAME_SHADOWING") val life = lifeF?.invoke(r(20))?.coerceIn(0.02f, 1f) ?: life
+            @Suppress("NAME_SHADOWING") val life = (lifeOf(r(20), t - age / cycles) ?: lifeF?.invoke(r(20)))?.coerceIn(0.02f, 1f) ?: life
             if (age > life || births != null && !isBorn(i, t - age / cycles)) continue
             val a = age / life
             @Suppress("NAME_SHADOWING") val dirDeg = dirF?.invoke(r(21)) ?: dirDeg

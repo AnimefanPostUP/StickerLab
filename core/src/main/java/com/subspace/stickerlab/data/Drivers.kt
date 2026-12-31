@@ -228,21 +228,26 @@ object Drivers {
     private var keptOf: java.lang.ref.WeakReference<AnimDoc>? = null
     private const val MAX_KEPT = 256
 
-    /** Counts over the loop of the particle systems whose count changes in it ([ParticleSpecs.birthKey]), for the document asked for last. */
+    /** What counts at a particle's birth, over the loop, for the systems it changes in ([ParticleSpecs.BIRTH_KEYS]), for the document asked for last. */
     private var births: Pair<java.lang.ref.WeakReference<AnimDoc>, Map<String, Map<String, Float>>>? = null
 
     /**
-     * [now] = [doc] at a moment, its particle systems told how their count runs over the whole loop: a curve on it says how
-     * many are born, and those that fly already live on.
+     * [now] = [doc] at a moment, its particle systems told how their count and lifetime run over the whole loop: a curve on them
+     * says how many are born and how long those live; the ones that fly already live on as they were born.
      */
     private fun withBirths(doc: AnimDoc, now: AnimDoc): AnimDoc {
-        fun count(path: String) = path.endsWith("/p/count")
-        if (doc.drivers.none { it.on && count(it.path) } && doc.links.none { it.enabled && count(it.target) }) return now
+        fun atBirth(path: String) = path.substringAfterLast("/p/", "") in ParticleSpecs.BIRTH_KEYS
+        if (doc.drivers.none { it.on && atBirth(it.path) } && doc.links.none { it.enabled && atBirth(it.target) }) return now
         val all = synchronized(this) { births?.takeIf { it.first.get() === doc }?.second } ?: run {
             val n = ParticleSpecs.BIRTH_STEPS
-            val runs = HashMap<String, FloatArray>()
-            for (k in 0 until n) for (el in driven(doc, k / n.toFloat()).elements) if (el.kind == ElementKind.PARTICLES) runs.getOrPut(el.id) { FloatArray(n) }[k] = el.particle("count")
-            runs.filterValues { r -> r.any { it != r[0] } }.mapValues { (_, r) -> r.indices.associate { ParticleSpecs.birthKey(it) to r[it] } }
+            val runs = HashMap<Pair<String, String>, FloatArray>()
+            for (k in 0 until n) for (el in driven(doc, k / n.toFloat()).elements) if (el.kind == ElementKind.PARTICLES) for (key in ParticleSpecs.BIRTH_KEYS) {
+                val v = if (key == "count" || key == "life") el.particle(key) else el.particles[key] ?: continue
+                runs.getOrPut(el.id to key) { FloatArray(n) }[k] = v
+            }
+            val out = HashMap<String, Map<String, Float>>()
+            for ((of, r) in runs) if (r.any { it != r[0] }) out[of.first] = out[of.first].orEmpty() + r.indices.associate { ParticleSpecs.birthKey(of.second, it) to r[it] }
+            out
                 .also { synchronized(this) { births = java.lang.ref.WeakReference(doc) to it } }
         }
         if (all.isEmpty()) return now
