@@ -327,11 +327,11 @@ fun BlendMenu(
 
 /**
  * A choice made by wide pictures, working like [BlendMenu]: [labels] in [columns], ◀ ▶ step through them, picking keeps it
- * open, a tap outside or on the one already chosen closes it. [draw] = the picture of a choice.
+ * open, a tap outside or on the one already chosen (or ×, [closeButton]) closes it. [draw] = the picture of a choice.
  */
 @Composable
 fun PictureMenu(
-    open: Boolean, onDismiss: () -> Unit, labels: List<String>, current: Int, title: String, columns: Int = 2, note: String? = null,
+    open: Boolean, onDismiss: () -> Unit, labels: List<String>, current: Int, title: String, columns: Int = 2, note: String? = null, closeButton: Boolean = false,
     draw: androidx.compose.ui.graphics.drawscope.DrawScope.(Int) -> Unit, onPick: (Int) -> Unit,
 ) {
     val width = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 12.dp).coerceIn(300.dp, 460.dp)
@@ -344,6 +344,9 @@ fun PictureMenu(
                     Triple(1, androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next"),
                 )) androidx.compose.material3.IconButton(onClick = { onPick((current + by + labels.size) % labels.size) }, modifier = Modifier.size(32.dp)) {
                     androidx.compose.material3.Icon(icon, says, Modifier.size(20.dp))
+                }
+                if (closeButton) androidx.compose.material3.IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    androidx.compose.material3.Icon(Icons.Filled.Close, "Close", Modifier.size(18.dp))
                 }
             }
             val tint = MaterialTheme.colorScheme.primary
@@ -360,7 +363,7 @@ fun PictureMenu(
                                 androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF2A2A2E))) { draw(i) }
                                 Text(
                                     labels[i], Modifier.padding(top = 2.dp), fontSize = 10.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }

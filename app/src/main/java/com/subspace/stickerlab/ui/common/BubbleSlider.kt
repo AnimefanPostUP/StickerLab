@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ParentDataModifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -81,7 +80,6 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
 import kotlin.math.floor
-import kotlin.math.hypot
 import kotlin.math.pow
 import kotlinx.coroutines.launch
 
@@ -107,11 +105,13 @@ private data class BubbleModifier(val units: Float) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any = BubbleData(units)
 }
 
-/** How far a finger goes for the whole range of a bubble's value; fine: ten times as far. */
-private val BUBBLE_RUN = 270.dp
-private const val FINE = 0.1f
-/** So long a finger rests on a bubble before it slides up and down: a quicker swipe scrolls the menu. */
-private const val BUBBLE_HOLD_MS = 120L
+/** How far a finger goes up for the whole range of a bubble's value, and sideways, where it is set finely. */
+private val BUBBLE_RUN = 200.dp
+private val BUBBLE_FINE_RUN = 2700.dp
+
+/** The colors of a range's lower and upper limit, as in the property panel. */
+internal val LIMIT_LOW = Color(0xFF43B04A)
+internal val LIMIT_HIGH = Color(0xFFF2C230)
 
 /** The least step of a number written as [format] in a range [span] wide: as fine as it is shown, but at least 200 steps. */
 internal fun bubbleStep(format: String, span: Float, whole: Boolean): Float {
@@ -134,8 +134,8 @@ internal fun inDisc(text: String): String = text.replace(Regex("(?<=\\d) (loops?
 private enum class Strip { FAST, FINE, PINNED }
 
 /**
- * A slider as a bubble with the number inside and the name under it: slid sideways (upright screen) for
- * quick changes, up and down for fine ones; on a wide screen the other way round. It fills from the bottom
+ * A slider as a bubble with the number inside and the name under it: slid up and down for
+ * quick changes, sideways for fine ones. It fills from the bottom
  * and is a small picture of what the value does ([BubblePic]). A double tap resets it; the name: a tap for
  * single steps, reset and the property panel, held to type a number.
  */
@@ -150,7 +150,6 @@ internal fun BubbleSlider(
     val host = LocalPropHost.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val port = LocalConfiguration.current.let { it.screenHeightDp >= it.screenWidthDp }
     val span = range.endInclusive - range.start
     val step = bubbleStep(format, span, whole)
     val zero = if (range.start < 0f && range.endInclusive > 0f) -range.start / span else 0f
@@ -159,7 +158,6 @@ internal fun BubbleSlider(
     val change by rememberUpdatedState(onChange)
     val commit by rememberUpdatedState(onCommit)
     val rangeNow by rememberUpdatedState(range)
-    val portNow by rememberUpdatedState(port)
     val freeNow by rememberUpdatedState(free)
     val limitedNow by rememberUpdatedState(limited)
     val stepNow by rememberUpdatedState(step)
@@ -167,6 +165,8 @@ internal fun BubbleSlider(
     var strip by remember { mutableStateOf<Strip?>(null) }
     var typing by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
+    // how far the finger went up over the bubble: what stands there makes way, and stays there for the drag
+    var lift by remember { mutableFloatStateOf(0f) }
     var pull by remember { mutableStateOf(Offset.Zero) }
     val lean = remember { Animatable(0f) }
     // what moves by itself (turns, up and down) does so while it is held and a moment longer
@@ -200,28 +200,20 @@ internal fun BubbleSlider(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val slop = viewConfiguration.touchSlop
                     var pos = down.position
-                    var ready = false
-                    // already on its way when that time was over: a slow swipe, no rest
-                    var swept = false
-                    // until it is clear what the finger wants: a tap, a slide, or to scroll what is around
+                    // until it is clear what the finger wants: a tap or a slide
                     while (true) {
-                        val e = if (ready || swept) awaitPointerEvent() else withTimeoutOrNull(BUBBLE_HOLD_MS) { awaitPointerEvent() }
-                        if (e == null) { ready = true; held = true; continue }
-                        val ch = e.changes.firstOrNull { it.id == down.id }
-                        if (ch == null || ch.isConsumed) { held = false; return@awaitEachGesture }
+                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                        if (ch == null || ch.isConsumed) return@awaitEachGesture
                         if (!ch.pressed) {
-                            held = false
                             if (ch.uptimeMillis - lastTap < 350) { lastTap = -1000L; ch.consume(); change(defaultNow); commit() } else lastTap = ch.uptimeMillis
                             return@awaitEachGesture
                         }
-                        val g = ch.position - down.position
-                        if (!ready && !swept && ch.uptimeMillis - down.uptimeMillis >= BUBBLE_HOLD_MS) { if (hypot(g.x, g.y) < slop / 3) { ready = true; held = true } else swept = true }
-                        if (hypot(g.x, g.y) < slop) continue
-                        if (abs(g.y) > abs(g.x) && !ready) { held = false; return@awaitEachGesture }
+                        if ((ch.position - down.position).getDistance() < slop) continue
                         ch.consume(); pos = ch.position; break
                     }
                     held = true
-                    val run = BUBBLE_RUN.toPx()
+                    val run = BUBBLE_RUN.toPx(); val fineRun = BUBBLE_FINE_RUN.toPx()
+                    lift = 0f
                     var raw = cur
                     val r = rangeNow
                     val width = r.endInclusive - r.start
@@ -229,7 +221,7 @@ internal fun BubbleSlider(
                     val lo = minOf(r.start, cur); val hi = maxOf(r.endInclusive, cur)
                     val g0 = pos - down.position
                     var ax = abs(g0.x); var ay = abs(g0.y)
-                    var fine = bubbleFine(null, if (portNow) ax else ay, if (portNow) ay else ax)
+                    var fine = bubbleFine(null, ay, ax)
                     strip = if (fine) Strip.FINE else Strip.FAST
                     while (true) {
                         val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
@@ -237,9 +229,10 @@ internal fun BubbleSlider(
                         val d = ch.position - pos; pos = ch.position; ch.consume()
                         // the way the finger went lately decides
                         ax = ax * 0.86f + abs(d.x); ay = ay * 0.86f + abs(d.y)
-                        fine = bubbleFine(fine, if (portNow) ax else ay, if (portNow) ay else ax)
+                        fine = bubbleFine(fine, ay, ax)
                         strip = if (fine) Strip.FINE else Strip.FAST
-                        val by = (if (fine == portNow) -d.y else d.x) * if (fine) FINE else 1f
+                        val by = if (fine) d.x * run / fineRun else -d.y
+                        lift = maxOf(lift, down.position.y - pos.y)
                         val was = raw
                         if (freeNow) { raw += freeStep(rate, by, run.toInt()); if (limitedNow) raw = raw.coerceIn(lo, hi); change(freeTidy(raw, rate)) }
                         else {
@@ -248,7 +241,8 @@ internal fun BubbleSlider(
                             change((Math.round((raw / stepNow).toDouble()) * stepNow.toDouble()).toFloat().coerceIn(lo, hi))
                         }
                         val g = pos - down.position; val far = 28.dp.toPx()
-                        pull = Offset(g.x.coerceIn(-far, far), g.y.coerceIn(-far, far) * 0.6f)
+                        // (only a hint of the way it is pulled: it stays in its place)
+                        pull = Offset(g.x.coerceIn(-far, far) * 0.1f, g.y.coerceIn(-far, far) * 0.06f)
                         val kick = (d.x + d.y * 0.4f) / density * 9f
                         scope.launch { lean.animateTo(0f, spring(dampingRatio = 0.25f, stiffness = 210f), (lean.velocity + kick).coerceIn(-240f, 240f)) }
                     }
@@ -277,10 +271,10 @@ internal fun BubbleSlider(
             }
             strip?.let { s ->
                 Popup(
-                    remember { AbovePlace() }, onDismissRequest = { if (strip == Strip.PINNED) strip = null },
+                    (if (s == Strip.PINNED) 0f else lift).let { up -> remember(up) { AbovePlace(up.toInt()) } }, onDismissRequest = { if (strip == Strip.PINNED) strip = null },
                     properties = PopupProperties(focusable = s == Strip.PINNED),
                 ) {
-                    ValueStrip(label, value, text(value), t, zero, if (span > 0f) ((default - range.start) / span).coerceIn(0f, 1f) else 0f, step, range, accent, s, port) {
+                    ValueStrip(label, value, text(value), inDisc(text(range.start)), inDisc(text(range.endInclusive)), t, zero, if (span > 0f) ((default - range.start) / span).coerceIn(0f, 1f) else 0f, step, range, accent, s) {
                         fun bump(n: Int) { change((Math.round((value / step).toDouble()) * step.toDouble() + n * step).toFloat().let { if (limited) it.coerceIn(minOf(range.start, value), maxOf(range.endInclusive, value)) else it }); commit() }
                         StripButton(Icons.Filled.Remove, "One step less") { bump(-1) }
                         StripButton(Icons.Filled.Add, "One step more") { bump(1) }
@@ -320,54 +314,70 @@ private fun StripButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     ) { Icon(icon, label, Modifier.size(19.dp), tint = c.onSurface) }
 }
 
-/** What shows over a bubble while it is held: the number large, and a rail (quick) or a ruler (fine); opened by its name: [buttons] too. */
+/** What shows over a bubble while it is held: the number large, a ruler for the fine way and under it a rail over the whole range with its limits [low] and [high] at the ends (the one in use lit); opened by its name: [buttons] too. */
 @Composable
 private fun ValueStrip(
-    label: String, value: Float, text: String, t: Float, zero: Float, defaultT: Float, step: Float, range: ClosedFloatingPointRange<Float>,
-    accent: Color, kind: Strip, port: Boolean, buttons: @Composable () -> Unit,
+    label: String, value: Float, text: String, low: String, high: String, t: Float, zero: Float, defaultT: Float, step: Float, range: ClosedFloatingPointRange<Float>,
+    accent: Color, kind: Strip, buttons: @Composable () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(14.dp)
-    val mark = Color(0xFFFFD35C)
-    Column(Modifier.width(288.dp).clip(shape).background(c.surfaceContainerHigh).border(1.dp, c.outlineVariant, shape).padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Column(Modifier.width(300.dp).clip(shape).background(c.surfaceContainerHigh).border(1.dp, c.outlineVariant, shape).padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(label, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = c.onSurfaceVariant)
             Text(text, fontSize = 22.sp, lineHeight = 24.sp, maxLines = 1, fontWeight = FontWeight.Bold, color = c.onSurface)
-            if (kind != Strip.PINNED) Text(
-                (if ((kind == Strip.FINE) == port) "↕" else "↔") + if (kind == Strip.FINE) " Fine" else " Fast",
-                Modifier.width(48.dp), fontSize = 12.sp, textAlign = TextAlign.End, color = if (kind == Strip.FINE) mark else c.primary,
-            )
         }
-        Canvas(Modifier.fillMaxWidth().padding(top = 5.dp).height(24.dp)) {
-            val d = density; val w = size.width; val y = size.height / 2
-            if (kind == Strip.FINE) {
-                // a ruler, larger, that runs under a fixed mark
+        // a ruler, larger, that runs under a fixed mark; it ends at the limits
+        StripRow("↔", kind != Strip.FAST) {
+            Canvas(Modifier.weight(1f).height(24.dp)) {
+                val d = density; val w = size.width
                 val px = 8f * d; val at = value / step
-                val n = (w / 2 / px).toInt() + 1; val k0 = floor(at).toLong()
+                val n = (w / 2 / px).toInt(); val k0 = floor(at).toLong()
                 for (k in k0 - n..k0 + n + 1) {
-                    val v = k * step
-                    if (v < range.start - step * 0.01f || v > range.endInclusive + step * 0.01f) continue
-                    val x = w / 2 + (k - at) * px; val ten = k % 10L == 0L
+                    val v = k * step; val x = w / 2 + (k - at) * px
+                    if (v < range.start - step * 0.01f || v > range.endInclusive + step * 0.01f || x < 0f || x > w) continue
+                    val ten = k % 10L == 0L
                     drawLine(if (ten) c.onSurface else c.outline, Offset(x, if (ten) 3f * d else 10f * d), Offset(x, 21f * d), (if (ten) 2f else 1f) * d)
                 }
-                drawLine(mark, Offset(w / 2, 0f), Offset(w / 2, size.height), 3f * d, StrokeCap.Round)
-            } else {
-                fun x(q: Float) = 8f * d + (w - 16f * d) * q
+                for ((v, tint) in listOf(range.start to LIMIT_LOW, range.endInclusive to LIMIT_HIGH)) {
+                    val x = w / 2 + (v / step - at) * px
+                    if (x in 0f..w) drawLine(tint, Offset(x, 1f * d), Offset(x, 23f * d), 3f * d, StrokeCap.Round)
+                }
+                drawLine(c.primary, Offset(w / 2, 1f * d), Offset(w / 2, size.height - 1f * d), 3f * d, StrokeCap.Round)
+            }
+        }
+        StripRow("↕", kind != Strip.FINE) {
+            Text(low, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, fontWeight = FontWeight.SemiBold, color = LIMIT_LOW)
+            Canvas(Modifier.weight(1f).height(24.dp)) {
+                val d = density; val y = size.height / 2
+                fun x(q: Float) = 8f * d + (size.width - 16f * d) * q
                 drawLine(c.outlineVariant, Offset(x(0f), y), Offset(x(1f), y), 6f * d, StrokeCap.Round)
                 drawLine(accent, Offset(x(zero), y), Offset(x(t), y), 6f * d, StrokeCap.Round)
                 drawRoundRect(c.outline, Offset(x(defaultT) - d, 2f * d), Size(2f * d, 20f * d), CornerRadius(d))
+                drawLine(LIMIT_LOW, Offset(x(0f) - 4f * d, 4f * d), Offset(x(0f) - 4f * d, 20f * d), 3f * d, StrokeCap.Round)
+                drawLine(LIMIT_HIGH, Offset(x(1f) + 4f * d, 4f * d), Offset(x(1f) + 4f * d, 20f * d), 3f * d, StrokeCap.Round)
                 drawCircle(Color.White, 7.5f * d, Offset(x(t), y))
             }
+            Text(high, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, fontWeight = FontWeight.SemiBold, color = LIMIT_HIGH)
         }
         if (kind == Strip.PINNED) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) { buttons() }
     }
 }
 
-/** Over what opened it, below it where there is no room; never past the window's sides. */
-private class AbovePlace : PopupPositionProvider {
+/** One of the strip's two scales after the [way] a finger moves it; faint while the other one is in use. */
+@Composable
+private fun StripRow(way: String, lit: Boolean, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(top = 4.dp).graphicsLayer { alpha = if (lit) 1f else 0.45f }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+) {
+    Text(way, Modifier.width(14.dp), fontSize = 13.sp, lineHeight = 15.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.primary)
+    content()
+}
+
+/** Over what opened it ([up] px higher, over the finger), below it where there is no room; never past the window's sides. */
+private class AbovePlace(private val up: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val gap = anchorBounds.height / 3
         val x = (anchorBounds.left + anchorBounds.width / 2 - popupContentSize.width / 2).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
         val y = anchorBounds.top - gap - popupContentSize.height
-        return IntOffset(x, if (y >= 0) y else anchorBounds.bottom + gap)
+        return IntOffset(x, if (y >= 0) (y - up).coerceAtLeast(0) else anchorBounds.bottom + gap)
     }
 }

@@ -239,7 +239,7 @@ fun EffectMenu(
         Box(Modifier.weight(1f)) { Hint("All effects of this element are switched off (tap the Effects tab to switch them on again). Each keeps its own on / off.") }
         androidx.compose.material3.TextButton(onClick = { vm.editSel { it.copy(fxOn = true) } }) { Text("Switch on", fontSize = 12.sp) }
     }
-    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         // what the list is and its clipboard over one bracket, what is written as nodes or code over another
         ButtonGroup(ACT_COPY) {
             GroupButton { com.subspace.stickerlab.ui.common.InfoButton(
@@ -263,7 +263,7 @@ fun EffectMenu(
         com.subspace.stickerlab.ui.common.Folds.Init()
         val cardKeys = el.mods.filter { it.type != EffectType.BEND }.map { "fx/${el.id}/${it.id}" }
         val anyOpen = cardKeys.any { com.subspace.stickerlab.ui.common.Folds.isOpen(it, default = false) }
-        GroupButton { BubbleSwitch(com.subspace.stickerlab.ui.common.SliderLook.bubbles) { v -> vm.appPrefs.update { it.copy(bubbleSliders = v) } } }
+        Box(Modifier.height(32.dp), contentAlignment = Alignment.Center) { BubbleSwitch(com.subspace.stickerlab.ui.common.SliderLook.bubbles) { v -> vm.appPrefs.update { it.copy(bubbleSliders = v) } } }
         GroupButton {
             MiniButton(if (anyOpen) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown, if (anyOpen) "Fold all effects" else "Unfold all effects", enabled = cardKeys.isNotEmpty()) {
                 com.subspace.stickerlab.ui.common.setFolds(cardKeys, !anyOpen)
@@ -696,10 +696,10 @@ internal fun EffectCard(
             val several = look.filter { it.key in SHADOW_SEVERAL }
             val style = look.firstOrNull { it.key == "style" }; val fill = look.firstOrNull { it.key == "fill" }
             listOf(
-                SettingPart(boxKey("look"), "Shadow", tint = GROUP_PLACE, end = style?.let { { GroundEnd(m.p("style") > 0.5f) { on -> num("style", if (on) 1f else 0f) } } }) {
+                SettingPart(boxKey("look"), "Shadow", tint = GROUP_PLACE, units = bubbleUnits(look.filter { it !== style && it !== fill && it !in several }), end = style?.let { { GroundEnd(m.p("style") > 0.5f) { on -> num("style", if (on) 1f else 0f) } } }) {
                     params(look.filter { it !== style && it !== fill && it !in several })
                 },
-                SettingPart(boxKey("several"), "Several", tint = GROUP_PLAIN, end = fill?.let { { ChoiceEnd(it, m.p("fill"), fills) { fills = !fills } } }) {
+                SettingPart(boxKey("several"), "Several", tint = GROUP_PLAIN, units = if (fills) 0f else bubbleUnits(several), end = fill?.let { { ChoiceEnd(it, m.p("fill"), fills) { fills = !fills } } }) {
                     if (fills && fill != null) ParamControl(fill, m.p("fill"), { num("fill", it); fills = false }, vm::commit, Props.modParam(elId, m.id, "fill")) else params(several)
                 },
             )
@@ -731,7 +731,7 @@ internal fun EffectCard(
         val gradEnd = bubbles && hasColors && SharedFx.gradientFor(m.spec)
         var grads by remember { mutableStateOf(false) }
         val colorsPart = if (!hasColors) null else SettingPart(
-            boxKey("colors"), "Colors", colorParams.size + colorRows.size, tint = GROUP_PLACE, end = if (gradEnd) ({ GradientEnd(m, grads) { grads = !grads } }) else null,
+            boxKey("colors"), "Colors", colorParams.size + colorRows.size, tint = GROUP_PLACE, units = if (grads) 0f else bubbleUnits(colorParams, colorRows.size), end = if (gradEnd) ({ GradientEnd(m, grads) { grads = !grads } }) else null,
         ) {
             if (gradEnd && grads) { GradientPicks(m) { k -> grads = false; set(m.copy(params = m.params + (SharedFx.GRAD to k.toFloat())), true); vm.commit() }; return@SettingPart }
             params(colorParams)
@@ -760,10 +760,10 @@ internal fun EffectCard(
         val placePart = if (!hasPlace || bubbles && place.isEmpty()) null else SettingPart(
             boxKey("place"), "Placement", place.size + if (spec.anchorLabel != null) 1 else 0, short = "Place", tint = GROUP_PLACE, units = bubbleUnits(place),
         ) { params(place); if (!bubbles) anchorRow() }
-        val anchorPart = if (!bubbles || spec.anchorLabel == null) null else SettingPart(boxKey("anchor"), spec.anchorLabel!!, short = spec.anchorLabel!!.substringBefore(' ').take(8), tint = GROUP_PLACE) { anchorRow() }
+        val anchorPart = if (!bubbles || spec.anchorLabel == null) null else SettingPart(boxKey("anchor"), spec.anchorLabel!!, short = spec.anchorLabel!!.substringBefore(' ').take(8), tint = GROUP_PLACE, units = 3.7f) { anchorRow() }
         val variation = bySection[FxSection.VARIATION].orEmpty()
-        val variationPart = if (variation.isEmpty()) null else SettingPart(boxKey("variation"), "Variation", variation.size) { params(variation) }
-        val motionPart = if (!hasMotion) null else SettingPart(boxKey("motion"), "Motion", motion.size + if (timing) 2 else 0, tint = GROUP_MOTION, units = if (timing) 0f else bubbleUnits(motion)) {
+        val variationPart = if (variation.isEmpty()) null else SettingPart(boxKey("variation"), "Variation", variation.size, units = bubbleUnits(variation)) { params(variation) }
+        val motionPart = if (!hasMotion) null else SettingPart(boxKey("motion"), "Motion", motion.size + if (timing) 2 else 0, tint = GROUP_MOTION, units = bubbleUnits(motion).let { if (!timing || it == 0f && motion.isNotEmpty()) it else maxOf(2.6f, it + 1f) }) {
             params(motion)
             // animated effects: how the timing of each cycle runs
             if (timing) {
@@ -781,8 +781,8 @@ internal fun EffectCard(
         val ownGradientPart = if (gradRows.isEmpty()) null else SettingPart(boxKey("owngradient"), "Gradient colors", gradRows.size, short = "Gradient") { gradRows.forEach { it.body() } }
         val whenAt = whereRows.indexOfFirst { it.key == SharedFx.BEAT }
         val whereParts = if (!bubbles || whenAt < 0) null else listOf(
-            SettingPart(boxKey("where"), "Where", tint = GROUP_PLACE) { whereRows.take(whenAt).forEach { it.body() } },
-            SettingPart(boxKey("when"), "When", tint = GROUP_PLACE) { whereRows.drop(whenAt).forEach { it.body() } },
+            SettingPart(boxKey("where"), "Where", tint = GROUP_PLACE, units = rowUnits(whereRows.take(whenAt))) { whereRows.take(whenAt).forEach { it.body() } },
+            SettingPart(boxKey("when"), "When", tint = GROUP_PLACE, units = rowUnits(whereRows.drop(whenAt))) { whereRows.drop(whenAt).forEach { it.body() } },
         ).filterIndexed { i, _ -> i > 0 || whenAt > 0 }
         val wherePart = if (whereRows.isEmpty()) null else SettingPart(boxKey("where"), "Where and when", whereRows.size) { whereRows.forEach { it.body() } }
         // how it is combined with the picture

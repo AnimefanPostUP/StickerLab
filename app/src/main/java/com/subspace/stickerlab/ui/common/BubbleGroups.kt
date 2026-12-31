@@ -36,72 +36,71 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** So many bubbles fit beside each other in groups that share a row. */
-private const val ROW_UNITS = 3.2f
-
-/** [parts] in rows: small ones ([SettingPart.units]) share one as long as their bubbles fit. */
-internal fun bubbleRows(parts: List<SettingPart>): List<List<SettingPart>> {
-    val rows = ArrayList<ArrayList<SettingPart>>()
-    for (p in parts) {
-        val last = rows.lastOrNull()
-        if (last != null && p.units > 0f && last.all { it.units > 0f } && last.sumOf { it.units.toDouble() } + p.units <= ROW_UNITS) last.add(p) else rows.add(arrayListOf(p))
+/** Which of the groups ([want]: how wide each has to be, null = the whole width) stand in which row [room] wide, in their order. */
+internal fun groupRows(want: List<Int?>, room: Int, gap: Int): List<List<Int>> {
+    val rows = ArrayList<ArrayList<Int>>(); var used = room
+    want.forEachIndexed { i, w ->
+        if (w != null && rows.isNotEmpty() && used + gap + w <= room) { rows.last().add(i); used += gap + w }
+        else { rows.add(arrayListOf(i)); used = w ?: room }
     }
     return rows
 }
 
-/** The [parts] of a bundle as groups of bubbles: each on its own ground with its title upright at the left and its button ([SettingPart.end]) at the right. */
+/** The least width of a bubble with its room. */
+private val BUBBLE_ROOM = 58.dp
+
+/**
+ * The [parts] of a bundle as groups of bubbles: each on its own ground with its title upright at the left and its button
+ * ([SettingPart.end]) at the right, as many beside each other as fit ([SettingPart.units]) and all in a row equally high.
+ */
 @Composable
 internal fun BubbleGroups(parts: List<SettingPart>) {
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
-        bubbleRows(parts).forEach { row ->
-            // alone in its box: the button above it is its title
-            if (row.size == 1 && row[0].let { it.bare || parts.size == 1 && it.end == null }) CompositionLocalProvider(LocalBubbles provides !row[0].bars) { PackedColumn(Modifier.fillMaxWidth(), content = row[0].content) }
-            else GroupRow(row)
-        }
+    // alone in its box: the button above it is its title
+    if (parts.size == 1 && parts[0].let { it.bare || it.end == null }) {
+        CompositionLocalProvider(LocalBubbles provides !parts[0].bars) { PackedColumn(Modifier.fillMaxWidth(), content = parts[0].content) }
+        return
     }
-}
-
-@Composable
-private fun GroupRow(row: List<SettingPart>) {
     val c = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(12.dp)
     Layout(
         content = {
-            row.forEach { p ->
+            parts.forEach { p ->
                 val tint = p.tint ?: c.primary
-                Box(Modifier.clip(shape).background(tint.copy(alpha = 0.09f)).border(1.dp, tint.copy(alpha = 0.35f), shape))
-                Box(Modifier.background(tint.copy(alpha = 0.2f), RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)), contentAlignment = Alignment.Center) {
-                    Text(p.short ?: p.title, Modifier.upright(), fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, color = lerp(tint, c.onSurface, 0.35f))
+                Box(if (p.bare) Modifier else Modifier.clip(shape).background(tint.copy(alpha = 0.09f)).border(1.dp, tint.copy(alpha = 0.35f), shape))
+                Box(if (p.bare) Modifier else Modifier.background(tint.copy(alpha = 0.2f), RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)), contentAlignment = Alignment.Center) {
+                    if (!p.bare) Text(p.short ?: p.title, Modifier.upright(), fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, color = lerp(tint, c.onSurface, 0.35f))
                 }
-                CompositionLocalProvider(LocalBubbles provides !p.bars) { PackedColumn(Modifier.padding(horizontal = 4.dp, vertical = 3.dp), content = p.content) }
+                CompositionLocalProvider(LocalBubbles provides !p.bars) { PackedColumn(if (p.bare) Modifier else Modifier.padding(horizontal = 4.dp, vertical = 3.dp), content = p.content) }
                 Box(Modifier.background(if (p.end == null) Color.Transparent else tint.copy(alpha = 0.16f), RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)), propagateMinConstraints = true) { p.end?.invoke() }
             }
         },
         modifier = Modifier.fillMaxWidth(),
     ) { ms, cs ->
-        val gap = 4.dp.roundToPx(); val side = 20.dp.roundToPx(); val endW = 40.dp.roundToPx()
-        val n = row.size
-        val fixed = row.sumOf { side + if (it.end != null) endW else 0 } + gap * (n - 1)
-        val all = row.sumOf { it.units.toDouble().coerceAtLeast(1.0) }
-        val room = (cs.maxWidth - fixed).coerceAtLeast(0)
-        val inner = row.map { (room * it.units.toDouble().coerceAtLeast(1.0) / all).toInt() }
-        val bodies = row.indices.map { i -> ms[i * 4 + 2].measure(Constraints.fixedWidth(inner[i])) }
-        val h = maxOf(bodies.maxOf { it.height }, 40.dp.roundToPx())
-        val rest = row.indices.map { i ->
-            val e = if (row[i].end != null) endW else 0
-            Triple(ms[i * 4].measure(Constraints.fixed(side + inner[i] + e, h)), ms[i * 4 + 1].measure(Constraints.fixed(side, h)), ms[i * 4 + 3].measure(Constraints.fixed(e, h)))
-        }
-        layout(cs.maxWidth, h) {
+        val gap = 4.dp.roundToPx()
+        val sides = parts.map { if (it.bare) 0 else 20.dp.roundToPx() }
+        val ends = parts.map { if (it.end != null) 40.dp.roundToPx() else 0 }
+        val rows = groupRows(parts.mapIndexed { i, p -> if (p.units <= 0f || p.bare) null else sides[i] + ends[i] + (BUBBLE_ROOM.toPx() * p.units + 8.dp.toPx()).toInt() }, cs.maxWidth, gap)
+        class Put(val p: androidx.compose.ui.layout.Placeable, val x: Int, val y: Int, val z: Float)
+        val put = ArrayList<Put>()
+        var y = 0
+        for (row in rows) {
+            val all = row.sumOf { parts[it].units.toDouble().coerceAtLeast(1.0) }
+            val room = (cs.maxWidth - row.sumOf { sides[it] + ends[it] } - gap * (row.size - 1)).coerceAtLeast(0)
+            val inner = row.map { (room * parts[it].units.toDouble().coerceAtLeast(1.0) / all).toInt() }
+            val bodies = row.mapIndexed { n, i -> ms[i * 4 + 2].measure(Constraints.fixedWidth(inner[n])) }
+            val h = maxOf(bodies.maxOf { it.height }, if (parts[row[0]].bare) 0 else 40.dp.roundToPx())
             var x = 0
-            row.indices.forEach { i ->
-                val (ground, title, end) = rest[i]
-                ground.placeRelative(x, 0); title.placeRelative(x, 0)
+            row.forEachIndexed { n, i ->
+                put += Put(ms[i * 4].measure(Constraints.fixed(sides[i] + inner[n] + ends[i], h)), x, y, 0f)
+                put += Put(ms[i * 4 + 1].measure(Constraints.fixed(sides[i], h)), x, y, 0f)
+                put += Put(ms[i * 4 + 3].measure(Constraints.fixed(ends[i], h)), x + sides[i] + inner[n], y, 0f)
                 // (above the ground and its button: a bubble that is held goes over them)
-                end.placeRelative(x + side + inner[i], 0)
-                bodies[i].placeRelative(x + side, (h - bodies[i].height) / 2, 1f)
-                x += ground.width + gap
+                put += Put(bodies[n], x + sides[i], y + (h - bodies[n].height) / 2, 1f)
+                x += sides[i] + inner[n] + ends[i] + gap
             }
+            y += h + gap
         }
+        layout(cs.maxWidth, (y - gap).coerceAtLeast(0)) { put.forEach { it.p.placeRelative(it.x, it.y, it.z) } }
     }
 }
 

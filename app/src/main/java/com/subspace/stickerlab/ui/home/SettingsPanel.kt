@@ -188,7 +188,7 @@ fun ColumnScope.SettingsContent(
                     "One bar with the name and value inside it, in the effect and motion menus and on the node cards (off: name and value over the track, vertical sliders on nodes with many numbers)", prefs.compactSliders, title = "Compact sliders",
                 ) { v -> set { it.copy(compactSliders = v) } }
                 CompactToggle(
-                    "The settings of effects and motions as bubbles with the number inside: slide sideways for quick changes, rest a moment and slide up or down for fine ones, double tap to reset; tap the name for more, hold it to type (off: bars). Also the round button over the list of effects", prefs.bubbleSliders, title = "Bubble sliders",
+                    "The settings of effects and motions as bubbles with the number inside: slide up or down for quick changes and sideways for fine ones, double tap to reset; tap the name for more, hold it to type (off: bars). Also the Bubbles / Bars button over the list of effects", prefs.bubbleSliders, title = "Bubble sliders",
                 ) { v -> set { it.copy(bubbleSliders = v) } }
                 CompactToggle(
                     "Put two sliders side by side in all menus to save space (angle sliders, choices and switches keep the full width)", prefs.packSliders, title = "Pack sliders",

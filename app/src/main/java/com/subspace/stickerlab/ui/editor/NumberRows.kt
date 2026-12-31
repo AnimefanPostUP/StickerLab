@@ -127,8 +127,8 @@ private val ROUND = 9.dp
 internal fun fieldPlate(): Color = MaterialTheme.colorScheme.let { if (it.surface.luminance() > 0.5f) it.surface else it.surfaceContainerHighest }
 
 /** The low (left) and the high (right) end of a range. */
-private val LOW_TINT = Color(0xFF43B04A)
-private val HIGH_TINT = Color(0xFFF2C230)
+private val LOW_TINT = com.subspace.stickerlab.ui.common.LIMIT_LOW
+private val HIGH_TINT = com.subspace.stickerlab.ui.common.LIMIT_HIGH
 
 /** Which end of a range its buttons change. */
 internal enum class RangeEnd(val says: String) {

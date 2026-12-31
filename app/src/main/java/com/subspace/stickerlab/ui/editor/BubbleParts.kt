@@ -65,9 +65,13 @@ internal val GROUP_PLACE = Color(0xFF6F9BFF)
 internal val GROUP_MOTION = Color(0xFFE3B83A)
 internal val GROUP_PLAIN = Color(0xFFA9ADBD)
 
-/** How many places in a row [list] and [colors] take when they are nothing but bubbles, else 0 ([com.subspace.stickerlab.ui.common.SettingPart.units]). */
-internal fun bubbleUnits(list: List<ParamSpec>, colors: Int = 0): Float =
-    if (list.all { it.kind == ParamKind.FLOAT || it.kind == ParamKind.INT }) list.size + colors * 1.6f else 0f
+/** How many bubbles' room [list] and [colors] need in a row, 0 with a choice among them (the whole width) ([com.subspace.stickerlab.ui.common.SettingPart.units]). */
+internal fun bubbleUnits(list: List<ParamSpec>, colors: Int = 0): Float = when {
+    list.any { it.kind == ParamKind.CHOICE } -> 0f
+    // (a switch has its name beside its picture)
+    list.any { it.kind == ParamKind.BOOL } -> maxOf(2.6f, list.count { it.kind != ParamKind.BOOL } + colors * 1.6f)
+    else -> list.size + colors * 1.6f
+}
 
 private fun starPath() = Path().apply {
     for (k in 0 until 10) {
@@ -211,15 +215,17 @@ internal fun GradientPicks(m: Effect, onPick: (Int) -> Unit) {
 internal fun BubbleSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
     val c = MaterialTheme.colorScheme
     val ink = if (on) c.primary else c.onSurfaceVariant
-    Box(
-        Modifier.size(30.dp).clip(CircleShape).clickable(onClickLabel = if (on) "Back to bars" else "Show bubbles") { onChange(!on) }
+    val shape = RoundedCornerShape(8.dp)
+    Column(
+        Modifier.size(width = 38.dp, height = 32.dp).clip(shape).border(1.dp, if (on) c.primary.copy(alpha = 0.6f) else c.outlineVariant, shape).clickable(onClickLabel = if (on) "Back to bars" else "Show bubbles") { onChange(!on) }
             .semantics { selected = on; contentDescription = if (on) "Bubble sliders: on" else "Bubble sliders: off" },
-        contentAlignment = Alignment.Center,
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Pic {
+        Pic(16) {
             drawCircle(ink, 9.5f, Offset(12f, 12f), style = Stroke(2f))
             if (on) clipPath(Path().apply { addOval(androidx.compose.ui.geometry.Rect(2.5f, 2.5f, 21.5f, 21.5f)) }) { drawRect(ink, Offset(0f, 12f), Size(24f, 12f)) }
             else for (y in listOf(8.5f, 12f, 15.5f)) drawLine(ink, Offset(7f, y), Offset(17f, y), 1.8f, StrokeCap.Round)
         }
+        Text(if (on) "Bubbles" else "Bars", fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false, color = ink)
     }
 }
