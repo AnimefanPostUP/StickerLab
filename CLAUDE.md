@@ -40,4 +40,4 @@
   tapped or slid sideways goes to the right of them (`Modifier.side`, `Modifier.slim`), so a finger at the right edge always scrolls.
   Their colors are fixed by what they change (`BoxKind`): cyan = size, place, form; pink = color, light, texture; amber = time; gray = amounts;
   their pictures are white with one light tone of it. A box has no ground and no outline, only its light (`drawFill`). A height counted from the top gets
-  `ParamSpec.down()`, so that sliding up moves it up. A switch beside them is a square of a box's size (`SquareToggle`) or a tile (`SideToggle`), never a row of its own.
+  `ParamSpec.down()`, so that sliding up moves it up. A switch beside them is a small tile (`SquareToggle`, `SideToggle`), never a row of its own.

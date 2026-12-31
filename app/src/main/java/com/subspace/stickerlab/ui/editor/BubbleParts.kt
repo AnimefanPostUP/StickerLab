@@ -91,15 +91,15 @@ private val CUT_AWAY = Color(0xFFFF8A1E)
 private val LINE = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
 /**
- * The switches of how an effect is mixed in, as square buttons of a box's size, each a tile of the grid ([side]) that stands where there is room.
+ * The switches of how an effect is mixed in, as small buttons, each a tile of the grid ([side]) that stands where there is room.
  * [repeat]: also the one for things that repeat past the frame (null = has none). Holding one tells what they mean ([onHelp]).
  */
 @Composable
 internal fun MixToggles(clip: Boolean, still: Boolean, repeat: Boolean?, onClip: (Boolean) -> Unit, onStill: (Boolean) -> Unit, onRepeat: (Boolean) -> Unit, onHelp: () -> Unit) {
     // the drawings show what is on now
-    SquareToggle("Shape only", clip, onHelp, onClip) { ink ->
+    SquareToggle("Shape only", "Shape", clip, onHelp, onClip) { ink ->
         // on: the shape stays, what is around it (orange stripes) is cut away; off: it covers everything
-        Pic(32) {
+        Pic(20) {
             val star = starPath(); val all = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0.5f, 0.5f, 23.5f, 23.5f, androidx.compose.ui.geometry.CornerRadius(4f))) }
             if (clip) {
                 clipPath(all) { for (k in 0..6) drawLine(CUT_AWAY, Offset(-14f + k * 6f, 25f), Offset(12f + k * 6f, -1f), 2.4f) }
@@ -109,19 +109,19 @@ internal fun MixToggles(clip: Boolean, still: Boolean, repeat: Boolean?, onClip:
             }
         }
     }
-    SquareToggle("Camera static", still, onHelp, onStill) { ink ->
-        Pic(29) {
+    SquareToggle("Camera static", "Static", still, onHelp, onStill) { ink ->
+        Pic(18) {
             drawPath(Path().apply {
                 moveTo(1.5f, 7f); lineTo(1.5f, 2.5f); lineTo(6.5f, 2.5f); moveTo(17.5f, 2.5f); lineTo(22.5f, 2.5f); lineTo(22.5f, 7f)
                 moveTo(22.5f, 17f); lineTo(22.5f, 21.5f); lineTo(17.5f, 21.5f); moveTo(6.5f, 21.5f); lineTo(1.5f, 21.5f); lineTo(1.5f, 17f)
                 if (still) { moveTo(9f, 6f); lineTo(15f, 6f); moveTo(10f, 6f); lineTo(10f, 11f); lineTo(7.5f, 14f); lineTo(16.5f, 14f); lineTo(14f, 11f); lineTo(14f, 6f); moveTo(12f, 14f); lineTo(12f, 19f) }
                 else { moveTo(6f, 12f); lineTo(18f, 12f); moveTo(8.5f, 9f); lineTo(5.5f, 12f); lineTo(8.5f, 15f); moveTo(15.5f, 9f); lineTo(18.5f, 12f); lineTo(15.5f, 15f) }
-            }, ink, style = Stroke(1.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }, ink, style = LINE)
         }
     }
-    if (repeat != null) SquareToggle("Repeat elements", repeat, onHelp, onRepeat) { ink ->
+    if (repeat != null) SquareToggle("Repeat elements", "Repeat", repeat, onHelp, onRepeat) { ink ->
         // the frame, and what is in it once more on each side of it
-        Pic(32) {
+        Pic(20) {
             drawRoundRect(ink, Offset(6.5f, 4f), Size(11f, 16f), androidx.compose.ui.geometry.CornerRadius(2f), style = Stroke(1.4f))
             drawCircle(ink, 2.6f, Offset(12f, 12f))
             for (x in listOf(2.5f, 21.5f)) if (repeat) drawCircle(ink, 2.2f, Offset(x, 12f)) else drawCircle(ink.copy(alpha = 0.45f), 1.8f, Offset(x, 12f), style = Stroke(0.9f))
@@ -129,24 +129,18 @@ internal fun MixToggles(clip: Boolean, still: Boolean, repeat: Boolean?, onClip:
     }
 }
 
-/** A switch of a box's size: its picture fills it, its name stands below; filled while it is on. */
+/** A small switch: its picture over a [short] name; two below each other are as high as a box. Filled while it is on. */
 @Composable
-private fun SquareToggle(label: String, on: Boolean, onHelp: () -> Unit, onChange: (Boolean) -> Unit, draw: @Composable (Color) -> Unit) {
-    val c = MaterialTheme.colorScheme; val shape = com.subspace.stickerlab.ui.common.BOX_SHAPE
+private fun SquareToggle(label: String, short: String, on: Boolean, onHelp: () -> Unit, onChange: (Boolean) -> Unit, draw: @Composable (Color) -> Unit) {
+    val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(7.dp); val ink = if (on) c.onPrimary else c.onSurfaceVariant
     Column(
-        Modifier.side(70).widthIn(max = 48.dp).fillMaxWidth().clip(shape)
+        Modifier.side(34).widthIn(max = 42.dp).fillMaxWidth().height(34.dp).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape)
             .combinedClickable(onClickLabel = label, onLongClickLabel = "What do these mean?", onLongClick = onHelp) { onChange(!on) }
-            .semantics(mergeDescendants = true) { role = androidx.compose.ui.semantics.Role.Switch; toggleableState = androidx.compose.ui.state.ToggleableState(on) },
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .semantics(mergeDescendants = true) { contentDescription = label; role = androidx.compose.ui.semantics.Role.Switch; toggleableState = androidx.compose.ui.state.ToggleableState(on) },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Box(
-            Modifier.fillMaxWidth().height(com.subspace.stickerlab.ui.common.BUBBLE).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape),
-            contentAlignment = Alignment.Center,
-        ) { draw(if (on) c.onPrimary else c.onSurfaceVariant) }
-        Text(
-            label, Modifier.padding(horizontal = 1.dp, vertical = 1.dp), fontSize = 9.sp, lineHeight = 10.sp, letterSpacing = 0.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = if (on) c.onSurface else c.onSurfaceVariant,
-        )
+        draw(ink)
+        Text(short, fontSize = 9.sp, lineHeight = 10.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.Medium, color = if (on) c.onPrimary else c.onSurface)
     }
 }
 
