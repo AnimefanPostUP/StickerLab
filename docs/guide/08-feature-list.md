@@ -12,7 +12,7 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 | Background styles | 638 |
 | Motions | 228 |
 | Ready-made particle systems | 91 |
-| Particle shapes / trail textures / animated spritesheets | 944 / 637 / 77 |
+| Particle shapes / trail textures / animated spritesheets | 1,144 / 637 / 77 |
 | Nodes | 114 |
 | Element kinds | 12 |
 

@@ -205,9 +205,9 @@ For Panels (*Effects › Backgrounds*); 81 of them can also lie over the picture
 | Comic & memes | Smileys, Question marks, Alarm marks, Skulls, Ghosts, Bats, Paw steps, Impact burst, Ink splats, Pixel hearts |
 | Debris & space | Explosion debris, Glass shards, Asteroid drift, Warp stars, Twinkling stars, Shooting stars, Galaxy, Black hole, Saucers, Dust cloud, Ice shards |
 
-## Particle shapes (944)
+## Particle shapes (1,144)
 
-Geometric (28), Stars & gears (18), Nature (25), Symbols (18), Glows & light (15), Smoke & fire (12), Dust & paint (12), Pixels & patterns (16), Animals (16), Plants (12), Food (12), Weather & space (12), Objects (16), Faces & signs (16), Magic & energy (16), Discs (25), Rings (25), Round glows (25), Dot circles (25), Spirals & swirls (25), Round bursts (25), Round patterns (25), Balls & buttons (25), Polygons (25), Rounded (25), Frames (25), Shapes in shapes (25), Cut shapes (25), Arcs & pieces (25), Star shapes (25), Waves & lobes (25), Crosses & bars (25), Arrows & angles (25), Line figures (25), Tiles & grids (25), Misty / Bevelled / Edge-lit / Haloed / Contoured / Gradient / Cushioned / Grainy shapes (12 each), Light flares (26), Shaded balls (26), Soft clouds (26), Ripples & petals (26).
+Geometric (28), Stars & gears (18), Nature (25), Symbols (18), Glows & light (15), Smoke & fire (12), Dust & paint (12), Pixels & patterns (16), Animals (16), Plants (12), Food (12), Weather & space (12), Objects (16), Faces & signs (16), Magic & energy (16), Discs (25), Rings (25), Round glows (25), Dot circles (25), Spirals & swirls (25), Round bursts (25), Round patterns (25), Balls & buttons (25), Polygons (25), Rounded (25), Frames (25), Shapes in shapes (25), Cut shapes (25), Arcs & pieces (25), Star shapes (25), Waves & lobes (25), Crosses & bars (25), Arrows & angles (25), Line figures (25), Tiles & grids (25), Misty / Bevelled / Edge-lit / Haloed / Contoured / Gradient / Cushioned / Grainy shapes (12 each), Light flares (26), Shaded balls (26), Soft clouds (26), Ripples & petals (26), Star circles (25), Rune circles (25), Moon & sun circles (25), Glowing seals (25), Ring patterns (25), Ring sets (25), Soft rings (25), Living rings (25).
 
 ## Trail textures (637)
 

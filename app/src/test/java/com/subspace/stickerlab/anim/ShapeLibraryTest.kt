@@ -24,7 +24,7 @@ class ShapeLibraryTest {
     private fun alike(from: Int, names: List<String>, pics: List<IntArray>, least: Float) = (from until pics.size).flatMap { i -> (0 until i).mapNotNull { j -> off(pics[i], pics[j]).takeIf { it < least }?.let { "${names[i]} ~ ${names[j]} %.3f".format(it) } } }
 
     @Test fun shapes() {
-        val n = ParticleShapes.defs.size; val first = n - 500
+        val n = ParticleShapes.defs.size; val first = n - 700
         assertEquals("Golden rectangle upright", ParticleShapes.names[first]); assertEquals("Eyeball", ParticleShapes.names[first - 1])
         val pics = (0 until n).map { alphas(ParticleShapes.thumb(ParticleShapes.FIRST + it, 48)) }
         // (nothing is cut off by the box it says it has)
@@ -33,7 +33,7 @@ class ShapeLibraryTest {
             ParticleShapes.draw(c, ParticleShapes.FIRST + i, 50f, Paint(Paint.ANTI_ALIAS_FLAG)); val a = alphas(b); val x = (d.ex * 50f + 1.5f).toInt(); val y = (d.ey * 50f + 1.5f).toInt()
             a.indices.any { a[it] > 40 && (abs(it % 160 - 79.5f) > x || abs(it / 160 - 79.5f) > y) }
         }.map { ParticleShapes.names[it] }
-        System.getenv("SHEET_DIR")?.let { dir -> sheet(File(dir, "newshapes.png"), 500, 15, 96, 104) { ParticleShapes.thumb(ParticleShapes.FIRST + first + it, 90) } }
+        System.getenv("SHEET_DIR")?.let { dir -> sheet(File(dir, "newshapes.png"), 700, 15, 96, 104) { ParticleShapes.thumb(ParticleShapes.FIRST + first + it, 90) } }
         assertEquals("", (alike(first, ParticleShapes.names, pics, 0.035f) + cut.map { "$it is cut off" }).joinToString("\n"))
     }
 

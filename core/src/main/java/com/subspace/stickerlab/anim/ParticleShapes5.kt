@@ -29,17 +29,20 @@ import kotlin.math.sqrt
 /** The pictures of the smooth shapes, as they are used (each is worked out once while it is among the last ones). */
 private val softPictures = LruCache<String, Bitmap>(40)
 
+/** A shape whose strength is worked out for each pixel by [f] (x and y of -1.05..1.05). */
+internal fun softShape(name: String, cat: String, f: (Float, Float) -> Float): ParticleShapes.Def {
+    val e = 1.05f
+    return ParticleShapes.Def(name, cat, e, e) { c, p, r ->
+        val b = softPictures.get(name) ?: SoftField.picture(176, e, f).also { softPictures.put(name, it) }
+        val was = p.isFilterBitmap; p.isFilterBitmap = true; c.drawBitmap(b, null, RectF(-r * e, -r * e, r * e, r * e), p); p.isFilterBitmap = was
+    }
+}
+
 /** Two hundred smooth ones for [ParticleShapes], with falloffs, shades and fine details: the same rules (never reorder or remove one). 1 = the radius. */
 internal fun softParticleShapes(): List<ParticleShapes.Def> {
     val out = ArrayList<ParticleShapes.Def>()
     var cat = ""
-    val e = 1.05f
-    fun add(name: String, f: (Float, Float) -> Float) {
-        out += ParticleShapes.Def(name, cat, e, e) { c, p, r ->
-            val b = softPictures.get(name) ?: SoftField.picture(176, e, f).also { softPictures.put(name, it) }
-            val was = p.isFilterBitmap; p.isFilterBitmap = true; c.drawBitmap(b, null, RectF(-r * e, -r * e, r * e, r * e), p); p.isFilterBitmap = was
-        }
-    }
+    fun add(name: String, f: (Float, Float) -> Float) { out += softShape(name, cat, f) }
 
     val forms = listOf<Pair<String, (Float, Float) -> Float>>(
         "square" to { x, y -> box(x, y, 0.72f, 0.72f, 0.08f) }, "triangle" to { x, y -> gon(x, y - 0.14f, 3, 0.94f) }, "diamond" to { x, y -> gon(x, y, 4, 0.88f) }, "hexagon" to { x, y -> gon(x, y, 6, 0.82f) },
