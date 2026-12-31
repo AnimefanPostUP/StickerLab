@@ -40,7 +40,7 @@ data class SavedFx(val id: String, val name: String, val mod: Effect)
 object FxVariants {
     /** Every family; each list is in its own file under data/variants. */
     val families: List<FxFamily> by lazy {
-        val own = borderVariants + simVariants + outlineVariants + colorVariants + styleVariants + distortVariants + copyVariants +
+        val own = borderVariants + simVariants + outlineVariants + colorVariants + styleVariants + distortVariants + copyVariants + patternVariants +
             lightVariants + particleVariants + screenVariants + decalVariants + transitionVariants + textVariants + gagVariants
         val later = extendedVariants.groupBy { v -> own.firstOrNull { f -> f.head == v.type || f.variants.any { it.type == v.type } }?.head ?: v.type }
         own.map { f -> later[f.head]?.let { FxFamily(f.head, f.variants + it) } ?: f } +
@@ -68,7 +68,7 @@ object FxVariants {
         val f = familyOf(t)
         val head = f?.head ?: t
         val types = setOf(head, t) + f?.variants?.map { it.type }.orEmpty()
-        return listOf(FxVariant("Default", head)) + f?.variants.orEmpty() +
+        return listOf(FxVariant("Default", head)) + f?.variants.orEmpty() + PatternStyles.of(head) +
             saved.filter { it.mod.type in types && it.mod.type != EffectType.NODE_FX }.map { FxVariant(it.name, it.mod.type, saved = it) }
     }
 
@@ -77,7 +77,14 @@ object FxVariants {
         if (m.type != EffectType.BACKGROUND) return of(m.type, saved)
         val style = m.i("style")
         return listOf(FxVariant("Default", m.type, mapOf("style" to style.toFloat()))) + BgVariants.of(style) +
-            saved.filter { it.mod.type == m.type }.map { FxVariant(it.name, it.mod.type, saved = it) }
+            saved.filter { it.mod.type == m.type }.map { FxVariant(it.name, it.mod.type, saved = it) } + main(style)
+    }
+
+    /** For a Background's [style] that is a variant of a main effect: that one and its other variants, to go on from there. */
+    private fun main(style: Int): List<FxVariant> {
+        val head = PatternStyles.head(style) ?: return emptyList()
+        val own = BgVariants.of(style).map { it.name }.toSet() + "Default"
+        return (listOf(FxVariant(EffectSpecs.spec(head).label, head)) + familyOf(head)?.variants.orEmpty() + PatternStyles.of(head).filter { it.params["style"] != style.toFloat() }).filter { it.name !in own }
     }
 
     /** How many variants an effect of type [t] has, besides its default. */

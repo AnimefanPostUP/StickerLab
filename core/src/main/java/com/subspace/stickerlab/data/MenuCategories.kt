@@ -217,6 +217,8 @@ enum class FxCat(val label: String, val page: FxPage) {
 
     // Backgrounds tab: effects that fill the whole frame (the Background variations are on [BgPages])
     PATTERNS("Patterns & backdrops", FxPage.BG_BASICS),
+    /** Put together from settings; the single drawings of the page ([BgPages]) are their variants. */
+    PATTERN_MAKERS("Shape & line patterns", FxPage.BG_CUTE),
     WEATHER("Weather & sky", FxPage.BG_OVERLAYS),
     PARTICLES("Floating & party", FxPage.BG_OVERLAYS),
     SCENE_CITY("City & streets", FxPage.BG_OVERLAYS),
@@ -468,6 +470,10 @@ object FxCategories {
             SUBTITLES, OUT_OF_BOUNDS, SNOW_GLOBE, TRACTOR_BEAM, BODY_GAG, SPLIT_GAG, MEME_FORMAT, CRASH_SCREEN, STONKS, GAG_RAIN,
         )
         // ---- Backgrounds tab (effects that fill the frame) ------------------------------------
+        put(
+            FxCat.PATTERN_MAKERS,
+            SHAPE_PATTERN, LINE_PATTERN,
+        )
         put(
             FxCat.PATTERNS,
             PATTERN, BACKGROUND, SPEED_LINES, PHOTO_FRAME,

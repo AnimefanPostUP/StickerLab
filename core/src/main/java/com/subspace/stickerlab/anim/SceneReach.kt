@@ -52,7 +52,7 @@ enum class SceneReach {
          * and sunlit rain are one picture.
          */
         fun drawsWholeView(t: EffectType): Boolean = t == EffectType.SPEED_LINES || t == EffectType.WORD_WALLPAPER || t == EffectType.BLOB_BACKDROP ||
-            t == EffectType.FOG || t == EffectType.SUN_SHOWER || t == EffectType.SANDSTORM
+            t in PatternMakers.TYPES || t == EffectType.FOG || t == EffectType.SUN_SHOWER || t == EffectType.SANDSTORM
 
         /** While a [SCATTERED] scene is drawn: [WIDE_SKY] for the first copy, [NO_SKY] for the others; else 0. */
         val skyPass = ThreadLocal<Int>()

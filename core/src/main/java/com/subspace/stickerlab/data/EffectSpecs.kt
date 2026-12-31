@@ -876,6 +876,8 @@ enum class EffectType {
     LENS_WIDE, LENS_FRESNEL, LENS_ROD, LENS_PANO, LENS_BIFOCAL, LENS_LIQUID, LENS_CONE, LENS_RING, LENS_CALCITE, LENS_PRISM,
     // copies in shapes (ext/CopyFormationFx.kt)
     COPY_FORMATION,
+    // backgrounds put together from settings (ext/PatternMakerFx.kt)
+    SHAPE_PATTERN, LINE_PATTERN,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([EffectGroup.TEXT]). */

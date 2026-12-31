@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PanoramaFishEye
 import androidx.compose.material.icons.filled.FilterAlt
@@ -979,6 +981,7 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.DECAL_SEASON -> Icons.Filled.AcUnit
     FxCat.MEME -> Icons.Filled.TagFaces
     FxCat.PATTERNS -> Icons.Filled.Wallpaper
+    FxCat.PATTERN_MAKERS -> Icons.Filled.Favorite
     FxCat.WEATHER -> Icons.Filled.Cloud
     FxCat.PARTICLES -> Icons.Filled.Celebration
     FxCat.SCENE_CITY -> Icons.Filled.LocationCity
@@ -1171,6 +1174,7 @@ fun AddEffectGrid(
     query: String = "",
     onPick: (EffectType) -> Unit,
 ) {
+    var singlesOpen by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(90); tick++ } }
     val bs = com.subspace.stickerlab.anim.BgStyles
@@ -1269,15 +1273,32 @@ fun AddEffectGrid(
         val at = if (favFx.isEmpty() && favBg.isEmpty()) 0 else 1
         val variations = com.subspace.stickerlab.data.Favorites.without(cats.map { ci -> ci to bs.styles.indices.filter { bs.styles[it].cat == ci } }, favBg)
         val own = com.subspace.stickerlab.data.Favorites.without(fills, favFx)
+        // the Cute page: its two main effects first; the single drawings are variants of them, folded away below
+        val main = !allPages && pg == FxPage.BG_CUTE
+        val single = !main || singlesOpen
+        val mine = if (main) own else emptyList(); val after = if (main) emptyList() else own; val shown = if (single) variations else emptyList()
         if (nav != null) androidx.compose.runtime.SideEffect {
-            nav.groups = favoriteGroup.take(at) + variations.map { (i, _) -> bs.CATEGORIES[i] to bgCategoryIcon(i) } + own.map { (c, _) -> c.label to catIcon(c) }
+            nav.groups = favoriteGroup.take(at) + (mine.map { (c, _) -> c.label to catIcon(c) }) + shown.map { (i, _) -> bs.CATEGORIES[i] to bgCategoryIcon(i) } + after.map { (c, _) -> c.label to catIcon(c) }
         }
         favoriteSection(favFx, favBg)
-        variations.forEachIndexed { i, (ci, list) ->
-            PickerSection(at + i, bs.CATEGORIES[ci], nav) { bgTiles(list) }
+        mine.forEachIndexed { i, (c, specs) ->
+            PickerSection(at + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
         }
-        own.forEachIndexed { i, (c, specs) ->
-            PickerSection(at + variations.size + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
+        if (main) {
+            Hint("Try one, then pick a variant beside it (the cards button on top), or change its shapes, grid, motion and colors yourself.")
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { singlesOpen = !singlesOpen }.padding(horizontal = 6.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("All single backgrounds (${variations.sumOf { it.second.size }})", Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Icon(if (singlesOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (singlesOpen) "Hide them" else "Show them", Modifier.size(18.dp))
+            }
+        }
+        shown.forEachIndexed { i, (ci, list) ->
+            PickerSection(at + mine.size + i, bs.CATEGORIES[ci], nav) { bgTiles(list) }
+        }
+        after.forEachIndexed { i, (c, specs) ->
+            PickerSection(at + shown.size + i, c.label, nav) { EffectTiles(specs, columns, previews, tick, tried, onTry, onPick) }
         }
         Hint("Backgrounds fill the frame behind the element (Blend: Over lays them on top). Tap one to try it; tap it again or ✓ to keep it.")
         return

@@ -2487,7 +2487,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val made = com.subspace.stickerlab.data.FxVariants.apply(mod, to)
         // (as the effects' previews: on the sample picture, unless they are drawn on the image)
         // (a background always alone: the image would hide most of it)
-        if (cachedEffectsOnly || made.type == EffectType.BACKGROUND) { here(); return@withContext com.subspace.stickerlab.anim.StylePreviews.variant(ctx, made)?.asImageBitmap() }
+        if (cachedEffectsOnly || com.subspace.stickerlab.anim.StylePreviews.ownGround(made.type)) { here(); return@withContext com.subspace.stickerlab.anim.StylePreviews.variant(ctx, made)?.asImageBitmap() }
         val el = doc.element(elId) ?: return@withContext null
         val mods = if (el.mods.any { it.id == mod.id }) el.mods.map { if (it.id == mod.id) made else it } else el.mods + made
         val shown = doc.updateElement(elId) { it.copy(mods = mods) }

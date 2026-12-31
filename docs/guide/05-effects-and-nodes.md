@@ -108,6 +108,14 @@ A depth effect (fog, focus…) placed after such a lens follows the bent picture
 sets how they move, *One after the other* and *Delay* in which order, *Colors*, *Facing* and *Sizes* how they look; its 60 variants are
 ready mixes. **Hide the original** on the effects with copies draws only the copies, without the element they are made of.
 
+**Shape pattern and Line pattern** (Backgrounds › *Cute*) are backgrounds put together from settings. *Shape pattern*: a shape and a
+second one (hearts, stars, animals, any particle shape, trail or element) with faces, outline, shine and shadow; the grid (square, brick,
+honeycomb, diamond, rings, spiral, scattered); and *Motion*, *Scaling*, *Rotation* and *Colors*, with *Timing* and *Delay* for who goes
+first. *Line pattern* joins the places of the same grids: rows, nets, honeycomb, nearest ones, one long path, circuit…, straight, curved,
+wavy or as a garland, with dashes, lights running along or lines that draw themselves, and any shape on the joints. Both always loop.
+The single backgrounds of the Cute page are **variants** of *Shape pattern* (and some line ones of *Line pattern*): the plain ones made
+from settings, the others as the drawings they were. *All single backgrounds* on that page unfolds the original ones.
+
 *Light up changes* (on an element) and *Changes light up* (over the scene behind) let every pixel glow that has just changed, by
 movement, bones, particles or color; *Afterglow* sets for how long, *Lit squares* draws it as a wall of pixels.
 

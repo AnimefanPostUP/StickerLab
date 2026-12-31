@@ -592,7 +592,7 @@ fun Effects.drawGen(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
         is GenK.Draw -> {
             val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             val drawn = if (BorderFill.on(m)) gradientBorder(g, k, c, p) else k.f(g, c, p)
-            if (drawn) Effects.Out.DRAWN else Effects.Out.NONE
+            if (!drawn) Effects.Out.NONE else if (m.type in PatternMakers.TYPES) with(PatternMakers) { kept(m, ctx, c) } else Effects.Out.DRAWN
         }
     }
 }

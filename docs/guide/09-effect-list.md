@@ -46,11 +46,12 @@ variants too: many entries are not tiles of their own but variants of a similar 
 | Fluid | Water, smoke & waves | 39 | Water surface, Waves, Flowing smoke, Black & white flow, Dripping tap, Smoke aura… |
 | Special | Nodes, grabs & masks | 3 | Node effect, Mask, Grab write |
 
-### Backgrounds and scenes (223)
+### Backgrounds and scenes (225)
 
 | Page | Category | | Examples |
 |---|---|---|---|
 | Basics | Patterns & backdrops | 9 | Pattern, Speed lines, Frame, Silhouette wallpaper, Word wallpaper, Shape ripples… |
+| Cute | Shape & line patterns | 2 | Shape pattern, Line pattern |
 | Fluid | Living water & smoke | 36 | Living water, Water over what's behind, Changes light up, Speed waves, Stirred mist, Living stripes, Only the wake, Dust trail, Dragged stripes… |
 | Scenes & overlays | Weather & sky | 15 | Rain, Fog / smoke, Snow / leaves / petals, Starfield, Drifting clouds, Shooting stars… |
 |  | Floating & party | 53 | Confetti, Soap bubbles, Fireflies, Embers, Dust in the light, Bokeh lights… |
