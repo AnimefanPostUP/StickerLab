@@ -123,6 +123,7 @@ import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -805,11 +806,11 @@ internal fun EffectCard(
             val repeats = com.subspace.stickerlab.anim.SceneReach.hasElements(m.type) && !isCameraStatic(m, ui.doc.element(elId))
             if (bubbles) ui.doc.element(elId).let { el ->
                 MixToggles(
-                    m.clip, isCameraStatic(m, el), m.repeat.takeIf { repeats },
-                    { v -> set(m.copy(clip = v), false) }, { v -> set(withCameraStatic(m, el, v), false) }, { v -> set(m.copy(repeat = v), false) }, { mixInfo = true },
+                    com.subspace.stickerlab.data.EffectMask.on(m), isCameraStatic(m, el), m.repeat.takeIf { repeats },
+                    { v -> set(com.subspace.stickerlab.data.EffectMask.with(m, v), false) }, { v -> set(withCameraStatic(m, el, v), false) }, { v -> set(m.copy(repeat = v), false) }, { mixInfo = true },
                 )
             } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.weight(1f)) { CompactToggle("Shape only", m.clip) { v -> set(m.copy(clip = v), false) } }
+                Box(Modifier.weight(1f)) { CompactToggle("Mask", com.subspace.stickerlab.data.EffectMask.on(m)) { v -> set(com.subspace.stickerlab.data.EffectMask.with(m, v), false) } }
                 Box(Modifier.weight(1f)) {
                     val el = ui.doc.element(elId)
                     CompactToggle("Camera static", isCameraStatic(m, el)) { v -> set(withCameraStatic(m, el, v), false) }
@@ -825,7 +826,7 @@ internal fun EffectCard(
                 title = { Text("Mixing options") },
                 text = {
                     Text(
-                        "Shape only: the effect shows only on the element's own shape and does not spill past its edges.\n\n" +
+                        "Mask: the effect shows only where the mask is. At first that is the element's own shape, so it does not spill past its edges. The Mask tab has more: the brightness of the picture so far, the effect before it, another layer…\n\n" +
                             "Camera static: the effect sits on the screen. The camera does not move, zoom or cut it.\n\n" +
                             "Repeat elements: when the camera sees past the frame, the effect's things (stars, rocks, balloons) repeat there too.",
                     )
@@ -837,6 +838,13 @@ internal fun EffectCard(
                 com.subspace.stickerlab.ui.common.ChoiceBar(EffectSpace.entries.toList(), { it == m.space }, { it.label }) { sp -> set(m.copy(space = sp), false) }
             }
         }
+        val ownMask = com.subspace.stickerlab.data.EffectMask.on(m) && com.subspace.stickerlab.data.EffectMask.offered(m)
+        val ownMaskParts = if (!ownMask) emptyList() else if (bubbles) listOf(
+            SettingPart(boxKey("maskfrom"), "Mask from", short = "From", tint = GROUP_PLAIN) { MaskFromTiles(m, elId, ui.doc, vm) { nm, live -> set(nm, live) } },
+            SettingPart(boxKey("maskcut"), "Cut", tint = GROUP_LOOKS) { MaskCutBoxes(m, elId, vm) { nm, live -> set(nm, live) } },
+        ) else listOf(SettingPart(boxKey("ownmask"), "Mask", bars = true) {
+            EffectMaskSettings(m, elId, ui.doc, vm) { nm, live -> set(nm, live) }
+        })
         // as boxes: its square buttons stand beside the colors; without colors they need no tab of their own
         val mixInLook = bubbles && colorsPart == null && ownGradientPart == null
         // the boxes in bundles behind category buttons on top of them (or all as foldouts: app setting)
@@ -846,6 +854,7 @@ internal fun EffectCard(
                 SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, lookPart) + shadowParts.orEmpty() + listOfNotNull(linkPart, gradientPart, curvesPart, mixPart.takeIf { mixInLook })),
                 SettingBundle("Mix · Color", Icons.Filled.Palette, if (bubbles) listOfNotNull(colorsPart, ownGradientPart, mixPart.takeIf { !mixInLook }) else listOfNotNull(mixPart, colorsPart, ownGradientPart)),
                 SettingBundle("Motion · Place", Icons.Filled.OpenWith, if (bubbles) listOfNotNull(placePart, motionPart, anchorPart) + (whereParts ?: listOfNotNull(wherePart)) else listOfNotNull(motionPart, placePart, wherePart)),
+                SettingBundle("Mask", Icons.Filled.ContentCut, ownMaskParts),
                 SettingBundle("Variation", Icons.Filled.Style, listOfNotNull(variationPart)),
             ),
         ) }
@@ -992,7 +1001,7 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.COLOR -> Icons.Filled.Palette
     FxCat.SPECIAL -> Icons.Filled.AccountTree
     FxCat.SCENE_SIM -> Icons.Filled.Water
-    FxCat.SIMULATION -> Icons.Filled.Water
+    FxCat.SIMULATION, FxCat.SIM_FALLS, FxCat.SCENE_FALLS -> Icons.Filled.Water
     FxCat.FILTER -> Icons.Filled.FilterVintage
     FxCat.CAM_FILTER -> Icons.Filled.CameraAlt
     FxCat.RETRO -> Icons.Filled.Tv

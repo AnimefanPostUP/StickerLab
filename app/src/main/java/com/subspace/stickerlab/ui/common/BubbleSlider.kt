@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.RotateRight
@@ -185,10 +184,10 @@ internal fun BubbleSlider(
     val stepNow by rememberUpdatedState(step)
     val defaultNow by rememberUpdatedState(default)
     var strip by remember { mutableStateOf<Strip?>(null) }
-    var typing by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
     // held without sliding: its property panel; one tap: the small menu (once it is clear that no second one follows, which puts it back)
-    val large by rememberUpdatedState({ if (propPath != null && host != null) host.open(propPath) else typing = true })
+    var big by remember { mutableStateOf(false) }
+    val large by rememberUpdatedState({ if (propPath != null && host != null) host.open(propPath) else { big = true; strip = Strip.PINNED } })
     val scope = androidx.compose.runtime.rememberCoroutineScope(); val tapped = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     // how far the finger went up over the bubble: what stands there makes way, and stays there for the drag
     var lift by remember { mutableFloatStateOf(0f) }
@@ -323,8 +322,8 @@ internal fun BubbleSlider(
             }
             strip?.let { s ->
                 if (s == Strip.PINNED) ValuePopup(
-                    label, value, range, default, text, format, propPath, change, commit, whole, limited, accent, down, BoxKind.of(pic) == BoxKind.TIME,
-                ) { if (strip == Strip.PINNED) strip = null }
+                    label, value, range, default, text, format, propPath, change, commit, whole, limited, accent, down, BoxKind.of(pic) == BoxKind.TIME, large = big,
+                ) { if (strip == Strip.PINNED) strip = null; big = false }
                 else Popup(remember(lift) { AbovePlace(lift.toInt()) }, properties = PopupProperties(focusable = false)) {
                     ValueStrip(label, value, text(value), inDisc(text(range.start)), inDisc(text(range.endInclusive)), t, propPath, zero, if (span > 0f) ((default - range.start) / span).coerceIn(0f, 1f) else 0f, step, range, accent, s, BoxKind.of(pic) == BoxKind.TIME, down) {}
                 }
@@ -337,11 +336,10 @@ internal fun BubbleSlider(
             fontWeight = if (value != default) FontWeight.SemiBold else FontWeight.Medium,
             color = if (isLinked) c.tertiary else if (value != default) lerp(accent, c.onSurface, 0.25f) else c.onSurfaceVariant,
             modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                .combinedClickable(onClickLabel = "Small menu", onLongClickLabel = if (propPath != null && host != null) "Property panel" else "Type a number", onLongClick = { large() }) { strip = Strip.PINNED }
+                .combinedClickable(onClickLabel = "Small menu", onLongClickLabel = "Property panel", onLongClick = { large() }) { strip = Strip.PINNED }
                 .padding(vertical = 1.dp),
         )
     }
-    if (typing) NumberEntryDialog(label, value, recommended = range, propPath = propPath) { v -> typing = false; if (v != null) { change(v); commit() } }
 }
 
 /** A bubble's picture is so large. */
@@ -363,14 +361,14 @@ private fun StripButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 @Composable
 private fun ValueStrip(
     label: String, value: Float, text: String, low: String, high: String, t: Float, path: String?, zero: Float, defaultT: Float, step: Float, range: ClosedFloatingPointRange<Float>,
-    accent: Color, kind: Strip, turnsBack: Boolean, down: Boolean, onSlide: (Float) -> Unit = {}, onDone: () -> Unit = {}, buttons: @Composable () -> Unit,
+    accent: Color, kind: Strip, turnsBack: Boolean, down: Boolean, onSlide: (Float) -> Unit = {}, onDone: () -> Unit = {}, wide: Boolean = false, buttons: @Composable () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(14.dp)
     // opened by a tap, both scales are slid themselves: the rail over the whole range, the ruler a step a mark
     val pinned = kind == Strip.PINNED; val span = range.endInclusive - range.start
     val rail = if (pinned) Modifier.scaleSlide("$label, whole range", value, range, step, { w -> span / (w - 16.dp.toPx()).coerceAtLeast(1f) }, onSlide, onDone) else Modifier
     val ruler = if (pinned) Modifier.scaleSlide("$label, fine", value, range, step, { step / 8.dp.toPx() }, onSlide, onDone) else Modifier
-    Column(Modifier.width(300.dp).clip(shape).background(c.surfaceContainerHigh).border(1.dp, c.outlineVariant, shape).padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Column((if (wide) Modifier.fillMaxWidth() else Modifier.width(300.dp)).clip(shape).background(c.surfaceContainerHigh).border(1.dp, c.outlineVariant, shape).padding(horizontal = if (wide) 18.dp else 12.dp, vertical = if (wide) 16.dp else 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(label, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = c.onSurfaceVariant)
             Text(text, fontSize = 22.sp, lineHeight = 24.sp, maxLines = 1, fontWeight = FontWeight.Bold, color = c.onSurface)
@@ -412,7 +410,13 @@ private fun ValueStrip(
         if (down) Text("Counted from the top: ${low.trim()} is the highest", Modifier.padding(top = 4.dp), fontSize = 11.sp, lineHeight = 13.sp, color = c.onSurfaceVariant)
         if (kind == Strip.PINNED) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) { buttons() }
         if (kind == Strip.PINNED) ClipRow(path, Modifier.padding(top = 5.dp)) {}
+        if (wide && path == null) Text("This setting stays the same over the loop: it has no curve, range or pin.", Modifier.padding(top = 10.dp), fontSize = 11.sp, lineHeight = 13.sp, color = c.onSurfaceVariant)
     }
+}
+
+/** Along the bottom of the window. */
+private object BottomPlace : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset((windowSize.width - popupContentSize.width) / 2, windowSize.height - popupContentSize.height)
 }
 
 /** Slid sideways from wherever the finger is put down: by [rate] (of the width) a pixel, in steps of [step], not past the limits. */
@@ -456,17 +460,19 @@ private fun StripRow(way: String, lit: Boolean, content: @Composable androidx.co
 internal fun ValuePopup(
     label: String, value: Float, range: ClosedFloatingPointRange<Float>, default: Float, text: (Float) -> String, format: String, path: String?,
     onChange: (Float) -> Unit, onCommit: () -> Unit, whole: Boolean = false, limited: Boolean = false, accent: Color = MaterialTheme.colorScheme.primary,
-    down: Boolean = false, turnsBack: Boolean = false, place: PopupPositionProvider = remember { AbovePlace(0) }, onClose: () -> Unit,
+    down: Boolean = false, turnsBack: Boolean = false, place: PopupPositionProvider = remember { AbovePlace(0) }, large: Boolean = false, onClose: () -> Unit,
 ) {
     val host = LocalPropHost.current
+    // (what cannot follow anything has no property panel: its own is this menu, large, at the bottom)
+    var big by remember { mutableStateOf(large) }
     val span = range.endInclusive - range.start; val step = bubbleStep(format, span, whole)
     var typing by remember { mutableStateOf(false) }
     if (typing) { NumberEntryDialog(label, value, recommended = range, propPath = path) { v -> onClose(); if (v != null) { onChange(v); onCommit() } }; return }
     fun at(v: Float) = if (span > 0f) ((v - range.start) / span).coerceIn(0f, 1f) else 0f
-    Popup(place, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
+    Popup(if (big) BottomPlace else place, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
         ValueStrip(
             label, value, text(value), inDisc(text(range.start)), inDisc(text(range.endInclusive)), at(value), path, if (range.start < 0f && range.endInclusive > 0f) at(0f) else 0f, at(default),
-            step, range, accent, Strip.PINNED, turnsBack, down, onChange, onCommit,
+            step, range, accent, Strip.PINNED, turnsBack, down, onChange, onCommit, big,
         ) {
             fun bump(n: Int) { onChange((Math.round((value / step).toDouble()) * step.toDouble() + n * step).toFloat().let { if (limited) it.coerceIn(minOf(range.start, value), maxOf(range.endInclusive, value)) else it }); onCommit() }
             StripButton(Icons.Filled.Remove, "One step less") { bump(-1) }
@@ -475,8 +481,8 @@ internal fun ValuePopup(
             StripButton(Icons.Filled.Keyboard, "Type a number") { typing = true }
             if (path != null && host != null) {
                 if (format.contains("°") && !label.contains("hue", true)) StripButton(Icons.Filled.RotateRight, "Rotation panel") { onClose(); host.rotate(path) }
-                StripButton(Icons.Filled.MoreHoriz, "Property panel: range, curve, random, pin") { onClose(); host.open(path) }
             }
+            if (!big || path != null && host != null) StripButton(AppIcons.EnlargePanel, "Property panel: range, curve, random, pin") { if (path != null && host != null) { onClose(); host.open(path) } else big = true }
         }
     }
 }
@@ -493,7 +499,7 @@ internal fun PropPopup(label: String, now: String, color: Color?, path: String, 
                     if (now.isNotEmpty()) Text(now, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, color = c.onSurface)
                 }
                 if (color != null) Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(color).border(1.dp, c.outline, RoundedCornerShape(8.dp)))
-                if (host != null) StripButton(Icons.Filled.MoreHoriz, "Property panel") { onClose(); host.open(path) }
+                if (host != null) StripButton(AppIcons.EnlargePanel, "Property panel") { onClose(); host.open(path) }
             }
             ClipRow(path, Modifier.padding(top = 6.dp)) {}
         }

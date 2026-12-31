@@ -587,6 +587,9 @@ data class Effect(
     val gradientVar: String? = null,
     /** Background effect cut to an element's shape ([EffectSpecs.CUT_ELEMENT]): that element (a group: all in it); null = none picked. */
     val cutElement: String? = null,
+    /** Of its mask ([EffectMask]): the element it is cut to, and the grab write, buffer or effect. */
+    val maskElement: String? = null,
+    val maskText: String = "",
     /** On the screen: drawn after the camera, not moved or zoomed by it ([ScreenSpace]); null = as its type is by default. */
     val screen: Boolean? = null,
     /** Its render anchor: the step of the element's drawing it works at ([RenderSteps]); null = the element's. */

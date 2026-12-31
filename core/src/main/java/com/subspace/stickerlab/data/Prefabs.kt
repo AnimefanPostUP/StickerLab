@@ -72,7 +72,7 @@ object Prefabs {
                     linkedTo = m(e.linkedTo),
                     particleSprite = if (e.particleSprite.isBlank()) "" else m(e.particleSprite)!!,
                     particleEmitter = if (e.particleEmitter.isBlank()) "" else m(e.particleEmitter)!!,
-                    mods = e.mods.map { it.copy(id = m(it.id)!!, anchor = ref(it.anchor), cutElement = m(it.cutElement)) },
+                    mods = e.mods.map { it.copy(id = m(it.id)!!, anchor = ref(it.anchor), cutElement = m(it.cutElement), maskElement = m(it.maskElement)) },
                     motion = mo,
                 )
             },

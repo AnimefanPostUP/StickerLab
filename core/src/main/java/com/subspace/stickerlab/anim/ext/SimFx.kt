@@ -118,7 +118,7 @@ class SimPicture(val n: Int, val r: FloatArray, val g: FloatArray, val b: FloatA
 
 /** The simulations' drawing on the GPU. */
 object SimShaders {
-    private const val LIB = """
+    internal const val LIB = """
 uniform shader field;
 uniform float4 area;
 // smooth between the cells (a cubic B-spline of four taps)
@@ -179,7 +179,7 @@ half4 main(float2 p) {
     return half4(s);
 }"""
 
-    private const val COLORS = """
+    internal const val COLORS = """
 uniform float past;
 uniform float4 c1; uniform float4 c2; uniform float4 c3;
 uniform float4 k;
@@ -246,7 +246,7 @@ half4 main(float2 p) {
     const val INK = LIB + COLORS + """
 half4 main(float2 p) { return pm(mix(c1, c2, sm(0.5 - k.x, 0.5 + k.x, fld(p).x))); }"""
 
-    fun sources() = mapOf("sim water" to WATER, "sim lens" to LENS, "sim waves" to WAVES, "sim smoke" to SMOKE, "sim ink" to INK, "changes" to CHANGES)
+    fun sources() = mapOf("sim water" to WATER, "sim lens" to LENS, "sim waves" to WAVES, "sim smoke" to SMOKE, "sim ink" to INK, "sim fall" to FALL_WATER, "changes" to CHANGES)
 
     fun RuntimeShader.color(name: String, c: Int) = setFloatUniform(name, ((c shr 16) and 255) / 255f, ((c shr 8) and 255) / 255f, (c and 255) / 255f, (c ushr 24) / 255f)
 
@@ -266,11 +266,15 @@ private const val LIVELY = 0.22f
 private const val WATER_PUSH = 0.07f
 
 /** The effect fills the frame and stands still in it, whatever the element does. */
-private val Gx.framed get() = m.spec.param(Movers.FILL) == null || i(Movers.FILL) == 1
+internal val Gx.simFramed get() = m.spec.param(Movers.FILL) == null || i(Movers.FILL) == 1
 /** What moves it ([Movers.REACT]); null = nothing. */
-private fun Gx.movers(): Movers? = if (Movers.used(m) && p("push") > 0f) ctx.movers?.invoke(i(Movers.REACT), m.cutElement) else null
+internal fun Gx.movers(still: Boolean = false): Movers? = if (Movers.used(m) && p("push") > 0f) ctx.movers?.invoke(i(Movers.REACT) + if (still) Movers.STILL else 0, m.cutElement) else null
+/** The Colliders of the hierarchy it meets ([FlowWalls.USE]); null = none, or they are not used. */
+internal fun Gx.walls(): FlowWalls? = if (simFramed && p(FlowWalls.USE) > 0.5f) ctx.walls?.invoke() else null
+/** The setting for [walls]. */
+internal fun GenReg.colliders(background: Boolean) = ParamSpec(FlowWalls.USE, "Use Colliders", 0f, 1f, 0f, ParamKind.BOOL, visible = { k -> background || Math.round(k(Movers.FILL)) == 1 })
 /** Middle of the grid and half its width, in pixels. */
-private fun Gx.place(area: Float): FloatArray = if (framed) floatArrayOf(frame.centerX(), frame.centerY(), area * frame.width() / 2) else floatArrayOf(cx, cy, area * rad)
+internal fun Gx.place(area: Float): FloatArray = if (simFramed) floatArrayOf(frame.centerX(), frame.centerY(), area * frame.width() / 2) else floatArrayOf(cx, cy, area * rad)
 
 /** The water around the effect's point now; null = nothing to see. [even]: long, flat waves are held as steeply as short ones (they bend the picture as much). [caustic]: light on the ground instead of the height. */
 private fun Gx.waterPicture(even: Boolean = false, caustic: Boolean = false): SimPicture? {
@@ -542,9 +546,9 @@ private fun Gx.waveColor(o: FloatArray, style: Int, bands: Float, shine: Float, 
 }
 
 /** The settings of all of them that say where they are and what moves them. */
-private fun GenReg.moved(background: Boolean, waves: Boolean = false) = listOfNotNull(
-    if (background) null else ch(Movers.FILL, "Fills", 0, "The element", "The whole frame"),
-    ParamSpec(Movers.REACT, "Moved by", 0f, 4f, 1f, ParamKind.CHOICE, listOf("Nothing", "All elements", "Only this element", "Only the others", "A chosen element"), visible = { k -> background || Math.round(k(Movers.FILL)) == 1 }),
+internal fun GenReg.moved(background: Boolean, waves: Boolean = false, fill: Int = 0, react: Int = 1) = listOfNotNull(
+    if (background) null else ch(Movers.FILL, "Fills", fill, "The element", "The whole frame"),
+    ParamSpec(Movers.REACT, "Moved by", 0f, 4f, react.toFloat(), ParamKind.CHOICE, listOf("Nothing", "All elements", "Only this element", "Only the others", "A chosen element"), visible = { k -> background || Math.round(k(Movers.FILL)) == 1 }),
     ParamSpec("push", "How strongly", 0f, 1f, 0.6f, ParamKind.FLOAT, visible = { k -> (background || Math.round(k(Movers.FILL)) == 1) && k(Movers.REACT) > 0.5f }),
     if (!waves) null else ParamSpec("faster", "Stronger when faster", 0f, 1f, 0f, ParamKind.FLOAT, visible = { k -> (background || Math.round(k(Movers.FILL)) == 1) && k(Movers.REACT) > 0.5f }),
     if (!waves) null else ParamSpec("shaped", "Shape of the object", 0f, 1f, 0f, ParamKind.FLOAT, visible = { k -> (background || Math.round(k(Movers.FILL)) == 1) && k(Movers.REACT) > 0.5f }),
@@ -692,7 +696,7 @@ internal fun GenReg.simFx() {
     )
     val ink = draw { c, _ ->
         val n = INK_N
-        val by = movers(); val full = framed; val area = if (full) 1.2f else 1.5f
+        val by = movers(); val full = simFramed; val area = if (full) 1.2f else 1.5f
         val sim = LoopSim.of(listOf("ink", i("pattern"), p("size"), i("moves"), i("speed"), p("angle"), i("seed"), by?.key, p("push"), full)) {
             InkRun(n, i("pattern"), p("size"), i("moves"), i("speed"), Math.toRadians(p("angle").toDouble()).toFloat(), i("seed") * 7919 + 17, by, p("push"), n / area)
         }

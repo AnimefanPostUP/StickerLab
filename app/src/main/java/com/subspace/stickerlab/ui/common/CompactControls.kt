@@ -551,17 +551,18 @@ private fun SliderBar(
     val dim = if (enabled) 1f else 0.38f
     val reset = { onChange(default); onCommit() }
     val resetNow by rememberUpdatedState(reset)
-    var typing by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
     val changed = value != default
-    // tap = the small menu, hold = the property panel (what has none: type a number)
+    // tap = the small menu, hold = the property panel
     var small by remember { mutableStateOf(false) }
     val onValue = { small = true }
-    val onLarge = { if (propPath != null && host != null) host.open(propPath) else typing = true }
+    // (no panel of its own: the small menu, large)
+    var big by remember { mutableStateOf(false) }
+    val onLarge = { if (propPath != null && host != null) host.open(propPath) else { big = true; small = true } }
     val menu: @Composable () -> Unit = {
         if (small) ValuePopup(
-            label, value, range, default, { valueText?.invoke(it) ?: format.format(it) }, if (valueText != null) "" else format, propPath, { v -> if (!enabled) onToggle?.invoke(true); drag(v) }, onCommit, whole, !free,
-        ) { small = false }
+            label, value, range, default, { valueText?.invoke(it) ?: format.format(it) }, if (valueText != null) "" else format, propPath, { v -> if (!enabled) onToggle?.invoke(true); drag(v) }, onCommit, whole, !free, large = big,
+        ) { small = false; big = false }
     }
     val valueColor = when {
         value < range.start - 1e-4f || value > range.endInclusive + 1e-4f -> MaterialTheme.colorScheme.error
@@ -655,7 +656,7 @@ private fun SliderBar(
             val labelMod = when {
                 onToggle != null -> Modifier.clip(RoundedCornerShape(6.dp)).combinedClickable(onLongClick = onLarge) { onToggle(!enabled) }
                 onMark != null -> Modifier.clip(RoundedCornerShape(6.dp)).combinedClickable(onLongClick = onLarge) { onMark() }
-                else -> Modifier
+                else -> Modifier.clip(RoundedCornerShape(6.dp)).combinedClickable(onLongClick = onLarge, onClick = onValue)
             }
             // title row: icon + label on the left, state icons right after the title
             Row(Modifier.fillMaxWidth().height(16.dp).padding(start = 6.dp, end = 6.dp, top = 3.dp).then(labelMod), verticalAlignment = Alignment.CenterVertically) {
@@ -709,21 +710,17 @@ private fun SliderBar(
                 value, range,
                 { v -> if (!enabled) onToggle?.invoke(true); drag(v) },
                 onCommit, track, Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 3.dp, bottom = 1.dp).height(28.dp).alpha(dim),
-                onDoubleTap = if (doubleTap) reset else null,
+                onDoubleTap = if (doubleTap) reset else null, onHold = onLarge,
                 trackDp = 14f, relative = true, free = slides, limited = !free,
                 fillColor = hue?.let { androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, it, mix) },
             )
         }
     }
-    if (typing) NumberEntryDialog(label, value, recommended = range, propPath = propPath) { v ->
-        typing = false
-        if (v != null) { if (!enabled) onToggle?.invoke(true); onChange(v); onCommit() }
-    }
 }
 
 /**
  * A small slider beside a title: [icon] (null = none: the bar starts at the edge) and a bar as high as a blend mode's button ([THIN_BUTTON]) with
- * the value in it, in a row as big as [modifier] makes it, all of it dragged like [CompactSlider]. A tap opens its small menu, holding it the property panel of [propPath] (none: types a number), a double
+ * the value in it, in a row as big as [modifier] makes it, all of it dragged like [CompactSlider]. A tap opens its small menu, holding it the property panel of [propPath] (none: the menu, large), a double
  * tap resets it (with that setting on).
  */
 @Composable
@@ -734,9 +731,9 @@ fun MiniSlider(
     val host = LocalPropHost.current
     val range = setRange(propPath) ?: range
     val c = MaterialTheme.colorScheme
-    var typing by remember { mutableStateOf(false) }
     var small by remember { mutableStateOf(false) }
-    val hold by rememberUpdatedState({ if (propPath != null && host != null) host.open(propPath) else typing = true })
+    var big by remember { mutableStateOf(false) }
+    val hold by rememberUpdatedState({ if (propPath != null && host != null) host.open(propPath) else { big = true; small = true } })
     val reset by rememberUpdatedState({ onChange(default); onCommit() })
     val doubleTap = LocalDoubleTapReset.current
     val span = range.endInclusive - range.start
@@ -753,7 +750,7 @@ fun MiniSlider(
                 .drawBehind { drawSliderBar(track, t, 0f, c.primary, c.surface, c.outline, text = false) },
             contentAlignment = Alignment.Center,
         ) {
-            if (small) ValuePopup(label, value, range, default, valueText, "", propPath, onChange, onCommit) { small = false }
+            if (small) ValuePopup(label, value, range, default, valueText, "", propPath, onChange, onCommit, large = big) { small = false; big = false }
             val linked = propPath != null && host?.linked(propPath) == true
             // (on the track's picture and the handle: with a dark or light edge around it)
             Text(
@@ -766,10 +763,6 @@ fun MiniSlider(
                 ),
             )
         }
-    }
-    if (typing) NumberEntryDialog(label, value, recommended = range, propPath = propPath) { v ->
-        typing = false
-        if (v != null) { onChange(v); onCommit() }
     }
 }
 
@@ -852,6 +845,8 @@ fun FillSlider(
     track: SliderTrack,
     modifier: Modifier = Modifier,
     onDoubleTap: (() -> Unit)? = null,
+    /** The finger rests on it. */
+    onHold: (() -> Unit)? = null,
     /** Height of the illustrated track (dp); the handle bar sticks out a little above and below. */
     trackDp: Float = 20f,
     /** Fill color of plain tracks; null = the theme accent. */
@@ -862,6 +857,7 @@ fun FillSlider(
     free: Boolean = false, limited: Boolean = true,
 ) {
     val doubleTap by rememberUpdatedState(onDoubleTap)
+    val hold by rememberUpdatedState(onHold)
     var widthPx by remember { mutableIntStateOf(1) }
     val change by rememberUpdatedState(onChange)
     val commit by rememberUpdatedState(onCommit)
@@ -876,14 +872,15 @@ fun FillSlider(
     Box(
         modifier
             .onSizeChanged { widthPx = it.width.coerceAtLeast(1) }
-            .pointerInput(range, onDoubleTap != null) {
+            .pointerInput(range, onDoubleTap != null, onHold != null) {
+                val held: ((Offset) -> Unit)? = if (onHold != null) ({ hold?.invoke() }) else null
                 if (onDoubleTap != null) {
                     detectTapGestures(
-                        onDoubleTap = { doubleTap?.invoke() },
+                        onDoubleTap = { doubleTap?.invoke() }, onLongPress = held,
                         onTap = { change(valueAt(it.x)); commit() },
                     )
                 } else {
-                    detectTapGestures { change(valueAt(it.x)); commit() }
+                    detectTapGestures(onLongPress = held) { change(valueAt(it.x)); commit() }
                 }
             }
             .then(

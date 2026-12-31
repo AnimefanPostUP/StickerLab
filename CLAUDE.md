@@ -16,7 +16,7 @@
   - **{name}Menu** is a part inside the EditorScreen's bottom panel: `BoneMenu`, `ElementMenu`, `ShapeMenu`, `TextureMenu`,
     `MotionMenu`, `EffectMenu`, `HierarchyMenu`, `GlobalMenu`, `MediaMenu`…
   - **{name}PropertyPanel** (`PropertyPanel.kt`) is the HoverPanel of what was tapped: `VarPropertyPanel` (a value),
-    `EffectPropertyPanel`, `MotionPropertyPanel`… **{name}PropertyPopup** (`PropertyPopup.kt`: `EffectPropertyPopup`, `NodePropertyPopup`) is its small floating variant; a tap on … opens it, holding … the panel.
+    `EffectPropertyPanel`, `MotionPropertyPanel`… **{name}PropertyPopup** (`PropertyPopup.kt`: `EffectPropertyPopup`, `NodePropertyPopup`) is its small floating variant; a tap on … opens it, holding … the panel. A popup's button with two frames and an arrow (`AppIcons.EnlargePanel`) leads on to the panel.
   - The same for **every setting** of an element (`Modifier.propTap`): a tap opens the small menu (`ValuePopup` for numbers, `PropPopup` for the rest), holding it the large
     `VarPropertyPanel`. Only what a tap has another job for (switches, pickers, swatches) keeps that; held it opens the panel too.
   - **MainNavbar** is the bar with Layers, Element, Bones, Motion, Effects, Library, Output; a **SubNavbar** (`ui/common/Segmented.kt`)
@@ -30,6 +30,8 @@
     A **Global** (before: variable; in code `GlobalVariable`) = a value of its own that pins can follow.
   - Element kinds: **Image** (before: Sticker), **Shape** (parametric), **Texture** (a drawing of its own). Projects still store the old
     names (`@SerialName`): never change those.
+  - **Mask** (before: Shape only; in code `Effect.clip`, `EffectMask`) is the switch every effect has; on, the EffectCard has a **Mask tab** with what it is cut to
+    (as boxes: `MaskFromTiles`, `MaskCutBoxes`). At first that is the element's shape. Its settings are kept under keys starting with "@mask". The Mask **effect** (`Masks`) is another thing.
   - **EffectCard** is an effect in the list of the EffectMenu; the **MiniHierarchy** is the narrow one beside the bottom panel;
     **Focus** shows only the selected element (the button beside the camera in the hierarchies).
   - In code: `Effect` / `EffectType` / `EffectSpec` (before: VisualMod / ModType / ModSpec), `BoneSystem`, `BoneMode`… (before: Rig…).

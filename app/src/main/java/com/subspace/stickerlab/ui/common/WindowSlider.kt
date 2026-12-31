@@ -78,7 +78,6 @@ internal fun WindowSlider(
     val s0 by rememberUpdatedState(start); val e0 by rememberUpdatedState(end)
     val change by rememberUpdatedState(onChange); val commit by rememberUpdatedState(onCommit); val def by rememberUpdatedState(default)
     var held by remember { mutableIntStateOf(-1) }
-    var typing by remember { mutableStateOf<Int?>(null) }
     var small by remember { mutableStateOf<Int?>(null) }
     fun set(n: Int, v: Float) { val (a, b) = if (n == 0) moveWindow(start, end, 0, v - start, least, wraps) else moveWindow(start, end, 1, typed(start, v) - end, least, wraps); change(a, b) }
     val pad = 9.dp
@@ -139,7 +138,7 @@ internal fun WindowSlider(
         Row(Modifier.fillMaxWidth().padding(top = 1.dp)) {
             @Composable
             fun number(n: Int, name: String, value: String, path: String?, tint: Color) = Row(
-                Modifier.clip(RoundedCornerShape(6.dp)).combinedClickable(onClickLabel = "Small menu", onLongClickLabel = "Property panel", onLongClick = { if (path != null && host != null) host.open(path) else typing = n }) { small = n }
+                Modifier.clip(RoundedCornerShape(6.dp)).combinedClickable(onClickLabel = "Small menu", onLongClickLabel = "Property panel", onLongClick = { if (path != null && host != null) host.open(path) else small = n }) { small = n }
                     .semantics(mergeDescendants = true) { contentDescription = "$name $value" }.padding(horizontal = 4.dp, vertical = 2.dp),
             ) {
                 if (small == n) Box {
@@ -154,12 +153,6 @@ internal fun WindowSlider(
             number(0, "Starts at", withOutput(startPath, start) { "%.2f".format(it) }, startPath, LIMIT_LOW)
             Spacer(Modifier.weight(1f))
             number(1, endName, endText(start, end), endPath, LIMIT_HIGH)
-        }
-    }
-    typing?.let { n ->
-        NumberEntryDialog(if (n == 0) "Starts at" else endName, if (n == 0) start else typedBack(typed, start, end), recommended = 0f..1f, propPath = if (n == 0) startPath else endPath) { v ->
-            typing = null
-            if (v != null) { set(n, v); commit() }
         }
     }
 }
@@ -196,8 +189,8 @@ private const val KEPT = 0.6f
 internal fun ClipSlider(label: String, value: Float, clip: Clip, path: String?, onChange: (Float) -> Unit, onCommit: () -> Unit) {
     val c = MaterialTheme.colorScheme; val host = LocalPropHost.current
     val now by rememberUpdatedState(value); val change by rememberUpdatedState(onChange); val commit by rememberUpdatedState(onCommit)
-    var held by remember { mutableStateOf(false) }; var typing by remember { mutableStateOf(false) }; var small by remember { mutableStateOf(false) }
-    val large = { if (path != null && host != null) host.open(path) else typing = true }
+    var held by remember { mutableStateOf(false) }; var small by remember { mutableStateOf(false) }
+    val large = { if (path != null && host != null) host.open(path) else small = true }
     Column(Modifier.slim(130, 46).fillMaxWidth().padding(horizontal = 2.dp)) {
         Canvas(
             Modifier.fillMaxWidth().height(28.dp).clip(BOX_SHAPE).background(if (held) BoxKind.TIME.color.copy(alpha = 0.1f) else Color.Transparent)
@@ -263,5 +256,4 @@ internal fun ClipSlider(label: String, value: Float, clip: Clip, path: String?, 
             Text(withOutput(path, value) { "%.2f loop".format(it) }, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, color = LIMIT_LOW)
         }
     }
-    if (typing) NumberEntryDialog(label, value, recommended = 0f..1f, propPath = path) { v -> typing = false; if (v != null) { change(wrapped(v)); commit() } }
 }

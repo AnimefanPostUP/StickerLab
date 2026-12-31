@@ -1,0 +1,70 @@
+package com.subspace.stickerlab.ui.editor
+
+import com.subspace.stickerlab.data.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+abstract class MaskTab : RealEditor() {
+    protected fun shot(name: String) = System.getenv("SHEET_DIR")?.let { dir ->
+        root.draw(android.graphics.Canvas(sheet)); java.io.File(dir, name).outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    protected fun model(): EditorViewModel {
+        var c = root.findViewById<android.view.View>(android.R.id.content).context
+        while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
+        return androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java].also { vm -> repeat(100) { if (!vm.ui.value.loaded) idle(3) } }
+    }
+
+}
+
+/** An effect's Mask tab: there while its mask is on, with what it is cut to. */
+@RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [35], qualifiers = "w411dp-h892dp-port-night-mdpi", application = android.app.Application::class)
+class EffectMaskTabTest : MaskTab() {
+    @Test fun theTab() {
+        open(AnimDoc(elements = listOf(
+            Element(id = "s", name = "My star", kind = ElementKind.SHAPE),
+            Element(id = "r", name = "Top", kind = ElementKind.SHAPE, mods = listOf(Effect.create(EffectType.WAVE_GRADIENT).copy(id = "k", clip = false))),
+        )))
+        val vm = model(); vm.select("r"); prefs.update { it.copy(panelHeightDp = 560) }; idle(20); settings()
+        fun m() = vm.ui.value.doc.element("r")!!.mods.single()
+        fun masks() = nodes().count { text(it) == "Mask" }
+        val off = masks(); shot("mask-off.png")
+        vm.edit { d -> d.updateElement("r") { e -> e.updateMod("k") { it.copy(clip = true) } } }; idle(20)
+        assertTrue("a tab of its own", masks() > off); shot("mask-on.png")
+        click("Mask", nodes().filter { text(it) == "Mask" }.withIndex().minBy { it.value.boundsInRoot.top }.index); idle(20); shot("mask-tab.png")
+        click("Element so far"); inMenu { click("Pick a layer") }; idle(10)
+        assertEquals(EffectMask.FIRST + Masks.FROM_PICKED, m().i(EffectMask.SOURCE))
+        click("Pick a layer", 1); inMenu { click("My star") }; idle(10)
+        assertEquals("s", m().maskElement); assertEquals(null, m().cutElement); shot("mask-tab2.png")
+    }
+}
+
+/** The same as boxes: the sources as pictures, the rest as boxes. */
+@RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [35], qualifiers = "w411dp-h892dp-port-night-mdpi", application = android.app.Application::class)
+class EffectMaskBoxesTest : MaskTab() {
+    @Test fun asBoxes() {
+        com.subspace.stickerlab.ui.common.SliderLook.bubbles = true
+        try {
+            open(AnimDoc(elements = listOf(
+                Element(id = "s", name = "My star", kind = ElementKind.SHAPE),
+                Element(id = "r", name = "Top", kind = ElementKind.SHAPE, mods = listOf(Effect.create(EffectType.WAVE_GRADIENT).copy(id = "k"))),
+            )))
+            val vm = model(); vm.select("r"); prefs.update { it.copy(panelHeightDp = 560) }; idle(20); settings(); shot("box-look.png")
+            fun m() = vm.ui.value.doc.element("r")!!.mods.single()
+            click("Mask", nodes().filter { text(it) == "Mask" }.withIndex().minBy { it.value.boundsInRoot.top }.index); idle(20); shot("box-mask.png")
+            find("Strength"); find("Feather")
+            click("Mask from: Pick a layer"); idle(10); assertEquals(EffectMask.FIRST + Masks.FROM_PICKED, m().i(EffectMask.SOURCE))
+            click("Pick a layer"); inMenu { click("My star") }; idle(10); assertEquals("s", m().maskElement); shot("box-mask2.png")
+            click("Mask from: Particle shape"); idle(20); find("Size"); shot("box-mask3.png")
+            for ((i, t) in listOf(EffectType.SIM_FALL_ON, EffectType.SIM_BUBBLES).withIndex()) {
+                vm.edit { d -> d.updateElement("r") { e -> e.copy(mods = listOf(Effect.create(t).copy(id = "k$i"))) } }; idle(20)
+                if (nodes().none { text(it) == "Look" }) settings()
+                shot("box-new$i.png")
+            }
+        } finally { com.subspace.stickerlab.ui.common.SliderLook.bubbles = false }
+    }
+}

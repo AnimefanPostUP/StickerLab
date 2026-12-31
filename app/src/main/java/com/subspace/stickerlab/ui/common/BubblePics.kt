@@ -40,7 +40,11 @@ enum class BubblePic { PLAIN, BLUR, OPACITY, SIZE, COPIES, SOFTER, SHRINKS, DIST
     // how far it reaches around, where it stands, where the ground ends
     REACH, AT_HEIGHT, HORIZON,
     // what changes from one copy (ghost, row) to the next: [series]
-    PER_SIZE, PER_SMALLER, PER_BLUR, PER_FADE, PER_TURN, PER_STEP, PER_DEPTH }
+    PER_SIZE, PER_SMALLER, PER_BLUR, PER_FADE, PER_TURN, PER_STEP, PER_DEPTH,
+    // falling water and bubbles: [drawFluid]
+    TURBULENCE, EDDY, WATERFALL, FALL_WIDE, POOL, SPLASH, SPRAY, FOAM, HONEY, BUBBLES, BUBBLE_SIZE, BUBBLE_MIX, BUBBLE_WOBBLE,
+    // a gradient with waves
+    GRAD_REPEAT, GRAD_SHIFT, WAVE_HIGH, WAVE_MANY, WAVE_SECOND, WAVE_LIGHT }
 
 private val TILTED = Regex("tilt|slant|^lean$|^rocking$|^fan$")
 
@@ -209,16 +213,36 @@ private val BY_NAME: Map<String, BubblePic> = listOf(
     BubblePic.BEND to "bones|sides turn in|arc",
     BubblePic.TINT to "pigment|body|cabinet|tones run together|dapples|back of the page",
     BubblePic.OUTLINE to "boldness|roll sticks out|more in than out",
-    BubblePic.LAYERS to "on the element|picture on the paper|how close|first peek|carry something",
+    BubblePic.LAYERS to "on the element|runs over the front|some pass in front|picture on the paper|how close|first peek|carry something",
     BubblePic.COPIES to "trees|cacti|joints|postmarks|streamers|fewer notes",
     BubblePic.SPARKLE to "small stars",
     BubblePic.LEVEL to "mute flat areas",
     BubblePic.DAMP to "solid",
+    BubblePic.TURBULENCE to "turbulence|scene turbulence",
+    BubblePic.EDDY to "eddies|eddy size",
+    BubblePic.WATERFALL to "water|falls side by side",
+    BubblePic.FALL_WIDE to "how wide|source width",
+    BubblePic.POOL to "pool at the bottom",
+    BubblePic.SPLASH to "splashes|splash|splashes on the ground",
+    BubblePic.SPRAY to "spray|fine spray",
+    BubblePic.FOAM to "foam|foam / line width",
+    BubblePic.HONEY to "thick like honey",
+    BubblePic.BUBBLES to "bubbles",
+    BubblePic.BUBBLE_SIZE to "bubble size",
+    BubblePic.BUBBLE_MIX to "mixed sizes",
+    BubblePic.BUBBLE_WOBBLE to "bubbles wobble",
+    BubblePic.GRAD_REPEAT to "repeats side by side",
+    BubblePic.GRAD_SHIFT to "gradient shift",
+    BubblePic.WAVE_HIGH to "height of the waves",
+    BubblePic.WAVE_MANY to "waves side by side",
+    BubblePic.WAVE_SECOND to "second wave|second wave on top",
+    BubblePic.WAVE_LIGHT to "light on the waves",
 ).flatMap { (pic, names) -> names.split('|').map { it to pic } }.toMap()
 
 /** The picture for a value, by its name and how its number is written; [whole] numbers without one of their own count something. */
 fun bubblePicOf(label: String, format: String = "", whole: Boolean = false): BubblePic {
     val l = label.trim().lowercase()
+    BY_NAME[l]?.takeIf { it >= BubblePic.TURBULENCE }?.let { return it }
     if (whole && !MOVING.containsMatchIn(l)) SO_MANY.firstOrNull { it.second.containsMatchIn(l) }?.let { return it.first }
     perPic(l)?.let { return it }
     if (format.contains("°")) return if (Regex("\\bhue\\b").containsMatchIn(l)) BubblePic.HUE else if (TILTED.containsMatchIn(l)) BubblePic.TILT else BubblePic.ANGLE
@@ -233,6 +257,7 @@ private val SHORT = mapOf("Red, green, blue one after another" to "RGB in turn",
     "Bends up a wall" to "Up a wall", "Pattern size" to "Pattern", "Shadow color" to "Shadow", "Last shadow's color (see-through = same)" to "Last one",
     "Gradient from" to "From", "Gradient middle (see-through = none)" to "Middle", "Gradient to" to "To", "Gradient angle" to "Angle", "Gradient repeats" to "Repeats",
     "Gradient moves / loop" to "Moves", "Gradient strength" to "Strength",
+    "Pool at the bottom" to "Pool", "Runs over the front" to "In front", "Some pass in front" to "In front", "Light on the waves" to "Light", "Repeats side by side" to "Repeats", "Height of the waves" to "Wave height", "Waves side by side" to "Waves", "Bubbles wobble" to "Wobble", "Thick like honey" to "Honey", "Falls side by side" to "Falls", "Hide the mask source" to "Hide source", "Gradient shift" to "Shift",
 )
 
 /** A name short enough for under a bubble: without what stands in brackets behind it. */
@@ -846,6 +871,7 @@ internal fun DrawScope.drawBubble(pic: BubblePic, k: BubbleLook, plain: Color, i
                 drawPath(sheet, if (q == 0) front else mark, alpha = 1f - 0.18f * q); drawPath(sheet, line, style = Stroke(3f))
             }
             BubblePic.HUE -> { drawCircle(Color.hsv(((k.v % 360f) + 360f) % 360f, 0.85f, 0.95f), 32f, Offset(50f, 50f)); drawCircle(Color.White, 32f, Offset(50f, 50f), style = Stroke(6f)) }
+            else -> drawFluid(pic, k, front, mark, line)
         }
     } }
 }

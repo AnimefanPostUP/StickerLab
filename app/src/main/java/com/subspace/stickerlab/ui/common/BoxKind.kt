@@ -25,10 +25,11 @@ internal enum class BoxKind(val color: Color, val mark: Color) {
 
         fun of(pic: BubblePic): BoxKind = when (pic) {
             BubblePic.SIZE, BubblePic.SHRINKS, BubblePic.DISTANCE, BubblePic.ANGLE, BubblePic.MOVE_X, BubblePic.MOVE_Y, BubblePic.SQUISH, BubblePic.POINTS, BubblePic.DEPTH, BubblePic.HEIGHT, BubblePic.WIDTH,
-            BubblePic.TILT, BubblePic.TWIST, BubblePic.CORNERS, BubblePic.SPACING, BubblePic.SPREAD, BubblePic.BEND, BubblePic.WAVE, BubblePic.LINE, BubblePic.LINE_LONG, BubblePic.OUTLINE, BubblePic.LAYERS, BubblePic.MIRROR,
+            BubblePic.TURBULENCE, BubblePic.EDDY, BubblePic.WATERFALL, BubblePic.FALL_WIDE, BubblePic.POOL, BubblePic.SPLASH, BubblePic.SPRAY, BubblePic.FOAM, BubblePic.HONEY, BubblePic.BUBBLE_SIZE, BubblePic.BUBBLE_MIX,
+            BubblePic.BUBBLE_WOBBLE, BubblePic.WAVE_HIGH, BubblePic.WAVE_MANY, BubblePic.WAVE_SECOND, BubblePic.TILT, BubblePic.TWIST, BubblePic.CORNERS, BubblePic.SPACING, BubblePic.SPREAD, BubblePic.BEND, BubblePic.WAVE, BubblePic.LINE, BubblePic.LINE_LONG, BubblePic.OUTLINE, BubblePic.LAYERS, BubblePic.MIRROR,
             BubblePic.PERSPECTIVE, BubblePic.FOLD, BubblePic.GROW, BubblePic.MARGIN, BubblePic.OPEN, BubblePic.CUT, BubblePic.BUMPS, BubblePic.REACH, BubblePic.AT_HEIGHT, BubblePic.HORIZON, BubblePic.FOOT, BubblePic.NARROWS, BubblePic.PER_SIZE, BubblePic.PER_SMALLER, BubblePic.PER_TURN, BubblePic.PER_STEP, BubblePic.PER_DEPTH -> TRANSFORM
             BubblePic.TURNS, BubblePic.SPEED, BubblePic.TRAIL, BubblePic.TIME, BubblePic.BOUNCE, BubblePic.FALL, BubblePic.CYCLES, BubblePic.SPAN, BubblePic.REST, BubblePic.SHAKE, BubblePic.DAMP -> TIME
-            BubblePic.PLAIN, BubblePic.COPIES, BubblePic.DENSITY, BubblePic.SEED, BubblePic.STEPS, BubblePic.CELLS, BubblePic.DASHES, BubblePic.BRANCH,
+            BubblePic.PLAIN, BubblePic.BUBBLES, BubblePic.COPIES, BubblePic.DENSITY, BubblePic.SEED, BubblePic.STEPS, BubblePic.CELLS, BubblePic.DASHES, BubblePic.BRANCH,
             BubblePic.BANDS, BubblePic.ARMS, BubblePic.RAYS, BubblePic.PETALS, BubblePic.RINGS, BubblePic.SIDES -> AMOUNT
             else -> COLOR
         }

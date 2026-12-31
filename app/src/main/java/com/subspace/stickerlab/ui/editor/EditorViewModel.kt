@@ -2034,7 +2034,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 particleEmitter = ids[e.particleEmitter] ?: e.particleEmitter,
                 // a linked element keeps the source's effect ids (its own settings are kept by them); it stays linked,
                 // with the same settings unlinked
-                mods = if (e.linkedTo != null) e.mods else e.mods.map { it.copy(id = Ids.new("fx"), cutElement = ids[it.cutElement] ?: it.cutElement) },
+                mods = if (e.linkedTo != null) e.mods else e.mods.map { it.copy(id = Ids.new("fx"), cutElement = ids[it.cutElement] ?: it.cutElement, maskElement = ids[it.maskElement] ?: it.maskElement) },
             )
         }.let { com.subspace.stickerlab.data.NewElements.named(d, it) }
         edit { doc ->

@@ -201,6 +201,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     SPECIAL("Nodes, grabs & masks", FxPage.FX_SPECIAL),
     /** Worked out from one moment to the next ([com.subspace.stickerlab.anim.LoopSim]). */
     SIMULATION("Water, smoke & waves", FxPage.FX_FLUID),
+    SIM_FALLS("Waterfalls", FxPage.FX_FLUID),
 
     // Decals tab: things drawn on their own (props, marks, badges) that do not fill the frame
     DECAL_FACE("Face & eyes", FxPage.DC_WEAR),
@@ -228,6 +229,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     SCENE_SMOKE("Smoke & fire", FxPage.BG_OVERLAYS),
     /** Worked out from one moment to the next, and moved by the elements ([com.subspace.stickerlab.anim.Movers]). */
     SCENE_SIM("Living water & smoke", FxPage.BG_FLUID),
+    SCENE_FALLS("Waterfalls", FxPage.BG_FLUID),
     SCENE_DEBRIS("Debris & objects", FxPage.BG_OVERLAYS),
 
     // Screen space tab ([ScreenSpace]): on the screen, not in the scene
@@ -313,7 +315,7 @@ object FxCategories {
         )
         put(
             FxCat.COLOR,
-            ADJUST, COLOR_KEY, CURVES, SHARPEN, POSTERIZE, HUE_STEPS, GRADIENT_MAP, GRADIENT, DUOTONE, THRESHOLD, SOLARIZE,
+            ADJUST, COLOR_KEY, CURVES, SHARPEN, POSTERIZE, HUE_STEPS, GRADIENT_MAP, GRADIENT, WAVE_GRADIENT, DUOTONE, THRESHOLD, SOLARIZE,
             SPLIT_TONE, NEONIZE, PASTELIZE, CANDY_COLORS,
         )
         put(
@@ -409,8 +411,10 @@ object FxCategories {
             LASER_HALO, LASER_BLAST, LASER_CUTTER, LASER_FLOOR, LASER_STARS, LASER_LIQUID_SKY, LASER_STROBE,
             LASER_WEB, LASER_CROWN, LASER_TRACER,
         )
-        put(FxCat.SCENE_SIM, SIM_WAVES_BG, SIM_LENS_BG, CHANGE_GLOW_BG, SIM_SMOKE_BG, SIM_INK_BG)
-        put(FxCat.SIMULATION, SIM_WATER, SIM_LENS, SIM_WAVES, SIM_SMOKE, SIM_INK, CHANGE_GLOW)
+        put(FxCat.SCENE_SIM, SIM_WAVES_BG, SIM_LENS_BG, CHANGE_GLOW_BG, SIM_BUBBLES_BG, SIM_SMOKE_BG, SIM_INK_BG)
+        put(FxCat.SCENE_FALLS, SIM_FALL_BG, SIM_FALL_STEPS_BG, SIM_FALL_ROCKS_BG, SIM_FALL_THIN_BG, SIM_FALL_SPOUT_BG)
+        put(FxCat.SIM_FALLS, SIM_FALL_ON, SIM_FALL_POUR, SIM_FALL_CURTAIN)
+        put(FxCat.SIMULATION, SIM_WATER, SIM_LENS, SIM_WAVES, SIM_BUBBLES, SIM_SMOKE, SIM_INK, CHANGE_GLOW)
         put(
             FxCat.WARP,
             WAVE, FISHEYE, TWIRL, RIPPLE, PINCH_PULSE, VORTEX_RINGS, SHOCKWAVE, SPIRAL_WARP, BLACK_HOLE, RING_ROTATE,
@@ -483,7 +487,7 @@ object FxCategories {
         )
         put(
             FxCat.PATTERNS,
-            PATTERN, BACKGROUND, SPEED_LINES, PHOTO_FRAME,
+            PATTERN, BACKGROUND, WAVE_GRADIENT_BG, SPEED_LINES, PHOTO_FRAME,
             SILHOUETTE_WALLPAPER, WORD_WALLPAPER, SHAPE_RIPPLES, BLOB_BACKDROP, COLOR_BACKDROP, STUDIO_BACKDROP,
         )
         put(

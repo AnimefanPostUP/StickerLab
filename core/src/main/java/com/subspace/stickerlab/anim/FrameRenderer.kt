@@ -2323,6 +2323,7 @@ class FrameRenderer(
         ctx.otherBox = { id -> shapeBox(ev, id, el.id, q.toFloat()) }
         ctx.sceneDepth = { below -> depthOnce(ev, el, below, gpu, edge, q.toFloat(), onScreen = true) }
         ctx.movers = { react, chosen -> moversOf(ev, el.id, react, chosen) }
+        ctx.walls = { wallsFor(ev, el) }
         ctx.moments = { of, chosen -> momentsOf(ev, el.id, of, chosen) }
         val grabs = GrabPass.current.get() as? GrabScope
         val before = grabs?.onScreen
@@ -2590,6 +2591,7 @@ class FrameRenderer(
             ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, o) }
             ctx.otherBox = { id -> shapeBox(ev, id, el.id, o) }
             ctx.movers = { react, chosen -> moversOf(ev, el.id, react, chosen) }
+            ctx.walls = { wallsFor(ev, el) }
             ctx.moments = { of, chosen -> momentsOf(ev, el.id, of, chosen) }
             return EdgeClamp.around(edge, edge, fills) { (if (cpu == null) gpuEffects(edge).apply(active, ctx) else cpu.second.apply(active, ctx)) } to o
         } finally { groupDepth = level; depthInto = outer }
@@ -3108,6 +3110,7 @@ class FrameRenderer(
         ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, o) }
         ctx.otherBox = { id -> shapeBox(ev, id, el.id, o) }
         ctx.movers = { react, chosen -> moversOf(ev, el.id, react, chosen) }
+        ctx.walls = { wallsFor(ev, el) }
         ctx.moments = { of, chosen -> momentsOf(ev, el.id, of, chosen) }
         // what the camera sees of the layer, for the key of effects that look at it
         fun seen(mods: List<com.subspace.stickerlab.data.Effect>): String =
@@ -3473,14 +3476,23 @@ class FrameRenderer(
     }
 
     private fun moversOf(ev: SceneEval, reader: String, react: Int, chosen: String?): Movers? = Movers.cached(ev.base, "$reader|$react|$chosen|${(ev.source as? ImageCache)?.generation}") {
-        val ids = Movers.elements(ev.base, reader, react, chosen).map { it.id }
+        val ids = Movers.elements(ev.base, reader, react % Movers.STILL, chosen).map { it.id }
         val s = size.toFloat()
         val evs = (0 until Mover.POSES).map { val tt = it / Mover.POSES.toFloat(); if (tt == ev.t) ev else SceneEval(ev.base, tt, size, ev.source, ev, ev.warped) }
         Movers.of(ids.mapNotNull { id ->
             val pic = evs[0].state(id)?.picture ?: return@mapNotNull null
             val poses = evs.map { e -> e.state(id)?.let { st -> val b = st.picture?.bitmap ?: return@let null; st.content?.let { Mover.pose(it, b.width, b.height, s) } } ?: return@mapNotNull null }
             Mover(poses.toTypedArray(), Movers.mask(pic.bitmap))
-        }.filter { it.moves }.sortedByDescending { it.room }.take(Movers.MOST))
+        }.filter { react >= Movers.STILL || it.moves }.sortedByDescending { it.room }.take(Movers.MOST))
+    }
+
+    /** The Colliders an effect of [el] that flows meets ([FlowWalls]), over the loop. */
+    private fun wallsFor(ev: SceneEval, el: Element): FlowWalls? {
+        val met = SceneFields.standing(ev.base, el).ifEmpty { return null }
+        return FlowWalls.cached(ev.base, el.id) {
+            val evs = (0 until Mover.POSES).map { val tt = it / Mover.POSES.toFloat(); if (tt == ev.t) ev else SceneEval(ev.base, tt, size, ev.source, ev, ev.warped) }
+            FlowWalls.of(met.mapNotNull { w -> (evs[0].doc.element(w.id) ?: w).collider to evs.map { it.state(w.id)?.world ?: return@mapNotNull null } }, ev.s)
+        }
     }
 
     /** The box around what [drawShapeOf] draws; null = nothing. */

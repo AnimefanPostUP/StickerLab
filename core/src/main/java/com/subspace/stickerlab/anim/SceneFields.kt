@@ -27,9 +27,16 @@ object SceneFields {
     /** The Colliders the particles or bones of [el] meet. */
     fun colliders(doc: AnimDoc, el: Element): List<Element> = reaching(doc, el, ElementKind.COLLIDER)
 
+    /** The Colliders an effect of [el] that flows can meet (those for particles). */
+    fun standing(doc: AnimDoc, el: Element): List<Element> =
+        doc.elements.filter { f -> f.kind == ElementKind.COLLIDER && doc.shown(f) && Affects.particles(f.affects) && beside(doc, f, el) }
+
+    /** [f] acts on [el] by where the two are in the hierarchy. */
+    private fun beside(doc: AnimDoc, f: Element, el: Element) = !f.fieldLocal || f.parentId.let { p -> p == null || doc.element(p) == null || doc.isInside(el.id, p) }
+
     private fun reaching(doc: AnimDoc, el: Element, kind: ElementKind): List<Element> = if (el.kind != ElementKind.PARTICLES && bones(el) == null) emptyList() else doc.elements.filter { f ->
         f.kind == kind && doc.shown(f) && (if (el.kind == ElementKind.PARTICLES) Affects.particles(f.affects) else Affects.bones(f.affects)) &&
-            (!f.fieldLocal || f.parentId.let { p -> p == null || doc.element(p) == null || doc.isInside(el.id, p) })
+            beside(doc, f, el)
     }
 
     /** The field elements that move the particles or bones of [el]. */

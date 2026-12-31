@@ -72,7 +72,7 @@ internal val GROUP_LOOKS = BoxKind.COLOR.color
 internal val GROUP_MOTION = BoxKind.TIME.color
 internal val GROUP_PLAIN = BoxKind.AMOUNT.color
 
-private fun starPath() = Path().apply {
+internal fun starPath() = Path().apply {
     for (k in 0 until 10) {
         val r = if (k % 2 == 0) 9.5f else 4.4f; val a = (PI * (k / 5.0 - 0.5)).toFloat()
         val x = 12f + r * cos(a); val y = 12.4f + r * sin(a)
@@ -83,7 +83,7 @@ private fun starPath() = Path().apply {
 
 /** A drawing of 24 x 24. */
 @Composable
-private fun Pic(size: Int = 20, draw: DrawScope.() -> Unit) = Canvas(Modifier.size(size.dp)) { scale(this.size.width / 24f, this.size.height / 24f, Offset.Zero) { draw() } }
+internal fun Pic(size: Int = 20, draw: DrawScope.() -> Unit) = Canvas(Modifier.size(size.dp)) { scale(this.size.width / 24f, this.size.height / 24f, Offset.Zero) { draw() } }
 
 /** What is cut away. */
 private val CUT_AWAY = Color(0xFFFF8A1E)
@@ -97,7 +97,7 @@ private val LINE = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 @Composable
 internal fun MixToggles(clip: Boolean, still: Boolean, repeat: Boolean?, onClip: (Boolean) -> Unit, onStill: (Boolean) -> Unit, onRepeat: (Boolean) -> Unit, onHelp: () -> Unit) {
     // the drawings show what is on now
-    SquareToggle("Shape only", "Shape", clip, onHelp, onClip) { ink ->
+    SquareToggle("Mask", "Mask", clip, onHelp, onClip) { ink ->
         // on: the shape stays, what is around it (orange stripes) is cut away; off: it covers everything
         Pic(20) {
             val star = starPath(); val all = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0.5f, 0.5f, 23.5f, 23.5f, androidx.compose.ui.geometry.CornerRadius(4f))) }

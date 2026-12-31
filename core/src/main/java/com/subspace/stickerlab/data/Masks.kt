@@ -34,6 +34,9 @@ object Masks {
     /** One effect of the scene, by reference ([Effect.text] = [Props.mod]): what it draws is the mask. */
     const val FROM_EFFECT = 8
 
+    /** The picture it is put onto, as it is so far. Only of an effect's own mask ([EffectMask]). */
+    const val FROM_SELF = 9
+
     /** The node that does it, for graphs too. */
     const val NODE = "mask"
 
@@ -78,7 +81,8 @@ object Masks {
      * [doc] with every Mask that takes an effect as its mask holding that effect (in its graph),
      * ready for [paired].
      */
-    fun resolve(doc: AnimDoc): AnimDoc {
+    fun resolve(doc0: AnimDoc): AnimDoc {
+        val doc = EffectMask.spread(doc0)
         fun uses(e: Element) = e.mods.any { it.type == EffectType.MASK && it.i(SOURCE) == FROM_EFFECT }
         if (doc.elements.none(::uses) && !uses(doc.camera)) return doc
         val all = (doc.elements + doc.camera).flatMap { e -> e.mods.map { Props.mod(e.id, it.id) to it } }.toMap()
@@ -103,7 +107,7 @@ object Masks {
     fun paired(mods: List<Effect>): List<Effect> {
         if (mods.none { it.works && (it.i(CUTS) != 0 || it.held != null) }) return mods
         val used = mods.mapNotNullTo(HashSet()) { if (it.works && it.p(HIDE) >= 0.5f) it.held?.id else null }
-        return pair(mods.filter { it.id !in used })
+        return pair(mods.filter { it.id !in used && (used.isEmpty() || it.id.removeSuffix(EffectMask.MARK) !in used) })
     }
 
     private fun pair(mods: List<Effect>): List<Effect> {
@@ -117,9 +121,11 @@ object Masks {
             return if (targets.isEmpty()) before else before + nodes(k, targets)
         }
         // only the next effect that shows; a Mask with none after it has nothing to cut
-        val next = after.indexOfFirst { it.on && it.opacity > 0f }
-        if (next < 0) return before + after
-        return before + nodes(k, listOf(after[next])) + pair(after.subList(next + 1, after.size))
+        // (that may be one with a mask of its own)
+        val rest = pair(after)
+        val next = rest.indexOfFirst { it.on && it.opacity > 0f }
+        if (next < 0) return before + rest
+        return before + rest.subList(0, next) + nodes(k, listOf(rest[next])) + rest.subList(next + 1, rest.size)
     }
 
     /** [m] as a Node effect with the same id; [targets]: the effects it cuts (none = the layer). */
@@ -127,22 +133,23 @@ object Masks {
         val buffer = m.i(SOURCE) == FROM_BUFFER
         val source = m.held
         val effect = m.i(SOURCE) == FROM_EFFECT
+        val self = m.i(SOURCE) == FROM_SELF
         val texture = m.i(SOURCE) == FROM_SHAPE || m.i(SOURCE) == FROM_TRAIL
         val soft = m.p("feather") > 0f && !texture && !effect
-        val read = if (texture || effect) null else if (buffer) GNode("r", NodeLib.BUFFER_READ, ref = m.text) else GNode("r", Grabs.READ, ref = ref(m))
+        val read = if (texture || effect || self) null else if (buffer) GNode("r", NodeLib.BUFFER_READ, ref = m.text) else GNode("r", Grabs.READ, ref = ref(m))
         val vals = HashMap<String, Float>()
         fun put(node: String, key: String, from: String = key) { vals[NodeGraph.key(node, key)] = m.p(from) }
         for (k in listOf("by", "keep", "amount", "hard", "level", "soft")) put("m", k)
         if (texture) {
             vals[NodeGraph.key("m", "from")] = (m.i(SOURCE) - FROM_SHAPE + 1).toFloat()
             for (k in listOf("shape", "trail", "size", "turn")) put("m", k)
-        } else if (!buffer && !effect) put("r", "place")
+        } else if (!buffer && !effect && !self) put("r", "place")
         if (soft) put("b", "size", "feather")
         if (targets.isNotEmpty()) vals[NodeGraph.key("m", "over")] = 1f
         val fx = ArrayList<GNode>()
         val fxLinks = ArrayList<GLink>()
         var colors = m.colors
-        if (targets.isNotEmpty() || source != null) fx += GNode("e", "element")
+        if (targets.isNotEmpty() || source != null || self) fx += GNode("e", "element")
         if (targets.isNotEmpty()) {
             fx += GNode("s", NodeLib.EFFECTS, mods = targets)
             fxLinks += listOf(GLink("e", "image", "s", "image"), GLink("s", "image", "m", "color"), GLink("e", "color", "m", "under"))
@@ -163,7 +170,7 @@ object Masks {
             type = EffectType.NODE_FX, params = vals, colors = colors, text = "", cutElement = null,
             graph = NodeGraph(
                 fx + listOfNotNull(read, if (soft) GNode("b", "blur") else null, GNode("m", NODE), GNode("o", NodeLib.OUTPUT)),
-                (if (soft) listOf(GLink("r", "image", "b", "image"), GLink("b", "image", "m", "mask")) else if (read != null) listOf(GLink("r", "color", "m", "mask")) else emptyList()) + fxLinks + GLink("m", "color", "o", "color"),
+                (if (soft) listOf(GLink(if (self) "e" else "r", "image", "b", "image"), GLink("b", "image", "m", "mask")) else if (read != null) listOf(GLink("r", "color", "m", "mask")) else if (self) listOf(GLink("e", "color", "m", "mask")) else emptyList()) + fxLinks + GLink("m", "color", "o", "color"),
             ),
         )
     }

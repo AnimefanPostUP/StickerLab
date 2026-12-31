@@ -40,7 +40,7 @@ data class SavedFx(val id: String, val name: String, val mod: Effect)
 object FxVariants {
     /** Every family; each list is in its own file under data/variants. */
     val families: List<FxFamily> by lazy {
-        val own = regrouped(borderVariants + simVariants + outlineVariants + colorVariants + styleVariants + distortVariants + copyVariants + patternVariants +
+        val own = regrouped(borderVariants + simVariants + fallVariants + flowBubbleVariants + waveGradientVariants + outlineVariants + colorVariants + styleVariants + distortVariants + copyVariants + patternVariants +
             lightVariants + particleVariants + screenVariants + decalVariants + transitionVariants + textVariants + gagVariants)
         val later = (extendedVariants + groupVariants).groupBy { v -> own.firstOrNull { f -> f.head == v.type || f.variants.any { it.type == v.type } }?.head ?: v.type }
         own.map { f -> later[f.head]?.let { FxFamily(f.head, f.variants + it) } ?: f } +
@@ -105,8 +105,9 @@ object FxVariants {
             blend = if (current.blend == was.blend) spec.blend else current.blend,
             clip = if (current.clip == was.clip) spec.clip else current.clip,
             // (a background laid over the picture stays see-through)
-            params = if (to.type == EffectType.BACKGROUND && current.type == to.type && "clear" in current.params) to.params + ("clear" to current.p("clear")) else to.params,
+            params = (if (to.type == EffectType.BACKGROUND && current.type == to.type && "clear" in current.params) to.params + ("clear" to current.p("clear")) else to.params) + current.params.filterKeys { it.startsWith("@mask") },
             colors = to.colors,
+            maskElement = current.maskElement, maskText = current.maskText,
             // words the user typed stay (a bubble, a sign); the old entry's own words give way to the new one's
             text = if (spec.text != null && current.text.isNotEmpty() && current.text != was.text.orEmpty() && familyOf(current.type)?.variants?.any { it.text == current.text } != true) current.text else to.text ?: spec.text.orEmpty(),
         )
