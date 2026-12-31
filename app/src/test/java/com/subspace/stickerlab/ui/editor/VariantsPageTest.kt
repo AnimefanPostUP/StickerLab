@@ -21,7 +21,7 @@ class VariantsPageTest : RealEditor() {
 
     @Test fun heldAndBack() {
         open(); prefs.update { it.copy(panelHeightDp = 700) }
-        click("Add an effect")
+        click("Effects"); click("Add an effect")
         click("Category: Backgrounds"); click("Cute")
         hold("Line pattern")
         assertTrue(seen("Constellations") && seen("Hex network")); assertTrue(!seen("Shape pattern"))

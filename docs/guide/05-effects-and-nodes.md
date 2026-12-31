@@ -17,6 +17,7 @@
 3. **Tap** an effect to try it on the element; tap the tried one again or **✓** to keep it.
    **Hold** it to see all its variants in place of the effects (your saved ones first): tap to try, tap again to keep. **Back** at the
    left of the row over them, or a swipe to the right, returns to the list where it was.
+   The button with the two arrows in that row lists **all variants among the effects**, each in the category it belongs in.
    With **Test mode** (in the menu's top bar) the settings of the tried one show too: under the preview, beside it or in the menu itself, right of its
    list and of its variants, so that the preview stays whole. The button in their title goes from one place to the next; Settings › Layout has them as well.
 

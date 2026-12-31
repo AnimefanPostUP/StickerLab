@@ -2521,7 +2521,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val made = com.subspace.stickerlab.data.FxVariants.apply(mod, to)
         // (as the effects' previews: on the sample picture, unless they are drawn on the image)
         // (a background always alone: the image would hide most of it)
-        if (cachedEffectsOnly || com.subspace.stickerlab.anim.StylePreviews.ownGround(made.type)) { here(); return@withContext com.subspace.stickerlab.anim.StylePreviews.variant(ctx, made)?.asImageBitmap() }
+        if (cachedEffectsOnly || com.subspace.stickerlab.anim.StylePreviews.ownGround(made.type)) { 
+            // (kept: a list of all of them is scrolled up and down)
+            val key = made.copy(id = "")
+            synchronized(variantThumbs) { variantThumbs[key] }?.let { return@withContext it }
+            here()
+            return@withContext com.subspace.stickerlab.anim.StylePreviews.variant(ctx, made)?.asImageBitmap()?.also { synchronized(variantThumbs) { variantThumbs[key] = it } }
+        }
         val el = doc.element(elId) ?: return@withContext null
         // (without another one that is only being tried)
         val tried = _trying.value?.takeIf { it.first == elId }?.second?.removePrefix("fx:")
@@ -2533,6 +2539,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             FrameRenderer(VARIANT_THUMB, allowGpu = false).render(previewCache, shown, n / 3, n, false).asImageBitmap()
         }.getOrNull()
     }
+
+    /** [variantThumb]s on the sample picture, the latest ones. */
+    private val variantThumbs = object : LinkedHashMap<Effect, ImageBitmap>(64, 0.75f, true) { override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Effect, ImageBitmap>?) = size > 300 }
 
     /** The pictures of [ModeTiles]: a sample effect each, kept while the editor is open (the oldest go). */
     private val modeThumbs = object : LinkedHashMap<Pair<Any, Any>, ImageBitmap>(32, 0.75f, true) { override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<Any, Any>, ImageBitmap>?) = size > 96 }

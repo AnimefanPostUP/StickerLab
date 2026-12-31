@@ -80,6 +80,9 @@ object FxVariants {
             saved.filter { it.mod.type == m.type }.map { FxVariant(it.name, it.mod.type, saved = it) } + main(style)
     }
 
+    /** The ready-made variants of Background [style] itself. */
+    internal fun backgroundsOwn(style: Int): List<FxVariant> = BgVariants.of(style)
+
     /** For a Background's [style] that is only shapes on a grid: Shape pattern and its variants, to go on from there. */
     private fun main(style: Int): List<FxVariant> {
         if (!PatternStyles.isSimple(style)) return emptyList()

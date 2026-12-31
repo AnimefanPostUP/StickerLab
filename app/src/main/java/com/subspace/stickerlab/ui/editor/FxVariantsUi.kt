@@ -30,6 +30,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.UnfoldLess
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -81,11 +83,12 @@ internal fun VariantStrip(vm: EditorViewModel, elId: String, mod: Effect, width:
 
 /** Variant [v] of effect [mod] as a tile; a saved one is marked with a dot and held to delete it. */
 @Composable
-private fun VariantTile(vm: EditorViewModel, elId: String, mod: Effect, v: FxVariant, lit: Boolean, onDelete: () -> Unit, onPick: () -> Unit) {
+private fun VariantTile(vm: EditorViewModel, elId: String, mod: Effect, v: FxVariant, lit: Boolean, named: Boolean = true, onDelete: () -> Unit, onPick: () -> Unit) {
     // drawn again when the scene's effect changes in what the variant keeps
     val pic by produceState<ImageBitmap?>(null, v, elId, mod.id, mod.opacity, mod.blend) { value = vm.variantThumb(elId, mod, v) }
     PickerTile(
         if (v.saved != null) "• ${v.name}" else v.name, preview = lit, dim = false, picture = Color.Transparent,
+        named = named || pic == null,
         onClick = onPick, onHold = if (v.saved != null) onDelete else null,
     ) {
         Box(Modifier.fillMaxSize().background(CheckerBrush), contentAlignment = Alignment.Center) {
@@ -129,6 +132,37 @@ internal fun VariantsPage(vm: EditorViewModel, elId: String, base: Effect, tried
     }
     Hint("Tap a variant to try it; tap it again or ✓ to keep it.")
     deleting?.let { v -> DeleteVariantDialog(vm, v) { deleting = null } }
+}
+
+/** What the add-effect menu lists the variants among the effects with: the effect being [tried], and the [tile] of a variant of an effect. */
+class VariantTiles(val tried: Effect?, val tile: @Composable (Effect, FxVariant) -> Unit)
+
+/** The [VariantTiles] of the add-effect menu; [onTry]: try variant of base effect, [onKeep]: keep the one tried. */
+@Composable
+internal fun variantTiles(vm: EditorViewModel, elId: String, tried: Effect?, onTry: (Effect, FxVariant) -> Unit, onKeep: () -> Unit): VariantTiles {
+    var deleting by remember { mutableStateOf<FxVariant?>(null) }
+    deleting?.let { v -> DeleteVariantDialog(vm, v) { deleting = null } }
+    val names = LocalFxTileLook.current.names
+    return VariantTiles(tried) { base, v ->
+        val lit = tried != null && FxVariants.isAt(tried, v)
+        VariantTile(vm, elId, base, v, lit, named = names, onDelete = { deleting = v }) { if (lit) onKeep() else onTry(base, v) }
+    }
+}
+
+/** Lists all variants among the effects of the add menu, or only the effects; lit while on. */
+@Composable
+internal fun AllVariantsButton(on: Boolean, onToggle: () -> Unit) {
+    Box(
+        Modifier.size(30.dp).clip(CircleShape)
+            .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (on) Icons.Filled.UnfoldLess else Icons.Filled.UnfoldMore, if (on) "List only the effects" else "List all variants among the effects", Modifier.size(17.dp),
+            tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /** The add-effect menu's row over its list while it shows the variants of [base]: back to the effects, whose they are. */

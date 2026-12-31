@@ -1392,7 +1392,11 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         fxQuery.isNotBlank() && fxVariantsOf == null, prefs.pickerColumns, columnsSetter,
                         favorite = trying?.let { vm.triedBackground()?.let { i -> com.subspace.stickerlab.data.Favorites.bg(com.subspace.stickerlab.data.ScreenStyles.style(i)) } ?: vm.triedEffectType()?.let { t -> com.subspace.stickerlab.data.Favorites.fx(t) } },
                         onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst,
-                        extra = if (fxVariantsOf != null) null else ({ VariantsButton(variantsOpen) { variantsOpen = !variantsOpen } }),
+                        extra = if (fxVariantsOf != null) null else ({
+                            AllVariantsButton(prefs.fxAllVariants) { vm.appPrefs.update { it.copy(fxAllVariants = !it.fxAllVariants) } }
+                            Spacer(Modifier.width(2.dp))
+                            VariantsButton(variantsOpen) { variantsOpen = !variantsOpen }
+                        }),
                         looks = listOf(
                             TileToggle("Effect names", prefs.fxNames) { vm.appPrefs.update { it.copy(fxNames = !it.fxNames) } },
                             TileToggle("Number of variants", prefs.fxVariantCounts) { vm.appPrefs.update { it.copy(fxVariantCounts = !it.fxVariantCounts) } },
@@ -1419,6 +1423,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                         if (showing != null) fxNav.scroll.scrollTo(0)
                         else if (fxListAt > 0) { val to = fxListAt; fxListAt = 0; androidx.compose.runtime.snapshotFlow { fxNav.scroll.maxValue }.let { f -> kotlinx.coroutines.withTimeoutOrNull(400) { f.collect { fxNav.scroll.scrollTo(to) } } } }
                     }
+                    fun triedIsVariant() = prefs.fxAllVariants && vm.triedFx()?.let { com.subspace.stickerlab.data.VariantPlaces.isVariant(it, vm.savedFx.value) } == true
                     fun showVariants(m: com.subspace.stickerlab.data.Effect?) { if (m != null) { fxListAt = fxNav.scroll.value; fxVariantsOf = m } }
                     if (showing != null) VariantsPage(
                         vm, ui.selected?.id.orEmpty(), showing, tryingNow?.let { vm.triedFx() }, menuCols, fxNav,
@@ -1430,10 +1435,15 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     bgPreviews = bgPreviews, triedBg = triedBg, onTryBg = { i -> fxStack?.let { vm.tryStackBackground(it, i) } ?: vm.tryBackground(i) },
                     onPickBg = { i ->
                         val st = fxStack
-                        if (i == triedBg) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackBackground(st, i) else vm.addBackground(i) }
+                        if (i == triedBg && !triedIsVariant()) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackBackground(st, i) else vm.addBackground(i) }
                         addEffectOpen = false; fxStack = null
                     },
                     onBackgrounds = vm::requestBgThumbs,
+                    variants = if (!prefs.fxAllVariants) null else variantTiles(
+                        vm, ui.selected?.id.orEmpty(), tryingNow?.let { vm.triedFx() },
+                        onTry = { base, v -> (if (base.type == com.subspace.stickerlab.data.EffectType.BACKGROUND) base else vm.variantsBase(base.type, fxStack))?.let { vm.tryVariant(it, v, fxStack) } },
+                        onKeep = { vm.keepTry(); addEffectOpen = false; fxStack = null },
+                    ),
                     onVariants = { showVariants(vm.variantsBase(it, fxStack)) }, onBgVariants = { showVariants(vm.variantsBaseOf(it)) },
                     tab = shownFxTab(fxTab, fxKind),
                     page = fxPages[shownFxTab(fxTab, fxKind)],
@@ -1441,7 +1451,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     query = fxQuery,
                 ) { type ->
                     val st = fxStack
-                    if (type == tried) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackEffect(st, type) else vm.addMod(type) }
+                    if (type == tried && !triedIsVariant()) vm.keepTry() else { vm.discardTry(); if (st != null) vm.addStackEffect(st, type) else vm.addMod(type) }
                     addEffectOpen = false; fxStack = null
                 } }
             } }

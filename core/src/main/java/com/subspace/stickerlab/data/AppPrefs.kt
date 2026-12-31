@@ -249,6 +249,8 @@ data class AppSettings(
     val fxNames: Boolean = true,
     /** The add-effect menu's tiles have the number of the effect's variants. */
     val fxVariantCounts: Boolean = false,
+    /** The add-effect menu lists all variants among the effects, each in its category. */
+    val fxAllVariants: Boolean = false,
     /**
      * Effect and motion cards: their settings bundled behind one row of category buttons, the
      * picked bundle in a container (false = every group a foldout box, all below each other).
