@@ -28,7 +28,7 @@ class FrameFitTest {
 
     @Test fun aChangeStartsFromTheOwnCount() {
         val d = FrameFit.apply(doc(OutputSettings(frames = 30, delayCs = 5), eight))
-        val o = FrameFit.apply(d.copy(output = d.output.withFrames(20))).output
+        val o = FrameFit.apply(d.copy(output = d.output.locked(TimingLock.RATE).withFrames(20))).output
         assertEquals(20, o.ownFrames); assertEquals(0, o.frames % 8); assertEquals(1f, o.seconds, 1e-4f)
         val l = d.output.locked(TimingLock.LENGTH)
         assertEquals(150, l.lengthCs); assertEquals(150, l.withFrames(25).actualCs)

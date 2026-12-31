@@ -93,7 +93,12 @@ class BubbleSliderTest : RealEditor() {
         inMenu { root.dispatchKeyEvent(android.view.KeyEvent(0, android.view.KeyEvent.KEYCODE_BACK)); root.dispatchKeyEvent(android.view.KeyEvent(1, android.view.KeyEvent.KEYCODE_BACK)) }; idle(10)
         // the box itself: held without sliding the large panel, one tap the small menu
         touch(0); idle(60); find("Link to the last copied"); touch(1); idle(5); closePanel(); assertEquals("0.50", state("Darkness"))
-        touch(0); touch(1); idle(40); root.draw(android.graphics.Canvas(sheet)); idle(10); inMenu { find("Darkness, fine"); click("Property panel") }; idle(20); find("Link to the last copied"); closePanel()
+        touch(0); touch(1); idle(40); root.draw(android.graphics.Canvas(sheet)); idle(10); inMenu {
+            // (in the top right corner, over the scales and right of its buttons)
+            val b = find("Property panel").boundsInRoot; val scale = find("Darkness, fine").boundsInRoot
+            assertTrue("$b $scale", b.bottom <= scale.top + 1f && b.right >= scale.right - 26f && b.left > find("Type a number").boundsInRoot.right)
+            strip("corner"); click("Property panel")
+        }; idle(20); find("Link to the last copied"); closePanel()
         // up: 200 dp are the whole range (here 2 px a dp)
         drag(at.x, at.y, 0f, -80f, 150)
         near(0.63f, state("Darkness").toFloat(), 0.04f)

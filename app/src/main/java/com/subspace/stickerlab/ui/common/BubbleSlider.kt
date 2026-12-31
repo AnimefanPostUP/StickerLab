@@ -361,7 +361,9 @@ private fun StripButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 @Composable
 private fun ValueStrip(
     label: String, value: Float, text: String, low: String, high: String, t: Float, path: String?, zero: Float, defaultT: Float, step: Float, range: ClosedFloatingPointRange<Float>,
-    accent: Color, kind: Strip, turnsBack: Boolean, down: Boolean, onSlide: (Float) -> Unit = {}, onDone: () -> Unit = {}, wide: Boolean = false, buttons: @Composable () -> Unit,
+    accent: Color, kind: Strip, turnsBack: Boolean, down: Boolean, onSlide: (Float) -> Unit = {}, onDone: () -> Unit = {}, wide: Boolean = false,
+    /** In its top right corner. */
+    corner: (@Composable () -> Unit)? = null, buttons: @Composable () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(14.dp)
     // opened by a tap, both scales are slid themselves: the rail over the whole range, the ruler a step a mark
@@ -372,6 +374,7 @@ private fun ValueStrip(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(label, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = c.onSurfaceVariant)
             Text(text, fontSize = 22.sp, lineHeight = 24.sp, maxLines = 1, fontWeight = FontWeight.Bold, color = c.onSurface)
+            corner?.invoke()
         }
         // a ruler, larger, that runs under a fixed mark; it ends at the limits
         StripRow("↔", kind != Strip.FAST) {
@@ -473,6 +476,9 @@ internal fun ValuePopup(
         ValueStrip(
             label, value, text(value), inDisc(text(range.start)), inDisc(text(range.endInclusive)), at(value), path, if (range.start < 0f && range.endInclusive > 0f) at(0f) else 0f, at(default),
             step, range, accent, Strip.PINNED, turnsBack, down, onChange, onCommit, big,
+            corner = if (big && (path == null || host == null)) null else ({
+                StripButton(AppIcons.EnlargePanel, "Property panel: range, curve, random, pin") { if (path != null && host != null) { onClose(); host.open(path) } else big = true }
+            }),
         ) {
             fun bump(n: Int) { onChange((Math.round((value / step).toDouble()) * step.toDouble() + n * step).toFloat().let { if (limited) it.coerceIn(minOf(range.start, value), maxOf(range.endInclusive, value)) else it }); onCommit() }
             StripButton(Icons.Filled.Remove, "One step less") { bump(-1) }
@@ -482,7 +488,6 @@ internal fun ValuePopup(
             if (path != null && host != null) {
                 if (format.contains("°") && !label.contains("hue", true)) StripButton(Icons.Filled.RotateRight, "Rotation panel") { onClose(); host.rotate(path) }
             }
-            if (!big || path != null && host != null) StripButton(AppIcons.EnlargePanel, "Property panel: range, curve, random, pin") { if (path != null && host != null) { onClose(); host.open(path) } else big = true }
         }
     }
 }

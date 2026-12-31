@@ -46,6 +46,38 @@ class OutputTimingTest {
         assertEquals(30, o.frames); assertEquals(10, o.delayCs)
     }
 
+    @Test fun lengthAndRateAreLockedAtFirst() {
+        assertEquals(listOf(TimingLock.LENGTH, TimingLock.RATE), base.held)
+        // each of them stays when the other is changed, the frames follow
+        base.withLength(300).let { assertEquals(60, it.frames); assertEquals(5, it.delayCs); assertEquals(300, it.targetCs) }
+        base.withDelay(3).let { assertEquals(50, it.frames); assertEquals(150, it.actualCs) }
+        assertTrue(base.follows(TimingLock.FRAMES)); assertEquals(base, base.withFrames(60))
+        // a project where something else was locked keeps that alone
+        assertEquals(listOf(TimingLock.FRAMES), OutputSettings(lock = TimingLock.FRAMES).held)
+    }
+
+    @Test fun twoLocksAtMost() {
+        val o = base.toggled(TimingLock.FRAMES)
+        assertEquals(listOf(TimingLock.RATE, TimingLock.FRAMES), o.held)
+        o.withDelay(10).let { assertEquals(30, it.frames); assertEquals(300, it.actualCs) }
+        o.withFrames(60).let { assertEquals(5, it.delayCs); assertEquals(300, it.actualCs) }
+        assertEquals(o, o.withLength(300))
+        assertEquals(emptyList<TimingLock>(), o.toggled(TimingLock.RATE).toggled(TimingLock.FRAMES).held)
+    }
+
+    @Test fun theOtherTwoShareAChange() {
+        val u = OutputSettings(frames = 40, delayCs = 5).withUnlocked(true) // 2 s at 20 fps
+        // four times as long: twice the frames at half the rate
+        u.locked(TimingLock.LENGTH).withLength(800).let { assertEquals(80, it.frames); assertEquals(10, it.freeFps); assertEquals(800, it.targetCs) }
+        // four times the frames: twice the rate, twice as long
+        u.locked(TimingLock.FRAMES).withFrames(160).let { assertEquals(40, it.freeFps); assertEquals(400, it.actualCs) }
+        // four times the rate: twice the frames, half as long
+        u.locked(TimingLock.RATE).withFps(80).let { assertEquals(80, it.frames); assertEquals(100, it.actualCs) }
+        // on a GIF's delays, too; and with none locked
+        base.locked(TimingLock.LENGTH).withLength(600).let { assertEquals(10, it.delayCs); assertEquals(60, it.frames) }
+        base.locked().withLength(600).let { assertEquals(10, it.delayCs); assertEquals(60, it.frames) }
+    }
+
     @Test fun valuesStayInRange() {
         val o = base.locked(TimingLock.LENGTH).withLength(1000).withFrames(6)
         assertEquals(OutputSettings.MAX_DELAY_CS, o.delayCs)
