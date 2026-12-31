@@ -142,7 +142,7 @@ private fun TriedEffectSettings(
         InColumns(columns, rows.map { it.body })
     }
     // the colors' sliders need the width: one per row
-    spec.colors.filter { !it.hidden }.forEach { cs ->
+    spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }.forEach { cs ->
         HueRow(
             cs.label, m.c(cs.key), { v -> setColor(cs.key, v) }, {},
             onCustom = { onColor(triedColor(m, cs.key, now, onColor, setColor)) },

@@ -62,6 +62,9 @@ data class DirSpec(val key: String, val native: Int, val free: Int, val fixed: M
  */
 val FLAME_DIR = DirSpec("dir", native = 0, free = 4, fixed = mapOf(1 to 180f, 2 to -90f, 3 to 90f))
 
+/** The shapes of the bulge, twirl and ripple ([com.subspace.stickerlab.anim.Warp.source]): round, along a square…, or a bar across. */
+val WARP_FORMS = arrayOf("Round", "Square", "Diamond", "Hexagon", "Upright bar", "Level bar")
+
 /** Everything the editor and the renderer need to know about one effect type. */
 data class EffectSpec(
     val type: EffectType,
@@ -1236,6 +1239,7 @@ object EffectSpecs {
                 f("amount", "Bulge (− = pinch)", -1f, 1f, 0.6f, TrackHint.WIDTH, "%+.2f"),
                 f("radius", "Radius", 0.05f, 1.5f, 0.7f, TrackHint.WIDTH),
                 n("speed", "Pulses", 0, 8, 0),
+                ch("form", "Shape", 0, *WARP_FORMS),
             ),
             anchorLabel = "Center", clip = false,
             description = "A lens: bulges the middle out (fisheye) or pinches it in. Pulses: breathes in and out over the loop.",
@@ -1246,6 +1250,7 @@ object EffectSpecs {
                 f("angle", "Twist", -1440f, 1440f, 180f, TrackHint.ANGLE, "%.0f°"),
                 f("radius", "Radius", 0.05f, 1.5f, 0.7f, TrackHint.WIDTH),
                 n("speed", "Swirls", -4, 4, 0),
+                ch("form", "Shape", 0, *WARP_FORMS.copyOf(4).requireNoNulls()),
             ),
             anchorLabel = "Center", clip = false,
             description = "Twists the picture around its center, strongest in the middle. Swirls: the twist turns back and forth over the loop.",
@@ -1257,6 +1262,8 @@ object EffectSpecs {
                 f("length", "Wave length", 0.02f, 0.5f, 0.12f, TrackHint.WIDTH),
                 f("radius", "Radius", 0.05f, 2f, 1f, TrackHint.WIDTH),
                 n("speed", "Waves / loop", -8, 8, 2),
+                ch("form", "Shape", 0, *WARP_FORMS),
+                f("even", "As strong at the rim", 0f, 1f, 0f),
             ),
             anchorLabel = "Center", clip = false,
             description = "Rings spreading from the center like a drop in water.",
@@ -1621,7 +1628,7 @@ object EffectSpecs {
             ),
             description = "Letters drop in from above and bounce, then fall away again.",
         ),
-    ).let { it + MoreEffectSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + Masks.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { com.subspace.stickerlab.anim.CopyDepth.extend(FreeDirection.extend(ShapePicks.extend(ExtraSpecs.extend(AddedSpecs.extend(it))))) }.associateBy { it.type }
+    ).let { it + MoreEffectSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + Masks.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { GroupFx.extend(com.subspace.stickerlab.anim.CopyDepth.extend(FreeDirection.extend(ShapePicks.extend(ExtraSpecs.extend(AddedSpecs.extend(it)))))) }.associateBy { it.type }
 
     fun spec(type: EffectType): EffectSpec = all.getValue(type)
     val types: List<EffectType> get() = EffectType.entries

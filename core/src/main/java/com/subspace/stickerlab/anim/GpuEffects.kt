@@ -512,8 +512,8 @@ class GpuEffects(w: Int, h: Int, private val nodes: NodePool) : Effects(w, h) {
 
     override fun tempSurface(): Surface = surface()
 
-    override fun remap(ctx: EffectContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float): Out {
-        drawLinked(ctx.layer, GpuShaders.warp(kind, cx, cy, radius, a, b, cc), c)
+    override fun remap(ctx: EffectContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float, form: Int, even: Float): Out {
+        drawLinked(ctx.layer, GpuShaders.warp(kind, cx, cy, radius, a, b, cc, form, even), c)
         return Out.DRAWN_NO_CLIP
     }
 
@@ -744,33 +744,38 @@ half4 main(float2 p) {
     }
 
     /** Distortions (see [Warp.source]): fisheye / bulge, twirl, ripple within a radius. */
-    private const val WARP = """
+    private val WARP = """
 uniform shader content;
 uniform float kind;
 uniform float2 center;
 uniform float radius;
 uniform float3 k;
+uniform float2 form;
+""" + SHAPE_LEN_AGSL + """
 half4 main(float2 p) {
     float2 d = p - center;
-    float r = length(d);
+    if (form.x > 4.5) d.x = 0.0; else if (form.x > 3.5) d.y = 0.0;
+    float r = form.x > 0.5 && form.x < 3.5 ? shapeLen(d.x, d.y, form.x) : length(d);
     if (r >= radius || r < 0.0001) return content.eval(p);
     float nr = r / radius;
     float2 s;
     if (kind < 0.5) {
         s = center + d * (radius * pow(nr, k.x) / r);
+        if (form.x > 4.5) s.x = p.x; else if (form.x > 3.5) s.y = p.y;
     } else if (kind < 1.5) {
         float f = 1.0 - nr;
         float th = radians(k.x) * f * f;
         float cs = cos(th); float sn = sin(th);
         s = center + float2(d.x * cs - d.y * sn, d.x * sn + d.y * cs);
     } else {
-        float off = k.x * sin(6.2831853 * (r / k.y - k.z)) * (1.0 - nr);
+        float off = k.x * sin(6.2831853 * (r / k.y - k.z)) * (1.0 - nr * (1.0 - form.y));
         s = p + d / r * off;
     }
     return content.eval(s);
 }"""
 
-    fun warp(kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, c: Float) = EdgeClamp.shader(WARP).apply {
+    fun warp(kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, c: Float, form: Int = 0, even: Float = 0f) = EdgeClamp.shader(WARP).apply {
+        setFloatUniform("form", form.toFloat(), even)
         setFloatUniform("kind", kind.toFloat())
         setFloatUniform("center", cx, cy)
         setFloatUniform("radius", radius)

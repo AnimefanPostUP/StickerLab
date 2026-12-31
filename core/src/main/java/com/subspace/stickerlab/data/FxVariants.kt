@@ -42,7 +42,7 @@ object FxVariants {
     val families: List<FxFamily> by lazy {
         val own = regrouped(borderVariants + simVariants + outlineVariants + colorVariants + styleVariants + distortVariants + copyVariants + patternVariants +
             lightVariants + particleVariants + screenVariants + decalVariants + transitionVariants + textVariants + gagVariants)
-        val later = extendedVariants.groupBy { v -> own.firstOrNull { f -> f.head == v.type || f.variants.any { it.type == v.type } }?.head ?: v.type }
+        val later = (extendedVariants + groupVariants).groupBy { v -> own.firstOrNull { f -> f.head == v.type || f.variants.any { it.type == v.type } }?.head ?: v.type }
         own.map { f -> later[f.head]?.let { FxFamily(f.head, f.variants + it) } ?: f } +
             later.filterKeys { h -> own.none { it.head == h } }.map { (h, l) -> FxFamily(h, l) }
     }

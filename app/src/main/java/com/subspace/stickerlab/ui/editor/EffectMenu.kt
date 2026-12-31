@@ -122,6 +122,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -564,7 +565,7 @@ internal fun EffectCard(
                     color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                 )
                 // its colors as stripes: a tap opens the picker on the first (with bubbles for the others)
-                val colors = if (bar.shows(com.subspace.stickerlab.data.FxBarItem.COLOR)) spec.colors.filter { !it.hidden } else emptyList()
+                val colors = if (bar.shows(com.subspace.stickerlab.data.FxBarItem.COLOR)) spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) } else emptyList()
                 if (colors.isNotEmpty()) Box(
                     Modifier.padding(end = 5.dp).height(26.dp).clip(RoundedCornerShape(9.dp))
                         .clickable(onClickLabel = "Change the colors") { onColor("${m.title}: ${colors[0].label}", Props.modColor(elId, m.id, colors[0].key), PATTERN_COLORS) },
@@ -654,7 +655,7 @@ internal fun EffectCard(
         // a border's "Cut off outside": with the mixing options (how it is combined with the frame)
         val cutParam = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) shownParams.firstOrNull { it.key == "cut" } else null
         val bySection = shownParams.filter { it !== cutParam }.groupBy { fxSection(it.key, it.label) }
-        val colorRows = spec.colors.filter { !it.hidden }
+        val colorRows = spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }
         val timing = spec.timed && m.i("speed") != 0
         val look = bySection[FxSection.LOOK].orEmpty()
         val colorParams = bySection[FxSection.COLOR].orEmpty()
@@ -732,6 +733,8 @@ internal fun EffectCard(
                 )
             }
         }
+        val variation = bySection[FxSection.VARIATION].orEmpty()
+        val variationPart = if (variation.isEmpty()) null else SettingPart(boxKey("variation"), "Variation", variation.size) { params(variation) }
         val motionPart = if (!hasMotion) null else SettingPart(boxKey("motion"), "Motion", motion.size + if (timing) 2 else 0) {
             params(motion)
             // animated effects: how the timing of each cycle runs
@@ -798,6 +801,7 @@ internal fun EffectCard(
                 SettingBundle("Look", Icons.Filled.Tune, listOfNotNull(grabPart, maskPart, nodesPart, textPart, lookPart, linkPart, gradientPart, curvesPart)),
                 SettingBundle("Mix · Color", Icons.Filled.Palette, listOfNotNull(mixPart, colorsPart, ownGradientPart)),
                 SettingBundle("Motion · Place", Icons.Filled.OpenWith, listOfNotNull(motionPart, placePart, wherePart)),
+                SettingBundle("Variation", Icons.Filled.Style, listOfNotNull(variationPart)),
             ),
         )
         if (m.type == com.subspace.stickerlab.data.EffectType.BEND) {
@@ -830,7 +834,7 @@ internal fun withCameraStatic(m: Effect, el: com.subspace.stickerlab.data.Elemen
 }
 
 /** The boxes an effect's settings are sorted into (see [fxSection]). */
-internal enum class FxSection { LOOK, COLOR, PLACE, MOTION }
+internal enum class FxSection { LOOK, COLOR, PLACE, MOTION, VARIATION }
 
 private val COLOR_KEYS = setOf(
     "tint", "hue", "hueVar", "saturation", "brightness", "contrast", "rainbow", "temperature", "vibrance", "gamma",
@@ -893,6 +897,8 @@ private fun GrabSettings(m: Effect, elId: String, doc: com.subspace.stickerlab.d
 }
 
 internal fun fxSection(key: String, label: String): FxSection {
+    // (what all effects of its kind have: a part of its own)
+    if (key.startsWith(com.subspace.stickerlab.data.GroupFx.MARK)) return FxSection.VARIATION
     when (key) {
         in COLOR_KEYS -> return FxSection.COLOR
         in PLACE_KEYS -> return FxSection.PLACE

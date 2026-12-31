@@ -443,16 +443,16 @@ fun GenReg.twelfthFxA() {
     fx(
         EffectType.SUNRISE, "Sunrise", L,
         "Night turns into day: the blue dark warms up as the sun rises from below, then it sets again.",
-        listOf(amount(def = 0.8f), b("sun", "Sun glow", true), speed("Days / loop", 1, 4, 1), f("x", "Sun across", 0f, 1f, 0.5f)),
+        listOf(amount(def = 0.8f), b("sun", "Sun glow", true), speed("Days / loop", 1, 4, 1), f("x", "Sun across", 0f, 1f, 0.5f), f("size", "Glow size", 0.2f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("night", "Night stays", 0f, 1f, 0f, TrackHint.OPACITY)),
         draw { c, p ->
-            val r = scr(); val d = pulse(n); val dawn = sin(PIF * d)
+            val r = scr(); val d = pulse(n) * (1f - 0.7f * p("night")); val dawn = sin(PIF * d)
             val sr = lerp(1f, lerp(0.25f, 1f, d) + dawn * 0.35f, amt)
             val sg = lerp(1f, lerp(0.3f, 1f, d) + dawn * 0.08f, amt)
             val sb = lerp(1f, lerp(0.55f, 1f, d) - dawn * 0.15f, amt)
             lay(c, p, cm = scaleCm(sr, sg, sb))
             if (p("sun") > 0.5f) {
                 val sy = lerp(r.bottom + r.height() * 0.3f, r.top + r.height() * 0.3f, d)
-                lightOn(c, p, r, r.centerX() + (p("x") - 0.5f) * r.width(), sy, r.height() * 0.9f, col("color"), amt * (0.15f + 0.45f * dawn))
+                lightOn(c, p, r, r.centerX() + (p("x") - 0.5f) * r.width(), sy, r.height() * 0.9f * p("size"), col("color"), amt * (0.15f + 0.45f * dawn))
             }
             true
         },
@@ -461,14 +461,14 @@ fun GenReg.twelfthFxA() {
     fx(
         EffectType.GOBO_LIGHT, "Gobo light", L,
         "A light pattern projected over the screen like a stage gobo: stars, dots, leaves, a window or waves, slowly turning.",
-        listOf(amount(def = 0.6f), ch("shape", "Pattern", 0, "Stars", "Dots", "Leaves", "Window", "Waves", "Hearts", "Rings"), size("Pattern size", 0.4f), speed("Turns / loop", 0, 4, 1), seed()),
+        listOf(amount(def = 0.6f), ch("shape", "Pattern", 0, "Stars", "Dots", "Leaves", "Window", "Waves", "Hearts", "Rings"), size("Pattern size", 0.4f), speed("Turns / loop", 0, 4, 1), seed(), f("gap", "Distance apart", 0.6f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("soft", "Out of focus", 0f, 1f, 0f, TrackHint.SOFTNESS)),
         draw { c, p ->
             if (amt <= 0f) return@draw false
             val r = scr(); val lc = col("color"); val s = (0.04f + p("size") * 0.12f) * u
             val rr = hypot(r.width(), r.height()) * 0.6f; val shape = i("shape")
             val ox = r.centerX(); val oy = r.centerY()
             c.save(); c.rotate(360f * sp * t, ox, oy)
-            val blur = BlurMaskFilter(max(0.5f, s * 0.1f), BlurMaskFilter.Blur.NORMAL)
+            val blur = BlurMaskFilter(max(0.5f, s * (0.1f + 0.5f * p("soft"))), BlurMaskFilter.Blur.NORMAL)
             fun alphaAt(x: Float, y: Float): Int { val d = hypot(x - ox, y - oy) / rr; return ink(amt * 0.55f * (1f - d * d)) }
             when (shape) {
                 3 -> {
@@ -480,7 +480,7 @@ fun GenReg.twelfthFxA() {
                     }
                 }
                 4 -> {
-                    val gapY = s * 1.6f; var y = oy - rr
+                    val gapY = s * 1.6f * p("gap"); var y = oy - rr
                     while (y < oy + rr) {
                         stroke(p, withA(lc, alphaAt(ox, y)), s * 0.35f); p.maskFilter = blur
                         val path = Path(); var x = ox - rr; path.moveTo(x, y)
@@ -489,7 +489,7 @@ fun GenReg.twelfthFxA() {
                     }
                 }
                 else -> {
-                    val gap = s * 2.6f; val path = Path(); var j = 0
+                    val gap = s * 2.6f * p("gap"); val path = Path(); var j = 0
                     var y = oy - rr
                     while (y < oy + rr) {
                         var x = ox - rr + (if (j % 2 == 0) 0f else gap / 2f); var k = 0

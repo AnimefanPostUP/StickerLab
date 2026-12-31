@@ -728,10 +728,9 @@ class SceneEval(
                 if (!m.on || m.type.isText || m.opacity <= 0f) continue
                 // only the bone: the other effects leave it
                 if (!warps && m.type != com.subspace.stickerlab.data.EffectType.BEND) continue
-                val tm = if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) {
-                    m.timing.warp(shifted(t, m.offset), kotlin.math.abs(m.i("speed")).coerceAtLeast(1))
-                } else t
-                val ctr = if (m.anchor.mode == AnchorMode.DEFAULT) pivot ?: center else refWorld(el, m.anchor) ?: center
+                val tm = CameraMoves.timeOf(m, t)
+                val ctr = (if (m.anchor.mode == AnchorMode.DEFAULT) pivot ?: center else refWorld(el, m.anchor) ?: center)
+                    .let { c -> com.subspace.stickerlab.data.GroupFx.wandered(m, tm)?.let { (x, y) -> PointF(c.x + x * s, c.y + y * s) } ?: c }
                 val moved: PointF? = when (m.type) {
                     com.subspace.stickerlab.data.EffectType.BEND -> if (bendDone) null else {
                         bendDone = true
@@ -746,16 +745,16 @@ class SceneEval(
                         val k = CoreMore.bulge(m, tm)
                         if (kotlin.math.abs(k) < 0.01f) null else {
                             val e = if (k >= 0f) 1f + 1.5f * k else 1f / (1f + 1.5f * -k)
-                            unwarp(Warp.BULGE, q, ctr, max(2f, m.p("radius") * radius), e, 0f, 0f)
+                            unwarp(Warp.BULGE, q, ctr, max(2f, m.p("radius") * radius), e, 0f, 0f, m.i("form"))
                         }
                     }
                     com.subspace.stickerlab.data.EffectType.TWIRL -> {
                         val deg = CoreMore.twist(m, tm)
-                        if (kotlin.math.abs(deg) < 0.5f) null else unwarp(Warp.TWIRL, q, ctr, max(2f, m.p("radius") * radius), deg, 0f, 0f)
+                        if (kotlin.math.abs(deg) < 0.5f) null else unwarp(Warp.TWIRL, q, ctr, max(2f, m.p("radius") * radius), deg, 0f, 0f, m.i("form"))
                     }
                     com.subspace.stickerlab.data.EffectType.RIPPLE -> {
                         val amp = m.p("amount") * 0.03f * s
-                        if (amp < 0.2f) null else unwarp(Warp.RIPPLE, q, ctr, max(2f, m.p("radius") * radius), amp, max(2f, m.p("length") * s), m.i("speed") * tm + m.p("phase"))
+                        if (amp < 0.2f) null else unwarp(Warp.RIPPLE, q, ctr, max(2f, m.p("radius") * radius), amp, max(2f, m.p("length") * s), m.i("speed") * tm + m.p("phase"), m.i("form"), m.p("even"))
                     }
                     com.subspace.stickerlab.data.EffectType.WAVE -> wave(m, q, tm, center, b)
                     else -> null
@@ -776,10 +775,10 @@ class SceneEval(
     fun unstick(elementId: String, p: PointF): PointF = solve2(p) { x, y -> stick(elementId, PointF(x, y)) }
 
     /** Where a remap warp ([Warp.source]: from where each pixel takes its color) puts the pixel at [p]. */
-    private fun unwarp(kind: Int, p: PointF, c: PointF, radius: Float, a: Float, b: Float, cc: Float): PointF {
+    private fun unwarp(kind: Int, p: PointF, c: PointF, radius: Float, a: Float, b: Float, cc: Float, form: Int = 0, even: Float = 0f): PointF {
         val out = FloatArray(2)
         // the pixel lands at d with source(d) = p
-        return solve2(p) { x, y -> if (Warp.source(kind, x, y, c.x, c.y, radius, a, b, cc, out)) PointF(out[0], out[1]) else PointF(x, y) }
+        return solve2(p) { x, y -> if (Warp.source(kind, x, y, c.x, c.y, radius, a, b, cc, out, form, even)) PointF(out[0], out[1]) else PointF(x, y) }
     }
 
     /**

@@ -128,12 +128,12 @@ fun GenReg.thirteenthFxA() {
     fx(
         EffectType.TRAFFIC_LIGHT, "Traffic light glow", L,
         "An off-screen traffic light lights the scene red, then amber, then green, over and over.",
-        listOf(amount(def = 0.7f), f("x", "Light from", 0f, 1f, 0.15f), speed("Cycles / loop", 1, 6, 1), f("height", "Light height", 0f, 1f, 0f)),
+        listOf(amount(def = 0.7f), f("x", "Light from", 0f, 1f, 0.15f), speed("Cycles / loop", 1, 6, 1), f("height", "Light height", 0f, 1f, 0f), ch("order", "Order", 0, "Red, amber, green", "Green, amber, red", "Red and green", "Amber blinking"), f("dark", "Dark around it", 0f, 1f, 0.55f, TrackHint.OPACITY)),
         draw { c, p ->
-            val r = scr(); val ph = step(3 * n) % 3; val q = fr(3f * n * t)
+            val r = scr(); val ph = (step(3 * n) % 3).let { when (i("order")) { 1 -> 2 - it; 2 -> if (fr(n * t) < 0.5f) 0 else 2; 3 -> 1; else -> it } }; val q = fr(3f * n * t)
             val lc = col(when (ph) { 0 -> "red"; 1 -> "amber"; else -> "green" })
-            val blink = if (ph == 1) 0.85f + 0.15f * cos(TAU * q * 4f) else 1f
-            val dark = 1f - amt * 0.55f
+            val blink = if (i("order") == 3) (if (q < 0.5f) 1f else 0f) else if (ph == 1) 0.85f + 0.15f * cos(TAU * q * 4f) else 1f
+            val dark = 1f - amt * p("dark")
             lay(c, p, cm = a13Lit(dark, (1f - dark) * 0.9f * blink, lc))
             a13Pool(c, p, r, r.left + p("x") * r.width(), r.top + p("height") * r.height(), max(r.width(), r.height()) * 0.9f, lc, 0.45f * amt * blink)
             true
@@ -143,16 +143,16 @@ fun GenReg.thirteenthFxA() {
     fx(
         EffectType.TRAIN_SHADOWS, "Train window shadows", L,
         "Seen from a moving train: shadows of poles flick past fast while the light swells and dips more slowly.",
-        listOf(amount(def = 0.6f), n("count", "Poles", 1, 6, 2, TrackHint.PLAIN), size("Pole width", 0.3f), speed("Passes / loop", 1, 8, 3), ang("angle", "Lean", 8f)),
+        listOf(amount(def = 0.6f), n("count", "Poles", 1, 6, 2, TrackHint.PLAIN), size("Pole width", 0.3f), speed("Passes / loop", 1, 8, 3), ang("angle", "Lean", 8f), f("soft", "Soft edges", 0f, 1f, 0.6f, TrackHint.SOFTNESS), f("uneven", "Uneven gaps", 0f, 1f, 0f)),
         draw { c, p ->
             val r = scr(); val np = i("count"); val bw = r.width() * (0.03f + p("size") * 0.12f); val d = hypot(r.width(), r.height())
             val dim = amt * 0.18f * (0.5f + 0.5f * osc(n, 0.1f))
             fill(p, withA(col("color"), ink(dim))); c.drawRect(r, p)
             c.save(); c.rotate(p("angle"), r.centerX(), r.centerY())
             for (k in 0 until np) {
-                val f = fr(n * 4f * t + k.toFloat() / np)
+                val f = fr(n * 4f * t + (k + p("uneven") * 0.8f * (hash(k, 65) - 0.5f)) / np)
                 val x = lerp(r.right + bw * 2f, r.left - bw * 2f, f)
-                linGrad(p, x - bw, 0f, x + bw, 0f, intArrayOf(0, withA(col("color"), ink(amt * 0.7f)), withA(col("color"), ink(amt * 0.7f)), 0), floatArrayOf(0f, 0.3f, 0.7f, 1f))
+                linGrad(p, x - bw, 0f, x + bw, 0f, intArrayOf(0, withA(col("color"), ink(amt * 0.7f)), withA(col("color"), ink(amt * 0.7f)), 0), floatArrayOf(0f, 0.5f * p("soft"), 1f - 0.5f * p("soft"), 1f))
                 c.drawRect(x - bw, r.centerY() - d, x + bw, r.centerY() + d, p)
             }
             c.restore(); p.shader = null; true

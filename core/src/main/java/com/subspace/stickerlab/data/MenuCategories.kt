@@ -885,9 +885,11 @@ object FxCategories {
     }
 
     /** The menu category of effect [t]: an explicit pick, else from its render group. */
-    fun of(t: EffectType): FxCat {
+    fun of(t: EffectType): FxCat = of(t, EffectSpecs.spec(t).group)
+
+    /** The same while the specs are still being put together ([g] = its render group). */
+    internal fun of(t: EffectType, g: EffectGroup): FxCat {
         if (BorderSets.isBorder(t)) return BorderSets.catOf(t)
-        val g = EffectSpecs.spec(t).group
         // text effects always stay in the Text tab (only Texts can have them)
         if (g == EffectGroup.TEXT) return explicit[t]?.takeIf { it.tab == FxTab.TEXT } ?: FxCat.TEXT_MOTION
         explicit[t]?.takeIf { it.tab != FxTab.TEXT }?.let { return it }

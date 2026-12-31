@@ -130,7 +130,7 @@ object CopyDepth {
         val k = kinds[m.type] ?: return null
         val d = m.p(KEY); val r = if (k.random) m.p(RANDOM) else 0f
         if (d == 0f && r == 0f) return null
-        val own = if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) m.timing.warp(shifted(t, m.offset), abs(m.i("speed")).coerceAtLeast(1)) else t
+        val own = CameraMoves.timeOf(m, t)
         val u = k.units(m, own)
         return FloatArray(u.size) { u[it] * d + if (r == 0f) 0f else r * (2f * hash01(it + 1, 71, 5) - 1f) }
     }

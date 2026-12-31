@@ -241,14 +241,15 @@ fun GenReg.distort1Fx() {
     )
     fx(
         EffectType.JELLYFISH_PULSE, "Jellyfish pulse", D, "A bell-like squeeze that propagates downward through the element.",
-        listOf(amount(def = 0.5f), speed("Pulses", 1, 6, 1), n("waves", "Waves", 1, 4, 1, TrackHint.PLAIN), warpTurn("Direction")),
+        listOf(amount(def = 0.5f), speed("Pulses", 1, 6, 1), n("waves", "Waves", 1, 4, 1, TrackHint.PLAIN), warpTurn("Direction"), f("lift", "Up and down", 0f, 5f, 1f, TrackHint.PLAIN, "×%.1f"), f("tail", "Tail swings", 0f, 1f, 0f)),
         warpT {
-            val bh = bounds.height().coerceAtLeast(1f); val wv = i("waves")
+            val bh = bounds.height().coerceAtLeast(1f); val wv = i("waves"); val lift = p("lift"); val tail = p("tail")
             WarpFn { x, y, o ->
                 val k = ((y - bounds.top) / bh).coerceIn(0f, 1f)
                 val sx = 1f + amt * 0.3f * (1f - 0.5f * k) * sin(TAU * (sp * t - k * wv))
                 o[0] = cx + (x - cx) / sx
-                o[1] = y - amt * 0.05f * u * sin(TAU * (sp * t - k * wv))
+                o[0] += tail * 0.15f * u * k * k * sin(TAU * (sp * t - 0.5f * k))
+                o[1] = y - lift * amt * 0.05f * u * sin(TAU * (sp * t - k * wv))
             }
         },
         clip = false,

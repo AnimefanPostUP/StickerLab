@@ -106,7 +106,8 @@ internal fun Gx.bKRackV(): FloatArray {
 /** Soft focus: blur radius, how soft (0..1). */
 internal fun Gx.bKSoftV(): FloatArray {
     val q = fr(n * t)
-    val soft = if (sp == 0) 1f else 1f - sm(0.42f, 0.56f, q) * (1f - sm(0.8f, 0.96f, q))
+    val on = 0.42f + (0.5f - p("sharp")) * 0.6f
+    val soft = (if (sp == 0) 1f else 1f - sm(on, on + 0.14f, q) * (1f - sm(0.8f, 0.96f, q))).let { lerp(it, 1f, p("least")) }
     return floatArrayOf(elem * 0.09f * amt * soft * p("wide"), soft * min(1f, amt * 1.3f), p("glow"))
 }
 
@@ -342,7 +343,7 @@ internal fun GenReg.batch9BFx() {
 
     fx(
         EffectType.SOFTFOCUS_PULL, "Soft focus bloom pull", K, "A dreamy blur that sharpens on cue.",
-        listOf(amount(), speed("Pulls / loop", 0, 6, 1), f("wide", "Blur width", 0.2f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("glow", "Glow", 0f, 1.5f, 0.55f)),
+        listOf(amount(), speed("Pulls / loop", 0, 6, 1), f("wide", "Blur width", 0.2f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("glow", "Glow", 0f, 1.5f, 0.55f), f("sharp", "Sharp for", 0f, 1f, 0.5f, TrackHint.WIDTH), f("least", "Stays soft", 0f, 1f, 0f, TrackHint.SOFTNESS)),
         pass {
             if (amt <= 0f) return@pass null
             val v = bKSoftV()

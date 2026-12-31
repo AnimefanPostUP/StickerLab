@@ -84,6 +84,8 @@ Everything the app can do, by area. State: version 0.16.0 (preview).
 - Patterned borders follow the frame or the outline of the element
 - Choices of sides, directions, orders, motions, fills, colors and patterns are picked by icons
 - **Shape pattern** and **Line pattern**: backgrounds from settings (shapes, 7 grids, 10 motions, scaling, rotation, colors, timing; 12 ways to join with lines), with 68 ready-made variants
+- **Variation** of every camera move, light and warp: plays backward, back and forth, in steps, with a rest or in surges; wanders about; turned, mirrored, in cells; blurred by its movement; red and blue lag apart; lights flicker, blink, fail or change color; spotlights with striped, soft or hard beams and pools in any particle shape
+- About 140 ready-made variants of warps, camera moves, lights and spotlights with these
 - **Gem sparkles** background with an amount and a shape (glint, star, rays, diamond, cut gem, round or any particle shape)
 - **Living backgrounds:** water, mist and stripes behind the scene that the elements' movement stirs
 - **Water glass / Water over what's behind:** bends what is behind an element (or a chosen element) like real water
