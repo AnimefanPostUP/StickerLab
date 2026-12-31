@@ -160,7 +160,7 @@ class NoiseMark(val calm: List<Pair<Float, Float>>, val real: List<Pair<Float, F
 enum class BoneMode(val label: String) {
     /** Add (tap or drag out of the box), move, select and delete joints. */
     BONES("Bones"),
-    /** Swipe across bones to cut them, or ([BoneTool.connect]) join two joints by a new bone. */
+    /** Draw a line across bones to cut them, or ([BoneTool.connect]) join two joints by a new bone. */
     CUT("Wire"),
     /** Paint values onto the bones. */
     BRUSH("Brush"),
@@ -354,7 +354,7 @@ data class BoneMarks(
     val bones: List<BoneMark>,
     /** The bone tool is open (else only a faint hint of the bones). */
     val editing: Boolean,
-    /** Cut / brush stroke: where the finger is, and the brush radius (frame units). */
+    /** Brush stroke: where the finger is, and the brush radius (frame units). */
     val finger: Pair<Float, Float>? = null,
     val radius: Float = 0f,
     val mode: BoneMode = BoneMode.BONES,
@@ -3856,18 +3856,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     dragJoint = null
                 }
             }
-            BoneMode.CUT -> {
-                val last = if (ev == BoneEvent.DOWN) null else boneLast
-                boneLast = p
-                boneFinger = if (ev == BoneEvent.UP) null else p
-                // bones the stroke crosses (or a tap lands on) are cut
-                val gone = boneSystem.bones.filter { b ->
-                    val a = pts[b.a] ?: return@filter false
-                    val c = pts[b.b] ?: return@filter false
-                    (last != null && crosses(last, p, a, c)) || segDist2(p, a, c) < (HIT * 0.6f).let { it * it }
-                }.map { it.id }.toSet()
-                if (gone.isNotEmpty()) editBones(live = true) { r -> r.copy(bones = r.bones.filter { it.id !in gone }) }
-                if (ev == BoneEvent.UP) commit()
+            BoneMode.CUT -> when (ev) {
+                // a line is drawn; let go, the bones it crosses are cut (a tap on one: that one)
+                BoneEvent.DOWN -> { boneMoved = false; boneLast = p; boneLoop = listOf(p) }
+                BoneEvent.MOVE -> {
+                    if (boneLast?.let { dist2(it, p) > (HIT * 0.3f).let { h -> h * h } } != false) boneMoved = true
+                    if (boneLoop.lastOrNull()?.let { dist2(it, p) >= 0.006f * 0.006f } == true) boneLoop = boneLoop + p
+                }
+                else -> {
+                    val line = if (boneLoop.lastOrNull() == p) boneLoop else boneLoop + p
+                    boneLoop = emptyList()
+                    val gone = if (boneMoved) crossedBones(line, boneSystem, pts) else setOfNotNull(boneAt(p, pts, boneSystem))
+                    if (gone.isNotEmpty()) editBones { r -> r.copy(bones = r.bones.filter { it.id !in gone }) }
+                }
             }
             BoneMode.BRUSH -> if (tool.lasso) {
                 boneFinger = if (ev == BoneEvent.UP) null else p
@@ -4071,6 +4072,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val t = (((p.first - a.first) * vx + (p.second - a.second) * vy) / l2).coerceIn(0f, 1f)
         return dist2(p, a.first + vx * t to a.second + vy * t)
     }
+
+    /** The bones the drawn [line] goes across ([pts] = where the joints are). */
+    private fun crossedBones(line: List<Pair<Float, Float>>, boneSystem: BoneSystem, pts: Map<String, Pair<Float, Float>>): Set<String> = boneSystem.bones.filter { b ->
+        val a = pts[b.a] ?: return@filter false
+        val c = pts[b.b] ?: return@filter false
+        line.zipWithNext().any { (p, q) -> crosses(p, q, a, c) }
+    }.map { it.id }.toSet()
 
     /** Do segments p1-p2 and q1-q2 cross? */
     private fun crosses(p1: Pair<Float, Float>, p2: Pair<Float, Float>, q1: Pair<Float, Float>, q2: Pair<Float, Float>): Boolean {
@@ -5016,7 +5024,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 com.subspace.stickerlab.anim.LayerHistory.focus = u.selectedId
                 perfMeter.seen(doc)
                 val showAnchors = u.showAnchors || u.placing?.kind?.showsAnchors == true
-                val boneKey = listOf(u.boneTool, boneFinger, boneLinkFrom to bonePendingTap, u.selectedBone, appPrefs.settings.value.boneShowBones, appPrefs.settings.value.boneAllNames, appPrefs.settings.value.noiseOverlay)
+                val boneKey = listOf(u.boneTool, boneFinger, boneLoop, boneLinkFrom to bonePendingTap, u.selectedBone, appPrefs.settings.value.boneShowBones, appPrefs.settings.value.boneAllNames, appPrefs.settings.value.noiseOverlay)
                 val phys = physEpoch
                 if (doc !== shownView && doc != shownDoc || i != shownIndex || u.selectedId != shownSel || showAnchors != shownAnchors || u.selectedAnchorId != shownAnchor || boneKey != shownBones || u.cameraView != shownCam || phys != shownPhys ||
                     // the finished buffers are there for the frame that showed a first look
@@ -5513,6 +5521,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             weightMode -> el.boneSystem.carrier(tool.weightBone)
             else -> tool.selectedBone ?: u.selectedBone
         }
+        // Wire › Cut: the ones the line crosses so far
+        val going = if (tool?.mode == BoneMode.CUT && !tool.connect) crossedBones(boneLoop, el.boneSystem, joints) else emptySet()
         // a bone's root is the joint nearer its tree's root (the gradient runs from root to tip)
         val rootOf = el.boneSystem.tree().associate { it.bone.id to it.from.id }
         return BoneMarks(
@@ -5528,7 +5538,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     stretch = b.stretch,
                     squish = b.squishNow,
                     plain = b.weightless,
-                    color = if (weightMode || animMode || tool?.mode == BoneMode.PARTS || tool?.mode == BoneMode.SPLIT || tool?.showPull == true) el.boneSystem.colorOf(b.id) else null,
+                    color = if (weightMode || animMode || tool?.mode == BoneMode.PARTS || tool?.mode == BoneMode.SPLIT || tool?.showPull == true) el.boneSystem.colorOf(b.id) else if (b.id in going) 0xFFFF5252.toInt() else null,
                     label = if (appPrefs.settings.value.boneAllNames || (b.showName && b.id == picked)) el.boneSystem.nameOf(b) else null,
                     id = b.id,
                 )
@@ -5536,7 +5546,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             editing = tool != null,
             lasso = tool?.lassoPoints?.ifEmpty { null } ?: boneLoop,
             lassoCorners = !tool?.lassoPoints.isNullOrEmpty(),
-            cutting = tool?.mode == BoneMode.SPLIT,
+            cutting = tool?.mode == BoneMode.SPLIT || (tool?.mode == BoneMode.CUT && !tool.connect),
             cuts = if (tool == null || animMode) emptyList() else ev.state(el.id)?.world?.let { w ->
                 el.boneSystem.cuts.map { c -> c.points.map { (x, y) -> MatrixMath.map(w, x * size, y * size).let { it.x / size to it.y / size } } to (tool.mode == BoneMode.SPLIT && c.id == tool.selectedCut) }
             }.orEmpty(),
@@ -5545,7 +5555,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 tool.areaDraw == AreaDraw.ADD -> el.boneSystem.parts.firstOrNull { it.id == tool.part }?.color
                 else -> null
             },
-            finger = boneFinger?.takeIf { tool?.lasso != true && (tool?.mode == BoneMode.BRUSH || weightMode) || (tool?.mode == BoneMode.CUT && !tool.connect) },
+            finger = boneFinger?.takeIf { tool?.lasso != true && (tool?.mode == BoneMode.BRUSH || weightMode) },
             radius = if (tool?.mode == BoneMode.BRUSH || weightMode) tool!!.radius else HIT * 0.6f,
             mode = tool?.mode ?: BoneMode.BONES,
             limitsStrong = tool != null && ((tool.mode == BoneMode.BRUSH && (tool.channel == BrushChannel.LIMIT || BrushChannel.LIMIT in tool.moreChannels)) || tool.mode == BoneMode.WIRE),

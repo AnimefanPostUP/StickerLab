@@ -63,4 +63,44 @@ class CutsModeTest : RealEditor() {
         }
         click("Weightless"); idle(20); assertTrue(boneNow().bones.none { it.weightless })
     }
+
+    private fun viewModel(): EditorViewModel {
+        var c = root.findViewById<android.view.View>(android.R.id.content).context
+        while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
+        return androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java]
+    }
+
+    /** Wire › Cut and Cuts: the line shows while it is drawn; only the bones it crosses are cut, when it is let go. */
+    @Test fun theLineCutsWhatItCrosses() {
+        open()
+        val vm = viewModel(); val id = vm.ui.value.doc.elements.first { it.isImage }.id
+        val boneSystem = BoneSystem(listOf(Joint("a", 0f, 0.2f), Joint("b", 0f, 0f), Joint("c", 0f, -0.2f)), listOf(Bone("1", "a", "b"), Bone("2", "b", "c")))
+        vm.edit { d: AnimDoc -> d.updateElement(id) { it.copy(boneSystem = boneSystem, mods = listOf(Effect.create(EffectType.BEND))) } }
+        vm.openBoneEditor(id); idle(20)
+        fun bones() = vm.ui.value.doc.element(id)!!.boneSystem.bones.map { it.id }
+        fun marks() = vm.overlay.value.boneSystem!!
+        val at = marks().joints.associate { it.id to (it.x to it.y) }
+        val mid = at.getValue("b"); val end = at.getValue("a"); val y = (mid.second + end.second) / 2f
+        for (mode in listOf(BoneMode.SPLIT, BoneMode.CUT)) {
+            vm.setBoneTool { it.copy(mode = mode, connect = false) }; idle(20)
+            vm.boneGesture(BoneEvent.DOWN, mid.first - 0.2f, y)
+            for (i in 1..8) vm.boneGesture(BoneEvent.MOVE, mid.first - 0.2f + i * 0.02f, y)
+            idle(20); assertTrue("$mode: the line shows", marks().lasso.size > 5 && marks().cutting); assertEquals(listOf("1", "2"), bones())
+            if (mode == BoneMode.SPLIT) { vm.boneGesture(BoneEvent.CANCEL, mid.first, y); idle(20) }
+        }
+        // right beside the bone it is still whole
+        vm.boneGesture(BoneEvent.MOVE, mid.first - 0.01f, y); idle(20); assertTrue(marks().bones.all { it.color == null })
+        vm.boneGesture(BoneEvent.MOVE, mid.first + 0.2f, y + 0.02f); idle(20)
+        assertEquals(listOf("1"), marks().bones.filter { it.color != null }.map { it.id }); assertEquals(listOf("1", "2"), bones())
+        System.getenv("SHEET_DIR")?.let { dir ->
+            val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(b)); java.io.File(dir, "wire-cut.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        vm.boneGesture(BoneEvent.UP, mid.first + 0.2f, y + 0.02f); idle(20)
+        assertEquals(listOf("2"), bones()); assertTrue(marks().lasso.isEmpty())
+        vm.undo(); idle(20); assertEquals(listOf("1", "2"), bones())
+        // a tap on a bone, and a line beside all of them
+        vm.boneGesture(BoneEvent.DOWN, mid.first, y); vm.boneGesture(BoneEvent.UP, mid.first, y); idle(20); assertEquals(listOf("2"), bones())
+        vm.boneGesture(BoneEvent.DOWN, 0.02f, 0.1f); vm.boneGesture(BoneEvent.MOVE, 0.02f, 0.9f); vm.boneGesture(BoneEvent.UP, 0.02f, 0.9f); idle(20); assertEquals(listOf("2"), bones())
+    }
 }

@@ -340,7 +340,7 @@ private fun ModeHint(tool: BoneTool, boneSystem: BoneSystem, modifier: Modifier)
     val text = if (tool.setsPoints(boneSystem.weightsOn)) "Tap to set points around it, drag one to move it. Tap the first (or Close) when done." else when (tool.mode.takeUnless { tool.multi && tool.picks }) {
         null -> if (tool.pickLasso && tool.mode != BoneMode.PARTS) "Draw a line around bones to pick them; a tap picks one or lets it go." else if (tool.mode == BoneMode.PARTS) "Tap areas to pick them or let them go. The sliders set all picked ones." else "Tap bones to pick them or let them go; hold one and drag along connected ones to pick them all."
         BoneMode.BONES -> "Tap empty room for a joint (joined to the selected one). Touch a joint and drag to nudge it (slower than the finger); onto − to delete it. Hold a bone to pick several."
-        BoneMode.CUT -> if (tool.connect) "Drag from joint to joint (or tap one, then the other) for a new bone." else "Swipe across bones to cut them."
+        BoneMode.CUT -> if (tool.connect) "Drag from joint to joint (or tap one, then the other) for a new bone." else "Draw a line across bones to cut them, or tap one."
         BoneMode.BRUSH -> if (tool.lasso) "Draw a line around bones to change them all at once." else "Paint over the bones."
         BoneMode.WIRE -> if (tool.pickLasso) "Draw a line around bones to pick them." else if (tool.bone == null) "Tap a bone to edit it. Hold one to pick several, and drag on along connected ones." else "Set the bone's values on the side."
         BoneMode.WEIGHT -> if (!boneSystem.weightsOn) "Painted weights are off: switch them on at the side."

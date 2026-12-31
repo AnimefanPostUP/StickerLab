@@ -659,15 +659,14 @@ private fun DrawScope.drawBones(
     // the cuts in the picture: strong while they are drawn, else a hint
     val strong = boneSystem.mode == BoneMode.SPLIT
     val dashes = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx()))
-    fun cut(line: List<Pair<Float, Float>>, picked: Boolean) {
+    fun cut(line: List<Pair<Float, Float>>, picked: Boolean, k: Float = if (strong) 1f else 0.6f) {
         val path = open(line)
-        val k = if (strong) 1f else 0.6f
         if (picked) drawPath(path, PICKED, style = Stroke(7.dp.toPx(), cap = StrokeCap.Round))
         drawPath(path, Color.Black.copy(alpha = 0.6f * k), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
         drawPath(path, Color(0xFFFF5252).copy(alpha = k), style = Stroke(2.dp.toPx(), pathEffect = dashes))
     }
     boneSystem.cuts.forEach { (line, picked) -> cut(line, picked) }
-    if (boneSystem.cutting) { if (boneSystem.lasso.size > 1) cut(boneSystem.lasso, false) }
+    if (boneSystem.cutting) { if (boneSystem.lasso.size > 1) cut(boneSystem.lasso, false, 1f) }
     else if (boneSystem.lasso.size > 1) {
         val path = closed(boneSystem.lasso)
         drawPath(path, (boneSystem.lassoColor?.let { Color(it) } ?: accent).copy(alpha = 0.25f))
@@ -684,7 +683,7 @@ private fun DrawScope.drawBones(
     boneSystem.finger?.let { (x, y) ->
         val p = pt(x, y)
         val r = boneSystem.radius * (pt(1f, 0f).x - pt(0f, 0f).x)
-        val c = if (boneSystem.mode == BoneMode.CUT) Color(0xFFFF5252) else Color.White
+        val c = Color.White
         drawCircle(Color.Black.copy(alpha = 0.4f), r, p, style = Stroke(3.dp.toPx()))
         drawCircle(c, r, p, style = Stroke(1.5.dp.toPx()))
     }
