@@ -28,6 +28,8 @@ fun GenReg.extFx() {
     bgMore6Fx()
     bgMore7Fx()
     bgMore8Fx()
+    lensMore1Fx()
+    lensMore2Fx()
     color1Fx()
     color2Fx()
     color3Fx()
