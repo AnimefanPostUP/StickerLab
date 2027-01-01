@@ -1,7 +1,6 @@
-package com.subspace.stickerlab.anim.ext
+package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.anim.EffectGroup
-import com.subspace.stickerlab.anim.WarpFn
+import com.subspace.stickerlab.data.EffectGroup
 import com.subspace.stickerlab.data.EffectType
 import kotlin.math.PI
 import kotlin.math.abs
@@ -25,7 +24,7 @@ private fun GenReg.shakeFx(
         warp {
             if (amt <= 0f) return@warp null
             val k = amt
-            val sc = 0.3f + p("size", 0.5f) * 1.4f
+            val sc = 0.3f + p("size") * 1.4f
             val ph = sp * t * TAU
             val pose = poseFn(ph, k, sc)
             val dx = pose.tx * rad

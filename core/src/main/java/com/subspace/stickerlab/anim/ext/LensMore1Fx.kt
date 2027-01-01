@@ -1,7 +1,6 @@
-package com.subspace.stickerlab.anim.ext
+package com.subspace.stickerlab.anim
 
-import com.subspace.stickerlab.anim.EffectGroup
-import com.subspace.stickerlab.anim.WarpFn
+import com.subspace.stickerlab.data.EffectGroup
 import com.subspace.stickerlab.data.EffectType
 import kotlin.math.PI
 import kotlin.math.abs
@@ -40,7 +39,7 @@ private fun GenReg.lensWarp(
         warp {
             if (amt <= 0f) return@warp null
             val k = amt
-            val sc = 0.25f + p("size", 0.45f) * 1.5f
+            val sc = 0.25f + p("size") * 1.5f
             val ph = sp * t * TAU
             WarpFn { x, y, o ->
                 fn(x, y, o, k, sc, ph)

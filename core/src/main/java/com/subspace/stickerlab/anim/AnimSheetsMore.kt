@@ -35,13 +35,13 @@ internal object AnimSheetsMore {
         for (i in 1..40) {
             val pal = firePalettes[(i - 1) % firePalettes.size]
             val freq = 2.5f + (i % 5) * 0.7f
-            vallean = ((i % 3) - 1) * 0.22f
+            val lean = ((i % 3) - 1) * 0.22f
             val tall = 0.75f + (i % 4) * 0.12f
             add(AnimSheets.Def("Fire ${i}", FIRE, pixel = { x, y, p ->
                 val ph = p * TAU
                 val ny = (y + 0.85f) / 1.7f // 0 at top, 1 at bottom
                 val wob = sin(y * freq - ph) * 0.14f + cos(y * (freq * 1.6f) + ph) * 0.07f
-                val cx = x - wob - vallean * (1f - ny)
+                val cx = x - wob - lean * (1f - ny)
                 val w = 0.42f * (0.25f + 0.75f * ny.coerceIn(0f, 1f))
                 val d = (cx * cx) / max(w * w, 0.01f) + ((y - 0.15f) / tall).let { it * it }
                 val heat = (1.15f - d).coerceIn(0f, 1f)
