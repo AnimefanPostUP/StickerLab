@@ -43,7 +43,10 @@ internal object MenuIndex {
     fun motionKey(c: MotionCat, name: String) = "${c.page.label} › ${c.label}" to name
 
     val particles: SearchIndex<Pair<String, String>> by lazy {
-        SearchIndex(ParticlePresets.categories.flatMap { (c, l) -> l.map { c to it } }, { (c, n) -> listOf(n, c) })
+        run {
+            val pageOf = ParticlePresets.pages.flatMap { (p, ss) -> ss.map { it.first to p } }.toMap()
+            SearchIndex(ParticlePresets.categories.flatMap { (c, l) -> l.map { c to it } }, { (c, n) -> listOf(n, c, pageOf[c].orEmpty()) })
+        }
     }
 
     val nodes: SearchIndex<com.subspace.stickerlab.anim.NodeDef> by lazy {

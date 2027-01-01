@@ -539,6 +539,7 @@ class ElementKeys(private val doc: AnimDoc) {
             val el = doc.element(eid) ?: return
             // cut to another element's shape: that one's whole look counts, not only where it is
             if (full) for (m in EffectReach.deep(el.mods)) m.cutElement?.let { cut -> CutShapes.elements(doc, cut, eid).forEach { visit(it.id, true) } }
+            if (full) for (m in el.mods) if (com.subspace.stickerlab.data.EffectMask.used(m)) m.maskElement?.let { cut -> CutShapes.elements(doc, cut, eid).forEach { visit(it.id, true) } }
             // moved by other elements: where those are all loop long counts
             if (full) for (m in EffectReach.deep(el.mods)) if (Movers.used(m)) Movers.elements(doc, id, m).forEach { visit(it.id, false) }
             val t = text(eid, el)
@@ -554,7 +555,7 @@ class ElementKeys(private val doc: AnimDoc) {
             bundles.motion[eid]?.forEach { visit(it.id, false) }
             motionFrom[eid]?.forEach { visit(it.id, false) }
             // the force fields and Colliders of the hierarchy that move its particles or bones
-            (SceneFields.acting(doc, el) + SceneFields.colliders(doc, el)).forEach { fields.add(it.id); visit(it.id, false) }
+            (SceneFields.acting(doc, el) + SceneFields.colliders(doc, el) + if (full && EffectReach.deep(el.mods).any { it.on && it.p(FlowWalls.USE) > 0.5f }) SceneFields.standing(doc, el) else emptyList()).forEach { fields.add(it.id); visit(it.id, false) }
         }
         visit(id, true)
         return buildString {

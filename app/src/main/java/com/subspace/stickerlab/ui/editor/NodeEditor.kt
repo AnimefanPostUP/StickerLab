@@ -2229,8 +2229,8 @@ internal fun AddNodeBox(d: NodeDef, showCat: Boolean, fit: NodeFit? = null, onCl
             Icon(nodeLook(d).icon, null, Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 5.dp).size(17.dp), tint = lerp(nodeLook(d).color, Color.White, 0.25f))
             com.subspace.stickerlab.ui.common.InfoButton(d.desc, Modifier.align(Alignment.TopEnd))
             Column(Modifier.align(Alignment.BottomStart).padding(start = 6.dp, end = 4.dp, bottom = 5.dp)) {
-                Text(d.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 12.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                if (showCat) Text(catChip(d.cat).second, fontSize = 9.sp, lineHeight = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(d.label, fontSize = 11.sp * TILE_NAME, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 12.sp * TILE_NAME, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (showCat) Text(catChip(d.cat).second, fontSize = 9.sp * TILE_NAME, lineHeight = 10.sp * TILE_NAME, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
         }
         // the sockets it has: inputs left, outputs right

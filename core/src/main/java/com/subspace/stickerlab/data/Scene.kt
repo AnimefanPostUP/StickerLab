@@ -250,6 +250,8 @@ enum class ElementBlend(val label: String) {
     SCREEN("Screen"),
     OVERLAY("Overlay"),
     ADD("Add"),
+    /** ([com.subspace.stickerlab.anim.MultiplyAdd]) */
+    MULTIPLY_ADD("Multiply add"),
     SOFT_LIGHT("Soft light"),
     DARKEN("Darken"),
     LIGHTEN("Lighten"),
@@ -530,6 +532,8 @@ enum class ModBlend(val label: String) {
     SCREEN("Screen"),
     OVERLAY("Overlay"),
     ADD("Add"),
+    /** Light in the colors of what it falls on ([com.subspace.stickerlab.anim.MultiplyAdd]). */
+    MULTIPLY_ADD("Multiply add"),
     SOFT_LIGHT("Soft light"),
     DIFFERENCE("Difference"),
     COLOR("Color"),
@@ -545,9 +549,9 @@ enum class ModBlend(val label: String) {
     val general: Boolean get() = this != MASK
 
     companion object {
-        /** The modes offered for an effect of [type] (borders also get [MASK]). */
+        /** The modes offered for an effect of [type] (borders also get [MASK]; mostly outside the picture, there is nothing for them to multiply with). */
         fun choices(type: EffectType): List<ModBlend> =
-            if (BorderSets.isBorder(type)) entries else entries.filter { it.general }
+            if (BorderSets.isBorder(type)) entries.filter { it != MULTIPLY_ADD } else entries.filter { it.general }
     }
 }
 
@@ -587,10 +591,15 @@ data class Effect(
     val gradientVar: String? = null,
     /** Background effect cut to an element's shape ([EffectSpecs.CUT_ELEMENT]): that element (a group: all in it); null = none picked. */
     val cutElement: String? = null,
+    /** Of its mask ([EffectMask]): the element it is cut to, and the grab write, buffer or effect. */
+    val maskElement: String? = null,
+    val maskText: String = "",
     /** On the screen: drawn after the camera, not moved or zoomed by it ([ScreenSpace]); null = as its type is by default. */
     val screen: Boolean? = null,
     /** Its render anchor: the step of the element's drawing it works at ([RenderSteps]); null = the element's. */
     val renderStep: RenderStep? = null,
+    /** What it draws is in the scene's depth picture (at its element's depth); off: that shows the element as if it were not there. */
+    val writesDepth: Boolean = true,
     /** Its things (stars, rocks, balloons) repeat over all the camera sees ([com.subspace.stickerlab.anim.SceneReach.hasElements]). */
     val repeat: Boolean = false,
     /** Node effect ([EffectType.NODE_FX]): its graph (null = [NodeDefaults.graph]); its values are in [params] / [colors]. */

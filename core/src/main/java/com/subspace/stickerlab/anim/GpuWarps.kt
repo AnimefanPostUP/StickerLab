@@ -47,7 +47,7 @@ float4 warp(float x, float y) {
 
     private fun src(type: EffectType, port: Port, turned: Boolean = false): String {
         val arrays = if (type == EffectType.BLOCK_GLITCH) "uniform float4 rects[16];\nuniform float4 offs[16];\n" else ""
-        return GpuGen.UNIFORMS + arrays + (if (turned) "uniform float4 spin;\n" else "") + GpuGen.LIB + SHAPE_LEN_AGSL +
+        return GpuGen.UNIFORMS + arrays + (if (turned) "uniform float4 spin;\n" else "") + GpuGen.LIB + SHAPE_LEN_AGSL + (if ("goalLen(" in port.body) GOAL_LEN_AGSL else "") +
             "float4 " + (if (turned) "plainWarp" else "warp") + "(float x, float y) {\n    float4 o = float4(x, y, 1.0, 0.0);\n" + port.body + "\n    return o;\n}\n" +
             (if (turned) TURNED else "") + MAIN
     }
@@ -58,8 +58,8 @@ float4 warp(float x, float y) {
         // ---- GenFxWarp: distort ----
         EffectType.PINCH_PULSE to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y; float r = shapeLen(dx, dy, A.z);
-    if (r < A.x && r > 0.01) { float sr = A.x * pow(r / A.x, 1.0 + A.y); o.xy = ctr + float2(dx, dy) * sr / r; }""") { g ->
-            f4("A", max(2f, g.p("radius") * g.rad), g.amt * (if (g.sp == 0) 1f else sin(TAU * g.sp * g.t)) * 0.85f, g.i("shape").toFloat())
+    if (r < A.x && r > 0.01) { float sr = A.x * pow(r / A.x, 1.0 + A.y); float e = 1.0 - r / A.x; o.xy = ctr + (turn(dx, dy, A.w * e * e) - ctr) * sr / r; }""") { g ->
+            f4("A", max(2f, g.p("radius") * g.rad), g.amt * (if (g.sp == 0) 1f else sin(TAU * g.sp * g.t)) * 0.85f, g.i("shape").toFloat(), g.p("swirl") * 3f * g.amt * (if (g.sp == 0) 1f else sin(TAU * g.sp * g.t)) * 0.85f)
         },
         EffectType.VORTEX_RINGS to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y; float r = shapeLen(dx, dy, A.w);
@@ -105,13 +105,13 @@ float4 warp(float x, float y) {
     float dx = x - ctr.x; float dy = y - ctr.y;
     float along = dx * B.x + dy * B.y; float across = dy * B.x - dx * B.y;
     float q = along / A.z;
-    float na = along / A.x; float nb = across * (1.0 + A.y * exp(-q * q));
+    float na = along / A.x; float nb = across * (1.0 + A.y * exp(-q * q)) + B.z * sin(T * (0.4 * q - B.w));
     o.x = ctr.x + na * B.x - nb * B.y;
     o.y = ctr.y + na * B.y + nb * B.x;""") { g ->
             val k = g.amt * g.pulse()
             val ar = Math.toRadians(g.p("angle").toDouble()); val ca = cos(ar).toFloat(); val sa = sin(ar).toFloat()
             f4("A", 1f + k * 0.6f, k * 0.6f, ((abs(ca) * g.bounds.width() + abs(sa) * g.bounds.height()) * g.p("neck")).coerceAtLeast(1f))
-            f4("B", ca, sa)
+            f4("B", ca, sa, g.p("wave") * 0.12f * g.u, g.sp * g.t)
         },
         EffectType.MAGNIFIER to Port("""
     float dx = x - A.x; float dy = y - A.y; float r = shapeLen(dx, dy, B.x);
@@ -152,14 +152,14 @@ float4 warp(float x, float y) {
         EffectType.FUNHOUSE to Port("""
     bool side = B.x > 0.5;
     float rel = ((side ? x : y) - A.x) / A.y;
-    float sc = 1.0 + amt * 0.6 * (0.5 - clamp(rel, 0.0, 1.0)) * A.z;
+    float sc = 1.0 + amt * 0.6 * (0.5 - clamp(rel, 0.0, 1.0)) * A.z + (B.y < 0.5 ? 0.0 : amt * 0.4 * sin(T * (B.y * rel - B.z)));
     bool inside = rel >= 0.0 && rel <= 1.0;
     float along = inside ? A.x + A.y * pow(rel, A.w) : (side ? x : y);
     if (side) { o.y = ctr.y + (y - ctr.y) / sc; o.x = along; } else { o.x = ctr.x + (x - ctr.x) / sc; o.y = along; }""") { g ->
             val k = if (g.sp == 0) 1f else sin(TAU * g.sp * g.t)
             val side = g.i("dir") == 1
             f4("A", if (side) g.bounds.left else g.bounds.top, (if (side) g.bounds.width() else g.bounds.height()).coerceAtLeast(1f), k, max(0.2f, 1f + g.amt * 0.8f * k))
-            f4("B", b(side))
+            f4("B", b(side), g.i("bumps").toFloat(), g.sp * g.t)
         },
         EffectType.SPHERE_SPIN to Port("""
     float rr = A.x;
@@ -167,24 +167,28 @@ float4 warp(float x, float y) {
     float dx = ox * B.x + oy * B.y; float dy = oy * B.x - ox * B.y; float r2 = ox * ox + oy * oy;
     if (r2 >= rr * rr) { o.z = 0.0; return o; }
     float zz = sqrt(rr * rr - r2);
-    float lon = frontAngle(atan(dx, zz) + A.y);
+    float lon = frontAngle((atan(dx, zz) + A.y) * A.z);
     float lat = asin(clamp(dy / rr, -1.0, 1.0));
+    if (A.z > 1.5) lat = frontAngle(lat * A.z);
     float qx = rr * lon / (PI / 2.0); float qy = rr * lat / (PI / 2.0);
     o.x = ctr.x + qx * B.x - qy * B.y; o.y = ctr.y + qx * B.y + qy * B.x;
     o.w = -(1.0 - zz / rr) * 0.6 * amt + (ox + oy < -rr * 0.6 && r2 > rr * rr * 0.2 ? 0.15 * amt : 0.0);""") { g ->
-            f4("A", min(g.bounds.width(), g.bounds.height()) * 0.5f * (0.6f + g.p("size") * 0.8f), TAU * g.sp * g.t)
-            val ar = Math.toRadians(g.p("tilt").toDouble())
+            f4("A", min(g.bounds.width(), g.bounds.height()) * 0.5f * (0.6f + g.p("size") * 0.8f), TAU * g.sp * g.t, g.i("wraps").toFloat())
+            val ar = Math.toRadians(g.tiltNow().toDouble())
             f4("B", cos(ar).toFloat(), sin(ar).toFloat())
         },
         EffectType.CYLINDER_SPIN to Port("""
     float rr = A.x; bool lying = A.z > 0.5; float dx = lying ? y - ctr.y : x - ctr.x;
     if (abs(dx) >= rr) { o.z = 0.0; return o; }
     float a = asin(dx / rr);
-    float to = rr * frontAngle(a + A.y) / (PI / 2.0);
-    if (lying) o.y = ctr.y + to; else o.x = ctr.x + to;
+    float to = rr * frontAngle((a + A.y) * A.w) / (PI / 2.0);
+    float by = B.x * (1.0 - cos(a));
+    if (lying) { o.y = ctr.y + to; o.x = x + by; } else { o.x = ctr.x + to; o.y = y + by; }
     o.w = -(1.0 - cos(a)) * 0.6 * amt;""") { g ->
             val lying = g.i("axis") == 1
-            f4("A", (if (lying) g.bounds.height() else g.bounds.width()) * 0.5f * (0.7f + g.p("size") * 0.6f), TAU * g.sp * g.t, b(lying))
+            val rr = (if (lying) g.bounds.height() else g.bounds.width()) * 0.5f * (0.7f + g.p("size") * 0.6f)
+            f4("A", rr, TAU * g.sp * g.t, b(lying), g.i("wraps").toFloat())
+            f4("B", g.p("bow") * 0.4f * rr)
         },
         EffectType.WAVING_FLAG to Port("""
     bool hung = B.z > 0.5;
@@ -261,19 +265,33 @@ float4 warp(float x, float y) {
             f4("B", b(lying), g.p("light"))
         },
         EffectType.CRACKED_GLASS to Port("""
-    float3 v = vor(x, y, A.x, 0.0);
+    float3 v;
+    if (B.y < 0.5) v = vor(x, y, A.x, 0.0);
+    else if (B.y > 1.5) {
+        float2 g = float2(x, y) / A.x; float2 f = fract(g);
+        v = float3(0.0, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), ghash(floor(g.x), floor(g.y), 9.0));
+    } else {
+        float2 d = float2(x, y) - ctr; float r = length(d);
+        float a = (atan(d.y, d.x) / T + 0.5) * 13.0; float ia = min(12.0, floor(a)); float fa = a - ia;
+        float q = 1.6 * log(1.0 + r / A.x) + 0.9 * ghash(ia, 5.0, 3.0); float iq = floor(q); float fq = q - iq;
+        v = float3(0.0, min(min(fa, 1.0 - fa) * T / 13.0 * r / A.x, min(fq, 1.0 - fq) * (1.0 + r / A.x) / 1.6), ghash(ia, iq, 9.0));
+    }
     float id = floor(v.z * 4096.0);
     float wob = A.z < 0.5 ? 1.0 : 0.6 + 0.4 * sin(T * (A.w + v.z));
     float k = A.y * wob;
     o.x = x + (ghash(id, 1.0, 0.0) - 0.5) * k; o.y = y + (ghash(id, 2.0, 0.0) - 0.5) * k;
     o.w = (ghash(id, 3.0, 0.0) - 0.5) * 0.2 * amt + (v.y < 0.025 ? B.x * amt : 0.0);""") { g ->
             f4("A", (0.05f + g.p("size") * 0.3f) * g.u, g.amt * 0.025f * g.u, b(g.sp != 0), g.sp * g.t)
-            f4("B", g.p("edges"))
+            f4("B", g.p("edges"), g.i("pattern").toFloat())
         },
         EffectType.LINE_BOIL to Port("""
     if (B.x < 1.5) o.x = x + A.y * (gnoise(x / A.x, y / A.x, A.z) - 0.5) * 2.0;
-    if (B.x < 0.5 || B.x > 1.5) o.y = y + A.y * (gnoise(x / A.x, y / A.x, A.z + 7.0) - 0.5) * 2.0;""") { g ->
-            f4("A", (0.01f + g.p("size") * 0.06f) * g.u, g.amt * 0.006f * g.u, (g.step(g.n) * 31 % 9973).toFloat())
+    if (B.x < 0.5 || B.x > 1.5) o.y = y + A.y * (gnoise(x / A.x, y / A.x, A.z + 7.0) - 0.5) * 2.0;
+    if (A.w > 0.0) {
+        if (B.x < 1.5) o.x += A.w * (gnoise(x * 4.0 / A.x, y * 4.0 / A.x, A.z + 11.0) - 0.5) * 2.0;
+        if (B.x < 0.5 || B.x > 1.5) o.y += A.w * (gnoise(x * 4.0 / A.x, y * 4.0 / A.x, A.z + 17.0) - 0.5) * 2.0;
+    }""") { g ->
+            f4("A", (0.01f + g.p("size") * 0.06f) * g.u, g.amt * 0.006f * g.u, (g.step(g.n) * 31 % 9973).toFloat(), g.p("rough") * g.amt * 0.006f * g.u)
             f4("B", g.i("axis").toFloat())
         },
         EffectType.TILE_SHUFFLE to Port("""
@@ -335,19 +353,19 @@ float4 warp(float x, float y) {
     bool side = B.y > 0.5;
     float a = side ? x : y;
     if (a < A.x || a > B.x) return o;
-    float q = fract((a - A.x) / A.y + A.w);
+    float q = fract((a - A.x) / A.y * B.z + A.w);
     if (side) o.x = A.x + q * A.y; else o.y = A.x + q * A.y;
     if (q < A.z || q > 1.0 - A.z * 0.3) o.w = -1.0;""") { g ->
             val side = g.i("dir") == 1
             f4("A", if (side) g.bounds.left else g.bounds.top, (if (side) g.bounds.width() else g.bounds.height()).coerceAtLeast(1f), g.amt * 0.06f, g.sp * g.t)
-            f4("B", if (side) g.bounds.right else g.bounds.bottom, b(side))
+            f4("B", if (side) g.bounds.right else g.bounds.bottom, b(side), g.i("copies").toFloat())
         },
         // ---- GenFxWarp: camera ----
         EffectType.DOLLY_ZOOM to Port("""
     float2 d = float2(x, y) - ctr;
-    float s = 1.0 + A.x * pow(length(d) / rad, A.y);
+    float s = 1.0 + A.x * pow(shapeLen(d.x, d.y, A.z) / rad, A.y);
     o.xy = ctr + d / s;""") { g ->
-            f4("A", g.amt * 0.5f * sin(TAU * g.sp * g.t), g.p("falloff"))
+            f4("A", g.dollyNow(), g.p("falloff"), g.i("shape").toFloat())
         },
         // ---- GenFx5 ----
         EffectType.CRT_CURVE to Port("""
@@ -402,12 +420,14 @@ float4 warp(float x, float y) {
         },
         EffectType.TWIST_3D to Port("""
     bool level = A.z > 0.5;
-    float ca = cos(A.y * (level ? x - ctr.x : y - ctr.y) / A.x);
+    float rel = (level ? x - ctr.x : y - ctr.y) / A.x;
+    float ca = cos(A.w < 0.5 ? A.y * rel : (A.w < 1.5 ? amt * PI * sin(T * (B.x * rel - B.y)) : amt * T * B.x * rel + T * B.y));
     if (abs(ca) < 0.06) { o.z = 0.0; return o; }
     if (level) o.y = ctr.y + (y - ctr.y) / ca; else o.x = ctr.x + (x - ctr.x) / ca;
     o.w = -(1.0 - abs(ca)) * 0.45;""") { g ->
             val level = g.i("axis") == 1
-            f4("A", (if (level) g.bounds.width() else g.bounds.height()).coerceAtLeast(1f), g.amt * PIF * sin(TAU * g.sp * g.t), b(level))
+            f4("A", (if (level) g.bounds.width() else g.bounds.height()).coerceAtLeast(1f), g.amt * PIF * sin(TAU * g.sp * g.t) * g.p("turns"), b(level), g.i("way").toFloat())
+            f4("B", g.p("turns"), g.sp * g.t)
         },
         EffectType.BLACK_HOLE to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y; float r = length(float2(dx, dy));
@@ -415,10 +435,12 @@ float4 warp(float x, float y) {
         float k = 1.0 - r / A.x;
         float sc = 1.0 + A.y * 2.0 * k;
         o.xy = ctr + (turn(dx, dy, A.y * 4.0 * k * k * A.z) - ctr) * sc;
-        float e = r / (A.x * 0.18);
-        o.w = -A.y * exp(-e * e);
+        float e = r / A.w; float g = (e - 1.8) * 3.0;
+        o.w = -A.y * exp(-e * e) + (B.x > 0.0 ? B.x * A.y * exp(-g * g) : 0.0);
     }""") { g ->
-            f4("A", g.p("radius") * g.rad * 1.3f, g.amt * g.pulse(), g.p("swirl"))
+            val rr = g.p("radius") * g.rad * 1.3f
+            f4("A", rr, g.amt * g.lerp(g.p("open"), 1f, g.pulse()), g.p("swirl"), max(0.001f, rr * 0.18f * g.p("core")))
+            f4("B", g.p("rim"))
         },
         EffectType.PAPER_FOLD to Port("""
     bool stacked = B.z > 0.5;
@@ -426,12 +448,12 @@ float4 warp(float x, float y) {
     if (lc < 0.0 || lc >= A.x) { o.z = 0.0; return o; }
     float k = floor(lc);
     if (stacked) o.y = B.x + lc * B.y; else o.x = B.x + lc * B.y;
-    o.w = (mod(k, 2.0) < 0.5 ? 0.2 : -0.3) * A.w;""") { g ->
-            val np = g.i("folds").coerceAtLeast(1); val a = g.amt * g.pulse() * 1.35f; val ca = cos(a)
+    o.w = (mod(k, 2.0) < 0.5 ? 0.2 : -0.3) * A.w * B.w;""") { g ->
+            val np = g.i("folds").coerceAtLeast(1); val a = g.amt * g.lerp(g.p("least"), 1f, g.pulse()) * 1.35f; val ca = cos(a)
             val stacked = g.i("axis") == 1
             val bw = (if (stacked) g.bounds.height() else g.bounds.width()).coerceAtLeast(1f); val pw = bw / np
             f4("A", np.toFloat(), (if (stacked) g.cy else g.cx) - bw * ca / 2f, pw * ca, sin(a))
-            f4("B", if (stacked) g.bounds.top else g.bounds.left, pw, b(stacked))
+            f4("B", if (stacked) g.bounds.top else g.bounds.left, pw, b(stacked), g.p("shade"))
         },
         EffectType.PIXEL_SCATTER to Port("""
     float ix = floor(x / A.y); float iy = floor(y / A.y);
@@ -448,8 +470,7 @@ float4 warp(float x, float y) {
         EffectType.BEAT_ZOOM to Port("""
     float2 q = float2(x, y) - ctr;
     o.xy = ctr + float2(q.x * A.y - q.y * A.z, q.x * A.z + q.y * A.y) / A.x;""") { g ->
-            val kick = exp(-g.fr(g.n * g.t) * g.p("snap")); val th = g.p("twist") * PIF / 180f * kick
-            f4("A", 1f + g.amt * 0.3f * kick, cos(th), sin(th))
+            val v = g.beatNow(); f4("A", v[0], v[1], v[2])
         },
     )
 

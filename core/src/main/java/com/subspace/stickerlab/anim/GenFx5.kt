@@ -680,12 +680,14 @@ fun GenReg.fifthFx() {
     // ---- warp & bend -------------------------------------------------------------------------------
     fx(
         EffectType.TWIST_3D, "3D twist", D, "Twisted around its upright axis like a ribbon: the top turns one way, the bottom the other.",
-        listOf(f("amount", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Twists", 1, 8, 1), ch("axis", "Twists around", 0, "Upright axis", "Level axis")),
+        listOf(f("amount", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE), speed("Twists", 1, 8, 1), ch("axis", "Twists around", 0, "Upright axis", "Level axis"), ch("way", "Twist", 0, "To and fro", "Runs along", "Keeps turning"), f("turns", "How many twists", 0.25f, 4f, 1f, TrackHint.PLAIN, "×%.2f")),
         warp {
             val level = i("axis") == 1
-            val bh = (if (level) bounds.width() else bounds.height()).coerceAtLeast(1f); val k = amt * PIF * sin(TAU * sp * t)
+            val bh = (if (level) bounds.width() else bounds.height()).coerceAtLeast(1f); val way = i("way"); val turns = p("turns")
+            val k = amt * PIF * sin(TAU * sp * t) * turns
             WarpFn { x, y, o ->
-                val a = k * (if (level) x - cx else y - cy) / bh
+                val rel = (if (level) x - cx else y - cy) / bh
+                val a = when (way) { 0 -> k * rel; 1 -> amt * PIF * sin(TAU * (turns * rel - sp * t)); else -> amt * TAU * turns * rel + TAU * sp * t }
                 val ca = cos(a)
                 if (abs(ca) < 0.06f) { o[2] = 0f; return@WarpFn }
                 if (level) o[1] = cy + (y - cy) / ca else o[0] = cx + (x - cx) / ca
@@ -696,9 +698,9 @@ fun GenReg.fifthFx() {
     )
     fx(
         EffectType.BLACK_HOLE, "Black hole", D, "Sucked into a swirling black hole at the anchor, and spat back out.",
-        listOf(amount(def = 0.7f), f("radius", "Reach", 0.2f, 2f, 1f, TrackHint.WIDTH), speed("Swallows", 1, 4, 1), f("swirl", "Swirl", -2f, 2f, 1f)),
+        listOf(amount(def = 0.7f), f("radius", "Reach", 0.2f, 2f, 1f, TrackHint.WIDTH), speed("Swallows", 1, 4, 1), f("swirl", "Swirl", -2f, 2f, 1f), f("open", "Stays open", 0f, 1f, 0f, TrackHint.WIDTH), f("core", "Core size", 0f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), f("rim", "Glowing rim", 0f, 1f, 0f)),
         warp {
-            val rr = p("radius") * rad * 1.3f; val q = amt * pulse(); val swirl = p("swirl")
+            val rr = p("radius") * rad * 1.3f; val q = amt * lerp(p("open"), 1f, pulse()); val swirl = p("swirl"); val core = max(0.001f, rr * 0.18f * p("core")); val rim = p("rim")
             WarpFn { x, y, o ->
                 val dx = x - cx; val dy = y - cy; val r = sqrt(dx * dx + dy * dy)
                 if (r < rr && r > 0.01f) {
@@ -707,7 +709,8 @@ fun GenReg.fifthFx() {
                     val sc = 1f + q * 2f * k
                     val ca = cos(th); val sa = sin(th)
                     o[0] = cx + (dx * ca - dy * sa) * sc; o[1] = cy + (dx * sa + dy * ca) * sc
-                    o[3] = -q * exp(-(r / (rr * 0.18f)).let { it * it })
+                    val e = r / core
+                    o[3] = -q * exp(-e * e) + (if (rim > 0f) rim * q * exp(-((e - 1.8f) * 3f).let { it * it }) else 0f)
                 }
             }
         },
@@ -715,9 +718,9 @@ fun GenReg.fifthFx() {
     )
     fx(
         EffectType.PAPER_FOLD, "Paper fold", D, "Folds up like a paper fan or a map, then opens again (shaded in the creases).",
-        listOf(n("folds", "Panels", 2, 12, 6, TrackHint.PLAIN), amount("Fold", 0.7f), speed("Folds", 1, 6, 1), ch("axis", "Panels", 0, "Side by side", "Stacked")),
+        listOf(n("folds", "Panels", 2, 12, 6, TrackHint.PLAIN), amount("Fold", 0.7f), speed("Folds", 1, 6, 1), ch("axis", "Panels", 0, "Side by side", "Stacked"), f("least", "Stays folded", 0f, 1f, 0f, TrackHint.WIDTH), f("shade", "Crease shading", 0f, 2.5f, 1f, TrackHint.EXPOSURE, "×%.2f")),
         warp {
-            val np = i("folds"); val a = amt * pulse() * 1.35f; val ca = cos(a); val sa = sin(a)
+            val np = i("folds"); val a = amt * lerp(p("least"), 1f, pulse()) * 1.35f; val shade = p("shade"); val ca = cos(a); val sa = sin(a)
             val stacked = i("axis") == 1
             val bw = (if (stacked) bounds.height() else bounds.width()).coerceAtLeast(1f); val pw = bw / np
             val left = (if (stacked) cy else cx) - bw * ca / 2f
@@ -727,7 +730,7 @@ fun GenReg.fifthFx() {
                 if (local < 0f || local >= np) { o[2] = 0f; return@WarpFn }
                 val k = floor(local); val f = local - k
                 o[if (stacked) 1 else 0] = start + (k + f) * pw
-                o[3] = (if (k.toInt() % 2 == 0) 0.2f else -0.3f) * sa
+                o[3] = (if (k.toInt() % 2 == 0) 0.2f else -0.3f) * sa * shade
             }
         },
         anchor = "Center", clip = false,
@@ -856,10 +859,9 @@ fun GenReg.fifthFx() {
     // ---- camera ------------------------------------------------------------------------------------
     fx(
         EffectType.BEAT_ZOOM, "Beat zoom", K, "Punches in on every beat and eases back out, like a music video.",
-        listOf(amount("Punch", 0.5f), speed("Beats / loop", 1, 16, 4), f("twist", "Twist", -30f, 30f, 0f, TrackHint.ANGLE, "%.0f°"), f("snap", "Snap back", 2f, 20f, 7f)),
+        listOf(amount("Punch", 0.5f), speed("Beats / loop", 1, 16, 4), f("twist", "Twist", -30f, 30f, 0f, TrackHint.ANGLE, "%.0f°"), f("snap", "Snap back", 2f, 20f, 7f), ch("beat", "Rhythm", 0, "Every beat", "Double hit", "Three and a rest", "Strong and weak"), ch("way", "Punches", 0, "In", "Out"), b("turns", "Twist to and fro", false)),
         warp {
-            val kick = exp(-fr(n * t) * p("snap")); val z = 1f + amt * 0.3f * kick
-            val th = p("twist") * PIF / 180f * kick; val tc = cos(th); val ts = sin(th)
+            val b = beatNow(); val z = b[0]; val tc = b[1]; val ts = b[2]
             WarpFn { x, y, o ->
                 val dx = x - cx; val dy = y - cy
                 o[0] = cx + (dx * tc - dy * ts) / z; o[1] = cy + (dx * ts + dy * tc) / z
@@ -1210,3 +1212,17 @@ fun GenReg.fifthFx() {
 
 /** A half sine from [lo] to [hi] over 0..1 (0 outside). */
 private fun bump01(x: Float, lo: Float, hi: Float): Float = if (x <= lo || x >= hi) 0f else sin(PIF * (x - lo) / (hi - lo))
+
+/** Beat zoom now: how close, and its twist (cos, sin). */
+internal fun Gx.beatNow(): FloatArray {
+    val q = fr(n * t); val k = step(n); val snap = p("snap")
+    val kick = when (i("beat")) {
+        1 -> max(exp(-q * snap), if (q >= 0.28f) 0.75f * exp(-(q - 0.28f) * snap) else 0f)
+        2 -> if (k % 4 == 3) 0f else exp(-q * snap)
+        3 -> exp(-q * snap) * (if (k % 2 == 0) 1f else 0.4f)
+        else -> exp(-q * snap)
+    }
+    val z = 1f + amt * 0.3f * kick
+    val th = p("twist") * PIF / 180f * kick * (if (i("turns") == 1 && k % 2 == 1) -1f else 1f)
+    return floatArrayOf(if (i("way") == 1) 1f / z else z, cos(th), sin(th))
+}

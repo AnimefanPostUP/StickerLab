@@ -51,7 +51,7 @@ fun GenReg.seventeenthFxA() {
     fx(
         EffectType.DEPTH_QUEUE, "Queue into the distance", D,
         "A line of copies stands behind the element, each smaller and paler going back toward the horizon, stepping forward in turn.",
-        listOf(n("count", "Copies", 2, 24, 8, TrackHint.PLAIN), depth(), f("angle", "Line angle", -60f, 60f, 20f, TrackHint.ANGLE, "%.0f°"), fogAmt(), speed("Steps / loop", 0, 6, 1), f("horizon", "Horizon", 0f, 1f, 0.25f, TrackHint.HEIGHT)),
+        listOf(n("count", "Copies", 2, 24, 8, TrackHint.PLAIN), depth(), f("angle", "Line angle", -60f, 60f, 20f, TrackHint.ANGLE, "%.0f°"), fogAmt(), speed("Steps / loop", 0, 6, 1), f("horizon", "Horizon", 0f, 1f, 0.25f, TrackHint.HEIGHT).down()),
         draw { c, p ->
             val nk = i("count"); val k = 0.25f + p("depth") * 0.9f; val ang = Math.toRadians(p("angle").toDouble()).toFloat()
             val step = fr(n * t); val gx = bounds.centerX(); val gy = bounds.bottom; val hy = frame.top + frame.height() * p("horizon")
@@ -89,7 +89,7 @@ fun GenReg.seventeenthFxA() {
     fx(
         EffectType.ARMY_RANKS, "Marching ranks", D,
         "Rows and rows of copies march in step on a ground that runs to the horizon, the far ranks small and hazy.",
-        listOf(n("cols", "Per row", 1, 9, 5, TrackHint.PLAIN), n("rows", "Rows", 1, 10, 5, TrackHint.PLAIN), depth(0.6f), fogAmt(0.6f), speed("Steps / loop", 0, 8, 4), f("horizon", "Horizon", 0f, 1f, 0.3f, TrackHint.HEIGHT), f("gap", "Spacing", 0f, 1f, 0.5f, TrackHint.WIDTH)),
+        listOf(n("cols", "Per row", 1, 9, 5, TrackHint.PLAIN), n("rows", "Rows", 1, 10, 5, TrackHint.PLAIN), depth(0.6f), fogAmt(0.6f), speed("Steps / loop", 0, 8, 4), f("horizon", "Horizon", 0f, 1f, 0.3f, TrackHint.HEIGHT).down(), f("gap", "Spacing", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
             val nc = i("cols"); val nr = i("rows"); val k = 0.3f + p("depth"); val hy = frame.top + frame.height() * p("horizon")
             val gy = bounds.bottom; val gx = bounds.centerX(); val sp0 = bounds.width() * 1.05f * (0.5f + p("gap"))
@@ -276,7 +276,7 @@ fun GenReg.seventeenthFxA() {
     fx(
         EffectType.WAVE_GRID, "Wave field", D,
         "A field of copies in perspective rises and falls in rolling waves, like wind over a crowd.",
-        listOf(n("cols", "Across", 2, 10, 6, TrackHint.PLAIN), n("rows", "Rows", 2, 10, 6, TrackHint.PLAIN), f("height", "Wave height", 0f, 1f, 0.4f, TrackHint.HEIGHT), fogAmt(0.5f), speed("Waves / loop", 1, 6, 1), f("horizon", "Horizon", 0f, 1f, 0.3f, TrackHint.HEIGHT), ch("dir", "Waves run", 0, "Diagonally", "Sideways", "Toward you", "Out from the middle")),
+        listOf(n("cols", "Across", 2, 10, 6, TrackHint.PLAIN), n("rows", "Rows", 2, 10, 6, TrackHint.PLAIN), f("height", "Wave height", 0f, 1f, 0.4f, TrackHint.HEIGHT), fogAmt(0.5f), speed("Waves / loop", 1, 6, 1), f("horizon", "Horizon", 0f, 1f, 0.3f, TrackHint.HEIGHT).down(), ch("dir", "Waves run", 0, "Diagonally", "Sideways", "Toward you", "Out from the middle")),
         draw { c, p ->
             val nc = i("cols"); val nr = i("rows"); val fl = frame; val hy = fl.top + fl.height() * p("horizon"); val dir = i("dir")
             val out = ArrayList<Cp>()
@@ -705,7 +705,7 @@ fun GenReg.seventeenthFxA() {
     fx(
         EffectType.COPY_FLOOR, "Copy floor", D,
         "The ground is tiled with copies lying flat in perspective, running toward the horizon and scrolling under the element.",
-        listOf(f("horizon", "Horizon", 0f, 1f, 0.45f, TrackHint.HEIGHT), n("cols", "Across", 2, 10, 5, TrackHint.PLAIN), fogAmt(0.6f), speed("Scrolls / loop", -4, 4, 1), f("flat", "Copy height", 0.1f, 1f, 0.35f, TrackHint.HEIGHT)),
+        listOf(f("horizon", "Horizon", 0f, 1f, 0.45f, TrackHint.HEIGHT).down(), n("cols", "Across", 2, 10, 5, TrackHint.PLAIN), fogAmt(0.6f), speed("Scrolls / loop", -4, 4, 1), f("flat", "Copy height", 0.1f, 1f, 0.35f, TrackHint.HEIGHT)),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * (0.2f + p("horizon") * 0.6f); val nc = i("cols")
             val q = fr(sp * t)

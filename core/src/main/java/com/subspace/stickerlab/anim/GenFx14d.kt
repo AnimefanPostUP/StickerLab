@@ -772,7 +772,7 @@ fun GenReg.fourteenthFxD() {
     fx(
         EffectType.STUDIO_BACKDROP, "Studio backdrop", O,
         "A seamless photo-studio backdrop: a wall curving into the floor, a soft light behind the element and a shadow under it.",
-        listOf(amount("Light", 0.6f), f("horizon", "Floor line", 0f, 1f, 0.75f, TrackHint.HEIGHT), speed("Breathes / loop", 0, 4, 0), f("shadow", "Floor shadow", 0f, 1f, 0.35f, TrackHint.OPACITY)),
+        listOf(amount("Light", 0.6f), f("horizon", "Floor line", 0f, 1f, 0.75f, TrackHint.HEIGHT).down(), speed("Breathes / loop", 0, 4, 0), f("shadow", "Floor shadow", 0f, 1f, 0.35f, TrackHint.OPACITY)),
         draw { c, p ->
             val fl = frame; val wall = col("color"); val hy = p("horizon")
             linGrad(p, 0f, fl.top, 0f, fl.bottom, intArrayOf(shade14(wall, 0.72f), shade14(wall, 0.95f), mix(wall, -1, 0.35f)), floatArrayOf(0f, hy, 1f))

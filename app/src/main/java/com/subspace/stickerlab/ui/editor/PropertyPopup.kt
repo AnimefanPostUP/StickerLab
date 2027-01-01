@@ -338,3 +338,27 @@ internal fun NodePropertyPopup(title: String, actions: List<NodeAction>, landsca
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { shown.forEach { a -> LabeledAction(a, Modifier.weight(1f), a.run) } }
     }
 }
+
+/** The small menu of one value ([VarPropertyPanel] is the large one), over the spot [at] that was tapped: a number with its scales and steps, anything else with what it is now. */
+@Composable
+internal fun VarPropertyPopup(path: String, at: androidx.compose.ui.unit.IntRect, doc: com.subspace.stickerlab.data.AnimDoc, vm: EditorViewModel, onClose: () -> Unit) {
+    if (!com.subspace.stickerlab.data.Props.exists(doc, path)) { androidx.compose.runtime.LaunchedEffect(path) { onClose() }; return }
+    val place = androidx.compose.runtime.remember(at) { com.subspace.stickerlab.ui.common.OverPlace(at) }
+    val label = com.subspace.stickerlab.data.Props.label(doc, path).substringAfterLast(" › ")
+    val spec = com.subspace.stickerlab.data.Props.spec(doc, path); val now = com.subspace.stickerlab.data.Props.number(doc, path)
+    val number = com.subspace.stickerlab.data.Props.type(path) == com.subspace.stickerlab.data.Props.Type.NUMBER && now != null
+    if (number && (spec == null || spec.kind == com.subspace.stickerlab.data.ParamKind.FLOAT || spec.kind == com.subspace.stickerlab.data.ParamKind.INT)) {
+        val of = spec ?: androidx.compose.runtime.remember(path) { ownSpec(path, now!!) }
+        val whole = of.kind == com.subspace.stickerlab.data.ParamKind.INT; val format = of.format ?: if (whole) "%.0f" else "%.2f"
+        val range = com.subspace.stickerlab.ui.common.LocalPropHost.current?.range(path) ?: (of.min..of.max)
+        com.subspace.stickerlab.ui.common.ValuePopup(label, now!!, range, of.default, { format.format(it) }, format, path, { v -> vm.update { com.subspace.stickerlab.data.Props.setNumber(it, path, v) } }, vm::commit, whole, place = place, onClose = onClose)
+        return
+    }
+    val color = com.subspace.stickerlab.data.Props.color(doc, path)?.takeIf { com.subspace.stickerlab.data.Props.type(path) == com.subspace.stickerlab.data.Props.Type.COLOR }
+    val says = when {
+        spec?.kind == com.subspace.stickerlab.data.ParamKind.BOOL -> if ((now ?: 0f) > 0.5f) "On" else "Off"
+        spec?.kind == com.subspace.stickerlab.data.ParamKind.CHOICE -> pickedName(spec, now ?: 0f)
+        else -> currentText(doc, path)
+    }
+    com.subspace.stickerlab.ui.common.PropPopup(label, says, color?.let { androidx.compose.ui.graphics.Color(it) }, path, place, onClose)
+}

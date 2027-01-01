@@ -104,7 +104,8 @@ object GpuWarpsExt1 {
     float k = clamp((y - bnd.y) / A.x, 0.0, 1.0);
     float sx = 1.0 + amt * 0.3 * (1.0 - 0.5 * k) * sin(T * (sp * t - k * A.y));
     o.x = ctr.x + (x - ctr.x) / sx;
-    o.y = y - amt * 0.05 * u * sin(T * (sp * t - k * A.y));""") { g -> f4("A", bh(g), g.i("waves").toFloat()) },
+    o.x += A.z * 0.15 * u * k * k * sin(T * (sp * t - 0.5 * k));
+    o.y = y - A.w * amt * 0.05 * u * sin(T * (sp * t - k * A.y));""") { g -> f4("A", bh(g), g.i("waves").toFloat(), g.p("tail"), g.p("lift")) },
         EffectType.TIDAL_PULL to Port("""
     float proj = ((x - ctr.x) * A.x + (y - ctr.y) * A.y) / rad;
     float wgt = mix(clamp(0.5 + 0.5 * proj, 0.1, 1.2), 1.0, A.w);

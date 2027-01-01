@@ -508,7 +508,7 @@ fun GenReg.laserFx() {
     fx(
         EffectType.LASER_CUTTER, "Laser cutter", L,
         "A cutting laser from above burns a bright line across the element, throwing sparks.",
-        listOf(bright(), width(0.3f), n("sparks", "Sparks", 0, 40, 16, TrackHint.PLAIN), speed("Cuts / loop", 1, 4, 1), seed(), lineW(), lineSoft(), f("height", "Cut height", 0f, 1f, 0.45f, TrackHint.HEIGHT)),
+        listOf(bright(), width(0.3f), n("sparks", "Sparks", 0, 40, 16, TrackHint.PLAIN), speed("Cuts / loop", 1, 4, 1), seed(), lineW(), lineSoft(), f("height", "Cut height", 0f, 1f, 0.45f, TrackHint.HEIGHT).down()),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); val b = bounds; val y = b.top + b.height() * p("height")
             val xq = 0.5f - 0.5f * cos(TAU * q); val x = lerp(b.left + b.width() * 0.1f, b.right - b.width() * 0.1f, xq); val cc = col("color")
@@ -529,7 +529,7 @@ fun GenReg.laserFx() {
     fx(
         EffectType.LASER_FLOOR, "Laser floor", L,
         "A perspective grid of laser lines stretches to the horizon and rolls toward you.",
-        listOf(bright(), cnt("Lines", 4, 20, 10), width(0.2f), f("horizon", "Horizon", 0f, 1f, 0.55f, TrackHint.HEIGHT), speed("Rolls / loop", 1, 8, 2), ch("place", "Grid", 0, "Floor", "Floor and ceiling")),
+        listOf(bright(), cnt("Lines", 4, 20, 10), width(0.2f), f("horizon", "Horizon", 0f, 1f, 0.55f, TrackHint.HEIGHT).down(), speed("Rolls / loop", 1, 8, 2), ch("place", "Grid", 0, "Floor", "Floor and ceiling")),
         draw { c, p ->
             val r = frame; val v = wide(); val nk = i("count"); val hy = r.top + r.height() * p("horizon"); val cc = col("color"); val hx = r.centerX()
             for (k in -nk..nk) {
@@ -579,7 +579,7 @@ fun GenReg.laserFx() {
     fx(
         EffectType.LASER_LIQUID_SKY, "Liquid sky", L,
         "A rippling ceiling of laser light hangs over the scene in the haze, like a sheet of water seen from below.",
-        listOf(bright(0.7f), cnt("Layers", 4, 24, 12), width(0.2f), f("height", "Ceiling height", 0f, 1f, 0.35f, TrackHint.HEIGHT), speed("Ripples / loop", 1, 6, 1), f("waves", "Waves across", 0.5f, 8f, 3f, TrackHint.WIDTH)),
+        listOf(bright(0.7f), cnt("Layers", 4, 24, 12), width(0.2f), f("height", "Ceiling height", 0f, 1f, 0.35f, TrackHint.HEIGHT).down(), speed("Ripples / loop", 1, 6, 1), f("waves", "Waves across", 0.5f, 8f, 3f, TrackHint.WIDTH)),
         draw { c, p ->
             val r = frame; val v = wide(); val nk = i("count"); val base = r.top + r.height() * p("height"); val cc = col("color")
             val deep = base - r.top

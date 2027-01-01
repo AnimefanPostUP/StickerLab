@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.anim.Buffers
 import com.subspace.stickerlab.data.AnimDoc
+import com.subspace.stickerlab.data.EffectMask
 import com.subspace.stickerlab.data.Grabs
 import com.subspace.stickerlab.data.Masks
 import com.subspace.stickerlab.data.EffectType
@@ -47,28 +48,130 @@ internal fun MaskSettings(m: Effect, elId: String, doc: AnimDoc, vm: EditorViewM
         HorizontalDivider(Modifier.padding(vertical = 2.dp))
         params.forEach { p ->
             if (p.visible?.invoke { k -> m.p(k) } == false) return@forEach
-            val onChange = { v: Float ->
-                val n = m.copy(params = m.params + (p.key to v))
-                // a name of the other kind means nothing here
-                set(if (p.key != Masks.SOURCE || n.i(p.key) == m.i(p.key)) n else n.copy(
-                    text = names(doc, m, n.i(p.key)).singleOrNull()?.first ?: "",
-                    // an effect as the mask cuts what comes after the Mask
-                    params = if (n.i(p.key) == Masks.FROM_EFFECT && n.i(Masks.CUTS) == 0) n.params + (Masks.CUTS to Masks.CUTS_AFTER.toFloat()) else n.params,
-                ), true)
-            }
+            val onChange = { v: Float -> set(if (p.key == Masks.SOURCE) maskFrom(m, Math.round(v), doc) else m.copy(params = m.params + (p.key to v)), true) }
             val path = Props.modParam(elId, m.id, p.key)
             // (what it is to the right of where it is from)
-            if (p.key == Masks.SOURCE) ModeRow(p, m.p(p.key), path, { onChange(it); vm.commit() }) { SourcePick(m, elId, doc, set, vm::commit) }
-            else ParamControl(p, m.p(p.key), onChange, vm::commit, path)
-            if (p.key == Masks.CUTS && m.i(Masks.CUTS) == Masks.CUTS_EFFECT) {
-                val next = doc.element(elId)?.mods.orEmpty().let { l -> l.drop(l.indexOfFirst { it.id == m.id } + 1) }.firstOrNull { it.on && it.opacity > 0f }
-                Hint(if (next == null) "There is no effect after this Mask: nothing is cut" else "Cuts ${next.title}, the effect drawn right after this Mask")
+            if (p.key == Masks.SOURCE) {
+                val note = sourceNote(m, elId, doc)
+                ModeRow(p, m.p(p.key), path, { onChange(it); vm.commit() }, if (note != null) null else ({ SourcePick(m, elId, doc, set, vm::commit) }))
+                note?.let { Hint(it) }
             }
-            if (p.key == Masks.CUTS && m.i(Masks.CUTS) == Masks.CUTS_AFTER) Hint("Cuts every effect drawn after this Mask")
+            else ParamControl(p, m.p(p.key), onChange, vm::commit, path)
+            if (p.key == Masks.CUTS) Hint(cutsNote(m, elId, doc))
         }
     }
     section("Mask source", m.spec.params.filter { it.key !in target })
     section("Mask target", m.spec.params.filter { it.key in target })
+}
+
+/** The mask an effect has of its own ([EffectMask]): the same settings, and the element itself as what it is cut to. */
+@Composable
+internal fun EffectMaskSettings(m: Effect, elId: String, doc: AnimDoc, vm: EditorViewModel, set: (Effect, Boolean) -> Unit) {
+    val mask = remember(m) { EffectMask.asMask(m) }
+    EffectMask.params.forEach { p ->
+        if (p.visible?.invoke { k -> m.p(k) } == false) return@forEach
+        val path = Props.modParam(elId, m.id, p.key)
+        if (p.key != EffectMask.SOURCE) { ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, path); return@forEach }
+        val note = sourceNote(mask, elId, doc)
+        val pick = { v: Float -> set(maskFrom(m, EffectMask.toMasks(Math.round(v)), doc), true); vm.commit() }
+        ModeRow(p, m.p(p.key), path, pick, if (note != null) null else ({ SourcePick(mask, elId, doc, { n, live -> set(EffectMask.withMask(m, n), live) }, vm::commit) }))
+        note?.let { Hint(it) }
+    }
+}
+
+/** [m], a Mask effect or an effect with a mask of its own, with that from source [v] of [Masks]. */
+private fun maskFrom(m: Effect, v: Int, doc: AnimDoc): Effect {
+    val eff = m.type == EffectType.MASK
+    val was = if (eff) m.i(Masks.SOURCE) else EffectMask.toMasks(m.i(EffectMask.SOURCE))
+    val n = m.copy(params = m.params + if (eff) Masks.SOURCE to v.toFloat() else EffectMask.SOURCE to EffectMask.fromMasks(v).toFloat())
+    if (v == was) return n
+    // a name of the other kind means nothing here
+    val name = names(doc, if (eff) m else EffectMask.asMask(m), v).singleOrNull()?.first ?: ""
+    return if (!eff) n.copy(maskText = name)
+    // an effect as the mask cuts what comes after the Mask
+    else n.copy(text = name, params = if (v == Masks.FROM_EFFECT && n.i(Masks.CUTS) == 0) n.params + (Masks.CUTS to Masks.CUTS_AFTER.toFloat()) else n.params)
+}
+
+/** The effects of element [elId] before and after effect [m], each nearest first. */
+private fun around(m: Effect, elId: String, doc: AnimDoc): Pair<List<Effect>, List<Effect>> {
+    val l = (if (elId == doc.camera.id) doc.camera else doc.element(elId))?.mods.orEmpty(); val at = l.indexOfFirst { it.id == m.id }
+    return if (at < 0) emptyList<Effect>() to emptyList() else l.take(at).reversed() to l.drop(at + 1)
+}
+
+/** What the source of [mask] is, for one with nothing to pick; null = [SourcePick] says and picks it. */
+private fun sourceNote(mask: Effect, elId: String, doc: AnimDoc): String? {
+    val (before, after) = around(mask, elId, doc)
+    return when (mask.i(Masks.SOURCE)) {
+        Masks.FROM_SELF -> "The element with the effects before this one. Use its: the shape, or how bright or red… it is"
+        Masks.FROM_ALONE -> "The element without any effect"
+        Masks.FROM_EFFECT_BEFORE -> before.firstOrNull(EffectMask::canBe).let { if (it == null) "There is no effect before this one: nothing is cut" else "What ${it.title} draws, the effect before this one" }
+        Masks.FROM_EFFECT_AFTER -> after.firstOrNull(EffectMask::canBe).let { if (it == null) "There is no effect after this one: nothing is cut" else "What ${it.title} draws, the effect after this one" }
+        else -> null
+    }
+}
+
+/** What Mask effect [m] cuts. */
+private fun cutsNote(m: Effect, elId: String, doc: AnimDoc): String {
+    val (before, after) = around(m, elId, doc)
+    // (an effect that is only there as the mask is none to cut)
+    val used = if (m.p(Masks.HIDE) < 0.5f) null else when (m.i(Masks.SOURCE)) {
+        Masks.FROM_EFFECT -> (before + after).firstOrNull { Props.mod(elId, it.id) == m.text }
+        Masks.FROM_EFFECT_BEFORE -> before.firstOrNull(EffectMask::canBe)
+        Masks.FROM_EFFECT_AFTER -> after.firstOrNull(EffectMask::canBe)
+        else -> null
+    }
+    fun shows(e: Effect) = e.on && e.opacity > 0f && e.id != used?.id
+    return when (m.i(Masks.CUTS)) {
+        Masks.CUTS_EFFECT -> after.firstOrNull(::shows).let { if (it == null) "There is no effect after this Mask: nothing is cut" else "Cuts ${it.title}, the effect drawn right after this Mask" }
+        Masks.CUTS_EFFECT_BEFORE -> before.firstOrNull { shows(it) && it.type != EffectType.MASK && it.type != EffectType.GRAB_PASS }
+            .let { if (it == null) "There is no effect before this Mask: nothing is cut" else "Cuts ${it.title}, the effect drawn right before this Mask" }
+        Masks.CUTS_AFTER -> "Cuts every effect drawn after this Mask"
+        else -> "Cuts the element with every effect drawn before this Mask"
+    }
+}
+
+/** Where a mask is from, as boxes ([m]: a Mask effect or one with a mask of its own): every source as a picture, below it which one of those there are. */
+@Composable
+internal fun MaskFromTiles(m: Effect, elId: String, doc: AnimDoc, vm: EditorViewModel, set: (Effect, Boolean) -> Unit) {
+    val eff = m.type == EffectType.MASK
+    val mask = remember(m) { if (eff) m else EffectMask.asMask(m) }
+    val at = EffectMask.fromMasks(mask.i(Masks.SOURCE))
+    val options = EffectMask.param(EffectMask.SOURCE)!!.options
+    val path = Props.modParam(elId, m.id, if (eff) Masks.SOURCE else EffectMask.SOURCE)
+    Column(Modifier.fillMaxWidth()) {
+        MASK_TILES.chunked(5).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+                row.forEach { t -> MaskTile(t, "Mask from: ${options[t.source]}", t.source == at, Modifier.weight(1f), path) { set(maskFrom(m, EffectMask.toMasks(t.source), doc), true); vm.commit() } }
+            }
+        }
+        val note = sourceNote(mask, elId, doc)
+        if (note != null) Hint(note) else SourcePick(mask, elId, doc, { n, live -> set(if (eff) n else EffectMask.withMask(m, n), live) }, vm::commit)
+    }
+}
+
+/** What a Mask effect cuts, as pictures. */
+@Composable
+internal fun MaskCutsTiles(m: Effect, elId: String, doc: AnimDoc, vm: EditorViewModel, set: (Effect, Boolean) -> Unit) {
+    val options = Masks.spec.param(Masks.CUTS)!!.options
+    val path = Props.modParam(elId, m.id, Masks.CUTS)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+            CUTS_TILES.forEach { t -> MaskTile(t, "Cuts: ${options[t.source]}", t.source == m.i(Masks.CUTS), Modifier.weight(1f), path) { set(m.copy(params = m.params + (Masks.CUTS to t.source.toFloat())), true); vm.commit() } }
+        }
+        Hint(cutsNote(m, elId, doc))
+    }
+}
+
+/** How the mask of [MaskFromTiles] cuts, as boxes. */
+@Composable
+internal fun MaskCutBoxes(m: Effect, elId: String, vm: EditorViewModel, set: (Effect, Boolean) -> Unit) {
+    val all = if (m.type == EffectType.MASK) Masks.spec.params.filter { it.key != Masks.SOURCE && it.key != Masks.CUTS } else EffectMask.params.filter { it.key != EffectMask.SOURCE }
+    val shown = all.filter { p -> p.visible?.invoke { k -> m.p(k) } != false }
+    bubbleOrder(shown).forEach { p ->
+        androidx.compose.runtime.key(p.key) {
+            ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(elId, m.id, p.key))
+        }
+    }
 }
 
 /** The grab writes or buffers there are: name and whose. */
@@ -77,7 +180,7 @@ private fun names(doc: AnimDoc, m: Effect, source: Int): List<Pair<String, Strin
     Masks.FROM_BUFFER -> Buffers.names(doc).map { (n, e) -> n to e.name.ifBlank { e.kind.label } }
     // (reference, whose): this element's effects first
     Masks.FROM_EFFECT -> (doc.elements + doc.camera).sortedByDescending { e -> e.mods.any { it.id == m.id } }
-        .flatMap { e -> e.mods.filter { it.type != EffectType.MASK }.map { Props.mod(e.id, it.id) to "${it.title} · ${e.name.ifBlank { e.kind.label }}" } }
+        .flatMap { e -> e.mods.filter { it.type != EffectType.MASK && it.id != m.id }.map { Props.mod(e.id, it.id) to "${it.title} · ${e.name.ifBlank { e.kind.label }}" } }
     else -> emptyList()
 }
 
@@ -96,10 +199,11 @@ private fun SourcePick(m: Effect, elId: String, doc: AnimDoc, set: (Effect, Bool
         )
         return
     }
-    if (source <= Masks.FROM_BELOW) {
+    val front = source == Masks.FROM_FRONT || source == Masks.FROM_ABOVE
+    if (source <= Masks.FROM_BELOW || front) {
         val on = remember(doc, source, elId) { Masks.layers(doc, Masks.ref(m), elId).orEmpty() }
         Text(
-            if (on.isEmpty()) (if (source == Masks.FROM_CHILDREN) "It has no children yet: nothing is cut" else "There is no layer behind it: nothing is cut")
+            if (on.isEmpty()) (if (source == Masks.FROM_CHILDREN) "It has no children yet: nothing is cut" else "There is no layer ${if (front) "in front of" else "behind"} it: nothing is cut")
             else on.reversed().take(4).joinToString { it.name.ifBlank { it.kind.label } } + if (on.size > 4) " and ${on.size - 4} more" else "",
             fontSize = 11.sp, color = if (on.isEmpty()) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp),

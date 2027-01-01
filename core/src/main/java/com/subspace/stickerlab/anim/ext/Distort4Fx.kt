@@ -408,15 +408,15 @@ fun GenReg.distort4Fx() {
     )
     fx(
         EffectType.SQUARE_CIRCLE_WARP, "Square to circle warp", D, "Morphs the frame from square to disc and back.",
-        listOf(amount(def = 1f), speed("Morphs", 0, 6, 1), ch("to", "Becomes", 0, "Disc", "Diamond"), f("hold", "Stays there", 0f, 0.9f, 0f)),
+        listOf(amount(def = 1f), speed("Morphs", 0, 6, 1), ch("to", "Becomes", 0, "Disc", "Diamond", "Triangle", "Hexagon", "Star", "Flower"), f("hold", "Stays there", 0f, 0.9f, 0f)),
         warp {
             val hw = (bounds.width() * 0.5f).coerceAtLeast(1f); val hh = (bounds.height() * 0.5f).coerceAtLeast(1f)
-            val e = amt * cl(pulse() / (1f - p("hold"))); val diamond = i("to") == 1
+            val e = amt * cl(pulse() / (1f - p("hold"))); val to = i("to")
             WarpFn { x, y, o ->
                 val nx = (x - cx) / hw; val ny = (y - cy) / hh
                 val m = max(abs(nx), abs(ny))
                 if (m > 0.0001f) {
-                    val l = if (diamond) abs(nx) + abs(ny) else sqrt(nx * nx + ny * ny)
+                    val l = goalLen(nx, ny, to)
                     val f = 1f + (l / m - 1f) * e
                     o[0] = cx + (x - cx) * f; o[1] = cy + (y - cy) * f
                 }
@@ -442,11 +442,11 @@ fun GenReg.distort4Fx() {
     fx(
         EffectType.MARIONETTE_WARP, "Marionette strings", D, "Several anchor points pulled up and down independently.",
         listOf(amount(def = 0.6f), n("strings", "Strings", 2, 6, 4, TrackHint.PLAIN), speed("Pulls", 0, 6, 1), seed(),
-            f("height", "Strings held at", 0f, 0.9f, 0.3f, TrackHint.HEIGHT), warpTurn("Direction")),
+            f("height", "Strings held at", 0f, 0.9f, 0.3f, TrackHint.HEIGHT), warpTurn("Direction"), f("reach", "Pull reaches", 0.3f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("aside", "Pulls aside too", -1f, 1f, 0f)),
         warpT {
             val ns = i("strings").coerceIn(1, 6)
             val bw = bounds.width().coerceAtLeast(1f); val bh = bounds.height()
-            val sg = (bw / ns * 0.8f).coerceAtLeast(2f); val inv = 1f / (sg * sg)
+            val sg = (bw / ns * 0.8f * p("reach")).coerceAtLeast(2f); val inv = 1f / (sg * sg)
             val hs = FloatArray(ns); val xs = FloatArray(ns); val ys = FloatArray(ns)
             for (k in 0 until ns) {
                 val kk = 1 + (hash(k, 4) * 2f).toInt().coerceAtMost(1)
@@ -454,13 +454,14 @@ fun GenReg.distort4Fx() {
                 xs[k] = bounds.left + (k + 0.5f) / ns * bw
                 ys[k] = bounds.top + bh * (p("height") + (if (k and 1 == 1) 0.2f else 0f))
             }
+            val aside = p("aside")
             WarpFn { x, y, o ->
                 var dy = 0f
                 for (k in 0 until ns) {
                     val ex = x - xs[k]; val ey = y - ys[k]
                     dy += hs[k] * exp(-(ex * ex + ey * ey) * inv)
                 }
-                o[1] = y + dy
+                o[1] = y + dy; o[0] = x + dy * aside
             }
         },
         clip = false,
@@ -528,3 +529,32 @@ fun GenReg.distort4Fx() {
         clip = false,
     )
 }
+
+/** How far out ([nx], [ny]) is in the shape a square becomes: 1 = on its edge ([GOAL_LEN_AGSL] is the same). */
+internal fun goalLen(nx: Float, ny: Float, to: Int): Float {
+    val r = sqrt(nx * nx + ny * ny)
+    if (to <= 0) return r
+    if (to == 1) return abs(nx) + abs(ny)
+    val a = atan2(nx, -ny)
+    if (to == 5) return r / (0.75f + 0.25f * cos(5f * a))
+    val n = when (to) { 2 -> 3f; 3 -> 6f; else -> 5f }
+    val w = TAU / n; val h = w / 2f; val d = abs(a - w * floor(a / w + 0.5f))
+    // from a corner: along the side to the next one, or to the notch of a star
+    val ri = if (to == 4) 0.5f else cos(h)
+    return r * (cos(d) * ri * sin(h) - sin(d) * (ri * cos(h) - 1f)) / (ri * sin(h))
+}
+
+/** [goalLen] in AGSL. */
+internal const val GOAL_LEN_AGSL = """
+float goalLen(float nx, float ny, float to) {
+    float r = length(float2(nx, ny));
+    if (to < 0.5) return r;
+    if (to < 1.5) return abs(nx) + abs(ny);
+    float a = atan(nx, -ny);
+    if (to > 4.5) return r / (0.75 + 0.25 * cos(5.0 * a));
+    float n = to < 2.5 ? 3.0 : (to < 3.5 ? 6.0 : 5.0);
+    float w = T / n; float h = w / 2.0; float d = abs(a - w * floor(a / w + 0.5));
+    float ri = to > 3.5 ? 0.5 : cos(h);
+    return r * (cos(d) * ri * sin(h) - sin(d) * (ri * cos(h) - 1.0)) / (ri * sin(h));
+}
+"""

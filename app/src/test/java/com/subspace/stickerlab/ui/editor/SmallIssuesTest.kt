@@ -60,6 +60,19 @@ class SmallIssuesTest : RealEditor() {
         click("Additive"); idle(10); find("Overwrite"); click("Open the whole property panel"); idle(20); find("Not linked"); click("Close"); idle(20)
         // the output's sliders
         click("Output"); idle(20); find("Frames"); shot("output.png")
+        // length and frame rate are locked: the frames follow a drag of the length, and cannot be dragged
+        var c = root.findViewById<android.view.View>(android.R.id.content).context
+        while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
+        val vm = androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java]
+        fun out() = vm.ui.value.doc.output
+        val was = out()
+        find("Frames").boundsInRoot.let { drag(it.right + 120f, it.center.y, 150f, 0f, rest = 100) }; assertEquals(was, out())
+        find("Length").boundsInRoot.let { drag(it.right + 120f, it.center.y, 60f, 0f, rest = 100) }
+        assertEquals(was.delayCs, out().delayCs); assertTrue(out().ownFrames != was.ownFrames); assertEquals(out().targetCs / out().delayCs.toFloat(), out().ownFrames.toFloat(), 0.51f)
+        // only the length is locked: a drag of it moves both others
+        click("Frame rate"); assertEquals(listOf(com.subspace.stickerlab.data.TimingLock.LENGTH), out().held); val one = out()
+        find("Length").boundsInRoot.let { drag(it.right + 120f, it.center.y, 200f, 0f, rest = 100) }; idle(10); shot("output2.png")
+        assertTrue("${out()}", out().delayCs != one.delayCs && out().ownFrames != one.ownFrames)
         click("Unlock up to"); idle(10); shot("output-free.png")
     }
 

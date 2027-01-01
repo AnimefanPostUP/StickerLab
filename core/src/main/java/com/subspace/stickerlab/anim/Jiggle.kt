@@ -96,6 +96,7 @@ object Jiggle {
         drift: List<android.graphics.PointF>? = null,
     ): JiggleSol {
         val blown = scene != null || drift != null
+        val jumps = jumps(worlds, s)
         val n = worlds.size
         val pts = FloatArray(4)
         val fv = FloatArray(2)
@@ -131,6 +132,8 @@ object Jiggle {
                 while (d < -PI) d += 2 * PI
                 d
             }
+            val sx = DoubleArray(n) { k -> px[(k + 1) % n] - px[k] }; val sy = DoubleArray(n) { k -> py[(k + 1) % n] - py[k] }
+            if (jumps != null) for (v in listOf(step, sx, sy)) bridge(v, jumps)
             val nn = (n * n).toDouble()
             // a push along the bone bends it too (a bone is never perfectly straight): outward,
             // away from the element's center, so ears / hair flop apart on a bounce
@@ -146,9 +149,9 @@ object Jiggle {
             }
             // drive: the root's acceleration across the bone, and the bone's angular acceleration
             val u = DoubleArray(n) { k ->
-                val kp = (k + 1) % n; val km = (k - 1 + n) % n
-                val ax = (px[kp] - 2 * px[k] + px[km]) * nn
-                val ay = (py[kp] - 2 * py[k] + py[km]) * nn
+                val km = (k - 1 + n) % n
+                val ax = (sx[k] - sx[km]) * nn
+                val ay = (sy[k] - sy[km]) * nn
                 val cx = cos(ang[k]); val cy = sin(ang[k])
                 val across = cx * ay - cy * ax
                 val along = cx * ax + cy * ay
@@ -168,9 +171,9 @@ object Jiggle {
             if (tb.bone.stretch > 0f || tb.bone.squishNow > 0f) {
                 // the tip lags behind the root along the bone: accelerating toward the tip squashes it
                 val v = DoubleArray(n) { k ->
-                    val kp = (k + 1) % n; val km = (k - 1 + n) % n
-                    val ax = (px[kp] - 2 * px[k] + px[km]) * nn
-                    val ay = (py[kp] - 2 * py[k] + py[km]) * nn
+                    val km = (k - 1 + n) % n
+                    val ax = (sx[k] - sx[km]) * nn
+                    val ay = (sy[k] - sy[km]) * nn
                     var vv = -(cos(ang[k]) * ax + sin(ang[k]) * ay) / len
                     if (fields.isNotEmpty()) {
                         fv[0] = fieldX; fv[1] = fieldY
@@ -192,6 +195,43 @@ object Jiggle {
         }
         return JiggleSol(angles, stretch)
     }
+
+    /**
+     * The steps (sample k to k + 1) in which the element is put somewhere else at once: a dash that starts over on the other side,
+     * a path that jumps back at the loop's end, a teleport, a sudden mirroring. That is no movement: nothing is flung by it.
+     * Told from a fast movement by the steps around it, which are far smaller. Null = none.
+     */
+    fun jumps(worlds: List<Matrix>, s: Float): BooleanArray? {
+        val n = worlds.size
+        if (n < 4) return null
+        val v = worlds.map { m -> FloatArray(9).also { m.getValues(it) } }
+        val det = FloatArray(n) { v[it][0] * v[it][4] - v[it][1] * v[it][3] }
+        val far = FloatArray(n) { k -> val a = v[k]; val b = v[(k + 1) % n]; hypot(b[2] - a[2], b[5] - a[5]) / s }
+        val turn = FloatArray(n) { k -> val a = v[k]; val b = v[(k + 1) % n]; kotlin.math.abs(BoneDrag.wrap(Math.toDegrees((atan2(b[3], b[0]) - atan2(a[3], a[0])).toDouble()).toFloat())) }
+        val most = det.maxOf { kotlin.math.abs(it) }
+        fun FloatArray.alone(k: Int, least: Float) = this[k] > least && this[k] > 3f * maxOf(this[(k + n - 1) % n], this[(k + 1) % n])
+        val out = BooleanArray(n) { k ->
+            val a = det[k]; val b = det[(k + 1) % n]
+            // (one that turns over smoothly gets thin on the way)
+            val over = a * b < 0f && minOf(kotlin.math.abs(a), kotlin.math.abs(b)) > 0.3f * most
+            over || far.alone(k, JUMP) || (a * b > 0f && turn.alone(k, JUMP_TURN))
+        }
+        return out.takeIf { o -> o.any { it } && !o.all { it } }
+    }
+
+    /** The way done in each step ([v]), going on over the [jumps] as it did before and does after them. */
+    fun bridge(v: DoubleArray, jumps: BooleanArray) {
+        val n = v.size; val was = v.copyOf()
+        for (k in 0 until n) if (jumps[k]) {
+            var a = k; while (jumps[a]) a = (a + n - 1) % n
+            var b = k; while (jumps[b]) b = (b + 1) % n
+            v[k] = (was[a] + was[b]) / 2
+        }
+    }
+
+    /** From how far on (share of the frame; degrees) a step can be a jump ([jumps]). */
+    private const val JUMP = 0.05f
+    private const val JUMP_TURN = 45f
 
     /** Force of a field on a bone against the motion's accelerations (frame pixels per loop squared per share of the frame). */
     const val FIELD_K = 40f

@@ -478,7 +478,7 @@ object Lenses {
     /** The settings every lens has after its own. */
     fun shared(l: Lens): List<ParamSpec> = r.run { listOf(
         f("fringe", "Chromatic aberration", 0f, 2f, l.fringe, TrackHint.RAINBOW), on("fringe", ch("colors", "Aberration colors", if (l.rainbow) 2 else 0, "Red and blue", "Purple and green", "Whole rainbow")),
-        f("dark", "Dark corners", 0f, 1f, 0f, TrackHint.OPACITY), f("x", "Across", 0f, 1f, 0.5f), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT),
+        f("dark", "Dark corners", 0f, 1f, 0f, TrackHint.OPACITY), f("x", "Across", 0f, 1f, 0.5f), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT).down(),
         ch("past", "Past the edge", 0, "Mirrored", "What is there", "Repeated", "Edge stretched", "Black"),
     ) }
 

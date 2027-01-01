@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.propTap
+import com.subspace.stickerlab.ui.common.slim
 import com.subspace.stickerlab.ui.common.packable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -126,7 +128,8 @@ fun ParamControl(
     val icon = icon ?: paramIcon(spec0.key, spec0.label)
     val spec = spec0OrRanged(spec0, path, host, ownRange)
     // angles: a button opens the rotation panel (dial, snapping, ±5 / ±20, 90°)
-    if (spec.kind == ParamKind.FLOAT && spec.track == com.subspace.stickerlab.data.TrackHint.ANGLE && path != null && host != null) {
+    // (a bubble has that button in its strip)
+    if (spec.kind == ParamKind.FLOAT && spec.track == com.subspace.stickerlab.data.TrackHint.ANGLE && path != null && host != null && !com.subspace.stickerlab.ui.common.LocalBubbles.current) {
         Row(Modifier.then(if (com.subspace.stickerlab.ui.common.LocalSqueezed.current && host.extras(path) == null) Modifier.packable() else Modifier), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 CompactSlider(
@@ -140,21 +143,23 @@ fun ParamControl(
         return
     }
     when (spec.kind) {
-        ParamKind.FLOAT, ParamKind.INT -> CompactSlider(
+        ParamKind.FLOAT, ParamKind.INT -> androidx.compose.runtime.CompositionLocalProvider(com.subspace.stickerlab.ui.common.LocalFromTop provides spec.fromTop) { CompactSlider(
             spec.label, value, spec.min..spec.max, spec.default,
             { v -> onChange(spec.clamp(v)) }, onCommit, fmt(spec),
             icon = icon, track = track ?: trackOf(spec.track), propPath = path, whole = spec.kind == ParamKind.INT, tint = tint, ownRange = ownRange,
-        )
-        ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f) { v -> onChange(if (v) 1f else 0f); onCommit() }
-        ParamKind.CHOICE -> if (Directions.signs(spec).isNotEmpty()) {
-            DirectionRow(spec, value, Directions.signs(spec), if (path != null && host != null) ({ host.open(path) }) else null) { onChange(it); onCommit() }
-        } else if (spec.menu) ChoiceMenuRow(spec, value, if (path != null && host != null) ({ host.open(path) }) else null) { onChange(it); onCommit() } else {
-            val icons = remember(spec) { ChoiceIcons.of(spec) }
+        ) }
+        ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f, propPath = path) { v -> onChange(if (v) 1f else 0f); onCommit() }
+        ParamKind.CHOICE -> if (com.subspace.stickerlab.ui.common.LocalBubbles.current) {
+            SideChoice(spec, value, path, onChange, onCommit); PickHint(spec, value)
+        } else if (Directions.signs(spec).isNotEmpty()) {
+            DirectionRow(spec, value, Directions.signs(spec), path) { onChange(it); onCommit() }
+        } else if (spec.menu) ChoiceMenuRow(spec, value, path) { onChange(it); onCommit() } else {
+            val icons = LocalChoicePictures.current?.invoke(spec) ?: remember(spec) { ChoiceIcons.of(spec) }
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     spec.label, fontSize = 12.sp,
                     modifier = Modifier.padding(start = 4.dp, end = 6.dp)
-                        .then(if (path != null && host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(path) } else Modifier),
+                        .clip(RoundedCornerShape(6.dp)).propTap(path),
                 )
                 if (icons != null) Text(pickedName(spec, value), fontSize = 11.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -167,16 +172,16 @@ fun ParamControl(
     }
 }
 
-/** A choice as one row: its name ([onName]: its popup) and what is picked, which opens the list of all options. */
+/** A choice as one row: its name (its menus: [propTap] of [path]) and what is picked, which opens the list of all options. */
 @Composable
-private fun ChoiceMenuRow(spec: ParamSpec, value: Float, onName: (() -> Unit)?, onPick: (Float) -> Unit) {
+private fun ChoiceMenuRow(spec: ParamSpec, value: Float, path: String?, onPick: (Float) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val at = Math.round(value)
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             spec.label, fontSize = 12.sp,
             modifier = Modifier.padding(start = 4.dp, end = 8.dp)
-                .then(if (onName != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onName) else Modifier),
+                .clip(RoundedCornerShape(6.dp)).propTap(path),
         )
         Box(Modifier.weight(1f)) {
             Row(
@@ -271,19 +276,23 @@ fun AnchorRow(
         AnchorMode.NAMED -> anchors.firstOrNull { it.id == ref.anchorId }?.name?.let { "⚓ $it" } ?: "(deleted anchor)"
         AnchorMode.CUSTOM -> "Own point"
     }
-    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(
+    val bubbles = com.subspace.stickerlab.ui.common.LocalBubbles.current
+    Row(Modifier.slim(if (ref.mode == AnchorMode.NAMED) 130 else 230, 36).fillMaxWidth().height(if (bubbles) 36.dp else 34.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!bubbles) Icon(
             Icons.Filled.PushPin, null, Modifier.size(15.dp),
             tint = if (ref.mode == AnchorMode.DEFAULT) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
         )
-        Spacer(Modifier.width(6.dp))
-        Text(label + if (linked) " ⛓" else "", fontSize = 12.sp, modifier = Modifier.width(56.dp))
+        if (!bubbles) {
+            Spacer(Modifier.width(6.dp))
+            Text(label + if (linked) " ⛓" else "", fontSize = 12.sp, modifier = Modifier.width(56.dp))
+        }
         Box(Modifier.weight(1f)) {
             Row(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true }.padding(horizontal = 6.dp, vertical = 4.dp),
+                Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(onLongClickLabel = "Property panel", onLongClick = { host?.open(path) }) { open = true }.padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(current, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, color = MaterialTheme.colorScheme.primary)
+                if (bubbles) Icon(Icons.Filled.MyLocation, "$label: $current", Modifier.padding(end = 5.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(if (bubbles) current.removePrefix("Default: element ").replaceFirstChar { it.uppercase() } else current, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f, fill = false))
                 Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp))
             }
             DropdownMenu(open, onDismissRequest = { open = false }) {
@@ -305,13 +314,17 @@ fun AnchorRow(
                     leadingIcon = { Icon(Icons.Filled.AddLocationAlt, null) },
                     onClick = { open = false; onNewAnchor() },
                 )
+                // (no buttons of their own with bubbles)
+                if (bubbles && host != null) DropdownMenuItem(text = { Text("Copy / paste / link this") }, leadingIcon = { Icon(Icons.Filled.PushPin, null) }, onClick = { open = false; host.open(path) })
+                if (bubbles && onEffectMenu != null) DropdownMenuItem(text = { Text("Copy / paste / link all settings") }, leadingIcon = { Icon(Icons.Filled.MoreVert, null) }, onClick = { open = false; onEffectMenu() })
             }
         }
-        if (ref.mode == AnchorMode.CUSTOM) MiniButton(Icons.Filled.MyLocation, "Place on the preview", onClick = onPlace)
-        if (host != null) MiniButton(Icons.Filled.PushPin, "Copy / paste / link the anchor setting") { host.open(path) }
-        if (onEffectMenu != null) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link these settings", onClick = onEffectMenu)
+        if (bubbles && ref.mode != AnchorMode.NAMED) FollowPictures(ref.followMove, ref.followScale, ref.followRotate) { m, s, r -> onChange(ref.copy(followMove = m, followScale = s, followRotate = r)) }
+        if (ref.mode == AnchorMode.CUSTOM && !bubbles) MiniButton(Icons.Filled.MyLocation, "Place on the preview", onClick = onPlace)
+        if (host != null && !bubbles) MiniButton(Icons.Filled.PushPin, "Copy / paste / link the anchor setting") { host.open(path) }
+        if (onEffectMenu != null && !bubbles) MiniButton(Icons.Filled.MoreVert, "Copy / paste / link these settings", onClick = onEffectMenu)
     }
-    if (ref.mode != AnchorMode.NAMED) {
+    if (ref.mode != AnchorMode.NAMED && !bubbles) {
         FollowRow(ref.followMove, ref.followScale, ref.followRotate) { m, s, r -> onChange(ref.copy(followMove = m, followScale = s, followRotate = r)) }
     }
 }

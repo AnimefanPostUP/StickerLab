@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -119,14 +120,14 @@ private fun DrawScope.overlapping(pics: List<ImageBitmap>, mode: BlendMode) {
     drawContext.canvas.restore()
 }
 
-/** A choice as a row: its name (tap: its property panel), and what is picked with its picture, which opens the menu ([menu]) of them. */
+/** A choice as a row: its name (tap: its small menu, held: its property panel), and what is picked with its picture, which opens the menu ([menu]) of them. */
 @Composable
 private fun MenuRow(label: String, path: String, picked: String, onOpen: () -> Unit, draw: DrawScope.() -> Unit, menu: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            label, Modifier.weight(1f).padding(start = 4.dp, end = 8.dp).then(if (host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(path) } else Modifier),
+            label, Modifier.weight(1f).padding(start = 4.dp, end = 8.dp).clip(RoundedCornerShape(6.dp)).propTap(path),
             fontSize = 12.sp, lineHeight = 14.sp,
         )
         Box {

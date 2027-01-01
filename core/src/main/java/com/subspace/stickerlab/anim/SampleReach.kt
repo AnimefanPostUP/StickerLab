@@ -108,6 +108,7 @@ object SampleReach {
         val least = if (GenFx.kernel(m.type) is GenK.Pass) LEAST else 0.0005f
         // (a little more, for the pixels smoothed at its edge)
         if (far < margin + least) far = if (far < least) 0f else min(far, margin) else far += 0.01f
+        com.subspace.stickerlab.data.GroupFx.wandered(m, 0.25f)?.let { far += m.p(com.subspace.stickerlab.data.GroupFx.FAR) * 0.4f }
         far = min(far, MOST)
         synchronized(cache) { cache[key] = far }
         return far
@@ -156,7 +157,7 @@ object SampleReach {
                     EffectType.TWIRL -> { kind = Warp.TWIRL; p0 = CoreMore.twist(m, t); p1 = 0f; p2 = 0f }
                     else -> { kind = Warp.RIPPLE; p0 = m.p("amount") * 0.03f * N; p1 = max(2f, m.p("length") * N); p2 = m.i("speed") * t + m.p("phase") }
                 }
-                over(2f) { x, y -> if (Warp.source(kind, x, y, c.x, c.y, r, p0, p1, p2, src)) note(src[0], src[1]) }
+                over(2f) { x, y -> if (Warp.source(kind, x, y, c.x, c.y, r, p0, p1, p2, src, m.i("form"), if (m.type == EffectType.RIPPLE) m.p("even") else 0f)) note(src[0], src[1]) }
             }
             // wedges turned around the middle: what is as far from it as the result's corner is
             EffectType.KALEIDOSCOPE -> {

@@ -38,15 +38,15 @@ object SceneLinks {
             if (e.particle("emitter").toInt() == ParticleSpecs.EMITTER_PICTURE) doc.element(e.particleEmitter.ifBlank { null })?.let { out += Link("Emitter picture", at(it), at(e)) }
             if (e.kind == ElementKind.FX_BUNDLE && e.bundle.target == BundleTarget.PARENT) doc.element(e.parentId)?.let { out += Link("FX Bundle", at(e), at(it), "${e.mods.count { m -> m.on }} effects") }
             for (n in MotionSettings.FX_NAMES) e.motion.fx(n).let { fx -> if (fx.on) anchored(fx.anchor, End(e.id, null, "${name(e)} › Motion › ${MotionSpecs.spec(n)?.label ?: n}")) }
-            for (m in e.mods) {
-                val me = at(e, m)
-                anchored(m.anchor, me)
+            for (m0 in e.mods) for (m in if (EffectMask.used(m0)) listOf(m0, EffectMask.asMask(m0)) else listOf(m0)) {
+                val me = at(e, m0)
+                if (m === m0) anchored(m.anchor, me)
                 val names = Grabs.read(listOf(m.copy(on = true)))
                 for (n in names) for (s in Grabs.finds(doc, n, e.id)) {
                     val whole = s.mod === Grabs.WHOLE
                     out += Link(if (whole) "Layer read" else "Grab", if (whole) at(s.el) else at(s.el, s.el.mod(s.mod.id)), me, if (whole) Masks.label(n, doc) else n, m.on)
                 }
-                if (m.type == EffectType.MASK && m.i(Masks.SOURCE) == Masks.FROM_EFFECT && m.text.isNotEmpty()) out += Link("Mask", end(doc, m.text), me, "", m.on)
+                if (m.type == EffectType.MASK && m.i(Masks.SOURCE) == Masks.FROM_EFFECT && (m === m0 || m0.i(EffectMask.SOURCE) >= EffectMask.FIRST) && m.text.isNotEmpty()) out += Link("Mask", end(doc, m.text), me, "", m.on)
                 m.cutElement?.takeIf { id -> names.none { it == Masks.PICKED + id } }?.let { id -> doc.element(id)?.let { out += Link("Shape used", at(it), me, "", m.on) } }
             }
         }

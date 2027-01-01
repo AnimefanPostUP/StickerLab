@@ -22,6 +22,8 @@ import androidx.compose.ui.input.pointer.pointerInput
  */
 object SliderLook {
     var compact by mutableStateOf(true)
+    /** The "Box sliders" app setting: the settings of effects and motions as bubbles ([LocalBubbles]); given by the app. */
+    var bubbles by mutableStateOf(false)
 }
 
 /** A slider at [v] after the finger went [dx] of its [width] px: by its way, not to where it is. A value set past [range] can only come back. */

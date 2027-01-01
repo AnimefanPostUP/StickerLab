@@ -1,5 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.Touch
+import com.subspace.stickerlab.ui.common.dragOn
+import com.subspace.stickerlab.ui.common.restFirst
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -83,7 +86,8 @@ internal fun FalloffEditor(curve: TimeCurve, onChange: (TimeCurve) -> Unit) {
                         .semantics { contentDescription = "Falloff graph" }
                         .pointerInput(Unit) {
                             awaitEachGesture {
-                                val down = awaitFirstDown(); down.consume()
+                                val down = awaitFirstDown(requireUnconsumed = false); val touch = restFirst(down); if (touch == Touch.LEFT) return@awaitEachGesture
+                                val before = cur
                                 val m = GraphMap(size.width.toFloat(), size.height.toFloat(), GRAPH_INSET.toPx())
                                 fun toPt(o: Offset) = CurvePoint(m.u(o.x).coerceIn(0.02f, 0.98f), m.v(o.y).coerceIn(0f, 1f))
                                 var base = cur
@@ -100,16 +104,13 @@ internal fun FalloffEditor(curve: TimeCurve, onChange: (TimeCurve) -> Unit) {
                                 val off = 24.dp.toPx()
                                 fun gone(o: Offset) = o.x < -off || o.y < -off || o.x > size.width + off || o.y > size.height + off
                                 var out = false
-                                while (true) {
-                                    val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!ch.pressed) { ch.consume(); break }
-                                    if (ch.position != ch.previousPosition) {
-                                        out = gone(ch.position)
-                                        work = work.toMutableList().also { it[at] = toPt(ch.position).copy(type = it[at].type, fall = it[at].fall) }
-                                        change(base.copy(points = if (out) work.filterIndexed { i, _ -> i != at } else work))
-                                    }
-                                    ch.consume()
+                                val swiped = touch == Touch.DRAG && dragOn(down) { p ->
+                                    out = gone(p)
+                                    work = work.toMutableList().also { it[at] = toPt(p).copy(type = it[at].type, fall = it[at].fall) }
+                                    change(base.copy(points = if (out) work.filterIndexed { i, _ -> i != at } else work))
                                 }
+                                // a quick short swipe was meant for the list: as it was
+                                if (swiped && !out) { change(before); return@awaitEachGesture }
                                 val touched = work[at]
                                 val next = (if (out) work - touched else work).sortedBy { it.x }
                                 sel = if (out) -1 else next.indexOf(touched)

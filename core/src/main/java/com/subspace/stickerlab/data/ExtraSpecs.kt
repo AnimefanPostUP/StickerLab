@@ -216,7 +216,7 @@ object ExtraSpecs {
     fun used(m: Effect): Boolean {
         if (m.cutElement != null && m.type in links) return true
         if (m.params.isEmpty()) return false
-        if (set(m) || FreeDirection.on(m)) return true
+        if (set(m) || FreeDirection.on(m) || GroupFx.used(m)) return true
         val (key, _) = more[m.type] ?: return false
         return Math.round(m.params[key] ?: return false).let { it >= (first[m.type] ?: Int.MAX_VALUE) && it < ParamPick.BASE }
     }

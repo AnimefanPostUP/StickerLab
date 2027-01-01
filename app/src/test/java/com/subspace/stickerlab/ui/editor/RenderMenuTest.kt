@@ -45,6 +45,7 @@ class RenderMenuTest : RealEditor() {
         vm.select("p"); idle(10); click("Effects"); idle(10); settings(); idle(10); click("Mix · Color"); idle(20)
         drag(250f, 800f, 0f, -200f); find("Render anchor"); shot("render-anchor.png")
         click("Children"); assertEquals(RenderStep.CHILDREN, el().mods[0].renderStep); click("Auto"); assertEquals(null, el().mods[0].renderStep)
+        click("Writes depth"); assertTrue(!el().mods[0].writesDepth); idle(10); shot("writes-depth.png"); click("Writes depth"); assertTrue(el().mods[0].writesDepth)
         // a folder: effects over what is in it
         vm.select("f"); idle(10); click("Effects over its children"); assertEquals(RenderStep.CHILDREN, el("f").renderStep); idle(10); find("Copy all effects"); shot("render-folder.png")
     }

@@ -225,7 +225,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
     float nx = (x - ctr.x) / A.x; float ny = (y - ctr.y) / A.y;
     float m = max(abs(nx), abs(ny));
     if (m > 0.0001) {
-        float f = 1.0 + ((A.w > 0.5 ? abs(nx) + abs(ny) : length(float2(nx, ny))) / m - 1.0) * A.z;
+        float f = 1.0 + (goalLen(nx, ny, A.w) / m - 1.0) * A.z;
         o.xy = ctr + float2(x - ctr.x, y - ctr.y) * f;
     }""") { g ->
             f4("A", (g.bounds.width() * 0.5f).coerceAtLeast(1f), (g.bounds.height() * 0.5f).coerceAtLeast(1f), g.amt * g.cl(g.pulse() / (1f - g.p("hold"))), g.i("to").toFloat())
@@ -252,7 +252,7 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
             dy += hk * exp(-(ex * ex + ey * ey) * inv);
         }
     }
-    o.y = y + dy;""") { g ->
+    o.y = y + dy; o.x = x + dy * C.y;""") { g ->
             val ns = g.i("strings").coerceIn(1, 6)
             val bw = g.bounds.width().coerceAtLeast(1f)
             val hs = FloatArray(6)
@@ -261,8 +261,8 @@ float d4Box(float dx, float dy, float hx, float hy, float cr) {
                 hs[k] = g.amt * 0.15f * g.u * sin(TAU * (kk * g.sp * g.t + g.hash(k, 3)))
             }
             f4("A", hs[0], hs[1], hs[2], hs[3])
-            f4("B", hs[4], hs[5], ns.toFloat(), (bw / ns * 0.8f).coerceAtLeast(2f))
-            f4("C", g.p("height"))
+            f4("B", hs[4], hs[5], ns.toFloat(), (bw / ns * 0.8f * g.p("reach")).coerceAtLeast(2f))
+            f4("C", g.p("height"), g.p("aside"))
         },
         EffectType.SOFT_BODY_WOBBLE to Port("""
     float dx = x - ctr.x; float dy = y - ctr.y;

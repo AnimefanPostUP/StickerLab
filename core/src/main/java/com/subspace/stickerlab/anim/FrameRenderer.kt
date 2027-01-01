@@ -728,10 +728,9 @@ class SceneEval(
                 if (!m.on || m.type.isText || m.opacity <= 0f) continue
                 // only the bone: the other effects leave it
                 if (!warps && m.type != com.subspace.stickerlab.data.EffectType.BEND) continue
-                val tm = if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) {
-                    m.timing.warp(shifted(t, m.offset), kotlin.math.abs(m.i("speed")).coerceAtLeast(1))
-                } else t
-                val ctr = if (m.anchor.mode == AnchorMode.DEFAULT) pivot ?: center else refWorld(el, m.anchor) ?: center
+                val tm = CameraMoves.timeOf(m, t)
+                val ctr = (if (m.anchor.mode == AnchorMode.DEFAULT) pivot ?: center else refWorld(el, m.anchor) ?: center)
+                    .let { c -> com.subspace.stickerlab.data.GroupFx.wandered(m, tm)?.let { (x, y) -> PointF(c.x + x * s, c.y + y * s) } ?: c }
                 val moved: PointF? = when (m.type) {
                     com.subspace.stickerlab.data.EffectType.BEND -> if (bendDone) null else {
                         bendDone = true
@@ -746,16 +745,16 @@ class SceneEval(
                         val k = CoreMore.bulge(m, tm)
                         if (kotlin.math.abs(k) < 0.01f) null else {
                             val e = if (k >= 0f) 1f + 1.5f * k else 1f / (1f + 1.5f * -k)
-                            unwarp(Warp.BULGE, q, ctr, max(2f, m.p("radius") * radius), e, 0f, 0f)
+                            unwarp(Warp.BULGE, q, ctr, max(2f, m.p("radius") * radius), e, 0f, 0f, m.i("form"))
                         }
                     }
                     com.subspace.stickerlab.data.EffectType.TWIRL -> {
                         val deg = CoreMore.twist(m, tm)
-                        if (kotlin.math.abs(deg) < 0.5f) null else unwarp(Warp.TWIRL, q, ctr, max(2f, m.p("radius") * radius), deg, 0f, 0f)
+                        if (kotlin.math.abs(deg) < 0.5f) null else unwarp(Warp.TWIRL, q, ctr, max(2f, m.p("radius") * radius), deg, 0f, 0f, m.i("form"))
                     }
                     com.subspace.stickerlab.data.EffectType.RIPPLE -> {
                         val amp = m.p("amount") * 0.03f * s
-                        if (amp < 0.2f) null else unwarp(Warp.RIPPLE, q, ctr, max(2f, m.p("radius") * radius), amp, max(2f, m.p("length") * s), m.i("speed") * tm + m.p("phase"))
+                        if (amp < 0.2f) null else unwarp(Warp.RIPPLE, q, ctr, max(2f, m.p("radius") * radius), amp, max(2f, m.p("length") * s), m.i("speed") * tm + m.p("phase"), m.i("form"), m.p("even"))
                     }
                     com.subspace.stickerlab.data.EffectType.WAVE -> wave(m, q, tm, center, b)
                     else -> null
@@ -776,10 +775,10 @@ class SceneEval(
     fun unstick(elementId: String, p: PointF): PointF = solve2(p) { x, y -> stick(elementId, PointF(x, y)) }
 
     /** Where a remap warp ([Warp.source]: from where each pixel takes its color) puts the pixel at [p]. */
-    private fun unwarp(kind: Int, p: PointF, c: PointF, radius: Float, a: Float, b: Float, cc: Float): PointF {
+    private fun unwarp(kind: Int, p: PointF, c: PointF, radius: Float, a: Float, b: Float, cc: Float, form: Int = 0, even: Float = 0f): PointF {
         val out = FloatArray(2)
         // the pixel lands at d with source(d) = p
-        return solve2(p) { x, y -> if (Warp.source(kind, x, y, c.x, c.y, radius, a, b, cc, out)) PointF(out[0], out[1]) else PointF(x, y) }
+        return solve2(p) { x, y -> if (Warp.source(kind, x, y, c.x, c.y, radius, a, b, cc, out, form, even)) PointF(out[0], out[1]) else PointF(x, y) }
     }
 
     /**
@@ -1288,7 +1287,7 @@ class FrameRenderer(
     }
 
     /** The camera's effects, if they apply (as at [t]: the scene's evaluation there, which drawing it uses again). */
-    private fun cameraFx(src: ImageSource, doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (!doc.moves) doc.camera else evalAt(doc, src, t).doc.camera).let { cam ->
+    private fun cameraFx(src: ImageSource, doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (!doc.moves && !com.subspace.stickerlab.data.Masks.onCamera(doc)) doc.camera else evalAt(doc, src, t).doc.camera).let { cam ->
         if (!cameraFx || !cam.visible) emptyList() else com.subspace.stickerlab.data.Masks.paired(listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on && cam.fxOn && !CameraMoves.folds(it) })
     }
 
@@ -1610,8 +1609,9 @@ class FrameRenderer(
             below.draw(sf.canvas, 0f, 0f, null)
             val p = Paint(Paint.FILTER_BITMAP_FLAG)
             p.alpha = (ev.doc.opacityOf(s.el) * g.alpha * 255).toInt()
-            p.blendMode = blendOf(ontoScene(s.el))
-            g.inFrame(sf.canvas, f, true, p)
+            val mode = ontoScene(s.el)
+            p.blendMode = blendOf(mode)
+            if (MultiplyAdd.on(mode)) MultiplyAdd.draw(p) { g.inFrame(sf.canvas, f, true, it) } else g.inFrame(sf.canvas, f, true, p)
             return Grabbed(sf.finish(), 0f, RectF(0f, 0f, f, f))
         }
 
@@ -1976,6 +1976,8 @@ class FrameRenderer(
         var piece: Surface? = null
         var oc = oc0
         val ev = FramePerf.time("evaluate scene") { evalAt(doc0, src, t) }
+        // (a mask by itself: white on black; the camera's is of the scene, which stays clear)
+        if (doc0.maskView?.first.let { it != null && it != doc0.camera.id } && until == null) oc0.drawColor(android.graphics.Color.BLACK)
         // values driven by curves: as they are at this moment
         val doc = ev.doc
         val bd = doc.backdrop
@@ -2324,6 +2326,7 @@ class FrameRenderer(
         ctx.otherBox = { id -> shapeBox(ev, id, el.id, q.toFloat()) }
         ctx.sceneDepth = { below -> depthOnce(ev, el, below, gpu, edge, q.toFloat(), onScreen = true) }
         ctx.movers = { react, chosen -> moversOf(ev, el.id, react, chosen) }
+        ctx.walls = { wallsFor(ev, el) }
         ctx.moments = { of, chosen -> momentsOf(ev, el.id, of, chosen) }
         val grabs = GrabPass.current.get() as? GrabScope
         val before = grabs?.onScreen
@@ -2331,7 +2334,7 @@ class FrameRenderer(
         val out = try { if (gpu) gpuEffects(edge).apply(screen, ctx) else (wide?.second ?: mods).apply(screen, ctx) } finally { if (grabs != null) grabs.onScreen = before == true }
         layerPaint.alpha = item.alpha
         layerPaint.blendMode = blendOf(item.blend)
-        out.draw(oc, -q.toFloat(), -q.toFloat(), layerPaint)
+        if (MultiplyAdd.on(item.blend)) MultiplyAdd.draw(layerPaint) { out.draw(oc, -q.toFloat(), -q.toFloat(), it) } else out.draw(oc, -q.toFloat(), -q.toFloat(), layerPaint)
     }
 
     /** [m] is a border in the Mask blend mode: it erases the layers below outside it ([cutBelow]). */
@@ -2513,6 +2516,7 @@ class FrameRenderer(
             out += DrawItem(
                 st, alpha, if (whole) com.subspace.stickerlab.data.ElementBlend.NORMAL else ontoScene(st.el), seenFrom(v, view), settled = false,
                 ev = if (tl != ev.t) ev.sub(tl) else ev, t = tl,
+                depth = ev.depthShade(el),
                 room = if (wide == null || el.kind == ElementKind.BACKGROUND) v else Matrix(wide).apply { v?.let { preConcat(it) } },
             )
         }
@@ -2591,6 +2595,7 @@ class FrameRenderer(
             ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, o) }
             ctx.otherBox = { id -> shapeBox(ev, id, el.id, o) }
             ctx.movers = { react, chosen -> moversOf(ev, el.id, react, chosen) }
+            ctx.walls = { wallsFor(ev, el) }
             ctx.moments = { of, chosen -> momentsOf(ev, el.id, of, chosen) }
             return EdgeClamp.around(edge, edge, fills) { (if (cpu == null) gpuEffects(edge).apply(active, ctx) else cpu.second.apply(active, ctx)) } to o
         } finally { groupDepth = level; depthInto = outer }
@@ -2608,10 +2613,12 @@ class FrameRenderer(
         if (item.group != null) {
             if (below) trace.part(FrameTrace.Kind.CUT, st.el.id) { cutBelow(oc, ev, item, t, gpu) }
             // (its members by the scene as a whole: each knows its own time)
+            val plain = if (depthInto != null) DepthOut.without(st.el) else null
             trace.part(FrameTrace.Kind.GROUP, st.el.id, item.group.group.step, item.t, { trace?.put(it, item.blend.label, item.alpha / 255f) }) {
                 val (drawn, pad) = FramePerf.time("group ${st.el.name}") { drawGroup(ev, item, t, gpu) }
-                drawItem(oc, ev, item, drawn, pad, t, gpu)
+                drawItem(oc, ev, item, drawn, pad, t, gpu, deep = plain == null)
             }
+            if (plain != null) trace.part(FrameTrace.Kind.DEPTH, st.el.id) { onlyDepth(depthInto!!, ev, item, t, gpu) }
             return
         }
         if (below) trace.part(FrameTrace.Kind.CUT, st.el.id) { cutBelow(oc, ev, item, t, gpu); cutForLens(oc, ev, item, t, gpu) }
@@ -2628,16 +2635,54 @@ class FrameRenderer(
     /** [item], a single element, drawn and put into [oc]. */
     private fun drawAlone(oc: Canvas, ev: SceneEval, item: DrawItem, t: Float, gpu: Boolean, keep: Boolean) {
         val st = item.st
+        // (the depth picture without the effects that do not write there: drawn once more for it)
+        val plain = if (depthInto != null) DepthOut.without(st.el) else null
+        layerOf(ev, item, st, t, gpu, keep)?.let { (it, drawn, pad) -> drawItem(oc, ev, it, drawn, pad, t, gpu, deep = plain == null) } ?: if (plain == null) return else Unit
+        if (plain != null) FrameTrace.now.get().part(FrameTrace.Kind.DEPTH, st.el.id) { onlyDepth(depthInto!!, ev, item, t, gpu) }
+        depthInto?.let { depthOut(it, ev, item, t, gpu) }
+    }
+
+    /** The finished layer of [st] (the element of [item], or as it is drawn for something else), its room, and how it is put in. */
+    private fun layerOf(ev: SceneEval, item: DrawItem, st: ElementState, t: Float, gpu: Boolean, keep: Boolean): Triple<DrawItem, Layer, Float>? {
         val direct = filmedDirect(st, item.view)
         bgView = if (filmedWithRoom(st.el)) item.room ?: item.view else null
         bgViewParticles = st.el.kind == ElementKind.PARTICLES
         particleView = if (direct) item.view else null
-        val got = try { drawElement(ev, st, t, gpu, keep) } finally { bgView = null; particleView = null }
-        val (drawn, drawnPad) = got ?: return
+        val (drawn, pad) = (try { drawElement(ev, st, t, gpu, keep) } finally { bgView = null; particleView = null }) ?: return null
         // drawn through the camera already: put in as it is
-        if (direct) drawItem(oc, ev, DrawItem(st, item.alpha, item.blend, null, item.settled, item.ev, item.t, item.depth), drawn, drawnPad, t, gpu)
-        else drawItem(oc, ev, item, drawn, drawnPad, t, gpu)
-        depthInto?.let { depthOut(it, ev, item, t, gpu) }
+        return Triple(if (direct) DrawItem(st, item.alpha, item.blend, null, item.settled, item.ev, item.t, item.depth) else item, drawn, pad)
+    }
+
+    /**
+     * [item] drawn into the depth picture [dc] alone, without the effects that do not write there ([DepthOut.without]). Of a group
+     * whose effects are all like that, each member with its own depth, as if they were not drawn together.
+     */
+    private fun onlyDepth(dc: Canvas, ev0: SceneEval, item: DrawItem, t0: Float, gpu: Boolean) {
+        val ev = item.ev ?: ev0; val t = item.t ?: t0
+        val st = DepthOut.without(item.st.el)?.let(item.st::drawnAs) ?: item.st
+        val g = item.group
+        if (g == null) { layerOf(ev, item, st, t, gpu, false)?.let { (it, drawn, pad) -> putDepth(dc, it, drawn, pad) }; return }
+        if (st.el.mods.none { it.on }) {
+            val n = dc.save()
+            item.view?.let { dc.concat(it) }
+            g.items.forEach { onlyDepth(dc, ev, it, t, gpu) }
+            dc.restoreToCount(n)
+            return
+        }
+        val p = DrawItem(st, item.alpha, item.blend, item.view, item.settled, item.ev, item.t, item.depth, g, item.room)
+        val (drawn, pad) = drawGroup(ev, p, t, gpu)
+        putDepth(dc, p, drawn, pad)
+    }
+
+    /** [item]'s layer [drawn] filled with its depth, into the depth picture [dc]. */
+    private fun putDepth(dc: Canvas, item: DrawItem, drawn: Layer, drawnPad: Float) {
+        val st = item.st; val s = size.toFloat()
+        depthPaint.alpha = item.alpha
+        depthPaint.colorFilter = android.graphics.PorterDuffColorFilter(DepthPicture.gray(item.depth), PorterDuff.Mode.SRC_IN)
+        item.view?.let { dc.save(); dc.concat(it) }
+        drawn.draw(dc, st.wrapX - drawnPad, -drawnPad, depthPaint)
+        if (st.wrapX != 0f) drawn.draw(dc, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, depthPaint)
+        if (item.view != null) dc.restore()
     }
 
     /** What [item]'s Depth output nodes draw, into the depth picture [dc] over the element's own depth. */
@@ -2659,17 +2704,10 @@ class FrameRenderer(
     }
 
     /** [item]'s finished layer [drawn] (with [drawnPad] room) put into [oc]. */
-    private fun drawItem(oc: Canvas, ev: SceneEval, item: DrawItem, drawn: Layer, drawnPad: Float, t: Float, gpu: Boolean) {
+    private fun drawItem(oc: Canvas, ev: SceneEval, item: DrawItem, drawn: Layer, drawnPad: Float, t: Float, gpu: Boolean, deep: Boolean = true) {
         val st = item.st
         val s = size.toFloat()
-        depthInto?.let { dc ->
-            depthPaint.alpha = item.alpha
-            depthPaint.colorFilter = android.graphics.PorterDuffColorFilter(DepthPicture.gray(item.depth), PorterDuff.Mode.SRC_IN)
-            item.view?.let { dc.save(); dc.concat(it) }
-            drawn.draw(dc, st.wrapX - drawnPad, -drawnPad, depthPaint)
-            if (st.wrapX != 0f) drawn.draw(dc, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, depthPaint)
-            if (item.view != null) dc.restore()
-        }
+        if (deep) depthInto?.let { putDepth(it, item, drawn, drawnPad) }
         val screen = screenMods(st.el)
         if (screen.isNotEmpty()) { drawOnScreen(oc, ev, item, drawn, drawnPad, screen, t, gpu); return }
         layerPaint.alpha = item.alpha
@@ -2682,8 +2720,11 @@ class FrameRenderer(
             if (!m.clip) { lensPaint.alpha = item.alpha; oc.drawRect(-drawnPad, -drawnPad, s + drawnPad, s + drawnPad, lensPaint) }
             layerPaint.blendMode = android.graphics.BlendMode.PLUS
         }
-        drawn.draw(oc, st.wrapX - drawnPad, -drawnPad, layerPaint)
-        if (st.wrapX != 0f) drawn.draw(oc, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, layerPaint)
+        fun put(p: Paint) {
+            drawn.draw(oc, st.wrapX - drawnPad, -drawnPad, p)
+            if (st.wrapX != 0f) drawn.draw(oc, st.wrapX - sign(st.wrapX) * s - drawnPad, -drawnPad, p)
+        }
+        if (MultiplyAdd.on(item.blend)) MultiplyAdd.draw(layerPaint) { put(it) } else put(layerPaint)
         if (through) oc.restore()
     }
 
@@ -2776,7 +2817,7 @@ class FrameRenderer(
         com.subspace.stickerlab.data.ElementBlend.MULTIPLY -> android.graphics.BlendMode.MULTIPLY
         com.subspace.stickerlab.data.ElementBlend.SCREEN -> android.graphics.BlendMode.SCREEN
         com.subspace.stickerlab.data.ElementBlend.OVERLAY -> android.graphics.BlendMode.OVERLAY
-        com.subspace.stickerlab.data.ElementBlend.ADD -> android.graphics.BlendMode.PLUS
+        com.subspace.stickerlab.data.ElementBlend.ADD, com.subspace.stickerlab.data.ElementBlend.MULTIPLY_ADD -> android.graphics.BlendMode.PLUS
         com.subspace.stickerlab.data.ElementBlend.SOFT_LIGHT -> android.graphics.BlendMode.SOFT_LIGHT
         com.subspace.stickerlab.data.ElementBlend.DARKEN -> android.graphics.BlendMode.DARKEN
         com.subspace.stickerlab.data.ElementBlend.LIGHTEN -> android.graphics.BlendMode.LIGHTEN
@@ -3109,6 +3150,7 @@ class FrameRenderer(
         ctx.drawOther = { id, c -> drawShapeOf(ev, id, el.id, c, o) }
         ctx.otherBox = { id -> shapeBox(ev, id, el.id, o) }
         ctx.movers = { react, chosen -> moversOf(ev, el.id, react, chosen) }
+        ctx.walls = { wallsFor(ev, el) }
         ctx.moments = { of, chosen -> momentsOf(ev, el.id, of, chosen) }
         // what the camera sees of the layer, for the key of effects that look at it
         fun seen(mods: List<com.subspace.stickerlab.data.Effect>): String =
@@ -3474,14 +3516,23 @@ class FrameRenderer(
     }
 
     private fun moversOf(ev: SceneEval, reader: String, react: Int, chosen: String?): Movers? = Movers.cached(ev.base, "$reader|$react|$chosen|${(ev.source as? ImageCache)?.generation}") {
-        val ids = Movers.elements(ev.base, reader, react, chosen).map { it.id }
+        val ids = Movers.elements(ev.base, reader, react % Movers.STILL, chosen).map { it.id }
         val s = size.toFloat()
         val evs = (0 until Mover.POSES).map { val tt = it / Mover.POSES.toFloat(); if (tt == ev.t) ev else SceneEval(ev.base, tt, size, ev.source, ev, ev.warped) }
         Movers.of(ids.mapNotNull { id ->
             val pic = evs[0].state(id)?.picture ?: return@mapNotNull null
             val poses = evs.map { e -> e.state(id)?.let { st -> val b = st.picture?.bitmap ?: return@let null; st.content?.let { Mover.pose(it, b.width, b.height, s) } } ?: return@mapNotNull null }
             Mover(poses.toTypedArray(), Movers.mask(pic.bitmap))
-        }.filter { it.moves }.sortedByDescending { it.room }.take(Movers.MOST))
+        }.filter { react >= Movers.STILL || it.moves }.sortedByDescending { it.room }.take(Movers.MOST))
+    }
+
+    /** The Colliders an effect of [el] that flows meets ([FlowWalls]), over the loop. */
+    private fun wallsFor(ev: SceneEval, el: Element): FlowWalls? {
+        val met = SceneFields.standing(ev.base, el).ifEmpty { return null }
+        return FlowWalls.cached(ev.base, el.id) {
+            val evs = (0 until Mover.POSES).map { val tt = it / Mover.POSES.toFloat(); if (tt == ev.t) ev else SceneEval(ev.base, tt, size, ev.source, ev, ev.warped) }
+            FlowWalls.of(met.mapNotNull { w -> (evs[0].doc.element(w.id) ?: w).collider to evs.map { it.state(w.id)?.world ?: return@mapNotNull null } }, ev.s)
+        }
     }
 
     /** The box around what [drawShapeOf] draws; null = nothing. */

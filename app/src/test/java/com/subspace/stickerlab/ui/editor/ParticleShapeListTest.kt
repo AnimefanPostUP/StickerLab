@@ -16,6 +16,11 @@ class ParticleShapeListTest : RealEditor() {
         root.draw(android.graphics.Canvas(b)); java.io.File(dir, name).outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    private fun type(t: String) {
+        val f = nodes().last { androidx.compose.ui.semantics.SemanticsActions.SetText in it.config }
+        f.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!(androidx.compose.ui.text.AnnotatedString(t)); idle(20)
+    }
+
     @Test fun shapesPutTogether() {
         open()
         var c = root.findViewById<android.view.View>(android.R.id.content).context
@@ -30,7 +35,7 @@ class ParticleShapeListTest : RealEditor() {
         // the menu opens for the new one; what is picked there is its shape, not the system's
         click("Add a shape"); idle(20)
         assertEquals(2, ParticleStack.of(el()).size); assertEquals(0, vm.shapeMenu.value)
-        click("Stars & gears"); idle(10); click("Star 4"); idle(10); shot("pshape-menu.png")
+        click("Search"); idle(10); type("star"); idle(10); click("Star 4"); idle(10); shot("pshape-menu.png")
         val star = com.subspace.stickerlab.data.ParticleSpecs.SHAPES.indexOf("Star 4")
         assertEquals(star, ParticleStack.of(el())[1].shape); assertEquals(3f, el().particle("shape"), 0f)
         vm.closeShapeMenu(); idle(30)

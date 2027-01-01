@@ -29,6 +29,8 @@ class Movers(val list: List<Mover>, val key: String) {
         const val ALL = 1; const val OWN = 2; const val OTHERS = 3
         /** Only [Effect.cutElement], or all in it: also one that is hidden or drawn later. */
         const val CHOSEN = 4
+        /** Added to it: elements that stand still count too (what flows goes around them). */
+        const val STILL = 16
         /** Elements looked at (the largest). */
         const val MOST = 8
 

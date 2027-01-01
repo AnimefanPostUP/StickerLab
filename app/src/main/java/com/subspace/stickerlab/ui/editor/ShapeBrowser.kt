@@ -86,7 +86,7 @@ internal fun ShapeBrowserPanel(
     HoverPanel(
         visible = ask != null, onClose = { browser.finish(true) }, onCancel = { browser.finish(false) }, modifier = modifier,
         height = height, onHeight = onHeight, edge = edge,
-        subHeader = { androidx.compose.foundation.layout.Column { LookSearch(page); LookCategories(page) } }, onSwipe = { page.next(it) }, pageAt = page.at, scroll = page.scroll,
+        subHeader = { androidx.compose.foundation.layout.Column { LookSearch(page); LookCategories(page) } }, onSwipe = { page.next(it) }, pageAt = page.at, scroll = page.scroll, side = { PickerStrip(page.nav) },
         header = {
             if (appPrefs != null) AddMenuGrip(last?.title.orEmpty(), appPrefs, Modifier.weight(1f))
             else Text(last?.title.orEmpty(), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

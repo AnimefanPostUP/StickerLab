@@ -54,13 +54,13 @@ fun GenReg.distortFx() {
     val D = EffectGroup.DISTORT
     fx(
         EffectType.PINCH_PULSE, "Pinch / bulge pulse", D, "Bulges out and pinches in around the anchor (− = pinch first).",
-        listOf(f("amount", "Bulge (− pinch)", -1f, 1f, 0.5f, TrackHint.WIDTH), f("radius", "Radius", 0.1f, 1.5f, 0.8f, TrackHint.WIDTH), speed("Pulses", 0, 8, 2), ch("shape", "Shape", 0, *SHAPE_METRICS)),
+        listOf(f("amount", "Bulge (− pinch)", -1f, 1f, 0.5f, TrackHint.WIDTH), f("radius", "Radius", 0.1f, 1.5f, 0.8f, TrackHint.WIDTH), speed("Pulses", 0, 8, 2), ch("shape", "Shape", 0, *SHAPE_METRICS), f("swirl", "Swirls with it", -1f, 1f, 0f, TrackHint.ANGLE)),
         warp {
             val rr = max(2f, p("radius") * rad); val k = amt * (if (sp == 0) 1f else sin(TAU * sp * t)) * 0.85f
-            val shape = i("shape")
+            val shape = i("shape"); val swirl = p("swirl") * 3f * k
             if (abs(k) < 0.01f) null else WarpFn { x, y, o ->
                 val dx = x - cx; val dy = y - cy; val r = shapeLen(dx, dy, shape)
-                if (r < rr && r > 0.01f) { val sr = rr * (r / rr).pow(1f + k); o[0] = cx + dx * sr / r; o[1] = cy + dy * sr / r }
+                if (r < rr && r > 0.01f) { val sr = rr * (r / rr).pow(1f + k); val th = swirl * (1f - r / rr) * (1f - r / rr); val ca = cos(th); val sa = sin(th); o[0] = cx + (dx * ca - dy * sa) * sr / r; o[1] = cy + (dx * sa + dy * ca) * sr / r }
             }
         },
         anchor = "Center", clip = false,
@@ -140,15 +140,16 @@ fun GenReg.distortFx() {
     )
     fx(
         EffectType.TAFFY, "Taffy stretch", D, "Pulled apart sideways like taffy, thinning in the middle.",
-        listOf(amount(def = 0.5f), speed("Pulls", 1, 8, 1), ang("angle", "Pull direction", 0f), f("neck", "Thin part", 0.1f, 1f, 0.35f, TrackHint.WIDTH)),
+        listOf(amount(def = 0.5f), speed("Pulls", 1, 8, 1), ang("angle", "Pull direction", 0f), f("neck", "Thin part", 0.1f, 1f, 0.35f, TrackHint.WIDTH), f("wave", "Wobbles", 0f, 1f, 0f)),
         warp {
             val k = amt * pulse(); val s = 1f + k * 0.6f
             val ar = Math.toRadians(p("angle").toDouble()); val ca = cos(ar).toFloat(); val sa = sin(ar).toFloat()
             val hw = ((abs(ca) * bounds.width() + abs(sa) * bounds.height()) * p("neck")).coerceAtLeast(1f)
+            val wave = p("wave") * 0.12f * u
             WarpFn { x, y, o ->
                 val dx = x - cx; val dy = y - cy
                 val along = dx * ca + dy * sa; val across = dy * ca - dx * sa
-                val na = along / s; val nb = across * (1f + k * 0.6f * exp(-(along / hw).let { it * it }))
+                val na = along / s; val nb = across * (1f + k * 0.6f * exp(-(along / hw).let { it * it })) + wave * sin(TAU * (0.4f * along / hw - sp * t))
                 o[0] = cx + na * ca - nb * sa; o[1] = cy + na * sa + nb * ca
             }
         },
@@ -218,15 +219,15 @@ fun GenReg.distortFx() {
     )
     fx(
         EffectType.FUNHOUSE, "Funhouse mirror", D, "A curved mirror: stretched tall at one end, squat at the other, swapping back and forth.",
-        listOf(amount(def = 0.5f), speed("Swaps", 0, 8, 1), ch("dir", "Curve runs", 0, "Top to bottom", "Side to side")),
+        listOf(amount(def = 0.5f), speed("Swaps", 0, 8, 1), ch("dir", "Curve runs", 0, "Top to bottom", "Side to side"), n("bumps", "Bumps in the glass", 0, 5, 0, TrackHint.PLAIN)),
         warp {
             val side = i("dir") == 1
             val from = if (side) bounds.left else bounds.top; val len = (if (side) bounds.width() else bounds.height()).coerceAtLeast(1f)
             val k = if (sp == 0) 1f else sin(TAU * sp * t)
-            val g = 1f + amt * 0.8f * k
+            val g = 1f + amt * 0.8f * k; val bumps = i("bumps")
             WarpFn { x, y, o ->
                 val rel = ((if (side) x else y) - from) / len
-                val sc = 1f + amt * 0.6f * (0.5f - rel.coerceIn(0f, 1f)) * k
+                val sc = 1f + amt * 0.6f * (0.5f - rel.coerceIn(0f, 1f)) * k + (if (bumps == 0) 0f else amt * 0.4f * sin(TAU * (bumps * rel - sp * t)))
                 val along = if (rel in 0f..1f) from + len * rel.pow(max(0.2f, g)) else if (side) x else y
                 if (side) { o[1] = cy + (y - cy) / sc; o[0] = along } else { o[0] = cx + (x - cx) / sc; o[1] = along }
             }
@@ -235,18 +236,18 @@ fun GenReg.distortFx() {
     )
     fx(
         EffectType.SPHERE_SPIN, "Sphere spin", D, "Wrapped around a ball that turns.",
-        listOf(size("Ball size", 0.5f), speed("Turns", -4, 4, 1), amount("Shading", 0.5f), ang("tilt", "Axis tilt", 0f)),
+        listOf(size("Ball size", 0.5f), speed("Turns", -4, 4, 1), amount("Shading", 0.5f), ang("tilt", "Axis tilt", 0f), n("wraps", "Pictures around it", 1, 4, 1, TrackHint.PLAIN), f("wobble", "Axis wobbles", 0f, 60f, 0f, TrackHint.ANGLE, "%.0f°")),
         warp {
             val rr = min(bounds.width(), bounds.height()) * 0.5f * (0.6f + p("size") * 0.8f)
-            val ar = Math.toRadians(p("tilt").toDouble()); val ca = cos(ar).toFloat(); val sa = sin(ar).toFloat()
+            val wr = i("wraps").toFloat(); val ar = Math.toRadians(tiltNow().toDouble()); val ca = cos(ar).toFloat(); val sa = sin(ar).toFloat()
             WarpFn { x, y, o ->
                 val ox = x - cx; val oy = y - cy
                 // the offset seen along the tilted axis (the light stays where it is)
                 val dx = ox * ca + oy * sa; val dy = oy * ca - ox * sa; val r2 = ox * ox + oy * oy
                 if (r2 >= rr * rr) { o[2] = 0f; return@WarpFn }
                 val zz = sqrt(rr * rr - r2)
-                val lon = frontAngle(atan2(dx, zz) + TAU * sp * t)
-                val lat = asin((dy / rr).coerceIn(-1f, 1f))
+                val lon = (atan2(dx, zz) + TAU * sp * t).let { frontAngle(it * wr) }
+                val lat = asin((dy / rr).coerceIn(-1f, 1f)).let { if (wr > 1f) frontAngle(it * wr) else it }
                 val qx = rr * lon / (PIF / 2f); val qy = rr * lat / (PIF / 2f)
                 o[0] = cx + qx * ca - qy * sa; o[1] = cy + qx * sa + qy * ca
                 o[3] = -(1f - zz / rr) * 0.6f * amt + (if (ox + oy < -rr * 0.6f && r2 > rr * rr * 0.2f) 0.15f * amt else 0f)
@@ -256,14 +257,17 @@ fun GenReg.distortFx() {
     )
     fx(
         EffectType.CYLINDER_SPIN, "Cylinder spin", D, "Wrapped around an upright drum that turns.",
-        listOf(size("Drum width", 0.5f), speed("Turns", -4, 4, 1), amount("Shading", 0.5f), ch("axis", "Drum", 0, "Upright", "Lying")),
+        listOf(size("Drum width", 0.5f), speed("Turns", -4, 4, 1), amount("Shading", 0.5f), ch("axis", "Drum", 0, "Upright", "Lying"), n("wraps", "Pictures around it", 1, 4, 1, TrackHint.PLAIN), f("bow", "Bowed edges", -1f, 1f, 0f)),
         warp {
             val lying = i("axis") == 1
             val rr = (if (lying) bounds.height() else bounds.width()) * 0.5f * (0.7f + p("size") * 0.6f)
+            val wr = i("wraps").toFloat(); val bow = p("bow") * 0.4f * rr
             WarpFn { x, y, o ->
                 val dx = if (lying) y - cy else x - cx
                 if (abs(dx) >= rr) { o[2] = 0f; return@WarpFn }
-                val th = frontAngle(asin(dx / rr) + TAU * sp * t)
+                val th = frontAngle((asin(dx / rr) + TAU * sp * t) * wr)
+                // seen from above or below: the rows curve round the drum
+                if (bow != 0f) { val by = bow * (1f - cos(asin(dx / rr))); if (lying) o[0] = x + by else o[1] = y + by }
                 if (lying) o[1] = cy + rr * th / (PIF / 2f) else o[0] = cx + rr * th / (PIF / 2f)
                 o[3] = -(1f - cos(asin(dx / rr))) * 0.6f * amt
             }
@@ -428,11 +432,11 @@ fun GenReg.distortFx() {
     )
     fx(
         EffectType.CRACKED_GLASS, "Cracked glass", D, "Seen through cracked glass: shards slightly out of line.",
-        listOf(size("Shard size", 0.4f), amount(def = 0.5f), speed("Wobbles", 0, 8, 0), seed(), f("edges", "Crack lines", -1f, 1f, 0.5f)),
+        listOf(size("Shard size", 0.4f), amount(def = 0.5f), speed("Wobbles", 0, 8, 0), seed(), f("edges", "Crack lines", -1f, 1f, 0.5f), ch("pattern", "Cracks", 0, "Shards", "Struck in the middle", "Square panes")),
         warp {
-            val s = (0.05f + p("size") * 0.3f) * u; val line = p("edges")
+            val s = (0.05f + p("size") * 0.3f) * u; val line = p("edges"); val pattern = i("pattern"); val cv = FloatArray(3)
             WarpFn { x, y, o ->
-                val v = vor(x, y, s)
+                val v = if (pattern == 0) vor(x, y, s) else cracks(pattern, x, y, s, cv)
                 val id = (v[2] * 1e6f).toInt(); val edge = v[1]
                 val wob = if (sp == 0) 1f else 0.6f + 0.4f * sin(TAU * (sp * t + v[2]))
                 val k = amt * 0.025f * u * wob
@@ -440,16 +444,20 @@ fun GenReg.distortFx() {
                 o[3] = (hash(id, 3) - 0.5f) * 0.2f * amt + (if (edge < 0.025f) line * amt else 0f)
             }
         },
-        clip = false,
+        anchor = "Struck at", clip = false,
     )
     fx(
         EffectType.LINE_BOIL, "Line boil", D, "Hand-drawn jitter: the picture wiggles a little on every drawing.",
-        listOf(amount(def = 0.5f), size("Wiggle size", 0.3f), speed("Drawings / loop", 1, 24, 8), ch("axis", "Wiggles", 0, "All ways", "Sideways", "Up and down"), n("seed", "Seed", 0, 99, 0, TrackHint.PLAIN)),
+        listOf(amount(def = 0.5f), size("Wiggle size", 0.3f), speed("Drawings / loop", 1, 24, 8), ch("axis", "Wiggles", 0, "All ways", "Sideways", "Up and down"), n("seed", "Seed", 0, 99, 0, TrackHint.PLAIN), f("rough", "Rough lines", 0f, 1f, 0f)),
         warp {
-            val sc = (0.01f + p("size") * 0.06f) * u; val a0 = amt * 0.006f * u; val st = step(n); val axis = i("axis")
+            val sc = (0.01f + p("size") * 0.06f) * u; val a0 = amt * 0.006f * u; val st = step(n); val axis = i("axis"); val rough = p("rough") * a0
             WarpFn { x, y, o ->
                 if (axis != 2) o[0] = x + a0 * (noise(x / sc, y / sc, st * 31) - 0.5f) * 2f
                 if (axis != 1) o[1] = y + a0 * (noise(x / sc, y / sc, st * 31 + 7) - 0.5f) * 2f
+                if (rough > 0f) {
+                    if (axis != 2) o[0] += rough * (noise(x * 4f / sc, y * 4f / sc, st * 31 + 11) - 0.5f) * 2f
+                    if (axis != 1) o[1] += rough * (noise(x * 4f / sc, y * 4f / sc, st * 31 + 17) - 0.5f) * 2f
+                }
             }
         },
         clip = false,
@@ -520,15 +528,15 @@ fun GenReg.distortFx() {
     )
     fx(
         EffectType.V_ROLL, "Vertical roll", D, "The picture rolls through like a TV losing its vertical hold.",
-        listOf(f("amount", "Black bar", 0f, 1f, 0.4f, TrackHint.HEIGHT), speed("Rolls", -4, 4, 1), ch("dir", "Rolls", 0, "Up and down", "Sideways")),
+        listOf(f("amount", "Black bar", 0f, 1f, 0.4f, TrackHint.HEIGHT), speed("Rolls", -4, 4, 1), ch("dir", "Rolls", 0, "Up and down", "Sideways"), n("copies", "Pictures at once", 1, 4, 1, TrackHint.PLAIN)),
         warp {
             val side = i("dir") == 1
             val from = if (side) bounds.left else bounds.top; val to = if (side) bounds.right else bounds.bottom
-            val len = (if (side) bounds.width() else bounds.height()).coerceAtLeast(1f); val bar = amt * 0.06f
+            val len = (if (side) bounds.width() else bounds.height()).coerceAtLeast(1f); val bar = amt * 0.06f; val many = i("copies")
             WarpFn { x, y, o ->
                 val a = if (side) x else y
                 if (a < from || a > to) return@WarpFn
-                val q = fr((a - from) / len + sp * t)
+                val q = fr((a - from) / len * many + sp * t)
                 if (side) o[0] = from + q * len else o[1] = from + q * len
                 if (q < bar || q > 1f - bar * 0.3f) o[3] = -1f
             }
@@ -549,6 +557,27 @@ fun Gx.magnifierAt(path: Int): Pair<Float, Float> {
     }
 }
 
+/** The shard at ([x], [y]) of glass struck at the center (1) or of square panes (2), shards [s] large, as [vor] gives it: into [v]. */
+fun Gx.cracks(pattern: Int, x: Float, y: Float, s: Float, v: FloatArray): FloatArray {
+    if (pattern == 2) {
+        val gx = x / s; val gy = y / s; val ix = floor(gx); val iy = floor(gy); val fx = gx - ix; val fy = gy - iy
+        v[1] = min(min(fx, 1f - fx), min(fy, 1f - fy)); v[2] = hash(ix.toInt(), iy.toInt(), 9)
+        return v
+    }
+    val dx = x - cx; val dy = y - cy; val r = sqrt(dx * dx + dy * dy)
+    val a = (atan2(dy, dx) / TAU + 0.5f) * 13f; val ia = min(12f, floor(a)); val fa = a - ia
+    val q = 1.6f * kotlin.math.ln(1f + r / s) + 0.9f * hash(ia.toInt(), 5, 3); val iq = floor(q); val fq = q - iq
+    v[1] = min(min(fa, 1f - fa) * TAU / 13f * r / s, min(fq, 1f - fq) * (1f + r / s) / 1.6f)
+    v[2] = hash(ia.toInt(), iq.toInt(), 9)
+    return v
+}
+
+/** How far the spinning ball leans now, in degrees. */
+fun Gx.tiltNow(): Float = p("tilt") + p("wobble") * sin(TAU * max(1, abs(sp)) * t)
+
+/** Dolly zoom: how far the edges are in (−) or out now. */
+fun Gx.dollyNow(): Float = amt * 0.5f * when (i("way")) { 1 -> -pulse(); 2 -> pulse(); else -> sin(TAU * sp * t) }
+
 /** Draws the layer moved by [m] (camera moves). */
 private fun Gx.moved(c: Canvas, p: Paint, m: Matrix, alpha: Float = 1f) {
     p.reset(); p.isFilterBitmap = true; p.isAntiAlias = true
@@ -561,18 +590,18 @@ fun GenReg.cameraFx() {
     val K = EffectGroup.CAMERA
     fx(
         EffectType.HANDHELD, "Handheld", K, "The gentle drift and sway of a camera held by hand.",
-        listOf(amount(def = 0.5f), speed("Detail", 1, 4, 1), f("roll", "Roll", 0f, 8f, 1f, TrackHint.PLAIN, "×%.2f"), f("zoom", "Zoom drift", 0f, 1f, 0f)),
+        listOf(amount(def = 0.5f), speed("Detail", 1, 4, 1), f("roll", "Roll", 0f, 8f, 1f, TrackHint.PLAIN, "×%.2f"), f("zoom", "Zoom drift", 0f, 1f, 0f), f("nerves", "Nervous twitches", 0f, 1f, 0f), f("breath", "Breathing", 0f, 1f, 0f, TrackHint.HEIGHT)),
         // the same move the camera's view folds in (CameraMoves)
         draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Turn center", clip = false,
     )
     fx(
         EffectType.DOLLY_ZOOM, "Dolly zoom", K, "The vertigo shot: the middle stays, the edges rush in and out.",
-        listOf(amount(def = 0.5f), speed("Zooms", 1, 4, 1), f("falloff", "Middle kept", 0.5f, 4f, 1.5f, TrackHint.WIDTH)),
+        listOf(amount(def = 0.5f), speed("Zooms", 1, 4, 1), f("falloff", "Middle kept", 0.5f, 4f, 1.5f, TrackHint.WIDTH), ch("way", "Edges rush", 0, "In and out", "Only in", "Only out"), warpShape()),
         warp {
-            val k = amt * 0.5f * sin(TAU * sp * t); val keep = p("falloff")
+            val k = dollyNow(); val keep = p("falloff"); val shape = i("shape")
             WarpFn { x, y, o ->
-                val dx = x - cx; val dy = y - cy; val r = sqrt(dx * dx + dy * dy)
+                val dx = x - cx; val dy = y - cy; val r = shapeLen(dx, dy, shape)
                 val s = 1f + k * (r / rad).pow(keep)
                 o[0] = cx + dx / s; o[1] = cy + dy / s
             }
@@ -581,19 +610,22 @@ fun GenReg.cameraFx() {
     )
     fx(
         EffectType.WHIP_PAN, "Whip pan", K, "A fast blurred swish out of the frame and back in from the other side.",
-        listOf(amount("Distance", 0.6f), ang("angle", "Direction", 0f), speed("Whips", 1, 4, 1), f("hold", "Still time", 0f, 0.9f, 0.6f, TrackHint.WIDTH), f("blur", "Motion blur", 0f, 3f, 1f, TrackHint.SOFTNESS)),
+        listOf(amount("Distance", 0.6f), ang("angle", "Direction", 0f), speed("Whips", 1, 4, 1), f("hold", "Still time", 0f, 0.9f, 0.6f, TrackHint.WIDTH), f("blur", "Motion blur", 0f, 3f, 1f, TrackHint.SOFTNESS), ch("back", "Comes back", 0, "From the other side", "The way it went"), f("spin", "Turns with it", -180f, 180f, 0f, TrackHint.ANGLE, "%.0f°"), f("zoom", "Smaller on the way", -1f, 1f, 0f)),
         draw { c, p ->
             val q = fr(n * t); val hd = p("hold").coerceIn(0f, 0.9f)
             val a = Math.toRadians(p("angle").toDouble()); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
-            val dist = amt * 1.5f * u
-            fun off(v: Float): Float { if (v < hd) return 0f; val k = (v - hd) / (1f - hd); return if (k < 0.5f) sm(0f, 0.5f, k) else sm(0.5f, 1f, k) - 1f }
+            val dist = amt * 1.5f * u; val same = i("back") == 1; val spin = p("spin"); val zoom = p("zoom")
+            fun off(v: Float): Float { if (v < hd) return 0f; val k = (v - hd) / (1f - hd); return if (k < 0.5f) sm(0f, 0.5f, k) else (sm(0.5f, 1f, k) - 1f) * (if (same) -1f else 1f) }
             val o0 = off(q)
             val moving = q >= hd
             if (!moving) { moved(c, p, Matrix()); return@draw true }
             val copies = 8
             for (k in 0 until copies) {
                 val oo = off((q - k * 0.006f * p("blur")).coerceAtLeast(0f)).let { if (abs(it - o0) > 0.5f) o0 else it }
-                val m = Matrix(); m.postTranslate(ca * dist * oo, sa * dist * oo)
+                val m = Matrix()
+                if (spin != 0f) m.postRotate(spin * oo, cx, cy)
+                if (zoom != 0f) { val z = 1f - 0.8f * zoom * abs(oo); m.postScale(z, z, cx, cy) }
+                m.postTranslate(ca * dist * oo, sa * dist * oo)
                 moved(c, p, m, 1.6f / copies)
             }
             true
@@ -611,7 +643,7 @@ fun GenReg.cameraFx() {
     fx(
         EffectType.BARREL_ROLL, "Barrel roll", K, "A full roll of the camera with a little dip, then a rest.",
         listOf(amount("Dip", 0.4f), speed("Rolls (±)", -4, 4, 1), f("hold", "Rest", 0f, 0.9f, 0.4f, TrackHint.WIDTH),
-            n("turns", "Turns per roll", 1, 4, 1), f("swerve", "Swerve", -1f, 1f, 0f)),
+            n("turns", "Turns per roll", 1, 4, 1), f("swerve", "Swerve", -1f, 1f, 0f), ch("way", "On the way", 0, "Smaller", "Bigger")),
         // the same move the camera's view folds in (CameraMoves)
         draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Turn center", clip = false,
@@ -619,7 +651,7 @@ fun GenReg.cameraFx() {
     fx(
         EffectType.SURVEILLANCE_PAN, "Surveillance pan", K, "Pans slowly side to side, pausing at each end like a security camera.",
         listOf(amount("Pan", 0.5f), speed("Pans", 1, 4, 1), f("hold", "Pause", 0f, 0.8f, 0.3f, TrackHint.WIDTH),
-            ang("angle", "Direction", 0f), f("lean", "Lean at the ends", -30f, 30f, 0f, TrackHint.ANGLE, "%.0f°")),
+            ang("angle", "Direction", 0f), f("lean", "Lean at the ends", -30f, 30f, 0f, TrackHint.ANGLE, "%.0f°"), f("near", "Closer at the ends", 0f, 1f, 0f), n("steps", "In jerks (0 = smooth)", 0, 12, 0, TrackHint.PLAIN)),
         // the same move the camera's view folds in (CameraMoves)
         draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         clip = false,
@@ -627,7 +659,7 @@ fun GenReg.cameraFx() {
     fx(
         EffectType.DUTCH_SWING, "Dutch tilt swing", K, "The camera tilts one way and the other.",
         listOf(f("amount", "Tilt", 0f, 30f, 12f, TrackHint.ANGLE, "%.0f°"), speed("Swings", 1, 8, 1),
-            f("lean", "Leans to", -45f, 45f, 0f, TrackHint.ANGLE, "%.0f°"), f("hold", "Pause at the ends", 0f, 0.9f, 0f, TrackHint.WIDTH), f("zoom", "Zoom in", 0f, 1f, 0f)),
+            f("lean", "Leans to", -45f, 45f, 0f, TrackHint.ANGLE, "%.0f°"), f("hold", "Pause at the ends", 0f, 0.9f, 0f, TrackHint.WIDTH), f("zoom", "Zoom in", 0f, 1f, 0f), f("aside", "Swings aside", -1f, 1f, 0f), f("near", "Closer at the ends", 0f, 1f, 0f)),
         // the same move the camera's view folds in (CameraMoves)
         draw { c, p -> moved(c, p, CameraMoves.matrix(m, t, cx, cy, u)!!); true },
         anchor = "Turn center", clip = false,
@@ -641,14 +673,14 @@ fun GenReg.cameraFx() {
     )
     fx(
         EffectType.STUTTER, "Stutter (low fps)", K, "Plays the element's motion in a few choppy poses (draws the bare element: effects above this one are left out).",
-        listOf(n("speed", "Poses / loop", 2, 24, 6, TrackHint.SPEED), ch("order", "Plays", 0, "Forward", "Backward"), n("ghosts", "Ghosts of poses before", 0, 4, 0, TrackHint.PLAIN)),
+        listOf(n("speed", "Poses / loop", 2, 24, 6, TrackHint.SPEED), ch("order", "Plays", 0, "Forward", "Backward", "Back and forth", "Random"), n("ghosts", "Ghosts of poses before", 0, 4, 0, TrackHint.PLAIN)),
         draw { c, p ->
             val db = ctx.drawBase ?: return@draw false
             val fps = n.coerceAtLeast(2)
-            val back = i("order") == 1; val now = floor(t * fps).toInt()
+            val order = i("order"); val now = floor(t * fps).toInt()
             // the pose of [k] steps ago
             fun pose(k: Int, a: Float) {
-                val s = Math.floorMod(now - k, fps); val at = if (back) fps - 1 - s else s
+                val s = Math.floorMod(now - k, fps); val at = when (order) { 1 -> fps - 1 - s; 2 -> (fps - 1) - abs(2 * s - (fps - 1)); 3 -> (hash(s, 64) * fps).toInt().coerceAtMost(fps - 1); else -> s }
                 p.reset(); p.isFilterBitmap = true; p.isAntiAlias = true
                 if (a < 1f) p.alpha = (a * 255f).toInt()
                 db(at.toFloat() / fps, c, p)

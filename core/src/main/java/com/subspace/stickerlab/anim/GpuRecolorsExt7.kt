@@ -76,11 +76,8 @@ object GpuRecolorsExt7 {
     v = mix(v, float3(l), A.w * 0.3);
     v = v * (1.0 + A.w * 1.5 * flashC.rgb) + A.w * 0.35 * flashC.rgb;
     return float4(clamp(v, 0.0, 1.0), c.a);""", "uniform float4 flashC;\n") { g ->
-            val f0 = g.fr(g.t * g.n)
-            val mode = if (f0 < 0.08f) 1 else if (f0 < 0.16f) 2 else 0
-            val e = if (mode == 1) f0 / 0.08f else (f0 - 0.08f) / 0.08f
-            val fl = if (f0 >= 0.16f) g.amt * exp(-(f0 - 0.16f) * 14f) else 0f
-            f4("A", mode.toFloat(), e, g.p("blade"), fl)
+            val v = g.burstNow()
+            f4("A", v[0], v[1], g.p("blade"), v[2])
             f4("B", g.i("dir").toFloat())
             color4("flashC", g.col("flash"))
         },

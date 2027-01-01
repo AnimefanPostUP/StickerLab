@@ -573,7 +573,7 @@ internal fun ColumnScope.FxSettings(
     // Look at / Constrain have no cycles: nothing for a speed curve to shape
     val timingRows: @Composable ColumnScope.() -> Unit = {
         TimingRow(fx.timing) { onTiming(spec.name) }
-        TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, commit, Props.motion(el.id, spec.name, "offset"))
+        TimeOffsetRow(fx.offset, { v -> set(fx.copy(offset = v), true) }, commit, Props.motion(el.id, spec.name, "offset"), clipOf(fx))
     }
     val constrainRows: @Composable ColumnScope.() -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -590,8 +590,13 @@ internal fun ColumnScope.FxSettings(
     // time window, stop-motion, fade over the loop
     val gen = com.subspace.stickerlab.data.MoreMotionSpecs.GENERIC
     val timeWindow: @Composable ColumnScope.() -> Unit = {
-        InColumns(columns, gen.map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> { ParamControl(p, fx.v(p.key, p.default), { v -> set(fx.withP(p.key, v), true) }, commit, Props.motion(el.id, spec.name, p.key)) } })
-        Hint("Starts at / Ends at: the motion runs only in that part of the loop and rests outside it. Stop-motion holds each pose (choppy, hand-made look). Fade: the motion fades out toward the loop's ends.")
+        val boxes = com.subspace.stickerlab.ui.common.LocalBubbles.current
+        // start and end: two handles of one slider, which also shows what the other two do
+        if (boxes) MotionWindow(
+            fx, Props.motion(el.id, spec.name, "win0"), Props.motion(el.id, spec.name, "win1"), { a, b -> set(fx.withP("win0", a).withP("win1", b), true) }, commit,
+        )
+        InColumns(columns, gen.filter { !boxes || it.key != "win0" && it.key != "win1" }.map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> { ParamControl(p, fx.v(p.key, p.default), { v -> set(fx.withP(p.key, v), true) }, commit, Props.motion(el.id, spec.name, p.key)) } })
+        if (!boxes) Hint("Starts at / Ends at: the motion runs only in that part of the loop and rests outside it. Stop-motion holds each pose (choppy, hand-made look). Fade: the motion fades out toward the loop's ends.")
     }
     // how much of the motion's move / turn / scale is used
     val weights: @Composable ColumnScope.() -> Unit = {
@@ -634,16 +639,16 @@ internal fun ColumnScope.FxSettings(
         SettingBundles(
             "motab/${spec.name}",
             listOf(
-                SettingBundle("Settings", Icons.Filled.Tune, listOf(SettingPart("mbox/settings", "Settings", 0, sliders))),
+                SettingBundle("Settings", Icons.Filled.Tune, listOf(SettingPart("mbox/settings", "Settings", content = sliders))),
                 SettingBundle(
                     "Timing", Icons.Filled.Schedule,
-                    if (untimed) emptyList() else listOf(SettingPart("mbox/timing", "Timing", 0, timingRows), SettingPart("mbox/time", "Time window", 0, timeWindow)),
+                    if (untimed) emptyList() else listOf(SettingPart("mbox/timing", "Timing", tint = GROUP_MOTION, content = timingRows), SettingPart("mbox/time", "Time window", short = "Window", tint = GROUP_MOTION, content = timeWindow)),
                 ),
                 SettingBundle(
                     "$word · Mix", Icons.Filled.MyLocation,
                     listOf(
-                        SettingPart("mbox/pivot", word, 0) { pivotHints(); pivot(); if (constrain) constrainRows() },
-                        SettingPart("mbox/weights", "Applied", 0, weights),
+                        SettingPart("mbox/pivot", word, tint = GROUP_PLACE) { pivotHints(); pivot(); if (constrain) constrainRows() },
+                        SettingPart("mbox/weights", "Applied", content = weights),
                     ),
                 ),
             ),
@@ -1648,7 +1653,7 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
             "${o.size} × ${o.size} px export · ${doc.editorSize}px editor · ${framesText(o)} frames · %.2f s · %.1f fps".format(o.seconds, o.fps),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f).padding(start = 4.dp),
         )
-        com.subspace.stickerlab.ui.common.InfoButton("Timing: tap a value's name to lock it: changing one of the other two then changes the third.")
+        com.subspace.stickerlab.ui.common.InfoButton("Timing: tap a value's name to lock it, up to two of them. A locked one stays when you change another; the one that is not locked follows. With both others free, both change by the same share.")
     }
     Foldout("out/size", "Resolution", Icons.Filled.AspectRatio) {
     val exportSizeIdx = OUTPUT_SIZES.indexOf(o.size).takeIf { it >= 0 } ?: OUTPUT_SIZES.indexOf(512)
@@ -1667,16 +1672,22 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
     )
     }
     Foldout("out/timing", "Timing", Icons.Filled.Timer) {
-    // tap a label to lock that value: changing one of the other two then changes the third
+    // tap a label to lock that value: it stays when another one is changed. What the drag does counts from where it began (or many
+    // small steps would each be rounded)
+    val from = remember { arrayOfNulls<OutputSettings>(1) }
+    val time: (OutputSettings.() -> OutputSettings) -> Unit = { f ->
+        vm.update { d -> val o0 = from[0] ?: d.output.unfitted().also { from[0] = it }; d.copy(output = d.output.unfitted().timedAs(o0).f()) }
+    }
+    val timed = { from[0] = null; commit() }
     val frameRange = OutputSettings.MIN_FRAMES.toFloat()..o.maxFrames.toFloat()
     val frameTrack = remember(frameRange) { com.subspace.stickerlab.ui.common.timelineTrack(frameRange) }
-    val mark: (TimingLock) -> Unit = { l -> vm.edit { it.copy(output = it.output.locked(l)) } }
+    val mark: (TimingLock) -> Unit = { l -> vm.edit { it.copy(output = it.output.toggled(l)) } }
     CompactSlider(
         "Frames", o.ownFrames.toFloat(), frameRange, DEF_OUTPUT.frames.toFloat(),
-        { v -> set { withFrames(v.roundToInt()) } }, commit,
+        { v -> time { withFrames(v.roundToInt()) } }, timed,
         // (what the fit adds shows in brackets)
         valueText = { v -> v.roundToInt().let { n -> if (n == o.ownFrames) framesText(o) else "$n" } }, icon = Icons.Filled.Layers, track = frameTrack,
-        marked = o.lock == TimingLock.FRAMES, onMark = { mark(TimingLock.FRAMES) }, whole = true,
+        marked = TimingLock.FRAMES in o.held, enabled = !o.follows(TimingLock.FRAMES), onMark = { mark(TimingLock.FRAMES) }, whole = true,
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
@@ -1685,10 +1696,10 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
                 CompactSlider(
                     "Frame rate", o.freeFps.toFloat(), OutputSettings.MIN_FREE_FPS.toFloat()..OutputSettings.MAX_FREE_FPS.toFloat(),
                     60f,
-                    { v -> set { withFps(v.roundToInt()) } }, commit,
+                    { v -> time { withFps(v.roundToInt()) } }, timed,
                     icon = Icons.Filled.ShutterSpeed, track = FREE_FPS_TRACK,
                     valueText = { v -> "%d fps".format(v.roundToInt()) },
-                    marked = o.lock == TimingLock.RATE, onMark = { mark(TimingLock.RATE) }, whole = true,
+                    marked = TimingLock.RATE in o.held, enabled = !o.follows(TimingLock.RATE), onMark = { mark(TimingLock.RATE) }, whole = true,
                 )
             } else {
                 // faster (shorter delay) to the right: the slider runs over the delays, longest first
@@ -1696,10 +1707,10 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
                 CompactSlider(
                     "Frame rate", (OutputSettings.MAX_DELAY_CS - o.delayCs).toFloat(), 0f..(OutputSettings.MAX_DELAY_CS - OutputSettings.MIN_DELAY_CS).toFloat(),
                     (OutputSettings.MAX_DELAY_CS - DEF_OUTPUT.delayCs).toFloat(),
-                    { v -> set { withDelay(delayAt(v)) } }, commit,
+                    { v -> time { withDelay(delayAt(v)) } }, timed,
                     icon = Icons.Filled.ShutterSpeed, track = DELAY_TRACK,
                     valueText = { v -> fpsText(delayAt(v).coerceIn(OutputSettings.MIN_DELAY_CS, OutputSettings.MAX_DELAY_CS)) },
-                    marked = o.lock == TimingLock.RATE, onMark = { mark(TimingLock.RATE) },
+                    marked = TimingLock.RATE in o.held, enabled = !o.follows(TimingLock.RATE), onMark = { mark(TimingLock.RATE) },
                 )
             }
         }
@@ -1733,16 +1744,20 @@ fun OutputMenu(doc: AnimDoc, vm: EditorViewModel, onMatte: () -> Unit, onMakeDef
         icon = Icons.Filled.Layers, valueText = { v -> if (v.roundToInt() <= 1) "any" else "%d".format(v.roundToInt()) }, whole = true,
     )
     // in 0.05 s steps
-    val lengthShown = (if (o.lock == TimingLock.LENGTH) o.targetCs else o.actualCs) / 100f
+    val lengthShown = o.targetCs / 100f
     val maxLength = if (o.fpsUnlocked) MAX_FREE_LENGTH_S else MAX_LENGTH_S
     CompactSlider(
         "Length", lengthShown.coerceIn(MIN_LENGTH_S, maxLength), MIN_LENGTH_S..maxLength, DEF_OUTPUT.seconds,
-        { v -> set { withLength((v * 20f).roundToInt() * 5) } }, commit,
+        { v -> time { withLength((v * 20f).roundToInt() * 5) } }, timed,
         icon = Icons.Filled.Timer, track = LabTracks.Speed, kind = com.subspace.stickerlab.ui.common.SliderKind.TIME,
         valueText = { v -> "%.2f s".format(v) },
-        marked = o.lock == TimingLock.LENGTH, onMark = { mark(TimingLock.LENGTH) },
+        marked = TimingLock.LENGTH in o.held, enabled = !o.follows(TimingLock.LENGTH), onMark = { mark(TimingLock.LENGTH) },
     )
-    if (o.lock == TimingLock.LENGTH && o.actualCs != o.targetCs) {
+    TimingLock.entries.firstOrNull(o::follows)?.let { l ->
+        fun name(t: TimingLock) = when (t) { TimingLock.FRAMES -> "Frames"; TimingLock.RATE -> "Frame rate"; TimingLock.LENGTH -> "Length" }
+        Hint(name(l) + (if (l == TimingLock.FRAMES) " follow" else " follows") + " from the two locked ones. Tap the name of one to unlock it.")
+    }
+    if (o.actualCs != o.targetCs) {
         val rate = if (o.fpsUnlocked) "%d fps".format(o.freeFps) else fpsText(o.delayCs)
         val why = if (o.fpsUnlocked) "whole frames per second" else "GIF timing is in 1/100 s"
         Hint("Length set to %.2f s: %.2f s with %d frames at %s (%s).".format(o.targetCs / 100f, o.seconds, o.frames, rate, why))

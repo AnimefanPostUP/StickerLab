@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.LocalFlorist
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Cloud
@@ -38,7 +41,7 @@ import com.subspace.stickerlab.ui.common.HoverPanel
 import com.subspace.stickerlab.ui.common.MenuBar
 
 /**
- * The menu of new particle systems, or of what to turn the selected one into ([EditorViewModel.particleInto]) (as the add-effect and add-motion menus): each with a live preview, by category. A tap
+ * The menu of new particle systems, or of what to turn the selected one into ([EditorViewModel.particleInto]) (as the add-effect and add-motion menus): each with a live preview, on pages with sections. A tap
  * tries one in the scene (orange), a second tap or ✓ keeps it, ✕ takes it out again.
  */
 @Composable
@@ -46,7 +49,7 @@ internal fun ParticleAddPanel(
     vm: EditorViewModel, open: Boolean, columns: Int, onColumns: (Int) -> Unit,
     modifier: Modifier, height: Dp?, onHeight: ((Dp) -> Unit)?, edge: Modifier?,
 ) {
-    val cats = ParticlePresets.categories
+    val pages = ParticlePresets.pages
     val nav = remember { PickerNav() }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var all by rememberSaveable { mutableStateOf(true) }
@@ -73,7 +76,7 @@ internal fun ParticleAddPanel(
         scroll = nav.scroll,
         side = { PickerStrip(nav) },
         pageAt = if (query.isNotBlank()) null else if (all) 0 else page + 1,
-        onSwipe = { dir -> if (query.isBlank()) swipePage(cats.indices.toList(), page, all, dir).let { (a, p) -> all = a; page = p } },
+        onSwipe = { dir -> if (query.isBlank()) swipePage(pages.indices.toList(), page, all, dir).let { (a, p) -> all = a; page = p } },
         bars = true,
         subHeader = {
             if (search || query.isNotEmpty()) MenuBar {
@@ -84,7 +87,7 @@ internal fun ParticleAddPanel(
             PickerListHeader(
                 query.isNotBlank(), columns, onColumns, favorite = tried?.let { Favorites.particles(it) },
                 onFavorite = vm::toggleFavorite, onFavoritesFirst = vm::toggleFavoritesFirst, tabs = {},
-            ) { MenuPageBar(cats.map { it.first }, page, all, { all = true }) { all = false; page = it } }
+            ) { MenuPageBar(pages.map { it.first }, page, all, { all = true }) { all = false; page = it } }
         },
     ) {
         val previews by vm.particleThumbs.collectAsStateWithLifecycle()
@@ -95,7 +98,7 @@ internal fun ParticleAddPanel(
     }
 }
 
-/** The ready-made systems of category [page] (null = of all) or that match [query]; [tried] is marked. */
+/** The ready-made systems of [page] in its sections (null = of all pages) or that match [query]; [tried] is marked. */
 @Composable
 private fun ParticlePresetGrid(previews: Map<String, FrameStrip>, columns: Int, nav: PickerNav, tried: String?, page: Int?, query: String, onTap: (String) -> Unit) {
     var tick by remember { mutableIntStateOf(0) }
@@ -105,10 +108,10 @@ private fun ParticlePresetGrid(previews: Map<String, FrameStrip>, columns: Int, 
     val cats = ParticlePresets.categories
     val found = when {
         q.isNotEmpty() -> remember(q) { MenuIndex.particles.find(q).let { rank -> com.subspace.stickerlab.data.SearchWords.sort(cats) { c, n -> rank(c to n) }.first } }
-        page != null -> listOf(cats[page])
+        page != null -> ParticlePresets.pages[page].second
         else -> cats
     }
-    val favs = if (!marks.first) emptyList() else (if (q.isEmpty()) ParticlePresets.names else found.flatMap { it.second }).filter { Favorites.particles(it) in marks }
+    val favs = if (!marks.first) emptyList() else found.flatMap { it.second }.filter { Favorites.particles(it) in marks }
     val groups = (if (favs.isEmpty()) emptyList() else listOf(FAVORITES_TITLE to favs)) + Favorites.without(found, favs)
     SideEffect { nav.groups = groups.map { it.first to categoryIcon(it.first) } }
     if (groups.isEmpty()) Hint("Nothing called \"${query.trim()}\".")
@@ -130,12 +133,15 @@ private fun ParticlePresetGrid(previews: Map<String, FrameStrip>, columns: Int, 
 
 private fun categoryIcon(name: String): ImageVector = when (name) {
     FAVORITES_TITLE -> Icons.Filled.Star
-    "Weather" -> Icons.Filled.Cloud
-    "Nature" -> Icons.Filled.LocalFlorist
-    "Magic & light" -> Icons.Filled.AutoFixHigh
-    "Comic & memes" -> Icons.Filled.EmojiEmotions
-    "Fire & smoke" -> Icons.Filled.LocalFireDepartment
-    "Party & love" -> Icons.Filled.Celebration
-    "Debris & space" -> Icons.Filled.AutoAwesome
+    "Rain & snow", "Sky & wind" -> Icons.Filled.Cloud
+    "Leaves & flowers" -> Icons.Filled.LocalFlorist
+    "Animals & water" -> Icons.Filled.Pets
+    "Fire", "Smoke & steam" -> Icons.Filled.LocalFireDepartment
+    "Magic" -> Icons.Filled.AutoFixHigh
+    "Light & sparks", "Stars & space" -> Icons.Filled.AutoAwesome
+    "Party" -> Icons.Filled.Celebration
+    "Love" -> Icons.Filled.Favorite
+    "Money & sweets" -> Icons.Filled.Cake
+    "Comic & memes", "Spooky" -> Icons.Filled.EmojiEmotions
     else -> Icons.Filled.Grain
 }

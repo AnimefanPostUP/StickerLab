@@ -112,6 +112,8 @@ internal fun NodeColorPicker(n: GNode, ed: NodeEd, m: Effect, linked: Boolean) {
             else when (tab) {
                 0 -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxSize2()) {
                     NodeWheel(h, s, v, Modifier.size(96.dp), { hh, ss -> setHsv(hh, ss, if (v < 0.05f) 1f else v, true) }, ed.commit)
+                    // saturation alone, bottom (gray) to top (full)
+                    ChannelBar("S", s, listOf(Color(v, v, v), Color(android.graphics.Color.HSVToColor(floatArrayOf(h, 1f, v)))), vertical = true, modifier = Modifier.width(22.dp).fillMaxHeight(), onChange = { setHsv(h, it, if (v < 0.05f) 1f else v, true) }, onEnd = ed.commit)
                     // brightness, bottom (black) to top (full)
                     val top = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s, 1f)))
                     ChannelBar("V", v, listOf(Color.Black, top), vertical = true, modifier = Modifier.width(22.dp).fillMaxHeight(), onChange = { setHsv(h, s, it, true) }, onEnd = ed.commit)

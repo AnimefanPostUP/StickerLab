@@ -500,7 +500,7 @@ internal fun GenReg.batch13BFx() {
     fx(
         EffectType.EVIL_GRIN_AURA, "Evil grin aura", X,
         "A dark purple glow with sharp eyes flashes.",
-        listOf(amount(), speed("Flashes / loop", 1, 6, 2), f("face", "Face height", 0f, 1f, 0.2f), seed(),
+        listOf(amount(), speed("Flashes / loop", 1, 6, 2), f("face", "Face height", 0f, 1f, 0.2f).down(), seed(),
             ch("eye", "Eyes", 0, "Slanted", "Round", "Slit pupils"), ch("mouth", "Mouth", 0, "Teeth", "Thin smile", "None"), n("teeth", "Teeth", 2, 16, 7, TrackHint.PLAIN), f("flames", "Flames", 0f, 2.5f, 1f, TrackHint.HEIGHT, "×%.2f"),
         ),
         draw { c, p ->
@@ -666,7 +666,7 @@ internal fun GenReg.batch13BFx() {
         EffectType.BRAIN_FOG, "Brain fog", X,
         "Soft clouds swirl around the element, dimming it.",
         listOf(amount("Fog"), f("dim", "Dimming", 0f, 1f, 0.55f), speed("Swirls / loop", 1, 4, 1), seed(),
-            n("count", "Clouds", 1, 30, 11, TrackHint.PLAIN), f("height", "Height", 0f, 1f, 0.3f, TrackHint.HEIGHT), f("spread", "Spread", 0.4f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), n("swirls", "Little swirls", 0, 8, 3, TrackHint.PLAIN),
+            n("count", "Clouds", 1, 30, 11, TrackHint.PLAIN), f("height", "Height", 0f, 1f, 0.3f, TrackHint.HEIGHT).down(), f("spread", "Spread", 0.4f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), n("swirls", "Little swirls", 0, 8, 3, TrackHint.PLAIN),
         ),
         draw { c, p ->
             val x = bounds.centerX(); val y = bounds.top + bounds.height() * this.p("height")

@@ -158,6 +158,7 @@ enum class FxPage(val label: String, val tab: Int, val short: String = label) {
 enum class FxCat(val label: String, val page: FxPage) {
     // Effects › Color: colors that move, plain color changes, ready-made photo looks
     COLOR_SHIFT("Color shifts", FxPage.FX_COLOR),
+    GRADIENTS("Gradients", FxPage.FX_COLOR),
     COLOR("Adjust & recolor", FxPage.FX_COLOR),
     FILTER("Photo & film looks", FxPage.FX_COLOR),
     CAM_FILTER("Camera filters", FxPage.FX_COLOR),
@@ -201,6 +202,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     SPECIAL("Nodes, grabs & masks", FxPage.FX_SPECIAL),
     /** Worked out from one moment to the next ([com.subspace.stickerlab.anim.LoopSim]). */
     SIMULATION("Water, smoke & waves", FxPage.FX_FLUID),
+    SIM_FALLS("Waterfalls", FxPage.FX_FLUID),
 
     // Decals tab: things drawn on their own (props, marks, badges) that do not fill the frame
     DECAL_FACE("Face & eyes", FxPage.DC_WEAR),
@@ -217,6 +219,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     DECAL_SYMBOL("Symbols & icons", FxPage.DC_DOODLE),
 
     // Backgrounds tab: effects that fill the whole frame (the Background variations are on [BgPages])
+    GRADIENT_BGS("Gradients", FxPage.BG_BASICS),
     PATTERNS("Patterns & backdrops", FxPage.BG_BASICS),
     /** Put together from settings; the single drawings of the page ([BgPages]) are their variants. */
     PATTERN_MAKERS("Shape & line patterns", FxPage.BG_CUTE),
@@ -228,6 +231,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     SCENE_SMOKE("Smoke & fire", FxPage.BG_OVERLAYS),
     /** Worked out from one moment to the next, and moved by the elements ([com.subspace.stickerlab.anim.Movers]). */
     SCENE_SIM("Living water & smoke", FxPage.BG_FLUID),
+    SCENE_FALLS("Waterfalls", FxPage.BG_FLUID),
     SCENE_DEBRIS("Debris & objects", FxPage.BG_OVERLAYS),
 
     // Screen space tab ([ScreenSpace]): on the screen, not in the scene
@@ -308,12 +312,13 @@ object FxCategories {
         put(
             FxCat.COLOR_SHIFT,
             HUE_CYCLE, STROBE, TINT_PULSE, RAINBOW, HUE_WAVE, SAT_PULSE, TEMP_SWEEP, LUMA_RAINBOW, PALETTE_SHUFFLE,
-            DAY_NIGHT, HUE_AROUND, HUE_CHECKER, COLOR_FOCUS, HUE_CELLS, BRIGHT_WAVE, GRADIENT_SWEEP, LIGHT_INVERT,
+            DAY_NIGHT, HUE_AROUND, HUE_CHECKER, COLOR_FOCUS, HUE_CELLS, BRIGHT_WAVE, LIGHT_INVERT,
             CHANNEL_SWAP, COLOR_POP,
         )
+        put(FxCat.GRADIENTS, GRADIENT, WAVE_GRADIENT, GRADIENT_MAP, GRADIENT_SWEEP)
         put(
             FxCat.COLOR,
-            ADJUST, COLOR_KEY, CURVES, SHARPEN, POSTERIZE, HUE_STEPS, GRADIENT_MAP, GRADIENT, DUOTONE, THRESHOLD, SOLARIZE,
+            ADJUST, BLACK_WHITE, COLOR_KEY, CURVES, SHARPEN, POSTERIZE, HUE_STEPS, DUOTONE, THRESHOLD, SOLARIZE,
             SPLIT_TONE, NEONIZE, PASTELIZE, CANDY_COLORS,
         )
         put(
@@ -410,8 +415,10 @@ object FxCategories {
             LASER_HALO, LASER_BLAST, LASER_CUTTER, LASER_FLOOR, LASER_STARS, LASER_LIQUID_SKY, LASER_STROBE,
             LASER_WEB, LASER_CROWN, LASER_TRACER,
         )
-        put(FxCat.SCENE_SIM, SIM_WAVES_BG, SIM_LENS_BG, CHANGE_GLOW_BG, SIM_SMOKE_BG, SIM_INK_BG)
-        put(FxCat.SIMULATION, SIM_WATER, SIM_LENS, SIM_WAVES, SIM_SMOKE, SIM_INK, CHANGE_GLOW)
+        put(FxCat.SCENE_SIM, SIM_WAVES_BG, SIM_LENS_BG, CHANGE_GLOW_BG, SIM_BUBBLES_BG, SIM_SMOKE_BG, SIM_INK_BG)
+        put(FxCat.SCENE_FALLS, SIM_FALL_BG, SIM_FALL_STEPS_BG, SIM_FALL_ROCKS_BG, SIM_FALL_THIN_BG, SIM_FALL_SPOUT_BG)
+        put(FxCat.SIM_FALLS, SIM_FALL_ON, SIM_FALL_POUR, SIM_FALL_CURTAIN)
+        put(FxCat.SIMULATION, SIM_WATER, SIM_LENS, SIM_WAVES, SIM_BUBBLES, SIM_SMOKE, SIM_INK, CHANGE_GLOW)
         put(
             FxCat.WARP,
             WAVE, FISHEYE, TWIRL, RIPPLE, PINCH_PULSE, VORTEX_RINGS, SHOCKWAVE, SPIRAL_WARP, BLACK_HOLE, RING_ROTATE,
@@ -482,6 +489,7 @@ object FxCategories {
             FxCat.PATTERN_MAKERS,
             SHAPE_PATTERN, LINE_PATTERN,
         )
+        put(FxCat.GRADIENT_BGS, WAVE_GRADIENT_BG)
         put(
             FxCat.PATTERNS,
             PATTERN, BACKGROUND, SPEED_LINES, PHOTO_FRAME,
@@ -887,9 +895,11 @@ object FxCategories {
     }
 
     /** The menu category of effect [t]: an explicit pick, else from its render group. */
-    fun of(t: EffectType): FxCat {
+    fun of(t: EffectType): FxCat = of(t, EffectSpecs.spec(t).group)
+
+    /** The same while the specs are still being put together ([g] = its render group). */
+    internal fun of(t: EffectType, g: EffectGroup): FxCat {
         if (BorderSets.isBorder(t)) return BorderSets.catOf(t)
-        val g = EffectSpecs.spec(t).group
         // text effects always stay in the Text tab (only Texts can have them)
         if (g == EffectGroup.TEXT) return explicit[t]?.takeIf { it.tab == FxTab.TEXT } ?: FxCat.TEXT_MOTION
         explicit[t]?.takeIf { it.tab != FxTab.TEXT }?.let { return it }

@@ -35,8 +35,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.MotionSpecs
 import com.subspace.stickerlab.data.Effect
+import com.subspace.stickerlab.data.ParamKind
 import com.subspace.stickerlab.ui.common.HueRow
+import com.subspace.stickerlab.ui.common.BubbleGroups
 import com.subspace.stickerlab.ui.common.CompactSlider
+import com.subspace.stickerlab.ui.common.SettingPart
 import com.subspace.stickerlab.ui.common.Tracks
 
 /**
@@ -92,7 +95,7 @@ internal fun TriedSettings(
                 TestPlaceButton(if (inMenu) 2 else if (side) 1 else 0, onLayout)
             }
             }
-            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) { androidx.compose.runtime.CompositionLocalProvider(LocalThumbs provides vm) {
                 when {
                     el == null || what.isEmpty() -> Hint("Tap an effect or a motion in the menu to try it: its settings show here to test it out on the preview.")
                     mod != null -> {
@@ -116,7 +119,7 @@ internal fun TriedSettings(
                     what.startsWith("st:") -> Hint("Tap an effect in the menu to try it in the stack: its settings show here.")
                     else -> Hint("Tap an effect or a motion in the menu to try it.")
                 }
-            }
+            } }
         }
         }
     }
@@ -132,6 +135,7 @@ private fun TriedEffectSettings(
 ) {
     val spec = m.spec
     val shown = spec.params.filter { p -> p.visible?.invoke { k -> m.p(k) } != false }
+    if (com.subspace.stickerlab.ui.common.SliderLook.bubbles) { TriedBoxes(m, shown, onColor, now, setColor, set); return }
     if (shown.isEmpty() && spec.colors.none { !it.hidden }) Hint("This effect has no settings to change.")
     // no property paths: the effect is only on the element for a look until it is kept
     val items = shown.map<com.subspace.stickerlab.data.ParamSpec, @Composable () -> Unit> { p -> { ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v))) }, {}, null) } } +
@@ -141,8 +145,9 @@ private fun TriedEffectSettings(
         val rows = sharedRows(m, gradient, set, {}, { null }) { cs -> HueRow(cs.label, m.c(cs.key), { v -> setColor(cs.key, v) }, {}, onCustom = { onColor(triedColor(m, cs.key, now, onColor, setColor)) }) }
         InColumns(columns, rows.map { it.body })
     }
+    if (com.subspace.stickerlab.data.Gradients.has(m.type)) { TriedGradient(m, now, onColor, setColor, set); return }
     // the colors' sliders need the width: one per row
-    spec.colors.filter { !it.hidden }.forEach { cs ->
+    spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }.forEach { cs ->
         HueRow(
             cs.label, m.c(cs.key), { v -> setColor(cs.key, v) }, {},
             onCustom = { onColor(triedColor(m, cs.key, now, onColor, setColor)) },
@@ -150,12 +155,69 @@ private fun TriedEffectSettings(
     }
 }
 
+/** The settings of tried effect [m] as boxes ([com.subspace.stickerlab.ui.common.BubbleSlider]), in the same groups as on its card. */
+@Composable
+private fun TriedBoxes(
+    m: Effect, shown: List<com.subspace.stickerlab.data.ParamSpec>, onColor: (com.subspace.stickerlab.ui.common.ColorRequest) -> Unit,
+    now: () -> Effect?, setColor: (key: String, argb: Int) -> Unit, set: (Effect) -> Unit,
+) {
+    val spec = m.spec
+    @Composable
+    fun color(key: String, label: String) = HueRow(label, m.c(key), { v -> setColor(key, v) }, {}, onCustom = { onColor(triedColor(m, key, now, onColor, setColor)) })
+    @Composable
+    fun params(list: List<com.subspace.stickerlab.data.ParamSpec>) {
+        val vm = LocalThumbs.current
+        // (their own place each: an open menu stays while what it sets shows or hides others)
+        for (p in bubbleOrder(list)) androidx.compose.runtime.key(p.key) {
+            val change = { v: Float -> set(m.copy(params = m.params + (p.key to v))) }
+            if (vm != null && ModePictures.pops(m.type, spec.group, p)) ModePop(p, m, vm, null, change) else ParamControl(p, m.p(p.key), change, {}, null)
+        }
+    }
+    val by = shown.groupBy { fxSection(it.key, it.label) }
+    val stops = com.subspace.stickerlab.data.Gradients.has(m.type)
+    val colors = if (stops) emptyList() else spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }
+    fun shared(gradient: Boolean) = sharedRows(m, gradient, set, {}, { null }) { cs -> color(cs.key, cs.label) }
+    val whereRows = shared(false); val whenAt = whereRows.indexOfFirst { it.key == com.subspace.stickerlab.data.SharedFx.BEAT }.let { if (it < 0) whereRows.size else it }
+    val gradRows = shared(true)
+    fun part(title: String, list: List<com.subspace.stickerlab.data.ParamSpec>, tint: androidx.compose.ui.graphics.Color? = null) =
+        if (list.isEmpty()) null else SettingPart("tried/$title", title, tint = tint) { params(list) }
+    fun rows(title: String, list: List<SharedRow>, tint: androidx.compose.ui.graphics.Color) = if (list.isEmpty()) null else SettingPart("tried/$title", title, tint = tint) { list.forEach { it.body() } }
+    EffectBoxes(m) {
+        BubbleGroups(listOfNotNull(
+            by[FxSection.LOOK].orEmpty().let { list ->
+                val numbers = list.filter { it.kind == ParamKind.FLOAT || it.kind == ParamKind.INT }
+                SettingPart("tried/Look", "Look") {
+                    params(numbers)
+                    CompactSlider("Opacity", m.opacity, 0f..1f, 1f, { v -> set(m.copy(opacity = v)) }, {}, icon = Icons.Filled.Opacity, track = Tracks.Overlay)
+                    params(list - numbers.toSet())
+                }
+            },
+            if (!stops) null else SettingPart("tried/Stops", "Gradient", bars = true) { TriedGradient(m, now, onColor, setColor, set) },
+            by[FxSection.COLOR].orEmpty().let { list -> if (list.isEmpty() && colors.isEmpty()) null else SettingPart("tried/Colors", "Colors", tint = GROUP_LOOKS) { params(list); colors.forEach { color(it.key, it.label) } } },
+            if (gradRows.isEmpty()) null else SettingPart("tried/Gradient", "Gradient", tint = GROUP_LOOKS) { gradRows.forEach { it.body() } },
+            part("Place", by[FxSection.PLACE].orEmpty(), GROUP_PLACE),
+            part("Motion", by[FxSection.MOTION].orEmpty(), GROUP_MOTION),
+            part("Variation", by[FxSection.VARIATION].orEmpty()),
+            rows("Where", whereRows.take(whenAt), GROUP_PLACE), rows("When", whereRows.drop(whenAt), GROUP_MOTION),
+        ))
+    }
+}
+
+/** The Gradient Editor of tried effect [m]. */
+@Composable
+private fun TriedGradient(
+    m: Effect, now: () -> Effect?, onColor: (com.subspace.stickerlab.ui.common.ColorRequest) -> Unit, setColor: (key: String, argb: Int) -> Unit, set: (Effect) -> Unit,
+) = GradientStopsEditor(
+    m.id, com.subspace.stickerlab.data.Gradients.stops(m), { st, _ -> set(com.subspace.stickerlab.data.Gradients.withStops(m, st)) }, {},
+    colorPath = { com.subspace.stickerlab.data.Gradients.colorKey(m, it) }, title = { "${m.title}: stop ${it + 1}" }, onColor = { _, key, _ -> onColor(triedColor(m, key, now, onColor, setColor)) },
+)
+
 /** The picker's request for color [key] of tried effect [m]: with the effect's other colors to switch to, as for an added one. */
 internal fun triedColor(
     m: Effect, key: String, now: () -> Effect?,
     onColor: (com.subspace.stickerlab.ui.common.ColorRequest) -> Unit, setColor: (key: String, argb: Int) -> Unit,
 ): com.subspace.stickerlab.ui.common.ColorRequest {
-    val colors = m.spec.colors.filter { !it.hidden }
+    val colors = m.spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }
     val marks = com.subspace.stickerlab.data.Props.colorMarks(colors.map { it.label })
     return com.subspace.stickerlab.ui.common.ColorRequest(
         m.title + " › " + m.spec.color(key)?.label.orEmpty(), m.c(key), PATTERN_COLORS.map { it.toArgb() },
@@ -173,7 +235,7 @@ internal fun triedColor(
 /** [items] laid out in [columns] columns, row by row. */
 @Composable
 internal fun InColumns(columns: Int, items: List<@Composable () -> Unit>) {
-    if (columns <= 1) { items.forEach { it() }; return }
+    if (columns <= 1 || com.subspace.stickerlab.ui.common.LocalBubbles.current) { items.forEach { it() }; return }
     items.chunked(columns).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             row.forEach { item -> Box(Modifier.weight(1f)) { item() } }

@@ -37,22 +37,40 @@ class ParticleAddMenuTest : RealEditor() {
         menu()
         find("Fountain")
         // tried: in the scene, selected and marked; another one takes its place; ✕ leaves the project as it was
-        click("Weather"); click("Rain"); find("preview")
+        click("Nature"); click("Rain", 1); find("preview")
         assertEquals(setOf("Pic", "Rain"), names().toSet())
         click("Snow")
         assertEquals(1, nodes().count { text(it) == "preview" })
         assertEquals(setOf("Pic", "Snow"), names().toSet()); assertEquals("Snow", vm.ui.value.selected?.name)
         click("Close without keeping")
         assertEquals(before, vm.ui.value.doc); assertEquals(selected, vm.ui.value.selected?.id); assertTrue(!vm.ui.value.canUndo)
-        // one category at a time; ✓ keeps it as one step to undo
-        menu(); click("Weather")
-        assertTrue(shown("Fog") && !shown("Fountain"))
-        click("Fog"); click("Keep")
-        assertEquals(setOf("Pic", "Fog"), names().toSet()); assertTrue(vm.ui.value.canUndo && !vm.particleMenu.value)
+        // one page at a time, its sections one under the other; ✓ keeps it as one step to undo
+        menu(); click("Nature")
+        assertTrue(shown("Rain & snow") && shown("Sky & wind") && shown("Fog") && !shown("Fountain"))
+        shot("particle-pages.png")
+        click("Hail"); click("Keep")
+        assertEquals(setOf("Pic", "Hail"), names().toSet()); assertTrue(vm.ui.value.canUndo && !vm.particleMenu.value)
         vm.undo(); assertEquals(listOf("Pic"), names())
         // tapped twice = kept; the empty one is called Particles
-        menu(); click("Basics"); click("Empty system"); click("Empty system")
+        menu(); click("Basic"); click("Empty system"); click("Empty system")
         assertEquals(setOf("Pic", "Particles"), names().toSet()); assertTrue(!vm.particleMenu.value)
+    }
+
+    /** As the effects: few pages, none crowded, no section twice. */
+    @Test fun fewPages() {
+        assertTrue(ParticlePresets.pages.size <= 6)
+        for ((p, sections) in ParticlePresets.pages) { assertTrue(p, sections.size in 1..5); for ((t, l) in sections) assertTrue(t, l.size >= 3) }
+        assertEquals(ParticlePresets.categories.size, ParticlePresets.categories.map { it.first }.toSet().size)
+        for (pick in listOf(com.subspace.stickerlab.data.ParamPick.SHAPE, com.subspace.stickerlab.data.ParamPick.TRAIL, com.subspace.stickerlab.data.ParamPick.SHEET)) {
+            val pages = lookPages(pick)
+            assertTrue("$pick: ${pages.map { it.first }}", pages.size <= 8)
+            // every category of the browser on one page, and none that is not there
+            assertEquals(lookGroups(pick).map { it.first }.sorted(), pages.flatMap { it.second }.sorted())
+        }
+    }
+
+    private fun shot(name: String) = System.getenv("SHEET_DIR")?.let { dir ->
+        root.draw(android.graphics.Canvas(sheet)); java.io.File(dir, name).outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     /** Taps [t] in an open popup (a window of its own). */

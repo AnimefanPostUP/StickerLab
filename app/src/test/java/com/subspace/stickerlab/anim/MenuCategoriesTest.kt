@@ -85,7 +85,7 @@ class MenuCategoriesTest {
     /** Every simulated effect is on a Fluid page, in the tab it was in, and nothing else is. */
     @Test fun simulatedOnesAreOnTheFluidPages() {
         val sims = EffectType.entries.filter { it.name.startsWith("SIM_") || it.name.startsWith("CHANGE_GLOW") }
-        assertEquals(11, sims.size)
+        assertEquals(21, sims.size)
         for (t in sims) assertEquals(t.name, if (t.name.endsWith("_BG")) FxPage.BG_FLUID else FxPage.FX_FLUID, FxCategories.of(t).page)
         assertEquals(sims.toSet(), FxCategories.byCat.filterKeys { it.page == FxPage.BG_FLUID || it.page == FxPage.FX_FLUID }.values.flatten().map { it.type }.toSet())
     }

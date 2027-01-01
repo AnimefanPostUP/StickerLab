@@ -143,7 +143,7 @@ internal fun GenReg.batch2BFx() {
     fx(
         EffectType.MODE7_FLOOR, "Mode 7 floor", S,
         "The picture tiled onto a flat floor that scrolls toward you under a sunset sky, console style.",
-        base(size("Tile size", 0.5f), speed("Tiles / loop"), f("horizon", "Horizon", 0f, 1f, 0.3f),
+        base(size("Tile size", 0.5f), speed("Tiles / loop"), f("horizon", "Horizon", 0f, 1f, 0.3f).down(),
             f("sun", "Sun size", 0f, 1f, 0.3f, TrackHint.WIDTH), f("camera", "Camera height", 0.15f, 2f, 0.55f, TrackHint.HEIGHT), n("drift", "Tiles sideways / loop", -4, 4, 0, TrackHint.SPEED), b("check", "Checkered floor", true)),
         pass {
             val v = b2Values(this, EffectType.MODE7_FLOOR)

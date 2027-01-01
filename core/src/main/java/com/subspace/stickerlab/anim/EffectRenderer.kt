@@ -110,13 +110,16 @@ class EffectContext(
     /** How the elements move over the loop (as [Movers.REACT] says which), for effects moved by them; null = not known. */
     var movers: ((react: Int, chosen: String?) -> Movers?)? = null
 
+    /** The Colliders of the hierarchy, for effects that flow around them; null = there are none. */
+    var walls: (() -> FlowWalls?)? = null
+
     /** Small pictures of the scene at other moments, for effects that light up what changes; null = not known. */
     var moments: ((of: Int, chosen: String?) -> Moments?)? = null
 
     /** How far past the frame (shares of it) the result of the effects has to reach for what comes after them ([SampleReach]). */
     var need = 0f
 
-    private fun deep(from: EffectContext): EffectContext { depth = from.depth; sceneDepth = from.sceneDepth; need = from.need; element = from.element; drawOther = from.drawOther; otherBox = from.otherBox; movers = from.movers; moments = from.moments; return this }
+    private fun deep(from: EffectContext): EffectContext { depth = from.depth; sceneDepth = from.sceneDepth; need = from.need; element = from.element; drawOther = from.drawOther; otherBox = from.otherBox; movers = from.movers; walls = from.walls; moments = from.moments; return this }
 
     /** The same context for effects whose result has to reach [margin] past the frame: they see at least that much, as far as the layer goes. */
     fun seeing(margin: Float): EffectContext {
@@ -159,6 +162,11 @@ class EffectContext(
             moveTo?.let { f -> { tt -> f(tt)?.let { Matrix(back).apply { postConcat(it); postConcat(go) } } } }, area, null, particles, boneSystemAt, boneSettings,
         ).deep(this)
     }
+
+    /** The same context with [box], [radius] and [unit] as the element's and every point (its middle, its anchors) moved by [pt]; the picture stays. */
+    fun placed(box: RectF, radius: Float, unit: Float, pt: (PointF) -> PointF) = EffectContext(
+        w, h, t, unit, layer, pt(center), radius, box, keyMask, keyMatrix, { ref -> anchor(ref)?.let(pt) }, drawBase, seed, pivot?.let(pt), boneSystem, moveTo, frame, view, particles, boneSystemAt, boneSettings,
+    ).deep(this)
 
     /** The same context with [b] as the element's box (a warp turned around its point, [warpT]). */
     fun withBounds(b: RectF) = EffectContext(w, h, t, unit, layer, center, radius, b, keyMask, keyMatrix, anchor, drawBase, seed, pivot, boneSystem, moveTo, frame, view, particles, boneSystemAt, boneSettings).deep(this)
@@ -273,6 +281,8 @@ abstract class Effects(val w: Int, val h: Int) {
             ModBlend.SCREEN -> BlendMode.SCREEN
             ModBlend.OVERLAY -> BlendMode.OVERLAY
             ModBlend.ADD -> BlendMode.PLUS
+            // (what can only take a mode: the closest there is; else MultiplyAdd)
+            ModBlend.MULTIPLY_ADD -> BlendMode.PLUS
             ModBlend.SOFT_LIGHT -> BlendMode.SOFT_LIGHT
             ModBlend.DIFFERENCE -> BlendMode.DIFFERENCE
             ModBlend.COLOR -> BlendMode.COLOR
@@ -362,7 +372,7 @@ abstract class Effects(val w: Int, val h: Int) {
      * ([Warp.BULGE], [a] = exponent), a twist ([Warp.TWIRL], [a] = degrees in the middle) or rings
      * ([Warp.RIPPLE], [a] = strength px, [b] = wave length px, [cc] = phase); outside unchanged.
      */
-    abstract fun remap(ctx: EffectContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float): Out
+    abstract fun remap(ctx: EffectContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float, form: Int = 0, even: Float = 0f): Out
 
     /**
      * Fuzz: every pixel taken from a random place up to [radius] px away ([seed] = which);
@@ -413,7 +423,14 @@ abstract class Effects(val w: Int, val h: Int) {
      * Node effect): the finished layer, or null when they cannot run here (too deep, no renderer).
      * On the CPU the layer is changed in place: pass a copy.
      */
-    fun applyNested(mods: List<Effect>, ctx: EffectContext): Layer? = child?.apply(mods, ctx)
+    fun applyNested(mods: List<Effect>, ctx: EffectContext): Layer? = child?.also { it.lastOut = null }?.apply(mods, ctx)
+
+    /** What the last effect applied gave. */
+    private var lastOut: Out? = null
+    /** The effect of the last [applyNested] drew nothing: what it returned is only its layer. */
+    val drewNothing: Boolean get() = child?.lastOut == Out.NONE
+    /** What the effect of the last [applyNested] gave; null = not known. */
+    val nestedOut: Out? get() = child?.lastOut
 
     /** Draws the depth pictures seen through a lens ([bendDepth]): of its own, since an effect of the [child] may ask for one. */
     private val bender: Effects? by lazy { makeChild()?.also { it.depth = depth + 1 } }
@@ -507,6 +524,7 @@ abstract class Effects(val w: Int, val h: Int) {
             val o = runCatching { OwnShape.during(m) { drawInView(m, mc, rc) } }.onFailure { onError(m, it) }.getOrDefault(Out.NONE)
                 // (one layer of copies that draws nothing now: not the element instead, [CopyDepth])
                 .let { if (it == Out.NONE && m.type != EffectType.NODE_FX && (m.params[NodeCopies.PASS] ?: 0f) > 0f) Out.DRAWN_NO_CLIP else it }
+            lastOut = o
             if (o == Out.NONE) { dropResult(); FramePerf.add("fx ${m.type}", System.nanoTime() - t0); debugFx.get()?.invoke(m, System.nanoTime() - t0); traced?.let { trace.endFx(it, null, cur.frame, "", 0f) }; continue }
             if (shared && com.subspace.stickerlab.data.SharedFx.gradient(m) != 0) { resultAsPicture(); SharedDraw.recolor(this, m, mc, rc) }
             // a border draws the element itself (cut to its edge) and applies its blend to the border alone
@@ -695,6 +713,7 @@ abstract class Effects(val w: Int, val h: Int) {
 
     /** An effect, turned when its direction is free (or a direction made by turning). */
     fun draw(m: Effect, ctx: EffectContext, c: Canvas): Out {
+        if (com.subspace.stickerlab.data.GroupFx.used(m)) return drawGrouped(m, ctx, c)
         com.subspace.stickerlab.data.FreeDirection.parts(m)?.let { (own, deg) -> return drawFree(own, deg, ctx, c) }
         val d = m.spec.direction ?: return drawEffect(m, ctx, c)
         // seen by a camera, speed lines turn themselves: a turned picture would end at the layer's edges
@@ -1115,19 +1134,19 @@ abstract class Effects(val w: Int, val h: Int) {
                 val k = CoreMore.bulge(m, t)
                 if (abs(k) < 0.01f) return Out.NONE
                 val e = if (k >= 0f) 1f + 1.5f * k else 1f / (1f + 1.5f * -k)
-                remap(ctx, c, Warp.BULGE, ctr.x, ctr.y, max(2f, m.p("radius") * ctx.radius), e, 0f, 0f)
+                remap(ctx, c, Warp.BULGE, ctr.x, ctr.y, max(2f, m.p("radius") * ctx.radius), e, 0f, 0f, m.i("form"))
             }
             EffectType.TWIRL -> {
                 val ctr = anchorOr(ctx, m, ctx.center)
                 val deg = CoreMore.twist(m, t)
                 if (abs(deg) < 0.5f) return Out.NONE
-                remap(ctx, c, Warp.TWIRL, ctr.x, ctr.y, max(2f, m.p("radius") * ctx.radius), deg, 0f, 0f)
+                remap(ctx, c, Warp.TWIRL, ctr.x, ctr.y, max(2f, m.p("radius") * ctx.radius), deg, 0f, 0f, m.i("form"))
             }
             EffectType.RIPPLE -> {
                 val ctr = anchorOr(ctx, m, ctx.center)
                 val amp = m.p("amount") * 0.03f * u
                 if (amp < 0.2f) return Out.NONE
-                remap(ctx, c, Warp.RIPPLE, ctr.x, ctr.y, max(2f, m.p("radius") * ctx.radius), amp, max(2f, m.p("length") * u), m.i("speed") * t + m.p("phase"))
+                remap(ctx, c, Warp.RIPPLE, ctr.x, ctr.y, max(2f, m.p("radius") * ctx.radius), amp, max(2f, m.p("length") * u), m.i("speed") * t + m.p("phase"), m.i("form"), m.p("even"))
             }
             // text effects move the letters themselves (TextFx), not the picture
             EffectType.TEXT_WAVE, EffectType.TEXT_JUMP, EffectType.TEXT_TYPE, EffectType.TEXT_SHAKE, EffectType.TEXT_RAINBOW, EffectType.TEXT_POP,
@@ -2371,6 +2390,11 @@ class EffectRenderer(w: Int, h: Int) : Effects(w, h) {
             return
         }
         p2.alpha = a
+        if (MultiplyAdd.on(blend)) { 
+            val below = layer.copy(Bitmap.Config.ARGB_8888, false)
+            MultiplyAdd.onto(lc, p2, { lc.drawBitmap(below, 0f, 0f, it) }) { lc.drawBitmap(result, 0f, 0f, it) }
+            return
+        }
         p2.blendMode = blendModeOf(blend)
         lc.drawBitmap(result, 0f, 0f, p2)
     }
@@ -2552,12 +2576,12 @@ class EffectRenderer(w: Int, h: Int) : Effects(w, h) {
 
     override fun tempSurface(): Surface = BitmapSurface(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
 
-    override fun remap(ctx: EffectContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float): Out {
+    override fun remap(ctx: EffectContext, c: Canvas, kind: Int, cx: Float, cy: Float, radius: Float, a: Float, b: Float, cc: Float, form: Int, even: Float): Out {
         ctx.layer.bitmap.getPixels(px, 0, w, 0, 0, w, h)
         val out = FloatArray(2)
         for (y in 0 until h) for (x in 0 until w) {
             val i = y * w + x
-            if (!Warp.source(kind, x + 0.5f, y + 0.5f, cx, cy, radius, a, b, cc, out)) { px2[i] = px[i]; continue }
+            if (!Warp.source(kind, x + 0.5f, y + 0.5f, cx, cy, radius, a, b, cc, out, form, even)) { px2[i] = px[i]; continue }
             val sx = floor(out[0]).toInt(); val sy = floor(out[1]).toInt()
             px2[i] = if (sx < 0 || sy < 0 || sx >= w || sy >= h) 0 else px[sy * w + sx]
         }

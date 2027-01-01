@@ -1,0 +1,66 @@
+package com.subspace.stickerlab.data.variants
+
+import com.subspace.stickerlab.data.EffectType.*
+import com.subspace.stickerlab.data.FxFamily
+import com.subspace.stickerlab.data.family
+import com.subspace.stickerlab.data.v
+
+/** Gradients that run in waves (ext/WaveGradientFx.kt): 50 of them, on the element and behind the scene. */
+internal val waveGradientVariants: List<FxFamily> = listOf(
+    family(
+        WAVE_GRADIENT,
+        v("Sunset waves", WAVE_GRADIENT, "count" to 3, colors = mapOf("c1" to 0xFF5B2BE0, "c2" to 0xFFFF4FA3, "c3" to 0xFFFFC23D)),
+        v("Ocean swell", WAVE_GRADIENT, "count" to 3, "height" to 0.6f, "many" to 0.35f, "wave" to 3, "light" to 0.6f, colors = mapOf("c1" to 0xFF03224C, "c2" to 0xFF0E7FC2, "c3" to 0xFF7FE8F0)),
+        v("Aurora", WAVE_GRADIENT, "count" to 4, "shape" to 6, "runs" to 1.4f, "second" to 0.7f, "height" to 0.5f, colors = mapOf("c1" to 0xFF071A3A, "c2" to 0xFF19E6A0, "c3" to 0xFF7A5CFF, "c4" to 0xFF0BC6E3)),
+        v("Flames rising", WAVE_GRADIENT, "count" to 3, "wave" to 4, "height" to 0.8f, "many" to 0.6f, "flow" to -2, "speed" to 2, "runs" to 1, colors = mapOf("c1" to 0xFF5A0A0A, "c2" to 0xFFF0441E, "c3" to 0xFFFFC83D)),
+        v("Candy zigzag", WAVE_GRADIENT, "count" to 3, "wave" to 1, "height" to 0.6f, "many" to 0.5f, "ends" to 1, colors = mapOf("c1" to 0xFFFF8AD8, "c2" to 0xFFFFF0F8, "c3" to 0xFF8AD8FF)),
+        v("Neon stripes", WAVE_GRADIENT, "count" to 3, "bands" to 6, "runs" to 2.5f, "angle" to 45, "ends" to 1, colors = mapOf("c1" to 0xFF120428, "c2" to 0xFFFF2BD6, "c3" to 0xFF19D3FF)),
+        v("Mint ripples", WAVE_GRADIENT, "count" to 3, "shape" to 1, "runs" to 3, "height" to 0.1f, "flow" to 2, colors = mapOf("c1" to 0xFF0E5E4E, "c2" to 0xFF43D9A3, "c3" to 0xFFE8FFD9)),
+        v("Peach glow", WAVE_GRADIENT, "count" to 3, "shape" to 1, "runs" to 0.8f, "height" to 0.2f, colors = mapOf("c1" to 0xFFFF9A76, "c2" to 0xFFFFD3B0, "c3" to 0xFFFFF3E2)),
+        v("Rainbow flow", WAVE_GRADIENT, "count" to 5, "ends" to 1, "angle" to 0, "runs" to 1, colors = mapOf("c1" to 0xFFFF3B4E, "c2" to 0xFFFFC93D, "c3" to 0xFF3DDC84, "c4" to 0xFF3DA5FF, "c5" to 0xFFB44DFF)),
+        v("Rainbow wheel", WAVE_GRADIENT, "count" to 5, "ends" to 1, "shape" to 2, "height" to 0.15f, "runs" to 1, colors = mapOf("c1" to 0xFFFF3B4E, "c2" to 0xFFFFC93D, "c3" to 0xFF3DDC84, "c4" to 0xFF3DA5FF, "c5" to 0xFFB44DFF)),
+        v("Rainbow swirl", WAVE_GRADIENT, "count" to 5, "ends" to 1, "shape" to 5, "runs" to 2, "swirl" to 0.4f, "height" to 0.1f, colors = mapOf("c1" to 0xFFFF3B4E, "c2" to 0xFFFFC93D, "c3" to 0xFF3DDC84, "c4" to 0xFF3DA5FF, "c5" to 0xFFB44DFF)),
+        v("Liquid gold", WAVE_GRADIENT, "count" to 3, "height" to 0.8f, "many" to 0.4f, "light" to 0.9f, "second" to 0.7f, "runs" to 2, colors = mapOf("c1" to 0xFF5A3A06, "c2" to 0xFFD99A1F, "c3" to 0xFFFFF1B5)),
+        v("Chrome waves", WAVE_GRADIENT, "count" to 3, "height" to 0.7f, "many" to 0.45f, "light" to 0.55f, "runs" to 3, "second" to 0.5f, colors = mapOf("c1" to 0xFF4A515C, "c2" to 0xFFC9D1DB, "c3" to 0xFFFFFFFF)),
+        v("Molten lava", WAVE_GRADIENT, "count" to 4, "shape" to 6, "runs" to 2.5f, "second" to 0.9f, "height" to 0.7f, "wave" to 4, colors = mapOf("c1" to 0xFF2A0508, "c2" to 0xFFB3200A, "c3" to 0xFFFF8A1E, "c4" to 0xFFFFE27A)),
+        v("Hypnosis", WAVE_GRADIENT, "count" to 2, "shape" to 1, "runs" to 6, "bands" to 2, "ends" to 0, "height" to 0, "second" to 0, "flow" to 2, colors = mapOf("c1" to 0xFF101014, "c2" to 0xFFF4F4F7)),
+        v("Spiral pull", WAVE_GRADIENT, "count" to 3, "shape" to 5, "runs" to 3, "flow" to 3, "height" to 0, "second" to 0, colors = mapOf("c1" to 0xFF120428, "c2" to 0xFFFF2BD6, "c3" to 0xFF19D3FF)),
+        v("Diamond pulse", WAVE_GRADIENT, "count" to 3, "shape" to 3, "runs" to 3, "flow" to 2, "height" to 0.1f, colors = mapOf("c1" to 0xFF3D0B3A, "c2" to 0xFFC2185B, "c3" to 0xFFFF9EC4)),
+        v("Square tunnel", WAVE_GRADIENT, "count" to 3, "shape" to 4, "runs" to 4, "flow" to -2, "height" to 0, "second" to 0, colors = mapOf("c1" to 0xFF070A1F, "c2" to 0xFF23307A, "c3" to 0xFF8A6BFF)),
+        v("Color shift", WAVE_GRADIENT, "count" to 3, "hueTurn" to 1, "height" to 0.3f, "flow" to 0, colors = mapOf("c1" to 0xFF5B2BE0, "c2" to 0xFFFF4FA3, "c3" to 0xFFFFC23D)),
+        v("Cotton candy", WAVE_GRADIENT, "count" to 3, "shape" to 6, "runs" to 1, "second" to 0.5f, colors = mapOf("c1" to 0xFFFFB3E3, "c2" to 0xFFB8C9FF, "c3" to 0xFFC9FFF2)),
+        v("Toxic drip", WAVE_GRADIENT, "count" to 3, "wave" to 3, "height" to 0.9f, "many" to 0.6f, "flow" to 1, "runs" to 1, colors = mapOf("c1" to 0xFF0B1F08, "c2" to 0xFF7BFF1A, "c3" to 0xFFF2FF6B)),
+        v("Ice sheen", WAVE_GRADIENT, "count" to 3, "angle" to 30, "light" to 0.7f, "height" to 0.4f, "runs" to 1.6f, colors = mapOf("c1" to 0xFFDFF7FF, "c2" to 0xFF8FC7FF, "c3" to 0xFF4A6BFF)),
+        v("Vaporwave", WAVE_GRADIENT, "count" to 4, "bands" to 8, "runs" to 1, "height" to 0.15f, colors = mapOf("c1" to 0xFFFF6AD5, "c2" to 0xFFC774E8, "c3" to 0xFF8795E8, "c4" to 0xFF94D0FF)),
+        v("Coffee cream", WAVE_GRADIENT, "count" to 3, "swirl" to 0.8f, "shape" to 1, "runs" to 2, "height" to 0.6f, "second" to 0.8f, colors = mapOf("c1" to 0xFF3B2314, "c2" to 0xFFA06A3C, "c3" to 0xFFF2DDBD)),
+        v("Stair steps", WAVE_GRADIENT, "count" to 4, "wave" to 2, "height" to 0.7f, "many" to 0.4f, "bands" to 8, colors = mapOf("c1" to 0xFF264653, "c2" to 0xFF2A9D8F, "c3" to 0xFFE9C46A, "c4" to 0xFFE76F51)),
+        v("Grainy sunset", WAVE_GRADIENT, "count" to 3, "grain" to 0.7f, "height" to 0.2f, "runs" to 1, colors = mapOf("c1" to 0xFF5B2BE0, "c2" to 0xFFFF4FA3, "c3" to 0xFFFFC23D)),
+        v("Holo foil", WAVE_GRADIENT, "count" to 4, "ends" to 1, "hueTurn" to 1, "runs" to 4, "angle" to 35, "light" to 0.25f, "height" to 0.5f, colors = mapOf("c1" to 0xFFFFB8DC, "c2" to 0xFFB4CCFF, "c3" to 0xFFFFF0B0, "c4" to 0xFFB2F5DC)),
+        v("Berry mirror", WAVE_GRADIENT, "count" to 3, "shape" to 7, "runs" to 2, "height" to 0.5f, colors = mapOf("c1" to 0xFF3D0B3A, "c2" to 0xFFC2185B, "c3" to 0xFFFF9EC4)),
+    ),
+    family(
+        WAVE_GRADIENT_BG,
+        v("Dusk sky", WAVE_GRADIENT_BG, "count" to 3, "height" to 0.15f, "many" to 0.05f, "flow" to 0, "runs" to 1, colors = mapOf("c1" to 0xFF5B2BE0, "c2" to 0xFFFF4FA3, "c3" to 0xFFFFC23D)),
+        v("Deep sea", WAVE_GRADIENT_BG, "count" to 3, "height" to 0.5f, "many" to 0.3f, "light" to 0.4f, "bands" to 7, "flow" to 0, colors = mapOf("c1" to 0xFF03224C, "c2" to 0xFF0E7FC2, "c3" to 0xFF7FE8F0)),
+        v("Northern lights", WAVE_GRADIENT_BG, "count" to 4, "height" to 0.9f, "many" to 0.35f, "wave" to 4, "angle" to 80, "second" to 0.6f, colors = mapOf("c1" to 0xFF071A3A, "c2" to 0xFF19E6A0, "c3" to 0xFF7A5CFF, "c4" to 0xFF0BC6E3)),
+        v("Lava field", WAVE_GRADIENT_BG, "count" to 4, "shape" to 6, "runs" to 2, "second" to 0.8f, "bands" to 6, colors = mapOf("c1" to 0xFF2A0508, "c2" to 0xFFB3200A, "c3" to 0xFFFF8A1E, "c4" to 0xFFFFE27A)),
+        v("Paper hills", WAVE_GRADIENT_BG, "count" to 3, "bands" to 6, "height" to 0.5f, "many" to 0.2f, "flow" to 0, "runs" to 1.6f, colors = mapOf("c1" to 0xFF0E5E4E, "c2" to 0xFF43D9A3, "c3" to 0xFFE8FFD9)),
+        v("Paper dunes", WAVE_GRADIENT_BG, "count" to 3, "bands" to 7, "height" to 0.6f, "many" to 0.15f, "flow" to 0, "light" to 0.3f, colors = mapOf("c1" to 0xFFFF9A76, "c2" to 0xFFFFD3B0, "c3" to 0xFFFFF3E2)),
+        v("Retro waves", WAVE_GRADIENT_BG, "count" to 4, "bands" to 10, "ends" to 1, "runs" to 1.5f, "height" to 0.5f, "angle" to 60, colors = mapOf("c1" to 0xFF264653, "c2" to 0xFF2A9D8F, "c3" to 0xFFE9C46A, "c4" to 0xFFE76F51)),
+        v("Sunburst", WAVE_GRADIENT_BG, "count" to 3, "shape" to 2, "runs" to 8, "bands" to 2, "ends" to 0, "height" to 0, "second" to 0, "flow" to 1, colors = mapOf("c1" to 0xFFFF9A76, "c2" to 0xFFFFD3B0, "c3" to 0xFFFFF3E2)),
+        v("Twirling rays", WAVE_GRADIENT_BG, "count" to 4, "shape" to 2, "ends" to 1, "runs" to 3, "bands" to 12, "swirl" to 0.6f, "height" to 0, colors = mapOf("c1" to 0xFF264653, "c2" to 0xFF2A9D8F, "c3" to 0xFFE9C46A, "c4" to 0xFFE76F51)),
+        v("Night glow", WAVE_GRADIENT_BG, "count" to 3, "shape" to 6, "runs" to 1.2f, "second" to 0.4f, colors = mapOf("c1" to 0xFF070A1F, "c2" to 0xFF23307A, "c3" to 0xFF8A6BFF)),
+        v("Forest mist", WAVE_GRADIENT_BG, "count" to 3, "height" to 0.4f, "many" to 0.2f, "mild" to 1, "runs" to 1, colors = mapOf("c1" to 0xFF0F2E1C, "c2" to 0xFF2F8F4E, "c3" to 0xFFC8E86B)),
+        v("Pearl silk", WAVE_GRADIENT_BG, "count" to 4, "light" to 0.3f, "height" to 0.8f, "many" to 0.25f, "second" to 0.8f, "angle" to 35, colors = mapOf("c1" to 0xFFF7D3E2, "c2" to 0xFFCFDDF5, "c3" to 0xFFFFFBE6, "c4" to 0xFFD5F2E4)),
+        v("Pink silk", WAVE_GRADIENT_BG, "count" to 3, "light" to 1, "height" to 0.8f, "many" to 0.25f, "second" to 0.8f, "angle" to -35, "runs" to 1.5f, colors = mapOf("c1" to 0xFF3D0B3A, "c2" to 0xFFC2185B, "c3" to 0xFFFF9EC4)),
+        v("Neon tunnel", WAVE_GRADIENT_BG, "count" to 3, "shape" to 4, "runs" to 4, "flow" to -3, "height" to 0.1f, colors = mapOf("c1" to 0xFF120428, "c2" to 0xFFFF2BD6, "c3" to 0xFF19D3FF)),
+        v("Ripples on a pond", WAVE_GRADIENT_BG, "count" to 3, "shape" to 1, "runs" to 5, "flow" to 3, "height" to 0, "second" to 0.15f, colors = mapOf("c1" to 0xFF03224C, "c2" to 0xFF0E7FC2, "c3" to 0xFF7FE8F0)),
+        v("Pastel rainbow", WAVE_GRADIENT_BG, "count" to 3, "ends" to 1, "runs" to 1.5f, "angle" to 45, "height" to 0.3f, colors = mapOf("c1" to 0xFFFFB3E3, "c2" to 0xFFB8C9FF, "c3" to 0xFFC9FFF2)),
+        v("Rainbow road", WAVE_GRADIENT_BG, "count" to 5, "bands" to 5, "ends" to 0, "runs" to 1, "flow" to 0, "height" to 0.5f, "many" to 0.2f, "angle" to 90, colors = mapOf("c1" to 0xFFFF3B4E, "c2" to 0xFFFFC93D, "c3" to 0xFF3DDC84, "c4" to 0xFF3DA5FF, "c5" to 0xFFB44DFF)),
+        v("Rainbow hills", WAVE_GRADIENT_BG, "count" to 5, "shape" to 1, "bands" to 10, "runs" to 1.5f, "height" to 0.15f, "flow" to 1, colors = mapOf("c1" to 0xFFFF3B4E, "c2" to 0xFFFFC93D, "c3" to 0xFF3DDC84, "c4" to 0xFF3DA5FF, "c5" to 0xFFB44DFF)),
+        v("Warp speed", WAVE_GRADIENT_BG, "count" to 3, "shape" to 2, "runs" to 8, "ends" to 0, "height" to 0.9f, "many" to 0.5f, "speed" to -3, "flow" to 0, colors = mapOf("c1" to 0xFF070A1F, "c2" to 0xFF23307A, "c3" to 0xFF8A6BFF)),
+        v("Mint blobs", WAVE_GRADIENT_BG, "count" to 3, "shape" to 6, "runs" to 2, "bands" to 4, colors = mapOf("c1" to 0xFF0E5E4E, "c2" to 0xFF43D9A3, "c3" to 0xFFE8FFD9)),
+        v("Golden hour", WAVE_GRADIENT_BG, "count" to 3, "shape" to 1, "runs" to 0.8f, "height" to 0.1f, "flow" to 0, "hue" to 8, colors = mapOf("c1" to 0xFF5A3A06, "c2" to 0xFFD99A1F, "c3" to 0xFFFFF1B5)),
+        v("Grainy blush", WAVE_GRADIENT_BG, "count" to 3, "grain" to 0.9f, "shape" to 6, "runs" to 1, colors = mapOf("c1" to 0xFFFF9A76, "c2" to 0xFFFFD3B0, "c3" to 0xFFFFF3E2)),
+    ),
+)

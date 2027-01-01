@@ -32,6 +32,7 @@ class ModeRowMaskTest : RealEditor() {
         click("Layer behind"); inMenu { click("Pick a layer") }; idle(10); 
         assertEquals(Masks.FROM_PICKED, m().i(Masks.SOURCE)); shot("mode-mask0.png")
         // (the mode and, to its right, the pick: both read the same until one is picked)
+        find("Pick a layer", 1)
         val two = nodes().filter { text(it) == "Pick a layer" && !it.boundsInRoot.isEmpty }.map { it.boundsInRoot }; assertEquals("$two", 2, two.size); assertEquals(two[0].center.y, two[1].center.y, 3f)
         click("Pick a layer", 1); inMenu { click("My star") }; idle(10)
         assertEquals("s", m().cutElement); beside("Pick a layer", "My star"); shot("mode-mask.png")

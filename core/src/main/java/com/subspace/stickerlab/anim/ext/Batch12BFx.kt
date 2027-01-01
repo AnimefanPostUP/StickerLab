@@ -47,7 +47,7 @@ internal fun GenReg.batch12BFx() {
         EffectType.STREETLIGHT_MOTHS, "Streetlight moths", O,
         "A street lamp throwing a cone of light with moths looping around the bulb.",
         listOf(f("pos", "Lamp position", 0f, 1f, 0.5f), n("count", "Moths", 1, 30, 9, TrackHint.PLAIN), amount("Light", 0.6f), speed("Loops / loop", 1, 6, 2), seed(),
-            f("height", "Lamp height", 0.08f, 0.7f, 0.14f, TrackHint.HEIGHT), f("cone", "Cone width", 0.2f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("reach", "Flight distance", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"),
+            f("height", "Lamp height", 0.08f, 0.7f, 0.14f, TrackHint.HEIGHT).down(), f("cone", "Cone width", 0.2f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"), f("reach", "Flight distance", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"),
         ),
         draw { c, p ->
             bK12Base(c)
@@ -222,7 +222,7 @@ internal fun GenReg.batch12BFx() {
         EffectType.ROPE_TASSELS, "Rope swing tassels", O,
         "Silky tassels hanging from a twisted cord along the top, swinging like pendulums.",
         listOf(n("count", "Tassels", 2, 14, 6, TrackHint.PLAIN), f("length", "Cord length", 0f, 1f, 0.45f), f("swing", "Swing", 0f, 1f, 0.5f), speed("Swings / loop", 0, 4, 1), seed(),
-            ch("wave", "Swinging", 0, "One after another", "All together", "Each on its own"), f("size", "Tassel size", 0.4f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("pos", "Height", 0f, 0.8f, 0.045f, TrackHint.HEIGHT),
+            ch("wave", "Swinging", 0, "One after another", "All together", "Each on its own"), f("size", "Tassel size", 0.4f, 2f, 1f, TrackHint.WIDTH, "×%.2f"), f("pos", "Height", 0f, 0.8f, 0.045f, TrackHint.HEIGHT).down(),
         ),
         draw { c, p ->
             bK12Base(c)
@@ -428,7 +428,7 @@ internal fun GenReg.batch12BFx() {
     fx(
         EffectType.BARCODE_SCAN, "Barcode scan pass", O,
         "A barcode label stuck on the screen with a red laser line sweeping back and forth across it.",
-        listOf(size("Label size", 0.5f), f("pos", "Height", 0f, 1f, 0.95f), speed("Scans / loop", 1, 6, 2), seed(),
+        listOf(size("Label size", 0.5f), f("pos", "Height", 0f, 1f, 0.95f).down(), speed("Scans / loop", 1, 6, 2), seed(),
             f("posX", "Left ↔ right", 0f, 1f, 0.5f), f("tilt", "Tilt", -45f, 45f, 0f, TrackHint.ANGLE, "%.0f°"),
         ),
         draw { c, p ->
@@ -591,7 +591,7 @@ internal fun GenReg.batch12BFx() {
         EffectType.INVADERS_ROW, "Pixel invaders row", O,
         "Rows of blocky pixel aliens marching in steps across the top of the screen.",
         listOf(n("count", "Per row", 3, 14, 6, TrackHint.PLAIN), n("rows", "Rows", 1, 3, 2, TrackHint.PLAIN), size("Alien size", 0.6f), speed("Marches / loop", -4, 4, 1),
-            ch("kind", "Aliens", 0, "All three", "Only the first", "Only the second", "Only the third"), f("pos", "Height", 0f, 0.9f, 0.035f, TrackHint.HEIGHT), b("same", "All march the same way", false),
+            ch("kind", "Aliens", 0, "All three", "Only the first", "Only the second", "Only the third"), f("pos", "Height", 0f, 0.9f, 0.035f, TrackHint.HEIGHT).down(), b("same", "All march the same way", false),
         ),
         draw { c, p ->
             bK12Base(c)
@@ -630,7 +630,7 @@ internal fun GenReg.batch12BFx() {
     fx(
         EffectType.PAC_CHASE, "Pac chase dots", O,
         "A hungry round critter chomps its way along a line of dots at the bottom; the dots grow back behind it.",
-        listOf(size("Size", 0.45f), n("count", "Dots", 6, 30, 12, TrackHint.PLAIN), speed("Trips / loop", -4, 4, 1), f("pos", "Height", 0f, 1f, 0.95f),
+        listOf(size("Size", 0.45f), n("count", "Dots", 6, 30, 12, TrackHint.PLAIN), speed("Trips / loop", -4, 4, 1), f("pos", "Height", 0f, 1f, 0.95f).down(),
             ch("food", "Dots", 0, "Dots", "Squares", "Stars", "Hearts"), f("mouth", "Mouth", 0f, 2f, 1f), b("spikes", "Spikes", true), b("chaser", "Chased by a ghost", false),
         ),
         draw { c, p ->

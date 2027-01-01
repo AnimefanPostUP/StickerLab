@@ -1,5 +1,9 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.Touch
+import com.subspace.stickerlab.ui.common.dragOn
+import com.subspace.stickerlab.ui.common.restFirst
+import com.subspace.stickerlab.ui.common.slim
 import com.subspace.stickerlab.data.CurveShapes
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.DropdownMenuItem
@@ -12,7 +16,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +23,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -124,71 +126,64 @@ fun CurveEditor(
 
     Box(Modifier.fillMaxWidth().onGloballyPositioned { editorRoot = it.positionInRoot() }) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // the graph: time → right, progress ↑; the Joint box and the trash beside it
+            // the graph: time → right, progress ↑; the Joint box and the trash under it
             val u = if (curve.perCycle) (time * cycles).let { it - floor(it) } else time
             val accent = MaterialTheme.colorScheme.primary
             val grid = MaterialTheme.colorScheme.outlineVariant
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                JointTrashColumn(
-                    trashHot,
-                    onTrashBounds = { trashRoot = it },
-                    onGhost = { ghost = it },
-                    onDrop = { pos -> pointAt(pos)?.let { p -> val next = (cur.points + p).sortedBy { it.x }; sel = next.indexOf(p); change(cur.copy(points = next), false) } },
-                    onDelete = if (sel !in curve.points.indices) null else ({ val at = sel; sel = -1; change(cur.copy(points = cur.points.filterIndexed { i, _ -> i != at }), false) }),
-                )
-                Spacer(Modifier.width(10.dp))
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Canvas(
-                        Modifier.widthIn(max = 280.dp).fillMaxWidth().aspectRatio(1.25f)
-                            .clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .onGloballyPositioned { graphRoot = it.boundsInRoot() }
-                            .pointerInput(Unit) {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown()
-                                    down.consume()
-                                    val m = GraphMap(size.width.toFloat(), size.height.toFloat(), insetPx)
-                                    fun toPt(o: Offset) = CurvePoint(m.u(o.x).coerceIn(0.02f, 0.98f), m.v(o.y).coerceIn(0f, 1f))
-                                    var work = cur.points
-                                    // grab the joint under the finger, or put a new one there
-                                    var idx = m.nearest(work, down.position, hitPx)
-                                    // (a fixed end: only picked)
-                                    val end = if (idx >= 0) 0 else if ((m.at(0f, 0f) - down.position).getDistance() < hitPx) -2 else if ((m.at(1f, 1f) - down.position).getDistance() < hitPx) -3 else 0
-                                    if (end != 0) { sel = end; return@awaitEachGesture }
-                                    if (idx < 0) {
-                                        work = work + toPt(down.position); idx = work.lastIndex
-                                        change(cur.copy(points = work), true)
-                                    }
-                                    var moved = false
-                                    while (true) {
-                                        val e = awaitPointerEvent()
-                                        val ch = e.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!ch.pressed) { ch.consume(); break }
-                                        if (ch.position != ch.previousPosition) {
-                                            moved = true
-                                            work = work.toMutableList().also { it[idx] = toPt(ch.position).copy(type = it[idx].type, fall = it[idx].fall) }
-                                            change(cur.copy(points = work), true)
-                                            trashHot = trashRoot.contains(graphRoot.topLeft + ch.position)
-                                        }
-                                        ch.consume()
-                                    }
-                                    val touched = if (trashHot && moved) null else work[idx]
-                                    if (trashHot && moved) work = work.filterIndexed { i, _ -> i != idx }
-                                    trashHot = false
-                                    val next = work.sortedBy { it.x }
-                                    sel = next.indexOf(touched)
-                                    change(cur.copy(points = next), false)
+            Box(Modifier.fillMaxWidth()) {
+                Canvas(
+                    Modifier.fillMaxWidth().height(210.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .onGloballyPositioned { graphRoot = it.boundsInRoot() }
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val touch = restFirst(down)
+                                if (touch == Touch.LEFT) return@awaitEachGesture
+                                val m = GraphMap(size.width.toFloat(), size.height.toFloat(), insetPx)
+                                fun toPt(o: Offset) = CurvePoint(m.u(o.x).coerceIn(0.02f, 0.98f), m.v(o.y).coerceIn(0f, 1f))
+                                val before = cur
+                                var work = cur.points
+                                // grab the joint under the finger, or put a new one there
+                                var idx = m.nearest(work, down.position, hitPx)
+                                // (a fixed end: only picked)
+                                val end = if (idx >= 0) 0 else if ((m.at(0f, 0f) - down.position).getDistance() < hitPx) -2 else if ((m.at(1f, 1f) - down.position).getDistance() < hitPx) -3 else 0
+                                if (end != 0) { sel = end; return@awaitEachGesture }
+                                if (idx < 0) {
+                                    work = work + toPt(down.position); idx = work.lastIndex
+                                    change(cur.copy(points = work), true)
                                 }
-                            },
-                    ) {
-                        drawCurve(curve, u, accent, grid, insetPx, markers)
-                        (if (sel == -2) CurvePoint(0f, 0f) else if (sel == -3) CurvePoint(1f, 1f) else curve.points.getOrNull(sel))
-                            ?.let { p -> drawCircle(accent, 12.dp.toPx(), GraphMap(size.width, size.height, insetPx).at(p.x, p.y), style = Stroke(2.dp.toPx())) }
-                        // the keys: a line where each is, its name up it, the curve's value there
-                        val kx = keyTime ?: { k: Float -> if (curve.perCycle) (k * cycles).let { it - floor(it) } else k }
-                        drawMarkers(GraphMap(size.width, size.height, insetPx), keys, kx, { x -> curve.eval(x) }) { x -> "%.0f%%".format(curve.eval(x) * 100f) }
-                    }
+                                val swiped = touch == Touch.DRAG && dragOn(down) { at ->
+                                    work = work.toMutableList().also { it[idx] = toPt(at).copy(type = it[idx].type, fall = it[idx].fall) }
+                                    change(cur.copy(points = work), true)
+                                    trashHot = trashRoot.contains(graphRoot.topLeft + at)
+                                }
+                                // a quick short swipe was meant for the list: as it was
+                                if (swiped && !trashHot) { change(before, false); return@awaitEachGesture }
+                                val touched = if (trashHot) null else work[idx]
+                                if (trashHot) work = work.filterIndexed { i, _ -> i != idx }
+                                trashHot = false
+                                val next = work.sortedBy { it.x }
+                                sel = next.indexOf(touched)
+                                change(cur.copy(points = next), false)
+                            }
+                        },
+                ) {
+                    drawCurve(curve, u, accent, grid, insetPx, markers)
+                    (if (sel == -2) CurvePoint(0f, 0f) else if (sel == -3) CurvePoint(1f, 1f) else curve.points.getOrNull(sel))
+                        ?.let { p -> drawCircle(accent, 12.dp.toPx(), GraphMap(size.width, size.height, insetPx).at(p.x, p.y), style = Stroke(2.dp.toPx())) }
+                    // the keys: a line where each is, its name up it, the curve's value there
+                    val kx = keyTime ?: { k: Float -> if (curve.perCycle) (k * cycles).let { it - floor(it) } else k }
+                    drawMarkers(GraphMap(size.width, size.height, insetPx), keys, kx, { x -> curve.eval(x) }) { x -> "%.0f%%".format(curve.eval(x) * 100f) }
                 }
             }
+            JointTrashRow(
+                trashHot,
+                onTrashBounds = { trashRoot = it },
+                onGhost = { ghost = it },
+                onDrop = { pos -> pointAt(pos)?.let { p -> val next = (cur.points + p).sortedBy { it.x }; sel = next.indexOf(p); change(cur.copy(points = next), false) } },
+                onDelete = if (sel !in curve.points.indices) null else ({ val at = sel; sel = -1; change(cur.copy(points = cur.points.filterIndexed { i, _ -> i != at }), false) }),
+            )
             if (onAddMarker != null || keys.isNotEmpty()) MarkerBar(keys, onAddMarker, onMarker)
             if (path != null && path.points.size >= 2) PathMiniMap(path, curve.eval(u), markers)
             Text(
@@ -451,11 +446,11 @@ internal fun DrawScope.drawJoint(c: Offset) {
 }
 
 /**
- * The Joint box (drag a joint out of it onto a graph) above the trash (drop a joint on it), side
- * by side with the graph. Positions are in root coordinates.
+ * The Joint box (drag a joint out of it onto a graph) and the trash (drop a joint on it), side
+ * by side under the graph. Positions are in root coordinates.
  */
 @Composable
-internal fun JointTrashColumn(
+internal fun JointTrashRow(
     trashHot: Boolean,
     onTrashBounds: (Rect) -> Unit,
     onGhost: (Offset?) -> Unit,
@@ -466,34 +461,34 @@ internal fun JointTrashColumn(
     val ghost by rememberUpdatedState(onGhost)
     val drop by rememberUpdatedState(onDrop)
     var boxPos by remember { mutableStateOf(Offset.Zero) }
-    var pos by remember { mutableStateOf(Offset.Zero) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            modifier = Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp))
                 .background(MaterialTheme.colorScheme.secondaryContainer)
                 .onGloballyPositioned { boxPos = it.positionInRoot() }
                 .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragStart = { o -> pos = boxPos + o; ghost(pos) },
-                        onDragEnd = { drop(pos); ghost(null) },
-                        onDragCancel = { ghost(null) },
-                    ) { ch, d -> ch.consume(); pos += d; ghost(pos) }
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (restFirst(down) != Touch.DRAG) return@awaitEachGesture
+                        var pos = boxPos + down.position
+                        try { ghost(pos); if (!dragOn(down) { pos = boxPos + it; ghost(pos) }) drop(pos) } finally { ghost(null) }
+                    }
                 },
         ) {
             Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White).border(3.dp, JOINT, CircleShape))
-            Text("Joint", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text("Joint", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
         }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            modifier = Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp))
                 .background(if (trashHot) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer)
                 .onGloballyPositioned { onTrashBounds(it.boundsInRoot()) }
                 .clickable(enabled = onDelete != null) { onDelete?.invoke() },
         ) {
             val tint = if (trashHot) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer
             Icon(Icons.Filled.Delete, "Trash", Modifier.size(20.dp), tint = tint)
-            Text("Trash", fontSize = 10.sp, color = tint)
+            Text("Trash", fontSize = 11.sp, color = tint)
         }
     }
 }
@@ -537,7 +532,9 @@ fun CurveIcon(curve: TimeCurve, modifier: Modifier = Modifier, color: Color = Ma
  * so the loop stays seamless). [path] = its property path (copy / paste / link / curve), if any.
  */
 @Composable
-fun TimeOffsetRow(value: Float, onChange: (Float) -> Unit, onCommit: () -> Unit, path: String? = null) {
+internal fun TimeOffsetRow(value: Float, onChange: (Float) -> Unit, onCommit: () -> Unit, path: String? = null, clip: com.subspace.stickerlab.ui.common.Clip? = null) {
+    // as a clip on a timeline that is dragged to its place
+    if (clip != null && com.subspace.stickerlab.ui.common.LocalBubbles.current) { com.subspace.stickerlab.ui.common.ClipSlider("Time offset", value, clip, path, onChange, onCommit); return }
     com.subspace.stickerlab.ui.common.CompactSlider(
         "Time offset", value, 0f..1f, 0f, onChange, onCommit, "%.2f loop",
         icon = Icons.Filled.ShowChart, track = com.subspace.stickerlab.ui.common.Tracks.Plain, propPath = path,
@@ -548,15 +545,15 @@ fun TimeOffsetRow(value: Float, onChange: (Float) -> Unit, onCommit: () -> Unit,
 @Composable
 fun TimingRow(curve: TimeCurve, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpen).padding(start = 2.dp, end = 6.dp),
+        Modifier.slim(150, 34).fillMaxWidth().height(34.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpen).padding(start = 2.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.ShowChart, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(6.dp))
-        Text("Speed curve", fontSize = 12.sp, modifier = Modifier.weight(1f))
+        // (the curve itself is at its end)
+        if (!com.subspace.stickerlab.ui.common.LocalBubbles.current) { Icon(Icons.Filled.ShowChart, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(6.dp)) }
+        Text("Speed curve", fontSize = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
         Text(
             (curve.presetName ?: "Own curve") + if (!curve.isLinear && !curve.perCycle) " · whole loop" else "",
-            fontSize = 11.sp, color = if (curve.isLinear) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp), fontSize = 11.sp, color = if (curve.isLinear) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.width(6.dp))
         CurveIcon(

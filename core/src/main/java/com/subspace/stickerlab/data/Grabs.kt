@@ -182,6 +182,7 @@ object Grabs {
     fun rename(doc: AnimDoc, old: String, new: String): AnimDoc {
         fun mod(m: Effect): Effect {
             if (m.type == EffectType.GRAB_PASS || m.type == EffectType.MASK && m.i(Masks.SOURCE) == Masks.FROM_GRAB) return if (m.text == old) m.copy(text = new) else m
+            if (m.maskText == old && m.i(EffectMask.SOURCE) == EffectMask.FIRST + Masks.FROM_GRAB) return mod(m.copy(maskText = new))
             val g = m.graph ?: return m
             if (m.type != EffectType.NODE_FX) return m
             var hit = false

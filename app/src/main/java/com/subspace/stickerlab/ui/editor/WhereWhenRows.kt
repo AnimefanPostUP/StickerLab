@@ -1,9 +1,11 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,10 +13,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.FlipToBack
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,10 +37,12 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,7 +50,13 @@ import com.subspace.stickerlab.data.DirSign
 import com.subspace.stickerlab.data.ParamSpec
 import com.subspace.stickerlab.data.SharedFx
 import com.subspace.stickerlab.data.Effect
+import com.subspace.stickerlab.ui.common.BOX_SHAPE
+import com.subspace.stickerlab.ui.common.BUBBLE
+import com.subspace.stickerlab.ui.common.LocalBubbles
 import com.subspace.stickerlab.ui.common.LocalPropHost
+import com.subspace.stickerlab.ui.common.PictureMenu
+import com.subspace.stickerlab.ui.common.BoxKind
+import com.subspace.stickerlab.ui.common.side
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -50,6 +69,11 @@ private fun Effect.put(k: String, v: Float) = copy(params = params + (k to v))
 @Composable
 internal fun WhereRow(spec: ParamSpec, m: Effect, path: String?, pick: (Effect) -> Unit) {
     val at = m.i(SharedFx.WHERE)
+    if (LocalBubbles.current) {
+        PickBubble("Where", BoxKind.TRANSFORM.color, WHERE_NAMES, spec.options, 4, at, path, { pick(m.put(SharedFx.WHERE, it.toFloat())) }) { i, lit, dim -> part(i, m, i == at, lit, dim) }
+        if (at != 0) com.subspace.stickerlab.ui.common.SideToggle("All but there", m.p("@flip") > 0.5f, Icons.Filled.FlipToBack) { pick(m.put("@flip", if (it) 1f else 0f)) }
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Header("Where", spec.options.getOrElse(at) { "" }, path) {
             if (at != 0) Chip("Everywhere else", m.p("@flip") > 0.5f) { pick(m.put("@flip", if (m.p("@flip") > 0.5f) 0f else 1f)) }
@@ -62,6 +86,11 @@ internal fun WhereRow(spec: ParamSpec, m: Effect, path: String?, pick: (Effect) 
 @Composable
 internal fun WhenRow(spec: ParamSpec, m: Effect, path: String?, pick: (Effect) -> Unit) {
     val at = m.i(SharedFx.BEAT)
+    if (LocalBubbles.current) {
+        PickBubble("When", BoxKind.TIME.color, WHEN_NAMES, spec.options, 3, at, path, { pick(m.put(SharedFx.BEAT, it.toFloat())) }) { i, lit, dim -> curve(m.put(SharedFx.BEAT, i.toFloat()), 60, lit, dim) }
+        if (at == 4) com.subspace.stickerlab.ui.common.SideToggle("Other moments", false, Icons.Filled.Casino) { pick(m.put("@pick", ((m.i("@pick") + 1) % 100).toFloat())) }
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Header("When", spec.options.getOrElse(at) { "" }, path) {
             if (at == 4) Chip("Other moments", false) { pick(m.put("@pick", ((m.i("@pick") + 1) % 100).toFloat())) }
@@ -81,6 +110,41 @@ internal fun WhenRow(spec: ParamSpec, m: Effect, path: String?, pick: (Effect) -
     }
 }
 
+/**
+ * A choice made by pictures as a bubble among others: the picked one with its name under it. A tap opens the pictures in a menu
+ * that works like the blend modes' ([PictureMenu]: stays open while trying, ends with ×, a tap on the chosen one or outside); held: its panel.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun PickBubble(
+    title: String, tint: Color, names: List<String>, full: List<String>, perRow: Int, at: Int, path: String?, onPick: (Int) -> Unit, draw: DrawScope.(Int, Color, Color) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme; val host = LocalPropHost.current
+    var open by remember { mutableStateOf(false) }
+    val says = "$title: ${full.getOrElse(at) { "" }}"
+    Column(
+        Modifier.side(62).clip(RoundedCornerShape(10.dp))
+            .combinedClickable(onClickLabel = "Choose", onLongClickLabel = "Property panel", onLongClick = { if (path != null) host?.open(path) }) { open = true }
+            .semantics(mergeDescendants = true) { contentDescription = says },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Canvas(
+            Modifier.fillMaxWidth().padding(horizontal = 1.dp).height(BUBBLE).clip(BOX_SHAPE).background(com.subspace.stickerlab.ui.common.boxGround(tint))
+                .padding(4.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+        ) { draw(at, if (at != 0) tint else c.onSurfaceVariant, c.outlineVariant) }
+        Text(
+            names.getOrElse(at) { "" } + " ▾", fontSize = 9.5.sp, lineHeight = 11.5.sp, maxLines = 1, fontWeight = if (at != 0) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (at != 0) tint else c.onSurfaceVariant, modifier = Modifier.padding(vertical = 1.dp),
+        )
+        PictureMenu(open, { open = false }, names, at, says, columns = perRow, closeButton = true, draw = { i ->
+            // (a layer of its own: the pictures cut parts out of each other)
+            drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), androidx.compose.ui.graphics.Paint())
+            val gap = 5.dp.toPx(); inset(gap, gap) { draw(i, if (i == at) tint else c.onSurfaceVariant, c.outlineVariant) }
+            drawContext.canvas.restore()
+        }, onPick = onPick)
+    }
+}
+
 /** The side it starts from ("@turn"): the eight arrows; any other angle on the slider below. */
 @Composable
 internal fun SideArrows(m: Effect, pick: (Effect) -> Unit) {
@@ -92,9 +156,8 @@ internal fun SideArrows(m: Effect, pick: (Effect) -> Unit) {
 
 @Composable
 private fun Header(name: String, picked: String, path: String?, end: @Composable () -> Unit) {
-    val host = LocalPropHost.current
     Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, fontSize = 12.sp, modifier = if (path != null && host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(path) } else Modifier)
+        Text(name, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(6.dp)).propTap(path))
         Text("  $picked", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         end()
     }

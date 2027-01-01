@@ -33,12 +33,12 @@ class ParticleChangeMenuTest : RealEditor() {
         val before = vm.ui.value.doc
         click("Element"); click("General"); click("Browse")
         find("Ready-made particles")
-        click("Weather"); click("Rain"); find("preview")
+        click("Nature"); click("Rain", 1); find("preview")
         assertEquals(rain, now().particles); assertEquals("Mine", now().name); assertEquals(listOf(mine), now().forceFields)
         assertEquals(before.elements.size, vm.ui.value.doc.elements.size)
         click("Close without keeping")
         assertEquals(before, vm.ui.value.doc); assertTrue(!vm.ui.value.canUndo)
-        click("Browse"); click("Weather"); click("Rain"); click("Keep")
+        click("Browse"); click("Nature"); click("Rain", 1); click("Keep")
         assertEquals(rain, now().particles); assertTrue(!vm.particleMenu.value)
         vm.undo(); assertEquals(before, vm.ui.value.doc)
         // a field that came with one goes with it

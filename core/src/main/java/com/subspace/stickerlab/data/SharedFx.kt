@@ -55,7 +55,7 @@ object SharedFx {
 
     private val byKey = (whereParams + beatParams + gradParams).associateBy { it.key }
     private val colorByKey = (whereColors + gradColors).associateBy { it.key }
-    fun param(key: String): ParamSpec? = if (key.startsWith("@")) byKey[key] else null
+    fun param(key: String): ParamSpec? = if (key.startsWith("@")) byKey[key] ?: EffectMask.param(key) else null
     fun color(key: String): ColorSpec? = if (key.startsWith("@")) colorByKey[key] else null
 
     /** Whether [type] has them: not the ones that are no picture of their own (letters, masks, grabs, the color key). */

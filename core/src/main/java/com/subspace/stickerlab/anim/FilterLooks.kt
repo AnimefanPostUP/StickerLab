@@ -101,17 +101,18 @@ object Warp {
 
     /**
      * Where the pixel at ([x], [y]) takes its color from (into [out]); false = from itself
-     * (outside the [radius] around ([cx], [cy])). See [Effects.remap] for [a] / [b] / [c].
+     * (outside the [radius] around ([cx], [cy])). See [Effects.remap] for [a] / [b] / [c]; [form] = one of [com.subspace.stickerlab.data.WARP_FORMS], [even] = how strong ripples still are at the rim.
      */
-    fun source(kind: Int, x: Float, y: Float, cx: Float, cy: Float, radius: Float, a: Float, b: Float, c: Float, out: FloatArray): Boolean {
-        val dx = x - cx; val dy = y - cy
-        val r = kotlin.math.hypot(dx, dy)
+    fun source(kind: Int, x: Float, y: Float, cx: Float, cy: Float, radius: Float, a: Float, b: Float, c: Float, out: FloatArray, form: Int = 0, even: Float = 0f): Boolean {
+        // (a bar works along one axis only)
+        val dx = if (form == 5) 0f else x - cx; val dy = if (form == 4) 0f else y - cy
+        val r = if (form in 1..3) shapeLen(dx, dy, form) else kotlin.math.hypot(dx, dy)
         if (r >= radius || r < 1e-4f) return false
         val nr = r / radius
         when (kind) {
             BULGE -> {
                 val k = radius * Math.pow(nr.toDouble(), a.toDouble()).toFloat() / r
-                out[0] = cx + dx * k; out[1] = cy + dy * k
+                out[0] = if (form == 5) x else cx + dx * k; out[1] = if (form == 4) y else cy + dy * k
             }
             TWIRL -> {
                 val f = 1f - nr
@@ -120,7 +121,7 @@ object Warp {
                 out[0] = cx + dx * cs - dy * sn; out[1] = cy + dx * sn + dy * cs
             }
             else -> {
-                val off = a * kotlin.math.sin(TAU * (r / b - c)) * (1f - nr)
+                val off = a * kotlin.math.sin(TAU * (r / b - c)) * (1f - nr * (1f - even))
                 out[0] = x + dx / r * off; out[1] = y + dy / r * off
             }
         }

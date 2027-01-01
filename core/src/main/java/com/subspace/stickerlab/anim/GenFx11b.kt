@@ -365,21 +365,30 @@ fun GenReg.eleventhFxB() {
     fx(
         EffectType.SPEED_RAMP, "Speed ramp", K,
         "Plays the element's motion at another pace: slow motion, held poses, backwards or there and back (draws the bare element when it cannot move the layer).",
-        listOf(ch("mode", "Timing", 0, "Slow in the middle", "Freeze frames", "Reverse", "Boomerang", "Fast in the middle", "Stutter"), amount(def = 0.7f), speed("Repeats / loop", 1, 4, 1)),
+        listOf(ch("mode", "Timing", 0, "Slow in the middle", "Freeze frames", "Reverse", "Boomerang", "Fast in the middle", "Stutter", "Rocks to and fro", "Random poses", "Speeds up"), amount(def = 0.7f), speed("Repeats / loop", 1, 4, 1), n("ghosts", "Ghosts of poses before", 0, 4, 0, TrackHint.PLAIN)),
         draw { c, p ->
             if (ctx.moveTo == null && ctx.drawBase == null) return@draw false
             val tn = TAU * n
-            val g = when (i("mode")) {
+            fun at(t: Float): Float = when (i("mode")) {
                 0 -> t + amt * sin(tn * t) / tn
                 1 -> { val segs = 4 * n; val q = t * segs; (floor(q) + sm(amt.coerceAtMost(0.95f), 1f, fr(q))) / segs }
                 2 -> 1f - t
                 3 -> 1f - abs(1f - 2f * fr(n * t))
                 4 -> t - amt * sin(tn * t) / tn
                 // every third step jumps back and plays again
-                else -> { val segs = 12 * n; val k = floor(t * segs); if (k.toInt() % 3 == 2) t - amt / segs else t }
+                5 -> { val segs = 12 * n; val k = floor(t * segs); if (k.toInt() % 3 == 2) t - amt / segs else t }
+                6 -> t + amt * 0.25f * sin(tn * 2f * t) / n
+                7 -> { val segs = 6 * n; val k = Math.floorMod(floor(t * segs).toInt(), segs); if (hash(k, 61) < amt) hash(k, 62) else t }
+                // slowly first, the rest of the way at the end
+                else -> { val q = fr(n * t); (floor(n * t) + lerp(q, q * q * q, amt)) / n }
             }
-            p.reset(); p.isFilterBitmap = true; p.isAntiAlias = true
-            drawAt(c, p, g); true
+            val gh = i("ghosts")
+            for (k in gh downTo 0) {
+                p.reset(); p.isFilterBitmap = true; p.isAntiAlias = true
+                if (k > 0) p.alpha = (255f * 0.6f * (1f - k / (gh + 1f))).toInt()
+                drawAt(c, p, at(t - k * 0.035f))
+            }
+            true
         },
         clip = false,
     )

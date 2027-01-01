@@ -426,7 +426,7 @@ internal fun GenReg.batch1AFx() {
         EffectType.VAPOR_GRID_SKIN, "Vaporwave grid skin", S,
         "A pink and cyan perspective grid blended into dark areas.",
         listOf(amount(def = 1f), size("Grid size", 0.4f), f("reach", "Into lights", 0f, 1f, 0.5f), speed("Scroll / loop", -4, 4, 1),
-            f("horizon", "Horizon", 0.05f, 0.95f, 0.46f, TrackHint.HEIGHT), f("lines", "Line thickness", 0.3f, 5f, 1f, TrackHint.WIDTH, "×%.2f")),
+            f("horizon", "Horizon", 0.05f, 0.95f, 0.46f, TrackHint.HEIGHT).down(), f("lines", "Line thickness", 0.3f, 5f, 1f, TrackHint.WIDTH, "×%.2f")),
         recolor {
             if (amt <= 0f) return@recolor null
             val v = k1Vapor(); val pink = col("pink"); val cyan = col("cyan"); val base = col("base")

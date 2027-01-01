@@ -185,4 +185,43 @@ class BonesTest {
         val json = kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(AnimDoc.serializer(), d.copy(solo = setOf("p")))
         assertFalse(json.contains("solo"))
     }
+
+    /** A motion that puts the element somewhere else at once (a dash starting over, a teleport, a mirroring) flings nothing about. */
+    @Test
+    fun jumpsDoNotShakeTheBones() {
+        val s = 200f; val n = Jiggle.N; val tree = chain.tree()
+        fun worst(worlds: List<Matrix>) = Jiggle.solve(tree, worlds, s, 1f, 0f, 0f).maxOf { a -> a.maxOf { abs(it) } }
+        // the same speed all the way, back to the start at the loop's end
+        val run = List(n) { k -> Matrix().apply { setRotate(90f); postTranslate(s * 1.4f * k / n, 0f) } }
+        assertEquals(0f, worst(run), 0.01f)
+        // two places
+        assertEquals(0f, worst(List(n) { k -> Matrix().apply { setRotate(90f); if (k in 10..30) postTranslate(60f, 20f) } }), 0.01f)
+        // looks the other way at once
+        assertEquals(0f, worst(List(n) { k -> Matrix().apply { if (k > 20) setScale(-1f, 1f) } }), 0.01f)
+        // what really moves still does fling them, however fast, and with a jump beside it
+        fun sway(k: Int, by: Int) = 40f * kotlin.math.sin(2 * Math.PI * by * k / n).toFloat()
+        for (by in listOf(1, 3, 8)) {
+            val plain = List(n) { k -> Matrix().apply { setTranslate(0f, sway(k, by)) } }
+            assertEquals(null, Jiggle.jumps(plain, s))
+            assertTrue(worst(plain) > 1f)
+        }
+        assertEquals(null, Jiggle.jumps(List(n) { k -> Matrix().apply { setRotate(360f * 5 * k / n) } }, s))
+        val only = List(n) { k -> Matrix().apply { setTranslate(0f, sway(k, 2)) } }; val both = List(n) { k -> Matrix().apply { setTranslate(s * k / n, sway(k, 2)) } }
+        assertEquals(worst(only), worst(both), worst(only) * 0.1f)
+    }
+
+    /** The motions that start over somewhere else, as they are added: the bones hang on calmly. */
+    @Test
+    fun jumpingMotionsAreCalm() {
+        val s = 200f
+        for ((name, on) in listOf<Pair<String, MotionSettings>>(
+            "dash" to MotionSettings(dash = com.subspace.stickerlab.data.Fx(on = true, amount = 0f, speed = 1, extra = 0f)),
+            "teleport" to MotionSettings(teleport = com.subspace.stickerlab.data.Fx(on = true, amount = 1f, speed = 4, extra = 0f)),
+        )) {
+            val worlds = List(Jiggle.N) { k -> Matrix().also { Motion.compute(on, k / Jiggle.N.toFloat(), s, 40f, 40f, { _, d, _ -> d }, it) } }
+            assertNotNull(name, Jiggle.jumps(worlds, s))
+            val most = Jiggle.solve(chain.tree(), worlds, s, 1f, 0f, 0f).maxOf { a -> a.maxOf { abs(it) } }
+            assertTrue("$name bends them by $most", most < 1f)
+        }
+    }
 }

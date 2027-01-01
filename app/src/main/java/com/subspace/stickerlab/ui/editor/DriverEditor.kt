@@ -1,5 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.Touch
+import com.subspace.stickerlab.ui.common.dragOn
+import com.subspace.stickerlab.ui.common.restFirst
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -23,12 +26,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.OutlinedTextField
 import com.subspace.stickerlab.data.VarType
@@ -90,7 +91,7 @@ fun NameAndCreate(suggested: String, button: String, onCreate: (String) -> Unit)
 
 /**
  * A wrapping value curve ([points] joined by [shape], [repeats] per loop), built like the speed
- * curve: drag joints out of the Joint box (beside the graph) onto it (time → right, value ↑), drag
+ * curve: drag joints out of the Joint box (under the graph) onto it (time → right, value ↑), drag
  * them around, drop them on the trash to delete them. Tapping the graph also puts a joint there.
  * [t] = loop time now; [top] / [bottom] = what the graph's edges mean.
  */
@@ -139,83 +140,75 @@ fun ValueCurveGraph(
 
     Box(Modifier.fillMaxWidth().onGloballyPositioned { editorRoot = it.positionInRoot() }) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                JointTrashColumn(
-                    trashHot,
-                    onTrashBounds = { trashRoot = it },
-                    onGhost = { ghost = it },
-                    onDrop = { pos -> pointAt(pos)?.let { p -> val next = (cur + p).sortedBy { it.x }; sel = next.indexOf(p); change(next, false) } },
-                    // (one joint always stays)
-                    onDelete = if (sel !in points.indices || points.size < 2) null else ({ val at = sel; sel = -1; change(cur.filterIndexed { i, _ -> i != at }, false) }),
-                )
-                Spacer(Modifier.width(10.dp))
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Canvas(
-                        Modifier.widthIn(max = 300.dp).fillMaxWidth().aspectRatio(1.7f)
-                            .clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .onGloballyPositioned { graphRoot = it.boundsInRoot() }
-                            .pointerInput(Unit) {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown()
-                                    down.consume()
-                                    val m = GraphMap(size.width.toFloat(), size.height.toFloat(), insetPx)
-                                    fun toPt(o: Offset) = CurvePoint(m.u(o.x).coerceIn(0f, 0.995f), m.v(o.y).coerceIn(0f, 1f))
-                                    var work = cur
-                                    // grab the joint under the finger, or put a new one there
-                                    var idx = m.nearest(work, down.position, hitPx)
-                                    if (idx < 0) {
-                                        work = work + toPt(down.position); idx = work.lastIndex
-                                        change(work, true)
-                                    }
-                                    var moved = false
-                                    while (true) {
-                                        val e = awaitPointerEvent()
-                                        val ch = e.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!ch.pressed) { ch.consume(); break }
-                                        if (ch.position != ch.previousPosition) {
-                                            moved = true
-                                            work = work.toMutableList().also { it[idx] = toPt(ch.position).copy(type = it[idx].type, fall = it[idx].fall) }
-                                            change(work, true)
-                                            trashHot = trashRoot.contains(graphRoot.topLeft + ch.position)
-                                        }
-                                        ch.consume()
-                                    }
-                                    // dropped on the trash: gone (one joint always stays)
-                                    val gone = trashHot && moved && work.size > 1
-                                    val touched = if (gone) null else work[idx]
-                                    if (gone) work = work.filterIndexed { i, _ -> i != idx }
-                                    trashHot = false
-                                    val next = work.sortedBy { it.x }
-                                    sel = next.indexOf(touched)
-                                    change(next, false)
+            Box(Modifier.fillMaxWidth()) {
+                Canvas(
+                    Modifier.fillMaxWidth().height(170.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .onGloballyPositioned { graphRoot = it.boundsInRoot() }
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val touch = restFirst(down)
+                                if (touch == Touch.LEFT) return@awaitEachGesture
+                                val m = GraphMap(size.width.toFloat(), size.height.toFloat(), insetPx)
+                                fun toPt(o: Offset) = CurvePoint(m.u(o.x).coerceIn(0f, 0.995f), m.v(o.y).coerceIn(0f, 1f))
+                                val before = cur
+                                var work = cur
+                                // grab the joint under the finger, or put a new one there
+                                var idx = m.nearest(work, down.position, hitPx)
+                                if (idx < 0) {
+                                    work = work + toPt(down.position); idx = work.lastIndex
+                                    change(work, true)
                                 }
-                            },
-                    ) {
-                        val m = GraphMap(size.width, size.height, insetPx)
-                        m.drawFrame(this, grid, rows = 2)
-                        // connections in order of time
-                        val sorted = points.sortedBy { it.x }
-                        for (i in 0 until sorted.lastIndex) drawLine(JOINT.copy(alpha = 0.35f), m.at(sorted[i].x, sorted[i].y), m.at(sorted[i + 1].x, sorted[i + 1].y), 3f)
-                        val path = Path()
-                        val steps = 120
-                        for (i in 0..steps) {
-                            val x = i / steps.toFloat()
-                            val p = m.at(x, ValueDriver.eval(points, shape, x, loop))
-                            if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
-                        }
-                        drawPath(path, accent, style = Stroke(3.dp.toPx()))
-                        drawLine(accent.copy(alpha = 0.4f), Offset(m.x(u), 0f), Offset(m.x(u), size.height), 2f)
-                        drawCircle(accent, 5.dp.toPx(), m.at(u, ValueDriver.eval(points, shape, u, loop)))
-                        points.getOrNull(sel)?.let { p -> drawCircle(accent, 12.dp.toPx(), m.at(p.x, p.y), style = Stroke(2.dp.toPx())) }
-                        for (p in points) drawJoint(m.at(p.x, p.y))
-                        drawMarkers(m, keys, keyX, { x -> ValueDriver.eval(points, shape, x, loop) }) { x -> valueText(ValueDriver.eval(points, shape, x, loop)) }
+                                val swiped = touch == Touch.DRAG && dragOn(down) { at ->
+                                    work = work.toMutableList().also { it[idx] = toPt(at).copy(type = it[idx].type, fall = it[idx].fall) }
+                                    change(work, true)
+                                    trashHot = trashRoot.contains(graphRoot.topLeft + at)
+                                }
+                                // a quick short swipe was meant for the list: as it was
+                                if (swiped && !trashHot) { change(before, false); return@awaitEachGesture }
+                                // dropped on the trash: gone (one joint always stays)
+                                val gone = trashHot && work.size > 1
+                                val touched = if (gone) null else work[idx]
+                                if (gone) work = work.filterIndexed { i, _ -> i != idx }
+                                trashHot = false
+                                val next = work.sortedBy { it.x }
+                                sel = next.indexOf(touched)
+                                change(next, false)
+                            }
+                        },
+                ) {
+                    val m = GraphMap(size.width, size.height, insetPx)
+                    m.drawFrame(this, grid, rows = 2)
+                    // connections in order of time
+                    val sorted = points.sortedBy { it.x }
+                    for (i in 0 until sorted.lastIndex) drawLine(JOINT.copy(alpha = 0.35f), m.at(sorted[i].x, sorted[i].y), m.at(sorted[i + 1].x, sorted[i + 1].y), 3f)
+                    val path = Path()
+                    val steps = 120
+                    for (i in 0..steps) {
+                        val x = i / steps.toFloat()
+                        val p = m.at(x, ValueDriver.eval(points, shape, x, loop))
+                        if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
                     }
+                    drawPath(path, accent, style = Stroke(3.dp.toPx()))
+                    drawLine(accent.copy(alpha = 0.4f), Offset(m.x(u), 0f), Offset(m.x(u), size.height), 2f)
+                    drawCircle(accent, 5.dp.toPx(), m.at(u, ValueDriver.eval(points, shape, u, loop)))
+                    points.getOrNull(sel)?.let { p -> drawCircle(accent, 12.dp.toPx(), m.at(p.x, p.y), style = Stroke(2.dp.toPx())) }
+                    for (p in points) drawJoint(m.at(p.x, p.y))
+                    drawMarkers(m, keys, keyX, { x -> ValueDriver.eval(points, shape, x, loop) }) { x -> valueText(ValueDriver.eval(points, shape, x, loop)) }
                 }
-                Column(Modifier.padding(start = 4.dp).height(120.dp), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(top, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(bottom, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                // (what its upper and lower edge mean)
+                Text(top, Modifier.align(Alignment.TopStart).padding(start = 4.dp), fontSize = 9.sp, lineHeight = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(bottom, Modifier.align(Alignment.BottomStart).padding(start = 4.dp), fontSize = 9.sp, lineHeight = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            JointTrashRow(
+                trashHot,
+                onTrashBounds = { trashRoot = it },
+                onGhost = { ghost = it },
+                onDrop = { pos -> pointAt(pos)?.let { p -> val next = (cur + p).sortedBy { it.x }; sel = next.indexOf(p); change(next, false) } },
+                // (one joint always stays)
+                onDelete = if (sel !in points.indices || points.size < 2) null else ({ val at = sel; sel = -1; change(cur.filterIndexed { i, _ -> i != at }, false) }),
+            )
             if (onAddMarker != null || keys.isNotEmpty()) MarkerBar(keys, onAddMarker, onMarker)
             CurveOptions(
                 points.getOrNull(sel)?.type, { t -> change(points.mapIndexed { i, p -> if (i == sel) p.copy(type = t) else p }, false) },

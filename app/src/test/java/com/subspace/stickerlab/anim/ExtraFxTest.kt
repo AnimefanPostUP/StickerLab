@@ -73,6 +73,8 @@ abstract class ExtraFxChecks {
             assertTrue("$type is changed by its defaults", !ExtraSpecs.used(base) && !SharedFx.used(base))
             val rows = ArrayList<Pair<String, Effect>>()
             for (p in base.spec.params) {
+                // (how a light burns: GroupFxTest)
+                if (p.key == GroupFx.BURN) continue
                 val probe = base.copy(params = mapOf(p.key to if (p.default == p.max) p.min else p.max))
                 val news = if (ExtraSpecs.set(probe)) when (p.kind) {
                     ParamKind.CHOICE -> if (p.pick != null) listOf(ParamPick.BASE + 5f) else if (p.options.size > 12) listOf(5f) else (1..p.max.toInt()).map { it.toFloat() }
