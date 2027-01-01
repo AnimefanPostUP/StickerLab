@@ -11,8 +11,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /*
- * Eight additional distance-field edge effects with matching AGSL GPU ports in GpuEdgePassPorts2.kt
- * (NOT YET WIRED into EffectSpecs / MenuCategories / ExtRegistry / GpuPasses):
+ * Eight additional distance-field edge effects with matching AGSL GPU ports in GpuEdgePassPorts2.kt:
  * - VELVET_RIM       (Velvet rim)
  * - DOUBLE_NEON_RIM  (Double neon rim)
  * - CRYSTAL_BEVEL_RIM (Crystal bevel rim)
@@ -21,12 +20,6 @@ import kotlin.math.sin
  * - CARBON_EDGE_RIM  (Carbon fiber rim)
  * - CONFETTI_RIM     (Confetti border)
  * - RADAR_RING_RIM   (Radar ping rim)
- *
- * To wire in:
- * 1. Append the 8 EffectType names to enum class EffectType in data/EffectSpecs.kt
- * 2. Add them to FxCat.OUTLINE in data/MenuCategories.kt
- * 3. Call edgePassFx2() in GenReg.extFx() in anim/ext/ExtRegistry.kt
- * 4. Append + GpuEdgePassPorts2.DIST to EXTRA_DIST in anim/GpuPasses.kt
  */
 
 // ---- 1. Velvet rim ----------------------------------------------------------------------------------
@@ -283,13 +276,14 @@ private fun Gx.radarRingRim(pl: Plan4) = Look4 { _, s, x, y, sd ->
 
 internal fun GenReg.edgePassFx2() {
     val L = EffectGroup.LIGHT
+    val on: Gx.() -> Boolean = { amt > 0f }
     fx(
         EffectType.VELVET_RIM, "Velvet rim", L,
         "A plush matte velvet border with grazing directional sheen and subtle fabric nap.",
         listOf(
             amount(def = 1f),
             size("Rim width", 0.45f),
-            ang("Light angle", -125f),
+            ang("angle", "Light angle", -125f),
             speed("Sheen breathes", 0, 4, 1),
             f("sheen", "Velvet sheen", 0f, 1f, 0.85f, TrackHint.OPACITY),
             f("nap", "Fabric nap", 0f, 1f, 0.55f, TrackHint.NOISE),
@@ -338,7 +332,7 @@ internal fun GenReg.edgePassFx2() {
             f("grain", "Grain scale", 0.3f, 2f, 1f, TrackHint.WIDTH),
             f("dark", "Ring contrast", 0f, 1f, 0.7f, TrackHint.CONTRAST),
             f("bevel", "Bevel light", 0f, 1f, 0.75f, TrackHint.OPACITY),
-            ang("Light angle", -130f),
+            ang("angle", "Light angle", -130f),
         ),
         pass { if (!on()) null else planWoodFrameRim().let { edgePass(it, woodFrameRim(it)) } },
         colors = listOf(col("light", "Light wood", 0xFFD99E66), col("dark", "Dark grain", 0xFF6B3F1E)),

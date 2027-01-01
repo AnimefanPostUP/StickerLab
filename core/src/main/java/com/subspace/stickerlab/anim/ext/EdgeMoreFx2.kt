@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /*
- * Twelve additional contour-traced edge effects (NOT YET WIRED into EffectSpecs / MenuCategories / ExtRegistry):
+ * Twelve additional contour-traced edge effects:
  * - EDGE_BUNTING    (Pennant bunting edge)
  * - EDGE_DOMINOES   (Domino chain edge)
  * - EDGE_PAPERCLIPS (Paperclip chain edge)
@@ -37,11 +37,6 @@ import kotlin.math.sin
  * - EDGE_WAVES      (Crashing waves edge)
  *
  * All sizes scale with [size4]. All motions repeat a whole number of cycles per loop (0..1).
- *
- * To wire in:
- * 1. Append the 12 EffectType names to enum class EffectType in data/EffectSpecs.kt
- * 2. Add them to FxCat.EDGE_LINES in data/MenuCategories.kt
- * 3. Call edgeMoreFx2() in GenReg.extFx() in anim/ext/ExtRegistry.kt
  */
 
 private fun GenReg.edgeTail2(away: Float, soft: Float, behind: Boolean) = listOf(
@@ -132,7 +127,7 @@ internal fun GenReg.edgeMoreFx2() {
             }
             flag.close()
             fill(p, tone2(kind, q, q / b.n.toFloat())); c.drawPath(flag, p)
-            if (p("line") > 0f) { stroke(p, col("cord"), max(0.6f, r * 0.14f * p("line"))); c.drawPath(flag, p) }
+            if (p("line") > 0f) { stroke(p, col("cord"), max(0.3f, r * 0.3f * p("line"))); c.drawPath(flag, p) }
         }
     }
 
@@ -266,7 +261,9 @@ internal fun GenReg.edgeMoreFx2() {
         // Draw back-to-front per segment so weaving crosses cleanly over and under
         val order = intArrayOf(0, 1, 2)
         for (i in 0 until steps) {
-            order.sortBy { sz[it][i] }
+            for (a in 1..2) for (j in a downTo 1) if (sz[order[j - 1]][i] > sz[order[j]][i]) {
+                val o1 = order[j]; order[j] = order[j - 1]; order[j - 1] = o1
+            }
             for (s in order) {
                 val z = 0.5f + 0.5f * sz[s][i]
                 val cc = mix(mix(cols[s], 0xFF000000.toInt(), (1f - z) * 0.55f * shd), -1, z * 0.22f * shd)
@@ -485,7 +482,7 @@ internal fun GenReg.edgeMoreFx2() {
             stroke(p, fade(0xFF000000.toInt(), 0.28f * p("gloss")), half * 0.4f); c.drawPath(dk, p)
         }
         if (p("line") > 0f) {
-            val lw = max(0.7f, half * 0.22f * p("line"))
+            val lw = max(0.3f, half * 0.45f * p("line"))
             for (s in intArrayOf(-1, 1)) {
                 val rim = Path(); l.part(rim, 0f, l.len, s * half)
                 stroke(p, mix(col("color"), 0xFF000000.toInt(), 0.55f), lw); c.drawPath(rim, p)

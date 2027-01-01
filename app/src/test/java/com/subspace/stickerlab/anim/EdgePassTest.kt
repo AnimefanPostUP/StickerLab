@@ -32,7 +32,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Tests for the 5 distance-field edge effects in EdgePassFx.kt and their AGSL ports in GpuEdgePassPorts.kt. */
+/** Tests for the distance-field edge effects in EdgePassFx.kt and EdgePassFx2.kt and their AGSL ports in GpuEdgePassPorts(2).kt. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = android.app.Application::class)
@@ -43,6 +43,14 @@ class EdgePassTest {
         EffectType.BURN_RIM,
         EffectType.HOLO_RIM,
         EffectType.WAX_SEAL_RIM,
+        EffectType.VELVET_RIM,
+        EffectType.DOUBLE_NEON_RIM,
+        EffectType.CRYSTAL_BEVEL_RIM,
+        EffectType.WOOD_FRAME_RIM,
+        EffectType.FROST_CREEP_RIM,
+        EffectType.CARBON_EDGE_RIM,
+        EffectType.CONFETTI_RIM,
+        EffectType.RADAR_RING_RIM,
     )
 
     private val pic: Bitmap = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).also { b ->
@@ -122,7 +130,7 @@ class EdgePassTest {
         val s = 200
         val wrong = ArrayList<String>()
         for (t in types) {
-            val port = GpuEdgePassPorts.DIST.getValue(t)
+            val port = (GpuEdgePassPorts.DIST + GpuEdgePassPorts2.DIST).getValue(t)
             val src = GpuPasses.distSrc(port)
             val rs = runCatching { RuntimeShader(src) }.getOrElse {
                 wrong += "$t shader failed to compile: ${it.message}"
