@@ -520,6 +520,13 @@ private fun BoneRail(
             when (tool.mode) {
                 BoneMode.BONES -> if (tool.multi) WireTools(tool, boneSystem, vm) else {
                     BonesTools(tool, trashHot, vm, onJointDrag, onJointDrop, onJointTap, onTrashRect)
+                    val isMain = tool.joint != null && boneSystem.joints.firstOrNull()?.id == tool.joint
+                    RailChoice(
+                        if (isMain) "Main" else "Set main",
+                        Icons.Filled.GpsFixed,
+                        isMain,
+                        says = "Set selected joint as the main bone",
+                    ) { if (tool.joint != null && !isMain) vm.setMainJoint(tool.joint!!) }
                     RailGroup("Pull on the picture") {
                         RailChoice("Show pull", Icons.Filled.Gradient, tool.showPull) { onTool { it.copy(showPull = !it.showPull) } }
                         GapsChoice(el, vm)
@@ -898,13 +905,22 @@ private fun RailChoice(
         onPress -> Modifier.pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false); click() } }
         else -> Modifier.clickable(onClick = onClick)
     }
-    Row(
+    Box(
         modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(15.dp)).background(bg).then(touch)
-            .holdHint(onLongClick != null && holdMark, inset = 5.dp).padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+            .holdHint(onLongClick != null && holdMark, inset = 5.dp),
     ) {
-        if (icon != null) { Icon(icon, says, Modifier.size(14.dp), tint = fg); Spacer(Modifier.width(4.dp)) }
-        Text(label, fontSize = 10.sp, color = fg, maxLines = 1)
+        Box(
+            Modifier.align(Alignment.TopCenter).width(18.dp).height(3.dp)
+                .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                .background(if (selected) Color(0xFF4CAF50) else Color(0xFF5A5E6B).copy(alpha = 0.6f)),
+        )
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            if (icon != null) { Icon(icon, says, Modifier.size(14.dp), tint = fg); Spacer(Modifier.width(4.dp)) }
+            Text(label, fontSize = 10.sp, color = fg, maxLines = 1)
+        }
     }
 }
 
