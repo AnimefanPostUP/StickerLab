@@ -18,7 +18,13 @@ private fun GenReg.shakeFx(
 ) {
     fx(
         type, label, EffectGroup.CAMERA, about,
-        listOf(amount("Strength", 0.6f), size("Intensity", 0.5f), speed("Speed / loop", 1, 8, 2)),
+        listOf(
+            amount("Strength", 0.6f),
+            size("Intensity", 0.5f),
+            speed("Speed / loop", 1, 8, 2),
+            f("roll", "Camera roll", 0f, 2f, 1f, com.subspace.stickerlab.data.TrackHint.ANGLE),
+            f("zoom", "Zoom punch", 0f, 2f, 1f, com.subspace.stickerlab.data.TrackHint.WIDTH),
+        ),
         warp {
             if (amt <= 0f) return@warp null
             val k = amt
@@ -27,8 +33,10 @@ private fun GenReg.shakeFx(
             val pose = poseFn(ph, k, sc)
             val dx = pose.tx * rad
             val dy = pose.ty * rad
-            val c = cos(-pose.rot) / pose.zoom
-            val s = sin(-pose.rot) / pose.zoom
+            val rot = pose.rot * p("roll")
+            val zm = 1f + (pose.zoom - 1f) * p("zoom")
+            val c = cos(-rot) / zm
+            val s = sin(-rot) / zm
             WarpFn { x, y, o ->
                 val rx = x - cx - dx
                 val ry = y - cy - dy

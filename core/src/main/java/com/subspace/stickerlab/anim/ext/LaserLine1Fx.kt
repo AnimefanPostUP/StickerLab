@@ -21,12 +21,15 @@ internal fun GenReg.laserLine1Fx() {
         fn: Gx.(c: Canvas, p: Paint, k: Float, sc: Float, ph: Float, c1: Int, c2: Int) -> Unit,
     ) = fx(
         type, label, B, about,
-        listOf(amount("Opacity", 0.85f), size("Density", 0.5f), speed("Speed / loop", -4, 4, 1)),
+        listOf(amount("Opacity", 0.85f), size("Density", 0.5f), speed("Speed / loop", -4, 4, 1), lineW(), ang("angle", "Angle", 0f)),
         draw { c, p ->
             if (amt <= 0f) return@draw false
             val sc = 0.35f + p("size") * 1.3f
             val ph = sp * t * TAU
+            c.save()
+            c.rotate(p("angle"), frame.centerX(), frame.centerY())
             fn(c, p, amt, sc, ph, withA(col("color"), (amt * 255).toInt()), withA(col("color2"), (amt * 255).toInt()))
+            c.restore()
             true
         },
         colors = listOf(col("color", "Laser 1", c1), col("color2", "Laser 2", c2)),

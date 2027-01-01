@@ -29,7 +29,13 @@ private fun GenReg.lensWarp2(
 ) {
     fx(
         type, label, EffectGroup.CAMERA, about,
-        listOf(amount("Strength", 0.6f), size("Scale", 0.45f), speed("Speed / loop", -4, 4, 1)),
+        listOf(
+            amount("Strength", 0.6f),
+            size("Scale", 0.45f),
+            speed("Speed / loop", -4, 4, 1),
+            ang("angle", "Angle", 0f),
+            f("glow", "Glass sheen", 0f, 1f, 0.25f, com.subspace.stickerlab.data.TrackHint.OPACITY),
+        ),
         warp {
             if (amt <= 0f) return@warp null
             val k = amt

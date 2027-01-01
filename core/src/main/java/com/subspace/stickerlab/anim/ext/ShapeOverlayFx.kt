@@ -29,13 +29,15 @@ internal fun GenReg.shapeOverlayFx() {
             amount("Opacity", 0.85f),
             size("Scale", 0.45f),
             speed("Speed / loop", -4, 4, 1),
+            f("soft", "Softness", 0f, 1f, 0.5f, com.subspace.stickerlab.data.TrackHint.SOFTNESS),
+            f("freq", "Detail / Bands", 0.2f, 3f, 1f, com.subspace.stickerlab.data.TrackHint.WIDTH),
         ),
         pass {
             if (!on()) null else {
                 val e = size4
                 val wd = max(4f, (0.04f + p("size") * 0.25f) * e)
                 val ph = fr(sp * t)
-                val pl = Plan4(4f, wd + 8f, v4(wd, ph, p("size"), 0f), v4(0f, 0f, 0f, 0f), c1 = col("color"), c2 = col("color2"))
+                val pl = Plan4(4f, wd + 8f, v4(wd, ph, p("size"), p("freq")), v4(p("soft"), 0f, 0f, 0f), c1 = col("color"), c2 = col("color2"))
                 edgePass(pl, fn(pl))
             }
         },
