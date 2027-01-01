@@ -884,6 +884,9 @@ enum class EffectType {
     EDGE_SHAPES, EDGE_TRAIL, EDGE_TEXT, EDGE_ROPE, EDGE_VINE, EDGE_ARCS, EDGE_FUR, EDGE_BURST, EDGE_COMETS, EDGE_PULSE,
     EDGE_ZIPPER, EDGE_RIBBON, EDGE_HANDLES, EDGE_NUMBERS, EDGE_TICKS, EDGE_FOAM, EDGE_GEAR, EDGE_STARS, EDGE_LACE, EDGE_WARNING,
     EDGE_ANTS, EDGE_PETALS, EDGE_HATCH, EDGE_CHAIN, EDGE_SCISSORS,
+    // additional edge effects: contour-traced (ext/EdgeMoreFx.kt) and distance-field (ext/EdgePassFx.kt, GpuEdgePassPorts.kt)
+    EDGE_TRAIN, EDGE_LIGHTS, EDGE_RULER, EDGE_FILM, EDGE_THORNS, EDGE_PIANO, EDGE_GEMS, EDGE_FRINGE, EDGE_FLAMES, EDGE_DNA,
+    CHROME_RIM, SCALLOP_OUTLINE, BURN_RIM, HOLO_RIM, WAX_SEAL_RIM,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([EffectGroup.TEXT]). */

@@ -171,4 +171,45 @@ internal val outlineVariants: List<FxFamily> = listOf(
         v("Mirror", REFLECTION, "ripple" to 0.0f, "speed" to 0, "fade" to 0.4f, "amount" to 0.7f),
         v("Choppy water", REFLECTION, "ripple" to 1.0f, "speed" to 4),
     ),
+    family(
+        CHROME_RIM,
+        v("Gold chrome", CHROME_RIM, colors = mapOf("color" to 0xFFF2C864, "sky" to 0xFFFFF6D6, "ground" to 0xFF5A3D12)),
+        v("Rose chrome", CHROME_RIM, colors = mapOf("color" to 0xFFE8A0B0, "sky" to 0xFFFFEBF0, "ground" to 0xFF592B38)),
+        v("Thick mirror", CHROME_RIM, "size" to 0.8f, "curve" to 0.9f, "speed" to 2),
+    ),
+    family(
+        SCALLOP_OUTLINE,
+        v("Postage cookie", SCALLOP_OUTLINE, "count" to 24, "depth" to 0.45f, "stitch" to 0.9f),
+        v("Starburst seal", SCALLOP_OUTLINE, "sharp" to 1, "count" to 20, "depth" to 0.85f, colors = mapOf("color" to 0xFFFFD23F, "accent" to 0xFF2B1B1B)),
+    ),
+    family(
+        BURN_RIM,
+        v("Toasted paper", BURN_RIM, "ember" to 0.0f, "char" to 0.75f, "speed" to 0, colors = mapOf("char" to 0xFF4A2E1B)),
+        v("Blazing ash", BURN_RIM, "cut" to 1, "ember" to 1.0f, "rough" to 0.85f, "speed" to 4),
+    ),
+    family(
+        HOLO_RIM,
+        v("Pastel foil", HOLO_RIM, "sat" to 0.4f, "glow" to 0.7f, "gap" to 0.3f),
+        v("Fast prism", HOLO_RIM, "cycles" to 4, "speed" to 3, "shimmer" to 1.0f),
+    ),
+    family(
+        WAX_SEAL_RIM,
+        v("Royal gold", WAX_SEAL_RIM, colors = mapOf("wax" to 0xFFD4A23E, "shadow" to 0xFF5B3B0A)),
+        v("Emerald seal", WAX_SEAL_RIM, colors = mapOf("wax" to 0xFF1E6E52, "shadow" to 0xFF0A2E22)),
+    ),
+    family(
+        EDGE_LIGHTS,
+        v("Warm string", EDGE_LIGHTS, "colors" to 0, "mode" to 1, "shape" to 0, colors = mapOf("color" to 0xFFFFD873)),
+        v("Rainbow chase", EDGE_LIGHTS, "colors" to 3, "mode" to 2, "shape" to 2, "speed" to 3),
+    ),
+    family(
+        EDGE_GEMS,
+        v("Diamond bezel", EDGE_GEMS, "cut" to 1, "colors" to 0, "glint" to 3, colors = mapOf("color" to 0xFFEAF6FF, "metal" to 0xFFD5DCE6)),
+        v("Emerald row", EDGE_GEMS, "cut" to 2, "colors" to 0, colors = mapOf("color" to 0xFF18C97E, "metal" to 0xFFF5C855)),
+    ),
+    family(
+        EDGE_FLAMES,
+        v("Blue flame", EDGE_FLAMES, colors = mapOf("color" to 0xFF1F7BFF, "color2" to 0xFFA8F6FF)),
+        v("Spirit fire", EDGE_FLAMES, "mess" to 0.7f, colors = mapOf("color" to 0xFF7D3CFF, "color2" to 0xFFFFB8F0)),
+    ),
 )

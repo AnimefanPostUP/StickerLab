@@ -10,6 +10,8 @@ fun GenReg.extFx() {
     copyFormationFx()
     patternMakerFx()
     edgeLineFx()
+    edgeMoreFx()
+    edgePassFx()
     color1Fx()
     color2Fx()
     color3Fx()
