@@ -31,7 +31,7 @@ class ParticleChangeMenuTest : RealEditor() {
         for (i in 0 until 60) { if (vm.ui.value.doc.element("p") != null) break; idle(20) }
         vm.select("p"); idle(20)
         val before = vm.ui.value.doc
-        click("Element"); click("General"); click("Browse")
+        click("Element"); particlePart("General"); click("Browse")
         find("Ready-made particles")
         click("Nature"); click("Rain", 1); find("preview")
         assertEquals(rain, now().particles); assertEquals("Mine", now().name); assertEquals(listOf(mine), now().forceFields)

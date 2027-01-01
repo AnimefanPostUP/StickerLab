@@ -92,7 +92,7 @@ class BoneToolsTest : RealEditor() {
         vm.boneGesture(BoneEvent.MOVE, j.x + 0.14f, j.y); vm.boneGesture(BoneEvent.UP, j.x + 0.14f, j.y); idle(5)
         assertEquals("x", tool().selectedJoint); assertEquals(7, now().joints.size); assertTrue(now().joint("x")!!.x > 0.31f); vm.undo(); idle(5)
         // Tune: held, then dragged along: the whole chain, not the bone beside it
-        click("Tune"); idle(20); shot("tune-none")
+        click("Wires"); idle(20); shot("tune-none")
         val a = mid("1"); val z = mid("4"); val lone = mid("9")
         vm.boneGesture(BoneEvent.DOWN, a.first, a.second); idle(20); assertEquals(setOf("1"), tool().bones)
         vm.boneGesture(BoneEvent.MOVE, z.first, z.second); assertEquals(setOf("1", "2", "3", "4"), tool().bones); assertEquals("4", tool().bone)
@@ -167,7 +167,7 @@ class BonePickTest : RealEditor() {
             val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
             root.draw(android.graphics.Canvas(b)); java.io.File(dir, "pick-$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         }
-        vm.openBoneEditor(id); idle(20); click("Tune"); idle(10)
+        vm.openBoneEditor(id); idle(20); click("Wires"); idle(10)
         fun tool() = vm.ui.value.boneTool!!
         fun joint(j: String) = vm.overlay.value.boneSystem!!.joints.first { it.id == j }.let { it.x to it.y }
         fun around(vararg js: String) {
@@ -208,11 +208,12 @@ abstract class BoneEditorOnPhone(private val name: String) : RealEditor() {
             parts = List(12) { i -> com.subspace.stickerlab.data.StiffPart("p$i", listOf(AreaLine(listOf(-0.2f + 0.03f * i, -0.2f, -0.18f + 0.03f * i, -0.2f, -0.18f + 0.03f * i, 0f))), slot = i) })
         vm.edit { d: AnimDoc -> d.updateElement(id) { it.copy(boneSystem = sys, mods = listOf(Effect.create(EffectType.BEND))) } }
         vm.openBoneEditor(id); idle(20)
-        for ((mode, slider) in listOf(BoneMode.WIRE to "Squish is off", BoneMode.BRUSH to "Squish is off", BoneMode.PARTS to "Edge is off", BoneMode.WEIGHT to "Alpha is on", BoneMode.GRID to "Bounce is on")) {
+        for ((mode, slider) in listOf(BoneMode.WIRE to "Squish is off", BoneMode.BRUSH to "Squish is off", BoneMode.PARTS to "Limit is off", BoneMode.WEIGHT to "Alpha is on", BoneMode.GRID to "Bounce is on")) {
             // (lying, the last tools are further down the bar)
             if (nodes().any { text(it) == mode.label && !it.boundsInRoot.isEmpty }) click(mode.label) else vm.setBoneTool { it.copy(mode = mode) }
             idle(10); assertEquals(mode, vm.ui.value.boneTool!!.mode)
             if (mode == BoneMode.WIRE) { vm.setBoneTool { it.copy(selectedBone = "1") }; idle(10) }
+            if (mode == BoneMode.PARTS) { vm.setBoneTool { it.copy(areaTab = 1) }; idle(10) }
             find(slider).boundsInRoot.let { assertTrue("$slider $it", it.bottom <= root.height && it.right <= root.width) }
             System.getenv("SHEET_DIR")?.let { dir ->
                 val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)

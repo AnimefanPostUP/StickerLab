@@ -10,6 +10,7 @@ import com.subspace.stickerlab.data.squishNow
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Gesture
@@ -520,13 +521,14 @@ private fun BoneRail(
             when (tool.mode) {
                 BoneMode.BONES -> if (tool.multi) WireTools(tool, boneSystem, vm) else {
                     BonesTools(tool, trashHot, vm, onJointDrag, onJointDrop, onJointTap, onTrashRect)
-                    val isMain = tool.joint != null && boneSystem.joints.firstOrNull()?.id == tool.joint
+                    val joint = tool.selectedJoint
+                    val isMain = joint != null && boneSystem.joints.firstOrNull()?.id == joint
                     RailChoice(
                         if (isMain) "Main" else "Set main",
                         Icons.Filled.GpsFixed,
                         isMain,
                         says = "Set selected joint as the main bone",
-                    ) { if (tool.joint != null && !isMain) vm.setMainJoint(tool.joint!!) }
+                    ) { if (joint != null && !isMain) vm.setMainJoint(joint) }
                     RailGroup("Pull on the picture") {
                         RailChoice("Show pull", Icons.Filled.Gradient, tool.showPull) { onTool { it.copy(showPull = !it.showPull) } }
                         GapsChoice(el, vm)
@@ -826,7 +828,7 @@ internal const val NET_INFO = "The picture is a net of points. The bones carry i
     "Bones: how much the swinging picture turns the bones. Off: they ignore it. High: long hair or a tail drags its bone along. Bones with keyframes never follow.\n\n" +
     "On the picture, in the colors of the sliders: thick lines are solid, the pink outline is the edge, a big red dot falls far behind, a wide yellow ring around it swings for long, and a glow is around the bones that get turned. " +
     "While you drag a slider, its part stands out.\n\n" +
-    "The Grid tool sets them for all bones. In Tune, a bone's own ones, in the lower rows, are added to that: +20% is more than the others, -20% less. An area can have its own Edge, and more or less Solid (Area, Motion). Its Jiggle makes the inside loose and springy: nothing at the area's edge, the most in its middle."
+    "The Grid tool sets them for all bones. In Tune, a bone's own ones, in the lower rows, are added to that: +20% is more than the others, -20% less. An area can have its own Edge, and more or less Solid (Area, Grid). Its Jiggle makes the inside loose and springy: nothing at the area's edge, the most in its middle."
 
 private val NET_BLUE = NetPart.SOLID.color!!
 private val SKIN_PINK = NetPart.EDGE.color!!

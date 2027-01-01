@@ -198,8 +198,9 @@ internal fun MaskCutBoxes(m: Effect, elId: String, vm: EditorViewModel, set: (Ef
     bubbleOrder(shown).forEach { p ->
         androidx.compose.runtime.key(p.key) {
             // Keep inside / outside as one Invert switch
-            if (p.key == "keep") { InvertToggle(m.p(p.key) > 0.5f, Props.modParam(elId, m.id, p.key)) { v -> set(m.copy(params = m.params + (p.key to if (v) 1f else 0f)), true); vm.commit() }; return@key }
-            ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(elId, m.id, p.key))
+            if (p.key == "keep") { InvertToggle(m.p(p.key) > 0.5f, Props.modParam(elId, m.id, p.key)) { v -> set(m.copy(params = m.params + (p.key to if (v) 1f else 0f)), true); vm.commit() } }
+            // (no return@key: the class it compiles to cannot be loaded)
+            else ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(elId, m.id, p.key))
         }
     }
 }
