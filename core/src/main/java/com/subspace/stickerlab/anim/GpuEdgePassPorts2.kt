@@ -54,9 +54,9 @@ object GpuEdgePassPorts2 {
     float lit = cos(T * (idx - A.z));
     float hue = fract(idx * 2.0 + A.z);
     float3 prismCol = hsv2rgb(hue, 0.55 * A.w, 1.0);
-    float4 crys = float4(mix(c1.rgb, prismCol, 0.55 * A.w), 1.0);
-    crys = addc(crys, (lit * 0.3 + (0.5 - abs(f)) * 0.38 * B.x) * amt);
-    crys = addc(crys, line4(sd - wd * 0.5, 0.65) * 0.38 * B.x * amt);
+    float4 crys = float4(mix(c1.rgb, prismCol, 0.55 * A.w) * (0.58 + 0.28 * lit), 1.0);
+    crys = addc(crys, (0.5 - abs(f)) * 0.22 * B.x * amt);
+    crys = addc(crys, line4(sd - wd * 0.5, 0.65) * 0.35 * B.x * amt);
     crys = addc(crys, line4((0.5 - abs(f)) * 12.0, 0.5) * 0.25 * B.x * amt);
     return half4(ov(s, k4(crys, cov * amt)));""") { planCrystalBevelRim() },
 
@@ -77,7 +77,7 @@ object GpuEdgePassPorts2 {
     float d = -sd; float sc = A.y;
     float n1 = gnoise(x / sc, y / sc, 4.0);
     float n2 = gnoise(x / (sc * 0.45), y / (sc * 0.45), 8.0);
-    float edge = A.x * (0.45 + 0.85 * n1 + 0.3 * n2);
+    float edge = A.x * (0.35 + 0.65 * n1 + 0.25 * n2);
     float frost = sm(edge + 2.5, edge - 3.5, d) * clamp(sd + edge + 0.5, 0.0, 1.0);
     if (d < -A.x * 0.25) return half4(s);
     float outer = clamp(B.x * 4.0 - sd + 0.5, 0.0, 1.0) * clamp(sd + 0.5, 0.0, 1.0);

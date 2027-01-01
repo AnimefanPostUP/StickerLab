@@ -18,6 +18,8 @@ fun GenReg.extFx() {
     edgePassFx()
     edgeMoreFx2()
     edgePassFx2()
+    screenMoreFx()
+    edgeInwardFx()
     color1Fx()
     color2Fx()
     color3Fx()
