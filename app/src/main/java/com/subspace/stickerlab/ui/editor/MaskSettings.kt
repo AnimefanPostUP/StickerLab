@@ -1,10 +1,18 @@
 package com.subspace.stickerlab.ui.editor
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -138,16 +147,35 @@ internal fun MaskFromTiles(m: Effect, elId: String, doc: AnimDoc, vm: EditorView
     val at = EffectMask.fromMasks(mask.i(Masks.SOURCE))
     val options = EffectMask.param(EffectMask.SOURCE)!!.options
     val path = Props.modParam(elId, m.id, if (eff) Masks.SOURCE else EffectMask.SOURCE)
+    // two rows: what kind of thing it is from (in its color), and below it which one of those
+    val kind = MASK_KINDS.firstOrNull { k -> MASK_TILES.filterIndexed { i, _ -> i in k.tiles }.any { it.source == at } } ?: MASK_KINDS[0]
     Column(Modifier.fillMaxWidth()) {
-        MASK_TILES.chunked(5).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
-                row.forEach { t -> MaskTile(t, "Mask from: ${options[t.source]}", t.source == at, Modifier.weight(1f), path) { set(maskFrom(m, EffectMask.toMasks(t.source), doc), true); vm.commit() } }
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+            MASK_KINDS.forEach { k ->
+                val on = k == kind
+                Box(
+                    Modifier.weight(1f).height(28.dp).clip(RoundedCornerShape(14.dp)).background(if (on) k.color else k.color.copy(alpha = 0.16f))
+                        .clickable { if (!on) MASK_TILES[k.tiles.first()].let { t -> set(maskFrom(m, EffectMask.toMasks(t.source), doc), true); vm.commit() } },
+                    contentAlignment = Alignment.Center,
+                ) { Text(k.label, fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.Medium, color = if (on) (if (k.color.luminance() > 0.45f) Color.Black else Color.White) else MaterialTheme.colorScheme.onSurface) }
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+            kind.tiles.forEach { i -> MASK_TILES[i].let { t -> MaskTile(t, "Mask from: ${options[t.source]}", t.source == at, Modifier.weight(1f), path, kind.color) { set(maskFrom(m, EffectMask.toMasks(t.source), doc), true); vm.commit() } } }
         }
         val note = sourceNote(mask, elId, doc)
         if (note != null) Hint(note) else SourcePick(mask, elId, doc, { n, live -> set(if (eff) n else EffectMask.withMask(m, n), live) }, vm::commit)
     }
 }
+
+/** The kinds of source of a mask, with the [MASK_TILES] (by index) of each and the color of the group. */
+private class MaskKind(val label: String, val color: Color, val tiles: List<Int>)
+private val MASK_KINDS = listOf(
+    MaskKind("Element", Color(0xFFFFB300), listOf(0, 1)),
+    MaskKind("Effect", Color(0xFFEC6BB0), listOf(2, 3, 4)),
+    MaskKind("Layer", Color(0xFF29B6F6), listOf(5, 6, 7, 8, 9, 10)),
+    MaskKind("Other", Color(0xFF66BB6A), listOf(11, 12, 13, 14)),
+)
 
 /** What a Mask effect cuts, as pictures. */
 @Composable
@@ -156,7 +184,7 @@ internal fun MaskCutsTiles(m: Effect, elId: String, doc: AnimDoc, vm: EditorView
     val path = Props.modParam(elId, m.id, Masks.CUTS)
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
-            CUTS_TILES.forEach { t -> MaskTile(t, "Cuts: ${options[t.source]}", t.source == m.i(Masks.CUTS), Modifier.weight(1f), path) { set(m.copy(params = m.params + (Masks.CUTS to t.source.toFloat())), true); vm.commit() } }
+            CUTS_TILES.forEach { t -> MaskTile(t, "Cuts: ${options[t.source]}", t.source == m.i(Masks.CUTS), Modifier.weight(1f), path, Color(0xFFFFB300)) { set(m.copy(params = m.params + (Masks.CUTS to t.source.toFloat())), true); vm.commit() } }
         }
         Hint(cutsNote(m, elId, doc))
     }
@@ -169,6 +197,8 @@ internal fun MaskCutBoxes(m: Effect, elId: String, vm: EditorViewModel, set: (Ef
     val shown = all.filter { p -> p.visible?.invoke { k -> m.p(k) } != false }
     bubbleOrder(shown).forEach { p ->
         androidx.compose.runtime.key(p.key) {
+            // Keep inside / outside as one Invert switch
+            if (p.key == "keep") { InvertToggle(m.p(p.key) > 0.5f, Props.modParam(elId, m.id, p.key)) { v -> set(m.copy(params = m.params + (p.key to if (v) 1f else 0f)), true); vm.commit() }; return@key }
             ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, Props.modParam(elId, m.id, p.key))
         }
     }
@@ -243,5 +273,44 @@ private fun SourcePick(m: Effect, elId: String, doc: AnimDoc, set: (Effect, Bool
                 )
             }
         }
+    }
+}
+
+/**
+ * Invert as two lines, one black and one white: side by side when off, crossed in the middle (like a DNA strand) when on.
+ * Held, the property panel of [path].
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun InvertToggle(on: Boolean, path: String, onChange: (Boolean) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val cross by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, androidx.compose.animation.core.tween(350), label = "invert")
+    val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier.fillMaxWidth().height(44.dp).clip(shape).background(if (on) c.primary.copy(alpha = 0.16f) else c.surfaceContainerHighest)
+            .border(1.dp, if (on) c.primary else c.outlineVariant, shape)
+            .combinedClickable(onLongClick = host?.let { { it.open(path) } }) { onChange(!on) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.padding(horizontal = 12.dp).size(width = 34.dp, height = 34.dp)) {
+            val w = size.width; val h = size.height
+            // each line runs from top to bottom; with [cross] they swap sides through the middle
+            fun strand(x0: Float, x1: Float, color: Color) {
+                val path = Path().apply {
+                    moveTo(x0 * w, 0f)
+                    cubicTo(x0 * w, h * 0.5f * (0.3f + 0.7f * cross), x1 * w, h * 0.5f * (1.7f - 0.7f * cross), x1 * w, h)
+                }
+                drawPath(path, Color.Black.copy(alpha = 0.35f), style = Stroke(6.5.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(path, color, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
+            }
+            val a = 0.3f; val b = 0.7f
+            strand(a, a + (b - a) * cross, Color.Black.copy(alpha = 0.9f))
+            strand(b, b - (b - a) * cross, Color.White)
+            drawCircle(Color.Black, 3.dp.toPx(), Offset(a * w, 0f)); drawCircle(Color.White, 3.dp.toPx(), Offset(b * w, 0f))
+            drawCircle(Color.Black, 3.dp.toPx(), Offset(a * w + (b - a) * w * cross, h)); drawCircle(Color.White, 3.dp.toPx(), Offset(b * w - (b - a) * w * cross, h))
+        }
+        Text("Invert", fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(if (on) "Outside is kept" else "Inside is kept", fontSize = 10.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
     }
 }

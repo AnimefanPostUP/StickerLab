@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -126,8 +127,11 @@ internal val MASK_TILES: List<MaskPic> = listOf(
 /** One source (or what is cut): its picture over a short name, [name] in full; held, the property panel of [path]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun MaskTile(t: MaskPic, name: String, on: Boolean, modifier: Modifier, path: String, onPick: () -> Unit) {
-    val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(8.dp); val ink = if (on) c.onPrimary else c.onSurfaceVariant
+internal fun MaskTile(t: MaskPic, name: String, on: Boolean, modifier: Modifier, path: String, tint: Color? = null, onPick: () -> Unit) {
+    val c0 = MaterialTheme.colorScheme; val shape = RoundedCornerShape(8.dp)
+    // [tint]: the color of its group instead of the app's blue
+    val c = if (tint == null) c0 else c0.copy(primary = tint, onPrimary = if (tint.luminance() > 0.45f) Color.Black else Color.White)
+    val ink = if (on) c.onPrimary else c.onSurfaceVariant
     val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
     Column(
         modifier.height(42.dp).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape)
