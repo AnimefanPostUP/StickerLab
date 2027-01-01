@@ -8,6 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -296,24 +300,39 @@ fun AnchorRow(
                 Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp))
             }
             DropdownMenu(open, onDismissRequest = { open = false }) {
-                DropdownMenuItem(text = { Text("Default ($defaultLabel)") }, onClick = { open = false; onChange(ref.copy(mode = AnchorMode.DEFAULT)) })
-                anchors.forEach { a ->
-                    DropdownMenuItem(
-                        text = { Text("⚓ ${a.name}") },
-                        leadingIcon = { Icon(Icons.Filled.PushPin, null, tint = Color(a.colorArgb)) },
-                        onClick = { open = false; onChange(ref.copy(mode = AnchorMode.NAMED, anchorId = a.id)) },
-                    )
+                // a grid of tiles, their icons moving slowly (one clock for all of them)
+                val clock = androidx.compose.animation.core.rememberInfiniteTransition(label = "anchorTiles")
+                val swing by clock.animateFloat(
+                    -1f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "swing",
+                )
+                @Composable
+                fun tile(icon: ImageVector, text: String, tint: Color, move: Int, onClick: () -> Unit) {
+                    Column(
+                        Modifier.width(78.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            icon, null,
+                            Modifier.size(26.dp).graphicsLayer {
+                                when (move) {
+                                    0 -> rotationZ = swing * 12f
+                                    1 -> { val k = 1f + 0.12f * swing; scaleX = k; scaleY = k }
+                                    else -> translationY = swing * 2.dp.toPx()
+                                }
+                            },
+                            tint = tint,
+                        )
+                        Text(text, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 3.dp))
+                    }
                 }
-                DropdownMenuItem(
-                    text = { Text("Own point (tap the preview)") },
-                    leadingIcon = { Icon(Icons.Filled.MyLocation, null) },
-                    onClick = { open = false; onChange(ref.copy(mode = AnchorMode.CUSTOM)); onPlace() },
-                )
-                DropdownMenuItem(
-                    text = { Text("New named anchor…") },
-                    leadingIcon = { Icon(Icons.Filled.AddLocationAlt, null) },
-                    onClick = { open = false; onNewAnchor() },
-                )
+                val base = MaterialTheme.colorScheme.onSurfaceVariant
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(Modifier.width(246.dp).padding(horizontal = 4.dp), maxItemsInEachRow = 3) {
+                    tile(Icons.Filled.PushPin, "Default: $defaultLabel", base, 0) { open = false; onChange(ref.copy(mode = AnchorMode.DEFAULT)) }
+                    anchors.forEach { a -> tile(Icons.Filled.PushPin, a.name.ifBlank { "Anchor" }, Color(a.colorArgb), 1) { open = false; onChange(ref.copy(mode = AnchorMode.NAMED, anchorId = a.id)) } }
+                    tile(Icons.Filled.MyLocation, "Own point (tap the preview)", MaterialTheme.colorScheme.primary, 1) { open = false; onChange(ref.copy(mode = AnchorMode.CUSTOM)); onPlace() }
+                    tile(Icons.Filled.AddLocationAlt, "New named anchor", MaterialTheme.colorScheme.primary, 2) { open = false; onNewAnchor() }
+                }
                 // (no buttons of their own with bubbles)
                 if (bubbles && host != null) DropdownMenuItem(text = { Text("Copy / paste / link this") }, leadingIcon = { Icon(Icons.Filled.PushPin, null) }, onClick = { open = false; host.open(path) })
                 if (bubbles && onEffectMenu != null) DropdownMenuItem(text = { Text("Copy / paste / link all settings") }, leadingIcon = { Icon(Icons.Filled.MoreVert, null) }, onClick = { open = false; onEffectMenu() })
