@@ -113,8 +113,9 @@ private fun Gx.crystalBevelRim(pl: Plan4) = Look4 { _, s, x, y, sd ->
         val hue = fr(idx * 2f + pl.a[2])
         val prismCol = fromHsv(hue, 0.55f * pl.a[3], 1f, 255)
         var crys = mix(pl.c1, prismCol, 0.55f * pl.a[3])
-        crys = add4(crys, (lit * 0.3f + (0.5f - abs(f)) * 0.38f * pl.b[0]) * amt)
-        crys = add4(crys, line4(sd - wd * 0.5f, 0.65f) * 0.38f * pl.b[0] * amt)
+        crys = rgb(255, rf(crys) * (0.58f + 0.28f * lit), gf(crys) * (0.58f + 0.28f * lit), bf(crys) * (0.58f + 0.28f * lit))
+        crys = add4(crys, (0.5f - abs(f)) * 0.22f * pl.b[0] * amt)
+        crys = add4(crys, line4(sd - wd * 0.5f, 0.65f) * 0.35f * pl.b[0] * amt)
         crys = add4(crys, line4((0.5f - abs(f)) * 12f, 0.5f) * 0.25f * pl.b[0] * amt)
         overPx(s, k4(crys, cov * amt))
     }
@@ -153,7 +154,7 @@ private fun Gx.woodFrameRim(pl: Plan4) = Look4 { e, s, x, y, sd ->
 
 internal fun Gx.planFrostCreepRim(): Plan4 {
     val e = size4
-    val wd = max(3f, (0.045f + p("size") * 0.15f) * e)
+    val wd = max(2f, (0.02f + p("size") * 0.075f) * e)
     val creep = if (sp == 0) 1f else 0.55f + 0.45f * sin(TAU * fr(sp * t))
     return Plan4(
         wd * 0.45f + 4f, wd * 1.15f + 4f,
@@ -168,7 +169,7 @@ private fun Gx.frostCreepRim(pl: Plan4) = Look4 { _, s, x, y, sd ->
     val sc = pl.a[1]
     val n1 = noise(x / sc, y / sc, 4)
     val n2 = noise(x / (sc * 0.45f), y / (sc * 0.45f), 8)
-    val edge = pl.a[0] * (0.45f + 0.85f * n1 + 0.3f * n2)
+    val edge = pl.a[0] * (0.35f + 0.65f * n1 + 0.25f * n2)
     val frost = sm(edge + 2.5f, edge - 3.5f, d) * cl(sd + edge + 0.5f)
     if (d < -pl.a[0] * 0.25f) s else {
         val outer = cl(pl.b[0] * 4f - sd + 0.5f) * cl(sd + 0.5f)
