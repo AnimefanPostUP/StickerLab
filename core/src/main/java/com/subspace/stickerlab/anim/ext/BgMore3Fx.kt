@@ -26,8 +26,8 @@ internal fun GenReg.bgMore3Fx() {
         fn: Gx.(Float, Float) -> Int,
     ) = fx(
         type, label, B, about,
-        listOf(amount("Strength", 1f), size("Scale", 0.45f), speed("Speed / loop", -4, 4, 1)),
-        field(160) { x, y -> if (amt <= 0f) 0 else fade(fn(x, y), amt) },
+        listOf(amount("Strength", 1f), size(), speed("Speed / loop", -4, 4, 1)),
+        field(160) { if (amt <= 0f) null else FieldFn { x, y -> fade(fn(x, y), amt) } },
         colors = listOf(col("c1", "Base", c1), col("c2", "Mid", c2), col("c3", "Glow", c3)),
         blend = ModBlend.OVER, clip = false,
     )
@@ -197,7 +197,7 @@ internal fun GenReg.bgMore3Fx() {
 
     bgField(EffectType.BG_FAIRY_DUST_BG, "Fairy dust", "Soft pastel bokeh sparkles floating gently.", 0xFF2B193D, 0xFF9D4EDD, 0xFFFFC8DD) { x, y ->
         val sc = max(12f, min(w, h) * 0.08f)
-        val (f1, _) = vor(x / sc + cos(TAU * sp * t) * 0.2f, y / sc + sin(TAU * sp * t) * 0.2f)
+        val (f1, _) = vor(x / sc + cos(TAU * sp * t) * 0.2f, y / sc + sin(TAU * sp * t) * 0.2f, 1f)
         mix(col("c1"), mix(col("c2"), col("c3"), cl(1f - f1 * 2f)), sm(0.35f, 0.05f, f1))
     }
 

@@ -19,8 +19,8 @@ internal fun GenReg.bgMore7Fx() {
     val B = EffectGroup.BACKGROUND
     fun bg(t0: EffectType, lbl: String, about: String, c1: Long, c2: Long, c3: Long, fn: Gx.(Float, Float) -> Int) = fx(
         t0, lbl, B, about,
-        listOf(amount("Strength", 1f), size("Scale", 0.45f), speed("Speed / loop", -4, 4, 1)),
-        field(160) { x, y -> if (amt <= 0f) 0 else fade(fn(x, y), amt) },
+        listOf(amount("Strength", 1f), size(), speed("Speed / loop", -4, 4, 1)),
+        field(160) { if (amt <= 0f) null else FieldFn { x, y -> fade(fn(x, y), amt) } },
         colors = listOf(col("c1", "Color 1", c1), col("c2", "Color 2", c2), col("c3", "Accent", c3)),
         blend = ModBlend.OVER, clip = false,
     )
@@ -84,7 +84,7 @@ internal fun GenReg.bgMore7Fx() {
 
     fun magic(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = bg(t0, lbl, "$lbl magical aura backdrop.", c1, c2, c3) { x, y ->
         val sc = max(12f, min(w, h) * 0.08f)
-        val (f1, _) = vor(x / sc + cos(TAU * sp * t) * 0.2f, y / sc + sin(TAU * sp * t) * 0.2f)
+        val (f1, _) = vor(x / sc + cos(TAU * sp * t) * 0.2f, y / sc + sin(TAU * sp * t) * 0.2f, 1f)
         mix(col("c1"), mix(col("c2"), col("c3"), cl(1f - f1 * 2f)), sm(0.35f, 0.05f, f1))
     }
     magic(EffectType.BG2_MAGIC_RUNE, "Runic glow", 0xFF120624, 0xFF7B2CBF, 0xFFFFD166)

@@ -8,6 +8,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -24,8 +25,8 @@ internal fun GenReg.bgMore2Fx() {
         fn: Gx.(Float, Float) -> Int,
     ) = fx(
         type, label, B, about,
-        listOf(amount("Strength", 1f), size("Scale", 0.45f), speed("Drift / loop", -4, 4, 1)),
-        field(160) { x, y -> if (amt <= 0f) 0 else fade(fn(x, y), amt) },
+        listOf(amount("Strength", 1f), size(), speed("Drift / loop", -4, 4, 1)),
+        field(160) { if (amt <= 0f) null else FieldFn { x, y -> fade(fn(x, y), amt) } },
         colors = listOf(col("c1", "Sky / Top", c1), col("c2", "Mid", c2), col("c3", "Accent", c3)),
         blend = ModBlend.OVER, clip = false,
     )
@@ -75,7 +76,7 @@ internal fun GenReg.bgMore2Fx() {
     }
 
     bgField(EffectType.BG_CORAL_REEF_SEA, "Coral reef water", "Bright turquoise tropical water with gentle surface ripples.", 0xFF0077B6, 0xFF00B4D8, 0xFF90E0EF) { x, y ->
-        val (f1, f2) = vor(x / max(14f, min(w, h) * 0.1f) + cos(TAU * sp * t) * 0.3f, y / max(14f, min(w, h) * 0.1f) + sin(TAU * sp * t) * 0.3f)
+        val (f1, f2) = vor(x / max(14f, min(w, h) * 0.1f) + cos(TAU * sp * t) * 0.3f, y / max(14f, min(w, h) * 0.1f) + sin(TAU * sp * t) * 0.3f, 1f)
         val c = sm(0.25f, 0.02f, f2 - f1)
         mix(mix(col("c1"), col("c2"), cl(y / max(1f, h.toFloat()))), col("c3"), c * 0.65f)
     }
@@ -125,7 +126,7 @@ internal fun GenReg.bgMore2Fx() {
 
     bgField(EffectType.BG_CRYSTAL_CAVERN, "Crystal cavern", "Faceted amethyst crystal walls shimmering in a dark cave.", 0xFF10002B, 0xFF5A189A, 0xFFC77DFF) { x, y ->
         val sc = max(16f, (0.08f + p("size") * 0.14f) * min(w, h))
-        val (f1, f2) = vor(x / sc, y / sc)
+        val (f1, f2) = vor(x / sc, y / sc, 1f)
         val gl = 0.5f + 0.5f * sin(TAU * (sp * t + f1 * 2f))
         mix(col("c1"), mix(col("c2"), col("c3"), gl), sm(0.12f, 0.02f, f2 - f1))
     }
@@ -166,13 +167,13 @@ internal fun GenReg.bgMore2Fx() {
     }
 
     bgField(EffectType.BG_ICE_GLACIER, "Ice glacier", "Crisp faceted glacial ice blues with bright specular edges.", 0xFFCAF0F8, 0xFF90E0EF, 0xFF0077B6) { x, y ->
-        val (f1, f2) = vor(x / max(18f, min(w, h) * 0.12f), y / max(18f, min(w, h) * 0.12f))
+        val (f1, f2) = vor(x / max(18f, min(w, h) * 0.12f), y / max(18f, min(w, h) * 0.12f), 1f)
         mix(mix(col("c1"), col("c2"), cl(f1)), col("c3"), sm(0.15f, 0.02f, f2 - f1) * 0.55f)
     }
 
     bgField(EffectType.BG_LAVA_FLOW_BG, "Molten lava flow", "Slowly churning bright magma rivers between dark basalt.", 0xFF1B1210, 0xFFD00000, 0xFFFFBA08) { x, y ->
         val sc = max(14f, (0.07f + p("size") * 0.12f) * min(w, h))
-        val (f1, f2) = vor(x / sc + cos(TAU * sp * t) * 0.2f, y / sc + sin(TAU * sp * t) * 0.2f)
+        val (f1, f2) = vor(x / sc + cos(TAU * sp * t) * 0.2f, y / sc + sin(TAU * sp * t) * 0.2f, 1f)
         val cr = sm(0.22f, 0.02f, f2 - f1)
         mix(col("c1"), mix(col("c2"), col("c3"), cr), cr)
     }
@@ -194,3 +195,4 @@ internal fun GenReg.bgMore2Fx() {
         if (step < 0.5f) mix(col("c3"), col("c2"), step * 2f) else mix(col("c2"), col("c1"), (step - 0.5f) * 2f)
     }
 }
+

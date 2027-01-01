@@ -9,6 +9,7 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -25,8 +26,8 @@ internal fun GenReg.bgMore4Fx() {
         fn: Gx.(Float, Float) -> Int,
     ) = fx(
         type, label, B, about,
-        listOf(amount("Strength", 1f), size("Scale", 0.45f), speed("Speed / loop", -4, 4, 1)),
-        field(160) { x, y -> if (amt <= 0f) 0 else fade(fn(x, y), amt) },
+        listOf(amount("Strength", 1f), size(), speed("Speed / loop", -4, 4, 1)),
+        field(160) { if (amt <= 0f) null else FieldFn { x, y -> fade(fn(x, y), amt) } },
         colors = listOf(col("c1", "Base", c1), col("c2", "Pattern", c2), col("c3", "Accent", c3)),
         blend = ModBlend.OVER, clip = false,
     )
@@ -128,7 +129,7 @@ internal fun GenReg.bgMore4Fx() {
 
     bgField(EffectType.BG_CRUMPLED_PAPER_BG, "Crumpled paper", "Textured creased paper with soft light and shadow facets.", 0xFFF8F9FA, 0xFFDEE2E6, 0xFFADB5BD) { x, y ->
         val sc = max(16f, (0.08f + p("size") * 0.14f) * min(w, h))
-        val (f1, f2) = vor(x / sc, y / sc)
+        val (f1, f2) = vor(x / sc, y / sc, 1f)
         mix(col("c1"), col("c2"), cl((f2 - f1) * 1.4f))
     }
 
@@ -201,3 +202,4 @@ internal fun GenReg.bgMore4Fx() {
         mix(col("c1"), mix(col("c2"), col("c3"), ph), ring)
     }
 }
+

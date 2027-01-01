@@ -11,6 +11,7 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -28,8 +29,8 @@ internal fun GenReg.bgMore1Fx() {
         fn: Gx.(Float, Float) -> Int,
     ) = fx(
         type, label, B, about,
-        listOf(amount("Strength", 1f), size("Scale", 0.45f), speed("Speed / loop", -4, 4, 1)),
-        field(160) { x, y -> if (amt <= 0f) 0 else fade(fn(x, y), amt) },
+        listOf(amount("Strength", 1f), size(), speed("Speed / loop", -4, 4, 1)),
+        field(160) { if (amt <= 0f) null else FieldFn { x, y -> fade(fn(x, y), amt) } },
         colors = listOf(col("c1", "Color 1", c1), col("c2", "Color 2", c2), col("c3", "Accent", c3)),
         blend = ModBlend.OVER, clip = false,
     )
@@ -137,7 +138,7 @@ internal fun GenReg.bgMore1Fx() {
 
     bgField(EffectType.BG_VORONOI_CELLS, "Voronoi stained cells", "Glowing cellular Voronoi mosaic shifting smoothly.", 0xFF03045E, 0xFF0077B6, 0xFF90E0EF) { x, y ->
         val sc = max(14f, (0.07f + p("size") * 0.14f) * min(w, h))
-        val (f1, f2) = vor(x / sc, y / sc)
+        val (f1, f2) = vor(x / sc, y / sc, 1f)
         val edge = sm(0.08f, 0.01f, f2 - f1)
         mix(mix(col("c1"), col("c2"), cl(f1)), col("c3"), edge)
     }
@@ -186,14 +187,14 @@ internal fun GenReg.bgMore1Fx() {
 
     bgField(EffectType.BG_TERRAZZO_CHIPS, "Terrazzo stone chips", "Speckled architectural terrazzo tile with colorful stone chips.", 0xFFF4F1DE, 0xFFE07A5F, 0xFF3D405B) { x, y ->
         val sc = max(10f, (0.05f + p("size") * 0.1f) * min(w, h))
-        val (f1, _) = vor(x / sc, y / sc)
+        val (f1, _) = vor(x / sc, y / sc, 1f)
         val h0 = hash(floor(x / sc).toInt(), floor(y / sc).toInt())
         if (f1 < 0.28f) (if (h0 > 0.5f) col("c2") else col("c3")) else col("c1")
     }
 
     bgField(EffectType.BG_STAINED_SHARDS, "Stained glass shards", "Richly colored stained-glass shards with dark lead seams.", 0xFF141418, 0xFFFF006E, 0xFF3A86FF) { x, y ->
         val sc = max(16f, (0.08f + p("size") * 0.16f) * min(w, h))
-        val (f1, f2) = vor(x / sc, y / sc)
+        val (f1, f2) = vor(x / sc, y / sc, 1f)
         val lead = sm(0.07f, 0.02f, f2 - f1)
         val hue = fr(f1 * 0.6f + sp * t * 0.25f)
         mix(fromHsv(hue, 0.75f, 0.9f, 255), col("c1"), lead)
@@ -220,7 +221,7 @@ internal fun GenReg.bgMore1Fx() {
         val dx = x - cx; val dy = y - cy
         val r = sqrt(dx * dx + dy * dy) / max(1f, min(w, h) * 0.5f)
         val a = atan2(dy, dx) / TAU + sp * t * 0.25f
-        val pet = 0.5f + 0.5f * cos(TAU * a * 8f) * sin(r * PI * (2f + p("size") * 4f))
+        val pet = 0.5f + 0.5f * cos(TAU * a * 8f) * sin(r * kotlin.math.PI.toFloat() * (2f + p("size") * 4f))
         mix(col("c1"), mix(col("c2"), col("c3"), r), cl(pet))
     }
 
@@ -239,3 +240,6 @@ internal fun GenReg.bgMore1Fx() {
         mix(col("c1"), mix(col("c2"), col("c3"), l2), max(l1, l2))
     }
 }
+
+internal fun vnoise(x: Float, y: Float): Float { val v = kotlin.math.sin(x * 12.9898f + y * 78.233f) * 43758.5453f; return v - kotlin.math.floor(v) }
+internal fun vnoise(x: Float, y: Float, z: Int): Float = vnoise(x + z * 13.7f, y - z * 7.3f)

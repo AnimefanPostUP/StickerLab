@@ -15,8 +15,8 @@ internal fun GenReg.bgMore6Fx() {
     val B = EffectGroup.BACKGROUND
     fun bg(t0: EffectType, lbl: String, about: String, c1: Long, c2: Long, c3: Long, fn: Gx.(Float, Float) -> Int) = fx(
         t0, lbl, B, about,
-        listOf(amount("Strength", 1f), size("Scale", 0.45f), speed("Drift / loop", -4, 4, 1)),
-        field(160) { x, y -> if (amt <= 0f) 0 else fade(fn(x, y), amt) },
+        listOf(amount("Strength", 1f), size(), speed("Drift / loop", -4, 4, 1)),
+        field(160) { if (amt <= 0f) null else FieldFn { x, y -> fade(fn(x, y), amt) } },
         colors = listOf(col("c1", "Top / Base", c1), col("c2", "Mid", c2), col("c3", "Accent", c3)),
         blend = ModBlend.OVER, clip = false,
     )
@@ -48,7 +48,7 @@ internal fun GenReg.bgMore6Fx() {
     cloud(EffectType.BG2_CLOUD_MIST, "Morning mist", 0xFFCAD2C5, 0xFF84A98C, 0xFFFFFFFF)
 
     fun water(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = bg(t0, lbl, "$lbl rippling water backdrop.", c1, c2, c3) { x, y ->
-        val (f1, f2) = vor(x / max(14f, min(w, h) * 0.1f) + cos(TAU * sp * t) * 0.25f, y / max(14f, min(w, h) * 0.1f) + sin(TAU * sp * t) * 0.25f)
+        val (f1, f2) = vor(x / max(14f, min(w, h) * 0.1f) + cos(TAU * sp * t) * 0.25f, y / max(14f, min(w, h) * 0.1f) + sin(TAU * sp * t) * 0.25f, 1f)
         mix(mix(col("c1"), col("c2"), cl(y / max(1f, h.toFloat()))), col("c3"), sm(0.22f, 0.02f, f2 - f1) * 0.65f)
     }
     water(EffectType.BG2_WATER_POOL, "Pool water", 0xFF00B4D8, 0xFF48CAE4, 0xFFCAF0F8)
@@ -106,3 +106,4 @@ internal fun GenReg.bgMore6Fx() {
     weather(EffectType.BG2_WEATHER_SLEET, "Sleet", 0xFF1D2D44, 0xFF4A6FA5, 0xFFDBE9EE)
     weather(EffectType.BG2_WEATHER_WIND, "Windy sky", 0xFF457B9D, 0xFFA8DADC, 0xFFF1FAEE)
 }
+

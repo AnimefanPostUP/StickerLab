@@ -18,8 +18,8 @@ internal fun GenReg.bgMore8Fx() {
     val B = EffectGroup.BACKGROUND
     fun bg(t0: EffectType, lbl: String, about: String, c1: Long, c2: Long, c3: Long, fn: Gx.(Float, Float) -> Int) = fx(
         t0, lbl, B, about,
-        listOf(amount("Strength", 1f), size("Scale", 0.45f), speed("Speed / loop", -4, 4, 1)),
-        field(160) { x, y -> if (amt <= 0f) 0 else fade(fn(x, y), amt) },
+        listOf(amount("Strength", 1f), size(), speed("Speed / loop", -4, 4, 1)),
+        field(160) { if (amt <= 0f) null else FieldFn { x, y -> fade(fn(x, y), amt) } },
         colors = listOf(col("c1", "Base", c1), col("c2", "Pattern", c2), col("c3", "Accent", c3)),
         blend = ModBlend.OVER, clip = false,
     )
@@ -67,7 +67,7 @@ internal fun GenReg.bgMore8Fx() {
 
     fun paperBg(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = bg(t0, lbl, "$lbl paper texture backdrop.", c1, c2, c3) { x, y ->
         val sc = max(14f, (0.07f + p("size") * 0.12f) * min(w, h))
-        val (f1, f2) = vor(x / sc, y / sc)
+        val (f1, f2) = vor(x / sc, y / sc, 1f)
         mix(col("c1"), col("c2"), cl((f2 - f1) * 1.4f))
     }
     paperBg(EffectType.BG2_PAPER_CRUMPLE, "Crumpled 2", 0xFFF8F9FA, 0xFFDEE2E6, 0xFFADB5BD)

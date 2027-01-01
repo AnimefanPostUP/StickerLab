@@ -19,8 +19,8 @@ internal fun GenReg.bgMore5Fx() {
     val B = EffectGroup.BACKGROUND
     fun bg(t0: EffectType, lbl: String, about: String, c1: Long, c2: Long, c3: Long, fn: Gx.(Float, Float) -> Int) = fx(
         t0, lbl, B, about,
-        listOf(amount("Strength", 1f), size("Scale", 0.45f), speed("Speed / loop", -4, 4, 1)),
-        field(160) { x, y -> if (amt <= 0f) 0 else fade(fn(x, y), amt) },
+        listOf(amount("Strength", 1f), size(), speed("Speed / loop", -4, 4, 1)),
+        field(160) { if (amt <= 0f) null else FieldFn { x, y -> fade(fn(x, y), amt) } },
         colors = listOf(col("c1", "Color 1", c1), col("c2", "Color 2", c2), col("c3", "Accent", c3)),
         blend = ModBlend.OVER, clip = false,
     )
@@ -38,7 +38,7 @@ internal fun GenReg.bgMore5Fx() {
 
     fun vorBg(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = bg(t0, lbl, "$lbl cellular Voronoi backdrop.", c1, c2, c3) { x, y ->
         val sc = max(12f, (0.06f + p("size") * 0.14f) * min(w, h))
-        val (f1, f2) = vor(x / sc + cos(TAU * sp * t) * 0.25f, y / sc + sin(TAU * sp * t) * 0.25f)
+        val (f1, f2) = vor(x / sc + cos(TAU * sp * t) * 0.25f, y / sc + sin(TAU * sp * t) * 0.25f, 1f)
         mix(mix(col("c1"), col("c2"), cl(f1)), col("c3"), sm(0.1f, 0.01f, f2 - f1))
     }
     vorBg(EffectType.BG2_VORONOI_GOLD, "Gold Voronoi", 0xFF2B1E00, 0xFFB07D2B, 0xFFFFEA70)
