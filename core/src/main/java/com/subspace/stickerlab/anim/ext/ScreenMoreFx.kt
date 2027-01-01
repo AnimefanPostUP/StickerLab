@@ -98,12 +98,11 @@ internal fun GenReg.screenMoreFx() {
             val fl = if (sp == 0) 1f else 0.9f + 0.1f * sin(TAU * sp * t)
             fill(p, fade(col("tint"), 0.22f * amt * fl))
             c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-            val path = Path().apply {
-                fillType = Path.FillType.EVEN_ODD
-                addRect(0f, 0f, w.toFloat(), h.toFloat(), Path.Direction.CW)
-                addCircle(w * 0.34f, h * 0.5f, s * 0.32f, Path.Direction.CW)
-                addCircle(w * 0.66f, h * 0.5f, s * 0.32f, Path.Direction.CW)
-            }
+            // (the tubes overlap on a narrow picture: joined, not cut out of each other)
+            val tubes = Path().apply { addCircle(w * 0.34f, h * 0.5f, s * 0.32f, Path.Direction.CW) }
+            tubes.op(Path().apply { addCircle(w * 0.66f, h * 0.5f, s * 0.32f, Path.Direction.CW) }, Path.Op.UNION)
+            val path = Path().apply { addRect(0f, 0f, w.toFloat(), h.toFloat(), Path.Direction.CW) }
+            path.op(tubes, Path.Op.DIFFERENCE)
             fill(p, fade(0xFF050806.toInt(), 0.88f * amt))
             c.drawPath(path, p)
             true
@@ -158,7 +157,7 @@ internal fun GenReg.screenMoreFx() {
             true
         },
         colors = listOf(col("color", "Beam 1", 0xFF3DE0FF), col("color2", "Beam 2", 0xFFFF4D9E)),
-        blend = ModBlend.ADD, clip = false,
+        blend = ModBlend.OVER, clip = false,
     )
 
     // 6. 90s Camcorder OSD
@@ -269,8 +268,9 @@ internal fun GenReg.screenMoreFx() {
         draw { c, p ->
             if (amt <= 0f) return@draw false
             val s = min(w, h).toFloat()
-            val cy0 = fr(sp * t) * h
             val bh = s * 0.14f
+            // (in from above the picture, out below it)
+            val cy0 = if (sp == 0) h * 0.5f else fr(sp * t) * (h + bh) - bh * 0.5f
             fill(p, fade(-1, 0.22f * amt))
             c.drawRect(0f, cy0 - bh * 0.5f, w.toFloat(), cy0 + bh * 0.5f, p)
             stroke(p, fade(-1, 0.6f * amt), max(1f, s * 0.004f))
@@ -378,7 +378,7 @@ internal fun GenReg.screenMoreFx() {
             for (k in 0..14) {
                 val hx = hash(k, 1); val hy = hash(k, 2); val hr = hash(k, 3)
                 val x = hx * w + s * 0.02f * sin(TAU * (sp * t + hx))
-                val y = h - fr(hy + sp * t) * (h + s * 0.12f)
+                val y = h + s * 0.05f - fr(hy + sp * t) * (h + s * 0.1f)
                 val r = s * (0.012f + 0.025f * hr)
                 stroke(p, fade(-1, 0.7f * amt), max(1f, r * 0.15f)); c.drawCircle(x, y, r, p)
                 fill(p, fade(-1, 0.55f * amt)); c.drawCircle(x - r * 0.3f, y - r * 0.3f, r * 0.22f, p)
@@ -446,8 +446,8 @@ internal fun GenReg.screenMoreFx() {
             val s = min(w, h).toFloat()
             for (k in 0..16) {
                 val hx = hash(k, 1); val hy = hash(k, 2); val hp = hash(k, 3)
-                val x = fr(hx + 0.08f * sin(TAU * (t + hp))) * w
-                val y = fr(hy + 0.08f * cos(TAU * (t + hx))) * h
+                val x = (hx + 0.08f * sin(TAU * (t + hp))) * w
+                val y = (hy + 0.08f * cos(TAU * (t + hx))) * h
                 val pulse = 0.2f + 0.8f * (0.5f + 0.5f * sin(TAU * (sp * t + hp)))
                 val r = s * (0.01f + 0.012f * hp)
                 fill(p, fade(col("color"), 0.35f * pulse * amt)); c.drawCircle(x, y, r * 2.4f, p)

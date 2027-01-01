@@ -18,15 +18,14 @@ $body""") { planInward() }
     return half4(mixr(s, c1.rgb, q * band * amt));"""),
 
         EffectType.INWARD_GLOW_SWEEP to inw("""
-    float pos = A.y * wd;
-    float dist = abs(d - pos);
     float gw = max(2.0, wd * (0.18 + 0.25 * A.z));
+    float dist = abs(d - (B.z * (wd + 4.0 * gw) - 2.0 * gw));
     float g = exp(-(dist / gw) * (dist / gw)) * band;
     return half4(mixr(s, mix(c1.rgb, c2.rgb, clamp(d / wd, 0.0, 1.0)), g * amt));"""),
 
         EffectType.INWARD_SCAN_RING to inw("""
-    float pos = A.y * wd;
-    float ln = line4(d - pos, max(1.0, wd * 0.08)) * sm(wd, wd * 0.7, d);
+    float hw = max(1.0, wd * 0.08);
+    float ln = line4(d - (B.z * (wd + 2.0 * hw + 1.0) - hw - 0.5), hw) * sm(wd, wd * 0.7, d);
     return half4(mixr(s, c1.rgb, ln * amt));"""),
 
         EffectType.INWARD_FROST_BITE to inw("""
@@ -48,11 +47,13 @@ $body""") { planInward() }
 
         EffectType.INWARD_PLASMA_VEINS to inw("""
     float sc = max(3.0, 10.0 * B.x);
-    float n1 = gnoise(x / sc + A.y * 3.0, y / sc, 3.0);
-    float n2 = gnoise(x / sc, y / sc + A.y * 3.0, 7.0);
+    float ox = 1.5 * cos(T * A.y); float oy = 1.5 * sin(T * A.y);
+    float n1 = gnoise(x / sc + ox, y / sc + oy, 3.0);
+    float n2 = gnoise(x / sc - oy, y / sc + ox, 7.0);
+    float fade = sm(wd, 0.0, d) * clamp(d + 0.5, 0.0, 1.0);
     float v = abs(n1 - n2) / 0.08;
     float vein = exp(-(v * v));
-    return half4(mixr(s, mix(c1.rgb, c2.rgb, vein), vein * band * amt));"""),
+    return half4(mixr(s, mix(c1.rgb, c2.rgb, vein), vein * fade * amt));"""),
 
         EffectType.INWARD_HEAT_BURN to inw("""
     float sc = max(3.0, 9.0 * B.x);
@@ -129,7 +130,7 @@ $body""") { planInward() }
     float ix = floor(x / cell); float iy = floor(y / cell);
     float h = ghash(ix, iy, 4.0);
     float tw = h > 0.72 ? (0.5 + 0.5 * sin(T * (A.y + h * 3.0))) : 0.0;
-    return half4(mixr(s, mix(c2.rgb, c1.rgb, tw), tw * band * amt));"""),
+    return half4(mixr(s, mix(c2.rgb, c1.rgb, tw), tw * sm(wd, 0.0, d) * clamp(d + 0.5, 0.0, 1.0) * amt));"""),
 
         EffectType.INWARD_SONAR_IMPLODE to inw("""
     float q = fract(d / max(3.0, wd / A.w) - A.y);

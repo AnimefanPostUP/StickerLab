@@ -15,14 +15,15 @@ import kotlin.math.sin
  * Matching AGSL GPU ports live in GpuEdgeInwardPorts.kt.
  */
 
-internal fun Gx.planInward(reachFrac: Float = 0.25f, speedDef: Int = 2): Plan4 {
+internal fun Gx.planInward(reachFrac: Float = 0.22f): Plan4 {
     val e = size4
     val wd = max(3f, (0.03f + p("size") * reachFrac) * e)
     val ph = fr(sp * t)
     return Plan4(
         4f, wd + 6f,
         v4(wd, ph, p("soft"), p("count")),
-        v4(p("freq"), p("glow"), 0f, 0f),
+        // (the last but one: how far a single ring has traveled; standing, it is shown on its way)
+        v4(p("freq"), p("glow"), if (sp == 0) 0.4f else ph, 0f),
         c1 = col("color"), c2 = col("color2"),
     )
 }
@@ -36,7 +37,7 @@ internal fun GenReg.edgeInwardFx() {
     fun inwardFx(
         type: EffectType, label: String, about: String,
         c1: Long = 0xFF3DE0FF, c2: Long = 0xFFFF4D9E,
-        reach: Float = 0.22f, speedDef: Int = 2,
+        reach: Float = 0.22f, speedDef: Int = 2, /** What it has besides strength, reach and speed. */ own: String = "", /** How many of its colors it uses. */ inks: Int = 2,
         fn: Gx.(Plan4) -> Look4,
     ) = fx(
         type, label, L, about,
@@ -44,18 +45,19 @@ internal fun GenReg.edgeInwardFx() {
             amount(def = 0.85f),
             size("Inward reach", 0.48f),
             speed("Waves / loop", 0, 8, speedDef),
+        ) + listOf(
             f("soft", "Softness", 0f, 1f, 0.5f, TrackHint.SOFTNESS),
             f("count", "Bands", 1f, 8f, 3f, TrackHint.PLAIN),
             f("freq", "Detail", 0.2f, 2f, 1f, TrackHint.WIDTH),
-            f("glow", "Glow", 0f, 1f, 0.6f, TrackHint.OPACITY),
-        ),
-        pass { if (!on()) null else planInward(reach, speedDef).let { edgePass(it, fn(it)) } },
-        colors = listOf(col("color", "Color 1", c1), col("color2", "Color 2", c2)),
+            f("glow", "Darkness", 0f, 1f, 0.6f, TrackHint.OPACITY),
+        ).filter { it.key == own },
+        pass { if (!on()) null else planInward(reach).let { edgePass(it, fn(it)) } },
+        colors = listOf(col("color", if (inks == 1) "Color" else "Color 1", c1), col("color2", "Color 2", c2)).take(inks),
         clip = true,
     )
 
     // 1. Concentric ripples traveling inward
-    inwardFx(EffectType.INWARD_RIPPLE, "Inward ripples", "Concentric contour ripples travel inward from the edge and fade.") { pl ->
+    inwardFx(EffectType.INWARD_RIPPLE, "Inward ripples", "Concentric contour ripples travel inward from the edge and fade.", own = "count", inks = 1) { pl ->
         Look4 { _, s, _, _, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]; val band = inwardBand(wd, d)
@@ -66,30 +68,31 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 2. Soft inner glow sweeping inward
-    inwardFx(EffectType.INWARD_GLOW_SWEEP, "Inward glow sweep", "A soft inner aura pulses and sweeps inward from the outline.", 0xFFFFD859, 0xFFFF5E7E) { pl ->
+    inwardFx(EffectType.INWARD_GLOW_SWEEP, "Inward glow sweep", "A soft inner aura pulses and sweeps inward from the outline.", 0xFFFFD859, 0xFFFF5E7E, own = "soft") { pl ->
         Look4 { _, s, _, _, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
-                val wd = pl.a[0]; val pos = pl.a[1] * wd
-                val dist = abs(d - pos)
-                val g = exp(-(dist / max(2f, wd * (0.18f + 0.25f * pl.a[2]))).let { it * it }) * inwardBand(wd, d)
+                val wd = pl.a[0]; val gw = max(2f, wd * (0.18f + 0.25f * pl.a[2]))
+                // (from outside the edge to past the reach: nothing to see where the loop closes)
+                val dist = abs(d - (pl.b[2] * (wd + 4f * gw) - 2f * gw))
+                val g = exp(-(dist / gw).let { it * it }) * inwardBand(wd, d)
                 mixRgb(s, mix(pl.c1, pl.c2, cl(d / wd)), g * amt)
             }
         }
     }
 
     // 3. Crisp bright contour ring shrinking inward
-    inwardFx(EffectType.INWARD_SCAN_RING, "Inward scan ring", "A crisp glowing contour line shrinks inward from the silhouette.", 0xFF2EFFA3, 0xFFFFFFFF) { pl ->
+    inwardFx(EffectType.INWARD_SCAN_RING, "Inward scan ring", "A crisp glowing contour line shrinks inward from the silhouette.", 0xFF2EFFA3, 0xFFFFFFFF, inks = 1) { pl ->
         Look4 { _, s, _, _, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
-                val wd = pl.a[0]; val pos = pl.a[1] * wd
-                val ln = line4(d - pos, max(1f, wd * 0.08f)) * sm(wd, wd * 0.7f, d)
+                val wd = pl.a[0]; val hw = max(1f, wd * 0.08f)
+                val ln = line4(d - (pl.b[2] * (wd + 2f * hw + 1f) - hw - 0.5f), hw) * sm(wd, wd * 0.7f, d)
                 mixRgb(s, pl.c1, ln * amt)
             }
         }
     }
 
     // 4. Frost bite creeping inward
-    inwardFx(EffectType.INWARD_FROST_BITE, "Inward frost bite", "Icy blue frost crystals creep inward from the edge.", 0xFFB8ECFF, 0xFF3E92CC) { pl ->
+    inwardFx(EffectType.INWARD_FROST_BITE, "Inward frost bite", "Icy blue frost crystals creep inward from the edge.", 0xFFB8ECFF, 0xFF3E92CC, own = "freq") { pl ->
         Look4 { _, s, x, y, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0] * (0.55f + 0.45f * sin(TAU * pl.a[1]))
@@ -102,7 +105,7 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 5. Dark shadow creeping inward
-    inwardFx(EffectType.INWARD_SHADOW_CREEP, "Inward shadow creep", "A deep vignette-like shadow creeps inward from the outline.", 0xFF0E0B16, 0xFF2B1C3D) { pl ->
+    inwardFx(EffectType.INWARD_SHADOW_CREEP, "Inward shadow creep", "A deep vignette-like shadow creeps inward from the outline.", 0xFF0E0B16, 0xFF2B1C3D, own = "glow", inks = 1) { pl ->
         Look4 { _, s, _, _, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0] * (0.65f + 0.35f * sin(TAU * pl.a[1]))
@@ -113,7 +116,7 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 6. Rainbow bands marching inward
-    inwardFx(EffectType.INWARD_RAINBOW_BANDS, "Inward rainbow bands", "Vibrant rainbow contour bands march continuously inward.", 0xFFFF3D7F, 0xFF3DC2FF) { pl ->
+    inwardFx(EffectType.INWARD_RAINBOW_BANDS, "Inward rainbow bands", "Vibrant rainbow contour bands march continuously inward.", 0xFFFF3D7F, 0xFF3DC2FF, own = "count", inks = 0) { pl ->
         Look4 { _, s, _, _, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]; val band = inwardBand(wd, d)
@@ -124,13 +127,15 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 7. Electric plasma veins reaching inward
-    inwardFx(EffectType.INWARD_PLASMA_VEINS, "Inward plasma veins", "Crackling electric plasma tendrils reach inward from the rim.", 0xFFB042FF, 0xFF42E8FF) { pl ->
+    inwardFx(EffectType.INWARD_PLASMA_VEINS, "Inward plasma veins", "Crackling electric plasma tendrils reach inward from the rim.", 0xFFB042FF, 0xFF42E8FF, own = "freq") { pl ->
         Look4 { _, s, x, y, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
-                val wd = pl.a[0]; val band = inwardBand(wd, d)
+                val wd = pl.a[0]; val band = sm(wd, 0f, d) * cl(d + 0.5f)
                 val sc = max(3f, 10f * pl.b[0])
-                val n1 = noise(x / sc + pl.a[1] * 3f, y / sc, 3)
-                val n2 = noise(x / sc, y / sc + pl.a[1] * 3f, 7)
+                // (the noise goes round on a circle, so that it loops)
+                val ox = 1.5f * cos(TAU * pl.a[1]); val oy = 1.5f * sin(TAU * pl.a[1])
+                val n1 = noise(x / sc + ox, y / sc + oy, 3)
+                val n2 = noise(x / sc - oy, y / sc + ox, 7)
                 val vein = exp(-(abs(n1 - n2) / 0.08f).let { it * it })
                 mixRgb(s, mix(pl.c1, pl.c2, vein), vein * band * amt)
             }
@@ -138,7 +143,7 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 8. Glowing ember heat burning inward
-    inwardFx(EffectType.INWARD_HEAT_BURN, "Inward heat burn", "A glowing ember front chars and burns inward from the edge.", 0xFFFF5514, 0xFFFFE66D) { pl ->
+    inwardFx(EffectType.INWARD_HEAT_BURN, "Inward heat burn", "A glowing ember front chars and burns inward from the edge.", 0xFFFF5514, 0xFFFFE66D, own = "freq") { pl ->
         Look4 { _, s, x, y, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]
@@ -154,7 +159,7 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 9. Halftone dots fading inward
-    inwardFx(EffectType.INWARD_HALFTONE_FADE, "Inward halftone", "Screentone dots fade smoothly inward from the outline.", 0xFF1C1C26, 0xFFFF4D8D) { pl ->
+    inwardFx(EffectType.INWARD_HALFTONE_FADE, "Inward halftone", "Screentone dots fade smoothly inward from the outline.", 0xFF1C1C26, 0xFFFF4D8D, own = "freq", inks = 1) { pl ->
         Look4 { _, s, x, y, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]; val cell = max(3f, 7f * pl.b[0])
@@ -169,7 +174,7 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 10. Gold leaf flaking inward
-    inwardFx(EffectType.INWARD_GOLD_LEAF, "Inward gold leaf", "Gilded metallic gold leaf flakes inward along the silhouette.", 0xFFF2C14E, 0xFFFFF4B8) { pl ->
+    inwardFx(EffectType.INWARD_GOLD_LEAF, "Inward gold leaf", "Gilded metallic gold leaf flakes inward along the silhouette.", 0xFFF2C14E, 0xFFFFF4B8, own = "freq") { pl ->
         Look4 { _, s, x, y, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]
@@ -182,7 +187,7 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 11. Neon echoes collapsing inward
-    inwardFx(EffectType.INWARD_NEON_ECHO, "Inward neon echoes", "Multiple glowing neon contour lines collapse inward.", 0xFF00F5D4, 0xFFFF2E93) { pl ->
+    inwardFx(EffectType.INWARD_NEON_ECHO, "Inward neon echoes", "Multiple glowing neon contour lines collapse inward.", 0xFF00F5D4, 0xFFFF2E93, own = "count") { pl ->
         Look4 { _, s, _, _, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]; val band = inwardBand(wd, d)
@@ -194,7 +199,7 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 12. Dark ink bleeding inward
-    inwardFx(EffectType.INWARD_INK_BLEED, "Inward ink bleed", "Dark liquid ink bleeds inward from the outline with organic edges.", 0xFF14141E, 0xFF3A3A58) { pl ->
+    inwardFx(EffectType.INWARD_INK_BLEED, "Inward ink bleed", "Dark liquid ink bleeds inward from the outline with organic edges.", 0xFF14141E, 0xFF3A3A58, own = "freq", inks = 1) { pl ->
         Look4 { _, s, x, y, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0] * (0.6f + 0.4f * sin(TAU * pl.a[1]))
@@ -206,7 +211,7 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 13. Pixelated blocks marching inward
-    inwardFx(EffectType.INWARD_PIXEL_DISSOLVE, "Inward pixel rim", "Crisp pixel blocks march inward from the silhouette.", 0xFF4CC9F0, 0xFFF72585) { pl ->
+    inwardFx(EffectType.INWARD_PIXEL_DISSOLVE, "Inward pixel rim", "Crisp pixel blocks march inward from the silhouette.", 0xFF4CC9F0, 0xFFF72585, own = "freq") { pl ->
         Look4 { _, s, x, y, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]; val cell = max(3f, 6f * pl.b[0])
@@ -220,7 +225,7 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 14. Iridescent holographic band sweeping inward
-    inwardFx(EffectType.INWARD_HOLO_FOIL, "Inward holo foil", "An iridescent holographic foil band sweeps inward from the rim.", 0xFFFFFFFF, 0xFF70E0FF) { pl ->
+    inwardFx(EffectType.INWARD_HOLO_FOIL, "Inward holo foil", "An iridescent holographic foil band sweeps inward from the rim.", 0xFFFFFFFF, 0xFF70E0FF, inks = 0) { pl ->
         Look4 { _, s, x, y, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]; val band = inwardBand(wd, d)
@@ -231,7 +236,7 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 15. High-contrast zebra stripes pulsing inward
-    inwardFx(EffectType.INWARD_ZEBRA_PULSE, "Inward zebra bands", "High-contrast contour stripes pulse inward along the edge.", 0xFFFFFFFF, 0xFF14141C) { pl ->
+    inwardFx(EffectType.INWARD_ZEBRA_PULSE, "Inward zebra bands", "High-contrast contour stripes pulse inward along the edge.", 0xFFFFFFFF, 0xFF14141C, own = "count") { pl ->
         Look4 { _, s, _, _, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]; val band = inwardBand(wd, d)
@@ -243,7 +248,7 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 16. Toxic green acid-etched rim
-    inwardFx(EffectType.INWARD_ACID_ETCH, "Inward acid etch", "A glowing toxic green acid rim eats inward from the outline.", 0xFF70FF1F, 0xFF1A3A10) { pl ->
+    inwardFx(EffectType.INWARD_ACID_ETCH, "Inward acid etch", "A glowing toxic green acid rim eats inward from the outline.", 0xFF70FF1F, 0xFF1A3A10, own = "freq") { pl ->
         Look4 { _, s, x, y, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]
@@ -270,10 +275,10 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 18. Twinkling starlight dust drifting inward
-    inwardFx(EffectType.INWARD_SPARKLE_DUST, "Inward sparkle dust", "Twinkling starlight specks drift inward from the outline.", 0xFFFFFFFF, 0xFFFFE066) { pl ->
+    inwardFx(EffectType.INWARD_SPARKLE_DUST, "Inward sparkle dust", "Twinkling starlight specks drift inward from the outline.", 0xFFFFFFFF, 0xFFFFE066, own = "freq") { pl ->
         Look4 { _, s, x, y, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
-                val wd = pl.a[0]; val band = inwardBand(wd, d)
+                val wd = pl.a[0]; val band = sm(wd, 0f, d) * cl(d + 0.5f)
                 val cell = max(3f, 6f * pl.b[0])
                 val ix = (x / cell).toInt(); val iy = (y / cell).toInt()
                 val h = hash(ix, iy, 4)
@@ -284,7 +289,7 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 19. Radar/sonar rings imploding toward center
-    inwardFx(EffectType.INWARD_SONAR_IMPLODE, "Inward sonar", "Glowing sonar rings implode inward toward the center.", 0xFF2EFF8A, 0xFF0A3D22) { pl ->
+    inwardFx(EffectType.INWARD_SONAR_IMPLODE, "Inward sonar", "Glowing sonar rings implode inward toward the center.", 0xFF2EFF8A, 0xFF0A3D22, own = "count", inks = 1) { pl ->
         Look4 { _, s, _, _, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]; val band = inwardBand(wd, d)

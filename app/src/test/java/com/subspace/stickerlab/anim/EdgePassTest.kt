@@ -150,7 +150,7 @@ class EdgePassTest {
         val s = 200
         val wrong = ArrayList<String>()
         for (t in types) {
-            val port = (GpuEdgePassPorts.DIST + GpuEdgePassPorts2.DIST).getValue(t)
+            val port = (GpuEdgePassPorts.DIST + GpuEdgePassPorts2.DIST + GpuEdgeInwardPorts.DIST).getValue(t)
             val src = GpuPasses.distSrc(port)
             val rs = runCatching { RuntimeShader(src) }.getOrElse {
                 wrong += "$t shader failed to compile: ${it.message}"
@@ -187,8 +187,12 @@ class EdgePassTest {
             val cpuPx = IntArray(s * s).also { cpu.getPixels(it, 0, s, 0, 0, s, s) }
             val gpuPx = IntArray(s * s).also { gpu.getPixels(it, 0, s, 0, 0, s, s) }
             val diff = off(cpuPx, gpuPx)
-            // BURN_RIM uses different hash/noise between CPU and GPU; allow higher tolerance for it
-            val tol = if (t == EffectType.BURN_RIM) 12f else 5f
+            // (the pictures as a whole: as bright in each channel, wherever the noise lies)
+            val whole = intArrayOf(0, 8, 16, 24).maxOf { q -> abs(cpuPx.sumOf { (it ushr q) and 255 } - gpuPx.sumOf { (it ushr q) and 255 }) / cpuPx.size.toFloat() }
+            // hash and noise differ between CPU and GPU: what is all patches of noise lies elsewhere, but is as much
+            val patches = t == EffectType.BURN_RIM || t == EffectType.INWARD_GOLD_LEAF
+            val tol = if (patches) 12f else 5f
+            if (patches && whole > 1.5f) wrong += "$t CPU/GPU as a whole $whole > 1.5"
             if (diff > tol) wrong += "$t CPU/GPU mean diff $diff > $tol"
         }
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
