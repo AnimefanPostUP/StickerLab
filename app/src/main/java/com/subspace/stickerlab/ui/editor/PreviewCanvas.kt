@@ -201,6 +201,12 @@ fun PreviewCanvas(
     val outline = MaterialTheme.colorScheme.outline
     val accent = MaterialTheme.colorScheme.primary
     val measurer = rememberTextMeasurer()
+    // the marching dashes around picked areas: only runs while one is picked
+    val dashPhase = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val areaPicked = overlay.boneSystem?.parts?.any { it.selected } == true
+    androidx.compose.runtime.LaunchedEffect(areaPicked) {
+        while (areaPicked) androidx.compose.runtime.withFrameNanos { dashPhase.floatValue = (it / 1_000_000L % 1000L) / 1000f }
+    }
     // one finger pans only when nothing else listens to it
     val prefs by com.subspace.stickerlab.data.AppPrefs.get(androidx.compose.ui.platform.LocalContext.current).settings.collectAsState()
     val singlePan = unlocked && !prefs.twoFingerPan && !placing && !boneActive && !eyedrop && !freeTransform
@@ -364,7 +370,7 @@ fun PreviewCanvas(
         )
         val box = overlay.box?.takeIf { boxOn && !eyedrop }
         // (bones hidden: cuts being drawn still show)
-        if (!eyedrop) drawOverlay((if (showBones) overlay else overlay.copy(boneSystem = overlay.boneSystem?.takeIf { it.cutting }?.copy(joints = emptyList(), bones = emptyList(), weights = null))).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing, boneOpacity ?: prefs.boneOpacity, prefs.boneOthersOpacity)
+        if (!eyedrop) drawOverlay((if (showBones) overlay else overlay.copy(boneSystem = overlay.boneSystem?.takeIf { it.cutting }?.copy(joints = emptyList(), bones = emptyList(), weights = null))).let { if (box != null) it.copy(selection = emptyList()) else it }, r, accent, measurer, placing, boneOpacity ?: prefs.boneOpacity, prefs.boneOthersOpacity, dashPhase.floatValue)
         if (box != null) drawTransformBox(BoxOnScreen(box, r, size, density), accent)
         if (emitter != EmitterEdit.NONE && !eyedrop) overlay.emitter?.let { drawEmitter(EmitterOnScreen(it, emitter, r, density)) }
     }
@@ -374,7 +380,7 @@ fun PreviewCanvas(
 private val NOISE = Color(0xFFB37CFF)
 
 /** Selection outline, named anchors and the selected element's own effect points over the frame [r]. */
-private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: TextMeasurer, placing: Boolean, bones: Float, otherBones: Float) {
+private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: TextMeasurer, placing: Boolean, bones: Float, otherBones: Float, dashPhase: Float = 0f) {
     fun pt(x: Float, y: Float) = Offset(r.left + x * r.width, r.top + y * r.height)
     if (o.selection.size == 4) {
         val path = Path()
@@ -451,7 +457,7 @@ private fun DrawScope.drawOverlay(o: Overlay, r: Rect, accent: Color, measurer: 
     }
     o.pivots.forEach { mark(it, diamond = true) }
     o.anchors.forEach { mark(it, diamond = false) }
-    o.boneSystem?.let { drawBones(it, ::pt, accent, measurer, bones, otherBones) }
+    o.boneSystem?.let { drawBones(it, ::pt, accent, measurer, bones, otherBones, dashPhase) }
 }
 
 /**
@@ -505,7 +511,7 @@ private fun DrawScope.drawNet(net: NetMark, marks: BoneMarks, pt: (Float, Float)
 private fun DrawScope.drawBones(
     boneSystem: BoneMarks, pt: (Float, Float) -> Offset, accent: Color, measurer: TextMeasurer,
     /** How strongly the bones show, and (while one is picked) the others ([com.subspace.stickerlab.data.AppSettings.boneOpacity]). */
-    opacity: Float, others: Float,
+    opacity: Float, others: Float, dashPhase: Float = 0f,
 ) {
     val full = (if (boneSystem.editing) 1f else 0.8f) * opacity
     // (what marks the picked ones takes half of it only: it shows on faint bones too)
@@ -640,6 +646,11 @@ private fun DrawScope.drawBones(
         if (area.selected && area.strong) drawPath(path, PICKED, style = Stroke(9.dp.toPx()))
         drawPath(path, Color.Black.copy(alpha = 0.55f), style = Stroke((if (area.selected) 5.5f else 4f).dp.toPx()))
         drawPath(path, col, style = Stroke((if (area.selected) 3.5f else 2f).dp.toPx()))
+        // picked: a dotted white outline that marches along, so it is easy to tell
+        if (area.selected) {
+            val on = 6.dp.toPx(); val off = 5.dp.toPx()
+            drawPath(path, Color.White, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(on, off), dashPhase * (on + off))))
+        }
     }
     // the picked area's outline: its points, the selected one with its two handles
     for (m in boneSystem.curve.sortedBy { it.selected }) {

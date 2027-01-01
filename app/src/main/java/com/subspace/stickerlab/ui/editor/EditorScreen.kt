@@ -138,6 +138,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.Anchor
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.PermMedia
+import androidx.compose.material.icons.filled.Public
+import com.subspace.stickerlab.ui.common.NavLook
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -976,7 +981,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     Column(Modifier.padding(horizontal = 12.dp).padding(top = 6.dp)) {
                         if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
                         val views = ElementViews.of(el, ui.doc)
-                        ElementNavbar(views, ElementViews.shown(views, elementPage, particlePage)) { v -> elementPage = v.page; v.particles?.let { particlePage = it.ordinal } }
+                        ElementNavbar(views, ElementViews.shown(views, elementPage, particlePage), particlePage, { particlePage = it }) { v -> elementPage = v.page; v.particles?.let { particlePage = it.ordinal } }
                         if (landscape) androidx.compose.material3.HorizontalDivider()
                     }
                 }
@@ -1088,11 +1093,17 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                                 )
                             }
                             EditorTab.LIBRARY -> {
-                                EditorSubNavbar(listOf("Media", "Anchors", "Globals", "Prefabs"), resourceTab) { resourceTab = it }
+                                EditorSubNavbar(
+                                    listOf("Globals", "Anchors", "Resources", "Prefabs"), resourceTab,
+                                    looks = listOf(
+                                        NavLook(Icons.Filled.Public, Color(0xFF29B6F6)), NavLook(Icons.Filled.Anchor, Color(0xFFFFB300)),
+                                        NavLook(Icons.Filled.PermMedia, Color(0xFF66BB6A)), NavLook(Icons.Filled.Extension, Color(0xFFEC6BB0)),
+                                    ),
+                                ) { resourceTab = it }
                                 when (resourceTab) {
-                                    0 -> MediaMenu(ui, vm, imageThumbs, importMedia)
+                                    0 -> GlobalMenu(ui, vm, imageThumbs, openPathColor, importMedia)
                                     1 -> AnchorMenu(ui, vm, slots[ClipKind.ANCHOR].orEmpty(), onPlace = vm::startPlacing)
-                                    2 -> GlobalMenu(ui, vm, imageThumbs, openPathColor, importMedia)
+                                    2 -> MediaMenu(ui, vm, imageThumbs, importMedia)
                                     else -> PrefabMenu(
                                         prefabs,
                                         onOpen = vm::openPrefabMenu,
@@ -1850,8 +1861,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabDivider(color: C
 /** The SubNavbar of a tab (Layers: Hierarchy, Depth…): its views as a row of tabs in the style of the main ones. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EditorSubNavbar(names: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    com.subspace.stickerlab.ui.common.SubNavbar(names, selected, Modifier.padding(bottom = 5.dp), onSelect = onSelect)
+private fun EditorSubNavbar(names: List<String>, selected: Int, looks: List<com.subspace.stickerlab.ui.common.NavLook>? = null, onSelect: (Int) -> Unit) {
+    com.subspace.stickerlab.ui.common.SubNavbar(names, selected, Modifier.padding(bottom = 5.dp), looks = looks, onSelect = onSelect)
 }
 
 /**

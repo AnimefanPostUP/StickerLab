@@ -3,6 +3,7 @@ package com.subspace.stickerlab.ui.editor
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.SportsBaseball
 import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.Edit
@@ -314,33 +315,40 @@ fun MotionMenu(ui: EditorUi, vm: EditorViewModel, onPlace: (Placing) -> Unit, on
     val m = el.motion
     val doc = ui.doc
     val comps = m.components()
-    // the tab itself switches the motion on / off; here: the count, Add motion and the all-motion menu
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        // what the motion moves sits where the "Motions" label was (the camera and bundles have no target)
-        if (el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA && el.kind != ElementKind.FAKE_MOTION) MotionTargetDropdown(el, doc, vm, Modifier.weight(1f))
-        else Spacer(Modifier.weight(1f))
+    // what the motion moves (the camera and bundles have no target)
+    if (el.kind != ElementKind.FX_BUNDLE && el.kind != ElementKind.CAMERA && el.kind != ElementKind.FAKE_MOTION) MotionTargetDropdown(el, doc, vm, Modifier.fillMaxWidth())
+    // the same bar as the Effects tab: clipboard in one bracket, fold all in the middle, + and ⋮ at the right end
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        val host = LocalPropHost.current
+        ButtonGroup(ACT_COPY) {
+            GroupButton {
+                com.subspace.stickerlab.ui.common.InfoButton(
+                    when (el.kind) {
+                        ElementKind.FX_BUNDLE -> "This motion is added to what the bundle reaches (see Element › FX Bundle)."
+                        ElementKind.FAKE_MOTION -> "Felt, not shown: everything inside stays in place, but Jiggle, floppy bones, motion blur, " +
+                            "trails and particles react as if this motion moved it."
+                        ElementKind.CAMERA -> "Camera motion moves the camera, not the elements: the export (and the preview in Camera view, Layers) " +
+                            "looks through it, so the scene moves the other way. Panels always fill the frame."
+                        else -> motionTargetText(el)
+                    } + "\n\nMotions combine, from the top down.",
+                )
+            }
+            GroupButton { MiniButton(Icons.Filled.ContentCopy, "Copy all motion", enabled = comps.isNotEmpty(), tint = ACT_COPY) { vm.copy(Props.motionAll(el.id)) } }
+            val latest = vm.clipboard.slots.collectAsState().value[com.subspace.stickerlab.data.ClipKind.MOTION]?.firstOrNull()
+            GroupButton { MiniButton(androidx.compose.material.icons.Icons.Filled.ContentPaste, "Paste motion", enabled = latest != null, tint = ACT_COPY) { latest?.let { vm.paste(it, Props.motionAll(el.id)) } } }
+        }
+        Spacer(Modifier.weight(1f))
         // folds all cards, or unfolds them when all are folded already (as in the Effects tab)
         com.subspace.stickerlab.ui.common.Folds.Init()
         val cardKeys = comps.map { "mo/${el.id}/$it" }
         val anyOpen = cardKeys.any { com.subspace.stickerlab.ui.common.Folds.isOpen(it, default = false) }
-        MiniButton(if (anyOpen) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown, if (anyOpen) "Fold all motions" else "Unfold all motions", enabled = cardKeys.isNotEmpty()) {
-            com.subspace.stickerlab.ui.common.setFolds(cardKeys, !anyOpen)
+        GroupButton {
+            MiniButton(if (anyOpen) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown, if (anyOpen) "Fold all motions" else "Unfold all motions", enabled = cardKeys.isNotEmpty()) {
+                com.subspace.stickerlab.ui.common.setFolds(cardKeys, !anyOpen)
+            }
         }
-        // what this tab's motion does, behind "?"
-        com.subspace.stickerlab.ui.common.InfoButton(
-            when (el.kind) {
-                ElementKind.FX_BUNDLE -> "This motion is added to what the bundle reaches (see Element › FX Bundle)."
-                ElementKind.FAKE_MOTION -> "Felt, not shown: everything inside stays in place, but Jiggle, floppy bones, motion blur, " +
-                    "trails and particles react as if this motion moved it."
-                ElementKind.CAMERA -> "Camera motion moves the camera, not the elements: the export (and the preview in Camera view, Layers) " +
-                    "looks through it, so the scene moves the other way. Panels always fill the frame."
-                else -> motionTargetText(el)
-            } + "\n\nMotions combine, from the top down.",
-        )
-        FilledTonalButton(onClick = onAdd, modifier = Modifier.height(32.dp)) {
-            Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Add motion", fontSize = 12.sp)
-        }
-        val host = LocalPropHost.current
+        Spacer(Modifier.weight(1f))
+        ButtonGroup(ADD_GREEN) { GroupButton(44.dp, onClick = onAdd) { Icon(Icons.Filled.Add, "Add a motion", Modifier.size(20.dp), tint = ADD_GREEN) } }
         if (host != null) MiniButton(Icons.Filled.MoreVert, "${el.name.ifBlank { el.kind.label }}: all motion (copy / paste / link)") { host.open(Props.motionAll(el.id)) }
     }
     if (el.kind == ElementKind.PARTICLES) {

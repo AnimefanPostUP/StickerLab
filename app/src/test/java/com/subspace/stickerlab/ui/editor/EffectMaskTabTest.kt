@@ -52,6 +52,13 @@ class EffectMaskTabTest : MaskTab() {
 class EffectMaskBoxesTest : MaskTab() {
     private fun described(n: androidx.compose.ui.semantics.SemanticsNode, what: String) = n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { emptyList() }.any { it == what }
 
+    /** The kind of thing a mask is from: its sources are in the row under it (the names are on other parts as well: the one level with the "Effect" of that row). */
+    private fun maskKind(name: String) {
+        val row = nodes().filter { text(it) == "Effect" && !it.boundsInRoot.isEmpty }.map { it.boundsInRoot.center.y }
+        val n = nodes().filter { text(it) == name && !it.boundsInRoot.isEmpty }.withIndex().first { i -> row.any { kotlin.math.abs(it - i.value.boundsInRoot.center.y) < 2f } }
+        val of = nodes().filter { text(it).startsWith(name) && !it.boundsInRoot.isEmpty }
+        click(name, of.indexOfFirst { it.id == n.value.id && it.boundsInRoot == n.value.boundsInRoot }); idle(10)
+    }
     @Test fun asBoxes() {
         com.subspace.stickerlab.ui.common.SliderLook.bubbles = true
         try {
@@ -63,9 +70,9 @@ class EffectMaskBoxesTest : MaskTab() {
             fun m() = vm.ui.value.doc.element("r")!!.mods.single()
             click("Mask", nodes().filter { text(it) == "Mask" }.withIndex().minBy { it.value.boundsInRoot.top }.index); idle(20); shot("box-mask.png"); click("Mask presets"); idle(5); shot("box-presets.png"); click("Close the mask presets")
             find("Strength"); find("Feather")
-            click("Mask from: Pick a layer"); idle(10); assertEquals(EffectMask.FIRST + Masks.FROM_PICKED, m().i(EffectMask.SOURCE))
+            maskKind("Layer"); click("Mask from: Pick a layer"); idle(10); assertEquals(EffectMask.FIRST + Masks.FROM_PICKED, m().i(EffectMask.SOURCE))
             click("Pick a layer"); inMenu { click("My star") }; idle(10); assertEquals("s", m().maskElement); shot("box-mask2.png")
-            click("Mask from: Particle shape"); idle(20); find("Size"); shot("box-mask3.png")
+            maskKind("Other"); click("Mask from: Particle shape"); idle(20); find("Size"); shot("box-mask3.png")
             for ((i, t) in listOf(EffectType.SIM_FALL_ON, EffectType.SIM_BUBBLES).withIndex()) {
                 vm.edit { d -> d.updateElement("r") { e -> e.copy(mods = listOf(Effect.create(t).copy(id = "k$i"))) } }; idle(20)
                 if (nodes().none { text(it) == "Look" }) settings()
@@ -76,8 +83,8 @@ class EffectMaskBoxesTest : MaskTab() {
             fun k() = vm.ui.value.doc.element("r")!!.mods.last()
             settings(); if (nodes().none { described(it, "Mask from: Layer behind") }) click("Open the settings"); idle(20)
             find("My star"); shot("box-effect.png")
-            click("Mask from: Effect before it"); idle(10); assertEquals(Masks.FROM_EFFECT_BEFORE, k().i(Masks.SOURCE)); shot("box-effect2.png")
-            click("Mask from: Layer in front"); idle(10); assertEquals(Masks.FROM_FRONT, k().i(Masks.SOURCE)); find("There is no layer in front of it: nothing is cut")
+            maskKind("Effect"); click("Mask from: Effect before it"); idle(10); assertEquals(Masks.FROM_EFFECT_BEFORE, k().i(Masks.SOURCE)); shot("box-effect2.png")
+            maskKind("Layer"); click("Mask from: Layer in front"); idle(10); assertEquals(Masks.FROM_FRONT, k().i(Masks.SOURCE)); find("There is no layer in front of it: nothing is cut")
             click("Cuts: Effect before"); idle(10); assertEquals(Masks.CUTS_EFFECT_BEFORE, k().i(Masks.CUTS))
             click("Mask presets"); idle(5); click("Mask preset: Bright parts"); assertEquals(MaskSetup.PRESETS.toMap()["Bright parts"], MaskSetup.of(k())); assertEquals(Masks.CUTS_EFFECT_BEFORE, k().i(Masks.CUTS)); click("Close the mask presets"); idle(5)
             // the mask in the preview, and back

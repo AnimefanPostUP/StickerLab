@@ -54,7 +54,7 @@ class MultiPickTest : RealEditor() {
         click("Discard the selection"); assertFalse(tool().multi); assertTrue(tool().bones.isEmpty()); find("Select several")
         tap(0.9f, 0.9f); assertEquals(5, boneNow().joints.size); vm.undo(); idle(5)
         // Tune, by the button
-        click("Tune"); tap(0.6f, 0.4f); assertEquals(setOf("3"), tool().bones)
+        click("Wires"); tap(0.6f, 0.4f); assertEquals(setOf("3"), tool().bones)
         click("Select several"); click("Pick all"); assertEquals(3, tool().bones.size); shot("multi-tune")
         tap(0.6f, 0.4f); click("Cut 2"); assertEquals(listOf("3"), boneNow().bones.map { it.id }); vm.undo(); idle(5)
         assertEquals(3, boneNow().bones.size)
@@ -63,7 +63,7 @@ class MultiPickTest : RealEditor() {
         click("Area"); tap(0.31f, 0.31f, rest = 20); assertEquals(setOf("p0"), tool().parts)
         tap(0.66f, 0.31f); assertEquals(setOf("p0", "p1"), tool().parts); shot("multi-areas")
         vm.bonePart { it.copy(amount = 0.4f) }; vm.commit(); assertEquals(listOf(0.4f, 0.4f, 1f), boneNow().parts.map { it.amount })
-        click("Motion"); shot("multi-motion")
+        vm.setBoneTool { it.copy(areaTab = 1) }; idle(10); shot("multi-motion")
         click("Remove")
         val line = listOf(0.2f to 0.3f, 0.8f to 0.3f, 0.8f to 0.33f, 0.2f to 0.33f, 0.2f to 0.31f)
         vm.boneGesture(BoneEvent.DOWN, line[0].first, line[0].second); line.drop(1).forEach { vm.boneGesture(BoneEvent.MOVE, it.first, it.second) }

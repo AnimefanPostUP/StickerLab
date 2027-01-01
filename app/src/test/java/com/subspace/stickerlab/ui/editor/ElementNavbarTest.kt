@@ -36,13 +36,11 @@ class ElementNavbarTest : RealEditor() {
         assertEquals(listOf("Blending", "Folder"), tabs("f")); assertEquals(listOf("Transform", "Collider", "Anchor"), tabs("c")); assertEquals(listOf("Blending", "Panel"), tabs("b").map { if (it == ElementKind.BACKGROUND.label) "Panel" else it })
         vm.select("f"); idle(20); find("A folder only organizes"); assertEquals("no empty box", 1, nodes().count { text(it) == "Folder" }); shot("nav-folder.png")
         vm.select("p"); idle(20); click("Transform"); shot("nav-particles.png")
+        // all parts of the particles in one bar under it, each one opens, none over the next one
         for (p in ParticlePage.entries) {
-            assertEquals(p.groups.size, p.looks.size); click(p.label); idle(10); p.groups.forEach { find(it) }; root.draw(android.graphics.Canvas(sheet))
-            // side by side, none cut off or over the next one
-            val row = p.groups.lastOrNull()?.let { find(it).boundsInRoot.center.y } ?: 0f
-            val at = p.groups.map { g -> nodes().first { text(it) == g && !it.boundsInRoot.isEmpty && kotlin.math.abs(it.boundsInRoot.center.y - row) < 2f }.boundsInRoot }
-            at.zipWithNext { a, b -> assertTrue("${p.label} $at", a.right <= b.left) }
-            shot("nav-${p.name.lowercase()}.png")
+            assertEquals(p.groups.size, p.looks.size); p.groups.ifEmpty { listOf(p.label) }.forEach { particlePart(it) }; shot("nav-${p.name.lowercase()}.png")
         }
+        assertEquals(ParticlePage.entries.sumOf { it.groups.size.coerceAtLeast(1) }, particleBar().size)
+        particleBar().zipWithNext { x, y -> assertTrue(x.positionInRoot.x + x.size.width <= y.positionInRoot.x) }
     }
 }

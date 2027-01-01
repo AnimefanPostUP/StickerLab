@@ -32,7 +32,7 @@ class FieldElementTest : RealEditor() {
         shot("field")
         assertTrue(nodes().joinToString { text(it) }, nodes().any { "It moves the particles of Snow" in text(it) })
         vm.select("p"); idle()
-        click("Movement")
+        particlePart("Distance")
         // down to the Movement foldout
         repeat(8) { if (nodes().none { n -> text(n) == "Fields" && n.boundsInRoot.let { it.height > 0f && it.top > 360f && it.bottom < 700f } }) { drag(850f, 800f, 0f, -200f); idle() } }
         click("Fields"); idle()

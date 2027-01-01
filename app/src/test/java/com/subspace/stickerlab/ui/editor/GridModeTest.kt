@@ -56,10 +56,10 @@ class GridModeTest : RealEditor() {
         find("Bounce is off").boundsInRoot.let { assertTrue("$it", it.bottom <= root.height) }; shot("grid-tune")
         click("Solid is on"); idle(20); assertEquals(0f, vm.ui.value.doc.element(id)!!.boneSystem.bones[0].gridHold)
         // the area's outer skin
-        vm.setBoneTool { it.copy(mode = BoneMode.PARTS, selectedPart = "p") }; idle(20); find("Edge")
+        vm.setBoneTool { it.copy(mode = BoneMode.PARTS, selectedPart = "p", areaTab = 2) }; idle(20); find("Edge")
         vm.bonePart { it.copy(skin = 1f) }; vm.commit(); idle(20)
         assertEquals(1f, vm.ui.value.doc.element(id)!!.boneSystem.parts[0].skin); assertNotNull(marks().net); assertTrue(marks().net!!.skin.any { it > 0f }); shot("grid-area")
-        click("Motion"); idle(20); find("Solid")
+        find("Solid")
         // dragged, it brings out the dots: larger toward the middle
         vm.setBoneTool { it.copy(netPart = NetPart.SQUISH) }; vm.bonePart { it.copy(jiggle = 1f, skin = 0f) }; idle(20); shot("net-Jiggle")
         assertTrue(marks().net!!.give.let { it.max() > it.min() + 0.2f }); vm.bonePart { it.copy(jiggle = 0f) }; vm.setBoneTool { it.copy(netPart = null) }; vm.commit(); idle(10)

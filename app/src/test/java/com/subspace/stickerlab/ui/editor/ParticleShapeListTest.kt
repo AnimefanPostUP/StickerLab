@@ -31,7 +31,7 @@ class ParticleShapeListTest : RealEditor() {
         vm.select(id); prefs.update { it.copy(panelHeightDp = 560) }; idle(20)
         fun el() = vm.ui.value.doc.element(id)!!
         find("Element").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
-        click("Visual"); find("Add a particle"); assertTrue(runCatching { find("Spritesheet:") }.isFailure)
+        particlePart("Shape"); find("Add a particle"); assertTrue(runCatching { find("Spritesheet:") }.isFailure)
         // the menu opens for the new one; what is picked there is its shape, not the system's
         click("Add a shape"); idle(20)
         assertEquals(2, ParticleStack.of(el()).size); assertEquals(0, vm.shapeMenu.value)

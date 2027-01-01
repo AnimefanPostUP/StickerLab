@@ -25,7 +25,7 @@ class ParticleKindsUiTest : RealEditor() {
         vm.select(id); prefs.update { it.copy(panelHeightDp = 640) }; idle(20)
         fun el() = vm.ui.value.doc.element(id)!!
         find("Element").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
-        click("Visual"); shot("pkinds-one.png")
+        particlePart("Shape"); shot("pkinds-one.png")
         click("Add a particle"); idle(20)
         assertEquals(2, ParticleStack.kinds(el()).size); assertEquals(0, vm.shapeMenu.value)
         vm.closeShapeMenu(); idle(30)
@@ -41,11 +41,11 @@ class ParticleKindsUiTest : RealEditor() {
         assertEquals(listOf("", second), ParticleStack.kinds(el()))
         // the first one is picked now
         find("= 80%"); vm.editSel { it.copy(particles = it.particles + ("noise" to 0.6f) + ("noiseFreq" to 0.3f) + ("speed" to 0.9f)) }
-        click("Movement"); idle(5); click("Forces"); idle(5); click("Show on the preview"); idle(20)
+        particlePart("Forces"); idle(5); click("Show on the preview"); idle(20)
         assertEquals(true, prefs.settings.value.noiseOverlay); find("White, dashed")
         repeat(60) { if (vm.overlay.value.noise.isEmpty()) idle(5) }
         assertEquals(false, vm.overlay.value.noise.isEmpty()); shot("noise-overlay.png")
         vm.editSel { it.copy(particles = it.particles + ("trail" to 1f) + ("trailColor" to 6f) + ("trailLen" to 0.3f)) }
-        click("Trail"); idle(10); find("Trail color 1"); shot("trail-color.png")
+        particlePart("Trail"); idle(10); find("Trail color 1"); shot("trail-color.png")
     }
 }

@@ -358,13 +358,13 @@ internal fun Modifier.bracket(color: Color): Modifier = drawBehind {
 
 /** Buttons that belong together ([GroupButton]s): a [bracket] in their [color] under them. */
 @Composable
-private fun ButtonGroup(color: Color, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+internal fun ButtonGroup(color: Color, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(Modifier.bracket(color).padding(bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), content = content)
 }
 
 /** A button of a [ButtonGroup], without a box of its own; [onClick]: the whole of it is the button. */
 @Composable
-private fun GroupButton(width: androidx.compose.ui.unit.Dp = 28.dp, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) = Box(
+internal fun GroupButton(width: androidx.compose.ui.unit.Dp = 28.dp, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) = Box(
     Modifier.size(width = width, height = 30.dp).clip(RoundedCornerShape(8.dp))
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     contentAlignment = Alignment.Center,

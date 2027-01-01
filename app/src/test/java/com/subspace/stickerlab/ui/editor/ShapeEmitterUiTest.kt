@@ -25,7 +25,7 @@ class ShapeEmitterUiTest : RealEditor() {
         vm.select("dust"); idle(20)
         fun el() = vm.ui.value.doc.element("dust")!!
         find("Element").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
-        click("Emission"); click("Emitter"); click("Point")
+        particlePart("Emitter"); click("Point")
         inMenu { idle(30); shot("em-menu.png"); click("Shape"); click("Shape") }; idle(20)
         assertEquals(ParticleSpecs.EMITTER_SHAPE.toFloat(), el().particle("emitter"), 0f)
         find("Emitter width"); find("Skin facing"); assertTrue(vm.overlay.value.emitter!!.let { it.skin.size > 40 && it.hasWidth && it.hasHeight })
@@ -38,6 +38,6 @@ class ShapeEmitterUiTest : RealEditor() {
         click("My star", 1); assertEquals("star", el().particleEmitter); idle(20)
         assertTrue(vm.overlay.value.emitter!!.skin.isNotEmpty()); shot("em-picture.png")
         click("On the picture"); assertTrue(nodes().none { text(it) == "Emitter width" }); assertTrue(!vm.overlay.value.emitter!!.hasWidth)
-        click("Direction"); click("Skin"); find("Skin: Direction"); assertTrue(vm.overlay.value.emitter!!.direction == null); shot("em-direction.png")
+        particlePart("Direction"); click("Skin"); find("Skin: Direction"); assertTrue(vm.overlay.value.emitter!!.direction == null); shot("em-direction.png")
     }
 }

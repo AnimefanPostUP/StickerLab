@@ -29,7 +29,7 @@ class RandomPopupTest : RealEditor() {
         fun drivers() = vm.ui.value.doc.drivers
         fun dr() = drivers().first { it.mode == DriveMode.RANDOM }
         find("Element").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
-        click("Emission"); click("Emitter"); click("0.30"); idle(10); root.draw(android.graphics.Canvas(sheet)); idle(10); inMenu { click("Property panel") }; idle(20); shot("boxes.png")
+        particlePart("Emitter"); click("0.30"); idle(10); root.draw(android.graphics.Canvas(sheet)); idle(10); inMenu { click("Property panel") }; idle(20); shot("boxes.png")
         click("Value settings"); idle(10)
         click("Random off"); idle(10); find("Random values over the loop"); shot("rnd-popup.png")
         // its rows: one end dragged, new values, the way between them
@@ -71,7 +71,7 @@ class RandomPopupTest : RealEditor() {
         while (c !is androidx.activity.ComponentActivity) c = (c as android.content.ContextWrapper).baseContext
         val vm = androidx.lifecycle.ViewModelProvider(c)[EditorViewModel::class.java]
         vm.select("p"); prefs.update { it.copy(panelHeightDp = 560) }; idle(20)
-        find("Element").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }; click("Emission"); idle(20)
+        find("Element").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }; particlePart("Emission"); idle(20)
         shot("menu-curve.png")
         fun points() = vm.ui.value.doc.drivers.first { it.path == path }.points
         val joint = find("Joint").boundsInRoot; val trash = find("Trash").boundsInRoot

@@ -373,7 +373,6 @@ $SKIP
     float qx = (x + 0.5 - A.x) / A.z; float qy = (y + 0.5 - A.y) / A.w;
     float f0 = 1.0 + B.x * (qx * qx + qy * qy);
     float ux = qx * f0; float uy = qy * f0;
-    if (abs(ux) > 1.02 || abs(uy) > 1.02) return half4(0);
     float sx = A.x + ux * A.z; float sy = A.y + uy * A.w;
     float4 s = smp(sx, sy);
     if (none(s)) return half4(0);

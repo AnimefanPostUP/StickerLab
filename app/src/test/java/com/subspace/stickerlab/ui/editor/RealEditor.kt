@@ -58,6 +58,14 @@ abstract class RealEditor {
         while (n != null && n.config.getOrNull(SemanticsActions.OnClick) == null) n = n.parent
         n!!.config[SemanticsActions.OnClick].action!!(); idle()
     }
+    /** The items of the bar with all parts of a particle system (it scrolls: some are out of sight). */
+    protected fun particleBar(): List<SemanticsNode> = nodes().firstOrNull { text(it) == "Forces" }
+        ?.let { n -> generateSequence(n) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null }?.parent?.children }.orEmpty()
+    /** Opens the part [name] of the selected particle system. */
+    protected fun particlePart(name: String) {
+        if (particleBar().isEmpty()) { click("Particles"); idle(10) }
+        particleBar().first { i -> (listOf(i) + i.children).any { text(it) == name } }.config[SemanticsActions.OnClick].action!!(); idle()
+    }
     /** [f] in the open menu (a window of its own). */
     protected fun <T> inMenu(f: () -> T): T {
         val main = root

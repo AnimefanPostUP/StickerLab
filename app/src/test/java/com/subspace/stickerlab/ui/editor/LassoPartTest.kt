@@ -85,7 +85,7 @@ class LassoPartTest : RealEditor() {
         vm.deleteBonePart(boneNow().parts[1].id)
         vm.setBoneTool { it.copy(selectedPart = first, areaDraw = AreaDraw.NEW) }
         vm.bonePart { it.copy(amount = 0.6f) }; vm.commit()
-        click("Motion"); find("Floppy"); find("Limit")
+        vm.setBoneTool { it.copy(areaTab = 1) }; idle(10); find("Floppy"); find("Limit")
         System.getenv("SHEET_DIR")?.let { dir ->
             val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
             root.draw(android.graphics.Canvas(b)); java.io.File(dir, "lasso-motion.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
