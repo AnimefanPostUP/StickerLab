@@ -256,9 +256,9 @@ data class BoneTool(
     /** Weight mode, lasso: what it does to the part, and how much of it (0..1). */
     val lassoOp: com.subspace.stickerlab.anim.LassoOp = com.subspace.stickerlab.anim.LassoOp.PIECE,
     val lassoAmount: Float = 1f,
-    /** Area mode: what the next area is set to, and which of an area's sliders show (how it moves, else its shape). */
+    /** Area mode: what the next area is set to, and which of an area's sliders show: 0 its shape, 1 its bone values, 2 its grid values. */
     val nextPart: com.subspace.stickerlab.data.StiffPart = com.subspace.stickerlab.data.StiffPart.NEW,
-    val areaMotion: Boolean = false,
+    val areaTab: Int = 0,
     /** Bones mode: what each bone carries is colored in. */
     val showPull: Boolean = false,
     /** Area mode: the stiff part being edited. */

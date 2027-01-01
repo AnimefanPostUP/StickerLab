@@ -558,10 +558,11 @@ private fun BoneRail(
             // what they set (and what the names mean); an area has two sets of them
             if (tool.mode == BoneMode.PARTS) Row(Modifier.fillMaxWidth()) {
                 val c = MaterialTheme.colorScheme
-                listOf("Shape", "Motion").forEachIndexed { i, label ->
-                    val on = tool.areaMotion == (i == 1)
+                val tabs = if (com.subspace.stickerlab.anim.GridPhysics.on(el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.EffectType.BEND })) listOf("Shape", "Bone", "Grid") else listOf("Shape", "Bone")
+                tabs.forEachIndexed { i, label ->
+                    val on = tool.areaTab.coerceAtMost(tabs.lastIndex) == i
                     Box(
-                        Modifier.weight(1f).height(26.dp).navTab(on, i == 0, c.outlineVariant, c.primary).clickable { vm.setBoneTool { it.copy(areaMotion = i == 1) } },
+                        Modifier.weight(1f).height(26.dp).navTab(on, i == 0, c.outlineVariant, c.primary).clickable { vm.setBoneTool { it.copy(areaTab = i) } },
                         contentAlignment = Alignment.Center,
                     ) { Text(label, fontSize = 10.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) c.primary else c.onSurfaceVariant) }
                 }
@@ -773,21 +774,26 @@ private fun sliderSet(tool: BoneTool, boneSystem: BoneSystem, limit: Float?, vm:
             fun slider(label: String, pic: SliderPic, get: (com.subspace.stickerlab.data.StiffPart) -> Float, range: ClosedFloatingPointRange<Float>, color: Color, text: (Float) -> String, none: Float, back: Float, shows: NetPart? = null, set: (com.subspace.stickerlab.data.StiffPart, Float) -> com.subspace.stickerlab.data.StiffPart) =
                 RailSlider(label, get(at), range, color, { n -> vm.bonePart { p -> set(p, n) } }, vm::commit, text, pic, rest.map(get), shows = shows).switched(at.id, none, back)
             val shift = { v: Float -> "%+.2f".format(v) }
-            if (tool.areaMotion) listOfNotNull(
-                slider("Floppy", SliderPic.FLOPPY, { it.floppy }, 0f..2f, accent, { "%.2f".format(it) }, 1f, 1.5f) { p, v -> p.copy(floppy = v) },
-                slider("Stiff", SliderPic.STIFF, { it.stiff }, -0.5f..0.5f, channelColor(BrushChannel.STIFFNESS), shift, 0f, 0.25f) { p, v -> p.copy(stiff = v) },
-                slider("Spring", SliderPic.SPRING, { it.spring }, -0.5f..0.5f, channelColor(BrushChannel.SPRING), shift, 0f, 0.25f) { p, v -> p.copy(spring = v) },
-                slider("Limit", SliderPic.LIMIT, { it.turn }, 0.05f..1f, channelColor(BrushChannel.LIMIT), ::pct, 1f, 0.5f) { p, v -> p.copy(turn = v) },
-                if (grid) slider("Solid", SliderPic.NET, { it.hold }, -0.5f..0.5f, NET_BLUE, shift, 0f, 0.25f, NetPart.SOLID) { p, v -> p.copy(hold = v) } else null,
-                if (grid) slider("Jiggle", SliderPic.JIGGLE, { it.jiggle }, 0f..1f, SKIN_PINK, ::pct, 0f, 0.6f, NetPart.SQUISH) { p, v -> p.copy(jiggle = v) } else null,
-            ) else listOfNotNull(
-                slider("Rigid", SliderPic.RIGID, { it.amount }, 0f..1f, channelColor(BrushChannel.STIFFNESS), ::pct, 0f, 1f) { p, v -> p.copy(amount = v) },
-                slider("Blend", SliderPic.BLEND, { it.blend }, 0f..1f, accent, ::pct, 0f, com.subspace.stickerlab.data.StiffPart.BLEND) { p, v -> p.copy(blend = v) },
-                slider("Edge", SliderPic.SKIN, { it.skin }, 0f..1f, SKIN_PINK, ::pct, 0f, 0.5f, NetPart.EDGE) { p, v -> p.copy(skin = v) },
-                // (painted weights have no Smooth skin; off: the effect's)
-                if (boneSystem.weightsOn) null else slider("Smooth", SliderPic.SMOOTH, { it.smooth ?: bendSmooth }, 0f..1f, channelColor(BrushChannel.STRETCH), ::pct, 0f, 0.5f) { p, v -> p.copy(smooth = v) }
-                    .with(on = at.smooth != null, idle = at.smooth == null, onToggle = { vm.bonePart(live = false) { p -> p.copy(smooth = if (at.smooth != null) null else bendSmooth) } }),
-            )
+            when (if (grid) tool.areaTab else tool.areaTab.coerceAtMost(1)) {
+                1 -> listOf(
+                    slider("Floppy", SliderPic.FLOPPY, { it.floppy }, 0f..2f, accent, { "%.2f".format(it) }, 1f, 1.5f) { p, v -> p.copy(floppy = v) },
+                    slider("Stiff", SliderPic.STIFF, { it.stiff }, -0.5f..0.5f, channelColor(BrushChannel.STIFFNESS), shift, 0f, 0.25f) { p, v -> p.copy(stiff = v) },
+                    slider("Spring", SliderPic.SPRING, { it.spring }, -0.5f..0.5f, channelColor(BrushChannel.SPRING), shift, 0f, 0.25f) { p, v -> p.copy(spring = v) },
+                    slider("Limit", SliderPic.LIMIT, { it.turn }, 0.05f..1f, channelColor(BrushChannel.LIMIT), ::pct, 1f, 0.5f) { p, v -> p.copy(turn = v) },
+                )
+                2 -> listOf(
+                    slider("Edge", SliderPic.SKIN, { it.skin }, 0f..1f, SKIN_PINK, ::pct, 0f, 0.5f, NetPart.EDGE) { p, v -> p.copy(skin = v) },
+                    slider("Solid", SliderPic.NET, { it.hold }, -0.5f..0.5f, NET_BLUE, shift, 0f, 0.25f, NetPart.SOLID) { p, v -> p.copy(hold = v) },
+                    slider("Jiggle", SliderPic.JIGGLE, { it.jiggle }, 0f..1f, SKIN_PINK, ::pct, 0f, 0.6f, NetPart.SQUISH) { p, v -> p.copy(jiggle = v) },
+                )
+                else -> listOfNotNull(
+                    slider("Rigid", SliderPic.RIGID, { it.amount }, 0f..1f, channelColor(BrushChannel.STIFFNESS), ::pct, 0f, 1f) { p, v -> p.copy(amount = v) },
+                    slider("Blend", SliderPic.BLEND, { it.blend }, 0f..1f, accent, ::pct, 0f, com.subspace.stickerlab.data.StiffPart.BLEND) { p, v -> p.copy(blend = v) },
+                    // (painted weights have no Smooth skin; off: the effect's)
+                    if (boneSystem.weightsOn) null else slider("Smooth", SliderPic.SMOOTH, { it.smooth ?: bendSmooth }, 0f..1f, channelColor(BrushChannel.STRETCH), ::pct, 0f, 0.5f) { p, v -> p.copy(smooth = v) }
+                        .with(on = at.smooth != null, idle = at.smooth == null, onToggle = { vm.bonePart(live = false) { p -> p.copy(smooth = if (at.smooth != null) null else bendSmooth) } }),
+                )
+            }
         }
         BoneMode.GRID -> if (bend == null) emptyList() else {
             fun slider(label: String, key: String, pic: SliderPic, color: Color, back: Float, shows: NetPart) =
@@ -1043,7 +1049,7 @@ private fun PartTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
         }
     }
     // (which sliders are below, its shape and hold or how it moves: the tabs above them)
-    if (tool.areaMotion && (el.boneSystem.parts.firstOrNull { it.id == tool.part } ?: tool.nextPart).let { it.moves || it.hold != 0f || it.jiggle > 0f })
+    if (tool.areaTab > 0 && (el.boneSystem.parts.firstOrNull { it.id == tool.part } ?: tool.nextPart).let { it.moves || it.hold != 0f || it.jiggle > 0f })
         RailChoice("Reset", null, false, says = "Reset the area's motion") { vm.bonePart(live = false) { it.still() } }
     GapsChoice(el, vm)
     if (tool.multi && el.boneSystem.parts.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
