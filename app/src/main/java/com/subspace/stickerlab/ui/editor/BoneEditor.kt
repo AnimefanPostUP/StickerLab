@@ -14,7 +14,7 @@ import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Grid4x4
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.background
@@ -482,8 +482,8 @@ private fun BoneToolBar(tool: BoneTool, vm: EditorViewModel) {
 }
 
 private fun modeIcon(m: BoneMode): ImageVector = when (m) {
-    BoneMode.BONES -> Icons.Filled.AccountTree; BoneMode.CUT -> Icons.Filled.Cable
-    BoneMode.BRUSH -> Icons.Filled.Brush; BoneMode.WIRE -> Icons.Filled.Tune
+    BoneMode.BONES -> Icons.Filled.AccountTree; BoneMode.CUT -> Icons.Filled.Timeline
+    BoneMode.BRUSH -> Icons.Filled.Brush; BoneMode.WIRE -> Icons.Filled.Cable
     BoneMode.WEIGHT -> Icons.Filled.Gradient; BoneMode.ANIMATE -> Icons.Filled.Animation
     BoneMode.PARTS -> Icons.Filled.Gesture; BoneMode.SPLIT -> Icons.Filled.ContentCut
     BoneMode.GRID -> Icons.Filled.Grid4x4
@@ -880,12 +880,12 @@ private fun RailChoice(
     // [color]: picked = filled with it, else a light tint of it
     val bg = when {
         color != null -> if (selected) color else color.copy(alpha = 0.2f)
-        selected -> MaterialTheme.colorScheme.secondary
+        selected -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val fg = when {
         color != null && selected -> if (color.luminance() > 0.45f) Color.Black else Color.White
-        selected -> MaterialTheme.colorScheme.onSecondary
+        selected -> MaterialTheme.colorScheme.onPrimary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val click by rememberUpdatedState(onClick)
@@ -934,20 +934,24 @@ private fun RailLine(label: String, value: Int, range: IntRange, onChange: (Int)
     }
 }
 
-/** Two or more small choices side by side (rows of two). */
+/** Two or more small choices as one joined bar (rows of two), the picked one in the app's blue. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OpRow(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp), maxItemsInEachRow = 2) {
-        labels.forEachIndexed { i, l ->
-            val sel = i == selected
-            Box(
-                Modifier.weight(1f).height(28.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (sel) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { onSelect(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(l, fontSize = 10.sp, color = if (sel) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    val c = MaterialTheme.colorScheme
+    val rows = labels.withIndex().chunked(2)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surfaceVariant).border(1.dp, c.outlineVariant, RoundedCornerShape(14.dp))) {
+        rows.forEachIndexed { r, row ->
+            if (r > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.outlineVariant))
+            Row(Modifier.fillMaxWidth()) {
+                row.forEachIndexed { k, (i, l) ->
+                    val sel = i == selected
+                    if (k > 0) Box(Modifier.width(1.dp).height(28.dp).background(c.outlineVariant))
+                    Box(
+                        Modifier.weight(1f).height(28.dp).background(if (sel) c.primary else Color.Transparent).clickable { onSelect(i) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(l, fontSize = 10.sp, color = if (sel) c.onPrimary else c.onSurfaceVariant, maxLines = 1) }
+                }
             }
         }
     }
@@ -1174,9 +1178,11 @@ private fun DrawChoice(picked: AreaDraw, says: String, onPick: (AreaDraw) -> Uni
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(scheme.surfaceVariant)) {
         AreaDraw.entries.forEach { d ->
             val on = picked == d
-            val fg = if (on) scheme.onSecondary else scheme.onSurfaceVariant
+            // (New in the app's blue, Add green, Remove red)
+            val tone = when (d) { AreaDraw.NEW -> scheme.primary; AreaDraw.ADD -> PLUS_GREEN; AreaDraw.REMOVE -> MINUS_RED }
+            val fg = if (on) Color.White else tone
             Column(
-                Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp)).background(if (on) scheme.secondary else Color.Transparent).clickable { onPick(d) },
+                Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp)).background(if (on) tone else tone.copy(alpha = 0.12f)).clickable { onPick(d) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
                 Icon(
@@ -1193,10 +1199,10 @@ private fun DrawChoice(picked: AreaDraw, says: String, onPick: (AreaDraw) -> Uni
 @Composable
 private fun RowScope.GroupTool(label: String, icon: ImageVector, says: String, on: Boolean = false, enabled: Boolean = true, round: Boolean = false, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val fg = (if (on) scheme.onSecondary else scheme.onSurfaceVariant).copy(alpha = if (enabled) 1f else 0.38f)
+    val fg = (if (on) scheme.onPrimary else scheme.onSurfaceVariant).copy(alpha = if (enabled) 1f else 0.38f)
     Column(
         (if (round) Modifier.size(38.dp).clip(CircleShape) else Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(8.dp)))
-            .background(if (on) scheme.secondary else scheme.surfaceVariant).clickable(enabled, onClick = onClick),
+            .background(if (on) scheme.primary else scheme.surfaceVariant).clickable(enabled, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, says, Modifier.size(if (round) 15.dp else 18.dp), tint = fg)

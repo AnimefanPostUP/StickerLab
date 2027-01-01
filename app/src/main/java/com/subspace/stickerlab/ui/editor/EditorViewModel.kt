@@ -161,11 +161,11 @@ enum class BoneMode(val label: String) {
     /** Add (tap or drag out of the box), move, select and delete joints. */
     BONES("Bones"),
     /** Draw a line across bones to cut them, or ([BoneTool.connect]) join two joints by a new bone. */
-    CUT("Wire"),
+    CUT("Connect"),
     /** Paint values onto the bones. */
     BRUSH("Brush"),
     /** Tap a bone, set its values with sliders. */
-    WIRE("Tune"),
+    WIRE("Wires"),
     /** Paint the picture's weights: how much each bone carries each spot (painted weights only). */
     WEIGHT("Weight"),
     /** Keyframes: pose the bones over the loop (the view shows the animated pose, with a timeline). */
@@ -238,7 +238,7 @@ data class BoneTool(
     /** Wire mode: the bone being edited. */
     val selectedBone: String? = null,
     /** Lock: the bone system shown and edited in its rest pose (else the simulated one: drag the physics handle). */
-    val locked: Boolean = true,
+    val locked: Boolean = false,
     /** Brush / Weight: the brush radius (frame units). */
     val radius: Float = BRUSH_RADIUS,
     /** Weight mode: how a stroke changes the weights, and the bone painted ("" = the body). */
