@@ -981,7 +981,7 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     Column(Modifier.padding(horizontal = 12.dp).padding(top = 6.dp)) {
                         if (!landscape) androidx.compose.material3.HorizontalDivider(Modifier.padding(bottom = 5.dp))
                         val views = ElementViews.of(el, ui.doc)
-                        ElementNavbar(views, ElementViews.shown(views, elementPage, particlePage)) { v -> elementPage = v.page; v.particles?.let { particlePage = it.ordinal } }
+                        ElementNavbar(views, ElementViews.shown(views, elementPage, particlePage), particlePage, { particlePage = it }) { v -> elementPage = v.page; v.particles?.let { particlePage = it.ordinal } }
                         if (landscape) androidx.compose.material3.HorizontalDivider()
                     }
                 }

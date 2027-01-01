@@ -1,6 +1,23 @@
 package com.subspace.stickerlab.ui.editor
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.subspace.stickerlab.ui.common.navInk
+import com.subspace.stickerlab.ui.common.navTabLit
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Anchor
@@ -46,7 +63,8 @@ internal object ElementViews {
             }
             if (has) add(ElementView(r.label, r.look, ELEMENT_RENDERING, r))
         }
-        if (el.kind == ElementKind.PARTICLES) ParticlePage.entries.forEach { add(ElementView(it.label, NavLook(it.icon, it.color), ELEMENT_OWN, particles = it)) }
+        // (the particle parts have a bar of their own under this one, [ParticleNavbar])
+        if (el.kind == ElementKind.PARTICLES) add(ElementView("Particles", NavLook(ParticlePage.EMISSION.icon, ParticlePage.EMISSION.color), ELEMENT_OWN))
         else add(ElementView(el.kind.label, NavLook(kindIcon(el.kind), OWN), ELEMENT_OWN))
         if (placed) add(ElementView("Anchor", ANCHOR, ELEMENT_ANCHOR))
     }
@@ -57,11 +75,43 @@ internal object ElementViews {
             ?: views.firstOrNull { page == ELEMENT_RENDERING && it.page == page } ?: views.first { it.page == ELEMENT_OWN }
 }
 
-/** The bar on top of the Element tab: Transform, Order, Blending, what the element itself is, its Anchor; under it the groups of a particle part. */
+/** The bar on top of the Element tab: Transform, Order, Blending, what the element itself is, its Anchor; for particles a second bar under it with all their groups. */
 @Composable
-internal fun ElementNavbar(views: List<ElementView>, shown: ElementView, onShow: (ElementView) -> Unit) {
+internal fun ElementNavbar(views: List<ElementView>, shown: ElementView, particlePage: Int = 0, onParticle: (Int) -> Unit = {}, onShow: (ElementView) -> Unit) {
     Folds.Init()
     SubNavbar(views.map { it.label }, views.indexOf(shown), looks = views.map { it.look }) { i -> if (views[i].page == ELEMENT_RENDERING) RenderPage.shown = views[i].render.ordinal; onShow(views[i]) }
     Spacer(Modifier.height(4.dp))
-    shown.particles?.let { ParticleGroupBar(it) }
+    if (shown.page == ELEMENT_OWN && views.any { it.label == "Particles" } && shown.label == "Particles") {
+        ParticleNavbar(particlePage, onParticle)
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+/**
+ * All parts and groups of a particle system's settings in one row (it scrolls), each as an icon over its name as in the [SubNavbar]:
+ * General, Emission, Emitter, Direction, Shape, Color… A part without groups (General, Trail) is one item.
+ */
+@Composable
+private fun ParticleNavbar(particlePage: Int, onParticle: (Int) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val pages = ParticlePage.entries
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        pages.forEachIndexed { pi, page ->
+            val names = page.groups.ifEmpty { listOf(page.label) }
+            names.forEachIndexed { gi, name ->
+                val on = pi == particlePage && (page.groups.isEmpty() || gi == page.group)
+                val look = page.looks.getOrNull(gi) ?: NavLook(page.icon, page.color)
+                Column(
+                    Modifier.width(58.dp).height(38.dp).navTabLit(on, gi == 0 && pi == 0, c.outlineVariant, look.color).clickable {
+                        if (page.groups.isNotEmpty()) page.group = gi
+                        onParticle(pi)
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(look.icon, null, Modifier.size(17.dp), tint = look.color)
+                    Text(name, fontSize = 9.5.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = navInk(on, look.color))
+                }
+            }
+        }
+    }
 }
