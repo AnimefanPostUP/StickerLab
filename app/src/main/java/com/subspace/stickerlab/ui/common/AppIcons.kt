@@ -12,6 +12,20 @@ object AppIcons {
     private fun icon(name: String, block: ImageVector.Builder.() -> Unit) =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply(block).build()
 
+    /** A small frame that becomes a large one, an arrow from one to the other: opens the large version of a small menu. */
+    val EnlargePanel: ImageVector by lazy {
+        icon("EnlargePanel") {
+            fun line(alpha: Float = 1f, d: PathBuilder.() -> Unit) = path(
+                stroke = SolidColor(Color.Black), strokeAlpha = alpha, strokeLineWidth = 2f,
+                strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round, pathBuilder = d,
+            )
+            // the large one, open where the small one stands
+            line(0.6f) { moveTo(3f, 9.5f); lineTo(3f, 3f); lineTo(21f, 3f); lineTo(21f, 21f); lineTo(14.5f, 21f) }
+            line { moveTo(3f, 13.5f); lineTo(10.5f, 13.5f); lineTo(10.5f, 21f); lineTo(3f, 21f); close() }
+            line { moveTo(11.5f, 12.5f); lineTo(17f, 7f); moveTo(12.6f, 7f); lineTo(17f, 7f); lineTo(17f, 11.4f) }
+        }
+    }
+
     /** 2 × 2 checkerboard: transparency / preview background. */
     val Checker: ImageVector by lazy {
         icon("Checker") {

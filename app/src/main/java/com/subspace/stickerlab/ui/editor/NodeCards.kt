@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.Canvas
@@ -188,7 +189,7 @@ internal class NodeLayout(
             // the name and value beside each other in the bar (a whole number: its − and + too)
             else maxOf(140f, hsliders.maxOfOrNull { 80f + it.label.length * 5.4f + (if (isInt(n, it)) 38f else 0f) } ?: 0f)
         val vectors = if (wide.isEmpty()) 0f else when (fields) { 4 -> FIELDS4_W; 3 -> 216f; else -> 176f }
-        val picker = if (hasNodePicker(n)) 184f else if (hasCurve(n)) 224f else 0f
+        val picker = if (hasNodePicker(n)) 224f else if (hasCurve(n)) 224f else 0f
         return maxOf(if (masked) 176f else MIN_W, title, leftW + outW + 10f, bank, rows, vectors, picker).coerceAtMost(most)
     }
 
@@ -1324,16 +1325,11 @@ internal fun NumField(
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 color = when { max - min <= 1000f && (value < min || value > max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
                 textDecoration = TextDecoration.Underline,
-                // only the value takes taps (the field drags, and resets with a double tap): tap: the property panel, double tap: reset, hold: type a number
-                modifier = Modifier.onSizeChanged { valueW = it.width }.padding(start = 4.dp).combinedClickable(
-                    onDoubleClick = { ed.setParam(key, def, false) },
-                    onLongClick = { typing = true },
-                ) {
-                    if (host == null) typing = true else {
-                        if (key !in ed.mod().params) ed.setParam(key, cur, false)
-                        host.open(path)
-                    }
-                },
+                // only the value takes taps (the field drags, and resets with a double tap): tap: its small menu, double tap: reset, hold: the property panel
+                modifier = Modifier.onSizeChanged { valueW = it.width }.padding(start = 4.dp).then(
+                    if (host == null) Modifier.combinedClickable(onDoubleClick = { ed.setParam(key, def, false) }) { typing = true }
+                    else Modifier.propTap(path, onDouble = { ed.setParam(key, def, false) }) { if (key !in ed.mod().params) ed.setParam(key, cur, false) }
+                ),
             )
             if (step >= 1f) { Spacer(Modifier.width(4.dp)); IntStep(1) { ed.setParam(key, cur + step, false) } }
         }
@@ -1607,7 +1603,7 @@ private fun GrabRow(n: GNode, ed: NodeEd) {
     // this graph as it is being edited, and the rest of the scene
     val names = remember(ed.doc, n.ref) { com.subspace.stickerlab.data.Grabs.sources(ed.doc) }
     val masks = com.subspace.stickerlab.data.Masks
-    val layers = listOf(masks.BEHIND, masks.CHILDREN, masks.BELOW)
+    val layers = listOf(masks.BEHIND, masks.FRONT, masks.CHILDREN, masks.BELOW, masks.ABOVE)
     val found = store || names.any { it.node.ref == n.ref } || n.ref in layers
     val rename = LocalGrabRename.current
     Box(Modifier.fillMaxWidth().height(NodeLayout.PROP.dp).padding(horizontal = 8.dp, vertical = 3.dp)) {

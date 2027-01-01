@@ -530,7 +530,7 @@ internal fun GenReg.batch13AFx() {
     fx(
         EffectType.QUEST_BANNER, "Quest complete banner", O,
         "A banner swooping in with sparkles.",
-        listOf(size("Banner size", 0.5f), f("height", "Height", 0f, 1f, 0.16f), speed("Times / loop", 1, 3, 1), seed(),
+        listOf(size("Banner size", 0.5f), f("height", "Height", 0f, 1f, 0.16f).down(), speed("Times / loop", 1, 3, 1), seed(),
             ch("says", "Says", 0, "QUEST COMPLETE", "LEVEL UP!", "VICTORY!", "NEW RECORD!", "GAME OVER"), ch("from", "Comes from", 0, "The left", "The right", "Above"), n("sparks", "Sparkles", 0, 50, 16, TrackHint.PLAIN),
         ),
         draw { c, p ->

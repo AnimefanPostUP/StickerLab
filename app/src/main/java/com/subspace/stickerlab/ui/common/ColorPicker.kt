@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.common
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -71,6 +72,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -288,7 +294,9 @@ fun ColorPickerPanel(
             when (view) {
                 PickerView.WHEEL -> Row(verticalAlignment = Alignment.CenterVertically) {
                     HueSatWheel(h, sat, v, Modifier.size(110.dp)) { nh, ns -> setHsv(nh, ns, if (v < 0.05f) 1f else v) }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(8.dp))
+                    SaturationBar(h, sat, v, Modifier.width(24.dp).height(110.dp)) { ns -> setHsv(h, ns, if (v < 0.05f) 1f else v) }
+                    Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         val hueColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, 1f)))
                         val hues = (0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f % 360f, 1f, 1f))) }
@@ -455,6 +463,33 @@ private fun NewOld(color: Int, original: Int, onOriginal: () -> Unit) {
     }
 }
 
+/** Beside the wheel: the saturation alone, full at the top, gray at the bottom, so that the hue stays while it changes. */
+@Composable
+internal fun SaturationBar(h: Float, s: Float, v: Float, modifier: Modifier, onChange: (Float) -> Unit) {
+    val change by rememberUpdatedState(onChange)
+    // (its knob stays inside: the ends are half a knob from the edges)
+    val end = with(LocalDensity.current) { 5.dp.toPx() }
+    fun pick(y: Float, tall: Int) = change((1f - (y - end) / (tall - 2 * end)).coerceIn(0f, 1f))
+    Canvas(
+        modifier.semantics {
+            contentDescription = "Saturation"
+            progressBarRangeInfo = ProgressBarRangeInfo(s, 0f..1f)
+            setProgress { change(it.coerceIn(0f, 1f)); true }
+        }
+            .pointerInput(Unit) { detectTapGestures { pick(it.y, size.height) } }
+            .pointerInput(Unit) { detectDragGestures(onDragStart = { pick(it.y, size.height) }) { ch, _ -> ch.consume(); pick(ch.position.y, size.height) } },
+    ) {
+        val r = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx())
+        val bright = v.coerceAtLeast(0.15f)
+        fun at(k: Float) = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, k, bright)))
+        drawRoundRect(Brush.verticalGradient(listOf(at(1f), at(0f)), end, size.height - end), cornerRadius = r)
+        drawRoundRect(Color.Gray, cornerRadius = r, style = Stroke(1f * density))
+        val y = end + (1f - s) * (size.height - 2 * end)
+        val at = Offset(0f, y - end); val knob = androidx.compose.ui.geometry.Size(size.width, 2 * end)
+        drawRoundRect(Color.Black, at, knob, r, Stroke(3f * density)); drawRoundRect(Color.White, at, knob, r, Stroke(1.5f * density))
+    }
+}
+
 /** Hue (angle) / saturation (radius) disk at brightness [v]. */
 @Composable
 private fun HueSatWheel(h: Float, s: Float, v: Float, modifier: Modifier, onChange: (Float, Float) -> Unit) {
@@ -547,7 +582,7 @@ fun ColorRow(
     onPick: (Int) -> Unit,
     onCustom: () -> Unit,
     onEyedropper: (() -> Unit)? = null,
-    /** Property path: tapping the label opens the copy / paste / link popup. */
+    /** Property path: tapping the label opens its small menu (copy / paste / link), holding it the property panel. */
     propPath: String? = null,
 ) {
     val host = LocalPropHost.current
@@ -556,7 +591,7 @@ fun ColorRow(
         Text(
             label + (if (linked) " ⛓" else "") + (if (propPath != null && host?.input(propPath) == true) " 📌" else ""),
             Modifier.weight(1f).then(
-                if (propPath != null && host != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { host.open(propPath) } else Modifier,
+                Modifier.clip(RoundedCornerShape(6.dp)).propTap(propPath),
             ),
             fontSize = 12.sp, maxLines = 2, lineHeight = 13.sp,
             color = if (linked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
@@ -591,6 +626,13 @@ fun ColorRow(
     }
 }
 
+/** A color's swatch: a tap opens the color picker, holding it its property panel. */
+@Composable
+private fun Modifier.swatchTap(label: String, path: String?, onPick: () -> Unit): Modifier {
+    val host = LocalPropHost.current
+    return combinedClickable(onClickLabel = "Choose $label", onLongClickLabel = "Property panel", onLongClick = if (path != null && host != null) ({ host.open(path) }) else null, onClick = onPick)
+}
+
 /** [argb] turned to hue [h]: how saturated, bright and see-through it is stays (so gray, white and black stay as they are). */
 internal fun withHue(argb: Int, h: Float): Int {
     val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(argb, it) }
@@ -606,7 +648,7 @@ private val HUE_TRACK = SliderTrack(dim = false) { s, _, _, _ ->
 /**
  * A color in the effect and node menus: a hue slider, and the color itself as a swatch that opens the
  * color picker ([onCustom]: the wheel, the preset colors). [onChange] fires while the slider moves,
- * [onCommit] once when it is let go. [propPath]: a tap on the hue opens the copy / paste / link popup.
+ * [onCommit] once when it is let go. [propPath]: a tap on the hue opens its small menu, holding it or the color the property panel.
  */
 @Composable
 fun HueRow(label: String, selected: Int, onChange: (Int) -> Unit, onCommit: () -> Unit, onCustom: () -> Unit, propPath: String? = null) {
@@ -616,6 +658,25 @@ fun HueRow(label: String, selected: Int, onChange: (Int) -> Unit, onCommit: () -
     val moved = remember { object { var from = selected; var made = selected; var hue = hsv[0] } }
     if (selected != moved.made) { moved.from = selected; moved.made = selected; moved.hue = hsv[0] }
     val h = moved.hue
+    if (LocalBubbles.current) {
+        val c = MaterialTheme.colorScheme
+        // the color itself as a button grown onto the box's side
+        Row(Modifier.bubble(1.55f), verticalAlignment = Alignment.Top) {
+            Box {
+                Row {
+                    BubbleSlider(
+                        label, h, 0f..360f, h, { v -> moved.hue = v; moved.made = withHue(moved.from, v); onChange(moved.made) }, onCommit, { "%.0f°".format(it) }, "%.0f°",
+                        Color.hsv(h.coerceIn(0f, 360f) % 360f, 0.85f, 0.95f), propPath, free = false, limited = true, whole = false, modifier = Modifier.width(BUBBLE - 2.dp), pic = BubblePic.HUE,
+                    )
+                    Box(
+                        Modifier.padding(vertical = 4.dp).size(width = 19.dp, height = BUBBLE - 8.dp).clip(RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)).checker(selected).background(Color(selected))
+                            .swatchTap(label, propPath, onCustom),
+                    )
+                }
+            }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             CompactSlider(
@@ -625,7 +686,7 @@ fun HueRow(label: String, selected: Int, onChange: (Int) -> Unit, onCommit: () -
         }
         Box(
             Modifier.padding(start = 6.dp, end = 2.dp).size(26.dp).clip(CircleShape).checker(selected).background(Color(selected))
-                .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape).clickable(onClickLabel = "Choose $label", onClick = onCustom),
+                .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape).swatchTap(label, propPath, onCustom),
         )
     }
 }

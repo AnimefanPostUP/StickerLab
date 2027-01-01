@@ -164,4 +164,22 @@ class GrabTimeDepthTest {
         // no color to turn
         assertEquals(Color.WHITE, withHue(Color.WHITE, 120f)); assertEquals(Color.BLACK, withHue(Color.BLACK, 120f)); assertEquals(Color.GRAY, withHue(Color.GRAY, 200f))
     }
+
+    /** An effect that does not write depth is seen, but the depth picture shows its element without it; alone and over children. */
+    @Test fun effectsThatWriteNoDepth() {
+        val back = Element(id = "bg", kind = ElementKind.BACKGROUND, transform = Transform(depth = 1f), mods = listOf(Effect.create(EffectType.BACKGROUND)))
+        val glow = Effect.create(EffectType.OUTLINE).copy(params = mapOf("width" to 0.6f))
+        fun of(step: RenderStep, writes: Boolean?, camera: List<Effect>): Bitmap {
+            val star = el("s", 0.5f, 0.4f, listOfNotNull(writes?.let { glow.copy(writesDepth = it, renderStep = step) }))
+            return shot(doc(back, star, el("c", 0.5f, 0.15f).copy(parentId = "s"), camera = camera), 0)
+        }
+        val depth = listOf(showDepth(0))
+        for (step in listOf(RenderStep.OWN, RenderStep.TOGETHER)) {
+            assertTrue("$step: seen as before", of(step, true, emptyList()).sameAs(of(step, false, emptyList())))
+            assertTrue("$step: it writes depth", !of(step, true, depth).sameAs(of(step, null, depth)))
+            val a = of(step, false, depth); val b = of(step, null, depth)
+            val off = (0 until n * n).filter { a.getPixel(it % n, it / n) != b.getPixel(it % n, it / n) }
+            assertTrue("$step: not when off: ${off.size} px: " + off.take(6).map { "${it % n},${it / n} " + Integer.toHexString(a.getPixel(it % n, it / n)) + " for " + Integer.toHexString(b.getPixel(it % n, it / n)) }, off.isEmpty())
+        }
+    }
 }

@@ -420,8 +420,10 @@ data class OutputSettings(
     val matteArgb: Int = 0xFFFFFFFF.toInt(),
     val dither: Boolean = false,
     val colors: Int = 256,
-    /** Which of frames, frame rate and length stays when one of the other two is changed. */
+    /** The one lock of projects from before there could be two ([locks]). */
     val lock: TimingLock = TimingLock.RATE,
+    /** Which of frames, frame rate and length stay when another one is changed: up to two, the last one locked last (null = as [lock] says: [held]). */
+    val locks: List<TimingLock>? = null,
     /** The length kept while it is [lock]ed (1/100 s; 0 = [frames] × [delayCs]). */
     val lengthCs: Int = 0,
     /** Animated WebP quality: 0..99 lossy, 100 lossless. */
@@ -505,8 +507,12 @@ data class OutputSettings(
     val seconds: Float get() = frames / fps
     /** The actual length (1/100 s). */
     val actualCs: Int get() = if (fpsUnlocked) Math.round(seconds * 100f) else ownFrames * delayCs
+    /** The locked ones. The frame rate alone was only what it began with: there the length is locked too, as by default. */
+    val held: List<TimingLock> get() = locks ?: if (lock == TimingLock.RATE) listOf(TimingLock.LENGTH, TimingLock.RATE) else listOf(lock)
+    /** [l] is what the other two, both locked, make of it: it cannot be set. */
+    fun follows(l: TimingLock): Boolean = held.size > 1 && l !in held
     /** The length aimed at (1/100 s): the locked one, else the actual one. */
-    val targetCs: Int get() = if (lock == TimingLock.LENGTH && lengthCs > 0) lengthCs else actualCs
+    val targetCs: Int get() = if (TimingLock.LENGTH in held && lengthCs > 0) lengthCs else actualCs
 
     /** The delay of frame [i] in whole ms, spread so the loop keeps its exact length (WebP). */
     fun frameMsAt(i: Int): Int = (Math.round((i + 1) * frameMs) - Math.round(i * frameMs)).coerceAtLeast(1)
@@ -530,8 +536,14 @@ data class OutputSettings(
     /** Frames a second in an export: a GIF's follow its delays ([gif]). */
     fun exportFps(gif: Boolean): Float = if (gif && fpsUnlocked && fitAdd == 0) 100f / delayCs else fps
 
-    /** [l] locked (the length as it is now, when it is the length). */
-    fun locked(l: TimingLock) = copy(lock = l, lengthCs = if (l == TimingLock.LENGTH) actualCs else 0)
+    /** With frames, frame rate and length as [o] has them. */
+    fun timedAs(o: OutputSettings) = copy(frames = o.frames, delayCs = o.delayCs, freeFps = o.freeFps, lengthCs = o.lengthCs)
+
+    /** Only [l] locked (the length as it is now, when it is the length). */
+    fun locked(vararg l: TimingLock) = copy(lock = l.lastOrNull() ?: lock, locks = l.toList(), lengthCs = if (TimingLock.LENGTH in l) targetCs else 0)
+
+    /** [l] locked too, or no more. Of three the one locked first goes. */
+    fun toggled(l: TimingLock) = locked(*(if (l in held) held - l else (held + l).takeLast(2)).toTypedArray())
 
     /** The frame rate unlocked ([on]) or back on GIF delays, keeping it as close as each allows. */
     fun withUnlocked(on: Boolean): OutputSettings {
@@ -540,50 +552,76 @@ data class OutputSettings(
         val keep = targetCs
         val next = if (on) copy(fpsUnlocked = true, freeFps = Math.round(100f / delayCs).coerceIn(MIN_FREE_FPS, MAX_FREE_FPS))
         else copy(fpsUnlocked = false, delayCs = delayForFps(fps), frames = frames.coerceAtMost(MAX_FRAMES))
-        return if (lock == TimingLock.LENGTH) next.withLength(keep) else next
-    }
-
-    /** [p] frames per second (unlocked rate): with the length locked the frame count follows. */
-    fun withFps(p: Int): OutputSettings {
-        if (fitAdd != 0) return unfitted().withFps(p)
-        val fp = p.coerceIn(MIN_FREE_FPS, MAX_FREE_FPS)
-        val next = copy(freeFps = fp, delayCs = delayForFps(fp.toFloat()))
-        return if (lock == TimingLock.LENGTH) next.copy(frames = framesForFps(targetCs, fp)) else next
-    }
-
-    /**
-     * [n] frames: with the length locked the frame rate follows (as close as whole 1/100 s
-     * delays get), else the frame rate stays and the length follows.
-     */
-    fun withFrames(n: Int): OutputSettings {
-        if (fitAdd != 0) return unfitted().withFrames(n)
-        val f = n.coerceIn(MIN_FRAMES, maxFrames)
         return when {
-            lock != TimingLock.LENGTH -> copy(frames = f)
-            fpsUnlocked -> fpsFor(targetCs, f).let { fp -> copy(frames = f, freeFps = fp, delayCs = delayForFps(fp.toFloat())) }
-            else -> copy(frames = f, delayCs = delayFor(targetCs, f))
+            TimingLock.LENGTH !in held -> next
+            TimingLock.FRAMES in held -> next.rateFor(keep)
+            else -> next.framesOver(keep)
         }
     }
 
-    /** A delay of [d] (1/100 s): with the length locked the frame count follows, else the frames stay. */
+    /** The frames and the frame rate that make [cs], with the one (as it is) or the other changed. */
+    private fun framesOver(cs: Int) = copy(frames = if (fpsUnlocked) framesForFps(cs, freeFps) else framesFor(cs, delayCs)).aim(cs)
+    private fun rateFor(cs: Int) = (if (fpsUnlocked) rate(fpsFor(cs, frames)) else copy(delayCs = delayFor(cs, frames))).aim(cs)
+    private fun aim(cs: Int) = copy(lengthCs = if (TimingLock.LENGTH in held) cs.coerceAtLeast(1) else 0)
+    private fun rate(fps: Int) = fps.coerceIn(MIN_FREE_FPS, MAX_FREE_FPS).let { copy(freeFps = it, delayCs = delayForFps(it.toFloat())) }
+    private fun count(n: Float) = copy(frames = Math.round(n).coerceIn(MIN_FRAMES, maxFrames))
+    /** [k] times the frame rate, as near as it gets. */
+    private fun faster(k: Float) = if (fpsUnlocked) rate(Math.round(freeFps * k)) else copy(delayCs = Math.round(delayCs / k).coerceIn(MIN_DELAY_CS, MAX_DELAY_CS))
+
+    /*
+     * One of the three is set ([withFps] / [withDelay], [withFrames], [withLength]). Of the other two the locked one stays and the
+     * other follows; with none of them locked both change by the same share (√ of what the first one did); with both locked it
+     * cannot be set ([follows]).
+     */
+
+    /** [p] frames per second (unlocked rate). */
+    fun withFps(p: Int): OutputSettings {
+        if (fitAdd != 0) return unfitted().withFps(p)
+        return paced(rate(p), p.coerceIn(MIN_FREE_FPS, MAX_FREE_FPS) / freeFps.toFloat())
+    }
+
+    /** A delay of [d] (1/100 s). */
     fun withDelay(d: Int): OutputSettings {
         if (fitAdd != 0) return unfitted().withDelay(d)
         val dc = d.coerceIn(MIN_DELAY_CS, MAX_DELAY_CS)
-        return if (lock == TimingLock.LENGTH) copy(delayCs = dc, frames = framesFor(targetCs, dc)) else copy(delayCs = dc)
+        return paced(copy(delayCs = dc), delayCs / dc.toFloat())
     }
 
-    /**
-     * A length of [cs] (1/100 s): with the frame rate locked the frame count follows, else (frames
-     * locked, or the length itself) the frames stay and the frame rate follows.
-     */
-    fun withLength(cs: Int): OutputSettings = when {
-        fitAdd != 0 -> unfitted().withLength(cs)
-        lock == TimingLock.RATE -> copy(frames = if (fpsUnlocked) framesForFps(cs, freeFps) else framesFor(cs, delayCs))
-        fpsUnlocked -> fpsFor(cs, frames).let { fp ->
-            copy(freeFps = fp, delayCs = delayForFps(fp.toFloat()), lengthCs = if (lock == TimingLock.LENGTH) cs.coerceAtLeast(1) else lengthCs)
+    /** [next] = this at another frame rate, [k] times as fast: what becomes of the frames and the length. */
+    private fun paced(next: OutputSettings, k: Float): OutputSettings {
+        val length = TimingLock.LENGTH in held; val count = TimingLock.FRAMES in held
+        return when {
+            length && count -> this
+            length -> next.framesOver(targetCs)
+            count -> next
+            else -> next.count(frames * kotlin.math.sqrt(k))
         }
-        lock == TimingLock.FRAMES -> copy(delayCs = delayFor(cs, frames))
-        else -> copy(delayCs = delayFor(cs, frames), lengthCs = cs.coerceAtLeast(1))
+    }
+
+    /** [n] frames (the frame rate only as close as whole 1/100 s delays get). */
+    fun withFrames(n: Int): OutputSettings {
+        if (fitAdd != 0) return unfitted().withFrames(n)
+        val length = TimingLock.LENGTH in held; val pace = TimingLock.RATE in held
+        val next = count(n.toFloat())
+        return when {
+            length && pace -> this
+            length -> next.rateFor(targetCs)
+            pace -> next
+            else -> next.faster(kotlin.math.sqrt(next.frames / frames.toFloat()))
+        }
+    }
+
+    /** A length of [cs] (1/100 s). */
+    fun withLength(cs: Int): OutputSettings {
+        if (fitAdd != 0) return unfitted().withLength(cs)
+        val count = TimingLock.FRAMES in held; val pace = TimingLock.RATE in held
+        if (count && pace) return this
+        if (pace) return framesOver(cs)
+        if (count) return rateFor(cs)
+        // (a longer one: more frames, and each shown longer)
+        val next = faster(1f / kotlin.math.sqrt(cs.coerceAtLeast(1) / targetCs.coerceAtLeast(1).toFloat())).framesOver(cs)
+        // as many frames as there can be: the rest is the frame rate's
+        return if (next.frames == MIN_FRAMES || next.frames == next.maxFrames) next.rateFor(cs) else next
     }
 
     companion object {
@@ -615,7 +653,7 @@ data class OutputSettings(
     }
 }
 
-/** The timing value that stays put ([OutputSettings.lock]). */
+/** The timing values that can stay put ([OutputSettings.locks]). */
 @Serializable
 enum class TimingLock { FRAMES, RATE, LENGTH }
 
@@ -704,6 +742,8 @@ data class AnimDoc(
     @kotlinx.serialization.Transient val solo: Set<String>? = null,
     /** Preview only (never saved): a bone system's pose from the live physics, instead of the solved one. */
     @kotlinx.serialization.Transient val livePose: LivePose? = null,
+    /** Preview only (never saved): the mask of this effect (element, effect) is shown in place of its element ([Masks.resolve]). */
+    @kotlinx.serialization.Transient val maskView: Pair<String, String>? = null,
 ) {
     /*
      * Lookups built once per document (on first use; a document never changes, an edit makes a

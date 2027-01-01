@@ -20,7 +20,7 @@ import kotlin.math.sin
 fun GenReg.seventeenthFxC() {
     val O = EffectGroup.OVERLAY
     fun sp1(label: String = "Scrolls / loop") = speed(label, -4, 4, 1)
-    fun hz(def: Float) = f("horizon", "Horizon", 0f, 1f, def, TrackHint.HEIGHT)
+    fun hz(def: Float) = f("horizon", "Horizon", 0f, 1f, def, TrackHint.HEIGHT).down()
 
     fx(
         EffectType.ROLLING_HILLS, "Rolling hills", O,
@@ -130,7 +130,7 @@ fun GenReg.seventeenthFxC() {
     fx(
         EffectType.BEACH_SHORE, "Beach", O,
         "A sunny beach: the sea washes up the sand in foamy waves and slides back, palm trees swaying at the side.",
-        listOf(speed("Waves / loop", 1, 4, 2), lineW(), lineSoft(), f("horizon", "Horizon", 0f, 1f, 0.42f, TrackHint.HEIGHT), n("palms", "Palms", 0, 2, 2, TrackHint.PLAIN)),
+        listOf(speed("Waves / loop", 1, 4, 2), lineW(), lineSoft(), f("horizon", "Horizon", 0f, 1f, 0.42f, TrackHint.HEIGHT).down(), n("palms", "Palms", 0, 2, 2, TrackHint.PLAIN)),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * p("horizon"); val sand = col("sand")
             sky(c, p, RectF(fl.left, fl.top, fl.right, hy), col("sky"), col("sky2"))
@@ -181,7 +181,7 @@ fun GenReg.seventeenthFxC() {
     fx(
         EffectType.SNOWY_PEAKS, "Snowy peaks", O,
         "A winter landscape of white peaks and snowy pines slides past while snowflakes drift down over everything.",
-        listOf(n("count", "Snowflakes", 0, 150, 60, TrackHint.PLAIN), sp1(), seed(), f("horizon", "Horizon", 0f, 1f, 0.55f, TrackHint.HEIGHT)),
+        listOf(n("count", "Snowflakes", 0, 150, 60, TrackHint.PLAIN), sp1(), seed(), f("horizon", "Horizon", 0f, 1f, 0.55f, TrackHint.HEIGHT).down()),
         draw { c, p ->
             val fl = frame; val hy = fl.top + fl.height() * p("horizon"); val per = fl.width() * 2f
             sky(c, p, fl, col("sky"), col("sky2"))

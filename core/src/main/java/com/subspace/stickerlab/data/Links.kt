@@ -42,7 +42,7 @@ object Links {
             else d.updateElement(te) { el ->
                 el.updateMod(l.target.substringAfterLast('/')) { tm ->
                     val base = tm.copy(type = sm.type, params = sm.params, colors = sm.colors, text = sm.text, on = sm.on)
-                    if (l.withBlend) base.copy(blend = sm.blend, opacity = sm.opacity, clip = sm.clip, anchor = sm.anchor, space = sm.space) else base
+                    if (l.withBlend) base.copy(blend = sm.blend, opacity = sm.opacity, clip = sm.clip, maskElement = sm.maskElement, maskText = sm.maskText, anchor = sm.anchor, space = sm.space) else base
                 }
             }
         }

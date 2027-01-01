@@ -32,7 +32,10 @@ object DepthOut {
         }
     }
 
-    private fun has(m: Effect) = m.on && m.type == EffectType.NODE_FX && m.graph?.nodes?.any { it.type == NodeLib.DEPTH_OUT && !it.muted } == true
+    private fun has(m: Effect) = m.on && m.writesDepth && m.type == EffectType.NODE_FX && m.graph?.nodes?.any { it.type == NodeLib.DEPTH_OUT && !it.muted } == true
+
+    /** [el] as the depth picture shows it: without the effects that do not write there ([Effect.writesDepth]); null = all of them do. */
+    fun without(el: Element): Element? = if (el.mods.none { it.on && !it.writesDepth }) null else el.copy(mods = el.mods.filter { it.writesDepth })
 
     /** Moves grays by how far the layer's depth [layer] (0..1) is from the middle. */
     fun addedTo(layer: Float): ColorFilter = ((layer - 0.5f) * 255f).let { d ->

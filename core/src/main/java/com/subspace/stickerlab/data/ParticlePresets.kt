@@ -5,17 +5,42 @@ object ParticlePresets {
     /** The system without values of its own. */
     const val EMPTY = "Empty system"
 
-    /** The categories; every ready-made system is in exactly one. */
-    val categories: List<Pair<String, List<String>>> = listOf(
-        "Basics" to listOf(EMPTY, "Fountain", "Orbit ring"),
-        "Weather" to listOf("Rain", "Snow", "Fog"),
-        "Nature" to emptyList(),
-        "Fire & smoke" to listOf("Fire", "Campfire", "Ember shower", "Smoke", "Smoke column"),
-        "Magic & light" to listOf("Sparkle burst"),
-        "Party & love" to listOf("Confetti", "Hearts", "Bubbles", "Money rain"),
-        "Comic & memes" to emptyList(),
-        "Debris & space" to listOf("Explosion debris", "Glass shards", "Asteroid drift"),
-    ).map { (c, names) -> c to names + MorePresets.of(c) }
+    /** The add menu's pages (as those of the effects: [FxPage]), each with its sections one under the other. Every ready-made system is in exactly one. */
+    val pages: List<Pair<String, List<Pair<String, List<String>>>>> = listOf(
+        "Basic" to listOf(
+            section("Basics", EMPTY, "Fountain", "Orbit ring"),
+            section("Rings & swirls"),
+        ),
+        "Nature" to listOf(
+            section("Rain & snow", "Rain", "Snow"),
+            section("Sky & wind", "Fog"),
+            section("Leaves & flowers"),
+            section("Animals & water"),
+        ),
+        "Fire & magic" to listOf(
+            section("Fire", "Fire", "Campfire", "Ember shower"),
+            section("Smoke & steam", "Smoke", "Smoke column"),
+            section("Magic", "Sparkle burst"),
+            section("Light & sparks"),
+        ),
+        "Fun" to listOf(
+            section("Party", "Confetti", "Bubbles"),
+            section("Love", "Hearts"),
+            section("Money & sweets", "Money rain"),
+            section("Comic & memes"),
+            section("Spooky"),
+        ),
+        "Space & debris" to listOf(
+            section("Stars & space", "Asteroid drift"),
+            section("Bursts & debris", "Explosion debris", "Glass shards"),
+        ),
+    )
+
+    /** [first], then the ones of [MorePresets]. */
+    private fun section(title: String, vararg first: String) = title to first.toList() + MorePresets.of(title)
+
+    /** The sections of all pages. */
+    val categories: List<Pair<String, List<String>>> = pages.flatMap { it.second }
 
     val names: List<String> = categories.flatMap { it.second }
 

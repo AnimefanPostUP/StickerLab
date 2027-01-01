@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Tonality
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,7 @@ private fun composeBlend(b: ElementBlend): BlendMode = when (b) {
     ElementBlend.SCREEN -> BlendMode.Screen
     ElementBlend.OVERLAY -> BlendMode.Overlay
     ElementBlend.ADD -> BlendMode.Plus
+    ElementBlend.MULTIPLY_ADD -> BlendMode.ColorDodge
     ElementBlend.SOFT_LIGHT -> BlendMode.Softlight
     ElementBlend.DARKEN -> BlendMode.Darken
     ElementBlend.LIGHTEN -> BlendMode.Lighten
@@ -71,6 +73,7 @@ private fun blendIcon(b: ElementBlend): ImageVector = when (b) {
     ElementBlend.SCREEN -> Icons.Filled.LightMode
     ElementBlend.OVERLAY -> Icons.Filled.Contrast
     ElementBlend.ADD -> Icons.Filled.WbSunny
+    ElementBlend.MULTIPLY_ADD -> Icons.Filled.LibraryAdd
     ElementBlend.SOFT_LIGHT -> Icons.Filled.Gradient
     ElementBlend.DARKEN -> Icons.Filled.Brightness4
     ElementBlend.LIGHTEN -> Icons.Filled.Brightness7
@@ -87,6 +90,7 @@ fun blendHint(b: ElementBlend): String = when (b) {
     ElementBlend.SCREEN -> "Screen: lightens like light; black disappears, white stays white."
     ElementBlend.OVERLAY -> "Overlay: more contrast; darks get darker, lights lighter."
     ElementBlend.ADD -> "Add: adds light (glows, fire, sparks); black disappears."
+    ElementBlend.MULTIPLY_ADD -> "Multiply add: light in the colors of what it falls on; black behind stays black, black itself disappears."
     ElementBlend.SOFT_LIGHT -> "Soft light: a gentle Overlay, like a soft lamp."
     ElementBlend.DARKEN -> "Darken: keeps whichever is darker, pixel by pixel."
     ElementBlend.LIGHTEN -> "Lighten: keeps whichever is lighter, pixel by pixel."
@@ -146,7 +150,7 @@ private fun BlendSample(b: ElementBlend) {
             // the "element": orange in the middle, white at the edge
             val r = size.height * 0.42f
             drawCircle(
-                Brush.radialGradient(listOf(Color(0xFFFF8A3D), Color(0xFFFF8A3D), Color(0xFFFFFFFF)), Offset(size.width / 2, size.height / 2), r),
+                Brush.radialGradient((if (b == ElementBlend.MULTIPLY_ADD) listOf(Color(0xFF80451F), Color(0xFF80451F), Color(0xFF808080)) else listOf(Color(0xFFFF8A3D), Color(0xFFFF8A3D), Color(0xFFFFFFFF))), Offset(size.width / 2, size.height / 2), r),
                 r, Offset(size.width / 2, size.height / 2), blendMode = composeBlend(b),
             )
         }

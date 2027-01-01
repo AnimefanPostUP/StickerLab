@@ -58,12 +58,13 @@ fun GenReg.spotlightFx() {
     fx(
         EffectType.SPOT_STAGE, "Stage spotlight", L,
         "The stage goes dark and one spotlight shines down on the element, with a pool of light at its feet.",
-        listOf(bright(), size("Spot size", 0.4f), dark(), speed("Sways / loop", 0, 4, 1), f("lamp", "Lamp position", -1f, 1f, 0f, TrackHint.WIDTH)),
+        listOf(bright(), size("Spot size", 0.4f), dark(), speed("Sways / loop", 0, 4, 1), f("lamp", "Lamp position", -1f, 1f, 0f, TrackHint.WIDTH), n("lamps", "Lamps", 1, 5, 1, TrackHint.PLAIN)),
         draw { c, p ->
             val r = frame; val cc = col("color"); val s = p("size"); val x = cx + sway(rad * 0.25f); val fy = floorY()
             lay(c, p)
             ltDark(c, p, cover(), x, cy, rad * (1.2f + s * 1.6f), p("dark"))
-            beam(c, p, x + p("lamp") * r.width() * 0.5f, r.top - rad * 0.2f, x, fy, rad * 0.08f, rad * (0.7f + s), cc, 0.5f * amt, add = true)
+            val lamps = i("lamps")
+            for (k in 0 until lamps) beam(c, p, x + (p("lamp") + (k - (lamps - 1) / 2f) * 0.5f) * r.width() * 0.5f, r.top - rad * 0.2f, x, fy, rad * 0.08f, rad * (0.7f + s), cc, 0.5f * amt / kotlin.math.sqrt(lamps.toFloat()), add = true)
             ltPool(c, p, x, fy, rad * (0.9f + s), rad * 0.22f * (1f + s), cc, 0.7f * amt, add = true)
             ltPool(c, p, x, cy, rad * 1.1f, rad * 1.1f, cc, 0.2f * amt, add = true); true
         },
@@ -72,15 +73,20 @@ fun GenReg.spotlightFx() {
     fx(
         EffectType.SPOT_CROSS, "Crossing spotlights", L,
         "Two spotlights from the top corners sweep back and forth and cross over the element.",
-        listOf(bright(), size("Beam width", 0.4f), speed("Sweeps / loop", 1, 6, 1), f("sweep", "Sweep width", 0f, 1f, 0.5f, TrackHint.WIDTH)),
+        listOf(bright(), size("Beam width", 0.4f), speed("Sweeps / loop", 1, 6, 1), f("sweep", "Sweep width", 0f, 1f, 0.5f, TrackHint.WIDTH), ch("from", "Lamps", 0, "Above", "Below", "In all four corners")),
         draw { c, p ->
             val r = frame; val w = rad * (0.4f + p("size") * 0.9f); val fy = max(floorY(), cy + rad)
             for (k in 0..1) {
                 val sg = if (k == 0) 1f else -1f; val ox = if (k == 0) r.left else r.right
                 val tx = cx + sg * osc(n, 0.25f * k) * rad * 1.6f * (2f * p("sweep"))
                 val cc = if (k == 0) col("a") else col("b")
-                beam(c, p, ox, r.top, tx, fy, w * 0.08f, w, cc, 0.6f * amt, add = true)
-                ltPool(c, p, tx, fy, w * 1.1f, w * 0.3f, cc, 0.55f * amt, add = true)
+                val from = i("from")
+                if (from != 1) {
+                    beam(c, p, ox, r.top, tx, fy, w * 0.08f, w, cc, 0.6f * amt, add = true)
+                    ltPool(c, p, tx, fy, w * 1.1f, w * 0.3f, cc, 0.55f * amt, add = true)
+                }
+                // from the floor the light goes on past the element
+                if (from != 0) beam(c, p, ox, r.bottom, tx, min(r.top, cy - rad), w * 0.08f, w, cc, 0.6f * amt, add = true)
             }
             true
         },
@@ -254,13 +260,13 @@ fun GenReg.spotlightFx() {
     fx(
         EffectType.SPOT_BACK, "Back spotlight", L,
         "A strong light right behind the element turns it into a dark shape in a halo, with beams fanning upward.",
-        listOf(bright(0.9f), size("Halo size", 0.5f), n("count", "Beams", 0, 12, 6, TrackHint.PLAIN), speed("Breaths / loop", 0, 4, 1), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.WIDTH)),
+        listOf(bright(0.9f), size("Halo size", 0.5f), n("count", "Beams", 0, 12, 6, TrackHint.PLAIN), speed("Breaths / loop", 0, 4, 1), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.WIDTH), ch("round", "Beams go", 0, "Upward", "All around"), n("spin", "Turns / loop", -4, 4, 0)),
         draw { c, p ->
             val r = frame; val br = if (sp == 0) 1f else 0.85f + 0.15f * osc(n); val hs = rad * (1.2f + p("size") * 1.8f) * br; val nk = i("count")
             ltFlare(c, p, cx, cy, hs, col("color"), amt)
             val len = hypot(r.width(), r.height())
             for (k in 0 until nk) {
-                val a = -PIF / 2f + ((k + 0.5f) / nk - 0.5f) * 2.2f * (2f * p("spread"))
+                val a = (if (i("round") == 1) TAU * k / nk else -PIF / 2f + ((k + 0.5f) / nk - 0.5f) * 2.2f * (2f * p("spread"))) + TAU * i("spin") * t
                 beam(c, p, cx, cy, cx + cos(a) * len, cy + sin(a) * len, rad * 0.1f, rad * 0.8f, col("color"), 0.35f * amt * br, onward = true)
             }
             true
@@ -324,7 +330,7 @@ fun GenReg.spotlightFx() {
     fx(
         EffectType.SPOT_BALLROOM, "Ballroom spots", L,
         "A dim ballroom: soft pools of light glide over the floor around the element in waltzing circles.",
-        listOf(bright(0.7f), n("count", "Spots", 2, 8, 4, TrackHint.PLAIN), dark(0.5f), speed("Turns / loop", -3, 3, 1), size("Floor ring", 0.5f)),
+        listOf(bright(0.7f), n("count", "Spots", 2, 8, 4, TrackHint.PLAIN), dark(0.5f), speed("Turns / loop", -3, 3, 1), size("Floor ring", 0.5f), f("tones", "Many colors", 0f, 1f, 0.3f)),
         draw { c, p ->
             val r = frame; val nk = i("count"); val fy = floorY()
             lay(c, p)
@@ -332,7 +338,7 @@ fun GenReg.spotlightFx() {
             for (k in 0 until nk) {
                 val a = TAU * (sp * t + k.toFloat() / nk); val small = TAU * (sp * t * 3 + k * 0.37f)
                 val x = cx + cos(a) * rad * 1.8f * (0.5f + p("size")) + cos(small) * rad * 0.35f; val y = fy + sin(a) * rad * 0.35f * (0.5f + p("size")) + sin(small) * rad * 0.1f
-                ltPool(c, p, x, y, rad * 0.7f, rad * 0.25f, mix19(col("color"), fromHsv(k.toFloat() / nk, 0.4f, 1f), 0.3f), 0.6f * amt, add = true)
+                ltPool(c, p, x, y, rad * 0.7f, rad * 0.25f, mix19(col("color"), fromHsv(k.toFloat() / nk, 0.4f + 0.5f * (p("tones") - 0.3f).coerceAtLeast(0f), 1f), p("tones")), 0.6f * amt, add = true)
             }
             true
         },
@@ -538,15 +544,18 @@ fun GenReg.spotlightFx() {
     fx(
         EffectType.SPOT_BEAM_FAN, "Beam fan", L,
         "Wide beams fan out from behind the element's feet like a concert entrance, opening and closing.",
-        listOf(bright(0.8f), n("count", "Beams", 3, 12, 7, TrackHint.PLAIN), b("rainbow", "Rainbow", false), speed("Opens / loop", 1, 4, 1), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.WIDTH)),
+        listOf(bright(0.8f), n("count", "Beams", 3, 12, 7, TrackHint.PLAIN), b("rainbow", "Rainbow", false), speed("Opens / loop", 1, 4, 1), f("spread", "Spread", 0f, 1f, 0.5f, TrackHint.WIDTH), ch("from", "From", 0, "The floor", "Above", "Both")),
         draw { c, p ->
             val r = frame; val nk = i("count"); val ox = cx; val oy = floorY(); val len = hypot(r.width(), r.height())
             val spread = 0.5f + 0.45f * (0.5f + 0.5f * osc(n)); val rb = p("rainbow") > 0.5f
             for (k in 0 until nk) {
                 val f = (k + 0.5f) / nk; val a = -PIF / 2f + (f - 0.5f) * 2f * spread * 1.4f * (2f * p("spread"))
-                beam(c, p, ox, oy, ox + cos(a) * len, oy + sin(a) * len, rad * 0.04f, rad * 0.55f, ltHue(rb, col("color"), f), 0.45f * amt, onward = true)
+                if (i("from") != 1) beam(c, p, ox, oy, ox + cos(a) * len, oy + sin(a) * len, rad * 0.04f, rad * 0.55f, ltHue(rb, col("color"), f), 0.45f * amt, onward = true)
+                if (i("from") != 0) beam(c, p, ox, r.top, ox + cos(a) * len, r.top - sin(a) * len, rad * 0.04f, rad * 0.55f, ltHue(rb, col("color"), f), 0.45f * amt, onward = true)
             }
-            ltFlare(c, p, ox, oy, rad * 0.6f, col("color"), amt); true
+            if (i("from") != 1) ltFlare(c, p, ox, oy, rad * 0.6f, col("color"), amt)
+            if (i("from") != 0) ltFlare(c, p, ox, r.top, rad * 0.6f, col("color"), amt)
+            true
         },
         colors = listOf(col("color", "Light", 0xFFFFF4D6)), blend = ModBlend.BEHIND, clip = false,
     )

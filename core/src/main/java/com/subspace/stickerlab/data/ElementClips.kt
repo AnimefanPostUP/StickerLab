@@ -32,7 +32,7 @@ object ElementClips {
             elements = e.elements.map { x ->
                 x.copy(
                     linkedTo = x.linkedTo?.takeIf(::there), particleSprite = x.particleSprite.takeIf(::there).orEmpty(), particleEmitter = x.particleEmitter.takeIf(::there).orEmpty(),
-                    mods = x.mods.map { m -> if (m.cutElement == null || there(m.cutElement)) m else m.copy(cutElement = null) },
+                    mods = x.mods.map { m -> m.copy(cutElement = m.cutElement?.takeIf(::there), maskElement = m.maskElement?.takeIf(::there)) },
                 )
             },
         ))

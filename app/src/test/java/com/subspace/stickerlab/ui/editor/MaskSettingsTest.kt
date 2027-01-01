@@ -15,8 +15,7 @@ class MaskSettingsTest : RealEditor() {
         val bg = Element(id = "r", kind = ElementKind.BACKGROUND, mods = listOf(Effect.create(EffectType.MASK).copy(id = "k")))
         open(AnimDoc(elements = listOf(star, bg)))
         settings()
-        val look = find("Look").boundsInRoot; val mix = find("Mix · Color").boundsInRoot
-        assertEquals("side by side", look.top, mix.top, 1f)
+        val mix = find("Mix · Color").boundsInRoot; val tab = nodes().filter { n -> n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { emptyList() }.any { it == "Mask" } }.map { it.boundsInRoot }; val look = tab.first { kotlin.math.abs(it.top - mix.top) < 1.5f }; assertTrue("side by side, the mask first", look.right < mix.left)
         assertTrue("on top of the settings", find("Mask from").boundsInRoot.top > look.bottom - 1f)
         find("My star")
         System.getenv("SHEET_DIR")?.let { dir ->

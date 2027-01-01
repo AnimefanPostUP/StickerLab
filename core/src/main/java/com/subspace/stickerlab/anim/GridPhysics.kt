@@ -651,12 +651,14 @@ object GridPhysics {
         val acc = Array(6) { FloatArray(n) }
         if (!m.still) {
             val w = worlds.map { x -> FloatArray(9).also { x.getValues(it) }.also { it[2] /= s; it[5] /= s } }
+            // the way of each part in each step (not over a jump)
+            val jumps = Jiggle.jumps(worlds, s)
+            val steps = Array(6) { i -> DoubleArray(n) { k -> (w[(k + 1) % n][i] - w[k][i]).toDouble() }.also { v -> jumps?.let { Jiggle.bridge(v, it) } } }
             for (k in 0 until n) {
                 val b = w[k]
                 val det = b[0] * b[4] - b[1] * b[3]
                 if (abs(det) < 1e-4f) continue
-                val a = w[(k + n - 1) % n]; val c = w[(k + 1) % n]
-                fun dd(i: Int) = (a[i] - 2 * b[i] + c[i]) * n * n * amount
+                fun dd(i: Int) = ((steps[i][k] - steps[i][(k + n - 1) % n]) * n * n * amount).toFloat()
                 for (i in 0 until 3) {
                     // (held back by a drift: as if it sped up that way all the time)
                     val go = if (i == 2) drift?.get(k) else null

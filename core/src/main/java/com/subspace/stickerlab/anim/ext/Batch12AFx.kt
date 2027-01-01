@@ -492,7 +492,7 @@ internal fun GenReg.batch12AFx() {
         EffectType.FAIRY_STRING, "Fairy lights string", O,
         "A swagged wire of tiny twinkling bulbs strung across the top of the screen.",
         listOf(cnt(3, 8, "Swags"), f("sag", "Sag", 0f, 1f, 0.45f), size("Bulb size", 0.45f), speed("Twinkles / loop", 0, 8, 2), ch("palette", "Lights", 1, "One color", "Party colors"), seed(),
-            ch("twinkle", "Twinkling", 0, "Each on its own", "All together", "Running along"), ch("bulb", "Bulbs", 0, "Drops", "Round", "Stars", "Hearts"), f("pos", "Height", 0f, 0.9f, 0.05f, TrackHint.HEIGHT),
+            ch("twinkle", "Twinkling", 0, "Each on its own", "All together", "Running along"), ch("bulb", "Bulbs", 0, "Drops", "Round", "Stars", "Hearts"), f("pos", "Height", 0f, 0.9f, 0.05f, TrackHint.HEIGHT).down(),
         ),
         draw { c, p ->
             bK12Base(c)
@@ -572,7 +572,7 @@ internal fun GenReg.batch12AFx() {
     fx(
         EffectType.BEAM_GRID_FLOOR, "Beam grid floor", O,
         "A glowing wireframe floor in perspective rushing toward the viewer, under the element.",
-        listOf(f("horizon", "Horizon", 0.3f, 0.85f, 0.62f), n("count", "Columns", 4, 24, 10, TrackHint.PLAIN), speed("Lines / loop", -8, 8, 4), lineW(), lineSoft(),
+        listOf(f("horizon", "Horizon", 0.3f, 0.85f, 0.62f).down(), n("count", "Columns", 4, 24, 10, TrackHint.PLAIN), speed("Lines / loop", -8, 8, 4), lineW(), lineSoft(),
             ch("where", "Grid", 0, "Floor", "Ceiling", "Both"), f("glow", "Horizon glow", 0f, 2.5f, 1f, TrackHint.OPACITY), f("wide", "Column spacing", 0.4f, 2.5f, 1f, TrackHint.WIDTH, "×%.2f"),
         ),
         draw { c, p ->

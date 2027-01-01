@@ -135,13 +135,13 @@ private fun FxSettings(fx: Effect, set: (Effect, Boolean) -> Unit, studio: ArtSt
     spec.params.filter { p -> p.visible?.invoke { k -> fx.p(k) } != false }.forEach { p ->
         ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, studio::commit, null)
     }
-    if (fx.type == EffectType.GRADIENT) GradientStopsEditor(
+    if (Gradients.has(fx.type)) GradientStopsEditor(
         fx.id, Gradients.stops(fx), { st, live -> set(Gradients.withStops(fx, st), live) }, studio::commit,
-        colorPath = { "c$it" }, title = { "Color ${it + 1}" },
+        colorPath = { Gradients.colorKey(fx, it) }, title = { "Color ${it + 1}" },
         onColor = { title, key, _ -> ask(title, now().c(key)) { c, done -> now().let { m -> set(m.copy(colors = m.colors + (key to c)), !done) } } },
     )
     if (fx.type == EffectType.CURVES) CurvesEditor(fx, set, studio::commit)
-    spec.colors.filter { !it.hidden }.forEach { cs ->
+    if (!Gradients.has(fx.type)) spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(fx, it) }.forEach { cs ->
         HueRow(
             cs.label, fx.c(cs.key), { v -> set(fx.copy(colors = fx.colors + (cs.key to v)), true) }, studio::commit,
             onCustom = { ask("${fx.title}: ${cs.label}", fx.c(cs.key)) { c, done -> now().let { m -> set(m.copy(colors = m.colors + (cs.key to c)), !done) } } },

@@ -332,7 +332,7 @@ object Props {
                 val spec = m.spec ?: return emptyList()
                 // gradient stops go with stops, the effect's named colors with each other
                 val hidden = spec.color(p.getOrNull(4).orEmpty())?.hidden ?: false
-                spec.colors.filter { it.hidden == hidden }.map { modColor(id, m.id, it.key) to it.label }
+                spec.colors.filter { it.hidden == hidden && GroupFx.shows(m, it) }.map { modColor(id, m.id, it.key) to it.label }
             }
             else -> emptyList()
         }.takeIf { it.size > 1 } ?: emptyList()

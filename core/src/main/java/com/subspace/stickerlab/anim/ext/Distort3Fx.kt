@@ -480,9 +480,9 @@ fun GenReg.distort3Fx() {
     fx(
         EffectType.PEBBLED_GLASS, "Pebbled glass", D, "Irregular round bumps of glass magnify the scene, with a small highlight on each.",
         listOf(amount(def = 0.6f), size("Pebble size", 0.35f), speed("Sway", 0, 4, 1), seed(),
-            f("fill", "Pebble fullness", 0.4f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f"), warpShade()),
+            f("fill", "Pebble fullness", 0.4f, 1.6f, 1f, TrackHint.WIDTH, "×%.2f"), warpShade(), f("order", "In neat rows", 0f, 1f, 0f)),
         warpT {
-            val cs = ((0.06f + p("size") * 0.4f) * rad).coerceAtLeast(3f); val k = amt * 0.7f; val fill = p("fill")
+            val cs = ((0.06f + p("size") * 0.4f) * rad).coerceAtLeast(3f); val k = amt * 0.7f; val fill = p("fill"); val order = p("order")
             val shx = 0.35f * cs * cos(TAU * sp * t); val shy = 0.35f * cs * sin(TAU * sp * t)
             WarpFn { x, y, o ->
                 val gx = (x + shx) / cs; val gy = (y + shy) / cs
@@ -490,8 +490,8 @@ fun GenReg.distort3Fx() {
                 var best = 9f; var vx = 0f; var vy = 0f; var br = 1f
                 for (j in -1..1) for (i in -1..1) {
                     val ax = ix + i; val ay = iy + j
-                    val qx = gx - (ax + 0.2f + 0.6f * hash(ax, ay, 111)); val qy = gy - (ay + 0.2f + 0.6f * hash(ax, ay, 112))
-                    val pr = (0.45f + 0.2f * hash(ax, ay, 113)) * fill
+                    val qx = gx - (ax + lerp(0.2f + 0.6f * hash(ax, ay, 111), 0.5f, order)); val qy = gy - (ay + lerp(0.2f + 0.6f * hash(ax, ay, 112), 0.5f, order))
+                    val pr = lerp(0.45f + 0.2f * hash(ax, ay, 113), 0.5f, order) * fill
                     val sc = sqrt(qx * qx + qy * qy) / pr
                     if (sc < best) { best = sc; vx = qx; vy = qy; br = pr }
                 }

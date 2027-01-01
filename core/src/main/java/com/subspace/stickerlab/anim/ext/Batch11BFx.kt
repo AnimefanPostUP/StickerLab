@@ -342,7 +342,7 @@ internal fun GenReg.batch11BFx() {
     fx(
         EffectType.BAT_COLONY, "Bat colony exit", O,
         "Dark bats streaming across the sky.",
-        listOf(amount(def = 0.95f), cnt("Bats", 44, 160), size("Bat size", 0.45f), f("height", "Stream height", 0f, 1f, 0.3f), speed("Passes / loop", 1, 4, 1), seed(),
+        listOf(amount(def = 0.95f), cnt("Bats", 44, 160), size("Bat size", 0.45f), f("height", "Stream height", 0f, 1f, 0.3f).down(), speed("Passes / loop", 1, 4, 1), seed(),
             ch("dir", "Direction", 0, "To the right", "To the left"), f("spread", "Stream width", 0.2f, 4f, 1f, TrackHint.WIDTH, "×%.2f"), f("wave", "Wave height", 0f, 4f, 1f, TrackHint.HEIGHT),
         ),
         draw { c, p ->

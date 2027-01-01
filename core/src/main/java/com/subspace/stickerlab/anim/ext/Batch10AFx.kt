@@ -329,7 +329,7 @@ internal fun GenReg.batch10AFx() {
         EffectType.LENS_CLEAN_WIPE, "Lens cleaning wipe", C,
         "A cloth wipes a smudge from the lens in an arc.",
         listOf(amount(def = 0.8f), size("Smudge size", 0.5f), speed("Wipes / loop", 1, 4, 1), seed(),
-            f("pos", "Smudge height", 0.15f, 0.85f, 0.45f, TrackHint.HEIGHT), n("prints", "Fingerprints", 0, 2, 2, TrackHint.PLAIN), b("reverse", "Wipe the other way", false),
+            f("pos", "Smudge height", 0.15f, 0.85f, 0.45f, TrackHint.HEIGHT).down(), n("prints", "Fingerprints", 0, 2, 2, TrackHint.PLAIN), b("reverse", "Wipe the other way", false),
         ),
         draw { c, p ->
             if (amt <= 0f) return@draw false
@@ -553,7 +553,7 @@ internal fun GenReg.batch10AFx() {
         EffectType.LONG_EXPOSURE_STARS, "Long exposure stars", C,
         "Star trails in circles on the sky.",
         listOf(amount(def = 0.85f), n("count", "Stars", 20, 250, 110, TrackHint.PLAIN), f("trail", "Trail length", 0f, 1f, 0.6f, TrackHint.WIDTH), f("night", "Night tint", 0f, 1f, 0.5f), speed("Exposures / loop", 1, 4, 1), seed(),
-            f("poleX", "Pole left ↔ right", 0f, 1f, 0.56f), f("poleY", "Pole height", 0f, 1f, 0.3f, TrackHint.HEIGHT), b("reverse", "Turn the other way", false),
+            f("poleX", "Pole left ↔ right", 0f, 1f, 0.56f), f("poleY", "Pole height", 0f, 1f, 0.3f, TrackHint.HEIGHT).down(), b("reverse", "Turn the other way", false),
         ),
         draw { c, p ->
             if (amt <= 0f) return@draw false

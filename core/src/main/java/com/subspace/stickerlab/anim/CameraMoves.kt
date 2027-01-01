@@ -22,11 +22,12 @@ object CameraMoves {
     )
 
     /** [m] on the camera is part of its view (a plain move, fully on, not blended). */
-    fun folds(m: Effect) = m.on && m.type in TYPES && m.opacity >= 1f && m.blend == ModBlend.REPLACE
+    fun folds(m: Effect) = m.on && m.type in TYPES && m.opacity >= 1f && m.blend == ModBlend.REPLACE && !com.subspace.stickerlab.data.GroupFx.drawn(m)
 
     /** [m]'s own time at loop time [t] (its speed curve and offset, as [Effects.apply] gives it). */
-    fun timeOf(m: Effect, t: Float): Float =
-        if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) m.timing.warp(shifted(t, m.offset), abs(m.i("speed")).coerceAtLeast(1)) else t
+    fun timeOf(m: Effect, t: Float): Float = com.subspace.stickerlab.data.GroupFx.time(
+        m, if (m.spec.timed && (!m.timing.isLinear || m.offset != 0f)) m.timing.warp(shifted(t, m.offset), abs(m.i("speed")).coerceAtLeast(1)) else t,
+    )
 
     private fun fr(v: Float) = v - floor(v)
     private fun sm(a: Float, b: Float, x: Float): Float {
@@ -48,6 +49,9 @@ object CameraMoves {
                 val zoom = m.p("zoom")
                 if (zoom != 0f) { val s = 1f + zoom * 0.15f * tnoise(n, 0.53f); mx.postScale(s, s, cx, cy) }
                 mx.postTranslate(amt * 0.015f * u * tnoise(n, 0.1f), amt * 0.012f * u * tnoise(n, 0.37f))
+                val nerves = m.p("nerves"); val breath = m.p("breath")
+                if (nerves > 0f) mx.postTranslate(nerves * 0.012f * u * tnoise(9 * n, 0.21f), nerves * 0.012f * u * tnoise(8 * n, 0.83f))
+                if (breath > 0f) { val b = sin(TAU * 2 * n * t); mx.postScale(1f + 0.02f * breath * b, 1f + 0.02f * breath * b, cx, cy); mx.postTranslate(0f, breath * 0.02f * u * b) }
             }
             EffectType.CRASH_ZOOM -> {
                 val st = m.i("steps").coerceAtLeast(2); val f0 = fr(n * t) * st
@@ -63,15 +67,17 @@ object CameraMoves {
                 val q = fr(n * t); val hd = m.p("hold").coerceIn(0f, 0.9f)
                 val e = if (q < hd) 0f else sm(hd, 1f, q)
                 mx.postRotate(360f * e * (if (sp < 0) -1f else 1f) * m.i("turns").coerceAtLeast(1), cx, cy)
-                val s = 1f - amt * 0.25f * sin(PIF * e); mx.postScale(s, s, cx, cy)
+                val s = (1f - amt * 0.25f * sin(PIF * e)).let { if (m.i("way") == 1) 1f / it else it }; mx.postScale(s, s, cx, cy)
                 val swerve = m.p("swerve")
                 if (swerve != 0f) mx.postTranslate(swerve * 0.3f * u * sin(PIF * e), 0f)
             }
             EffectType.SURVEILLANCE_PAN -> {
                 val q = fr(n * t) * 2f; val half = floor(q); val k = q - half; val hd = m.p("hold") * 0.5f
-                val e = sm(hd, 1f - hd, k)
+                val steps = m.i("steps")
+                val e = sm(hd, 1f - hd, k).let { if (steps == 0) it else floor(it * steps + 0.5f) / steps }
                 val pos = if (half < 1f) -1f + 2f * e else 1f - 2f * e
-                val lean = m.p("lean")
+                val lean = m.p("lean"); val near = m.p("near")
+                if (near != 0f) { val z = 1f + near * 0.6f * abs(pos); mx.postScale(z, z, cx, cy) }
                 if (lean != 0f) mx.postRotate(lean * pos, cx, cy)
                 val a = Math.toRadians(m.p("angle").toDouble()).toFloat(); val d = amt * 0.15f * u * pos
                 mx.postTranslate(d * cos(a), d * sin(a))
@@ -81,6 +87,9 @@ object CameraMoves {
                 mx.postRotate(amt * v + m.p("lean"), cx, cy)
                 val zoom = m.p("zoom")
                 if (zoom != 0f) mx.postScale(1f + zoom, 1f + zoom, cx, cy)
+                val aside = m.p("aside"); val near = m.p("near")
+                if (near != 0f) { val z = 1f + near * 0.5f * abs(v); mx.postScale(z, z, cx, cy) }
+                if (aside != 0f) mx.postTranslate(aside * 0.2f * u * v, 0f)
             }
             EffectType.SPIN_ZOOM -> {
                 val turn = if (m.i("ease") == 1) sm(0f, 1f, fr(n * t)) * (if (sp < 0) -360f else if (sp > 0) 360f else 0f) else 360f * sp * t

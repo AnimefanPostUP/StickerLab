@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -226,17 +227,12 @@ private fun NodeSlider(n: GNode, s: Sock, ed: NodeEd, m: Effect, linked: Boolean
             com.subspace.stickerlab.ui.common.withOutput(path, value) { fmt(it, shownStep(step, s.step)) } + if (linkedHere) "∿" else "", fontSize = if (compact) 10.sp else 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = textStyle,
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
             color = when { bounded && (value < s.min || value > s.max) -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; changed -> primary; else -> MaterialTheme.colorScheme.onSurface },
-            // only the value takes taps: tap: the property panel, double tap: reset, hold: type a number
+            // only the value takes taps: tap: its small menu, double tap: reset, hold: the property panel
             // (the track drags, and resets with a double tap; compact: over the bar's whole height)
-            modifier = Modifier.then(if (compact) Modifier.fillMaxHeight() else Modifier).combinedClickable(
-                onDoubleClick = { ed.setParam(key, def, false) },
-                onLongClick = { typing = true },
-            ) {
-                if (host == null) typing = true else {
-                    if (key !in ed.mod().params) ed.setParam(key, cur, false)
-                    host.open(path)
-                }
-            }.then(if (compact) Modifier.padding(start = 8.dp).wrapContentHeight(Alignment.CenterVertically) else Modifier),
+            modifier = Modifier.then(if (compact) Modifier.fillMaxHeight() else Modifier).then(
+                if (host == null) Modifier.combinedClickable(onDoubleClick = { ed.setParam(key, def, false) }) { typing = true }
+                else Modifier.propTap(path, onDouble = { ed.setParam(key, def, false) }) { if (key !in ed.mod().params) ed.setParam(key, cur, false) }
+            ).then(if (compact) Modifier.padding(start = 8.dp).wrapContentHeight(Alignment.CenterVertically) else Modifier),
         )
         if (int && !horizontal) IntStep(1) { ed.setParam(key, cur + 1f, false) }
         }
@@ -435,15 +431,10 @@ private fun RangeSlider(n: GNode, a: Sock, b: Sock, ed: NodeEd, m: Effect, aLink
             com.subspace.stickerlab.ui.common.withOutput(path, v) { fmt(it, shownStep(if (s === a) stepA else stepB, s.step)) } + if (linkedHere) "∿" else "", fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = TightText,
             fontFamily = FontFamily.Monospace, textDecoration = TextDecoration.Underline,
             color = when { v < s.min || v > s.max -> MaterialTheme.colorScheme.error; linkedHere -> MaterialTheme.colorScheme.tertiary; v != s.def[0] -> primary; else -> MaterialTheme.colorScheme.onSurface },
-            modifier = Modifier.combinedClickable(
-                onDoubleClick = { ed.setParam(key, s.def[0], false) },
-                onLongClick = { typing = s },
-            ) {
-                if (host == null) typing = s else {
-                    if (key !in ed.mod().params) ed.setParam(key, v, false)
-                    host.open(path)
-                }
-            },
+            modifier = Modifier.then(
+                if (host == null) Modifier.combinedClickable(onDoubleClick = { ed.setParam(key, s.def[0], false) }) { typing = s }
+                else Modifier.propTap(path, onDouble = { ed.setParam(key, s.def[0], false) }) { if (key !in ed.mod().params) ed.setParam(key, v, false) }
+            ),
         )
     }
 

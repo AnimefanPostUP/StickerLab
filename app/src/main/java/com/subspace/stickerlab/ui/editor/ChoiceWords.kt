@@ -57,6 +57,10 @@ internal object ChoiceWords {
         if (w == "circle" && key == "path") return "in circles"
         if (setOf("round", "square").all { it in all } && ("cut" in all || key.startsWith("corner")) && all.size <= 3) return "corner $w".takeIf { it in DRAWN }
         if (w == "diagonal" && "left to right" !in all && "from the center" !in all) return "diagonal line"
+        if (w == "as they are" && "hard beam" in all) return "beam as it is"
+        if (w == "as they are" && "through the rainbow" in all) return "own colors"
+        if (w == "backward" && "straight on" in all) return "backward in time"
+        if ("window" in all && "dots" in all) when (w) { "round" -> return "filled"; "ring" -> return "one ring" }
         if (w == "across") return if ("down" in all) "go right" else "sideways"
         SAME[w]?.let { return it }
         if (w in DRAWN || w in MADE) return w
@@ -79,14 +83,18 @@ internal object ChoiceWords {
     private val MADE = setOf("own colors", "gradient around", "gradient down", "gradient across", "gradient diagonal", "gradient from center", "rainbow around", "rainbow across", "one color", "two colors", "three in turn", "none", "what is there", "keyed area", "a chosen element", "brightness")
 
     private fun icon(v: ImageVector) = ChoiceIcon { Icon(v, null, Modifier.size(20.dp), tint = it) }
-    private fun box(brush: DrawScope.(Color) -> Brush) = canvas { c -> drawRoundRect(brush(c), Offset(3f, 3f), Size(18f, 18f), androidx.compose.ui.geometry.CornerRadius(3f)) }
-    private fun pie(colors: List<Color>?, share: (Int) -> Float = { 1f }, n: Int = colors?.size ?: 1) = canvas { c ->
+    /** A gradient over the whole button. */
+    private fun box(brush: (Size, Color) -> Brush) = canvas(brush) { c -> drawRoundRect(brush(size, c), Offset(3f, 3f), Size(18f, 18f), androidx.compose.ui.geometry.CornerRadius(3f)) }
+    private fun middle(s: Size) = Offset(s.width / 2, s.height / 2)
+    /** [colors] beside each other with hard edges. */
+    private fun side(colors: List<Color>) = { _: Size, _: Color -> Brush.horizontalGradient(*colors.flatMapIndexed { i, c -> listOf(i / colors.size.toFloat() to c, (i + 1) / colors.size.toFloat() to c) }.toTypedArray()) }
+    private fun pie(colors: List<Color>?, share: (Int) -> Float = { 1f }, n: Int = colors?.size ?: 1) = canvas(colors?.let(::side)) { c ->
         for (i in 0 until n) drawArc(colors?.get(i) ?: c.copy(alpha = c.alpha * share(i)), (if (n == 2) 90f else -90f) + 360f * i / n, 360f / n, true, Offset(3.5f, 3.5f), Size(17f, 17f))
         // (seen on every button, black on black too)
         if (colors != null) drawCircle(c.copy(alpha = c.alpha * 0.45f), 8.9f, Offset(12f, 12f), style = Stroke(1f))
     }
 
-    private fun canvas(draw: DrawScope.(Color) -> Unit) = ChoiceIcon { c -> Canvas(Modifier.size(24.dp)) { val k = size.width / 24f; withTransform({ scale(k, k, Offset.Zero) }) { draw(c) } } }
+    private fun canvas(fill: ((Size, Color) -> Brush)? = null, draw: DrawScope.(Color) -> Unit) = ChoiceIcon(fill) { c -> Canvas(Modifier.size(24.dp)) { val k = size.width / 24f; withTransform({ scale(k, k, Offset.Zero) }) { draw(c) } } }
 
     private fun draw(name: String): ChoiceIcon {
         if (name.startsWith("!")) return pie(color(name.drop(1)))
@@ -98,13 +106,13 @@ internal object ChoiceWords {
             "keyed area" -> icon(Icons.Filled.Colorize)
             "a chosen element" -> icon(Icons.Filled.TouchApp)
             "brightness" -> icon(Icons.Filled.Brightness6)
-            "gradient around" -> box { c -> Brush.sweepGradient(listOf(c, faint(c), c), Offset(12f, 12f)) }
-            "gradient down" -> box { c -> Brush.verticalGradient(listOf(c, faint(c)), 3f, 21f) }
-            "gradient across" -> box { c -> Brush.horizontalGradient(listOf(c, faint(c)), 3f, 21f) }
-            "gradient diagonal" -> box { c -> Brush.linearGradient(listOf(c, faint(c)), Offset(3f, 3f), Offset(21f, 21f)) }
-            "gradient from center" -> box { c -> Brush.radialGradient(listOf(c, faint(c)), Offset(12f, 12f), 11f) }
-            "rainbow around" -> box { Brush.sweepGradient(HUES, Offset(12f, 12f)) }
-            "rainbow across" -> box { Brush.horizontalGradient(HUES, 3f, 21f) }
+            "gradient around" -> box { s, c -> Brush.sweepGradient(listOf(c, faint(c), c), middle(s)) }
+            "gradient down" -> box { _, c -> Brush.verticalGradient(listOf(c, faint(c))) }
+            "gradient across" -> box { _, c -> Brush.horizontalGradient(listOf(c, faint(c))) }
+            "gradient diagonal" -> box { _, c -> Brush.linearGradient(listOf(c, faint(c))) }
+            "gradient from center" -> box { s, c -> Brush.radialGradient(listOf(c, faint(c)), middle(s), s.maxDimension / 2) }
+            "rainbow around" -> box { s, _ -> Brush.sweepGradient(HUES, middle(s)) }
+            "rainbow across" -> box { _, _ -> Brush.horizontalGradient(HUES) }
             "one color" -> pie(null)
             "two colors" -> pie(null, { if (it == 0) 1f else 0.35f }, 2)
             "three in turn" -> pie(null, { 1f - 0.36f * it }, 3)
@@ -132,6 +140,17 @@ internal object ChoiceWords {
     private const val TL = "tM4 11V4H11"; private const val TR = "tM13 4H20V11"; private const val BR = "tM20 13V20H13"; private const val BL = "tM11 20H4V13"
 
     private val DRAWN: Map<String, String> = mapOf(
+        // how it plays, wanders and burns; beams and pools of light
+        "straight on" to "sM3 20L20 4M12.5 4H20V11.5", "backward in time" to "sM21 20L4 4M11.5 4H4V11.5", "rests at the end" to "sM2 19L13 6H22", "in surges" to "sM2 20Q7 19 7 14T12 9T17 4H22",
+        "jumps about" to "f${dot(4, 18, 2.2)}${dot(20, 6, 2.2)}${dot(18, 19, 2.2)}|sM5 14Q8 3 17 5|dM20 9Q23 14 20 16",
+        "steady" to "f${dot(12, 12, 4)}|sM12 2V5M12 19V22M2 12H5M19 12H22M5 5L7 7M17 17L19 19M19 5L17 7M7 17L5 19", "flickers" to "sM2 13L5 6L7 17L10 9L12 20L15 4L18 15L20 9L22 13",
+        "blinks" to "sM2 18H6V6H11V18H16V6H21V18", "strobes" to "fM13 2L4 14H11L9.5 22L19 9.5H12.5Z", "fails now and then" to "sM2 7H8V18H10V7H11.5V18H15V7H22",
+        "blurred copy" to "g${dot(12, 12, 10)}|g${dot(12, 12, 7.6)}|f${dot(12, 12, 4.4)}", "dark copy" to "f${bar(3, 3, 13, 13)}|gM18 8H21V21H8V18H18Z", "the still picture" to "sM3 4H21V20H3ZM3 17L9 11L13 15L16 12L21 17|f${dot(15.5, 8, 1.6)}",
+        "beam as it is" to "hM9 3H15L21 21H3Z", "soft beam" to "gM9 3H15L22 21H2Z|gM10 3H14L18 21H6Z|hM11 3H13L15 21H9Z", "hard beam" to "fM9 3H15L21 21H3Z",
+        "striped beam" to "fM9 3H10.4L6.4 21H3ZM11.3 3H12.7L13.8 21H10.2ZM13.6 3H15L21 21H17.6Z", "shimmering beam" to "gM9 3H15L21 21H3Z|sM10 5L5.5 19M12 4V20M14 5L17 15",
+        "one ring" to "tM12 4A8 8 0 1 0 12 20A8 8 0 1 0 12 4", "window" to "f${bar(3.5, 3.5, 7.6, 7.6)}${bar(12.9, 3.5, 7.6, 7.6)}${bar(3.5, 12.9, 7.6, 7.6)}${bar(12.9, 12.9, 7.6, 7.6)}",
+        "struck in the middle" to "sM12 12L12 2M12 12L21 8M12 12L18 21M12 12L6 21M12 12L3 8M9 8.6L15 8.8L15.6 14.4L9.4 15.4L8 11Z",
+        "upright bar" to "g${bar(3, 3, 18, 18)}|f${bar(9, 3, 6, 18)}", "level bar" to "g${bar(3, 3, 18, 18)}|f${bar(3, 9, 18, 6)}",
         // where: a frame with that part of it strong
         "side all" to "tM4 4H20V20H4Z", "side top" to "$FR|$T", "side bottom" to "$FR|$B", "side left" to "$FR|$L", "side right" to "$FR|$R", "side top and bottom" to "$FR|$T|$B", "side left and right" to "$FR|$L|$R",
         "side corners" to "$FR|$TL|$TR|$BL|$BR", "side top left" to "$FR|$TL", "side top right" to "$FR|$TR", "side bottom left" to "$FR|$BL", "side bottom right" to "$FR|$BR",
@@ -204,6 +223,8 @@ internal object ChoiceWords {
     /** Other words for the same. */
     private val SAME: Map<String, String> = buildMap {
         fun like(name: String, vararg words: String) { for (w in words) put(w, name) }
+        like("steps", "in steps"); like("still", "stays in place"); like("in circles", "in a circle"); like("sideways", "side to side"); like("pulse", "pulses")
+        like("rainbow around", "through the rainbow"); like("two colors", "to a second color"); like("three in turn", "in color steps"); like("cells", "shards"); like("grid", "square panes"); like("none", "nothing")
         like("side all", "all", "all edges", "all four", "all around", "around its box")
         like("side corners", "corners only", "corners"); like("side left and right", "both sides", "sides", "from the sides", "on both sides")
         like("side top", "above", "from above"); like("side bottom", "below", "from below"); like("side middle", "middle", "the middle", "in the middle", "center", "the center", "centered")

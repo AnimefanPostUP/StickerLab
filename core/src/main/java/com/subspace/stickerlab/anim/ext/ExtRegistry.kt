@@ -6,6 +6,10 @@ package com.subspace.stickerlab.anim
  */
 fun GenReg.extFx() {
     simFx()
+    fallFx()
+    flowBubblesFx()
+    waveGradientFx()
+    blackWhiteFx()
     lensFx()
     copyFormationFx()
     patternMakerFx()

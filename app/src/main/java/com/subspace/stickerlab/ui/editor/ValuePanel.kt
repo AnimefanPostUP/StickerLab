@@ -1,5 +1,8 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.Touch
+import com.subspace.stickerlab.ui.common.dragOn
+import com.subspace.stickerlab.ui.common.restFirst
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -479,24 +482,20 @@ private fun RandomGraph(dr: ValueDriver, t: Float, shares: FloatArray, high: Boo
         modifier.fillMaxHeight().plate().semantics { contentDescription = "Random values over the loop" }
             .then(if (high == null) Modifier else Modifier.pointerInput(high) {
                 awaitEachGesture {
-                    val down = awaitFirstDown(); down.consume()
+                    val down = awaitFirstDown(requireUnconsumed = false); val touch = restFirst(down); if (touch == Touch.LEFT) return@awaitEachGesture
                     fun at(o: Offset) = CurvePoint((o.x / size.width).coerceIn(0f, 0.995f), (1f - (o.y - edge) / (size.height - 2 * edge)).coerceIn(0f, 1f))
                     fun far(p: CurvePoint) = (Offset(p.x * size.width, edge + (1f - p.y) * (size.height - 2 * edge)) - down.position).getDistance()
                     // the joint under the finger, or a new one there
-                    var work = cur; var i = work.indices.minByOrNull { far(work[it]) } ?: -1
+                    val before = cur; var work = before; var i = work.indices.minByOrNull { far(work[it]) } ?: -1
                     if (i < 0 || far(work[i]) > hit) { if (work.size >= 12) return@awaitEachGesture; work = work + at(down.position); i = work.lastIndex; change(work.sortedBy { it.x }, true) }
-                    var out = false; var moved = work !== cur
-                    while (true) {
-                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        ch.consume()
-                        if (!ch.pressed) break
-                        if (ch.position == ch.previousPosition) continue
-                        moved = true
-                        out = ch.position.y < -hit || ch.position.y > size.height + hit
-                        work = work.mapIndexed { k, p -> if (k == i) at(ch.position) else p }
+                    var out = false; val added = work !== before
+                    val swiped = touch == Touch.DRAG && dragOn(down) { p ->
+                        out = p.y < -hit || p.y > size.height + hit
+                        work = work.mapIndexed { k, q -> if (k == i) at(p) else q }
                         change(work.filterIndexed { k, _ -> k != i || !out }.sortedBy { it.x }, true)
                     }
-                    if (moved) change(work.filterIndexed { k, _ -> k != i || !out }.sortedBy { it.x }, false)
+                    // (a quick short swipe was meant for the list: as it was)
+                    if (swiped && !out) change(before, false) else if (added || touch == Touch.DRAG) change(work.filterIndexed { k, _ -> k != i || !out }.sortedBy { it.x }, false)
                 }
             }),
     ) {

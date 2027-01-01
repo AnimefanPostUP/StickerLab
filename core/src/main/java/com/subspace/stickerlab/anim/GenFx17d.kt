@@ -62,7 +62,7 @@ fun GenReg.seventeenthFxD() {
     fx(
         EffectType.RINGED_PLANET, "Ringed planet", O,
         "A big ringed planet turns slowly behind the element, its bands drifting and its ring passing in front.",
-        listOf(size("Planet size", 0.5f), f("tilt", "Ring tilt", -45f, 45f, -18f, TrackHint.ANGLE, "%.0f°"), speed("Turns / loop", -4, 4, 1), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
+        listOf(size("Planet size", 0.5f), f("tilt", "Ring tilt", -45f, 45f, -18f, TrackHint.ANGLE, "%.0f°"), speed("Turns / loop", -4, 4, 1), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT).down()),
         draw { c, p ->
             val fl = frame; val r = fmin * (0.15f + p("size") * 0.3f); val x = (fl.centerX() + (p("x") - 0.5f) * fl.width()); val y = (fl.centerY() + (p("y") - 0.5f) * fl.height()); val pc = col("planet")
             space(c, p, fl, col("space"))
@@ -81,7 +81,7 @@ fun GenReg.seventeenthFxD() {
     fx(
         EffectType.SOLAR_SYSTEM, "Solar system", O,
         "The element sits beside a glowing sun while planets of every size circle it on their tilted orbits.",
-        listOf(n("count", "Planets", 2, 8, 5, TrackHint.PLAIN), f("tilt", "Tilt", 0f, 1f, 0.35f, TrackHint.ANGLE), speed("Orbits / loop", 1, 4, 1), lineW(), lineSoft(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
+        listOf(n("count", "Planets", 2, 8, 5, TrackHint.PLAIN), f("tilt", "Tilt", 0f, 1f, 0.35f, TrackHint.ANGLE), speed("Orbits / loop", 1, 4, 1), lineW(), lineSoft(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT).down()),
         draw { c, p ->
             val fl = frame; val sx = (fl.centerX() + (p("x") - 0.5f) * fl.width()); val sy = (fl.centerY() + (p("y") - 0.5f) * fl.height()); val ty = 0.15f + p("tilt") * 0.6f
             space(c, p, fl, col("space"))
@@ -99,7 +99,7 @@ fun GenReg.seventeenthFxD() {
     fx(
         EffectType.MOON_SURFACE, "On the moon", O,
         "A gray cratered moonscape under a black sky, the blue Earth slowly rising and setting over the horizon.",
-        listOf(f("horizon", "Ground", 0f, 1f, 0.7f, TrackHint.HEIGHT), speed("Earthrises / loop", 0, 2, 1), seed(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH)),
+        listOf(f("horizon", "Ground", 0f, 1f, 0.7f, TrackHint.HEIGHT).down(), speed("Earthrises / loop", 0, 2, 1), seed(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH)),
         draw { c, p ->
             val fl = frame; val g = fl.top + fl.height() * (0.45f + 0.45f * p("horizon"))
             space(c, p, fl, 0xFF040408.toInt())
@@ -220,7 +220,7 @@ fun GenReg.seventeenthFxD() {
     fx(
         EffectType.SPACE_STATION, "Space station", O,
         "A ring-shaped space station turns in orbit behind the element, its windows glowing and its lights blinking.",
-        listOf(size("Size", 0.5f), speed("Turns / loop", -3, 3, 1), lineW(), lineSoft(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
+        listOf(size("Size", 0.5f), speed("Turns / loop", -3, 3, 1), lineW(), lineSoft(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT).down()),
         draw { c, p ->
             val fl = frame; val r = fmin * (0.2f + p("size") * 0.25f); val x = (fl.centerX() + (p("x") - 0.5f) * fl.width()); val y = (fl.centerY() + (p("y") - 0.5f) * fl.height())
             space(c, p, fl, col("space"))
@@ -241,7 +241,7 @@ fun GenReg.seventeenthFxD() {
     fx(
         EffectType.WARP_SPEED, "Warp speed", O,
         "Stars stretch into streaks rushing out from the middle as the element jumps to hyperspace.",
-        listOf(n("count", "Stars", 20, 250, 110, TrackHint.PLAIN), f("stretch", "Streak length", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Rushes / loop", 1, 8, 2), seed(), lineW(), lineSoft(), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
+        listOf(n("count", "Stars", 20, 250, 110, TrackHint.PLAIN), f("stretch", "Streak length", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Rushes / loop", 1, 8, 2), seed(), lineW(), lineSoft(), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT).down()),
         draw { c, p ->
             val fl = frame; sky(c, p, fl, col("space"), col("space"))
             val ox = fl.centerX() + (p("x") - 0.5f) * fl.width(); val oy = fl.centerY() + (p("y") - 0.5f) * fl.height(); val sc = col("star"); val maxd = fmin * 0.75f
@@ -274,7 +274,7 @@ fun GenReg.seventeenthFxD() {
     fx(
         EffectType.ACCRETION_DISK, "Accretion disk", O,
         "A black hole behind the element with a glowing disk of matter swirling around it, the far side bent over the top.",
-        listOf(size("Size", 0.5f), f("tilt", "Tilt", 0f, 1f, 0.3f, TrackHint.ANGLE), speed("Swirls / loop", -4, 4, 2), lineW(), lineSoft(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT)),
+        listOf(size("Size", 0.5f), f("tilt", "Tilt", 0f, 1f, 0.3f, TrackHint.ANGLE), speed("Swirls / loop", -4, 4, 2), lineW(), lineSoft(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT).down()),
         draw { c, p ->
             val fl = frame; val r = fmin * (0.12f + p("size") * 0.2f); val x = (fl.centerX() + (p("x") - 0.5f) * fl.width()); val y = (fl.centerY() + (p("y") - 0.5f) * fl.height()); val ty = 0.12f + p("tilt") * 0.5f; val dc = col("disk")
             space(c, p, fl, col("space"))
@@ -294,7 +294,7 @@ fun GenReg.seventeenthFxD() {
     fx(
         EffectType.BINARY_STARS, "Binary stars", O,
         "Two glowing suns of different colors circle each other behind the element, lighting up the space around them.",
-        listOf(f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Orbits / loop", -4, 4, 1), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("tilt", "Orbit tilt", 0f, 1f, 0.35f, TrackHint.ANGLE)),
+        listOf(f("dist", "Distance", 0f, 1f, 0.5f, TrackHint.WIDTH), speed("Orbits / loop", -4, 4, 1), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT).down(), f("tilt", "Orbit tilt", 0f, 1f, 0.35f, TrackHint.ANGLE)),
         draw { c, p ->
             val fl = frame; val x = (fl.centerX() + (p("x") - 0.5f) * fl.width()); val y = (fl.centerY() + (p("y") - 0.5f) * fl.height()); val d = fmin * (0.12f + p("dist") * 0.25f)
             space(c, p, fl, col("space"))
@@ -418,7 +418,7 @@ fun GenReg.seventeenthFxD() {
     fx(
         EffectType.PULSAR, "Pulsar", O,
         "A spinning neutron star behind the element sweeps two bright beams around like a cosmic lighthouse.",
-        listOf(f("width", "Beam width", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Sweeps / loop", -6, 6, 2), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("tilt", "Beam tilt", 0.05f, 1f, 0.5f, TrackHint.ANGLE)),
+        listOf(f("width", "Beam width", 0f, 1f, 0.3f, TrackHint.WIDTH), speed("Sweeps / loop", -6, 6, 2), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT).down(), f("tilt", "Beam tilt", 0.05f, 1f, 0.5f, TrackHint.ANGLE)),
         draw { c, p ->
             val fl = frame; val x = (fl.centerX() + (p("x") - 0.5f) * fl.width()); val y = (fl.centerY() + (p("y") - 0.5f) * fl.height()); val bc = col("beam")
             space(c, p, fl, col("space"))
@@ -435,7 +435,7 @@ fun GenReg.seventeenthFxD() {
     fx(
         EffectType.SPIRAL_GALAXY, "Spiral galaxy", O,
         "A spiral galaxy of countless stars turns slowly behind the element, its bright core glowing.",
-        listOf(n("arms", "Arms", 2, 6, 3, TrackHint.PLAIN), n("count", "Stars", 50, 400, 220, TrackHint.PLAIN), speed("Turns / loop", -3, 3, 1), seed(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT), f("tilt", "Disk shape", 0.15f, 1f, 0.6f, TrackHint.ANGLE), f("twist", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE)),
+        listOf(n("arms", "Arms", 2, 6, 3, TrackHint.PLAIN), n("count", "Stars", 50, 400, 220, TrackHint.PLAIN), speed("Turns / loop", -3, 3, 1), seed(), f("stars", "Stars", 0f, 1f, 0.5f, TrackHint.WIDTH), f("x", "Across", 0f, 1f, 0.5f, TrackHint.WIDTH), f("y", "Height", 0f, 1f, 0.5f, TrackHint.HEIGHT).down(), f("tilt", "Disk shape", 0.15f, 1f, 0.6f, TrackHint.ANGLE), f("twist", "Twist", 0f, 1f, 0.5f, TrackHint.ANGLE)),
         draw { c, p ->
             val fl = frame; val x = (fl.centerX() + (p("x") - 0.5f) * fl.width()); val y = (fl.centerY() + (p("y") - 0.5f) * fl.height()); val na = i("arms"); val rr = fmin * 0.48f
             space(c, p, fl, col("space"), 40)

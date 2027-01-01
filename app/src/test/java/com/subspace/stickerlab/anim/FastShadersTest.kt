@@ -298,6 +298,47 @@ class FastShadersTest {
         assertTrue("the widest brush", wide != null)
     }
 
+    /** The warps' later settings: the shader takes every pixel from where the CPU does. */
+    @Test fun warpSettings() = bothPictures {
+        fun one(type: EffectType, most: Float, vararg p: Pair<String, Number>) {
+            val g = gx(type, p.associate { it.first to it.second.toFloat() }, 0.3f)
+            val sh = when (type) {
+                EffectType.FISHEYE -> GpuShaders.warp(Warp.BULGE, 100f, 92f, 60f, 2f, 0f, 0f, g.i("form"))
+                EffectType.TWIRL -> GpuShaders.warp(Warp.TWIRL, 100f, 92f, 60f, 200f, 0f, 0f, g.i("form"))
+                EffectType.RIPPLE -> GpuShaders.warp(Warp.RIPPLE, 100f, 92f, 60f, 6f, 20f, 0.2f, g.i("form"), g.p("even"))
+                else -> checkNotNull(GpuPorts.warp(type, g)) { "$type has no shader" }
+            }
+            val own = type == EffectType.FISHEYE || type == EffectType.TWIRL || type == EffectType.RIPPLE
+            val old = if (!own) onCpu(g) else bitmap { }.also { b ->
+                val o = FloatArray(2); val k = if (type == EffectType.FISHEYE) Warp.BULGE else if (type == EffectType.TWIRL) Warp.TWIRL else Warp.RIPPLE
+                for (y in 0 until s) for (x in 0 until s) {
+                    val hit = Warp.source(k, x + 0.5f, y + 0.5f, 100f, 92f, 60f, if (k == 0) 2f else if (k == 1) 200f else 6f, 20f, 0.2f, o, g.i("form"), if (k == 2) g.p("even") else 0f)
+                    b.setPixel(x, y, picture.getPixel((if (hit) o[0].toInt() else x).coerceIn(0, s - 1), (if (hit) o[1].toInt() else y).coerceIn(0, s - 1)))
+                }
+            }
+            // (nothing beyond the picture, as on the CPU)
+            val new = bitmap { c ->
+                sh.setInputShader("content", BitmapShader(picture, Shader.TileMode.DECAL, Shader.TileMode.DECAL).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR })
+                c.drawPaint(Paint().apply { shader = sh })
+            }
+            // (nearest and between pixels: only what is misplaced counts)
+            val d = misplaced(old, new)
+            println("$type ${p.toList()}: $d % misplaced, itself ${misplaced(old, picture)} %")
+            assertTrue("$type ${p.toList()}: $d", d <= most)
+        }
+        for (k in 1..5) { one(EffectType.FISHEYE, 1f, "form" to k); one(EffectType.RIPPLE, 1f, "form" to k, "even" to 0.7) }
+        for (k in 1..3) one(EffectType.TWIRL, 1f, "form" to k)
+        for (k in 1..2) one(EffectType.CRACKED_GLASS, 3f, "pattern" to k, "edges" to 0)
+        one(EffectType.JELLYFISH_PULSE, 1f, "tail" to 0.8, "lift" to 3); one(EffectType.PINCH_PULSE, 1f, "swirl" to 0.8, "speed" to 1); one(EffectType.PEBBLED_GLASS, 2f, "order" to 0.7)
+        for (k in 0..5) one(EffectType.SQUARE_CIRCLE_WARP, 1f, "to" to k)
+        one(EffectType.MARIONETTE_WARP, 1f, "reach" to 1.6, "aside" to 0.7); one(EffectType.TAFFY, 1f, "wave" to 0.8); one(EffectType.FUNHOUSE, 1f, "bumps" to 3)
+        one(EffectType.SPHERE_SPIN, 1f, "wraps" to 2, "wobble" to 30); one(EffectType.CYLINDER_SPIN, 1f, "wraps" to 3, "bow" to 0.6)
+        for (k in 0..2) one(EffectType.TWIST_3D, 1f, "way" to k, "turns" to 1.5)
+        one(EffectType.PAPER_FOLD, 1f, "least" to 0.5, "shade" to 2); one(EffectType.LINE_BOIL, 1f, "rough" to 1, "amount" to 1); one(EffectType.BLACK_HOLE, 1f, "open" to 0.6, "core" to 1.5, "rim" to 0.7); one(EffectType.V_ROLL, 1f, "copies" to 3)
+        for (k in 0..2) one(EffectType.DOLLY_ZOOM, 1f, "way" to k, "shape" to k)
+        for (k in 0..3) one(EffectType.BEAT_ZOOM, 1f, "beat" to k, "way" to k % 2, "turns" to 1, "twist" to 20)
+    }
+
     @Test fun everyShaderCompiles() {
         val bad = (TintedCopies.sources() + GpuPasses.sources() + GpuPixelOps.sources() + GpuWarps.sources() + GpuRecolors.sources() + GpuBgStyles.sources()).mapNotNull { (n, src) -> runCatching { RuntimeShader(src) }.exceptionOrNull()?.let { "$n: ${it.message}" } }
         assertTrue(bad.joinToString("\n"), bad.isEmpty())

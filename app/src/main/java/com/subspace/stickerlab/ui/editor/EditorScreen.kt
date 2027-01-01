@@ -4,6 +4,7 @@ import com.subspace.stickerlab.ui.home.SettingsHeader
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.zIndex
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.UnfoldMore
@@ -261,6 +262,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
         wasDepthView = depthView
     }
     var propPath by remember { mutableStateOf<String?>(null) }
+    // the small menu of a setting and where it was tapped
+    var smallProp by remember { mutableStateOf<Pair<String, androidx.compose.ui.unit.IntRect>?>(null) }
     var nodeEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
     /** Where the node editor's top is (root px) while it is open: a locked preview fits above it. */
     var nodeEditorTop by remember { mutableStateOf<Float?>(null) }
@@ -518,7 +521,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
     val propHost = remember(doc) {
         object : PropHost {
             override fun linked(path: String) = Links.into(doc, path) != null
-            override fun open(path: String) { propPath = path }
+            override fun open(path: String) { smallProp = null; propPath = path }
+            override fun small(path: String, at: androidx.compose.ui.unit.IntRect) { smallProp = path to at }
             override fun input(path: String) = doc.globals.any { it.path == path }
             override fun driven(path: String) = doc.drivers.any { it.path == path && it.on }
             override fun rotate(path: String) { rotatePath = path }
@@ -527,6 +531,14 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
             override fun range(path: String) = doc.ranges.lastOrNull { it.path == path }?.let { minOf(it.min, it.max)..maxOf(it.max, it.min + 1e-3f) }
             override fun step(path: String) = doc.stepOf(path)?.takeIf { com.subspace.stickerlab.data.Variables.boundTo(doc, path) == null }
             override fun extras(path: String) = menuExtras(doc, path, vm)
+            override fun clip(path: String): com.subspace.stickerlab.ui.common.ValueClip? {
+                val slot = slotFor(path)?.takeIf { Props.exists(doc, path) } ?: return null
+                val last = slots[slot]?.firstOrNull(); val from = Links.into(doc, path)
+                val can = last != null && last.sourcePath.isNotEmpty() && last.sourcePath != path && Props.exists(doc, last.sourcePath) && Links.compatible(last.sourcePath, path)
+                return com.subspace.stickerlab.ui.common.ValueClip(
+                    last?.let { preview(it) }, { vm.copy(path) }, { last?.let { vm.paste(it, path) } }, if (can) ({ vm.linkFrom(last!!, path) }) else null, from?.let { l -> { vm.removeLink(l.id) } },
+                )
+            }
             override fun free(path: String) = path in doc.freeSlides || com.subspace.stickerlab.data.Variables.boundTo(doc, path)?.free == true
         }
     }
@@ -725,7 +737,10 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                     }
                     val side = prefs.previewToolsSide
                     // ViewButtons, top right of the preview
+                    val masked = vm.maskShown(ui) != null
+                    LaunchedEffect(masked, ui.maskView) { if (!masked) vm.hideMask() }
                     val previewViewButtons: @Composable () -> Unit = {
+                        if (masked) ViewButton(Icons.Filled.ContentCut, "The preview shows a mask: back to the scene", true, onClick = { vm.hideMask() }, narrow = side)
                         if (!previewView.isDefault) {
                             ViewButton(Icons.Filled.CenterFocusStrong, "Fit the frame again", false, onClick = { previewView = PreviewView() }, narrow = side)
                         }
@@ -1106,6 +1121,8 @@ fun EditorScreen(projectId: String, onBack: () -> Unit, onOpenOther: (String) ->
                 }
                 }
             }
+            // a setting's small menu (tapped; held it is the panel)
+            smallProp?.let { (path, at) -> androidx.compose.runtime.CompositionLocalProvider(LocalPropHost provides propHost) { VarPropertyPopup(path, at, doc, vm) { smallProp = null } } }
             // the small variant of an effect's property panel (its bar's …): under the panels that open from it
             effectPopup?.takeIf { ui.boneTool == null }?.let { (elId, modId) ->
                 EffectPropertyPopup(

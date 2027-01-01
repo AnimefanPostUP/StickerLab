@@ -92,7 +92,9 @@ object Cam1 {
                     ky = 0.3f * a * s; ty = -0.35f * a * s; sy = 1f - 0.12f * a * s * s
                     tx = 0.05f * a * (1f - c)
                 }
-                r = 0.03f * a * s; z = 1f + 0.06f * a * (1f - c)
+                val sides = g.p("sides")
+                if (g.i("axis") == 0) kx *= sides else ky *= sides
+                r = 0.03f * a * s + rads(g.p("bank")) * s; z = 1f + 0.06f * a * (1f - c) + 0.3f * g.p("near") * (1f - c)
             }
             EffectType.PUSH_IN_SLOW -> {
                 val e = ramp(q, g.p("back")); val an = rads(g.p("angle"))
@@ -216,12 +218,13 @@ object Cam1 {
                 val back = 0.3f * a * g.p("pull")
                 z = if (q < 0.45f) 1f - back * ss(q / 0.45f)
                 else if (q < 0.58f) { val l = (q - 0.45f) / 0.13f; 1f - back + (0.75f * a + (back - 0.3f * a)) * l * l }
-                else { val l = (q - 0.58f) / 0.42f; 1f + 0.45f * a * (1f - l) * (1f - l) * cos(3f * PIF * l) }
-                ty = 0.15f * (z - 1f); r = rads(g.p("twist")) * (z - 1f)
+                else { val l = (q - 0.58f) / 0.42f; 1f + 0.45f * a * (1f - l) * (1f - l) * cos(g.i("rings") * PIF * l) }
+                ty = 0.15f * (z - 1f); r = rads(g.p("twist")) * (z - 1f); tx = 0.8f * g.p("aim") * (z - 1f)
             }
             EffectType.COASTER_DIP -> {
-                ty = a * (0.25f * ss(q / 0.6f) - 0.6f * ss((q - 0.6f) / 0.18f) + 0.35f * ss((q - 0.78f) / 0.22f))
-                ky = 0.5f * ty
+                val up = 0.25f * g.p("climb")
+                ty = a * (up * ss(q / 0.6f) - 0.6f * ss((q - 0.6f) / 0.18f) + (0.6f - up) * ss((q - 0.78f) / 0.22f))
+                ky = (0.5f * ty * g.p("tip")).coerceIn(-0.8f, 0.8f)
                 val sb = sin(PIF * ((q - 0.6f) / 0.3f).coerceIn(0f, 1f)); val bump = sb * sb
                 z = 1f + 0.3f * a * bump
                 r = 0.025f * a * sin(ph) + rads(g.p("bank")) * bump
@@ -229,12 +232,15 @@ object Cam1 {
             }
             EffectType.SWING_CAM -> {
                 val th = 0.7f * a * sin(ph); val l = g.p("length"); val up = if (g.i("hang") == 0) 1f else -1f
-                tx = -l * sin(th); ty = l * (1f - cos(th)) * up; r = 0.35f * th * up
+                tx = -l * sin(th); ty = l * (1f - cos(th)) * up; r = 0.35f * th * up * g.p("roll")
+                val co = cos(ph); z = 1f + 0.5f * g.p("near") * co * co
+                ty += 0.35f * a * g.p("round") * co
             }
             EffectType.UNDERWATER_DRIFT -> {
-                tx = 0.08f * a * g.tnoise(n, hs(1))
-                ty = 0.06f * a * sin(ph) + 0.03f * a * g.tnoise(n, hs(2))
-                r = 0.05f * a * sin(ph + 1.3f)
+                val far = g.p("drift")
+                tx = 0.08f * a * g.tnoise(n, hs(1)) * far
+                ty = (0.06f * a * sin(ph) + 0.03f * a * g.tnoise(n, hs(2))) * far
+                r = 0.05f * a * sin(ph + 1.3f) * g.p("roll")
                 z = 1f + 0.03f * a + 0.02f * a * sin(2f * ph)
                 e0 = 0.02f * a * g.p("wave"); e1 = TAU * 2f * n * g.t; e2 = 0.05f * a * g.p("glint")
             }
@@ -309,7 +315,8 @@ fun GenReg.camera1Fx() {
     fx(
         EffectType.ORBIT_SHOT, "Orbit shot", K, "A slow circle around the element, its sides turning in and out with perspective.",
         listOf(amount("Orbit", 0.6f), speed("Orbits (±)", -4, 4, 1), ch("axis", "Goes around", 0, "Side to side", "Over and under"),
-            f("height", "Camera height", -1f, 1f, 0f).copy(visible = { k -> Math.round(k("axis")) == 0 })), cam(EffectType.ORBIT_SHOT), anchor = "Center", clip = false,
+            f("height", "Camera height", -1f, 1f, 0f).copy(visible = { k -> Math.round(k("axis")) == 0 }),
+            of("sides", "Sides turn in", 2.5f), f("near", "Closer on the far side", -1f, 1f, 0f), deg("bank", "Banks into it")), cam(EffectType.ORBIT_SHOT), anchor = "Center", clip = false,
     )
     fx(
         EffectType.PUSH_IN_SLOW, "Push in slow", K, "A slow zoom in with a very slight drift, then an ease back.",
@@ -399,18 +406,18 @@ fun GenReg.camera1Fx() {
     )
     fx(
         EffectType.SLINGSHOT_CAM, "Slingshot cam", K, "Pulls back slowly, then flings forward past the element and springs back.",
-        listOf(amount("Fling", 0.6f), speed("Flings", 1, 4, 1), of("pull", "Pull back", 2f), deg("twist", "Twist", 180f)), cam(EffectType.SLINGSHOT_CAM), anchor = "Zoom center", clip = false,
+        listOf(amount("Fling", 0.6f), speed("Flings", 1, 4, 1), of("pull", "Pull back", 2f), deg("twist", "Twist", 180f), f("aim", "Flings aside", -1f, 1f, 0f), n("rings", "Spring-backs", 0, 8, 3, TrackHint.PLAIN)), cam(EffectType.SLINGSHOT_CAM), anchor = "Zoom center", clip = false,
     )
     fx(
         EffectType.COASTER_DIP, "Roller coaster dip", K, "A slow climb, then a fast plunge with a zoom pulse and a rattle.",
-        listOf(amount("Drop", 0.6f), speed("Dips", 1, 4, 1), deg("bank", "Bank in the dip", 60f), of("rattle", "Rattle", 5f)), cam(EffectType.COASTER_DIP), anchor = "Center", clip = false,
+        listOf(amount("Drop", 0.6f), speed("Dips", 1, 4, 1), deg("bank", "Bank in the dip", 60f), of("rattle", "Rattle", 5f), of("climb", "Climb"), of("tip", "Tips over", 4f)), cam(EffectType.COASTER_DIP), anchor = "Center", clip = false,
     )
     fx(
         EffectType.SWING_CAM, "Swing cam", K, "A pendulum arc across the element, rising and tilting at each end.",
-        listOf(amount("Swing", 0.6f), speed("Swings", 1, 4, 1), f("length", "Rope length", 0.2f, 2f, 0.9f, TrackHint.WIDTH), ch("hang", "Hangs", 0, "From above", "From below")), cam(EffectType.SWING_CAM), anchor = "Center", clip = false,
+        listOf(amount("Swing", 0.6f), speed("Swings", 1, 4, 1), f("length", "Rope length", 0.2f, 2f, 0.9f, TrackHint.WIDTH), ch("hang", "Hangs", 0, "From above", "From below"), of("roll", "Tilts with it"), f("near", "Closer in the middle", -1f, 1f, 0f), f("round", "Goes round", 0f, 1f, 0f)), cam(EffectType.SWING_CAM), anchor = "Center", clip = false,
     )
     fx(
         EffectType.UNDERWATER_DRIFT, "Underwater drift", K, "A slow floaty drift with a gentle roll, the picture wavering and shimmering as through water.",
-        listOf(amount("Drift", 0.5f), speed("Drifts", 1, 4, 1), of("wave", "Wavering", 5f), of("glint", "Shimmer", 5f), seed()), cam(EffectType.UNDERWATER_DRIFT), anchor = "Center", clip = false,
+        listOf(amount("Drift", 0.5f), speed("Drifts", 1, 4, 1), of("wave", "Wavering", 5f), of("glint", "Shimmer", 5f), seed(), of("drift", "Drifts how far", 4f), of("roll", "Rolls", 6f)), cam(EffectType.UNDERWATER_DRIFT), anchor = "Center", clip = false,
     )
 }

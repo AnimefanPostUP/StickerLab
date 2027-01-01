@@ -243,7 +243,7 @@ fun GenReg.distort2Fx() {
     )
     fx(
         EffectType.WATER_GLASS_BEND, "Water glass", D, "Seen through a glass of water: flipped and magnified below the sloshing water line.",
-        listOf(amount(def = 0.8f), size("Glass width", 0.45f), f("level", "Water level", 0f, 1f, 0.35f), speed("Sloshes", 0, 6, 1),
+        listOf(amount(def = 0.8f), size("Glass width", 0.45f), f("level", "Water level", 0f, 1f, 0.35f).down(), speed("Sloshes", 0, 6, 1),
             f("slosh", "Slosh height", 0f, 4f, 1f, TrackHint.PLAIN, "×%.2f"), warpTurn("Glass tilt"), warpShade()),
         warpT {
             val gw = ((0.15f + 0.7f * p("size")) * rad).coerceAtLeast(2f)

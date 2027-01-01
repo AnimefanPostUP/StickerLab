@@ -204,12 +204,9 @@ fun GenReg.mixed1Fx() {
     fx(
         EffectType.PHOTO_BURST_FLASH, "Photo burst flash", CAM,
         "Rapid camera shots: a shutter-blade wipe closes and opens, then the flash bursts and fades.",
-        listOf(amount("Flash", 0.8f), speed("Shots / loop", 1, 16, 6), f("blade", "Shutter blades", 0f, 1f, 0.7f), ch("dir", "Wipe", 0, "Down", "Across", "Up", "Back across", "Iris")),
+        listOf(amount("Flash", 0.8f), speed("Shots / loop", 1, 16, 6), f("blade", "Shutter blades", 0f, 1f, 0.7f), ch("dir", "Wipe", 0, "Down", "Across", "Up", "Back across", "Iris"), f("take", "Blades take", 0.03f, 0.45f, 0.08f, TrackHint.WIDTH), f("fade", "Flash fades", 2f, 40f, 14f), b("uneven", "Uneven shots", false)),
         recolor {
-            val f0 = fr(t * n)
-            val mode = if (f0 < 0.08f) 1 else if (f0 < 0.16f) 2 else 0
-            val e = if (mode == 1) f0 / 0.08f else (f0 - 0.08f) / 0.08f
-            val fl = if (f0 >= 0.16f) amt * exp(-(f0 - 0.16f) * 14f) else 0f
+            val b0 = burstNow(); val mode = b0[0].toInt(); val e = b0[1]; val fl = b0[2]
             val bk = p("blade"); val dir = i("dir"); val fc = col("flash"); val cr = rf(fc); val cg = gf(fc); val cb = bf(fc)
             val top = bounds.top; val left = bounds.left; val bh = max(1f, bounds.height()); val bw = max(1f, bounds.width())
             PixFn { c, x, y ->
@@ -259,7 +256,7 @@ fun GenReg.mixed1Fx() {
     fx(
         EffectType.YOU_DIED, "You died fade", REA,
         "A dark vignette closes in, a dark band settles across and red \"YOU DIED\" text slowly fades in.",
-        listOf(amount("Darkness", 0.8f), size("Text size", 0.5f), speed("Times / loop", 1, 4, 1), b("showText", "Show text", true), ch("msg", "Message", 0, "YOU DIED", "GAME OVER", "WASTED").copy(visible = { k -> k("showText") > 0.5f }), f("pos", "Text height", -1f, 1f, 0f).copy(visible = { k -> k("showText") > 0.5f })),
+        listOf(amount("Darkness", 0.8f), size("Text size", 0.5f), speed("Times / loop", 1, 4, 1), b("showText", "Show text", true), ch("msg", "Message", 0, "YOU DIED", "GAME OVER", "WASTED").copy(visible = { k -> k("showText") > 0.5f }), f("pos", "Text height", -1f, 1f, 0f).down().copy(visible = { k -> k("showText") > 0.5f })),
         recolor {
             val ph = fr(t * n)
             val out = 1f - sm(0.88f, 1f, ph)
@@ -919,4 +916,14 @@ fun GenReg.mixed1Fx() {
         },
         colors = listOf(col("pink", "Pink", 0xFFFFB0D0), col("blue", "Blue", 0xFF9DB8FF)),
     )
+}
+
+/** Photo burst flash now: what the blades do (0 nothing, 1 close, 2 open), how far, and the flash. */
+internal fun Gx.burstNow(): FloatArray {
+    // (every other shot late: a hand on the button)
+    val q = if (i("uneven") == 1) { val v = fr(t * n); val late = 0.45f * hash(step(n), 63); (v - late) / (1f - late) } else fr(t * n)
+    val tk = p("take")
+    if (q < 0f) return floatArrayOf(0f, 0f, 0f)
+    val mode = if (q < tk) 1f else if (q < 2f * tk) 2f else 0f
+    return floatArrayOf(mode, if (mode == 1f) q / tk else (q - tk) / tk, if (q >= 2f * tk) amt * exp(-(q - 2f * tk) * p("fade")) else 0f)
 }

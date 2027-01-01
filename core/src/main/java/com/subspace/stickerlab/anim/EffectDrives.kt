@@ -60,7 +60,7 @@ object EffectDrives {
 
     private fun switch(key: String, label: String) = ParamSpec(key, label, 0f, 1f, 0f, kind = ParamKind.BOOL)
     val ON = switch("@on", "Effect on")
-    val CLIP = switch("@clip", "Shape only")
+    val CLIP = switch("@clip", "Mask")
     val REPEAT = switch("@repeat", "Repeat elements")
 
     /** The switches every effect has, besides those among its values. */

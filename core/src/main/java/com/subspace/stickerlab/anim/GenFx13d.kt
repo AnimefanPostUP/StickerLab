@@ -109,7 +109,7 @@ fun GenReg.thirteenthFxD() {
     fx(
         EffectType.TEST_CARD, "Test card", K,
         "A broadcast test card of color bars with a station label shows for part of the loop, then the picture.",
-        listOf(f("length", "Card part", 0.1f, 0.9f, 0.5f, TrackHint.WIDTH), b("tone", "Tone label", true), speed("Times / loop", 1, 4, 1), lineW(), lineSoft(), f("y", "Label height", 0.1f, 0.6f, 0.34f)),
+        listOf(f("length", "Card part", 0.1f, 0.9f, 0.5f, TrackHint.WIDTH), b("tone", "Tone label", true), speed("Times / loop", 1, 4, 1), lineW(), lineSoft(), f("y", "Label height", 0.1f, 0.6f, 0.34f).down()),
         draw { c, p ->
             val r = scr(); val q = fr(n * t); if (q >= p("length")) return@draw false
             val mn = min(r.width(), r.height()); val w7 = r.width() / 7f
@@ -172,7 +172,7 @@ fun GenReg.thirteenthFxD() {
     fx(
         EffectType.STREAM_ALERT, "Stream alert", K,
         "A streaming alert bounces in with a star icon, the message and a name, sparkles around it, then flies off.",
-        listOf(size("Alert size", 0.5f), speed("Alerts / loop", 1, 4, 1), seed(), ch("icon", "Icon", 0, "Star", "Heart", "Circle"), f("y", "Height", 0.15f, 0.85f, 0.28f)),
+        listOf(size("Alert size", 0.5f), speed("Alerts / loop", 1, 4, 1), seed(), ch("icon", "Icon", 0, "Star", "Heart", "Circle"), f("y", "Height", 0.15f, 0.85f, 0.28f).down()),
         draw { c, p ->
             val r = scr(); val mn = min(r.width(), r.height()); val q = fr(n * t); val cyc = floor(n * t).toInt() % n
             if (q < 0.04f || q > 0.8f) return@draw false

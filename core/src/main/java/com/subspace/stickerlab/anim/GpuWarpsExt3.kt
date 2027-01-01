@@ -266,8 +266,8 @@ object GpuWarpsExt3 {
     float best = 9.0; float vx = 0.0; float vy = 0.0; float br = 1.0;
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
         float ax = ix + float(i); float ay = iy + float(j);
-        float qx = gx - (ax + 0.2 + 0.6 * ghash(ax, ay, 111.0)); float qy = gy - (ay + 0.2 + 0.6 * ghash(ax, ay, 112.0));
-        float pr = (0.45 + 0.2 * ghash(ax, ay, 113.0)) * B.x;
+        float qx = gx - (ax + mix(0.2 + 0.6 * ghash(ax, ay, 111.0), 0.5, B.y)); float qy = gy - (ay + mix(0.2 + 0.6 * ghash(ax, ay, 112.0), 0.5, B.y));
+        float pr = mix(0.45 + 0.2 * ghash(ax, ay, 113.0), 0.5, B.y) * B.x;
         float sc = length(float2(qx, qy)) / pr;
         if (sc < best) { best = sc; vx = qx; vy = qy; br = pr; }
     }
@@ -279,7 +279,7 @@ object GpuWarpsExt3 {
     } else { o.w = -0.05 * amt; }""") { g ->
             val cs = ((0.06f + g.p("size") * 0.4f) * g.rad).coerceAtLeast(3f)
             f4("A", cs, g.amt * 0.7f, 0.35f * cs * cos(TAU * g.sp * g.t), 0.35f * cs * sin(TAU * g.sp * g.t))
-            f4("B", g.p("fill"))
+            f4("B", g.p("fill"), g.p("order"))
         },
         EffectType.CATHEDRAL_WARP to Port("""
     float xx = x / A.x; float yy = y / A.x;

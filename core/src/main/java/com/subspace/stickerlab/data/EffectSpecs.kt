@@ -28,7 +28,10 @@ data class ParamSpec(
     val menu: Boolean = false,
     /** Of a choice's [options] only the first ones are offered; the others are still drawn where they are set. */
     val offered: Int = Int.MAX_VALUE,
+    /** A height counted from the top down (0 = at the top): its box slides and fills the other way round, so that up is up. */
+    val fromTop: Boolean = false,
 ) {
+    fun down() = copy(fromTop = true)
     val span get() = (max - min).takeIf { it != 0f } ?: 1f
     fun clamp(v: Float): Float {
         if (pick != null && ParamPick.of(v) != null) return Math.round(v).toFloat()
@@ -61,6 +64,9 @@ data class DirSpec(val key: String, val native: Int, val free: Int, val fixed: M
  * (+ "rot"). They are drawn going up; the others are that turned (Free: up turned by "rot").
  */
 val FLAME_DIR = DirSpec("dir", native = 0, free = 4, fixed = mapOf(1 to 180f, 2 to -90f, 3 to 90f))
+
+/** The shapes of the bulge, twirl and ripple ([com.subspace.stickerlab.anim.Warp.source]): round, along a square…, or a bar across. */
+val WARP_FORMS = arrayOf("Round", "Square", "Diamond", "Hexagon", "Upright bar", "Level bar")
 
 /** Everything the editor and the renderer need to know about one effect type. */
 data class EffectSpec(
@@ -884,6 +890,12 @@ enum class EffectType {
     EDGE_SHAPES, EDGE_TRAIL, EDGE_TEXT, EDGE_ROPE, EDGE_VINE, EDGE_ARCS, EDGE_FUR, EDGE_BURST, EDGE_COMETS, EDGE_PULSE,
     EDGE_ZIPPER, EDGE_RIBBON, EDGE_HANDLES, EDGE_NUMBERS, EDGE_TICKS, EDGE_FOAM, EDGE_GEAR, EDGE_STARS, EDGE_LACE, EDGE_WARNING,
     EDGE_ANTS, EDGE_PETALS, EDGE_HATCH, EDGE_CHAIN, EDGE_SCISSORS,
+    SIM_FALL_ON, SIM_FALL_POUR, SIM_FALL_CURTAIN, SIM_FALL_BG, SIM_FALL_STEPS_BG, SIM_FALL_ROCKS_BG, SIM_FALL_THIN_BG, SIM_FALL_SPOUT_BG,
+    SIM_BUBBLES, SIM_BUBBLES_BG,
+    // gradients that run in waves (ext/WaveGradientFx.kt)
+    WAVE_GRADIENT, WAVE_GRADIENT_BG,
+    // black and white in many ways (ext/BlackWhiteFx.kt)
+    BLACK_WHITE,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([EffectGroup.TEXT]). */
@@ -1236,6 +1248,7 @@ object EffectSpecs {
                 f("amount", "Bulge (− = pinch)", -1f, 1f, 0.6f, TrackHint.WIDTH, "%+.2f"),
                 f("radius", "Radius", 0.05f, 1.5f, 0.7f, TrackHint.WIDTH),
                 n("speed", "Pulses", 0, 8, 0),
+                ch("form", "Shape", 0, *WARP_FORMS),
             ),
             anchorLabel = "Center", clip = false,
             description = "A lens: bulges the middle out (fisheye) or pinches it in. Pulses: breathes in and out over the loop.",
@@ -1246,6 +1259,7 @@ object EffectSpecs {
                 f("angle", "Twist", -1440f, 1440f, 180f, TrackHint.ANGLE, "%.0f°"),
                 f("radius", "Radius", 0.05f, 1.5f, 0.7f, TrackHint.WIDTH),
                 n("speed", "Swirls", -4, 4, 0),
+                ch("form", "Shape", 0, *WARP_FORMS.copyOf(4).requireNoNulls()),
             ),
             anchorLabel = "Center", clip = false,
             description = "Twists the picture around its center, strongest in the middle. Swirls: the twist turns back and forth over the loop.",
@@ -1257,6 +1271,8 @@ object EffectSpecs {
                 f("length", "Wave length", 0.02f, 0.5f, 0.12f, TrackHint.WIDTH),
                 f("radius", "Radius", 0.05f, 2f, 1f, TrackHint.WIDTH),
                 n("speed", "Waves / loop", -8, 8, 2),
+                ch("form", "Shape", 0, *WARP_FORMS),
+                f("even", "As strong at the rim", 0f, 1f, 0f),
             ),
             anchorLabel = "Center", clip = false,
             description = "Rings spreading from the center like a drop in water.",
@@ -1621,7 +1637,7 @@ object EffectSpecs {
             ),
             description = "Letters drop in from above and bounce, then fall away again.",
         ),
-    ).let { it + MoreEffectSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + Masks.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { com.subspace.stickerlab.anim.CopyDepth.extend(FreeDirection.extend(ShapePicks.extend(ExtraSpecs.extend(AddedSpecs.extend(it))))) }.associateBy { it.type }
+    ).let { it + MoreEffectSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + Masks.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { GroupFx.extend(com.subspace.stickerlab.anim.CopyDepth.extend(FreeDirection.extend(ShapePicks.extend(ExtraSpecs.extend(AddedSpecs.extend(it)))))) }.associateBy { it.type }
 
     fun spec(type: EffectType): EffectSpec = all.getValue(type)
     val types: List<EffectType> get() = EffectType.entries
@@ -1685,6 +1701,24 @@ object ParticleSpecs {
     )
 
     fun randomizer(key: String) = RANDOMIZERS.firstOrNull { it.key == key } ?: fieldRandomizer(key)
+
+    /** Settings that count at a particle's birth: how many are born, and how long they live (one value, or its random range). */
+    val BIRTH_KEYS = listOf("count", "life", "lifeLo", "lifeHi")
+
+    /** Steps of the loop a changing one of them is kept at. */
+    const val BIRTH_STEPS = 64
+
+    /** Where [key] at step [k] of the loop is kept while the system is drawn (never stored in a project). */
+    fun birthKey(key: String, k: Int) = "@$key$k"
+
+    /** [key] of [el] over the loop, if a curve changes it ([Drivers]). */
+    fun births(el: Element, key: String): FloatArray? = if (birthKey(key, 0) !in el.particles) null else FloatArray(BIRTH_STEPS) { el.particles[birthKey(key, it)] ?: 0f }
+
+    /** One of [births] at loop time [t]. */
+    fun birthAt(of: FloatArray, t: Float): Float {
+        val x = (t - kotlin.math.floor(t)) * of.size; val j = x.toInt(); val a = of[j % of.size]
+        return a + (of[(j + 1) % of.size] - a) * (x - j)
+    }
 
     /** Settings that can be another random value for every particle, instead of one for all ([randomField]). */
     val RANDOM_FIELDS = listOf("life", "direction", "gravity", "gravityDir", "drag", "noise", "noiseFreq", "stretch", "sizeStart", "sizeEnd", "fadeIn", "fadeOut", "opacity", "spinDrag")

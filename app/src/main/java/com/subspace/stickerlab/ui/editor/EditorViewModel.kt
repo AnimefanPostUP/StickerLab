@@ -556,6 +556,8 @@ data class EditorUi(
     val boneTool: BoneTool? = null,
     /** The preview shows the selected element alone (with its children). */
     val focusMode: Boolean = false,
+    /** The preview shows the mask of this effect (element id, effect id) instead of the scene ([EditorViewModel.maskShown]). */
+    val maskView: Pair<String, String>? = null,
     /** The Node effect (element id, effect id) open in the node editor: while it previews a node, the preview shows that alone. */
     val nodeFocus: Pair<String, String>? = null,
     /** The bone picked in the Bones tab's list (its name shows on the preview if it is set to). */
@@ -2034,7 +2036,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 particleEmitter = ids[e.particleEmitter] ?: e.particleEmitter,
                 // a linked element keeps the source's effect ids (its own settings are kept by them); it stays linked,
                 // with the same settings unlinked
-                mods = if (e.linkedTo != null) e.mods else e.mods.map { it.copy(id = Ids.new("fx"), cutElement = ids[it.cutElement] ?: it.cutElement) },
+                mods = if (e.linkedTo != null) e.mods else e.mods.map { it.copy(id = Ids.new("fx"), cutElement = ids[it.cutElement] ?: it.cutElement, maskElement = ids[it.maskElement] ?: it.maskElement) },
             )
         }.let { com.subspace.stickerlab.data.NewElements.named(d, it) }
         edit { doc ->
@@ -2546,13 +2548,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The pictures of [ModeTiles]: a sample effect each, kept while the editor is open (the oldest go). */
     private val modeThumbs = object : LinkedHashMap<Pair<Any, Any>, ImageBitmap>(32, 0.75f, true) { override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<Any, Any>, ImageBitmap>?) = size > 96 }
 
-    /** [mod] on the sample picture, its middle (what the picture shows is how the effect builds it, not the whole of it). */
-    suspend fun modeThumb(mod: Effect): ImageBitmap? {
-        val key = (mod.type to mod.params) to mod.colors
+    /** [mod] on the sample picture, its middle (what the picture shows is how the effect builds it, not the whole of it); [whole]: all of it, as for a frame. */
+    suspend fun modeThumb(mod: Effect, whole: Boolean = false): ImageBitmap? {
+        val key = (mod.type to mod.params) to (mod.colors to whole)
         synchronized(modeThumbs) { modeThumbs[key] }?.let { return it }
         return withContext(thumbThread) {
             here()
             com.subspace.stickerlab.anim.StylePreviews.variant(ctx, mod)?.let { b ->
+                if (whole) return@let b.asImageBitmap()
                 val w = b.width * 5 / 8; val h = b.height * 5 / 8
                 android.graphics.Bitmap.createBitmap(b, (b.width - w) / 2, (b.height - h) / 2, w, h).asImageBitmap()
             }?.also { synchronized(modeThumbs) { modeThumbs[key] = it } }
@@ -2890,6 +2893,30 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** The preview shows the selected element alone (or the whole scene again). */
     fun setFocusMode(on: Boolean) = _ui.update { it.copy(focusMode = on) }
 
+    /** The preview shows the mask of effect [id] on [elId], white on black; once more: the scene again. */
+    fun showMask(elId: String, id: String) {
+        val on = maskShown(_ui.value) != elId to id
+        _ui.update { it.copy(maskView = if (on) elId to id else null) }
+        if (on) showMessage("The mask: white is kept, black is cut")
+    }
+
+    fun hideMask() = _ui.update { if (it.maskView == null) it else it.copy(maskView = null) }
+
+    /** Whose mask the preview shows; null = the scene (also once its element is no longer selected, or it has no mask any more). */
+    fun maskShown(u: EditorUi): Pair<String, String>? = u.maskView?.takeIf { (elId, id) ->
+        val m = u.selected?.takeIf { it.id == elId }?.mod(id)
+        u.boneTool == null && m != null && (m.type == EffectType.MASK || com.subspace.stickerlab.data.EffectMask.on(m) && com.subspace.stickerlab.data.EffectMask.offered(m))
+    }
+
+    /** [d] with only that mask to be seen; with the children where they are part of what it cuts. */
+    private fun maskSolo(d: AnimDoc, f: Pair<String, String>): AnimDoc {
+        val (elId, id) = f
+        if (elId == d.camera.id) return d.copy(maskView = f)
+        val el = d.element(elId) ?: return d
+        val own = el.kind.draws && el.mod(id)?.let { com.subspace.stickerlab.data.RenderSteps.of(el, it) } == com.subspace.stickerlab.data.RenderStep.OWN
+        return d.copy(maskView = f, solo = if (own) setOf(elId) else descendants(d, elId) + elId)
+    }
+
     fun setNodeFocus(f: Pair<String, String>?) = _ui.update { if (it.nodeFocus == f) it else it.copy(nodeFocus = f) }
 
     /**
@@ -2977,11 +3004,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun previewDoc(u: EditorUi): AnimDoc {
         val tool = u.boneTool
         val st = appPrefs.settings.value
-        if (tool == null && !u.focusMode && !st.performanceMode && !st.draftPreview && u.nodeFocus == null) return u.doc
+        val mask = maskShown(u)
+        if (tool == null && mask == null && !u.focusMode && !st.performanceMode && !st.draftPreview && u.nodeFocus == null) return u.doc
         val sel = u.selected?.id?.takeIf { it != AnimDoc.CAMERA_ID }
         val key = arrayOf<Any?>(
             u.doc, tool?.elementId, tool?.locked, tool?.mode == BoneMode.ANIMATE, st.boneShowScene, st.boneHideChildren, if (tool == null && u.focusMode) sel else null,
-            st.performanceMode, if (st.performanceMode) u.openEffects else null, u.nodeFocus, st.draftPreview,
+            st.performanceMode, if (st.performanceMode) u.openEffects else null, u.nodeFocus, st.draftPreview, mask,
         )
         synchronized(this) {
             val k0 = pvKey
@@ -2989,6 +3017,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
         val base = when {
             tool != null -> boneStill(u.doc, tool.elementId, tool.locked && tool.mode != BoneMode.ANIMATE, st.boneShowScene, st.boneHideChildren)
+            mask != null -> maskSolo(u.doc, mask)
             nodeSolo(u.doc, u.nodeFocus) != null -> nodeSolo(u.doc, u.nodeFocus)!!
             u.focusMode && sel != null -> u.doc.copy(solo = focusShown(u))
             else -> u.doc

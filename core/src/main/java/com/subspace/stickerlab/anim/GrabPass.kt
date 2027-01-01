@@ -142,9 +142,10 @@ fun Effects.drawGrabPass(m: com.subspace.stickerlab.data.Effect, ctx: EffectCont
 /** The Mask effect ([com.subspace.stickerlab.data.Masks]): its Node effect; the element stays as it is while there is nothing to cut it to. */
 fun Effects.drawMask(m: com.subspace.stickerlab.data.Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val masks = com.subspace.stickerlab.data.Masks
-    val there = if (m.i(masks.SOURCE) == masks.FROM_SHAPE || m.i(masks.SOURCE) == masks.FROM_TRAIL) true
+    val there = if (m.i(masks.SOURCE) == masks.FROM_SHAPE || m.i(masks.SOURCE) == masks.FROM_TRAIL || m.i(masks.SOURCE) == masks.FROM_SELF) true
     else if (m.i(masks.SOURCE) == masks.FROM_EFFECT) m.graph != null
     else if (m.i(masks.SOURCE) == masks.FROM_BUFFER) m.text.isNotEmpty() && Buffers.reading.get() != null
     else masks.ref(m).let { it.isNotEmpty() && GrabPass.current.get()?.has(it, ctx.seed) == true }
-    return if (there) drawNodeFx(masks.nodes(m), ctx, c) else Effects.Out.NONE
+    // (one there is nothing for cuts nothing: shown by itself it is all white)
+    return if (there) drawNodeFx(masks.nodes(m), ctx, c) else masks.whole(m)?.let { drawNodeFx(masks.nodes(it), ctx, c) } ?: Effects.Out.NONE
 }

@@ -423,12 +423,15 @@ fun <T> ColumnGrid(items: List<T>, columns: Int, spacing: Dp? = null, cell: @Com
             val placed = ms.map { it.layoutId as Int to it.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)) }
             seen.gap = g
             // (nothing seen yet: a square and a line of text)
-            seen.guess = (c.maxWidth - g * (n - 1)) / n + 20.dp.roundToPx()
+            seen.guess = (c.maxWidth - g * (n - 1)) / n + 15.dp.roundToPx()
             placed.forEach { (r, p) -> seen.of[r] = p.height }
             layout(c.maxWidth, seen.top(rows).let { if (rows > 0) it - g else 0 }) { placed.forEach { (r, p) -> p.place(0, seen.top(r)) } }
         }
     }
 }
+
+/** How large the writing on the tiles is, of what it would be on its own: the pictures say most. */
+internal const val TILE_NAME = 0.7f
 
 /** How far beyond the screen rows are made (shares of its height). The menus are on its lower part: there is room above anyway. */
 private const val ROOM_ABOVE = 0.1f
@@ -512,7 +515,7 @@ fun PickerTile(
             image()
             // (white on black, whatever the theme: it is on the picture)
             if (!tiny && if (named) compact else preview) Text(
-                label, fontSize = if (dense) 8.sp else 10.sp, lineHeight = if (dense) 9.sp else 11.sp, maxLines = 2, textAlign = TextAlign.Center,
+                label, fontSize = (if (dense) 8.sp else 10.sp) * TILE_NAME, lineHeight = (if (dense) 9.sp else 11.sp) * TILE_NAME, maxLines = 2, textAlign = TextAlign.Center,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = if (dim) 0.6f else 1f),
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.85f)))
@@ -524,20 +527,20 @@ fun PickerTile(
             ) { Icon(Icons.Filled.Star, "Favorite", Modifier.size(if (tiny) 7.dp else if (dense) 9.dp else 12.dp), tint = FavoriteGold) }
             // (small tiles have no room for it beside "preview")
             if (count > 0 && !tiny && !(dense && preview)) Text(
-                "$count", fontSize = if (dense) 8.sp else 10.sp, lineHeight = if (dense) 9.sp else 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, textAlign = TextAlign.Center,
+                "$count", fontSize = (if (dense) 8.sp else 10.sp) * TILE_NAME, lineHeight = (if (dense) 9.sp else 11.sp) * TILE_NAME, fontWeight = FontWeight.SemiBold, color = Color.White, textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.TopStart).padding(2.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape)
                     .widthIn(min = if (dense) 12.dp else 16.dp).padding(horizontal = 3.dp, vertical = if (dense) 1.dp else 2.dp)
                     .semantics { contentDescription = if (count == 1) "1 variant" else "$count variants" },
             )
             // (tiny: its orange edge says it)
             if (preview && !tiny) Text(
-                "preview", fontSize = if (dense) 7.sp else 10.sp, lineHeight = if (dense) 8.sp else 11.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.Medium, color = PreviewOrange,
+                "preview", fontSize = (if (dense) 7.sp else 10.sp) * TILE_NAME, lineHeight = (if (dense) 8.sp else 11.sp) * TILE_NAME, maxLines = 1, softWrap = false, fontWeight = FontWeight.Medium, color = PreviewOrange,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp)
                     .background(Color.Black.copy(alpha = 0.2f), RectangleShape).padding(horizontal = if (dense) 1.dp else 4.dp, vertical = 1.dp),
             )
         }
         if (!compact && named && !tiny) Text(
-            label, fontSize = if (dense) 8.sp else 11.sp, lineHeight = if (dense) 9.sp else 12.sp, maxLines = 2, textAlign = TextAlign.Center,
+            label, fontSize = (if (dense) 8.sp else 11.sp) * TILE_NAME, lineHeight = (if (dense) 9.sp else 12.sp) * TILE_NAME, maxLines = 2, textAlign = TextAlign.Center,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(top = 3.dp),
         )

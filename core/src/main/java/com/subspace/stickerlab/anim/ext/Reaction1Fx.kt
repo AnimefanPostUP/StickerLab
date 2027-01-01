@@ -73,9 +73,9 @@ private fun rx1Smoother(v: Float): Float { val k = v.coerceIn(0f, 1f); return k 
 fun Gx.rx1Falling(): FloatArray {
     val v = FloatArray(12)
     val q = fr(n * t + 0.05f); val f = cl((q - 0.1f) / 0.9f); val e = f * f
-    val s = 1f - 0.3f * amt * e
+    val s = max(0.08f, 1f - 0.3f * amt * e * p("shrink"))
     val an = rx1Rad(p("angle")); val ca = cos(an); val sa = sin(an)
-    val wx = amt * 0.25f * rad * e * sin(PIF * 3f * f); val wy = -amt * 1.4f * rad * e
+    val wx = amt * 0.25f * rad * e * sin(PIF * 3f * f) * p("sway"); val wy = -amt * 1.4f * rad * e
     rx1Pose(v, cx, cy, s, s, TAU * p("spin") * e, 0f, wx * ca - wy * sa, wx * sa + wy * ca)
     v[6] = amt * 0.12f * u * e * p("smear"); v[8] = -sa; v[9] = ca
     v[7] = sm(0f, 0.04f, q) * (1f - sm(0.85f, 1f, q))
@@ -123,9 +123,9 @@ fun Gx.rx1Vertigo(): FloatArray {
 
 fun Gx.rx1Breath(): FloatArray {
     val v = FloatArray(12); val q = fr(n * t)
-    val f = sm(0f, 0.3f, q) - sm(0.5f, 0.8f, q)
+    val tk = p("time"); val f = sm(0f, tk, q) - sm(0.5f, 0.5f + tk, q)
     val dir = if (i("way") == 1) -1f else 1f
-    v[0] = 1f + amt * 0.07f * f * dir; v[1] = amt * 0.05f * f * dir * p("bend"); v[2] = 1f / (rad * rad); v[3] = amt * 0.03f * f
+    v[0] = 1f + amt * 0.07f * f * dir; v[1] = amt * 0.05f * f * dir * p("bend"); v[2] = 1f / (rad * rad); v[3] = amt * 0.03f * f * p("light")
     return v
 }
 
@@ -162,10 +162,10 @@ fun Gx.rx1Forward(): FloatArray {
 }
 
 fun Gx.rx1JumpCut(): FloatArray {
-    val v = FloatArray(12); val k = step(2 * n); val j = k / 2
-    if (k % 2 == 1) {
-        val z = 1f + 0.3f * amt * (0.6f + 0.4f * hash(j, 3)); val s = if (i("way") == 1) 1f / z else z
-        rx1Pose(v, cx, cy, s, s, rx1Rad(p("tilt")) * (if (j % 2 == 0) 1f else -1f), 0f, (hash(j, 1) * 2f - 1f) * amt * 0.12f * rad, (hash(j, 2) * 2f - 1f) * amt * 0.1f * rad)
+    val v = FloatArray(12); val j = step(n); val off = p("off")
+    if (fr(n * t) >= 1f - p("share") - 1e-4f) {
+        val z = 1f + 0.3f * p("close") * amt * (0.6f + 0.4f * hash(j, 3)); val s = if (i("way") == 1) 1f / z else z
+        rx1Pose(v, cx, cy, s, s, rx1Rad(p("tilt")) * (if (j % 2 == 0) 1f else -1f), 0f, (hash(j, 1) * 2f - 1f) * amt * 0.12f * rad * off, (hash(j, 2) * 2f - 1f) * amt * 0.1f * rad * off)
     } else rx1Pose(v, cx, cy, 1f, 1f)
     return v
 }
@@ -353,7 +353,7 @@ fun GenReg.reaction1Fx() {
     // ---- camera ----
     fx(
         EffectType.FALLING_CAM, "Falling cam", K, "The camera drops: the view tumbles away faster and faster, smearing as it goes, then starts over.",
-        listOf(amount(def = 0.6f), speed("Falls / loop", 1, 4, 1), f("spin", "Tumble (turns)", 0f, 2f, 0.5f), ang("angle", "Direction", 0f), of("smear", "Smear")),
+        listOf(amount(def = 0.6f), speed("Falls / loop", 1, 4, 1), f("spin", "Tumble (turns)", 0f, 2f, 0.5f), ang("angle", "Direction", 0f), of("smear", "Smear"), f("shrink", "Gets smaller (− = bigger)", -3f, 3f, 1f, TrackHint.PLAIN, "×%.2f"), of("sway", "Sways", 4f)),
         warp {
             val v = rx1Falling(); val m = Rx1M(v); val bl = v[6]; val al = v[7]; val bx = v[8]; val by = v[9]
             WarpFn { x, y, o ->
@@ -425,7 +425,7 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         EffectType.LENS_BREATHING, "Lens breathing", K, "As the focus is pulled the picture grows a little and bends at the edges, holds, and settles back.",
-        listOf(amount(def = 0.5f), speed("Focus pulls", 1, 4, 1), ch("way", "Picture", 0, "Grows", "Shrinks"), of("bend", "Edge bend", 6f)),
+        listOf(amount(def = 0.5f), speed("Focus pulls", 1, 4, 1), ch("way", "Picture", 0, "Grows", "Shrinks"), of("bend", "Edge bend", 6f), f("time", "Pull takes", 0.04f, 0.5f, 0.3f, TrackHint.WIDTH), f("light", "Brighter with it", -6f, 6f, 1f, TrackHint.EXPOSURE, "×%.1f")),
         warp {
             val v = rx1Breath(); val s = v[0]; val br = v[1]; val ir = v[2]; val l = v[3]
             WarpFn { x, y, o ->
@@ -506,7 +506,7 @@ fun GenReg.reaction1Fx() {
     )
     fx(
         EffectType.JUMP_CUT_PAIR, "Jump cut pair", K, "Cuts back and forth between two framings: the normal one and a closer one a little off to the side.",
-        listOf(amount(def = 0.5f), speed("Cut pairs", 1, 6, 2), ch("way", "Cuts to", 0, "Closer", "Wider"), f("tilt", "Tilt", 0f, 45f, 0f, TrackHint.ANGLE, "%.0f°"), seed()),
+        listOf(amount(def = 0.5f), speed("Cut pairs", 1, 6, 2), ch("way", "Cuts to", 0, "Closer", "Wider"), f("tilt", "Tilt", 0f, 45f, 0f, TrackHint.ANGLE, "%.0f°"), seed(), of("close", "How close", 4f), of("off", "Off to the side", 5f), f("share", "Second one lasts", 0.1f, 0.9f, 0.5f, TrackHint.WIDTH)),
         warp { rx1PoseFn(rx1JumpCut()) },
         anchor = "Center", clip = false,
     )

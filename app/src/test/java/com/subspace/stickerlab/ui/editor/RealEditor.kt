@@ -29,6 +29,7 @@ import java.time.Duration
 abstract class RealEditor {
     protected lateinit var root: View
     protected lateinit var prefs: AppPrefs
+    internal lateinit var editor: EditorViewModel
     protected val sheet by lazy { android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888) }
 
     protected fun idle(n: Int = 25) = repeat(n) { Thread.sleep(10); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32)) }
@@ -65,9 +66,10 @@ abstract class RealEditor {
         val views = g.javaClass.getDeclaredField("mViews").apply { isAccessible = true }.get(g) as List<View>
         try { root = views.last(); return f() } finally { root = main }
     }
-    protected fun drag(x: Float, y: Float, dx: Float, dy: Float) {
+    /** [rest]: so long the finger lies still before it moves; [step]: ms from one of its 20 places to the next. */
+    protected fun drag(x: Float, y: Float, dx: Float, dy: Float, rest: Long = 0, step: Long = 16) {
         val t = SystemClock.uptimeMillis()
-        fun send(a: Int, k: Int) { val e = MotionEvent.obtain(t, t + k * 16L, a, x + dx * k / 20, y + dy * k / 20, 0); root.dispatchTouchEvent(e); e.recycle(); idle(1) }
+        fun send(a: Int, k: Int) { val e = MotionEvent.obtain(t, t + k * step + if (k > 0) rest else 0, a, x + dx * k / 20, y + dy * k / 20, 0); root.dispatchTouchEvent(e); e.recycle(); idle(1) }
         send(MotionEvent.ACTION_DOWN, 0)
         // (no way = a tap, short of a long press)
         if (dx != 0f || dy != 0f) for (k in 1..20) send(MotionEvent.ACTION_MOVE, k)
@@ -95,6 +97,7 @@ abstract class RealEditor {
         val night = a.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
         a.setContent { if (night) com.subspace.stickerlab.ui.theme.StickerTheme { EditorScreen(id, {}) } else EditorScreen(id, {}) }
         idle(60); root = a.window.decorView
+        editor = a.viewModelStore.let { v -> v.keys().firstNotNullOf { v[it] as? EditorViewModel } }
         find("Effects").boundsInRoot.center.let { drag(it.x, it.y, 0f, 0f) }
     }
 

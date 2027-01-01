@@ -77,6 +77,7 @@ object SharedEffects {
             space = if (a.space != b.space) b.space else to.space, timing = if (a.timing != b.timing) b.timing else to.timing,
             offset = if (a.offset != b.offset) b.offset else to.offset, gradientVar = if (a.gradientVar != b.gradientVar) b.gradientVar else to.gradientVar,
             cutElement = if (a.cutElement != b.cutElement) b.cutElement else to.cutElement, screen = if (a.screen != b.screen) b.screen else to.screen,
+            maskElement = if (a.maskElement != b.maskElement) b.maskElement else to.maskElement, maskText = if (a.maskText != b.maskText) b.maskText else to.maskText,
             repeat = if (a.repeat != b.repeat) b.repeat else to.repeat,
             // (the nodes and the code only where they were the same)
             graph = if (a.graph != b.graph && to.graph == a.graph) b.graph else to.graph, shader = if (a.shader != b.shader && to.shader == a.shader) b.shader else to.shader,

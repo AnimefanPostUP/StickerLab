@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.ui.unit.sp
 import com.subspace.stickerlab.data.Curves
 import com.subspace.stickerlab.data.Gradients
@@ -66,7 +68,7 @@ private fun gradientBrush(stops: List<Gradients.Stop>): Brush {
 }
 
 /**
- * The color stops of a Gradient effect (see [GradientStopsEditor]); the stop colors open the color
+ * The color stops of a Gradient or a Wave gradient (see [GradientStopsEditor]); the stop colors open the color
  * picker on the effect's own color values.
  */
 @Composable
@@ -74,8 +76,8 @@ fun GradientEditor(m: Effect, elId: String, set: (Effect, Boolean) -> Unit, comm
     val cur by rememberUpdatedState(m)
     GradientStopsEditor(
         m.id, Gradients.stops(m), { st, live -> set(Gradients.withStops(cur, st), live) }, commit,
-        colorPath = { i -> Props.modColor(elId, m.id, "c$i") }, title = { i -> "${m.title}: stop ${i + 1}" }, onColor = onColor,
-        placePath = { i -> Props.modParam(elId, m.id, "s$i") },
+        colorPath = { i -> Props.modColor(elId, m.id, Gradients.colorKey(m, i)) }, title = { i -> "${m.title}: stop ${i + 1}" }, onColor = onColor,
+        placePath = { i -> Props.modParam(elId, m.id, Gradients.placeKey(m, i)) },
     )
 }
 
@@ -100,7 +102,9 @@ fun GradientStopsEditor(
     var sel by rememberSaveable(key) { mutableIntStateOf(0) }
     if (sel >= stops.size) sel = stops.size - 1
     val cur by rememberUpdatedState(stops)
+    // (how near a finger has to be, and how wide the grip is drawn)
     val handleR = with(LocalDensity.current) { 9.dp.toPx() }
+    val gripR = with(LocalDensity.current) { 5.5.dp.toPx() }
     val outline = MaterialTheme.colorScheme.outline
     val accent = MaterialTheme.colorScheme.primary
     fun with(st: List<Gradients.Stop>) = st.take(Gradients.MAX_STOPS)
@@ -159,17 +163,17 @@ fun GradientStopsEditor(
                 stops.forEachIndexed { i, s ->
                     val x = s.pos * size.width
                     // a tall handle: a stem from the bar down to a long grip with the stop's color
-                    val top = barH + 7.dp.toPx()
+                    val top = barH + 4.dp.toPx()
                     val tall = size.height - top - 1.dp.toPx()
                     val color = if (i == sel) accent else Color.White
-                    drawLine(color, Offset(x, barH - 5.dp.toPx()), Offset(x, top), 3.dp.toPx())
-                    drawRoundRect(color, Offset(x - handleR, top), Size(handleR * 2, tall), androidx.compose.ui.geometry.CornerRadius(handleR))
-                    drawRoundRect(Color(s.color).copy(alpha = 1f), Offset(x - handleR * 0.68f, top + handleR * 0.32f), Size(handleR * 1.36f, tall - handleR * 0.64f), androidx.compose.ui.geometry.CornerRadius(handleR * 0.68f))
+                    drawLine(color, Offset(x, barH - 4.dp.toPx()), Offset(x, top), 2.dp.toPx())
+                    drawRoundRect(color, Offset(x - gripR, top), Size(gripR * 2, tall), androidx.compose.ui.geometry.CornerRadius(gripR))
+                    drawRoundRect(Color(s.color).copy(alpha = 1f), Offset(x - gripR * 0.68f, top + gripR * 0.32f), Size(gripR * 1.36f, tall - gripR * 0.64f), androidx.compose.ui.geometry.CornerRadius(gripR * 0.68f))
                 }
             }
         }
         val s = stops.getOrNull(sel)
-        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             if (s != null) {
                 Box(
                     Modifier.size(30.dp).clip(CircleShape).checker(s.color).background(Color(s.color)).border(2.dp, accent, CircleShape)
@@ -177,9 +181,13 @@ fun GradientStopsEditor(
                 )
                 Text("Stop ${sel + 1} · ${Math.round(s.pos * 100)} %", fontSize = 12.sp)
                 // copy / paste / link / global value for the stop's color and place
-                com.subspace.stickerlab.ui.common.LocalPropHost.current?.let { host ->
-                    MiniButton(Icons.Filled.Palette, "Stop color: copy, link or pin") { host.open(colorPath(sel)) }
-                    if (placePath != null) MiniButton(Icons.Filled.MoreVert, "Stop place: copy, link or pin") { host.open(placePath(sel)) }
+                if (com.subspace.stickerlab.ui.common.LocalPropHost.current != null) {
+                    @Composable
+                    fun more(icon: androidx.compose.ui.graphics.vector.ImageVector, says: String, path: String) = Box(Modifier.size(30.dp).clip(CircleShape).propTap(path), contentAlignment = Alignment.Center) {
+                        Icon(icon, says, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    more(Icons.Filled.Palette, "Stop color: copy, link or pin", colorPath(sel))
+                    if (placePath != null) more(Icons.Filled.MoreVert, "Stop place: copy, link or pin", placePath(sel))
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -231,8 +239,8 @@ fun GradientStopsEditor(
 }
 
 /** The stop editor's gradient bar, and its whole height with the handles below. */
-private val GRADIENT_BAR = 31.dp
-private val GRADIENT_H = 80.dp
+private val GRADIENT_BAR = 24.dp
+private val GRADIENT_H = GRADIENT_BAR + 23.dp
 
 /** A small strip of [stops] (lists, chips). */
 @Composable

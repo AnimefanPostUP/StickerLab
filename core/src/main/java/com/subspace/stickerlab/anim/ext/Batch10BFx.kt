@@ -405,7 +405,7 @@ internal fun GenReg.batch10BFx() {
         EffectType.BLUSH_STEAM, "Blushing steam", R,
         "Pink cheeks and little steam puffs rising.",
         listOf(amount(def = 0.9f), size("Cheek size", 0.5f), speed("Puffs / loop", 1, 4, 2), seed(),
-            f("height", "Cheek height", 0.2f, 0.9f, 0.63f, TrackHint.HEIGHT), f("spread", "Cheek distance", 0.3f, 1.8f, 1f, TrackHint.WIDTH), b("lines", "Blush lines", true), n("puffs", "Steam puffs", 0, 8, 4, TrackHint.PLAIN),
+            f("height", "Cheek height", 0.2f, 0.9f, 0.63f, TrackHint.HEIGHT).down(), f("spread", "Cheek distance", 0.3f, 1.8f, 1f, TrackHint.WIDTH), b("lines", "Blush lines", true), n("puffs", "Steam puffs", 0, 8, 4, TrackHint.PLAIN),
         ),
         draw { c, p ->
             if (amt <= 0f) return@draw false
@@ -515,7 +515,7 @@ internal fun GenReg.batch10BFx() {
         EffectType.JOY_TEARS, "Tears of joy spray", R,
         "Streams of tears shooting sideways.",
         listOf(amount(def = 0.9f), size("Reach", 0.5f), speed("Gushes / loop", 1, 4, 2), seed(),
-            f("height", "Eye height", 0.1f, 0.9f, 0.44f, TrackHint.HEIGHT), f("gap", "Eye distance", 0f, 0.5f, 0.2f, TrackHint.WIDTH), f("thick", "Stream width", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), n("drops", "Drops", 0, 16, 6, TrackHint.PLAIN),
+            f("height", "Eye height", 0.1f, 0.9f, 0.44f, TrackHint.HEIGHT).down(), f("gap", "Eye distance", 0f, 0.5f, 0.2f, TrackHint.WIDTH), f("thick", "Stream width", 0.4f, 3f, 1f, TrackHint.WIDTH, "×%.2f"), n("drops", "Drops", 0, 16, 6, TrackHint.PLAIN),
         ),
         draw { c, p ->
             if (amt <= 0f) return@draw false

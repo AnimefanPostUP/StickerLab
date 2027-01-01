@@ -205,13 +205,13 @@ object Drivers {
         // the same moment of the same document is asked for again and again (each render thread, the
         // blur and trail copies of every frame): one result, so what is kept per document instance
         // (layer keys, evaluations) is reused
-        if (!keep) return driven(doc, t)
+        if (!keep) return withBirths(doc, driven(doc, t))
         val k = t.toRawBits()
         synchronized(kept) {
             if (keptOf?.get() !== doc) { kept.clear(); keptOf = java.lang.ref.WeakReference(doc) }
             kept[k]?.let { return it }
         }
-        val out = driven(doc, t)
+        val out = withBirths(doc, driven(doc, t))
         synchronized(kept) {
             if (keptOf?.get() !== doc) return out
             return kept.getOrPut(k) { out }
@@ -227,6 +227,32 @@ object Drivers {
     }
     private var keptOf: java.lang.ref.WeakReference<AnimDoc>? = null
     private const val MAX_KEPT = 256
+
+    /** What counts at a particle's birth, over the loop, for the systems it changes in ([ParticleSpecs.BIRTH_KEYS]), for the document asked for last. */
+    private var births: Pair<java.lang.ref.WeakReference<AnimDoc>, Map<String, Map<String, Float>>>? = null
+
+    /**
+     * [now] = [doc] at a moment, its particle systems told how their count and lifetime run over the whole loop: a curve on them
+     * says how many are born and how long those live; the ones that fly already live on as they were born.
+     */
+    private fun withBirths(doc: AnimDoc, now: AnimDoc): AnimDoc {
+        fun atBirth(path: String) = path.substringAfterLast("/p/", "") in ParticleSpecs.BIRTH_KEYS
+        if (doc.drivers.none { it.on && atBirth(it.path) } && doc.links.none { it.enabled && atBirth(it.target) }) return now
+        val all = synchronized(this) { births?.takeIf { it.first.get() === doc }?.second } ?: run {
+            val n = ParticleSpecs.BIRTH_STEPS
+            val runs = HashMap<Pair<String, String>, FloatArray>()
+            for (k in 0 until n) for (el in driven(doc, k / n.toFloat()).elements) if (el.kind == ElementKind.PARTICLES) for (key in ParticleSpecs.BIRTH_KEYS) {
+                val v = if (key == "count" || key == "life") el.particle(key) else el.particles[key] ?: continue
+                runs.getOrPut(el.id to key) { FloatArray(n) }[k] = v
+            }
+            val out = HashMap<String, Map<String, Float>>()
+            for ((of, r) in runs) if (r.any { it != r[0] }) out[of.first] = out[of.first].orEmpty() + r.indices.associate { ParticleSpecs.birthKey(of.second, it) to r[it] }
+            out
+                .also { synchronized(this) { births = java.lang.ref.WeakReference(doc) to it } }
+        }
+        if (all.isEmpty()) return now
+        return now.copy(elements = now.elements.map { el -> all[el.id]?.let { el.copy(particles = el.particles + it) } ?: el })
+    }
 
     /** What a curve that is the value ([DriveMode.INPUT]) runs from and to: the range set for it, else its usual one. */
     fun ends(doc: AnimDoc, path: String, spec: ParamSpec? = Props.spec(doc, path)): Pair<Float, Float> =
