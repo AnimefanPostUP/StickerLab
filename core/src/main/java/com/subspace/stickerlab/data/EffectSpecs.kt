@@ -896,6 +896,9 @@ enum class EffectType {
     WAVE_GRADIENT, WAVE_GRADIENT_BG,
     // black and white in many ways (ext/BlackWhiteFx.kt)
     BLACK_WHITE,
+    // additional edge effects: contour-traced (ext/EdgeMoreFx.kt) and distance-field (ext/EdgePassFx.kt, GpuEdgePassPorts.kt)
+    EDGE_TRAIN, EDGE_LIGHTS, EDGE_RULER, EDGE_FILM, EDGE_THORNS, EDGE_PIANO, EDGE_GEMS, EDGE_FRINGE, EDGE_FLAMES, EDGE_DNA,
+    CHROME_RIM, SCALLOP_OUTLINE, BURN_RIM, HOLO_RIM, WAX_SEAL_RIM,
     ;
 
     /** Only for Text elements: drawn into the letters themselves, before the other effects ([EffectGroup.TEXT]). */

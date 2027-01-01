@@ -56,7 +56,7 @@ class EdgeLineTest {
     }
 
     @Test fun everyOneShowsAndEveryChoiceLooksDifferent() {
-        assertEquals(25, types.size)
+        assertEquals(35, types.size)
         val wrong = ArrayList<String>(); val bare = px(Effect.create(EffectType.EDGE_SHAPES).copy(on = false), 0.2f)
         for (t in types) {
             if (off(px(Effect.create(t), 0.2f), bare) < 1f) wrong += "$t shows nothing"
