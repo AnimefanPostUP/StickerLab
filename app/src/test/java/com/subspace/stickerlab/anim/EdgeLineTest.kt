@@ -56,7 +56,7 @@ class EdgeLineTest {
     }
 
     @Test fun everyOneShowsAndEveryChoiceLooksDifferent() {
-        assertEquals(35, types.size)
+        assertEquals(47, types.size)
         val wrong = ArrayList<String>(); val bare = px(Effect.create(EffectType.EDGE_SHAPES).copy(on = false), 0.2f)
         for (t in types) {
             if (off(px(Effect.create(t), 0.2f), bare) < 1f) wrong += "$t shows nothing"
@@ -99,7 +99,7 @@ class EdgeLineTest {
     }
 
     /** (new ones at every step anyway; one that starts over) */
-    private val JUMPS = setOf(EffectType.EDGE_ARCS, EffectType.EDGE_BURST, EffectType.EDGE_TICKS, EffectType.EDGE_HATCH, EffectType.EDGE_NUMBERS)
+    private val JUMPS = setOf(EffectType.EDGE_ARCS, EffectType.EDGE_BURST, EffectType.EDGE_TICKS, EffectType.EDGE_HATCH, EffectType.EDGE_NUMBERS, EffectType.EDGE_CHALK_DASH)
 
     @Test fun bordersFollowTheOutline() {
         val wrong = ArrayList<String>()

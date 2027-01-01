@@ -4,8 +4,7 @@ import com.subspace.stickerlab.anim.GpuPassesDist.DistPort
 import com.subspace.stickerlab.data.EffectType
 
 /**
- * Matching AGSL GPU shader ports for the 8 distance-field edge effects in `ext/EdgePassFx2.kt`
- * (NOT YET WIRED into GpuPasses.EXTRA_DIST).
+ * Matching AGSL GPU shader ports for the 8 distance-field edge effects in `ext/EdgePassFx2.kt`.
  */
 object GpuEdgePassPorts2 {
     val DIST: Map<EffectType, DistPort> = mapOf(
