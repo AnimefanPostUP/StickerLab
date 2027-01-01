@@ -1,13 +1,14 @@
 package com.subspace.stickerlab.anim
 
 import kotlin.math.PI
-import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
 
-private const val TAU = (PI * 2.0).toFloat()
+private const val TWO_PI = (PI * 2.0).toFloat()
 
 /** 100 additional looping sprite animations, focused on Fire, Smoke, Embers & Explosions. */
 internal object AnimSheetsMore {
@@ -38,7 +39,7 @@ internal object AnimSheetsMore {
             val lean = ((i % 3) - 1) * 0.22f
             val tall = 0.75f + (i % 4) * 0.12f
             add(AnimSheets.Def("Fire ${i}", FIRE, pixel = { x, y, p ->
-                val ph = p * TAU
+                val ph = p * TWO_PI
                 val ny = (y + 0.85f) / 1.7f // 0 at top, 1 at bottom
                 val wob = sin(y * freq - ph) * 0.14f + cos(y * (freq * 1.6f) + ph) * 0.07f
                 val cx = x - wob - lean * (1f - ny)
@@ -64,8 +65,8 @@ internal object AnimSheetsMore {
             val tint = smokeTints[(i - 1) % smokeTints.size]
             val lobes = 2 + (i % 4)
             val swirl = 0.15f + (i % 5) * 0.04f
-            add(AnimSheets.Def("Smoke ${i}", SMOKE, pixel = { x, y, p ->
-                val ph = p * TAU
+            add(AnimSheets.Def("Smoke $i", SMOKE, pixel = { x: Float, y: Float, p: Float ->
+                val ph = p * TWO_PI
                 val dy = y + 0.1f * sin(ph)
                 val dx = x + swirl * sin(y * 3f + ph)
                 val r2 = dx * dx + dy * dy
@@ -78,10 +79,10 @@ internal object AnimSheetsMore {
         // 20 Embers, Sparks & Explosion Bursts
         for (i in 1..20) {
             val rays = 6 + (i % 6) * 2
-            add(AnimSheets.Def("Ember Burst ${i}", SPARK, pixel = { x, y, p ->
-                val r = kotlin.math.hypot(x, y)
-                val ang = kotlin.math.atan2(y, x)
-                val wave = max(0f, cos(ang * rays + p * TAU))
+            add(AnimSheets.Def("Ember Burst $i", SPARK, pixel = { x: Float, y: Float, p: Float ->
+                val r = hypot(x, y)
+                val ang = atan2(y, x)
+                val wave = max(0f, cos(ang * rays + p * TWO_PI))
                 val ring = exp(-((r - p * 0.85f) * 7f).let { it * it })
                 val a = (ring * (0.4f + 0.6f * wave) * (1f - p * 0.5f)).coerceIn(0f, 1f)
                 rgba(1f, 0.65f + 0.35f * wave, 0.2f, a)

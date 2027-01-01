@@ -8,8 +8,6 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 
-private const val TAU = (PI * 2.0).toFloat()
-
 private data class ShakePose(val tx: Float, val ty: Float, val rot: Float, val zoom: Float = 1f)
 
 private fun GenReg.shakeFx(

@@ -14,8 +14,6 @@ import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-private const val TAU = (PI * 2.0).toFloat()
-
 private fun GenReg.lensWarp2(
     type: EffectType,
     label: String,

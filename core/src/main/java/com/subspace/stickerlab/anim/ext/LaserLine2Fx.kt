@@ -9,8 +9,6 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
-private const val TAU = (PI * 2.0).toFloat()
-
 internal fun GenReg.laserLine2Fx() {
     val B = EffectGroup.BACKGROUND
     fun lineFx(
@@ -24,10 +22,11 @@ internal fun GenReg.laserLine2Fx() {
         type, label, B, about,
         listOf(amount("Opacity", 0.85f), size("Density", 0.5f), speed("Speed / loop", -4, 4, 1)),
         draw { c, p ->
-            if (amt <= 0f) return@draw
+            if (amt <= 0f) return@draw false
             val sc = 0.35f + p("size") * 1.3f
             val ph = sp * t * TAU
             fn(c, p, amt, sc, ph, withA(col("color"), (amt * 255).toInt()), withA(col("color2"), (amt * 255).toInt()))
+            true
         },
         colors = listOf(col("color", "Line 1", c1), col("color2", "Line 2", c2)),
         clip = false,
