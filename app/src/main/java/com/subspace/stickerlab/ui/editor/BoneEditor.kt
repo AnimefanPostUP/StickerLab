@@ -14,7 +14,7 @@ import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Grid4x4
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.background
@@ -482,8 +482,8 @@ private fun BoneToolBar(tool: BoneTool, vm: EditorViewModel) {
 }
 
 private fun modeIcon(m: BoneMode): ImageVector = when (m) {
-    BoneMode.BONES -> Icons.Filled.AccountTree; BoneMode.CUT -> Icons.Filled.Cable
-    BoneMode.BRUSH -> Icons.Filled.Brush; BoneMode.WIRE -> Icons.Filled.Tune
+    BoneMode.BONES -> Icons.Filled.AccountTree; BoneMode.CUT -> Icons.Filled.Timeline
+    BoneMode.BRUSH -> Icons.Filled.Brush; BoneMode.WIRE -> Icons.Filled.Cable
     BoneMode.WEIGHT -> Icons.Filled.Gradient; BoneMode.ANIMATE -> Icons.Filled.Animation
     BoneMode.PARTS -> Icons.Filled.Gesture; BoneMode.SPLIT -> Icons.Filled.ContentCut
     BoneMode.GRID -> Icons.Filled.Grid4x4
@@ -520,6 +520,13 @@ private fun BoneRail(
             when (tool.mode) {
                 BoneMode.BONES -> if (tool.multi) WireTools(tool, boneSystem, vm) else {
                     BonesTools(tool, trashHot, vm, onJointDrag, onJointDrop, onJointTap, onTrashRect)
+                    val isMain = tool.joint != null && boneSystem.joints.firstOrNull()?.id == tool.joint
+                    RailChoice(
+                        if (isMain) "Main" else "Set main",
+                        Icons.Filled.GpsFixed,
+                        isMain,
+                        says = "Set selected joint as the main bone",
+                    ) { if (tool.joint != null && !isMain) vm.setMainJoint(tool.joint!!) }
                     RailGroup("Pull on the picture") {
                         RailChoice("Show pull", Icons.Filled.Gradient, tool.showPull) { onTool { it.copy(showPull = !it.showPull) } }
                         GapsChoice(el, vm)
@@ -558,10 +565,11 @@ private fun BoneRail(
             // what they set (and what the names mean); an area has two sets of them
             if (tool.mode == BoneMode.PARTS) Row(Modifier.fillMaxWidth()) {
                 val c = MaterialTheme.colorScheme
-                listOf("Shape", "Motion").forEachIndexed { i, label ->
-                    val on = tool.areaMotion == (i == 1)
+                val tabs = if (com.subspace.stickerlab.anim.GridPhysics.on(el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.EffectType.BEND })) listOf("Shape", "Bone", "Grid") else listOf("Shape", "Bone")
+                tabs.forEachIndexed { i, label ->
+                    val on = tool.areaTab.coerceAtMost(tabs.lastIndex) == i
                     Box(
-                        Modifier.weight(1f).height(26.dp).navTab(on, i == 0, c.outlineVariant, c.primary).clickable { vm.setBoneTool { it.copy(areaMotion = i == 1) } },
+                        Modifier.weight(1f).height(26.dp).navTab(on, i == 0, c.outlineVariant, c.primary).clickable { vm.setBoneTool { it.copy(areaTab = i) } },
                         contentAlignment = Alignment.Center,
                     ) { Text(label, fontSize = 10.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) c.primary else c.onSurfaceVariant) }
                 }
@@ -773,21 +781,26 @@ private fun sliderSet(tool: BoneTool, boneSystem: BoneSystem, limit: Float?, vm:
             fun slider(label: String, pic: SliderPic, get: (com.subspace.stickerlab.data.StiffPart) -> Float, range: ClosedFloatingPointRange<Float>, color: Color, text: (Float) -> String, none: Float, back: Float, shows: NetPart? = null, set: (com.subspace.stickerlab.data.StiffPart, Float) -> com.subspace.stickerlab.data.StiffPart) =
                 RailSlider(label, get(at), range, color, { n -> vm.bonePart { p -> set(p, n) } }, vm::commit, text, pic, rest.map(get), shows = shows).switched(at.id, none, back)
             val shift = { v: Float -> "%+.2f".format(v) }
-            if (tool.areaMotion) listOfNotNull(
-                slider("Floppy", SliderPic.FLOPPY, { it.floppy }, 0f..2f, accent, { "%.2f".format(it) }, 1f, 1.5f) { p, v -> p.copy(floppy = v) },
-                slider("Stiff", SliderPic.STIFF, { it.stiff }, -0.5f..0.5f, channelColor(BrushChannel.STIFFNESS), shift, 0f, 0.25f) { p, v -> p.copy(stiff = v) },
-                slider("Spring", SliderPic.SPRING, { it.spring }, -0.5f..0.5f, channelColor(BrushChannel.SPRING), shift, 0f, 0.25f) { p, v -> p.copy(spring = v) },
-                slider("Limit", SliderPic.LIMIT, { it.turn }, 0.05f..1f, channelColor(BrushChannel.LIMIT), ::pct, 1f, 0.5f) { p, v -> p.copy(turn = v) },
-                if (grid) slider("Solid", SliderPic.NET, { it.hold }, -0.5f..0.5f, NET_BLUE, shift, 0f, 0.25f, NetPart.SOLID) { p, v -> p.copy(hold = v) } else null,
-                if (grid) slider("Jiggle", SliderPic.JIGGLE, { it.jiggle }, 0f..1f, SKIN_PINK, ::pct, 0f, 0.6f, NetPart.SQUISH) { p, v -> p.copy(jiggle = v) } else null,
-            ) else listOfNotNull(
-                slider("Rigid", SliderPic.RIGID, { it.amount }, 0f..1f, channelColor(BrushChannel.STIFFNESS), ::pct, 0f, 1f) { p, v -> p.copy(amount = v) },
-                slider("Blend", SliderPic.BLEND, { it.blend }, 0f..1f, accent, ::pct, 0f, com.subspace.stickerlab.data.StiffPart.BLEND) { p, v -> p.copy(blend = v) },
-                slider("Edge", SliderPic.SKIN, { it.skin }, 0f..1f, SKIN_PINK, ::pct, 0f, 0.5f, NetPart.EDGE) { p, v -> p.copy(skin = v) },
-                // (painted weights have no Smooth skin; off: the effect's)
-                if (boneSystem.weightsOn) null else slider("Smooth", SliderPic.SMOOTH, { it.smooth ?: bendSmooth }, 0f..1f, channelColor(BrushChannel.STRETCH), ::pct, 0f, 0.5f) { p, v -> p.copy(smooth = v) }
-                    .with(on = at.smooth != null, idle = at.smooth == null, onToggle = { vm.bonePart(live = false) { p -> p.copy(smooth = if (at.smooth != null) null else bendSmooth) } }),
-            )
+            when (if (grid) tool.areaTab else tool.areaTab.coerceAtMost(1)) {
+                1 -> listOf(
+                    slider("Floppy", SliderPic.FLOPPY, { it.floppy }, 0f..2f, accent, { "%.2f".format(it) }, 1f, 1.5f) { p, v -> p.copy(floppy = v) },
+                    slider("Stiff", SliderPic.STIFF, { it.stiff }, -0.5f..0.5f, channelColor(BrushChannel.STIFFNESS), shift, 0f, 0.25f) { p, v -> p.copy(stiff = v) },
+                    slider("Spring", SliderPic.SPRING, { it.spring }, -0.5f..0.5f, channelColor(BrushChannel.SPRING), shift, 0f, 0.25f) { p, v -> p.copy(spring = v) },
+                    slider("Limit", SliderPic.LIMIT, { it.turn }, 0.05f..1f, channelColor(BrushChannel.LIMIT), ::pct, 1f, 0.5f) { p, v -> p.copy(turn = v) },
+                )
+                2 -> listOf(
+                    slider("Edge", SliderPic.SKIN, { it.skin }, 0f..1f, SKIN_PINK, ::pct, 0f, 0.5f, NetPart.EDGE) { p, v -> p.copy(skin = v) },
+                    slider("Solid", SliderPic.NET, { it.hold }, -0.5f..0.5f, NET_BLUE, shift, 0f, 0.25f, NetPart.SOLID) { p, v -> p.copy(hold = v) },
+                    slider("Jiggle", SliderPic.JIGGLE, { it.jiggle }, 0f..1f, SKIN_PINK, ::pct, 0f, 0.6f, NetPart.SQUISH) { p, v -> p.copy(jiggle = v) },
+                )
+                else -> listOfNotNull(
+                    slider("Rigid", SliderPic.RIGID, { it.amount }, 0f..1f, channelColor(BrushChannel.STIFFNESS), ::pct, 0f, 1f) { p, v -> p.copy(amount = v) },
+                    slider("Blend", SliderPic.BLEND, { it.blend }, 0f..1f, accent, ::pct, 0f, com.subspace.stickerlab.data.StiffPart.BLEND) { p, v -> p.copy(blend = v) },
+                    // (painted weights have no Smooth skin; off: the effect's)
+                    if (boneSystem.weightsOn) null else slider("Smooth", SliderPic.SMOOTH, { it.smooth ?: bendSmooth }, 0f..1f, channelColor(BrushChannel.STRETCH), ::pct, 0f, 0.5f) { p, v -> p.copy(smooth = v) }
+                        .with(on = at.smooth != null, idle = at.smooth == null, onToggle = { vm.bonePart(live = false) { p -> p.copy(smooth = if (at.smooth != null) null else bendSmooth) } }),
+                )
+            }
         }
         BoneMode.GRID -> if (bend == null) emptyList() else {
             fun slider(label: String, key: String, pic: SliderPic, color: Color, back: Float, shows: NetPart) =
@@ -874,12 +887,12 @@ private fun RailChoice(
     // [color]: picked = filled with it, else a light tint of it
     val bg = when {
         color != null -> if (selected) color else color.copy(alpha = 0.2f)
-        selected -> MaterialTheme.colorScheme.secondary
+        selected -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val fg = when {
         color != null && selected -> if (color.luminance() > 0.45f) Color.Black else Color.White
-        selected -> MaterialTheme.colorScheme.onSecondary
+        selected -> MaterialTheme.colorScheme.onPrimary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val click by rememberUpdatedState(onClick)
@@ -892,13 +905,22 @@ private fun RailChoice(
         onPress -> Modifier.pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false); click() } }
         else -> Modifier.clickable(onClick = onClick)
     }
-    Row(
+    Box(
         modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(15.dp)).background(bg).then(touch)
-            .holdHint(onLongClick != null && holdMark, inset = 5.dp).padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+            .holdHint(onLongClick != null && holdMark, inset = 5.dp),
     ) {
-        if (icon != null) { Icon(icon, says, Modifier.size(14.dp), tint = fg); Spacer(Modifier.width(4.dp)) }
-        Text(label, fontSize = 10.sp, color = fg, maxLines = 1)
+        Box(
+            Modifier.align(Alignment.TopCenter).width(18.dp).height(3.dp)
+                .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                .background(if (selected) Color(0xFF4CAF50) else Color(0xFF5A5E6B).copy(alpha = 0.6f)),
+        )
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            if (icon != null) { Icon(icon, says, Modifier.size(14.dp), tint = fg); Spacer(Modifier.width(4.dp)) }
+            Text(label, fontSize = 10.sp, color = fg, maxLines = 1)
+        }
     }
 }
 
@@ -928,20 +950,24 @@ private fun RailLine(label: String, value: Int, range: IntRange, onChange: (Int)
     }
 }
 
-/** Two or more small choices side by side (rows of two). */
+/** Two or more small choices as one joined bar (rows of two), the picked one in the app's blue. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OpRow(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp), maxItemsInEachRow = 2) {
-        labels.forEachIndexed { i, l ->
-            val sel = i == selected
-            Box(
-                Modifier.weight(1f).height(28.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (sel) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { onSelect(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(l, fontSize = 10.sp, color = if (sel) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    val c = MaterialTheme.colorScheme
+    val rows = labels.withIndex().chunked(2)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surfaceVariant).border(1.dp, c.outlineVariant, RoundedCornerShape(14.dp))) {
+        rows.forEachIndexed { r, row ->
+            if (r > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.outlineVariant))
+            Row(Modifier.fillMaxWidth()) {
+                row.forEachIndexed { k, (i, l) ->
+                    val sel = i == selected
+                    if (k > 0) Box(Modifier.width(1.dp).height(28.dp).background(c.outlineVariant))
+                    Box(
+                        Modifier.weight(1f).height(28.dp).background(if (sel) c.primary else Color.Transparent).clickable { onSelect(i) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(l, fontSize = 10.sp, color = if (sel) c.onPrimary else c.onSurfaceVariant, maxLines = 1) }
+                }
             }
         }
     }
@@ -1043,7 +1069,7 @@ private fun PartTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
         }
     }
     // (which sliders are below, its shape and hold or how it moves: the tabs above them)
-    if (tool.areaMotion && (el.boneSystem.parts.firstOrNull { it.id == tool.part } ?: tool.nextPart).let { it.moves || it.hold != 0f || it.jiggle > 0f })
+    if (tool.areaTab > 0 && (el.boneSystem.parts.firstOrNull { it.id == tool.part } ?: tool.nextPart).let { it.moves || it.hold != 0f || it.jiggle > 0f })
         RailChoice("Reset", null, false, says = "Reset the area's motion") { vm.bonePart(live = false) { it.still() } }
     GapsChoice(el, vm)
     if (tool.multi && el.boneSystem.parts.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1168,9 +1194,11 @@ private fun DrawChoice(picked: AreaDraw, says: String, onPick: (AreaDraw) -> Uni
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(scheme.surfaceVariant)) {
         AreaDraw.entries.forEach { d ->
             val on = picked == d
-            val fg = if (on) scheme.onSecondary else scheme.onSurfaceVariant
+            // (New in the app's blue, Add green, Remove red)
+            val tone = when (d) { AreaDraw.NEW -> scheme.primary; AreaDraw.ADD -> PLUS_GREEN; AreaDraw.REMOVE -> MINUS_RED }
+            val fg = if (on) Color.White else tone
             Column(
-                Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp)).background(if (on) scheme.secondary else Color.Transparent).clickable { onPick(d) },
+                Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp)).background(if (on) tone else tone.copy(alpha = 0.12f)).clickable { onPick(d) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
                 Icon(
@@ -1187,10 +1215,10 @@ private fun DrawChoice(picked: AreaDraw, says: String, onPick: (AreaDraw) -> Uni
 @Composable
 private fun RowScope.GroupTool(label: String, icon: ImageVector, says: String, on: Boolean = false, enabled: Boolean = true, round: Boolean = false, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val fg = (if (on) scheme.onSecondary else scheme.onSurfaceVariant).copy(alpha = if (enabled) 1f else 0.38f)
+    val fg = (if (on) scheme.onPrimary else scheme.onSurfaceVariant).copy(alpha = if (enabled) 1f else 0.38f)
     Column(
         (if (round) Modifier.size(38.dp).clip(CircleShape) else Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(8.dp)))
-            .background(if (on) scheme.secondary else scheme.surfaceVariant).clickable(enabled, onClick = onClick),
+            .background(if (on) scheme.primary else scheme.surfaceVariant).clickable(enabled, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, says, Modifier.size(if (round) 15.dp else 18.dp), tint = fg)

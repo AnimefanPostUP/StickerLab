@@ -8,6 +8,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -149,7 +156,9 @@ fun ParamControl(
             icon = icon, track = track ?: trackOf(spec.track), propPath = path, whole = spec.kind == ParamKind.INT, tint = tint, ownRange = ownRange,
         ) }
         ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f, propPath = path) { v -> onChange(if (v) 1f else 0f); onCommit() }
-        ParamKind.CHOICE -> if (com.subspace.stickerlab.ui.common.LocalBubbles.current) {
+        ParamKind.CHOICE -> if (spec.key == "palette" && spec.options.size == com.subspace.stickerlab.anim.RetroPalettes.colors.size + 1) {
+            PaletteGrid(spec, value, path, onChange, onCommit)
+        } else if (com.subspace.stickerlab.ui.common.LocalBubbles.current) {
             SideChoice(spec, value, path, onChange, onCommit); PickHint(spec, value)
         } else if (Directions.signs(spec).isNotEmpty()) {
             DirectionRow(spec, value, Directions.signs(spec), path) { onChange(it); onCommit() }
@@ -168,6 +177,39 @@ fun ParamControl(
                 spec.options.indices.toList(), { Math.round(value) == it }, { spec.options[it] },
             ) { onChange(it.toFloat()); onCommit() }
             PickRow(spec, value, onChange, onCommit)
+        }
+    }
+}
+
+/** The palettes of the Retro palette effect as a grid: each a rounded bar holding its colors from left to right, its name under it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PaletteGrid(spec: ParamSpec, value: Float, path: String?, onChange: (Float) -> Unit, onCommit: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val at = Math.round(value)
+    val palettes = com.subspace.stickerlab.anim.RetroPalettes.colors
+    Text(spec.label, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 3.dp).clip(RoundedCornerShape(6.dp)).propTap(path))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        spec.options.indices.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { i ->
+                    val on = i == at
+                    val shape = RoundedCornerShape(10.dp)
+                    Column(
+                        Modifier.weight(1f).clip(shape).border(if (on) 2.dp else 1.dp, if (on) c.primary else c.outlineVariant, shape)
+                            .clickable { onChange(i.toFloat()); onCommit() }.padding(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Row(Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(7.dp))) {
+                            val cols = palettes.getOrNull(i)
+                            if (cols == null) Box(Modifier.fillMaxSize().background(c.surfaceVariant), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Palette, null, Modifier.size(16.dp), tint = c.onSurfaceVariant) }
+                            else cols.forEach { col -> Box(Modifier.weight(1f).fillMaxHeight().background(Color(col))) }
+                        }
+                        Text(spec.options[i], fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) c.primary else c.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
+                if (row.size < 2) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
@@ -296,24 +338,39 @@ fun AnchorRow(
                 Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp))
             }
             DropdownMenu(open, onDismissRequest = { open = false }) {
-                DropdownMenuItem(text = { Text("Default ($defaultLabel)") }, onClick = { open = false; onChange(ref.copy(mode = AnchorMode.DEFAULT)) })
-                anchors.forEach { a ->
-                    DropdownMenuItem(
-                        text = { Text("⚓ ${a.name}") },
-                        leadingIcon = { Icon(Icons.Filled.PushPin, null, tint = Color(a.colorArgb)) },
-                        onClick = { open = false; onChange(ref.copy(mode = AnchorMode.NAMED, anchorId = a.id)) },
-                    )
+                // a grid of tiles, their icons moving slowly (one clock for all of them)
+                val clock = androidx.compose.animation.core.rememberInfiniteTransition(label = "anchorTiles")
+                val swing by clock.animateFloat(
+                    -1f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "swing",
+                )
+                @Composable
+                fun tile(icon: ImageVector, text: String, tint: Color, move: Int, onClick: () -> Unit) {
+                    Column(
+                        Modifier.width(78.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            icon, null,
+                            Modifier.size(26.dp).graphicsLayer {
+                                when (move) {
+                                    0 -> rotationZ = swing * 12f
+                                    1 -> { val k = 1f + 0.12f * swing; scaleX = k; scaleY = k }
+                                    else -> translationY = swing * 2.dp.toPx()
+                                }
+                            },
+                            tint = tint,
+                        )
+                        Text(text, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 3.dp))
+                    }
                 }
-                DropdownMenuItem(
-                    text = { Text("Own point (tap the preview)") },
-                    leadingIcon = { Icon(Icons.Filled.MyLocation, null) },
-                    onClick = { open = false; onChange(ref.copy(mode = AnchorMode.CUSTOM)); onPlace() },
-                )
-                DropdownMenuItem(
-                    text = { Text("New named anchor…") },
-                    leadingIcon = { Icon(Icons.Filled.AddLocationAlt, null) },
-                    onClick = { open = false; onNewAnchor() },
-                )
+                val base = MaterialTheme.colorScheme.onSurfaceVariant
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(Modifier.width(246.dp).padding(horizontal = 4.dp), maxItemsInEachRow = 3) {
+                    tile(Icons.Filled.PushPin, "Default: $defaultLabel", base, 0) { open = false; onChange(ref.copy(mode = AnchorMode.DEFAULT)) }
+                    anchors.forEach { a -> tile(Icons.Filled.PushPin, a.name.ifBlank { "Anchor" }, Color(a.colorArgb), 1) { open = false; onChange(ref.copy(mode = AnchorMode.NAMED, anchorId = a.id)) } }
+                    tile(Icons.Filled.MyLocation, "Own point (tap the preview)", MaterialTheme.colorScheme.primary, 1) { open = false; onChange(ref.copy(mode = AnchorMode.CUSTOM)); onPlace() }
+                    tile(Icons.Filled.AddLocationAlt, "New named anchor", MaterialTheme.colorScheme.primary, 2) { open = false; onNewAnchor() }
+                }
                 // (no buttons of their own with bubbles)
                 if (bubbles && host != null) DropdownMenuItem(text = { Text("Copy / paste / link this") }, leadingIcon = { Icon(Icons.Filled.PushPin, null) }, onClick = { open = false; host.open(path) })
                 if (bubbles && onEffectMenu != null) DropdownMenuItem(text = { Text("Copy / paste / link all settings") }, leadingIcon = { Icon(Icons.Filled.MoreVert, null) }, onClick = { open = false; onEffectMenu() })

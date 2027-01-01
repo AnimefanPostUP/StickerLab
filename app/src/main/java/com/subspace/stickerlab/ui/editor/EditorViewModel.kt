@@ -161,11 +161,11 @@ enum class BoneMode(val label: String) {
     /** Add (tap or drag out of the box), move, select and delete joints. */
     BONES("Bones"),
     /** Draw a line across bones to cut them, or ([BoneTool.connect]) join two joints by a new bone. */
-    CUT("Wire"),
+    CUT("Connect"),
     /** Paint values onto the bones. */
     BRUSH("Brush"),
     /** Tap a bone, set its values with sliders. */
-    WIRE("Tune"),
+    WIRE("Wires"),
     /** Paint the picture's weights: how much each bone carries each spot (painted weights only). */
     WEIGHT("Weight"),
     /** Keyframes: pose the bones over the loop (the view shows the animated pose, with a timeline). */
@@ -238,7 +238,7 @@ data class BoneTool(
     /** Wire mode: the bone being edited. */
     val selectedBone: String? = null,
     /** Lock: the bone system shown and edited in its rest pose (else the simulated one: drag the physics handle). */
-    val locked: Boolean = true,
+    val locked: Boolean = false,
     /** Brush / Weight: the brush radius (frame units). */
     val radius: Float = BRUSH_RADIUS,
     /** Weight mode: how a stroke changes the weights, and the bone painted ("" = the body). */
@@ -256,9 +256,9 @@ data class BoneTool(
     /** Weight mode, lasso: what it does to the part, and how much of it (0..1). */
     val lassoOp: com.subspace.stickerlab.anim.LassoOp = com.subspace.stickerlab.anim.LassoOp.PIECE,
     val lassoAmount: Float = 1f,
-    /** Area mode: what the next area is set to, and which of an area's sliders show (how it moves, else its shape). */
+    /** Area mode: what the next area is set to, and which of an area's sliders show: 0 its shape, 1 its bone values, 2 its grid values. */
     val nextPart: com.subspace.stickerlab.data.StiffPart = com.subspace.stickerlab.data.StiffPart.NEW,
-    val areaMotion: Boolean = false,
+    val areaTab: Int = 0,
     /** Bones mode: what each bone carries is colored in. */
     val showPull: Boolean = false,
     /** Area mode: the stiff part being edited. */
@@ -3749,6 +3749,29 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val neighbour = boneSystem.bones.firstOrNull { it.a == jid || it.b == jid }?.let { if (it.a == jid) it.b else it.a }
         editBones { it.withoutJoint(jid) }
         setBoneTool { it.copy(selectedJoint = neighbour ?: boneSystem.joints.lastOrNull { j -> j.id != jid }?.id) }
+    }
+
+    /** Reassigns [id] as the main (root) joint and reorients connected bones outward from it. */
+    fun setMainJoint(id: String) {
+        editBones { bs ->
+            val root = bs.joints.firstOrNull { it.id == id } ?: return@editBones bs
+            val newJoints = listOf(root) + bs.joints.filter { it.id != id }
+            val seen = HashSet<String>().apply { add(id) }
+            val queue = ArrayDeque<String>().apply { add(id) }
+            val flipped = HashMap<String, Boolean>()
+            while (queue.isNotEmpty()) {
+                val cur = queue.removeFirst()
+                for (b in bs.bones) {
+                    if (b.a == cur && seen.add(b.b)) {
+                        flipped[b.id] = false; queue.add(b.b)
+                    } else if (b.b == cur && seen.add(b.a)) {
+                        flipped[b.id] = true; queue.add(b.a)
+                    }
+                }
+            }
+            val newBones = bs.bones.map { b -> if (flipped[b.id] == true) b.copy(a = b.b, b = b.a) else b }
+            bs.copy(joints = newJoints, bones = newBones)
+        }
     }
 
     /** Is a joint being dragged (Move tool)? */

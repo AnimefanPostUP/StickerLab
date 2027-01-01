@@ -193,6 +193,9 @@ private val PALETTES: List<IntArray> = listOf(
     intArrayOf(0xFF1F1208.toInt(), 0xFF6B2D0F.toInt(), 0xFFB4531B.toInt(), 0xFFE39B2D.toInt(), 0xFF7A7A2B.toInt(), 0xFFF4E2B0.toInt()),
 )
 
+/** The colors of the ready-made palettes of the Retro palette effect, in the order of its choice ("Own colors" comes after them). */
+object RetroPalettes { val colors: List<IntArray> get() = PALETTES }
+
 fun Effects.retroPalette(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
     val which = m.i("palette")
     val pal = if (which >= PALETTES.size) IntArray(4) { m.c("own${it + 1}") or 0xFF000000.toInt() } else PALETTES[which.coerceIn(0, PALETTES.size - 1)]
