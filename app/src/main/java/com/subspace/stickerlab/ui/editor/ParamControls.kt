@@ -8,6 +8,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.graphics.graphicsLayer
@@ -153,7 +156,9 @@ fun ParamControl(
             icon = icon, track = track ?: trackOf(spec.track), propPath = path, whole = spec.kind == ParamKind.INT, tint = tint, ownRange = ownRange,
         ) }
         ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f, propPath = path) { v -> onChange(if (v) 1f else 0f); onCommit() }
-        ParamKind.CHOICE -> if (com.subspace.stickerlab.ui.common.LocalBubbles.current) {
+        ParamKind.CHOICE -> if (spec.key == "palette" && spec.options.size == com.subspace.stickerlab.anim.RetroPalettes.colors.size + 1) {
+            PaletteGrid(spec, value, path, onChange, onCommit)
+        } else if (com.subspace.stickerlab.ui.common.LocalBubbles.current) {
             SideChoice(spec, value, path, onChange, onCommit); PickHint(spec, value)
         } else if (Directions.signs(spec).isNotEmpty()) {
             DirectionRow(spec, value, Directions.signs(spec), path) { onChange(it); onCommit() }
@@ -172,6 +177,39 @@ fun ParamControl(
                 spec.options.indices.toList(), { Math.round(value) == it }, { spec.options[it] },
             ) { onChange(it.toFloat()); onCommit() }
             PickRow(spec, value, onChange, onCommit)
+        }
+    }
+}
+
+/** The palettes of the Retro palette effect as a grid: each a rounded bar holding its colors from left to right, its name under it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PaletteGrid(spec: ParamSpec, value: Float, path: String?, onChange: (Float) -> Unit, onCommit: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val at = Math.round(value)
+    val palettes = com.subspace.stickerlab.anim.RetroPalettes.colors
+    Text(spec.label, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 3.dp).clip(RoundedCornerShape(6.dp)).propTap(path))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        spec.options.indices.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { i ->
+                    val on = i == at
+                    val shape = RoundedCornerShape(10.dp)
+                    Column(
+                        Modifier.weight(1f).clip(shape).border(if (on) 2.dp else 1.dp, if (on) c.primary else c.outlineVariant, shape)
+                            .clickable { onChange(i.toFloat()); onCommit() }.padding(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Row(Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(7.dp))) {
+                            val cols = palettes.getOrNull(i)
+                            if (cols == null) Box(Modifier.fillMaxSize().background(c.surfaceVariant), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Palette, null, Modifier.size(16.dp), tint = c.onSurfaceVariant) }
+                            else cols.forEach { col -> Box(Modifier.weight(1f).fillMaxHeight().background(Color(col))) }
+                        }
+                        Text(spec.options[i], fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) c.primary else c.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
+                if (row.size < 2) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
