@@ -201,13 +201,14 @@ private fun Gx.waxSealRim(pl: Plan4) = Look4 { e, s, x, y, sd ->
 
 internal fun GenReg.edgePassFx() {
     val L = EffectGroup.LIGHT
+    val on: Gx.() -> Boolean = { amt > 0f }
     fx(
         EffectType.CHROME_RIM, "Chrome rim", L,
         "A rounded liquid-chrome metallic border with horizon reflection and a sweeping highlight.",
         listOf(
             amount(def = 1f),
             size("Rim width", 0.45f),
-            ang("Light angle", -125f),
+            ang("angle", "Light angle", -125f),
             speed("Glint sweeps", -4, 4, 1),
             f("shine", "Glint strength", 0f, 1f, 0.85f, TrackHint.OPACITY),
             f("tint", "Chrome tint", 0f, 1f, 0.35f, TrackHint.SATURATION),
@@ -273,7 +274,7 @@ internal fun GenReg.edgePassFx() {
         listOf(
             amount(def = 1f),
             size("Seal width", 0.5f),
-            ang("Light angle", -130f),
+            ang("angle", "Light angle", -130f),
             f("wobble", "Uneven melt", 0f, 1f, 0.65f, TrackHint.NOISE),
             f("ring", "Inner ridge", 0f, 1f, 0.75f, TrackHint.OPACITY),
             f("gloss", "Wax shine", 0f, 1f, 0.7f, TrackHint.OPACITY),
