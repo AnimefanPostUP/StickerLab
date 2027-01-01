@@ -3751,6 +3751,29 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         setBoneTool { it.copy(selectedJoint = neighbour ?: boneSystem.joints.lastOrNull { j -> j.id != jid }?.id) }
     }
 
+    /** Reassigns [id] as the main (root) joint and reorients connected bones outward from it. */
+    fun setMainJoint(id: String) {
+        editBones { bs ->
+            val root = bs.joints.firstOrNull { it.id == id } ?: return@editBones bs
+            val newJoints = listOf(root) + bs.joints.filter { it.id != id }
+            val seen = HashSet<String>().apply { add(id) }
+            val queue = ArrayDeque<String>().apply { add(id) }
+            val flipped = HashMap<String, Boolean>()
+            while (queue.isNotEmpty()) {
+                val cur = queue.removeFirst()
+                for (b in bs.bones) {
+                    if (b.a == cur && seen.add(b.b)) {
+                        flipped[b.id] = false; queue.add(b.b)
+                    } else if (b.b == cur && seen.add(b.a)) {
+                        flipped[b.id] = true; queue.add(b.a)
+                    }
+                }
+            }
+            val newBones = bs.bones.map { b -> if (flipped[b.id] == true) b.copy(a = b.b, b = b.a) else b }
+            bs.copy(joints = newJoints, bones = newBones)
+        }
+    }
+
     /** Is a joint being dragged (Move tool)? */
     val boneDragging: Boolean get() = dragJoint != null
 

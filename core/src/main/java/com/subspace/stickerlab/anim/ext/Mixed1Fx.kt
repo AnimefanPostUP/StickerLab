@@ -874,7 +874,6 @@ fun GenReg.mixed1Fx() {
                     val qx = (x + 0.5f - bcx) / hx; val qy = (y + 0.5f - bcy) / hy
                     val f0 = 1f + kc * (qx * qx + qy * qy)
                     val ux = qx * f0; val uy = qy * f0
-                    if (abs(ux) > 1.02f || abs(uy) > 1.02f) continue
                     val sx = bcx + ux * hx; val sy = bcy + uy * hy
                     val s = sample(src, sx, sy); val al = A(s)
                     if (al == 0) continue
