@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -141,7 +142,7 @@ internal fun MixToggles(clip: Boolean, still: Boolean, repeat: Boolean?, depth: 
 private fun SquareToggle(label: String, short: String, on: Boolean, onHelp: () -> Unit, onChange: (Boolean) -> Unit, draw: @Composable (Color) -> Unit) {
     val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(7.dp); val ink = if (on) c.onPrimary else c.onSurfaceVariant
     Column(
-        Modifier.side(34).widthIn(max = 42.dp).fillMaxWidth().height(34.dp).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape)
+        Modifier.side(34).widthIn(max = 42.dp).fillMaxWidth().height(34.dp).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape).toggleMark(on)
             .combinedClickable(onClickLabel = label, onLongClickLabel = "What do these mean?", onLongClick = onHelp) { onChange(!on) }
             .semantics(mergeDescendants = true) { contentDescription = label; role = androidx.compose.ui.semantics.Role.Switch; toggleableState = androidx.compose.ui.state.ToggleableState(on) },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -158,7 +159,7 @@ internal fun FollowPictures(move: Boolean, scale: Boolean, rotate: Boolean, onCh
     fun one(name: String, on: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
         val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(10.dp); val ink = if (on) c.onPrimary else c.onSurfaceVariant
         Column(
-            Modifier.padding(start = 3.dp).size(width = 42.dp, height = 38.dp).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape)
+            Modifier.padding(start = 3.dp).size(width = 42.dp, height = 38.dp).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape).toggleMark(on)
                 .clickable(onClickLabel = "Follows: $name", onClick = onClick).semantics { selected = on },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
@@ -246,7 +247,7 @@ internal fun BubbleSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
     val ink = if (on) c.primary else c.onSurfaceVariant
     val shape = RoundedCornerShape(8.dp)
     Column(
-        Modifier.size(width = 38.dp, height = 32.dp).clip(shape).border(1.dp, if (on) c.primary.copy(alpha = 0.6f) else c.outlineVariant, shape).clickable(onClickLabel = if (on) "Back to bars" else "Show boxes") { onChange(!on) }
+        Modifier.size(width = 38.dp, height = 32.dp).clip(shape).border(1.dp, if (on) c.primary.copy(alpha = 0.6f) else c.outlineVariant, shape).toggleMark(on).clickable(onClickLabel = if (on) "Back to bars" else "Show boxes") { onChange(!on) }
             .semantics { selected = on; contentDescription = if (on) "Box sliders: on" else "Box sliders: off" },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {

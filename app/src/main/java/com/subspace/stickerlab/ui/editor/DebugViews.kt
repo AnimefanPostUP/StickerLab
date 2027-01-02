@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -142,7 +143,7 @@ internal fun RowButtons(look: DebugLook, doc: AnimDoc, vm: EditorViewModel, to: 
 @Composable
 internal fun DebugSettings(look: DebugLook, vm: EditorViewModel) = FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
     DebugInfo.entries.forEach { i ->
-        FilterChip(look.has(i), { vm.appPrefs.update { p -> p.copy(debugHidden = if (look.has(i)) p.debugHidden + i.name else p.debugHidden - i.name) } }, label = { Text(i.label, fontSize = 11.sp) }, modifier = Modifier.height(30.dp))
+        FilterChip(look.has(i), { vm.appPrefs.update { p -> p.copy(debugHidden = if (look.has(i)) p.debugHidden + i.name else p.debugHidden - i.name) } }, label = { Text(i.label, fontSize = 11.sp) }, modifier = Modifier.height(30.dp).toggleMark(look.has(i)))
     }
 }
 

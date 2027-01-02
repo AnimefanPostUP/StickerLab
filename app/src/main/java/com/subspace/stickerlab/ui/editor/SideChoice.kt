@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -93,7 +94,7 @@ internal fun SideChoice(spec: ParamSpec, value: Float, path: String?, onChange: 
                         row.forEach { i ->
                             val on = i == at
                             Box(
-                                Modifier.weight(1f).heightIn(min = 22.dp).background(if (on) kind else Color.Transparent).clickable { pick(i) }.semantics { contentDescription = spec.options[i]; selected = on },
+                                Modifier.weight(1f).heightIn(min = 22.dp).background(if (on) kind else Color.Transparent).toggleMark(on).clickable { pick(i) }.semantics { contentDescription = spec.options[i]; selected = on },
                                 contentAlignment = Alignment.Center,
                             ) { SignGlyph(signs[i], if (on) BoxKind.INK else c.onSurfaceVariant, Modifier.size(14.dp)) }
                         }
@@ -106,7 +107,7 @@ internal fun SideChoice(spec: ParamSpec, value: Float, path: String?, onChange: 
                     if (n > 0) HorizontalDivider(color = c.outlineVariant)
                     val fill = icons?.get(i)?.fill
                     Box(
-                        Modifier.fillMaxWidth().heightIn(min = 22.dp).then(if (fill != null) Modifier.filled(fill, on, 6) else Modifier.background(if (on) kind else Color.Transparent)).clickable { pick(i) }
+                        Modifier.fillMaxWidth().heightIn(min = 22.dp).then(if (fill != null) Modifier.filled(fill, on, 6) else Modifier.background(if (on) kind else Color.Transparent)).toggleMark(on).clickable { pick(i) }
                             .semantics { contentDescription = spec.options[i]; selected = on }.padding(horizontal = 1.dp, vertical = 1.dp),
                         contentAlignment = Alignment.Center,
                     ) { if (fill == null) icons?.get(i)?.draw?.invoke(ink) ?: name(spec.options[i], ink, on) }

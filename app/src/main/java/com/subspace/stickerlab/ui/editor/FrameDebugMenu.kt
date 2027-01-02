@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -126,7 +127,7 @@ private fun DrawnUpTo(ui: EditorUi, vm: EditorViewModel, index: State<Int>, look
         MiniButton(Icons.Filled.ArrowDownward, "Step drawn before") {
             steps.getOrNull(if (pos < 0) steps.lastIndex else (pos - 1).coerceAtLeast(0))?.let(goTo)
         }
-        FilterChip(whole || upTo == null, { whole = !whole }, label = { Text("Whole frame", fontSize = 11.sp) }, modifier = Modifier.height(30.dp))
+        FilterChip(whole || upTo == null, { whole = !whole }, label = { Text("Whole frame", fontSize = 11.sp) }, modifier = Modifier.height(30.dp).toggleMark(whole || upTo == null))
         Spacer(Modifier.weight(1f))
         MiniButton(Icons.Filled.Refresh, "Draw again") { vm.runFrameDebug(upTo, upToFx) }
     }

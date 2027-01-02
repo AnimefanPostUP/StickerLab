@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import com.subspace.stickerlab.ui.common.EditorButton
 import com.subspace.stickerlab.data.squishNow
 import androidx.compose.foundation.background
@@ -112,7 +113,7 @@ fun ColumnScope.BoneMenu(ui: EditorUi, vm: EditorViewModel) {
                 part.on, { part.set(!part.on) },
                 label = { Text(part.label, fontSize = 12.sp, maxLines = 1) },
                 leadingIcon = if (part.on) ({ Icon(Icons.Filled.Check, null, Modifier.size(16.dp)) }) else null,
-                modifier = Modifier.weight(1f).height(34.dp),
+                modifier = Modifier.weight(1f).height(34.dp).toggleMark(part.on),
             )
         }
     }

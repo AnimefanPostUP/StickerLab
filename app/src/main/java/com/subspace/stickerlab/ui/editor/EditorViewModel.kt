@@ -2033,6 +2033,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 id = ids.getValue(e.id),
                 parentId = if (e.id == id) e.parentId else ids[e.parentId] ?: e.parentId,
                 particleSprite = ids[e.particleSprite] ?: e.particleSprite,
+                fieldsFrom = ids[e.fieldsFrom] ?: e.fieldsFrom,
                 particleEmitter = ids[e.particleEmitter] ?: e.particleEmitter,
                 // a linked element keeps the source's effect ids (its own settings are kept by them); it stays linked,
                 // with the same settings unlinked
@@ -2219,6 +2220,24 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun updateForceField(elId: String, id: String, live: Boolean = false, f: (com.subspace.stickerlab.data.ForceField) -> com.subspace.stickerlab.data.ForceField) {
         val g: (AnimDoc) -> AnimDoc = { d -> d.updateElement(elId) { e -> e.copy(forceFields = e.forceFields.map { if (it.id == id) f(it) else it }) } }
         if (live) update(g) else edit(g)
+    }
+
+    /** The fields a particle system has of its own (older projects, some presets) become an element inside it, that only acts on it. */
+    fun ownFieldsToHierarchy(elId: String) = edit { d ->
+        val el = d.element(elId)?.takeIf { it.forceFields.isNotEmpty() } ?: return@edit d
+        // (how much the system takes of the hierarchy's fields counts for it from now on; one that took none only takes this one)
+        val pull = el.particle("fieldPull"); val none = kotlin.math.abs(pull) < 0.01f
+        // (its own ones grow with the system, the hierarchy's are as strong as they say)
+        val grown = currentEval(d).state(elId)?.world?.let { com.subspace.stickerlab.anim.MatrixMath.scale(it) } ?: 1f
+        val field = Element(
+            id = Ids.new("fo"), name = "Fields of " + el.name.ifBlank { el.kind.label }, kind = ElementKind.FORCE_FIELD, parentId = elId, fieldLocal = true,
+            affects = com.subspace.stickerlab.data.Affects.PARTICLES, forceFields = el.forceFields.map { it.copy(strength = it.strength * grown / if (none) 1f else pull) },
+        )
+        val at = d.elements.indexOfFirst { it.id == elId }
+        d.copy(elements = d.elements.take(at) + el.copy(
+            forceFields = emptyList(), particles = if (none) el.particles + ("fieldPull" to 1f) else el.particles,
+            fieldsFrom = if (none) elId else el.fieldsFrom,
+        ) + field + d.elements.drop(at + 1))
     }
 
     fun removeForceField(elId: String, id: String) = edit { d -> d.updateElement(elId) { e -> e.copy(forceFields = e.forceFields.filter { it.id != id }) } }
@@ -3791,14 +3810,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The touch going on was the first finger of a pan or pinch: everything as it was before it, no undo step. */
     private fun boneTakeBack() {
-        val held = wasHeld()
+        wasHeld()
         boneMoved = true; boneLinkFrom = null; bonePendingTap = false; boneLoop = emptyList(); boneLast = null; boneFinger = null
         dragJoint = null; boneDragFrom = null; curveDrag = null; cornerDrag = null; tuneFrom = null; animGrab = null; weightWork = null; weightPaint = null
         val was = boneBefore ?: return
         boneBefore = null
         if (_ui.value.doc.element(was.elId)?.boneSystem != was.boneSystem) update { d -> d.updateElement(was.elId) { it.copy(boneSystem = was.boneSystem) } }
-        // (a hold already did what it does)
-        if (!held) _ui.update { it.copy(boneTool = was.tool, selectedBone = was.bone) }
+        // (also what a finger that rested a while before the second one came has picked)
+        _ui.update { it.copy(boneTool = was.tool, selectedBone = was.bone) }
         _overlay.value = _overlay.value.copy(boneSystem = was.marks)
     }
 

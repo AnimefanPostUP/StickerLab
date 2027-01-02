@@ -75,7 +75,7 @@ fun SegmentedCells(
             if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(c.outlineVariant))
             Box(
                 (if (equal) Modifier.weight(1f) else Modifier).fillMaxHeight()
-                    .background(if (sel) c.primary else c.surfaceVariant.copy(alpha = 0f))
+                    .background(if (sel) c.primary else c.surfaceVariant.copy(alpha = 0f)).toggleMark(sel)
                     .clickable { onClick(i) }
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,

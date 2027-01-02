@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import androidx.compose.foundation.combinedClickable
 import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.Image
@@ -90,7 +91,7 @@ internal fun ModeTiles(p: ParamSpec, m: Effect, vm: EditorViewModel, path: Strin
                     val on = i == at
                     val pic by produceState<ImageBitmap?>(null, m.type, p.key, i, m.colors) { value = vm.modeThumb(ModePictures.sample(m, p.key, i)) }
                     Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(7.dp)).background(if (on) scheme.primary else scheme.surfaceContainerHighest)
+                        Modifier.weight(1f).clip(RoundedCornerShape(7.dp)).background(if (on) scheme.primary else scheme.surfaceContainerHighest).toggleMark(on)
                             .clickable { if (!on) { onChange(i.toFloat()); onCommit() } }.semantics { selected = on }.padding(3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {

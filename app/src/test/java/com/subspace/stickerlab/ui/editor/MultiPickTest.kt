@@ -64,7 +64,7 @@ class MultiPickTest : RealEditor() {
         tap(0.66f, 0.31f); assertEquals(setOf("p0", "p1"), tool().parts); shot("multi-areas")
         vm.bonePart { it.copy(amount = 0.4f) }; vm.commit(); assertEquals(listOf(0.4f, 0.4f, 1f), boneNow().parts.map { it.amount })
         vm.setBoneTool { it.copy(areaTab = 1) }; idle(10); shot("multi-motion")
-        click("Remove")
+        click("Less")
         val line = listOf(0.2f to 0.3f, 0.8f to 0.3f, 0.8f to 0.33f, 0.2f to 0.33f, 0.2f to 0.31f)
         vm.boneGesture(BoneEvent.DOWN, line[0].first, line[0].second); line.drop(1).forEach { vm.boneGesture(BoneEvent.MOVE, it.first, it.second) }
         vm.boneGesture(BoneEvent.UP, 0.2f, 0.31f); idle(5)

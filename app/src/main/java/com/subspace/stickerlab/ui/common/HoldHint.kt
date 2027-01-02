@@ -107,7 +107,7 @@ fun HoldHintSetting(value: HoldHint, onChange: (HoldHint) -> Unit) {
                             )
                         }
                     }),
-                    modifier = Modifier.height(30.dp),
+                    modifier = Modifier.height(30.dp).toggleMark(h == value),
                 )
             }
         }

@@ -193,6 +193,8 @@ private fun perPic(l: String): BubblePic? = when {
 
 // names no word above fits: the picture nearest to what they do
 private val BY_NAME: Map<String, BubblePic> = listOf(
+    BubblePic.BEND to "cord sag|hooked", BubblePic.PETALS to "rosebuds", BubblePic.MOVE_Y to "key dip|bottom only", BubblePic.TILT to "swing angle|camera roll", BubblePic.ANGLE to "tip angle",
+    BubblePic.SHADE to "3d shading", BubblePic.SHEEN to "foil shimmer", BubblePic.SPACING to "stride", BubblePic.FOAM to "foam crest", BubblePic.BUMPS to "fabric nap", BubblePic.RINGS to "mid ring",
     BubblePic.MOVE_X to "slides along the element|impact x|steering|divider|highlights from|zone|turning point",
     BubblePic.MOVE_Y to "impact y|dip|swoop|down to|upper end|crowd top|stays low|nodding|pumping|head down",
     BubblePic.SPAN to "from|to|area|search area|only while it moves fast|second one lasts|blades take|time dark",

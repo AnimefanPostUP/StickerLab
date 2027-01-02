@@ -32,12 +32,24 @@ class FieldElementTest : RealEditor() {
         shot("field")
         assertTrue(nodes().joinToString { text(it) }, nodes().any { "It moves the particles of Snow" in text(it) })
         vm.select("p"); idle()
-        particlePart("Distance")
-        // down to the Movement foldout
-        repeat(8) { if (nodes().none { n -> text(n) == "Fields" && n.boundsInRoot.let { it.height > 0f && it.top > 360f && it.bottom < 700f } }) { drag(850f, 800f, 0f, -200f); idle() } }
-        click("Fields"); idle()
+        particlePart("Forces")
+        // down to the fields
+        repeat(8) { if (nodes().none { n -> text(n) == "Fields from" && n.boundsInRoot.let { it.height > 0f && it.top > 360f && it.bottom < 700f } }) { drag(850f, 800f, 0f, -200f); idle() } }
         shot("system")
         assertTrue(nodes().joinToString { text(it) }, nodes().any { "Scene force fields" in text(it) })
+        // only the fields of an empty folder: none
+        vm.addFolder(); val folder = vm.ui.value.selected!!.id; vm.select("p"); idle()
+        click("The whole scene"); inMenu { click("Inside Folder") }; idle(); shot("system-folder")
+        assertEquals(folder, vm.ui.value.doc.element("p")!!.fieldsFrom)
+        assertTrue(com.subspace.stickerlab.anim.SceneFields.acting(vm.ui.value.doc, vm.ui.value.doc.element("p")!!).isEmpty())
+        // fields of its own (an old project) become an element inside it
+        val own = com.subspace.stickerlab.data.ForceField(strength = 0.4f)
+        vm.edit { d -> d.updateElement("p") { it.copy(forceFields = listOf(own), fieldsFrom = "") } }; idle()
+        repeat(6) { if (nodes().none { n -> text(n) == "Move to the hierarchy" && n.boundsInRoot.height > 0f }) { drag(850f, 800f, 0f, -200f); idle() } }
+        click("Move to the hierarchy"); idle()
+        assertTrue(vm.ui.value.doc.element("p")!!.forceFields.isEmpty())
+        val moved = vm.ui.value.doc.elements.single { it.parentId == "p" }
+        assertEquals(listOf(own), moved.forceFields); assertTrue(moved.fieldLocal)
     }
 
     private fun shot(name: String) {

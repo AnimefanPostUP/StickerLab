@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -169,7 +170,7 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(12.dp)
     Text(
         label, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, color = if (on) c.onPrimary else c.onSurfaceVariant,
-        modifier = Modifier.clip(shape).background(if (on) c.primary else c.surfaceVariant).border(1.dp, c.outlineVariant, shape)
+        modifier = Modifier.clip(shape).background(if (on) c.primary else c.surfaceVariant).border(1.dp, c.outlineVariant, shape).toggleMark(on)
             .clickable(onClick = onClick).semantics { selected = on }.padding(horizontal = 9.dp, vertical = 2.dp),
     )
 }

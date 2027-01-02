@@ -1,7 +1,6 @@
 package com.subspace.stickerlab.anim
 
 import android.graphics.Canvas
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
@@ -23,8 +22,9 @@ private const val SOAP = 0; private const val CLEAR = 1; private const val DRAWN
 
 private fun Gx.bubbles(c: Canvas, p: Paint): Boolean {
     val by = movers(still = true); val walls = walls()
+    val large = 0.008f + 0.07f * cl(p("size"))
     val f = BubbleSetup(
-        i("flow"), i("count").coerceIn(1, 160), 0.008f + 0.07f * cl(p("size")), cl(p("mixed")), i("speed"), cl(p("wobble")), 0.004f + 0.12f * cl(p("gap")),
+        i("flow"), i("count").coerceIn(1, BubbleSetup.most(large)), large, cl(p("mixed")), i("speed"), cl(p("wobble")), 0.004f + 0.12f * cl(p("gap")),
         Math.toRadians(p("angle").toDouble()).toFloat(), cl(p("front")), i("seed"), if (by == null) 0.6f else cl(p("push")),
     )
     val s = LoopSim.of(listOf("bubbles", f, by?.key, walls?.key)) { BubbleRun(f, by, walls) }.at(t)
@@ -33,6 +33,11 @@ private fun Gx.bubbles(c: Canvas, p: Paint): Boolean {
     val k = 2 * half; val n = f.count; val look = i("look"); val shine = cl(p("shine")); val tint = col("tint"); val rim = col("rim"); val light = col("light")
     if (look == BLOBS) return blobs(c, s, n, mx, my, half, shine, tint, rim, light)
     var any = false
+    // (made once, for a bubble of radius 1, and drawn larger: there can be a thousand of them)
+    fun round(stops: FloatArray, vararg colors: Int) = RadialGradient(0f, 0f, 1f, colors, stops, Shader.TileMode.CLAMP)
+    val glow = if (look == GLOWING) round(floatArrayOf(0f, 0.4f, 0.56f, 0.68f, 1f), fade(tint, 0.15f), fade(tint, 0.35f), rim, fade(rim, 0.35f), fade(rim, 0f)) else null
+    val skin = if (look == SOAP || look == CLEAR) round(floatArrayOf(0f, 0.62f, 1f), fade(tint, 0.08f), fade(tint, 0.18f), fade(tint, 0.75f)) else null
+    val film = if (look == SOAP) SweepGradient(0f, 0f, intArrayOf(0xFFFF7AD0.toInt(), 0xFFFFE27A.toInt(), 0xFF7AFFC8.toInt(), 0xFF7AB8FF.toInt(), 0xFFC78BFF.toInt(), 0xFFFF7AD0.toInt()), null) else null
     for (j in 0 until n) {
         val there = s[3 * n + j]; if (there <= 0.01f) continue
         val age = hash(j, 5); val r = s[2 * n + j] * k * (1f + 0.25f * (1f - there)); if (r < 0.4f) continue
@@ -40,6 +45,10 @@ private fun Gx.bubbles(c: Canvas, p: Paint): Boolean {
         any = true
         p.reset(); p.isAntiAlias = true
         fun ring(color: Int, w: Float, a: Float) { p.shader = null; p.style = Paint.Style.STROKE; p.strokeWidth = w; p.color = fade(color, a * there); c.drawCircle(x, y, max(0.1f, r - w / 2), p); p.style = Paint.Style.FILL }
+        fun unit(s: Shader, large: Float, a: Float, at: Float = 1f, turn: Float = 0f) {
+            p.shader = s; p.color = fade(-1, a * there)
+            c.save(); c.translate(x, y); c.scale(large, large); if (turn != 0f) c.rotate(turn); c.drawCircle(0f, 0f, at, p); c.restore()
+        }
         when (look) {
             DRAWN -> {
                 p.color = fade(tint, there); c.drawCircle(x, y, r, p)
@@ -47,25 +56,20 @@ private fun Gx.bubbles(c: Canvas, p: Paint): Boolean {
                 p.color = fade(light, there * shine); c.drawCircle(x - r * 0.36f, y - r * 0.38f, r * 0.2f, p); c.drawCircle(x - r * 0.05f, y - r * 0.56f, r * 0.09f, p)
             }
             GLOWING -> {
-                p.shader = RadialGradient(x, y, r * 1.7f, intArrayOf(fade(tint, 0.15f * there), fade(tint, 0.35f * there), fade(rim, there), fade(rim, 0.35f * there), fade(rim, 0f)), floatArrayOf(0f, 0.4f, 0.56f, 0.68f, 1f), Shader.TileMode.CLAMP)
-                p.color = -1; c.drawCircle(x, y, r * 1.7f, p)
+                unit(glow!!, r * 1.7f, 1f)
                 ring(light, max(0.8f, r * 0.07f), 0.4f + 0.6f * shine)
             }
             else -> {
                 // thin in the middle, thicker to its rim, light from the upper left
-                p.color = -1
-                p.shader = RadialGradient(x, y, r, intArrayOf(fade(tint, 0.08f * there), fade(tint, 0.18f * there), fade(tint, 0.75f * there)), floatArrayOf(0f, 0.62f, 1f), Shader.TileMode.CLAMP)
-                c.drawCircle(x, y, r, p)
-                if (look == SOAP) {
-                    val turn = 360f * fr(age + t)
-                    p.shader = SweepGradient(x, y, intArrayOf(0xFFFF7AD0.toInt(), 0xFFFFE27A.toInt(), 0xFF7AFFC8.toInt(), 0xFF7AB8FF.toInt(), 0xFFC78BFF.toInt(), 0xFFFF7AD0.toInt()).map { fade(it, 0.75f * there) }.toIntArray(), null)
-                        .apply { setLocalMatrix(Matrix().apply { setRotate(turn, x, y) }) }
-                    p.style = Paint.Style.STROKE; p.strokeWidth = max(0.9f, r * 0.16f); c.drawCircle(x, y, r - p.strokeWidth / 2, p); p.style = Paint.Style.FILL
+                unit(skin!!, r, 1f)
+                if (film != null && r > 2f) {
+                    p.style = Paint.Style.STROKE; p.strokeWidth = max(0.9f, r * 0.16f) / r
+                    unit(film, r, 0.75f, 1f - p.strokeWidth / 2, 360f * fr(age + t)); p.style = Paint.Style.FILL
                 }
                 ring(rim, max(0.7f, r * 0.06f), 0.85f)
                 p.shader = null; p.color = fade(light, there * shine)
                 c.save(); c.rotate(-45f, x, y); c.drawOval(RectF(x - r * 0.34f, y - r * 0.76f, x + r * 0.34f, y - r * 0.5f), p); c.restore()
-                p.color = fade(light, there * shine * 0.6f); c.drawCircle(x + r * 0.42f, y + r * 0.46f, r * 0.09f, p)
+                if (r > 3f) { p.color = fade(light, there * shine * 0.6f); c.drawCircle(x + r * 0.42f, y + r * 0.46f, r * 0.09f, p) }
             }
         }
     }
@@ -96,7 +100,7 @@ private fun Gx.blobs(c: Canvas, s: FloatArray, count: Int, mx: Float, my: Float,
 internal fun GenReg.flowBubblesFx() {
     fun list(background: Boolean, flow: Int, count: Int, size: Float, gap: Float, react: Int, front: Float) = listOf(
         ch("flow", "They flow", flow, "Past it", "Around it", "Out of it", "Cling to it", "Whirl into it"),
-        n("count", "Bubbles", 1, 160, count, TrackHint.PLAIN), f("size", "Bubble size", 0f, 1f, size, TrackHint.WIDTH), f("mixed", "Mixed sizes", 0f, 1f, 0.7f),
+        n("count", "Bubbles", 1, BubbleSetup.MOST, count, TrackHint.PLAIN), f("size", "Bubble size", 0f, 1f, size, TrackHint.WIDTH), f("mixed", "Mixed sizes", 0f, 1f, 0.7f),
         n("speed", "Rounds / loop", 1, 6, 1), f("wobble", "Bubbles wobble", 0f, 1f, 0.3f), f("gap", "Distance to it", 0f, 1f, gap, TrackHint.WIDTH),
         ch("look", "Drawn as", SOAP, "Soap bubble", "Air in water", "Cartoon", "Glowing", "Melting blobs"), f("shine", "Light", 0f, 1f, 0.8f),
         ang(label = "Direction", def = -90f), seed(),

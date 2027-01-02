@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -144,7 +145,7 @@ fun RotationPanel(path: String, doc: AnimDoc, vm: EditorViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Snap", fontSize = 12.sp, modifier = Modifier.padding(end = 2.dp))
             SNAPS.forEach { s ->
-                FilterChip(snap == s, { snap = s }, label = { Text(if (s == 0f) "Off" else "%.0f°".format(s), fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+                FilterChip(snap == s, { snap = s }, label = { Text(if (s == 0f) "Off" else "%.0f°".format(s), fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(snap == s))
             }
         }
         Hint(

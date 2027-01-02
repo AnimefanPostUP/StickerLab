@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -88,14 +89,14 @@ fun DepthMenu(ui: EditorUi, vm: EditorViewModel) {
             ui.cameraView, { vm.setCameraView(!ui.cameraView) },
             label = { Text(if (ui.cameraView) "Camera view" else "View", fontSize = 11.sp) },
             leadingIcon = { Icon(Icons.Filled.Videocam, null, Modifier.size(14.dp)) },
-            modifier = Modifier.height(28.dp),
+            modifier = Modifier.height(28.dp).toggleMark(ui.cameraView),
         )
         val planes = vm.appPrefs.settings.collectAsState().value.depthPlanes
         FilterChip(
             planes, { vm.appPrefs.update { it.copy(depthPlanes = !planes) } },
             label = { Text("Planes", fontSize = 11.sp) },
             leadingIcon = { Icon(Icons.Filled.Layers, null, Modifier.size(14.dp)) },
-            modifier = Modifier.height(28.dp),
+            modifier = Modifier.height(28.dp).toggleMark(planes),
         )
         Spacer(Modifier.weight(1f))
         if (doc.elements.any { it.transform.depth != 0f }) TextButton(onClick = {

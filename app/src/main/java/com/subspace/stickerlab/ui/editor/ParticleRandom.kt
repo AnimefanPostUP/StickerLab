@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import com.subspace.stickerlab.ui.common.Touch
 import com.subspace.stickerlab.ui.common.dragOn
 import com.subspace.stickerlab.ui.common.restFirst
@@ -132,7 +133,7 @@ fun RandomizerControl(el: Element, rz: ParticleSpecs.Randomizer, vm: EditorViewM
 internal fun RandomButton(on: Boolean, label: String, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Box(
-        Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) c.primary else c.primary.copy(alpha = 0.1f)).clickable(onClick = onClick),
+        Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) c.primary else c.primary.copy(alpha = 0.1f)).toggleMark(on).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(Icons.Filled.Casino, if (on) "One $label for all" else "Random $label", Modifier.size(17.dp), tint = if (on) c.onPrimary else c.primary) }
 }

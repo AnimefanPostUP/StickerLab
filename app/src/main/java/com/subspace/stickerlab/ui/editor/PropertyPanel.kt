@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.LinearScale
@@ -195,7 +196,7 @@ private fun PropertyPanelContent(
                 vm.toggleGlobal(path)
                 if (field == null) com.subspace.stickerlab.ui.common.Folds.set("pp/input", true)
             },
-            label = { Text("Pin", fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+            label = { Text("Pin", fontSize = 12.sp) }, modifier = Modifier.height(34.dp).toggleMark(field != null),
             leadingIcon = { Icon(Icons.Filled.PushPin, "Pin: also in Library › Globals", Modifier.size(16.dp)) },
         )
         // an effect or a motion: a favorite of the add menus (starred there)
@@ -429,7 +430,7 @@ private fun BarItems(fx: Boolean, vm: EditorViewModel) {
             fun chip(label: String, look: Pair<ImageVector, Color>, on: Boolean, toggle: () -> Unit) {
                 val ink = look.second.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant }
                 FilterChip(
-                    on, toggle, label = { Text((if (on) "✓ " else "") + label, fontSize = 12.sp) }, modifier = Modifier.height(34.dp),
+                    on, toggle, label = { Text((if (on) "✓ " else "") + label, fontSize = 12.sp) }, modifier = Modifier.height(34.dp).toggleMark(on),
                     leadingIcon = { Icon(look.first, null, Modifier.size(16.dp), tint = ink.copy(alpha = if (on) 1f else 0.6f)) },
                     colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = ink.copy(alpha = 0.2f), selectedLabelColor = MaterialTheme.colorScheme.onSurface),
                     border = androidx.compose.foundation.BorderStroke(1.dp, ink.copy(alpha = if (on) 0.8f else 0.3f)),

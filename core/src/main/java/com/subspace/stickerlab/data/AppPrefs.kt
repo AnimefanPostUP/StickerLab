@@ -148,6 +148,8 @@ data class AppSettings(
     val boneToolsRight: Boolean = true,
     /** Bone Editor: split view (the element animated on top, the bone system below). */
     val boneSplit: Boolean = false,
+    /** How much of the split view the animated half takes (0.2..0.8). */
+    val boneSplitAt: Float = 0.5f,
     /** Layers › Depth: the layers as planes seen from the side, in the split upper screen; [depthPlanesSide]: beside the preview, not under it. */
     val depthPlanes: Boolean = true,
     val depthPlanesSide: Boolean = false,

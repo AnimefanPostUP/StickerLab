@@ -19,6 +19,10 @@ sealed interface DirSign {
 object Directions {
     const val FREE = "Free"
 
+    /** Where the angle [key] of an effect points at 0: 0° = right, as most do; -90° = up, for the free ways of what rises and flies ([FreeDirection], [FLAME_DIR]). */
+    fun zeroOf(key: String, effect: EffectType?): Float =
+        if (key == FreeDirection.ANGLE || key == "rot" && effect != null && EffectSpecs.spec(effect).direction == FLAME_DIR) -90f else 0f
+
     private val SIDES = mapOf(
         "up" to 0f, "upward" to 0f, "top" to 0f, "above" to 0f, "rising" to 0f,
         "right" to 90f, "down" to 180f, "downward" to 180f, "bottom" to 180f, "below" to 180f, "falling" to 180f, "left" to 270f,

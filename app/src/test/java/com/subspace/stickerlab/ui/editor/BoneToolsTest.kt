@@ -142,6 +142,21 @@ class BoneToolsTest : RealEditor() {
         click("Animate"); idle(5); assertEquals(BoneMode.ANIMATE, tool().mode); assertNull(tool().selectedKey); shot("animate")
         vm.appPrefs.update { it.copy(boneEditorOpacity = 0.3f, boneOpacity = 1f) }; vm.setBoneTool { it.copy(mode = BoneMode.BONES) }; shot("faint")
         vm.appPrefs.update { it.copy(boneEditorOpacity = 1f) }
+        // every connected group of bones has its own main joint
+        for ((joint, label) in listOf("a" to "Main", "x" to "Main", "b" to "Set main")) {
+            vm.setBoneTool { it.copy(selectedJoint = joint) }; idle(5); assertEquals(joint, label == "Main", nodes().any { text(it) == "Main" && !it.boundsInRoot.isEmpty }); find(label)
+        }
+        click("Set main"); idle(5); assertEquals("b", now().rootOf("a")); find("Main"); vm.undo(); idle(5)
+        // a box of the rail: touched nothing changes, slid it goes on from where it was
+        vm.setBoneTool { it.discardPicks().copy(mode = BoneMode.WIRE, selectedBone = "1") }; vm.tuneBones(BrushChannel.SPRING, 0.5f); vm.tuneDone(); idle(10)
+        val box = find("Spring, slider").boundsInRoot; val was = now()
+        drag(box.center.x, box.bottom - 4f, 0f, 0f); assertEquals(was, now())
+        drag(box.center.x, box.bottom - 4f, 0f, -50f * root.resources.displayMetrics.density); idle(5); assertEquals(0.75f, now().bones[0].spring, 0.02f)
+        // the split view: switched at the view, its line dragged
+        click("Split view"); idle(10); assertTrue(prefs.settings.value.boneSplit); val line2 = find("Size of the split view").boundsInRoot; shot("split")
+        drag(line2.center.x, line2.center.y, 0f, -0.15f * root.height); idle(10)
+        assertTrue("${prefs.settings.value.boneSplitAt}", prefs.settings.value.boneSplitAt in 0.25f..0.4f); shot("split-moved")
+        click("Hide the test animation"); idle(5); assertFalse(prefs.settings.value.boneSplit)
     }
 }
 

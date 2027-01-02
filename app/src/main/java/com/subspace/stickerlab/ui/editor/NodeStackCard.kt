@@ -525,7 +525,7 @@ private fun StackSettings(n: GNode, fx: Effect, set: (Effect, Boolean) -> Unit, 
 
     val shown = spec.params.filter { p -> p.visible?.invoke { k -> fx.p(k) } != false }
     val cut = if (com.subspace.stickerlab.data.BorderSets.isBorder(fx.type)) shown.firstOrNull { it.key == "cut" } else null
-    val by = shown.filter { it !== cut }.groupBy { fxSection(it.key, it.label) }
+    val by = fxSections(shown.filter { it !== cut })
 
     val look = buildList {
         if (spec.text != null || com.subspace.stickerlab.data.Gradients.has(fx.type) || fx.type == EffectType.CURVES) add(StackCell(null, true) { StackFxContent(fx, el, set, ed, tools) })

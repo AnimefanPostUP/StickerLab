@@ -369,17 +369,17 @@ internal fun GenReg.screenMoreFx() {
     fx(
         EffectType.SC_UNDERWATER_BUBBLES, "Underwater bubbles", O,
         "Translucent air bubbles rise across the camera lens with a cool ocean tint.",
-        listOf(amount("Strength", 0.8f), speed("Rises / loop", 1, 4, 1), seed()),
+        listOf(amount("Strength", 0.8f), n("count", "Bubbles", 1, BubbleSetup.MOST, 15, com.subspace.stickerlab.data.TrackHint.PLAIN), f("large", "Bubble size", 0.2f, 3f, 1f, com.subspace.stickerlab.data.TrackHint.WIDTH, "×%.2f"), speed("Rises / loop", 1, 4, 1), seed()),
         draw { c, p ->
             if (amt <= 0f) return@draw false
             val s = min(w, h).toFloat()
             fill(p, fade(col("tint"), 0.16f * amt))
             c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-            for (k in 0..14) {
+            for (k in 0 until i("count").coerceIn(1, BubbleSetup.MOST)) {
                 val hx = hash(k, 1); val hy = hash(k, 2); val hr = hash(k, 3)
                 val x = hx * w + s * 0.02f * sin(TAU * (sp * t + hx))
-                val y = h + s * 0.05f - fr(hy + sp * t) * (h + s * 0.1f)
-                val r = s * (0.012f + 0.025f * hr)
+                val r = s * (0.012f + 0.025f * hr) * p("large"); val off = s * 0.05f * max(1f, p("large"))
+                val y = h + off - fr(hy + sp * t) * (h + 2f * off)
                 stroke(p, fade(-1, 0.7f * amt), max(1f, r * 0.15f)); c.drawCircle(x, y, r, p)
                 fill(p, fade(-1, 0.55f * amt)); c.drawCircle(x - r * 0.3f, y - r * 0.3f, r * 0.22f, p)
             }

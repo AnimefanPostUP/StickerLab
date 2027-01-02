@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -143,9 +144,9 @@ private fun AnchorItem(a: Anchor, ui: EditorUi, vm: EditorViewModel, onPlace: (P
         )
         Text("Attached to", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilterChip(a.elementId == null, { vm.attachAnchor(a.id, null) }, label = { Text("Frame", fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
+            FilterChip(a.elementId == null, { vm.attachAnchor(a.id, null) }, label = { Text("Frame", fontSize = 11.sp) }, modifier = Modifier.height(26.dp).toggleMark(a.elementId == null))
             doc.elements.reversed().forEach { e ->
-                FilterChip(a.elementId == e.id, { vm.attachAnchor(a.id, e.id) }, label = { Text(e.name.ifBlank { e.kind.label }, fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
+                FilterChip(a.elementId == e.id, { vm.attachAnchor(a.id, e.id) }, label = { Text(e.name.ifBlank { e.kind.label }, fontSize = 11.sp) }, modifier = Modifier.height(26.dp).toggleMark(a.elementId == e.id))
             }
         }
         if (a.elementId != null) {
@@ -199,7 +200,7 @@ private fun AnchorItem(a: Anchor, ui: EditorUi, vm: EditorViewModel, onPlace: (P
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             doc.elements.reversed().forEach { e ->
                 val on = MotionSettings.FX_NAMES.all { n -> e.motion.fx(n).anchor.let { it.mode == AnchorMode.NAMED && it.anchorId == a.id } }
-                FilterChip(on, { vm.useAnchorForMotion(a.id, e.id, !on) }, label = { Text(e.name.ifBlank { e.kind.label }, fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
+                FilterChip(on, { vm.useAnchorForMotion(a.id, e.id, !on) }, label = { Text(e.name.ifBlank { e.kind.label }, fontSize = 11.sp) }, modifier = Modifier.height(26.dp).toggleMark(on))
             }
         }
         val users = usersOf(doc, a.id)

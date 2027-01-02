@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PanoramaFishEye
 import androidx.compose.material.icons.filled.FilterAlt
@@ -658,7 +659,7 @@ internal fun EffectCard(
         val shownParams = spec.params.filter { p -> m.type != EffectType.GRAB_PASS && m.type != EffectType.MASK && p.visible?.invoke { k -> m.p(k) } != false }
         // a border's "Cut off outside": with the mixing options (how it is combined with the frame)
         val cutParam = if (com.subspace.stickerlab.data.BorderSets.isBorder(m.type)) shownParams.firstOrNull { it.key == "cut" } else null
-        val bySection = shownParams.filter { it !== cutParam }.groupBy { fxSection(it.key, it.label) }
+        val bySection = fxSections(shownParams.filter { it !== cutParam })
         // (a gradient's are in its Gradient Editor)
         val colorRows = if (com.subspace.stickerlab.data.Gradients.has(m.type)) emptyList() else spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }
         val timing = spec.timed && m.i("speed") != 0
@@ -963,6 +964,10 @@ private fun GrabSettings(m: Effect, elId: String, doc: com.subspace.stickerlab.d
         if (to.isNotEmpty() && to != m.text) { if (m.text.isBlank()) set(m.copy(text = to), false) else vm.edit { d -> com.subspace.stickerlab.data.Grabs.rename(d, m.text, to) } }
     }
 }
+
+/** [params] sorted into their boxes; the angle of a free direction goes where that direction is picked (right before it). */
+internal fun fxSections(params: List<com.subspace.stickerlab.data.ParamSpec>): Map<FxSection, List<com.subspace.stickerlab.data.ParamSpec>> =
+    params.withIndex().groupBy({ (i, p) -> (if (p.key == com.subspace.stickerlab.data.FreeDirection.ANGLE && i > 0) params[i - 1] else p).let { fxSection(it.key, it.label) } }) { it.value }
 
 internal fun fxSection(key: String, label: String): FxSection {
     // (what all effects of its kind have: a part of its own)
@@ -1707,15 +1712,15 @@ internal fun GradientVariableRow(m: com.subspace.stickerlab.data.Effect, elId: S
     var naming by remember(m.id) { mutableStateOf(false) }
     Text("Global", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        FilterChip(global == null, { vm.setEffectGradientVar(elId, m.id, null) }, label = { Text("Own", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        FilterChip(global == null, { vm.setEffectGradientVar(elId, m.id, null) }, label = { Text("Own", fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(global == null))
         vars.forEach { v ->
             FilterChip(
                 global?.id == v.id, { vm.setEffectGradientVar(elId, m.id, v.id) },
-                label = { Text("🌐 " + v.name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
+                label = { Text("🌐 " + v.name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(global?.id == v.id),
                 leadingIcon = { GradientSwatch(v.gradient, Modifier.size(width = 18.dp, height = 10.dp)) },
             )
         }
-        FilterChip(naming, { naming = !naming }, label = { Text("+ New global", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        FilterChip(naming, { naming = !naming }, label = { Text("+ New global", fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(naming))
     }
     if (naming) {
         NameAndCreate(com.subspace.stickerlab.data.Variables.freeName(doc, com.subspace.stickerlab.data.VarType.GRADIENT), "Make global") { name ->

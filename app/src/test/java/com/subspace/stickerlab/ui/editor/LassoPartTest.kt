@@ -44,7 +44,7 @@ class LassoPartTest : RealEditor() {
         val first = boneNow().parts[0].id
         click("Add"); idle(); draw(0.62f, 0.5f, 0.08f)
         assertEquals(1, boneNow().parts.size); assertEquals(2, boneNow().parts[0].lines.size)
-        click("Remove"); idle(); draw(0.42f, 0.4f, 0.05f)
+        click("Less"); idle(); draw(0.42f, 0.4f, 0.05f)
         assertEquals(listOf(true, true, false), boneNow().parts[0].lines.map { it.add })
         click("New"); idle(); draw(0.3f, 0.65f, 0.07f); draw(0.7f, 0.68f, 0.06f)
         assertEquals(listOf(0, 1, 2), boneNow().parts.map { it.slot }); assertEquals(3, boneNow().parts.map { it.color }.distinct().size)

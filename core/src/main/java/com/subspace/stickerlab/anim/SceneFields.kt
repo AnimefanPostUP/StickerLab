@@ -22,7 +22,20 @@ object SceneFields {
     private fun bones(el: Element) = if (el.boneSystem.bones.isEmpty()) null else el.mods.firstOrNull { it.on && it.type == EffectType.BEND }
 
     /** The shown field elements that reach system [el] (or its bones), whatever its own setting says. */
-    fun reaching(doc: AnimDoc, el: Element): List<Element> = reaching(doc, el, ElementKind.FORCE_FIELD).filter { it.forceFields.isNotEmpty() }
+    fun reaching(doc: AnimDoc, el: Element): List<Element> = offered(doc, el).filter { from(doc, el).let { f -> f == null || doc.isInside(it.id, f.id) } }
+
+    /** The same, wherever they are: what [Element.fieldsFrom] picks from. */
+    fun offered(doc: AnimDoc, el: Element): List<Element> = reaching(doc, el, ElementKind.FORCE_FIELD).filter { it.forceFields.isNotEmpty() }
+
+    /** The element only whose fields act on [el]; null = all do. */
+    fun from(doc: AnimDoc, el: Element): Element? = if (el.fieldsFrom.isEmpty()) null else doc.element(el.fieldsFrom)
+
+    /** What [el]'s fields can be limited to: the folders, whatever else has a field inside, and the fields themselves. */
+    fun sources(doc: AnimDoc, el: Element): List<Element> {
+        val with = HashSet<String>()
+        for (f in offered(doc, el)) { var e: Element? = f; while (e != null && with.add(e.id)) e = e.parentId?.let(doc::element) }
+        return doc.elements.filter { it.id in with || it.kind == ElementKind.FOLDER }
+    }
 
     /** The Colliders the particles or bones of [el] meet. */
     fun colliders(doc: AnimDoc, el: Element): List<Element> = reaching(doc, el, ElementKind.COLLIDER)

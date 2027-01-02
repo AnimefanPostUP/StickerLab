@@ -92,6 +92,26 @@ class ForceFieldTest {
         assertEquals(listOf("f"), SceneFields.acting(inside, inside.element("p")!!).map { it.id })
     }
 
+    @Test fun onlyTheFieldsInsideAnElement() {
+        val d = scene(field(0.9f, 0.5f).copy(parentId = "g"), more = listOf(Element(id = "g", kind = ElementKind.FOLDER), Element(id = "h", kind = ElementKind.FOLDER), field(0.1f, 0.5f).copy(id = "f2")))
+        fun from(id: String) = d.copy(elements = d.elements.map { if (it.id == "p") it.copy(fieldsFrom = id) else it })
+        fun acting(doc: AnimDoc) = SceneFields.acting(doc, doc.element("p")!!).map { it.id }.toSet()
+        assertEquals(setOf("f", "f2"), acting(d)); assertEquals(setOf("f"), acting(from("g"))); assertEquals(emptySet<String>(), acting(from("h")))
+        assertEquals(setOf("f2"), acting(from("f2"))); assertEquals("gone: all", setOf("f", "f2"), acting(from("nothing")))
+        assertEquals(setOf("f", "f2", "g", "h"), SceneFields.sources(d, d.element("p")!!).map { it.id }.toSet())
+        assertTrue(middle(from("g")).first > 0.55f); assertTrue(middle(from("f2")).first < 0.45f)
+    }
+
+    /** A system's own field, and the same one as an element inside it. */
+    @Test fun ownFieldsAsAnElement() {
+        val own = ForceField(kind = ForceFields.ATTRACT, x = 0.3f, radius = 1.5f, strength = 0.8f, falloff = 2)
+        val place = Transform(x = 0.4f, y = 0.5f, rotation = 40f, scale = 1.2f)
+        val a = system(listOf(own)).copy(transform = place); val b = a.copy(forceFields = emptyList())
+        val child = Element(id = "c", kind = ElementKind.FORCE_FIELD, parentId = "p", fieldLocal = true, forceFields = listOf(own.copy(strength = own.strength * place.scale)))
+        val one = middle(AnimDoc(version = 2, elements = listOf(a))); val two = middle(AnimDoc(version = 2, elements = listOf(b, child)))
+        assertEquals(one.first, two.first, 4e-3f); assertEquals(one.second, two.second, 4e-3f)
+    }
+
     @Test fun hierarchyFieldCountsInTheKeptLayers() {
         val d = scene(field(0.9f, 0.5f))
         fun key(doc: AnimDoc) = ElementKeys(doc).key("p")

@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import com.subspace.stickerlab.ui.common.propTap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -1447,7 +1448,7 @@ private fun EffectSwitch(on: Boolean, onChange: (Boolean) -> Unit) = Box(
 @Composable
 internal fun ToggleButton(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(
     modifier.fillMaxHeight().clip(nodeCorners(6f))
-        .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+        .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest).toggleMark(on)
         .clickable(onClick = onClick).padding(horizontal = 3.dp),
     contentAlignment = Alignment.Center,
 ) {

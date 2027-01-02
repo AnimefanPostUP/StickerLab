@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import com.subspace.stickerlab.ui.common.typeAboveKeyboard
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -180,11 +181,11 @@ fun GlobalBindingSection(path: String, doc: AnimDoc, vm: EditorViewModel) {
     var naming by remember(path) { mutableStateOf(false) }
     Text("Follow a global (${type.label})", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        FilterChip(bound == null, { vm.bindGlobal(path, null) }, label = { Text("Own value", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        FilterChip(bound == null, { vm.bindGlobal(path, null) }, label = { Text("Own value", fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(bound == null))
         doc.variables.filter { it.type == type }.forEach { v ->
-            FilterChip(bound?.id == v.id, { vm.bindGlobal(path, v.id) }, label = { Text("🌐 " + v.name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+            FilterChip(bound?.id == v.id, { vm.bindGlobal(path, v.id) }, label = { Text("🌐 " + v.name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(bound?.id == v.id))
         }
-        FilterChip(naming, { naming = !naming }, label = { Text("+ New global", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+        FilterChip(naming, { naming = !naming }, label = { Text("+ New global", fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(naming))
     }
     if (naming) NameAndCreate(Variables.freeName(doc, type), "Create") { name -> vm.bindNewVariable(path, name); naming = false }
     if (bound != null) Hint("Follows \"${bound.name}\": changing it here or in Library › Globals changes every value bound to it.")

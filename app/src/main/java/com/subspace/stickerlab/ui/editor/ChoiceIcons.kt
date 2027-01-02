@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
@@ -215,7 +216,7 @@ internal object ChoiceIcons {
 internal fun ChoiceTile(name: String, on: Boolean, onClick: () -> Unit, icon: ChoiceIcon? = null, content: @Composable (Color) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Box(
-        Modifier.height(TILE).widthIn(min = TILE).clip(RoundedCornerShape(8.dp)).then(icon?.fill?.let { Modifier.filled(it, on) } ?: Modifier.background(if (on) scheme.primary else scheme.surfaceContainerHighest))
+        Modifier.height(TILE).widthIn(min = TILE).clip(RoundedCornerShape(8.dp)).then(icon?.fill?.let { Modifier.filled(it, on) } ?: Modifier.background(if (on) scheme.primary else scheme.surfaceContainerHighest)).toggleMark(on)
             .clickable(onClick = onClick).semantics { selected = on; contentDescription = name },
         contentAlignment = Alignment.Center,
     ) { if (icon?.fill == null) content(if (on) scheme.onPrimary else scheme.onSurface) }

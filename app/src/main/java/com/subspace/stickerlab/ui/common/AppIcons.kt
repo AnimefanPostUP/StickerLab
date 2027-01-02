@@ -74,6 +74,18 @@ object AppIcons {
         }
     }
 
+    /** Cutting and joining bones: scissors over a wavy line with a dot at each end. */
+    val CutJoin: ImageVector by lazy {
+        icon("CutJoin") {
+            val ink = SolidColor(Color.Black); val round = androidx.compose.ui.graphics.StrokeCap.Round
+            fun PathBuilder.dot(x: Float, y: Float, r: Float) { moveTo(x - r, y); arcTo(r, r, 0f, true, true, x + r, y); arcTo(r, r, 0f, true, true, x - r, y); close() }
+            path(stroke = ink, strokeLineWidth = 1.7f) { dot(7.5f, 10f, 2.3f); dot(16.5f, 10f, 2.3f) }
+            path(stroke = ink, strokeLineWidth = 1.9f, strokeLineCap = round) { moveTo(8.8f, 8f); lineTo(14.5f, 1.3f); moveTo(15.2f, 8f); lineTo(9.5f, 1.3f) }
+            path(stroke = ink, strokeLineWidth = 1.9f, strokeLineCap = round) { moveTo(3f, 19f); curveTo(6f, 13.5f, 9f, 15f, 12f, 19f); curveTo(15f, 23f, 18f, 24f, 21f, 18.5f) }
+            path(fill = ink) { dot(3f, 19f, 2.3f); dot(21f, 18.5f, 2.3f) }
+        }
+    }
+
     /** The bones on toward the body: a line of joints with an arrow up into it. */
     val AlongToBody: ImageVector by lazy { along("AlongToBody", toBody = true) }
 

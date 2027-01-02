@@ -58,13 +58,16 @@ abstract class RealEditor {
         while (n != null && n.config.getOrNull(SemanticsActions.OnClick) == null) n = n.parent
         n!!.config[SemanticsActions.OnClick].action!!(); idle()
     }
-    /** The items of the bar with all parts of a particle system (it scrolls: some are out of sight). */
-    protected fun particleBar(): List<SemanticsNode> = nodes().firstOrNull { text(it) == "Forces" }
-        ?.let { n -> generateSequence(n) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null }?.parent?.children }.orEmpty()
-    /** Opens the part [name] of the selected particle system. */
+    /** The tabs of a particle system: the upper row (the element's own ones, General, Emission…) and the lower one. */
+    protected fun particleBar(): List<SemanticsNode> = listOf("General", "Forces").flatMap { name ->
+        // (a row has no node of its own: its tabs are those beside this one)
+        nodes().filter { text(it) == name }.mapNotNull { n -> generateSequence(n) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null } }
+            .map { t -> t.parent!!.children.filter { it.positionInRoot.y == t.positionInRoot.y && it.size.height == t.size.height } }.firstOrNull { it.size >= 7 }.orEmpty()
+    }
+    /** Opens the part [name] of the selected particles. */
     protected fun particlePart(name: String) {
-        if (particleBar().isEmpty()) { click("Particles"); idle(10) }
-        particleBar().first { i -> (listOf(i) + i.children).any { text(it) == name } }.config[SemanticsActions.OnClick].action!!(); idle()
+        for (i in 0 until 80) { if (particleBar().isNotEmpty()) break; root.draw(android.graphics.Canvas(sheet)); idle(2) }
+        particleBar().first { i -> generateSequence(listOf(i)) { l -> l.flatMap { it.children }.ifEmpty { null } }.flatten().any { text(it) == name } }.config[SemanticsActions.OnClick].action!!(); idle()
     }
     /** [f] in the open menu (a window of its own). */
     protected fun <T> inMenu(f: () -> T): T {

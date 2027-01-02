@@ -1,5 +1,7 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.data.isDirection
+import com.subspace.stickerlab.ui.common.toggleMark
 import com.subspace.stickerlab.ui.common.propTap
 import com.subspace.stickerlab.ui.common.slim
 import com.subspace.stickerlab.ui.common.packable
@@ -136,7 +138,12 @@ fun ParamControl(
     val host = LocalPropHost.current
     val icon = icon ?: paramIcon(spec0.key, spec0.label)
     val spec = spec0OrRanged(spec0, path, host, ownRange)
-    // angles: a button opens the rotation panel (dial, snapping, ±5 / ±20, 90°)
+    // a direction: an arrow turned to where it should point
+    if (spec0.isDirection && (path == null || host?.extras(path) == null)) {
+        com.subspace.stickerlab.ui.common.DirectionDial(spec.label, value, spec.min..spec.max, spec.default, { v -> onChange(spec.clamp(v)) }, onCommit, fmt(spec), path, tint, zero = com.subspace.stickerlab.data.Directions.zeroOf(spec.key, effect))
+        return
+    }
+    // other angles: a button opens the rotation panel (dial, snapping, ±5 / ±20, 90°)
     // (a bubble has that button in its strip)
     if (spec.kind == ParamKind.FLOAT && spec.track == com.subspace.stickerlab.data.TrackHint.ANGLE && path != null && host != null && !com.subspace.stickerlab.ui.common.LocalBubbles.current) {
         Row(Modifier.then(if (com.subspace.stickerlab.ui.common.LocalSqueezed.current && host.extras(path) == null) Modifier.packable() else Modifier), verticalAlignment = Alignment.CenterVertically) {
@@ -393,9 +400,9 @@ fun AnchorRow(
 fun FollowRow(move: Boolean, scale: Boolean, rotate: Boolean, title: String = "Follows", onChange: (Boolean, Boolean, Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 21.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FilterChip(move, { onChange(!move, scale, rotate) }, label = { Text("Move", fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
-        FilterChip(scale, { onChange(move, !scale, rotate) }, label = { Text("Scale", fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
-        FilterChip(rotate, { onChange(move, scale, !rotate) }, label = { Text("Rotate", fontSize = 11.sp) }, modifier = Modifier.height(26.dp))
+        FilterChip(move, { onChange(!move, scale, rotate) }, label = { Text("Move", fontSize = 11.sp) }, modifier = Modifier.height(26.dp).toggleMark(move))
+        FilterChip(scale, { onChange(move, !scale, rotate) }, label = { Text("Scale", fontSize = 11.sp) }, modifier = Modifier.height(26.dp).toggleMark(scale))
+        FilterChip(rotate, { onChange(move, scale, !rotate) }, label = { Text("Rotate", fontSize = 11.sp) }, modifier = Modifier.height(26.dp).toggleMark(rotate))
     }
 }
 

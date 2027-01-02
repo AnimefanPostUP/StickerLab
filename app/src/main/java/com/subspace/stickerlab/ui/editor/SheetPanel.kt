@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -63,8 +64,8 @@ fun SheetSection(el: Element, vm: EditorViewModel) {
         ParamControl(ROWS, sh.rows.toFloat(), { v -> set(true) { it.copy(rows = v.roundToInt().coerceAtLeast(1)) } }, vm::commit, null)
         ParamControl(FRAMES.copy(max = sh.cells.toFloat()), sh.frames.toFloat(), { v -> set(true) { it.copy(frames = v.roundToInt().coerceAtLeast(0)) } }, vm::commit, null)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(sh.fps <= 0f, { set(false) { it.copy(fps = 0f) } }, label = { Text("Plays per loop", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-            FilterChip(sh.fps > 0f, { set(false) { it.copy(fps = if (it.fps > 0f) it.fps else 12f) } }, label = { Text("Frames per second", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+            FilterChip(sh.fps <= 0f, { set(false) { it.copy(fps = 0f) } }, label = { Text("Plays per loop", fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(sh.fps <= 0f))
+            FilterChip(sh.fps > 0f, { set(false) { it.copy(fps = if (it.fps > 0f) it.fps else 12f) } }, label = { Text("Frames per second", fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(sh.fps > 0f))
         }
         if (sh.fps > 0f) {
             ParamControl(FPS, sh.fps, { v -> set(true) { it.copy(fps = v.coerceAtLeast(1f)) } }, vm::commit, null)

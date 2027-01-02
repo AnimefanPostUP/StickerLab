@@ -45,3 +45,6 @@
   Their colors are fixed by what they change (`BoxKind`): cyan = size, place, form; pink = color, light, texture; amber = time; gray = amounts;
   their pictures are white with one light tone of it. A box has no ground and no outline, only its light (`drawFill`). A height counted from the top gets
   `ParamSpec.down()`, so that sliding up moves it up. A switch beside them is a small tile (`SquareToggle`, `SideToggle`), never a row of its own.
+- A **direction** (an angle that points somewhere: `ParamSpec.isDirection`) is always set with the **DirectionDial** (`ui/common/DirectionDial.kt`): an arrow dragged
+  to where it should point, never a slider. Choices that can be on have a **toggle mark** (`Modifier.toggleMark`): a half capsule at their top, green when on.
+- Force fields are elements of the hierarchy; what particles and bones take is their **Fields from** (`Element.fieldsFrom`, `SceneFields`): the whole scene, or those inside one element.

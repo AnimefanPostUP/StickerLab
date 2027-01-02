@@ -351,6 +351,8 @@ data class Element(
     val particleDist: Map<String, List<CurvePoint>> = emptyMap(),
     /** Force fields that pull / push / swirl this element's particles and bones (see [ForceFields]). */
     val forceFields: List<ForceField> = emptyList(),
+    /** PARTICLES, bones: of the hierarchy's force fields only this one, or those inside this element, act on it (empty, or it is gone: all). */
+    val fieldsFrom: String = "",
     /** FORCE_FIELD, COLLIDER: what it acts on ([Affects]). */
     val affects: Int = Affects.PARTICLES,
     /** COLLIDER: its shape, and what happens at it. */

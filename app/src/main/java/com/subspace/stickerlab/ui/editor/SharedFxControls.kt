@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -109,7 +110,7 @@ private fun StepsRow(steps: List<ParamSpec>, m: Effect, set: (Effect) -> Unit) {
             val scheme = MaterialTheme.colorScheme
             Box(
                 Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(6.dp))
-                    .background(if (on) scheme.primary else scheme.surfaceVariant)
+                    .background(if (on) scheme.primary else scheme.surfaceVariant).toggleMark(on)
                     .border(1.dp, scheme.outlineVariant, RoundedCornerShape(6.dp))
                     .clickable { set(m.copy(params = m.params + (p.key to if (on) 0f else 1f))) }
                     .semantics { contentDescription = p.label + if (on) ", on" else ", off" },

@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -134,7 +135,7 @@ internal fun MaskTile(t: MaskPic, name: String, on: Boolean, modifier: Modifier,
     val ink = if (on) c.onPrimary else c.onSurfaceVariant
     val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
     Column(
-        modifier.height(42.dp).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape)
+        modifier.height(42.dp).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape).toggleMark(on)
             .combinedClickable(onLongClick = host?.let { { it.open(path) } }, onClick = onPick)
             .semantics(mergeDescendants = true) { contentDescription = name; role = Role.RadioButton; selected = on },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -212,7 +213,7 @@ internal fun MaskBar(m: Effect, elId: String, view: Boolean, onView: () -> Unit,
                 row.forEach { (name, p) ->
                     val on = p == now; val shape = RoundedCornerShape(8.dp); val ink = if (on) c.onPrimary else c.onSurfaceVariant
                     Column(
-                        Modifier.weight(1f).height(44.dp).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape)
+                        Modifier.weight(1f).height(44.dp).clip(shape).background(if (on) c.primary else c.surfaceContainerHighest).border(1.dp, if (on) c.primary else c.outlineVariant, shape).toggleMark(on)
                             .clickable { set(p.on(m, elId)) }.semantics(mergeDescendants = true) { contentDescription = "Mask preset: $name"; role = Role.RadioButton; selected = on },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                     ) {

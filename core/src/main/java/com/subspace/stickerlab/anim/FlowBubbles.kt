@@ -12,7 +12,16 @@ import kotlin.math.sqrt
 internal data class BubbleSetup(
     val flow: Int, val count: Int, val size: Float, val mixed: Float, val speed: Int, val wobble: Float, val gap: Float, val angle: Float, val front: Float, val seed: Int, val push: Float,
 ) {
-    companion object { const val PAST = 0; const val AROUND = 1; const val OUT = 2; const val CLING = 3; const val INTO = 4 }
+    companion object { const val PAST = 0; const val AROUND = 1; const val OUT = 2; const val CLING = 3; const val INTO = 4
+        /** So far off the middle bubbles are gone. */
+        const val EDGE = 0.85f
+        /** The most there are at the same time, and as many as there can always be: up to so many each just looks at all others. */
+        const val MOST = 1024; const val FEW = 160
+        /** How many cells side by side the grid has that bubbles up to [size] (radius) are sorted into: each as wide as the largest of them. */
+        fun cells(size: Float) = (EDGE / size).toInt().coerceIn(1, 64)
+        /** How many bubbles up to [size] the grid has room for: four in each cell. More would only push each other, and take long. */
+        fun most(size: Float) = cells(size).let { it * it * 4 }.coerceIn(FEW, MOST)
+    }
 }
 
 /**
@@ -72,7 +81,23 @@ internal class BubbleRun(private val f: BubbleSetup, movers: Movers?, walls: Flo
             if ((k + life - first) % life == 0) start(i, k) else if (age[i] < life) age[i]++
         }
         val px = x.copyOf(); val py = y.copyOf()
+        sort(px, py)
         simRows(n0) { i -> if (age[i] < life) one(i, u, px, py) }
+    }
+
+    // Many of them only look at the ones in the cells around them: [cells] side by side, each as large as the largest bubble is wide
+    private val cells = if (n0 <= BubbleSetup.FEW) 0 else BubbleSetup.cells(f.size)
+    private val from = IntArray(cells * cells + 1); private val sorted = IntArray(if (cells > 0) n0 else 0)
+    private fun cell(v: Float) = ((v + BubbleSetup.EDGE) / (2f * BubbleSetup.EDGE) * cells).toInt().coerceIn(0, cells - 1)
+
+    /** Puts the bubbles into their cells, in their order. */
+    private fun sort(px: FloatArray, py: FloatArray) {
+        if (cells == 0) return
+        from.fill(0)
+        for (i in 0 until n0) if (age[i] < life) from[cell(py[i]) * cells + cell(px[i]) + 1]++
+        for (q in 1 until from.size) from[q] += from[q - 1]
+        val next = from.copyOf()
+        for (i in 0 until n0) if (age[i] < life) sorted[next[cell(py[i]) * cells + cell(px[i])]++] = i
     }
 
     private fun one(i: Int, u: Float, px: FloatArray, py: FloatArray) {
@@ -127,14 +152,20 @@ internal class BubbleRun(private val f: BubbleSetup, movers: Movers?, walls: Flo
             if (d < 0f) { ox -= nx * d; oy -= ny * d; if (e.rule!!.contact == com.subspace.stickerlab.data.ColliderSettings.STICK) { tx = e.mx; ty = e.my } }
         }
         // room for each other
-        for (j in 0 until n0) if (j != i && age[j] < life) {
+        fun room(j: Int) {
+            if (j == i || age[j] >= life) return
             val dx = a - px[j]; val dy = b - py[j]; val room = (big + r[j] * grown(age[j])) * 0.96f; val q = dx * dx + dy * dy
             if (q < room * room && q > 1e-9f) { val d = sqrt(q); val k = (room - d) / d * 0.4f * (r[j] / (r[i] + r[j])); ox += dx * k; oy += dy * k }
+        }
+        if (cells == 0) for (j in 0 until n0) room(j)
+        else {
+            val cx = cell(a); val cy = cell(b)
+            for (yy in max(0, cy - 1)..min(cells - 1, cy + 1)) for (q in from[yy * cells + max(0, cx - 1)] until from[yy * cells + min(cells - 1, cx + 1) + 1]) room(sorted[q])
         }
         val soft = 1f - kotlin.math.exp(-dt * 9f)
         vx[i] += (tx - vx[i]) * soft; vy[i] += (ty - vy[i]) * soft
         val m = 0.02f; val l = sqrt(ox * ox + oy * oy); val hold = if (l > m) m / l else 1f
         x[i] = a + vx[i] * dt + ox * hold * (if (f.push > 0f) max(f.push, 0.3f) else 0.5f); y[i] = b + vy[i] * dt + oy * hold * (if (f.push > 0f) max(f.push, 0.3f) else 0.5f)
-        if (abs(x[i]) > 0.85f || abs(y[i]) > 0.85f) age[i] = life
+        if (abs(x[i]) > BubbleSetup.EDGE || abs(y[i]) > BubbleSetup.EDGE) age[i] = life
     }
 }

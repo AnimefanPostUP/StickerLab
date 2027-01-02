@@ -40,7 +40,16 @@ class ElementNavbarTest : RealEditor() {
         for (p in ParticlePage.entries) {
             assertEquals(p.groups.size, p.looks.size); p.groups.ifEmpty { listOf(p.label) }.forEach { particlePart(it) }; shot("nav-${p.name.lowercase()}.png")
         }
-        assertEquals(ParticlePage.entries.sumOf { it.groups.size.coerceAtLeast(1) }, particleBar().size)
-        particleBar().zipWithNext { x, y -> assertTrue(x.positionInRoot.x + x.size.width <= y.positionInRoot.x) }
+        // (their own four tabs in the upper row, with General and where they come from; nothing scrolls out of the screen)
+        fun all(n: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
+        fun name(n: androidx.compose.ui.semantics.SemanticsNode) = all(n).map { text(it) }.firstOrNull { it.isNotBlank() }
+        val rows = particleBar().filter { name(it) != null }.groupBy { it.positionInRoot.y }.values.toList()
+        assertEquals(
+            listOf(listOf("Transform", "Blending", "Anchor", "General", "Emission", "Emitter", "Direction"), listOf("Shape", "Color", "Fade", "Size", "Distance", "Forces", "Behavior", "Spin", "Trail")),
+            rows.map { r -> r.map { name(it) } },
+        )
+        rows.forEach { r -> r.zipWithNext { x, y -> assertTrue(x.positionInRoot.x + x.size.width <= y.positionInRoot.x + 1f) }; assertTrue(r.last().positionInRoot.x + r.last().size.width <= 411f) }
+        // from a part back to one of the element's own
+        click("Blending"); find("Blend mode"); particlePart("Size"); find("Over its life")
     }
 }

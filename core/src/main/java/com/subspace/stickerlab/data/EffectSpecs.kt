@@ -52,6 +52,11 @@ enum class EffectGroup(val label: String) {
     BACKGROUND("Backgrounds"),
 }
 
+/** An angle that says which way something points or goes (not by how much it turns, swings or opens): set by pointing there. */
+val ParamSpec.isDirection: Boolean
+    get() = kind == ParamKind.FLOAT && track == TrackHint.ANGLE && format?.contains("°") == true && max - min in 180f..360f &&
+        key != "swing" && key != "zig" && " per " !in label && "swing" !in label.lowercase()
+
 /**
  * A direction choice of an effect ([key]) that the renderer draws natively at option [native]
  * (the horizontal one); option [free] = turned by the "rot" value, [fixed] = options drawn by

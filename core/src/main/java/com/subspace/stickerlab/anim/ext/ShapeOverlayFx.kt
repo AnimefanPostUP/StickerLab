@@ -126,7 +126,7 @@ internal fun GenReg.shapeOverlayFx() {
                         4 -> exp(-abs(d - wd * 0.4f) / max(wd * 0.2f, 2f)) * (0.85f + 0.15f * sin(ph * TWO_PI))
                         5 -> sm(wd, 0f, d) * (0.5f + 0.5f * sin((x + y) * 0.15f * fq + ph * TWO_PI))
                         6 -> 0.5f + 0.5f * sin(d / step * TWO_PI + (x - y) * 0.05f - ph * TWO_PI)
-                        7 -> exp(-abs(d - (ph * 2.4f - 0.6f) * wd) / max(wd * 0.18f, 2f))
+                        7 -> exp(-abs(d - (ph * 2.4f - 0.6f) * wd) / max(wd * 0.18f, 2f)) * cl(kotlin.math.min(ph, 1f - ph) * 12f)
                         8 -> sm(0.2f, 0f, ((d / step - ph) % 1f + 1f) % 1f) * sm(wd * 1.4f, 0f, d)
                         else -> sm(wd * 1.2f, 0f, d) * (0.5f + 0.5f * cos(d * 0.2f * fq - ph * TWO_PI))
                     })

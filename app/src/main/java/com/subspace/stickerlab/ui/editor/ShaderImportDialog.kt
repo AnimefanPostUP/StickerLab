@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import android.os.Build
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
@@ -171,8 +172,8 @@ internal fun ShaderImportDialog(
                             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 6.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            FilterChip(!hlsl, { hlsl = false; exposed = emptySet(); seen = emptyList() }, label = { Text("GLSL", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
-                            FilterChip(hlsl, { hlsl = true; exposed = emptySet(); seen = emptyList() }, label = { Text("HLSL", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+                            FilterChip(!hlsl, { hlsl = false; exposed = emptySet(); seen = emptyList() }, label = { Text("GLSL", fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(!hlsl))
+                            FilterChip(hlsl, { hlsl = true; exposed = emptySet(); seen = emptyList() }, label = { Text("HLSL", fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(hlsl))
                             Spacer(Modifier.weight(1f))
                             ToolIcon(Icons.AutoMirrored.Filled.Undo, "Undo", hist.canUndo) { tfv = hist.undo(tfv) ?: tfv }
                             ToolIcon(Icons.AutoMirrored.Filled.Redo, "Redo", hist.canRedo) { tfv = hist.redo(tfv) ?: tfv }

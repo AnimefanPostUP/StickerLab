@@ -99,7 +99,7 @@ private val FAQ = listOf(
     "How do Bones work?" to
         "Motion › Add motion › Bones opens the Bone Editor: the element alone (the scene and its children optional, " +
         "burger menu), still in its rest pose while locked. Tap empty room (or drag the green + out) for a joint: it is joined " +
-        "to the selected one by a bone. Drag joints to move them, onto the red − to delete them. Wire › Cut cuts the bones you draw a line across, " +
+        "to the selected one by a bone. Drag joints to move them, onto the red − to delete them. Connect › Cut cuts the bones you draw a line across, " +
         "Connect joins two joints. The Brush paints Stiffness, Springiness, Stretch (green), Squish (red) (and Limit) up (+) or down (−) " +
         "or toward a value (Set); hold a value's button to paint several at once. Wires edits one bone with the upright sliders. Weight paints how much each bone carries each spot " +
         "(switch painted weights on first): Add, Set, Blur and Smear; weakening one bone strengthens its neighbors. " +

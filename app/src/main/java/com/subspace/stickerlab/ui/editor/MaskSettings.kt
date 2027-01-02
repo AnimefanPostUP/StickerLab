@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -289,7 +290,7 @@ internal fun InvertToggle(on: Boolean, path: String, onChange: (Boolean) -> Unit
     val host = com.subspace.stickerlab.ui.common.LocalPropHost.current
     val shape = RoundedCornerShape(10.dp)
     Row(
-        Modifier.fillMaxWidth().height(44.dp).clip(shape).background(if (on) c.primary.copy(alpha = 0.16f) else c.surfaceContainerHighest)
+        Modifier.fillMaxWidth().height(44.dp).clip(shape).background(if (on) c.primary.copy(alpha = 0.16f) else c.surfaceContainerHighest).toggleMark(on)
             .border(1.dp, if (on) c.primary else c.outlineVariant, shape)
             .combinedClickable(onLongClick = host?.let { { it.open(path) } }) { onChange(!on) },
         verticalAlignment = Alignment.CenterVertically,

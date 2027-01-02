@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.ContentCopy
@@ -1002,7 +1003,7 @@ private fun PivotSection(el: Element, ui: EditorUi, vm: EditorViewModel, onPlace
         FilterChip(
             placing, { if (placing) onPlace(null) else { vm.commit(); onPlace(Placing(Placing.Kind.PIVOT, el.id, "Anchor of ${el.name.ifBlank { el.kind.label }}")) } },
             label = { Text("Place on preview", fontSize = 11.sp) }, leadingIcon = { Icon(Icons.Filled.OpenWith, null, Modifier.size(14.dp)) },
-            modifier = Modifier.height(28.dp),
+            modifier = Modifier.height(28.dp).toggleMark(placing),
         )
         listOf("Center" to (0f to 0f), "Bottom" to (0f to 1f), "Top" to (0f to -1f), "Left" to (-1f to 0f), "Right" to (1f to 0f)).forEach { (n, p) ->
             FilterChip(false, { vm.setPivotAt(el.id, p.first, p.second) }, label = { Text(n, fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
@@ -1034,13 +1035,13 @@ fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Imag
                     el.transform.flipX, { vm.editSel { it.copy(transform = it.transform.copy(flipX = !it.transform.flipX)) } },
                     label = { Text("Flip", fontSize = 11.sp) },
                     leadingIcon = { Icon(Icons.Filled.Flip, "Flip horizontally", Modifier.size(16.dp)) },
-                    modifier = Modifier.weight(1f).height(32.dp),
+                    modifier = Modifier.weight(1f).height(32.dp).toggleMark(el.transform.flipX),
                 )
                 FilterChip(
                     el.transform.flipY, { vm.editSel { it.copy(transform = it.transform.copy(flipY = !it.transform.flipY)) } },
                     label = { Text("Flip", fontSize = 11.sp) },
                     leadingIcon = { Icon(Icons.Filled.Flip, "Flip vertically", Modifier.size(16.dp).rotate(90f)) },
-                    modifier = Modifier.weight(1f).height(32.dp),
+                    modifier = Modifier.weight(1f).height(32.dp).toggleMark(el.transform.flipY),
                 )
             }
         }
@@ -1054,18 +1055,18 @@ fun ElementMenu(ui: EditorUi, vm: EditorViewModel, imageThumbs: Map<String, Imag
             val setImage: (String) -> Unit = { n -> vm.setElementImage(el.id, n) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Picture" + if (isInput) " 📌" else "", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp).weight(1f))
-                FilterChip(isInput, { vm.toggleGlobal(imgPath) }, label = { Text("Pin", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+                FilterChip(isInput, { vm.toggleGlobal(imgPath) }, label = { Text("Pin", fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(isInput))
             }
             PicturePicker(el.image, imageThumbs, enabled = linkFrom == null, onPick = setImage, onImport = { onImport(setImage) })
             val others = doc.elements.filter { it.isImage && it.id != el.id }
             if (others.isNotEmpty()) {
                 Text("Same picture as", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(linkFrom == null, { vm.linkImage(el.id, null) }, label = { Text("Own picture", fontSize = 10.sp) }, modifier = Modifier.height(26.dp))
+                    FilterChip(linkFrom == null, { vm.linkImage(el.id, null) }, label = { Text("Own picture", fontSize = 10.sp) }, modifier = Modifier.height(26.dp).toggleMark(linkFrom == null))
                     others.forEach { o ->
                         FilterChip(
                             linkFrom?.id == o.id, { vm.linkImage(el.id, o.id) },
-                            label = { Text(o.name.ifBlank { o.kind.label }, fontSize = 10.sp, maxLines = 1) }, modifier = Modifier.height(26.dp),
+                            label = { Text(o.name.ifBlank { o.kind.label }, fontSize = 10.sp, maxLines = 1) }, modifier = Modifier.height(26.dp).toggleMark(linkFrom?.id == o.id),
                         )
                     }
                 }
@@ -1239,7 +1240,7 @@ private fun FontPicker(t: com.subspace.stickerlab.data.TextSettings, onPick: (co
             val fam = remember(f) { previewFamily(com.subspace.stickerlab.data.TextSettings(font = f)) }
             FilterChip(
                 t.fontFile.isEmpty() && t.font == f, { onPick(f, "") },
-                label = { Text(f.label, fontSize = 12.sp, fontFamily = fam) }, modifier = Modifier.height(28.dp),
+                label = { Text(f.label, fontSize = 12.sp, fontFamily = fam) }, modifier = Modifier.height(28.dp).toggleMark(t.fontFile.isEmpty() && t.font == f),
             )
         }
     }
@@ -1269,7 +1270,7 @@ private fun FontPicker(t: com.subspace.stickerlab.data.TextSettings, onPick: (co
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 shown.take(80).forEach { ref ->
                     val fam = remember(ref) { previewFamily(com.subspace.stickerlab.data.TextSettings(fontFile = ref)) }
-                    FilterChip(t.fontFile == ref, { onPick(t.font, ref) }, label = { Text(Fonts.label(ref), fontSize = 12.sp, fontFamily = fam, maxLines = 1) }, modifier = Modifier.height(28.dp))
+                    FilterChip(t.fontFile == ref, { onPick(t.font, ref) }, label = { Text(Fonts.label(ref), fontSize = 12.sp, fontFamily = fam, maxLines = 1) }, modifier = Modifier.height(28.dp).toggleMark(t.fontFile == ref))
                 }
             }
             if (shown.size > 80) Hint("${shown.size - 80} more: search to find them.")
@@ -1313,8 +1314,8 @@ enum class ParticlePage(val label: String, val icon: ImageVector, val color: Col
         navLooks(Icons.Filled.Grain to 0xFFF57C00, Icons.Filled.CenterFocusStrong to 0xFFD9A51E, Icons.Filled.Explore to 0xFF5C9DFF)),
     VISUAL("Visual", Icons.Filled.Palette, Color(0xFFE0407B), listOf("Shape", "Color", "Fade", "Size"),
         navLooks(Icons.Filled.Category to 0xFF9179F2, Icons.Filled.Palette to 0xFFE0407B, Icons.Filled.BlurOn to 0xFF6F9DB8, Icons.Filled.PhotoSizeSelectLarge to 0xFF43A047)),
-    MOVEMENT("Movement", Icons.Filled.Air, Color(0xFF00A3B4), listOf("Distance", "Forces", "Behavior", "Fields", "Spin"),
-        navLooks(Icons.Filled.Straighten to 0xFF00A3B4, Icons.Filled.ArrowDownward to 0xFFF57C00, Icons.Filled.Route to 0xFFB57BEE, Icons.Filled.Waves to 0xFF5C9DFF, Icons.AutoMirrored.Filled.RotateRight to 0xFF43A047)),
+    MOVEMENT("Movement", Icons.Filled.Air, Color(0xFF00A3B4), listOf("Distance", "Forces", "Behavior", "Spin"),
+        navLooks(Icons.Filled.Straighten to 0xFF00A3B4, Icons.Filled.ArrowDownward to 0xFFF57C00, Icons.Filled.Route to 0xFFB57BEE, Icons.AutoMirrored.Filled.RotateRight to 0xFF43A047)),
     TRAIL("Trail", Icons.Filled.Timeline, Color(0xFF43A047));
 
     private val key = "ps/nav/" + name.lowercase()
@@ -1402,11 +1403,11 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                 Hint("Anchor: $what is measured from the anchor: 90° = toward it, -90° = away from it.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val cur = el.particleAnchor.takeIf { id -> doc.anchors.any { it.id == id } } ?: ""
-                    FilterChip(cur.isEmpty(), { vm.editSel { it.copy(particleAnchor = "") } }, label = { Text("Emitter center", fontSize = 11.sp) }, modifier = Modifier.height(28.dp))
+                    FilterChip(cur.isEmpty(), { vm.editSel { it.copy(particleAnchor = "") } }, label = { Text("Emitter center", fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(cur.isEmpty()))
                     doc.anchors.forEach { a ->
                         FilterChip(
                             cur == a.id, { vm.editSel { it.copy(particleAnchor = a.id) } },
-                            label = { Text(a.name.ifBlank { "Anchor" }, fontSize = 11.sp, maxLines = 1) }, modifier = Modifier.height(28.dp),
+                            label = { Text(a.name.ifBlank { "Anchor" }, fontSize = 11.sp, maxLines = 1) }, modifier = Modifier.height(28.dp).toggleMark(cur == a.id),
                             leadingIcon = { Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(a.colorArgb))) },
                         )
                     }
@@ -1475,12 +1476,12 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                         else "White, dashed: the way particles fly without the noise. Purple: with it. The line between the dots: how far it pushes them off right now.",
                     )
                 }
+                box("fields", "Force fields", Icons.Filled.Air) { SceneFieldList(el, doc, vm) { params("fieldPull") }; OwnFields(el, vm) }
             },
             "Behavior" to {
                 box("along", "Along the motion", Icons.Filled.Air) { params("alignToMotion", "stretch") }
                 box("behind", "When the system moves", Icons.Filled.OpenWith) { params("leaveBehind") }
             },
-            "Fields" to { SceneFieldList(el, doc, vm) { params("fieldPull") }; ForceFieldSection(el, vm, "pull on the particles as they fly") },
             "Spin" to {
                 box("spin", "Spin", Icons.Filled.Cached) { params("spin", "spinDrag"); random("spinR") }
                 box("angle", "Angle at birth", Icons.Filled.Explore) { random("angleR") }
@@ -1610,7 +1611,7 @@ private fun ParticleGradientPicker(doc: AnimDoc, vm: EditorViewModel, onColor: C
         vars.forEach { v ->
             FilterChip(
                 cur?.id == v.id, { onPick(v.id, false) },
-                label = { Text("🌐 " + v.name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp),
+                label = { Text("🌐 " + v.name, fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(cur?.id == v.id),
                 leadingIcon = { GradientSwatch(v.gradient, Modifier.size(width = 18.dp, height = 10.dp)) },
             )
         }

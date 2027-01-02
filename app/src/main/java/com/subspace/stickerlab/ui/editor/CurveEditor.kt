@@ -1,5 +1,6 @@
 package com.subspace.stickerlab.ui.editor
 
+import com.subspace.stickerlab.ui.common.toggleMark
 import com.subspace.stickerlab.ui.common.Touch
 import com.subspace.stickerlab.ui.common.dragOn
 import com.subspace.stickerlab.ui.common.restFirst
@@ -335,7 +336,7 @@ private fun CurveChip(label: String, on: Boolean, enabled: Boolean = true, onCli
         label, fontSize = 11.sp, maxLines = 1,
         color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.4f),
         modifier = Modifier.clip(RoundedCornerShape(12.dp))
-            .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+            .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest).toggleMark(on)
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
     )
 }
@@ -621,7 +622,7 @@ internal fun MarkerBar(
                 k.on, { onMarker?.invoke(k.id, !k.on) },
                 label = { Text(k.name + "  " + "%.0f%%".format(k.time * 100f), fontSize = 11.sp, maxLines = 1) },
                 leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(Color(k.color).copy(alpha = if (k.on) 1f else 0.35f))) },
-                modifier = Modifier.height(28.dp),
+                modifier = Modifier.height(28.dp).toggleMark(k.on),
             )
         }
         onAddMarker?.let { add -> TextButton(onClick = add, modifier = Modifier.height(30.dp)) { Text("+ Marker here", fontSize = 11.sp) } }

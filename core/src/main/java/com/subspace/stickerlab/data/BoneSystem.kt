@@ -221,6 +221,14 @@ data class BoneSystem(
     /** The color of bone [id] (weights, list, preview); the body is gray. */
     fun colorOf(id: String): Int = if (id.isEmpty()) BODY_COLOR else boneColor(bones.indexOfFirst { it.id == id }.coerceAtLeast(0))
 
+    /** The joint everything connected with [joint] hangs on: the first of them in the list (as [tree] starts there). */
+    fun rootOf(joint: String?): String? {
+        if (joint == null || joints.none { it.id == joint }) return null
+        val group = hashSetOf(joint)
+        do { val n = group.size; for (b in bones) if (b.a in group || b.b in group) { group += b.a; group += b.b } } while (group.size > n)
+        return joints.first { it.id in group }.id
+    }
+
     /**
      * The bones as trees, parents first: each connected group starts at its first joint (in list
      * order); a bone that would close a loop is left out.

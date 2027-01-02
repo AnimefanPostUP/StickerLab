@@ -173,7 +173,7 @@ private fun TriedBoxes(
             if (vm != null && ModePictures.pops(m.type, spec.group, p)) ModePop(p, m, vm, null, change) else ParamControl(p, m.p(p.key), change, {}, null)
         }
     }
-    val by = shown.groupBy { fxSection(it.key, it.label) }
+    val by = fxSections(shown)
     val stops = com.subspace.stickerlab.data.Gradients.has(m.type)
     val colors = if (stops) emptyList() else spec.colors.filter { !it.hidden && com.subspace.stickerlab.data.GroupFx.shows(m, it) }
     fun shared(gradient: Boolean) = sharedRows(m, gradient, set, {}, { null }) { cs -> color(cs.key, cs.label) }

@@ -175,7 +175,7 @@ internal fun GroupEnd(label: String, on: Boolean, onClick: () -> Unit, content: 
 internal fun SideToggle(label: String, on: Boolean, icon: ImageVector, propPath: String? = null, onChange: (Boolean) -> Unit) {
     val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(10.dp); val kind = remember(label) { kindOf(label) }.color
     androidx.compose.foundation.layout.Column(
-        Modifier.side(if (label.length > 18) 50 else 40).heightIn(min = 34.dp).clip(shape).background(if (on) kind else boxGround(kind))
+        Modifier.side(if (label.length > 18) 50 else 40).heightIn(min = 34.dp).clip(shape).background(if (on) kind else boxGround(kind)).toggleMark(on)
             .switchTap(on, propPath, onChange).padding(horizontal = 1.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
