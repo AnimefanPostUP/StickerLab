@@ -215,7 +215,7 @@ class SceneEval(
     val warped: Boolean = false,
 ) {
     /** The document at this moment: values driven by curves set to their value now ([Drivers]). */
-    val doc: AnimDoc = com.subspace.stickerlab.data.Masks.resolve(com.subspace.stickerlab.data.FxSwitch.apply(com.subspace.stickerlab.data.Drivers.apply(base, t)))
+    val doc: AnimDoc = com.subspace.stickerlab.data.Masks.resolve(SourceNodes.resolve(com.subspace.stickerlab.data.FxSwitch.apply(com.subspace.stickerlab.data.Drivers.apply(base, t))))
     /** Where the images come from (for evaluating other moments of the same scene). */
     val source: ImageSource get() = src
     val s = size.toFloat()
@@ -1300,7 +1300,7 @@ class FrameRenderer(
     }
 
     /** The camera's effects, if they apply (as at [t]: the scene's evaluation there, which drawing it uses again). */
-    private fun cameraFx(src: ImageSource, doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (!doc.moves && !com.subspace.stickerlab.data.Masks.onCamera(doc)) doc.camera else evalAt(doc, src, t).doc.camera).let { cam ->
+    private fun cameraFx(src: ImageSource, doc: AnimDoc, t: Float, cameraFx: Boolean) = (if (!doc.moves && !com.subspace.stickerlab.data.Masks.onCamera(doc) && !SourceNodes.used(doc.camera)) doc.camera else evalAt(doc, src, t).doc.camera).let { cam ->
         if (!cameraFx || !cam.visible) emptyList() else com.subspace.stickerlab.data.Masks.paired(listOfNotNull(cam.adjustMod()) + cam.mods.filter { it.on && cam.fxOn && !CameraMoves.folds(it) })
     }
 
@@ -3150,8 +3150,8 @@ class FrameRenderer(
                 boneSystemPose(ev, st, amount, stiff, spring, limit, tt)?.let { BonePose(it.tree, mx(it.world), it.bones, it.s, it.skin, it.grid) }
             },
             boneSettings = el.mods.firstOrNull { it.on && it.type == com.subspace.stickerlab.data.EffectType.BEND }
-                ?.let { floatArrayOf(it.p("amount"), it.p("stiffness"), it.p("spring"), if (it.p("limits") > 0.5f) it.p("limit") / 100f else -1f) }
-                ?: floatArrayOf(1f, 0f, 0f, -1f),
+                ?.let { floatArrayOf(it.p("amount"), it.p("stiffness"), it.p("spring"), if (it.p("limits") > 0.5f) it.p("limit") / 100f else -1f, it.p("smooth")) }
+                ?: floatArrayOf(1f, 0f, 0f, -1f, 0.5f),
             moveTo = if (el.kind.pictured) { tt -> FrameTrace.now.get()?.again(tt); moveTo(ev, st, tt)?.apply { preTranslate(-o, -o); postTranslate(o, o) } } else null,
             frame = RectF(o, o, o + s, o + s),
             // seen through a moving / zooming camera: what it sees (layer pixels)

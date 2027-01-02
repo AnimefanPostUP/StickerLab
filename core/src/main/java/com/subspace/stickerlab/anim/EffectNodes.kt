@@ -14,17 +14,17 @@ object EffectNodes {
     /** Brightness of a color. */
     private fun NB.luma(a: V) = ir.add(ir.add(ir.mul(a.x, c(0.299f)), ir.mul(a.y, c(0.587f))), ir.mul(a.z, c(0.114f)))
 
-    private fun NB.pre(a: V) = V(ir.mul(a.x, a.w), ir.mul(a.y, a.w), ir.mul(a.z, a.w), a.w)
-    private fun NB.straight(a: V): V {
+    internal fun NB.pre(a: V) = V(ir.mul(a.x, a.w), ir.mul(a.y, a.w), ir.mul(a.z, a.w), a.w)
+    internal fun NB.straight(a: V): V {
         val k = ir.max(a.w, c(1e-5f))
         return V(ir.div(a.x, k), ir.div(a.y, k), ir.div(a.z, k), ir.clamp01(a.w))
     }
-    private fun NB.sum(list: List<V>) = list.reduce { a, b -> vadd4(a, b) }
-    private fun NB.vadd4(a: V, b: V) = V(ir.add(a.x, b.x), ir.add(a.y, b.y), ir.add(a.z, b.z), ir.add(a.w, b.w))
-    private fun NB.times4(a: V, s: Int) = V(ir.mul(a.x, s), ir.mul(a.y, s), ir.mul(a.z, s), ir.mul(a.w, s))
+    internal fun NB.sum(list: List<V>) = list.reduce { a, b -> vadd4(a, b) }
+    internal fun NB.vadd4(a: V, b: V) = V(ir.add(a.x, b.x), ir.add(a.y, b.y), ir.add(a.z, b.z), ir.add(a.w, b.w))
+    internal fun NB.times4(a: V, s: Int) = V(ir.mul(a.x, s), ir.mul(a.y, s), ir.mul(a.z, s), ir.mul(a.w, s))
 
     /** Image [im] at layer pixels ([x], [y]), premultiplied. */
-    private fun NB.at(im: Int, x: Int, y: Int, ext: Int = 0): V {
+    internal fun NB.at(im: Int, x: Int, y: Int, ext: Int = 0): V {
         val (ix, iy) = layerToImg(im, x, y)
         return pre(sample(im, ix, iy, ext))
     }

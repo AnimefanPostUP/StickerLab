@@ -18,6 +18,9 @@ import kotlin.math.roundToInt
 object NodeData {
     /** Image id prefix of a bone's skin weights ([boneWeights]), then the bone's id. */
     const val BONE_PIC = "\u0001bone:"
+    /** Image id prefixes of how the element's places move and how they are stretched and squeezed ([WarpMap]), then the node's id. */
+    const val MOVE_PIC = "\u0001move:"
+    const val STRAIN_PIC = "\u0001strain:"
     /** Image id prefixes of a particle shape and a trail texture (the Mask node), then its number. */
     const val SHAPE_PIC = "\u0001shape:"
     const val TRAIL_PIC = "\u0001trail:"
@@ -47,6 +50,8 @@ object NodeData {
             DataNodes.BONE -> bone(env, n)
             DataNodes.PSYS -> system(env, n)
             DataNodes.PART -> particle(env, n)
+            SourceNodes.SETTING -> SourceNodes.value(env, n)
+            in WarpNodes.TYPES -> warp(env, node)?.info ?: ZERO
             else -> ZERO
         }
         return a.getOrElse(i) { 0f }
@@ -78,6 +83,24 @@ object NodeData {
         val angle = if (dx == 0f && dy == 0f) 0f else Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
         floatArrayOf(dx, dy, hypot(dx, dy), angle, turn(a[2] - b[2]), a[3] - b[3])
     } as FloatArray
+
+    /** What the bones and the net do to the picture, for node [node] of [WarpNodes]. */
+    internal fun warp(env: NodeEnv, node: String): WarpNow? {
+        val n = (env.m.graph ?: NodeDefaults.graph).node(node) ?: return null
+        val w = window(env, n); val own = NodePlans.prop(env.m, node, WarpNodes.OWN) == 1
+        val posed = (env.m.params[com.subspace.stickerlab.data.NodeGraph.key(node, WarpNodes.POSED)] ?: WarpMap.BENT.toFloat()).roundToInt()
+        return env.cache.getOrPut("w/$w/$own/$posed") { WarpMap.of(env, w, posed, if (own) ownMove(env, w) else FloatArray(4)) } as WarpNow
+    }
+
+    /** How the element itself moved over [w]: x / y (element units), turn (radians), growth (parts of its size). */
+    private fun ownMove(env: NodeEnv, w: Float): FloatArray {
+        val e = env.ctx.element ?: return FloatArray(4)
+        val a = e.at(env.ctx.t) ?: return FloatArray(4); val b = e.at(wrap(env.ctx.t - w)) ?: return FloatArray(4)
+        var dx = a[0] - b[0]; var dy = a[1] - b[1]
+        if (kotlin.math.abs(dx) > 0.5f || kotlin.math.abs(dy) > 0.5f) { dx = 0f; dy = 0f }
+        val f = env.ctx.frame.width() / env.unit
+        return floatArrayOf(dx * f, dy * f, Math.toRadians(turn(a[2] - b[2]).toDouble()).toFloat(), (a[3] - b[3]) / a[3].coerceAtLeast(0.01f))
+    }
 
     // ---- bones ------------------------------------------------------------------------------------
 

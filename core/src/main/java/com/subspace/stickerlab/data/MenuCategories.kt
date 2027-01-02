@@ -208,6 +208,7 @@ enum class FxCat(val label: String, val page: FxPage) {
     WARP_SQUISH("Squish & stretch", FxPage.FX_DEFORM),
     REPEAT("Mirror & repeat", FxPage.FX_DEFORM),
     SMEAR("Smear & fade", FxPage.FX_DEFORM),
+    MOVED("Moved & stretched", FxPage.FX_DEFORM),
     CROWD("Crowds & formations", FxPage.FX_DEFORM),
     // Effects › Glitch
     GLITCH("Glitch", FxPage.FX_GLITCH),
@@ -456,6 +457,7 @@ object FxCategories {
             BEND, JELLO, SQUASH_WAVE, TAFFY, FUNHOUSE, LIQUID_WOBBLE, WIND_BLOW, WAVING_FLAG, TWIST_3D, SPHERE_SPIN,
             CYLINDER_SPIN, PAPER_FOLD, BOILING, INFLATE, GOOEY, MORPH_SHAPE, DRIP, STRETCH_SMEAR,
         )
+        put(FxCat.MOVED, MOVE_BLUR, MOVE_STREAKS, MOVE_SPLIT, MOVE_GLOW, MOVE_FADE, STRAIN_COLORS, STRAIN_WRINKLES, STRAIN_TEAR)
         put(
             FxCat.REPEAT,
             MIRROR, KALEIDOSCOPE, TILE, TILE_SHUFFLE, INFINITE_ZOOM, POLAR, SELF_MOSAIC, POP_QUAD, CLONE_RING, STACK_COPIES,

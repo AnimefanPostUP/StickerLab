@@ -307,7 +307,13 @@ object Masks {
     /** The layers that are only masks: not drawn themselves, as long as an effect that shows uses them so ([HIDE]). */
     fun hidden(doc: AnimDoc): Set<String> {
         var out: HashSet<String>? = null
+        fun there(el: Element) = el.id == doc.camera.id || doc.shown(el) && doc.solo?.contains(el.id) != false
         for (el in doc.elements + doc.camera) for (m in el.mods) {
+            // (what a Source node is from, if that is set there)
+            if (m.on && m.opacity > 0f) for (n in com.subspace.stickerlab.anim.SourceNodes.sources(m)) {
+                val k = com.subspace.stickerlab.anim.SourceNodes.asMask(m, n)
+                if (k.p(HIDE) >= 0.5f && k.i(SOURCE) in HIDES && there(el)) out = (out ?: HashSet()).also { s -> layers(doc, ref(k), el.id)?.forEach { s += it.id } }
+            }
             // (one that is only there to be seen bent, too)
             val bent = m.on && m.opacity > 0f && Grabs.bendsChosen(m) && m.p(Grabs.BENT_HIDE) >= 0.5f && m.cutElement != null
             if (!bent && (m.type != EffectType.MASK || !m.on || m.opacity <= 0f || m.p(HIDE) < 0.5f)) continue

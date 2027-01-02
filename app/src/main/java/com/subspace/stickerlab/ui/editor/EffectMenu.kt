@@ -730,7 +730,7 @@ internal fun EffectCard(
             SettingPart(boxKey("link"), "Other element", short = "Element", bars = true) { LinkedElementRow(label, m, elId, ui.doc) { set(it, false) } }
         }
         val nodesPart = if (m.type != EffectType.NODE_FX) null else SettingPart(boxKey("nodes"), "Nodes", bars = true) {
-            NodeMenu(m, elId, { nm, live -> set(nm, live) }, vm::commit, onColor)
+            NodeMenu(m, elId, ui.doc, { nm, live -> set(nm, live) }, vm::commit, onColor)
         }
         val gradEnd = bubbles && hasColors && SharedFx.gradientFor(m.spec)
         var grads by remember { mutableStateOf(false) }
@@ -849,7 +849,7 @@ internal fun EffectCard(
         val ownMaskParts = if (!ownMask && !isMask) emptyList() else if (bubbles) listOfNotNull(
             SettingPart(boxKey("maskbar"), "Copy, paste, presets", bare = true) { maskBar() },
             if (!isMask) null else SettingPart(boxKey("maskcuts"), "What it cuts", short = "Cuts", tint = GROUP_PLACE) { MaskCutsTiles(m, elId, ui.doc, vm) { nm, live -> set(nm, live) } },
-            SettingPart(boxKey("maskfrom"), "Mask from", short = "From", tint = GROUP_PLAIN) { MaskFromTiles(m, elId, ui.doc, vm) { nm, live -> set(nm, live) } },
+            SettingPart(boxKey("maskfrom"), "Mask from", short = "From", tint = GROUP_PLAIN) { MaskFromTiles(m, elId, ui.doc, vm::commit) { nm, live -> set(nm, live) } },
             SettingPart(boxKey("maskcut"), "Cut", tint = GROUP_LOOKS) { MaskCutBoxes(m, elId, vm) { nm, live -> set(nm, live) } },
         ) else listOf(SettingPart(boxKey("ownmask"), "Mask", bars = true) {
             maskBar()
@@ -1028,6 +1028,7 @@ fun catIcon(c: FxCat): androidx.compose.ui.graphics.vector.ImageVector = when (c
     FxCat.FIRE -> Icons.Filled.Whatshot
     FxCat.MATERIAL_NATURAL -> Icons.Filled.Park
     FxCat.WARP_SQUISH -> Icons.Filled.Compress
+    FxCat.MOVED -> Icons.Filled.Compress
     FxCat.TRANSITION_BREAK -> Icons.Filled.Grain
     FxCat.OUTLINE -> Icons.Filled.BorderStyle
     FxCat.EDGE_LINES -> Icons.Filled.Polyline

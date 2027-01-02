@@ -99,6 +99,8 @@ fun Effects.drawMore(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out = wh
     EffectType.GRAB_PASS -> drawGrabPass(m, ctx, c)
     EffectType.MASK -> drawMask(m, ctx, c)
     EffectType.SHADER_FX -> drawShaderFx(m, ctx, c)
+    EffectType.MOVE_BLUR, EffectType.MOVE_STREAKS, EffectType.MOVE_SPLIT, EffectType.MOVE_GLOW, EffectType.MOVE_FADE,
+    EffectType.STRAIN_COLORS, EffectType.STRAIN_WRINKLES, EffectType.STRAIN_TEAR -> drawNodeFx(WarpFx.nodes(m), ctx, c)
     // text effects work on the letters (TextFx), not here; the fourth set runs on its own engine (GenFxCore.kt)
     else -> drawGen(m, ctx, c)
 }

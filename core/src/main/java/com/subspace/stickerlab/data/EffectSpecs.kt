@@ -885,6 +885,8 @@ enum class EffectType {
     SIM_WAVES_BG, SIM_SMOKE_BG, SIM_INK_BG,
     SIM_LENS, SIM_LENS_BG,
     CHANGE_GLOW, CHANGE_GLOW_BG,
+    // by how the bones and the Grid physics move, stretch and squeeze the picture (anim/WarpNodes.kt)
+    MOVE_BLUR, MOVE_STREAKS, MOVE_SPLIT, MOVE_GLOW, MOVE_FADE, STRAIN_COLORS, STRAIN_WRINKLES, STRAIN_TEAR,
     // lenses in front of the camera (ext/LensFx.kt)
     LENS_WIDE, LENS_FRESNEL, LENS_ROD, LENS_PANO, LENS_BIFOCAL, LENS_LIQUID, LENS_CONE, LENS_RING, LENS_CALCITE, LENS_PRISM,
     // copies in shapes (ext/CopyFormationFx.kt)
@@ -1793,7 +1795,7 @@ object EffectSpecs {
             ),
             description = "Letters drop in from above and bounce, then fall away again.",
         ),
-    ).let { it + MoreEffectSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + Masks.spec + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { GroupFx.extend(com.subspace.stickerlab.anim.CopyDepth.extend(FreeDirection.extend(ShapePicks.extend(ExtraSpecs.extend(AddedSpecs.extend(it)))))) }.associateBy { it.type }
+    ).let { it + MoreEffectSpecs.specs + com.subspace.stickerlab.anim.GenFx.specs + NodeDefaults.spec + Grabs.spec + Masks.spec + com.subspace.stickerlab.anim.WarpFx.specs + com.subspace.stickerlab.anim.ShaderImport.baseSpec }.map { GroupFx.extend(com.subspace.stickerlab.anim.CopyDepth.extend(FreeDirection.extend(ShapePicks.extend(ExtraSpecs.extend(AddedSpecs.extend(it)))))) }.associateBy { it.type }
 
     fun spec(type: EffectType): EffectSpec = all.getValue(type)
     val types: List<EffectType> get() = EffectType.entries

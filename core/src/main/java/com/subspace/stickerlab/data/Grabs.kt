@@ -152,6 +152,7 @@ object Grabs {
             if (!m.on || m.type != EffectType.NODE_FX) continue
             for (n in m.graph?.nodes.orEmpty()) {
                 if (n.type == STORE && !n.muted && from(m, n.id) == FROM_ALL) out = (out ?: LinkedHashSet()).also { it += BEFORE }
+                if (n.type == com.subspace.stickerlab.anim.SourceNodes.SOURCE && !n.muted) com.subspace.stickerlab.anim.SourceNodes.reads(m, n).takeIf { it.isNotEmpty() }?.let { r -> out = (out ?: LinkedHashSet()).also { it += r } }
                 if (n.type == READ && n.ref.isNotEmpty()) out = (out ?: LinkedHashSet()).also { it += n.ref }
                 if (n.mods.isNotEmpty() && depth < 4) read(n.mods, depth + 1).takeIf { it.isNotEmpty() }?.let { r -> out = (out ?: LinkedHashSet()).also { it += r } }
             }
@@ -188,7 +189,8 @@ object Grabs {
             var hit = false
             val nodes = g.nodes.map { n ->
                 val inner = n.mods.map(::mod)
-                val own = (n.type == STORE || n.type == READ) && n.ref == old
+                val own = n.ref == old && (n.type == STORE || n.type == READ ||
+                    n.type == com.subspace.stickerlab.anim.SourceNodes.SOURCE && com.subspace.stickerlab.anim.NodePlans.prop(m, n.id, com.subspace.stickerlab.anim.SourceNodes.FROM) == Masks.FROM_GRAB)
                 if (!own && inner == n.mods) n else { hit = true; n.copy(ref = if (own) new else n.ref, mods = inner) }
             }
             return if (hit) m.copy(graph = g.copy(nodes = nodes)) else m

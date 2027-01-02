@@ -36,6 +36,9 @@
     **Focus** shows only the selected element (the button beside the camera in the hierarchies).
   - In code: `Effect` / `EffectType` / `EffectSpec` (before: VisualMod / ModType / ModSpec), `BoneSystem`, `BoneMode`… (before: Rig…).
   - Nodes: **Effects**, **Motions** (before: … stack), **Grab write** / **Grab read** (Grab pass / texture), **Wire joint** (Joint).
+  - **Stretch & speed** (node; effects under *Moved & stretched*): what bones and grid do to each place. **Source** / **Setting value** (nodes): another effect, layer, shape or setting,
+    picked with the Mask's selector (`NodeSource.kt`), on the node or as an Input of the effect.
+  - **Bone Editor** layout: upright the tools (`BoneToolBar`) are on top, in the split view between its halves; lying they are at the left. The mode's settings and sliders (`BoneRail`) are always at the right.
 - A **HoverPanel** is a panel that slides in over the bottom of the screen
   (`ui/common/HoverPanel.kt`). The ones to pick effects, motions, particles and shapes from
   (`addEffectOpen` / `addMotionOpen` in `EditorScreen.kt`, `ParticleAddPanel`, `PrefabAddPanel`, `ParticleShapePanel`,

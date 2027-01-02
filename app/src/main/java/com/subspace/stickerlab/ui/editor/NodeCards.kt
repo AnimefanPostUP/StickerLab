@@ -395,7 +395,7 @@ internal class NodeLayout(
         const val SEC_HEAD = 20f
         const val FOOT = 6f
         /** The nodes with their picture inside the card ([pic]), and its edge. */
-        val PICS = setOf(NodeLib.PICTURE, "element", com.subspace.stickerlab.data.Grabs.STORE, com.subspace.stickerlab.data.Grabs.READ)
+        val PICS = setOf(com.subspace.stickerlab.anim.SourceNodes.SOURCE, NodeLib.PICTURE, "element", com.subspace.stickerlab.data.Grabs.STORE, com.subspace.stickerlab.data.Grabs.READ)
         const val PIC = 48f
         /** A junction dot's size. */
         const val DOT = 18f
@@ -453,6 +453,8 @@ internal class NodeLayout(
             val def = NodeLib.of(n) ?: return NodeLayout(n, null, emptyList(), false, emptyList(), emptyList())
             // the Math stack's settings are on its operations' bars
             val props = if (n.type in MathStack.TYPES) emptyList() else def.props.filter { !((def.id == NodeLib.COLOR_RAMP || def.id == com.subspace.stickerlab.anim.FloatCurve.TYPE || def.id == com.subspace.stickerlab.anim.EffectNodes.RGB_CURVES) && (it.key == "n" || it.key.endsWith("_n") || it.key.endsWith("types") || it.key.endsWith("falls") || it.key.endsWith("falls2"))) }
+                // (a Source is picked as a whole: [SourceRow])
+                .filter { def.id != com.subspace.stickerlab.anim.SourceNodes.SOURCE }
                 // (the alpha in the color: a switch at the Alpha output)
                 .filter { it.key != NodeLib.CARRY }
                 // (whose curve is shown: buttons over it)
@@ -462,7 +464,7 @@ internal class NodeLayout(
                 .filter { def.id != com.subspace.stickerlab.data.Grabs.STORE || it.key != com.subspace.stickerlab.data.Grabs.BELOW || prop(n.id, com.subspace.stickerlab.data.Grabs.FROM) != com.subspace.stickerlab.data.Grabs.FROM_ALL }
                 // (how the element is cut into layers: only with a Depth shift linked)
                 .filter { def.id != NodeLib.OUTPUT || it.key == "blend" || wired?.invoke("depth") == true }
-            val extra = def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ || def.id == NodeLib.BUFFER_WRITE || def.id == NodeLib.BUFFER_READ || def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
+            val extra = def.id in com.subspace.stickerlab.anim.SourceNodes.TYPES || def.id == NodeLib.COLOR_RAMP || def.id == NodeLib.PICTURE || def.id == com.subspace.stickerlab.data.Grabs.STORE || def.id == com.subspace.stickerlab.data.Grabs.READ || def.id == NodeLib.BUFFER_WRITE || def.id == NodeLib.BUFFER_READ || def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE || def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES
             // an Effects node: a socket for every number value; with the inputs off the left edge only the wired ones show
             val ins = def.visibleInputs { k -> prop(n.id, k) }.let { all ->
                 if (n.type == NodeLib.EFFECTS && !NodeStack.socketsInList(n)) all.filter { !NodeStack.isDriveSock(it.key) || wired?.invoke(it.key) == true } else all
@@ -1356,6 +1358,7 @@ internal fun TopSection(lay: NodeLayout, ed: NodeEd, m: Effect, linked: Set<Stri
             if (def.id == NodeLib.BUFFER_WRITE || def.id == NodeLib.BUFFER_READ) BufferRow(n, ed)
             if (def.id == com.subspace.stickerlab.anim.ShaderNode.TYPE || def.id == com.subspace.stickerlab.anim.CodeFn.TYPE) ShaderRow(n, ed)
             if (def.id in com.subspace.stickerlab.anim.DataNodes.REF_TYPES) DataRefRow(n, ed)
+            if (def.id in com.subspace.stickerlab.anim.SourceNodes.TYPES) SourceRow(n, ed)
             val exposed = ed.graph().exposed
             for (s in lay.side) InputRow(n, s, ed, m, s.key in linked, exposed)
             if (lay.pic) Box(

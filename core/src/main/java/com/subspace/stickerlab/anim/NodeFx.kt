@@ -298,6 +298,8 @@ class NodeEnv(val fx: Effects, val m: Effect, val ctx: EffectContext) {
         if (id.isEmpty()) null
         else if (id.startsWith(NodeData.SHAPE_PIC)) NodeData.shapePicture(id.removePrefix(NodeData.SHAPE_PIC).toInt())
         else if (id.startsWith(NodeData.TRAIL_PIC)) TrailTextures.bitmap(id.removePrefix(NodeData.TRAIL_PIC).toInt())
+        else if (id.startsWith(NodeData.MOVE_PIC)) NodeData.warp(this, id.removePrefix(NodeData.MOVE_PIC))?.move
+        else if (id.startsWith(NodeData.STRAIN_PIC)) NodeData.warp(this, id.removePrefix(NodeData.STRAIN_PIC))?.strain
         else if (id.startsWith(NodeData.BONE_PIC)) NodeData.boneWeights(this, id.removePrefix(NodeData.BONE_PIC))
         else NodePictures.current.get()?.invoke(id)
     }

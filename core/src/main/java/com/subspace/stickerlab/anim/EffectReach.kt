@@ -68,7 +68,7 @@ object EffectReach {
                 NodeReach.of(m, s, half),
             )
             EffectType.GRAB_PASS, EffectType.MASK -> of(com.subspace.stickerlab.data.Grabs.nodes(m), s, half)
-            else -> 0f
+            else -> WarpFx.reach(m, half)
         }
     }
 

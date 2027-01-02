@@ -41,6 +41,10 @@ object SceneLinks {
             for (m0 in e.mods) for (m in if (EffectMask.used(m0)) listOf(m0, EffectMask.asMask(m0)) else listOf(m0)) {
                 val me = at(e, m0)
                 if (m === m0) anchored(m.anchor, me)
+                for (n in m.graph?.nodes.orEmpty()) {
+                    if (n.type == com.subspace.stickerlab.anim.SourceNodes.SETTING) Props.elementOf(n.ref)?.let { doc.element(it) }?.let { e0 -> out += Link("Setting value", at(e0, n.ref.split('/').getOrNull(3)?.let { x -> e0.mod(x) }), me, Props.label(doc, n.ref), m.on) }
+                    if (n.type == com.subspace.stickerlab.anim.SourceNodes.SOURCE) com.subspace.stickerlab.anim.SourceNodes.asMask(m, n).let { k -> if (k.i(Masks.SOURCE) == Masks.FROM_EFFECT && k.text.isNotEmpty()) out += Link("Source", end(doc, k.text), me, "", m.on) }
+                }
                 val names = Grabs.read(listOf(m.copy(on = true)))
                 for (n in names) for (s in Grabs.finds(doc, n, e.id)) {
                     val whole = s.mod === Grabs.WHOLE

@@ -216,7 +216,7 @@ internal class NodeEd(
  * values exposed from the graph ([NodeGraph.exposed]) as the effect's own settings.
  */
 @Composable
-internal fun NodeMenu(m: Effect, elId: String, set: (Effect, Boolean) -> Unit, commit: () -> Unit, onColor: ColorOpener) {
+internal fun NodeMenu(m: Effect, elId: String, doc: AnimDoc, set: (Effect, Boolean) -> Unit, commit: () -> Unit, onColor: ColorOpener) {
     val g = m.graph ?: NodeDefaults.graph
     val errors = remember(g, m.params) { runCatching { NodePlans.of(g, m).errors }.getOrElse { emptyMap() } }
     val open = LocalNodeEditor.current
@@ -244,6 +244,9 @@ internal fun NodeMenu(m: Effect, elId: String, set: (Effect, Boolean) -> Unit, c
             ParamControl(ps.copy(label = label + ps.label), fx.p(ps.key), { v -> put(fx.copy(params = fx.params + (ps.key to v)), true) }, commit, Props.modParam(elId, fx.id, ps.key))
         }
     }
+    // what its Source and Setting value nodes are from
+    val refs = g.exposed.mapNotNull { k -> com.subspace.stickerlab.anim.SourceNodes.ofInput(k)?.let(g::node) }
+    for (n in refs) androidx.compose.runtime.key(n.id) { NodeSourceInput(n, m, elId, doc, set, commit) }
     val fields = remember(g) { exposedFields(g) }
     for (f in fields) {
         when (f.sock.type) {
@@ -269,7 +272,7 @@ internal fun NodeMenu(m: Effect, elId: String, set: (Effect, Boolean) -> Unit, c
             }
         }
     }
-    if (fields.isEmpty() && g.exposed.none { StackInput.parse(it) != null } && g.nodes.size > 1) Text(
+    if (fields.isEmpty() && refs.isEmpty() && g.exposed.none { StackInput.parse(it) != null } && g.nodes.size > 1) Text(
         "Values of the nodes can show here: tap a value, then Input.", fontSize = 11.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
     )
@@ -473,6 +476,8 @@ internal fun NodeEditor(
     var laneDrag by remember { mutableStateOf<Pair<GLink, Float>?>(null) }
     var addReq by remember { mutableStateOf<AddReq?>(null) }
     var rampFor by remember { mutableStateOf<String?>(null) }
+    // the Source or Setting value node whose source is being picked
+    var sourceFor by remember { mutableStateOf<String?>(null) }
     var exposeFor by remember { mutableStateOf<String?>(null) }
     var renameFor by remember { mutableStateOf<String?>(null) }
     var nameNodeFor by remember { mutableStateOf<String?>(null) }
@@ -979,7 +984,7 @@ internal fun NodeEditor(
             if (firstOut != null || n.type == NodeLib.OUTPUT) add(NodeAction("Side preview", Icons.Filled.VerticalSplit, Color(0xFFB69DF8), on = sideNode == id, compact = true) {
                 split(if (sideNode == id) null else id)
             })
-            if (exposable(g, n, ed::prop).isNotEmpty()) add(NodeAction("Inputs", Icons.AutoMirrored.Filled.Input, on = g.exposed.any { it.startsWith("$id.") }, compact = true) { exposeFor = id })
+            if (exposable(g, n, ed::prop).isNotEmpty() || n.type in com.subspace.stickerlab.anim.SourceNodes.TYPES) add(NodeAction("Inputs", Icons.AutoMirrored.Filled.Input, on = g.exposed.any { it.startsWith("$id.") }, compact = true) { exposeFor = id })
             if (n.type != NodeLib.OUTPUT) add(NodeAction(if (items.size > 1) "Pack ${items.size}" else "Pack", Icons.Filled.Inventory2, GROUP_COLOR, group = 10, compact = true) { pack(items) })
             if (canInset(n)) add(NodeAction("Inset into a wire", Icons.Filled.Login, YELLOW, on = insetFor == id, group = 10, compact = true) { insetFor = id; selection = setOf(id) })
             if (n.type != NodeLib.OUTPUT) add(NodeAction("Delete", Icons.Filled.Delete, RED, group = 11, compact = true) { deleteAsking(items) })
@@ -1347,7 +1352,7 @@ internal fun NodeEditor(
                 // the field a held wire would go to: marked, and named at the top left
                 val target = wire?.let { targetOf(view, it) }
                 val overKey = (target?.dst as? Dst.Real)?.takeIf { wire?.src != null }
-                CompositionLocalProvider(LocalSockPick provides sockPick, LocalStepDrop provides stepDrop, LocalWireLook provides graph.lineStyle, LocalNodeStills provides thumbs.stills) {
+                CompositionLocalProvider(LocalSockPick provides sockPick, LocalNodeSource provides { id -> sourceFor = id }, LocalStepDrop provides stepDrop, LocalWireLook provides graph.lineStyle, LocalNodeStills provides thumbs.stills) {
                 for (lay in view.nodes) key(lay.n.id) {
                     val n = lay.n
                     CompositionLocalProvider(LocalWireOver provides overKey?.takeIf { it.node == n.id }?.input) { NodeCard(
@@ -1602,6 +1607,15 @@ internal fun NodeEditor(
             if (r.clipboard) ClipboardList(onPaste = { paste(it); actionReq = null })
         }
     }
+    // what a Source or Setting value node is from: the same selector as the Mask's
+    var lastSource by remember { mutableStateOf<String?>(null) }
+    sourceFor?.let { lastSource = it }
+    lastSource?.let(graph::node)?.let { n ->
+        com.subspace.stickerlab.ui.common.HoverPanel(
+            visible = sourceFor != null, onClose = { sourceFor = null }, modifier = modifier,
+            header = { Text(if (n.type == com.subspace.stickerlab.anim.SourceNodes.SETTING) "Which setting" else "What it is from", fontSize = 16.sp, fontWeight = FontWeight.Medium) },
+        ) { NodeSourcePick(n, m, elId, doc, { nm, live -> ed.change(live) { _, _ -> nm } }, commit) }
+    }
     // the add menu: a hover panel over the node editor (kept while it slides away)
     var lastAdd by remember { mutableStateOf<AddReq?>(null) }
     addReq?.let { lastAdd = it }
@@ -1687,7 +1701,15 @@ private fun ExposeDialog(n: GNode, graph: NodeGraph, ed: NodeEd, onDismiss: () -
                     "${NodeLib.of(n)?.label ?: n.type}: these values become settings of the effect, next to Edit nodes (and can be animated and linked there).",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp),
                 )
-                if (list.isEmpty()) Text("Nothing to show: its inputs are linked or have no value of their own.", fontSize = 12.sp)
+                if (list.isEmpty() && n.type !in com.subspace.stickerlab.anim.SourceNodes.TYPES) Text("Nothing to show: its inputs are linked or have no value of their own.", fontSize = 12.sp)
+                if (n.type in com.subspace.stickerlab.anim.SourceNodes.TYPES) {
+                    val key = com.subspace.stickerlab.anim.SourceNodes.input(n.id); val on = key in graph.exposed
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { ed.setGraph(false) { it.withExposed(key, !on) } }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(typeColor(ST.IMAGE)))
+                        Text("What it is from", fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                        androidx.compose.material3.Switch(on, { v -> ed.setGraph(false) { it.withExposed(key, v) } }, Modifier.scale(0.75f))
+                    }
+                }
                 for ((key, sp) in list) {
                     val (sock, part) = sp
                     val on = key in graph.exposed

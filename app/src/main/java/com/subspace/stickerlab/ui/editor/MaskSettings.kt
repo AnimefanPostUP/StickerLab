@@ -142,7 +142,7 @@ private fun cutsNote(m: Effect, elId: String, doc: AnimDoc): String {
 
 /** Where a mask is from, as boxes ([m]: a Mask effect or one with a mask of its own): every source as a picture, below it which one of those there are. */
 @Composable
-internal fun MaskFromTiles(m: Effect, elId: String, doc: AnimDoc, vm: EditorViewModel, set: (Effect, Boolean) -> Unit) {
+internal fun MaskFromTiles(m: Effect, elId: String, doc: AnimDoc, commit: () -> Unit, none: String = "nothing is cut", set: (Effect, Boolean) -> Unit) {
     val eff = m.type == EffectType.MASK
     val mask = remember(m) { if (eff) m else EffectMask.asMask(m) }
     val at = EffectMask.fromMasks(mask.i(Masks.SOURCE))
@@ -156,16 +156,16 @@ internal fun MaskFromTiles(m: Effect, elId: String, doc: AnimDoc, vm: EditorView
                 val on = k == kind
                 Box(
                     Modifier.weight(1f).height(28.dp).clip(RoundedCornerShape(14.dp)).background(if (on) k.color else k.color.copy(alpha = 0.16f))
-                        .clickable { if (!on) MASK_TILES[k.tiles.first()].let { t -> set(maskFrom(m, EffectMask.toMasks(t.source), doc), true); vm.commit() } },
+                        .clickable { if (!on) MASK_TILES[k.tiles.first()].let { t -> set(maskFrom(m, EffectMask.toMasks(t.source), doc), true); commit() } },
                     contentAlignment = Alignment.Center,
                 ) { Text(k.label, fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.Medium, color = if (on) (if (k.color.luminance() > 0.45f) Color.Black else Color.White) else MaterialTheme.colorScheme.onSurface) }
             }
         }
         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
-            kind.tiles.forEach { i -> MASK_TILES[i].let { t -> MaskTile(t, "Mask from: ${options[t.source]}", t.source == at, Modifier.weight(1f), path, kind.color) { set(maskFrom(m, EffectMask.toMasks(t.source), doc), true); vm.commit() } } }
+            kind.tiles.forEach { i -> MASK_TILES[i].let { t -> MaskTile(t, "Mask from: ${options[t.source]}", t.source == at, Modifier.weight(1f), path, kind.color) { set(maskFrom(m, EffectMask.toMasks(t.source), doc), true); commit() } } }
         }
         val note = sourceNote(mask, elId, doc)
-        if (note != null) Hint(note) else SourcePick(mask, elId, doc, { n, live -> set(if (eff) n else EffectMask.withMask(m, n), live) }, vm::commit)
+        if (note != null) Hint((if (none == "nothing is cut") note else note.substringBefore(". Use its:")).replace("nothing is cut", none)) else SourcePick(mask, elId, doc, { n, live -> set(if (eff) n else EffectMask.withMask(m, n), live) }, commit, none)
     }
 }
 
@@ -218,7 +218,7 @@ private fun names(doc: AnimDoc, m: Effect, source: Int): List<Pair<String, Strin
 
 /** Which layer it is now, or the pick of a layer, a grab write or a buffer. */
 @Composable
-private fun SourcePick(m: Effect, elId: String, doc: AnimDoc, set: (Effect, Boolean) -> Unit, commit: () -> Unit) {
+private fun SourcePick(m: Effect, elId: String, doc: AnimDoc, set: (Effect, Boolean) -> Unit, commit: () -> Unit, none: String = "nothing is cut") {
     val source = m.i(Masks.SOURCE)
     if (source == Masks.FROM_SHAPE || source == Masks.FROM_TRAIL) {
         val trail = source == Masks.FROM_TRAIL
@@ -235,7 +235,7 @@ private fun SourcePick(m: Effect, elId: String, doc: AnimDoc, set: (Effect, Bool
     if (source <= Masks.FROM_BELOW || front) {
         val on = remember(doc, source, elId) { Masks.layers(doc, Masks.ref(m), elId).orEmpty() }
         Text(
-            if (on.isEmpty()) (if (source == Masks.FROM_CHILDREN) "It has no children yet: nothing is cut" else "There is no layer ${if (front) "in front of" else "behind"} it: nothing is cut")
+            if (on.isEmpty()) (if (source == Masks.FROM_CHILDREN) "It has no children yet: $none" else "There is no layer ${if (front) "in front of" else "behind"} it: $none")
             else on.reversed().take(4).joinToString { it.name.ifBlank { it.kind.label } } + if (on.size > 4) " and ${on.size - 4} more" else "",
             fontSize = 11.sp, color = if (on.isEmpty()) Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp),
@@ -258,7 +258,7 @@ private fun SourcePick(m: Effect, elId: String, doc: AnimDoc, set: (Effect, Bool
             if (all.isEmpty()) Text(
                 when (source) {
                     Masks.FROM_PICKED -> "There is no other layer yet"
-                    Masks.FROM_EFFECT -> "Add an effect to use as the mask"
+                    Masks.FROM_EFFECT -> "There is no other effect yet"
                     Masks.FROM_GRAB -> "Nothing is stored yet: add a Grab write effect (Set) or a Grab write node"
                     else -> "No Buffer write node in the scene yet"
                 }, fontSize = 12.sp, modifier = Modifier.padding(12.dp),

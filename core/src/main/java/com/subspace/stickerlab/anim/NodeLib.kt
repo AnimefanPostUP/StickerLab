@@ -220,7 +220,7 @@ object NodeDsl {
 
 /** Every node, by id. */
 object NodeLib {
-    private val defs: List<NodeDef> by lazy { (NodeLib1.defs + TextureNodes.defs + NodeLib2.defs + EffectNodes.defs + MotionNodes.defs + FloatCurve.defs + ExtraNodes.defs + DataNodes.defs + ShaderNode.defs + CodeFn.defs).map { carrying(it) } }
+    private val defs: List<NodeDef> by lazy { (NodeLib1.defs + TextureNodes.defs + NodeLib2.defs + EffectNodes.defs + MotionNodes.defs + FloatCurve.defs + ExtraNodes.defs + DataNodes.defs + WarpNodes.defs + SourceNodes.defs + ShaderNode.defs + CodeFn.defs).map { carrying(it) } }
 
     /** Setting of the nodes that give a color and its alpha: the color has the alpha in it (as ever), or is opaque. On the card it is a switch at the Alpha output. */
     const val CARRY = "color_alpha"

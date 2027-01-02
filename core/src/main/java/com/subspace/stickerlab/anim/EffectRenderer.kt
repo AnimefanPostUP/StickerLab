@@ -90,7 +90,8 @@ class EffectContext(
     /** Node effects: the bone system's pose at loop time [tt] (as [boneSystem] gives it for now); null = no bone system. */
     val boneSystemAt: ((tt: Float, amount: Float, stiff: Float, spring: Float, limit: Float) -> BonePose?)? = null,
     /** The element's Bones effect (floppiness, stiffness shift, springiness shift, limit 0..1 or < 0 = off); the Bone data node follows it. */
-    val boneSettings: FloatArray = floatArrayOf(1f, 0f, 0f, -1f),
+    /** The Bones effect's amount, stiffness, spring, angle limit (-1 = none) and smoothness. */
+    val boneSettings: FloatArray = floatArrayOf(1f, 0f, 0f, -1f, 0.5f),
 ) {
     /** The depth picture of what the layer shows (gray, 0 near .. 1 far; see [DepthPicture]), as big as the layer: the camera's effects; null = none. */
     var depth: (() -> Layer?)? = null

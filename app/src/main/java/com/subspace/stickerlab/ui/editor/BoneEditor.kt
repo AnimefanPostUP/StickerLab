@@ -138,8 +138,8 @@ private val PLUS_YELLOW = Color(0xFFF9A825)
 private val MINUS_RED = Color(0xFFC62828)
 
 /**
- * The Bone Editor: the element with the bones on its own (the scene optional), still. The tools are at the left, a color per
- * group ([BoneToolBar]); what the picked one can be set to sits in a narrow rail at the right (its options, then its sliders, upright);
+ * The Bone Editor: the element with the bones on its own (the scene optional), still. The tools are in a row at the top, in the split
+ * view between its halves, in landscape in a column at the left, a color per group ([BoneToolBar]); what the picked one can be set to sits in a narrow rail at the right (its options, then its sliders, upright);
  * lock, bones and settings at the top right; with the bone system unlocked a handle at the bottom
  * right drags the element and lets its bones swing (live physics, back when let go). The
  * split view plays the element with a test motion above the bone system (own zoom and pan each).
@@ -188,7 +188,8 @@ fun BoneEditor(
     var splitSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     Box(modifier.fillMaxSize().onGloballyPositioned { rootPos = it.positionInRoot() }) {
         Row(Modifier.fillMaxSize()) {
-            if (!landscape) BoneToolBar(tool, vm)
+            // (lying, where height is short: a column at the left, all the height for the views)
+            if (landscape) BoneToolBar(tool, vm)
             val rail: @Composable () -> Unit = {
                 BoneRail(
                     tool, el, limit, trashHot, vm,
@@ -211,10 +212,10 @@ fun BoneEditor(
                 )
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                // (lying, where height is short: one row over the views)
-                if (landscape) BoneToolBar(tool, vm, lying = true)
                 val animating = tool.mode == BoneMode.ANIMATE
                 val split = prefs.boneSplit && !animating
+                // upright: a row over the view, in the split view between the two
+                if (!landscape && !split) BoneToolBar(tool, vm, lying = true)
                 val testPane: @Composable (Modifier) -> Unit = { m ->
                     Box(m) { TestView(vm, prefs, el, background, custom, matte, testView) { testView = it } }
                 }
@@ -225,7 +226,7 @@ fun BoneEditor(
                     }) { vm.appPrefs.update { it.copy(boneSplitAt = splitAt) } }
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().onSizeChanged { splitSize = it }) {
-                if (split && !landscape) { testPane(Modifier.weight(splitAt).fillMaxWidth()); divider() }
+                if (split && !landscape) { testPane(Modifier.weight(splitAt).fillMaxWidth()); divider(); BoneToolBar(tool, vm, lying = true) }
                 Row(Modifier.weight(if (split && !landscape) 1f - splitAt else 1f).fillMaxWidth()) {
                 if (split && landscape) { testPane(Modifier.weight(splitAt).fillMaxHeight()); divider() }
                 Box(Modifier.weight(if (split && landscape) 1f - splitAt else 1f).fillMaxHeight().onGloballyPositioned { editBounds = it.boundsInRoot() }) {
@@ -490,19 +491,25 @@ private fun BoneToolBar(tool: BoneTool, vm: EditorViewModel, lying: Boolean = fa
     val ground = MaterialTheme.colorScheme.surfaceContainerLow
     val animate = @Composable { EditorSquare(BoneMode.ANIMATE.label, Icons.Filled.Animation, tool.mode == BoneMode.ANIMATE, if (lying) Modifier.size(42.dp) else Modifier) { vm.setBoneTool { it.copy(mode = BoneMode.ANIMATE) } } }
     fun frame(color: Color) = Modifier.clip(RoundedCornerShape(15.dp)).background(color.copy(alpha = 0.10f)).border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(15.dp)).padding(2.dp)
-    val buttons = @Composable { color: Color, group: List<BoneMode> -> group.forEach { m -> ModeButton(modeIcon(m), m.label, tool.mode == m, color, if (lying) 38.dp else 44.dp) { vm.setBoneTool { it.copy(mode = m) } } } }
-    if (lying) Row(
-        Modifier.fillMaxWidth().background(ground).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        animate()
-        TOOL_GROUPS.forEach { (color, group) -> Row(frame(color), horizontalArrangement = Arrangement.spacedBy(3.dp)) { buttons(color, group) } }
+    val buttons = @Composable { color: Color, group: List<BoneMode>, wide: androidx.compose.ui.unit.Dp -> group.forEach { m -> ModeButton(modeIcon(m), m.label, tool.mode == m, color, if (lying) 38.dp else 44.dp, wide) { vm.setBoneTool { it.copy(mode = m) } } } }
+    if (lying) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().background(ground)) {
+        // as wide as they fit beside each other (narrower than that they scroll)
+        val n = TOOL_GROUPS.sumOf { it.second.size }; val gap = 2.dp; val between = 4.dp; val side = 4.dp
+        val rest = side * 2 + 42.dp + between * TOOL_GROUPS.size + 4.dp * TOOL_GROUPS.size + gap * (n - TOOL_GROUPS.size)
+        val wide = ((maxWidth - rest) / n).coerceIn(31.dp, 41.dp)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = side, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(between),
+        ) {
+            animate()
+            TOOL_GROUPS.forEach { (color, group) -> Row(frame(color), horizontalArrangement = Arrangement.spacedBy(gap)) { buttons(color, group, wide) } }
+        }
     } else Column(
         Modifier.width(48.dp).fillMaxHeight().background(ground).verticalScroll(rememberScrollState()).padding(horizontal = 1.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         animate()
-        TOOL_GROUPS.forEach { (color, group) -> Column(frame(color), verticalArrangement = Arrangement.spacedBy(3.dp)) { buttons(color, group) } }
+        TOOL_GROUPS.forEach { (color, group) -> Column(frame(color), verticalArrangement = Arrangement.spacedBy(3.dp)) { buttons(color, group, 41.dp) } }
     }
 }
 
@@ -901,11 +908,11 @@ private fun channelColor(c: BrushChannel) = when (c) {
 
 /** A tool of the bar: rounded, icon over a small label, in its group's [color]; filled while picked. */
 @Composable
-private fun ModeButton(icon: ImageVector, label: String, selected: Boolean, color: Color, tall: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+private fun ModeButton(icon: ImageVector, label: String, selected: Boolean, color: Color, tall: androidx.compose.ui.unit.Dp, wide: androidx.compose.ui.unit.Dp = 41.dp, onClick: () -> Unit) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val icons = if (selected) Color.Black.copy(alpha = 0.85f) else androidx.compose.ui.graphics.lerp(color, if (dark) Color.White else Color.Black, if (dark) 0.2f else 0.45f)
     Column(
-        Modifier.width(41.dp).height(tall).clip(RoundedCornerShape(13.dp)).background(if (selected) color else color.copy(alpha = 0.14f)).clickable(onClick = onClick),
+        Modifier.width(wide).height(tall).clip(RoundedCornerShape(13.dp)).background(if (selected) color else color.copy(alpha = 0.14f)).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, label, Modifier.size(18.dp), tint = icons)

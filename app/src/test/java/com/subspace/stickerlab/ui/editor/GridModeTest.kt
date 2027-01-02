@@ -24,6 +24,13 @@ class GridModeTest : RealEditor() {
         root.draw(android.graphics.Canvas(b)); java.io.File(dir, "$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** Scrolls the sliders at the right to their end. */
+    private fun toEnd() {
+        var n: androidx.compose.ui.semantics.SemanticsNode? = nodes().first { text(it) == "Bone settings" }
+        while (n != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in n.config) n = n.parent
+        n!!.config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action!!(0f, 2000f); idle(40)
+    }
+
     @Test fun switchedOnDrawnAndSet() {
         open()
         var c = root.findViewById<android.view.View>(android.R.id.content).context
@@ -51,7 +58,9 @@ class GridModeTest : RealEditor() {
         click("Fine"); idle(20); assertEquals(2, bend().i("gridRes"))
         vm.setGrid(id, "gridHold", 0.9f, live = true); vm.commit(); idle(20); assertEquals(0.9f, bend().p("gridHold"))
         // a bone's own: lower rows in Tune, added to those of the net
-        vm.setBoneTool { it.copy(mode = BoneMode.WIRE, selectedBone = "1") }; idle(20); find("Solid is off"); find("Edge is off"); find("Bones is off")
+        vm.setBoneTool { it.copy(mode = BoneMode.WIRE, selectedBone = "1") }; idle(20); find("Solid is off"); find("Edge is off")
+        // (one column: the last ones are further down)
+        toEnd(); find("Bones is off")
         vm.tuneBones(BoneGrid.SOLID, 0.4f); vm.tuneDone(); idle(20); assertEquals(0.4f, vm.ui.value.doc.element(id)!!.boneSystem.bones[0].gridHold)
         find("Bounce is off").boundsInRoot.let { assertTrue("$it", it.bottom <= root.height) }; shot("grid-tune")
         click("Solid is on"); idle(20); assertEquals(0f, vm.ui.value.doc.element(id)!!.boneSystem.bones[0].gridHold)

@@ -91,6 +91,8 @@ Where definitions live:
 | `CodeFn.kt` | Code function node: one function as a node; chains of them compile into one `NodeStage.Shader` (see [shader-import.md](shader-import.md)) |
 | `ShaderNode.kt` | Shader node: a GLSL / HLSL shader as a node, its uniforms as sockets (see [shader-import.md](shader-import.md)) |
 | `DataNodes.kt` | Edge distance, Bone data, Particle system, Particle data (see §4a) |
+| `WarpNodes.kt`, `WarpMap.kt` | Stretch & speed: how much the Bones effect (and its grid) moves, stretches and squeezes each place; the effects by it (`WarpFx`) (see §4a) |
+| `SourceNodes.kt` | Source, Setting value: nodes that take another effect, layer, shape or setting by reference (see §4a) |
 | `NodeData.kt` | the per-frame numbers of the data nodes (`InSrc.Data`) and the bone weight picture |
 
 **Per-node definitions.** `NodeLib.def(type)` is the static definition. `NodeLib.of(node)` is the
@@ -172,6 +174,14 @@ Nodes that read the scene rather than the picture. Their `GNode.ref` is picked o
   Distance / Along / Reach are IR from Start and End. **Weight** reads a 48×48 picture (`NodeData.boneWeights`, image id
   prefix `NodeData.BONE_PIC`, served by `NodeEnv.picture` like a Picture node: alpha = the bone's share, painted weights
   when on, else `Jiggle.weights`), taken at each point's *rest* place (not where it has been bent to).
+- **Stretch & speed** (`warp_data`): per pixel, from the pose now and a *Window* earlier (`WarpMap`): Move (direction), Speed, Stretch and Squeeze
+  (the two main stretches of the deformation there; turning alone is none), and the most of each in the whole element (Top …) as uniforms. *Own motion* adds
+  what the element itself moves. Whether it stands before or after the Bones effect decides if the picture is read at rest or posed (`WarpNodes.POSED`).
+  The effects of *Moved & stretched* (`WarpFx.TYPES`) are graphs of nodes over the same pictures.
+- **Source** (`source`): the picture of what the Mask's selector can pick (`SourceNodes.asMask` / `withMask`: an effect, a layer, a shape…), with Color, Shape
+  and Brightness. `SourceNodes.resolve` (before `Masks.resolve`) turns it into grab reads; *Hide* leaves out what it is from.
+- **Setting value** (`setting_value`): the value of the setting at the property path in `GNode.ref` (also a pin of Library › Globals), and its part of the range.
+  What either is from can be an Input of the effect: `SourceNodes.input(nodeId)` in `NodeGraph.exposed`, shown by `NodeSourceInput`.
 - **Particle system** (`particle_system`) and **Particle data** (`particle_data`): read `EffectContext.particles(id, t)`,
   which `FrameRenderer.particleView` fills by running the same simulation as `ParticleDrawer` (place, "leave behind",
   Fake motion) without drawing, in layer pixels. System: alive / total / origin, and per pixel the nearest of up to 48

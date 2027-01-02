@@ -152,7 +152,7 @@ object StylePreviews {
     // ---- the sample elements of the add menus (shared with the editor) ---------------------
 
     /** Effects that need movement to show (trails, blur, bones...): drawn with a gentle hover. */
-    private val moving = setOf(EffectType.TRAIL, EffectType.MOTION_BLUR, EffectType.AFTERIMAGE, EffectType.BEND, EffectType.SPEED_LINES)
+    private val moving = setOf(EffectType.TRAIL, EffectType.MOTION_BLUR, EffectType.AFTERIMAGE, EffectType.BEND, EffectType.SPEED_LINES) + com.subspace.stickerlab.anim.WarpFx.TYPES
     private val hover = MotionSettings(on = true, hover = Fx(on = true, amount = 0.5f, speed = 1, extra = 0.6f))
     private val sampleBones = BoneSystem(
         joints = listOf(Joint("j0", 0f, 0.22f), Joint("j1", 0f, 0f), Joint("j2", 0f, -0.22f)),
