@@ -6,6 +6,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.Splitscreen
 import androidx.compose.ui.layout.onSizeChanged
+import com.subspace.stickerlab.ui.common.Touch
+import com.subspace.stickerlab.ui.common.restFirst
 import com.subspace.stickerlab.ui.common.toggleMark
 import com.subspace.stickerlab.ui.common.boxGround
 import com.subspace.stickerlab.ui.common.BOX_SHAPE
@@ -471,8 +473,8 @@ private fun ColumnScope.BoneSettings(prefs: AppSettings, vm: EditorViewModel, do
 
 // ---- the side rail ---------------------------------------------------------------------------
 
-/** Width of the side rail (like the mini hierarchy). */
-private val RAIL = 90.dp
+/** Width of the side rail: one column of tools and boxes. */
+private val RAIL = 50.dp
 
 /** The tools of the bar, by what they are for: the bones themselves, their values, the picture on them, physics. */
 private val TOOL_GROUPS = listOf(
@@ -589,53 +591,44 @@ private fun BoneRail(
             }
         }
     } }
-    // the mode's sliders, upright: two per row, rows added as needed; the on / off buttons lie between the rows
+    // the mode's sliders, upright, one below the other; the on / off buttons lie between them
     val list = sliderSet(tool, boneSystem, limit, vm, onSizePreview, el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.EffectType.BEND })
     val sliders: @Composable (Modifier) -> Unit = { m ->
         val own = list.count { !it.ofGrid }
-        // (a bone's values and what it adds to the net: each from a new row on)
-        val rows = list.indices.toList().let { it.take(own).chunked(2) + it.drop(own).chunked(2) }
         Column(m.fillMaxWidth().padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             // what they set (and what the names mean); an area has two sets of them
-            if (tool.mode == BoneMode.PARTS) Row(Modifier.fillMaxWidth()) {
+            if (tool.mode == BoneMode.PARTS) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(9.dp))) {
                 val c = MaterialTheme.colorScheme
                 val tabs = if (com.subspace.stickerlab.anim.GridPhysics.on(el.mods.firstOrNull { it.type == com.subspace.stickerlab.data.EffectType.BEND })) listOf("Shape", "Bone", "Grid") else listOf("Shape", "Bone")
                 tabs.forEachIndexed { i, label ->
                     val on = tool.areaTab.coerceAtMost(tabs.lastIndex) == i
                     Box(
-                        Modifier.weight(1f).height(26.dp).navTab(on, i == 0, c.outlineVariant, c.primary).clickable { vm.setBoneTool { it.copy(areaTab = i) } },
+                        Modifier.fillMaxWidth().height(24.dp).background(if (on) c.primary.copy(alpha = 0.18f) else c.surfaceContainerLow).toggleMark(on).clickable { vm.setBoneTool { it.copy(areaTab = i) } },
                         contentAlignment = Alignment.Center,
                     ) { Text(label, fontSize = 10.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) c.primary else c.onSurfaceVariant) }
                 }
-            } else Row(verticalAlignment = Alignment.CenterVertically) { Text(
+            } else Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(
                 when (if (tool.picksBones) BoneMode.WIRE else tool.mode) {
                     BoneMode.BRUSH, BoneMode.WEIGHT -> "Brush settings"
                     BoneMode.GRID -> "All bones"; BoneMode.WIRE -> "Bone settings"; else -> "Settings"
                 },
-                fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface,
             )
             if (tool.mode == BoneMode.GRID || list.any { it.ofGrid }) com.subspace.stickerlab.ui.common.InfoButton(NET_INFO, size = 22.dp) }
-            rows.forEach { row ->
-                if (row.first() == own) Text("Net, this bone", fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, color = MaterialTheme.colorScheme.onSurface)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    row.forEach { i ->
-                        val sp = list[i]
-                        RailBox(
-                            sp,
-                            { v -> if (sp.shows != null) vm.setBoneTool { it.copy(netPart = sp.shows) }; sp.onChange(v) },
-                            { sp.onDone(); if (sp.shows != null) vm.setBoneTool { it.copy(netPart = null) } },
-                            Modifier.weight(1f),
-                        )
-                    }
-                    // an empty slot keeps the columns where they are
-                    repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
+            list.forEachIndexed { i, sp ->
+                if (i == own) Text("Net, this bone", fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface)
+                RailBox(
+                    sp,
+                    { v -> if (sp.shows != null) vm.setBoneTool { it.copy(netPart = sp.shows) }; sp.onChange(v) },
+                    { sp.onDone(); if (sp.shows != null) vm.setBoneTool { it.copy(netPart = null) } },
+                    Modifier.fillMaxWidth(),
+                )
             }
         }
     }
-    val rail = Modifier.fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 4.dp, vertical = 6.dp)
+    val rail = Modifier.fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 3.dp, vertical = 6.dp)
     // the options on top; in landscape, where height is short, beside the sliders
-    if (LocalLandscape.current && list.isNotEmpty()) Row(Modifier.width(RAIL * 2).then(rail), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (LocalLandscape.current && list.isNotEmpty()) Row(Modifier.width(RAIL * 2).then(rail), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         tools(Modifier.weight(1f).fillMaxHeight())
         sliders(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()))
     } else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.width(RAIL).then(rail)) {
@@ -674,7 +667,9 @@ private fun RailBox(s: RailSlider, onChange: (Float) -> Unit, onDone: () -> Unit
                 .pointerInput(s.enabled) {
                     if (!s.enabled) return@pointerInput
                     awaitEachGesture {
-                        val down = awaitFirstDown(); down.consume()
+                        // (what moves at once scrolls the rail)
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (restFirst(down) != Touch.DRAG) return@awaitEachGesture
                         val from = now.value; var moved = false
                         while (true) {
                             val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
@@ -954,18 +949,22 @@ private fun RailChoice(
         else -> Modifier.clickable(onClick = onClick)
     }
     Box(
-        modifier.fillMaxWidth().height(27.dp).clip(RoundedCornerShape(9.dp)).background(bg).toggleMark(selected.takeIf { mark }).then(touch)
+        modifier.fillMaxWidth().heightIn(min = if (icon != null) 38.dp else 28.dp).clip(RoundedCornerShape(9.dp)).background(bg).toggleMark(selected.takeIf { mark }).then(touch)
             .holdHint(onLongClick != null && holdMark, inset = 5.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp, top = if (mark) 3.dp else 0.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-        ) {
-            if (icon != null) { Icon(icon, says, Modifier.size(14.dp), tint = fg); Spacer(Modifier.width(4.dp)) }
-            Text(label, fontSize = 10.sp, color = fg, maxLines = 1)
+        Column(Modifier.padding(start = 1.dp, end = 1.dp, top = if (mark) 4.dp else 2.dp, bottom = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (icon != null) Icon(icon, says, Modifier.size(15.dp), tint = fg)
+            RailName(label, fg)
         }
     }
 }
+
+/** A name in the narrow rail: small, on two lines where it has two words. */
+@Composable
+private fun RailName(label: String, color: Color) = Text(
+    label, fontSize = if (label.split(' ').any { it.length > 8 }) 7.5.sp else 8.5.sp, lineHeight = 9.5.sp, letterSpacing = (-0.1).sp, textAlign = TextAlign.Center, maxLines = 2, color = color,
+)
 
 /** A lying slider of the rail for a whole number, its name and value written in it. */
 @Composable
@@ -993,9 +992,9 @@ private fun RailLine(label: String, value: Int, range: IntRange, onChange: (Int)
     }
 }
 
-/** Choices of one kind as one joined bar, [across] in a row (one: below each other); [icons] over the names. */
+/** Choices of one kind as one joined bar, below each other or [across] in a row; [icons] over the names. */
 @Composable
-private fun OpRow(labels: List<String>, selected: Int, across: Int = 2, icons: List<ImageVector>? = null, onSelect: (Int) -> Unit) {
+private fun OpRow(labels: List<String>, selected: Int, across: Int = 1, icons: List<ImageVector>? = null, onSelect: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme; val shape = RoundedCornerShape(9.dp)
     val tall = if (icons != null) 36.dp else 25.dp
     Column(Modifier.fillMaxWidth().clip(shape).background(c.surfaceVariant).border(1.dp, c.outlineVariant, shape)) {
@@ -1021,7 +1020,7 @@ private fun OpRow(labels: List<String>, selected: Int, across: Int = 2, icons: L
 /** More (green, or yellow for springiness) and less (red) with each stroke. */
 @Composable
 private fun PlusMinus(more: Boolean, plus: Color, onChange: (Boolean) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         SignTile(Icons.Filled.Add, "More", plus, more, Modifier.clickable { onChange(true) })
         SignTile(Icons.Filled.Remove, "Less", MINUS_RED, !more, Modifier.clickable { onChange(false) })
     }
@@ -1032,12 +1031,12 @@ private fun PlusMinus(more: Boolean, plus: Color, onChange: (Boolean) -> Unit) {
  * [lit]). [touch] = what it does; [says] = read out instead of its name.
  */
 @Composable
-private fun RowScope.SignTile(icon: ImageVector, label: String, tone: Color, on: Boolean?, touch: Modifier, says: String = label, lit: Boolean = on == true, enabled: Boolean = true) {
+private fun SignTile(icon: ImageVector, label: String, tone: Color, on: Boolean?, touch: Modifier, says: String = label, lit: Boolean = on == true, enabled: Boolean = true) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val ink = if (lit) (if (tone.luminance() > 0.45f) Color.Black else Color.White) else androidx.compose.ui.graphics.lerp(tone, if (dark) Color.White else Color.Black, if (dark) 0.45f else 0.2f)
     val shape = RoundedCornerShape(9.dp)
     Column(
-        Modifier.weight(1f).height(36.dp).alpha(if (enabled) 1f else 0.4f).clip(shape).background(if (lit) tone else tone.copy(alpha = 0.22f)).border(1.dp, tone.copy(alpha = 0.7f), shape).toggleMark(on).then(touch).padding(top = if (on == null) 0.dp else 3.dp),
+        Modifier.fillMaxWidth().height(34.dp).alpha(if (enabled) 1f else 0.4f).clip(shape).background(if (lit) tone else tone.copy(alpha = 0.22f)).border(1.dp, tone.copy(alpha = 0.7f), shape).toggleMark(on).then(touch).padding(top = if (on == null) 0.dp else 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, says, Modifier.size(15.dp), tint = ink)
@@ -1057,7 +1056,7 @@ private fun BonesTools(
     var boxPos by remember { mutableStateOf(Offset.Zero) }
     var pos by remember { mutableStateOf(Offset.Zero) }
     RailGroup("Joints") {
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         SignTile(
             Icons.Filled.Add, "Add", PLUS_GREEN, null, says = "Add a joint: drag it out, or tap",
             touch = Modifier.onGloballyPositioned { boxPos = it.positionInRoot() }
@@ -1118,12 +1117,12 @@ private fun PartTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
     if (tool.areaTab > 0 && (el.boneSystem.parts.firstOrNull { it.id == tool.part } ?: tool.nextPart).let { it.moves || it.hold != 0f || it.jiggle > 0f })
         RailChoice("Reset", null, false, says = "Reset the area's motion", mark = false) { vm.bonePart(live = false) { it.still() } }
     GapsChoice(el, vm)
-    if (tool.multi && el.boneSystem.parts.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    if (tool.multi && el.boneSystem.parts.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         val all = tool.parts.size == el.boneSystem.parts.size
-        RailChoice(if (all) "None" else "All", null, false, mark = false, modifier = Modifier.weight(1f)) {
+        RailChoice(if (all) "None" else "All", null, false, mark = false) {
             vm.setBoneTool { it.copy(pickedParts = if (all) emptySet() else el.boneSystem.parts.map { p -> p.id }.toSet()) }
         }
-        if (tool.parts.isNotEmpty()) RailChoice("${tool.parts.size}", Icons.Filled.Delete, false, says = "Delete ${tool.parts.size} areas", mark = false, modifier = Modifier.weight(1f)) { vm.deleteBoneParts(tool.parts) }
+        if (tool.parts.isNotEmpty()) RailChoice("${tool.parts.size}", Icons.Filled.Delete, false, says = "Delete ${tool.parts.size} areas", mark = false) { vm.deleteBoneParts(tool.parts) }
     }
     Text(if (el.boneSystem.parts.isEmpty()) "No areas yet" else "Areas", fontSize = 9.sp, color = scheme.onSurfaceVariant)
 }
@@ -1145,18 +1144,18 @@ private fun AreaList(tool: BoneTool, el: Element, vm: EditorViewModel) {
         }
         parts.forEachIndexed { i, p -> val on = p.id in tool.parts
         val color = Color(p.color)
-        Row(
-            (if (bone == null || alone) Modifier else Modifier.hangsOn(Color(system.colorOf(bone.id)), last = i == parts.lastIndex)).fillMaxWidth().height(34.dp).clip(RoundedCornerShape(8.dp)).background(if (on) color.copy(alpha = 0.3f) else Color.Transparent)
+        Column(
+            (if (bone == null || alone) Modifier else Modifier.hangsOn(Color(system.colorOf(bone.id)), last = i == parts.lastIndex)).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (on) color.copy(alpha = 0.3f) else Color.Transparent)
                 .border(if (on) 2.5.dp else 1.5.dp, color, RoundedCornerShape(8.dp))
                 // tap: this one (or not any more); hold: several
                 .combinedClickable(
                     onClick = { vm.setBoneTool { if (it.multi) it.tapPart(p.id) else it.copy(selectedPart = if (on) null else p.id) } },
                     onLongClick = { vm.setBoneTool { t -> t.startMulti().let { it.copy(pickedParts = it.pickedParts + p.id) } } },
-                ).padding(start = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                ).padding(top = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Area ${p.slot + 1}" + if (bone != null && alone) " (${nameOf(bone)})" else "", Modifier.weight(1f), fontSize = 10.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-            Box(Modifier.fillMaxHeight().width(26.dp).clickable { vm.deleteBonePart(p.id) }, contentAlignment = Alignment.Center) {
+            Text("Area ${p.slot + 1}" + if (bone != null && alone) " (${nameOf(bone)})" else "", fontSize = 9.sp, lineHeight = 10.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+            Box(Modifier.fillMaxWidth().height(24.dp).clickable { vm.deleteBonePart(p.id) }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Delete, "Delete area ${p.slot + 1}", Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
             }
         } }
@@ -1165,10 +1164,10 @@ private fun AreaList(tool: BoneTool, el: Element, vm: EditorViewModel) {
 
 /** Room at the left with a line in [color] down from what it hangs on and over to it; it goes on to the next unless it is the [last]. */
 private fun Modifier.hangsOn(color: Color, last: Boolean) = drawBehind {
-    val x = 3.5.dp.toPx(); val y = size.height / 2; val w = 1.5.dp.toPx()
+    val x = 2.5.dp.toPx(); val y = size.height / 2; val w = 1.5.dp.toPx()
     drawLine(color, Offset(x, -4.dp.toPx()), Offset(x, if (last) y else size.height), w)
-    drawLine(color, Offset(x, y), Offset(10.dp.toPx(), y), w)
-}.padding(start = 10.dp)
+    drawLine(color, Offset(x, y), Offset(8.dp.toPx(), y), w)
+}.padding(start = 8.dp)
 
 /** Grid mode: the net on or off, how fine it is; what it does is on the sliders below. */
 @Composable
@@ -1178,7 +1177,7 @@ private fun GridTools(el: Element, vm: EditorViewModel) {
     RailChoice(if (on) "Grid on" else "Grid off", Icons.Filled.Grid4x4, on, says = "Grid physics") { vm.setGrid(el.id, "physics", if (on) 0f else 1f) }
     if (!on) return
     RailGroup("Net points") {
-        OpRow(listOf("Coarse", "Medium", "Fine"), bend.i("gridRes"), across = 1) { i -> vm.setGrid(el.id, "gridRes", i.toFloat()) }
+        OpRow(listOf("Coarse", "Medium", "Fine"), bend.i("gridRes")) { i -> vm.setGrid(el.id, "gridRes", i.toFloat()) }
     }
     GapsChoice(el, vm)
 }
@@ -1195,13 +1194,13 @@ private fun CutTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
     RailGroup(if (cuts.isEmpty()) "No cuts yet" else "Cuts made") {
     cuts.forEachIndexed { i, c ->
         val on = c.id == tool.selectedCut
-        Row(
-            Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(8.dp)).background(if (on) scheme.primary.copy(alpha = 0.3f) else scheme.surfaceVariant)
-                .clickable { vm.setBoneTool { it.copy(selectedCut = if (on) null else c.id) } }.padding(start = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (on) scheme.primary.copy(alpha = 0.3f) else scheme.surfaceVariant)
+                .clickable { vm.setBoneTool { it.copy(selectedCut = if (on) null else c.id) } }.padding(top = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Cut ${i + 1}", Modifier.weight(1f), fontSize = 10.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-            Box(Modifier.fillMaxHeight().width(26.dp).clickable { vm.deleteBoneCut(c.id) }, contentAlignment = Alignment.Center) {
+            Text("Cut ${i + 1}", fontSize = 10.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+            Box(Modifier.fillMaxWidth().height(24.dp).clickable { vm.deleteBoneCut(c.id) }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Delete, "Delete cut ${i + 1}", Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
             }
         }
@@ -1225,10 +1224,10 @@ private fun RailGroup(title: String, content: @Composable ColumnScope.() -> Unit
     val color = LocalRailColor.current
     val shape = RoundedCornerShape(10.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(color.copy(alpha = 0.10f)).border(1.dp, color.copy(alpha = 0.45f), shape).padding(3.dp),
+        Modifier.fillMaxWidth().clip(shape).background(color.copy(alpha = 0.10f)).border(1.dp, color.copy(alpha = 0.45f), shape).padding(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Text(title, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface)
+        Text(title, fontSize = 8.5.sp, lineHeight = 10.sp, letterSpacing = (-0.1).sp, fontWeight = FontWeight.Medium, maxLines = 3, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface)
         content()
     }
 }
@@ -1237,7 +1236,7 @@ private fun RailGroup(title: String, content: @Composable ColumnScope.() -> Unit
 @Composable
 private fun DrawChoice(picked: AreaDraw, says: String, onPick: (AreaDraw) -> Unit) {
     val blue = MaterialTheme.colorScheme.primary
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         AreaDraw.entries.forEach { d ->
             // (New in the app's blue, Add green, Remove red)
             val (icon, tone) = when (d) { AreaDraw.NEW -> Icons.Filled.Gesture to blue; AreaDraw.ADD -> Icons.Filled.Add to PLUS_GREEN; AreaDraw.REMOVE -> Icons.Filled.Remove to MINUS_RED }
@@ -1248,16 +1247,16 @@ private fun DrawChoice(picked: AreaDraw, says: String, onPick: (AreaDraw) -> Uni
 
 /** A tool of a group: its icon over its name; [says] = what it does. */
 @Composable
-private fun RowScope.GroupTool(label: String, icon: ImageVector, says: String, on: Boolean? = null, enabled: Boolean = true, round: Boolean = false, onClick: () -> Unit) {
+private fun GroupTool(label: String, icon: ImageVector, says: String, on: Boolean? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val fg = (if (on == true) scheme.onPrimary else scheme.onSurfaceVariant).copy(alpha = if (enabled) 1f else 0.38f)
     Column(
-        (if (round) Modifier.size(34.dp).clip(CircleShape) else Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(8.dp)))
-            .background(if (on == true) scheme.primary else scheme.surfaceVariant).toggleMark(on).clickable(enabled, onClick = onClick).padding(top = if (on == null) 0.dp else 3.dp),
+        Modifier.fillMaxWidth().heightIn(min = 36.dp).clip(RoundedCornerShape(8.dp))
+            .background(if (on == true) scheme.primary else scheme.surfaceVariant).toggleMark(on).clickable(enabled, onClick = onClick).padding(top = if (on == null) 2.dp else 4.dp, bottom = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, says, Modifier.size(15.dp), tint = fg)
-        Text(label, fontSize = if (round) 7.sp else 8.sp, lineHeight = 9.sp, maxLines = 1, color = fg)
+        RailName(label, fg)
     }
 }
 
@@ -1265,9 +1264,9 @@ private fun RowScope.GroupTool(label: String, icon: ImageVector, says: String, o
 @Composable
 private fun PickTools(tool: BoneTool, boneSystem: BoneSystem, vm: EditorViewModel) {
     RailGroup("Select") {
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             GroupTool("Lasso", Icons.Filled.Gesture, "Pick with a lasso", tool.pickLasso) { vm.setBoneTool { it.copy(pickLasso = !it.pickLasso) } }
-            GroupTool("Invert", Icons.Filled.Flip, "Invert: pick all the others", round = true) { vm.pickOthers() }
+            GroupTool("Invert", Icons.Filled.Flip, "Invert: pick all the others") { vm.pickOthers() }
         }
         if (tool.pickLasso) {
             DrawChoice(tool.pickDraw, "Lasso") { d -> vm.setBoneTool { it.copy(pickDraw = d) } }
@@ -1279,11 +1278,11 @@ private fun PickTools(tool: BoneTool, boneSystem: BoneSystem, vm: EditorViewMode
     }
     RailGroup("Extend selection") {
         val any = tool.bones.isNotEmpty()
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             GroupTool("To body", AppIcons.AlongToBody, "Pick on toward the body", enabled = any) { vm.pickAlong(back = true) }
             GroupTool("To tip", AppIcons.AlongToTip, "Pick on toward the tip, the straightest way", enabled = any) { vm.pickAlong(back = false) }
         }
-        Row {
+        Column {
             GroupTool("Stop at branch", Icons.Filled.CallSplit, if (tool.pickToBranch) "Stops where bones branch off" else "Goes to the end", tool.pickToBranch) { vm.setBoneTool { it.copy(pickToBranch = !it.pickToBranch) } }
         }
     }
@@ -1315,14 +1314,13 @@ private fun WireTools(tool: BoneTool, boneSystem: BoneSystem, vm: EditorViewMode
 private fun AnimateTools(tool: BoneTool, boneSystem: BoneSystem, vm: EditorViewModel) {
     RailChoice("Record", Icons.Filled.FiberManualRecord, tool.record, color = RECORD_RED) { vm.setRecording(!tool.record) }
     RailGroup("Move bones") {
-    com.subspace.stickerlab.anim.BoneMove.entries.let { all -> OpRow(all.map { it.label }, tool.moveTool.ordinal, across = 1) { i -> vm.setBoneMove(all[i]) } }
-    Text(
+    com.subspace.stickerlab.anim.BoneMove.entries.let { all -> OpRow(all.map { it.label }, tool.moveTool.ordinal) { i -> vm.setBoneMove(all[i]) } }
+    com.subspace.stickerlab.ui.common.InfoButton(
         when (tool.moveTool) {
             com.subspace.stickerlab.anim.BoneMove.LOCKED -> "Keeps its length: the tip circles its root."
             com.subspace.stickerlab.anim.BoneMove.FREE -> "The tip follows the finger: turns and stretches."
             com.subspace.stickerlab.anim.BoneMove.SPREAD -> "Its parents turn with it, in equal shares."
-        },
-        fontSize = 8.sp, lineHeight = 9.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        }, size = 24.dp,
     )
     }
     RailChoice("Rest pose", Icons.Filled.Replay, false, mark = false) { vm.animRestPose() }
@@ -1341,7 +1339,7 @@ private fun BrushOrLasso(tool: BoneTool, vm: EditorViewModel) {
 @Composable
 private fun LassoLine(tool: BoneTool, vm: EditorViewModel) {
     OpRow(listOf("Free", "Points"), if (tool.pointLasso) 1 else 0) { i -> vm.setBoneTool { it.copy(pointLasso = i == 1) } }
-    if (tool.pointLasso) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    if (tool.pointLasso) Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         GroupTool("Close", Icons.Filled.Check, "Close the line", enabled = tool.lassoPoints.size >= 3, onClick = vm::closeLasso)
         GroupTool("Undo", Icons.AutoMirrored.Filled.Undo, "Take the last point back", enabled = tool.lassoPoints.isNotEmpty(), onClick = vm::undoLassoPoint)
     }
@@ -1353,7 +1351,7 @@ private fun LassoLine(tool: BoneTool, vm: EditorViewModel) {
 private fun WeightTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
     val boneSystem = el.boneSystem
     if (!boneSystem.weightsOn) {
-        Text("Painted weights are an alternative to the automatic blend.", fontSize = 9.sp, lineHeight = 11.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        com.subspace.stickerlab.ui.common.InfoButton("Painted weights are an alternative to the automatic blend.", size = 24.dp)
         RailChoice("Turn on", null, true, mark = false) { vm.setWeightsOn(el.id, true) }
         return
     }
@@ -1381,29 +1379,29 @@ private fun WeightTools(tool: BoneTool, el: Element, vm: EditorViewModel) {
     }
     RailGroup("Paint with") {
     BrushOrLasso(tool, vm)
-    if (tool.lasso) com.subspace.stickerlab.anim.LassoOp.entries.let { ops -> OpRow(ops.map { it.label }, tool.lassoOp.ordinal, across = 1) { i -> vm.setBoneTool { it.copy(lassoOp = ops[i]) } } }
+    if (tool.lasso) com.subspace.stickerlab.anim.LassoOp.entries.let { ops -> OpRow(ops.map { it.label }, tool.lassoOp.ordinal) { i -> vm.setBoneTool { it.copy(lassoOp = ops[i]) } } }
     else OpRow(WeightOp.entries.map { it.label }, tool.weightOp.ordinal) { i -> vm.setBoneTool { it.copy(weightOp = WeightOp.entries[i]) } }
-    if (!tool.lasso) Row(
-        Modifier.fillMaxWidth().height(27.dp).clip(RoundedCornerShape(9.dp))
+    if (!tool.lasso) Column(
+        Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(9.dp))
             .background(if (tool.falloffOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
             .clickable { vm.setBoneTool { it.copy(falloffOpen = !it.falloffOpen) } },
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val ink = if (tool.falloffOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
         FalloffIcon(tool.falloff, Modifier.size(26.dp, 14.dp), ink)
-        Text("Falloff", Modifier.padding(start = 5.dp), fontSize = 10.sp, maxLines = 1, color = ink)
+        RailName("Falloff", ink)
     }
     if (!tool.lasso && tool.weightOp == WeightOp.ADD) PlusMinus(tool.more, PLUS_GREEN) { v -> vm.setBoneTool { it.copy(more = v) } }
     }
     // the bone painted: the body first, then every bone in its color
     val picked = boneSystem.carrier(tool.weightBone)
     RailGroup("Bone to paint") {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         (listOf("") + boneSystem.bones.map { it.id }).forEachIndexed { i, id ->
             if (boneSystem.bone(id)?.weightless == true) return@forEachIndexed
             val sel = id == picked
             Box(
-                Modifier.size(24.dp).clip(CircleShape).background(Color(boneSystem.colorOf(id)))
+                Modifier.size(28.dp).clip(CircleShape).background(Color(boneSystem.colorOf(id)))
                     .border(if (sel) 3.dp else 1.dp, if (sel) MaterialTheme.colorScheme.onSurface else Color.Black.copy(alpha = 0.3f), CircleShape)
                     .clickable { vm.setBoneTool { it.copy(weightBone = id, selectedBone = id.ifEmpty { null }) } },
                 contentAlignment = Alignment.Center,

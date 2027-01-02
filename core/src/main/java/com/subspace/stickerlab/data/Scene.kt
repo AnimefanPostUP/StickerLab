@@ -340,6 +340,8 @@ data class Element(
     val particleLayers: List<ParticleLayer> = emptyList(),
     /** PARTICLES: the anchor that direction / gravity in "Anchor" space point away from / toward (empty = the emitter's center). */
     val particleAnchor: String = "",
+    /** PARTICLES: the anchor that carries the particles in "Anchor" space ([com.subspace.stickerlab.anim.ParticleSpace]); empty = none. */
+    val particleSpaceAnchor: String = "",
     /** PARTICLES: the GRADIENT [GlobalVariable] of the gradient color modes (empty = none: color 1 → 2). */
     val particleGradient: String = "",
     /** PARTICLES: the same for the trails' own gradient. */

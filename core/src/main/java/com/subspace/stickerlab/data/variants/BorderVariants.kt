@@ -237,7 +237,6 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Hologram", BORDER_GLO_HOLO),
         v("Twin beams", BORDER_GLO_LASER, "beams" to 2, colors = mapOf("main" to 0xFF29F2FF, "accent" to 0xFFFFFFFF)),
         v("Snake", BORDER_GLO_LASER, "trail" to 0.9f, "size" to 0.6f, colors = mapOf("main" to 0xFF3DFF6E, "accent" to 0xFFE8FFE0)),
-        v("Vertical scan", BORDER_GLO_SCANNER, "axis" to 1),
         v("Crossing beams", BORDER_GLO_LASER, "beams" to 4, "opposed" to 1, "trail" to 0.6f),
         v("Cross scan", BORDER_GLO_SCANNER, "axis" to 2),
     ),
@@ -249,7 +248,6 @@ internal val borderVariants: List<FxFamily> = listOf(
         v("Light leak", BORDER_GLO_LEAK),
         v("Pink dusk", BORDER_GLO_SUNRISE, "sides" to 0.8f, colors = mapOf("main" to 0xFFFF6FA8, "accent" to 0xFF8B6CFF)),
         v("Sun from the side", BORDER_GLO_SUNRISE, "from" to 2, "size" to 0.35f),
-        v("Ceiling underglow", BORDER_GLO_UNDER, "from" to 1),
     ),
     family(
         BORDER_GLO_GLINTS,

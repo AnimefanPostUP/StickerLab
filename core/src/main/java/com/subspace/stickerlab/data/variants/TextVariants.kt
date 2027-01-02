@@ -18,9 +18,7 @@ internal val textVariants: List<FxFamily> = listOf(
     ),
     family(
         TEXT_SLIDE_IN,
-        v("From below", TEXT_SLIDE_IN, "angle" to 90),
         v("Roll in", TEXT_ROLL_IN),
-        v("Tumbleweed", TEXT_ROLL_IN, "from" to 1),
         v("Elastic in", TEXT_ELASTIC_IN),
         v("Spiral in", TEXT_SPIRAL_IN),
         v("Swing in", TEXT_SWING_IN),

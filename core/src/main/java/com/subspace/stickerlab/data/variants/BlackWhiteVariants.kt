@@ -48,7 +48,6 @@ internal val blackWhiteVariants: List<FxFamily> = listOf(
         v("Hatched", BLACK_WHITE, "drawn" to 3, "size" to 0.022f, "contrast" to 1.2f),
         v("Rough hatching", BLACK_WHITE, "drawn" to 3, "size" to 0.045f, "angle" to 20, "contrast" to 1.3f),
         v("Square screen", BLACK_WHITE, "drawn" to 4, "size" to 0.03f, "angle" to 0),
-        v("Diamond screen", BLACK_WHITE, "drawn" to 4, "size" to 0.03f, "angle" to 45),
         v("Old computer", BLACK_WHITE, "drawn" to 5, "size" to 0.008f, "angle" to 0, "softly" to 0),
         v("Chunky dither", BLACK_WHITE, "drawn" to 5, "size" to 0.02f, "angle" to 0, "softly" to 0),
         v("Dither with grays", BLACK_WHITE, "drawn" to 5, "size" to 0.01f, "angle" to 0, "much" to 0.5f),

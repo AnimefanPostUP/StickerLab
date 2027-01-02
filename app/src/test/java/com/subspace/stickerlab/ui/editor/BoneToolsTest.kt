@@ -229,6 +229,8 @@ abstract class BoneEditorOnPhone(private val name: String) : RealEditor() {
             idle(10); assertEquals(mode, vm.ui.value.boneTool!!.mode)
             if (mode == BoneMode.WIRE) { vm.setBoneTool { it.copy(selectedBone = "1") }; idle(10) }
             if (mode == BoneMode.PARTS) { vm.setBoneTool { it.copy(areaTab = 1) }; idle(10) }
+            // (lying there is less height than boxes: a quick finger on them scrolls, and changes nothing)
+            if (name == "lying") { val was = vm.ui.value.doc; drag(root.width - 50f, root.height - 120f, 0f, -380f); idle(10); assertEquals(was, vm.ui.value.doc) }
             find(slider).boundsInRoot.let { assertTrue("$slider $it", it.bottom <= root.height && it.right <= root.width) }
             System.getenv("SHEET_DIR")?.let { dir ->
                 val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)

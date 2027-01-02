@@ -1394,6 +1394,19 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
         val shown = page.groups.getOrNull(page.group)?.let { groups[it] } ?: groups.values.first()
         com.subspace.stickerlab.ui.common.PackedColumn(Modifier.fillMaxWidth()) { shown(this) }
     }
+    /** The scene's anchors to pick one from; [none] = what none of them is called. */
+    @Composable
+    fun anchorChips(picked: String, none: String, onPick: (String) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val cur = picked.takeIf { id -> doc.anchors.any { it.id == id } } ?: ""
+        FilterChip(cur.isEmpty(), { onPick("") }, label = { Text(none, fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(cur.isEmpty()))
+        doc.anchors.forEach { a ->
+            FilterChip(
+                cur == a.id, { onPick(a.id) },
+                label = { Text(a.name.ifBlank { "Anchor" }, fontSize = 11.sp, maxLines = 1) }, modifier = Modifier.height(28.dp).toggleMark(cur == a.id),
+                leadingIcon = { Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(a.colorArgb))) },
+            )
+        }
+    }
     /** What the space [key] means; in "Anchor" space the anchor to measure from. */
     @Composable
     fun spaceInfo(key: String, what: String) {
@@ -1401,18 +1414,8 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
             ParticleSpecs.SPACE_GLOBAL -> Hint("Global: $what is measured on the frame (90° = down), however the system turns.")
             ParticleSpecs.SPACE_ANCHOR -> {
                 Hint("Anchor: $what is measured from the anchor: 90° = toward it, -90° = away from it.")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val cur = el.particleAnchor.takeIf { id -> doc.anchors.any { it.id == id } } ?: ""
-                    FilterChip(cur.isEmpty(), { vm.editSel { it.copy(particleAnchor = "") } }, label = { Text("Emitter center", fontSize = 11.sp) }, modifier = Modifier.height(28.dp).toggleMark(cur.isEmpty()))
-                    doc.anchors.forEach { a ->
-                        FilterChip(
-                            cur == a.id, { vm.editSel { it.copy(particleAnchor = a.id) } },
-                            label = { Text(a.name.ifBlank { "Anchor" }, fontSize = 11.sp, maxLines = 1) }, modifier = Modifier.height(28.dp).toggleMark(cur == a.id),
-                            leadingIcon = { Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(a.colorArgb))) },
-                        )
-                    }
-                }
-                if (doc.anchors.isEmpty()) Hint("No anchors yet: add one (Anchors tab) to point at a place of the scene; until then the emitter's center counts.")
+                anchorChips(el.particleAnchor, "Emitter center") { a -> vm.editSel { it.copy(particleAnchor = a) } }
+                if (doc.anchors.isEmpty()) Hint("No anchors yet: add one (Library › Anchors) to point at a place of the scene; until then the emitter's center counts.")
             }
             ParticleSpecs.SPACE_SKIN -> Hint("Skin: $what is measured from the outer side of the emitter where each one is born: -90° = straight off it, 90° = into it, 0° = along it.")
             else -> Hint("Local: $what turns with the system.")
@@ -1479,8 +1482,19 @@ private fun ParticlesSection(el: Element, doc: AnimDoc, vm: EditorViewModel, ima
                 box("fields", "Force fields", Icons.Filled.Air) { SceneFieldList(el, doc, vm) { params("fieldPull") }; OwnFields(el, vm) }
             },
             "Behavior" to {
+                box("behind", "What the particles move with", Icons.Filled.OpenWith) {
+                    params("leaveBehind")
+                    when (el.particle("leaveBehind").roundToInt()) {
+                        ParticleSpecs.SPACE_GLOBAL -> Hint("Global: once born they stay in the scene, a trail where the system moves.")
+                        ParticleSpecs.SPACE_ANCHOR -> {
+                            Hint("Anchor: born where the system is, then they move, turn and grow with this anchor.")
+                            anchorChips(el.particleSpaceAnchor, "None") { a -> vm.editSel { it.copy(particleSpaceAnchor = a) } }
+                            if (doc.anchors.isEmpty()) Hint("No anchors yet: add one to the element they should go with (Library › Anchors); until then they stay in the scene.")
+                        }
+                        else -> Hint("Local: they move and turn with the system.")
+                    }
+                }
                 box("along", "Along the motion", Icons.Filled.Air) { params("alignToMotion", "stretch") }
-                box("behind", "When the system moves", Icons.Filled.OpenWith) { params("leaveBehind") }
             },
             "Spin" to {
                 box("spin", "Spin", Icons.Filled.Cached) { params("spin", "spinDrag"); random("spinR") }

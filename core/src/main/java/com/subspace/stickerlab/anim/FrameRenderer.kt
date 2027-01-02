@@ -702,6 +702,19 @@ class SceneEval(
         return if (a.stuck) stick(a.elementId, w, warps = a.onBone, bone = a.catchBone) else w
     }
 
+    /** What moves with a named anchor: its element's coordinates in the frame, with the parts the anchor follows; stuck to the picture also how it is carried and turned there. */
+    fun anchorSpace(id: String): Matrix {
+        val a = doc.anchor(id) ?: return Matrix()
+        if (a.elementId == null || doc.element(a.elementId) == null) return Matrix().apply { setTranslate(a.x * s, a.y * s) }
+        val m = Matrix().apply { setTranslate(a.x * s, a.y * s); postConcat(anchorMatrix(a.elementId, a.followMove, a.followScale, a.followRotate)) }
+        if (!a.stuck) return m
+        fun at(p: PointF) = stick(a.elementId, p, warps = a.onBone, bone = a.catchBone)
+        val p = MatrixMath.map(m, 0f, 0f); val q = at(p)
+        m.postTranslate(q.x - p.x, q.y - p.y)
+        if (a.followRotate) { val d = s * 0.01f; val r = at(PointF(p.x + d, p.y)); if (r.x != q.x || r.y != q.y) m.postRotate(Math.toDegrees(kotlin.math.atan2(r.y - q.y, r.x - q.x).toDouble()).toFloat(), q.x, q.y) }
+        return m
+    }
+
     /** [p] (frame pixels) un-carried as anchor [a] is ([stick] undone with its settings). */
     fun unstickAnchor(a: com.subspace.stickerlab.data.Anchor, elementId: String, p: PointF): PointF =
         if (!a.stuck) p else solve2(p) { x, y -> stick(elementId, PointF(x, y), warps = a.onBone, bone = a.catchBone) }
@@ -3320,14 +3333,16 @@ class FrameRenderer(
             val k = (tb * BIRTH_STEPS).roundToInt().mod(BIRTH_STEPS)
             at.getOrPut(k) {
                 val tk = k / BIRTH_STEPS.toFloat()
-                val m = evalAt(ev.base, ev.source, tk, ev).state(el.id)?.felt ?: st.felt
+                val then = evalAt(ev.base, ev.source, tk, ev)
+                ParticleSpace.carried(ev, then, st)?.let { return@getOrPut it }
+                val m = then.state(el.id)?.felt ?: st.felt
                 // a felt drift: where it was then, the short way round the loop
                 drift(ev, el.id, tk)?.let { p -> Matrix(m).apply { postTranslate(p.x, p.y) } } ?: m
             }
         }
         particles.draw(
             c, el, st.felt, t, sprite, behind, anchor, com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient), sheet, ev.doc.output.seconds, fieldsOf(ev, st),
-            com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.trailGradient), wallsOf(ev, st, if (el.particle("leaveBehind") > 0.5f) behind else null), EmitterPictures.of(ev, st),
+            com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.trailGradient), wallsOf(ev, st, if (ParticleSpace.leaves(el)) behind else null), EmitterPictures.of(ev, st),
         )
         c.restoreToCount(n)
     }
@@ -3418,11 +3433,13 @@ class FrameRenderer(
                 val k = (tb * BIRTH_STEPS).roundToInt().mod(BIRTH_STEPS)
                 return at.getOrPut(k) {
                     val tk = k / BIRTH_STEPS.toFloat()
-                    val m = evalAt(ev.base, ev.source, tk, ev).state(el.id)?.felt ?: st.felt
+                    val then = evalAt(ev.base, ev.source, tk, ev)
+                    ParticleSpace.carried(ev, then, st)?.let { return@getOrPut it }
+                    val m = then.state(el.id)?.felt ?: st.felt
                     drift(ev, el.id, tk)?.let { p -> Matrix(m).apply { postTranslate(p.x, p.y) } } ?: m
                 }
             }
-            val behind = el.particle("leaveBehind") > 0.5f
+            val behind = ParticleSpace.leaves(el)
             val rot0 = MatrixMath.rotation(st.felt)
             val ps = particleQuery.simulate(el, tt, { tb -> if (behind) MatrixMath.rotation(sysAt(tb)) else rot0 }, anchor,
                 com.subspace.stickerlab.data.Variables.gradient(ev.doc, el.particleGradient),

@@ -1980,7 +1980,8 @@ object ParticleSpecs {
         // how much the force fields standing in the hierarchy move this system (its own ones always do)
         f("fieldPull", "Scene force fields", -2f, 2f, 1f, TrackHint.PLAIN, "×%.2f"),
         b("alignToMotion", "Point along the motion", false),
-        b("leaveBehind", "Leave behind (trail when the system moves)", false),
+        // (0 / 1 was a switch once: "Leave behind")
+        ch("leaveBehind", "Particle space", 0, *SPACES.toTypedArray()),
         f("stretch", "Stretch by speed", 0f, 1f, 0f, TrackHint.WIDTH),
         // look
         f("size", "Size", 0f, 0.4f, 0.05f, TrackHint.WIDTH),

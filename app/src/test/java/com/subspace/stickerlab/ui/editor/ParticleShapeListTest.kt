@@ -46,11 +46,11 @@ class ParticleShapeListTest : RealEditor() {
         inMenu { click("Cut out") }; idle(10)
         // the star (in front, on top) dragged under the heart
         val own = ParticleStack.of(el())[1].id
-        find("Drag Star").boundsInRoot.center.let { drag(it.x, it.y, 0f, 420f) }; idle(10)
+        find("Drag Star").boundsInRoot.center.let { drag(it.x, it.y, 0f, 420f, rest = 250) }; idle(10)
         assertEquals(listOf(own, ""), ParticleStack.of(el()).map { it.id }); shot("pshape-moved.png")
         // placed by dragging on the picture
         val at = find("Picked particle").boundsInRoot
-        drag(at.center.x, at.center.y, 40f, 0f); idle(10)
+        drag(at.center.x, at.center.y, 40f, 0f, rest = 250); idle(10)
         assertTrue("${ParticleStack.of(el())}", ParticleStack.of(el()).any { it.x > 0.1f })
         // the system's own one taken out: the star is all there is
         val id0 = ParticleStack.of(el()).last().id

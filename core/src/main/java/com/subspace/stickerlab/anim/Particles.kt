@@ -431,7 +431,7 @@ class ParticleDrawer(private val frame: Float) {
         sheetT = t; sheetSeconds = seconds
         stacks = if (com.subspace.stickerlab.data.ParticleStack.stacked(el)) com.subspace.stickerlab.data.ParticleStack.kinds(el).map { stackOf(el, sprite, it) } else emptyList()
         shares = if (stacks.size > 1) com.subspace.stickerlab.data.ParticleStack.shares(el) else emptyList()
-        val behind0 = systemAt != null && el.particle("leaveBehind") > 0.5f
+        val behind0 = systemAt != null && ParticleSpace.leaves(el)
         val rot0 = MatrixMath.rotation(system)
         val rotAt = { tb: Float -> if (behind0) MatrixMath.rotation(systemAt!!(tb)) else rot0 }
         val more = fields?.let { f -> { tb: Float -> f(if (behind0) systemAt!!(tb) else system) } }
@@ -447,7 +447,7 @@ class ParticleDrawer(private val frame: Float) {
         val wrap = el.particle("clipToFrame") > 0.5f
         val perMotion = el.motionSpace == EffectSpace.PER_PARTICLE && el.motion.anyOn
         val perMods = el.mods.filter { it.on && it.space == EffectSpace.PER_PARTICLE }
-        val behind = systemAt != null && el.particle("leaveBehind") > 0.5f
+        val behind = systemAt != null && ParticleSpace.leaves(el)
         val sysScale0 = MatrixMath.scale(system)
         val sysRot0 = MatrixMath.rotation(system)
         // no per-particle motion or effects: every particle in one draw call ([drawBatch])

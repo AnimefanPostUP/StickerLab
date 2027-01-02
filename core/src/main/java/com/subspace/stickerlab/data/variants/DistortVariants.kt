@@ -11,7 +11,6 @@ internal val distortVariants: List<FxFamily> = listOf(
     family(
         WAVE,
         v("Flag", WAVE, "amount" to 0.5f, "length" to 0.7f),
-        v("Upright waves", WAVE, "dir" to 1),
         v("Jelly ripples", WAVE, "dir" to 2, "length" to 0.25f, "amount" to 0.2f),
         v("Standing wave", STANDING_WAVE),
         v("Diagonal swell", DIAGONAL_SWELL),
@@ -82,7 +81,6 @@ internal val distortVariants: List<FxFamily> = listOf(
         v("Checker shake", DISPLACE, "pattern" to 4, "speed" to 4),
         v("Cell lenses", DISPLACE, "pattern" to 5, "amount" to 0.6f),
         v("Spokes", DISPLACE, "pattern" to 6, "amount" to 0.6f),
-        v("Diagonal waves", DISPLACE, "angle" to 45),
         v("Heat haze", HEAT_HAZE),
         v("Vertical heatwave", HEATWAVE_V),
         v("Liquid wobble", LIQUID_WOBBLE),
@@ -336,7 +334,6 @@ internal val distortVariants: List<FxFamily> = listOf(
     family(
         RGB_SPLIT,
         v("Lens fringe", RGB_SPLIT, "mode" to 1, "amount" to 0.5f, "speed" to 0),
-        v("Vertical split", RGB_SPLIT, "angle" to 90),
         v("Anaglyph 3D", ANAGLYPH),
     ),
     family(
@@ -451,7 +448,6 @@ internal val distortVariants: List<FxFamily> = listOf(
     ),
     family(
         WHIP_PAN,
-        v("Upward whip", WHIP_PAN, "angle" to -90),
         v("Gimbal whip", GIMBAL_WHIP),
     ),
     family(

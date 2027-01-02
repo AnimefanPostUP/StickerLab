@@ -24,9 +24,9 @@ object NoiseView {
         val el = ev.doc.element(id)?.takeIf { it.kind == ElementKind.PARTICLES } ?: return emptyList()
         if (el.particle("noise") == 0f && ParticleSpecs.randomField(el, "noise") == null) return emptyList()
         val st = ev.state(id) ?: return emptyList()
-        val behind = el.particle("leaveBehind") > 0.5f
+        val behind = ParticleSpace.leaves(el)
         val born = HashMap<Int, Matrix>()
-        fun sys(tb: Float) = if (!behind) st.felt else (tb * BIRTHS).toInt().mod(BIRTHS).let { k -> born.getOrPut(k) { at(k / BIRTHS.toFloat()).state(id)?.felt ?: st.felt } }
+        fun sys(tb: Float) = if (!behind) st.felt else (tb * BIRTHS).toInt().mod(BIRTHS).let { k -> born.getOrPut(k) { at(k / BIRTHS.toFloat()).let { ParticleSpace.carried(ev, it, st) ?: it.state(id)?.felt ?: st.felt } } }
         val shown = if (st.felt !== st.world) MatrixMath.inverse(st.felt).apply { postConcat(st.world) } else null
         val anchor = el.particleAnchor.takeIf { it.isNotEmpty() }?.let { ev.anchorWorld(it) }?.let { MatrixMath.map(MatrixMath.inverse(st.world), it.x, it.y) }
         val fields = SceneFields.of(ev, el)

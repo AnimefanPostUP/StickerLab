@@ -4,7 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +66,9 @@ import com.subspace.stickerlab.data.ParticleLayer
 import com.subspace.stickerlab.data.ParticleSpecs
 import com.subspace.stickerlab.data.ParticleStack
 import com.subspace.stickerlab.data.Props
+import com.subspace.stickerlab.ui.common.Touch
+import com.subspace.stickerlab.ui.common.dragOn
+import com.subspace.stickerlab.ui.common.restFirst
 import com.subspace.stickerlab.ui.common.CompactSlider
 import com.subspace.stickerlab.ui.common.HueRow
 import com.subspace.stickerlab.ui.common.LabTracks
@@ -97,12 +102,14 @@ internal fun ParticleShapeList(el: Element, doc: AnimDoc, vm: EditorViewModel, i
         val whole = remember(made, kind) { made.of(color, 128, kind = kind) }
         Canvas(
             Modifier.size(side).clip(RoundedCornerShape(12.dp)).background(BEHIND).semantics { contentDescription = "Picked particle" }.pointerInput(el.id) {
-                var at = Offset.Zero
-                detectDragGestures(onDragStart = { at = Offset(now.x, now.y) }, onDragEnd = { vm.commit() }, onDragCancel = { vm.commit() }) { c, d ->
-                    c.consume()
-                    at += d / (size.width / (2 * VIEW))
-                    val id = now.id
-                    vm.editSel(live = true) { e -> ParticleStack.update(e, id) { it.copy(x = at.x.coerceIn(-1.5f, 1.5f), y = at.y.coerceIn(-1.5f, 1.5f)) } }
+                // (a finger that scrolls the menu leaves the shape where it is)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (restFirst(down) != Touch.DRAG) return@awaitEachGesture
+                    val id = now.id; val from = Offset(now.x, now.y); val per = size.width / (2 * VIEW)
+                    fun put(p: Offset) = vm.editSel(live = true) { e -> ParticleStack.update(e, id) { it.copy(x = p.x.coerceIn(-1.5f, 1.5f), y = p.y.coerceIn(-1.5f, 1.5f)) } }
+                    if (dragOn(down) { put(from + (it - down.position) / per) }) put(from)
+                    vm.commit()
                 }
             },
         ) {
@@ -159,17 +166,21 @@ internal fun ParticleShapeList(el: Element, doc: AnimDoc, vm: EditorViewModel, i
                 Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(
                         Modifier.size(width = 26.dp, height = 44.dp).pointerInput(l.id) {
-                            detectHandleDrag(0L, { dragged = l.id; off = 0f }, { dragged = null; vm.commit() }, { dragged = null; vm.commit() }) { c, d ->
-                                c.consume()
-                                off += d.y
-                                // over the middle of the next one: they change places (up the list = further in front)
-                                val at = order.indexOf(l.id); val up = off < 0f
-                                val other = order.getOrNull(if (up) at + 1 else at - 1) ?: return@detectHandleDrag
-                                val h = heights[other] ?: return@detectHandleDrag
-                                if (kotlin.math.abs(off) > h / 2f) {
-                                    vm.editSel(live = true) { ParticleStack.move(it, at, if (up) at + 1 else at - 1, nowKind) }
-                                    off += if (up) h else -h
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                if (restFirst(down) != Touch.DRAG) return@awaitEachGesture
+                                dragged = l.id; off = 0f
+                                drag(down.id) { c ->
+                                    off += c.position.y - c.previousPosition.y; c.consume()
+                                    // over the middle of the next one: they change places (up the list = further in front)
+                                    val at = order.indexOf(l.id); val up = off < 0f
+                                    val h = order.getOrNull(if (up) at + 1 else at - 1)?.let { heights[it] }
+                                    if (h != null && kotlin.math.abs(off) > h / 2f) {
+                                        vm.editSel(live = true) { ParticleStack.move(it, at, if (up) at + 1 else at - 1, nowKind) }
+                                        off += if (up) h else -h
+                                    }
                                 }
+                                dragged = null; vm.commit()
                             }
                         },
                         contentAlignment = Alignment.Center,

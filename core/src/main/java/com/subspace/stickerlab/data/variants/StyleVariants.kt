@@ -61,8 +61,6 @@ private val screenStyleVariants: List<FxFamily> get() = listOf(
     ),
     family(
         SCANLINES,
-        v("Vertical", SCANLINES, "dir" to 1),
-        v("Diagonal", SCANLINES, "dir" to 2, "rot" to 45),
         v("Rolling bright band", SCANLINES, "band" to 0.6f),
         v("Interlaced motion", INTERLACE),
         v("Combing", INTERLACE_COMB),
@@ -158,7 +156,6 @@ private val drawnStyleVariants: List<FxFamily> get() = listOf(
         v("Black on white", CROSSHATCH, "keep" to 0),
         v("Fine pen", CROSSHATCH, "spacing" to 0.1f, "weight" to 0.18f),
         v("Heavy strokes", CROSSHATCH, "spacing" to 0.6f, "weight" to 0.35f),
-        v("Turned", CROSSHATCH, "angle" to 30),
         v("Boiling", CROSSHATCH, "speed" to 6),
         v("Engraving", ENGRAVING),
         v("Colored pencil", COLORED_PENCIL),

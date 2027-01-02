@@ -111,11 +111,15 @@ object SceneFields {
 
     /**
      * The Colliders the particles of [st] meet; null = none. [born] = where the system was (shown)
-     * at a particle's birth, for one that leaves them behind.
+     * at a particle's birth, for one that leaves them behind (carried on by the anchor of their [ParticleSpace]).
      */
     fun walls(ev: SceneEval, st: ElementState, born: ((Float) -> Matrix)?, at: (Float) -> SceneEval): Colliders? {
         val met = colliders(ev.doc, st.el).ifEmpty { return null }
         val all = List(Jiggle.N) { at(it / Jiggle.N.toFloat()) }
+        ParticleSpace.anchor(ev, st.el)?.takeIf { born != null }?.let { id ->
+            val now = MatrixMath.inverse(ev.anchorSpace(id))
+            return Colliders(walls(met, all, ev.s), PlaceTrack(listOf(st.world), ev.s), { tb -> Matrix(born!!(tb)).apply { postConcat(now) } }, ev.s, PlaceTrack(all.map { it.anchorSpace(id) }, ev.s))
+        }
         return Colliders(walls(met, all, ev.s), PlaceTrack(if (born == null) all.map { it.state(st.el.id)?.world ?: st.world } else listOf(st.world), ev.s), born, ev.s)
     }
 

@@ -9,13 +9,10 @@ import com.subspace.stickerlab.data.v
 internal val transitionVariants: List<FxFamily> = listOf(
     family(
         WIPE,
-        v("From the top", WIPE, "angle" to 90),
-        v("Diagonal", WIPE, "angle" to 45),
         v("Split open", WIPE, "shape" to 4),
         v("Zigzag edge", ZIGZAG_WIPE),
         v("Wave edge", WAVE_WIPE),
         v("Barn doors", BARN_DOORS),
-        v("Diagonal doors", BARN_DOORS, "dir" to 2),
         v("Diagonal stripes", DIAG_STRIPE_WIPE),
         v("Comic panels", COMIC_PANEL_WIPE),
     ),

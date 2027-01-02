@@ -46,9 +46,10 @@ private fun size(m: FloatArray) = sqrt(abs(m[0] * m[4] - m[1] * m[3]))
 
 /**
  * The Colliders one particle system meets. [system] = where the system is over the loop; [born] =
- * where it was at a particle's birth, for systems that leave their particles behind.
+ * where it was at a particle's birth, for systems that leave their particles behind. [carry] = what
+ * carries those on ([ParticleSpace]) over the loop; [born] is then seen from there.
  */
-class Colliders(private val list: List<Collider>, private val system: PlaceTrack, private val born: ((Float) -> Matrix)?, private val s: Float) {
+class Colliders(private val list: List<Collider>, private val system: PlaceTrack, private val born: ((Float) -> Matrix)?, private val s: Float, private val carry: PlaceTrack? = null) {
     /** The way of one particle, born at loop time [t0]; its whole life takes [span] of the loop. */
     inner class Way(private val t0: Float, private val span: Float) {
         private val fixed = born?.invoke(t0)?.let { m -> FloatArray(9).also(m::getValues).copyOf(6) }
@@ -58,7 +59,16 @@ class Colliders(private val list: List<Collider>, private val system: PlaceTrack
         /** It touched one it vanishes at. */
         var gone = false; private set
 
-        private fun place(age: Float) = if (fixed != null) fixed.copyInto(sys) else { system.at(t0 + age * span, sys); sys }
+        private val by = FloatArray(6)
+        private fun place(age: Float): FloatArray {
+            if (fixed == null) system.at(t0 + age * span, sys)
+            else if (carry == null) fixed.copyInto(sys)
+            else {
+                val m = by; val p = fixed; carry.at(t0 + age * span, m)
+                for (r in 0..3 step 3) { sys[r] = m[r] * p[0] + m[r + 1] * p[3]; sys[r + 1] = m[r] * p[1] + m[r + 1] * p[4]; sys[r + 2] = m[r] * p[2] + m[r + 1] * p[5] + m[r + 2] }
+            }
+            return sys
+        }
 
         /** As a copy of itself, to look a little ahead without changing it. */
         fun copy() = Way(t0, span).also { it.stuck = stuck; it.sx = sx; it.sy = sy; it.gone = gone }

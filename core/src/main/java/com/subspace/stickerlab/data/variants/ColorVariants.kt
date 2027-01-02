@@ -253,7 +253,6 @@ private val filterVariants: List<FxFamily> get() = listOf(
     family(
         GOLDEN_HOUR,
         v("Cozy lamp", COZY_LAMP),
-        v("From the right", GOLDEN_HOUR, "angle" to -30),
     ),
     family(
         MOONLIGHT,
