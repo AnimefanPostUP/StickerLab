@@ -644,7 +644,7 @@ internal fun DepthReg.depthLooks() {
             3 -> { tint(0.02f + q * 0.38f, 0.08f + q * 0.92f, 0.03f + q * 0.4f, a[0]); return@fx }
         }
         val i = v.toInt().coerceIn(0, 4) * 3; val k = v - i / 3
-        tint(lerp(HEAT[i], HEAT[i + 3], k), lerp(HEAT[i + 1], HEAT[i + 4], k), lerp(HEAT[i + 2], HEAT[i + 5], k), a[0])
+        tint(lerp(DEPTH_HEAT[i], DEPTH_HEAT[i + 3], k), lerp(DEPTH_HEAT[i + 1], DEPTH_HEAT[i + 4], k), lerp(DEPTH_HEAT[i + 2], DEPTH_HEAT[i + 5], k), a[0])
     }
     fx(
         EffectType.DEPTH_HOLOGRAM, "Hologram distance", "The distance is only a flickering hologram with running lines; what is near is real.",
@@ -672,7 +672,7 @@ internal fun DepthReg.depthLooks() {
 }
 
 private val DIR12 = FloatArray(24) { val an = it / 2 * 0.5235988f; if (it % 2 == 0) cos(an) else sin(an) }
-private val HEAT = floatArrayOf(0.03f, 0.02f, 0.2f, 0.35f, 0.05f, 0.6f, 0.9f, 0.15f, 0.35f, 1f, 0.5f, 0.05f, 1f, 0.9f, 0.2f, 1f, 1f, 1f)
+internal val DEPTH_HEAT = floatArrayOf(0.03f, 0.02f, 0.2f, 0.35f, 0.05f, 0.6f, 0.9f, 0.15f, 0.35f, 1f, 0.5f, 0.05f, 1f, 0.9f, 0.2f, 1f, 1f, 1f)
 
 internal fun DepthReg.depthMoves() {
     fx(

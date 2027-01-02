@@ -130,6 +130,8 @@ fun ParamControl(
     track: SliderTrack? = null,
     /** The slider's color, as of what it belongs to. */
     tint: androidx.compose.ui.graphics.Color? = null,
+    /** The effect whose value it is: a choice between its palettes shows their colors. */
+    effect: com.subspace.stickerlab.data.EffectType? = null,
 ) {
     val host = LocalPropHost.current
     val icon = icon ?: paramIcon(spec0.key, spec0.label)
@@ -156,8 +158,8 @@ fun ParamControl(
             icon = icon, track = track ?: trackOf(spec.track), propPath = path, whole = spec.kind == ParamKind.INT, tint = tint, ownRange = ownRange,
         ) }
         ParamKind.BOOL -> CompactToggle(spec.label, value > 0.5f, propPath = path) { v -> onChange(if (v) 1f else 0f); onCommit() }
-        ParamKind.CHOICE -> if (spec.key == "palette" && spec.options.size == com.subspace.stickerlab.anim.RetroPalettes.colors.size + 1) {
-            PaletteGrid(spec, value, path, onChange, onCommit)
+        ParamKind.CHOICE -> if (effect != null && com.subspace.stickerlab.anim.PalettePreviews.has(effect, spec.key)) {
+            PaletteGrid(effect, spec, value, path, onChange, onCommit)
         } else if (com.subspace.stickerlab.ui.common.LocalBubbles.current) {
             SideChoice(spec, value, path, onChange, onCommit); PickHint(spec, value)
         } else if (Directions.signs(spec).isNotEmpty()) {
@@ -181,13 +183,13 @@ fun ParamControl(
     }
 }
 
-/** The palettes of the Retro palette effect as a grid: each a rounded bar holding its colors from left to right, its name under it. */
+/** The palettes of [effect] as a grid: each a rounded bar holding its colors from left to right, its name under it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PaletteGrid(spec: ParamSpec, value: Float, path: String?, onChange: (Float) -> Unit, onCommit: () -> Unit) {
+private fun PaletteGrid(effect: com.subspace.stickerlab.data.EffectType, spec: ParamSpec, value: Float, path: String?, onChange: (Float) -> Unit, onCommit: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val at = Math.round(value)
-    val palettes = com.subspace.stickerlab.anim.RetroPalettes.colors
+    val palettes = remember(effect, spec) { spec.options.indices.map { com.subspace.stickerlab.anim.PalettePreviews.of(effect, spec.key, it) } }
     Text(spec.label, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 3.dp).clip(RoundedCornerShape(6.dp)).propTap(path))
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         spec.options.indices.chunked(2).forEach { row ->

@@ -17,6 +17,8 @@ import kotlin.math.sqrt
 
 internal fun GenReg.bgMore5Fx() {
     val B = EffectGroup.BACKGROUND
+    /** The names of the colors of the ones made of lines ([linesBg]). */
+    val LINES = listOf("Color 1", "Color 2", "Accent")
     fun bg(t0: EffectType, lbl: String, about: String, c1: Long, c2: Long, c3: Long, fn: Gx.(Float, Float) -> Int) = fx(
         t0, lbl, B, about,
         listOf(amount("Strength", 1f), size(), speed("Speed / loop", -4, 4, 1)),
@@ -36,10 +38,10 @@ internal fun GenReg.bgMore5Fx() {
     plasma(EffectType.BG2_PLASMA_OCEAN, "Ocean plasma", 0xFF03045E, 0xFF0077B6, 0xFF90E0EF)
     plasma(EffectType.BG2_PLASMA_TOXIC, "Toxic plasma", 0xFF081C15, 0xFF52B788, 0xFFD8F3DC)
 
-    fun vorBg(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = bg(t0, lbl, "$lbl cellular Voronoi backdrop.", c1, c2, c3) { x, y ->
+    fun vorBg(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = linesBg(t0, lbl, "$lbl cellular Voronoi backdrop.", c1, c2, c3, LINES, patterns = false) { x, y, lp ->
         val sc = max(12f, (0.06f + p("size") * 0.14f) * min(w, h))
         val (f1, f2) = vor(x / sc + cos(TAU * sp * t) * 0.25f, y / sc + sin(TAU * sp * t) * 0.25f, 1f)
-        mix(mix(col("c1"), col("c2"), cl(f1)), col("c3"), sm(0.1f, 0.01f, f2 - f1))
+        mix(mix(col("c1"), col("c2"), cl(f1)), col("c3"), lp.edge(0.1f, 0.01f, f2 - f1))
     }
     vorBg(EffectType.BG2_VORONOI_GOLD, "Gold Voronoi", 0xFF2B1E00, 0xFFB07D2B, 0xFFFFEA70)
     vorBg(EffectType.BG2_VORONOI_ICE, "Ice Voronoi", 0xFF0A2463, 0xFF3E92CC, 0xFFE6F8FF)
@@ -47,10 +49,11 @@ internal fun GenReg.bgMore5Fx() {
     vorBg(EffectType.BG2_VORONOI_CANDY, "Candy Voronoi", 0xFFFFAFCC, 0xFFA2D2FF, 0xFFFFFFFF)
     vorBg(EffectType.BG2_VORONOI_CYBER, "Cyber Voronoi", 0xFF0B0914, 0xFF7209B7, 0xFF00F5D4)
 
-    fun gridBg(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = bg(t0, lbl, "$lbl scrolling grid backdrop.", c1, c2, c3) { x, y ->
+    fun gridBg(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = linesBg(t0, lbl, "$lbl scrolling grid backdrop.", c1, c2, c3, LINES) { x, y, lp ->
         val sc = max(10f, (0.05f + p("size") * 0.12f) * min(w, h))
-        val gx = sm(0.07f, 0.01f, abs(fr(x / sc - sp * t * 0.5f) - 0.5f))
-        val gy = sm(0.07f, 0.01f, abs(fr(y / sc - sp * t * 0.5f) - 0.5f))
+        val u = x / sc - sp * t; val v = y / sc - sp * t
+        val gx = lp.cover(u, v, 0.07f, 0.01f)
+        val gy = lp.cover(v, u, 0.07f, 0.01f)
         mix(col("c1"), mix(col("c2"), col("c3"), gy), max(gx, gy))
     }
     gridBg(EffectType.BG2_GRID_SYNTH, "Synth grid", 0xFF0D0221, 0xFFFF2E93, 0xFF00F5D4)
@@ -59,10 +62,10 @@ internal fun GenReg.bgMore5Fx() {
     gridBg(EffectType.BG2_GRID_RETRO, "Retro grid", 0xFF14141C, 0xFFFFBE0B, 0xFFFF006E)
     gridBg(EffectType.BG2_GRID_LASER, "Laser grid", 0xFF05050A, 0xFFFF0055, 0xFF00E5FF)
 
-    fun stripeBg(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = bg(t0, lbl, "$lbl scrolling stripe backdrop.", c1, c2, c3) { x, y ->
+    fun stripeBg(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = linesBg(t0, lbl, "$lbl scrolling stripe backdrop.", c1, c2, c3, LINES) { x, y, lp ->
         val sc = max(10f, (0.05f + p("size") * 0.14f) * min(w, h))
-        val q = fr((x + y) / sc - sp * t)
-        if (q < 0.33f) col("c1") else if (q < 0.66f) col("c2") else col("c3")
+        val k = lp.stripes(fr((x + y) / sc - sp * t), (x - y) / sc, 0.33f, 0.66f)
+        mix(col("c1"), if (k >= 0f) col("c2") else col("c3"), abs(k))
     }
     stripeBg(EffectType.BG2_STRIPE_CANDY, "Candy stripes", 0xFFFFFFFF, 0xFFFF4D6D, 0xFFFFB3C1)
     stripeBg(EffectType.BG2_STRIPE_BEE, "Bumblebee stripes", 0xFF14141C, 0xFFFFD166, 0xFFF4A261)
@@ -93,10 +96,11 @@ internal fun GenReg.bgMore5Fx() {
     waveBg(EffectType.BG2_WAVE_AURORA, "Aurora waves", 0xFF050814, 0xFF00F59B, 0xFF8338EC)
     waveBg(EffectType.BG2_WAVE_HEAT, "Heat waves", 0xFF2B0900, 0xFFFF6D00, 0xFFFFEA00)
 
-    fun ringBg(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = bg(t0, lbl, "$lbl concentric ring backdrop.", c1, c2, c3) { x, y ->
+    fun ringBg(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = linesBg(t0, lbl, "$lbl concentric ring backdrop.", c1, c2, c3, LINES) { x, y, lp ->
         val r = sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / max(1f, min(w, h) * 0.5f)
-        val q = fr(r * (3f + p("size") * 5f) - sp * t)
-        mix(col("c1"), mix(col("c2"), col("c3"), q), sm(0.2f, 0.5f, q) * sm(0.8f, 0.5f, q))
+        val n = 3f + p("size") * 5f
+        val u = r * n - sp * t; val q = fr(u)
+        mix(col("c1"), mix(col("c2"), col("c3"), q), lp.cover(u, turnsOf(y - cy, x - cx) * 16f, 0.3f, 0f, TAU * r * n / 16f))
     }
     ringBg(EffectType.BG2_RING_SONAR, "Sonar rings 2", 0xFF04140A, 0xFF00FF66, 0xFFADFF2F)
     ringBg(EffectType.BG2_RING_TARGET, "Target rings", 0xFFFFFFFF, 0xFFE63946, 0xFF1D3557)
@@ -104,12 +108,12 @@ internal fun GenReg.bgMore5Fx() {
     ringBg(EffectType.BG2_RING_RIPPLE, "Water ripples", 0xFF03045E, 0xFF00B4D8, 0xFFCAF0F8)
     ringBg(EffectType.BG2_RING_ORBIT, "Orbit rings 2", 0xFF080914, 0xFF4361EE, 0xFF4CC9F0)
 
-    fun spiralBg(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = bg(t0, lbl, "$lbl spinning spiral backdrop.", c1, c2, c3) { x, y ->
+    fun spiralBg(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = linesBg(t0, lbl, "$lbl spinning spiral backdrop.", c1, c2, c3, LINES) { x, y, lp ->
         val dx = x - cx; val dy = y - cy
         val r = sqrt(dx * dx + dy * dy) / max(1f, min(w, h) * 0.2f)
         val a = atan2(dy, dx) / TAU
         val q = fr(a * 4f + r * (1f + p("size") * 2f) - sp * t)
-        if (q < 0.5f) col("c1") else mix(col("c2"), col("c3"), sm(0.5f, 1f, q))
+        mix(col("c1"), mix(col("c2"), col("c3"), sm(0.5f, 1f, q)), abs(lp.stripes(q, r, 0.5f, 1f)))
     }
     spiralBg(EffectType.BG2_SPIRAL_CANDY, "Candy spiral", 0xFFFFFFFF, 0xFFFF4D6D, 0xFFFFB3C1)
     spiralBg(EffectType.BG2_SPIRAL_GALAXY, "Galaxy spiral", 0xFF060414, 0xFF7B2CBF, 0xFFFFD6FF)

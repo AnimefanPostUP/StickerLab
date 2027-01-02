@@ -22,6 +22,8 @@ import kotlin.math.sqrt
 
 internal fun GenReg.bgMore1Fx() {
     val B = EffectGroup.BACKGROUND
+    /** The names of the colors of the ones made of lines ([linesBg]). */
+    val LINES = listOf("Color 1", "Color 2", "Accent")
 
     fun bgField(
         type: EffectType, label: String, about: String,
@@ -35,21 +37,22 @@ internal fun GenReg.bgMore1Fx() {
         blend = ModBlend.OVER, clip = false,
     )
 
-    bgField(EffectType.BG_CYBER_GRID, "Cyber perspective grid", "A glowing neon perspective grid scrolling into the horizon.", 0xFF0D0824, 0xFF00F5D4, 0xFFFF2E93) { x, y ->
+    linesBg(EffectType.BG_CYBER_GRID, "Cyber perspective grid", "A glowing neon perspective grid scrolling into the horizon.", 0xFF0D0824, 0xFF00F5D4, 0xFFFF2E93, LINES) { x, y, lp ->
         val ny = (y - h * 0.35f) / max(1f, h * 0.65f)
         if (ny <= 0.02f) mix(col("c1"), col("c3"), cl(1f + ny * 2f) * 0.45f) else {
             val z = 1f / ny; val gx = (x - w * 0.5f) / max(1f, w * 0.5f) * z * (1f + p("size") * 2f)
             val gz = z * (1.5f + p("size") * 2f) - sp * t * 2f
-            val lx = abs(fr(gx) - 0.5f); val lz = abs(fr(gz) - 0.5f)
-            val line = max(sm(0.06f, 0.01f, lx), sm(0.06f, 0.01f, lz)) * cl(ny * 1.6f)
+            val line = max(lp.cover(gx, gz, 0.06f, 0.01f), lp.cover(gz, gx, 0.06f, 0.01f)) * cl(ny * 1.6f)
             mix(col("c1"), col("c2"), line)
         }
     }
 
-    bgField(EffectType.BG_SUNBURST_RETRO, "Retro sunburst", "Rotating vintage sunburst rays radiating from the center.", 0xFFFFD166, 0xFFEF476F, 0xFF073B4C) { x, y ->
-        val ang = atan2(y - cy, x - cx) / TAU + sp * t * 0.5f
+    linesBg(EffectType.BG_SUNBURST_RETRO, "Retro sunburst", "Rotating vintage sunburst rays radiating from the center.", 0xFFFFD166, 0xFFEF476F, 0xFF073B4C, LINES, patterns = false) { x, y, lp ->
         val rays = (6 + (p("size") * 18f).toInt())
-        val s = sm(0.48f, 0.52f, abs(fr(ang * rays) - 0.5f) * 2f)
+        // (on by whole rays, so that it closes)
+        val q = atan2(y - cy, x - cx) / TAU * rays + sp * t * (rays / 2)
+        val at = 1f - cl(0.5f * lp.w)
+        val s = sm(at - 0.02f, at + 0.02f, abs(fr(q) - 0.5f) * 2f)
         mix(col("c1"), col("c2"), s)
     }
 
@@ -66,13 +69,13 @@ internal fun GenReg.bgMore1Fx() {
         }
     }
 
-    bgField(EffectType.BG_HEX_HONEYCOMB, "Hexagon honeycomb", "Glowing honeycomb cells rippling with golden light.", 0xFF1A1408, 0xFFFFB703, 0xFFFB8500) { x, y ->
+    linesBg(EffectType.BG_HEX_HONEYCOMB, "Hexagon honeycomb", "Glowing honeycomb cells rippling with golden light.", 0xFF1A1408, 0xFFFFB703, 0xFFFB8500, LINES, patterns = false) { x, y, lp ->
         val sc = max(10f, (0.05f + p("size") * 0.12f) * min(w, h))
         val gx = x / sc; val gy = y / (sc * 0.866f)
         val r = floor(gy).toInt(); val fx = fr(gx + if (r % 2 == 0) 0f else 0.5f) - 0.5f; val fy = fr(gy) - 0.5f
         val d = max(abs(fx), abs(fy) * 0.866f + abs(fx) * 0.5f)
         val wv = 0.5f + 0.5f * sin(TAU * (sp * t - (gx + gy) * 0.12f))
-        mix(col("c1"), mix(col("c2"), col("c3"), wv), sm(0.46f, 0.38f, d))
+        mix(col("c1"), mix(col("c2"), col("c3"), wv), sm(0.5f - 0.04f * lp.w, 0.5f - 0.12f * lp.w, d))
     }
 
     bgField(EffectType.BG_CHECKER_WARP, "Warped checkerboard", "A classic checkerboard waving and rippling smoothly.", 0xFF14141C, 0xFFF8F9FA) { x, y ->
@@ -98,35 +101,31 @@ internal fun GenReg.bgMore1Fx() {
         mix(col("c1"), if ((ix + iy) % 2 == 0) col("c2") else col("c3"), sm(r + 0.05f, r - 0.05f, sqrt(fx * fx + fy * fy)))
     }
 
-    bgField(EffectType.BG_DIAGONAL_BARBER, "Diagonal barber stripes", "Crisp diagonal candy stripes scrolling continuously.", 0xFFFFFFFF, 0xFFE63946, 0xFF1D3557) { x, y ->
+    linesBg(EffectType.BG_DIAGONAL_BARBER, "Diagonal barber stripes", "Crisp diagonal candy stripes scrolling continuously.", 0xFFFFFFFF, 0xFFE63946, 0xFF1D3557, LINES) { x, y, lp ->
         val sc = max(10f, (0.05f + p("size") * 0.15f) * min(w, h))
-        val q = fr((x + y) / sc - sp * t)
-        when {
-            q < 0.33f -> col("c1")
-            q < 0.66f -> col("c2")
-            else -> col("c3")
-        }
+        val k = lp.stripes(fr((x + y) / sc - sp * t), (x - y) / sc, 0.33f, 0.66f)
+        mix(col("c1"), if (k >= 0f) col("c2") else col("c3"), abs(k))
     }
 
-    bgField(EffectType.BG_ZIGZAG_CHEVRON, "Chevron zigzags", "Bold chevron zigzag bands scrolling vertically.", 0xFF264653, 0xFF2A9D8F, 0xFFE9C46A) { x, y ->
+    linesBg(EffectType.BG_ZIGZAG_CHEVRON, "Chevron zigzags", "Bold chevron zigzag bands scrolling vertically.", 0xFF264653, 0xFF2A9D8F, 0xFFE9C46A, LINES) { x, y, lp ->
         val sc = max(10f, (0.06f + p("size") * 0.14f) * min(w, h))
         val zig = abs(fr(x / (sc * 2f)) - 0.5f) * 2f * sc
         val q = fr((y + zig) / sc - sp * t)
-        if (q < 0.5f) col("c1") else mix(col("c2"), col("c3"), sm(0.5f, 1f, q))
+        mix(col("c1"), mix(col("c2"), col("c3"), sm(0.5f, 1f, q)), abs(lp.stripes(q, x / (sc * 2f), 0.5f, 1f)))
     }
 
-    bgField(EffectType.BG_BRICK_MASONRY, "Masonry brick wall", "Staggered brick wall with subtle mortar lines and color variation.", 0xFF9B2226, 0xFFAE2012, 0xFFE9D8A6) { x, y ->
+    linesBg(EffectType.BG_BRICK_MASONRY, "Masonry brick wall", "Staggered brick wall with subtle mortar lines and color variation.", 0xFF9B2226, 0xFFAE2012, 0xFFE9D8A6, LINES, patterns = false) { x, y, lp ->
         val bh = max(8f, (0.04f + p("size") * 0.1f) * min(w, h)); val bw = bh * 2f
         val row = floor(y / bh).toInt()
         val fx = fr(x / bw + if (row % 2 == 0) 0f else 0.5f); val fy = fr(y / bh)
-        val mortar = fx < 0.06f || fy < 0.12f
+        val mortar = fx < 0.06f * lp.w || fy < 0.12f * lp.w
         if (mortar) col("c3") else mix(col("c1"), col("c2"), hash(floor(x / bw).toInt(), row))
     }
 
-    bgField(EffectType.BG_DIAMOND_ARGYLE, "Argyle diamonds", "Classic argyle diamond pattern with crossed stitch lines.", 0xFF1D3557, 0xFF457B9D, 0xFFF1FAEE) { x, y ->
+    linesBg(EffectType.BG_DIAMOND_ARGYLE, "Argyle diamonds", "Classic argyle diamond pattern with crossed stitch lines.", 0xFF1D3557, 0xFF457B9D, 0xFFF1FAEE, LINES, patterns = false) { x, y, lp ->
         val sc = max(14f, (0.07f + p("size") * 0.15f) * min(w, h))
-        val u = fr((x + y) / sc - sp * t * 0.5f) - 0.5f; val v = fr((x - y) / sc) - 0.5f
-        val stitch = abs(abs(u) - abs(v)) < 0.05f
+        val u = fr((x + y) / sc - sp * t) - 0.5f; val v = fr((x - y) / sc) - 0.5f
+        val stitch = abs(abs(u) - abs(v)) < 0.05f * lp.w
         if (stitch) col("c3") else if (u * v > 0f) col("c1") else col("c2")
     }
 
@@ -136,24 +135,24 @@ internal fun GenReg.bgMore1Fx() {
         if (v < 0.5f) mix(col("c1"), col("c2"), v * 2f) else mix(col("c2"), col("c3"), (v - 0.5f) * 2f)
     }
 
-    bgField(EffectType.BG_VORONOI_CELLS, "Voronoi stained cells", "Glowing cellular Voronoi mosaic shifting smoothly.", 0xFF03045E, 0xFF0077B6, 0xFF90E0EF) { x, y ->
+    linesBg(EffectType.BG_VORONOI_CELLS, "Voronoi stained cells", "Glowing cellular Voronoi mosaic shifting smoothly.", 0xFF03045E, 0xFF0077B6, 0xFF90E0EF, LINES, patterns = false) { x, y, lp ->
         val sc = max(14f, (0.07f + p("size") * 0.14f) * min(w, h))
         val (f1, f2) = vor(x / sc, y / sc, 1f)
-        val edge = sm(0.08f, 0.01f, f2 - f1)
+        val edge = lp.edge(0.08f, 0.01f, f2 - f1)
         mix(mix(col("c1"), col("c2"), cl(f1)), col("c3"), edge)
     }
 
-    bgField(EffectType.BG_SPIRAL_HYPNOSIS, "Hypnotic spiral", "A spinning logarithmic spiral pulling inward.", 0xFF000000, 0xFFFFFFFF, 0xFFFF006E) { x, y ->
+    linesBg(EffectType.BG_SPIRAL_HYPNOSIS, "Hypnotic spiral", "A spinning logarithmic spiral pulling inward.", 0xFF000000, 0xFFFFFFFF, 0xFFFF006E, LINES) { x, y, lp ->
         val dx = x - cx; val dy = y - cy
         val r = sqrt(dx * dx + dy * dy) / max(1f, min(w, h) * 0.2f)
         val a = atan2(dy, dx) / TAU
         val q = fr(a * 4f + r * (1f + p("size") * 2f) - sp * t)
-        if (q < 0.5f) col("c1") else mix(col("c2"), col("c3"), sm(0.5f, 1f, q))
+        mix(col("c1"), mix(col("c2"), col("c3"), sm(0.5f, 1f, q)), abs(lp.stripes(q, r, 0.5f, 1f)))
     }
 
-    bgField(EffectType.BG_CRT_SCAN_GRID, "CRT phosphor grid", "Retro RGB CRT subpixel phosphor mask with rolling scanline.", 0xFF0A0C10, 0xFF00FF9F, 0xFF00B8FF) { x, y ->
+    linesBg(EffectType.BG_CRT_SCAN_GRID, "CRT phosphor grid", "Retro RGB CRT subpixel phosphor mask with rolling scanline.", 0xFF0A0C10, 0xFF00FF9F, 0xFF00B8FF, LINES, patterns = false) { x, y, lp ->
         val roll = exp(-((fr(y / max(1f, h.toFloat()) - sp * t) - 0.5f) / 0.12f).let { it * it })
-        val scan = if ((y.toInt() % 3) == 0) 0.4f else 1f
+        val scan = if (((y / lp.w).toInt() % 3) == 0) 0.4f else 1f
         mix(col("c1"), mix(col("c2"), col("c3"), roll), scan * (0.25f + 0.75f * roll))
     }
 
@@ -192,11 +191,11 @@ internal fun GenReg.bgMore1Fx() {
         if (f1 < 0.28f) (if (h0 > 0.5f) col("c2") else col("c3")) else col("c1")
     }
 
-    bgField(EffectType.BG_STAINED_SHARDS, "Stained glass shards", "Richly colored stained-glass shards with dark lead seams.", 0xFF141418, 0xFFFF006E, 0xFF3A86FF) { x, y ->
+    linesBg(EffectType.BG_STAINED_SHARDS, "Stained glass shards", "Richly colored stained-glass shards with dark lead seams.", 0xFF141418, 0xFFFF006E, 0xFF3A86FF, LINES, patterns = false) { x, y, lp ->
         val sc = max(16f, (0.08f + p("size") * 0.16f) * min(w, h))
         val (f1, f2) = vor(x / sc, y / sc, 1f)
-        val lead = sm(0.07f, 0.02f, f2 - f1)
-        val hue = fr(f1 * 0.6f + sp * t * 0.25f)
+        val lead = lp.edge(0.07f, 0.02f, f2 - f1)
+        val hue = fr(f1 * 0.6f + sp * t)
         mix(fromHsv(hue, 0.75f, 0.9f, 255), col("c1"), lead)
     }
 
@@ -211,10 +210,13 @@ internal fun GenReg.bgMore1Fx() {
         }
     }
 
-    bgField(EffectType.BG_CONCENTRIC_SQUARES, "Concentric squares", "Nested neon squares pulsing outward from the center.", 0xFF0B090A, 0xFFE5383B, 0xFFF5F3F4) { x, y ->
+    linesBg(EffectType.BG_CONCENTRIC_SQUARES, "Concentric squares", "Nested neon squares pulsing outward from the center.", 0xFF0B090A, 0xFFE5383B, 0xFFF5F3F4, LINES) { x, y, lp ->
         val d = max(abs(x - cx), abs(y - cy)) / max(1f, min(w, h) * 0.5f)
-        val q = fr(d * (3f + p("size") * 6f) - sp * t)
-        mix(col("c1"), mix(col("c2"), col("c3"), q), sm(0.15f, 0.4f, q) * sm(0.85f, 0.6f, q))
+        val n = 3f + p("size") * 6f
+        val u = d * n - sp * t; val q = fr(u)
+        // (along a side, from its middle on)
+        val v = (if (abs(x - cx) > abs(y - cy)) y - cy else x - cx) / max(1f, min(w, h) * 0.5f) * n
+        mix(col("c1"), mix(col("c2"), col("c3"), q), lp.cover(u, v, 0.35f, 0.1f))
     }
 
     bgField(EffectType.BG_KALEIDO_PETALS, "Kaleidoscope petals", "Symmetric blooming mandala petals rotating smoothly.", 0xFF240046, 0xFFFF9E00, 0xFFFF006E) { x, y ->
@@ -233,10 +235,11 @@ internal fun GenReg.bgMore1Fx() {
         mix(col("c1"), mix(col("c2"), col("c3"), wv), sm(r + 0.06f, r - 0.06f, sqrt(fx * fx + fy * fy)))
     }
 
-    bgField(EffectType.BG_NEON_LASER_GRID, "Neon laser lattice", "Crisp intersecting diagonal laser beams pulsing in sync.", 0xFF090814, 0xFF00F5D4, 0xFF9B5DE5) { x, y ->
+    linesBg(EffectType.BG_NEON_LASER_GRID, "Neon laser lattice", "Crisp intersecting diagonal laser beams pulsing in sync.", 0xFF090814, 0xFF00F5D4, 0xFF9B5DE5, LINES) { x, y, lp ->
         val sc = max(14f, (0.07f + p("size") * 0.14f) * min(w, h))
-        val l1 = sm(0.08f, 0.01f, abs(fr((x + y) / sc - sp * t) - 0.5f))
-        val l2 = sm(0.08f, 0.01f, abs(fr((x - y) / sc + sp * t) - 0.5f))
+        val u = (x + y) / sc - sp * t; val v = (x - y) / sc + sp * t
+        val l1 = lp.cover(u, v, 0.08f, 0.01f)
+        val l2 = lp.cover(v, u, 0.08f, 0.01f)
         mix(col("c1"), mix(col("c2"), col("c3"), l2), max(l1, l2))
     }
 }

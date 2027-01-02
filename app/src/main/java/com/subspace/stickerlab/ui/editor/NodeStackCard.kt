@@ -517,7 +517,7 @@ private fun StackSettings(n: GNode, fx: Effect, set: (Effect, Boolean) -> Unit, 
     }
     fun param(p: com.subspace.stickerlab.data.ParamSpec) = cell(p) {
         Box(Modifier.inputMark(StackInput.key(fx.id, p.key, color = false) in g.exposed, 10f)) {
-            ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key))
+            ParamControl(p, fx.p(p.key), { v -> set(fx.copy(params = fx.params + (p.key to v)), true) }, ed.commit, Props.modParam(el, fx.id, p.key), effect = fx.type)
         }
     }
     fun switch(p: com.subspace.stickerlab.data.ParamSpec, on: Boolean, change: (Boolean) -> Effect) =

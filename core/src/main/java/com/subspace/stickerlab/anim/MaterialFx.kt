@@ -96,7 +96,7 @@ fun Effects.glitter(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
 }
 
 /** The six reflection colors of each chrome finish. */
-private val CHROME_FINISHES: List<IntArray> = listOf(
+internal val CHROME_FINISHES: List<IntArray> = listOf(
     longArrayOf(0xFF1C2230, 0xFF5A6A88, 0xFFE8F0FF, 0xFF303030, 0xFF8A7058, 0xFFF4E8D8),
     longArrayOf(0xFF2A1A00, 0xFF9A6A10, 0xFFFFF0B0, 0xFF4A3000, 0xFFC89020, 0xFFFFE080),
     longArrayOf(0xFF101010, 0xFF404248, 0xFFFFFFFF, 0xFF18181C, 0xFF6A6C72, 0xFFD8DAE0),

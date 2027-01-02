@@ -19,6 +19,8 @@ import kotlin.math.sqrt
 
 internal fun GenReg.bgMore3Fx() {
     val B = EffectGroup.BACKGROUND
+    /** The names of the colors of the ones made of lines ([linesBg]). */
+    val LINES = listOf("Base", "Mid", "Glow")
 
     fun bgField(
         type: EffectType, label: String, about: String,
@@ -77,17 +79,17 @@ internal fun GenReg.bgMore3Fx() {
         mix(col("c1"), mix(col("c2"), col("c3"), arm), arm * exp(-r * 1.6f))
     }
 
-    bgField(EffectType.BG_CONSTELLATION_MAP, "Star chart", "Deep blue celestial chart with glowing grid lines.", 0xFF0B132B, 0xFF1C2541, 0xFF6FFFE9) { x, y ->
+    linesBg(EffectType.BG_CONSTELLATION_MAP, "Star chart", "Deep blue celestial chart with glowing grid lines.", 0xFF0B132B, 0xFF1C2541, 0xFF6FFFE9, LINES) { x, y, lp ->
         val sc = max(18f, (0.08f + p("size") * 0.14f) * min(w, h))
-        val gx = sm(0.04f, 0.01f, abs(fr(x / sc) - 0.5f))
-        val gy = sm(0.04f, 0.01f, abs(fr(y / sc) - 0.5f))
+        val gx = lp.cover(x / sc, y / sc, 0.04f, 0.01f)
+        val gy = lp.cover(y / sc, x / sc, 0.04f, 0.01f)
         mix(col("c1"), col("c3"), max(gx, gy) * 0.4f)
     }
 
-    bgField(EffectType.BG_ORBITAL_RINGS, "Orbital rings", "Concentric planetary rings glowing softly.", 0xFF080914, 0xFF4361EE, 0xFF4CC9F0) { x, y ->
+    linesBg(EffectType.BG_ORBITAL_RINGS, "Orbital rings", "Concentric planetary rings glowing softly.", 0xFF080914, 0xFF4361EE, 0xFF4CC9F0, LINES) { x, y, lp ->
         val r = sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / max(1f, min(w, h) * 0.5f)
-        val q = abs(fr(r * (4f + p("size") * 4f) - sp * t * 0.5f) - 0.5f)
-        mix(col("c1"), mix(col("c2"), col("c3"), r), sm(0.08f, 0.01f, q))
+        val n = 4f + p("size") * 4f
+        mix(col("c1"), mix(col("c2"), col("c3"), r), lp.cover(r * n - sp * t, turnsOf(y - cy, x - cx) * 16f, 0.08f, 0.01f, TAU * r * n / 16f))
     }
 
     bgField(EffectType.BG_ALIEN_MOONS, "Twin alien moons", "Two glowing alien moons over a violet horizon.", 0xFF190A2E, 0xFF7209B7, 0xFF80FFDB) { x, y ->
@@ -104,10 +106,10 @@ internal fun GenReg.bgMore3Fx() {
         mix(col("c1"), mix(col("c2"), col("c3"), exp(-r * 2f)), cl((1f - r + fl * 0.25f) * 1.1f))
     }
 
-    bgField(EffectType.BG_HOLOGRAM_GRID, "Hologram scan", "Cyan holographic projection lines sweeping vertically.", 0xFF021018, 0xFF00B4D8, 0xFF90E0EF) { _, y ->
+    linesBg(EffectType.BG_HOLOGRAM_GRID, "Hologram scan", "Cyan holographic projection lines sweeping vertically.", 0xFF021018, 0xFF00B4D8, 0xFF90E0EF, LINES, patterns = false) { _, y, lp ->
         val ny = y / max(1f, h.toFloat())
         val bar = exp(-((fr(ny - sp * t) - 0.5f) / 0.1f).let { it * it })
-        val ln = if ((y.toInt() % 4) == 0) 0.45f else 1f
+        val ln = if (((y / lp.w).toInt() % 4) == 0) 0.45f else 1f
         mix(col("c1"), mix(col("c2"), col("c3"), bar), ln * (0.25f + 0.75f * bar))
     }
 
@@ -151,11 +153,11 @@ internal fun GenReg.bgMore3Fx() {
         if (ny > 0.55f && hash(ix, iy, 3) > 0.65f) col("c3") else mix(col("c1"), col("c2"), cl(ny))
     }
 
-    bgField(EffectType.BG_SUBWAY_TILES, "Subway ceramic tiles", "Clean glossy white subway tiles with subtle grout lines.", 0xFFF1F3F5, 0xFFDEE2E6, 0xFFADB5BD) { x, y ->
+    linesBg(EffectType.BG_SUBWAY_TILES, "Subway ceramic tiles", "Clean glossy white subway tiles with subtle grout lines.", 0xFFF1F3F5, 0xFFDEE2E6, 0xFFADB5BD, LINES, patterns = false) { x, y, lp ->
         val th = max(10f, (0.04f + p("size") * 0.08f) * min(w, h)); val tw = th * 2f
         val row = floor(y / th).toInt()
         val fx = fr(x / tw + if (row % 2 == 0) 0f else 0.5f); val fy = fr(y / th)
-        if (fx < 0.05f || fy < 0.1f) col("c3") else mix(col("c1"), col("c2"), 0.5f * fy)
+        if (fx < 0.05f * lp.w || fy < 0.1f * lp.w) col("c3") else mix(col("c1"), col("c2"), 0.5f * fy)
     }
 
     bgField(EffectType.BG_ARCADE_CARPET, "90s arcade carpet", "Classic neon-on-black retro arcade carpet pattern.", 0xFF0A0814, 0xFFFF006E, 0xFF3A86FF) { x, y ->

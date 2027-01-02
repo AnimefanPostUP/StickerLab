@@ -520,7 +520,7 @@ internal fun Effects.toonExtra(m: Effect, ctx: EffectContext, c: Canvas): Effect
 }
 
 /** The colors along a foil: once around, ending where they start. */
-private fun foilColors(tones: Int, a: Int, z: Int): IntArray = when (tones) {
+internal fun foilColors(tones: Int, a: Int, z: Int): IntArray = when (tones) {
     1 -> intArrayOf(0xFFFFC9DE.toInt(), 0xFFFFF3C4.toInt(), 0xFFC9FFDF.toInt(), 0xFFC4E9FF.toInt(), 0xFFDCCBFF.toInt(), 0xFFFFC9DE.toInt())
     2 -> intArrayOf(0xFF6B4300.toInt(), 0xFFE0A82E.toInt(), 0xFFFFF4C0.toInt(), 0xFFC98A1C.toInt(), 0xFF6B4300.toInt())
     3 -> intArrayOf(a, z, a)

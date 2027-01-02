@@ -71,13 +71,23 @@ object CoreMore {
 
     fun loose(hold: FloatArray, x: Float, y: Float): Float = (x * hold[0] + y * hold[1] + hold[2]).coerceIn(0f, 1f)
 
+    /** The bands of the Rainbow effect, per "Colors". */
+    fun rainbow(palette: Int): IntArray = when (palette) {
+        1 -> intArrayOf(0xFFFFB3BA.toInt(), 0xFFFFDFBA.toInt(), 0xFFFFFFBA.toInt(), 0xFFBAFFC9.toInt(), 0xFFBAE1FF.toInt(), 0xFFE0BBFF.toInt(), 0xFFFFB3BA.toInt())
+        2 -> intArrayOf(0xFFB80000.toInt(), 0xFFFF5A00.toInt(), 0xFFFFC400.toInt(), 0xFFFFF3A0.toInt(), 0xFFFF8A00.toInt(), 0xFFB80000.toInt())
+        3 -> intArrayOf(0xFF001F6B.toInt(), 0xFF0066CC.toInt(), 0xFF00C2D1.toInt(), 0xFFB8FFF2.toInt(), 0xFF0091B5.toInt(), 0xFF001F6B.toInt())
+        4 -> intArrayOf(0xFFFF00C8.toInt(), 0xFF00F0FF.toInt(), 0xFF39FF14.toInt(), 0xFFFFF200.toInt(), 0xFFFF00C8.toInt())
+        5 -> intArrayOf(0xFFFF2A55.toInt(), 0xFFFFFFFF.toInt(), 0xFFFF2A55.toInt(), 0xFFFFFFFF.toInt(), 0xFFFF2A55.toInt())
+        else -> RAINBOW
+    }
+
     /** Vaporwave's other color sets (0, null = its own). */
-    fun vapor(palette: Int): IntArray? = when (palette) {
+    fun vapor(palette: Int): IntArray = when (palette) {
         1 -> intArrayOf(0xFF2A0A3C.toInt(), 0xFF8C1C5A.toInt(), 0xFFF0544F.toInt(), 0xFFFF9E44.toInt(), 0xFFFFE27A.toInt())
         2 -> intArrayOf(0xFF07333A.toInt(), 0xFF0F7C76.toInt(), 0xFF3CC9A5.toInt(), 0xFF9DF2C4.toInt(), 0xFFF2FFE6.toInt())
         3 -> intArrayOf(0xFF05051E.toInt(), 0xFF3A0CA3.toInt(), 0xFFF72585.toInt(), 0xFF4CC9F0.toInt(), 0xFFF8FF6B.toInt())
         4 -> intArrayOf(0xFF5B3A66.toInt(), 0xFFC06C84.toInt(), 0xFFF8A07E.toInt(), 0xFFFFD6A5.toInt(), 0xFFFFF5E4.toInt())
-        else -> null
+        else -> intArrayOf(0xFF2D0B59.toInt(), 0xFFB967FF.toInt(), 0xFFFF71CE.toInt(), 0xFF01CDFE.toInt(), 0xFF05FFA1.toInt())
     }
 
     /** A channel cut into [n] steps, more of them for the dark ([bias] < 0: darker) or the light parts. */

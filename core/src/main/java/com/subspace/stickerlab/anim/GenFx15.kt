@@ -128,7 +128,7 @@ private fun hsv15(hh: Float, s: Float, v: Float, o: FloatArray) {
 private val FIRE15 = arrayOf(floatArrayOf(0.6f, 0.05f, 0f), floatArrayOf(1f, 0.45f, 0.05f), floatArrayOf(1f, 0.85f, 0.3f), floatArrayOf(1f, 1f, 0.85f))
 
 /** Stage pyro's "Flame color": the ramps in the order of the choice (fire, blue, green, purple). */
-private val FLAMES15 = arrayOf(
+internal val FLAMES15 = arrayOf(
     FIRE15,
     arrayOf(floatArrayOf(0.02f, 0.05f, 0.55f), floatArrayOf(0.05f, 0.4f, 1f), floatArrayOf(0.35f, 0.8f, 1f), floatArrayOf(0.9f, 1f, 1f)),
     arrayOf(floatArrayOf(0f, 0.35f, 0.05f), floatArrayOf(0.15f, 0.85f, 0.1f), floatArrayOf(0.6f, 1f, 0.3f), floatArrayOf(0.93f, 1f, 0.85f)),

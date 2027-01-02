@@ -499,12 +499,8 @@ fun GenReg.overlayFx() {
             val r = rad * (0.8f + p("size") * 0.8f); val bw = r * 0.06f
             val sweep = p("sweep"); val turn = p("turn"); val gap = 1f + p("gap")
             val own = col("color")
-            val cols = when (i("palette")) {
-                1 -> intArrayOf(0xFFFFB3BA.toInt(), 0xFFFFDFBA.toInt(), 0xFFFFF6BA.toInt(), 0xFFBAFFC9.toInt(), 0xFFBAE1FF.toInt(), 0xFFD5BAFF.toInt())
-                2 -> intArrayOf(0xFFFFE08A.toInt(), 0xFFFFB04A.toInt(), 0xFFFF7A45.toInt(), 0xFFF0486A.toInt(), 0xFFB13A8C.toInt(), 0xFF5B2A86.toInt())
-                3 -> IntArray(6) { mix(mix(own, -1, 0.7f), own, it / 5f) }
-                else -> intArrayOf(0xFFFF4040.toInt(), 0xFFFF9A30.toInt(), 0xFFFFE640.toInt(), 0xFF4CD964.toInt(), 0xFF3AA0FF.toInt(), 0xFF7A5CFF.toInt())
-            }
+            val cols = if (i("palette") == 3) IntArray(6) { mix(mix(own, -1, 0.7f), own, it / 5f) } else arcColors(i("palette"))
+
             for ((k, cc) in cols.withIndex()) {
                 val a = amt * (if (sp == 0) 1f else 0.7f + 0.3f * osc(sp, k / 6f))
                 stroke(p, withA(cc, (a * 255).toInt()), bw)
@@ -603,4 +599,11 @@ fun GenReg.overlayFx() {
         },
         colors = listOf(col("color", "Tail", 0xFFFFF2B0), col("color2", "Head", 0xFFFFFFFF)), blend = ModBlend.OVER, clip = false,
     )
+}
+
+/** The colors of the Rainbow arc, outside in, per "Colors" (without "My color's shades"). */
+internal fun arcColors(palette: Int): IntArray = when (palette) {
+    1 -> intArrayOf(0xFFFFB3BA.toInt(), 0xFFFFDFBA.toInt(), 0xFFFFF6BA.toInt(), 0xFFBAFFC9.toInt(), 0xFFBAE1FF.toInt(), 0xFFD5BAFF.toInt())
+    2 -> intArrayOf(0xFFFFE08A.toInt(), 0xFFFFB04A.toInt(), 0xFFFF7A45.toInt(), 0xFFF0486A.toInt(), 0xFFB13A8C.toInt(), 0xFF5B2A86.toInt())
+    else -> intArrayOf(0xFFFF4040.toInt(), 0xFFFF9A30.toInt(), 0xFFFFE640.toInt(), 0xFF4CD964.toInt(), 0xFF3AA0FF.toInt(), 0xFF7A5CFF.toInt())
 }

@@ -15,6 +15,7 @@ $body""") { planInward() }
     val DIST: Map<EffectType, DistPort> = mapOf(
         EffectType.INWARD_RIPPLE to inw("""
     float q = 0.5 + 0.5 * sin(T * (d / max(2.0, wd / A.w) - A.y));
+    if (B.w != 1.0) { q = pow(max(q, 0.0001), 1.0 / B.w); }
     return half4(mixr(s, c1.rgb, q * band * amt));"""),
 
         EffectType.INWARD_GLOW_SWEEP to inw("""
@@ -24,7 +25,7 @@ $body""") { planInward() }
     return half4(mixr(s, mix(c1.rgb, c2.rgb, clamp(d / wd, 0.0, 1.0)), g * amt));"""),
 
         EffectType.INWARD_SCAN_RING to inw("""
-    float hw = max(1.0, wd * 0.08);
+    float hw = max(1.0, wd * 0.08) * B.w;
     float ln = line4(d - (B.z * (wd + 2.0 * hw + 1.0) - hw - 0.5), hw) * sm(wd, wd * 0.7, d);
     return half4(mixr(s, c1.rgb, ln * amt));"""),
 
@@ -83,7 +84,7 @@ $body""") { planInward() }
 
         EffectType.INWARD_NEON_ECHO to inw("""
     float q = fract(d / max(3.0, wd / A.w) - A.y);
-    float ln = exp(-((q - 0.5) / 0.16) * ((q - 0.5) / 0.16));
+    float ln = exp(-((q - 0.5) / (0.16 * B.w)) * ((q - 0.5) / (0.16 * B.w)));
     return half4(mixr(s, mix(c1.rgb, c2.rgb, clamp(d / wd, 0.0, 1.0)), ln * band * amt));"""),
 
         EffectType.INWARD_INK_BLEED to inw("""
@@ -107,7 +108,7 @@ $body""") { planInward() }
 
         EffectType.INWARD_ZEBRA_PULSE to inw("""
     float q = fract(d / max(3.0, wd / A.w) - A.y);
-    float st = q < 0.5 ? 1.0 : 0.0;
+    float st = q < min(0.95, 0.5 * B.w) ? 1.0 : 0.0;
     return half4(mixr(s, st > 0.5 ? c1.rgb : c2.rgb, band * amt));"""),
 
         EffectType.INWARD_ACID_ETCH to inw("""
@@ -134,7 +135,7 @@ $body""") { planInward() }
 
         EffectType.INWARD_SONAR_IMPLODE to inw("""
     float q = fract(d / max(3.0, wd / A.w) - A.y);
-    float ring = exp(-((q - 0.5) / 0.12) * ((q - 0.5) / 0.12));
+    float ring = exp(-((q - 0.5) / (0.12 * B.w)) * ((q - 0.5) / (0.12 * B.w)));
     return half4(mixr(s, c1.rgb, ring * band * amt));"""),
 
         EffectType.INWARD_CHROME_BEVEL to inw("""

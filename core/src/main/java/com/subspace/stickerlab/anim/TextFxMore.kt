@@ -102,7 +102,7 @@ object TextFxMore {
     private const val FLAP = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     private val FLAP_SETS = arrayOf(FLAP, "0123456789", "01", "!@#$%&*+=?<>/|{}[]~^")
     /** Ransom papers and inks: magazines, newsprint, candy. */
-    private val PAPERS by lazy { arrayOf(RANSOM_BACKS,
+    internal val PAPERS by lazy { arrayOf(RANSOM_BACKS,
         intArrayOf(0xFFF2EEE3.toInt(), 0xFFD9D4C7.toInt(), 0xFF1C1C1C.toInt(), 0xFFFFFFFF.toInt(), 0xFFBDB8AC.toInt(), 0xFFEDE6D3.toInt(), 0xFF55524B.toInt()),
         intArrayOf(0xFFFF8AC2.toInt(), 0xFF8AE9FF.toInt(), 0xFFB38AFF.toInt(), 0xFFFFE15A.toInt(), 0xFF7DF0A8.toInt(), 0xFFFFFFFF.toInt(), 0xFFFF9B54.toInt())) }
     private val INKS by lazy { arrayOf(RANSOM_INKS,

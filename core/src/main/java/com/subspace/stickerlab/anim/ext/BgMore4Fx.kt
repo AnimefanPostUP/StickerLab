@@ -19,6 +19,8 @@ import kotlin.math.sqrt
 
 internal fun GenReg.bgMore4Fx() {
     val B = EffectGroup.BACKGROUND
+    /** The names of the colors of the ones made of lines ([linesBg]). */
+    val LINES = listOf("Base", "Pattern", "Accent")
 
     fun bgField(
         type: EffectType, label: String, about: String,
@@ -70,10 +72,10 @@ internal fun GenReg.bgMore4Fx() {
         mix(mix(col("c1"), col("c2"), ny), col("c3"), sm(0.7f, 0.9f, sp0))
     }
 
-    bgField(EffectType.BG_MUSIC_NOTES_BG, "Music staff", "Clean sheet-music staff lines scrolling smoothly.", 0xFFFFFBF2, 0xFF2B2D42, 0xFFFF4D6D) { x, y ->
+    linesBg(EffectType.BG_MUSIC_NOTES_BG, "Music staff", "Clean sheet-music staff lines scrolling smoothly.", 0xFFFFFBF2, 0xFF2B2D42, 0xFFFF4D6D, LINES) { x, y, lp ->
         val sc = max(16f, min(w, h) * 0.12f)
         val fy = fr(y / sc)
-        val line = sm(0.04f, 0.01f, abs(fr(fy * 5f) - 0.5f))
+        val line = lp.cover(fy * 5f, x / sc * 5f, 0.04f, 0.01f)
         mix(col("c1"), col("c2"), line * 0.5f)
     }
 
@@ -133,24 +135,24 @@ internal fun GenReg.bgMore4Fx() {
         mix(col("c1"), col("c2"), cl((f2 - f1) * 1.4f))
     }
 
-    bgField(EffectType.BG_NOTEBOOK_LINES, "Ruled notebook", "Classic lined school notebook paper with a red margin.", 0xFFFFFDF7, 0xFF90CAF9, 0xFFEF5350) { x, y ->
+    linesBg(EffectType.BG_NOTEBOOK_LINES, "Ruled notebook", "Classic lined school notebook paper with a red margin.", 0xFFFFFDF7, 0xFF90CAF9, 0xFFEF5350, LINES) { x, y, lp ->
         val sc = max(12f, (0.05f + p("size") * 0.08f) * min(w, h))
-        val line = sm(0.06f, 0.01f, abs(fr(y / sc) - 0.5f))
-        val margin = sm(2f, 0.5f, abs(x - w * 0.14f))
+        val line = lp.cover(y / sc, x / sc, 0.06f, 0.01f)
+        val margin = sm(2f * lp.w, 0.5f * lp.w, abs(x - w * 0.14f))
         mix(mix(col("c1"), col("c2"), line * 0.7f), col("c3"), margin * 0.8f)
     }
 
-    bgField(EffectType.BG_GRAPH_PAPER_BG, "Graph paper", "Crisp engineering graph paper with major and minor grid lines.", 0xFFFCFDFD, 0xFFA5D8FF, 0xFF4DABF7) { x, y ->
+    linesBg(EffectType.BG_GRAPH_PAPER_BG, "Graph paper", "Crisp engineering graph paper with major and minor grid lines.", 0xFFFCFDFD, 0xFFA5D8FF, 0xFF4DABF7, LINES) { x, y, lp ->
         val sc = max(8f, (0.04f + p("size") * 0.06f) * min(w, h))
-        val lx = sm(0.07f, 0.01f, abs(fr(x / sc) - 0.5f))
-        val ly = sm(0.07f, 0.01f, abs(fr(y / sc) - 0.5f))
+        val lx = lp.cover(x / sc, y / sc, 0.07f, 0.01f)
+        val ly = lp.cover(y / sc, x / sc, 0.07f, 0.01f)
         mix(col("c1"), col("c2"), max(lx, ly) * 0.65f)
     }
 
-    bgField(EffectType.BG_BLUEPRINT_GRID_BG, "Blueprint grid", "Architectural cyanotype blueprint paper with white grid lines.", 0xFF0B3C78, 0xFF1557A0, 0xFFE6F2FF) { x, y ->
+    linesBg(EffectType.BG_BLUEPRINT_GRID_BG, "Blueprint grid", "Architectural cyanotype blueprint paper with white grid lines.", 0xFF0B3C78, 0xFF1557A0, 0xFFE6F2FF, LINES) { x, y, lp ->
         val sc = max(10f, (0.05f + p("size") * 0.08f) * min(w, h))
-        val lx = sm(0.06f, 0.01f, abs(fr(x / sc) - 0.5f))
-        val ly = sm(0.06f, 0.01f, abs(fr(y / sc) - 0.5f))
+        val lx = lp.cover(x / sc, y / sc, 0.06f, 0.01f)
+        val ly = lp.cover(y / sc, x / sc, 0.06f, 0.01f)
         mix(col("c1"), col("c3"), max(lx, ly) * 0.55f)
     }
 

@@ -17,6 +17,8 @@ import kotlin.math.sqrt
 
 internal fun GenReg.bgMore7Fx() {
     val B = EffectGroup.BACKGROUND
+    /** The names of the colors of the ones made of lines ([linesBg]). */
+    val LINES = listOf("Color 1", "Color 2", "Accent")
     fun bg(t0: EffectType, lbl: String, about: String, c1: Long, c2: Long, c3: Long, fn: Gx.(Float, Float) -> Int) = fx(
         t0, lbl, B, about,
         listOf(amount("Strength", 1f), size(), speed("Speed / loop", -4, 4, 1)),
@@ -37,10 +39,11 @@ internal fun GenReg.bgMore7Fx() {
     city(EffectType.BG2_CITY_PIXEL, "Pixel city", 0xFF0F1028, 0xFF232659, 0xFFFFD166)
     city(EffectType.BG2_CITY_PASTEL, "Pastel city", 0xFF2B2D42, 0xFFFFAFCC, 0xFFA2D2FF)
 
-    fun neon(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = bg(t0, lbl, "$lbl glowing neon backdrop.", c1, c2, c3) { x, y ->
+    fun neon(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = linesBg(t0, lbl, "$lbl glowing neon backdrop.", c1, c2, c3, LINES) { x, y, lp ->
         val sc = max(12f, (0.06f + p("size") * 0.12f) * min(w, h))
-        val l1 = sm(0.08f, 0.01f, abs(fr((x + y) / sc - sp * t) - 0.5f))
-        val l2 = sm(0.08f, 0.01f, abs(fr((x - y) / sc + sp * t) - 0.5f))
+        val u = (x + y) / sc - sp * t; val v = (x - y) / sc + sp * t
+        val l1 = lp.cover(u, v, 0.08f, 0.01f)
+        val l2 = lp.cover(v, u, 0.08f, 0.01f)
         mix(col("c1"), mix(col("c2"), col("c3"), l2), max(l1, l2))
     }
     neon(EffectType.BG2_NEON_ARCADE, "Arcade neon", 0xFF090814, 0xFF00F5D4, 0xFFFF2E93)
@@ -105,10 +108,9 @@ internal fun GenReg.bgMore7Fx() {
     game(EffectType.BG2_GAME_RETRO, "8-bit sky", 0xFF1D3557, 0xFF457B9D, 0xFFF1FAEE)
     game(EffectType.BG2_GAME_HUD, "Tactical HUD", 0xFF04140A, 0xFF1B4332, 0xFF52B788)
 
-    fun tech(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = bg(t0, lbl, "$lbl digital tech backdrop.", c1, c2, c3) { x, y ->
+    fun tech(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = linesBg(t0, lbl, "$lbl digital tech backdrop.", c1, c2, c3, LINES) { x, y, lp ->
         val sc = max(12f, (0.06f + p("size") * 0.1f) * min(w, h))
-        val fx = fr(x / sc); val fy = fr(y / sc)
-        val trace = sm(0.08f, 0.02f, min(abs(fx - 0.5f), abs(fy - 0.5f)))
+        val trace = max(lp.cover(x / sc, y / sc, 0.08f, 0.02f), lp.cover(y / sc, x / sc, 0.08f, 0.02f))
         mix(col("c1"), mix(col("c2"), col("c3"), 0.5f + 0.5f * sin(TAU * sp * t)), trace)
     }
     tech(EffectType.BG2_TECH_CIRCUIT, "Circuitry 2", 0xFF071E12, 0xFF1B4332, 0xFF52B788)
@@ -117,11 +119,11 @@ internal fun GenReg.bgMore7Fx() {
     tech(EffectType.BG2_TECH_SCAN, "Scanner grid", 0xFF0B132B, 0xFF3A86FF, 0xFF80FFDB)
     tech(EffectType.BG2_TECH_RADAR, "Radar sweep", 0xFF04140A, 0xFF00FF66, 0xFF2B9348)
 
-    fun tile(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = bg(t0, lbl, "$lbl tiled architectural backdrop.", c1, c2, c3) { x, y ->
+    fun tile(t0: EffectType, lbl: String, c1: Long, c2: Long, c3: Long) = linesBg(t0, lbl, "$lbl tiled architectural backdrop.", c1, c2, c3, LINES, patterns = false) { x, y, lp ->
         val bh = max(8f, (0.04f + p("size") * 0.08f) * min(w, h)); val bw = bh * 2f
         val row = floor(y / bh).toInt()
         val fx = fr(x / bw + if (row % 2 == 0) 0f else 0.5f); val fy = fr(y / bh)
-        if (fx < 0.06f || fy < 0.1f) col("c3") else mix(col("c1"), col("c2"), hash(floor(x / bw).toInt(), row))
+        if (fx < 0.06f * lp.w || fy < 0.1f * lp.w) col("c3") else mix(col("c1"), col("c2"), hash(floor(x / bw).toInt(), row))
     }
     tile(EffectType.BG2_TILE_SUBWAY, "Subway tile 2", 0xFFF1F3F5, 0xFFDEE2E6, 0xFFADB5BD)
     tile(EffectType.BG2_TILE_MOSAIC, "Mosaic tile", 0xFF1D3557, 0xFF457B9D, 0xFFF1FAEE)

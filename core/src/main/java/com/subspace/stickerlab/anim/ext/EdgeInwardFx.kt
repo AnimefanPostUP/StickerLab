@@ -8,6 +8,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 
 /*
@@ -22,8 +23,8 @@ internal fun Gx.planInward(reachFrac: Float = 0.22f): Plan4 {
     return Plan4(
         4f, wd + 6f,
         v4(wd, ph, p("soft"), p("count")),
-        // (the last but one: how far a single ring has traveled; standing, it is shown on its way)
-        v4(p("freq"), p("glow"), if (sp == 0) 0.4f else ph, 0f),
+        // (the last but one: how far a single ring has traveled; standing, it is shown on its way; the last: how thick the lines are)
+        v4(p("freq"), p("glow"), if (sp == 0) 0.4f else ph, if (m.spec.param("lineW") == null) 1f else p("lineW")),
         c1 = col("color"), c2 = col("color2"),
     )
 }
@@ -37,7 +38,7 @@ internal fun GenReg.edgeInwardFx() {
     fun inwardFx(
         type: EffectType, label: String, about: String,
         c1: Long = 0xFF3DE0FF, c2: Long = 0xFFFF4D9E,
-        reach: Float = 0.22f, speedDef: Int = 2, /** What it has besides strength, reach and speed. */ own: String = "", /** How many of its colors it uses. */ inks: Int = 2,
+        reach: Float = 0.22f, speedDef: Int = 2, /** Made of lines: they have a thickness. */ lines: Boolean = false, /** What it has besides strength, reach and speed. */ own: String = "", /** How many of its colors it uses. */ inks: Int = 2,
         fn: Gx.(Plan4) -> Look4,
     ) = fx(
         type, label, L, about,
@@ -50,18 +51,19 @@ internal fun GenReg.edgeInwardFx() {
             f("count", "Bands", 1f, 8f, 3f, TrackHint.PLAIN),
             f("freq", "Detail", 0.2f, 2f, 1f, TrackHint.WIDTH),
             f("glow", "Darkness", 0f, 1f, 0.6f, TrackHint.OPACITY),
-        ).filter { it.key == own },
+        ).filter { it.key == own } + if (lines) listOf(lineW()) else emptyList(),
         pass { if (!on()) null else planInward(reach).let { edgePass(it, fn(it)) } },
         colors = listOf(col("color", if (inks == 1) "Color" else "Color 1", c1), col("color2", "Color 2", c2)).take(inks),
         clip = true,
     )
 
     // 1. Concentric ripples traveling inward
-    inwardFx(EffectType.INWARD_RIPPLE, "Inward ripples", "Concentric contour ripples travel inward from the edge and fade.", own = "count", inks = 1) { pl ->
+    inwardFx(EffectType.INWARD_RIPPLE, "Inward ripples", "Concentric contour ripples travel inward from the edge and fade.", own = "count", inks = 1, lines = true) { pl ->
         Look4 { _, s, _, _, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]; val band = inwardBand(wd, d)
-                val q = 0.5f + 0.5f * sin(TAU * (d / max(2f, wd / pl.a[3]) - pl.a[1]))
+                val q0 = 0.5f + 0.5f * sin(TAU * (d / max(2f, wd / pl.a[3]) - pl.a[1]))
+                val q = if (pl.b[3] == 1f) q0 else max(q0, 1e-4f).pow(1f / pl.b[3])
                 mixRgb(s, pl.c1, q * band * amt)
             }
         }
@@ -81,10 +83,10 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 3. Crisp bright contour ring shrinking inward
-    inwardFx(EffectType.INWARD_SCAN_RING, "Inward scan ring", "A crisp glowing contour line shrinks inward from the silhouette.", 0xFF2EFFA3, 0xFFFFFFFF, inks = 1) { pl ->
+    inwardFx(EffectType.INWARD_SCAN_RING, "Inward scan ring", "A crisp glowing contour line shrinks inward from the silhouette.", 0xFF2EFFA3, 0xFFFFFFFF, inks = 1, lines = true) { pl ->
         Look4 { _, s, _, _, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
-                val wd = pl.a[0]; val hw = max(1f, wd * 0.08f)
+                val wd = pl.a[0]; val hw = max(1f, wd * 0.08f) * pl.b[3]
                 val ln = line4(d - (pl.b[2] * (wd + 2f * hw + 1f) - hw - 0.5f), hw) * sm(wd, wd * 0.7f, d)
                 mixRgb(s, pl.c1, ln * amt)
             }
@@ -187,12 +189,12 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 11. Neon echoes collapsing inward
-    inwardFx(EffectType.INWARD_NEON_ECHO, "Inward neon echoes", "Multiple glowing neon contour lines collapse inward.", 0xFF00F5D4, 0xFFFF2E93, own = "count") { pl ->
+    inwardFx(EffectType.INWARD_NEON_ECHO, "Inward neon echoes", "Multiple glowing neon contour lines collapse inward.", 0xFF00F5D4, 0xFFFF2E93, own = "count", lines = true) { pl ->
         Look4 { _, s, _, _, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]; val band = inwardBand(wd, d)
                 val q = fr(d / max(3f, wd / pl.a[3]) - pl.a[1])
-                val ln = exp(-((q - 0.5f) / 0.16f).let { it * it })
+                val ln = exp(-((q - 0.5f) / (0.16f * pl.b[3])).let { it * it })
                 mixRgb(s, mix(pl.c1, pl.c2, cl(d / wd)), ln * band * amt)
             }
         }
@@ -236,12 +238,12 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 15. High-contrast zebra stripes pulsing inward
-    inwardFx(EffectType.INWARD_ZEBRA_PULSE, "Inward zebra bands", "High-contrast contour stripes pulse inward along the edge.", 0xFFFFFFFF, 0xFF14141C, own = "count") { pl ->
+    inwardFx(EffectType.INWARD_ZEBRA_PULSE, "Inward zebra bands", "High-contrast contour stripes pulse inward along the edge.", 0xFFFFFFFF, 0xFF14141C, own = "count", lines = true) { pl ->
         Look4 { _, s, _, _, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]; val band = inwardBand(wd, d)
                 val q = fr(d / max(3f, wd / pl.a[3]) - pl.a[1])
-                val st = if (q < 0.5f) 1f else 0f
+                val st = if (q < min(0.95f, 0.5f * pl.b[3])) 1f else 0f
                 mixRgb(s, if (st > 0.5f) pl.c1 else pl.c2, band * amt)
             }
         }
@@ -289,12 +291,12 @@ internal fun GenReg.edgeInwardFx() {
     }
 
     // 19. Radar/sonar rings imploding toward center
-    inwardFx(EffectType.INWARD_SONAR_IMPLODE, "Inward sonar", "Glowing sonar rings implode inward toward the center.", 0xFF2EFF8A, 0xFF0A3D22, own = "count", inks = 1) { pl ->
+    inwardFx(EffectType.INWARD_SONAR_IMPLODE, "Inward sonar", "Glowing sonar rings implode inward toward the center.", 0xFF2EFF8A, 0xFF0A3D22, own = "count", inks = 1, lines = true) { pl ->
         Look4 { _, s, _, _, sd ->
             val d = -sd; if (A(s) == 0 || d < 0f) s else {
                 val wd = pl.a[0]; val band = inwardBand(wd, d)
                 val q = fr(d / max(3f, wd / pl.a[3]) - pl.a[1])
-                val ring = exp(-((q - 0.5f) / 0.12f).let { it * it })
+                val ring = exp(-((q - 0.5f) / (0.12f * pl.b[3])).let { it * it })
                 mixRgb(s, pl.c1, ring * band * amt)
             }
         }

@@ -67,6 +67,10 @@ private val F3_EGA = f3Pal(
 private val F3_EGA_DARK = F3_EGA.copyOfRange(0, 24)
 private val F3_EGA_BRIGHT = F3_EGA.copyOfRange(24, 48)
 
+/** The colors (r, g, b 0..1 each) picked in "Palette" of the CGA and the EGA look. */
+internal fun cgaColors(pal: Int): FloatArray = when (pal) { 1 -> F3_CGA_RGY; 2 -> F3_CGA_CMW_LOW; 3 -> F3_CGA_RGY_LOW; 4 -> F3_CGA_RCW; else -> F3_CGA_CMW }
+internal fun egaColors(pal: Int): FloatArray = when (pal) { 1 -> F3_EGA_DARK; 2 -> F3_EGA_BRIGHT; else -> F3_EGA }
+
 /** Postcard fading: how much of r, g, b goes, and how much comes back as a veil. */
 internal val F3_FADES = arrayOf(
     floatArrayOf(0.32f, 0.12f, 0.05f, 0.06f, 0.08f, 0.12f),
@@ -135,7 +139,7 @@ fun GenReg.filter3Fx() {
             size("Dither size", 0f),
         ),
         recolor {
-            val pal = when (i("pal")) { 1 -> F3_CGA_RGY; 2 -> F3_CGA_CMW_LOW; 3 -> F3_CGA_RGY_LOW; 4 -> F3_CGA_RCW; else -> F3_CGA_CMW }
+            val pal = cgaColors(i("pal"))
             val cell = 1 + (p("size") * 0.02f * u).toInt()
             val dA = p("dither") * 0.45f; val br = p("bright") * 0.2f; val k = amt; val hs = FloatArray(3)
             PixFn { c, x, y ->
@@ -157,7 +161,7 @@ fun GenReg.filter3Fx() {
         EffectType.EGA_SIXTEEN, "EGA Sixteen", F, "The 16-color EGA palette with an ordered dither.",
         listOf(amount("Strength", 1f), f("dither", "Dither", 0f, 1f, 0.6f), size("Dither size", 0.1f), ch("pal", "Palette", 0, "All 16", "Dark 8", "Bright 8"), f("bright", "Brightness", -1f, 1f, 0f)),
         recolor {
-            val pal = when (i("pal")) { 1 -> F3_EGA_DARK; 2 -> F3_EGA_BRIGHT; else -> F3_EGA }; val br = p("bright") * 0.35f
+            val pal = egaColors(i("pal")); val br = p("bright") * 0.35f
             val dA = p("dither") * 0.3f; val k = amt
             val cell = max(1, ((0.001f + p("size") * 0.008f) * u).toInt())
             PixFn { c, x, y ->

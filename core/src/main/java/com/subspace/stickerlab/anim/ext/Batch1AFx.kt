@@ -215,7 +215,8 @@ private val BLACK_HOT1 = IntArray(6) { 0xFF000000.toInt() or 0x333333 * (5 - it)
 private val GREEN_HOT1 = intArrayOf(0xFF020A04.toInt(), 0xFF08331A.toInt(), 0xFF14702F.toInt(), 0xFF3CB446.toInt(), 0xFFA0EB64.toInt(), 0xFFF0FFD2.toInt())
 
 /** The palette picked in "Palette". */
-internal fun Gx.thermal1(): IntArray = when (i("palette")) { 1 -> IRON1; 2 -> WHITE_HOT1; 3 -> BLACK_HOT1; 4 -> GREEN_HOT1; else -> THERMAL1 }
+internal fun Gx.thermal1(): IntArray = thermalColors1(i("palette"))
+internal fun thermalColors1(palette: Int): IntArray = when (palette) { 1 -> IRON1; 2 -> WHITE_HOT1; 3 -> BLACK_HOT1; 4 -> GREEN_HOT1; else -> THERMAL1 }
 
 private fun Gx.thermal(pal: IntArray, v: Float): Int {
     val q = cl(v) * 5f

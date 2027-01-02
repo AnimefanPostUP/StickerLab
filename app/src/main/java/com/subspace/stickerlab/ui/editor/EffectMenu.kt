@@ -677,11 +677,12 @@ internal fun EffectCard(
             val path = Props.modParam(elId, m.id, p.key)
             val onChange = { v: Float -> set(m.copy(params = m.params + (p.key to v)), true) }
             if (LinkModes.has(m, p.key)) ModeRow(p, m.p(p.key), path, { onChange(it); vm.commit() }, if (!LinkModes.picks(m, p.key)) null else ({ LinkedElementPick(m, elId, ui.doc) { set(it, false) } }))
+            else if (com.subspace.stickerlab.anim.PalettePreviews.has(m.type, p.key)) ParamControl(p, m.p(p.key), onChange, vm::commit, path, effect = m.type)
             else if (ModePictures.shows(m.type, spec.group, p)) ModeTiles(p, m, vm, path, onChange, vm::commit)
             else if (bubbles && ModePictures.pops(m.type, spec.group, p)) ModePop(p, m, vm, path) { onChange(it); vm.commit() }
             // (a gradient's choices in its own colors)
             else if (m.type == EffectType.GRADIENT) androidx.compose.runtime.CompositionLocalProvider(LocalChoicePictures provides gradientPictures(m)) { ParamControl(p, m.p(p.key), onChange, vm::commit, path) }
-            else ParamControl(p, m.p(p.key), onChange, vm::commit, path)
+            else ParamControl(p, m.p(p.key), onChange, vm::commit, path, effect = m.type)
         } }
         val textPart = if (spec.text == null) null else SettingPart(boxKey("text"), "Text", bars = true) {
             val host = LocalPropHost.current
@@ -935,7 +936,7 @@ private fun GrabSettings(m: Effect, elId: String, doc: com.subspace.stickerlab.d
     m.spec.params.forEach { p ->
         if (p.visible?.invoke { k -> m.p(k) } == false) return@forEach
         val path = Props.modParam(elId, m.id, p.key)
-        if (p.key != com.subspace.stickerlab.data.Grabs.MODE) { ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, path); return@forEach }
+        if (p.key != com.subspace.stickerlab.data.Grabs.MODE) { ParamControl(p, m.p(p.key), { v -> set(m.copy(params = m.params + (p.key to v)), true) }, vm::commit, path, effect = m.type); return@forEach }
         // (its name, or which one is shown, to the right of the mode)
         ModeRow(p, m.p(p.key), path, { v -> set(com.subspace.stickerlab.data.Grabs.withMode(doc, m, v), true); vm.commit() }) {
             PickBox(when { !gets -> m.text.ifBlank { "Name it" }; m.text.isBlank() -> "Pick a grab"; else -> m.text + if (missing) " (missing)" else "" }, missing, if (gets) "Show" else "Name") { open = true }

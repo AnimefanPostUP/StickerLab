@@ -688,7 +688,7 @@ abstract class Effects(val w: Int, val h: Int) {
 
     /** The vaporwave palette at every luminance, shifted along by [shift]. */
     fun vaporLut(shift: Float, palette: Int = 0): IntArray {
-        val pal = CoreMore.vapor(palette) ?: intArrayOf(0xFF2D0B59.toInt(), 0xFFB967FF.toInt(), 0xFFFF71CE.toInt(), 0xFF01CDFE.toInt(), 0xFF05FFA1.toInt())
+        val pal = CoreMore.vapor(palette)
         return IntArray(256) { i ->
             val x = 0.5f - 0.5f * cos(PIF * (i / 255f) + TAU * shift)
             val f = x * (pal.size - 1)
@@ -913,15 +913,6 @@ abstract class Effects(val w: Int, val h: Int) {
         return Out.DRAWN_NO_CLIP
     }
 
-    private fun rainbowColors(palette: Int): IntArray = when (palette) {
-        1 -> intArrayOf(0xFFFFB3BA.toInt(), 0xFFFFDFBA.toInt(), 0xFFFFFFBA.toInt(), 0xFFBAFFC9.toInt(), 0xFFBAE1FF.toInt(), 0xFFE0BBFF.toInt(), 0xFFFFB3BA.toInt())
-        2 -> intArrayOf(0xFFB80000.toInt(), 0xFFFF5A00.toInt(), 0xFFFFC400.toInt(), 0xFFFFF3A0.toInt(), 0xFFFF8A00.toInt(), 0xFFB80000.toInt())
-        3 -> intArrayOf(0xFF001F6B.toInt(), 0xFF0066CC.toInt(), 0xFF00C2D1.toInt(), 0xFFB8FFF2.toInt(), 0xFF0091B5.toInt(), 0xFF001F6B.toInt())
-        4 -> intArrayOf(0xFFFF00C8.toInt(), 0xFF00F0FF.toInt(), 0xFF39FF14.toInt(), 0xFFFFF200.toInt(), 0xFFFF00C8.toInt())
-        5 -> intArrayOf(0xFFFF2A55.toInt(), 0xFFFFFFFF.toInt(), 0xFFFF2A55.toInt(), 0xFFFFFFFF.toInt(), 0xFFFF2A55.toInt())
-        else -> RAINBOW
-    }
-
     fun drawEffect(m: Effect, ctx: EffectContext, c: Canvas): Out {
         drawExtra(m, ctx, c)?.let { return it }
         drawCoreMore(m, ctx, c)?.let { return it }
@@ -966,7 +957,7 @@ abstract class Effects(val w: Int, val h: Int) {
             EffectType.RAINBOW -> {
                 val period = u * (0.15f + m.p("width") * 1.2f)
                 paint.reset(); paint.isAntiAlias = true
-                paint.shader = Patterns.stripes(rainbowColors(m.i("palette")), null, period, m.p("angle"), m.i("speed") * t * period, u, ctx.frame.left, ctx.frame.top)
+                paint.shader = Patterns.stripes(CoreMore.rainbow(m.i("palette")), null, period, m.p("angle"), m.i("speed") * t * period, u, ctx.frame.left, ctx.frame.top)
                 paint.alpha = (m.p("amount") * 255).roundToInt().coerceIn(0, 255)
                 c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
                 paint.shader = null

@@ -644,7 +644,7 @@ fun Effects.selfMosaic(m: Effect, ctx: EffectContext, c: Canvas): Effects.Out {
 }
 
 /** The thermal camera's color scales, cold to hot (seven colors each). */
-private val HEAT_PALETTES: List<IntArray> = listOf(
+internal val HEAT_PALETTES: List<IntArray> = listOf(
     longArrayOf(0xFF000010, 0xFF2A0A8C, 0xFF8F0FA6, 0xFFE0303A, 0xFFFF8A00, 0xFFFFE04D, 0xFFFFFFFF),
     longArrayOf(0xFF10007A, 0xFF0060FF, 0xFF00D0D0, 0xFF20C830, 0xFFF5E800, 0xFFFF6A00, 0xFFE00000),
     longArrayOf(0xFF000000, 0xFF2B2B2B, 0xFF555555, 0xFF808080, 0xFFAAAAAA, 0xFFD4D4D4, 0xFFFFFFFF),
