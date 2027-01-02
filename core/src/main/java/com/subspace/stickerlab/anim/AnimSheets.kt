@@ -352,7 +352,7 @@ object AnimSheets {
             squeezed(1f, max(0.06f, open)) { oval(0f, 0f, 0.85f, 0.55f, a(0xFFFFFFFF)); dot(0.2f * s(min(p, 0.75f) / 0.75f), 0f, 0.34f, a(0xFF3C86E0)); dot(0.2f * s(min(p, 0.75f) / 0.75f), 0f, 0.17f, a(0xFF101018)); dot(0.2f * s(min(p, 0.75f) / 0.75f) - 0.09f, -0.1f, 0.07f, a(0xFFFFFFFF)) }
             arc(0f, 0.42f * max(0.06f, open), 0.95f, 0.66f, 0.18f, 0.07f, a(0xFF4A3A34))
         },
-    ) + RealisticSheets.defs
+    ) + RealisticSheets.defs + AnimSheetsMore.defs
 
     /** The sheets by category, as numbers into [defs]. */
     val categories: List<Pair<String, List<Int>>> by lazy { defs.indices.groupBy { defs[it].category }.toList() }
